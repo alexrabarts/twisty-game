@@ -9,7 +9,8 @@ import { canvasStub, loadScript, realThree } from '../helpers/load-game.js';
 
 const root = new URL('../../', import.meta.url);
 const BUDGET = { house: 9000 };
-const TAGS = ['body', 'wall', 'shutter', 'glass', 'lamp'];
+// (stone, timber, log and roof take a world's surface maps: Scenery.SURFACE)
+const TAGS = ['body', 'wall', 'shutter', 'glass', 'lamp', 'stone', 'timber', 'log', 'roof'];
 
 function load() {
     const THREE = realThree();
@@ -48,7 +49,8 @@ describe('the houses file', () => {
     });
 
     test('a house is walls to tint, shutters to tint, numbered window glass and a lit lantern, in colours and no texture', () => {
-        [...houses.meshes.entries()].forEach(([name, parts]) => {
+        // (the sheds a world puts on a footprint too small for a house: their own test below)
+        [...houses.meshes.entries()].filter(([name]) => name.startsWith('house_')).forEach(([name, parts]) => {
             const kinds = parts.map(part => part.material.name);
             kinds.forEach(kind => expect(TAGS).toContain(kind));
             ['body', 'wall', 'shutter', 'glass'].forEach(kind => expect(kinds).toContain(kind));
@@ -79,6 +81,28 @@ describe('the houses file', () => {
             expect(name).toMatch(/^house_[a-z]+$/);
         });
     });
+
+    test('every house and shed marks its plinth, and a shed is small, in colours and no texture', () => {
+        for (const name of [...houses.meshes.keys()].filter(n => /^(house|shed)_[a-z]+$/.test(n))) {
+            const a = houses.places.get(`${name}:walls_min`), b = houses.places.get(`${name}:walls_max`);
+            expect(a && b).toBeTruthy();
+            // (the plinth reaches under the sill: Scenery.wallsOf seats the house on the land under it)
+            expect(a.y).toBeLessThan(-0.3);
+            expect(b.x - a.x).toBeGreaterThan(4);
+            expect(b.z - a.z).toBeGreaterThan(3);
+        }
+        const sheds = [...houses.meshes.keys()].filter(n => /^shed_[a-z]+$/.test(n));
+        expect(sheds.length).toBeGreaterThanOrEqual(2);
+        for (const name of sheds) {
+            const parts = houses.meshes.get(name);
+            expect(parts.reduce((sum, part) => sum + triangles(part.geometry), 0)).toBeLessThanOrEqual(1000);
+            parts.forEach(({ geometry, material }) => {
+                expect(TAGS).toContain(material.name);
+                expect(material.map).toBeNull();
+                expect(geometry.attributes.uv).toBeUndefined();
+            });
+        }
+    });
 });
 
 // The bridge file carries no normals (the village kit's way): drawn as loaded, every face would be lit black. The
@@ -86,6 +110,7 @@ describe('the houses file', () => {
 // toward it and the coping up, and its colours are decoded as the houses' are.
 describe('the stone bridge file', () => {
     const game = load();
+
 
     test('the bridge\'s stone faces out, so the sun and the sky light it', async () => {
         const model = await game.SceneAssets.loadModel('assets/bridge/stone.glb');

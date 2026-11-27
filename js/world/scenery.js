@@ -338,6 +338,10 @@ class Scenery {
     // Scale a modelled house is drawn at, at most and at least (the models are about 16 m by 11 m)
     static get HOUSE_SCALE_MAX() { return 1.2; }
     static get HOUSE_SCALE_MIN() { return 0.45; }
+    // The same for a shed (the models are about 6 m by 5 m): a footprint too small for a house and too small for a shed
+    // at SHED_SCALE_MIN is a hut of its own size
+    static get SHED_SCALE_MAX() { return 1.4; }
+    static get SHED_SCALE_MIN() { return 0.6; }
     // How a building meets the land (Scenery.seat): its floor (the model's y 0, its door sill) stands FLOOR_SINK_M under
     // the highest land under its walls, so no door is sunk, and a footing of stone runs from FOOTING_UNDER_M under the
     // lowest land up FOOTING_OVER_M into the walls, so no corner floats. A model's walls are its plinth (Scenery.wallsOf),
@@ -399,9 +403,17 @@ class Scenery {
                 trees.push({ kind: species.kind, name: species.name, node: species.node, share: species.share, high: species.high, parts: lods.mid, lods });
             }
             if (trees.length === before) for (const name of ['bush_round', 'bush_low']) if (bush.meshes.get(name)) trees.push({ kind: 'bush', name, parts: Vegetation.shape(bush.meshes.get(name), 'bush') });
-            const homes = [...houses.meshes.keys()].filter(name => name.startsWith('house_') && !name.includes(':')).sort().map(name => ({ name, parts: LandShade.adopt(houses.meshes.get(name)), wallBox: Scenery.wallBoxOf(houses.places, name) }));
+            const read = prefix => [...houses.meshes.keys()].filter(name => name.startsWith(prefix) && !name.includes(':')).sort().map(name => ({ name, parts: LandShade.adopt(houses.meshes.get(name)), wallBox: Scenery.wallBoxOf(houses.places, name) }));
+            const homes = read('house_');
+            // The sheds: a mapped building too small for a house (a hay store, a garage) is one of them where it fits
+            const sheds = read('shed_');
             if (!trees.length || !homes.length) return null;
-            return { trees, houses: homes };
+            // The faces' surface maps (Scenery.SURFACE), when they can be had: without them a house keeps its colours
+            const surfaces = await Scenery.loadSurfaces(typeof SceneAssets !== 'undefined' ? SceneAssets.loadImage : null);
+            // (the footings take the stone's: Scenery.footingMaterial)
+            Scenery.surfaceMaps = surfaces;
+            for (const home of [...homes, ...sheds]) home.parts = Scenery.dress(home.parts, surfaces);
+            return { trees, houses: homes, sheds };
         } catch (error) {
             console.warn(`world scenery: modelled assets unavailable (${error.message}); using plain shapes`);
             return null;
@@ -578,11 +590,50 @@ class Scenery {
         return false;
     }
 
-    // The lowest and highest drawn land under a rectangle (1 m apart at most, the corners included): {low, high}, or
-    // null where a tile under it is not resident. (2 m apart, a hut's door stood up to 0.2 m in the land between them)
+    // The points of a rectangle where the drawn land under it can be at its lowest or highest: the land is flat on each
+    // triangle of the 8 m grid (TerrainMesh: each cell split where its u + v is 1), so they are the rectangle's corners,
+    // the grid's nodes inside it and where its edges cross the grid's lines (x, z and x + z a whole number of cells).
+    // (Read every 2 m, a hut's door stood up to 0.2 m in the land between two readings; every metre, the Tremola's
+    // houses took a tenth longer to seat, and the footing's suite ran past its hook's time)
+    static seatPoints(x, z, heading, along, across) {
+        const C = WorldData.CELL_M;
+        const corners = Scenery.rectCorners(x, z, heading, along, across);
+        const out = corners.map(p => p.slice());
+        const fx = Math.sin(heading), fz = Math.cos(heading), lx = Math.cos(heading), lz = -Math.sin(heading);
+        const inside = (px, pz) => {
+            const dx = px - x, dz = pz - z;
+            return Math.abs(dx * fx + dz * fz) <= along / 2 + 1e-6 && Math.abs(dx * lx + dz * lz) <= across / 2 + 1e-6;
+        };
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const [px, pz] of corners) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
+        for (let i = Math.ceil(x0 / C); i * C <= x1; i++) for (let j = Math.ceil(z0 / C); j * C <= z1; j++) if (inside(i * C, j * C)) out.push([i * C, j * C]);
+        for (let k = 0; k < 4; k++) {
+            const [ax, az] = corners[k], [bx, bz] = corners[(k + 1) % 4];
+            // (each family of grid lines as a value along the edge that is a whole number of cells on a line)
+            for (const f of [(px, pz) => px, (px, pz) => pz, (px, pz) => px + pz]) {
+                const va = f(ax, az) / C, vb = f(bx, bz) / C;
+                if (Math.abs(vb - va) < 1e-9) continue;
+                for (let n = Math.ceil(Math.min(va, vb)); n <= Math.floor(Math.max(va, vb)); n++) {
+                    const t = (n - va) / (vb - va);
+                    out.push([ax + (bx - ax) * t, az + (bz - az) * t]);
+                }
+            }
+        }
+        return out;
+    }
+
+    // The four corners of a rectangle (centre x, z; `along` metres along `heading`, `across` square to it), in order
+    static rectCorners(x, z, heading, along, across) {
+        const fx = Math.sin(heading), fz = Math.cos(heading), lx = Math.cos(heading), lz = -Math.sin(heading);
+        return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, c]) => [x + (a * along / 2) * fx + (c * across / 2) * lx, z + (a * along / 2) * fz + (c * across / 2) * lz]);
+    }
+
+    // The lowest and highest drawn land under a rectangle (Scenery.seatPoints, and every 4 m): {low, high}, or null
+    // where a tile under it is not resident
     seat(x, z, heading, along, across) {
         let low = Infinity, high = -Infinity;
-        for (const [px, pz] of Scenery.rectPoints(x, z, heading, along, across, 1)) {
+        // (and every 4 m, for the land cut to a road's walls and a dam's top, which are not on the grid)
+        for (const [px, pz] of [...Scenery.seatPoints(x, z, heading, along, across), ...Scenery.rectPoints(x, z, heading, along, across, 4)]) {
             const y = this.ground.tileHeight(px, pz);
             if (y === null || !Number.isFinite(y)) return null;
             low = Math.min(low, y);
@@ -601,6 +652,23 @@ class Scenery {
         for (const f of boxes) RoadMesh.box(out, f.rect.x, (f.bottom + f.top) / 2, f.rect.z, f.rect.across, f.top - f.bottom, f.rect.along, f.rect.heading, stone);
         const geometry = RoadMesh.geometry(out.positions, out.shades);
         const run = boxes.length ? geometry.attributes.position.count / boxes.length : 0;
+        // Damp and soil darken a footing toward its foot, so where the land meets it on the downhill side the stone is
+        // dark (FOOTING_DAMP of its colour at the foot, its own colour FOOTING_DAMP_M up: a crisp foot on the grass read
+        // as a box set down on the slope, the critics' finding)
+        if (Number.isInteger(run) && run > 0) {
+            const pos = geometry.attributes.position, col = geometry.attributes.color;
+            boxes.forEach((f, k) => {
+                for (let i = k * run; i < (k + 1) * run; i++) {
+                    const t = Math.min(1, Math.max(0, (pos.getY(i) - f.bottom) / Scenery.FOOTING_DAMP_M));
+                    const shade = Scenery.FOOTING_DAMP + (1 - Scenery.FOOTING_DAMP) * t;
+                    col.setXYZ(i, col.getX(i) * shade, col.getY(i) * shade, col.getZ(i) * shade);
+                }
+            });
+        }
+        if (fade && Scenery.surfaceMaps) {
+            Scenery.surfaceUv(geometry, Scenery.SURFACE.stone.period);
+            geometry.setAttribute('surfaceKind', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(Scenery.SURFACE.stone.tile), 1));
+        }
         if (fade && !Number.isInteger(run)) throw new Error(`Scenery.footingMesh: ${geometry.attributes.position.count} vertices are not ${boxes.length} even runs`);
         if (fade) geometry.setAttribute('fadeCut', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count), 1));
         const mesh = new THREE.Mesh(geometry, fade ? Scenery.footingMaterial() : RoadMesh.stoneMaterial());
@@ -663,8 +731,26 @@ class Scenery {
         return Scenery.farHouseShade;
     }
 
-    // The stone of a house's footing: the walls' stone (RoadMesh.stoneMaterial), its own copy, which fades with its house
+    // How dark a footing is at its foot, and how far up it is its own colour (Scenery.footingMesh)
+    static get FOOTING_DAMP() { return 0.55; }
+    static get FOOTING_DAMP_M() { return 1.6; }
+    static get FOOTING_TONE() { return 0.6; }
+
+    // The stone of a house's footing: the houses' own rubble (the stone of their surface maps, Scenery.SURFACE) where
+    // the maps are loaded, else the walls' stone (RoadMesh.stoneMaterial), its own copy; it fades with its house. (The
+    // walls' dressed courses read as a grid of tiles under a house: the critics' finding)
     static footingMaterial() {
+        const maps = Scenery.surfaceMaps;
+        if (!Scenery.footingStone && maps) {
+            const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4, map: maps.colour, normalMap: maps.normal, roughnessMap: maps.orm, aoMap: maps.orm, roughness: 1, metalness: 0 });
+            material.name = 'footing';
+            // (the footing's vertex colours are the walls' pale stone, which the rubble map over them showed as foam or
+            // snow: FOOTING_TONE brings it to the plinth's grey)
+            material.color.setScalar(Scenery.SURFACE_LIFT * Scenery.FOOTING_TONE);
+            material.normalScale.set(Scenery.SURFACE_BUMP, Scenery.SURFACE_BUMP);
+            material.userData.fadeAttribute = true;
+            Scenery.footingStone = Scenery.fadeable(Scenery.atlasMaterial(LandShade.haze(material)));
+        }
         if (!Scenery.footingStone) {
             const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 });
             material.userData.fadeAttribute = true;
@@ -748,7 +834,9 @@ class Scenery {
         const faces = [];
         for (const part of parts) {
             const g = part.geometry, pos = g.attributes.position, colour = g.attributes.color, index = g.index;
-            const tint = part.material && part.material.color ? part.material.color : new THREE.Color(1, 1, 1);
+            // (a face with surface maps is its colour times its map's mean, which its material's colour lifts back:
+            // the far level takes the same, so the fade from one level to the other shows no step in tone)
+            const tint = part.material && part.material.color ? part.material.color.clone().multiplyScalar(part.material.userData.surface ? 1 / Scenery.SURFACE_LIFT : 1) : new THREE.Color(1, 1, 1);
             const count = (index ? index.count : pos.count) / 3;
             for (let t = 0; t < count; t++) {
                 const k = [0, 1, 2].map(i => (index ? index.getX(t * 3 + i) : t * 3 + i));
@@ -807,6 +895,215 @@ class Scenery {
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         geometry.computeVertexNormals();
         return { geometry, material: Scenery.farHouseMaterial() };
+    }
+
+    // The surface maps of the village's faces (tools/blender/village_surfaces.py, assets/village/surface): one atlas of
+    // four tileable kinds, each laid on its faces in metres (Scenery.surfaceUv) and repeating every `period` m, the
+    // grain up the face or along it (`along`: logs). A model's faces of these kinds are drawn as one part, `surface`,
+    // its kind in each vertex (`surfaceKind`), and its body, shutters and lamps as one more: a house is three parts
+    // (body, glass, surface) where its file has up to nine, so the window holds fewer meshes than before the maps.
+    // The colour map multiplies the face's own colour about SURFACE_LIFT under 1 (its mean, 0.8), which the
+    // material's colour gives back
+    static get SURFACE() {
+        return {
+            wall: { tile: 0, period: 3 },
+            stone: { tile: 1, period: 2 },
+            timber: { tile: 2, period: 2 },
+            log: { tile: 2, period: 2, along: true },
+            roof: { tile: 3, period: 2 }
+        };
+    }
+    // The parts drawn as the body (the night lights of the legs are gone; a world draws them in their colours)
+    static get BODY_PARTS() { return ['body', 'shutter', 'lamp']; }
+    static get SURFACE_LIFT() { return 1.25; }
+    // The atlas: 2 x 2 cells of ATLAS_CELL px, each its tile of ATLAS_TILE px in the middle and the tile again round it
+    // ATLAS_PAD px deep, so a coarser mip level reads its own tile and not the next one's (village_surfaces.py)
+    static get ATLAS_TILE() { return 256; }
+    static get ATLAS_PAD() { return 32; }
+    // The bump's strength in the normal map's own units (0.5, 1 and 2 compared in the chase view and close by: the
+    // grain of the roofs reads from 1.5)
+    static get SURFACE_BUMP() { return 1.5; }
+    // The window glass's roughness: smooth enough to show the sky (0.92, the file's, read as a painted square; 0.4 and
+    // 0.15 compared)
+    static get GLASS_ROUGHNESS() { return 0.15; }
+    // The fewest triangles of glass a model draws as a part of its own
+    static get GLASS_OWN_MIN() { return 16; }
+
+    // The atlas's maps as textures: { colour, normal, orm }, or null when any cannot be had
+    static async loadSurfaces(loadImage) {
+        if (!loadImage) return null;
+        try {
+            const out = {};
+            await Promise.all(['colour', 'normal', 'orm'].map(async (map) => {
+                const texture = new THREE.Texture(await loadImage(`assets/village/surface/${map}.webp`));
+                texture.flipY = false;
+                texture.anisotropy = 4;
+                if (map === 'colour') texture.encoding = THREE.sRGBEncoding;
+                texture.needsUpdate = true;
+                out[map] = texture;
+            }));
+            return out;
+        } catch (error) {
+            console.warn(`world scenery: the houses' surface maps are unavailable (${error.message}); the houses keep their colours`);
+            return null;
+        }
+    }
+
+    // A face's place on its surface map: u along its level edge and v up it (on a level face, x and z), in periods.
+    // A kit model's faces share no corner across a crease, so each corner's normal is its face's
+    static surfaceUv(geometry, period, along = false) {
+        const pos = geometry.attributes.position, nor = geometry.attributes.normal;
+        const uv = new Float32Array(pos.count * 2);
+        for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+            const nx = nor.getX(i), ny = nor.getY(i), nz = nor.getZ(i);
+            let u, v;
+            const flat = Math.hypot(nx, nz);
+            if (flat < 0.3) {
+                u = x; v = z;
+            } else {
+                const ux = nz / flat, uz = -nx / flat;
+                u = x * ux + z * uz;
+                v = x * ny * uz + y * (nz * ux - nx * uz) - z * ny * ux;
+            }
+            uv[i * 2] = (along ? v : u) / period;
+            uv[i * 2 + 1] = (along ? -u : v) / period;
+        }
+        const attribute = new THREE.BufferAttribute(uv, 2);
+        geometry.setAttribute('uv', attribute);
+        // (three r150 reads the occlusion map through a second set)
+        geometry.setAttribute('uv2', attribute);
+    }
+
+    // Parts as one geometry: their positions, normals, colours and indices, and the attributes `extra` gives each
+    static mergeParts(parts, extra = () => ({})) {
+        const out = { position: [], normal: [], color: [], uv: [], surfaceKind: [], index: [] };
+        let base = 0;
+        for (const part of parts) {
+            const g = part.geometry, pos = g.attributes.position, nor = g.attributes.normal, col = g.attributes.color, uv = g.attributes.uv;
+            const more = extra(part);
+            for (let i = 0; i < pos.count; i++) {
+                out.position.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+                out.normal.push(nor.getX(i), nor.getY(i), nor.getZ(i));
+                out.color.push(col ? col.getX(i) : 1, col ? col.getY(i) : 1, col ? col.getZ(i) : 1);
+                if (uv) out.uv.push(uv.getX(i), uv.getY(i));
+                if (more.kind !== undefined) out.surfaceKind.push(more.kind);
+            }
+            const count = g.index ? g.index.count : pos.count;
+            for (let i = 0; i < count; i++) out.index.push(base + (g.index ? g.index.getX(i) : i));
+            base += pos.count;
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(out.position, 3));
+        geometry.setAttribute('normal', new THREE.Float32BufferAttribute(out.normal, 3));
+        // (linear 16-bit shares, as the reader keeps a kit model's colours: a float colour is taken for sRGB and decoded
+        // again by the game, js/graphics.js fixColorSpaces, and the roofs and boards came out near black)
+        geometry.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(out.color, v => Math.round(Math.min(1, Math.max(0, v)) * 65535)), 3, true));
+        if (out.uv.length) {
+            const uv = new THREE.Float32BufferAttribute(out.uv, 2);
+            geometry.setAttribute('uv', uv);
+            geometry.setAttribute('uv2', uv);
+        }
+        if (out.surfaceKind.length) geometry.setAttribute('surfaceKind', new THREE.Float32BufferAttribute(out.surfaceKind, 1));
+        geometry.setIndex(out.index);
+        geometry.computeBoundingSphere();
+        geometry.computeBoundingBox();
+        return geometry;
+    }
+
+    // A material that reads its maps from the atlas cell of each vertex's `surfaceKind` (Scenery.SURFACE `tile`): the
+    // map, normal, roughness and occlusion chunks sample the cell with the gradients of the face's own place, so a
+    // tile's edge is no seam and a coarser mip level stays in its cell
+    static atlasMaterial(material) {
+        if (material.userData.atlas) return material;
+        material.userData.atlas = true;
+        const before = material.onBeforeCompile;
+        const key = `${material.customProgramCacheKey()}|atlas`;
+        const cell = (Scenery.ATLAS_TILE + 2 * Scenery.ATLAS_PAD), size = 2 * cell;
+        const inner = (Scenery.ATLAS_TILE / size).toFixed(6), pad = (Scenery.ATLAS_PAD / size).toFixed(6), step = (cell / size).toFixed(6);
+        const sample = (chunk, names) => {
+            let text = THREE.ShaderChunk[chunk];
+            for (const n of names) text = text.split(`texture2D( ${n}, vUv )`).join(`surfaceSample( ${n} )`).split(`texture2D( ${n}, vUv2 )`).join(`surfaceSample( ${n} )`);
+            return text;
+        };
+        material.onBeforeCompile = (shader, renderer) => {
+            if (before) before.call(material, shader, renderer);
+            shader.vertexShader = shader.vertexShader
+                .replace('#include <common>', '#include <common>\nattribute float surfaceKind;\nvarying float vSurfaceKind;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfaceKind = surfaceKind;');
+            // (the sampler is written before main, after the chunks that declare vUv)
+            shader.fragmentShader = shader.fragmentShader
+                .replace('#include <common>', '#include <common>\nvarying float vSurfaceKind;')
+                .replace('void main() {', `vec4 surfaceSample( sampler2D t ) {
+    vec2 cell = vec2( mod( floor( vSurfaceKind + 0.5 ), 2.0 ), floor( ( vSurfaceKind + 0.5 ) / 2.0 ) );
+    vec2 at = cell * ${step} + ${pad} + fract( vUv ) * ${inner};
+    return textureGrad( t, at, dFdx( vUv ) * ${inner}, dFdy( vUv ) * ${inner} );
+}
+void main() {`)
+                .replace('#include <map_fragment>', sample('map_fragment', ['map']))
+                .replace('#include <normal_fragment_maps>', sample('normal_fragment_maps', ['normalMap']))
+                .replace('#include <roughnessmap_fragment>', sample('roughnessmap_fragment', ['roughnessMap']))
+                .replace('#include <aomap_fragment>', sample('aomap_fragment', ['aoMap']));
+        };
+        material.customProgramCacheKey = () => key;
+        material.needsUpdate = true;
+        return material;
+    }
+
+    // The atlas's material for a body of surfaces (made once from `like`, a house's adopted body material: its haze)
+    static surfaceMaterial(like, maps) {
+        if (!Scenery.villageSurface) {
+            const m = like.clone();
+            m.name = 'surface';
+            m.map = maps.colour;
+            m.normalMap = maps.normal;
+            m.normalScale = new THREE.Vector2(Scenery.SURFACE_BUMP, Scenery.SURFACE_BUMP);
+            m.roughnessMap = maps.orm;
+            m.aoMap = maps.orm;
+            m.roughness = 1;
+            m.metalness = 0;
+            m.vertexColors = true;
+            m.color.setScalar(Scenery.SURFACE_LIFT);
+            m.userData = { ...like.userData, surface: true };
+            if (like.onBeforeCompile) m.onBeforeCompile = like.onBeforeCompile;
+            if (like.customProgramCacheKey) m.customProgramCacheKey = like.customProgramCacheKey;
+            Scenery.villageSurface = Scenery.atlasMaterial(m);
+        }
+        return Scenery.villageSurface;
+    }
+
+    // A model's parts as a world draws them: its glass smooth, and with the maps its surfaces as one part on the atlas
+    // and its body, shutters and lamps as one (a new list; the file's parts are not changed)
+    static dress(parts, maps) {
+        for (const part of parts) {
+            if (part.material && part.material.name === 'glass' && !part.material.userData.glazed) {
+                part.material.userData.glazed = true;
+                part.material.roughness = Scenery.GLASS_ROUGHNESS;
+                part.material.metalness = 0;
+                part.material.needsUpdate = true;
+            }
+        }
+        if (!maps) return parts;
+        const named = n => parts.filter(p => p.material && p.material.name === n);
+        const surfaces = parts.filter(p => p.material && Scenery.SURFACE[p.material.name]);
+        // (a shed's two small windows are drawn with its body: a part of their own was a mesh more in the window for
+        // four triangles)
+        const tris = p => (p.geometry.index ? p.geometry.index.count : p.geometry.attributes.position.count) / 3;
+        const small = parts.filter(p => p.material && p.material.name === 'glass' && tris(p) <= Scenery.GLASS_OWN_MIN);
+        const bodies = parts.filter(p => p.material && (Scenery.BODY_PARTS.includes(p.material.name) || small.includes(p)));
+        const rest = parts.filter(p => !surfaces.includes(p) && !bodies.includes(p));
+        const like = (named('body')[0] || parts[0]).material;
+        const out = [...rest];
+        if (bodies.length) out.unshift({ geometry: bodies.length > 1 ? Scenery.mergeParts(bodies) : bodies[0].geometry, material: like });
+        if (surfaces.length) {
+            for (const p of surfaces) {
+                const spec = Scenery.SURFACE[p.material.name];
+                p.geometry = p.geometry.clone();
+                Scenery.surfaceUv(p.geometry, spec.period, spec.along);
+            }
+            out.push({ geometry: Scenery.mergeParts(surfaces, p => ({ kind: Scenery.SURFACE[p.material.name].tile })), material: Scenery.surfaceMaterial(like, maps) });
+        }
+        return out;
     }
 
     // A house file's walls in its own plan, from its anchors `<house>:walls_min` and `<house>:walls_max` (the corners
@@ -1418,17 +1715,27 @@ class Scenery {
     // How a building of the map is drawn: { home, turn, scale [x, y, z], centre [x, z] }. A modelled house stands
     // inside the mapped footprint, turned a quarter when that fills more of it, and never larger than
     // HOUSE_SCALE_MAX; the footprint clears every road band (tools/world/buildings.mjs), so the house does too.
-    // A footprint too small for a house at HOUSE_SCALE_MIN (a shed, a garage) is a plain box of its own size.
+    // A footprint too small for a house at HOUSE_SCALE_MIN (a shed, a garage) is a modelled shed (the models' sheds, by
+    // a hash of its place) between SHED_SCALE_MIN and SHED_SCALE_MAX, and one too small for that a plain box of its size.
     housePose(b, home) {
         const plain = this.plain().houses[0];
-        if (!home.plain) {
-            const { size, centre } = Scenery.footprintOf(home);
+        const fitted = (model, low, high) => {
+            const { size, centre } = Scenery.footprintOf(model);
             const straight = Math.min(b.w / size[0], b.d / size[1]);
             const turned = Math.min(b.d / size[0], b.w / size[1]);
-            const fit = Math.min(Scenery.HOUSE_SCALE_MAX, Math.max(straight, turned));
-            if (fit >= Scenery.HOUSE_SCALE_MIN) return { home, turn: b.heading + (turned > straight ? Math.PI / 2 : 0), scale: [fit, fit, fit], centre };
+            const fit = Math.min(high, Math.max(straight, turned));
+            return fit >= low ? { home: model, turn: b.heading + (turned > straight ? Math.PI / 2 : 0), scale: [fit, fit, fit], centre } : null;
+        };
+        if (!home.plain) {
+            const pose = fitted(home, Scenery.HOUSE_SCALE_MIN, Scenery.HOUSE_SCALE_MAX);
+            if (pose) return pose;
         }
         if (b.kind === Scenery.KIND_WALL) return { home: this.plain().walls[0], turn: b.heading, scale: [b.w, b.h || 3, b.d], centre: [0, 0] };
+        const sheds = (this.models && this.models.sheds) || [];
+        if (sheds.length) {
+            const pose = fitted(sheds[Math.floor(Scenery.hash(Math.round(b.x), Math.round(b.z), 9) * sheds.length)], Scenery.SHED_SCALE_MIN, Scenery.SHED_SCALE_MAX);
+            if (pose) return pose;
+        }
         return { home: plain, turn: b.heading, scale: [b.w, Scenery.hutHeight(b), b.d], centre: [0, 0] };
     }
 
@@ -2072,7 +2379,7 @@ if ( vFadeCut != 0.0 ) {
         const group = new THREE.Group();
         const far = new THREE.Matrix4().makeTranslation(0, -10000, 0);
         // (and the plain hut and the block a big mapped wall is drawn as: Scenery.housePose, plain())
-        const homes = new Set([...this.set().houses, ...this.plain().houses, ...this.plain().walls]);
+        const homes = new Set([...this.set().houses, ...(this.set().sheds || []), ...this.plain().houses, ...this.plain().walls]);
         for (const home of homes) {
             this.instanced(home.parts, [far], `warm:${home.name}`, group);
             if (!home.plain) group.add(Scenery.farHousesMesh([{ home, matrix: far }]));

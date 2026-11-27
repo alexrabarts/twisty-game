@@ -264,9 +264,12 @@ export function modelStandIns(THREE, readFileSync, root) {
     if (!trees.some(t => t.kind === 'bush')) for (const name of ['bush_round', 'bush_low']) if (bushes.has(name)) trees.push({ kind: 'bush', name, parts: part(bushes.get(name)) });
     // (and each house's walls, from its anchors, as Scenery.loadModels reads them: Scenery.wallBoxOf)
     const anchors = houseWallBoxes(readFileSync, root);
-    const houses = [...bounds('assets/village/houses.glb')].filter(([name]) => name.startsWith('house_') && !name.includes(':')).sort((p, q) => p[0].localeCompare(q[0])).map(([name, b]) => ({ name, parts: part(b), wallBox: anchors.get(name) || null }));
+    const village = [...bounds('assets/village/houses.glb')].filter(([name]) => !name.includes(':')).sort((p, q) => p[0].localeCompare(q[0])).map(([name, b]) => ({ name, parts: part(b), wallBox: anchors.get(name) || null }));
+    const houses = village.filter(h => h.name.startsWith('house_'));
+    // (and the sheds a footprint too small for a house takes: Scenery.housePose)
+    const sheds = village.filter(h => h.name.startsWith('shed_'));
     // The landmark models (WorldEnvironment.load reads models.landmarks in place of loading them): asset -> {meshes}
     const assets = JSON.parse(readFileSync(new URL('tools/world/landmarks.json', root), 'utf8')).map(l => l.asset).filter(a => /\.glb$/.test(a));
     const landmarks = new Map([...new Set(assets)].map(asset => [asset, { meshes: new Map([...bounds(asset)].filter(([name]) => !name.includes(':')).map(([name, b]) => [name, part(b)])) }]));
-    return { trees, houses, landmarks };
+    return { trees, houses, sheds, landmarks };
 }

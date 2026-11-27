@@ -235,5 +235,17 @@ const SceneAssets = (() => {
   // Window glass by day: dark, a little blue from the sky in it (linear)
   const DAY_GLASS = [0.035, 0.045, 0.06];
 
-  return { loadModel };
+  // A picture by its address (a WebP of the village's surface maps: Scenery.loadSurfaces), decoded once
+  const pictures = new Map();
+  function loadImage(url) {
+    if (!pictures.has(url)) {
+      pictures.set(url, fetchBytes(url).then((buffer) => decodeImage(new Blob([buffer], { type: "image/webp" }))).catch((error) => {
+        pictures.delete(url);
+        throw error;
+      }));
+    }
+    return pictures.get(url);
+  }
+
+  return { loadModel, loadImage };
 })();

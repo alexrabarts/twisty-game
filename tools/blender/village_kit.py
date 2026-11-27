@@ -29,7 +29,10 @@ from mathutils import Vector
 import common
 from bike_kit import pack_colours
 
-TAGS = ("body", "wall", "shutter", "glass", "lamp")
+# A face's tag is its material's name: `wall` plaster, `stone` masonry, `timber` boards (grain up the face), `log` logs
+# (grain along it) and `roof` the slabs and tiles take the world's surface maps by it (Scenery.SURFACE); the rest are
+# drawn in their colours
+TAGS = ("body", "wall", "shutter", "glass", "lamp", "stone", "timber", "log", "roof")
 UP = Vector((0, 1, 0))
 
 
@@ -214,12 +217,14 @@ class Shape:
                           [scale(tint, 0.86), scale(tint, 0.86), scale(tint, 1.05), scale(tint, 1.05)], frame.out, tag)
                 s = e
 
-    def slab(self, eave, along, rise, length, run, colour, thick=0.16, tile=(0.62, 0.48), soffit=None, vary=0.16, plain=False):
+    def slab(self, eave, along, rise, length, run, colour, thick=0.16, tile=(0.62, 0.48), soffit=None, vary=0.16, plain=False, lap=0.0, tag="body", under_tag="body"):
         """A roof slope from the point `eave`: `along` is the eave's direction,
         `rise` the unit vector up the slope, `length` and `run` its size.
         The top is slabs of stone in courses, each its own shade; the
         underside is boards. A `plain` slope is one nobody sees from the road:
-        its slabs are three times the size."""
+        its slabs are three times the size. With a `lap` each course's foot
+        stands that far off the slope and reaches down over the course below,
+        as tiles and slabs lie, so each course catches the light on its own."""
         if plain:
             tile = (tile[0] * 3, tile[1] * 3)
         eave, along, rise = Vector(eave), Vector(along).normalized(), Vector(rise).normalized()
@@ -239,9 +244,11 @@ class Shape:
                 tint = self.jitter(colour, vary, 0.04)
                 # Moss and damp gather toward the eave
                 tint = scale(tint, 0.82 + 0.22 * (row / max(1, courses - 1)))
-                p = lambda u, v: eave + along * u + rise * v
-                self.face([p(a, row * step), p(b, row * step), p(b, (row + 1) * step), p(a, (row + 1) * step)],
-                          [scale(tint, 0.74), scale(tint, 0.74), scale(tint, 1.08), scale(tint, 1.08)], normal)
+                p = lambda u, v, w=0.0: eave + along * u + rise * v + normal * w
+                foot = row * step - (lap * 2.5 if row else 0.0)
+                self.face([p(a, foot, lap), p(b, foot, lap), p(b, (row + 1) * step), p(a, (row + 1) * step)],
+                          [scale(tint, 0.74), scale(tint, 0.74), scale(tint, 1.08), scale(tint, 1.08)], normal, tag)
+
                 s = e
         under = soffit or hexc(0x5A4130)
         low = eave - normal * thick
@@ -252,7 +259,7 @@ class Shape:
             for h in range(halves):
                 r0, r1 = run * h / halves, run * (h + 1) / halves
                 self.face([low + along * a + rise * r0, low + along * b + rise * r0, low + along * b + rise * r1, low + along * a + rise * r1],
-                          self.jitter(under, 0.06), -normal)
+                          self.jitter(under, 0.06), -normal, under_tag)
         fascia = scale(under, 0.8)
         corners = [eave, eave + along * length, eave + along * length + rise * run, eave + rise * run]
         outs = [-rise, along, rise, -along]

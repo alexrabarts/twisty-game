@@ -84,7 +84,7 @@ function realHouses() {
     const materials = new Map();
     const out = [];
     for (const node of json.nodes) {
-        if (node.mesh === undefined || !node.name.startsWith('house_') || node.name.includes(':')) continue;
+        if (node.mesh === undefined || !/^(house|shed)_/.test(node.name) || node.name.includes(':')) continue;
         const unit = node.scale ? node.scale[0] : 1;
         const parts = json.meshes[node.mesh].primitives.map((prim) => {
             const geometry = new THREE.BufferGeometry();
@@ -102,7 +102,8 @@ function realHouses() {
 async function readStage(id) {
     const { fetchFn } = diskFetch();
     const boxes = houseWallBoxes(readFileSync, root);
-    const models = { ...modelStandIns(THREE, readFileSync, root), houses: realHouses() };
+    const real = realHouses();
+    const models = { ...modelStandIns(THREE, readFileSync, root), houses: real.filter(h => h.name.startsWith('house_')), sheds: real.filter(h => h.name.startsWith('shed_')) };
     const env = await WorldEnvironment.load(new THREE.Scene(), { id, fetchFn, models, digest: async () => '0' });
     const seen = new Set();
     const rows = [];
