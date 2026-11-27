@@ -630,7 +630,7 @@ class Game {
         if (this.discoveries && !v.crashed) {
             const found = this.discoveries.step(v.position.x, v.position.z, dt);
             if (found) {
-                showCallout(`Discovered: ${found.name}`, 'good', Game.CALLOUT_MS.restart);
+                showCallout(found.note || `Discovered: ${found.name}`, 'good', Game.CALLOUT_MS.restart);
                 this.showDiscoveries();
             }
         }

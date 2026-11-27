@@ -55,4 +55,24 @@ describe('discoveries', () => {
         expect(d.step(5, 410, 1).id).toBe('place:p1');
         expect(d.count).toBe(1);
     });
+
+    test('a hidden place: found once within its reach with its own note, and never in the count or the total', () => {
+        const env = world();
+        env.config.id = 'andermatt-goeschenen';
+        const [hidden] = WorldDiscoveries.HIDDEN['andermatt-goeschenen'];
+        const store = memory(), d = new WorldDiscoveries(env, store);
+        expect(d.text()).toBe('Discoveries 0/4');
+        expect(d.step(hidden.x + hidden.reach + 1, hidden.z, 1)).toBe(null);
+        const found = d.step(hidden.x, hidden.z, 1);
+        expect(found).toMatchObject({ id: 'hidden:forts', hidden: true });
+        expect(found.note).toMatch(/forts/);
+        expect(d.step(hidden.x, hidden.z, 1)).toBe(null);
+        expect(d.text()).toBe('Discoveries 0/4');
+        // (kept between rides, and found no second time)
+        const again = new WorldDiscoveries(env, store);
+        expect(again.found.has('hidden:forts')).toBe(true);
+        expect(again.step(hidden.x, hidden.z, 1)).toBe(null);
+        // (another stage has none)
+        expect(new WorldDiscoveries(world(), memory()).items.some(item => item.hidden)).toBe(false);
+    });
 });

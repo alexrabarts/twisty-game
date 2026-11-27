@@ -5,9 +5,22 @@
 //   - every side road (WorldGraph.sideStubs): the point sideAlongM down it from its junction (its end when shorter),
 //     within sideM. A side road's rows stream with its chunk, so its point is found once they are in
 //   - the summit: the stage's end, within summitM
+//   - a hidden place of the stage (HIDDEN): not in the count or the HUD's total, so nothing tells a rider it is there;
+//     found once, with its own note
 class WorldDiscoveries {
     static get RULE() {
         return Object.freeze({ placeM: 25, sideAlongM: 150, sideM: 30, summitM: 40, everyS: 0.25 });
+    }
+
+    // By stage: the hidden places, each where it is found (metres from the import's origin) and within how far
+    static get HIDDEN() {
+        return Object.freeze({
+            // Leg 3: the old fortifications at the top of the track from the gorge's gallery (.agent/system/world.md,
+            // "The track to the forts")
+            'andermatt-goeschenen': Object.freeze([
+                Object.freeze({ id: 'hidden:forts', x: -402, z: -1543, reach: 45, name: 'The old forts', note: 'You found the old forts on the hill. Not on any map.' })
+            ])
+        });
     }
 
     static get KEY() { return 'twistyDiscoveries'; }
@@ -34,6 +47,7 @@ class WorldDiscoveries {
         }
         const top = route.sample(environment.endS, {});
         this.items.push({ id: 'summit', name: 'The summit', x: top.x, z: top.z, reach: R.summitM });
+        for (const place of WorldDiscoveries.HIDDEN[(environment.config && environment.config.id) || ''] || []) this.items.push({ ...place, hidden: true });
         this.found = new Set();
         try {
             const saved = this.store ? JSON.parse(this.store.getItem(this.key) || '[]') : [];
@@ -44,8 +58,9 @@ class WorldDiscoveries {
         this.clock = 0;
     }
 
-    get total() { return this.items.length; }
-    get count() { return this.found.size; }
+    // (a hidden place is in neither)
+    get total() { return this.items.filter(item => !item.hidden).length; }
+    get count() { return this.items.filter(item => !item.hidden && this.found.has(item.id)).length; }
 
     // Where a side road's point is: sideAlongM down its chain, or its end; null until its rows are in
     resolve(item) {
