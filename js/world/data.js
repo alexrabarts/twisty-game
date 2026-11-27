@@ -103,6 +103,8 @@ class WorldData {
         this.junctions = junctions;
         this.decodeNodes(nodes);
         this.decodeEdges(edges);
+        // The side roads that are not plain asphalt (js/world/surfaces.js): their samples carry the class's flag
+        this.surfaces = typeof WorldSurfaces !== 'undefined' ? new WorldSurfaces(this) : null;
         // What the files hold, which every stage's view is made from (useStage)
         const m = this.manifest;
         this.file = { ride, junctions, places: [...(m.places || []), ...WorldData.handPlaces(m)], structures: m.structures || [], landmarks: m.landmarks || [], stops: m.stops || [], junctionS: m.junctions || [], limits: m.limits || null, towns: m.towns || [], passes: m.passes || [] };
@@ -320,7 +322,7 @@ class WorldData {
             for (const key of Object.keys(out)) out[key].set(chunk[key].subarray(offset, offset + take), at);
             at += take;
         }
-        return out;
+        return this.surfaces ? this.surfaces.mark(edgeId, out) : out;
     }
 
     tileKey(tx, tz) { return `${tx},${tz}`; }

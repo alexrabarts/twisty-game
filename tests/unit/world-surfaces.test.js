@@ -1,0 +1,116 @@
+// The side roads that are not plain asphalt (js/world/surfaces.js): leg 3's track from the gorge's gallery up to the
+// old fortifications is found in the data by its nodes, its samples carry its classes' flags, the physics reads the
+// class under the bike on the track and never on the ride beside its mouth, and the bike's grip is the class's
+// (Vehicle.syncWorldSurface; .agent/system/world.md, "The track to the forts")
+import { describe, test, expect, beforeAll } from '@jest/globals';
+import { loadGame } from '../helpers/load-game.js';
+import { diskFetch } from '../helpers/world-fetch.js';
+
+const game = loadGame();
+const { WorldData, WorldSurfaces, RoadMesh, RoadSurface, Vehicle } = game;
+const C = () => WorldSurfaces.CLASSES;
+
+let data;
+beforeAll(async () => {
+    data = new WorldData({ base: 'worlds/susten/', fetchFn: diskFetch().fetchFn });
+    await data.load();
+});
+
+// The track's edges in order up it, from the ride's junction (j39's side edge)
+const trackEdges = () => {
+    const out = [];
+    for (const [id, kind] of data.surfaces.edges) out.push({ id, kind });
+    return out;
+};
+
+describe('the track is found in the data', () => {
+    test('every piece of the table matches one edge off the ride, and no edge twice', () => {
+        expect(data.surfaces.missing).toEqual([]);
+        expect(data.surfaces.edges.size).toBe(WorldSurfaces.TRACKS['worlds/susten/'].length);
+        for (const { id } of trackEdges()) expect(data.edges[id].onRide).toBe(false);
+    });
+
+    test('the piece that leaves the ride is the side road of the junction in the gallery (j39), and it is worn asphalt', () => {
+        const j39 = data.junctions.find(j => j.id === 'j39');
+        const side = j39.incident.map(i => i.edgeId).filter(id => !data.edges[id].onRide);
+        expect(side).toHaveLength(1);
+        expect(data.surfaces.edges.get(side[0])).toBe('worn');
+    });
+
+    test('a folder with no track has no marked edges, and a table whose nodes moved reports the piece', async () => {
+        const other = new WorldSurfaces(data, { 'worlds/susten/': [{ surface: 'gravel', a: [1e6, 1e6], b: [1e6 + 10, 1e6] }] });
+        expect(other.edges.size).toBe(0);
+        expect(other.missing).toHaveLength(1);
+        expect(new WorldSurfaces({ ...data, base: 'world/' }).edges.size).toBe(0);
+    });
+});
+
+describe('the samples carry the class', () => {
+    test('each marked edge\'s samples carry its class\'s flag and keep their structure flags', async () => {
+        for (const { id, kind } of trackEdges()) {
+            const edge = data.edges[id];
+            const chunks = [];
+            for (let k = data.chunkOf(edge.first); k <= data.chunkOf(edge.first + edge.count - 1); k++) chunks.push(k);
+            await data.ensureChunks(chunks);
+            const samples = data.edgeSamples(id);
+            for (const flags of samples.flags) {
+                expect(WorldSurfaces.kindOf(flags)).toBe(kind);
+                expect(flags & ~WorldSurfaces.MASK).toBeLessThan(16);
+            }
+        }
+        // (the underpass out of the gallery stays a tunnel)
+        const first = trackEdges()[0];
+        expect(data.edgeSamples(first.id).flags.every(f => (f & 1) === 1)).toBe(true);
+    });
+
+    test('a ride edge is never marked', () => {
+        const ride = data.edges.find(e => e.onRide);
+        expect(data.edgeSamples(ride.id).flags.every(f => (f & WorldSurfaces.MASK) === 0)).toBe(true);
+    });
+});
+
+describe('the physics reads the class on the track only', () => {
+    const middle = id => {
+        const s = data.edgeSamples(id), i = Math.floor(s.x.length / 2);
+        return { x: s.x[i], z: s.z[i], y: s.y[i], heading: s.heading[i], width: s.width[i] };
+    };
+    let ground;
+    beforeAll(async () => {
+        const env = await game.WorldEnvironment.load(new game.THREE.Scene(), { id: 'andermatt-goeschenen', fetchFn: diskFetch().fetchFn, models: null, digest: async () => '0' });
+        ground = env.ground;
+        // Every edge of the track resident, as the side chunks give them to the physics when they stream in
+        const edges = trackEdges().map(({ id }) => data.edgeSamples(id)).map(s => ({ x: [...s.x], z: [...s.z], y: [...s.y], width: [...s.width] }));
+        ground.setSideEdges(edges);
+        expect(ground.data.surfaces.edges.size).toBe(data.surfaces.edges.size);
+        for (const { id } of trackEdges()) ground.data.surfaces.mark(id, data.edgeSamples(id));
+    });
+
+    test('on each piece\'s carriageway, at its height, the class is its own', () => {
+        for (const { id, kind } of trackEdges()) {
+            const p = middle(id);
+            const found = ground.surfaceAt(p.x, p.z, p.y);
+            expect(found && found.name).toBe(kind);
+            expect(found.grip).toBe(C()[kind].grip);
+            // (and off it, past the verge, nothing: the land is the land's)
+            const off = p.width / 2 + 3;
+            expect(ground.surfaceAt(p.x + Math.cos(p.heading) * off, p.z - Math.sin(p.heading) * off, p.y)).toBeNull();
+            // (and far over or under it: another road at another level)
+            expect(ground.surfaceAt(p.x, p.z, p.y + 20)).toBeNull();
+        }
+    });
+
+    test('on the ride beside the track\'s mouth, across its whole carriageway and verge, the ride keeps its grip', () => {
+        const j39 = data.junctions.find(j => j.id === 'j39');
+        const s0 = j39.passes[0].sIn;
+        let read = 0;
+        for (let s = s0 - 15; s <= s0 + 15; s += 1) {
+            const p = ground.route.sample(s, {});
+            for (let lat = -p.width / 2 - 1; lat <= p.width / 2 + 1; lat += 0.5) {
+                const x = p.x + Math.cos(p.heading) * lat, z = p.z - Math.sin(p.heading) * lat;
+                expect(ground.surfaceAt(x, z, p.y)).toBeNull();
+                read++;
+            }
+        }
+        expect(read).toBeGreaterThan(400);
+    });
+});

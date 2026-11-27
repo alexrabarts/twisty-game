@@ -437,6 +437,19 @@ class WorldGround extends Ground {
         return { kind, side: kind === 'runoff' ? this.openSide : kind === 'shoulder' ? this.benchSide : this.wallSide, sign, start };
     }
 
+    // The surface class ({name, grip, rough}) of the side road under (x, z) at about height y where it is not plain
+    // asphalt (js/world/surfaces.js), or null: on a side road as drawn (sideRoadY) and off the ride's own carriageway
+    // and verge, so a rider on the timed line who runs by a track's mouth keeps the ride's grip
+    surfaceAt(x, z, y = null) {
+        const surfaces = this.data && this.data.surfaces;
+        if (!surfaces || !surfaces.segments.length || this.sideRoadY(x, z, WorldSurfaces.REACH_M) === null) return null;
+        const found = surfaces.at(x, z, y);
+        if (!found) return null;
+        const loc = this.locate(x, z, null, this.surfaceLoc || (this.surfaceLoc = {}));
+        const ride = Math.abs(loc.lateral) <= loc.width / 2 + this.vergeAt(loc.index, Math.sign(loc.lateral) || 1, loc.t);
+        return ride && (y === null || Math.abs(loc.roadY - y) <= WorldSurfaces.LEVEL_M) ? null : found;
+    }
+
     // The bike's zone kind at (x, z): road, shoulder (the bench), runoff, wall or fall
     kindAt(x, z) {
         if (this.sideRoadY(x, z) !== null) return 'road';
