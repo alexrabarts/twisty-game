@@ -1604,3 +1604,12 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - No post within 3 m of a marker stone or post (the rule's own stones, `Scenery.stoneSites`) or a stopping place's prop; `world-road-signs` holds it.
 - Where no verge is free, a warning, a limit or a tunnel board is mounted on a bridge's parapet or a retaining wall's coping (never in a tube): the Schöllenen gorge now has its warnings.
 - Critics: medians 64 and 61, 8 and 6 of 12 read as real (round 2: 56 and 64, 4 of 10). Gates: jest world-road-signs (every stage).
+
+## The track to the forts above the gorge (leg 3)
+
+- The ask (the owner, 2026-11-27): the side opening in the gallery at km 2.4 is the mouth of the lane up the mountain; keep it open as a hidden area and build it, with the old fortifications at the top.
+- The mouth is open: j39's side road is a 38 m underpass that turns 90 degrees 10 m in, so from the ride only its back wall shows. Its portal frame stands in the ride's gallery and the roof over the bend is open; those go to the structures work.
+- The route is in the import: 3.47 km, 1385 to 1806 m, 10 hairpins (`.agent/system/world.md`, "The track to the forts"). Surface classes are data (`js/world/surfaces.js`): worn asphalt to 1522 m, gravel to the forts, worn past them. The physics reads the class off the ride's own carriageway (`WorldGround.surfaceAt`); the bike grips 0.93 on the worn lane and 0.72 on gravel (0.95 and 0.9 at off-road trait 1); the tyres sound loose on gravel. The near ribbon draws a pale patched lane with crumbled edges and a gravel track with ruts and a grass middle.
+- A hidden find at the forts in free roam: a one-time note, kept in the browser, out of the discoveries' count and total.
+- Open: the data's profile climbs some gravel stretches in steps of 30 to 42 % where the land rises evenly at 14 to 20 % (importer profile noise, for the next re-import); tall side-road retaining walls stand beside the gravel on edge 722; the models and the stopping place at the top are not built yet.
+- Check: `world-surfaces` (16), `discoveries`, `sound`, `world-meshes`, `world-road-look`, `world-data`, `world-tube-lining`, `world-physics`, `world-side-roads` pass; `world-junctions` on leg 3 passes (leg 4's j73 is the base's). GPU pictures in `~/Library/Caches/twisty-world/secret-shots/track-1` and `track-2`.
