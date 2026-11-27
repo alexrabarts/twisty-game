@@ -114,3 +114,33 @@ describe('the physics reads the class on the track only', () => {
         expect(read).toBeGreaterThan(400);
     });
 });
+
+describe('the bike grips as the class says', () => {
+    // syncWorldSurface on its own: a route sample with no cobbles and the class `under` the bike
+    const sync = (under, offroad = 0, runoff = false) => {
+        const bike = { worldPhysics: { cobbleGrip: 0.85 }, routeS: 10, runoff, offroad, position: { x: 0, y: 0, z: 0 }, yawAngle: 0,
+            environment: { route: { sample: () => ({ grade: 0, heading: 0, flags: { cobbles: false } }) }, ground: { surfaceAt: () => under } } };
+        Vehicle.prototype.syncWorldSurface.call(bike);
+        return bike;
+    };
+
+    test('plain asphalt keeps full grip', () => {
+        expect(sync(null)).toMatchObject({ worldSurfaceGrip: 1, worldSurfaceKind: 'asphalt', worldSurfaceRough: 0 });
+    });
+
+    test.each(['worn', 'gravel'])('%s grips its class\'s share, and an off-road bike its offroadGrip', kind => {
+        const under = { name: kind, ...C()[kind] };
+        expect(sync(under)).toMatchObject({ worldSurfaceGrip: under.grip, worldSurfaceKind: kind, worldSurfaceRough: under.rough });
+        expect(sync(under, 1).worldSurfaceGrip).toBeCloseTo(under.offroadGrip, 6);
+        expect(sync(under, 0.5).worldSurfaceGrip).toBeCloseTo((under.grip + under.offroadGrip) / 2, 6);
+    });
+
+    test('gravel grips less than a worn lane, and a worn lane less than asphalt', () => {
+        expect(C().gravel.grip).toBeLessThan(C().worn.grip);
+        expect(C().worn.grip).toBeLessThan(1);
+    });
+
+    test('on the land the land\'s rule holds: no surface class is read', () => {
+        expect(sync({ name: 'gravel', ...C().gravel }, 0, true)).toMatchObject({ worldSurfaceGrip: 1, worldSurfaceKind: 'asphalt' });
+    });
+});

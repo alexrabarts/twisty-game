@@ -706,6 +706,8 @@ class Vehicle {
         this.landCover = 0; // The land cover class under the bike (WorldPhysics.landCover), on the land
         this.landAcross = 0;
         this.worldSurfaceGrip = 1; // Route surface grip (cobbles) under the bike
+        this.worldSurfaceKind = 'asphalt'; // The surface class under the bike: asphalt, cobbles, worn, gravel
+        this.worldSurfaceRough = 0; // Its roughness, 0 to 1 (js/world/surfaces.js)
         this.assistLevel = null; // Hairpin assist level (off, low, normal); null reads WorldAssist.level(), the rider mode's
         this.resetHairpinAssist();
 
@@ -3207,14 +3209,23 @@ class Vehicle {
     // Reads what the route says under the bike: the grade for gravity and the
     // cobbles for grip. The surface grip goes to the weather system so its
     // multipliers scale braking and lateral grip together. On the land the
-    // grade is the land's own along the bike's heading (worldLand).
+    // grade is the land's own along the bike's heading (worldLand). On a side
+    // road that is not plain asphalt (a worn lane, a gravel track) the grip is
+    // its class's, from the world's data (WorldGround.surfaceAt, js/world/surfaces.js)
     syncWorldSurface() {
         const world = this.worldPhysics;
         const route = this.environment.route;
         const sample = route ? route.sample(this.routeS) : null;
         this.worldGrade = this.runoff && Number.isFinite(this.landAlong) ? this.landAlong
             : sample && Number.isFinite(sample.grade) ? sample.grade : 0;
-        this.worldSurfaceGrip = sample && sample.flags && sample.flags.cobbles ? world.cobbleGrip : 1;
+        const ground = this.environment.ground;
+        const under = !this.runoff && ground && typeof ground.surfaceAt === 'function' ? ground.surfaceAt(this.position.x, this.position.z, this.position.y) : null;
+        const cobbles = !!(sample && sample.flags && sample.flags.cobbles);
+        this.worldSurfaceKind = under ? under.name : cobbles ? 'cobbles' : 'asphalt';
+        this.worldSurfaceRough = under ? under.rough : 0;
+        // (an off-road bike's knobbly tyres take back some of what a loose surface loses: offroadGrip at trait 1)
+        const loose = under && Number.isFinite(under.offroadGrip) ? under.grip + (under.offroadGrip - under.grip) * (this.offroad || 0) : under ? under.grip : null;
+        this.worldSurfaceGrip = under ? loose : cobbles ? world.cobbleGrip : 1;
         this.worldHeading = sample && Number.isFinite(sample.heading) ? sample.heading : this.yawAngle;
         if (this.weatherSystem) this.weatherSystem.surfaceGrip = this.worldSurfaceGrip;
     }
