@@ -875,7 +875,7 @@ roadRough = mix(roadRough, roadBareRough, roadSett);
 float roadWornK = vRoadKind.x, roadGravelK = vRoadKind.y;
 if (roadWornK > 0.0) {
     float wornPatch = smoothstep(0.6, 0.64, landNoise(vec2(roadS * 0.22 + 5.0, roadLat * 0.7)) + (landNoise(vec2(roadS * 3.1, roadLat * 3.1)) - 0.5) * 0.05);
-    vec3 wornTone = mix(roadAlbedo * 1.22 + roadGravel * 0.06, roadAlbedo * 0.72, wornPatch);
+    vec3 wornTone = mix(roadAlbedo * 1.08 + roadGravel * 0.04, roadAlbedo * 0.72, wornPatch);
     float crumble = smoothstep(roadHalf - 0.4, roadHalf - 0.02, abs(roadLat) + (landNoise(vec2(roadS * 2.3, roadSide * 5.0)) - 0.5) * 0.35);
     wornTone = mix(wornTone, roadGravel * (0.78 + 0.4 * landNoise(vec2(roadS * 9.0, roadLat * 9.0))), crumble * step(abs(roadLat), roadHalf));
     roadAlbedo = mix(roadAlbedo, wornTone, roadWornK);
@@ -884,7 +884,7 @@ if (roadWornK > 0.0) {
 // The gravel track: loose stone, two packed wheel ruts, grass along its middle and its edges
 if (roadGravelK > 0.0) {
     float grain = landNoise(vec2(roadS * 6.0, roadLat * 6.0)) * 0.6 + landNoise(vec2(roadS * 23.0, roadLat * 23.0)) * 0.4;
-    vec3 stone = roadGravel * (0.72 + 0.5 * grain);
+    vec3 stone = roadGravel * (0.6 + 0.4 * grain);
     float rutAt = roadHalf * 0.48 + (landNoise(vec2(roadS * 0.07, 3.0)) - 0.5) * 0.25;
     float rutD = (abs(roadLat) - rutAt) / 0.24;
     float rut = exp(-rutD * rutD);
