@@ -615,9 +615,12 @@ varying vec4 vRoadCutR;`);
         // The light of a tunnel or gallery over the road (TubeShade): its share and metres in from a portal (RoadMesh: roadTube)
         shader.vertexShader = RoadSurface.swap(shader.vertexShader, '#include <common>', `#include <common>
 attribute vec2 roadTube;
-varying vec2 vRoadTube;`);
+varying vec2 vRoadTube;
+attribute vec2 roadKind;
+varying vec2 vRoadKind;`);
         shader.vertexShader = RoadSurface.swap(shader.vertexShader, '#include <uv_vertex>', `#include <uv_vertex>
 vRoadTube = roadTube;
+vRoadKind = roadKind;
 vRoad = road;
 vEdge = edge;
 vRoadBase = roadBase;
@@ -648,6 +651,7 @@ varying vec2 vRoadPlane;
 varying vec3 vRoadPad;
 varying vec4 vRoadCutL;
 varying vec4 vRoadCutR;
+varying vec2 vRoadKind;
 // RoadSurface.footprint: metres of texture a pixel covers once the anisotropic filter has done what it can
 float roadFootprint(vec2 gx, vec2 gy) {
     float a = length(gx), b = length(gy);
@@ -866,6 +870,34 @@ if (roadSett < 0.999) {
 roadAlbedo = mix(roadAlbedo, roadBare, roadSett);
 roadRough = mix(roadRough, roadBareRough, roadSett);
 
+// A worn lane and a gravel track (js/world/surfaces.js; the roadKind attribute, their shares blended between rows).
+// The worn lane: old asphalt gone pale and grey, darker patches over it, its edges crumbled to grit
+float roadWornK = vRoadKind.x, roadGravelK = vRoadKind.y;
+if (roadWornK > 0.0) {
+    float wornPatch = smoothstep(0.6, 0.64, landNoise(vec2(roadS * 0.22 + 5.0, roadLat * 0.7)) + (landNoise(vec2(roadS * 3.1, roadLat * 3.1)) - 0.5) * 0.05);
+    vec3 wornTone = mix(roadAlbedo * 1.22 + roadGravel * 0.06, roadAlbedo * 0.72, wornPatch);
+    float crumble = smoothstep(roadHalf - 0.4, roadHalf - 0.02, abs(roadLat) + (landNoise(vec2(roadS * 2.3, roadSide * 5.0)) - 0.5) * 0.35);
+    wornTone = mix(wornTone, roadGravel * (0.78 + 0.4 * landNoise(vec2(roadS * 9.0, roadLat * 9.0))), crumble * step(abs(roadLat), roadHalf));
+    roadAlbedo = mix(roadAlbedo, wornTone, roadWornK);
+    roadRough = mix(roadRough, mix(mix(0.88, 0.8, wornPatch), 0.97, crumble), roadWornK);
+}
+// The gravel track: loose stone, two packed wheel ruts, grass along its middle and its edges
+if (roadGravelK > 0.0) {
+    float grain = landNoise(vec2(roadS * 6.0, roadLat * 6.0)) * 0.6 + landNoise(vec2(roadS * 23.0, roadLat * 23.0)) * 0.4;
+    vec3 stone = roadGravel * (0.72 + 0.5 * grain);
+    float rutAt = roadHalf * 0.48 + (landNoise(vec2(roadS * 0.07, 3.0)) - 0.5) * 0.25;
+    float rutD = (abs(roadLat) - rutAt) / 0.24;
+    float rut = exp(-rutD * rutD);
+    float tuftG = landNoise(vec2(roadS * 2.7, roadLat * 2.7)) * 0.7 + landNoise(vec2(roadS * 9.0, roadLat * 9.0)) * 0.3;
+    float middle = 1.0 - smoothstep(0.12, 0.38, abs(roadLat) + (tuftG - 0.5) * 0.3);
+    float rim = smoothstep(roadHalf - 0.4, roadHalf - 0.05, abs(roadLat) + (tuftG - 0.5) * 0.3);
+    float grass = max(middle, rim) * smoothstep(0.25, 0.55, tuftG + 0.15) * (1.0 - rut);
+    vec3 track = mix(stone, stone * 0.78, rut * 0.75);
+    track = mix(track, roadGrass * (0.75 + 0.5 * tuftG), grass);
+    roadAlbedo = mix(roadAlbedo, track, roadGravelK);
+    roadRough = mix(roadRough, mix(0.97, 0.88, rut), roadGravelK);
+}
+
 // The roadworks' closed lane: the old surface milled off in fine grooves along the road (lighter and rougher, the grooves
 // fading to their mean once a pixel spans them), patches of fresh dark asphalt, and a strip of grey gravel at its edge
 float roadInto, roadEdge;
@@ -897,7 +929,7 @@ if (roadSett < 0.999) {
     float centre = centreKind > 2.5 ? centreAcross
         : centreKind > 1.5 ? centreAcross * roadDash(roadAlong, ${f(m.warning.dashM)}, ${f(m.warning.dashM + m.warning.gapM)}, roadFwAlong)
         : centreKind > 0.5 ? centreAcross * roadDash(roadAlong, ${f(m.broken.dashM)}, ${f(m.broken.dashM + m.broken.gapM)}, roadFwAlong) : 0.0;
-    roadPaintCover = max(edgeLine, centre) * mix(0.45, 0.95, wear) * (1.0 - roadSett) * (1.0 - roadWorks);
+    roadPaintCover = max(edgeLine, centre) * mix(0.45, 0.95, wear) * (1.0 - roadSett) * (1.0 - roadWorks) * (1.0 - roadGravelK);
     roadAlbedo = mix(roadAlbedo, roadPaint * (0.92 + 0.08 * roadN.a), roadPaintCover);
     roadRough = mix(roadRough, 0.55, roadPaintCover);
 }

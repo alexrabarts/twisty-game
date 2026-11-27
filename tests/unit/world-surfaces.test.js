@@ -144,3 +144,41 @@ describe('the bike grips as the class says', () => {
         expect(sync({ name: 'gravel', ...C().gravel }, 0, true)).toMatchObject({ worldSurfaceGrip: 1, worldSurfaceKind: 'asphalt' });
     });
 });
+
+describe('the ribbons draw the class', () => {
+    // A side road along +z, 20 rows 4 m apart: plain, then worn, then gravel
+    const rows = Array.from({ length: 30 }, (_, i) => ({ x: 0, y: 100, z: i * 4, heading: 0, width: 3, s: i * 4, bits: i < 10 ? 0 : i < 20 ? C().worn.bit : C().gravel.bit }));
+    test('a near ribbon carries each row\'s shares (worn, gravel), blended at a change and pure away from it', () => {
+        const { geometry } = RoadMesh.ribbon(rows, 0);
+        const kind = geometry.attributes.roadKind;
+        expect(kind.count).toBe(geometry.attributes.position.count);
+        const W = geometry.userData.columns;
+        const at = k => [kind.array[k * W * 2], kind.array[k * W * 2 + 1]];
+        expect(at(2)).toEqual([0, 0]);
+        expect(at(15)).toEqual([1, 0]);
+        expect(at(27)).toEqual([0, 1]);
+    });
+
+    test('a ride ribbon has the attribute with no share, so every near ribbon draws with one material', () => {
+        const plain = rows.map(row => ({ ...row, bits: 0, width: 10 }));
+        expect(Array.from(RoadMesh.ribbon(plain, 0).geometry.attributes.roadKind.array).every(v => v === 0)).toBe(true);
+    });
+
+    test('a far ribbon takes the classes\' colours', () => {
+        const colors = RoadMesh.COLORS;
+        const shades = RoadMesh.ribbon(rows, 1, null, true).geometry.attributes.color.array;
+        const near = (c, want) => Math.abs(c[0] - want[0]) < 0.02 && Math.abs(c[1] - want[1]) < 0.02 && Math.abs(c[2] - want[2]) < 0.02;
+        const all = [];
+        for (let i = 0; i < shades.length; i += 3) all.push([shades[i], shades[i + 1], shades[i + 2]]);
+        expect(all.some(c => near(c, colors.gravelTrack))).toBe(true);
+        expect(all.some(c => near(c, colors.wornAsphalt))).toBe(true);
+        expect(all.some(c => near(c, colors.sideAsphalt))).toBe(true);
+    });
+
+    test('the shader reads the attribute and draws no paint on gravel', () => {
+        // (the material's compile and its look are proven by the GPU pictures; here the source it adds)
+        const source = RoadSurface.shader.toString();
+        expect(source).toMatch(/attribute vec2 roadKind/);
+        expect(source).toMatch(/\(1\.0 - roadGravelK\)/);
+    });
+});

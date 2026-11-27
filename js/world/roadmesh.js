@@ -38,7 +38,9 @@ class RoadMesh {
         // The far ribbon is the mean of the near textures (worn alpine asphalt, the pale granite setts of the Via Tremola)
         const mean = RoadSurface.means();
         return {
-            asphalt: mean.asphalt, cobbles: mean.setts, sideAsphalt: [0.37, 0.37, 0.37], concrete: [0.50, 0.50, 0.48],
+            asphalt: mean.asphalt, cobbles: mean.setts, sideAsphalt: [0.37, 0.37, 0.37],
+            // (a worn lane and a gravel track from afar: the owner's photos of the track, js/world/surfaces.js)
+            wornAsphalt: [0.43, 0.43, 0.43], gravelTrack: [0.42, 0.39, 0.32], concrete: [0.50, 0.50, 0.48],
             tunnel: [0.32, 0.31, 0.30], deck: [0.38, 0.37, 0.36], wall: [0.66, 0.63, 0.57], stone: [0.58, 0.56, 0.52], apron: [0.30, 0.33, 0.20]
         };
     }
@@ -400,6 +402,12 @@ class RoadMesh {
         let clamped = 0;
         const sides = [];
         const sett = RoadMesh.feather(rows, along, row => (row.bits & 8) !== 0);
+        // A worn lane's and a gravel track's share (js/world/surfaces.js: the class's flag in the row's bits), blended
+        // in over FEATHER_M as the setts are
+        const S = typeof WorldSurfaces === 'undefined' ? null : WorldSurfaces.CLASSES;
+        const worn = S ? RoadMesh.feather(rows, along, row => (row.bits & S.worn.bit) !== 0) : null;
+        const gravel = S ? RoadMesh.feather(rows, along, row => (row.bits & S.gravel.bit) !== 0) : null;
+        const kind = new Float32Array(n * W * 2);
         // (on a viaduct the road and its verge are drawn as they were on its walls)
         const built = RoadMesh.feather(rows, along, row => (row.bits & 7) !== 0 && !row.viaduct);
         styled.forEach((row, k) => {
@@ -421,6 +429,7 @@ class RoadMesh {
                 plane.set([p.x - origin[0], p.z - origin[1]], at * 2);
                 road.set([h, sett[k], row.centre ?? C.none, built[k]], at * 4);
                 pad.set([row.padN || 0, row.padP || 0, padKind], at * 3);
+                if (worn) kind.set([worn[k], gravel[k]], at * 2);
                 // Across a side road's mouth a continuous edge line is broken (RoadSurface.MARKINGS.mouth). The ride's
                 // verge is left out where a junction's paving lies beside the row (`pavedL`, `pavedR`) and where a side
                 // road crosses it (`cutL`, `cutR`: the ride's metres it covers, WorldEnvironment.rowsOf, in this ribbon's
@@ -459,6 +468,7 @@ class RoadMesh {
         geometry.setAttribute('roadCutR', new THREE.BufferAttribute(cutR, 4));
         geometry.setAttribute('roadBase', new THREE.BufferAttribute(new Float32Array(n * W).fill(base), 1));
         geometry.setAttribute('roadTube', new THREE.BufferAttribute(tubeAt, 2));
+        geometry.setAttribute('roadKind', new THREE.BufferAttribute(kind, 2));
         geometry.setIndex(index);
         geometry.computeVertexNormals();
         geometry.computeBoundingSphere();
@@ -483,13 +493,18 @@ class RoadMesh {
         const along = [];
         kept.forEach((row, i) => along.push(row.s !== undefined ? row.s : i === 0 ? 0 : along[i - 1] + Math.hypot(row.x - kept[i - 1].x, row.z - kept[i - 1].z)));
         const sett = RoadMesh.feather(kept, along, row => (row.bits & 8) !== 0);
+        const S = typeof WorldSurfaces === 'undefined' ? null : WorldSurfaces.CLASSES;
+        const wornFar = S ? RoadMesh.feather(kept, along, row => (row.bits & S.worn.bit) !== 0) : null;
+        const gravelFar = S ? RoadMesh.feather(kept, along, row => (row.bits & S.gravel.bit) !== 0) : null;
         const laid = kept.map((row, k) => {
             const h = row.width / 2;
             const held = RoadMesh.hold([-h, h], curve[k]);
             if (held.clamped) clamped++;
             // A side road is seen from far off and from above: worn grey
             const base = side ? colors.sideAsphalt : colors.asphalt;
-            const c = base.map((v, j) => v + (colors.cobbles[j] - v) * sett[k]);
+            let c = base.map((v, j) => v + (colors.cobbles[j] - v) * sett[k]);
+            // (a worn lane paler, a gravel track the gravel's colour: js/world/surfaces.js)
+            if (wornFar) c = c.map((v, j) => v + (colors.wornAsphalt[j] - v) * wornFar[k] + (colors.gravelTrack[j] - v) * gravelFar[k]);
             return { offsets: held.offsets, c, row };
         });
         // Every road's edge works stand where its near ribbon's do, at the verge's outer edge (`lc`, `rc` the
