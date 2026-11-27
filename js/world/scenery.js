@@ -350,6 +350,9 @@ class Scenery {
     // downhill side. More is a plot the drawn land does not hold (a road's cut or fill: bench.mjs builds them at 1:1.5), where
     // the house would stand on a stone tower or sink to its eaves, so it is left out
     static get FOOTING_MAX_M() { return 4.5; }
+    // The room round a house's walls in which no land may stand over its plinth (tools/world/bench.mjs cuts its pad to
+    // the same; tests/unit/house-footing.test.js)
+    static get HOUSE_RING_M() { return 1.5; }
     // Metres a landmark may be moved along the ride from the s it was snapped to, and out from the road, to find dry
     // land clear of every road
     static get LANDMARK_ALONG_M() { return 150; }
@@ -854,10 +857,15 @@ class Scenery {
     // How a building meets the land under its walls `rect`: { floor, rect, bottom, top, land } with `floor` the height
     // of its model's y 0 and the footing (Scenery.footingMesh) from `bottom`, under the lowest land, up to `top`, into
     // the walls. null where the land under it is not resident.
-    footing(rect) {
+    // `ring`: metres round the walls whose land the floor stands over too (a house's HOUSE_RING_M), so no land beside a
+    // wall stands over its plinth: on a slope the house stands at its uphill land's height and its footing takes the
+    // fall, as an Alpine house's cellar does (tools/world/bench.mjs cuts the land round a house of the map level first)
+    footing(rect, ring = 0) {
         const land = this.seat(rect.x, rect.z, rect.heading, rect.along, rect.across);
         if (!land) return null;
-        const floor = land.high - Scenery.FLOOR_SINK_M;
+        const round = ring > 0 ? this.seat(rect.x, rect.z, rect.heading, rect.along + 2 * ring, rect.across + 2 * ring) : land;
+        if (!round) return null;
+        const floor = Math.max(land.high, round.high) - Scenery.FLOOR_SINK_M;
         return { floor, rect, bottom: land.low - Scenery.FOOTING_UNDER_M, top: floor + Scenery.FOOTING_OVER_M, land };
     }
 
@@ -1106,7 +1114,7 @@ class Scenery {
             const cost = Scenery.trianglesOf(home.parts) + footingCost;
             // The floor on the highest land under the walls, a footing down to the lowest (Scenery.footing)
             const walls = home.plain ? { x: b.x, z: b.z, heading: b.heading, along: b.d, across: b.w } : Scenery.wallRect(home, b.x, b.z, pose.turn, pose.scale[0], pose.centre);
-            const foot = this.footing(walls);
+            const foot = this.footing(walls, Scenery.HOUSE_RING_M);
             if (!foot || foot.land.high - foot.land.low > Scenery.FOOTING_MAX_M) continue;
             rotation.setFromAxisAngle(up, pose.turn);
             scale.set(pose.scale[0], pose.scale[1], pose.scale[2]);

@@ -12,7 +12,7 @@ import { stageDefs } from './stages.mjs';
 import { buildCorridorGraph, degreeOf, GraphGapError } from './graph.mjs';
 import { resampleEdge, resampleLine, polylineLengths, nearestOnPolyline, STRAY_M, STRAY_RATIO, STRAY_EXTRA_M } from './resample.mjs';
 import { profileEdge, reconcileNodes, limitRideCrests, demGaps, summariseGaps, FLAG } from './profile.mjs';
-import { createBencher, TILE_M } from './bench.mjs';
+import { createBencher, HOUSE_CUT_MAX_M, TILE_M } from './bench.mjs';
 import { rasterizeCover, coverLookup, coverPolysFromRows } from './landcover.mjs';
 import { buildingsFromRows, clearOfRoads } from './buildings.mjs';
 import { buildJunctions } from './junctions.mjs';
@@ -328,6 +328,25 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
     missing = 0;
     for (const [tx, tz] of tileList) { const t = carver.tile(tx, tz); missing += t.missing; tiles.set(`${tx},${tz}`, t); }
   }
+  // The buildings, off the roads as carved, and their pads cut into the land (bench.mjs houses): the land is benched a
+  // last time with them
+  const placedBuildings = clearOfRoads(source.buildings(samples), edges);
+  const buildings = placedBuildings.buildings;
+  log(`buildings: ${buildings.length} kept, ${placedBuildings.nudged} moved off a road, ${placedBuildings.dropped} left out`);
+  if (buildings.length) {
+    const padder = createBencher({ edges, demAt, coverAt: coverLookup(cover), pads, houses: buildings });
+    missing = 0;
+    for (const [tx, tz] of tileList) { const t = padder.tile(tx, tz); missing += t.missing; tiles.set(`${tx},${tz}`, t); }
+    stats.housePads = padder.houses.cut;
+    stats.housePadsSkipped = padder.houses.skipped;
+    log(`house pads: ${padder.houses.cut} cut, ${padder.houses.skipped} left on their slope (a cut deeper than ${HOUSE_CUT_MAX_M} m)`);
+    // (each one left, with how near the ride it stands: one beside the ride is one the rider sees on its slope)
+    for (const h of padder.houses.skippedAt) {
+      let best = null;
+      for (let i = 0; i < samples.s.length; i += 2) { const d = Math.hypot(samples.x[i] - h.x, samples.z[i] - h.z); if (!best || d < best.d) best = { d, s: samples.s[i] }; }
+      log(`house pad left: (${Math.round(h.x)}, ${Math.round(h.z)}) cut ${h.cutM} m, ${Math.round(best.d)} m from the ride at s ${Math.round(best.s)}`);
+    }
+  }
   const places = numberPlaces([...mapped, ...found]);
   // A map place that is a stop's own area stays open at its stage's end (WorldPlaces.close)
   for (const stop of stops) {
@@ -351,9 +370,6 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
   const credit = farLand && farLand.copernicus ? `${source.credit} · Copernicus WorldDEM-30 © DLR e.V., © Airbus` : source.credit;
   const notice = farLand && farLand.copernicus ? COPERNICUS_NOTICE : null;
 
-  const placedBuildings = clearOfRoads(source.buildings(samples), edges);
-  const buildings = placedBuildings.buildings;
-  log(`buildings: ${buildings.length} kept, ${placedBuildings.nudged} moved off a road, ${placedBuildings.dropped} left out`);
   const landmarks = [];
   for (const l of source.landmarks) {
     let best = null;

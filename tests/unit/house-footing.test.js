@@ -11,8 +11,7 @@
 //   sunk   the land stands more than TOL_M over the plinth's top (a wall, a door or a window in the land);
 //   floats the foot of what is drawn there (the footing, else the plinth) stands more than TOL_M over the land;
 //   bare   a place under the walls has no footing under it (the footing is narrower than the walls).
-// It also counts, for the level pad that is to come, the houses with land more than TOL_M over the plinth's top within
-// RING_M outside the walls (`ring`), and fails when that count rises.
+// It also fails where land stands more than TOL_M over the plinth's top within RING_M outside the walls (`ring`).
 // The barn's walls were its plaster, which is only its chimney's (Scenery.wallsOf): it stood on the land under its
 // chimney, its uphill corner sunk and its downhill side floating with no footing under it.
 // Each stage is read by this file run in plain node (`node tests/unit/house-footing.test.js <stage>` prints its faults
@@ -27,21 +26,10 @@ import { stagesFor } from '../helpers/world-stages.js';
 import { modelStandIns, houseWallBoxes } from '../helpers/world-clearance.js';
 
 // The houses that fail today, by stage and kind. The table may only shrink, and must end empty: a count that rises
-// fails, a count that falls fails until the table is brought down to it. `ring` waits for the level pad.
-// Measured 2026-11-27 at the runtime fix (Scenery.wallsOf), before the level pads (tools/world/bench.mjs `houses`):
-// every house on its plinth, but the land beside an uphill wall over the plinth's top
-const KNOWN = {
-    'gotthard-north': { ring: 92 },
-    'tremola': { ring: 114 },
-    'airolo-lookout': { ring: 99 },
-    'lookout-andermatt': { ring: 92 },
-    'andermatt-goeschenen': { ring: 137 },
-    'goeschenen-susten': { ring: 213 },
-    'susten-gadmen': { ring: 88 },
-    'gadmen-innertkirchen': { ring: 336 },
-    'innertkirchen-guttannen': { ring: 195 },
-    'guttannen-grimsel': { ring: 57 }
-};
+// fails, a count that falls fails until the table is brought down to it.
+// Every stage reads 0 of each since the floor stands over the land of its ring (Scenery.footing `ring`) and the
+// importer cuts a level pad round each house (tools/world/bench.mjs `houses`); before them the ring held 57 to 336 a stage
+const KNOWN = {};
 
 const STEP_M = 150;
 const SAMPLE_M = 1;
