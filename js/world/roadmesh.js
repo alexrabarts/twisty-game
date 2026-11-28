@@ -192,6 +192,9 @@ class RoadMesh {
     static get SIDE_WALL_M() { return 9; }
     // How far behind a piece of wall that joins two roads' walls the ground is laid (RoadMesh.addEdgeWorks)
     static get JOIN_BACK_M() { return 4; }
+    // How near another side road's wall must reach a side road's end row's edge point, at a node, for the wall to go on
+    // in it (RoadMesh.addEdgeWorks `wallsOn`)
+    static get NODE_WALL_M() { return 1; }
     static get JOIN_UNDER_M() { return 0.09; }
     static get JOIN_PAST_M() { return 1.5; }
 
@@ -1305,6 +1308,13 @@ class RoadMesh {
             // over the land with no slope under it: it ends where the land meets the edge; the ride's edge over the
             // strip of a leg below that no bank down from the wall's end clears: round a hairpin's corner)
             const went = [];
+            // (and from another side road's wall that reaches this road's first or last row at a node, `wallsOn`, the
+            // place it ends: RoadMesh.addEdgeWorks)
+            if (sides.wallsOn) for (const [k, on] of [[0, sides.wallsOn[key][0]], [n - 1, sides.wallsOn[key][1]]]) {
+                if (!on || row[k]) continue;
+                const e = RoadMesh.wallEnd(sides[k], key, foot, guard, false, true);
+                if (e && !e.blocked) { end[k] = { ...e, at: on.at.slice(), out: on.out.slice(), node: true }; row[k] = true; went[k] = true; }
+            }
             for (const step of [1, -1]) {
                 for (let k = step > 0 ? 1 : n - 2; k >= 0 && k < n; k += step) {
                     if (row[k] || !row[k - step]) continue;
@@ -1625,6 +1635,9 @@ class RoadMesh {
         // Where the retaining walls stand: the ride's plan as its section was given it (`sides.plan`, read for these
         // rows), else this road's own. With a plan no edge point decides a wall by itself
         const plan = sides.plan ? (sides.plan.base !== undefined ? RoadMesh.planFor(sides, sides.plan, foot, guard) : sides.plan) : yield* RoadMesh.wallPlanSteps(sides, foot, guard);
+        // A row's outward for its wall: at a row where another side road's wall goes on into this one (`wallsOn`), that
+        // wall's at its end, so the two faces, copings and parapets meet on one line
+        const faceOut = (k, key) => { const e = plan && plan.end[key][k]; return e && e.node ? e.out : RoadMesh.outward(sides[k])[key]; };
         // The share of the slope's fall the stone past a wall's end holds, as drawn, recorded in the ride's plan for each
         // of its segments these rows lay at full detail (`drawn`: TAPER_SAMPLES of it along the segment, null where
         // none is laid), so the physics stands on the taper that is drawn (WorldEnvironment.taperAt). A far ribbon's
@@ -1848,7 +1861,7 @@ class RoadMesh {
         const coping = {};
         for (const key of ['l', 'r']) {
             const floor = j => { const e = plan.end[key][j]; return e && Number.isFinite(e.y) && sides[j][key][1] - e.y >= RoadMesh.PARAPET_DROP_M && !stoned(j - 1, key) && !stoned(j, key) ? RoadMesh.PARAPET_W_M : RoadMesh.COPING_W_M; };
-            coping[key] = RoadMesh.copingDepths(sides.map(side => side[key]), sides.map(side => { const o = RoadMesh.outward(side)[key]; return [-o[0], -o[1]]; }), floor);
+            coping[key] = RoadMesh.copingDepths(sides.map(side => side[key]), sides.map((side, k) => { const o = faceOut(k, key); return [-o[0], -o[1]]; }), floor);
             // (at a structure's row the wall meets the deck's corner, BRIDGE_DECK_M past the carriageway, and its coping
             // the bridge's parapet: it stops at the carriageway's edge there. As deep as the wall's, it stood 0.3 m over
             // the carriageway, 0.5 m high, at the ends of the ride's bridges)
@@ -2394,7 +2407,7 @@ class RoadMesh {
                     // so no joint shows where one segment meets the next at another heading
                     // Each row's own outward, so two segments put the row they share at one place
                     const P = RoadMesh.STONE_PROUD_M;
-                    const oa = RoadMesh.outward(sides[k])[key], ob = RoadMesh.outward(sides[k + 1])[key];
+                    const oa = faceOut(k, key), ob = faceOut(k + 1, key);
                     // (at a structure's row the face stands at the deck's own corner, not proud of it)
                     const Pa = sides[k].bits & 7 && !sides[k].viaduct ? 0 : P, Pb = sides[k + 1].bits & 7 && !sides[k + 1].viaduct ? 0 : P;
                     // (its top a level coping COPING_UP_M over the edge and COPING_W_M deep: the wall's thickness, seen from
@@ -2437,7 +2450,7 @@ class RoadMesh {
                     const n = RoadMesh.outward(sides[j])[key], P = sides[j].bits & 7 && !sides[j].viaduct ? RoadMesh.STONE_PROUD_M : 0;
                     return [p[0] - n[0] * P, p[1] + RoadMesh.COPING_UP_M, p[2] - n[1] * P];
                 };
-                if (kind === 'deck' || parapetOn(k, key)) rails[kind === 'deck' ? 'wall' : 'stone'][key].push({ k, pa: seat(pa, k), pb: seat(pb, k + 1), o, drawn, oa: RoadMesh.outward(sides[k])[key], ob: RoadMesh.outward(sides[k + 1])[key], ua: kind === 'wall' ? alongOf(k, key) : NaN, ub: kind === 'wall' ? alongOf(k + 1, key) : NaN });
+                if (kind === 'deck' || parapetOn(k, key)) rails[kind === 'deck' ? 'wall' : 'stone'][key].push({ k, pa: seat(pa, k), pb: seat(pb, k + 1), o, drawn, oa: kind === 'wall' ? faceOut(k, key) : RoadMesh.outward(sides[k])[key], ob: kind === 'wall' ? faceOut(k + 1, key) : RoadMesh.outward(sides[k + 1])[key], ua: kind === 'wall' ? alongOf(k, key) : NaN, ub: kind === 'wall' ? alongOf(k + 1, key) : NaN });
                 if (kind === 'deck') soffit = true;
             }
             // Under an overhanging edge: the soffit, from one edge to the other at the deck's depth
@@ -2505,7 +2518,33 @@ class RoadMesh {
         // The runs of retaining wall drawn here (RoadMesh.wallRuns), for the land that is cut to them
         const walls = group.userData.walls = [];
         const parts = [];
-        for (const run of runs) parts.push(yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner ?? -1) : null));
+        for (const run of runs) {
+            delete run.wallsOn;
+            parts.push(yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner ?? -1) : null));
+        }
+        // A side road's wall that reaches a node goes on in the side road that starts there, as a wall goes on from its
+        // last row (wallPlan `went`): planned alone, the next road's first row stood 2 m over the land, under the
+        // PARAPET_DROP_M a new wall needs, and the wall ended at the node in the open (gotthard-north j22, side road
+        // 460's wall 2.7 m over the land a metre on, side road 459 beside it with none). Each road plans its own rows
+        const nodeEnds = parts.map((part, j) => {
+            const run = runs[j], last = run.length - 1;
+            if (!(run.owner >= 0)) return [];
+            return part.walls.flatMap(w => [[0, w.rows[0], 0], [last, w.rows[w.rows.length - 1] + 1, w.points.length - 1]].filter(([k, r]) => k === r).map(([, , i]) => ({ at: w.points[i], out: w.out[i] })));
+        });
+        for (let i = 0; i < runs.length; i++) {
+            const run = runs[i], last = run.length - 1;
+            if (!(run.owner >= 0)) continue;
+            const others = runs.flatMap((other, j) => (j !== i && other.owner >= 0 && other.owner !== run.owner ? nodeEnds[j] : []));
+            if (!others.length) continue;
+            const walled = (k, key) => parts[i].walls.some(w => w.key === key && (k === 0 ? w.rows[0] === 0 : w.rows[w.rows.length - 1] === last - 1));
+            // (the wall it goes on from ends there: the place and the facing this road's wall starts with, so the two
+            // copings meet on one line)
+            const reaches = (k, key) => (walled(k, key) ? null : others.find(({ at: q }) => Math.hypot(run[k][key][0] - q[0], run[k][key][2] - q[2]) < RoadMesh.NODE_WALL_M && Math.abs(run[k][key][1] - q[1]) < RoadMesh.NODE_WALL_M) || null);
+            const on = { l: [reaches(0, 'l'), reaches(last, 'l')], r: [reaches(0, 'r'), reaches(last, 'r')] };
+            if (!on.l.some(Boolean) && !on.r.some(Boolean)) continue;
+            run.wallsOn = on;
+            parts[i] = yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner) : null);
+        }
         // A road drawn in pieces (a side road's stub and the road on from it) cuts a wall that runs across the joint in
         // two: one piece's wall carried a parapet and stopped at the joint, the other's ran on as a bare coping. A wall
         // that carries one in a piece carries it in the other too (edgeWorks `railedEnds`)
