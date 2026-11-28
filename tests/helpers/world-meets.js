@@ -281,21 +281,28 @@ export function meetWindow(game, env, store, nodes, { areaM = 30, reachM = 40, l
                     // A wall's top that ends here: coping behind it along one way, none a metre on, the drawn top past its
                     // end more than `proudM` under it
                     if (top.kind === 'stone' && ((Math.round((gx - nx) / lattice) + Math.round((gz - nz) / lattice)) & 1) === 0) {
-                        for (let a = 0; a < 8; a++) {
-                            const ux = Math.sin((a * Math.PI) / 4), uz = Math.cos((a * Math.PI) / 4);
-                            // (behind, within a parapet's width to either side: a wall up to 22.5 degrees off the line
+                        for (let a = 0; a < 16; a++) {
+                            const ux = Math.sin((a * Math.PI) / 8), uz = Math.cos((a * Math.PI) / 8);
+                            // (behind, within a parapet's width to either side: a wall up to 11.25 degrees off the line
                             // read is still read, its top as narrow as a parapet)
                             const behind = b => [0, -0.15, 0.15, -0.3, 0.3].some(o => copingAt(gx - ux * b + uz * o, gz - uz * b - ux * o, top.y) !== null);
-                            if (!behind(0.6) || !behind(1.2) || !behind(1.8)) continue;
-                            // (none ahead to either side within a coping's width too: a line a few degrees off a wall's
-                            // own runs off the side of its narrow top, and read 4 m of face as a wall's end)
-                            const ahead = [0.5, 1.0].some(a => [0, -0.15, 0.15, -0.3, 0.3, -0.6, 0.6].some(o => copingAt(gx + ux * a + uz * o, gz + uz * a - ux * o, top.y) !== null));
-                            if (ahead) continue;
-                            const past = topOf(gx + ux * 1.0, gz + uz * 1.0, top.y, 6);
+                            // (and on to 2.4 m, read in 16 ways: where a wall bends at a node, its two pieces' copings
+                            // make a fan of stone 2 m across, and its side read 30 degrees off square across the fan
+                            // was read as an end, lookout-andermatt j91, side road 638's wall 1.2 m over the land
+                            // beside it. Read in 8 ways, a wall's real end 23 degrees off every way had no coping 2.4 m
+                            // behind it in the line read)
+                            if (!behind(0.6) || !behind(1.2) || !behind(1.8) || !behind(2.4)) continue;
                             // (the wall's height is its coping's: a parapet on it ends at its full height on the wall's
                             // closed end by the builders' rule, RoadMesh.PARAPET_DROP_M, so a parapet's top under the
                             // place is read down to the coping it stands on)
                             const parapet = [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([dx, dz]) => topOf(gx + dx, gz + dz, top.y - parapetH, 0.12, new Set(['stone'])) !== null);
+                            // (none ahead to either side within a coping's width too: a line a few degrees off a wall's
+                            // own runs off the side of its narrow top, and read 4 m of face as a wall's end. Under a
+                            // parapet the coping ahead is read at the coping's height: a line 19 degrees off a railed
+                            // wall left its 0.3 m parapet sideways with the coping still beside it, gotthard-north j21)
+                            const ahead = [0.5, 1.0].some(a => [0, -0.15, 0.15, -0.3, 0.3, -0.6, 0.6].some(o => copingAt(gx + ux * a + uz * o, gz + uz * a - ux * o, top.y) !== null || (parapet && copingAt(gx + ux * a + uz * o, gz + uz * a - ux * o, top.y - parapetH) !== null)));
+                            if (ahead) continue;
+                            const past = topOf(gx + ux * 1.0, gz + uz * 1.0, top.y, 6);
                             const drop = past === null ? 9.99 : top.y - (parapet ? parapetH : 0) - past.y;
                             if (drop <= proudM) continue;
                             const key = `${Math.round(gx / 2)},${Math.round(gz / 2)}`;
