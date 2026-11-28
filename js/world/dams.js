@@ -39,6 +39,8 @@ class WorldDams {
     static get EASE() { return 2; }
     // A row cut back short of the next one it would cross stops this far before it
     static get CLEAR_M() { return 1; }
+    // The land at the pit's downstream edge is read at this many points from one row to the next (WorldDams.holds)
+    static get EDGE_SAMPLES() { return 8; }
     // A wall that holds back land higher than the dam's top stands this far over the land (WorldDams.holds)
     static get HOLD_M() { return 0.3; }
     // A crest under a road: its top this far under the road's surface (the ribbon lies on it)
@@ -269,6 +271,26 @@ class WorldDams {
             if (foot !== null) row.zd = Math.max(row.zd, Math.min(row.H, foot));
             row.gd = past(row.L - WorldDams.INSET_M);
         });
+        // (the land at the pit's downstream edge between two rows, at EDGE_SAMPLES points: each row's is the highest of
+        // the two pieces of edge beside it, so the hold wall, straight from row to row, stands over the land all along.
+        // Read at the rows alone it stood under the land's 8 m triangles where they peaked between them, and the pit's
+        // cut step showed over the face as a slot of stretched land, 5 m high at Räterichsboden)
+        if (groundAt) {
+            const piece = [];
+            for (let k = 0; k + 1 < n; k++) {
+                const a = rows[k], b = rows[k + 1], ta = a.L - WorldDams.INSET_M, tb = b.L - WorldDams.INSET_M;
+                const pa = [a.u[0] + a.a[0] * ta, a.u[1] + a.a[1] * ta], pb = [b.u[0] + b.a[0] * tb, b.u[1] + b.a[1] * tb];
+                let top = null;
+                for (let s = 0; s <= WorldDams.EDGE_SAMPLES; s++) {
+                    const f = s / WorldDams.EDGE_SAMPLES, g = groundAt(pa[0] + (pb[0] - pa[0]) * f, pa[1] + (pb[1] - pa[1]) * f);
+                    if (g !== null && (top === null || g > top)) top = g;
+                }
+                piece.push(top);
+            }
+            rows.forEach((row, k) => {
+                for (const g of [piece[k - 1], piece[k]]) if (g !== null && g !== undefined && (row.gd === null || g > row.gd)) row.gd = g;
+            });
+        }
         // The ends: the land at the pit's end edges, every metre across
         const endGround = (k, j) => {
             const a = rows[k], b = rows[j], dx = b.u[0] - a.u[0], dz = b.u[1] - a.u[1], len = Math.hypot(dx, dz) || 1, e = [dx / len, dz / len];
