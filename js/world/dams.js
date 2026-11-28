@@ -63,6 +63,10 @@ class WorldDams {
     // A node this far or less under the lake takes the lake's level as water (Water.LEVEL_STEP_M: the water's own
     // level reaches it); one lower is left as land
     static get LAKE_STEP_M() { return 1; }
+    // The land in front of a downstream face (WorldDams.toe): within APRON_M past the foot it stands no higher than the
+    // foot, then rises at APRON_GRADE (rise over run) from it
+    static get APRON_M() { return 16; }
+    static get APRON_GRADE() { return 0.7; }
 
     // The dams of a data folder (WorldDamData), or none
     static listOf(folder) {
@@ -99,6 +103,13 @@ class WorldDams {
     constructor(list, { roadAt = null, groundAt = null, data = null } = {}) {
         this.roadAt = roadAt;
         const lakeAt = data ? WorldDams.lakeReader(data) : null;
+        // The land in front of each downstream face held down to its foot (WorldDams.toe), on every tile, from a first
+        // layout on the land as it came; the dams are then laid out on the land as it is drawn, so each foot, its pit
+        // and the hold walls read the land the bike rides
+        if (data && groundAt) {
+            this.toes = list.map(d => WorldDams.plan(d, roadAt, groundAt, null));
+            data.reshape(tile => this.toe(tile));
+        }
         this.dams = list.map(d => WorldDams.plan(d, roadAt, groundAt, lakeAt));
         // The one table the lake water reads (js/world/water.js): each dam's upstream face as a line in plan, the
         // reservoir's level on it and the crest, so the water is drawn deep up to the face
@@ -501,12 +512,71 @@ class WorldDams {
         }
     }
 
+    // A height tile's land in front of each downstream face held down to the face's foot. The elevation model smears a
+    // dam: its nodes under the downstream face stood up to the crest, so the land just past the foot, a triangle from
+    // such a node to one down the valley, stood as a gully in front of the face, its lower edge a sawtooth of land
+    // (Spitallamm, Seeuferegg). Each node from the crest's downstream edge to the foot stands no higher than the foot,
+    // and each node within APRON_M past the foot no higher than a slope of APRON_GRADE up from it: so the land meets the
+    // face at its foot. Lowered only, between the first row and the last (the abutments are the rock as it was); no
+    // node a road's land stands on is changed (nearRoad), and a road on the crest stands on the dam, not on that land
+    toe(tile) {
+        const m = WorldData.TILE_M, cell = WorldData.CELL_M, n = WorldData.TILE_N, x0 = tile.tx * m, z0 = tile.tz * m;
+        const A = WorldDams.APRON_M, water = WorldData.ZONE.water;
+        for (const dam of this.toes || []) {
+            const b = dam.box;
+            if (b[2] + A < x0 || b[0] - A > x0 + m || b[3] + A < z0 || b[1] - A > z0 + m) continue;
+            const rows = dam.rows, quads = [];
+            for (let k = 0; k + 1 < rows.length; k++) {
+                const a = rows[k], c = rows[k + 1];
+                const p = [a.u, c.u, [c.u[0] + c.a[0] * (c.L + A), c.u[1] + c.a[1] * (c.L + A)], [a.u[0] + a.a[0] * (a.L + A), a.u[1] + a.a[1] * (a.L + A)]];
+                const xs = p.map(q => q[0]), zs = p.map(q => q[1]);
+                quads.push({ a, c, p, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] });
+            }
+            for (let j = 0; j < n; j++) {
+                const z = z0 + j * cell;
+                for (let i = 0; i < n; i++) {
+                    const x = x0 + i * cell, node = j * n + i;
+                    let cap = Infinity;
+                    for (const q of quads) {
+                        if (x < q.box[0] || x > q.box[2] || z < q.box[1] || z > q.box[3]) continue;
+                        const uv = WorldDams.inverse(q.p[0], q.p[1], q.p[2], q.p[3], x, z);
+                        if (!uv || uv[0] < 0 || uv[0] > 1 || uv[1] < -1e-6 || uv[1] > 1 + 1e-6) continue;
+                        const v = uv[1], mix = (key) => q.a[key] + (q.c[key] - q.a[key]) * v;
+                        const L = mix('L'), t = uv[0] * (L + A);
+                        if (t < mix('c1')) continue;
+                        cap = Math.min(cap, mix('zd') + Math.max(0, t - L) * WorldDams.APRON_GRADE);
+                    }
+                    if (cap === Infinity || tile.heights[node] <= cap || tile.zones[node] === water || this.nearRoad(x, z, this.toes)) continue;
+                    tile.heights[node] = cap;
+                }
+            }
+        }
+    }
+
     // Whether a road's carriageway or verge holds (x, z) or any point a cell round it (the land triangles the node is a
     // corner of): flood changes no land a road's band or its edge works stand on
-    nearRoad(x, z) {
+    // `dams` (the layouts to read) leaves out a road on a dam's crest: it stands on the dam, not on the land
+    nearRoad(x, z, dams = null) {
         if (!this.roadAt) return false;
         const cell = WorldData.CELL_M;
-        for (let dz = -1; dz <= 1; dz += 0.5) for (let dx = -1; dx <= 1; dx += 0.5) if (this.roadAt(x + dx * cell, z + dz * cell) !== null) return true;
+        for (let dz = -1; dz <= 1; dz += 0.5) for (let dx = -1; dx <= 1; dx += 0.5) {
+            const px = x + dx * cell, pz = z + dz * cell;
+            if (this.roadAt(px, pz) !== null && !(dams && WorldDams.onDam(dams, px, pz))) return true;
+        }
+        return false;
+    }
+
+    // Whether (x, z) lies on one of `dams` (layouts: WorldDams.plan), between its first row and its last
+    static onDam(dams, x, z) {
+        for (const dam of dams) {
+            const b = dam.box, rows = dam.rows;
+            if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
+            for (let k = 0; k + 1 < rows.length; k++) {
+                const a = rows[k], c = rows[k + 1];
+                const uv = WorldDams.inverse(a.u, c.u, [c.u[0] + c.a[0] * c.L, c.u[1] + c.a[1] * c.L], [a.u[0] + a.a[0] * a.L, a.u[1] + a.a[1] * a.L], x, z);
+                if (uv && uv[0] >= 0 && uv[0] <= 1 && uv[1] >= 0 && uv[1] <= 1) return true;
+            }
+        }
         return false;
     }
 

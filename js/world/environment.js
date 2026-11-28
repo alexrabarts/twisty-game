@@ -3123,11 +3123,14 @@ class WorldEnvironment {
         const sides = [], structures = [];
         // The land a side road's structures stand on; a chunk built before a tile under it is built again when it arrives
         // (the nodes' own land, not the land as it is cut to the walls: a road beside a wall, where the land in front
-        // is levelled, is not a road raised over the land that needs a deck)
+        // is levelled, is not a road raised over the land that needs a deck. On a dam its top: a road on a crest read
+        // the land in the dam's pit, and stood a retaining wall and a stone parapet of its own on the crest, a grid of
+        // dark blocks behind the dam's railing at Spitallamm)
         const groundAt = (x, z) => {
             const y = this.ground.tileHeight(x, z, false);
             if (y === null) missing.add(`${Math.floor(x / WorldData.TILE_M)},${Math.floor(z / WorldData.TILE_M)}`);
-            return y;
+            const dam = y !== null && this.dams ? this.dams.heightAt(x, z) : null;
+            return dam === null ? y : Math.max(y, dam);
         };
         // A pier stands on the lowest land the tile draws at any level of detail (RoadMesh.sideStructures footAt)
         const footAt = (x, z) => this.landLowAt(x, z, missing);

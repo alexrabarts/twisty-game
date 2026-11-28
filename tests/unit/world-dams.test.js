@@ -10,6 +10,8 @@
 //     top (THROUGH_M)
 //   - no gap at an abutment or the foot: past each end of the crest and past the downstream foot (GAP_OUT_M out) the
 //     drawn land stands no lower than GAP_M under the model's edge over it, or the model's face reaches down to it
+//   - no land in front of the downstream face: within FRONT_M past the foot the land stands no higher than the foot and
+//     a slope of WorldDams.APRON_GRADE up from it (FRONT_UP_M over), off a road
 //   - the physics reads the model's top on the dam (WorldGround.tileHeight)
 //   - the lake water (js/world/water.js, which reads Dams.faces) meets the upstream face: every row of the face in its
 //     middle has a water vertex within WATER_REACH_M upstream of it, within one 8 m cell along (the face hides the water's fading ring), and no water stands
@@ -26,11 +28,25 @@ const { THREE, WorldEnvironment, WorldDams, WorldDamData, TerrainMesh, WorldData
 // A stage of each folder that holds dams: its environment lays them out
 const FOLDERS = { 'world/': 'tremola', 'worlds/airolo/': 'airolo-lookout', 'worlds/gotthard/': 'gotthard-north', 'worlds/susten/': 'goeschenen-susten', 'worlds/haslital/': 'guttannen-grimsel' };
 const WATER_REACH_M = 8, DOWN_M = 40;
-const THROUGH_M = 0.05, GAP_M = 1.0, GAP_OUT_M = 1.0;
+const THROUGH_M = 0.05, GAP_M = 1.0, GAP_OUT_M = 1.0, FRONT_M = 6, FRONT_UP_M = 0.5;
 // id: {through, gap}: the places that fail today
+// `front`: places within FRONT_M past the foot where the land stands over the foot and the slope up from it, before
+// WorldDams.toe (Spitallamm 266, Seeuferegg 382, Räterichsboden 294): what is left is the valley's side rising across
+// a row where the foot climbs an abutment, or land a road stands on
 const KNOWN = {
-    '70BBD4F2': { through: 0, gap: 4 }, // Pfaffensprung: its foot over the gorge the land falls into past the outline
-    '268EA6B7': { through: 1, gap: 0 } // Handeck: one place at its end
+    '70BBD4F2': { through: 0, gap: 4, front: 23 }, // Pfaffensprung: its foot over the gorge the land falls into past the outline
+    '268EA6B7': { through: 0, gap: 0, front: 36 }, // Handeck
+    '1BA670A4': { through: 0, gap: 0, front: 14 },
+    'C9A6C45E': { through: 0, gap: 0, front: 9 },
+    'F1595655': { through: 0, gap: 0, front: 4 },
+    '03033608': { through: 0, gap: 0, front: 10 },
+    '29FFB15C': { through: 0, gap: 0, front: 7 },
+    'D0A8701D': { through: 0, gap: 0, front: 20 },
+    '33718794': { through: 0, gap: 0, front: 125 }, // Räterichsboden
+    '28C0925E': { through: 0, gap: 0, front: 83 }, // Seeuferegg
+    '39DAA5D8': { through: 0, gap: 0, front: 5 },
+    '639AFC81': { through: 0, gap: 0, front: 70 }, // Spitallamm
+    '7A28909D': { through: 0, gap: 0, front: 20 }
 };
 
 // id: {dry, below}: the water's places that fail today. WorldDams.flood makes the land between the lake and each face
@@ -79,7 +95,7 @@ function inOutline(dam, x, z) {
 
 // Each dam's seating: places where the land stands through the model, and gaps at its ends and foot
 function seating(env, dam) {
-    const through = [], gap = [];
+    const through = [], gap = [], front = [];
     dam.rows.forEach((row, k) => {
         // (the first and the last row are the abutments' lines: the rock stands to the crest there)
         if (k === 0 || k === dam.rows.length - 1) return;
@@ -92,6 +108,12 @@ function seating(env, dam) {
         const t = row.L + GAP_OUT_M, x = row.u[0] + row.a[0] * t, z = row.u[1] + row.a[1] * t;
         const land = landAt(env, x, z);
         if (land !== null && land < row.f - GAP_M) gap.push({ x, z, where: 'foot', by: row.f - land });
+        // in front of the foot: the land no higher than the foot and a slope up from it (WorldDams.toe), so none stands
+        // over the downstream face (the elevation model's smear stood there as gullies up the face)
+        for (let s = 0.5; s <= FRONT_M; s += 1) {
+            const fx = row.u[0] + row.a[0] * (row.L + s), fz = row.u[1] + row.a[1] * (row.L + s), y = landAt(env, fx, fz);
+            if (y !== null && y > row.zd + s * WorldDams.APRON_GRADE + FRONT_UP_M && !env.damRoadAt(fx, fz)) front.push({ x: fx, z: fz, k, by: y - row.zd });
+        }
     });
     // past each end: the land at the crest's level or the end's face down to it
     for (const end of [dam.drawn[0], dam.drawn[dam.drawn.length - 1]]) {
@@ -100,7 +122,7 @@ function seating(env, dam) {
             if (land !== null && land < end.f - GAP_M) gap.push({ x, z, where: 'end', by: end.f - land });
         }
     }
-    return { through, gap };
+    return { through, gap, front };
 }
 
 const worlds = {};
@@ -166,15 +188,16 @@ describe('every dam in the data is a seated model', () => {
             const report = {};
             for (const dam of env.dams.dams) {
                 await tilesOf(env, dam);
-                const { through, gap } = seating(env, dam);
-                report[dam.data.id] = { name: dam.data.name, kind: dam.kind, through: through.length, gap: gap.length, worst: Math.max(0, ...through.map(p => p.by)).toFixed(2), rows: [...new Set(through.map(p => p.k))].slice(0, 12).join(' '), gaps: gap.slice(0, 4).map(g => `${g.where}:${g.by.toFixed(1)}`).join(' ') };
+                const { through, gap, front } = seating(env, dam);
+                report[dam.data.id] = { name: dam.data.name, kind: dam.kind, through: through.length, gap: gap.length, front: front.length, high: Math.max(0, ...front.map(p => p.by)).toFixed(1), worst: Math.max(0, ...through.map(p => p.by)).toFixed(2), rows: [...new Set(through.map(p => p.k))].slice(0, 12).join(' '), gaps: gap.slice(0, 4).map(g => `${g.where}:${g.by.toFixed(1)}`).join(' ') };
             }
             console.log(folder, JSON.stringify(report));
             if (process.env.DAM_DETAIL) for (const dam of env.dams.dams) { const r = seating(env, dam); if (r.through.length || r.gap.length) console.log(dam.data.id, JSON.stringify(Object.entries(r.through.reduce((m, p) => { m[p.k] = (m[p.k] || 0) + 1; return m; }, {}))), JSON.stringify(r.through.filter((p, i) => i % 15 === 0).map(p => [p.k, +p.t.toFixed(1), +p.by.toFixed(1), p.road && +p.road.toFixed(1), +p.x.toFixed(1), +p.z.toFixed(1)])), JSON.stringify(r.gap.slice(0, 6).map(g => [g.where, +g.by.toFixed(1), +g.x.toFixed(1), +g.z.toFixed(1), env.damRoadAt(g.x, g.z)]))); }
             for (const [id, r] of Object.entries(report)) {
-                const known = KNOWN[id] || { through: 0, gap: 0 };
+                const known = KNOWN[id] || { through: 0, gap: 0, front: 0 };
                 expect({ id, through: r.through }).toEqual({ id, through: Math.min(r.through, known.through) });
                 expect({ id, gap: r.gap }).toEqual({ id, gap: Math.min(r.gap, known.gap) });
+                expect({ id, front: r.front }).toEqual({ id, front: Math.min(r.front, known.front) });
             }
         }, 600000);
 
