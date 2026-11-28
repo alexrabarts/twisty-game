@@ -1226,11 +1226,6 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 if (e < 0 || !piece.quad.outer[e]) continue;
                 // (facing into the pit: the side it is seen from, through the arches)
                 const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2, nx = cx - mx, nz = cz - mz, nl = Math.hypot(nx, nz) || 1;
-                // (no face where the land just across the edge lies in another of the pits' quads: it is cut there
-                // too, and a face from the land's own height down stood inside the pit, its texture stretched: the
-                // slot in Räterichsboden's downstream face)
-                const ox = mx - (nx / nl) * 0.08, oz = mz - (nz / nl) * 0.08;
-                if (near.some(other => other !== piece.quad && TerrainMesh.pitInside(other, ox, oz))) continue;
                 // From the land outside down to the ground: the piece's own where the clip made the edge (the land goes
                 // on across it), else the land of the piece across it (a wall's cut on the line: the land in front)
                 let open = { x: p.x, z: p.z, w: bary(p.x, p.z), base: p.base, front: p.front ?? piece.front, mix: p.mix || null };
