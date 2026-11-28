@@ -1156,11 +1156,15 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 for (const poly of rest) {
                     const pb = box(poly);
                     if (pb[2] < qb[0] || pb[0] > qb[2] || pb[3] < qb[1] || pb[1] > qb[3]) { next.push(poly); continue; }
-                    // Inside: clipped to all four edges; outside: what each edge cuts off of what is left
+                    // Inside: clipped to all four edges; outside: what each edge cuts off of what is left. A piece cut
+                    // off keeps no edge of this quad: one it took from a clip before (this quad's face, run on past
+                    // its row) lies outside the quad, and read as an edge of the next quad that holds it, it put a
+                    // face of land inside the pit with no land beside it (Räterichsboden's downstream face)
                     let held = poly;
                     for (let k = 0; k < 4 && held.length; k++) {
                         const a = loop[k], b = loop[(k + 1) % 4];
                         const off = TerrainMesh.pitClip(held, a, b, -1, -1);
+                        for (const p of off) p.edge = -1;
                         if (off.length) next.push(off);
                         held = TerrainMesh.pitClip(held, a, b, 1, edgeOf(k));
                     }
@@ -1223,7 +1227,8 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             for (let k = 0; k < piece.poly.length; k++) {
                 const p = piece.poly[k], q = piece.poly[(k + 1) % piece.poly.length];
                 const made = p.edge >= 0, e = made ? p.edge : onEdge(piece.quad, p, q);
-                if (e < 0 || !piece.quad.outer[e]) continue;
+                // (none on an edge of no length: two clips that meet at a quad's corner)
+                if (e < 0 || !piece.quad.outer[e] || Math.hypot(q.x - p.x, q.z - p.z) < 1e-6) continue;
                 // (facing into the pit: the side it is seen from, through the arches)
                 const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2, nx = cx - mx, nz = cz - mz, nl = Math.hypot(nx, nz) || 1;
                 // From the land outside down to the ground: the piece's own where the clip made the edge (the land goes
