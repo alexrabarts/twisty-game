@@ -2628,13 +2628,20 @@ class WorldEnvironment {
     // piece of wall joins the two (RoadMesh.wallJoin): at a junction on a bank the ride's wall stops at the mouth and
     // the side road's starts where its edge is clear of the ride, and between them the bank showed, a wedge of land
     // between two stone faces. `walls` are the side roads' runs (RoadMesh.wallRuns), `box` their chunk's
-    wallJoins(walls, box, missing = null) {
+    wallJoins(walls, box, missing = null, chunk = null) {
         const reach = WorldEnvironment.WALL_JOIN_M;
         const ride = walls.length ? this.rideWallEnds(box, reach + 60, missing) : [];
         const out = [], used = new Set();
-        if (!ride.length) return out;
+        // (it faces the way the two runs do, square to its own line; with a parapet where both walls carry theirs to
+        // the ends it joins: RoadMesh.edgeWorks, parapetAt)
+        const piece = (run, i, end, d) => {
+            const a = run.points[i], dx = end.p[0] - a[0], dz = end.p[2] - a[2];
+            const mx = run.out[i][0] + end.out[0], mz = run.out[i][1] + end.out[1];
+            const side = -dz * mx + dx * mz >= 0 ? 1 : -1;
+            return { a, b: end.p, footA: run.foot[i], footB: end.foot, outA: run.out[i], outB: end.out, o: [(-dz * side) / d, (dx * side) / d], parapet: this.runParapet(run, i ? i - 1 : 0) && this.runParapet(end.run, end.seg), owner: run.owner };
+        };
         for (const run of walls) {
-            if (!(run.owner >= 0)) continue;
+            if (!(run.owner >= 0) || !ride.length) continue;
             for (const i of [0, run.points.length - 1]) {
                 const a = run.points[i];
                 let best = null, bestD = reach;
@@ -2644,12 +2651,58 @@ class WorldEnvironment {
                 }
                 if (!best) continue;
                 used.add(best);
-                // It faces the way the two runs do, square to its own line
-                const dx = best.p[0] - a[0], dz = best.p[2] - a[2];
-                const mx = run.out[i][0] + best.out[0], mz = run.out[i][1] + best.out[1];
-                const side = -dz * mx + dx * mz >= 0 ? 1 : -1;
-                // (with a parapet where both walls carry theirs to the ends it joins: RoadMesh.edgeWorks, parapetAt)
-                out.push({ a, b: best.p, footA: run.foot[i], footB: best.foot, outA: run.out[i], outB: best.out, o: [(-dz * side) / bestD, (dx * side) / bestD], parapet: this.runParapet(run, i ? i - 1 : 0) && this.runParapet(best.run, best.seg), owner: run.owner });
+                out.push(piece(run, i, best, bestD));
+            }
+        }
+        // Two side roads' walls that end at one node, each walled by its own road, are joined too, within
+        // RoadMesh.NODE_WALL_M, where the two go on one from the other (each runs on past its end the way the piece runs,
+        // facing the same side): each road's edge at the node lies where its own width and heading put it, and two walls
+        // that end there stood up to 0.7 m apart with the verge's ground open over a drop of 9 m between them (leg 6's
+        // side roads 421 and 423, a world-spikes flap of 4.2 m). Two walls back to back across a node are not one wall:
+        // a piece between them turned 179 degrees (a world-spikes jog and two folds, leg 8's side roads 614 and 615).
+        // The road of the higher id draws the piece, so it is drawn once, from this chunk's walls and those of the side
+        // chunks drawn round it; a chunk that finds the end of a higher road's wall in a chunk drawn before it, with no
+        // piece drawn there yet, has that chunk built again (`sideJoined`)
+        const sideEnds = [];
+        const endsOf = (list, k) => {
+            for (const run of list) {
+                if (!(run.owner >= 0) || run.points.length < 2) continue;
+                for (const i of [0, run.points.length - 1]) {
+                    const p = run.points[i], q = run.points[i ? i - 1 : 1], len = Math.hypot(p[0] - q[0], p[2] - q[2]) || 1;
+                    sideEnds.push({ p, i, foot: run.foot[i], out: run.out[i], run, seg: i ? i - 1 : 0, owner: run.owner, chunk: k, way: [(p[0] - q[0]) / len, (p[2] - q[2]) / len] });
+                }
+            }
+        };
+        endsOf(walls, chunk);
+        for (const [k, list] of this.sideWalls) if (k !== chunk) endsOf(list, k);
+        const goesOn = (a, b, d) => {
+            const ux = (b.p[0] - a.p[0]) / d, uz = (b.p[2] - a.p[2]) / d;
+            return a.way[0] * ux + a.way[1] * uz > 0 && -(b.way[0] * ux + b.way[1] * uz) > 0 && a.out[0] * b.out[0] + a.out[1] * b.out[1] > 0.5;
+        };
+        const joinKey = (a, b) => `${a.owner}|${b.owner}|${Math.round(a.p[0] * 10)},${Math.round(a.p[2] * 10)}`;
+        this.sideJoined = this.sideJoined || new Set();
+        for (const a of sideEnds) {
+            if (a.chunk !== chunk || out.some(j => j.a === a.p)) continue;
+            for (const b of sideEnds) {
+                if (b.owner === a.owner || b.chunk === chunk && b.owner > a.owner) continue;
+                const d = Math.hypot(b.p[0] - a.p[0], b.p[2] - a.p[2]);
+                if (!(d > 0.05 && d < RoadMesh.NODE_WALL_M && Math.abs(b.p[1] - a.p[1]) <= RoadMesh.NODE_WALL_M) || used.has(b) || !goesOn(a, b, d)) continue;
+                if (b.owner > a.owner) {
+                    // (the other road's chunk draws it: built before this one's walls stood, it is built again)
+                    if (!this.sideJoined.has(joinKey(b, a)) && this.streamer && this.sideMeshes.has(b.chunk)) {
+                        this.streamer.enqueue(`works:side:${b.chunk}`, 0, () => {
+                            const held = this.streamer.sides.get(b.chunk);
+                            return this.sideMeshes.has(b.chunk) ? this.buildSideSteps(b.chunk, held ? held.near : '', true) : null;
+                        });
+                    }
+                    continue;
+                }
+                used.add(b);
+                this.sideJoined.add(joinKey(a, b));
+                // (with no parapet of its own: the walls either side carry theirs, a steel rail on most side roads, and a
+                // stone parapet on the piece stood 1.3 m over their copings, a world-spikes stray)
+                out.push({ ...piece(a.run, a.i, b, d), parapet: false });
+                break;
             }
         }
         return out;
@@ -3238,7 +3291,7 @@ class WorldEnvironment {
         const foot = this.edgeFoot(missing, { aprons: false });
         const ends = box ? this.rideWallEnds(box, WorldEnvironment.WALL_JOIN_M + 60, missing) : [];
         foot.joined = (x, y, z) => ends.some(end => { const d = Math.hypot(end.p[0] - x, end.p[2] - z); return d < WorldEnvironment.WALL_JOIN_M && d > 0.05 && Math.abs(end.p[1] - y) <= 1; });
-        triangles += yield* RoadMesh.addEdgeWorksSteps(group, sides, foot, structures, this.carriageways, walls => this.wallJoins(walls, box, missing));
+        triangles += yield* RoadMesh.addEdgeWorksSteps(group, sides, foot, structures, this.carriageways, walls => this.wallJoins(walls, box, missing, k));
         triangles += TubeLining.addMeshes(group, lining);
         yield;
         this.disposeSide(k);
