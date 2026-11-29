@@ -3490,7 +3490,8 @@ body.photo-mode .virtual-button-pause {
 
 /* The key list of debug mode (js/debugkeys.js, .agent/system/ui.md): on the left edge under the debug tags (FPS,
    tuned, the tuning button, the graphics level), clear of the timer's column, the mini map, the gauge and the key hints.
-   Outside #hud, so the free fly (which hides the HUD) keeps it. Not a dialog: no pointer, no focus. Not on touch */
+   Outside #hud, so the free fly (which hides the HUD) keeps it. Collapsed, a one-line tab in the same corner. Not a
+   dialog: only the header (the tab) takes the pointer, and nothing takes the focus. Not on touch */
 .debug-keys {
     position: fixed;
     top: calc(var(--edge-top) + 108px);
@@ -3521,11 +3522,24 @@ body.touch .debug-keys {
     display: flex;
     justify-content: space-between;
     gap: var(--sp-2);
-    margin-bottom: 3px;
+    margin: -5px -8px 3px;
+    padding: 5px 8px 0;
+    pointer-events: auto;
+    cursor: pointer;
     font-size: 10px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--c-text-dim);
+}
+
+.debug-keys.collapsed .debug-keys-head {
+    margin-bottom: -6px;
+    padding-bottom: 6px;
+    color: var(--c-text);
+}
+
+.debug-keys.collapsed .debug-keys-list {
+    display: none;
 }
 
 .debug-keys-list {

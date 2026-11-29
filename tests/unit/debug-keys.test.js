@@ -2,7 +2,8 @@
  * The key list of debug mode (js/debugkeys.js, .agent/system/ui.md):
  *   - true to the code: every key it lists is one a handler reads, and every one-shot key of the ride's input is listed
  *   - the context: the ride's list, free roam's two more, the free fly's own and the drone's own; nothing on a dialog
- *   - the toggle: shown the first time, the choice kept, heard under the free-fly bar, and no key taken from the game
+ *   - the toggle: expanded the first time, collapsed to a tab by / or a click on its header, the choice kept, heard
+ *     under the free-fly bar, and no key, focus or click taken from the game
  *   - built only in debug mode
  */
 import { describe, test, expect, beforeEach, afterEach, jest } from '@jest/globals';
@@ -147,28 +148,68 @@ describe('the panel', () => {
         panel = null;
     });
 
-    test('shown the first time, with the ride\'s keys, and nothing in it takes focus or the pointer', () => {
+    const collapsed = () => panel.el.classList.contains('collapsed');
+    const head = () => panel.el.querySelector('.debug-keys-head');
+
+    test('expanded the first time, with the ride\'s keys, and nothing in it takes focus', () => {
         make();
         expect(panel.el.hidden).toBe(false);
+        expect(collapsed()).toBe(false);
+        expect(head().getAttribute('aria-expanded')).toBe('true');
         expect(panel.el.querySelectorAll('dd').length).toBe(DebugKeys.list('ride').length);
         expect(panel.el.textContent).toContain('next checkpoint (skip)');
         expect(panel.el.querySelectorAll('button, input, select, textarea, a, [tabindex]').length).toBe(0);
         expect(panel.el.getAttribute('role')).toBe(null);
     });
 
-    test('its key hides it, keeps the choice, and the next page reads it', () => {
+    test('its key collapses it to the tab, keeps the choice, and the next page reads it', () => {
         make();
         const event = press(DebugKeys.TOGGLE);
-        expect(panel.el.hidden).toBe(true);
+        expect(panel.el.hidden).toBe(false);
+        expect(collapsed()).toBe(true);
+        expect(head().textContent).toBe('Keys · /');
+        expect(head().getAttribute('aria-expanded')).toBe('false');
         expect(storage.getItem(DebugKeys.STORE)).toBe('0');
         expect(event.defaultPrevented).toBe(true);
         panel.el.remove();
         const kept = storage;
         panel = new DebugKeys(document, { localStorage: kept }, () => state, { poll: false });
-        expect(panel.el.hidden).toBe(true);
+        expect(collapsed()).toBe(true);
         press(DebugKeys.TOGGLE);
-        expect(panel.el.hidden).toBe(false);
+        expect(collapsed()).toBe(false);
+        expect(head().textContent).toContain('Debug keys');
         expect(kept.getItem(DebugKeys.STORE)).toBe('1');
+    });
+
+    test('the old stored "hidden" reads as collapsed: the tab still shows', () => {
+        make('0');
+        expect(panel.el.hidden).toBe(false);
+        expect(collapsed()).toBe(true);
+    });
+
+    test('a click on the tab or the header toggles it; it takes no focus and reaches nothing under it', () => {
+        make();
+        const heard = [];
+        const listen = type => document.addEventListener(type, () => heard.push(type));
+        ['mousedown', 'pointerdown', 'click', 'mouseup'].forEach(listen);
+        const input = document.createElement('input');
+        document.body.appendChild(input);
+        input.focus();
+        const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        head().dispatchEvent(down);
+        expect(down.defaultPrevented).toBe(true);
+        head().dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+        head().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        expect(collapsed()).toBe(true);
+        expect(storage.getItem(DebugKeys.STORE)).toBe('0');
+        head().querySelector('b').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        expect(collapsed()).toBe(false);
+        // A click on the list's rows toggles nothing
+        panel.el.querySelector('dd').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        expect(collapsed()).toBe(false);
+        expect(heard).toEqual([]);
+        expect(document.activeElement).toBe(input);
+        input.remove();
     });
 
     test('a page with no storage still works', () => {
@@ -176,9 +217,9 @@ describe('the panel', () => {
         panel = new DebugKeys(document, { get localStorage() { throw new Error('blocked'); } }, () => state, { poll: false });
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('no storage'), expect.any(Error));
         warn.mockRestore();
-        expect(panel.el.hidden).toBe(false);
+        expect(collapsed()).toBe(false);
         press(DebugKeys.TOGGLE);
-        expect(panel.el.hidden).toBe(true);
+        expect(collapsed()).toBe(true);
     });
 
     test('it follows the context, and is hidden with nothing to show', () => {
@@ -187,9 +228,15 @@ describe('the panel', () => {
         panel.follow();
         expect(panel.el.textContent).toContain('keep above ground');
         expect(panel.el.textContent).not.toContain('throttle');
+        expect(head().textContent).toContain('Free fly');
         state = 'drone';
         panel.follow();
         expect(panel.el.textContent).toContain('bring it home');
+        press(DebugKeys.TOGGLE);
+        state = 'ride';
+        panel.follow();
+        expect(collapsed()).toBe(true);
+        expect(head().textContent).toBe('Keys · /');
         state = null;
         panel.follow();
         expect(panel.el.hidden).toBe(true);
@@ -204,25 +251,31 @@ describe('the panel', () => {
         state = 'ride';
         panel.follow();
         expect(panel.el.hidden).toBe(false);
+        expect(collapsed()).toBe(false);
     });
 
-    test('heard under the free-fly bar, which still gets every key; a name being typed keeps it', () => {
+    test('heard under the free-fly bar, which still gets every key and keeps the focus; a name being typed keeps it', () => {
         make();
         state = 'fly';
         const bar = document.createElement('div');
+        bar.tabIndex = -1;
         document.body.appendChild(bar);
         const heard = [];
-        Modals.open(bar, { onKey: event => { heard.push(event.code); return false; } });
+        Modals.open(bar, { focus: bar, onKey: event => { heard.push(event.code); return false; } });
         press(DebugKeys.TOGGLE);
-        expect(panel.el.hidden).toBe(true);
+        expect(collapsed()).toBe(true);
         press('KeyW');
         expect(heard).toEqual(['Slash', 'KeyW']);
+        head().dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        head().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        expect(collapsed()).toBe(false);
+        expect(document.activeElement).toBe(bar);
         Modals.close(bar);
         bar.remove();
         const input = document.createElement('input');
         document.body.appendChild(input);
         press(DebugKeys.TOGGLE, input);
-        expect(panel.el.hidden).toBe(true);
+        expect(collapsed()).toBe(false);
         input.remove();
     });
 
@@ -230,7 +283,7 @@ describe('the panel', () => {
         make();
         press(DebugKeys.TOGGLE, document.body, { ctrlKey: true });
         press(DebugKeys.TOGGLE, document.body, { metaKey: true });
-        expect(panel.el.hidden).toBe(false);
+        expect(collapsed()).toBe(false);
     });
 });
 

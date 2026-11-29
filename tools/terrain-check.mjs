@@ -16,7 +16,7 @@
 //   node tools/terrain-check.mjs world-seams --world gotthard-north --gpu [--every 250] [--modes near] [--turns 0,-60,60] [--at s,s] [--out <dir> --tag T]   (no tile edge drawn as a dark line, no line of a new tone where the tiles meet the far land, out to the horizon)
 //   node tools/terrain-check.mjs world-far-seams --world airolo-lookout --gpu [--every 100] [--modes near,far] [--turns 0,-60,60] [--at s,s [--at-only]] [--out <dir> --tag T]   (no sky seen through the land out to 40 km, no line of a new tone at a far grid's edge)
 //   node tools/terrain-check.mjs world-look --world gotthard-north --gpu --script <file> [--out <dir>]   (a script of the caller's in a world page; its pictures saved)
-//   node tools/terrain-check.mjs world-debug-keys --world tremola --gpu --query debug [--out <dir>]   (debug mode's key list: clear of the HUD, the free fly's list, its toggle)
+//   node tools/terrain-check.mjs world-debug-keys --world tremola --gpu --query debug [--out <dir>]   (debug mode's key list: clear of the HUD, the free fly's list, collapse and expand)
 //   node tools/terrain-check.mjs world-fairness --world tremola --gpu [--every 100]   (physics solid only where something is drawn, the band the drawn ribbon, every hairpin ridden at 5 and 7 m/s)
 //   node tools/terrain-check.mjs world-frametime --world tremola --gpu [--frames N]   (chase-view frame time at five points: median and worst)
 //   node tools/terrain-check.mjs world-ride-shots --world tremola --gpu --out <dir> [--tag T]   (the chase view at five points of the ride)
@@ -8215,11 +8215,13 @@ WORLD['world-look'] = async (page) => {
 };
 
 // world-debug-keys: the key list of debug mode (js/debugkeys.js, .agent/system/ui.md), on a page with `--query debug`.
-// The bike stands 600 m into the ride with a call-out up and the key hints shown: the list must be on the screen and
-// clear of every box of the HUD (the timer's column, the mini map and the guide under it, the gauge's corner, the
-// hints, the call-outs, the debug tags). Then L opens the free fly (its own list), / hides it (stored), Escape goes
-// back to the ride with the list still hidden, and / shows it again. Pictures of each into --out (by default
-// ~/Library/Caches/twisty-world/debug-keys).
+// The bike stands 600 m into the ride with a call-out up and the key hints shown: the list, expanded and collapsed to
+// its tab, must be on the screen and clear of every box of the HUD (the timer's column, the mini map and the guide
+// under it, the gauge's corner, the hints, the call-outs, the debug tags), at 800x600 and 1024x640. / collapses it
+// (stored), a real click on the tab expands it with the focus and the ride left alone; then L opens the free fly (its
+// own list), / collapses it under the free-fly bar, a click on the tab expands it with the free fly still open, its bar
+// still focused and no pointer lock; / again, and Escape goes back to the ride with the list still collapsed. Pictures
+// of each into --out (by default ~/Library/Caches/twisty-world/debug-keys).
 //   node tools/terrain-check.mjs world-debug-keys --world tremola --gpu --query debug [--out <dir>]
 WORLD_PROBES.push('world-debug-keys');
 WORLD['world-debug-keys'] = async (page) => {
@@ -8251,13 +8253,17 @@ WORLD['world-debug-keys'] = async (page) => {
         Object.entries(parts).forEach(([name, selector]) => { const el = document.querySelector(selector); if (shown(el)) others[name] = box(el); });
         document.querySelectorAll('.callout').forEach((el, i) => { if (shown(el)) others[`callout${i + 1}`] = box(el); });
         const mine = shown(panel) ? box(panel) : null;
+        const head = panel && panel.querySelector('.debug-keys-head');
+        const headBox = head && shown(head) ? head.getBoundingClientRect() : null;
         const overlaps = mine ? Object.entries(others).filter(([, b]) => mine.left < b.right - 0.5 && b.left < mine.right - 0.5 && mine.top < b.bottom - 0.5 && b.top < mine.bottom - 0.5).map(([name]) => name) : [];
         let stored = null;
         try { stored = localStorage.getItem(DebugKeys.STORE); } catch { /* no storage */ }
         return {
             shown: !!mine, box: mine, overlaps, others: Object.keys(others), off: !!mine && (mine.left < 0 || mine.top < 0 || mine.right > innerWidth || mine.bottom > innerHeight),
             head: panel ? (panel.querySelector('.debug-keys-head') || {}).textContent || '' : '', rows: panel ? panel.querySelectorAll('dd').length : 0,
-            context: DebugKeys.contextOf(game), stored, focus: document.activeElement ? document.activeElement.id || document.activeElement.tagName : null
+            context: DebugKeys.contextOf(game), stored, focus: document.activeElement ? document.activeElement.id || document.activeElement.tagName : null,
+            collapsed: !!panel && panel.classList.contains('collapsed'), at: headBox ? { x: headBox.left + headBox.width / 2, y: headBox.top + headBox.height / 2 } : null,
+            paused: !!game.paused, flying: !!game.freeFly, locked: !!document.pointerLockElement
         };
     });
     const steps = {};
@@ -8266,28 +8272,49 @@ WORLD['world-debug-keys'] = async (page) => {
         steps[name] = await read();
         await page.screenshot({ path: join(out, `debug-keys-${name}.png`) });
     };
-    await take('ride');
+    const click = async (from) => {
+        const at = steps[from].at;
+        if (at) await page.mouse.click(at.x, at.y);
+    };
     const viewport = page.viewport();
-    await page.setViewport({ width: 1024, height: 640 });
-    await take('ride-small');
-    await page.setViewport(viewport);
+    const small = async (name) => {
+        await page.setViewport({ width: 1024, height: 640 });
+        await take(name);
+        await page.setViewport(viewport);
+    };
+    await take('ride');
+    await small('ride-small');
+    await page.keyboard.press('Slash');
+    await take('ride-collapsed');
+    await small('ride-collapsed-small');
+    await click('ride-collapsed');
+    await take('ride-clicked');
     await page.keyboard.press('KeyL');
     await take('fly');
     await page.keyboard.press('Slash');
-    await take('fly-off');
-    await page.keyboard.press('Escape');
-    await take('ride-off');
+    await take('fly-collapsed');
+    await click('fly-collapsed');
+    await take('fly-clicked');
     await page.keyboard.press('Slash');
-    await take('ride-on');
+    await page.keyboard.press('Escape');
+    await take('ride-kept');
+    await page.keyboard.press('Slash');
+    await take('ride-expanded');
     const failures = [];
     const want = (name, ok, what) => { if (!ok) failures.push(`${name}: ${what}: ${JSON.stringify(steps[name])}`); };
-    want('ride', steps.ride.shown && steps.ride.context === 'ride' && /Ride/.test(steps.ride.head) && steps.ride.rows > 10, 'the ride\'s list is not shown');
-    want('ride', !steps.ride.overlaps.length && !steps.ride.off && steps.ride.others.includes('timer') && steps.ride.others.includes('bike'), 'the list covers the HUD or leaves the screen');
-    want('ride-small', steps['ride-small'].shown && !steps['ride-small'].overlaps.length && !steps['ride-small'].off, 'at 1024x640 the list covers the HUD or leaves the screen');
-    want('fly', steps.fly.shown && steps.fly.context === 'fly' && /Free fly/.test(steps.fly.head), 'the free fly\'s list is not shown');
-    want('fly-off', !steps['fly-off'].shown && steps['fly-off'].context === 'fly' && steps['fly-off'].stored === '0', '/ did not hide it under the free-fly bar');
-    want('ride-off', !steps['ride-off'].shown && steps['ride-off'].context === 'ride', 'hidden is not kept back in the ride (or Escape did not end the free fly)');
-    want('ride-on', steps['ride-on'].shown && steps['ride-on'].stored === '1' && !steps['ride-on'].overlaps.length, '/ did not show it again');
+    const clear = name => steps[name].shown && !steps[name].overlaps.length && !steps[name].off;
+    const one = name => steps[name].box && steps[name].box.bottom - steps[name].box.top < 30 && /^Keys · \/$/.test(steps[name].head);
+    want('ride', steps.ride.shown && !steps.ride.collapsed && steps.ride.context === 'ride' && /Ride/.test(steps.ride.head) && steps.ride.rows > 10, 'the ride\'s list is not shown expanded');
+    want('ride', clear('ride') && steps.ride.others.includes('timer') && steps.ride.others.includes('bike'), 'the list covers the HUD or leaves the screen');
+    want('ride-small', clear('ride-small'), 'at 1024x640 the list covers the HUD or leaves the screen');
+    want('ride-collapsed', clear('ride-collapsed') && steps['ride-collapsed'].collapsed && one('ride-collapsed') && steps['ride-collapsed'].stored === '0', '/ did not collapse it to a one-line tab');
+    want('ride-collapsed-small', clear('ride-collapsed-small') && one('ride-collapsed-small'), 'at 1024x640 the tab covers the HUD or leaves the screen');
+    want('ride-clicked', !steps['ride-clicked'].collapsed && steps['ride-clicked'].stored === '1' && steps['ride-clicked'].focus === steps['ride-collapsed'].focus && !steps['ride-clicked'].paused, 'a click on the tab did not expand it, or it took the focus or paused the ride');
+    want('fly', steps.fly.shown && !steps.fly.collapsed && steps.fly.context === 'fly' && /Free fly/.test(steps.fly.head), 'the free fly\'s list is not shown expanded');
+    want('fly-collapsed', clear('fly-collapsed') && steps['fly-collapsed'].collapsed && one('fly-collapsed') && steps['fly-collapsed'].stored === '0', '/ did not collapse it under the free-fly bar');
+    want('fly-clicked', !steps['fly-clicked'].collapsed && steps['fly-clicked'].flying && steps['fly-clicked'].focus === 'free-fly' && !steps['fly-clicked'].locked, 'a click on the tab in the free fly did not expand it, or it reached the free fly (focus, pointer lock, closed)');
+    want('ride-kept', steps['ride-kept'].shown && steps['ride-kept'].collapsed && steps['ride-kept'].context === 'ride', 'collapsed is not kept back in the ride (or Escape did not end the free fly)');
+    want('ride-expanded', clear('ride-expanded') && !steps['ride-expanded'].collapsed && steps['ride-expanded'].stored === '1', '/ did not expand it again');
     return { failures, steps, out };
 };
 

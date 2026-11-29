@@ -1583,3 +1583,8 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - `DebugKeys.ROWS` is the one table: rows read their codes from the handlers' constants where they exist (`FreeFly.BINDINGS`, `Drone.BINDINGS`, `TuningPanel.KEY`, `RiderModes.STEP_KEY`, `FastTravel.KEY`, `PhotoMode.KEY`); `tests/unit/debug-keys.test.js` holds each written-out code to the file that reads it, and fails on a ride key of `js/input.js` the list does not show.
 - Not a dialog: no focus, no pointer, no key but /, whose listener runs on window in the capture phase so it is heard under the free-fly bar; it stops nothing.
 - Gates: `world-debug-keys` (new: the list clear of the HUD at 800x600 and 1024x640, the free fly's list, / under the bar, kept back in the ride), modal-check (0 of 44 failed), home-check (0 of 3), jest debug-keys, tuning-panel, free-fly, modals, hud, world-drone (90 tests). Pictures in `~/Library/Caches/twisty-world/debug-keys/`.
+
+## The debug keys collapse (2026-11-29)
+- The key list of debug mode now collapses to a one-line tab ("Keys · /") in the same corner instead of hiding, so the way back is always on the screen; / or a click (a tap) on the tab or the expanded list's header toggles it. `twistyDebugKeys` '0' (the old hidden) reads as collapsed.
+- Only the header takes the pointer; its press is cancelled and stopped and its click stopped, so it takes no focus, locks no pointer in the free fly and reaches nothing of the game.
+- Gates: `world-debug-keys` (expanded and collapsed clear of the HUD at 800x600 and 1024x640, the tab one line, a real click on it in the ride and in the free fly with the focus, the pause and the free fly left alone), jest debug-keys (18 tests). Pictures in `~/Library/Caches/twisty-world/debug-keys/`.

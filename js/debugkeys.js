@@ -2,14 +2,15 @@
 // the screen now: a world ride (free roam adds its own two), the free-fly camera, or the drone. Game builds it only in
 // debug mode (Game.startDebugKeys); outside it this class is never constructed.
 //
-// It is not a dialog (js/modals.js): it takes no focus, no pointer and no key but its own toggle, and it changes what no
-// other key does. ROWS is the one table it draws. A row's codes come from the constant the handler reads where there
+// It collapses to a one-line tab ("Keys · /") in the same corner and expands to the whole list: / or a click (a tap) on
+// the tab or the list's header toggles it. It is not a dialog (js/modals.js): it takes no focus and no key but its own
+// toggle, its click reaches nothing under it, and it changes what no other key does. ROWS is the one table it draws. A row's codes come from the constant the handler reads where there
 // is one (FreeFly.BINDINGS, Drone.BINDINGS, TuningPanel.KEY, ...); a row of codes written out names the file that
 // handles them (`at`), and tests/unit/debug-keys.test.js holds each of those codes to that file.
 class DebugKeys {
     static get TOGGLE() { return 'Slash'; }
 
-    // The stored choice (localStorage): '0' hidden, anything else shown, so the first visit shows it
+    // The stored choice (localStorage): '0' collapsed, anything else expanded, so the first visit shows the whole list
     static get STORE() { return 'twistyDebugKeys'; }
 
     // How often the panel looks at the game's state (ms)
@@ -24,7 +25,7 @@ class DebugKeys {
     static get ROWS() {
         const bind = (from, ...names) => refs => names.flatMap(name => refs[from].BINDINGS[name]);
         const arrowsFirst = codes => [...codes].sort((a, b) => (a.startsWith('Arrow') ? 0 : 1) - (b.startsWith('Arrow') ? 0 : 1));
-        const toggle = { codes: () => [DebugKeys.TOGGLE], text: 'hide this list' };
+        const toggle = { codes: () => [DebugKeys.TOGGLE], text: 'collapse this list' };
         const ride = [
             { codes: ['KeyW', 'ArrowUp'], text: 'throttle', at: 'js/input.js' },
             { codes: ['KeyS', 'ArrowDown'], text: 'brake', at: 'js/input.js' },
@@ -137,13 +138,28 @@ class DebugKeys {
         this.win = win;
         this.context = context;
         this.storage = DebugKeys.storageOf(win);
-        this.shown = this.read() !== '0';
+        this.expanded = this.read() !== '0';
         this.at = undefined;
         this.el = doc.createElement('aside');
         this.el.id = 'debugKeys';
         this.el.className = 'debug-keys';
         this.el.setAttribute('aria-label', 'Debug keys');
         this.el.hidden = true;
+        // The header (the tab, collapsed) is the only part that takes the pointer. Its press takes no focus (the
+        // free-fly bar keeps it) and neither the press nor the click goes on to the page: the free fly's canvas would
+        // lock the pointer, its drag would turn the camera
+        const stop = event => event.stopPropagation();
+        const press = (event) => {
+            if (!event.target.closest || !event.target.closest('.debug-keys-head')) return;
+            event.preventDefault();
+            stop(event);
+        };
+        for (const type of ['pointerdown', 'mousedown', 'touchstart']) this.el.addEventListener(type, press, { passive: false });
+        for (const type of ['pointerup', 'mouseup', 'touchend', 'dblclick']) this.el.addEventListener(type, stop);
+        this.el.addEventListener('click', (event) => {
+            stop(event);
+            if (event.target.closest && event.target.closest('.debug-keys-head')) this.toggle();
+        });
         doc.body.appendChild(this.el);
         DebugKeys.panel = this;
         this.follow();
@@ -175,21 +191,28 @@ class DebugKeys {
             this.at = at;
             this.draw(at);
         }
-        this.el.hidden = !(this.shown && at);
+        this.el.hidden = !at;
+        this.el.classList.toggle('collapsed', !this.expanded);
+        if (this.head) {
+            this.head.setAttribute('aria-expanded', String(this.expanded));
+            this.title.textContent = this.expanded ? 'Debug keys' : 'Keys · /';
+            this.where.textContent = this.expanded ? `${DebugKeys.TITLES[at] || at} · / collapses` : '';
+        }
         return at;
     }
 
     draw(context) {
         const doc = this.doc;
         this.el.replaceChildren();
+        this.head = this.title = this.where = null;
         if (!context) return;
         const head = doc.createElement('div');
         head.className = 'debug-keys-head';
-        const title = doc.createElement('b');
-        title.textContent = 'Debug keys';
-        const where = doc.createElement('span');
-        where.textContent = DebugKeys.TITLES[context] || context;
-        head.append(title, where);
+        head.title = 'Collapse or expand the keys (/)';
+        this.title = doc.createElement('b');
+        this.where = doc.createElement('span');
+        head.append(this.title, this.where);
+        this.head = head;
         const grid = doc.createElement('dl');
         grid.className = 'debug-keys-list';
         for (const row of DebugKeys.list(context)) {
@@ -207,12 +230,12 @@ class DebugKeys {
         this.el.append(head, grid);
     }
 
-    // The toggle: only while the list has something to show, so a key pressed on the menu changes nothing unseen
+    // Collapse or expand: only while the list has something to show, so a key pressed on the menu changes nothing unseen
     toggle() {
         if (!this.follow()) return false;
-        this.shown = !this.shown;
+        this.expanded = !this.expanded;
         try {
-            if (this.storage) this.storage.setItem(DebugKeys.STORE, this.shown ? '1' : '0');
+            if (this.storage) this.storage.setItem(DebugKeys.STORE, this.expanded ? '1' : '0');
         } catch (error) {
             console.warn('Debug keys: the choice could not be stored:', error);
         }
