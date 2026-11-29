@@ -3329,6 +3329,21 @@ class WorldEnvironment {
     // Each road keeps the ribbon of every run it has drawn (road.userData.ribbons, by the run's rows and level of
     // detail), so a change of level of detail merges kept geometry and builds only the runs it has not drawn before.
     // The chunk's ribbons are one mesh per material: a mesh a road overran the window's mesh budget. Returns their triangles
+    // Whether a place lies in the carriageway of a road with the right of way over side edge `edge` (RoadMesh.ribbon
+    // `yields`): the ride over every side road, a wider side road over a narrower one (by its stub's width; of two as
+    // wide, the lower id), not the edges it goes on as. Within SIDE_YIELD_Y_M of the place's height
+    static get SIDE_YIELD_Y_M() { return 1.5; }
+    sideYields(edge) {
+        const graph = this.graph, roads = this.carriageways, own = roads.chainOf(edge);
+        const rank = road => (road === -1 ? Infinity : graph.stubWidth(road) * 1000 - road / 1e6);
+        const mine = rank(edge);
+        return (x, y, z) => {
+            let found = false;
+            roads.each(x, z, 0, r => { if (!found && r.depth >= 0 && Math.abs(r.y - y) <= WorldEnvironment.SIDE_YIELD_Y_M && !own.has(r.road) && rank(r.road) > mine) found = true; });
+            return found;
+        };
+    }
+
     drawSideRibbons(k, group, near) {
         for (const mesh of group.userData.ribbonMeshes || []) {
             group.remove(mesh);
@@ -3354,7 +3369,7 @@ class WorldEnvironment {
                 const key = `${run.from}:${run.to}:${run.near ? 0 : 1}`;
                 let ribbon = kept.get(key);
                 if (!ribbon) {
-                    ribbon = RoadMesh.ribbon(run.rows, run.near ? 0 : 1, this.sideHold(edge), true);
+                    ribbon = RoadMesh.ribbon(run.rows, run.near ? 0 : 1, this.sideHold(edge), true, null, this.sideYields(edge));
                     kept.set(key, ribbon);
                 }
                 const material = ribbon.near ? RoadSurface.nearMaterial() : RoadSurface.farMaterial();

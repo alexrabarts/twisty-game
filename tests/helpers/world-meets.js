@@ -74,8 +74,9 @@ export function meetWindow(game, env, store, nodes, { areaM = 30, reachM = 40, l
             if (o.name === 'road-works') {
                 for (const g of o.geometry.groups) take(o, g.start, g.count, g.materialIndex === 0 ? 'ground' : g.materialIndex === 3 ? 'paving' : g.materialIndex === 2 ? 'stone' : 'concrete');
             } else if (o.name === 'road-ribbon' || o.name === 'road-side') {
-                const { uv, road, edge } = o.geometry.attributes;
-                take(o, 0, whole, ride ? 'ride' : 'side', uv && road && edge ? (i => [uv.getX(i), road.getX(i), road.getZ(i), edge.getX(i), edge.getY(i), road.getW(i)]) : null);
+                const { uv, road, edge, roadPaintCut: roadPaint } = o.geometry.attributes;
+                // (and where its lines stop: the metres along before and after which they are not drawn, roadPaint)
+                take(o, 0, whole, ride ? 'ride' : 'side', uv && road && edge ? (i => [uv.getX(i), road.getX(i), road.getZ(i), edge.getX(i), edge.getY(i), road.getW(i), uv.getY(i), roadPaint ? roadPaint.getX(i) : -1e9, roadPaint ? roadPaint.getY(i) : 1e9]) : null);
             }
         });
     }
@@ -103,7 +104,8 @@ export function meetWindow(game, env, store, nodes, { areaM = 30, reachM = 40, l
         const at = j => h.w[0] * w[0][j] + h.w[1] * w[1][j] + h.w[2] * w[2][j];
         const lat = at(0), half = at(1), out = Math.abs(lat) - half;
         const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-        return { lat, half, centre: Math.round(at(2)), edgeL: Math.round(at(3)), edgeR: Math.round(at(4)), out, alpha: out < 0 ? 1 : 1 - smooth(0.3, 1.0, out) };
+        const painted = at(6) >= at(7) && at(6) <= at(8);
+        return { lat, half, centre: painted ? Math.round(at(2)) : 0, edgeL: painted ? Math.round(at(3)) : 0, edgeR: painted ? Math.round(at(4)) : 0, out, alpha: out < 0 ? 1 : 1 - smooth(0.3, 1.0, out) };
     };
     // The same, leaving out a ribbon's verge where its shader draws it under half opaque
     const drawnTop = (x, z, y, tol) => { let best = null; for (const h of hitsAt(x, z)) { if (!SURFACE.has(h.kind) || Math.abs(h.y - y) > tol || (best && h.y <= best.y)) continue; const l = ROAD.has(h.kind) ? look(h) : null; if (l && l.alpha < 0.5) continue; best = h; } return best; };

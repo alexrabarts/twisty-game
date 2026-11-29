@@ -300,8 +300,10 @@ class RoadMesh {
     // `draw` ([first, last] row indices) draws only the rows between them: the rows outside are the neighbouring
     // sections' (read for the bend and the edge works' runs, drawn by those sections), so two sections share one row
     // and never draw one segment twice in one plane. The ribbon's `sides` and `draw` (in its own rows) cover every row
-    static ribbon(rows, lod = 0, holdY = null, side = false, draw = null) {
-        return lod === 0 ? RoadMesh.nearRibbon(side ? RoadMesh.decimate(rows, RoadMesh.SIDE_ROW_M, RoadMesh.SIDE_TURN) : rows, holdY, side, draw) : RoadMesh.farRibbon(rows, holdY, side, draw);
+    // `yields(x, y, z)` (a side road's): whether the place lies in the carriageway of a road with the right of way over
+    // this one, where its markings stop (nearRibbon `roadPaintCut`)
+    static ribbon(rows, lod = 0, holdY = null, side = false, draw = null, yields = null) {
+        return lod === 0 ? RoadMesh.nearRibbon(side ? RoadMesh.decimate(rows, RoadMesh.SIDE_ROW_M, RoadMesh.SIDE_TURN) : rows, holdY, side, draw, yields) : RoadMesh.farRibbon(rows, holdY, side, draw);
     }
 
     // A side road at LOD0 is seen and not ridden: its rows are LOD1's (a row every SIDE_ROW_M, or sooner where the
@@ -365,7 +367,7 @@ class RoadMesh {
     // keep the drawn surface within a few centimetres of the physics surface in a bend, where a quad across half the
     // road is not flat. A side road (`side`) has five (verge, edge, centre, edge, verge): no physics rides it.
     // geometry.userData.columns is the count
-    static nearRibbon(rows, holdY, side = false, draw = null) {
+    static nearRibbon(rows, holdY, side = false, draw = null, yields = null) {
         const curve = RoadMesh.curvature(rows);
         const C = RoadSurface.CENTRE;
         // Metres along: the ride's own s, else measured on from the row before (from the first row's `s`, else 0); the
@@ -448,6 +450,17 @@ class RoadMesh {
             // the bridge's reach, as its verge is not drawn to the face)
             sides.push({ bits: row.bits, i: row.i, s: row.s, l: at(l), r: at(r), lc: at(l + 3), rc: at(r - 3), mouth: RoadMesh.mouthOf(row), viaduct: !!row.viaduct });
         });
+        // Where a side road's markings stop at each end (`roadPaintCut`: the metres along before which and after which its
+        // lines are not drawn, for each column): inside the carriageway of a road with the right of way over it
+        // (`yields`) its centre and edge lines stop at that road's edge, and a broken give-way line closes its mouth
+        // (RoadSurface.MARKINGS.giveWay). One set of markings in a junction: drawn on, a side road's lines ran across
+        // the ride's and a wider road's carriageway (Hospental, the Tremola km 5.1)
+        const paint = new Float32Array(n * W * 2);
+        const cuts = RoadMesh.paintCuts(positions, along, n, W, yields);
+        for (let k = 0; k < n; k++) for (let j = 0; j < W; j++) {
+            const c = cuts[Math.max(1, Math.min(W - 2, j))];
+            paint.set([c[0] - base * period, c[1] - base * period], (k * W + j) * 2);
+        }
         const index = [];
         const [first, last] = draw || [0, n - 1];
         for (let k = first; k < last; k++) {
@@ -469,6 +482,7 @@ class RoadMesh {
         geometry.setAttribute('roadBase', new THREE.BufferAttribute(new Float32Array(n * W).fill(base), 1));
         geometry.setAttribute('roadTube', new THREE.BufferAttribute(tubeAt, 2));
         geometry.setAttribute('roadKind', new THREE.BufferAttribute(kind, 2));
+        geometry.setAttribute('roadPaintCut', new THREE.BufferAttribute(paint, 2));
         geometry.setIndex(index);
         geometry.computeVertexNormals();
         geometry.computeBoundingSphere();
@@ -478,6 +492,43 @@ class RoadMesh {
     }
 
     // LOD1: one flat-coloured strip, rows decimated
+    // The metres along a ribbon's column j (its vertices `positions`, W a row, `along` each row's metres) before which
+    // and after which it lies in a carriageway `yields` names, read every PAINT_STEP_M in from each end: [from, to], a
+    // metre past the ribbon's own end where an end does not lie in one
+    static get PAINT_STEP_M() { return 0.25; }
+    static get PAINT_REACH_M() { return 15; }
+    static paintCuts(positions, along, n, W, yields) {
+        // (no cut: a metre past the ribbon's own ends, not a far value. The attribute is drawn between columns, and a
+        // column cut at 1 m beside one cut at -100 000 m drew the line between them from -50 000 m: leg 8's 651)
+        const none = () => [along[0] - 1, along[n - 1] + 1];
+        const out = [];
+        for (let j = 0; j < W; j++) {
+            const cut = none();
+            if (yields && n >= 2) {
+                const at = (k, c) => positions[(k * W + j) * 3 + c];
+                // (the last place within PAINT_REACH_M of an end that lies in such a carriageway: a road that goes
+                // on from a short edge through a node of two crosses the wider road's carriageway a few metres in
+                // from its own end, leg 8's side road 651 over 650)
+                for (const [end, way, slot] of [[0, 1, 0], [n - 1, -1, 1]]) {
+                    let last = null;
+                    if (yields(at(end, 0), at(end, 1), at(end, 2))) last = along[end];
+                    for (let k = end; k + way >= 0 && k + way < n && Math.abs(along[k] - along[end]) < RoadMesh.PAINT_REACH_M; k += way) {
+                        const len = Math.abs(along[k + way] - along[k]), steps = Math.max(1, Math.ceil(len / RoadMesh.PAINT_STEP_M));
+                        for (let i = 1; i <= steps; i++) {
+                            const t = i / steps, p = [0, 1, 2].map(c => at(k, c) + (at(k + way, c) - at(k, c)) * t);
+                            const m = along[k] + (along[k + way] - along[k]) * t;
+                            if (Math.abs(m - along[end]) > RoadMesh.PAINT_REACH_M) break;
+                            if (yields(p[0], p[1], p[2])) last = m;
+                        }
+                    }
+                    if (last !== null) cut[slot] = last;
+                }
+            }
+            out.push(cut);
+        }
+        return out;
+    }
+
     static farRibbon(rows, holdY, side, draw = null) {
         const colors = RoadMesh.COLORS;
         // The rows a drawn run starts and ends on are always kept, so the neighbouring section meets it there

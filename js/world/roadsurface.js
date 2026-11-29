@@ -40,6 +40,9 @@ class RoadSurface {
             broken: { dashM: 3, gapM: 6 },
             warning: { dashM: 4, gapM: 2, lengthM: 60 },
             mouth: { dashM: 0.5, gapM: 0.5 },
+            // A side road's mouth on a road with the right of way over it: its lines stop at that road's carriageway
+            // edge, and a broken give-way line (Wartelinie) crosses it there, set back this far
+            giveWay: { widthM: 0.3, dashM: 0.5, gapM: 0.5, backM: 0.3 },
             // swissTLM3D road classes and the carriageway width each stands for (m)
             classWidthM: {
                 'Autobahn': 11, 'Autostrasse': 9, '10m Strasse': 10, '8m Strasse': 8, '6m Strasse': 6, '4m Strasse': 4,
@@ -604,6 +607,8 @@ attribute vec2 roadPlane;
 attribute vec3 roadPad;
 attribute vec4 roadCutL;
 attribute vec4 roadCutR;
+attribute vec2 roadPaintCut;
+varying vec2 vRoadPaint;
 varying vec3 vRoadPad;
 varying vec4 vRoad;
 varying vec4 vEdge;
@@ -628,7 +633,8 @@ vRoadArc = roadArc;
 vRoadPlane = roadPlane;
 vRoadPad = roadPad;
 vRoadCutL = roadCutL;
-vRoadCutR = roadCutR;`);
+vRoadCutR = roadCutR;
+vRoadPaint = roadPaintCut;`);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <common>', `#include <common>
 uniform sampler2D roadSettMap;
 uniform sampler2D roadSettNormal;
@@ -652,6 +658,7 @@ varying vec3 vRoadPad;
 varying vec4 vRoadCutL;
 varying vec4 vRoadCutR;
 varying vec2 vRoadKind;
+varying vec2 vRoadPaint;
 // RoadSurface.footprint: metres of texture a pixel covers once the anisotropic filter has done what it can
 float roadFootprint(vec2 gx, vec2 gy) {
     float a = length(gx), b = length(gy);
@@ -929,7 +936,16 @@ if (roadSett < 0.999) {
     float centre = centreKind > 2.5 ? centreAcross
         : centreKind > 1.5 ? centreAcross * roadDash(roadAlong, ${f(m.warning.dashM)}, ${f(m.warning.dashM + m.warning.gapM)}, roadFwAlong)
         : centreKind > 0.5 ? centreAcross * roadDash(roadAlong, ${f(m.broken.dashM)}, ${f(m.broken.dashM + m.broken.gapM)}, roadFwAlong) : 0.0;
-    roadPaintCover = max(edgeLine, centre) * mix(0.45, 0.95, wear) * (1.0 - roadSett) * (1.0 - roadWorks) * (1.0 - roadGravelK);
+    // A side road's lines stop inside a road with the right of way over it, and its give-way line crosses its mouth
+    // there, on a road that is marked (RoadMesh.nearRibbon roadPaintCut)
+    float paintOn = step(vRoadPaint.x, roadAlong) * step(roadAlong, vRoadPaint.y);
+    // (an end with no cut has it a metre past the ribbon's end, so its give-way line falls off the ribbon)
+    float giveWay = 0.0;
+    giveWay = max(giveWay, roadLine(roadAlong, vRoadPaint.x + ${f(m.giveWay.backM + m.giveWay.widthM / 2)}, ${f(m.giveWay.widthM)}, roadFwAlong));
+    giveWay = max(giveWay, roadLine(roadAlong, vRoadPaint.y - ${f(m.giveWay.backM + m.giveWay.widthM / 2)}, ${f(m.giveWay.widthM)}, roadFwAlong));
+    float marked = step(0.5, max(floor(vEdge.x + 0.5), max(floor(vEdge.y + 0.5), centreKind)));
+    giveWay *= marked * roadDash(roadLat + roadHalf, ${f(m.giveWay.dashM)}, ${f(m.giveWay.dashM + m.giveWay.gapM)}, roadFwLat) * (1.0 - smoothstep(roadHalf - ${f(m.edge.insetM)}, roadHalf - ${f(m.edge.insetM)} + roadFwLat, abs(roadLat)));
+    roadPaintCover = max(max(edgeLine, centre) * paintOn, giveWay) * mix(0.45, 0.95, wear) * (1.0 - roadSett) * (1.0 - roadWorks) * (1.0 - roadGravelK);
     roadAlbedo = mix(roadAlbedo, roadPaint * (0.92 + 0.08 * roadN.a), roadPaintCover);
     roadRough = mix(roadRough, 0.55, roadPaintCover);
 }
