@@ -2766,7 +2766,14 @@ class WorldEnvironment {
     sideHold(edge = 0) {
         const under = WorldEnvironment.SIDE_UNDER_M + ((((edge % 6) + 6) % 6) % 4) * 0.021;
         return (x, y, z, row) => {
-            if (!row.held) return y;
+            // (a row held to a side road with the right of way at a node, sideNodeHold: each point on that road's
+            // surface where it lies in its carriageway. A row is level across, and one that crosses a road on its grade
+            // stood up to 0.27 m off it at its ends: leg 1 km 2.7)
+            if (!row.held) {
+                if (row.onNode === undefined) return y;
+                const on = this.sideNodeSurface(edge, row.onNode, x, z);
+                return on === null ? y : on + (y - row.y) - WorldEnvironment.SIDE_NODE_UNDER_M;
+            }
             let low = this.rideSurfaceAt(x, z, y);
             if (low === null) low = this.rideBesideAt(x, z, y);
             return low === null ? y : low - under;
@@ -3033,11 +3040,25 @@ class WorldEnvironment {
     // its width, and a narrower road that leaves it at an angle and falls ran on under that end, a step of 0.28 m in
     // its surface (leg 3's j29, an 8 m and a 4 m road). A row held at the ride's height (holdSide) keeps it
     static get SIDE_NODE_UNDER_M() { return 0.02; }
+    // A side road is held to a wider one at a node of three roads it reaches through a node of two over an edge this
+    // short (sideNodeHold)
+    static get SIDE_HUB_M() { return 12; }
+    // ... and held point by point to the wider road's own height only at a node this far from the ride or farther
+    static get SIDE_NODE_RIDE_M() { return 30; }
     sideNodeHold(edge, rows) {
         if (rows.length < 2 || !this.graph.nodes || !this.graph.nodes.degree) return rows;
         let out = rows;
-        for (const node of [edge.a, edge.b]) {
-            if (!(this.graph.nodes.degree[node] >= 3)) continue;
+        // (the node itself, or one of three roads or more at the far end of a short edge this road goes on as through a
+        // node of two: a road that turns there lays its first row's verge in the wider road's carriageway, leg 1 km 2.7)
+        const lengthOf = id => { const q = this.graph.samples(id); if (!q) return Infinity; let m = 0; for (let j = 1; j < q.x.length; j++) m += Math.hypot(q.x[j] - q.x[j - 1], q.z[j] - q.z[j - 1]); return m; };
+        const hubs = [];
+        for (const end of [edge.a, edge.b]) {
+            if (this.graph.nodes.degree[end] >= 3) { hubs.push([end, end]); continue; }
+            const next = this.graph.onwardEdge(edge.id, end);
+            const far = next ? (next.a === end ? next.b : next.a) : -1;
+            if (next && this.graph.nodes.degree[far] >= 3 && lengthOf(next.id) <= WorldEnvironment.SIDE_HUB_M) hubs.push([far, end]);
+        }
+        for (const [node, via] of hubs) {
             for (const other of this.graph.edgesAt(node)) {
                 if (other.id === edge.id || other.onRide) continue;
                 const samples = this.graph.samples(other.id);
@@ -3045,19 +3066,31 @@ class WorldEnvironment {
                 // (its carriageway near the node: the samples from its end at the node, as far as the ribbon reaches)
                 const n = samples.x.length, from = other.a === node ? 0 : n - 1, way = other.a === node ? 1 : -1;
                 const width = samples.width[from];
-                const start = [samples.x[from], samples.z[from]];
+                const start = via === node ? [samples.x[from], samples.z[from]] : [this.data.nodes.x[via], this.data.nodes.z[via]];
                 // (the end of this road at the node: the row nearest it)
                 const ends = [0, out.length - 1].map(i => Math.hypot(out[i].x - start[0], out[i].z - start[1]));
                 const first = ends[0] <= ends[1] ? 0 : out.length - 1, step = first === 0 ? 1 : -1;
-                if (Math.min(...ends) > 1 || !(width >= out[first].width + WorldEnvironment.MEET_WIDTH_M)) continue;
+                // (the road with the right of way: the wider by its stub's width, of two as wide the lower id, as its
+                // markings have it. Held only to one wider by MEET_WIDTH_M, two halves of a road through a node of
+                // three, both 9 m, met at their own heights 0.43 m apart over their whole overlap: leg 1 km 2.7)
+                // (at a node within SIDE_NODE_RIDE_M of the ride, only to a road wider by MEET_WIDTH_M, and each row
+                // level across: there the wider road is drawn at the ride's height or on its ramp from it, not at its
+                // own, and a road held to its own height lay up to 5 cm under the land, its ribbon 0.19 m off the
+                // other's, goeschenen-susten j84)
+                const nearRide = this.route.project(this.data.nodes.x[node], this.data.nodes.z[node], null).distance < WorldEnvironment.SIDE_NODE_RIDE_M;
+                const rank = road => this.graph.stubWidth(road) * 1000 - road / 1e6;
+                if (Math.min(...ends) > 1 || !(width > 0) || (nearRide && via !== node) || !(nearRide ? width >= out[first].width + WorldEnvironment.MEET_WIDTH_M : rank(other.id) > rank(edge.id))) continue;
                 const inside = row => {
                     let best = null;
                     for (let j = from; j + way >= 0 && j + way < n && Math.abs(j - from) < 4; j += way) {
                         const ax = samples.x[j], az = samples.z[j], bx = samples.x[j + way], bz = samples.z[j + way];
                         const dx = bx - ax, dz = bz - az, run = dx * dx + dz * dz;
                         const t = run ? Math.max(0, Math.min(1, ((row.x - ax) * dx + (row.z - az) * dz) / run)) : 0;
-                        // (not past the wider road's end at the node: its ribbon ends square there)
+                        // (not past the wider road's end at the node: its ribbon ends square there; and a sample after
+                        // the first is met as the end of the piece before it, so a row behind the node is never in it;
+                        // near the ride as before: read so there, leg 3 j29 stepped 0.28 m)
                         if (j === from && t === 0 && ((row.x - ax) * dx + (row.z - az) * dz) < 0) continue;
+                        if (!nearRide && j !== from && t === 0) continue;
                         const d = Math.hypot(ax + dx * t - row.x, az + dz * t - row.z);
                         if (best === null || d < best.d) best = { d, y: samples.y[j] + (samples.y[j + way] - samples.y[j]) * t };
                     }
@@ -3068,11 +3101,35 @@ class WorldEnvironment {
                     const y = inside(out[i]);
                     if (y === null) break;
                     if (out === rows) out = rows.slice();
-                    out[i] = { ...out[i], y: y - WorldEnvironment.SIDE_NODE_UNDER_M };
+                    out[i] = { ...out[i], y: y - WorldEnvironment.SIDE_NODE_UNDER_M, ...(nearRide ? {} : { onNode: node }) };
                 }
             }
         }
         return out;
+    }
+
+    // The height of the side road with the right of way over side edge `edgeId` at node `node` (sideNodeHold: the wider
+    // by its stub's width, of two as wide the lower id) at (x, z), where its carriageway from the node holds the place;
+    // null where none does
+    sideNodeSurface(edgeId, node, x, z) {
+        const rank = road => this.graph.stubWidth(road) * 1000 - road / 1e6;
+        let best = null;
+        for (const other of this.graph.edgesAt(node)) {
+            if (other.id === edgeId || other.onRide || !(rank(other.id) > rank(edgeId))) continue;
+            const samples = this.graph.samples(other.id);
+            if (!samples || samples.x.length < 2) continue;
+            const n = samples.x.length, from = other.a === node ? 0 : n - 1, way = other.a === node ? 1 : -1;
+            for (let j = from; j + way >= 0 && j + way < n && Math.abs(j - from) < 4; j += way) {
+                const ax = samples.x[j], az = samples.z[j], dx = samples.x[j + way] - ax, dz = samples.z[j + way] - az, run = dx * dx + dz * dz;
+                const along = (x - ax) * dx + (z - az) * dz;
+                const t = run ? Math.max(0, Math.min(1, along / run)) : 0;
+                if (t === 0 && (j !== from || along < 0)) continue;
+                const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+                if (d > samples.width[j] / 2 || (best && d >= best.d)) continue;
+                best = { d, y: samples.y[j] + (samples.y[j + way] - samples.y[j]) * t };
+            }
+        }
+        return best ? best.y : null;
     }
 
     static unwrap(rows) {
