@@ -1,7 +1,8 @@
 // A world-look script (tools/terrain-check.mjs world-look --script tools/road-signs-look.js): pictures of the road
 // signs (js/world/roadsigns.js) for the critic rounds. For each kind asked for, the first sign of the stage's own way
 // that has a place: from the chase camera riding up to it (far and near), and from the road in front of its face at a
-// rider's eye. `window.signsLook` may set {kinds: ['curve', 'town', 'giveway', 'tunnel', 'pass', 'limit']}
+// rider's eye. `window.signsLook` may set {kinds: ['curve', 'town', 'giveway', 'tunnel', 'pass', 'limit', 'mounted']}; 'mounted' is the
+// first sign of any kind mounted on a bridge's parapet or a wall's coping
 const opts = window.signsLook || {};
 const env = game.environment, route = env.route, signs = env.roadSigns;
 const pictures = {}, said = { counts: signs ? signs.counts() : null, shots: [] };
@@ -17,22 +18,25 @@ const chase = async (s, mode, name) => {
     twistyDev.step(1, { render: true });
     grab(name);
 };
-const kinds = opts.kinds || ['curve', 'town', 'giveway', 'tunnel', 'pass', 'limit'];
+const kinds = opts.kinds || ['curve', 'town', 'giveway', 'tunnel', 'pass', 'limit', 'mounted'];
 const from = env.startS + 80, to = env.endS - 40;
 for (const kind of kinds) {
     // The signs of the stage's own way first (the chase camera looks along it), a hairpin's warning for a curve
-    const list = signs.signs.filter(q => q.kind === kind && (kind === 'giveway' || (q.s > from + 40 && q.s < to)))
+    const mounted = kind === 'mounted';
+    const list = signs.signs.filter(q => (mounted ? q.kind !== 'giveway' : q.kind === kind) && (kind === 'giveway' || (q.s > from + 40 && q.s < to)))
         .sort((a, b) => (b.dir === 1) - (a.dir === 1) || (kind === 'curve' ? (b.warns && b.warns.hairpin) - (a.warns && a.warns.hairpin) : 0) || (a.s || 0) - (b.s || 0));
     let shot = null;
-    for (const q of list.slice(0, 12)) {
+    for (const q of list.slice(0, mounted ? 60 : 12)) {
         const at = q.kind === 'giveway' ? route.project(q.near.x, q.near.z, null).s : q.s;
         if (!(at > from && at < to)) continue;
+        // (a mounted sign already read stands where it was read)
+        if (mounted && q.place !== undefined) { if (q.place && q.place.mount) { shot = q; break; } continue; }
         await placeAt(Math.max(from, at - 40 * (q.dir || 1)));
-        if (signs.resolve(q)) { shot = q; break; }
+        if (signs.resolve(q) && (!mounted || q.place.mount)) { shot = q; break; }
     }
     if (!shot) { said.shots.push({ kind, none: true }); continue; }
     const p = shot.place;
-    const name = `${kind}-${shot.face.replace(/[^a-z0-9-]+/gi, '_')}`;
+    const name = `${kind}-${shot.face.replace(/[^a-z0-9-]+/gi, '_')}${shot.place.mount ? `-on-${shot.place.mount}` : ''}`;
     if (shot.kind !== 'giveway' && shot.dir === 1) {
         await chase(p.s - 38, 'far', `${name}-chase-far`);
         await chase(p.s - 22, 'near', `${name}-chase-near`);

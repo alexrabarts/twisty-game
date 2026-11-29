@@ -93,6 +93,13 @@ async function rideSigns(id, stepM = 150) {
             if (!q.place || q.measured) continue;
             const loc = {};
             q.measured = { ground: env.ground.groundY(q.place.x, q.place.z, null, false, loc) };
+            if (q.place.post) {
+                q.measured.post = env.ground.groundY(q.place.post.x, q.place.post.z, null, false, {});
+                const i = env.route.indexAt(q.place.s), pts = env.route.points;
+                q.measured.bridge = !!(pts[i].flags.bridge && pts[Math.min(pts.length - 1, i + 1)].flags.bridge);
+            }
+            // (and the marker stones of its tile, as the rule puts them: Scenery.stoneSites)
+            q.measured.marks = env.roadSigns.nearMarker(q.place.x, q.place.z);
         }
     }
     await env.data.ensureChunks(env.data.manifest.chunks.map((_, k) => k));
@@ -113,12 +120,12 @@ describe.each(stagesFor(ALL_STAGES))('the road signs of %s', (id) => {
         // (a give-way of the stage's own span, where it has a paved side road)
         const own = read.plan.filter(q => q.kind === 'giveway').map(q => env.route.project(q.near.x, q.near.z, null).s).filter(s => s >= from && s <= to);
         expect(signs.some(q => q.kind === 'giveway') || !own.length).toBe(true);
-        // A sign is a few dozen triangles at the most
+        // A sign is under a hundred triangles (a board on two posts with their collars the most)
         const out = { positions: [], uvs: [], colors: [] };
         for (const face of ['curve-left', 'giveway', 'limit-80', 'tunnel', 'town-in:A', 'pass:A:2000']) {
             const before = out.positions.length;
             RoadSigns.signGeometry(out, { face }, { x: 0, y: 0, z: 0, heading: 0 }, null);
-            expect((out.positions.length - before) / 9).toBeLessThanOrEqual(80);
+            expect((out.positions.length - before) / 9).toBeLessThanOrEqual(96);
         }
     });
 
@@ -129,6 +136,12 @@ describe.each(stagesFor(ALL_STAGES))('the road signs of %s', (id) => {
         for (const q of signs) {
             const plate = RoadSigns.plateOf(q.face), p = q.place;
             const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+            if (p.mount) {
+                // A mounted plate is over its structure, never over a carriageway: its inner edge 0.3 m past the road's
+                const at = env.route.project(p.x, p.z, null, {});
+                if (!(Math.abs(at.lateral) - plate.w / 2 >= at.width / 2 + 0.3 - 0.05)) bad.push(`${q.key} mounted ${Math.abs(at.lateral).toFixed(2)} m out on a road ${at.width.toFixed(1)} m wide`);
+                continue;
+            }
             for (const lx of [-plate.w / 2, 0, plate.w / 2]) {
                 const x = p.x + fz * lx, z = p.z - fx * lx;
                 const c = roads.clearance(x, z, 5);
@@ -158,7 +171,25 @@ describe.each(stagesFor(ALL_STAGES))('the road signs of %s', (id) => {
     });
 
     test('no sign floats or is buried: its post stands on the drawn ground', () => {
-        const bad = read.signs.filter(q => !(Math.abs(q.place.y - q.measured.ground) <= GROUND_M)).map(q => `${q.key}: post at ${q.place.y.toFixed(2)}, ground ${q.measured.ground}`);
+        const bad = read.signs.filter(q => !q.place.mount && !(Math.abs(q.place.y - q.measured.ground) <= GROUND_M)).map(q => `${q.key}: post at ${q.place.y.toFixed(2)}, ground ${q.measured.ground}`);
+        // (a mounted sign's post stands on a wall's coping, as the physics reads it, or hangs from a bridge's deck)
+        for (const q of read.signs.filter(q => q.place.mount)) {
+            const p = q.place;
+            if (p.mount === 'wall' && !(Math.abs(p.foot - q.measured.post) <= GROUND_M)) bad.push(`${q.key}: wall post at ${p.foot.toFixed(2)}, coping ${q.measured.post}`);
+            if (p.mount === 'bridge' && !(q.measured.bridge)) bad.push(`${q.key}: a bridge mount with no bridge there`);
+        }
+        expect(bad).toEqual([]);
+    });
+
+    test('no sign stands within markM of a marker stone or post of the road\'s edge', () => {
+        const { env, signs } = read;
+        const bad = signs.filter(q => !q.place.mount && q.measured.marks).map(q => `${q.key} at s ${q.place.s === null ? '-' : Math.round(q.place.s)}`);
+        // (every stone drawn on the ride, too: those the window chose as the bike passed)
+        for (const q of signs) {
+            for (const held of env.scenery.perTile.values()) for (const st of held.stoneSites || []) {
+                if (Math.hypot(st.x - q.place.x, st.z - q.place.z) < R.markM - 0.01) bad.push(`${q.key}: a stone ${Math.hypot(st.x - q.place.x, st.z - q.place.z).toFixed(2)} m off`);
+            }
+        }
         expect(bad).toEqual([]);
     });
 

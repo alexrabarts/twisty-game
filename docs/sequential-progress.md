@@ -1598,3 +1598,9 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 ## No tube stands across a road (2026-11-29)
 - The owner saw a whole tunnel tube lying across the hairpin of leg 3 at s 2 990. It was a footpath's underpass in the map (a `3m Strasse` marked `Unterfuehrung`, 19 m, one segment, its floor 4.3 m under the ride). `RoadMesh.sideStructures` read the road over a side tube at the segment's four corners only, both outside the ride, so the tube kept its 6.5 m roof and stood 2 m up through the hairpin. `RoadMesh.tubeRoof` reads the whole segment every metre, the road's verge too: the roof is 3.2 m now (the Airolo underpass under the ride came down from 4.5 to 3.9 m in its second segment, the same fault milder).
 - `world-tunnels` (jest and probe) fails on a road in the open air across a tube's box (`cross`) or in a portal's frame (`portal`) on every stage: 334 places before (all leg 3, side road 718), 0 now. Leg 3's known ground in a tube fell from 690 to 675. Pictures in `~/Library/Caches/twisty-world/tube-cross/`.
+
+## Road signs, round 3 (2026-11-29)
+- Rounded plate corners, a square concrete collar at each post's foot, the face's white at 0.7 of the paint, a bolder bend arrow and a clean two-bend S, 8x anisotropy, a thicker end-of-town bar.
+- No post within 3 m of a marker stone or post (the rule's own stones, `Scenery.stoneSites`) or a stopping place's prop; `world-road-signs` holds it.
+- Where no verge is free, a warning, a limit or a tunnel board is mounted on a bridge's parapet or a retaining wall's coping (never in a tube): the Schöllenen gorge now has its warnings.
+- Critics: medians 64 and 61, 8 and 6 of 12 read as real (round 2: 56 and 64, 4 of 10). Gates: jest world-road-signs (every stage).

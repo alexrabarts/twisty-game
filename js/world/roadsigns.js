@@ -52,7 +52,15 @@ class RoadSigns {
             // The plate's near edge past the verge, the plate's lower edge over the ground, the margin of every band
             outM: 0.35, liftM: 1.5, clearM: 0.2, mouthM: 8, worksM: 5,
             // The plate turned this far (radians) from square to the road, toward it
-            turnIn: 0.08
+            turnIn: 0.08,
+            // No sign's post within markM of a marker stone or post of the road's edge (Scenery.stoneSites)
+            markM: 3,
+            // A plate's corners are rounded by this share of its smaller side, as the signal designs' are
+            cornerShare: 0.06,
+            // The face's white under the scene's light: a sign's white is not whiter than the limewash of a house
+            faceWhite: 0.7,
+            // The radius of the concrete collar round a post's foot
+            collarM: 0.075
         };
     }
 
@@ -71,7 +79,7 @@ class RoadSigns {
 
     // The colours of the faces and the metal: the signal designs' red, blue, white and black, and galvanised steel
     static get COLORS() {
-        return { red: '#c1121c', blue: '#1b4f9c', white: '#f4f4f2', black: '#141414', metal: [0.52, 0.52, 0.51], back: [0.42, 0.42, 0.42] };
+        return { red: '#c1121c', blue: '#1b4f9c', white: '#f4f4f2', black: '#141414', metal: [0.52, 0.52, 0.51], back: [0.42, 0.42, 0.42], collar: [0.5, 0.49, 0.46] };
     }
 
     // The order a sign takes a place in when two of one way would stand nearer than spacingM: the first keeps it
@@ -261,21 +269,69 @@ class RoadSigns {
         for (let k = 0; k * R.slideStepM <= R.slideM[q.kind]; k++) tries.push(k);
         const ahead = q.warns ? Math.floor(((q.dir === 1 ? q.warns.s0 - q.s : q.s - q.warns.s1) - R.nearM) / R.slideStepM) : 0;
         for (let k = 1; k <= ahead; k++) tries.push(-k);
-        for (const k of tries) {
-            const s = q.s - q.dir * k * R.slideStepM;
-            if (s < 1 || s > this.route.length - 1) return null;
-            // (not where another sign of its way was planned)
-            if (k !== 0 && others.some(o => Math.abs(o.s - s) < R.spacingM / 2)) continue;
-            const got = this.rideSpot(s, q.side, plate);
-            if (got === undefined && k === 0) return undefined;
-            if (got) {
-                // Its face looks back along its traffic's way, turned a little toward the road (so its edge shows)
-                got.heading = got.roadHeading + (q.dir === 1 ? Math.PI : 0) - R.turnIn;
-                got.s = s;
-                return got;
+        // Where no verge in reach is free, a warning or a limit is mounted on a bridge's parapet or a retaining wall's
+        // coping instead (mountSpot), at the first of the same places that has one
+        for (const spot of [(s) => this.rideSpot(s, q.side, plate), (s) => (q.kind === 'pass' || q.kind === 'town' ? null : this.mountSpot(s, q.side, plate))]) {
+            for (const k of tries) {
+                const s = q.s - q.dir * k * R.slideStepM;
+                if (s < 1 || s > this.route.length - 1) break;
+                // (not where another sign of its way was planned)
+                if (k !== 0 && others.some(o => Math.abs(o.s - s) < R.spacingM / 2)) continue;
+                const got = spot(s);
+                if (got === undefined && k === 0) return undefined;
+                if (got) {
+                    // Its face looks back along its traffic's way, turned a little toward the road (so its edge shows)
+                    got.heading = got.roadHeading + (q.dir === 1 ? Math.PI : 0) - R.turnIn;
+                    got.s = s;
+                    return got;
+                }
             }
         }
         return null;
+    }
+
+    // A plate mounted where the road's edge is a structure: {x, y, z, roadHeading, mount, post, foot, lift} or null.
+    // On a bridge (not a viaduct: its faces are its own) the post is bolted to the parapet's outer face, from the
+    // deck's underside up; on a retaining wall with no row of stones the post stands on the coping's inner edge (the
+    // band the physics reads, WorldGround.wallBand). The plate's inner edge stands over the parapet's inner face or the
+    // coping's inner edge, so no plate is over the carriageway; its lower edge liftM over the road. Never in a tunnel or
+    // a gallery
+    mountSpot(s, side, plate) {
+        const R = RoadSigns.RULE, env = this.env, ground = env.ground, roads = env.scenery.roads, route = this.route, points = route.points;
+        if (!roads) return null;
+        for (const span of this.shut) if (s >= span.s0 - R.worksM && s <= span.s1 + R.worksM) return null;
+        const i = Math.min(points.length - 2, route.indexAt(s));
+        const a = points[i], b = points[i + 1];
+        for (const q of [a, b]) if (q.flags && (q.flags.tunnel || q.flags.gallery)) return null;
+        const p = route.sample(s, this.scratch);
+        const half = p.width / 2, cos = Math.cos(p.heading), sin = Math.sin(p.heading);
+        const at = o => ({ x: p.x + side * o * cos, z: p.z - side * o * sin });
+        let post, inner, foot;
+        if (a.flags && b.flags && a.flags.bridge && b.flags.bridge) {
+            if (a.viaduct || b.viaduct) return null;
+            inner = half + WorldGround.PARAPET_M;
+            post = inner + RoadMesh.PARAPET_W_M + 0.04;
+            foot = p.y - RoadMesh.DECK_M;
+        } else if (typeof env.walledAt === 'function' && env.walledAt(i, side) && !(env.wallStoned && env.wallStoned(i, side))) {
+            const band = ground.wallBand({ index: i, lateral: side, t: 0, flags: a.flags }, half);
+            if (!band || !(band.to - band.from > 0.3)) return null;
+            // (the plate centred on its post, the post on the coping)
+            inner = band.from;
+            post = band.from + plate.w / 2;
+            if (post > band.to - 0.1) return null;
+            const c = at(post);
+            foot = ground.groundY(c.x, c.z, { start: i - 4, end: i + 4 }, false, {});
+            if (!Number.isFinite(foot) || Math.abs(foot - p.y - RoadMesh.COPING_UP_M) > 0.3) return null;
+        } else return null;
+        if (inner < half + 0.3) return null;
+        const c = at(inner + plate.w / 2), q = at(post);
+        if (ground.tileHeight(c.x, c.z) === null || !this.sidesHere(c.x, c.z)) return undefined;
+        // (by its own strand of the ride, and out of every side road's mouth)
+        const near = {};
+        roads.clearance(c.x, c.z, plate.w + 2, null, false, near);
+        if (!near.segment || near.segment.edgeId !== null || Math.abs((near.segment.index ?? i) - i) > 6) return null;
+        if (roads.clearanceOfSides(c.x, c.z, R.mouthM) < R.mouthM) return null;
+        return { x: c.x, y: p.y, z: c.z, roadHeading: p.heading, mount: foot < p.y ? 'bridge' : 'wall', post: { x: q.x, z: q.z }, foot, lift: p.y + R.liftM };
     }
 
     // Whether a plate of `plate` may stand beside the ride at s on `side`: {x, y, z, roadHeading} or null; undefined
@@ -307,8 +363,27 @@ class RoadSigns {
         if (roads.clearanceOfSides(x, z, R.mouthM) < R.mouthM) return null;
         const y = scenery.footY(x, z, i, Scenery.ROADSIDE_STEP_M);
         if (y === null) return null;
-        if (typeof scenery.houseAt === 'function' && scenery.houseAt(x, z, plate.w / 2 + 0.3)) return null;
+        // (a house, or a stopping place's prop: a marker post of a layby markM off)
+        if (typeof scenery.houseAt === 'function' && scenery.houseAt(x, z, Math.max(plate.w / 2 + 0.3, R.markM))) return null;
+        if (this.nearMarker(x, z)) return null;
         return { x, y, z, roadHeading: p.heading };
+    }
+
+    // Whether a marker stone or post of the road's edge stands within markM of (x, z): the stones the rule puts on the
+    // tile there (Scenery.stoneSites, every one, whether the window draws it or not), read once a tile
+    nearMarker(x, z) {
+        const scenery = this.env.scenery;
+        if (typeof scenery.stoneSites !== 'function') return false;
+        const m = typeof WorldData !== 'undefined' ? WorldData.TILE_M : 512, R = RoadSigns.RULE;
+        const cache = this.marks || (this.marks = new Map());
+        for (let tx = Math.floor((x - R.markM) / m); tx <= Math.floor((x + R.markM) / m); tx++) {
+            for (let tz = Math.floor((z - R.markM) / m); tz <= Math.floor((z + R.markM) / m); tz++) {
+                const key = `${tx},${tz}`;
+                if (!cache.has(key)) cache.set(key, scenery.stoneSites({ tx, tz, key }).map(q => [q.x, q.z]));
+                if (cache.get(key).some(([sx, sz]) => Math.hypot(sx - x, sz - z) < R.markM)) return true;
+            }
+        }
+        return false;
     }
 
     // Whether every side road that could reach a sign at (x, z) is here (its chunk resident): a mouth or a band not yet
@@ -358,6 +433,7 @@ class RoadSigns {
             const y = scenery.footY(x, z, null, Infinity);
             if (y === null || Math.abs(y - e.y[i]) > Scenery.ROADSIDE_STEP_M) continue;
             if (typeof scenery.houseAt === 'function' && scenery.houseAt(x, z, plate.w / 2 + 0.3)) continue;
+            if (this.nearMarker(x, z)) continue;
             // Its face looks along the side road away from the ride, at the traffic that comes
             return { x, y, z, heading: e.heading[i] + (q.toward === 1 ? Math.PI : 0), s: null };
         }
@@ -482,7 +558,7 @@ class RoadSigns {
                     g.restore();
                 }
                 texture = new THREE.CanvasTexture(canvas);
-                texture.anisotropy = 4;
+                texture.anisotropy = 8;
             }
         }
         return { texture, cells };
@@ -532,13 +608,14 @@ class RoadSigns {
             g.translate(w / 2, h * 0.86);
             g.strokeStyle = C.black;
             g.fillStyle = C.black;
-            g.lineWidth = w * 0.09;
+            g.lineWidth = w * 0.11;
             g.lineCap = 'butt';
             g.beginPath();
             g.moveTo(-m * w * 0.06, 0);
             if (double) {
-                g.bezierCurveTo(-m * w * 0.06, -h * 0.16, m * w * 0.12, -h * 0.16, m * w * 0.1, -h * 0.28);
-                g.bezierCurveTo(m * w * 0.08, -h * 0.38, -m * w * 0.06, -h * 0.36, -m * w * 0.05, -h * 0.47);
+                // (two bends: one S of one width, the first its way)
+                g.bezierCurveTo(-m * w * 0.06, -h * 0.12, m * w * 0.13, -h * 0.17, m * w * 0.06, -h * 0.28);
+                g.bezierCurveTo(-m * w * 0.01, -h * 0.37, -m * w * 0.05, -h * 0.4, -m * w * 0.05, -h * 0.47);
             } else {
                 g.lineTo(-m * w * 0.06, -h * 0.2);
                 g.bezierCurveTo(-m * w * 0.06, -h * 0.36, m * w * 0.02, -h * 0.42, m * w * 0.12, -h * 0.42);
@@ -548,10 +625,10 @@ class RoadSigns {
             g.beginPath();
             if (double) {
                 const x = -m * w * 0.05, y = -h * 0.47;
-                g.moveTo(x - w * 0.085, y + h * 0.02); g.lineTo(x + w * 0.085, y + h * 0.02); g.lineTo(x, y - h * 0.11);
+                g.moveTo(x - w * 0.11, y + h * 0.03); g.lineTo(x + w * 0.11, y + h * 0.03); g.lineTo(x, y - h * 0.13);
             } else {
                 const x = m * w * 0.12, y = -h * 0.42;
-                g.moveTo(x, y - h * 0.085); g.lineTo(x, y + h * 0.085); g.lineTo(x + m * w * 0.12, y);
+                g.moveTo(x, y - h * 0.11); g.lineTo(x, y + h * 0.11); g.lineTo(x + m * w * 0.14, y);
             }
             g.closePath();
             g.fill();
@@ -598,10 +675,10 @@ class RoadSigns {
             g.fillStyle = C.blue; g.fillRect(0, 0, w, h);
             g.strokeStyle = C.white; g.lineWidth = h * 0.05; g.strokeRect(h * 0.08, h * 0.08, w - h * 0.16, h * 0.84);
             g.fillStyle = C.white; g.textAlign = 'center'; g.textBaseline = 'middle';
-            fit(name, h * 0.56, w - h * 0.5);
-            g.fillText(name, w / 2, h * 0.53);
+            fit(name, h * 0.64, w - h * 0.4);
+            g.fillText(name, w / 2, h * 0.54);
             if (face.startsWith('town-out')) {
-                g.strokeStyle = C.red; g.lineWidth = h * 0.08; g.lineCap = 'butt';
+                g.strokeStyle = C.red; g.lineWidth = h * 0.11; g.lineCap = 'butt';
                 g.beginPath(); g.moveTo(w * 0.08, h * 0.86); g.lineTo(w * 0.92, h * 0.14); g.stroke();
             }
             return;
@@ -636,10 +713,31 @@ class RoadSigns {
     // The outline of a plate in its own plane, (lx across, ly up from its lower edge), counter-clockwise
     static outline(plate) {
         const w = plate.w, h = plate.h;
-        if (plate.shape === 'triangle') return [[-w / 2, 0], [w / 2, 0], [0, h]];
-        if (plate.shape === 'triangle-down') return [[0, 0], [w / 2, h], [-w / 2, h]];
         if (plate.shape === 'disc') return Array.from({ length: 16 }, (_, k) => { const t = (k / 16) * Math.PI * 2; return [Math.cos(t) * w / 2, h / 2 + Math.sin(t) * h / 2]; });
-        return [[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]];
+        const corners = plate.shape === 'triangle' ? [[-w / 2, 0], [w / 2, 0], [0, h]] : plate.shape === 'triangle-down' ? [[0, 0], [w / 2, h], [-w / 2, h]] : [[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]];
+        return RoadSigns.rounded(corners, RoadSigns.RULE.cornerShare * Math.min(w, h), plate.shape === 'rect' || plate.shape === 'square' ? 2 : 3);
+    }
+
+    // A convex outline with each corner rounded by radius r in `steps` pieces, counter-clockwise as given
+    static rounded(corners, r, steps) {
+        const n = corners.length, out = [];
+        for (let k = 0; k < n; k++) {
+            const [px, py] = corners[(k + n - 1) % n], [cx, cy] = corners[k], [nx, ny] = corners[(k + 1) % n];
+            const ax = px - cx, ay = py - cy, bx = nx - cx, by = ny - cy;
+            const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+            const ua = [ax / la, ay / la], ub = [bx / lb, by / lb];
+            const angle = Math.acos(Math.max(-1, Math.min(1, ua[0] * ub[0] + ua[1] * ub[1])));
+            // (the arc touches both sides `d` from the corner; its middle on the bisector)
+            const d = r / Math.tan(angle / 2), m = r / Math.sin(angle / 2);
+            const bis = [(ua[0] + ub[0]), (ua[1] + ub[1])], lbis = Math.hypot(bis[0], bis[1]);
+            const ox = cx + bis[0] / lbis * m, oy = cy + bis[1] / lbis * m;
+            const t0 = [cx + ua[0] * d, cy + ua[1] * d], t1 = [cx + ub[0] * d, cy + ub[1] * d];
+            let a0 = Math.atan2(t0[1] - oy, t0[0] - ox), a1 = Math.atan2(t1[1] - oy, t1[0] - ox);
+            while (a1 < a0) a1 += Math.PI * 2;
+            if (a1 - a0 > Math.PI) a1 -= Math.PI * 2;
+            for (let j = 0; j <= steps; j++) { const t = a0 + (a1 - a0) * j / steps; out.push([ox + Math.cos(t) * r, oy + Math.sin(t) * r]); }
+        }
+        return out;
     }
 
     // The triangles of one sign at its place, into `out` (positions, uvs, colours): its post (two under a wide plate),
@@ -651,9 +749,9 @@ class RoadSigns {
         // The face looks along f; across it, to the right of one who looks at it, is r (so r x up is f)
         const fx = Math.sin(place.heading), fz = Math.cos(place.heading);
         const rx = fz, rz = -fx;
-        const base = place.y + R.liftM, thick = 0.04;
+        const base = place.lift ?? place.y + R.liftM, thick = 0.04;
         const at = (lx, ly, back = 0) => [place.x + rx * lx - fx * back, base + ly, place.z + rz * lx - fz * back];
-        const white = [1, 1, 1];
+        const white = [R.faceWhite, R.faceWhite, R.faceWhite];
         const metalUv = metal ? [(metal.u0 + metal.u1) / 2, (metal.v0 + metal.v1) / 2] : [0, 0];
         const tri = (a, b, c, color, uvs = [metalUv, metalUv, metalUv]) => {
             for (const [p, uv] of [[a, uvs[0]], [b, uvs[1]], [c, uvs[2]]]) {
@@ -678,17 +776,25 @@ class RoadSigns {
         }
         // The post (or two), from under the ground to under the plate's top, behind the plate
         const top = base + plate.h * (plate.shape === 'triangle' ? 0.7 : 0.85);
-        const posts = plate.w > 1.2 ? [-plate.w * 0.3, plate.w * 0.3] : [0];
+        // (a mounted sign's one post is bolted to its structure: place.post, from place.foot)
+        const posts = place.post ? [null] : plate.w > 1.2 ? [-plate.w * 0.3, plate.w * 0.3] : [0];
         const radius = 0.035, sides = typeof PlaceMesh !== 'undefined' ? PlaceMesh.ROUND : 6;
-        for (const lx of posts) {
-            const cx = place.x + rx * lx - fx * (thick + radius), cz = place.z + rz * lx - fz * (thick + radius);
-            const ring = y => Array.from({ length: sides }, (_, k) => { const t = (k / sides) * Math.PI * 2; return [cx + Math.cos(t) * radius, y, cz + Math.sin(t) * radius]; });
-            const low = ring(place.y - 0.4), high = ring(top);
+        const prism = (cx, cz, r, y0, y1, color, cap, sides) => {
+            const ring = y => Array.from({ length: sides }, (_, k) => { const t = (k / sides + (cap ? 0.125 : 0)) * Math.PI * 2; return [cx + Math.cos(t) * r, y, cz + Math.sin(t) * r]; });
+            const low = ring(y0), high = ring(y1);
             for (let k = 0; k < sides; k++) {
                 const j = (k + 1) % sides;
-                tri(low[k], high[k], high[j], C.metal);
-                tri(low[k], high[j], low[j], C.metal);
+                tri(low[k], high[k], high[j], color);
+                tri(low[k], high[j], low[j], color);
+                if (cap) tri([cx, y1, cz], high[j], high[k], color);
             }
+        };
+        for (const lx of posts) {
+            const cx = lx === null ? place.post.x - fx * (thick + radius) : place.x + rx * lx - fx * (thick + radius);
+            const cz = lx === null ? place.post.z - fz * (thick + radius) : place.z + rz * lx - fz * (thick + radius);
+            prism(cx, cz, radius, lx === null ? place.foot : place.y - 0.4, top, C.metal, false, sides);
+            // A post in the ground stands in a square concrete collar
+            if (lx !== null) prism(cx, cz, R.collarM, place.y - 0.1, place.y + 0.08, C.collar, true, 4);
         }
     }
 
