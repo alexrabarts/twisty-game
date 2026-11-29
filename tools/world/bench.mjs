@@ -420,12 +420,28 @@ export function createBencher({ edges, demAt, coverAt = () => 0, pads = [], hous
     return top !== undefined && g.y > top ? { ...g, y: top } : g;
   }
 
-  // Height and zone at one point, by distance from the roads (a node of the grid takes node() instead), the houses'
-  // pads cut into it
+  // Height and zone at a node of the grid that no road claims, by distance from the roads, the houses' pads cut into it.
+  // A pad's bank rises at HOUSE_BANK to the land of every node beside it that keeps its height (a road's earthwork, a
+  // stop's ground, a node no pad cuts): cut to the pad's level next to such a node, a drawn triangle stood up to 1:0.6,
+  // a stretched face of land 13 to 30 m from the ride (world-spikes `setback`, three at the Susten and Haslital legs)
   function ground(x, z) {
     const g = roadGround(x, z);
     if (!houseCuts.length || g.zone !== ZONE.terrain || Number.isNaN(g.y)) return g;
-    const y = houseCut(x, z);
+    let y = houseCut(x, z);
+    if (!(y < g.y)) return g;
+    for (let a = -1; a <= 1; a++) {
+      for (let b = -1; b <= 1; b++) {
+        if (!a && !b) continue;
+        const nx = x + a * CELL_M, nz = z + b * CELL_M;
+        const c = claimed(Math.round(nx / CELL_M), Math.round(nz / CELL_M));
+        let fixed = c ? c.y : null;
+        if (!c) {
+          const n = roadGround(nx, nz);
+          if (n.zone !== ZONE.terrain || !(houseCut(nx, nz) < n.y)) fixed = n.y;
+        }
+        if (Number.isFinite(fixed)) y = Math.max(y, fixed - Math.hypot(a, b) * CELL_M * HOUSE_BANK);
+      }
+    }
     return y < g.y ? { y, zone: g.zone } : g;
   }
 
