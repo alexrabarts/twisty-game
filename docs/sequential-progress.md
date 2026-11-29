@@ -1613,3 +1613,9 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - A hidden find at the forts in free roam: a one-time note, kept in the browser, out of the discoveries' count and total.
 - Open: the data's profile climbs some gravel stretches in steps of 30 to 42 % where the land rises evenly at 14 to 20 % (importer profile noise, for the next re-import); tall side-road retaining walls stand beside the gravel on edge 722; the models and the stopping place at the top are not built yet.
 - Check: `world-surfaces` (16), `world-track-mouth` (3), `discoveries`, `sound`, `world-meshes`, `world-data`, `world-physics`, `world-side-roads`, `world-tunnels`, `world-ground-drawn`, `world-road-look` pass; `world-junctions` passes on leg 3 (leg 4's j73 and leg 8's open edge are the base's); the GPU `world-junction` passes j39 (its j12 and j35 stub walls are off any tube, which this change does not read). Pictures in `~/Library/Caches/twisty-world/secret-shots/` (`mouth-after`, `track-3`).
+
+## The forts' track: low walls, and the loop the importer made
+
+- The track stood on retaining walls 13 to 63 m high. A worn lane's or a gravel track's wall is now at most 1.5 m deep (`RoadMesh.TRACK_WALL_M`).
+- The tall faces left on the gravel are the land: edge 722 is a 617 m loop the importer's resample made of a 285 m mapped piece with a 4 m hairpin, over a ridge 165 m above the road. `tools/world/resample.mjs` now rides a line that strays more than 20 m again at the hairpin radius; it lands with the next worlds/susten re-import.
+- Check: `world-importer` (76, the new case fails on the old resample), `world-surfaces`, `world-meshes`, `world-track-mouth`, `world-meets`, `world-watertight` pass on leg 3; `world-spikes` reads the same as the base (its leg-3 jogs at s 6568 and the Tremola's bare faces are the base's).
