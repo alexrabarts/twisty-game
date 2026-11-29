@@ -99,16 +99,21 @@ describe('the physics reads the class on the track only', () => {
         }
     });
 
-    test('on the ride beside the track\'s mouth, across its whole carriageway and verge, the ride keeps its grip', () => {
+    test('on the ride beside the track\'s mouth, across its whole carriageway and its verge as drawn, the ride keeps its grip', () => {
         const j39 = data.junctions.find(j => j.id === 'j39');
         const s0 = j39.passes[0].sIn;
         let read = 0;
         for (let s = s0 - 15; s <= s0 + 15; s += 1) {
             const p = ground.route.sample(s, {});
-            for (let lat = -p.width / 2 - 1; lat <= p.width / 2 + 1; lat += 0.5) {
-                const x = p.x + Math.cos(p.heading) * lat, z = p.z - Math.sin(p.heading) * lat;
-                expect(ground.surfaceAt(x, z, p.y)).toBeNull();
-                read++;
+            // (out to the ride's verge as drawn there, WorldGround.vergeAt: past it in the mouth is the track itself)
+            const at = ground.locate(p.x, p.z, null, {});
+            for (const sign of [-1, 1]) {
+                const edge = p.width / 2 + ground.vergeAt(at.index, sign, at.t) - 0.05;
+                for (let d = 0; d <= edge; d += 0.25) {
+                    const lat = sign * d, x = p.x + Math.cos(p.heading) * lat, z = p.z - Math.sin(p.heading) * lat;
+                    expect(ground.surfaceAt(x, z, p.y)).toBeNull();
+                    read++;
+                }
             }
         }
         expect(read).toBeGreaterThan(400);
