@@ -940,13 +940,17 @@ class RoadMesh {
             const span = Math.min(Math.hypot(edge(a, 1)[0] - edge(a, -1)[0], edge(a, 1)[2] - edge(a, -1)[2]), Math.hypot(edge(b, 1)[0] - edge(b, -1)[0], edge(b, 1)[2] - edge(b, -1)[2]));
             return style.deck === 'girder' && span > 4 ? girderIn ?? span * 0.26 + 0.6 : I;
         };
-        const under = (row, sign, m) => {
+        // (`shut`: the row at a slot's closed end, where the land stands within LOW_DECK_MIN_M of the underside or over
+        // it: the face from the low row runs to it there, down into the land)
+        const under = (row, sign, m, shut = false) => {
             const e = edge(row, sign), o = edge(row, -sign), len = Math.hypot(o[0] - e[0], o[2] - e[2]) || 1;
             const p = [e[0] + (o[0] - e[0]) / len * m, e[1] - D, e[2] + (o[2] - e[2]) / len * m];
             // (where the land stands at the deck's underside or over it there is no gap to close: a wall a hand high
             // there made steps of a few centimetres, world-structures)
             const land = groundAt(p[0], p[2]);
-            return Number.isFinite(land) && p[1] - land < L && p[1] - land > RoadMesh.LOW_DECK_MIN_M ? { p, foot: land - sink } : null;
+            if (!Number.isFinite(land)) return null;
+            if (shut) return p[1] - land <= RoadMesh.LOW_DECK_MIN_M ? { p, foot: Math.min(land, p[1]) - sink } : null;
+            return p[1] - land < L && p[1] - land > RoadMesh.LOW_DECK_MIN_M ? { p, foot: land - sink } : null;
         };
         const clear = (a, b) => !guard || [a, b].every(q => guard.clear(q.p[0], q.p[2], q.foot, q.p[1], 0.1));
         const color = RoadMesh.COLORS.deck, look = style.look;
@@ -960,7 +964,12 @@ class RoadMesh {
             for (let i = from; i < to; i++) {
                 const m = inset(rows[i], rows[i + 1]);
                 const a = under(rows[i], sign, m), b = under(rows[i + 1], sign, m);
-                if (a && b && clear(a, b)) { face(a, b); walled[sign].add(i); }
+                if (a && b && clear(a, b)) { face(a, b); walled[sign].add(i); continue; }
+                // (a slot that closes at one of the segment's rows, the land rising to the underside there: open at its
+                // low end, a hole under the deck's edge 0.7 m high where the land past a bridge's end was laid to the
+                // road's line, lookout-andermatt s 11 436 and 11 476; walled to its closed end, not a pier's segment)
+                const pa = a || under(rows[i], sign, m, true), pb = b || under(rows[i + 1], sign, m, true);
+                if ((a || b) && pa && pb && clear(pa, pb)) face(pa, pb);
             }
         }
         for (const [on, i, j] of [[ends[0], from, from + 1], [ends[1], to, to - 1]]) {
