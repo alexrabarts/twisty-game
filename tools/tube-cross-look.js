@@ -1,8 +1,9 @@
 // A world-look script (tools/terrain-check.mjs world-look --world andermatt-goeschenen --gpu --script
 // tools/tube-cross-look.js --out <dir>): pictures of the footpath's underpass under the ride's hairpin at leg 3 s 2 990
-// (side road 718, a 19 m tube in one segment), where the tube stood 6.5 m high through the hairpin over it. From the
-// free-fly place the owner saw it from, from above the hairpin, from the chase camera on each arm and from out in front
-// of each portal. `window.tubeCrossLook` may set {views: [{name, x, y, z, eyeHeight, bearing, pitch, vfov}], at: [s]}
+// (side road 718 then, a 19 m tube in one segment), where the tube stood 6.5 m high through the hairpin over it. The
+// importer leaves that tube out since (a tube kept alone, tools/world/graph.mjs looseKept). From the free-fly place the
+// owner saw it from, from above the hairpin, from the chase camera on each arm and from out in front of each portal.
+// `window.tubeCrossLook` may set {views: [{name, x, y, z, eyeHeight, bearing, pitch, vfov}], at: [s]}
 const opts = window.tubeCrossLook || {};
 const pictures = {}, said = { views: [] };
 const grab = name => { pictures[name] = game.graphics.renderer.domElement.toDataURL('image/png'); };

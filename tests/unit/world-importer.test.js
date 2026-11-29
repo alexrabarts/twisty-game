@@ -397,6 +397,27 @@ describe('graph.mjs and junctions.mjs', () => {
         const spur = r.edges.find(e => e.name === 'Long spur');
         expect(spur.srcPts.at(-1)[1]).toBeLessThan(2600);
     });
+
+    test('a tube kept alone between two paths is left out; a tube whose line ends or whose road goes on stays', () => {
+        const g = figureEight();
+        const tube = (id, pts, structure, name) => ({ ...road(id, pts, name), cls: '3m Strasse', structure });
+        const path = (id, pts) => ({ ...road(id, pts, 'Path'), cls: '2m Weg' });
+        g.edges.push(
+            // (leg 3's footpath underpass under a hairpin: a kept class between two paths, joined to no kept road)
+            path(10, [[100, 60], [120, 60]]), tube(11, [[120, 60], [140, 60]], 'Unterfuehrung', 'Underpass'), path(12, [[140, 60], [160, 60]]),
+            // (off the ride at the east node, a gallery to a stair-less path)
+            road(13, [[300, 0], [400, -50]], 'Lane'), tube(14, [[400, -50], [420, -60]], 'Galerie', 'Path gallery'), path(15, [[420, -60], [440, -60]]),
+            // (a tunnel whose line ends in the source, and one cut by the corridor)
+            road(16, [[-300, 0], [-350, -100]], 'To the portal'), tube(17, [[-350, -100], [-380, -150]], 'Tunnel', 'Ends'),
+            road(18, [[0, -300], [100, -400]], 'To the long tunnel'), tube(19, [[100, -400], [100, -3000]], 'Tunnel', 'Long')
+        );
+        const names = new Set(buildCorridorGraph(g).edges.map(e => e.name));
+        expect(names.has('Underpass')).toBe(false);
+        expect(names.has('Path gallery')).toBe(false);
+        expect(names.has('Lane')).toBe(true);
+        expect(names.has('Path')).toBe(false);
+        for (const kept of ['To the portal', 'Ends', 'To the long tunnel', 'Long']) expect(names.has(kept)).toBe(true);
+    });
 });
 
 describe('bench.mjs', () => {
