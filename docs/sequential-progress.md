@@ -1633,6 +1633,7 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 
 ## No edge runs away from its map (2026-11-29)
 - The resample rides a line still thrown off at `rHairpin` on the map's points thinned by Douglas-Peucker, and counts a line drawn far longer than mapped as thrown off: leg 4's marked lane (51 m drawn 167 m), two Andermatt links (9 m drawn 52 m) and a Haslital lane (14 m drawn 46 m) stay on their map. The manifest lists every edge drawn off its map (`strays`); `world-importer` reads each folder's list. No data in this change: the next whole import carries it, with the findings for `worlds/gotthard` in world-data.md.
+
 ## Houses: seated on their plinth and their uphill land, set on level pads, modelled again; sheds for small buildings; junction j73
 - The ask (the owner, 2026-11-27): "one of the buildings at the beginning looks a bit basic. do another round of modelling on the houses and make them much more realistic"; then houses sunk into the slope or floating with "no apron" at the Tremola's km 1.9, 2.0 and 5.5, and a test to catch it.
 - The cause of the sunk and floating houses: `Scenery.wallsOf` took a model's walls from its plaster. The barn's only plaster is its chimney's, so every barn stood on the land under its chimney. Fixed in 8fa8b67 (the file marks each plinth, `walls_min`/`walls_max`). `tests/unit/house-footing.test.js` rides every stage with the real house geometry: before, the Tremola had 28 barns bare, 25 sunk and 19 floating; now 0 on every stage.
