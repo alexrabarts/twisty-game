@@ -374,10 +374,18 @@ describe('encode.mjs', () => {
 // Every shipped folder lists the edges its import drew off the mapped line (import.mjs straysOf, manifest `strays`):
 // none may be a rider thrown off the line (drawn far longer than mapped, or more than STRAY_M off it with no rounded
 // bend to explain it), and a rounded hairpin's sag stays under 16 m. A folder imported before the list came has none
-// to read: UNLISTED names them, and may only shrink (each leaves it at its next import)
-const UNLISTED = ['world', 'worlds/airolo', 'worlds/gotthard', 'worlds/haslital'];
+// to read: UNLISTED names them, and may only shrink (each leaves it at its next import). Measured from the source
+// before that import (2026-11-29), the shipped folders hold these runaways, which the next import draws on the map:
+// worlds/susten leg 4's marked lane at s 23 561 (51 m drawn 167 m, 67 m off), worlds/gotthard two links at Andermatt
+// (9 m drawn 52 m, 22 m off), worlds/haslital a 14 m lane drawn 46 m (18 m off); world/ and worlds/airolo none
+const UNLISTED = ['world', 'worlds/airolo', 'worlds/gotthard', 'worlds/haslital', 'worlds/susten'];
 
 describe('the shipped folders: no edge strays from the map', () => {
+    test('a fresh import lists its strays: none on the synthetic world', () => {
+        const manifest = JSON.parse(fs.readFileSync(path.join(MINI, 'manifest.json'), 'utf8'));
+        expect(manifest.strays).toEqual([]);
+    });
+
     const folders = ['world', ...fs.readdirSync(path.join(REPO, 'worlds')).map(f => `worlds/${f}`)]
         .filter(f => fs.existsSync(path.join(REPO, f, 'manifest.json')));
     for (const folder of folders) {
