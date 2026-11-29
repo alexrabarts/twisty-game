@@ -118,6 +118,19 @@ describe('resample.mjs', () => {
         expect(r.fillets.every(f => f.explained)).toBe(true);
     });
 
+    test('a lane\'s hairpin that loops 300 degrees within a few metres stays where it is mapped, at R_HAIRPIN', () => {
+        // swissTLM3D's line of leg 3's forts' track from its sixth hairpin on (metres from its first point): ridden at
+        // R_MIN the rider ran off the loop, 189 m from the map, and the 285 m piece came out 617 m long
+        const pts = [[0.0,0.0],[-4.9,-4.1],[-8.1,-6.0],[-11.2,-6.7],[-14.1,-6.7],[-16.4,-5.6],[-18.2,-4.0],[-18.9,-1.6],[-18.5,1.1],[-16.8,3.6],[-14.2,5.3],[-10.8,7.4],[-6.7,9.2],[-3.1,11.8],[0.4,15.3],[3.7,19.4],[12.7,34.3],[16.1,38.4],[19.1,40.9],[26.9,43.9],[41.0,49.1],[51.1,53.5],[61.4,59.6],[67.8,64.1],[72.6,68.8],[76.8,75.6],[81.8,82.2],[85.3,85.0],[88.6,86.5],[93.0,87.2],[97.5,88.0],[102.1,88.4],[106.8,89.5],[115.4,92.5],[132.4,101.6],[145.9,108.8],[158.7,117.8],[167.7,125.2],[170.3,127.8],[171.3,131.1],[170.7,133.7],[169.7,136.2],[167.6,137.8],[163.5,138.3],[160.4,137.8],[157.1,135.5],[155.8,133.8]];
+        const cum = polylineLengths(pts);
+        const r = resampleEdge(pts);
+        const worst = Math.max(...Array.from(r.x, (x, i) => nearestOnPolyline(pts, cum, x, r.z[i]).dist));
+        expect(worst).toBeLessThan(3);
+        expect(r.length).toBeLessThan(cum[cum.length - 1] * 1.05);
+        expect(r.minRadius).toBeGreaterThanOrEqual(R_HAIRPIN * 0.995);
+        expect(r.fillets.every(f => f.explained)).toBe(true);
+    });
+
     test('a bend gentler than R_MIN stays as mapped', () => {
         const pts = [];
         for (let i = 0; i <= 20; i++) { const a = (i * 8) / 60; pts.push([60 - 60 * Math.cos(a), 60 * Math.sin(a)]); }

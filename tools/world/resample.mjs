@@ -56,6 +56,9 @@ const LEG_TOL_M = 1.5; // as verify.mjs fidelityM: a line within 1.5 m of the ma
 const BLAME_M = 50;
 const LOOSE_HALF_M = 20;
 const SQUEEZE_ROUNDS = 8;
+// How far the ridden line may leave the map before its bends are held to rHairpin: a R_MIN fillet of a mapped
+// hairpin sags at most about R_MIN (the largest sag of the shipped worlds' honest fillets is under 10 m)
+const RUNAWAY_M = 20;
 
 export function polylineLengths(pts) {
   const cum = new Float64Array(pts.length);
@@ -168,7 +171,7 @@ function ride(src, srcCum, ds, capAt, carrotAt = () => CARROT_M) {
 //   cuts      [{ x, z }] where each split fell on the new line
 //   hairpins  [{ s0, s1 }] mapped-line spans held to rHairpin (stacked hairpins), and
 //   squeezed  the legs still nearer each other than the map has them: [{ a, b, rideM, mappedM }] (mapped arcs)
-export function resampleLine(pts, splits = [], { rMin = R_MIN, rHairpin = R_HAIRPIN, spacing = SPACING_M } = {}) {
+export function resampleLine(pts, splits = [], { rMin = R_MIN, rHairpin = R_HAIRPIN, spacing = SPACING_M, carrot = null } = {}) {
   const srcCum = polylineLengths(pts);
   const srcLen = srcCum[srcCum.length - 1];
   if (!(srcLen > 0)) throw new Error('resampleLine: a line of zero length');
@@ -181,7 +184,7 @@ export function resampleLine(pts, splits = [], { rMin = R_MIN, rHairpin = R_HAIR
   for (let round = 0; round < SQUEEZE_ROUNDS; round++) {
     let scale = 1;
     for (let attempt = 0; attempt < 6; attempt++) {
-      result = ride(pts, srcCum, ds, arc => scale / ((inLoose(arc) ? rHairpin : rMin) * 1.01), arc => (inLoose(arc) ? CARROT_HAIRPIN_M : CARROT_M));
+      result = ride(pts, srcCum, ds, arc => scale / ((inLoose(arc) ? rHairpin : rMin) * 1.01), arc => carrot ?? (inLoose(arc) ? CARROT_HAIRPIN_M : CARROT_M));
       lineCum = polylineLengths(result.line);
       const whole = sampleRange(result.line, lineCum, 0, lineCum[lineCum.length - 1], spacing);
       // The worst share of its own floor (rHairpin in a held span, else rMin) any sample's radius reaches
@@ -201,6 +204,12 @@ export function resampleLine(pts, splits = [], { rMin = R_MIN, rHairpin = R_HAIR
     for (const c of blamed) loose.push([c - LOOSE_HALF_M, c + LOOSE_HALF_M]);
     mergeSpans(loose);
   }
+  // A loop of the mapped line tighter than a rMin arc can follow (a lane's hairpin of about 4 m that turns 300
+  // degrees) throws the rider off the line: it circles wide and comes back far away. On leg 3's forts' track the line
+  // left the map by 189 m, and a 285 m piece came out 617 m long over a ridge 165 m above its mapped height, cut into
+  // the land between two retaining walls up to 80 m high. Such a line is ridden again with every bend held to
+  // rHairpin and the nearer carrot, as a stacked hairpin's are (held only in spans, the rider still ran away)
+  if (rHairpin < rMin && runaway(pts, srcCum, result).length) return resampleLine(pts, splits, { rMin: rHairpin, rHairpin, spacing, carrot: CARROT_HAIRPIN_M });
   const lineLen = lineCum[lineCum.length - 1];
   const refAt = u => refOf(result, lineCum, u);
   // The new line's arc length where each split falls: the first step whose reference arc has reached it.
@@ -243,6 +252,17 @@ export function resampleLine(pts, splits = [], { rMin = R_MIN, rHairpin = R_HAIR
     squeezed,
     fillets: fillets.map(f => ({ s0: r1(f.s0), s1: r1(f.s1), sagM: Math.round(f.sag * 100) / 100, explained: result.capped.some(c => c >= f.s0 - EXPLAIN_M && c <= f.s1 + EXPLAIN_M) }))
   };
+}
+
+// The mapped-line arcs where the ridden line has left the map by more than RUNAWAY_M: a rider thrown off the line
+function runaway(pts, srcCum, result) {
+  const out = [];
+  result.line.forEach((p, k) => {
+    if (k % 4) return;
+    const gap = nearestOnPolyline(pts, srcCum, p[0], p[1], Math.max(0, result.ref[k] - 15), result.ref[k] + 15).dist;
+    if (gap > RUNAWAY_M) out.push(result.ref[k]);
+  });
+  return out;
 }
 
 // A line with no splits: { x, z, heading, srcS, length, spacing, minRadius, fillets }.
