@@ -385,6 +385,23 @@ class WorldGround extends Ground {
         return !!(points[i].bits & roof) && !!(points[j].bits & roof);
     }
 
+    // Beside a tube of the ride, what a side road's own tube makes of (x, z) at the ride's height y: 'road' on its floor
+    // (its carriageway and walkways, out to SIDE_TUBE_FLOOR_M short of its walls, RoadMesh.TUBE_WALL_M past its edge),
+    // 'wall' in its walls' band past that, or null with no side road there within `most` of y (another road over or
+    // under the tube is not its mouth)
+    sideTubeAt(x, z, y, most = WorldGround.SIDE_TUBE_LEVEL_M) {
+        const level = y2 => y2 !== null && Math.abs(y2 - y) <= most;
+        if (level(this.sideRoadY(x, z, RoadMesh.TUBE_WALL_M - WorldGround.SIDE_TUBE_FLOOR_M))) return 'road';
+        if (level(this.sideRoadY(x, z, RoadMesh.TUBE_WALL_M + WorldGround.SIDE_TUBE_WALL_M))) return 'wall';
+        return null;
+    }
+
+    // How far short of a side tube's wall its floor is ridden, the band of its walls past that, and how far over or under
+    // the ride's height a side road is still the mouth's
+    static get SIDE_TUBE_FLOOR_M() { return 0.3; }
+    static get SIDE_TUBE_WALL_M() { return 1.5; }
+    static get SIDE_TUBE_LEVEL_M() { return WorldRoute.ROOF_M - 0.5; }
+
     zoneAt(loc, halfRoad) {
         const sign = loc.lateral < 0 ? -1 : 1;
         const reach = Math.abs(loc.lateral);
@@ -393,6 +410,18 @@ class WorldGround extends Ground {
         const point = this.route.points[Math.max(0, Math.min(this.route.points.length - 1, loc.index))];
         const works = reach <= halfRoad + WorldGround.WORKS_REACH_M;
         if (works && this.roofedAt(loc)) {
+            // A side road that leaves the tube in a tube of its own (leg 3's j39, the underpass to the forts' track) is
+            // that road out to its tube's walls, at the ride's level: the ride's rock was a wall over the whole of the
+            // drawn mouth and the side tube within WORKS_REACH_M, and a rider who turned in crashed into nothing drawn.
+            // Its own tube's walls stand where they are drawn: a wall at the place itself, never the ride's rock line
+            // 7 m back toward the ride
+            // (past the tube's own walls a side road can be neither over nor under it: it is that road at any height,
+            // as past a retaining wall's face. A side road that climbs away beside a falling gallery stood 6 m over
+            // the ride's row 10 m past j39's far portal)
+            const beside = reach > halfRoad + RoadMesh.TUBE_WALL_M + WorldGround.SIDE_TUBE_WALL_M;
+            const tube = this.sideTubeAt(at.x, at.z, point.y, beside ? Infinity : WorldGround.SIDE_TUBE_LEVEL_M);
+            if (tube === 'road') return { kind: 'road', side: this.roadSide, sign, start: halfRoad + WorldGround.BENCH_M };
+            if (tube === 'wall' && reach > halfRoad + WorldGround.BENCH_M) return { kind: 'wall', side: this.wallSide, sign, start: reach, line: true };
             // Rock beside a tunnel or gallery: a wall just past the kerb
             return { kind: reach <= halfRoad + WorldGround.BENCH_M ? 'shoulder' : 'wall', side: this.benchSide, sign, start: reach <= halfRoad + WorldGround.BENCH_M ? halfRoad : halfRoad + WorldGround.BENCH_M, line: true };
         }
