@@ -5,7 +5,7 @@
 #   shelter    a low squat shelter half in the ground, granite front, one steel door, turf roof
 #   pit        an open gun pit: a ring of dry-stone walls 0.8 m high round a grass floor, one side faced in concrete
 #   embrasure  a concrete gun position in the rock: a block with a deep firing slot, painted in camouflage patches
-#   hut        a small stone barracks with a slab roof, a door and two shuttered windows
+#   hut        a small low stone barracks with a shallow slab roof, a steel door and a small deep-set window
 #   fence      four angle-iron posts with three strands of wire, 9 m long
 #   pad        a level gravel standing for the stopping place by the track, 12 by 6 m, its edges going down
 #
@@ -22,35 +22,35 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import common
-from village_kit import Frame, Shape, finish, hexc, scale
+from village_kit import UP, Frame, Shape, finish, hexc, scale
 
 SEED = 1944
-BUDGET = 2400
+BUDGET = 3200
 SINK = 0.6
 
 # Colours measured on the owner's photos (sRGB)
-GRANITE = (0.60, 0.58, 0.53)
-GRANITE_DARK = (0.47, 0.46, 0.42)
-TURF = (0.40, 0.35, 0.22)
-TURF_GREEN = (0.30, 0.38, 0.18)
-TURF_DRY = (0.55, 0.47, 0.28)
-STEEL = (0.56, 0.56, 0.58)
+GRANITE = (0.48, 0.45, 0.40)
+GRANITE_DARK = (0.38, 0.36, 0.32)
+TURF = (0.44, 0.40, 0.27)
+TURF_GREEN = (0.40, 0.42, 0.26)
+TURF_DRY = (0.54, 0.48, 0.33)
+STEEL = (0.47, 0.46, 0.43)
 RUST = (0.45, 0.32, 0.22)
 MESH = (0.10, 0.10, 0.11)
 DARK = (0.06, 0.06, 0.07)
 CONCRETE = (0.62, 0.62, 0.60)
 CAMO = [(0.27, 0.30, 0.23), (0.45, 0.45, 0.42), (0.55, 0.48, 0.33), (0.34, 0.29, 0.23)]
-SLATE = (0.33, 0.34, 0.35)
+SLATE = (0.40, 0.38, 0.34)
 TIMBER = hexc(0x5A4433)
 IRON = (0.22, 0.20, 0.19)
-GRAVEL = (0.50, 0.47, 0.41)
+GRAVEL = (0.40, 0.37, 0.31)
 
 
 def mound(sh, x0, x1, z0, z1, top, colour, spread=1.6):
     """A turf mound over a vault, rounded across (a half ellipse from x0 - spread to x1 + spread) and falling to the
     ground toward its back (z1); its front (z0) is turf down to the ground on either side of what stands before it."""
     mid, half = (x0 + x1) / 2, (x1 - x0) / 2 + spread
-    across, along = 8, 7
+    across, along = 12, 9
     def height(u, v):
         # u from -1 to 1 across, v from 0 (front) to 1 (back); a little uneven, as turf over rubble is
         crown = math.sqrt(max(0.0, 1 - u * u))
@@ -96,17 +96,66 @@ def boulder(sh, at, size, seed):
             verts.append([c / n for c in m])
             cache[key] = len(verts) - 1
         return cache[key]
-    split = []
-    for a, b, c in faces:
-        ab, bc, ca = middle(a, b), middle(b, c), middle(c, a)
-        split += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+    split = faces
+    for _ in range(2):
+        finer = []
+        for a, b, c in split:
+            ab, bc, ca = middle(a, b), middle(b, c), middle(c, a)
+            finer += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+        split = finer
     sx, sy, sz = size
-    pts = [(at[0] + v[0] * sx * rng.uniform(0.8, 1.15), at[1] + v[1] * sy * rng.uniform(0.75, 1.1), at[2] + v[2] * sz * rng.uniform(0.8, 1.15)) for v in verts]
+    # (a broad noise over the sphere rather than a jolt per corner: a rounded, lumpy stone, a third of it in the ground)
+    lump = lambda v: 0.85 + 0.3 * sh.noise((v[0] * 1.7 + seed, v[1] * 1.7, v[2] * 1.7), 1.0)
+    pts = [(at[0] + v[0] * sx * lump(v), at[1] - sy * 0.35 + v[1] * sy * lump(v), at[2] + v[2] * sz * lump(v)) for v in verts]
     for a, b, c in split:
         centre = tuple((pts[a][k] + pts[b][k] + pts[c][k]) / 3 - at[k] for k in range(3))
         tint = sh.jitter(GRANITE_DARK, 0.14, 0.03)
         # Lichen and weather darken it toward the ground
         sh.face([pts[a], pts[b], pts[c]], [scale(tint, 0.8 + 0.3 * max(0, (pts[q][1] - at[1]) / sy)) for q in (a, b, c)], centre)
+
+
+LICHEN = (0.64, 0.55, 0.40)
+
+
+def rubble(sh, frame, s0, s1, y0, y1, d0, d1, colour):
+    """A rough stone on a wall's top: a block whose four top corners stand at their own heights, its faces each a
+    shade of its own, so the top line breaks and the stone reads as split, not sawn."""
+    tops = [y1 + sh.rng.uniform(-0.09, 0.06) for _ in range(4)]
+    c = lambda s, y, d: frame.p(s, y, d)
+    lo = [c(s0, y0, d0), c(s1, y0, d0), c(s1, y0, d1), c(s0, y0, d1)]
+    hi = [c(s0 + 0.03, tops[0], d0 + 0.03), c(s1 - 0.03, tops[1], d0 + 0.03), c(s1 - 0.03, tops[2], d1 - 0.03), c(s0 + 0.03, tops[3], d1 - 0.03)]
+    outs = [-frame.out, frame.along, frame.out, -frame.along]
+    for n in range(4):
+        m = (n + 1) % 4
+        sh.face([lo[n], lo[m], hi[m], hi[n]], scale(colour, 0.85 + 0.2 * sh.rng.random()), outs[n] if n != 1 and n != 3 else (frame.along if n == 1 else -frame.along))
+    sh.face(hi, scale(colour, 1.08), UP)
+
+
+def rough_courses(sh, frame, s0, s1, y0, y1, colour, course=(0.22, 0.55), stone=(0.3, 1.1), proud=0.05):
+    """Dressed stone laid by hand: courses of uneven height, stones of uneven length, each its own block a little proud
+    of the next and its own shade (some with lichen), the joints dark between them."""
+    # The joints: a dark face behind the panel's own span
+    sh.face([frame.p(s0, y0, -0.01), frame.p(s1, y0, -0.01), frame.p(s1, y1, -0.01), frame.p(s0, y1, -0.01)], scale(GRANITE_DARK, 0.45), frame.out)
+    y = y0
+    while y < y1 - 1e-6:
+        h = sh.rng.uniform(*course)
+        top = min(y1, y + h)
+        if y1 - top < course[0] * 0.5:
+            top = y1
+        s = s0 + sh.rng.uniform(-0.15, 0.0) * (y > y0)
+        s = max(s0, s)
+        while s < s1 - 1e-6:
+            e = min(s1, s + sh.rng.uniform(*stone))
+            if s1 - e < stone[0] * 0.5:
+                e = s1
+            tint = sh.jitter(colour, 0.14, 0.04)
+            if sh.rng.random() < 0.08:
+                tint = tuple(tint[i] + (LICHEN[i] - tint[i]) * 0.3 for i in range(3))
+            d = sh.rng.uniform(0.0, proud)
+            # (the joint: the block's edges a little in from its neighbours', its face darker toward its foot)
+            sh.fbox(frame, (s + 0.015, e - 0.015), (y + 0.015, top - 0.015), (-0.05, d), tint, skip=("back", "bottom"))
+            s = e
+        y = top
 
 
 def turf_lip(sh, x0, x1, y, z):
@@ -125,9 +174,9 @@ def arch_front(sh, width, spring, rise, depth, door_w, door_h, stone=GRANITE):
     f = Frame((-width / 2, 0, 0), (1, 0, 0), (0, 0, -1))
     # Courses either side of the doorway, and over its lintel up to the springing
     left, right = (width - door_w) / 2, (width + door_w) / 2
-    sh.courses(f, 0, left, -SINK, spring, stone, course=0.42, stone=(0.5, 1.0), vary=0.16)
-    sh.courses(f, right, width, -SINK, spring, stone, course=0.42, stone=(0.5, 1.0), vary=0.16)
-    sh.courses(f, left, right, door_h + 0.45, spring, stone, course=0.42, stone=(0.5, 1.0), vary=0.16)
+    rough_courses(sh, f, 0, left, -SINK, spring, stone)
+    rough_courses(sh, f, right, width, -SINK, spring, stone)
+    rough_courses(sh, f, left, right, door_h + 0.45, spring, stone)
     # The arch: blocks in a fan from the springing over to the other side
     r = (width / 2) ** 2 / (2 * rise) + rise / 2
     cy = spring + rise - r
@@ -157,7 +206,7 @@ def steel_doors(sh, w, h, z, leaves=2):
         x0, x1 = -w / 2 + w * n / leaves, -w / 2 + w * (n + 1) / leaves
         # Rust gathers at the foot and the edges
         # (rust at the foot, the steel grey above it: two bands)
-        foot = h * 0.1
+        foot = h * 0.2
         sh.face([(x0 + 0.01, 0, z), (x1 - 0.01, 0, z), (x1 - 0.01, foot, z), (x0 + 0.01, foot, z)], [RUST, RUST, STEEL, STEEL], (0, 0, -1))
         sh.face([(x0 + 0.01, foot, z), (x1 - 0.01, foot, z), (x1 - 0.01, h, z), (x0 + 0.01, h, z)], [STEEL, STEEL, scale(STEEL, 1.08), scale(STEEL, 1.08)], (0, 0, -1))
         cx = (x0 + x1) / 2
@@ -191,8 +240,8 @@ def shelter():
     sh = Shape("shelter", SEED + 1)
     width = 3.0
     f = Frame((-width / 2, 0, 0), (1, 0, 0), (0, 0, -1))
-    sh.courses(f, 0, 1.0, -SINK, 1.9, GRANITE, course=0.4, stone=(0.4, 0.9))
-    sh.courses(f, 2.0, width, -SINK, 1.9, GRANITE, course=0.4, stone=(0.4, 0.9))
+    rough_courses(sh, f, 0, 1.0, -SINK, 1.9, GRANITE)
+    rough_courses(sh, f, 2.0, width, -SINK, 1.9, GRANITE)
     sh.courses(f, 1.0, 2.0, 1.75, 1.9, GRANITE, course=0.15, stone=(0.5, 1.0))
     sh.box((-0.6, 1.75, -0.1), (0.6, 2.05, 0.0), sh.jitter(GRANITE, 0.05), skip=("+z",))
     for x in (-0.5, 0.5):
@@ -226,13 +275,17 @@ def pit():
         y = -SINK
         courses = 3
         for row in range(courses):
-            y1 = -SINK + (top - slump + SINK) * (row + 1) / courses
+            y1 = -SINK + (top - slump + SINK) * min(1.0, (row + 1) / courses + sh.rng.uniform(-0.08, 0.08) * (row < courses - 1))
             s_ = sh.rng.uniform(-0.1, 0.0)
             while s_ < length - 1e-6:
                 e = min(length + 0.05, s_ + sh.rng.uniform(0.3, 0.7))
-                lift = sh.rng.uniform(-0.05, 0.08) if row == courses - 1 else 0
-                proud = sh.rng.uniform(0.0, 0.05)
-                sh.fbox(f, (s_, e - 0.02), (y, y1 + lift), (-thick, proud), scale(sh.jitter(GRANITE_DARK, 0.3, 0.06), 0.8 + 0.25 * sh.noise((s_ + k * 3, row, 0), 0.7)), skip=("bottom",))
+                proud = sh.rng.uniform(0.0, 0.06)
+                tint = scale(sh.jitter(GRANITE_DARK, 0.18, 0.05), 0.85 + 0.25 * sh.noise((s_ + k * 3, row, 0), 0.7))
+                if row == courses - 1:
+                    # The top: rough stones, each its own lean and height, gaps between some
+                    rubble(sh, f, s_ + sh.rng.uniform(0.0, 0.06), e - 0.04, y, y1 + sh.rng.uniform(-0.1, 0.12), -thick, proud, tint)
+                else:
+                    sh.fbox(f, (s_, e - 0.02), (y, y1), (-thick, proud), tint, skip=("bottom",))
                 s_ = e
             y = y1
         if front:
@@ -256,7 +309,7 @@ def embrasure():
         k = min(len(CAMO) - 1.001, max(0.0, (n - 0.2) / 0.6 * (len(CAMO) - 1)))
         a = int(k)
         t = k - a
-        t = t * t * (3 - 2 * t)
+        t = min(1.0, max(0.0, (t - 0.35) / 0.3))
         c = tuple(CAMO[a][i] + (CAMO[a + 1][i] - CAMO[a][i]) * t for i in range(3))
         return scale(c, 0.92 + 0.12 * sh.noise(q, 0.3))
     def patch(x0, x1, y0, y1, z, out):
@@ -268,7 +321,7 @@ def embrasure():
                 pts = [(a, c, z), (b, c, z), (b, e, z), (a, e, z)] if out[2] else [(z, c, a), (z, c, b), (z, e, b), (z, e, a)]
                 sh.face(pts, [tone(q) for q in pts], out)
     # Front face with the slot: below, beside and above it
-    slot = (-0.9, 0.9, 0.85, 1.15)
+    slot = (-0.9, 0.9, 0.78, 1.22)
     patch(-w / 2, w / 2, -SINK, slot[2], 0, (0, 0, -1))
     patch(-w / 2, w / 2, slot[3], h, 0, (0, 0, -1))
     patch(-w / 2, slot[0], slot[2], slot[3], 0, (0, 0, -1))
@@ -284,7 +337,6 @@ def embrasure():
     patch(0, d, -SINK, h, w / 2, (1, 0, 0))
     sh.face([(-w / 2, h, 0), (w / 2, h, 0), (w / 2, h, d), (-w / 2, h, d)], sh.jitter(CAMO[0], 0.05), (0, 1, 0))
     mound(sh, -w / 2, w / 2, 0.25, d + 3.5, h + 0.55, TURF, spread=1.2)
-    turf_lip(sh, -w / 2 - 0.1, w / 2 + 0.1, h + 0.15, -0.37)
     # A brow over the slot, cast with the block
     sh.box((-w / 2 - 0.1, h - 0.05, -0.35), (w / 2 + 0.1, h + 0.15, 0.2), sh.jitter(CAMO[3], 0.05))
     return sh
@@ -293,17 +345,21 @@ def embrasure():
 def hut():
     sh = Shape("hut", SEED + 4)
     w, l, wall_h = 4.2, 6.0, 2.3
-    # Stone walls round, the door and two shuttered windows in the front (-z)
+    # Stone walls round, the door and a small window in the front (-z)
     sides = [((-w / 2, -l / 2), (w / 2, -l / 2), (0, 0, -1)), ((w / 2, -l / 2), (w / 2, l / 2), (1, 0, 0)),
              ((w / 2, l / 2), (-w / 2, l / 2), (0, 0, 1)), ((-w / 2, l / 2), (-w / 2, -l / 2), (-1, 0, 0))]
     for (ax, az), (bx, bz), out in sides:
         f = Frame((ax, 0, az), (bx - ax, 0, bz - az), out)
         length = math.hypot(bx - ax, bz - az)
-        sh.courses(f, 0, length, -SINK, wall_h, GRANITE, course=0.38, stone=(0.4, 0.85), vary=0.18)
+        # (the front and the side toward the track in rough blocks over a dark joint face; the others flat courses)
+        if out in ((0, 0, -1), (-1, 0, 0)):
+            rough_courses(sh, f, 0, length, -SINK, wall_h, GRANITE)
+        else:
+            sh.courses(f, 0, length, -SINK, wall_h, GRANITE, course=0.38, stone=(0.4, 0.85), vary=0.18)
     # The gable ends
     for z, out in ((-l / 2, (0, 0, -1)), (l / 2, (0, 0, 1))):
-        sh.face([(-w / 2, wall_h, z), (w / 2, wall_h, z), (0, wall_h + 1.3, z)], sh.jitter(GRANITE, 0.1), out)
-    # Door and shutters, just proud of the front
+        sh.face([(-w / 2, wall_h, z), (w / 2, wall_h, z), (0, wall_h + 0.75, z)], sh.jitter(GRANITE, 0.1), out)
+    # The door and the window, set deep
     z = -l / 2
     def surround(x0, x1, y0, y1, inside):
         """An opening's stone jambs, lintel and sill proud of the wall, and what is inside it a little back."""
@@ -312,19 +368,24 @@ def hut():
         sh.box((x1, y0 - 0.1 if y0 > 0 else -SINK, z - 0.1), (x1 + 0.12, y1, z), sh.jitter(GRANITE, 0.06), skip=("+z",))
         if y0 > 0:
             sh.box((x0 - 0.16, y0 - 0.12, z - 0.14), (x1 + 0.16, y0, z), sh.jitter(GRANITE, 0.06), skip=("+z",))
-        sh.face([(x0, y0, z - 0.02), (x1, y0, z - 0.02), (x1, y1, z - 0.02), (x0, y1, z - 0.02)], inside, (0, 0, -1))
-    surround(-0.45, 0.45, 0.0, 1.9, scale(TIMBER, 0.7))
-    for x in (-1.45, 1.45):
-        surround(x - 0.3, x + 0.3, 1.0, 1.6, DARK)
-        # (one shutter folded back beside it)
-        sh.box((x + 0.42, 1.0, z - 0.08), (x + 0.72, 1.6, z - 0.04), sh.jitter(TIMBER, 0.1))
+        # (in front of the rough stones, which stand up to 0.05 m proud, inside the surround's 0.1 m)
+        sh.face([(x0, y0, z - 0.07), (x1, y0, z - 0.07), (x1, y1, z - 0.07), (x0, y1, z - 0.07)], inside, (0, 0, -1))
+    def opening(x0, x1, y0, y1, inside):
+        """A deep-set opening with no frame: its reveal into the wall's thickness and what is in it."""
+        deep = 0.3
+        sh.face([(x0, y0, z - 0.07), (x1, y0, z - 0.07), (x1, y1, z - 0.07), (x0, y1, z - 0.07)], inside, (0, 0, -1))
+        # (a granite lintel over it, proud of the stones)
+        sh.box((x0 - 0.2, y1, z - 0.09), (x1 + 0.2, y1 + 0.24, z), sh.jitter(GRANITE_DARK, 0.06), skip=("+z",))
+    opening(-0.42, 0.42, 0.0, 1.85, STEEL)
+    sh.box((0.2, 0.9, z - 0.11), (0.3, 0.93, z - 0.07), IRON)
+    opening(1.2, 1.55, 1.15, 1.55, DARK)
     # Slab roof, two slopes
     for side in (-1, 1):
         eave = (side * (w / 2 + 0.3), wall_h - 0.12, -l / 2 - 0.3)
-        rise = (-side * (w / 2 + 0.3), 1.42, 0)
+        rise = (-side * (w / 2 + 0.3), 0.87, 0)
         run = math.hypot(*rise)
-        sh.slab(eave, (0, 0, 1), rise, l + 0.6, run, SLATE, tile=(0.7, 0.55), soffit=GRANITE_DARK, thick=0.1)
-    sh.box((-0.14, wall_h + 1.24, -l / 2 - 0.32), (0.14, wall_h + 1.4, l / 2 + 0.32), scale(SLATE, 0.8))
+        sh.slab(eave, (0, 0, 1), rise, l + 0.6, run, SLATE, tile=(0.8, 0.6), soffit=GRANITE_DARK, thick=0.18, vary=0.22)
+    sh.box((-0.18, wall_h + 0.68, -l / 2 - 0.32), (0.18, wall_h + 0.86, l / 2 + 0.32), scale(SLATE, 0.85))
     return sh
 
 
@@ -364,7 +425,7 @@ def pad():
         k = out / max(1e-6, math.hypot(nx, nz))
         ox = (1 if ax > 0 else -1) * out, (1 if az > 0 else -1) * out
         bo = (1 if bx > 0 else -1) * out, (1 if bz > 0 else -1) * out
-        sh.face([(ax, top, az), (bx, top, bz), (bx + bo[0], -SINK, bz + bo[1]), (ax + ox[0], -SINK, az + ox[1])],
+        sh.face([(ax, top, az), (bx, top, bz), (bx + bo[0], -2.5, bz + bo[1]), (ax + ox[0], -2.5, az + ox[1])],
                 [GRAVEL, GRAVEL, scale(TURF, 0.9), scale(TURF, 0.9)], (nx, 0.5, nz))
     return sh
 

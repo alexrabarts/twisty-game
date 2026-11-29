@@ -4,12 +4,23 @@
 // tools/blender/forts.py). Nothing points to them.
 //
 // Each piece stands where SITES puts it (metres from the import's origin), turned to face its `look` point (the model's
-// front is its -z), its origin on the lowest land under its footprint so it sits into the slope (the models go 0.6 m
+// front is its -z), its origin on the lower of the land at its middle and the mean round its footprint, so it sits into the slope (the models go 0.6 m
 // under their origin); the standing lies level at the track's height beside it. They are placed once the land under
 // them is in (the tiles stream), and drawn within REACH_M of the bike.
 class WorldForts {
     static get ASSET() { return 'assets/forts/forts.glb'; }
     static get REACH_M() { return 1200; }
+
+    // What of a piece the bike cannot ride through, in the model's own metres: its width across (x), from z0 to z1 along
+    // (its front at z = 0, the turf behind it rideable as land), and what the crash calls it
+    static get SOLIDS() {
+        return Object.freeze({
+            casemate: { across: 5.4, z0: -0.1, z1: 4.0, label: 'bunker' },
+            shelter: { across: 3.2, z0: -0.1, z1: 2.5, label: 'bunker' },
+            embrasure: { across: 3.6, z0: -0.4, z1: 2.8, label: 'gun position' },
+            hut: { across: 4.8, z0: -3.4, z1: 3.4, label: 'hut' }
+        });
+    }
 
     // By stage: {node, x, z, look: [x, z] the point its front faces, r: the footprint's radius, level: a height to
     // stand at instead of the land's}
@@ -54,20 +65,47 @@ class WorldForts {
 
     // Where each site stands: {x, y, z, yaw}, or null while the land under one is not in
     static placeOf(site, heightAt) {
-        let y = Infinity;
+        let y = Infinity, mean = 0;
         for (let k = 0; k < 8; k++) {
             const a = (k / 8) * Math.PI * 2;
             const h = heightAt(site.x + Math.cos(a) * site.r, site.z + Math.sin(a) * site.r);
             if (h === null || !Number.isFinite(h)) return null;
             y = Math.min(y, h);
+            mean += h;
         }
         const centre = heightAt(site.x, site.z);
         if (centre === null || !Number.isFinite(centre)) return null;
-        y = Math.min(y, centre);
+        // (no lower than the ring's mean: on the lowest point of a slope's ring the uphill side was buried, the gun
+        // pit's walls under the land)
+        y = Math.min(centre, Math.max(y, mean / 8));
         if (Number.isFinite(site.level)) y = site.level;
         // (the front, -z, toward `look`; or the model's +z along the heading `along`)
         const yaw = site.look ? Math.atan2(-(site.look[0] - site.x), -(site.look[1] - site.z)) : site.along || 0;
         return { x: site.x, y, z: site.z, yaw };
+    }
+
+    // The footprints of the solid pieces where they stand: [{x, z, heading, along, across, label}] (as Scenery's walls)
+    static solidsOf(sites, places) {
+        const out = [];
+        sites.forEach((site, k) => {
+            const solid = WorldForts.SOLIDS[site.node], p = places[k];
+            if (!solid || !p) return;
+            // (the middle along the model's z, turned by its yaw: local z is (sin yaw, cos yaw))
+            const mid = (solid.z0 + solid.z1) / 2;
+            out.push({ x: p.x + Math.sin(p.yaw) * mid, z: p.z + Math.cos(p.yaw) * mid, heading: p.yaw, along: solid.z1 - solid.z0, across: solid.across, label: solid.label });
+        });
+        return out;
+    }
+
+    // The solid piece whose footprint (x, z) is in or within `margin` of, or null
+    at(x, z, margin = 0) {
+        for (const w of this.solids || []) {
+            const dx = x - w.x, dz = z - w.z;
+            if (Math.abs(dx) + Math.abs(dz) > w.along + w.across + 2 * margin) continue;
+            const cos = Math.cos(w.heading), sin = Math.sin(w.heading);
+            if (Math.abs(dx * cos - dz * sin) <= w.across / 2 + margin && Math.abs(dx * sin + dz * cos) <= w.along / 2 + margin) return w;
+        }
+        return null;
     }
 
     // Each frame: placed once the land is in near the bike, shown within REACH_M
@@ -104,6 +142,14 @@ class WorldForts {
             node.rotation.y = p.yaw;
             this.group.add(node);
         });
+        // Its solid pieces stop the bike as a building does (Vehicle's land rule reads Scenery.houseAt, which asks the
+        // stopping places' props first: the forts are asked there too)
+        this.solids = WorldForts.solidsOf(this.sites, places);
+        const scenery = this.env.scenery;
+        if (scenery && this.solids.length) {
+            const before = scenery.props;
+            scenery.props = { at: (x, z, margin = 0) => this.at(x, z, margin) || (before && before.at ? before.at(x, z, margin) : null) };
+        }
         this.placed = true;
         if (this.env.onMeshBuilt) this.env.onMeshBuilt(this.group);
         return true;

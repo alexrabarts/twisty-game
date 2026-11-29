@@ -27,11 +27,11 @@ function glb(path) {
 }
 
 describe('the forts\' model file', () => {
-    test('has every node a site names, each within 2400 triangles, the file within 120 KB', () => {
+    test('has every node a site names, each within 3200 triangles, the file within 200 KB', () => {
         const { bytes, names, triangles } = glb(file);
         for (const site of sites) expect(names).toContain(site.node);
-        for (const [name, count] of Object.entries(triangles)) expect([name, count <= 2400]).toEqual([name, true]);
-        expect(bytes).toBeLessThan(120 * 1024);
+        for (const [name, count] of Object.entries(triangles)) expect([name, count <= 3200]).toEqual([name, true]);
+        expect(bytes).toBeLessThan(200 * 1024);
     });
 });
 
@@ -86,7 +86,29 @@ describe('where the forts stand', () => {
             }
         }
         expect(WorldForts.placeOf(sites[1], () => null)).toBeNull();
-        // (into the slope: the lowest land under its footprint)
-        expect(WorldForts.placeOf({ x: 0, z: 0, r: 2, look: [0, -5] }, (x, z) => 100 + x).y).toBeCloseTo(98, 6);
+        // (into the slope: the lower of the land at its middle and the mean round it; on a hollow, its middle)
+        expect(WorldForts.placeOf({ x: 0, z: 0, r: 2, look: [0, -5] }, (x, z) => 100 + x).y).toBeCloseTo(100, 6);
+        expect(WorldForts.placeOf({ x: 0, z: 0, r: 2, look: [0, -5] }, (x, z) => 100 + Math.hypot(x, z)).y).toBeCloseTo(100, 6);
+        expect(WorldForts.placeOf({ x: 0, z: 0, r: 2, look: [0, -5] }, (x, z) => 100 - Math.hypot(x, z)).y).toBeCloseTo(98, 6);
+    });
+
+    test('the shelters, the hut and the gun position are solid where they stand; the land round them is not', () => {
+        const places = sites.map(site => WorldForts.placeOf(site, () => 1800));
+        const solids = WorldForts.solidsOf(sites, places);
+        expect(solids.map(w => w.label).sort()).toEqual(['bunker', 'bunker', 'gun position', 'hut']);
+        const forts = Object.create(WorldForts.prototype);
+        forts.solids = solids;
+        for (const site of sites.filter(site => WorldForts.SOLIDS[site.node])) {
+            const solid = WorldForts.SOLIDS[site.node], p = WorldForts.placeOf(site, () => 1800);
+            // (a point 1 m into the front from its middle, in the model's own frame turned by its yaw)
+            const z = solid.z0 + 1, x = p.x + Math.sin(p.yaw) * z, zz = p.z + Math.cos(p.yaw) * z;
+            expect(forts.at(x, zz)).not.toBeNull();
+            // (and 2 m in front of its face: clear)
+            const fx = p.x + Math.sin(p.yaw) * (solid.z0 - 2), fz = p.z + Math.cos(p.yaw) * (solid.z0 - 2);
+            expect(forts.at(fx, fz)).toBeNull();
+        }
+        // (the standing and the track are clear of every one)
+        const pad = sites.find(site => site.node === 'pad');
+        expect(forts.at(pad.x, pad.z, 1)).toBeNull();
     });
 });
