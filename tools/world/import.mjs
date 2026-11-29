@@ -10,7 +10,7 @@ import { resolveCacheDir, findGpkg, ensureAlti3d, TLM_NAME } from './cache.mjs';
 import { loadEdges } from './inspect.mjs';
 import { stageDefs } from './stages.mjs';
 import { buildCorridorGraph, degreeOf, GraphGapError } from './graph.mjs';
-import { resampleEdge, resampleLine, polylineLengths } from './resample.mjs';
+import { resampleEdge, resampleLine, polylineLengths, nearestOnPolyline, STRAY_M, STRAY_RATIO, STRAY_EXTRA_M } from './resample.mjs';
 import { profileEdge, reconcileNodes, limitRideCrests, demGaps, summariseGaps, FLAG } from './profile.mjs';
 import { createBencher, TILE_M } from './bench.mjs';
 import { rasterizeCover, coverLookup, coverPolysFromRows } from './landcover.mjs';
@@ -191,6 +191,24 @@ function resampleRide(edges, ride, nodes) {
   return legs;
 }
 
+// The edges drawn off their mapped line (tools/world/resample.mjs): ridden longer than STRAY_RATIO times the map plus
+// STRAY_EXTRA_M, or with a sample more than STRAY_M from it. `fillet`: the gap is a rounded bend's (a mapped hairpin
+// tighter than rMin drawn at rMin, its sag up to about 16 m), not a rider thrown off the line. The manifest keeps the
+// list (`strays`), so a test can read it without the source
+export function straysOf(edges) {
+  const out = [];
+  for (const e of edges) {
+    const cum = e.srcCum ?? polylineLengths(e.srcPts), mapped = cum[cum.length - 1];
+    let worst = 0;
+    for (let i = 0; i < e.x.length; i++) worst = Math.max(worst, nearestOnPolyline(e.srcPts, cum, e.x[i], e.z[i]).dist);
+    const longer = e.length > mapped * STRAY_RATIO + STRAY_EXTRA_M;
+    if (!longer && worst <= STRAY_M) continue;
+    const fillet = !longer && e.fillets.some(f => f.explained && f.sagM >= worst - 0.5);
+    out.push({ edge: e.id, mappedM: Math.round(mapped * 10) / 10, drawnM: Math.round(e.length * 10) / 10, worstM: Math.round(worst * 10) / 10, fillet });
+  }
+  return out;
+}
+
 export async function buildWorld(source, { stationSpacingM = 2000, log = () => {} } = {}) {
   const g = buildCorridorGraph({ edges: source.edges, stages: source.stages });
   const edges = g.edges.filter(e => e.onRide || e.length >= 1);
@@ -216,6 +234,8 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
     for (let i = 1; i < e.x.length; i++) e.length += Math.hypot(e.x[i] - e.x[i - 1], e.z[i] - e.z[i - 1]);
     stats.fillets += e.fillets.length;
   }
+  const strays = straysOf(edges);
+  log(`strays: ${strays.length} edges drawn off the map (${strays.filter(s => !s.fillet).length} not a fillet)`);
 
   const tileList = corridorTiles({ edges });
   const box = [
@@ -352,7 +372,7 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
 
   return {
     origin: source.origin, credit, notice, sources: farLand ? { ...source.sources, far: farLand.copernicus ? ['alti3d', 'copernicus-glo30'] : ['alti3d'] } : source.sources, spacingM: 4, stationSpacingM, keptRoadClasses: source.keptRoadClasses ?? [...new Set(edges.map(e => e.cls))].sort(),
-    nodes, edges, ride, junctions, stages, stations, tiles, cover, far, farLand, buildings, landmarks, places, stops, structures: structureRuns(samples),
+    nodes, edges, ride, junctions, stages, stations, tiles, cover, far, farLand, buildings, landmarks, places, stops, structures: structureRuns(samples), strays,
     samples, stats: { ...stats, corridor, tilesMissingHeight: missing, droppedStations: placed.dropped, maxStationGapM: placed.maxGapM, snaps: g.snaps }
   };
 }

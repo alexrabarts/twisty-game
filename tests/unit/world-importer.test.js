@@ -131,6 +131,38 @@ describe('resample.mjs', () => {
         expect(r.fillets.every(f => f.explained)).toBe(true);
     });
 
+    test('a lane that wiggles tighter than R_HAIRPIN is ridden on its thinned points and stays on the map', () => {
+        // swissTLM3D's line of a marked lane on leg 4 at s 23 561 (metres from its first point): a 2 m loop in a 51 m
+        // piece. Held to R_HAIRPIN the rider still circled off it and came out 167 m long, 67 m from the map
+        // (a chaotic case: the points to the millimetre, as the importer reads them)
+        const pts = [[0,0],[1.57,0.574],[3.139,1.722],[4.617,1.907],[5.679,2.235],[6.325,2.583],[6.949,2.132],[9.124,-0.125],[9.701,-0.31],[10.301,0.285],[11.085,1.454],[11.544,3.013],[12.397,4.511],[13.367,4.634],[13.691,4.059],[13.648,2.192],[14.203,1.474],[15.081,1.638],[16.026,2.725],[16.904,2.705],[17.343,2.335],[17.737,1.494],[17.508,-0.147],[18.273,-1.747],[21.047,-3.101],[22.525,-2.65],[23.886,-1.563],[24.672,-2.117],[25.621,-3.245],[26.615,-3.902],[29.017,-3.923],[30.98,-3.882],[31.441,-3.226],[30.446,-1.933],[29.567,-1.092],[29.641,-0.824],[33.088,-0.738]];
+        const cum = polylineLengths(pts), mapped = cum[cum.length - 1];
+        const r = resampleEdge(pts);
+        expect(r.length).toBeLessThan(mapped * 1.2 + 5);
+        for (let i = 0; i < r.x.length; i++) expect(nearestOnPolyline(pts, cum, r.x[i], r.z[i]).dist).toBeLessThan(10);
+        // (it ends on its mapped end, and its samples read the mapped line's own arcs)
+        expect(Math.hypot(r.x.at(-1) - pts.at(-1)[0], r.z.at(-1) - pts.at(-1)[1])).toBeLessThan(0.01);
+        expect(r.srcS[0]).toBeCloseTo(0, 5);
+        // (to its last step, as on any line)
+        expect(r.srcS.at(-1)).toBeGreaterThan(mapped - 4);
+        expect(r.srcS.at(-1)).toBeLessThanOrEqual(mapped + 1e-6);
+        for (let i = 1; i < r.srcS.length; i++) expect(r.srcS[i]).toBeGreaterThanOrEqual(r.srcS[i - 1]);
+    });
+
+    test('short links the rider took round a loop are held to their mapped length', () => {
+        // swissTLM3D's lines (metres from their first point) of a 9 m 4m Strasse at Andermatt, drawn 51.5 m long round a
+        // loop 22 m off the map, and of a 14 m 3m Strasse in the Haslital, drawn 46 m long
+        for (const pts of [
+            [[0,0],[-0.33,0.58],[-0.54,1.14],[-0.67,1.78],[-0.7,2.48],[-0.63,3.07],[-0.44,3.75],[-0.21,4.25],[0.18,4.83],[0.62,5.31],[1.09,5.68],[1.7,6.02],[2.27,6.22],[2.95,6.36],[3.57,6.37]],
+            [[0,0],[-0.08,-3.18],[-1.33,-5.73],[-3.03,-7.55],[-6.35,-8.27],[-8.66,-8]]
+        ]) {
+            const cum = polylineLengths(pts), mapped = cum[cum.length - 1];
+            const r = resampleEdge(pts);
+            expect(r.length).toBeLessThan(mapped * 1.2 + 5);
+            for (let i = 0; i < r.x.length; i++) expect(nearestOnPolyline(pts, cum, r.x[i], r.z[i]).dist).toBeLessThan(10);
+        }
+    });
+
     test('a bend gentler than R_MIN stays as mapped', () => {
         const pts = [];
         for (let i = 0; i <= 20; i++) { const a = (i * 8) / 60; pts.push([60 - 60 * Math.cos(a), 60 * Math.sin(a)]); }
@@ -337,6 +369,27 @@ describe('encode.mjs', () => {
         expect(manifest.dataHash).toMatch(/^[0-9a-f]{64}$/);
         expect(manifest.stationSpacingM).toBe(1000);
     });
+});
+
+// Every shipped folder lists the edges its import drew off the mapped line (import.mjs straysOf, manifest `strays`):
+// none may be a rider thrown off the line (drawn far longer than mapped, or more than STRAY_M off it with no rounded
+// bend to explain it), and a rounded hairpin's sag stays under 16 m. A folder imported before the list came has none
+// to read: UNLISTED names them, and may only shrink (each leaves it at its next import)
+const UNLISTED = ['world', 'worlds/airolo', 'worlds/gotthard', 'worlds/haslital'];
+
+describe('the shipped folders: no edge strays from the map', () => {
+    const folders = ['world', ...fs.readdirSync(path.join(REPO, 'worlds')).map(f => `worlds/${f}`)]
+        .filter(f => fs.existsSync(path.join(REPO, f, 'manifest.json')));
+    for (const folder of folders) {
+        test(`${folder}: every edge drawn off its mapped line is a rounded bend`, () => {
+            const manifest = JSON.parse(fs.readFileSync(path.join(REPO, folder, 'manifest.json'), 'utf8'));
+            if (!manifest.strays) { expect(UNLISTED).toContain(folder); return; }
+            expect(UNLISTED).not.toContain(folder);
+            if (manifest.strays.length) console.log(`${folder}: ${manifest.strays.length} edges off the map\n${manifest.strays.map(s => JSON.stringify(s)).join('\n')}`);
+            expect(manifest.strays.filter(s => !s.fillet)).toEqual([]);
+            for (const s of manifest.strays) expect(s.worstM).toBeLessThan(16);
+        });
+    }
 });
 
 describe('graph.mjs and junctions.mjs', () => {
