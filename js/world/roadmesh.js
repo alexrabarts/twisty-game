@@ -2808,6 +2808,32 @@ class RoadMesh {
         return RoadMesh.drain(RoadMesh.sideStructuresSteps(sides, groundAt, roof, footAt, guard, through));
     }
 
+    // A side tube segment's roof over its floor (rows `a`, `b` with their edges l and r): `roof`, or lower where another
+    // road passes over the tube, a deck's depth under that road's surface (at least 1 m), and under its verge
+    // (RoadSurface.VERGE_M past its edge, where the ground its works lay falls away: taken as falling a metre a metre).
+    // The road over it is read over the whole segment, every TUBE_ROOF_STEP_M along and across: read at the four
+    // corners alone, a road that crossed between two rows was not seen (leg 3 s 2 990: a footpath's underpass of 19 m
+    // in one segment under the ride's hairpin stood 6.5 m high, 2 m through the ride, and the ground inside the
+    // hairpin stood in it)
+    static get TUBE_ROOF_STEP_M() { return 1; }
+    static tubeRoof(a, b, roof, guard) {
+        if (!guard) return roof;
+        const D = RoadMesh.DECK_M, step = RoadMesh.TUBE_ROOF_STEP_M;
+        const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+        const along = Math.max(1, Math.ceil(Math.max(Math.hypot(b.l[0] - a.l[0], b.l[2] - a.l[2]), Math.hypot(b.r[0] - a.r[0], b.r[2] - a.r[2])) / step));
+        const across = Math.max(1, Math.ceil(Math.max(Math.hypot(a.r[0] - a.l[0], a.r[2] - a.l[2]), Math.hypot(b.r[0] - b.l[0], b.r[2] - b.l[2])) / step));
+        let low = roof;
+        for (let u = 0; u <= along; u++) {
+            const L = lerp(a.l, b.l, u / along), R = lerp(a.r, b.r, u / along);
+            for (let w = 0; w <= across; w++) {
+                const p = lerp(L, R, w / across);
+                const over = guard.ceiling(p[0], p[2], p[1], 1, RoadSurface.VERGE_M);
+                if (over !== null) low = Math.min(low, Math.max(1, over - D - p[1]));
+            }
+        }
+        return low;
+    }
+
     // The same in steps: SIDE_STRUCTURE_STEP segments at a time, a tube's segment and its portals each one, then the
     // parapets, the piers and each tube's lining (a long side road's structures took up to 16 ms in one)
     static get SIDE_STRUCTURE_STEP() { return 12; }
@@ -2888,18 +2914,13 @@ class RoadMesh {
             if ((a.bits & b.bits & 5) && inside(k) && inside(k + 1)) { run = null; continue; }
             if (a.bits & b.bits & 5) {
                 yield;
-                // The roof stays under any other road the tube passes beneath, by the deck's depth
-                const up = p => {
-                    const over = guard ? guard.ceiling(p[0], p[2], p[1]) : null;
-                    return [p[0], p[1] + (over === null ? roof : Math.max(1, Math.min(roof, over - D - p[1]))), p[2]];
-                };
                 // (its walls and roof are the lining's: TubeLining.run, after the loop)
                 const last = tubeRuns[tubeRuns.length - 1];
                 if (last && last[last.length - 1] === k - 1) last.push(k);
                 else tubeRuns.push([k]);
                 // (the land is cut to the tube's box: its lowest roof over the segment; its walls stand on the land, and
                 // where the run ends, a portal: RoadMesh.tubeWorks, sidePortal)
-                const low = Math.min(...[a.l, a.r, b.l, b.r].map(p => up(p)[1] - p[1]));
+                const low = RoadMesh.tubeRoof(a, b, roof, guard);
                 tubes.push({ la: a.l, ra: a.r, rb: b.r, lb: b.l, roof: low, profile: tubeStyle(k).profile });
                 RoadMesh.tubeWorks(out, { la: a.l, ra: a.r, lb: b.l, rb: b.r, roof: low }, groundAt);
                 // (in front of a portal the land is cut to the walls and roof too, and wing walls close its sides)
@@ -3292,10 +3313,15 @@ class Carriageways {
         // (WorldGround.onRetainingWall), and where its verge meets another leg's the physics reads the verge as ground
         const skip = own ? road => road >= 0 && own.has(road) : road => road === -1;
         // The lowest surface of another road over (x, z) more than `above` metres over y, or null: what a tube's roof
-        // must stay under
-        const ceiling = (x, z, y, above = 1) => {
+        // must stay under. With `reach`, a road whose carriageway ends within `reach` of the point counts too, its
+        // surface falling a metre for each metre out from its edge (its verge and the ground its works lay there)
+        const ceiling = (x, z, y, above = 1, reach = 0) => {
             let low = null;
-            this.each(x, z, 0, r => { if (r.depth >= 0 && !(skip && skip(r.road)) && r.y > y + above && (low === null || r.y < low)) low = r.y; });
+            this.each(x, z, reach, r => {
+                if (r.depth < -reach || (skip && skip(r.road)) || r.y <= y + above) return;
+                const top = r.y + Math.min(0, r.depth);
+                if (low === null || top < low) low = top;
+            });
             return low;
         };
         // `any`: how deep in any carriageway at all, the owner's own legs too

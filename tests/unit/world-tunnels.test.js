@@ -7,6 +7,8 @@
 //   floor   the ride's floor drawn out to the tube's walls
 //   mouth   no land over the road in front of a portal, between its walls
 //   face    land that stands over the roof behind a portal is fronted in the portal's plane
+//   cross   no road's carriageway (the ride's other leg too) in the open air across a tube's box, over its floor
+//   portal  no portal standing on a road: no carriageway in its frame over its floor and under its roof
 // The rules that hold these are the builders' own, for any world (.agent/system/world.md, "Land and the tunnels").
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import { loadGame } from '../helpers/load-game.js';
@@ -56,6 +58,25 @@ describe('the rule (TerrainMesh.tubeClip)', () => {
     });
 });
 
+describe('the rule (RoadMesh.tubeRoof): a side tube stays under a road that crosses over it between two rows', () => {
+    const { RoadMesh, RoadSurface } = game;
+    // A tube segment 20 m long along z, 4 m wide, its floor at 0; a road 5 m over it crosses along x at z 8.1 to
+    // 13.9, its verge falling away a metre a metre past its edge
+    const a = { l: [-2, 0, 0], r: [2, 0, 0] }, b = { l: [-2, 0, 20], r: [2, 0, 20] };
+    const guard = { ceiling: (x, z, y, above = 1, reach = 0) => { const out = Math.max(0, 8.1 - z, z - 13.9); return out <= reach && 5 > y + above ? 5 - out : null; } };
+
+    test('the roof is a deck\'s depth under the road over the middle of the segment, and under its verge', () => {
+        // (read at the rows alone, the road between them was not seen: the roof stood 6.5 m high, through the road)
+        expect(RoadMesh.tubeRoof(a, b, 6.5, guard)).toBeCloseTo(5 - RoadSurface.VERGE_M - RoadMesh.DECK_M, 6);
+    });
+
+    test('a segment no road crosses keeps its roof, and none is lower than a metre', () => {
+        expect(RoadMesh.tubeRoof(a, b, 6.5, { ceiling: () => null })).toBe(6.5);
+        expect(RoadMesh.tubeRoof(a, b, 6.5, { ceiling: () => 1.2 })).toBe(1);
+        expect(RoadMesh.tubeRoof(a, b, 6.5, null)).toBe(6.5);
+    });
+});
+
 const list = (items, kind, n = 8) => items.filter(r => r[kind] > 0).slice(0, n).map(r => JSON.stringify({ key: r.key, kind: r.kind, s: r.s, lengthM: r.lengthM, [kind]: r[kind], worst: r.worst[kind] })).join('\n');
 
 for (const stage of stagesFor()) describe(`the ${stage} stage: no land in a tube or across its portals`, () => {
@@ -75,7 +96,7 @@ for (const stage of stagesFor()) describe(`the ${stage} stage: no land in a tube
             tunnelWindow(own, env, store, p, { nearM: NEAR_M });
         }
         found = tunnelReport(store);
-        console.log(`tunnels (heap ${Math.round(process.memoryUsage().heapUsed / 1048576)} MB): ${found.runs} runs, ${found.portals} portals, ${found.places} places; ${found.inside} with land inside, ${found.floor} with no floor, ${found.mouth} with land in front of a mouth, ${found.face} with land unfronted across a portal\n${JSON.stringify(found.list.slice(0, 12).map(r => ({ key: r.key, kind: r.kind, lengthM: r.lengthM, inside: r.inside, floor: r.floor, mouth: r.mouth, face: r.face })))}`);
+        console.log(`tunnels (heap ${Math.round(process.memoryUsage().heapUsed / 1048576)} MB): ${found.runs} runs, ${found.portals} portals, ${found.places} places; ${found.inside} with land inside, ${found.floor} with no floor, ${found.mouth} with land in front of a mouth, ${found.face} with land unfronted across a portal, ${found.cross} with a road across the box, ${found.portal} with a road in a portal's frame\n${JSON.stringify(found.list.slice(0, 12).map(r => ({ key: r.key, kind: r.kind, s: r.s, x: r.x, z: r.z, lengthM: r.lengthM, inside: r.inside, floor: r.floor, mouth: r.mouth, face: r.face, cross: r.cross, portal: r.portal })))}`);
     }, 3600000);
     // Each stage's world is let go when its tests are done: every stage's env and readings held to the file's end ran
     // the worker out of its heap after four or five of the tour's stages
@@ -125,5 +146,13 @@ for (const stage of stagesFor()) describe(`the ${stage} stage: no land in a tube
 
     test('land over the roof behind a portal is fronted in the portal\'s plane', () => {
         if (found.face > TUNNEL_LIMITS.face) throw new Error(`${found.face} places with land unfronted across a portal:\n${list(found.list, 'face')}`);
+    });
+
+    test('no road crosses a tube in the open air: no carriageway in its box over its floor', () => {
+        if (found.cross > TUNNEL_LIMITS.cross) throw new Error(`${found.cross} places of a road's carriageway in a tube's box:\n${list(found.list, 'cross')}`);
+    });
+
+    test('no portal stands on a road: no carriageway in its frame over its floor and under its roof', () => {
+        if (found.portal > TUNNEL_LIMITS.portal) throw new Error(`${found.portal} places of a road's carriageway in a portal's frame:\n${list(found.list, 'portal')}`);
     });
 });

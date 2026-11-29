@@ -11,7 +11,7 @@
 //   node tools/terrain-check.mjs world-fall-shots --world tremola --gpu --out <dir> [--at s] [--speeds 6,14,28] [--moments 0.15,0.5,1.2]   (the rider's fall of each kind, beside him)
 //   node tools/terrain-check.mjs world-trees --world tremola --gpu [--views 300,1800] [--out <dir> --tag T]   (tree colour against the photos and the land round it)
 //   node tools/terrain-check.mjs world-floating --world tremola --gpu [--every 500] [--views 3600,7990] [--out <dir> --tag T]   (floating roads and land over the road, drawn)
-//   node tools/terrain-check.mjs world-tunnels --world gotthard-north --gpu [--every 200] [--out <dir> --tag T]   (no land in a tunnel's or gallery's box or across its portals; pictures of every portal)
+//   node tools/terrain-check.mjs world-tunnels --world gotthard-north --gpu [--every 200] [--out <dir> --tag T]   (no land in a tunnel's or gallery's box or across its portals, no road across a tube or in a portal's frame; pictures of every portal)
 //   node tools/terrain-check.mjs world-watertight --world tremola --gpu [--every 50] [--from S --to S] [--modes near,far] [--at s,s]   (no gap in the drawn land, no edge works foot over it)
 //   node tools/terrain-check.mjs world-seams --world gotthard-north --gpu [--every 250] [--modes near] [--turns 0,-60,60] [--at s,s] [--out <dir> --tag T]   (no tile edge drawn as a dark line, no line of a new tone where the tiles meet the far land, out to the horizon)
 //   node tools/terrain-check.mjs world-far-seams --world airolo-lookout --gpu [--every 100] [--modes near,far] [--turns 0,-60,60] [--at s,s [--at-only]] [--out <dir> --tag T]   (no sky seen through the land out to 40 km, no line of a new tone at a far grid's edge)
@@ -4370,7 +4370,8 @@ function junctionChecks(results, failures) {
 // world-tunnels: the land and the tubes of every tunnel and gallery, ride and side road, as drawn in the page
 // (tests/helpers/world-tunnels.js): the bike is put down every --every metres (200) along the stage and every tube near
 // it is read. It fails on land in a tube's box, a gap in the ride's floor out to the walls, land over the road in front
-// of a portal, or land over the roof behind a portal with nothing drawn to front it (TUNNEL_LIMITS). With --out, three
+// of a portal, land over the roof behind a portal with nothing drawn to front it, a road's carriageway in the open air
+// across a tube's box over its floor, or one in a portal's frame (TUNNEL_LIMITS). With --out, three
 // views of every portal it found are saved, the frame alone: from the road 28 m out, from 22 m out and 12 m to the side
 // and 9 m up, and from 14 m inside looking out (`<tag>-<road>-<x>_<z>-<view>.png`, with an index.json).
 //   node tools/terrain-check.mjs world-tunnels --world gotthard-north --gpu [--every 200] [--out <dir> --tag T] [--portals <index.json>] [--eyes s:lat:up:toS:toLat:toUp,...] [--from s --to s]
@@ -4490,7 +4491,7 @@ WORLD['world-tube-shots'] = async (page) => {
 function tunnelChecks(results, failures) {
     const found = results['world-tunnels'];
     if (!found) return;
-    const says = { inside: 'places with land inside a tube', floor: 'places of the ride\'s tube floor with nothing drawn', mouth: 'places with land over the road in front of a portal', face: 'places with land over the roof behind a portal unfronted in its plane' };
+    const says = { inside: 'places with land inside a tube', floor: 'places of the ride\'s tube floor with nothing drawn', mouth: 'places with land over the road in front of a portal', face: 'places with land over the roof behind a portal unfronted in its plane', cross: 'places of a road\'s carriageway in a tube\'s box over its floor', portal: 'places of a road\'s carriageway in a portal\'s frame over its floor' };
     for (const [kind, text] of Object.entries(says)) {
         if (found[kind] > TUNNEL_LIMITS[kind]) failures.push(`world-tunnels: ${found[kind]} ${text} (at most ${TUNNEL_LIMITS[kind]}): ${JSON.stringify(found.list.filter(r => r[kind] > 0).slice(0, 4).map(r => ({ key: r.key, [kind]: r[kind], worst: r.worst[kind] })))}`);
     }
