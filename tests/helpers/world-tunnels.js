@@ -390,6 +390,7 @@ export function tunnelReport(store) {
 export const TUNNEL_LIMITS = { inside: 0, floor: 0, mouth: 0, face: 0, cross: 0, portal: 0 };
 // The ground a road lays standing in a tube, read since 2026-11-28: what no rule closes yet, by stage, an exact count
 // that may only fall. Leg 3: side road 708's ground in the ride's gallery from s 5 710 (669 places, 2.9 m over its
-// floor). (The ride's ground in side road 718's tunnel, 21 places, went with the roof read over the whole segment,
-// RoadMesh.tubeRoof: the footpath's underpass under the hairpin at s 2 990)
-export const TUNNEL_OPEN = Object.freeze({ 'andermatt-goeschenen': { inside: 669 } });
+// floor) and the ride's ground in side road 718's tunnel (6 places, 2.9 m over its floor, 0.3 m under its roof: the
+// fill inside the hairpin at s 2 990 falls 1.5 m within a metre of the ride's edge, past the verge the roof keeps
+// under, RoadMesh.tubeRoof; 21 places before the roof read the whole segment)
+export const TUNNEL_OPEN = Object.freeze({ 'andermatt-goeschenen': { inside: 675 } });

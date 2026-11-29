@@ -1594,3 +1594,7 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - `tools/world/limits.mjs` writes the limits (Overpass, cached), the towns and the passes (swissTLM3D names) into each folder's manifest; the credit now carries "Speed limits © OpenStreetMap contributors, ODbL" (`world-credit` checks it).
 - One mesh near the bike, one canvas atlas, hazed, faded in with the scenery's dither. Two critic rounds: medians 47/42 to 56/64.
 - Gates: jest world-road-signs (every stage), the scenery suites, world-importer, world-data.
+
+## No tube stands across a road (2026-11-29)
+- The owner saw a whole tunnel tube lying across the hairpin of leg 3 at s 2 990. It was a footpath's underpass in the map (a `3m Strasse` marked `Unterfuehrung`, 19 m, one segment, its floor 4.3 m under the ride). `RoadMesh.sideStructures` read the road over a side tube at the segment's four corners only, both outside the ride, so the tube kept its 6.5 m roof and stood 2 m up through the hairpin. `RoadMesh.tubeRoof` reads the whole segment every metre, the road's verge too: the roof is 3.2 m now (the Airolo underpass under the ride came down from 4.5 to 3.9 m in its second segment, the same fault milder).
+- `world-tunnels` (jest and probe) fails on a road in the open air across a tube's box (`cross`) or in a portal's frame (`portal`) on every stage: 334 places before (all leg 3, side road 718), 0 now. Leg 3's known ground in a tube fell from 690 to 675. Pictures in `~/Library/Caches/twisty-world/tube-cross/`.

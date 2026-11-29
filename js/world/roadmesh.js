@@ -2809,12 +2809,10 @@ class RoadMesh {
     }
 
     // A side tube segment's roof over its floor (rows `a`, `b` with their edges l and r): `roof`, or lower where another
-    // road passes over the tube, a deck's depth under that road's surface (at least 1 m), and under its verge
-    // (RoadSurface.VERGE_M past its edge, where the ground its works lay falls away: taken as falling a metre a metre).
-    // The road over it is read over the whole segment, every TUBE_ROOF_STEP_M along and across: read at the four
-    // corners alone, a road that crossed between two rows was not seen (leg 3 s 2 990: a footpath's underpass of 19 m
-    // in one segment under the ride's hairpin stood 6.5 m high, 2 m through the ride, and the ground inside the
-    // hairpin stood in it)
+    // road passes over the tube, a deck's depth under that road's surface and its verge (RoadSurface.VERGE_M past its
+    // edge), at least 1 m. The road over it is read over the whole segment, every TUBE_ROOF_STEP_M along and across:
+    // read at the four corners alone, a road that crossed between two rows was not seen (leg 3 s 2 990: a footpath's
+    // underpass of 19 m in one segment under the ride's hairpin stood 6.5 m high, 2 m through the ride)
     static get TUBE_ROOF_STEP_M() { return 1; }
     static tubeRoof(a, b, roof, guard) {
         if (!guard) return roof;
@@ -3313,14 +3311,13 @@ class Carriageways {
         // (WorldGround.onRetainingWall), and where its verge meets another leg's the physics reads the verge as ground
         const skip = own ? road => road >= 0 && own.has(road) : road => road === -1;
         // The lowest surface of another road over (x, z) more than `above` metres over y, or null: what a tube's roof
-        // must stay under. With `reach`, a road whose carriageway ends within `reach` of the point counts too, its
-        // surface falling a metre for each metre out from its edge (its verge and the ground its works lay there)
+        // must stay under. With `reach`, a road whose carriageway ends within `reach` of the point counts too (its
+        // verge, drawn at its surface)
         const ceiling = (x, z, y, above = 1, reach = 0) => {
             let low = null;
             this.each(x, z, reach, r => {
                 if (r.depth < -reach || (skip && skip(r.road)) || r.y <= y + above) return;
-                const top = r.y + Math.min(0, r.depth);
-                if (low === null || top < low) low = top;
+                if (low === null || r.y < low) low = r.y;
             });
             return low;
         };

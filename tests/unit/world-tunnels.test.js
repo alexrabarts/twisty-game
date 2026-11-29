@@ -60,14 +60,19 @@ describe('the rule (TerrainMesh.tubeClip)', () => {
 
 describe('the rule (RoadMesh.tubeRoof): a side tube stays under a road that crosses over it between two rows', () => {
     const { RoadMesh, RoadSurface } = game;
-    // A tube segment 20 m long along z, 4 m wide, its floor at 0; a road 5 m over it crosses along x at z 8.1 to
-    // 13.9, its verge falling away a metre a metre past its edge
+    // A tube segment 20 m long along z, 4 m wide, its floor at 0; a road 5 m over it, its carriageway across along x
+    // from z0 to z1 (Carriageways.guard ceiling: a road within `reach` of its edge counts by its verge)
     const a = { l: [-2, 0, 0], r: [2, 0, 0] }, b = { l: [-2, 0, 20], r: [2, 0, 20] };
-    const guard = { ceiling: (x, z, y, above = 1, reach = 0) => { const out = Math.max(0, 8.1 - z, z - 13.9); return out <= reach && 5 > y + above ? 5 - out : null; } };
+    const road = (z0, z1) => ({ ceiling: (x, z, y, above = 1, reach = 0) => (Math.max(0, z0 - z, z - z1) <= reach && 5 > y + above ? 5 : null) });
 
-    test('the roof is a deck\'s depth under the road over the middle of the segment, and under its verge', () => {
+    test('the roof is a deck\'s depth under a road over the middle of the segment', () => {
         // (read at the rows alone, the road between them was not seen: the roof stood 6.5 m high, through the road)
-        expect(RoadMesh.tubeRoof(a, b, 6.5, guard)).toBeCloseTo(5 - RoadSurface.VERGE_M - RoadMesh.DECK_M, 6);
+        expect(RoadMesh.tubeRoof(a, b, 6.5, road(8.1, 13.9))).toBeCloseTo(5 - RoadMesh.DECK_M, 6);
+    });
+
+    test('a road whose verge reaches over the segment counts, one farther off does not', () => {
+        expect(RoadMesh.tubeRoof(a, b, 6.5, road(20 + RoadSurface.VERGE_M - 0.1, 40))).toBeCloseTo(5 - RoadMesh.DECK_M, 6);
+        expect(RoadMesh.tubeRoof(a, b, 6.5, road(20 + RoadSurface.VERGE_M + 0.1, 40))).toBe(6.5);
     });
 
     test('a segment no road crosses keeps its roof, and none is lower than a metre', () => {
