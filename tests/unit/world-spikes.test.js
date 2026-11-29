@@ -309,7 +309,7 @@ const TOUR_LIMITS = {
 // A count that rises fails, and a count that falls fails until the table is brought down to it. Every other kind of
 // fault on these legs is held at the Tremola's limits
 const KNOWN = {
-    'andermatt-goeschenen': { beside: 100, setback: 130 },
+    'andermatt-goeschenen': { beside: 99, setback: 128 },
     'goeschenen-susten': { beside: 149, setback: 1479 },
     'susten-gadmen': { beside: 333, setback: 1082 },
     // worlds/haslital (legs 6 to 8, 2026-11-27): each kind over the Tremola's limits, as an exact count

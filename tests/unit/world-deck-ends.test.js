@@ -27,7 +27,7 @@ const OPEN_KNOWN = {
 
 const KNOWN = {
     'gotthard-north': 1, 'lookout-andermatt': 1, tremola: 2, 'airolo-lookout': 1,
-    'andermatt-goeschenen': 3, 'goeschenen-susten': 3, 'susten-gadmen': 3,
+    'andermatt-goeschenen': 0, 'goeschenen-susten': 0, 'susten-gadmen': 0,
     'gadmen-innertkirchen': 3, 'innertkirchen-guttannen': 3, 'guttannen-grimsel': 3
 };
 
