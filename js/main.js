@@ -438,6 +438,11 @@ class Game {
         this.beginTunedRide();
         this.selectedCharacter = this.tourSystem.getSelectedCharacter ? this.tourSystem.getSelectedCharacter() : null;
         this.environment = environment;
+        // The old forts at the top of leg 3's hidden track (js/world/forts.js): loaded with the stage, placed when the land is in
+        this.forts = null;
+        if (typeof WorldForts !== 'undefined' && typeof SceneAssets !== 'undefined') {
+            WorldForts.load(environment, SceneAssets.loadModel).then(forts => { if (this.environment === environment) this.forts = forts; });
+        }
         this.environment.onMeshBuilt = root => {
             this.graphics.fixColorSpaces(root);
             this.thinTrees(root);
@@ -3306,6 +3311,8 @@ class Game {
             // (round the drone while it is out: its camera may be on it, 300 m away)
             const drone = this.drone;
             this.environment.update(drone ? drone.streamAt : this.vehicle.position, drone ? drone.streamS() : this.worldStreamS(), this.worldGuideState(rawDeltaTime), Game.SECTION_BUDGET_MS, simulatedThisFrame);
+            // (the old forts at the top of leg 3's hidden track, js/world/forts.js)
+            if (this.forts) this.forts.update(drone ? drone.streamAt : this.vehicle.position);
             this.updateTubeAdaptation(simulatedThisFrame);
             this.watchLand();
             // (watchLand can end the ride a task later; the world is still here this frame)
