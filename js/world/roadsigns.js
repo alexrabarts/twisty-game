@@ -1,0 +1,713 @@
+// RoadSigns: the road signs of a world, placed by rule from its data, in the Swiss shapes and colours of the public
+// signal designs (the signalisation ordinance's figures). Nothing is placed by hand and nothing names a place the data
+// does not name.
+//
+//   curve     a red-bordered warning triangle with a bend (one bend) or a double bend (a series), before the bends of
+//             the ride: a hairpin (WorldRoute.hairpins) or a bend sharper than bendRadiusM. One sign for a series of
+//             bends less than seriesGapM apart, approachM before its first bend in the way the traffic runs
+//   giveway   the inverted red-bordered triangle, on each paved side road where it meets the ride, on the right of the
+//             traffic that comes out of it, clear of the ride's band and of the side road's own (so not in its mouth)
+//   town      the blue place-name board (white name; a red bar across it where the town ends) at each end of a town
+//             (manifest.towns, tools/world/limits.mjs: a settlement's area of swissTLM3D at the urban limit)
+//   limit     the white disc with a red ring and the limit, where OpenStreetMap's limit changes along the ride
+//             (manifest.limits); none where a town's board already says it (in at 50, out at 80)
+//   tunnel    the blue tunnel board, before each tunnel's portal and each long gallery's
+//   pass      a white board with the pass's name and height (manifest.passes, swissTLM3D's pass points), at the summit
+// Every sign stands for one way of the traffic, on its right, and faces it: both ways of every road, so a stage
+// ridden either way has its signs (WorldData.useStage turns the data round).
+//
+// Where: the plan (RoadSigns.plan) is made once, from the route and the data, with no ground. A sign stands on the
+// drawn ground at its own place (Scenery.footY), and only where nothing else is there: off every road's band, out of
+// every side road's mouth, off a bridge, a tunnel or a gallery, not in a stopping place or a roadworks site, not at a
+// wall or a drop, and within ROADSIDE_STEP_M of the road's height. Where its place fails it slides back along the way
+// its traffic comes (slideM); where no place passes it is left out. Its place is read when its tile is here
+// (RoadSigns.resolve) and kept.
+//
+// Drawn: the signs within reachM of the bike, one mesh for all of them (one draw call): each a post of PlaceMesh.ROUND
+// sides and a plate with its face from one canvas atlas (no text in the geometry), its back the grey of the metal. The
+// mesh takes the haze (LandShade.haze), and each sign comes in and goes out of view with the scenery's screen-door
+// fade (Scenery.fadeOf, slotFade), so none pops in. A sign stops no bike, as a marker stone does not.
+class RoadSigns {
+    static get RULE() {
+        return {
+            reachM: 450, rankM: 12,
+            // How far before the thing it warns of a sign stands, in the way its traffic comes
+            approachM: { curve: 70, tunnel: 60, town: 0, limit: 0, pass: 25 },
+            // How far a sign may slide back along its traffic's way to find a place (a pass's board: to the summit's
+            // car park's far side)
+            slideM: { curve: 40, tunnel: 40, town: 80, limit: 80, pass: 120 }, slideStepM: 4,
+            // and a warning that found no place behind may come forward to this far short of what it warns of
+            nearM: 25,
+            bendRadiusM: 45, bendTurn: 50 * Math.PI / 180, bendSpanM: 30, seriesGapM: 150,
+            // Two signs of one way stand at least this far apart along the road
+            spacingM: 18,
+            // No sign this near the ride's ends (a stage's start and finish are in a stop's car park)
+            endsM: 60,
+            tunnelMinM: 40, galleryMinM: 100, tubeJoinM: 60,
+            // A change of limit this near a town's edge is the town board's to tell, where it is the Swiss default
+            townDefault: 50, ruralDefault: 80, townLimitM: 90,
+            sideClasses: ['4m Strasse', '6m Strasse', '8m Strasse'], sideMinM: 20,
+            // A give-way sign keeps this clear of the ride's band, and looks for its place this far along its road
+            giveWayClearM: 1.5, giveWayReachM: 30,
+            // The plate's near edge past the verge, the plate's lower edge over the ground, the margin of every band
+            outM: 0.35, liftM: 1.5, clearM: 0.2, mouthM: 8, worksM: 5,
+            // The plate turned this far (radians) from square to the road, toward it
+            turnIn: 0.08
+        };
+    }
+
+    // The plate of each kind: its shape and its size in metres (the Swiss large sizes, for a main road outside a town:
+    // at the normal sizes a sign was a speck from the chase camera)
+    static get PLATES() {
+        return {
+            curve: { shape: 'triangle', w: 1.2, h: 1.04 },
+            giveway: { shape: 'triangle-down', w: 1.2, h: 1.04 },
+            limit: { shape: 'disc', w: 0.86, h: 0.86 },
+            tunnel: { shape: 'square', w: 0.86, h: 0.86 },
+            town: { shape: 'rect', w: 1.8, h: 0.6 },
+            pass: { shape: 'rect', w: 1.9, h: 0.75 }
+        };
+    }
+
+    // The colours of the faces and the metal: the signal designs' red, blue, white and black, and galvanised steel
+    static get COLORS() {
+        return { red: '#c1121c', blue: '#1b4f9c', white: '#f4f4f2', black: '#141414', metal: [0.52, 0.52, 0.51], back: [0.42, 0.42, 0.42] };
+    }
+
+    // The order a sign takes a place in when two of one way would stand nearer than spacingM: the first keeps it
+    static get PRIORITY() { return ['town', 'limit', 'giveway', 'pass', 'tunnel', 'curve']; }
+
+    // The face's width over its height in the atlas, as cells of ATLAS.cell
+    static get ATLAS() { return { size: 1536, cell: 192, pad: 6 }; }
+
+    // The bends of the route that a curve sign warns of: [{s0, s1, sign, hairpin}] in ride order. A bend is where the
+    // road turns more than bendSpanM / bendRadiusM inside bendSpanM; runs of it less than 10 m apart are one bend, and
+    // a bend that turns less than bendTurn in all is none. `sign` is its way for the ride's direction (positive toward
+    // +lateral: a left bend), `hairpin` whether a hairpin of WorldRoute.hairpins is in it
+    static bends(route, flip = false) {
+        const R = RoadSigns.RULE, L = route.length, half = R.bendSpanM / 2, sharp = R.bendSpanM / R.bendRadiusM;
+        const runs = [];
+        // (read on a grid of the ride's own run, so a stage ridden against it finds the same bends: `flip`)
+        const grid = [];
+        for (let g = half; g <= L - half; g += 5) grid.push(flip ? L - g : g);
+        grid.sort((p, q) => p - q);
+        for (const s of grid) {
+            const turn = route.headingChange(s - half, s + half);
+            if (Math.abs(turn) < sharp) continue;
+            const sign = Math.sign(turn), last = runs[runs.length - 1];
+            if (last && last.sign === sign && s - last.s1 <= 10) last.s1 = s;
+            else runs.push({ s0: s, s1: s, sign });
+        }
+        const pins = typeof route.hairpins === 'function' ? route.hairpins() : [];
+        return runs.filter(b => Math.abs(route.headingChange(Math.max(0, b.s0 - half), Math.min(L, b.s1 + half))) >= R.bendTurn || pins.some(h => h.apex >= b.s0 - half && h.apex <= b.s1 + half))
+            .map(b => ({ s0: Math.max(0, b.s0 - half), s1: Math.min(L, b.s1 + half), sign: b.sign, hairpin: pins.some(h => h.apex >= b.s0 - half && h.apex <= b.s1 + half) }));
+    }
+
+    // Every sign of the world, with no ground: [{key, kind, face, dir, s, side, warns}] for a sign by the ride (`s` its
+    // place before any slide, `dir` +1 for the traffic that runs the ride's way, -1 for the other, `side` its lateral
+    // side: the right of its traffic), and [{key, kind: 'giveway', face, edgeId, node, toward}] for a side road's.
+    // `warns` is the span a curve or tunnel sign warns of. `data` gives manifest (limits, towns, passes, structures),
+    // junctions, edges and nodes
+    static plan(route, data) {
+        const R = RoadSigns.RULE, L = route.length, manifest = data.manifest || {};
+        const out = [];
+        const add = (kind, face, dir, s, extra = {}) => {
+            if (!(s >= R.endsM && s <= L - R.endsM) && kind !== 'pass') return;
+            out.push({ key: `${kind}:${dir}:${Math.round(s)}:${face}`, kind, face, dir, s: Math.max(1, Math.min(L - 1, s)), side: -dir, ...extra });
+        };
+        const towns = manifest.towns || [];
+        const inTown = s => towns.some(t => s >= t.s0 && s <= t.s1);
+
+        // The bends, grouped into series for each way of the traffic
+        const bends = RoadSigns.bends(route, !!(data.stage && data.stage.dir === -1));
+        for (const dir of [1, -1]) {
+            const list = dir === 1 ? bends : bends.slice().reverse();
+            let group = null;
+            const close = () => {
+                if (!group) return;
+                const first = group[0], at = dir === 1 ? first.s0 - R.approachM.curve : first.s1 + R.approachM.curve;
+                const way = first.sign * dir > 0 ? 'left' : 'right';
+                const span = dir === 1 ? { s0: first.s0, s1: group[group.length - 1].s1 } : { s0: group[group.length - 1].s0, s1: first.s1 };
+                if (!inTown(at)) add('curve', `${group.length > 1 ? 'double' : 'curve'}-${way}`, dir, at, { warns: { ...span, hairpin: group.some(b => b.hairpin) } });
+                group = null;
+            };
+            for (const b of list) {
+                const gap = group ? (dir === 1 ? b.s0 - group[group.length - 1].s1 : group[group.length - 1].s0 - b.s1) : Infinity;
+                if (gap > R.seriesGapM) close();
+                (group || (group = [])).push(b);
+            }
+            close();
+        }
+
+        // The tunnels and the long galleries: runs of tube less than tubeJoinM apart are one
+        const tubes = [];
+        for (const st of (manifest.structures || []).filter(st => st.kind === 'tunnel' || st.kind === 'gallery').sort((a, b) => a.s0 - b.s0)) {
+            const last = tubes[tubes.length - 1];
+            if (last && st.s0 - last.s1 < R.tubeJoinM) { last.s1 = Math.max(last.s1, st.s1); last.long = last.long || RoadSigns.longTube(st); }
+            else tubes.push({ s0: st.s0, s1: st.s1, long: RoadSigns.longTube(st) });
+        }
+        for (const t of tubes) {
+            if (!t.long) continue;
+            add('tunnel', 'tunnel', 1, t.s0 - R.approachM.tunnel, { warns: { s0: t.s0, s1: t.s1 } });
+            add('tunnel', 'tunnel', -1, t.s1 + R.approachM.tunnel, { warns: { s0: t.s0, s1: t.s1 } });
+        }
+
+        // The towns' boards: in where the traffic comes into the town, out where it leaves
+        for (const t of towns) {
+            add('town', `town-in:${t.name}`, 1, t.s0);
+            add('town', `town-out:${t.name}`, 1, t.s1);
+            add('town', `town-in:${t.name}`, -1, t.s1);
+            add('town', `town-out:${t.name}`, -1, t.s0);
+        }
+
+        // The limits where they change, but where a town's board says the Swiss default
+        const runs = (manifest.limits && manifest.limits.ride) || [];
+        for (let i = 1; i < runs.length; i++) {
+            const s = runs[i][0];
+            for (const dir of [1, -1]) {
+                const now = dir === 1 ? runs[i][2] : runs[i - 1][2];
+                const entering = towns.some(t => Math.abs((dir === 1 ? t.s0 : t.s1) - s) <= R.townLimitM);
+                const leaving = towns.some(t => Math.abs((dir === 1 ? t.s1 : t.s0) - s) <= R.townLimitM);
+                if ((entering && now === R.townDefault) || (leaving && now === R.ruralDefault)) continue;
+                add('limit', `limit-${now}`, dir, s);
+            }
+        }
+
+        // The passes' boards at the summit, before it in each way
+        for (const p of manifest.passes || []) {
+            const face = `pass:${p.name}:${p.heightM}`;
+            add('pass', face, 1, Math.max(R.approachM.pass, p.s - R.approachM.pass));
+            add('pass', face, -1, Math.min(L - R.approachM.pass, p.s + R.approachM.pass));
+        }
+
+        // Two signs of one way nearer than spacingM: the one of lower priority moves back along its traffic's way
+        const rank = k => RoadSigns.PRIORITY.indexOf(k);
+        for (const dir of [1, -1]) {
+            // (in the order its traffic meets them, so a stage ridden either way keeps the same ones)
+            const mine = out.filter(q => q.dir === dir).sort((a, b) => rank(a.kind) - rank(b.kind) || dir * (a.s - b.s));
+            const kept = [];
+            for (const q of mine) {
+                for (let guard = 0; guard < 20 && kept.some(k => Math.abs(k.s - q.s) < R.spacingM); guard++) q.s -= dir * R.spacingM / 2;
+                kept.push(q);
+            }
+        }
+
+        // The give-way signs: each paved side road at each junction node of the ride
+        const seen = new Set();
+        for (const j of data.junctions || []) {
+            for (const e of data.edges || []) {
+                if (e.onRide || (e.a !== j.node && e.b !== j.node) || !R.sideClasses.includes(e.cls) || e.length < R.sideMinM) continue;
+                const key = `giveway:${e.id}:${j.node}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                out.push({ key, kind: 'giveway', face: 'giveway', edgeId: e.id, node: j.node, toward: e.b === j.node ? 1 : -1 });
+            }
+        }
+        return out;
+    }
+
+    static longTube(st) {
+        const R = RoadSigns.RULE;
+        return st.s1 - st.s0 >= (st.kind === 'tunnel' ? R.tunnelMinM : R.galleryMinM);
+    }
+
+    // `env` a WorldEnvironment (or what the tests give: route, data, ground, scenery, roadworks)
+    constructor(env) {
+        this.env = env;
+        this.route = env.route;
+        this.signs = RoadSigns.plan(env.route, env.data);
+        this.group = typeof THREE !== 'undefined' ? new THREE.Group() : null;
+        if (this.group) this.group.name = 'world-road-signs';
+        this.mesh = null;
+        this.drawn = [];
+        this.triangles = 0;
+        this.atBike = null;
+        this.scratch = {};
+        this.shut = ((env.roadworks && env.roadworks.sites) || []).map(site => ({ s0: site.s0, s1: site.s1 }));
+        // Where each ride sign is, roughly, before its place is read: the way to tell which are near the bike
+        for (const q of this.signs) {
+            if (q.kind === 'giveway') {
+                const nodes = env.data.nodes;
+                q.near = { x: nodes.x[q.node], z: nodes.z[q.node] };
+            } else {
+                const p = this.route.sample(q.s, this.scratch);
+                q.near = { x: p.x, z: p.z };
+            }
+        }
+    }
+
+    // How many signs of each kind the plan has
+    counts() {
+        const out = {};
+        for (const q of this.signs) out[q.kind] = (out[q.kind] || 0) + 1;
+        return out;
+    }
+
+    // The place of a sign: {x, y, z, heading (the way its face looks), s} or null where it has none; undefined while
+    // the ground under its first try is not here. Read once and kept
+    resolve(q) {
+        if (q.place !== undefined) return q.place;
+        const got = q.kind === 'giveway' ? this.sidePlace(q) : this.ridePlace(q);
+        if (got !== undefined) q.place = got;
+        return got;
+    }
+
+    // A ride sign's place: at its s, else slid back along the way its traffic comes, slideStepM at a time
+    ridePlace(q) {
+        const R = RoadSigns.RULE, plate = RoadSigns.PLATES[q.kind];
+        const others = this.signs.filter(o => o !== q && o.dir === q.dir && o.kind !== 'giveway');
+        // Back along its traffic's way first; a warning may then come forward, to `nearM` short of what it warns of
+        const tries = [];
+        for (let k = 0; k * R.slideStepM <= R.slideM[q.kind]; k++) tries.push(k);
+        const ahead = q.warns ? Math.floor(((q.dir === 1 ? q.warns.s0 - q.s : q.s - q.warns.s1) - R.nearM) / R.slideStepM) : 0;
+        for (let k = 1; k <= ahead; k++) tries.push(-k);
+        for (const k of tries) {
+            const s = q.s - q.dir * k * R.slideStepM;
+            if (s < 1 || s > this.route.length - 1) return null;
+            // (not where another sign of its way was planned)
+            if (k !== 0 && others.some(o => Math.abs(o.s - s) < R.spacingM / 2)) continue;
+            const got = this.rideSpot(s, q.side, plate);
+            if (got === undefined && k === 0) return undefined;
+            if (got) {
+                // Its face looks back along its traffic's way, turned a little toward the road (so its edge shows)
+                got.heading = got.roadHeading + (q.dir === 1 ? Math.PI : 0) - R.turnIn;
+                got.s = s;
+                return got;
+            }
+        }
+        return null;
+    }
+
+    // Whether a plate of `plate` may stand beside the ride at s on `side`: {x, y, z, roadHeading} or null; undefined
+    // where its ground is not here yet
+    rideSpot(s, side, plate) {
+        const R = RoadSigns.RULE, env = this.env, ground = env.ground, scenery = env.scenery, roads = scenery.roads, route = this.route, points = route.points;
+        if (!roads) return null;
+        for (const span of this.shut) if (s >= span.s0 - R.worksM && s <= span.s1 + R.worksM) return null;
+        const i = Math.min(points.length - 2, route.indexAt(s));
+        const loc = { lateral: side, t: 0 };
+        for (let j = Math.max(0, i - 1); j <= Math.min(points.length - 1, i + 2); j++) {
+            const q = points[j];
+            if (q.flags && (q.flags.bridge || q.flags.tunnel || q.flags.gallery)) return null;
+            if (q[side > 0 ? 'safeP' : 'safeN']) return null;
+            loc.index = j;
+            loc.flags = q.flags;
+            if (typeof ground.bridgeOrDrop === 'function' && ground.bridgeOrDrop(loc, q.width / 2)) return null;
+        }
+        const p = route.sample(s, this.scratch);
+        const cos = Math.cos(p.heading), sin = Math.sin(p.heading);
+        const edge = p.width / 2 + RoadClearance.verge();
+        const o = side * (edge + R.outM + plate.w / 2);
+        const x = p.x + o * cos, z = p.z - o * sin;
+        if (ground.tileHeight(x, z) === null || !this.sidesHere(x, z)) return undefined;
+        // Off every band, the plate's ends too, and by its own strand of the ride
+        const near = {};
+        if (roads.clearance(x, z, plate.w / 2 + R.clearM + 1, null, false, near) < plate.w / 2 + R.clearM) return null;
+        if (!near.segment || near.segment.edgeId !== null || near.segment.place || Math.abs(near.segment.index - i) > 6) return null;
+        if (roads.clearanceOfSides(x, z, R.mouthM) < R.mouthM) return null;
+        const y = scenery.footY(x, z, i, Scenery.ROADSIDE_STEP_M);
+        if (y === null) return null;
+        if (typeof scenery.houseAt === 'function' && scenery.houseAt(x, z, plate.w / 2 + 0.3)) return null;
+        return { x, y, z, roadHeading: p.heading };
+    }
+
+    // Whether every side road that could reach a sign at (x, z) is here (its chunk resident): a mouth or a band not yet
+    // known is not clear of it. Read again as the bike comes nearer
+    // (and every chunk of each side road that has a sample there: RoadClearance knows a side road once all of it is
+    // here). The missing chunks are asked for
+    sidesHere(x, z) {
+        const data = this.env.data;
+        if (!data.chunksNear || !data.chunks || !data.edges) return true;
+        const near = data.chunksNear(x, z, RoadSigns.RULE.mouthM + 30);
+        if (!near.length) return true;
+        const lo = Math.min(...near), hi = Math.max(...near), missing = new Set();
+        for (const edge of data.edges) {
+            if (edge.onRide) continue;
+            const c0 = data.chunkOf(edge.first), c1 = data.chunkOf(edge.first + edge.count - 1);
+            if (c1 < lo || c0 > hi || !near.some(k => k >= c0 && k <= c1)) continue;
+            for (let k = c0; k <= c1; k++) if (!data.chunks.has(k)) missing.add(k);
+        }
+        if (!missing.size) return true;
+        data.ensureChunks([...missing]).catch(error => console.warn(`road signs: side chunks: ${error.message}`));
+        return false;
+    }
+
+    // A give-way sign's place: along its side road from the junction outward, on the right of the traffic that comes to
+    // the ride, where the plate keeps clear of every band and giveWayClearM clear of the ride's
+    sidePlace(q) {
+        const R = RoadSigns.RULE, env = this.env, data = env.data, scenery = env.scenery, roads = scenery.roads, plate = RoadSigns.PLATES.giveway;
+        const e = data.edgeSamples(q.edgeId);
+        if (!e || !roads) return undefined;
+        const n = e.x.length;
+        // From the node out along the edge: the node is its end b (toward +1) or its start a
+        const order = Array.from({ length: n }, (_, k) => (q.toward === 1 ? n - 1 - k : k));
+        // The right of the traffic coming to the node: it runs the edge's way when the node is b
+        const side = q.toward === 1 ? -1 : 1;
+        let run = 0;
+        for (let k = 1; k < n; k++) {
+            const i = order[k], h = order[k - 1];
+            run += Math.hypot(e.x[i] - e.x[h], e.z[i] - e.z[h]);
+            if (run > R.giveWayReachM + 15) return null;
+            const cos = Math.cos(e.heading[i]), sin = Math.sin(e.heading[i]);
+            const o = side * (e.width[i] / 2 + RoadClearance.verge() + R.outM + plate.w / 2);
+            const x = e.x[i] + o * cos, z = e.z[i] - o * sin;
+            if (env.ground.tileHeight(x, z) === null || !this.sidesHere(x, z)) return undefined;
+            if (roads.clearance(x, z, plate.w / 2 + R.clearM + 1) < plate.w / 2 + R.clearM) continue;
+            // (not in the ride's mouth: the whole plate keeps giveWayClearM off the ride)
+            if (roads.clearance(x, z, plate.w / 2 + R.giveWayClearM + 1, () => true) < plate.w / 2 + R.giveWayClearM) continue;
+            const y = scenery.footY(x, z, null, Infinity);
+            if (y === null || Math.abs(y - e.y[i]) > Scenery.ROADSIDE_STEP_M) continue;
+            if (typeof scenery.houseAt === 'function' && scenery.houseAt(x, z, plate.w / 2 + 0.3)) continue;
+            // Its face looks along the side road away from the ride, at the traffic that comes
+            return { x, y, z, heading: e.heading[i] + (q.toward === 1 ? Math.PI : 0), s: null };
+        }
+        return null;
+    }
+
+    // The signs drawn now: those placed within reachM of the bike. Chosen again every rankM the bike moves; a sign that
+    // comes or goes in view fades (Scenery.fadeOf)
+    update(position, force = false) {
+        if (!position || !this.group) return;
+        const R = RoadSigns.RULE, scenery = this.env.scenery;
+        const ended = this.drawn.some(d => d.going && !(d.st.amount > 0 && d.st.dir < 0));
+        if (!force && !ended && this.atBike && Math.hypot(position.x - this.atBike.x, position.z - this.atBike.z) < R.rankM) return;
+        this.atBike = { x: position.x, z: position.z };
+        const chosen = [];
+        for (const q of this.signs) {
+            if (Math.hypot(q.near.x - position.x, q.near.z - position.z) > R.reachM + 60) continue;
+            const place = this.resolve(q);
+            if (!place || Math.hypot(place.x - position.x, place.z - position.z) > R.reachM) continue;
+            chosen.push(q);
+        }
+        const keys = new Set(chosen.map(q => q.key));
+        const next = [];
+        for (const q of chosen) {
+            const st = scenery.fadeOf(`sign:${q.key}`, 'sign');
+            scenery.fadeTo(st, 'sign', scenery.inView(q.place.x, q.place.y + 2, q.place.z, 1));
+            next.push({ q, st, going: false });
+        }
+        // What was drawn and is no longer chosen fades out in view, and goes at once out of it
+        for (const d of this.drawn) {
+            if (keys.has(d.q.key)) continue;
+            if (scenery.fadeOut(d.st, scenery.inView(d.q.place.x, d.q.place.y + 2, d.q.place.z, 1))) next.push({ ...d, going: true });
+        }
+        const same = next.length === this.drawn.length && next.every((d, k) => this.drawn[k].q === d.q && this.drawn[k].going === d.going);
+        this.drawn = next;
+        if (!same || !this.mesh) this.build();
+    }
+
+    // The one mesh of the signs drawn, its fades written
+    build() {
+        if (this.mesh) {
+            this.group.remove(this.mesh);
+            this.mesh.geometry.dispose();
+            this.mesh = null;
+        }
+        this.triangles = 0;
+        if (!this.drawn.length) return;
+        const out = { positions: [], uvs: [], colors: [] };
+        const runs = [];
+        for (const d of this.drawn) {
+            const first = out.positions.length / 3;
+            RoadSigns.signGeometry(out, d.q, d.q.place, this.atlas());
+            runs.push({ st: d.st, first, count: out.positions.length / 3 - first });
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(out.positions, 3));
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(out.uvs, 2));
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(out.colors, 3));
+        geometry.setAttribute('fadeCut', new THREE.Float32BufferAttribute(new Float32Array(out.positions.length / 3), 1));
+        geometry.computeVertexNormals();
+        geometry.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geometry, RoadSigns.material(this.atlas()));
+        mesh.customDepthMaterial = Scenery.fadeDepth(mesh.material);
+        mesh.name = 'road-signs';
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        Object.assign(mesh.userData, { world: 'scenery', skipCulling: true, signs: this.drawn.map(d => d.q.key) });
+        const scenery = this.env.scenery;
+        for (const r of runs) {
+            r.st.slots.length = 0;
+            scenery.slotFade(r.st, geometry.attributes.fadeCut, r.first, 1, r.count, false);
+        }
+        this.mesh = mesh;
+        this.triangles = out.positions.length / 9;
+        this.group.add(mesh);
+        if (this.env.onMeshBuilt) this.env.onMeshBuilt(mesh);
+    }
+
+    // The atlas of every face the plan uses: a canvas texture, or null where there is no canvas (node)
+    atlas() {
+        if (this.atlasMade) return this.atlasMade;
+        const faces = [...new Set(this.signs.map(q => q.face))].sort();
+        this.atlasMade = RoadSigns.makeAtlas(faces);
+        return this.atlasMade;
+    }
+
+    // {texture, cells: Map(face -> {u0, v0, u1, v1})}; the cells are laid in rows, a rectangular face four cells wide
+    static makeAtlas(faces) {
+        const A = RoadSigns.ATLAS, per = A.size / A.cell;
+        const cells = new Map();
+        let col = 0, row = 0;
+        const place = (face, wide) => {
+            if (col + wide > per) { col = 0; row++; }
+            if (row >= per) return null;
+            const box = { x: col * A.cell, y: row * A.cell, w: wide * A.cell, h: A.cell };
+            col += wide;
+            return box;
+        };
+        // (the first cell is the metal: the post and the plate's back)
+        const boxes = new Map([['metal', place('metal', 1)]]);
+        for (const face of faces) {
+            const box = place(face, RoadSigns.wideFace(face) ? 4 : 1);
+            if (!box) { console.warn(`road signs: no room in the atlas for ${face}; drawn blank`); continue; }
+            boxes.set(face, box);
+        }
+        const uv = box => ({ u0: (box.x + A.pad) / A.size, u1: (box.x + box.w - A.pad) / A.size, v0: 1 - (box.y + box.h - A.pad) / A.size, v1: 1 - (box.y + A.pad) / A.size });
+        for (const [face, box] of boxes) cells.set(face, uv(box));
+        let texture = null;
+        if (typeof document !== 'undefined' && typeof THREE !== 'undefined') {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = A.size;
+            const g = canvas.getContext('2d');
+            if (g) {
+                for (const [face, box] of boxes) {
+                    g.save();
+                    g.beginPath();
+                    g.rect(box.x, box.y, box.w, box.h);
+                    g.clip();
+                    g.translate(box.x + A.pad, box.y + A.pad);
+                    RoadSigns.paint(g, face, box.w - 2 * A.pad, box.h - 2 * A.pad);
+                    g.restore();
+                }
+                texture = new THREE.CanvasTexture(canvas);
+                texture.anisotropy = 4;
+            }
+        }
+        return { texture, cells };
+    }
+
+    static wideFace(face) { return /^(town-in|town-out|pass):/.test(face); }
+
+    // The plate of a face: the kind is its first word
+    static plateOf(face) {
+        if (face === 'giveway') return RoadSigns.PLATES.giveway;
+        if (/^(curve|double)-/.test(face)) return RoadSigns.PLATES.curve;
+        if (/^limit-/.test(face)) return RoadSigns.PLATES.limit;
+        if (face === 'tunnel') return RoadSigns.PLATES.tunnel;
+        if (/^town-/.test(face)) return RoadSigns.PLATES.town;
+        if (/^pass:/.test(face)) return RoadSigns.PLATES.pass;
+        return RoadSigns.PLATES.limit;
+    }
+
+    // Paints a face into a w by h box of a 2D canvas context, its shape filling the box as the plate's outline does
+    static paint(g, face, w, h) {
+        const C = RoadSigns.COLORS;
+        if (face === 'metal') {
+            g.fillStyle = '#ffffff';
+            g.fillRect(0, 0, w, h);
+            return;
+        }
+        // (the margin round a shape is the metal's, so a mip that bleeds past the outline is grey, not white)
+        g.fillStyle = '#9da2a8';
+        g.fillRect(0, 0, w, h);
+        const triangle = (down) => {
+            const at = (x, y) => [x * w, down ? y * h : h - y * h];
+            const path = (inset) => {
+                const k = inset;
+                const pts = [at(0.5, 1 - k * 1.3), at(k * 1.15, k * 0.65), at(1 - k * 1.15, k * 0.65)];
+                g.beginPath();
+                g.moveTo(...pts[0]); g.lineTo(...pts[1]); g.lineTo(...pts[2]); g.closePath();
+            };
+            path(0); g.fillStyle = C.white; g.fill();
+            path(0.025); g.fillStyle = C.red; g.fill();
+            path(0.15); g.fillStyle = C.white; g.fill();
+        };
+        if (/^(curve|double)-/.test(face)) {
+            triangle(false);
+            const left = /left$/.test(face), double = /^double/.test(face);
+            const m = left ? -1 : 1;
+            g.save();
+            g.translate(w / 2, h * 0.86);
+            g.strokeStyle = C.black;
+            g.fillStyle = C.black;
+            g.lineWidth = w * 0.09;
+            g.lineCap = 'butt';
+            g.beginPath();
+            g.moveTo(-m * w * 0.06, 0);
+            if (double) {
+                g.bezierCurveTo(-m * w * 0.06, -h * 0.16, m * w * 0.12, -h * 0.16, m * w * 0.1, -h * 0.28);
+                g.bezierCurveTo(m * w * 0.08, -h * 0.38, -m * w * 0.06, -h * 0.36, -m * w * 0.05, -h * 0.47);
+            } else {
+                g.lineTo(-m * w * 0.06, -h * 0.2);
+                g.bezierCurveTo(-m * w * 0.06, -h * 0.36, m * w * 0.02, -h * 0.42, m * w * 0.12, -h * 0.42);
+            }
+            g.stroke();
+            // The arrow's head at the end of the line
+            g.beginPath();
+            if (double) {
+                const x = -m * w * 0.05, y = -h * 0.47;
+                g.moveTo(x - w * 0.085, y + h * 0.02); g.lineTo(x + w * 0.085, y + h * 0.02); g.lineTo(x, y - h * 0.11);
+            } else {
+                const x = m * w * 0.12, y = -h * 0.42;
+                g.moveTo(x, y - h * 0.085); g.lineTo(x, y + h * 0.085); g.lineTo(x + m * w * 0.12, y);
+            }
+            g.closePath();
+            g.fill();
+            g.restore();
+            return;
+        }
+        if (face === 'giveway') {
+            triangle(true);
+            return;
+        }
+        if (/^limit-/.test(face)) {
+            const r = Math.min(w, h) / 2;
+            g.beginPath(); g.arc(w / 2, h / 2, r, 0, Math.PI * 2); g.fillStyle = C.white; g.fill();
+            g.beginPath(); g.arc(w / 2, h / 2, r * 0.95, 0, Math.PI * 2); g.fillStyle = C.red; g.fill();
+            g.beginPath(); g.arc(w / 2, h / 2, r * 0.76, 0, Math.PI * 2); g.fillStyle = C.white; g.fill();
+            const text = face.slice(6);
+            g.fillStyle = C.black;
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.font = `bold ${Math.round(r * (text.length > 2 ? 0.72 : 0.9))}px "Arial Narrow", Arial, Helvetica, sans-serif`;
+            g.fillText(text, w / 2, h / 2 + r * 0.06);
+            return;
+        }
+        if (face === 'tunnel') {
+            g.fillStyle = C.blue; g.fillRect(0, 0, w, h);
+            g.strokeStyle = C.white; g.lineWidth = w * 0.035; g.strokeRect(w * 0.06, h * 0.06, w * 0.88, h * 0.88);
+            // A portal on the blue: a white arch, the bore black under it
+            g.fillStyle = C.white;
+            g.beginPath();
+            g.moveTo(w * 0.2, h * 0.8); g.lineTo(w * 0.2, h * 0.52); g.arc(w * 0.5, h * 0.52, w * 0.3, Math.PI, 0); g.lineTo(w * 0.8, h * 0.8); g.closePath();
+            g.fill();
+            g.fillStyle = C.black;
+            g.beginPath();
+            g.moveTo(w * 0.32, h * 0.8); g.lineTo(w * 0.32, h * 0.56); g.arc(w * 0.5, h * 0.56, w * 0.18, Math.PI, 0); g.lineTo(w * 0.68, h * 0.8); g.closePath();
+            g.fill();
+            return;
+        }
+        const fit = (text, size, maxW, weight = 'bold') => {
+            let px = size;
+            do { g.font = `${weight} ${Math.round(px)}px "Arial Narrow", Arial, Helvetica, sans-serif`; px *= 0.94; } while (g.measureText(text).width > maxW && px > 8);
+        };
+        if (/^town-/.test(face)) {
+            const name = face.slice(face.indexOf(':') + 1);
+            g.fillStyle = C.blue; g.fillRect(0, 0, w, h);
+            g.strokeStyle = C.white; g.lineWidth = h * 0.05; g.strokeRect(h * 0.08, h * 0.08, w - h * 0.16, h * 0.84);
+            g.fillStyle = C.white; g.textAlign = 'center'; g.textBaseline = 'middle';
+            fit(name, h * 0.56, w - h * 0.5);
+            g.fillText(name, w / 2, h * 0.53);
+            if (face.startsWith('town-out')) {
+                g.strokeStyle = C.red; g.lineWidth = h * 0.08; g.lineCap = 'butt';
+                g.beginPath(); g.moveTo(w * 0.08, h * 0.86); g.lineTo(w * 0.92, h * 0.14); g.stroke();
+            }
+            return;
+        }
+        if (/^pass:/.test(face)) {
+            const [, name, height] = face.split(':');
+            g.fillStyle = C.white; g.fillRect(0, 0, w, h);
+            g.strokeStyle = C.black; g.lineWidth = h * 0.05; g.strokeRect(h * 0.07, h * 0.07, w - h * 0.14, h * 0.86);
+            g.fillStyle = C.black; g.textAlign = 'center'; g.textBaseline = 'middle';
+            fit(name, h * 0.42, w - h * 0.4);
+            g.fillText(name, w / 2, h * 0.36);
+            fit(`${height} m`, h * 0.34, w - h * 0.4);
+            g.fillText(`${height} m`, w / 2, h * 0.72);
+        }
+    }
+
+    // The material of the signs: lit, the atlas as its map, the haze and the fade
+    static material(atlas) {
+        const key = atlas && atlas.texture ? atlas.texture.uuid : 'plain';
+        RoadSigns.materials = RoadSigns.materials || new Map();
+        let material = RoadSigns.materials.get(key);
+        if (material) return material;
+        material = new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas && atlas.texture ? atlas.texture : null, side: THREE.DoubleSide });
+        // (lit as the land is, with no emissive: a face that kept its daylight value glowed in a dusk scene)
+        material.userData.fadeAttribute = true;
+        if (typeof LandShade !== 'undefined') LandShade.haze(material);
+        Scenery.fadeable(material);
+        RoadSigns.materials.set(key, material);
+        return material;
+    }
+
+    // The outline of a plate in its own plane, (lx across, ly up from its lower edge), counter-clockwise
+    static outline(plate) {
+        const w = plate.w, h = plate.h;
+        if (plate.shape === 'triangle') return [[-w / 2, 0], [w / 2, 0], [0, h]];
+        if (plate.shape === 'triangle-down') return [[0, 0], [w / 2, h], [-w / 2, h]];
+        if (plate.shape === 'disc') return Array.from({ length: 16 }, (_, k) => { const t = (k / 16) * Math.PI * 2; return [Math.cos(t) * w / 2, h / 2 + Math.sin(t) * h / 2]; });
+        return [[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]];
+    }
+
+    // The triangles of one sign at its place, into `out` (positions, uvs, colours): its post (two under a wide plate),
+    // the plate's face, its back and its rim. The face looks along place.heading
+    static signGeometry(out, q, place, atlas) {
+        const R = RoadSigns.RULE, C = RoadSigns.COLORS, plate = RoadSigns.plateOf(q.face);
+        const cells = atlas ? atlas.cells : new Map();
+        const face = cells.get(q.face) || null, metal = cells.get('metal') || null;
+        // The face looks along f; across it, to the right of one who looks at it, is r (so r x up is f)
+        const fx = Math.sin(place.heading), fz = Math.cos(place.heading);
+        const rx = fz, rz = -fx;
+        const base = place.y + R.liftM, thick = 0.04;
+        const at = (lx, ly, back = 0) => [place.x + rx * lx - fx * back, base + ly, place.z + rz * lx - fz * back];
+        const white = [1, 1, 1];
+        const metalUv = metal ? [(metal.u0 + metal.u1) / 2, (metal.v0 + metal.v1) / 2] : [0, 0];
+        const tri = (a, b, c, color, uvs = [metalUv, metalUv, metalUv]) => {
+            for (const [p, uv] of [[a, uvs[0]], [b, uvs[1]], [c, uvs[2]]]) {
+                out.positions.push(p[0], p[1], p[2]);
+                out.uvs.push(uv[0], uv[1]);
+                out.colors.push(color[0], color[1], color[2]);
+            }
+        };
+        const outline = RoadSigns.outline(plate);
+        const uvOf = ([lx, ly]) => (face ? [face.u0 + (lx / plate.w + 0.5) * (face.u1 - face.u0), face.v0 + (ly / plate.h) * (face.v1 - face.v0)] : metalUv);
+        // The face: a fan from the first corner, wound to look along f (the side the traffic sees)
+        const front = outline.map(([lx, ly]) => at(lx, ly, 0));
+        const color = face ? white : RoadSigns.flatColor(q.face);
+        for (let k = 1; k + 1 < outline.length; k++) tri(front[0], front[k], front[k + 1], color, [uvOf(outline[0]), uvOf(outline[k]), uvOf(outline[k + 1])]);
+        // The back, grey, and the rim between the two
+        const back = outline.map(([lx, ly]) => at(lx, ly, thick));
+        for (let k = 1; k + 1 < outline.length; k++) tri(back[0], back[k + 1], back[k], C.back);
+        for (let k = 0; k < outline.length; k++) {
+            const j = (k + 1) % outline.length;
+            tri(front[k], back[k], back[j], C.back);
+            tri(front[k], back[j], front[j], C.back);
+        }
+        // The post (or two), from under the ground to under the plate's top, behind the plate
+        const top = base + plate.h * (plate.shape === 'triangle' ? 0.7 : 0.85);
+        const posts = plate.w > 1.2 ? [-plate.w * 0.3, plate.w * 0.3] : [0];
+        const radius = 0.035, sides = typeof PlaceMesh !== 'undefined' ? PlaceMesh.ROUND : 6;
+        for (const lx of posts) {
+            const cx = place.x + rx * lx - fx * (thick + radius), cz = place.z + rz * lx - fz * (thick + radius);
+            const ring = y => Array.from({ length: sides }, (_, k) => { const t = (k / sides) * Math.PI * 2; return [cx + Math.cos(t) * radius, y, cz + Math.sin(t) * radius]; });
+            const low = ring(place.y - 0.4), high = ring(top);
+            for (let k = 0; k < sides; k++) {
+                const j = (k + 1) % sides;
+                tri(low[k], high[k], high[j], C.metal);
+                tri(low[k], high[j], low[j], C.metal);
+            }
+        }
+    }
+
+    // A face's colour where there is no atlas (node): its ground colour
+    static flatColor(face) {
+        if (/^(town|tunnel)/.test(face)) return [0.11, 0.31, 0.61];
+        if (face === 'giveway' || /^(curve|double|limit)/.test(face)) return [0.95, 0.95, 0.94];
+        return [0.95, 0.95, 0.94];
+    }
+
+    dispose() {
+        if (this.mesh) {
+            this.group.remove(this.mesh);
+            this.mesh.geometry.dispose();
+            this.mesh = null;
+        }
+        if (this.atlasMade && this.atlasMade.texture) this.atlasMade.texture.dispose();
+        this.drawn = [];
+    }
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = RoadSigns;

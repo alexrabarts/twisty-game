@@ -365,6 +365,11 @@ class WorldEnvironment {
         this.placeMesh = new PlaceMesh(this.places, this.route);
         this.group.add(this.placeMesh.group);
         this.scenery.props = this.placeMesh;
+        // The road signs (RoadSigns): placed by rule from the data, drawn near the bike, faded in and out with the scenery
+        if (typeof RoadSigns !== 'undefined') {
+            this.roadSigns = new RoadSigns(this);
+            this.group.add(this.roadSigns.group);
+        }
         const out = { positions: [], shades: [] };
         const post = [0.55, 0.55, 0.58];
         for (const st of ends) {
@@ -3486,6 +3491,7 @@ class WorldEnvironment {
         if (this.landmarkGroup) for (const node of this.landmarkGroup.children) node.visible = Math.hypot(node.position.x - position.x, node.position.z - position.z) < WorldEnvironment.LANDMARK_REACH_M;
         if (this.roadworks) this.roadworks.update(position, Number.isFinite(dtSec) ? dtSec : 0);
         if (this.placeMesh) this.placeMesh.update(position);
+        if (this.roadSigns) this.roadSigns.update(position);
         if (Number.isFinite(dtSec) && dtSec > 0) this.streamClockMs += dtSec * 1000;
         this.streamer.update(position, s);
         if (this.placed) {
@@ -3525,7 +3531,7 @@ class WorldEnvironment {
             if (o.isInstancedMesh) instances += o.count;
         });
         // (a stopping place's props are drawn near the bike only: PlaceMesh.triangles is what is drawn now)
-        const props = this.placeMesh ? this.placeMesh.triangles : 0;
+        const props = (this.placeMesh ? this.placeMesh.triangles : 0) + (this.roadSigns ? this.roadSigns.triangles : 0);
         return { meshes, triangles: Math.round(this.triangleCount + this.scenery.triangles + props), instances, tiles: this.tileMeshes.size, roads: this.roadMeshes.size, sides: this.sideMeshes.size, trees: this.scenery.treeCount, queue: this.streamer.queue.length };
     }
 
@@ -3550,6 +3556,7 @@ class WorldEnvironment {
 
     dispose() {
         this.guide.dispose();
+        if (this.roadSigns) this.roadSigns.dispose();
         this.group.traverse(o => {
             if (o.isInstancedMesh) o.dispose();
             if (o.geometry) o.geometry.dispose();

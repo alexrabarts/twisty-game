@@ -1588,3 +1588,9 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - The key list of debug mode now collapses to a one-line tab ("Keys · /") in the same corner instead of hiding, so the way back is always on the screen; / or a click (a tap) on the tab or the expanded list's header toggles it. `twistyDebugKeys` '0' (the old hidden) reads as collapsed.
 - Only the header takes the pointer; its press is cancelled and stopped and its click stopped, so it takes no focus, locks no pointer in the free fly and reaches nothing of the game.
 - Gates: `world-debug-keys` (expanded and collapsed clear of the HUD at 800x600 and 1024x640, the tab one line, a real click on it in the ride and in the free fly with the focus, the pause and the free fly left alone), jest debug-keys (18 tests). Pictures in `~/Library/Caches/twisty-world/debug-keys/`.
+
+## Road signs (2026-11-29)
+- Swiss road signs placed by rule from the world data: bend warnings before series of hairpins and sharp bends, give-way on paved side roads clear of their mouths, town boards at the towns' ends, limit discs where the OpenStreetMap limit changes, tunnel boards before portals and pass boards at the summits; every sign for one way of the traffic, on its right, so a stage ridden either way has its signs (`js/world/roadsigns.js`).
+- `tools/world/limits.mjs` writes the limits (Overpass, cached), the towns and the passes (swissTLM3D names) into each folder's manifest; the credit now carries "Speed limits © OpenStreetMap contributors, ODbL" (`world-credit` checks it).
+- One mesh near the bike, one canvas atlas, hazed, faded in with the scenery's dither. Two critic rounds: medians 47/42 to 56/64.
+- Gates: jest world-road-signs (every stage), the scenery suites, world-importer, world-data.
