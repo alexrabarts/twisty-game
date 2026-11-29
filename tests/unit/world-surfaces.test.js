@@ -186,4 +186,15 @@ describe('the ribbons draw the class', () => {
         expect(source).toMatch(/attribute vec2 roadKind/);
         expect(source).toMatch(/\(1\.0 - roadGravelK\)/);
     });
+
+    test('a track\'s edge stands on a low dry-stone wall at most; a road\'s on the wall its land asks for', () => {
+        // A side row 3 m wide along +z at 1600 m, and land that asks for a wall down 50 m on both sides
+        const side = bits => ({ bits, l: [-1.5, 1600, 0], r: [1.5, 1600, 0], lc: [-1, 1600, 0], rc: [1, 1600, 0] });
+        const foot = { wall: () => ({ y: 1550 }) };
+        for (const kind of ['worn', 'gravel']) {
+            const end = RoadMesh.wallEnd(side(C()[kind].bit), 'l', foot, null);
+            expect(1600 - end.y).toBeCloseTo(RoadMesh.TRACK_WALL_M, 6);
+        }
+        expect(1600 - RoadMesh.wallEnd(side(0), 'l', foot, null).y).toBeCloseTo(50, 6);
+    });
 });

@@ -1228,6 +1228,9 @@ class RoadMesh {
     // A far ribbon draws a wall no farther than this past the row its run ends on (RoadMesh.section)
     static get WALL_PAST_M() { return 8; }
     static get WALL_RUN_M() { return 10; }
+    // A track's edge (WorldSurfaces' class bits in a row's bits) stands on a wall no deeper than this
+    static get TRACK_WALL_M() { return 1.5; }
+    static get TRACK_BITS() { return typeof WorldSurfaces === 'undefined' ? 0 : WorldSurfaces.MASK; }
     // The grid a retaining wall's style is picked on (StructureStyles.wall): walls that start in one square agree
     static get WALL_STYLE_M() { return 120; }
     // How far a steel rail's upstand on a wall stands in from the wall's face (StructureStyles.WALLS `guard`): out of
@@ -1267,7 +1270,11 @@ class RoadMesh {
         const p = side[key];
         const f = foot.wall(p[0], p[1], p[2], o[0], o[1], forced, on);
         if (!f) return null;
-        const y = Math.max(p[1] - RoadMesh.DROP_MAX_M, Math.min(p[1] - 0.05, f.y));
+        // A worn lane or a gravel track (js/world/surfaces.js) is held by a low dry-stone edge at most, TRACK_WALL_M
+        // deep: the lane to leg 3's forts stood on retaining walls 13 to 63 m high down every bank and cliff it runs by,
+        // as a pass road's would. The land past its foot is drawn as it falls
+        const deepest = side.bits & RoadMesh.TRACK_BITS ? RoadMesh.TRACK_WALL_M : RoadMesh.DROP_MAX_M;
+        const y = Math.max(p[1] - deepest, Math.min(p[1] - 0.05, f.y));
         const end = { kind: 'wall', y, out: o, color: null, top: null, at: p, run: null };
         if (!guard) return end;
         const g = guard.walls || guard;
