@@ -126,7 +126,7 @@ export function nameStops(dir, legs) {
 }
 
 // The folder's dataHash (every data file but the manifest) and SHA256SUMS (every file), as encode.mjs makes them
-function seal(dir, manifest, json) {
+export function seal(dir, manifest, json) {
   const files = [];
   const walk = rel => {
     for (const name of fs.readdirSync(path.join(dir, rel))) {

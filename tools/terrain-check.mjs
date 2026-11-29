@@ -7367,8 +7367,11 @@ function worldChecks(report) {
     const credit = results['world-credit'];
     if (credit) {
         const { manifest } = credit;
-        const full = panel => panel && panel.credit === manifest.credit && panel.credit.includes('© swisstopo') && (!manifest.notice || panel.notice === manifest.notice);
+        // (the speed limits of the road signs are OpenStreetMap's: tools/world/limits.mjs writes its credit after the data's own)
+        const osm = 'Speed limits © OpenStreetMap contributors, ODbL';
+        const full = panel => panel && panel.credit === manifest.credit && panel.credit.includes('© swisstopo') && panel.credit.includes(osm) && (!manifest.notice || panel.notice === manifest.notice);
         if (!manifest.credit || !manifest.credit.includes('© swisstopo')) failures.push(`world-credit: the manifest credit is missing or has no swisstopo: ${JSON.stringify(manifest.credit)}`);
+        if (!String(manifest.credit).includes(osm)) failures.push(`world-credit: the manifest credit has no OpenStreetMap line: ${JSON.stringify(manifest.credit)}`);
         if (credit.riding.length) failures.push(`world-credit: a credit is on screen during the ride: ${credit.riding.join(', ')}`);
         if (!credit.pause.panel || !credit.pause.button || !full(credit.fromPause)) failures.push(`world-credit: Credits from the pause panel: ${JSON.stringify({ pause: credit.pause, panel: credit.fromPause })}`);
         if (credit.afterResume) failures.push('world-credit: the pause panel stays after resume');

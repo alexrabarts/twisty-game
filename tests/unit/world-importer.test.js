@@ -815,7 +815,8 @@ describe('the committed Tremola slice (world/)', () => {
         expect(s.y.at(-1)).toBeGreaterThan(LIMITS.summitY[0]);
         expect(s.y.at(-1)).toBeLessThan(LIMITS.summitY[1]);
         // swisstopo for the land, and the Copernicus notice for the far land outside Switzerland (licence Art. 6)
-        expect(decoded.manifest.credit).toBe('© swisstopo · Copernicus WorldDEM-30 © DLR e.V., © Airbus');
+        // (and OpenStreetMap's for the speed limits of the road signs: tools/world/limits.mjs)
+        expect(decoded.manifest.credit).toBe('© swisstopo · Copernicus WorldDEM-30 © DLR e.V., © Airbus · Speed limits © OpenStreetMap contributors, ODbL');
         expect(decoded.manifest.notice).toMatch(/^produced using Copernicus WorldDEM-30 © DLR e\.V\. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved\./);
         expect(decoded.manifest.notice).toMatch(/do not incur any liability for any use of the Copernicus WorldDEM-30\.$/);
     });

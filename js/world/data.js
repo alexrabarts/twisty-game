@@ -105,7 +105,7 @@ class WorldData {
         this.decodeEdges(edges);
         // What the files hold, which every stage's view is made from (useStage)
         const m = this.manifest;
-        this.file = { ride, junctions, places: [...(m.places || []), ...WorldData.handPlaces(m)], structures: m.structures || [], landmarks: m.landmarks || [], stops: m.stops || [], junctionS: m.junctions || [] };
+        this.file = { ride, junctions, places: [...(m.places || []), ...WorldData.handPlaces(m)], structures: m.structures || [], landmarks: m.landmarks || [], stops: m.stops || [], junctionS: m.junctions || [], limits: m.limits || null, towns: m.towns || [], passes: m.passes || [] };
         this.useStage(null);
         await this.ensureChunks(this.rideChunks());
         this.trusted = await this.checkTrust(manifestBuffer);
@@ -130,7 +130,7 @@ class WorldData {
     // importer made, as the files hold them. Call it once, after load and before anything reads the ride.
     useStage(stage) {
         const file = this.file, ride = file.ride, manifest = this.manifest;
-        Object.assign(manifest, { places: file.places, structures: file.structures, landmarks: file.landmarks, stops: file.stops, junctions: file.junctionS });
+        Object.assign(manifest, { places: file.places, structures: file.structures, landmarks: file.landmarks, stops: file.stops, junctions: file.junctionS, limits: file.limits, towns: file.towns, passes: file.passes });
         this.junctions = file.junctions;
         if (!stage) {
             const own = (manifest.stages || []).filter(st => !st.base);
@@ -166,6 +166,11 @@ class WorldData {
             manifest.structures = (manifest.structures || []).map(st => { const [s0, s1] = span(st.s0, st.s1); return { ...st, s0, s1 }; }).sort((p, q) => p.s0 - q.s0);
             manifest.landmarks = (manifest.landmarks || []).map(l => ({ ...l, s: at(l.s) })).sort((p, q) => p.s - q.s);
             manifest.junctions = (manifest.junctions || []).map(j => ({ ...j, passes: (j.passes || []).map(at).sort((p, q) => p - q) }));
+            // (the speed limits' runs, the towns and the passes of tools/world/limits.mjs; a side road's runs are along
+            // its own edge and stay as they are)
+            if (manifest.limits) manifest.limits = { ...manifest.limits, ride: (manifest.limits.ride || []).map(([s0, s1, v]) => [...span(s0, s1), v]).reverse() };
+            manifest.towns = (manifest.towns || []).map(t => { const [s0, s1] = span(t.s0, t.s1); return { ...t, s0, s1 }; }).sort((p, q) => p.s0 - q.s0);
+            manifest.passes = (manifest.passes || []).map(p => ({ ...p, s: at(p.s) })).sort((p, q) => p.s - q.s);
             this.junctions = (file.junctions || []).map(j => ({
                 ...j,
                 passes: (j.passes || []).map(p => ({ ...p, sIn: at(p.sIn), inEdge: p.outEdge === undefined ? null : p.outEdge, outEdge: p.inEdge === undefined ? null : p.inEdge })).sort((p, q) => p.sIn - q.sIn)
