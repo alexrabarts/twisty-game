@@ -27,7 +27,6 @@ class WorldForts {
     static get SITES() {
         return Object.freeze({
             'andermatt-goeschenen': Object.freeze([
-                { node: 'pad', x: -430.4, z: -1563.4, along: -0.08, r: 6, level: 1795.0 },
                 { node: 'casemate', x: -404, z: -1553, look: [-430, -1563], r: 3 },
                 { node: 'shelter', x: -390, z: -1536, look: [-410, -1548], r: 2 },
                 { node: 'pit', x: -384, z: -1556, look: [-350, -1556], r: 3.5 },
