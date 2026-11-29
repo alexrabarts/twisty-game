@@ -224,6 +224,8 @@ class Game {
         this.startQuality();
         // The tuning (js/tuning.js) reads its stored values in debug mode only, and only then is its panel built
         this.startTuning();
+        // The key list of debug mode (js/debugkeys.js)
+        this.startDebugKeys();
         this.startRiderModes();
 
         // requestAnimationFrame stops on a hidden tab, so nothing else would
@@ -4613,6 +4615,13 @@ class Game {
         }
         Tuning.start({ debug, storage });
         if (debug && typeof TuningPanel !== 'undefined') this.tuningPanel = new TuningPanel(document, Tuning, { quality: this.quality ? this.qualityControl() : null });
+    }
+
+    // The key list of debug mode (js/debugkeys.js, .agent/system/ui.md): the keys of what is on the screen, on the
+    // left edge. Outside debug mode it is not built
+    startDebugKeys() {
+        if (typeof DebugKeys === 'undefined' || !Game.debugEnabled(window.location.search)) return;
+        this.debugKeys = new DebugKeys(document, window, () => DebugKeys.contextOf(this));
     }
 
     // The rider mode (js/ridermodes.js): the stored choice is in force from the page's start, and the HUD's tag

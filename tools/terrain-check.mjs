@@ -16,6 +16,7 @@
 //   node tools/terrain-check.mjs world-seams --world gotthard-north --gpu [--every 250] [--modes near] [--turns 0,-60,60] [--at s,s] [--out <dir> --tag T]   (no tile edge drawn as a dark line, no line of a new tone where the tiles meet the far land, out to the horizon)
 //   node tools/terrain-check.mjs world-far-seams --world airolo-lookout --gpu [--every 100] [--modes near,far] [--turns 0,-60,60] [--at s,s [--at-only]] [--out <dir> --tag T]   (no sky seen through the land out to 40 km, no line of a new tone at a far grid's edge)
 //   node tools/terrain-check.mjs world-look --world gotthard-north --gpu --script <file> [--out <dir>]   (a script of the caller's in a world page; its pictures saved)
+//   node tools/terrain-check.mjs world-debug-keys --world tremola --gpu --query debug [--out <dir>]   (debug mode's key list: clear of the HUD, the free fly's list, its toggle)
 //   node tools/terrain-check.mjs world-fairness --world tremola --gpu [--every 100]   (physics solid only where something is drawn, the band the drawn ribbon, every hairpin ridden at 5 and 7 m/s)
 //   node tools/terrain-check.mjs world-frametime --world tremola --gpu [--frames N]   (chase-view frame time at five points: median and worst)
 //   node tools/terrain-check.mjs world-ride-shots --world tremola --gpu --out <dir> [--tag T]   (the chase view at five points of the ride)
@@ -7315,6 +7316,8 @@ function worldChecks(report) {
     const steps = results['world-steps'];
     if (steps && steps.hostLoad > STEPS_LOAD_MOST) failures.push(`world-steps: the host's load was ${steps.hostLoad} per CPU, over ${STEPS_LOAD_MOST}: the steps are not measured (run it on a quiet host)`);
     else if (steps) for (const list of Object.values(steps.slowestByKind || {})) for (const t of list) if (t.ms > STEPS_MOST_MS) failures.push(`world-steps: ${t.id} took ${t.ms} ms, over ${STEPS_MOST_MS}: ${JSON.stringify(t.parts)}`);
+    const keys = results['world-debug-keys'];
+    if (keys) failures.push(...keys.failures.map(f => `world-debug-keys: ${f}`));
     camWallChecks(results, failures);
     treeChecks(results, failures);
     roadLookChecks(results, failures);
@@ -8209,6 +8212,83 @@ WORLD['world-look'] = async (page) => {
         delete said.pictures;
     }
     return { said, files };
+};
+
+// world-debug-keys: the key list of debug mode (js/debugkeys.js, .agent/system/ui.md), on a page with `--query debug`.
+// The bike stands 600 m into the ride with a call-out up and the key hints shown: the list must be on the screen and
+// clear of every box of the HUD (the timer's column, the mini map and the guide under it, the gauge's corner, the
+// hints, the call-outs, the debug tags). Then L opens the free fly (its own list), / hides it (stored), Escape goes
+// back to the ride with the list still hidden, and / shows it again. Pictures of each into --out (by default
+// ~/Library/Caches/twisty-world/debug-keys).
+//   node tools/terrain-check.mjs world-debug-keys --world tremola --gpu --query debug [--out <dir>]
+WORLD_PROBES.push('world-debug-keys');
+WORLD['world-debug-keys'] = async (page) => {
+    const out = option('out') || join(process.env.HOME || '.', 'Library/Caches/twisty-world/debug-keys');
+    mkdirSync(out, { recursive: true });
+    if (!(await page.evaluate(() => !!(window.game && game.debugKeys)))) return { failures: ['no key list on the page: run it with --query debug'] };
+    await page.evaluate(async (placeSource) => {
+        const placeAt = new Function('game', `return (${placeSource})`)(game);
+        await placeAt((game.environment.startS || 0) + 600);
+        game.hud.callout('Rider mode: Sport', 'info', 60000);
+        document.getElementById('hudHint').classList.remove('hidden');
+    }, placeAt.toString());
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const read = () => page.evaluate(() => {
+        const shown = el => {
+            if (!el || !el.isConnected) return false;
+            const r = el.getBoundingClientRect();
+            if (r.width < 1 || r.height < 1) return false;
+            for (let at = el; at && at.nodeType === 1; at = at.parentElement) {
+                const style = getComputedStyle(at);
+                if (style.display === 'none' || style.visibility !== 'visible' || parseFloat(style.opacity) < 0.05) return false;
+            }
+            return true;
+        };
+        const panel = document.getElementById('debugKeys');
+        const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+        const parts = { timer: '.hud-timer', map: '#world-guide canvas', guide: '#hudGuide', bike: '#hudBike', hint: '#hudHint', fps: '#fps', tuned: '#hudTuned', quality: '#hudQuality', tune: '#tuningOpen', split: '#splitPopup' };
+        const others = {};
+        Object.entries(parts).forEach(([name, selector]) => { const el = document.querySelector(selector); if (shown(el)) others[name] = box(el); });
+        document.querySelectorAll('.callout').forEach((el, i) => { if (shown(el)) others[`callout${i + 1}`] = box(el); });
+        const mine = shown(panel) ? box(panel) : null;
+        const overlaps = mine ? Object.entries(others).filter(([, b]) => mine.left < b.right - 0.5 && b.left < mine.right - 0.5 && mine.top < b.bottom - 0.5 && b.top < mine.bottom - 0.5).map(([name]) => name) : [];
+        let stored = null;
+        try { stored = localStorage.getItem(DebugKeys.STORE); } catch { /* no storage */ }
+        return {
+            shown: !!mine, box: mine, overlaps, others: Object.keys(others), off: !!mine && (mine.left < 0 || mine.top < 0 || mine.right > innerWidth || mine.bottom > innerHeight),
+            head: panel ? (panel.querySelector('.debug-keys-head') || {}).textContent || '' : '', rows: panel ? panel.querySelectorAll('dd').length : 0,
+            context: DebugKeys.contextOf(game), stored, focus: document.activeElement ? document.activeElement.id || document.activeElement.tagName : null
+        };
+    });
+    const steps = {};
+    const take = async (name) => {
+        await wait(600);
+        steps[name] = await read();
+        await page.screenshot({ path: join(out, `debug-keys-${name}.png`) });
+    };
+    await take('ride');
+    const viewport = page.viewport();
+    await page.setViewport({ width: 1024, height: 640 });
+    await take('ride-small');
+    await page.setViewport(viewport);
+    await page.keyboard.press('KeyL');
+    await take('fly');
+    await page.keyboard.press('Slash');
+    await take('fly-off');
+    await page.keyboard.press('Escape');
+    await take('ride-off');
+    await page.keyboard.press('Slash');
+    await take('ride-on');
+    const failures = [];
+    const want = (name, ok, what) => { if (!ok) failures.push(`${name}: ${what}: ${JSON.stringify(steps[name])}`); };
+    want('ride', steps.ride.shown && steps.ride.context === 'ride' && /Ride/.test(steps.ride.head) && steps.ride.rows > 10, 'the ride\'s list is not shown');
+    want('ride', !steps.ride.overlaps.length && !steps.ride.off && steps.ride.others.includes('timer') && steps.ride.others.includes('bike'), 'the list covers the HUD or leaves the screen');
+    want('ride-small', steps['ride-small'].shown && !steps['ride-small'].overlaps.length && !steps['ride-small'].off, 'at 1024x640 the list covers the HUD or leaves the screen');
+    want('fly', steps.fly.shown && steps.fly.context === 'fly' && /Free fly/.test(steps.fly.head), 'the free fly\'s list is not shown');
+    want('fly-off', !steps['fly-off'].shown && steps['fly-off'].context === 'fly' && steps['fly-off'].stored === '0', '/ did not hide it under the free-fly bar');
+    want('ride-off', !steps['ride-off'].shown && steps['ride-off'].context === 'ride', 'hidden is not kept back in the ride (or Escape did not end the free fly)');
+    want('ride-on', steps['ride-on'].shown && steps['ride-on'].stored === '1' && !steps['ride-on'].overlaps.length, '/ did not show it again');
+    return { failures, steps, out };
 };
 
 // world-seams: no edge of the drawn land shows as a dark line. A tile's skirt (TerrainMesh.build) is lit as the land

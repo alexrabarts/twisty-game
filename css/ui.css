@@ -3488,6 +3488,75 @@ body.photo-mode .virtual-button-pause {
     max-width: calc(100vw - 32px);
 }
 
+/* The key list of debug mode (js/debugkeys.js, .agent/system/ui.md): on the left edge under the debug tags (FPS,
+   tuned, the tuning button, the graphics level), clear of the timer's column, the mini map, the gauge and the key hints.
+   Outside #hud, so the free fly (which hides the HUD) keeps it. Not a dialog: no pointer, no focus. Not on touch */
+.debug-keys {
+    position: fixed;
+    top: calc(var(--edge-top) + 108px);
+    left: var(--edge-left);
+    z-index: calc(var(--z-hud) + 5);
+    box-sizing: border-box;
+    max-width: 260px;
+    max-height: calc(100vh - var(--edge-top) - 108px - var(--edge-bottom) - 84px);
+    overflow: hidden;
+    padding: 5px 8px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--r-sm);
+    background: rgba(10, 14, 22, 0.55);
+    font: 500 11px / 1.3 var(--font-ui);
+    color: var(--c-text);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.debug-keys[hidden],
+body.touch .debug-keys {
+    display: none;
+}
+
+.debug-keys-head {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    margin-bottom: 3px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--c-text-dim);
+}
+
+.debug-keys-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1px 8px;
+    margin: 0;
+}
+
+.debug-keys-list dt {
+    white-space: nowrap;
+    color: var(--c-text-dim);
+}
+
+.debug-keys-list dd {
+    margin: 0;
+    white-space: nowrap;
+}
+
+.debug-keys kbd {
+    display: inline-block;
+    min-width: 9px;
+    margin-right: 2px;
+    padding: 0 3px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.16);
+    font: 700 10px / 1.35 var(--font-ui);
+    text-align: center;
+    color: #fff;
+}
+
 /* The free-fly camera of debug mode (js/world/freefly.js): no HUD, and its help, readout and buttons along the foot */
 body.free-fly #hud,
 body.free-fly .virtual-controls-left,
