@@ -3,7 +3,7 @@
 // file is within its budget, each site is near the hidden find and off the track's carriageway (the standing beside
 // it, level with it), and each piece faces where its site says
 import { describe, test, expect, beforeAll } from '@jest/globals';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { loadGame, loadScript } from '../helpers/load-game.js';
 import { diskFetch } from '../helpers/world-fetch.js';
 
@@ -101,5 +101,32 @@ describe('where the forts stand', () => {
             const fx = p.x + Math.sin(p.yaw) * (solid.z0 - 2), fz = p.z + Math.cos(p.yaw) * (solid.z0 - 2);
             expect(forts.at(fx, fz)).toBeNull();
         }
+    });
+
+    test('with the surface maps, a piece\'s faces of the five kinds are one part on the atlas, each vertex its kind\'s cell', () => {
+        const { WorldForts: Forts } = new Function('THREE', 'Scenery', `${loadScript('world/forts.js')}\nreturn { WorldForts };`)(game.THREE, game.Scenery);
+        const THREE = game.THREE;
+        const face = name => {
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0], 3));
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
+            return { geometry, material: new THREE.MeshStandardMaterial({ name }) };
+        };
+        const forts = Object.create(Forts.prototype);
+        forts.maps = { colour: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() };
+        const parts = forts.partsOf(['body', 'turf', 'granite', 'steel'].map(face));
+        expect(parts).toHaveLength(2);
+        expect(parts[0].material.name).toBe('body');
+        const kinds = Array.from(parts[1].geometry.attributes.surfaceKind.array);
+        expect([...new Set(kinds)].sort()).toEqual([Forts.SURFACE.turf.tile, Forts.SURFACE.granite.tile, Forts.SURFACE.steel.tile].sort());
+        expect(parts[1].geometry.attributes.uv).toBeDefined();
+        // (without the maps, the file's parts as they are)
+        forts.maps = null;
+        expect(forts.partsOf(['body', 'turf'].map(face))).toHaveLength(2);
+    });
+
+    test('the model and its atlas are within 600 KB together', () => {
+        const atlas = ['colour', 'normal', 'orm'].reduce((n, m) => n + statSync(new URL(`../../assets/forts/surface/${m}.webp`, import.meta.url)).size, 0);
+        expect(glb(file).bytes + atlas).toBeLessThan(600 * 1024);
     });
 });

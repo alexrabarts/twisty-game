@@ -11,6 +11,20 @@ class WorldForts {
     static get ASSET() { return 'assets/forts/forts.glb'; }
     static get REACH_M() { return 1200; }
 
+    // The surface maps (tools/blender/forts_surfaces.py, assets/forts/surface): one atlas of five tileable kinds in 3 x 2
+    // cells, each laid on its faces in metres (Scenery.surfaceUv) and repeating every `period` m. A piece's faces of a
+    // kind are one material in the file, named by it; the colour map multiplies their own colour about SURFACE_LIFT
+    // under 1 (its mean 0.8), which the material's colour gives back
+    static get SURFACE() {
+        return Object.freeze({
+            turf: { tile: 0, period: 2 }, granite: { tile: 1, period: 1.5 }, concrete: { tile: 2, period: 2 },
+            steel: { tile: 3, period: 1 }, hutstone: { tile: 4, period: 2 }
+        });
+    }
+    static get SURFACE_LIFT() { return 1.25; }
+    static get SURFACE_BUMP() { return 1.2; }
+    static get ATLAS() { return Object.freeze({ tile: 256, pad: 32, columns: 3, rows: 2 }); }
+
     // What of a piece the bike cannot ride through, in the model's own metres: its width across (x), from z0 to z1 along
     // (its front at z = 0, the turf behind it rideable as land), and what the crash calls it
     static get SOLIDS() {
@@ -51,15 +65,105 @@ class WorldForts {
     }
 
     // Loads the model for a stage that has forts; null for one that has none or a model that fails (logged)
-    static async load(env, loadModel) {
+    static async load(env, loadModel, loadImage = null) {
         if (!(WorldForts.SITES[(env.config && env.config.id) || ''] || []).length) return null;
         try {
             const model = typeof LandShade !== 'undefined' && LandShade.adoptModel ? LandShade.adoptModel(await loadModel(WorldForts.ASSET)) : await loadModel(WorldForts.ASSET);
-            return new WorldForts(env, model);
+            const forts = new WorldForts(env, model);
+            forts.maps = await WorldForts.loadSurfaces(loadImage);
+            return forts;
         } catch (error) {
             console.warn(`world forts: ${WorldForts.ASSET} unavailable (${error.message}); left out`);
             return null;
         }
+    }
+
+    // The atlas's maps as textures, or null when any cannot be had (the pieces keep their colours: logged)
+    static async loadSurfaces(loadImage) {
+        if (!loadImage) return null;
+        try {
+            const out = {};
+            await Promise.all(['colour', 'normal', 'orm'].map(async (map) => {
+                const texture = new THREE.Texture(await loadImage(`assets/forts/surface/${map}.webp`));
+                texture.flipY = false;
+                texture.anisotropy = 4;
+                if (map === 'colour') texture.encoding = THREE.sRGBEncoding;
+                texture.needsUpdate = true;
+                out[map] = texture;
+            }));
+            return out;
+        } catch (error) {
+            console.warn(`world forts: the surface maps are unavailable (${error.message}); the forts keep their colours`);
+            return null;
+        }
+    }
+
+    // A material that reads its maps from the atlas cell of each vertex's `surfaceKind` (as Scenery.atlasMaterial, for
+    // this atlas's 3 x 2 cells): sampled with the gradients of the face's own place, so a tile's edge is no seam and a
+    // coarser mip level stays in its cell
+    static atlasMaterial(like, maps) {
+        const A = WorldForts.ATLAS, cell = A.tile + 2 * A.pad, w = A.columns * cell, h = A.rows * cell;
+        const m = like.clone();
+        m.name = 'fort-surface';
+        m.map = maps.colour;
+        m.normalMap = maps.normal;
+        m.normalScale = new THREE.Vector2(WorldForts.SURFACE_BUMP, WorldForts.SURFACE_BUMP);
+        m.roughnessMap = maps.orm;
+        m.aoMap = maps.orm;
+        m.roughness = 1;
+        m.metalness = 0;
+        m.vertexColors = true;
+        m.color.setScalar(WorldForts.SURFACE_LIFT);
+        const before = like.onBeforeCompile;
+        const key = `${like.customProgramCacheKey ? like.customProgramCacheKey() : ''}|fort-atlas`;
+        const f = v => v.toFixed(6);
+        const sample = (chunk, names) => {
+            let text = THREE.ShaderChunk[chunk];
+            for (const n of names) text = text.split(`texture2D( ${n}, vUv )`).join(`fortSample( ${n} )`).split(`texture2D( ${n}, vUv2 )`).join(`fortSample( ${n} )`);
+            return text;
+        };
+        m.onBeforeCompile = (shader, renderer) => {
+            if (before) before.call(m, shader, renderer);
+            shader.vertexShader = shader.vertexShader
+                .replace('#include <common>', '#include <common>\nattribute float surfaceKind;\nvarying float vSurfaceKind;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfaceKind = surfaceKind;');
+            shader.fragmentShader = shader.fragmentShader
+                .replace('#include <common>', '#include <common>\nvarying float vSurfaceKind;')
+                .replace('void main() {', `vec4 fortSample( sampler2D t ) {
+    float k = floor( vSurfaceKind + 0.5 );
+    vec2 cell = vec2( mod( k, ${f(A.columns)} ), floor( k / ${f(A.columns)} ) );
+    vec2 scale = vec2( ${f(A.tile / w)}, ${f(A.tile / h)} );
+    vec2 at = cell * vec2( ${f(cell / w)}, ${f(cell / h)} ) + vec2( ${f(A.pad / w)}, ${f(A.pad / h)} ) + fract( vUv ) * scale;
+    return textureGrad( t, at, dFdx( vUv ) * scale, dFdy( vUv ) * scale );
+}
+void main() {`)
+                .replace('#include <map_fragment>', sample('map_fragment', ['map']))
+                .replace('#include <normal_fragment_maps>', sample('normal_fragment_maps', ['normalMap']))
+                .replace('#include <roughnessmap_fragment>', sample('roughnessmap_fragment', ['roughnessMap']))
+                .replace('#include <aomap_fragment>', sample('aomap_fragment', ['aoMap']));
+        };
+        m.customProgramCacheKey = () => key;
+        m.needsUpdate = true;
+        return m;
+    }
+
+    // A piece's parts as drawn: with the maps, its faces of the surface kinds one part on the atlas, the rest as the
+    // file has them
+    partsOf(parts) {
+        const S = WorldForts.SURFACE;
+        if (!this.maps || typeof Scenery === 'undefined') return parts;
+        const surfaces = parts.filter(p => p.material && S[p.material.name]);
+        if (!surfaces.length) return parts;
+        const rest = parts.filter(p => !surfaces.includes(p));
+        const like = (rest[0] || surfaces[0]).material;
+        if (!this.surfaceMaterial) this.surfaceMaterial = WorldForts.atlasMaterial(like, this.maps);
+        const laid = surfaces.map(p => {
+            const geometry = p.geometry.clone();
+            if (!geometry.attributes.normal) geometry.computeVertexNormals();
+            Scenery.surfaceUv(geometry, S[p.material.name].period);
+            return { geometry, material: p.material };
+        });
+        return [...rest, { geometry: Scenery.mergeParts(laid, p => ({ kind: S[p.material.name].tile })), material: this.surfaceMaterial }];
     }
 
     // Where each site stands: {x, y, z, yaw}, or null while the land under one is not in
@@ -121,11 +225,15 @@ class WorldForts {
         const places = this.sites.map(site => WorldForts.placeOf(site, heightAt));
         if (places.some(p => p === null)) return false;
         this.sites.forEach((site, k) => {
-            const parts = this.model.meshes.get(site.node);
-            if (!parts) {
+            const raw = this.model.meshes.get(site.node);
+            if (!raw) {
                 console.warn(`world forts: no node ${site.node} in ${WorldForts.ASSET}; left out`);
                 return;
             }
+            // (each piece's parts dressed once and shared by every site of it)
+            if (!this.dressed) this.dressed = new Map();
+            if (!this.dressed.has(site.node)) this.dressed.set(site.node, this.partsOf(raw));
+            const parts = this.dressed.get(site.node);
             const node = new THREE.Group();
             node.name = `fort:${site.node}`;
             for (const part of parts) {

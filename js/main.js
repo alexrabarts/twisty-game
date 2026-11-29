@@ -441,7 +441,7 @@ class Game {
         // The old forts at the top of leg 3's hidden track (js/world/forts.js): loaded with the stage, placed when the land is in
         this.forts = null;
         if (typeof WorldForts !== 'undefined' && typeof SceneAssets !== 'undefined') {
-            WorldForts.load(environment, SceneAssets.loadModel).then(forts => { if (this.environment === environment) this.forts = forts; });
+            WorldForts.load(environment, SceneAssets.loadModel, SceneAssets.loadImage).then(forts => { if (this.environment === environment) this.forts = forts; });
         }
         this.environment.onMeshBuilt = root => {
             this.graphics.fixColorSpaces(root);
