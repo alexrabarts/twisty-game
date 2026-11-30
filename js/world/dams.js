@@ -48,6 +48,10 @@ class WorldDams {
     // Off a road the crest climbs back to its own height at this grade, so a road that leaves the dam lower takes only
     // the crest's end down with it, not the whole crest
     static get CREST_GRADE() { return 0.08; }
+    // A road more than ON_CREST_M under the data's crest is not on the dam, nor one more than UNDER_ROAD_M under the
+    // highest road on it: the row ends at its verge (plan)
+    static get ON_CREST_M() { return 3; }
+    static get UNDER_ROAD_M() { return 0.5; }
     // The lake against an upstream face: the first water node within LAKE_M upstream of a row, at the reservoir's level
     // (within LAKE_LEVEL_M of the data's); WorldDams.flood makes the land between it and the face lake
     static get LAKE_M() { return 40; }
@@ -161,17 +165,31 @@ class WorldDams {
         let crest = data.crest;
         for (const row of rows) {
             row.road = null;
+            row.stop = null;
             row.H = crest;
             if (!roadAt) continue;
             const span = Math.max(row.L, width), steps = Math.max(4, Math.ceil(span / 1.5));
+            const seen = [];
             for (let s = 0; s <= steps; s++) {
                 const t = (span * s) / steps, y = roadAt(row.u[0] + row.a[0] * t, row.u[1] + row.a[1] * t);
-                if (y === null) continue;
-                row.road = row.road || { y: -Infinity, t0: Infinity, t1: -Infinity };
-                row.road.y = Math.max(row.road.y, y);
-                row.road.t0 = Math.min(row.road.t0, t);
-                row.road.t1 = Math.max(row.road.t1, t);
+                if (y !== null) seen.push([t, y]);
             }
+            // (a road on the crest is one near the crest's height, the highest there; a road lower down, at the foot of
+            // the downstream face, is not on the dam, and the row ends at its verge: at Räterichsboden's east end the
+            // ride runs along the face's foot inside the data's outline, and the crest sank to it, the dam's parapet
+            // and railing stood in its carriageway and the crest road beside it stood on a deck of its own)
+            const high = seen.filter(([, y]) => y >= crest - WorldDams.ON_CREST_M).map(([, y]) => y);
+            const top = high.length ? Math.max(...high) : Infinity;
+            for (const [t, y] of seen) {
+                if (y >= top - WorldDams.UNDER_ROAD_M) {
+                    row.road = row.road || { y: -Infinity, t0: Infinity, t1: -Infinity };
+                    row.road.y = Math.max(row.road.y, y);
+                    row.road.t0 = Math.min(row.road.t0, t);
+                    row.road.t1 = Math.max(row.road.t1, t);
+                }
+            }
+            const under = seen.filter(([t, y]) => y < top - WorldDams.UNDER_ROAD_M && (!row.road || t > row.road.t1)).map(([t]) => t);
+            row.stop = under.length ? Math.min(...under) : null;
             row.H = row.road ? Math.min(crest, row.road.y - WorldDams.ROAD_SINK_M) : crest;
         }
         // (each row's crest no higher than a road's row plus CREST_GRADE of the way along to it: the crest takes a ramp
@@ -232,6 +250,11 @@ class WorldDams {
             if (row.road) {
                 c0 = Math.min(c0, Math.max(0, row.road.t0 - 1.5));
                 c1 = Math.max(c1, row.road.t1 + 1.5);
+            }
+            // (and no further than the verge of a road under the crest, the face standing at its edge)
+            if (row.stop !== null) {
+                c1 = Math.max(Math.min(c1, row.stop), c0 + 0.5);
+                row.L = Math.min(row.L, row.stop);
             }
             row.L = Math.max(row.L, c1);
             row.c0 = c0;

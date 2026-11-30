@@ -1303,6 +1303,9 @@ class WorldEnvironment {
 
     // The highest road surface whose carriageway or verge holds (x, z), or null: a dam's crest stands under it
     damRoadAt(x, z) {
+        // (the side roads' carriageways are indexed as their chunks arrive: read before, the crest saw the ride alone,
+        // and at Räterichsboden it sank to the ride along its foot while the road on it stood on a deck over it)
+        this.carriageways.sync();
         let y = null;
         this.carriageways.each(x, z, RoadSurface.VERGE_M, r => { if (r.depth >= -RoadSurface.VERGE_M && (y === null || r.y > y)) y = r.y; });
         return y;
