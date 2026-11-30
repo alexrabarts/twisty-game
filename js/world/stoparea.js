@@ -1,0 +1,348 @@
+// StopArea: the hard standing of a stop at a leg's end or start (manifest.stops, tools/world/stops.mjs) as one surface
+// with the ride it opens onto. The importer lays the land inside the stop's outline on one plane (bench.mjs `pads`),
+// and the ride's carriageway lies at its own height beside it: up to 1.4 m under the plane at the lookout over Airolo,
+// so the area stood over the road as a step, its edge ragged against the ride's verge, with grass between.
+//
+// The surface (heightAt) is the area's plane, brought down or up to the ride's carriageway edge where the ride runs
+// beside it: within `blendM` of the edge it eases from the edge's height to the plane (smoothstep), no steeper than
+// GRADE. That one height is:
+//   - drawn: the outline cut into triangles of at most CELL_M, clipped at the carriageway's edge, UP_M over the surface,
+//     with a skirt down from its outer edge to the land (meshes)
+//   - ridden: WorldGround.sideRoadY answers with it inside the outline, so the physics reads it as a road's surface
+//     (the bike on it is on a road, as on a side road), and the ride's own junction rules read it as a side road at the
+//     ride's height: the ride's verge is cut where it opens (WorldEnvironment.mouthCut), and the area's own mouth paves
+//     from the carriageway edge out to it, so no strip of verge or land lies between the road and the area
+//   - under the land: each height tile's nodes inside the outline (and PAD_M round it) are laid LAND_UNDER_M under it
+//     as a tile comes in (shapeTile), as the importer laid them on the plane, so no land stands over the paving
+// No THREE outside meshes().
+class StopArea {
+    // The steepest the surface comes down (or up) from the plane to the road's edge, and the least run it takes
+    static get GRADE() { return 0.1; }
+    static get BLEND_MIN_M() { return 6; }
+    static get BLEND_MOST_M() { return 25; }
+    // Ride rows whose carriageway edge is this near the outline are the ones it opens onto
+    static get REACH_M() { return 20; }
+    // Where the outline lies this near the carriageway's edge (square to the ride), the area is paved out to the edge
+    // (its mouth), and laps MOUTH_LAP_M into the outline
+    static get MOUTH_M() { return 6; }
+    static get MOUTH_LAP_M() { return 0.5; }
+    // The triangles of the drawn area are no longer than this along an edge
+    static get CELL_M() { return 4; }
+    // Cut finer where the surface bends more than BEND_M between corners, and to FINE_M within EDGE_FINE_M of the
+    // carriageway's edge
+    static get BEND_M() { return 0.05; }
+    static get FINE_M() { return 2; }
+    static get EDGE_FINE_M() { return 2; }
+    // Drawn this far over the surface, as the area was over its plane (StopScene.AREA_UP_M)
+    static get UP_M() { return 0.03; }
+    // The skirt from the area's outer edge goes this far under the surface: down to the land where the land falls away
+    // past the outline (a lookout's view, a car park on a bank), buried in it elsewhere
+    static get SKIRT_M() { return 3.5; }
+    // The land's nodes inside the outline lie this far under the surface, and so do those PAD_M round it
+    static get LAND_UNDER_M() { return 0.25; }
+    static get PAD_M() { return 4; }
+    // Land nodes this near the ride's carriageway edge are the ride's (its verge, its bench): left as they are
+    static get RIDE_KEEP_M() { return 3; }
+
+    // The areas of a world's stops: one for each place (the end of one leg and the start of the next are one), each
+    // with a plane and an outline
+    static all(stops, route) {
+        const seen = new Set(), out = [];
+        for (const stop of stops || []) {
+            if (!stop.plane || !Array.isArray(stop.ring) || stop.ring.length < 4) continue;
+            const key = `${stop.x},${stop.z}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            out.push(new StopArea(stop, route));
+        }
+        return out;
+    }
+
+    constructor(stop, route) {
+        this.stop = stop;
+        this.route = route;
+        const ring = stop.ring;
+        const closed = ring.length > 1 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1];
+        this.ring = closed ? ring.slice(0, -1) : ring.slice();
+        this.box = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const [x, z] of this.ring) {
+            this.box[0] = Math.min(this.box[0], x); this.box[1] = Math.min(this.box[1], z);
+            this.box[2] = Math.max(this.box[2], x); this.box[3] = Math.max(this.box[3], z);
+        }
+        this.strands = this.findStrands();
+        this.mouth = this.findMouth();
+        for (const q of this.mouth) for (const [x, z] of q) {
+            this.box[0] = Math.min(this.box[0], x); this.box[1] = Math.min(this.box[1], z);
+            this.box[2] = Math.max(this.box[2], x); this.box[3] = Math.max(this.box[3], z);
+        }
+        // How far the surface eases from the edge's height to the plane: by the largest step it closes
+        let most = 0;
+        for (const strand of this.strands) for (const e of strand) most = Math.max(most, Math.abs(e.y - this.planeY(e.x, e.z)));
+        this.blendM = Math.max(StopArea.BLEND_MIN_M, Math.min(StopArea.BLEND_MOST_M, most / StopArea.GRADE));
+    }
+
+    planeY(x, z) {
+        const p = this.stop.plane, s = this.stop;
+        return p.y + p.gx * (x - s.x) + p.gz * (z - s.z);
+    }
+
+    static inside(ring, x, z) {
+        let c = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const [xi, zi] = ring[i], [xj, zj] = ring[j];
+            if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+        }
+        return c;
+    }
+
+    // The distance from (x, z) to the outline (0 inside it)
+    edgeDistance(x, z) {
+        if (StopArea.inside(this.ring, x, z)) return 0;
+        let best = Infinity;
+        for (let i = 0, j = this.ring.length - 1; i < this.ring.length; j = i++) {
+            const [ax, az] = this.ring[j], [bx, bz] = this.ring[i];
+            const dx = bx - ax, dz = bz - az, run = dx * dx + dz * dz;
+            const t = run ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / run)) : 0;
+            best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+        }
+        return best;
+    }
+
+    // The runs of the ride's rows (strands) whose carriageway edge on the side that faces the area lies within REACH_M
+    // of its outline: [{x, z, y, ox, oz, half, i}] in row order, (x, z, y) the edge, (ox, oz) out from it
+    findStrands() {
+        const pts = this.route.points || [];
+        const reach = StopArea.REACH_M, [x0, z0, x1, z1] = this.box;
+        const strands = [];
+        let run = null, last = -2;
+        for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            if (p.x < x0 - reach - p.width || p.x > x1 + reach + p.width || p.z < z0 - reach - p.width || p.z > z1 + reach + p.width) continue;
+            // (the side of the row nearer the outline)
+            let pick = null;
+            for (const sign of [-1, 1]) {
+                const ox = sign * Math.cos(p.heading), oz = -sign * Math.sin(p.heading), half = p.width / 2;
+                const x = p.x + ox * half, z = p.z + oz * half;
+                const d = this.edgeDistance(x, z);
+                // (a pull-in's pad on that side is the ride's own hard standing at the road's height: WorldPlaces)
+                const pad = (sign > 0 ? p.padP : p.padN) || 0;
+                if (d <= reach && (!pick || d < pick.d)) pick = { x, z, y: p.y, ox, oz, half, i, d, pad, cx: p.x, cz: p.z };
+            }
+            if (!pick) continue;
+            if (!run || i !== last + 1) strands.push(run = []);
+            run.push(pick);
+            last = i;
+        }
+        return strands.filter(s => s.length >= 2);
+    }
+
+    // The mouth: [[x, z] x 4] quads from the carriageway's edge out to the outline (MOUTH_LAP_M into it) between two
+    // rows of a strand that both meet the outline within MOUTH_M of the edge, square to the ride. Leaves only the strands
+    // with a mouth
+    findMouth() {
+        const quads = [];
+        const reach = e => {
+            for (let d = 0; d <= StopArea.MOUTH_M; d += 0.25) if (StopArea.inside(this.ring, e.x + e.ox * d, e.z + e.oz * d)) return d + StopArea.MOUTH_LAP_M;
+            return null;
+        };
+        // (only a strand the area opens onto is kept: one with land between it and the area keeps its bank, and the
+        // area its plane beside it)
+        this.strands = this.strands.filter(strand => {
+            const out = strand.map(reach);
+            let open = false;
+            for (let k = 0; k + 1 < strand.length; k++) {
+                // (at a mouth's two ends one row of the pair meets the outline: the piece to the next row is paved as far
+                // out, so the opening ends at a row and not short of it)
+                if (out[k] === null && out[k + 1] === null) continue;
+                const oa = out[k] ?? out[k + 1], ob = out[k + 1] ?? out[k];
+                const a = strand[k], b = strand[k + 1];
+                quads.push([[a.x, a.z], [b.x, b.z], [b.x + b.ox * ob, b.z + b.oz * ob], [a.x + a.ox * oa, a.z + a.oz * oa]]);
+                open = true;
+            }
+            return open;
+        });
+        return quads;
+    }
+
+    // Whether (x, z) is in the outline or its mouth
+    paved(x, z) {
+        if (StopArea.inside(this.ring, x, z)) return true;
+        for (const q of this.mouth) if (StopArea.inside(q, x, z)) return true;
+        return false;
+    }
+
+    // The nearest place on a strand's carriageway edge to (x, z): {d (metres out past the edge, under 0 on the
+    // carriageway), y (the edge's height there)}
+    static nearest(strand, x, z) {
+        let best = null;
+        for (let k = 0; k + 1 < strand.length; k++) {
+            const a = strand[k], b = strand[k + 1];
+            const dx = b.x - a.x, dz = b.z - a.z, run = dx * dx + dz * dz;
+            const t = run ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / run)) : 0;
+            const ex = a.x + dx * t, ez = a.z + dz * t;
+            const gap = Math.hypot(ex - x, ez - z);
+            if (best && gap >= best.gap) continue;
+            const ox = a.ox + (b.ox - a.ox) * t, oz = a.oz + (b.oz - a.oz) * t;
+            const out = (x - ex) * ox + (z - ez) * oz;
+            // (past either end of the strand the point is off the carriageway, whichever side of the edge's line it is:
+            // an area behind the ride's first row, where a leg starts at a car park's edge, is all area)
+            const len = Math.sqrt(run) || 1;
+            const past = (k === 0 && t === 0 && ((x - a.x) * dx + (z - a.z) * dz) / len < -0.01) || (k + 2 === strand.length && t === 1 && ((x - b.x) * dx + (z - b.z) * dz) / len > 0.01);
+            best = { gap, d: past ? gap : Math.sign(out || 1) * gap, y: a.y + (b.y - a.y) * t, pad: (a.pad || 0) + ((b.pad || 0) - (a.pad || 0)) * t };
+        }
+        return best;
+    }
+
+    // The signed distance from the carriageway's edge nearest (x, z), along the strands (Infinity with none)
+    roadOut(x, z) {
+        let d = Infinity;
+        for (const strand of this.strands) { const n = StopArea.nearest(strand, x, z); if (n && Math.abs(n.d) < Math.abs(d)) d = n.d; }
+        return d;
+    }
+
+    // The surface at (x, z): the plane, eased to the height of each carriageway edge near it
+    heightAt(x, z) {
+        const plane = this.planeY(x, z);
+        let sum = 0, weight = 0;
+        for (const strand of this.strands) {
+            const n = StopArea.nearest(strand, x, z);
+            if (!n) continue;
+            // (from the outer edge of a pull-in's pad where the ride has one: the pad is drawn at the road's height)
+            const u = Math.max(0, Math.min(1, (n.d - n.pad) / this.blendM));
+            const w = 1 - u * u * (3 - 2 * u);
+            if (w <= 0) continue;
+            sum += w * (n.y - plane);
+            weight += w;
+        }
+        return plane + (weight > 1 ? sum / weight : sum);
+    }
+
+    // Whether (x, z) is on the area (within `more` of its outline), and not on the ride's carriageway
+    holds(x, z, more = 0) {
+        const [x0, z0, x1, z1] = this.box;
+        if (x < x0 - more || x > x1 + more || z < z0 - more || z > z1 + more) return false;
+        if (!this.paved(x, z) && (more <= 0 || this.edgeDistance(x, z) > more)) return false;
+        return this.roadOut(x, z) >= 0;
+    }
+
+    // Lays a height tile's land under the areas: each node inside an outline or PAD_M round it, away from the ride's
+    // edge, LAND_UNDER_M under the surface (or left where it is lower than that)
+    static shapeTile(areas, tile) {
+        if (!areas || !areas.length || !tile || tile.shapedByStops) return tile;
+        tile.shapedByStops = true;
+        const m = WorldData.TILE_M, n = WorldData.TILE_N, cell = WorldData.CELL_M;
+        const x0 = tile.tx * m, z0 = tile.tz * m;
+        for (const area of areas) {
+            const pad = StopArea.PAD_M, [bx0, bz0, bx1, bz1] = area.box;
+            if (bx1 + pad < x0 || bx0 - pad > x0 + m || bz1 + pad < z0 || bz0 - pad > z0 + m) continue;
+            const i0 = Math.max(0, Math.floor((bx0 - pad - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((bx1 + pad - x0) / cell));
+            const j0 = Math.max(0, Math.floor((bz0 - pad - z0) / cell)), j1 = Math.min(n - 1, Math.ceil((bz1 + pad - z0) / cell));
+            for (let j = j0; j <= j1; j++) {
+                for (let i = i0; i <= i1; i++) {
+                    const x = x0 + i * cell, z = z0 + j * cell;
+                    if (area.edgeDistance(x, z) > pad) continue;
+                    if (area.roadOut(x, z) < StopArea.RIDE_KEEP_M) continue;
+                    const k = j * n + i, under = area.heightAt(x, z) - StopArea.LAND_UNDER_M;
+                    if (tile.heights[k] > under) tile.heights[k] = under;
+                }
+            }
+        }
+        return tile;
+    }
+
+    // The area's triangles: {positions, colors, uvs}. The outline is cut into triangles, each split until no edge is
+    // longer than CELL_M, then clipped where it reaches onto the carriageway; each corner at the surface, UP_M over it.
+    // The skirt hangs from the outline's edges that lie off the carriageway, SKIRT_M under the surface, in the
+    // asphalt's own colour a little darker: a kerb's face where the area stands over the land
+    geometry() {
+        const pos = [], col = [], uv = [];
+        if (typeof THREE === 'undefined') return { positions: pos, colors: col, uvs: uv };
+        const m = typeof RoadSurface !== 'undefined' ? RoadSurface.ASPHALT_M : 4;
+        const up = StopArea.UP_M, cell = StopArea.CELL_M, stop = this.stop;
+        const put = (x, z, y, shade) => { pos.push(x, y, z); col.push(shade, shade, shade); uv.push((x - stop.x) / m, (z - stop.z) / m); };
+        const corner = (x, z) => ({ x, z, d: this.roadOut(x, z) });
+        const emit = tri => {
+            // (wound to face up, whichever way the outline runs)
+            const [a, b, c] = tri;
+            const order = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z) > 0 ? [a, b, c] : [a, c, b];
+            for (const p of order) put(p.x, p.z, this.heightAt(p.x, p.z) + up, 1);
+        };
+        // Keeps the part of a triangle off the carriageway (d >= 0): the corners' d is near linear over CELL_M
+        const clip = tri => {
+            const inside = tri.map(p => p.d >= 0);
+            if (inside.every(Boolean)) return emit(tri);
+            if (!inside.some(Boolean)) return;
+            const poly = [];
+            for (let k = 0; k < 3; k++) {
+                const a = tri[k], b = tri[(k + 1) % 3];
+                if (a.d >= 0) poly.push(a);
+                if ((a.d >= 0) !== (b.d >= 0)) {
+                    const t = a.d / (a.d - b.d);
+                    poly.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, d: 0 });
+                }
+            }
+            for (let k = 1; k + 1 < poly.length; k++) emit([poly[0], poly[k], poly[k + 1]]);
+        };
+        const split = (tri, depth) => {
+            const len = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+            // (cut finer where the surface bends: until each edge's middle is within BEND_M of the surface there, and to
+            // FINE_M by the carriageway's edge, where the clip follows its curve; on the plane a triangle is flat as it is)
+            const longest = Math.max(len(tri[0], tri[1]), len(tri[1], tri[2]), len(tri[2], tri[0]));
+            const bend = longest <= StopArea.FINE_M ? 0 : Math.max(...[[0, 1], [1, 2], [2, 0]].map(([i, j]) => {
+                const a = tri[i], b = tri[j];
+                return Math.abs(this.heightAt((a.x + b.x) / 2, (a.z + b.z) / 2) - (this.heightAt(a.x, a.z) + this.heightAt(b.x, b.z)) / 2);
+            }));
+            const edge = Math.min(...tri.map(p => p.d)) < StopArea.EDGE_FINE_M && longest > StopArea.FINE_M;
+            if (depth > 8 || (longest <= cell && bend <= StopArea.BEND_M && !edge) || (tri.every(p => p.d > this.blendM + longest) && longest <= 4 * cell)) return clip(tri);
+            const mid = (a, b) => corner((a.x + b.x) / 2, (a.z + b.z) / 2);
+            const ab = mid(tri[0], tri[1]), bc = mid(tri[1], tri[2]), ca = mid(tri[2], tri[0]);
+            split([tri[0], ab, ca], depth + 1); split([ab, tri[1], bc], depth + 1); split([ca, bc, tri[2]], depth + 1); split([ab, bc, ca], depth + 1);
+        };
+        const ring = this.ring;
+        const corners = ring.map(([x, z]) => corner(x, z));
+        for (const t of THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), [])) split([corners[t[0]], corners[t[1]], corners[t[2]]], 0);
+        // (the mouth over the same surface: where it laps onto the outline the two lie as one)
+        for (const q of this.mouth) {
+            const c = q.map(([x, z]) => corner(x, z));
+            split([c[0], c[1], c[2]], 0);
+            split([c[0], c[2], c[3]], 0);
+        }
+        // The skirt, square under each piece of the outline off the carriageway
+        const skirt = 0.62;
+        for (let i = 0; i < ring.length; i++) {
+            const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+            const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / cell));
+            for (let k = 0; k < steps; k++) {
+                const p = corner(ax + (bx - ax) * k / steps, az + (bz - az) * k / steps), q = corner(ax + (bx - ax) * (k + 1) / steps, az + (bz - az) * (k + 1) / steps);
+                if (p.d < 0.5 || q.d < 0.5) continue;
+                const pt = this.heightAt(p.x, p.z) + up, qt = this.heightAt(q.x, q.z) + up;
+                const pb = pt - up - StopArea.SKIRT_M, qb = qt - up - StopArea.SKIRT_M;
+                // (both windings: the outline's own order is not known to run either way)
+                for (const [x, z, y] of [[p.x, p.z, pt], [q.x, q.z, qt], [q.x, q.z, qb], [p.x, p.z, pt], [q.x, q.z, qb], [p.x, p.z, pb], [p.x, p.z, pt], [q.x, q.z, qb], [q.x, q.z, qt], [p.x, p.z, pt], [p.x, p.z, pb], [q.x, q.z, qb]]) put(x, z, y, skirt);
+            }
+        }
+        return { positions: pos, colors: col, uvs: uv };
+    }
+
+    // The drawn areas of a world, one mesh each, in the stop area's asphalt (StopScene.areaMaterial when it is loaded)
+    static meshes(areas) {
+        if (typeof THREE === 'undefined') return [];
+        const out = [];
+        for (const area of areas) {
+            const g = area.geometry();
+            if (!g.positions.length) continue;
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(g.positions, 3));
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(g.colors, 3));
+            geometry.setAttribute('uv', new THREE.Float32BufferAttribute(g.uvs, 2));
+            geometry.computeVertexNormals();
+            const material = typeof StopScene !== 'undefined' ? StopScene.areaMaterial() : (StopArea.material || (StopArea.material = new THREE.MeshLambertMaterial({ vertexColors: true })));
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.name = 'stop-area';
+            mesh.receiveShadow = true;
+            mesh.userData.stop = area.stop.id;
+            out.push(mesh);
+        }
+        return out;
+    }
+}

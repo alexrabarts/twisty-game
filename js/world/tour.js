@@ -41,6 +41,18 @@ const WorldTour = {
     // The tour's legs that are built (a folder holds them), in tour order
     built() { return WorldTour.LEGS.filter(leg => leg.folder); },
 
+    // The board version of a leg whose timed ride changed after times were kept (tools/world/boards.json holds every
+    // version and why; this is the part the game reads): the times of a changed leg are kept apart from the old ones,
+    // which stay under the old key. A leg not named is on its first board
+    BOARDS: Object.freeze({ 'andermatt-goeschenen': 2, 'susten-gadmen': 2, 'guttannen-grimsel': 2 }),
+
+    // The key a leg's best time is kept under in this browser (WorldMap.best): its id on its first board, else
+    // `<id>-v<version>`
+    bestKey(id) {
+        const v = WorldTour.BOARDS[id];
+        return v > 1 ? `${id}-v${v}` : id;
+    },
+
     // Every data folder and the stages it holds
     folders() {
         const out = {};

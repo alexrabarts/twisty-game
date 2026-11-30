@@ -12,7 +12,7 @@
       25527
     ]
   },
-  "world-andermatt-goeschenen-v1": {
+  "world-andermatt-goeschenen-v2": {
     "kind": "stage",
     "gates": 1,
     "metres": 6422,
@@ -70,7 +70,7 @@
       26014
     ]
   },
-  "world-guttannen-grimsel-v1": {
+  "world-guttannen-grimsel-v2": {
     "kind": "stage",
     "gates": 8,
     "metres": 17478,
@@ -114,7 +114,7 @@
       22636
     ]
   },
-  "world-susten-gadmen-v1": {
+  "world-susten-gadmen-v2": {
     "kind": "stage",
     "gates": 6,
     "metres": 15787,

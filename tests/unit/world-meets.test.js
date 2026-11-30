@@ -25,10 +25,11 @@ const { THREE, WorldEnvironment } = game;
 const SIDE_NODE_M = 250;
 
 // (measured when the check was first run, 2026-11-27, on the builders of 4abac70; `proud` again on 2026-11-28 with the
-// check reading a wall's end, not the side of its top: every row before was that)
+// check reading a wall's end, not the side of its top: every row before was that; gotthard-north's landIn 16 to 15 on
+// 2026-11-29: the Andermatt car park's mouth paved by its area, StopArea)
 export const KNOWN = Object.freeze({
     'tremola': { bands: 10, ledges: 14, see: 7, steps: 17, holes: 1, overlaps: 23, loose: 11, markings: 20, landIn: 8 },
-    'gotthard-north': { bands: 5, ledges: 7, see: 7, steps: 15, overlaps: 9, loose: 12, markings: 9, landIn: 16 },
+    'gotthard-north': { bands: 5, ledges: 7, see: 7, steps: 15, overlaps: 9, loose: 12, markings: 9, landIn: 15 },
     'airolo-lookout': { bands: 5, ledges: 9, see: 3, steps: 15, holes: 1, overlaps: 21, loose: 3, markings: 14, landIn: 7 },
     'lookout-andermatt': { bands: 7, ledges: 8, see: 5, proud: 1, steps: 17, overlaps: 10, loose: 12, markings: 10, landIn: 17 },
     'andermatt-goeschenen': { bands: 10, ledges: 5, see: 7, proud: 2, steps: 15, holes: 3, overlaps: 21, loose: 2, markings: 17, landIn: 3 },

@@ -81,8 +81,22 @@ class WorldGround extends Ground {
     }
 
     // The road height of a side road whose band holds (x, z), or null; `more` metres past each carriageway edge count as
-    // inside (its verge)
+    // inside (its verge). A stop's area (StopArea, setStopAreas) is a road's surface here too: the bike rides it as a
+    // road, and the ride's junction rules read it as a side road where it opens off the ride
     sideRoadY(x, z, more = 0) {
+        const side = this.sideSegmentY(x, z, more);
+        if (side !== null || !this.stopAreas) return side;
+        for (const area of this.stopAreas) if (area.holds(x, z, more)) return area.heightAt(x, z);
+        return null;
+    }
+
+    // The stops' areas (StopArea), set once before anything reads the ground
+    setStopAreas(areas) {
+        this.stopAreas = areas && areas.length ? areas : null;
+    }
+
+    // The side roads' own band (sideRoadY without the stops' areas)
+    sideSegmentY(x, z, more = 0) {
         if (!this.sideSegments.length) return null;
         const list = this.sideHash.get(Math.floor(x / WorldGround.SIDE_HASH_M) * 65536 + Math.floor(z / WorldGround.SIDE_HASH_M));
         if (!list) return null;

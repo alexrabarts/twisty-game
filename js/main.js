@@ -485,6 +485,8 @@ class Game {
         const start = this.environment.startPosition();
         this.vehicle.position.set(start.x, start.y, start.z);
         this.vehicle.yawAngle = start.heading;
+        // (a bike parked in a bay stands: the ride's rolling start is for a bike put down on the road)
+        if (start.inBay) this.vehicle.speed = 0;
         this.vehicle.findNearestRoadSegment();
         // The ground under the first frame is here before the bike is
         await this.environment.streamer.settle(start, this.environment.startS);
@@ -515,6 +517,7 @@ class Game {
         this.environment.guide.onWarning = (text) => showCallout(text, 'bad', Game.CALLOUT_MS.warning);
         this.resetRunState();
         this.armWorldStart();
+        this.parkCrewAtStart();
         this.graphics.fixColorSpaces();
         this.setupPerformanceCulling();
         this.accumulatedTime = 0;
@@ -523,6 +526,31 @@ class Game {
         this.frameCount = 0;
         this.adaptGraceUntil = performance.now() + 4000;
         this.animationFrameId = requestAnimationFrame(() => this.animate());
+    }
+
+    // The crew of a leg that starts in a bay starts in the bays beside the player's, still, front first (LegStart.crewBays):
+    // the group moves off from a stand by ride distance, front first (CrewGroup), and each bike pulls out of its bay to
+    // its lane as it goes (AIMotorcycle.updateLanePosition, LegStart.pullOut)
+    parkCrewAtStart() {
+        const env = this.environment, traffic = this.traffic;
+        if (!traffic) return;
+        for (const bike of traffic.motorcycles) bike.bay = null;
+        if (this.freeRoam || typeof LegStart === 'undefined' || !LegStart.pose(env)) return;
+        const route = env.route;
+        const sOf = b => route.fromUnits(b.currentSegment + b.segmentProgress);
+        const crew = traffic.motorcycles.slice().sort((a, b) => sOf(b) - sOf(a));
+        const bays = LegStart.crewBays(env, crew.length);
+        crew.forEach((bike, k) => {
+            const bay = bays[k];
+            if (!bay) return;
+            const u = route.toUnits(bay.s0);
+            bike.currentSegment = Math.floor(u);
+            bike.segmentProgress = u - Math.floor(u);
+            bike.currentSpeed = 0;
+            bike.bay = bay;
+            if (traffic.group && bike.ride && traffic.group.placed) traffic.group.placed(bike.ride);
+            if (bike.updatePosition) bike.updatePosition();
+        });
     }
 
     // The progress bar of the HUD: the stage ridden, with a tick for each of its checkpoints
@@ -653,10 +681,15 @@ class Game {
         if (at.zone === 'hard' && !v.crashed) this.restartInPlace('edge');
     }
 
-    // A world ride starts on the start line (a restart is in place: restartInPlace)
+    // A world ride starts on the start line (a restart is in place: restartInPlace), or parked in a bay of the leg's start
+    // stop (LegStart). From a bay the clock is held at nought until the bike moves off (a standing start, as on the ride),
+    // and the guide's rules and the run's progress wait until it is on the ride's carriageway
     armWorldStart() {
         const start = this.environment.startPosition();
         this.worldRun.begin(this.environment.startS);
+        this.worldStartHeld = !this.freeRoam && !!start.inBay;
+        this.worldStartMoved = false;
+        if (this.environment.guide) this.environment.guide.held = this.worldStartHeld;
         // (free roam may start elsewhere: Game.startFreeRoam put the bike there)
         if (this.freeRoam) {
             this.worldCamera.reset(this.vehicle.yawAngle);
@@ -1253,6 +1286,7 @@ class Game {
             const startPos = this.environment.startPosition();
             this.vehicle.position.set(startPos.x, startPos.y, startPos.z);
             this.vehicle.yawAngle = startPos.heading;
+            if (startPos.inBay) this.vehicle.speed = 0;
             // Re-sync segment tracking with the teleported position so the
             // windowed wall/elevation searches don't use a stale index
             this.vehicle.findNearestRoadSegment();
@@ -1268,6 +1302,7 @@ class Game {
             this.travelTo(FreeRoam.startFor(this.environment, (this.rideMode && this.rideMode.start) || GameModes.startAt), false);
         }
         this.armWorldStart();
+        this.parkCrewAtStart();
         this.environment.guide.reset();
 
         const dashboard = document.querySelector('.dashboard');
@@ -3899,6 +3934,18 @@ class Game {
     updateWorldRun(dt) {
         const vehicle = this.vehicle;
         const projection = vehicle.projection;
+        if (this.worldStartHeld) {
+            // (the clock from the first move out of the bay; the run and the guide from where the bike joins the ride)
+            if (!this.worldStartMoved && LegStart.movedOff(vehicle.speed)) {
+                this.worldStartMoved = true;
+                this.startTime = this.now();
+            }
+            if (!this.worldStartMoved) this.startTime = this.now();
+            if (!LegStart.joined(projection)) return;
+            this.worldStartHeld = false;
+            this.environment.guide.held = false;
+            this.worldRun.reset(projection.s);
+        }
         if (!(projection.index >= 0)) return;
         const result = this.worldRun.update({
             s: projection.s,

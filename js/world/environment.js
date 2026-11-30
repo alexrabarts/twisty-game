@@ -179,6 +179,14 @@ class WorldEnvironment {
             LandShade.setView(stage ? WorldLooks.viewOf(stage.id) : null);
         }
         this.ground = new WorldGround(this.route, data);
+        // The stops' areas, one surface with the ride where they open off it (StopArea): ridden as a road, read as a side
+        // road by the ride's junction rules, and the land under them laid under that surface, from the first tile on
+        this.stopAreas = typeof StopArea !== 'undefined' ? StopArea.all(this.stops, this.route) : [];
+        this.ground.setStopAreas(this.stopAreas);
+        if (this.stopAreas.length) {
+            data.reshape(tile => StopArea.shapeTile(this.stopAreas, tile));
+            for (const tile of data.tiles.values()) StopArea.shapeTile(this.stopAreas, tile);
+        }
         // The physics reads the land as it is drawn: cut to the retaining walls (cutsOf)
         this.ground.cutsOf = key => this.cutsOf(key);
         // and a retaining wall where the ride's wall plan draws one (rideWalls)
@@ -298,8 +306,10 @@ class WorldEnvironment {
     get endSegment() { return Math.floor(this.route.toUnits(this.endS)); }
 
     // Where the rider starts: {x, y, z, heading}
+    // A leg that starts at a stop beside the ride starts parked in one of its bays, facing the way out (LegStart)
     startPosition() {
-        return this.route.sample(this.startS, {});
+        const bay = typeof LegStart !== 'undefined' ? LegStart.pose(this) : null;
+        return bay || this.route.sample(this.startS, {});
     }
 
     // The stage's stations as game gates: every station but the first is a gate, the last is the finish
@@ -353,13 +363,12 @@ class WorldEnvironment {
         if (this.roadworks.group) this.group.add(this.roadworks.group);
         // No rider waits in the works or under a gate: the places there are closed (WorldPlaces.close)
         this.places.close([...(this.roadworks.sites || []).map(site => ({ s0: site.s0, s1: site.s1 })), { s0: this.startS, s1: this.startS }, { s0: this.endS, s1: this.endS }]);
-        // The stops at the stages' ends (StopScene): each area laid as hard standing, with its kind's props
-        if (typeof StopScene !== 'undefined') {
-            this.stopMeshes = StopScene.buildAll(this.stops);
-            for (const mesh of this.stopMeshes) {
-                this.triangleCount += mesh.geometry.attributes.position.count / 3;
-                this.group.add(mesh);
-            }
+        // The stops at the stages' ends: each area laid as hard standing on its surface (StopArea), with its kind's props
+        // (StopScene)
+        this.stopMeshes = [...(typeof StopScene !== 'undefined' ? StopScene.buildAll(this.stops).filter(mesh => mesh.name !== 'stop-area') : []), ...(typeof StopArea !== 'undefined' ? StopArea.meshes(this.stopAreas) : [])];
+        for (const mesh of this.stopMeshes) {
+            this.triangleCount += mesh.geometry.attributes.position.count / 3;
+            this.group.add(mesh);
         }
         // What makes each open place read as a stop (its props), solid to the bike as a house's walls are
         this.placeMesh = new PlaceMesh(this.places, this.route);
@@ -2439,7 +2448,8 @@ class WorldEnvironment {
                 const px = x + ox * d, pz = z + oz * d;
                 // (never on over another leg of the ride)
                 if (lastY !== null && d > 1 && this.rideSurfaceAt(px, pz, y) !== null) break;
-                let side = this.ground.sideRoadY(px, pz);
+                // (a side road's band only: a stop's area lays its own mouth out to the carriageway, StopArea)
+                let side = this.ground.sideSegmentY(px, pz);
                 if (side === null) continue;
                 // (as its ribbon is drawn, where it is: held under the ride and laid across its own slope, the ribbon lay
                 // up to 0.17 m under the centre-line height the physics reads at its edge, and the paving over it)

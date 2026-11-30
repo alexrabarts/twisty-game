@@ -53,8 +53,9 @@ class WorldGuide {
 
     // The rule for one frame. `state`: {projection, speed, yaw, dt}. Returns 'restart' on the frame it fires.
     step(state) {
-        // Free roam has no ride to be off or against (FreeRoam)
-        if (this.roam) return null;
+        // Free roam has no ride to be off or against (FreeRoam), and a ride that starts in a bay has not joined it yet
+        // (Game.armWorldStart)
+        if (this.roam || this.held) return null;
         const { projection, speed, yaw, dt } = state;
         const off = this.route.offRoute(projection);
         const against = speed > WorldGuide.REVERSE_SPEED && Math.cos(yaw - projection.heading) < 0;

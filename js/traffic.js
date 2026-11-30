@@ -3306,6 +3306,14 @@ class AIMotorcycle {
         if (ride && ride.at.yaw && ride.at.off !== 0 && (ride.state === 'toWait' || ride.state === 'wait' || ride.state === 'out')) {
             this.bikeGroup.rotation.y += ride.at.yaw * Math.max(0, Math.min(1, ride.off / ride.at.off)) ** 2;
         }
+        // A rider that starts in a bay of the leg's start stop stands there, then pulls out to its lane (LegStart.pullOut)
+        if (this.bay && typeof LegStart !== 'undefined') {
+            const at = { x: lane.x, y: lane.y, z: lane.z, heading: this.bikeGroup.rotation.y };
+            if (LegStart.pullOut(this.bay, route.fromUnits(u), at)) {
+                this.bikeGroup.position.set(at.x, at.y, at.z);
+                this.bikeGroup.rotation.y = at.heading;
+            } else this.bay = null;
+        }
         const curvature = lane.curvature * this.direction;
         const targetLean = -Math.atan(this.currentSpeed * this.currentSpeed * curvature / 9.81);
         this.leanAngle += (targetLean - this.leanAngle) * Math.min(1, 3.0 * (this.currentDeltaTime || 0.016));
