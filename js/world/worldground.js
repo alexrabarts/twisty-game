@@ -497,8 +497,10 @@ class WorldGround extends Ground {
         if (this.access) {
             const way = this.access.surfaceAt(x, z, y);
             if (way) {
+                // (the ride's carriageway and verge keep the ride's grip; a place past the ends of the ride's nearest
+                // segment, not abreast of it, is off the ride)
                 const loc = this.locate(x, z, null, this.surfaceLoc || (this.surfaceLoc = {}));
-                if (Math.abs(loc.lateral) > loc.width / 2 + this.vergeAt(loc.index, Math.sign(loc.lateral) || 1, loc.t)) return way;
+                if (Math.abs(loc.along) > 1 || Math.abs(loc.lateral) > loc.width / 2 + this.vergeAt(loc.index, Math.sign(loc.lateral) || 1, loc.t)) return way;
             }
         }
         const surfaces = this.data && this.data.surfaces;

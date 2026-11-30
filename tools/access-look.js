@@ -1,8 +1,8 @@
 // A world-look script (tools/terrain-check.mjs world-look --script <file>): pictures of the ways to the buildings
 // (js/world/access.js) for the critic rounds, the same views with and without the folder's access file. The caller
 // puts `const SPOTS = [...]` in front of this body: each {name, s, x, z, y, views: [{name, dx, dz, eye, vfov}]}, the
-// ride's s that streams the land round it, the place looked at and each camera's offset from it and height over the
-// land. Without SPOTS it looks at the first path's middle
+// ride's s that streams the land round it, the place looked at and each camera's offset from it and height over it.
+// Without SPOTS it looks at the first path's middle
 const env = game.environment;
 const pictures = {}, said = { access: !!env.access, shots: [] };
 const grab = name => { pictures[name] = game.graphics.renderer.domElement.toDataURL('image/png'); };
@@ -18,11 +18,11 @@ for (const sp of spots || []) {
     if (env.access) env.access.settle({ x: sp.x, z: sp.z });
     for (const v of sp.views) {
         const x = sp.x + v.dx, z = sp.z + v.dz;
-        const ground = env.ground.groundY(x, z, null);
+        // (the camera's height from the place looked at: the ground under a camera off the land's tiles reads wrong)
+        const y = sp.y + v.eye;
         const bearing = Math.atan2(sp.x - x, -(sp.z - z)) * 180 / Math.PI;
-        const pitch = Math.atan2(sp.y - (ground + v.eye), Math.hypot(sp.x - x, sp.z - z)) * 180 / Math.PI;
-        await twistyDev.viewPose({ x, z, eyeHeight: v.eye, bearing, pitch, vfov: v.vfov || 50 });
-        twistyDev.step(1, { render: true });
+        const pitch = Math.atan2(sp.y - y, Math.hypot(sp.x - x, sp.z - z)) * 180 / Math.PI;
+        await twistyDev.viewPose({ x, y, z, bearing, pitch, vfov: v.vfov || 50 });
         grab(`${sp.name}-${v.name}`);
         said.shots.push({ spot: sp.name, view: v.name, x: Math.round(x), z: Math.round(z) });
     }

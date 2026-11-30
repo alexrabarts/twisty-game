@@ -737,7 +737,7 @@ export function buildAccess({ world, ways = [], rail = null, paved = null }) {
         const ys = heightsOf(field, line, kind, endY, startY);
         const id = addPath(kind, line, ys, { b: index, door: 'front' }, made.found.end);
         rec.reach = 'path';
-        rec.door = doorRec(s, at, startY, id);
+        rec.door = doorRec(s, at, paths[id].y[0], id);
       }
     }
     // A garage in a tall plinth on the downhill side: a drive of its own to its sill
@@ -758,7 +758,7 @@ export function buildAccess({ world, ways = [], rail = null, paved = null }) {
             reachedBy = 'path';
           }
         }
-        rec.garage = { side: low.side, facing: round2(low.facing), x: round2(p.x), z: round2(p.z), y: round2(sill), plinthM: round2(plinth(low)), reach: reachedBy, path: pathId };
+        rec.garage = { side: low.side, facing: round2(low.facing), x: round2(p.x), z: round2(p.z), y: round2(pathId !== null ? paths[pathId].y[0] : sill), plinthM: round2(plinth(low)), reach: reachedBy, path: pathId };
       }
     }
   }
