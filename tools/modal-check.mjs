@@ -45,7 +45,7 @@ if (outDir) mkdirSync(outDir, { recursive: true });
 
 // The dialogs the game had before js/modals.js, by selector; anything opened through Modals carries data-modal and
 // is found too, so a dialog added later is held to the same rule without a change here
-const KNOWN = ['#finishBanner', '#worldConfirm', '#world-pause', '#world-credits', '#settings', '#loadError', '#leaderboardEntryOverlay', '.tour-selector-overlay'];
+const KNOWN = ['#finishBanner', '#ghostPicker', '#worldConfirm', '#world-pause', '#world-credits', '#settings', '#loadError', '#leaderboardEntryOverlay', '.tour-selector-overlay'];
 
 // What a step expects: the dialog on top by its id (or first class), 'none' for the ride with no dialog, and nav for
 // a page load (a world goes to the menu by leaving ?world)
@@ -225,6 +225,23 @@ const SEQUENCES = [
     { name: 'world-finish-key', page: 'world', steps: [
         finish,
         { key: 'KeyM', top: MENU, nav: true }
+    ] },
+    // The ghosts over the finish card (js/world/ghost.js, GhostPicker): G opens it, a choice or Escape closes it
+    { name: 'world-finish-ghosts', page: 'world', steps: [
+        finish,
+        { click: '#finishGhostBtn', top: 'ghostPicker' },
+        { click: '#ghostPicker [data-ghost-off]', top: 'finishBanner' },
+        { click: '#finishGhostBtn', top: 'ghostPicker' },
+        { click: '#ghostPicker [data-ghost-close]', top: 'finishBanner' }
+    ] },
+    { name: 'world-finish-ghosts-key', page: 'world', steps: [
+        finish,
+        { key: 'KeyG', top: 'ghostPicker' },
+        { key: 'KeyB', top: 'finishBanner' },
+        { key: 'KeyG', top: 'ghostPicker' },
+        { key: 'KeyO', top: 'finishBanner' },
+        { key: 'KeyG', top: 'ghostPicker' },
+        { key: 'Escape', top: 'finishBanner' }
     ] },
 
     // The settings over the pause panel of a world ride: an effect changed, O and Escape close it, the panel comes back

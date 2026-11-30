@@ -299,7 +299,7 @@ A station is a timing line: a stage's start, its finish, and each checkpoint bet
 - **No bare gate.** A target with no fit within its reach has no checkpoint: the import logs it with the reason most of its reach has (`stats.droppedStations`), and stops when the gap that leaves is over twice the spacing.
 - **The shipped stage** has 6 checkpoints where it had 12 (two of them the bare gates, in the stacked hairpins near the top): timing lines at s 2 132.3, 3 824.7, 5 725.3, 7 501.9, 9 216.5 and 11 477.2. The targets were 1 884, 3 768, 5 651, 7 535, 9 419 and 11 303.
 - **What a new import of stations changes.** `manifest.json` (`stationSpacingM`, the stage's `gates` and `stations`, `stationCount`, the found places, which keep `PLACE.worksClearM` clear of the works that run on from each line as far as the game may build them: `siteReach`, and `dataHash`), `ride.json`, `SHA256SUMS`, and the stage's row in `functions/world-courses.json` (`gates`, `gateFloorsMs`, and `floorMs`, the sum of the link floors). Every other file is the same bytes (`tests/unit/world-checkpoints.test.js` holds this against the commit before).
-- **The board keeps its id.** A row's key is `world-<stage>-v<version>` with the version from `tools/world/boards.json` (1 while that file does not exist): the gate count is in the row, not in the key. A change of split points bumps nothing. A world records no board time and stores no best time or splits yet (R6); when it does, a saved split table of another length is dropped on load (`RaceTiming.loadSplits`).
+- **The board keeps its id.** A row's key is `world-<stage>-v<version>` with the version from `tools/world/boards.json` (1 while that file does not exist): the gate count is in the row, not in the key. A change of split points bumps nothing. A world run sends its time to its board from the finish card (the server reads the row: `LEADERBOARD_SETUP.md`, "World boards and ghosts"); a saved split table of another length is dropped on load (`RaceTiming.loadSplits`).
 - `tests/unit/world-checkpoints.test.js` holds the rule, the shipped stations, the sites they get and the finish time of a scripted ride; `node tools/world/verify.mjs stations` re-runs the rule on the decoded ride.
 
 ## The railways
@@ -356,7 +356,7 @@ The floors of the shipped stage (ms), and a fast scripted ride of each link (the
 
 - The ride is 2.0 to 2.6 times its floor. The floor is loose because its rider brakes and accelerates without limit and has a grip of 1 on wet cobbles: it is a bound, not an estimate.
 - The import wrote `functions/world-courses.json` and `tests/fixtures/world/mini/world-courses.json` only. Every file of `world/` and of the fixture is the same bytes, and a second import gives the same bytes again.
-- No server code reads the floors yet (a world records no board time: R6).
+- The server reads the floors of each `kind: 'stage'` row (`functions/lib/boards.js`, `WORLD`).
 
 ## Binary format
 
@@ -451,5 +451,5 @@ Probes: `node tools/terrain-check.mjs world-window,world-budget,world-ground,wor
 - `js/world/gates.js` (instanced station banners within 1.5 km, streamed through the queue) is **deferred to W5**. Until then `WorldEnvironment.buildFixtures` draws the frame of every station of the stage once (14 for the slice), which is cheap at this size. It needs an obligation when W5 starts: the banners of a full ride must not be resident beyond 1.5 km.
 - The proof artefacts that exist as probes are `world-camera` and `world-hud` (new), `world-restart`, `world-cut`, `world-finish`, `world-budget`. Folded: the run-session cases live in `tests/unit/restart.test.js` and `tests/unit/world-run.test.js`, the stage cases in `world-run.test.js`. Not built, still owed before W5: `world-stream`, `world-atmo`, `world-physics`, `world-looks.test.js`, `world-floors.test.js`, `leg-payload-contract.test.js`.
 - The `roadPath` grep gate (W-P6c) allowlists `js/world/legroute.js`, `js/environment.js`, `js/sceneassets.js`, `tools/terrain-check.mjs`, `tools/village-shots.mjs` and now `tools/world/capture-baseline.mjs`, which reads `roadPath` of the a9e8add tree on purpose.
-- `functions/world-courses.json` is not read by the server until the world boards (R6). The world records no board time before then: `restartLeaderboardSession` only cancels in a world, and `finishRun` skips the board.
+- `functions/world-courses.json` is read by the server (the world boards, 2026-11-30): a world ride opens its own session at its start (`Game.beginGhostRide`), records each checkpoint and the finish, and sends the time with its trace from the finish card (`.agent/system/ui.md`, "Ghosts").
 - The committed `world/**/*.bin` files are binary on purpose (Pages-hosted, 1.3 MB).

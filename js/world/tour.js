@@ -46,6 +46,16 @@ const WorldTour = {
     // which stay under the old key. A leg not named is on its first board
     BOARDS: Object.freeze({ 'andermatt-goeschenen': 2, 'susten-gadmen': 2, 'guttannen-grimsel': 2 }),
 
+    // Every leg's board version, as tools/world/boards.json holds it (BOARDS is the part the best times read; the
+    // Gotthard leg's best time stayed under its id when its board became v2). tests/unit/ghost-board.test.js holds the
+    // two equal
+    BOARD_VERSIONS: Object.freeze({ 'gotthard-north': 2, 'andermatt-goeschenen': 2, 'susten-gadmen': 2, 'guttannen-grimsel': 2 }),
+
+    // The id of a leg's online board, which its ghosts belong to (functions/world-courses.json): `world-<id>-v<version>`
+    boardId(id) {
+        return `world-${id}-v${WorldTour.BOARD_VERSIONS[id] || 1}`;
+    },
+
     // The key a leg's best time is kept under in this browser (WorldMap.best): its id on its first board, else
     // `<id>-v<version>`
     bestKey(id) {

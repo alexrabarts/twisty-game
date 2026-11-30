@@ -8,6 +8,10 @@ The game no longer rides the old procedural legs, and no client posts to their b
 
 The plan for long legs disagrees with itself here: its run-flow section speaks of `{ gates, lengthM }` rows and a `Terrain.LEGS[].long` field. Neither exists. The code above is the contract; follow it. `functions/test/courses.test.js` holds the server's side.
 
+## World boards
+
+A world stage's board is a row of `functions/world-courses.json` (`kind: 'stage'`): protocol 2 with a floor for each link, its own session for each ride (`Game.beginGhostRide`, `RunSession` through `LeaderboardService.openSession`), and the ghosts of its best runs and of the best on each bike. The rules: `LEADERBOARD_SETUP.md`, "World boards and ghosts", and `.agent/system/ui.md`, "Ghosts".
+
 ## Restart from a save checkpoint
 
 - Every timing gate is a save checkpoint. `C` (or the crash card's "Checkpoint" button) puts the bike back on the last gate passed, on a rolling start at 15 m/s.

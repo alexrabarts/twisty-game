@@ -12,6 +12,14 @@
     "sessions": {
       ".read": false,
       ".write": false
+    },
+    "ghosts": {
+      ".read": false,
+      ".write": false
+    },
+    "ghostIndex": {
+      ".read": false,
+      ".write": false
     }
   }
 }

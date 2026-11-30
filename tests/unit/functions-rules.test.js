@@ -74,7 +74,7 @@ async function submitLong(overrides = {}, finish = { finishTime: 300000, restart
 const rejects = (promise, code, text) => expect(promise).rejects.toMatchObject({ code, message: expect.stringContaining(text) });
 
 describe('the handlers module', () => {
-    test('functions/index.js exports exactly the four functions, with the schedule it had', () => {
+    test('functions/index.js exports exactly the five functions (getGhost gives a world board its ghosts), with the schedule it had', () => {
         const stubs = {
             'firebase-functions': {
                 https: { HttpsError, onCall: fn => ({ trigger: 'onCall', fn }) },
@@ -87,10 +87,11 @@ describe('the handlers module', () => {
         const source = readFileSync(new URL('../../functions/index.js', import.meta.url), 'utf8');
         const exported = {};
         new Function('require', 'exports', source)(name => stubs[name], exported);
-        expect(Object.keys(exported).sort()).toEqual(['cleanupExpiredSessions', 'getLeaderboard', 'startRun', 'submitRun']);
+        expect(Object.keys(exported).sort()).toEqual(['cleanupExpiredSessions', 'getGhost', 'getLeaderboard', 'startRun', 'submitRun']);
         expect(exported.startRun.trigger).toBe('onCall');
         expect(exported.submitRun.trigger).toBe('onCall');
         expect(exported.getLeaderboard.trigger).toBe('onCall');
+        expect(exported.getGhost.trigger).toBe('onCall');
         expect(exported.cleanupExpiredSessions).toMatchObject({ trigger: 'schedule', expression: 'every 1 hours' });
     });
 });

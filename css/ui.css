@@ -1595,6 +1595,46 @@ body.in-menu .virtual-button-camera {
     font-size: var(--fs-md);
 }
 
+/* The ghosts of a world board (js/world/ghost.js, GhostPicker): over the finish card */
+.ghost-note {
+    margin-top: var(--sp-2);
+    font-size: var(--fs-sm);
+    color: var(--c-text-dim);
+}
+
+.ghost-board {
+    margin-top: var(--sp-3);
+    font-size: var(--fs-sm);
+    color: var(--c-text-dim);
+}
+
+.ghost-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    text-align: left;
+}
+
+.ghost-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    color: var(--c-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.ghost-row .finish-btn {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+}
+
+.ghost-head {
+    margin-top: var(--sp-2);
+    font-weight: 700;
+    color: var(--c-accent);
+}
+
 /* The unlock moment */
 .unlock-panel {
     margin-top: var(--sp-4);

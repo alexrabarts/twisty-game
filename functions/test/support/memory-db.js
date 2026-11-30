@@ -71,7 +71,7 @@ function createMemoryDb(seed = {}) {
 
     for (const [path, value] of Object.entries(seed)) write(path, value);
 
-    return { ref, read };
+    return { ref, read, write };
 }
 
 module.exports = { createMemoryDb };

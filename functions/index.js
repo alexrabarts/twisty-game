@@ -17,6 +17,9 @@ exports.submitRun = functions.https.onCall((data, context) => handlers.submitRun
 
 exports.getLeaderboard = functions.https.onCall((data, context) => handlers.getLeaderboard(data, context));
 
+// The trace of one world board row's ghost (functions/lib/ghosts.js)
+exports.getGhost = functions.https.onCall((data, context) => handlers.getGhost(data, context));
+
 // Scheduled function to clean up expired sessions. Runs every hour
 exports.cleanupExpiredSessions = functions.pubsub
     .schedule('every 1 hours')

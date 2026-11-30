@@ -28,6 +28,10 @@ class RunSession {
         this.pendingFinish = null;
         this.finishTime = null;
         this.finishProof = null;
+        // A world ride's trace (GhostTrace, base64): sent with the time, the server keeps it as the run's ghost
+        this.trace = null;
+        // The bike the run is ridden on (BIKE_MODELS id): a world board keeps the best ghost of each bike
+        this.bike = null;
         // The name limit the server stated; null for a server that states none
         this.nameMax = null;
         // The server cannot take this leg's runs: no name form, no submit
@@ -250,6 +254,8 @@ class RunSession {
                 payload.finishProof = this.finishProof;
                 payload.restarts = this.restarts;
             }
+            if (typeof this.trace === 'string') payload.trace = this.trace;
+            if (typeof this.bike === 'string') payload.bike = this.bike;
             const result = await this.functions.httpsCallable('submitRun')(payload);
 
             console.log(`Run submitted successfully! Rank: ${result.data.rank}, Flagged: ${result.data.flagged}`);
@@ -261,7 +267,8 @@ class RunSession {
                 state: 'submitted',
                 rank: result.data.rank,
                 flagged: result.data.flagged,
-                entryId: result.data.entryId
+                entryId: result.data.entryId,
+                ghost: result.data.ghost || null
             };
         } catch (error) {
             console.error('Failed to submit run:', error);
@@ -297,6 +304,8 @@ class RunSession {
         this.pendingFinish = null;
         this.finishTime = null;
         this.finishProof = null;
+        this.trace = null;
+        this.bike = null;
         this.nameMax = null;
         this.starting = false;
     }
@@ -487,10 +496,27 @@ class LeaderboardService {
 
             return {
                 success: true,
-                entries: result.data.entries
+                entries: result.data.entries,
+                // A world board's ghosts: [{entryId, playerName, totalTime, bike}]
+                ghosts: Array.isArray(result.data.ghosts) ? result.data.ghosts : []
             };
         } catch (error) {
             console.error('Failed to fetch leaderboard:', error);
+            return { success: false, error: error.message };
+        }
+    }
+
+    /**
+     * The trace of one world board row's ghost (functions/lib/ghosts.js): {success, trace, playerName, totalTime}
+     */
+    // `which`: {entryId} for one row's ghost, or {bike} for the fastest ghost on that bike
+    async fetchGhost(legId, which) {
+        try {
+            const result = await this.functions.httpsCallable('getGhost')({ legId, ...which });
+            const d = result.data;
+            return { success: true, trace: d.trace, playerName: d.playerName, totalTime: d.totalTime, bike: d.bike, entryId: d.entryId };
+        } catch (error) {
+            console.error('Failed to fetch the ghost:', error);
             return { success: false, error: error.message };
         }
     }

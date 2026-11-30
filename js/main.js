@@ -717,6 +717,163 @@ class Game {
         }
         // Each ride draws its own chance of a marmot crossing the road (Marmots.CROSSING)
         if (this.environment.marmots) this.environment.marmots.seed(Math.floor(Math.random() * 1e9));
+        this.beginGhostRide();
+    }
+
+    // The id of the ride's online board (WorldTour.boardId: its ghosts belong to it), or null in free roam
+    worldBoardId() {
+        const env = this.environment;
+        if (!env || !env.isWorld || !env.stage || this.freeRoam || typeof WorldTour === 'undefined' || !WorldTour.boardId) return null;
+        return WorldTour.boardId(env.stage.id);
+    }
+
+    // Whether this ride's time may be kept: the rule of the map's best time (WorldMap.recordBest): data that may be
+    // trusted, no debug skip, no free fly, not tuned, not free roam
+    ghostTrusted() {
+        const env = this.environment;
+        return !!(env && env.isWorld && env.stage && !this.freeRoam && env.submitAllowed && !this.rideTuned);
+    }
+
+    // A ride starts (armWorldStart): the trace of a ride whose time may be kept is recorded (GhostTrace.Recorder), its
+    // online session opens (not in debug mode, which never posts: TourSystem unlockAll), and the ghost chosen for the
+    // board (GhostPick: the player's own best unless another was picked) is read and ridden. .agent/system/ui.md, "Ghosts"
+    beginGhostRide() {
+        this.dropGhostRecord();
+        const boardId = this.worldBoardId();
+        if (!boardId || typeof GhostTrace === 'undefined') return;
+        if (this.ghostTrusted()) {
+            this.ghostRecorder = new GhostTrace.Recorder({ boardId, rider: this.selectedCharacter ? this.selectedCharacter.id : '', bike: this.ghostBike() });
+            this.ghostRecorder.restartsSeen = this.restarts;
+            const debug = this.tourSystem && this.tourSystem.unlockAll;
+            const service = this.leaderboardService;
+            if (!debug && service && service.openSession) {
+                this.worldSession = service.openSession(boardId, { protocol: 2, gates: (this.environment.checkpoints || []).length });
+                this.worldSession.bike = this.ghostBike();
+                // (the name entry, Game.showLeaderboardEntryUI, and recordRestart go through the service's own session)
+                service.session = this.worldSession;
+            }
+        }
+        this.loadGhost(boardId);
+    }
+
+    // The bike the ride is on (BIKE_MODELS id): ghosts are kept and chosen by board and bike
+    ghostBike() {
+        return this.vehicle && this.vehicle.model ? String(this.vehicle.model) : '';
+    }
+
+    // The trace and the session of a ride that may no longer be kept (a skip, the free fly, the tuning) or is begun again
+    dropGhostRecord() {
+        this.ghostRecorder = null;
+        if (this.worldSession) this.worldSession.cancel();
+        this.worldSession = null;
+    }
+
+    // The ghost chosen for the board, read from this browser (the own best) or fetched from the board (getGhost)
+    async loadGhost(boardId) {
+        const token = this.ghostToken = (this.ghostToken || 0) + 1;
+        if (this.ghost) this.ghost.dispose();
+        this.ghost = null;
+        if (typeof GhostRider === 'undefined' || typeof GhostPick === 'undefined') return;
+        const bike = this.ghostBike();
+        const pick = GhostPick.get(boardId);
+        const service = this.leaderboardService && this.leaderboardService.fetchGhost ? this.leaderboardService : null;
+        let trace = null, label = '';
+        // (the own best on this bike, kept in this browser)
+        const own = async () => {
+            const best = await GhostStore.get(GhostStore.key(boardId, bike));
+            if (!best) return false;
+            trace = GhostTrace.unpack(best.bytes);
+            label = `YOUR BEST ${RaceTiming.formatTime(best.timeMs)}`;
+            return true;
+        };
+        // (a ghost off the board: one row's, or the fastest on this bike; kept for the ride's restarts)
+        const board = async (which, name) => {
+            if (!service) return false;
+            const key = `${boardId} ${JSON.stringify(which)}`;
+            const cached = this.ghostFetched && this.ghostFetched.key === key ? this.ghostFetched.result : null;
+            const result = cached || await service.fetchGhost(boardId, which);
+            if (result.success) this.ghostFetched = { key, result };
+            if (!result.success) {
+                console.warn(`Ghosts: no ghost on the board for ${JSON.stringify(which)} (${result.error})`);
+                return false;
+            }
+            trace = GhostTrace.unpack(GhostTrace.fromBase64(result.trace));
+            label = `${String(result.playerName || name || '')} ${RaceTiming.formatTime(trace.timeMs)}`;
+            return true;
+        };
+        try {
+            // The default: the board's fastest ghost on the player's bike, else the player's own best on it
+            if (pick === 'bike') {
+                if (!(await board({ bike }))) await own();
+            } else if (pick === 'own') await own();
+            else if (pick && typeof pick === 'object') await board({ entryId: pick.entryId }, pick.name);
+        } catch (error) {
+            console.warn('Ghosts: the ghost could not be read', error);
+        }
+        if (!trace || token !== this.ghostToken || trace.boardId !== boardId) return;
+        this.ghost = new GhostRider(this.scene, trace, { label });
+    }
+
+    // The drawn bike's pose, as the trace keeps it (the group's place and its turn, order YXZ)
+    ghostPose() {
+        const g = this.vehicle.group;
+        return { x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y, pitch: g.rotation.x, roll: g.rotation.z };
+    }
+
+    // Each frame of a world ride: the trace takes the frame on the ride clock less its penalties (a restart since the
+    // frame before starts a new run of samples), and the ghost rides at the race clock
+    stepGhost() {
+        if ((this.ghostRecorder || this.worldSession) && !this.finished && !this.ghostTrusted()) this.dropGhostRecord();
+        const rec = this.ghostRecorder;
+        if (rec && !this.finished && this.vehicle) {
+            const restarted = this.restarts !== rec.restartsSeen;
+            rec.restartsSeen = this.restarts;
+            rec.step(this.raceElapsed() - this.penaltyMs, this.ghostPose(), restarted, !!this.vehicle.crashed);
+        }
+        if (this.ghost && this.vehicle) this.ghost.update(this.raceElapsed(), this.vehicle.position);
+    }
+
+    // The finish of a ride whose time may be kept: the trace ends on the line, becomes the player's best of the board
+    // when it beats the one kept (GhostStore), and goes with the time when it is sent (RunSession.trace)
+    finishGhostRide(finishTime) {
+        const rec = this.ghostRecorder;
+        this.ghostRecorder = null;
+        if (!rec || !this.ghostTrusted() || typeof GhostTrace === 'undefined') return null;
+        const time = Math.round(finishTime);
+        const gates = (this.environment.checkpoints || []).map(cp => this.checkpointTimes[cp.index]);
+        const trace = rec.finish(finishTime - this.penaltyMs, this.ghostPose(), { timeMs: time, gates });
+        let bytes = null;
+        try {
+            bytes = GhostTrace.pack(trace);
+        } catch (error) {
+            console.warn('Ghosts: the trace is not packed', error);
+            return null;
+        }
+        this.lastGhostBytes = bytes;
+        if (typeof GhostStore !== 'undefined') GhostStore.keep(GhostStore.key(trace.boardId, trace.bike), bytes, time).catch(error => console.warn('Ghosts: the best is not kept', error));
+        const session = this.worldSession;
+        if (session) {
+            if (bytes.length <= GhostTrace.MAX_BYTES) session.trace = GhostTrace.toBase64(bytes);
+            session.recordFinish(time).catch(error => console.error('Failed to record the finish:', error));
+        }
+        return trace;
+    }
+
+    // The finish card's line of the gap to the ghost ridden with, at the line
+    ghostFinishLine() {
+        const ghost = this.ghost;
+        if (!ghost || !Number.isFinite(this.finishTime) || typeof GhostRider === 'undefined') return '';
+        return `<div class="finish-board">${GhostRider.gapText(Math.round(this.finishTime) - ghost.trace.timeMs)} at the line</div>`;
+    }
+
+    // The finish card's button to the ghosts and the board (GhostPicker), and its listener
+    ghostButton() {
+        return this.worldBoardId() && typeof GhostPicker !== 'undefined' ? '<button id="finishGhostBtn" class="finish-btn secondary" data-key="KeyG"><u>G</u>HOSTS</button>' : '';
+    }
+
+    wireGhostButton(banner) {
+        const button = banner.querySelector('#finishGhostBtn');
+        if (button) button.addEventListener('click', () => GhostPicker.open(this));
     }
 
     // What the guide reads each frame; the projection is the vehicle's own, from its wall check
@@ -1399,8 +1556,7 @@ class Game {
         console.log('Cleaned up the ride');
     }
 
-    // The menu is the page without ?world: a ride goes back to it on a fresh page. A world starts no leaderboard
-    // session, so there is none to cancel
+    // The menu is the page without ?world: a ride goes back to it on a fresh page, which drops the ride's session
     returnToMenu() {
         console.log('Returning to menu...');
         window.location.assign(window.location.pathname);
@@ -2491,11 +2647,12 @@ class Game {
                 <div class="finish-title">STAGE COMPLETE</div>
                 <div class="finish-time-label">YOUR TIME</div>
                 <div class="finish-time">${RaceTiming.formatTime(this.finishTime)}</div>
-                <div class="finish-deltas">${restarts}</div>
+                <div class="finish-deltas">${restarts}${this.ghostFinishLine()}</div>
                 <div class="finish-meta">${HudRules.number(this.worldRouteDistance())} m</div>
                 ${this.worldUnlockBlock()}
                 <div class="finish-buttons">
                     <button id="restartLegBtn" class="finish-btn primary" data-key="KeyR"><u>R</u>ESTART</button>
+                    ${this.ghostButton()}
                     <button id="returnToMenuBtn" class="finish-btn secondary" data-key="KeyM" data-menu><u>M</u>ENU</button>
                 </div>
             </div>`;
@@ -2505,6 +2662,7 @@ class Game {
         if (this.input) this.input.setMenuActive(true);
         banner.querySelector('#restartLegBtn').addEventListener('click', () => this.restartLeg());
         banner.querySelector('#returnToMenuBtn').addEventListener('click', () => this.returnToMenu());
+        this.wireGhostButton(banner);
     }
 
     showFinishScreen() {
@@ -3250,6 +3408,7 @@ class Game {
         }
 
         // (the last station is the finish: WorldRun, updateWorldRun)
+        this.stepGhost();
 
         // Check if vehicle is in roadworks zone
         let inRoadworksZone = false;
@@ -3547,8 +3706,12 @@ class Game {
         const currentTime = Math.round(this.raceElapsed());
         this.checkpointTimes[checkpoint.index] = currentTime;
 
-        // Record in leaderboard service
-        if (this.leaderboardService && this.leaderboardService.isActive()) {
+        // Record in the ride's own session (a world ride: it keeps a gate passed while the server's reply is on its way),
+        // else the leaderboard service's; and the gap to the ghost at this gate
+        if (this.worldSession) {
+            this.worldSession.recordCheckpoint(checkpoint.index, currentTime)
+                .catch(error => console.error('Failed to record checkpoint:', error));
+        } else if (this.leaderboardService && this.leaderboardService.isActive()) {
             this.leaderboardService.recordCheckpoint(checkpoint.index, currentTime)
                 .catch(error => console.error('Failed to record checkpoint:', error));
         }
@@ -3572,6 +3735,8 @@ class Game {
         
         // Show checkpoint notification
         this.showSplit(checkpoint.index, currentTime, points);
+        const gap = this.ghost ? this.ghost.gap(checkpoint.index, currentTime) : null;
+        if (gap !== null) showCallout(GhostRider.gapText(gap), gap > 0 ? 'bad' : 'good', 1800);
 
         // Play checkpoint sound
         this.soundManager.playCheckpointSound();
@@ -3616,7 +3781,8 @@ class Game {
         this.finished = true;
         this.vehicle.finished = true; // Prevent crashes after finishing
         this.finishTime = finishTime;
-        // A world posts to no board until R6
+        // A ride whose time may be kept ends its trace and its session on the line (finishGhostRide)
+        if (!this.freeRoam) this.finishGhostRide(finishTime);
         // A finished leg that may be trusted opens the next on the menu (WorldLegs), counts toward the riders and opens
         // the rider's next bike (recordWorldFinish); its time is the map's best when it beats it
         this.worldUnlocks = !this.freeRoam ? this.recordWorldFinish() : null;
@@ -3847,12 +4013,13 @@ class Game {
             <div class="finish-main">
                 <div class="finish-title">STAGE COMPLETE</div>
                 <div class="finish-time">${RaceTiming.formatTime(this.finishTime)}</div>
-                <div class="finish-deltas">${restarts}</div>
+                <div class="finish-deltas">${restarts}${this.ghostFinishLine()}</div>
                 ${this.worldUnlockBlock()}
                 <div class="finish-buttons">
                     ${next ? `<button id="stopNextBtn" class="finish-btn primary" data-key="KeyN"><u>N</u>EXT LEG</button>` : ''}
                     ${actions.includes('photo') && typeof PhotoMode !== 'undefined' ? '<button id="stopPhotoBtn" class="finish-btn secondary" data-key="KeyV">PHOTO (<u>V</u>)</button>' : ''}
                     <button id="restartLegBtn" class="finish-btn ${next ? 'secondary' : 'primary'}" data-key="KeyR"><u>R</u>ESTART</button>
+                    ${this.ghostButton()}
                     <button id="returnToMenuBtn" class="finish-btn secondary" data-key="KeyM" data-menu><u>M</u>ENU</button>
                 </div>
             </div>`;
@@ -3862,6 +4029,7 @@ class Game {
         if (this.input) this.input.setMenuActive(true);
         banner.querySelector('#restartLegBtn').addEventListener('click', () => { this.endStopScene(); this.restartLeg(); });
         banner.querySelector('#returnToMenuBtn').addEventListener('click', () => { this.endStopScene(); this.returnToMenu(); });
+        this.wireGhostButton(banner);
         const nextButton = banner.querySelector('#stopNextBtn');
         if (nextButton) nextButton.addEventListener('click', () => window.location.assign(RideMode.worldUrl(window.location, next.id)));
         const photo = banner.querySelector('#stopPhotoBtn');
