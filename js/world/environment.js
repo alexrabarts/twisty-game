@@ -1758,7 +1758,20 @@ class WorldEnvironment {
                         // (a tube's wall, RoadMesh.tunnel: from its floor to its roof, facing the road)
                         const o = RoadMesh.TUBE_WALL_M;
                         const p = WorldGround.pointAt(a, sign * (a.width / 2 + o), edge[0]), q = WorldGround.pointAt(b, sign * (b.width / 2 + o), edge[1]);
-                        face(p.x, p.z, q.x, q.z, a.y + WorldRoute.ROOF_M, b.y + WorldRoute.ROOF_M, a.y, b.y, -ox, -oz, 0);
+                        // (open where a side road leaves the tube in a tube of its own, as the physics has it,
+                        // WorldGround.sideTubeAt: the wall drawn across leg 3's j39 held the chase camera at the bike's
+                        // head all the way through the mouth)
+                        const pieces = WorldEnvironment.TUBE_FACE_PIECES;
+                        let from = -1;
+                        for (let k = 0; k <= pieces; k++) {
+                            const t = k / pieces;
+                            const open = k < pieces && ground.sideTubeAt(p.x + (q.x - p.x) * (t + 0.5 / pieces), p.z + (q.z - p.z) * (t + 0.5 / pieces), a.y + (b.y - a.y) * (t + 0.5 / pieces)) === 'road';
+                            if (!open && k < pieces) { if (from < 0) from = k; continue; }
+                            if (from < 0) continue;
+                            const u = from / pieces;
+                            face(p.x + (q.x - p.x) * u, p.z + (q.z - p.z) * u, p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, a.y + (b.y - a.y) * u + WorldRoute.ROOF_M, a.y + (b.y - a.y) * t + WorldRoute.ROOF_M, a.y + (b.y - a.y) * u, a.y + (b.y - a.y) * t, -ox, -oz, 0);
+                            from = -1;
+                        }
                         continue;
                     }
                     if ((a.bits | b.bits) & 7) continue;
@@ -1791,6 +1804,9 @@ class WorldEnvironment {
         held.stamp = this.faceStamp;
         return held;
     }
+
+    // The pieces a tube's wall face is read in along a route segment for a side tube's mouth (cameraFaces)
+    static get TUBE_FACE_PIECES() { return 8; }
 
     // The corners of a house's wall rect in turn, in halves of its size: the two ends of each of its four walls
     static get HOUSE_SIDES() { return WorldEnvironment.houseSides || (WorldEnvironment.houseSides = [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]); }

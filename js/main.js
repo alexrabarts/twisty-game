@@ -2251,6 +2251,12 @@ class Game {
         // (the way the bike goes, and whether it is on the ride, for the free-roam camera: WorldCamera.followRider)
         input.yaw = v.yawAngle;
         input.onRide = v.projection.index >= 0 && Math.abs(v.projection.lateral || 0) <= (v.projection.width || 0) / 2 + Game.CAMERA_RIDE_M;
+        // (the hidden track: a side road the world's data marks with a surface, WorldSurfaces, under the bike; the
+        // camera follows the bike there until it is back on the ride's carriageway at its level: WorldCamera.onTrack)
+        const kinds = this.trackKinds || (this.trackKinds = typeof WorldSurfaces !== 'undefined' ? WorldSurfaces.CLASSES : {});
+        input.track = Object.prototype.hasOwnProperty.call(kinds, v.worldSurfaceKind);
+        input.atRide = v.projection.index >= 0 && Math.abs(v.projection.lateral || 0) <= (v.projection.width || 0) / 2 + Game.CAMERA_TRACK_RIDE_M
+            && Number.isFinite(v.projection.y) && Math.abs(vehiclePos.y - v.projection.y) <= Game.CAMERA_TRACK_LEVEL_M;
         input.lift = mode.type === 'far' ? 2 : 1;
         input.offset.x = this.cameraOffset.x;
         input.offset.y = this.cameraOffset.y;
@@ -4871,6 +4877,10 @@ Game.WORLD_RESTART_TEXT = {
 Game.RESTART_PENALTY_MS = 5000;
 // How far past the ride's edge the bike may be and the chase camera still read the ride (WorldCamera.followRider)
 Game.CAMERA_RIDE_M = 4;
+// The hidden track's camera ends with the bike back on the ride: within this of its carriageway's edge, and within
+// CAMERA_TRACK_LEVEL_M of its height (the track climbs over the gallery it leaves)
+Game.CAMERA_TRACK_RIDE_M = 1;
+Game.CAMERA_TRACK_LEVEL_M = 3;
 // Cars within this many segments of the rider move ahead on a restart
 Game.RESTART_CLEAR_SEGMENTS = 6;
 // Underscores the name box shows at most: it is 250 px wide, and a placeholder longer than this only spills past it

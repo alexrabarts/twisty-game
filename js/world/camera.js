@@ -19,6 +19,9 @@
 //     look follows the road's turn through a spring of its own (tests/unit/world-camera-chicane.test.js)
 //   - in a tunnel or gallery the boom comes down under the roof as under a bridge (Game passes the tube's roof as a
 //     road overhead: WorldEnvironment.tubeRoofY), and the tube's walls are faces
+//   - on the hidden track (a side road whose surface the world's data marks, WorldSurfaces) the route is the wrong
+//     road: the camera starts again directly behind the bike as it goes onto it, and follows the bike's own heading
+//     there with no carving swing, until the bike is back on the ride at its level (onTrack)
 //
 // Everything the camera reads from the route is smooth: the Hermite centreline (WorldRoute.curveAt) and the
 // smoothed curvature profile (WorldRoute.smoothCurvatureAt), at the bike's smooth road position (Vehicle.roadFrame).
@@ -37,6 +40,9 @@ class WorldCamera {
             // camera eases back in on the straight after.
             // Free roam off the ride: the boom follows the rider's way at followRate (followRider)
             followRate: 3,
+            // On the hidden track the boom yaw follows the bike's own heading through a spring at trackRate that carries
+            // no rate, so it never swings past directly behind (onTrack)
+            trackRate: 8,
             pullBehindM: 15, pullSpanM: 75, pullFrom: 0.5, pullTo: 1.8, pullIn: 4, pullOut: 2,
             // At full pull the boom is pullBack longer and raiseM higher; its length and height move at boomRate
             pullBack: 0.5, raiseM: 3, boomRate: 5,
@@ -181,6 +187,7 @@ class WorldCamera {
     // The camera starts again at the bike on its next frame, for the first frame and after a restart
     reset(yaw) {
         this.fresh = true;
+        this.onTrack = false;
         this.yaw = yaw;
         this.pull = 0;
         this.fraction = 1;
@@ -224,6 +231,14 @@ class WorldCamera {
         state.v = speed + (errorRate - rate * pushed) * decay;
         state.t = target;
         return state.x;
+    }
+
+    // Gives a spring a new target with no rate of its own to carry, keeping its value and its rate: the target that
+    // steps when the line the camera reads changes is eased to, not taken for a speed
+    static seat(state, target) {
+        state.t = target;
+        state.rate = { x: 0, v: 0, t: 0 };
+        return state;
     }
 
     // Puts a spring at `value`, at rest
@@ -561,6 +576,17 @@ class WorldCamera {
         const t = WorldCamera.TUNING;
         const sp = this.springs;
         const step = Math.max(1e-4, Math.min(0.1, dt));
+        // The hidden track: bike.track is a marked surface under the bike now (WorldSurfaces), bike.atRide the bike back
+        // on the ride's carriageway at its level. Held from the first until the second, so a place on the track where
+        // the mark is not read (the bike on the land beside it, a gap between two pieces) does not drop it. Going onto
+        // it the camera starts again behind the bike (reset): the boom swung round from the ride's heading behind it,
+        // 90 degrees at the gallery's mouth. Back on the ride the springs that carry their target's rate are seated on
+        // the ride's targets (rejoin), so the step from the bike's line to the ride's is eased, not carried as a speed
+        const was = !!this.onTrack;
+        const track = !!bike.track || (was && !bike.atRide);
+        if (track && !was) this.reset(Number.isFinite(bike.yaw) ? bike.yaw : this.yaw);
+        this.onTrack = track;
+        const rejoin = was && !track;
         const fresh = this.fresh;
         this.fresh = false;
         this.index = bike.index;
@@ -570,10 +596,11 @@ class WorldCamera {
         // free roam reads the ride as the time trial does, so the two have one chase camera: the rider's straight line
         // ran into the roads above a bend, the roof rule took them for decks overhead, and the boom sat at its head's
         // height (1.3 m over the bike in place of 3 m in the near chase, 8 m in the far)
-        if (this.followRider && !bike.onRide) {
+        // On the hidden track the line is the bike's own heading as it is: the boom's yaw spring smooths it (trackRate)
+        if (track || (this.followRider && !bike.onRide)) {
             const f = this.followAt || (this.followAt = { heading: bike.yaw || 0 });
             const want = Number.isFinite(bike.yaw) ? bike.yaw : f.heading;
-            f.heading = fresh ? want : f.heading + WorldCamera.wrap(want - f.heading) * Math.min(1, step * WorldCamera.TUNING.followRate);
+            f.heading = fresh || track ? want : f.heading + WorldCamera.wrap(want - f.heading) * Math.min(1, step * WorldCamera.TUNING.followRate);
             f.x = bike.x;
             f.y = bike.y;
             f.z = bike.z;
@@ -595,7 +622,11 @@ class WorldCamera {
         const heading = mean.heading;
         const yawWant = sp.yaw.t + WorldCamera.wrap(heading - sp.yaw.t);
         if (fresh) WorldCamera.settle(sp.yaw, heading);
-        else WorldCamera.spring(sp.yaw, yawWant, t.yawRate + (t.yawRateBend - t.yawRate) * this.pull, step, true, t.maxYawRate);
+        else if (track) WorldCamera.spring(sp.yaw, yawWant, t.trackRate, step);
+        else {
+            if (rejoin) WorldCamera.seat(sp.yaw, yawWant);
+            WorldCamera.spring(sp.yaw, yawWant, t.yawRate + (t.yawRateBend - t.yawRate) * this.pull, step, true, t.maxYawRate);
+        }
         this.yaw = sp.yaw.x;
 
         // The boom's length and height
@@ -630,7 +661,14 @@ class WorldCamera {
         const road = this.centre(s, this.road || (this.road = {}));
         const across = (anchor.x - road.x) * Math.cos(road.heading) - (anchor.z - road.z) * Math.sin(road.heading);
         // (through an S the swing each way cancels, as the road's bends do: roadMean straight)
-        const swingWant = swing ? swing.x * mean.straight : 0, lookSwingWant = swing ? swing.look * mean.straight : 0;
+        // (none on the hidden track: the camera stays directly behind the bike)
+        const swingWant = swing && !track ? swing.x * mean.straight : 0, lookSwingWant = swing && !track ? swing.look * mean.straight : 0;
+        // (on the track the camera is on the boom, and back on the ride the swing eases in from there: the trail starts
+        // at the bike's own place across the ride, with no swing, so the camera does not jump sideways by it)
+        if (track || rejoin) {
+            this.trail = across;
+            this.lookSwing = 0;
+        }
         if (fresh || !swing) {
             this.trail = across + swingWant;
             this.lookSwing = lookSwingWant;
@@ -675,6 +713,11 @@ class WorldCamera {
             WorldCamera.settle(sp.tz, tz);
             WorldCamera.settle(sp.keep, 0);
         } else {
+            if (rejoin) {
+                WorldCamera.seat(sp.lx, lx);
+                WorldCamera.seat(sp.ly, ly);
+                WorldCamera.seat(sp.lz, lz);
+            }
             WorldCamera.spring(sp.lx, lx, t.lookRate, step, true, t.maxSpeedMs);
             WorldCamera.spring(sp.ly, ly, t.lookRate, step, true, t.maxSpeedMs);
             WorldCamera.spring(sp.lz, lz, t.lookRate, step, true, t.maxSpeedMs);
