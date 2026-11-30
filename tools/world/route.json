@@ -500,6 +500,63 @@
      }
     }
    }
+  },
+  "grimsel-furka": {
+   "name": "The Grimsel down to Gletsch and up to the Furka pass",
+   "waypoints": [
+    25,
+    26,
+    34
+   ],
+   "stops": {
+    "start": {
+     "kind": "carpark",
+     "e": 2668887,
+     "n": 1157043,
+     "raise": {
+      "tileLodM": [
+       1000,
+       2500
+      ],
+      "triangleScale": 1
+     }
+    },
+    "end": {
+     "kind": "carpark",
+     "e": 2675275,
+     "n": 1158749,
+     "legStart": true,
+     "raise": {
+      "tileLodM": [
+       1000,
+       2500
+      ],
+      "triangleScale": 1
+     }
+    }
+   }
+  },
+  "furka-hospental": {
+   "name": "The Furka pass down to Hospental",
+   "waypoints": [
+    34,
+    16,
+    35
+   ],
+   "stops": {
+    "end": {
+     "kind": "carpark",
+     "e": 2686048,
+     "n": 1163473,
+     "raise": {
+      "tileLodM": [
+       700,
+       2000
+      ],
+      "triangleScale": 0.85
+     }
+    }
+   }
   }
  },
  "points": [
@@ -550,6 +607,20 @@
    "name": "Gadmen car park",
    "e": 2669560,
    "n": 1176600,
+   "boundary": true
+  },
+  {
+   "id": 34,
+   "name": "Furka car park",
+   "e": 2675404,
+   "n": 1158858,
+   "boundary": true
+  },
+  {
+   "id": 35,
+   "name": "Hospental car park",
+   "e": 2686134,
+   "n": 1163455,
    "boundary": true
   }
  ]

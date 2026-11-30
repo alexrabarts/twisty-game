@@ -230,6 +230,19 @@ One ride, Gadmen down to Innertkirchen, up the Haslital to Guttannen and up to t
 
 The Hospental stop was laid on the shipped data, as the Tremola's were: a re-import with it gives the same ride and graph and levels 20 nodes of two tiles (`h-m4_2`, `h-m4_3`) more than a re-import without it; only those nodes and the manifest's stops changed. A whole re-import would also bring the newer land rules into 35 more tiles and change the far land's sinks. What its next whole import changes (measured 2026-11-29 on a trial import with the lone-tube and runaway-lane rules, checked against the shipped files): the stages, stations, stops, `ride.json` and board rows stay the same. Edges: the Andermatt underpass (243) and five dead-end bridges go, and two links at Andermatt (387, 391) come out 7.6 and 9.6 m long instead of 52 m. Land: 446 cells in 39 tiles (428 before the links were fixed): 37 at those edges (up to 9.1 m); the rest from the bench rules of 52517033 (an import at that commit alone gives them): 167 beside the ride (at most 1.3 m, mean 0.46), 234 beside side roads (at most 1.1 m, mean 0.36) and 8 by the stops (at most 1.5 m). `far/sink0.bin`: 3 of 13 260 bytes, the horizon's sinks read again from the changed tiles. Places: the same bench rules split the layby at s 2 452 (left) into two, s 2 103 (right) and s 2 578 (left, 56 m from the Hospental stop's way in), so the places from p4 on are numbered one higher; a rider's saved discoveries of this folder's places (`place:p<n>`) then name the place one before. `sources.alti3d` gains 2023: that list is every year in the cache's 2 m folder (`Dem.files`), not the tiles the import read; the cache holds 2023 tiles east of Andermatt (E 2692 to 2693 km) since another import, and this folder's height tiles end at E 2689.5 km.
 
+### The stops of `worlds/furka`
+
+One ride, the Grimsel pass down to Gletsch, up to the Furka pass, down to Realp and along the valley to Hospental, 33.5 km in two stages (legs 9 and 10 of the tour): `node tools/world/import.mjs --stages grimsel-furka,furka-hospental --out worlds/furka`, then `node tools/world/limits.mjs --folders worlds/furka/` and `node tools/world/tour.mjs`. Imported on the importer of origin/alex/andermatt-world at 800ef54d (2026-11-30), before the single re-import of every folder. 198 height tiles, 4 structures, 8 places from the map and 55 found, 3.41 MB as written. The placeholder box of the Furka Belvédère (`tools/world/landmarks.json`) is left out. No rail or cable-car file yet.
+
+| Stop | Kind | Area | Way in |
+| --- | --- | --- | --- |
+| Start of `grimsel-furka` | `carpark` | the public car park at the Grimsel pass (leg 8's end stop in worlds/haslital: the same area and slots) | direct, at the start |
+| End of `grimsel-furka`, start of `furka-hospental` (line s 16 788.8) | `carpark` | the public car park on the Uri side of the Furka pass, 0.5 km past the summit (`legStart`; the summit's own car park is private) | direct, turn-in at s 16 848.8 |
+| End of `furka-hospental` (line s 33 515.6) | `carpark` | the public car park at the west edge of Hospental on the Furka road (the `via` stop of worlds/gotthard: the same area and slots) | direct, turn-in at s 33 575.6 |
+
+- Legs 9 and 10 are 16.8 and 16.7 km (the plan's 16.4 and 18.2: leg 10 ends at the west edge of Hospental, not in the village) and have 7 checkpoints each; no target was dropped.
+- Limits: 16 runs; towns Tiefenbach and Realp; passes Grimselpass 2163 m (s 0) and Furkapass 2424 m (s 16 313.6).
+
 ## The far land (realism round 1)
 
 The photo match (round 1) found the game's skyline 4 to 8 degrees under the real one: the real skyline stands 9 to 13 km away (up to 49 km), and the world stopped at far.bin. `tools/world/farland.mjs` builds two more levels round far.bin, centred on it:

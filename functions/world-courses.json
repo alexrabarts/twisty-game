@@ -22,6 +22,22 @@
       55666
     ]
   },
+  "world-furka-hospental-v1": {
+    "kind": "stage",
+    "gates": 7,
+    "metres": 16727,
+    "floorMs": 211912,
+    "gateFloorsMs": [
+      30859,
+      20895,
+      26075,
+      29586,
+      31052,
+      27999,
+      21855,
+      23591
+    ]
+  },
   "world-gadmen-innertkirchen-v1": {
     "kind": "stage",
     "gates": 5,
@@ -68,6 +84,22 @@
       22761,
       21676,
       26014
+    ]
+  },
+  "world-grimsel-furka-v1": {
+    "kind": "stage",
+    "gates": 7,
+    "metres": 16789,
+    "floorMs": 219424,
+    "gateFloorsMs": [
+      26760,
+      27531,
+      30677,
+      27382,
+      22543,
+      28891,
+      32017,
+      23623
     ]
   },
   "world-guttannen-grimsel-v2": {
@@ -127,6 +159,16 @@
       22662,
       58645,
       28777
+    ]
+  },
+  "world-tour-furka-v1": {
+    "kind": "tour",
+    "gates": 1,
+    "metres": 33516,
+    "floorMs": 431336,
+    "gateFloorsMs": [
+      219424,
+      211912
     ]
   },
   "world-tour-haslital-v1": {
