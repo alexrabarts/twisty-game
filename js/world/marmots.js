@@ -317,6 +317,10 @@ class Marmots {
         });
         this.burrows.count = burrowCount;
         this.burrows.instanceMatrix.needsUpdate = true;
+        // (with no animal or burrow in reach the group is hidden: its four meshes are four draw calls of nothing, which
+        // world-budget counts; it is shown for its first frames, so its programs compile at the ride's start)
+        this.frames = (this.frames || 0) + 1;
+        this.group.visible = this.frames <= 2 || burrowCount > 0 || counts.some(c => c > 0);
     }
 
     // One animal's life for dt: sit and look out, scuttle between its two points, run home and vanish near the bike
