@@ -4,9 +4,9 @@
 // parts merged into one geometry in vertex colours, so a kind costs one draw call; until the file arrives, and in node,
 // a plain stand-in of the same size is drawn. General types: no maker's or operator's name, logo or livery.
 class RailTrains {
-    static get VIEW_M() { return 2000; }
+    static get VIEW_M() { return 1500; }
     // The models within NEAR_M of the camera; a box a car past it
-    static get NEAR_M() { return 220; }
+    static get NEAR_M() { return 120; }
     static get ASSET() { return 'assets/rail/trains.glb'; }
     // The most cars of one kind drawn at once
     static get MAX_CARS() { return 48; }

@@ -9,11 +9,18 @@ class RailMesh {
     // the bed's shoulders and skirt, the rails' heads, the overhead line and its masts, the parapets and the crossings'
     // signs; out to FAR_M the bed as a strip
     // every FAR_STEP samples, and every structure, platform and building
-    static get DETAIL_M() { return 50; }
-    static get NEAR_M() { return 300; }
-    static get FAR_M() { return 2600; }
-    static get FAR_STEP() { return 4; }
+    static get DETAIL_M() { return 25; }
+    static get NEAR_M() { return 200; }
+    static get FAR_M() { return 1200; }
+    static get FAR_STEP() { return 6; }
     static get REBUILD_M() { return 80; }
+    // A held shot draws the far level out to this
+    static get COARSE_M() { return 900; }
+    // At the near level the bed's top is one textured strip (ballast, sleepers and rails painted: RailMesh.trackTexture),
+    // over as many as STRAIGHT_N segments where the track turns and climbs less than STRAIGHT_TURN and STRAIGHT_GRADE
+    static get STRAIGHT_N() { return 4; }
+    static get STRAIGHT_TURN() { return 0.012; }
+    static get STRAIGHT_GRADE() { return 0.004; }
     static get SIGN_M() { return 450; }
     // The deepest fill the bed's embankment reaches down to the land (its slope 1:1.5)
     static get EMBANK_M() { return 8; }
@@ -24,7 +31,7 @@ class RailMesh {
     // A bed's top runs on this far past a piece's end, and slopes down over as far again (RailMesh.bedEnd)
     static get END_M() { return 1.5; }
     // Metres of tunnel lining drawn in from each portal (a dark cap closes it), and the headwall's reach past the tube
-    static get LINING_M() { return 36; }
+    static get LINING_M() { return 18; }
     static get HEADWALL_SIDE_M() { return 3.2; }
     static get HEADWALL_MAX_M() { return 12; }
     // A gallery's pillars on its valley side
@@ -37,7 +44,7 @@ class RailMesh {
             mast: [0.56, 0.57, 0.58], wire: [0.2, 0.18, 0.16],
             concrete: [0.6, 0.59, 0.56], concreteDark: [0.42, 0.41, 0.39], stone: [0.55, 0.52, 0.47], lining: [0.2, 0.2, 0.2], void: [0.03, 0.03, 0.03],
             platform: [0.44, 0.44, 0.43], platformEdge: [0.78, 0.77, 0.72], plaster: [0.86, 0.82, 0.72], timber: [0.45, 0.32, 0.21], roof: [0.3, 0.3, 0.32],
-            window: [0.12, 0.13, 0.15], door: [0.32, 0.22, 0.15], post: [0.35, 0.36, 0.37], signWhite: [0.92, 0.92, 0.9], signRed: [0.75, 0.1, 0.08]
+            window: [0.12, 0.13, 0.15], door: [0.32, 0.22, 0.15], post: [0.35, 0.36, 0.37], signWhite: [0.92, 0.92, 0.9], panel: [0.26, 0.26, 0.25], soffit: [0.72, 0.71, 0.68], frame: [0.88, 0.86, 0.8], signRed: [0.75, 0.1, 0.08]
         }));
     }
 
@@ -45,6 +52,8 @@ class RailMesh {
         this.rail = rail;
         // (coarse: every track at the far level, its structures as far; a stop's held shot, whose window has no room)
         this.coarse = coarse;
+        // (the bed's textured top, a list of its own: RailMesh.trackMesh)
+        this.track = { positions: [], colours: [], uvs: [] };
         this.landAt = landAt;
         this.sheds = sheds;
         this.crossings = crossings;
@@ -158,7 +167,7 @@ class RailMesh {
         }
         for (const shed of this.sheds) if (Math.hypot(shed.x - cx, shed.z - cz) < RailMesh.FAR_M) this.shed(out, shed);
         for (const c of this.crossings) if (Math.hypot(c.x - cx, c.z - cz) < RailMesh.NEAR_M) this.crossingSigns(out, c);
-        return { positions: out.positions, colours: out.colours, triangles: out.positions.length / 9, stations: near };
+        return { positions: out.positions, colours: out.colours, track: this.track, triangles: (out.positions.length + this.track.positions.length) / 9, stations: near };
     }
 
     // Whole, at once (a test, a probe)
@@ -172,10 +181,11 @@ class RailMesh {
         const F = WorldRail.FLAG;
         const level = i => {
             const d = Math.hypot((pc.x[i] + pc.x[Math.min(pc.n - 1, i + 1)]) / 2 - cx, (pc.z[i] + pc.z[Math.min(pc.n - 1, i + 1)]) / 2 - cz);
-            if (this.coarse) return d < RailMesh.FAR_M ? 1 : 0;
+            if (this.coarse) return d < RailMesh.COARSE_M ? 1 : 0;
             return d < RailMesh.DETAIL_M ? 3 : d < RailMesh.NEAR_M ? 2 : d < RailMesh.FAR_M ? 1 : 0;
         };
         const tube = k => k >= 0 && k < pc.n - 1 && (pc.f[k] & F.tunnel) !== 0;
+        let spanEnd = -1;
         for (let i = 0; i + 1 < pc.n; i++) {
             const lv = level(i);
             if (!lv) continue;
@@ -189,6 +199,10 @@ class RailMesh {
                 let j = i + 1;
                 while (j < pc.n - 1 && j < i + RailMesh.FAR_STEP && !(pc.f[j] & F.tunnel) && (pc.f[j] & F.bridge) === (f & F.bridge)) j++;
                 this.bedFar(out, pc, i, j);
+                if (pc.section.wired && !(f & F.siding)) {
+                    const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, j), y = pc.section.wired.contactY, w = Math.max(0.05, Math.hypot(a.x - this.cx, a.z - this.cz) * 0.0009);
+                    RailMesh.quad(out, RailMesh.at(a, 0, y - w), RailMesh.at(b, 0, y - w), RailMesh.at(b, 0, y + w), RailMesh.at(a, 0, y + w), RailMesh.COLOUR.wire);
+                }
                 if (f & F.bridge) this.deck(out, pc, i, j, false);
                 if (f & F.gallery) this.gallery(out, pc, i, j, false);
                 continue;
@@ -196,9 +210,16 @@ class RailMesh {
             if (f & F.crossing) this.rails(out, pc, i, true);
             else {
                 if (f & F.bridge) this.deck(out, pc, i, i + 1, true);
-                else this.bed(out, pc, i);
-                if (lv === 3) this.sleepers(out, pc, i);
-                this.rails(out, pc, i, false, lv === 3);
+                else if (lv === 3) this.bed(out, pc, i, i + 1);
+                else if (spanEnd <= i) {
+                    // (a straight run of one kind as one span)
+                    let j = i + 1;
+                    while (j < pc.n - 1 && j - i < RailMesh.STRAIGHT_N && pc.f[j] === f && level(j) === 2 && Math.abs(RailMesh.mixAngle(pc.heading[i], pc.heading[j + 1], 1) - pc.heading[i]) < RailMesh.STRAIGHT_TURN
+                        && Math.abs((pc.y[j + 1] - pc.y[j]) / Math.max(0.1, pc.s[j + 1] - pc.s[j]) - (pc.y[i + 1] - pc.y[i]) / Math.max(0.1, pc.s[i + 1] - pc.s[i])) < RailMesh.STRAIGHT_GRADE) j++;
+                    this.bed(out, pc, i, j);
+                    spanEnd = j;
+                }
+                if (lv === 3) { this.sleepers(out, pc, i); this.rails(out, pc, i, false, true); }
                 if (f & F.rack && lv === 3) this.rack(out, pc, i);
             }
             if (f & F.gallery) this.gallery(out, pc, i, i + 1, true);
@@ -232,11 +253,11 @@ class RailMesh {
 
     // The ballast bed of segment i: a skirt down past the formation either side (the land may lie lower between its
     // nodes), the shoulders and the top
-    bed(out, pc, i) {
+    bed(out, pc, i, j = i + 1) {
         const C = RailMesh.COLOUR, S = pc.section;
-        const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, i + 1);
+        const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, j);
         const half = WorldRail.bedHalf(pc, i), top = S.topHalf + (pc.f[i] & WorldRail.FLAG.double ? S.trackGap / 2 : 0);
-        const fa = pc.formation[i], fb = pc.formation[i + 1];
+        const fa = pc.formation[i], fb = pc.formation[j];
         const skirt = 1.2;
         const col = RailMesh.tint(C.ballast, pc.x[i], pc.z[i], 0.05);
         for (const sgn of [-1, 1]) {
@@ -253,8 +274,26 @@ class RailMesh {
             }
             RailMesh.quad(out, RailMesh.at(a, sgn * half, fa), RailMesh.at(b, sgn * half, fb), RailMesh.at(b, sgn * top, S.ballastY), RailMesh.at(a, sgn * top, S.ballastY), col);
         }
-        RailMesh.quad(out, RailMesh.at(a, -top, S.ballastY), RailMesh.at(b, -top, S.ballastY), RailMesh.at(b, top, S.ballastY), RailMesh.at(a, top, S.ballastY), RailMesh.tint(C.ballastDark, pc.x[i], pc.z[i], 0.04));
+        this.top(pc, i, j, a, b);
     }
+
+    // The bed's top from sample i to j into the textured list: each track its strip (the painted ballast, sleepers and
+    // rails, u across the strip, v along the piece's metres by the tile's length), a double track's middle plain ballast
+    top(pc, i, j, a, b) {
+        const S = pc.section, T = this.track;
+        const tile = S.sleeper[3] * 8, lo = pc.gauge === 'standard' ? 0 : 0.5;
+        const va = pc.s[i] / tile, vb = pc.s[j] / tile;
+        const col = RailMesh.tint([1, 1, 1], pc.x[i], pc.z[i], 0.04);
+        const strip = (u0, u1, uv0, uv1) => {
+            const pts = [RailMesh.at(a, u0, S.ballastY), RailMesh.at(b, u0, S.ballastY), RailMesh.at(b, u1, S.ballastY), RailMesh.at(a, u1, S.ballastY)];
+            const uvs = [[uv0, va], [uv0, vb], [uv1, vb], [uv1, va]];
+            for (const k of [0, 1, 2, 0, 2, 3]) { T.positions.push(...pts[k]); T.colours.push(...col); T.uvs.push(...uvs[k]); }
+        };
+        for (const u of RailMesh.tracks(pc, i)) strip(u - S.topHalf, u + S.topHalf, lo + 0.002, lo + 0.498);
+        if (pc.f[i] & WorldRail.FLAG.double) strip(-S.trackGap / 2 + S.topHalf, S.trackGap / 2 - S.topHalf, lo + 0.002, lo + 0.03);
+    }
+
+
 
     // A bed's end at sample `end`, going on `way` (+1 past the last sample, -1 before the first): the top carried on
     // END_M and sloped down to the formation over as far again
@@ -306,6 +345,8 @@ class RailMesh {
         const C = RailMesh.COLOUR;
         const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, i + 1);
         const head = 0.07, high = flush ? 0.012 : 0.16, top = flush ? 0.012 : 0;
+        // (in a road: the crossing's panels between and beside the rails, flush with its surface)
+        if (flush) for (const u of RailMesh.tracks(pc, i)) RailMesh.quad(out, RailMesh.at(a, u - pc.section.gauge / 2 - 0.6, 0.008), RailMesh.at(b, u - pc.section.gauge / 2 - 0.6, 0.008), RailMesh.at(b, u + pc.section.gauge / 2 + 0.6, 0.008), RailMesh.at(a, u + pc.section.gauge / 2 + 0.6, 0.008), C.panel);
         for (const u of RailMesh.tracks(pc, i)) {
             for (const sgn of [-1, 1]) {
                 const r = u + sgn * pc.section.gauge / 2;
@@ -333,10 +374,12 @@ class RailMesh {
         const tubeRoof = pc.section.roof - 0.4;
         // (a siding is not wired; within DETAIL_M the catenary over the contact wire, beyond it the contact wire alone)
         if (pc.f[i] & WorldRail.FLAG.siding) return;
-        const near = Math.hypot(pc.x[i] - this.cx, pc.z[i] - this.cz) < RailMesh.DETAIL_M * 2;
+        const dist = Math.hypot(pc.x[i] - this.cx, pc.z[i] - this.cz), near = dist < RailMesh.DETAIL_M * 4;
+        // (a wire a pixel or so wide at any distance: its thickness grows with the distance from where the mesh is made)
+        const w = Math.max(0.015, dist * 0.0009);
         for (const u of RailMesh.tracks(pc, i)) {
             for (const y of near ? [W.contactY, Math.min(W.catenaryY, (pc.f[i] & WorldRail.FLAG.gallery) ? tubeRoof : W.catenaryY)] : [W.contactY]) {
-                RailMesh.quad(out, RailMesh.at(a, u, y - 0.015), RailMesh.at(b, u, y - 0.015), RailMesh.at(b, u, y + 0.015), RailMesh.at(a, u, y + 0.015), C.wire);
+                RailMesh.quad(out, RailMesh.at(a, u, y - w), RailMesh.at(b, u, y - w), RailMesh.at(b, u, y + w), RailMesh.at(a, u, y + w), C.wire);
             }
         }
         if (pc.f[i] & WorldRail.FLAG.gallery) return;
@@ -433,9 +476,10 @@ class RailMesh {
         // the coping along the headwall's top
         const cap = RailMesh.at(fr, 0, head + 0.25);
         RailMesh.box(out, cap[0], cap[1], cap[2], wide * 2 + 0.6, 0.5, 1.2, fr.heading, C.concreteDark);
-        // the lining, in along the tube
+        // the lining, in along the tube (near the camera; far off the opening's dark cap stands a few metres in)
         let j = i, walked = 0;
-        while (walked < RailMesh.LINING_M && j + into >= 0 && j + into < pc.n) {
+        const reach = Math.hypot(fr.x - this.cx, fr.z - this.cz) < RailMesh.NEAR_M ? RailMesh.LINING_M : 4;
+        while (walked < reach && j + into >= 0 && j + into < pc.n) {
             const a = RailMesh.frame(pc, j), b = RailMesh.frame(pc, j + into);
             const shade = walked < 6 ? C.concreteDark : C.lining;
             for (const sgn of [-1, 1]) RailMesh.quad(out, RailMesh.at(a, sgn * half, floor), RailMesh.at(b, sgn * half, floor), RailMesh.at(b, sgn * half, spring), RailMesh.at(a, sgn * half, spring), shade);
@@ -464,7 +508,7 @@ class RailMesh {
         }
         const hill = this.galleryMemo.get(key) || 1;
         const concrete = RailMesh.tint(C.concrete, pc.x[run], pc.z[run], 0.03);
-        RailMesh.quad(out, RailMesh.at(a, -half - 0.4, roof), RailMesh.at(b, -half - 0.4, roof), RailMesh.at(b, half + 0.4, roof), RailMesh.at(a, half + 0.4, roof), C.concrete);
+        RailMesh.quad(out, RailMesh.at(a, -half - 0.4, roof), RailMesh.at(b, -half - 0.4, roof), RailMesh.at(b, half + 0.4, roof), RailMesh.at(a, half + 0.4, roof), C.soffit);
         RailMesh.quad(out, RailMesh.at(a, -half - 0.4, roof + 0.7), RailMesh.at(b, -half - 0.4, roof + 0.7), RailMesh.at(b, half + 0.4, roof + 0.7), RailMesh.at(a, half + 0.4, roof + 0.7), concrete);
         for (const sgn of [-1, 1]) RailMesh.quad(out, RailMesh.at(a, sgn * (half + 0.4), roof), RailMesh.at(b, sgn * (half + 0.4), roof), RailMesh.at(b, sgn * (half + 0.4), roof + 0.7), RailMesh.at(a, sgn * (half + 0.4), roof + 0.7), concrete);
         RailMesh.coursed(out, RailMesh.at(a, hill * half, floor), RailMesh.at(b, hill * half, floor), RailMesh.at(b, hill * half, roof), RailMesh.at(a, hill * half, roof), concrete, 1.2, 0.05);
@@ -506,7 +550,7 @@ class RailMesh {
         // a shelter in the platform's middle: a roof on two posts
         const mid = fr((s0 + s1) / 2);
         const c = RailMesh.at(mid, side * (edge + width * 0.6), top + 2.7);
-        RailMesh.box(out, c[0], c[1], c[2], width * 0.8, 0.18, Math.min(14, (s1 - s0) * 0.5), mid.heading, C.roof);
+        RailMesh.box(out, c[0], c[1], c[2], width * 0.8, 0.18, Math.min(14, (s1 - s0) * 0.5), mid.heading, C.soffit);
         for (const along of [-4, 4]) {
             const p = RailMesh.at(mid, side * (edge + width * 0.75), top + 1.3);
             RailMesh.box(out, p[0] + Math.sin(mid.heading) * along, p[1], p[2] + Math.cos(mid.heading) * along, 0.16, 2.6, 0.16, mid.heading, C.post);
@@ -521,7 +565,7 @@ class RailMesh {
         const fx = Math.sin(b.heading), fz = Math.cos(b.heading), rx = Math.cos(b.heading), rz = -Math.sin(b.heading);
         const lands = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => this.landAt(b.x + rx * u * b.across / 2 + fx * v * b.along / 2, b.z + rz * u * b.across / 2 + fz * v * b.along / 2)).filter(v => v !== null);
         const low = lands.length ? Math.min(floor - 0.3, ...lands) - 0.4 : floor - 1.5;
-        const ground = 3.2, upper = 2.8, eaves = 0.8, pitch = 0.55;
+        const ground = 3.2, upper = 2.8, eaves = 1.1, pitch = 0.55;
         RailMesh.box(out, b.x, (low + floor) / 2, b.z, b.across + 0.2, floor - low, b.along + 0.2, b.heading, C.stone);
         RailMesh.box(out, b.x, floor + ground / 2, b.z, b.across, ground, b.along, b.heading, RailMesh.tint(C.plaster, b.x, b.z, 0.03));
         RailMesh.box(out, b.x, floor + ground + upper / 2, b.z, b.across, upper, b.along, b.heading, C.timber);
@@ -535,7 +579,12 @@ class RailMesh {
         for (const sgn of [-1, 1]) {
             const u = sgn * (b.across / 2 + 0.03);
             for (let v = -b.along / 2 + 2; v <= b.along / 2 - 2 + 1e-6; v += (b.along - 4) / 3) {
-                for (const [y0, y1] of [[floor + 1.0, floor + 2.3], [floor + ground + 0.8, floor + ground + 2.0]]) RailMesh.quad(out, P(u, v - 0.55, y0), P(u, v + 0.55, y0), P(u, v + 0.55, y1), P(u, v - 0.55, y1), C.window);
+                for (const [y0, y1] of [[floor + 1.0, floor + 2.3], [floor + ground + 0.8, floor + ground + 2.0]]) {
+                    // (a pale frame, then the pane set in it)
+                    const uf = sgn * (b.across / 2 + 0.03), up = sgn * (b.across / 2 + 0.05);
+                    RailMesh.quad(out, P(uf, v - 0.68, y0 - 0.13), P(uf, v + 0.68, y0 - 0.13), P(uf, v + 0.68, y1 + 0.13), P(uf, v - 0.68, y1 + 0.13), C.frame);
+                    RailMesh.quad(out, P(up, v - 0.55, y0), P(up, v + 0.55, y0), P(up, v + 0.55, y1), P(up, v - 0.55, y1), C.window);
+                }
             }
             RailMesh.quad(out, P(u, -0.7, floor), P(u, 0.7, floor), P(u, 0.7, floor + 2.4), P(u, -0.7, floor + 2.4), C.door);
         }
@@ -550,10 +599,7 @@ class RailMesh {
         const P = (u, v, y) => [b.x + rx * u + fx * v, y, b.z + rz * u + fz * v];
         const hu = b.w / 2, hv = b.d / 2, ridge = y0 + h + Math.min(2.5, hu * 0.25);
         for (const sgn of [-1, 1]) RailMesh.quad(out, P(sgn * (hu + 0.4), -hv, y0 + h), P(sgn * (hu + 0.4), hv, y0 + h), P(0, hv, ridge), P(0, -hv, ridge), C.roof);
-        for (const sgn of [-1, 1]) for (let v = -hv; v <= hv + 1e-6; v += Math.max(4, b.d / Math.max(1, Math.round(b.d / 6)))) {
-            const p = P(sgn * hu, v, y0 + h / 2 - 0.5);
-            RailMesh.box(out, p[0], p[1], p[2], 0.3, h + 1, 0.3, b.heading, C.post);
-        }
+        for (const sgn of [-1, 1]) for (let v = -hv; v <= hv + 1e-6; v += Math.max(6, b.d / Math.max(1, Math.round(b.d / 8)))) RailMesh.beam(out, P(sgn * hu, v, y0 - 1), P(sgn * hu, v, y0 + h), 0.3, C.post);
     }
 
     // A level crossing's signs: a crossbuck on a post at the road's edge either side of the track, facing the road
@@ -572,6 +618,74 @@ class RailMesh {
                 RailMesh.beam(out, a, b, 0.14, sgn > 0 ? C.signWhite : C.signRed);
             }
         }
+    }
+
+    // The bed's top painted once (512 by 512): the left half a standard gauge track (concrete sleepers), the right half a
+    // narrow gauge one (timber sleepers), each eight sleepers along over grey-brown ballast of stones in three tones, the
+    // rails a dark web with a bright head. Deterministic: a fixed sequence, no random
+    static trackTexture() {
+        if (RailMesh.trackMap !== undefined) return RailMesh.trackMap;
+        if (typeof document === 'undefined') return (RailMesh.trackMap = null);
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const g = canvas.getContext('2d');
+        let seed = 12345;
+        const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+        for (const [x0, gauge, top, sleeperLen, sleeperW, wood] of [[0, 1.5, 1.75, 2.6, 0.26, false], [256, 1.06, 1.35, 1.9, 0.22, true]]) {
+            const px = m => (m / (2 * top)) * 256;
+            g.fillStyle = '#6f6a63';
+            g.fillRect(x0, 0, 256, 512);
+            for (let k = 0; k < 2600; k++) {
+                const t = next();
+                g.fillStyle = t < 0.33 ? '#5c5852' : t < 0.66 ? '#86817a' : '#9a958d';
+                const r = 1 + next() * 2.5;
+                g.beginPath();
+                g.arc(x0 + next() * 256, next() * 512, r, 0, Math.PI * 2);
+                g.fill();
+            }
+            for (let k = 0; k < 8; k++) {
+                const y = (k + 0.5) * 64, h = (sleeperW / (gauge === 1.5 ? 4.8 : 5.2)) * 512;
+                g.fillStyle = wood ? '#4a3d31' : '#8c8a84';
+                g.fillRect(x0 + 128 - px(sleeperLen / 2), y - h / 2, px(sleeperLen), h);
+                g.fillStyle = wood ? '#3a3027' : '#77756f';
+                g.fillRect(x0 + 128 - px(sleeperLen / 2), y + h / 2 - 2, px(sleeperLen), 2);
+            }
+            for (const sgn of [-1, 1]) {
+                const c = x0 + 128 + sgn * px(gauge / 2);
+                g.fillStyle = '#3b332d';
+                g.fillRect(c - 4, 0, 8, 512);
+                g.fillStyle = '#b9bbbe';
+                g.fillRect(c - 1.5, 0, 3, 512);
+            }
+        }
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.encoding = THREE.sRGBEncoding;
+        texture.wrapS = THREE.ClampToEdgeWrapping;
+        texture.wrapT = THREE.RepeatWrapping;
+        texture.anisotropy = 8;
+        return (RailMesh.trackMap = texture);
+    }
+
+    // The mesh of the bed's textured tops (a second draw call of the railway's)
+    static trackMesh(track) {
+        if (!track || !track.positions.length) return null;
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(track.positions, 3));
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(track.colours, 3));
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(track.uvs, 2));
+        geometry.computeVertexNormals();
+        geometry.computeBoundingSphere();
+        if (!RailMesh.trackMaterial) {
+            const map = RailMesh.trackTexture();
+            RailMesh.trackMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, map, side: THREE.DoubleSide });
+            if (typeof LandShade !== 'undefined') LandShade.haze(RailMesh.trackMaterial);
+        }
+        const mesh = new THREE.Mesh(geometry, RailMesh.trackMaterial);
+        mesh.name = 'rail-track';
+        mesh.receiveShadow = true;
+        mesh.userData.world = 'rail';
+        return mesh;
     }
 
     // The material of the railway: vertex colours, both sides lit, the world's haze

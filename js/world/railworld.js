@@ -113,7 +113,8 @@ class RailWorld {
 
     // The new mesh in, the old one out (an empty build draws nothing and costs no mesh)
     swap(built, at) {
-        if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh = null; }
+        for (const m of [this.mesh, this.trackMesh]) if (m) { this.group.remove(m); m.geometry.dispose(); }
+        this.mesh = this.trackMesh = null;
         this.builtAt = at;
         const signs = RailMesh.signLists(built.stations, this.rail);
         if (built.positions.length || (signs && signs.positions.length)) {
@@ -121,7 +122,9 @@ class RailWorld {
             this.mesh.userData.skipCulling = true;
             this.group.add(this.mesh);
         }
-        this.meshTriangles = this.mesh ? this.mesh.geometry.attributes.position.count / 3 : 0;
+        this.trackMesh = RailMesh.trackMesh(built.track);
+        if (this.trackMesh) { this.trackMesh.userData.skipCulling = true; this.group.add(this.trackMesh); }
+        this.meshTriangles = (this.mesh ? this.mesh.geometry.attributes.position.count / 3 : 0) + (this.trackMesh ? this.trackMesh.geometry.attributes.position.count / 3 : 0);
     }
 
     // The triangles drawn now (the window's count)
@@ -148,6 +151,7 @@ class RailWorld {
     dispose() {
         this.trains.dispose();
         if (this.mesh) this.mesh.geometry.dispose();
+        if (this.trackMesh) this.trackMesh.geometry.dispose();
         if (this.env.group) this.env.group.remove(this.group);
     }
 }

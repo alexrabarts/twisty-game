@@ -193,7 +193,7 @@ function ballastFaults(env) {
     const out = [], rail = env.rail.rail, F = WorldRail.FLAG;
     for (const st of rail.stations) {
         const draw = new RailMesh(rail, { landAt: (x, z) => env.rail.landAt(x, z), sheds: env.rail.sheds, crossings: env.rail.crossings });
-        const built = draw.build(st.x, st.z), p = built.positions, hash = new Map();
+        const built = draw.build(st.x, st.z), p = built.positions.concat(built.track.positions), hash = new Map();
         for (let t = 0; t < p.length; t += 9) {
             const xs = [p[t], p[t + 3], p[t + 6]], zs = [p[t + 2], p[t + 5], p[t + 8]];
             for (let cx = Math.floor(Math.min(...xs) / 2); cx <= Math.floor(Math.max(...xs) / 2); cx++) for (let cz = Math.floor(Math.min(...zs) / 2); cz <= Math.floor(Math.max(...zs) / 2); cz++) (hash.get(`${cx},${cz}`) || hash.set(`${cx},${cz}`, []).get(`${cx},${cz}`)).push(t);
