@@ -319,24 +319,25 @@ A station is a timing line: a stage's start, its finish, and each checkpoint bet
 
 - **The source.** The folder itself, and swissTLM3D's `tlm_strassen_strasse` rows the graph leaves out (`1m Weg`, `2m Weg`, `1m Wegfragment`, `2m Wegfragment`; no stair), read in the folder's box: a mapped way makes a way along it cheaper (`ACCESS.wayShare`); it is never drawn as it is mapped. `--no-ways` reads no cache (the jest suite does that on the mini host, where the cache is not).
 - **Which buildings.** Every building of `buildings.bin` but a wall (`kind` 4). One whose land rises more than 4.5 m under its box is one the game does not draw (`Scenery.FOOTING_MAX_M`): its record says so and it gets no way.
+- **The town's ground** (`tools/world/townground.mjs`, the page's `js/world/townground.js`): a door in a core is reached by its paving and a search ends where it enters a core; elsewhere a way starts at the edge of the yard the town lays round the house (`TownGround.yardM`: 3 m at a village's edge, 4 m on a street and at a farmstead), else 2 m out. `buildAccess({town: false})` leaves the town out (the mini fixture's test reads it as the folder does).
 - **Order.** The buildings nearest a road first (then by index), so a building further up joins the way of one below it.
 - **Format.** JSON, a way's points thinned to those a straight line between them misses by more than 0.12 m across or 0.04 m in height (12 m apart at most): `kinds` {drive, track, foot: {width, surface, grade}}, `paths` [{id, kind, from: {b, door: 'front' | 'garage'}, to: {edge} | {path} | {paved}, x, z, y (centimetres, the first absolute, then differences)}], `buildings` [{b, reach, why, door, garage}] (`world.md` has the record's fields).
 - **Attached.** A building whose box comes within 0.6 m of one that is reached (a terrace's house, an annex) is reached through it (`reach: 'attached'`, `via`): no way of its own.
-- **Measured** (2026-11-30, the folders before the re-import, with the mapped ways). "Road": a road band at a door. "Way made": a way made to it (in brackets, those with a mapped footpath or cart track at the door, which the game does not draw: the way made follows it). "Left": drawn, and no way reaches it: nearly all stand 40 to 140 m over or under every road on slopes of 30 to 60%, reached in the map by a stair or a footpath the graph leaves out and too steep for a footway's 20% within 240 m. "Not drawn": its land rises more than 4.5 m under it.
+- **Measured** (2026-11-30, the folders before the re-import, with the mapped ways). "Road": a road band at a door. "Paved core": a door in a town's core (`TownGround.levelAt`), whose paving is the way. "Way made": a way made to it (in brackets, those with a mapped footpath or cart track at the door, which the game does not draw: the way made follows it). "Left": drawn, and no way reaches it: nearly all stand 40 to 140 m over or under every road on slopes of 30 to 60%, reached in the map by a stair or a footpath the graph leaves out and too steep for a footway's 20% within 240 m. "Not drawn": its land rises more than 4.5 m under it.
 
-| Stage | Buildings | Road | Way made | Attached | Left | Not drawn | Garages (with a drive) |
-|---|---|---|---|---|---|---|---|
-| tremola | 230 | 27 | 143 (16) | 4 | 0 | 56 | 70 (40) |
-| airolo-lookout | 204 | 26 | 119 (8) | 3 | 3 | 53 | 68 (36) |
-| gotthard-north | 332 | 47 | 264 (43) | 1 | 3 | 17 | 59 (33) |
-| andermatt-goeschenen | 602 | 90 | 438 (63) | 9 | 3 | 62 | 73 (30) |
-| goeschenen-susten | 435 | 49 | 322 (42) | 1 | 25 | 38 | 112 (47) |
-| susten-gadmen | 198 | 37 | 156 (14) | 0 | 0 | 5 | 31 (15) |
-| gadmen-innertkirchen | 834 | 123 | 652 (68) | 2 | 19 | 38 | 140 (79) |
-| innertkirchen-guttannen | 285 | 32 | 231 (44) | 3 | 8 | 11 | 25 (16) |
-| guttannen-grimsel | 111 | 16 | 86 (22) | 0 | 1 | 8 | 17 (11) |
+| Stage | Buildings | Road | Paved core | Way made | Attached | Left | Not drawn | Garages (with a drive) |
+|---|---|---|---|---|---|---|---|---|
+| tremola | 230 | 32 | 17 | 122 (16) | 3 | 0 | 56 | 71 (44) |
+| airolo-lookout | 204 | 30 | 13 | 103 (10) | 2 | 3 | 53 | 69 (40) |
+| gotthard-north | 332 | 39 | 171 | 102 (22) | 0 | 3 | 17 | 60 (35) |
+| andermatt-goeschenen | 602 | 57 | 388 | 93 (5) | 0 | 2 | 62 | 76 (48) |
+| goeschenen-susten | 435 | 48 | 76 | 249 (35) | 0 | 24 | 38 | 110 (54) |
+| susten-gadmen | 198 | 29 | 51 | 113 (15) | 0 | 0 | 5 | 32 (17) |
+| gadmen-innertkirchen | 834 | 159 | 81 | 537 (70) | 0 | 19 | 38 | 145 (86) |
+| innertkirchen-guttannen | 285 | 32 | 83 | 151 (28) | 0 | 8 | 11 | 24 (17) |
+| guttannen-grimsel | 111 | 14 | 41 | 47 (10) | 0 | 1 | 8 | 17 (12) |
 
-The ways: `world/` 183 (3.3 km of drive, 6.6 km of track, 2.0 km of footpath), `worlds/airolo` 155, `worlds/gotthard` 297, `worlds/susten` 1 008 (12.9, 20.3, 10.7 km), `worlds/haslital` 1 075. The files are 40 KB (the Tremola) to 500 KB (the Haslital) a folder, 183 KB at the most in one file; the tool takes about 2 s for the Tremola and 15 s for the Haslital.
+The ways: `world/` 163 (3.6 km of drive, 5.4 km of track, 1.9 km of footpath), `worlds/airolo` 141, `worlds/gotthard` 133, `worlds/susten` 570 (8.8, 14.5, 9.5 km), `worlds/haslital` 848. The files are 40 KB (the Tremola) to 400 KB (the Haslital) a folder, 185 KB at the most in one file; the tool takes about 2 s for the Tremola and 15 s for the Haslital.
 
 ## The floors and the rider's lean
 
