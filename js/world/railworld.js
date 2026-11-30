@@ -6,6 +6,14 @@
 class RailWorld {
     // The world's clock for the timetable starts here (seconds): a train is on the line from the first frame
     static get START_S() { return 3600; }
+    // The land's outer ring comes in LAND_STEP_M for each LAND_STEP_TRIANGLES of railway (a ring 100 m wide at 2 km
+    // holds about five tiles, each about 1 500 triangles more at its finer level), LAND_CUT_MAX_M at the most, and stays
+    // LAND_RING_MIN_M past the inner ring; TRAIN_ALLOWANCE is what the trains near the camera may add
+    static get LAND_STEP_M() { return 100; }
+    static get LAND_STEP_TRIANGLES() { return 6000; }
+    static get LAND_CUT_MAX_M() { return 700; }
+    static get LAND_RING_MIN_M() { return 500; }
+    static get TRAIN_ALLOWANCE() { return 3000; }
 
     static attach(env, data) {
         const rail = new WorldRail(data);
@@ -125,6 +133,26 @@ class RailWorld {
         this.trackMesh = RailMesh.trackMesh(built.track);
         if (this.trackMesh) { this.trackMesh.userData.skipCulling = true; this.group.add(this.trackMesh); }
         this.meshTriangles = (this.mesh ? this.mesh.geometry.attributes.position.count / 3 : 0) + (this.trackMesh ? this.trackMesh.geometry.attributes.position.count / 3 : 0);
+        this.payLand();
+    }
+
+    // The railway pays for its triangles from the land's detail, never from the trees and the houses: the land's outer
+    // level-of-detail ring (WorldStreamer.TILE_LOD_M[1], or a held shot's) comes in by LAND_STEP_M for each
+    // LAND_STEP_TRIANGLES the railway draws (its mesh and the trains it may show), so the tiles that turn coarser give
+    // back about what the railway takes, and the window's room for the trees and the houses (Game.budgetWindow) stays
+    // as it was. A ring that someone else sets (a held shot) is the base it comes in from
+    payLand() {
+        const streamer = this.env.streamer;
+        if (!streamer) return;
+        if (streamer.tileLodM !== this.landSet) this.landBase = streamer.tileLodM;
+        const base = this.landBase || WorldStreamer.TILE_LOD_M;
+        const cost = this.meshTriangles + RailWorld.TRAIN_ALLOWANCE;
+        const cut = Math.min(RailWorld.LAND_CUT_MAX_M, Math.ceil(cost / RailWorld.LAND_STEP_TRIANGLES) * RailWorld.LAND_STEP_M);
+        const outer = Math.max(base[0] + RailWorld.LAND_RING_MIN_M, base[1] - cut);
+        if (this.landSet && this.landSet[0] === base[0] && this.landSet[1] === outer) return;
+        this.landSet = [base[0], outer];
+        streamer.tileLodM = this.landSet;
+        this.landCutM = base[1] - outer;
     }
 
     // The triangles drawn now (the window's count)
