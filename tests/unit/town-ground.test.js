@@ -26,7 +26,9 @@ function street() {
     house(-40, 470);
     house(-150, 470);
     const styles = route.points.map(p => ({ left: 1, right: 1, centre: 1, ...(Math.abs(p.s - 180) <= 6 ? { mouthR: true } : {}) }));
-    const env = { route, ground, data: { buildings }, styles, walledAt: () => false, physics: WorldPhysics };
+    // A drive 3 m wide from a house's door to the carriageway's edge at z 230 on the +x side (AccessWorld's paths)
+    const drive = { id: 0, half: 1.5, x: [20, 5.2], z: [230, 230], y: [100, 100], n: 2 };
+    const env = { route, ground, data: { buildings }, styles, walledAt: () => false, physics: WorldPhysics, access: { access: { paths: [drive] } } };
     const town = new TownGround(env);
     ground.town = town;
     return { route, ground, town, env, styles };
@@ -170,5 +172,19 @@ describe('TownGround on a synthetic street', () => {
         expect(townYardM('farm')).toBe(R.farmYardM);
         expect(townYardM('core')).toBe(Infinity);
         expect(townYardM(null)).toBe(0);
+    });
+
+    test('a dropped kerb where a drive meets the sidewalk: the sidewalk ramps down to the road across it and up again', () => {
+        const { town, route, ground } = street();
+        town.update(route.sample(230, {}), true);
+        const i = route.indexAt(230), j = route.indexAt(214);
+        expect(town.active(i, 1)).toBe(true);
+        expect(town.liftAt(i, 1)).toBe(S.dropM);
+        expect(town.liftAt(j, 1)).toBe(S.kerbM);
+        const p = route.sample(route.points[i].s, {});
+        expect(ground.groundY(5.5, p.z, null, false, {}) - p.y).toBeCloseTo(S.dropM, 6);
+        // (and no drop on the other side, nor where no drive is)
+        expect(town.drops[i * 2]).toBe(0);
+        expect(town.drops[route.indexAt(150) * 2 + 1]).toBe(0);
     });
 });

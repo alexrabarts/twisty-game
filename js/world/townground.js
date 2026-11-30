@@ -42,7 +42,7 @@ class TownGround {
             pavedShare: 0.5,
             sidewalk: {
                 widthM: 1.8, narrowM: 1.5, frontM: 10, alongM: 10, wideGapM: 3.3, minGapM: 2.0, wideShare: 0.7,
-                kerbM: 0.12, kerbWidthM: 0.15, dropM: 0.02, minRunM: 8, minRadiusM: 20, skirtM: 0.3, skirtRunM: 0.6,
+                kerbM: 0.12, kerbWidthM: 0.15, dropM: 0.02, driveSideM: 0.5, driveReachM: 2.5, minRunM: 8, minRadiusM: 20, skirtM: 0.3, skirtRunM: 0.6,
                 landOverM: 0.1, landUnderM: 1.5, reachM: 600, rankM: 40
             },
             window: { sizeM: 1024, texelM: 2, recentreM: 256, budgetMs: 2, sidesEveryMs: 4000 },
@@ -396,6 +396,7 @@ class TownGround {
                 i = j;
             }
         }
+        this.drops = this.dropsOf();
         return want;
     }
 
@@ -420,7 +421,49 @@ class TownGround {
     // The kerb's height over the road at row `r` on a side: dropped at a run's ends
     liftAt(r, sign) {
         const S = TownGround.RULE.sidewalk;
+        if (this.drops && this.drops[r * 2 + (sign > 0 ? 1 : 0)]) return S.dropM;
         return this.active(r - 1, sign) && this.active(r, sign) ? S.kerbM : S.dropM;
+    }
+
+    // The dropped kerbs where a way to a building meets the ride (AccessWorld, its paths that end at the carriageway's
+    // edge): every row within the way's half width and driveSideM of where it meets the edge is dropped to dropM on
+    // that side, so the sidewalk ramps down across the drive and up again, as a real street's does. Made once, from
+    // the paths' data: drops[i * 2 + (sign > 0 ? 1 : 0)]
+    dropsOf() {
+        const S = TownGround.RULE.sidewalk, R = TownGround.RULE, points = this.route.points;
+        const drops = new Uint8Array(points.length * 2);
+        const access = this.env.access && this.env.access.access;
+        const paths = (access && access.paths) || [];
+        for (const p of paths) {
+            for (const end of [0, p.n - 1]) {
+                const x = p.x[end], z = p.z[end];
+                // The nearest ride row (by 16 m cell)
+                let best = -1, bestD = Infinity;
+                const cx = Math.floor(x / R.hashM), cz = Math.floor(z / R.hashM);
+                for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+                    for (const i of this.rideHash.get(TownGround.key(cx + a, cz + b)) || []) {
+                        const d = Math.hypot(points[i].x - x, points[i].z - z);
+                        if (d < bestD) { bestD = d; best = i; }
+                    }
+                }
+                if (best < 0) continue;
+                const q = points[best];
+                const lateral = (x - q.x) * Math.cos(q.heading) - (z - q.z) * Math.sin(q.heading);
+                if (Math.abs(lateral) - q.width / 2 > S.driveReachM) continue;
+                const along = (x - q.x) * Math.sin(q.heading) + (z - q.z) * Math.cos(q.heading), s = q.s + along;
+                const k = lateral > 0 ? 1 : 0, span = p.half + S.driveSideM;
+                // (at least the row nearest the drive's middle: the rows lie 4 m apart)
+                let any = false;
+                for (let i = Math.max(0, best - 4); i <= Math.min(points.length - 1, best + 4); i++) {
+                    if (Math.abs(points[i].s - s) <= span) { drops[i * 2 + k] = 1; any = true; }
+                }
+                if (!any) {
+                    const i = Math.abs(points[best].s - s) <= 2 || best === 0 ? best : points[best].s > s ? best - 1 : best + 1;
+                    drops[Math.max(0, Math.min(points.length - 1, i)) * 2 + k] = 1;
+                }
+            }
+        }
+        return drops;
     }
 
     // Reads the segment's place once its ground is here: 1 clear, 0 not, -1 not yet known
