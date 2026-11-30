@@ -32,6 +32,7 @@ class TownGround {
             levels: { core: 0.22, street: 0.12, edge: 0.04 },
             // The density either side of a level's threshold over which the ground blends from one level's to the next
             blend: 0.02,
+            coreReachM: 12,
             streetRoadM: 10,
             streetYardM: 4,
             edgeYardM: 3,
@@ -64,7 +65,7 @@ class TownGround {
             setts: [0.31, 0.32, 0.33],
             joint: [0.18, 0.18, 0.18],
             asphalt: [0.33, 0.33, 0.32],
-            gravel: [0.40, 0.37, 0.32],
+            gravel: [0.36, 0.35, 0.33],
             kerb: [0.50, 0.50, 0.49],
             walk: [0.36, 0.36, 0.36]
         };
@@ -290,7 +291,17 @@ class TownGround {
         // (the edge of a village starts at its threshold: a lone house's yard is a farmstead's, by its own rule)
         const core = step(L.core - b, L.core + b, d), street = step(L.street - b, L.street + b, d), edge = d >= L.edge ? 1 : 0;
         out.level = d >= L.core ? TownGround.LEVEL.core : d >= L.street ? TownGround.LEVEL.street : d >= L.edge ? TownGround.LEVEL.edge : TownGround.LEVEL.none;
+        // (a core is paved wall to wall among its houses and along its streets, not out to the end of the density's
+        // 40 m reach: past coreReachM of every house and road its edge is the land, as the critics read the paving
+        // running on past the last houses as a car park)
         let share = core, kind = K.setts, road = null;
+        if (share > 0) {
+            const house = this.houseDistance(x, z);
+            if (house > R.coreReachM - 0.5) {
+                road = this.roadDistance(x, z, R.coreReachM + 2, out);
+                share *= Math.max(ramp(R.coreReachM - house), ramp(R.coreReachM - road));
+            }
+        }
         if (share < 1 && street > 0) {
             road = this.roadDistance(x, z, R.streetRoadM + 2, out);
             const house = this.houseDistance(x, z);
@@ -711,12 +722,10 @@ vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
     vec3 setts = ${lin(C.setts)} * mix(1.0, tone * mix(1.0, 0.5, joint), fine) * mix(1.0, 0.86 + 0.28 * mottle, mid) * macro;
     // (the arcs' fan reads on as a faint banding where the joints have gone)
     setts *= 1.0 - 0.06 * (1.0 - fine) * mid * smoothstep(0.35, 0.5, abs(bow));
-    // Asphalt or concrete: grain, repair patches of 1.5 to 4 m a shade darker, slab joints every 3 m on concrete
+    // Asphalt or concrete: grain, slab joints every 3 m on concrete
     float grain = landNoise(p * 9.0) * 0.5 + landNoise(p * 31.0) * 0.5;
-    vec2 pc = floor(q / 3.0);
-    float repair = step(0.82, landHash(pc + 7.0)) * step(abs(fract(q.x / 3.0) - 0.5), 0.3) * step(abs(fract(q.y / 3.0) - 0.5), 0.35);
     float slab = (1.0 - smoothstep(0.01, 0.03, min(abs(fract(q.x / 3.0) - 0.5), abs(fract(q.y / 3.0) - 0.5)) * 3.0 - 1.45)) * step(0.55, landNoise(p * 0.02));
-    vec3 asphalt = ${lin(C.asphalt)} * mix(1.0, 0.86 + 0.28 * grain, fine) * mix(1.0, 0.9 + 0.2 * mottle, mid) * macro * (1.0 - 0.16 * repair) * (1.0 - 0.25 * slab * fine);
+    vec3 asphalt = ${lin(C.asphalt)} * mix(1.0, 0.86 + 0.28 * grain, fine) * mix(1.0, 0.9 + 0.2 * mottle, mid) * macro * (1.0 - 0.25 * slab * fine);
     // Gravel: speckled stones, darker where it is worn to ruts
     float speck = landHash(floor(p * 18.0));
     vec3 gravel = ${lin(C.gravel)} * mix(1.0, 0.75 + 0.5 * speck, fine) * mix(1.0, 0.85 + 0.3 * mottle, mid) * macro;
