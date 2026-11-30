@@ -489,17 +489,25 @@ class WorldStreamer {
         for (let round = 0; round < maxRounds; round++) {
             this.update(bike, s);
             while (this.busy) this.pump(Infinity);
-            if (!this.loading.size && !this.busy) {
+            if (!this.loading.size && !this.loads.size && !this.busy) {
                 this.update(bike, s);
-                if (!this.busy) {
+                // (nor a load that update started: it came in after the settle, before or after the next builds)
+                if (!this.busy && !this.loads.size) {
                     this.resetStepStats();
                     return round;
                 }
             }
+            // Every load in hand comes in before anything more is built, however long the disk or the network takes
+            // (and the loads they start): built round what had come in when SETTLE_WAIT_MS ran out, a section kept
+            // what it was built on, and gotthard-north's wall ends read 35 one run and 39 the next on a busy host
+            // (world-spikes). A load that never comes in still ends the wait after maxRounds rounds of SETTLE_WAIT_MS
             if (this.loads.size) {
-                let timer = null;
-                await Promise.race([Promise.all([...this.loads]), new Promise(resolve => { timer = setTimeout(resolve, WorldStreamer.SETTLE_WAIT_MS); })]);
-                clearTimeout(timer);
+                while (this.loads.size && round < maxRounds) {
+                    let timer = null;
+                    await Promise.race([Promise.all([...this.loads]), new Promise(resolve => { timer = setTimeout(resolve, WorldStreamer.SETTLE_WAIT_MS); })]);
+                    clearTimeout(timer);
+                    if (this.loads.size) round++;
+                }
             } else await new Promise(resolve => setTimeout(resolve, 0));
         }
         return maxRounds;

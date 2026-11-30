@@ -590,11 +590,13 @@ class WorldEnvironment {
         if (chunks.some(k => !this.data.chunks.has(k))) {
             if (!this.sceneryWaiting.has(key)) {
                 this.sceneryWaiting.set(key, true);
-                this.data.ensureChunks(chunks).catch(error => console.warn(`world scenery ${key}: ${error.message}`)).finally(() => {
+                // (a load the streamer keeps, so a settle waits for it: the chunks it brings change what the roads
+                // built after it keep clear of, and come in a little before or after them by how long the read took)
+                this.streamer.track(this.data.ensureChunks(chunks).catch(error => console.warn(`world scenery ${key}: ${error.message}`)).finally(() => {
                     this.sceneryWaiting.delete(key);
                     for (const held of [...(this.sceneryHeld || [])].concat(key)) this.requeueScenery(held);
                     this.sceneryHeld = new Set();
-                });
+                }));
             }
             return;
         }

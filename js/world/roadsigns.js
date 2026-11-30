@@ -403,7 +403,10 @@ class RoadSigns {
             for (let k = c0; k <= c1; k++) if (!data.chunks.has(k)) missing.add(k);
         }
         if (!missing.size) return true;
-        data.ensureChunks([...missing]).catch(error => console.warn(`road signs: side chunks: ${error.message}`));
+        // (a load the streamer keeps, so a settle waits for it: the chunks change what the roads built after them keep
+        // clear of, and came in before or after those builds by how long the read took, WorldStreamer.settle)
+        const load = data.ensureChunks([...missing]).catch(error => console.warn(`road signs: side chunks: ${error.message}`));
+        if (this.env.streamer) this.env.streamer.track(load);
         return false;
     }
 
