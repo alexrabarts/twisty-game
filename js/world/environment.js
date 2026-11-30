@@ -3173,6 +3173,10 @@ class WorldEnvironment {
                 };
                 for (let i = first; i >= 0 && i < out.length; i += step) {
                     if (out[i].held && !out[i].ext) break;
+                    // (not a row of a tunnel or gallery: its tube, its portal and the land cut to it are made from the
+                    // rows, and a tunnel's first rows held to a wider road at its node left the land over its roof
+                    // unfronted across the portal, guttannen-grimsel's side road 619, 11 places of world-tunnels face)
+                    if (out[i].bits & 5) break;
                     const y = inside(out[i]);
                     if (y === null) break;
                     if (out === rows) out = rows.slice();
