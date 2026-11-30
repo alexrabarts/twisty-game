@@ -2409,8 +2409,9 @@ class WorldEnvironment {
                     let side = this.ground.sideRoadY(px, pz, more);
                     // (as its ribbon is drawn there, where that is lower: held to the ride's surface point by point, a
                     // side road's edge lay 0.17 m under its centre line's height, and the ground under the ride's verge
-                    // stood 5 cm over it, leg 3's j54)
-                    if (side !== null) { const drawn = this.sideDrawnY(px, pz, side); if (drawn !== null && drawn < side) side = drawn; }
+                    // stood 5 cm over it, leg 3's j54. At the place itself only: read round it too, a corner beside the side
+                    // road came down with it and the ground's edge stood 0.17 m over what lies past it, a world-spikes flap)
+                    if (side !== null && !share) { const drawn = this.sideDrawnY(px, pz, side); if (drawn !== null && drawn < side) side = drawn; }
                     if (side !== null && side < y + WorldEnvironment.SIDE_UNDER_NEAR_M && side > y - WorldEnvironment.SIDE_UNDER_NEAR_M && (low === null || side < low)) low = side;
                 }
             }
