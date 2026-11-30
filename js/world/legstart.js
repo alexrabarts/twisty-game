@@ -2,7 +2,7 @@
 // causing me to crash. let's start in the car park but pointing towards the road straight."
 //
 // A leg whose start stop opens onto the ride (manifest.stops, `at: 'start'`, `access: 'direct'`) starts parked in a bay
-// of it (one of its slots, where the leg before parks its riders: StopScene), facing the way out: the straight line
+// of it (the player's bay where the leg before parks it: StopScene, EndShot.bays), facing the way out: the straight line
 // from the bay to where it joins the ride's own lane runs on the area or its mouth (StopArea) and on the carriageway,
 // and meets the ride no more than JOIN_MOST_DEG off its heading, so a rider who holds the throttle and the bars straight
 // rides out onto the road. The importer puts a stage's line LEAD_M before its start stop's turn-in (stops.mjs leadM),
@@ -13,8 +13,6 @@
 class LegStart {
     static get JOIN_MOST_DEG() { return 40; }
     static get JOIN_PAST_M() { return 30; }
-    // The player's own bay (bay 0) is kept where its way out is no more than this further off the ride's heading
-    static get OWN_BAY_DEG() { return 5; }
     // The straight is read every STEP_M; a place on it must be on the area, its mouth or the carriageway
     static get STEP_M() { return 0.5; }
     // The stage's start stop when it opens onto the ride, with its area (StopArea), or null
@@ -26,13 +24,40 @@ class LegStart {
         return area ? { stop, area } : null;
     }
 
-    // The bays of the start stop: the ones the leg before parks its riders in (EndShot.bays: the row of slot 0, as many
-    // bays as there are riders, the fill order the end of a leg uses, faced toward the way out), else the stop's slots
-    static bays(stop) {
+    // The bays of the start stop as the end of the leg before fills them (StopScene: EndShot.bays for the whole group,
+    // faced toward the stop's view, EndShot.views, read on `ground`; bay 0 is the player's, the first to park), else
+    // the stop's slots
+    // `end` is the leg before's own record of the stop (loadPrevious): its way in and its hold decide the fill order
+    static bays(stop, ground = null, end = null) {
         if (typeof EndShot === 'undefined') return stop.slots.map(s => ({ x: s.x, z: s.z, heading: s.heading }));
         const n = typeof CHARACTERS !== 'undefined' ? CHARACTERS.length : stop.slots.length;
-        const [px, pz] = stop.path[0], o = stop.slots[0], len = Math.hypot(px - o.x, pz - o.z) || 1;
-        return EndShot.bays(stop, n, { x: (px - o.x) / len, z: (pz - o.z) / len }).bays;
+        const own = end || stop;
+        const toward = ground ? EndShot.views(own, own.slots[0], ground)[0] || null : null;
+        return EndShot.bays(own, n, toward).bays;
+    }
+
+    // The leg before's record of this leg's start stop, from its own folder's manifest (env.legStartPrev, null when there
+    // is none): a leg ridden the other way, or from another folder, came into the stop along another way, and the end
+    // of that leg fills the bays from its own way in. The same place within SAME_M only
+    static get SAME_M() { return 30; }
+    static async loadPrevious(env) {
+        env.legStartPrev = null;
+        env.legStartPose = undefined;
+        env.legStartBays = undefined;
+        const found = LegStart.stopOf(env);
+        if (!found || typeof WorldTour === 'undefined' || typeof WorldData === 'undefined') return null;
+        const leg = WorldTour.LEGS.find(l => l.id === env.stage.id);
+        const prev = leg && WorldTour.LEGS.find(l => l.n === leg.n - 1 && l.folder);
+        if (!prev) return null;
+        try {
+            const manifest = JSON.parse(new TextDecoder().decode(await env.data.fetchBuffer('manifest.json', WorldData.baseFor(prev.id))));
+            const stage = (manifest.stages || []).find(st => st.id === prev.id);
+            const end = (manifest.stops || []).find(st => (stage && stage.endStop ? st.id === stage.endStop : st.stage === prev.id && st.at === 'end'));
+            if (end && Array.isArray(end.slots) && Math.hypot(end.x - found.stop.x, end.z - found.stop.z) < LegStart.SAME_M) env.legStartPrev = end;
+        } catch (error) {
+            console.warn(`leg start: the leg before's stop was not read (${error.message}); the start bay is chosen from this leg's own record`);
+        }
+        return env.legStartPrev;
     }
 
     // Whether (x, z) is somewhere a bike may ride out over: the area or its mouth, or the ride's carriageway
@@ -43,16 +68,21 @@ class LegStart {
     }
 
     // The way out of each bay (LegStart.bays): {slot (the bay's index), x, z, heading, joinS, joinX, joinZ, angle (radians
-    // off the ride's heading where it joins)}, the best first: the least angle, then the earliest join; bay 0 (the
-    // player's at the leg before's end: the first to fill) first when it is within OWN_BAY_DEG of the best. Where no bay
-    // of the row has a straight way out, the stop's other slots are tried (env.legStartBays is the list read). Empty when
-    // none has one
+    // off the ride's heading where it joins)}, the best first. The player's own bay at the leg before's end (bay 0) when
+    // it has a straight way out: the leg starts where the last one parked the player. Else the bay of the row with the
+    // least angle, then the earliest join; where no bay of the row has one, the stop's other slots (env.legStartBays is
+    // the list read). Empty when none has one
     static ways(env) {
         const found = LegStart.stopOf(env);
         if (!found) return [];
-        const row = LegStart.bays(found.stop);
+        const row = LegStart.bays(found.stop, (x, z) => env.ground.groundY(x, z, null), env.legStartPrev);
         const ways = LegStart.waysFrom(env, row);
-        if (ways.length) { env.legStartBays = row; return ways; }
+        if (ways.length) {
+            env.legStartBays = row;
+            const own = ways.findIndex(w => w.slot === 0);
+            if (own > 0) ways.unshift(ways.splice(own, 1)[0]);
+            return ways;
+        }
         env.legStartBays = found.stop.slots.map(s => ({ x: s.x, z: s.z, heading: s.heading }));
         return LegStart.waysFrom(env, env.legStartBays);
     }
@@ -87,9 +117,6 @@ class LegStart {
             if (best) out.push(best);
         });
         out.sort((a, b) => a.angle - b.angle || a.joinS - b.joinS);
-        // (the bay the leg before parks the player in, bay 0, where its way out is near as straight as the best)
-        const own = out.findIndex(w => w.slot === 0);
-        if (own > 0 && out[own].angle <= out[0].angle + LegStart.OWN_BAY_DEG * Math.PI / 180) out.unshift(out.splice(own, 1)[0]);
         return out;
     }
 
@@ -130,7 +157,7 @@ class LegStart {
         const last = Math.min(env.endS, (rows.length ? Math.max(...rows) : from) + LegStart.JOIN_PAST_M);
         const keep = typeof Route !== 'undefined' && Route.keepRight ? Route.keepRight(1) : -1, most = LegStart.CREW_JOIN_MOST_DEG * Math.PI / 180;
         // (the other bays of the row, in the order the end of a leg fills them)
-        const near = (env.legStartBays || LegStart.bays(stop)).map((slot, k) => ({ slot, k })).filter(b => b.k !== pose.slot).slice(0, n);
+        const near = (env.legStartBays || LegStart.bays(stop, (x, z) => env.ground.groundY(x, z, null), env.legStartPrev)).map((slot, k) => ({ slot, k })).filter(b => b.k !== pose.slot).slice(0, n);
         const out = near.map(({ slot, k }) => {
             // (its way out: the first place on its lane it meets within CREW_JOIN_MOST_DEG, else the player's)
             let join = null;

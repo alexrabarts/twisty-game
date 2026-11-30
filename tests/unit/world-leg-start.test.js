@@ -14,11 +14,11 @@
 import { describe, test, expect } from '@jest/globals';
 import { loadGame } from '../helpers/load-game.js';
 import { diskFetch } from '../helpers/world-fetch.js';
-import { stagesFor } from '../helpers/world-stages.js';
+import { stagesFor, TOUR_STAGES } from '../helpers/world-stages.js';
 
 const log = [];
 const game = loadGame(undefined, log);
-const { THREE, WorldEnvironment, Vehicle, LegStart, StopArea } = game;
+const { THREE, WorldEnvironment, Vehicle, LegStart, StopArea, EndShot, CHARACTERS } = game;
 const DT = 1 / 60, G = 9.81, RIDE_S = 10;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -83,11 +83,33 @@ async function rideOut(env, start, untilS = Infinity, most = RIDE_S) {
 describe.each(stagesFor())('the start of %s', (id) => {
     test('a bay of a start stop beside the ride, facing the way out; else the start line; and a straight ride out is clean', async () => {
         const env = await stage(id);
-        const start = env.startPosition();
+        await LegStart.loadPrevious(env);
+        let start = env.startPosition();
         await env.streamer.settle(start, env.startS);
         env.update(start, env.startS, null, Infinity);
         await env.streamer.settle(start, env.startS);
+        // (chosen again on the land now in, as Game.initializeWorld does)
+        env.legStartPose = undefined;
+        env.legStartBays = undefined;
+        start = env.startPosition();
         const found = LegStart.stopOf(env);
+        // Where the leg before parks the player (StopScene: EndShot.bays for the whole group, bay 0): the start is that bay
+        // when it has a straight way out
+        const before = TOUR_STAGES[TOUR_STAGES.indexOf(id) - 1];
+        if (found && before) {
+            const prev = await stage(before);
+            const end = prev.stops.find(s => s.at === 'end');
+            const at = { x: end.x, z: end.z };
+            prev.update(at, end.s, null, Infinity);
+            await prev.streamer.settle(at, end.s);
+            const toward = EndShot.views(end, end.slots[0], (x, z) => prev.ground.groundY(x, z, null))[0] || null;
+            const parked = EndShot.bays(end, CHARACTERS.length, toward).bays[0];
+            const own = LegStart.waysFrom(env, [parked]).length > 0;
+            const gap = Math.hypot(parked.x - start.x, parked.z - start.z);
+            console.log(`${id}: the leg before (${before}) parks the player at ${parked.x.toFixed(1)}, ${parked.z.toFixed(1)}; the start bay is ${gap.toFixed(2)} m from it${own ? '' : ' (that bay has no straight way out)'}`);
+            if (own) expect([id, gap < 0.5]).toEqual([id, true]);
+            prev.dispose && prev.dispose();
+        }
         if (found) {
             // In a bay: a slot of the stop, on its area
             expect([id, start.inBay]).toEqual([id, true]);

@@ -482,7 +482,9 @@ class Game {
         this.vehicle.environment = this.environment;
         if (this.weatherSystem) this.vehicle.setWeatherSystem(this.weatherSystem);
 
-        const start = this.environment.startPosition();
+        // (the leg before's record of the start stop: the start bay is the one that leg parks the player in, LegStart)
+        if (typeof LegStart !== 'undefined') await LegStart.loadPrevious(this.environment);
+        let start = this.environment.startPosition();
         this.vehicle.position.set(start.x, start.y, start.z);
         this.vehicle.yawAngle = start.heading;
         // (a bike parked in a bay stands: the ride's rolling start is for a bike put down on the road)
@@ -490,6 +492,16 @@ class Game {
         this.vehicle.findNearestRoadSegment();
         // The ground under the first frame is here before the bike is
         await this.environment.streamer.settle(start, this.environment.startS);
+        // (and a bay is chosen again on the land now in: the way the end of the leg before faces its bays is read on it,
+        // EndShot.views, so the player starts in the bay that end parks it in)
+        if (start.inBay) {
+            this.environment.legStartPose = undefined;
+            this.environment.legStartBays = undefined;
+            start = this.environment.startPosition();
+            this.vehicle.position.set(start.x, start.y, start.z);
+            this.vehicle.yawAngle = start.heading;
+            this.vehicle.findNearestRoadSegment();
+        }
 
         this.traffic = new Traffic(this.scene, this.environment, this.selectedCharacter ? this.selectedCharacter.name : null);
         this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(this.environment.startS), {
