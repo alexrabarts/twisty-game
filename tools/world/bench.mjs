@@ -58,20 +58,25 @@ export const BATTER = 1 / 1.5;
 // How far past the strip the earthwork holds the land to the batter; beyond, the land is the DEM's
 export const EARTHWORK_M = 16;
 const HASH_M = 16;
-// A house's level pad (the owner, 2026-11-27: a chalet's uphill corner and eaves in the hillside at the Tremola's km 1.9):
-// a building of the map (buildings.mjs, a house, a chapel or a shed) is set into its slope as an Alpine house is, on
-// ground cut level round it and a bank behind. The pad is the footprint grown by HOUSE_RING_M, the room round the walls
-// that no land may stand over (tests/unit/house-footing.test.js), and by a cell's diagonal more, so that no 8 m triangle
-// that reaches into that room has an uncut corner; its level is the highest land under the footprint less HOUSE_UNDER_M
-// (the game seats the house on that: Scenery.footing). Past the pad the cut rises back to the land at HOUSE_BANK. The
-// land is only cut, never filled: on the downhill side the house's plinth and footing go down to the land. A node within
-// a road's strip and EARTHWORK_M of it, a stop's ground or HOUSE_ROOFED_M of a tunnel or gallery keeps its height (the
-// road's earthwork, the stop's plane, the land over a tube), and a building whose cut would go deeper than
+// A house's level pad (the owner, 2026-11-27: a chalet's uphill corner and eaves in the hillside at the Tremola's km 1.9;
+// 2026-11-30: "lots of buildings have very large aprons ... adjust the terrain towards an average value to make the plot
+// a bit flatter"): a building of the map (buildings.mjs, a house, a chapel or a shed) is set on a level plot, cut into
+// its slope on the uphill side and filled on the downhill side, as an Alpine house's plot is. The pad is the footprint
+// grown by HOUSE_RING_M, the room round the walls that no land may stand over (tests/unit/house-footing.test.js), and by
+// a cell's diagonal more, so that no 8 m triangle that reaches into that room has a corner off the pad; its level is the
+// mean of the land under the footprint and its ring (as much cut as fill), raised where the cut at the pad's edge would
+// pass HOUSE_CUT_MAX_M. Past the pad the cut rises back to the land at HOUSE_BANK and the fill falls to it at
+// HOUSE_FILL_BANK, the roads' batter. Cut only, as before, the downhill side of a house on a slope stood on its plinth
+// and a stone footing the height of the fall under its walls, up to 4.5 m: a large apron. A node within a road's strip
+// and EARTHWORK_M of it, a stop's ground, HOUSE_ROOFED_M of a tunnel or gallery or water keeps its height (the road's
+// earthwork, the stop's plane, the land over a tube, a lake), and a building whose cut would go deeper than
 // HOUSE_CUT_MAX_M is left on its slope (`skipped`)
 const HOUSE_RING_M = 1.5;
 const HOUSE_FLAT_M = HOUSE_RING_M + CELL_M * Math.SQRT2;
 const HOUSE_BANK = 1;
+const HOUSE_FILL_BANK = BATTER;
 const HOUSE_UNDER_M = 0.1;
+export const HOUSE_FILL_MAX_M = 4;
 export const HOUSE_CUT_MAX_M = 6;
 const HOUSE_ROOFED_M = 40;
 const HOUSE_KINDS = new Set([1, 2, 3]);
@@ -424,25 +429,24 @@ export function createBencher({ edges, demAt, coverAt = () => 0, pads = [], hous
     return top !== undefined && g.y > top ? { ...g, y: top } : g;
   }
 
-  // Height and zone at a node of the grid that no road claims, by distance from the roads, the houses' pads cut into it
-  // (bank). A pad's bank rises at HOUSE_BANK to the land of every node beside it that keeps its height (a road's
-  // earthwork, a stop's ground, a node no pad cuts), so no drawn triangle there is steeper than the bank: cut to the
-  // pad's level next to such a node, a triangle stood up to 1:0.6, a stretched face of land 13 to 30 m from the ride
-  // (world-spikes `setback`, at the Susten, Haslital, Tremola and Airolo legs)
+  // Height and zone at a node of the grid that no road claims, by distance from the roads, the houses' pads laid on it
+  // (bank). A pad's banks keep to theirs whatever the land beside them: a cut node stands no lower than any node beside it
+  // less a cell's run at HOUSE_BANK, a filled one no higher than any beside it plus a cell's run at HOUSE_FILL_BANK. Cut to
+  // the pad's level next to a node that keeps its height (a road's earthwork, a stop's ground, a node no pad reaches), a
+  // drawn triangle stood up to 1:0.6, a stretched face of land 13 to 30 m from the ride (world-spikes `setback`)
   function ground(x, z) {
     const g = roadGround(x, z);
     if (!houseCuts.length || g.zone !== ZONE.terrain || Number.isNaN(g.y)) return g;
     if (!banked) banked = bank();
     const y = banked.get(nodeKey(Math.round(x / CELL_M), Math.round(z / CELL_M)));
-    return y !== undefined && y < g.y ? { y, zone: g.zone } : g;
+    return y !== undefined && y !== g.y ? { y, zone: g.zone } : g;
   }
 
-  // Every node a pad cuts, at its height once the banks are laid: no lower than any node beside it less one cell's run
-  // at HOUSE_BANK (a diagonal's run let rises of 1:1 along both of a triangle's sides make a face of 1:0.65 across it,
-  // Tremola s 2 666), and never over its land. Raised from the pads' heights until nothing moves: the lowest heights
-  // that keep the rule, the same whatever order the nodes are read in. A node's neighbour that no pad cuts (or one the
-  // rule lifts back to its land) holds the bank up; read node by node, such a neighbour counted as cut and the bank
-  // stood 1:0.65 beside it
+  // Every node a pad cuts or fills, at its height once the banks are laid: a cut node raised from its pad's height and a
+  // filled one lowered, toward its land, until each keeps the banks' rule against every node beside it: the least earth
+  // moved that keeps it, the same whatever order the nodes are read in. (A diagonal's run let rises of 1:1 along both of a
+  // triangle's sides make a face of 1:0.65 across it, Tremola s 2 666; read node by node, a neighbour a pad reached but
+  // its bank lifted back to its land counted as cut)
   let banked = null;
   function bank() {
     const nodes = new Map(), land = new Map();
@@ -464,25 +468,26 @@ export function createBencher({ edges, demAt, coverAt = () => 0, pads = [], hous
           if (outside(h, x, z) > houseReach) continue;
           const g = roadGround(x, z);
           if (g.zone !== ZONE.terrain || Number.isNaN(g.y)) continue;
-          const y = houseCut(x, z);
-          if (y < g.y) nodes.set(key, { gi, gj, land: g.y, cut: y, y });
+          const y = houseCut(x, z, g.y);
+          if (y !== g.y) nodes.set(key, { gi, gj, land: g.y, pad: y, y, fill: y > g.y });
         }
       }
     }
-    for (let pass = 0; pass < 256; pass++) {
+    for (let pass = 0; pass < 512; pass++) {
       let moved = false;
       for (const n of nodes.values()) {
-        let y = n.cut;
+        let y = n.pad;
         for (let a = -1; a <= 1; a++) {
           for (let b = -1; b <= 1; b++) {
             if (!a && !b) continue;
             const m = nodes.get(nodeKey(n.gi + a, n.gj + b));
             const v = m ? m.y : fixedAt(n.gi + a, n.gj + b);
-            if (Number.isFinite(v)) y = Math.max(y, v - CELL_M * HOUSE_BANK);
+            if (!Number.isFinite(v)) continue;
+            y = n.fill ? Math.min(y, v + CELL_M * HOUSE_FILL_BANK) : Math.max(y, v - CELL_M * HOUSE_BANK);
           }
         }
-        y = Math.min(y, n.land);
-        if (y > n.y + 1e-9) { n.y = y; moved = true; }
+        y = n.fill ? Math.max(y, n.land) : Math.min(y, n.land);
+        if (Math.abs(y - n.y) > 1e-9) { n.y = y; moved = true; }
       }
       if (!moved) break;
     }
@@ -543,37 +548,57 @@ export function createBencher({ edges, demAt, coverAt = () => 0, pads = [], hous
     const along = Math.abs(dx * s + dz * c) - h.d / 2, across = Math.abs(dx * c - dz * s) - h.w / 2;
     return Math.hypot(Math.max(0, along), Math.max(0, across));
   };
-  // The pad's height at (x, z): its level on the pad, the bank past it
-  const padY = (h, x, z) => h.level + Math.max(0, outside(h, x, z) - HOUSE_FLAT_M) * HOUSE_BANK;
-  const houseReach = HOUSE_FLAT_M + HOUSE_CUT_MAX_M / HOUSE_BANK + CELL_M;
+  // What pad `h` makes of land `y` at (x, z): its level on the pad, and past it the cut bank down to it or the fill bank
+  // up to it, never past the land (land between the two banks is left as it is)
+  const padY = (h, x, z, y) => {
+    const k = Math.max(0, outside(h, x, z) - HOUSE_FLAT_M);
+    const cut = Math.min(h.level + k * HOUSE_BANK, y);
+    return h.fill ? Math.max(h.level - k * HOUSE_FILL_BANK, cut) : cut;
+  };
+  const houseReach = HOUSE_FLAT_M + Math.max(HOUSE_CUT_MAX_M / HOUSE_BANK, HOUSE_FILL_MAX_M / HOUSE_FILL_BANK) + CELL_M;
   const houseCuts = [];
   const houseHash = new Map();
   const skipped = [];
   const HOUSE_HASH_M = HASH_M * 4;
   for (const h of houses) {
     if (!HOUSE_KINDS.has(h.kind)) continue;
-    // The highest land under the footprint, every metre (the road's ground: the pads of other houses do not count)
+    // The land under the footprint and its ring, every metre (the road's ground: the pads of other houses do not count)
     const fs = Math.sin(h.heading), fc = Math.cos(h.heading);
     const point = (p, q) => [h.x + p * fs + q * fc, h.z + p * fc - q * fs];
-    let high = -Infinity;
-    for (let p = -h.d / 2; p <= h.d / 2 + 1e-6; p += Math.max(0.5, h.d / Math.ceil(h.d))) {
-      for (let q = -h.w / 2; q <= h.w / 2 + 1e-6; q += Math.max(0.5, h.w / Math.ceil(h.w))) high = Math.max(high, roadGround(...point(p, q)).y);
-    }
-    if (!Number.isFinite(high)) continue;
-    const cut = { ...h, level: high - HOUSE_UNDER_M };
-    // The deepest the cut goes on the nodes it reaches: deeper than HOUSE_CUT_MAX_M and the house stays on its slope
-    let deepest = 0;
-    const r = Math.max(h.w, h.d) / 2 + houseReach;
-    for (let gi = Math.floor((h.x - r) / CELL_M); gi <= Math.ceil((h.x + r) / CELL_M); gi++) {
-      for (let gj = Math.floor((h.z - r) / CELL_M); gj <= Math.ceil((h.z + r) / CELL_M); gj++) {
-        const x = gi * CELL_M, z = gj * CELL_M;
-        if (outside(h, x, z) > houseReach) continue;
-        const g = roadGround(x, z);
-        if (g.zone !== ZONE.terrain || Number.isNaN(g.y) || kept(x, z)) continue;
-        deepest = Math.max(deepest, g.y - padY(cut, x, z));
+    let sum = 0, n = 0, low = Infinity, high = -Infinity;
+    const D = h.d / 2 + HOUSE_RING_M, W = h.w / 2 + HOUSE_RING_M;
+    for (let p = -D; p <= D + 1e-6; p += Math.max(0.5, (2 * D) / Math.ceil(2 * D))) {
+      for (let q = -W; q <= W + 1e-6; q += Math.max(0.5, (2 * W) / Math.ceil(2 * W))) {
+        const y = roadGround(...point(p, q)).y;
+        if (!Number.isFinite(y)) continue;
+        sum += y; n++; low = Math.min(low, y);
+        if (Math.abs(p) <= h.d / 2 + 1e-6 && Math.abs(q) <= h.w / 2 + 1e-6) high = Math.max(high, y);
       }
     }
-    if (deepest > HOUSE_CUT_MAX_M) { skipped.push({ x: h.x, z: h.z, cutM: Math.round(deepest * 10) / 10 }); continue; }
+    if (!n) continue;
+    // The level: as much cut as fill, but raised where the cut at the pad's edge would pass HOUSE_CUT_MAX_M (the pad
+    // reaches a cell's diagonal past the ring, so its uphill edge stands well up the slope), and no more fill than
+    // HOUSE_FILL_MAX_M over the lowest land under the footprint and its ring. A house the two cannot both hold, or
+    // whose cut goes deeper than HOUSE_CUT_MAX_M anywhere, stays on its slope
+    const r = Math.max(h.w, h.d) / 2 + houseReach;
+    const reached = [];
+    for (let gi = Math.floor((h.x - r) / CELL_M); gi <= Math.ceil((h.x + r) / CELL_M); gi++) {
+      for (let gj = Math.floor((h.z - r) / CELL_M); gj <= Math.ceil((h.z + r) / CELL_M); gj++) {
+        const x = gi * CELL_M, z = gj * CELL_M, out = outside(h, x, z);
+        if (out > houseReach) continue;
+        const g = roadGround(x, z);
+        if (g.zone !== ZONE.terrain || Number.isNaN(g.y) || kept(x, z)) continue;
+        reached.push({ x, z, y: g.y, out });
+      }
+    }
+    const highFlat = Math.max(-Infinity, ...reached.filter(q => q.out <= HOUSE_FLAT_M).map(q => q.y));
+    // (a plot cut and filled to its mean where both hold; else cut only, to the highest land under the footprint less
+    // HOUSE_UNDER_M as before, the downhill side on its plinth and footing: on a slope too steep for a level plot)
+    const deepestOf = c => Math.max(0, ...reached.map(q => q.y - padY(c, q.x, q.z, q.y)));
+    let cut = { ...h, level: Math.max(sum / n, highFlat - HOUSE_CUT_MAX_M), fill: true };
+    if (deepestOf(cut) > HOUSE_CUT_MAX_M + 1e-6 || cut.level - low > HOUSE_FILL_MAX_M + 1e-6) cut = { ...h, level: high - HOUSE_UNDER_M, fill: false };
+    const deepest = deepestOf(cut);
+    if (deepest > HOUSE_CUT_MAX_M + 1e-6) { skipped.push({ x: h.x, z: h.z, cutM: Math.round(deepest * 10) / 10 }); continue; }
     houseCuts.push(cut);
     for (let ci = Math.floor((h.x - r) / HOUSE_HASH_M); ci <= Math.floor((h.x + r) / HOUSE_HASH_M); ci++) {
       for (let cj = Math.floor((h.z - r) / HOUSE_HASH_M); cj <= Math.floor((h.z + r) / HOUSE_HASH_M); cj++) {
@@ -582,13 +607,21 @@ export function createBencher({ edges, demAt, coverAt = () => 0, pads = [], hous
       }
     }
   }
-  // The lowest pad over (x, z), Infinity where none reaches or the node keeps its height
-  function houseCut(x, z) {
+  // What the pads make of land y at (x, z): the pad nearest it (the least way out of its footprint) has it, of two as
+  // near the one that moves the land less; y itself where none reaches or the node keeps its height. (The lowest pad
+  // had it when pads only cut; with fill, two houses side by side each kept its own plot up to the bank between them)
+  function houseCut(x, z, y) {
     const list = houseHash.get(Math.floor(x / HOUSE_HASH_M) * 65536 + Math.floor(z / HOUSE_HASH_M));
-    if (!list) return Infinity;
-    let y = Infinity;
-    for (const h of list) if (outside(h, x, z) <= houseReach) y = Math.min(y, padY(h, x, z));
-    return y === Infinity || kept(x, z) ? Infinity : y;
+    if (!list || kept(x, z)) return y;
+    if (coverAt(x, z) === COVER_WATER) return y;
+    let best = null, bestOut = Infinity;
+    for (const h of list) {
+      const out = outside(h, x, z);
+      if (out > houseReach) continue;
+      const v = padY(h, x, z, y);
+      if (out < bestOut - 1e-9 || (Math.abs(out - bestOut) <= 1e-9 && Math.abs(v - y) < Math.abs(best - y))) { best = v; bestOut = out; }
+    }
+    return best === null ? y : best;
   }
 
   // One 512 m tile at 8 m: 65 x 65 nodes, row-major with z as the row.
@@ -615,5 +648,5 @@ export function createBencher({ edges, demAt, coverAt = () => 0, pads = [], hous
     return { heights, zones, missing };
   }
 
-  return { tile, ground, node, claimsAt: (gi, gj) => claims.get(nodeKey(gi, gj)) ?? [], houses: { cut: houseCuts.length, skipped: skipped.length, skippedAt: skipped } };
+  return { tile, ground, node, claimsAt: (gi, gj) => claims.get(nodeKey(gi, gj)) ?? [], houses: { cut: houseCuts.length, filled: houseCuts.filter(c => c.fill).length, skipped: skipped.length, skippedAt: skipped } };
 }

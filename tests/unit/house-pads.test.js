@@ -1,9 +1,11 @@
-// A house of the map is set into its slope on a level pad (tools/world/bench.mjs `houses`): the land within its footprint
-// and HOUSE_RING_M round it, and a cell's diagonal more, is cut to the pad's level, the cut rises back to the land at
-// the bank, nothing is filled, a road's strip and earthwork keep their land, and a cut deeper than HOUSE_CUT_MAX_M leaves
-// the house on its slope. A synthetic straight road on a hillside, with houses above it and beside it.
+// A house of the map is set on a level plot (tools/world/bench.mjs `houses`): the land within its footprint and
+// HOUSE_RING_M round it, and a cell's diagonal more, is laid at the pad's level, the mean of the land under the footprint
+// and its ring, cut on the uphill side and filled on the downhill side; past the pad the cut rises back to the land at
+// 1:1 and the fill falls to it at the roads' batter (1:1.5); a road's strip and earthwork keep their land, and a cut
+// deeper than HOUSE_CUT_MAX_M leaves the house on its slope. A synthetic straight road on a hillside, with houses above
+// it and beside it.
 import { describe, test, expect } from '@jest/globals';
-import { createBencher, TILE_M, CELL_M, TILE_N, EARTHWORK_M, HOUSE_CUT_MAX_M } from '../../tools/world/bench.mjs';
+import { createBencher, TILE_M, CELL_M, TILE_N, EARTHWORK_M, HOUSE_CUT_MAX_M, BATTER } from '../../tools/world/bench.mjs';
 
 const RING_M = 1.5;
 const FLAT_M = RING_M + CELL_M * Math.SQRT2;
@@ -44,44 +46,62 @@ describe('a house on a slope is set on a level pad', () => {
             nodes.push({ gi, gj, out: outside(house, gi * CELL_M, gj * CELL_M), before: nodeOf(plain, gi, gj), after: nodeOf(padded, gi, gj) });
         }
     }
-    // The pad's level: the highest land under the footprint less 0.1 m
-    let high = -Infinity;
-    for (let p = -house.d / 2; p <= house.d / 2; p += 0.5) for (let q = -house.w / 2; q <= house.w / 2; q += 0.5) {
-        high = Math.max(high, demAt(house.x + p * Math.sin(house.heading) + q * Math.cos(house.heading), house.z + p * Math.cos(house.heading) - q * Math.sin(house.heading)));
-    }
-    const level = high - 0.1;
+    // The pad's level: the mean of the land under the footprint and its ring (on a plane, the land at its middle), raised
+    // as far as holds the cut at the pad's uphill edge to HOUSE_CUT_MAX_M
+    const mean = demAt(house.x, house.z);
+    const level = nodes.filter(n => n.out === 0)[0].after;
+
+    test('the level is the mean of the land under the plot, raised no more than holds the uphill cut', () => {
+        expect(level).toBeGreaterThanOrEqual(mean - 1e-3);
+        const high = Math.max(...nodes.filter(n => n.out <= FLAT_M).map(n => n.before));
+        expect(level).toBeCloseTo(Math.max(mean, high - HOUSE_CUT_MAX_M), 2);
+    });
 
     test('the bencher counts the pad', () => {
-        expect(padded.houses).toMatchObject({ cut: 1, skipped: 0 });
+        expect(padded.houses).toMatchObject({ cut: 1, filled: 1, skipped: 0 });
     });
 
-    test('every node within the footprint, its ring and a cell\'s diagonal more is at or under the level', () => {
+    test('every node within the footprint, its ring and a cell\'s diagonal more is at the level: cut uphill, filled downhill', () => {
         const flat = nodes.filter(n => n.out <= FLAT_M);
         expect(flat.length).toBeGreaterThan(6);
-        for (const n of flat) expect(n.after).toBeLessThanOrEqual(level + 1e-3);
-        // (and the uphill ones were cut)
+        // (at the level within the ring; at the pad's edge a node stands up to 1.5 m off it where a bank holds it to the
+        // land beside it, 8 m on: the ring's triangles stay level, below)
+        for (const n of flat) expect(Math.abs(n.after - level)).toBeLessThanOrEqual(n.out <= RING_M ? 0.05 : 1.5);
         expect(flat.some(n => n.before > level + 1)).toBe(true);
+        expect(flat.some(n => n.before < level - 1)).toBe(true);
     });
 
-    test('nothing is filled, and past the pad the cut rises back to the land at the bank', () => {
+    test('past the pad the cut rises back to the land no steeper than 1:1 and the fill falls to it no steeper than 1:1.5', () => {
+        const at = new Map(nodes.map(n => [`${n.gi},${n.gj}`, n]));
+        let fills = 0;
         for (const n of nodes) {
-            expect(n.after).toBeLessThanOrEqual(n.before + 1e-3);
-            if (n.out > FLAT_M) expect(n.after).toBeCloseTo(Math.min(n.before, level + (n.out - FLAT_M)), 3);
+            if (n.out <= FLAT_M) continue;
+            if (n.after > n.before + 1e-3) fills++;
+            // (between the land and the pad's level)
+            expect(Math.min(n.before, level) - 1e-3).toBeLessThanOrEqual(n.after);
+            expect(n.after).toBeLessThanOrEqual(Math.max(n.before, level + 0.5) + 1e-3);
+            for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+                const m = at.get(`${n.gi + a},${n.gj + b}`);
+                if (!m) continue;
+                if (n.after < n.before - 1e-3) expect(m.after - n.after).toBeLessThanOrEqual(CELL_M + 1e-3);
+                if (n.after > n.before + 1e-3) expect(n.after - m.after).toBeLessThanOrEqual(CELL_M * BATTER + 1e-3);
+            }
         }
+        expect(fills).toBeGreaterThan(0);
     });
 
-    test('no land within the ring stands over the level, read anywhere on the drawn triangles', () => {
+    test('the land within the ring is the level, read anywhere on the drawn triangles: no fall for a footing to take', () => {
         const t = new Map();
         const at = (x, z) => {
             const fx = x / CELL_M, fz = z / CELL_M, gi = Math.floor(fx), gj = Math.floor(fz), u = fx - gi, v = fz - gj;
             const h = (a, b) => { const k = `${a},${b}`; if (!t.has(k)) t.set(k, nodeOf(padded, a, b)); return t.get(k); };
             return u + v <= 1 ? h(gi, gj) * (1 - u - v) + h(gi + 1, gj) * u + h(gi, gj + 1) * v : h(gi + 1, gj + 1) * (u + v - 1) + h(gi, gj + 1) * (1 - u) + h(gi + 1, gj) * (1 - v);
         };
-        let worst = -Infinity;
+        let worst = 0;
         for (let x = house.x - 15; x <= house.x + 15; x += 0.5) for (let z = house.z - 15; z <= house.z + 15; z += 0.5) {
-            if (outside(house, x, z) <= RING_M) worst = Math.max(worst, at(x, z) - level);
+            if (outside(house, x, z) <= RING_M) worst = Math.max(worst, Math.abs(at(x, z) - level));
         }
-        expect(worst).toBeLessThanOrEqual(1e-3);
+        expect(worst).toBeLessThanOrEqual(0.05);
     });
 });
 
@@ -120,6 +140,16 @@ describe('a pad keeps off a road\'s earthwork, and a deep cut leaves the house o
                     const other = nodeOf(padded, gi + a, gj + b);
                     if (other === nodeOf(plain, gi + a, gj + b)) pairs++;
                     expect(other - y).toBeLessThanOrEqual(CELL_M + 1e-3);
+                }
+            }
+        }
+        // (and no filled node stands more than a cell's run at the batter over a node beside it)
+        for (let gi = Math.floor(260 / CELL_M); gi <= Math.ceil(340 / CELL_M); gi++) {
+            for (let gj = -10; gj <= 0; gj++) {
+                const y = nodeOf(padded, gi, gj);
+                if (!(y > nodeOf(plain, gi, gj))) continue;
+                for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+                    expect(y - nodeOf(padded, gi + a, gj + b)).toBeLessThanOrEqual(CELL_M * BATTER + 1e-3);
                 }
             }
         }

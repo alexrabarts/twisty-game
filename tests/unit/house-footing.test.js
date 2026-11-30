@@ -129,12 +129,13 @@ async function readStage(id) {
             q = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([x, z]) => { p3.set(x, 0, z).applyMatrix4(m); return [p3.x, p3.z]; });
             plinthTop = plinthFoot = c.foot.floor;
         }
-        let sunk = -Infinity, floats = -Infinity, bare = 0, ring = -Infinity, known = 0;
+        let sunk = -Infinity, floats = -Infinity, bare = 0, ring = -Infinity, known = 0, low = Infinity;
         for (const p of samples(q, RING_M)) {
             const land = env.ground.tileHeight(p.x, p.z);
             if (land === null || !Number.isFinite(land)) continue;
             if (!p.inside) { ring = Math.max(ring, land - plinthTop); continue; }
             known++;
+            low = Math.min(low, land);
             sunk = Math.max(sunk, land - plinthTop);
             const footed = c.foot && within(c.foot.rect, p.x, p.z, 0.05);
             if (!footed) bare++;
@@ -244,7 +245,8 @@ async function readStage(id) {
         }
         const r = v => Math.round(v * 100) / 100;
         const s = Math.round(env.route.project(c.x, c.z, null, {}).s);
-        rows.push({ wagon, wagonSunkM: r(wagonSunk), wagonFloatM: r(wagonFloats), name: home.name, x: r(c.x), z: r(c.z), s, known, sunkM: r(sunk), floatM: r(floats), bare, ringM: r(ring), door: door ? door.kind : null, window: !!(door && door.window), doorSunkM: r(doorSunk), doorFloatM: r(doorFloats), doorWet, front, frontSunkM: r(frontSunk), frontFloatM: r(frontFloats), steps: c.steps && c.steps.flight ? c.steps.n : 0 });
+        // (`footM`: how much footing shows, the plinth's foot over the lowest land under the walls)
+        rows.push({ wagon, wagonSunkM: r(wagonSunk), wagonFloatM: r(wagonFloats), name: home.name, x: r(c.x), z: r(c.z), s, known, sunkM: r(sunk), floatM: r(floats), bare, ringM: r(ring), footM: r(Number.isFinite(low) ? Math.max(0, plinthFoot - low) : 0), door: door ? door.kind : null, window: !!(door && door.window), doorSunkM: r(doorSunk), doorFloatM: r(doorFloats), doorWet, front, frontSunkM: r(frontSunk), frontFloatM: r(frontFloats), steps: c.steps && c.steps.flight ? c.steps.n : 0 });
     };
     for (let s = env.startS; s <= env.endS + STEP_M / 2; s += STEP_M) {
         const p = env.route.sample(Math.min(s, env.endS), {});
@@ -332,6 +334,9 @@ if (worker) {
             console.log(`house wagon doors ${stage}: ${wagons('ground')} on the ground, ${wagons('ramp')} with a ramp, ${wagons('steps')} with steps`);
             console.log(`house doors ${stage}: ${doors('cellar')} cellar, ${doors('garage')} garage, ${rows.filter(r => r.window).length} windows of ${rows.length} houses`);
             console.log(`house footing ${stage}: ${rows.length} houses, ${Object.entries(found).map(([k, v]) => `${k} ${v.length}`).join(', ')}\n${Object.entries(found).map(([k, v]) => list(stage, k, v)).filter(Boolean).join('\n')}`);
+            const bands = [[0, 0.6], [0.6, 1.5], [1.5, 3], [3, Infinity]].map(([a, b]) => rows.filter(r => r.footM >= a && r.footM < b).length);
+            const worst = rows.slice().sort((a, b) => b.footM - a.footM).slice(0, 5).map(r => `${r.name} (${r.x}, ${r.z}) s ${r.s} ${r.footM} m`).join('; ');
+            console.log(`house footing bands ${stage}: footing shown <0.6 / 0.6-1.5 / 1.5-3 / >3 m: ${bands.join(' / ')}; worst ${worst}`);
         }, 3600000);
 
         test('its houses were read', () => {
