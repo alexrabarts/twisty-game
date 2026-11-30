@@ -152,6 +152,8 @@ class WorldEnvironment {
         }
         // The land and cover round the landmarks, which a landmark stands on dry and seated
         await Promise.all(Scenery.fixtureTiles(data).map(key => Promise.all([data.ensureTile(key), data.ensureCover(key)]))).catch(error => console.warn(`world fixture tiles: ${error.message}`));
+        // (and round the stops' areas, whose banks take the land's colour: StopArea.tileKeys)
+        if (typeof StopArea !== 'undefined') await Promise.all(StopArea.tileKeys(data.manifest.stops || []).map(key => Promise.all([data.ensureTile(key), data.ensureCover(key)]))).catch(error => console.warn(`world stop tiles: ${error.message}`));
         const loaded = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadModels(SceneAssets.loadModel) : (models || null);
         // The landmark models: loaded with the scenery's, or given with the models (a stand-in in node)
         const landmarks = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadLandmarks(data.manifest.landmarks || [], SceneAssets.loadModel) : (models && models.landmarks) || null;
@@ -181,7 +183,7 @@ class WorldEnvironment {
         this.ground = new WorldGround(this.route, data);
         // The stops' areas, one surface with the ride where they open off it (StopArea): ridden as a road, read as a side
         // road by the ride's junction rules, and the land under them laid under that surface, from the first tile on
-        this.stopAreas = typeof StopArea !== 'undefined' ? StopArea.all(this.stops, this.route) : [];
+        this.stopAreas = typeof StopArea !== 'undefined' ? StopArea.all(this.stops, this.route, data) : [];
         this.ground.setStopAreas(this.stopAreas);
         if (this.stopAreas.length) {
             data.reshape(tile => StopArea.shapeTile(this.stopAreas, tile));

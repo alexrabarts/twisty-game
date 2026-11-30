@@ -130,6 +130,8 @@ export function placeWindow(game, env, store, place, { stepM = 0.25, stepTolM = 
         areas.push(gridOf(mesh, 0, mesh.geometry.attributes.position.count, 4, 'area'));
         skirts.push(facesOf(mesh, 0, mesh.geometry.attributes.position.count, 'skirt'));
     }
+    // (and its bank down to the land, StopArea: a mesh of its own in the land's material)
+    for (const mesh of (env.stopMeshes || []).filter(m => m.isMesh && m.name === 'stop-bank')) skirts.push(facesOf(mesh, 0, mesh.geometry.attributes.position.count, 'bank'));
     if (!meshes.length && !store.flatAreas) {
         store.flatAreas = (env.stops || []).filter(s => s.plane && Array.isArray(s.ring)).map(stop => ({ stop }));
     }

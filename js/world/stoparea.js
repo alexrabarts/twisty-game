@@ -7,7 +7,7 @@
 // beside it: within `blendM` of the edge it eases from the edge's height to the plane (smoothstep), no steeper than
 // GRADE. That one height is:
 //   - drawn: the outline cut into triangles of at most CELL_M, clipped at the carriageway's edge, UP_M over the surface,
-//     with a skirt down from its outer edge to the land (meshes)
+//     with a bank out and down from its outer edge to the land, in the land's material (meshes)
 //   - ridden: WorldGround.sideRoadY answers with it inside the outline, so the physics reads it as a road's surface
 //     (the bike on it is on a road, as on a side road), and the ride's own junction rules read it as a side road at the
 //     ride's height: the ride's verge is cut where it opens (WorldEnvironment.mouthCut), and the area's own mouth paves
@@ -35,9 +35,10 @@ class StopArea {
     static get EDGE_FINE_M() { return 2; }
     // Drawn this far over the surface, as the area was over its plane (StopScene.AREA_UP_M)
     static get UP_M() { return 0.03; }
-    // The skirt from the area's outer edge goes this far under the surface: down to the land where the land falls away
-    // past the outline (a lookout's view, a car park on a bank), buried in it elsewhere
+    // The bank from the area's outer edge goes this far under the surface, BANK_RUN times as far out: down to the land
+    // where the land falls away past the outline (a lookout's view, a car park on a bank), buried in it elsewhere
     static get SKIRT_M() { return 3.5; }
+    static get BANK_RUN() { return 1.5; }
     // A piece of the outline is the area's outer edge where this far past it is not paved
     static get SKIRT_OUT_M() { return 0.3; }
     // How far the surface stands proud of its ease (over the ride's junction paving there), and over what run it comes
@@ -52,14 +53,16 @@ class StopArea {
 
     // The areas of a world's stops: one for each place (the end of one leg and the start of the next are one), each
     // with a plane and an outline
-    static all(stops, route) {
+    static all(stops, route, data = null) {
         const seen = new Set(), out = [];
         for (const stop of stops || []) {
             if (!stop.plane || !Array.isArray(stop.ring) || stop.ring.length < 4) continue;
             const key = `${stop.x},${stop.z}`;
             if (seen.has(key)) continue;
             seen.add(key);
-            out.push(new StopArea(stop, route));
+            const area = new StopArea(stop, route);
+            area.data = data;
+            out.push(area);
         }
         return out;
     }
@@ -261,13 +264,14 @@ class StopArea {
         return tile;
     }
 
-    // The area's triangles: {positions, colors, uvs}. The outline is cut into triangles, each split until no edge is
-    // longer than CELL_M, then clipped where it reaches onto the carriageway; each corner at the surface, UP_M over it.
-    // The skirt hangs from the outline's edges that lie off the carriageway, SKIRT_M under the surface, in the
-    // asphalt's own colour a little darker: a kerb's face where the area stands over the land
+    // The area's triangles: {positions, colors, uvs, bank, bankColors}. The outline is cut into triangles, each split
+    // where the surface bends and by the carriageway's edge, then clipped where it reaches onto the carriageway; each
+    // corner at the surface, UP_M over it. The bank goes out and down from the outline's outer edges, SKIRT_M under the
+    // surface and BANK_RUN times as far out, in the land's colour (RoadMesh's apron): where the land falls away it is
+    // the bank the area stands on
     geometry() {
         const pos = [], col = [], uv = [];
-        if (typeof THREE === 'undefined') return { positions: pos, colors: col, uvs: uv };
+        if (typeof THREE === 'undefined') return { positions: pos, colors: col, uvs: uv, bank: [], bankColors: [] };
         const m = typeof RoadSurface !== 'undefined' ? RoadSurface.ASPHALT_M : 4;
         const up = StopArea.UP_M, cell = StopArea.CELL_M, stop = this.stop;
         const put = (x, z, y, shade) => { pos.push(x, y, z); col.push(shade, shade, shade); uv.push((x - stop.x) / m, (z - stop.z) / m); };
@@ -318,10 +322,11 @@ class StopArea {
             split([c[0], c[1], c[2]], 0);
             split([c[0], c[2], c[3]], 0);
         }
-        // The skirt, square under each piece of the outline that is the area's outer edge: off the carriageway, and with
-        // no paving of the area past it (its mouth laps over the outline, and a skirt there stood up through the mouth's
+        // The bank, from each piece of the outline that is the area's outer edge: off the carriageway, and with no paving
+        // of the area past it (its mouth laps over the outline, and a skirt there stood up through the mouth's
         // surface where the surface bends between two corners, a dark line on the paving by the opening)
-        const skirt = 0.62, edge = (x, z, ox, oz) => !this.paved(x + ox * StopArea.SKIRT_OUT_M, z + oz * StopArea.SKIRT_OUT_M) && this.roadOut(x + ox * StopArea.SKIRT_OUT_M, z + oz * StopArea.SKIRT_OUT_M) >= 0;
+        const bank = [], shade = [];
+        const edge = (x, z, ox, oz) => !this.paved(x + ox * StopArea.SKIRT_OUT_M, z + oz * StopArea.SKIRT_OUT_M) && this.roadOut(x + ox * StopArea.SKIRT_OUT_M, z + oz * StopArea.SKIRT_OUT_M) >= 0;
         for (let i = 0; i < ring.length; i++) {
             const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
             const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / cell));
@@ -335,11 +340,50 @@ class StopArea {
                 if (!edge((p.x + q.x) / 2, (p.z + q.z) / 2, ox, oz)) continue;
                 const pt = this.heightAt(p.x, p.z) + up, qt = this.heightAt(q.x, q.z) + up;
                 const pb = pt - up - StopArea.SKIRT_M, qb = qt - up - StopArea.SKIRT_M;
-                // (both windings: the outline's own order is not known to run either way)
-                for (const [x, z, y] of [[p.x, p.z, pt], [q.x, q.z, qt], [q.x, q.z, qb], [p.x, p.z, pt], [q.x, q.z, qb], [p.x, p.z, pb], [p.x, p.z, pt], [q.x, q.z, qb], [q.x, q.z, qt], [p.x, p.z, pt], [p.x, p.z, pb], [q.x, q.z, qb]]) put(x, z, y, skirt);
+                // (a bank out and down from the edge at BANK_RUN to 1, in the land's own material: its foot is buried where the
+                // land lies close under the edge, and where the land falls away it reads as the bank a car park stands
+                // on, not as a dark face. Wound to face up and out)
+                const run = StopArea.SKIRT_M * StopArea.BANK_RUN;
+                const pf = [p.x + ox * run, pb, p.z + oz * run], qf = [q.x + ox * run, qb, q.z + oz * run];
+                const a = [p.x, pt, p.z], b = [q.x, qt, q.z];
+                const faceUp = (u, v, w) => (v[2] - u[2]) * (w[0] - u[0]) - (v[0] - u[0]) * (w[2] - u[2]) > 0;
+                for (const tri of [[a, b, qf], [a, qf, pf]]) for (const c of (faceUp(...tri) ? tri : [tri[0], tri[2], tri[1]])) { bank.push(c[0], c[1], c[2]); shade.push(...this.landColour(c[0], c[2])); }
             }
         }
-        return { positions: pos, colors: col, uvs: uv };
+        return { positions: pos, colors: col, uvs: uv, bank, bankColors: shade };
+    }
+
+    // The bank's colour at (x, z): the land's own linear colour at the node nearest (TerrainMesh.colours, as the road works'
+    // apron takes it), where its tile and cover are held (`data`, set by StopArea.all: WorldEnvironment.load fetches
+    // them, tileKeys), else the apron's own colour
+    landColour(x, z) {
+        const data = this.data;
+        if (data && typeof TerrainMesh !== 'undefined' && typeof WorldData !== 'undefined') {
+            const m = WorldData.TILE_M, n = WorldData.TILE_N, tx = Math.floor(x / m), tz = Math.floor(z / m);
+            const tile = data.tile(`${tx},${tz}`);
+            if (tile) {
+                const grid = TerrainMesh.colours(tile, data.cover(`${tx},${tz}`));
+                const i = Math.max(0, Math.min(n - 1, Math.round((x - tx * m) / WorldData.CELL_M))), j = Math.max(0, Math.min(n - 1, Math.round((z - tz * m) / WorldData.CELL_M)));
+                const at = (j * n + i) * 3;
+                return [grid[at], grid[at + 1], grid[at + 2]];
+            }
+        }
+        return typeof RoadMesh !== 'undefined' ? RoadMesh.APRON_LINEAR : [0.07, 0.09, 0.03];
+    }
+
+    // The height tiles (keys) the areas of `stops` and their banks lie on: held before the areas are built, so a bank
+    // takes the land's colour (WorldEnvironment.load)
+    static tileKeys(stops) {
+        if (typeof WorldData === 'undefined') return [];
+        const m = WorldData.TILE_M, reach = StopArea.SKIRT_M * StopArea.BANK_RUN + StopArea.PAD_M, keys = new Set();
+        for (const stop of stops || []) {
+            if (!stop.plane || !Array.isArray(stop.ring)) continue;
+            const xs = stop.ring.map(r => r[0]), zs = stop.ring.map(r => r[1]);
+            for (let tx = Math.floor((Math.min(...xs) - reach) / m); tx <= Math.floor((Math.max(...xs) + reach) / m); tx++) {
+                for (let tz = Math.floor((Math.min(...zs) - reach) / m); tz <= Math.floor((Math.max(...zs) + reach) / m); tz++) keys.add(`${tx},${tz}`);
+            }
+        }
+        return [...keys];
     }
 
     // The drawn areas of a world, one mesh each, in the stop area's asphalt (StopScene.areaMaterial when it is loaded)
@@ -360,6 +404,21 @@ class StopArea {
             mesh.receiveShadow = true;
             mesh.userData.stop = area.stop.id;
             out.push(mesh);
+            // The bank round its outer edge, in the land's material as the road works' apron is (lit as the land, each
+            // face lit as the ground it slopes down to: its normal up)
+            if (g.bank.length && typeof RoadMesh !== 'undefined') {
+                const bank = RoadMesh.geometry(g.bank, g.bankColors);
+                const normal = bank.attributes.normal.array;
+                for (let i = 0; i < normal.length; i += 3) { normal[i] = 0; normal[i + 1] = 1; normal[i + 2] = 0; }
+                const m = typeof RoadSurface !== 'undefined' ? RoadSurface.ASPHALT_M : 4, uvs = [];
+                for (let i = 0; i < g.bank.length; i += 3) uvs.push(g.bank[i] / m, g.bank[i + 2] / m);
+                bank.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+                // (its colours are the land's, linear: Graphics.fixColorSpaces leaves them as they are)
+                bank.userData.linearColors = true;
+                const banked = RoadMesh.mesh(bank, 'stop-bank', RoadMesh.apronMaterial());
+                banked.userData.stop = area.stop.id;
+                out.push(banked);
+            }
         }
         return out;
     }
