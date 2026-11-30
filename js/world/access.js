@@ -22,6 +22,8 @@ class WorldAccess {
     static get BANK_IN_M() { return 0.5; }
     static get BANK_UNDER_M() { return 0.04; }
     static get BANK_M() { return 1.6; }
+    static get BANK_MAX_M() { return 6; }
+    static get BANK_INTO_M() { return 0.3; }
     static get HASH_M() { return 32; }
     // Each kind's surface bits for RoadMesh's ribbon (js/world/surfaces.js), by the file's surface name
     static surfaceBits(name) {
@@ -216,6 +218,8 @@ class AccessWorld {
         this.builtAt = null;
         this.building = null;
         this.meshTriangles = 0;
+        // (the land as drawn, for the banks: the tile's land, not the way's bed over it)
+        this.landAt = (x, z) => { const y = env.ground && env.ground.tileHeight ? env.ground.tileHeight(x, z, false) : null; return Number.isFinite(y) ? y : null; };
     }
 
     // The rows of a path for RoadMesh's ribbon: decimated, the last row at a road's edge (its mouth on the verge)
@@ -232,7 +236,7 @@ class AccessWorld {
 
     // The ribbons round (x, z), in steps (one path a step): {geometry, triangles}
     *buildSteps(x, z) {
-        const parts = [], banks = [];
+        const parts = [], banks = [], walls = [];
         const reach = AccessWorld.DRAW_M;
         for (const p of this.access.paths) {
             let near = false;
@@ -241,30 +245,61 @@ class AccessWorld {
             const rows = AccessWorld.rowsOf(p);
             if (rows.length < 2) continue;
             parts.push(RoadMesh.nearRibbon(rows, null, true).geometry);
-            banks.push(AccessWorld.bank(rows));
+            const closed = AccessWorld.bank(rows, this.landAt);
+            banks.push(closed.bank);
+            walls.push(closed.wall);
             yield;
         }
         const built = AccessWorld.merge(parts);
         built.bank = AccessWorld.bankGeometry(banks);
+        built.wall = AccessWorld.wallGeometry(walls);
         return built;
     }
 
-    // The bank of a way's rows, both sides: positions of its triangles
-    static bank(rows) {
-        const out = [];
+    // How each side of a way's row is closed down to the land (`landAt(x, z)`: the land as drawn, or null where no tile
+    // is held): a bank at 1:1 from BANK_IN_M past the carriageway's edge, out until it meets the land and BANK_INTO_M
+    // into it (BANK_M where the land is not known); where it would run more than BANK_MAX_M, a dry-stone face from the
+    // edge down to BANK_INTO_M under the land there, as a road's retaining wall stands: {top, foot, kind}
+    static closure(row, sign, landAt) {
         const B = WorldAccess, lift = WorldAccess.LIFT_M - RoadMesh.LIFT_M;
-        const at = (row, sign, out_, down) => {
-            const lateral = sign * (row.width / 2 + B.BANK_IN_M + out_);
-            const p = RoadMesh.place(row, lateral);
-            return [p.x, row.y - lift - B.BANK_UNDER_M - down, p.z];
-        };
-        for (let k = 0; k + 1 < rows.length; k++) {
-            for (const sign of [-1, 1]) {
-                const a = at(rows[k], sign, 0, 0), b = at(rows[k + 1], sign, 0, 0), c = at(rows[k + 1], sign, B.BANK_M, B.BANK_M), d = at(rows[k], sign, B.BANK_M, B.BANK_M);
-                out.push(...a, ...b, ...c, ...a, ...c, ...d);
+        const y0 = row.y - lift - B.BANK_UNDER_M;
+        const point = (out, down) => { const p = RoadMesh.place(row, sign * (row.width / 2 + B.BANK_IN_M + out)); return [p.x, y0 - down, p.z]; };
+        const top = point(0, 0);
+        if (!landAt) return { top, foot: point(B.BANK_M, B.BANK_M), kind: 'bank' };
+        for (let d = 0; d <= B.BANK_MAX_M; d += 0.25) {
+            const [x, , z] = point(d, 0);
+            const land = landAt(x, z);
+            if (land === null) return { top, foot: point(B.BANK_M, B.BANK_M), kind: 'bank' };
+            if (land >= y0 - d) return { top, foot: point(d + B.BANK_INTO_M, d + B.BANK_INTO_M), kind: 'bank' };
+        }
+        const land = landAt(top[0], top[2]);
+        return { top, foot: [top[0], (land === null ? y0 - B.BANK_MAX_M : Math.min(land, y0)) - B.BANK_INTO_M, top[2]], kind: 'wall' };
+    }
+
+    // The banks and the faces of a way's rows, both sides: {bank, wall} positions of their triangles
+    static bank(rows, landAt = null) {
+        const bank = [], wall = [];
+        for (const sign of [-1, 1]) {
+            const ends = rows.map(row => AccessWorld.closure(row, sign, landAt));
+            for (let k = 0; k + 1 < rows.length; k++) {
+                const p = ends[k], q = ends[k + 1];
+                // (a face where either end needs one: a bank's foot beside a face's would leave a hole)
+                const out = p.kind === 'wall' || q.kind === 'wall' ? wall : bank;
+                const pf = out === wall && p.kind !== 'wall' ? [p.top[0], Math.min(p.foot[1], q.foot[1]), p.top[2]] : p.foot;
+                const qf = out === wall && q.kind !== 'wall' ? [q.top[0], Math.min(p.foot[1], q.foot[1]), q.top[2]] : q.foot;
+                out.push(...p.top, ...q.top, ...qf, ...p.top, ...qf, ...pf);
             }
         }
-        return out;
+        return { bank, wall };
+    }
+
+    // (the faces in the retaining walls' dry stone)
+    static wallGeometry(walls) {
+        const geometry = AccessWorld.bankGeometry(walls);
+        if (!geometry) return null;
+        const c = RoadMesh.COLORS.wall.map(v => Math.pow(v, 2.2)), colours = geometry.attributes.color.array;
+        for (let k = 0; k < colours.length; k += 3) colours.set(c, k);
+        return geometry;
     }
 
     static bankGeometry(banks) {
@@ -337,10 +372,15 @@ class AccessWorld {
     }
 
     swap(built, at) {
-        for (const m of [this.mesh, this.bankMesh]) if (m) { this.group.remove(m); m.geometry.dispose(); }
-        this.mesh = this.bankMesh = null;
+        for (const m of [this.mesh, this.bankMesh, this.wallMesh]) if (m) { this.group.remove(m); m.geometry.dispose(); }
+        this.mesh = this.bankMesh = this.wallMesh = null;
         this.builtAt = at;
-        this.meshTriangles = built.triangles + (built.bank ? built.bank.attributes.position.count / 3 : 0);
+        this.meshTriangles = built.triangles + (built.bank ? built.bank.attributes.position.count / 3 : 0) + (built.wall ? built.wall.attributes.position.count / 3 : 0);
+        if (built.wall) {
+            this.wallMesh = RoadMesh.mesh(built.wall, 'access-walls', RoadMesh.stoneMaterial());
+            this.wallMesh.userData.world = 'access';
+            this.group.add(this.wallMesh);
+        }
         if (built.bank) {
             this.bankMesh = RoadMesh.mesh(built.bank, 'access-banks', RoadMesh.apronMaterial());
             this.bankMesh.userData.world = 'access';
@@ -360,6 +400,7 @@ class AccessWorld {
     dispose() {
         if (this.mesh) this.mesh.geometry.dispose();
         if (this.bankMesh) this.bankMesh.geometry.dispose();
+        if (this.wallMesh) this.wallMesh.geometry.dispose();
         if (this.env.group) this.env.group.remove(this.group);
     }
 }

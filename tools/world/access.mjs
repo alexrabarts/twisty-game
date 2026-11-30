@@ -537,6 +537,10 @@ function lineOf(field, found, door) {
     for (let m = ia + 1; m <= ib; m++) safe.push(raw[m]);
   }
   line = resample(chaikin(safe, 2), 1);
+  // (a rounded line that clips a blocked cell, a building's corner or a wall's node between the cells it was made from
+  // goes back to the cells themselves, laid every metre)
+  const onBlocked = pts => pts.some(([x, z], k) => k > 0 && (field.cell(Math.round(x / g), Math.round(z / g)).blocked || field.boxes.at(x, z, 0.05) >= 0));
+  if (onBlocked(line)) line = resample(raw, 1);
   // A way to a road ends on its carriageway's edge, so its mouth is drawn over the road's verge
   if (found.end.road) {
     const gap = p => field.roads.carriage(p[0], p[1]);

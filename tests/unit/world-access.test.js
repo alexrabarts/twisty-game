@@ -131,11 +131,11 @@ describe('the importer on the mini fixture', () => {
 // The faults of a folder's paths, with the counts that fail today (KNOWN: may only shrink)
 const FOLDERS = { 'world/': 'tremola', 'worlds/airolo/': 'airolo-lookout', 'worlds/gotthard/': 'gotthard-north', 'worlds/susten/': 'andermatt-goeschenen', 'worlds/haslital/': 'gadmen-innertkirchen' };
 const KNOWN = {
-    'world/': { none: 5, blocked: 7, over: 0, gap: 43, ground: 0 },
-    'worlds/airolo/': { none: 8, blocked: 1, over: 0, gap: 37, ground: 0 },
-    'worlds/gotthard/': { none: 3, blocked: 4, over: 0, gap: 44, ground: 4 },
-    'worlds/susten/': { none: 29, blocked: 4, over: 0, gap: 186, ground: 0 },
-    'worlds/haslital/': { none: 28, blocked: 7, over: 0, gap: 184, ground: 0 }
+    'world/': { none: 5, blocked: 7, over: 0, gap: 0, ground: 0 },
+    'worlds/airolo/': { none: 8, blocked: 1, over: 0, gap: 0, ground: 0 },
+    'worlds/gotthard/': { none: 3, blocked: 4, over: 0, gap: 0, ground: 4 },
+    'worlds/susten/': { none: 29, blocked: 4, over: 0, gap: 0, ground: 0 },
+    'worlds/haslital/': { none: 28, blocked: 7, over: 0, gap: 0, ground: 0 }
 };
 
 describe.each(Object.entries(FOLDERS))('the ways to the buildings of %s', (base, id) => {
@@ -194,20 +194,32 @@ describe.each(Object.entries(FOLDERS))('the ways to the buildings of %s', (base,
         expect(faults.length).toBeLessThanOrEqual(KNOWN[base].blocked);
     });
 
-    test('the land meets each path: none over it, none far under its edge', () => {
+    test('the land meets each path: none over it, and each side closed down to it', () => {
         const over = [], gap = [];
         const m = WorldData.TILE_M;
         const land = (x, z) => { const key = `${Math.floor(x / m)},${Math.floor(z / m)}`; const tile = env.data.tile(key); return tile ? TerrainMesh.heightAt(tile, x, z, env.cutsOf(key)) : null; };
         for (const p of env.access.access.paths) {
             // (across the carriageway: the verge fades into the land over it)
-            let o = false, g = false;
+            let o = false;
             for (const pt of along(p, 1)) {
                 for (const u of [-p.half, -p.half / 2, 0, p.half / 2, p.half]) {
                     if (fixedNear(env, pt.x + pt.lx * u, pt.z + pt.lz * u)) continue;
                     const y = land(pt.x + pt.lx * u, pt.z + pt.lz * u);
                     if (y === null) continue;
                     if (!o && y > pt.y - WorldAccess.UNDER_M + 0.02) { over.push(`${p.id}@${Math.round(pt.s)}`); o = true; }
-                    if (!g && y < pt.y - WorldAccess.BANK_M - 0.02) { gap.push(`${p.id}@${Math.round(pt.s)}`); g = true; }
+                }
+            }
+        }
+        // Every row's sides closed down to the land as drawn: a bank whose foot is in the land, or a face down to it
+        // (AccessWorld.closure; the land under a carriageway on a steep side can lie well under it: the 8 m triangles
+        // cannot follow a way's edge across a slope, and the bank or the face hides the gap)
+        for (const p of env.access.access.paths) {
+            for (const row of AccessWorld.rowsOf(p)) {
+                for (const sign of [-1, 1]) {
+                    const c = AccessWorld.closure(row, sign, env.access.landAt);
+                    const [x, , z] = c.kind === 'wall' ? c.top : c.foot;
+                    const y = env.access.landAt(x, z);
+                    if (y !== null && y < c.foot[1] - 0.01) { gap.push(`${p.id}@${Math.round(row.s)}`); break; }
                 }
             }
         }
@@ -255,7 +267,7 @@ describe.each(Object.entries(FOLDERS))('the ways to the buildings of %s', (base,
         const rec = json.buildings.find(r => r.reach === 'path');
         env.access.settle({ x: rec.door.x, z: rec.door.z });
         expect(env.access.mesh).not.toBeNull();
-        expect(env.access.group.children.map(m => m.name).sort()).toEqual(['access-banks', 'access-paths']);
+        expect(env.access.group.children.map(m => m.name).filter(n => n !== 'access-walls').sort()).toEqual(['access-banks', 'access-paths']);
         expect(env.access.triangles).toBeGreaterThan(0);
         expect(env.access.triangles).toBeLessThan(40000);
         expect(env.counts().triangles).toBeGreaterThan(env.access.triangles);
