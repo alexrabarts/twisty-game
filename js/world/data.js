@@ -426,7 +426,10 @@ class WorldData {
         if (this.buildings) return this.buildings;
         const view = new DataView(await this.fetchBuffer('buildings.bin'));
         const list = [];
+        // (a mapped building that is a cable car's station is drawn as the station: js/world/cablecars.js)
+        const stations = new Set(((this.manifest && this.manifest.cableCars && this.manifest.cableCars.buildings) || []).map(([x, z]) => `${Math.round(x * 1000)},${Math.round(z * 1000)}`));
         for (let o = 0; o + WorldData.BUILDING_BYTES <= view.byteLength; o += WorldData.BUILDING_BYTES) {
+            if (stations.size && stations.has(`${view.getInt32(o, true)},${view.getInt32(o + 4, true)}`)) continue;
             list.push({
                 x: view.getInt32(o, true) / 1000, z: view.getInt32(o + 4, true) / 1000, w: view.getUint16(o + 8, true) / 10, d: view.getUint16(o + 10, true) / 10,
                 heading: view.getInt16(o + 12, true) / 1e4, h: view.getUint8(o + 14) / 2, kind: view.getUint8(o + 15)

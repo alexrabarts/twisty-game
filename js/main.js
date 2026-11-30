@@ -443,6 +443,11 @@ class Game {
         if (typeof WorldForts !== 'undefined' && typeof SceneAssets !== 'undefined') {
             WorldForts.load(environment, SceneAssets.loadModel, SceneAssets.loadImage).then(forts => { if (this.environment === environment) this.forts = forts; });
         }
+        // The cable cars the folder shows (js/world/cablecars.js), where its manifest names them
+        this.cableCars = null;
+        if (typeof WorldCableCars !== 'undefined' && typeof SceneAssets !== 'undefined') {
+            WorldCableCars.load(environment, SceneAssets.loadModel).then(cars => { if (this.environment === environment) this.cableCars = cars; else if (cars) cars.dispose(); });
+        }
         this.environment.onMeshBuilt = root => {
             this.graphics.fixColorSpaces(root);
             this.thinTrees(root);
@@ -3366,6 +3371,7 @@ class Game {
             this.environment.update(drone ? drone.streamAt : this.vehicle.position, drone ? drone.streamS() : this.worldStreamS(), this.worldGuideState(rawDeltaTime), Game.SECTION_BUDGET_MS, simulatedThisFrame);
             // (the old forts at the top of leg 3's hidden track, js/world/forts.js)
             if (this.forts) this.forts.update(drone ? drone.streamAt : this.vehicle.position);
+            if (this.cableCars && this.cableCars.env === this.environment) this.cableCars.update(rawDeltaTime, this.camera, this.renderer.domElement.height);
             this.updateTubeAdaptation(simulatedThisFrame);
             this.watchLand();
             // (watchLand can end the ride a task later; the world is still here this frame)
