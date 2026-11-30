@@ -160,6 +160,8 @@ class WorldEnvironment {
         // The landmark models: loaded with the scenery's, or given with the models (a stand-in in node)
         const landmarks = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadLandmarks(data.manifest.landmarks || [], SceneAssets.loadModel) : (models && models.landmarks) || null;
         await Promise.all([data.ensureFar().catch(() => null), data.ensureBuildings().catch(() => null), data.ensureFarLand().catch((error) => { console.warn(`world far land unavailable (${error.message}); the horizon ends at far.bin`); return null; })]);
+        // The railways (js/world/rail.js), where the folder has a rail file: none, and nothing of them runs
+        data.rail = typeof WorldRail !== 'undefined' ? await WorldRail.fetch(data) : null;
         return new WorldEnvironment(scene, data, { stage, models: loaded, landmarks });
     }
 
@@ -274,6 +276,8 @@ class WorldEnvironment {
         this.triangleCount = 0;
         this.lastBike = { x: this.route.sample(this.startS, {}).x, z: this.route.sample(this.startS, {}).z };
 
+        // The railways (RailWorld): the land shaped to the track bed and cut to its tubes before any tile is drawn
+        this.rail = data.rail && typeof RailWorld !== 'undefined' ? RailWorld.attach(this, data.rail) : null;
         this.buildStationsAndGates();
         this.buildFixtures();
         this.streamer = new WorldStreamer({
@@ -1273,7 +1277,9 @@ class WorldEnvironment {
         const m = WorldData.TILE_M;
         const x0 = tile.tx * m, z0 = tile.tz * m;
         const pits = (this.viaducts || []).filter(via => via.box[2] >= x0 && via.box[0] <= x0 + m && via.box[3] >= z0 && via.box[1] <= z0 + m).map(via => via.pits);
-        return this.dams ? pits.concat(this.dams.pitsNear(tile)) : pits;
+        // (and the railways' beds where unmovable land stands over them: RailWorld, WorldRail.pitsNear)
+        const all = this.dams ? pits.concat(this.dams.pitsNear(tile)) : pits;
+        return this.rail ? all.concat(this.rail.rail.pitsNear(tile)) : all;
     }
 
     // The highest road surface whose carriageway or verge holds (x, z), or null: a dam's crest stands under it
@@ -3703,6 +3709,7 @@ class WorldEnvironment {
         if (this.roadworks) this.roadworks.update(position, Number.isFinite(dtSec) ? dtSec : 0);
         if (this.placeMesh) this.placeMesh.update(position);
         if (this.roadSigns) this.roadSigns.update(position);
+        if (this.rail) this.rail.update(position, dtSec);
         if (Number.isFinite(dtSec) && dtSec > 0) this.streamClockMs += dtSec * 1000;
         this.streamer.update(position, s);
         if (this.placed) {
@@ -3742,7 +3749,7 @@ class WorldEnvironment {
             if (o.isInstancedMesh) instances += o.count;
         });
         // (a stopping place's props are drawn near the bike only: PlaceMesh.triangles is what is drawn now)
-        const props = (this.placeMesh ? this.placeMesh.triangles : 0) + (this.roadSigns ? this.roadSigns.triangles : 0);
+        const props = (this.placeMesh ? this.placeMesh.triangles : 0) + (this.roadSigns ? this.roadSigns.triangles : 0) + (this.rail ? this.rail.triangles : 0);
         return { meshes, triangles: Math.round(this.triangleCount + this.scenery.triangles + props), instances, tiles: this.tileMeshes.size, roads: this.roadMeshes.size, sides: this.sideMeshes.size, trees: this.scenery.treeCount, queue: this.streamer.queue.length };
     }
 
@@ -3768,6 +3775,7 @@ class WorldEnvironment {
     dispose() {
         this.guide.dispose();
         if (this.roadSigns) this.roadSigns.dispose();
+        if (this.rail) this.rail.dispose();
         this.group.traverse(o => {
             if (o.isInstancedMesh) o.dispose();
             if (o.geometry) o.geometry.dispose();
