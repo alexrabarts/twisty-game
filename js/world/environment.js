@@ -51,6 +51,8 @@ class WorldEnvironment {
     static get SIDE_MEET_MIN_M() { return 12; }
     static get SIDE_MEET_MAX_M() { return 45; }
     static get SIDE_FILL_M() { return 16; }
+    // The land is held under a side road's carriageway as drawn where the two lie within this of each other (landSteps)
+    static get SIDE_LAND_HOLD_M() { return 0.5; }
     static get SIDE_RAMP_GRADE() { return 0.12; }
     static get SIDE_ROW_MIN_M() { return 1.5; }
     // A side road's wall that ends this near the end of one of the ride's is joined to it (wallJoins)
@@ -446,6 +448,11 @@ class WorldEnvironment {
             // (a coarse tile has no cut: its nodes under a dam are held under the dam's top, WorldDams.lowAt)
             const dam = lod > 0 && this.dams ? this.dams.lowAt(x, z) : null;
             if (dam !== null) y = Math.min(y, dam);
+            // (and under a side road's carriageway as drawn, where the road is held off the height the importer gave
+            // it in a junction: the land is carved to that height, and stood 7 cm over the road held 0.12 m off it at
+            // goeschenen-susten's j73. Only a road within SIDE_LAND_HOLD_M of the land: not one on a deck over it)
+            const side = this.ground.sideSegmentY(x, z, 0);
+            if (side !== null && side > y - WorldEnvironment.SIDE_LAND_HOLD_M && side < y + WorldEnvironment.SIDE_LAND_HOLD_M) y = Math.min(y, side - TerrainMesh.SINK_M);
             return low === null ? y : Math.min(y, low - TerrainMesh.SINK_M);
         }, this.nearTile, lod === 0 ? this.cutsOf(key) : null, this.tubesNear(key), this.farUnder || null);
         const old = this.tileMeshes.get(key);
@@ -1906,7 +1913,10 @@ class WorldEnvironment {
         const step = WorldEnvironment.HOLD_SIDE_STEP;
         const under = [];
         for (let i = 0; i < rows.length; i++) {
-            under.push(this.rideUnderRow(rows[i]));
+            // (a ride junction's short side road read as the road a road goes on from, sideOnward: held its whole
+            // length, by the ride's edge beside it where it leaves the band)
+            const u = this.rideUnderRow(rows[i]);
+            under.push(u === null && rows[i].stub ? this.rideBesideAt(rows[i].x, rows[i].z, rows[i].y) : u);
             if (i % step === step - 1) yield;
         }
         if (under.every(y => y === null)) return rows;
@@ -1933,7 +1943,11 @@ class WorldEnvironment {
             const own = span * (1 - outside) < least;
             const row = own ? clearRow : lerp(heldRow, clearRow, Math.max(outside, Math.min(1, least / (span || 1))));
             const beside = this.rideBesideAt(row.x, row.z, row.y);
-            return { ...row, own: row.y, y: (beside === null ? low : beside) - U, keep: true, fill: true, held: true, away, replaces: own };
+            // (a road that takes up the hold of a ride junction's short side road at its far node, sideOnward: that
+            // road's held end is where it starts, not the ride's edge beside it. Taken from the ride's edge, the road
+            // stood 0.16 m over the held end at the node and 0.36 m over its ribbon 2 m on, leg 3's j17)
+            const y = heldRow.ext && heldRow.held && span < least ? heldRow.y : (beside === null ? low : beside) - U;
+            return { ...row, own: row.y, y, keep: true, fill: true, held: true, away, replaces: own };
         };
         const out = [];
         for (let i = 0; i < rows.length; i++) {
@@ -2391,7 +2405,12 @@ class WorldEnvironment {
             let low = null;
             for (const share of [0, 0.5, 1]) {
                 for (let a = 0; a < (share ? 8 : 1); a++) {
-                    const side = this.ground.sideRoadY(x + r * share * Math.cos(a * Math.PI / 4), z + r * share * Math.sin(a * Math.PI / 4), more);
+                    const px = x + r * share * Math.cos(a * Math.PI / 4), pz = z + r * share * Math.sin(a * Math.PI / 4);
+                    let side = this.ground.sideRoadY(px, pz, more);
+                    // (as its ribbon is drawn there, where that is lower: held to the ride's surface point by point, a
+                    // side road's edge lay 0.17 m under its centre line's height, and the ground under the ride's verge
+                    // stood 5 cm over it, leg 3's j54)
+                    if (side !== null) { const drawn = this.sideDrawnY(px, pz, side); if (drawn !== null && drawn < side) side = drawn; }
                     if (side !== null && side < y + WorldEnvironment.SIDE_UNDER_NEAR_M && side > y - WorldEnvironment.SIDE_UNDER_NEAR_M && (low === null || side < low)) low = side;
                 }
             }
@@ -2898,12 +2917,41 @@ class WorldEnvironment {
     // without the row at the node itself. Empty at a junction, at a dead end, or while the next edge is not resident
     sideOnward(edge, end, lengthM = WorldEnvironment.SIDE_MEET_MAX_M + 30) {
         const node = edge[end];
-        const next = this.graph.onwardEdge(edge.id, node);
+        // (at a node of three roads or more, a ride junction's side road no longer than SIDE_FILL_M that ends there:
+        // that road is held at the ride's height its whole length, and the roads that go on from its far end started
+        // at their own height over its held end, a step of 0.25 m, leg 3's j17 at node 722. They take up the hold from
+        // it and ramp to their own height, as the road would that went on from it)
+        const onward = this.graph.onwardEdge(edge.id, node), stub = onward ? null : this.heldStubAt(edge.id, node);
+        const next = onward || stub;
         if (!next) return [];
         const { rows, complete } = this.graph.chainFrom(next.id, node, lengthM);
         if (!complete || rows.length < 2) return [];
-        const out = rows.slice(1).map(row => ({ x: row.x, y: row.y, z: row.z, heading: row.heading, width: row.width, bits: row.bits }));
+        // (a held stub's rows are held whole, `stub`: holdSideSteps)
+        const out = rows.slice(1).map(row => ({ x: row.x, y: row.y, z: row.z, heading: row.heading, width: row.width, bits: row.bits, ...(stub ? { stub: true } : {}) }));
         return end === 'b' ? out : out.reverse().map(row => ({ ...row, heading: row.heading + Math.PI }));
+    }
+
+    // A ride junction's side road no longer than SIDE_FILL_M that ends at `node`, a node of three roads or more, other
+    // than edge `edgeId`, itself not a ride junction's side road (sideOnward); null where none does
+    heldStubAt(edgeId, node) {
+        if (!(this.graph.nodes.degree[node] >= 3)) return null;
+        // (not for a ride junction's side road itself: two that meet at one node, as at Hospental where three
+        // junctions of the ride make a triangle with two side roads, each took up the other's hold, a step of 0.65 m)
+        const stubs = this.graph.sideStubs();
+        if (stubs.has(edgeId)) return null;
+        for (const other of this.graph.edgesAt(node)) {
+            if (other.id === edgeId || other.onRide || !stubs.has(other.id) || stubs.get(other.id) === node) continue;
+            const q = this.graph.samples(other.id);
+            if (!q) continue;
+            let m = 0;
+            for (let j = 1; j < q.x.length; j++) m += Math.hypot(q.x[j] - q.x[j - 1], q.z[j] - q.z[j - 1]);
+            // (and only where its far end is still in the ride's band, held at the ride's height there: from a node
+            // 7 m off the ride's edge the roads held to the ride's height lay 0.74 m off the road beside them, and left
+            // paving loose, goeschenen-susten's j84)
+            const i = other.a === node ? 0 : q.x.length - 1;
+            if (m <= WorldEnvironment.SIDE_FILL_M && this.rideUnderRow({ x: q.x[i], y: q.y[i], z: q.z[i], heading: q.heading[i], width: q.width[i] }) !== null) return other;
+        }
+        return null;
     }
 
     // Samples a piece of side road holds (WorldEnvironment.sidePieces): neighbouring pieces share their joint sample
@@ -3061,6 +3109,10 @@ class WorldEnvironment {
             if (next && this.graph.nodes.degree[far] >= 3 && lengthOf(next.id) <= WorldEnvironment.SIDE_HUB_M) hubs.push([far, end]);
         }
         for (const [node, via] of hubs) {
+            // (not at the far end of a ride junction's short side road: the roads there take up that road's hold at
+            // the ride's height, sideOnward, and held to the wider one's own height the narrower stood 0.27 m over the
+            // held road, leg 3's j17 at node 722)
+            if (this.heldStubAt(edge.id, node)) continue;
             for (const other of this.graph.edgesAt(node)) {
                 if (other.id === edge.id || other.onRide) continue;
                 const samples = this.graph.samples(other.id);
@@ -3369,6 +3421,11 @@ class WorldEnvironment {
         this.sideGroup.add(group);
         this.onMeshBuilt(group);
         this.sideMeshes.set(k, group);
+        // (the land is held under the side roads as drawn, landSteps: tiles drawn before their heights were known, or
+        // with other heights, are drawn again)
+        const sign = list => list.map(e => e.y.map(y => Math.round(y * 100)).join(',')).join('|');
+        const before = this.sideEdges.get(k);
+        if (chunkBox && (!before || sign(before) !== sign(edgesHere))) this.dropCuts(chunkBox);
         this.sideEdges.set(k, edgesHere);
         this.triangleCount += triangles;
         if (this.goreRows) this.goreRows.clear();
