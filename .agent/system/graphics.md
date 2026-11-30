@@ -133,6 +133,7 @@ Measured with `node tools/terrain-check.mjs world-quality --gpu [--desk | --phon
 
 The phone page, 436 000 at every level (leg 3; the Tremola), frame / GPU ms: Ultra 18.1 / 7.1, 16.4 / 5.9; Rich 15.7 / 6.7, 12.4 / 6.4; Full 14.5 / 5.5, 10.0 / 4.6; High 8.9 / 3.8, 9.1 / 3.5; Medium 11.3 / 2.5, 7.5 / 2.2; Low 9.4 / 1.9, 8.2 / 1.5; Lowest 6.7 / 1.4, 8.0 / 1.1.
 
+- With the windows now in force (560 000 at Full, Rich and Ultra; two runs, the laptop then the mini), frame / GPU ms: leg 3 Ultra 15.5 / 11.2, 20.4 / 15.8; Rich 15.4 / 11.2, 20.0 / 15.9; Full 12.2 / 8.4, 16.2 / 12.5; High (436 000) 8.4 / 5.0, 10.7 / 7.5, the window drawn 512 000 at Full. The Tremola Ultra 14.8 / 10.3, 18.8 / 14.5; Rich 15.7 / 11.3, 19.5 / 15.3; Full 11.6 / 7.8, 15.5 / 11.6; High 8.2 / 4.5, 10.1 / 6.8, drawn 489 000 at Full.
 - At 600 000 the scenery draws all it has (900 trees, the villages whole within 300 m): leg 3 drew 535 000 to 539 000, the Tremola 454 000 to 487 000. A window over about 560 000 is not used on these legs.
 - The window's cost is inside the runs' drift on the mini: 120 000 more triangles drawn moved Full by -1.6 to +1.7 ms between runs whose own frames at one window differed by up to 4 ms. Full holds under the step down (20.8 ms) at every run and window. Rich and Ultra are over it at 436 000 already on leg 3 (the effects and the pixels); Auto steps them down to Full there, whatever their window.
 - The phone's frame is the CPU's (the throttle): its draw calls, not its triangles. Every level is under the budget at 436 000.
