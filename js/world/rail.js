@@ -474,6 +474,32 @@ class WorldRail {
         return out;
     }
 
+    // The drawn top of the bed at (x, z), as RailMesh draws it near the camera, or null off every bed: the ballast's top
+    // across the sleepers, its shoulders down to the formation at the bed's edge, and past it the embankment at 1:1.5
+    // (the physics takes the higher of this and the land: WorldGround.tileHeight). A bridge's deck is its trough; a
+    // level crossing's track and a tube's are the road's and the tube's. A double track's bed is one
+    bedAt(x, z, land = null) {
+        const F = WorldRail.FLAG;
+        let best = null;
+        for (const o of this.near(x, z, 16)) {
+            const f = o.pc.f[o.i];
+            if (f & (F.tunnel | F.crossing)) continue;
+            // (a point past a segment's end belongs to the next segment, except past the piece's own ends)
+            if ((o.t <= 0 && o.i > 0) || (o.t >= 1 && o.i < o.pc.n - 2)) continue;
+            const S = o.pc.section, half = WorldRail.bedHalf(o.pc, o.i), top = S.topHalf + (f & F.double ? S.trackGap / 2 : 0);
+            const form = o.y + o.pc.formation[o.i] + (o.pc.formation[o.i + 1] - o.pc.formation[o.i]) * o.t;
+            let y;
+            if (f & F.bridge) { if (o.d > half - 0.4) continue; y = o.y + S.ballastY - 0.05; if (o.d <= top) y = o.y + S.ballastY; }
+            else if (o.d <= top) y = o.y + S.ballastY;
+            else if (o.d <= half) y = o.y + S.ballastY + ((form - o.y - S.ballastY) * (o.d - top)) / (half - top);
+            // (past the edge only where RailMesh.bed draws an embankment: land lower than its skirt reaches)
+            else if (land !== null && form - land > 1.4) y = form - (o.d - half) / 1.5;
+            else continue;
+            if (best === null || y > best) best = y;
+        }
+        return best;
+    }
+
     // The track nearest a point, if one lies within `reach`: {pc, i, d, y} (a probe or a test reads the bed's height)
     nearest(x, z, reach = 20) {
         return this.near(x, z, reach)[0] || null;

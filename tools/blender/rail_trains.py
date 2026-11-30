@@ -19,6 +19,7 @@ from common import ASSETS  # noqa: E402
 from bike_kit import render  # noqa: E402
 
 OUT = os.path.join(ASSETS, "rail", "trains.glb")
+GAP_M = 0.3
 
 # The finishes (colour, roughness, metalness): a pale grey body, a slate skirt and window band, a grey roof
 bike_kit.MATERIALS.update({
@@ -26,7 +27,7 @@ bike_kit.MATERIALS.update({
     "skirt": (0x3A444B, 0.6, 0.1),
     "roof": (0x7C8186, 0.7, 0.2),
     "window": (0x141B22, 0.05, 0.3),
-    "door": (0x59636A, 0.5, 0.15),
+    "door": (0x2E3A42, 0.5, 0.15),
     "bogie": (0x1D1F22, 0.75, 0.4),
     "wheel": (0x4A4B4D, 0.5, 0.8),
     "bellows": (0x121314, 0.9, 0.0),
@@ -70,7 +71,8 @@ class CarBody(Body):
 
 def build_car(k, name, kind, cab):
     p = KINDS[kind]
-    L, H = p["length"] / 2, p["half"]
+    # (the body stops GAP_M short of the buffers at each end: a gap between two cars, bridged by the bellows)
+    L, H = p["length"] / 2 - GAP_M, p["half"]
     # The side line from the tail to the nose: the roof's ends rounded; a cab's nose sloped back over its windscreen
     if cab:
         top = [(-L, p["roof"] - 0.32), (-L + 0.25, p["roof"] - 0.08), (-L + 0.8, p["roof"]), (L - 2.4, p["roof"]), (L - 1.3, p["roof"] - 0.12),
@@ -99,9 +101,10 @@ def build_car(k, name, kind, cab):
         if cab and zm > L - 1.3 and 6 <= row <= 8:
             return "window"
         if inside(doors) and 3 <= row <= 6:
-            return "door"
+            # a door: its own darker panel with a pane in its upper half
+            return "window" if row == 6 and any(a + 0.25 <= zm <= b - 0.25 for a, b in doors) else "door"
         if row == 6:
-            return "window" if inside(panes) else "skirt"
+            return "window" if inside(panes) else "body"
         if row >= 8:
             return "roof"
         return "body"
@@ -118,7 +121,7 @@ def build_car(k, name, kind, cab):
     k.box((H * 1.5, 0.55, p["bogie"] * 1.1), (0, p["sill"] - 0.3, 0), "bogie", bevel=0.02)
     # a gangway's bellows at each end that meets another car
     for end in ((-1,) if cab else (-1, 1)):
-        k.box((1.15, 2.1, 0.18), (0, p["sill"] + 1.15, end * (L + 0.08)), "bellows", bevel=0.02)
+        k.box((1.15, 2.1, GAP_M * 2 + 0.04), (0, p["sill"] + 1.15, end * (L + GAP_M)), "bellows", bevel=0.02)
     if cab:
         # the head lamps, low on the nose, and a pantograph on the roof over the cab
         for side in (-1, 1):

@@ -13,6 +13,8 @@ class RailWorld {
         env.data.reshape(tile => rail.shapeTile(tile));
         if (env.setSideTubes) env.setSideTubes('rail', rail.tubeSegments());
         world.takeSheds();
+        // (the physics stands on the ballast where it is drawn)
+        if (env.ground) env.ground.rail = rail;
         env.group.add(world.group);
         // (the trains' models: plain stand-ins until the file arrives, RailTrains.load)
         if (typeof SceneAssets !== 'undefined' && SceneAssets.loadModel) world.trains.load(SceneAssets.loadModel);
@@ -81,10 +83,14 @@ class RailWorld {
     // track's mesh is made again in steps once the bike is REBUILD_M from where it was made
     update(position, dtSec = 0, budgetMs = 2) {
         if (Number.isFinite(dtSec) && dtSec > 0) this.clock += dtSec;
-        this.trains.update(this.clock, position.x, position.z);
-        const moved = !this.builtAt || Math.hypot(position.x - this.builtAt.x, position.z - this.builtAt.z) > RailMesh.REBUILD_M;
+        // (a stop's held shot raises the land's detail with no room left in the window: the railway draws its far level
+        // and the trains their boxes while it holds)
+        const coarse = !!(this.env.scenery && this.env.scenery.shot);
+        this.trains.update(this.clock, position.x, position.z, coarse);
+        const moved = !this.builtAt || coarse !== this.coarse || Math.hypot(position.x - this.builtAt.x, position.z - this.builtAt.z) > RailMesh.REBUILD_M;
         if (moved && !this.building) {
-            const draw = new RailMesh(this.rail, { landAt: (x, z) => this.landAt(x, z), sheds: this.sheds, crossings: this.crossings });
+            this.coarse = coarse;
+            const draw = new RailMesh(this.rail, { landAt: (x, z) => this.landAt(x, z), sheds: this.sheds, crossings: this.crossings, coarse });
             this.building = { at: { x: position.x, z: position.z }, steps: draw.buildSteps(position.x, position.z) };
         }
         if (this.building) {
@@ -108,24 +114,19 @@ class RailWorld {
     // The new mesh in, the old one out (an empty build draws nothing and costs no mesh)
     swap(built, at) {
         if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh = null; }
-        if (this.signs) { this.group.remove(this.signs); this.signs.geometry.dispose(); this.signs = null; }
         this.builtAt = at;
-        this.meshTriangles = built.triangles;
-        if (built.positions.length) {
-            this.mesh = RailMesh.mesh(built);
+        const signs = RailMesh.signLists(built.stations, this.rail);
+        if (built.positions.length || (signs && signs.positions.length)) {
+            this.mesh = RailMesh.mesh(built, signs);
             this.mesh.userData.skipCulling = true;
             this.group.add(this.mesh);
         }
-        const signs = RailMesh.signMesh(built.stations, this.rail);
-        if (signs) {
-            this.signs = signs;
-            this.group.add(signs);
-        }
+        this.meshTriangles = this.mesh ? this.mesh.geometry.attributes.position.count / 3 : 0;
     }
 
     // The triangles drawn now (the window's count)
     get triangles() {
-        return (this.mesh ? this.meshTriangles : 0) + (this.signs ? this.signs.geometry.attributes.position.count / 3 : 0) + this.trains.triangles;
+        return (this.mesh ? this.meshTriangles : 0) + this.trains.triangles;
     }
 
     // Puts the clock where a train of `route` going `dir` has its head at `s` metres along its way (a probe's picture
@@ -147,7 +148,6 @@ class RailWorld {
     dispose() {
         this.trains.dispose();
         if (this.mesh) this.mesh.geometry.dispose();
-        if (this.signs) this.signs.geometry.dispose();
         if (this.env.group) this.env.group.remove(this.group);
     }
 }

@@ -1,10 +1,12 @@
-// RailTrains: the trains of a world's railways (js/world/rail.js runs the timetable), drawn as one instanced mesh for
-// each kind of car (a standard gauge cab car and coach, a narrow gauge cab car and coach, a funicular's car) with the
+// RailTrains: the trains of a world's railways (js/world/rail.js runs the timetable), drawn within NEAR_M as one
+// instanced mesh for each kind of car shown, and past it out to VIEW_M as one instanced mesh of boxes for every kind (a standard gauge cab car and coach, a narrow gauge cab car and coach, a funicular's car) with the
 // cars within VIEW_M of the camera. The models are assets/rail/trains.glb (tools/blender/rail_trains.py), each node's
 // parts merged into one geometry in vertex colours, so a kind costs one draw call; until the file arrives, and in node,
 // a plain stand-in of the same size is drawn. General types: no maker's or operator's name, logo or livery.
 class RailTrains {
-    static get VIEW_M() { return 2400; }
+    static get VIEW_M() { return 2000; }
+    // The models within NEAR_M of the camera; a box a car past it
+    static get NEAR_M() { return 220; }
     static get ASSET() { return 'assets/rail/trains.glb'; }
     // The most cars of one kind drawn at once
     static get MAX_CARS() { return 48; }
@@ -96,14 +98,19 @@ class RailTrains {
         return geometry;
     }
 
-    // The instanced mesh of a kind, made on first use
-    kind(kind) {
-        if (this.kinds.has(kind)) return this.kinds.get(kind);
-        const geometry = this.models && this.models.get(kind) ? this.models.get(kind) : RailTrains.standIn(kind);
+    // The geometry of a kind: the model's when it has come, else the stand-in
+    geometryOf(kind) {
+        return this.models && this.models.get(kind) ? this.models.get(kind) : RailTrains.standIn(kind);
+    }
+
+    // An instanced mesh of `geometry`, made on first use under `key`
+    instanced(key, geometry, colours = false) {
+        if (this.kinds.has(key)) return this.kinds.get(key);
         const material = new THREE.MeshLambertMaterial({ vertexColors: true });
         if (typeof LandShade !== 'undefined') LandShade.haze(material);
         const mesh = new THREE.InstancedMesh(geometry, material, RailTrains.MAX_CARS);
-        mesh.name = `rail-train-${kind}`;
+        if (colours) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(RailTrains.MAX_CARS * 3).fill(1), 3);
+        mesh.name = `rail-train-${key}`;
         mesh.frustumCulled = false;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -111,36 +118,58 @@ class RailTrains {
         mesh.userData.skipCulling = true;
         mesh.count = 0;
         const entry = { mesh, triangles: geometry.attributes.position.count / 3, shown: false };
-        this.kinds.set(kind, entry);
+        this.kinds.set(key, entry);
         return entry;
     }
 
-    // Puts every car within VIEW_M of (x, z) at its place at `time`. A kind with no car shown leaves the window (its
-    // mesh is taken out of the group: an empty mesh still counts as one)
-    update(time, x, z) {
+    // A car's far level: one box a car, its body over a dark underframe with a dark window band, scaled to the car
+    // (x across, y up, z along, a unit each), coloured by the instance
+    static farGeometry() {
+        if (RailTrains.far) return RailTrains.far;
+        const out = { positions: [], colours: [] };
+        RailMesh.box(out, 0, 0.62, 0, 1, 0.66, 0.98, 0, [1, 1, 1]);
+        RailMesh.box(out, 0, 0.67, 0, 1.01, 0.2, 0.9, 0, [0.25, 0.27, 0.3]);
+        RailMesh.box(out, 0, 0.15, 0, 0.8, 0.28, 0.96, 0, [0.2, 0.2, 0.21]);
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(out.positions, 3));
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(out.colours, 3));
+        geometry.computeVertexNormals();
+        geometry.computeBoundingSphere();
+        RailTrains.far = geometry;
+        return geometry;
+    }
+
+    // Puts every car within VIEW_M of (x, z) at its place at `time`: the model within NEAR_M, the far box beyond. A
+    // mesh with no car shown leaves the window (an empty mesh still counts as one)
+    update(time, x, z, coarse = false) {
         const counts = new Map();
-        const matrix = new THREE.Matrix4(), quat = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+        const matrix = new THREE.Matrix4(), quat = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), size = new THREE.Vector3();
         let drawn = 0, triangles = 0;
         for (const train of this.rail.trainsAt(time)) {
             for (const car of train.cars) {
-                if (Math.hypot(car.x - x, car.z - z) > RailTrains.VIEW_M) continue;
-                const entry = this.kind(car.kind);
-                const n = counts.get(car.kind) || 0;
+                const d = Math.hypot(car.x - x, car.z - z);
+                if (d > RailTrains.VIEW_M) continue;
+                const near = !coarse && d <= RailTrains.NEAR_M, key = near ? car.kind : 'far';
+                const entry = near ? this.instanced(car.kind, this.geometryOf(car.kind)) : this.instanced('far', RailTrains.farGeometry(), true);
+                const n = counts.get(key) || 0;
                 if (n >= RailTrains.MAX_CARS) continue;
                 euler.set(car.back ? car.pitch : -car.pitch, car.heading + (car.back ? Math.PI : 0), 0, 'YXZ');
                 quat.setFromEuler(euler);
                 pos.set(car.x, car.y, car.z);
-                matrix.compose(pos, quat, one);
+                const k = RailTrains.KINDS[car.kind];
+                matrix.compose(pos, quat, near ? one : size.set(k.width, k.height, k.length));
                 entry.mesh.setMatrixAt(n, matrix);
-                counts.set(car.kind, n + 1);
+                if (!near) entry.mesh.instanceColor.setXYZ(n, k.body[0], k.body[1], k.body[2]);
+                counts.set(key, n + 1);
                 drawn++;
                 triangles += entry.triangles;
             }
         }
-        for (const [kind, entry] of this.kinds) {
-            const n = counts.get(kind) || 0;
+        for (const [key, entry] of this.kinds) {
+            const n = counts.get(key) || 0;
             entry.mesh.count = n;
             entry.mesh.instanceMatrix.needsUpdate = true;
+            if (entry.mesh.instanceColor) entry.mesh.instanceColor.needsUpdate = true;
             if (n > 0 && !entry.shown) { this.group.add(entry.mesh); entry.shown = true; }
             else if (n === 0 && entry.shown) { this.group.remove(entry.mesh); entry.shown = false; }
         }

@@ -185,6 +185,53 @@ function tubeFaults(env) {
     return out;
 }
 
+// Where the physics does not stand on the drawn ballast: the railway's mesh is built round each station (RailMesh, the
+// near level within DETAIL_M), and across every open segment within 50 m of it (its middle, the ballast's top either
+// side, the shoulders' middles) the drawn bed's top (its highest triangle there no higher than the ballast's top: not
+// a sleeper or a rail) is read against the physics' ground (WorldGround.tileHeight). More than 0.1 m apart is a fault
+function ballastFaults(env) {
+    const out = [], rail = env.rail.rail, F = WorldRail.FLAG;
+    for (const st of rail.stations) {
+        const draw = new RailMesh(rail, { landAt: (x, z) => env.rail.landAt(x, z), sheds: env.rail.sheds, crossings: env.rail.crossings });
+        const built = draw.build(st.x, st.z), p = built.positions, hash = new Map();
+        for (let t = 0; t < p.length; t += 9) {
+            const xs = [p[t], p[t + 3], p[t + 6]], zs = [p[t + 2], p[t + 5], p[t + 8]];
+            for (let cx = Math.floor(Math.min(...xs) / 2); cx <= Math.floor(Math.max(...xs) / 2); cx++) for (let cz = Math.floor(Math.min(...zs) / 2); cz <= Math.floor(Math.max(...zs) / 2); cz++) (hash.get(`${cx},${cz}`) || hash.set(`${cx},${cz}`, []).get(`${cx},${cz}`)).push(t);
+        }
+        const drawnAt = (x, z, cap) => {
+            let best = null;
+            for (const t of hash.get(`${Math.floor(x / 2)},${Math.floor(z / 2)}`) || []) {
+                const a = [p[t], p[t + 1], p[t + 2]], b = [p[t + 3], p[t + 4], p[t + 5]], c = [p[t + 6], p[t + 7], p[t + 8]];
+                const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+                if (Math.abs(d) < 1e-9) continue;
+                const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d, w = 1 - u - v;
+                if (u < -1e-6 || v < -1e-6 || w < -1e-6) continue;
+                const y = u * a[1] + v * b[1] + w * c[1];
+                if (y <= cap && (best === null || y > best)) best = y;
+            }
+            return best;
+        };
+        for (const pc of rail.pieces) {
+            for (let i = 0; i + 1 < pc.n; i++) {
+                if (pc.f[i] & (F.tunnel | F.crossing | F.bridge)) continue;
+                if (Math.hypot(pc.x[i] - st.x, pc.z[i] - st.z) > 50) continue;
+                const fr = RailMesh.frame(pc, i, 0.5), top = pc.section.topHalf, half = WorldRail.bedHalf(pc, i);
+                for (const u of [0, -top * 0.8, top * 0.8, -(top + half) / 2, (top + half) / 2]) {
+                    const x = fr.x + fr.rx * u, z = fr.z + fr.rz * u;
+                    // (where another track's bed or a platform is over this point, that is what is drawn there)
+                    if (rail.near(x, z, 8).some(o => o.pc.id !== pc.id && o.d < WorldRail.bedHalf(o.pc, o.i))) continue;
+                    // (the drawn top is the bed's or the land's, whichever is higher: land over a shoulder is what is seen)
+                    const bed = drawnAt(x, z, fr.y + pc.section.ballastY + 0.02), land = landAt(env, x, z), ground = env.ground.tileHeight(x, z);
+                    if (bed === null || ground === null) continue;
+                    const drawn = land === null ? bed : Math.max(bed, land);
+                    if (Math.abs(ground - drawn) > 0.1) { out.push(`${pc.id}:${Math.round(pc.s[i])}:${u.toFixed(1)}:${(ground - drawn).toFixed(2)}`); break; }
+                }
+            }
+        }
+    }
+    return out;
+}
+
 // The places a track runs where it may not: `band` (in a road's carriageway at its height, off a crossing), `house` (in a
 // house's box), `tube` (in a road's tube's box), `junction` (within a junction's disc)
 function clearFaults(env) {
@@ -273,6 +320,10 @@ describe('the railways in the mini fixture world', () => {
     test('the land meets the track bed', () => {
         const faults = bedFaults(env);
         expect(faults).toEqual({ over: [], gap: [], deck: [], tube: [] });
+    });
+
+    test('the physics stands on the drawn ballast', () => {
+        expect(ballastFaults(env)).toEqual([]);
     });
 
     test('no land is drawn inside a rail tube', () => {
@@ -369,10 +420,10 @@ describe.each(Object.entries(FOLDERS))('the railways of %s', (base, id) => {
 
     maybe('meet the land and keep clear of the roads, the houses and the tubes', () => {
         const bed = bedFaults(env), clear = clearFaults(env);
-        const inside = tubeFaults(env);
-        const counts = { over: bed.over.length, gap: bed.gap.length, deck: bed.deck.length, tube: bed.tube.length, inside: inside.length, band: clear.band.length, house: clear.house.length, roadTube: clear.tube.length };
+        const inside = tubeFaults(env), ballast = ballastFaults(env);
+        const counts = { over: bed.over.length, gap: bed.gap.length, deck: bed.deck.length, tube: bed.tube.length, inside: inside.length, ballast: ballast.length, band: clear.band.length, house: clear.house.length, roadTube: clear.tube.length };
         const known = KNOWN[base] || {};
-        const places = { ...bed, inside, band: clear.band, house: clear.house, roadTube: clear.tube };
+        const places = { ...bed, inside, ballast, band: clear.band, house: clear.house, roadTube: clear.tube };
         const over = Object.keys(counts).filter(k => counts[k] > (known[k] || 0)).map(k => ({ [k]: counts[k], known: known[k] || 0, at: places[k].slice(0, 16) }));
         expect({ counts, over }).toEqual({ counts, over: [] });
     });

@@ -256,13 +256,16 @@ export function roadIndex(edges, cellM = 32) {
   const segs = [];
   const hash = new Map();
   for (const e of [...edges].sort((a, b) => a.id - b.id)) {
+    let run = 0;
     for (let i = 0; i + 1 < e.x.length; i++) {
+      const len = Math.hypot(e.x[i + 1] - e.x[i], e.z[i + 1] - e.z[i]);
       const ref = segs.length;
       const structure = ((e.flags[i] | e.flags[i + 1]) & (ROAD_FLAG.tunnel | ROAD_FLAG.bridge | ROAD_FLAG.gallery)) !== 0;
       // (a road's tube reaches past its verge to its walls: RoadMesh.TUBE_WALL_M, 1.6 m, and the wall's own depth)
       const tube = ((e.flags[i] | e.flags[i + 1]) & (ROAD_FLAG.tunnel | ROAD_FLAG.gallery)) !== 0;
       const past = tube ? RAIL.tubeWallM : RAIL.vergeM;
-      segs.push({ x0: e.x[i], z0: e.z[i], y0: e.y[i], x1: e.x[i + 1], z1: e.z[i + 1], y1: e.y[i + 1], h0: e.width[i] / 2 + past, h1: e.width[i + 1] / 2 + past, edge: e.id, cls: e.cls, ride: !!e.onRide, structure, tube });
+      segs.push({ x0: e.x[i], z0: e.z[i], y0: e.y[i], x1: e.x[i + 1], z1: e.z[i + 1], y1: e.y[i + 1], h0: e.width[i] / 2 + past, h1: e.width[i + 1] / 2 + past, edge: e.id, cls: e.cls, ride: !!e.onRide, structure, tube, s0: run, len });
+      run += len;
       const ax = Math.floor(Math.min(e.x[i], e.x[i + 1]) / cellM), bx = Math.floor(Math.max(e.x[i], e.x[i + 1]) / cellM);
       const az = Math.floor(Math.min(e.z[i], e.z[i + 1]) / cellM), bz = Math.floor(Math.max(e.z[i], e.z[i + 1]) / cellM);
       for (let cx = ax; cx <= bx; cx++) for (let cz = az; cz <= bz; cz++) {
@@ -671,7 +674,8 @@ export function clearances(pieces, world, roads) {
       const half = bedHalf(pc.gauge, p.f);
       if ((world.buildings || []).some(b => b.kind !== 4 && houseGap(b, p.x, p.z) < half)) houses.push({ piece: pc.id, s: round(p.s, 10) });
       if (!(p.f & RAIL_FLAG.crossing) && hubs.some(n => Math.hypot(n.x - p.x, n.z - p.z) < hubHalf(n) + RAIL.junctionM + half && Math.abs(n.y - p.y) < RAIL.separateM)) junctions.push({ piece: pc.id, s: round(p.s, 10) });
-      if (roads.near(p.x, p.z, 20).some(r => r.seg.tube && r.d < r.half + half && p.y > r.y - 1 && p.y < r.y + 7)) tubes.push({ piece: pc.id, s: round(p.s, 10) });
+      const tube = roads.near(p.x, p.z, 20).find(r => r.seg.tube && r.d < r.half + half && p.y > r.y - 1 && p.y < r.y + 7);
+      if (tube) tubes.push({ piece: pc.id, s: round(p.s, 10), road: tube.seg.edge, ride: tube.seg.ride, roadS: round(tube.seg.s0 + tube.seg.len * tube.t, 10), x: round(p.x, 10), z: round(p.z, 10), overM: round(p.y - tube.y, 10) });
     }
   }
   return { houses, junctions, tubes };

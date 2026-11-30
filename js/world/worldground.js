@@ -127,7 +127,10 @@ class WorldGround extends Ground {
         const land = TerrainMesh.heightAt(tile, x, z, cut && this.cutsOf ? this.cutsOf(key) : null);
         // (on a dam its top, as drawn: the land under it is cut, WorldDams)
         const dam = cut && this.dams ? this.dams.heightAt(x, z) : null;
-        return dam === null || land === null ? land : Math.max(land, dam);
+        // (and on a railway's bed its ballast, as drawn: WorldRail.bedAt)
+        const bed = cut && this.rail && land !== null ? this.rail.bedAt(x, z, land) : null;
+        const top = dam === null || land === null ? land : Math.max(land, dam);
+        return bed === null ? top : Math.max(top, bed);
     }
 
     // Zone code at (x, z): the nearest node of the tile's zone layer; terrain where the tile is missing
