@@ -7,7 +7,7 @@
 //     ribbon's own lift over the physics), the kerb is a step of its height at the carriageway's edge, and the
 //     sidewalk is ridden as a road;
 //   - no grass in a core: every point of a core's paving within 30 m of the ride is paved in the mask the land's and
-//     the verge's shaders read (its texel 0.9 or more: a texel at a core's edge holds the share at its centre), and
+//     the verge's shaders read (its texel 0.9 or more, or, at a core's edge, the rule's share at the texel's centre), and
 //     no tree or bush stands on paving.
 // MIN holds the sidewalk segments drawn on 2026-11-30 in each stage's towns (a floor: fewer means a rule lost them).
 import { describe, test, expect, beforeAll } from '@jest/globals';
@@ -109,8 +109,11 @@ describe.each(STAGES)('the %s stage: the towns\' ground', (stage) => {
                             const zone = env.ground.tileZone(x, z);
                             if (zone === 3 || zone === 4 || zone === 5) continue;
                             found.core++;
-                            const share = town.maskShare(x, z);
-                            if (!(share >= 0.9)) found.unpaved.push({ s: Math.round(at), sign, d, share });
+                            // (the texel holds the rule's share at its own centre, 2 m a side)
+                            const share = town.maskShare(x, z), t = TownGround.RULE.window.texelM;
+                            const cx = town.maskBox.x + (Math.floor((x - town.maskBox.x) / t) + 0.5) * t, cz = town.maskBox.z + (Math.floor((z - town.maskBox.z) / t) + 0.5) * t;
+                            const rule = town.surfaceAt(cx, cz, {}).share;
+                            if (!(share >= 0.9 || (rule < 0.9 && Math.abs(share - rule) <= 1 / 255))) found.unpaved.push({ s: Math.round(at), sign, d, share, rule });
                         }
                     }
                 }

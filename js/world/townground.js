@@ -42,7 +42,7 @@ class TownGround {
             pavedShare: 0.5,
             sidewalk: {
                 widthM: 1.8, narrowM: 1.5, frontM: 10, alongM: 10, wideGapM: 3.3, minGapM: 2.0, wideShare: 0.7,
-                kerbM: 0.12, kerbWidthM: 0.15, dropM: 0.02, minRunM: 8, minRadiusM: 20, skirtM: 0.4,
+                kerbM: 0.12, kerbWidthM: 0.15, dropM: 0.02, minRunM: 8, minRadiusM: 20, skirtM: 0.3, skirtRunM: 0.6,
                 landOverM: 0.1, landUnderM: 1.5, reachM: 600, rankM: 40
             },
             window: { sizeM: 1024, texelM: 2, recentreM: 256, budgetMs: 2, sidesEveryMs: 4000 },
@@ -74,32 +74,7 @@ class TownGround {
         this.route = env.route;
         this.ground = env.ground;
         const R = TownGround.RULE;
-        this.buildings = ((env.data && env.data.buildings) || []).filter(b => b.kind !== 4 && b.w > 0 && b.d > 0);
-        // Buildings by 16 m cell (a building in every cell its box touches)
-        this.hash = new Map();
-        for (const b of this.buildings) {
-            b.reach = Math.hypot(b.w, b.d) / 2;
-            b.area = b.w * b.d;
-            const x0 = Math.floor((b.x - b.reach) / R.hashM), x1 = Math.floor((b.x + b.reach) / R.hashM);
-            const z0 = Math.floor((b.z - b.reach) / R.hashM), z1 = Math.floor((b.z + b.reach) / R.hashM);
-            for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
-                const key = TownGround.key(cx, cz);
-                (this.hash.get(key) || this.hash.set(key, []).get(key)).push(b);
-            }
-        }
-        // The footprints' area by 4 m cell: each footprint read every metre
-        this.cover = new Map();
-        for (const b of this.buildings) {
-            const fx = Math.sin(b.heading), fz = Math.cos(b.heading);
-            for (let a = -b.d / 2 + 0.5; a < b.d / 2; a += 1) {
-                for (let c = -b.w / 2 + 0.5; c < b.w / 2; c += 1) {
-                    const x = b.x + fx * a + fz * c, z = b.z + fz * a - fx * c;
-                    const key = TownGround.key(Math.floor(x / R.coverCellM), Math.floor(z / R.coverCellM));
-                    this.cover.set(key, (this.cover.get(key) || 0) + 1);
-                }
-            }
-        }
-        this.lattice = new Map();
+        TownGround.indexInto(this, (env.data && env.data.buildings) || []);
         // The ride's points by 16 m cell (the roads a village street is paved from)
         this.rideHash = new Map();
         const points = this.route.points;
@@ -119,6 +94,56 @@ class TownGround {
         this.maskJob = null;
         TownGround.active = this;
     }
+
+    // The buildings' index the levels read (houses, chapels and sheds; walls left out): by 16 m cell, and the
+    // footprints' area by 4 m cell, each footprint read every metre; the density lattice filled as it is read
+    static indexInto(target, list) {
+        const R = TownGround.RULE;
+        target.buildings = list.filter(b => b.kind !== 4 && b.w > 0 && b.d > 0).map(b => ({ ...b, reach: Math.hypot(b.w, b.d) / 2, area: b.w * b.d }));
+        target.hash = new Map();
+        for (const b of target.buildings) {
+            const x0 = Math.floor((b.x - b.reach) / R.hashM), x1 = Math.floor((b.x + b.reach) / R.hashM);
+            const z0 = Math.floor((b.z - b.reach) / R.hashM), z1 = Math.floor((b.z + b.reach) / R.hashM);
+            for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
+                const key = TownGround.key(cx, cz);
+                (target.hash.get(key) || target.hash.set(key, []).get(key)).push(b);
+            }
+        }
+        target.cover = new Map();
+        for (const b of target.buildings) {
+            const fx = Math.sin(b.heading), fz = Math.cos(b.heading);
+            for (let a = -b.d / 2 + 0.5; a < b.d / 2; a += 1) {
+                for (let c = -b.w / 2 + 0.5; c < b.w / 2; c += 1) {
+                    const x = b.x + fx * a + fz * c, z = b.z + fz * a - fx * c;
+                    const key = TownGround.key(Math.floor(x / R.coverCellM), Math.floor(z / R.coverCellM));
+                    target.cover.set(key, (target.cover.get(key) || 0) + 1);
+                }
+            }
+        }
+        target.lattice = new Map();
+        return target;
+    }
+
+    // The level at (x, z) from a list of buildings alone ({x, z, w, d, heading, kind}: buildings.bin's records, the
+    // importer's boxes), as the runtime reads it: 'core', 'street', 'edge', 'farm' (within farmYardM of a house of
+    // farmMinAreaM2 or more where the density is under the edge's) or null. The one rule for the runtime and the
+    // importer (tools/world/access.mjs): the list's index is made once and kept with it
+    static levelAt(buildings, x, z) {
+        const cache = TownGround.levelCache || (TownGround.levelCache = new WeakMap());
+        let index = cache.get(buildings);
+        if (!index) cache.set(buildings, (index = TownGround.indexInto(Object.create(TownGround.prototype), buildings)));
+        return TownGround.LEVEL_NAMES[index.levelAt(x, z)];
+    }
+
+    // The yard a level lays round each house, in metres from its walls: a village street's streetYardM, the edge of a
+    // village's edgeYardM, a farmstead's farmYardM (where a road is within farmRoadM); a core is paved wall to wall
+    // (Infinity), and no level none
+    static yardM(level) {
+        const R = TownGround.RULE;
+        return { core: Infinity, street: R.streetYardM, edge: R.edgeYardM, farm: R.farmYardM }[level] || 0;
+    }
+
+    static get LEVEL_NAMES() { return [null, 'farm', 'edge', 'street', 'core']; }
 
     static key(i, j) { return (i + 32768) * 65536 + (j + 32768); }
 
@@ -433,11 +458,16 @@ class TownGround {
         if (reach <= half) return null;
         const sign = loc.lateral < 0 ? -1 : 1, i = loc.index;
         if (!this.active(i, sign)) return null;
-        const width = this.want[i * 2 + (sign > 0 ? 1 : 0)];
-        if (reach > half + width) return null;
+        const width = this.want[i * 2 + (sign > 0 ? 1 : 0)], run = TownGround.RULE.sidewalk.skirtRunM;
+        if (reach > half + width + run) return null;
         const t = Math.max(0, Math.min(1, loc.t || 0));
         const a = this.liftAt(i, sign), b = this.liftAt(i + 1, sign);
-        return loc.roadY + a + (b - a) * t;
+        const top = loc.roadY + a + (b - a) * t;
+        if (reach <= half + width) return top;
+        // (on the bevel down to the land behind it, as it is drawn)
+        const at = this.ground.position(loc), land = this.ground.tileHeight(at.x, at.z);
+        if (land === null || land >= top) return null;
+        return top + (land - top) * (reach - half - width) / run;
     }
 
     // Reads the places of the sidewalks within reach of the bike, and draws them again when what is drawn changed
@@ -501,16 +531,18 @@ class TownGround {
             const width = this.want[code];
             const rows = [i, i + 1].map(r => {
                 const p = points[r], half = p.width / 2, top = p.y + lift + this.liftAt(r, sign);
-                const out = at(p, sign * (half + width), 0);
+                // (the back edge comes down to the land over skirtRunM as a bevel, not a wall: the paving beyond lies
+                // lower, as the land beside the carved road does)
+                const out = at(p, sign * (half + width + S.skirtRunM), 0);
                 const land = this.ground.tileHeight(out[0], out[2]);
-                const foot = Math.min(top - S.skirtM, land === null ? top - S.skirtM : land - 0.1);
+                const foot = Math.min(top - S.skirtM, land === null ? top - S.skirtM : land - 0.05);
                 return {
                     s: p.s,
                     edgeLo: at(p, sign * half, p.y + lift - 0.02),
                     edgeHi: at(p, sign * half, top),
                     kerbOut: at(p, sign * (half + S.kerbWidthM), top),
                     walkOut: at(p, sign * (half + width), top),
-                    footOut: at(p, sign * (half + width), foot)
+                    footOut: at(p, sign * (half + width + S.skirtRunM), foot)
                 };
             });
             const [a, b] = sign > 0 ? [rows[0], rows[1]] : [rows[1], rows[0]];
@@ -524,6 +556,8 @@ class TownGround {
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
         geometry.setAttribute('townMark', new THREE.Float32BufferAttribute(marks, 2));
+        // (the colours are linear: Graphics.fixColorSpaces leaves them alone)
+        geometry.userData.linearColors = true;
         geometry.computeVertexNormals();
         geometry.computeBoundingSphere();
         const mesh = new THREE.Mesh(geometry, TownGround.material());
@@ -601,8 +635,10 @@ vec4 townAt(vec2 p) {
     if (uTownOn < 0.5 || uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return vec4(0.0);
     return texture2D(tTown, uv);
 }
-vec3 townPaving(vec2 p, vec4 t, float dist) {
-    float near = 1.0 - smoothstep(30.0, 140.0, dist);
+// (px: the metres a pixel spans there, fwidth of the position read where the control flow is uniform: the joints and
+// grain fade out before they would shimmer, as the land's detail does)
+vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
+    float near = (1.0 - smoothstep(30.0, 140.0, dist)) * (1.0 - smoothstep(0.015, 0.05, px));
     // Along the nearest street (its heading doubled in t.zw, so it blends between texels)
     float a = 0.5 * atan(t.w * 2.0 - 1.0, t.z * 2.0 - 1.0);
     vec2 d = vec2(sin(a), cos(a));
@@ -637,8 +673,9 @@ vec3 townPaving(vec2 p, vec4 t, float dist) {
             .replace('void main() {', `${TownGround.GLSL}\nvoid main() {`)
             .replace('#include <emissivemap_fragment>', `{
     vec4 townT = townAt(vLandPos.xz);
+    vec2 townW = fwidth(vLandPos.xz);
     if (townT.x > 0.0) {
-        diffuseColor.rgb = mix(diffuseColor.rgb, townPaving(vLandPos.xz, townT, length(vViewPosition)), townT.x);
+        diffuseColor.rgb = mix(diffuseColor.rgb, townPaving(vLandPos.xz, townT, length(vViewPosition), max(townW.x, townW.y)), townT.x);
         normal = normalize(mix(normal, geometryNormal, townT.x));
     }
 }
@@ -653,9 +690,10 @@ vec3 townPaving(vec2 p, vec4 t, float dist) {
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'void main() {', `${TownGround.GLSL}\nvoid main() {`);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'diffuseColor.rgb *= roadAlbedo;', `{
     vec4 townT = townAt(vLandPos.xz);
+    vec2 townW = fwidth(vLandPos.xz);
     float townV = townT.x * roadVerge;
     if (townV > 0.0) {
-        roadAlbedo = mix(roadAlbedo, townPaving(vLandPos.xz, townT, length(vViewPosition)), townV);
+        roadAlbedo = mix(roadAlbedo, townPaving(vLandPos.xz, townT, length(vViewPosition), max(townW.x, townW.y)), townV);
         roadAlpha = mix(roadAlpha, 1.0 - roadMouth * roadVerge, townT.x);
     }
 }

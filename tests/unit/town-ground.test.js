@@ -158,4 +158,17 @@ describe('TownGround on a synthetic street', () => {
         expect(v.position.y - p.y).toBeCloseTo(S.kerbM, 2);
         expect(v.runoff).toBeFalsy();
     });
+
+    test('the level from a list of buildings alone is the runtime\'s, in node from the same file (the importer\'s rule)', async () => {
+        const { town, env } = street();
+        const { townLevelAt, townYardM } = await import('../../tools/world/townground.mjs');
+        for (const [x, z] of [[30, 200], [-7, 200], [-32, 470], [-100, 200], [62, 200]]) {
+            expect(TownGround.levelAt(env.data.buildings, x, z)).toBe(TownGround.LEVEL_NAMES[town.levelAt(x, z)]);
+            expect(townLevelAt(env.data.buildings, x, z)).toBe(TownGround.LEVEL_NAMES[town.levelAt(x, z)]);
+        }
+        expect(townYardM('edge')).toBe(R.edgeYardM);
+        expect(townYardM('farm')).toBe(R.farmYardM);
+        expect(townYardM('core')).toBe(Infinity);
+        expect(townYardM(null)).toBe(0);
+    });
 });
