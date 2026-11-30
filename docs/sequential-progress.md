@@ -1713,3 +1713,10 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - The asks (2026-11-30): a stop area's bank in the far views; `world-stop-shots`' close-up of the group frames the player again.
 - Far: the area and its bank are one mesh each with no level of detail, drawn at every distance; pictures of the lookout's area from 300 m, 800 m and 2 km show it on the coarser land with no gap or float. No code change.
 - `world-stop-shots`: the over view and the group close-up look at the middle of the bays the riders parked in (the player parks in the bay the next leg rides out of, which may lie at an end of the row). Passes at the Susten pass and Guttannen with the player in the close-up.
+
+## A crash on the hidden track restarts on the track
+- The owner: "if i crash on the secret road then put me back on that road, not the main road."
+- Cause: a timed ride's restart is always on the ride (`WorldRun.restartPlace`: the last place on the ride's carriageway). That is the rule for every side road, which the off-route rule brings a rider back from; up the track it put the rider in the gallery at the mouth.
+- Now: on the marked track (`Game.updateTrack`, held until back on the ride at its level) a restart is on the track's centre line 6 m or more behind the last place, facing up the way the rider went, on the drawn ground and road, clear of a building or a fort (`Game.trackRestartPose`, `restartOnTrack`, `WorldSurfaces.centre`). Same 5 s and counts; the camera starts as the track's camera.
+- Found on the way, for every restart: the camera's first frame after one read the drawn place where the fall began (`Vehicle.renderPosition`, not taken during a fall), so its anchor was thrown at 80 m/s from there to the bike and the far chase sat in the land for half a second. `Vehicle.reset` drops it now. On the track the guide's off-route rule is held and the run waits; the clock runs.
+- Check: `tests/unit/world-track-restart.test.js` (new); pictures with `tools/track-restart-look.js`.

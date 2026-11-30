@@ -1124,6 +1124,8 @@ class Game {
         this.worldCrash = null;
         this.worldCrashStreak = 0;
         this.worldSinceRestartS = Infinity;
+        this.onTrack = false;
+        this.trackPoses = [];
         this.redLightsPaid = null;
         this.combo = 0;
         this.comboMultiplier = 1;
@@ -2265,10 +2267,8 @@ class Game {
         input.onRide = v.projection.index >= 0 && Math.abs(v.projection.lateral || 0) <= (v.projection.width || 0) / 2 + Game.CAMERA_RIDE_M;
         // (the hidden track: a side road the world's data marks with a surface, WorldSurfaces, under the bike; the
         // camera follows the bike there until it is back on the ride's carriageway at its level: WorldCamera.onTrack)
-        const kinds = this.trackKinds || (this.trackKinds = typeof WorldSurfaces !== 'undefined' ? WorldSurfaces.CLASSES : {});
-        input.track = Object.prototype.hasOwnProperty.call(kinds, v.worldSurfaceKind);
-        input.atRide = v.projection.index >= 0 && Math.abs(v.projection.lateral || 0) <= (v.projection.width || 0) / 2 + Game.CAMERA_TRACK_RIDE_M
-            && Number.isFinite(v.projection.y) && Math.abs(vehiclePos.y - v.projection.y) <= Game.CAMERA_TRACK_LEVEL_M;
+        input.track = this.trackUnder(v);
+        input.atRide = this.backOnRide(v, vehiclePos.y);
         input.lift = mode.type === 'far' ? 2 : 1;
         input.offset.x = this.cameraOffset.x;
         input.offset.y = this.cameraOffset.y;
@@ -3952,6 +3952,7 @@ class Game {
     updateWorldRun(dt) {
         const vehicle = this.vehicle;
         const projection = vehicle.projection;
+        this.updateTrack();
         if (this.worldStartHeld) {
             // (the clock from the first move out of the bay; the run and the guide from where the bike joins the ride)
             if (!this.worldStartMoved && LegStart.movedOff(vehicle.speed)) {
@@ -3964,6 +3965,9 @@ class Game {
             this.environment.guide.held = false;
             this.worldRun.reset(projection.s);
         }
+        // (on the hidden track the run waits: its places over or beside the ride in plan are not progress, a station or
+        // a cut, and it meets the ride again only at its own mouth, where the run goes on from)
+        if (this.onTrack) return;
         if (!(projection.index >= 0)) return;
         const result = this.worldRun.update({
             s: projection.s,
@@ -3995,6 +3999,111 @@ class Game {
             this.worldRun.onStageFinish(k, at);
             showCallout(`Stage ${k + 1} finished  ${HudRules.stageClock(this.worldRun.stageTimes[k])}`, 'good', 2500);
         }
+    }
+
+    // Whether the bike is on the hidden track now: a surface class the world's data marks (WorldSurfaces) under it
+    trackUnder(v) {
+        const kinds = this.trackKinds || (this.trackKinds = typeof WorldSurfaces !== 'undefined' ? WorldSurfaces.CLASSES : {});
+        return Object.prototype.hasOwnProperty.call(kinds, v.worldSurfaceKind);
+    }
+
+    // Whether the bike at height y is back on the ride after the track: within CAMERA_TRACK_RIDE_M of its carriageway's
+    // edge and CAMERA_TRACK_LEVEL_M of its height (the track climbs over the gallery it leaves)
+    backOnRide(v, y) {
+        const p = v.projection;
+        return p.index >= 0 && Math.abs(p.lateral || 0) <= (p.width || 0) / 2 + Game.CAMERA_TRACK_RIDE_M
+            && Number.isFinite(p.y) && Math.abs(y - p.y) <= Game.CAMERA_TRACK_LEVEL_M;
+    }
+
+    // One frame of the hidden track in a timed ride: on it from the first frame the bike is on its surface until it is
+    // back on the ride (as the camera's onTrack), the guide's off-route rule held there (WorldGuide.step), and the
+    // bike's places on it kept every TRACK_RESTART.stepM for a restart (trackRestartPose)
+    updateTrack() {
+        const v = this.vehicle;
+        const on = !v.crashed && this.trackUnder(v);
+        this.onTrack = on || (!!this.onTrack && !this.backOnRide(v, v.position.y));
+        if (this.environment.guide) this.environment.guide.track = this.onTrack;
+        const log = this.trackPoses || (this.trackPoses = []);
+        if (!this.onTrack) {
+            log.length = 0;
+            return;
+        }
+        const R = Game.TRACK_RESTART;
+        if (!on || v.speed < R.leastMs) return;
+        const last = log[log.length - 1];
+        const step = last ? Math.hypot(v.position.x - last.x, v.position.z - last.z) : 0;
+        if (last && step < R.stepM) return;
+        log.push({ x: v.position.x, y: v.position.y, z: v.position.z, heading: v.yawAngle, m: last ? last.m + step : 0 });
+        if (log.length > R.keep) log.shift();
+    }
+
+    // Where a restart on the hidden track puts the rider: on the track's centre line (WorldSurfaces.centre) at the
+    // nearest place the bike was on it restartBackM (and `further`) or more behind its last, facing the way it went,
+    // on the drawn ground, on the road (not a wall or the land) and clear of a building and the forts' solids
+    // (Scenery.houseAt). Failing that the oldest place kept that is. {x, y, z, heading}, or null with none
+    trackRestartPose(further = 0) {
+        const log = this.trackPoses || [];
+        const env = this.environment, ground = env.ground;
+        const surfaces = ground && ground.data && ground.data.surfaces;
+        if (!log.length || !surfaces || typeof surfaces.centre !== 'function') return null;
+        const back = ((env.physics && env.physics.restartBackM) || 0) + Math.max(0, further);
+        const end = log[log.length - 1].m;
+        const safe = (pose) => {
+            const c = surfaces.centre(pose.x, pose.z, pose.y, pose.heading, {});
+            if (!c) return null;
+            const y = ground.groundY(c.x, c.z, null);
+            if (!Number.isFinite(y) || ground.kindAt(c.x, c.z) !== 'road') return null;
+            if (env.scenery && typeof env.scenery.houseAt === 'function' && env.scenery.houseAt(c.x, c.z, Game.TRACK_RESTART.clearM)) return null;
+            return { x: c.x, y, z: c.z, heading: c.heading };
+        };
+        for (let i = log.length - 1; i >= 0; i--) {
+            if (end - log[i].m < back && i > 0) continue;
+            const pose = safe(log[i]);
+            if (!pose) continue;
+            // (the places after it are of the ride that ended here: the next restart goes back from this one)
+            log.length = i + 1;
+            return pose;
+        }
+        return null;
+    }
+
+    // A restart on the hidden track: as restartInPlace (the 5 s, the counts, the guide's timers, the steer ease), but
+    // the rider is put down on the track (trackRestartPose), not on the ride, and the camera starts directly behind
+    // the bike as the track's camera, with no cut from the ride's. The run's progress on the ride is left as it was
+    restartOnTrack(pose, reason) {
+        const { environment, vehicle, worldRun } = this;
+        this.worldCrash = null;
+        this.worldSinceRestartS = 0;
+        this.addScore(-Math.min(500, this.score));
+        const distanceSoFar = vehicle.distanceTraveled;
+        vehicle.reset();
+        vehicle.distanceTraveled = distanceSoFar;
+        vehicle.position.set(pose.x, pose.y, pose.z);
+        vehicle.yawAngle = pose.heading;
+        vehicle.speed = 0;
+        vehicle.findNearestRoadSegment();
+        if (typeof vehicle.syncWorldSurface === 'function' && vehicle.worldPhysics) vehicle.syncWorldSurface();
+        vehicle.updateMesh();
+        if (this.input) {
+            if (this.input.steerEase) this.input.steerEase.reset();
+            if (this.input.clearActions) this.input.clearActions();
+        }
+        if (environment.streamer && typeof environment.streamer.ensure === 'function') environment.streamer.ensure(pose.x, pose.z);
+        this.removeRunOverlays();
+        this.penaltyMs += Game.RESTART_PENALTY_MS;
+        this.restarts++;
+        if (this.leaderboardService) this.leaderboardService.recordRestart();
+        environment.guide.reset();
+        environment.guide.track = true;
+        this.onTrack = true;
+        worldRun.noteRestart();
+        this.worldCamera.reset(pose.heading, true);
+        if (this.atmosphereTrack) this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(vehicle.projection.s || 0), { environment, weatherSystem: this.weatherSystem });
+        if (reason === 'crash') {
+            if (this.crashCallout && this.hud && typeof this.hud.dismiss === 'function') this.hud.dismiss(this.crashCallout);
+            this.crashCallout = null;
+            showCallout(Game.WORLD_RESTART_TEXT.crash, 'info', Game.CALLOUT_MS.restart);
+        } else showCallout(`${Game.WORLD_RESTART_TEXT[reason] || Game.WORLD_RESTART_TEXT.key} +${Game.RESTART_PENALTY_MS / 1000} s`, 'warn', Game.CALLOUT_MS.restart);
     }
 
     // A red light jumped at a roadworks site earns style, and says so (Roadworks.RED_RUN_STYLE): the oncoming traffic
@@ -4231,6 +4340,17 @@ class Game {
         const route = environment.route;
         // (further back each time the place itself has crashed the rider twice running: beginWorldCrash)
         const streak = this.worldCrashStreak || 0;
+        // On the hidden track the rider goes back on the track, not the ride (restartOnTrack)
+        if (this.onTrack) {
+            const pose = this.trackRestartPose(streak >= 2 ? (streak - 1) * Game.WORLD_CRASH.backStepM : 0);
+            if (pose) {
+                this.restartOnTrack(pose, reason);
+                return;
+            }
+        }
+        this.onTrack = false;
+        if (this.trackPoses) this.trackPoses.length = 0;
+        if (environment.guide) environment.guide.track = false;
         const { s, lateral } = worldRun.restartPlace(environment.roadworks, streak >= 2 ? (streak - 1) * Game.WORLD_CRASH.backStepM : 0);
         const point = route.sample(s, {});
         this.worldCrash = null;
@@ -4893,6 +5013,9 @@ Game.CAMERA_RIDE_M = 4;
 // CAMERA_TRACK_LEVEL_M of its height (the track climbs over the gallery it leaves)
 Game.CAMERA_TRACK_RIDE_M = 1;
 Game.CAMERA_TRACK_LEVEL_M = 3;
+// A restart on the hidden track (Game.trackRestartPose): the bike's places on it are kept every stepM while it rides
+// at leastMs or more, the last `keep` of them, and the place put down on keeps clearM from a building or a fort
+Game.TRACK_RESTART = Object.freeze({ stepM: 2, leastMs: 0.5, keep: 120, clearM: 1.5 });
 // Cars within this many segments of the rider move ahead on a restart
 Game.RESTART_CLEAR_SEGMENTS = 6;
 // Underscores the name box shows at most: it is 250 px wide, and a placeholder longer than this only spills past it

@@ -56,6 +56,16 @@ class WorldGuide {
         // Free roam has no ride to be off or against (FreeRoam), and a ride that starts in a bay has not joined it yet
         // (Game.armWorldStart)
         if (this.roam || this.held) return null;
+        // On the hidden track (Game.updateTrack: a side road the world's data marks with a surface, WorldSurfaces) the
+        // rule is held: a rider put back on it after a crash rides on up it, not back to the ride 10 s later. The clock
+        // runs, so the track costs its time; it meets the ride only at its own mouth, so it is no cut
+        if (this.track) {
+            this.offS = 0;
+            this.reverseS = 0;
+            this.cause = null;
+            this.warnedS = null;
+            return null;
+        }
         const { projection, speed, yaw, dt } = state;
         const off = this.route.offRoute(projection);
         const against = speed > WorldGuide.REVERSE_SPEED && Math.cos(yaw - projection.heading) < 0;

@@ -4873,8 +4873,12 @@ class Vehicle {
         this.lastPosition = null;
         this.lastJumpRotation = 0;
         this.finished = false;
-        // Do not blend the mesh from the old position to the new one
+        // Do not blend the mesh from the old position to the new one, and let nothing read the old one as where the
+        // bike is drawn: the chase camera on the restart's own frame read the place the fall began (the drawn place is
+        // not taken during a fall) and its anchor was thrown at 80 m/s from there to the bike, through the land
         this.prevRenderPos = null;
+        this.renderPosition = null;
+        this.renderYawAngle = undefined;
         // A model that arrived mid-ride was held back so the bike would not
         // change under the rider; a reset is where it can
         if (this.modelWaiting) {

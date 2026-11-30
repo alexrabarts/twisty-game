@@ -104,6 +104,34 @@ class WorldSurfaces {
         }
     }
 
+    // The nearest point of a marked road's centre line to (x, z), within REACH_M of its carriageway and LEVEL_M of y:
+    // {x, y, z, heading, kind} with the heading the line's own turned to lie along `heading` (the way the rider went),
+    // or null. Where a crash on a track puts the rider back (Game.trackRestartPose)
+    centre(x, z, y, heading, out = {}) {
+        const list = this.hash.get(`${Math.floor(x / WorldSurfaces.HASH_M)},${Math.floor(z / WorldSurfaces.HASH_M)}`);
+        if (!list) return null;
+        let best = null, bestD = Infinity, bestT = 0;
+        for (const ref of list) {
+            const g = this.segments[ref];
+            const dx = g.x1 - g.x0, dz = g.z1 - g.z0, run = dx * dx + dz * dz;
+            const t = run === 0 ? 0 : Math.max(0, Math.min(1, ((x - g.x0) * dx + (z - g.z0) * dz) / run));
+            const d = Math.hypot(g.x0 + dx * t - x, g.z0 + dz * t - z);
+            if (d > (g.w0 + (g.w1 - g.w0) * t) / 2 + WorldSurfaces.REACH_M || d >= bestD) continue;
+            if (y !== null && Math.abs(g.y0 + (g.y1 - g.y0) * t - y) > WorldSurfaces.LEVEL_M) continue;
+            best = g;
+            bestD = d;
+            bestT = t;
+        }
+        if (!best) return null;
+        const along = Math.atan2(best.x1 - best.x0, best.z1 - best.z0);
+        out.x = best.x0 + (best.x1 - best.x0) * bestT;
+        out.y = best.y0 + (best.y1 - best.y0) * bestT;
+        out.z = best.z0 + (best.z1 - best.z0) * bestT;
+        out.heading = Math.cos(along - heading) < 0 ? along + Math.PI : along;
+        out.kind = best.kind;
+        return out;
+    }
+
     // The class ({name, grip, rough}) of the marked road under (x, z) at about height y, or null
     at(x, z, y = null) {
         const list = this.hash.get(`${Math.floor(x / WorldSurfaces.HASH_M)},${Math.floor(z / WorldSurfaces.HASH_M)}`);

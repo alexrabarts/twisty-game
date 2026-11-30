@@ -184,10 +184,11 @@ class WorldCamera {
         this.reset(0);
     }
 
-    // The camera starts again at the bike on its next frame, for the first frame and after a restart
-    reset(yaw) {
+    // The camera starts again at the bike on its next frame, for the first frame and after a restart; `track` for a
+    // restart on the hidden track, where the camera follows the bike from directly behind from that first frame
+    reset(yaw, track = false) {
         this.fresh = true;
-        this.onTrack = false;
+        this.onTrack = !!track;
         this.yaw = yaw;
         this.pull = 0;
         this.fraction = 1;
