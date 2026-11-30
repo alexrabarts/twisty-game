@@ -28,14 +28,14 @@ const SIDE_NODE_M = 250;
 // check reading a wall's end, not the side of its top: every row before was that; gotthard-north's landIn 16 to 15 on
 // 2026-11-29: the Andermatt car park's mouth paved by its area, StopArea)
 export const KNOWN = Object.freeze({
-    'tremola': { bands: 10, ledges: 10, see: 7, steps: 14, holes: 1, overlaps: 18, loose: 11, markings: 13, landIn: 8 },
-    'gotthard-north': { bands: 5, ledges: 7, see: 7, steps: 9, overlaps: 7, loose: 12, markings: 2, landIn: 15 },
-    'airolo-lookout': { bands: 5, ledges: 8, see: 3, steps: 9, holes: 1, overlaps: 13, loose: 3, markings: 7, landIn: 6 },
-    'lookout-andermatt': { bands: 7, ledges: 6, see: 5, proud: 1, steps: 11, overlaps: 8, loose: 12, markings: 3, landIn: 17 },
-    'andermatt-goeschenen': { bands: 10, ledges: 5, see: 7, proud: 2, steps: 11, holes: 3, overlaps: 15, loose: 2, markings: 12, landIn: 3 },
+    'tremola': { bands: 10, ledges: 10, see: 7, steps: 14, holes: 1, overlaps: 18, loose: 11, markings: 13, landIn: 6 },
+    'gotthard-north': { bands: 5, ledges: 7, see: 7, steps: 9, overlaps: 7, loose: 12, markings: 2, landIn: 14 },
+    'airolo-lookout': { bands: 5, ledges: 8, see: 3, steps: 9, holes: 1, overlaps: 13, loose: 3, markings: 7, landIn: 5 },
+    'lookout-andermatt': { bands: 7, ledges: 6, see: 5, proud: 1, steps: 11, overlaps: 8, loose: 12, markings: 3, landIn: 16 },
+    'andermatt-goeschenen': { bands: 10, ledges: 4, see: 7, proud: 2, steps: 10, holes: 3, overlaps: 15, loose: 2, markings: 12, landIn: 3 },
     'goeschenen-susten': { bands: 10, ledges: 11, see: 5, steps: 11, overlaps: 20, loose: 2, markings: 30, landIn: 3 },
     'susten-gadmen': { bands: 1, ledges: 2, see: 1, loose: 2 },
-    'gadmen-innertkirchen': { bands: 6, ledges: 2, see: 10, steps: 4, overlaps: 2, loose: 6, markings: 2, landIn: 5 },
+    'gadmen-innertkirchen': { bands: 6, ledges: 2, see: 10, steps: 4, overlaps: 2, loose: 6, markings: 2, landIn: 4 },
     'innertkirchen-guttannen': { bands: 2, ledges: 2, see: 1, loose: 6, landIn: 3 },
     'guttannen-grimsel': { bands: 5, ledges: 2, see: 5, steps: 4, overlaps: 2, loose: 6, landIn: 8 }
 });
