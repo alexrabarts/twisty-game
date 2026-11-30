@@ -780,6 +780,9 @@ class Game {
         if (typeof TubeShade !== 'undefined') TubeShade.setDetail(level.shadowMap > 0);
         this.treeShare = level.treeShare;
         this.treeNear = level.treeNear;
+        // (and the window it draws: its caps, and the room measured against it at once, Game.budgetWindow)
+        if (this.windowTriangles !== level.window) this.windowBudgetAt = 0;
+        this.windowTriangles = level.window;
         if (this.environment && this.environment.isWorld) this.thinTrees(this.environment.sceneryGroup);
         if (reason !== 'start') console.log(`Quality: ${Quality.describe(index, reason === 'fixed')} (${reason})`);
         this.showQuality();
@@ -842,6 +845,7 @@ class Game {
     thinTrees(root) {
         if (!root || !this.environment || !this.environment.scenery || !this.environment.scenery.setTrees) return;
         this.environment.scenery.setTrees(this.treeShare === undefined ? 1 : this.treeShare, this.treeNear);
+        if (this.environment.scenery.setWindow) this.environment.scenery.setWindow(this.windowTriangles);
     }
 
     // The tuning panel's graphics row: Auto (the frame time) or one level fixed, to test a level by eye. A fixed level
@@ -901,7 +905,7 @@ class Game {
     // into the frame and the sun's shadow, behind the loading screen: a model first drawn in a ride compiled its
     // programs on that frame (world-shot: 230 ms)
     // What the window draws besides the scenery's houses, boulders and trees, measured once a second, and the room it
-    // leaves them under Scenery.WINDOW_TRIANGLES (Scenery.setWindowRoom). As LEG_BUDGET counts: every mesh drawn in
+    // leaves them under the level's window (Quality.LEVELS `window`, Scenery.setWindow; Scenery.setWindowRoom). As LEG_BUDGET counts: every mesh drawn in
     // the scene, the ground cover apart (tools/terrain-check.mjs countScene).
     // The riders are not measured: the player's bike and rider, the crew's and the cars' take a fixed share
     // (riderRoom), every one of them counted as drawn, the most seen in the ride. They move in and out of the window
@@ -952,7 +956,8 @@ class Game {
         if (rests.length > Game.WINDOW_SAMPLES) rests.shift();
         const sorted = [...rests].sort((a, b) => a - b);
         const steady = sorted[Math.floor(sorted.length / 2)];
-        scenery.setWindowRoom(Math.max(0, Math.round(Scenery.WINDOW_TRIANGLES - steady - this.riderRoom)));
+        const window = scenery.windowTriangles || Scenery.WINDOW_TRIANGLES;
+        scenery.setWindowRoom(Math.max(0, Math.round(window - steady - this.riderRoom)));
     }
 
     static get WINDOW_BUDGET_MS() { return 1000; }

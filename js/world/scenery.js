@@ -217,6 +217,16 @@ class Scenery {
     static get WINDOW_TRIANGLES() { return 436000; }
     static get TREE_ROOM() { return 50000; }
     static get HOUSE_FLOOR() { return 32000; }
+    // The caps above are a window of WINDOW_TRIANGLES. A quality level carries its own window (Quality.LEVELS `window`,
+    // measured for its frame time: .agent/system/graphics.md, "The window of each level"); what the land, the roads
+    // and the riders draw does not change with the level, so the whole difference goes to the scenery, and each cap
+    // scales by the scenery's share it gives (`scale`): the houses, the trees, their rooms and the floor keep their
+    // shares of TRIANGLE_CAP. A window under WINDOW_TRIANGLES scales them down the same way
+    static capsOf(window = Scenery.WINDOW_TRIANGLES) {
+        const scale = Math.max(0.25, (Scenery.TRIANGLE_CAP + window - Scenery.WINDOW_TRIANGLES) / Scenery.TRIANGLE_CAP);
+        const of = base => Math.round(base * scale);
+        return { window, scale, triangles: of(Scenery.TRIANGLE_CAP), houses: of(Scenery.HOUSE_TRIANGLES), treeRoom: of(Scenery.TREE_ROOM), houseFloor: of(Scenery.HOUSE_FLOOR) };
+    }
     // Marker stones: STONE_GAP_M apart along the road's edge, STONE_OUT_M past the verge, sunk STONE_SINK_M. Sawn
     // granite blocks stand along the edge of the pass roads in the photos, on a low kerb course of granite setts; no
     // yellow sign does. A block is STONE_WIDTH_M square and its top STONE_HEIGHT_M over its seat (in the photos
@@ -1852,8 +1862,37 @@ void main() {`)
     // is larger, for a view that holds still; null for the ride's own. Draws the trees again at once
     // The houses' share of the window: HOUSE_TRIANGLES, less where the window's room is short (WINDOW_TRIANGLES)
     houseCap() {
-        if (this.windowRoom === null || this.windowRoom === undefined || this.shot) return Scenery.HOUSE_TRIANGLES;
-        return Math.min(Scenery.HOUSE_TRIANGLES, Math.max(Scenery.HOUSE_FLOOR, this.windowRoom - Scenery.TREE_ROOM));
+        // (a held shot keeps the base window's shares: its own raise, StopScene.RAISE and each stop's cap, holds it)
+        if (this.shot) return Scenery.HOUSE_TRIANGLES;
+        const caps = this.caps || Scenery.capsOf();
+        if (this.windowRoom === null || this.windowRoom === undefined) return caps.houses;
+        return Math.min(caps.houses, Math.max(caps.houseFloor, this.windowRoom - caps.treeRoom));
+    }
+
+    // The quality level's window (Quality.LEVELS `window`, Game.applyQuality): the caps it gives (capsOf). The room
+    // (setWindowRoom) is measured against it again by Game.budgetWindow. Returns whether it changed
+    setWindow(window) {
+        const w = Number.isFinite(window) && window > 0 ? window : Scenery.WINDOW_TRIANGLES;
+        if (this.caps && this.caps.window === w) return false;
+        // (a step down while the view holds still: the held things may stand over the room by the step as well, so the
+        // step takes nothing out of the view until the bike moves on: holdOver)
+        const was = this.caps ? this.caps.window : w;
+        this.stillDrop = Math.max(0, (this.stillDrop || 0) + was - w);
+        this.caps = Scenery.capsOf(w);
+        this.capsDirty = true;
+        this.treesDirty = true;
+        return true;
+    }
+
+    // The most the held things may stand over the room: HOLD_OVER, and while the view holds still what the level's
+    // window stepped down by since it began to (setWindow)
+    holdOver(still) {
+        if (!still) this.stillDrop = 0;
+        return Scenery.HOLD_OVER + (still ? this.stillDrop || 0 : 0);
+    }
+
+    get windowTriangles() {
+        return (this.caps || Scenery.capsOf()).window;
     }
 
     // The room the rest of the window leaves the houses, boulders and trees (Game.budgetWindow); null for none. Less
@@ -2302,7 +2341,7 @@ if ( vFadeCut != 0.0 ) {
         for (const e of houses) {
             if (!e.take || !e.keep || levelOf(e) !== 'near') continue;
             if (up(e)) continue;
-            if (triangles + extra(e) <= spend + Scenery.HOLD_OVER) {
+            if (triangles + extra(e) <= spend + this.holdOver(still)) {
                 e.level = 'near';
                 instances += e.c.parts;
                 triangles += extra(e);
@@ -2649,7 +2688,7 @@ if ( vFadeCut != 0.0 ) {
         const others = this.triangles - this.treeTriangles;
         const shot = this.shot || {};
         // (and the stage's own share of it, WorldLooks.viewOf `sceneryScale`: a leg whose land is denser keeps LEG_BUDGET)
-        let cap = Scenery.TRIANGLE_CAP * (shot.triangleScale || 1) * (this.stageScale || 1);
+        let cap = (this.shot ? Scenery.TRIANGLE_CAP : (this.caps || Scenery.capsOf()).triangles) * (shot.triangleScale || 1) * (this.stageScale || 1);
         // (and no more than the window's room: setWindowRoom; the held shot keeps its own raise)
         if (!this.shot && this.windowRoom !== null && this.windowRoom !== undefined) cap = Math.min(cap, this.windowRoom);
         const kept = Scenery.TREE_NEAR_KEPT * this.nearExtra();
@@ -2667,7 +2706,8 @@ if ( vFadeCut != 0.0 ) {
         }
         room -= spent;
         // (and no more than the quality level's share: a step down the ladder lets them go, with a fade)
-        while ((room < -Scenery.HOLD_OVER || (chosen.length > want && !still)) && chosen.length) {
+        const over = this.holdOver(still);
+        while ((room < -over || (chosen.length > want && !still)) && chosen.length) {
             const site = chosen.pop();
             site.keep = false;
             room += site.cost;

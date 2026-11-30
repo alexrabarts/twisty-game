@@ -56,6 +56,15 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const BLOCKED_HOSTS = ['cloudfunctions.net', 'firebasedatabase.app', 'firebaseio.com'];
 // What a world's window may draw at one place, counted as countScene counts it
 const LEG_BUDGET = { meshes: 800, triangles: 450000, instances: 1400 };
+// A row's budget: LEG_BUDGET with the triangles of the level it was counted at (Quality.budgetOf, from the level's
+// window: js/quality.js), where the row names one
+const legBudget = r => (Number.isFinite(r && r.budget) ? { ...LEG_BUDGET, triangles: r.budget } : LEG_BUDGET);
+// --levels <i,j|all> for the probes that count a window at each level
+function levelsOption() {
+    const value = option('levels');
+    if (!value) return null;
+    return value === 'all' ? 'all' : value.split(',').map(Number);
+}
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary' };
 
 // ---------------------------------------------------------------- CLI
@@ -1625,27 +1634,41 @@ const WORLD = {
         }
         return { ...walk, views };
     },
-    // The drawn window against the budgets, every `--every` metres of ride; the resident ride and tile counts too
+    // The drawn window against the budgets, every `--every` metres of ride; the resident ride and tile counts too. Each
+    // row at the level in force, or with --levels <i,j|all> at each of those levels in turn: each level against its own
+    // budget (Quality.budgetOf, from its window)
     'world-window': async page => {
         const every = Number(option('every') || 1000);
-        const rows = await page.evaluate(async (step, bikeTileM, countSource, placeSource, meshCap) => {
+        const rows = await page.evaluate(async (step, bikeTileM, countSource, placeSource, meshCap, chosen) => {
+            const levels = chosen === 'all' ? Quality.LEVELS.map((_, i) => i).reverse() : chosen;
             const countScene = new Function(`return (${countSource})`)();
             const placeAt = new Function('game', `return (${placeSource})`)(game);
             const route = game.environment.route, stage = game.environment.stage;
             const out = [];
             // (the stage's own road and its stop past the finish line: a folder of several stages holds the others too)
             const from = stage ? stage.from : 0, to = stage ? Math.min(route.length, stage.to + 200) : route.length;
-            for (let s = from; s <= to; s += step) {
-                const p = await placeAt(s);
-                const env = game.environment;
-                const near = [...env.streamer.refs.keys()].length;
-                const m = env.tileMeshes;
-                const bike = [...env.streamer.tilesNear(p.x, p.z, bikeTileM)];
-                const counted = countScene();
-                out.push({ s: Math.round(s), ...counted, meshMargin: meshCap - counted.meshes, tiles: m.size, refTiles: near, bikeTilesMissing: bike.filter(key => !env.streamer.refs.has(key) || !m.has(key)).length, sections: env.roadMeshes.size, sides: env.sideMeshes.size, trees: env.scenery.treeCount, windowRoom: env.scenery.windowRoom, houseCap: env.scenery.houseCap ? env.scenery.houseCap() : null, loopAt: game.windowBudgetAt ? Math.round(performance.now() - game.windowBudgetAt) : null, byKind: { ...env.streamer.stats.maxStepByKind }, maxStepMs: Math.round(env.streamer.stats.maxStepMs * 100) / 100 });
+            // (with levels, a walk at each level fixed: on a stand a step down holds what is in view, Scenery.holdOver)
+            for (const lvl of (levels || [game.quality ? game.quality.level : null])) {
+                if (levels) {
+                    game.quality.fix(lvl);
+                    // (the walk before ended at the stage's far end: its tiles and their scenery go first, as a ride
+                    // that comes back would let them go)
+                    await placeAt(from);
+                }
+                for (let s = from; s <= to; s += step) {
+                    const p = await placeAt(s);
+                    const env = game.environment;
+                    const near = [...env.streamer.refs.keys()].length;
+                    const m = env.tileMeshes;
+                    const bike = [...env.streamer.tilesNear(p.x, p.z, bikeTileM)];
+                    const L = lvl === null ? null : Quality.LEVELS[lvl];
+                    const counted = countScene();
+                    out.push({ s: Math.round(s), level: lvl, window: env.scenery.windowTriangles, budget: L ? Quality.budgetOf(L) : null, ...counted, meshMargin: meshCap - counted.meshes, tiles: m.size, refTiles: near, bikeTilesMissing: bike.filter(key => !env.streamer.refs.has(key) || !m.has(key)).length, sections: env.roadMeshes.size, sides: env.sideMeshes.size, trees: env.scenery.treeCount, windowRoom: env.scenery.windowRoom, houseCap: env.scenery.houseCap ? env.scenery.houseCap() : null, loopAt: game.windowBudgetAt ? Math.round(performance.now() - game.windowBudgetAt) : null, byKind: { ...env.streamer.stats.maxStepByKind }, maxStepMs: Math.round(env.streamer.stats.maxStepMs * 100) / 100 });
+                }
             }
+            if (levels) game.quality.release();
             return out;
-        }, every, WORLD_BIKE_TILE_M, countScene.toString(), placeAt.toString(), LEG_BUDGET.meshes);
+        }, every, WORLD_BIKE_TILE_M, countScene.toString(), placeAt.toString(), LEG_BUDGET.meshes, levelsOption());
         return { every, rows, leastMeshMargin: Math.min(...rows.map(r => r.meshMargin)) };
     },
     'world-budget': page => WORLD['world-window'](page),
@@ -6276,16 +6299,36 @@ WORLD['world-quality'] = async (page) => {
     if (out) mkdirSync(out, { recursive: true });
     if (out) await page.addStyleTag({ content: 'body * { visibility: hidden !important; } canvas { visibility: visible !important; }' });
     const count = await page.evaluate(() => Quality.LEVELS.length);
+    // (--window n: every level draws a window of n triangles, to measure what a window costs each level's frame;
+    // --levels i,j: only those levels)
+    if (option('window')) await page.evaluate(n => {
+        Quality.LEVELS.forEach(l => { l.window = n; });
+        // (the level in force takes it now: a fix of the level already in force applies nothing)
+        game.applyQuality(Quality.LEVELS[game.quality.level], game.quality.level, 'window');
+    }, Number(option('window')));
+    const only = option('levels') ? option('levels').split(',').map(Number) : null;
     const levels = [];
     for (let level = count - 1; level >= 0; level--) {
-        const set = await page.evaluate(lvl => {
+        if (only && !only.includes(level)) continue;
+        const set = await page.evaluate(async (lvl, countSource) => {
             game.quality.fix(lvl);
+            // The level's window: the room measured against it and the scenery chosen again for it, as the ride does
+            // in its next seconds (Game.budgetWindow)
+            const env = game.environment;
+            for (let k = 0; k < 4; k++) {
+                const room = env.scenery.windowRoom;
+                game.budgetWindow(true);
+                if (k > 0 && env.scenery.windowRoom === room) break;
+                for (let i = 0; i < 60; i++) twistyDev.step(1);
+                env.streamer.pump(Infinity);
+            }
             // A level's settings are in force from the next frame: one drawn frame compiles what it changed
             game.graphics.render(game.scene, game.camera);
             const L = Quality.LEVELS[lvl];
             game.applyEffects();
-            return { id: L.id, groundTex: (game.effectLevels || {}).groundTex, buffer: [game.renderer.domElement.width, game.renderer.domElement.height], shadow: game.renderer.shadowMap.enabled ? game.directionalLight.shadow.mapSize.x : 0, samples: game.graphics.sceneTarget ? game.graphics.sceneTarget.samples : null };
-        }, level);
+            const counted = new Function(`return (${countSource})`)()();
+            return { id: L.id, window: env.scenery.windowTriangles, budget: Quality.budgetOf(L), windowRoom: env.scenery.windowRoom, sceneTriangles: counted.triangles, meshes: counted.meshes, instances: counted.instances, trees: env.scenery.treeCount, houseCap: env.scenery.houseCap(), groundTex: (game.effectLevels || {}).groundTex, buffer: [game.renderer.domElement.width, game.renderer.domElement.height], shadow: game.renderer.shadowMap.enabled ? game.directionalLight.shadow.mapSize.x : 0, samples: game.graphics.sceneTarget ? game.graphics.sceneTarget.samples : null };
+        }, level, countScene.toString());
         await slow(throttle);
         const timing = await time();
         await slow(1);
@@ -7338,7 +7381,7 @@ function worldChecks(report) {
     stopChecks(results, failures);
     const rows = (results['world-window'] || results['world-budget'] || {}).rows || [];
     rows.forEach(r => {
-        Object.entries(LEG_BUDGET).forEach(([key, most]) => { if (!(r[key] <= most)) failures.push(`world at s ${r.s}: ${r[key]} ${key}, over ${most}`); });
+        Object.entries(legBudget(r)).forEach(([key, most]) => { if (!(r[key] <= most)) failures.push(`world at s ${r.s}${r.level === null || r.level === undefined ? '' : ` level ${r.level}`}: ${r[key]} ${key}, over ${most}`); });
         // Content grows: the window keeps WORLD_MESH_MARGIN of the mesh cap free everywhere
         if (r.meshes > LEG_BUDGET.meshes * (1 - WORLD_MESH_MARGIN)) failures.push(`world at s ${r.s}: ${r.meshes} meshes leave ${LEG_BUDGET.meshes - r.meshes} of the cap of ${LEG_BUDGET.meshes} free, want ${LEG_BUDGET.meshes * WORLD_MESH_MARGIN} or more`);
         if (r.tiles > WORLD_RESIDENT_TILES) failures.push(`world at s ${r.s}: ${r.tiles} resident tiles, over ${WORLD_RESIDENT_TILES}`);

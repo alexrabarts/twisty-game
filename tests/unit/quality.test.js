@@ -71,6 +71,13 @@ describe('the levels', () => {
         for (let i = full + 1; i <= TOP; i++) expect(Quality.LEVELS[i]).toMatchObject(before);
     });
 
+    test('a level\'s window: a phone\'s levels keep the base window or less, and the probe\'s budget follows it', () => {
+        // (the levels a phone or a tablet starts at, Quality.START: Low, Medium and High, and Lowest under them)
+        for (const id of ['lowest', 'low', 'medium', 'high']) expect(Quality.LEVELS[Quality.index(id)].window).toBeLessThanOrEqual(436000);
+        expect(Quality.budgetOf({ window: 436000 })).toBe(450000);
+        for (const level of Quality.LEVELS) expect(Quality.budgetOf(level) * Quality.WINDOW_SHARE).toBeGreaterThanOrEqual(level.window);
+    });
+
     test('every start row names a level', () => {
         for (const row of Quality.START) expect(Quality.index(row.level)).toBeGreaterThanOrEqual(0);
     });

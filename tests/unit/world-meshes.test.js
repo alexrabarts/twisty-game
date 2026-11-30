@@ -936,6 +936,27 @@ describe('Scenery', () => {
         expect(scenery.houseCap()).toBe(Scenery.HOUSE_TRIANGLES);
     });
 
+    test('a level\'s window scales the scenery\'s caps, their shares kept, and the room is read against it', () => {
+        const base = Scenery.capsOf();
+        expect(base).toEqual({ window: Scenery.WINDOW_TRIANGLES, scale: 1, triangles: Scenery.TRIANGLE_CAP, houses: Scenery.HOUSE_TRIANGLES, treeRoom: Scenery.TREE_ROOM, houseFloor: Scenery.HOUSE_FLOOR });
+        // (the whole difference goes to the scenery: the rest of the window draws the same at every level)
+        const more = Scenery.capsOf(Scenery.WINDOW_TRIANGLES + 60000);
+        expect(more.triangles).toBe(Scenery.TRIANGLE_CAP + 60000);
+        expect(more.houses / more.triangles).toBeCloseTo(Scenery.HOUSE_TRIANGLES / Scenery.TRIANGLE_CAP, 3);
+        expect(more.treeRoom / more.triangles).toBeCloseTo(Scenery.TREE_ROOM / Scenery.TRIANGLE_CAP, 3);
+        expect(more.houseFloor / more.triangles).toBeCloseTo(Scenery.HOUSE_FLOOR / Scenery.TRIANGLE_CAP, 3);
+        const scenery = new Scenery(ground, data, levelled());
+        scenery.buildTile(tile, forest, [], { x: 100, z: 100 });
+        expect(scenery.setWindow(more.window)).toBe(true);
+        expect(scenery.setWindow(more.window)).toBe(false);
+        expect(scenery.windowTriangles).toBe(more.window);
+        expect(scenery.houseCap()).toBe(more.houses);
+        scenery.setWindowRoom(more.treeRoom + 80000);
+        expect(scenery.houseCap()).toBe(80000);
+        scenery.setWindowRoom(3000);
+        expect(scenery.houseCap()).toBe(more.houseFloor);
+    });
+
     // A camera over the tile looking down on all of it, or away from it
     const cameraOver = (away = false) => {
         const camera = new THREE.PerspectiveCamera(60, 1, 1, 5000);

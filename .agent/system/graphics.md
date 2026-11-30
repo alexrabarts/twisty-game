@@ -99,9 +99,45 @@ The rules (`js/world/scenery.js`, at `Scenery.FADE_S`):
 
 **The fade.** A screen-door dither in the materials the things are drawn with (`Scenery.fadeable`): a fragment whose interleaved gradient noise is under the cut is discarded. No blending, so no sorting and nothing drawn twice in a pixel. A level change draws the two levels in complementary pixels, so the tree is never thinner or doubled. A thing's share is carried in the fourth row of its instance matrix (an affine matrix has 0 there, and the shader sets it back to 0 before it uses the matrix); a tuft's and a house footing's in a vertex attribute, `fadeCut`. Each frame `Scenery.stepFades` writes the shares that move, with no allocation. The sun's shadow fades with the thing (`Scenery.fadeDepth`). The crew's bikes have no switch to fade: they draw their far file only. The player's bike changes from lod0 to lod1 30 m from the camera, which the chase views never reach.
 
-**The cost.** `world-frametime --world tremola --gpu --desk` on the Mac mini (2880 x 1800, the median of five places), before and after in turn, two runs each: 18.4 and 18.6 ms before, 18.6 and 18.4 ms after. `world-budget` holds the Tremola and leg 3 at 436 000 or under, and `world-steps` holds every step under 16 ms: the caps' choice reads and settles `STEP_THINGS` (400) things a step (read whole, it took 47 ms).
+**The cost.** `world-frametime --world tremola --gpu --desk` on the Mac mini (2880 x 1800, the median of five places), before and after in turn, two runs each: 18.4 and 18.6 ms before, 18.6 and 18.4 ms after. `world-budget` held the Tremola and leg 3 at 436 000 or under (now each level's window: "The window of each level"), and `world-steps` holds every step under 16 ms: the caps' choice reads and settles `STEP_THINGS` (400) things a step (read whole, it took 47 ms).
 
 **The levels agree.** `tests/unit/scenery-levels.test.js` holds each lower level to the level above: the trees and the shrub as the world draws them (height within 10%, spread within 20%, base and middle within 2% and 7%, mean colour within 20% and its tint within 0.03), the crew's far bikes against the detail file's lod1 they are made from, and lod1 against lod0 (within 6%, 1%, 15% and 0.06). Drawn in the world's light at the distance each changes (140 m and 420 m), the trees' levels stood within 6% of each other in height and their bases on the same row of pixels. Three far bikes (duke390, panigale_black, z650) are 17 to 21% darker than their lod1 and the z750's lod1 21% darker than its lod0, in `KNOWN`, which may only shrink: `tools/blender/far.py` gives each new corner the occlusion of the nearest old one.
+
+## The window of each level
+
+The window's triangles are a column of the ladder (`Quality.LEVELS` `window`; the owner, 2026-11-30: "the window becomes a measured field of each level"). Before, every device and level kept 436 000 (`Scenery.WINDOW_TRIANGLES`, 3% under the probes' 450 000, chosen 2026-11-15 with no measure behind it).
+
+| Levels | Window | Probe budget (`Quality.budgetOf`) |
+|---|---|---|
+| 0 Lowest, 1 Low, 2 Medium, 3 High | 436 000 | 450 000 |
+| 4 Full, 5 Rich, 6 Ultra | 560 000 | 578 000 |
+
+- **The rule.** What the land, the roads, the far land and the riders draw does not change with the level, so the whole difference goes to the scenery: `Scenery.capsOf(window)` scales `TRIANGLE_CAP`, `HOUSE_TRIANGLES`, `TREE_ROOM` and `HOUSE_FLOOR` by `(TRIANGLE_CAP + window - 436 000) / TRIANGLE_CAP`, each keeping its share of the cap. `Game.applyQuality` gives the level's window to the scenery (`Scenery.setWindow`) and measures the room against it at once (`Game.budgetWindow`). A probe holds a level to `window / 0.97` to the next 1 000 (`Quality.WINDOW_SHARE`): `world-budget --levels <i,j|all>` walks the stage once at each level fixed and checks each row against its own level's budget; without it each row is checked at the level in force. The meshes (800) and the instances (1 400) do not change.
+- **The held shot** keeps the base window's caps (`StopScene.RAISE` and each stop's `raise` cap hold it under 450 000).
+- **A step on a stand.** The view of a stopped bike holds still (`Scenery.holdsStill`): a step down to a smaller window takes nothing out of the view until the bike moves on. The held things may stand over the room by `HOLD_OVER` and by what the window stepped down by while the view held still (`Scenery.holdOver`); before, a room that fell by more than `HOLD_OVER` took held trees in view out.
+- **The phone's levels** (Lowest to High: `Quality.START` starts a phone or a tablet there) keep 436 000. `tests/unit/quality.test.js` holds it.
+- **Full, Rich and Ultra share one window**: the levels over Full differ in their effects only (`tests/unit/effects.test.js`).
+
+Measured with `node tools/terrain-check.mjs world-quality --gpu [--desk | --phone] --at <s> [--window <n>] [--levels <i,j>]` (each level fixed in turn, its window's room measured and the scenery chosen again before it is timed; the median of 40 frames; the window's triangles as `world-budget` counts them) at the densest stations: leg 3 at s 900 (Andermatt: the village and the railway yard; the local rail data present) and the Tremola at s 2 000 (the houses at km 2). `--desk` is 1440 x 900 at a pixel ratio of 2; `--phone` 390 x 844 at 3 with the CPU 4 times slower. On the Mac mini (`heavy -c browser --hosts laptop,mini,mbp`: the runs on the laptop, under a load of 14 to 20, are left out), frame / GPU ms:
+
+| Level (buffer) | Leg 3, 436 000 (two runs) | Leg 3, 600 000 | Tremola, 436 000 (two runs) | Tremola, 600 000 |
+|---|---|---|---|---|
+| 6 Ultra (2880 x 1800) | 20.2 / 15.5, 24.4 / 18.7 | - | 17.5 / 10.2, 19.0 / 14.6 | - |
+| 5 Rich (2880 x 1800) | 23.1 / 18.4 | 20.1 / 15.9 | 15.8 / 11.1, 19.8 / 15.4 | 19.0 / 15.4 |
+| 4 Full (2880 x 1800) | 18.6 / 13.5 | 17.0 / 12.7 | 13.5 / 7.9, 16.6 / 12.6 | 15.2 / 11.7 |
+| 3 High (2160 x 1350) | 13.6 / 8.9 | 11.4 / 7.6 | 10.1 / 4.6, 10.8 / 7.2 | 10.0 / 6.9 |
+| 2 Medium (1800 x 1125) | 7.5 / 4.2 | 7.7 / 4.3 | 7.5 / 3.3, 6.9 / 3.9 | 6.6 / 3.8 |
+| 1 Low (1440 x 900) | 6.1 / 2.9 | 5.0 / 2.8 | 8.9 / 4.3, 4.9 / 2.4 | 4.5 / 2.4 |
+| 0 Lowest (1080 x 675) | 4.5 / 1.7 | 3.6 / 1.7 | 6.2 / 2.9, 3.9 / 1.4 | 3.3 / 1.4 |
+| Window drawn | 417 000 to 422 000 | 535 000 to 539 000 | 424 000 to 437 000 | 454 000 to 487 000 |
+
+The phone page, 436 000 at every level (leg 3; the Tremola), frame / GPU ms: Ultra 18.1 / 7.1, 16.4 / 5.9; Rich 15.7 / 6.7, 12.4 / 6.4; Full 14.5 / 5.5, 10.0 / 4.6; High 8.9 / 3.8, 9.1 / 3.5; Medium 11.3 / 2.5, 7.5 / 2.2; Low 9.4 / 1.9, 8.2 / 1.5; Lowest 6.7 / 1.4, 8.0 / 1.1.
+
+- At 600 000 the scenery draws all it has (900 trees, the villages whole within 300 m): leg 3 drew 535 000 to 539 000, the Tremola 454 000 to 487 000. A window over about 560 000 is not used on these legs.
+- The window's cost is inside the runs' drift on the mini: 120 000 more triangles drawn moved Full by -1.6 to +1.7 ms between runs whose own frames at one window differed by up to 4 ms. Full holds under the step down (20.8 ms) at every run and window. Rich and Ultra are over it at 436 000 already on leg 3 (the effects and the pixels); Auto steps them down to Full there, whatever their window.
+- The phone's frame is the CPU's (the throttle): its draw calls, not its triangles. Every level is under the budget at 436 000.
+
+`world-pops --stand` steps the ladder through every window on each stand (see "The window's scenery comes and goes without a pop").
 
 ## Houses in a village
 
