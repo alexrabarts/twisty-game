@@ -38,6 +38,12 @@ class StopArea {
     // The skirt from the area's outer edge goes this far under the surface: down to the land where the land falls away
     // past the outline (a lookout's view, a car park on a bank), buried in it elsewhere
     static get SKIRT_M() { return 3.5; }
+    // A piece of the outline is the area's outer edge where this far past it is not paved
+    static get SKIRT_OUT_M() { return 0.3; }
+    // How far the surface stands proud of its ease (over the ride's junction paving there), and over what run it comes
+    // up from the carriageway's edge and down again past the ease
+    static get RISE_M() { return 0.12; }
+    static get RISE_RUN_M() { return 2; }
     // The land's nodes inside the outline lie this far under the surface, and so do those PAD_M round it
     static get LAND_UNDER_M() { return 0.25; }
     static get PAD_M() { return 4; }
@@ -203,18 +209,23 @@ class StopArea {
     // The surface at (x, z): the plane, eased to the height of each carriageway edge near it
     heightAt(x, z) {
         const plane = this.planeY(x, z);
-        let sum = 0, weight = 0;
+        let sum = 0, weight = 0, rise = 0;
+        const smooth = u => { const t = Math.max(0, Math.min(1, u)); return t * t * (3 - 2 * t); };
         for (const strand of this.strands) {
             const n = StopArea.nearest(strand, x, z);
             if (!n) continue;
             // (from the outer edge of a pull-in's pad where the ride has one: the pad is drawn at the road's height)
-            const u = Math.max(0, Math.min(1, (n.d - n.pad) / this.blendM));
-            const w = 1 - u * u * (3 - 2 * u);
+            const out = n.d - n.pad;
+            const w = 1 - smooth(out / this.blendM);
+            // (over the ease the area stands RISE_M proud of it, up from the carriageway's edge over RISE_RUN_M and down
+            // again past the ease: the ride's junction paving toward a side road beside the stop runs from the edge to that
+            // road's height, up to 8 cm over the ease, and drawn under it, it showed through as a dark line by the mouth)
+            rise = Math.max(rise, StopArea.RISE_M * smooth(out / StopArea.RISE_RUN_M) * (1 - smooth((out - this.blendM) / StopArea.RISE_RUN_M)));
             if (w <= 0) continue;
             sum += w * (n.y - plane);
             weight += w;
         }
-        return plane + (weight > 1 ? sum / weight : sum);
+        return plane + (weight > 1 ? sum / weight : sum) + rise;
     }
 
     // Whether (x, z) is on the area (within `more` of its outline), and not on the ride's carriageway
@@ -307,14 +318,21 @@ class StopArea {
             split([c[0], c[1], c[2]], 0);
             split([c[0], c[2], c[3]], 0);
         }
-        // The skirt, square under each piece of the outline off the carriageway
-        const skirt = 0.62;
+        // The skirt, square under each piece of the outline that is the area's outer edge: off the carriageway, and with
+        // no paving of the area past it (its mouth laps over the outline, and a skirt there stood up through the mouth's
+        // surface where the surface bends between two corners, a dark line on the paving by the opening)
+        const skirt = 0.62, edge = (x, z, ox, oz) => !this.paved(x + ox * StopArea.SKIRT_OUT_M, z + oz * StopArea.SKIRT_OUT_M) && this.roadOut(x + ox * StopArea.SKIRT_OUT_M, z + oz * StopArea.SKIRT_OUT_M) >= 0;
         for (let i = 0; i < ring.length; i++) {
             const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
             const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / cell));
+            const len = Math.hypot(bx - ax, bz - az) || 1;
+            // (out of the outline: whichever side of the piece is not inside it)
+            let ox = (bz - az) / len, oz = -(bx - ax) / len;
+            if (StopArea.inside(ring, (ax + bx) / 2 + ox * 0.05, (az + bz) / 2 + oz * 0.05)) { ox = -ox; oz = -oz; }
             for (let k = 0; k < steps; k++) {
                 const p = corner(ax + (bx - ax) * k / steps, az + (bz - az) * k / steps), q = corner(ax + (bx - ax) * (k + 1) / steps, az + (bz - az) * (k + 1) / steps);
                 if (p.d < 0.5 || q.d < 0.5) continue;
+                if (!edge((p.x + q.x) / 2, (p.z + q.z) / 2, ox, oz)) continue;
                 const pt = this.heightAt(p.x, p.z) + up, qt = this.heightAt(q.x, q.z) + up;
                 const pb = pt - up - StopArea.SKIRT_M, qb = qt - up - StopArea.SKIRT_M;
                 // (both windings: the outline's own order is not known to run either way)
