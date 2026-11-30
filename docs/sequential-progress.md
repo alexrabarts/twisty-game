@@ -1707,3 +1707,9 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - End: where the next leg rides on along the same ride (one folder, one way), `LegStart.endPlan` parks the player in the stop's slot with the straightest way out onto the next leg's lane, held in the row of bays (`EndShot.bays` `must`); the crew take the rest of the row. The start reads the same slot by the same rule. All four bay-start legs with a leg before them now start 0.00 m from where it parks the player (susten-gadmen and guttannen-grimsel were 11 and 13 m off). Times against the old start are unchanged on every leg (none moves 0.5 s against its board): gotthard-north -0.02 s, lookout-andermatt +0.78 s, andermatt-goeschenen +5.73 s, susten-gadmen -6.07 s, guttannen-grimsel -2.25 s.
 - Bank: the vertical skirt (asphalt, darker) is a bank 1.5 to 1 out and down from the outer edge, in the apron's land material and the land's colour.
 - Checks: `world-leg-start`, `world-stop-scene`, `world-end-shot`, `world-stops`, `world-places-clean` (counts unchanged), `world-places`, `world-ground-drawn`, `world-road-signs`, `world-fairness`, `world-watertight`, `world-road-cover`, `world-meets` pass; `world-stop-shots` passes at the Susten pass and Guttannen.
+
+## A stop area from far off, and the end's close-up of the group
+
+- The asks (2026-11-30): a stop area's bank in the far views; `world-stop-shots`' close-up of the group frames the player again.
+- Far: the area and its bank are one mesh each with no level of detail, drawn at every distance; pictures of the lookout's area from 300 m, 800 m and 2 km show it on the coarser land with no gap or float. No code change.
+- `world-stop-shots`: the over view and the group close-up look at the middle of the bays the riders parked in (the player parks in the bay the next leg rides out of, which may lie at an end of the row). Passes at the Susten pass and Guttannen with the player in the close-up.

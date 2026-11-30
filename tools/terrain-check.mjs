@@ -6805,13 +6805,18 @@ WORLD['world-stop-shots'] = async (page) => {
         const debug = { position: [v.position.x, v.position.y, v.position.z], group: [v.group.position.x, v.group.position.y, v.group.position.z], parent: v.group.parent && v.group.parent.type, slot0: scene.riders[0].slot, groundAt: ground(v.position.x, v.position.z) };
         return { debug, riders, cameraOverGroundM: Math.round((cam.y - ground(cam.x, cam.z)) * 100) / 100, card: !!document.querySelector('#finishBanner.stop-card'), bars: [...document.querySelectorAll('.stop-bar')].map(b => b.getBoundingClientRect().height), puffs: scene.puffs.length, kind: scene.stop.kind };
     });
-    // and the stop from over it (25 m up and back from the bikes toward the road), and the group close (6 m up, 12 back)
+    // and the stop from over it (25 m up and back from the bikes toward the road), and the group close (6 m up, 12 back),
+    // each round the middle of the bays the riders parked in
     for (const [name, up, back] of [['over', 25, 25], ['group', 6, 12]]) {
         await page.evaluate((up, back) => {
             const scene = game.stopScene, f = StopScene.frame(scene.stop), env = game.environment;
-            const y = env.ground.groundY(f.ox, f.oz, null);
-            game.camera.position.set(f.ox - back * f.outX, y + up, f.oz - back * f.outZ);
-            game.camera.lookAt(f.ox, y + 1, f.oz);
+            // (round the bays the riders parked in, the player's among them: the end parks the player in the bay the next
+            // leg rides out of, LegStart.endPlan, which may lie at an end of the row)
+            const bays = scene.riders.map(r => r.slot).filter(Boolean);
+            const ox = bays.length ? bays.reduce((a, b) => a + b.x, 0) / bays.length : f.ox, oz = bays.length ? bays.reduce((a, b) => a + b.z, 0) / bays.length : f.oz;
+            const y = env.ground.groundY(ox, oz, null);
+            game.camera.position.set(ox - back * f.outX, y + up, oz - back * f.outZ);
+            game.camera.lookAt(ox, y + 1, oz);
             game.graphics.render(game.scene, game.camera);
         }, up, back);
         const file = join(out, `${tag}-stop-${name}.png`);
