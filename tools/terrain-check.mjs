@@ -2506,8 +2506,9 @@ const WORLD = {
             const ride = await page.evaluate(async (placeSource, pilotSource, roomSource, mode, cruise, from, to) => {
                 const placeAt = new Function('game', `return (${placeSource})`)(game);
                 const room = new Function(`return (${roomSource})`)();
-                const parts = { RoadMesh, WorldRoute }, near = {}, corner = new THREE.Vector3();
                 const env = game.environment;
+                // (tubeRoom reads the tube's profile from the environment and its room from StructureStyles)
+                const parts = { RoadMesh, WorldRoute, StructureStyles, environment: env }, near = {}, corner = new THREE.Vector3();
                 const v = game.vehicle;
                 const route = env.route;
                 const cam = game.camera;
