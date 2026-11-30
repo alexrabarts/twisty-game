@@ -187,6 +187,8 @@ class WorldAccess {
 }
 
 class AccessWorld {
+    // A bank's colour, linear: sRGB (0.42, 0.38, 0.22)
+    static get BANK_LINEAR() { return [0.42, 0.38, 0.22].map(v => Math.pow(v, 2.2)); }
     // Ribbons are drawn whole for every path with a point within DRAW_M of the bike, made again once it has moved
     // REBUILD_M; rows every ROW_M or at a turn of ROW_TURN radians
     static get DRAW_M() { return 320; }
@@ -312,7 +314,8 @@ class AccessWorld {
         const count = banks.reduce((n, b) => n + b.length, 0);
         if (!count) return null;
         const positions = new Float32Array(count), colours = new Float32Array(count);
-        const c = RoadMesh.APRON_LINEAR;
+        // (dry grass over earth, nearer the alpine land's tone than the road works' green apron)
+        const c = AccessWorld.BANK_LINEAR;
         let at = 0;
         for (const b of banks) { positions.set(b, at); at += b.length; }
         // (each triangle wound to face up and out, so its normal is lit as the land beside it: wound as the rows ran,
