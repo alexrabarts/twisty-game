@@ -422,8 +422,9 @@ export function createBencher({ edges, demAt, coverAt = () => 0, pads = [], hous
 
   // Height and zone at a node of the grid that no road claims, by distance from the roads, the houses' pads cut into it.
   // A pad's bank rises at HOUSE_BANK to the land of every node beside it that keeps its height (a road's earthwork, a
-  // stop's ground, a node no pad cuts): cut to the pad's level next to such a node, a drawn triangle stood up to 1:0.6,
-  // a stretched face of land 13 to 30 m from the ride (world-spikes `setback`, three at the Susten and Haslital legs)
+  // stop's ground, a node no pad cuts), so no drawn triangle there is steeper than the bank: cut to the pad's level next
+  // to such a node, a triangle stood up to 1:0.6, a stretched face of land 13 to 30 m from the ride (world-spikes
+  // `setback`, three at the Susten and Haslital legs)
   function ground(x, z) {
     const g = roadGround(x, z);
     if (!houseCuts.length || g.zone !== ZONE.terrain || Number.isNaN(g.y)) return g;
@@ -439,7 +440,9 @@ export function createBencher({ edges, demAt, coverAt = () => 0, pads = [], hous
           const n = roadGround(nx, nz);
           if (n.zone !== ZONE.terrain || !(houseCut(nx, nz) < n.y)) fixed = n.y;
         }
-        if (Number.isFinite(fixed)) y = Math.max(y, fixed - Math.hypot(a, b) * CELL_M * HOUSE_BANK);
+        // (each node beside it at HOUSE_BANK of a diagonal's run less: rises of 1:1 along both of a triangle's sides
+        // made a face of 1:0.65 across it, Tremola s 2 666)
+        if (Number.isFinite(fixed)) y = Math.max(y, fixed - CELL_M * HOUSE_BANK);
       }
     }
     return y < g.y ? { y, zone: g.zone } : g;

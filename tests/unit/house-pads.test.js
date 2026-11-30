@@ -105,7 +105,7 @@ describe('a pad keeps off a road\'s earthwork, and a deep cut leaves the house o
     // Where a pad reaches a node that keeps its height (the road's earthwork here, up the slope from a house under the
     // road), its bank rises to that node's land at 1:1: cut to the pad's level next to it, a drawn triangle stood
     // steeper (world-spikes `setback`)
-    test('the bank rises at 1:1 to a node that keeps its height, never steeper', () => {
+    test('the bank rises to a node that keeps its height no steeper than 1:1 across any drawn triangle', () => {
         const house = { x: 300, z: -40, w: 9, d: 14, heading: 0, kind: 1 };
         const { edges, demAt } = world(0.6);
         const plain = createBencher({ edges, demAt });
@@ -119,7 +119,7 @@ describe('a pad keeps off a road\'s earthwork, and a deep cut leaves the house o
                 for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
                     const other = nodeOf(padded, gi + a, gj + b);
                     if (other === nodeOf(plain, gi + a, gj + b)) pairs++;
-                    expect(other - y).toBeLessThanOrEqual(Math.hypot(a, b) * CELL_M + 1e-3);
+                    expect(other - y).toBeLessThanOrEqual(CELL_M + 1e-3);
                 }
             }
         }
