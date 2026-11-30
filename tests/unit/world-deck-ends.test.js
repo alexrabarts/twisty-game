@@ -19,10 +19,11 @@ const { THREE, WorldEnvironment } = game;
 // Rows of a low ride deck with no wall under their edge, as measured when the check came (2026-11-28): may only shrink.
 // Most are rows where the land under the deck's edge is low but the land under the girder's web is 5 m or more down, or
 // where only one of a segment's rows is low (RoadMesh.lowDeck walls a segment low at both its rows)
+// (and down to what was left on 2026-11-30, once a low deck's slot is walled to where the land closes it)
 const OPEN_KNOWN = {
-    'gotthard-north': 37, 'lookout-andermatt': 35, tremola: 16, 'airolo-lookout': 53,
-    'andermatt-goeschenen': 50, 'goeschenen-susten': 50, 'susten-gadmen': 50,
-    'gadmen-innertkirchen': 59, 'innertkirchen-guttannen': 59, 'guttannen-grimsel': 59
+    'gotthard-north': 31, 'lookout-andermatt': 28, tremola: 13, 'airolo-lookout': 35,
+    'andermatt-goeschenen': 25, 'goeschenen-susten': 25, 'susten-gadmen': 25,
+    'gadmen-innertkirchen': 38, 'innertkirchen-guttannen': 38, 'guttannen-grimsel': 38
 };
 
 const KNOWN = {

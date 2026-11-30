@@ -1755,3 +1755,7 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - Against the run without rail: trees 449 -> 234 at s 1 000, 546 -> 300 at s 5 500, 720 -> 534 at s 6 000, within 12% elsewhere; houses 67 000 -> 57 000 at s 500 and 41 600 -> 29 000 at s 1 500. The held shot past the finish (s 6 500) 461 000 -> 479 000. Meshes +1 to +5. Not yet at the target (trees and houses within a few percent, s 6 500 at or under 461 000).
 - `world-quality --measure --at 900` (leg 3, Andermatt, ultra): full frame 5.0 -> 5.8 ms, GPU 2.43 -> 3.1 ms, calls 631 -> 642.
 - The critics' round-2 list: crossing panels in the road, framed windows and deeper eaves on the station building, lit canopy and gallery soffits, wires about a pixel wide at any distance, a stone-textured ballast top.
+
+## A low deck's slot is walled to where the land closes it (2026-11-30)
+- `RoadMesh.lowDeck` walled a segment under a low deck's edge only where the land stood between 0.3 m and 5 m under the underside at both its rows; where the land rose to the underside at one row the segment stayed open, a hole up to 0.7 m high under the edge. It is now walled from its low row to the closed row, the face going down into the land; only segments low at both rows count as boxed (no pier).
+- world-deck-ends: open rows 37 to 31 on gotthard-north, 53 to 35 on airolo-lookout, 50 to 25 on the Susten legs, 59 to 38 on the Haslital legs (table brought down); world-meets, world-structures, world-spikes, world-side-roads and world-road-cover read as on the branch before.
