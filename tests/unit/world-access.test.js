@@ -196,6 +196,7 @@ describe.each(Object.entries(FOLDERS))('the ways to the buildings of %s', (base,
 
     test('the land meets each path: none over it, and each side closed down to it', () => {
         const over = [], gap = [];
+        // (over: land over the ribbon as drawn, LIFT_M over the bed)
         const m = WorldData.TILE_M;
         const land = (x, z) => { const key = `${Math.floor(x / m)},${Math.floor(z / m)}`; const tile = env.data.tile(key); return tile ? TerrainMesh.heightAt(tile, x, z, env.cutsOf(key)) : null; };
         for (const p of env.access.access.paths) {
@@ -206,7 +207,7 @@ describe.each(Object.entries(FOLDERS))('the ways to the buildings of %s', (base,
                     if (fixedNear(env, pt.x + pt.lx * u, pt.z + pt.lz * u)) continue;
                     const y = land(pt.x + pt.lx * u, pt.z + pt.lz * u);
                     if (y === null) continue;
-                    if (!o && y > pt.y) { over.push(`${p.id}@${Math.round(pt.s)}`); o = true; }
+                    if (!o && y > pt.y + WorldAccess.LIFT_M) { over.push(`${p.id}@${Math.round(pt.s)}`); o = true; }
                 }
             }
         }

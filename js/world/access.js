@@ -13,7 +13,10 @@ class WorldAccess {
     // verge's edge (deeper and it is raised to it)
     static get UNDER_M() { return 0.12; }
     // How much the cut over a node may rise for each metre it lies past a way's carriageway
-    static get RISE() { return 0.15; }
+    static get RISE() { return 0.05; }
+    // Points of one way this far along it from its point nearest a node are another leg of it (a zigzag's)
+    static get LEG_M() { return 25; }
+    static get RISE_ALONG() { return 0.22; }
     static get FILL_M() { return 0.3; }
     // The ribbon is drawn this much over the bed (over a road's LIFT_M, so on a road's verge the path's mouth wins)
     static get LIFT_M() { return 0.03; }
@@ -160,8 +163,16 @@ class WorldAccess {
                 // (filled to the nearest way's bed; cut to the lowest of every way's bed less UNDER_M, plus RISE for
                 // each metre the node lies past that way's carriageway: a zigzag's upper leg does not lift the land
                 // over its lower one)
+                // (along one way, its points within LEG_M of the one nearest the node rise RISE_ALONG for each metre
+                // past its carriageway: a climbing way is lower behind by its grade, and read with RISE those points
+                // left it a metre over the land; a zigzag's other leg, further along, keeps RISE)
                 let cut = Infinity;
-                for (const h of hits) cut = Math.min(cut, h.y - WorldAccess.UNDER_M + WorldAccess.RISE * Math.max(0, h.d - h.p.half - WorldAccess.CUT_PAST_M));
+                const at = q => q.p.s[q.i] + (q.p.s[q.i + 1] - q.p.s[q.i]) * q.t;
+                for (const h of hits) {
+                    const near = hits.find(o => o.p === h.p);
+                    const rise = h !== near && Math.abs(at(h) - at(near)) <= WorldAccess.LEG_M ? WorldAccess.RISE_ALONG : WorldAccess.RISE;
+                    cut = Math.min(cut, h.y - WorldAccess.UNDER_M + rise * Math.max(0, h.d - h.p.half - WorldAccess.CUT_PAST_M));
+                }
                 const held = Math.min(cut, Math.max(hits[0].y - WorldAccess.FILL_M, heights[k]));
                 if (held !== heights[k]) { heights[k] = held; moved++; }
             }
@@ -294,6 +305,15 @@ class AccessWorld {
         const c = RoadMesh.APRON_LINEAR;
         let at = 0;
         for (const b of banks) { positions.set(b, at); at += b.length; }
+        // (each triangle wound to face up and out, so its normal is lit as the land beside it: wound as the rows ran,
+        // one side's banks faced down and were drawn black)
+        for (let k = 0; k < count; k += 9) {
+            const ax = positions[k + 3] - positions[k], ay = positions[k + 4] - positions[k + 1], az = positions[k + 5] - positions[k + 2];
+            const bx = positions[k + 6] - positions[k], by = positions[k + 7] - positions[k + 1], bz = positions[k + 8] - positions[k + 2];
+            const ny = az * bx - ax * bz;
+            const flat = Math.abs(ny) < 1e-6 * (Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz) + 1e-9);
+            if (!flat && ny < 0) for (let q = 0; q < 3; q++) { const t = positions[k + 3 + q]; positions[k + 3 + q] = positions[k + 6 + q]; positions[k + 6 + q] = t; }
+        }
         for (let k = 0; k < count; k += 3) colours.set(c, k);
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
