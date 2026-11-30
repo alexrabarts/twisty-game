@@ -5573,6 +5573,8 @@ class Vehicle {
     // Tunnel and gallery benches are left as they are.
     worldSurface(zone, loc) {
         if (zone.kind === 'road' && zone.start === 0) return zone;
+        // (a town's paving and sidewalks: the road's own grip, TownGround)
+        if (zone.paved) return zone;
         const ground = this.environment.ground;
         if (typeof ground.halfRoad !== 'function' || typeof ground.position !== 'function' || typeof RoadSurface === 'undefined') return zone;
         const route = this.environment.route;

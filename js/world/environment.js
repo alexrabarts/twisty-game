@@ -210,6 +210,10 @@ class WorldEnvironment {
         this.ground.wallStoned = (index, sign) => this.wallStoned(index, sign);
         // and the parapet where it is drawn, along the whole wall and on past its end (parapetAt)
         this.ground.parapetAt = (index, sign, t) => this.parapetAt(index, sign, t);
+        // The towns' ground (TownGround): the paving of each place by its buildings' density, and the ride's sidewalks,
+        // which the physics stands on and rides as a road
+        this.town = typeof TownGround !== 'undefined' ? new TownGround(this) : null;
+        this.ground.town = this.town;
         // Every road's carriageway, which no structure of another road may stand in (RoadMesh's builders ask it)
         this.carriageways = new Carriageways(this.route, data);
         // The dams (js/world/dams.js): each a model from its own data, its land cut under it (pitsNear) and its top
@@ -252,6 +256,7 @@ class WorldEnvironment {
         this.sideGroup = new THREE.Group();
         this.sceneryGroup = new THREE.Group();
         this.group.add(this.tileGroup, this.roadGroup, this.sideGroup, this.sceneryGroup);
+        if (this.town && this.town.group) this.group.add(this.town.group);
         scene.add(this.group);
 
         this.tileMeshes = new Map();
@@ -948,6 +953,8 @@ class WorldEnvironment {
             }
         }
         this.styles = styles;
+        // (no edge line on a side of the ride with a sidewalk: TownGround.restyle)
+        if (this.town) this.town.restyle(styles);
         return styles;
     }
 
@@ -3282,7 +3289,7 @@ class WorldEnvironment {
             if (edge.onRide || this.data.chunkOf(edge.first) !== k) continue;
             const samples = this.graph.samples(edge.id);
             if (!samples) continue;
-            let plain = WorldEnvironment.unwrap(Array.from(samples.x, (_, i) => ({ x: samples.x[i], y: samples.y[i], z: samples.z[i], heading: samples.heading[i], width: samples.width[i], bits: samples.flags[i], cls: edge.cls, i })));
+            let plain = WorldEnvironment.unwrap(Array.from(samples.x, (_, i) => ({ x: samples.x[i], y: samples.y[i], z: samples.z[i], heading: samples.heading[i], width: samples.width[i], bits: samples.flags[i] | (this.town ? this.town.laneBits(samples.x[i], samples.z[i], edge.cls) : 0), cls: edge.cls, i })));
             if (plain.length < 2) continue;
             plain = this.sideMouths(edge, plain);
             const { rows, s0 } = this.fromRideEnd(edge, plain);
@@ -3729,6 +3736,7 @@ class WorldEnvironment {
         const square = Scenery.snapped(position), key = `${square.x},${square.z}`;
         if (this.scenery.capsDirty || key !== this.scenery.capsCell) this.streamer.enqueue('caps:window', 0, () => this.scenery.rankCapsSteps(position, false));
         this.streamer.pump(budgetMs);
+        if (this.town) this.town.update(position);
         this.scenery.rankStones(position);
         this.scenery.rankTrees(position);
         if (state) this.guide.update(state);

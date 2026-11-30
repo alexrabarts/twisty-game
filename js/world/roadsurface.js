@@ -215,7 +215,8 @@ class RoadSurface {
         const out = rows.map(row => {
             const width = RoadSurface.realWidth(cls ?? row.cls);
             const painted = (row.bits & 8) === 0;
-            const edge = painted && width >= m.edge.minWidthM ? E.solid : E.none;
+            // (a side road in a village street or a core has no edge lines: TownGround.BIT)
+            const edge = painted && !(row.bits & 16) && width >= m.edge.minWidthM ? E.solid : E.none;
             return { centre: painted && width >= m.centre.minWidthM ? C.broken : C.none, left: edge, right: edge };
         });
         if (n < 2) return out;
@@ -556,8 +557,10 @@ class RoadSurface {
             land(shader, renderer);
             Object.assign(shader.uniforms, uniforms, TubeShade.uniforms);
             RoadSurface.shader(shader);
+            // (the towns' paving on the verge: TownGround)
+            if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => 'world-road-near-7';
+        material.customProgramCacheKey = () => `world-road-near-7${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         return material;

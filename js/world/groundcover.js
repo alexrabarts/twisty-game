@@ -338,6 +338,8 @@ if (coverNear > 0.0) {
     },
 
     site(env, x, z, radius, out) {
+        // (none on a town's paving: TownGround)
+        if (env.town && env.town.pavedShare(x, z) > 0.3) return null;
         const m = WorldData.TILE_M, n = WorldData.TILE_N, cell = WorldData.CELL_M;
         const tx = Math.floor(x / m), tz = Math.floor(z / m), key = `${tx},${tz}`;
         const held = env.tileMeshes.get(key);

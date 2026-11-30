@@ -242,6 +242,11 @@ class WorldGround extends Ground {
         const at = this.position(loc);
         const side = this.sideRoadY(at.x, at.z);
         if (side !== null) return side + lift;
+        // (a town's sidewalk beside the ride: its kerb's step at the carriageway's edge, its top out to its width)
+        if (this.town) {
+            const walk = this.town.sidewalkY(loc, half, reach);
+            if (walk !== null) return walk + lift;
+        }
         // (a way to a building is ridden on its bed as a side road is, over the ride's earthwork too: WorldAccess)
         const way = this.access ? this.access.bedAt(at.x, at.z) : null;
         if (way !== null) return way + lift;
@@ -430,6 +435,8 @@ class WorldGround extends Ground {
         const reach = Math.abs(loc.lateral);
         const at = this.position(loc);
         if (reach <= halfRoad) return { kind: 'road', side: this.roadSide, sign, start: 0 };
+        // A town's sidewalk is ridden as a road (TownGround)
+        if (this.town && this.town.sidewalkY(loc, halfRoad, reach) !== null) return { kind: 'road', side: this.roadSide, sign, start: halfRoad, paved: true };
         const point = this.route.points[Math.max(0, Math.min(this.route.points.length - 1, loc.index))];
         const works = reach <= halfRoad + WorldGround.WORKS_REACH_M;
         if (works && this.roofedAt(loc)) {
@@ -477,6 +484,8 @@ class WorldGround extends Ground {
             return reach > parapet ? { kind: 'wall', side: this.wallSide, sign, start: parapet, parapet: true, line: true, height: RoadMesh.PARAPET_H_M } : { kind: 'shoulder', side: this.benchSide, sign, start: halfRoad };
         }
         const kind = this.kindAt(at.x, at.z);
+        // A town's paving is ridden as a road where the land would be (TownGround.paved)
+        if ((kind === 'runoff' || kind === 'shoulder') && this.town && this.town.paved(at.x, at.z)) return { kind: 'road', side: this.roadSide, sign, start: reach, paved: true };
         // Where the zone began: step back toward the road while the kind holds
         let start = reach;
         const probe = {};

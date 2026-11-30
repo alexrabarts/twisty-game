@@ -1206,6 +1206,8 @@ void main() {`)
                 if (Scenery.hash(ix, iz, 1) >= chance) continue;
                 const x = tile.tx * WorldData.TILE_M + (ci + Scenery.hash(ix, iz, 2)) * cell;
                 const z = tile.tz * WorldData.TILE_M + (cj + Scenery.hash(ix, iz, 3)) * cell;
+                // (no tree or bush on a town's paving: TownGround)
+                if (this.ground.town && this.ground.town.pavedShare(x, z) > 0) continue;
                 const y = this.ground.tileHeight(x, z);
                 if (y === null || y > 2300) continue;
                 const roll = Scenery.hash(ix, iz, 4);
