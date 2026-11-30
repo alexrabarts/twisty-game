@@ -346,10 +346,9 @@ describe('the railways in the mini fixture world', () => {
         expect(env.rail.triangles).toBeGreaterThanOrEqual(built.triangles);
         const counted = env.counts().triangles;
         expect(counted).toBeGreaterThan(0);
-        // the railway pays from the land's outer ring, never from the trees and the houses (RailWorld.payLand)
-        const ring = env.streamer.tileLodM;
-        const want = Math.min(game.RailWorld.LAND_CUT_MAX_M, Math.ceil((env.rail.meshTriangles + game.RailWorld.TRAIN_ALLOWANCE) / game.RailWorld.LAND_STEP_TRIANGLES) * game.RailWorld.LAND_STEP_M);
-        expect(ring).toEqual([WorldStreamerOf(game).TILE_LOD_M[0], Math.max(WorldStreamerOf(game).TILE_LOD_M[0] + game.RailWorld.LAND_RING_MIN_M, WorldStreamerOf(game).TILE_LOD_M[1] - want)]);
+        // the railway pays from the land's outer ring, never from the trees and the houses (RailWorld.payLand: owed its
+        // mesh, its trains and its work on the land; the rule on every row of a ride is world-rail-window.test.js)
+        expect(env.rail.landOwed).toBeGreaterThanOrEqual(env.rail.meshTriangles);
         expect(plain.streamer.tileLodM).toBeNull();
     });
 
