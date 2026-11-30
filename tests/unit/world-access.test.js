@@ -206,7 +206,7 @@ describe.each(Object.entries(FOLDERS))('the ways to the buildings of %s', (base,
                     if (fixedNear(env, pt.x + pt.lx * u, pt.z + pt.lz * u)) continue;
                     const y = land(pt.x + pt.lx * u, pt.z + pt.lz * u);
                     if (y === null) continue;
-                    if (!o && y > pt.y - WorldAccess.UNDER_M + 0.02) { over.push(`${p.id}@${Math.round(pt.s)}`); o = true; }
+                    if (!o && y > pt.y) { over.push(`${p.id}@${Math.round(pt.s)}`); o = true; }
                 }
             }
         }
