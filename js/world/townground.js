@@ -639,8 +639,11 @@ class TownGround {
         float block = floor(u);
         float joint = 1.0 - smoothstep(0.006, 0.02, min(fract(u), 1.0 - fract(u)));
         diffuseColor.rgb *= (0.9 + 0.2 * landHash(vec2(block, 3.0))) * (0.92 + 0.16 * grain) * (1.0 - 0.45 * joint * near);
+        // (the face a shade under the top: the arris between them reads as the kerb's height)
+        if (vTownMark.x > 1.5) diffuseColor.rgb *= 0.72;
     } else {
-        diffuseColor.rgb *= 0.9 + 0.2 * grain;
+        float patchy = landNoise(vLandPos.xz * 0.45) * 0.5 + landNoise(vLandPos.xz * 0.12) * 0.5;
+        diffuseColor.rgb *= (0.9 + 0.2 * grain) * (0.84 + 0.32 * patchy);
     }
 }
 #include <emissivemap_fragment>`);
@@ -682,28 +685,41 @@ vec4 townAt(vec2 p) {
 // (px: the metres a pixel spans there, fwidth of the position read where the control flow is uniform: the joints and
 // grain fade out before they would shimmer, as the land's detail does)
 vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
-    float near = (1.0 - smoothstep(30.0, 140.0, dist)) * (1.0 - smoothstep(0.015, 0.05, px));
+    // Three scales, each faded by the pixel's footprint before it would shimmer: the joints (while a sett spans three
+    // pixels or more), a mottle of the setts' and the grain's own tones at 0.3 to 1 m (to 30 cm a pixel), and patches
+    // of wear, stain and repair at 2 to 20 m, which every distance keeps, so no stretch reads as one flat slab
+    float fine = 1.0 - smoothstep(0.02, 0.06, px);
+    float mid = 1.0 - smoothstep(0.08, 0.3, px);
     // Along the nearest street (its heading doubled in t.zw, so it blends between texels)
     float a = 0.5 * atan(t.w * 2.0 - 1.0, t.z * 2.0 - 1.0);
     vec2 d = vec2(sin(a), cos(a));
     vec2 q = vec2(dot(p, d), dot(p, vec2(d.y, -d.x)));
     float wA = clamp(1.0 - t.y * 2.0, 0.0, 1.0), wG = clamp(t.y * 2.0 - 1.0, 0.0, 1.0), wS = 1.0 - wA - wG;
-    // Setts: granite blocks 0.12 by 0.16 m in rows across the street, each row offset, each block its own tone
-    float row = floor(q.y / 0.12);
+    float patchy = landNoise(p * 0.45) * 0.45 + landNoise(p * 0.12) * 0.35 + landNoise(p * 0.05) * 0.2;
+    float macro = 0.78 + 0.44 * patchy;
+    float mottle = landNoise(p * 1.9) * 0.6 + landNoise(p * 4.3) * 0.4;
+    // Setts: granite blocks 0.12 by 0.16 m in segmental arcs across the street (rows bowed 0.25 m over 1.6 m), each
+    // block its own tone, dark joints
+    float bow = fract(q.x / 1.6) - 0.5;
+    float y = q.y + 1.0 * bow * bow;
+    float row = floor(y / 0.12);
     float u = q.x / 0.16 + landHash(vec2(row, 1.0));
     vec2 cell = vec2(floor(u), row);
-    vec2 fr = vec2(fract(u) * 0.16, fract(q.y / 0.12) * 0.12);
+    vec2 fr = vec2(fract(u) * 0.16, fract(y / 0.12) * 0.12);
     float joint = 1.0 - smoothstep(0.006, 0.016, min(min(fr.x, 0.16 - fr.x), min(fr.y, 0.12 - fr.y)));
-    float tone = 0.82 + 0.36 * landHash(cell);
-    float stain = landNoise(p * 0.35) * 0.6 + landNoise(p * 0.08) * 0.4;
-    vec3 setts = ${lin(C.setts)} * mix(1.0, tone * mix(1.0, 0.55, joint), near) * (0.85 + 0.3 * stain);
-    // Asphalt or concrete: a fine grain, slab joints every 3 m on concrete where the stain is light
+    float tone = 0.8 + 0.4 * landHash(cell);
+    vec3 setts = ${lin(C.setts)} * mix(1.0, tone * mix(1.0, 0.5, joint), fine) * mix(1.0, 0.86 + 0.28 * mottle, mid) * macro;
+    // (the arcs' fan reads on as a faint banding where the joints have gone)
+    setts *= 1.0 - 0.06 * (1.0 - fine) * mid * smoothstep(0.35, 0.5, abs(bow));
+    // Asphalt or concrete: grain, repair patches of 1.5 to 4 m a shade darker, slab joints every 3 m on concrete
     float grain = landNoise(p * 9.0) * 0.5 + landNoise(p * 31.0) * 0.5;
+    vec2 pc = floor(q / 3.0);
+    float repair = step(0.82, landHash(pc + 7.0)) * step(abs(fract(q.x / 3.0) - 0.5), 0.3) * step(abs(fract(q.y / 3.0) - 0.5), 0.35);
     float slab = (1.0 - smoothstep(0.01, 0.03, min(abs(fract(q.x / 3.0) - 0.5), abs(fract(q.y / 3.0) - 0.5)) * 3.0 - 1.45)) * step(0.55, landNoise(p * 0.02));
-    vec3 asphalt = ${lin(C.asphalt)} * (0.88 + 0.24 * mix(0.5, grain, near)) * (0.9 + 0.2 * stain) * (1.0 - 0.25 * slab * near);
-    // Gravel: speckled stones
+    vec3 asphalt = ${lin(C.asphalt)} * mix(1.0, 0.86 + 0.28 * grain, fine) * mix(1.0, 0.9 + 0.2 * mottle, mid) * macro * (1.0 - 0.16 * repair) * (1.0 - 0.25 * slab * fine);
+    // Gravel: speckled stones, darker where it is worn to ruts
     float speck = landHash(floor(p * 18.0));
-    vec3 gravel = ${lin(C.gravel)} * (0.8 + 0.4 * mix(0.5, speck, near)) * (0.9 + 0.2 * stain);
+    vec3 gravel = ${lin(C.gravel)} * mix(1.0, 0.75 + 0.5 * speck, fine) * mix(1.0, 0.85 + 0.3 * mottle, mid) * macro;
     return setts * wS + asphalt * wA + gravel * wG;
 }`;
     }
@@ -718,9 +734,11 @@ vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
             .replace('#include <emissivemap_fragment>', `{
     vec4 townT = townAt(vLandPos.xz);
     vec2 townW = fwidth(vLandPos.xz);
-    if (townT.x > 0.0) {
-        diffuseColor.rgb = mix(diffuseColor.rgb, townPaving(vLandPos.xz, townT, length(vViewPosition), max(townW.x, townW.y)), townT.x);
-        normal = normalize(mix(normal, geometryNormal, townT.x));
+    // (the share's edge drawn crisp, over a quarter of the texel's blend: paving meets grass at a line, not a cloud)
+    float townS = smoothstep(0.35, 0.65, townT.x);
+    if (townS > 0.0) {
+        diffuseColor.rgb = mix(diffuseColor.rgb, townPaving(vLandPos.xz, townT, length(vViewPosition), max(townW.x, townW.y)), townS);
+        normal = normalize(mix(normal, geometryNormal, townS));
     }
 }
 #include <emissivemap_fragment>`);
@@ -735,10 +753,10 @@ vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'diffuseColor.rgb *= roadAlbedo;', `{
     vec4 townT = townAt(vLandPos.xz);
     vec2 townW = fwidth(vLandPos.xz);
-    float townV = townT.x * roadVerge;
+    float townV = smoothstep(0.35, 0.65, townT.x) * roadVerge;
     if (townV > 0.0) {
         roadAlbedo = mix(roadAlbedo, townPaving(vLandPos.xz, townT, length(vViewPosition), max(townW.x, townW.y)), townV);
-        roadAlpha = mix(roadAlpha, 1.0 - roadMouth * roadVerge, townT.x);
+        roadAlpha = mix(roadAlpha, 1.0 - roadMouth * roadVerge, smoothstep(0.35, 0.65, townT.x));
     }
 }
 diffuseColor.rgb *= roadAlbedo;`);
