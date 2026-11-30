@@ -30,7 +30,7 @@ class WorldCableCars {
     static get PATH_STEP_M() { return 2; }
     static get PATH_W() { return 1024; }
     // A line segment's least opacity, however thin it is in pixels
-    static get MIN_ALPHA() { return 0.22; }
+    static get MIN_ALPHA() { return 0.3; }
 
     // Each kind: `gauge` and `hang` as the importer's (tools/world/cablecars.mjs KINDS); `motion` 'loop' (cabins round
     // both lanes at `speed`, `spacing` apart), 'shuttle' (`count` cabins, one a lane, to and fro at `speed` with `accel`
@@ -38,7 +38,7 @@ class WorldCableCars {
     // `pylon` its pylon's build; `ropes` per lane (a tram's track ropes and its haul rope); `rope` a rope's width
     static get KINDS() {
         return Object.freeze({
-            tram: Object.freeze({ gauge: 10, hang: 8.5, motion: 'shuttle', count: 2, speed: 10, accel: 0.6, dwell: 30, pylon: 'lattice', ropes: [0, 0.6, 1.4], rope: 0.055, cabin: 'cabin_tram', cable: 9, height: 12 }),
+            tram: Object.freeze({ gauge: 10, hang: 8.5, motion: 'shuttle', count: 2, speed: 10, accel: 0.6, dwell: 30, pylon: 'lattice', ropes: [0, 0.5], rope: 0.055, cabin: 'cabin_tram', cable: 9, height: 12 }),
             gondola: Object.freeze({ gauge: 6, hang: 4.4, motion: 'loop', speed: 5, spacing: 72, pylon: 'tube', ropes: [0], rope: 0.052, cabin: 'cabin_gondola', cable: 5.5, height: 8 }),
             chair: Object.freeze({ gauge: 5, hang: 2.9, motion: 'loop', speed: 4, spacing: 26, pylon: 'tube', ropes: [0], rope: 0.045, cabin: 'chair', cable: 4.5, height: 6 }),
             drag: Object.freeze({ gauge: 2.4, hang: 2.2, motion: 'still', speed: 0, spacing: 14, pylon: 'mast', ropes: [0], rope: 0.022, cabin: 'tbar', cable: 3.5, height: 3 }),
@@ -53,7 +53,7 @@ class WorldCableCars {
     static get COLOURS() {
         return Object.freeze({
             steel: [0.5, 0.5, 0.47], steelDark: [0.33, 0.33, 0.32], rope: [0.16, 0.16, 0.17], concrete: [0.62, 0.61, 0.58], plinth: [0.47, 0.46, 0.43],
-            wall: [0.74, 0.73, 0.70], timber: [0.37, 0.28, 0.2], roof: [0.29, 0.30, 0.31], dark: [0.27, 0.27, 0.28], glass: [0.3, 0.36, 0.42],
+            wall: [0.74, 0.73, 0.70], timber: [0.37, 0.28, 0.2], roof: [0.46, 0.47, 0.48], dark: [0.1, 0.1, 0.11], glass: [0.3, 0.34, 0.37], sky: [0.62, 0.66, 0.7],
             seat: [0.17, 0.19, 0.22], paint: [[0.63, 0.13, 0.11], [0.74, 0.75, 0.74], [0.2, 0.33, 0.24], [0.17, 0.25, 0.42]]
         });
     }
@@ -323,8 +323,8 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
             if (lines) {
                 vs = vs.replace('#include <begin_vertex>', `#include <begin_vertex>\ncableSetup();\n${place}`)
                     .replace('#include <project_vertex>', `#include <project_vertex>\n${drop}\nvCableA = clamp(aWidth * uCablePx / max(-mvPosition.z, 1.0), uCableMinA, 1.0);`);
-                shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCableA;')
-                    .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vCableA;');
+                shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCableA;\nuniform float uCableMinA;')
+                    .replace('#include <color_fragment>', '#include <color_fragment>\n// (a thread under a pixel is seen by the sky\'s light on it: it greys as it thins, so it shows on a dark hill)\ndiffuseColor.rgb = mix(vec3(0.15), diffuseColor.rgb, smoothstep(uCableMinA, 1.0, vCableA));\ndiffuseColor.a *= vCableA;');
             } else {
                 vs = vs.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\ncableSetup();\nif (aPath.w > 0.5) objectNormal = cableTurn(objectNormal);')
                     .replace('#include <begin_vertex>', `#include <begin_vertex>\n${place}`)
@@ -335,6 +335,19 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
         material.customProgramCacheKey = () => `cablecars|${lines ? 'lines' : 'mesh'}`;
         material.needsUpdate = true;
         return typeof LandShade !== 'undefined' && LandShade.haze ? LandShade.haze(material) : material;
+    }
+
+    // The sun's depth pass for the near mesh: the same motion and drop as its material (WorldCableCars.GLSL)
+    depth() {
+        const material = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        const uniforms = this.uniforms;
+        material.onBeforeCompile = (shader) => {
+            Object.assign(shader.uniforms, uniforms);
+            shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${WorldCableCars.GLSL}`)
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\ncableSetup();\nif (aPath.w > 0.5) transformed = cableAt + cableTurn(transformed);');
+        };
+        material.customProgramCacheKey = () => 'cablecars|depth';
+        return material;
     }
 
     // sRGB to the linear values the renderer lights (the geometry says its colours are linear: Graphics.fixColorSpaces)
@@ -358,6 +371,12 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
             width(v) { w = v; return b; },
             tri(p, q, r, c) { const n = unit(cross(sub(q, p), sub(r, p))); vertex(p, n, c); vertex(q, n, c); vertex(r, n, c); return b; },
             quad(p, q, r, s, c) { b.tri(p, q, r, c); b.tri(p, r, s, c); return b; },
+            // A quad shaded from `low` at its first edge (p, q) to `high` at its second (r, s): glass that takes the sky
+            shade(p, q, r, s, low, high) {
+                const n = unit(cross(sub(q, p), sub(r, p)));
+                for (const [v, c] of [[p, low], [q, low], [r, high], [p, low], [r, high], [s, high]]) vertex(v, n, c);
+                return b;
+            },
             seg(p, q, c) { vertex(p, [0, 1, 0], c); vertex(q, [0, 1, 0], c); return b; },
             // A box: centre (x, y0 to y1, z), `across` x `along`, turned by `yaw` (along on (sin, cos)); `faces` leaves
             // some out ({ top, bottom, front (+along), back })
@@ -551,14 +570,27 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
                 }
             }
             b.box(p.x, p.z, foot, Math.max(foot + 0.6, ground + 0.5), base + 0.8, base + 0.8, yaw, C.concrete);
-            // (the head: a girder across both lanes, a saddle under each lane's ropes, a walkway)
-            b.box(p.x, p.z, headY, headY + 0.7, K.gauge + 2.4, 1.2, yaw, C.steelDark);
+            // (the head: an open frame of two girders across both lanes, braced, a shoe under each lane's ropes on its
+            // own short post, a railed walkway between the girders)
+            const span = K.gauge / 2 + 1.2;
+            for (const j of [-0.6, 0.6]) {
+                b.member(off(-span, j, headY + 0.65), off(span, j, headY + 0.65), 0.1, C.steel);
+                b.member(off(-span, j, headY), off(span, j, headY), 0.1, C.steel);
+                for (let i = -span; i < span - 0.01; i += span / 3) b.member(off(i, j, headY), off(i + span / 3, j, headY + 0.65), 0.04, C.steel, 3);
+            }
+            for (const i of [-tip / 2, tip / 2]) for (const j of [-tip / 2, tip / 2]) b.member(off(i, j, headY), off(i * 0.4 + Math.sign(i) * span * 0.6, j * 0.4, headY + 0.65), 0.07, C.steel, 3);
+            b.box(p.x, p.z, headY + 0.6, headY + 0.66, span * 2, 1.0, yaw, C.steelDark);
             for (const side of [-1, 1]) {
                 const [x, , z] = off(side * half, 0, 0);
-                b.box(x, z, headY + 0.7, top - 0.05, 0.5, 4, yaw, C.steelDark);
-                b.member(off(side * half, -2, top - 0.05), off(side * half, 2, top - 0.05), 0.12, C.steel, 6);
+                b.box(x, z, headY + 0.66, top - 0.35, 0.3, 0.6, yaw, C.steelDark);
+                // (the shoe: a curved run under the ropes, low at its ends)
+                b.member(off(side * half, -2.2, top - 0.45), off(side * half, -0.8, top - 0.1), 0.14, C.steelDark, 6);
+                b.member(off(side * half, -0.8, top - 0.1), off(side * half, 0.8, top - 0.1), 0.14, C.steelDark, 6);
+                b.member(off(side * half, 0.8, top - 0.1), off(side * half, 2.2, top - 0.45), 0.14, C.steelDark, 6);
+                b.member(off(side * half, -2.2, top - 0.45), off(side * half, 2.2, top - 0.45), 0.06, C.steelDark, 3);
             }
-            b.box(p.x, p.z, headY - 0.1, headY, K.gauge + 2.4, 2.6, yaw, C.steel, { colours: null });
+            b.member(off(-span, -0.6, headY + 1.6), off(span, -0.6, headY + 1.6), 0.03, C.steel, 3);
+            b.member(off(-span, 0.6, headY + 1.6), off(span, 0.6, headY + 1.6), 0.03, C.steel, 3);
         } else if (K.pylon === 'tube') {
             const r0 = K.gauge > 5.5 ? 0.55 : 0.42, r1 = r0 * 0.75, arm = top - 0.9;
             b.column(p.x, p.z, foot, arm, r0, r1, C.steel, 10);
@@ -592,6 +624,14 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
         const C = WorldCableCars.COLOURS, K = line.K;
         // (at least as wide as its lanes and a walkway either side: the ropes come in through its end wall)
         const box = { ...p.box, w: Math.max(p.box.w, line.kind === 'chair' ? p.box.w : K.gauge + 3) };
+        // (centred across its line, its place along the line kept: a mapped building's middle off the line put the
+        // ropes into its side wall)
+        {
+            const nx = Math.cos(p.heading), nz = -Math.sin(p.heading);
+            const off = (box.x - p.x) * nx + (box.z - p.z) * nz;
+            box.x -= nx * off;
+            box.z -= nz * off;
+        }
         const yaw = p.heading, floor = p.floor, foot = p.foot;
         // (a raised station's rope stands higher over its floor: its walls rise with it)
         const H = Math.max(p.y - floor + 2.5, line.service ? K.height * 0.75 : Math.max(K.height, Math.min(K.height * 1.6, Math.sqrt(box.w * box.d) * 0.45)));
@@ -602,11 +642,10 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
             b.box(box.x, box.z, foot, floor + H, box.w, box.d, yaw, walls, { topColour: C.roof });
             return;
         }
-        b.box(box.x, box.z, foot, floor + 0.05, box.w + 0.4, box.d + 0.4, yaw, C.plinth, { top: false });
         // (which ends of the box the ropes come through: toward the next point, and for a middle station both)
         const ends = index === 0 ? [1] : index === line.points.length - 1 ? [-1] : [-1, 1];
-        const open = K.gauge + 3, openLow = Math.max(floor + 0.5, p.y - K.hang - 0.6), openTop = Math.min(floor + H - 0.6, p.y + 1.2);
         if (line.kind === 'chair') {
+            b.box(box.x, box.z, foot, floor + 0.05, box.w + 0.4, box.d + 0.4, yaw, C.plinth, { top: false });
             // (the open shelter: four posts, a flat roof over the wheel, an operator's hut at the side)
             for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
                 const x = box.x + (i * box.w / 2 - i * 0.3) * Math.cos(yaw) + (j * box.d / 2 - j * 0.3) * Math.sin(yaw);
@@ -618,55 +657,85 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
             const hx = box.x + (box.w / 2 + 1.6) * Math.cos(yaw), hz = box.z - (box.w / 2 + 1.6) * Math.sin(yaw);
             b.box(hx, hz, floor, floor + 2.6, 2.8, 3.2, yaw, C.wall, { topColour: C.roof });
         } else {
-            // (the walls in courses: the face toward the ropes with its opening cut in, the other three whole; a band
-            // of windows along the sides; the opening's back 2 m in, dark)
+            // A valley or mountain station of the region: a concrete base storey up to the platform, where the cabins
+            // stand; over it the hall, its rope end open from wall to wall under a roof that runs out past it as a
+            // canopy, glazing along its sides, a flat metal roof with eaves, and a machine room over its closed end
             const cs = Math.cos(yaw), sn = Math.sin(yaw);
             const at = (i, j, y) => [box.x + i * cs + j * sn, y, box.z - i * sn + j * cs];
-            const hw = box.w / 2, hd = box.d / 2, roof = floor + H;
-            const win = line.kind === 'drag' || line.kind === 'goods' ? null : [floor + H * 0.5, floor + H * 0.72];
-            // (a concrete base course to 1.2 m, the wall, a band of windows, the wall to the eaves)
-            const base = Math.min(floor + 1.2, (win ? win[0] : roof) - 0.2);
-            const bands = win ? [[floor, base, C.concrete], [base, win[0], walls], [win[0], win[1], C.glass], [win[1], roof, walls]] : [[floor, base, C.concrete], [base, roof, walls]];
-            // (a wall from (u0) to (u1) along its face, `point(u, y)`: the band of windows is cut into windows 2.4 m wide
-            // with piers of 1.2 m between them and at its ends)
+            const hw = box.w / 2, hd = box.d / 2;
+            const platform = Math.max(floor, Math.min(p.y - K.hang * (line.service ? WorldCableCars.SERVICE.scale : 1) - 0.1, p.y - 2));
+            const roof = Math.max(p.y + 2.2, platform + 3.5);
+            const nose = Math.min(3, hd * 0.4), eave = 0.6, slab = 0.45;
+            const base = timber ? C.plinth : C.concrete;
+            // (the base storey, its foot to the platform, a door and two small windows on each long side)
+            b.box(box.x, box.z, foot, platform, box.w, box.d, yaw, base, { top: false });
+            if (platform - floor > 2.6) for (const side of [-1, 1]) {
+                const i = side * (hw + 0.02);
+                b.quad(at(i, -1, floor), at(i, 1, floor), at(i, 1, floor + 2.2), at(i, -1, floor + 2.2), C.dark);
+            }
+            b.box(box.x, box.z, platform - 0.05, platform + 0.25, box.w, box.d + (ends.length ? nose : 0), yaw, C.plinth, { bottom: false });
+            // (the hall's walls: the sides in courses with windows; the closed end with a door; each rope end open)
+            const win = [platform + 1.1, Math.max(platform + 1.8, roof - 0.9)];
+            const bands = timber ? [[platform, roof, walls]] : [[platform, win[0], walls], [win[0], win[1], C.glass], [win[1], roof, walls]];
             const wall = (point, u0, u1) => {
                 for (const [y0, y1, c] of bands) {
                     if (c !== C.glass) { b.quad(point(u0, y0), point(u1, y0), point(u1, y1), point(u0, y1), c); continue; }
-                    const span = Math.abs(u1 - u0), n = Math.max(1, Math.floor((span - 1.2) / 3.6)), pier = (span - n * 2.4) / (n + 1), dir = Math.sign(u1 - u0);
+                    const span = Math.abs(u1 - u0), n = Math.max(1, Math.floor((span - 1) / 3.2)), pier = (span - n * 2.6) / (n + 1), dir = Math.sign(u1 - u0);
                     let u = u0;
                     for (let k = 0; k <= n; k++) {
                         b.quad(point(u, y0), point(u + dir * pier, y0), point(u + dir * pier, y1), point(u, y1), walls);
                         u += dir * pier;
                         if (k === n) break;
-                        b.quad(point(u, y0), point(u + dir * 2.4, y0), point(u + dir * 2.4, y1), point(u, y1), C.glass);
-                        u += dir * 2.4;
+                        b.shade(point(u, y0), point(u + dir * 2.6, y0), point(u + dir * 2.6, y1), point(u, y1), C.glass, C.sky);
+                        u += dir * 2.6;
                     }
                 }
             };
-            for (const side of [-1, 1]) wall((u, y) => at(side * hw, u, y), -side * hd, side * hd);
+            // (the side walls run out past an open end as the canopy's cheeks)
+            const j0 = ends.includes(-1) ? -hd - nose : -hd, j1 = ends.includes(1) ? hd + nose : hd;
+            for (const side of [-1, 1]) {
+                wall((u, y) => at(side * hw, u, y), side < 0 ? j1 : j0, side < 0 ? j0 : j1);
+            }
             for (const j of [-1, 1]) {
                 const y = j * hd;
-                if (!ends.includes(j)) { wall((u, yy) => at(u, y, yy), j * hw, -j * hw); continue; }
-                const ow = Math.min(open, box.w - 1) / 2;
-                b.quad(at(-hw, y, floor), at(-ow, y, floor), at(-ow, y, roof), at(-hw, y, roof), walls);
-                b.quad(at(ow, y, floor), at(hw, y, floor), at(hw, y, roof), at(ow, y, roof), walls);
-                b.quad(at(-ow, y, floor), at(ow, y, floor), at(ow, y, openLow), at(-ow, y, openLow), walls);
-                b.quad(at(-ow, y, openTop), at(ow, y, openTop), at(ow, y, roof), at(-ow, y, roof), walls);
-                const back = y - j * 2;
-                b.quad(at(-ow, back, openLow), at(ow, back, openLow), at(ow, back, openTop), at(-ow, back, openTop), C.dark);
-                b.quad(at(-ow, y, openLow), at(-ow, back, openLow), at(-ow, back, openTop), at(-ow, y, openTop), C.dark);
-                b.quad(at(ow, back, openLow), at(ow, y, openLow), at(ow, y, openTop), at(ow, back, openTop), C.dark);
-                b.quad(at(-ow, back, openLow), at(ow, back, openLow), at(ow, y, openLow), at(-ow, y, openLow), C.concrete);
-                b.quad(at(-ow, y, openTop), at(ow, y, openTop), at(ow, back, openTop), at(-ow, back, openTop), C.dark);
+                if (!ends.includes(j)) {
+                    wall((u, yy) => at(u, y, yy), j * hw, -j * hw);
+                    // (a door for the crew)
+                    b.quad(at(-j * 0.6, y + j * 0.02, platform + 0.25), at(j * 0.6, y + j * 0.02, platform + 0.25), at(j * 0.6, y + j * 0.02, platform + 2.3), at(-j * 0.6, y + j * 0.02, platform + 2.3), C.dark);
+                    continue;
+                }
+                // (the rope end: the end wall closed round a mouth wide enough for both lanes, from the platform to
+                // over the rope, its inside dark; a saddle beam across the mouth where the ropes turn level; two posts
+                // carry the canopy at its front)
+                // (one mouth for a loop's two lanes, which run close; one for each track of a tram, a pier between)
+                const mTop = Math.min(roof - slab - 0.3, p.y + 1.6);
+                const half = K.gauge / 2;
+                const mouths = line.kind === 'tram' ? [[-half - 2.2, -half + 2.2], [half - 2.2, half + 2.2]] : [[-Math.min(hw - 0.6, half + 1.6), Math.min(hw - 0.6, half + 1.6)]];
+                const deep = y - j * Math.min(hd * 0.8, 6);
+                // (the wall: under and over each mouth, and the piers between and beside them)
+                const edges = [-hw, ...mouths.flat().map(v => Math.max(-hw + 0.4, Math.min(hw - 0.4, v))), hw];
+                for (let k = 0; k + 1 < edges.length; k++) {
+                    const u0 = edges[k], u1 = edges[k + 1], inMouth = k % 2 === 1;
+                    b.quad(at(j * u0, y, inMouth ? mTop : platform), at(j * u1, y, inMouth ? mTop : platform), at(j * u1, y, roof - slab), at(j * u0, y, roof - slab), walls);
+                    if (!inMouth) continue;
+                    b.quad(at(-j * -u0, deep, platform), at(-j * -u1, deep, platform), at(-j * -u1, deep, mTop), at(-j * -u0, deep, mTop), C.dark);
+                    for (const u of [u0, u1]) b.quad(at(j * u, y, platform), at(j * u, deep, platform), at(j * u, deep, mTop), at(j * u, y, mTop), C.dark);
+                    b.quad(at(j * u0, deep, mTop), at(j * u1, deep, mTop), at(j * u1, y, mTop), at(j * u0, y, mTop), C.dark);
+                }
+                const mw = Math.max(...mouths.flat().map(Math.abs));
+                const mouth = y + j * nose;
+                for (const side of [-1, 1]) b.box(box.x + (side * (hw - 0.25)) * cs + mouth * sn, box.z - (side * (hw - 0.25)) * sn + mouth * cs, platform, roof - slab, 0.5, 0.5, yaw, walls);
+                const [sx, , sz] = at(0, y + j * 0.6, 0);
+                b.box(sx, sz, p.y - 0.75, p.y - 0.15, mw * 2 + 0.4, 0.6, yaw, C.steelDark);
+                b.box(sx, sz, platform, p.y - 0.75, 0.4, 0.4, yaw, C.steelDark);
             }
-            // (a low ridge along the box, the roof's eaves past the walls)
-            const eave = 1.1, ridge = roofTop;
-            const r = (i, j, y) => at(i, j, y);
-            b.quad(r(-hw - eave, -hd - eave, roof), r(-hw - eave, hd + eave, roof), r(0, hd + eave, ridge), r(0, -hd - eave, ridge), C.roof);
-            b.quad(r(hw + eave, hd + eave, roof), r(hw + eave, -hd - eave, roof), r(0, -hd - eave, ridge), r(0, hd + eave, ridge), C.roof);
-            b.tri(r(-hw, -hd, roof), r(hw, -hd, roof), r(0, -hd, ridge), walls);
-            b.tri(r(hw, hd, roof), r(-hw, hd, roof), r(0, hd, ridge), walls);
-            b.quad(r(-hw - eave, -hd - eave, roof - 0.25), r(hw + eave, -hd - eave, roof - 0.25), r(hw + eave, hd + eave, roof - 0.25), r(-hw - eave, hd + eave, roof - 0.25), C.roof);
+            // (the flat roof: a slab with eaves past the walls and the canopy, its fascia the slab's own grey)
+            b.box(box.x + ((j0 + j1) / 2) * sn, box.z + ((j0 + j1) / 2) * cs, roof - slab, roof, box.w + 2 * eave, j1 - j0 + 2 * eave, yaw, C.roof, { bottom: true });
+            // (the machine room over the closed end, or the middle of a middle station)
+            if (!timber && box.d > 8) {
+                const mj = ends.length === 1 ? -ends[0] * hd * 0.55 : 0, md = Math.min(box.d * 0.35, 9);
+                b.box(box.x + mj * sn, box.z + mj * cs, roof, roof + 2.6, box.w * 0.55, md, yaw, walls, { topColour: C.roof });
+            }
         }
         // (a loop's wheel at the rope's height, the cabins turn round it)
         if (line.K.motion === 'loop' || line.K.motion === 'still') {
@@ -772,8 +841,11 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
         this.mesh = new THREE.Mesh(geometry, this.meshMaterial);
         this.mesh.name = 'cablecars';
         this.mesh.frustumCulled = false;
-        this.mesh.castShadow = false;
-        this.mesh.receiveShadow = false;
+        // (the cabins, pylons and stations cast shadows: the sun's depth pass runs the same motion; the mesh is one
+        // more draw in that pass, no more meshes)
+        this.mesh.castShadow = true;
+        this.mesh.receiveShadow = true;
+        this.mesh.customDepthMaterial = this.depthMaterial || (this.depthMaterial = this.depth());
         this.mesh.userData.skipCulling = true;
         this.mesh.visible = geometry.attributes.position.count > 0;
         this.group.add(this.mesh);

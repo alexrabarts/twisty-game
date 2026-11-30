@@ -38,7 +38,7 @@ PAINT = srgb(0xA6261F)
 STEEL = srgb(0x8F918F)
 STEEL_DARK = srgb(0x4E5050)
 RUBBER = srgb(0x1E1E20)
-GLASS = srgb(0x5B6B77)
+GLASS = srgb(0x7B8C98)
 GLASS_EDGE = srgb(0x404B54)
 SEAT = srgb(0x2B3038)
 FLOOR = srgb(0x3A3B3C)
@@ -189,8 +189,10 @@ def tram():
     sh.box(-0.22, 0.22, -1.1, -0.45, -2.6, 2.6, STEEL_DARK, bevel=0.06)
     for zc in (-1.8, 1.8):
         sh.box(-0.18, 0.18, -0.5, -0.15, zc - 0.75, zc + 0.75, STEEL, bevel=0.05)
+        # (the wheels ride on top of the track rope: their lowest point on the rope's line, y = 0)
+        sh.box(-0.12, 0.12, -0.15, 0.2, zc - 0.7, zc + 0.7, STEEL_DARK)
         for z in (-0.5, -0.17, 0.17, 0.5):
-            sh.wheel((0, 0.02, zc + z), 0.16, 0.1, RUBBER, sides=8)
+            sh.wheel((0, 0.17, zc + z), 0.16, 0.1, RUBBER, sides=8)
     return sh
 
 
