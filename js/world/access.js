@@ -289,7 +289,8 @@ class AccessWorld {
         return { bank, wall };
     }
 
-    // (the faces in the retaining walls' dry stone)
+    // (the faces in the land's material in the retaining walls' stone colour: the stone material's courses need
+    // the road works' attributes, and without them a face was drawn black)
     static wallGeometry(walls) {
         const geometry = AccessWorld.bankGeometry(walls);
         if (!geometry) return null;
@@ -382,7 +383,7 @@ class AccessWorld {
         this.builtAt = at;
         this.meshTriangles = built.triangles + (built.bank ? built.bank.attributes.position.count / 3 : 0) + (built.wall ? built.wall.attributes.position.count / 3 : 0);
         if (built.wall) {
-            this.wallMesh = RoadMesh.mesh(built.wall, 'access-walls', RoadMesh.stoneMaterial());
+            this.wallMesh = RoadMesh.mesh(built.wall, 'access-walls', RoadMesh.apronMaterial());
             this.wallMesh.userData.world = 'access';
             this.group.add(this.wallMesh);
         }
