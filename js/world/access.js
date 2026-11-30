@@ -189,6 +189,8 @@ class WorldAccess {
 class AccessWorld {
     // A bank's colour, linear: sRGB (0.42, 0.38, 0.22)
     static get BANK_LINEAR() { return [0.42, 0.38, 0.22].map(v => Math.pow(v, 2.2)); }
+    // Bare earth at a bank's foot, linear: sRGB (0.40, 0.33, 0.24)
+    static get EARTH_LINEAR() { return [0.40, 0.33, 0.24].map(v => Math.pow(v, 2.2)); }
     // Ribbons are drawn whole for every path with a point within DRAW_M of the bike, made again once it has moved
     // REBUILD_M; rows every ROW_M or at a turn of ROW_TURN radians
     static get DRAW_M() { return 320; }
@@ -225,6 +227,40 @@ class AccessWorld {
         this.meshTriangles = 0;
         // (the land as drawn, for the banks: the tile's land, not the way's bed over it)
         this.landAt = (x, z) => { const y = env.ground && env.ground.tileHeight ? env.ground.tileHeight(x, z, false) : null; return Number.isFinite(y) ? y : null; };
+        this.shade = (x, z, down) => AccessWorld.shade(AccessWorld.landColour(env.data, x, z), x, z, down);
+    }
+
+    // The ribbon of a way: roadKind.x -1 tells the road's shader (RoadSurface) a way's soft edge and ruts
+    static mark(geometry) {
+        const kind = geometry.attributes.roadKind;
+        if (kind) { for (let k = 0; k < kind.count; k++) kind.array[k * 2] = -1; kind.needsUpdate = true; }
+        return geometry;
+    }
+
+    // The land's own linear colour at (x, z), between its four nodes (TerrainMesh.colours), or null where its tile is
+    // not held
+    static landColour(data, x, z) {
+        if (!data || !data.tile || typeof TerrainMesh === 'undefined') return null;
+        const m = WorldData.TILE_M, n = WorldData.TILE_N, cell = WorldData.CELL_M, tx = Math.floor(x / m), tz = Math.floor(z / m);
+        const tile = data.tile(`${tx},${tz}`);
+        if (!tile) return null;
+        const grid = TerrainMesh.colours(tile, data.cover ? data.cover(`${tx},${tz}`) : null);
+        const gx = Math.max(0, Math.min(n - 1.001, (x - tx * m) / cell)), gz = Math.max(0, Math.min(n - 1.001, (z - tz * m) / cell));
+        const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, out = [0, 0, 0];
+        for (let q = 0; q < 3; q++) {
+            const a = grid[(j * n + i) * 3 + q], b = grid[(j * n + i + 1) * 3 + q], c = grid[((j + 1) * n + i) * 3 + q], d = grid[((j + 1) * n + i + 1) * 3 + q];
+            out[q] = (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+        }
+        return out;
+    }
+
+    // A bank's colour: the land's (`land`, linear; BANK_LINEAR where none is held), mottled over a metre or two, and
+    // toward bare earth at its foot (`down` 1), where the cut or the fill shows through the turf
+    static shade(land, x, z, down) {
+        const base = land || AccessWorld.BANK_LINEAR, earth = AccessWorld.EARTH_LINEAR;
+        const mottle = 0.82 + 0.36 * (LandShade.noise(x, z, 1.7, 21) * 0.6 + LandShade.noise(x, z, 0.6, 22) * 0.4);
+        const bare = Math.min(1, Math.max(0, down * 0.75 + (LandShade.noise(x, z, 2.3, 23) - 0.5) * 0.5));
+        return base.map((v, k) => (v + (earth[k] - v) * bare) * mottle);
     }
 
     // The rows of a path for RoadMesh's ribbon: decimated, the last row at a road's edge (its mouth on the verge)
@@ -241,7 +277,7 @@ class AccessWorld {
 
     // The ribbons round (x, z), in steps (one path a step): {geometry, triangles}
     *buildSteps(x, z) {
-        const parts = [], banks = [], walls = [];
+        const parts = [], banks = [], walls = [], downs = [];
         const reach = AccessWorld.DRAW_M;
         for (const p of this.access.paths) {
             let near = false;
@@ -249,14 +285,15 @@ class AccessWorld {
             if (!near) continue;
             const rows = AccessWorld.rowsOf(p);
             if (rows.length < 2) continue;
-            parts.push(RoadMesh.nearRibbon(rows, null, true).geometry);
+            parts.push(AccessWorld.mark(RoadMesh.nearRibbon(rows, null, true).geometry));
             const closed = AccessWorld.bank(rows, this.landAt);
             banks.push(closed.bank);
             walls.push(closed.wall);
+            downs.push(closed.bankDown);
             yield;
         }
         const built = AccessWorld.merge(parts);
-        built.bank = AccessWorld.bankGeometry(banks);
+        built.bank = AccessWorld.bankGeometry(banks, downs, this.shade);
         built.wall = AccessWorld.wallGeometry(walls);
         return built;
     }
@@ -287,7 +324,7 @@ class AccessWorld {
 
     // The banks and the faces of a way's rows, both sides: {bank, wall} positions of their triangles
     static bank(rows, landAt = null) {
-        const bank = [], wall = [];
+        const bank = [], wall = [], bankDown = [];
         for (const sign of [-1, 1]) {
             const ends = rows.map(row => AccessWorld.closure(row, sign, landAt));
             for (let k = 0; k + 1 < rows.length; k++) {
@@ -297,9 +334,10 @@ class AccessWorld {
                 const pf = out === wall && p.kind !== 'wall' ? [p.top[0], Math.min(p.foot[1], q.foot[1]), p.top[2]] : p.foot;
                 const qf = out === wall && q.kind !== 'wall' ? [q.top[0], Math.min(p.foot[1], q.foot[1]), q.top[2]] : q.foot;
                 out.push(...p.top, ...q.top, ...qf, ...p.top, ...qf, ...pf);
+                if (out === bank) bankDown.push(0, 0, 1, 0, 1, 1);
             }
         }
-        return { bank, wall };
+        return { bank, wall, bankDown };
     }
 
     // (the faces in the land's material in the retaining walls' stone colour: the stone material's courses need
@@ -312,14 +350,16 @@ class AccessWorld {
         return geometry;
     }
 
-    static bankGeometry(banks) {
+    // `downs`: for each vertex of `banks`, 0 at a bank's top and 1 at its foot (none: a face, all one colour);
+    // `shade(x, z, down)`: its linear colour (none: BANK_LINEAR)
+    static bankGeometry(banks, downs = null, shade = null) {
         const count = banks.reduce((n, b) => n + b.length, 0);
         if (!count) return null;
-        const positions = new Float32Array(count), colours = new Float32Array(count);
-        // (dry grass over earth, nearer the alpine land's tone than the road works' green apron)
+        const positions = new Float32Array(count), colours = new Float32Array(count), down = new Float32Array(count / 3);
         const c = AccessWorld.BANK_LINEAR;
         let at = 0;
         for (const b of banks) { positions.set(b, at); at += b.length; }
+        if (downs) { let v = 0; for (const d of downs) { down.set(d, v); v += d.length; } }
         // (each triangle wound to face up and out, so its normal is lit as the land beside it: wound as the rows ran,
         // one side's banks faced down and were drawn black)
         for (let k = 0; k < count; k += 9) {
@@ -327,9 +367,12 @@ class AccessWorld {
             const bx = positions[k + 6] - positions[k], by = positions[k + 7] - positions[k + 1], bz = positions[k + 8] - positions[k + 2];
             const ny = az * bx - ax * bz;
             const flat = Math.abs(ny) < 1e-6 * (Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz) + 1e-9);
-            if (!flat && ny < 0) for (let q = 0; q < 3; q++) { const t = positions[k + 3 + q]; positions[k + 3 + q] = positions[k + 6 + q]; positions[k + 6 + q] = t; }
+            if (!flat && ny < 0) {
+                for (let q = 0; q < 3; q++) { const t = positions[k + 3 + q]; positions[k + 3 + q] = positions[k + 6 + q]; positions[k + 6 + q] = t; }
+                const v = k / 3, t = down[v + 1]; down[v + 1] = down[v + 2]; down[v + 2] = t;
+            }
         }
-        for (let k = 0; k < count; k += 3) colours.set(c, k);
+        for (let k = 0; k < count; k += 3) colours.set(shade ? shade(positions[k], positions[k + 2], down[k / 3]) : c, k);
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
