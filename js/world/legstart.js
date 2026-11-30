@@ -28,12 +28,12 @@ class LegStart {
     // faced toward the stop's view, EndShot.views, read on `ground`; bay 0 is the player's, the first to park), else
     // the stop's slots
     // `end` is the leg before's own record of the stop (loadPrevious): its way in and its hold decide the fill order
-    static bays(stop, ground = null, end = null) {
+    static bays(stop, ground = null, end = null, must = -1) {
         if (typeof EndShot === 'undefined') return stop.slots.map(s => ({ x: s.x, z: s.z, heading: s.heading }));
         const n = typeof CHARACTERS !== 'undefined' ? CHARACTERS.length : stop.slots.length;
         const own = end || stop;
         const toward = ground ? EndShot.views(own, own.slots[0], ground)[0] || null : null;
-        return EndShot.bays(own, n, toward).bays;
+        return EndShot.bays(own, n, toward, must).bays;
     }
 
     // The leg before's record of this leg's start stop, from its own folder's manifest (env.legStartPrev, null when there
@@ -60,6 +60,57 @@ class LegStart {
         return env.legStartPrev;
     }
 
+    // Where a leg that rides on along the ride past its end stop (LegStart.continues) parks the player, and so where the
+    // next leg starts: the stop's slot the next leg rides straightest out of (exitSlot: the least angle onto its lane,
+    // then the earliest join, from LEAD_M before the turn-in, the next leg's line, to JOIN_PAST_M past the area), held in
+    // the row of bays the end fills (EndShot.bays `must`). Read from where the slots are, not from the order the end
+    // fills them, which turns with the view it faces its bays to and so with the land in at the time
+    static get LEAD_M() { return 60; }
+    static reachOf(route, area, from, to) {
+        const rows = area.strands.flat().map(e => route.points[e.i].s);
+        return rows.length ? [from, Math.min(to, Math.max(...rows) + LegStart.JOIN_PAST_M)] : null;
+    }
+    static exitSlot(stop, route, area, from, to) {
+        const reach = LegStart.reachOf(route, area, from, to);
+        if (!reach) return -1;
+        const ways = LegStart.waysAt(route, area, stop.slots, reach[0], reach[1]);
+        return ways.length ? ways[0].slot : -1;
+    }
+
+    // The index in `bays` of the player's bay: the one at slot `exit`, else the bay with the least angle out (`ways`, of
+    // those bays), else the first
+    static playerIndex(bays, stop, exit, ways) {
+        if (exit >= 0) {
+            const slot = stop.slots[exit], k = bays.findIndex(b => Math.hypot(b.x - slot.x, b.z - slot.z) < 0.01);
+            if (k >= 0) return k;
+        }
+        return ways && ways.length ? ways[0].slot : 0;
+    }
+
+    // The end of a leg's plan of bays for n riders faced toward `toward` (EndShot.bays), and the player's bay in it
+    // (StopScene): the exit slot where the next leg rides on along this ride, else the first of the row
+    static endPlan(stop, route, n, toward) {
+        const leg = LegStart.legOf(stop.stage), next = LegStart.legAfter(stop.stage);
+        const area = typeof StopArea !== 'undefined' && stop.plane && Array.isArray(stop.ring) && LegStart.continues(leg, next) ? new StopArea(stop, route) : null;
+        const from = Math.max(0, stop.s - LegStart.LEAD_M);
+        const exit = area ? LegStart.exitSlot(stop, route, area, from, route.length) : -1;
+        const plan = EndShot.bays(stop, n, toward, exit);
+        const reach = area ? LegStart.reachOf(route, area, from, route.length) : null;
+        const ways = reach ? LegStart.waysAt(route, area, plan.bays, reach[0], reach[1]) : [];
+        return { plan, player: area ? LegStart.playerIndex(plan.bays, stop, exit, ways) : 0 };
+    }
+
+    // The tour's legs (WorldTour) by stage id, the one after, and whether the second rides on along the first's ride: one
+    // folder and one way
+    static legOf(id) { return typeof WorldTour !== 'undefined' ? WorldTour.LEGS.find(l => l.id === id) || null : null; }
+    static legAfter(id) {
+        const leg = LegStart.legOf(id);
+        return leg && typeof WorldTour !== 'undefined' ? WorldTour.LEGS.find(l => l.n === leg.n + 1 && l.folder) || null : null;
+    }
+    static continues(leg, next) {
+        return !!leg && !!next && leg.folder === next.folder && (leg.dir || 1) === (next.dir || 1);
+    }
+
     // Whether (x, z) is somewhere a bike may ride out over: the area or its mouth, or the ride's carriageway
     static rideable(env, area, x, z, scratch) {
         if (area.holds(x, z)) return true;
@@ -68,18 +119,26 @@ class LegStart {
     }
 
     // The way out of each bay (LegStart.bays): {slot (the bay's index), x, z, heading, joinS, joinX, joinZ, angle (radians
-    // off the ride's heading where it joins)}, the best first. The player's own bay at the leg before's end (bay 0) when
-    // it has a straight way out: the leg starts where the last one parked the player. Else the bay of the row with the
-    // least angle, then the earliest join; where no bay of the row has one, the stop's other slots (env.legStartBays is
-    // the list read). Empty when none has one
+    // off the ride's heading where it joins)}, the best first: the least angle, then the earliest join, the bay the end of
+    // the leg before parks the player in (endPlan); after a leg that does not ride on into this one, the first bay of
+    // the row where it has a way out. Where no bay of the row has one, the stop's other slots (env.legStartBays is the
+    // list read). Empty when none has one
     static ways(env) {
         const found = LegStart.stopOf(env);
         if (!found) return [];
-        const row = LegStart.bays(found.stop, (x, z) => env.ground.groundY(x, z, null), env.legStartPrev);
+        const leg = LegStart.legOf(env.stage.id);
+        const before = leg && typeof WorldTour !== 'undefined' ? WorldTour.LEGS.find(l => l.n === leg.n - 1 && l.folder) : null;
+        const rides = LegStart.continues(before, leg);
+        // (the exit slot the end of the leg before parked the player in, where that leg rode on into this one)
+        const exit = rides ? LegStart.exitSlot(found.stop, env.route, found.area, env.stage.from, env.endS) : -1;
+        const row = LegStart.bays(found.stop, (x, z) => env.ground.groundY(x, z, null), env.legStartPrev, exit);
         const ways = LegStart.waysFrom(env, row);
         if (ways.length) {
             env.legStartBays = row;
-            const own = ways.findIndex(w => w.slot === 0);
+            // (the player's bay at the end of the leg before: LegStart.endPlan. After a leg that does not ride on into this
+            // one, the first of the row. Kept where it has a way out)
+            const k = rides ? LegStart.playerIndex(row, found.stop, exit, ways) : 0;
+            const own = ways.findIndex(w => w.slot === k);
             if (own > 0) ways.unshift(ways.splice(own, 1)[0]);
             return ways;
         }
@@ -90,12 +149,17 @@ class LegStart {
     static waysFrom(env, bays) {
         const found = LegStart.stopOf(env);
         if (!found) return [];
-        const { stop, area } = found;
-        const route = env.route, from = env.stage.from;
+        const { area } = found;
+        const rows = area.strands.flat().map(e => env.route.points[e.i].s);
+        const from = env.stage.from;
+        return LegStart.waysAt(env.route, area, bays, from, Math.min(env.endS, (rows.length ? Math.max(...rows) : from) + LegStart.JOIN_PAST_M));
+    }
+
+    // The ways out of `bays` onto the ride between ride distances `from` and `last`, over the area `area` (StopArea)
+    static waysAt(route, area, bays, from, last) {
+        const env = { route };
         // (the way out joins the ride anywhere beside the area or JOIN_PAST_M past it: the importer puts the stage's line
         // before the stop's turn-in, so the bays mostly lie beside the ride past the line)
-        const rows = area.strands.flat().map(e => route.points[e.i].s);
-        const last = Math.min(env.endS, (rows.length ? Math.max(...rows) : from) + LegStart.JOIN_PAST_M);
         const most = LegStart.JOIN_MOST_DEG * Math.PI / 180, keep = typeof Route !== 'undefined' && Route.keepRight ? Route.keepRight(1) : -1;
         const p = {}, scratch = {}, out = [];
         bays.forEach((slot, k) => {

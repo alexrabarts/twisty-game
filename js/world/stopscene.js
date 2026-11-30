@@ -327,8 +327,17 @@ class StopScene {
         // The bays: as many as the stop's row holds, faced the way the view lies
         const first = stop.slots[0];
         const toward = EndShot.views(stop, first, ground)[0] || null;
-        const plan = EndShot.bays(stop, coming.length, toward);
+        // (a bay for every rider of the group, whoever comes in: the row the next leg starts from is the same however many
+        // kept up, LegStart.bays)
+        const room = Math.max(coming.length, typeof CHARACTERS !== 'undefined' ? CHARACTERS.length : 0);
+        // The player parks in the bay the next leg rides straightest out of, where that leg rides on along this ride
+        // (LegStart.endPlan): that leg starts there. The others take the rest of the row in its order
+        const planned = typeof LegStart !== 'undefined' ? LegStart.endPlan(stop, route, room, toward) : { plan: EndShot.bays(stop, room, toward), player: 0 };
+        const plan = planned.plan;
         this.plan = plan;
+        const exit = planned.player;
+        const order = [exit, ...plan.bays.map((b, k) => k).filter(k => k !== exit)];
+        this.playerBay = exit;
         // (the riders that reach the stop first take the bays first: by how far each rides to the stop's entry; a
         // row too short leaves out the last of the group)
         const entry = stop.path.slice(0, plan.entry + 1).map(([x, z]) => ({ x, z }));
@@ -356,7 +365,12 @@ class StopScene {
         }
         coming = lead.map(l => l.r);
         this.left = riders.filter(r => !coming.includes(r));
-        this.riders = lead.map(({ r, raw, early: first }, k) => {
+        // (the player's bay is its own; the crew's are the rest in the row's order, by when each comes in)
+        const crewBays = order.slice(1);
+        let next = 0;
+        const bayOf = r => (r === player ? exit : crewBays[next++]);
+        this.riders = lead.map(({ r, raw, early: first }) => {
+            const k = bayOf(r);
             const slot = plan.bays[k];
             const from = raw[raw.length - 1];
             const into = plan.approach(k, from);

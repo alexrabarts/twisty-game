@@ -153,7 +153,9 @@ class EndShot {
     // from the entry `from` ({x, z}, the last of the stop's path outside the row) to bay k, entry (that point's index
     // in stop.path), aisle (m), facing (+1 the slots' own heading, -1 turned round), fallback (no aisle fitted)}.
     // The bays are the stop's slots (manifest.stops[].slots): the start of the next leg parks its riders in the same
-    static bays(stop, n, toward = null) {
+    // `must`: a slot (its index in stop.slots) the row of bays holds where it is in the row: the bay the player parks in,
+    // the one the next leg rides straight out of (LegStart.endPlan)
+    static bays(stop, n, toward = null, must = -1) {
         const T = EndShot.TUNING;
         const slots = stop.slots;
         const h = slots[0].heading, nx = Math.sin(h), nz = Math.cos(h), ax = Math.cos(h), az = -Math.sin(h);
@@ -164,7 +166,9 @@ class EndShot {
         const row = slots.filter(s => Math.abs(v(s)) < 0.5).sort((a, b) => u(a) - u(b));
         const count = Math.max(1, Math.min(n, row.length));
         let first = 0, cost = Infinity;
+        const held = must >= 0 ? row.indexOf(slots[must]) : -1;
         for (let i = 0; i + count <= row.length; i++) {
+            if (held >= 0 && (held < i || held >= i + count)) continue;
             const mid = Math.abs((u(row[i]) + u(row[i + count - 1])) / 2);
             if (mid < cost - 1e-9) { cost = mid; first = i; }
         }

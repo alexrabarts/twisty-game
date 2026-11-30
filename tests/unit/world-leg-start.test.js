@@ -93,8 +93,8 @@ describe.each(stagesFor())('the start of %s', (id) => {
         env.legStartBays = undefined;
         start = env.startPosition();
         const found = LegStart.stopOf(env);
-        // Where the leg before parks the player (StopScene: EndShot.bays for the whole group, bay 0): the start is that bay
-        // when it has a straight way out
+        // Where the leg before parks the player (StopScene: EndShot.bays for the whole group, the first bay the next leg
+        // rides straightest out of where it rides on into this one, LegStart.endPlan): the start is that bay
         const before = TOUR_STAGES[TOUR_STAGES.indexOf(id) - 1];
         if (found && before) {
             const prev = await stage(before);
@@ -103,11 +103,12 @@ describe.each(stagesFor())('the start of %s', (id) => {
             prev.update(at, end.s, null, Infinity);
             await prev.streamer.settle(at, end.s);
             const toward = EndShot.views(end, end.slots[0], (x, z) => prev.ground.groundY(x, z, null))[0] || null;
-            const parked = EndShot.bays(end, CHARACTERS.length, toward).bays[0];
-            const own = LegStart.waysFrom(env, [parked]).length > 0;
+            // (as StopScene plans it: a bay for every rider, the player in the first the next leg rides straight out of)
+            const { plan, player } = LegStart.endPlan(end, prev.route, CHARACTERS.length, toward);
+            const parked = plan.bays[player];
             const gap = Math.hypot(parked.x - start.x, parked.z - start.z);
-            console.log(`${id}: the leg before (${before}) parks the player at ${parked.x.toFixed(1)}, ${parked.z.toFixed(1)}; the start bay is ${gap.toFixed(2)} m from it${own ? '' : ' (that bay has no straight way out)'}`);
-            if (own) expect([id, gap < 0.5]).toEqual([id, true]);
+            console.log(`${id}: the leg before (${before}) parks the player at ${parked.x.toFixed(1)}, ${parked.z.toFixed(1)}; the start bay is ${gap.toFixed(2)} m from it`);
+            expect([id, gap < 0.5]).toEqual([id, true]);
             prev.dispose && prev.dispose();
         }
         if (found) {
