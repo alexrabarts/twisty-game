@@ -24,6 +24,13 @@ for (const sp of spots || []) {
         const pitch = Math.atan2(sp.y - y, Math.hypot(sp.x - x, sp.z - z)) * 180 / Math.PI;
         await twistyDev.viewPose({ x, y, z, bearing, pitch, vfov: v.vfov || 50 });
         grab(`${sp.name}-${v.name}`);
+        // (and with the ways' banks and faces hidden: what stays is the land's or the ribbon's)
+        if (env.access && (env.access.bankMesh || env.access.wallMesh)) {
+            for (const m of [env.access.bankMesh, env.access.wallMesh]) if (m) m.visible = false;
+            game.graphics.renderer.render(game.scene, game.camera);
+            grab(`${sp.name}-${v.name}-bare`);
+            for (const m of [env.access.bankMesh, env.access.wallMesh]) if (m) m.visible = true;
+        }
         said.shots.push({ spot: sp.name, view: v.name, x: Math.round(x), z: Math.round(z) });
     }
 }

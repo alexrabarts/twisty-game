@@ -12,11 +12,6 @@ class WorldAccess {
     // The land is held this far under the bed over the ribbon and its verge, and no more than FILL_M under it at the
     // verge's edge (deeper and it is raised to it)
     static get UNDER_M() { return 0.12; }
-    // How much the cut over a node may rise for each metre it lies past a way's carriageway
-    static get RISE() { return 0.05; }
-    // Points of one way this far along it from its point nearest a node are another leg of it (a zigzag's)
-    static get LEG_M() { return 25; }
-    static get RISE_ALONG() { return 0.22; }
     static get FILL_M() { return 0.3; }
     // The ribbon is drawn this much over the bed (over a road's LIFT_M, so on a road's verge the path's mouth wins)
     static get LIFT_M() { return 0.03; }
@@ -135,47 +130,57 @@ class WorldAccess {
         return this.byBuilding.get(index) || null;
     }
 
-    // The land laid to the paths, on a height tile as it is decoded (WorldData.reshape). A node within reach of a way
-    // (its carriageway, CUT_PAST_M past its edges and an 8 m cell's diagonal: every node of a land triangle that
-    // reaches onto the carriageway) is filled up to FILL_M under the bed at the way's point nearest it and cut down to
-    // UNDER_M under the lowest bed near it, that bed's cut rising RISE for each metre the node lies past its
-    // carriageway (the cut wins). Read by the nearest point and the rise, not the lowest bed over the node's
-    // triangles: with the lowest, a way climbing across an 8 m triangle lay a metre over the land at its upper end and
-    // hung on its banks. A node is read by its place on the land's grid, not by its tile, so the two tiles that share an
-    // edge give its node the same height. A node the importer gave a road, a wall, a drop or water is never moved: the
-    // road keeps its ground. Returns the nodes moved
+    // The land laid to the paths, on a height tile as it is decoded (WorldData.reshape). Points every half metre along
+    // each way, across its carriageway and CUT_PAST_M past its edges: every node of a land triangle that holds one is
+    // cut to UNDER_M under that point's bed (the lowest over all its points), so no land the mesh draws stands over a
+    // ribbon; such a node is also filled up to FILL_M under the bed at the way's point nearest it where that leaves the
+    // cut standing (the cut wins). Where a way climbs across a triangle the cut leaves the land under its upper end, and
+    // the way's banks and faces close the gap down to it (AccessWorld.closure). A node is read by its place on the
+    // land's grid, not by its tile, so the two tiles that share an edge give its node the same height. A node the
+    // importer gave a road, a wall, a drop or water is never moved: the road keeps its ground. Returns the nodes moved
     static get CUT_PAST_M() { return 0.3; }
     shapeTile(tile) {
         const N = 65, cell = WorldAccess.CELL_M, x0 = tile.tx * 512, z0 = tile.tz * 512;
         const heights = tile.heights, zones = tile.zones;
         const fixed = k => zones && (zones[k] === 1 || zones[k] === 3 || zones[k] === 4 || zones[k] === 5);
-        const reach = WorldAccess.CUT_PAST_M + cell * Math.SQRT2;
+        const margin = cell + 4;
+        const low = new Float64Array(N * N).fill(Infinity);
+        const nodesOf = (x, z) => {
+            const u = (x - x0) / cell, v = (z - z0) / cell;
+            const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+            const tri = a + b <= 1 ? [[i, j], [i + 1, j], [i, j + 1]] : [[i + 1, j + 1], [i, j + 1], [i + 1, j]];
+            return tri.filter(([gi, gj]) => gi >= 0 && gj >= 0 && gi < N && gj < N).map(([gi, gj]) => gj * N + gi);
+        };
+        let any = false;
+        for (const p of this.paths) {
+            let inside = false;
+            for (let i = 0; i < p.n && !inside; i++) inside = p.x[i] >= x0 - margin - 16 && p.x[i] <= x0 + 512 + margin + 16 && p.z[i] >= z0 - margin - 16 && p.z[i] <= z0 + 512 + margin + 16;
+            if (!inside) continue;
+            const steps = Math.max(1, Math.ceil(p.s[p.n - 1] / 0.5));
+            let i = 0;
+            for (let q = 0; q <= steps; q++) {
+                const s = (p.s[p.n - 1] * q) / steps;
+                while (i < p.n - 2 && p.s[i + 1] < s) i++;
+                const run = p.s[i + 1] - p.s[i], t = run > 0 ? (s - p.s[i]) / run : 0;
+                const x = p.x[i] + (p.x[i + 1] - p.x[i]) * t, z = p.z[i] + (p.z[i + 1] - p.z[i]) * t, y = p.y[i] + (p.y[i + 1] - p.y[i]) * t;
+                if (x < x0 - margin || x > x0 + 512 + margin || z < z0 - margin || z > z0 + 512 + margin) continue;
+                const len = Math.hypot(p.x[i + 1] - p.x[i], p.z[i + 1] - p.z[i]) || 1;
+                const lx = (p.z[i + 1] - p.z[i]) / len, lz = -(p.x[i + 1] - p.x[i]) / len;
+                const edge = p.half + WorldAccess.CUT_PAST_M;
+                for (let u = -edge; u <= edge + 1e-6; u += 0.5) {
+                    for (const k of nodesOf(x + lx * u, z + lz * u)) { low[k] = Math.min(low[k], y - WorldAccess.UNDER_M); any = true; }
+                }
+            }
+        }
+        if (!any) return 0;
         let moved = 0;
         const hits = [];
-        for (let j = 0; j < N; j++) {
-            for (let i = 0; i < N; i++) {
-                const k = j * N + i;
-                if (fixed(k)) continue;
-                const x = x0 + i * cell, z = z0 + j * cell;
-                // (every segment, past its ends too: a node outside a bend lies past the ends of both segments there)
-                this.near(x, z, reach, hits, true);
-                if (!hits.length) continue;
-                // (filled to the nearest way's bed; cut to the lowest of every way's bed less UNDER_M, plus RISE for
-                // each metre the node lies past that way's carriageway: a zigzag's upper leg does not lift the land
-                // over its lower one)
-                // (along one way, its points within LEG_M of the one nearest the node rise RISE_ALONG for each metre
-                // past its carriageway: a climbing way is lower behind by its grade, and read with RISE those points
-                // left it a metre over the land; a zigzag's other leg, further along, keeps RISE)
-                let cut = Infinity;
-                const at = q => q.p.s[q.i] + (q.p.s[q.i + 1] - q.p.s[q.i]) * q.t;
-                for (const h of hits) {
-                    const near = hits.find(o => o.p === h.p);
-                    const rise = h !== near && Math.abs(at(h) - at(near)) <= WorldAccess.LEG_M ? WorldAccess.RISE_ALONG : WorldAccess.RISE;
-                    cut = Math.min(cut, h.y - WorldAccess.UNDER_M + rise * Math.max(0, h.d - h.p.half - WorldAccess.CUT_PAST_M));
-                }
-                const held = Math.min(cut, Math.max(hits[0].y - WorldAccess.FILL_M, heights[k]));
-                if (held !== heights[k]) { heights[k] = held; moved++; }
-            }
+        for (let k = 0; k < N * N; k++) {
+            if (low[k] === Infinity || fixed(k)) continue;
+            this.near(x0 + (k % N) * cell, z0 + Math.floor(k / N) * cell, WorldAccess.CUT_PAST_M + cell * Math.SQRT2, hits, true);
+            const fill = hits.length ? hits[0].y - WorldAccess.FILL_M : -Infinity;
+            const held = Math.min(low[k], Math.max(fill, heights[k]));
+            if (held !== heights[k]) { heights[k] = held; moved++; }
         }
         return moved;
     }
