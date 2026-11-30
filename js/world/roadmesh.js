@@ -1443,6 +1443,10 @@ class RoadMesh {
             }
             const clear = k => {
                 if (mouth[k] || mouth[k + 1]) return false;
+                // (no side road's wall inside the ride's own tunnel or gallery, `foot.inRideTube`: a road that runs
+                // beside a gallery, its edge within the gallery's wall, stood its stone wall inside it, leg 3's side
+                // road 707 at s 5 862)
+                if (foot.inRideTube && [at(k), at(k + 1)].some(p => foot.inRideTube(p[0], p[1], p[2]))) return false;
                 // Not between two rows of a structure. From a walled row to a structure's first row a wall goes on: the
                 // deck starts at that row, and the edge between the two hung open over the land
                 const built = [sides[k].bits & 7, sides[k + 1].bits & 7];
@@ -2636,10 +2640,23 @@ class RoadMesh {
             face.push(...part.stone.face);
             // (a wall's steel rail carries its marks, StructureShade, as a structure part does)
             if (StructureShade.marks(part.wall)) structureMarks.push([works.wall.positions.length / 3, part.wall.mark]);
+            // (a side road's ground and paving inside the ride's own tunnel or gallery are left out: the tube's
+            // wall stands there, and the ground stood in the gallery up to 2.9 m over its floor, leg 3's side road 707)
+            const inside = run.owner >= 0 && foot.inRideTube ? (list, i) => foot.inRideTube((list[i] + list[i + 3] + list[i + 6]) / 3, (list[i + 1] + list[i + 4] + list[i + 7]) / 3, (list[i + 2] + list[i + 5] + list[i + 8]) / 3) : null;
             for (const key of ['apron', 'wall', 'stone', 'paving']) {
-                works[key].positions.push(...part[key].positions);
-                works[key].shades.push(...part[key].shades);
-                own(key, part[key].positions.length, run.owner ?? -1);
+                let { positions, shades } = part[key];
+                if (inside && (key === 'apron' || key === 'paving')) {
+                    const keep = [], keepShades = [];
+                    for (let i = 0; i + 8 < positions.length; i += 9) {
+                        if (inside(positions, i)) continue;
+                        for (let j = 0; j < 9; j++) { keep.push(positions[i + j]); keepShades.push(shades[i + j]); }
+                    }
+                    positions = keep;
+                    shades = keepShades;
+                }
+                works[key].positions.push(...positions);
+                works[key].shades.push(...shades);
+                own(key, positions.length, run.owner ?? -1);
             }
         });
         // The pieces of wall that join these runs to another road's (`join(walls)`: WorldEnvironment.wallJoins)
