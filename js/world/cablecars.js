@@ -24,6 +24,8 @@ class WorldCableCars {
     static get CABIN_M() { return 450; }
     // The stand-in colour of the faces the game paints in a model (tools/blender/cablecars.py PAINT), sRGB
     static get PAINT() { return [0xA6 / 255, 0x26 / 255, 0x1F / 255]; }
+    // The stand-in colour of a model's glass (tools/blender/cablecars.py GLASS): its faces reflect the sky
+    static get GLASS() { return [0x7B / 255, 0x8C / 255, 0x98 / 255]; }
     // How often the near set is read again
     static get NEAR_EVERY_S() { return 0.5; }
     // The metres between two points of a lane's path in the path texture
@@ -53,7 +55,7 @@ class WorldCableCars {
     static get COLOURS() {
         return Object.freeze({
             steel: [0.5, 0.5, 0.47], steelDark: [0.33, 0.33, 0.32], rope: [0.16, 0.16, 0.17], concrete: [0.62, 0.61, 0.58], plinth: [0.47, 0.46, 0.43],
-            wall: [0.74, 0.73, 0.70], timber: [0.37, 0.28, 0.2], roof: [0.46, 0.47, 0.48], dark: [0.1, 0.1, 0.11], glass: [0.3, 0.34, 0.37], sky: [0.62, 0.66, 0.7],
+            wall: [0.68, 0.67, 0.64], inside: [0.5, 0.49, 0.46], timber: [0.37, 0.28, 0.2], roof: [0.46, 0.47, 0.48], dark: [0.1, 0.1, 0.11], glass: [0.3, 0.34, 0.37], sky: [0.62, 0.66, 0.7],
             seat: [0.17, 0.19, 0.22], paint: [[0.63, 0.13, 0.11], [0.74, 0.75, 0.74], [0.2, 0.33, 0.24], [0.17, 0.25, 0.42]]
         });
     }
@@ -326,13 +328,43 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
                 shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCableA;\nuniform float uCableMinA;')
                     .replace('#include <color_fragment>', '#include <color_fragment>\n// (a thread under a pixel is seen by the sky\'s light on it: it greys as it thins, so it shows on a dark hill)\ndiffuseColor.rgb = mix(vec3(0.15), diffuseColor.rgb, smoothstep(uCableMinA, 1.0, vCableA));\ndiffuseColor.a *= vCableA;');
             } else {
+                // (the surfaces: concrete and render in formwork lifts with joints and grime toward the foot, glass
+                // that holds the sky by the angle it is seen at, a lit inside; read in the world's metres)
+                vs = vs.replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vCableWorld;\nvarying vec3 vCableNormal;')
+                    .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSurf = aSurf;\nvCableWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvCableNormal = normalize(mat3(modelMatrix) * objectNormal);');
+                shader.fragmentShader = shader.fragmentShader
+                    .replace('#include <common>', `#include <common>
+varying float vSurf;
+varying vec3 vCableWorld;
+varying vec3 vCableNormal;
+float cableHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float cableLine(float v, float every, float width) { float f = abs(fract(v / every + 0.5) - 0.5) * every; float w = max(width, fwidth(v) * 0.75); return 1.0 - smoothstep(w * 0.5, w, f); }`)
+                    .replace('#include <color_fragment>', `#include <color_fragment>
+if (vSurf > 0.5 && vSurf < 1.5) {
+    vec3 n = normalize(vCableNormal);
+    vec2 t = normalize(abs(n.y) > 0.9 ? vec2(1.0, 0.0) : vec2(-n.z, n.x));
+    float u = dot(vCableWorld.xz, t), fade = 1.0 - smoothstep(60.0, 250.0, length(vViewPosition));
+    float joints = max(cableLine(vCableWorld.y, 1.25, 0.03), cableLine(u, 2.5, 0.025)) * (abs(n.y) > 0.9 ? 0.0 : 1.0);
+    float streak = cableHash(vec2(floor(u * 1.7), 7.0)) * 0.08 + cableHash(floor(vCableWorld.xz * 0.9) + floor(vCableWorld.y * 0.6)) * 0.05;
+    diffuseColor.rgb *= 1.0 - fade * (joints * 0.22 + streak);
+}`)
+                    .replace('#include <output_fragment>', `#include <output_fragment>
+if (vSurf > 1.5 && vSurf < 2.5) {
+    vec3 v = normalize(vViewPosition);
+    float facing = abs(dot(normalize(vNormal), v));
+    float fresnel = 0.25 + 0.65 * pow(1.0 - facing, 2.0);
+    vec3 sky = mix(vec3(0.05, 0.06, 0.07), uHazeColor * 1.05, clamp(0.35 + 0.5 * normalize(vCableNormal).y + 0.3 * (1.0 - facing), 0.0, 1.0));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.6, sky, fresnel);
+} else if (vSurf > 2.5) {
+    gl_FragColor.rgb += diffuseColor.rgb * 0.35;
+}`);
                 vs = vs.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\ncableSetup();\nif (aPath.w > 0.5) objectNormal = cableTurn(objectNormal);')
                     .replace('#include <begin_vertex>', `#include <begin_vertex>\n${place}`)
                     .replace('#include <project_vertex>', `#include <project_vertex>\n${drop}`);
             }
             shader.vertexShader = vs;
         };
-        material.customProgramCacheKey = () => `cablecars|${lines ? 'lines' : 'mesh'}`;
+        material.customProgramCacheKey = () => `cablecars2|${lines ? 'lines' : 'mesh'}`;
         material.needsUpdate = true;
         return typeof LandShade !== 'undefined' && LandShade.haze ? LandShade.haze(material) : material;
     }
@@ -355,11 +387,14 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
 
     // A buffer of triangles (or segments) with the motion attributes; colours in sRGB, kept linear
     static builder(lines = false) {
-        const pos = [], nor = [], col = [], path = [], move = [], width = [];
+        const pos = [], nor = [], col = [], path = [], move = [], width = [], surf = [];
+        // (each colour's surface in the shader: 1 concrete or render, its joints and grime; 2 glass, the sky in it;
+        // 3 a lit inside)
+        const C = WorldCableCars.COLOURS, kinds = new Map([[C.wall, 1], [C.concrete, 1], [C.plinth, 1], [C.glass, 2], [C.sky, 2], [C.inside, 3]]);
         let anim = [0, 0, 0, 0], motion = [0, 0, 0, 0], w = 0;
         const lin = new Map();
         const colour = c => { const key = c.join(','); if (!lin.has(key)) lin.set(key, WorldCableCars.linear(c)); return lin.get(key); };
-        const vertex = (p, n, c) => { pos.push(p[0], p[1], p[2]); nor.push(n[0], n[1], n[2]); const l = colour(c); col.push(l[0], l[1], l[2]); path.push(...anim); move.push(...motion); width.push(w); };
+        const vertex = (p, n, c) => { pos.push(p[0], p[1], p[2]); nor.push(n[0], n[1], n[2]); const l = colour(c); col.push(l[0], l[1], l[2]); path.push(...anim); move.push(...motion); width.push(w); surf.push(kinds.get(c) || 0); };
         const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
         const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
         const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -421,11 +456,12 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
                 g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
                 g.setAttribute('aPath', new THREE.Float32BufferAttribute(path, 4));
                 g.setAttribute('aMove', new THREE.Float32BufferAttribute(move, 4));
+                if (!lines) g.setAttribute('aSurf', new THREE.Float32BufferAttribute(surf, 1));
                 if (lines) g.setAttribute('aWidth', new THREE.Float32BufferAttribute(width, 1));
                 g.userData.linearColors = true;
                 return g;
             },
-            arrays() { return { pos, nor, col, path, move, width }; }
+            arrays() { return { pos, nor, col, path, move, width, surf }; }
         };
         return b;
     }
@@ -445,6 +481,7 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
         g.setAttribute('color', cat('col', 3));
         g.setAttribute('aPath', cat('path', 4));
         g.setAttribute('aMove', cat('move', 4));
+        if (!lines) g.setAttribute('aSurf', cat('surf', 1));
         if (lines) g.setAttribute('aWidth', cat('width', 1));
         g.userData.linearColors = true;
         return g;
@@ -484,7 +521,8 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
             for (let k = 0; k + 2 < n; k += 3) {
                 const a = at(k), b = at(k + 1), d = at(k + 2);
                 const mean = [0, 1, 2].map(i => toSrgb((a.c[i] + b.c[i] + d.c[i]) / 3));
-                tris.push([a.p, b.p, d.p, mean.every((v, i) => Math.abs(v - P[i]) < 0.02) ? 'paint' : mean]);
+                const G = WorldCableCars.GLASS;
+                tris.push([a.p, b.p, d.p, mean.every((v, i) => Math.abs(v - P[i]) < 0.02) ? 'paint' : mean.every((v, i) => Math.abs(v - G[i]) < 0.02) ? 'glass' : mean]);
             }
         }
         return tris;
@@ -500,7 +538,7 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
             // (scaled about the grip for a service line's smaller cabin: it hangs higher, inside the clearance laid for
             // the full one)
             const at = v => [v[0] * s, v[1] * s, v[2] * s];
-            for (const [p, q, r, c] of own) b.tri(at(p), at(q), at(r), c === 'paint' ? paint : c);
+            for (const [p, q, r, c] of own) b.tri(at(p), at(q), at(r), c === 'paint' ? paint : c === 'glass' ? C.glass : c);
             return;
         }
         const h = K.hang;
@@ -711,18 +749,25 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
                 const mTop = Math.min(roof - slab - 0.3, p.y + 1.6);
                 const half = K.gauge / 2;
                 const mouths = line.kind === 'tram' ? [[-half - 2.2, -half + 2.2], [half - 2.2, half + 2.2]] : [[-Math.min(hw - 0.6, half + 1.6), Math.min(hw - 0.6, half + 1.6)]];
-                const deep = y - j * Math.min(hd * 0.8, 6);
+                // (how deep the mouth runs: past a loop's wheel at the rope's end, or a tram's berth, inside the walls)
+                const pj = (p.x - box.x) * sn + (p.z - box.z) * cs;
+                const reach = line.K.motion === 'loop' || line.K.motion === 'still' ? Math.abs(y - pj) + K.gauge / 2 + 1.5 : Math.min(hd * 1.2, 9);
+                const deep = y - j * Math.min(reach, 2 * hd - 0.5);
                 // (the wall: under and over each mouth, and the piers between and beside them)
                 const edges = [-hw, ...mouths.flat().map(v => Math.max(-hw + 0.4, Math.min(hw - 0.4, v))), hw];
                 for (let k = 0; k + 1 < edges.length; k++) {
                     const u0 = edges[k], u1 = edges[k + 1], inMouth = k % 2 === 1;
                     b.quad(at(j * u0, y, inMouth ? mTop : platform), at(j * u1, y, inMouth ? mTop : platform), at(j * u1, y, roof - slab), at(j * u0, y, roof - slab), walls);
                     if (!inMouth) continue;
-                    b.quad(at(-j * -u0, deep, platform), at(-j * -u1, deep, platform), at(-j * -u1, deep, mTop), at(-j * -u0, deep, mTop), C.dark);
-                    for (const u of [u0, u1]) b.quad(at(j * u, y, platform), at(j * u, deep, platform), at(j * u, deep, mTop), at(j * u, y, mTop), C.dark);
-                    b.quad(at(j * u0, deep, mTop), at(j * u1, deep, mTop), at(j * u1, y, mTop), at(j * u0, y, mTop), C.dark);
+                    b.quad(at(-j * -u0, deep, platform), at(-j * -u1, deep, platform), at(-j * -u1, deep, mTop), at(-j * -u0, deep, mTop), C.inside);
+                    for (const u of [u0, u1]) b.quad(at(j * u, y, platform), at(j * u, deep, platform), at(j * u, deep, mTop), at(j * u, y, mTop), C.inside);
+                    b.quad(at(j * u0, deep, mTop), at(j * u1, deep, mTop), at(j * u1, y, mTop), at(j * u0, y, mTop), C.inside);
                 }
                 const mw = Math.max(...mouths.flat().map(Math.abs));
+                if (line.kind === 'tram') for (const [u0, u1] of mouths) {
+                    const [bx, , bz] = at(j * (u0 + u1) / 2, deep + j * 0.3, 0);
+                    b.box(bx, bz, platform + 0.6, platform + 1.0, u1 - u0 - 0.4, 0.4, yaw, C.steelDark);
+                }
                 const mouth = y + j * nose;
                 for (const side of [-1, 1]) b.box(box.x + (side * (hw - 0.25)) * cs + mouth * sn, box.z - (side * (hw - 0.25)) * sn + mouth * cs, platform, roof - slab, 0.5, 0.5, yaw, walls);
                 const [sx, , sz] = at(0, y + j * 0.6, 0);
@@ -802,7 +847,8 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
             for (const c of line.cabins) {
                 const path = line.paths[c.path];
                 b.moving([path.start, path.points.length, path.length, c.mode], [c.phase, c.speed, c.accel || 1, c.dwell || 0]);
-                b.width(line.kind === 'tram' ? 3 : line.kind === 'gondola' ? 1.9 : line.kind === 'chair' ? 1.6 : 0.4);
+                // (a dot: wider than the cabin, so a far cabin keeps a pixel on its line)
+                b.width(line.kind === 'tram' ? 6 : line.kind === 'gondola' ? 4 : line.kind === 'chair' ? 2.5 : 0.6);
                 b.seg([0, line.K.cable > 5 ? -line.K.hang * 0.45 : -0.5, 0], [0, -line.K.hang, 0], line.kind === 'chair' ? C.seat : C.paint[line.hash % C.paint.length]);
                 b.still();
             }

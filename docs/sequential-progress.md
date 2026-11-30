@@ -1771,3 +1771,9 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 
 ## Trains and stations, round 4 (code; rail data still local)
 - The railway pays for its triangles from the land's outer level-of-detail ring (`RailWorld.payLand`: `WorldStreamer.TILE_LOD_M[1]` or a held shot's comes in 100 m for each 6 000 triangles of railway and trains, 700 m at the most). Leg 3 with local rail data against the run without: trees 449 -> 300 at s 1 000, 546 -> 300 at s 5 500, 720 -> 533 at s 6 000; houses 67 000 -> 57 000 at s 500, 41 600 -> 37 900 at s 1 500; s 6 500 461 000 -> 479 000. Not yet within a few percent: the payment the ring gives back is less than the rule assumes.
+
+## Cable cars, round 5 (code; the data waits for the re-import)
+- The asks: station surfaces with material and a lit wheel and platform in the mouth, a gondola cabin that reads as a gondola, glass that reads as glass in shade, far lines with cabin dots and a visible sag.
+- Surfaces in the shader by colour: concrete and render in 1.25 m lifts with joints, streaks and grain (faded past 250 m); glass holds the sky's colour by its angle, after the light; a station's inside is lit. The mouth runs in past a loop's wheel or to a tram's berth (a buffer beam). Gondola cabin rebuilt: small, round, glass from sill to domed roof, one door, a hanger arm curving to the grip (304 triangles). Far cabin dots wider; the tram's spans sag 5 % in the data (3.5 % before).
+- Budget: Airolo leg with data, least mesh margin 124, no failures. Checks: `world-cablecars`, `model-coplanar`, `marmots` pass (133).
+- Critic panel, two fresh critics, ten pictures: medians 49 and 48.5 (45 and 39 in round 4), 4 and 3 of 10 read as real. Open: the tram carriage still reads as a brick with studs, the lattice legs as scaffold tubes; the tram station's inside reads empty and flat; the far stations are too bright in shade; a rope is lost against a dark roof at 20 to 100 m.

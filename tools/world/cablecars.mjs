@@ -50,7 +50,7 @@ export const KIND_OF = Object.freeze({ Luftseilbahn: 'tram', Gondelbahn: 'gondol
 // station's floor; `station` [across, along, height] of a station the map has no building for; `stationM` the metres
 // from a line's end within which a vertex is the station's own
 export const KINDS = Object.freeze({
-    tram: Object.freeze({ gauge: 10, sag: 0.035, hang: 8.5, clear: 2, maxSpan: Infinity, foot: 3, minH: 8, maxH: 60, cable: 9, station: [16, 22, 12], stationM: 30 }),
+    tram: Object.freeze({ gauge: 10, sag: 0.05, hang: 8.5, clear: 2, maxSpan: Infinity, foot: 3, minH: 8, maxH: 60, cable: 9, station: [16, 22, 12], stationM: 30 }),
     gondola: Object.freeze({ gauge: 6, sag: 0.02, hang: 4.4, clear: 1.5, maxSpan: 400, foot: 1.4, minH: 6, maxH: 45, cable: 5.5, station: [14, 34, 8], stationM: 70 }),
     chair: Object.freeze({ gauge: 5, sag: 0.015, hang: 2.9, clear: 0.8, maxSpan: 260, foot: 1.2, minH: 5, maxH: 30, cable: 4.5, station: [11, 16, 6], stationM: 30 }),
     drag: Object.freeze({ gauge: 2.4, sag: 0.008, hang: 2.2, clear: 0.3, maxSpan: 160, foot: 0.8, minH: 4, maxH: 14, cable: 3.5, station: [4, 5, 3], stationM: 12 }),

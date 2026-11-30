@@ -132,29 +132,32 @@ def grip(sh, length, wheel_r, sides=6):
 
 
 def gondola():
+    """A gondola cabin for eight: small and round, glass from the sill to the roof between thin posts, one door on its
+    platform side, a domed roof, and a hanger arm that rises from the roof's middle, bends out over the cabin and back
+    to the grip on the rope."""
     sh = Shape("cabin_gondola")
     h = HANG["cabin_gondola"]
-    floor, sill, head, eave, top = -h, -h + 0.85, -h + 1.95, -h + 2.12, -h + 2.3
-    W, L, r = 2.0, 2.05, 0.38
+    floor = -h
+    W, L, r = 1.75, 1.8, 0.62
     plan = rounded(-W / 2, W / 2, -L / 2, L / 2, r, 2)
     n = len(plan)
     ring = lambda y, s=1.0: [(x * s, y, z * s) for x, z in plan]
-    # (which faces of a ring are a corner's post: the rounded ones, not the four flat sides)
-    post = [k % 3 != 2 for k in range(n)]
+    sill, head = floor + 0.62, floor + 1.88
+    # (the posts: four at the corners' middles, the rest glass; the door's two edges on the +x side)
+    post = [k % 3 == 1 for k in range(n)]
     glass = [STEEL_DARK if post[k] else GLASS for k in range(n)]
-    # (a dark seam down the middle of each long side: the doors)
-    skirt = [PAINT] * n
-    sh.rings([ring(floor, 0.86), ring(floor + 0.12, 0.97), ring(sill), ring(sill + 0.04), ring(head), ring(eave, 0.99), ring(top, 0.82)],
-             [FLOOR, PAINT, skirt, glass, PAINT, ROOF], cap_low=FLOOR, cap_high=ROOF)
-    for side in (-1, 1):
-        x = side * (W / 2 + 0.005)
-        sh.quad((x, floor + 0.15, -0.015 * side), (x, floor + 0.15, 0.015 * side), (x, sill, 0.015 * side), (x, sill, -0.015 * side), STEEL_DARK)
-    # (a low roof cap where the hanger meets it, then the hanger: up, a slight offset back, up to the grip)
-    sh.box(-0.32, 0.32, top - 0.02, top + 0.12, -0.32, 0.32, ROOF, bevel=0.08)
-    sh.tube((0, top + 0.1, 0), (0, top + 0.55, 0.0), 0.07, STEEL, sides=6)
-    sh.tube((0, top + 0.55, 0.0), (0, -0.75, -0.25), 0.065, STEEL, sides=6)
-    sh.tube((0, -0.75, -0.25), (0, -0.38, 0), 0.06, STEEL, sides=6)
-    grip(sh, 0.9, 0.12)
+    sh.rings([ring(floor, 0.78), ring(floor + 0.14, 0.95), ring(sill), ring(sill + 0.04), ring(head), ring(head + 0.12, 0.95), ring(head + 0.3, 0.72), ring(head + 0.38, 0.4)],
+             [FLOOR, PAINT, STEEL, glass, PAINT, ROOF, ROOF], cap_low=FLOOR, cap_high=ROOF)
+    x = W / 2 + 0.004
+    for z in (-0.36, 0.36):
+        sh.quad((x, floor + 0.16, z - 0.015), (x, floor + 0.16, z + 0.015), (x, head, z + 0.015), (x, head, z - 0.015), STEEL_DARK)
+    # (the hanger: up from the roof's middle, out over the cabin's back, and over to the grip above the middle)
+    top = head + 0.38
+    sh.tube((0, top - 0.05, 0), (0, top + 0.35, -0.15), 0.055, STEEL, sides=6)
+    sh.tube((0, top + 0.35, -0.15), (0, -1.6, -0.45), 0.055, STEEL, sides=6)
+    sh.tube((0, -1.6, -0.45), (0, -0.85, -0.35), 0.055, STEEL, sides=6)
+    sh.tube((0, -0.85, -0.35), (0, -0.4, 0), 0.055, STEEL, sides=6)
+    grip(sh, 0.75, 0.11)
     return sh
 
 
@@ -286,8 +289,8 @@ def finish(scene, shapes):
         values = [0.0] * (len(obj.data.vertices) * 4)
         attribute.data.foreach_get("color", values)
         for i, colour in enumerate(shape.colours):
-            # (paint keeps a marker the game reads: a pure stand-in red; the occlusion goes into the others only)
-            shade = 1.0 if colour is PAINT else 0.6 + 0.4 * min(1.0, values[i * 4] * 1.15)
+            # (paint and glass keep a marker the game reads: their stand-in colours; the occlusion goes into the others only)
+            shade = 1.0 if colour is PAINT or colour is GLASS else 0.6 + 0.4 * min(1.0, values[i * 4] * 1.15)
             values[i * 4:i * 4 + 4] = [c * shade for c in linear(colour)] + [1.0]
         attribute.data.foreach_set("color", values)
     for obj in objects:
