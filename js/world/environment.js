@@ -223,7 +223,7 @@ class WorldEnvironment {
         this.carriageways = new Carriageways(this.route, data);
         // The dams (js/world/dams.js): each a model from its own data, its land cut under it (pitsNear) and its top
         // the physics' ground (WorldGround.tileHeight); a road on a crest stays the road's own
-        this.dams = typeof WorldDams !== 'undefined' ? new WorldDams(WorldDams.listOf(data.base), { roadAt: (x, z) => this.damRoadAt(x, z), groundAt: (x, z) => this.ground.tileHeight(x, z, false), data }) : null;
+        this.dams = typeof WorldDams !== 'undefined' ? new WorldDams(WorldDams.listOf(data.base), { roadAt: (x, z) => this.damRoadAt(x, z), rideAt: (x, z) => this.damRoadAt(x, z, true), groundAt: (x, z) => this.ground.tileHeight(x, z, false), data }) : null;
         this.ground.dams = this.dams;
         // (and the land between each lake and its dam's face made lake, on every tile: WorldDams.flood)
         if (this.dams) data.reshape(tile => this.dams.flood(tile));
@@ -1301,13 +1301,14 @@ class WorldEnvironment {
         return this.rail ? all.concat(this.rail.rail.pitsNear(tile)) : all;
     }
 
-    // The highest road surface whose carriageway or verge holds (x, z), or null: a dam's crest stands under it
-    damRoadAt(x, z) {
+    // The highest road surface whose carriageway or verge holds (x, z), or null: a dam's crest stands under it (`ride`:
+    // the ride's alone)
+    damRoadAt(x, z, ride = false) {
         // (the side roads' carriageways are indexed as their chunks arrive: read before, the crest saw the ride alone,
         // and at Räterichsboden it sank to the ride along its foot while the road on it stood on a deck over it)
         this.carriageways.sync();
         let y = null;
-        this.carriageways.each(x, z, RoadSurface.VERGE_M, r => { if (r.depth >= -RoadSurface.VERGE_M && (y === null || r.y > y)) y = r.y; });
+        this.carriageways.each(x, z, RoadSurface.VERGE_M, r => { if ((!ride || r.road === -1) && r.depth >= -RoadSurface.VERGE_M && (y === null || r.y > y)) y = r.y; });
         return y;
     }
 

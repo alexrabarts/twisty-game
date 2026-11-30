@@ -104,17 +104,19 @@ class WorldDams {
     // `list` the folder's dams; `roadAt(x, z)` the highest road surface whose carriageway or verge holds (x, z), or null
     // `groundAt(x, z)` the land's own height there (the tile's nodes, before any cut), or null; `data` the world's data
     // (WorldData), whose water nodes show where each lake meets its dam
-    constructor(list, { roadAt = null, groundAt = null, data = null } = {}) {
+    // `rideAt(x, z)` the ride's surface where its carriageway or verge holds (x, z), or null: a dam never stands in it
+    // unless the ride runs on its crest
+    constructor(list, { roadAt = null, groundAt = null, data = null, rideAt = null } = {}) {
         this.roadAt = roadAt;
         const lakeAt = data ? WorldDams.lakeReader(data) : null;
         // The land in front of each downstream face held down to its foot (WorldDams.toe), on every tile, from a first
         // layout on the land as it came; the dams are then laid out on the land as it is drawn, so each foot, its pit
         // and the hold walls read the land the bike rides
         if (data && groundAt) {
-            this.toes = list.map(d => WorldDams.plan(d, roadAt, groundAt, null));
+            this.toes = list.map(d => WorldDams.plan(d, roadAt, groundAt, null, rideAt));
             data.reshape(tile => this.toe(tile));
         }
-        this.dams = list.map(d => WorldDams.plan(d, roadAt, groundAt, lakeAt));
+        this.dams = list.map(d => WorldDams.plan(d, roadAt, groundAt, lakeAt, rideAt));
         // The one table the lake water reads (js/world/water.js): each dam's upstream face as a line in plan, the
         // reservoir's level on it and the crest, so the water is drawn deep up to the face
         Dams.faces = this.dams.map(d => Object.freeze({ id: d.data.id, face: d.rows.map(r => [r.u[0], r.u[1]]), water: d.data.water, crest: d.crest }));
@@ -132,7 +134,7 @@ class WorldDams {
     }
 
     // One dam laid out: its rows (each {u, a, L, H, zu, zd, f, c0, c1, road, spill, pier, lake}), the pit and the boxes
-    static plan(data, roadAt = null, groundAt = null, lakeAt = null) {
+    static plan(data, roadAt = null, groundAt = null, lakeAt = null, rideAt = null) {
         const R = WorldDams.RULE, n = data.up.length;
         const rows = [];
         for (let k = 0; k < n; k++) {
@@ -171,8 +173,8 @@ class WorldDams {
             const span = Math.max(row.L, width), steps = Math.max(4, Math.ceil(span / 1.5));
             const seen = [];
             for (let s = 0; s <= steps; s++) {
-                const t = (span * s) / steps, y = roadAt(row.u[0] + row.a[0] * t, row.u[1] + row.a[1] * t);
-                if (y !== null) seen.push([t, y]);
+                const t = (span * s) / steps, x = row.u[0] + row.a[0] * t, z = row.u[1] + row.a[1] * t, y = roadAt(x, z);
+                if (y !== null) seen.push([t, y, rideAt ? rideAt(x, z) : null]);
             }
             // (a road on the crest is one near the crest's height, the highest there; a road lower down, at the foot of
             // the downstream face, is not on the dam, and the row ends at its verge: at Räterichsboden's east end the
@@ -188,7 +190,9 @@ class WorldDams {
                     row.road.t1 = Math.max(row.road.t1, t);
                 }
             }
-            const under = seen.filter(([t, y]) => y < top - WorldDams.UNDER_ROAD_M && (!row.road || t > row.road.t1)).map(([t]) => t);
+            // (the ride under the crest stops the row wherever it is: a side road held into the ride's band beside it is
+            // the ride's mouth, not the dam's)
+            const under = seen.filter(([t, y, ride]) => (y < top - WorldDams.UNDER_ROAD_M && (!row.road || t > row.road.t1)) || (ride !== null && ride < top - WorldDams.UNDER_ROAD_M)).map(([t]) => t);
             row.stop = under.length ? Math.min(...under) : null;
             row.H = row.road ? Math.min(crest, row.road.y - WorldDams.ROAD_SINK_M) : crest;
         }
