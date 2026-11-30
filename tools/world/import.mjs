@@ -24,7 +24,7 @@ import { syntheticSource } from './synthetic.mjs';
 import { buildFarLand, horizonSinks, laidLows, storedTiles, COPERNICUS_NOTICE } from './farland.mjs';
 import { TILE_N } from './bench.mjs';
 import { RIDE_WIDTH_M, classWidth, narrowRide } from './widths.mjs';
-import { mapPlaces, foundPlaces, applyPads, mouthsOf, numberPlaces } from './places.mjs';
+import { mapPlaces, foundPlaces, applyPads, mouthsOf, numberPlaces, handRows, handProblem } from './places.mjs';
 import { findStops } from './stops.mjs';
 
 export { RIDE_WIDTH_M, classWidth };
@@ -287,7 +287,13 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
   const mouths = mouthsOf(junctions, samples);
   const areas = source.areas ? source.areas(samples, source.stages.flatMap(st => Object.values(st.stops ?? {}).flat())) : [];
   const mapped = mapPlaces(areas, samples, mouths, edges);
-  applyPads(edges, ride, mapped);
+  // The places laid by hand for these stages (js/world/places.js WorldPlaces.HAND) are carved as a map place is
+  const hand = handRows(source.stages.map(st => st.id));
+  for (const place of hand) {
+    const problem = handProblem(place, samples, mouths, edges);
+    if (problem) throw new Error(`the place laid by hand ${place.id} at s ${place.s} cannot be carved: ${problem}`);
+  }
+  applyPads(edges, ride, [...mapped, ...hand]);
   // The stops at the stages' ends (stops.mjs): each moves its stage's end to before its turn-in. A stop on the way
   // (`via`, a list) is a stopping place and moves nothing
   const stopDefs = source.stages.flatMap((st, k) => Object.entries(st.stops ?? {}).flatMap(([at, d]) => (Array.isArray(d) ? d : [d]).map(def => ({ stage: k, at, ...def }))));
@@ -320,7 +326,7 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
   // Each checkpoint's roadworks, as far as the game may build them: the found places keep clear of them
   const junctionS = junctions.flatMap(j => j.passes.map(p => p.sIn));
   const works = stations.filter(st => st.kind === 'gate').map(st => ({ s0: st.s, s1: st.s + siteReach(samples, st.s, junctionS) }));
-  const found = foundPlaces(samples, tiles, mouths, edges, mapped, works);
+  const found = foundPlaces(samples, tiles, mouths, edges, [...mapped, ...hand], works);
   // A found place is carved as a map place is: its pad goes on the ride's edges and the land is benched again (a tile
   // no pad reaches comes out the same bytes)
   if (applyPads(edges, ride, found)) {
@@ -347,14 +353,14 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
       log(`house pad left: (${Math.round(h.x)}, ${Math.round(h.z)}) cut ${h.cutM} m, ${Math.round(best.d)} m from the ride at s ${Math.round(best.s)}`);
     }
   }
-  const places = numberPlaces([...mapped, ...found]);
+  const places = numberPlaces([...mapped, ...hand, ...found]);
   // A map place that is a stop's own area stays open at its stage's end (WorldPlaces.close)
   for (const stop of stops) {
     if (stop.access !== 'direct') continue;
     const own = places.find(p => p.source === 'map' && p.side === stop.side && stop.s >= p.s - 20 && stop.s <= p.s + p.length + 20);
     if (own) own.stop = stop.id;
   }
-  log(`places: ${mapped.length} from the map, ${places.length - mapped.length} found`);
+  log(`places: ${mapped.length} from the map, ${hand.length} laid by hand, ${found.length} found`);
 
   const far = (() => {
     const x0 = Math.floor(box[0] / FAR_CELL_M) * FAR_CELL_M, z0 = Math.floor(box[1] / FAR_CELL_M) * FAR_CELL_M;

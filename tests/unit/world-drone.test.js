@@ -37,9 +37,11 @@ describe('the drone of the hairpin car park', () => {
         if (Number.isFinite(eye.x)) {
             const moved = dist(eye, view), flew = dist(before, drone);
             // (an ease moves the eye 1.5 times its even share at the most, and lifts it over a hill on the way by
-            // as much again at a slope of 1)
-            const allowed = (blending ? 3.2 * span * DT / Drone.VIEW.blendS : 0) + 1.2 * flew + 0.05;
-            if (moved > allowed) problems.push(`frame ${log.frames}: the ${cam.mode} camera jumped ${moved.toFixed(2)} m (allowed ${allowed.toFixed(2)})`);
+            // as much again at a slope of 1; on land steeper than that, by the land's own rise under it)
+            const rise = ground(view.x, view.z) - ground(eye.x, eye.z);
+            const steeper = Number.isFinite(rise) ? Math.max(0, rise - flew) : 0;
+            const allowed = (blending ? 3.2 * span * DT / Drone.VIEW.blendS : 0) + 1.2 * flew + steeper + 0.05;
+            if (moved > allowed) problems.push(`frame ${log.frames}: the ${cam.mode} camera jumped ${moved.toFixed(2)} m (allowed ${allowed.toFixed(2)}; ${drone.state}, the land rose ${Number.isFinite(rise) ? rise.toFixed(2) : '-'} m under it)`);
         }
     }
     const fly = (seconds, controls, until = () => false) => {
@@ -77,20 +79,24 @@ describe('the drone of the hairpin car park', () => {
         for (let i = 0; i < 120; i++) expect(road.watch(stop.s, 2, 0, DT)).toBeNull();
     });
 
-    test('it lifts off its pad on the car park, flies into the wall at the back and crashes, then relaunches from the pad', () => {
+    test('it lifts off its pad on the car park, flies into the higher side of the hairpin and crashes, then relaunches from the pad', () => {
         launch();
         const pad = { ...drone.home };
         expect(drone.state).toBe('landed');
         fly(1.2, { ...STICKS, throttle: 1 });
         expect(drone.state).toBe('flying');
         expect(drone.y - pad.y).toBeGreaterThan(2.5);
-        // Flip to the onboard camera, turn left to face the wall across the car park and fly into it
+        // Flip to the onboard camera, turn to face the higher side (the upper leg's wall behind a car park at the
+        // foot of it, the hillside across the road from one on top of its wall; yaw 1 turns left, toward Route.LEFT)
+        // and fly into it
+        const landAt = d => env.ground.tileHeight(stop.x + d * Math.cos(stop.heading), stop.z - d * Math.sin(stop.heading));
+        const up = landAt(20) > landAt(-20) ? 1 : -1;
         cam.flip();
-        fly(Math.PI / 2 / Drone.FLIGHT.yawRad, { ...STICKS, yaw: 1 });
+        fly(Math.PI / 2 / Drone.FLIGHT.yawRad, { ...STICKS, yaw: up });
         const hit = fly(8, { ...STICKS, pitch: 1 }, () => drone.state === 'crashed');
         expect(hit).toBe(true);
-        expect(drone.cause).toBe('a wall');
-        // (it falls from the wall's face to the ground, then lies still for Drone.FLIGHT.restS)
+        expect(['a wall', 'the ground']).toContain(drone.cause);
+        // (it falls to the ground, then lies still for Drone.FLIGHT.restS)
         fly(3, STICKS);
         expect(drone.relaunch()).toBe(true);
         expect(drone.state).toBe('landed');

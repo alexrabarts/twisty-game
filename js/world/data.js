@@ -114,13 +114,16 @@ class WorldData {
         return this;
     }
 
-    // The stopping places laid by hand (WorldPlaces.HAND) for the stages this folder holds, beside the importer's own:
-    // in the ride's forward frame as the files are, so a stage ridden against it turns them round with the rest. The
-    // tools load this file without places.js: they read the importer's places only
+    // The stopping places laid by hand (WorldPlaces.HAND) for the stages this folder holds that its places do not
+    // already hold: in the ride's forward frame as the files are, so a stage ridden against it turns them round with
+    // the rest. A row the importer carved is in the folder's places (by its id) and is taken from there; on a folder
+    // imported before that, the row lies on its `uncarved` stretch, where the land was already level. The tools load
+    // this file without places.js: they read the importer's places only
     static handPlaces(manifest) {
         if (typeof WorldPlaces === 'undefined') return [];
         const ids = new Set((manifest.stages || []).map(st => st.id));
-        return WorldPlaces.HAND.filter(p => ids.has(p.stage)).map(p => ({ ...p }));
+        const held = new Set((manifest.places || []).map(p => p.id));
+        return WorldPlaces.HAND.filter(p => ids.has(p.stage) && !held.has(p.id)).map(({ uncarved, ...p }) => ({ ...p, ...(uncarved || {}) }));
     }
 
     // The data as `stage` rides it (manifest.stages: `dir` 1 the way the ride runs, -1 against it). Every distance in the

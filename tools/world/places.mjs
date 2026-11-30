@@ -11,7 +11,10 @@
 //
 // A place: { id, kind, source, s, side, length, depth, taper, surface, name }. `s` is where it starts along the ride
 // and `length` how far it runs; `side` is Route's (+1 the rider's left, the +lateral side; -1 the rider's right).
-// Nothing here names a place: every rule reads the data.
+// Nothing here names a place: every rule reads the data, but for the places laid by hand (handRows).
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ROOFED, FLAG } from './profile.mjs';
 import { VERGE_M, ZONE, TILE_M, CELL_M, TILE_N, BATTER, segmentIndex } from './bench.mjs';
 
@@ -341,7 +344,36 @@ export function foundPlaces(samples, tiles, mouths, edges, taken = [], works = [
   return out;
 }
 
-// All the places in order along the ride, with their ids
+// All the places in order along the ride, with their ids. A place laid by hand keeps its own id and takes no number,
+// so the map's and the found places are numbered as they were before it
 export function numberPlaces(places) {
-  return [...places].sort((p, q) => p.s - q.s || p.side - q.side).map((p, k) => ({ id: `p${k}`, ...p }));
+  let k = 0;
+  return [...places].sort((p, q) => p.s - q.s || p.side - q.side).map(p => (p.source === 'hand' ? { ...p } : { id: `p${k++}`, ...p }));
+}
+
+// The places laid by hand (WorldPlaces.HAND in js/world/places.js, the one table the runtime reads too) for the
+// stages `stageIds`, as places of this folder: the importer carves them as it carves a map place and writes them into
+// manifest.places. `stage` and `uncarved` (where the runtime lays a row on a folder imported before it) stay behind
+export function handRows(stageIds, root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')) {
+  const text = fs.readFileSync(path.join(root, 'js', 'world', 'places.js'), 'utf8');
+  const rows = new Function(`${text}\nreturn WorldPlaces.HAND;`)();
+  const ids = new Set(stageIds);
+  return rows.filter(r => ids.has(r.stage)).map(({ stage, uncarved, ...p }) => JSON.parse(JSON.stringify(p)));
+}
+
+// Why a place laid by hand cannot be carved where it stands, or null: the map place's rules at every sample of it
+// (off every structure, no bend under radiusMinM, clear of a side road's mouth on its side, and its pad and a metre
+// past it clear of every other road). A row that breaks one stops the import: it was laid on a ride that has moved
+export function handProblem(place, samples, mouths, edges) {
+  const index = segmentIndex(edges, VERGE_M + 1);
+  for (let i = 0; i < samples.s.length; i++) {
+    const s = samples.s[i];
+    if (s < place.s || s > place.s + place.length) continue;
+    const at = `at s ${s.toFixed(0)}`;
+    if (samples.flags[i] & (ROOFED | FLAG.bridge)) return `it is on a structure ${at}`;
+    if (samples.radius[i] < PLACE.radiusMinM) return `it is in a bend of ${samples.radius[i].toFixed(0)} m radius ${at}`;
+    if (mouths.some(m => m.side !== -place.side && Math.abs(m.s - s) < PLACE.mouthClearM)) return `it is at a side road's mouth ${at}`;
+    if (!clearOfRoads(index, samples, i, place.side, padOf(place, s))) return `its pad meets another road ${at}`;
+  }
+  return null;
 }

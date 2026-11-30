@@ -28,18 +28,23 @@ class WorldPlaces {
     // A place this near a roadworks site, or a station's gate, is closed: a rider waiting there would stand in the works
     static get WORKS_CLEAR_M() { return 20; }
 
-    // The places laid by hand, merged with a folder's own by WorldData.handPlaces for the stages it holds. `s` is in
-    // the folder's forward frame (WorldData turns it round for a stage ridden the other way). Each stands where the
-    // importer's land is level with the road out past its depth (tests/unit/world-hand-places.test.js holds that no
-    // drawn land stands over it), so nothing needs a re-import.
+    // The places laid by hand, by stage, with `s` in the folder's forward frame (WorldData turns it round for a stage
+    // ridden the other way). The importer carves each one as it carves a map place (tools/world/places.mjs handRows)
+    // and writes it into the folder's places, so the runtime takes it from there. On a folder imported before a row
+    // was carved, WorldData.handPlaces lays the row's `uncarved` stretch instead, where that folder's land is already
+    // level with the road out past its depth (tests/unit/world-hand-places.test.js holds both).
     //   the hairpin car park on the Susten's west side (the owner, 2026-11-28: "this hairpin should have a car park in
-    //   it"): the hairpin at s 32 192 to 32 231 (apex 32 211) turns left, and its inside is a flat tongue between the
-    //   two legs, benched at the lower leg's height for 18 m past its centre line. The pad is on that lower leg's
-    //   left, from 32 263 to 32 305, 9 m past the verge: hard standing with angled bays facing down the valley the
-    //   leg runs toward, a low stone course along its back and a bench. Past it the land rises to the upper leg's fill
+    //   it"; 2026-11-30: "it should be on the upper side of the hill"). The hairpin at s 32 192 to 32 231 (apex 32 211)
+    //   turns left. swissALTI3D holds a level shelf at the upper leg's height on its left, the hairpin's inside, from
+    //   s 32 124 to 32 191 and out to 9 m past the carriageway's edge, with the slope down to the lower leg beyond.
+    //   The pad is that shelf, from 32 122 to 32 176, 7 m past the verge (off the bend into the hairpin, and 20 m
+    //   clear of the roadworks of the checkpoint at 31 963): hard standing with angled bays and a bench, its back the
+    //   coping of the retaining wall it stands on over the lower leg. Before the importer carved it, it stood on the
+    //   lower leg's left from 32 263, at the foot of the upper leg's wall, where the land was benched at that leg's
+    //   height, with a low stone course along its back
     static get HAND() {
         return Object.freeze([
-            Object.freeze({ id: 'hand-0', stage: 'susten-gadmen', kind: 'carpark', source: 'hand', s: 32263, side: 1, length: 42, depth: 9, taper: 6, surface: 'asphalt', name: null, bays: Object.freeze({ angleDeg: 60, widthM: 2.5, lengthM: 5 }), edge: 'stone', bench: true, egg: 'drone' })
+            Object.freeze({ id: 'hand-0', stage: 'susten-gadmen', kind: 'carpark', source: 'hand', s: 32122, side: 1, length: 54, depth: 7, taper: 6, surface: 'asphalt', name: null, bays: Object.freeze({ angleDeg: 60, widthM: 2.5, lengthM: 5 }), bench: true, egg: 'drone', uncarved: Object.freeze({ s: 32263, length: 42, depth: 9, edge: 'stone' }) })
         ]);
     }
 

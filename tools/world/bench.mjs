@@ -324,7 +324,11 @@ export function createBencher({ edges, demAt, coverAt = () => 0, pads = [], hous
       // the side road's edge stood over that road; the ride's lower edge there, at the side road's height, owns it now)
       const sideLow = Math.min(Infinity, ...list.filter(c => !c.ride).map(c => c.y));
       const ride = lowest.ride ? list.filter(c => c.ride && c.y <= low + JOIN_M && c.y <= sideLow + RIDE_OWN_OVER_M).sort(byNear) : [];
-      const win = own[0] ?? ride[0] ?? lowest;
+      // A stopping place's pad is the ride's ground: past the verge, out to the pad's edge, the ride owns the node against
+      // a lower road whose own carriageway, verge and margin do not reach it (a car park on the upper leg of a hairpin
+      // stands on its shelf; the lower leg held it, and the pad hung 2 to 7 m over its land)
+      const pads = list.filter(c => c.ride && c.v > VERGE_M && c.d > c.w / 2 + VERGE_M && c.d <= c.w / 2 + c.v && !list.some(o => o !== c && o.d <= o.w / 2 + o.v + CLAIM_MARGIN_M)).sort(byNear);
+      const win = own[0] ?? pads[0] ?? ride[0] ?? lowest;
       const nearest = [...list].sort(byNear)[0];
       // A node nearer an upper road than the road it took its height from is a drop (the upper road's retaining wall)
       // only beyond that road's strip: on the strip it stays bench, so the drop never reaches onto the verge

@@ -1,16 +1,19 @@
 // The stopping places laid by hand (WorldPlaces.HAND): each is a place as the importer's are (drawn in the ribbon's
-// own columns, the road's height out to its edge, verge to the bike), on land the importer already benched level with
-// the road, so nothing is re-imported. On the streamed stage that holds it: the place is open and stands where it was
-// asked for, no land stands over it, the physics ground is the ribbon, a rider waits in its slots and brakes along it
-// on hard standing, nothing is planted on it, its angled bays lie on its hard standing, and its props are solid.
+// own columns, the road's height out to its edge, verge to the bike). The importer carves a row and writes it into its
+// folder's places; on a folder imported before that, the row lies on its `uncarved` stretch, where the land was
+// already level. On the streamed stage that holds it: the place is open and stands where it was asked for (a hairpin
+// car park on the inside of its hairpin, and once carved on the hairpin's upper leg), no land stands over it, the
+// physics ground is the ribbon, a rider waits in its slots and brakes along it on hard standing, nothing is planted on
+// it, its angled bays lie on its hard standing, and its props are solid.
 import { describe, test, expect, beforeAll } from '@jest/globals';
+import { readFileSync } from 'node:fs';
 import { loadGame } from '../helpers/load-game.js';
 import { diskFetch } from '../helpers/world-fetch.js';
 import { sceneryOf } from '../helpers/world-clearance.js';
 
 const DT = 1 / 60;
 const game = loadGame();
-const { THREE, WorldEnvironment, WorldPlaces, PlaceMesh, RoadMesh, RoadSurface, TerrainMesh, Vehicle } = game;
+const { THREE, WorldEnvironment, WorldData, WorldPlaces, PlaceMesh, RoadMesh, RoadSurface, TerrainMesh, Vehicle } = game;
 const V = RoadSurface.VERGE_M;
 
 function bikeAt(env, lateral, s, speed = 0) {
@@ -47,22 +50,36 @@ describe.each(stages)('the hand-laid places of %s', (stage) => {
         env = await WorldEnvironment.load(new THREE.Scene(), { id: stage, fetchFn, models: null, digest: async () => '0' });
     }, 120000);
 
-    test('each is open and offered to the group, and the hairpin car park stands on the inside of its hairpin, past the apex on a straight', () => {
+    test('each is open and offered to the group where its folder has it, and the hairpin car park stands on the inside of its hairpin on a straight, on the upper leg once carved', () => {
         const mine = WorldPlaces.HAND.filter(p => p.stage === stage);
         expect(hand().map(p => p.id)).toEqual(mine.map(p => p.id));
+        const folder = JSON.parse(readFileSync(new URL(`../../${WorldData.baseFor(stage)}/manifest.json`, import.meta.url), 'utf8'));
         for (const place of hand()) {
+            const row = mine.find(p => p.id === place.id);
+            // Carved by the importer (in the folder's places) where the row says; else on the row's uncarved stretch
+            const carved = (folder.places || []).some(p => p.id === place.id);
+            const want = carved ? row : { ...row, ...(row.uncarved || {}) };
+            expect([place.s, place.side, place.length, place.depth]).toEqual([want.s, want.side, want.length, want.depth]);
             expect(place.open).toBe(true);
             expect(env.places.list).toContain(place);
             expect(env.places.next(place.s - 50, place.side)).toBe(place);
             expect(place.slots).toBeGreaterThanOrEqual(8);
             if (place.kind !== 'carpark') continue;
-            // The hairpin it belongs to ends at most 60 m before it, turns toward its side, and the pad's road bends
-            // no more than a straight's few degrees (a radius of 300 m or more)
-            const pin = env.route.hairpins().find(h => place.s - h.s1 >= 0 && place.s - h.s1 <= 60);
+            // The hairpin it belongs to begins at most 60 m after it or ends at most 60 m before it, turns toward its
+            // side, and the pad's road bends no more than a straight's few degrees (a radius of 300 m or more)
+            const pin = env.route.hairpins().find(h => (h.s0 - (place.s + place.length) >= 0 && h.s0 - (place.s + place.length) <= 60) || (place.s - h.s1 >= 0 && place.s - h.s1 <= 60));
             expect(pin).toBeTruthy();
             expect(pin.sign).toBe(place.side);
             const turn = Math.abs(env.route.sample(place.s + place.length, {}).heading - env.route.sample(place.s, {}).heading);
             expect(turn).toBeLessThan(place.length / 300);
+            if (!carved) continue;
+            // The upper side of the hill: its leg stands over the hairpin's other leg, which lies on its side
+            const mid = env.route.sample(place.s + place.length / 2, {});
+            const across = place.s + place.length <= pin.s0 ? pin.s1 + (pin.s0 - (place.s + place.length / 2)) : pin.s0 - ((place.s + place.length / 2) - pin.s1);
+            const other = env.route.sample(across, {});
+            const lateral = (other.x - mid.x) * Math.cos(mid.heading) - (other.z - mid.z) * Math.sin(mid.heading);
+            expect(Math.sign(lateral)).toBe(place.side);
+            expect(mid.y - other.y).toBeGreaterThan(2);
         }
     });
 
@@ -85,12 +102,22 @@ describe.each(stages)('the hand-laid places of %s', (stage) => {
                 expect(reach).toBeCloseTo(V + pad, 2);
                 deepest = Math.max(deepest, reach);
                 // Across the place, every 0.25 m: the physics ground is the ribbon's height, and the land is carved
-                // and not over it (the land of a carved node is drawn TerrainMesh.SINK_M under its height)
+                // and not over it (the land of a carved node is drawn TerrainMesh.SINK_M under its height). Where
+                // the pad's edge stands on a retaining wall (the car park on a hairpin's upper leg, over the lower
+                // one), the wall's coping is the last strip of it: a face of stone at the back, not ground, and it
+                // starts no further in than twice its own width from the pad's edge (in the taper, the coping's plan)
                 for (let share = 0.02; share <= 1.0001; share += 0.25 / reach) {
                     const x = side[inner][0] + (side[key][0] - side[inner][0]) * share, z = side[inner][2] + (side[key][2] - side[inner][2]) * share;
                     const ribbonY = side[inner][1] + (side[key][1] - side[inner][1]) * share - RoadMesh.LIFT_M;
                     // (with the bike's own hint: its stretch of the ride, not the other leg of the hairpin)
-                    expect(Math.abs(env.ground.groundY(x, z, hint) - ribbonY)).toBeLessThan(0.05);
+                    const loc = {};
+                    const y = env.ground.groundY(x, z, hint, false, loc);
+                    const wall = env.ground.wallBand(loc, loc.width / 2);
+                    if (wall && Math.abs(loc.lateral) >= wall.from - 0.01) {
+                        expect(wall.from).toBeGreaterThanOrEqual(loc.width / 2 + V + pad - 2 * RoadMesh.COPING_W_M);
+                        continue;
+                    }
+                    expect(Math.abs(y - ribbonY)).toBeLessThan(0.05);
                     const land = env.ground.tileHeight(x, z);
                     expect(land).not.toBeNull();
                     const drawn = TerrainMesh.carved(env.ground.tileZone(x, z)) ? land - TerrainMesh.SINK_M : land;

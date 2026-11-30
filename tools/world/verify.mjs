@@ -701,10 +701,10 @@ export function checkPlaces(decoded) {
     const say = m => problems.push(`place ${p.id} at s ${p.s}: ${m}`);
     if (k && places[k - 1].s > p.s) say('is out of order');
     if (!(p.s >= 0 && p.s + p.length <= length)) say('lies outside the ride');
-    if (!kinds.has(p.kind) || !['map', 'found'].includes(p.source) || ![1, -1].includes(p.side)) say(`has kind ${p.kind}, source ${p.source}, side ${p.side}`);
+    if (!kinds.has(p.kind) || !['map', 'hand', 'found'].includes(p.source) || ![1, -1].includes(p.side)) say(`has kind ${p.kind}, source ${p.source}, side ${p.side}`);
     if ((p.surface ?? null) !== (SURFACE[p.kind] ?? null)) say(`has surface ${p.surface}, not its kind's ${SURFACE[p.kind]}`);
     if (!(p.depth > 0 && p.length >= PLACE.lengthMinM)) say(`is ${p.length} m long and ${p.depth} m deep`);
-    const radiusMin = p.source === 'map' ? PLACE.radiusMinM : PLACE.foundRadiusM;
+    const radiusMin = p.source === 'found' ? PLACE.foundRadiusM : PLACE.radiusMinM;
     for (let i = 0; i < samples.s.length; i++) {
       const s = samples.s[i];
       if (s < p.s || s > p.s + p.length) continue;
@@ -717,14 +717,16 @@ export function checkPlaces(decoded) {
           const o = p.side * (half + d);
           const land = tileHeightAt(decoded.tiles, samples.x[i] + o * cos, samples.z[i] - o * sin);
           if (land === null) { say(`has no land at s ${s.toFixed(0)}`); break; }
-          worstUnder = Math.max(worstUnder, samples.y[i] - land);
+          // (a place laid by hand may stand on a retaining wall at its edge, as the hairpin car park on the upper leg
+          // does over the lower one: the runtime stands the pad's edge on the wall, so only land over it counts)
+          if (p.source !== 'hand') worstUnder = Math.max(worstUnder, samples.y[i] - land);
           worstOver = Math.max(worstOver, land - samples.y[i]);
         }
       } else worstLevel = Math.max(worstLevel, levelOff(decoded.tiles, samples, i, p.side, p.depth));
       if (p.source === 'found' && wallRisk(decoded.tiles, samples, i, p.side)) say(`has the land falling away at its edge at s ${s.toFixed(0)} (a retaining wall would stand there)`);
       if (p.kind === 'viewpoint' && !fallsAway(decoded.tiles, samples, i, p.side)) say(`is a viewpoint with no fall of the land at s ${s.toFixed(0)}`);
     }
-    const clear = p.source === 'map' ? PLACE.mouthClearM : PLACE.foundJunctionM;
+    const clear = p.source === 'found' ? PLACE.foundJunctionM : PLACE.mouthClearM;
     if (mouths.some(m => (p.source === 'found' || m.side !== -p.side) && m.s > p.s - clear + 4 && m.s < p.s + p.length + clear - 4)) say('is at a side road mouth');
   });
   if (worstUnder > PLACES.below) problems.push(`the land lies ${worstUnder.toFixed(2)} m under a map place (limit ${PLACES.below})`);
@@ -734,7 +736,7 @@ export function checkPlaces(decoded) {
   const gaps = at.slice(1).map((s, k) => Math.round(s - at[k]));
   const r2 = v => Math.round(v * 100) / 100;
   return check('places', problems.length === 0, {
-    places: places.length, map: places.filter(p => p.source === 'map').length, found: places.filter(p => p.source === 'found').length,
+    places: places.length, map: places.filter(p => p.source === 'map').length, hand: places.filter(p => p.source === 'hand').length, found: places.filter(p => p.source === 'found').length,
     kinds: places.reduce((n, p) => ({ ...n, [p.kind]: (n[p.kind] || 0) + 1 }), {}),
     maxGapM: Math.max(...gaps), gapsM: gaps, landUnderM: r2(worstUnder), landOverM: r2(worstOver), foundLevelM: worstLevel === Infinity ? null : r2(worstLevel), problems
   });
