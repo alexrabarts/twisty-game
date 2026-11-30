@@ -1717,12 +1717,22 @@ void main() {`)
     // HOUSE_SCALE_MAX; the footprint clears every road band (tools/world/buildings.mjs), so the house does too.
     // A footprint too small for a house at HOUSE_SCALE_MIN (a shed, a garage) is a modelled shed (the models' sheds, by
     // a hash of its place) between SHED_SCALE_MIN and SHED_SCALE_MAX, and one too small for that a plain box of its size.
+    // A building whose way the import made (js/world/access.js, `b.facing`: its front door's outward heading) turns its
+    // model's front (its -z, where the models have their door) to that side where the model fits that way round
     housePose(b, home) {
         const plain = this.plain().houses[0];
         const fitted = (model, low, high) => {
             const { size, centre } = Scenery.footprintOf(model);
             const straight = Math.min(b.w / size[0], b.d / size[1]);
             const turned = Math.min(b.d / size[0], b.w / size[1]);
+            if (b.facing !== undefined) {
+                // (the front faces `facing` with the model turned facing - PI: a quarter turn from the box's heading
+                // fits it the turned way)
+                const turn = b.facing - Math.PI;
+                const quarter = Math.round((turn - b.heading) / (Math.PI / 2));
+                const fit = Math.min(high, Math.abs(quarter) % 2 === 1 ? turned : straight);
+                if (fit >= low) return { home: model, turn: b.heading + quarter * Math.PI / 2, scale: [fit, fit, fit], centre };
+            }
             const fit = Math.min(high, Math.max(straight, turned));
             return fit >= low ? { home: model, turn: b.heading + (turned > straight ? Math.PI / 2 : 0), scale: [fit, fit, fit], centre } : null;
         };

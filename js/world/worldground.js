@@ -130,7 +130,10 @@ class WorldGround extends Ground {
         // (and on a railway's bed its ballast, as drawn: WorldRail.bedAt)
         const bed = cut && this.rail && land !== null ? this.rail.bedAt(x, z, land) : null;
         const top = dam === null || land === null ? land : Math.max(land, dam);
-        return bed === null ? top : Math.max(top, bed);
+        const railed = bed === null ? top : Math.max(top, bed);
+        // (and on a way to a building its bed: WorldAccess.bedAt; the land is laid under it)
+        const way = cut && this.access && land !== null ? this.access.bedAt(x, z) : null;
+        return way === null ? railed : Math.max(railed, way);
     }
 
     // Zone code at (x, z): the nearest node of the tile's zone layer; terrain where the tile is missing
@@ -239,6 +242,9 @@ class WorldGround extends Ground {
         const at = this.position(loc);
         const side = this.sideRoadY(at.x, at.z);
         if (side !== null) return side + lift;
+        // (a way to a building is ridden on its bed as a side road is, over the ride's earthwork too: WorldAccess)
+        const way = this.access ? this.access.bedAt(at.x, at.z) : null;
+        if (way !== null) return way + lift;
         const land = this.landY(at.x, at.z, loc.roadY);
         // On a retaining wall of the ride's plan, or the wall that goes on past its end, the verge is the ribbon's up to
         // the wall's side to the road; over the wall's thickness its coping, WALL_MIN_UP_M over the road (wallBand)
@@ -487,6 +493,14 @@ class WorldGround extends Ground {
     // asphalt (js/world/surfaces.js), or null: on a side road as drawn (sideRoadY) and off the ride's own carriageway
     // and verge, so a rider on the timed line who runs by a track's mouth keeps the ride's grip
     surfaceAt(x, z, y = null) {
+        // (a gravel track or footpath to a building: WorldAccess.surfaceAt; off the ride's carriageway and verge)
+        if (this.access) {
+            const way = this.access.surfaceAt(x, z, y);
+            if (way) {
+                const loc = this.locate(x, z, null, this.surfaceLoc || (this.surfaceLoc = {}));
+                if (Math.abs(loc.lateral) > loc.width / 2 + this.vergeAt(loc.index, Math.sign(loc.lateral) || 1, loc.t)) return way;
+            }
+        }
         const surfaces = this.data && this.data.surfaces;
         if (!surfaces || !surfaces.segments.length || this.sideRoadY(x, z, WorldSurfaces.REACH_M) === null) return null;
         const found = surfaces.at(x, z, y);
@@ -499,6 +513,8 @@ class WorldGround extends Ground {
     // The bike's zone kind at (x, z): road, shoulder (the bench), runoff, wall or fall
     kindAt(x, z) {
         if (this.sideRoadY(x, z) !== null) return 'road';
+        // (a way to a building is ridden as a road: WorldAccess)
+        if (this.access && this.access.pathAt(x, z)) return 'road';
         const zones = WorldData.ZONE;
         switch (this.tileZone(x, z)) {
             case zones.road: return 'road';

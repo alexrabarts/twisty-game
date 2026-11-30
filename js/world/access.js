@@ -1,0 +1,329 @@
+// The way to every building (tools/world/access.mjs writes the folder's access/ files; the rules:
+// .agent/system/world.md, "Every building has a way to it"):
+//   WorldAccess  the paths as data: their beds for the physics (bedAt, kindAt, surfaceAt), the land laid to them
+//                (shapeTile: no land over a ribbon, none far under its edge), each building's doors (house)
+//   AccessWorld  joined to a WorldEnvironment: the land shaped as each tile is decoded, the physics told, and the
+//                ribbons near the bike drawn in one mesh, made again in steps as the bike moves on
+// A path is not a route: the off-route rule reads the ride alone, so a rider who turns up a drive is off the route as
+// on any side road ("Wrong way", back on the road 10 s later), and the bike rides its bed as a road.
+class WorldAccess {
+    // Metres either side of a ribbon's carriageway the verge is drawn (RoadMesh.nearRibbon's side road: RoadSurface.VERGE_M)
+    static get VERGE_M() { return 1.1; }
+    // The land is held this far under the bed over the ribbon and its verge, and no more than FILL_M under it at the
+    // verge's edge (deeper and it is raised to it)
+    static get UNDER_M() { return 0.05; }
+    static get FILL_M() { return 0.3; }
+    // The ribbon is drawn this much over the bed (over a road's LIFT_M, so on a road's verge the path's mouth wins)
+    static get LIFT_M() { return 0.03; }
+    static get CELL_M() { return 8; }
+    static get HASH_M() { return 32; }
+    // Each kind's surface bits for RoadMesh's ribbon (js/world/surfaces.js), by the file's surface name
+    static surfaceBits(name) {
+        const S = typeof WorldSurfaces === 'undefined' ? null : WorldSurfaces.CLASSES;
+        return S && S[name] ? S[name].bit : 0;
+    }
+
+    // The access data of a folder, or null where its manifest names none (or it cannot be read: the world rides without)
+    static async fetch(data) {
+        const pointer = data.manifest && data.manifest.access;
+        const files = pointer ? pointer.files || (pointer.file ? [pointer.file] : []) : [];
+        if (!files.length) return null;
+        try {
+            // (access/doors.json holds the kinds and the buildings, each access/p-*.json some of the paths)
+            const parts = await Promise.all(files.map(async f => JSON.parse(new TextDecoder().decode(await data.fetchBuffer(f)))));
+            const doors = parts.find(p => p.buildings) || { kinds: {}, buildings: [] };
+            return WorldAccess.decode({ ...doors, paths: parts.flatMap(p => p.paths || []).sort((a, b) => a.id - b.id) });
+        } catch (error) {
+            console.warn(`world access unavailable (${error.message}); the world has no paths to its buildings`);
+            return null;
+        }
+    }
+
+    // The file's form read into metres (tools/world/access.mjs decodeAccess is the same)
+    static decode(json) {
+        const undelta = vs => { const out = new Float64Array(vs.length); let v = 0; for (let i = 0; i < vs.length; i++) out[i] = (v += vs[i]) / 100; return out; };
+        return { ...json, paths: json.paths.map(p => ({ ...p, x: undelta(p.x), z: undelta(p.z), y: undelta(p.y) })) };
+    }
+
+    constructor(json) {
+        this.json = json;
+        this.paths = json.paths.map(p => {
+            const kind = json.kinds[p.kind];
+            const n = p.x.length;
+            const s = new Float64Array(n);
+            for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(p.x[i] - p.x[i - 1], p.z[i] - p.z[i - 1]);
+            return { id: p.id, kind: p.kind, half: kind.width / 2, surface: kind.surface, x: p.x, z: p.z, y: p.y, s, n, to: p.to, from: p.from };
+        });
+        this.hash = new Map();
+        const m = WorldAccess.HASH_M, reach = WorldAccess.VERGE_M + 2;
+        for (const p of this.paths) {
+            for (let i = 0; i + 1 < p.n; i++) {
+                const r = p.half + reach;
+                for (let cx = Math.floor((Math.min(p.x[i], p.x[i + 1]) - r) / m); cx <= Math.floor((Math.max(p.x[i], p.x[i + 1]) + r) / m); cx++) {
+                    for (let cz = Math.floor((Math.min(p.z[i], p.z[i + 1]) - r) / m); cz <= Math.floor((Math.max(p.z[i], p.z[i + 1]) + r) / m); cz++) {
+                        const key = cx * 65536 + cz;
+                        let list = this.hash.get(key);
+                        if (!list) this.hash.set(key, (list = []));
+                        list.push(p.id * 65536 + i);
+                    }
+                }
+            }
+        }
+        this.byBuilding = new Map((json.buildings || []).map(r => [r.b, r]));
+    }
+
+    // Every segment of a path within `reach` of the carriageway's edge at (x, z): [{p, i, t, d, y}], nearest first. A
+    // point past a segment's end belongs to the next one, except past the path's own ends
+    near(x, z, reach = 0, out = []) {
+        out.length = 0;
+        const list = this.hash.get(Math.floor(x / WorldAccess.HASH_M) * 65536 + Math.floor(z / WorldAccess.HASH_M));
+        if (!list) return out;
+        for (const ref of list) {
+            const p = this.paths[Math.floor(ref / 65536)], i = ref % 65536;
+            const dx = p.x[i + 1] - p.x[i], dz = p.z[i + 1] - p.z[i], run = dx * dx + dz * dz;
+            const raw = run === 0 ? 0 : ((x - p.x[i]) * dx + (z - p.z[i]) * dz) / run;
+            if ((raw < 0 && i > 0) || (raw > 1 && i < p.n - 2)) continue;
+            const t = Math.max(0, Math.min(1, raw));
+            const d = Math.hypot(p.x[i] + dx * t - x, p.z[i] + dz * t - z);
+            if (d > p.half + reach) continue;
+            out.push({ p, i, t, d, y: p.y[i] + (p.y[i + 1] - p.y[i]) * t });
+        }
+        if (out.length > 1) out.sort((a, b) => a.d - a.p.half - (b.d - b.p.half) || a.p.id - b.p.id);
+        return out;
+    }
+
+    // The bed's height under (x, z) on a ribbon or its drawn verge (the highest where two meet), or null
+    bedAt(x, z) {
+        const hits = this.near(x, z, WorldAccess.VERGE_M, this.scratch || (this.scratch = []));
+        let best = null;
+        for (const h of hits) if (best === null || h.y > best) best = h.y;
+        return best;
+    }
+
+    // The path whose carriageway holds (x, z) ({p, d, y}), or null
+    pathAt(x, z, more = 0.2) {
+        const hits = this.near(x, z, more, this.scratch || (this.scratch = []));
+        return hits.length ? hits[0] : null;
+    }
+
+    // The surface class under (x, z) where it is not plain asphalt (WorldGround.surfaceAt's form), or null; `y` the
+    // height read at, within WorldSurfaces.LEVEL_M of the bed
+    surfaceAt(x, z, y = null) {
+        const hit = this.pathAt(x, z, 0.3);
+        if (!hit || hit.p.surface === 'asphalt' || typeof WorldSurfaces === 'undefined') return null;
+        if (y !== null && Math.abs(hit.y - y) > WorldSurfaces.LEVEL_M) return null;
+        const c = WorldSurfaces.CLASSES[hit.p.surface];
+        return c ? { name: hit.p.surface, ...c } : null;
+    }
+
+    // A building's record by its index in the folder's buildings.bin: {b, reach, door, garage} (the doors' interface,
+    // .agent/system/world.md "Every building has a way to it"), or null
+    house(index) {
+        return this.byBuilding.get(index) || null;
+    }
+
+    // The land laid to the paths, on a height tile as it is decoded (WorldData.reshape): where the land the mesh draws
+    // stands over a ribbon or its verge (less UNDER_M) the nodes of its triangle come down to it, and where it lies more
+    // than FILL_M under the ribbon's carriageway they come up (the fill first, then the cut, so the cut wins). A node
+    // the importer gave a road, a wall, a drop or water is never moved: the road keeps its ground. Returns the nodes moved
+    shapeTile(tile) {
+        const N = 65, cell = WorldAccess.CELL_M, x0 = tile.tx * 512, z0 = tile.tz * 512;
+        const heights = tile.heights, zones = tile.zones;
+        const fixed = k => zones && (zones[k] === 1 || zones[k] === 3 || zones[k] === 4 || zones[k] === 5);
+        const paths = this.paths.filter(p => {
+            for (let i = 0; i < p.n; i++) if (p.x[i] >= x0 - 12 && p.x[i] <= x0 + 524 && p.z[i] >= z0 - 12 && p.z[i] <= z0 + 524) return true;
+            return false;
+        });
+        if (!paths.length) return 0;
+        const moved = new Set();
+        // The triangle of the tile under (x, z): its three nodes and weights, or null off the tile
+        const tri = (x, z) => {
+            const u = (x - x0) / cell, v = (z - z0) / cell;
+            if (u < 0 || v < 0 || u > 64 || v > 64) return null;
+            const i = Math.min(63, Math.floor(u)), j = Math.min(63, Math.floor(v)), a = u - i, b = v - j;
+            return a + b <= 1 ? [[j * N + i, 1 - a - b], [j * N + i + 1, a], [(j + 1) * N + i, b]] : [[(j + 1) * N + i + 1, a + b - 1], [(j + 1) * N + i, 1 - a], [j * N + i + 1, 1 - b]];
+        };
+        const landOf = t => t.reduce((s, [k, w]) => s + heights[k] * w, 0);
+        // Points across each ribbon every half metre along it: [x, z, bed y, on the carriageway]
+        const points = [];
+        for (const p of paths) {
+            const steps = Math.max(1, Math.ceil(p.s[p.n - 1] / 0.5));
+            let i = 0;
+            for (let q = 0; q <= steps; q++) {
+                const s = (p.s[p.n - 1] * q) / steps;
+                while (i < p.n - 2 && p.s[i + 1] < s) i++;
+                const run = p.s[i + 1] - p.s[i], t = run > 0 ? (s - p.s[i]) / run : 0;
+                const x = p.x[i] + (p.x[i + 1] - p.x[i]) * t, z = p.z[i] + (p.z[i + 1] - p.z[i]) * t, y = p.y[i] + (p.y[i + 1] - p.y[i]) * t;
+                const len = Math.hypot(p.x[i + 1] - p.x[i], p.z[i + 1] - p.z[i]) || 1;
+                const lx = (p.z[i + 1] - p.z[i]) / len, lz = -(p.x[i + 1] - p.x[i]) / len;
+                const edge = p.half + WorldAccess.VERGE_M;
+                for (let u = -edge; u <= edge + 1e-6; u += 0.5) points.push([x + lx * u, z + lz * u, y, Math.abs(u) <= p.half + 0.01]);
+            }
+        }
+        // (a ribbon's ends meet a road at its height: the land there is the road's and stays)
+        for (const [x, z, y, on] of points) {
+            if (!on) continue;
+            const t = tri(x, z);
+            if (!t || t.some(([k]) => fixed(k))) continue;
+            const gap = y - WorldAccess.FILL_M - landOf(t);
+            if (gap > 0) for (const [k] of t) { heights[k] += gap; moved.add(k); }
+        }
+        for (let pass = 0; pass < 4; pass++) {
+            let any = false;
+            for (const [x, z, y] of points) {
+                const t = tri(x, z);
+                if (!t) continue;
+                const over = landOf(t) - (y - WorldAccess.UNDER_M);
+                if (over <= 1e-4) continue;
+                for (const [k] of t) {
+                    if (fixed(k)) continue;
+                    heights[k] -= over;
+                    moved.add(k);
+                    any = true;
+                }
+            }
+            if (!any) break;
+        }
+        return moved.size;
+    }
+}
+
+class AccessWorld {
+    // Ribbons are drawn whole for every path with a point within DRAW_M of the bike, made again once it has moved
+    // REBUILD_M; rows every ROW_M or at a turn of ROW_TURN radians
+    static get DRAW_M() { return 320; }
+    static get REBUILD_M() { return 60; }
+    static get ROW_M() { return 3; }
+    static get ROW_TURN() { return 0.12; }
+
+    // Joined to `env` once, before its tiles are drawn: the land shaped as each tile is decoded, the physics told, and
+    // each building's front door handed to the houses (Scenery.housePose turns a house's front to it)
+    static attach(env, data) {
+        const access = new WorldAccess(data);
+        const world = new AccessWorld(env, access);
+        env.data.reshape(tile => access.shapeTile(tile));
+        if (env.ground) env.ground.access = access;
+        const list = env.data.buildings || [];
+        list.forEach((b, index) => {
+            const rec = access.house(index);
+            if (rec && rec.door) b.facing = rec.door.facing;
+        });
+        env.group.add(world.group);
+        return world;
+    }
+
+    constructor(env, access) {
+        this.env = env;
+        this.access = access;
+        this.group = new THREE.Group();
+        this.group.name = 'access';
+        this.mesh = null;
+        this.builtAt = null;
+        this.building = null;
+        this.meshTriangles = 0;
+    }
+
+    // The rows of a path for RoadMesh's ribbon: decimated, the last row at a road's edge (its mouth on the verge)
+    static rowsOf(p) {
+        const bits = WorldAccess.surfaceBits(p.surface);
+        const rows = [];
+        for (let i = 0; i < p.n; i++) {
+            const a = Math.max(0, i - 1), b = Math.min(p.n - 1, i + 1);
+            const heading = Math.atan2(p.x[b] - p.x[a], p.z[b] - p.z[a]);
+            rows.push({ x: p.x[i], z: p.z[i], y: p.y[i] + WorldAccess.LIFT_M - RoadMesh.LIFT_M, heading, width: p.half * 2, bits, s: p.s[i], centre: 0, left: 0, right: 0, keep: i === 0 || i === p.n - 1 });
+        }
+        return RoadMesh.decimate(rows, AccessWorld.ROW_M, AccessWorld.ROW_TURN);
+    }
+
+    // The ribbons round (x, z), in steps (one path a step): {geometry, triangles}
+    *buildSteps(x, z) {
+        const parts = [];
+        const reach = AccessWorld.DRAW_M;
+        for (const p of this.access.paths) {
+            let near = false;
+            for (let i = 0; i < p.n && !near; i += 4) near = Math.hypot(p.x[i] - x, p.z[i] - z) <= reach;
+            if (!near) continue;
+            const rows = AccessWorld.rowsOf(p);
+            if (rows.length < 2) continue;
+            parts.push(RoadMesh.nearRibbon(rows, null, true).geometry);
+            yield;
+        }
+        return AccessWorld.merge(parts);
+    }
+
+    build(x, z) {
+        const steps = this.buildSteps(x, z);
+        for (;;) { const r = steps.next(); if (r.done) return r.value; }
+    }
+
+    // Indexed geometries of one layout into one (null when there are none)
+    static merge(parts) {
+        if (!parts.length) return { geometry: null, triangles: 0 };
+        const names = Object.keys(parts[0].attributes);
+        const geometry = new THREE.BufferGeometry();
+        let count = 0, indices = 0;
+        for (const g of parts) { count += g.attributes.position.count; indices += g.index.count; }
+        for (const name of names) {
+            const size = parts[0].attributes[name].itemSize;
+            const out = new Float32Array(count * size);
+            let at = 0;
+            for (const g of parts) { out.set(g.attributes[name].array, at); at += g.attributes[name].array.length; }
+            geometry.setAttribute(name, new THREE.BufferAttribute(out, size));
+        }
+        const index = new Uint32Array(indices);
+        let at = 0, base = 0;
+        for (const g of parts) {
+            const src = g.index.array;
+            for (let k = 0; k < src.length; k++) index[at + k] = src[k] + base;
+            at += src.length;
+            base += g.attributes.position.count;
+            g.dispose();
+        }
+        geometry.setIndex(new THREE.BufferAttribute(index, 1));
+        geometry.computeBoundingSphere();
+        return { geometry, triangles: indices / 3 };
+    }
+
+    // Each step: the ribbons are made again in steps once the bike is REBUILD_M from where they were made
+    update(position, budgetMs = 2) {
+        const moved = !this.builtAt || Math.hypot(position.x - this.builtAt.x, position.z - this.builtAt.z) > AccessWorld.REBUILD_M;
+        if (moved && !this.building) this.building = { at: { x: position.x, z: position.z }, steps: this.buildSteps(position.x, position.z) };
+        if (!this.building) return;
+        const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        const until = now() + budgetMs;
+        for (;;) {
+            const r = this.building.steps.next();
+            if (r.done) { this.swap(r.value, this.building.at); this.building = null; break; }
+            if (now() > until) break;
+        }
+    }
+
+    // Builds the ribbons round (x, z) at once (a probe, a test, the first frame)
+    settle(position) {
+        this.building = null;
+        this.swap(this.build(position.x, position.z), { x: position.x, z: position.z });
+    }
+
+    swap(built, at) {
+        if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); }
+        this.mesh = null;
+        this.builtAt = at;
+        this.meshTriangles = built.triangles;
+        if (!built.geometry) return;
+        this.mesh = RoadMesh.mesh(built.geometry, 'access-paths', RoadSurface.nearMaterial());
+        this.mesh.userData.world = 'access';
+        this.group.add(this.mesh);
+    }
+
+    // The triangles drawn now (the window's count)
+    get triangles() {
+        return this.mesh ? this.meshTriangles : 0;
+    }
+
+    dispose() {
+        if (this.mesh) this.mesh.geometry.dispose();
+        if (this.env.group) this.env.group.remove(this.group);
+    }
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { WorldAccess, AccessWorld };

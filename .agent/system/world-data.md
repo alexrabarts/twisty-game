@@ -313,6 +313,31 @@ A station is a timing line: a stage's start, its finish, and each checkpoint bet
 - **Format.** JSON: `pieces` [{id, gauge, x, z, y (centimetres, first absolute then differences), f (flags: 1 tunnel, 2 bridge, 4 gallery, 8 roofed, 16 rack, 32 crossing, 64 double, 128 siding, 256 shallow, the facts of the segment from that sample), piers (metres along)}], `routes` [{gauge, pieces [[id, dir]], lengthM, stops [{station, s}], intervalS, speed, rackSpeed, dwellS, cars}], `crossings` [{x, z, y, rx, rz (the road's way), half, trackHalf}], `stations` [{name, piece, i, side, gauge, platformM, platformS, platformW, building}].
 - **Measured** (2026-11-30, the folders before the re-import): `worlds/susten` 100 pieces (about 53 km), the Gotthard line through Göschenen and the Wassen loops (17.3 km, 1 stop), the Schöllenen rack line Andermatt to Göschenen (7.1 km, 2 stops), Göschenen (both gauges) and Andermatt, 2 level crossings (one on the ride at Andermatt), 22 samples laid in a side road's paving, 6 samples left in a band, 156 KB; `world/` and `worlds/airolo` Airolo's station and the Gotthard line's portal (9 km, 26 KB); `worlds/gotthard` Andermatt, Hospental and the line to the Oberalp (17.5 km, 5 crossings); `worlds/haslital` Innertkirchen's narrow line (4 stations) and the funicular Handegg to Gelmersee (4.1 km).
 
+## Access to the buildings
+
+`node tools/world/access.mjs [--folders world/,worlds/susten/,...] [--out <dir>] [--no-ways] [--dry] [--report]` writes each folder's `access/` files (`access/doors.json`: the kinds and the buildings' records; `access/p-<cx>_<cz>.json`: the ways, by their first point's 1 024 m square, so no file passes the 256 KB a file) and points the manifest at them (`manifest.access`: `files`, the counts of paths and buildings) and seals the folder as `tour.mjs` does. Run it after an import and after `rail.mjs` (it reads the folder's roads, its height tiles as benched, its buildings and its rail file); the same cache and folder give the same bytes. `--out <dir>` writes a copy of the folder there instead (`--out tests/fixtures/world/_access` for a page to read it with `?worldData=`); `--dry` writes nothing and prints the counts. The rules the game draws and rides it by: `world.md`, "Every building has a way to it".
+
+- **The source.** The folder itself, and swissTLM3D's `tlm_strassen_strasse` rows the graph leaves out (`1m Weg`, `2m Weg`, `1m Wegfragment`, `2m Wegfragment`; no stair), read in the folder's box: a mapped way makes a way along it cheaper (`ACCESS.wayShare`); it is never drawn as it is mapped. `--no-ways` reads no cache (the jest suite does that on the mini host, where the cache is not).
+- **Which buildings.** Every building of `buildings.bin` but a wall (`kind` 4). One whose land rises more than 4.5 m under its box is one the game does not draw (`Scenery.FOOTING_MAX_M`): its record says so and it gets no way.
+- **Order.** The buildings nearest a road first (then by index), so a building further up joins the way of one below it.
+- **Format.** JSON, a way's points thinned to those a straight line between them misses by more than 0.12 m across or 0.04 m in height (12 m apart at most): `kinds` {drive, track, foot: {width, surface, grade}}, `paths` [{id, kind, from: {b, door: 'front' | 'garage'}, to: {edge} | {path} | {paved}, x, z, y (centimetres, the first absolute, then differences)}], `buildings` [{b, reach, why, door, garage}] (`world.md` has the record's fields).
+- **Attached.** A building whose box comes within 0.6 m of one that is reached (a terrace's house, an annex) is reached through it (`reach: 'attached'`, `via`): no way of its own.
+- **Measured** (2026-11-30, the folders before the re-import, with the mapped ways). "Road": a road band at a door. "Way made": a way made to it (in brackets, those with a mapped footpath or cart track at the door, which the game does not draw: the way made follows it). "Left": drawn, and no way reaches it: nearly all stand 40 to 140 m over or under every road on slopes of 30 to 60%, reached in the map by a stair or a footpath the graph leaves out and too steep for a footway's 20% within 240 m. "Not drawn": its land rises more than 4.5 m under it.
+
+| Stage | Buildings | Road | Way made | Attached | Left | Not drawn | Garages (with a drive) |
+|---|---|---|---|---|---|---|---|
+| tremola | 230 | 27 | 143 (16) | 4 | 0 | 56 | 70 (40) |
+| airolo-lookout | 204 | 26 | 119 (8) | 3 | 3 | 53 | 68 (36) |
+| gotthard-north | 332 | 47 | 264 (43) | 1 | 3 | 17 | 59 (33) |
+| andermatt-goeschenen | 602 | 90 | 438 (63) | 9 | 3 | 62 | 73 (30) |
+| goeschenen-susten | 435 | 49 | 322 (42) | 1 | 25 | 38 | 112 (47) |
+| susten-gadmen | 198 | 37 | 156 (14) | 0 | 0 | 5 | 31 (15) |
+| gadmen-innertkirchen | 834 | 123 | 652 (68) | 2 | 19 | 38 | 140 (79) |
+| innertkirchen-guttannen | 285 | 32 | 231 (44) | 3 | 8 | 11 | 25 (16) |
+| guttannen-grimsel | 111 | 16 | 86 (22) | 0 | 1 | 8 | 17 (11) |
+
+The ways: `world/` 183 (3.3 km of drive, 6.6 km of track, 2.0 km of footpath), `worlds/airolo` 155, `worlds/gotthard` 297, `worlds/susten` 1 008 (12.9, 20.3, 10.7 km), `worlds/haslital` 1 075. The files are 40 KB (the Tremola) to 500 KB (the Haslital) a folder, 183 KB at the most in one file; the tool takes about 2 s for the Tremola and 15 s for the Haslital.
+
 ## The floors and the rider's lean
 
 A floor must be a time no honest ride beats. Two things made the old floors too high, and both are changed (2026-11-21):

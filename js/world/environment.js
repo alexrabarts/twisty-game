@@ -162,6 +162,8 @@ class WorldEnvironment {
         await Promise.all([data.ensureFar().catch(() => null), data.ensureBuildings().catch(() => null), data.ensureFarLand().catch((error) => { console.warn(`world far land unavailable (${error.message}); the horizon ends at far.bin`); return null; })]);
         // The railways (js/world/rail.js), where the folder has a rail file: none, and nothing of them runs
         data.rail = typeof WorldRail !== 'undefined' ? await WorldRail.fetch(data) : null;
+        // The ways to the buildings (js/world/access.js), where the folder has an access file
+        data.access = typeof WorldAccess !== 'undefined' ? await WorldAccess.fetch(data) : null;
         return new WorldEnvironment(scene, data, { stage, models: loaded, landmarks });
     }
 
@@ -276,6 +278,9 @@ class WorldEnvironment {
         this.triangleCount = 0;
         this.lastBike = { x: this.route.sample(this.startS, {}).x, z: this.route.sample(this.startS, {}).z };
 
+        // The ways to the buildings (AccessWorld): the land laid to them before any tile is drawn, and before the
+        // railway takes its sheds out of the buildings (the access file names a building by its place in the folder's list)
+        this.access = data.access && typeof AccessWorld !== 'undefined' ? AccessWorld.attach(this, data.access) : null;
         // The railways (RailWorld): the land shaped to the track bed and cut to its tubes before any tile is drawn
         this.rail = data.rail && typeof RailWorld !== 'undefined' ? RailWorld.attach(this, data.rail) : null;
         this.buildStationsAndGates();
@@ -3712,6 +3717,7 @@ class WorldEnvironment {
         if (this.placeMesh) this.placeMesh.update(position);
         if (this.roadSigns) this.roadSigns.update(position);
         if (this.rail) this.rail.update(position, dtSec);
+        if (this.access) this.access.update(position);
         if (Number.isFinite(dtSec) && dtSec > 0) this.streamClockMs += dtSec * 1000;
         this.streamer.update(position, s);
         if (this.placed) {
@@ -3751,7 +3757,7 @@ class WorldEnvironment {
             if (o.isInstancedMesh) instances += o.count;
         });
         // (a stopping place's props are drawn near the bike only: PlaceMesh.triangles is what is drawn now)
-        const props = (this.placeMesh ? this.placeMesh.triangles : 0) + (this.roadSigns ? this.roadSigns.triangles : 0) + (this.rail ? this.rail.triangles : 0);
+        const props = (this.placeMesh ? this.placeMesh.triangles : 0) + (this.roadSigns ? this.roadSigns.triangles : 0) + (this.rail ? this.rail.triangles : 0) + (this.access ? this.access.triangles : 0);
         return { meshes, triangles: Math.round(this.triangleCount + this.scenery.triangles + props), instances, tiles: this.tileMeshes.size, roads: this.roadMeshes.size, sides: this.sideMeshes.size, trees: this.scenery.treeCount, queue: this.streamer.queue.length };
     }
 
@@ -3778,6 +3784,7 @@ class WorldEnvironment {
         this.guide.dispose();
         if (this.roadSigns) this.roadSigns.dispose();
         if (this.rail) this.rail.dispose();
+        if (this.access) this.access.dispose();
         this.group.traverse(o => {
             if (o.isInstancedMesh) o.dispose();
             if (o.geometry) o.geometry.dispose();
