@@ -271,7 +271,11 @@ class AccessWorld {
             const [x, , z] = point(d, 0);
             const land = landAt(x, z);
             if (land === null) return { top, foot: point(B.BANK_M, B.BANK_M), kind: 'bank' };
-            if (land >= y0 - d) return { top, foot: point(d + B.BANK_INTO_M, d + B.BANK_INTO_M), kind: 'bank' };
+            // (and its foot, BANK_INTO_M on, in the land too: on a crest the land fell away again past the bank's foot)
+            if (land >= y0 - d) {
+                const foot = point(d + B.BANK_INTO_M, d + B.BANK_INTO_M), under = landAt(foot[0], foot[2]);
+                if (under === null || under >= foot[1]) return { top, foot, kind: 'bank' };
+            }
         }
         const land = landAt(top[0], top[2]);
         return { top, foot: [top[0], (land === null ? y0 - B.BANK_MAX_M : Math.min(land, y0)) - B.BANK_INTO_M, top[2]], kind: 'wall' };
