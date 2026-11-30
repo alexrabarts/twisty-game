@@ -182,20 +182,28 @@ def tram():
     sh.box(-0.7, 0.7, top - 0.02, top + 0.45, -2.2, 2.2, ROOF, bevel=0.15)
     sh.box(-1.1, -0.5, top - 0.02, top + 0.25, 2.5, 3.2, STEEL, bevel=0.05)
     sh.box(0.5, 1.1, top - 0.02, top + 0.25, -3.2, -2.5, STEEL, bevel=0.05)
-    # (the hanger: a frame of two legs each side up to the carriage)
-    for z in (-1.5, 1.5):
-        sh.tube((-0.55, top + 0.4, z), (-0.18, -1.2, z * 0.55), 0.1, STEEL_DARK)
-        sh.tube((0.55, top + 0.4, z), (0.18, -1.2, z * 0.55), 0.1, STEEL_DARK)
-    sh.box(-0.6, 0.6, top + 0.4, top + 0.55, -1.7, 1.7, STEEL_DARK)
-    sh.box(-0.25, 0.25, -1.35, -1.1, -1.1, 1.1, STEEL_DARK)
-    # (the carriage on the track rope: two bogies of four wheels under a beam)
-    sh.box(-0.22, 0.22, -1.1, -0.45, -2.6, 2.6, STEEL_DARK, bevel=0.06)
+    # (a railing round the roof's walkway)
+    for x in (-0.95, 0.95):
+        sh.tube((x, top + 0.75, -2.4), (x, top + 0.75, 2.4), 0.025, STEEL)
+        for z in (-2.4, 0.0, 2.4):
+            sh.tube((x, top, z), (x, top + 0.75, z), 0.025, STEEL)
+    # (the hanger: one arm, a yoke on the roof splitting to two feet, up to the carriage's middle)
+    sh.box(-0.75, 0.75, top + 0.35, top + 0.6, -0.35, 0.35, STEEL_DARK)
+    sh.tube((0, top + 0.6, 0), (0, -1.25, 0), 0.16, STEEL, sides=6)
+    for z in (-1.2, 1.2):
+        sh.tube((0, top + 0.5, 0), (0, top + 0.42, z), 0.09, STEEL, sides=6)
+    sh.box(-0.3, 0.3, -1.35, -1.1, -0.5, 0.5, STEEL_DARK)
+    # (the carriage: a long frame of side plates in steel, two bogies, each with four wheels whose tops run on the
+    # track rope and hubs that show from the side; the haul rope's clamp under its middle)
+    sh.box(-0.2, 0.2, -1.1, -0.75, -2.6, 2.6, STEEL, bevel=0.05)
     for zc in (-1.8, 1.8):
-        sh.box(-0.18, 0.18, -0.5, -0.15, zc - 0.75, zc + 0.75, STEEL, bevel=0.05)
-        # (the wheels ride on top of the track rope: their lowest point on the rope's line, y = 0)
-        sh.box(-0.12, 0.12, -0.15, 0.2, zc - 0.7, zc + 0.7, STEEL_DARK)
+        sh.box(-0.26, -0.18, -0.75, 0.3, zc - 0.85, zc + 0.85, STEEL)
+        sh.box(0.18, 0.26, -0.75, 0.3, zc - 0.85, zc + 0.85, STEEL)
+        sh.box(-0.18, 0.18, -0.75, -0.5, zc - 0.2, zc + 0.2, STEEL_DARK)
         for z in (-0.5, -0.17, 0.17, 0.5):
             sh.wheel((0, 0.17, zc + z), 0.16, 0.1, RUBBER, sides=8)
+            sh.wheel((0, 0.17, zc + z), 0.07, 0.56, STEEL_DARK, sides=6)
+    sh.box(-0.12, 0.12, -0.75, -0.4, -0.4, 0.4, STEEL_DARK)
     return sh
 
 

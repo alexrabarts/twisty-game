@@ -54,8 +54,8 @@ class WorldCableCars {
     // the dark of an opening, glass, and the cabins' paint (by a hash of the line)
     static get COLOURS() {
         return Object.freeze({
-            steel: [0.5, 0.5, 0.47], steelDark: [0.33, 0.33, 0.32], rope: [0.16, 0.16, 0.17], concrete: [0.62, 0.61, 0.58], plinth: [0.47, 0.46, 0.43],
-            wall: [0.68, 0.67, 0.64], inside: [0.5, 0.49, 0.46], timber: [0.37, 0.28, 0.2], roof: [0.46, 0.47, 0.48], dark: [0.1, 0.1, 0.11], glass: [0.3, 0.34, 0.37], sky: [0.62, 0.66, 0.7],
+            steel: [0.5, 0.5, 0.47], steelDark: [0.33, 0.33, 0.32], rope: [0.3, 0.3, 0.31], concrete: [0.62, 0.61, 0.58], plinth: [0.47, 0.46, 0.43],
+            wall: [0.68, 0.67, 0.64], inside: [0.36, 0.36, 0.35], machine: [0.3, 0.36, 0.33], timber: [0.37, 0.28, 0.2], roof: [0.46, 0.47, 0.48], dark: [0.1, 0.1, 0.11], glass: [0.3, 0.34, 0.37], sky: [0.62, 0.66, 0.7],
             seat: [0.17, 0.19, 0.22], paint: [[0.63, 0.13, 0.11], [0.74, 0.75, 0.74], [0.2, 0.33, 0.24], [0.17, 0.25, 0.42]]
         });
     }
@@ -352,8 +352,8 @@ if (vSurf > 0.5 && vSurf < 1.5) {
 if (vSurf > 1.5 && vSurf < 2.5) {
     vec3 v = normalize(vViewPosition);
     float facing = abs(dot(normalize(vNormal), v));
-    float fresnel = 0.25 + 0.65 * pow(1.0 - facing, 2.0);
-    vec3 sky = mix(vec3(0.05, 0.06, 0.07), uHazeColor * 1.05, clamp(0.35 + 0.5 * normalize(vCableNormal).y + 0.3 * (1.0 - facing), 0.0, 1.0));
+    float fresnel = 0.45 + 0.5 * pow(1.0 - facing, 2.0);
+    vec3 sky = mix(vec3(0.07, 0.08, 0.09), uHazeColor * 1.3, clamp(0.35 + 0.5 * normalize(vCableNormal).y + 0.3 * (1.0 - facing), 0.0, 1.0));
     gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.6, sky, fresnel);
 } else if (vSurf > 2.5) {
     gl_FragColor.rgb += diffuseColor.rgb * 0.35;
@@ -390,7 +390,7 @@ if (vSurf > 1.5 && vSurf < 2.5) {
         const pos = [], nor = [], col = [], path = [], move = [], width = [], surf = [];
         // (each colour's surface in the shader: 1 concrete or render, its joints and grime; 2 glass, the sky in it;
         // 3 a lit inside)
-        const C = WorldCableCars.COLOURS, kinds = new Map([[C.wall, 1], [C.concrete, 1], [C.plinth, 1], [C.glass, 2], [C.sky, 2], [C.inside, 3]]);
+        const C = WorldCableCars.COLOURS, kinds = new Map([[C.wall, 1], [C.concrete, 1], [C.glass, 2], [C.sky, 2], [C.inside, 3]]);
         let anim = [0, 0, 0, 0], motion = [0, 0, 0, 0], w = 0;
         const lin = new Map();
         const colour = c => { const key = c.join(','); if (!lin.has(key)) lin.set(key, WorldCableCars.linear(c)); return lin.get(key); };
@@ -595,16 +595,36 @@ if (vSurf > 1.5 && vSurf < 2.5) {
             const headY = top - 1.2;
             const base = Math.max(2.4, Math.min(7, 0.12 * (headY - foot))), tip = Math.max(1.2, base * 0.32);
             const w = y => base + (tip - base) * ((y - foot) / Math.max(1, headY - foot));
-            const panels = Math.max(2, Math.round((headY - foot) / Math.max(3, base * 1.1)));
+            // (legs of angle section: two flanges at right angles along each corner, the faces braced in panels a
+            // little taller than the face is wide, each crossed both ways, with a strut at each panel's foot; the
+            // members are flat strips in the face's plane)
+            const panels = Math.max(3, Math.round((headY - foot) / Math.max(2.2, base * 0.75)));
             const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-            for (const [i, j] of corners) b.member(off((i * base) / 2, (j * base) / 2, foot), off((i * tip) / 2, (j * tip) / 2, headY), 0.16, C.steel);
+            const strip = (a, q, width, nx, nz) => {
+                const d = [q[0] - a[0], q[1] - a[1], q[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]) || 1;
+                // (in the face's plane, square to the member: the face's normal crossed with the member)
+                let ux = nz * d[1] / l - 0, uy = (nx * d[2] - nz * d[0]) / l, uz = -nx * d[1] / l;
+                const ul = Math.hypot(ux, uy, uz) || 1; ux *= width / 2 / ul; uy *= width / 2 / ul; uz *= width / 2 / ul;
+                b.quad([a[0] - ux, a[1] - uy, a[2] - uz], [a[0] + ux, a[1] + uy, a[2] + uz], [q[0] + ux, q[1] + uy, q[2] + uz], [q[0] - ux, q[1] - uy, q[2] - uz], C.steel);
+            };
+            const faceNormal = (i0, j0, i1, j1) => { const ni = (i0 + i1) / 2, nj = (j0 + j1) / 2; return [ni * cs + nj * sn, -ni * sn + nj * cs]; };
+            for (const [i, j] of corners) {
+                const fl = 0.38;
+                for (const [di, dj] of [[-i, 0], [0, -j]]) {
+                    const a0 = off((i * base) / 2, (j * base) / 2, foot), a1 = off((i * tip) / 2, (j * tip) / 2, headY);
+                    const b0 = off((i * base) / 2 + di * fl, (j * base) / 2 + dj * fl, foot), b1 = off((i * tip) / 2 + di * fl, (j * tip) / 2 + dj * fl, headY);
+                    b.quad(a0, b0, b1, a1, C.steel);
+                }
+            }
             for (let k = 0; k < panels; k++) {
                 const y0 = foot + ((headY - foot) * k) / panels, y1 = foot + ((headY - foot) * (k + 1)) / panels;
                 const w0 = w(y0) / 2, w1 = w(y1) / 2;
                 for (let f = 0; f < 4; f++) {
                     const [i0, j0] = corners[f], [i1, j1] = corners[(f + 1) % 4];
-                    b.member(off(i0 * w0, j0 * w0, y0), off(i1 * w1, j1 * w1, y1), 0.06, C.steel, 3);
-                    if (k > 0) b.member(off(i0 * w0, j0 * w0, y0), off(i1 * w0, j1 * w0, y0), 0.05, C.steel, 3);
+                    const [nx, nz] = faceNormal(i0, j0, i1, j1);
+                    strip(off(i0 * w0, j0 * w0, y0), off(i1 * w1, j1 * w1, y1), 0.14, nx, nz);
+                    strip(off(i1 * w0, j1 * w0, y0), off(i0 * w1, j0 * w1, y1), 0.14, nx, nz);
+                    if (k > 0) strip(off(i0 * w0, j0 * w0, y0), off(i1 * w0, j1 * w0, y0), 0.12, nx, nz);
                 }
             }
             b.box(p.x, p.z, foot, Math.max(foot + 0.6, ground + 0.5), base + 0.8, base + 0.8, yaw, C.concrete);
@@ -677,7 +697,8 @@ if (vSurf > 1.5 && vSurf < 2.5) {
         const walls = timber ? C.timber : line.kind === 'tram' && p.station === 'mountain' ? C.concrete : C.wall;
         const roofTop = floor + H + (far ? 0 : Math.min(2, box.w * 0.08));
         if (far) {
-            b.box(box.x, box.z, foot, floor + H, box.w, box.d, yaw, walls, { topColour: C.roof });
+            // (as far off a station is a box in the shade of its walls under the haze: its render's white glowed)
+            b.box(box.x, box.z, foot, floor + H, box.w, box.d, yaw, C.plinth, { topColour: C.roof });
             return;
         }
         // (which ends of the box the ropes come through: toward the next point, and for a middle station both)
@@ -767,6 +788,14 @@ if (vSurf > 1.5 && vSurf < 2.5) {
                 if (line.kind === 'tram') for (const [u0, u1] of mouths) {
                     const [bx, , bz] = at(j * (u0 + u1) / 2, deep + j * 0.3, 0);
                     b.box(bx, bz, platform + 0.6, platform + 1.0, u1 - u0 - 0.4, 0.4, yaw, C.steelDark);
+                    // (the berth's machinery: the track ropes' anchor drum over the back, a drive housing beside it, a
+                    // platform edge in a lighter stone)
+                    const [ax, , az] = at(j * (u0 + u1) / 2, deep + j * 1.2, 0);
+                    b.column(ax, az, p.y - 1.6, p.y + 0.2, 0.9, 0.9, C.steelDark, 10);
+                    const [hx, , hz] = at(j * (u0 + 0.9), deep + j * 1.6, 0);
+                    b.box(hx, hz, platform + 0.25, platform + 2.1, 1.4, 2.0, yaw, C.machine);
+                    const [ex, , ez] = at(j * ((u0 + u1) / 2), y - j * 0.4, 0);
+                    b.box(ex, ez, platform + 0.25, platform + 0.32, u1 - u0, 0.5, yaw, C.concrete);
                 }
                 const mouth = y + j * nose;
                 for (const side of [-1, 1]) b.box(box.x + (side * (hw - 0.25)) * cs + mouth * sn, box.z - (side * (hw - 0.25)) * sn + mouth * cs, platform, roof - slab, 0.5, 0.5, yaw, walls);
