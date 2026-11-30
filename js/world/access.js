@@ -324,7 +324,12 @@ class AccessWorld {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-        geometry.computeVertexNormals();
+        // (lit as the land it slopes down to: its normal up, as a stop's bank is; and a uv for the land's detail, which
+        // the apron's material reads: without one every bank and face was drawn black)
+        const normals = new Float32Array(count), uvs = new Float32Array((count / 3) * 2), m = RoadSurface.ASPHALT_M;
+        for (let k = 0; k < count; k += 3) { normals[k + 1] = 1; uvs[(k / 3) * 2] = positions[k] / m; uvs[(k / 3) * 2 + 1] = positions[k + 2] / m; }
+        geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+        geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
         geometry.computeBoundingSphere();
         return geometry;
     }
