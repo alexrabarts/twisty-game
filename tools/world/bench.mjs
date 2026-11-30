@@ -420,32 +420,69 @@ export function createBencher({ edges, demAt, coverAt = () => 0, pads = [], hous
     return top !== undefined && g.y > top ? { ...g, y: top } : g;
   }
 
-  // Height and zone at a node of the grid that no road claims, by distance from the roads, the houses' pads cut into it.
-  // A pad's bank rises at HOUSE_BANK to the land of every node beside it that keeps its height (a road's earthwork, a
-  // stop's ground, a node no pad cuts), so no drawn triangle there is steeper than the bank: cut to the pad's level next
-  // to such a node, a triangle stood up to 1:0.6, a stretched face of land 13 to 30 m from the ride (world-spikes
-  // `setback`, three at the Susten and Haslital legs)
+  // Height and zone at a node of the grid that no road claims, by distance from the roads, the houses' pads cut into it
+  // (bank). A pad's bank rises at HOUSE_BANK to the land of every node beside it that keeps its height (a road's
+  // earthwork, a stop's ground, a node no pad cuts), so no drawn triangle there is steeper than the bank: cut to the
+  // pad's level next to such a node, a triangle stood up to 1:0.6, a stretched face of land 13 to 30 m from the ride
+  // (world-spikes `setback`, at the Susten, Haslital, Tremola and Airolo legs)
   function ground(x, z) {
     const g = roadGround(x, z);
     if (!houseCuts.length || g.zone !== ZONE.terrain || Number.isNaN(g.y)) return g;
-    let y = houseCut(x, z);
-    if (!(y < g.y)) return g;
-    for (let a = -1; a <= 1; a++) {
-      for (let b = -1; b <= 1; b++) {
-        if (!a && !b) continue;
-        const nx = x + a * CELL_M, nz = z + b * CELL_M;
-        const c = claimed(Math.round(nx / CELL_M), Math.round(nz / CELL_M));
-        let fixed = c ? c.y : null;
-        if (!c) {
-          const n = roadGround(nx, nz);
-          if (n.zone !== ZONE.terrain || !(houseCut(nx, nz) < n.y)) fixed = n.y;
+    if (!banked) banked = bank();
+    const y = banked.get(nodeKey(Math.round(x / CELL_M), Math.round(z / CELL_M)));
+    return y !== undefined && y < g.y ? { y, zone: g.zone } : g;
+  }
+
+  // Every node a pad cuts, at its height once the banks are laid: no lower than any node beside it less one cell's run
+  // at HOUSE_BANK (a diagonal's run let rises of 1:1 along both of a triangle's sides make a face of 1:0.65 across it,
+  // Tremola s 2 666), and never over its land. Raised from the pads' heights until nothing moves: the lowest heights
+  // that keep the rule, the same whatever order the nodes are read in. A node's neighbour that no pad cuts (or one the
+  // rule lifts back to its land) holds the bank up; read node by node, such a neighbour counted as cut and the bank
+  // stood 1:0.65 beside it
+  let banked = null;
+  function bank() {
+    const nodes = new Map(), land = new Map();
+    const fixedAt = (gi, gj) => {
+      const key = nodeKey(gi, gj);
+      if (land.has(key)) return land.get(key);
+      const c = claimed(gi, gj);
+      const y = c ? c.y : roadGround(gi * CELL_M, gj * CELL_M).y;
+      land.set(key, y);
+      return y;
+    };
+    for (const h of houseCuts) {
+      const r = Math.max(h.w, h.d) / 2 + houseReach;
+      for (let gi = Math.floor((h.x - r) / CELL_M); gi <= Math.ceil((h.x + r) / CELL_M); gi++) {
+        for (let gj = Math.floor((h.z - r) / CELL_M); gj <= Math.ceil((h.z + r) / CELL_M); gj++) {
+          const key = nodeKey(gi, gj);
+          if (nodes.has(key) || claimed(gi, gj)) continue;
+          const x = gi * CELL_M, z = gj * CELL_M;
+          if (outside(h, x, z) > houseReach) continue;
+          const g = roadGround(x, z);
+          if (g.zone !== ZONE.terrain || Number.isNaN(g.y)) continue;
+          const y = houseCut(x, z);
+          if (y < g.y) nodes.set(key, { gi, gj, land: g.y, cut: y, y });
         }
-        // (each node beside it at HOUSE_BANK of a diagonal's run less: rises of 1:1 along both of a triangle's sides
-        // made a face of 1:0.65 across it, Tremola s 2 666)
-        if (Number.isFinite(fixed)) y = Math.max(y, fixed - CELL_M * HOUSE_BANK);
       }
     }
-    return y < g.y ? { y, zone: g.zone } : g;
+    for (let pass = 0; pass < 256; pass++) {
+      let moved = false;
+      for (const n of nodes.values()) {
+        let y = n.cut;
+        for (let a = -1; a <= 1; a++) {
+          for (let b = -1; b <= 1; b++) {
+            if (!a && !b) continue;
+            const m = nodes.get(nodeKey(n.gi + a, n.gj + b));
+            const v = m ? m.y : fixedAt(n.gi + a, n.gj + b);
+            if (Number.isFinite(v)) y = Math.max(y, v - CELL_M * HOUSE_BANK);
+          }
+        }
+        y = Math.min(y, n.land);
+        if (y > n.y + 1e-9) { n.y = y; moved = true; }
+      }
+      if (!moved) break;
+    }
+    return new Map([...nodes].map(([key, n]) => [key, n.y]));
   }
 
   // The same with no house pad
