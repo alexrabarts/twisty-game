@@ -2129,9 +2129,8 @@ class Traffic {
 }
 
 // Whether a world's group riders are real bikes (AIMotorcycle.stepBody); off, each is drawn on its plan as before. Off
-// while the group's pace and passes are the rules' and not yet a real bike's: with it on, the crew rides 17.85 m/s
-// moving on the Tremola against the 19.5 the owner set, and passes less (.agent/system/group.md, "The riders as real
-// bikes")
+// while the group's moving pace and passes with it on are short of the owner's orders (.agent/system/group.md, "The
+// riders as real bikes")
 Traffic.realRiders = false;
 
 class Car {

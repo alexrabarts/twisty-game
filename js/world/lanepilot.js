@@ -22,18 +22,23 @@ class LanePilot {
             leanGain: 9,
             // The throttle and the brake per m/s off the speed asked for, and the slack before it brakes
             speedGain: 0.6, brakeGain: 1, brakeSlack: 0.2,
+            // On a world's physics, the m/s^2 of drive asked for each m/s under the speed asked for, over what holds it
+            gainMs2: 6,
             // At walking pace: the handlebar's trim per (1/m) of turn missed per second, its most (1/m), and how soon it
             // fades once the lean alone turns the bike (s)
             trimGain: 6, trimMost: 0.25, trimFadeS: 0.5,
             // The handlebar's share of the turn (Vehicle.lowSpeedShare) from which the steer is the handlebar's alone
             barShare: 0.5,
-            // With order.bends, the share of the bike's own lean limit a bend is taken at, and of its least brake (its
-            // brake at full lean, Vehicle.worldBrakeLeast) it is braked for at (LanePilot.limits); a path tighter than
+            // With order.bends, the share of the bike's own lean limit a bend is taken at, and of its brake at the lean
+            // it holds there (Vehicle.worldBrakeAt) it is braked for at: a quick rider brakes late and trails the brake
+            // into the bend, on the brake the lean leaves (LanePilot.limits, bendSpeed). Planned at 0.8 of the brake at
+            // full lean, it braked at a quarter of the bike's upright brake for every bend and rode the group's pace
+            // 2 m/s slower than the plan; a path tighter than
             // `walkFloor` of the bike's floor radius (WorldPhysics radiusFloor) is ridden at `walkShare` of
             // turnBlendSpeed, where the handlebar turns the bike (the inside lane of a Tremola hairpin is 3.3 m in radius,
             // under the 5 m its lean turns it on); the bends are read `bendAheadM` past the room to brake, every
             // `bendStepM`
-            leanShare: 0.8, brakeShare: 0.8, walkFloor: 1.3, walkShare: 0.65, bendAheadM: 6, bendStepM: 2,
+            leanShare: 0.9, brakeShare: 0.9, walkFloor: 1.1, walkShare: 0.8, bendAheadM: 6, bendStepM: 2,
             // The braking (m/s^2) a stop is planned at when the order names none
             stopBrake: 3,
             // A stop with a foot down (order.footDown): the throttle is shut and the brake let off where the physics' own
@@ -110,17 +115,20 @@ class LanePilot {
     }
 
     // What a Vehicle can ride: `bend` the sideways m/s^2 it takes a bend at (leanShare of its own lean limit) and
-    // `brake` the m/s^2 it plans its braking at (brakeShare of its least brake)
+    // `brake` the m/s^2 it plans its braking at in a bend taken at that (brakeShare of its brake at that bend's lean,
+    // Vehicle.worldBrakeAt). `brakeAt(lean)` is brakeShare of its brake at any lean
     static limits(vehicle) {
         const rule = LanePilot.RULE, world = vehicle.worldPhysics, g = 9.81;
         const lean = Math.min(Number.isFinite(vehicle.leanMostRad) ? vehicle.leanMostRad : Infinity, world.leanCapDeg * Math.PI / 180);
-        const least = typeof vehicle.worldBrakeLeast === 'function' ? vehicle.worldBrakeLeast(vehicle.worldMultipliers()) : 6;
-        return { bend: rule.leanShare * g * Math.tan(lean), brake: rule.brakeShare * least };
+        const bend = rule.leanShare * g * Math.tan(lean);
+        const multipliers = vehicle.worldMultipliers();
+        const at = typeof vehicle.worldBrakeAt === 'function' ? lean => rule.brakeShare * vehicle.worldBrakeAt(lean, multipliers) : () => rule.brakeShare * 6;
+        return { bend, brake: at(Math.atan(bend / g)), brakeAt: at };
     }
 
     // The most speed the bike can have here and still take every bend ahead within its limits (order.bends)
     bendSpeed(vehicle, from, metres) {
-        const rule = LanePilot.RULE, world = vehicle.worldPhysics;
+        const rule = LanePilot.RULE, world = vehicle.worldPhysics, g = 9.81;
         const own = this.own || (this.own = LanePilot.limits(vehicle));
         const reach = vehicle.speed * vehicle.speed / (2 * own.brake) + rule.bendAheadM;
         const floor = rule.walkFloor * world.radiusFloor, walk = rule.walkShare * world.turnBlendSpeed;
@@ -130,7 +138,9 @@ class LanePilot {
             const k = Math.abs(this.path.at(from + d / Math.max(1e-6, metres), at).curvature);
             if (k < 1e-4) continue;
             const corner = Math.min(Math.sqrt(own.bend / k), 1 / k < floor ? walk : Infinity);
-            most = Math.min(most, Math.sqrt(corner * corner + 2 * own.brake * d));
+            // (braked for on the brake the bend's own lean leaves: upright for a gentle bend, less as the lean builds)
+            const brake = own.brakeAt(Math.atan(corner * corner * k / g));
+            most = Math.min(most, Math.sqrt(corner * corner + 2 * brake * d));
         }
         return most;
     }
@@ -269,9 +279,15 @@ class LanePilot {
         }
         const dv = speed - vehicle.speed;
         // (with order.gain, no quicker than that many m/s^2: the throttle gives it over what holds the speed)
-        out.throttle = dv > 0 ? Math.min(1, Number.isFinite(order.gain) && world && vehicle.worldDrive
-            ? (Math.min(order.gain, dv * rule.speedGain * 2) + world.aeroDrag * vehicle.speed * vehicle.speed + (vehicle.worldGrade || 0) * g * world.slopeGravity) / Math.max(0.1, vehicle.worldDrive(vehicle.speed))
-            : dv * rule.speedGain) : 0;
+        // On a world's physics the throttle holds the speed against the drag and the grade, and gives gainMs2 a m/s
+        // short on top (order.gain the most): a throttle that was only a share of the speed short let the bike drop
+        // off its speed in every long bend and climb, and the rules then rode on from the slower speed
+        const drive = world && vehicle.worldDrive ? Math.max(0.1, vehicle.worldDrive(vehicle.speed)) : 0;
+        const hold = drive ? (world.aeroDrag * vehicle.speed * vehicle.speed + (vehicle.worldGrade || 0) * g * world.slopeGravity) / drive : 0;
+        const gain = Math.max(0, Number.isFinite(order.gain) ? Math.min(order.gain, dv * rule.speedGain * 2) : dv * rule.gainMs2);
+        out.throttle = drive
+            ? (dv > -rule.brakeSlack && speed > 0 ? Math.min(1, Math.max(0, hold) + gain / drive) : 0)
+            : dv > 0 ? Math.min(1, dv * rule.speedGain) : 0;
         out.throttle = Math.max(0, out.throttle);
         out.brake = dv < -rule.brakeSlack || speed === 0 ? Math.min(1, Math.max(speed === 0 ? 0.5 : 0, (-dv - rule.brakeSlack) * rule.brakeGain)) : 0;
         if (speed > 0 && world && vehicle.speed < world.fallSpeed && out.throttle < rule.creep) {

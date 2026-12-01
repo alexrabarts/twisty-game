@@ -14,7 +14,7 @@ import { TOUR_STAGES, stagesFor } from '../helpers/world-stages.js';
 
 const game = loadGame(undefined, []);
 const { THREE, Traffic, WorldEnvironment, CHARACTERS } = game;
-const STAGES = stagesFor(['tremola', TOUR_STAGES[0]]);
+const STAGES = stagesFor(['tremola', TOUR_STAGES[0], 'guttannen-grimsel']);
 // (the riders as real bikes are switched on here: Traffic.realRiders is off in the game until the group's pace holds)
 Traffic.realRiders = true;
 const SECONDS = Number(process.env.POSE_SECONDS || 420);

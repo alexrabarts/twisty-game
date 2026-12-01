@@ -3336,10 +3336,16 @@ class Vehicle {
     // less what the lean takes of the grip. The lean's share of the cap is used as on a friction circle, and the
     // brake keeps sqrt(1 - share^2) of itself, never less than trailBrakeFloor
     worldBrakeDecel(multipliers) {
+        return this.worldBrakeAt(this.leanAngle, multipliers);
+    }
+
+    // The full brake (m/s^2) at a lean of `lean` radians (worldBrakeDecel at that lean): what a pilot plans a brake at
+    // for the lean it will hold there (LanePilot.limits, bendSpeed)
+    worldBrakeAt(lean, multipliers) {
         const world = this.worldPhysics;
         const grip = Math.max(0.01, multipliers.lateralFriction);
         const tanCap = Math.tan(world.leanCapDeg * Math.PI / 180) * grip;
-        const used = Math.min(1, Math.tan(Math.min(Math.abs(this.leanAngle), 1.5)) / tanCap);
+        const used = Math.min(1, Math.tan(Math.min(Math.abs(lean), 1.5)) / tanCap);
         const share = world.trailBrakeFloor + (1 - world.trailBrakeFloor) * Math.sqrt(1 - used * used);
         return this.tuned('brakeForce') * world.brakeGain * multipliers.brakeForce * share;
     }
