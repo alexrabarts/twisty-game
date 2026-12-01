@@ -237,6 +237,8 @@ const BikeModels = (() => {
       return mesh;
     });
     const object = meshes.length === 1 ? meshes[0] : new THREE.Group().add(...meshes);
+    // (a part's own primitives, which nothing but the part holds: merge may join them)
+    if (meshes.length > 1) object.userData.primitives = true;
     object.name = name;
     object.position.copy(level.places.get(name));
     return object;
@@ -609,6 +611,101 @@ const BikeModels = (() => {
     }
   }
 
+  // A part's primitives joined into as few meshes as their look allows, each part one draw call or a few: a crew
+  // rider was 50 to 59 meshes, and five of them were 280 of the 680 the Tremola's window drew at km 4, against its
+  // cap of 800 with 120 kept free (tools/terrain-check.mjs world-budget). The parts stay as they are (each moves on
+  // its own: the wheels spin, the limbs are rigged); only the meshes inside one part are joined. Primitives on one
+  // material join as they are; those on materials alike but for their colour take the colour into their vertices and
+  // share one white copy of it. A material in `own` is read or changed later (the paint a collision flashes, the
+  // lens a brake lights, the visor), and one that glows, sees through or has a map is kept as it is: those join only
+  // with primitives on the same material. The geometry is new: the riders on one bike share theirs
+  const joins = new Map();
+  function merge(root, own = new Set()) {
+    const plain = (m) => m && m.isMeshStandardMaterial && !own.has(m) && !m.map && !m.transparent && (!m.emissive || m.emissive.getHex() === 0 || !m.emissiveIntensity);
+    const keyOf = (mesh) => {
+      const m = mesh.material;
+      if (!plain(m)) return `own:${m.uuid}`;
+      return ["look", m.roughness, m.metalness, m.envMapIntensity, m.side, m.flatShading, m.vertexColors, mesh.castShadow, mesh.receiveShadow].join(":");
+    };
+    const parts = [];
+    root.traverse((o) => { if (o.userData.primitives) parts.push(o); });
+    for (const group of parts) {
+      const runs = new Map();
+      for (const mesh of group.children) {
+        if (!mesh.isMesh || mesh.isInstancedMesh || mesh.isSkinnedMesh || mesh.children.length || Array.isArray(mesh.material) || !mesh.visible) continue;
+        const key = keyOf(mesh);
+        if (!runs.has(key)) runs.set(key, []);
+        runs.get(key).push(mesh);
+      }
+      for (const [key, list] of runs) {
+        if (list.length < 2) continue;
+        const bake = key.startsWith("look:");
+        const material = bake ? list[0].material.clone() : list[0].material;
+        if (bake) {
+          material.color.setRGB(1, 1, 1);
+          material.vertexColors = true;
+        }
+        // (joined once for each set of primitives and colours: the riders on one bike, and the same outfit, share it)
+        const id = list.map((m) => `${m.geometry.uuid}:${bake ? m.material.color.getHexString() : ""}`).join("|") + (bake ? ":bake" : "");
+        if (!joins.has(id)) joins.set(id, joinGeometry(list, bake));
+        const mesh = new THREE.Mesh(joins.get(id), material);
+        // (what it was joined from: the files' geometry and the colours taken into it)
+        mesh.userData.joined = { geometries: list.map((m) => m.geometry), colours: bake ? list.map((m) => m.material.color.getHex()) : [] };
+        mesh.castShadow = list[0].castShadow;
+        mesh.receiveShadow = list[0].receiveShadow;
+        for (const old of list) group.remove(old);
+        group.add(mesh);
+      }
+    }
+  }
+
+  // The meshes' geometry in their parent's space as one indexed geometry: position, normal and colour (the colour
+  // times the material's own where `bake`; white where a mesh has none)
+  function joinGeometry(list, bake) {
+    let vertices = 0, indices = 0;
+    for (const mesh of list) {
+      const g = mesh.geometry;
+      vertices += g.attributes.position.count;
+      indices += g.index ? g.index.count : g.attributes.position.count;
+    }
+    const position = new Float32Array(vertices * 3), normal = new Float32Array(vertices * 3), color = new Float32Array(vertices * 3);
+    const index = new (vertices > 65535 ? Uint32Array : Uint16Array)(indices);
+    const v = new THREE.Vector3(), matrix = new THREE.Matrix4(), normals = new THREE.Matrix3(), tint = new THREE.Color();
+    let at = 0, ix = 0;
+    for (const mesh of list) {
+      const g = mesh.geometry, m = mesh.material;
+      mesh.updateMatrix();
+      matrix.copy(mesh.matrix);
+      normals.getNormalMatrix(matrix);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const pos = g.attributes.position, nor = g.attributes.normal;
+      const col = m.vertexColors && g.attributes.color ? g.attributes.color : null;
+      if (bake) tint.copy(m.color);
+      else tint.setRGB(1, 1, 1);
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(matrix);
+        position.set([v.x, v.y, v.z], (at + i) * 3);
+        v.fromBufferAttribute(nor, i).applyMatrix3(normals).normalize();
+        normal.set([v.x, v.y, v.z], (at + i) * 3);
+        const r = col ? col.getX(i) : 1, gg = col ? col.getY(i) : 1, b = col ? col.getZ(i) : 1;
+        color.set([r * tint.r, gg * tint.g, b * tint.b], (at + i) * 3);
+      }
+      if (g.index) for (let i = 0; i < g.index.count; i++) index[ix++] = g.index.getX(i) + at;
+      else for (let i = 0; i < pos.count; i++) index[ix++] = i + at;
+      at += pos.count;
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute("position", new THREE.BufferAttribute(position, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+    out.setAttribute("color", new THREE.BufferAttribute(color, 3));
+    out.setIndex(new THREE.BufferAttribute(index, 1));
+    // (linear already: the files' colours are normalised bytes, read as linear, and a material's colour is linear;
+    // Graphics.fixColorSpaces would decode float colours again)
+    out.userData.linearColors = true;
+    out.computeBoundingSphere();
+    return out;
+  }
+
   // What a crew rider's bike lights and sees through, on a far file's own colours
   function crewFinish(source) {
     const material = source.clone();
@@ -659,12 +756,16 @@ const BikeModels = (() => {
         const lens = bike.brakeLight.material.clone();
         lens.vertexColors = true;
         const brakeLight = part(model, "brake_light", () => lens, fresh);
-        const frame = made.has("paint") && meshOf(body, made.get("paint"));
-        if (!frame) throw new Error("crew bike has no painted part");
         const outfit = Vehicle.outfitOf(character);
         const kit = outfit ? outfit.kit : character.kit;
         const spec = pose(Vehicle.riderSpec({ ...Vehicle.BIKES[Vehicle.kindOf(id)].seat, ...kit }, character, id), id, level);
         const seated = seat(spec, level, arrived.get(RIDER_FAR));
+        const visorMaterial = seated.visor && seated.visor.material;
+        merge(fresh, new Set([made.get("paint"), lens].filter(Boolean)));
+        merge(seated.rider, new Set([visorMaterial].filter(Boolean)));
+        if (visorMaterial) seated.visor = meshOf(seated.helmet, visorMaterial);
+        const frame = made.has("paint") && meshOf(body, made.get("paint"));
+        if (!frame) throw new Error("crew bike has no painted part");
         seated.rider.position.set(0, spec.y, spec.z);
         rearWheel.rotation.copy(bike.rearWheel.rotation);
         frontWheel.rotation.copy(bike.frontWheel.rotation);
