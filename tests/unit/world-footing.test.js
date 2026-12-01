@@ -27,7 +27,9 @@ describe('the Tremola slice: buildings on dry land, meeting the ground', () => {
         things = gathered.things;
         buildings = buildingsOf(things, { plinthOf: modelPlinths(readFileSync, root) });
         rows = auditFooting(game, env.data, env.ground, buildings).map(r => ({ ...r, s: Math.round(env.route.project(r.x, r.z, null, {}).s) }));
-    }, 300000);
+        // (the ride builds every tile of the stage, towns, ways and the railway's included: 280 to 460 s on the shared
+        // hosts on 2026-12-01, a whole-ride scan for each tuft 77 s of it before WorldRoute.nearestWhole; 300 s timed out)
+    }, 900000);
 
     test('houses and the landmark were placed and measured', () => {
         expect(rows.filter(r => r.type === 'house').length).toBeGreaterThan(40);

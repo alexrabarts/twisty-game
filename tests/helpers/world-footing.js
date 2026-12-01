@@ -88,9 +88,11 @@ function rectOf(polys) {
 export function buildingsOf(things, { plinthOf = () => 0 } = {}) {
     const groups = new Map();
     const footings = [];
+    const far = [];
     for (const t of things) {
         if (t.type !== 'house' && t.type !== 'landmark') continue;
         if (t.name === 'houses:footing' || t.name.endsWith(':footing')) { footings.push(t); continue; }
+        if (t.name === 'houses:far') { far.push(t); continue; }
         // (a house's parts share its place: an instance's index is the window's choice of the moment, Scenery.rankCaps)
         const key = t.type === 'landmark' ? t.name : `${t.tile}|${t.name}|${t.x.toFixed(2)},${t.z.toFixed(2)}`;
         const g = groups.get(key) || { type: t.type, name: t.name, polys: [], low: Infinity, high: -Infinity };
@@ -111,6 +113,18 @@ export function buildingsOf(things, { plinthOf = () => 0 } = {}) {
         if (footing) footing.owned = true;
         const base = footing ? rectOf([footing.poly]) : r;
         out.push({ type: g.type, name: g.name, ...r, floor: g.low + plinthOf(g.name, g.high - g.low), foot: footing ? Math.min(g.low, footing.y0) : g.low, footTop: footing ? footing.y1 : null, footing: !!footing, base });
+    }
+    // A far house (Scenery.farHousesMesh) is a house drawn at its far level at its own placement: where its whole level
+    // was gathered too it is that building, not a second one; else it is measured by its placement, its floor the
+    // model's y 0 (its box reaches down its plinth, which read as a floor sunk by the plinth's depth)
+    const whole = out.filter(b => b.type === 'house');
+    for (const t of far) {
+        if (whole.some(b => inside(b, t.at[0], t.at[1]))) continue;
+        const r = rectOf([t.poly]);
+        const footing = footings.filter(f => inside(r, f.x, f.z)).sort((p, q) => Math.hypot(p.x - r.x, p.z - r.z) - Math.hypot(q.x - r.x, q.z - r.z))[0] || null;
+        if (footing) footing.owned = true;
+        const base = footing ? rectOf([footing.poly]) : r;
+        out.push({ type: t.type, name: t.name, ...r, floor: t.origin, foot: footing ? Math.min(t.y0, footing.y0) : t.y0, footTop: footing ? footing.y1 : null, footing: !!footing, base });
     }
     // A footing no building stands on (left behind where its house was left out)
     out.orphans = footings.filter(f => !f.owned).map(f => ({ name: f.name, x: Math.round(f.x * 10) / 10, z: Math.round(f.z * 10) / 10 }));
@@ -146,7 +160,8 @@ export function auditFooting(game, data, ground, buildings, { tolerance = FOOT_T
 
 // The plinth each village model draws under its y 0 (the depth of its lowest part under y 0 in its .glb), by the mesh
 // name the world gives it: houses:<node> and landmark:<name> (landmarks.json gives the asset), scaled as the model is
-// drawn (`drawn`, its drawn height, against its height in the file). A hut or a wall block has none.
+// drawn (`drawn`, its drawn height, against its height in the file). A shed has the houses' plinth (0.6 m in the file);
+// a hut or a wall block has none.
 export function modelPlinths(readFileSync, root) {
     const lowest = (file, pick, top = false) => {
         const bytes = readFileSync(new URL(file, root));
@@ -163,7 +178,7 @@ export function modelPlinths(readFileSync, root) {
         return out;
     };
     const plinths = new Map();
-    for (const [name, b] of lowest('assets/village/houses.glb', n => n.startsWith('house_'))) plinths.set(`houses:${name}`, b);
+    for (const [name, b] of lowest('assets/village/houses.glb', n => n.startsWith('house_') || n.startsWith('shed_'))) plinths.set(`houses:${name}`, b);
     for (const l of JSON.parse(readFileSync(new URL('tools/world/landmarks.json', root), 'utf8'))) {
         if (!/\.glb$/.test(l.asset)) continue;
         const all = [...lowest(l.asset, () => true).values()];

@@ -152,7 +152,9 @@ export function sceneryOf(THREE, root) {
                 world.multiplyMatrices(o.matrixWorld, h.matrix);
                 const f = footprint(THREE, h.box, world);
                 const x = f.poly.reduce((sum, p) => sum + p[0], 0) / 4, z = f.poly.reduce((sum, p) => sum + p[1], 0) / 4;
-                out.push({ type, name: o.name, index: i, ...f, x, z, at: [world.elements[12], world.elements[14]], material: o.material });
+                // (`origin`: the height of the model's y 0, its floor, which the far level's box does not show: its plinth
+                // stands under it)
+                out.push({ type, name: o.name, index: i, ...f, x, z, at: [world.elements[12], world.elements[14]], origin: world.elements[13], material: o.material });
             });
             return;
         }
