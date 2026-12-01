@@ -902,7 +902,9 @@ if (roadGravelK > 0.0) {
     // (a way's ruts are a wheel's width at its own track, deeper in tone; a footpath's one worn line down its middle)
     float wayRutD = roadHalf < 0.9 ? abs(roadLat) / max(roadHalf * 0.45, 0.1) : (abs(roadLat) - roadHalf * 0.55) / max(roadHalf * 0.16, 0.1);
     rutD = mix(rutD, wayRutD, roadWay);
-    float rut = exp(-rutD * rutD) * mix(1.0, 0.75 + 0.5 * landNoise(vec2(roadS * 0.4, 11.0)), roadWay);
+    // (and broken along their length, each wheel's on its own, so the pair does not read as rails)
+    float wayRutK = smoothstep(0.2, 0.65, landNoise(vec2(roadS * 0.18, roadSide * 5.0 + 11.0)) * 0.75 + landNoise(vec2(roadS * 1.1, roadLat * 2.0)) * 0.25);
+    float rut = exp(-rutD * rutD) * mix(1.0, wayRutK, roadWay);
     float tuftG = landNoise(vec2(roadS * 2.7, roadLat * 2.7)) * 0.7 + landNoise(vec2(roadS * 9.0, roadLat * 9.0)) * 0.3;
     float middle = 1.0 - smoothstep(0.12, 0.38, abs(roadLat) + (tuftG - 0.5) * 0.3);
     float rim = smoothstep(roadHalf - 0.4, roadHalf - 0.05, abs(roadLat) + (tuftG - 0.5) * 0.3);
@@ -1020,10 +1022,11 @@ if (roadVerge > 0.0) {
 }
 // (a way's gravel is the dull grey-brown of a farm track, and far off takes the land's tone more, so it is not a
 // bright line across a slope)
-roadAlbedo = mix(roadAlbedo, roadAlbedo * vec3(0.82, 0.78, 0.68), roadWay * roadGravelK);
+roadAlbedo = mix(roadAlbedo, roadAlbedo * vec3(0.9, 0.78, 0.6), roadWay * roadGravelK);
 float roadWayFar = roadWay * roadGravelK * smoothstep(30.0, 200.0, length(vViewPosition));
 roadAlbedo = mix(roadAlbedo, roadAlbedo * 0.55 + roadGrass * 0.3, roadWayFar);
-roadAlpha *= 1.0 - 0.45 * roadWayFar;
+// (gone into the land by the far end of the ways' reach: a ribbon under a pixel wide drew a bright hairline)
+roadAlpha *= 1.0 - 0.45 * roadWayFar - 0.55 * roadWay * roadGravelK * smoothstep(160.0, 300.0, length(vViewPosition));
 diffuseColor.rgb *= roadAlbedo;
 diffuseColor.a *= roadAlpha;
 `);

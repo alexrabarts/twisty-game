@@ -294,7 +294,7 @@ class AccessWorld {
         }
         const built = AccessWorld.merge(parts);
         built.bank = AccessWorld.bankGeometry(banks, downs, this.shade);
-        built.wall = AccessWorld.wallGeometry(walls);
+        built.wall = AccessWorld.wallGeometry(walls, this.shade);
         return built;
     }
 
@@ -342,11 +342,17 @@ class AccessWorld {
 
     // (the faces in the land's material in the retaining walls' stone colour: the stone material's courses need
     // the road works' attributes, and without them a face was drawn black)
-    static wallGeometry(walls) {
+    // (a face is the land's earth darkened toward the walls' stone: in the walls' pale stone colour, lit by its up normal
+    // as the land is, it read as a white box under the way. Its normal stays up: wound either way along a row, a true
+    // one faced into the hill on one side and was drawn black)
+    static wallGeometry(walls, shade = null) {
         const geometry = AccessWorld.bankGeometry(walls);
         if (!geometry) return null;
-        const c = RoadMesh.COLORS.wall.map(v => Math.pow(v, 2.2)), colours = geometry.attributes.color.array;
-        for (let k = 0; k < colours.length; k += 3) colours.set(c, k);
+        const stone = RoadMesh.COLORS.wall.map(v => Math.pow(v, 2.2)), colours = geometry.attributes.color.array, at = geometry.attributes.position.array;
+        for (let k = 0; k < colours.length; k += 3) {
+            const earth = shade ? shade(at[k], at[k + 2], 1) : stone;
+            colours.set(earth.map((v, q) => (v * 0.6 + stone[q] * 0.4) * 0.7), k);
+        }
         return geometry;
     }
 
