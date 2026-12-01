@@ -353,7 +353,8 @@ const SEQUENCES = [
     // The map goes back to the rider screen with Back (Escape); a leg not built stays on the map
     { name: 'menu-world-legs-back', page: 'menu', steps: [
         { click: '#riderContinueBtn', top: 'world-legs', check: legsListed },
-        { click: '#world-legs .map-pin[data-state="planned"]', top: 'world-legs', check: () => (document.querySelector('#world-legs .map-ride').disabled ? [] : ['RIDE is on for a leg not built']) },
+        // (a leg not built, where there is one: since legs 9 and 10 were built, 2f69ed57, every pin is a built leg)
+        { click: '#world-legs .map-pin[data-state="planned"]', optional: true, top: 'world-legs', check: () => (document.querySelector('#world-legs .map-ride').disabled ? [] : ['RIDE is on for a leg not built']) },
         { key: 'Escape', tap: '#world-legs .map-back', top: MENU },
         { click: '#riderContinueBtn', top: 'world-legs', check: legsListed },
         { click: '#world-legs .map-back', top: MENU }
@@ -559,6 +560,8 @@ async function runSequence(port, sequence, variant) {
                 await page.evaluate(step.eval);
             } else if (step.click) {
                 const point = await pointAt(page, step.click);
+                // (a step marked optional is passed over where its button is not on screen)
+                if (!point && step.optional) continue;
                 if (!point) {
                     failures.push(`step ${index + 1} ${label}: no such button on screen`);
                     break;
