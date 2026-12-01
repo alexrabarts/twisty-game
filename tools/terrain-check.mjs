@@ -277,7 +277,7 @@ function effectsSpec(spec) {
 // (GroundCover.MAX_TUFTS, MAX_STONES) and a measured cost (Effects.LIST), not a load of the world's data
 function countScene() {
     let meshes = 0, triangles = 0, instances = 0, coverTriangles = 0;
-    const kinds = {}, instanceKinds = {};
+    const kinds = {}, instanceKinds = {}, meshKinds = {};
     game.scene.traverse(o => {
         if (!o.isMesh) return;
         let cover = false;
@@ -296,13 +296,14 @@ function countScene() {
         for (let n = o.parent; n && n !== game.scene; n = n.parent) if (n.name && /^world-/.test(n.name)) group = n.name.replace(/[-\d,m]+$/, '');
         const kind = `${group}/${String(o.name || o.type).split(':')[0].replace(/[-_]?\d.*$/, '')}`;
         kinds[kind] = (kinds[kind] || 0) + count;
+        meshKinds[kind] = (meshKinds[kind] || 0) + 1;
         if (o.isInstancedMesh) {
             instances += o.count;
             instanceKinds[kind] = (instanceKinds[kind] || 0) + o.count;
         }
     });
     const top = (map, n) => Object.fromEntries(Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, Math.round(v)]));
-    return { meshes, triangles: Math.round(triangles), instances, coverTriangles: Math.round(coverTriangles), trianglesByKind: top(kinds, 24), instancesByKind: top(instanceKinds, 16) };
+    return { meshes, triangles: Math.round(triangles), instances, coverTriangles: Math.round(coverTriangles), trianglesByKind: top(kinds, 24), instancesByKind: top(instanceKinds, 16), meshesByKind: top(meshKinds, 16) };
 }
 
 // In the page: the frame as it stands drawn again and again, whole and with each part of the scene left out (each
