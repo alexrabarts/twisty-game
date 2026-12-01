@@ -44,6 +44,12 @@ class TownGround {
             settBlend: 0.03,
             streetRoadM: 10,
             streetYardM: 4,
+            // In a village (a core, a village street or its edge) the ground between a house and the road it faces is
+            // paved to its front, however far it stands back, to frontYardM from the carriageway's edge; frontSideM past
+            // each side wall (a house at a slant to the road is met too); at the edge of a village to edgeFrontM only
+            frontYardM: 40,
+            edgeFrontM: 25,
+            frontSideM: 4,
             edgeYardM: 3,
             farmYardM: 4,
             farmRoadM: 60,
@@ -337,6 +343,17 @@ class TownGround {
             if (v > share) { share = v; out.sett = step(L.core - R.settBlend, L.core + R.settBlend, d); if (out.sett < 0.5) kind = K.asphalt; }
         }
         if (share < 1 && edge > 0) {
+            // (the street side of a house to the road, in a core, a village street or at its edge: the critics read
+            // meadow there as a field, not a village; at Andermatt's start the houses along the main street stand at
+            // the edge's density)
+            const v = this.frontYard(x, z, core > 0 || street > 0 ? R.frontYardM : R.edgeFrontM);
+            if (v > share) {
+                share = v;
+                out.sett = step(L.core - R.settBlend, L.core + R.settBlend, d);
+                kind = out.sett < 0.5 ? K.asphalt : K.setts;
+            }
+        }
+        if (share < 1 && edge > 0) {
             const v = edge * ramp(R.edgeYardM - this.houseDistance(x, z));
             if (v > share) { share = v; kind = K.gravel; out.sett = 0; }
         }
@@ -356,6 +373,22 @@ class TownGround {
         out.kind = kind;
         if (oriented && share > 0 && road === null) this.roadDistance(x, z, 40, out);
         return out;
+    }
+
+    // 1 where (x, z) lies between a house and the road it faces (the house within frontSideM of the line out from the
+    // nearest road's carriageway edge through the point, the road within F), else 0. Sphere-traced along that
+    // line by the distance to the nearest wall
+    frontYard(x, z, F = TownGround.RULE.frontYardM) {
+        const side = TownGround.RULE.frontSideM;
+        const ray = this.ray || (this.ray = {});
+        const road = this.roadDistance(x, z, F, ray);
+        if (!(road < F) || (!ray.awayX && !ray.awayZ)) return 0;
+        for (let t = 0; t <= F - road;) {
+            const h = this.houseDistance(x + ray.awayX * t, z + ray.awayZ * t);
+            if (h < side) return 1;
+            t += Math.max(0.5, h - side);
+        }
+        return 0;
     }
 
     // The share of paving at (x, z)
@@ -727,9 +760,21 @@ if (vTownMark.x > 1.95 && vTownMark.x < 2.95) normal = normalize(mix(normal, nor
     static get PATTERN_M() { return 2.4; }
     // The band of slabs where setts meet asphalt: two rows of the 0.4 m flags
     static get BAND_M() { return 0.8; }
+    // The line of edging stones where a town's paving meets a carriageway (on the verge, past the gutter)
+    static get EDGING_M() { return 0.14; }
     // What the road's material multiplies the paving's albedo by on a verge, so it reads as the land's paving beside
     // it (linear; measured at Wassen in the near chase: the ratio of the two in sRGB, linearised)
     static get VERGE_MATCH() { return 'vec3(0.66, 0.63, 0.55)'; }
+    // The mask's second texture (tTownX): G the metres to the nearest road's carriageway edge times ROAD_SCALE, B the
+    // metres to the nearest wall times HOUSE_SCALE (the stains along kerbs and wall feet), A 1 on gravel (read on its
+    // own, so setts that meet gravel never pass through asphalt), R the near roads: 1 within fullM of a town's paving
+    // (a share of a half or more, not gravel), falling to none at noneM. A road there has the town's gutter and no
+    // open-road rim (the owner, 2026-12-01: the side road beside a village kept its verge's halo)
+    static get ROAD_SCALE() { return 10; }
+    // How much the mask stretches the share and the share of setts about a half before it rounds them to bytes
+    static get STRETCH() { return 8; }
+    static get HOUSE_SCALE() { return 20; }
+    static get NEAR() { return { fullM: 20, noneM: 26 }; }
     static get PATTERN_N() { return 512; }
     static get SETT_H_M() { return 0.12; }
     static get SETT_W_M() { return 0.16; }
@@ -819,6 +864,7 @@ if (vTownMark.x > 1.95 && vTownMark.x < 2.95) normal = normalize(mix(normal, nor
             TownGround.shared = {
                 uTownOn: { value: 0 },
                 tTown: { value: blank },
+                tTownX: { value: blank },
                 uTownBox: { value: typeof THREE !== 'undefined' ? new THREE.Vector4(0, 0, 1, 0) : null },
                 tTownPattern: { value: null }
             };
@@ -833,9 +879,11 @@ if (vTownMark.x > 1.95 && vTownMark.x < 2.95) normal = normalize(mix(normal, nor
         TownGround.pattern();
         const M = TownGround.patternMeans.map(v => f(Math.round(v * 10000) / 10000));
         const lin = c => `vec3(${c.map(v => f(Math.round((v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)) * 10000) / 10000)).join(', ')})`;
+        const kerb = lin(C.kerb.map(v => v * 0.9));
         return `
 uniform float uTownOn;
 uniform sampler2D tTown;
+uniform sampler2D tTownX;
 uniform vec4 uTownBox;
 uniform sampler2D tTownPattern;
 vec4 townAt(vec2 p) {
@@ -843,53 +891,119 @@ vec4 townAt(vec2 p) {
     if (uTownOn < 0.5 || uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return vec4(0.0);
     return texture2D(tTown, uv);
 }
-// (px: the metres a pixel spans there, fwidth of the position read where the control flow is uniform: the joints and
-// grain fade out before they would shimmer, as the land's detail does)
-vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
+vec4 townXAt(vec2 p) {
+    vec2 uv = (p - uTownBox.xy) / uTownBox.z;
+    if (uTownOn < 0.5 || uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return vec4(0.0);
+    return texture2D(tTownX, uv);
+}
+// The paving at p: x its share, y the share of setts in the paving that is not gravel, z gravel, w the near roads.
+// (the kind channel is 0 setts, a half asphalt, 1 gravel; gravel is read on its own and taken out of it, so where setts
+// meet gravel the blend never passes through asphalt: the critics read soft stacked bands there)
+vec4 townRead(vec2 p) {
+    vec4 t = townAt(p), u = townXAt(p);
+    float a = clamp((t.y - u.a) / max(1.0 - u.a, 0.02), 0.0, 1.0);
+    return vec4(t.x, clamp(1.0 - 2.0 * a, 0.0, 1.0), u.a, u.r);
+}
+// The slope of townRead per metre over the ground along x and z (read a metre off each way, so the same from every
+// view)
+vec4 townSlopeX(vec2 p) { return (townRead(p + vec2(1.0, 0.0)) - townRead(p - vec2(1.0, 0.0))) * 0.5; }
+vec4 townSlopeZ(vec2 p) { return (townRead(p + vec2(0.0, 1.0)) - townRead(p - vec2(0.0, 1.0))) * 0.5; }
+// Metres from the line where a value of the mask crosses c, by its slope over the ground: positive on its high side
+float townLine(float v, vec2 slope, float c) { return (v - c) / max(length(slope), 0.002); }
+// How much of p the paving covers: drawn whole on the side of the line where its share is a half or more (the
+// physics' own threshold, TownGround.RULE.pavedShare) with a blend a pixel wide, so a large area whose share sits near
+// a half is paving or land, never the two half blended; a gravel yard's edge feathered into the grass over about a
+// metre, broken by tufts. Far off (dist, metres from the eye) the edge widens into the land, a metre at about 250 m:
+// a crisp line there read as a card laid on the slope
+float townCover(vec2 p, vec4 r, vec4 gx, vec4 gz, float px, float dist) {
+    float edgeM = townLine(r.x, vec2(gx.x, gz.x), 0.5);
+    float grassy = landNoise(p * 1.3) * 0.6 + landNoise(p * 4.1) * 0.4;
+    float soft = max(max(px * 0.75, 0.02), (dist - 100.0) * 0.006);
+    return mix(smoothstep(-soft, soft, edgeM), smoothstep(-0.7, 0.7, edgeM + 1.2 * (grassy - 0.5)), r.z);
+}
+// The pattern read with its own screen slopes (dq: the slopes of its coordinates along x and y of the screen). Turned
+// by the street's heading, which changes from texel to texel of the mask, at a position kilometres from the origin,
+// the coordinates' own slopes were huge where the heading changed: the pattern fell to its last mipmap there, flat
+// grey, and kept its setts only in texel-shaped patches (the critics' sett patches at Innertkirchen, round 4)
+vec4 townTex(vec2 uv, vec4 dq) {
+#if __VERSION__ >= 300
+    return textureGrad(tTownPattern, uv, dq.xy, dq.zw);
+#else
+    return texture2D(tTownPattern, uv);
+#endif
+}
+// (dp: the slopes of the position along x and y of the screen, read where the control flow is uniform; px the metres a
+// pixel spans there: the joints and grain fade out before they would shimmer, as the land's detail does)
+vec3 townPaving(vec2 p, vec4 t, vec4 r, vec4 gx, vec4 gz, vec4 x, vec4 dp) {
+    float px = max(abs(dp.x) + abs(dp.z), abs(dp.y) + abs(dp.w));
     // The pattern (TownGround.pattern: setts, flags, gravel, asphalt) at its own scale, its mipmaps averaging it far
     // off; over it tone fields at three scales (1 to 2 m, 6 to 8 m, 20 to 30 m) and a warm or cool cast at 40 m, so a
     // street never reads as one flat tone at any distance or in low light
     float a = 0.5 * atan(t.w * 2.0 - 1.0, t.z * 2.0 - 1.0);
     vec2 d = vec2(sin(a), cos(a));
     vec2 q = vec2(dot(p, d), dot(p, vec2(d.y, -d.x)));
-    float wG = clamp(t.y * 2.0 - 1.0, 0.0, 1.0), sett = clamp(1.0 - t.y * 2.0, 0.0, 1.0);
+    vec4 dq = vec4(dot(dp.xy, d), dot(dp.xy, vec2(d.y, -d.x)), dot(dp.zw, d), dot(dp.zw, vec2(d.y, -d.x))) / ${f(TownGround.PATTERN_M)};
+    float soft = max(px, 0.01);
     float f1 = landNoise(p * 0.7), f2 = landNoise(p * 0.15 + 3.1), f3 = landNoise(p * 0.04 + 7.7), f4 = landNoise(p * 0.025 + 1.3);
     float fields = 0.66 + 0.24 * f1 + 0.26 * f2 + 0.36 * f3;
     vec3 townTint = vec3(1.0 + 0.05 * (f4 - 0.5), 1.0, 1.0 - 0.06 * (f4 - 0.5));
-    // Where setts meet asphalt: the line where the share of setts is a half, in metres from it by the share's slope
-    // over the ground (read from the mask a metre off each way, so it is the same from every view); on the setts'
-    // side of it a band of two rows of slabs laid along it, and the asphalt beside it a little darker where it was
-    // patched up to them. The critics read setts that stopped at a soft edge in asphalt as rugs
-    vec2 sg = vec2(townAt(p + vec2(1.0, 0.0)).y - townAt(p - vec2(1.0, 0.0)).y, townAt(p + vec2(0.0, 1.0)).y - townAt(p - vec2(0.0, 1.0)).y);
+    // Gravel where its own share is a half or more, at a line; on the paving's side of it a row of edging stones
+    // 0.14 m wide, light, jointed every half metre, with a dark joint to the gravel (a slab band or kerb line wherever
+    // two kinds of paving meet)
+    vec2 gs = vec2(gx.z, gz.z);
+    float gravelM = townLine(r.z, gs, 0.5);
+    float wG = smoothstep(-soft, soft, gravelM);
+    float edging = (1.0 - wG) * (1.0 - smoothstep(0.14 - soft, 0.14 + soft, -gravelM)) * step(0.01, length(gs));
+    // Where setts meet asphalt: the line where the share of setts is a half; on the setts' side of it a band of two
+    // rows of slabs laid along it, and the asphalt beside it a little darker where it was patched up to them. The
+    // critics read setts that stopped at a soft edge in asphalt as rugs
+    vec2 sg = vec2(gx.y, gz.y);
     float slope = max(length(sg), 0.002);
     vec2 across = -sg / slope;
-    float edgeM = (sett - 0.5 + 0.03 * (f1 - 0.5)) / slope * (1.0 - wG) + wG * -9.0;
-    float soft = max(px, 0.01);
+    float edgeM = townLine(r.y, sg, 0.5) + 0.3 * (f1 - 0.5);
     float wS = (1.0 - wG) * smoothstep(${f(TownGround.BAND_M)} - soft, ${f(TownGround.BAND_M)} + soft, edgeM);
     float wB = (1.0 - wG) * smoothstep(-soft, soft, edgeM) - wS;
     float wA = max(0.0, 1.0 - wS - wB - wG);
     // Setts in segmental arcs across the street (rows bowed over 1.6 m)
     float bow = fract(q.x / 1.6) - 0.5;
     vec2 sq = vec2(q.x, q.y + 1.0 * bow * bow);
-    float settM = texture2D(tTownPattern, sq / ${f(TownGround.PATTERN_M)}).r * 2.0 / ${M[0]};
+    float settM = townTex(sq / ${f(TownGround.PATTERN_M)}, dq).r * 2.0 / ${M[0]};
     // (the fan of the arcs, faint, where the stones have gone to their mean)
     float fan = 1.0 - 0.05 * smoothstep(0.03, 0.12, px) * smoothstep(0.35, 0.5, abs(bow));
-    vec3 setts = ${lin(C.setts)} * settM * fan;
+    // Patches 3 to 6 m across with a crisp edge (setts relaid a little lighter, asphalt patched darker) and faint damp
+    // stains a metre or two across: tone a pattern's mipmaps keep and the haze does not take, so the paving is not one
+    // flat tone from 40 m. (a dark seam round each patch and a worn lane along the road's distance read to the critics
+    // as contour lines on a map, round 5)
+    float pn = landNoise(p * 0.17 + 9.1), pe = 0.004 + 0.17 * px;
+    float patchA = smoothstep(0.64 - pe, 0.64 + pe, pn);
+    float stain = smoothstep(0.6, 0.8, landNoise(p * 0.45 + 2.2));
+    vec3 setts = ${lin(C.setts)} * settM * fan * mix(1.0, 1.12, patchA);
     // The slabs: 0.6 m along the line, two rows of 0.4 m from it, each its own tone, their joints dark
     vec2 bq = vec2(dot(p, vec2(across.y, -across.x)), edgeM);
-    vec3 slabs = ${lin(C.slab)} * texture2D(tTownPattern, bq / ${f(TownGround.PATTERN_M)}).g * 2.0 / ${M[1]};
+    vec2 bd = vec2(across.y, -across.x);
+    vec3 slabs = ${lin(C.slab)} * townTex(bq / ${f(TownGround.PATTERN_M)}, vec4(dot(dp.xy, bd), dot(dp.xy, across), dot(dp.zw, bd), dot(dp.zw, across)) / ${f(TownGround.PATTERN_M)}).g * 2.0 / ${M[1]};
     // Asphalt: its grain at two scales, turned against each other so no repeat lines up
-    vec2 r = mat2(0.8, -0.6, 0.6, 0.8) * p / ${f(TownGround.PATTERN_M * 1.7)} + 0.37;
-    float asphM = texture2D(tTownPattern, q / ${f(TownGround.PATTERN_M)}).a * 2.0 / ${M[3]} * mix(1.0, texture2D(tTownPattern, r).a * 2.0 / ${M[3]}, 0.5);
-    vec3 asphalt = ${lin(C.asphalt)} * asphM * (1.0 - 0.1 * (1.0 - smoothstep(0.0, 1.2, -edgeM)) * (1.0 - wG));
+    vec2 rr = mat2(0.8, -0.6, 0.6, 0.8) * p / ${f(TownGround.PATTERN_M * 1.7)} + 0.37;
+    float asphM = townTex(q / ${f(TownGround.PATTERN_M)}, dq).a * 2.0 / ${M[3]} * mix(1.0, texture2D(tTownPattern, rr).a * 2.0 / ${M[3]}, 0.5);
+    vec3 asphalt = ${lin(C.asphalt)} * asphM * (1.0 - 0.1 * (1.0 - smoothstep(0.0, 1.2, -edgeM)) * (1.0 - wG)) * mix(1.0, 0.86, patchA);
     // Gravel: coarse stones at two scales over warm fines, mottled at a third of a metre, and worn into two ruts
     // a track's width apart where the yard is driven from the road to the house (across the road's heading)
-    float gravM = texture2D(tTownPattern, p / ${f(TownGround.PATTERN_M * 1.8)}).b * 2.0 / ${M[2]} * mix(1.0, texture2D(tTownPattern, r * 0.45).b * 2.0 / ${M[2]}, 0.5);
+    float gravM = texture2D(tTownPattern, p / ${f(TownGround.PATTERN_M * 1.8)}).b * 2.0 / ${M[2]} * mix(1.0, texture2D(tTownPattern, rr * 0.45).b * 2.0 / ${M[2]}, 0.5);
     float ru = q.x + 6.0 * landNoise(p * 0.05 + 5.3);
     float rk = fract(ru / 9.0) * 9.0;
     float rut = (2.0 - smoothstep(0.12, 0.45, abs(rk - 3.0)) - smoothstep(0.12, 0.45, abs(rk - 4.6))) * (1.0 - smoothstep(0.1, 0.4, px));
     vec3 gravel = ${lin(C.gravel)} * gravM * (0.84 + 0.32 * landNoise(p * 3.1)) * (0.9 + 0.2 * f1) * (1.0 - 0.24 * rut);
-    return (setts * wS + slabs * wB + asphalt * wA + gravel * wG) * fields * townTint;
+    // The edging stones
+    float eu = dot(p, vec2(gs.y, -gs.x) / max(length(gs), 0.002)) / 0.5;
+    float ej = 1.0 - smoothstep(0.01, 0.03, min(fract(eu), 1.0 - fract(eu)) * 0.5);
+    vec3 edge = ${kerb} * (0.9 + 0.2 * landHash(vec2(floor(eu), 3.0))) * (1.0 - 0.3 * ej) * mix(0.6, 1.0, smoothstep(0.0, 0.03, -gravelM));
+    vec3 c = (setts * wS + slabs * wB + asphalt * wA + gravel * wG) * fields * townTint;
+    c = mix(c, edge, edging);
+    // Dirt along a road's edge and damp at the foot of a wall (the distances in tTownX), each broken up
+    float roadD = x.g * ${f(25.5)}, houseD = x.b * ${f(12.75)};
+    float kerbDirt = 1.0 - smoothstep(0.2, 1.6, roadD + 0.8 * (f1 - 0.5));
+    float wallDamp = 1.0 - smoothstep(0.15, 1.2, houseD + 0.5 * (landNoise(p * 1.9) - 0.5));
+    return c * mix(1.0, 0.82, kerbDirt) * mix(1.0, 0.76, wallDamp) * mix(1.0, 0.92, stain);
 }`;
     }
 
@@ -904,13 +1018,15 @@ vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
             .replace('#include <emissivemap_fragment>', `{
     vec4 townT = townAt(vLandPos.xz);
     vec2 townW = fwidth(vLandPos.xz);
-    // (the share's edge drawn crisp, over a quarter of the texel's blend: paving meets grass at a line, not a cloud;
-    // a gravel yard's edge feathered out into the grass over about a metre, broken by tufts)
-    float townF = landNoise(vLandPos.xz * 1.3) * 0.6 + landNoise(vLandPos.xz * 4.1) * 0.4;
-    float townS = mix(smoothstep(0.35, 0.65, townT.x), smoothstep(0.2, 0.8, townT.x + 0.55 * (townF - 0.5)), clamp(townT.y * 2.0 - 1.0, 0.0, 1.0));
-    if (townS > 0.0) {
-        diffuseColor.rgb = mix(diffuseColor.rgb, townPaving(vLandPos.xz, townT, length(vViewPosition), max(townW.x, townW.y)), townS);
-        normal = normalize(mix(normal, geometryNormal, townS));
+    vec4 townD = vec4(dFdx(vLandPos.xz), dFdy(vLandPos.xz));
+    if (townT.x > 0.0) {
+        vec4 townR = townRead(vLandPos.xz), townGX = townSlopeX(vLandPos.xz), townGZ = townSlopeZ(vLandPos.xz);
+        float townPx = max(townW.x, townW.y);
+        float townS = townCover(vLandPos.xz, townR, townGX, townGZ, townPx, length(vViewPosition));
+        if (townS > 0.0) {
+            diffuseColor.rgb = mix(diffuseColor.rgb, townPaving(vLandPos.xz, townT, townR, townGX, townGZ, townXAt(vLandPos.xz), townD), townS);
+            normal = normalize(mix(normal, geometryNormal, townS));
+        }
     }
 }
 #include <emissivemap_fragment>`);
@@ -927,8 +1043,10 @@ vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
         // damp toward the edge, in place of the open road's ragged edge and pale worn rim: the critics read that rim
         // round every side road in a village as a verge's halo
         const C = TownGround.COLORS, S = TownGround.RULE.sidewalk, f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
+        const kerb = `vec3(${C.kerb.map(v => f(Math.round((v * 0.9 <= 0.04045 ? v * 0.9 / 12.92 : Math.pow((v * 0.9 + 0.055) / 1.055, 2.4)) * 10000) / 10000)).join(', ')})`;
         const slab = `vec3(${C.slab.map(v => f(Math.round((v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)) * 10000) / 10000)).join(', ')})`;
-        shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'float roadOut = abs(roadLat) - roadHalf - roadRag * (1.0 - vRoad.w);', `float roadTown = smoothstep(0.35, 0.65, townAt(vLandPos.xz).x);
+        shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'float roadOut = abs(roadLat) - roadHalf - roadRag * (1.0 - vRoad.w);', `vec4 roadTownR = townRead(vLandPos.xz);
+float roadTown = max(smoothstep(0.4, 0.6, roadTownR.x), roadTownR.w);
 float roadOut = abs(roadLat) - roadHalf - roadRag * (1.0 - vRoad.w) * (1.0 - roadTown);`);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'roadAlbedo = mix(roadAlbedo, roadAlbedo * 1.12 + roadGravel * 0.08, roadWorn * (1.0 - roadSett) * 0.7);', `roadAlbedo = mix(roadAlbedo, roadAlbedo * 1.12 + roadGravel * 0.08, roadWorn * (1.0 - roadSett) * 0.7 * (1.0 - roadTown));
 if (roadTown > 0.0) {
@@ -941,12 +1059,23 @@ if (roadTown > 0.0) {
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'diffuseColor.rgb *= roadAlbedo;', `{
     vec4 townT = townAt(vLandPos.xz);
     vec2 townW = fwidth(vLandPos.xz);
-    float townV = smoothstep(0.35, 0.65, townT.x) * roadVerge;
-    if (townV > 0.0) {
+    vec4 townD = vec4(dFdx(vLandPos.xz), dFdy(vLandPos.xz));
+    if (townT.x > 0.0) {
+        vec4 townR = townRead(vLandPos.xz), townGX = townSlopeX(vLandPos.xz), townGZ = townSlopeZ(vLandPos.xz);
+        float townPx = max(townW.x, townW.y);
+        float townC = townCover(vLandPos.xz, townR, townGX, townGZ, townPx, length(vViewPosition));
+        float townV = townC * roadVerge;
         // (the road's material is lit lighter and bluer than the land's: the same paving on the verge read as a pale
         // band beside every road in a town, sRGB 132, 135, 134 against 110, 109, 102 on the land beside it at Wassen)
-        roadAlbedo = mix(roadAlbedo, townPaving(vLandPos.xz, townT, length(vViewPosition), max(townW.x, townW.y)) * ${TownGround.VERGE_MATCH}, townV);
-        roadAlpha = mix(roadAlpha, 1.0 - roadMouth * roadVerge, smoothstep(0.35, 0.65, townT.x));
+        vec3 townP = townPaving(vLandPos.xz, townT, townR, townGX, townGZ, townXAt(vLandPos.xz), townD) * ${TownGround.VERGE_MATCH};
+        // Where the paving meets the carriageway, a line of granite edging stones ${f(TownGround.EDGING_M)} m wide, a metre
+        // long, its joint to the gutter dark: the critics saw setts run into asphalt with no edge at all
+        float townE = smoothstep(-0.01, 0.01, roadOut) * (1.0 - smoothstep(${f(TownGround.EDGING_M)} - 0.01, ${f(TownGround.EDGING_M)} + 0.01, roadOut)) * (1.0 - townR.z);
+        float townEU = fract(roadS);
+        vec3 townEC = ${kerb} * ${TownGround.VERGE_MATCH} * (0.88 + 0.2 * landHash(vec2(floor(roadS), 7.0 + roadSide))) * (1.0 - 0.3 * (1.0 - smoothstep(0.004, 0.012, min(townEU, 1.0 - townEU)))) * mix(0.55, 1.0, smoothstep(0.0, 0.025, roadOut));
+        townP = mix(townP, townEC, townE);
+        roadAlbedo = mix(roadAlbedo, townP, townV);
+        roadAlpha = mix(roadAlpha, 1.0 - roadMouth * roadVerge, townC);
     }
 }
 diffuseColor.rgb *= roadAlbedo;`);
@@ -995,8 +1124,8 @@ diffuseColor.rgb *= roadAlbedo;`);
 
     *maskSteps(x0, z0) {
         const W = TownGround.RULE.window, n = Math.round(W.sizeM / W.texelM), t = W.texelM;
-        const bytes = new Uint8Array(n * n * 4);
-        const out = {}, block = 4;
+        const bytes = new Uint8Array(n * n * 4), more = new Uint8Array(n * n * 4);
+        const out = {}, block = 4, K = TownGround.KIND;
         const g = this.ground, Z = WorldData.ZONE;
         for (let bj = 0; bj < n; bj += block) {
             yield;
@@ -1006,15 +1135,27 @@ diffuseColor.rgb *= roadAlbedo;`);
                 for (let j = bj; j < bj + block; j++) {
                     for (let i = bi; i < bi + block; i++) {
                         const x = x0 + (i + 0.5) * t, z = z0 + (j + 0.5) * t;
-                        this.surfaceAt(x, z, out, true);
+                        this.surfaceAt(x, z, out);
                         if (!(out.share > 0)) continue;
                         const zone = g.tileZone(x, z);
                         if (zone === Z.water || zone === Z.wall || zone === Z.drop) continue;
                         const at = (j * n + i) * 4;
-                        bytes[at] = Math.round(out.share * 255);
-                        bytes[at + 1] = out.kind === TownGround.KIND.gravel ? 255 : Math.round((1 - out.sett) * 127.5);
+                        const road = this.roadDistance(x, z, 40, out);
+                        // (the share and the share of setts stretched about a half: the shader draws each at its line
+                        // where it is a half, and over a large area near a half the bytes' rounding flipped texels
+                        // across it, drawn as patches of setts or land; the line itself does not move)
+                        const share = Math.max(0, Math.min(1, (out.share - 0.5) * TownGround.STRETCH + 0.5));
+                        if (!(share > 0)) continue;
+                        const sett = Math.max(0, Math.min(1, (out.sett - 0.5) * TownGround.STRETCH + 0.5));
+                        bytes[at] = Math.max(1, Math.round(share * 255));
+                        bytes[at + 1] = out.kind === K.gravel ? 255 : Math.round((1 - sett) * 127.5);
                         bytes[at + 2] = Math.round((0.5 + 0.5 * Math.cos(2 * out.heading)) * 255);
                         bytes[at + 3] = Math.round((0.5 + 0.5 * Math.sin(2 * out.heading)) * 255);
+                        more[at + 1] = Math.min(255, Math.round(road * TownGround.ROAD_SCALE));
+                        more[at + 2] = Math.min(255, Math.round(Math.max(0, this.houseDistance(x, z)) * TownGround.HOUSE_SCALE));
+                        more[at + 3] = out.kind === K.gravel ? 255 : 0;
+                        // (a town's paving: the near roads lose their open-road rim, NEAR)
+                        if (out.share >= 0.5 && out.kind !== K.gravel) more[at] = 255;
                     }
                 }
             }
@@ -1034,19 +1175,63 @@ diffuseColor.rgb *= roadAlbedo;`);
                     bytes[at + 1] = bytes[from + 1];
                     bytes[at + 2] = bytes[from + 2];
                     bytes[at + 3] = bytes[from + 3];
+                    more[at + 1] = more[from + 1];
+                    more[at + 2] = more[from + 2];
+                    more[at + 3] = more[from + 3];
                     break;
                 }
             }
         }
+        // The near roads (R): 1 within NEAR.fullM of a town's paving, none past NEAR.noneM, by a chamfer distance
+        // over the texels (two passes)
+        const N = TownGround.NEAR, far = 1e9, dist = new Float32Array(n * n);
+        for (let i = 0; i < n * n; i++) dist[i] = more[i * 4] ? 0 : far;
+        const diag = Math.SQRT2;
+        for (let j = 0; j < n; j++) {
+            if (!(j % 128)) yield;
+            for (let i = 0; i < n; i++) {
+                const k = j * n + i;
+                let d = dist[k];
+                if (i > 0) d = Math.min(d, dist[k - 1] + 1);
+                if (j > 0) {
+                    d = Math.min(d, dist[k - n] + 1);
+                    if (i > 0) d = Math.min(d, dist[k - n - 1] + diag);
+                    if (i < n - 1) d = Math.min(d, dist[k - n + 1] + diag);
+                }
+                dist[k] = d;
+            }
+        }
+        for (let j = n - 1; j >= 0; j--) {
+            if (!(j % 128)) yield;
+            for (let i = n - 1; i >= 0; i--) {
+                const k = j * n + i;
+                let d = dist[k];
+                if (i < n - 1) d = Math.min(d, dist[k + 1] + 1);
+                if (j < n - 1) {
+                    d = Math.min(d, dist[k + n] + 1);
+                    if (i < n - 1) d = Math.min(d, dist[k + n + 1] + diag);
+                    if (i > 0) d = Math.min(d, dist[k + n - 1] + diag);
+                }
+                dist[k] = d;
+                more[k * 4] = Math.round(255 * Math.max(0, Math.min(1, (N.noneM - d * t) / (N.noneM - N.fullM))));
+            }
+        }
         this.maskBytes = bytes;
+        this.maskMore = more;
         this.maskBox = { x: x0, z: z0 };
         const texture = new THREE.DataTexture(bytes, n, n, THREE.RGBAFormat);
         texture.magFilter = THREE.LinearFilter;
         texture.minFilter = THREE.LinearFilter;
         texture.needsUpdate = true;
+        const extra = new THREE.DataTexture(more, n, n, THREE.RGBAFormat);
+        extra.magFilter = THREE.LinearFilter;
+        extra.minFilter = THREE.LinearFilter;
+        extra.needsUpdate = true;
         const u = TownGround.uniforms;
-        const old = u.tTown.value;
+        const old = u.tTown.value, oldMore = u.tTownX.value;
         u.tTown.value = texture;
+        u.tTownX.value = extra;
+        if (oldMore && oldMore !== extra && oldMore.image && oldMore.image.width > 1) oldMore.dispose();
         u.uTownBox.value.set(x0, z0, W.sizeM, 0);
         u.uTownOn.value = 1;
         if (old && old !== texture && old.image && old.image.width > 1) old.dispose();
