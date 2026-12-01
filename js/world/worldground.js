@@ -186,7 +186,9 @@ class WorldGround extends Ground {
         const last = this.route.points.length - 2;
         const start = Math.max(0, Math.min(last, Math.floor(hint ? hint.start : 0)));
         const end = Math.max(start, Math.min(last, Math.ceil(hint ? hint.end : last)));
-        this.route.nearestSegment(x, z, start, end, this.scratch);
+        // (with no hint, the whole ride through the route's hash where it has one: WorldRoute.nearestWhole)
+        if (!hint && start === 0 && end === last && this.route.nearestWhole) this.route.nearestWhole(x, z, this.scratch);
+        else this.route.nearestSegment(x, z, start, end, this.scratch);
         const found = this.scratch;
         out.index = found.index;
         out.x = x;

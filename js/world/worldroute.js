@@ -539,12 +539,14 @@ class WorldRoute extends PolylineRoute {
     // at the inner edge of a 6 m hairpin sampled every 4 m, which the cut rule read as a cut across stacked road.
     // A point no segment of the range frames (past the ends, or beyond the fold on the inside of a bend) takes the
     // chord's nearest point as before.
-    nearestSegment(x, z, from, to, out) {
+    // `list`: the segments to read, ascending, in place of from..to (entries from to to of it: nearestWhole)
+    nearestSegment(x, z, from, to, out, list = null) {
         let best = Infinity;
-        let bestIndex = from;
+        let bestIndex = list ? list[from] : from;
         let bestT = 0;
         let frameD2 = Infinity, frameIndex = -1, frameT = 0, frameL = 0;
-        for (let i = from; i <= to; i++) {
+        for (let k = from; k <= to; k++) {
+            const i = list ? list[k] : k;
             const a = this.points[i];
             const b = this.points[i + 1];
             const dx = b.x - a.x;
@@ -594,6 +596,33 @@ class WorldRoute extends PolylineRoute {
         out.lateral = framed ? bestL : (x - out.x) * Math.cos(heading) - (z - out.z) * Math.sin(heading);
         out.distance = framed ? Math.abs(bestL) : Math.sqrt(best);
         return out;
+    }
+
+    // nearestSegment over the whole ride, the same answer to the bit, through the hash: the answer is the chord's
+    // nearest segment or a segment that frames the point no further than 1.25 d + 0.5 m from it (d the chord's
+    // least distance), so every segment that can be it lies within that of the point. Once the segments of the
+    // cells `rings` round the point hold one at d with 1.25 d + 0.5 m within the rings, they hold all of those,
+    // and the scan reads them in the whole scan's order. (A whole scan for every tuft of a tile took 77 s of the
+    // Tremola's 280 s ride in tests/unit/world-footing.test.js)
+    nearestWhole(x, z, out) {
+        const last = this.points.length - 2;
+        const cell = WorldRoute.HASH_M;
+        for (let rings = 1; rings <= 4; rings++) {
+            const found = this.hashCandidates(x, z, rings);
+            if (!found.size) continue;
+            let least = Infinity;
+            for (const i of found) {
+                const a = this.points[i], b = this.points[i + 1];
+                const dx = b.x - a.x, dz = b.z - a.z, run = dx * dx + dz * dz;
+                const t = run === 0 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / run));
+                const px = a.x + dx * t - x, pz = a.z + dz * t - z;
+                least = Math.min(least, px * px + pz * pz);
+            }
+            if (1.25 * Math.sqrt(least) + 0.5 > rings * cell) continue;
+            const list = [...found].sort((p, q) => p - q);
+            return this.nearestSegment(x, z, 0, list.length - 1, out, list);
+        }
+        return this.nearestSegment(x, z, 0, last, out);
     }
 
     // The ribbon frame of the segment a-b at (wx, wz) = (x, z) - a: {t, l} with t in [0, 1] and (x, z) = P(t) +
