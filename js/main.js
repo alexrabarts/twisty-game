@@ -1076,7 +1076,8 @@ class Game {
         const now = performance.now();
         if (!force && this.windowBudgetAt && now - this.windowBudgetAt < Game.WINDOW_BUDGET_MS) return;
         this.windowBudgetAt = now;
-        const riders = new Set([this.vehicle && this.vehicle.group]);
+        // (the ghost rider too, js/world/ghost.js: counted as drawn, with its bike and its rider, whether shown now or not)
+        const riders = new Set([this.vehicle && this.vehicle.group, this.ghost && this.ghost.group]);
         if (this.traffic) {
             for (const bike of this.traffic.motorcycles || []) riders.add(bike.bikeGroup);
             for (const car of this.traffic.cars || []) riders.add(car.carGroup);
