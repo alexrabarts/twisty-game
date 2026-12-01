@@ -19,7 +19,7 @@ import path from 'node:path';
 import { loadGame } from '../helpers/load-game.js';
 import { diskFetch } from '../helpers/world-fetch.js';
 import { decodeWorld } from '../../tools/world/encode.mjs';
-import { buildAccess, decodeAccess, accessBytes, accessFiles, readAccess, landHeight, ACCESS, ACCESS_FILE } from '../../tools/world/access.mjs';
+import { buildAccess, decodeAccess, accessBytes, accessFiles, readAccess, landHeight, ACCESS, ACCESS_FILE, MODELS, doorSides } from '../../tools/world/access.mjs';
 
 const game = loadGame(undefined, []);
 const { THREE, WorldEnvironment, WorldAccess, AccessWorld, WorldData, TerrainMesh } = game;
@@ -110,6 +110,48 @@ describe('the importer on the mini fixture', () => {
         expect(made.access.paths.length).toBeGreaterThan(0);
     });
 
+    test('puts each front door on a side the model drawn there turns its front to', () => {
+        // (the models' footprints as the game reads them: the mesh's bounds at the node's scale)
+        const glb = fs.readFileSync(path.join(ROOT, 'assets/village/houses.glb')), json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)));
+        const sizes = name => json.nodes.filter(n => n.mesh !== undefined && new RegExp(`^${name}_[a-z]+$`).test(n.name)).sort((p, q) => p.name.localeCompare(q.name)).map(n => {
+            const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+            for (const prim of json.meshes[n.mesh].primitives) { const a = json.accessors[prim.attributes.POSITION]; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], a.min[k]); hi[k] = Math.max(hi[k], a.max[k]); } }
+            const unit = n.scale ? n.scale[0] : 1;
+            return [(hi[0] - lo[0]) * unit, (hi[2] - lo[2]) * unit];
+        });
+        for (const [set, name] of [['houses', 'house'], ['sheds', 'shed']]) {
+            const want = sizes(name).sort((p, q) => p[0] - q[0] || p[1] - q[1]), have = [...MODELS[set].sizes].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+            expect(have.length).toBe(want.length);
+            have.forEach((h, k) => { expect(h[0]).toBeCloseTo(want[k][0], 1); expect(h[1]).toBeCloseTo(want[k][1], 1); });
+        }
+        const S = game.Scenery;
+        expect([MODELS.houses.low, MODELS.houses.high, MODELS.sheds.low, MODELS.sheds.high]).toEqual([S.HOUSE_SCALE_MIN, S.HOUSE_SCALE_MAX, S.SHED_SCALE_MIN, S.SHED_SCALE_MAX]);
+        // Every model Scenery.housePose may draw a building with door as: its front faces the door
+        const sheds = MODELS.sheds.sizes.map(size => ({ footprint: { size, centre: [0, 0] } }));
+        const self = { plain: () => ({ houses: [{ plain: true }], walls: [{}] }), models: { sheds } };
+        const turnOf = a => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        let doors = 0, fallback = 0;
+        for (const r of made.access.buildings) {
+            if (!r.door) continue;
+            const b = { ...world.buildings[r.b], facing: r.door.facing };
+            if (!doorSides(b)[r.door.side]) { fallback++; continue; }
+            for (const size of MODELS.houses.sizes) {
+                for (const shed of [0, 1]) {
+                    self.models.sheds = [sheds[shed]];
+                    const pose = S.prototype.housePose.call(self, b, { footprint: { size, centre: [0, 0] } });
+                    if (pose.home.plain) continue;
+                    const off = turnOf(pose.turn - (r.door.facing - Math.PI));
+                    // (the record's facing is rounded to the centiradian)
+                    expect(Math.min(off, 2 * Math.PI - off)).toBeLessThan(0.006);
+                }
+            }
+            doors++;
+        }
+        expect(doors).toBeGreaterThan(0);
+        // (a door off those sides only where no side the models can face finds a way)
+        expect(fallback).toBe(0);
+    });
+
     test('no file of it passes 256 KB, and its files read back as made', () => {
         const files = accessFiles(made.access);
         for (const v of files.values()) expect(accessBytes(v).length).toBeLessThan(256 * 1024);
@@ -133,8 +175,8 @@ const FOLDERS = { 'world/': 'tremola', 'worlds/airolo/': 'airolo-lookout', 'worl
 const KNOWN = {
     'world/': { none: 5, blocked: 6, over: 0, gap: 0, ground: 0 },
     'worlds/airolo/': { none: 8, blocked: 0, over: 0, gap: 0, ground: 0 },
-    'worlds/gotthard/': { none: 3, blocked: 2, over: 0, gap: 0, ground: 4 },
-    'worlds/susten/': { none: 29, blocked: 2, over: 0, gap: 1, ground: 0 },
+    'worlds/gotthard/': { none: 3, blocked: 0, over: 0, gap: 0, ground: 0 },
+    'worlds/susten/': { none: 25, blocked: 2, over: 0, gap: 0, ground: 0 },
     'worlds/haslital/': { none: 28, blocked: 3, over: 0, gap: 0, ground: 0 }
 };
 

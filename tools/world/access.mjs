@@ -278,6 +278,27 @@ const cellKey = (i, j) => (i + 32768) * 65536 + (j + 32768);
 
 // ---- the doors ----
 
+// The models a building is drawn as (Scenery.housePose): each footprint's front along x and its depth along z, in metres
+// with the eaves (assets/village/houses.glb, as Scenery.footprintOf reads it), and the scales a house and a shed are
+// drawn at (Scenery.HOUSE_SCALE_MIN/MAX, SHED_SCALE_MIN/MAX). tests/unit/world-access.test.js holds them to Scenery's
+export const MODELS = Object.freeze({
+  houses: { low: 0.45, high: 1.2, sizes: [[16.95, 11.89], [15.82, 10.96], [12.79, 10.91], [16.03, 10.88], [15.49, 10.47]] },
+  sheds: { low: 0.6, high: 1.4, sizes: [[6.63, 5.65], [7.33, 6.08]] }
+});
+
+// The sides a front door may be on: those the model drawn there can turn its front to. Scenery.housePose turns a
+// model's front to the door's facing where it fits that way, else to the way it fits best, and then its door stood on
+// another side than the way's end. The model is chosen at run time, so a side is kept only where no model fits the
+// other way alone; where no side is kept (no model fits either way), every side is
+export function doorSides(b) {
+  const fit = (size, front, deep, high) => Math.min(high, front / size[0], deep / size[1]);
+  const ok = [0, 1, 2, 3].map(side => {
+    const front = side % 2 ? b.d : b.w, deep = side % 2 ? b.w : b.d;
+    return Object.values(MODELS).every(set => set.sizes.every(size => fit(size, front, deep, set.high) >= set.low || fit(size, deep, front, set.high) < set.low));
+  });
+  return ok.some(Boolean) ? ok : [true, true, true, true];
+}
+
 // The four sides of a box: each side's middle, its outward heading (atan2(dx, dz)), its length and whether it is long
 export function sidesOf(b) {
   const fx = Math.sin(b.heading), fz = Math.cos(b.heading), rx = Math.cos(b.heading), rz = -Math.sin(b.heading);
@@ -724,6 +745,8 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
     if (!Number.isFinite(land.high)) { rec.why = 'off the land'; continue; }
     if (land.rise > ACCESS.footingMaxM) { rec.why = 'not drawn: its land rises more than the footing takes'; continue; }
     const sides = sidesOf(b);
+    // (the front door only on a side the model can face: doorSides)
+    const turnable = doorSides(b), fronts = sides.filter(s => turnable[s.side]);
     // A side's door points: its middle, and on a long enough side a third of the way either side of it (a terrace's
     // neighbour can stand at the middle of a side)
     // (out from the wall by the yard the town lays round it, or the house's own ring where it lays none)
@@ -732,7 +755,7 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
     const doors = s => (s.length >= 5 ? [0, -0.3 * s.length, 0.3 * s.length] : [0]).map(u => door(s, u));
     const plinth = s => Math.max(0, land.floor - land.sides[s.side]);
     // A road band within reach of a door point (or the paved core) reaches the building already
-    const reached = sides.flatMap(s => doors(s).map(p => {
+    const reached = fronts.flatMap(s => doors(s).map(p => {
       const near = field.roads.near(p.x, p.z);
       const ok = near && near.gap <= ACCESS.reachedM && near.open && Math.abs(near.y - land.sides[s.side]) <= ACCESS.reachedRiseM;
       const core = paved && paved(p.x, p.z);
@@ -744,9 +767,10 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
       rec.reach = r.core ? 'paved' : 'road';
       rec.door = doorRec(r.s, r.p, r.core ? land.sides[r.s.side] : r.near.y, null);
     } else {
-      const starts = sides.flatMap(s => doors(s).map(p => ({ ...p, y: landHeight(world.tiles, p.x, p.z), side: s, bias: (s.long ? 0 : ACCESS.shortSideCost) + ACCESS.plinthCost * plinth(s) + Math.abs(p.u) * ACCESS.offMiddleCost })));
+      const starts = list => list.flatMap(s => doors(s).map(p => ({ ...p, y: landHeight(world.tiles, p.x, p.z), side: s, bias: (s.long ? 0 : ACCESS.shortSideCost) + ACCESS.plinthCost * plinth(s) + Math.abs(p.u) * ACCESS.offMiddleCost })));
       const kinds = b.kind === KIND.chapel ? ['foot'] : ['drive', 'foot'];
-      const made = make(starts, kinds, b, ACCESS.reachM, index);
+      // (from every side where none the model can face finds a way: a way to the house beats none, as before doorSides)
+      const made = make(starts(fronts), kinds, b, ACCESS.reachM, index) || (fronts.length < sides.length ? make(starts(sides), kinds, b, ACCESS.reachM, index) : null);
       if (!made) { rec.why = 'no way within reach at a footway\'s grade clear of walls, water and buildings'; }
       else {
         const s = made.found.start.side, at = made.found.start;
