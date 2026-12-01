@@ -3312,11 +3312,14 @@ class AIMotorcycle {
             if (LegStart.pullOut(this.bay, route.fromUnits(u), at)) {
                 this.bikeGroup.position.set(at.x, at.y, at.z);
                 this.bikeGroup.rotation.y = at.heading;
-            } else this.bay = null;
+                this.pullLean = Number.isFinite(at.lean) ? at.lean : null;
+            } else this.bay = this.pullLean = null;
         }
         const curvature = lane.curvature * this.direction;
         const targetLean = -Math.atan(this.currentSpeed * this.currentSpeed * curvature / 9.81);
-        this.leanAngle += (targetLean - this.leanAngle) * Math.min(1, 3.0 * (this.currentDeltaTime || 0.016));
+        // (out of a bay on the physics' track, its lean is the physics': LegStart.pullTrack)
+        if (this.bay && Number.isFinite(this.pullLean)) this.leanAngle = this.pullLean;
+        else this.leanAngle += (targetLean - this.leanAngle) * Math.min(1, 3.0 * (this.currentDeltaTime || 0.016));
         const maxLean = Math.PI / 3;
         this.leanAngle = Math.max(-maxLean, Math.min(maxLean, this.leanAngle));
         this.bikeGroup.rotation.z = this.leanAngle;

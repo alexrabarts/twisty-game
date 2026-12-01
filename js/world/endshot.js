@@ -81,7 +81,14 @@ class EndShot {
             valleyDropM: 60, valleyReachM: 4000, valleyHeights: [6, 9, 13, 18, 25, 35], valleyDistances: [12, 15, 19, 24, 30, 38, 48, 60], valleyHfovs: [60, 72], valleyPitchLeastDeg: -30,
             townLeast: 5, townBelowM: 40, townConeDeg: 35, townReachM: 5000, townM: 400, townYs: [0.05, -0.15, -0.35, -0.5], townX: 0.2, skyMostY: 0.72, townSeen: 0.4, groupMostY: -0.15,
             // The ride is planned at frameHz for at most mostS
-            frameHz: 60, mostS: 120
+            frameHz: 60, mostS: 120,
+            // Ridden by the physics (rideByPhysics): a bike that stops more than snapM or snapDeg off its bay (or has not
+            // stopped by mostS) is eased onto it over snapS, and counted (EndShot.snaps); the tight bends at walking pace
+            // at bendMs2 across (LanePilot's bendMs2), its line closed over reachM at walking pace (a bay is short)
+            snapM: 0.3, snapDeg: 6, snapS: 0.8, bendMs2: 1.2, reachM: 1.0,
+            // a turn round behind the line (StopScene.TURN_M) is that much further on, braked for at turnBrakeMs2; a bike
+            // parked beside the last bayClearM of a rider's way is not in its way (bays are side by side)
+            turnBrakeMs2: 4, bayClearM: 4
         }));
     }
 
@@ -335,9 +342,222 @@ class EndShot {
         return cap;
     }
 
-    // The ride in of every rider at once: riders [{way, v0, cruise, h0, lean0, parked}] in the order they arrive (the first
-    // leads). Returns {hz, frames, tracks: [Float32Array of frames x 6: x, z, heading, speed, lean, m], parkedAt: [s]}
-    static ride(riders) {
+    // A track's numbers a frame: x, z, heading, speed, lean, m (along the way), the handlebar shown, a foot down (1)
+    static get STRIDE() { return 8; }
+
+    // The ride in of every rider at once: riders [{way, v0, cruise, h0, lean0, parked, who, leanRate, bar, throttle}] in
+    // the order they arrive (the first leads). Returns {hz, frames, tracks: [Float32Array of frames x STRIDE], parkedAt:
+    // [s], snaps, trips}. Each bike is ridden by the physics (LanePilot on a Vehicle) where it is loaded, else drawn on
+    // the plan
+    static ride(riders, physics = null) {
+        if (!EndShot.physicsReady) return EndShot.rideByPlan(riders);
+        // (a ride the physics does not finish cleanly, a bike not parked by mostS or a fall, is drawn on the plan whole,
+        // logged and counted: EndShot.fallbacks)
+        const ride = EndShot.rideByPhysics(riders, physics);
+        if (!ride.late && !ride.trips) return ride;
+        const plan = EndShot.rideByPlan(riders);
+        plan.fallback = { late: ride.late, trips: ride.trips };
+        EndShot.fallbacks.push(plan.fallback);
+        console.warn('EndShot: the physics did not finish the ride in; drawn on the plan', JSON.stringify(plan.fallback));
+        return plan;
+    }
+
+    // The pace a rider may ride at m along its way this frame: the way's bends and the bay (caps), toward its own pace,
+    // and behind a bike that stands on its way ahead (read on the way, not by a cone: where the way turns sharp off the
+    // road, a rider that has turned is beside the next one, not in front of it)
+    static paceOf(state, i, v, m, dt, x, z) {
+        const T = EndShot.TUNING, st = state[i], S = EndShot.STRIDE;
+        const way = st.way, d = way.length / (way.n - 1 || 1), f = Math.max(0, Math.min(way.n - 1, m / d)), j = Math.min(way.n - 2, Math.floor(f));
+        let top = st.cap[j] + (st.cap[j + 1] - st.cap[j]) * (f - j);
+        if (dt > 0) top = Math.min(top, Math.max(v, 0) + T.gainMs2 * dt);
+        if (v > st.r.cruise && dt > 0) top = Math.min(top, Math.max(st.r.cruise, v - T.brakeMs2 * dt));
+        else top = Math.min(top, st.r.cruise);
+        const look = Math.max(8, (v * v) / (2 * T.followMs2) + T.followGapM + 2);
+        for (let k = 0; k < i; k++) {
+            const o = state[k], n = o.track.length;
+            const ox = o.track[n - S], oz = o.track[n - S + 1], oh = o.track[n - S + 2];
+            if (Math.abs(ox - x) > look + 3 || Math.abs(oz - z) > look + 3) continue;
+            const ahead = EndShot.reach(way, m, look, ox, oz, T.followClearM);
+            if (ahead === null) continue;
+            // (parked in the bay beside the one this rider turns into, as the physics parks it: not in its way)
+            if (o.parked && dt === 0 && m + ahead > way.length - T.bayClearM) continue;
+            const at = EndShot.wayAt(way, Math.min(way.length, m + ahead), {});
+            const pace = o.parked ? 0 : Math.max(0, o.v * Math.cos(oh - at.h));
+            const gap = o.parked ? T.parkedGapM : T.followGapM;
+            top = Math.min(top, pace + Math.sqrt(2 * T.followMs2 * Math.max(0, ahead - gap)));
+        }
+        return Math.max(0, top);
+    }
+
+    // Whether the scenes can ride the physics here: the Vehicle, the world's numbers and the pilot are loaded
+    static get physicsReady() {
+        return typeof Vehicle !== 'undefined' && typeof WorldPhysics !== 'undefined' && typeof LanePilot !== 'undefined';
+    }
+
+    // A scene's bike: a Vehicle with no drawing of this rider's character and model ({character, model}, either may be
+    // missing, the first rider's then), at {x, y, z, heading} with its speed, lean, lean rate, handlebar and throttle, on
+    // the scene's own ground (Vehicle.cine, which EndShot.ground fills), the hairpin assist off (it fights the pilot)
+    static rig(who = {}, at, physics = null) {
+        const character = who.character && typeof CHARACTERS !== 'undefined' && CHARACTERS.includes(who.character) ? who.character : null;
+        const bike = new Vehicle(null, null, character, character ? who.model || null : null, { headless: true });
+        bike.environment = { physics: physics || WorldPhysics };
+        bike.assistLevel = 'off';
+        bike.position.set(at.x, Number.isFinite(at.y) ? at.y : 0, at.z);
+        bike.yawAngle = at.heading;
+        bike.speed = Math.max(0, at.speed || 0);
+        bike.leanAngle = Number.isFinite(at.lean) ? at.lean : 0;
+        bike.leanVelocity = Number.isFinite(at.leanRate) ? at.leanRate : 0;
+        bike.handlebarAngle = Number.isFinite(at.bar) ? at.bar : 0;
+        bike.worldThrottle = Number.isFinite(at.throttle) ? at.throttle : 0;
+        bike.cine = { y: () => NaN, grade: 0, trips: 0 };
+        return bike;
+    }
+
+    // A way (smoothWay's) as the pilot's path, and the pilot on it. The path starts leadM behind the way's start along the
+    // bike's own heading h0 (the way may start off the bike's heading: a rider that turns round behind the line), so the
+    // bike is on its path from the first step; `pilot.leadM` is where the way starts along it
+    static get LEAD_M() { return 4; }
+    static pilotOn(way, h0 = NaN) {
+        const h = Number.isFinite(h0) ? h0 : way.h[0], lead = EndShot.LEAD_M;
+        const pts = [{ x: way.x[0] - Math.sin(h) * lead, z: way.z[0] - Math.cos(h) * lead }];
+        for (let i = 0; i < way.n; i++) pts.push({ x: way.x[i], z: way.z[i] });
+        const pilot = new LanePilot(LanePilot.polyline(pts));
+        pilot.leadM = lead;
+        pilot.reset(lead);
+        return pilot;
+    }
+
+    // The scene's ground under a bike its pilot rides along `way`: the way's height where the bike is, and its grade along
+    // the bike's heading. Returns how far along the way the bike is (m)
+    static ground(bike, pilot, way) {
+        const line = pilot.locate(bike);
+        const m = Math.max(0, Math.min(way.length, pilot.t - pilot.leadM));
+        const a = EndShot.wayAt(way, m, pilot.groundAt || (pilot.groundAt = {})), b = pilot.groundTo || (pilot.groundTo = {});
+        const span = Math.min(1, way.length / 2);
+        const y0 = EndShot.wayAt(way, Math.max(0, m - span), b).y, y1 = EndShot.wayAt(way, Math.min(way.length, m + span), b).y;
+        const run = Math.min(way.length, m + span) - Math.max(0, m - span);
+        bike.cine.grade = (run > 1e-6 ? (y1 - y0) / run : 0) * Math.cos(bike.yawAngle - a.h);
+        // (after the step: the height where the bike went, along the line it was on)
+        bike.cine.y = (x, z) => EndShot.wayAt(way, Math.max(0, Math.min(way.length, m + (x - line.x) * Math.sin(line.heading) + (z - line.z) * Math.cos(line.heading))), b).y;
+        return m;
+    }
+
+    // Each ride drawn on the plan because the physics did not finish it, for the tests: {late, trips}
+    static get fallbacks() { return EndShot.fallbackLog || (EndShot.fallbackLog = []); }
+
+    // Each eased snap onto a bay, for the tests: {who, m, deg, late}
+    static get snaps() { return EndShot.snapLog || (EndShot.snapLog = []); }
+    static snapped(entry) {
+        EndShot.snaps.push(entry);
+        console.warn('EndShot: snapped onto its bay', JSON.stringify(entry));
+    }
+
+    // The ride in by the physics: each bike a Vehicle with no drawing (EndShot.rig) in the state it crossed the line in,
+    // its autopilot (LanePilot) steering along its way at the pace paceOf gives, into its bay, where it stops with a foot
+    // down. One that stops off its bay (snapM, snapDeg) or has not stopped by mostS is eased onto it over snapS, counted
+    static rideByPhysics(riders, physics) {
+        const T = EndShot.TUNING, dt = 1 / T.frameHz, order = { speed: 0, stopAt: 0, footDown: true, gain: T.gainMs2, bendMs2: T.bendMs2, reachM: T.reachM }, controls = {};
+        const state = riders.map((r) => {
+            const way = r.way;
+            const raw = EndShot.caps(way, 1e9);
+            let brake = T.brakeMs2;
+            for (let i = 1; i < way.n; i++) if (r.v0 > raw[i]) brake = Math.max(brake, (r.v0 * r.v0 - raw[i] * raw[i]) / (2 * Math.max(0.5, way.m[i])));
+            const end = EndShot.wayAt(way, way.length, {});
+            const st = { r, way, end, cap: r.parked ? raw : EndShot.caps(way, brake * 1.02, T.calmMs), v: 0, m: 0, parked: !!r.parked, parkedAt: r.parked ? 0 : Infinity, track: [], snap: null };
+            if (r.parked) {
+                st.m = way.length;
+                st.pose = { x: end.x, z: end.z, heading: end.h, speed: 0, lean: 0, bar: 0, foot: 1 };
+                return st;
+            }
+            const start = EndShot.wayAt(way, 0, {});
+            st.pilot = EndShot.pilotOn(way, Number.isFinite(r.h0) ? r.h0 : NaN);
+            const h0 = Number.isFinite(r.h0) ? r.h0 : start.h;
+            st.bike = EndShot.rig(r.who, { x: start.x, y: start.y, z: start.z, heading: h0, speed: r.v0, lean: r.lean0, leanRate: r.leanRate, bar: r.bar, throttle: r.throttle }, physics);
+            st.v = st.bike.speed;
+            st.pose = EndShot.poseOf(st.bike);
+            return st;
+        });
+        const record = (st) => {
+            const p = st.pose;
+            st.track.push(p.x, p.z, p.heading, p.speed, p.lean, st.m, p.bar, p.foot);
+        };
+        state.forEach(record);
+        const most = Math.ceil(T.mostS * T.frameHz), last = most + Math.ceil(T.snapS * T.frameHz) + 1;
+        let frame;
+        for (frame = 1; frame <= last; frame++) {
+            const t = frame * dt;
+            for (let i = 0; i < state.length; i++) {
+                const st = state[i];
+                if (st.snap) {
+                    // (eased onto its bay, standing, foot down)
+                    const u = Math.min(1, (t - st.snap.t) / T.snapS), e = EndShot.ease(u), a = st.snap.from;
+                    st.pose = { x: a.x + (st.end.x - a.x) * e, z: a.z + (st.end.z - a.z) * e, heading: a.heading + EndShot.turn(a.heading, st.end.h) * e, speed: 0, lean: a.lean * (1 - e), bar: a.bar * (1 - e), foot: 1 };
+                    if (u >= 1) {
+                        st.snap = null;
+                        const bike = st.bike;
+                        if (bike) {
+                            bike.position.x = st.end.x;
+                            bike.position.z = st.end.z;
+                            bike.yawAngle = st.end.h;
+                            bike.leanAngle = bike.leanVelocity = bike.steeringAngle = bike.handlebarAngle = 0;
+                        }
+                    }
+                    continue;
+                }
+                if (st.parked) continue;
+                const bike = st.bike, pilot = st.pilot;
+                const m = EndShot.ground(bike, pilot, st.way);
+                st.m = m;
+                // (the pace as the plan has it, which the physics gains on at gainMs2 at the most)
+                order.speed = EndShot.paceOf(state, i, bike.speed, m, 0, bike.position.x, bike.position.z);
+                order.stopAt = st.way.length + pilot.leadM;
+                const c = pilot.drive(bike, order, controls);
+                bike.update(dt, c.steer, c.throttle, c.brake, 0);
+                st.v = bike.speed;
+                pilot.locate(bike);
+                st.m = Math.max(0, Math.min(st.way.length, pilot.t - pilot.leadM));
+                st.pose = EndShot.poseOf(bike);
+                // (stopped at its bay: the physics put a foot down and the speed is nought)
+                const stopped = bike.speed <= 1e-6 && pilot.stopping;
+                const late = frame === most;
+                if (stopped || late) {
+                    st.parked = true;
+                    st.parkedAt = t;
+                    st.v = 0;
+                    st.m = st.way.length;
+                    const off = Math.hypot(bike.position.x - st.end.x, bike.position.z - st.end.z), deg = Math.abs(EndShot.turn(bike.yawAngle, st.end.h)) * 180 / Math.PI;
+                    st.late = late;
+                    if (off > T.snapM || deg > T.snapDeg || late) {
+                        st.snap = { t, from: { ...st.pose } };
+                        EndShot.snapped({ who: i, m: +off.toFixed(2), deg: +deg.toFixed(1), late });
+                    }
+                }
+            }
+            state.forEach(record);
+            if (state.every(st => st.parked && !st.snap && Math.abs(st.pose.lean) < 1e-3)) break;
+            // (a parked bike's lean eases to upright with its foot down, as the physics does)
+            for (const st of state) {
+                if (!st.parked || st.snap || !st.bike) continue;
+                st.bike.update(dt, 0, 0, 1, 0);
+                st.pose = EndShot.poseOf(st.bike);
+                st.pose.speed = 0;
+                st.pose.foot = 1;
+            }
+        }
+        return {
+            hz: T.frameHz, frames: Math.min(frame, last) + 1, tracks: state.map(st => Float32Array.from(st.track)), parkedAt: state.map(st => st.parkedAt),
+            trips: state.reduce((n, st) => n + (st.bike ? st.bike.cine.trips : 0), 0), late: state.filter(st => st.late).length, physics: true
+        };
+    }
+
+    // A physics bike's pose for a track
+    static poseOf(bike) {
+        return { x: bike.position.x, z: bike.position.z, heading: bike.yawAngle, speed: bike.speed, lean: bike.leanAngle, bar: bike.steeringAngle, foot: bike.footDown || bike.speed < 0.05 ? 1 : 0 };
+    }
+
+    // The ride in drawn on the plan (where the physics is not loaded): each bike moved along its way at the pace paceOf
+    // gives, leaned as the bend and its speed ask
+    static rideByPlan(riders) {
         const T = EndShot.TUNING, dt = 1 / T.frameHz, g = 9.81;
         const state = riders.map((r) => {
             const way = r.way;
@@ -359,7 +579,7 @@ class EndShot {
             const at = EndShot.wayAt(st.way, st.m, st.at);
             const w = 1 - EndShot.ease(t / T.blendS);
             const heading = at.h + EndShot.turn(at.h, Number.isFinite(st.r.h0) ? st.r.h0 : at.h) * w;
-            st.track.push(at.x, at.z, heading, st.v, st.lean, st.m);
+            st.track.push(at.x, at.z, heading, st.v, st.lean, st.m, 0, st.parked ? 1 : 0);
         };
         state.forEach(st => record(st, 0));
         for (frame = 1; frame <= most; frame++) {
@@ -378,7 +598,7 @@ class EndShot {
                 const look = Math.max(8, (st.v * st.v) / (2 * T.followMs2) + T.followGapM + 2);
                 for (let j = 0; j < i; j++) {
                     const o = state[j];
-                    const ox = o.track[o.track.length - 6], oz = o.track[o.track.length - 5], oh = o.track[o.track.length - 4];
+                    const S = EndShot.STRIDE, ox = o.track[o.track.length - S], oz = o.track[o.track.length - S + 1], oh = o.track[o.track.length - S + 2];
                     if (Math.abs(ox - here.x) > look + 3 || Math.abs(oz - here.z) > look + 3) continue;
                     const d = EndShot.reach(st.way, st.m, look, ox, oz, T.followClearM);
                     if (d === null) continue;
@@ -410,17 +630,19 @@ class EndShot {
         return { hz: T.frameHz, frames: Math.min(frame, most) + 1, tracks: state.map(st => Float32Array.from(st.track)), parkedAt: state.map(st => st.parkedAt) };
     }
 
-    // A rider at t seconds of a ride: {x, z, heading, speed, lean, m}
+    // A rider at t seconds of a ride: {x, z, heading, speed, lean, m, bar, foot}
     static trackAt(ride, k, t, out = {}) {
-        const tr = ride.tracks[k], n = tr.length / 6;
-        const f = Math.max(0, Math.min(n - 1, t * ride.hz)), i = Math.min(n - 2, Math.floor(f)), u = n > 1 ? f - i : 0;
-        const a = i * 6, b = Math.min(n - 1, i + 1) * 6;
+        const S = EndShot.STRIDE, tr = ride.tracks[k], n = tr.length / S;
+        const f = Math.max(0, Math.min(n - 1, t * ride.hz)), i = Math.max(0, Math.min(n - 2, Math.floor(f))), u = n > 1 ? f - i : 0;
+        const a = i * S, b = Math.min(n - 1, i + 1) * S;
         out.x = tr[a] + (tr[b] - tr[a]) * u;
         out.z = tr[a + 1] + (tr[b + 1] - tr[a + 1]) * u;
         out.heading = tr[a + 2] + EndShot.turn(tr[a + 2], tr[b + 2]) * u;
         out.speed = tr[a + 3] + (tr[b + 3] - tr[a + 3]) * u;
         out.lean = tr[a + 4] + (tr[b + 4] - tr[a + 4]) * u;
         out.m = tr[a + 5] + (tr[b + 5] - tr[a + 5]) * u;
+        out.bar = tr[a + 6] + (tr[b + 6] - tr[a + 6]) * u;
+        out.foot = u < 0.5 ? tr[a + 7] : tr[b + 7];
         return out;
     }
 

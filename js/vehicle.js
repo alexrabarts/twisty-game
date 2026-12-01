@@ -754,7 +754,10 @@ class Vehicle {
             b: (baseColorHex & 255) / 255
         };
 
-        this.createMesh();
+        // { headless: true } is a bike with no drawing: a cinematic scene rides one by the physics ahead of time
+        // (EndShot.rig), and the drawn bike is posed from its track
+        this.headless = !!options.headless;
+        if (!this.headless) this.createMesh();
     }
 
     createMesh() {
@@ -2451,6 +2454,9 @@ class Vehicle {
         // (checkWallCollision and updateElevation) which find the true closest segment.
         // The old Z-delta tracking was unreliable on curves and caused oscillation.
         
+        // A cinematic scene's bike (EndShot.rig): the world's speed and lean on the scene's own ground
+        if (this.cine) return this.cineStep(deltaTime, steeringInput, throttleInput, brakeInput);
+
         // After the finish line the run is over: roll to a stop upright.
         // Live physics here let the bike fall over or ride off the cliff
         // behind the results banner.
@@ -2810,6 +2816,25 @@ class Vehicle {
         this.updateMesh();
     }
     
+    // One step of a bike a cinematic scene rides (EndShot.rig, LanePilot): the world's speed (throttle, brake, engine braking, the
+    // grade, a foot down at a crawl) and its lean and turn (the lean rate, the handlebar at walking pace, the bike
+    // standing itself up), on the scene's own ground: `cine` {y(x, z), grade} is the planned way's, which the road's
+    // physics does not know (a stop's area is a verge to it, and the road's walls stand at its mouth). No wall, no
+    // roadworks, no assist; a fall the physics would have is counted (`cine.trips`), not ridden
+    cineStep(deltaTime, steeringInput, throttleInput, brakeInput) {
+        this.runoff = null;
+        this.isJumping = false;
+        this.isWheelie = false;
+        this.updateWorldSpeed(deltaTime, throttleInput, brakeInput);
+        this.updateWorldPhysics(deltaTime, steeringInput);
+        this.velocity.set(Math.sin(this.yawAngle) * this.speed, 0, Math.cos(this.yawAngle) * this.speed);
+        this.position.x += this.velocity.x * deltaTime;
+        this.position.z += this.velocity.z * deltaTime;
+        const y = this.cine.y(this.position.x, this.position.z);
+        if (Number.isFinite(y)) this.position.y = y;
+        this.updateMesh();
+    }
+
     // Weather grip, further reduced on loose run-off ground
     physicsMultipliers() {
         const weather = this.weatherSystem ? this.weatherSystem.getPhysicsMultipliers() : {
@@ -3214,6 +3239,14 @@ class Vehicle {
     // its class's, from the world's data (WorldGround.surfaceAt, js/world/surfaces.js)
     syncWorldSurface() {
         const world = this.worldPhysics;
+        if (this.cine) {
+            this.worldGrade = Number.isFinite(this.cine.grade) ? this.cine.grade : 0;
+            this.worldSurfaceKind = 'asphalt';
+            this.worldSurfaceRough = 0;
+            this.worldSurfaceGrip = 1;
+            this.worldHeading = this.yawAngle;
+            return;
+        }
         const route = this.environment.route;
         const sample = route ? route.sample(this.routeS) : null;
         this.worldGrade = this.runoff && Number.isFinite(this.landAlong) ? this.landAlong
@@ -3549,7 +3582,7 @@ class Vehicle {
             this.tipTimerS = 0;
             if (this.footDown || v < world.fallSpeed) this.leanAngle *= Math.exp(-world.footDownRight * deltaTime);
         }
-        if (!this.crashed) this.footReach(deltaTime);
+        if (!this.crashed && !this.cine) this.footReach(deltaTime);
     }
 
     // The rider's reach at a stop (FOOT_REACH; .agent/system/handling.md, "A rider who cannot reach the ground"). A
@@ -3587,6 +3620,13 @@ class Vehicle {
     // `why` is the class of the cause (a key of Vehicle.CRASH_CAUSES), which says how the rider comes off: nothing
     // reads the words of `cause`
     worldCrash(cause, fall = null, why = null) {
+        if (this.cine) {
+            this.cine.trips = (this.cine.trips || 0) + 1;
+            if (this.cine.trips === 1) console.warn('A scene bike: the physics would have fallen:', cause);
+            this.lowsideTimerMs = 0;
+            this.tipTimerS = 0;
+            return;
+        }
         this.crashed = true;
         this.crashWhy = why;
         this.fall = fall && { kind: fall, t: 0, from: this.leanAngle + (this.landRock || 0), heading: this.yawAngle, yaw: this.slideAngle, down: 0 };
@@ -3606,6 +3646,7 @@ class Vehicle {
 
     // The bike is on the carriageway (or nowhere on the route): the only place the hairpin assist acts
     onCarriageway() {
+        if (this.cine) return false;
         const p = this.projection;
         return !p || !(p.index >= 0) || !Number.isFinite(p.lateral) || Math.abs(p.lateral) <= p.width / 2;
     }
@@ -3845,6 +3886,7 @@ class Vehicle {
     }
 
     updateMesh() {
+        if (this.headless) return;
         this.group.position.copy(this.position);
         // The world's land is rough: the drawn bike bobs and rocks, more with speed (the physics is untouched). On the
         // drawn ground (groundPose) a bob only lifts it: down, the wheels went into the land

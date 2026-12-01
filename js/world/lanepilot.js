@@ -3,7 +3,7 @@
 // own a little ahead (the lean takes time to come), less a share of how far the bike is off the path and how far it
 // heads off it; the steer holds the lean that turns at that curvature, as tools/autopilot.js does (the steer is a
 // torque on the lean). Not loaded by the page yet: the group's physics benchmark (tools/group-physics-bench.mjs) rides
-// it, and the leg's start and end scenes are to.
+// it, and the leg's start and end scenes ride their bikes by it (EndShot.rideByPhysics, LegStart.pullTrack).
 //
 // A path is any object with `at(t, out)`: it fills `out` with x, z, heading (the game's yaw: atan2(dx, dz)), curvature
 // (1/m, + where the heading grows along the way ridden) and metres (the metres ridden per unit of t) at its parameter
@@ -25,7 +25,20 @@ class LanePilot {
             // fades once the lean alone turns the bike (s)
             trimGain: 6, trimMost: 0.25, trimFadeS: 0.5,
             // The braking (m/s^2) a stop is planned at when the order names none
-            stopBrake: 3
+            stopBrake: 3,
+            // A stop with a foot down (order.footDown): the throttle is shut and the brake let off where the physics' own
+            // foot down (Vehicle.updateWorldSpeed: rollDecel, footDownDecel, the grade) stops the bike at stopAt, less
+            // footAtM; up to it the pace eases down at footBrake to footLeastMs
+            footBrake: 1.2, footLeastMs: 0.3, footAtM: 0.04,
+            // Under the physics' fallSpeed the throttle is never shut while the bike should go on (a shut throttle there puts
+            // a foot down and stops it): at least `creep`, over what holds the grade
+            creep: 0.04,
+            // Near fallSpeed (within tipBandMs over it), where a bike leaned past tipLeanDeg falls over, the steer that leans
+            // it further is eased off past tipShare of tipLeanDeg, leanEase a radian past it
+            tipShare: 0.75, tipBandMs: 1, leanEase: 5,
+            // A tight bend at walking pace is turned on the handlebar, which needs the bike slow: with order.bendMs2 the
+            // speed is held to bendMs2 across in the bends within bendLookM (more by the braking distance at bendSlowMs2)
+            bendLookM: 2, bendSlowMs2: 1.2
         });
     }
 
@@ -100,10 +113,25 @@ class LanePilot {
         this.lastYaw = NaN;
         this.lastWanted = 0;
         this.lastShare = 0;
+        // A stop with a foot down under way (order.footDown): the throttle is shut and the physics stops the bike
+        this.stopping = false;
+    }
+
+    // The most speed the bends ahead allow at bendMs2 across, slowing toward them at bendSlowMs2 (read every 0.5 m)
+    bendPace(vehicle, bendMs2) {
+        const rule = LanePilot.RULE, path = this.path, at = this.bendAt || (this.bendAt = {});
+        const v = vehicle.speed, look = rule.bendLookM + (v * v) / (2 * rule.bendSlowMs2);
+        let most = Infinity;
+        for (let d = 0; d <= look; d += 0.5) {
+            path.at(this.t + d / Math.max(1e-6, this.line.metres || 1), at);
+            const k = Math.abs(at.curvature);
+            if (k > 1e-3) most = Math.min(most, Math.sqrt(bendMs2 / k + 2 * rule.bendSlowMs2 * d));
+        }
+        return most;
     }
 
     // Start the search for the nearest point of the path from t (a new path, or the bike put somewhere)
-    reset(t = NaN) { this.t = t; this.trim = 0; this.lastYaw = NaN; }
+    reset(t = NaN) { this.t = t; this.trim = 0; this.lastYaw = NaN; this.stopping = false; }
 
     // The point of the path nearest the bike, from the last one: Newton steps along the path's tangent
     locate(vehicle) {
@@ -121,7 +149,10 @@ class LanePilot {
     }
 
     // The steer, throttle and brake for a Vehicle told `order`: { speed (m/s), offset (m off the path, + to the
-    // rider's left; 0 by default), stopAt (the path's t to stop at, none by default), stopBrake (m/s^2) }. Fills and
+    // rider's left; 0 by default), stopAt (the path's t to stop at, none by default), stopBrake (m/s^2), footDown (stop
+    // at stopAt with the throttle shut and a foot down, to the centimetre), gain (the most m/s^2 to gain), bendMs2 (slow
+    // for the bends ahead at walking pace), reachM (the least distance it closes its error over, for a tight line into a
+    // bay; rule.reachM by default) }. Fills and
     // returns `out`. `order.dt` is the step it is driven at (1/60 s by default)
     drive(vehicle, order, out = {}) {
         const rule = LanePilot.RULE, g = 9.81, dt = order.dt || 1 / 60;
@@ -138,7 +169,7 @@ class LanePilot {
         const ahead = this.path.at(this.t + rule.previewS * v / Math.max(1e-6, line.metres), this.ahead);
         // Off the path by `offset` toward the centre of a bend, the bend is tighter: k / (1 - k offset)
         const bend = ahead.curvature / Math.max(0.2, 1 - ahead.curvature * offset);
-        const reach = Math.max(rule.reachM, rule.reachS * v);
+        const reach = Math.max(Number.isFinite(order.reachM) ? order.reachM : rule.reachM, rule.reachS * v);
         // A bike off to the path's left (+) turns right (a smaller yaw) back to it
         const wanted = bend - off / (reach * reach) - 2 * Math.sin(err) / reach;
         const lean = -Math.atan(v * v * wanted / g);
@@ -164,16 +195,41 @@ class LanePilot {
         this.lastYaw = vehicle.yawAngle;
         this.lastWanted = wanted;
         this.lastShare = share;
+        // (near fallSpeed: not leaned past tipShare of tipLeanDeg by the steer)
+        const world = vehicle.worldPhysics;
+        if (world && vehicle.speed < world.fallSpeed + rule.tipBandMs) {
+            const over = -vehicle.leanAngle * Math.sign(steer) - world.tipLeanDeg * Math.PI / 180 * rule.tipShare;
+            if (over > 0) steer *= Math.max(0, 1 - over * rule.leanEase);
+        }
         out.steer = Math.max(-1, Math.min(1, steer));
         let speed = Math.max(0, order.speed);
         this.toStopM = Infinity;
+        if (Number.isFinite(order.bendMs2)) speed = Math.min(speed, this.bendPace(vehicle, order.bendMs2));
         if (Number.isFinite(order.stopAt)) {
             this.toStopM = (order.stopAt - this.t) * line.metres;
-            speed = Math.min(speed, Math.sqrt(2 * (order.stopBrake || rule.stopBrake) * Math.max(0, this.toStopM)));
+            if (order.footDown && world) {
+                // (the glide a shut throttle and a foot down give from here, on this grade)
+                const slows = Math.max(0.5, world.footDownDecel + world.rollDecel + (vehicle.worldGrade || 0) * g * world.slopeGravity);
+                const glide = Math.max(0, (vehicle.speed * vehicle.speed - world.footDownSpeed * world.footDownSpeed) / (2 * slows));
+                this.stopping = this.stopping || (vehicle.speed < world.fallSpeed && this.toStopM <= glide + rule.footAtM);
+                if (this.stopping) {
+                    out.throttle = 0;
+                    out.brake = 0;
+                    return out;
+                }
+                speed = Math.min(speed, Math.max(rule.footLeastMs, Math.sqrt(2 * rule.footBrake * Math.max(0, this.toStopM - 0.1))));
+            } else speed = Math.min(speed, Math.sqrt(2 * (order.stopBrake || rule.stopBrake) * Math.max(0, this.toStopM)));
         }
         const dv = speed - vehicle.speed;
-        out.throttle = dv > 0 ? Math.min(1, dv * rule.speedGain) : 0;
+        // (with order.gain, no quicker than that many m/s^2: the throttle gives it over what holds the speed)
+        out.throttle = dv > 0 ? Math.min(1, Number.isFinite(order.gain) && world && vehicle.worldDrive
+            ? (Math.min(order.gain, dv * rule.speedGain * 2) + world.aeroDrag * vehicle.speed * vehicle.speed + (vehicle.worldGrade || 0) * g * world.slopeGravity) / Math.max(0.1, vehicle.worldDrive(vehicle.speed))
+            : dv * rule.speedGain) : 0;
+        out.throttle = Math.max(0, out.throttle);
         out.brake = dv < -rule.brakeSlack || speed === 0 ? Math.min(1, Math.max(speed === 0 ? 0.5 : 0, (-dv - rule.brakeSlack) * rule.brakeGain)) : 0;
+        if (speed > 0 && world && vehicle.speed < world.fallSpeed && out.throttle < rule.creep) {
+            out.throttle = Math.min(1, rule.creep + Math.max(0, (vehicle.worldGrade || 0) * g * world.slopeGravity) / Math.max(0.1, vehicle.worldDrive ? vehicle.worldDrive(vehicle.speed) : 1));
+        }
         return out;
     }
 }

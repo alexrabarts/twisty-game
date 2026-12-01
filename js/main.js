@@ -3817,7 +3817,7 @@ class Game {
         // the ones that kept up (EndShot.keep), and the rest stay out of the shot
         const crew = this.traffic ? this.traffic.motorcycles.filter(bike => bike.direction === 1 && bike.bikeGroup && bike.rider) : [];
         const own = v.projection && Number.isFinite(v.projection.s) && v.projection.index >= 0 ? v.projection.s : v.routeS;
-        const riders = [{ bike: v, s: own, player: true, at: { x: v.position.x, z: v.position.z }, speed: v.speed, yaw: v.yawAngle, lean: v.leanAngle }, ...crew
+        const riders = [{ bike: v, s: own, player: true, at: { x: v.position.x, z: v.position.z }, speed: v.speed, yaw: v.yawAngle, lean: v.leanAngle, leanRate: v.leanVelocity, bar: v.handlebarAngle, throttle: v.worldThrottle }, ...crew
             .map(bike => ({ bike, s: route.fromUnits(bike.currentSegment + bike.segmentProgress), at: { x: bike.bikeGroup.position.x, z: bike.bikeGroup.position.z }, speed: bike.currentSpeed, yaw: bike.bikeGroup.rotation.y, lean: bike.leanAngle || 0, hidden: !bike.bikeGroup.visible }))];
         const ground = env.ground;
         // (read near the ride's place s, where two roads or a road and the land stand one over the other)
@@ -3838,7 +3838,7 @@ class Game {
         const h = window.innerHeight || 1;
         const visible = 1 - 2 * StopScene.barPx(window.innerWidth, h) / h;
         const faces = (x, z, reach) => env.cameraFaces(x, z, reach);
-        this.stopScene = new StopScene({ stop, route, riders, ground: groundY, camera: from, aspect: cam.aspect, faces, visible, houses: env.data && env.data.buildings });
+        this.stopScene = new StopScene({ stop, route, riders, ground: groundY, camera: from, aspect: cam.aspect, faces, visible, houses: env.data && env.data.buildings, physics: env.physics });
         // (the riders that did not keep up arrive later, out of the shot)
         for (const r of this.stopScene.left) if (r.bike.bikeGroup) r.bike.bikeGroup.visible = false;
         // (the town down the valley the held view looks on, past the scenery's own reach: StopScene.townMesh)
@@ -3914,6 +3914,9 @@ class Game {
                 bike.yawAngle = at.heading;
                 bike.speed = at.speed;
                 bike.leanAngle = at.lean;
+                // (the handlebar and the foot as the physics rode them: EndShot.rideByPhysics)
+                bike.steeringAngle = bike.handlebarAngle = at.bar || 0;
+                bike.footDown = !!at.foot;
                 bike.currentDeltaTime = dt;
                 if (!r.stood) bike.updateMesh();
                 // (on the stop's ground as the crew are: the ride's ground pose reads the roads, not a car park)

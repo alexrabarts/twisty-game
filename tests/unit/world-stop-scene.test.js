@@ -12,8 +12,12 @@ import { loadScript, realThree } from '../helpers/load-game.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const THREE = realThree();
-const { EndShot, StopScene } = new Function('THREE', `${loadScript('world/endshot.js')}\n${loadScript('world/stopscene.js')}\nreturn { EndShot, StopScene };`)(THREE);
-const CHARACTERS = new Function('THREE', 'document', `${loadScript('vehicle.js')}\nreturn CHARACTERS;`)(THREE, { createElement: () => ({ getContext: () => null }) });
+// (with the physics the scene rides its bikes by: LanePilot on a Vehicle)
+// How far over the planned pace the physics' bike may ride (its throttle and brake follow the pace, as a rider's do)
+const SPEED_OVER_MS = 0.3;
+// How near its bay a bike parks by the physics (EndShot.TUNING snapM, snapDeg)
+const PARK = { m: 0.3 + 1e-6, rad: 6 * Math.PI / 180 + 1e-6 };
+const { EndShot, StopScene, CHARACTERS } = new Function('THREE', 'document', `${loadScript('world/physics.js')}\n${loadScript('vehicle.js')}\n${loadScript('world/endshot.js')}\n${loadScript('world/lanepilot.js')}\n${loadScript('world/stopscene.js')}\nreturn { EndShot, StopScene, CHARACTERS };`)(THREE, { createElement: () => ({ getContext: () => null }) });
 
 // A straight ride north along +z, 10 m wide, and a stop beside it at s 500 with its slots in a row 20 m out
 const route = { sample(s, out) { out.x = 0; out.z = s; out.y = 0; out.heading = 0; out.width = 10; return out; } };
@@ -127,16 +131,18 @@ describe('the scene', () => {
             expect(end[k].parked).toBe(true);
             expect(end[k].stand).toBe(true);
             expect(end[k].speed).toBe(0);
-            expect(Math.hypot(end[k].x - r.slot.x, end[k].z - r.slot.z)).toBeLessThan(0.05);
-            expect(Math.abs(EndShot.turn(end[k].heading, r.slot.heading))).toBeLessThan(0.02);
+            // (as the physics parks it: within snapM and snapDeg of its bay, EndShot.rideByPhysics)
+            expect(Math.hypot(end[k].x - r.slot.x, end[k].z - r.slot.z)).toBeLessThanOrEqual(PARK.m);
+            expect(Math.abs(EndShot.turn(end[k].heading, r.slot.heading))).toBeLessThanOrEqual(PARK.rad);
         });
         // The player at the group's pace once eased down from the line, and calm over the last calmLastM into its bay
         const T = EndShot.TUNING;
         const way = scene.riders[scene.playerIndex].way;
         for (let t = 4; t < scene.playerParkedS; t += 0.25) {
             const at = EndShot.trackAt(scene.ride, scene.playerIndex, t);
-            expect(at.speed).toBeLessThanOrEqual(T.fastMs + 1e-6);
-            if (way.length - at.m <= T.calmLastM) expect(at.speed).toBeLessThanOrEqual(T.calmMs + 1e-6);
+            // (the physics rides the pace: its throttle and brake hold it within SPEED_OVER_MS)
+            expect(at.speed).toBeLessThanOrEqual(T.fastMs + SPEED_OVER_MS);
+            if (way.length - at.m <= T.calmLastM) expect(at.speed).toBeLessThanOrEqual(T.calmMs + SPEED_OVER_MS);
         }
         expect(player.slot).toBe(scene.plan.bays[scene.playerIndex]);
     });
@@ -264,7 +270,7 @@ describe('the scene', () => {
         const way = scene.riders[0].way;
         expect(Math.max(...way.z)).toBeGreaterThan(1140 + 11);
         const end = EndShot.trackAt(scene.ride, 0, 1e9);
-        expect(Math.hypot(end.x - scene.riders[0].slot.x, end.z - scene.riders[0].slot.z)).toBeLessThan(0.05);
+        expect(Math.hypot(end.x - scene.riders[0].slot.x, end.z - scene.riders[0].slot.z)).toBeLessThanOrEqual(PARK.m);
         expect(scene.cardAt).toBeGreaterThanOrEqual(scene.flyS + EndShot.TUNING.holdFirstS);
         let prev = scene.step(0).camera;
         while (scene.t < scene.cardAt) {

@@ -303,7 +303,7 @@ class StopScene {
     // the player's place, yaw, pitch, roll, fov}), or none (the scene then starts on its held view); `aspect` the
     // screen's, `visible` the share of its height between the bars; `houses` the world's buildings ({x, z}: a view down a
     // valley shows the town in it, EndShot.valleyOf)
-    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null }) {
+    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, physics = null }) {
         const T = EndShot.TUNING;
         this.stop = stop;
         this.route = route;
@@ -345,7 +345,9 @@ class StopScene {
         // turns of those behind crossed the lane of the ones still riding out)
         const sOf = r => (Number.isFinite(r.s) ? r.s : stop.s - StopScene.BACK_M);
         const past = coming.filter(r => sOf(r) > stop.s + 1);
-        const turnAt = past.length ? Math.max(...past.map(sOf)) + StopScene.TURN_M : null;
+        // (ridden by the physics, far enough on to brake for the turn from the pace it crossed the line at, at turnBrakeMs2)
+        const brakeM = EndShot.physicsReady ? Math.max(0, ...past.map(r => (Number.isFinite(r.speed) ? r.speed * r.speed : 0) / (2 * EndShot.TUNING.turnBrakeMs2))) : 0;
+        const turnAt = past.length ? Math.max(...past.map(sOf)) + StopScene.TURN_M + brakeM : null;
         // (a rider out of sight ahead of the player at the line finished first: traffic parks a rider that rides off
         // the end of the stage out of sight. It is in its bay already, the furthest along the aisle)
         const early = r => !r.player && r.hidden && sOf(r) >= sOf(player);
@@ -392,8 +394,9 @@ class StopScene {
         this.ride = EndShot.ride(this.riders.map((r) => {
             const speed = Number.isFinite(r.speed) ? r.speed : T.calmMs;
             const cruise = r.player ? T.fastMs : Math.max(T.calmMs, Math.min(T.fastMs, speed));
-            return r.early ? { way: r.way, v0: 0, cruise, parked: true } : { way: r.way, v0: speed, cruise, h0: r.yaw, lean0: r.lean };
-        }));
+            const who = { character: r.bike && r.bike.character, model: r.bike && r.bike.model };
+            return r.early ? { way: r.way, v0: 0, cruise, parked: true, who } : { way: r.way, v0: speed, cruise, h0: r.yaw, lean0: r.lean, leanRate: r.leanRate, bar: r.bar, throttle: r.throttle, who };
+        }), physics);
         this.playerIndex = Math.max(0, this.riders.findIndex(r => r.player));
         this.riders.forEach((r, k) => { r.parkedAt = this.ride.parkedAt[k]; });
         const parked = this.ride.parkedAt.filter(Number.isFinite);

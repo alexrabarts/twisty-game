@@ -235,6 +235,8 @@ class LegStart {
             const runM = Math.min(LegStart.CREW_RUN_MOST_M, join.len);
             return { slot: k, x: slot.x, z: slot.z, y: area.heightAt(slot.x, slot.z), heading: join.h, s0: Math.max(from, join.s - runM), runM };
         });
+        // (each pull-out ridden by the physics from a stand, LegStart.pullTrack, where PULL_PHYSICS is on)
+        if (LegStart.PULL_PHYSICS) for (const bay of out) bay.track = LegStart.pullTrack(env, bay);
         out.sort((a, b) => b.s0 - a.s0);
         for (let k = 1; k < out.length; k++) if (out[k].s0 > out[k - 1].s0 - LegStart.CREW_GAP_M) out[k].s0 = out[k - 1].s0 - LegStart.CREW_GAP_M;
         // (all on the stage: moved on together, so each keeps its own distinct s)
@@ -243,12 +245,113 @@ class LegStart {
         return out;
     }
 
-    // A crew bike with a `bay` (crewBays) drawn where it is: in the bay at its ride distance s0 or before, then eased
-    // out to where its lane puts it over runM of ride; past that the bay is let go. `at` {x, y, z, heading} is where its
-    // lane puts it now, and is moved
+    // A crew bike's pull-out from its bay ridden by the physics (LanePilot on a Vehicle): from a stand, bars turned toward its way, along
+    // a curve from the bay (its heading) to the middle of its lane at s0 + runM (the lane's heading), the throttle opened
+    // as a rider moves off, at most PULL_MS and latMs2 across. {n, m, x, z, heading, lean, bar, speed} a frame, or null
+    // where the physics is not loaded (the pull-out is then eased as before)
+    // Off: drawn on the physics' track, a crew bike leaving the bay ahead of the player's crossed the player's straight
+    // line out of its own bay as the player rode past (guttannen-grimsel, tools/pull-out-look.js: "Rode into" a rider of
+    // the crew 2.4 s after moving off); the eased pull-out keeps clear of it. On again once the pull-out's way gives way
+    // to the player (.agent/system/world.md, "The scenes ride the physics")
+    static get PULL_PHYSICS() { return false; }
+    static get PULL_MS() { return 9; }
+    static get PULL_GAIN_MS2() { return 2.2; }
+    static pullTrack(env, bay, who = null) {
+        if (typeof EndShot === 'undefined' || !EndShot.physicsReady || !env.route) return null;
+        const route = env.route, p = route.sample(bay.s0 + bay.runM, {});
+        const keep = typeof Route !== 'undefined' && Route.keepRight ? Route.keepRight(1) : -1, lane = keep * p.width / 4;
+        const end = { x: p.x + lane * Math.cos(p.heading), z: p.z - lane * Math.sin(p.heading), h: p.heading };
+        const len = Math.hypot(end.x - bay.x, end.z - bay.z), arm = 0.4 * len;
+        // (a cubic from the bay, along its heading, to the lane, along the ride)
+        const ax = bay.x + Math.sin(bay.heading) * arm, az = bay.z + Math.cos(bay.heading) * arm;
+        const bx = end.x - Math.sin(end.h) * arm, bz = end.z - Math.cos(end.h) * arm;
+        const ground = env.ground;
+        const pts = [];
+        for (let i = 0; i <= 40; i++) {
+            const u = i / 40, w = 1 - u;
+            const x = w * w * w * bay.x + 3 * w * w * u * ax + 3 * w * u * u * bx + u * u * u * end.x;
+            const z = w * w * w * bay.z + 3 * w * w * u * az + 3 * w * u * u * bz + u * u * u * end.z;
+            const y = ground && ground.groundY ? ground.groundY(x, z, null) : bay.y;
+            pts.push({ x, z, y: Number.isFinite(y) ? y : bay.y, s: bay.s0 + bay.runM * u });
+        }
+        const way = EndShot.smoothWay(pts, 0);
+        way.y[0] = bay.y;
+        const pilot = EndShot.pilotOn(way, bay.heading);
+        const bike = EndShot.rig(who || {}, { x: bay.x, y: bay.y, z: bay.z, heading: bay.heading, speed: 0 }, env.physics);
+        const T = EndShot.TUNING, dt = 1 / 60;
+        const track = { n: 0, m: [], x: [], y: [], z: [], heading: [], lean: [], bar: [], speed: [], trips: 0 };
+        const push = (m) => {
+            track.m.push(m); track.x.push(bike.position.x); track.y.push(EndShot.wayAt(way, m, {}).y); track.z.push(bike.position.z); track.heading.push(bike.yawAngle);
+            track.lean.push(bike.leanAngle); track.bar.push(bike.steeringAngle); track.speed.push(bike.speed);
+            track.n++;
+        };
+        push(0);
+        let want = 0;
+        const order = { speed: 0, gain: LegStart.PULL_GAIN_MS2, bendMs2: T.bendMs2 }, controls = {};
+        for (let k = 0; k < 60 * 20 && pilot.t - pilot.leadM < way.length; k++) {
+            const m = EndShot.ground(bike, pilot, way);
+            const d = way.length / (way.n - 1 || 1), i = Math.min(way.n - 1, Math.round(m / d));
+            const bend = Math.sqrt(T.latMs2 / Math.max(1e-4, Math.abs(way.k[Math.min(way.n - 1, i + 4)])));
+            want = Math.min(LegStart.PULL_MS, bend, want + LegStart.PULL_GAIN_MS2 * dt);
+            order.speed = Math.max(1.2, want);
+            const c = pilot.drive(bike, order, controls);
+            bike.update(dt, c.steer, c.throttle, c.brake, 0);
+            pilot.locate(bike);
+            push(Math.max(track.m[track.n - 1], Math.min(way.length, pilot.t - pilot.leadM)));
+        }
+        track.length = way.length;
+        track.end = end;
+        track.trips = bike.cine.trips;
+        return track;
+    }
+
+    // The pull-out's frame at m metres along it: {x, z, heading, lean, bar}
+    static pullAt(track, m, out) {
+        let lo = 0, hi = track.n - 1;
+        while (hi - lo > 1) {
+            const mid = (lo + hi) >> 1;
+            if (track.m[mid] <= m) lo = mid; else hi = mid;
+        }
+        const span = track.m[hi] - track.m[lo], u = span > 1e-9 ? Math.max(0, Math.min(1, (m - track.m[lo]) / span)) : 0;
+        const mix = (k) => track[k][lo] + (track[k][hi] - track[k][lo]) * u;
+        out.x = mix('x');
+        out.y = mix('y');
+        out.z = mix('z');
+        out.heading = track.heading[lo] + Math.atan2(Math.sin(track.heading[hi] - track.heading[lo]), Math.cos(track.heading[hi] - track.heading[lo])) * u;
+        out.lean = mix('lean');
+        out.bar = mix('bar');
+        return out;
+    }
+
+    // A share of the pull-out over which its last frames are handed to the lane, so the lane takes it on with no step
+    static get HAND_SHARE() { return 0.2; }
+
+    // A crew bike with a `bay` (crewBays) drawn where it is: in the bay at its ride distance s0 or before, then out to where
+    // its lane puts it over runM of ride (on the physics' track where there is one, else eased); past that the bay is let
+    // go. `at` {x, y, z, heading} is where its lane puts it now, and is moved; with a track it takes its lean and handlebar
+    // (`lean`, `bar`), and a foot down in the bay (`foot`)
     static pullOut(bay, s, at) {
         const t = (s - bay.s0) / bay.runM;
         if (t >= 1) return false;
+        if (bay.track) {
+            const track = bay.track, lane = { x: at.x, y: at.y, z: at.z, heading: at.heading };
+            if (t <= 0) {
+                at.x = bay.x; at.z = bay.z; at.y = bay.y; at.heading = bay.heading; at.lean = 0; at.bar = track.bar[0]; at.foot = true;
+                return true;
+            }
+            // (along it as the crew's eased pull-out was timed, slow off the stand: the player and the bays round it keep the
+            // spacing they had; its lean, heading and handlebar are the physics')
+            const q = LegStart.pullAt(track, t * t * (3 - 2 * t) * track.length, {});
+            const w = t < 1 - LegStart.HAND_SHARE ? 0 : EndShot.ease((t - 1 + LegStart.HAND_SHARE) / LegStart.HAND_SHARE);
+            at.x = q.x + (lane.x - q.x) * w;
+            at.z = q.z + (lane.z - q.z) * w;
+            at.y = q.y + (lane.y - q.y) * w;
+            at.heading = q.heading + Math.atan2(Math.sin(lane.heading - q.heading), Math.cos(lane.heading - q.heading)) * w;
+            at.lean = q.lean;
+            at.bar = q.bar * (1 - w);
+            at.foot = false;
+            return true;
+        }
         const u = Math.max(0, t), e = u * u * (3 - 2 * u);
         at.x = bay.x + (at.x - bay.x) * e;
         at.z = bay.z + (at.z - bay.z) * e;

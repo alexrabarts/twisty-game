@@ -12,8 +12,9 @@ export const TURN_DEG = 1.5;
 // A bike's half length and half width, for the overlap test
 const BIKE = [1.1, 0.4];
 
-function loadShot(THREE) {
-    return new Function('THREE', `${loadScript('world/endshot.js')}\n${loadScript('world/stopscene.js')}\nreturn { EndShot, StopScene };`)(THREE);
+// (with the physics the scene rides its bikes by: LanePilot on the game's Vehicle)
+function loadShot(THREE, game) {
+    return new Function('THREE', 'Vehicle', 'WorldPhysics', 'CHARACTERS', `${loadScript('world/endshot.js')}\n${loadScript('world/lanepilot.js')}\n${loadScript('world/stopscene.js')}\nreturn { EndShot, StopScene };`)(THREE, game.Vehicle, game.WorldPhysics, game.CHARACTERS);
 }
 
 // Two bikes ({x, z, heading}) overlap: their rectangles in plan, by the separating axes
@@ -33,7 +34,7 @@ const forward = c => [-Math.sin(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), -
 export async function endShot(id, group = 'kept') {
     const game = loadGame(undefined, []);
     const { THREE, WorldEnvironment } = game;
-    const { EndShot, StopScene } = loadShot(THREE);
+    const { EndShot, StopScene } = loadShot(THREE, game);
     const { fetchFn } = diskFetch();
     const env = await WorldEnvironment.load(new THREE.Scene(), { id, search: '', fetchFn, models: null, digest: async () => '0' });
     const stop = StopScene.stopAt(env);
@@ -128,7 +129,8 @@ export async function endShot(id, group = 'kept') {
     const end = scene.step(0).riders;
     scene.riders.forEach((r, k) => {
         const e = end[k], off = Math.hypot(e.x - r.slot.x, e.z - r.slot.z), turn = Math.abs(EndShot.turn(e.heading, r.slot.heading)) * 180 / Math.PI;
-        if (!e.parked || off > 0.2 || turn > 3 || e.speed > 0) problems.push(`rider ${k}${r.player ? ' (the player)' : ''} is ${off.toFixed(2)} m off its bay, turned ${turn.toFixed(1)} degrees from it, ${e.parked ? 'parked' : 'not parked'}`);
+        // (as the physics parks it: within snapM and snapDeg of its bay, else eased onto it, EndShot.rideByPhysics)
+        if (!e.parked || off > EndShot.TUNING.snapM + 1e-6 || turn > EndShot.TUNING.snapDeg + 1e-6 || e.speed > 0) problems.push(`rider ${k}${r.player ? ' (the player)' : ''} is ${off.toFixed(2)} m off its bay, turned ${turn.toFixed(1)} degrees from it, ${e.parked ? 'parked' : 'not parked'}`);
     });
     // A view down a valley with a town in it is held on the town (the owner: "this view should be a bit higher so we can
     // see the town below")
@@ -144,8 +146,32 @@ export async function endShot(id, group = 'kept') {
     const came = scene.riders.length - 1;
     const want = Math.min(gaps.length && group === 'kept' ? gaps.length : 0, scene.plan.bays.length - 1);
     if (came !== want) problems.push(`${came} riders of the group came in, want ${want}`);
+    // The physics' ride (LanePilot, EndShot.rideByPhysics), read frame by frame at its own 60 Hz: no step in lean, speed or
+    // heading a real bike could not make, a foot down whenever a bike stands, no fall the physics would have had, no snap
+    const S = EndShot.STRIDE, ride = scene.ride;
+    const physics = { on: !!ride.physics, fallback: ride.fallback || null, trips: ride.trips || 0, snaps: EndShot.snaps.length, leanStepMost: 0, speedStepMost: 0, headingStepMostDeg: 0, leanMostDeg: 0, standingNoFoot: 0, parkedOffMost: 0 };
+    ride.tracks.forEach((tr, k) => {
+        for (let i = S; i < tr.length; i += S) {
+            physics.leanStepMost = Math.max(physics.leanStepMost, Math.abs(tr[i + 4] - tr[i - S + 4]));
+            physics.speedStepMost = Math.max(physics.speedStepMost, Math.abs(tr[i + 3] - tr[i - S + 3]));
+            physics.headingStepMostDeg = Math.max(physics.headingStepMostDeg, Math.abs(EndShot.turn(tr[i - S + 2], tr[i + 2])) * 180 / Math.PI);
+            physics.leanMostDeg = Math.max(physics.leanMostDeg, Math.abs(tr[i + 4]) * 180 / Math.PI);
+            if (tr[i + 3] <= 1e-6 && !tr[i + 7]) physics.standingNoFoot++;
+        }
+    });
+    for (const k of Object.keys(physics)) if (typeof physics[k] === 'number') physics[k] = round(physics[k], 3);
+    // (CINE_TRACE=<rider>: that rider's last seconds into its bay, to stderr)
+    if (process.env.CINE_TRACE) {
+        const k = +process.env.CINE_TRACE, tr = ride.tracks[k], way = scene.riders[k].way, n = tr.length / S, pk = Math.round(ride.parkedAt[k] * 60);
+        const all = !!process.env.CINE_TRACE_ALL;
+        const from = process.env.CINE_TRACE_FROM ? +process.env.CINE_TRACE_FROM * 60 : all ? 0 : Math.max(0, pk - 240), to = process.env.CINE_TRACE_TO ? +process.env.CINE_TRACE_TO * 60 : Math.min(n, pk + 10);
+        for (let i = from; i < Math.min(n, to); i += all ? 30 : 6) {
+            const at = EndShot.wayAt(way, tr[i * S + 5], {});
+            console.error((i / 60).toFixed(2), 'left', (way.length - tr[i * S + 5]).toFixed(2), 'v', tr[i * S + 3].toFixed(2), 'lean', (tr[i * S + 4] * 57.3).toFixed(1), 'foot', tr[i * S + 7], 'off', Math.hypot(tr[i * S] - at.x, tr[i * S + 1] - at.z).toFixed(2), 'h', (tr[i * S + 2] * 57.3).toFixed(0), 'wh', (at.h * 57.3).toFixed(0), 'k', at.k.toFixed(3), 'bar', (tr[i * S + 6] * 57.3).toFixed(0));
+        }
+    }
     return {
-        stage: id, group, stop: stop.id, kind: stop.kind, composed: scene.composed, fallback: scene.plan.fallback, aisle: scene.plan.aisle, facing: scene.plan.facing,
+        stage: id, group, physics, stop: stop.id, kind: stop.kind, composed: scene.composed, fallback: scene.plan.fallback, aisle: scene.plan.aisle, facing: scene.plan.facing,
         riders: scene.riders.length, bays: scene.plan.bays.length, planMs, frames, playerParkedS: round(scene.playerParkedS), allParkedS: round(scene.allParkedS),
         craneAt: round(scene.craneAt), flyS: round(scene.flyS), cardAt: round(scene.cardAt), arcM: scene.camera.arcM,
         hold: { eye: [round(scene.hold.eye.x), round(scene.hold.eye.y), round(scene.hold.eye.z)], overBaysM: round(scene.hold.eye.y - ground(scene.riders.reduce((n, r) => n + r.slot.x, 0) / scene.riders.length, scene.riders.reduce((n, r) => n + r.slot.z, 0) / scene.riders.length, stop.s)), yawDeg: round(scene.hold.yaw * 180 / Math.PI), pitchDeg: round(scene.hold.pitch * 180 / Math.PI), side: scene.hold.side, town: scene.hold.town ? { houses: scene.hold.town.houses, at: [round(scene.hold.town.x), round(scene.hold.town.y), round(scene.hold.town.z)] } : null },

@@ -6789,7 +6789,8 @@ function treeChecks(results, failures) {
 // fails on a stage with no stop at its end, a rider not parked in its slot (over STOP_SLOT_M off it) or not stood
 // off its bike at the end, a bike or a standing rider's boots off the ground (STOP_GROUND_M), the camera under the
 // ground, and no card at the end.
-//   node tools/terrain-check.mjs world-stop-shots --world gotthard-north --gpu [--out <dir>] [--at 1,4,8,12,16,20]
+//   node tools/terrain-check.mjs world-stop-shots --world gotthard-north --gpu [--out <dir>] [--at 1,4,8,12,16,20] [--view group|over]
+// (--view: each moment from that fixed view round the bays instead of the shot's camera, a strip of the parking)
 const STOP_SHOTS_BACK_M = 20;
 const STOP_SLOT_M = 0.3;
 const STOP_GROUND_M = 0.15;
@@ -6826,6 +6827,21 @@ WORLD['world-stop-shots'] = async (page) => {
             game.graphics.render(game.scene, game.camera);
         }, t);
         at = t;
+        // (--view group or over: each moment from that fixed view round the bays, for a strip of the parking)
+        if (option('view')) await page.evaluate((name) => {
+            const [up, back] = name === 'over' ? [25, 25] : [6, 12];
+            const scene = game.stopScene, f = StopScene.frame(scene.stop), env = game.environment;
+            const bays = scene.riders.map(r => r.slot).filter(Boolean);
+            const ox = bays.length ? bays.reduce((a, b) => a + b.x, 0) / bays.length : f.ox, oz = bays.length ? bays.reduce((a, b) => a + b.z, 0) / bays.length : f.oz;
+            const y = env.ground.groundY(ox, oz, null);
+            const cam = game.camera.clone();
+            cam.fov = 55;
+            cam.updateProjectionMatrix();
+            cam.position.set(ox - back * f.outX, y + up, oz - back * f.outZ);
+            cam.lookAt(ox, y + 1, oz);
+            cam.updateMatrixWorld(true);
+            game.graphics.render(game.scene, cam);
+        }, option('view'));
         const file = join(out, `${tag}-stop-${String(t).padStart(2, '0')}s.png`);
         await page.screenshot({ path: file });
         shots.push({ t, file });

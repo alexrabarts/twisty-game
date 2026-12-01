@@ -31,7 +31,7 @@ describe('the end of every leg, one shot', () => {
                 const out = await shot(id, group);
                 if (out.error) throw new Error(out.error);
                 // (what the shot was, for the report: the bays, the view, its times)
-                console.log(JSON.stringify({ stage: id, group, composed: out.composed, fallback: out.fallback, riders: out.riders, flyS: out.flyS, cardAt: out.cardAt, arcM: out.arcM, worst: out.worst, hold: out.hold }));
+                console.log(JSON.stringify({ stage: id, group, physics: out.physics, composed: out.composed, fallback: out.fallback, riders: out.riders, flyS: out.flyS, cardAt: out.cardAt, arcM: out.arcM, worst: out.worst, hold: out.hold }));
                 expect(out.problems).toEqual([]);
                 expect(out.composed).toBe(true);
             }, 600000);
