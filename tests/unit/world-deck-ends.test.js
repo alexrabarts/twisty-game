@@ -23,13 +23,16 @@ const { THREE, WorldEnvironment } = game;
 const OPEN_KNOWN = {
     'gotthard-north': 31, 'lookout-andermatt': 28, tremola: 13, 'airolo-lookout': 35,
     'andermatt-goeschenen': 25, 'goeschenen-susten': 25, 'susten-gadmen': 25,
-    'gadmen-innertkirchen': 38, 'innertkirchen-guttannen': 38, 'guttannen-grimsel': 38
+    'gadmen-innertkirchen': 38, 'innertkirchen-guttannen': 38, 'guttannen-grimsel': 38,
+    // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
+    'grimsel-furka': 16, 'furka-hospental': 16
 };
 
 const KNOWN = {
     'gotthard-north': 1, 'lookout-andermatt': 1, tremola: 2, 'airolo-lookout': 1,
     'andermatt-goeschenen': 0, 'goeschenen-susten': 0, 'susten-gadmen': 0,
-    'gadmen-innertkirchen': 3, 'innertkirchen-guttannen': 3, 'guttannen-grimsel': 3
+    'gadmen-innertkirchen': 3, 'innertkirchen-guttannen': 3, 'guttannen-grimsel': 3,
+    'grimsel-furka': 0, 'furka-hospental': 0
 };
 
 describe('no deck of the ride is a slab over a slot', () => {

@@ -413,7 +413,7 @@ const KNOWN = {
     // the funicular Handegg to Gelmersee: on its trestle over the slope the data has it up to 20 m over the land
     'worlds/haslital/': { gap: 173 }
 };
-const FOLDERS = { 'world/': 'tremola', 'worlds/airolo/': 'airolo-lookout', 'worlds/gotthard/': 'gotthard-north', 'worlds/susten/': 'andermatt-goeschenen', 'worlds/haslital/': 'gadmen-innertkirchen' };
+const FOLDERS = { 'world/': 'tremola', 'worlds/airolo/': 'airolo-lookout', 'worlds/gotthard/': 'gotthard-north', 'worlds/susten/': 'andermatt-goeschenen', 'worlds/haslital/': 'gadmen-innertkirchen', 'worlds/furka/': 'grimsel-furka' };
 
 describe.each(Object.entries(FOLDERS))('the railways of %s', (base, id) => {
     const has = (() => { try { return !!JSON.parse(fs.readFileSync(path.join(ROOT, base, 'manifest.json'), 'utf8')).rail; } catch { return false; } })();

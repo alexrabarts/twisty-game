@@ -27,8 +27,12 @@ const WorldTour = {
         { n: 6, id: 'gadmen-innertkirchen', folder: 'worlds/haslital/', start: 'gadmen-innertkirchen-start', end: 'gadmen-innertkirchen-end', pass: 'Susten', name: 'Gadmen to Innertkirchen', km: 12.4, note: 'Down the Gadmental through its tunnels and galleries to the valley floor.', from: 'The car park at Gadmen', to: 'A car park in Innertkirchen' },
         { n: 7, id: 'innertkirchen-guttannen', folder: 'worlds/haslital/', start: 'gadmen-innertkirchen-end', end: 'innertkirchen-guttannen-end', pass: 'Grimsel', name: 'Innertkirchen to Guttannen', km: 8.1, note: 'Up the Haslital on the Grimsel road, through the narrows to the village.', from: 'A car park in Innertkirchen', to: 'The car park at Guttannen' },
         { n: 8, id: 'guttannen-grimsel', folder: 'worlds/haslital/', start: 'innertkirchen-guttannen-end', end: 'guttannen-grimsel-end', pass: 'Grimsel', name: 'Guttannen up to the Grimsel pass', km: 17.5, note: 'The long climb past the dams and their lakes, through the galleries, to the pass.', from: 'The car park at Guttannen', to: 'The car park at the Grimsel pass' },
-        { n: 9, pass: 'Furka', name: 'The Grimsel down to Gletsch and up to the Furka pass', km: 16.4 },
-        { n: 10, pass: 'Furka', name: 'The Furka pass down to Hospental', km: 18.2 }
+        // (leg 9 starts at the car park where leg 8 ends, the first stop of worlds/furka: the two folders meet there, as
+        // legs 5 and 6 meet at Gadmen. Leg 9 ends at the public car park on the Uri side of the Furka pass, the one nearest
+        // its summit (the summit's own is private). Leg 10 ends at the car park at the west edge of Hospental, the stop of
+        // worlds/gotthard on the Furka road that leg 2 rides past: the tour ends where the Furka road meets its leg 2)
+        { n: 9, id: 'grimsel-furka', folder: 'worlds/furka/', start: 'grimsel-furka-start', end: 'grimsel-furka-end', pass: 'Furka', name: 'The Grimsel down to Gletsch and up to the Furka pass', km: 16.8, note: 'Down the Grimsel\'s hairpins to Gletsch, then up the Furka\'s past the Rhone glacier to the pass.', from: 'The car park at the Grimsel pass', to: 'The car park at the Furka pass' },
+        { n: 10, id: 'furka-hospental', folder: 'worlds/furka/', start: 'grimsel-furka-end', end: 'furka-hospental-end', pass: 'Furka', name: 'The Furka pass down to Hospental', km: 16.7, note: 'Down the Urseren side of the pass to Realp, then along the valley floor to Hospental.', from: 'The car park at the Furka pass', to: 'The car park at Hospental' }
     ].map(Object.freeze)),
 
     // The legs shipped before the tour, with their boards: in the menu's list (WorldLegs) but not on its map; a ride of

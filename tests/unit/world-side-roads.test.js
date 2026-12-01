@@ -160,7 +160,10 @@ const DEBT = {
     // Legs 6 to 8 (worlds/haslital) ride every side road of their folder, so each reads the folder's count (2026-11-27)
     'gadmen-innertkirchen': { steep: 13, unrestarted: 12, onRoad: 3 },
     'innertkirchen-guttannen': { steep: 13, unrestarted: 12, onRoad: 3 },
-    'guttannen-grimsel': { steep: 13, unrestarted: 12, onRoad: 3 }
+    'guttannen-grimsel': { steep: 13, unrestarted: 12, onRoad: 3 },
+    // Legs 9 and 10 (worlds/furka) ride every side road of their folder too (2026-11-30)
+    'grimsel-furka': { steep: 7, unrestarted: 2, onRoad: 0 },
+    'furka-hospental': { steep: 7, unrestarted: 2, onRoad: 0 }
 };
 
 describe.each(stagesFor())('the %s stage: a side road is open, and the off-route rule brings back a rider who takes one', (stage) => {

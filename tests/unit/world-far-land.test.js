@@ -31,7 +31,8 @@ const KNOWN = {
     'worlds/gotthard/': { open: 0, tone: 0, angle: 0 },
     'worlds/airolo/': { open: 0, tone: 0, angle: 0 },
     'worlds/susten/': { open: 0, tone: 0, angle: 0 },
-    'worlds/haslital/': { open: 0, tone: 0, angle: 0 }
+    'worlds/haslital/': { open: 0, tone: 0, angle: 0 },
+    'worlds/furka/': { open: 0, tone: 0, angle: 0 }
 };
 
 // The triangles of a grid mesh hashed by plan, for the top drawn at (x, z) with its colour and normal

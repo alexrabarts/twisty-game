@@ -250,7 +250,7 @@ describe('the runtime\'s motion', () => {
 });
 
 // The shipped folders that name a cable-car file in their manifest
-const FOLDERS = ['world/', 'worlds/airolo/', 'worlds/gotthard/', 'worlds/susten/', 'worlds/haslital/'].filter(f => {
+const FOLDERS = ['world/', 'worlds/airolo/', 'worlds/gotthard/', 'worlds/susten/', 'worlds/haslital/', 'worlds/furka/'].filter(f => {
     try { return !!JSON.parse(fs.readFileSync(`${f}manifest.json`, 'utf8')).cableCars; } catch { return false; }
 });
 

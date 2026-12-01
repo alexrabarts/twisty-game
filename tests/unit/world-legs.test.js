@@ -20,7 +20,7 @@ const store = (initial = null) => {
 describe('the legs and their folders', () => {
     test('the tour is the list: its ten legs in ride order, then the legs shipped before it', () => {
         expect(WorldLegs.LIST.filter(l => l.n).map(l => l.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-        expect(WorldLegs.LIST.filter(l => !l.planned && l.n).map(l => l.id)).toEqual(['airolo-lookout', 'lookout-andermatt', 'andermatt-goeschenen', 'goeschenen-susten', 'susten-gadmen', 'gadmen-innertkirchen', 'innertkirchen-guttannen', 'guttannen-grimsel']);
+        expect(WorldLegs.LIST.filter(l => !l.planned && l.n).map(l => l.id)).toEqual(['airolo-lookout', 'lookout-andermatt', 'andermatt-goeschenen', 'goeschenen-susten', 'susten-gadmen', 'gadmen-innertkirchen', 'innertkirchen-guttannen', 'guttannen-grimsel', 'grimsel-furka', 'furka-hospental']);
         expect(WorldLegs.LIST.slice(-2).map(l => l.id)).toEqual(['gotthard-north', 'tremola']);
         expect(WorldLegs.groups().map(g => g.pass)).toEqual(['Gotthard', 'Schöllenen', 'Susten', 'Grimsel', 'Furka', 'Earlier legs']);
     });
@@ -51,6 +51,18 @@ describe('the legs and their folders', () => {
             const a = stopOf(before, 'end'), b = stopOf(leg, 'start');
             expect([leg.id, Math.hypot(a.x - b.x, a.z - b.z) < 30]).toEqual([leg.id, true]);
         }
+    });
+
+    test('the tour ends at the car park at Hospental on the Furka road, the stop of worlds/gotthard leg 2 rides past', () => {
+        const built = WorldTour.built();
+        const last = built[built.length - 1];
+        expect(last.n).toBe(10);
+        const own = JSON.parse(fs.readFileSync(path.join(REPO, last.folder, 'manifest.json'), 'utf8'));
+        const end = own.stops.find(s => s.id === last.end);
+        const gotthard = JSON.parse(fs.readFileSync(path.join(REPO, 'worlds/gotthard/manifest.json'), 'utf8'));
+        const hospental = gotthard.stops.find(s => s.at === 'via' && Math.hypot(s.x - end.x, s.z - end.z) < 30);
+        expect(hospental).toBeTruthy();
+        expect(end.slots.map(t => [t.x, t.z])).toEqual(hospental.slots.map(t => [t.x, t.z]));
     });
 
     test('a shipped folder read by its stage is not overridden, so it may be trusted; a folder elsewhere is not', () => {

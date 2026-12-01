@@ -37,7 +37,10 @@ export const KNOWN = Object.freeze({
     'susten-gadmen': { bands: 1, ledges: 2, see: 1, loose: 2 },
     'gadmen-innertkirchen': { bands: 6, ledges: 2, see: 10, steps: 4, overlaps: 2, loose: 6, markings: 2, landIn: 4 },
     'innertkirchen-guttannen': { bands: 2, ledges: 2, see: 1, loose: 6, landIn: 3 },
-    'guttannen-grimsel': { bands: 5, ledges: 2, see: 5, steps: 4, overlaps: 2, loose: 6, landIn: 8 }
+    'guttannen-grimsel': { bands: 5, ledges: 2, see: 5, steps: 4, overlaps: 2, loose: 6, landIn: 8 },
+    // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
+    'grimsel-furka': { ledges: 1, see: 1, steps: 2, loose: 3, markings: 1 },
+    'furka-hospental': { bands: 2, ledges: 7, see: 5, steps: 2, holes: 1, loose: 4, markings: 1, landIn: 2 }
 });
 
 const list = (items, n = 12) => items.slice(0, n).map(i => JSON.stringify(i)).join('\n');
