@@ -88,6 +88,9 @@ export const ACCESS = Object.freeze({
   // A door point off its side's middle costs this much a metre (the model's door is about the middle)
   offMiddleCost: 0.5,
   wayShare: 0.6,
+  // A cell within besideM of a road it cannot join (more than reachedRiseM over or under it) costs besideCost times more
+  besideM: 6,
+  besideCost: 2,
   pathShare: 0.35,
   // A path meets a road's line at no less than this angle
   joinMinDeg: 35,
@@ -403,7 +406,11 @@ export function makeField({ world, ways, rail, paved }) {
       // (the buildings near enough to narrow a way: a wider way keeps further off them, search)
       else if (rails.bed(x, z)) why = 'a railway';
     }
-    c = { i, j, x, z, y, key, blocked: why !== null, why, houses: why === null ? boxes.near(x, z, ACCESS.houseRoomM) : [], road: road && road.open ? road : null, paved: !road && paved ? paved(x, z) : false, way: mapped.has(key) };
+    // (beside a road it cannot join there, over or under its wall: a way kept there ran along the wall for hundreds of
+    // metres)
+    let beside = false;
+    if (!road && why === null) { const near = roads.near(x, z); beside = !!near && near.gap <= ACCESS.besideM && Math.abs(near.y - y) > ACCESS.reachedRiseM; }
+    c = { i, j, x, z, y, key, blocked: why !== null, why, houses: why === null ? boxes.near(x, z, ACCESS.houseRoomM) : [], road: road && road.open ? road : null, paved: !road && paved ? paved(x, z) : false, way: mapped.has(key), beside };
     cache.set(key, c);
     return c;
   };
@@ -413,7 +420,9 @@ export function makeField({ world, ways, rail, paved }) {
 // A least-cost way from the door points `starts` ([{x, z, y, bias, tag}]) to a road band or a path of rank `rank` or
 // more: {cells, start, end: {road | path | paved}, cost} or null
 export function search(field, starts, kind, reach, centre, own = -1) {
-  const g = ACCESS.gridM, cap = ACCESS.grade[kind], rank = RANK[kind], room = ACCESS.width[kind] / 2 + ACCESS.houseEdgeM;
+  // (a wheeled way may end on any earlier wheeled way: a drive kept off the tracks that drives had become ran down the
+  // same slope beside them)
+  const g = ACCESS.gridM, cap = ACCESS.grade[kind], rank = Math.min(RANK[kind], RANK.track), room = ACCESS.width[kind] / 2 + ACCESS.houseEdgeM;
   const cost = new Map(), from = new Map(), dirOf = new Map(), startOf = new Map();
   const heap = new Heap();
   const joinMin = Math.sin((ACCESS.joinMinDeg * Math.PI) / 180), turnMax = (ACCESS.turnMaxDeg[kind] * Math.PI) / 180;
@@ -421,6 +430,8 @@ export function search(field, starts, kind, reach, centre, own = -1) {
     const c = field.cell(Math.round(st.x / g), Math.round(st.z / g));
     // (a door point on a road's band that did not reach it stands over or under it: a wall between)
     if (c.blocked || c.road) continue;
+    // (nor a door point whose way to its cell crosses a building: a terrace's neighbour)
+    if ([0.25, 0.5, 0.75, 1].some(t => field.boxes.at(st.x + (c.x - st.x) * t, st.z + (c.z - st.z) * t, 0.05) >= 0)) continue;
     if (cost.has(c.key) && cost.get(c.key) <= st.bias) continue;
     cost.set(c.key, st.bias);
     startOf.set(c.key, st);
@@ -461,6 +472,9 @@ export function search(field, starts, kind, reach, centre, own = -1) {
         const across = Math.abs(Math.sin(heading - b.road.heading));
         if (across < joinMin) continue;
       }
+      // (and the step itself clear of every building's box: between two open cells it clipped a corner, and a way was
+      // drawn through a house)
+      if ([0.25, 0.5, 0.75].some(t => field.boxes.at(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, 0.05) >= 0)) continue;
       // (the cells between on a knight's move are passable too)
       if (Math.abs(di) + Math.abs(dj) === 3 && (field.cell(i + Math.sign(di), j + Math.sign(dj)).blocked || field.cell(i + (Math.abs(di) === 2 ? Math.sign(di) : 0), j + (Math.abs(dj) === 2 ? Math.sign(dj) : 0)).blocked)) continue;
       const prev = dirOf.get(key);
@@ -476,6 +490,7 @@ export function search(field, starts, kind, reach, centre, own = -1) {
       let share = 1 + ACCESS.gradeCost * (grade / cap) ** 2 + ACCESS.crossCost * cross;
       if (joins) share *= ACCESS.pathShare;
       else if (b.way) share *= ACCESS.wayShare;
+      if (b.beside && !joins) share *= ACCESS.besideCost;
       const next = k + run * share + ACCESS.turnCost * turn;
       if (next < (cost.get(b.key) ?? Infinity)) {
         cost.set(b.key, next);
@@ -779,7 +794,9 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
         const startY = landHeight(world.tiles, line[0][0], line[0][1]);
         const length = line.reduce((q, p, k) => (k ? q + Math.hypot(p[0] - line[k - 1][0], p[1] - line[k - 1][1]) : 0), 0);
         let kind = made.kind;
-        if (kind === 'drive' && (b.kind === KIND.shed || length > ACCESS.driveMaxM || (lone(b) && length > ACCESS.loneTrackM))) kind = 'track';
+        // (a drive that ends on a track is the track's branch)
+        const ontoTrack = made.found.end.path !== undefined && paths[made.found.end.path] && paths[made.found.end.path].kind === 'track';
+        if (kind === 'drive' && (b.kind === KIND.shed || ontoTrack || length > ACCESS.driveMaxM || (lone(b) && length > ACCESS.loneTrackM))) kind = 'track';
         const ys = heightsOf(field, line, kind, endY, startY);
         const id = addPath(kind, line, ys, { b: index, door: 'front' }, made.found.end);
         rec.reach = 'path';

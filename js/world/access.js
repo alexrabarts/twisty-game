@@ -22,7 +22,8 @@ class WorldAccess {
     static get BANK_IN_M() { return 0.5; }
     static get BANK_UNDER_M() { return 0.04; }
     static get BANK_M() { return 1.6; }
-    static get BANK_MAX_M() { return 6; }
+    // (6 m left a face under a drive where it left a town's yard down a slope: a fill that long is still a bank)
+    static get BANK_MAX_M() { return 10; }
     static get BANK_INTO_M() { return 0.3; }
     static get HASH_M() { return 32; }
     // Each kind's surface bits for RoadMesh's ribbon (js/world/surfaces.js), by the file's surface name
@@ -353,6 +354,9 @@ class AccessWorld {
             const earth = shade ? shade(at[k], at[k + 2], 1) : stone;
             colours.set(earth.map((v, q) => (v * 0.6 + stone[q] * 0.4) * 0.7), k);
         }
+        // (its detail read along the face and down it: read from x and z, an upright face drew it in streaks)
+        const uvs = geometry.attributes.uv.array, m = RoadSurface.ASPHALT_M;
+        for (let k = 0, v = 0; k < at.length; k += 3, v += 2) { uvs[v] = (at[k] + at[k + 2]) / m; uvs[v + 1] = at[k + 1] / m; }
         return geometry;
     }
 

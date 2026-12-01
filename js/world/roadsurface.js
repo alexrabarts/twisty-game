@@ -900,7 +900,10 @@ if (roadGravelK > 0.0) {
     float rutAt = roadHalf * 0.48 + (landNoise(vec2(roadS * 0.07, 3.0)) - 0.5) * 0.25;
     float rutD = (abs(roadLat) - rutAt) / 0.24;
     // (a way's ruts are a wheel's width at its own track, deeper in tone; a footpath's one worn line down its middle)
-    float wayRutD = roadHalf < 0.9 ? abs(roadLat) / max(roadHalf * 0.45, 0.1) : (abs(roadLat) - roadHalf * 0.55) / max(roadHalf * 0.16, 0.1);
+    // (each wheel's rut wanders on its own across the way and widens and narrows, so the pair is never parallel for long)
+    float wayWander = (landNoise(vec2(roadS * 0.06, roadSide * 7.0 + 3.0)) - 0.5) * roadHalf * 0.32 + (landNoise(vec2(roadS * 0.31, roadSide * 3.0)) - 0.5) * 0.12;
+    float wayRutW = roadHalf * 0.16 * (0.65 + 0.7 * landNoise(vec2(roadS * 0.23, roadSide * 9.0 + 1.0)));
+    float wayRutD = roadHalf < 0.9 ? (abs(roadLat) - wayWander * 0.5) / max(roadHalf * 0.45, 0.1) : (abs(roadLat) - roadHalf * 0.55 - wayWander) / max(wayRutW, 0.08);
     rutD = mix(rutD, wayRutD, roadWay);
     // (and broken along their length, each wheel's on its own, so the pair does not read as rails)
     float wayRutK = smoothstep(0.2, 0.65, landNoise(vec2(roadS * 0.18, roadSide * 5.0 + 11.0)) * 0.75 + landNoise(vec2(roadS * 1.1, roadLat * 2.0)) * 0.25);
@@ -908,7 +911,15 @@ if (roadGravelK > 0.0) {
     float tuftG = landNoise(vec2(roadS * 2.7, roadLat * 2.7)) * 0.7 + landNoise(vec2(roadS * 9.0, roadLat * 9.0)) * 0.3;
     float middle = 1.0 - smoothstep(0.12, 0.38, abs(roadLat) + (tuftG - 0.5) * 0.3);
     float rim = smoothstep(roadHalf - 0.4, roadHalf - 0.05, abs(roadLat) + (tuftG - 0.5) * 0.3);
+    // (a farm track's crown is grass in long patches and its sides are grown over in places; a footpath has neither)
+    float wayPatch = landNoise(vec2(roadS * 0.12, 21.0)) * 0.7 + landNoise(vec2(roadS * 0.5, roadLat * 0.5 + 4.0)) * 0.3;
+    float wayMiddle = (1.0 - smoothstep(roadHalf * 0.18, roadHalf * 0.42, abs(roadLat) + (tuftG - 0.5) * 0.35)) * smoothstep(0.3, 0.55, wayPatch) * step(0.9, roadHalf);
+    float wayRim = smoothstep(roadHalf * (0.55 + 0.25 * wayPatch), roadHalf * 0.98, abs(roadLat) + (tuftG - 0.5) * 0.4);
+    middle = mix(middle, wayMiddle, roadWay);
+    rim = mix(rim, wayRim, roadWay);
     float grass = max(middle, rim) * smoothstep(0.25, 0.55, tuftG + 0.15) * (1.0 - rut);
+    // (and its stone in blotches of a few metres, darker and lighter, so no band of it runs on pale and even)
+    stone *= mix(1.0, 0.7 + 0.5 * landNoise(vec2(roadS * 0.35, roadLat * 0.9 + 8.0)), roadWay);
     vec3 track = mix(stone, stone * mix(0.78, 0.55, roadWay), rut * 0.75);
     track = mix(track, roadGrass * (0.75 + 0.5 * tuftG), grass);
     roadAlbedo = mix(roadAlbedo, track, roadGravelK);
