@@ -59,12 +59,13 @@ class TownGround {
 
     // The surfaces' colours (sRGB albedo; measured on the owner's photos in overcast light: granite setts 98 to 115,
     // the slab band about 120, a concrete yard 166, 162, 158 in sun; brought to the land's scale, where grass is 0.30:
-    // at the photos' own numbers the paving read near white in the game's sun)
+    // at the photos' own numbers the paving read near white in the game's sun; a little warm, as the photos' granite
+    // and its dust are, since the sky's fill turns a neutral grey blue)
     static get COLORS() {
         return {
-            setts: [0.31, 0.32, 0.33],
-            joint: [0.18, 0.18, 0.18],
-            asphalt: [0.33, 0.33, 0.32],
+            setts: [0.33, 0.32, 0.30],
+            joint: [0.18, 0.18, 0.17],
+            asphalt: [0.34, 0.33, 0.31],
             gravel: [0.36, 0.35, 0.33],
             kerb: [0.50, 0.50, 0.49],
             walk: [0.36, 0.36, 0.36]
