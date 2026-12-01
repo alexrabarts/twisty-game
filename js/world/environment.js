@@ -2767,9 +2767,13 @@ class WorldEnvironment {
                 }
                 used.add(b);
                 this.sideJoined.add(joinKey(a, b));
-                // (with no parapet of its own: the walls either side carry theirs, a steel rail on most side roads, and a
-                // stone parapet on the piece stood 1.3 m over their copings, a world-spikes stray)
-                out.push({ ...piece(a.run, a.i, b, d), parapet: false });
+                // (a stone parapet where both walls carry a stone one to the ends it joins: with none, the parapet's line
+                // broke at the node and the bare coping ran on past both ends, world-parapets on the shipped stage's
+                // side roads 303 and 308. None where either wall's guard is a steel rail: a stone parapet on the piece
+                // stood 1.3 m over the rail walls' copings, a world-spikes stray)
+                const stoneGuard = run => !run.style || (StructureStyles.WALLS[run.style] || {}).guard !== 'rail';
+                const joined = piece(a.run, a.i, b, d);
+                out.push({ ...joined, parapet: joined.parapet && stoneGuard(a.run) && stoneGuard(b.run) });
                 break;
             }
         }

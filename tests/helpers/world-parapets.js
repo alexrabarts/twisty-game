@@ -109,11 +109,14 @@ export function parapetWindow(game, env, store, rules = PARAPET_RULES) {
                 if (store.ends.has(id) || store.joints.has(id)) continue;
                 // Along the parapet, square to its end: the parapet's own side is the one its top lies over
                 const ux = -(cols[1].z - cols[0].z) / across, uz = (cols[1].x - cols[0].x) / across;
-                const on = way => top(mx + ux * way * 0.2, mz + uz * way * 0.2, y0 + rules.kerbM - 0.05, y0 + H + 0.1);
+                const on = (way, d = 0.2) => top(mx + ux * way * d, mz + uz * way * d, y0 + rules.kerbM - 0.05, y0 + H + 0.1);
                 const sides = [on(1), on(-1)];
                 if (sides[0] && sides[1]) { store.joints.set(id, { x: Math.round(mx * 100) / 100, z: Math.round(mz * 100) / 100 }); continue; }
                 const way = sides[0] ? -1 : sides[1] ? 1 : 0;
                 if (!way) continue;
+                // (an end has its parapet running on past its own depth: the long side of a parapet as short as it is
+                // deep, the piece that joins two side roads' walls 0.35 m apart at a node, read as an end, RoadMesh.wallJoin)
+                if (!on(-way, deep + 0.1)) continue;
                 // Then past its end, away from it, while the wall's coping lies at the parapet's foot, turning with
                 // it round a bend
                 let pastM = 0, px = mx, pz = mz, dx = ux * way, dz = uz * way;
