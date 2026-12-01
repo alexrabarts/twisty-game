@@ -1832,3 +1832,8 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 
 ## The ghost rider counts in the window's riders (2026-12-01)
 - `Game.budgetWindow` counts the ghost rider (`js/world/ghost.js`) with the riders, as drawn: 3 038 triangles in the page (leg 3), the riders' share 51 028 to 54 066. Before, it came out of the scenery's room as it moved in and out of the window.
+
+## The group as real bikes: the pilot and the benchmark (2026-12-01)
+- `LanePilot` (`js/world/lanepilot.js`): a path pilot for a real `Vehicle` (a lane line either way, or a polyline), with a speed, an offset and a stop point; lean steer at speed, the handlebar at walking pace with a trim from the turn made. `tests/unit/lane-pilot.test.js`.
+- `tools/group-physics-bench.mjs` and `world-look --phone`: N bikes on a stage, timed in node and in the page. The Tremola, N 3, 6, 10: 0.21, 0.42 and 0.69 ms a step on the phone page (0.07 ms a bike), at most 0.44 m off the lane line in any of its 36 hairpins, no fall. Numbers in `.agent/system/group.md`, "The riders as real bikes".
+- Found: a bike with a lower lean limit fell at the group's 1 g; a rider's pace in a bend must be its own bike's.

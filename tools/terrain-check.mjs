@@ -8241,16 +8241,25 @@ WORLD['world-pops'] = async (page) => {
 // world-look: a script of the caller's in a world page (--script <file>: the body of an async function given `game`,
 // `THREE` and `placeAt`), for looking into a question of the drawn world. What it returns is reported; its
 // `pictures` (name to a PNG data URL) are written into --out <dir>.
-//   node tools/terrain-check.mjs world-look --world gotthard-north --gpu --script <file> [--out <dir>]
+//   node tools/terrain-check.mjs world-look --world gotthard-north --gpu [--phone [--throttle N]] --script <file> [--out <dir>]
 WORLD_PROBES.push('world-look');
 WORLD['world-look'] = async (page) => {
     const script = option('script');
     if (!script) return { error: 'name a script with --script <file>' };
+    // --phone runs the script in world-quality's phone page: its view, and the CPU slowed QUALITY_THROTTLE times
+    let slowed = null;
+    if (flag('phone')) {
+        await page.setViewport(QUALITY_PHONE);
+        await page.waitForFunction('window.game && window.game.environment && window.game.environment.isWorld && window.game.vehicle && window.game.worldRun', { timeout: 120000 });
+        slowed = await page.target().createCDPSession();
+        await slowed.send('Emulation.setCPUThrottlingRate', { rate: Number(option('throttle') || QUALITY_THROTTLE) });
+    }
     const said = await page.evaluate(async (source, placeSource) => {
         const placeAt = new Function('game', `return (${placeSource})`)(window.game);
         const run = new Function('game', 'THREE', 'placeAt', `return (async () => { ${source} })();`);
         return run(window.game, THREE, placeAt);
     }, readFileSync(script, 'utf8'), placeAt.toString());
+    if (slowed) await slowed.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     const files = [];
     if (said && typeof said === 'object' && said.pictures) {
         const out = option('out') || '.';

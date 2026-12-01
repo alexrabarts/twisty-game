@@ -159,6 +159,22 @@ The game steps the ride at 60 a second and draws at the display's rate: a frame 
 
 `tests/unit/world-group-smooth.test.js` rides the crew past a player at 11 and 15 m/s drawn at 60 Hz (frames that wander by 3 ms), 120 Hz and 144 Hz, and fails where the player rides steady and a rider within 6 m along of it (along the drawn player's heading, read over a step at least) changes the sign of its speed against the drawn player more than twice a second or accelerates against it at more than 12 m/s^2. `SMOOTH_OFF=1` measures the drawing before: 11 to 23 sign changes a second and 1 243 to 1 761 m/s^2 at the worst; after, none and 8.7 to 11.5 m/s^2 (a rider braking or gathering speed beside the player). The riders' own place-keeping does not hunt: read at 60 Hz with the drawing between steps, which is the steps' own motion, a rider beside a steady player did not change the sign of its speed against it once.
 
+## The riders as real bikes
+
+The owner asked (2026-11-30) whether each rider of the group can be a real `Vehicle` stepped at the fixed 1/60 step, under a pilot that follows what the group's rules ask, so the physics gives each rider its pose (pitch on the ground under both tyres, lean, suspension, wheel spin, a foot down). The rules would still decide what a rider does: its speed, its offset from its lane line, stop and go.
+
+The pilot is `LanePilot` (`js/world/lanepilot.js`), one for the group and for the leg's start and end scenes. It follows any smooth path: an object with `at(t, out)` (x, z, heading, curvature and metres per unit of t). `LanePilot.lane(route, direction)` is a world's lane line either way and `LanePilot.polyline(points)` a path through points. `drive(vehicle, { speed, offset, stopAt }, out)` gives the steer, throttle and brake for `Vehicle.update`. The curvature asked for is the path's own 0.1 s ahead, less the offset over 3.5 m (or 0.55 s of the speed) squared and twice the heading error over that distance. The steer holds the lean of that curvature. At walking pace the handlebar turns the bike (`Vehicle.lowSpeedShare`), so the steer there is the handlebar angle of the turn the lean does not give, trimmed by the turn the bike made in the last step. A bike under the pilot rides with no hairpin assist: the assist's line capture steers toward the road's own line, against the pilot's.
+
+`tools/group-physics-bench.mjs` rides N bikes on a stage, each with its own pace: the bends at the group's 9.8 m/s^2 but under 0.8 of the bike's own lean limit, braked for at 0.8 of its own least brake, and a lane line tighter than 1.3 times `radiusFloor` at 0.65 of `turnBlendSpeed` (the inside lane of a Tremola hairpin is 3.3 m in radius, under the 5 m the bike turns on its lean). `--page-script <file>` writes the same ride for `world-look` (`--phone` there is world-quality's phone: 390 x 844 at 3, the CPU slowed 4 times). The Tremola, 2026-12-01, the mini:
+
+| N | node, ms a step | page desk | page phone | % of 16.7 ms (phone) | most off the line in a hairpin | falls |
+|---|---|---|---|---|---|---|
+| 3 | 0.08 | 0.05 | 0.21 | 1.3 | 0.44 m | 0 |
+| 6 | 0.17 | 0.10 | 0.42 | 2.5 | 0.44 m | 0 |
+| 10 | 0.29 | 0.17 | 0.69 | 4.1 | 0.44 m | 0 |
+
+Node rides the whole stage (13.1 km, 36 hairpins); the page its first 3 km (5 hairpins, 0.38 m at most). About 0.03 ms (node), 0.018 ms (desk) and 0.07 ms (phone) a bike a step, the same at every N. Before the pilot read its own bike's limits, a rider with a lower lean limit fell at s 8 447 ("Lost the front on the grass"): the group's 1 g is more than 0.8 of that bike's limit (it holds 7.85 m/s^2), so a rider's pace in a bend has to be its own bike's, not only the group's.
+
 ## Proofs
 
 - `tests/unit/world-group-pace.test.js` rides the slice with no player from the riders' places and prints each rider's mean speed and stopped share (PACE), holds the crew with place 6 in it under 0.31 of the ride stopped and over 12 m/s, holds that no rider rides past its `most` and that none overlaps, that every rider's pace is its traits' times `GROUP.pace`, and the too-far-ahead rule: with a player at 6 m/s, riders more than 350 m ahead pull in at a place on their own side, off the carriageway, and pull out only once the player is past, behind it; with no place in reach they ride at the player's pace and none waits on the road.

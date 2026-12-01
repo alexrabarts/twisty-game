@@ -1,0 +1,179 @@
+// A pilot that rides a real Vehicle along a smooth path: it is told a speed, an offset from the path and where to stop,
+// and turns them into the steer, throttle and brake that Vehicle.update takes. The curvature it asks for is the path's
+// own a little ahead (the lean takes time to come), less a share of how far the bike is off the path and how far it
+// heads off it; the steer holds the lean that turns at that curvature, as tools/autopilot.js does (the steer is a
+// torque on the lean). Not loaded by the page yet: the group's physics benchmark (tools/group-physics-bench.mjs) rides
+// it, and the leg's start and end scenes are to.
+//
+// A path is any object with `at(t, out)`: it fills `out` with x, z, heading (the game's yaw: atan2(dx, dz)), curvature
+// (1/m, + where the heading grows along the way ridden) and metres (the metres ridden per unit of t) at its parameter
+// t, which grows along the way ridden. LanePilot.lane is a world's lane line (WorldRoute.laneCurve) either way, and
+// LanePilot.polyline a path through points.
+class LanePilot {
+    static get RULE() {
+        return Object.freeze({
+            // Seconds of the path's curvature read ahead, for the lean to come
+            previewS: 0.1,
+            // The distance (m) the pilot closes its error over: a share 1/L^2 of the offset and 2/L of the heading
+            // error go into the curvature asked for, L the larger of `reachM` and `reachS` of the speed
+            reachM: 3.5, reachS: 0.55,
+            // The steer per radian between the lean held and the lean wanted
+            leanGain: 9,
+            // The throttle and the brake per m/s off the speed asked for, and the slack before it brakes
+            speedGain: 0.6, brakeGain: 1, brakeSlack: 0.2,
+            // At walking pace: the handlebar's trim per (1/m) of turn missed per second, its most (1/m), and how soon it
+            // fades once the lean alone turns the bike (s)
+            trimGain: 6, trimMost: 0.25, trimFadeS: 0.5,
+            // The braking (m/s^2) a stop is planned at when the order names none
+            stopBrake: 3
+        });
+    }
+
+    // A world's lane line ridden in `direction` (1 the way the route runs, -1 against it): t is the route's unit
+    // (WorldRoute.toUnits) times the direction
+    static lane(route, direction = 1) {
+        return {
+            at(t, out) {
+                route.laneCurve(t * direction, direction, 0, 0, out);
+                if (direction === -1) {
+                    out.heading += Math.PI;
+                    out.curvature = -out.curvature;
+                }
+                return out;
+            },
+            // The parameter at a ride distance (m along the route)
+            from(s) { return route.toUnits(s) * direction; }
+        };
+    }
+
+    // A path through points [{x, z}] (each at least 0.05 m from the last), t in metres along it. The heading turns
+    // between the points' chords, so the path should be smooth already (EndShot.smoothWay)
+    static polyline(points) {
+        const pts = points.filter((p, i) => i === 0 || Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z) >= 0.05);
+        const n = pts.length;
+        if (n < 2) throw new Error('LanePilot.polyline: two points or more');
+        const s = [0], head = [];
+        for (let i = 1; i < n; i++) {
+            s.push(s[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+            head.push(Math.atan2(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+        }
+        const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+        // The heading and curvature at each point: the mean of the chords' headings, their turn over the mean chord
+        const h = [], k = [];
+        for (let i = 0; i < n; i++) {
+            const a = head[Math.max(0, i - 1)], b = head[Math.min(n - 2, i)];
+            h.push(a + wrap(b - a) / 2);
+            const span = (s[Math.min(n - 1, i + 1)] - s[Math.max(0, i - 1)]) / 2;
+            k.push(i === 0 || i === n - 1 || span <= 0 ? 0 : wrap(b - a) / span);
+        }
+        return {
+            length: s[n - 1],
+            at(t, out) {
+                const at = Math.max(0, Math.min(s[n - 1], t));
+                let lo = 0, hi = n - 1;
+                while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (s[mid] <= at) lo = mid; else hi = mid; }
+                const f = (at - s[lo]) / Math.max(1e-9, s[hi] - s[lo]);
+                out.x = pts[lo].x + (pts[hi].x - pts[lo].x) * f;
+                out.z = pts[lo].z + (pts[hi].z - pts[lo].z) * f;
+                out.heading = h[lo] + wrap(h[hi] - h[lo]) * f;
+                out.curvature = k[lo] + (k[hi] - k[lo]) * f;
+                out.metres = 1;
+                // Past either end the path goes on straight
+                if (t !== at) { out.x += Math.sin(out.heading) * (t - at); out.z += Math.cos(out.heading) * (t - at); out.curvature = 0; }
+                return out;
+            },
+            from() { return 0; }
+        };
+    }
+
+    constructor(path) {
+        this.path = path;
+        this.line = {};
+        this.ahead = {};
+        this.t = NaN;
+        // How far the bike is off the point it is told (m, + to its left), off the path's heading (rad), and how far
+        // the stop is ahead of it (m), at the last call
+        this.offM = 0;
+        this.headErr = 0;
+        this.toStopM = Infinity;
+        this.trim = 0;
+        this.lastYaw = NaN;
+        this.lastWanted = 0;
+        this.lastShare = 0;
+    }
+
+    // Start the search for the nearest point of the path from t (a new path, or the bike put somewhere)
+    reset(t = NaN) { this.t = t; this.trim = 0; this.lastYaw = NaN; }
+
+    // The point of the path nearest the bike, from the last one: Newton steps along the path's tangent
+    locate(vehicle) {
+        const path = this.path, line = this.line, p = vehicle.position;
+        let t = this.t;
+        if (!Number.isFinite(t)) t = path.from ? path.from(vehicle.projection && vehicle.projection.index >= 0 ? vehicle.projection.s : 0) : 0;
+        for (let k = 0; k < 3; k++) {
+            path.at(t, line);
+            const along = (p.x - line.x) * Math.sin(line.heading) + (p.z - line.z) * Math.cos(line.heading);
+            t += along / Math.max(1e-6, line.metres);
+        }
+        path.at(t, line);
+        this.t = t;
+        return line;
+    }
+
+    // The steer, throttle and brake for a Vehicle told `order`: { speed (m/s), offset (m off the path, + to the
+    // rider's left; 0 by default), stopAt (the path's t to stop at, none by default), stopBrake (m/s^2) }. Fills and
+    // returns `out`. `order.dt` is the step it is driven at (1/60 s by default)
+    drive(vehicle, order, out = {}) {
+        const rule = LanePilot.RULE, g = 9.81, dt = order.dt || 1 / 60;
+        const line = this.locate(vehicle);
+        const offset = order.offset || 0;
+        const p = vehicle.position;
+        const sin = Math.sin(line.heading), cos = Math.cos(line.heading);
+        // (cos h, -sin h) is the rider's left of a path ridden along h
+        const off = (p.x - line.x) * cos - (p.z - line.z) * sin - offset;
+        const err = Math.atan2(Math.sin(vehicle.yawAngle - line.heading), Math.cos(vehicle.yawAngle - line.heading));
+        this.offM = off;
+        this.headErr = err;
+        const v = Math.max(1, vehicle.speed);
+        const ahead = this.path.at(this.t + rule.previewS * v / Math.max(1e-6, line.metres), this.ahead);
+        // Off the path by `offset` toward the centre of a bend, the bend is tighter: k / (1 - k offset)
+        const bend = ahead.curvature / Math.max(0.2, 1 - ahead.curvature * offset);
+        const reach = Math.max(rule.reachM, rule.reachS * v);
+        // A bike off to the path's left (+) turns right (a smaller yaw) back to it
+        const wanted = bend - off / (reach * reach) - 2 * Math.sin(err) / reach;
+        const lean = -Math.atan(v * v * wanted / g);
+        let steer = (vehicle.leanAngle - lean) * rule.leanGain;
+        // At walking pace the handlebar turns the bike (Vehicle.lowSpeedShare of it, WorldPhysics turnBlendSpeed): the
+        // steer is a handlebar angle there, its share of the lock that turns at the curvature wanted
+        const share = typeof vehicle.lowSpeedShare === 'function' ? vehicle.lowSpeedShare(vehicle.speed) : 0;
+        if (share > 0 && vehicle.wheelbase > 0 && vehicle.worldPhysics) {
+            // The bike turns at (1 - share) of its lean's curvature (under its floor radius) and share of the
+            // handlebar's: the handlebar takes what the lean does not give
+            const world = vehicle.worldPhysics, lock = Math.atan(vehicle.wheelbase / world.lockRadius);
+            const leanTurn = -Math.sign(vehicle.leanAngle) * Math.min(1 / world.radiusFloor, g * Math.tan(Math.abs(vehicle.leanAngle)) / (v * v));
+            // What the bike turned at over the last step against what was asked trims the handlebar (its model of the
+            // turn at walking pace is not exact: the floor radius blends too)
+            if (Number.isFinite(this.lastYaw) && this.lastShare > 0) {
+                const turned = Math.atan2(Math.sin(vehicle.yawAngle - this.lastYaw), Math.cos(vehicle.yawAngle - this.lastYaw)) / (v * dt);
+                this.trim = Math.max(-rule.trimMost, Math.min(rule.trimMost, this.trim + (this.lastWanted - turned) * rule.trimGain * dt));
+            }
+            const bar = Math.atan(vehicle.wheelbase * (wanted + this.trim - (1 - share) * leanTurn) / share);
+            steer = (1 - share) * steer + share * bar / lock;
+        }
+        if (share <= 0) this.trim *= Math.exp(-dt / rule.trimFadeS);
+        this.lastYaw = vehicle.yawAngle;
+        this.lastWanted = wanted;
+        this.lastShare = share;
+        out.steer = Math.max(-1, Math.min(1, steer));
+        let speed = Math.max(0, order.speed);
+        this.toStopM = Infinity;
+        if (Number.isFinite(order.stopAt)) {
+            this.toStopM = (order.stopAt - this.t) * line.metres;
+            speed = Math.min(speed, Math.sqrt(2 * (order.stopBrake || rule.stopBrake) * Math.max(0, this.toStopM)));
+        }
+        const dv = speed - vehicle.speed;
+        out.throttle = dv > 0 ? Math.min(1, dv * rule.speedGain) : 0;
+        out.brake = dv < -rule.brakeSlack || speed === 0 ? Math.min(1, Math.max(speed === 0 ? 0.5 : 0, (-dv - rule.brakeSlack) * rule.brakeGain)) : 0;
+        return out;
+    }
+}
