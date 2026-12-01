@@ -359,8 +359,15 @@ async function placeAt(s) {
     game.worldRun.reset(s);
     env.update(p, s, null, Infinity);
     await env.streamer.settle(p, s);
-    // What the new place no longer holds goes after the streamer's 3 s of grace
-    if (game.worldLinger !== false) await new Promise(resolve => setTimeout(resolve, 3200));
+    // What the new place no longer holds goes after the streamer's 3 s of grace. The grace is on the stream's clock,
+    // simulated time, which the page's frames move by at most 50 ms each: on a slow software renderer 3.2 s of wall
+    // clock moved it by well under 3 s, nothing was let go, and world-window counted the tiles of every place before
+    // (39 to 118 along leg 8). The clock is moved past the grace here, as frames that kept up would have moved it
+    if (game.worldLinger !== false) {
+        const since = env.streamClockMs;
+        await new Promise(resolve => setTimeout(resolve, 3200));
+        env.streamClockMs = Math.max(env.streamClockMs, since + WorldStreamer.DISPOSE_AFTER_MS + 200);
+    }
     await env.streamer.settle(p, s);
     // (and the room the window leaves its houses and trees, measured now as the ride measures it each second, the
     // houses chosen again for it: Game.budgetWindow)
