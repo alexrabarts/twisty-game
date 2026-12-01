@@ -25,6 +25,9 @@ function street() {
     for (let z = 336; z <= 380; z += 16) { house(12.5, z); house(28.5, z); house(44.5, z); }
     house(-40, 470);
     house(-150, 470);
+    // A square of houses round a courtyard about 34 m across, 70 m off the road (z 600 to 660, x 70 to 130)
+    for (const x of [70, 86, 102, 118, 134]) { house(x, 600); house(x, 664); }
+    for (const z of [616, 632, 648]) { house(70, z); house(134, z); }
     const styles = route.points.map(p => ({ left: 1, right: 1, centre: 1, ...(Math.abs(p.s - 180) <= 6 ? { mouthR: true } : {}) }));
     // A drive 3 m wide from a house's door to the carriageway's edge at z 230 on the +x side (AccessWorld's paths)
     const drive = { id: 0, half: 1.5, x: [20, 5.2], z: [230, 230], y: [100, 100], n: 2 };
@@ -52,6 +55,15 @@ describe('TownGround on a synthetic street', () => {
             expect(out.share).toBe(1);
             expect(out.kind).toBe(TownGround.KIND.setts);
         }
+    });
+
+    test('a core\'s open courtyard, far from every wall and road, is a garden: the land', () => {
+        const { town } = street();
+        const yard = town.surfaceAt(102, 632, {});
+        expect(yard.level).toBe(V.core);
+        expect(yard.share).toBe(0);
+        // (and the ground along its walls stays paved)
+        expect(town.surfaceAt(102, 609, {}).share).toBe(1);
     });
 
     test('a village street is paved by its road and its houses, and its gardens are the land', () => {
