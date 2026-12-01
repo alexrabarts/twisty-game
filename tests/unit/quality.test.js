@@ -78,6 +78,11 @@ describe('the levels', () => {
         for (const level of Quality.LEVELS) expect(Quality.budgetOf(level) * Quality.WINDOW_SHARE).toBeGreaterThanOrEqual(level.window);
     });
 
+    test('a level\'s instances: 1 400 at the base window, the window\'s share of it to the next 100 over', () => {
+        for (const id of ['lowest', 'low', 'medium', 'high']) expect(Quality.LEVELS[Quality.index(id)].instances).toBe(1400);
+        for (const level of Quality.LEVELS) expect(level.instances).toBe(Math.ceil(1400 * level.window / 436000 / 100) * 100);
+    });
+
     test('every start row names a level', () => {
         for (const row of Quality.START) expect(Quality.index(row.level)).toBeGreaterThanOrEqual(0);
     });

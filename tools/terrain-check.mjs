@@ -56,9 +56,9 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const BLOCKED_HOSTS = ['cloudfunctions.net', 'firebasedatabase.app', 'firebaseio.com'];
 // What a world's window may draw at one place, counted as countScene counts it
 const LEG_BUDGET = { meshes: 800, triangles: 450000, instances: 1400 };
-// A row's budget: LEG_BUDGET with the triangles of the level it was counted at (Quality.budgetOf, from the level's
-// window: js/quality.js), where the row names one
-const legBudget = r => (Number.isFinite(r && r.budget) ? { ...LEG_BUDGET, triangles: r.budget } : LEG_BUDGET);
+// A row's budget: LEG_BUDGET with the triangles and the instances of the level it was counted at (Quality.budgetOf,
+// from the level's window, and the level's `instances`: js/quality.js), where the row names one
+const legBudget = r => ({ ...LEG_BUDGET, ...(Number.isFinite(r && r.budget) ? { triangles: r.budget } : {}), ...(Number.isFinite(r && r.instancesBudget) ? { instances: r.instancesBudget } : {}) });
 // --levels <i,j|all> for the probes that count a window at each level
 function levelsOption() {
     const value = option('levels');
@@ -277,7 +277,7 @@ function effectsSpec(spec) {
 // (GroundCover.MAX_TUFTS, MAX_STONES) and a measured cost (Effects.LIST), not a load of the world's data
 function countScene() {
     let meshes = 0, triangles = 0, instances = 0, coverTriangles = 0;
-    const kinds = {};
+    const kinds = {}, instanceKinds = {};
     game.scene.traverse(o => {
         if (!o.isMesh) return;
         let cover = false;
@@ -291,15 +291,18 @@ function countScene() {
         if (cover) { coverTriangles += count; return; }
         meshes++;
         triangles += count;
-        if (o.isInstancedMesh) instances += o.count;
         // (by kind: the mesh's name to its first ':' or digit, under the nearest named group of the world)
         let group = '';
         for (let n = o.parent; n && n !== game.scene; n = n.parent) if (n.name && /^world-/.test(n.name)) group = n.name.replace(/[-\d,m]+$/, '');
         const kind = `${group}/${String(o.name || o.type).split(':')[0].replace(/[-_]?\d.*$/, '')}`;
         kinds[kind] = (kinds[kind] || 0) + count;
+        if (o.isInstancedMesh) {
+            instances += o.count;
+            instanceKinds[kind] = (instanceKinds[kind] || 0) + o.count;
+        }
     });
-    const byKind = Object.fromEntries(Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 24).map(([k, v]) => [k, Math.round(v)]));
-    return { meshes, triangles: Math.round(triangles), instances, coverTriangles: Math.round(coverTriangles), trianglesByKind: byKind };
+    const top = (map, n) => Object.fromEntries(Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, Math.round(v)]));
+    return { meshes, triangles: Math.round(triangles), instances, coverTriangles: Math.round(coverTriangles), trianglesByKind: top(kinds, 24), instancesByKind: top(instanceKinds, 16) };
 }
 
 // In the page: the frame as it stands drawn again and again, whole and with each part of the scene left out (each
@@ -355,7 +358,11 @@ async function placeAt(s) {
     v.leanVelocity = 0;
     v.speed = 0;
     v.findNearestRoadSegment();
-    // A put-down is a resume, not a cut: progress starts again at s
+    // A put-down is a resume, not a cut: progress starts again at s. A put-down past the finish started the stop
+    // scene, whose held shot raises the land's detail and the scenery's reach (Game.raiseShot): left in force, every
+    // place after it counted the shot (leg 3 at 640 000 to 690 000 triangles and 66 tiles drawn after world-window's
+    // walk at one level ended past the finish), so it ends here as Restart leg ends it
+    if (game.stopScene && game.endStopScene) game.endStopScene();
     game.worldRun.reset(s);
     env.update(p, s, null, Infinity);
     await env.streamer.settle(p, s);
@@ -376,6 +383,15 @@ async function placeAt(s) {
         const room = env.scenery.windowRoom;
         game.budgetWindow(true);
         if (k > 0 && env.scenery.windowRoom === room) break;
+        env.update(p, s, null, Infinity);
+        await env.streamer.settle(p, s);
+    }
+    // The scenery's fades step on the frames' dt (Scenery.stepFades, Game.watchWindow), as the stream's clock does: on a
+    // slow host what left the window was still fading out when the place was counted, its instances drawn beside what
+    // came in. They end here, as half a second of frames that kept up would end them, and the choice their end asks for
+    // is made
+    for (let k = 0; k < 3 && env.scenery && env.scenery.fadingSet && env.scenery.fadingSet.size; k++) {
+        env.scenery.stepFades(Scenery.FADE_S + 0.01);
         env.update(p, s, null, Infinity);
         await env.streamer.settle(p, s);
     }
@@ -1670,7 +1686,7 @@ const WORLD = {
                     const bike = [...env.streamer.tilesNear(p.x, p.z, bikeTileM)];
                     const L = lvl === null ? null : Quality.LEVELS[lvl];
                     const counted = countScene();
-                    out.push({ s: Math.round(s), level: lvl, window: env.scenery.windowTriangles, budget: L ? Quality.budgetOf(L) : null, ...counted, meshMargin: meshCap - counted.meshes, tiles: m.size, refTiles: near, bikeTilesMissing: bike.filter(key => !env.streamer.refs.has(key) || !m.has(key)).length, sections: env.roadMeshes.size, sides: env.sideMeshes.size, trees: env.scenery.treeCount, windowRoom: env.scenery.windowRoom, houseCap: env.scenery.houseCap ? env.scenery.houseCap() : null, loopAt: game.windowBudgetAt ? Math.round(performance.now() - game.windowBudgetAt) : null, byKind: { ...env.streamer.stats.maxStepByKind }, maxStepMs: Math.round(env.streamer.stats.maxStepMs * 100) / 100 });
+                    out.push({ s: Math.round(s), level: lvl, window: env.scenery.windowTriangles, budget: L ? Quality.budgetOf(L) : null, instancesBudget: L ? L.instances : null, shot: !!game.stopScene, ...counted, meshMargin: meshCap - counted.meshes, tiles: m.size, refTiles: near, strayTiles: [...m.keys()].filter(key => !env.streamer.tiles.has(key)).length, unheldTiles: [...env.streamer.tiles.keys()].filter(key => !env.streamer.refs.has(key)).length, clock: Math.round(env.streamClockMs), bikeTilesMissing: bike.filter(key => !env.streamer.refs.has(key) || !m.has(key)).length, sections: env.roadMeshes.size, sides: env.sideMeshes.size, trees: env.scenery.treeCount, windowRoom: env.scenery.windowRoom, houseCap: env.scenery.houseCap ? env.scenery.houseCap() : null, loopAt: game.windowBudgetAt ? Math.round(performance.now() - game.windowBudgetAt) : null, byKind: { ...env.streamer.stats.maxStepByKind }, maxStepMs: Math.round(env.streamer.stats.maxStepMs * 100) / 100 });
                 }
             }
             if (levels) game.quality.release();
@@ -7405,7 +7421,13 @@ function worldChecks(report) {
     farSeamChecks(results, failures);
     stopChecks(results, failures);
     const rows = (results['world-window'] || results['world-budget'] || {}).rows || [];
+    // (a row past the finish where the stop scene's held shot is in force is the shot's, not the ride's window: its
+    // raise is reported by world-stop-shots, StopScene.RAISE)
     rows.forEach(r => {
+        if (r.shot) {
+            report.notes.push(`world at s ${r.s}${r.level === null || r.level === undefined ? '' : ` level ${r.level}`}: the held shot past the finish, ${r.triangles} triangles and ${r.instances} instances, not the ride's window`);
+            return;
+        }
         Object.entries(legBudget(r)).forEach(([key, most]) => { if (!(r[key] <= most)) failures.push(`world at s ${r.s}${r.level === null || r.level === undefined ? '' : ` level ${r.level}`}: ${r[key]} ${key}, over ${most}`); });
         // Content grows: the window keeps WORLD_MESH_MARGIN of the mesh cap free everywhere
         if (r.meshes > LEG_BUDGET.meshes * (1 - WORLD_MESH_MARGIN)) failures.push(`world at s ${r.s}: ${r.meshes} meshes leave ${LEG_BUDGET.meshes - r.meshes} of the cap of ${LEG_BUDGET.meshes} free, want ${LEG_BUDGET.meshes * WORLD_MESH_MARGIN} or more`);
