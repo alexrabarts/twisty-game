@@ -17,7 +17,9 @@
 // how many cellar and garage doors and windows its houses take. Its front door (Scenery.frontDoor) fails where the land
 // in front stands over its sill (`frontSunk`) or more than STEPS.level under it with no steps (`frontFloats`), and
 // where it has steps, where the land stands over a tread or their foot is off the land; `frontNone` where a door on
-// the side the import chose has room for no flight.
+// the side the import chose has room for no flight. The barn's wagon door (Scenery.wagonDoor) fails where the land
+// stands over its sill or its ramp's top (`wagonSunk`) or its ramp's end or flight's foot is off the land, or it is
+// more than STEPS.level over the land with neither (`wagonFloats`).
 // The barn's walls were its plaster, which is only its chimney's (Scenery.wallsOf): it stood on the land under its
 // chimney, its uphill corner sunk and its downhill side floating with no footing under it.
 // Each stage is read by this file run in plain node (`node tests/unit/house-footing.test.js <stage>` prints its faults
@@ -197,9 +199,52 @@ async function readStage(id) {
                 }
             }
         }
+        // Its wagon door (the barn's, Scenery.wagonDoor): on the land, or its ramp's top falling from the sill with no land
+        // over it and its end on the land, or a flight as a front door's (wagonSunk, wagonFloats)
+        let wagonSunk = -Infinity, wagonFloats = -Infinity, wagon = null;
+        if (c.wagon) {
+            const S = game.Scenery.STEPS, w = c.wagon, [nx, nz] = w.facing, ux = -nz, uz = nx;
+            const at = (d, k) => env.ground.tileHeight(w.x + nx * d + ux * k, w.z + nz * d + uz * k);
+            if (c.ramp && c.ramp.ramp) {
+                wagon = 'ramp';
+                const rp = c.ramp, endY = w.y - rp.length * rp.grade;
+                let high = -Infinity;
+                for (let k = -rp.width / 2; k <= rp.width / 2 + 1e-6; k += 0.1) {
+                    for (let d = 0.1; d < rp.length; d += 0.1) {
+                        const land = at(d, k);
+                        if (land !== null) wagonSunk = Math.max(wagonSunk, land - (w.y - d * rp.grade));
+                    }
+                    const land = at(rp.length, k);
+                    if (land !== null) high = Math.max(high, land);
+                }
+                if (Number.isFinite(high)) wagonFloats = Math.max(wagonFloats, endY - high);
+            } else if (c.wagonSteps && c.wagonSteps.flight) {
+                wagon = 'steps';
+                const st = c.wagonSteps, fl = st.flightFrame, sx = -fl.t[1], sz = fl.t[0];
+                const on = (a, k) => env.ground.tileHeight(fl.origin[0] + fl.t[0] * a + sx * k, fl.origin[1] + fl.t[1] * a + sz * k);
+                const footY = w.y - (st.n + 1) * st.rise;
+                let high = -Infinity;
+                for (let k = -fl.w / 2; k <= fl.w / 2 + 1e-6; k += 0.1) {
+                    const land = on(st.n * st.run + 0.15, k);
+                    if (land !== null) high = Math.max(high, land);
+                }
+                if (Number.isFinite(high)) {
+                    wagonSunk = Math.max(wagonSunk, high - footY);
+                    wagonFloats = Math.max(wagonFloats, footY - high);
+                }
+            } else if (!(c.ramp && c.ramp.unknown)) {
+                wagon = 'ground';
+                for (let k = -w.width / 2; k <= w.width / 2 + 1e-6; k += 0.1) for (const d of [0.3, 0.6]) {
+                    const land = at(d, k);
+                    if (land === null) continue;
+                    wagonSunk = Math.max(wagonSunk, land - w.y);
+                    wagonFloats = Math.max(wagonFloats, w.y - S.level - land);
+                }
+            } else wagon = 'unknown';
+        }
         const r = v => Math.round(v * 100) / 100;
         const s = Math.round(env.route.project(c.x, c.z, null, {}).s);
-        rows.push({ name: home.name, x: r(c.x), z: r(c.z), s, known, sunkM: r(sunk), floatM: r(floats), bare, ringM: r(ring), door: door ? door.kind : null, window: !!(door && door.window), doorSunkM: r(doorSunk), doorFloatM: r(doorFloats), doorWet, front, frontSunkM: r(frontSunk), frontFloatM: r(frontFloats), steps: c.steps && c.steps.flight ? c.steps.n : 0 });
+        rows.push({ wagon, wagonSunkM: r(wagonSunk), wagonFloatM: r(wagonFloats), name: home.name, x: r(c.x), z: r(c.z), s, known, sunkM: r(sunk), floatM: r(floats), bare, ringM: r(ring), door: door ? door.kind : null, window: !!(door && door.window), doorSunkM: r(doorSunk), doorFloatM: r(doorFloats), doorWet, front, frontSunkM: r(frontSunk), frontFloatM: r(frontFloats), steps: c.steps && c.steps.flight ? c.steps.n : 0 });
     };
     for (let s = env.startS; s <= env.endS + STEP_M / 2; s += STEP_M) {
         const p = env.route.sample(Math.min(s, env.endS), {});
@@ -233,11 +278,13 @@ function faults(rows) {
         doorWet: rows.filter(r => r.door && r.doorWet),
         frontSunk: rows.filter(r => r.front && r.frontSunkM > TOL_M),
         frontFloats: rows.filter(r => r.front && r.frontFloatM > TOL_M),
-        frontNone: rows.filter(r => r.front === 'none')
+        frontNone: rows.filter(r => r.front === 'none'),
+        wagonSunk: rows.filter(r => r.wagon && r.wagonSunkM > TOL_M),
+        wagonFloats: rows.filter(r => r.wagon && r.wagonFloatM > TOL_M)
     };
 }
 
-const list = (stage, kind, found) => found.map(r => `  ${stage} ${kind} ${r.name} at (${r.x}, ${r.z}) s ${r.s}: land over the plinth ${r.sunkM} m, foot over the land ${r.floatM} m, ${r.bare} of ${r.known} points with no footing, land ${r.ringM} m over the plinth within ${RING_M} m${r.door ? `; its ${r.door} door: land ${r.doorSunkM} m over its sill, its step ${r.doorFloatM} m over the land${r.doorWet ? ', on water' : ''}` : ''}${r.front ? `; its front door (${r.front}, ${r.steps} steps): land ${r.frontSunkM} m over its sill or a tread, ${r.frontFloatM} m under its sill or its foot` : ''}`).join('\n');
+const list = (stage, kind, found) => found.map(r => `  ${stage} ${kind} ${r.name} at (${r.x}, ${r.z}) s ${r.s}: land over the plinth ${r.sunkM} m, foot over the land ${r.floatM} m, ${r.bare} of ${r.known} points with no footing, land ${r.ringM} m over the plinth within ${RING_M} m${r.door ? `; its ${r.door} door: land ${r.doorSunkM} m over its sill, its step ${r.doorFloatM} m over the land${r.doorWet ? ', on water' : ''}` : ''}${r.front ? `; its front door (${r.front}, ${r.steps} steps): land ${r.frontSunkM} m over its sill or a tread, ${r.frontFloatM} m under its sill or its foot` : ''}${r.wagon ? `; its wagon door (${r.wagon}): land ${r.wagonSunkM} m over it, ${r.wagonFloatM} m under it` : ''}`).join('\n');
 
 function readInChild(stage) {
     return new Promise((resolve, reject) => {
@@ -281,6 +328,8 @@ if (worker) {
             const doors = kind => rows.filter(r => r.door === kind).length;
             const fronts = kind => rows.filter(r => r.front === kind).length;
             console.log(`house front doors ${stage}: ${fronts('ground')} on the ground, ${fronts('steps')} with steps, ${fronts('moved')} turned to another face, ${fronts('unknown')} not read, ${rows.leftOut} houses left out, ${rows.unresolved} doors on the import's side with no room for steps${rows.access ? ' (the folder has access data)' : ''}; most steps ${Math.max(0, ...rows.map(r => r.steps))}`);
+            const wagons = kind => rows.filter(r => r.wagon === kind).length;
+            console.log(`house wagon doors ${stage}: ${wagons('ground')} on the ground, ${wagons('ramp')} with a ramp, ${wagons('steps')} with steps`);
             console.log(`house doors ${stage}: ${doors('cellar')} cellar, ${doors('garage')} garage, ${rows.filter(r => r.window).length} windows of ${rows.length} houses`);
             console.log(`house footing ${stage}: ${rows.length} houses, ${Object.entries(found).map(([k, v]) => `${k} ${v.length}`).join(', ')}\n${Object.entries(found).map(([k, v]) => list(stage, k, v)).filter(Boolean).join('\n')}`);
         }, 3600000);
@@ -289,7 +338,7 @@ if (worker) {
             expect(rows.every(r => r.known > 0)).toBe(true);
         });
 
-        test.each(['sunk', 'floats', 'bare', 'ring', 'doorSunk', 'doorFloats', 'doorWet', 'frontSunk', 'frontFloats', 'frontNone'])('no house %s (the table may only shrink)', (kind) => {
+        test.each(['sunk', 'floats', 'bare', 'ring', 'doorSunk', 'doorFloats', 'doorWet', 'frontSunk', 'frontFloats', 'frontNone', 'wagonSunk', 'wagonFloats'])('no house %s (the table may only shrink)', (kind) => {
             const allowed = (KNOWN[stage] || {})[kind] || 0;
             if (found[kind].length !== allowed) {
                 throw new Error(`${stage}: ${found[kind].length} houses ${kind} (the table holds ${allowed}; it may only shrink, so bring it down to what is left)\n${list(stage, kind, found[kind])}`);

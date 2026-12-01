@@ -668,6 +668,8 @@ class Scenery {
             for (let i = 0; i < box; i++) { out.kinds.push(Scenery.SURFACE.stone.tile); out.turns.push(0); }
             if (f.door) Scenery.doorFaces(out, f.door, Scenery.faces(f.rect)[f.door.face], f.doorLevel || 'near');
             if (f.steps && f.steps.flight) Scenery.stepsFaces(out, f.steps, f.doorLevel || 'near');
+            if (f.ramp && f.ramp.ramp) Scenery.rampFaces(out, f.ramp);
+            if (f.wagonSteps && f.wagonSteps.flight) Scenery.stepsFaces(out, f.wagonSteps, f.doorLevel || 'near');
             runs.push({ first, count: out.positions.length / 3 - first, box });
         }
         const geometry = RoadMesh.geometry(out.positions, out.shades);
@@ -704,6 +706,7 @@ class Scenery {
         // (and each door drawn, for the checks: tests/unit/house-doors.test.js)
         mesh.userData.doors = boxes.filter(f => f.door).map(f => ({ ...f.door, rect: { ...f.rect }, level: f.doorLevel || 'near' }));
         mesh.userData.steps = boxes.filter(f => f.steps && f.steps.flight).map(f => ({ ...f.steps, level: f.doorLevel || 'near' }));
+        mesh.userData.ramps = boxes.filter(f => f.ramp && f.ramp.ramp).map(f => ({ ...f.ramp }));
         return mesh;
     }
 
@@ -791,7 +794,7 @@ class Scenery {
         return {
             cellar: [[0.4, 0.35, 0.3], [0.32, 0.25, 0.19], [0.25, 0.3, 0.25], [0.36, 0.23, 0.19], [0.44, 0.42, 0.38]],
             garage: [[0.39, 0.34, 0.29], [0.31, 0.24, 0.18], [0.25, 0.3, 0.25], [0.36, 0.23, 0.19], [0.35, 0.38, 0.4], [0.44, 0.45, 0.45]],
-            stone: [0.52, 0.53, 0.53], iron: [0.09, 0.085, 0.08], dark: [0.05, 0.045, 0.04]
+            ramp: [0.4, 0.37, 0.31], stone: [0.52, 0.53, 0.53], iron: [0.09, 0.085, 0.08], dark: [0.05, 0.045, 0.04]
         };
     }
 
@@ -849,12 +852,18 @@ class Scenery {
         const jd = garage ? 0.2 : 0.17;
         // (the reveal's inner faces and the lintel's soffit in shade, so the leaf reads set back in a hole of the wall)
         const shadeOf = (c, k) => [c[0] * k, c[1] * k, c[2] * k], reveal = shadeOf(T.stone, 0.45);
-        slab(u - w - j, u - w, y0, y1, 0, jd, T.stone, S.stone.tile, 'fl');
-        slab(u - w - j, u - w, y0, y1, 0, jd, reveal, S.stone.tile, 'r');
-        slab(u + w, u + w + j, y0, y1, 0, jd, T.stone, S.stone.tile, 'fr');
-        slab(u + w, u + w + j, y0, y1, 0, jd, reveal, S.stone.tile, 'l');
-        slab(u - w - j - 0.06, u + w + j + 0.06, y1, y2, 0, jd + 0.02, T.stone, S.stone.tile, 'flrt');
-        slab(u - w, u + w, y1, y2, 0, jd + 0.02, shadeOf(T.stone, 0.35), S.stone.tile, 'b');
+        // Each jamb three dressed blocks of their own tone and height, and the lintel one block (a frame of one tone read as
+        // a painted band, the critics' finding)
+        const blockTone = (k, n) => shadeOf(T.stone, 0.86 + 0.24 * Scenery.hash(door.tone, k, 80 + n));
+        for (const [a, b, out, inner, n] of [[u - w - j, u - w, 'fl', 'r', 0], [u + w, u + w + j, 'fr', 'l', 1]]) {
+            const cut1 = y0 + (y1 - y0) * (0.3 + 0.1 * Scenery.hash(door.tone, n, 83)), cut2 = y0 + (y1 - y0) * (0.62 + 0.1 * Scenery.hash(door.tone, n, 84));
+            [[y0, cut1], [cut1, cut2], [cut2, y1]].forEach(([c0, c1], k) => {
+                slab(a, b, c0 + (k ? 0.008 : 0), c1, 0, jd, blockTone(k, n), S.stone.tile, out + (k ? 'b' : ''));
+                slab(a, b, c0, c1, 0, jd, reveal, S.stone.tile, inner);
+            });
+        }
+        slab(u - w - j - 0.06, u + w + j + 0.06, y1 + 0.008, y2, 0, jd + 0.02, blockTone(3, 2), S.stone.tile, 'flrtb');
+        slab(u - w, u + w, y1 + 0.008, y2, 0, jd + 0.02, shadeOf(T.stone, 0.35), S.stone.tile, 'b');
         // The dark of the opening behind the leaves, and the leaves set back in the frame
         slab(u - w, u + w, y0, y1, 0, 0.01, T.dark, S.stone.tile, 'f');
         const shade = (k, n) => {
@@ -1505,14 +1514,14 @@ void main() {`)
 
     // The front doors of the models (tools/blender/village_houses.py `door`, `barn_door`): on the front face (the model's
     // z 0, looking to -z), `x` its middle along it, `width` its leaf's, `sill` its height over the model's y 0. The barn's is
-    // its small door beside the wagon door, the store shed's its double door. A model not named here (the hut, a wall's
-    // block, a stand-in) has none
+    // its small door beside the wagon door (its `wagon`: Scenery.wagonDoor), the store shed's its double door. A model not
+    // named here (the hut, a wall's block, a stand-in) has none
     static get FRONT_DOORS() {
         return {
             house_chalet: { x: -3.9, width: 1.15, sill: 0.14 },
             house_farm: { x: 0, width: 1.25, sill: 0.16 },
             house_inn: { x: 0, width: 1.7, sill: 0.16 },
-            house_barn: { x: 3.1, width: 1.05, sill: 0.14 },
+            house_barn: { x: 3.1, width: 1.05, sill: 0.14, wagon: { x: -3.5, width: 2.8, sill: 0.05 } },
             house_cottage: { x: 2.8, width: 1.15, sill: 0.15 },
             shed_hay: { x: -1.5, width: 0.95, sill: 0.08 },
             shed_store: { x: 0, width: 2.6, sill: 0.06 }
@@ -1524,7 +1533,17 @@ void main() {`)
     // the index of that face in Scenery.faces(house.walls) and `u` the door's middle along it; null for a model with none.
     // `house`: a house as Scenery builds it ({home, matrix, walls})
     static frontDoor(house) {
+        return Scenery.doorIn(house, house && house.home && Scenery.FRONT_DOORS[house.home.name]);
+    }
+
+    // A model's wagon door (the barn's) in the world, as Scenery.frontDoor gives a front door; null for a model with none
+    static wagonDoor(house) {
         const spec = house && house.home && Scenery.FRONT_DOORS[house.home.name];
+        return Scenery.doorIn(house, spec && spec.wagon);
+    }
+
+    // A door of a model (`spec`: {x, width, sill} on its front face) in the world, as Scenery.frontDoor gives it
+    static doorIn(house, spec) {
         if (!spec || !house.matrix || !house.walls) return null;
         const e = house.matrix.elements;
         const at = (x, y, z) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]];
@@ -1538,6 +1557,95 @@ void main() {`)
         const f = faces[face];
         const scale = Math.hypot(e[0], e[1], e[2]);
         return { x, z, y, facing, width: spec.width * scale, face, u: (x - f.cx) * f.ux + (z - f.cz) * f.uz };
+    }
+
+    // A wagon door's ramp (Scenery.rampOf): earth faced with stone, as an Alpine barn has up to its wagon door, at most
+    // `grade` (rise over run), `margin` m wider than the door each side, falling at most `cap` m; a door whose land in
+    // front lies no more than STEPS.level under its sill stands on the land
+    static get RAMP() {
+        return { grade: 0.3, margin: 0.3, cap: 2.0, spread: 1.0 };
+    }
+
+    // The ramp up to a door (Scenery.wagonDoor) from the land in front: {ramp: false} on the land; { ramp: true, length,
+    // width, grade, drop, lows, rect, door } where its top falls from the sill at `grade` until it meets the land; or
+    // {blocked: true} where it would fall past RAMP.cap, stand on water, a road, a wall's or a fall's zone or another
+    // mapped building (`plots`; `loose`: water alone stops it), or fall more than RAMP.spread across its width
+    rampOf(door, plots = [], loose = false) {
+        const R = Scenery.RAMP, g = this.ground;
+        const [nx, nz] = door.facing, ux = -nz, uz = nx;
+        const width = door.width + 2 * R.margin;
+        const at = (d, k) => [door.x + nx * d + ux * k, door.z + nz * d + uz * k];
+        const land = (x, z) => {
+            const y = g.tileHeight(x, z);
+            return y === null || !Number.isFinite(y) ? null : y;
+        };
+        const across = (d) => {
+            let high = -Infinity, low = Infinity;
+            for (let k = -width / 2; k <= width / 2 + 1e-6; k += 0.1) {
+                const y = land(...at(d, k));
+                if (y === null) return null;
+                high = Math.max(high, y);
+                low = Math.min(low, y);
+            }
+            return { high, low };
+        };
+        let near = Infinity;
+        for (let k = -door.width / 2; k <= door.width / 2 + 1e-6; k += 0.1) {
+            for (const d of [0.3, 0.6]) {
+                const y = land(...at(d, k));
+                if (y === null) return { ramp: false, unknown: true };
+                near = Math.min(near, y);
+            }
+        }
+        if (door.y - near <= Scenery.STEPS.level) return { ramp: false };
+        const open = (x, z) => {
+            if (this.wetAt(x, z)) return false;
+            if (loose) return true;
+            if ((g.kindAt ? g.kindAt(x, z) : 'runoff') !== 'runoff') return false;
+            return !plots.some(o => Scenery.inRect(o.rect, x, z, 0.1));
+        };
+        // Out from the wall until the ramp's top meets the highest land across it
+        let length = null;
+        const lows = [];
+        for (let d = 0.1; d <= R.cap / R.grade + 0.15; d += 0.1) {
+            const a = across(d);
+            if (!a) return { blocked: true };
+            if (a.high - a.low > R.spread) return { blocked: true };
+            lows.push(a.low);
+            if (a.high >= door.y - d * R.grade - 0.02) { length = d; break; }
+        }
+        if (length === null) return { blocked: true };
+        for (let d = 0.1; d <= length + 1e-6; d += 0.3) for (let k = -width / 2; k <= width / 2 + 1e-6; k += width / 4) if (!open(...at(d, k))) return { blocked: true };
+        const rect = { x: door.x + nx * length / 2, z: door.z + nz * length / 2, heading: Math.atan2(nx, nz), along: length, across: width };
+        return { ramp: true, length, width, grade: R.grade, drop: length * R.grade, low: Math.min(...lows), rect, door };
+    }
+
+    // Triangles of a ramp (Scenery.rampFaces: its top, two sides and its end)
+    static get RAMP_TRIANGLES() { return 8; }
+
+    // A ramp's faces (Scenery.rampOf) into `out` as Scenery.doorFaces does: its top falling from the sill to the land, its
+    // two sides and its end down into the land, faced with stone at the wall's foot and earth toward the land (one block
+    // at either level)
+    static rampFaces(out, ramp) {
+        const kind = Scenery.SURFACE.stone.tile, door = ramp.door, [nx, nz] = door.facing, ux = -nz, uz = nx;
+        const p = (k, y, d) => [door.x + ux * k + nx * d, y, door.z + uz * k + nz * d];
+        const push = (quad, normal, colour) => {
+            const [a, b, c, d] = quad;
+            const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+            const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+            const list = n[0] * normal[0] + n[1] * normal[1] + n[2] * normal[2] >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c];
+            for (const q of list) {
+                out.positions.push(q[0], q[1], q[2]);
+                out.shades.push(colour[0], colour[1], colour[2]);
+                out.kinds.push(kind);
+                out.turns.push(0);
+            }
+        };
+        const w = ramp.width / 2, L = ramp.length, top = door.y, end = top - L * ramp.grade, low = ramp.low - 0.2;
+        const earth = Scenery.DOOR_TONES.ramp, stone = Scenery.DOOR_TONES.stone;
+        push([p(-w, top, 0), p(w, top, 0), p(w, end, L), p(-w, end, L)], [nx * ramp.grade, 1, nz * ramp.grade], earth);
+        for (const [k, normal] of [[-w, [-ux, 0, -uz]], [w, [ux, 0, uz]]]) push([p(k, low, 0), p(k, low, L), p(k, end, L), p(k, top, 0)], normal, stone);
+        push([p(-w, low, L), p(w, low, L), p(w, end, L), p(-w, end, L)], [nx, 0, nz], stone);
     }
 
     // A front door's steps (Scenery.stepsOf). Real stone steps: risers of at most `rise` m and treads of `run` m, a
@@ -1686,6 +1794,7 @@ void main() {`)
             if (sides.includes('l')) push([p(a0, y0, c0), p(a1, y0, c0), p(a1, y1, c0), p(a0, y1, c0)], neg(F.S), colour);
             if (sides.includes('r')) push([p(a0, y0, c1), p(a1, y0, c1), p(a1, y1, c1), p(a0, y1, c1)], F.S, colour);
             if (sides.includes('t')) push([p(a0, y1, c0), p(a1, y1, c0), p(a1, y1, c1), p(a0, y1, c1)], [0, 1, 0], colour);
+            if (sides.includes('u')) push([p(a0, y0, c0), p(a1, y0, c0), p(a1, y0, c1), p(a0, y0, c1)], [0, -1, 0], colour);
         };
         const stone = T.stone, top = front.y, w = steps.width / 2;
         const D = frame([front.x, front.z], [nx, nz]);
@@ -1711,8 +1820,10 @@ void main() {`)
             const sides = steps.way === 'right' ? 'flt' : steps.way === 'left' ? 'frt' : 'flrt';
             // (the tread worn paler than its riser, so each step reads at its nosing)
             const tone = [stone[0] * v, stone[1] * v, stone[2] * v];
-            block(F, a0, a0 + steps.run, -fw, fw, steps.lows[k] - 0.2, top - k * steps.rise, tone.map(c => c * 0.82), sides.replace('t', ''));
-            block(F, a0, a0 + steps.run, -fw, fw, steps.lows[k] - 0.2, top - k * steps.rise, tone.map(c => c * 1.12), 't');
+            // (and a tread slab 0.05 m thick over it, standing 0.03 m out over the riser below: its nosing)
+            const y = top - k * steps.rise;
+            block(F, a0, a0 + steps.run, -fw, fw, steps.lows[k] - 0.2, y - 0.05, tone.map(c => c * 0.82), sides.replace('t', ''));
+            block(F, a0, a0 + steps.run + 0.03, -fw, fw, y - 0.05, y, tone.map(c => c * 1.12), sides.includes('r') && sides.includes('l') ? 'flrtu' : sides.includes('r') ? 'frtu' : 'fltu');
         }
         if (!steps.rail) return;
         // The rails: a post at the flight's head and one at its foot (and one between on a long flight), a rail over
@@ -2050,6 +2161,18 @@ void main() {`)
                 c.steps = this.stepsOf(c.front, [], true);
                 if (c.steps.blocked) (this.frontsUnresolved || (this.frontsUnresolved = new Set())).add(`${Math.round(b.x)},${Math.round(b.z)}`);
             }
+            // A wagon door (the barn's) meets the land, or a ramp up to it (Scenery.rampOf), else a flight of steps; where
+            // none has room, short of water, it is `wagonNone`
+            c.wagon = Scenery.wagonDoor(c);
+            if (c.wagon) {
+                c.ramp = this.rampOf(c.wagon, others);
+                if (c.ramp.blocked) c.ramp = this.rampOf(c.wagon, [], true);
+                if (c.ramp.blocked) {
+                    c.ramp = null;
+                    c.wagonSteps = this.stepsOf(c.wagon, [], true);
+                    if (c.wagonSteps.blocked) c.wagonNone = true;
+                }
+            }
             // (the import's record of its access, where the folder has one: Scenery.driveReaches)
             c.access = this.ground && this.ground.access ? b.access || null : undefined;
             return c;
@@ -2068,23 +2191,36 @@ void main() {`)
             // turned half round on its walls, so its front looks the other way (up the slope); where that is no better,
             // the face with the lower flight keeps it, and a house whose door has room for a flight on neither is left out
             // (never where the import chose the door's side, `b.facing`: its way leads to that side)
-            if (b.facing === undefined && c.steps && (c.steps.high || c.steps.blocked)) {
+            if (b.facing === undefined && ((c.steps && (c.steps.high || c.steps.blocked)) || c.wagonNone)) {
                 const turned = seat(b, { ...pose, turn: pose.turn + Math.PI });
-                const good = t => t && t.steps && !t.steps.high && !t.steps.blocked;
+                const good = t => t && !t.wagonNone && (!t.steps || (!t.steps.high && !t.steps.blocked));
                 const drop = t => (t && t.steps && !t.steps.blocked ? (t.steps.flight ? t.steps.drop : 0) : Infinity);
                 if (turned && (!turned.steps || good(turned) || drop(turned) < drop(c))) {
                     c = turned;
                     c.moved = true;
                 }
-                if (c.steps && c.steps.blocked) {
+                if ((c.steps && c.steps.blocked) || c.wagonNone) {
                     // (counted for the checks: tests/unit/house-footing.test.js)
                     (this.frontsLeftOut || (this.frontsLeftOut = new Set())).add(`${Math.round(b.x)},${Math.round(b.z)}`);
                     continue;
                 }
             }
+            if (c.wagonNone) {
+                (this.frontsLeftOut || (this.frontsLeftOut = new Set())).add(`${Math.round(b.x)},${Math.round(b.z)}`);
+                continue;
+            }
+            c.solids = [];
             if (c.steps && c.steps.flight) {
                 c.cost += Scenery.stepsTriangles(c.steps, 'near');
-                c.solids = c.steps.rects;
+                c.solids.push(...c.steps.rects);
+            }
+            if (c.ramp && c.ramp.ramp) {
+                c.cost += Scenery.RAMP_TRIANGLES;
+                c.solids.push(c.ramp.rect);
+            }
+            if (c.wagonSteps && c.wagonSteps.flight) {
+                c.cost += Scenery.stepsTriangles(c.wagonSteps, 'near');
+                c.solids.push(...c.wagonSteps.rects);
             }
             houses.push(c);
         }
@@ -2094,7 +2230,9 @@ void main() {`)
         for (const c of houses) {
             if (c.home.name === 'plain_wall') continue;
             yield;
-            c.door = this.doorOf(c.foot, [c.x, c.z], feet, c.front ? [Scenery.frontKeep(c.front, c.steps)] : [], c.access);
+            const keep = c.front ? [Scenery.frontKeep(c.front, c.steps)] : [];
+            if (c.wagon) keep.push(Scenery.frontKeep(c.wagon, c.wagonSteps || null));
+            c.door = this.doorOf(c.foot, [c.x, c.z], feet, keep, c.access);
             if (c.door) c.cost += Scenery.doorTriangles(c.door, 'near');
         }
 
@@ -2958,7 +3096,7 @@ if ( vFadeCut != 0.0 ) {
         // share (houseCap) and the parts' cap have room. While the view holds still a held house keeps its level
         let instances = 0, triangles = 0, houseCount = 0;
         const levelOf = e => (fades.get(e.fk) || {}).level;
-        const farCost = e => e.c.farCost ?? (e.c.farCost = Scenery.trianglesOf(Scenery.houseLevels(e.c.home).far) + Scenery.FOOTING_TRIANGLES + (e.c.door ? Scenery.doorTriangles(e.c.door, 'far') : 0) + (e.c.steps && e.c.steps.flight ? Scenery.stepsTriangles(e.c.steps, 'far') : 0));
+        const farCost = e => e.c.farCost ?? (e.c.farCost = Scenery.trianglesOf(Scenery.houseLevels(e.c.home).far) + Scenery.FOOTING_TRIANGLES + (e.c.door ? Scenery.doorTriangles(e.c.door, 'far') : 0) + (e.c.steps && e.c.steps.flight ? Scenery.stepsTriangles(e.c.steps, 'far') : 0) + (e.c.ramp && e.c.ramp.ramp ? Scenery.RAMP_TRIANGLES : 0) + (e.c.wagonSteps && e.c.wagonSteps.flight ? Scenery.stepsTriangles(e.c.wagonSteps, 'far') : 0));
         for (const e of houses) {
             if (!e.keep) continue;
             e.take = true;
@@ -3156,7 +3294,7 @@ if ( vFadeCut != 0.0 ) {
         }
         const farMesh = farList.length ? Scenery.farHousesMesh(farList) : null;
         if (farMesh) made.add(farMesh);
-        const footing = list.length ? Scenery.footingMesh(list.map(c => ({ ...c.foot, door: c.door || null, steps: c.steps || null, doorLevel: levels.get(c)[0] === 'far' ? 'far' : 'near' })), 'houses:footing', true) : null;
+        const footing = list.length ? Scenery.footingMesh(list.map(c => ({ ...c.foot, door: c.door || null, steps: c.steps || null, ramp: c.ramp || null, wagonSteps: c.wagonSteps || null, doorLevel: levels.get(c)[0] === 'far' ? 'far' : 'near' })), 'houses:footing', true) : null;
         if (footing) made.add(footing);
         yield;
         // (a choice made whole meanwhile is the one drawn)

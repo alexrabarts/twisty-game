@@ -193,9 +193,9 @@ describe('a cellar door by rule (Scenery.doorOf)', () => {
             expect(pos.getY(i)).toBeLessThanOrEqual(foot.floor + 1e-6);
         }
         // Few triangles: a door is no more than a modelled house's footing a few times over, and the far one a few
-        expect(Scenery.doorTriangles(door, 'near')).toBeLessThanOrEqual(140);
+        expect(Scenery.doorTriangles(door, 'near')).toBeLessThanOrEqual(170);
         expect(Scenery.doorTriangles(door, 'far')).toBeLessThanOrEqual(4);
-        for (const kind of ['cellar', 'garage']) for (const style of ['boards', 'panel']) expect(Scenery.doorTriangles({ ...door, kind, style, window: { u: 3, bottom: 1001, width: 0.5, height: 0.4 } }, 'near')).toBeLessThanOrEqual(150);
+        for (const kind of ['cellar', 'garage']) for (const style of ['boards', 'panel']) expect(Scenery.doorTriangles({ ...door, kind, style, window: { u: 3, bottom: 1001, width: 0.5, height: 0.4 } }, 'near')).toBeLessThanOrEqual(190);
     });
 
     test('a house of a tile takes its door when it is built, and its cost counts it', () => {
@@ -309,6 +309,41 @@ describe('a front door on the land or with its steps (Scenery.frontDoor, Scenery
         // Its plan clear of the house's walls
         const mid = [st.flightFrame.origin[0] + ox * end / 2, st.flightFrame.origin[1] + oz * end / 2];
         expect(Scenery.inRect(h.walls, mid[0], mid[1], -0.05)).toBe(false);
+    });
+
+    test('a barn\'s wagon door meets the land, or a ramp from its sill down to the land', () => {
+        const barn = (w, x, turn) => {
+            const home = { name: 'house_barn', parts: [], wallBox: { x0: -7.5, x1: 7.5, z0: 0, z1: 9 } };
+            const walls = Scenery.wallRect(home, x, 250, turn, 1, [0, 4.5]);
+            const foot = w.scenery.footing(walls, Scenery.HOUSE_RING_M);
+            const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+            const position = new THREE.Vector3(0, 0, -4.5).applyQuaternion(rotation);
+            position.x += x; position.z += 250; position.y = foot.floor;
+            return { home, walls, foot, matrix: new THREE.Matrix4().compose(position, rotation, new THREE.Vector3(1, 1, 1)) };
+        };
+        const flat = world({ grade: 0 });
+        const h0 = barn(flat, 150, Math.PI / 2);
+        const door0 = Scenery.wagonDoor(h0);
+        expect(door0.width).toBeCloseTo(2.8, 6);
+        expect(flat.scenery.rampOf(door0).ramp).toBe(false);
+        // Down a gentle slope (the front looks to -x, the land falls that way): a ramp
+        const w = world({ grade: 1 / 10 });
+        const h = barn(w, 150, Math.PI / 2);
+        const door = Scenery.wagonDoor(h);
+        const rp = w.scenery.rampOf(door);
+        expect(rp.ramp).toBe(true);
+        const [nx, nz] = door.facing;
+        const land = d => w.ground.tileHeight(door.x + nx * d, door.z + nz * d);
+        for (let d = 0.1; d < rp.length; d += 0.1) expect(land(d)).toBeLessThanOrEqual(door.y - d * rp.grade + 0.03);
+        expect(Math.abs(land(rp.length) - (door.y - rp.length * rp.grade))).toBeLessThan(0.1);
+        expect(rp.grade).toBeLessThanOrEqual(0.3);
+        // Drawn: 8 triangles, nothing behind the wall
+        const out = { positions: [], shades: [], kinds: [], turns: [] };
+        Scenery.rampFaces(out, rp);
+        expect(out.positions.length / 9).toBe(Scenery.RAMP_TRIANGLES);
+        for (let i = 0; i < out.positions.length; i += 3) expect((out.positions[i] - door.x) * nx + (out.positions[i + 2] - door.z) * nz).toBeGreaterThanOrEqual(-1e-6);
+        // Too steep a fall for a ramp (past RAMP.cap): none
+        expect(world({ grade: 0.45 }).scenery.rampOf(Scenery.wagonDoor(barn(world({ grade: 0.45 }), 150, Math.PI / 2))).blocked).toBe(true);
     });
 
     test('a flight that would fall past STEPS.most is marked high; the house turned half round looks up the slope', () => {
