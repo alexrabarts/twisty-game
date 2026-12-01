@@ -12,6 +12,12 @@
 //   floats the foot of what is drawn there (the footing, else the plinth) stands more than TOL_M over the land;
 //   bare   a place under the walls has no footing under it (the footing is narrower than the walls).
 // It also fails where land stands more than TOL_M over the plinth's top within RING_M outside the walls (`ring`).
+// A house's cellar door (Scenery.doorOf) fails where land stands more than TOL_M over its sill along its width or in its
+// swing (`doorSunk`), its step stands over the land (`doorFloats`) or it stands on water (`doorWet`); each stage prints
+// how many cellar and garage doors and windows its houses take. Its front door (Scenery.frontDoor) fails where the land
+// in front stands over its sill (`frontSunk`) or more than STEPS.level under it with no steps (`frontFloats`), and
+// where it has steps, where the land stands over a tread or their foot is off the land; `frontNone` where a door on
+// the side the import chose has room for no flight.
 // The barn's walls were its plaster, which is only its chimney's (Scenery.wallsOf): it stood on the land under its
 // chimney, its uphill corner sunk and its downhill side floating with no footing under it.
 // Each stage is read by this file run in plain node (`node tests/unit/house-footing.test.js <stage>` prints its faults
@@ -132,9 +138,68 @@ async function readStage(id) {
             if (!footed) bare++;
             floats = Math.max(floats, (footed ? Math.min(c.foot.bottom, plinthFoot) : plinthFoot) - land);
         }
+        // Its cellar door (Scenery.doorOf): no land over its sill along its width or in its swing (doorSunk), its step
+        // down to the land (doorFloats), none on water (doorWet)
+        let doorSunk = -Infinity, doorFloats = -Infinity, doorWet = false;
+        const door = c.door;
+        if (door) {
+            const f = game.Scenery.faces(c.foot.rect)[door.face];
+            const half = door.width / 2 + door.jamb;
+            for (let k = -half; k <= half + 1e-6; k += 0.1) {
+                for (const d of [0.05, 0.15, 0.6, 0.9, 1.2]) {
+                    const x = f.cx + f.ux * (door.u + k) + f.nx * d, z = f.cz + f.uz * (door.u + k) + f.nz * d;
+                    const land = env.ground.tileHeight(x, z);
+                    if (land === null) continue;
+                    doorSunk = Math.max(doorSunk, land - door.sill - (d > 0.7 ? game.Scenery.DOOR.bank : 0));
+                    if (d < 0.2) doorFloats = Math.max(doorFloats, Math.min(door.step, door.sill) - 0.15 - land);
+                    if (d < 0.7 && env.scenery.wetAt(x, z)) doorWet = true;
+                }
+            }
+        }
+        // Its front door (Scenery.frontDoor): on the land (the land in front within STEPS.level of its sill and not over
+        // it), or its steps' landing at its sill and their foot on the land (frontSunk, frontFloats)
+        let frontSunk = -Infinity, frontFloats = -Infinity, front = null;
+        if (c.front) {
+            const S = game.Scenery.STEPS, [nx, nz] = c.front.facing, ux = -nz, uz = nx;
+            const at = (d, k) => env.ground.tileHeight(c.front.x + nx * d + ux * k, c.front.z + nz * d + uz * k);
+            const half = c.front.width / 2;
+            if (c.steps && c.steps.blocked) front = 'none';
+            else if (!c.steps || !c.steps.flight) {
+                front = c.moved ? 'moved' : 'ground';
+                if (!(c.steps && c.steps.unknown)) {
+                    for (let k = -half; k <= half + 1e-6; k += 0.1) for (const d of [0.3, 0.6]) {
+                        const land = at(d, k);
+                        if (land === null) continue;
+                        frontSunk = Math.max(frontSunk, land - c.front.y);
+                        frontFloats = Math.max(frontFloats, c.front.y - S.level - land);
+                    }
+                } else front = 'unknown';
+            } else {
+                front = c.moved ? 'moved' : 'steps';
+                // (in the flight's own frame: it runs straight out from the landing or along the wall)
+                const st = c.steps, fl = st.flightFrame, sx = -fl.t[1], sz = fl.t[0];
+                const on = (a, k) => env.ground.tileHeight(fl.origin[0] + fl.t[0] * a + sx * k, fl.origin[1] + fl.t[1] * a + sz * k);
+                const end = st.n * st.run, footY = c.front.y - (st.n + 1) * st.rise;
+                // (the foot: the highest land across the flight a hand's breadth past the last tread meets the last
+                // riser's foot; the blocks go down past the lowest)
+                let high = -Infinity;
+                for (let k = -fl.w / 2; k <= fl.w / 2 + 1e-6; k += 0.1) {
+                    const land = on(end + 0.15, k);
+                    if (land !== null) high = Math.max(high, land);
+                    for (let j = 1; j <= st.n; j++) {
+                        const over = on((j - 0.5) * st.run, k);
+                        if (over !== null) frontSunk = Math.max(frontSunk, over - (c.front.y - j * st.rise));
+                    }
+                }
+                if (Number.isFinite(high)) {
+                    frontSunk = Math.max(frontSunk, high - footY);
+                    frontFloats = Math.max(frontFloats, footY - high);
+                }
+            }
+        }
         const r = v => Math.round(v * 100) / 100;
         const s = Math.round(env.route.project(c.x, c.z, null, {}).s);
-        rows.push({ name: home.name, x: r(c.x), z: r(c.z), s, known, sunkM: r(sunk), floatM: r(floats), bare, ringM: r(ring) });
+        rows.push({ name: home.name, x: r(c.x), z: r(c.z), s, known, sunkM: r(sunk), floatM: r(floats), bare, ringM: r(ring), door: door ? door.kind : null, window: !!(door && door.window), doorSunkM: r(doorSunk), doorFloatM: r(doorFloats), doorWet, front, frontSunkM: r(frontSunk), frontFloatM: r(frontFloats), steps: c.steps && c.steps.flight ? c.steps.n : 0 });
     };
     for (let s = env.startS; s <= env.endS + STEP_M / 2; s += STEP_M) {
         const p = env.route.sample(Math.min(s, env.endS), {});
@@ -151,6 +216,9 @@ async function readStage(id) {
             }
         }
     }
+    rows.leftOut = env.scenery.frontsLeftOut ? env.scenery.frontsLeftOut.size : 0;
+    rows.unresolved = env.scenery.frontsUnresolved ? env.scenery.frontsUnresolved.size : 0;
+    rows.access = !!env.ground.access;
     return rows;
 }
 
@@ -159,11 +227,17 @@ function faults(rows) {
         sunk: rows.filter(r => r.sunkM > TOL_M),
         floats: rows.filter(r => r.floatM > TOL_M),
         bare: rows.filter(r => r.bare > 0),
-        ring: rows.filter(r => r.ringM > TOL_M)
+        ring: rows.filter(r => r.ringM > TOL_M),
+        doorSunk: rows.filter(r => r.door && r.doorSunkM > TOL_M),
+        doorFloats: rows.filter(r => r.door && r.doorFloatM > TOL_M),
+        doorWet: rows.filter(r => r.door && r.doorWet),
+        frontSunk: rows.filter(r => r.front && r.frontSunkM > TOL_M),
+        frontFloats: rows.filter(r => r.front && r.frontFloatM > TOL_M),
+        frontNone: rows.filter(r => r.front === 'none')
     };
 }
 
-const list = (stage, kind, found) => found.map(r => `  ${stage} ${kind} ${r.name} at (${r.x}, ${r.z}) s ${r.s}: land over the plinth ${r.sunkM} m, foot over the land ${r.floatM} m, ${r.bare} of ${r.known} points with no footing, land ${r.ringM} m over the plinth within ${RING_M} m`).join('\n');
+const list = (stage, kind, found) => found.map(r => `  ${stage} ${kind} ${r.name} at (${r.x}, ${r.z}) s ${r.s}: land over the plinth ${r.sunkM} m, foot over the land ${r.floatM} m, ${r.bare} of ${r.known} points with no footing, land ${r.ringM} m over the plinth within ${RING_M} m${r.door ? `; its ${r.door} door: land ${r.doorSunkM} m over its sill, its step ${r.doorFloatM} m over the land${r.doorWet ? ', on water' : ''}` : ''}${r.front ? `; its front door (${r.front}, ${r.steps} steps): land ${r.frontSunkM} m over its sill or a tread, ${r.frontFloatM} m under its sill or its foot` : ''}`).join('\n');
 
 function readInChild(stage) {
     return new Promise((resolve, reject) => {
@@ -174,14 +248,14 @@ function readInChild(stage) {
         child.on('error', reject);
         child.on('close', code => {
             if (code !== 0) return reject(new Error(`reading ${stage} failed (exit ${code}):\n${err}`));
-            try { resolve(JSON.parse(out.trim().split('\n').pop())); } catch (e) { reject(new Error(`reading ${stage}: no result in its output\n${out}\n${err}`)); }
+            try { const got = JSON.parse(out.trim().split('\n').pop()); resolve(Object.assign(got.rows, { leftOut: got.leftOut, unresolved: got.unresolved, access: got.access })); } catch (e) { reject(new Error(`reading ${stage}: no result in its output\n${out}\n${err}`)); }
         });
     });
 }
 
 if (worker) {
     // (exit once the whole result is written: a pipe takes a stage's thousand houses in several writes)
-    readStage(worker).then(rows => { process.stdout.write(`${JSON.stringify(rows)}\n`, () => process.exit(0)); }, e => { console.error(e && e.stack ? e.stack : e); process.exit(1); });
+    readStage(worker).then(rows => { process.stdout.write(`${JSON.stringify({ rows, leftOut: rows.leftOut, unresolved: rows.unresolved, access: rows.access })}\n`, () => process.exit(0)); }, e => { console.error(e && e.stack ? e.stack : e); process.exit(1); });
 } else {
     const stages = stagesFor();
     const slots = process.env.HEAVY_CPUS ? Math.max(3, Number(process.env.HEAVY_CPUS)) : Math.max(1, availableParallelism() - 1);
@@ -204,6 +278,10 @@ if (worker) {
         beforeAll(async () => {
             rows = await results.get(stage).promise;
             found = faults(rows);
+            const doors = kind => rows.filter(r => r.door === kind).length;
+            const fronts = kind => rows.filter(r => r.front === kind).length;
+            console.log(`house front doors ${stage}: ${fronts('ground')} on the ground, ${fronts('steps')} with steps, ${fronts('moved')} turned to another face, ${fronts('unknown')} not read, ${rows.leftOut} houses left out, ${rows.unresolved} doors on the import's side with no room for steps${rows.access ? ' (the folder has access data)' : ''}; most steps ${Math.max(0, ...rows.map(r => r.steps))}`);
+            console.log(`house doors ${stage}: ${doors('cellar')} cellar, ${doors('garage')} garage, ${rows.filter(r => r.window).length} windows of ${rows.length} houses`);
             console.log(`house footing ${stage}: ${rows.length} houses, ${Object.entries(found).map(([k, v]) => `${k} ${v.length}`).join(', ')}\n${Object.entries(found).map(([k, v]) => list(stage, k, v)).filter(Boolean).join('\n')}`);
         }, 3600000);
 
@@ -211,7 +289,7 @@ if (worker) {
             expect(rows.every(r => r.known > 0)).toBe(true);
         });
 
-        test.each(['sunk', 'floats', 'bare', 'ring'])('no house %s (the table may only shrink)', (kind) => {
+        test.each(['sunk', 'floats', 'bare', 'ring', 'doorSunk', 'doorFloats', 'doorWet', 'frontSunk', 'frontFloats', 'frontNone'])('no house %s (the table may only shrink)', (kind) => {
             const allowed = (KNOWN[stage] || {})[kind] || 0;
             if (found[kind].length !== allowed) {
                 throw new Error(`${stage}: ${found[kind].length} houses ${kind} (the table holds ${allowed}; it may only shrink, so bring it down to what is left)\n${list(stage, kind, found[kind])}`);

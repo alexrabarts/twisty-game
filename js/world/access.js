@@ -207,6 +207,8 @@ class AccessWorld {
         list.forEach((b, index) => {
             const rec = access.house(index);
             if (rec && rec.door) b.facing = rec.door.facing;
+            // (and the whole record, for the garage door: Scenery.driveReaches)
+            if (rec) b.access = rec;
         });
         env.group.add(world.group);
         return world;
