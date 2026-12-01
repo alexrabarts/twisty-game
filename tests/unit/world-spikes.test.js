@@ -317,8 +317,10 @@ const KNOWN = {
     'innertkirchen-guttannen': { bare: 4 },
     'guttannen-grimsel': { flaps: 3, low: 3 },
     // worlds/furka (legs 9 and 10, 2026-11-30): each kind over the Tremola's limits, as an exact count
-    'grimsel-furka': { setback: 1207 },
-    'furka-hospental': { setback: 384 }
+    // (and a wall end that hangs 0.91 m at s 16 968, by the Furka pass's car park, since the builders' commits of
+    // 2026-12-01: both legs read it)
+    'grimsel-furka': { setback: 1207, ends: 1 },
+    'furka-hospental': { setback: 384, ends: 1 }
 };
 const KINDS = ['beside', 'setback', 'bare', 'ends', 'overhangs', 'flaps', 'proud', 'fins', 'unfaced', 'thin', 'folds', 'low', 'jogs', 'strays', 'piers', 'soffits'];
 

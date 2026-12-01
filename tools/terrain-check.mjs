@@ -2816,7 +2816,9 @@ const WORLD = {
         if (!out) return { error: 'name a folder with --out <dir>' };
         mkdirSync(out, { recursive: true });
         const tag = option('tag') || 'shot';
-        const apexes = await page.evaluate(hairpinSource => new Function(`return (${hairpinSource})`)()(game.environment.route).filter(s => !game.environment.stage || (s >= game.environment.startS && s <= game.environment.endS)).slice(0, 3).map(Math.round), worldHairpins.toString());
+        // (`--hairpins <n|all>`: how many of the stage's hairpins, the first three by default)
+        const many = option('hairpins') === 'all' ? 1e9 : Number(option('hairpins') || 3);
+        const apexes = await page.evaluate((hairpinSource, many) => new Function(`return (${hairpinSource})`)()(game.environment.route).filter(s => !game.environment.stage || (s >= game.environment.startS && s <= game.environment.endS)).slice(0, many).map(Math.round), worldHairpins.toString(), many);
         const files = [];
         for (let k = 0; k < apexes.length; k++) {
             const rooms = await page.evaluate(async (placeSource, pilotSource, apex) => {
