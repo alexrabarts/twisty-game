@@ -129,7 +129,7 @@ async function rideWay(env, way) {
             out.onRoad = at.distance <= at.width / 2 || env.ground.sideRoadY(before.x, before.z) !== null;
             return out;
         }
-        const fired = env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT });
+        const fired = env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT, position: v.position });
         if (out.warnedM === null && env.guide.cause) Object.assign(out, { warnedM: Math.round(m), warnedT: tick * DT });
         if (fired === 'restart') {
             Object.assign(out, { cause: reason, restartM: Math.round(m), restartT: tick * DT });

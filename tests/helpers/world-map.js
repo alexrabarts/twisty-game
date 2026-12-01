@@ -128,7 +128,7 @@ export async function rideAcross(game, env, place, { rider, speed = 12, seconds 
         g.updateWorldCrash(DT);
         if (!v.crashed && v.projection.index >= 0) {
             g.updateWorldRun(DT);
-            env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT });
+            env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT, position: v.position });
         }
         if (g.restarts > restarts) {
             if (callouts.length && /Cut the road/.test(callouts[callouts.length - 1][0])) out.cuts++;
@@ -240,7 +240,7 @@ export async function rideAt(game, env, place, { rider, speed = 12, seconds = 30
         const restarts = g.restarts;
         if (v.projection.index >= 0) {
             g.updateWorldRun(DT);
-            env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT });
+            env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT, position: v.position });
         }
         if (g.restarts > restarts) { out.end = 'restart'; out.cause = callouts.length ? callouts[callouts.length - 1][0] : null; break; }
         if (phase === 1 && near < 1) { out.end = 'through'; break; }
@@ -328,7 +328,7 @@ export async function cutThenWander(game, env, hairpin, { rider, speed = 10, L =
         g.updateWorldCrash(DT);
         if (!v.crashed && v.projection.index >= 0) {
             g.updateWorldRun(DT);
-            env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT });
+            env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT, position: v.position });
         }
         if (g.restarts > restarts) {
             if (callouts.length && /Cut the road/.test(callouts[callouts.length - 1][0])) out.cuts++;

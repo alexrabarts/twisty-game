@@ -459,6 +459,13 @@ class WorldGround extends Ground {
         }
         // A bridge has its parapet at the edge of the deck: past it there is no ground to ride or fall to (a viaduct's
         // stands on its face, at the verge's edge: RoadMesh.viaduct)
+        // (but under the deck, a road whose surface is drawn more than SIDE_PASS_M under it is that road: a rider on a
+        // side road that passes under the ride's bridge met the deck's parapet as a wall in the open air, gotthard-north
+        // and lookout-andermatt j12 and j13, 100 m down their side roads)
+        if (works && point.bits & WorldRoute.FLAG.bridge) {
+            const under = this.sideRoadY(at.x, at.z);
+            if (under !== null && under < point.y - WorldEnvironment.SIDE_PASS_M) return { kind: 'road', side: this.roadSide, sign, start: halfRoad };
+        }
         if (works && point.bits & WorldRoute.FLAG.bridge) return { kind: 'wall', side: this.wallSide, sign, start: halfRoad + (point.viaduct ? WorldGround.viaductParapet() : WorldGround.PARAPET_M), line: true, height: RoadMesh.PARAPET_H_M };
         // Where the road's edge stands on a retaining wall (the importer's drop node just past the verge, where RoadMesh
         // draws the wall and its parapet instead of the fill): the verge is drawn at the road's height up to the
@@ -498,6 +505,17 @@ class WorldGround extends Ground {
         }
         if (start <= halfRoad + 0.5) start = halfRoad;
         return { kind, side: kind === 'runoff' ? this.openSide : kind === 'shoulder' ? this.benchSide : this.wallSide, sign, start };
+    }
+
+    // The side road's surface under the ride at loc for a rider at height y, or null: a rider on a side road that
+    // passes more than SIDE_PASS_M under the ride (under its deck) is on that road, also where its carriageway crosses
+    // the ride's band in plan. Read as the ride's surface there, the rider on the side road under the bridge was put up
+    // on the deck 6 m over it and back down past it, lookout-andermatt j70 (world-side-roads)
+    underRideY(loc, y) {
+        if (!Number.isFinite(y) || !Number.isFinite(loc.roadY) || y >= loc.roadY - WorldEnvironment.SIDE_PASS_M) return null;
+        const at = this.position(loc);
+        const side = this.sideRoadY(at.x, at.z);
+        return side !== null && side < loc.roadY - WorldEnvironment.SIDE_PASS_M ? side : null;
     }
 
     // The surface class ({name, grip, rough}) of the side road under (x, z) at about height y where it is not plain

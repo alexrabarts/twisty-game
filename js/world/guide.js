@@ -5,7 +5,8 @@
 //   - the hairpin advice beside the prompt: the speed for the next tight bend within ADVICE_M
 //     (WorldAssist.advice), red when the rider is over it by ADVICE_FAST; hidden with the assist off.
 //     The level is the rider mode's (js/ridermodes.js)
-//   - the off-route rule: more than Route.OFF_ROUTE_M from the ride line, or riding
+//   - the off-route rule: more than Route.OFF_ROUTE_M from the ride line or OFF_ROUTE_Y_M over or under it, on a side
+//     road's carriageway past the ride's carriageway and verge, or riding
 //     against the route at over REVERSE_SPEED for REVERSE_WARN_S, shows "Wrong way";
 //     RESTART_AFTER_S later (still wrong) it calls `onRestart`, the same path as the
 //     C key, with the reason. Any restart resets both timers through reset(). The
@@ -19,6 +20,11 @@ class WorldGuide {
     static get REVERSE_SPEED() { return 3; }
     static get REVERSE_WARN_S() { return 5; }
     static get RESTART_AFTER_S() { return 10; }
+    // A rider more than this over or under the ride's surface at the ride's nearest point is off it (a road under its
+    // deck stands HEADROOM_M or more under it, and a rider on the ride is never more than a few decimetres off it), and
+    // is back on it on its carriageway or within this of its edge
+    static get OFF_ROUTE_Y_M() { return 3; }
+    static get ON_RIDE_VERGE_M() { return 1.5; }
     static get MAP_SIZE() { return 150; }
     static get MAP_REFRESH_MS() { return 100; }
     static get MARKER_INSET() { return 5; }
@@ -43,6 +49,7 @@ class WorldGuide {
     // Both timers back to zero: called on every restart, so one excursion never costs two penalties
     reset() {
         this.offS = 0;
+        this.offRide = false;
         this.reverseS = 0;
         this.warnedS = null;
         this.cause = null;
@@ -67,7 +74,24 @@ class WorldGuide {
             return null;
         }
         const { projection, speed, yaw, dt } = state;
-        const off = this.route.offRoute(projection);
+        // Off the ride by height (OFF_ROUTE_Y_M over or under its surface where it projects, whatever the plan distance:
+        // a side road that passes under the ride's bridge runs within a few metres of its line in plan), or on another
+        // road beside it (a side road's carriageway past the ride's carriageway and verge, whatever the plan distance or
+        // the height: a side road that runs beside the ride 10 to 15 m off it at its height kept a rider on it 260 m
+        // before a warning, lookout-andermatt j72; a stopping place is not one). Either holds until the rider is back on
+        // the ride's carriageway or verge at its height: read alone, a side road that climbs out from under the bridge
+        // came within the height again, and one whose bends the rider cut left its band, and each time the warning
+        // stopped (lookout-andermatt j70, gotthard-north j4). Read only with the rider's place (state.position)
+        const at = state.position;
+        const y = at ? at.y : null;
+        const level = Number.isFinite(y) && Number.isFinite(projection.y);
+        const high = level && Math.abs(y - projection.y) > WorldGuide.OFF_ROUTE_Y_M;
+        const beside = Math.abs(projection.lateral) > (projection.width || 0) / 2 + WorldGuide.ON_RIDE_VERGE_M;
+        const ground = this.environment && this.environment.ground;
+        const onSide = !!(beside && at && ground && typeof ground.sideSegmentY === 'function' && ground.sideSegmentY(at.x, at.z) !== null);
+        if (high || onSide) this.offRide = true;
+        else if (this.offRide && !beside) this.offRide = false;
+        const off = this.route.offRoute(projection) || !!this.offRide;
         const against = speed > WorldGuide.REVERSE_SPEED && Math.cos(yaw - projection.heading) < 0;
         this.offS = off ? this.offS + dt : 0;
         this.reverseS = against && !off ? this.reverseS + dt : 0;

@@ -4984,6 +4984,11 @@ class Vehicle {
         // not the ride's height beside it: near a junction the two are the same, a side road far from the ride is not
         // (a bike 200 m down one rode at the ride's height, 17 m over the road)
         if (zone.kind === 'road' && this.worldPhysics && Math.abs(loc.lateral) > ground.halfRoad(loc)) return ground.heightAt(loc, false);
+        // (under the ride's deck on a side road that passes under it, that road: WorldGround.underRideY)
+        if (zone.kind === 'road' && this.worldPhysics && typeof ground.underRideY === 'function') {
+            const under = ground.underRideY(loc, this.position.y);
+            if (under !== null) return under;
+        }
         if (zone.kind !== 'runoff') return loc.roadY;
         return ground.heightAt(loc, false);
     }
