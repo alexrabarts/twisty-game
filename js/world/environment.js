@@ -57,7 +57,9 @@ class WorldEnvironment {
     static get SIDE_ROW_MIN_M() { return 1.5; }
     // How far short of a node of three roads or more a ramp off the ride's height is done (holdSideSteps `ends`)
     static get SIDE_NODE_RAMP_M() { return 3; }
-    static get SIDE_NODE_END_UNDER_M() { return 0.04; }
+    // ... and how far under its own height it then ends: clear of a road held SIDE_NODE_UNDER_M under a wider one at the
+    // node (sideNodeHold), so it ends in no other road's plane
+    static get SIDE_NODE_END_UNDER_M() { return 0.045; }
     // A side road's wall that ends this near the end of one of the ride's is joined to it (wallJoins)
     static get WALL_JOIN_M() { return 8; }
     // A junction's paving reaches from the ride's edge to the side roads over gaps no wider than this (edgeFoot `gore`),
@@ -1903,8 +1905,9 @@ class WorldEnvironment {
     // it goes on as: WorldEnvironment.sideOnward), read so a ramp that starts in one piece goes on in the next; only
     // this piece's own rows are returned
     //
-    // `ends` ([start, end]) marks a piece's end at a node of three roads or more with nothing read past it: a ramp that
-    // runs toward such an end is done SIDE_NODE_RAMP_M before it (holdSideSteps)
+    // `ends` ([start, end]) marks a piece's end at a node of three roads or more with nothing read past it, each the
+    // metres the piece ends under its own height there (SIDE_NODE_END_UNDER_M) or false: a ramp that runs toward such an end is
+    // done SIDE_NODE_RAMP_M before it (holdSideSteps)
     holdSide(rows, before = [], after = [], ends = [false, false]) {
         return WorldStreamer.drain(this.holdSideSteps(rows, before, after, ends));
     }
@@ -1934,7 +1937,7 @@ class WorldEnvironment {
     *holdSideSteps(rows, before = [], after = [], ends = [false, false]) {
         if (before.length || after.length) {
             const ext = list => list.map(row => ({ ...row, ext: true }));
-            return (yield* this.holdSideSteps([...ext(before), ...rows, ...ext(after)], [], [], [ends[0] && !before.length, ends[1] && !after.length])).filter(row => !row.ext);
+            return (yield* this.holdSideSteps([...ext(before), ...rows, ...ext(after)], [], [], [before.length ? false : ends[0], after.length ? false : ends[1]])).filter(row => !row.ext);
         }
         const step = WorldEnvironment.HOLD_SIDE_STEP;
         const under = [];
@@ -2007,13 +2010,15 @@ class WorldEnvironment {
             // (a ramp toward a node of three roads or more where the piece ends with nothing read past it is done
             // SIDE_NODE_RAMP_M short of the node, a steeper ramp: the roads that start there are at their own height,
             // and a ramp still under way at the node stood 0.16 m off them, guttannen-grimsel's j184 at node 390)
-            // It ends SIDE_NODE_END_UNDER_M under its own height, so its ribbon and the others' at the node never share
-            // a plane (at its own height, the Tremola's side roads at (-1 600, 8 503) drew 11 pairs that z-fight)
+            // It ends `ends`' metres under its own height, so its ribbon and the others' at the node never share a plane
+            // (at its own height, the Tremola's side roads at (-1 600, 8 503) drew 11 pairs that z-fight; a fixed
+            // 4 cm under it, it lay 2 cm off the roads held 2 cm under it, (-1 648, 8 381); sunk further under the
+            // node's other roads, a step more for each, it bared the land in the paving, world-meets' landIn)
             let sink = 0;
-            if (ends[from.away > 0 ? 1 : 0]) {
+            if (ends[from.away > 0 ? 1 : 0] !== false) {
                 const room = Math.abs(along[from.away > 0 ? out.length - 1 : 0] - along[e]) - WorldEnvironment.SIDE_NODE_RAMP_M;
                 length = Math.min(length, Math.max(room, WorldEnvironment.SIDE_ROW_MIN_M));
-                sink = WorldEnvironment.SIDE_NODE_END_UNDER_M;
+                sink = ends[from.away > 0 ? 1 : 0];
             }
             for (let i = e + from.away; i >= 0 && i < out.length && !out[i].held; i += from.away) {
                 const d = Math.abs(along[i] - along[e]);
@@ -3308,7 +3313,7 @@ class WorldEnvironment {
             return;
         }
         const stubEdges = this.graph.sideStubs();
-        const rideEnds = this.rideEnds(), junction = node => this.graph.nodes.degree[node] >= 3 && !rideEnds.has(node);
+        const rideEnds = this.rideEnds(), junction = node => (this.graph.nodes.degree[node] >= 3 && !rideEnds.has(node) ? WorldEnvironment.SIDE_NODE_END_UNDER_M : false);
         // The rows of every road here, a road at a time (read before the chunk's old roads are let go: a chunk built
         // again stays drawn until its new roads are ready)
         const plans = [];

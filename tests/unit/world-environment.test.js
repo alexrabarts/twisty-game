@@ -313,11 +313,12 @@ describe('a side road at a junction stays under the ride', () => {
     test('a ramp toward a node of three roads or more is done SIDE_NODE_RAMP_M short of it', () => {
         // 20 m of road, 1 m over the ride's height at the junction, ending at a node where two other roads start
         const piece = Array.from({ length: 11 }, (_, i) => ({ x: i * 2, y: 21, z: 200, heading: Math.PI / 2, width: 6, bits: 0 }));
-        const open = env.holdSide(piece), node = env.holdSide(piece, [], [], [false, true]);
+        const sink = WorldEnvironment.SIDE_NODE_END_UNDER_M + 0.03;
+        const open = env.holdSide(piece), node = env.holdSide(piece, [], [], [false, sink]);
         expect(open[open.length - 1].y).toBeLessThan(21 - 0.01);
         const end = node[node.length - 1].x - WorldEnvironment.SIDE_NODE_RAMP_M;
-        // (just under its own height there, so the roads at the node never share a plane)
-        const under = 21 - WorldEnvironment.SIDE_NODE_END_UNDER_M;
+        // (the given metres under its own height there, so the roads at the node never share a plane)
+        const under = 21 - sink;
         for (const row of node.filter(r => r.x >= end)) expect([row.x, +row.y.toFixed(6)]).toEqual([row.x, under]);
         expect(node.some(r => r.x < end && r.y < under - 0.01)).toBe(true);
     });
