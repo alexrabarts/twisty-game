@@ -474,8 +474,9 @@ describe('mood and road position', () => {
         const report = { pairs: pairs.length, apart, swaps, alone: alone.length, onLine };
         if (!(pairs.length > 600 && apart > 0.8 && swaps >= 2 && alone.length > 600 && onLine < 0.5)) throw new Error(`no stagger: ${JSON.stringify(report)}`);
         // Within its lane's room: never further out than outM, never further in than inM
-        expect(Math.min(...drifts)).toBeGreaterThanOrEqual(-R.outM - 0.01);
-        expect(Math.max(...drifts)).toBeLessThanOrEqual(R.inM + 0.01);
+        // (a loop, not a spread: a ride of real bikes holds more samples than the call stack takes as arguments)
+        expect(drifts.reduce((a, b) => Math.min(a, b), Infinity)).toBeGreaterThanOrEqual(-R.outM - 0.01);
+        expect(drifts.reduce((a, b) => Math.max(a, b), -Infinity)).toBeLessThanOrEqual(R.inM + 0.01);
     });
 });
 

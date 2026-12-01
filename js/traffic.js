@@ -1323,7 +1323,11 @@ function laneSpeed(route, vehicle, speed, want, drive, dt) {
         vehicle.laneMoving = true;
         return Math.min(speed, target);
     }
-    return Math.max(speed - drive.brake * dt, Math.min(speed + drive.accel * dt, target));
+    const next = Math.max(speed - drive.brake * dt, Math.min(speed + drive.accel * dt, target));
+    // (whether it reached the speed it heads for this step: its change is then the last of the way there, not a rate;
+    // a rider's real bike reads it, AIMotorcycle.stepBody)
+    vehicle.laneReached = next === target;
+    return next;
 }
 
 // The metres of its lane line a world vehicle moves this frame: its speed's, but never past the place it must stand
@@ -3655,6 +3659,9 @@ class AIMotorcycle {
             // The seconds of the rules' change of speed the body is asked for ahead (LanePilot's throttle and brake
             // are a share of the speed asked for past the bike's own)
             leadS: 1,
+            // The seconds over which the change of a step that reached the speed the rules head for is eased before
+            // the body is asked for it
+            rateS: 0.3,
             // A body further than this from its plan is put back on it (m)
             snapM: 6,
             // In a stopping place the model goes from the road's ground to the place's over this either side of the
@@ -3742,7 +3749,15 @@ class AIMotorcycle {
         // The rules changed the speed by a step's worth of their acceleration or braking: the body is asked for
         // `leadS` of that change, so it gathers speed and brakes as hard as the rules do
         const change = this.currentSpeed - (Number.isFinite(this.speedWas) ? this.speedWas : this.currentSpeed);
-        order.speed = stands ? 0 : Math.max(0, this.currentSpeed + change * rule.leadS / Math.max(1e-6, deltaTime));
+        // (a step that reached the speed the rules head for is eased over rateS: its change is the last of the way
+        // there, not a rate, and asked for as one it put the order metres a second either side of the body's speed each
+        // step, so the throttle shut and opened twice a second. A change at the rules' own acceleration or braking is
+        // their rate, asked for at once)
+        const rate = change / Math.max(1e-6, deltaTime);
+        if (!this.laneReached || !Number.isFinite(this.bodyRate)) this.reachedRate = 0;
+        else this.reachedRate += (rate - this.reachedRate) * Math.min(1, deltaTime / rule.rateS);
+        this.bodyRate = this.laneReached ? this.reachedRate : rate;
+        order.speed = stands ? 0 : Math.max(0, this.currentSpeed + this.bodyRate * rule.leadS);
         pilot.drive(body, order, plan.out);
         const before = body.speed;
         body.update(deltaTime, plan.out.steer, plan.out.throttle, plan.out.brake, 0);
@@ -3794,6 +3809,7 @@ class AIMotorcycle {
         this.pilot = new LanePilot(LanePilot.lane(this.environment.route, this.direction));
         this.pilot.reset(u * this.direction);
         this.bodyDirection = this.direction;
+        this.bodyRate = NaN;
         this.bodyResets++;
     }
 
