@@ -320,6 +320,34 @@ vec3 worldHaze(vec3 c, vec3 p) {
         return material;
     }
 
+    // How a building's walls take the sky (.agent/system/graphics.md, "A house's shaded side"). The land, the rock and
+    // the trees are lit by the sky through the hemisphere and the ambient light alone; a model's standard material took
+    // the sky's environment map at its full strength on top, so the sky lit a building about twice: the map gave 65 to
+    // 85% of a wall's light, and the wall away from the sun was drawn at 66% of itself in the sun (the median, encoded
+    // luma; 45% linear) where the owner's photos give about 51% (24% linear). `sky` is the environment map's share on a
+    // building, `lift` the colour that gives the wall in the sun its tone back, in the shader so the colours a far level
+    // reads stay the model's own (tools/house-light-look.js measures them). At 0.3 and 1.6 the median was 55% by day,
+    // but under a dawn sun dark timber and stone fell to a quarter of their sunlit tone, and the critics read it as black
+    static get BUILDING() { return { sky: 0.45, lift: 1.45 }; }
+
+    // Lights a standard material as a building's (BUILDING), in place: glass keeps the sky in its reflections
+    static building(material) {
+        if (!material || !material.isMeshStandardMaterial || material.name === 'glass' || material.userData.building) return material;
+        const { sky, lift } = LandShade.BUILDING;
+        material.userData.building = true;
+        material.envMapIntensity = sky;
+        const before = material.onBeforeCompile;
+        const key = `${material.customProgramCacheKey()}|building`;
+        material.onBeforeCompile = (shader, renderer) => {
+            if (before) before.call(material, shader, renderer);
+            if (!shader.fragmentShader.includes('#include <color_fragment>')) throw new Error('LandShade.building: no colour chunk to lift');
+            shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= ${lift.toFixed(4)};`);
+        };
+        material.customProgramCacheKey = () => key;
+        material.needsUpdate = true;
+        return material;
+    }
+
     // Every material under a group takes the haze (LandShade.haze); cheap once all have it
     static hazeTree(group) {
         group.traverse(o => {
@@ -330,19 +358,26 @@ vec3 worldHaze(vec3 c, vec3 p) {
     }
 
     // A world copy of a model's parts ([{geometry, material}]) whose materials take the haze: a model's own materials
-    // are shared with the legs (SceneAssets.loadModel caches each file), which never take it. One copy per material
-    static adopt(parts) {
-        const copies = LandShade.copies || (LandShade.copies = new Map());
+    // are shared with the legs (SceneAssets.loadModel caches each file), which never take it. One copy per material.
+    // `building`: the copies are lit as a building's (LandShade.building)
+    static adopt(parts, { building = false } = {}) {
+        const all = LandShade.copies || (LandShade.copies = new Map());
+        const kind = building ? 'building' : 'plain';
+        if (!all.has(kind)) all.set(kind, new Map());
+        const copies = all.get(kind);
         return parts.map(part => {
             if (!part.material || Array.isArray(part.material)) return part;
-            if (!copies.has(part.material)) copies.set(part.material, LandShade.haze(part.material.clone()));
+            if (!copies.has(part.material)) {
+                const copy = LandShade.haze(part.material.clone());
+                copies.set(part.material, building ? LandShade.building(copy) : copy);
+            }
             return { ...part, material: copies.get(part.material) };
         });
     }
 
     // A world copy of a loaded model ({meshes: name -> parts, ...}) for the haze (LandShade.adopt)
-    static adoptModel(model) {
-        return { ...model, meshes: new Map([...model.meshes].map(([name, parts]) => [name, LandShade.adopt(parts)])) };
+    static adoptModel(model, options = {}) {
+        return { ...model, meshes: new Map([...model.meshes].map(([name, parts]) => [name, LandShade.adopt(parts, options)])) };
     }
 
     // Stone drawn as instances (the kerb course under the marker stones: Scenery.kerbPart) is read at each instance's

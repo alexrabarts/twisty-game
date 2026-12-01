@@ -68,7 +68,7 @@ class WorldForts {
     static async load(env, loadModel, loadImage = null) {
         if (!(WorldForts.SITES[(env.config && env.config.id) || ''] || []).length) return null;
         try {
-            const model = typeof LandShade !== 'undefined' && LandShade.adoptModel ? LandShade.adoptModel(await loadModel(WorldForts.ASSET)) : await loadModel(WorldForts.ASSET);
+            const model = typeof LandShade !== 'undefined' && LandShade.adoptModel ? LandShade.adoptModel(await loadModel(WorldForts.ASSET), { building: true }) : await loadModel(WorldForts.ASSET);
             const forts = new WorldForts(env, model);
             forts.maps = await WorldForts.loadSurfaces(loadImage);
             return forts;

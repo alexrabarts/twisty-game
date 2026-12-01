@@ -148,6 +148,24 @@ Now every house within `BUILDING_REACH_M` (450 m) is drawn, `HOUSE_FAR_CAP` (400
 
 `world-pops --villages` rode the villages of every leg at 15 and 30 m/s: none of their houses (4 059 first drawings) was first drawn in view within 250 m, so the stream was not late at 30 m/s. Before, 123 were on the Gotthard leg, 102 on leg 2 and 299 on leg 3. The far boxes stand where their whole houses stand (the same matrix); a check reads each far house as a thing of its own from the mesh's `farHouses` (its placement and its far box), as world-clearance does.
 
+## A house's shaded side
+
+The owner saw the houses cast shadows, but their walls away from the sun were not drawn darker than the walls in it. The cause was the sky, counted twice. The land, the rock, the walls by the road and the trees are Lambert materials: the sky lights them through the hemisphere and the ambient light alone. The houses, their far level, their footings, the forts and the landmarks are standard materials, and a standard material also takes the sky's environment map (`Graphics.updateEnvironment`) at its full strength. With each light put out in turn, the map gave 65 to 85% of a wall's light in the sun and 85 to 95% of a wall's light away from it, the sun only 30 to 50% of the wall in it. The normals were not the cause: every face of every building model has its own normal (`tests/unit/house-normals.test.js`), and the far level is drawn flat.
+
+`LandShade.building` lights a building's materials: the environment map at `LandShade.BUILDING.sky` (0.45), and the colour times `lift` (1.45) in the shader, so the wall in the sun keeps its tone and a far level reads the model's own colours. Glass keeps the full map for its reflections. `LandShade.adopt(parts, { building: true })` gives it to the houses, sheds, forts and landmarks; `Scenery.farHouseMaterial` and `Scenery.footingMaterial` take it too. The huts drawn in code are Lambert and never took the map.
+
+`node tools/terrain-check.mjs world-look --world <stage> --gpu --script tools/house-light-look.js [--query houseLightAblate] --out <dir>` measures it. At the start and each town of the stage it looks square on at the wall of each near and far house that faces the sun most, once in the sun and once with the sun turned half round, so the same pixels face away from it. It fails on a house whose wall away from the sun is drawn over 75% of itself in the sun (encoded luma), and on a median over 60%. A wall the high day sun reaches at a third of its strength reads up to 74%. The owner's photos give about 51% (24% linear) for stone in the sun and in the shade of the same building.
+
+Measured with `tools/house-light-look.js`, ten houses on each stage (six near, four far), the wall away from the sun over itself in the sun, median encoded luma (linear in brackets):
+
+| Stage (time) | Before | After | Near after | Far after |
+|---|---|---|---|---|
+| Tremola, the start and Airolo (day) | 66% (45%) | 57% (33%) | 52 to 72% | 53 to 58% |
+| Airolo up to the lookout, the start and Airolo (dawn) | 59% (35%) | 49% (25%) | 39 to 56% | 46 to 50% |
+| Andermatt to Göschenen, the start and Andermatt (dawn) | 53% (29%) | 40% (17%) | 36 to 74% | 35 to 40% |
+
+The median luma of the wall in the sun is within 0.05 of before (0.34 to 0.35 on the Tremola, 0.38 to 0.42 at Airolo, 0.33 to 0.35 at Andermatt). A first round at `sky` 0.3 and `lift` 1.6 gave 55%, 46% and 35%, but the critics read dark timber and stone in shade under the dawn sun as black (a quarter of their sunlit tone); this round keeps them brown. Roofs that face away from a dawn sun are near black before and after: the dawn light's own fill, not the buildings'.
+
 ## The effects on the ladder
 
 The effects (`js/effects.js`, rules in [rendering.md](rendering.md), "Effects") are not columns of the levels: each effect carries its own measured cost, and a level carries `effectMs`. `Game.applyEffects` puts in force, for each effect, the highest level up to the player's choice that costs no more than `effectMs` of the level in force (Auto only). So as the frame time steps the ladder down, the step to Rich gives up the effects over 0.7 ms (the high occlusion and the edge smoothing), the step to Full those over 0.4 ms (the shadow cascades and the low occlusion), and only the step from Full to High loses pixel ratio; there only the effects of 0.2 ms or less are left (land detail, reflections, grade, glare, speed blur).

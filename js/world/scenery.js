@@ -413,7 +413,7 @@ class Scenery {
                 trees.push({ kind: species.kind, name: species.name, node: species.node, share: species.share, high: species.high, parts: lods.mid, lods });
             }
             if (trees.length === before) for (const name of ['bush_round', 'bush_low']) if (bush.meshes.get(name)) trees.push({ kind: 'bush', name, parts: Vegetation.shape(bush.meshes.get(name), 'bush') });
-            const read = prefix => [...houses.meshes.keys()].filter(name => name.startsWith(prefix) && !name.includes(':')).sort().map(name => ({ name, parts: LandShade.adopt(houses.meshes.get(name)), wallBox: Scenery.wallBoxOf(houses.places, name) }));
+            const read = prefix => [...houses.meshes.keys()].filter(name => name.startsWith(prefix) && !name.includes(':')).sort().map(name => ({ name, parts: LandShade.adopt(houses.meshes.get(name), { building: true }), wallBox: Scenery.wallBoxOf(houses.places, name) }));
             const homes = read('house_');
             // The sheds: a mapped building too small for a house (a hay store, a garage) is one of them where it fits
             const sheds = read('shed_');
@@ -736,7 +736,7 @@ class Scenery {
         if (!Scenery.farHouseShade) {
             const material = new THREE.MeshStandardMaterial({ name: 'house-far', vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
             material.userData.fadeAttribute = true;
-            Scenery.farHouseShade = Scenery.fadeable(typeof LandShade !== 'undefined' ? LandShade.haze(material) : material);
+            Scenery.farHouseShade = Scenery.fadeable(typeof LandShade !== 'undefined' ? LandShade.building(LandShade.haze(material)) : material);
         }
         return Scenery.farHouseShade;
     }
@@ -759,7 +759,7 @@ class Scenery {
             material.color.setScalar(Scenery.SURFACE_LIFT * Scenery.FOOTING_TONE);
             material.normalScale.set(Scenery.SURFACE_BUMP, Scenery.SURFACE_BUMP);
             material.userData.fadeAttribute = true;
-            Scenery.footingStone = Scenery.fadeable(Scenery.atlasMaterial(LandShade.haze(material)));
+            Scenery.footingStone = Scenery.fadeable(Scenery.atlasMaterial(LandShade.building(LandShade.haze(material))));
         }
         if (!Scenery.footingStone) {
             const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 });
@@ -3406,7 +3406,7 @@ if ( vFadeCut != 0.0 ) {
         for (const asset of [...new Set(list.map(l => l.asset))]) {
             try {
                 // A world copy of its materials, which take the haze (LandShade.adopt); the legs' copy never does
-                out.set(asset, LandShade.adoptModel(await loadModel(asset)));
+                out.set(asset, LandShade.adoptModel(await loadModel(asset), { building: true }));
             } catch (error) {
                 console.warn(`world landmark model ${asset} unavailable (${error.message}); left out`);
             }
