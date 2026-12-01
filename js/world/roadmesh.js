@@ -59,6 +59,12 @@ class RoadMesh {
     // An abutment stands under a side deck's end only where the land lies within this under the deck's underside: a
     // deck that goes on across a piece's end over a gully has none (sideStructures)
     static get ABUTMENT_M() { return 4; }
+    // ... and its sides start this far in from the deck's edge, at the foot of the parapet's inner face (PARAPET_W_M),
+    // and lean back this much in a metre down, out of the plane of the slab's face (StructureBuild.BEAM_IN_M)
+    static get ABUTMENT_IN_M() { return RoadMesh.PARAPET_W_M; }
+    static get ABUTMENT_BATTER() { return 0.1; }
+    // ... and its foot stands this far into the land: at 0.2 m it stood a hand under the feet of the works beside it
+    static get ABUTMENT_SINK_M() { return 0.5; }
     // Metres the apron lies under the ribbon (under the verge and at the verge's edge), so the ribbon draws over it
     static get APRON_UNDER_M() { return 0.06; }
     // The longest an apron strip runs along the edge (a far ribbon's rows are up to 16 m apart)
@@ -3054,32 +3060,41 @@ class RoadMesh {
             // Faces from the edges down, sharing each row's edge points with the segments either side: one swept deck
             StructureBuild.deck(out, a.l, b.l, a.r, b.r, segStyle[k], D, colors.deck);
             // An abutment under a deck's end row that is not raised (the row the deck reaches onto: `decked`): its
-            // sides and its front from the deck's underside down to the land, over the deck's first or last segment.
-            // With the deck's sides alone, the road's edge stood 1.6 m open over the land in a mouth, leg 8's j175
-            for (const [end, other, first] of [[k, k + 1, !(decked[k - 1] && k > 0)], [k + 1, k, !(decked[k + 2] && k + 2 < sides.length)]]) {
+            // sides from the road down to the land, over the deck's first or last segment. With the
+            // deck's sides alone, the road's edge stood 1.6 m open over the land in a mouth, leg 8's j175
+            const ends = [];
+            for (const [end, first] of [[k, !(decked[k - 1] && k > 0)], [k + 1, !(decked[k + 2] && k + 2 < sides.length)]]) {
                 // (or the piece's own first or last row, raised or not: a deck that starts at a piece's first row goes
                 // on from the road before it, a stub, and stood open under its first segment there)
                 const pieceEnd = end === 0 || end === sides.length - 1;
-                if (!first || (raised[end] && !pieceEnd) || (sides[end].bits & 5)) continue;
-                const e = sides[end], o = sides[other];
-                const foot = p => { const g = groundAt ? groundAt(p[0], p[2]) : null; return Number.isFinite(g) && g > p[1] - D - RoadMesh.ABUTMENT_M ? g - 0.2 : null; };
-                // (from just under the road, 0.1 m in behind the deck's side so the two never share a plane: one face
-                // from the road down to the land, as an abutment is)
-                const face = (pa0, pb0, outward) => {
-                    const pa = [pa0[0] - outward[0] * 0.1, pa0[1], pa0[2] - outward[1] * 0.1], pb = [pb0[0] - outward[0] * 0.1, pb0[1], pb0[2] - outward[1] * 0.1];
-                    const ta = [pa[0], pa[1] - 0.05, pa[2]], tb = [pb[0], pb[1] - 0.05, pb[2]], fa = foot(pa), fb = foot(pb);
+                if (first && !(raised[end] && !pieceEnd) && !(sides[end].bits & 5)) ends.push(end);
+            }
+            if (ends.length) {
+                const foot = p => { const g = groundAt ? groundAt(p[0], p[2]) : null; return Number.isFinite(g) && g > p[1] - D - RoadMesh.ABUTMENT_M ? g - RoadMesh.ABUTMENT_SINK_M : null; };
+                // Each face runs from the road down to the land. A side starts at the foot of the parapet's inner face,
+                // ABUTMENT_IN_M in from the deck's edge, and leans back ABUTMENT_BATTER as it goes down: every corner of
+                // it on or a hand clear of the deck's and the parapet's, and out of the plane of the slab's face
+                // (BEAM_IN_M). In the fascia's plane it shared it; upright 0.1 m in or 0.27 m in, its corners stood a
+                // hand from the deck's or the parapet's (1 300 and 330 seams on the Tremola); hung from the fascia's
+                // foot it left the edge open over the beam's depth. There is no front: the end row's own edge works
+                // stand there, and a front's corners stood a hand over or under theirs (150 seams). `inset` metres in
+                // from pa and pb toward the road's middle (`inward`), `outward` the way it looks
+                const face = (pa0, pb0, inset, lean, inward, outward) => {
+                    const pa = [pa0[0] + inward[0] * inset, pa0[1], pa0[2] + inward[1] * inset], pb = [pb0[0] + inward[0] * inset, pb0[1], pb0[2] + inward[1] * inset];
+                    const ta = pa, tb = pb, fa = foot(pa), fb = foot(pb);
                     if (fa === null || fb === null || (fa > ta[1] - 0.05 && fb > tb[1] - 0.05)) return;
-                    const ba = [pa[0], Math.min(fa, ta[1]), pa[2]], bb = [pb[0], Math.min(fb, tb[1]), pb[2]];
+                    const low = (t, f) => { const y = Math.min(f, t[1]), m = (t[1] - y) * lean; return [t[0] + inward[0] * m, y, t[2] + inward[1] * m]; };
+                    const ba = low(ta, fa), bb = low(tb, fb);
                     // (wound to face `outward`: the quad ta, tb, bb, ba faces (uz, -ux) for u = tb - ta)
                     const ux = tb[0] - ta[0], uz = tb[2] - ta[2];
                     if (uz * outward[0] - ux * outward[1] >= 0) RoadMesh.quad(out, ta, tb, bb, ba, colors.concrete);
                     else RoadMesh.quad(out, tb, ta, ba, bb, colors.concrete);
                 };
-                const ax = o.l[0] - e.l[0], az = o.l[2] - e.l[2], al = Math.hypot(ax, az) || 1;
-                const acr = [e.r[0] - e.l[0], e.r[2] - e.l[2]], cl = Math.hypot(acr[0], acr[1]) || 1;
-                face(e.l, o.l, [-acr[0] / cl, -acr[1] / cl]);
-                face(e.r, o.r, [acr[0] / cl, acr[1] / cl]);
-                face(e.l, e.r, [-ax / al, -az / al]);
+                const acr = [a.r[0] - a.l[0], a.r[2] - a.l[2]], cl = Math.hypot(acr[0], acr[1]) || 1;
+                const toR = [acr[0] / cl, acr[1] / cl], toL = [-toR[0], -toR[1]], inset = RoadMesh.ABUTMENT_IN_M;
+                // (the sides once a segment, also where the deck is one segment long and both its rows are ends)
+                face(a.l, b.l, inset, RoadMesh.ABUTMENT_BATTER, toR, toL);
+                face(a.r, b.r, inset, RoadMesh.ABUTMENT_BATTER, toL, toR);
             }
             const across = [a.r[0] - a.l[0], a.r[2] - a.l[2]];
             const len = Math.hypot(across[0], across[1]) || 1;
