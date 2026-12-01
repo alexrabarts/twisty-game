@@ -818,7 +818,7 @@ vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
     float wA = clamp(1.0 - t.y * 2.0, 0.0, 1.0), wG = clamp(t.y * 2.0 - 1.0, 0.0, 1.0), wS = 1.0 - wA - wG;
     float f1 = landNoise(p * 0.7), f2 = landNoise(p * 0.15 + 3.1), f3 = landNoise(p * 0.04 + 7.7), f4 = landNoise(p * 0.025 + 1.3);
     float fields = 0.66 + 0.24 * f1 + 0.26 * f2 + 0.36 * f3;
-    vec3 cast = vec3(1.0 + 0.05 * (f4 - 0.5), 1.0, 1.0 - 0.06 * (f4 - 0.5));
+    vec3 townTint = vec3(1.0 + 0.05 * (f4 - 0.5), 1.0, 1.0 - 0.06 * (f4 - 0.5));
     // Setts in segmental arcs across the street (rows bowed over 1.6 m)
     float bow = fract(q.x / 1.6) - 0.5;
     vec2 sq = vec2(q.x, q.y + 1.0 * bow * bow);
@@ -833,7 +833,7 @@ vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
     // Gravel: its stones at two scales, and its fines darker where it is worn
     float gravM = texture2D(tTownPattern, p / ${f(TownGround.PATTERN_M)}).b * 2.0 / ${M[2]} * mix(1.0, texture2D(tTownPattern, r * 0.7).b * 2.0 / ${M[2]}, 0.5);
     vec3 gravel = ${lin(C.gravel)} * gravM * (0.9 + 0.2 * f1);
-    return (setts * wS + asphalt * wA + gravel * wG) * fields * cast;
+    return (setts * wS + asphalt * wA + gravel * wG) * fields * townTint;
 }`;
     }
 
