@@ -315,7 +315,7 @@ const KNOWN = {
     // worlds/haslital (legs 6 to 8, 2026-11-27): each kind over the Tremola's limits, as an exact count
     'gadmen-innertkirchen': { setback: 656, ends: 1, flaps: 3, proud: 1, thin: 1, low: 1 },
     'innertkirchen-guttannen': { bare: 4 },
-    'guttannen-grimsel': { flaps: 3, low: 3 },
+    'guttannen-grimsel': { flaps: 2, low: 1 },
     // worlds/furka (legs 9 and 10, 2026-11-30): each kind over the Tremola's limits, as an exact count
     // (and a wall end that hangs 0.91 m at s 16 968, by the Furka pass's car park, since the builders' commits of
     // 2026-12-01: both legs read it)

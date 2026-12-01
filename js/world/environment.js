@@ -2612,9 +2612,9 @@ class WorldEnvironment {
         // road's ramp down Räterichsboden's east wing, keeps its wall, else its ends hung over the pit)
         const onCrest = (x, y, z, ox, oz) => {
             if (this.dams === null || !this.dams.dams.length) return false;
-            // (at the road's edge or half a metre out: a row cut short at the ride's verge leaves the point out off the
+            // (at the road's edge, half a metre out or up to 2 m in: a row cut short at the ride's verge leaves the point out off the
             // dam, and a piece of wall stood there between two on the crest, its ends hung over the pit)
-            for (const d of [0.5, 0]) {
+            for (const d of [0.5, 0, -1, -2]) {
                 const top = this.dams.heightAt(x + ox * d, z + oz * d);
                 if (top !== null && y - top <= WorldEnvironment.CREST_CARRY_M) return true;
             }

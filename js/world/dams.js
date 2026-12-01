@@ -569,7 +569,10 @@ class WorldDams {
                     // (a road near the crest's height is the crest road, on the dam, not on the bank it floods: read before the
                     // side roads were, Räterichsboden's crest road was not seen; once seen, its verge over the upstream face
                     // kept a bank between the lake and 12 rows, and the land in front of the face stood over its foot)
-                    if (tile.zones[node] === water || this.nearRoad(x, z, null, dam.crest - WorldDams.ON_CREST_M)) continue;
+                    // (by a dam's end a road off the dam still stands on the bank: Spitallamm's road past its end hung its verge over
+                    // the land made lake)
+                    const end = best.k <= 1 || best.k + 3 >= rows.length;
+                    if (tile.zones[node] === water || this.nearRoad(x, z, null, dam.crest - WorldDams.ON_CREST_M) || (end && this.nearRoad(x, z, this.dams))) continue;
                     // (lowered only, never raised: a node more than a step under the lake stays land, as it was)
                     const h = tile.heights[node];
                     if (t <= Math.min(WorldDams.FLOOD_IN_M, L - ring) && h >= dam.level - WorldDams.LAKE_STEP_M && this.ringHeld(dam, x, z)) {
