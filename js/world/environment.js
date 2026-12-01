@@ -94,6 +94,8 @@ class WorldEnvironment {
     static get CLEFT_STEP_M() { return 3; }
     // The paving lies this far under the roads' surfaces: under the deepest side ribbon in the band (sideHold)
     static get SIDE_GORE_UNDER_M() { return 0.13; }
+    // A road within this of a dam's top under it stands on the dam: no wall of its own there (edge foot, onCrest)
+    static get CREST_CARRY_M() { return 1.5; }
     // A side road within this of the ride's height under the ride's verge keeps the ground the ride lays there under it
     // (edgeFoot `sideUnder`)
     static get SIDE_UNDER_NEAR_M() { return 0.5; }
@@ -2606,8 +2608,19 @@ class WorldEnvironment {
         };
         // (no road's wall on a dam's crest: the dam's face and railing stand there, and a crest road's wall at the face's
         // top cut the land in front of it up to its foot, a bank of land over Räterichsboden's downstream face)
-        const onCrest = (x, z, ox, oz) => this.dams !== null && this.dams.dams.length > 0 && this.dams.heightAt(x + ox * 0.5, z + oz * 0.5) !== null;
-        foot.wall = (x, y, z, ox, oz, forced = false, on = false) => onCrest(x, z, ox, oz) ? null : wall(x, y, z, ox, oz, on) || (forced && !(aprons && atMouth(x, y, z, ox, oz)) ? { y: wallFoot(x, z, ox, oz, y, landLow(x + ox * 0.1, z + oz * 0.1)) } : null);
+        // (only where the dam's top carries the road: a wall whose road stands well over the dam beside it, the crest
+        // road's ramp down Räterichsboden's east wing, keeps its wall, else its ends hung over the pit)
+        const onCrest = (x, y, z, ox, oz) => {
+            if (this.dams === null || !this.dams.dams.length) return false;
+            // (at the road's edge or half a metre out: a row cut short at the ride's verge leaves the point out off the
+            // dam, and a piece of wall stood there between two on the crest, its ends hung over the pit)
+            for (const d of [0.5, 0]) {
+                const top = this.dams.heightAt(x + ox * d, z + oz * d);
+                if (top !== null && y - top <= WorldEnvironment.CREST_CARRY_M) return true;
+            }
+            return false;
+        };
+        foot.wall = (x, y, z, ox, oz, forced = false, on = false) => onCrest(x, y, z, ox, oz) ? null : wall(x, y, z, ox, oz, on) || (forced && !(aprons && atMouth(x, y, z, ox, oz)) ? { y: wallFoot(x, z, ox, oz, y, landLow(x + ox * 0.1, z + oz * 0.1)) } : null);
         return foot;
     }
 
