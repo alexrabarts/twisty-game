@@ -1017,8 +1017,9 @@ if (roadVerge > 0.0) {
     roadAlpha *= 1.0 - roadMouth * roadVerge;
     // (a way has no rim of pale gravel: its edge is darker grit and grass that thins out into the land within
     // a third of a metre, which shows through)
-    roadAlbedo = mix(roadAlbedo, mix(roadGravel * 0.55, roadGrass * (0.6 + 0.4 * tuft), 0.6), roadWay * roadVerge);
-    roadAlpha = mix(roadAlpha, 1.0 - smoothstep(-0.1, 0.3, roadOut + (tuft - 0.5) * 0.3), roadWay);
+    // (in the grit's warm tone, not the road's cool gravel: that drew a blue-grey skirt over the turf)
+    roadAlbedo = mix(roadAlbedo, mix(roadGravel * vec3(0.9, 0.78, 0.6) * 0.6, roadGrass * (0.6 + 0.4 * tuft), 0.75), roadWay * roadVerge);
+    roadAlpha = mix(roadAlpha, 1.0 - smoothstep(-0.15, 0.2, roadOut + (tuft - 0.5) * 0.3), roadWay);
 }
 // (a way's gravel is the dull grey-brown of a farm track, and far off takes the land's tone more, so it is not a
 // bright line across a slope)
