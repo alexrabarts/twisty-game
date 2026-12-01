@@ -2809,8 +2809,10 @@ class Vehicle {
 
         // Wall collision already checked at the beginning of update()
 
-        // A world's roadworks: the ramps and heaps ridden, the things knocked or hit, a red light run (Roadworks.ride)
-        if (this.worldPhysics && this.environment && this.environment.roadworks) this.environment.roadworks.ride(this, deltaTime);
+        // A world's roadworks: the ramps and heaps ridden, the things knocked or hit, a red light run (Roadworks.ride).
+        // The player's alone: a rider of the group's bike ({ crew: true }, AIMotorcycle.stepBody) read as the player
+        // was one of the queue at a site, and held the riders behind it at its place for good
+        if (this.worldPhysics && this.environment && this.environment.roadworks && !this.options.crew) this.environment.roadworks.ride(this, deltaTime);
 
         // Update 3D model
         this.updateMesh();

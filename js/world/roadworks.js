@@ -609,9 +609,11 @@ class Roadworks {
 
     // The metres a vehicle at s going in `direction` (front `half` metres ahead of s), at `speed` and able to brake at
     // `brake`, may still move before it must stand at a stop line: Infinity when no light holds it. A vehicle past its
-    // stop line is never held; one that was too near to stop when its light left green (committed) goes on through.
+    // stop line is never held; one that was too near to stop when its light left green, or that cannot stop at the line
+    // at `brake` while its light is amber (committed), goes on through. The site that holds it is vehicle.roadworksHold
     stopDistance(vehicle, s, direction, half, speed, brake) {
         let best = Infinity;
+        vehicle.roadworksHold = null;
         for (const site of this.closed) {
             const line = direction > 0 ? site.stopIn : site.stopOut;
             const d = (line - (s + direction * half)) * direction;
@@ -626,7 +628,11 @@ class Roadworks {
                 if (speed >= Roadworks.COMMIT_SPEED_MS && d <= stopping + 0.5) vehicle.roadworksCommit = site.id;
                 continue;
             }
+            // (a real bike cannot stop in an instant: one that cannot stop at the line by its braking goes through on
+            // amber, as a rider does; the far light stays red until its lane is clear)
+            if (state === 'amber' && vehicle.roadworksCommit !== site.id && speed >= Roadworks.COMMIT_SPEED_MS && d <= stopping) vehicle.roadworksCommit = site.id;
             if (vehicle.roadworksCommit === site.id) continue;
+            if (Math.max(0, d) < best) vehicle.roadworksHold = site.id;
             best = Math.min(best, Math.max(0, d));
         }
         return best;

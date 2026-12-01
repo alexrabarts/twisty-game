@@ -15,16 +15,15 @@ import { TOUR_STAGES, stagesFor } from '../helpers/world-stages.js';
 const game = loadGame(undefined, []);
 const { THREE, Traffic, WorldEnvironment, CHARACTERS } = game;
 const STAGES = stagesFor(['tremola', TOUR_STAGES[0]]);
-// (the riders as real bikes are switched on here: Traffic.realRiders is off in the game until the roadworks stop holds)
+// (the riders as real bikes are switched on here: Traffic.realRiders is off in the game until the group's pace holds)
 Traffic.realRiders = true;
 const SECONDS = Number(process.env.POSE_SECONDS || 420);
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-// What fails today, by stage; it may only shrink. airolo-lookout (2026-12-01): a rider moving into a stopping place at
-// 16 m/s ran onto the grass and fell (put back on its plan: "Too fast on the grass", s 4 696), and 4 steps of a rider
-// at s 6 151 to 6 158 roll by up to 0.47 rad, 1.08 m off its plan's line
-const KNOWN = { 'airolo-lookout': { jumps: 4, offMostM: 1.09, resets: 1 } };
+// What fails today, by stage; it may only shrink. Empty since 2026-12-01: on airolo-lookout a rider moved into a
+// stopping place at 16 m/s, ran onto the grass and fell, and 4 steps rolled by up to 0.47 rad (CrewGroup.entry)
+const KNOWN = {};
 
 async function ride(id) {
     const { fetchFn } = diskFetch();

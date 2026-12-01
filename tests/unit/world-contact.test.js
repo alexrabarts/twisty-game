@@ -254,7 +254,15 @@ describe('the player and one rider', () => {
         const traffic = crewOf([STRAIGHT_S]);
         const bike = traffic.motorcycles[0];
         const before = bike.currentSpeed;
-        const v = playerAt(0, 0, 0, before + 8);
+        // The player comes up 8 m/s faster than the rider is going where it reaches it: the rider is still gathering
+        // speed (its pace alone, above), so 8 m/s over its speed here would close at less where they meet
+        let quick = before + 8;
+        for (let k = 0; k < 4; k++) {
+            let f = 0;
+            while (f < pace.length - 1 && sOf(bike) - 25 + quick * (f + 1) * DT < pace[f].s - 2) f++;
+            quick = pace[f].speed + 8;
+        }
+        const v = playerAt(0, 0, 0, quick);
         let s = sOf(bike) - 25, hit = null;
         for (let f = 0; f < 60 * 6 && !hit; f++) {
             s += v.speed * DT;
@@ -269,7 +277,7 @@ describe('the player and one rider', () => {
         // The bike slides on up the road, slower than it came
         const slide = v.velocity.x * Math.sin(v.yawAngle) + v.velocity.z * Math.cos(v.yawAngle);
         expect(slide).toBeGreaterThan(0);
-        expect(slide).toBeLessThan(before + 8);
+        expect(slide).toBeLessThan(quick);
         expect(v.velocity.y).toBe(0);
 
         const from = sOf(bike);
@@ -279,7 +287,7 @@ describe('the player and one rider', () => {
                 const result = traffic.update(DT, v.position, null, v);
                 t += DT;
                 least = Math.min(least, bike.currentSpeed);
-                shake = Math.max(shake, Math.abs(bike.bikeGroup.rotation.z - bike.leanAngle));
+                shake = Math.max(shake, Math.abs(bike.bikeGroup.rotation.z - bike.leanAngle - (bike.groundRoll || 0)));
                 if (each) each(result);
             }
         };
@@ -299,7 +307,7 @@ describe('the player and one rider', () => {
         expect(sOf(bike)).toBeLessThan(pace[pace.length - 1].s);
         expect(bike.currentSpeed).toBeGreaterThan(paceAt(sOf(bike)) * 0.9);
         expect(sOf(bike) - from).toBeGreaterThan(40);
-        expect(Math.abs(bike.bikeGroup.rotation.z - bike.leanAngle)).toBe(0);
+        expect(Math.abs(bike.bikeGroup.rotation.z - bike.leanAngle - (bike.groundRoll || 0))).toBe(0);
         expect(t).toBeGreaterThan(C.crash.ghostS);
         const later = playerAt(bike.bikeGroup.position.x, bike.bikeGroup.position.z, bike.bikeGroup.rotation.y, bike.currentSpeed, bike.bikeGroup.position.y);
         expect(traffic.update(DT, later.position, null, later).rider).toMatchObject({ kind: 'bump' });
