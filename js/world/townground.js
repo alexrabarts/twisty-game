@@ -34,6 +34,14 @@ class TownGround {
             blend: 0.02,
             coreRoadM: 8,
             coreYardM: 4,
+            // A core's open plot is paved where it is under plotM from a wall, unless it lies behind the last row of
+            // houses: no wall within rowM of the point backM further from the road (and no road within backRoadM)
+            plotM: 7,
+            backM: 8,
+            rowM: 6,
+            backRoadM: 40,
+            // The density either side of the core's threshold over which setts give way to asphalt
+            settBlend: 0.03,
             streetRoadM: 10,
             streetYardM: 4,
             edgeYardM: 3,
@@ -67,7 +75,10 @@ class TownGround {
             setts: [0.33, 0.32, 0.30],
             joint: [0.18, 0.18, 0.17],
             asphalt: [0.34, 0.33, 0.31],
-            gravel: [0.36, 0.35, 0.33],
+            // (a yard's gravel warm, as the photos' crushed limestone and its dust are: a grey read as a puddle)
+            gravel: [0.39, 0.355, 0.30],
+            // (the slab band where setts meet asphalt and a town road's gutter: about 120 on the photos)
+            slab: [0.37, 0.36, 0.34],
             kerb: [0.50, 0.50, 0.49],
             walk: [0.36, 0.36, 0.36]
         };
@@ -235,16 +246,18 @@ class TownGround {
     }
 
     // Metres from (x, z) out past the nearest road's carriageway edge (the ride, a side road in residence), at most
-    // `most`, and the road's heading there in out.heading
+    // `most`, the road's heading there in out.heading and the way from the road to the point in out.awayX, awayZ
+    // (0, 0 where no road is within `most`)
     roadDistance(x, z, most, out = null) {
         const R = TownGround.RULE, cells = Math.ceil(most / R.hashM), points = this.route.points;
         const cx = Math.floor(x / R.hashM), cz = Math.floor(z / R.hashM);
-        let best = most, heading = 0;
+        let best = most, heading = 0, ax = 0, az = 0;
         const segment = (x0, z0, x1, z1, w0, w1) => {
             const dx = x1 - x0, dz = z1 - z0, run = dx * dx + dz * dz;
             const t = run === 0 ? 0 : Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / run));
-            const d = Math.hypot(x0 + dx * t - x, z0 + dz * t - z) - (w0 + (w1 - w0) * t) / 2;
-            if (d < best) { best = d; heading = Math.atan2(dx, dz); }
+            const ex = x - x0 - dx * t, ez = z - z0 - dz * t, centre = Math.hypot(ex, ez);
+            const d = centre - (w0 + (w1 - w0) * t) / 2;
+            if (d < best) { best = d; heading = Math.atan2(dx, dz); ax = centre > 1e-6 ? ex / centre : 0; az = centre > 1e-6 ? ez / centre : 0; }
         };
         for (let a = -cells; a <= cells; a++) {
             for (let b = -cells; b <= cells; b++) {
@@ -274,7 +287,7 @@ class TownGround {
                 }
             }
         }
-        if (out) out.heading = heading;
+        if (out) { out.heading = heading; out.awayX = ax; out.awayZ = az; }
         return best;
     }
 
@@ -283,6 +296,7 @@ class TownGround {
     surfaceAt(x, z, out = {}, oriented = false) {
         const R = TownGround.RULE, L = R.levels, K = TownGround.KIND, b = R.blend;
         out.share = 0;
+        out.sett = 0;
         out.kind = K.gravel;
         out.level = TownGround.LEVEL.none;
         out.heading = 0;
@@ -293,26 +307,38 @@ class TownGround {
         // (the edge of a village starts at its threshold: a lone house's yard is a farmstead's, by its own rule)
         const core = step(L.core - b, L.core + b, d), street = step(L.street - b, L.street + b, d), edge = d >= L.edge ? 1 : 0;
         out.level = d >= L.core ? TownGround.LEVEL.core : d >= L.street ? TownGround.LEVEL.street : d >= L.edge ? TownGround.LEVEL.edge : TownGround.LEVEL.none;
-        // (a core is paved wall to wall along its streets and between its houses, but an open plot more than coreYardM
-        // from every wall and coreRoadM from every road is a garden: the land. The critics read the paving running on
-        // past the last houses and over the courtyards as a car park)
+        // (a core is paved wall to wall along its streets and between its houses. An open plot is a garden, the land,
+        // only where it is large (plotM or more from every wall) or behind the last row of houses, away from the
+        // street: the critics read paving over the courtyards as a car park, and grass in every gap between houses
+        // as a patchy core)
         let share = core, kind = K.setts, road = null;
+        out.sett = 1;
         if (share > 0) {
             const house = this.houseDistance(x, z);
             if (house > R.coreYardM - 0.5) {
                 road = this.roadDistance(x, z, R.coreRoadM + 2, out);
-                share *= Math.max(ramp(R.coreYardM - house), ramp(R.coreRoadM - road));
+                let fill = 0;
+                if (road > R.coreRoadM - 0.5 && house < R.plotM + 0.5) {
+                    const far = this.roadDistance(x, z, R.backRoadM, this.away || (this.away = {}));
+                    if (far < R.backRoadM) {
+                        const behind = this.houseDistance(x + this.away.awayX * R.backM, z + this.away.awayZ * R.backM);
+                        fill = Math.min(ramp(R.plotM - house), ramp(R.rowM - behind));
+                    }
+                }
+                share *= Math.max(ramp(R.coreYardM - house), ramp(R.coreRoadM - road), fill);
             }
         }
         if (share < 1 && street > 0) {
             road = this.roadDistance(x, z, R.streetRoadM + 2, out);
             const house = this.houseDistance(x, z);
             const v = street * Math.max(ramp(R.streetRoadM - road), ramp(R.streetYardM - house));
-            if (v > share) { share = v; if (core < 0.5) kind = K.asphalt; }
+            // (setts give way to asphalt over settBlend of density, not at a line: the shader lays a band of slabs
+            // where the two meet)
+            if (v > share) { share = v; out.sett = step(L.core - R.settBlend, L.core + R.settBlend, d); if (out.sett < 0.5) kind = K.asphalt; }
         }
         if (share < 1 && edge > 0) {
             const v = edge * ramp(R.edgeYardM - this.houseDistance(x, z));
-            if (v > share) { share = v; kind = K.gravel; }
+            if (v > share) { share = v; kind = K.gravel; out.sett = 0; }
         }
         if (share < 1 && out.level === TownGround.LEVEL.none) {
             const house = this.houseDistance(x, z, true);
@@ -321,6 +347,7 @@ class TownGround {
                 if (v > share && this.roadDistance(x, z, R.farmRoadM) < R.farmRoadM) {
                     share = v;
                     kind = K.gravel;
+                    out.sett = 0;
                     if (house <= R.farmYardM && out.level === TownGround.LEVEL.none) out.level = TownGround.LEVEL.farm;
                 }
             }
@@ -650,6 +677,11 @@ class TownGround {
                 .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTownMark = townMark;');
             shader.fragmentShader = shader.fragmentShader
                 .replace('#include <common>', '#include <common>\nvarying vec2 vTownMark;')
+                // The kerb's face lit as the ground is, so its dark albedo reads as the same line under the kerb in
+                // every bend: lit by its own normal, a face turned to the sun in a bend read as bright as the top
+                // and the kerb was lost there
+                .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (vTownMark.x > 1.95 && vTownMark.x < 2.95) normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.85));`)
                 .replace('#include <emissivemap_fragment>', `{
     float near = 1.0 - smoothstep(20.0, 120.0, length(vViewPosition));
     float grain = landNoise(vLandPos.xz * 7.0) * 0.6 + landNoise(vLandPos.xz * 23.0) * 0.4;
@@ -662,15 +694,15 @@ class TownGround {
         diffuseColor.rgb *= (0.9 + 0.2 * landHash(vec2(block, 3.0))) * (0.92 + 0.16 * grain) * (1.0 - 0.45 * joint * near);
         // The face a good shade under the top, darkest at its foot where it meets the gutter: the line under the kerb
         // that reads as its height from the chase camera
-        if (face) diffuseColor.rgb *= mix(0.32, 0.62, smoothstep(0.0, 0.9, part - 2.0));
-        // (the top's outer arris catches the light)
-        if (top) diffuseColor.rgb *= 1.08;
+        if (face) diffuseColor.rgb *= mix(0.24, 0.5, smoothstep(0.0, 0.9, part - 2.0));
+        // (the top a light line against the road and the walk, from the far chase too)
+        if (top) diffuseColor.rgb *= 1.18;
     } else if (gutter) {
         // Slabs half a metre long, a joint between, damp and dark toward the kerb
         float slab = floor(u / 0.5);
         float joint = 1.0 - smoothstep(0.004, 0.015, min(fract(u / 0.5), 1.0 - fract(u / 0.5)) * 0.5);
         float wet = smoothstep(0.3, 0.9, part - 4.0);
-        diffuseColor.rgb *= (0.85 + 0.2 * landHash(vec2(slab, 5.0))) * (0.9 + 0.2 * grain) * (1.0 - 0.4 * joint * near) * mix(0.82, 0.5, wet);
+        diffuseColor.rgb *= (0.85 + 0.2 * landHash(vec2(slab, 5.0))) * (0.9 + 0.2 * grain) * (1.0 - 0.4 * joint * near) * mix(0.8, 0.42, wet);
     } else {
         float patchy = landNoise(vLandPos.xz * 0.45) * 0.5 + landNoise(vLandPos.xz * 0.12) * 0.5;
         diffuseColor.rgb *= (0.9 + 0.2 * grain) * (0.84 + 0.32 * patchy);
@@ -679,7 +711,7 @@ class TownGround {
 #include <emissivemap_fragment>`);
         };
         const key = material.customProgramCacheKey;
-        material.customProgramCacheKey = () => `${key()}-town-walk-2`;
+        material.customProgramCacheKey = () => `${key()}-town-walk-3`;
         TownGround.walkMaterial = material;
         return material;
     }
@@ -693,6 +725,11 @@ class TownGround {
     //   B  gravel: stones 1 to 4 cm of their own tones packed over a darker fines
     //   A  asphalt: aggregate specks and fines
     static get PATTERN_M() { return 2.4; }
+    // The band of slabs where setts meet asphalt: two rows of the 0.4 m flags
+    static get BAND_M() { return 0.8; }
+    // What the road's material multiplies the paving's albedo by on a verge, so it reads as the land's paving beside
+    // it (linear; measured at Wassen in the near chase: the ratio of the two in sRGB, linearised)
+    static get VERGE_MATCH() { return 'vec3(0.66, 0.63, 0.55)'; }
     static get PATTERN_N() { return 512; }
     static get SETT_H_M() { return 0.12; }
     static get SETT_W_M() { return 0.16; }
@@ -815,10 +852,22 @@ vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
     float a = 0.5 * atan(t.w * 2.0 - 1.0, t.z * 2.0 - 1.0);
     vec2 d = vec2(sin(a), cos(a));
     vec2 q = vec2(dot(p, d), dot(p, vec2(d.y, -d.x)));
-    float wA = clamp(1.0 - t.y * 2.0, 0.0, 1.0), wG = clamp(t.y * 2.0 - 1.0, 0.0, 1.0), wS = 1.0 - wA - wG;
+    float wG = clamp(t.y * 2.0 - 1.0, 0.0, 1.0), sett = clamp(1.0 - t.y * 2.0, 0.0, 1.0);
     float f1 = landNoise(p * 0.7), f2 = landNoise(p * 0.15 + 3.1), f3 = landNoise(p * 0.04 + 7.7), f4 = landNoise(p * 0.025 + 1.3);
     float fields = 0.66 + 0.24 * f1 + 0.26 * f2 + 0.36 * f3;
     vec3 townTint = vec3(1.0 + 0.05 * (f4 - 0.5), 1.0, 1.0 - 0.06 * (f4 - 0.5));
+    // Where setts meet asphalt: the line where the share of setts is a half, in metres from it by the share's slope
+    // over the ground (read from the mask a metre off each way, so it is the same from every view); on the setts'
+    // side of it a band of two rows of slabs laid along it, and the asphalt beside it a little darker where it was
+    // patched up to them. The critics read setts that stopped at a soft edge in asphalt as rugs
+    vec2 sg = vec2(townAt(p + vec2(1.0, 0.0)).y - townAt(p - vec2(1.0, 0.0)).y, townAt(p + vec2(0.0, 1.0)).y - townAt(p - vec2(0.0, 1.0)).y);
+    float slope = max(length(sg), 0.002);
+    vec2 across = -sg / slope;
+    float edgeM = (sett - 0.5 + 0.03 * (f1 - 0.5)) / slope * (1.0 - wG) + wG * -9.0;
+    float soft = max(px, 0.01);
+    float wS = (1.0 - wG) * smoothstep(${f(TownGround.BAND_M)} - soft, ${f(TownGround.BAND_M)} + soft, edgeM);
+    float wB = (1.0 - wG) * smoothstep(-soft, soft, edgeM) - wS;
+    float wA = max(0.0, 1.0 - wS - wB - wG);
     // Setts in segmental arcs across the street (rows bowed over 1.6 m)
     float bow = fract(q.x / 1.6) - 0.5;
     vec2 sq = vec2(q.x, q.y + 1.0 * bow * bow);
@@ -826,14 +875,21 @@ vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
     // (the fan of the arcs, faint, where the stones have gone to their mean)
     float fan = 1.0 - 0.05 * smoothstep(0.03, 0.12, px) * smoothstep(0.35, 0.5, abs(bow));
     vec3 setts = ${lin(C.setts)} * settM * fan;
+    // The slabs: 0.6 m along the line, two rows of 0.4 m from it, each its own tone, their joints dark
+    vec2 bq = vec2(dot(p, vec2(across.y, -across.x)), edgeM);
+    vec3 slabs = ${lin(C.slab)} * texture2D(tTownPattern, bq / ${f(TownGround.PATTERN_M)}).g * 2.0 / ${M[1]};
     // Asphalt: its grain at two scales, turned against each other so no repeat lines up
     vec2 r = mat2(0.8, -0.6, 0.6, 0.8) * p / ${f(TownGround.PATTERN_M * 1.7)} + 0.37;
     float asphM = texture2D(tTownPattern, q / ${f(TownGround.PATTERN_M)}).a * 2.0 / ${M[3]} * mix(1.0, texture2D(tTownPattern, r).a * 2.0 / ${M[3]}, 0.5);
-    vec3 asphalt = ${lin(C.asphalt)} * asphM;
-    // Gravel: its stones at two scales, and its fines darker where it is worn
-    float gravM = texture2D(tTownPattern, p / ${f(TownGround.PATTERN_M)}).b * 2.0 / ${M[2]} * mix(1.0, texture2D(tTownPattern, r * 0.7).b * 2.0 / ${M[2]}, 0.5);
-    vec3 gravel = ${lin(C.gravel)} * gravM * (0.9 + 0.2 * f1);
-    return (setts * wS + asphalt * wA + gravel * wG) * fields * townTint;
+    vec3 asphalt = ${lin(C.asphalt)} * asphM * (1.0 - 0.1 * (1.0 - smoothstep(0.0, 1.2, -edgeM)) * (1.0 - wG));
+    // Gravel: coarse stones at two scales over warm fines, mottled at a third of a metre, and worn into two ruts
+    // a track's width apart where the yard is driven from the road to the house (across the road's heading)
+    float gravM = texture2D(tTownPattern, p / ${f(TownGround.PATTERN_M * 1.8)}).b * 2.0 / ${M[2]} * mix(1.0, texture2D(tTownPattern, r * 0.45).b * 2.0 / ${M[2]}, 0.5);
+    float ru = q.x + 6.0 * landNoise(p * 0.05 + 5.3);
+    float rk = fract(ru / 9.0) * 9.0;
+    float rut = (2.0 - smoothstep(0.12, 0.45, abs(rk - 3.0)) - smoothstep(0.12, 0.45, abs(rk - 4.6))) * (1.0 - smoothstep(0.1, 0.4, px));
+    vec3 gravel = ${lin(C.gravel)} * gravM * (0.84 + 0.32 * landNoise(p * 3.1)) * (0.9 + 0.2 * f1) * (1.0 - 0.24 * rut);
+    return (setts * wS + slabs * wB + asphalt * wA + gravel * wG) * fields * townTint;
 }`;
     }
 
@@ -848,8 +904,10 @@ vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
             .replace('#include <emissivemap_fragment>', `{
     vec4 townT = townAt(vLandPos.xz);
     vec2 townW = fwidth(vLandPos.xz);
-    // (the share's edge drawn crisp, over a quarter of the texel's blend: paving meets grass at a line, not a cloud)
-    float townS = smoothstep(0.35, 0.65, townT.x);
+    // (the share's edge drawn crisp, over a quarter of the texel's blend: paving meets grass at a line, not a cloud;
+    // a gravel yard's edge feathered out into the grass over about a metre, broken by tufts)
+    float townF = landNoise(vLandPos.xz * 1.3) * 0.6 + landNoise(vLandPos.xz * 4.1) * 0.4;
+    float townS = mix(smoothstep(0.35, 0.65, townT.x), smoothstep(0.2, 0.8, townT.x + 0.55 * (townF - 0.5)), clamp(townT.y * 2.0 - 1.0, 0.0, 1.0));
     if (townS > 0.0) {
         diffuseColor.rgb = mix(diffuseColor.rgb, townPaving(vLandPos.xz, townT, length(vViewPosition), max(townW.x, townW.y)), townS);
         normal = normalize(mix(normal, geometryNormal, townS));
@@ -865,12 +923,29 @@ vec3 townPaving(vec2 p, vec4 t, float dist, float px) {
         TownGround.uniforms.tTownPattern.value = TownGround.patternTexture();
         Object.assign(shader.uniforms, TownGround.uniforms);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'void main() {', `${TownGround.GLSL}\nvoid main() {`);
+        // In a town the carriageway's edge is straight and its last gutterM a gutter of granite slabs half a metre long,
+        // damp toward the edge, in place of the open road's ragged edge and pale worn rim: the critics read that rim
+        // round every side road in a village as a verge's halo
+        const C = TownGround.COLORS, S = TownGround.RULE.sidewalk, f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
+        const slab = `vec3(${C.slab.map(v => f(Math.round((v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)) * 10000) / 10000)).join(', ')})`;
+        shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'float roadOut = abs(roadLat) - roadHalf - roadRag * (1.0 - vRoad.w);', `float roadTown = smoothstep(0.35, 0.65, townAt(vLandPos.xz).x);
+float roadOut = abs(roadLat) - roadHalf - roadRag * (1.0 - vRoad.w) * (1.0 - roadTown);`);
+        shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'roadAlbedo = mix(roadAlbedo, roadAlbedo * 1.12 + roadGravel * 0.08, roadWorn * (1.0 - roadSett) * 0.7);', `roadAlbedo = mix(roadAlbedo, roadAlbedo * 1.12 + roadGravel * 0.08, roadWorn * (1.0 - roadSett) * 0.7 * (1.0 - roadTown));
+if (roadTown > 0.0) {
+    float townGutter = smoothstep(-${f(S.gutterM + 0.02)}, -${f(S.gutterM - 0.02)}, roadOut) * (1.0 - smoothstep(-0.01, 0.01, roadOut));
+    float townSlab = fract(roadS / 0.5);
+    float townJoint = 1.0 - smoothstep(0.004, 0.015, min(townSlab, 1.0 - townSlab) * 0.5);
+    vec3 townG = ${slab} * (0.85 + 0.2 * landHash(vec2(floor(roadS / 0.5), 5.0 + roadSide))) * (1.0 - 0.35 * townJoint) * mix(0.82, 0.5, smoothstep(-${f(S.gutterM)}, 0.0, roadOut));
+    roadAlbedo = mix(roadAlbedo, townG, townGutter * roadTown * (1.0 - roadWay));
+}`);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'diffuseColor.rgb *= roadAlbedo;', `{
     vec4 townT = townAt(vLandPos.xz);
     vec2 townW = fwidth(vLandPos.xz);
     float townV = smoothstep(0.35, 0.65, townT.x) * roadVerge;
     if (townV > 0.0) {
-        roadAlbedo = mix(roadAlbedo, townPaving(vLandPos.xz, townT, length(vViewPosition), max(townW.x, townW.y)), townV);
+        // (the road's material is lit lighter and bluer than the land's: the same paving on the verge read as a pale
+        // band beside every road in a town, sRGB 132, 135, 134 against 110, 109, 102 on the land beside it at Wassen)
+        roadAlbedo = mix(roadAlbedo, townPaving(vLandPos.xz, townT, length(vViewPosition), max(townW.x, townW.y)) * ${TownGround.VERGE_MATCH}, townV);
         roadAlpha = mix(roadAlpha, 1.0 - roadMouth * roadVerge, smoothstep(0.35, 0.65, townT.x));
     }
 }
@@ -878,7 +953,8 @@ diffuseColor.rgb *= roadAlbedo;`);
     }
 
     // The paving mask round the bike, made in steps (budgetMs a frame) and swapped in whole when made: a texel every
-    // texelM of a square sizeM across, R the share, G the kind (0 asphalt, 0.5 setts, 1 gravel), B and A the nearest
+    // texelM of a square sizeM across, R the share, G the kind (0 setts, 0.5 asphalt, 1 gravel; setts to asphalt by
+    // the share of setts, out.sett), B and A the nearest
     // street's heading doubled (cos, sin). Made only once a material has the paving in its shader (TownGround.shaded):
     // the physics never reads it. Made again when the bike is recentreM from its centre, or when the side roads held
     // change. Where the bike has no mask under it (the first, a put-down far off) it is made whole at once
@@ -936,10 +1012,29 @@ diffuseColor.rgb *= roadAlbedo;`);
                         if (zone === Z.water || zone === Z.wall || zone === Z.drop) continue;
                         const at = (j * n + i) * 4;
                         bytes[at] = Math.round(out.share * 255);
-                        bytes[at + 1] = out.kind === TownGround.KIND.asphalt ? 0 : out.kind === TownGround.KIND.setts ? 128 : 255;
+                        bytes[at + 1] = out.kind === TownGround.KIND.gravel ? 255 : Math.round((1 - out.sett) * 127.5);
                         bytes[at + 2] = Math.round((0.5 + 0.5 * Math.cos(2 * out.heading)) * 255);
                         bytes[at + 3] = Math.round((0.5 + 0.5 * Math.sin(2 * out.heading)) * 255);
                     }
+                }
+            }
+        }
+        // (an empty texel takes the kind and heading of a paved one beside it: the shader reads them blended, and a
+        // blank kind beside the paving drew a strip of another kind along every edge of it)
+        for (let j = 0; j < n; j++) {
+            if (!(j % 64)) yield;
+            for (let i = 0; i < n; i++) {
+                const at = (j * n + i) * 4;
+                if (bytes[at]) continue;
+                for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                    const u = i + a, v = j + b;
+                    if (u < 0 || v < 0 || u >= n || v >= n) continue;
+                    const from = (v * n + u) * 4;
+                    if (!bytes[from]) continue;
+                    bytes[at + 1] = bytes[from + 1];
+                    bytes[at + 2] = bytes[from + 2];
+                    bytes[at + 3] = bytes[from + 3];
+                    break;
                 }
             }
         }

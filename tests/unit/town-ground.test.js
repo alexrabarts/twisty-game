@@ -66,6 +66,50 @@ describe('TownGround on a synthetic street', () => {
         expect(town.surfaceAt(102, 609, {}).share).toBe(1);
     });
 
+    test('a core\'s small open plot between rows of houses is paved; behind the last row it is the land', () => {
+        // (three columns of houses along the road, the first two 12 m apart: a plot 6 m from the walls either side)
+        const route = new WorldRoute(samplesOf(straight(600)), {});
+        const ground = new WorldGround(route, fakeData({ tiles: allTiles(-1, 0, -1, 1) }));
+        const buildings = [];
+        for (let z = 106; z <= 300; z += 16) for (const x of [14, 36, 52]) buildings.push({ x, z, w: 10, d: 12, heading: 0, h: 8, kind: 1 });
+        const town = new TownGround({ route, ground, data: { buildings }, styles: route.points.map(() => ({})), walledAt: () => false, physics: WorldPhysics });
+        const gap = town.surfaceAt(25, 200, {});
+        expect(gap.level).toBe(V.core);
+        expect(town.houseDistance(25, 200)).toBeGreaterThan(R.coreYardM);
+        expect(gap.share).toBe(1);
+        // (behind the last column, 5 m from its walls, nothing stands further from the road: a garden)
+        expect(town.surfaceAt(62, 200, {}).share).toBe(0);
+    });
+
+    test('setts give way to asphalt over the blend; the mask carries the share of setts, and a blank texel the kind beside it', () => {
+        const { town } = street();
+        // (a point of the village street by the road: its share of setts follows the density over settBlend)
+        let seen = 0;
+        for (let x = -12; x <= 8; x += 0.5) {
+            const out = town.surfaceAt(x, 200, {});
+            if (out.share > 0 && out.sett > 0.02 && out.sett < 0.98) seen++;
+            expect(out.kind === TownGround.KIND.setts).toBe(out.share > 0 && out.kind !== TownGround.KIND.gravel && out.sett >= 0.5);
+        }
+        expect(seen).toBeGreaterThan(0);
+        town.makeMask({ x: 0, z: 200 });
+        const W = R.window, n = W.sizeM / W.texelM, box = town.maskBox, bytes = town.maskBytes;
+        const texel = (x, z) => ((Math.floor((z - box.z) / W.texelM)) * n + Math.floor((x - box.x) / W.texelM)) * 4;
+        // (setts in the core read 0, the village street's asphalt about a half, the farmstead's gravel 1)
+        expect(bytes[texel(30, 200) + 1]).toBeLessThan(20);
+        expect(bytes[texel(-32, 470) + 1]).toBe(255);
+        let blank = 0;
+        for (let i = 0; i < n * n; i++) {
+            if (bytes[i * 4]) continue;
+            const j = Math.floor(i / n), k = i % n;
+            const by = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([a, b]) => k + a >= 0 && k + a < n && j + b >= 0 && j + b < n && bytes[((j + b) * n + k + a) * 4]);
+            if (!by) continue;
+            const from = ((j + by[1]) * n + k + by[0]) * 4;
+            expect(bytes[i * 4 + 1]).toBe(bytes[from + 1]);
+            blank++;
+        }
+        expect(blank).toBeGreaterThan(0);
+    });
+
     test('a village street is paved by its road and its houses, and its gardens are the land', () => {
         const { town } = street();
         const byRoad = town.surfaceAt(-8, 200, {});
