@@ -5191,6 +5191,8 @@ class Vehicle {
         }
 
         this.runoff = zone.kind === 'runoff' ? (world ? this.worldRunoff(zone.side.runoff) : zone.side.runoff) : null;
+        // (a town's paving and sidewalks are ridden as a road, but its buildings stand on them: TownGround)
+        this.worldPaved = !!(world && zone.paved);
         if (world) this.worldLand(deltaTime);
         else if (this.runoff) this.checkRunoff(deltaTime, zone);
         // The road resets the clock; a shoulder in between neither adds nor clears it
@@ -5453,6 +5455,39 @@ class Vehicle {
     // landCrashS, land steeper than landSteepSlope for landSteepS (both the bike's own: an off-road bike's are higher),
     // water, a drawn building, or the end of the land the world has in detail. Off the land the timers clear. The
     // speed it costs is updateWorldSpeed's (landDrag, landTraction)
+    // The buildings the bike meets (Scenery.houseAt): a brush at a glance, held at walking pace, else a crash; and a
+    // brush with the one the next step reaches. True where the step ends at a building
+    worldHouse(deltaTime) {
+        const world = this.worldPhysics;
+        const scenery = this.environment.scenery;
+        const house = scenery && typeof scenery.houseAt === 'function' ? scenery.houseAt(this.position.x, this.position.z, world.houseHitM || 0) : null;
+        if (house) {
+            // A building's face is a wall as any other: the tyres alone at a glance brush it (wallTouch)
+            if (house !== true && this.brushHouse(house, world.houseHitM || 0)) return true;
+            // At walking pace a building is no crash either (wallBrush.slowMs): the bike is put back the step it came
+            // and stands against it
+            if (world.wallBrush && this.speed < (world.wallBrush.slowMs || 0)) {
+                this.position.x -= this.velocity.x * deltaTime;
+                this.position.z -= this.velocity.z * deltaTime;
+                this.speed = 0;
+                this.velocity.x = 0;
+                this.velocity.z = 0;
+                return true;
+            }
+            // (a stopping place's props name themselves: PlaceMesh)
+            this.worldCrash(house.label ? `Rode into a ${house.label}` : 'Rode into a building', null, 'building');
+            return true;
+        }
+        // And before the bike is in it: the place this step reaches, and skinM more (as brushWall)
+        if (scenery && typeof scenery.houseAt === 'function' && world.wallBrush && this.speed > 0) {
+            const step = this.speed * deltaTime + world.wallBrush.skinM;
+            const x = this.position.x + Math.sin(this.yawAngle) * step, z = this.position.z + Math.cos(this.yawAngle) * step;
+            const next = scenery.houseAt(x, z, world.houseHitM || 0);
+            if (next && next !== true) this.brushHouse(next, world.houseHitM || 0, x, z);
+        }
+        return false;
+    }
+
     worldLand(deltaTime) {
         const world = this.worldPhysics;
         if (!this.runoff || this.crashed) {
@@ -5465,6 +5500,9 @@ class Vehicle {
                 this.offRoadTime = 0;
                 this.landCover = 0;
             }
+            // A building is solid on whatever ground it stands: a town's paving is ridden as a road (TownGround), and
+            // a bike on it still meets the houses there
+            if (!this.runoff && this.worldPaved && !this.crashed) this.worldHouse(deltaTime);
             return;
         }
         this.offRoadTime += deltaTime;
@@ -5482,32 +5520,7 @@ class Vehicle {
             this.worldCrash('Rode off the edge of the mapped land', null, 'unmapped');
             return;
         }
-        const scenery = this.environment.scenery;
-        const house = scenery && typeof scenery.houseAt === 'function' ? scenery.houseAt(this.position.x, this.position.z, world.houseHitM || 0) : null;
-        if (house) {
-            // A building's face is a wall as any other: the tyres alone at a glance brush it (wallTouch)
-            if (house !== true && this.brushHouse(house, world.houseHitM || 0)) return;
-            // At walking pace a building is no crash either (wallBrush.slowMs): the bike is put back the step it came
-            // and stands against it
-            if (world.wallBrush && this.speed < (world.wallBrush.slowMs || 0)) {
-                this.position.x -= this.velocity.x * deltaTime;
-                this.position.z -= this.velocity.z * deltaTime;
-                this.speed = 0;
-                this.velocity.x = 0;
-                this.velocity.z = 0;
-                return;
-            }
-            // (a stopping place's props name themselves: PlaceMesh)
-            this.worldCrash(house.label ? `Rode into a ${house.label}` : 'Rode into a building', null, 'building');
-            return;
-        }
-        // And before the bike is in it: the place this step reaches, and skinM more (as brushWall)
-        if (scenery && typeof scenery.houseAt === 'function' && world.wallBrush && this.speed > 0) {
-            const step = this.speed * deltaTime + world.wallBrush.skinM;
-            const x = this.position.x + Math.sin(this.yawAngle) * step, z = this.position.z + Math.cos(this.yawAngle) * step;
-            const next = scenery.houseAt(x, z, world.houseHitM || 0);
-            if (next && next !== true) this.brushHouse(next, world.houseHitM || 0, x, z);
-        }
+        if (this.worldHouse(deltaTime)) return;
         this.landCover = typeof ground.coverAt === 'function' ? ground.coverAt(this.position.x, this.position.z) : 0;
         // The slope on the drawn ground: ahead (where the bike is going, so a drop edge counts before it is under the
         // wheels) and across, landProbeM each way

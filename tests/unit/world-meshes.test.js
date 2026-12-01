@@ -1400,7 +1400,7 @@ describe('FarLand', () => {
     test('far meshes drop with the curvature of the Earth in their shader, the tiles do not', () => {
         expect(LandShade.DROP_PER_M2 * 40000 * 40000).toBeCloseTo(109, 0);
         expect(Horizon.material().customProgramCacheKey()).toBe('land-110');
-        expect(TerrainMesh.material().customProgramCacheKey()).toBe('land-010e|clump');
+        expect(TerrainMesh.material().customProgramCacheKey()).toBe('land-010e-town|clump');
         // Retaining walls: the land's lighting and the stone courses, flat (no curvature, no ground noise)
         expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land-001');
     });
