@@ -95,6 +95,10 @@ test('a teleporting trace is rejected and its run stands', async () => {
     const bad = await submit(ride('gs1250', { shift: 200, from: 900 }), 'TELE', 'gs1250');
     assert.equal(bad.ghost.state, 'rejected');
     const board = await call('getLeaderboard', { legId: BOARD });
-    assert.ok(board.entries.some(e => e.entryId === bad.entryId && !e.ghost));
+    // (a row names its entry only while it keeps a ghost: the rejected run is found by its name)
+    const rows = board.entries.filter(e => e.playerName === 'TELE');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].ghost, undefined);
+    assert.equal(rows[0].entryId, undefined);
     await assert.rejects(call('getGhost', { legId: BOARD, bike: 'gs1250' }), { code: 'NOT_FOUND' });
 });
