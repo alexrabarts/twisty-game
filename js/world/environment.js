@@ -223,7 +223,7 @@ class WorldEnvironment {
         this.carriageways = new Carriageways(this.route, data);
         // The dams (js/world/dams.js): each a model from its own data, its land cut under it (pitsNear) and its top
         // the physics' ground (WorldGround.tileHeight); a road on a crest stays the road's own
-        this.dams = typeof WorldDams !== 'undefined' ? new WorldDams(WorldDams.listOf(data.base), { roadAt: (x, z) => this.damRoadAt(x, z), rideAt: (x, z) => this.damRoadAt(x, z, true), groundAt: (x, z) => this.ground.tileHeight(x, z, false), data }) : null;
+        this.dams = typeof WorldDams !== 'undefined' ? new WorldDams(WorldDams.listOf(data.base), { roadAt: (x, z) => this.damRoadAt(x, z), rideAt: (x, z) => this.damRoadAt(x, z, 'ride'), sideAt: (x, z) => this.damRoadAt(x, z, 'side'), groundAt: (x, z) => this.ground.tileHeight(x, z, false), data }) : null;
         this.ground.dams = this.dams;
         // (and the land between each lake and its dam's face made lake, on every tile: WorldDams.flood)
         if (this.dams) data.reshape(tile => this.dams.flood(tile));
@@ -1301,14 +1301,14 @@ class WorldEnvironment {
         return this.rail ? all.concat(this.rail.rail.pitsNear(tile)) : all;
     }
 
-    // The highest road surface whose carriageway or verge holds (x, z), or null: a dam's crest stands under it (`ride`:
-    // the ride's alone)
-    damRoadAt(x, z, ride = false) {
+    // The highest road surface whose carriageway or verge holds (x, z), or null: a dam's crest stands under it (`only`:
+    // 'ride' the ride's alone, 'side' the side roads' alone)
+    damRoadAt(x, z, only = null) {
         // (the side roads' carriageways are indexed as their chunks arrive: read before, the crest saw the ride alone,
         // and at Räterichsboden it sank to the ride along its foot while the road on it stood on a deck over it)
         this.carriageways.sync();
         let y = null;
-        this.carriageways.each(x, z, RoadSurface.VERGE_M, r => { if ((!ride || r.road === -1) && r.depth >= -RoadSurface.VERGE_M && (y === null || r.y > y)) y = r.y; });
+        this.carriageways.each(x, z, RoadSurface.VERGE_M, r => { if ((!only || (only === 'ride') === (r.road === -1)) && r.depth >= -RoadSurface.VERGE_M && (y === null || r.y > y)) y = r.y; });
         return y;
     }
 
@@ -1881,6 +1881,29 @@ class WorldEnvironment {
         return low;
     }
 
+    // Whether a side row stands on a dam's crest (WorldDams.onDam) while the ride beside it does not: a crest road runs
+    // beside the ride along a dam's foot inside its band, and held at the ride's height there it sank into the dam (at
+    // Räterichsboden's east wing the crest road, 2 to 4 m over the ride, was drawn under the crest). Only a row whose
+    // carriageway is clear of the ride's
+    crestOffRide(row) {
+        const dams = this.dams && this.dams.dams;
+        if (!dams || !dams.length || !WorldDams.onDam(dams, row.x, row.z)) return false;
+        const near = this.sideNear || (this.sideNear = {});
+        let nearest = Infinity, x = null, z = null, width = 0;
+        for (const i of this.route.hashCandidates(row.x, row.z, 1)) {
+            this.route.nearestSegment(row.x, row.z, i, i, near);
+            if (near.distance < nearest) {
+                nearest = near.distance;
+                x = near.x;
+                z = near.z;
+                width = near.width;
+            }
+        }
+        // (only where the two carriageways stand apart: one in the other's stands at its height, or the two ribbons
+        // cross each other, `world-meets` `overlaps`)
+        return x !== null && nearest - row.width / 2 >= width / 2 && !WorldDams.onDam(dams, x, z);
+    }
+
     // The ride's surface beside (x, z), a place just outside its band at about height y: the nearest of the ride at
     // that height (its edge's height there), or null with none within SIDE_MEET_REACH_M
     rideBesideAt(x, z, y) {
@@ -1948,7 +1971,7 @@ class WorldEnvironment {
         for (let i = 0; i < rows.length; i++) {
             // (a ride junction's short side road read as the road a road goes on from, sideOnward: held its whole
             // length, by the ride's edge beside it where it leaves the band)
-            const u = this.rideUnderRow(rows[i]);
+            const u = this.crestOffRide(rows[i]) ? null : this.rideUnderRow(rows[i]);
             under.push(u === null && rows[i].stub ? this.rideBesideAt(rows[i].x, rows[i].z, rows[i].y) : u);
             if (i % step === step - 1) yield;
         }
@@ -2581,7 +2604,10 @@ class WorldEnvironment {
             }
             return false;
         };
-        foot.wall = (x, y, z, ox, oz, forced = false, on = false) => wall(x, y, z, ox, oz, on) || (forced && !(aprons && atMouth(x, y, z, ox, oz)) ? { y: wallFoot(x, z, ox, oz, y, landLow(x + ox * 0.1, z + oz * 0.1)) } : null);
+        // (no road's wall on a dam's crest: the dam's face and railing stand there, and a crest road's wall at the face's
+        // top cut the land in front of it up to its foot, a bank of land over Räterichsboden's downstream face)
+        const onCrest = (x, z, ox, oz) => this.dams !== null && this.dams.dams.length > 0 && this.dams.heightAt(x + ox * 0.5, z + oz * 0.5) !== null;
+        foot.wall = (x, y, z, ox, oz, forced = false, on = false) => onCrest(x, z, ox, oz) ? null : wall(x, y, z, ox, oz, on) || (forced && !(aprons && atMouth(x, y, z, ox, oz)) ? { y: wallFoot(x, z, ox, oz, y, landLow(x + ox * 0.1, z + oz * 0.1)) } : null);
         return foot;
     }
 

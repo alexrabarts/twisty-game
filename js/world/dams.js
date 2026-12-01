@@ -52,6 +52,11 @@ class WorldDams {
     // highest road on it: the row ends at its verge (plan)
     static get ON_CREST_M() { return 3; }
     static get UNDER_ROAD_M() { return 0.5; }
+    // The ride is on a dam's crest where it crosses within RIDE_FACE_M of the upstream face, and a row at a dam's end
+    // that stops within it is dropped (plan)
+    static get RIDE_FACE_M() { return 1.5; }
+    // A road's verge (RoadSurface.VERGE_M)
+    static get VERGE_M() { return 1.1; }
     // The lake against an upstream face: the first water node within LAKE_M upstream of a row, at the reservoir's level
     // (within LAKE_LEVEL_M of the data's); WorldDams.flood makes the land between it and the face lake
     static get LAKE_M() { return 40; }
@@ -105,18 +110,18 @@ class WorldDams {
     // `groundAt(x, z)` the land's own height there (the tile's nodes, before any cut), or null; `data` the world's data
     // (WorldData), whose water nodes show where each lake meets its dam
     // `rideAt(x, z)` the ride's surface where its carriageway or verge holds (x, z), or null: a dam never stands in it
-    // unless the ride runs on its crest
-    constructor(list, { roadAt = null, groundAt = null, data = null, rideAt = null } = {}) {
+    // unless the ride runs on its crest; `sideAt(x, z)` the same of the side roads alone
+    constructor(list, { roadAt = null, groundAt = null, data = null, rideAt = null, sideAt = null } = {}) {
         this.roadAt = roadAt;
         const lakeAt = data ? WorldDams.lakeReader(data) : null;
         // The land in front of each downstream face held down to its foot (WorldDams.toe), on every tile, from a first
         // layout on the land as it came; the dams are then laid out on the land as it is drawn, so each foot, its pit
         // and the hold walls read the land the bike rides
         if (data && groundAt) {
-            this.toes = list.map(d => WorldDams.plan(d, roadAt, groundAt, null, rideAt));
+            this.toes = list.map(d => WorldDams.plan(d, roadAt, groundAt, null, rideAt, sideAt));
             data.reshape(tile => this.toe(tile));
         }
-        this.dams = list.map(d => WorldDams.plan(d, roadAt, groundAt, lakeAt, rideAt));
+        this.dams = list.map(d => WorldDams.plan(d, roadAt, groundAt, lakeAt, rideAt, sideAt));
         // The one table the lake water reads (js/world/water.js): each dam's upstream face as a line in plan, the
         // reservoir's level on it and the crest, so the water is drawn deep up to the face
         Dams.faces = this.dams.map(d => Object.freeze({ id: d.data.id, face: d.rows.map(r => [r.u[0], r.u[1]]), water: d.data.water, crest: d.crest }));
@@ -134,8 +139,9 @@ class WorldDams {
     }
 
     // One dam laid out: its rows (each {u, a, L, H, zu, zd, f, c0, c1, road, spill, pier, lake}), the pit and the boxes
-    static plan(data, roadAt = null, groundAt = null, lakeAt = null, rideAt = null) {
-        const R = WorldDams.RULE, n = data.up.length;
+    static plan(data, roadAt = null, groundAt = null, lakeAt = null, rideAt = null, sideAt = null) {
+        const R = WorldDams.RULE;
+        let n = data.up.length;
         const rows = [];
         for (let k = 0; k < n; k++) {
             const u = data.up[k], d = data.down[k];
@@ -165,24 +171,39 @@ class WorldDams {
         // The crest: under the road where one runs on the dam, else the data's
         const width = R.crestM[data.kind] || R.crestM.gravity;
         let crest = data.crest;
-        for (const row of rows) {
+        const span = row => Math.max(row.L, width);
+        const seen = rows.map(row => {
+            const list = [];
+            if (!roadAt) return list;
+            const steps = Math.max(4, Math.ceil(span(row) / 1.5));
+            for (let s = 0; s <= steps; s++) {
+                const t = (span(row) * s) / steps, x = row.u[0] + row.a[0] * t, z = row.u[1] + row.a[1] * t, y = roadAt(x, z);
+                if (y !== null) list.push([t, y, rideAt ? rideAt(x, z) !== null : false, sideAt ? sideAt(x, z) : y]);
+            }
+            return list;
+        });
+        // (the ride runs on the crest when it crosses the upstream face's line, near the crest's height, on at least
+        // half the rows a road reaches; else the ride is never the dam's road and each row ends at its verge: at
+        // Räterichsboden's east wing the ride runs along the downstream face's foot inside the data's outline, level
+        // with the crest only at its end, where the crest road leaves it, and the crest there stood over half its
+        // carriageway)
+        const reached = seen.filter(list => list.length).length;
+        const crossed = seen.filter(list => list.some(([t, y, ride]) => ride && t <= WorldDams.RIDE_FACE_M && y >= crest - WorldDams.ON_CREST_M)).length;
+        const rideOn = crossed * 2 >= reached;
+        rows.forEach((row, k) => {
             row.road = null;
             row.stop = null;
+            row.ride = null;
             row.H = crest;
-            if (!roadAt) continue;
-            const span = Math.max(row.L, width), steps = Math.max(4, Math.ceil(span / 1.5));
-            const seen = [];
-            for (let s = 0; s <= steps; s++) {
-                const t = (span * s) / steps, x = row.u[0] + row.a[0] * t, z = row.u[1] + row.a[1] * t, y = roadAt(x, z);
-                if (y !== null) seen.push([t, y, rideAt ? rideAt(x, z) : null]);
-            }
+            // (off the crest, the side roads' own heights: where the crest road leaves the ride, the ride over its
+            // verge hid it, and the crest stood over it at the data's height)
+            const roads = rideOn ? seen[k] : seen[k].filter(([, , , side]) => side !== null).map(([t, , , side]) => [t, side]);
+            const rides = rideOn ? [] : seen[k].filter(([, , ride]) => ride).map(([t]) => t);
             // (a road on the crest is one near the crest's height, the highest there; a road lower down, at the foot of
-            // the downstream face, is not on the dam, and the row ends at its verge: at Räterichsboden's east end the
-            // ride runs along the face's foot inside the data's outline, and the crest sank to it, the dam's parapet
-            // and railing stood in its carriageway and the crest road beside it stood on a deck of its own)
-            const high = seen.filter(([, y]) => y >= crest - WorldDams.ON_CREST_M).map(([, y]) => y);
+            // the downstream face, is not on the dam, and the row ends at its verge)
+            const high = roads.filter(([, y]) => y >= crest - WorldDams.ON_CREST_M).map(([, y]) => y);
             const top = high.length ? Math.max(...high) : Infinity;
-            for (const [t, y] of seen) {
+            for (const [t, y] of roads) {
                 if (y >= top - WorldDams.UNDER_ROAD_M) {
                     row.road = row.road || { y: -Infinity, t0: Infinity, t1: -Infinity };
                     row.road.y = Math.max(row.road.y, y);
@@ -190,12 +211,20 @@ class WorldDams {
                     row.road.t1 = Math.max(row.road.t1, t);
                 }
             }
-            // (the ride under the crest stops the row wherever it is: a side road held into the ride's band beside it is
-            // the ride's mouth, not the dam's)
-            const under = seen.filter(([t, y, ride]) => (y < top - WorldDams.UNDER_ROAD_M && (!row.road || t > row.road.t1)) || (ride !== null && ride < top - WorldDams.UNDER_ROAD_M)).map(([t]) => t);
+            // (the ride's verge may hold the crest road's edge, the two side by side: the row reaches the road's far
+            // edge, never past the ride's verge into its carriageway)
+            row.ride = rides.length ? Math.min(...rides) : null;
+            const under = roads.filter(([t, y]) => y < top - WorldDams.UNDER_ROAD_M && (!row.road || t > row.road.t1)).map(([t]) => t);
+            if (row.ride !== null) under.push(Math.max(row.ride, Math.min(row.road ? row.road.t1 : 0, row.ride + WorldDams.VERGE_M)));
             row.stop = under.length ? Math.min(...under) : null;
             row.H = row.road ? Math.min(crest, row.road.y - WorldDams.ROAD_SINK_M) : crest;
-        }
+        });
+        // (a row at either end of the dam whose upstream face stands in the ride's verge is no row: the dam ends before it,
+        // and a sliver of crest stood in the mouth of the road leaving the ride at Räterichsboden's east end)
+        const lost = row => row.ride !== null && row.ride <= WorldDams.RIDE_FACE_M;
+        while (rows.length > 2 && lost(rows[rows.length - 1])) rows.pop();
+        while (rows.length > 2 && lost(rows[0])) rows.shift();
+        n = rows.length;
         // (each row's crest no higher than a road's row plus CREST_GRADE of the way along to it: the crest takes a ramp
         // down to a road that leaves the dam lower, and keeps its own height elsewhere)
         const along = [0];
@@ -527,7 +556,10 @@ class WorldDams {
                     const t = ((x - best.px) * ax + (z - best.pz) * az) / al;
                     if (t < -(reach + cell / 2) || t > Math.min(L / 2, cell)) continue;
                     const node = j * n + i;
-                    if (tile.zones[node] === water || this.nearRoad(x, z)) continue;
+                    // (a road near the crest's height is the crest road, on the dam, not on the bank it floods: read before the
+                    // side roads were, Räterichsboden's crest road was not seen; once seen, its verge over the upstream face
+                    // kept a bank between the lake and 12 rows, and the land in front of the face stood over its foot)
+                    if (tile.zones[node] === water || this.nearRoad(x, z, null, dam.crest - WorldDams.ON_CREST_M)) continue;
                     // (lowered only, never raised: a node more than a step under the lake stays land, as it was)
                     const h = tile.heights[node];
                     if (t <= Math.min(WorldDams.FLOOD_IN_M, L - ring) && h >= dam.level - WorldDams.LAKE_STEP_M && this.ringHeld(dam, x, z)) {
@@ -583,12 +615,14 @@ class WorldDams {
     // Whether a road's carriageway or verge holds (x, z) or any point a cell round it (the land triangles the node is a
     // corner of): flood changes no land a road's band or its edge works stand on
     // `dams` (the layouts to read) leaves out a road on a dam's crest: it stands on the dam, not on the land
-    nearRoad(x, z, dams = null) {
+    // `below`: only a road no higher than this stands on the land (WorldDams.flood: a crest road stands on the dam)
+    nearRoad(x, z, dams = null, below = Infinity) {
         if (!this.roadAt) return false;
         const cell = WorldData.CELL_M;
         for (let dz = -1; dz <= 1; dz += 0.5) for (let dx = -1; dx <= 1; dx += 0.5) {
             const px = x + dx * cell, pz = z + dz * cell;
-            if (this.roadAt(px, pz) !== null && !(dams && WorldDams.onDam(dams, px, pz))) return true;
+            const y = this.roadAt(px, pz);
+            if (y !== null && y <= below && !(dams && WorldDams.onDam(dams, px, pz))) return true;
         }
         return false;
     }
