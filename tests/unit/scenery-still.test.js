@@ -108,6 +108,29 @@ describe('a stopped bike\'s view holds still', () => {
         for (const key of inView) expect(now.get(key)).toBe(1);
     });
 
+    // (the ladder on a stand: the room is measured against a new window only at the next Game.budgetWindow, after the
+    // choice the step asks for. Given back with the step up, the allowance let the trees held over the smaller room go
+    // in that choice: 236 in view on leg 3 at s 998, world-pops --stand)
+    test('a step of the window down keeps its allowance over the room through the step back up, until the bike moves', () => {
+        const scenery = settled(1);
+        scenery.setWindow(560000);
+        expect(scenery.holdOver(true)).toBe(Scenery.HOLD_OVER);
+        scenery.setWindow(436000);
+        expect(scenery.holdOver(true)).toBe(Scenery.HOLD_OVER + 124000);
+        scenery.setWindow(560000);
+        expect(scenery.holdOver(true)).toBe(Scenery.HOLD_OVER + 124000);
+        // (the trees in view stay through it, the room measured after each step)
+        const before = drawn(scenery);
+        const inView = [...before.keys()].filter(key => seen(scenery, key));
+        scenery.setWindowRoom(2000);
+        scenery.rankTrees(bike);
+        scenery.stepFades(Scenery.FADE_S / 2);
+        for (const key of inView) expect({ key, share: drawn(scenery).get(key) }).toEqual({ key, share: 1 });
+        // once the bike moves on, the allowance is the room's own
+        expect(scenery.holdOver(false)).toBe(Scenery.HOLD_OVER);
+        expect(scenery.holdOver(true)).toBe(Scenery.HOLD_OVER);
+    });
+
     test('once the bike moves to another square, the share takes trees in view again, with a fade', () => {
         const scenery = settled(1);
         const before = drawn(scenery);

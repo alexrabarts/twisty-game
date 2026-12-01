@@ -2676,9 +2676,12 @@ void main() {`)
         const w = Number.isFinite(window) && window > 0 ? window : Scenery.WINDOW_TRIANGLES;
         if (this.caps && this.caps.window === w) return false;
         // (a step down while the view holds still: the held things may stand over the room by the step as well, so the
-        // step takes nothing out of the view until the bike moves on: holdOver)
+        // step takes nothing out of the view until the bike moves on: holdOver. A step up leaves it as it is: the room
+        // is measured against the larger window only at the next Game.budgetWindow, and the choice the step asks for
+        // runs before it, on the smaller room. Given back with the step, the trees held over that room went in a fade
+        // on a stand, 236 of them in view on leg 3 at s 998 (world-pops --stand); holdOver drops it once the bike moves)
         const was = this.caps ? this.caps.window : w;
-        this.stillDrop = Math.max(0, (this.stillDrop || 0) + was - w);
+        this.stillDrop = (this.stillDrop || 0) + Math.max(0, was - w);
         this.caps = Scenery.capsOf(w);
         this.capsDirty = true;
         this.treesDirty = true;
