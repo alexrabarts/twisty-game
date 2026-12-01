@@ -37,11 +37,24 @@ class EndShot {
             // at latMs2 across, never under leastMs until the bay
             calmMs: 8, fastMs: 16, calmLastM: 60, gainMs2: 2, brakeMs2: 3, latMs2: 2.2, leastMs: 1.4,
             // Following: a bike that stands within followClearM of a rider's way ahead is kept followGapM off along the way
-            // (parkedGapM when it is parked), braking at followMs2
-            followGapM: 6, parkedGapM: 2.6, followMs2: 4, followClearM: 1.5,
+            // at the most (followLeastM and followGapS seconds of its pace; parkedGapM when it is parked), braking at followMs2
+            followGapM: 6, followLeastM: 3, followGapS: 1, parkedGapM: 2.6, followMs2: 4, followClearM: 1.5,
             // The aisle behind the bays: aisleM behind their middles (the least that fits, from aisles), a bay turned into
             // from turnM along it; round a row's end roundM past the last bay; the way keeps marginM inside the area
             aisles: [3.6, 3.0, 2.5], turnM: 2.4, roundM: 2.8, marginM: 0.4,
+            // A bay turned bayAngles degrees (the first that fits) toward the way along the aisle, so the turn into it is
+            // an arc of bayTurnM radius at most (bayTurnLeastM at least) with bayStraightM straight after it into the bay:
+            // turned square into a bay from the aisle in about a bike's length, a bike read as pivoting
+            bayAngles: [30, 20], bayTurnM: 3.2, bayTurnLeastM: 2.2, bayStraightM: 1.4,
+            // The last bayLastM into the bay (the turn in and the straight) at bayMs at most: under the physics' fallSpeed,
+            // where the steer turns the handlebar and leans the bike no further than it holds up (faster, the bike leaned
+            // past 20 degrees on the handlebar's steer, the pilot eased the steer off near fallSpeed and ran wide)
+            bayLastM: 7, bayMs: 1.3,
+            // and every bend tighter than walkK (1/m: under 3 m, where the handlebar turns the bike), a turn
+            // round behind the line among them (at 1.75 m/s on its half circle the bike leaned 21 degrees and ran 1.5 m wide)
+            walkK: 0.35,
+            // A way's corner of more than filletDeg is an arc of filletM radius (filletLeastM at least: EndShot.fillet)
+            filletDeg: 100, filletM: 4, filletLeastM: 2.2,
             // The way: read every stepM metres, its corners rounded by `smooth` passes
             stepM: 0.5, smooth: 3,
             // The ride's first blendS seconds ease the heading from the bike's own; the lean follows at leanRate, at
@@ -51,6 +64,8 @@ class EndShot {
             // turnMostDegS), hung from headM
             // over the bike, looking lookAheadM ahead at lookUpM over it; drawn in at boomIn, out at boomOut, clearM short
             // of a wall or the land, read where it is and where it will be foreseeS on
+            // (the land under the follow camera and the crane read floorAheadS ahead of it too)
+            floorAheadS: 0.3,
             joinS: 2.5, turnRate: 2.2, turnMostDegS: 50, headM: 1.2, lookUpM: 1.0, lookAheadM: 4, boomIn: 4, boomOut: 1.5, clearM: 0.6, foreseeS: 0.8,
             // The crane: from craneLeadS before the player parks, at craneMs on average and turning at craneTurnDegS
             // (craneLeastS to craneMostS); on a long way in from followMostS at the latest, so the shot follows no more
@@ -85,7 +100,7 @@ class EndShot {
             // Ridden by the physics (rideByPhysics): a bike that stops more than snapM or snapDeg off its bay (or has not
             // stopped by mostS) is eased onto it over snapS, and counted (EndShot.snaps); the tight bends at walking pace
             // at bendMs2 across (LanePilot's bendMs2), its line closed over reachM at walking pace (a bay is short)
-            snapM: 0.3, snapDeg: 6, snapS: 0.8, bendMs2: 1.2, reachM: 1.0,
+            snapM: 0.3, snapDeg: 6, snapS: 0.8, bendMs2: 3, reachM: 1.0,
             // a turn round behind the line (StopScene.TURN_M) is that much further on, braked for at turnBrakeMs2; a bike
             // parked beside the last bayClearM of a rider's way is not in its way (bays are side by side)
             turnBrakeMs2: 4, bayClearM: 4
@@ -206,8 +221,31 @@ class EndShot {
                 }
                 lead.push(at(uin, va));
                 const order = chosen.map((s, k) => k).sort((a, b) => Math.abs(us[b] - uin) - Math.abs(us[a] - uin) || us[a] - us[b]);
+                // (a bay turned toward the way along the aisle: the turn into it is 90 degrees less the angle, on an arc of
+                // radius bayTurnM at most, as a rider swings in; a bay with no room for that is square to the row)
+                const tilt = chosen.map((s, k) => {
+                    const uk = us[k], d = uk >= uin ? 1 : -1;
+                    for (const deg of T.bayAngles) {
+                        const a = (deg * Math.PI) / 180, half = Math.tan((Math.PI / 2 - a) / 2);
+                        const au = uk - d * aisle * Math.tan(a), back = aisle / Math.cos(a);
+                        const r = Math.min(T.bayTurnM, (back - T.bayStraightM) / half, ((au - uin) * d) / half);
+                        if (r >= T.bayTurnLeastM) return { a, d, r, au };
+                    }
+                    return null;
+                });
                 const approach = (k, from = e) => {
-                    const uk = us[k], d = uk >= uin ? 1 : -1, pts = [from, ...lead];
+                    const uk = us[k], d = uk >= uin ? 1 : -1, pts = [from, ...lead], w = tilt[k];
+                    if (w) {
+                        // (along the aisle to the arc, round it onto the bay's line, straight in)
+                        const th = Math.PI / 2 - w.a, l = w.r * Math.tan(th / 2), u1 = w.au - d * l;
+                        pts.push(at(u1, va));
+                        for (let j = 1; j <= 6; j++) {
+                            const q = (th * j) / 6;
+                            pts.push(at(u1 + d * w.r * Math.sin(q), va + f * w.r * (1 - Math.cos(q))));
+                        }
+                        pts.push(at(uk, 0));
+                        return pts;
+                    }
                     if (Math.abs(uk - uin) > T.turnM) pts.push(at(uk - d * T.turnM, va));
                     pts.push(at(uk, va), at(uk, 0));
                     return pts;
@@ -217,7 +255,12 @@ class EndShot {
                 if (!chosen.every((s, k) => EndShot.within(ring, approach(k).slice(1), T.marginM))) continue;
                 const heading = f > 0 ? h : h + Math.PI;
                 return {
-                    bays: order.map(k => ({ x: chosen[k].x, z: chosen[k].z, heading: Math.atan2(Math.sin(heading), Math.cos(heading)) })),
+                    bays: order.map((k) => {
+                        const w = tilt[k];
+                        if (!w) return { x: chosen[k].x, z: chosen[k].z, heading: Math.atan2(Math.sin(heading), Math.cos(heading)) };
+                        const bu = w.d * Math.sin(w.a), bv = f * Math.cos(w.a);
+                        return { x: chosen[k].x, z: chosen[k].z, heading: Math.atan2(bu * ax + bv * nx, bu * az + bv * nz) };
+                    }),
                     approach: (k, from = e) => approach(order[k], from),
                     entry, aisle, facing: f, fallback: false
                 };
@@ -238,24 +281,89 @@ class EndShot {
     static roadPart(stop, route, fromS, from, joinM = 14, turnM = 12, turnAt = null) {
         const pts = [];
         const p = {};
-        if (from) { route.sample(fromS, p); pts.push({ x: from.x, z: from.z, y: p.y, s: fromS }); }
+        // (the ride read at s; past its end, straight on along its last heading: a stage's ride ends at its line, and a
+        // rider turns round on the road past it)
+        const end = Number.isFinite(route.length) ? route.length : Infinity;
+        const on = (s) => {
+            route.sample(Math.max(0, Math.min(end, s)), p);
+            const over = Math.max(0, s - end);
+            if (over > 0) { p.x += Math.sin(p.heading) * over; p.z += Math.cos(p.heading) * over; }
+            return p;
+        };
+        if (from) { on(fromS); pts.push({ x: from.x, z: from.z, y: p.y, s: fromS }); }
         const join = from ? joinM : 0;
-        const at = (s, lane) => { route.sample(s, p); return { x: p.x + lane * Math.cos(p.heading), z: p.z - lane * Math.sin(p.heading), y: p.y, s }; };
+        const at = (s, lane) => { on(s); return { x: p.x + lane * Math.cos(p.heading), z: p.z - lane * Math.sin(p.heading), y: p.y, s }; };
         if (fromS > stop.s + 1) {
-            route.sample(fromS, p);
+            on(fromS);
             const w = p.width / 4, turn = Number.isFinite(turnAt) ? Math.max(turnAt, fromS + 1) : fromS + turnM;
             for (let s = fromS + Math.min(join, turnM / 2); s < turn; s += 2) pts.push(at(s, -w));
             for (let k = 0; k <= 8; k++) {
                 const a = (Math.PI * k) / 8;
-                route.sample(turn, p);
+                on(turn);
                 const lane = -w * Math.cos(a), ahead = w * Math.sin(a);
                 pts.push({ x: p.x + lane * Math.cos(p.heading) + ahead * Math.sin(p.heading), z: p.z - lane * Math.sin(p.heading) + ahead * Math.cos(p.heading), y: p.y, s: turn });
             }
             for (let s = turn; s > stop.s; s -= 2) pts.push(at(s, w));
         } else {
-            for (let s = fromS + join; s < stop.s; s += 2) { route.sample(s, p); pts.push(at(s, -p.width / 4)); }
+            for (let s = fromS + join; s < stop.s; s += 2) { on(s); pts.push(at(s, -p.width / 4)); }
         }
         return pts;
+    }
+
+    // A polyline [{x, z, s}] with each corner that turns more than filletDeg replaced by an arc of filletM radius (less
+    // where the legs either side are short, not under filletLeastM): a rider back down the road to a stop whose way
+    // off it turns back on itself (the Tremola's: 120 degrees) turned it on a radius of a metre in smoothWay, and the
+    // physics ran 14 m off its way
+    static fillet(pts, deg = EndShot.TUNING.filletDeg, R = EndShot.TUNING.filletM, least = EndShot.TUNING.filletLeastM) {
+        const out = pts.slice();
+        const dir = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
+        const along = (from, step, metres) => {
+            // (the point `metres` along the polyline from out[from], toward step -1 or +1, and the index past it)
+            let i = from, left = metres;
+            while (i + step >= 0 && i + step < out.length) {
+                const a = out[i], b = out[i + step], d = Math.hypot(b.x - a.x, b.z - a.z);
+                if (d >= left) { const u = d > 0 ? left / d : 0; return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, s: a.s + (b.s - a.s) * u, i: i + step }; }
+                left -= d;
+                i += step;
+            }
+            return null;
+        };
+        // (how long the leg from out[from] toward step runs straight: on, while each piece keeps within 20 degrees of
+        // the first; the arc is laid on the legs as straight lines)
+        const room = (from, step) => {
+            let m = 0;
+            const h = dir(out[from], out[from + step]);
+            for (let i = from; i + step >= 0 && i + step < out.length; i += step) {
+                const d = Math.hypot(out[i + step].x - out[i].x, out[i + step].z - out[i].z);
+                if (d > 1e-3 && Math.abs(EndShot.turn(h, dir(out[i], out[i + step]))) > Math.PI / 9) break;
+                m += d;
+            }
+            return m;
+        };
+        for (let i = 1; i + 1 < out.length; i++) {
+            const a = out[i - 1], b = out[i], c = out[i + 1];
+            if (Math.hypot(b.x - a.x, b.z - a.z) < 1e-3 || Math.hypot(c.x - b.x, c.z - b.z) < 1e-3) continue;
+            const h0 = dir(a, b), turn = EndShot.turn(h0, dir(b, c));
+            if (Math.abs(turn) <= (deg * Math.PI) / 180) continue;
+            const half = Math.tan(Math.abs(turn) / 2);
+            // (the legs either side, read straight from the corner)
+            const r = Math.min(R, (room(i, -1) * 0.9) / half, (room(i, 1) * 0.9) / half);
+            if (r < least) continue;
+            const l = r * half, p = along(i, -1, l), q = along(i, 1, l);
+            if (!p || !q) continue;
+            const arc = [];
+            const n = Math.max(4, Math.ceil(Math.abs(turn) / (Math.PI / 12)));
+            // (round from p, heading h0, turning `turn` over the arc's length)
+            // (the centre to the side the heading turns toward: (cos h, -sin h) is the right of a heading h)
+            const side = Math.sign(turn), cx = p.x + side * Math.cos(h0) * r, cz = p.z - side * Math.sin(h0) * r;
+            for (let k = 0; k <= n; k++) {
+                const h = h0 + (turn * k) / n;
+                arc.push({ x: cx - side * Math.cos(h) * r, z: cz + side * Math.sin(h) * r, s: p.s + ((q.s - p.s) * k) / n, y: b.y });
+            }
+            out.splice(p.i + 1, q.i - p.i - 1, ...arc);
+            i = p.i + arc.length;
+        }
+        return out;
     }
 
     // A polyline's corners rounded by `passes` of corner cutting (its ends kept), read every `step` metres:
@@ -336,6 +444,7 @@ class EndShot {
         for (let i = 0; i < n; i++) {
             cap[i] = Math.max(T.leastMs, Math.sqrt(T.latMs2 / Math.max(1e-4, Math.abs(way.k[i]))));
             if (way.length - way.m[i] <= T.calmLastM) cap[i] = Math.min(cap[i], calm);
+            if (way.length - way.m[i] <= T.bayLastM || Math.abs(way.k[i]) >= T.walkK) cap[i] = Math.min(cap[i], T.bayMs);
         }
         cap[n - 1] = 0;
         for (let i = n - 2; i >= 0; i--) cap[i] = Math.min(cap[i], Math.sqrt(cap[i + 1] * cap[i + 1] + 2 * brake * (way.m[i + 1] - way.m[i])));
@@ -383,7 +492,10 @@ class EndShot {
             if (o.parked && dt === 0 && m + ahead > way.length - T.bayClearM) continue;
             const at = EndShot.wayAt(way, Math.min(way.length, m + ahead), {});
             const pace = o.parked ? 0 : Math.max(0, o.v * Math.cos(oh - at.h));
-            const gap = o.parked ? T.parkedGapM : T.followGapM;
+            // (a bike ridden is followed a second back and followLeastM, followGapM at the most: on the Schöllenen's
+            // hairpins to Göschenen, 6 m behind at 3 m/s held each rider a little further back than the one ahead, and
+            // the last three of the group kept up were not parked by mostS)
+            const gap = o.parked ? T.parkedGapM : Math.min(T.followGapM, T.followLeastM + pace * T.followGapS);
             top = Math.min(top, pace + Math.sqrt(2 * T.followMs2 * Math.max(0, ahead - gap)));
         }
         return Math.max(0, top);
@@ -463,7 +575,7 @@ class EndShot {
             let brake = T.brakeMs2;
             for (let i = 1; i < way.n; i++) if (r.v0 > raw[i]) brake = Math.max(brake, (r.v0 * r.v0 - raw[i] * raw[i]) / (2 * Math.max(0.5, way.m[i])));
             const end = EndShot.wayAt(way, way.length, {});
-            const st = { r, way, end, cap: r.parked ? raw : EndShot.caps(way, brake * 1.02, T.calmMs), v: 0, m: 0, parked: !!r.parked, parkedAt: r.parked ? 0 : Infinity, track: [], snap: null };
+            const st = { r, way, end, brake, cap: r.parked ? raw : EndShot.caps(way, brake * 1.02, T.calmMs), v: 0, m: 0, parked: !!r.parked, parkedAt: r.parked ? 0 : Infinity, track: [], snap: null };
             if (r.parked) {
                 st.m = way.length;
                 st.pose = { x: end.x, z: end.z, heading: end.h, speed: 0, lean: 0, bar: 0, foot: 1 };
@@ -511,6 +623,7 @@ class EndShot {
                 // (the pace as the plan has it, which the physics gains on at gainMs2 at the most)
                 order.speed = EndShot.paceOf(state, i, bike.speed, m, 0, bike.position.x, bike.position.z);
                 order.stopAt = st.way.length + pilot.leadM;
+                order.bendSlowMs2 = st.brake;
                 const c = pilot.drive(bike, order, controls);
                 bike.update(dt, c.steer, c.throttle, c.brake, 0);
                 st.v = bike.speed;
@@ -604,7 +717,8 @@ class EndShot {
                     if (d === null) continue;
                     const at = EndShot.wayAt(st.way, Math.min(st.way.length, st.m + d), {});
                     const pace = o.parked ? 0 : Math.max(0, o.v * Math.cos(oh - at.h));
-                    const gap = o.parked ? T.parkedGapM : T.followGapM;
+                    // (the gap as paceOf keeps it)
+                    const gap = o.parked ? T.parkedGapM : Math.min(T.followGapM, T.followLeastM + pace * T.followGapS);
                     top = Math.min(top, pace + Math.sqrt(2 * T.followMs2 * Math.max(0, d - gap)));
                 }
                 st.v = Math.max(0, Math.min(top, st.v + T.gainMs2 * dt));
@@ -1048,6 +1162,12 @@ EndShot.Camera = class {
                 // land that rose under it and the spring at 6 lagged it into the hill; read with a hard limit, the ground
                 // under a deck's edge kinked its path)
                 const fast = this.lastX === undefined || !(dt > 0) ? 0 : Math.hypot(c.x - this.lastX, c.z - this.lastZ) / dt;
+                // (and the land a moment ahead on its way, where it is higher: the spring lags land that rises under a
+                // fast crane, and the Tremola's crane over the hairpins went half a metre into the hill)
+                if (fast > 0) {
+                    const ahead = this.ground(c.x + ((c.x - this.lastX) / dt) * T.floorAheadS, c.z + ((c.z - this.lastZ) / dt) * T.floorAheadS);
+                    if (Number.isFinite(ahead) && ahead > under) under = ahead;
+                }
                 this.lastX = c.x;
                 this.lastZ = c.z;
                 if (this.floorY === undefined) { this.floorY = under; this.floorRate = 0; } else if (dt > 0) {

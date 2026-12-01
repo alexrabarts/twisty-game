@@ -92,8 +92,11 @@ describe('the scene', () => {
         expect(plan.bays).toHaveLength(5);
         for (const b of plan.bays) {
             expect(stop.slots.some(s => s.x === b.x && s.z === b.z)).toBe(true);
-            // (the view lies +x: the bikes face it)
-            expect(Math.sin(b.heading)).toBeCloseTo(1, 6);
+            // (the view lies +x: the bikes face it, each turned 30 degrees toward the way along the aisle, +z, or square
+            // to the row where the aisle gives no room for the turn's arc)
+            const off = Math.abs(EndShot.turn(Math.PI / 2, b.heading));
+            expect(off < 1e-6 || Math.abs(off - Math.PI / 6) < 1e-6).toBe(true);
+            if (off > 1e-6) expect(Math.cos(b.heading)).toBeGreaterThan(0);
         }
         const zs = plan.bays.map(b => b.z).sort((a, b) => a - b);
         for (let k = 1; k < zs.length; k++) expect(zs[k] - zs[k - 1]).toBeCloseTo(2.2, 6);
@@ -102,7 +105,7 @@ describe('the scene', () => {
         // Every way into a bay is inside the area by marginM from where it meets the aisle
         plan.bays.forEach((b, k) => expect(EndShot.within(stop.ring, plan.approach(k).slice(1), EndShot.TUNING.marginM)).toBe(true));
         // A view the other way turns the bikes round
-        expect(Math.sin(EndShot.bays(stop, 5, { x: -1, z: 0 }).bays[0].heading)).toBeCloseTo(-1, 6);
+        expect(Math.sin(EndShot.bays(stop, 5, { x: -1, z: 0 }).bays[0].heading)).toBeLessThan(-Math.cos(Math.PI / 6) + 1e-6);
     });
 
     test('every rider rides in from its own place, parks in its bay facing its way, and no two bikes overlap', () => {

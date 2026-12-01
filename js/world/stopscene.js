@@ -347,7 +347,8 @@ class StopScene {
         const past = coming.filter(r => sOf(r) > stop.s + 1);
         // (ridden by the physics, far enough on to brake for the turn from the pace it crossed the line at, at turnBrakeMs2)
         const brakeM = EndShot.physicsReady ? Math.max(0, ...past.map(r => (Number.isFinite(r.speed) ? r.speed * r.speed : 0) / (2 * EndShot.TUNING.turnBrakeMs2))) : 0;
-        const turnAt = past.length ? Math.max(...past.map(sOf)) + StopScene.TURN_M + brakeM : null;
+        const frontS = past.length ? Math.max(...past.map(sOf)) : NaN;
+        const turnAt = past.length ? StopScene.turnRoom(stop, route, past.find(r => sOf(r) === frontS), frontS, frontS + StopScene.TURN_M + brakeM, this.groundAt, faces) : null;
         // (a rider out of sight ahead of the player at the line finished first: traffic parks a rider that rides off
         // the end of the stage out of sight. It is in its bay already, the furthest along the aisle)
         const early = r => !r.player && r.hidden && sOf(r) >= sOf(player);
@@ -355,7 +356,13 @@ class StopScene {
             if (early(r)) return { r, raw: [], m: -1, early: true };
             const fromS = sOf(r);
             const road = EndShot.roadPart(stop, route, fromS, r.at || null, 14, StopScene.TURN_M, turnAt);
-            const raw = [...road, ...entry];
+            // (the stop's path starts on the ride at the turn-in, where the road's own points end: from the rider's
+            // lane straight on to the next, not across to the ride's middle and back)
+            // (where that step passes no wall: on the way to Susten and to Guttannen it went through the wall of the bend)
+            const tail = road[road.length - 1], next = tail && (entry[1] || plan.approach(0, tail)[1]);
+            const own = !!tail && entry.length > 0 && Math.hypot(entry[0].x - tail.x, entry[0].z - tail.z) < StopScene.LANE_JOG_M
+                && (!next || this.clearStep(tail, { x: next.x, z: next.z, s: stop.s }));
+            const raw = [...road, ...(own ? entry.slice(1) : entry)];
             let m = 0;
             for (let i = 1; i < raw.length; i++) m += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].z - raw[i - 1].z);
             return { r, raw, m };
@@ -377,7 +384,7 @@ class StopScene {
             const from = raw[raw.length - 1];
             const into = plan.approach(k, from);
             const pts = (first ? [{ x: slot.x - Math.sin(slot.heading), z: slot.z - Math.cos(slot.heading) }, { x: slot.x, z: slot.z }] : [...raw.slice(0, -1), ...into]).map(p => ({ x: p.x, z: p.z, s: Number.isFinite(p.s) ? p.s : stop.s, y: 0 }));
-            const way = EndShot.smoothWay(pts);
+            const way = EndShot.smoothWay(EndShot.fillet(pts, (a, b) => this.clearStep(a, b)));
             // (each point of the way on the ground as drawn, read near its own place on the ride)
             let last = NaN;
             for (let i = 0; i < way.n; i++) {
@@ -462,6 +469,45 @@ class StopScene {
 
     // The walls and houses within `reach` of (x, z), as a copy (WorldEnvironment.cameraFaces keeps one list it fills
     // again for each place it is asked about)
+    // Whether a bike goes from a to b ({x, z, s}) through no wall or house
+    clearStep(a, b) {
+        const ya = this.groundAt(a.x, a.z, a.s), yb = this.groundAt(b.x, b.z, b.s);
+        const near = StopScene.facesNear(this.faces, (a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z) / 2 + 4);
+        return EndShot.faceShare(near, { x: a.x, y: (Number.isFinite(ya) ? ya : 0) + 0.5, z: a.z }, { x: b.x, y: (Number.isFinite(yb) ? yb : 0) + 0.5, z: b.z }, 0) >= 1;
+    }
+
+    // How near the stop's path starts to the end of a rider's road (m) for the road's end to stand for it
+    static get LANE_JOG_M() { return 6; }
+
+    // Where the riders past the turn-in turn round: at `want` (ride distance; past the ride's end, on straight along it)
+    // or, where the ground on the way there is not clear, the furthest place short of it that is, TURN_M past the front
+    // rider `front` at the least. Clear: each step of the way out and round on the ground (no step of over
+    // TURN_STEP_M in height from the last) and through no wall or house
+    static get TURN_STEP_M() { return 0.6; }
+    static turnRoom(stop, route, front, frontS, want, ground, faces) {
+        const least = frontS + StopScene.TURN_M;
+        for (let at = want; ; at = Math.max(least, at - 4)) {
+            const pts = EndShot.roadPart(stop, route, frontS, (front && front.at) || null, 14, StopScene.TURN_M, at);
+            // (the way out to the turn and round it: up to the last point at the turn)
+            let last = 0;
+            for (let i = 0; i < pts.length; i++) if (pts[i].s >= at - 1e-6) last = i;
+            let clear = true, prev = null;
+            for (let i = 0; i <= last && clear; i++) {
+                const q = pts[i], y = ground ? ground(q.x, q.z, q.s) : q.y;
+                if (!Number.isFinite(y)) { clear = false; break; }
+                if (prev) {
+                    if (Math.abs(y - prev.y) > StopScene.TURN_STEP_M) clear = false;
+                    else if (faces) {
+                        const near = StopScene.facesNear(faces, q.x, q.z, Math.hypot(q.x - prev.x, q.z - prev.z) + 4);
+                        if (EndShot.faceShare(near, { x: prev.x, y: prev.y + 0.5, z: prev.z }, { x: q.x, y: y + 0.5, z: q.z }, 0) < 1) clear = false;
+                    }
+                }
+                prev = { x: q.x, y, z: q.z };
+            }
+            if (clear || at <= least) return at;
+        }
+    }
+
     static facesNear(faces, x, z, reach) {
         if (!faces) return null;
         const held = faces(x, z, reach);
@@ -472,12 +518,14 @@ class StopScene {
     // wall or house; the highest where none does
     static arcOf(a, b, ground, faces) {
         const arcs = EndShot.TUNING.arcs;
+        // (read every 4 m of the way at least: a crane from far away passed a ridge between reads 17 m apart)
+        const n = Math.max(40, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 4));
         for (const arc of arcs) {
             let ok = true, prev = null;
-            for (let k = 0; k <= 40 && ok; k++) {
-                const p = EndShot.cranePlace(a, b, k / 40, arc);
+            for (let k = 0; k <= n && ok; k++) {
+                const p = EndShot.cranePlace(a, b, k / n, arc);
                 const g = ground(p.x, p.z);
-                if (k > 0 && k < 40 && Number.isFinite(g) && p.y < g + 1) ok = false;
+                if (k > 0 && k < n && Number.isFinite(g) && p.y < g + 1) ok = false;
                 if (prev && EndShot.faceShare(faces, prev, p, 0.3) < 1) ok = false;
                 prev = p;
             }

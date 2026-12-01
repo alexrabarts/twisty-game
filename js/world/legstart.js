@@ -256,6 +256,8 @@ class LegStart {
     static get PULL_PHYSICS() { return false; }
     static get PULL_MS() { return 9; }
     static get PULL_GAIN_MS2() { return 2.2; }
+    // (the pull-out's tight bends at 1.2 m/s^2 across: at the end's 3, EndShot bendMs2, it ended 1.2 m off its lane)
+    static get PULL_BEND_MS2() { return 1.2; }
     static pullTrack(env, bay, who = null) {
         if (typeof EndShot === 'undefined' || !EndShot.physicsReady || !env.route) return null;
         const route = env.route, p = route.sample(bay.s0 + bay.runM, {});
@@ -287,7 +289,7 @@ class LegStart {
         };
         push(0);
         let want = 0;
-        const order = { speed: 0, gain: LegStart.PULL_GAIN_MS2, bendMs2: T.bendMs2 }, controls = {};
+        const order = { speed: 0, gain: LegStart.PULL_GAIN_MS2, bendMs2: LegStart.PULL_BEND_MS2 }, controls = {};
         for (let k = 0; k < 60 * 20 && pilot.t - pilot.leadM < way.length; k++) {
             const m = EndShot.ground(bike, pilot, way);
             const d = way.length / (way.n - 1 || 1), i = Math.min(way.n - 1, Math.round(m / d));

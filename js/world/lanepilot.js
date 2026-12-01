@@ -24,6 +24,8 @@ class LanePilot {
             // At walking pace: the handlebar's trim per (1/m) of turn missed per second, its most (1/m), and how soon it
             // fades once the lean alone turns the bike (s)
             trimGain: 6, trimMost: 0.25, trimFadeS: 0.5,
+            // The handlebar's share of the turn (Vehicle.lowSpeedShare) from which the steer is the handlebar's alone
+            barShare: 0.5,
             // The braking (m/s^2) a stop is planned at when the order names none
             stopBrake: 3,
             // A stop with a foot down (order.footDown): the throttle is shut and the brake let off where the physics' own
@@ -117,15 +119,16 @@ class LanePilot {
         this.stopping = false;
     }
 
-    // The most speed the bends ahead allow at bendMs2 across, slowing toward them at bendSlowMs2 (read every 0.5 m)
-    bendPace(vehicle, bendMs2) {
+    // The most speed the bends ahead allow at bendMs2 across, slowing toward them at `slow` (rule.bendSlowMs2 unless
+    // the order names its own, order.bendSlowMs2: the braking its plan has; read every 0.5 m)
+    bendPace(vehicle, bendMs2, slow = LanePilot.RULE.bendSlowMs2) {
         const rule = LanePilot.RULE, path = this.path, at = this.bendAt || (this.bendAt = {});
-        const v = vehicle.speed, look = rule.bendLookM + (v * v) / (2 * rule.bendSlowMs2);
+        const v = vehicle.speed, look = rule.bendLookM + (v * v) / (2 * slow);
         let most = Infinity;
         for (let d = 0; d <= look; d += 0.5) {
             path.at(this.t + d / Math.max(1e-6, this.line.metres || 1), at);
             const k = Math.abs(at.curvature);
-            if (k > 1e-3) most = Math.min(most, Math.sqrt(bendMs2 / k + 2 * rule.bendSlowMs2 * d));
+            if (k > 1e-3) most = Math.min(most, Math.sqrt(bendMs2 / k + 2 * slow * d));
         }
         return most;
     }
@@ -151,7 +154,7 @@ class LanePilot {
     // The steer, throttle and brake for a Vehicle told `order`: { speed (m/s), offset (m off the path, + to the
     // rider's left; 0 by default), stopAt (the path's t to stop at, none by default), stopBrake (m/s^2), footDown (stop
     // at stopAt with the throttle shut and a foot down, to the centimetre), gain (the most m/s^2 to gain), bendMs2 (slow
-    // for the bends ahead at walking pace), reachM (the least distance it closes its error over, for a tight line into a
+    // for the bends ahead at walking pace, braking for them at bendSlowMs2), reachM (the least distance it closes its error over, for a tight line into a
     // bay; rule.reachM by default) }. Fills and
     // returns `out`. `order.dt` is the step it is driven at (1/60 s by default)
     drive(vehicle, order, out = {}) {
@@ -180,16 +183,22 @@ class LanePilot {
         if (share > 0 && vehicle.wheelbase > 0 && vehicle.worldPhysics) {
             // The bike turns at (1 - share) of its lean's curvature (under its floor radius) and share of the
             // handlebar's: the handlebar takes what the lean does not give
+            // (the lean's turn under the floor radius as the physics blends it toward lockRadius at walking pace)
             const world = vehicle.worldPhysics, lock = Math.atan(vehicle.wheelbase / world.lockRadius);
-            const leanTurn = -Math.sign(vehicle.leanAngle) * Math.min(1 / world.radiusFloor, g * Math.tan(Math.abs(vehicle.leanAngle)) / (v * v));
+            const floor = world.lockRadius + (world.radiusFloor - world.lockRadius) * (1 - share);
+            const leanTurn = -Math.sign(vehicle.leanAngle) * Math.min(1 / floor, g * Math.tan(Math.abs(vehicle.leanAngle)) / (v * v));
             // What the bike turned at over the last step against what was asked trims the handlebar (its model of the
             // turn at walking pace is not exact: the floor radius blends too)
             if (Number.isFinite(this.lastYaw) && this.lastShare > 0) {
                 const turned = Math.atan2(Math.sin(vehicle.yawAngle - this.lastYaw), Math.cos(vehicle.yawAngle - this.lastYaw)) / (v * dt);
                 this.trim = Math.max(-rule.trimMost, Math.min(rule.trimMost, this.trim + (this.lastWanted - turned) * rule.trimGain * dt));
             }
+            // The steer turns the handlebar to steer x lock (Vehicle.updateWorldPhysics), so where the handlebar turns
+            // the bike the steer is that handlebar's share of the lock: blended by `share` as well, the handlebar turned
+            // share^2 of the turn wanted and a bike ran wide into a bay. barShare and under: the handlebar's alone
             const bar = Math.atan(vehicle.wheelbase * (wanted + this.trim - (1 - share) * leanTurn) / share);
-            steer = (1 - share) * steer + share * bar / lock;
+            const w = Math.min(1, share / rule.barShare);
+            steer = (1 - w) * steer + w * bar / lock;
         }
         if (share <= 0) this.trim *= Math.exp(-dt / rule.trimFadeS);
         this.lastYaw = vehicle.yawAngle;
@@ -204,7 +213,7 @@ class LanePilot {
         out.steer = Math.max(-1, Math.min(1, steer));
         let speed = Math.max(0, order.speed);
         this.toStopM = Infinity;
-        if (Number.isFinite(order.bendMs2)) speed = Math.min(speed, this.bendPace(vehicle, order.bendMs2));
+        if (Number.isFinite(order.bendMs2)) speed = Math.min(speed, this.bendPace(vehicle, order.bendMs2, Number.isFinite(order.bendSlowMs2) ? order.bendSlowMs2 : rule.bendSlowMs2));
         if (Number.isFinite(order.stopAt)) {
             this.toStopM = (order.stopAt - this.t) * line.metres;
             if (order.footDown && world) {

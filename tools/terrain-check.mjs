@@ -6857,11 +6857,19 @@ WORLD['world-stop-shots'] = async (page) => {
             cam.position.set(ox - back * f.outX, y + up, oz - back * f.outZ);
             cam.lookAt(ox, y + 1, oz);
             cam.updateMatrixWorld(true);
+            // (culled from this view, not the shot's: from the held shot far off, the riders on their way in were culled)
+            const held = game.camera.position.clone();
+            game.camera.position.copy(cam.position);
+            game.lastCullTime = 0;
+            game.updatePerformanceCulling();
             game.graphics.render(game.scene, cam);
+            game.camera.position.copy(held);
         }, option('view'));
         const file = join(out, `${tag}-stop-${String(t).padStart(2, '0')}s.png`);
         await page.screenshot({ path: file });
-        shots.push({ t, file });
+        // (where each rider is then, against its bay: a strip's moments are chosen by it)
+        const riders = await page.evaluate(() => { const sc = game.stopScene; return sc ? sc.riders.map((r) => { const g = r.player ? r.bike.group : r.bike.bikeGroup; return g ? { shown: g.visible, offBayM: Math.round(Math.hypot(g.position.x - r.slot.x, g.position.z - r.slot.z) * 10) / 10 } : null; }) : null; });
+        shots.push({ t, file, riders });
     }
     // (then on until every rider has parked and got off, for the checks)
     await page.evaluate(() => {
