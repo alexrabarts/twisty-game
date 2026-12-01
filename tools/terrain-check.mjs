@@ -8297,7 +8297,7 @@ WORLD['world-pops'] = async (page) => {
 // world-look: a script of the caller's in a world page (--script <file>: the body of an async function given `game`,
 // `THREE` and `placeAt`), for looking into a question of the drawn world. What it returns is reported; its
 // `pictures` (name to a PNG data URL) are written into --out <dir>.
-//   node tools/terrain-check.mjs world-look --world gotthard-north --gpu [--phone [--throttle N]] --script <file> [--out <dir>]
+//   node tools/terrain-check.mjs world-look --world gotthard-north --gpu [--phone [--throttle N]] [--flat-riders] --script <file> [--out <dir>]
 WORLD_PROBES.push('world-look');
 WORLD['world-look'] = async (page) => {
     const script = option('script');
@@ -8310,6 +8310,8 @@ WORLD['world-look'] = async (page) => {
         slowed = await page.target().createCDPSession();
         await slowed.send('Emulation.setCPUThrottlingRate', { rate: Number(option('throttle') || QUALITY_THROTTLE) });
     }
+    // --flat-riders: the group drawn on its plans, as before its riders were real bikes (Traffic.realRiders)
+    if (flag('flat-riders')) await page.evaluate(() => { window.flatRiders = true; if (typeof Traffic !== 'undefined') Traffic.realRiders = false; });
     const said = await page.evaluate(async (source, placeSource) => {
         const placeAt = new Function('game', `return (${placeSource})`)(window.game);
         const run = new Function('game', 'THREE', 'placeAt', `return (async () => { ${source} })();`);

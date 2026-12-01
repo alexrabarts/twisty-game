@@ -1925,3 +1925,8 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - The 30-degree bays change no leg-start time: on the six legs that start in a bay (gotthard-north, lookout-andermatt, andermatt-goeschenen, susten-gadmen, guttannen-grimsel, grimsel-furka) `LegStart.pose` and `crewBays` are the same to the last digit on 183c1204 and on f13453c9. The start pose and the crew's bays take the way out's heading, not the bay's, and the player's ride out uses no code this round changed.
 - The bays are painted where the riders park and start (`StopScene.bayLines`, `Game.showBayLines`): a 2.6 m line between each two bays and one past each end, at the bays' angles. Stopped, the drawn bike now leans onto the rider's foot (the scene's pose had set that lean back). `mostS` is 150 s (leg 3's last rider parks at 117 s).
 - Suites: world-end-shot, world-stop-scene, world-leg-start, world-scene-physics, world-stops, world-group, lane-pilot: 105 of 105.
+
+## The group riders as real bikes, switched off (2026-12-01)
+- `AIMotorcycle.stepBody`: each rider of the group a `Vehicle` ridden by `LanePilot` after the rules' speed and offset, its place and speed then the rules'; the model drawn in the body's pose (ground under both tyres, lean, wheels, a foot down). `Traffic.realRiders` is off: a body that cannot stop for a light the rules stop at in an instant runs past the line and is held there. `tests/unit/world-group-pose.test.js` holds the pose with it on.
+- A rider in a bay at the leg's start gives way to the player (`AIMotorcycle.GIVE_WAY`).
+- `LanePilot` merged with the scenes' changes: `order.bends` (the bends ahead within the bike's own limits, `LanePilot.limits`) and `order.offsetRate`.

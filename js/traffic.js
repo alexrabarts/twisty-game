@@ -2074,6 +2074,11 @@ class Traffic {
     }
 }
 
+// Whether a world's group riders are real bikes (AIMotorcycle.stepBody); off, each is drawn on its plan as before. Off
+// until a real bike stops at a roadworks light as the rules stop the plan: one that cannot stop in time runs past the
+// line and the rules hold it there for good (.agent/system/group.md, "The riders as real bikes")
+Traffic.realRiders = false;
+
 class Car {
     // The glow of a car's headlamps (emissiveIntensity): as built by day, and switched on, over the bloom threshold
     static get LAMP_DAY() { return 0.8; }
@@ -3383,10 +3388,18 @@ class AIMotorcycle {
         // (the group narrows the crew's spread of cornering to GROUP.cornerSpan of it, up from the slowest)
         const corner = this.ride ? LANE_DRIVE.bike.lateral - (LANE_DRIVE.bike.lateral - pace.corner) * GROUP.cornerSpan : pace.corner;
         this.drive.lateral = Math.min(LANE_DRIVE.bike.lateral * grip, corner * grip * (this.ride ? share ** GROUP.bendPower : share * share));
+        // A rider drawn as a real bike takes its bends and brakes within its own bike's limits (LanePilot.limits)
+        if (this.body && this.ride) {
+            const own = LanePilot.limits(this.body);
+            this.drive.lateral = Math.min(this.drive.lateral, own.bend);
+            this.drive.plan = Math.min(this.drive.plan, own.brake);
+        }
     }
 
     update(deltaTime, playerPosition, allBikes, allCars) {
         this.currentDeltaTime = deltaTime;
+        // (the speed the rules start the step from: a real bike's, stepBody)
+        this.speedWas = this.currentSpeed;
         const route = this.environment.route;
         const world = !!route.laneCurve;
         if (world) this.takePace(route);
@@ -3507,6 +3520,9 @@ class AIMotorcycle {
             this.stepNudge(deltaTime);
         }
 
+        // A rider in a bay of the leg's start gives way to the player coming along the road (it stands until the player
+        // has gone by: its pull-out crosses the player's line)
+        if (world && this.givesWay(route, playerPosition, deltaTime)) this.currentSpeed = 0;
         // A world rider eases toward what the pack asks, no faster than it can brake for the bends ahead
         if (world) this.currentSpeed = laneSpeed(route, this, previousSpeed, this.currentSpeed, this.drive || LANE_DRIVE.bike, deltaTime);
 
@@ -3566,7 +3582,196 @@ class AIMotorcycle {
         }
         
         this.updatePosition();
+        this.stepBody(deltaTime);
         this.takeModel(playerPosition);
+    }
+
+    // A rider of a world's group is a real bike (.agent/system/group.md, "The riders as real bikes"): each step the
+    // rules decide its speed and its offset from its lane line as before (they move a plan by them), and a Vehicle
+    // (`body`) is ridden at that speed toward that offset by a LanePilot; the rider's place along its line and its speed
+    // are then the body's, so the rules go on from where it really is. The model is drawn where the body is, pitched on the ground under both tyres, leaned as the physics leans it, its wheels turned at its speed and a
+    // foot down when it stands. The body is put back on the plan when the plan jumps (a restart, a bay) or it falls: a
+    // rider of the crew does not fall (rule 8)
+    static get BODY() {
+        return Object.freeze({
+            // The seconds of the rules' change of speed the body is asked for ahead (LanePilot's throttle and brake
+            // are a share of the speed asked for past the bike's own)
+            leadS: 1,
+            // A body further than this from its plan is put back on it (m)
+            snapM: 6,
+            // In a stopping place the model goes from the road's ground to the place's over this either side of the
+            // carriageway's edge (m)
+            placeEdgeM: 0.6,
+            // s for the model to turn from the body's heading to the plan's while it stands (a rider walks the bike
+            // round into its spot in a stopping place)
+            turnS: 1.5
+        });
+    }
+
+    // Whether a rider still in its bay at the leg's start (LegStart.pullOut, the first GIVE_WAY.shareMost of its run)
+    // waits for the player: a player moving faster than movingMs on the road from behindM behind the bay's start to
+    // aheadM past the end of its run (its speed read from its last positions), or a player in front of it within nearM
+    // (on guttannen-grimsel the player rode into a crew bike pulling out across its line, 2.4 s after moving off)
+    static get GIVE_WAY() { return Object.freeze({ shareMost: 0.6, movingMs: 1, behindM: 45, aheadM: 4, nearM: 7 }); }
+
+    givesWay(route, playerPosition, dt) {
+        const bay = this.bay, was = this.playerWas || (this.playerWas = { x: NaN, z: NaN });
+        const moving = playerPosition && Number.isFinite(was.x) && dt > 0 ? Math.hypot(playerPosition.x - was.x, playerPosition.z - was.z) / dt : 0;
+        if (playerPosition) { was.x = playerPosition.x; was.z = playerPosition.z; }
+        if (!bay || !playerPosition || !route.project) return false;
+        const rule = AIMotorcycle.GIVE_WAY, s = route.fromUnits(this.currentSegment + this.segmentProgress);
+        if ((s - bay.s0) / bay.runM > rule.shareMost) return false;
+        const g = this.bikeGroup.position, yaw = this.bikeGroup.rotation.y;
+        const dx = playerPosition.x - g.x, dz = playerPosition.z - g.z;
+        if (Math.hypot(dx, dz) < rule.nearM && dx * Math.sin(yaw) + dz * Math.cos(yaw) > 0) return true;
+        if (moving < rule.movingMs) return false;
+        const p = route.project(playerPosition.x, playerPosition.z, null, this.giveSample || (this.giveSample = {}));
+        if (!(p && p.index >= 0)) return false;
+        return p.s > bay.s0 - rule.behindM && p.s < bay.s0 + bay.runM + rule.aheadM;
+    }
+
+    stepBody(deltaTime) {
+        const route = this.environment.route;
+        if (!Traffic.realRiders || !this.ride || !route.laneCurve || typeof Vehicle === 'undefined' || typeof LanePilot === 'undefined') return;
+        const rule = AIMotorcycle.BODY, g = this.bikeGroup, dir = this.direction;
+        const u = this.currentSegment + this.segmentProgress;
+        const plan = this.plan || (this.plan = { x: 0, y: 0, z: 0, yaw: 0, line: {}, order: { speed: 0, offset: 0, stopAt: undefined, dt: 0 }, out: {} });
+        plan.x = g.position.x; plan.y = g.position.y; plan.z = g.position.z; plan.yaw = g.rotation.y;
+        // The plan's offset from its lane line, square to the line, + to the rider's left (LanePilot's)
+        const line = route.laneCurve(u, dir, 0, 0, plan.line);
+        const off = ((plan.x - line.x) * Math.cos(line.heading) - (plan.z - line.z) * Math.sin(line.heading)) * dir;
+        let body = this.body;
+        if (!body) {
+            body = this.body = new Vehicle(new THREE.Scene(), null, this.character, null, { model: false });
+            body.environment = this.environment;
+            // (the hairpin assist's line capture would steer it toward the road's own line, against the pilot)
+            body.assistLevel = 'off';
+            this.pilot = new LanePilot(LanePilot.lane(route, dir));
+            this.bodyResets = -1;
+        }
+        const far = Math.hypot(body.position.x - plan.x, body.position.z - plan.z) > rule.snapM;
+        if (far || body.crashed || this.bodyDirection !== dir) this.putBody(line, u, far ? 'far' : body.crashed ? body.crashCause || 'crashed' : 'start');
+        // A speed set from outside since the last step (a restart, a proof) is the body's too
+        else if (Number.isFinite(this.syncedSpeed) && Math.abs(this.speedWas - this.syncedSpeed) > 0.01) body.speed = this.speedWas;
+        const pilot = this.pilot, order = plan.order;
+        const stands = this.currentSpeed < 0.05;
+        // The rules asked for this speed and moved the plan by it; the body rides at it, toward the plan's offset, and
+        // stops on the plan's spot when the plan stands
+        // (and how fast that offset changes along the line: a pass's swing, a move into a stopping place)
+        const along = Math.abs(u - (Number.isFinite(plan.u) ? plan.u : u)) * line.metres;
+        order.offsetRate = along > 1e-3 && Number.isFinite(plan.off) ? Math.max(-1, Math.min(1, (off - plan.off) / along)) : 0;
+        plan.u = u;
+        plan.off = off;
+        order.offset = off;
+        order.dt = deltaTime;
+        order.bends = true;
+        order.stopAt = stands ? u * dir : undefined;
+        order.stopBrake = undefined;
+        // A light or what stands ahead in its lane (stopM, metres of ride: Traffic.holdForRoadworks): it plans to stop
+        // short of it as the rules do (laneSpeed: 0.3 m short, at drive.plan)
+        const hold = this.planM !== undefined ? this.planM : this.stopM;
+        if (!stands && hold !== undefined && hold < Infinity) {
+            const at = route.fromUnits(u) + dir * Math.max(0, hold - 0.3);
+            order.stopAt = route.toUnits(at) * dir;
+            order.stopBrake = (this.drive || LANE_DRIVE.bike).plan;
+        }
+        // The rules changed the speed by a step's worth of their acceleration or braking: the body is asked for
+        // `leadS` of that change, so it gathers speed and brakes as hard as the rules do
+        const change = this.currentSpeed - (Number.isFinite(this.speedWas) ? this.speedWas : this.currentSpeed);
+        order.speed = stands ? 0 : Math.max(0, this.currentSpeed + change * rule.leadS / Math.max(1e-6, deltaTime));
+        pilot.drive(body, order, plan.out);
+        const before = body.speed;
+        body.update(deltaTime, plan.out.steer, plan.out.throttle, plan.out.brake, 0);
+        // A rider of the group brakes no harder than the rules' hard braking (GROUP.brakeMs, drive.brake): the bike's
+        // full brake is harder
+        const most = (this.drive || LANE_DRIVE.bike).brake * deltaTime;
+        if (before - body.speed > most) body.speed = before - most;
+        // It gathers speed no faster than the rules ask (the throttle that holds the pace is a share of the speed
+        // asked for ahead, so it would run past it), and never past its most (CrewGroup: a share of its pace), down a
+        // grade with the throttle shut too
+        const top = Math.min(this.ride.own ? this.baseSpeed * this.ride.own.most : Infinity, before + Math.max(0, change));
+        if (body.speed > top && body.speed > before) body.speed = Math.max(before, top);
+        if (body.crashed) {
+            this.putBody(line, u, body.crashCause || body.crashWhy || 'crashed');
+        } else {
+            // The rules go on from where the body is and how fast it goes: its place along its lane line and its speed
+            // are the rider's (the plan's offset and state stay the rules')
+            pilot.locate(body);
+            // (never past where the rules put it when they hold it: a body that ran a little past a stop line stands
+            // where the rules stood it, and the rules go on from there)
+            const ran = Number.isFinite(this.stopM) ? Math.min(pilot.t, this.currentSegment * dir + this.segmentProgress * dir) : pilot.t;
+            const at = Math.max(0, ran * dir);
+            this.currentSegment = Math.floor(at);
+            this.segmentProgress = at - this.currentSegment;
+            this.currentSpeed = body.speed;
+        }
+        this.syncedSpeed = this.currentSpeed;
+        this.drawBody(deltaTime, stands);
+    }
+
+    // The body on the plan: where the plan is, its heading, its speed and upright
+    putBody(line, u, why) {
+        const body = this.body, g = this.bikeGroup;
+        // (the last few reasons, for the proofs: 'start', 'far' or the crash's cause)
+        const log = this.bodyLog || (this.bodyLog = []);
+        if (log.length < 12) log.push({ why, s: Math.round(this.environment.route.fromUnits(u)), speed: Math.round(body.speed * 10) / 10, plan: Math.round(this.currentSpeed * 10) / 10, state: this.ride ? this.ride.state : null });
+        body.reset();
+        body.position.set(g.position.x, line.y, g.position.z);
+        // (heading as the plan does: a bay's heading at a leg's start)
+        body.yawAngle = g.rotation.y;
+        body.speed = this.currentSpeed;
+        body.environment = this.environment;
+        body.findNearestRoadSegment();
+        body.updateMesh();
+        this.pilot = new LanePilot(LanePilot.lane(this.environment.route, this.direction));
+        this.pilot.reset(u * this.direction);
+        this.bodyDirection = this.direction;
+        this.bodyResets++;
+    }
+
+    // The model takes the body's pose: its place and height on the ground, its heading, its pitch on the ground and its
+    // roll (the ground's tilt and the lean), its wheels at its speed and the rider's lean; standing, a foot down
+    drawBody(deltaTime, stands) {
+        const body = this.body, g = this.bikeGroup, b = body.group;
+        g.rotation.order = 'YXZ';
+        g.position.copy(b.position);
+        // Standing on its spot, the model turns to the plan's heading (a stopping place's spot is turned)
+        this.turnShare = Math.max(0, Math.min(1, (this.turnShare || 0) + (stands ? 1 : -1) * deltaTime / AIMotorcycle.BODY.turnS));
+        const turn = Math.atan2(Math.sin(this.plan.yaw - b.rotation.y), Math.cos(this.plan.yaw - b.rotation.y));
+        g.rotation.y = b.rotation.y + turn * this.turnShare * this.turnShare * (3 - 2 * this.turnShare);
+        // In a stopping place it stands on the place's ground (WorldPlaces), level, as the plan has it: eased over as
+        // it moves across, as the plan's height is (updateLanePosition)
+        const ride = this.ride;
+        // (from the carriageway's edge, over PLACE_EDGE_M across it: the place's ground is not the road's)
+        const q = body.projection;
+        // (and in a bay of the leg's start, which stands on the stop's own ground: LegStart)
+        const placed = (ride && Number.isFinite(ride.at.y) && ride.at.off !== 0 && (ride.state === 'toWait' || ride.state === 'wait' || ride.state === 'out')) || !!this.bay;
+        const into = placed && q.index >= 0
+            ? Math.max(0, Math.min(1, (Math.abs(q.lateral) - q.width / 2 + AIMotorcycle.BODY.placeEdgeM) / (2 * AIMotorcycle.BODY.placeEdgeM))) : 0;
+        const tilt = (body.groundTilt || 0) * (1 - into);
+        g.position.y += (this.plan.y - g.position.y) * into;
+        g.rotation.x = b.rotation.x * (1 - into);
+        g.rotation.z = tilt + body.leanAngle;
+        this.leanAngle = body.leanAngle;
+        this.wheelSpin = (this.wheelSpin || 0) + body.speed / 0.3 * deltaTime;
+        this.rearWheel.rotation.x = this.wheelSpin;
+        this.frontWheel.rotation.x = this.wheelSpin;
+        this.leanRider();
+        // The foot down at a stop is the player's own rule (Vehicle.updateFooting), on the body's ground
+        const foot = this.footing || (this.footing = Object.create(this));
+        Object.assign(foot, {
+            group: g, speed: body.speed, footDown: body.footDown, crashed: false, isJumping: false, isWheelie: false,
+            currentDeltaTime: deltaTime, worldPhysics: body.worldPhysics, groundTilt: tilt, landBob: 0, placeShare: into
+        });
+        if (!foot.footGroundY || foot.footGroundY === Vehicle.prototype.footGroundY) {
+            foot.footGroundY = (x, z) => {
+                const y = this.body.footGroundY(x, z);
+                return foot.placeShare > 0 ? y + (this.plan.y - y) * foot.placeShare : y;
+            };
+            foot.standsOnGround = () => this.body.standsOnGround();
+            foot.footUnder = Vehicle.prototype.footUnder;
+        }
+        Vehicle.prototype.updateFooting.call(foot);
     }
 
     // A model whose files came after the bike set off (BikeModels.crew) is put on when the player cannot see the

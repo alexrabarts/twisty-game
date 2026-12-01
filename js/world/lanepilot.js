@@ -2,8 +2,9 @@
 // and turns them into the steer, throttle and brake that Vehicle.update takes. The curvature it asks for is the path's
 // own a little ahead (the lean takes time to come), less a share of how far the bike is off the path and how far it
 // heads off it; the steer holds the lean that turns at that curvature, as tools/autopilot.js does (the steer is a
-// torque on the lean). Not loaded by the page yet: the group's physics benchmark (tools/group-physics-bench.mjs) rides
-// it, and the leg's start and end scenes ride their bikes by it (EndShot.rideByPhysics, LegStart.pullTrack).
+// torque on the lean). The riders of a world's group ride by it (AIMotorcycle.stepBody), the leg's start and end scenes
+// ride their bikes by it (EndShot.rideByPhysics, LegStart.pullTrack), and so does the group's physics benchmark
+// (tools/group-physics-bench.mjs).
 //
 // A path is any object with `at(t, out)`: it fills `out` with x, z, heading (the game's yaw: atan2(dx, dz)), curvature
 // (1/m, + where the heading grows along the way ridden) and metres (the metres ridden per unit of t) at its parameter
@@ -26,6 +27,13 @@ class LanePilot {
             trimGain: 6, trimMost: 0.25, trimFadeS: 0.5,
             // The handlebar's share of the turn (Vehicle.lowSpeedShare) from which the steer is the handlebar's alone
             barShare: 0.5,
+            // With order.bends, the share of the bike's own lean limit a bend is taken at, and of its least brake (its
+            // brake at full lean, Vehicle.worldBrakeLeast) it is braked for at (LanePilot.limits); a path tighter than
+            // `walkFloor` of the bike's floor radius (WorldPhysics radiusFloor) is ridden at `walkShare` of
+            // turnBlendSpeed, where the handlebar turns the bike (the inside lane of a Tremola hairpin is 3.3 m in radius,
+            // under the 5 m its lean turns it on); the bends are read `bendAheadM` past the room to brake, every
+            // `bendStepM`
+            leanShare: 0.8, brakeShare: 0.8, walkFloor: 1.3, walkShare: 0.65, bendAheadM: 6, bendStepM: 2,
             // The braking (m/s^2) a stop is planned at when the order names none
             stopBrake: 3,
             // A stop with a foot down (order.footDown): the throttle is shut and the brake let off where the physics' own
@@ -101,6 +109,32 @@ class LanePilot {
         };
     }
 
+    // What a Vehicle can ride: `bend` the sideways m/s^2 it takes a bend at (leanShare of its own lean limit) and
+    // `brake` the m/s^2 it plans its braking at (brakeShare of its least brake)
+    static limits(vehicle) {
+        const rule = LanePilot.RULE, world = vehicle.worldPhysics, g = 9.81;
+        const lean = Math.min(Number.isFinite(vehicle.leanMostRad) ? vehicle.leanMostRad : Infinity, world.leanCapDeg * Math.PI / 180);
+        const least = typeof vehicle.worldBrakeLeast === 'function' ? vehicle.worldBrakeLeast(vehicle.worldMultipliers()) : 6;
+        return { bend: rule.leanShare * g * Math.tan(lean), brake: rule.brakeShare * least };
+    }
+
+    // The most speed the bike can have here and still take every bend ahead within its limits (order.bends)
+    bendSpeed(vehicle, from, metres) {
+        const rule = LanePilot.RULE, world = vehicle.worldPhysics;
+        const own = this.own || (this.own = LanePilot.limits(vehicle));
+        const reach = vehicle.speed * vehicle.speed / (2 * own.brake) + rule.bendAheadM;
+        const floor = rule.walkFloor * world.radiusFloor, walk = rule.walkShare * world.turnBlendSpeed;
+        const at = this.bend || (this.bend = {});
+        let most = Infinity;
+        for (let d = 0; d <= reach; d += rule.bendStepM) {
+            const k = Math.abs(this.path.at(from + d / Math.max(1e-6, metres), at).curvature);
+            if (k < 1e-4) continue;
+            const corner = Math.min(Math.sqrt(own.bend / k), 1 / k < floor ? walk : Infinity);
+            most = Math.min(most, Math.sqrt(corner * corner + 2 * own.brake * d));
+        }
+        return most;
+    }
+
     constructor(path) {
         this.path = path;
         this.line = {};
@@ -155,7 +189,8 @@ class LanePilot {
     // rider's left; 0 by default), stopAt (the path's t to stop at, none by default), stopBrake (m/s^2), footDown (stop
     // at stopAt with the throttle shut and a foot down, to the centimetre), gain (the most m/s^2 to gain), bendMs2 (slow
     // for the bends ahead at walking pace, braking for them at bendSlowMs2), reachM (the least distance it closes its error over, for a tight line into a
-    // bay; rule.reachM by default) }. Fills and
+    // bay; rule.reachM by default), offsetRate (the offset's change, m a metre along), bends (hold the speed to the
+    // bends ahead within the bike's own limits, LanePilot.limits) }. Fills and
     // returns `out`. `order.dt` is the step it is driven at (1/60 s by default)
     drive(vehicle, order, out = {}) {
         const rule = LanePilot.RULE, g = 9.81, dt = order.dt || 1 / 60;
@@ -165,7 +200,9 @@ class LanePilot {
         const sin = Math.sin(line.heading), cos = Math.cos(line.heading);
         // (cos h, -sin h) is the rider's left of a path ridden along h
         const off = (p.x - line.x) * cos - (p.z - line.z) * sin - offset;
-        const err = Math.atan2(Math.sin(vehicle.yawAngle - line.heading), Math.cos(vehicle.yawAngle - line.heading));
+        // (an offset that changes along the path, order.offsetRate metres a metre, turns the heading wanted by its angle)
+        const aim = line.heading + Math.atan(order.offsetRate || 0);
+        const err = Math.atan2(Math.sin(vehicle.yawAngle - aim), Math.cos(vehicle.yawAngle - aim));
         this.offM = off;
         this.headErr = err;
         const v = Math.max(1, vehicle.speed);
@@ -214,6 +251,7 @@ class LanePilot {
         let speed = Math.max(0, order.speed);
         this.toStopM = Infinity;
         if (Number.isFinite(order.bendMs2)) speed = Math.min(speed, this.bendPace(vehicle, order.bendMs2, Number.isFinite(order.bendSlowMs2) ? order.bendSlowMs2 : rule.bendSlowMs2));
+        if (order.bends && world) speed = Math.min(speed, this.bendSpeed(vehicle, this.t, line.metres));
         if (Number.isFinite(order.stopAt)) {
             this.toStopM = (order.stopAt - this.t) * line.metres;
             if (order.footDown && world) {
