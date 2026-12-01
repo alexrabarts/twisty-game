@@ -840,6 +840,45 @@ class StopScene {
     }
 
     // The meshes of every stop of a world (each place once), to add under the world's group
+    // The paint of a row of bays ({x, z, heading} each, as the riders park in them: the end of a leg's plan, a leg
+    // start's row): a line between each two bays along their headings and one past each end, BAY_LINE_M long, on the
+    // ground (`heightAt(x, z)`). The bays are turned toward the aisle (EndShot.bays), so the lines are too: the critics
+    // of the parking read a bike stopped in open tarmac with nothing drawn as no bay at all
+    static get BAY_LINE_M() { return 2.6; }
+    static get BAY_LINE_W() { return 0.1; }
+    static get BAY_LINE_LIFT_M() { return 0.012; }
+    static bayLines(bays, heightAt) {
+        const out = { positions: [], shades: [] };
+        if (!bays || bays.length < 1 || typeof RoadMesh === 'undefined') return out;
+        // (along the row: the slots are side by side, so their order across their own heading is the row's)
+        const h0 = bays[0].heading, ax = Math.cos(h0), az = -Math.sin(h0);
+        const row = bays.slice().sort((a, b) => (a.x * ax + a.z * az) - (b.x * ax + b.z * az));
+        const gap = row.length > 1 ? Math.hypot(row[1].x - row[0].x, row[1].z - row[0].z) : 2.2;
+        const mean = (a, b) => Math.atan2(Math.sin(a) + Math.sin(b), Math.cos(a) + Math.cos(b));
+        const paint = typeof PlaceMesh !== 'undefined' ? PlaceMesh.KIT.colors.paint : [0.88, 0.88, 0.84];
+        const line = (x, z, heading) => {
+            const y = heightAt(x, z);
+            RoadMesh.box(out, x, (Number.isFinite(y) ? y : 0) + StopScene.BAY_LINE_LIFT_M, z, StopScene.BAY_LINE_W, 0.004, StopScene.BAY_LINE_M, heading, paint);
+        };
+        const first = row[0], last = row[row.length - 1];
+        const ux = row.length > 1 ? (last.x - first.x) / Math.hypot(last.x - first.x, last.z - first.z) : ax;
+        const uz = row.length > 1 ? (last.z - first.z) / Math.hypot(last.x - first.x, last.z - first.z) : az;
+        line(first.x - ux * gap / 2, first.z - uz * gap / 2, first.heading);
+        for (let k = 0; k + 1 < row.length; k++) line((row[k].x + row[k + 1].x) / 2, (row[k].z + row[k + 1].z) / 2, mean(row[k].heading, row[k + 1].heading));
+        line(last.x + ux * gap / 2, last.z + uz * gap / 2, last.heading);
+        return out;
+    }
+
+    // bayLines as a mesh in the road's material (it takes the haze), or null
+    static bayLinesMesh(bays, heightAt) {
+        if (typeof THREE === 'undefined' || typeof RoadMesh === 'undefined') return null;
+        const g = StopScene.bayLines(bays, heightAt);
+        if (!g.positions.length) return null;
+        const mesh = RoadMesh.mesh(RoadMesh.geometry(g.positions, g.shades), 'stop-bays');
+        mesh.userData.world = 'place';
+        return mesh;
+    }
+
     static buildAll(stops) {
         if (typeof THREE === 'undefined') return [];
         const seen = new Set(), meshes = [];

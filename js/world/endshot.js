@@ -95,8 +95,8 @@ class EndShot {
             // where there is no town; the bikes stay in the lower part of the picture, their middle under groupMostY
             valleyDropM: 60, valleyReachM: 4000, valleyHeights: [6, 9, 13, 18, 25, 35], valleyDistances: [12, 15, 19, 24, 30, 38, 48, 60], valleyHfovs: [60, 72], valleyPitchLeastDeg: -30,
             townLeast: 5, townBelowM: 40, townConeDeg: 35, townReachM: 5000, townM: 400, townYs: [0.05, -0.15, -0.35, -0.5], townX: 0.2, skyMostY: 0.72, townSeen: 0.4, groupMostY: -0.15,
-            // The ride is planned at frameHz for at most mostS
-            frameHz: 60, mostS: 120,
+            // The ride is planned at frameHz for at most mostS (leg 3 with the group kept up parks its last rider at 117 s)
+            frameHz: 60, mostS: 150,
             // Ridden by the physics (rideByPhysics): a bike that stops more than snapM or snapDeg off its bay (or has not
             // stopped by mostS) is eased onto it over snapS, and counted (EndShot.snaps); the tight bends at walking pace
             // at bendMs2 across (LanePilot's bendMs2), its line closed over reachM at walking pace (a bay is short)

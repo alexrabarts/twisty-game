@@ -1920,3 +1920,8 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - `world-stop-shots --view` culled the riders from the held shot's place and drew none on their way in; it now culls from its own view and records each rider's distance from its bay.
 - Critics (two fresh, blind, the lookout's parking from 6 m and 25 m up, the same distances from the bay): after 60 and 58, before 50 and 54. Both still fault the last moments as a turn late on the spot (the 3 s between pictures hides the arc), the stop in open tarmac with no bay drawn, and no foot shown at the stop.
 - Suites: world-end-shot, world-stop-scene (the bays test now allows the 30-degree bay), world-leg-start, world-scene-physics, world-stops, world-group, lane-pilot pass.
+
+## The scenes' bays: paint, the foot and leg 3's margin (2026-12-01)
+- The 30-degree bays change no leg-start time: on the six legs that start in a bay (gotthard-north, lookout-andermatt, andermatt-goeschenen, susten-gadmen, guttannen-grimsel, grimsel-furka) `LegStart.pose` and `crewBays` are the same to the last digit on 183c1204 and on f13453c9. The start pose and the crew's bays take the way out's heading, not the bay's, and the player's ride out uses no code this round changed.
+- The bays are painted where the riders park and start (`StopScene.bayLines`, `Game.showBayLines`): a 2.6 m line between each two bays and one past each end, at the bays' angles. Stopped, the drawn bike now leans onto the rider's foot (the scene's pose had set that lean back). `mostS` is 150 s (leg 3's last rider parks at 117 s).
+- Suites: world-end-shot, world-stop-scene, world-leg-start, world-scene-physics, world-stops, world-group, lane-pilot: 105 of 105.

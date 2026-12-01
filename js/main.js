@@ -557,6 +557,7 @@ class Game {
         const sOf = b => route.fromUnits(b.currentSegment + b.segmentProgress);
         const crew = traffic.motorcycles.slice().sort((a, b) => sOf(b) - sOf(a));
         const bays = LegStart.crewBays(env, crew.length);
+        this.showBayLines(env.legStartBays, (x, z) => { const found = LegStart.stopOf(env); return found ? found.area.heightAt(x, z) : env.ground.groundY(x, z, null); });
         crew.forEach((bike, k) => {
             const bay = bays[k];
             if (!bay) return;
@@ -3839,6 +3840,7 @@ class Game {
         const visible = 1 - 2 * StopScene.barPx(window.innerWidth, h) / h;
         const faces = (x, z, reach) => env.cameraFaces(x, z, reach);
         this.stopScene = new StopScene({ stop, route, riders, ground: groundY, camera: from, aspect: cam.aspect, faces, visible, houses: env.data && env.data.buildings, physics: env.physics });
+        this.showBayLines(this.stopScene.plan.bays, (x, z) => groundY(x, z, stop.s));
         // (the riders that did not keep up arrive later, out of the shot)
         for (const r of this.stopScene.left) if (r.bike.bikeGroup) r.bike.bikeGroup.visible = false;
         // (the town down the valley the held view looks on, past the scenery's own reach: StopScene.townMesh)
@@ -3924,6 +3926,12 @@ class Game {
                 group.rotation.x = 0;
                 group.rotation.y = at.heading;
                 group.rotation.z = r.stood ? 0 : at.lean;
+                // (stopped, the bike leans onto the foot the rider put down, as updateFooting drew it: set here again, the
+                // pose above took that lean away and the foot stood beside an upright bike)
+                if (!r.stood && bike.footT > 0 && typeof Vehicle !== 'undefined') {
+                    const t = bike.footT;
+                    group.rotation.z -= Vehicle.LEFT * Vehicle.FOOT_LEAN * t * t * (3 - 2 * t);
+                }
             } else {
                 bike.currentSpeed = at.speed;
                 bike.leanAngle = at.lean;
@@ -4041,6 +4049,20 @@ class Game {
     }
 
     // The scene ends: bars out, the HUD back, the clouds gone, the listeners off
+    // The paint of the bays the riders park in or start from (StopScene.bayLinesMesh), one row at a time, in the world's
+    // group; none clears it
+    showBayLines(bays, heightAt) {
+        if (this.bayLines) {
+            if (this.bayLines.parent) this.bayLines.parent.remove(this.bayLines);
+            this.bayLines.geometry.dispose();
+            this.bayLines = null;
+        }
+        const env = this.environment;
+        if (!bays || !bays.length || typeof StopScene === 'undefined' || !env || !env.group) return;
+        this.bayLines = StopScene.bayLinesMesh(bays, heightAt);
+        if (this.bayLines) env.group.add(this.bayLines);
+    }
+
     endStopScene() {
         const scene = this.stopScene;
         if (!scene) return;
