@@ -1,8 +1,9 @@
-// The checkpoint markers: every checkpoint of the Tremola stage is a Swiss roadworks site (js/world/roadworks.js). At
-// each end, on each verge, three red and white boards side by side on one foot frame, the roadworks triangle on the
-// closed lane's side; a single lane between them, closed on a side drawn from the station id, with Leitbaken along the
-// centre line and a taper at each end; a mobile traffic light at each entry on the open lane's verge; and nothing at
-// all in the open lane. Only the start and the finish keep the gate arch. The browser probe world-clearance
+// The checkpoint markers: about half the checkpoints of the Tremola stage are a Swiss roadworks site
+// (js/world/roadworks.js, Roadworks.worksStations). At each end, on each verge, three red and white boards side by
+// side on one foot frame (one board where the verge before a wall holds no more, none on an open side with no room),
+// the roadworks triangle on the closed lane's side; a single lane between them, closed on a side drawn from the
+// station id, with Leitbaken along the centre line and a taper at each end; a mobile traffic light at each entry, at
+// its stop line on the right of its traffic in front of the boards; and nothing at all in the open lane. Only the start and the finish keep the gate arch. The browser probe world-clearance
 // (tools/terrain-check.mjs) casts on the drawn works too.
 import { describe, test, expect, beforeAll } from '@jest/globals';
 import { loadGame } from '../helpers/load-game.js';
@@ -27,9 +28,14 @@ describe('the checkpoint roadworks sites', () => {
         geo = Roadworks.geometries();
     }, 300000);
 
-    test('every checkpoint is a site; the old pair of boards is gone', () => {
+    test('every other checkpoint is a site, from a seeded start; the old pair of boards is gone', () => {
         expect(works).toBeTruthy();
-        expect(works.sites.map(site => site.id)).toEqual(env.checkpoints.map((_, i) => env.stationGates[i + 1].id));
+        const ids = env.checkpoints.map((_, i) => env.stationGates[i + 1].id);
+        expect(works.sites.map(site => site.id)).toEqual(Roadworks.worksStations(env.stationGates.slice(1, -1)).map(st => st.id));
+        // (never two side by side, about half)
+        const at = works.sites.map(site => ids.indexOf(site.id));
+        for (let k = 1; k < at.length; k++) expect(at[k] - at[k - 1]).toBe(2);
+        expect(works.sites.length).toBe(Math.ceil(ids.length / 2) - (at[0] === 1 && ids.length % 2 ? 1 : 0));
         expect(env.markerMesh).toBeUndefined();
         expect(game.Scenery.placeMarkers).toBeUndefined();
         expect(env.group.getObjectByName('world-markers')).toBeUndefined();
@@ -72,16 +78,18 @@ describe('the checkpoint roadworks sites', () => {
     test('each site has an end gate on both verges at both ends, the triangle on the closed side facing the arriving traffic', () => {
         const bad = [];
         for (const site of works.sites) {
-            const gates = site.elements.filter(e => e.kind === 'gate');
+            const gates = site.elements.filter(e => (e.kind === 'gate' || e.kind === 'gate1') && !e.hidden);
             const triangles = site.elements.filter(e => e.kind === 'triangle');
-            if (gates.length !== 4) bad.push(`site ${site.id}: ${gates.length} gate groups, want 4`);
+            if (gates.length < 2) bad.push(`site ${site.id}: ${gates.length} gate groups, want 2 at the least`);
             if (triangles.length !== 2) bad.push(`site ${site.id}: ${triangles.length} triangles, want 2`);
             for (const gate of site.gates) {
                 for (const sign of [Route.LEFT, Route.RIGHT]) {
                     const at = gates.filter(e => Math.abs(e.s - gate.s) < 0.01 && Math.sign(e.lat) === sign);
-                    if (at.length !== 1) { bad.push(`site ${site.id} gate at ${Math.round(gate.s)} side ${sign}: ${at.length} groups`); continue; }
+                    // (on an open side with no room for a board, none: Roadworks.vergeFit)
+                    if (at.length !== 1 && sign === site.side) { bad.push(`site ${site.id} gate at ${Math.round(gate.s)} side ${sign}: ${at.length} groups`); continue; }
+                    if (!at.length) continue;
                     const half = env.route.sample(gate.s, {}).width / 2;
-                    if (Math.abs(at[0].lat) - 0.45 < half) bad.push(`site ${site.id}: a gate group reaches the carriageway`);
+                    if (sign !== site.side && Math.abs(at[0].lat) - Math.max(-at[0].box.x0, at[0].box.x1) < half) bad.push(`site ${site.id}: a gate group reaches the open lane`);
                 }
                 const t = triangles.find(e => Math.abs(e.s - gate.s) < 0.01);
                 if (!t) continue;
@@ -100,14 +108,16 @@ describe('the checkpoint roadworks sites', () => {
         expect(inTriangle).toBe(3);
     });
 
-    test('a closed site has a traffic light at each entry, on the open lane\'s verge, facing its traffic, with three lamps', () => {
+    test('a closed site has a traffic light at each entry, at its stop line on the right of its traffic, facing it, with three lamps', () => {
         const bad = [];
         for (const site of works.closed) {
             const lights = site.elements.filter(e => e.kind === 'light');
             if (lights.length !== 2) { bad.push(`site ${site.id}: ${lights.length} lights`); continue; }
             for (const light of lights) {
                 const half = env.route.sample(light.s, {}).width / 2;
-                if (Math.sign(light.lat) !== site.open || Math.abs(light.lat) - 0.3 < half) bad.push(`site ${site.id}: a light is not on the open lane's verge (${light.lat.toFixed(2)})`);
+                // (on its right, lateral -direction; on the left only where the right's verge has no room: vergeFit)
+                if (Math.sign(light.lat) !== -light.direction && Math.sign(light.lat) !== site.side) bad.push(`site ${site.id}: a light is on the open side's left (${light.lat.toFixed(2)})`);
+                if (Math.sign(light.lat) !== site.side && Math.abs(light.lat) - 0.3 < half) bad.push(`site ${site.id}: a light reaches the lane (${light.lat.toFixed(2)})`);
                 const line = light.direction > 0 ? site.stopIn : site.stopOut;
                 if (Math.abs(light.s - line) > 0.01) bad.push(`site ${site.id}: a light is not at its stop line`);
                 const heading = env.route.sample(light.s, {}).heading;
@@ -153,10 +163,11 @@ describe('the checkpoint roadworks sites', () => {
         const again = await load();
         expect(again.roadworks.sites.map(site => site.side)).toEqual(works.sites.map(site => site.side));
         for (const site of works.sites) expect(site.side).toBe(Roadworks.closedSide(site.id));
-        const sides = new Set(works.closed.map(site => site.side));
+        // (both sides over the stage's checkpoints, works or not)
+        const sides = new Set(Roadworks.checkpointStations(env.stationGates).map(st => Roadworks.closedSide(st.id)));
         expect(sides.size).toBe(2);
         // A plan built on its own (a restart builds nothing new) agrees
-        const replanned = Roadworks.plan(env.route, Roadworks.checkpointStations(env.stationGates), []);
+        const replanned = Roadworks.plan(env.route, Roadworks.worksStations(Roadworks.checkpointStations(env.stationGates)), []);
         expect(replanned.map(site => site.side)).toEqual(works.sites.map(site => site.side));
     }, 300000);
 
@@ -214,12 +225,13 @@ describe('the checkpoint roadworks sites', () => {
         const at = env.route.sample(site.s, {});
         works.place(at.x, at.z);
         expect(works.group.visible).toBe(true);
-        expect(works.meshes.gate.count).toBeGreaterThanOrEqual(4);
-        expect(works.meshes.gate.count).toBeLessThan(works.elements.filter(e => e.kind === 'gate').length);
+        const boards = () => works.meshes.gate.count + (works.meshes.gate1 ? works.meshes.gate1.count : 0);
+        expect(boards()).toBeGreaterThanOrEqual(2);
+        expect(boards()).toBeLessThanOrEqual(works.near.reduce((n, s) => n + s.elements.filter(e => (e.kind === 'gate' || e.kind === 'gate1') && !e.hidden).length, 0));
         expect(works.meshes.lamps.count).toBe(works.near.reduce((n, s) => n + s.lights.length * 3, 0));
         works.place(at.x + 5000, at.z + 5000);
         expect(works.group.visible).toBe(false);
-        expect(works.meshes.gate.count).toBe(0);
+        expect(boards()).toBe(0);
     });
 
     test('every gate and light stands on the drawn verge: not floating, not buried', () => {
@@ -227,7 +239,7 @@ describe('the checkpoint roadworks sites', () => {
         const raycaster = new THREE.Raycaster();
         const down = new THREE.Vector3(0, -1, 0);
         const bad = [];
-        for (const e of works.elements.filter(el => el.kind === 'gate' || el.kind === 'light')) {
+        for (const e of works.elements.filter(el => (el.kind === 'gate' || el.kind === 'gate1' || el.kind === 'light') && !el.hidden)) {
             let i = 0;
             while (i + 1 < points.length && points[i + 1].s <= e.s) i++;
             const ribbon = RoadMesh.nearRibbon(env.rowsOf(Math.max(0, i - 3), Math.min(points.length - 1, i + 4)));

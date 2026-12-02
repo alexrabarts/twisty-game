@@ -1,16 +1,19 @@
-// Roadworks: every checkpoint of a world ride is a Swiss roadworks site (Baustelle) on the straight after its station.
+// Roadworks: about half the checkpoints of a world ride are a Swiss roadworks site (Baustelle) on the straight after
+// their station: every other one (Roadworks.worksStations). The others are timing lines with nothing drawn.
 //
 //   end gates     at each end, on each verge, three red and white boards side by side on one foot frame (the board of
 //                 the old checkpoint markers, a fifth taller: 2.45 m, five bands, red at the foot and the top, a silver strip on each white
 //                 band). The group on the closed lane's side carries the red-bordered roadworks triangle on the face
-//                 toward the traffic that arrives at that end. A gate and a light stand in front of a retaining
-//                 wall's coping, stepped in onto the road's edge where the coping leaves them no verge
-//                 (Roadworks.vergeOut, fitted again when the walls' plans arrive with the land: fitVerge)
+//                 toward the traffic that arrives at that end. The boards stand GATE_AFTER_M past each way's stop line.
+//                 A gate and a light stand on the verge clear of every wall, railing, parapet and drop
+//                 (Roadworks.vergeRoom, vergeFit: one board, or none, on an open side with no room for three; the
+//                 closed side's step in onto its lane), fitted again when the walls' plans arrive with the land
 //   single lane   one lane is closed from the station (the entry gate) to the exit gate. The closed side is drawn from the station id
 //                 (Roadworks.random), so it is the same on every ride and every restart. Leitbaken (red and white
 //                 chevron boards on a black rubber foot) stand along the centre line, with a taper at each end out to
 //                 the closed lane's edge; their chevrons point toward the open lane. A Swiss mobile traffic light
-//                 stands at each entry, on the open lane's verge, with a stop line STOP_M in from the gate
+//                 stands at each entry at its stop line (STOP_M past the station), on the right of its traffic, in front
+//                 of the boards, a panel under its lamps and a white stop line across its traffic's lane
 //   repair zone   where the lane is fully closed (Roadworks.repairSpan: between the tapers, never under one) it has
 //                 another surface (RoadSurface.setWorks: milled asphalt, fresh dark patches, a gravel strip at the
 //                 edge, feathered into the old surface). The tapers keep the road's own surface
@@ -27,10 +30,11 @@
 // bare gates; Roadworks.problems names a site that is. A checkpoint is a timing line and nothing else: a rider who
 // crashes goes on from where they crashed (Game.restartInPlace), in the open lane when that is inside a site.
 //
-// Contact (Roadworks.ride, from Vehicle.update): light things (beacons, cones, barrier planks) are knocked over and
-// slow the bike a little with a wobble; heavy things (the end gates, the lights, the fence, the pallets, the roller,
-// the digger, the sign and the rest of the plant and stores: ROLE) are solid exactly as drawn, their geometry's own
-// box; the heaps, ramps and plates are ridden:
+// Contact (Roadworks.ride, from Vehicle.update; the player's bike alone): the markers (beacons, cones, barrier planks,
+// the entry boards: FALLS) fall over away from the bike, to rest on the ground or against a wall, and crash it; they
+// lie there for the rest of the ride (Roadworks.knock, tipRest, rejoin, reset). The other heavy things (the lights,
+// the fence, the pallets, the roller, the digger, the sign and the rest of the plant and stores: ROLE) are solid
+// exactly as drawn, their geometry's own box; the heaps, ramps and plates are ridden:
 // the bike stands on the drawn surface, and leaves it where following it would need more than the game's jump gravity
 // (Vehicle.updateJump), with the vertical speed the surface gave it, so a ramp throws it at its speed times its slope.
 // The lane traffic keeps through a site (WorldRoute.laneWeight, laneTarget) and the stop lines (stopDistance) are here
@@ -115,8 +119,11 @@ class Roadworks {
     // the traffic is in the open lane (Roadworks.laneShare)
     static get TAPER_M() { return 16; }
     static get TAPER_LAG_M() { return 3; }
-    // Gate to its stop line (and light)
+    // The station (the timing line) to its stop line and light
     static get STOP_M() { return 3; }
+    // The stop line to the entry boards past it: the light stands at the line on the right of its traffic, in front of
+    // the boards and the works, as a Swiss temporary signal does (it stood beside and behind the boards)
+    static get GATE_AFTER_M() { return 4; }
     // Beacons: along the centre line about every BEACON_EVERY_M, every TAPER_EVERY_M in a taper, their centres
     // BEACON_LAT_M into the closed half (the rubber foot then stops 3 cm short of the centre line)
     static get BEACON_EVERY_M() { return 7; }
@@ -308,13 +315,15 @@ class Roadworks {
         site.sd = site.sc + Roadworks.TAPER_M;
         // The lane both directions drive in the single lane: the middle of the open lane
         site.laneLat = site.open * half / 2;
-        site.gates = [{ s: s0, facing: 1 }, { s: s1, facing: -1 }];
-        // (each on the verge of the road as wide as it is there: over a long site the road's width changes, and a light
-        // placed by the site's narrowest width stood in the open lane where the road was wider)
+        // The entry boards of each way stand GATE_AFTER_M past its stop line, so its light is in front of them
+        site.gates = [{ s: site.stopIn + Roadworks.GATE_AFTER_M, facing: 1 }, { s: site.stopOut - Roadworks.GATE_AFTER_M, facing: -1 }];
+        // Each light at its stop line on the right of its traffic (lateral +1 is the ride's left: the right of the way
+        // toward increasing s is -1), on the verge of the road as wide as it is there (over a long site the road's
+        // width changes, and a light placed by the site's narrowest width stood in the lane where the road was wider)
         const halfAt = s => route.sample(s, {}).width / 2;
         site.lights = [
-            { s: site.stopIn, lat: site.open * (halfAt(site.stopIn) + Roadworks.LIGHT_OUT_M), facing: 1, direction: 1 },
-            { s: site.stopOut, lat: site.open * (halfAt(site.stopOut) + Roadworks.LIGHT_OUT_M), facing: -1, direction: -1 }
+            { s: site.stopIn, lat: Route.RIGHT * (halfAt(site.stopIn) + Roadworks.LIGHT_OUT_M), side: Route.RIGHT, facing: 1, direction: 1 },
+            { s: site.stopOut, lat: Route.LEFT * (halfAt(site.stopOut) + Roadworks.LIGHT_OUT_M), side: Route.LEFT, facing: -1, direction: -1 }
         ];
         // The road the works stand on: cobbles where most of the closed lane is cobbled (the groups' `on`)
         let cobbled = 0, samples = 0;
@@ -529,12 +538,23 @@ class Roadworks {
         return stations.slice(1, -1);
     }
 
+    // The checkpoints that carry a roadworks site: every other one, from a start drawn from the leg's first
+    // checkpoint's id (a seed of its own), so about half of them, never two side by side, and the same on every ride,
+    // restart and ghost. A leg with checkpoints has one site at least. The others are timing lines with nothing drawn
+    // (the owner, 2026-12-02: "roughly halve the number of roadwork checkpoints")
+    static worksStations(checkpoints) {
+        if (!checkpoints.length) return [];
+        const first = Roadworks.random(Roadworks.seedOf(checkpoints[0].id) ^ 0x27d4eb2f)() < 0.5 ? 0 : 1;
+        const chosen = checkpoints.filter((_, k) => k % 2 === first);
+        return chosen.length ? chosen : [checkpoints[0]];
+    }
+
     constructor(env, stations) {
         this.env = env;
         this.route = env.route;
         const junctionS = [];
         for (const j of (env.graph && env.graph.junctions) || []) for (const pass of j.passes) junctionS.push(pass.sIn);
-        this.sites = Roadworks.plan(this.route, Roadworks.checkpointStations(stations || []), junctionS);
+        this.sites = Roadworks.plan(this.route, Roadworks.worksStations(Roadworks.checkpointStations(stations || [])), junctionS);
         this.closed = this.sites.filter(site => site.closed);
         this.clock = 0;
         this.events = [];
@@ -751,6 +771,17 @@ class Roadworks {
             g.closePath();
             g.fill();
         }
+        // The panel under a light, in the box (4, 140)-(124, 196): stop here on red, black on white in a red border
+        g.fillStyle = '#c8102e';
+        g.fillRect(4, 140, 120, 56);
+        g.fillStyle = '#f4f4f0';
+        g.fillRect(9, 145, 110, 46);
+        g.fillStyle = '#111111';
+        g.font = 'bold 19px sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('Bei Rot', 64, 157);
+        g.fillText('hier halten', 64, 179);
         const texture = new THREE.CanvasTexture(canvas);
         texture.encoding = THREE.sRGBEncoding;
         texture.anisotropy = 4;
@@ -898,7 +929,7 @@ class Roadworks {
     // What each kind does on contact
     static get ROLE() {
         return {
-            gate: 'heavy', light: 'heavy', fence: 'heavy', pallets: 'heavy', roller: 'heavy', digger: 'heavy', sign: 'heavy',
+            gate: 'heavy', gate1: 'heavy', light: 'heavy', fence: 'heavy', pallets: 'heavy', roller: 'heavy', digger: 'heavy', sign: 'heavy',
             pipes: 'heavy', kerbs: 'heavy', compressor: 'heavy', cabin: 'heavy', toilet: 'heavy', van: 'heavy', setts: 'heavy',
             beacon: 'light', cone: 'light', planks: 'light',
             plankRamp: 'surface', plateRamp: 'surface', sandRamp: 'surface', heap: 'surface', plate: 'surface'
@@ -908,14 +939,16 @@ class Roadworks {
     // What a rider is told it hit
     static get NAMES() {
         return {
-            gate: 'roadworks boards', light: 'traffic light', fence: 'site fence', pallets: 'stack of pallets', roller: 'road roller',
+            gate: 'roadworks boards', gate1: 'roadworks board', light: 'traffic light', fence: 'site fence', pallets: 'stack of pallets', roller: 'road roller',
             digger: 'digger', sign: 'roadworks sign', pipes: 'stack of pipes', kerbs: 'pallet of kerb stones', compressor: 'compressor',
-            cabin: 'site cabin', toilet: 'portable toilet', van: 'works van', setts: 'pallet of setts'
+            cabin: 'site cabin', toilet: 'portable toilet', van: 'works van', setts: 'pallet of setts',
+            beacon: 'marker post', cone: 'cone', planks: 'barrier'
         };
     }
 
-    // The share of its speed a bike keeps when it knocks a light thing over
-    static get KNOCK_KEEP() { return { beacon: 0.88, cone: 0.94, planks: 0.75 }; }
+    // What falls over when the bike hits it (and crashes the bike, as a heavy thing does): the markers. The rest of the
+    // heavy things stand and the bike crashes into them
+    static get FALLS() { return { beacon: true, cone: true, planks: true, gate: true, gate1: true }; }
 
     // Each kind's geometry, in its own frame
     static geometries() {
@@ -930,13 +963,14 @@ class Roadworks {
         };
         const B = Roadworks.box;
         const geo = {};
-        // The end gate: three boards on one foot frame, faces along the road
-        geo.gate = make(out => {
+        // The end gate: three boards on one foot frame, faces along the road; gate1 one board on a narrow frame, where
+        // the verge before a wall has no room for three (Roadworks.vergeFit)
+        const gate = (xs, frame) => make(out => {
             // Each board as its faces only (boxes for each band would cost three times as much): the bands front and
             // back, a silver strip on each white band, the two edges and the top
             const half = 0.095, depth = 0.0125, band = Roadworks.GATE_BAND_M, low = Roadworks.GATE_LOW_M, top = low + 5 * band;
             const F = Roadworks.face;
-            for (const x of [-0.29, 0, 0.29]) {
+            for (const x of xs) {
                 const x0 = x - half, x1 = x + half;
                 for (let k = 0; k < 5; k++) {
                     const y0 = low + band * k, y1 = y0 + band, color = k % 2 ? C.white : C.red;
@@ -953,12 +987,15 @@ class Roadworks {
                 F(out, [x0, top, -depth], [x0, top, depth], [x1, top, depth], [x1, top, -depth], C.white);
             }
             // The frame: a cross bar under the boards and two feet along the road
-            B(out, -0.42, 0.42, 0.16, 0.22, depth, depth + 0.04, C.metal);
-            B(out, -0.44, -0.38, 0.01, 0.06, -0.3, 0.3, C.metal);
-            B(out, 0.38, 0.44, 0.01, 0.06, -0.3, 0.3, C.metal);
-            B(out, -0.42, -0.4, 0.06, 0.2, depth, depth + 0.04, C.metal);
-            B(out, 0.4, 0.42, 0.06, 0.2, depth, depth + 0.04, C.metal);
+            const f = frame;
+            B(out, -f + 0.02, f - 0.02, 0.16, 0.22, depth, depth + 0.04, C.metal);
+            B(out, -f, -f + 0.06, 0.01, 0.06, -0.3, 0.3, C.metal);
+            B(out, f - 0.06, f, 0.01, 0.06, -0.3, 0.3, C.metal);
+            B(out, -f + 0.02, -f + 0.04, 0.06, 0.2, depth, depth + 0.04, C.metal);
+            B(out, f - 0.04, f - 0.02, 0.06, 0.2, depth, depth + 0.04, C.metal);
         });
+        geo.gate = gate([-0.29, 0, 0.29], 0.44);
+        geo.gate1 = gate([0], 0.11);
         // The traffic light: a weighted base, a post and a yellow housing with three black visors; its lamps face -z
         geo.light = make(out => {
             B(out, -0.3, 0.3, 0.01, 0.13, -0.25, 0.25, C.rubber);
@@ -966,6 +1003,9 @@ class Roadworks {
             B(out, -0.18, 0.18, 1.7, 2.65, -0.11, 0.11, C.yellow);
             for (const y of Roadworks.LAMP_Y) B(out, -0.13, 0.13, y + 0.1, y + 0.125, -0.24, -0.11, C.black);
         });
+        // The stop line: white paint across a lane, 1 m long here (along +x) and stretched to its lane (Roadworks.matrixOf)
+        // (0.5 m wide, as a Swiss stop line is: at 0.3 m it read as a centre-line dash from the far chase)
+        geo.stopLine = make(out => B(out, 0, 1, 0.006, 0.012, -0.25, 0.25, C.white));
         // The beacon's foot and stem; its board is in the atlas (beaconBoard)
         geo.beacon = make(out => {
             B(out, -0.25, 0.25, 0.01, 0.13, -0.15, 0.15, C.rubber);
@@ -1218,6 +1258,14 @@ class Roadworks {
             return [front, back];
         };
         geo.triangle = printed(triangle(0.95, 0.9));
+        // The panel on a light's post under its housing, toward its traffic: stop here on red (atlas)
+        geo.lightPanel = (() => {
+            const w = 0.2, y0 = 1.28, y1 = 1.5, z = -0.055, u = (px) => px / 256, v = (py) => 1 - py / 256, grey = [u(250), v(250)];
+            return printed([
+                [[[w, y0, z], [w, y1, z], [-w, y1, z], [-w, y0, z]], [[u(4), v(196)], [u(4), v(140)], [u(124), v(140)], [u(124), v(196)]]],
+                [[[-w, y0, z + 0.01], [-w, y1, z + 0.01], [w, y1, z + 0.01], [w, y0, z + 0.01]], [grey, grey, grey, grey]]
+            ]);
+        })();
         geo.signFace = printed(triangle(0.55, 0.62).map(([corners, uvs]) => [corners.map(p => [p[0], p[1], p[2] - 0.16]), uvs]));
         geo.beaconBoard = (() => {
             const w = 0.125, y0 = 0.27, y1 = 1.27, d = 0.012;
@@ -1247,45 +1295,101 @@ class Roadworks {
         };
     }
 
-    // How far past the carriageway edge a thing on the verge stands at s on `sign`'s side: `out`, or less where a
-    // retaining wall's coping starts nearer (WorldGround.wallBand), so its `reach` (half its width across the road) stays
-    // in front of the coping. Where the coping starts at the carriageway's edge that is a step in onto the road's edge
-    // (negative): a gate stood half on the coping
-    // A verge piece on the open side stands at least this far out of the lane, its box clear of the lane's edge line
+    // The verge pieces (the entry boards, their triangle, the lights) stand on the drawn verge, clear of whatever
+    // stands past it: a retaining wall's coping and its railing or parapet (WorldGround.wallBand), any wall, rock face
+    // or bridge parapet the physics reads (WorldGround.zoneAt 'wall'), and a drop ('fall'). vergeRoom is the metres
+    // past the carriageway's edge that are free there, less VERGE_CLEAR_M; a piece's box keeps OPEN_EDGE_CLEAR_M off
+    // the carriageway. Where the free verge is narrower than a piece:
+    //   boards on the closed lane's side   step in onto the closed lane's edge, clear of the wall (the works' lane)
+    //   boards on the open side            one board in place of three (gate1) where it fits, else none on that side
+    //   a light                            on the right of its traffic; where that verge has no room for it, on the
+    //                                      left; where neither has, on the closed lane's edge
+    // So no post stands in or through a wall, a railing or a parapet (tests/unit/world-roadworks-verge.test.js). The
+    // walls' plans arrive with the land, after the sites are built: a site is fitted again whenever a plan changes
+    // and it is near (fitVerge, place)
     static get OPEN_EDGE_CLEAR_M() { return 0.05; }
+    static get VERGE_CLEAR_M() { return 0.05; }
+    // How far out the free verge is read: past the most any piece asks of it (three boards at GROUP_OUT_M), so a
+    // site's fit is a few hundred reads (it runs again whenever a wall's plan changes near the bike)
+    static get VERGE_READ_M() { return 1.2; }
 
-    vergeOut(s, sign, out, reach, open = false) {
+    // The free verge past the carriageway's edge at s on `sign`'s side over `depth` metres either way along the road
+    // (the piece's own depth): metres, or null where the ground is not known
+    vergeRoom(s, sign, depth = 0.3) {
         const ground = this.env && this.env.ground;
         const route = this.route;
-        if (!ground || typeof ground.wallBand !== 'function' || typeof route.indexAt !== 'function') return out;
-        const p = route.sample(Math.max(0, Math.min(route.length, s)), {});
-        const half = p.width / 2, lat = sign * (half + out);
-        const index = route.indexAt(Math.max(0, Math.min(route.length, s)));
-        const loc = ground.locate(p.x + lat * Math.cos(p.heading), p.z - lat * Math.sin(p.heading), { start: index - 2, end: index + 2 });
-        const band = ground.wallBand(loc, loc.width / 2);
-        if (!band) return out;
-        // (never into the lane the traffic rides, `open`: a wall at the lane's very edge, as a site ridden the other way
-        // meets on the open side of a bend, drew a gate's box 0.3 m into it; it stands against the wall's face instead.
-        // On the closed side the works' own lane takes it)
-        const fit = Math.min(out, band.from - loc.width / 2 - reach - Roadworks.COPING_CLEAR_M);
-        return open ? Math.max(reach + Roadworks.OPEN_EDGE_CLEAR_M, fit) : fit;
+        if (!ground || typeof ground.zoneAt !== 'function' || typeof route.indexAt !== 'function') return null;
+        const p = {};
+        let room = Roadworks.VERGE_READ_M;
+        for (const ds of [-depth, 0, depth]) {
+            const at = Math.max(0, Math.min(route.length, s + ds));
+            route.sample(at, p);
+            const index = route.indexAt(at), half = p.width / 2;
+            for (let d = 0; d < room; d += 0.04) {
+                const lat = sign * (half + d + 0.001);
+                const loc = ground.locate(p.x + lat * Math.cos(p.heading), p.z - lat * Math.sin(p.heading), { start: index - 2, end: index + 2 });
+                if (!loc || !Number.isFinite(loc.lateral)) continue;
+                const h = loc.width / 2, reach = Math.abs(loc.lateral);
+                if (reach <= h) continue;
+                const band = ground.wallBand(loc, h);
+                let wall = !!band && reach >= band.from;
+                if (!wall) { const zone = ground.zoneAt(loc, h); wall = !!zone && (zone.kind === 'wall' || zone.kind === 'fall'); }
+                // (the last free read before it: the reads are a step apart)
+                if (wall) { room = Math.min(room, Math.max(0, reach - h - 0.04)); break; }
+            }
+        }
+        return Math.max(0, room - Roadworks.VERGE_CLEAR_M);
     }
 
-    // Puts a site's verge pieces (the gates, their triangle, the lights) where vergeOut gives today. True when one moved
+    // Where a verge piece stands: {kind, sign, out} (out: its centre past the carriageway's edge; negative on the
+    // closed lane), or null where it stands nowhere (boards on an open side with no room for one board)
+    static vergeFit(piece, sides) {
+        const clear = Roadworks.OPEN_EDGE_CLEAR_M, geo = Roadworks.geometries();
+        const reachOf = kind => { const b = geo[kind].boundingBox; return Math.max(-b.min.x, b.max.x); };
+        const fits = (kind, r) => r === null || r >= 2 * reachOf(kind) + clear;
+        const at = (kind, r, most) => (r === null ? most : Math.min(most, r - reachOf(kind)));
+        if (piece === 'gate') {
+            const [{ sign, closed, room: r }] = sides;
+            if (fits('gate', r)) return { kind: 'gate', sign, out: at('gate', r, Roadworks.GROUP_OUT_M) };
+            if (closed) return { kind: 'gate', sign, out: r - reachOf('gate') };
+            if (fits('gate1', r)) return { kind: 'gate1', sign, out: at('gate1', r, Roadworks.GROUP_OUT_M) };
+            return null;
+        }
+        // A light: its right, then its left, then the closed lane's edge
+        for (const side of sides) if (fits('light', side.room)) return { kind: 'light', sign: side.sign, out: at('light', side.room, Roadworks.LIGHT_OUT_M) };
+        const closed = sides.find(side => side.closed);
+        return { kind: 'light', sign: closed.sign, out: closed.room - reachOf('light') };
+    }
+
+    // Puts a site's verge pieces where the verge gives today. True when one moved
     fitVerge(site) {
-        const p = {};
+        const p = {}, geo = Roadworks.geometries();
         let moved = false;
         for (const e of site.elements) {
             if (!e.verge) continue;
             const v = e.verge;
+            const sides = v.signs.map(sign => ({ sign, closed: sign === site.side, room: this.vergeRoom(e.s, sign, v.depth) }));
+            const fit = Roadworks.vergeFit(v.piece === 'triangle' ? 'gate' : v.piece, sides);
+            const hidden = !fit;
+            const kind = fit ? (v.piece === 'triangle' ? 'triangle' : fit.kind) : e.kind;
+            if (hidden !== !!e.hidden) moved = true;
+            e.hidden = hidden;
+            if (!fit) continue;
             this.route.sample(Math.max(0, Math.min(this.route.length, e.s)), p);
-            const lat = v.sign * (p.width / 2 + this.vergeOut(e.s, v.sign, v.out, v.reach, v.sign === site.open));
+            const lat = fit.sign * (p.width / 2 + fit.out);
+            if (kind !== e.kind) {
+                e.kind = kind;
+                const box = geo[kind].boundingBox;
+                e.box = { x0: box.min.x, x1: box.max.x, z0: box.min.z, z1: box.max.z, y0: box.min.y, y1: box.max.y };
+                moved = true;
+            }
             if (Math.abs(lat - e.lat) < 1e-6) continue;
             e.lat = lat;
             e.x = p.x + lat * Math.cos(p.heading);
             e.z = p.z - lat * Math.sin(p.heading);
             moved = true;
         }
+        for (const light of site.lights) if (light.element) light.lat = light.element.lat;
         return moved;
     }
 
@@ -1301,7 +1405,7 @@ class Roadworks {
             const box = geo[kind].boundingBox;
             // What stands in the closed lane lies on the road's grade (a heap or a ramp level on a 10% climb floated at one
             // end and sank at the other); the gates and the lights on the verge stand upright
-            const tilt = kind !== 'gate' && kind !== 'triangle' && kind !== 'light';
+            const tilt = kind !== 'gate' && kind !== 'gate1' && kind !== 'triangle' && kind !== 'light';
             const element = {
                 kind, role: Roadworks.ROLE[kind] || 'none', site, s, lat,
                 x: p.x + lat * Math.cos(p.heading), y: p.y + RoadMesh.LIFT_M, z: p.z - lat * Math.sin(p.heading),
@@ -1311,30 +1415,32 @@ class Roadworks {
             elements.push(element);
             return element;
         };
-        // Half a verge piece's width across the road, from its own geometry (Roadworks.vergeOut)
-        const reach = kind => { const b = geo[kind].boundingBox; return Math.max(-b.min.x, b.max.x); };
         for (const site of this.sites) {
             site.elements = [];
             const keep = e => { site.elements.push(e); return e; };
+            // (each verge piece placed nominally, then fitted to the verge it finds: fitVerge)
             for (const gate of site.gates) {
                 const yaw = gate.facing > 0 ? 0 : Math.PI;
                 for (const sign of [Route.LEFT, Route.RIGHT]) {
                     const half = route.sample(gate.s, p).width / 2;
-                    const verge = { sign, out: Roadworks.GROUP_OUT_M, reach: reach('gate') };
-                    const lat = sign * (half + this.vergeOut(gate.s, sign, verge.out, verge.reach, sign === site.open));
-                    keep(place(site, 'gate', gate.s, lat, yaw, { verge }));
+                    const lat = sign * (half + Roadworks.GROUP_OUT_M);
+                    keep(place(site, 'gate', gate.s, lat, yaw, { verge: { piece: 'gate', signs: [sign], depth: 0.3 } }));
                     // The triangle on the closed lane's side, in front of the boards toward the arriving traffic
-                    if (sign === site.side) keep(place(site, 'triangle', gate.s, lat, yaw, { role: 'none', verge }));
+                    if (sign === site.side) keep(place(site, 'triangle', gate.s, lat, yaw, { role: 'none', verge: { piece: 'triangle', signs: [sign], depth: 0.3 } }));
                 }
             }
             for (const light of site.lights) {
                 const yaw = light.facing > 0 ? 0 : Math.PI;
-                const verge = { sign: site.open, out: Roadworks.LIGHT_OUT_M, reach: reach('light') };
-                light.lat = site.open * (route.sample(light.s, p).width / 2 + this.vergeOut(light.s, verge.sign, verge.out, verge.reach, true));
-                const body = keep(place(site, 'light', light.s, light.lat, yaw, { verge }));
+                // (its right, then its left: Roadworks.vergeFit)
+                const body = keep(place(site, 'light', light.s, light.lat, yaw, { verge: { piece: 'light', signs: [light.side, -light.side], depth: 0.25 } }));
                 body.direction = light.direction;
                 light.element = body;
+                // The white stop line across the lane of its traffic, from the centre line to the edge on its right
+                const half = route.sample(light.s, p).width / 2;
+                keep(place(site, 'stopLine', light.s, -light.direction * 0.1, light.direction > 0 ? Math.PI : 0, { role: 'none', stretch: Math.max(0.5, half - 0.25) }));
             }
+            this.fitVerge(site);
+            site.vergeStamp = this.env && this.env.faceStamp;
             for (const item of site.items) {
                 // A beacon turns so its chevrons point toward the open lane (the atlas's point toward its -x)
                 const yaw = item.kind === 'beacon' ? (site.open === Route.LEFT ? Math.PI : 0) : item.yaw;
@@ -1351,12 +1457,13 @@ class Roadworks {
         this.group = new THREE.Group();
         this.group.name = 'world-roadworks';
         this.meshes = {};
-        const kinds = ['gate', 'triangle', 'light', 'beacon', 'beaconBoard', 'cone', 'planks', 'fence', 'pallets', 'roller', 'digger', 'sign', 'signFace', 'pipes', 'kerbs', 'setts', 'compressor', 'cabin', 'toilet', 'van', 'plankRamp', 'plateRamp', 'sandRamp', 'heap', 'plate'];
-        const count = kind => elements.filter(e => e.kind === kind || (kind === 'beaconBoard' && e.board) || (kind === 'signFace' && e.face)).length;
+        const kinds = ['gate', 'gate1', 'triangle', 'light', 'lightPanel', 'stopLine', 'beacon', 'beaconBoard', 'cone', 'planks', 'fence', 'pallets', 'roller', 'digger', 'sign', 'signFace', 'pipes', 'kerbs', 'setts', 'compressor', 'cabin', 'toilet', 'van', 'plankRamp', 'plateRamp', 'sandRamp', 'heap', 'plate'];
+        // (the boards of every gate may be one board or three as the verge is fitted again: fitVerge)
+        const count = kind => elements.filter(e => (kind === 'gate' || kind === 'gate1' ? e.verge && e.verge.piece === 'gate' : e.kind === kind) || (kind === 'beaconBoard' && e.board) || (kind === 'signFace' && e.face) || (kind === 'lightPanel' && e.kind === 'light')).length;
         for (const kind of kinds) {
             const n = count(kind);
             if (!n) continue;
-            const material = kind === 'triangle' || kind === 'beaconBoard' || kind === 'signFace' ? printed : lambert;
+            const material = kind === 'triangle' || kind === 'beaconBoard' || kind === 'signFace' || kind === 'lightPanel' ? printed : lambert;
             const mesh = new THREE.InstancedMesh(geo[kind], material, n);
             mesh.name = `roadworks:${kind}`;
             mesh.count = 0;
@@ -1510,16 +1617,15 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         }
         const position = new THREE.Vector3(e.x, e.y, e.z);
         if (e.knock) {
+            // About the horizontal axis square to the push, at the foot: falling as a body tips, faster as it goes
+            // over, to its rest (Roadworks.knock)
             const k = e.knock;
-            const t = Math.min(1, k.t / 0.35);
-            const angle = (Math.PI / 2 - 0.08) * Roadworks.smooth(t);
-            // About the horizontal axis square to the push, at the foot, and slid along the push
+            const t = Math.min(1, k.t / (k.fallS || 0.35));
+            const angle = (k.rest ?? Math.PI / 2 - 0.08) * t * t;
             const axis = new THREE.Vector3(Math.cos(k.heading), 0, -Math.sin(k.heading));
             q.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
-            position.x += Math.sin(k.heading) * 0.4 * t;
-            position.z += Math.cos(k.heading) * 0.4 * t;
         }
-        return out.compose(position, q, new THREE.Vector3(1, 1, 1));
+        return out.compose(position, q, new THREE.Vector3(e.stretch || 1, 1, 1));
     }
 
     // Draws the sites within REACH_M of (x, z) and no others, and keeps the lamps and the repair surface on the sites
@@ -1532,9 +1638,11 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         // A wall's plan waits on the land's tiles (WorldEnvironment.rideWalls), which arrive after the sites are built:
         // the verge pieces are fitted again whenever a plan changes
         const stamp = this.env && this.env.faceStamp;
-        if (stamp !== this.vergeStamp) {
-            this.vergeStamp = stamp;
-            for (const site of near) if (this.fitVerge(site)) this.knocking = true;
+        // (each site when it comes near too: a plan that changed while it was far was not fitted)
+        for (const site of near) {
+            if (site.vergeStamp === stamp) continue;
+            site.vergeStamp = stamp;
+            if (this.fitVerge(site)) this.knocking = true;
         }
         const key = near.map(site => site.id).join(',');
         if (key !== this.placedKey || this.knocking) {
@@ -1551,10 +1659,12 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             };
             for (const site of near) {
                 for (const e of site.elements) {
-                    if (e.knock && e.knock.t < 0.35) this.knocking = true;
+                    if (e.hidden) continue;
+                    if (e.knock && e.knock.t < e.knock.fallS) this.knocking = true;
                     set(e.kind, e);
                     if (e.board) set('beaconBoard', e);
                     if (e.face) set('signFace', e);
+                    if (e.kind === 'light') set('lightPanel', e);
                 }
             }
             for (const [kind, mesh] of Object.entries(this.meshes)) {
@@ -1600,9 +1710,12 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
     // One step of the world: the lights' timers, and what is drawn round the bike
     update(position, dtSec = 0) {
         this.step(dtSec);
+        // (each fall once: a triangle shares its boards' fall)
+        const falls = new Set();
         for (const site of this.near || []) {
-            for (const e of site.elements) if (e.knock && e.knock.t < 0.35) { e.knock.t += dtSec; this.knocking = true; }
+            for (const e of site.elements) if (e.knock && e.knock.t < e.knock.fallS) falls.add(e.knock);
         }
+        for (const k of falls) { k.t += dtSec; this.knocking = true; }
         if (position) this.place(position.x, position.z);
     }
 
@@ -1617,12 +1730,75 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         return site;
     }
 
-    // A restart: every knocked thing stands again
+    // A new ride (Game.armWorldStart, a restart of the leg): every knocked thing stands again
     reset() {
-        this.riderS = undefined;
-        this.riderDirection = 1;
+        this.rejoin();
         for (const e of this.elements || []) e.knock = null;
         this.knocking = true;
+    }
+
+    // A restart in place after a crash: the rider is put down again, and what was knocked over stays down for the rest
+    // of the ride
+    rejoin() {
+        this.riderS = undefined;
+        this.riderDirection = 1;
+    }
+
+    // Knocks a marker over, away from the bike: it tips about its foot along the bike's way, square to it, and comes to
+    // rest where it meets the drawn ground or a wall (Roadworks.tipRest), in a fall as long as gravity takes for its
+    // height. Only the player's bike knocks anything (Roadworks.ride; never a ghost, the crew or a scene's bike)
+    knock(e, vehicle) {
+        const heading = Number.isFinite(vehicle.yawAngle) ? vehicle.yawAngle : e.heading;
+        const height = Math.max(0.3, e.box.y1);
+        e.knock = { t: 0, heading, rest: this.tipRest(e, heading), fallS: Math.sqrt(2 * height / 9.81) * 1.2 };
+        // (the triangle on the closed side's boards is mounted on them: it falls with them, as one body)
+        if (e.verge && e.verge.piece === 'gate' && e.site) {
+            for (const o of e.site.elements) if (o.kind === 'triangle' && o.s === e.s && Math.sign(o.lat) === Math.sign(e.lat)) o.knock = e.knock;
+        }
+        this.knocking = true;
+        return e.knock;
+    }
+
+    // The angle (radians from upright) at which an element tipped toward `heading` about its foot first meets what is
+    // drawn there: the ground (the road, the verge, the land) or a wall, a parapet or a rock face (WorldGround.zoneAt).
+    // So a board knocked toward a wall leans on it and one knocked along the road lies on the road
+    tipRest(e, heading) {
+        const most = Math.PI / 2 - 0.04;
+        const ground = this.env && this.env.ground, route = this.route;
+        if (!ground || typeof ground.locate !== 'function' || typeof route.indexAt !== 'function') return most;
+        const index = route.indexAt(Math.max(0, Math.min(route.length, e.s)));
+        const b = e.box, c = Math.cos(e.yaw), sn = Math.sin(e.yaw);
+        const ax = Math.cos(heading), az = -Math.sin(heading), fx = Math.sin(heading), fz = Math.cos(heading);
+        let points = [];
+        for (const lx of [b.x0, (b.x0 + b.x1) / 2, b.x1]) for (const lz of [b.z0, b.z1]) for (const ly of [b.y1, b.y1 * 0.75, b.y1 / 2]) {
+            points.push({ x: lx * c + lz * sn, y: ly, z: -lx * sn + lz * c });
+        }
+        const at = { x: 0, z: 0 };
+        // (a point that stands in a wall or under the ground upright is not read: its piece is already against
+        // that, and only what it falls into stops it)
+        const blocked = (angle, list = points) => {
+            const ca = Math.cos(angle), sa = Math.sin(angle);
+            for (const p of list) {
+                // (rotated about the horizontal axis square to the push: up goes over toward the push)
+                const along = p.x * fx + p.z * fz, across = p.x * ax + p.z * az;
+                const a2 = along * ca + p.y * sa, y2 = p.y * ca - along * sa;
+                at.x = e.x + ax * across + fx * a2;
+                at.z = e.z + az * across + fz * a2;
+                const loc = ground.locate(at.x, at.z, { start: index - 4, end: index + 4 });
+                if (!loc || !Number.isFinite(loc.roadY)) continue;
+                const zone = ground.zoneAt(loc, loc.width / 2);
+                if (zone && zone.kind === 'wall') return true;
+                const y = ground.drawnY(loc);
+                if (Number.isFinite(y) && e.y + y2 < y - 0.02) return true;
+            }
+            return false;
+        };
+        const upright = points;
+        points = upright.filter(p => !blocked(0, [p]));
+        // (a step of 0.02 rad: a 2.45 m board comes to rest within 5 cm of what it meets)
+        const step = 0.02;
+        for (let angle = step; angle <= most; angle += step) if (blocked(angle)) return Math.max(0, angle - step);
+        return most;
     }
 
     // The height of an element's foot under (x, z): its own on the road's grade
@@ -1681,19 +1857,23 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         this.redLight(vehicle);
         if (!list.length) { vehicle.roadworksSurface = null; return; }
         const r = Roadworks.BIKE_R;
+        // (a scene's bike rides the surfaces but knocks and hits nothing: its fall is the scene's, not the ride's)
+        if (vehicle.cine) { this.surfaces(vehicle, dt, list); return; }
         for (const e of list) {
             if (e.role !== 'light' && e.role !== 'heavy') continue;
-            if (e.knock) continue;
+            if (e.knock || e.hidden) continue;
             if (pos.y >= Roadworks.baseY(e, pos.x, pos.z) + e.box.y1 - 0.05) continue;
             if (Roadworks.gap(e, pos.x, pos.z) > r) continue;
-            if (e.role === 'light') {
-                e.knock = { t: 0, heading: vehicle.yawAngle };
-                this.knocking = true;
-                vehicle.speed *= Roadworks.KNOCK_KEEP[e.kind] || 0.9;
-                vehicle.roadworksWobble = (vehicle.roadworksWobble || 0) + (Math.random() < 0.5 ? -1 : 1) * 0.12;
-                continue;
-            }
             const names = Roadworks.NAMES;
+            if (Roadworks.FALLS[e.kind]) {
+                // A marker (a beacon, a cone, the planks, an entry board) falls over, away from the bike, and the bike
+                // crashes: it lies where it fell for the rest of the ride (Roadworks.reset stands it again)
+                this.knock(e, vehicle);
+                vehicle.isJumping = false;
+                vehicle.worldCrash(`Hit the ${names[e.kind]}`, null, 'obstacle');
+                vehicle.roadworksSurface = null;
+                return;
+            }
             const dx = pos.x - e.x, dz = pos.z - e.z, len = Math.hypot(dx, dz) || 1;
             vehicle.velocity.set(dx / len * vehicle.speed * 0.5, 2, dz / len * vehicle.speed * 0.5);
             vehicle.isJumping = false;
@@ -1702,7 +1882,6 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             vehicle.roadworksSurface = null;
             return;
         }
-        if (vehicle.roadworksWobble) vehicle.roadworksWobble *= Math.exp(-4 * dt);
         this.surfaces(vehicle, dt, list);
     }
 

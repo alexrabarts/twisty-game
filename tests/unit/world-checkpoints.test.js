@@ -126,10 +126,13 @@ describe('the shipped stage', () => {
 
 describe('every checkpoint is real roadworks', () => {
     test('no checkpoint is the bare gates, has no works, too few solid pieces or a long bare stretch: each that is, is named with its reason', () => {
-        expect(works.sites).toHaveLength(env.checkpoints.length);
-        const named = works.sites.flatMap(site => Roadworks.problems(site).map(problem => `checkpoint ${site.id} at s ${site.s}: ${problem}`));
+        // (about half the checkpoints carry works, Roadworks.worksStations; every one of them could: planned whole)
+        expect(works.sites.map(site => site.id)).toEqual(Roadworks.worksStations(env.stationGates.slice(1, -1)).map(st => st.id));
+        const all = Roadworks.plan(env.route, Roadworks.checkpointStations(env.stationGates), junctionS);
+        expect(all).toHaveLength(env.checkpoints.length);
+        const named = all.flatMap(site => Roadworks.problems(site).map(problem => `checkpoint ${site.id} at s ${site.s}: ${problem}`));
         if (named.length) throw new Error(named.join('\n'));
-        for (const site of works.sites) {
+        for (const site of all) {
             expect(site.closed).toBe(true);
             expect(site.groups.length).toBeGreaterThanOrEqual(1);
             expect(Roadworks.solid(site)).toBeGreaterThanOrEqual(Roadworks.SOLID_MIN);
@@ -177,9 +180,12 @@ describe.each(stagesFor(TOUR_STAGES))('every checkpoint of the tour\'s %s leg is
         leg = await WorldEnvironment.load(new THREE.Scene(), { id: stage, fetchFn, models: null, digest: async () => '0' });
     }, 300000);
 
-    test('a site at every checkpoint, each closed with its works, none bare', () => {
+    test('a site at every other checkpoint, each closed with its works, none bare', () => {
         expect(leg.checkpoints.length).toBeGreaterThan(0);
-        expect(leg.roadworks.sites).toHaveLength(leg.checkpoints.length);
+        const n = leg.checkpoints.length;
+        console.log(`${stage}: ${n} checkpoints, ${leg.roadworks.sites.length} roadworks sites`);
+        expect(leg.roadworks.sites.length).toBeGreaterThanOrEqual(Math.max(1, Math.floor(n / 2)));
+        expect(leg.roadworks.sites.length).toBeLessThanOrEqual(Math.ceil(n / 2));
         const named = leg.roadworks.sites.flatMap(site => Roadworks.problems(site).map(problem => `checkpoint ${site.id} at s ${site.s}: ${problem}`));
         if (named.length) throw new Error(named.join('\n'));
         for (const site of leg.roadworks.sites) {
@@ -201,9 +207,9 @@ describe.each(stagesFor(TOUR_STAGES))('every checkpoint of the tour\'s %s leg is
 });
 
 describe('the split is taken where the site begins', () => {
-    test('the timing line is the site\'s entry: at the entry gate, before the first stop line, the works and the exit', () => {
-        for (const [i, site] of works.sites.entries()) {
-            const line = env.checkpoints[i].s;
+    test('the timing line is the site\'s entry: before the first stop line and its light, the entry boards, the works and the exit', () => {
+        for (const site of works.sites) {
+            const line = env.checkpoints.find(c => Math.abs(c.s - site.s) < 1e-6).s;
             expect(site.s).toBe(line);
             expect(site.s0).toBe(line);
             expect(line).toBeLessThanOrEqual(site.stopIn);
@@ -211,9 +217,9 @@ describe('the split is taken where the site begins', () => {
             expect(site.stopIn).toBeLessThan(site.sa);
             expect(site.s1 - line).toBe(site.length);
             for (const item of site.items) expect(item.s).toBeGreaterThan(line);
-            // Its boards: an end gate on each verge at the line, the other pair at the site's far end
-            const gates = site.elements.filter(e => e.kind === 'gate').map(e => e.s).sort((a, b) => a - b);
-            expect(gates).toEqual([line, line, site.s1, site.s1]);
+            // Its boards: on each verge GATE_AFTER_M past each stop line, so each way's light stands in front of them
+            const gates = [...new Set(site.elements.filter(e => e.verge && e.verge.piece === 'gate').map(e => e.s))].sort((a, b) => a - b);
+            expect(gates).toEqual([site.stopIn + Roadworks.GATE_AFTER_M, site.stopOut - Roadworks.GATE_AFTER_M]);
             const lights = site.elements.filter(e => e.kind === 'light').map(e => e.s).sort((a, b) => a - b);
             expect(lights).toEqual([site.stopIn, site.stopOut]);
         }
@@ -310,5 +316,6 @@ describe('the finish time does not depend on the splits', () => {
         // way round them was 0.9 s of 1 888 s)
         expect(Math.abs(ride.ticks - RIDE_TICKS_BEFORE)).toBeLessThanOrEqual(RIDE_TICKS_BEFORE / 1000);
         for (let i = 1; i < ride.stations.length; i++) expect(ride.stations[i].tick).toBeGreaterThan(ride.stations[i - 1].tick);
-    }, 900000);
+        // (the ride alone took 438 s on a loaded host, 113 169 ticks: 15 more than before, the open lane of 3 sites)
+    }, 1800000);
 });

@@ -707,6 +707,9 @@ class Game {
     // and the guide's rules and the run's progress wait until it is on the ride's carriageway
     armWorldStart() {
         const start = this.environment.startPosition();
+        // A new ride: every marker and road sign knocked over on the last one stands again
+        if (this.environment.roadworks) this.environment.roadworks.reset();
+        if (this.environment.roadSigns && this.environment.roadSigns.reset) this.environment.roadSigns.reset();
         this.worldRun.begin(this.environment.startS);
         this.worldStartHeld = !this.freeRoam && !!start.inBay;
         this.worldStartMoved = false;
@@ -4839,8 +4842,9 @@ class Game {
         // Nothing stands where the rider is put down (Traffic.clearAround: the cars, the riders, the single lanes), and
         // inside a single lane the lights are the rider's (Roadworks.admit)
         if (this.traffic) this.traffic.clearAround(route.toUnits(s), Math.ceil(Game.RESTART_CLEAR_SEGMENTS * 20 / route.unitM));
+        // (what the rider knocked over stays down for the rest of the ride: Roadworks.rejoin, not reset)
         if (environment.roadworks) {
-            environment.roadworks.reset();
+            environment.roadworks.rejoin();
             environment.roadworks.admit(s);
         }
         this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(s), {

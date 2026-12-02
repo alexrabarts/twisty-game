@@ -2824,6 +2824,8 @@ class Vehicle {
         // The player's alone: a rider of the group's bike ({ crew: true }, AIMotorcycle.stepBody) read as the player
         // was one of the queue at a site, and held the riders behind it at its place for good
         if (this.worldPhysics && this.environment && this.environment.roadworks && !this.options.crew) this.environment.roadworks.ride(this, deltaTime);
+        // (and the road signs' posts: a sign hit falls over and the bike crashes, RoadSigns.ride; the player's alone)
+        if (this.worldPhysics && this.environment && this.environment.roadSigns && !this.options.crew) this.environment.roadSigns.ride(this, deltaTime);
 
         // Update 3D model
         this.updateMesh();

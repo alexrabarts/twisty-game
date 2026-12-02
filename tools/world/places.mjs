@@ -50,7 +50,8 @@ export const PLACE = Object.freeze({
   // WALL_OVER_M 1.5 over 6 m; here with 0.3 m to spare), and joins two walls less than 12 m apart into one. For a
   // found place the slope is measured from its pad's edge, where the carved verge ends
   wallRunM: 6, wallUnderM: 1.2, wallClearM: 16,
-  // A checkpoint's roadworks run on from its station (the importer hands the span: stations.mjs siteReach), and the
+  // A checkpoint's roadworks run on from its station (the importer hands the span: stations.mjs siteReach; every
+  // checkpoint's, since any may carry works in a leg: Roadworks.worksStations), and the
   // runtime closes a place within this of one (WorldPlaces.WORKS_CLEAR_M): a found place stands outside where it can
   worksClearM: 20
 });

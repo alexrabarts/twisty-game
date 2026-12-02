@@ -103,7 +103,7 @@ const CONTACT = {
     // heading), along it when they met end to end (the player's speed over the rider's)
     hardMs: 4,
     bump: {
-        // The share of its speed the player keeps (a knocked cone keeps 0.9: Roadworks.KNOCK_KEEP)
+        // The share of its speed the player keeps
         keep: 0.94,
         // The roll the bump puts on the bike (rad, away from the rider) and the seconds over which it dies away
         wobble: 0.12, wobbleFadeS: 0.25,

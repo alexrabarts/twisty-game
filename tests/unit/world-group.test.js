@@ -27,6 +27,9 @@ const list = (items, n = 12) => items.slice(0, n).map(i => JSON.stringify(i)).jo
 let env, route, works;
 beforeAll(async () => {
     const { fetchFn } = diskFetch();
+    // (this suite's stretches were laid out when every checkpoint had a site, which holds the riders and closes the places
+    // beside it: about half carry one now, Roadworks.worksStations, so every one does here as it did)
+    Roadworks.worksStations = checkpoints => checkpoints;
     env = await WorldEnvironment.load(new THREE.Scene(), { id: 'tremola', fetchFn, models: null, digest: async () => '0' });
     env.scenery.buildTile = () => null;
     route = env.route;

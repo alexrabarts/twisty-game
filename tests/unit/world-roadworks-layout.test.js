@@ -185,7 +185,7 @@ describe('the same site on every ride and every machine', () => {
         Math.random = () => { draws++; return real(); };
         let plan;
         try {
-            plan = Roadworks.plan(env.route, Roadworks.checkpointStations(env.stationGates), junctionS);
+            plan = Roadworks.plan(env.route, Roadworks.worksStations(Roadworks.checkpointStations(env.stationGates)), junctionS);
         } finally {
             Math.random = real;
         }
@@ -195,10 +195,13 @@ describe('the same site on every ride and every machine', () => {
         const placed = site => site.items.map(item => [item.kind, item.s, item.lat, item.yaw]);
         expect(plan.map(placed)).toEqual(works.sites.map(placed));
         expect(plan.map(site => [site.layout, site.groups, site.phaseOffsetS])).toEqual(works.sites.map(site => [site.layout, site.groups, site.phaseOffsetS]));
+        // (the verge pieces are fitted to the land as it arrives, Roadworks.fitVerge: the same once fitted to the same)
+        for (const site of again.sites) again.fitVerge(site);
+        for (const site of works.sites) works.fitVerge(site);
         const built = list => list.map(e => [e.kind, e.x, e.y, e.z, e.yaw]);
         expect(built(again.elements)).toEqual(built(works.elements));
         // (the route's lane tables are the same again: env.roadworks still owns them)
-        expect(works.elements.length).toBeGreaterThan(300);
+        expect(works.elements.length).toBeGreaterThan(150);
     });
 
     test('a site\'s layout is its own id\'s: another id on the same lane has another', () => {
