@@ -1121,7 +1121,6 @@ One job at a time, in the order A to H. Each entry: the job, the commit, what th
 - Open, not this job's: `world-shot` fails on a step in the end fly at six stops (aim up to 179 degrees from one frame to the next, at Airolo).
 
 
-
 ## The end fly with a hold that faces back along the way in
 
 - The fault: `world-shot` failed at six of the tour's end stops on a jump between frames, the worst a 179-degree turn at the Airolo car park (leg 12, the Tremola ridden down).
@@ -1169,7 +1168,6 @@ One job at a time, in the order A to H. Each entry: the job, the commit, what th
 - Removed: the helmet camera (`updateHelmetCamera`), the onboard offset, lerp, bank and FOV, the first-person rider hiding (`Vehicle.hideAround`, `encloses`, `HIDDEN_LAYER`) and `WorldCamera.LOOK_FOLLOW`. The world camera's wall, tube and chicane rules are unchanged.
 - Probes name views (`--modes near,far`, `--mode`, `--camera`) and set them with `Game.setCameraView`. world-watertight keeps near and far; world-seams keeps near; world-tube-shots loses its helmet picture in each tube, so nothing now shows a tube's inside from eye height. The first-person test in bikemodels.test.js is gone. Probes that set no view now ride the far chase, not Onboard.
 - Check: camera-views (new), world-camera-swing, world-camera-bridge, world-camera-chicane, tuning, bikemodels, effects, input, pause, modals, free-fly, photo-mode pass; modal-check 62 of 62 (desktop and touch); world-camera-chicane and world-camera-walls on the Tremola on GPU pass in both views (walls: 70 rides, 41 500 frames, nothing between). Fail as on the branch head: hud.test.js (the checkpoint count), world-run.test.js (the look target's give-way, 0.518), world-camera-walls.test.js (the rule-off step, 0.827).
-
 
 ## The menu fetches the bike it shows, and only that bike
 
@@ -1268,7 +1266,6 @@ One job at a time, in the order A to H. Each entry: the job, the commit, what th
 - far.py rule 5 (`matched`): each kept material's occlusion is scaled, over the whole bike, so that its share of light (area, lit from above as the test weighs it, times occlusion) is what the source faces merged into it give, each source face by its own colour against the kept one's; at most an occlusion of 1. Far against lod1 after: 0.857 (panigale black) to 0.997; before 0.79 to 1.04.
 - Kit B's lod1 mapped the fins to engine black and the plate and the dark steel to dark metal (z750: fins 9 % of its area at a luminance of 0.124 drawn at 0.014). It keeps their lightness now: fins to dark steel, the plate and the dark steel kept. lod1 against lod0: z750 0.788 to 0.939, scrambler 0.851 to 0.996, g310gs 0.886 to 0.954. The three detail files and all the far files are rebuilt.
 - Check: scenery-levels with KNOWN empty, and the bike guards (bike-maps, bikemodels, characters, crew, bike-stands, bike-handedness, brake-discs, brake-calipers, crash-paint, model-surfaces, menu-fetch, sceneassets): 769 of 769.
-
 
 ## No meeting in a single lane; four probes made to read the leg they ride
 
@@ -2007,3 +2004,9 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - What moved: only the rides at the two dams by the ride. j210 (stub 599, 6.75 m, a dead end at the foot of Räterichsboden's crest road bank, 4.6 m high) and j211 (crest road 600, a 180-degree turn) crash since f40bf8e3. The new one since cad87327 is j227: the bank road 615 at Seeuferegg's east end leaves the ride at about 95 degrees, and a bike at 10 m/s runs 1.2 m past its north edge. Since cad87327 the dam's end rows no longer reach out beside that road, so the land there is the shore: 0.8 m under the road 1.2 m off its edge, 2.5 m under it 2.5 m off (`Rode onto a slope too steep to hold`, 15 m in). Before, the drawn-out crest stood at the road's height there. Not the pick-up, the group riders or the test.
 - Not changed: the land at a dam's end is the dams work in progress (cad87327 says keeping the bank there brought back the hole beside the road at j227). The allowance stays at 13. The fix belongs there: a verge on the lake side of road 615 (a side road's own bank where it runs over a shore), without the hole.
 - Tried and dropped: a test rider who brakes for each bend (to the lean the bike holds on the bend, 3 m/s^2). It took the Haslital count to 12 and lowered `steep` on every stage, but the slower bike circles off the hairpin side road 261 on the Tremola (j25) and is never brought back (`unrestarted` 1 against 0).
+
+## The crest road at Räterichsboden's east wing stands on the dam (2026-12-02)
+- The dark strip at the crest road's mouth was the crest road itself. Edge 600 runs 40 m beside the ride in its band, while the ride falls away from the crest. `holdSideSteps` and `sideHold` held its rows and vertices under the ride there, up to 2 m under the dam's top, so the dam hid it. Only the 4 m at the mouth showed: a strip of asphalt on the crest that ended in a straight cut.
+- A hold under a dam's top is no longer taken off the ride's surface and more than `CREST_CARRY_M` from the ride's carriageway and verge. A held vertex stands at least half `ROAD_SINK_M` over the top. The crest road now runs on along the crest. Nearer the ride the hold stays: the guard there made a world-meets overlap at j211 (2 to 3) and two world-ground-drawn places (8 to 10).
+- Leg 8 against origin: world-spikes bare 149 to 140, the rest as origin. world-meets, dams, road-cover, junctions, tunnels, ground-drawn and structures on the Tremola and leg 8: the same counts as origin.
+- Still open: the crest road's edge by the railing is ragged where its verge meets the dam's top; edge 599's stub, the face's stains, the blue line at the face's foot by the ride, the lake's tint.

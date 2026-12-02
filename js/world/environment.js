@@ -1974,7 +1974,12 @@ class WorldEnvironment {
             // (a ride junction's short side road read as the road a road goes on from, sideOnward: held its whole
             // length, by the ride's edge beside it where it leaves the band)
             const u = this.crestOffRide(rows[i]) ? null : this.rideUnderRow(rows[i]);
-            under.push(u === null && rows[i].stub ? this.rideBesideAt(rows[i].x, rows[i].z, rows[i].y) : u);
+            const held = u === null && rows[i].stub ? this.rideBesideAt(rows[i].x, rows[i].z, rows[i].y) : u;
+            // (never under a dam's top: the crest stands under the crest road's own height, and a crest road held to
+            // the ride where the ride falls away beside the dam sank up to 2 m into it, drawn only for the few metres
+            // at its mouth: a strip of asphalt on the crest that ended in a straight cut, at Räterichsboden's east wing)
+            const top = held !== null && this.dams && this.rideSurfaceAt(rows[i].x, rows[i].z, rows[i].y) === null && this.damRoadAt(rows[i].x, rows[i].z, 'ride') === null ? this.dams.heightAt(rows[i].x, rows[i].z) : null;
+            under.push(top !== null && held < top ? null : held);
             if (i % step === step - 1) yield;
         }
         if (under.every(y => y === null)) return rows;
@@ -2889,9 +2894,14 @@ class WorldEnvironment {
                 const on = this.sideNodeSurface(edge, row.onNode, x, z);
                 return on === null ? y : on + (y - row.y) - WorldEnvironment.SIDE_NODE_UNDER_M;
             }
-            let low = this.rideSurfaceAt(x, z, y);
-            if (low === null) low = this.rideBesideAt(x, z, y);
-            return low === null ? y : low - under;
+            const on = this.rideSurfaceAt(x, z, y), low = on === null ? this.rideBesideAt(x, z, y) : on;
+            if (low === null) return y;
+            // (and, off the ride's own surface, never into a dam's top, as holdSideSteps: half the crest's sink over
+            // it at least. On the ride's surface it stays under the ride: world-meets `overlaps`)
+            // (nor within CREST_CARRY_M of the ride's verge, where the physics reads the ride's edge: world-ground-drawn)
+            const clear = on === null && this.dams && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => this.damRoadAt(x + dx * WorldEnvironment.CREST_CARRY_M, z + dz * WorldEnvironment.CREST_CARRY_M, 'ride') === null);
+            const top = clear ? this.dams.heightAt(x, z) : null;
+            return top === null ? low - under : Math.max(low - under, top + WorldDams.ROAD_SINK_M / 2);
         };
     }
 
