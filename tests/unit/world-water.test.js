@@ -1,7 +1,8 @@
 // The lakes' water (js/world/water.js). Held here, on tiles built in memory:
 //   - a tile with no water node has no water; one with a lake has a surface over every water node, never under the
 //     land drawn there, level across a lake whose nodes differ by less than LEVEL_STEP_M, and a stream keeps its fall
-//   - the ring of land nodes round the water stands at the water's level with no cover (the edge fades out there)
+//   - the ring of land nodes round the water stands at the water's level with no cover (the edge fades out there),
+//     except a little in a notch of the zones' stair, where the smoothed shore passes past it
 //   - the depth grows from the shore inward; deep water is drawn in blocks, so a large lake costs few triangles
 //   - two tiles that share an edge draw the same water at it (the same heights, depth and edge)
 //   - a dam's upstream face (Dams.faces, optional) is no shore: the water is deep up to it, and the table is read
@@ -77,19 +78,21 @@ describe('the surface of a tile', () => {
     test('the ring of land round the lake stands at the water\'s level, with no cover', () => {
         const t = tile(0, 0);
         const s = Water.surface(t);
-        let rings = 0;
+        let rings = 0, sum = 0;
         for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
             const k = j * N + i;
             if (t.zones[k] === ZW) continue;
             const v = vertexAt(s, i, j);
             if (!v) continue;
             rings++;
-            expect(v.edge).toBe(0);
+            expect(v.edge).toBeLessThan(0.4);
+            sum += v.edge;
             expect(v.depth).toBe(0);
             expect(v.y).toBeGreaterThan(2100);
             expect(v.y).toBeLessThan(2100 + 0.7);
         }
         expect(rings).toBeGreaterThan(20);
+        expect(sum / rings).toBeLessThan(0.15);
     });
 
     test('a stream keeps its fall', () => {
@@ -132,13 +135,28 @@ describe('the surface of a tile', () => {
         const other = vertexAt(Water.surface(t, () => null, [{ ...dam[0], level: 1800 }]), 32, 49);
         expect(other.depth).toBeCloseTo(shore.depth, 6);
         // Dams.faces as js/world/dams.js publishes it
-        global.Dams = { faces: [{ id: '0a1b2c3d', face: [[-100, 400], [700, 400]], water: 1900, crest: 1910 }] };
+        global.Dams = { faces: [{ id: '0a1b2c3d', face: [[-100, 400], [700, 400]], across: [[0, 1], [0, 1]], water: 1900, crest: 1910 }] };
         try {
-            expect(Water.dams()).toEqual([{ points: [[-100, 400], [700, 400]], level: 1900 }]);
+            expect(Water.dams()).toEqual([{ points: [[-100, 400], [700, 400]], across: [[0, 1], [0, 1]], level: 1900 }]);
             expect(vertexAt(Water.surface(t), 32, 49).depth).toBeCloseTo(held.depth, 6);
         } finally {
             delete global.Dams;
         }
+    });
+
+    test('no water is drawn past a dam\'s upstream face', () => {
+        // The lake to z = 392 m, a thin dam's face at z = 396 m: the ring node at z = 400 m is past the face
+        const heights = new Float32Array(N * N), zones = new Uint8Array(N * N);
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+            const k = j * N + i, z = j * CELL;
+            if (z < 396) { zones[k] = ZW; heights[k] = 1900; } else heights[k] = 1898;
+        }
+        const t = { key: '0,0', tx: 0, tz: 0, heights, zones };
+        const free = vertexAt(Water.surface(t, () => null, []), 32, 50);
+        const held = vertexAt(Water.surface(t, () => null, [{ points: [[-100, 396], [700, 396]], across: [[0, 1], [0, 1]], level: 1900 }]), 32, 50);
+        expect(free.y).toBeGreaterThan(1900);
+        expect(held.y).toBeLessThan(1900 - Water.PAST_FACE_DROP_M + 0.5);
+        expect(held.edge).toBe(0);
     });
 
     test('two tiles draw the same water at the edge they share', () => {

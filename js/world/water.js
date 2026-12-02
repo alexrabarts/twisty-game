@@ -30,6 +30,14 @@ class Water {
     // How far the shore's distance is read into the tiles round a tile (nodes), and the distance at which water is deep
     static get PAD() { return 8; }
     static get DEEP_M() { return 64; }
+    // The smoothed shore (Water.surface): the signed distance is held to this (m), then blurred this many times
+    static get SHORE_REACH_M() { return 32; }
+    static get SHORE_PASSES() { return 3; }
+    // A vertex more than PAST_FACE_M (and less than PAST_FACE_REACH_M) downstream of a dam's upstream face stands
+    // PAST_FACE_DROP_M under the lake (Water.surface)
+    static get PAST_FACE_M() { return 0.3; }
+    static get PAST_FACE_REACH_M() { return 24; }
+    static get PAST_FACE_DROP_M() { return 4; }
     // The cells of a block drawn as one quad where the water is deep at every node of it, its corners' levels within
     // BLOCK_FLAT_M, and the land at every node inside it under the quad
     static get BLOCK() { return 4; }
@@ -52,8 +60,9 @@ class Water {
     // The colours, sRGB: the water's body deep and in the shallows, the light rim at the edge
     static get LOOK() {
         return {
-            deep: [0.02, 0.08, 0.09],
-            shallow: [0.11, 0.24, 0.21],
+            // an alpine reservoir's milky blue-green (the glacier's silt in it), lighter where the shore is shallow
+            deep: [0.07, 0.22, 0.24],
+            shallow: [0.22, 0.40, 0.37],
             rim: [0.55, 0.62, 0.6],
             // the depth (m from the shore) where the body is half deep
             depthM: 22,
@@ -99,8 +108,32 @@ class Water {
     // face's line in world metres and the reservoir's level). Optional: without it a dam's face is a shore
     static dams() {
         if (typeof Dams === 'undefined' || !Array.isArray(Dams.faces)) return [];
-        return Dams.faces.map(dam => ({ points: dam.face || dam.points, level: Number.isFinite(dam.water) ? dam.water : dam.level }))
+        return Dams.faces.map(dam => ({ points: dam.face || dam.points, across: dam.across || null, level: Number.isFinite(dam.water) ? dam.water : dam.level }))
             .filter(dam => Array.isArray(dam.points) && dam.points.length >= 2);
+    }
+
+    // How far (m) (x, z) stands downstream of the nearest dam face whose level is within DAM_LEVEL_M of `y`, between
+    // its first and last rows (negative upstream; null for none, or a face without its rows' way downstream)
+    static pastFace(dams, x, z, y) {
+        let best = null, bestD = Infinity;
+        for (const dam of dams) {
+            if (!dam.across || (Number.isFinite(dam.level) && Math.abs(dam.level - y) > Water.DAM_LEVEL_M)) continue;
+            const pts = dam.points, A = dam.across;
+            for (let k = 1; k < pts.length; k++) {
+                const [ax, az] = pts[k - 1], [bx, bz] = pts[k];
+                const dx = bx - ax, dz = bz - az, len = dx * dx + dz * dz;
+                const raw = len > 0 ? ((x - ax) * dx + (z - az) * dz) / len : 0;
+                if ((k === 1 && raw < 0) || (k === pts.length - 1 && raw > 1)) continue;
+                const t = Math.max(0, Math.min(1, raw));
+                const px = ax + t * dx, pz = az + t * dz, d = Math.hypot(x - px, z - pz);
+                if (d >= bestD) continue;
+                const wx = A[k - 1][0] + t * (A[k][0] - A[k - 1][0]), wz = A[k - 1][1] + t * (A[k][1] - A[k - 1][1]);
+                const wl = Math.hypot(wx, wz) || 1;
+                bestD = d;
+                best = ((x - px) * wx + (z - pz) * wz) / wl;
+            }
+        }
+        return best;
     }
 
     // The distance from (x, z) to the nearest dam face whose level is within DAM_LEVEL_M of `y` (Infinity for none)
@@ -145,37 +178,59 @@ class Water {
                 h[b * W + a] = t.heights[k];
             }
         }
-        // The distance to the nearest land node (metres), a two-pass chamfer over the padded grid
-        const dist = new Float32Array(W * W);
+        // The distance to the nearest node of the other kind (metres), a two-pass chamfer over the padded grid: `dist`
+        // from a water node to the land, `dry` from a land node to the water
         const BIG = 1e6, ORTH = cell, DIAG = cell * Math.SQRT2;
-        for (let k = 0; k < W * W; k++) dist[k] = wet[k] ? BIG : 0;
-        for (let b = 0; b < W; b++) {
-            for (let a = 0; a < W; a++) {
-                const k = b * W + a;
-                if (!dist[k]) continue;
-                let d = dist[k];
-                if (a > 0) d = Math.min(d, dist[k - 1] + ORTH);
-                if (b > 0) {
-                    d = Math.min(d, dist[k - W] + ORTH);
-                    if (a > 0) d = Math.min(d, dist[k - W - 1] + DIAG);
-                    if (a < W - 1) d = Math.min(d, dist[k - W + 1] + DIAG);
+        const chamfer = (seed) => {
+            const out = new Float32Array(W * W);
+            for (let k = 0; k < W * W; k++) out[k] = seed(k) ? BIG : 0;
+            for (let b = 0; b < W; b++) {
+                for (let a = 0; a < W; a++) {
+                    const k = b * W + a;
+                    if (!out[k]) continue;
+                    let d = out[k];
+                    if (a > 0) d = Math.min(d, out[k - 1] + ORTH);
+                    if (b > 0) {
+                        d = Math.min(d, out[k - W] + ORTH);
+                        if (a > 0) d = Math.min(d, out[k - W - 1] + DIAG);
+                        if (a < W - 1) d = Math.min(d, out[k - W + 1] + DIAG);
+                    }
+                    out[k] = d;
                 }
-                dist[k] = d;
             }
-        }
-        for (let b = W - 1; b >= 0; b--) {
-            for (let a = W - 1; a >= 0; a--) {
-                const k = b * W + a;
-                if (!dist[k]) continue;
-                let d = dist[k];
-                if (a < W - 1) d = Math.min(d, dist[k + 1] + ORTH);
-                if (b < W - 1) {
-                    d = Math.min(d, dist[k + W] + ORTH);
-                    if (a < W - 1) d = Math.min(d, dist[k + W + 1] + DIAG);
-                    if (a > 0) d = Math.min(d, dist[k + W - 1] + DIAG);
+            for (let b = W - 1; b >= 0; b--) {
+                for (let a = W - 1; a >= 0; a--) {
+                    const k = b * W + a;
+                    if (!out[k]) continue;
+                    let d = out[k];
+                    if (a < W - 1) d = Math.min(d, out[k + 1] + ORTH);
+                    if (b < W - 1) {
+                        d = Math.min(d, out[k + W] + ORTH);
+                        if (a < W - 1) d = Math.min(d, out[k + W + 1] + DIAG);
+                        if (a > 0) d = Math.min(d, out[k + W - 1] + DIAG);
+                    }
+                    out[k] = d;
                 }
-                dist[k] = d;
             }
+            return out;
+        };
+        const dist = chamfer(k => wet[k]), dry = chamfer(k => !wet[k]);
+        // The shore's line, smoothed: the signed distance (+ in the water, - on the land, held to SHORE_REACH_M) blurred
+        // SHORE_PASSES times over 3 x 3 nodes. The zones' mask steps in whole cells, and an edge read from it drew the
+        // shore as a stair of 8 m steps; the blurred line rounds them (a straight shore keeps its place). The blur reads
+        // no node farther out than the padding holds, so two tiles still agree at the edge they share.
+        const reach = Water.SHORE_REACH_M;
+        let sd = new Float32Array(W * W);
+        for (let k = 0; k < W * W; k++) sd[k] = wet[k] ? Math.min(dist[k], reach) : -Math.min(dry[k], reach);
+        for (let pass = 0; pass < Water.SHORE_PASSES; pass++) {
+            const next = new Float32Array(sd);
+            for (let b = 1; b < W - 1; b++) {
+                for (let a = 1; a < W - 1; a++) {
+                    const k = b * W + a;
+                    next[k] = (sd[k - W - 1] + sd[k - W] + sd[k - W + 1] + sd[k - 1] + sd[k] + sd[k + 1] + sd[k + W - 1] + sd[k + W] + sd[k + W + 1]) / 9;
+                }
+            }
+            sd = next;
         }
         // The level of each water node of the tile and the ring round it
         const R = Water.LEVEL_REACH, step = Water.LEVEL_STEP_M;
@@ -235,8 +290,16 @@ class Water {
             if (vertex[n] >= 0) return vertex[n];
             const k = (j + P) * W + (i + P);
             const wetNode = wet[k] === 1;
-            const y = wetNode ? level[n] : ring[n];
+            let y = wetNode ? level[n] : ring[n];
             if (!Number.isFinite(y)) return -1;
+            // A vertex past a dam's upstream face (in the dam, or past its foot) stands PAST_FACE_DROP_M under the
+            // lake, with no cover: a thin dam's ring of water, drawn at the lake's level, stood over the road at its
+            // foot, a blue line beside the ride at Räterichsboden (the lake stands over the ride there)
+            let past = false;
+            if (dams && dams.length) {
+                const off = Water.pastFace(dams, tile.tx * WorldData.TILE_M + i * cell, tile.tz * WorldData.TILE_M + j * cell, y);
+                if (off !== null && off > Water.PAST_FACE_M && off < Water.PAST_FACE_REACH_M) { past = true; y -= Water.PAST_FACE_DROP_M; }
+            }
             let d = wetNode ? Math.min(dist[k], Water.DEEP_M * 4) : 0;
             if (wetNode && dams && dams.length) {
                 const face = Water.damDistance(dams, tile.tx * WorldData.TILE_M + i * cell, tile.tz * WorldData.TILE_M + j * cell, y);
@@ -244,8 +307,13 @@ class Water {
             }
             vertex[n] = positions.length / 3;
             positions.push(i * cell, y, j * cell);
-            water.push(1 - Math.exp(-d / L.depthM), wetNode ? Math.min(1, d / L.edgeM) : 0);
-            if (wetNode) levels.push(y);
+            // the cover: from the smoothed shore (0 a cell out on a straight shore, as the ring node there), and full up
+            // to a dam's face
+            let edge = Math.min(1, Math.max(0, (sd[k] + cell) / (L.edgeM + cell)));
+            if (wetNode && d > dist[k]) edge = Math.max(edge, Math.min(1, d / L.edgeM));
+            if (past) edge = 0;
+            water.push(1 - Math.exp(-d / L.depthM), edge);
+            if (wetNode && !past) levels.push(y);
             return vertex[n];
         };
         // A cell is drawn when a corner of it is a water node; a block when every node of it is level deep water

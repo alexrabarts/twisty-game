@@ -126,8 +126,9 @@ class WorldDams {
         }
         this.dams = list.map(d => WorldDams.plan(d, roadAt, groundAt, lakeAt, rideAt, sideAt));
         // The one table the lake water reads (js/world/water.js): each dam's upstream face as a line in plan, the
-        // reservoir's level on it and the crest, so the water is drawn deep up to the face
-        Dams.faces = this.dams.map(d => Object.freeze({ id: d.data.id, face: d.rows.map(r => [r.u[0], r.u[1]]), water: d.data.water, crest: d.crest }));
+        // reservoir's level on it and the crest, so the water is drawn deep up to the face; `across` each row's way
+        // downstream, so no water is drawn past the face
+        Dams.faces = this.dams.map(d => Object.freeze({ id: d.data.id, face: d.rows.map(r => [r.u[0], r.u[1]]), across: d.rows.map(r => [r.a[0], r.a[1]]), water: d.data.water, crest: d.crest }));
     }
 
     // A reader of the nodes: (x, z) to the nearest node's {wet, h} (whether it is water, its height), or null

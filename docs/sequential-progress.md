@@ -2203,3 +2203,8 @@ Car park follow-up: `tests/helpers/world-meets.js` now reads each stop-area mesh
 - Still open, j211 (crest road 600, "Rode into the water"): the guide bike misses the 180-degree turn into the crest road and circles off the ride onto its bank, 11 m past its edge. Past Räterichsboden's east end `WorldDams.flood` makes that bank lake (it floods or sinks the nodes between the lake and the face's end), because the ride there stands at the crest's height and so passes the flood's road test (`nearRoad` under `crest - ON_CREST_M`).
 - Still open, j227 (bank road 615): the flood's else branch sinks three shore nodes by 615's mouth (x -18904, z 6560 to 6576) a metre under the lake; the bike that runs wide off the mouth meets that slope.
 - Tried: no flood and no sink within 16 m of the ride (off the dam) within 24 m of a dam's end. It took the Haslital count to 9 (j211 and j227 gone) and kept world-dams as origin, but world-meets `see` at guttannen-grimsel 5 to 6: a new hole at j219, from Seeuferegg's three nodes alone (with the rule on Räterichsboden only, `see` stays 5). Kept to the flood branch only (no sink change), j211 and j227 both crash again: the nodes there are sunk, not flooded. The patch is not committed.
+
+## The lake's water stops at a dam's upstream face (2026-12-03)
+
+- A thin dam's ring of water was drawn at the lake's level over the road at its foot: a blue line beside the ride at Räterichsboden. A vertex past the face now stands 4 m under the lake with no cover. `Dams.faces` carries each row's way downstream (`across`) for it.
+- Checked: `world-water`, `world-dams` and `world-watertight` pass (52 of 52). Not looked at in pictures this round.
