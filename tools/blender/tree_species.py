@@ -10,6 +10,13 @@ import math
 from tree_kit import Plant, mix, patches, srgb
 
 BUDGETS = {"near": 1400, "mid": 220, "far": 70}
+# The triangles of a melted pad of the pine's mid level, and of its far level's
+PINE_PAD = 36
+PINE_FAR = 52
+# The triangles of a broadleaf's far crown, its lobes melted into one skin; how far past a lobe's own size its
+# near tree's clumps reach, which the mid and the far crowns take
+BROAD_FAR = 52
+BROAD_REACH = 1.1
 
 BARK = (srgb(0x33241A), srgb(0x5A4030))
 PINE_BARK = (srgb(0x4A3020), srgb(0x9A5E36))
@@ -117,6 +124,18 @@ def frond(plant, root, angle, length, width, greens, droop=0.25, lift=0.0, fold=
             colours += [mix(deep, tip, 0.25), mix(deep, tip, 0.4)]
             faces += [(l1, l2, under + 1), (l1, under + 1, under)]
     plant.add(verts, faces, colours)
+
+
+def needles_of(greens, clumps):
+    """A melted crown's needles: lighter where they look up and toward its top, as the near tree's clumps are."""
+    low = min(y - r * s for _, y, _, r, s in clumps)
+    high = max(y + r * s for _, y, _, r, s in clumps)
+
+    def colour(point, normal):
+        lift = max(0.0, min(1.0, 0.5 + 0.5 * normal[1]))
+        up = max(0.0, min(1.0, (point[1] - low) / max(0.1, high - low)))
+        return mix(mix(greens[0], greens[1], 0.2 + 0.55 * lift + 0.15 * up), greens[2], max(0.0, patches(point)) * 0.6)
+    return colour
 
 
 def whorls(rand, low, high, gap, jitter=0.12):
@@ -232,23 +251,22 @@ def pine(name, seed, lod, snowy=False):
         t = (y - 1.3) / 6.1
         return lean[0] * t, lean[1] * t
 
-    if lod == "mid":
-        plant.trunk(spine, 5, *PINE_BARK)
-        # A dead stub or two below the crown
-        for y, angle in ((3.4, 0.9), (4.6, 3.6)):
-            x, z = axis(y)
-            plant.trunk([(x, y, z, 0.07), (x + 0.75 * math.cos(angle), y + 0.28, z + 0.75 * math.sin(angle), 0.03)], 3, *PINE_BARK)
-        for rim, radius, rise, off in pads:
-            angle = rand.random() * 2 * math.pi
-            ax, az = axis(rim)
-            centre = (ax + off * 0.5 * math.cos(angle), az + off * 0.5 * math.sin(angle))
-            bough(plant, centre, rim, rim + rise, radius * (0.92 + 0.16 * rand.random()), 6 if snowy else 7, greens, snowy, droop=0.22, notch=0.72)
-        return plant
-    if lod == "far":
+    if lod in ("mid", "far"):
+        # The near tree's needle clumps, pad by pad: the mid level melts each pad's into one skin and the far level all
+        # of them into one, so the outline is the near tree's (two skirts of notched boughs over a spruce's stack stood
+        # for its pads: an outline IoU of 0.48 at the swap)
+        ref = pine(name + "_ref", seed, "near")
+        if lod == "mid":
+            plant.trunk(spine, 5, *PINE_BARK)
+            for y, angle in ((3.4, 0.9), (4.6, 3.6)):
+                x, z = axis(y)
+                plant.trunk([(x, y, z, 0.07), (x + 0.75 * math.cos(angle), y + 0.28, z + 0.75 * math.sin(angle), 0.03)], 3, *PINE_BARK)
+            for pad in ref.pads:
+                plant.crown(pad, PINE_PAD, needles_of(greens, pad), rough=0.12, voxel=0.25)
+            return plant
         plant.trunk(spine[:2] + spine[3:4], 3, *PINE_BARK)
-        for rim, radius, rise, off in pads[::2]:
-            ax, az = axis(rim)
-            bough(plant, (ax, az), rim, rim + rise * 1.3, radius * 1.05, 4, greens, False, droop=0.2, notch=0.7)
+        every = [clump for pad in ref.pads for clump in pad]
+        plant.crown(every, PINE_FAR, needles_of(greens, every), rough=0.1, voxel=0.35)
         return plant
 
     # near: the trunk to the top, limbs out to each pad, and each pad a cluster of needle clumps
@@ -261,8 +279,11 @@ def pine(name, seed, lod, snowy=False):
         lift = max(0.0, min(1.0, 0.5 + 0.5 * normal[1]))
         return mix(mix(greens[0], greens[1], 0.25 + 0.65 * lift), greens[2], max(0.0, patches(point)) * 0.6)
 
+    plant.pads = []
     for rim, radius, rise, off in pads:
         ax, az = axis(rim)
+        pad = []
+        plant.pads.append(pad)
         limbs = 3 if radius > 2 else 2
         for n in range(limbs):
             angle = rand.random() * 2 * math.pi
@@ -271,9 +292,12 @@ def pine(name, seed, lod, snowy=False):
             plant.trunk([(ax, rim - 0.3, az, 0.12), ((ax + end[0]) / 2, (rim + end[1]) / 2 + 0.15, (az + end[2]) / 2, 0.07), (end[0], end[1], end[2], 0.035)], 4, *PINE_BARK)
             for k in range(3):
                 spot = (end[0] + 0.6 * (rand.random() - 0.5), end[1] + 0.25 + 0.2 * rand.random(), end[2] + 0.6 * (rand.random() - 0.5))
-                plant.clump(spot, radius * (0.28 + 0.08 * rand.random()), needles, squash=0.42, rough=0.32)
+                size = radius * (0.28 + 0.08 * rand.random())
+                plant.clump(spot, size, needles, squash=0.42, rough=0.32)
+                pad.append((spot[0], spot[1], spot[2], size, 0.42))
         # The pad's middle, over the trunk
         plant.clump((ax, rim + rise * 0.5, az), radius * 0.42, needles, squash=0.4, rough=0.3)
+        pad.append((ax, rim + rise * 0.5, az, radius * 0.42, 0.4))
     return plant
 
 
@@ -326,8 +350,9 @@ def broadleaf(name, seed, species, lod):
         cx = sum(lobe[0] for lobe in lobes) / len(lobes)
         cz = sum(lobe[2] for lobe in lobes) / len(lobes)
         plant.trunk([spec["trunk"][0], (cx * 0.5, low + 0.6, cz * 0.5, 0.12)], 3, *spec["bark"])
-        for x, y, z, r, s in sorted(lobes, key=lambda lobe: -lobe[3])[:3]:
-            plant.clump((x, y, z), r * 1.3, colour, squash=s, rough=0.2)
+        # Every lobe at the reach of the near tree's clumps on its outside, melted into one skin (three clumps over the
+        # largest lobes left the crown's sides out: an outline IoU of 0.70 at the swap)
+        plant.crown([(x, y, z, r * BROAD_REACH, s) for x, y, z, r, s in lobes], BROAD_FAR, colour, rough=0.15, voxel=0.3)
         return plant
 
     if lod == "mid":
@@ -335,8 +360,10 @@ def broadleaf(name, seed, species, lod):
         # Two limbs to the lowest lobes, which show under the crown
         for x, y, z, r, s in sorted(lobes, key=lambda lobe: lobe[1])[:2]:
             plant.trunk([(top[0] * 0.5, fork, top[2] * 0.5, 0.18), (x * 0.7, y - r * s * 0.6, z * 0.7, 0.08)], 4, *spec["bark"])
+        # (each clump at the reach of the near tree's clumps on its lobe's outside: at the lobe's own size the crown
+        # shrank at the swap)
         for x, y, z, r, s in lobes:
-            plant.clump((x, y, z), r * 1.02, colour, squash=s, rough=0.3)
+            plant.clump((x, y, z), r * BROAD_REACH, colour, squash=s, rough=0.3)
         return plant
 
     # near: the trunk, a limb to every lobe and a branch to each clump, the clumps on the lobe's outside

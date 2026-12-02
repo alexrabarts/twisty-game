@@ -181,10 +181,12 @@ describe('every house within reach is drawn, the far ones at their far level', (
         return out;
     };
 
-    test('a far level is the model\'s box and roof in its own colours, in 14 triangles', () => {
+    // (a model with a pitched roof takes its walls, its roof slab and its blocks: tests/unit/far-match.test.js)
+    test('a far level of a model with no pitched roof is its box in the colours it shows, in 10 triangles', () => {
         const home = heavyHouse();
         const [far] = Scenery.houseLevels(home).far;
-        expect(Scenery.trianglesOf([far])).toBe(14);
+        expect(Scenery.trianglesOf([far])).toBe(10);
+        expect(far.geometry.userData.linearColors).toBe(true);
         far.geometry.computeBoundingBox();
         const box = far.geometry.boundingBox;
         expect([box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z].map(v => Math.round(v * 10) / 10)).toEqual([8, 6, 10]);

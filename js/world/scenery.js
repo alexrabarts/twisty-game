@@ -423,6 +423,8 @@ class Scenery {
             // (the footings take the stone's: Scenery.footingMaterial)
             Scenery.surfaceMaps = surfaces;
             for (const home of [...homes, ...sheds]) home.parts = Scenery.dress(home.parts, surfaces);
+            // (each model's far level made now, at the load: 20 to 60 ms each, a hitch in the ride when first asked for)
+            for (const home of [...homes, ...sheds]) Scenery.houseLevels(home);
             return { trees, houses: homes, sheds };
         } catch (error) {
             console.warn(`world scenery: modelled assets unavailable (${error.message}); using plain shapes`);
@@ -731,6 +733,9 @@ class Scenery {
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
         geometry.setAttribute('fadeCut', new THREE.BufferAttribute(new Float32Array(positions.length / 3), 1));
+        // (the colours are linear, as the whole houses' are: decoded again as sRGB, Graphics.fixColorSpaces, the far
+        // houses were drawn at 0.1 to 0.5 of their models' luminance, flat dark blocks among the whole houses)
+        geometry.userData.linearColors = true;
         geometry.computeVertexNormals();
         const mesh = new THREE.Mesh(geometry, Scenery.farHouseMaterial());
         mesh.customDepthMaterial = Scenery.fadeDepth(mesh.material);
@@ -954,15 +959,15 @@ class Scenery {
         return Math.min(b.h || 6, 2.2 + 0.6 * Math.min(b.w, b.d));
     }
 
-    // A house model's far level, made from the model in code: a box of its walls and a gable roof from its eaves to its
-    // ridge (the ridge along the model's axis its roof's slopes face across), each in the mean colour of the model's
-    // faces it stands for, in one part of 14 triangles where the model is about 4 000 in five. A house is drawn whole at
+    // A house model's far level, made from the model in code (Scenery.farHouse: its walls, its roof slab with the
+    // eaves and the verges, a block for each chimney, balcony or dormer, each face the colour the model shows there),
+    // in one part of 30 to 100 triangles where the model is about 4 000 in five. A house is drawn whole at
     // the near level only while the houses' share of the window has room for it (HOUSE_TRIANGLES, houseCap), which held
     // about 19 houses: in a village the next house in came in 40 to 80 m from the bike (world-pops, villages). Every house
     // within BUILDING_REACH_M is drawn, the far ones at this level, so none comes in near the bike for the room's sake.
     // Measured once for each model; a plain hut or wall is its own far level
     static houseLevels(home) {
-        if (!home.farLevel) home.farLevel = [home.plain ? Scenery.bakedPart(home.parts) : Scenery.farHouse(home.parts)];
+        if (!home.farLevel) home.farLevel = [home.plain ? Scenery.bakedPart(home.parts) : Scenery.farHouse(home.parts, Scenery.wallsOf(home))];
         return { near: home.parts, far: home.farLevel };
     }
 
@@ -984,16 +989,28 @@ class Scenery {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+        geometry.userData.linearColors = true;
         geometry.computeVertexNormals();
         return { geometry, material: Scenery.farHouseMaterial() };
     }
 
-    static farHouse(parts) {
-        const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
-        const plan = new THREE.Box3(), all = new THREE.Box3();
-        const faces = [];
+    // The far level's rules (Scenery.farHouse): the roof slab's depth under its top (m); how far a piece of the model
+    // may stand off the walls and the roof before it is a block of its own (a chimney, a balcony, a dormer), the grid
+    // (m) such pieces are gathered on, the most blocks and the fewest cells of a block; and the colour's sampling: the
+    // grid on each face (m) and how far in front of and behind the face a piece of the model counts for its colour;
+    // `tone`, the share of its albedo a far face is drawn at: the whole house's surface maps, its glass and the shadows
+    // of its own eaves and balconies draw it darker in the sun than the mean of its colours, by about a fifth (in the
+    // game's frame, tools/far-look.js: at 1 the far houses stood 22 to 27% lighter in the sun, at 0.85 4 to 9%, at 0.75
+    // 5 to 9% darker; in the shade within 5% at each)
+    static get FAR_HOUSE() { return { slab: 0.3, margin: 0.3, cell: 0.5, blocks: 3, fewest: 3, bake: 0.25, front: 0.5, back: 1.2, bands: 2, split: 0.3, bandFrom: 2, tone: 0.8, pane: 0.3, proud: 0.06 }; }
+
+    // A house model's triangles: corners (9 a triangle), the normal (3, outward by the model's own normals), the area,
+    // and the albedo (3, linear: the vertex colours times the material's, a surface material's lift taken back)
+    static houseFaces(parts) {
+        const out = { p: [], n: [], c: [], area: [] };
+        const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), m = new THREE.Vector3();
         for (const part of parts) {
-            const g = part.geometry, pos = g.attributes.position, colour = g.attributes.color, index = g.index;
+            const g = part.geometry, pos = g.attributes.position, colour = g.attributes.color, normal = g.attributes.normal, index = g.index;
             // (a face with surface maps is its colour times its map's mean, which its material's colour lifts back:
             // the far level takes the same, so the fade from one level to the other shows no step in tone)
             const tint = part.material && part.material.color ? part.material.color.clone().multiplyScalar(part.material.userData.surface ? 1 / Scenery.SURFACE_LIFT : 1) : new THREE.Color(1, 1, 1);
@@ -1003,58 +1020,440 @@ class Scenery {
                 a.fromBufferAttribute(pos, k[0]);
                 b.fromBufferAttribute(pos, k[1]);
                 c.fromBufferAttribute(pos, k[2]);
-                n.subVectors(b, a).cross(c.clone().sub(a));
+                n.subVectors(b, a).cross(m.subVectors(c, a));
                 const area = n.length() / 2;
-                if (!(area > 0)) continue;
+                if (!(area > 1e-6)) continue;
                 n.normalize();
-                const rgb = [0, 1, 2].map(ch => (colour ? k.reduce((sum, i) => sum + (ch === 0 ? colour.getX(i) : ch === 1 ? colour.getY(i) : colour.getZ(i)), 0) / 3 : 1) * [tint.r, tint.g, tint.b][ch]);
-                faces.push({ area, ny: n.y, nx: n.x, nz: n.z, y: (a.y + b.y + c.y) / 3, low: Math.min(a.y, b.y, c.y), rgb });
-                all.expandByPoint(a).expandByPoint(b).expandByPoint(c);
-                if (Math.abs(n.y) < 0.3) plan.expandByPoint(a).expandByPoint(b).expandByPoint(c);
+                if (normal) {
+                    m.set(0, 0, 0);
+                    for (const i of k) m.x += normal.getX(i), m.y += normal.getY(i), m.z += normal.getZ(i);
+                    if (m.dot(n) < 0) n.negate();
+                }
+                out.p.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+                out.n.push(n.x, n.y, n.z);
+                out.area.push(area);
+                for (let ch = 0; ch < 3; ch++) {
+                    const v = colour ? k.reduce((sum, i) => sum + (ch === 0 ? colour.getX(i) : ch === 1 ? colour.getY(i) : colour.getZ(i)), 0) / 3 : 1;
+                    out.c.push(v * [tint.r, tint.g, tint.b][ch]);
+                }
             }
         }
-        if (plan.isEmpty()) plan.copy(all);
-        const top = all.max.y, base = all.min.y, height = top - base;
-        const roofFaces = faces.filter(f => f.ny > 0.3 && f.y > base + height * 0.25);
-        const eaves = roofFaces.length ? Math.max(base + height * 0.3, Math.min(...roofFaces.map(f => f.low))) : base + height * Scenery.HUT_WALL_SHARE;
-        const mean = list => {
-            let w = 0;
-            const out = [0, 0, 0];
-            for (const f of list) { w += f.area; for (let ch = 0; ch < 3; ch++) out[ch] += f.rgb[ch] * f.area; }
-            return w ? out.map(v => v / w) : [0.6, 0.55, 0.5];
-        };
-        const wallColour = mean(faces.filter(f => Math.abs(f.ny) < 0.3 && f.y < eaves));
-        const roofColour = mean(roofFaces);
-        // (the slopes face across the ridge: mostly along z, the ridge runs along x)
-        const across = roofFaces.reduce((sum, f) => sum + f.area * (Math.abs(f.nz) - Math.abs(f.nx)), 0);
-        const alongX = across > 0;
-        const x0 = plan.min.x, x1 = plan.max.x, z0 = plan.min.z, z1 = plan.max.z;
-        const v = [], col = [];
-        const quad = (p, q, r, s2, rgb) => { v.push(...p, ...q, ...r, ...p, ...r, ...s2); for (let i = 0; i < 6; i++) col.push(...rgb); };
-        const tri = (p, q, r, rgb) => { v.push(...p, ...q, ...r); for (let i = 0; i < 3; i++) col.push(...rgb); };
-        // The walls, wound outward
-        quad([x0, base, z1], [x1, base, z1], [x1, eaves, z1], [x0, eaves, z1], wallColour);
-        quad([x1, base, z0], [x0, base, z0], [x0, eaves, z0], [x1, eaves, z0], wallColour);
-        quad([x1, base, z1], [x1, base, z0], [x1, eaves, z0], [x1, eaves, z1], wallColour);
-        quad([x0, base, z0], [x0, base, z1], [x0, eaves, z1], [x0, eaves, z0], wallColour);
-        if (alongX) {
-            const zm = (z0 + z1) / 2;
-            quad([x0, eaves, z1], [x1, eaves, z1], [x1, top, zm], [x0, top, zm], roofColour);
-            quad([x1, eaves, z0], [x0, eaves, z0], [x0, top, zm], [x1, top, zm], roofColour);
-            tri([x1, eaves, z1], [x1, eaves, z0], [x1, top, zm], wallColour);
-            tri([x0, eaves, z0], [x0, eaves, z1], [x0, top, zm], wallColour);
-        } else {
-            const xm = (x0 + x1) / 2;
-            quad([x1, eaves, z1], [x1, eaves, z0], [xm, top, z0], [xm, top, z1], roofColour);
-            quad([x0, eaves, z0], [x0, eaves, z1], [xm, top, z1], [xm, top, z0], roofColour);
-            tri([x0, eaves, z1], [x1, eaves, z1], [xm, top, z1], wallColour);
-            tri([x1, eaves, z0], [x0, eaves, z0], [xm, top, z0], wallColour);
+        return out;
+    }
+
+    // The mean albedo of what the model shows on a face of its far level: the model seen square on to the face (its
+    // normal `n`, a polygon `poly` of points [x, y, z]) on a grid, the nearest piece of it facing that way within
+    // FAR_HOUSE `front` before and `back` behind the face at each point, averaged over the points inside the polygon.
+    // `fallback` where nothing of the model is there
+    static bakeFace(faces, poly, n, fallback, back = Scenery.FAR_HOUSE.back) {
+        const R = Scenery.FAR_HOUSE;
+        // (u along the face, level where it can be, v across it)
+        let u = Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [-n[2], 0, n[0]];
+        const ul = Math.hypot(...u);
+        u = u.map(x => x / ul);
+        const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+        const o = poly[0];
+        const at = q => { const d = [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; return [d[0] * u[0] + d[1] * u[1] + d[2] * u[2], d[0] * v[0] + d[1] * v[1] + d[2] * v[2], d[0] * n[0] + d[1] * n[1] + d[2] * n[2]]; };
+        const flat = poly.map(at);
+        const u0 = Math.min(...flat.map(q => q[0])), u1 = Math.max(...flat.map(q => q[0])), v0 = Math.min(...flat.map(q => q[1])), v1 = Math.max(...flat.map(q => q[1]));
+        const step = Math.max(R.bake, (u1 - u0) / 96, (v1 - v0) / 96);
+        const cols = Math.max(1, Math.ceil((u1 - u0) / step)), rows = Math.max(1, Math.ceil((v1 - v0) / step));
+        const depth = new Float32Array(cols * rows).fill(-Infinity), colour = new Float32Array(cols * rows * 3);
+        const s = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+        for (let t = 0; t < faces.area.length; t++) {
+            if (faces.n[t * 3] * n[0] + faces.n[t * 3 + 1] * n[1] + faces.n[t * 3 + 2] * n[2] < 0.2) continue;
+            for (let k = 0; k < 3; k++) s[k] = at([faces.p[t * 9 + k * 3], faces.p[t * 9 + k * 3 + 1], faces.p[t * 9 + k * 3 + 2]]);
+            if (Math.max(s[0][2], s[1][2], s[2][2]) < -back || Math.min(s[0][2], s[1][2], s[2][2]) > R.front) continue;
+            const x = s.map(q => (q[0] - u0) / step - 0.5), y = s.map(q => (q[1] - v0) / step - 0.5);
+            const area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+            if (Math.abs(area) < 1e-9) continue;
+            const ix0 = Math.max(0, Math.ceil(Math.min(...x))), ix1 = Math.min(cols - 1, Math.floor(Math.max(...x)));
+            const iy0 = Math.max(0, Math.ceil(Math.min(...y))), iy1 = Math.min(rows - 1, Math.floor(Math.max(...y)));
+            for (let iy = iy0; iy <= iy1; iy++) {
+                for (let ix = ix0; ix <= ix1; ix++) {
+                    const w0 = ((x[1] - ix) * (y[2] - iy) - (x[2] - ix) * (y[1] - iy)) / area;
+                    const w1 = ((x[2] - ix) * (y[0] - iy) - (x[0] - ix) * (y[2] - iy)) / area;
+                    const w2 = 1 - w0 - w1;
+                    if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
+                    const d = w0 * s[0][2] + w1 * s[1][2] + w2 * s[2][2];
+                    const cell = iy * cols + ix;
+                    if (d < -back || d > R.front || d <= depth[cell]) continue;
+                    depth[cell] = d;
+                    for (let ch = 0; ch < 3; ch++) colour[cell * 3 + ch] = faces.c[t * 3 + ch];
+                }
+            }
         }
+        // (the points of the grid inside the polygon: a convex one, wound either way)
+        const inside = (px, py) => {
+            let sign = 0;
+            for (let i = 0; i < flat.length; i++) {
+                const p = flat[i], q = flat[(i + 1) % flat.length];
+                const cross = (q[0] - p[0]) * (py - p[1]) - (q[1] - p[1]) * (px - p[0]);
+                if (Math.abs(cross) < 1e-9) continue;
+                if (sign === 0) sign = Math.sign(cross);
+                else if (Math.sign(cross) !== sign) return false;
+            }
+            return true;
+        };
+        const sum = [0, 0, 0], bands = [];
+        let hits = 0;
+        for (let iy = 0; iy < rows; iy++) {
+            const row = { v: v0 + (iy + 0.5) * step, sum: [0, 0, 0], hits: 0 };
+            for (let ix = 0; ix < cols; ix++) {
+                const cell = iy * cols + ix;
+                if (depth[cell] === -Infinity || !inside(u0 + (ix + 0.5) * step, row.v)) continue;
+                for (let ch = 0; ch < 3; ch++) row.sum[ch] += colour[cell * 3 + ch];
+                row.hits++;
+            }
+            for (let ch = 0; ch < 3; ch++) sum[ch] += row.sum[ch];
+            hits += row.hits;
+            bands.push(row);
+        }
+        // (and the rows, for a face cut into bands of its own colour: Scenery.bandFace)
+        return { rgb: hits ? sum.map(x => x / hits) : fallback, rows: bands, o, u, v, step };
+    }
+
+    // A face of a far level in bands across its rows (Scenery.bakeFace `v`) where the model's colour changes across
+    // it (a plaster storey under timber ones, a stone plinth, a balcony's front over the wall behind it): the rows cut
+    // into at most FAR_HOUSE `bands` runs that each take the most from the spread of the colour about its mean
+    // (a run more only while it takes away FAR_HOUSE `split` of what is left), each run the polygon clipped to it in
+    // its own mean colour. [{ points, rgb }]
+    static bandFace(points, n, fallback, faces, back = Scenery.FAR_HOUSE.back) {
+        const R = Scenery.FAR_HOUSE;
+        const bake = Scenery.bakeFace(faces, points, n, fallback, back);
+        const rows = bake.rows.filter(r => r.hits);
+        if (rows.length < 2 || Math.abs(n[1]) > 0.5 || rows.length * bake.step < R.bandFrom) return [{ points, rgb: bake.rgb }];
+        // (prefix sums: the spread of a run of rows in O(1))
+        const P = [{ w: 0, s: [0, 0, 0], q: 0 }];
+        for (const r of rows) {
+            const last = P[P.length - 1], q = r.sum.reduce((sum, x) => sum + x * x, 0) / r.hits;
+            P.push({ w: last.w + r.hits, s: last.s.map((x, k) => x + r.sum[k]), q: last.q + q });
+        }
+        const cost = (i, j) => {
+            const w = P[j].w - P[i].w;
+            if (!w) return 0;
+            const s = P[j].s.map((x, k) => x - P[i].s[k]);
+            return P[j].q - P[i].q - s.reduce((sum, x) => sum + x * x, 0) / w;
+        };
+        const M = rows.length;
+        // best[k][j]: the least spread of rows 0..j in k + 1 runs, and where the last run starts
+        const best = [Array.from({ length: M + 1 }, (_, j) => ({ cost: cost(0, j), from: 0 }))];
+        for (let k = 1; k < R.bands; k++) {
+            best.push(Array.from({ length: M + 1 }, (_, j) => {
+                let pick = { cost: Infinity, from: 0 };
+                for (let i = k; i < j; i++) {
+                    const c = best[k - 1][i].cost + cost(i, j);
+                    if (c < pick.cost) pick = { cost: c, from: i };
+                }
+                return pick;
+            }));
+        }
+        let K = 0;
+        while (K + 1 < R.bands && best[K + 1][M].cost < (1 - R.split) * best[K][M].cost) K++;
+        if (!K) return [{ points, rgb: bake.rgb }];
+        const cuts = [];
+        for (let k = K, j = M; k > 0; k--) { const i = best[k][j].from; cuts.unshift(i); j = i; }
+        const edges = [-Infinity, ...cuts.map(i => (rows[i - 1].v + rows[i].v) / 2), Infinity];
+        const vOf = q => (q[0] - bake.o[0]) * bake.v[0] + (q[1] - bake.o[1]) * bake.v[1] + (q[2] - bake.o[2]) * bake.v[2];
+        // (a convex polygon clipped to vOf in [lo, hi])
+        const clip = (list, keep) => {
+            const out = [];
+            for (let i = 0; i < list.length; i++) {
+                const p = list[i], q = list[(i + 1) % list.length], dp = keep(p), dq = keep(q);
+                if (dp >= 0) out.push(p);
+                if ((dp >= 0) !== (dq >= 0)) { const t = dp / (dp - dq); out.push(p.map((x, k) => x + (q[k] - x) * t)); }
+            }
+            return out;
+        };
+        const out = [];
+        for (let b = 0; b <= K; b++) {
+            const lo = edges[b], hi = edges[b + 1];
+            let part = points;
+            if (Number.isFinite(lo)) part = clip(part, q => vOf(q) - lo);
+            if (Number.isFinite(hi)) part = clip(part, q => hi - vOf(q));
+            if (part.length < 3) continue;
+            const from = b ? cuts[b - 1] : 0, to = b < K ? cuts[b] : M;
+            const w = P[to].w - P[from].w;
+            out.push({ points: part, rgb: w ? P[to].s.map((x, k) => (x - P[from].s[k]) / w) : bake.rgb });
+        }
+        return out;
+    }
+
+    // A house model's far level, made from the model in code, so its outline is the model's from every side and each
+    // face is the colour the model shows there: the walls (the plinth's box, Scenery.wallsOf) up under a roof slab
+    // FAR_HOUSE `slab` deep with the model's eaves and verges, from its eaves to its ridge (along the model's axis its
+    // roof's slopes face across), and a block for each piece of the model that stands FAR_HOUSE `margin` or more off
+    // them (a chimney, a balcony and its wooden front, a dormer, the steps), the largest FAR_HOUSE `blocks` of them.
+    // Each face takes the mean albedo of the model seen square on to it (Scenery.bakeFace: the colours of the model's
+    // faces, whose occlusion is baked into them), linear, and each window a pane (Scenery.panesOf). 30 triangles, 10
+    // or 12 a block and 2 a window, where the model is about 4 000 (.agent/system/graphics.md, "A far level looks like its model"). The 14 triangles of a box and a roof from
+    // the eaves to the ridge without the overhangs, in the mean colour of every face of the model (hidden ones too),
+    // came to an outline IoU of 0.72 to 0.82 and drew 0.1 to 0.6 of the model's luminance
+    static farHouse(parts, walls = null) {
+        const R = Scenery.FAR_HOUSE;
+        const faces = Scenery.houseFaces(parts);
+        // (the faces' colours are the model's without its glass, which the windows' panes draw)
+        const shown = Scenery.houseFaces(parts.filter(p => !(p.material && p.material.name === 'glass')));
+        const T = faces.area.length;
+        let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < faces.p.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], faces.p[i + k]); hi[k] = Math.max(hi[k], faces.p[i + k]); }
+        const base = lo[1];
+        // The ridge's axis: the slopes face across it (mostly along z: the ridge runs along x)
+        let across = 0;
+        for (let t = 0; t < T; t++) if (faces.n[t * 3 + 1] > 0.5 && faces.n[t * 3 + 1] < 0.97) across += faces.area[t] * (Math.abs(faces.n[t * 3 + 2]) - Math.abs(faces.n[t * 3]));
+        const alongX = across > 0;
+        // (a: along the ridge, c: across it; world axes from them)
+        const A = alongX ? 0 : 2, C = alongX ? 2 : 0;
+        const xyz = (a, y, c) => (alongX ? [a, y, c] : [c, y, a]);
+        // The main roof: its pitched faces that slope across the ridge (a dormer's slope along it is a block), high on
+        // the model; each slope the plane through the ridge that fits them best, and its extent the faces on that plane
+        // (a sill's or a step's slope is not the roof)
+        const corner = (t, k, axis) => faces.p[t * 9 + k * 3 + axis];
+        const centre = (t, axis) => (corner(t, 0, axis) + corner(t, 1, axis) + corner(t, 2, axis)) / 3;
+        let pitched = [];
+        for (let t = 0; t < T; t++) {
+            const ny = faces.n[t * 3 + 1], nc = Math.abs(faces.n[t * 3 + C]), na = Math.abs(faces.n[t * 3 + A]);
+            if (ny > 0.5 && ny < 0.97 && nc > 2 * na) pitched.push(t);
+        }
+        let top = -Infinity;
+        for (const t of pitched) for (let k = 0; k < 3; k++) top = Math.max(top, corner(t, k, 1));
+        pitched = pitched.filter(t => centre(t, 1) > base + 0.5 * (top - base));
+        const box = walls ? (alongX ? { a0: walls.x0, a1: walls.x1, c0: walls.z0, c1: walls.z1 } : { a0: walls.z0, a1: walls.z1, c0: walls.x0, c1: walls.x1 }) : null;
+        if (!pitched.length || !box) return Scenery.farBox(faces, lo, hi);
+        let ridgeSum = 0, ridgeN = 0;
+        for (const t of pitched) for (let k = 0; k < 3; k++) if (corner(t, k, 1) > top - 0.15) { ridgeSum += corner(t, k, C); ridgeN++; }
+        const cm = ridgeN ? ridgeSum / ridgeN : (box.c0 + box.c1) / 2;
+        const fall = [0, 1].map(side => {
+            let num = 0, den = 0;
+            for (const t of pitched) {
+                const c = centre(t, C), run = side ? c - cm : cm - c;
+                if (run <= 0.2) continue;
+                num += faces.area[t] * (top - centre(t, 1)) * run;
+                den += faces.area[t] * run * run;
+            }
+            return den ? num / den : 0;
+        });
+        if (!fall[0]) fall[0] = fall[1];
+        if (!fall[1]) fall[1] = fall[0];
+        const plane = c => top - (c < cm ? fall[0] * (cm - c) : fall[1] * (c - cm));
+        let rc0 = Infinity, rc1 = -Infinity, ra0 = Infinity, ra1 = -Infinity;
+        const roof = pitched.filter(t => Math.abs(centre(t, 1) - plane(centre(t, C))) < 0.4);
+        for (const t of roof) for (let k = 0; k < 3; k++) {
+            rc0 = Math.min(rc0, corner(t, k, C)); rc1 = Math.max(rc1, corner(t, k, C));
+            ra0 = Math.min(ra0, corner(t, k, A)); ra1 = Math.max(ra1, corner(t, k, A));
+        }
+        if (!roof.length) return Scenery.farBox(faces, lo, hi);
+        const e0 = plane(rc0), e1 = plane(rc1);
+        const roofAt = plane;
+        const under = c => roofAt(c) - R.slab;
+        const { a0, a1, c0, c1 } = box;
+        // The pieces that stand off the walls and the roof: points on each face of the model, gathered on a grid
+        const m = R.margin;
+        const inHull = (a, y, c) => {
+            if (c < rc0 - m || c > rc1 + m || a < ra0 - m || a > ra1 + m || y > roofAt(c) + m) return false;
+            if (y >= under(c) - m) return true;
+            return c >= c0 - m && c <= c1 + m && a >= a0 - m && a <= a1 + m && y >= base - m;
+        };
+        const cells = new Map();
+        const key = (i, j, k) => `${i},${j},${k}`;
+        for (let t = 0; t < T; t++) {
+            const P = [0, 1, 2].map(k => faces.p.slice(t * 9 + k * 3, t * 9 + k * 3 + 3));
+            const edge = Math.max(...[0, 1, 2].map(k => Math.hypot(...P[k].map((x, j) => x - P[(k + 1) % 3][j]))));
+            const steps = Math.max(1, Math.ceil(edge / (R.cell * 0.8)));
+            for (let i = 0; i <= steps; i++) for (let j = 0; j <= steps - i; j++) {
+                const w1 = i / steps, w2 = j / steps, w0 = 1 - w1 - w2;
+                const q = [0, 1, 2].map(k => w0 * P[0][k] + w1 * P[1][k] + w2 * P[2][k]);
+                if (inHull(q[A], q[1], q[C])) continue;
+                const ijk = [Math.floor(q[0] / R.cell), Math.floor(q[1] / R.cell), Math.floor(q[2] / R.cell)];
+                const id = key(...ijk);
+                let cell = cells.get(id);
+                if (!cell) cells.set(id, (cell = { ijk, lo: q.slice(), hi: q.slice() }));
+                for (let k = 0; k < 3; k++) { cell.lo[k] = Math.min(cell.lo[k], q[k]); cell.hi[k] = Math.max(cell.hi[k], q[k]); }
+            }
+        }
+        // (the cells that touch, each lot a block: its points' box)
+        const blocks = [];
+        const seen = new Set();
+        for (const [id, cell] of cells) {
+            if (seen.has(id)) continue;
+            seen.add(id);
+            const lot = { lo: cell.lo.slice(), hi: cell.hi.slice(), count: 0 };
+            const queue = [cell];
+            while (queue.length) {
+                const at = queue.pop();
+                lot.count++;
+                for (let k = 0; k < 3; k++) { lot.lo[k] = Math.min(lot.lo[k], at.lo[k]); lot.hi[k] = Math.max(lot.hi[k], at.hi[k]); }
+                for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (let dk = -1; dk <= 1; dk++) {
+                    const next = key(at.ijk[0] + di, at.ijk[1] + dj, at.ijk[2] + dk);
+                    if (seen.has(next) || !cells.has(next)) continue;
+                    seen.add(next);
+                    queue.push(cells.get(next));
+                }
+            }
+            if (lot.count >= R.fewest) blocks.push(lot);
+        }
+        const face = b => Math.max((b.hi[0] - b.lo[0]) * (b.hi[1] - b.lo[1]), (b.hi[2] - b.lo[2]) * (b.hi[1] - b.lo[1]), (b.hi[0] - b.lo[0]) * (b.hi[2] - b.lo[2]));
+        blocks.sort((p, q) => face(q) - face(p));
+        blocks.length = Math.min(blocks.length, R.blocks);
+        const mean = (() => {
+            const out = [0, 0, 0];
+            let w = 0;
+            for (let t = 0; t < T; t++) { w += faces.area[t]; for (let ch = 0; ch < 3; ch++) out[ch] += faces.c[t * 3 + ch] * faces.area[t]; }
+            return w ? out.map(x => x / w) : [0.5, 0.48, 0.45];
+        })();
+        const v = [], col = [];
+        // A convex polygon (points in order, wound outward to `n`) in its baked colour
+        const poly = (points, n, back = R.back) => {
+            const e1 = points[1].map((x, k) => x - points[0][k]), e2 = points[2].map((x, k) => x - points[0][k]);
+            const w = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+            const wound = w[0] * n[0] + w[1] * n[1] + w[2] * n[2] >= 0;
+            for (const band of Scenery.bandFace(points, n, mean, shown, back)) {
+                const list = wound ? band.points : band.points.slice().reverse();
+                for (let i = 1; i + 1 < list.length; i++) {
+                    v.push(...list[0], ...list[i], ...list[i + 1]);
+                    for (let k = 0; k < 3; k++) col.push(...band.rgb);
+                }
+            }
+        };
+        const unit = w => { const l = Math.hypot(...w); return w.map(x => x / l); };
+        const N = (a, y, c) => unit(xyz(a, y, c));
+        // The walls up under the roof, and the gables
+        poly([xyz(a0, base, c0), xyz(a1, base, c0), xyz(a1, under(c0), c0), xyz(a0, under(c0), c0)], N(0, 0, -1));
+        poly([xyz(a0, base, c1), xyz(a1, base, c1), xyz(a1, under(c1), c1), xyz(a0, under(c1), c1)], N(0, 0, 1));
+        for (const [a, s] of [[a0, -1], [a1, 1]]) poly([xyz(a, base, c0), xyz(a, base, c1), xyz(a, under(c1), c1), xyz(a, under(cm), cm), xyz(a, under(c0), c0)], N(s, 0, 0));
+        // The roof slab: its slopes, their undersides, the eaves' and the verges' edges
+        const slope0 = N(0, cm - rc0, -(top - e0)), slope1 = N(0, rc1 - cm, top - e1);
+        poly([xyz(ra0, e0, rc0), xyz(ra1, e0, rc0), xyz(ra1, top, cm), xyz(ra0, top, cm)], slope0);
+        poly([xyz(ra0, e1, rc1), xyz(ra1, e1, rc1), xyz(ra1, top, cm), xyz(ra0, top, cm)], slope1);
+        poly([xyz(ra0, e0 - R.slab, rc0), xyz(ra1, e0 - R.slab, rc0), xyz(ra1, top - R.slab, cm), xyz(ra0, top - R.slab, cm)], slope0.map(x => -x));
+        poly([xyz(ra0, e1 - R.slab, rc1), xyz(ra1, e1 - R.slab, rc1), xyz(ra1, top - R.slab, cm), xyz(ra0, top - R.slab, cm)], slope1.map(x => -x));
+        poly([xyz(ra0, e0 - R.slab, rc0), xyz(ra1, e0 - R.slab, rc0), xyz(ra1, e0, rc0), xyz(ra0, e0, rc0)], N(0, 0, -1));
+        poly([xyz(ra0, e1 - R.slab, rc1), xyz(ra1, e1 - R.slab, rc1), xyz(ra1, e1, rc1), xyz(ra0, e1, rc1)], N(0, 0, 1));
+        for (const [a, s] of [[ra0, -1], [ra1, 1]]) {
+            poly([xyz(a, e0 - R.slab, rc0), xyz(a, e0, rc0), xyz(a, top, cm), xyz(a, top - R.slab, cm)], N(s, 0, 0));
+            poly([xyz(a, top - R.slab, cm), xyz(a, top, cm), xyz(a, e1, rc1), xyz(a, e1 - R.slab, rc1)], N(s, 0, 0));
+        }
+        // The blocks: a chimney's runs down into the roof under it; one clear of the ground shows its underside
+        for (const b of blocks) {
+            const ac = [[b.lo[A], b.hi[A]], [b.lo[C], b.hi[C]]];
+            let y0 = b.lo[1];
+            const y1 = b.hi[1];
+            const onRoof = y1 > roofAt(Math.min(Math.max(ac[1][0], rc0), rc1)) + m && ac[1][0] >= rc0 - m && ac[1][1] <= rc1 + m;
+            if (onRoof) y0 = Math.min(y0, Math.min(roofAt(ac[1][0]), roofAt(ac[1][1])) - R.slab);
+            const [p0, p1] = ac[0], [q0, q1] = ac[1];
+            // (a block's face sees through to the wall behind it, as the model's balcony shows the wall between its rails)
+            const deep = R.back + Math.max(p1 - p0, q1 - q0);
+            poly([xyz(p0, y0, q0), xyz(p1, y0, q0), xyz(p1, y1, q0), xyz(p0, y1, q0)], N(0, 0, -1), deep);
+            poly([xyz(p0, y0, q1), xyz(p1, y0, q1), xyz(p1, y1, q1), xyz(p0, y1, q1)], N(0, 0, 1), deep);
+            poly([xyz(p0, y0, q0), xyz(p0, y0, q1), xyz(p0, y1, q1), xyz(p0, y1, q0)], N(-1, 0, 0), deep);
+            poly([xyz(p1, y0, q0), xyz(p1, y0, q1), xyz(p1, y1, q1), xyz(p1, y1, q0)], N(1, 0, 0), deep);
+            poly([xyz(p0, y1, q0), xyz(p1, y1, q0), xyz(p1, y1, q1), xyz(p0, y1, q1)], [0, 1, 0], deep);
+            if (!onRoof && y0 > base + 1) poly([xyz(p0, y0, q0), xyz(p1, y0, q0), xyz(p1, y0, q1), xyz(p0, y0, q1)], [0, -1, 0], deep);
+        }
+        // The windows: each lot of the model's glass a dark pane just proud of the wall it is in (at the swap's 100 m a
+        // wall of one colour with no windows was the tell the critics saw first)
+        for (const pane of Scenery.panesOf(parts)) {
+            const [nx, nz] = pane.n, ux = -nz, uz = nx, o = R.proud;
+            const at = (u, y) => [pane.x + ux * u + nx * o, y, pane.z + uz * u + nz * o];
+            const list = [at(-pane.half, pane.y0), at(pane.half, pane.y0), at(pane.half, pane.y1), at(-pane.half, pane.y1)];
+            const e1 = list[1].map((x, k) => x - list[0][k]), e2 = list[2].map((x, k) => x - list[0][k]);
+            const wound = (e1[1] * e2[2] - e1[2] * e2[1]) * nx + (e1[0] * e2[1] - e1[1] * e2[0]) * nz >= 0;
+            const q = wound ? list : list.slice().reverse();
+            v.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
+            for (let k = 0; k < 6; k++) col.push(...pane.rgb);
+        }
+        return Scenery.farPart(v, col.map(x => x * R.tone));
+    }
+
+    // The windows of a house model: its glass faces that look out level, gathered on a grid of FAR_HOUSE `pane` m into
+    // lots, each lot its middle, its half width along the wall, its foot and head, the way it looks out (x, z) and its
+    // mean colour
+    static panesOf(parts) {
+        const R = Scenery.FAR_HOUSE;
+        const glass = parts.filter(p => p.material && p.material.name === 'glass');
+        if (!glass.length) return [];
+        const faces = Scenery.houseFaces(glass);
+        const cells = new Map();
+        for (let t = 0; t < faces.area.length; t++) {
+            const nx = faces.n[t * 3], ny = faces.n[t * 3 + 1], nz = faces.n[t * 3 + 2];
+            if (Math.abs(ny) > 0.3) continue;
+            const side = Math.abs(nx) > Math.abs(nz) ? (nx > 0 ? 'x+' : 'x-') : (nz > 0 ? 'z+' : 'z-');
+            // (points over the face, not only its corners, so a tall pane is one lot)
+            const P = [0, 1, 2].map(k => faces.p.slice(t * 9 + k * 3, t * 9 + k * 3 + 3));
+            const edge = Math.max(...[0, 1, 2].map(k => Math.hypot(...P[k].map((x, j) => x - P[(k + 1) % 3][j]))));
+            const steps = Math.max(1, Math.ceil(edge / (R.pane * 0.8)));
+            const points = [];
+            for (let i = 0; i <= steps; i++) for (let j = 0; j <= steps - i; j++) {
+                const w1 = i / steps, w2 = j / steps, w0 = 1 - w1 - w2;
+                points.push([0, 1, 2].map(k => w0 * P[0][k] + w1 * P[1][k] + w2 * P[2][k]));
+            }
+            for (const [x, y, z] of points) {
+                const id = `${side}|${Math.floor(x / R.pane)},${Math.floor(y / R.pane)},${Math.floor(z / R.pane)}`;
+                let c = cells.get(id);
+                if (!c) cells.set(id, (c = { side, ijk: [Math.floor(x / R.pane), Math.floor(y / R.pane), Math.floor(z / R.pane)], lo: [x, y, z], hi: [x, y, z], rgb: [0, 0, 0], w: 0 }));
+                c.lo = [Math.min(c.lo[0], x), Math.min(c.lo[1], y), Math.min(c.lo[2], z)];
+                c.hi = [Math.max(c.hi[0], x), Math.max(c.hi[1], y), Math.max(c.hi[2], z)];
+                for (let ch = 0; ch < 3; ch++) c.rgb[ch] += faces.c[t * 3 + ch] * faces.area[t] / points.length;
+                c.w += faces.area[t] / points.length;
+            }
+        }
+        const out = [], seen = new Set();
+        for (const [id, cell] of cells) {
+            if (seen.has(id)) continue;
+            seen.add(id);
+            const lot = { lo: cell.lo.slice(), hi: cell.hi.slice(), rgb: [0, 0, 0], w: 0 };
+            const queue = [cell];
+            while (queue.length) {
+                const c = queue.pop();
+                for (let k = 0; k < 3; k++) { lot.lo[k] = Math.min(lot.lo[k], c.lo[k]); lot.hi[k] = Math.max(lot.hi[k], c.hi[k]); }
+                for (let ch = 0; ch < 3; ch++) lot.rgb[ch] += c.rgb[ch];
+                lot.w += c.w;
+                for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (let dk = -1; dk <= 1; dk++) {
+                    const next = `${cell.side}|${c.ijk[0] + di},${c.ijk[1] + dj},${c.ijk[2] + dk}`;
+                    if (seen.has(next) || !cells.has(next)) continue;
+                    seen.add(next);
+                    queue.push(cells.get(next));
+                }
+            }
+            if (!lot.w) continue;
+            const alongX = cell.side[0] === 'z', sign = cell.side[1] === '+' ? 1 : -1;
+            const n = alongX ? [0, sign] : [sign, 0];
+            out.push({
+                x: alongX ? (lot.lo[0] + lot.hi[0]) / 2 : (sign > 0 ? lot.hi[0] : lot.lo[0]),
+                z: alongX ? (sign > 0 ? lot.hi[2] : lot.lo[2]) : (lot.lo[2] + lot.hi[2]) / 2,
+                half: ((alongX ? lot.hi[0] - lot.lo[0] : lot.hi[2] - lot.lo[2]) / 2),
+                y0: lot.lo[1], y1: lot.hi[1], n, rgb: lot.rgb.map(x => x / lot.w)
+            });
+        }
+        return out.filter(p => p.half > 0.1 && p.y1 - p.y0 > 0.2);
+    }
+
+    // The far level's part from its corners and its linear colours
+    static farPart(v, col) {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        geometry.userData.linearColors = true;
         geometry.computeVertexNormals();
         return { geometry, material: Scenery.farHouseMaterial() };
+    }
+
+    // A model with no pitched roof as its far level: its box, each face the colour the model shows there
+    static farBox(faces, lo, hi) {
+        const v = [], col = [];
+        const sides = [
+            [[[lo[0], lo[1], hi[2]], [hi[0], lo[1], hi[2]], [hi[0], hi[1], hi[2]], [lo[0], hi[1], hi[2]]], [0, 0, 1]],
+            [[[hi[0], lo[1], lo[2]], [lo[0], lo[1], lo[2]], [lo[0], hi[1], lo[2]], [hi[0], hi[1], lo[2]]], [0, 0, -1]],
+            [[[hi[0], lo[1], hi[2]], [hi[0], lo[1], lo[2]], [hi[0], hi[1], lo[2]], [hi[0], hi[1], hi[2]]], [1, 0, 0]],
+            [[[lo[0], lo[1], lo[2]], [lo[0], lo[1], hi[2]], [lo[0], hi[1], hi[2]], [lo[0], hi[1], lo[2]]], [-1, 0, 0]],
+            [[[lo[0], hi[1], hi[2]], [hi[0], hi[1], hi[2]], [hi[0], hi[1], lo[2]], [lo[0], hi[1], lo[2]]], [0, 1, 0]]
+        ];
+        for (const [q, n] of sides) {
+            const rgb = Scenery.bakeFace(faces, q, n, [0.5, 0.48, 0.45]).rgb;
+            v.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
+            for (let k = 0; k < 6; k++) col.push(...rgb);
+        }
+        return Scenery.farPart(v, col);
     }
 
     // The surface maps of the village's faces (tools/blender/village_surfaces.py, assets/village/surface): one atlas of

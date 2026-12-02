@@ -1120,7 +1120,6 @@ One job at a time, in the order A to H. Each entry: the job, the commit, what th
 - Held shots: every stop's held shot at Ultra is now under LEG_BUDGET with a margin, by a `raise` cap on each stop (400 560 to 427 565; Göschenen was 620 334, the Susten pass 526 800, the hospice square 485 600). The per-leg scenery scales (legs 1, 3 and 12) are back to 1: `Game.budgetWindow` holds `world-window` at most 435 889 there.
 - Open, not this job's: `world-shot` fails on a step in the end fly at six stops (aim up to 179 degrees from one frame to the next, at Airolo).
 
-
 ## The end fly with a hold that faces back along the way in
 
 - The fault: `world-shot` failed at six of the tour's end stops on a jump between frames, the worst a 179-degree turn at the Airolo car park (leg 12, the Tremola ridden down).
@@ -2018,7 +2017,6 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - Dropped the unused dev packages (jest, `@types/jest`, firebase-functions-test): the functions' tests use `node --test`, and firebase-functions-test 3.5 does not accept firebase-admin 14. `npm audit --omit=dev`: 0 after `npm audit fix` (it had two highs, `@fastify/busboy` and `jws`).
 - `tests/unit/functions-rules.test.js` stubs the new paths and fails on any other Firebase require.
 
-
 ## No red flash when the bike hits a car (2026-12-02)
 
 - The owner asked for it: a car no longer turns red when the bike hits it, and a traffic bike no longer flashes its frame red. `Car.onCollision` and `AIMotorcycle.onCollision` are gone, and `Traffic.update` no longer calls one. The hit itself is unchanged.
@@ -2084,7 +2082,6 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - world-budget on the Tremola (every 1000 m): no failures, least mesh margin 136.
 - The traffic van's glazing is unchanged. A see-through cab there needs the lining and an inside, which is more than a small change.
 
-
 ## A bridge on piers is concrete, not stone (2026-12-02)
 
 - The owner, with a picture of the curved deck on tall piers at km 5.5 of the Airolo leg: "this style of bridge on stilts should always be in concrete texture, not stone."
@@ -2118,3 +2115,11 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - Each kind but the hatchback has its own line (`Traffic.lineFor`): its box stays on the road in every bend, and on its own half. The coach takes the whole road in a tight bend, and traffic the other way waits 6 m before the bend until it is through (`Traffic.wideHolds`); a coach waits when something comes the other way in the bend. In a roadworks site's lane change a coach's ends sweep up to 0.25 m over the edge (the site's lane crosses the road in 22 m).
 - The coach model (077ebfa0) is wired: `car.style`, its tyre radius for the wheel spin, its size in the table. The camper van and the sports car draw the van and the hatchback scaled to their size until their own models are in.
 - Pictures: `tools/traffic-look.js` (world-look): a busy stretch and a coach across a Tremola hairpin. A critic panel rejected the overhang and wall findings on the hairpin; it kept the coach roof's glare (the model's paint).
+
+## Far levels that look like their models (2026-12-02)
+
+- The owner saw village houses in the middle distance as bright boxes or flat dark grey blocks, not the houses seen close. The far houses' linear colours were decoded again as sRGB (`Graphics.fixColorSpaces`): they were drawn at 0.1 to 0.5 of their models' luminance. They are now marked linear.
+- `Scenery.farHouse` builds the far level from the model: the walls, a roof slab with the eaves and the verges, blocks for chimneys, balconies and dormers, a pane for each window, each face the colour the model shows there (two bands on a tall wall), at `FAR_HOUSE.tone` 0.8 of the albedo, measured in the game's frame. 38 to 156 triangles where it was 14. The far levels are made at the load.
+- The pine's mid level is its near pads melted one by one, its far level all of them in one crown; a broadleaf's mid clumps and far crown reach as far as its near clumps.
+- `tests/helpers/far-match.js` and `far-pairs.js` measure every pair the game swaps (outline IoU, luminance) with no GPU; `tests/unit/far-match.test.js` holds the targets and a `KNOWN` table that may only shrink; `tools/far-match.mjs` prints the numbers and `tools/far-look.js` measures and pictures a village group and a tree line in the game's frame.
+- Village group in the game's frame, 100 and 300 m: before IoU 0.85 to 0.88 and 82% darker in the sun; after IoU 0.976 to 0.984 and within 5%. Left: the conifers' near levels against their mid ones (IoU 0.50 to 0.62), the coach's far file, the bikes' `lod1` tone (`.agent/system/graphics.md`, "A far level looks like its model").
