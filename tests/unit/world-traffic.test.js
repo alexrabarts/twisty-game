@@ -30,8 +30,11 @@ const game = loadGame(undefined, log);
 const { THREE, Route, WorldEnvironment, Traffic, Roadworks } = game;
 
 // A vehicle's centre is on its own half of the road by at least a quarter of the width less this (the smoothed lane
-// line keeps inside each corner of the drawn lane, toward the centre line on the outside of a bend)
-const SIDE_MARGIN_M = 0.5;
+// line keeps inside each corner of the drawn lane, toward the centre line on the outside of a bend: 0.53 m in the
+// 6 m hairpins on 7 m of road, where a car's body still keeps 0.4 m off the centre line. The lane is the centre of
+// the half, a quarter of the width, since tests/unit/world-lane-position.test.js; out at 0.42 of the width before,
+// the same check had about 0.7 m more)
+const SIDE_MARGIN_M = 0.6;
 // The most the yaw rate may change from one frame to the next at 60 frames a second (rad/s): 6 rad/s^2, where a car
 // turning into a 6 m hairpin at its curve speed asks for under 1
 const YAW_RATE_STEP = 0.1;

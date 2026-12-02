@@ -252,8 +252,8 @@ class WorldAssist {
     // 1/s, how fast a captured lean is pulled onto the line (the weight is lineStrength)
     static get LINE_GAIN() { return 8; }
 
-    // Metres off the centre line the captured line may keep: traffic keeps its lanes clear of a rider within about
-    // 2 m of the centre (WorldRoute.laneOffset), so a line further out is brought back in
+    // Metres off the centre line the captured line may keep: traffic drives its lane's centre, a quarter of the width
+    // off the centre line (WorldRoute.laneOffset), so a line further out is brought back in toward the rider's own band
     static get LINE_BAND_M() { return 1.5; }
 
     // Metres between the points the bend scan reads

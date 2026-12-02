@@ -72,7 +72,9 @@ describe('a real bike on the Tremola lane line', () => {
             v.update(DT, out.steer, out.throttle, out.brake, 0);
             expect(v.crashed).toBe(false);
             most = Math.max(most, Math.abs(pilot.offM));
-            const tight = Math.abs(route.laneCurve(route.toUnits(v.projection.s), 1, 0, 0, line).curvature) > 1 / 15;
+            // (a hairpin: its lane line under 20 m of radius. 15 m counted the first two hairpins while the lane was out
+            // at 0.42 of the width; on the lane's centre the wider of them is 15 to 20 m on the inside lane)
+            const tight = Math.abs(route.laneCurve(route.toUnits(v.projection.s), 1, 0, 0, line).curvature) > 1 / 20;
             if (tight && !inBend) hairpins++;
             inBend = tight;
         }
