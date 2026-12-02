@@ -1,6 +1,7 @@
 // The ghosts end to end on the Firebase emulator: the real index.js wired to the database emulator, called as the
 // game calls it (the callable protocol over HTTP), on a real world board (world-tremola-v1) and its timing lines.
-// Run by `npm run test:emulator` (firebase emulators:exec, project demo-twisty: nothing leaves the machine).
+// Run by `npm run test:emulator` (firebase emulators:exec, project demo-twisty: nothing leaves the machine). The player's
+// game account comes from the Authentication emulator: an anonymous account, and one linked to a made-up Google id.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHmac } = require('node:crypto');
@@ -12,12 +13,39 @@ const PROJECT = process.env.GCLOUD_PROJECT || 'demo-twisty';
 const HOST = process.env.FUNCTIONS_EMULATOR_HOST || '127.0.0.1:5001';
 const BOARD = 'world-tremola-v1';
 
-if (!/^127\.0\.0\.1|^localhost/.test(HOST)) throw new Error(`refusing a functions host that is not this machine: ${HOST}`);
+const AUTH = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
 
-async function call(name, data) {
+if (!/^127\.0\.0\.1|^localhost/.test(HOST)) throw new Error(`refusing a functions host that is not this machine: ${HOST}`);
+if (!/^127\.0\.0\.1|^localhost/.test(AUTH)) throw new Error(`refusing an auth host that is not this machine: ${AUTH}`);
+
+// The emulator's REST (the Identity Toolkit API at the emulator): an anonymous account's ID token
+async function identity(path, body) {
+    const response = await fetch(`http://${AUTH}/identitytoolkit.googleapis.com/v1/${path}?key=demo-key`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    const reply = await response.json();
+    if (reply.error) throw new Error(`${path}: ${reply.error.message}`);
+    return reply;
+}
+const anonymous = async () => (await identity('accounts:signUp', { returnSecureToken: true })).idToken;
+// An anonymous account linked to a made-up Google id (the emulator takes an unsigned id_token)
+async function google(sub) {
+    const anon = await anonymous();
+    const reply = await identity('accounts:signInWithIdp', {
+        idToken: anon,
+        postBody: `id_token=${encodeURIComponent(JSON.stringify({ sub, email_verified: true }))}&providerId=google.com`,
+        requestUri: 'http://localhost',
+        returnSecureToken: true
+    });
+    return reply.idToken;
+}
+
+let player = null;
+
+async function call(name, data, token = player) {
     const response = await fetch(`http://${HOST}/${PROJECT}/us-central1/${name}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ data })
     });
     const body = await response.json();
@@ -77,6 +105,43 @@ async function submit(made, name, bike) {
         trace: GhostTrace.toBase64(GhostTrace.pack(made.trace))
     });
 }
+
+test.before(async () => {
+    player = await anonymous();
+});
+
+test('a run without a game account is refused', async () => {
+    await assert.rejects(call('startRun', { legId: BOARD, deviceFingerprint: 'emulator' }, null), { code: 'UNAUTHENTICATED' });
+});
+
+test('a Google account\'s run is verified; its best is kept; Delete my data removes its row and the account', async () => {
+    const token = await google('emulator-google-1');
+    const made = ride('cb500', { slow: 1.25 });
+    const result = await (async () => {
+        const saved = player;
+        player = token;
+        try { return await submit(made, 'GOO', 'cb500'); } finally { player = saved; }
+    })();
+    assert.equal(result.verified, true);
+    const board = await call('getLeaderboard', { legId: BOARD });
+    const row = board.entries.find(e => e.playerName === 'GOO');
+    assert.equal(row.verified, true);
+    assert.equal(JSON.stringify(board).includes('"uid"'), false);
+    const best = { boardId: BOARD, bike: 'cb500', timeMs: made.finishTime, trace: GhostTrace.toBase64(GhostTrace.pack(made.trace)) };
+    assert.equal((await call('saveBests', { bests: [best] }, token)).kept, 1);
+    assert.equal((await call('getMyBests', {}, token)).bests.length, 1);
+    await assert.rejects(call('saveBests', { bests: [best] }), { code: 'FAILED_PRECONDITION' });
+    assert.deepEqual(await call('deleteMyData', {}, token), { rows: 1, bests: 1 });
+    const after = await call('getLeaderboard', { legId: BOARD });
+    assert.equal(after.entries.some(e => e.playerName === 'GOO'), false);
+    assert.deepEqual((await call('getMyBests', {}, token)).bests, []);
+    // The account itself is gone from Authentication
+    const uid = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).user_id;
+    const lookup = await fetch(`http://${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:lookup`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ localId: [uid] })
+    });
+    assert.equal((await lookup.json()).users, undefined);
+});
 
 test('a world run sends its ghost; the board lists it and gives it back', async () => {
     const good = await submit(ride('cb500'), 'EMU', 'cb500');

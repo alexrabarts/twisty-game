@@ -9,9 +9,14 @@
  * and `${boardId}:F:${time}:${restarts}:${last}`.
  */
 class RunSession {
-    constructor(functions, getFingerprint) {
+    // account: the player's PlayerAccount (js/account.js), or null for a page without one (the old servers and the
+    // tests that need no account)
+    constructor(functions, getFingerprint, account = null) {
         this.functions = functions;
         this.getFingerprint = getFingerprint;
+        this.account = account;
+        // Why the run cannot go on the board when the player has no game account, else ''
+        this.noAccount = '';
         this.sessionId = null;
         this.sessionToken = null;
         this.currentLegId = null;
@@ -51,10 +56,23 @@ class RunSession {
      */
     async start(boardId, expected = { protocol: 1, gates: 5 }) {
         this.unsupported = false;
+        this.noAccount = '';
         this.clear();
         this.currentLegId = boardId;
         this.starting = true;
         try {
+            // The server takes a run only from a game account: the callable carries its ID token. Without one the
+            // time stays on the device, and the name entry says why
+            if (this.account) {
+                const user = await this.account.ready();
+                if (!user) {
+                    const reason = this.account.blockedReason() || 'there is no game account';
+                    this.clear();
+                    this.noAccount = reason;
+                    console.warn(`Online board for ${boardId}: no game account (${reason})`);
+                    return { error: 'no-account', message: `The online board needs a game account, and ${reason}` };
+                }
+            }
             const deviceFingerprint = await this.getFingerprint();
 
             const result = await this.functions.httpsCallable('startRun')({
@@ -87,7 +105,11 @@ class RunSession {
         } catch (error) {
             this.clear();
             console.error('Failed to start leaderboard run:', error);
-            if (error.code === 'resource-exhausted') {
+            if (error.code === 'unauthenticated' || error.code === 'functions/unauthenticated') {
+                this.noAccount = 'the server did not accept the game account';
+                return { error: 'no-account', message: error.message };
+            }
+            if (error.code === 'resource-exhausted' || error.code === 'functions/resource-exhausted') {
                 // Rate limited
                 return { error: 'rate-limited', message: error.message };
             }
@@ -214,6 +236,9 @@ class RunSession {
         if (this.unsupported) {
             return { success: false, state: 'not-submitted' };
         }
+        if (this.noAccount) {
+            return { success: false, state: 'no-account', error: `The online board needs a game account, and ${this.noAccount}` };
+        }
         if (!this.isActive()) {
             console.error('No active leaderboard session');
             return { success: false, error: 'No active session' };
@@ -269,6 +294,7 @@ class RunSession {
                 rank: result.data.rank,
                 flagged: result.data.flagged,
                 entryId: result.data.entryId,
+                verified: result.data.verified === true,
                 ghost: result.data.ghost || null
             };
         } catch (error) {
@@ -330,7 +356,8 @@ class RunSession {
             pendingFinish: this.pendingFinish,
             finishTime: this.finishTime,
             finishProof: this.finishProof,
-            unsupported: this.unsupported
+            unsupported: this.unsupported,
+            noAccount: this.noAccount
         };
     }
 
@@ -340,8 +367,8 @@ class RunSession {
         return Number.isSafeInteger(value) && value >= 1 ? value : null;
     }
 
-    static fromJSON(data, functions, getFingerprint) {
-        const session = new RunSession(functions, getFingerprint);
+    static fromJSON(data, functions, getFingerprint, account = null) {
+        const session = new RunSession(functions, getFingerprint, account);
         session.currentLegId = data.boardId;
         session.sessionId = data.sessionId;
         session.sessionToken = data.sessionToken;
@@ -356,6 +383,7 @@ class RunSession {
         session.finishTime = data.finishTime;
         session.finishProof = data.finishProof;
         session.unsupported = data.unsupported;
+        session.noAccount = typeof data.noAccount === 'string' ? data.noAccount : '';
         return session;
     }
 }
@@ -364,7 +392,7 @@ class RunSession {
 const SESSION_FIELDS = [
     'sessionId', 'sessionToken', 'currentLegId', 'checkpointTimes', 'proofChain',
     'protocol', 'gates', 'restarts', 'finishTime', 'finishProof', 'nameMax',
-    'unsupported', 'recordQueue'
+    'unsupported', 'noAccount', 'recordQueue'
 ];
 
 /**
@@ -374,8 +402,10 @@ const SESSION_FIELDS = [
  * are; openSession gives the world its own sessions.
  */
 class LeaderboardService {
-    constructor(firebaseFunctions) {
+    // account: the player's PlayerAccount (js/account.js); a run starts only once it is known
+    constructor(firebaseFunctions, account = null) {
         this.functions = firebaseFunctions;
+        this.account = account;
         this.deviceFingerprint = null;
         this.session = this.openSession();
     }
@@ -387,7 +417,7 @@ class LeaderboardService {
      * settles with the start result.
      */
     openSession(boardId, expected) {
-        const session = new RunSession(this.functions, () => this.generateDeviceFingerprint());
+        const session = new RunSession(this.functions, () => this.generateDeviceFingerprint(), this.account);
         if (boardId !== undefined) session.ready = session.start(boardId, expected);
         return session;
     }

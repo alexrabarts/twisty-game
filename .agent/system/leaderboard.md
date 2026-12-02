@@ -12,6 +12,10 @@ The plan for long legs disagrees with itself here: its run-flow section speaks o
 
 A world stage's board is a row of `functions/world-courses.json` (`kind: 'stage'`): protocol 2 with a floor for each link, its own session for each ride (`Game.beginGhostRide`, `RunSession` through `LeaderboardService.openSession`), and the ghosts of its best runs and of the best on each bike. The rules: `LEADERBOARD_SETUP.md`, "World boards and ghosts", and `.agent/system/ui.md`, "Ghosts".
 
+## Accounts (2026-12-02)
+
+Every player has a Firebase Authentication account: anonymous on load (`js/account.js`, `PlayerAccount`), Google on request (`linkWithPopup`, the uid stays the same). `startRun` and `submitRun` refuse a call without `context.auth`; the session, the row and the ghost keep the uid, and a row from a Google account has `verified: true`, shown as a ✓ beside the initials (`AccountPanel.mark`). Initials stay the only name shown; the server never keeps an email or a name. A Google account's best of each world stage and bike is kept on the server (`personalBests`, `BestSync`); the browser's `GhostStore` stays the fallback. `deleteMyData` removes the account's rows, ghosts, bests and the account. The rules and the owner's console steps: `LEADERBOARD_SETUP.md`, "Accounts". The server's side: `functions/lib/accounts.js`.
+
 ## Restart from a save checkpoint
 
 - Every timing gate is a save checkpoint. `C` (or the crash card's "Checkpoint" button) puts the bike back on the last gate passed, on a rolling start at 15 m/s.
@@ -39,7 +43,7 @@ A world stage's board is a row of `functions/world-courses.json` (`kind: 'stage'
 
 ## Server
 
-- `functions/lib/boards.js`: the rules of a board from the table. `functions/lib/handlers.js`: the four handlers with the database, clock and error class injected, so they run without Firebase. `functions/index.js` only wires them.
+- `functions/lib/boards.js`: the rules of a board from the table. `functions/lib/handlers.js`: the handlers (the runs, the boards, the ghosts, and the account callables of `functions/lib/accounts.js`) with the database, clock, error class and `deleteUser` injected, so they run without Firebase. `functions/index.js` only wires them.
 - The functions are 1st gen on Node 22: firebase-functions 7 through `firebase-functions/v1`, firebase-admin 14 through `firebase-admin/app` and `firebase-admin/database` (14 has no `admin.database()`). The root of firebase-functions 6+ is the 2nd gen API; moving a deployed function from 1st to 2nd gen means deleting it and deploying it again, with new callable code and a Cloud Scheduler job of its own. `tests/unit/functions-rules.test.js` fails when `functions/index.js` requires any other Firebase path.
 - A board in the table is stored under `courseBoards/<id>` and a board not in it under `leaderboards/<id>`. The path comes from the server table. This keeps a forged entry written by an old server out of a converted board.
 - `restarts` is self-reported; it raises no floor (a restart adds no time), so a count changes nothing a board ranks. On the hill ride the floor rises by its penalty per restart, so a lower count never helps.
@@ -47,5 +51,5 @@ A world stage's board is a row of `functions/world-courses.json` (`kind: 'stage'
 
 ## Tests and probes
 
-- `tests/unit/functions-rules.test.js`, `tests/unit/leaderboard.test.js`, `tests/unit/board-contract.test.js`, `tests/unit/restart.test.js`, `tests/integration/leaderboard-flow.test.js`. None needs Firebase.
+- `functions/test/accounts.test.js`, `tests/unit/account.test.js`, `tools/account-check.mjs` (the page on the Authentication emulator), `tests/unit/functions-rules.test.js`, `tests/unit/leaderboard.test.js`, `tests/unit/board-contract.test.js`, `tests/unit/restart.test.js`, `tests/integration/leaderboard-flow.test.js`. None needs Firebase.
 - `node tools/terrain-check.mjs submit --legs <leg>` finishes a leg in the real page against a server it answers itself (nothing leaves the machine). `--reply new` adds `protocol` and `gates` for a board in the table; `--reply names` adds `nameMax: 5` too; `--name <text>` is the name typed (default `TEST`) and the probe checks the form's `maxLength`, placeholder, subtitle and clipping against the rule; `--mutate names-always` forces a 1 to 5 rule on the client and must fail the probe against a reply without `nameMax`; `--mutate ready-always` makes the handshake pass whatever the reply says, and must make the probe fail on a converted leg against an old reply.

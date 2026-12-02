@@ -7,6 +7,7 @@ const { createHmac } = require('node:crypto');
 const boards = require('../lib/boards.js');
 const { createHandlers } = require('../lib/handlers.js');
 const { createMemoryDb } = require('./support/memory-db.js');
+const { asPlayer } = require('./support/players.js');
 
 const ID = 'village-hill-v1';
 
@@ -47,7 +48,7 @@ test('a hill row makes a protocol 2 rule with its own store, apart from the legs
 const sign = (token, data) => createHmac('sha256', token).update(data).digest('hex');
 
 async function submit(times, finishTime, restarts = 0) {
-    const handlers = createHandlers({ db: createMemoryDb(), now: () => 1_700_000_000_000, HttpsError, randomBytes: n => Buffer.alloc(n, 5) });
+    const handlers = asPlayer(createHandlers({ db: createMemoryDb(), now: () => 1_700_000_000_000, HttpsError, randomBytes: n => Buffer.alloc(n, 5) }));
     const reply = await handlers.startRun({ legId: ID, deviceFingerprint: 'device' });
     assert.equal(reply.protocol, 2);
     assert.equal(reply.gates, boards.hills[ID].gates);

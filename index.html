@@ -107,6 +107,8 @@
                     autocomplete="off"
                     placeholder="____"
                 />
+                <!-- The player's account (AccountPanel.line, js/account.js): a guest may sign in with Google here -->
+                <p id="leaderboardAccount" class="leaderboard-account"></p>
                 <div class="leaderboard-buttons">
                     <button id="leaderboardSubmitBtn" class="leaderboard-submit-btn" disabled>Submit</button>
                     <button id="leaderboardCancelBtn" class="leaderboard-cancel-btn" data-key="Escape">Cancel</button>
@@ -146,11 +148,14 @@
 
     <!-- Firebase SDK -->
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-functions-compat.js"></script>
 
     <!-- Firebase Config and Leaderboard -->
     <script src="js/firebase-config.js"></script>
+    <!-- The player's game account: anonymous on load, Google on request (js/account.js) -->
+    <script src="js/account.js"></script>
     <script src="js/leaderboard.js"></script>
 
     <!-- Game Scripts -->

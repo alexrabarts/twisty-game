@@ -75,6 +75,12 @@ const GhostStore = {
         return row && row.bytes ? { boardId: row.boardId, timeMs: row.timeMs, bytes: new Uint8Array(row.bytes) } : null;
     },
 
+    // Every best kept: [{boardId (the key), timeMs, bytes}] (BestSync sends them to a Google account)
+    async all() {
+        const rows = await GhostStore.run('readonly', store => store.getAll());
+        return Array.isArray(rows) ? rows.filter(row => row && row.bytes).map(row => ({ boardId: row.boardId, timeMs: row.timeMs, bytes: new Uint8Array(row.bytes) })) : [];
+    },
+
     // Keeps the trace when it beats the one kept (or none is); true when it did
     async keep(boardId, bytes, timeMs) {
         const old = await GhostStore.get(boardId);
@@ -409,6 +415,13 @@ const GhostPicker = {
                 if (Modals.isOpen(box)) GhostPicker.fill(game, boardId, box);
             }));
             own.appendChild(send);
+        } else if (session && session.noAccount) {
+            // The run could not start for want of a game account: say why, the time stays on this device
+            const note = document.createElement('p');
+            note.className = 'ghost-note';
+            note.dataset.ghostNoAccount = '';
+            note.textContent = `Your time is kept on this device. The online board needs a game account, and ${session.noAccount}.`;
+            own.appendChild(note);
         }
         if (Modals.top() && Modals.top().element === box) Modals.focusInto(Modals.top());
         const board = box.querySelector('[data-ghost-board]');
@@ -440,12 +453,18 @@ const GhostPicker = {
         list.className = 'ghost-rows';
         for (const entry of result.entries) {
             const falls = entry.restarts > 0 ? ` ${entry.restarts}R` : '';
-            list.appendChild(line(`${entry.rank}. ${entry.playerName}  ${RaceTiming.formatTime(entry.totalTime)}${falls}${entry.bike ? `  ${name(entry.bike)}` : ''}`, 'ghost-row'));
+            const row = line(`${entry.rank}. ${entry.playerName}`, 'ghost-row');
+            // A row sent from a Google account: a small mark after the initials (AccountPanel.mark)
+            if (entry.verified === true && typeof AccountPanel !== 'undefined') row.firstChild.appendChild(AccountPanel.mark());
+            row.firstChild.append(`  ${RaceTiming.formatTime(entry.totalTime)}${falls}${entry.bike ? `  ${name(entry.bike)}` : ''}`);
+            list.appendChild(row);
         }
         const ghosts = (result.ghosts || []).slice(0, 9);
         if (ghosts.length) list.appendChild(line('Ghosts', 'ghost-head'));
         ghosts.forEach((ghost, k) => {
-            const row = line(`${ghost.playerName}  ${RaceTiming.formatTime(ghost.totalTime)}  ${name(ghost.bike)}${ghost.bike === bike ? ' (your bike)' : ''}`, 'ghost-row');
+            const row = line(`${ghost.playerName}`, 'ghost-row');
+            if (ghost.verified === true && typeof AccountPanel !== 'undefined') row.firstChild.appendChild(AccountPanel.mark());
+            row.firstChild.append(`  ${RaceTiming.formatTime(ghost.totalTime)}  ${name(ghost.bike)}${ghost.bike === bike ? ' (your bike)' : ''}`);
             const on = pick && typeof pick === 'object' && pick.entryId === ghost.entryId;
             const button = GhostPicker.button(`GHOST <u>${k + 1}</u>`, `Digit${k + 1}`, on);
             button.dataset.ghostRow = ghost.entryId;

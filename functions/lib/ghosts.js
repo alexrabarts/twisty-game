@@ -76,10 +76,11 @@ function createGhosts({ db, HttpsError, worlds = boards.worlds, courses = gates,
     // longer are. `entry`: {totalTime, playerName, bike}
     async function keep(boardId, boardPath, entryId, entry, text) {
         const rows = await index(boardId);
-        const row = { totalTime: entry.totalTime, playerName: entry.playerName, bike: entry.bike };
+        const row = { totalTime: entry.totalTime, playerName: entry.playerName, bike: entry.bike, verified: entry.verified === true };
         const keepers = kept([...rows, [entryId, row]]);
         if (!keepers.has(entryId)) return { state: 'dropped', reason: `only the ${top} best runs and the best on each bike keep a ghost` };
-        await db.ref(`ghosts/${boardId}/${entryId}`).set({ trace: text, ...row });
+        // The ghost keeps its account's uid (never sent) so deleteMyData finds it; the index needs none
+        await db.ref(`ghosts/${boardId}/${entryId}`).set({ trace: text, ...row, ...(entry.uid ? { uid: entry.uid } : {}) });
         await db.ref(`ghostIndex/${boardId}/${entryId}`).set(row);
         await db.ref(`${boardPath}/${entryId}/ghost`).set(true);
         for (const [id] of rows) {
@@ -96,7 +97,7 @@ function createGhosts({ db, HttpsError, worlds = boards.worlds, courses = gates,
         if (!isWorld(boardId)) return [];
         return (await index(boardId))
             .sort((a, b) => a[1].totalTime - b[1].totalTime)
-            .map(([entryId, row]) => ({ entryId, playerName: row.playerName, totalTime: row.totalTime, bike: row.bike }));
+            .map(([entryId, row]) => ({ entryId, playerName: row.playerName, totalTime: row.totalTime, bike: row.bike, verified: row.verified === true }));
     }
 
     // The callable: the trace of one ghost, by its entry, or the fastest on a bike ({legId, bike})
@@ -113,7 +114,7 @@ function createGhosts({ db, HttpsError, worlds = boards.worlds, courses = gates,
         const snapshot = await db.ref(`ghosts/${legId}/${id}`).once('value');
         if (!snapshot.exists()) throw new HttpsError('not-found', 'No ghost for this run');
         const ghost = snapshot.val();
-        return { entryId: id, trace: ghost.trace, totalTime: ghost.totalTime, playerName: ghost.playerName, bike: ghost.bike };
+        return { entryId: id, trace: ghost.trace, totalTime: ghost.totalTime, playerName: ghost.playerName, bike: ghost.bike, verified: ghost.verified === true };
     }
 
     // The ghosts of boards the server no longer has (a board's new version): removed whole
@@ -130,7 +131,13 @@ function createGhosts({ db, HttpsError, worlds = boards.worlds, courses = gates,
         return removed;
     }
 
-    return { judge, keep, kept, list, getGhost, cleanup, TOP: top, MAX_TEXT };
+    // One row's ghost removed (deleteMyData). The next run that keeps a ghost prunes the board as before
+    async function forget(boardId, entryId) {
+        await db.ref(`ghosts/${boardId}/${entryId}`).remove();
+        await db.ref(`ghostIndex/${boardId}/${entryId}`).remove();
+    }
+
+    return { judge, keep, kept, list, getGhost, cleanup, forget, TOP: top, MAX_TEXT };
 }
 
 module.exports = { createGhosts, TOP, MAX_TEXT, BIKE_ID };

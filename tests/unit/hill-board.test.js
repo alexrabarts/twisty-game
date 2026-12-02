@@ -15,6 +15,7 @@ const require = createRequire(import.meta.url);
 const { createHandlers } = require('../../functions/lib/handlers.js');
 const boards = require('../../functions/lib/boards.js');
 const { createMemoryDb } = require('../../functions/test/support/memory-db.js');
+const { asPlayer } = require('../../functions/test/support/players.js');
 const hillCourses = JSON.parse(readFileSync(new URL('../../functions/hill-courses.json', import.meta.url), 'utf8'));
 
 const THREE = realThree();
@@ -40,7 +41,7 @@ const lane = new HillLane();
 function server() {
     const db = createMemoryDb();
     let clock = 1_700_000_000_000;
-    const handlers = createHandlers({ db, now: () => clock, HttpsError, randomBytes: n => Buffer.alloc(n, 3) });
+    const handlers = asPlayer(createHandlers({ db, now: () => clock, HttpsError, randomBytes: n => Buffer.alloc(n, 3) }));
     const functions = {
         httpsCallable: name => async data => ({ data: await handlers[name](JSON.parse(JSON.stringify(data))) })
     };

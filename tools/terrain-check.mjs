@@ -53,7 +53,8 @@ import { tunnelWindow, tunnelReport, TUNNEL_LIMITS } from '../tests/helpers/worl
 import { CHICANE, chicanesOf, peaksOf, shapeAt, swingOf, tubeRoom, worstPlaces } from '../tests/helpers/world-chase-ride.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const BLOCKED_HOSTS = ['cloudfunctions.net', 'firebasedatabase.app', 'firebaseio.com'];
+// (identitytoolkit, securetoken and firebaseapp.com: the player's sign-in, js/account.js, never made on the live project)
+const BLOCKED_HOSTS = ['cloudfunctions.net', 'firebasedatabase.app', 'firebaseio.com', 'identitytoolkit.googleapis.com', 'securetoken.googleapis.com', 'firebaseapp.com'];
 // What a world's window may draw at one place, counted as countScene counts it
 const LEG_BUDGET = { meshes: 800, triangles: 450000, instances: 1400 };
 // A row's budget: LEG_BUDGET with the triangles and the instances of the level it was counted at (Quality.budgetOf,

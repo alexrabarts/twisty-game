@@ -3,6 +3,7 @@
 const functions = require('firebase-functions/v1');
 const { initializeApp } = require('firebase-admin/app');
 const { getDatabase } = require('firebase-admin/database');
+const { getAuth } = require('firebase-admin/auth');
 const { createHandlers } = require('./lib/handlers');
 
 initializeApp();
@@ -11,7 +12,9 @@ initializeApp();
 // them to the real database and the callable and schedule triggers.
 const handlers = createHandlers({
     db: getDatabase(),
-    HttpsError: functions.https.HttpsError
+    HttpsError: functions.https.HttpsError,
+    // deleteMyData removes the player's Firebase Authentication account last
+    deleteUser: uid => getAuth().deleteUser(uid)
 });
 
 exports.startRun = functions.https.onCall((data, context) => handlers.startRun(data, context));
@@ -22,6 +25,14 @@ exports.getLeaderboard = functions.https.onCall((data, context) => handlers.getL
 
 // The trace of one world board row's ghost (functions/lib/ghosts.js)
 exports.getGhost = functions.https.onCall((data, context) => handlers.getGhost(data, context));
+
+// The player's game account (lib/accounts.js): a Google account's bests, and the deletion of all an account sent.
+// The callables read context.auth; startRun and submitRun refuse a call without it
+exports.getMyBests = functions.https.onCall((data, context) => handlers.getMyBests(data, context));
+
+exports.saveBests = functions.https.onCall((data, context) => handlers.saveBests(data, context));
+
+exports.deleteMyData = functions.https.onCall((data, context) => handlers.deleteMyData(data, context));
 
 // Scheduled function to clean up expired sessions. Runs every hour
 exports.cleanupExpiredSessions = functions.pubsub

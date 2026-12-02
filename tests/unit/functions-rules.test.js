@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const { createHandlers } = require('../../functions/lib/handlers.js');
 const boards = require('../../functions/lib/boards.js');
 const { createMemoryDb } = require('../../functions/test/support/memory-db.js');
+const { asPlayer } = require('../../functions/test/support/players.js');
 
 class HttpsError extends Error {
     constructor(code, message) {
@@ -29,13 +30,13 @@ let handlers;
 beforeEach(() => {
     clock = T0;
     db = createMemoryDb();
-    handlers = createHandlers({
+    handlers = asPlayer(createHandlers({
         db,
         now: () => clock,
         randomBytes: n => Buffer.alloc(n, 7),
         HttpsError,
         table: TABLE
-    });
+    }));
 });
 
 const sign = (token, data) => createHmac('sha256', token).update(data).digest('hex');
@@ -74,7 +75,7 @@ async function submitLong(overrides = {}, finish = { finishTime: 300000, restart
 const rejects = (promise, code, text) => expect(promise).rejects.toMatchObject({ code, message: expect.stringContaining(text) });
 
 describe('the handlers module', () => {
-    test('functions/index.js exports exactly the five functions (getGhost gives a world board its ghosts), with the schedule it had', () => {
+    test('functions/index.js exports exactly the eight functions (getGhost gives a world board its ghosts; the account adds three), with the schedule it had', () => {
         // Only the 1st gen path: the root of firebase-functions 6+ is the 2nd gen API, and a
         // move to it would change the deployed functions, so any other import fails here
         const stubs = {
@@ -84,6 +85,7 @@ describe('the handlers module', () => {
             },
             'firebase-admin/app': { initializeApp() {} },
             'firebase-admin/database': { getDatabase: () => createMemoryDb() },
+            'firebase-admin/auth': { getAuth: () => ({ deleteUser: async () => {} }) },
             './lib/handlers': { createHandlers }
         };
         const stubbed = name => {
@@ -94,7 +96,8 @@ describe('the handlers module', () => {
         const source = readFileSync(new URL('../../functions/index.js', import.meta.url), 'utf8');
         const exported = {};
         new Function('require', 'exports', source)(stubbed, exported);
-        expect(Object.keys(exported).sort()).toEqual(['cleanupExpiredSessions', 'getGhost', 'getLeaderboard', 'startRun', 'submitRun']);
+        expect(Object.keys(exported).sort()).toEqual(['cleanupExpiredSessions', 'deleteMyData', 'getGhost', 'getLeaderboard', 'getMyBests', 'saveBests', 'startRun', 'submitRun']);
+        for (const name of ['getMyBests', 'saveBests', 'deleteMyData']) expect(exported[name].trigger).toBe('onCall');
         expect(exported.startRun.trigger).toBe('onCall');
         expect(exported.submitRun.trigger).toBe('onCall');
         expect(exported.getLeaderboard.trigger).toBe('onCall');

@@ -9,7 +9,7 @@
     "deploy": "firebase deploy --only functions",
     "logs": "firebase functions:log",
     "test": "node --test test/*.test.js",
-    "test:emulator": "firebase emulators:exec --only database,functions --project demo-twisty \"node --test test/emulator/*.emulator.js\""
+    "test:emulator": "firebase emulators:exec --only auth,database,functions --project demo-twisty \"node --test test/emulator/*.emulator.js\""
   },
   "engines": {
     "node": "22"

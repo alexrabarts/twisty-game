@@ -89,11 +89,14 @@ firebase deploy --only hosting
 
 1. Go to Firebase Console → Realtime Database
 2. You should see the security rules deployed
-3. Go to Functions → you should see 5 functions:
+3. Go to Functions → you should see 8 functions:
    - `startRun`
    - `submitRun`
    - `getLeaderboard`
    - `getGhost`
+   - `getMyBests`
+   - `saveBests`
+   - `deleteMyData`
    - `cleanupExpiredSessions`
 
 ## Step 9: Test Locally (Optional)
@@ -218,6 +221,8 @@ Until the deploy, the server has no row for the board. The client then sends not
       checkpointTimes: [5000, 10000, ..., 50000]
       finishTimestamp: 1234567890
       deviceFingerprint: "abc123..."
+      uid: "<the account's uid>"      (never sent to a client)
+      verified: true                  (sent from a Google account)
       validated: true
       flagged: false
 
@@ -227,8 +232,15 @@ Until the deploy, the server has no row for the board. The client then sends not
     startTime: 1234567890
     token: "secret-token-abc123"
     deviceFingerprint: "abc123..."
+    uid: "<the account's uid>"
     expiresAt: 1234567890
+
+/userRows/{uid}/{entryId}: "<board path>"         (deleteMyData's list)
+/rateLimits/{uid}: {hourStart, hourCount, dayStart, dayCount}
+/personalBests/{uid}/{boardId}/{bike}: {timeMs, trace, at}   (a Google account only)
 ```
+
+Every path is closed to clients (`database.rules.json`): the functions read and write with the admin SDK, and `getLeaderboard` is the public read. Before accounts `leaderboards` was readable by anyone; it is closed now because a row holds its account's uid.
 
 ## Anti-Cheat Features
 
@@ -239,7 +251,8 @@ Until the deploy, the server has no row for the board. The client then sends not
    - Max checkpoint time: 5 minutes
    - Monotonic increase required
 4. **Statistical Detection**: Flags times > 3σ from mean
-5. **Rate Limiting**: 5 runs/hour, 50 runs/day per device
+5. **Rate Limiting**: 500 runs/hour and 5 000 runs/day per device fingerprint, and 240 runs/hour and 2 000 runs/day per game account (`functions/lib/accounts.js`)
+6. **Game account**: `startRun` and `submitRun` need a Firebase Authentication account (see "Accounts"); a session is sent only by the account that started it
 
 ## Monitoring
 
@@ -299,7 +312,10 @@ Based on 1000 players, 10 runs each per month:
 
 ### "Rate limit exceeded"
 - This is expected behavior for anti-cheat
-- Wait 1 hour or adjust limits in `functions/index.js`
+- Wait 1 hour or adjust limits in `functions/lib/handlers.js` (device) and `functions/lib/accounts.js` (account)
+
+### "The online board needs a game account"
+- The page could not sign in. Check that the Anonymous provider is on (Authentication → Sign-in method) and that the site's domain is under Authentication → Settings → Authorized domains
 
 ## World boards and ghosts
 
@@ -316,6 +332,19 @@ After an import or `tools/world/tour.mjs` moves a stage's stations or makes a bo
 Tests: `npm --prefix functions test` (the memory database) and `npm --prefix functions run test:emulator` (the real `index.js` on the Functions and Database emulators, project `demo-twisty`: nothing leaves the machine; the Database emulator needs Java, e.g. `JAVA_HOME=/opt/homebrew/opt/openjdk@17`).
 
 Deploy (the owner's): `firebase deploy --only functions,database --project twisty-game-leaderboard` (the functions, and the rules that close `ghosts` and `ghostIndex` to clients).
+
+## Accounts
+
+Every player has a Firebase Authentication account (`js/account.js`, `PlayerAccount`). On load the page signs in anonymously, with no screen and without holding up the ride. A run's `startRun` waits for the account (at most 10 s); without one the run is not started, the time stays on the device, and the name entry says why (`RunSession.noAccount`). The compat Functions SDK sends the account's ID token with every callable, so the server reads `context.auth`.
+
+- **Sign in with Google** (Settings → Account, and the line on the name entry) links Google to the anonymous account with `linkWithPopup`, so the uid stays the same. A phone that blocks the window uses `linkWithRedirect`. When the Google account already has a game account (`auth/credential-already-in-use`), the page signs in to it, and this browser's own bests go to it.
+- **Sign out** goes back to a new anonymous account. **Delete my data** calls `deleteMyData`, then the page gets a new anonymous account.
+- **What the server keeps**: the uid on each session, row and ghost, and `verified: true` on a row sent from a Google account (the token's `sign_in_provider` is `google.com`, or its `identities` name Google). The boards show a ✓ beside those initials. The server never reads, stores or returns an email or a display name; `getLeaderboard` and `getGhost` never return a uid. Rows from before accounts have no uid and stay.
+- **Bests that follow the player**: for a Google account, the best of each world stage and bike is kept under `personalBests/<uid>` (`saveBests`, `getMyBests`). The server keeps a best only when its trace is of that stage, bike and time, and the time is within the stage's limits; at most 400 an account, 10 a call. The browser's `GhostStore` stays the anonymous fallback and the copy the ghost rides from; a Google sign-in takes the server's faster bests into it and sends its faster ones (`BestSync`).
+- **Delete my data** removes the account's rows (and their ghosts), sessions, bests, rate count and list of rows, then the Authentication account (firebase-admin `deleteUser`), which is the only place a Google email is held. Rows are removed rather than kept without a uid: initials, a time and a date can still point at a person among a small group of riders.
+- **Owner steps** (Firebase console, project `twisty-game-leaderboard`): Authentication → Sign-in method → enable **Anonymous** and **Google** (Google asks for a support email); Authentication → Settings → Authorized domains → add `twisty.cc` (and `localhost` for local play; the `firebaseapp.com` domain is there already).
+- **Deploy order**: the functions refuse a run without an account, so the live game (twisty.cc) must load `js/account.js` and the auth SDK before the functions go out; until then twisty.cc can read the boards but not send a time. Deploy: `firebase deploy --only functions,database --project twisty-game-leaderboard`.
+- **Checks**: `functions/test/accounts.test.js` (memory database), `tests/unit/account.test.js` (the client), `tests/integration/leaderboard-flow.test.js` ("the game account"), `npm --prefix functions run test:emulator` (needs Java 21 for the Database emulator), and `node tools/account-check.mjs --out <dir>` (the real page on the Authentication emulator, project `demo-twisty`; it starts the emulator, answers the callables with the real handlers, and aborts every request to the live project).
 
 ## Next Steps
 

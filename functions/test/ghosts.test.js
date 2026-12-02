@@ -7,11 +7,12 @@ const boards = require('../lib/boards.js');
 const { createHandlers } = require('../lib/handlers.js');
 const { createMemoryDb } = require('./support/memory-db.js');
 const { BOARD, WORLDS, COURSES, ride, payload, HttpsError } = require('./support/ghost-ride.js');
+const { asPlayer } = require('./support/players.js');
 
 function setup() {
     const db = createMemoryDb();
     let clock = 1_800_000_000_000;
-    const handlers = createHandlers({ db, HttpsError, now: () => clock, worlds: WORLDS, courses: COURSES });
+    const handlers = asPlayer(createHandlers({ db, HttpsError, now: () => clock, worlds: WORLDS, courses: COURSES }));
     const submit = async (made, name, bike, withTrace = true) => {
         const session = await handlers.startRun({ legId: BOARD, deviceFingerprint: 'fp' });
         clock += 1000;
@@ -126,7 +127,7 @@ test('a board the server no longer has loses its ghosts in the hourly clean-up',
 
 test('a board that keeps no ghosts drops a trace', async () => {
     const db = createMemoryDb();
-    const handlers = createHandlers({ db, HttpsError, worlds: WORLDS, courses: COURSES });
+    const handlers = asPlayer(createHandlers({ db, HttpsError, worlds: WORLDS, courses: COURSES }));
     const session = await handlers.startRun({ legId: 'some-leg', deviceFingerprint: 'fp' });
     const { createHmac } = require('node:crypto');
     const times = [10000, 20000, 30000, 40000, 50000];

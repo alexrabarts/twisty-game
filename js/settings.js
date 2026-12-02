@@ -2,6 +2,7 @@
 // through the dialog stack (js/modals.js: no key listener or z-index of its own). Its sections are built from data:
 //   Graphics  the presets (Effects.PRESETS) and one row for each effect (Effects.LIST), from js/effects.js
 //   Sound     one row for each of Sound.SETTINGS (js/sound.js) where that table is defined; empty without it
+//   Account   the player's game account (AccountPanel, js/account.js): Sign in with Google, Sign out, Delete my data
 // Every change is applied at once and kept (the graphics in localStorage by EffectSettings, the sound by its manager).
 //
 // The game registers what the dialog works on with SettingsDialog.connect(control):
@@ -48,6 +49,7 @@ const SettingsDialog = {
         box.appendChild(title);
         box.appendChild(SettingsDialog.graphics(control));
         box.appendChild(SettingsDialog.sound(control));
+        box.appendChild(SettingsDialog.account());
         const actions = document.createElement('div');
         actions.className = 'settings-actions';
         const reset = document.createElement('button');
@@ -78,6 +80,10 @@ const SettingsDialog = {
     },
 
     close() {
+        if (SettingsDialog.unwatchAccount) {
+            SettingsDialog.unwatchAccount();
+            SettingsDialog.unwatchAccount = null;
+        }
         if (SettingsDialog.unwatch) {
             SettingsDialog.unwatch();
             SettingsDialog.unwatch = null;
@@ -231,6 +237,19 @@ const SettingsDialog = {
         if (typeof manager.watchSettings === 'function') {
             SettingsDialog.unwatch = manager.watchSettings(() => SettingsDialog.refresh(document.getElementById('settings')));
         }
+        return section;
+    },
+
+    // The account's section, where the page has the account code (js/account.js); hidden without it
+    account() {
+        if (typeof AccountPanel === 'undefined') {
+            const section = SettingsDialog.section('account', 'Account');
+            section.hidden = true;
+            return section;
+        }
+        const account = typeof window !== 'undefined' && window.playerAccount ? window.playerAccount : null;
+        const section = AccountPanel.section(account);
+        SettingsDialog.unwatchAccount = section.unwatch;
         return section;
     },
 

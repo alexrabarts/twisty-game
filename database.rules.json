@@ -1,23 +1,52 @@
 {
   "rules": {
+    ".read": false,
+    ".write": false,
     "leaderboards": {
-      "$legId": {
-        ".read": true,
-        ".write": false,
-        "$entryId": {
-          ".validate": false
-        }
+      ".read": false,
+      ".write": false,
+      "$boardId": {
+        ".indexOn": [
+          "totalTime",
+          "validated"
+        ]
+      }
+    },
+    "courseBoards": {
+      ".read": false,
+      ".write": false,
+      "$boardId": {
+        ".indexOn": [
+          "totalTime",
+          "validated"
+        ]
       }
     },
     "sessions": {
       ".read": false,
-      ".write": false
+      ".write": false,
+      ".indexOn": [
+        "deviceFingerprint",
+        "uid"
+      ]
     },
     "ghosts": {
       ".read": false,
       ".write": false
     },
     "ghostIndex": {
+      ".read": false,
+      ".write": false
+    },
+    "userRows": {
+      ".read": false,
+      ".write": false
+    },
+    "rateLimits": {
+      ".read": false,
+      ".write": false
+    },
+    "personalBests": {
       ".read": false,
       ".write": false
     }

@@ -151,7 +151,10 @@ class Game {
 
         // Initialize leaderboard service
         if (typeof LeaderboardService !== 'undefined' && window.firebaseFunctions) {
-            this.leaderboardService = new LeaderboardService(window.firebaseFunctions);
+            // The player's game account (js/account.js): a page without sign-in gets one that says so, and its runs
+            // stay on the device
+            const account = window.playerAccount || (typeof PlayerAccount !== 'undefined' ? new PlayerAccount(null) : null);
+            this.leaderboardService = new LeaderboardService(window.firebaseFunctions, account);
             console.log('Leaderboard service initialized');
         } else {
             this.leaderboardService = null;
@@ -851,7 +854,13 @@ class Game {
             return null;
         }
         this.lastGhostBytes = bytes;
-        if (typeof GhostStore !== 'undefined') GhostStore.keep(GhostStore.key(trace.boardId, trace.bike), bytes, time).catch(error => console.warn('Ghosts: the best is not kept', error));
+        // A new best of this browser also goes to a Google account's bests (BestSync, js/account.js)
+        const sync = typeof window !== 'undefined' && window.playerAccount ? window.playerAccount.bests : null;
+        if (typeof GhostStore !== 'undefined') {
+            GhostStore.keep(GhostStore.key(trace.boardId, trace.bike), bytes, time)
+                .then(kept => (kept && sync ? sync.keep(trace.boardId, trace.bike, time, bytes) : false))
+                .catch(error => console.warn('Ghosts: the best is not kept', error));
+        }
         const session = this.worldSession;
         if (session) {
             if (bytes.length <= GhostTrace.MAX_BYTES) session.trace = GhostTrace.toBase64(bytes);
@@ -2820,11 +2829,23 @@ class Game {
         errorDiv.style.display = 'none';
         nameInput.value = '';
         submitBtn.disabled = true;
+        // The account line: a guest may sign in with Google here (optional), which marks the row as verified
+        const accountLine = document.getElementById('leaderboardAccount');
+        if (accountLine && typeof AccountPanel !== 'undefined') AccountPanel.line(accountLine, this.leaderboardService.account);
+
+        // A run that could not start for want of a game account: say why at once (the time stays on the device)
+        const blocked = this.leaderboardService.noAccount;
+        if (blocked) {
+            entryForm.style.display = 'none';
+            errorDiv.style.display = 'block';
+            document.getElementById('leaderboardErrorMessage').textContent =
+                `Your time is kept on this device. The online board needs a game account, and ${blocked}.`;
+        }
 
         // Show overlay. It lives in index.html, so the stack keeps it in the page when it closes; Escape presses
         // the visible Cancel or Close (data-key in index.html)
         overlay.classList.add('active');
-        Modals.open(overlay, { keep: true, focus: nameInput });
+        Modals.open(overlay, { keep: true, focus: blocked ? errorCloseBtn : nameInput });
 
         // Enable/disable submit button based on input
         const inputHandler = () => {
@@ -2851,6 +2872,10 @@ class Game {
 
                         document.getElementById('leaderboardRankDisplay').innerHTML =
                             `<div class="leaderboard-result-rank">#${result.rank}</div>`;
+                        if (result.verified) {
+                            document.getElementById('leaderboardRankDisplay').insertAdjacentHTML('beforeend',
+                                '<div class="leaderboard-result-verified"><span class="lb-verified" aria-hidden="true">✓</span> Signed in with Google</div>');
+                        }
 
                         if (result.flagged) {
                             document.getElementById('leaderboardFlaggedDisplay').innerHTML =

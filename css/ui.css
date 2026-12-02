@@ -2807,6 +2807,65 @@ body.touch .map-pin {
     color: var(--c-bad);
 }
 
+/* The player's account on the name entry (AccountPanel.line, js/account.js): a guest may sign in with Google */
+.leaderboard-account {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-1) var(--sp-2);
+    margin: calc(-1 * var(--sp-3)) 0 var(--sp-4);
+    font-size: var(--fs-sm);
+    color: var(--c-text-dim);
+}
+
+.leaderboard-account:empty {
+    display: none;
+}
+
+.leaderboard-google-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 1px solid var(--panel-border);
+    border-radius: var(--r-md);
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--c-text);
+    font: 600 var(--fs-sm) / 1.1 var(--font-ui);
+    cursor: pointer;
+}
+
+.leaderboard-google-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+.leaderboard-google-btn[hidden] {
+    display: none;
+}
+
+.leaderboard-result-verified {
+    margin: var(--sp-1) 0;
+    font-size: var(--fs-sm);
+    color: var(--c-text-dim);
+}
+
+/* The mark beside the initials of a row sent from a Google account */
+.lb-verified {
+    display: inline-block;
+    margin-left: 0.3em;
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--c-go);
+}
+
+/* A board's line that says why a time is not sent (no game account) */
+.lb-note {
+    margin: var(--sp-2) 0 0;
+    font-size: var(--fs-sm);
+    color: var(--c-text-dim);
+}
+
 .lb-table {
     margin: 0 auto;
     border-collapse: collapse;
