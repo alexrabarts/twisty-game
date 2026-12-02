@@ -52,7 +52,7 @@ const CAR_COLOURS = [0xf5f5f5, 0xc0c0c0, 0x1a1a1a, 0x404040, 0x606060, 0x8b0000,
 const VEHICLE_KINDS = {
     hatchback: { share: 0.6, length: 4.2, width: 1.9, height: 1.5, wheelbase: 2.7, track: 1.52, speed: [15, 10], drive: { lateral: 2.5, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: CAR_COLOURS },
     van: { share: 0.15, length: 4.4, width: 1.95, height: 1.9, wheelbase: 2.7, track: 1.52, speed: [14, 8], drive: { lateral: 2.2, plan: 2.3, accel: 1.6, brake: 4.5, turnIn: 2.6 }, model: 'van', colours: [0xf5f5f5, 0x606060, 0x1a3a6b, 0x1b4d1b] },
-    sports: { share: 0.08, length: 4.5, width: 1.95, height: 1.25, wheelbase: 2.6, track: 1.64, speed: [20, 8], drive: { lateral: 3.6, plan: 3.2, accel: 3.5, brake: 7, turnIn: 4 }, model: 'hatchback', colours: [0xc81010, 0xf2c200, 0x1a1a1a, 0xf5f5f5, 0x1c4fa8, 0xe86a10] },
+    sports: { share: 0.08, length: 4.37, width: 1.91, height: 1.25, wheelbase: 2.7, track: 1.52, speed: [20, 8], drive: { lateral: 3.6, plan: 3.2, accel: 3.5, brake: 7, turnIn: 4 }, model: 'hatchback', colours: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee] },
     camper: { share: 0.12, length: 6.6, width: 2.3, height: 2.9, wheelbase: 3.8, track: 1.8, speed: [12, 6], drive: { lateral: 1.8, plan: 2, accel: 1, brake: 4, turnIn: 2 }, model: 'van', colours: [0xf5f5f5, 0xe8e4da, 0xc0c0c0] },
     coach: { share: 0.05, length: 12.4, width: 2.55, height: 3.91, wheelbase: 7.05, track: 2.14, speed: [12, 5], drive: { lateral: 1.5, plan: 1.8, accel: 0.7, brake: 3.5, turnIn: 1.5 }, model: 'van', colours: [0xededeb, 0xededeb, 0xf2c200, 0x1a3a6b, 0xc0c0c0], wide: { radiusM: 30, marginM: 0.3, blendM: 30, waitM: 6 } }
 };
