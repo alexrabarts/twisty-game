@@ -72,6 +72,8 @@ class WorldDams {
     // A node this far or less under the lake takes the lake's level as water (Water.LEVEL_STEP_M: the water's own
     // level reaches it); one lower is left as land
     static get LAKE_STEP_M() { return 1; }
+    // How far past a row's own line a node of a lake node's ring may lie (WorldDams.ringHeld): a row's own wobble
+    static get RING_PAST_M() { return 0.5; }
     // The land in front of a downstream face (WorldDams.toe): within APRON_M past the foot it stands no higher than the
     // foot, then rises at APRON_GRADE (rise over run) from it
     static get APRON_M() { return 16; }
@@ -550,14 +552,7 @@ class WorldDams {
                 for (let i = 0; i < n; i++) {
                     const x = x0 + i * cell;
                     if (x < b[0] || x > b[2]) continue;
-                    // (the nearest point of the face's line, between rows k and k + 1)
-                    let best = null;
-                    for (let k = 0; k + 1 < rows.length; k++) {
-                        const p = rows[k].u, q = rows[k + 1].u, dx = q[0] - p[0], dz = q[1] - p[1], run = dx * dx + dz * dz;
-                        const raw = run ? ((x - p[0]) * dx + (z - p[1]) * dz) / run : 0, v = Math.max(0, Math.min(1, raw));
-                        const d = Math.hypot(p[0] + dx * v - x, p[1] + dz * v - z);
-                        if (!best || d < best.d) best = { k, v, raw, d, px: p[0] + dx * v, pz: p[1] + dz * v };
-                    }
+                    const best = WorldDams.faceNear(rows, x, z);
                     if (!best || (best.k === 0 && best.raw < 0) || (best.k + 2 === rows.length && best.raw > 1)) continue;
                     const a = rows[best.k], c = rows[best.k + 1], v = best.v;
                     // (past the dam's end and a cell or more off its face: the shore, not the dam's smear. Where a face bends
@@ -567,10 +562,7 @@ class WorldDams {
                     if (best.d >= cell && WorldDams.pastEnd(rows, x, z)) continue;
                     if (a.lake === null && c.lake === null) continue;
                     const reach = (a.lake || 0) + ((c.lake || 0) - (a.lake || 0)) * v;
-                    const L = a.L + (c.L - a.L) * v;
-                    const ax = a.a[0] + (c.a[0] - a.a[0]) * v, az = a.a[1] + (c.a[1] - a.a[1]) * v, al = Math.hypot(ax, az) || 1;
-                    // (metres downstream of the face; upstream is negative)
-                    const t = ((x - best.px) * ax + (z - best.pz) * az) / al;
+                    const L = a.L + (c.L - a.L) * v, t = best.t;
                     if (t < -(reach + cell / 2) || t > Math.min(L / 2, cell)) continue;
                     const node = j * n + i;
                     // (a road near the crest's height is the crest road, on the dam, not on the bank it floods: read before the
@@ -579,7 +571,7 @@ class WorldDams {
                     if (tile.zones[node] === water || this.nearRoad(x, z, null, dam.crest - WorldDams.ON_CREST_M)) continue;
                     // (lowered only, never raised: a node more than a step under the lake stays land, as it was)
                     const h = tile.heights[node];
-                    if (t <= Math.min(WorldDams.FLOOD_IN_M, L - ring) && h >= dam.level - WorldDams.LAKE_STEP_M && this.ringHeld(dam, x, z)) {
+                    if ((t <= 0 || t <= Math.min(WorldDams.FLOOD_IN_M, L - ring)) && h >= dam.level - WorldDams.LAKE_STEP_M && this.ringHeld(dam, x, z)) {
                         tile.zones[node] = water;
                         tile.heights[node] = Math.min(h, dam.level);
                     } else tile.heights[node] = Math.min(h, dam.level - WorldDams.LAKE_SINK_M);
@@ -676,9 +668,29 @@ class WorldDams {
         return false;
     }
 
+    // The nearest point of a dam's face line to (x, z), between rows k and k + 1 (v along, raw before clamping, d away),
+    // and t: the metres (x, z) lies downstream of it, across the face as the two rows point (upstream is negative)
+    static faceNear(rows, x, z) {
+        let best = null;
+        for (let k = 0; k + 1 < rows.length; k++) {
+            const p = rows[k].u, q = rows[k + 1].u, dx = q[0] - p[0], dz = q[1] - p[1], run = dx * dx + dz * dz;
+            const raw = run ? ((x - p[0]) * dx + (z - p[1]) * dz) / run : 0, v = Math.max(0, Math.min(1, raw));
+            const d = Math.hypot(p[0] + dx * v - x, p[1] + dz * v - z);
+            if (!best || d < best.d) best = { k, v, raw, d, px: p[0] + dx * v, pz: p[1] + dz * v };
+        }
+        if (!best) return null;
+        const a = rows[best.k], c = rows[best.k + 1], v = best.v;
+        const ax = a.a[0] + (c.a[0] - a.a[0]) * v, az = a.a[1] + (c.a[1] - a.a[1]) * v, al = Math.hypot(ax, az) || 1;
+        best.t = ((x - best.px) * ax + (z - best.pz) * az) / al;
+        return best;
+    }
+
     // Whether the ring of water round a node made lake at (x, z) (its eight neighbours, Water's ring) stays upstream of
-    // the dam's face or inside the dam: no ring node lies past the face's line and off the dam (past a short row's foot
-    // at a curved end, the water stood out over the valley's side)
+    // the dam's face or inside the dam: no ring node lies past the face's line and off the dam on land under the lake's
+    // level (past a short row's foot at a curved end, the water stood out over the valley's side). The face's line is
+    // past a row's own line by more than RING_PAST_M, within a cell of it: a row 1 m upstream of the two beside it, a
+    // ring node 0.3 m past its line and upstream of the face, held the lake a bank short of Räterichsboden's face by
+    // the ride (s 31230). (Read against the face's nearest line instead, a ray at j227 by Spitallamm's end saw through)
     ringHeld(dam, x, z) {
         const cell = WorldData.CELL_M, rows = dam.rows;
         for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -688,7 +700,7 @@ class WorldDams {
             for (const row of rows) {
                 const t = (px - row.u[0]) * row.a[0] + (pz - row.u[1]) * row.a[1];
                 const side = Math.abs((px - row.u[0]) * -row.a[1] + (pz - row.u[1]) * row.a[0]);
-                if (t > 0 && side <= cell) return false;
+                if (t > WorldDams.RING_PAST_M && side <= cell) return false;
             }
         }
         return true;
