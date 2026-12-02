@@ -6298,9 +6298,9 @@ Vehicle.riderFallState = () => ({
 // lift, `on` where he swings the leg over. `steps` is his paces a second. With the dip to black before it
 // (Game.WORLD_PICKUP) it is about the 5 s a restart used to add unseen
 Vehicle.PICKUP = Object.freeze({
-    T: 4.6, rise: 0.7, walk: 1.5, reach: 1.85, raise: 3.75, turn: 3.95, over: 4.3, seatFrom: 4.1,
-    from: Object.freeze([2.3, -1.4]), lift: Object.freeze([1.3, 0.15]), up: Object.freeze([0.62, 0.15]), on: Object.freeze([0.5, -0.3]),
-    steps: 1.8, stride: 18, squat: 35, squatBend: 0.9, layM: 0.3, standRoll: 0.25
+    T: 4.6, rise: 0.7, walk: 1.5, reach: 1.75, raise: 3.65, turn: 4.05, over: 4.4, seatFrom: 4.2,
+    from: Object.freeze([2.3, -1.4]), lift: Object.freeze([1.25, 0.12]), up: Object.freeze([0.62, 0.12]), on: Object.freeze([0.5, -0.3]),
+    steps: 1.8, stride: 18, squat: 38, squatBend: 1, early: 0.1, layM: 0.3, standRoll: 0.25
 });
 
 // The pick-up as it stands `t` s after the put-down, into `out`: `lift` the share of the way the bike is upright (0
@@ -6318,8 +6318,10 @@ Vehicle.pickupFrame = (t, out = { arms: [[0, 0, 0], [0, 0, 0]], legs: [[0, 0, 0]
     const share = (a, b) => pickupEase((t - a) / (b - a));
     const set = (v, swing, spread, bend) => { v[0] = swing; v[1] = spread; v[2] = bend; };
     // Where he is: from the start to the squat, in to the bike as it comes up, in to the seat
-    // (he steps back beside the seat as he turns along the bike, before the leg goes over)
-    const walked = share(k.rise, k.walk), raised = share(k.reach, k.raise), over = share(k.raise, k.turn + 0.15);
+    // (he steps back beside the seat as he turns along the bike, before the leg goes over: the turn starts `early` in
+    // the lift's last part, when the bike is nearly up and the grip comes to his front, and the step back just before
+    // its end, so neither is a pop)
+    const walked = share(k.rise, k.walk), raised = share(k.reach, k.raise), over = share(k.raise - 0.1, k.turn + 0.25);
     const place = i => k.from[i] + (k.lift[i] - k.from[i]) * walked + (k.up[i] - k.lift[i]) * raised + (k.on[i] - k.up[i]) * over;
     out.across = place(0);
     out.along = place(1);
@@ -6327,10 +6329,10 @@ Vehicle.pickupFrame = (t, out = { arms: [[0, 0, 0], [0, 0, 0]], legs: [[0, 0, 0]
     out.over = over;
     // The bike comes up slowly off the ground and slowest into upright, the most time in the heavy middle: no snap
     // at either end (the critics read the last third of a plain smoothstep as a snap)
-    out.lift = Math.pow(raised, 1.3);
+    out.lift = Math.pow(raised, 1.15);
     // He walks facing the way he goes, turns to the bike before he squats, and back along it to get on
     const way = Math.atan2(k.lift[0] - k.from[0], k.lift[1] - k.from[1]);
-    const toBike = share(k.walk - 0.35, k.walk), back = share(k.raise, k.turn);
+    const toBike = share(k.walk - 0.35, k.walk), back = share(k.raise - k.early, k.turn);
     out.face = (way + (-Math.PI / 2 - way) * toBike) * (1 - back);
     out.turned = back;
     // Up from a crouch, a straight back on the walk, down into the squat, up with the bike, over onto it
@@ -6349,10 +6351,12 @@ Vehicle.pickupFrame = (t, out = { arms: [[0, 0, 0], [0, 0, 0]], legs: [[0, 0, 0]
     // seat's tail, bent at the knee
     const leg = share(k.turn, k.over) * (1 - share(k.seatFrom, k.T));
     out.legs[1][0] -= 20 * leg;
-    out.legs[1][1] += 85 * leg;
+    out.legs[1][1] += 95 * leg;
     out.legs[1][2] += 0.65 * leg;
-    set(out.arms[0], 15 + 25 * crouch - swing * 0.6, 12, 0.3);
-    set(out.arms[1], 15 + 25 * crouch + swing * 0.6, 12, 0.3);
+    // (the arms swing loose and close to the body on the walk: held out they read as a pose, a hand on a hip)
+    const loose = 12 - 5 * pace;
+    set(out.arms[0], 15 + 25 * crouch - swing * 0.9, loose, 0.3);
+    set(out.arms[1], 15 + 25 * crouch + swing * 0.9, loose, 0.3);
     out.grip = share(k.walk, k.reach);
     out.seat = share(k.seatFrom, k.T);
     return out;
@@ -6430,7 +6434,7 @@ Vehicle.drawPickup = (rig, t, lay, at) => {
             const hold = side === low ? rig.arms[low].end : null;
             if (hold) rig.w.copy(hold).applyQuaternion(rig.baseQ).add(rig.basePos);
             // (the seat's near edge, from its back to its front as he turns along the bike, always within his reach)
-            else rig.w.set(0.12 * low, rig.basePos.y - 0.3, rig.basePos.z - 0.1 + 0.35 * f.turned);
+            else rig.w.set(0.12 * low, rig.basePos.y - 0.36, rig.basePos.z - 0.1 + 0.35 * f.turned);
             parent.localToWorld(rig.w).applyMatrix4(rig.inverse);
             // (no further than the arm reaches: short of the grip while the bike lies low, on it as it comes up)
             rig.v.subVectors(rig.w, arm.root);
