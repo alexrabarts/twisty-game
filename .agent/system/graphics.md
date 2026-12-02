@@ -259,7 +259,33 @@ The ladder holds its level through the scene (`Game.holdQuality`). `Game.dropSho
 | 3 High | land 2 000 / 5 000 m, all trees, 48 near, mid trees to 800 m, cap x 1.2 | none |
 | 4 Full, 5 Rich, 6 Ultra | land 2 500 / 6 000 m, all trees, 48 near, near trees to 220 m, mid to 1 000 m, cap x 1.4 | pixel ratio 2, shadow map 4 096, 4 samples, every effect the player chose |
 
-Each stop with a held shot has a `raise` cap in its data (tools/world/route.json, then the folder's manifest), so the held shot at Ultra stays under LEG_BUDGET (450 000) with a margin. The cap takes the lower of the level's raise and its own. Measured with `world-shot` at Ultra (2026-11-26):
+The held view's own land and ride (`viewM`, `WorldStreamer.setView`) and the window's room for them (`windowScale`, `Game.raiseShot`), from the scene's start:
+
+| Level | `viewM` | `windowScale` |
+|---|---|---|
+| 0 Lowest | 1 200 m | none |
+| 1 Low | 1 500 m | none |
+| 2 Medium | 2 000 m | 1.1 |
+| 3 High | 2 500 m | 1.2 |
+| 4 Full, 5 Rich, 6 Ultra | 4 000 m | 1.5 |
+
+The streamer holds the land tiles and the ride's sections in the view's angle (10 degrees wider each side) out to `viewM`, at the land's level of detail by distance, so the far land in the picture is the tiles' and not the far grid's 100 m cells. A stop's `raise` may cap `viewM` (`Game.shotViewM`). `StopScene.viewHouses` adds the houses in the view out to `viewM`.
+
+**The held-shot budget is 530 000 triangles at Ultra** (was LEG_BUDGET, 450 000), for the owner's ask for more of the roads at a higher detail (2026-12-02). Measured with `world-shot` at Ultra on the Mac mini (2026-12-02): Airolo lookout 433 407 before, 520 814 after; Susten pass 442 061, 487 298; Grimsel pass 336 789, 410 386; Furka 423 961, 454 842. The land's tiles take the most of it (lookout: 198 098 to 271 364). A `viewM` cap cannot hold the lookout to 450 000 and keep the road: at 2 500 m it drew 507 607, at 1 800 m 480 126; the Susten at 2 200 m 456 609. The reason the budget can rise: the held frame stays under the ride's own frame at the same level on the same machine (18.4 ms, "The cost" above). Held frame at the lookout (`world-shot --levels`, Mac mini, the median of 40 frames), before / after:
+
+| Level | Desk frame ms | Desk triangles drawn | Desk heap MB | Phone frame ms | Phone heap MB |
+|---|---|---|---|---|---|
+| 6 Ultra | 15.3 / 16.8 | 571 728 / 679 191 | 195 / 348 | 13.1 / 17.8 | 192 / 303 |
+| 5 Rich | 15.1 / 17.0 | 571 730 / 679 193 | 218 / 357 | 9.4 / 12.9 | 197 / 303 |
+| 4 Full | 15.0 / 17.3 | 398 410 / 505 871 | 235 / 368 | 11.6 / 13.1 | 189 / 329 |
+| 3 High | 8.7 / 10.2 | 314 930 / 422 395 | 226 / 378 | 6.7 / 10.0 | 209 / 328 |
+| 2 Medium | 5.2 / 6.3 | 331 136 / 425 520 | 247 / 394 | 6.2 / 8.8 | 225 / 352 |
+| 1 Low | 3.7 / 4.9 | 304 534 / 383 853 | 268 / 431 | 4.4 / 6.6 | 218 / 355 |
+| 0 Lowest | 2.6 / 3.6 | 302 350 / 353 545 | 257 / 440 | 3.7 / 5.4 | 239 / 371 |
+
+The probe steps down the levels in one page, so the heap adds up level by level; the held view's tiles add about 110 to 150 MB of heap and 20 more tiles. The worst frame at Medium to Lowest after (26 to 105 ms) is the probe's own step: each level sets another `viewM`, and the tiles are built again in the frames it measures. In the game the level holds through the scene.
+
+Each stop with a held shot has a `raise` cap in its data (tools/world/route.json, then the folder's manifest), so the held shot at Ultra stayed under LEG_BUDGET (450 000) with a margin before `viewM` (the budget is now 530 000, above). The cap takes the lower of the level's raise and its own. Measured with `world-shot` at Ultra (2026-11-26):
 
 | Stop | Cap: land, scenery share | Held shot |
 |---|---|---|
