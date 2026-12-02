@@ -165,11 +165,19 @@ export function buildCorridorGraph({ edges, stages, corridorM = CORRIDOR_M }) {
 // hairpin at s 2 988 is a `3m Strasse` marked `Unterfuehrung` between two paths (side edge 718), kept alone, and its
 // inner portal's beam lay in the grass inside the hairpin. A tube whose road goes on past the corridor, or whose line
 // simply ends in the source (the Gotthard road tunnel's portals, whose motorway the map does not join to it), stays
+// A short dead-end spur off the ride (one end on a ride node, the other on a node no other edge meets, under SPUR_M) is
+// dropped first: a few metres of asphalt to a bank or a shore that a rider can only fall off (js/world/data.js dropSpurs
+// drops the same edges from a folder imported before this rule).
+export const SPUR_M = 12;
 export function looseKept(ride, side, nodeCount, paths = new Set()) {
   const bridge = e => /br(ue|ü)cke/i.test(e.structure ?? '');
   const tube = e => (structureFlags(e.structure) & (FLAG.tunnel | FLAG.gallery)) !== 0;
   const lead = new Set(paths);
-  let kept = side.slice();
+  const onRide = new Set(ride.flatMap(e => [e.a, e.b]));
+  const all = new Uint16Array(nodeCount);
+  for (const e of [...ride, ...side]) { all[e.a]++; all[e.b]++; }
+  const spur = e => e.length < SPUR_M && ((onRide.has(e.a) && all[e.b] === 1) || (onRide.has(e.b) && all[e.a] === 1));
+  let kept = side.filter(e => !spur(e));
   for (let changed = true; changed;) {
     changed = false;
     const deg = new Uint16Array(nodeCount);

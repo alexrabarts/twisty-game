@@ -46,4 +46,10 @@ describe('looseKept', () => {
         const side = [e(40, 41, 'Unterfuehrung'), e(2, 42), e(42, 43, 'Galerie')];
         expect(looseKept(ride, side, 44)).toEqual(side);
     });
+
+    test('a short dead-end spur off the ride goes; a longer one, one that leads on and one off a side road stay', () => {
+        const at = (a, b, length) => ({ ...e(a, b), length });
+        const side = [at(1, 60, 6.8), at(2, 61, 12), at(0, 62, 5), at(62, 63, 40), at(62, 64, 3)];
+        expect(looseKept(ride, side, 70)).toEqual([at(2, 61, 12), at(0, 62, 5), at(62, 63, 40), at(62, 64, 3)]);
+    });
 });

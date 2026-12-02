@@ -397,7 +397,7 @@ class RoadSigns {
         if (!near.length) return true;
         const lo = Math.min(...near), hi = Math.max(...near), missing = new Set();
         for (const edge of data.edges) {
-            if (edge.onRide) continue;
+            if (edge.onRide || edge.spur) continue;
             const c0 = data.chunkOf(edge.first), c1 = data.chunkOf(edge.first + edge.count - 1);
             if (c1 < lo || c0 > hi || !near.some(k => k >= c0 && k <= c1)) continue;
             for (let k = c0; k <= c1; k++) if (!data.chunks.has(k)) missing.add(k);

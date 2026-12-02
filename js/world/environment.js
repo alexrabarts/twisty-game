@@ -3112,7 +3112,7 @@ class WorldEnvironment {
         if (!this.data.chunks || !this.data.chunks.has(k)) return null;
         const out = [];
         for (const edge of this.data.edges) {
-            if (edge.onRide || this.data.chunkOf(edge.first) !== k) continue;
+            if (edge.onRide || edge.spur || this.data.chunkOf(edge.first) !== k) continue;
             const samples = this.graph.samples(edge.id);
             if (!samples) return null;
             const n = samples.x.length, step = WorldEnvironment.SIDE_PIECE_N;
@@ -3164,7 +3164,7 @@ class WorldEnvironment {
     sideMouths(edge, rows, atStart = true, atEnd = true) {
         if (!this.nodeEdges) {
             this.nodeEdges = new Map();
-            for (const e of this.data.edges) for (const n of [e.a, e.b]) (this.nodeEdges.get(n) || this.nodeEdges.set(n, []).get(n)).push(e);
+            for (const e of this.data.edges) if (!e.spur) for (const n of [e.a, e.b]) (this.nodeEdges.get(n) || this.nodeEdges.set(n, []).get(n)).push(e);
         }
         const out = rows.slice();
         const ends = [];
@@ -3424,7 +3424,7 @@ class WorldEnvironment {
         const plans = [];
         for (const edge of this.data.edges) {
             yield;
-            if (edge.onRide || this.data.chunkOf(edge.first) !== k) continue;
+            if (edge.onRide || edge.spur || this.data.chunkOf(edge.first) !== k) continue;
             const samples = this.graph.samples(edge.id);
             if (!samples) continue;
             let plain = WorldEnvironment.unwrap(Array.from(samples.x, (_, i) => ({ x: samples.x[i], y: samples.y[i], z: samples.z[i], heading: samples.heading[i], width: samples.width[i], bits: samples.flags[i] | (this.town ? this.town.laneBits(samples.x[i], samples.z[i], edge.cls) : 0), cls: edge.cls, i })));

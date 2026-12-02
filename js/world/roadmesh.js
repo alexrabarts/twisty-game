@@ -3534,7 +3534,7 @@ class Carriageways {
         if (!fresh) return;
         const cell = Carriageways.HASH_M;
         for (const edge of data.edges) {
-            if (edge.onRide || this.indexed.has(edge.id)) continue;
+            if (edge.onRide || edge.spur || this.indexed.has(edge.id)) continue;
             const e = data.edgeSamples(edge.id);
             if (!e) continue;
             this.indexed.add(edge.id);
@@ -3559,7 +3559,7 @@ class Carriageways {
         const degree = data.nodes && data.nodes.degree;
         if (!this.byNode) {
             this.byNode = new Map();
-            for (const e of data.edges || []) for (const n of [e.a, e.b]) (this.byNode.get(n) || this.byNode.set(n, []).get(n)).push(e);
+            for (const e of data.edges || []) if (!e.spur) for (const n of [e.a, e.b]) (this.byNode.get(n) || this.byNode.set(n, []).get(n)).push(e);
         }
         const edge = data.edges && data.edges[edgeId];
         if (edge && degree) {

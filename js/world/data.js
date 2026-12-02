@@ -22,6 +22,8 @@ class WorldData {
     static get SAMPLE_BYTES() { return 16; }
     static get NODE_BYTES() { return 16; }
     static get EDGE_BYTES() { return 24; }
+    // A side edge shorter than this from a ride node to a dead end is not a road (dropSpurs)
+    static get SPUR_M() { return 12; }
     static get BUILDING_BYTES() { return 16; }
     static get FORMAT() { return 1; }
     static get SHIPPED_BASE() { return 'world/'; }
@@ -103,6 +105,7 @@ class WorldData {
         this.junctions = junctions;
         this.decodeNodes(nodes);
         this.decodeEdges(edges);
+        this.dropSpurs();
         // The side roads that are not plain asphalt (js/world/surfaces.js): their samples carry the class's flag
         this.surfaces = typeof WorldSurfaces !== 'undefined' ? new WorldSurfaces(this) : null;
         // What the files hold, which every stage's view is made from (useStage)
@@ -238,6 +241,31 @@ class WorldData {
                 length: view.getUint32(o + 12, true) / 1000, first: view.getUint32(o + 16, true), count: view.getUint16(o + 20, true),
                 cls: classes[view.getUint8(o + 22)], onRide: (view.getUint8(o + 23) & 1) === 1
             });
+        }
+    }
+
+    // A short dead-end spur off the ride (not a ride edge, one end on a ride node, the other on a node with no other
+    // edge, under SPUR_M) is the stub of a track or a yard the map cut short: a few metres of asphalt that end at a bank
+    // or a shore, which a rider who turns into it can only fall off (world-side-roads: Räterichsboden's crest road
+    // bank, j210). It is marked `spur`: no junction lists it, nothing draws or indexes it, and its nodes no longer
+    // count it in their degree
+    dropSpurs() {
+        const rideNodes = new Set();
+        for (const e of this.edges) if (e.onRide) { rideNodes.add(e.a); rideNodes.add(e.b); }
+        const spurs = new Set();
+        for (const e of this.edges) {
+            if (e.onRide || e.length >= WorldData.SPUR_M) continue;
+            const end = rideNodes.has(e.a) && this.nodes.degree[e.b] === 1 ? e.b : rideNodes.has(e.b) && this.nodes.degree[e.a] === 1 ? e.a : null;
+            if (end === null) continue;
+            e.spur = true;
+            spurs.add(e.id);
+            this.nodes.degree[end] = 0;
+            this.nodes.degree[end === e.a ? e.b : e.a] -= 1;
+        }
+        if (!spurs.size) return;
+        for (const j of this.junctions) {
+            j.incident = j.incident.filter(i => !spurs.has(i.edgeId));
+            for (const pass of j.passes || []) if (pass.barriers) pass.barriers = pass.barriers.filter(b => !spurs.has(b.edgeId));
         }
     }
 

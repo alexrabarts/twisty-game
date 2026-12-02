@@ -55,7 +55,7 @@ class RoadClearance {
         this.chunksSeen = data.chunks.size;
         const verge = RoadClearance.verge();
         for (const edge of data.edges) {
-            if (edge.onRide || this.indexed.has(edge.id)) continue;
+            if (edge.onRide || edge.spur || this.indexed.has(edge.id)) continue;
             let resident = true;
             for (let k = data.chunkOf(edge.first); k <= data.chunkOf(edge.first + edge.count - 1); k++) if (!data.chunks.has(k)) { resident = false; break; }
             if (!resident) continue;
