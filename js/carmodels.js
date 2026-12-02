@@ -39,7 +39,7 @@ const CarModels = (() => {
   };
   // Paints that suit the sports car and the camper (an off-white: a brighter white clips in the sun); the traffic
   // picks a car's colour
-  const PAINTS = { sports: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee], camper: [0xecece8] };
+  const PAINTS = { sports: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee], camper: [0xecece8, 0xe8e4da] };
   // A file with its own far level (`body_far`, `wheel_far`) draws it beyond this distance from the camera (m)
   const FAR_M = 45;
   // The colours of Traffic.getRandomCarColor that are a van; the rest are
