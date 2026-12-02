@@ -617,3 +617,28 @@ After a crash's fall the bike is put down lying on the side it fell to, and the 
 - **The bike.** It rolls from lying (`layM` 0.3 m over its upright origin, on its tyres' edges and bar end) to the lean a stopped bike stands at on its foot, about its line on the ground. Under `standRoll` it rises nothing (`Vehicle.pickupRise`), so a ghost reads the ground from its drawn pose.
 - **Held.** Until he is on it the bike takes no input and stands with its brake on (`Vehicle.update`); then it rides off from rest. A crash during it ends it (`worldCrash`).
 - Proofs: `tests/unit/world-pickup.test.js` (the timeline, no jump in a 240th of a second, the bike held, the rider on the ground, the hand on the grip, the riding pose at the end, the ghost within 6 cm of the player through it); pictures: `node tools/terrain-check.mjs world-look --world tremola --gpu --script tools/pickup-look.js --out <dir>`.
+
+## The rider's posture
+
+The owner (2026-12-02): "make the rider lean forward when accelerating, tuck in at higher speeds and lean back/upright when braking". Drawn only: the physics reads none of it (`tests/unit/rider-posture.test.js` rides the same to the last bit with it held at none).
+
+- **Three shares** (`Vehicle.POSTURE`), each 0 to 1, each eased by a critically damped spring (`hz`: pull 1.4, tuck 0.7, brace 1.2; the brakes slammed on from a full tuck raise the spine at most 2.4 rad/s), so nothing snaps:
+  - `pull`: the felt acceleration from 1 to 6 m/s^2.
+  - `tuck`: the speed from 25 m/s (90 km/h) to 41.7 m/s (150 km/h), smoothstep.
+  - `brace`: the felt deceleration from 2.5 m/s^2 (past the engine's braking at road speed) to 10 m/s^2.
+- **The felt acceleration** (`Vehicle.feltAccel`) is the bike's own change of speed plus the slope's pull, `g sin(climb)`, the climb read from the drawn group's pitch (at most 0.2 rad). A bike that holds its speed uphill is on the throttle; one that coasts downhill at a steady speed is braking. A coast at 160 km/h slows the bike by about 6.5 m/s^2 (the air and the engine), so the rider braces a little then: the drag is real.
+- **The pose** (`Vehicle.postureOf`, `Vehicle.postureRider`). The upper body turns about the hips (the thighs' roots), so the hips stay on the seat. The pitch is `tuck x row.tuck + pull x row.pull x (1 - tuck) - brace x row.brace`; a brace takes the place of the tuck and the pull, and a full tuck with the throttle open is the tuck (deeper put the superbike's spine through its tank). The head turns back up by `row.head` of the pitch, to keep its eyes on the road. A body pitched forward takes its elbows out by `elbowsOut` (1.5) for each radian: a lowered shoulder otherwise hung its elbow into the superbike's tank, and elbows brought in for the tuck did the same and read as flapping from behind. The hands stay on the grips and the feet on the pegs (`Vehicle.holdRider` holds them where the rider without the posture holds them), and the elbows and the knees keep the way they bend in the bike's axes. The roll and the move across the seat in a bend (`Vehicle.riderLean`) are kept on top.
+- **Limits.** A brace takes the spine no further back than upright (`backMost` 0): further back read as sitting back, not bracing. No share takes a shoulder further from its grip than `reachMost` (0.97) of the arm, or nearer than `reachLeast` (0.5), or past where it sits without the posture if that is already beyond: the pitch is cut back until it holds, by one bound at every share, so the cut has no step. A bike whose rider sits with near-straight arms (the procedural sport bike) thus rises little under the brakes: the arms straighten and the body cannot go further back without the hips moving.
+- **The rows by riding position** (`Vehicle.postureRow`: a race crouch by the pose's style, else by the bike's kind, else the style):
+
+| Row | Bikes | Pull | Tuck | Brace | Head |
+| --- | --- | --- | --- | --- | --- |
+| race | the superbikes, the pocket racer, the procedural sport bike | 0.26 | 0.45 | 0.3 | 0.5 |
+| road | the naked bikes, the retros | 0.3 | 0.16 | 0.22 | 0.5 |
+| adv | the adventure bikes, the sports tourer | 0.28 | 0.1 | 0.2 | 0.5 |
+| commuter | the scooter | 0.12 | 0.02 | 0.12 | 0.5 |
+| mx | the dirt bike | 0.22 | 0.02 | 0.2 | 0.5 |
+
+- **What it does not do.** The hips do not slide along the seat and the knees do not come in: every detailed bike's knees already meet its tank as built, and in the test a hip moved up to 5 cm along the seat put a thigh or a shin through a side panel or the seat on 9 of the 18 bikes, and the knees brought in by 0.3 on 4.
+- **Where it runs.** The player: `Vehicle.drawPosture`, once a physics step (`integrate` marks it due), from the step's change of speed and the group's pitch; at rest in a crash, the fall and the pick-up, and after a reset; less as the rider stands on the pegs (`riderStandFactor`). The crew: `AIMotorcycle.drawPosture`, once a step from its own speed and its climb since the last step; a bike put somewhere outside a step, or whose speed was set (faster than `accelMost` m/s^2), is neither a pull nor a brace. A ghost: `GhostRider.drawPosture` from the trace alone (`GhostRider.motionAt`: the speed over the 200 ms before and the 200 ms after, and the pitch), on the race clock's steps. The trace keeps no new channel, so every trace, the oldest too, shows it; the ghost's shares stay within 0.2 of the player's (0.05 for the tuck) on a recorded ride.
+- Proofs: `tests/unit/rider-posture.test.js`. Pictures: `node tools/terrain-check.mjs world-look --world tremola --gpu --script tools/posture-look.js --out <dir>`.

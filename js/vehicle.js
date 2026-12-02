@@ -2432,6 +2432,9 @@ class Vehicle {
         // (and the throttle, which a bike with its rider far back steers less under: Vehicle.rearLoadOf)
         this.currentThrottleInput = throttleInput;
         this.currentDeltaTime = deltaTime;
+        // The speed the step starts from: the rider's posture reads its change (drawPosture)
+        this.postureSpeed = this.speed;
+        this.postureDue = true;
         // The way the bike rode into this tick: a crash replaces the speed and the velocity (a bounce off a wall),
         // and the rider leaves the bike with what it had (Vehicle.beginRiderFall)
         if (!this.crashed) {
@@ -4079,6 +4082,7 @@ class Vehicle {
             this.brakeLight.material.emissiveIntensity = Vehicle.TAIL_LIGHT_INTENSITY;
         }
         this.previousSpeed = this.speed;
+        this.drawPosture();
         this.updateFooting();
         this.holdRider();
 
@@ -4171,6 +4175,30 @@ class Vehicle {
         const share = bodyLean === undefined ? body.usual : bodyLean;
         // A positive roll leans the bike to its right, which is -x
         return { roll: lean * body.roll * share, shift: -body.shift * share * Math.max(-1, Math.min(1, lean / body.full)) };
+    }
+
+    // The rider's posture (Vehicle.POSTURE): leaning forward under the throttle, tucked at speed, braced upright under
+    // the brakes, from this step's change of speed and the bike's pitch. The shares move on the physics' own time, once
+    // a step however often the bike is drawn. None in a crash or the pick-up, less as the rider stands on the pegs
+    drawPosture() {
+        if (!this.rider || !this.riderBasePos) return;
+        const state = this.posture || (this.posture = Vehicle.postureState());
+        if (this.crashed || this.pickup || (this.riderFall && this.riderFall.on)) {
+            Vehicle.restPosture(state);
+            this.postureDue = false;
+            const scratch = this.postureScratch;
+            if (scratch && scratch.head) scratch.head.rotation.x = scratch.headX;
+            this.riderPlain = null;
+            this.posturePitch = 0;
+            return;
+        }
+        if (this.postureDue) {
+            this.postureDue = false;
+            const dt = this.currentDeltaTime || 1 / 60;
+            const felt = Vehicle.feltAccel(this.speed - (Number.isFinite(this.postureSpeed) ? this.postureSpeed : this.speed), dt, this.group.rotation.x);
+            Vehicle.stepPosture(state, Vehicle.postureTarget(this.speed, felt, this.postureGoal || (this.postureGoal = {})), dt);
+        }
+        Vehicle.postureRider(this, state, this.rider.rotation.x, this.rider.position.y, this.rider.position.z, 1 - (this.riderStandFactor || 0));
     }
 
     // The rider drawn leaned into the turn, by `share` of what this rider does (less in the air, none in a crash)
@@ -4666,7 +4694,7 @@ class Vehicle {
             this.drawRiderFall();
             return;
         }
-        const leaned = rider.rotation.z !== 0 || rider.position.x !== (this.riderBasePos ? this.riderBasePos.x : 0);
+        const leaned = rider.rotation.z !== 0 || rider.position.x !== (this.riderBasePos ? this.riderBasePos.x : 0) || !!this.riderPlain;
         const turned = rig.turn.w !== 1;
         if (!leaned && !turned && !rig.held) return;
         rig.held = leaned || turned;
@@ -4674,23 +4702,29 @@ class Vehicle {
             plain: new THREE.Matrix4(), inverse: new THREE.Matrix4(), q: new THREE.Quaternion(), into: new THREE.Quaternion(),
             end: new THREE.Quaternion(), euler: new THREE.Euler(), at: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), to: new THREE.Vector3()
         });
-        hold.q.setFromEuler(hold.euler.set(rider.rotation.x, 0, 0));
-        hold.at.set(this.riderBasePos ? this.riderBasePos.x : 0, rider.position.y, rider.position.z);
+        // (a rider in a posture holds the grips and the pegs where the rider without it would: Vehicle.postureRider)
+        const plain = this.riderPlain;
+        hold.q.setFromEuler(hold.euler.set(plain ? plain.x : rider.rotation.x, 0, 0));
+        hold.at.set(this.riderBasePos ? this.riderBasePos.x : 0, plain ? plain.y : rider.position.y, plain ? plain.z : rider.position.z);
         hold.plain.compose(hold.at, hold.q, hold.one);
         rider.updateMatrix();
         hold.inverse.copy(rider.matrix).invert();
         hold.into.copy(rider.quaternion).invert();
+        // (in a posture the elbows and the knees keep the way they bend in the bike's axes, the body's roll in a bend
+        // still in it: the turn from the rider without the posture to the rider with it. Turned with the body, a
+        // pitched rider's elbows went down into the tank)
+        if (plain) hold.knee = (hold.knee || new THREE.Quaternion()).setFromEuler(hold.euler.set(plain.x, 0, rider.rotation.z)).premultiply(hold.into);
         for (const side of [-1, 1]) {
             const arm = arms && arms[side];
             if (arm) {
                 hold.to.copy(arm.end).applyMatrix4(hold.plain).sub(rig.point).applyQuaternion(rig.turn).add(rig.point).applyMatrix4(hold.inverse);
-                arm.place(hold.to.clone(), hold.end.copy(hold.into).multiply(rig.turn).multiply(hold.q));
+                arm.place(hold.to.clone(), hold.end.copy(hold.into).multiply(rig.turn).multiply(hold.q), plain ? plain.elbows : 0, plain ? hold.knee : null);
             }
             // The left foot at a stop is on the ground (updateFooting)
             const leg = legs && legs[side];
             if (leg && !(this.footPlaced && side === Vehicle.LEFT)) {
                 hold.to.copy(leg.end).applyMatrix4(hold.plain).applyMatrix4(hold.inverse);
-                leg.place(hold.to.clone(), hold.end.copy(hold.into).multiply(hold.q));
+                leg.place(hold.to.clone(), hold.end.copy(hold.into).multiply(hold.q), 0, plain ? hold.knee : null);
             }
         }
     }
@@ -4952,6 +4986,9 @@ class Vehicle {
         this.slideAngle = 0;
         this.footDown = false;
         this.footT = 0; // The stop pose snaps off: a reset rides away
+        // (and the posture: the rider sits as built)
+        if (this.posture) Vehicle.restPosture(this.posture);
+        this.postureDue = false;
         this.tipTimerS = 0;
         // A reset stands the bike still: the rider's reach arms again once it moves off (footReach)
         this.footArmed = false;
@@ -6507,6 +6544,194 @@ Vehicle.AXLE = new THREE.Vector3(1, 0, 0);
 // for each rad of the bike's lean, and `shift` m across the seat at a lean of `full` rad and over. `usual` is the
 // bodyLean of a rider who names none (0.57 x 0.35 is the 0.2 every rider had)
 Vehicle.BODY = Object.freeze({ roll: 0.35, shift: 0.16, full: 0.87, usual: 0.57 });
+// The rider's posture from the bike's own state (.agent/system/handling.md, "The rider's posture"). Drawn only. Three
+// shares, each 0 to 1 and each eased by a critically damped spring of `hz` (no step): `pull`, the bike's felt
+// acceleration (m/s^2: its own change of speed and the slope's pull, Vehicle.feltAccel) from `pullFrom` to `pullFull`;
+// `tuck`, the speed (m/s) from `tuckFrom` (90 km/h) to `tuckFull` (150 km/h), smoothstep; `brace`, the felt
+// deceleration from `braceFrom` (past the engine's own braking at road speed) to `braceFull`. A bike takes a row of
+// STYLES by its riding position (Vehicle.postureRow): `pull`, `tuck` and `brace` are radians of the upper body's pitch
+// about the hips at a whole share (forward, forward, back); `head` the share of the pitch the head turns back up to
+// keep its eyes on the road. A body pitched forward takes its elbows out by `elbowsOut` for each radian (a shoulder
+// lowered over the tank hangs its elbow down into it otherwise; the tuck's elbows in did too). The hips stay where
+// they sit and the knees where they are built: every detailed bike's knees already meet its tank, and a hip moved
+// along the seat or a knee brought in put a thigh or a shin through the bodywork (tests/unit/rider-posture.test.js). A
+// brace never takes the spine more than `backMost` rad behind upright, and no share takes a shoulder further from its
+// grip than `reachMost` of the arm or nearer than `reachLeast` (or past where it sits without the posture, if that is
+// already beyond): the pitch is cut back until it holds
+Vehicle.POSTURE = Object.freeze({
+    pullFrom: 1, pullFull: 6, tuckFrom: 25, tuckFull: 41.7, braceFrom: 2.5, braceFull: 10,
+    hz: Object.freeze({ pull: 1.4, tuck: 0.7, brace: 1.2 }),
+    climbMost: 0.2, accelMost: 20, stepMost: 1 / 30,
+    backMost: 0, reachMost: 0.97, reachLeast: 0.5, elbowsOut: 1.5,
+    STYLES: Object.freeze({
+        race: Object.freeze({ pull: 0.26, tuck: 0.45, brace: 0.3, head: 0.5 }),
+        road: Object.freeze({ pull: 0.3, tuck: 0.16, brace: 0.22, head: 0.5 }),
+        adv: Object.freeze({ pull: 0.28, tuck: 0.1, brace: 0.2, head: 0.5 }),
+        commuter: Object.freeze({ pull: 0.12, tuck: 0.02, brace: 0.12, head: 0.5 }),
+        mx: Object.freeze({ pull: 0.22, tuck: 0.02, brace: 0.2, head: 0.5 })
+    })
+});
+// The felt acceleration (m/s^2) of a bike whose speed changed by `dv` over `dt` s while it was pitched `pitch` rad (the
+// drawn group's rotation.x, which a ghost's trace keeps: under 0 climbs): its own change of speed and the slope's pull
+// along it, so a bike that coasts downhill at a steady speed feels its brakes, and one that holds its speed uphill its
+// throttle
+Vehicle.feltAccel = (dv, dt, pitch = 0) => {
+    const rule = Vehicle.POSTURE;
+    if (!(dt > 0)) return 0;
+    const climb = Math.max(-rule.climbMost, Math.min(rule.climbMost, -(pitch || 0)));
+    return Math.max(-rule.accelMost, Math.min(rule.accelMost, dv / dt + 9.81 * Math.sin(climb)));
+};
+// A posture state: the three shares and their rates
+Vehicle.postureState = () => ({ pull: 0, tuck: 0, brace: 0, pullRate: 0, tuckRate: 0, braceRate: 0 });
+// The shares' targets at `speed` m/s and a felt acceleration `felt`, into `out`
+Vehicle.postureTarget = (speed, felt, out = {}) => {
+    const rule = Vehicle.POSTURE;
+    const share = (x, from, full) => Math.max(0, Math.min(1, (x - from) / (full - from)));
+    const t = share(speed, rule.tuckFrom, rule.tuckFull);
+    out.pull = share(felt, rule.pullFrom, rule.pullFull);
+    out.tuck = t * t * (3 - 2 * t);
+    out.brace = share(-felt, rule.braceFrom, rule.braceFull);
+    return out;
+};
+// The shares `dt` s on toward `target`, each by its spring (in steps of at most stepMost s, so a long frame is stable)
+Vehicle.stepPosture = (state, target, dt) => {
+    const rule = Vehicle.POSTURE;
+    let left = Math.max(0, Math.min(dt, 0.5));
+    while (left > 1e-9) {
+        const h = Math.min(rule.stepMost, left);
+        left -= h;
+        for (const key of Vehicle.POSTURE_KEYS) {
+            const w = 2 * Math.PI * rule.hz[key], rate = `${key}Rate`;
+            state[rate] += (w * w * (target[key] - state[key]) - 2 * w * state[rate]) * h;
+            state[key] += state[rate] * h;
+        }
+    }
+    return state;
+};
+Vehicle.POSTURE_KEYS = Object.freeze(['pull', 'tuck', 'brace']);
+// A posture state at rest (a reset, a crash, the pick-up)
+Vehicle.restPosture = (state) => {
+    for (const key of Vehicle.POSTURE_KEYS) state[key] = state[`${key}Rate`] = 0;
+    return state;
+};
+// The row of Vehicle.POSTURE.STYLES a rider on bike `id` (a detailed bike or a kind) in riding style `style` takes: a
+// race crouch by its style, else by the bike's kind (a dirt bike's or a scooter's rider sits up whatever the pose's
+// style says, an adventure bike's tall), and the road row for a naked bike, a retro or any other
+Vehicle.postureRow = (id, style) => {
+    const rows = Vehicle.POSTURE.STYLES;
+    if (style === 'race') return rows.race;
+    const kind = id ? Vehicle.kindOf(id) : null;
+    return rows[{ dirt: 'mx', scooter: 'commuter', adventure: 'adv' }[kind]] || rows[style] || rows.road;
+};
+// The upper body's pose from the shares, for a rider whose spine leans `spine` rad forward of upright, into `out`:
+// `pitch` rad about the hips (forward). A brace takes the place of the tuck and the pull, and the pull adds to a tuck by
+// what the tuck leaves of it (a full tuck with the throttle open is the tuck: deeper put the superbike's chest through
+// its tank)
+Vehicle.postureOf = (state, row, spine, out = {}) => {
+    const rule = Vehicle.POSTURE;
+    const clamp = x => Math.max(0, Math.min(1, x));
+    const brace = clamp(state.brace), tuck = clamp(state.tuck) * (1 - brace), pull = clamp(state.pull) * (1 - brace);
+    const back = Math.min(row.brace, Math.max(0, spine + rule.backMost));
+    out.pitch = row.tuck * tuck + row.pull * pull * (1 - tuck) - back * brace;
+    return out;
+};
+// The rider of `owner` (the player's Vehicle, a rider of the crew, a ghost's bike) drawn in the posture of `state`, by
+// `share` of it (less as the rider stands on the pegs). `plainX`, `plainY` and `plainZ` are the rider's pitch and place
+// on the seat this frame without it (the stand-up over a jump is in them); the roll and the move across the seat in a
+// bend (leanRider) are kept. The upper body turns about the hips, so they stay on the seat; the head turns back up by
+// the row's `head`. Sets `owner.riderPlain` (what Vehicle.holdRider keeps the hands and feet to) while a posture is
+// drawn, else null, and the rider is left as it was
+Vehicle.postureRider = (owner, state, plainX, plainY, plainZ, share = 1) => {
+    const rider = owner.rider;
+    if (!rider) return;
+    const spec = owner.riderSpec || {};
+    const scratch = owner.postureScratch || (owner.postureScratch = {
+        pose: {}, hip: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), q: new THREE.Quaternion(),
+        euler: new THREE.Euler(), plain: new THREE.Matrix4(), one: new THREE.Vector3(1, 1, 1), at: new THREE.Vector3(),
+        grip: new THREE.Vector3(), head: null, headOf: null, row: null
+    });
+    // (the head of the rider drawn now, and its bike's row: a model that arrives mid-ride is a new rider)
+    if (scratch.headOf !== rider) {
+        scratch.headOf = rider;
+        scratch.head = rider.getObjectByName('head') || null;
+        if (scratch.head) scratch.headX = scratch.head.rotation.x;
+        scratch.row = Vehicle.postureRow(owner.model, spec.style);
+    }
+    const row = scratch.row;
+    const pose = Vehicle.postureOf(state, row, (spec.torsoLean || 0) + plainX, scratch.pose);
+    const k = Math.max(0, Math.min(1, share));
+    let pitch = pose.pitch * k;
+    if (Math.abs(pitch) < 1e-6) {
+        if (owner.riderPlain) {
+            rider.rotation.x = plainX;
+            rider.position.y = plainY;
+            rider.position.z = plainZ;
+            if (scratch.head) scratch.head.rotation.x = scratch.headX;
+        }
+        owner.riderPlain = null;
+        owner.posturePitch = 0;
+        return;
+    }
+    // The hips: between the thighs' roots, else 0.17 m down the spine from the torso's centre
+    const legs = owner.legs, hip = scratch.hip;
+    if (legs && legs[-1] && legs[1]) hip.copy(legs[-1].root).add(legs[1].root).multiplyScalar(0.5);
+    else hip.set(0, -Math.cos(spec.torsoLean || 0), -Math.sin(spec.torsoLean || 0)).multiplyScalar(0.17);
+    const roll = rider.rotation.z, x = rider.position.x;
+    const place = (p) => {
+        rider.rotation.x = plainX + p;
+        scratch.a.copy(hip).applyEuler(scratch.euler.set(plainX, 0, roll));
+        scratch.b.copy(hip).applyEuler(scratch.euler.set(plainX + p, 0, roll));
+        rider.position.set(x + scratch.a.x - scratch.b.x, plainY + scratch.a.y - scratch.b.y, plainZ + scratch.a.z - scratch.b.z);
+    };
+    // Each shoulder within reach of its grip (the grip where the rider in line with the bike holds it), or no further
+    // out of it than it sits without the posture: the bound is the same at every share, so the pitch has no step
+    const arms = owner.arms, rule = Vehicle.POSTURE, bounds = scratch.bounds || (scratch.bounds = { [-1]: [0, 0], 1: [0, 0] });
+    const shoulder = (side) => {
+        const arm = arms[side];
+        rider.updateMatrix();
+        return scratch.grip.copy(arm.end).applyMatrix4(scratch.plain).distanceTo(scratch.a.copy(arm.root).applyMatrix4(rider.matrix));
+    };
+    if (arms) {
+        scratch.q.setFromEuler(scratch.euler.set(plainX, 0, 0));
+        scratch.at.set(owner.riderBasePos ? owner.riderBasePos.x : 0, plainY, plainZ);
+        scratch.plain.compose(scratch.at, scratch.q, scratch.one);
+        place(0);
+        for (const side of [-1, 1]) {
+            if (!arms[side]) continue;
+            const d = shoulder(side), reach = arms[side].reach;
+            bounds[side][0] = Math.min(rule.reachLeast * reach, d);
+            bounds[side][1] = Math.max(rule.reachMost * reach, d);
+        }
+    }
+    const reaches = () => {
+        if (!arms) return true;
+        for (const side of [-1, 1]) {
+            if (!arms[side]) continue;
+            const d = shoulder(side);
+            if (d > bounds[side][1] + 1e-9 || d < bounds[side][0] - 1e-9) return false;
+        }
+        return true;
+    };
+    place(pitch);
+    if (!reaches()) {
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 10; i++) {
+            const mid = (lo + hi) / 2;
+            place(pitch * mid);
+            if (reaches()) lo = mid;
+            else hi = mid;
+        }
+        pitch *= lo;
+        place(pitch);
+    }
+    if (scratch.head) scratch.head.rotation.x = scratch.headX - row.head * pitch;
+    owner.riderPlain = owner.riderPlain || {};
+    owner.riderPlain.x = plainX;
+    owner.riderPlain.y = plainY;
+    owner.riderPlain.z = plainZ;
+    owner.riderPlain.elbows = -Vehicle.POSTURE.elbowsOut * Math.max(0, pitch);
+    owner.posturePitch = pitch;
+};
 // The stop pose (Vehicle.updateFooting): under STOP_SPEED (m/s) the bike leans FOOT_LEAN (radians) to its left and the
 // left foot goes down, FOOT_OUT (m) out from the bike's centre plane and FOOT_AHEAD (m) ahead of the peg, over FOOT_S
 // A wall with no line of its own (a rock face of the land): the face is looked for back toward the road in steps of
@@ -6642,7 +6867,7 @@ Vehicle.rigLimb = ({ rider, root, mid, end, pieces, carried }) => {
     }
     const turn = new THREE.Quaternion();
     const now = { root: rest.root };
-    const bent = new THREE.Vector3(), span = new THREE.Vector3(), unit = new THREE.Vector3();
+    const bent = new THREE.Vector3(), span = new THREE.Vector3(), unit = new THREE.Vector3(), inner = new THREE.Vector3();
     return {
         root: rest.root, end: rest.end, drop, reach: a + b,
         // What the end carries (the glove; the boot and its sole)
@@ -6665,10 +6890,19 @@ Vehicle.rigLimb = ({ rider, root, mid, end, pieces, carried }) => {
             }
         },
         // The end to `to`, what it carries turned by `endTurn` about it (the rest pose for the rest end and no turn).
-        // Nothing is allocated: a fall places every limb each frame
-        place(to, endTurn) {
+        // `inward` takes that share of the middle joint's lean away from the rider's centre plane off it (under 0 adds
+        // to it: the elbows of a rider pitched forward, Vehicle.postureRider), after `hint` (a quaternion, or none) has turned the way it
+        // bends (a knee that keeps its way in the bike's axes while the body pitches over it). Nothing is allocated: a
+        // fall places every limb each frame
+        place(to, endTurn, inward = 0, hint = null) {
             now.end = to;
-            now.mid = Vehicle.joint(rest.root, to, a, b, toward, bent);
+            let way = toward;
+            if (inward !== 0 || hint) {
+                way = inner.copy(toward);
+                if (hint) way.applyQuaternion(hint);
+                if (inward !== 0) way.setX(way.x * (1 - inward));
+            }
+            now.mid = Vehicle.joint(rest.root, to, a, b, way, bent);
             for (const piece of held) {
                 const along = span.copy(now[piece.to]).sub(now[piece.from]);
                 turn.setFromUnitVectors(piece.unit, unit.copy(along).normalize());

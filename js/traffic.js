@@ -3653,7 +3653,29 @@ class AIMotorcycle {
         const lean = Vehicle.riderLean(this.leanAngle, this.character.bodyLean);
         this.rider.rotation.z = lean.roll;
         this.rider.position.x = this.riderBasePos.x + lean.shift;
+        this.drawPosture();
         Vehicle.prototype.holdRider.call(this);
+    }
+
+    // The modelled rider's posture from its own speed and its change (Vehicle.POSTURE), as the player's: leaning
+    // forward as it gathers speed, tucked at speed by its bike's riding style, braced upright as it slows. The slope's
+    // pull is read from its own climb since the last step (a crew bike is drawn level along the road)
+    drawPosture() {
+        if (typeof Vehicle.postureRider !== 'function') return;
+        const state = this.posture || (this.posture = Vehicle.postureState());
+        const at = this.bikeGroup.position, speed = this.currentSpeed || 0, dt = this.currentDeltaTime || 0;
+        const last = this.postureLast || (this.postureLast = { x: at.x, y: at.y, z: at.z, speed, on: false });
+        // (a bike put somewhere outside a step, or whose speed was set rather than ridden, is not a pull or a brake)
+        const due = this.postureDue && dt > 0 && last.on && Math.abs(speed - last.speed) <= Vehicle.POSTURE.accelMost * dt;
+        this.postureDue = false;
+        if (due) {
+            const run = Math.hypot(at.x - last.x, at.z - last.z);
+            const pitch = run > 0.01 ? -Math.atan2(at.y - last.y, run) : 0;
+            const felt = Vehicle.feltAccel(speed - last.speed, dt, pitch);
+            Vehicle.stepPosture(state, Vehicle.postureTarget(speed, felt, this.postureGoal || (this.postureGoal = {})), dt);
+        }
+        Object.assign(last, { x: at.x, y: at.y, z: at.z, speed, on: true });
+        Vehicle.postureRider(this, state, this.riderBaseRotX || 0, this.riderBasePos.y, this.riderBasePos.z);
     }
     
     updatePosition() {
@@ -3856,6 +3878,8 @@ class AIMotorcycle {
 
     update(deltaTime, playerPosition, allBikes, allCars) {
         this.currentDeltaTime = deltaTime;
+        // (the rider's posture moves on once a step: drawPosture)
+        this.postureDue = true;
         // (the speed the rules start the step from: a real bike's, stepBody)
         this.speedWas = this.currentSpeed;
         const route = this.environment.route;

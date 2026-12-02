@@ -215,6 +215,9 @@ class GhostRider {
     static get VIEW_M() { return 400; }
 
     // How see-through the ghost is, and its tint
+    // Half the span the ghost's speed is read over (GhostRider.motionAt): the trace's places are to the centimetre, so
+    // a speed over 200 ms is good to about 0.07 m/s and its change over 200 ms to about 0.5 m/s^2
+    static get SPAN_MS() { return 100; }
     static get LOOK() { return Object.freeze({ opacity: 0.38, tint: 0x9fd4ff, tintShare: 0.45, text: '#d8eeff' }); }
 
     // Each role's look (GhostLineup): the leg record gold, the own best fainter in a strong blue, a picked ghost the old light blue.
@@ -283,6 +286,8 @@ class GhostRider {
             GhostRider.seeThrough(this.body, this.look);
             // (the light rider's limbs: the pick-up after a crash poses them as the player's are posed)
             this.rig = Vehicle.pickupRig(stub);
+            // (and the rider's posture: drawPosture)
+            this.bike = stub;
             this.dressed = true;
         };
         try {
@@ -434,6 +439,7 @@ class GhostRider {
         }
         this.group.quaternion.copy(this.q0);
         this.pickUp(ms, p);
+        this.drawPosture(ms, raceMs, p);
         // (the label stays upright: a sprite faces the camera whatever its parent's turn)
         if (this.wheels) {
             const turn = (p.speed || 0) * ((raceMs - (this.lastRaceMs || raceMs)) / 1000) / 0.31;
@@ -441,6 +447,54 @@ class GhostRider {
         }
         this.lastRaceMs = raceMs;
         return true;
+    }
+
+    // The bike's speed (m/s, along the ground) and its felt acceleration (Vehicle.feltAccel) at ride-clock time `ms`,
+    // from the trace alone, into `out`: the speed over the 2 x SPAN_MS before `ms` and the 2 x SPAN_MS after it on the
+    // trace's curve, and the change between the two. A trace keeps no input: the posture is the speed's, so every trace,
+    // the oldest too, shows it. Null where the span takes in a restart or the trace's ends, or the change is no ride's
+    // (a put-down)
+    static motionAt(trace, ms, pitch, out = {}) {
+        const span = GhostRider.SPAN_MS, at = GhostRider.motionScratch || (GhostRider.motionScratch = [{}, {}, {}, {}]);
+        if (ms - 2 * span < 0 || ms + 2 * span > trace.endMs) return null;
+        for (const r of GhostTrace.restarts(trace)) if (Math.abs(r.ms - ms) <= 2 * span) return null;
+        const times = [ms - 2 * span, ms, ms, ms + 2 * span];
+        const speeds = [];
+        for (let k = 0; k < 2; k++) {
+            const a = GhostTrace.pose(trace, times[2 * k], at[2 * k]), b = GhostTrace.pose(trace, times[2 * k + 1], at[2 * k + 1]);
+            if (!a || !b) return null;
+            speeds.push(Math.hypot(b.x - a.x, b.z - a.z) / (2 * span / 1000));
+        }
+        const dv = speeds[1] - speeds[0], dt = 2 * span / 1000;
+        if (typeof Vehicle === 'undefined' || Math.abs(dv) > Vehicle.POSTURE.accelMost * dt) return null;
+        out.speed = (speeds[0] + speeds[1]) / 2;
+        out.felt = Vehicle.feltAccel(dv, dt, pitch);
+        return out;
+    }
+
+    // The ghost's rider in the posture the player saw (Vehicle.POSTURE): the same shares and springs, moved on by the
+    // race clock's step from the trace's speed. At rest while it picks the bike up, and after a seek
+    drawPosture(ms, raceMs, p) {
+        const bike = this.bike;
+        if (!bike || typeof Vehicle === 'undefined' || typeof Vehicle.postureRider !== 'function') return;
+        const state = this.posture || (this.posture = Vehicle.postureState());
+        const dt = (raceMs - (Number.isFinite(this.postureMs) ? this.postureMs : raceMs)) / 1000;
+        this.postureMs = raceMs;
+        if (this.pickingUp || dt < 0 || dt > 0.5) {
+            Vehicle.restPosture(state);
+            if (this.pickingUp) return;
+        } else if (dt > 0) {
+            const motion = GhostRider.motionAt(this.trace, ms, p.pitch, this.motion || (this.motion = {}));
+            if (motion) Vehicle.stepPosture(state, Vehicle.postureTarget(motion.speed, motion.felt, this.postureGoal || (this.postureGoal = {})), dt);
+        }
+        Vehicle.postureRider(bike, state, bike.riderBaseRotX || 0, bike.riderBasePos.y, bike.riderBasePos.z);
+        Vehicle.prototype.holdRider.call(bike);
+    }
+
+    // The gap at gate k when the player passes it at `playerMs` on the race clock (ms, plus is behind the ghost), or null
+    gap(k, playerMs) {
+        const g = this.trace.gates[k];
+        return Number.isFinite(g) ? playerMs - g : null;
     }
 
     dispose() {
