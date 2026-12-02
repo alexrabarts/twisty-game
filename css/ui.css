@@ -3866,3 +3866,14 @@ body.drone-out .virtual-button-camera {
     border-style: dashed;
     border-color: rgba(255, 176, 112, 0.95);
 }
+
+/* A world crash's put-down (Game.showPickupFade): the view dips to black while the bike is moved back onto the road. It
+   follows the canvas in the page, so the HUD and every dialog stay over it */
+.pickup-fade {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    pointer-events: none;
+    opacity: 0;
+    transition: none;
+}

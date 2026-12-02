@@ -21,9 +21,15 @@ describe('the limits come from what the game can do', () => {
         expect(boards.LONG.minGateMs).toBeLessThanOrEqual(500 / boards.FLOOR_SPEED * 1000);
     });
 
-    test('the restart penalty is the same number on the client and on the server', () => {
+    // A restart adds nothing to the clock on either side: a crash costs the pick-up the rider is seen to play
+    // (Vehicle.PICKUP), so a board time is the ride its ghost shows. The game holds no penalty in its clock, the server
+    // raises no floor for a restart, and a trace of the version the game records adds none
+    test('a restart adds no time on the client, on the server and in the ghost trace', () => {
         const source = readFileSync(new URL('../../js/main.js', import.meta.url), 'utf8');
-        expect(Number(/Game\.RESTART_PENALTY_MS = (\d+);/.exec(source)[1])).toBe(boards.LONG.penaltyMs);
+        expect(source).not.toMatch(/penaltyMs|RESTART_PENALTY/);
+        expect([boards.LONG.penaltyMs, boards.WORLD.penaltyMs]).toEqual([0, 0]);
+        const GhostTrace = require('../../functions/lib/ghosttrace.js');
+        expect(GhostTrace.PENALTY_MS[GhostTrace.VERSION]).toBe(0);
     });
 
     test('the server session lasts longer than the slowest run it accepts', () => {

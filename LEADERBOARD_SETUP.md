@@ -137,8 +137,8 @@ It holds one row per converted leg (today `mountain-dawn-v3`).
 | Protocol | 1 (today) | 2 |
 | Store | `/leaderboards/{boardId}` | `/courseBoards/{boardId}` |
 | Gates | exactly 5 | exactly the row's `gates` |
-| Ranks on | the last gate time | the finish-line time, which includes 5 s per restart |
-| Limits | 2 s to 5 min cumulative per gate; session 15 min | 6 s to 8 min between gates; finish from `segments x 20 m / 82.28 m/s` plus 5 s per restart, up to 40 min; session 45 min |
+| Ranks on | the last gate time | the finish-line time (a restart adds no time: `penaltyMs` 0) |
+| Limits | 2 s to 5 min cumulative per gate; session 15 min | 6 s to 8 min between gates; finish from `segments x 20 m / 82.28 m/s`, up to 40 min; session 45 min |
 | `startRun` reply | `sessionId`, `sessionToken`, `nameMax` | also `protocol: 2` and `gates` |
 
 The store path comes from the server's table, never from the client. An entry
@@ -162,9 +162,14 @@ the leg it built. A reply without those fields means a server that knows no
 long boards. The client then shows "Time saved on this device. Online board
 opens soon." and sends nothing.
 
-`restarts` is self-reported. That is safe because the server's floor rises by
-5 s for each restart, so a lower count never helps. A very stubborn run (about
-90 restarts inside one gate gap) can push that gap past 8 min and be refused.
+`restarts` is self-reported. That is safe because a restart adds no time on a
+converted or a world board (`penaltyMs` 0 in `functions/lib/boards.js`, since
+2026-12-01: a crash costs the pick-up the rider is seen to play, so a board time
+is the ride its ghost shows), so the count changes nothing a board ranks. Rows
+from before then hold 5 s for each restart and stay on their boards: that only
+ever made them slower. On the hill ride the floor still rises by its penalty for
+each restart, so a lower count never helps there. A very stubborn run (many
+restarts inside one gate gap) can push that gap past 8 min and be refused.
 
 Deploy (the user's step; an agent never runs it):
 
@@ -300,7 +305,7 @@ Based on 1000 players, 10 runs each per month:
 
 The server reads `functions/world-courses.json`: each `world-<stage>-v<version>` row with `kind: 'stage'` is a board of protocol 2 (the signed gate and finish times, the restart count), with a floor for each link (`gateFloorsMs`) and for the whole (`floorMs`), stored under `courseBoards/<id>` (`functions/lib/boards.js`, `WORLD`). A board's new version is a new id, so its times and its ghosts start empty.
 
-A world run may send its trace (`trace`, base64 of `GhostTrace.pack`, at most 96 000 characters) and the bike it was ridden on (`bike`). The server judges the trace against the run (`GhostTrace.validate` in `functions/lib/ghosttrace.js`, a copy of `js/world/ghosttrace.js`): the board, the bike, the finish time, the restarts and the gate times are the run's; the trace's clock and the finish time agree within 50 ms; it starts within 250 m of the start line; at each gate's time the bike is within 30 m of the gate (`functions/world-gates.json`); it ends within 30 m of the finish; and between two samples the bike never moves faster than 85 m/s, except where a restart put it down (3 km at most). A trace that fails is dropped with its reason in the reply (`ghost: {state: 'rejected', reason}`) and in the log; the run stands. A flagged run keeps no ghost.
+A world run may send its trace (`trace`, base64 of `GhostTrace.pack`, at most 96 000 characters) and the bike it was ridden on (`bike`). The server judges the trace against the run (`GhostTrace.validate` in `functions/lib/ghosttrace.js`, a copy of `js/world/ghosttrace.js`): the board, the bike, the finish time, the restarts and the gate times are the run's; the trace's clock and the finish time agree within 50 ms (a version 2 trace adds nothing for a restart; a version 1 trace, recorded before 2026-12-01, adds the 5 s each restart then cost: `GhostTrace.penaltyOf`); it starts within 250 m of the start line; at each gate's time the bike is within 30 m of the gate (`functions/world-gates.json`); it ends within 30 m of the finish; and between two samples the bike never moves faster than 85 m/s, except where a restart put it down (3 km at most). A trace that fails is dropped with its reason in the reply (`ghost: {state: 'rejected', reason}`) and in the log; the run stands. A flagged run keeps no ghost.
 
 The ghosts kept (`functions/lib/ghosts.js`): the board's 10 best runs, and the best run on each bike. A ghost that is neither any more is deleted (`ghosts/<id>/<entry>`, `ghostIndex/<id>/<entry>`, and the row's `ghost` flag). A board thus holds at most 10 + one per bike: with 10 boards, 19 bikes and a trace of about 6 bytes a sample (a 7-minute leg about 25 KB, a 10-minute one about 36 KB), at most 10 x 29 x 36 KB, about 10 MB. The hourly clean-up removes the ghosts of a board the server no longer has. Nothing about a player is kept with a ghost but the board row's own name (1 to 5 letters) and time.
 

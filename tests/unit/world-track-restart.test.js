@@ -70,7 +70,7 @@ beforeAll(async () => {
 function gameWith(v) {
     const game = Object.create(Game.prototype);
     Object.assign(game, {
-        vehicle: v, environment: env, penaltyMs: 0, restarts: 0, score: 800, onTrack: false, trackPoses: [],
+        vehicle: v, environment: env, restarts: 0, score: 800, onTrack: false, trackPoses: [],
         worldCamera: new WorldCamera(env.route, env.ground),
         worldRun: { restartPlace: jest.fn(() => ({ s: pass.sIn - 30, lateral: 1.5 })), noteRestart: jest.fn(), restartAt: jest.fn() },
         addScore(points) { this.score += points; },
@@ -132,7 +132,7 @@ function guideFor(seconds) {
 let game0;
 
 describe('a crash on the hidden track', () => {
-    test('puts the rider back on the track behind the crash, facing up it, as the track\'s camera, with the same 5 s', () => {
+    test('puts the rider back on the track behind the crash, facing up it, as the track\'s camera, lying for its pick-up', () => {
         const v = new Vehicle(new THREE.Scene(), null);
         v.environment = env;
         const game = game0 = gameWith(v);
@@ -170,11 +170,11 @@ describe('a crash on the hidden track', () => {
         // The ride's place was not read, and its progress not moved
         expect(game.worldRun.restartPlace).not.toHaveBeenCalled();
         expect(game.worldRun.restartAt).not.toHaveBeenCalled();
-        // The same cost and counts, and the crash call-out
-        expect(game.penaltyMs).toBe(Game.RESTART_PENALTY_MS);
+        // The same counts and no time added, and the bike put down lying for the rider to pick up (Vehicle.PICKUP)
+        expect(game.penaltyMs).toBeUndefined();
         expect(game.restarts).toBe(1);
         expect(game.worldRun.noteRestart).toHaveBeenCalledTimes(1);
-        expect(callouts[callouts.length - 1]).toEqual([Game.WORLD_RESTART_TEXT.crash, 'info']);
+        expect(v.pickup).toMatchObject({ t: 0 });
         // The camera starts as the track's camera: on its first frame directly behind the bike, no cut from the ride's
         expect(game.onTrack).toBe(true);
         expect(game.worldCamera.onTrack).toBe(true);
@@ -240,7 +240,7 @@ describe('a crash on the ride', () => {
         expect(Math.hypot(v.position.x - (p.x + 1.5 * Math.cos(p.heading)), v.position.z - (p.z - 1.5 * Math.sin(p.heading)))).toBeLessThan(1e-6);
         expect(game.worldCamera.reset).toHaveBeenCalledWith(p.heading);
         expect(game.worldCamera.onTrack).toBe(false);
-        expect(game.penaltyMs).toBe(Game.RESTART_PENALTY_MS);
+        expect(v.pickup).toMatchObject({ t: 0 });
         expect(env.guide.track).toBe(false);
     }, 600000);
 });

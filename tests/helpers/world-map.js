@@ -7,7 +7,7 @@
 //   line between them and no step of the land over `steep` in a metre. [{s, s2, d, worst, covers}]
 // worldGame(game, env, vehicle) the game object a ride is stepped with: {game, callouts}
 // rideAcross(game, env, place, {rider, speed}) rides the road to place.s, then straight over the land at the far
-//   leg and along it. Returns {crashes: [cause], cuts, restarts, penaltyMs, callouts, leftS, joinedS, backS, landS,
+//   leg and along it. Returns {crashes: [cause], cuts, restarts, callouts, leftS, joinedS, backS, landS,
 //   landM, most}: what ended on the far leg's carriageway, and where the game put the bike after
 import { readFileSync } from 'node:fs';
 import { drawnBarrierNear, parapetAt } from './world-offroad.js';
@@ -65,7 +65,7 @@ export function worldGame(game, env, vehicle) {
         worldCamera: { reset() {} }, traffic: null, input: null, leaderboardService: null, hud: null, particles: null,
         atmosphereTrack: null, weatherSystem: null, snapAtmosphere() {}, atmosphereUnit: () => 0,
         removeRunOverlays() {}, closeWorldConfirm() {}, passCheckpoint() {}, finishRun() {}, addScore() {}, raceElapsed: () => 0,
-        score: 0, penaltyMs: 0, restarts: 0, finished: false, worldCrash: null, worldSinceRestartS: Infinity
+        score: 0, restarts: 0, finished: false, worldCrash: null, worldSinceRestartS: Infinity
     });
     return { game: g, callouts, Game: Class };
 }
@@ -97,7 +97,7 @@ export async function rideAcross(game, env, place, { rider, speed = 12, seconds 
     env.guide.reset();
     env.guide.onRestart = reason => g.restartFromCheckpoint(reason);
     const far = route.sample(place.s2, {});
-    const out = { crashes: [], cuts: 0, restarts: 0, penaltyMs: 0, callouts, leftS: null, joinedS: null, backS: null, landS: 0, landM: 0, most: 0, steepest: 0 };
+    const out = { crashes: [], cuts: 0, restarts: 0, callouts, leftS: null, joinedS: null, backS: null, landS: 0, landM: 0, most: 0, steepest: 0 };
     const aim = {};
     let phase = 0, after = 0;
     for (let tick = 0; tick < seconds * 60; tick++) {
@@ -138,7 +138,6 @@ export async function rideAcross(game, env, place, { rider, speed = 12, seconds 
         if (phase === 3 && ++after > 5 * 60) break;
     }
     out.restarts = g.restarts;
-    out.penaltyMs = g.penaltyMs;
     return out;
 }
 
@@ -253,7 +252,7 @@ export async function rideAt(game, env, place, { rider, speed = 12, seconds = 30
 // inside lane), as tests/helpers/world-offroad.js cuts one. Once it is on the land with more than `after` metres of
 // road skipped, it stays there for `wanderM` metres more: `mode` 'loop' holds full steering at a slow pace, 'zigzag'
 // steers full one way and the other by turns. Then it steers back onto the road and rides on. `wanderM` 0 is the cut
-// alone. Returns {skipped, wanderM, joinedS, crashes, cuts, restarts, penaltyMs, callouts, leftS, backS, countedS, apexS}: `skipped`
+// alone. Returns {skipped, wanderM, joinedS, crashes, cuts, restarts, callouts, leftS, backS, countedS, apexS}: `skipped`
 // is the road skipped when the wander began (the ride distance gained less the metres ridden on the land, added up
 // from the bike's positions and never under nothing), `joinedS` where it came back onto the carriageway, `wentBack` whether it came
 // back onto the carriageway no further on than where it had left it (a rider who turns back)
@@ -281,7 +280,7 @@ export async function cutThenWander(game, env, hairpin, { rider, speed = 10, L =
     const far = route.sample(apex + L, {});
     const lat = inside * Math.max(0, far.width / 2 - 1.2);
     const tx = far.x + Math.cos(far.heading) * lat, tz = far.z - Math.sin(far.heading) * lat;
-    const out = { skipped: 0, wanderM: 0, joinedS: null, wentBack: false, crashes: [], hits: [], cuts: 0, restarts: 0, penaltyMs: 0, callouts, leftS: null, backS: null };
+    const out = { skipped: 0, wanderM: 0, joinedS: null, wentBack: false, crashes: [], hits: [], cuts: 0, restarts: 0, callouts, leftS: null, backS: null };
     const aim = {};
     let phase = 0, sum = 0, last = null, done = 0, weave = 0;
     for (let tick = 0; tick < seconds * 60; tick++) {
@@ -338,7 +337,6 @@ export async function cutThenWander(game, env, hairpin, { rider, speed = 10, L =
         if ((phase === 4 || (phase === 3 && out.joinedS !== null)) && ++done > 4 * 60) break;
     }
     out.restarts = g.restarts;
-    out.penaltyMs = g.penaltyMs;
     // How far the run counted the ride, and the station it was at
     out.countedS = g.worldRun.lastS;
     out.apexS = apex;

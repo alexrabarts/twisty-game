@@ -5,7 +5,7 @@
 // drawn and solid (the owner: "I don't like the angled barriers- just remove them?"), so the off-route rule
 // (WorldGuide) brings back a rider who turns off the ride: more than Route.OFF_ROUTE_M from the ride shows "Wrong way"
 // (as does riding against the ride for WorldGuide.REVERSE_WARN_S), and WorldGuide.RESTART_AFTER_S after that first
-// warning the rider is put back where the bike left the road, 5 s down ("Off route, back on the road +5 s").
+// warning the rider is put back where the bike left the road, with the ride back as its cost ("Off route, back on the road").
 //
 // The Tremola slice is streamed in node and a real Vehicle is ridden into every side road that leaves a ride junction
 // at 10 m/s, from 40 m before the junction, along the side road and on through the roads it meets (the straightest

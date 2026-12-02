@@ -6,7 +6,8 @@ const GhostTrace = require('../../lib/ghosttrace');
 const BOARD = 'world-test-v1';
 const WORLDS = { [BOARD]: { kind: 'stage', gates: 2, metres: 3000, floorMs: 30000, gateFloorsMs: [10000, 10000, 10000] } };
 const COURSES = { [BOARD]: { start: [0, 100, 0], gates: [[1000, 100, 0], [2000, 100, 0]], finish: [3000, 100, 0] } };
-const PENALTY = 5000;
+// The race clock's ms a restart adds in a trace the game records now: none (a crash's pick-up is in the samples)
+const PENALTY = GhostTrace.PENALTY_MS[GhostTrace.VERSION];
 
 // A ride of the course at `speed` m/s on `bike`; `restartsAt` (ride-clock ms) puts the bike back 30 m each time
 function ride({ speed = 30, bike = 'cb500', restartsAt = [], change = null } = {}) {

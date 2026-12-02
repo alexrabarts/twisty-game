@@ -97,7 +97,7 @@ for (const mode of modes) {
     const before = { x: round(v.position.x), z: round(v.position.z), heading: round(v.yawAngle), onTrack: !!game.onTrack, poses: game.trackPoses.length };
     grab(`${mode}-1-before`);
     // The fall, played by the game's own frames, and the restart it ends in
-    const penalty = game.penaltyMs;
+    const restarts = game.restarts;
     v.leanAngle = 0.6;
     v.worldCrash('Lost the front on the gravel', 'lowside', null);
     let restarted = -1;
@@ -105,7 +105,7 @@ for (const mode of modes) {
     for (let i = 0; i < 60 * 6 && (restarted < 0 || i - restarted <= 120); i++) {
         twistyDev.step(1);
         if (i === 20) grab(`${mode}-2-falling`);
-        if (restarted < 0 && game.penaltyMs > penalty) {
+        if (restarted < 0 && game.restarts > restarts) {
             restarted = i;
             await env.streamer.settle(v.position, v.projection.s || 0);
         }
@@ -122,6 +122,6 @@ for (const mode of modes) {
             });
         }
     }
-    said.modes[mode] = { crashM: round(crashM), before, restartedAfterFrames: restarted, penaltyMs: game.penaltyMs - penalty, after };
+    said.modes[mode] = { crashM: round(crashM), before, restartedAfterFrames: restarted, restarts: game.restarts - restarts, after };
 }
 return { pictures, ...said };

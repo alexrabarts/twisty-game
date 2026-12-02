@@ -42,7 +42,10 @@ const LONG = Object.freeze({
     minGateMs: 6000,
     maxGateMs: 8 * 60 * 1000,
     maxTotalMs: 40 * 60 * 1000,
-    penaltyMs: 5000,
+    // A restart adds nothing to the clock: a crash costs the time the rider is seen to spend picking the bike up, and
+    // every other restart puts him back where he left the ride. The game's clock holds no penalty either
+    // (tests/unit/board-contract.test.js)
+    penaltyMs: 0,
     maxRestarts: 99
 });
 
@@ -60,7 +63,8 @@ const WORLD = Object.freeze({
     ttlMs: 60 * 60 * 1000,
     maxGateMs: 15 * 60 * 1000,
     maxTotalMs: 60 * 60 * 1000,
-    penaltyMs: 5000,
+    // (as LONG: a restart adds nothing, so a board time is the ride time its ghost shows)
+    penaltyMs: 0,
     maxRestarts: 99
 });
 

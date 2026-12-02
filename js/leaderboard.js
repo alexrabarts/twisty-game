@@ -174,10 +174,11 @@ class RunSession {
     }
 
     /**
-     * A restart from a save checkpoint. The run stays valid: the 5 s penalty
-     * is already in every later signed time, and the count is signed with the
-     * finish. It is self-reported, which is safe because the server's floor
-     * rises with it, so a lower count never helps.
+     * A restart in place. The run stays valid: a restart adds no time (a
+     * crash's pick-up and a ride back are already in every later signed time),
+     * and the count is signed with the finish. It is self-reported, which is
+     * safe because it changes nothing a board ranks (the hill ride's floor
+     * rises with it, so a lower count never helps there).
      */
     recordRestart() {
         if (this.starting || this.isActive()) this.restarts++;

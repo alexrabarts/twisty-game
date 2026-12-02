@@ -4,11 +4,14 @@
 // Math.random, the bike is held while the land streams in, browsers differ in Math.sin and Math.exp), and the handling
 // changes often: inputs played again would ride somewhere else.
 //
-// One sample every SAMPLE_MS of the ride clock without its penalties (the race clock less 5 s a restart): the drawn
+// One sample every SAMPLE_MS of the ride clock: the drawn
 // bike's place in the world's metres and its turn (yaw, pitch and roll in the bike group's own order, YXZ). The last
 // sample is at the finish (`endMs`). A restart puts the bike down elsewhere: its first sample there starts a new run
 // of samples, and the restart's own time on the ride clock is kept (`events`), so the race clock of every sample is
-// known to the millisecond.
+// known to the millisecond. From version 2 the ride clock is the race clock: a crash costs the time the rider is seen
+// to spend picking the bike up (Vehicle.PICKUP), which the samples hold. A version 1 trace was recorded when a restart
+// added 5 s to the race clock that the samples did not show (PENALTY_MS): it is still read, and its ghost stands where
+// it was put down for those 5 s.
 //
 // Packed: centimetres and tenths of a degree, each channel as its second difference from the sample before (the first
 // two of a run as the value and its first difference), zigzag varints, channel after channel. About 6 bytes a sample:
@@ -20,7 +23,9 @@
     const DEG = Math.PI / 180;
 
     const GhostTrace = {
-        VERSION: 1,
+        VERSION: 2,
+        // The versions read, and the race clock's seconds a restart added in each (unseen: the ghost stands for them)
+        PENALTY_MS: Object.freeze({ 1: 5000, 2: 0 }),
         SAMPLE_MS: 100,
         // The most a packed trace may be (bytes), and its text for the server (base64)
         MAX_BYTES: 72000,
@@ -37,7 +42,7 @@
         // the bike, how near the first sample is to the start line (a bay lies beside the ride past it), how near the
         // bike is to a timing line at the time it was passed there (the road's half width and the station's reach,
         // WorldRun.STATION_REACH_M, and a frame at speed), and how far the trace's clock may be from the run's
-        RULE: Object.freeze({ maxSpeed: 85, stepSlackM: 0.5, restartMostM: 3000, startReachM: 250, gateReachM: 30, clockMs: 50, penaltyMs: 5000 }),
+        RULE: Object.freeze({ maxSpeed: 85, stepSlackM: 0.5, restartMostM: 3000, startReachM: 250, gateReachM: 30, clockMs: 50 }),
 
         // A new trace: `meta` {boardId, rider, bike}
         create(meta = {}) {
@@ -73,16 +78,23 @@
             return trace.events.filter(e => e.kind === GhostTrace.RESTART);
         },
 
-        // The race clock at ride-clock time `ms`: every restart before it adds its penalty
-        raceMs(trace, ms, penaltyMs = GhostTrace.RULE.penaltyMs) {
+        // The race clock's ms a restart added when this trace was recorded (PENALTY_MS by its version)
+        penaltyOf(trace) {
+            const ms = GhostTrace.PENALTY_MS[trace.version || GhostTrace.VERSION];
+            if (ms === undefined) throw new Error(`ghost trace: version ${trace.version} is not read`);
+            return ms;
+        },
+
+        // The race clock at ride-clock time `ms`: every restart before it adds its penalty (none from version 2)
+        raceMs(trace, ms, penaltyMs = GhostTrace.penaltyOf(trace)) {
             let race = ms;
             for (const r of GhostTrace.restarts(trace)) if (r.ms <= ms) race += penaltyMs;
             return race;
         },
 
         // The ride-clock time at race-clock time `race`. While a restart's penalty runs on the race clock the ghost
-        // stands where it was put down
-        rideMs(trace, race, penaltyMs = GhostTrace.RULE.penaltyMs) {
+        // stands where it was put down (a version 1 trace; from version 2 the two clocks are one)
+        rideMs(trace, race, penaltyMs = GhostTrace.penaltyOf(trace)) {
             let paid = 0;
             for (const r of GhostTrace.restarts(trace)) {
                 if (race < r.ms + paid) return race - paid;
@@ -252,8 +264,9 @@
             };
             if (byte() !== GhostTrace.MAGIC[0] || byte() !== GhostTrace.MAGIC[1]) throw new Error('ghost trace: not a trace');
             const version = byte();
-            if (version !== GhostTrace.VERSION) throw new Error(`ghost trace: version ${version} is not read`);
+            if (GhostTrace.PENALTY_MS[version] === undefined) throw new Error(`ghost trace: version ${version} is not read`);
             const trace = GhostTrace.create({ boardId: text(), rider: text(), bike: text() });
+            trace.version = version;
             trace.timeMs = uint();
             trace.endMs = uint();
             trace.restarts = uint();
@@ -326,13 +339,15 @@
         },
 
         // Why a trace does not belong to a run, or null when it does. `run`: {boardId, finishTime, restarts,
-        // checkpointTimes, penaltyMs, bike}; `course`: {start: [x, y, z], gates: [[x, y, z], ...], finish: [x, y, z]}, the
+        // checkpointTimes, bike}; the race clock's ms a restart added are the trace's version's (penaltyOf: none from
+        // version 2, so a ride's time is the time its ghost is seen to ride); `course`: {start: [x, y, z], gates: [[x, y, z], ...], finish: [x, y, z]}, the
         // timing lines' places on the ride (functions/world-gates.json). The trace starts at the start (in a bay or on
         // the line), its clock is the run's, it is at each timing line at the time the run passed it, and the bike
         // never moves faster than a bike can except where it was put down after a restart
         validate(trace, run, course, rule = GhostTrace.RULE) {
             const n = trace.x.length;
-            const penalty = run.penaltyMs !== undefined ? run.penaltyMs : rule.penaltyMs;
+            if (GhostTrace.PENALTY_MS[trace.version] === undefined) return `the trace's version ${trace.version} is not read`;
+            const penalty = GhostTrace.penaltyOf(trace);
             if (trace.boardId !== run.boardId) return `the trace is of board ${trace.boardId}, the run of ${run.boardId}`;
             if (run.bike !== undefined && trace.bike !== run.bike) return `the trace is of bike ${trace.bike}, the run of ${run.bike}`;
             if (trace.timeMs !== run.finishTime) return `the trace's time ${trace.timeMs} ms is not the run's ${run.finishTime} ms`;
@@ -375,7 +390,7 @@
             return null;
         },
 
-        // Records a trace from a ride's frames on the ride clock without penalties. `pose` {x, y, z, yaw, pitch,
+        // Records a trace from a ride's frames on the ride clock (the race clock: a restart adds nothing to it). `pose` {x, y, z, yaw, pitch,
         // roll} is the drawn bike's. Each sample time is met by a straight line between the frames either side of
         // it; a restart (`restarted` on the first frame after it) starts a new run, and its time is the frame's
         Recorder: class {

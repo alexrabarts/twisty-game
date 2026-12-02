@@ -33,7 +33,7 @@ class DebugKeys {
             { codes: ['Space', 'ShiftLeft', 'ShiftRight'], text: 'wheelie', at: 'js/input.js' },
             { codes: ['KeyZ'], text: 'camera: near / far', at: 'js/input.js' },
             { codes: refs => [refs.RiderModes.STEP_KEY], text: 'rider mode (bike stopped)' },
-            { codes: ['KeyC'], text: 'restart in place (+5 s)', at: 'js/input.js' },
+            { codes: ['KeyC'], text: 'restart in place', at: 'js/input.js' },
             { codes: ['KeyP', 'Escape'], text: 'pause', at: 'js/input.js' },
             { codes: ['KeyM'], text: 'sound on / off', at: 'js/input.js' },
             { codes: ['KeyN'], text: 'next checkpoint (skip)', at: 'js/main.js' },

@@ -194,14 +194,15 @@ describe('player names', () => {
 });
 
 describe('limits', () => {
-    test('the floor of the 14 km board is 170151 ms, and a restart raises it by 5 s each', async () => {
+    // A restart adds no time (a crash costs the pick-up the rider is seen to play), so it raises no floor
+    test('the floor of the 14 km board is 170151 ms, with restarts or without', async () => {
         expect(boards.ruleFor(LONG_ID, TABLE).minTotalMs).toBe(170151);
         // 14 gaps of 12.1 s keep every gap above its own floor
         const fast = evenGates(14, 12000);
         await rejects(submitLong({}, { finishTime: 170150, restarts: 0 }, fast), 'invalid-argument', 'Finish too fast');
         await submitLong({}, { finishTime: 170151, restarts: 0 }, fast);
-        await rejects(submitLong({}, { finishTime: 180150, restarts: 2 }, fast), 'invalid-argument', 'Finish too fast');
-        await submitLong({}, { finishTime: 180151, restarts: 2 }, fast);
+        await rejects(submitLong({}, { finishTime: 170150, restarts: 2 }, fast), 'invalid-argument', 'Finish too fast');
+        await submitLong({}, { finishTime: 170151, restarts: 2 }, fast);
     });
 
     test('a leg of 10 minutes is inside the limits, with 9 minutes at gate 12', async () => {

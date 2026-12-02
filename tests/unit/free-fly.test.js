@@ -48,7 +48,6 @@ function fakeGame({ update = jest.fn(), route = null } = {}) {
         now: () => clock,
         advance: ms => { clock += ms; },
         startTime: 40000,
-        penaltyMs: 0,
         paused: false,
         finished: false,
         environment,

@@ -169,6 +169,8 @@ class GhostRider {
             this.body.add(stub.bikeGroup);
             this.wheels = [stub.rearWheel, stub.frontWheel];
             GhostRider.seeThrough(this.body);
+            // (the light rider's limbs: the pick-up after a crash poses them as the player's are posed)
+            this.rig = Vehicle.pickupRig(stub);
             this.dressed = true;
         };
         try {
@@ -262,9 +264,44 @@ class GhostRider {
         this.group.add(sprite);
     }
 
-    // The ride-clock time the ghost is at when the player's race clock reads `raceMs`
+    // The ride-clock time the ghost is at when the player's race clock reads `raceMs` (the same from version 2:
+    // GhostTrace.penaltyOf)
     rideMs(raceMs) {
         return GhostTrace.rideMs(this.trace, raceMs);
+    }
+
+    // The pick-up playing at ride-clock time `ms` (Vehicle.PICKUP, `T` s from the put-down), {t, lay}, or null. A
+    // put-down after a crash is one whose bike lies on its side (its first sample's roll over 1 rad, `lay` its sign),
+    // so the trace holds all a ghost needs: the bike's roll as the rider lifted it is in its samples, and his pose is
+    // rebuilt from the put-down's time, as the player's was drawn
+    static pickupAt(trace, ms, T) {
+        for (const r of GhostTrace.restarts(trace)) {
+            if (ms < r.ms) break;
+            const t = (ms - r.ms) / 1000;
+            const roll = trace.roll[r.i];
+            if (t < T && Math.abs(roll) > 1) return { t, lay: Math.sign(roll) };
+        }
+        return null;
+    }
+
+    // The ghost's rider as its pick-up stands at `ms` (p: its pose there), or back on the seat once it is done
+    pickUp(ms, p) {
+        const rig = this.rig;
+        if (!rig || typeof Vehicle === 'undefined' || !Vehicle.PICKUP) return;
+        const at = GhostRider.pickupAt(this.trace, ms, Vehicle.PICKUP.T);
+        if (!at) {
+            if (this.pickingUp) Vehicle.restPickup(rig);
+            this.pickingUp = false;
+            return;
+        }
+        this.pickingUp = true;
+        this.group.updateMatrixWorld(true);
+        const place = this.pickupPlace || (this.pickupPlace = { x: 0, y: 0, z: 0, heading: 0 });
+        place.x = p.x;
+        place.y = p.y - Vehicle.pickupRise(p.roll);
+        place.z = p.z;
+        place.heading = p.yaw;
+        Vehicle.drawPickup(rig, at.t, at.lay, place);
     }
 
     // One frame: the ghost where its rider was at the player's race time, drawn when within VIEW_M of `near`
@@ -284,6 +321,7 @@ class GhostRider {
             this.q0.slerp(this.q1, p.f);
         }
         this.group.quaternion.copy(this.q0);
+        this.pickUp(ms, p);
         // (the label stays upright: a sprite faces the camera whatever its parent's turn)
         if (this.wheels) {
             const turn = (p.speed || 0) * ((raceMs - (this.lastRaceMs || raceMs)) / 1000) / 0.31;

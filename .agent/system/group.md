@@ -71,7 +71,7 @@ All with `GROUP` numbers.
 
 A rider pulls over into a stopping place to wait only when it is far ahead of the one it waits for (`GROUP.far`, the owner's rule of 2026-11-26): 75 s or more ahead of it (`farS`: the gap over that one's speed, 15 m/s at the least, `paceMs`, so 1125 m or more) and out of its sight. Out of sight: the land of `far.bin` (the world's 100 m grid, `WorldData.farHeight`) stands 1 m or more over the line between their eyes, 1.3 m up, looked at every 20 m, or they are 1500 m or more apart (`sightM`). The far land is the same in a test and in the browser, so the rule rides the same everywhere. Nearer, the rider eases instead of stopping:
 
-- **Ahead of a stopped player** (rule 3; in free roam, also one gone down a side road) it rides on at its pace for 10 s (`graceS`: a restart in place takes 5 s), then slows at 1 m/s^2 (`easeMs2`) to 8 m/s (`creepMs`), until it is far.
+- **Ahead of a stopped player** (rule 3; in free roam, also one gone down a side road) it rides on at its pace for 10 s (`graceS`: a crash's pick-up and its dip to black take about 5 s), then slows at 1 m/s^2 (`easeMs2`) to 8 m/s (`creepMs`), until it is far.
 - **Ahead of a riding player** by more than 350 m (`GROUP.ahead`) it rides no faster than the player's pace (its speed eased over 15 s, 4 m/s at the least), so it does not get far unless the player stops.
 - **Ahead of the last rider of the line** by more than 700 m (`wait.regroupM`) the leader's wait for the back (rule 1) eases it.
 

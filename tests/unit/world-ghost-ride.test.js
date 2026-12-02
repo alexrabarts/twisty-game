@@ -48,7 +48,7 @@ describe('a ghost of a ridden stage', () => {
         expect(trace.x.length).toBe(GhostTrace.expectedCount(trace.endMs));
         expect(perTenMinutes).toBeLessThan(40000);
         const back = GhostTrace.unpack(bytes);
-        const run = { boardId: BOARD, finishTime, restarts: 0, checkpointTimes: times.slice(0, -1), penaltyMs: 5000, bike: 'cb500' };
+        const run = { boardId: BOARD, finishTime, restarts: 0, checkpointTimes: times.slice(0, -1), bike: 'cb500' };
         expect(GhostTrace.validate(back, run, gates[BOARD])).toBeNull();
         // The same ride 40 m off its line around gate 3 (a way round it) is not the run's
         const moved = GhostTrace.unpack(bytes);

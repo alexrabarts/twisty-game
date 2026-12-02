@@ -2386,12 +2386,20 @@ class Vehicle {
     // the first such step is logged with the inputs that produced it. A held step is a bug upstream, not a recovery
     // (nonFiniteSteps counts them, and the tests require it to stay 0).
     update(deltaTime, steeringInput, throttleInput, brakeInput, wheelieInput = 0) {
+        // While the rider picks the bike up it stands with its brake on and takes no input (beginPickup)
+        if (this.pickup) {
+            steeringInput = 0;
+            throttleInput = 0;
+            brakeInput = 1;
+            wheelieInput = 0;
+        }
         const held = this.heldState || (this.heldState = { position: new THREE.Vector3(), velocity: new THREE.Vector3() });
         const fields = Vehicle.PHYSICS_STATE;
         held.position.copy(this.position);
         held.velocity.copy(this.velocity);
         for (const k of fields) held[k] = this[k];
         this.integrate(deltaTime, steeringInput, throttleInput, brakeInput, wheelieInput);
+        if (this.pickup) this.stepPickup(deltaTime);
         // A field that was not a finite number before the step (unset on this bike) is not this step's to judge
         const lost = k => Number.isFinite(held[k]) && !Number.isFinite(this[k]);
         const lostVector = k => Vehicle.finiteVector(held[k]) && !Vehicle.finiteVector(this[k]);
@@ -3636,6 +3644,7 @@ class Vehicle {
             return;
         }
         this.crashed = true;
+        this.pickup = null;
         this.crashWhy = why;
         this.fall = fall && { kind: fall, t: 0, from: this.leanAngle + (this.landRock || 0), heading: this.yawAngle, yaw: this.slideAngle, down: 0 };
         this.slideAngle = 0;
@@ -4213,6 +4222,51 @@ class Vehicle {
         this.footPlaced = false;
     }
 
+    // The bike put down after a crash, lying on its side `lay` (+1 its right, -1 its left), for the rider to pick up
+    // (Vehicle.PICKUP). Until he is on it the bike stands with its brake on and takes no input (update); then he
+    // rides off from rest. `fade`: the view clears as it starts (Game.pickupFade)
+    beginPickup(lay, fade = true) {
+        this.pickup = { t: 0, lay: lay > 0 ? 1 : -1, fade };
+        // (the rider as he is dressed now: a bike or an outfit changed since the last pick-up is a new rig)
+        this.pickupRig = null;
+    }
+
+    // One step of the pick-up on the physics' time; it ends with him on the seat in the riding pose. A crash during it
+    // (a car into the standing bike) ends it: the fall takes over
+    stepPickup(deltaTime) {
+        const pickup = this.pickup;
+        if (this.crashed) {
+            this.pickup = null;
+            return;
+        }
+        pickup.t += deltaTime;
+        if (pickup.t < Vehicle.PICKUP.T) return;
+        this.pickup = null;
+        this.endFall();
+        this.updateMesh();
+    }
+
+    // The bike and the rider drawn as the pick-up stands (holdRider calls it last): the bike's roll from lying to
+    // the lean it stands at (as updateMesh has just drawn it: a stopped bike leans onto the foot it puts down) about
+    // its line on the ground, and the rider by Vehicle.drawPickup
+    drawPickup() {
+        const pickup = this.pickup, group = this.group;
+        const frame = Vehicle.pickupFrame(pickup.t, pickup.frame || (pickup.frame = Vehicle.pickupFrame(0)));
+        const stand = group.rotation.z;
+        const roll = stand + (Vehicle.pickupRoll(pickup.lay, 0) - stand) * (1 - frame.lift);
+        group.rotation.z = roll;
+        group.position.y += Vehicle.pickupRise(roll);
+        const rig = this.pickupRig || (this.pickupRig = Vehicle.pickupRig(this));
+        if (!rig) return;
+        group.updateMatrixWorld(true);
+        const at = pickup.at || (pickup.at = { x: 0, y: 0, z: 0, heading: 0 });
+        at.x = this.position.x;
+        at.y = this.position.y;
+        at.z = this.position.z;
+        at.heading = this.yawAngle;
+        Vehicle.drawPickup(rig, pickup.t, pickup.lay, at);
+    }
+
     // What the rider who comes off must stop against, beside the walls and the buildings: the thing the bike hit, as
     // a circle on the ground (a car, a rock, a roadworks machine). Whoever raises the crash names it. With no hitFrom,
     // the line from its middle to the bike is the face he meets
@@ -4598,6 +4652,13 @@ class Vehicle {
     // bar), in the rider's axes as the rider is drawn now. A rider who stands over a jump takes the limbs up as before
     holdRider() {
         const rig = this.steerRig, rider = this.rider, arms = this.arms, legs = this.legs;
+        // A rider picking the bike up holds nothing but what the pick-up gives him, and the bike lies as it does
+        // (drawPickup)
+        if (this.pickup && !this.crashed) {
+            if (rig) rig.held = false;
+            this.drawPickup();
+            return;
+        }
         if (!rig || !rider || (!arms && !legs)) return;
         // A rider who has come off holds nothing: the fall poses every limb (Vehicle.drawRiderFall)
         if (this.riderFall && this.riderFall.on) {
@@ -4858,6 +4919,7 @@ class Vehicle {
         this.leanAngle = 0;
         this.leanVelocity = 0;
         this.crashed = false;
+        this.pickup = null;
         this.endFall();
         this.barState = null;
         this.crashAngle = 0;
@@ -6226,6 +6288,167 @@ Vehicle.riderFallState = () => ({
     probe: Array.from({ length: 11 }, () => new THREE.Vector3()),
     hint: { index: 0 }, projection: {}, located: {}, range: { start: 0, end: 0 }, loc: {}
 });
+
+// The pick-up after a crash (Vehicle.beginPickup; a ghost plays the same from its trace, GhostRider.pickupAt): the bike
+// lies on the road on the side it fell to, and the rider, crouched where he got up, stands, walks to the bike's top,
+// squats, takes the low grip and the seat, lifts it upright as he steps in, turns to face along it, swings the near
+// leg over and sits. It plays on the clock: a crash costs this time, all of it seen. `T` s in all, the parts ending
+// at rise, walk, reach, raise, turn and over, the sit from seatFrom to T. Places are [metres to the bike's low side of
+// its line, metres along it]: `from` where he starts, `lift` where he squats, `up` where he stands at the end of the
+// lift, `on` where he swings the leg over. `steps` is his paces a second. With the dip to black before it
+// (Game.WORLD_PICKUP) it is about the 5 s a restart used to add unseen
+Vehicle.PICKUP = Object.freeze({
+    T: 4.4, rise: 0.7, walk: 1.55, reach: 1.9, raise: 3.6, turn: 3.8, over: 4.15, seatFrom: 3.95,
+    from: Object.freeze([2.1, -1.5]), lift: Object.freeze([1.3, 0.15]), up: Object.freeze([0.62, 0.15]), on: Object.freeze([0.55, -0.15]),
+    steps: 1.8, stride: 18, squat: 35, squatBend: 0.9, layM: 0.3, standRoll: 0.25
+});
+
+// The pick-up as it stands `t` s after the put-down, into `out`: `lift` the share of the way the bike is upright (0
+// lying, 1 up), `across` and `along` his place (as PICKUP's places), `face` his turn from the bike's heading in
+// radians toward the bike's low side (negative: toward the bike from its low side; the drawing multiplies it by the
+// side), `pitch` his spine forward of upright in degrees, `arms` and `legs` [the low side's, the other's] as the fall's
+// keys hold them ([swing, spread, bend], Vehicle.RIDER_FALLS), `grip` the share his hands are on the bike (the low
+// grip and the seat) and `seat` the share of the way he is back in the riding pose. Pure: a ghost reads the same
+const pickupEase = x => {
+    const u = Math.max(0, Math.min(1, x));
+    return u * u * (3 - 2 * u);
+};
+Vehicle.pickupFrame = (t, out = { arms: [[0, 0, 0], [0, 0, 0]], legs: [[0, 0, 0], [0, 0, 0]] }) => {
+    const k = Vehicle.PICKUP;
+    const share = (a, b) => pickupEase((t - a) / (b - a));
+    const set = (v, swing, spread, bend) => { v[0] = swing; v[1] = spread; v[2] = bend; };
+    // Where he is: from the start to the squat, in to the bike as it comes up, in to the seat
+    const walked = share(k.rise, k.walk), raised = share(k.reach, k.raise), over = share(k.turn, k.over);
+    const place = i => k.from[i] + (k.lift[i] - k.from[i]) * walked + (k.up[i] - k.lift[i]) * raised + (k.on[i] - k.up[i]) * over;
+    out.across = place(0);
+    out.along = place(1);
+    out.lift = raised;
+    // He walks facing the way he goes, turns to the bike before he squats, and back along it to get on
+    const way = Math.atan2(k.lift[0] - k.from[0], k.lift[1] - k.from[1]);
+    const toBike = share(k.walk - 0.35, k.walk), back = share(k.raise, k.turn);
+    out.face = (way + (-Math.PI / 2 - way) * toBike) * (1 - back);
+    out.turned = back;
+    // Up from a crouch, a straight back on the walk, down into the squat, up with the bike, over onto it
+    const crouch = 1 - share(0, k.rise), squat = share(k.walk, k.reach) * (1 - raised);
+    out.pitch = 8 + 30 * crouch + (k.squat - 8) * squat + 10 * share(k.raise, k.over);
+    const bend = 0.05 + 0.75 * crouch + (k.squatBend - 0.05) * squat;
+    // The legs hang from the spine: as it tips forward they swing forward with it, so the thighs stay under him and
+    // the knees come forward in a crouch or a squat (a leg left on the spine trails out behind: a plank, not a squat)
+    const under = out.pitch - 8 + 15 * (crouch + squat);
+    // The walk's paces: the legs swing against each other and the arms against the legs, from nothing to the stride
+    const pace = t > k.rise && t < k.walk ? Math.min(pickupEase((t - k.rise) / 0.2), pickupEase((k.walk - t) / 0.25)) : 0;
+    const phase = (t - k.rise) * Math.PI * k.steps, swing = k.stride * pace * Math.sin(phase);
+    set(out.legs[0], 5 + under + swing, 6, bend + 0.25 * pace * Math.max(0, Math.sin(phase)));
+    set(out.legs[1], 5 + under - swing, 6, bend + 0.25 * pace * Math.max(0, -Math.sin(phase)));
+    // The near leg (the other side's: the bike is to that side once he faces along it) goes back, up and over the
+    // seat's tail, bent at the knee
+    const leg = share(k.turn, k.over) * (1 - share(k.seatFrom, k.T));
+    out.legs[1][0] -= 20 * leg;
+    out.legs[1][1] += 85 * leg;
+    out.legs[1][2] += 0.65 * leg;
+    set(out.arms[0], 15 + 25 * crouch - swing * 0.6, 12, 0.3);
+    set(out.arms[1], 15 + 25 * crouch + swing * 0.6, 12, 0.3);
+    out.grip = share(k.walk, k.reach);
+    out.seat = share(k.seatFrom, k.T);
+    return out;
+};
+
+// What the pick-up's drawing keeps for one rider: his parts, the pose he was built in and its lean, the low grip
+// (the riding hand's place) and the seat in the bike's axes, and every vector it works in. `owner` is a Vehicle or a
+// crew-dressed bike (BikeModels.crew: a ghost's): {rider, arms, legs, riderBasePos, riderBaseRotX, riderSpec}
+Vehicle.pickupRig = (owner) => {
+    const rider = owner.rider;
+    if (!rider || !owner.arms || !owner.legs || !owner.riderBasePos) return null;
+    const rotX = Number.isFinite(owner.riderBaseRotX) ? owner.riderBaseRotX : 0;
+    const baseQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(rotX, 0, 0));
+    return {
+        rider, arms: owner.arms, legs: owner.legs, basePos: owner.riderBasePos.clone(), baseQ,
+        lean: (owner.riderSpec && owner.riderSpec.torsoLean || 0) + rotX,
+        frame: Vehicle.pickupFrame(0), q: new THREE.Quaternion(), turn: new THREE.Quaternion(), parentQ: new THREE.Quaternion(),
+        euler: new THREE.Euler(), p: new THREE.Vector3(), v: new THREE.Vector3(), w: new THREE.Vector3(), inverse: new THREE.Matrix4(),
+        ends: [0, 1, 2, 3].map(() => new THREE.Vector3())
+    };
+};
+
+// The bike's roll as the pick-up stands (`lay` +1 lying on its right, -1 its left), and how far its origin is over
+// the ground: on its side it rests on its tyres' edges and its bar end (Vehicle.drawFall), and at the lean a stopped
+// bike stands at (under `standRoll`) on its tyres, so a ghost reads the ground from its drawn pose alone
+Vehicle.pickupRoll = (lay, lift) => lay * Math.PI / 2 * (1 - lift);
+Vehicle.pickupRise = (roll) => {
+    const from = Math.sin(Vehicle.PICKUP.standRoll);
+    return Vehicle.PICKUP.layM * Math.max(0, (Math.abs(Math.sin(roll)) - from) / (1 - from));
+};
+
+// The rider drawn `t` s into the pick-up, in his bike's group (its matrices up to date). `lay` is the side the bike
+// lies to; `at` {x, y, z, heading} the bike's place on the ground and its heading. He stands on the ground at `at.y`
+// (his lowest sole on it), his hands go to the low grip and the seat (no further than they reach), and in the sit
+// he is blended into the pose he was built in, limb by limb
+Vehicle.drawPickup = (rig, t, lay, at) => {
+    const rider = rig.rider, parent = rider.parent;
+    if (!parent) return;
+    const f = Vehicle.pickupFrame(t, rig.frame), d = Math.PI / 180;
+    // The limbs' x sign on the low side (as Vehicle.beginRiderFall's `low`)
+    const low = lay > 0 ? -1 : 1;
+    const sin = Math.sin(at.heading), cos = Math.cos(at.heading);
+    rig.q.setFromEuler(rig.euler.set(0, at.heading + low * f.face, 0));
+    rig.q.multiply(rig.turn.setFromEuler(rig.euler.set(f.pitch * d, 0, 0)));
+    rig.q.multiply(rig.turn.setFromEuler(rig.euler.set(-rig.lean, 0, 0)));
+    const ls = Math.sin(rig.lean), lc = Math.cos(rig.lean), bend = Vehicle.RIDER_FALL.bend;
+    const posed = (limb, side, key, out) => {
+        const swing = key[0] * d, spread = key[1] * d, reach = limb.reach * (1 - bend * key[2]);
+        const bx = side * Math.sin(spread), by = -Math.cos(spread) * Math.cos(swing), bz = Math.cos(spread) * Math.sin(swing);
+        return out.set(limb.root.x + bx * reach, limb.root.y + (by * lc - bz * ls) * reach, limb.root.z + (by * ls + bz * lc) * reach);
+    };
+    // His height: the lowest sole on the ground
+    let lowest = Infinity, i = 2;
+    for (const side of [low, -low]) {
+        const leg = rig.legs[side], end = posed(leg, side, f.legs[side === low ? 0 : 1], rig.ends[i++]);
+        lowest = Math.min(lowest, rig.v.copy(end).applyQuaternion(rig.q).y - (leg.drop || 0));
+    }
+    const lowX = cos * low, lowZ = -sin * low;
+    rig.p.set(at.x + lowX * f.across + sin * f.along, at.y - lowest, at.z + lowZ * f.across + cos * f.along);
+    parent.getWorldQuaternion(rig.parentQ);
+    if (f.seat > 0) {
+        rig.p.lerp(parent.localToWorld(rig.w.copy(rig.basePos)), f.seat);
+        rig.q.slerp(rig.turn.copy(rig.parentQ).multiply(rig.baseQ), f.seat);
+    }
+    rider.position.copy(parent.worldToLocal(rig.w.copy(rig.p)));
+    rider.quaternion.copy(rig.parentQ.invert().multiply(rig.q));
+    rider.updateMatrixWorld(true);
+    rig.inverse.copy(rider.matrixWorld).invert();
+    // The hands: the low side's to the low grip, the other to the seat, each from where its swing holds it
+    i = 0;
+    for (const side of [low, -low]) {
+        const arm = rig.arms[side], end = posed(arm, side, f.arms[side === low ? 0 : 1], rig.ends[i++]);
+        if (f.grip > 0) {
+            const hold = side === low ? rig.arms[low].end : null;
+            if (hold) rig.w.copy(hold).applyQuaternion(rig.baseQ).add(rig.basePos);
+            // (the seat's near edge, from its back to its front as he turns along the bike, always within his reach)
+            else rig.w.set(0.12 * low, rig.basePos.y - 0.2, rig.basePos.z - 0.1 + 0.35 * f.turned);
+            parent.localToWorld(rig.w).applyMatrix4(rig.inverse);
+            // (no further than the arm reaches: short of the grip while the bike lies low, on it as it comes up)
+            rig.v.subVectors(rig.w, arm.root);
+            const most = arm.reach * 0.98;
+            if (rig.v.length() > most) rig.w.copy(arm.root).addScaledVector(rig.v, most / rig.v.length());
+            end.lerp(rig.w, f.grip);
+        }
+        if (f.seat > 0) end.lerp(arm.end, f.seat);
+        arm.place(end, null);
+    }
+    i = 2;
+    for (const side of [low, -low]) {
+        const leg = rig.legs[side], end = rig.ends[i++];
+        if (f.seat > 0) end.lerp(leg.end, f.seat);
+        leg.place(end, null);
+    }
+};
+
+// The rider back in the pose he was built in, every limb at rest (a ghost's, after its pick-up)
+Vehicle.restPickup = (rig) => {
+    rig.rider.position.copy(rig.basePos);
+    rig.rider.quaternion.copy(rig.baseQ);
+    for (const limbs of [rig.arms, rig.legs]) for (const side of [-1, 1]) if (limbs[side]) limbs[side].rest();
+};
 // A wheelie by the bike (Vehicle.wheelieOf, popShare, liftShare), from two facts of its catalogue entry: `kg` and
 // `spare`. A bike of lightKg or less is wholly light and one of heavyKg or more not at all. Up to weightFrom m/s a pop
 // is lightPop of the usual on a wholly light bike and heavyPop on a heavy one, and from weightTo m/s the weight no

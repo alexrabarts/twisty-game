@@ -76,7 +76,8 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
 
     // Protocol 2: each gap between gates (the first from 0) inside the gate
     // limits, and the finish inside the board's floor and the total cap. A
-    // restart only adds to the signed times, so the floor rises with it. A
+    // restart adds the board's penaltyMs to the signed times (a hill ride's;
+    // none on a world or converted board), so the floor rises with it. A
     // hill ride's row gives each part its own floor and ceiling, the last part
     // (the last gate to the finish) too, and each restart raises every ceiling.
     function validateLongPhysics(r, checkpointTimes, finishTime, restarts) {
@@ -247,7 +248,6 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
             finishTime: totalTime,
             restarts: extra.restarts || 0,
             checkpointTimes,
-            penaltyMs: r.penaltyMs,
             bike: bike || undefined
         });
         if (ghost.state === 'valid' && flagged) ghost = { state: 'dropped', reason: 'the run is flagged' };

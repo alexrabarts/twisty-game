@@ -15,7 +15,7 @@ A world stage's board is a row of `functions/world-courses.json` (`kind: 'stage'
 ## Restart from a save checkpoint
 
 - Every timing gate is a save checkpoint. `C` (or the crash card's "Checkpoint" button) puts the bike back on the last gate passed, on a rolling start at 15 m/s.
-- It costs 5 s. `Game.penaltyMs` is added in `raceElapsed()`, so every later gate time and the finish time hold the penalty. `Game.RESTART_PENALTY_MS` and `LONG.penaltyMs` in `functions/lib/boards.js` are one number; `tests/unit/board-contract.test.js` fails when they differ.
+- It adds no time (2026-12-01; before, 5 s). A restart only ever puts the rider back, so its cost is the time ridden again, and a crash's is its pick-up (`Vehicle.PICKUP`), all of it on the clock. `LONG.penaltyMs` and `WORLD.penaltyMs` in `functions/lib/boards.js` are 0, and `tests/unit/board-contract.test.js` fails when the game, the server or the ghost trace adds time for a restart. The hill ride keeps its own (`.agent/system/hill.md`).
 - The run stays valid. The leaderboard session is not cancelled; `recordRestart()` counts it. A restart returns the rider to a gate already passed, so it never shortens a run.
 - A restart resets cones, removes live rocks (`RockfallSystem.reset()`) and moves cars within 6 segments of the rider ahead (`Traffic.clearAround()`, a fixed rule, no random draw). The AI crew is untouched.
 - All race time goes through `Game.now()`, so a probe can step the clock.
@@ -24,7 +24,8 @@ A world stage's board is a row of `functions/world-courses.json` (`kind: 'stage'
 
 - A board on the shared course (protocol 1): the last gate time, 5 gates, as before.
 - A converted leg (protocol 2, a row in `Course.boardTable()`): the finish-line time with a signed finish link (`legId:F:finishTime:restarts:lastGateProof`) and the restart count. The board shows the count.
-- On protocol 1 a restart keeps the run valid too, with the 5 s in the signed times, but the server cannot see the count.
+- On protocol 1 a restart keeps the run valid too, but the server cannot see the count.
+- **Rows from before 2026-12-01** hold 5 s for each restart. They stay on their boards (no board's version moved): the penalty only ever made a time slower, so no old row is faster than the ride it records, and a new version would have emptied every board and its ghosts. Their ghosts are version 1 traces and replay with their 5 s stops (`GhostTrace.penaltyOf`).
 
 ## Handshake and the `not-submitted` state
 
@@ -40,7 +41,7 @@ A world stage's board is a row of `functions/world-courses.json` (`kind: 'stage'
 
 - `functions/lib/boards.js`: the rules of a board from the table. `functions/lib/handlers.js`: the four handlers with the database, clock and error class injected, so they run without Firebase. `functions/index.js` only wires them.
 - A board in the table is stored under `courseBoards/<id>` and a board not in it under `leaderboards/<id>`. The path comes from the server table. This keeps a forged entry written by an old server out of a converted board.
-- `restarts` is self-reported; the finish floor rises by 5 s per restart, so a lower count never helps.
+- `restarts` is self-reported; it raises no floor (a restart adds no time), so a count changes nothing a board ranks. On the hill ride the floor rises by its penalty per restart, so a lower count never helps.
 - Entries left under `courseBoards/<id>` after a rollback are deliberately unread. They are not orphans to clean up.
 
 ## Tests and probes

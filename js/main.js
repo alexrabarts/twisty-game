@@ -202,8 +202,8 @@ class Game {
         this.finished = false;
         this.finishTime = 0;
         this.startTime = this.now();
-        // A restart adds 5 s to the clock; the count is signed with the finish
-        this.penaltyMs = 0;
+        // A restart adds nothing to the clock (a crash costs the pick-up the rider is seen to play); the count is signed
+        // with the finish
         this.restarts = 0;
 
         // Pause state
@@ -821,15 +821,15 @@ class Game {
         return { x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y, pitch: g.rotation.x, roll: g.rotation.z };
     }
 
-    // Each frame of a world ride: the trace takes the frame on the ride clock less its penalties (a restart since the
-    // frame before starts a new run of samples), and the ghost rides at the race clock
+    // Each frame of a world ride: the trace takes the frame on the race clock (a restart since the frame before starts a
+    // new run of samples), and the ghost rides at the race clock
     stepGhost() {
         if ((this.ghostRecorder || this.worldSession) && !this.finished && !this.ghostTrusted()) this.dropGhostRecord();
         const rec = this.ghostRecorder;
         if (rec && !this.finished && this.vehicle) {
             const restarted = this.restarts !== rec.restartsSeen;
             rec.restartsSeen = this.restarts;
-            rec.step(this.raceElapsed() - this.penaltyMs, this.ghostPose(), restarted, !!this.vehicle.crashed);
+            rec.step(this.raceElapsed(), this.ghostPose(), restarted, !!this.vehicle.crashed);
         }
         if (this.ghost && this.vehicle) this.ghost.update(this.raceElapsed(), this.vehicle.position);
     }
@@ -842,7 +842,7 @@ class Game {
         if (!rec || !this.ghostTrusted() || typeof GhostTrace === 'undefined') return null;
         const time = Math.round(finishTime);
         const gates = (this.environment.checkpoints || []).map(cp => this.checkpointTimes[cp.index]);
-        const trace = rec.finish(finishTime - this.penaltyMs, this.ghostPose(), { timeMs: time, gates });
+        const trace = rec.finish(finishTime, this.ghostPose(), { timeMs: time, gates });
         let bytes = null;
         try {
             bytes = GhostTrace.pack(trace);
@@ -1291,6 +1291,9 @@ class Game {
         this.closeWorldConfirm();
         this.score = 0;
         this.worldCrash = null;
+        // (a new run starts in the clear, whatever a crash's dip to black was doing: showPickupFade)
+        if (this.pickupFadeEl) this.pickupFadeEl.style.opacity = '0';
+        this.pickupFadeShown = 0;
         this.worldCrashStreak = 0;
         this.worldSinceRestartS = Infinity;
         this.onTrack = false;
@@ -1312,7 +1315,6 @@ class Game {
         this.finished = false;
         this.paused = false;
         this.startTime = this.now();
-        this.penaltyMs = 0;
         this.restarts = 0;
         if (this.vehicle) {
             this.vehicle.finished = false;
@@ -2638,12 +2640,18 @@ class Game {
         return `${this.buildUnlockPanel(unlocks)}${text ? `<div class="finish-progress">${icon}${text}</div>` : ''}`;
     }
 
+    // The finish card's line of the restarts, or nothing with none. A restart adds no time: the clock already holds
+    // every second of a pick-up and of a ride back to the road
+    restartsLine() {
+        return this.restarts > 0 ? `<div class="finish-board">${this.restarts} ${this.restarts === 1 ? 'restart' : 'restarts'}, all of it ridden on the clock</div>` : '';
+    }
+
     // The end of a world stage: the time and the restarts, what the finish unlocked, and R to ride it again
     showWorldFinish() {
         const banner = document.createElement('div');
         banner.id = 'finishBanner';
         banner.className = 'finish-banner';
-        const restarts = this.restarts > 0 ? `<div class="finish-board">${this.restarts} ${this.restarts === 1 ? 'restart' : 'restarts'}, +${this.restarts * Game.RESTART_PENALTY_MS / 1000} s in your time</div>` : '';
+        const restarts = this.restartsLine();
         banner.innerHTML = `
             <div class="finish-main">
                 <div class="finish-title">STAGE COMPLETE</div>
@@ -2718,31 +2726,67 @@ class Game {
     }
 
     // A crash in a world ride opens no dialog and waits for no key: the fall plays out as it is drawn for a short,
-    // fixed time (Game.WORLD_CRASH), the call-out says why and what it costs, and then the game puts the bike back on
-    // the road by itself (restartInPlace). One crash is one penalty: a second crash called during the fall is the same
+    // fixed time (Game.WORLD_CRASH) and the call-out says why. Then the view dips to black (Game.WORLD_PICKUP fadeOutS),
+    // the game puts the bike down on the road by itself (restartInPlace), lying as it fell, and the rider gets up, walks
+    // to it, lifts it and gets on (Vehicle.PICKUP) while the clock runs: that is all a crash costs, and a ghost shows
+    // it second for second. One crash is one restart: a second crash called during the fall is the same
     // one. A crash within quickS of the last restart, twice running, means the place is not safe, and each further
     // one moves the next place backStepM further back, so no rider is held in a loop
     beginWorldCrash(cause) {
         if (this.worldCrash || this.finished) return;
         const rule = Game.WORLD_CRASH;
         this.worldCrashStreak = this.worldSinceRestartS < rule.quickS ? (this.worldCrashStreak || 0) + 1 : 0;
-        this.worldCrash = { s: 0, stillS: 0 };
-        this.crashCallout = showCallout(`${cause || 'Crashed'}  +${Game.RESTART_PENALTY_MS / 1000} s`, 'bad', Game.CALLOUT_MS.crash);
+        this.worldCrash = { s: 0, stillS: 0, out: -1 };
+        this.crashCallout = showCallout(cause || 'Crashed', 'bad', Game.CALLOUT_MS.crash);
     }
 
-    // One step of a world ride's crash: the restart once the fall has been seen (mostS, or leastS when the bike has
-    // lain still for stillS). A crash nothing announced is begun here, so no crashed bike is ever left lying
+    // One step of a world ride's crash: once the fall has been seen (mostS, or leastS when the bike has lain still for
+    // stillS) the view dips to black over fadeOutS, and the restart puts the bike down under it. A crash nothing
+    // announced is begun here, so no crashed bike is ever left lying. The pick-up is not riding: a crash within quickS
+    // counts from the moment the rider is on the bike again
     updateWorldCrash(dt) {
         if (!(this.worldSinceRestartS >= 0)) this.worldSinceRestartS = Infinity;
         this.worldSinceRestartS += dt;
-        if (this.finished) { this.worldCrash = null; return; }
-        if (!this.worldCrash && this.vehicle.crashed) this.beginWorldCrash(this.vehicle.crashCause || undefined);
+        if (this.vehicle.pickup) this.worldSinceRestartS = 0;
+        if (this.finished) this.worldCrash = null;
+        if (!this.finished && !this.worldCrash && this.vehicle.crashed) this.beginWorldCrash(this.vehicle.crashCause || undefined);
         const crash = this.worldCrash;
-        if (!crash) return;
-        const rule = Game.WORLD_CRASH;
-        crash.s += dt;
-        crash.stillS = Math.abs(this.vehicle.speed || 0) < rule.stillMs ? crash.stillS + dt : 0;
-        if (crash.s >= rule.mostS || (crash.s >= rule.leastS && crash.stillS >= rule.stillS)) this.restartFromCheckpoint('crash');
+        if (crash) {
+            const rule = Game.WORLD_CRASH;
+            crash.s += dt;
+            crash.stillS = Math.abs(this.vehicle.speed || 0) < rule.stillMs ? crash.stillS + dt : 0;
+            if (crash.out >= 0) crash.out += dt;
+            else if (crash.s >= rule.mostS || (crash.s >= rule.leastS && crash.stillS >= rule.stillS)) crash.out = 0;
+        }
+        this.showPickupFade();
+        if (crash && crash.out >= Game.WORLD_PICKUP.fadeOutS) this.restartFromCheckpoint('crash');
+    }
+
+    // How dark the view is for a crash's put-down (0 clear, 1 black): it dips as the fall ends (fadeOutS) and clears as
+    // the pick-up starts (fadeInS), so the bike's move back onto the road is never seen
+    pickupFade() {
+        const rule = Game.WORLD_PICKUP;
+        const crash = this.worldCrash, pickup = this.vehicle && this.vehicle.pickup;
+        if (crash && crash.out >= 0) return Math.min(1, crash.out / rule.fadeOutS);
+        if (pickup && pickup.fade) return Math.max(0, 1 - pickup.t / rule.fadeInS);
+        return 0;
+    }
+
+    // The dip to black over the canvas (made once, under the HUD and every dialog: .pickup-fade)
+    showPickupFade() {
+        const dark = this.finished ? 0 : this.pickupFade();
+        if (dark === (this.pickupFadeShown || 0)) return;
+        this.pickupFadeShown = dark;
+        if (typeof document === 'undefined' || !document.createElement || !this.renderer || !this.renderer.domElement) return;
+        let fade = this.pickupFadeEl;
+        if (!fade) {
+            const canvas = this.renderer.domElement;
+            if (!canvas.parentNode) return;
+            fade = this.pickupFadeEl = document.createElement('div');
+            fade.className = 'pickup-fade';
+            canvas.parentNode.insertBefore(fade, canvas.nextSibling);
+        }
+        fade.style.opacity = String(dark);
     }
 
     // cause: what the rider hit, when the game knows it. A crash opens no card (beginWorldCrash)
@@ -4015,7 +4059,7 @@ class Game {
         const after = typeof WorldLegs !== 'undefined' ? WorldLegs.LIST.find(leg => leg.opensAfter === this.environment.stage.id) : null;
         const next = after && WorldLegs.isOpen(after.id, { unlockAll: !!(this.tourSystem && this.tourSystem.unlockAll) }) ? after : null;
         const actions = (StopScene.KINDS[scene.stop.kind] || {}).actions || [];
-        const restarts = this.restarts > 0 ? `<div class="finish-board">${this.restarts} ${this.restarts === 1 ? 'restart' : 'restarts'}, +${this.restarts * Game.RESTART_PENALTY_MS / 1000} s in your time</div>` : '';
+        const restarts = this.restartsLine();
         const banner = document.createElement('div');
         banner.id = 'finishBanner';
         // (on the side of the picture the parked group is not on: EndShot.compose holds it to one side)
@@ -4272,7 +4316,8 @@ class Game {
         return null;
     }
 
-    // A restart on the hidden track: as restartInPlace (the 5 s, the counts, the guide's timers, the steer ease), but
+    // A restart on the hidden track: as restartInPlace (the pick-up after a crash, the counts, the guide's timers, the
+    // steer ease), but
     // the rider is put down on the track (trackRestartPose), not on the ride, and the camera starts directly behind
     // the bike as the track's camera, with no cut from the ride's. The run's progress on the ride is left as it was
     restartOnTrack(pose, reason) {
@@ -4281,11 +4326,13 @@ class Game {
         this.worldSinceRestartS = 0;
         this.addScore(-Math.min(500, this.score));
         const distanceSoFar = vehicle.distanceTraveled;
+        const lay = Game.layOf(vehicle, reason);
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;
         vehicle.position.set(pose.x, pose.y, pose.z);
         vehicle.yawAngle = pose.heading;
         vehicle.speed = 0;
+        if (lay) vehicle.beginPickup(lay);
         vehicle.findNearestRoadSegment();
         if (typeof vehicle.syncWorldSurface === 'function' && vehicle.worldPhysics) vehicle.syncWorldSurface();
         vehicle.updateMesh();
@@ -4295,7 +4342,6 @@ class Game {
         }
         if (environment.streamer && typeof environment.streamer.ensure === 'function') environment.streamer.ensure(pose.x, pose.z);
         this.removeRunOverlays();
-        this.penaltyMs += Game.RESTART_PENALTY_MS;
         this.restarts++;
         if (this.leaderboardService) this.leaderboardService.recordRestart();
         environment.guide.reset();
@@ -4304,11 +4350,8 @@ class Game {
         worldRun.noteRestart();
         this.worldCamera.reset(pose.heading, true);
         if (this.atmosphereTrack) this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(vehicle.projection.s || 0), { environment, weatherSystem: this.weatherSystem });
-        if (reason === 'crash') {
-            if (this.crashCallout && this.hud && typeof this.hud.dismiss === 'function') this.hud.dismiss(this.crashCallout);
-            this.crashCallout = null;
-            showCallout(Game.WORLD_RESTART_TEXT.crash, 'info', Game.CALLOUT_MS.restart);
-        } else showCallout(`${Game.WORLD_RESTART_TEXT[reason] || Game.WORLD_RESTART_TEXT.key} +${Game.RESTART_PENALTY_MS / 1000} s`, 'warn', Game.CALLOUT_MS.restart);
+        if (reason === 'crash') this.crashCallout = null;
+        else showCallout(Game.WORLD_RESTART_TEXT[reason] || Game.WORLD_RESTART_TEXT.key, 'warn', Game.CALLOUT_MS.restart);
     }
 
     // A red light jumped at a roadworks site earns style, and says so (Roadworks.RED_RUN_STYLE): the oncoming traffic
@@ -4450,12 +4493,12 @@ class Game {
         }
     }
     
-    // Race time as shown: frozen at the finish and while paused. Includes the
-    // 5 s of every restart, so every signed time holds the penalty.
+    // Race time as shown: frozen at the finish and while paused. A restart adds nothing: every second on the clock is
+    // one the rider is seen to spend (a crash's fall and pick-up, Vehicle.PICKUP), so a ghost's time is its ride
     raceElapsed() {
         if (this.finished) return this.finishTime;
-        if (this.paused && this.pauseStartedAt) return this.pauseStartedAt - this.startTime + this.penaltyMs;
-        return this.now() - this.startTime + this.penaltyMs;
+        if (this.paused && this.pauseStartedAt) return this.pauseStartedAt - this.startTime;
+        return this.now() - this.startTime;
     }
 
     updateScoreDisplay() {
@@ -4533,9 +4576,10 @@ class Game {
     // The one restart of a world, for every reason: the rider goes on from where the bike last was on the road
     // (WorldRun.restartPlace: a few metres back, on its own side, in the open lane through a roadworks site), facing
     // along the ride at a standstill. A checkpoint is a timing line and nothing else. No dialog asks: a crash comes
-    // here by itself once its fall has played (updateWorldCrash). The run stays valid; the 5 s and
-    // the restart are counted once, and the guide's timers and the cut rule start again, so one excursion costs one
-    // penalty.
+    // here by itself once its fall has played (updateWorldCrash), and the bike is put down lying, for the rider to pick
+    // up while the clock runs (Vehicle.PICKUP). The run stays valid; a restart adds nothing to the clock (every second
+    // of it is seen), it is counted once, and the guide's timers and the cut rule start again. It only ever puts the
+    // rider back (WorldRun.restartPlace), so no restart gains ground.
     restartInPlace(reason) {
         if (this.freeRoam && this.roam) {
             this.restartRoam(reason);
@@ -4564,11 +4608,14 @@ class Game {
         this.addScore(-Math.min(500, this.score));
 
         const distanceSoFar = vehicle.distanceTraveled;
+        const lay = Game.layOf(vehicle, reason);
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;
         vehicle.position.set(point.x + lateral * Math.cos(point.heading), point.y, point.z - lateral * Math.sin(point.heading));
         vehicle.yawAngle = point.heading;
         vehicle.speed = 0;
+        // After a crash the bike is put down lying as it fell, and the rider picks it up (Vehicle.PICKUP)
+        if (lay) vehicle.beginPickup(lay);
         vehicle.findNearestRoadSegment();
         vehicle.updateMesh();
         // A key held through the fall starts again from nothing (the steer ease's ramp), and a key pressed during it
@@ -4581,7 +4628,6 @@ class Game {
         environment.place(s);
 
         this.removeRunOverlays();
-        this.penaltyMs += Game.RESTART_PENALTY_MS;
         this.restarts++;
         if (this.leaderboardService) this.leaderboardService.recordRestart();
 
@@ -4600,14 +4646,11 @@ class Game {
             environment,
             weatherSystem: this.weatherSystem
         });
-        // A crash has said its cause and its cost during the fall. That call-out goes when the bike is put down, so a
-        // bike standing on the road does not read as one that crashed there (the owner read "Hit the wall" over a bike
-        // at 0 mph in the middle of its lane as a crash at a standstill): the restart says it is back on the road
-        if (reason === 'crash') {
-            if (this.crashCallout && this.hud && typeof this.hud.dismiss === 'function') this.hud.dismiss(this.crashCallout);
-            this.crashCallout = null;
-            showCallout(Game.WORLD_RESTART_TEXT.crash, 'info', Game.CALLOUT_MS.restart);
-        } else showCallout(`${Game.WORLD_RESTART_TEXT[reason] || Game.WORLD_RESTART_TEXT.key} +${Game.RESTART_PENALTY_MS / 1000} s`, 'warn', Game.CALLOUT_MS.restart);
+        // A crash has said its cause during the fall, and the call-out stays up while the rider picks the bike up
+        // (CALLOUT_MS.crash): the bike lies on the road under it, so it reads as the crash it was. Any other restart
+        // says why the rider is back on the road
+        if (reason === 'crash') this.crashCallout = null;
+        else showCallout(Game.WORLD_RESTART_TEXT[reason] || Game.WORLD_RESTART_TEXT.key, 'warn', Game.CALLOUT_MS.restart);
     }
 
     // Fast travel (js/world/travel.js): from the pause panel, or with its key while riding (the ride pauses under it).
@@ -4937,6 +4980,7 @@ class Game {
         this.worldSinceRestartS = 0;
         const distanceSoFar = vehicle.distanceTraveled;
         const start = environment.startPosition();
+        const lay = Game.layOf(vehicle, reason);
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;
         if (pose) {
@@ -4947,6 +4991,7 @@ class Game {
             vehicle.yawAngle = start.heading;
         }
         vehicle.speed = 0;
+        if (lay) vehicle.beginPickup(lay);
         vehicle.findNearestRoadSegment();
         vehicle.updateMesh();
         if (this.input) {
@@ -5138,14 +5183,23 @@ class Game {
         this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(s), { environment, weatherSystem: this.weatherSystem });
     }
 
-    // A restart for `reason`: 'key', 'crash', 'off-route', 'cut' (WorldRun's cut rule), 'wrong-way' or 'resume'. Every
-    // reason costs the same 5 s, and the rider goes on where the bike was (restartInPlace)
+    // A restart for `reason`: 'key', 'crash', 'off-route', 'cut' (WorldRun's cut rule), 'wrong-way' or 'resume'. None
+    // adds time: the rider goes on where the bike was (restartInPlace), so its cost is the ride back and, after a crash,
+    // the pick-up. A fallen rider gets up by himself: no other restart cuts a fall or a pick-up short
     restartFromCheckpoint(reason = 'key') {
         this.closeDrone(false);
         this.closeWorldConfirm();
         // The run is over once the line is crossed; the finish banner owns what happens next
         if (this.finished) return;
+        if (reason !== 'crash' && this.vehicle && (this.vehicle.crashed || this.vehicle.pickup || this.worldCrash)) return;
         this.restartInPlace(reason);
+    }
+
+    // The side a crashed bike lies on for its pick-up (+1 its right, -1 its left: Vehicle.beginPickup), or 0 when the
+    // restart is not a crash's
+    static layOf(vehicle, reason) {
+        if (reason !== 'crash' && !vehicle.crashed) return 0;
+        return vehicle.crashAngle > 0 ? 1 : -1;
     }
 }
 
@@ -5183,6 +5237,10 @@ Game.WORLD_MENU_ASK = 'Leave to the menu? Your ride so far is lost.';
 // and the metres further back each such crash after the second moves the next place
 Game.WORLD_CRASH = { mostS: 2.2, leastS: 1.5, stillMs: 0.5, stillS: 0.4, quickS: 1, backStepM: 20 };
 
+// The dip to black that hides a crashed bike's move back onto the road: seconds to black as the fall ends, and seconds
+// to clear as the pick-up starts (Game.pickupFade). Both are on the clock, as the pick-up is (Vehicle.PICKUP)
+Game.WORLD_PICKUP = { fadeOutS: 0.3, fadeInS: 0.4 };
+
 // How long a call-out that tells the rider what went wrong stays up (ms). These outlast the fall itself: the rider
 // reads the cause after the bike is back on the road, where the first half was spent watching the crash
 Game.CALLOUT_MS = { crash: 4400, restart: 4000, warning: 5000, collision: 3000, bump: 2400, brush: 1500, foot: 2000 };
@@ -5198,20 +5256,16 @@ Game.LAND_NOTE_MS = 10 * 60 * 1000;
 // What a rider who cannot reach the ground on a slope is told, nearly stopped on one (Vehicle.footReach)
 Game.FOOT_TEXT = 'Too steep for a foot down: keep rolling';
 
-// What a world restart tells the rider, by reason (a crash says its own cause during the fall: beginWorldCrash)
+// What a world restart tells the rider, by reason (a crash says its own cause during the fall and the pick-up:
+// beginWorldCrash)
 Game.WORLD_RESTART_TEXT = {
     key: 'Back on the road',
-    crash: 'Crashed, back on the road',
     'off-route': 'Off route, back on the road',
     cut: 'Cut the road, back where you left it',
     'wrong-way': 'Wrong way, turned round',
     resume: 'Back on the road'
 };
 
-// A restart (in place) costs this much on the clock. functions/lib/boards.js
-// holds the same number (LONG.penaltyMs); tests/unit/board-contract.test.js
-// fails when they differ.
-Game.RESTART_PENALTY_MS = 5000;
 // How far past the ride's edge the bike may be and the chase camera still read the ride (WorldCamera.followRider)
 Game.CAMERA_RIDE_M = 4;
 // The hidden track's camera ends with the bike back on the ride: within this of its carriageway's edge, and within

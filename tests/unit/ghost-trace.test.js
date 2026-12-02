@@ -4,7 +4,9 @@
 // The ghost's trace (js/world/ghosttrace.js): packed and read back to the centimetre and the tenth of a degree, small
 // enough for 10 minutes, sampled every 100 ms of the ride clock whatever the frame rate, a restart kept as the
 // place the bike was put down, and the rule the server judges a trace by: a ride that matches its run passes, a
-// teleport, a skipped gate, a wrong duration and another bike fail. The server's copy is the same file.
+// teleport, a skipped gate, a wrong duration and another bike fail. From version 2 a restart adds nothing to the race
+// clock (a crash's pick-up is in the samples, Vehicle.PICKUP); a version 1 trace, recorded when it added 5 s unseen,
+// still reads and replays with its ghost standing for them. The server's copy is the same file.
 import { describe, test, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { loadGhostTrace } from '../helpers/ghost.js';
@@ -12,11 +14,14 @@ import { loadGhostTrace } from '../helpers/ghost.js';
 const GhostTrace = loadGhostTrace();
 const root = new URL('../../', import.meta.url);
 
-const PENALTY = 5000;
+// The 5 s a restart added to the race clock of a version 1 trace
+const OLD_PENALTY = 5000;
 
 // A ride along +x on a gentle wave at `speed` m/s, frames of `frameMs`, with a restart `back` metres behind where the
-// bike was at each of `restartsAt` (ride-clock ms). Returns the recorder's trace and the run it rode
-function ride({ length = 3000, speed = 30, frameMs = 1000 / 60, restartsAt = [], back = 40, bike = 'cb500', jitter = 0 } = {}) {
+// bike was at each of `restartsAt` (ride-clock ms). `version` 1 rides with the 5 s a restart added then. Returns the
+// recorder's trace and the run it rode
+function ride({ length = 3000, speed = 30, frameMs = 1000 / 60, restartsAt = [], back = 40, bike = 'cb500', jitter = 0, version = GhostTrace.VERSION } = {}) {
+    const penalty = version === 1 ? OLD_PENALTY : 0;
     const rec = new GhostTrace.Recorder({ boardId: 'world-test-v1', rider: 'tim', bike });
     let ms = 0, x = 0, restarts = 0, k = 0;
     const gates = [];
@@ -34,15 +39,16 @@ function ride({ length = 3000, speed = 30, frameMs = 1000 / 60, restartsAt = [],
             restarts++;
             restarted = true;
         }
-        const race = ms + restarts * PENALTY;
+        const race = ms + restarts * penalty;
         for (const g of [1000, 2000]) if (gates.length < 2 && x >= g && g === [1000, 2000][gates.length]) gates.push(Math.round(race));
         if (x >= length) break;
         rec.step(ms, pose(), restarted);
     }
     // (the finish's frame is past the line by its own step, as a game frame is)
-    const finishTime = Math.round(ms + restarts * PENALTY);
+    const finishTime = Math.round(ms + restarts * penalty);
     const trace = rec.finish(ms, pose(), { timeMs: finishTime, gates });
-    return { trace, course, run: { boardId: 'world-test-v1', finishTime, restarts, checkpointTimes: gates, penaltyMs: PENALTY, bike } };
+    trace.version = version;
+    return { trace, course, run: { boardId: 'world-test-v1', finishTime, restarts, checkpointTimes: gates, bike } };
 }
 
 describe('GhostTrace', () => {
@@ -86,16 +92,33 @@ describe('GhostTrace', () => {
         }
     });
 
-    test('a restart starts a new run: the ghost lies where it was, then stands where it was put down for the penalty', () => {
+    test('a restart starts a new run: the ghost lies where it was, then goes on from where it was put down at once', () => {
         const { trace, run } = ride({ restartsAt: [40000], back: 40 });
         const r = GhostTrace.restarts(trace)[0];
-        expect(trace.restarts).toBe(1);
+        expect([trace.version, GhostTrace.VERSION, trace.restarts]).toEqual([2, 2, 1]);
         const before = GhostTrace.pose(trace, r.ms - 1, {}).x, after = GhostTrace.pose(trace, r.ms, {}).x;
         expect(before - after).toBeGreaterThan(35);
-        // On the race clock the 5 s of the restart hold the ghost at the place it was put down
-        expect(GhostTrace.rideMs(trace, r.ms + 1000)).toBe(r.ms);
-        expect(GhostTrace.rideMs(trace, r.ms + PENALTY + 1000)).toBe(r.ms + 1000);
-        expect(GhostTrace.raceMs(trace, trace.endMs)).toBe(run.finishTime);
+        // The race clock is the ride clock: every second the ghost shows is a second of its time
+        expect(GhostTrace.penaltyOf(trace)).toBe(0);
+        for (const ms of [r.ms - 1000, r.ms + 1000, r.ms + 6000, trace.endMs]) {
+            expect(GhostTrace.rideMs(trace, ms)).toBe(ms);
+            expect(GhostTrace.raceMs(trace, ms)).toBe(ms);
+        }
+        expect(trace.endMs).toBe(run.finishTime);
+    });
+
+    test('a version 1 trace reads back as version 1, and its ghost stands for the 5 s its restart added', () => {
+        const { trace, run } = ride({ restartsAt: [40000], back: 40, version: 1 });
+        const back = GhostTrace.unpack(GhostTrace.pack(trace));
+        expect([back.version, GhostTrace.penaltyOf(back)]).toEqual([1, OLD_PENALTY]);
+        const r = GhostTrace.restarts(back)[0];
+        expect(GhostTrace.rideMs(back, r.ms + 1000)).toBe(r.ms);
+        expect(GhostTrace.rideMs(back, r.ms + OLD_PENALTY + 1000)).toBe(r.ms + 1000);
+        expect(GhostTrace.raceMs(back, back.endMs)).toBe(run.finishTime);
+        // A version the game never wrote does not read
+        const bytes = GhostTrace.pack(trace);
+        bytes[2] = 3;
+        expect(() => GhostTrace.unpack(bytes)).toThrow(/version 3/);
     });
 
     test('the Hermite curve meets the samples and lies between them', () => {
@@ -119,9 +142,16 @@ describe('GhostTrace', () => {
             return GhostTrace.validate(trace, run, made.course);
         };
 
-        test('a trace of its run passes, with restarts too', () => {
+        test('a trace of its run passes, with restarts too, and an old version by its own clock', () => {
             expect(judge(ride())).toBeNull();
             expect(judge(ride({ restartsAt: [20000, 50000] }))).toBeNull();
+            expect(judge(ride({ restartsAt: [20000, 50000], version: 1 }))).toBeNull();
+        });
+
+        test('a new trace whose run holds 5 s a restart that its rider was never seen to spend fails', () => {
+            expect(judge(ride({ restartsAt: [20000] }), (t, run) => { run.finishTime += OLD_PENALTY; t.timeMs = run.finishTime; })).toMatch(/runs/);
+            // and so does an old trace whose run left them out
+            expect(judge(ride({ restartsAt: [20000], version: 1 }), (t, run) => { run.finishTime -= OLD_PENALTY; t.timeMs = run.finishTime; })).toMatch(/runs/);
         });
 
         test('a teleport fails', () => {

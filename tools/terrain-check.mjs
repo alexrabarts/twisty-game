@@ -2161,12 +2161,13 @@ const WORLD = {
         const meta = document.querySelector('#finishBanner .finish-meta');
         const shownM = meta ? Number(meta.textContent.replace(/[^0-9.]/g, '')) : null;
         const stageM = env.stage ? env.stage.length || env.stage.to - env.stage.from : env.route.length;
-        return { badHud, shownM, stageM: Math.round(stageM), finished: game.finished, crashed: v.crashed, crash: crashes[0] || null, lowside: v.lowsideTimerMs, speed: Math.round(v.speed * 10) / 10, lateral: Math.round(v.projection.lateral * 10) / 10, maxLateral: Math.round(maxLateral * 10) / 10, ticks, seconds: Math.round(ticks / 60), gates: game.checkpointsPassed, gateTotal: env.checkpoints.length, at: Math.round(v.routeS), length: Math.round(env.route.length), restarts: game.restarts, penaltyMs: game.penaltyMs, traffic, cones: !!game.cones, rockfalls: !!game.rockfalls, rows };
+        return { badHud, shownM, stageM: Math.round(stageM), finished: game.finished, crashed: v.crashed, crash: crashes[0] || null, lowside: v.lowsideTimerMs, speed: Math.round(v.speed * 10) / 10, lateral: Math.round(v.projection.lateral * 10) / 10, maxLateral: Math.round(maxLateral * 10) / 10, ticks, seconds: Math.round(ticks / 60), gates: game.checkpointsPassed, gateTotal: env.checkpoints.length, at: Math.round(v.routeS), length: Math.round(env.route.length), restarts: game.restarts, traffic, cones: !!game.cones, rockfalls: !!game.rockfalls, rows };
     }, pilotWorld.toString(), Number(option('speed') || 20), countScene.toString(), Number(option('every') || 1000)),
     // A restart is in place: from a key press the bike is put a few metres behind where it was (not on a station),
-    // at a standstill, +5 s, and the ride goes on to the next station. A crash opens no dialog: the fall plays, the
-    // call-out says the cause and the cost, and the game restarts the rider by itself within Game.WORLD_CRASH.mostS.
-    // An excursion that the guide ends costs one penalty, not two.
+    // at a standstill, with nothing added to the clock, and the ride goes on to the next station. A crash opens no
+    // dialog: the fall plays, the call-out says the cause, and the game puts the bike down by itself within
+    // Game.WORLD_CRASH.mostS and the dip to black, lying for the rider to pick up (Vehicle.PICKUP). An excursion that
+    // the guide ends is one restart, not two.
     'world-restart': async page => page.evaluate(async (pilotSource) => {
         const env = game.environment;
         const v = game.vehicle;
@@ -2185,9 +2186,9 @@ const WORLD = {
         await ride(() => game.checkpointsPassed >= k);
         const station = env.stationGates[k];
         await ride(() => v.routeS >= station.s + 300);
-        const before = { passed: game.checkpointsPassed, elapsed: game.raceElapsed(), s: v.routeS, penaltyMs: game.penaltyMs, crashed: v.crashed, cause: v.crashed ? v.crashCause || v.crashWhy || null : null, lateral: Math.round(v.projection.lateral * 100) / 100, speed: Math.round(v.speed * 10) / 10 };
+        const before = { passed: game.checkpointsPassed, elapsed: game.raceElapsed(), s: v.routeS, crashed: v.crashed, cause: v.crashed ? v.crashCause || v.crashWhy || null : null, lateral: Math.round(v.projection.lateral * 100) / 100, speed: Math.round(v.speed * 10) / 10 };
         game.restartFromCheckpoint('key');
-        const after = { s: v.projection.s, speed: v.speed, restarts: game.restarts, penaltyMs: game.penaltyMs, elapsedJump: game.raceElapsed() - before.elapsed, passed: game.checkpointsPassed, lastS: game.worldRun.lastS };
+        const after = { s: v.projection.s, speed: v.speed, restarts: game.restarts, elapsedJump: game.raceElapsed() - before.elapsed, passed: game.checkpointsPassed, lastS: game.worldRun.lastS };
         // A crash 150 m on: no dialog, the cause in a call-out, and the game puts the bike back by itself
         await ride(() => v.routeS >= before.s + 150);
         const crashAt = { s: v.projection.s, elapsed: game.raceElapsed(), restarts: game.restarts, ticks: twistyDev.ticks };
@@ -2198,8 +2199,8 @@ const WORLD = {
         const dialogs = () => ['crashNotification', 'worldConfirm', 'world-pause'].filter(id => document.getElementById(id));
         const during = { dialogs: dialogs(), restarts: game.restarts - crashAt.restarts, crashed: v.crashed };
         for (let tick = 0; tick < 60 * 5 && game.restarts === crashAt.restarts; tick++) { twistyDev.step(1); await yieldEvery(tick); }
-        const crash = { callout, during, dialogs: dialogs(), seconds: (twistyDev.ticks - crashAt.ticks) / 60, mostS: Game.WORLD_CRASH.mostS, backM: crashAt.s - v.projection.s, speed: v.speed, crashed: v.crashed,
-            restarts: game.restarts - crashAt.restarts, penaltyMs: game.penaltyMs - after.penaltyMs, lateral: v.projection.lateral, half: v.projection.width / 2 };
+        const crash = { callout, during, dialogs: dialogs(), seconds: (twistyDev.ticks - crashAt.ticks) / 60, mostS: Game.WORLD_CRASH.mostS + Game.WORLD_PICKUP.fadeOutS, backM: crashAt.s - v.projection.s, speed: v.speed, crashed: v.crashed,
+            restarts: game.restarts - crashAt.restarts, pickup: !!v.pickup, lateral: v.projection.lateral, half: v.projection.width / 2 };
         await ride(() => game.checkpointsPassed >= k + 1);
         const next = { passed: game.checkpointsPassed, restarts: game.restarts, crashed: v.crashed };
         // The restart-the-ride box holds the race: real animate() frames run no physics and stop the clock, Escape
@@ -2238,7 +2239,7 @@ const WORLD = {
         for (let tick = 0; tick < 60 * 16 && game.restarts === restarts; tick++) { twistyDev.step(1); await yieldEvery(tick); }
         v.update = base;
         for (let tick = 0; tick < 60 * 12; tick++) { twistyDev.step(1); await yieldEvery(tick); }
-        return { station: k, stationS: station.s, backM: env.physics.restartBackM, before, after, crash, next, confirm, excursion: { restarts: game.restarts - restarts, penaltyMs: game.penaltyMs, guideCause: env.guide.cause, pendingCutMs: game.worldRun.pendingCutMs } };
+        return { station: k, stationS: station.s, backM: env.physics.restartBackM, before, after, crash, next, confirm, excursion: { restarts: game.restarts - restarts, guideCause: env.guide.cause, pendingCutMs: game.worldRun.pendingCutMs } };
     }, pilotWorld.toString()),
     // The HUD of a world ride (.agent/system/ui.md), in stage 2 of the mini world (--worldData tests/fixtures/world/mini,
     // --world all), at 1024x640, 1440x900 and 390x844 as a touch device. The checkpoints are shown once: a tick on the
@@ -2999,10 +3000,9 @@ const WORLD = {
         const flicker = { restarts: game.restarts - restartsBeforeFlicker, pendingCutMs: game.worldRun.pendingCutMs };
         // The cut: it stays there
         const restartsBeforeCut = game.restarts;
-        const penaltyBefore = game.penaltyMs;
         jumpTo(pair.j);
         const frame = frames(120, () => game.restarts > restartsBeforeCut);
-        const cut = { frames: frame, ms: Math.round(frame * 1000 / 60), restarts: game.restarts - restartsBeforeCut, penaltyMs: game.penaltyMs - penaltyBefore, backAtS: Math.round(v.projection.s), lowerS: Math.round(lower) };
+        const cut = { frames: frame, ms: Math.round(frame * 1000 / 60), restarts: game.restarts - restartsBeforeCut, backAtS: Math.round(v.projection.s), lowerS: Math.round(lower) };
         return { pair, cutConfirmMs: physics.cutConfirmMs, maxBankM: physics.maxBankM, control, flicker, cut };
     }, placeAt.toString(), pilotWorld.toString()),
     // GPU screenshots to --out: two hairpins, a junction, and the minimap and HUD in each
@@ -7515,12 +7515,12 @@ function worldChecks(report) {
         if (cancelled.open || cancelled.paused || cancelled.proceeded !== 0 || cancelled.ticks !== 30) failures.push(`world-restart: Escape must cancel and give the ride back: ${JSON.stringify(cancelled)}`);
         if (entered.open || entered.paused || entered.proceeded !== 1) failures.push(`world-restart: Enter must answer yes: ${JSON.stringify(entered)}`);
         // In place: a few metres behind where the bike was (300 m past the station, so not on it), at a standstill
-        if (!(before.s - after.s >= backM - 2 && before.s - after.s <= backM + 2) || Math.abs(after.s - stationS) < 100 || after.restarts !== 1 || after.penaltyMs !== 5000 || !(after.elapsedJump >= 5000 && after.elapsedJump < 5100) || after.speed !== 0 || after.passed !== before.passed) failures.push(`world-restart: ${JSON.stringify({ stationS, before, after })}`);
+        if (!(before.s - after.s >= backM - 2 && before.s - after.s <= backM + 2) || Math.abs(after.s - stationS) < 100 || after.restarts !== 1 || !(Math.abs(after.elapsedJump) < 100) || after.speed !== 0 || after.passed !== before.passed) failures.push(`world-restart: ${JSON.stringify({ stationS, before, after })}`);
         if (crash.during.dialogs.length || crash.dialogs.length || crash.during.restarts !== 0 || !crash.during.crashed) failures.push(`world-restart: a crash must open no dialog and play its fall first: ${JSON.stringify(crash)}`);
-        if (!crash.callout || !/Hit the probe\s+\+5 s/.test(crash.callout)) failures.push(`world-restart: the call-out must say the cause and the cost: ${JSON.stringify(crash.callout)}`);
-        if (crash.restarts !== 1 || crash.penaltyMs !== 5000 || crash.crashed || !(crash.seconds <= crash.mostS + 0.1) || !(crash.backM >= 0 && crash.backM <= backM + 25) || Math.abs(crash.lateral) > crash.half) failures.push(`world-restart: the game must restart a crashed rider in place by itself: ${JSON.stringify(crash)}`);
+        if (!crash.callout || !/Hit the probe/.test(crash.callout) || /\+\d+ s/.test(crash.callout)) failures.push(`world-restart: the call-out must say the cause and no cost: ${JSON.stringify(crash.callout)}`);
+        if (crash.restarts !== 1 || !crash.pickup || crash.crashed || !(crash.seconds <= crash.mostS + 0.1) || !(crash.backM >= 0 && crash.backM <= backM + 25) || Math.abs(crash.lateral) > crash.half) failures.push(`world-restart: the game must restart a crashed rider in place by itself: ${JSON.stringify(crash)}`);
         if (next.passed !== station + 1 || next.restarts !== 2 || next.crashed) failures.push(`world-restart: the ride did not go on to the next station: ${JSON.stringify(next)}`);
-        if (excursion.restarts !== 1 || excursion.penaltyMs !== 15000 || excursion.guideCause !== null || excursion.pendingCutMs !== 0) failures.push(`world-restart: an excursion must cost one penalty: ${JSON.stringify(excursion)}`);
+        if (excursion.restarts !== 1 || excursion.guideCause !== null || excursion.pendingCutMs !== 0) failures.push(`world-restart: an excursion must be one restart: ${JSON.stringify(excursion)}`);
     }
     const cut = results['world-cut'];
     if (cut) {
@@ -7529,7 +7529,7 @@ function worldChecks(report) {
         else {
             if (cut.control.restarts || cut.control.crashed) failures.push(`world-cut control: ${JSON.stringify(cut.control)}`);
             if (cut.flicker.restarts) failures.push(`world-cut: a flicker restarted the ride: ${JSON.stringify(cut.flicker)}`);
-            if (cut.cut.restarts !== 1 || cut.cut.penaltyMs !== 5000 || !(cut.cut.ms >= cut.cutConfirmMs - 20 && cut.cut.ms <= cut.cutConfirmMs + 120) || cut.cut.backAtS > cut.cut.lowerS + 100 || cut.cut.lowerS - cut.cut.backAtS > 2100) failures.push(`world-cut: ${JSON.stringify(cut.cut)}, want one restart after about ${cut.cutConfirmMs} ms`);
+            if (cut.cut.restarts !== 1 || !(cut.cut.ms >= cut.cutConfirmMs - 20 && cut.cut.ms <= cut.cutConfirmMs + 120) || cut.cut.backAtS > cut.cut.lowerS + 100 || cut.cut.lowerS - cut.cut.backAtS > 2100) failures.push(`world-cut: ${JSON.stringify(cut.cut)}, want one restart after about ${cut.cutConfirmMs} ms`);
         }
     }
     const hud = results['world-hud'];

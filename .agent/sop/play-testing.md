@@ -30,7 +30,7 @@ When the world's data does not load (a fetch error, a status other than 200, dat
 
 Keys in a world ride:
 
-- `C`: back to the last station passed, on a rolling start. It costs 5 s, and the ride stays valid.
+- `C`: back to the last station passed, on a rolling start. It adds no time (the ride back is the cost), and the ride stays valid.
 - `R`, on the pause panel or the finish banner: restart the stage from its start. Before a ride is finished, a box asks first. The race and its clock stop while the box is open. `Enter` or YES restarts. `Escape` or CANCEL closes the box, and the ride continues from where it stopped. Any restart also closes the box.
 - `M`, on the pause panel: leave the world for the page without `?world`. The same box asks first.
 - `P` pauses, `Z` toggles the camera between the far chase (the default) and the near chase.
