@@ -2547,6 +2547,9 @@ class WorldEnvironment {
             return low;
         };
         if (aprons) foot.mouth = atMouth;
+        // How far the ride's s lies from the nearest end of one of its bridges (no viaduct): its approach's fill is laid
+        // at the batter out to the land (RoadMesh.edgeWorks `approach`)
+        if (aprons) foot.bridgeEnd = s => RoadMesh.bridgeEndDistance(this.route.points, s, this);
         // A side road's edge where the land at full detail meets it but a coarser level is drawn lower (its far ribbon is
         // drawn from SIDE_NEAR_M on): how deep a face under the edge goes, the lowest land there less COARSE_UNDER_M, or
         // null (RoadMesh.edgeWorks)
