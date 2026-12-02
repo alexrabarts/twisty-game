@@ -390,7 +390,9 @@ class WorldEnvironment {
         this.places.close([...(this.roadworks.sites || []).map(site => ({ s0: site.s0, s1: site.s1 })), { s0: this.startS, s1: this.startS }, { s0: this.endS, s1: this.endS }]);
         // The stops at the stages' ends: each area laid as hard standing on its surface (StopArea), with its kind's props
         // (StopScene)
-        this.stopMeshes = [...(typeof StopScene !== 'undefined' ? StopScene.buildAll(this.stops).filter(mesh => mesh.name !== 'stop-area') : []), ...(typeof StopArea !== 'undefined' ? StopArea.meshes(this.stopAreas) : [])];
+        // The car parks on them (CarPark): their bays' paint, the asphalt's detail, the props and the parked vehicles
+        this.carPark = typeof CarPark !== 'undefined' ? new CarPark(this.stopAreas, this.group, (x, z, margin) => { let hit = false; this.carriageways.each(x, z, margin, r => { if (r.depth >= -margin) hit = true; }); return hit; }) : null;
+        this.stopMeshes = [...(typeof StopScene !== 'undefined' ? StopScene.buildAll(this.stops).filter(mesh => mesh.name !== 'stop-area') : []), ...(typeof StopArea !== 'undefined' ? StopArea.meshes(this.stopAreas, this.carPark) : [])];
         for (const mesh of this.stopMeshes) {
             this.triangleCount += mesh.geometry.attributes.position.count / 3;
             this.group.add(mesh);
@@ -399,6 +401,11 @@ class WorldEnvironment {
         this.placeMesh = new PlaceMesh(this.places, this.route);
         this.group.add(this.placeMesh.group);
         this.scenery.props = this.placeMesh;
+        if (this.carPark) {
+            this.carPark.build();
+            const places = this.placeMesh;
+            this.scenery.props = { at: (x, z, margin = 0) => this.carPark.at(x, z, margin) || places.at(x, z, margin) };
+        }
         // The road signs (RoadSigns): placed by rule from the data, drawn near the bike, faded in and out with the scenery
         if (typeof RoadSigns !== 'undefined') {
             this.roadSigns = new RoadSigns(this);
@@ -1322,6 +1329,12 @@ class WorldEnvironment {
         const pits = (this.viaducts || []).filter(via => via.box[2] >= x0 && via.box[0] <= x0 + m && via.box[3] >= z0 && via.box[1] <= z0 + m).map(via => via.pits);
         // (and the railways' beds where unmovable land stands over them: RailWorld, WorldRail.pitsNear)
         const all = this.dams ? pits.concat(this.dams.pitsNear(tile)) : pits;
+        // (and the stops' areas: the land under each held under its paving, StopArea.pits)
+        for (const area of this.stopAreas || []) {
+            const b = area.box;
+            if (b[2] + 4 < x0 || b[0] - 4 > x0 + m || b[3] + 4 < z0 || b[1] - 4 > z0 + m) continue;
+            all.push(area.pits());
+        }
         return this.rail ? all.concat(this.rail.rail.pitsNear(tile)) : all;
     }
 
@@ -3848,6 +3861,7 @@ class WorldEnvironment {
         if (this.landmarkGroup) for (const node of this.landmarkGroup.children) node.visible = Math.hypot(node.position.x - position.x, node.position.z - position.z) < WorldEnvironment.LANDMARK_REACH_M;
         if (this.roadworks) this.roadworks.update(position, Number.isFinite(dtSec) ? dtSec : 0);
         if (this.placeMesh) this.placeMesh.update(position);
+        if (this.carPark) this.carPark.update(position);
         if (this.roadSigns) this.roadSigns.update(position);
         if (this.rail) this.rail.update(position, dtSec);
         if (this.access) this.access.update(position);
@@ -3891,7 +3905,7 @@ class WorldEnvironment {
             if (o.isInstancedMesh) instances += o.count;
         });
         // (a stopping place's props are drawn near the bike only: PlaceMesh.triangles is what is drawn now)
-        const props = (this.placeMesh ? this.placeMesh.triangles : 0) + (this.roadSigns ? this.roadSigns.triangles : 0) + (this.rail ? this.rail.triangles : 0) + (this.access ? this.access.triangles : 0);
+        const props = (this.placeMesh ? this.placeMesh.triangles : 0) + (this.carPark ? this.carPark.drawnTriangles : 0) + (this.roadSigns ? this.roadSigns.triangles : 0) + (this.rail ? this.rail.triangles : 0) + (this.access ? this.access.triangles : 0);
         return { meshes, triangles: Math.round(this.triangleCount + this.scenery.triangles + props), instances, tiles: this.tileMeshes.size, roads: this.roadMeshes.size, sides: this.sideMeshes.size, trees: this.scenery.treeCount, queue: this.streamer.queue.length };
     }
 

@@ -80,10 +80,21 @@ class StopArea {
         }
         this.strands = this.findStrands();
         this.mouth = this.findMouth();
-        for (const q of this.mouth) for (const [x, z] of q) {
-            this.box[0] = Math.min(this.box[0], x); this.box[1] = Math.min(this.box[1], z);
-            this.box[2] = Math.max(this.box[2], x); this.box[3] = Math.max(this.box[3], z);
-        }
+        // (the mouth's quads by a 4 m grid: paved() is read by the physics and the land's shaping)
+        this.mouthCells = new Map();
+        this.mouth.forEach((q, k) => {
+            const xs = q.map(p => p[0]), zs = q.map(p => p[1]);
+            for (let cx = Math.floor(Math.min(...xs) / 4); cx <= Math.floor(Math.max(...xs) / 4); cx++) {
+                for (let cz = Math.floor(Math.min(...zs) / 4); cz <= Math.floor(Math.max(...zs) / 4); cz++) {
+                    const key = cx * 1048576 + cz;
+                    (this.mouthCells.get(key) || this.mouthCells.set(key, []).get(key)).push(k);
+                }
+            }
+            for (const [x, z] of q) {
+                this.box[0] = Math.min(this.box[0], x); this.box[1] = Math.min(this.box[1], z);
+                this.box[2] = Math.max(this.box[2], x); this.box[3] = Math.max(this.box[3], z);
+            }
+        });
         // How far the surface eases from the edge's height to the plane: by the largest step it closes
         let most = 0;
         for (const strand of this.strands) for (const e of strand) most = Math.max(most, Math.abs(e.y - this.planeY(e.x, e.z)));
@@ -145,30 +156,60 @@ class StopArea {
         return strands.filter(s => s.length >= 2);
     }
 
-    // The mouth: [[x, z] x 4] quads from the carriageway's edge out to the outline (MOUTH_LAP_M into it) between two
-    // rows of a strand that both meet the outline within MOUTH_M of the edge, square to the ride. Leaves only the strands
-    // with a mouth
+    // The mouth: [[x, z] x 4] quads from the carriageway's edge out to the outline (MOUTH_LAP_M into it), square to
+    // the ride, read every MOUTH_STEP_M along each strand where the outline lies within MOUTH_M of the edge (a strand
+    // with no row within MOUTH_RISE_M of the area's plane, a leg of a hairpin far under the area, is not its way in: it
+    // keeps its bank), with a kerb's return of MOUTH_RETURN_M radius at each end of an opening, so the opening's outline is
+    // smooth along the road and round at its ends. Read row by row, the opening stepped out and in at each row of the
+    // ride, a notch of grass at each (the owner, 2026-12-02: "stair-stepped"). Leaves only the strands with a mouth
+    static get MOUTH_STEP_M() { return 0.5; }
+    static get MOUTH_RISE_M() { return 2; }
+    static get MOUTH_RETURN_M() { return 4; }
     findMouth() {
         const quads = [];
         const reach = e => {
             for (let d = 0; d <= StopArea.MOUTH_M; d += 0.25) if (StopArea.inside(this.ring, e.x + e.ox * d, e.z + e.oz * d)) return d + StopArea.MOUTH_LAP_M;
             return null;
         };
-        // (only a strand the area opens onto is kept: one with land between it and the area keeps its bank, and the
-        // area its plane beside it)
+        const R = StopArea.MOUTH_RETURN_M;
+        // (a kerb's return: a quarter circle from the edge, `d` past the opening's end, out to R at it)
+        const ret = d => (d >= R ? 0 : R - Math.sqrt(Math.max(0, R * R - (R - d) * (R - d))));
         this.strands = this.strands.filter(strand => {
-            const out = strand.map(reach);
-            let open = false;
+            // (a strand none of whose rows comes within MOUTH_RISE_M of the plane is another leg of the ride, under or
+            // over the area: it keeps its bank)
+            if (!strand.some(e => Math.abs(e.y - this.planeY(e.x, e.z)) <= StopArea.MOUTH_RISE_M)) return false;
+            const subs = [];
+            let u = 0;
             for (let k = 0; k + 1 < strand.length; k++) {
-                // (at a mouth's two ends one row of the pair meets the outline: the piece to the next row is paved as far
-                // out, so the opening ends at a row and not short of it)
-                if (out[k] === null && out[k + 1] === null) continue;
-                const oa = out[k] ?? out[k + 1], ob = out[k + 1] ?? out[k];
                 const a = strand[k], b = strand[k + 1];
-                quads.push([[a.x, a.z], [b.x, b.z], [b.x + b.ox * ob, b.z + b.oz * ob], [a.x + a.ox * oa, a.z + a.oz * oa]]);
-                open = true;
+                const len = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(len / StopArea.MOUTH_STEP_M));
+                for (let t = 0; t < n || (k + 2 === strand.length && t === n); t++) {
+                    const f = t / n;
+                    let ox = a.ox + (b.ox - a.ox) * f, oz = a.oz + (b.oz - a.oz) * f;
+                    const ol = Math.hypot(ox, oz) || 1;
+                    ox /= ol; oz /= ol;
+                    const e = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, y: a.y + (b.y - a.y) * f, ox, oz, u: u + len * f };
+                    e.r = reach(e);
+                    subs.push(e);
+                }
+                u += len;
             }
-            return open;
+            const open = subs.filter(e => e.r !== null);
+            if (!open.length) return false;
+            for (const e of subs) {
+                let f = e.r || 0;
+                for (const o of open) {
+                    const d = Math.abs(o.u - e.u);
+                    if (d < R) f = Math.max(f, Math.min(o.r, ret(d)));
+                }
+                e.f = f;
+            }
+            for (let k = 0; k + 1 < subs.length; k++) {
+                const a = subs[k], b = subs[k + 1];
+                if (a.f < 0.05 && b.f < 0.05) continue;
+                quads.push([[a.x, a.z], [b.x, b.z], [b.x + b.ox * b.f, b.z + b.oz * b.f], [a.x + a.ox * a.f, a.z + a.oz * a.f]]);
+            }
+            return true;
         });
         return quads;
     }
@@ -176,7 +217,7 @@ class StopArea {
     // Whether (x, z) is in the outline or its mouth
     paved(x, z) {
         if (StopArea.inside(this.ring, x, z)) return true;
-        for (const q of this.mouth) if (StopArea.inside(q, x, z)) return true;
+        for (const k of this.mouthCells.get(Math.floor(x / 4) * 1048576 + Math.floor(z / 4)) || []) if (StopArea.inside(this.mouth[k], x, z)) return true;
         return false;
     }
 
@@ -262,6 +303,68 @@ class StopArea {
             }
         }
         return tile;
+    }
+
+    // The land under the area as pits (TerrainMesh.pitCuts): the outline cut into triangles no longer than PIT_M, and
+    // the mouth's quads, each a pit whose land is held LAND_UNDER_M under the lowest of the surface at its corners and
+    // middle. The land's nodes are 8 m apart, and a land triangle with one node laid under the area and one past it
+    // stood up through the paving along the outline in teeth (shapeTile lays nodes only): cut to the pits, no land of
+    // the full-detail tile stands over the paving anywhere, and a face of land closes the step at the outline where the
+    // land past it is higher (a car park cut into a slope). {quads, box}
+    static get PIT_M() { return 8; }
+    pits() {
+        if (this.pitSet) return this.pitSet;
+        const quads = [], under = StopArea.LAND_UNDER_M;
+        const floorOf = pts => {
+            let low = Infinity;
+            const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, mz = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+            for (const [x, z] of [...pts, [mx, mz]]) low = Math.min(low, this.heightAt(x, z));
+            for (let k = 0; k < pts.length; k++) { const a = pts[k], b = pts[(k + 1) % pts.length]; low = Math.min(low, this.heightAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)); }
+            return low - under;
+        };
+        const ring = this.ring;
+        // (an edge of the outline is the pit's own: the land past it keeps its height and a face closes the step)
+        const split = (tri, outer, depth) => {
+            const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+            const edges = [[0, 1], [1, 2], [2, 0]].map(([i, j]) => len(tri[i], tri[j]));
+            const longest = Math.max(...edges);
+            if (longest <= StopArea.PIT_M || depth > 6) {
+                const f = floorOf(tri);
+                quads.push({ c: [tri[0], tri[1], tri[2], tri[2]], f: [f, f], outer: [outer[0], outer[1], false, outer[2]] });
+                return;
+            }
+            // (cut the longest edge in two: the two halves keep its outer flag, the cut is inside)
+            const k = edges.indexOf(longest), a = tri[k], b = tri[(k + 1) % 3], c = tri[(k + 2) % 3];
+            const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+            const oa = outer[k], ob = outer[(k + 1) % 3], oc = outer[(k + 2) % 3];
+            split([a, m, c], [oa, false, oc], depth + 1);
+            split([m, b, c], [oa, ob, false], depth + 1);
+        };
+        const n = ring.length;
+        const onRing = (i, j) => Math.abs(i - j) === 1 || Math.abs(i - j) === n - 1;
+        if (typeof THREE !== 'undefined') {
+            for (const t of THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
+                split([ring[t[0]], ring[t[1]], ring[t[2]]], [onRing(t[0], t[1]), onRing(t[1], t[2]), onRing(t[2], t[0])], 0);
+            }
+        }
+        // The mouth: two quads of it at a time; its outer side is the pit's edge where it lies outside the outline
+        for (let k = 0; k < this.mouth.length; k += 2) {
+            const a = this.mouth[k], b = this.mouth[Math.min(this.mouth.length - 1, k + 1)];
+            // (two quads in a row share an edge: else each on its own)
+            const joined = b !== a && Math.hypot(a[1][0] - b[0][0], a[1][1] - b[0][1]) < 1e-6;
+            for (const q of joined ? [[a[0], b[1], b[2], a[3]]] : (b === a ? [a] : [a, b])) {
+                const out = !StopArea.inside(this.ring, (q[2][0] + q[3][0]) / 2, (q[2][1] + q[3][1]) / 2);
+                const f0 = Math.min(this.heightAt(...q[0]), this.heightAt(...q[3])) - under, f1 = Math.min(this.heightAt(...q[1]), this.heightAt(...q[2])) - under;
+                // (corners as a viaduct's: the edge at the first row, at the second, out at the second, out at the first;
+                // the floor runs from the first row's to the second's, and the outer side is the edge from out at the
+                // second row to out at the first)
+                quads.push({ c: [q[0], q[1], q[2], q[3]], f: [f0, f1], outer: [false, false, out, false] });
+            }
+        }
+        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+        for (const q of quads) for (const [x, z] of q.c) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+        this.pitSet = { quads, box: [x0 - 2, z0 - 2, x1 + 2, z1 + 2] };
+        return this.pitSet;
     }
 
     // The area's triangles: {positions, colors, uvs, bank, bankColors}. The outline is cut into triangles, each split
@@ -386,8 +489,9 @@ class StopArea {
         return [...keys];
     }
 
-    // The drawn areas of a world, one mesh each, in the stop area's asphalt (StopScene.areaMaterial when it is loaded)
-    static meshes(areas) {
+    // The drawn areas of a world, one mesh each, in its car park's asphalt (CarPark.material: the area's own detail),
+    // else the stop area's asphalt (StopScene.areaMaterial when it is loaded)
+    static meshes(areas, carPark = null) {
         if (typeof THREE === 'undefined') return [];
         const out = [];
         for (const area of areas) {
@@ -398,7 +502,7 @@ class StopArea {
             geometry.setAttribute('color', new THREE.Float32BufferAttribute(g.colors, 3));
             geometry.setAttribute('uv', new THREE.Float32BufferAttribute(g.uvs, 2));
             geometry.computeVertexNormals();
-            const material = typeof StopScene !== 'undefined' ? StopScene.areaMaterial() : (StopArea.material || (StopArea.material = new THREE.MeshLambertMaterial({ vertexColors: true })));
+            const material = (carPark && carPark.materialFor(area)) || (typeof StopScene !== 'undefined' ? StopScene.areaMaterial() : null) || (StopArea.material || (StopArea.material = new THREE.MeshLambertMaterial({ vertexColors: true })));
             const mesh = new THREE.Mesh(geometry, material);
             mesh.name = 'stop-area';
             mesh.receiveShadow = true;

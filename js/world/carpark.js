@@ -1,0 +1,907 @@
+// CarPark: what makes a stop's area (StopArea) read as a car park, by rule for every area of every world. The owner
+// (2026-12-02, of the car park at the lookout over Airolo): "this car park still needs work - more texture detail, more
+// coverage so the terrain doesn't show through underneath. more traffic, like coaches, parked cars, etc."
+//
+//   layout   bays in rows with aisles (CarPark.layout): double rows of BAY bays back to back on a 6 m aisle, laid
+//            square to the area's long axis, the frame and offset that hold the most bays; on a large area (COACH
+//            .minAreaM2) the outermost row is a coach row (parallel bays of COACH). No bay within ROAD_CLEAR_M of the
+//            ride's carriageway, on the way in or round the group's slots (the riders park there)
+//   surface  the area's asphalt in the road's material family (the same texture and light) with a detail map of its
+//            own (detailTexture): repair patches, oil stains in the bays, tyre wear along the aisles, dust along its
+//            edge, and tone fields at three scales (material)
+//   paint    the bays' lines, worn (linesGeometry): each line follows the surface, its paint worn through by a noise
+//            and faded by a wear of its own
+//   props    a waste bin and an info board (a plain panel with a frame, no text) by the way in
+//   parked   cars of mixed colours, vans, camper vans and coaches in a share of the bays, the same every ride (by the
+//            area's id): ParkedCars
+// No THREE outside the builders.
+class CarPark {
+    // A car bay: widthM along the row, lengthM deep; a 6 m aisle between two rows; bays keep marginM inside the outline
+    static get BAY() { return { widthM: 2.5, lengthM: 5, aisleM: 6, marginM: 0.6 }; }
+    // A coach bay: parallel to its aisle, lengthM along it, widthM deep; only on an area of minAreaM2 or more
+    static get COACH() { return { lengthM: 14, widthM: 4, minAreaM2: 2500 }; }
+    // No bay within this of the ride's carriageway, of the way in (the stop's path) or of a slot of the group
+    static get ROAD_CLEAR_M() { return 4; }
+    static get PATH_CLEAR_M() { return 2.5; }
+    static get SLOT_CLEAR_M() { return 5; }
+    // The paint: a line widthM wide, lifted over the area's drawn surface, in pieces of pieceM along it
+    static get LINE() { return { widthM: 0.12, liftM: 0.012, pieceM: 1 }; }
+    // The detail map's texel, and the most texels along its longer side
+    static get DETAIL_M() { return 0.25; }
+    static get DETAIL_MOST() { return 512; }
+
+    // A hash in [0, 1) of two integers and a salt
+    static hash(i, j, salt = 0) {
+        let h = (Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul(salt | 0, 2246822519)) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    }
+
+    // A seeded generator ([0, 1) numbers) from a text
+    static random(text) {
+        let s = 0x9e3779b9;
+        for (const c of String(text)) s = Math.imul(s ^ c.charCodeAt(0), 0x85ebca6b) | 0;
+        return () => {
+            s = (s + 0x6d2b79f5) | 0;
+            let t = Math.imul(s ^ (s >>> 15), 1 | s);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    // The area's frames to try: its long axis and the axis square to it (the outline's second moments)
+    static axes(ring) {
+        let cx = 0, cz = 0;
+        for (const [x, z] of ring) { cx += x; cz += z; }
+        cx /= ring.length; cz /= ring.length;
+        let xx = 0, zz = 0, xz = 0;
+        for (const [x, z] of ring) { xx += (x - cx) ** 2; zz += (z - cz) ** 2; xz += (x - cx) * (z - cz); }
+        const a = 0.5 * Math.atan2(2 * xz, xx - zz);
+        // (and the outline's longest side, which a row along it fills)
+        let side = null;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const len = Math.hypot(ring[i][0] - ring[j][0], ring[i][1] - ring[j][1]);
+            if (!side || len > side.len) side = { len, a: Math.atan2(ring[i][1] - ring[j][1], ring[i][0] - ring[j][0]) };
+        }
+        return [a, a + Math.PI / 2, side.a, side.a + Math.PI / 2].map(t => [Math.cos(t), Math.sin(t)]).map(([ux, uz]) => ({ cx, cz, ux, uz, nx: -uz, nz: ux }));
+    }
+
+    // Whether the rect (centre, along u half, across n half, in frame f) lies in the area with `margin` to spare and is
+    // clear of the road, the way in and the slots
+    static fits(area, clear, x, z, hu, hn, f, margin) {
+        for (const [su, sn] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
+            const px = x + f.ux * hu * su + f.nx * hn * sn, pz = z + f.uz * hu * su + f.nz * hn * sn;
+            if (!StopArea.inside(area.ring, px, pz)) return false;
+            if (su !== 0 || sn !== 0) {
+                if (CarPark.edgeIn(area.ring, px, pz) < margin) return false;
+            }
+            if (clear(px, pz)) return false;
+        }
+        return true;
+    }
+
+    // The distance from a point inside the outline to its edge
+    static edgeIn(ring, x, z) {
+        let best = Infinity;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const [ax, az] = ring[j], [bx, bz] = ring[i];
+            const dx = bx - ax, dz = bz - az, run = dx * dx + dz * dz;
+            const t = run ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / run)) : 0;
+            best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+        }
+        return best;
+    }
+
+    // What no bay may cover: (x, z) => true where the ride's carriageway, the way in or a slot is near
+    static keepClear(area, roads = null) {
+        const stop = area.stop;
+        const path = (stop.path || []).map(([x, z]) => ({ x, z }));
+        const slots = stop.slots || [];
+        const segDist = (x, z, a, b) => {
+            const dx = b.x - a.x, dz = b.z - a.z, run = dx * dx + dz * dz;
+            const t = run ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / run)) : 0;
+            return Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+        };
+        // (the ride's own rows near the area, every leg of it: a hairpin's other leg is no strand of the area, and an
+        // outline can reach over it)
+        const [x0, z0, x1, z1] = area.box, reach = 40;
+        const pts = (area.route && area.route.points) || [];
+        const legs = [];
+        for (let i = 0; i + 1 < pts.length; i++) {
+            const a = pts[i], b = pts[i + 1];
+            if (Math.max(a.x, b.x) < x0 - reach || Math.min(a.x, b.x) > x1 + reach || Math.max(a.z, b.z) < z0 - reach || Math.min(a.z, b.z) > z1 + reach) continue;
+            legs.push({ a, b, half: Math.max(a.width, b.width) / 2 });
+        }
+        return (x, z) => {
+            if (area.roadOut(x, z) < CarPark.ROAD_CLEAR_M) return true;
+            for (const l of legs) if (segDist(x, z, l.a, l.b) - l.half < CarPark.ROAD_CLEAR_M) return true;
+            // (and every side road: the world's carriageways, where the area was built in one)
+            if (roads && roads(x, z, CarPark.ROAD_CLEAR_M)) return true;
+            for (const s of slots) if (Math.hypot(s.x - x, s.z - z) < CarPark.SLOT_CLEAR_M) return true;
+            for (let k = 0; k + 1 < path.length; k++) if (segDist(x, z, path[k], path[k + 1]) < CarPark.PATH_CLEAR_M) return true;
+            // (and the mouth, where the area opens off the ride)
+            return !StopArea.inside(area.ring, x, z) && area.paved(x, z);
+        };
+    }
+
+    // The bays of an area: {frame, bays [{x, z, heading, widthM, lengthM, kind 'car'|'coach', u, n}], lanes [{ax, az,
+    // bx, bz}] (the middle of each aisle where bays open onto it), lines [{x, z, heading, lengthM, wear}]}
+    static layout(area, roads = null) {
+        const B = CarPark.BAY, C = CarPark.COACH;
+        const ring = area.ring;
+        const clear = CarPark.keepClear(area, roads);
+        let areaM2 = 0;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) areaM2 += (ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]) / 2;
+        areaM2 = Math.abs(areaM2);
+        const coaches = areaM2 >= C.minAreaM2;
+        let best = null;
+        for (const f of CarPark.axes(ring)) {
+            let u0 = Infinity, u1 = -Infinity, n0 = Infinity, n1 = -Infinity;
+            for (const [x, z] of ring) {
+                const u = (x - f.cx) * f.ux + (z - f.cz) * f.uz, n = (x - f.cx) * f.nx + (z - f.cz) * f.nz;
+                u0 = Math.min(u0, u); u1 = Math.max(u1, u); n0 = Math.min(n0, n); n1 = Math.max(n1, n);
+            }
+            const period = 2 * B.lengthM + B.aisleM;
+            for (let off = 0; off < period; off += 2) {
+                for (let shift = 0; shift < B.widthM; shift += B.widthM / 2) {
+                    const plan = CarPark.plan(area, f, clear, { u0, u1, n0, n1, off, shift, coaches });
+                    if (!best || plan.score > best.score) best = plan;
+                }
+            }
+        }
+        return best || { frame: null, bays: [], lanes: [], lines: [], score: 0 };
+    }
+
+    // One try: rows across n from n0 - off, each module a row facing +n, the aisle, a row facing -n
+    static plan(area, f, clear, { u0, u1, n0, n1, off, shift, coaches }) {
+        const B = CarPark.BAY, C = CarPark.COACH;
+        const at = (u, n) => ({ x: f.cx + f.ux * u + f.nx * n, z: f.cz + f.uz * u + f.nz * n });
+        const heading = (dx, dz) => Math.atan2(dx, dz);
+        const rows = [];
+        const period = 2 * B.lengthM + B.aisleM;
+        for (let n = n0 - off; n < n1; n += period) {
+            // (a row's `face` is the way a car parked nose in points: away from the aisle)
+            rows.push({ nMid: n + B.lengthM / 2, face: -1, aisle: n + B.lengthM + B.aisleM / 2 });
+            rows.push({ nMid: n + B.lengthM + B.aisleM + B.lengthM / 2, face: 1, aisle: n + B.lengthM + B.aisleM / 2 });
+        }
+        const bays = [], lanes = [];
+        // The coach row: the outer row (the first or the last across the rows) that holds the most of them
+        let coachRow = -1;
+        if (coaches) {
+            let most = 0;
+            for (const k of [0, rows.length - 1]) {
+                const row = rows[k];
+                if (!row) continue;
+                let count = 0;
+                for (let u = u0 + C.lengthM / 2; u <= u1 - C.lengthM / 2; u += C.lengthM + 1) {
+                    const p = at(u, row.nMid + row.face * (B.lengthM - C.widthM) / 2);
+                    if (CarPark.fits(area, clear, p.x, p.z, C.lengthM / 2, C.widthM / 2, f, B.marginM) && CarPark.fits(area, clear, at(u, row.aisle).x, at(u, row.aisle).z, 1, 1, f, 0)) count++;
+                }
+                if (count > most) { most = count; coachRow = k; }
+            }
+            if (most < 1) coachRow = -1;
+        }
+        rows.forEach((row, k) => {
+            const used = [];
+            if (k === coachRow) {
+                for (let u = u0 + C.lengthM / 2; u <= u1 - C.lengthM / 2; u += C.lengthM + 1) {
+                    // (against the row's back, so the aisle keeps its width)
+                    const p = at(u, row.nMid + row.face * (B.lengthM - C.widthM) / 2), a = at(u, row.aisle);
+                    if (!CarPark.fits(area, clear, p.x, p.z, C.lengthM / 2, C.widthM / 2, f, B.marginM) || !CarPark.fits(area, clear, a.x, a.z, 1, 1, f, 0)) continue;
+                    bays.push({ ...p, heading: heading(f.ux, f.uz), widthM: C.widthM, lengthM: C.lengthM, kind: 'coach', u, n: row.nMid, row: k });
+                    used.push(u);
+                }
+            } else {
+                for (let u = Math.ceil((u0 - shift) / B.widthM) * B.widthM + shift + B.widthM / 2; u <= u1; u += B.widthM) {
+                    const p = at(u, row.nMid), a = at(u, row.aisle);
+                    if (!CarPark.fits(area, clear, p.x, p.z, B.widthM / 2, B.lengthM / 2, f, B.marginM)) continue;
+                    if (!CarPark.fits(area, clear, a.x, a.z, B.widthM / 2, 1.5, f, 0)) continue;
+                    bays.push({ ...p, heading: heading(row.face * f.nx, row.face * f.nz), widthM: B.widthM, lengthM: B.lengthM, kind: 'car', u, n: row.nMid, row: k });
+                    used.push(u);
+                }
+            }
+            if (used.length) {
+                const a = at(Math.min(...used) - 2, row.aisle), b = at(Math.max(...used) + 2, row.aisle);
+                lanes.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, n: row.aisle });
+            }
+        });
+        // (a row's lane is the aisle's: two rows on one aisle give it once, the longer)
+        const aisles = new Map();
+        for (const l of lanes) { const key = l.n.toFixed(2); const was = aisles.get(key); if (!was || Math.hypot(l.bx - l.ax, l.bz - l.az) > Math.hypot(was.bx - was.ax, was.bz - was.az)) aisles.set(key, l); }
+        const cars = bays.filter(b => b.kind === 'car').length, coach = bays.length - cars;
+        return { frame: f, bays, lanes: [...aisles.values()], lines: CarPark.lines(bays, f, area.stop.id), score: cars + 4 * coach };
+    }
+
+    // The paint of the bays: for a row of car bays, a line along each side of each bay (one between two bays), the
+    // length of the bay less 0.3 m at its aisle end; for a coach bay, its two long sides and its back end. Each line has a
+    // wear of its own (0 fresh, 1 gone)
+    static lines(bays, f, seed) {
+        const random = CarPark.random(`${seed}:lines`);
+        const out = [], seen = new Set();
+        const h = (dx, dz) => Math.atan2(dx, dz);
+        for (const b of bays) {
+            const fx = Math.sin(b.heading), fz = Math.cos(b.heading), sx = fz, sz = -fx;
+            if (b.kind === 'car') {
+                for (const side of [-1, 1]) {
+                    const key = `${b.row}:${Math.round((b.u + side * b.widthM / 2) * 10)}`;
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    const len = b.lengthM - 0.3;
+                    // (from the bay's back, its nose end, toward the aisle: its middle 0.15 m toward the back)
+                    out.push({ x: b.x + sx * side * b.widthM / 2 + fx * 0.15, z: b.z + sz * side * b.widthM / 2 + fz * 0.15, heading: b.heading, lengthM: len, wear: 0.25 + 0.5 * random() });
+                }
+            } else {
+                for (const side of [-1, 1]) out.push({ x: b.x + sx * side * b.widthM / 2, z: b.z + sz * side * b.widthM / 2, heading: b.heading, lengthM: b.lengthM, wear: 0.2 + 0.4 * random() });
+                out.push({ x: b.x - fx * b.lengthM / 2, z: b.z - fz * b.lengthM / 2, heading: h(sx, sz), lengthM: b.widthM, wear: 0.2 + 0.4 * random() });
+            }
+        }
+        return out;
+    }
+
+    // The detail map of an area: RGBA bytes over its box, a texel every `cell` m. R oil (the dark stains in the bays),
+    // G wear (the polished tracks of the tyres along each aisle and into each bay), B the repair patches (128 the
+    // asphalt as laid, under it patched darker, over it lighter), A dust (along the outline's edge, worn from the lanes)
+    static detail(area, plan) {
+        const [x0, z0, x1, z1] = area.box;
+        const pad = 2;
+        const bx = x0 - pad, bz = z0 - pad, w = x1 - x0 + 2 * pad, d = z1 - z0 + 2 * pad;
+        const cell = Math.max(CarPark.DETAIL_M, Math.max(w, d) / CarPark.DETAIL_MOST);
+        const nx = Math.max(2, Math.ceil(w / cell)), nz = Math.max(2, Math.ceil(d / cell));
+        const data = new Uint8Array(nx * nz * 4);
+        const oil = new Float32Array(nx * nz), wear = new Float32Array(nx * nz), patch = new Float32Array(nx * nz).fill(0.5), dust = new Float32Array(nx * nz);
+        const random = CarPark.random(`${area.stop.id}:detail`);
+        const texel = (x, z) => [(x - bx) / cell, (z - bz) / cell];
+        // A blob of radius r (m) at (x, z), stretched `along` times along heading h: adds v * falloff to `field`
+        const blob = (field, x, z, r, v, h = 0, along = 1, hard = false) => {
+            const [cx, cz] = texel(x, z), rr = r * Math.max(1, along) / cell;
+            const s = Math.sin(h), c = Math.cos(h);
+            for (let j = Math.max(0, Math.floor(cz - rr)); j <= Math.min(nz - 1, Math.ceil(cz + rr)); j++) {
+                for (let i = Math.max(0, Math.floor(cx - rr)); i <= Math.min(nx - 1, Math.ceil(cx + rr)); i++) {
+                    const dx = (i - cx) * cell, dz = (j - cz) * cell;
+                    const a = (dx * s + dz * c) / along, b = dx * c - dz * s;
+                    // (a stain's edge is ragged: its radius moves with the angle round it)
+                    const ang = Math.atan2(b, a);
+                    const rag = 1 + 0.25 * Math.sin(ang * 3 + x) + 0.15 * Math.sin(ang * 5 + z);
+                    const q = Math.hypot(a, b) / (r * rag);
+                    if (q >= 1) continue;
+                    const k = j * nx + i;
+                    const fall = hard ? 1 : (1 - q * q) * (1 - q * q);
+                    field[k] = Math.min(1, field[k] + v * fall);
+                }
+            }
+        };
+        // Oil in a share of the car bays: one or two stains under the engine, near the bay's nose end
+        for (const b of plan.bays) {
+            const fx = Math.sin(b.heading), fz = Math.cos(b.heading);
+            if (b.kind === 'car') {
+                if (random() < 0.7) blob(oil, b.x + fx * (0.9 + random()), b.z + fz * (0.9 + random()), 0.35 + 0.45 * random(), 0.35 + 0.5 * random(), random() * 6.3, 1 + random());
+                if (random() < 0.3) blob(oil, b.x - fx * (1 + random()), b.z - fz * (1 + random()), 0.25 + 0.3 * random(), 0.3 + 0.3 * random(), random() * 6.3, 1.3);
+                // (the tyres' way in: the front half of the bay worn, along it)
+                blob(wear, b.x - fx * (b.lengthM / 2 - 0.6), b.z - fz * (b.lengthM / 2 - 0.6), 1.1, 0.25, b.heading, 1.6);
+            } else {
+                for (let t = -0.35; t <= 0.35; t += 0.35) if (random() < 0.8) blob(oil, b.x + fx * b.lengthM * t, b.z + fz * b.lengthM * t, 0.6 + 0.6 * random(), 0.4 + 0.4 * random(), b.heading, 1.8);
+            }
+        }
+        // Tyre wear: two tracks along the middle of each aisle, 1.7 m apart, a little wavy
+        for (const l of plan.lanes) {
+            const len = Math.hypot(l.bx - l.ax, l.bz - l.az), ux = (l.bx - l.ax) / len, uz = (l.bz - l.az) / len, sx = uz, sz = -ux;
+            for (let t = 0; t <= len; t += cell * 2) {
+                const wob = 0.35 * Math.sin(t * 0.21 + l.ax) + 0.2 * Math.sin(t * 0.07);
+                for (const side of [-0.85, 0.85]) blob(wear, l.ax + ux * t + sx * (side + wob), l.az + uz * t + sz * (side + wob), 0.45, 0.22);
+            }
+        }
+        // Repair patches: rects 1.5 to 6 m, set darker (a fresh patch) or lighter (an old one)
+        const patches = Math.round((w * d) / 220);
+        for (let k = 0; k < patches; k++) {
+            const px = bx + random() * w, pz = bz + random() * d;
+            if (!area.paved(px, pz)) continue;
+            const pw = 1.5 + random() * 4.5, pd = 1 + random() * 3, h = plan.frame ? Math.atan2(plan.frame.ux, plan.frame.uz) : 0;
+            // (most patched darker, fresh; a few lighter, old; each feathered over 0.4 m: a crisp light rect read as a
+            // texture's seam)
+            const tone = random() < 0.8 ? -0.14 - 0.1 * random() : 0.05 + 0.06 * random();
+            const [cx, cz] = texel(px, pz), r = Math.hypot(pw, pd) / cell;
+            const s = Math.sin(h), c = Math.cos(h);
+            for (let j = Math.max(0, Math.floor(cz - r)); j <= Math.min(nz - 1, Math.ceil(cz + r)); j++) {
+                for (let i = Math.max(0, Math.floor(cx - r)); i <= Math.min(nx - 1, Math.ceil(cx + r)); i++) {
+                    const dx = (i - cx) * cell, dz = (j - cz) * cell;
+                    const inA = pw / 2 - Math.abs(dx * s + dz * c), inB = pd / 2 - Math.abs(dx * c - dz * s);
+                    if (inA <= 0 || inB <= 0) continue;
+                    const k = j * nx + i, edge = Math.min(1, Math.min(inA, inB) / 0.4);
+                    patch[k] = patch[k] + (0.5 + tone - patch[k]) * edge;
+                }
+            }
+        }
+        // Dust: the last 2 m in from the outline's edge where it meets the land (not along the ride: there the road's
+        // own dirt is the verge's), its edge broken by a noise
+        for (let j = 0; j < nz; j++) {
+            for (let i = 0; i < nx; i++) {
+                const x = bx + (i + 0.5) * cell, z = bz + (j + 0.5) * cell;
+                if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+                let e = Infinity;
+                for (let a = 0, b = area.ring.length - 1; a < area.ring.length; b = a++) {
+                    const [ax, az] = area.ring[b], [qx, qz] = area.ring[a];
+                    if (Math.min(ax, qx) - 2 > x || Math.max(ax, qx) + 2 < x || Math.min(az, qz) - 2 > z || Math.max(az, qz) + 2 < z) continue;
+                    const dx = qx - ax, dz = qz - az, run = dx * dx + dz * dz;
+                    const t = run ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / run)) : 0;
+                    e = Math.min(e, Math.hypot(ax + dx * t - x, az + dz * t - z));
+                }
+                if (e > 2 || !StopArea.inside(area.ring, x, z)) continue;
+                if (area.roadOut(x, z) < 4) continue;
+                const rag = 0.7 + 0.3 * Math.sin(x * 1.7 + Math.sin(z * 0.9) * 2) * Math.sin(z * 1.3);
+                dust[j * nx + i] = Math.max(0, 1 - e / (2 * rag)) * (0.6 + 0.4 * CarPark.hash(Math.floor(x / 3), Math.floor(z / 3), 7));
+            }
+        }
+        for (let k = 0; k < nx * nz; k++) {
+            data[k * 4] = Math.round(oil[k] * 255);
+            data[k * 4 + 1] = Math.round(Math.min(1, wear[k]) * 255);
+            data[k * 4 + 2] = Math.round(Math.max(0, Math.min(1, patch[k])) * 255);
+            data[k * 4 + 3] = Math.round(Math.max(0, dust[k] - wear[k]) * 255);
+        }
+        return { data, nx, nz, box: [bx, bz, nx * cell, nz * cell] };
+    }
+
+    // The shader's own noise and the asphalt's tone over it, shared by the area and its paint. The noise reads metres from
+    // the detail map's corner (cpP), and the hash is a sine-free one (LandShade's): a sine of thousands lost its float
+    // precision on the GPU, and the tone fields and the paint's wear came out flat
+    static get GLSL() {
+        return `
+uniform sampler2D cpDetail;
+uniform vec4 cpBox;
+varying vec2 vCpXZ;
+float cpHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float cpNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(cpHash(i), cpHash(i + vec2(1.0, 0.0)), u.x), mix(cpHash(i + vec2(0.0, 1.0)), cpHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+`;
+    }
+
+    static injectVertex(shader) {
+        shader.vertexShader = `varying vec2 vCpXZ;\n${shader.vertexShader}`.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+    vCpXZ = (modelMatrix * vec4(transformed, 1.0)).xz;`);
+    }
+
+    // The area's material: the asphalt of the road's family (its texture, normal map and light, the haze), toned by the
+    // area's detail map and three fields of noise, its roughness taken down where oil and tyres polish it. One per area
+    // (its own map); one program for all
+    static material(detail) {
+        const t = typeof RoadSurface !== 'undefined' ? RoadSurface.textures() : null;
+        const material = new THREE.MeshStandardMaterial({ map: t ? t.asphalt.map : null, normalMap: t ? t.asphalt.normal : null, vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+        material.name = 'carpark-area';
+        if (typeof LandShade !== 'undefined') LandShade.patch(material);
+        const texture = new THREE.DataTexture(detail.data, detail.nx, detail.nz, THREE.RGBAFormat);
+        texture.magFilter = THREE.LinearFilter;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.generateMipmaps = true;
+        texture.needsUpdate = true;
+        const uniforms = { cpDetail: { value: texture }, cpBox: { value: new THREE.Vector4(...detail.box) } };
+        material.userData.carpark = uniforms;
+        const before = material.onBeforeCompile;
+        material.onBeforeCompile = (shader, renderer) => {
+            if (before) before(shader, renderer);
+            Object.assign(shader.uniforms, uniforms);
+            CarPark.injectVertex(shader);
+            shader.fragmentShader = `${CarPark.GLSL}\n${shader.fragmentShader}`
+                .replace('#include <map_fragment>', `#include <map_fragment>
+    vec2 cpP = vCpXZ - cpBox.xy;
+    vec4 cpD = texture2D(cpDetail, cpP / cpBox.zw);
+    float cpTone = 1.0 + 0.12 * (cpNoise(cpP * 0.45) - 0.5) + 0.16 * (cpNoise(cpP * 0.08 + 7.1) - 0.5) + 0.08 * (cpNoise(cpP * 2.3 + 3.3) - 0.5);
+    cpTone *= 1.0 + (cpD.b - 0.5) * 1.2;
+    // (a grain of stones and binder at 0.15 to 0.3 m over the texture's own: up close it read as one fine noise)
+    cpTone *= 1.0 + 0.10 * (cpNoise(cpP * 6.0 + 1.7) - 0.5) + 0.06 * (cpNoise(cpP * 3.0 + 4.1) - 0.5);
+    cpTone *= 1.0 - 0.85 * cpD.r * (0.75 + 0.5 * cpNoise(cpP * 3.1));
+    cpTone *= 1.0 - 0.3 * cpD.g;
+    // (the area's asphalt as dark as the ride's beside it: the bare texture read a step lighter)
+    diffuseColor.rgb *= cpTone * 0.84;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.285, 0.26), cpD.a * 0.45 * (0.6 + 0.4 * cpNoise(cpP * 0.9)));`)
+                .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+    roughnessFactor *= 1.0 - 0.4 * cpD.r - 0.12 * cpD.g;`);
+        };
+        material.customProgramCacheKey = () => 'carpark-area-1';
+        return material;
+    }
+
+    // The paint's material: white road paint worn through by a noise (each line's wear in its vertex colour's green
+    // channel's complement is read from `cpWear`), on the area's detail map so oil dims it too
+    static paintMaterial(detail) {
+        const paint = typeof PlaceMesh !== 'undefined' ? PlaceMesh.KIT.colors.paint : [0.88, 0.88, 0.84];
+        const material = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(paint[0], paint[1], paint[2], THREE.SRGBColorSpace), roughness: 0.8, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+        material.name = 'carpark-paint';
+        if (typeof LandShade !== 'undefined') LandShade.patch(material);
+        const texture = new THREE.DataTexture(detail.data, detail.nx, detail.nz, THREE.RGBAFormat);
+        texture.magFilter = THREE.LinearFilter;
+        texture.minFilter = THREE.LinearFilter;
+        texture.needsUpdate = true;
+        const uniforms = { cpDetail: { value: texture }, cpBox: { value: new THREE.Vector4(...detail.box) } };
+        const before = material.onBeforeCompile;
+        material.onBeforeCompile = (shader, renderer) => {
+            if (before) before(shader, renderer);
+            Object.assign(shader.uniforms, uniforms);
+            CarPark.injectVertex(shader);
+            shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float cpWear;\nvarying float vCpWear;\nvoid main() {\n    vCpWear = cpWear;');
+            shader.fragmentShader = `${CarPark.GLSL}\nvarying float vCpWear;\n${shader.fragmentShader}`
+                .replace('#include <map_fragment>', `#include <map_fragment>
+    vec2 cpP = vCpXZ - cpBox.xy;
+    // (worn in patches a metre or so long, ragged only at their edges: a fine noise alone read as scattered dots)
+    float cpGrain = cpNoise(cpP * 1.3 + 5.0) * 0.7 + cpNoise(cpP * 9.0) * 0.3;
+    vec4 cpD = texture2D(cpDetail, cpP / cpBox.zw);
+    if (cpGrain < vCpWear * 0.55 + cpD.g * 0.3) discard;
+    float cpFade = 0.15 + vCpWear * 0.55 + cpD.g * 0.3;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.23, 0.22), cpFade) * (1.0 - 0.5 * cpD.r);`);
+        };
+        material.customProgramCacheKey = () => 'carpark-paint-1';
+        return material;
+    }
+
+    // The paint as triangles: each line a strip LINE.widthM wide in pieces of LINE.pieceM, each corner on the area's
+    // surface (heightAt) lifted LINE.liftM over the area as drawn: {positions, wear}
+    static linesGeometry(lines, heightAt) {
+        const L = CarPark.LINE, positions = [], wear = [];
+        for (const line of lines) {
+            const fx = Math.sin(line.heading), fz = Math.cos(line.heading), sx = fz * L.widthM / 2, sz = -fx * L.widthM / 2;
+            const pieces = Math.max(1, Math.ceil(line.lengthM / L.pieceM));
+            const x0 = line.x - fx * line.lengthM / 2, z0 = line.z - fz * line.lengthM / 2;
+            const point = (t, side) => {
+                const x = x0 + fx * line.lengthM * t + sx * side, z = z0 + fz * line.lengthM * t + sz * side;
+                return [x, heightAt(x, z) + StopArea.UP_M + L.liftM, z];
+            };
+            for (let k = 0; k < pieces; k++) {
+                const a = point(k / pieces, -1), b = point(k / pieces, 1), c = point((k + 1) / pieces, 1), d = point((k + 1) / pieces, -1);
+                // (wound to face up)
+                for (const p of [a, c, b, a, d, c]) { positions.push(...p); wear.push(line.wear); }
+            }
+        }
+        return { positions, wear };
+    }
+
+    // The props by the way in: a waste bin and an info board (two posts, a framed panel, no text), each solid:
+    // {positions, shades, solids}
+    static propsGeometry(area, plan, heightAt, roads = null, avoid = []) {
+        const out = { positions: [], shades: [] }, solids = [];
+        if (typeof RoadMesh === 'undefined' || typeof PlaceMesh === 'undefined') return { ...out, solids };
+        const stop = area.stop, C = PlaceMesh.KIT.colors;
+        const clear = CarPark.keepClear(area, roads);
+        const taken = plan.bays;
+        // A spot inside the outline, 1.2 m in from its edge, near the way in and clear of the bays, the road, the slots
+        const path = (stop.path || []).map(([x, z]) => ({ x, z }));
+        const entry = path.length ? path[path.length - 1] : { x: stop.x, z: stop.z };
+        const free = (x, z, r) => StopArea.inside(area.ring, x, z) && CarPark.edgeIn(area.ring, x, z) >= 0.8 && CarPark.edgeIn(area.ring, x, z) <= 2.2 && !clear(x, z)
+            && !taken.some(b => Math.hypot(b.x - x, b.z - z) < Math.max(b.widthM, b.lengthM) / 2 + r)
+            && !(stop.slots || []).some(s => Math.hypot(s.x - x, s.z - z) < 3)
+            && !avoid.some(w => Math.hypot(w.x - x, w.z - z) < w.along / 2 + 1 + r)
+            && !path.some((p, k) => k + 1 < path.length && CarPark.segDist(x, z, p, path[k + 1]) < 2.5);
+        const spots = [];
+        const [x0, z0, x1, z1] = area.box;
+        for (let x = x0; x <= x1; x += 1) for (let z = z0; z <= z1; z += 1) if (free(x, z, 1)) spots.push({ x, z, d: Math.hypot(x - entry.x, z - entry.z) });
+        spots.sort((a, b) => a.d - b.d);
+        const first = spots[0];
+        const second = first ? spots.find(s => Math.hypot(s.x - first.x, s.z - first.z) > 4) : null;
+        // (each faces into the area: away from the nearest edge)
+        const facing = (x, z) => {
+            let best = null;
+            for (let k = 0; k < 16; k++) {
+                const h = k * Math.PI / 8, e = CarPark.edgeIn(area.ring, x + Math.sin(h), z + Math.cos(h));
+                if (!best || e > best.e) best = { h, e };
+            }
+            return best.h;
+        };
+        if (first) {
+            const y = heightAt(first.x, first.z) + StopArea.UP_M, r = 0.22;
+            PlaceMesh.round(out, [first.x, y, first.z], [first.x, y + 0.25, first.z], 0.04, C.metal);
+            PlaceMesh.round(out, [first.x, y + 0.25, first.z], [first.x, y + 0.83, first.z], r, C.bin, true);
+            PlaceMesh.round(out, [first.x, y + 0.83, first.z], [first.x, y + 0.88, first.z], r + 0.02, C.metal, true);
+            solids.push({ x: first.x, z: first.z, heading: 0, along: 0.45, across: 0.45, label: 'waste bin' });
+        }
+        if (second) {
+            const h = facing(second.x, second.z), y = heightAt(second.x, second.z) + StopArea.UP_M;
+            const sx = Math.cos(h), sz = -Math.sin(h);
+            for (const side of [-0.6, 0.6]) RoadMesh.box(out, second.x + sx * side, y + 1.0, second.z + sz * side, 0.08, 2.0, 0.08, h, C.metal);
+            // (the panel: a frame of timber round a plain board, tilted back a little is not drawn: it stands upright)
+            RoadMesh.box(out, second.x, y + 1.45, second.z, 1.36, 0.9, 0.06, h, C.wood);
+            RoadMesh.box(out, second.x + Math.sin(h) * 0.035, y + 1.45, second.z + Math.cos(h) * 0.035, 1.2, 0.76, 0.01, h, [0.78, 0.76, 0.7]);
+            RoadMesh.box(out, second.x, y + 1.96, second.z, 1.5, 0.08, 0.3, h, C.wood);
+            solids.push({ x: second.x, z: second.z, heading: h, along: 0.3, across: 1.4, label: 'info board' });
+        }
+        CarPark.kerb(out, area, heightAt);
+        return { ...out, solids };
+    }
+
+    // A kerb of granite along the outline where it is the area's outer edge (not its mouth, not the ride): KERB.widthM
+    // wide, KERB.heightM over the surface, in pieces of KERB.pieceM laid on it, its top a little lighter. The edge
+    // between the asphalt and the grass reads as laid, not as a cut
+    static get KERB() { return { widthM: 0.16, heightM: 0.1, pieceM: 1.5, color: [0.5, 0.5, 0.48] }; }
+    static kerb(out, area, heightAt) {
+        const K = CarPark.KERB, ring = area.ring;
+        for (let i = 0; i < ring.length; i++) {
+            const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+            const len = Math.hypot(bx - ax, bz - az);
+            if (len < 0.3) continue;
+            let ox = (bz - az) / len, oz = -(bx - ax) / len;
+            if (StopArea.inside(ring, (ax + bx) / 2 + ox * 0.05, (az + bz) / 2 + oz * 0.05)) { ox = -ox; oz = -oz; }
+            const n = Math.max(1, Math.round(len / K.pieceM));
+            for (let k = 0; k < n; k++) {
+                const t = (k + 0.5) / n, x = ax + (bx - ax) * t - ox * K.widthM / 2, z = az + (bz - az) * t - oz * K.widthM / 2;
+                // (only where nothing of the area or the road lies past the outline)
+                if (area.paved(x + ox * 0.6, z + oz * 0.6) || area.roadOut(x, z) < 1.5) continue;
+                const y = heightAt(x, z) + StopArea.UP_M;
+                const shade = 0.92 + 0.16 * CarPark.hash(Math.round(x * 3), Math.round(z * 3), 3);
+                RoadMesh.box(out, x, y + K.heightM / 2 - 0.05, z, K.widthM, K.heightM + 0.1, len / n - 0.02, Math.atan2(bx - ax, bz - az), K.color.map(c => c * shade));
+            }
+        }
+    }
+
+    static segDist(x, z, a, b) {
+        const dx = b.x - a.x, dz = b.z - a.z, run = dx * dx + dz * dz;
+        const t = run ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / run)) : 0;
+        return Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+    }
+
+    // The car parks of a world's stop areas: their layouts, the area materials, the paint and props meshes (added to
+    // `group`), the parked vehicles (ParkedCars) and the solids the bike can ride into (`at`)
+    // `roads(x, z, margin)`: whether a road's carriageway lies within `margin` of (x, z) (the world's carriageways)
+    constructor(areas, group, roads = null) {
+        this.areas = areas || [];
+        this.group = group;
+        this.roads = roads;
+        this.lots = [];
+        this.solids = [];
+        this.triangles = 0;
+        for (const area of this.areas) {
+            const plan = CarPark.layout(area, roads);
+            const detail = CarPark.detail(area, plan);
+            this.lots.push({ area, plan, detail });
+        }
+        this.parked = typeof ParkedCars !== 'undefined' ? new ParkedCars(this.lots) : null;
+        if (this.parked) this.solids.push(...this.parked.solids);
+    }
+
+    // The area's material for one area (StopArea.meshes asks here)
+    materialFor(area) {
+        const lot = this.lots.find(l => l.area === area);
+        if (!lot) return null;
+        lot.material = lot.material || CarPark.material(lot.detail);
+        return lot.material;
+    }
+
+    // The paint and props of every lot, as meshes under the group, and the vehicles. heightAt(area, x, z): the area's
+    // surface (StopArea.heightAt)
+    build() {
+        if (typeof THREE === 'undefined') return [];
+        const meshes = [];
+        for (const lot of this.lots) {
+            const at = (x, z) => lot.area.heightAt(x, z);
+            const g = CarPark.linesGeometry(lot.plan.lines, at);
+            if (g.positions.length) {
+                const geometry = new THREE.BufferGeometry();
+                geometry.setAttribute('position', new THREE.Float32BufferAttribute(g.positions, 3));
+                geometry.setAttribute('cpWear', new THREE.Float32BufferAttribute(g.wear, 1));
+                geometry.computeVertexNormals();
+                const mesh = new THREE.Mesh(geometry, CarPark.paintMaterial(lot.detail));
+                mesh.name = 'carpark-paint';
+                mesh.receiveShadow = true;
+                mesh.userData.stop = lot.area.stop.id;
+                meshes.push(mesh);
+                this.triangles += g.positions.length / 9;
+            }
+            const p = CarPark.propsGeometry(lot.area, lot.plan, at, this.roads, this.parked ? this.parked.solids : []);
+            this.solids.push(...p.solids);
+            if (p.positions.length && typeof RoadMesh !== 'undefined') {
+                const mesh = RoadMesh.mesh(RoadMesh.geometry(p.positions, p.shades), 'carpark-props');
+                mesh.castShadow = true;
+                mesh.userData.stop = lot.area.stop.id;
+                meshes.push(mesh);
+                this.triangles += p.positions.length / 9;
+            }
+        }
+        if (this.parked) meshes.push(this.parked.group);
+        // (laid in world metres about the origin: Game.classifyMeshes' distance cull reads a mesh's own origin)
+        for (const mesh of meshes) { mesh.userData.skipCulling = true; this.group.add(mesh); }
+        return meshes;
+    }
+
+    // Each frame's bike position: the vehicles' levels of detail
+    update(position) {
+        if (this.parked) this.parked.update(position);
+    }
+
+    // The triangles drawn now: the paint, the props and the vehicles shown
+    get drawnTriangles() { return this.triangles + (this.parked ? this.parked.triangles : 0); }
+
+    // The solid whose footprint (x, z) is in or within `margin` of: {x, z, heading, along, across, label}, or null
+    at(x, z, margin = 0) {
+        for (const w of this.solids) {
+            const dx = x - w.x, dz = z - w.z;
+            if (Math.abs(dx) + Math.abs(dz) > w.along + w.across + 2 * margin) continue;
+            const cos = Math.cos(w.heading), sin = Math.sin(w.heading);
+            if (Math.abs(dx * cos - dz * sin) <= w.across / 2 + margin && Math.abs(dx * sin + dz * cos) <= w.along / 2 + margin) return w;
+        }
+        return null;
+    }
+}
+
+// ParkedCars: the vehicles parked in a share of a car park's bays, the same on every ride (each area's id seeds them).
+// Static, instanced, by level of detail: within NEAR_M of the bike the nearest NEAR_MOST of them drawn as the
+// traffic's own models (CarModels' files, merged by material: their paint takes each car's colour), the rest out to
+// FAR_M as a low model of a few dozen faces (`proxy`), none past it. A kind with no file of its own is drawn as the
+// nearest kind that has one (FALLBACK: a camper van as the van).
+class ParkedCars {
+    // The share of the car bays taken, by a hash of the area, and of the coach bays
+    static get SHARE() { return { carMin: 0.62, carMost: 0.88, coachMin: 0.5, coachMost: 1 }; }
+    // The kinds and their shares of the cars; a camper van and a van stand in a car bay
+    static get MIX() { return [['hatchback', 0.56], ['sports', 0.08], ['van', 0.18], ['camper', 0.18]]; }
+    // Each kind's file, where one exists in the repository (assets/cars), and the kind drawn while it has none
+    static get FILES() { return { hatchback: 'assets/cars/hatchback.glb', van: 'assets/cars/van.glb', sports: 'assets/cars/sports.glb', coach: 'assets/cars/coach.glb' }; }
+    static get FALLBACK() { return { camper: 'van' }; }
+    // Body colours, sRGB (the traffic's colours and a few more of the parked kind: silver, white, black, dark blue)
+    static get COLORS() { return [0xf5f5f5, 0xc0c4c8, 0x1c1c1e, 0x2a3f6b, 0x8e1b1b, 0x606060, 0x2f5d3a, 0xb7b9b4, 0xd8d0c0, 0x7a2e2e, 0x3d4b57, 0xe8e6e0]; }
+    // A camper van's white body and a coach's
+    static get CAMPER_COLORS() { return [0xf2f0ea, 0xe8e4da, 0xdfe2e4]; }
+    static get COACH_COLORS() { return [0xf4f4f2, 0x23406e, 0xb8bcc0, 0x7d1f24]; }
+    static get NEAR_M() { return 45; }
+    static get NEAR_MOST() { return 4; }
+    static get FAR_M() { return 900; }
+    // The bike moves this far before the levels are chosen again
+    static get STEP_M() { return 8; }
+
+    constructor(lots) {
+        this.vehicles = [];
+        this.solids = [];
+        this.triangles = 0;
+        this.group = typeof THREE !== 'undefined' ? new THREE.Group() : null;
+        if (this.group) this.group.name = 'world-parked';
+        for (const { area, plan } of lots) this.fill(area, plan);
+        this.last = null;
+        this.near = new Map();
+        this.far = new Map();
+        if (this.group) this.build();
+    }
+
+    // The vehicles of one area: a share of its bays, each a kind and a colour, nose in or backed in
+    fill(area, plan) {
+        const S = ParkedCars.SHARE, random = CarPark.random(`${area.stop.id}:parked`);
+        const carShare = S.carMin + (S.carMost - S.carMin) * random(), coachShare = S.coachMin + (S.coachMost - S.coachMin) * random();
+        const pick = (list) => {
+            let r = random();
+            for (const [kind, share] of list) { if (r < share) return kind; r -= share; }
+            return list[list.length - 1][0];
+        };
+        for (const bay of plan.bays) {
+            if (random() >= (bay.kind === 'coach' ? coachShare : carShare)) continue;
+            const kind = bay.kind === 'coach' ? 'coach' : pick(ParkedCars.MIX);
+            const palette = kind === 'coach' ? ParkedCars.COACH_COLORS : kind === 'camper' ? ParkedCars.CAMPER_COLORS : ParkedCars.COLORS;
+            const color = palette[Math.floor(random() * palette.length)];
+            // (a car in a bay: nose in mostly, some backed in, a little off the bay's middle; a coach along its bay)
+            const back = bay.kind === 'car' && random() < 0.25;
+            // (a car a little askew and off the middle; a van, a camper van and a coach, wide for their bays, square in them)
+            const loose = kind === 'hatchback' || kind === 'sports';
+            const heading = bay.heading + (back ? Math.PI : 0) + (loose ? (random() - 0.5) * 0.04 : 0);
+            const size = ParkedCars.size(kind);
+            const fx = Math.sin(bay.heading), fz = Math.cos(bay.heading);
+            const shift = bay.kind === 'car' ? (bay.lengthM - size[2]) / 2 - 0.25 : 0;
+            const side = loose ? (random() - 0.5) * 0.2 : 0;
+            const x = bay.x + fx * shift + fz * side, z = bay.z + fz * shift - fx * side;
+            const y = area.heightAt(x, z) + StopArea.UP_M;
+            this.vehicles.push({ x, y, z, heading, kind, color, area: area.stop.id });
+            this.solids.push({ x, z, heading, along: size[2], across: size[0], label: kind === 'coach' ? 'parked coach' : 'parked car' });
+        }
+    }
+
+    // A kind's size: [width, height, length] in m
+    static size(kind) {
+        return { hatchback: [1.82, 1.5, 4.28], sports: [1.85, 1.25, 4.4], van: [1.86, 1.95, 4.3], camper: [2.1, 2.75, 6.4], coach: [2.55, 3.6, 12.6] }[kind] || [1.8, 1.5, 4.3];
+    }
+
+    // A kind's low model: boxes and a tapered cabin, its body white (the instance's colour tints it), glass and tyres
+    // dark: {positions, shades}
+    static proxy(kind) {
+        const out = { positions: [], shades: [] };
+        if (typeof RoadMesh === 'undefined') return out;
+        const [w, h, l] = ParkedCars.size(kind);
+        const body = [1, 1, 1], glass = [0.05, 0.06, 0.075], tyre = [0.03, 0.03, 0.03], light = [0.9, 0.85, 0.7], tail = [0.45, 0.05, 0.04];
+        const box = (y0, y1, z0, z1, ww, c) => RoadMesh.box(out, 0, (y0 + y1) / 2, (z0 + z1) / 2, ww, y1 - y0, z1 - z0, 0, c);
+        const wheelR = kind === 'coach' ? 0.5 : 0.32;
+        const axle = kind === 'coach' ? [-l / 2 + 2.6, l / 2 - 2.4] : kind === 'camper' ? [-l / 2 + 1.4, l / 2 - 1.1] : [-l / 2 + 0.85, l / 2 - 0.85];
+        for (const z of axle) for (const sx of [-1, 1]) RoadMesh.box(out, sx * (w / 2 - 0.14), wheelR, z, 0.26, wheelR * 2, wheelR * 2, 0, tyre);
+        if (kind === 'coach') {
+            box(0.35, h * 0.42, -l / 2, l / 2, w, body);
+            box(h * 0.42, h * 0.9, -l / 2, l / 2, w * 0.995, glass);
+            box(h * 0.9, h, -l / 2 + 0.1, l / 2 - 0.1, w * 0.98, body);
+            // (the windscreen's pillars and a band between the windows, in the body's colour)
+            for (let z = -l / 2 + 1.6; z < l / 2 - 1; z += 1.6) RoadMesh.box(out, 0, h * 0.66, z, w * 1.004, h * 0.48, 0.12, 0, body);
+            RoadMesh.box(out, 0, 0.8, l / 2 + 0.01, w * 0.8, 0.12, 0.02, 0, light);
+            RoadMesh.box(out, 0, 0.9, -l / 2 - 0.01, w * 0.85, 0.15, 0.02, 0, tail);
+            return out;
+        }
+        const sill = 0.3, belt = kind === 'sports' ? 0.72 : kind === 'camper' ? 1.1 : 0.85;
+        box(sill, belt, -l / 2, l / 2, w, body);
+        if (kind === 'van' || kind === 'camper') {
+            const roof = kind === 'camper' ? h * 0.8 : h * 0.86, cab = kind === 'camper' ? l / 2 - 1.3 : l / 2 - 0.85;
+            // (the window band all round, glass a hair proud of the body, with the body's pillars across it)
+            box(belt, roof, -l / 2 + 0.05, cab, w * 1.01, glass);
+            box(belt, roof, -l / 2, cab - 0.02, w, body);
+            for (const z of kind === 'camper' ? [-l / 2 + 0.08, -l / 2 + 2.2, cab - 0.1] : [-l / 2 + 0.08, cab - 0.1]) RoadMesh.box(out, 0, (belt + roof) / 2, z, w * 1.02, roof - belt, 0.16, 0, body);
+            box(roof, h, -l / 2, cab, w * 0.98, body);
+            // (the cab: a windscreen sloped by a step, and a camper's bed over it, out over the cab)
+            box(belt, belt + (roof - belt) * 0.75, cab, l / 2 - 0.35, w * 0.95, glass);
+            if (kind === 'camper') box(roof, h * 0.97, cab - 0.2, l / 2 - 0.2, w * 0.96, body);
+        } else {
+            const roof0 = -l / 2 + (kind === 'sports' ? 1.2 : 0.55), roof1 = l / 2 - (kind === 'sports' ? 1.5 : 1.35);
+            box(belt, h, roof0, roof1, w * 0.86, glass);
+            box(h - 0.06, h, roof0 + 0.15, roof1 - 0.2, w * 0.84, body);
+        }
+        RoadMesh.box(out, 0, belt - 0.15, l / 2 + 0.01, w * 0.85, 0.1, 0.02, 0, light);
+        RoadMesh.box(out, 0, belt - 0.1, -l / 2 - 0.01, w * 0.85, 0.1, 0.02, 0, tail);
+        return out;
+    }
+
+    // One InstancedMesh of `count` slots (none drawn until update) of a geometry, in a material, with or without a colour each
+    static instanced(geometry, material, count, colored, name) {
+        const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, count));
+        mesh.name = name;
+        mesh.count = 0;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        // (its instances stand far from its own origin: the game's distance cull, Game.classifyMeshes, read the origin
+        // and hid the near models)
+        mesh.userData.skipCulling = true;
+        if (colored) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, count) * 3), 3);
+        return mesh;
+    }
+
+    static get proxyMaterial() {
+        if (!ParkedCars.proxyShared) {
+            const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 });
+            m.name = 'parked-proxy';
+            ParkedCars.proxyShared = typeof LandShade !== 'undefined' ? LandShade.patch(m) : m;
+        }
+        return ParkedCars.proxyShared;
+    }
+
+    build() {
+        const kinds = [...new Set(this.vehicles.map(v => v.kind))];
+        for (const kind of kinds) {
+            const n = this.vehicles.filter(v => v.kind === kind).length;
+            const g = ParkedCars.proxy(kind);
+            if (!g.positions.length) continue;
+            const geometry = RoadMesh.geometry(g.positions, g.shades);
+            const mesh = ParkedCars.instanced(geometry, ParkedCars.proxyMaterial, n, true, `parked-far-${kind}`);
+            mesh.userData.triangles = g.positions.length / 9;
+            this.far.set(kind, mesh);
+            this.group.add(mesh);
+        }
+        // The near models, once their files are in (CarModels' downloads; nothing waits on them)
+        if (typeof SceneAssets === 'undefined' || !ParkedCars.NEAR_MOST) return;
+        const files = ParkedCars.FILES;
+        for (const kind of kinds) {
+            const own = files[kind] ? kind : ParkedCars.FALLBACK[kind], file = files[own];
+            if (!file) continue;
+            const n = this.vehicles.filter(v => v.kind === kind).length;
+            SceneAssets.loadModel(file).then(model => {
+                const merged = ParkedCars.merge(model, kind, own);
+                const near = merged.map(({ geometry, material, paint }) => ParkedCars.instanced(geometry, material, Math.min(n, ParkedCars.NEAR_MOST), paint, `parked-near-${kind}${paint ? '-paint' : ''}`));
+                for (const mesh of near) { mesh.userData.triangles = (mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.attributes.position.count) / 3; this.group.add(mesh); }
+                this.near.set(kind, near);
+                this.last = null;
+            }).catch(error => console.warn(`ParkedCars: ${file} did not load; its ${kind}s stay at their low model`, error));
+        }
+    }
+
+    // A model's parts merged by material, each part at its place and the wheels at the hubs: [{geometry, material,
+    // paint}] (paint: the body's paint, tinted per car). `own` is the kind whose file it is: a camper van is drawn from
+    // the van's
+    static merge(model, kind, own = kind) {
+        const byMaterial = new Map();
+        const add = (name, offset, turn) => {
+            for (const { geometry, material } of model.meshes.get(name) || []) {
+                const key = material.name;
+                if (!byMaterial.has(key)) byMaterial.set(key, { material, parts: [] });
+                byMaterial.get(key).parts.push({ geometry, offset, turn });
+            }
+        };
+        const place = name => model.places.get(name) || new THREE.Vector3();
+        for (const name of ['body', 'headlights', 'taillights', 'indicator_fl', 'indicator_fr', 'indicator_rl', 'indicator_rr']) add(name, place(name), false);
+        // (the hubs from the traffic's own layout of the file's kind: a coach has three axles; else the file's wheel,
+        // mirrored to four)
+        const layout = typeof CarModels !== 'undefined' && CarModels.LAYOUT ? CarModels.LAYOUT[own] : null;
+        if (layout) for (const z of layout.axles) for (const sx of [1, -1]) add('wheel', new THREE.Vector3(layout.track * sx, layout.tyre, z), sx < 0);
+        else {
+            const hub = place('wheel');
+            for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) add('wheel', new THREE.Vector3(hub.x * sx, hub.y, hub.z * sz), sx < 0);
+        }
+        const scaleY = 1;
+        // Two meshes a kind: the paint, coloured per car, and every other material as groups of one geometry
+        const sets = [{ paint: true, entries: [] }, { paint: false, entries: [] }];
+        for (const entry of byMaterial.values()) sets[entry.material.name === 'paint' || entry.material.name === 'paint_roof' ? 0 : 1].entries.push(entry);
+        const out = [];
+        for (const set of sets) {
+            if (!set.entries.length) continue;
+            let count = 0;
+            for (const { parts } of set.entries) for (const p of parts) count += p.geometry.attributes.position.count;
+            const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3).fill(1), uv = new Float32Array(count * 2);
+            const index = [], groups = [], materials = [];
+            let base = 0;
+            for (const { material, parts } of set.entries) {
+                const start = index.length;
+                for (const p of parts) {
+                    const g = p.geometry, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, U = g.attributes.uv;
+                    for (let i = 0; i < P.count; i++) {
+                        let x = P.getX(i), nx = N ? N.getX(i) : 0, z = P.getZ(i), nz = N ? N.getZ(i) : 0;
+                        if (p.turn) { x = -x; z = -z; nx = -nx; nz = -nz; }
+                        pos.set([x + p.offset.x, (P.getY(i) + p.offset.y) * scaleY, z + p.offset.z], (base + i) * 3);
+                        nor.set([nx, N ? N.getY(i) : 1, nz], (base + i) * 3);
+                        if (C) col.set([C.getX(i), C.getY(i), C.getZ(i)], (base + i) * 3);
+                        if (U) uv.set([U.getX(i), U.getY(i)], (base + i) * 2);
+                    }
+                    if (g.index) for (let i = 0; i < g.index.count; i++) index.push(base + g.index.getX(i));
+                    else for (let i = 0; i < P.count; i++) index.push(base + i);
+                    base += P.count;
+                }
+                const m = material.clone();
+                m.vertexColors = true;
+                if (set.paint) m.color.setRGB(1, 1, 1);
+                groups.push([start, index.length - start, materials.length]);
+                materials.push(typeof LandShade !== 'undefined' ? LandShade.patch(m) : m);
+            }
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            geometry.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+            geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+            geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+            geometry.setAttribute('uv2', geometry.attributes.uv);
+            geometry.setIndex(index);
+            for (const [start, n, k] of groups) geometry.addGroup(start, n, k);
+            geometry.computeBoundingSphere();
+            out.push({ geometry, material: materials.length === 1 ? materials[0] : materials, paint: set.paint });
+        }
+        return out;
+    }
+
+    // The levels of detail round the bike: the nearest NEAR_MOST of each kind within NEAR_M drawn as its model (once
+    // its file is in), the rest within FAR_M as its low model
+    update(position) {
+        // (`eye`, where a picture tool sets it, stands in for the bike: tools/carpark-look.js)
+        if (this.eye) position = this.eye;
+        if (!this.group || !position) return;
+        if (this.last && Math.hypot(position.x - this.last.x, position.z - this.last.z) < ParkedCars.STEP_M) return;
+        this.last = { x: position.x, z: position.z };
+        const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
+        const color = new THREE.Color();
+        this.triangles = 0;
+        const byKind = new Map();
+        for (const v of this.vehicles) {
+            const d = Math.hypot(v.x - position.x, v.z - position.z);
+            if (d > ParkedCars.FAR_M) continue;
+            (byKind.get(v.kind) || byKind.set(v.kind, []).get(v.kind)).push({ v, d });
+        }
+        // (the nearest NEAR_MOST of all kinds with a model in, within NEAR_M: about 5 200 triangles each)
+        const close = [];
+        for (const [kind, list] of byKind) if (this.near.has(kind)) close.push(...list.filter(e => e.d <= ParkedCars.NEAR_M));
+        const nearSet = new Set(close.sort((a, b) => a.d - b.d).slice(0, ParkedCars.NEAR_MOST));
+        for (const [kind, mesh] of this.far) {
+            const list = (byKind.get(kind) || []).sort((a, b) => a.d - b.d);
+            const near = this.near.get(kind);
+            const nearList = list.filter(e => nearSet.has(e));
+            const farList = list.filter(e => !nearList.includes(e));
+            const put = (target, k, v) => {
+                q.setFromAxisAngle(up, v.heading);
+                m.compose(at.set(v.x, v.y, v.z), q, one);
+                target.setMatrixAt(k, m);
+                if (target.instanceColor) target.setColorAt(k, color.setHex(v.color).convertSRGBToLinear());
+            };
+            farList.forEach((e, k) => put(mesh, k, e.v));
+            mesh.count = farList.length;
+            mesh.instanceMatrix.needsUpdate = true;
+            if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+            this.triangles += mesh.count * mesh.userData.triangles;
+            for (const part of near || []) {
+                nearList.forEach((e, k) => put(part, k, e.v));
+                part.count = nearList.length;
+                part.instanceMatrix.needsUpdate = true;
+                if (part.instanceColor) part.instanceColor.needsUpdate = true;
+                this.triangles += part.count * part.userData.triangles;
+            }
+        }
+    }
+}

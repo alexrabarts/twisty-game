@@ -66,6 +66,8 @@ export function meetWindow(game, env, store, nodes, { areaM = 30, reachM = 40, l
         const mesh = tile.mesh || tile;
         if (mesh && mesh.isMesh && /lod0$/.test(mesh.name)) take(mesh, 0, mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.attributes.position.count, 'land');
     }
+    // (a stop's drawn area: the land under it is held under its paving, so the area is a surface of its own)
+    for (const mesh of env.stopMeshes || []) if (mesh.name === 'stop-area') take(mesh, 0, mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.attributes.position.count, 'ground');
     for (const group of [...env.roadMeshes.values(), ...env.sideMeshes.values()]) {
         const ride = rideGroups.has(group);
         group.traverse(o => {
