@@ -1961,3 +1961,9 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - The passes: from the reversed line on seed 3, both modes make the same five passes by 128 s and then none for 700 s; off sorts on by riders moving into a stopping place and out. A pass of two close riders at once was tried: 3 of 6 finished on seed 11, so it is not kept. A shorter `roomM` (18, 14) gave no steady gain.
 - `world-group`'s stagger test read its drifts with `Math.min(...drifts)`: a ride of real bikes holds more samples than the call stack takes. It reads them with a loop.
 - `Traffic.realRiders` stays off. With it off `world-group` (16 of 16), `world-group-pace`, `world-group-stops`, `lane-pilot`, moveoff, smooth and pose (on in its own test, three stages, no jump, no fall) pass.
+
+## The shore past a dam's end, and a side road's taper kept out of the ride's verge (2026-12-02)
+
+- `WorldDams.flood` leaves the shore past a dam's first or last row as it is (`WorldDams.pastEnd`), a cell or more off the face. At Seeuferegg's east end the face bends round, and the bank road 615 runs on to the ride stood over land made lake: its mouth's ground stood 2.2 m over the water.
+- In `RoadMesh.edgeWorksSteps` a segment's slope names its own `foot`, and the tests past a wall's end (`mouthRow`, `ridden`) read that function, not the edge's foot: they found no `inRide` and no `mouth`. They now read the edge's foot (`worksFoot`). Edge 615's taper no longer stands 0.38 m over the ride's verge for 2 m (s 34351).
+- Leg 8 against origin: world-spikes low 1 (2 before the fix; origin 1), overhangs 4 (5), flaps 2 (3; KNOWN 3 to 2), bare 149 (149); world-dams Räterichsboden front 123 (KNOWN 125 to 123). world-meets, road-cover, junctions, tunnels, ground-drawn and structures on the Tremola and leg 8: the same counts as origin.

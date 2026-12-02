@@ -1677,6 +1677,10 @@ class RoadMesh {
 
     // The same in steps, a row at a time
     static *edgeWorksSteps(sides, foot = null, guard = null) {
+        // (the edge's own foot by another name: a segment's slope names its own `foot`, and the tests past a wall's end
+        // read through it found no `inRide` and no `mouth`, so a side road's taper stood 0.38 m over the ride's verge
+        // by Seeuferegg's end, a world-spikes `low` top)
+        const worksFoot = foot;
         const apron = { positions: [], shades: [] }, wall = { positions: [], shades: [] }, stone = { positions: [], shades: [], face: [] }, paving = { positions: [], shades: [] };
         // The metres along each edge at each row, from the first row's own metres of road: where a wall's courses lie
         const alongMemo = { l: null, r: null };
@@ -2297,7 +2301,11 @@ class RoadMesh {
                     // face past a gap, a side road's mouth or another road's carriageway, would stand by itself)
                     const slopes = j => kindOf(j, key) === 'apron' && !(paved[j] && paved[j][key] && paved[j + 1] && paved[j + 1][key]);
                     // (nor across a side road's mouth, as the plan has it: the side road leaves there)
-                    const mouthRow = j => RoadMesh.atMouth(sides, sides[j], key, foot);
+                    const mouthRow = j => RoadMesh.atMouth(sides, sides[j], key, worksFoot);
+                    // (and no stone of a side road's in the ride's road or verge, where its edge runs on into the ride at a
+                    // junction: past a wall that ended a row short of the ride, at Spitallamm's end, the taper stood 0.38 m
+                    // over the ride's verge for 2 m, a world-spikes `low` top)
+                    const ridden = (x, y, z) => !!(worksFoot && worksFoot.inRide && sides.owner >= 0 && worksFoot.inRide(x, y, z) !== null);
                     const linked = way => { for (let j = k; ; j += way) { if (mouthRow(way < 0 ? j : j + 1)) return false; if (j + way < 0 || j + way + 1 >= sides.length) return true; if (kindOf(j + way, key) === 'wall') return true; if (!slopes(j + way)) return false; } };
                     const from = [past && Number.isFinite(past[0][0]) && linked(-1), past && Number.isFinite(past[1][1]) && linked(1)];
                     const part = (way, t) => (from[way] ? Math.max(0, 1 - (way ? past[1][1] + (1 - t) * length : past[0][0] + t * length) / RoadMesh.TAPER_M) : 0);
@@ -2352,6 +2360,7 @@ class RoadMesh {
                         // (a side road's none in another road's carriageway: its wall past its end at a junction stood
                         // half a metre high in the ride's road. The ride's keeps out of a side road's mouth by its plan)
                         if (guard && guard.owner >= 0 && [face, inner].some(q => guard.depth(q[0], q[2], edge[1] - 1, q[1]) !== null)) return { top: under(edge), foot: seated(low), stone: null };
+                        if ([face, inner].some(q => ridden(q[0], edge[1], q[2]))) return { top: under(edge), foot: seated(low), stone: null };
                         // (and it stands in the land drawn in front of it: a slope with little run left stands on land
                         // that falls away under the stone's foot)
                         let deep = Math.min(edge[1] - held - RoadMesh.TAPER_UNDER_M, edge[1] - sunk(t));

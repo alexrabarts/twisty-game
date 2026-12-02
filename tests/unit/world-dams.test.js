@@ -42,7 +42,7 @@ const KNOWN = {
     '03033608': { through: 0, gap: 0, front: 10 },
     '29FFB15C': { through: 0, gap: 0, front: 7 },
     'D0A8701D': { through: 0, gap: 0, front: 20 },
-    '33718794': { through: 0, gap: 0, front: 125 }, // Räterichsboden
+    '33718794': { through: 0, gap: 0, front: 123 }, // Räterichsboden
     '28C0925E': { through: 0, gap: 0, front: 83 }, // Seeuferegg
     '39DAA5D8': { through: 0, gap: 0, front: 5 },
     '639AFC81': { through: 0, gap: 0, front: 69 }, // Spitallamm

@@ -560,6 +560,11 @@ class WorldDams {
                     }
                     if (!best || (best.k === 0 && best.raw < 0) || (best.k + 2 === rows.length && best.raw > 1)) continue;
                     const a = rows[best.k], c = rows[best.k + 1], v = best.v;
+                    // (past the dam's end and a cell or more off its face: the shore, not the dam's smear. Where a face bends
+                    // round at its end (Seeuferegg's east end, by the ride), the nearest point of the face to the shore past
+                    // it was the end of the segment before the last, and the bank road 615 runs on to the ride was made
+                    // lake: the edge of its mouth's ground stood 2.2 m over the water, a world-spikes overhang and flap)
+                    if (best.d >= cell && WorldDams.pastEnd(rows, x, z)) continue;
                     if (a.lake === null && c.lake === null) continue;
                     const reach = (a.lake || 0) + ((c.lake || 0) - (a.lake || 0)) * v;
                     const L = a.L + (c.L - a.L) * v;
@@ -641,6 +646,18 @@ class WorldDams {
             const px = x + dx * cell, pz = z + dz * cell;
             const y = at(px, pz);
             if (y !== null && y <= below && !(dams && WorldDams.onDam(dams, px, pz))) return true;
+        }
+        return false;
+    }
+
+    // Whether (x, z) lies past a dam's first or last row: on the far side of the end row's own line from the row next
+    // to it (WorldDams.flood leaves the shore there as it is)
+    static pastEnd(rows, x, z) {
+        if (rows.length < 2) return false;
+        for (const [end, next] of [[rows[0], rows[1]], [rows[rows.length - 1], rows[rows.length - 2]]]) {
+            const cross = (px, pz) => end.a[0] * (pz - end.u[1]) - end.a[1] * (px - end.u[0]);
+            const inside = cross(next.u[0], next.u[1]);
+            if (inside !== 0 && cross(x, z) * Math.sign(inside) < 0) return true;
         }
         return false;
     }
