@@ -1303,14 +1303,31 @@ function laneSpeed(route, vehicle, speed, want, drive, dt) {
     const last = route.points.length - 1;
     let u = vehicle.currentSegment + vehicle.segmentProgress;
     let cap = Infinity, before = null;
-    for (let d = 0; d <= horizon && u >= 0 && u <= last; d += LANE_LOOK_STEP_M) {
+    // A real bike (drive.brakeAt, the brake it plans at a lean: LanePilot.limits) brakes for a bend upright on the way
+    // and on the brake its lean leaves as it leans in: its speed is built back from the farthest bend, each step braked
+    // at the lean the bike has there at that speed. Braked at the bend's own lean all the way, it braked early for
+    // every bend and lost speed on every straight
+    const lean = drive.brakeAt ? (vehicle.leanLook || (vehicle.leanLook = { k: [], most: [] })) : null;
+    let n = 0;
+    for (let d = 0; d <= (lean ? Math.max(horizon, speed * speed / (2 * drive.plan) + 10) : horizon) && u >= 0 && u <= last; d += LANE_LOOK_STEP_M) {
         route.laneCurve(u, vehicle.direction, 0, 0, look);
         const k = Math.abs(look.curvature);
-        if (k > 1e-6) cap = Math.min(cap, Math.sqrt(drive.lateral / k + 2 * drive.plan * d));
+        let most = Infinity;
+        if (k > 1e-6) most = Math.sqrt(drive.lateral / k);
         const change = before === null ? 0 : Math.abs(look.curvature - before) / LANE_LOOK_STEP_M;
-        if (change > 1e-6) cap = Math.min(cap, Math.sqrt(drive.turnIn / change + 2 * drive.plan * d));
+        if (change > 1e-6) most = Math.min(most, Math.sqrt(drive.turnIn / change));
+        if (lean) { lean.k[n] = k; lean.most[n] = most; n++; }
+        else if (most < Infinity) cap = Math.min(cap, Math.sqrt(most * most + 2 * drive.plan * d));
         before = look.curvature;
         u += vehicle.direction * LANE_LOOK_STEP_M / Math.max(look.metres, 0.05);
+    }
+    if (lean) {
+        let v2 = Infinity;
+        for (let i = n - 1; i >= 0; i--) {
+            if (v2 < Infinity) v2 += 2 * drive.brakeAt(Math.atan(v2 * lean.k[i] / 9.81)) * LANE_LOOK_STEP_M;
+            v2 = Math.min(v2, lean.most[i] * lean.most[i]);
+        }
+        cap = Math.sqrt(v2);
     }
     // A roadworks light or what is ahead in the lane (Traffic.holdForRoadworks): stop within the metres left. planM
     // has the room the vehicle ahead still needs to stop itself, so a vehicle follows one that moves at a gap that
@@ -3450,12 +3467,22 @@ class AIMotorcycle {
         // (the group narrows the crew's spread of cornering to GROUP.cornerSpan of it, up from the slowest)
         const corner = this.ride ? LANE_DRIVE.bike.lateral - (LANE_DRIVE.bike.lateral - pace.corner) * GROUP.cornerSpan : pace.corner;
         this.drive.lateral = Math.min(LANE_DRIVE.bike.lateral * grip, corner * grip * (this.ride ? share ** GROUP.bendPower : share * share));
-        // A rider drawn as a real bike takes its bends and brakes within its own bike's limits (LanePilot.limits)
+        // A rider drawn as a real bike takes its bends within its own bike's limits and plans its braking at its own
+        // bike's brake (LanePilot.limits), its hard braking the bike's upright brake: a real engine gathers speed slower
+        // than the plan's drive.accel at speed (5 m/s^2 at 25 m/s, not 7.35), and braking at the plan's 7.35 as well, it
+        // rode the straights 1.2 m/s slower than the plan alone
         if (this.body && this.ride) {
             const own = LanePilot.limits(this.body);
             this.drive.lateral = Math.min(this.drive.lateral, own.bend);
-            this.drive.plan = Math.min(this.drive.plan, own.brake);
-        }
+            this.drive.plan = own.brake;
+            this.drive.brakeAt = own.brakeAt;
+            this.drive.brake = Math.max(this.drive.brake, own.brakeAt(0));
+            // and gathers speed as hard as its engine pulls at this speed and on this grade where that is more than
+            // drive.accel (Vehicle.worldDrive, over the drag): the plan held a bike that pulls 9 m/s^2 out of a hairpin
+            // to 7.35
+            const body = this.body, world = body.worldPhysics, v = body.speed;
+            this.drive.accel = Math.max(this.drive.accel, body.worldDrive(v) * body.worldMultipliers().acceleration - world.aeroDrag * v * v - (body.worldGrade || 0) * 9.81 * world.slopeGravity);
+        } else this.drive.brakeAt = null;
     }
 
     update(deltaTime, playerPosition, allBikes, allCars) {

@@ -96,12 +96,13 @@ describe('the group\'s pace', () => {
             const kind = route.kindAt(sOf(r), {});
             const pace = Traffic.paceOf(Traffic.roadTrait(r.character, kind));
             expect(r.baseSpeed).toBeCloseTo((pace.speed + r.pace.luck * pace.spread) * r.pace.scale * G.pace, 1);
-            // (a rider drawn as a real bike plans no harder than its own bike brakes, and takes its bends within its
-            // own bike's lean: LanePilot.limits; .agent/system/group.md, "The riders as real bikes")
-            const own = r.body ? game.LanePilot.limits(r.body) : { bend: Infinity, brake: Infinity };
-            expect(r.drive.plan).toBeCloseTo(Math.min(3 * grip, G.planMost, own.brake), 6);
-            expect(r.drive.lateral).toBeLessThanOrEqual(own.bend + 1e-9);
-            expect(r.drive.brake).toBe(G.brakeMs);
+            // (a rider drawn as a real bike plans its braking at its own bike's brake, its hard braking the bike's
+            // upright brake, and takes its bends within its own bike's lean: LanePilot.limits; .agent/system/group.md,
+            // "The riders as real bikes")
+            const own = r.body ? game.LanePilot.limits(r.body) : null;
+            expect(r.drive.plan).toBeCloseTo(own ? own.brake : Math.min(3 * grip, G.planMost), 6);
+            expect(r.drive.lateral).toBeLessThanOrEqual((own ? own.bend : Infinity) + 1e-9);
+            expect(r.drive.brake).toBe(own ? Math.max(G.brakeMs, own.brakeAt(0)) : G.brakeMs);
             // (it never plans to stop in less room than its hard braking stops it in, which the following rule reads)
             expect(r.drive.plan).toBeLessThanOrEqual(r.drive.brake);
             expect(r.drive.lateral).toBeLessThanOrEqual(4 * grip + 1e-9);

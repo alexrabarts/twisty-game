@@ -126,23 +126,28 @@ class LanePilot {
         return { bend, brake: at(Math.atan(bend / g)), brakeAt: at };
     }
 
-    // The most speed the bike can have here and still take every bend ahead within its limits (order.bends)
+    // The most speed the bike can have here and still take every bend ahead within its limits (order.bends). It is
+    // built back from the farthest bend in reach: each step is braked at the brake the bike's lean leaves there at that
+    // speed (upright on a straight, less as it leans into the bend), as a quick rider brakes upright and trails the
+    // brake in. Braked at each bend's own lean over the whole way to it, it braked early for every bend
     bendSpeed(vehicle, from, metres) {
         const rule = LanePilot.RULE, world = vehicle.worldPhysics, g = 9.81;
         const own = this.own || (this.own = LanePilot.limits(vehicle));
         const reach = vehicle.speed * vehicle.speed / (2 * own.brake) + rule.bendAheadM;
         const floor = rule.walkFloor * world.radiusFloor, walk = rule.walkShare * world.turnBlendSpeed;
         const at = this.bend || (this.bend = {});
-        let most = Infinity;
-        for (let d = 0; d <= reach; d += rule.bendStepM) {
-            const k = Math.abs(this.path.at(from + d / Math.max(1e-6, metres), at).curvature);
+        const ks = this.bendKs || (this.bendKs = []);
+        let n = 0;
+        for (let d = 0; d <= reach; d += rule.bendStepM) ks[n++] = Math.abs(this.path.at(from + d / Math.max(1e-6, metres), at).curvature);
+        let v2 = Infinity;
+        for (let i = n - 1; i >= 0; i--) {
+            const k = ks[i];
+            if (v2 < Infinity) v2 += 2 * own.brakeAt(Math.atan(v2 * k / g)) * rule.bendStepM;
             if (k < 1e-4) continue;
             const corner = Math.min(Math.sqrt(own.bend / k), 1 / k < floor ? walk : Infinity);
-            // (braked for on the brake the bend's own lean leaves: upright for a gentle bend, less as the lean builds)
-            const brake = own.brakeAt(Math.atan(corner * corner * k / g));
-            most = Math.min(most, Math.sqrt(corner * corner + 2 * brake * d));
+            v2 = Math.min(v2, corner * corner);
         }
-        return most;
+        return Math.sqrt(v2);
     }
 
     constructor(path) {
