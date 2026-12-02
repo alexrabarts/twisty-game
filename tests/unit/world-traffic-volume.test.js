@@ -89,11 +89,12 @@ async function rideStage(id) {
         traffic.update(DT, player.position, Math.floor(route.toUnits(s)), player);
         let alive = 0;
         for (const car of traffic.cars) {
-            const cs = sOf(route, car), rel = cs - s, seen = car.carGroup.visible;
+            const cs = sOf(route, car), rel = cs - s, seen = car.carGroup.visible || (!car.waiting && !car.wrapped);
             // (a car spawned again at the stage's end is a new car: it comes into sight there)
             const was = last.get(car) || { rel, seen: false, at: cs };
             const jumped = Math.abs(cs - was.at) > 50;
-            if (seen && cs >= from && cs <= to) alive++;
+            // (alive: on the stage and not waiting to come back; one beyond Traffic.WORLD_CARS.drawM is not drawn)
+            if (!car.waiting && cs >= from && cs <= to) alive++;
             if (!jumped && seen && was.seen && Math.sign(rel) !== Math.sign(was.rel) && rel !== 0) out.met++;
             if (seen && (!was.seen || jumped) && Math.abs(rel) < clearM) out.nearAppear.push({ s: Math.round(s), car: Math.round(cs) });
             last.set(car, { rel, seen, at: cs });
