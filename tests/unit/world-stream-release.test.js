@@ -74,3 +74,42 @@ for (const id of (process.env.WORLD_STAGES ? process.env.WORLD_STAGES.split(',')
         expect(most).toBeLessThanOrEqual(least * 2 + 200);
     });
 });
+
+// The held shot at a leg's end holds the land and the ride its view shows (WorldStreamer.setView: the owner, 2026-12-02,
+// "can we render at a higher level of detail?"), and lets them go once the view is dropped
+for (const id of (process.env.WORLD_STAGES ? process.env.WORLD_STAGES.split(',') : ['tremola'])) describe(`the ${id} stage's held view`, () => {
+    test('holds the tiles and the ride sections in the view out to its reach, and lets them go when dropped', async () => {
+        const { fetchFn } = diskFetch();
+        const scene = new THREE.Scene();
+        const env = await WorldEnvironment.load(scene, { id, fetchFn, models: null, digest: async () => '0' });
+        const s = env.endS - 50, p = await placeAt(env, s);
+        const before = count(env, scene, s);
+        // (looking back down the ride from the line, 3 km)
+        const back = env.route.sample(Math.max(0, s - 1500), {});
+        const yaw = Math.atan2(-(back.x - p.x), -(back.z - p.z));
+        const view = { x: p.x, z: p.z, yaw, hfov: 70, reachM: 3000 };
+        env.streamer.setView(view);
+        const keys = env.streamer.viewTiles(view);
+        await placeAt(env, s);
+        const held = count(env, scene, s);
+        expect(keys.size).toBeGreaterThan(0);
+        for (const key of keys) expect(env.streamer.refs.has(key)).toBe(true);
+        expect(held.drawn).toBeGreaterThanOrEqual(before.drawn);
+        expect(held.stray).toEqual([]);
+        // (every tile of the view lies within its reach and its angle)
+        const m = 512;
+        for (const key of keys) {
+            const [tx, tz] = key.split(',').map(Number);
+            expect(WorldStreamer.inView(view, [tx * m, tz * m, (tx + 1) * m, (tz + 1) * m])).toBe(true);
+            expect(WorldStreamer.distanceToBox(view.x, view.z, [tx * m, tz * m, (tx + 1) * m, (tz + 1) * m])).toBeLessThanOrEqual(3000);
+        }
+        // (a tile straight behind the eye, past the bike's own reach, is not in it)
+        const bx = p.x - Math.sin(yaw) * -2000, bz = p.z - Math.cos(yaw) * -2000;
+        expect(WorldStreamer.inView(view, [bx - 10, bz - 10, bx + 10, bz + 10])).toBe(false);
+        env.streamer.setView(null);
+        await placeAt(env, s);
+        const after = count(env, scene, s);
+        expect(Math.abs(after.drawn - before.drawn)).toBeLessThanOrEqual(2);
+        expect(after.stray).toEqual([]);
+    }, 600000);
+});

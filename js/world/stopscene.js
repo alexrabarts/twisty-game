@@ -52,16 +52,20 @@ class StopScene {
     //   treeShare, treeNear, pixelRatio, shadowMap, msaa, effectMs   as the level's own (js/quality.js)
     //   treeNearM, treeMidM, triangleScale   the near and mid trees' reach and the trees' triangle cap
     //                  (Scenery.TREE_NEAR_M 140 m, TREE_MID_M 420 m, TRIANGLE_CAP)
+    //   windowScale    the level's window (Quality.LEVELS `window`, Game.budgetWindow) times this: the held view's own
+    //                  land and ride take room, and the trees and houses near keep theirs
+    //   viewM          how far the held view's own land tiles and ride reach (WorldStreamer.setView: the land there in
+    //                  detail, not the far grid's 100 m cells), and its houses past the scenery's reach (viewHouses)
     // The levels a phone or a tablet starts at (lowest to high, Quality.START) raise only what is built once and costs
     // little to draw: the land's detail and the trees. On the phone page the pixel ratio 2 and the effects over High
     // took its held frame from 6.2 to 8.6 ms (worst 18 ms) on a computer's GPU, so a real phone's would stall. The frame times on the held shot are in .agent/system/graphics.md, "The held shot at a leg's end"
     static get RAISE() {
-        const top = Object.freeze({ tileLodM: [2500, 6000], treeShare: 1, treeNear: 48, treeNearM: 220, treeMidM: 1000, triangleScale: 1.4, pixelRatio: 2, shadowMap: 4096, msaa: 4, effectMs: 99 });
+        const top = Object.freeze({ tileLodM: [2500, 6000], treeShare: 1, treeNear: 48, treeNearM: 220, treeMidM: 1000, triangleScale: 1.4, pixelRatio: 2, shadowMap: 4096, msaa: 4, effectMs: 99, viewM: 4000, windowScale: 1.5 });
         return Object.freeze({
-            lowest: Object.freeze({ tileLodM: [1000, 2500], treeShare: 0.6 }),
-            low: Object.freeze({ tileLodM: [1200, 3000], treeShare: 0.8 }),
-            medium: Object.freeze({ tileLodM: [1500, 4000], treeShare: 1, treeMidM: 600 }),
-            high: Object.freeze({ tileLodM: [2000, 5000], treeShare: 1, treeNear: 48, treeMidM: 800, triangleScale: 1.2 }),
+            lowest: Object.freeze({ tileLodM: [1000, 2500], treeShare: 0.6, viewM: 1200 }),
+            low: Object.freeze({ tileLodM: [1200, 3000], treeShare: 0.8, viewM: 1500 }),
+            medium: Object.freeze({ tileLodM: [1500, 4000], treeShare: 1, treeMidM: 600, viewM: 2000, windowScale: 1.1 }),
+            high: Object.freeze({ tileLodM: [2000, 5000], treeShare: 1, treeNear: 48, treeMidM: 800, triangleScale: 1.2, viewM: 2500, windowScale: 1.2 }),
             full: top,
             rich: top,
             ultra: top
@@ -250,6 +254,28 @@ class StopScene {
         return { positions: pos, colors: col };
     }
 
+    // The houses the held view (`hold`: its eye, yaw and lens) shows past the scenery's reach: within reachM of the eye
+    // and in the picture (WorldStreamer.inView's half angle and pad), each further than TOWN_FROM_M from `from` (the bays).
+    // A village 1 to 4 km off in a view down a valley was not drawn at all; a valley's town (hold.town) is among them
+    static viewHouses(houses, hold, from, reachM) {
+        if (!houses || !hold || !hold.eye || !(reachM > 0)) return [];
+        const half = ((StopScene.vfovToHfov(hold.fov, hold.aspect || 16 / 9) / 2 + 10) * Math.PI) / 180, cos = Math.cos(half);
+        const fx = -Math.sin(hold.yaw), fz = -Math.cos(hold.yaw), out = [];
+        for (const h of houses) {
+            const dx = h.x - hold.eye.x, dz = h.z - hold.eye.z, d = Math.hypot(dx, dz);
+            if (d > reachM || d < 1 || (dx * fx + dz * fz) / d < cos) continue;
+            if (Math.hypot(h.x - from.x, h.z - from.z) < StopScene.TOWN_FROM_M) continue;
+            out.push(h);
+        }
+        return out;
+    }
+
+    // A vertical lens (degrees) as the lens across at `aspect`
+    static vfovToHfov(vfov, aspect) {
+        const r = Math.PI / 180;
+        return (2 * Math.atan(Math.tan((vfov * r) / 2) * aspect)) / r;
+    }
+
     static townMesh(houses, groundY, from) {
         if (typeof THREE === 'undefined') return null;
         const g = StopScene.townGeometry(houses, groundY, from);
@@ -303,7 +329,7 @@ class StopScene {
     // the player's place, yaw, pitch, roll, fov}), or none (the scene then starts on its held view); `aspect` the
     // screen's, `visible` the share of its height between the bars; `houses` the world's buildings ({x, z}: a view down a
     // valley shows the town in it, EndShot.valleyOf)
-    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, physics = null }) {
+    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, physics = null, land = null }) {
         const T = EndShot.TUNING;
         this.stop = stop;
         this.route = route;
@@ -415,7 +441,11 @@ class StopScene {
         const mx = bays.reduce((n, b) => n + b.x, 0) / bays.length, mz = bays.reduce((n, b) => n + b.z, 0) / bays.length;
         const near = StopScene.facesNear(faces, mx, mz, 120);
         const own = StopScene.HOLDS[stop.id] || stop.hold;
-        this.hold = EndShot.compose(stop, bays, ground, aspect, near, visible, houses) || StopScene.holdOf(stop, ground, aspect, bays.length);
+        // (showing the most of the road the leg came by: EndShot.roadSeen)
+        this.road = route && route.sample ? EndShot.roadOf(route, Math.min(stop.s, Number.isFinite(route.length) ? route.length : stop.s)) : null;
+        const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        this.hold = EndShot.compose(stop, bays, ground, aspect, near, visible, houses, this.road, land) || StopScene.holdOf(stop, ground, aspect, bays.length);
+        this.composeMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
         this.composed = !!this.hold.view || !!this.hold.hand;
         this.hold.haze = (own && own.haze) || null;
         // The crane: from craneLeadS before the player parks (followMostS at the latest: a long way in is not followed

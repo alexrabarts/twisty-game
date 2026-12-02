@@ -7294,8 +7294,8 @@ WORLD['world-shot'] = async (page) => {
         game.stepStopScene(1 / 60);
         game.graphics.render(game.scene, game.camera);
         const cam = game.camera.position;
-        // What the held shot draws, against LEG_BUDGET (reported, not a failure: the Gotthard leg's draws 468 000
-        // triangles at Ultra)
+        // What the held shot draws (reported, not a failure). Its budget at Ultra is 530 000 triangles, not LEG_BUDGET:
+        // the held view's own land (StopScene.RAISE viewM) takes the rest (.agent/system/graphics.md, "The held shot")
         const counts = new Function(`return (${countSource})`)()();
         // (the triangles by kind of mesh, its name less any tile key or number, most first)
         const parts = {};
@@ -7343,6 +7343,7 @@ WORLD['world-shot'] = async (page) => {
                     if (!raise) {
                         scene.raised = null;
                         env.streamer.tileLodM = null;
+                        if (env.streamer.setView) env.streamer.setView(null);
                         env.scenery.setShot(null);
                         game.applyQuality(Quality.LEVELS[lvl], lvl, 'fixed');
                     } else game.raiseShot();
@@ -7407,7 +7408,7 @@ async function shotFrames(count) {
         }
     }
     const L = Quality.LEVELS[game.quality.level];
-    return { id: L.id, frameMs: round(median(frame)), worstMs: round(Math.max(...frame)), renderMs: round(median(render)), gpuMs: round(median(gpu)), buffer: [renderer.domElement.width, renderer.domElement.height], shadow: renderer.shadowMap.enabled ? game.directionalLight.shadow.mapSize.x : 0, samples: game.graphics.sceneTarget ? game.graphics.sceneTarget.samples : null, tileLodM: game.environment.streamer.tileLodM, trees: game.environment.scenery.treeShare, ...info };
+    return { id: L.id, frameMs: round(median(frame)), worstMs: round(Math.max(...frame)), renderMs: round(median(render)), gpuMs: round(median(gpu)), buffer: [renderer.domElement.width, renderer.domElement.height], shadow: renderer.shadowMap.enabled ? game.directionalLight.shadow.mapSize.x : 0, samples: game.graphics.sceneTarget ? game.graphics.sceneTarget.samples : null, tileLodM: game.environment.streamer.tileLodM, trees: game.environment.scenery.treeShare, tiles: game.environment.streamer.tiles.size, roads: game.environment.streamer.roads.size, viewM: game.environment.streamer.view ? game.environment.streamer.view.reachM : 0, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, ...info };
 }
 
 function shotChecks(results, failures) {

@@ -3962,16 +3962,19 @@ class Game {
         const h = window.innerHeight || 1;
         const visible = 1 - 2 * StopScene.barPx(window.innerWidth, h) / h;
         const faces = (x, z, reach) => env.cameraFaces(x, z, reach);
-        this.stopScene = new StopScene({ stop, route, riders, ground: groundY, camera: from, aspect: cam.aspect, faces, visible, houses: env.data && env.data.buildings, physics: env.physics });
+        this.stopScene = new StopScene({ stop, route, riders, ground: groundY, camera: from, aspect: cam.aspect, faces, visible, houses: env.data && env.data.buildings, physics: env.physics, land: (x, z) => ground.landY(x, z, NaN) });
         this.showBayLines(this.stopScene.plan.bays, (x, z) => groundY(x, z, stop.s));
         // (the riders that did not keep up arrive later, out of the shot)
         for (const r of this.stopScene.left) if (r.bike.bikeGroup) r.bike.bikeGroup.visible = false;
-        // (the town down the valley the held view looks on, past the scenery's own reach: StopScene.townMesh)
+        // (the houses the held view shows past the scenery's own reach, the town down a valley among them, as far as the
+        // level's raise reaches: StopScene.viewHouses, townMesh)
         const town = this.stopScene.hold.town;
-        if (town && town.list && town.list.length && env.group) {
-            const bays = this.stopScene.riders.map(r => r.slot);
-            const from = { x: bays.reduce((n, b) => n + b.x, 0) / bays.length, z: bays.reduce((n, b) => n + b.z, 0) / bays.length };
-            this.stopScene.town = StopScene.townMesh(town.list, (x, z) => ground.groundY(x, z, null), from);
+        const bays = this.stopScene.riders.map(r => r.slot);
+        const baysAt = { x: bays.reduce((n, b) => n + b.x, 0) / bays.length, z: bays.reduce((n, b) => n + b.z, 0) / bays.length };
+        const seen = StopScene.viewHouses(env.data && env.data.buildings, { ...this.stopScene.hold, aspect: cam.aspect }, baysAt, this.shotViewM());
+        const houses = [...new Set([...(town && town.list ? town.list : []), ...seen])];
+        if (houses.length && env.group) {
+            this.stopScene.town = StopScene.townMesh(houses, (x, z) => ground.groundY(x, z, null), baysAt);
             if (this.stopScene.town) {
                 env.group.add(this.stopScene.town);
                 if (typeof LandShade !== 'undefined') LandShade.hazeTree(this.stopScene.town);
@@ -4239,10 +4242,17 @@ class Game {
         const renderer = this.renderer;
         if (env && env.isWorld) {
             if (env.streamer) env.streamer.tileLodM = raise.tileLodM || null;
+            // (the held view's own land and ride, out to viewM, from the scene's start: built while the camera flies)
+            const hold = scene.hold;
+            if (env.streamer && env.streamer.setView) env.streamer.setView(hold && hold.eye && raise.viewM > 0 ? { x: hold.eye.x, z: hold.eye.z, yaw: hold.yaw, hfov: StopScene.vfovToHfov(hold.fov, this.camera.aspect), reachM: this.shotViewM() } : null);
             if (env.scenery && env.scenery.setShot) env.scenery.setShot({ treeNearM: raise.treeNearM, treeMidM: raise.treeMidM, triangleScale: raise.triangleScale });
         }
         this.treeShare = Math.max(level.treeShare, raise.treeShare || 0);
         this.treeNear = Math.max(level.treeNear, raise.treeNear || 0);
+        // (the window larger by windowScale: the held view's own land and ride, WorldStreamer.setView, take room)
+        const room = Math.round(level.window * Math.max(1, raise.windowScale || 1));
+        if (this.windowTriangles !== room) this.windowBudgetAt = 0;
+        this.windowTriangles = room;
         if (env && env.isWorld) this.thinTrees(env.sceneryGroup);
         if (!draw) return;
         const ratio = Math.min(window.devicePixelRatio || 1, Math.max(level.pixelRatio, raise.pixelRatio || 0));
@@ -4264,12 +4274,22 @@ class Game {
         }
     }
 
+    // How far the held view's own land, ride and houses reach at the level in force (StopScene.RAISE `viewM`), or 0
+    shotViewM() {
+        if (!this.quality || typeof StopScene === 'undefined' || typeof Quality === 'undefined') return 0;
+        const level = Quality.LEVELS[this.quality.level];
+        const own = (level && StopScene.RAISE[level.id]) || {};
+        const cap = (this.stopScene && this.stopScene.stop && this.stopScene.stop.raise) || {};
+        return Math.min(own.viewM || 0, Number.isFinite(cap.viewM) ? cap.viewM : Infinity);
+    }
+
     // The level in force again, as before the held shot
     dropShot() {
         const env = this.environment;
         if (typeof LandShade !== 'undefined' && LandShade.uniforms) LandShade.writeHaze(LandShade.hazeNow());
         if (env && env.isWorld) {
             if (env.streamer) env.streamer.tileLodM = null;
+            if (env.streamer && env.streamer.setView) env.streamer.setView(null);
             if (env.scenery && env.scenery.setShot) env.scenery.setShot(null);
         }
         if (this.quality) this.applyQuality(Quality.LEVELS[this.quality.level], this.quality.level, 'shot');

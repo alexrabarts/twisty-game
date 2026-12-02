@@ -71,6 +71,9 @@ class WorldStreamer {
         this.data = data;
         // The tiles' level-of-detail distances in force: TILE_LOD_M, or the stop scene's held shot's (Game.raiseShot)
         this.tileLodM = null;
+        // The held shot's view (setView): its land tiles and its ride sections are held besides the bike's and the ride's
+        this.view = null;
+        this.viewKey = null;
         this.route = route;
         this.hooks = hooks;
         this.now = now || (typeof performance !== 'undefined' ? () => performance.now() : () => Date.now());
@@ -182,9 +185,57 @@ class WorldStreamer {
             this.setOwner('ride', this.rideTiles(s));
         }
         this.setOwner('bike', this.tilesNear(bike.x, bike.z, WorldStreamer.BIKE_TILE_M));
+        const viewKey = this.view ? `${Math.round(this.view.x)},${Math.round(this.view.z)},${this.view.yaw.toFixed(3)},${this.view.hfov},${Math.round(this.view.reachM)}` : null;
+        if (viewKey !== this.viewKey) {
+            this.viewKey = viewKey;
+            this.setOwner('view', this.view ? this.viewTiles(this.view) : new Set());
+        }
         this.updateTiles(bike, time);
         this.updateRoads(bike, s, time);
         this.updateSides(bike, time);
+    }
+
+    // The held shot's view: {x, z (the eye), yaw (the way it looks: a camera looking down -z turned yaw), hfov
+    // (degrees across), reachM}, or null. Its tiles and the ride's sections in it are held while it is set (VIEW_PAD_DEG
+    // wider than the picture each side), built nearest the bike first as every tile is
+    static get VIEW_PAD_DEG() { return 10; }
+    setView(view) {
+        this.view = view && Number.isFinite(view.x) && Number.isFinite(view.z) && view.reachM > 0 ? { x: view.x, z: view.z, yaw: view.yaw, hfov: view.hfov, reachM: view.reachM } : null;
+    }
+
+    // Whether a box [x0, z0, x1, z1] lies in the view: within its reach of the eye, and a corner, its middle or the
+    // eye's own place in it within the picture's half angle and VIEW_PAD_DEG
+    static inView(view, box) {
+        const d = WorldStreamer.distanceToBox(view.x, view.z, box);
+        if (d > view.reachM) return false;
+        if (d === 0) return true;
+        const fx = -Math.sin(view.yaw), fz = -Math.cos(view.yaw), half = ((view.hfov / 2 + WorldStreamer.VIEW_PAD_DEG) * Math.PI) / 180, cos = Math.cos(half);
+        const [x0, z0, x1, z1] = box;
+        for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]]) {
+            const dx = x - view.x, dz = z - view.z, l = Math.hypot(dx, dz);
+            if (l > 0 && (dx * fx + dz * fz) / l >= cos) return true;
+        }
+        // (a box the picture's edges pass through, its corners all outside them: either edge read against it)
+        for (const side of [-1, 1]) {
+            const a = Math.atan2(fx, fz) + side * half, ex = Math.sin(a), ez = Math.cos(a);
+            for (let t = 0; t <= view.reachM; t += WorldData.TILE_M / 2) {
+                const px = view.x + ex * t, pz = view.z + ez * t;
+                if (px >= x0 && px <= x1 && pz >= z0 && pz <= z1) return true;
+            }
+        }
+        return false;
+    }
+
+    // The tiles of the data in the view (inView)
+    viewTiles(view) {
+        const keys = new Set(), m = WorldData.TILE_M, r = view.reachM;
+        for (let tx = Math.floor((view.x - r) / m); tx <= Math.floor((view.x + r) / m); tx++) {
+            for (let tz = Math.floor((view.z - r) / m); tz <= Math.floor((view.z + r) / m); tz++) {
+                const key = `${tx},${tz}`;
+                if (WorldStreamer.inView(view, [tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]) && this.exists(key)) keys.add(key);
+            }
+        }
+        return keys;
     }
 
     tileLod(key, bike) {
@@ -320,8 +371,10 @@ class WorldStreamer {
         for (const section of this.sections) {
             const inWindow = section.s1 >= s - WorldStreamer.RIDE_BEHIND_M && section.s0 <= s + WorldStreamer.RIDE_AHEAD_M;
             const d = WorldStreamer.distanceToBox(bike.x, bike.z, section.bbox);
-            if (!inWindow && d > WorldStreamer.PLACE_M) continue;
-            if (d >= limits[1] && !inWindow) continue;
+            // (or in the held shot's view: setView)
+            const seen = !!this.view && WorldStreamer.inView(this.view, section.bbox);
+            if (!inWindow && !seen && d > WorldStreamer.PLACE_M) continue;
+            if (d >= limits[1] && !inWindow && !seen) continue;
             wanted.set(section.index, { lod: d < limits[0] ? 0 : 1, d });
         }
         for (const [index, want] of wanted) {

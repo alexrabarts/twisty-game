@@ -66,7 +66,8 @@ export async function endShot(id, group = 'kept') {
         riders.push({ bike: { character: { id: `crew${k}` } }, s: line - g, player: false, at: q, speed: 15, yaw: q.heading, lean: 0 });
     });
     const t0 = Date.now();
-    const scene = new StopScene({ stop, route, riders, ground, camera, faces, aspect: 16 / 9, houses: env.data.buildings });
+    const land = (x, z) => env.ground.landY(x, z, NaN);
+    const scene = new StopScene({ stop, route, riders, ground, camera, faces, aspect: 16 / 9, houses: env.data.buildings, land });
     // (what stands under the camera: the ground read near the player's place on the ride, or the land's own tiles, the
     // lower of the two. On the way down to Göschenen's car park the camera passes 6 m under the ride's deck, which the
     // ground reads there for two frames: under a bridge, not in the land)
@@ -142,6 +143,21 @@ export async function endShot(id, group = 'kept') {
     const towns = EndShot.views(stop, mid, atStop).map(dir => EndShot.valleyOf(dir, mid, atStop(mid.x, mid.z), atStop, env.data.buildings))
         .filter(v => v && v.houses.length && EndShot.landShare(atStop, over, v.target, 0.5, 60, 8) >= 1);
     if (towns.length && !(scene.hold.town && scene.hold.town.houses > 0)) problems.push(`a town lies down the valley in sight of the stop (${towns[0].houses.length} houses), and the held view is not on it`);
+    // The road the leg came by in the held view (EndShot.roadSeen), and in the view the first that fits gives (as it was
+    // before the road was read: the owner, 2026-12-02, "this view should move forward a little so we can see more of the
+    // roads"): never less
+    const road = { m: 0, before: 0, composeMs: round(scene.composeMs || 0, 1) };
+    if (scene.road && scene.hold.view) {
+        const near = StopScene.facesNear(faces, mid.x, mid.z, 120);
+        const far = scene.road.filter(p => { const d = Math.hypot(p.x - mid.x, p.z - mid.z); return d >= EndShot.TUNING.roadFromM && d <= EndShot.TUNING.roadReachM; });
+        const seen = h => (h && h.eye ? EndShot.roadSeen(h.eye, h.yaw, h.pitch, h.fov, 16 / 9, 0.76, far, new Uint8Array(far.length), atStop, land, near) : 0);
+        road.m = round(seen(scene.hold), 0);
+        const t1 = Date.now();
+        road.before = round(seen(EndShot.compose(stop, bays, atStop, 16 / 9, near, 0.76, env.data.buildings, null, land)), 0);
+        road.firstMs = Date.now() - t1;
+
+        if (road.m < road.before - 1) problems.push(`the held view shows ${road.m} m of the road the leg came by, less than the first view that fits (${road.before} m)`);
+    }
     // Who came in: every rider kept up, none of the far ones
     const came = scene.riders.length - 1;
     const want = Math.min(gaps.length && group === 'kept' ? gaps.length : 0, scene.plan.bays.length - 1);
@@ -172,7 +188,7 @@ export async function endShot(id, group = 'kept') {
     }
     return {
         stage: id, group, physics, stop: stop.id, kind: stop.kind, composed: scene.composed, fallback: scene.plan.fallback, aisle: scene.plan.aisle, facing: scene.plan.facing,
-        riders: scene.riders.length, bays: scene.plan.bays.length, planMs, frames, playerParkedS: round(scene.playerParkedS), allParkedS: round(scene.allParkedS),
+        riders: scene.riders.length, bays: scene.plan.bays.length, planMs, road, frames, playerParkedS: round(scene.playerParkedS), allParkedS: round(scene.allParkedS),
         craneAt: round(scene.craneAt), flyS: round(scene.flyS), cardAt: round(scene.cardAt), arcM: scene.camera.arcM,
         hold: { eye: [round(scene.hold.eye.x), round(scene.hold.eye.y), round(scene.hold.eye.z)], overBaysM: round(scene.hold.eye.y - ground(scene.riders.reduce((n, r) => n + r.slot.x, 0) / scene.riders.length, scene.riders.reduce((n, r) => n + r.slot.z, 0) / scene.riders.length, stop.s)), yawDeg: round(scene.hold.yaw * 180 / Math.PI), pitchDeg: round(scene.hold.pitch * 180 / Math.PI), side: scene.hold.side, town: scene.hold.town ? { houses: scene.hold.town.houses, at: [round(scene.hold.town.x), round(scene.hold.town.y), round(scene.hold.town.z)] } : null },
         worst: { ...worst, moveM: round(worst.moveM, 3), turnDeg: round(worst.turnDeg, 3), lowestM: round(worst.lowestM) }, problems

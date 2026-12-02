@@ -28,6 +28,8 @@ const stop = {
     plane: { y: 100, gx: 0, gz: 0 }, view: Math.PI / 2
 };
 const flat = () => 100;
+// (the streamer's bike reach, for the held view's: WorldStreamer.BIKE_TILE_M)
+const WorldStreamerLike = { BIKE_TILE_M: 900 };
 
 describe('the bars', () => {
     test('as near 2.39:1 as the screen gives, at most BAR_MOST of its height', () => {
@@ -460,6 +462,54 @@ describe('the tables', () => {
         }
         // The levels a phone or a tablet starts at raise nothing that costs every frame's pixels, samples or effects
         for (const id of ['lowest', 'low', 'medium', 'high']) for (const key of ['pixelRatio', 'shadowMap', 'msaa', 'effectMs']) expect(StopScene.RAISE[id][key]).toBeUndefined();
+        // The held view's own land, ride and houses reach further at every level up, a phone's least (viewM)
+        const reach = Quality.LEVELS.map(level => StopScene.RAISE[level.id].viewM);
+        for (let k = 0; k < reach.length; k++) {
+            expect(reach[k]).toBeGreaterThan(WorldStreamerLike.BIKE_TILE_M);
+            if (k) expect(reach[k]).toBeGreaterThanOrEqual(reach[k - 1]);
+        }
+        expect(Math.max(...['lowest', 'low', 'medium', 'high'].map(id => StopScene.RAISE[id].viewM))).toBeLessThan(StopScene.RAISE.ultra.viewM);
+        for (const level of Quality.LEVELS) expect(StopScene.RAISE[level.id].windowScale || 1).toBeGreaterThanOrEqual(1);
+    });
+
+    // The owner at a pass's car park, 2026-12-02: "this view should move forward a little so we can see more of the roads"
+    test('the held view shows more of the road the leg came by than the first view that fits, the bikes still low', () => {
+        // (the land falls 300 m from 40 m past the bays on +x; the road the leg came by zigzags up it to the stop)
+        const valley = (x, z) => (x < 40 ? 100 : x < 640 ? 100 - (x - 40) * 0.5 : -200);
+        const road = [];
+        for (let k = 0; k < 160; k++) {
+            const x = 60 + k * 4, z = 510 + 120 * Math.sin(k / 9);
+            road.push({ x, y: valley(x, z) + 0.5, z });
+        }
+        const plan = EndShot.bays(stop, 4, { x: 1, z: 0 });
+        const first = EndShot.compose(stop, plan.bays, valley, 16 / 9, null, 0.76, [], null);
+        const best = EndShot.compose(stop, plan.bays, valley, 16 / 9, null, 0.76, [], road);
+        const seen = h => EndShot.roadSeen(h.eye, h.yaw, h.pitch, h.fov, 16 / 9, 0.76, road, new Uint8Array(road.length), valley);
+        expect(seen(best)).toBeGreaterThan(0);
+        expect(seen(best)).toBeGreaterThanOrEqual(seen(first));
+        // (the same rule again gives the same view)
+        expect(EndShot.compose(stop, plan.bays, valley, 16 / 9, null, 0.76, [], road).eye).toEqual(best.eye);
+        // (every bike in the picture, low in it)
+        let sum = 0, n = 0;
+        for (const b of plan.bays) for (const up of [0, 1.2]) {
+            const q = EndShot.project(best.eye, best.yaw, best.pitch, best.fov, 16 / 9, { x: b.x, y: 100 + up, z: b.z });
+            expect(Math.abs(q.x)).toBeLessThanOrEqual(0.95);
+            expect(q.y).toBeGreaterThanOrEqual(-0.76);
+            sum += q.y; n++;
+        }
+        expect(sum / n).toBeLessThanOrEqual(EndShot.TUNING.groupMostY + 1e-9);
+        // A road hidden under the land (a tunnel's) counts nothing
+        const buried = road.map(p => ({ ...p, y: p.y - 30 }));
+        expect(EndShot.roadSeen(best.eye, best.yaw, best.pitch, best.fov, 16 / 9, 0.76, buried, new Uint8Array(buried.length), valley)).toBe(0);
+    });
+
+    test('the held view draws the houses it shows past the scenery reach, and none behind it or past its reach', () => {
+        const hold = { eye: { x: 0, y: 120, z: 0 }, yaw: -Math.PI / 2, pitch: -0.1, fov: 40, aspect: 16 / 9 };
+        // (it looks along +x)
+        const houses = [{ x: 1500, z: 0 }, { x: 1500, z: 400 }, { x: -1500, z: 0 }, { x: 5000, z: 0 }, { x: 200, z: 0 }, { x: 1500, z: 3000 }];
+        expect(StopScene.viewHouses(houses, hold, { x: 0, z: 0 }, 4000)).toEqual([houses[0], houses[1]]);
+        expect(StopScene.viewHouses(houses, hold, { x: 0, z: 0 }, 1000)).toEqual([]);
+        expect(StopScene.viewHouses(houses, null, { x: 0, z: 0 }, 4000)).toEqual([]);
     });
 
     test('each shipped stop draws its area and a lookout its rail', () => {
