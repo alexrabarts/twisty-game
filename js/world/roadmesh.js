@@ -420,7 +420,8 @@ class RoadMesh {
         const gravel = S ? RoadMesh.feather(rows, along, row => (row.bits & S.gravel.bit) !== 0) : null;
         const kind = new Float32Array(n * W * 2);
         // (on a viaduct the road and its verge are drawn as they were on its walls)
-        const built = RoadMesh.feather(rows, along, row => (row.bits & 7) !== 0 && !row.viaduct);
+        // (a side road's row on a dam, `damVerge`, has a hard verge too: a ragged grass verge read as torn on a crest)
+        const built = RoadMesh.feather(rows, along, row => ((row.bits & 7) !== 0 && !row.viaduct) || row.damVerge === true);
         styled.forEach((row, k) => {
             const h = row.width / 2;
             const [vn, vp] = RoadMesh.verges(row);

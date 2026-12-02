@@ -3621,6 +3621,9 @@ class WorldEnvironment {
                 const key = `${run.from}:${run.to}:${run.near ? 0 : 1}`;
                 let ribbon = kept.get(key);
                 if (!ribbon) {
+                    // (a row on a dam's crest has a hard verge, as a deck's: its grass and ragged edge stood on the concrete)
+                    const dams = this.dams && this.dams.dams;
+                    if (dams && dams.length) for (const row of run.rows) if (row.damVerge === undefined) row.damVerge = WorldDams.onDam(dams, row.x, row.z);
                     ribbon = RoadMesh.ribbon(run.rows, run.near ? 0 : 1, this.sideHold(edge), true, null, this.sideYields(edge));
                     kept.set(key, ribbon);
                 }

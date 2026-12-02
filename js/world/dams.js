@@ -760,15 +760,15 @@ class WorldDams {
             pts.push([row.L, row.f, 'toe']);
             return pts;
         };
-        // (the stain on a column of the downstream face: dark under the drains, a white lime streak now and then)
+        // (the weathering of the downstream face: a broad tone that drifts along the dam, at most 7% darker and
+        // strongest under the crest where the drains run, and a damp foot; columns stained by a hash read as stripes)
         const stain = (row, k, y) => {
-            const h = StructureStyles.hash(Math.round(row.u[0] * 4), Math.round(row.u[1] * 4), 7);
             const down = Math.max(0, Math.min(1, (row.H - y) / Math.max(1, row.H - row.zd)));
-            let m = 1;
-            if (h > 0.72) m *= 1 - 0.32 * (1 - down * 0.7);
-            else if (h < 0.06) m *= 1.07;
+            const x = row.u[0] * 0.037 + row.u[1] * 0.029;
+            const drift = 0.5 + 0.3 * Math.sin(x) + 0.2 * Math.sin(x * 2.3 + 1.7);
+            let m = 1 - 0.07 * drift * (1 - down * 0.5);
             // the foot is damp
-            m *= 1 - 0.18 * Math.max(0, down - 0.75) / 0.25;
+            m *= 1 - 0.08 * Math.max(0, down - 0.75) / 0.25;
             return m;
         };
         const tint = (c, m) => [c[0] * m, c[1] * m, c[2] * m];
