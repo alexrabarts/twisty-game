@@ -2094,8 +2094,12 @@ class Game {
         const graphics = this.graphics, env = this.environment;
         if (!graphics || !env || !env.isWorld || typeof TubeShade === 'undefined' || !env.tubeShareAt) return;
         const L = TubeShade.LIGHT;
-        const share = this.vehicle ? env.tubeShareAt(Math.max(0, (this.vehicle.routeS || 0) - 4)) : 0;
+        const at = this.vehicle ? Math.max(0, (this.vehicle.routeS || 0) - 4) : 0;
+        const share = this.vehicle ? env.tubeShareAt(at) : 0;
         const goal = 1 + (L.adapt - 1) * share;
+        // (the sun's way, for a gallery's openings: TubeShade: tubeWindow)
+        const sun = this.directionalLight;
+        if (sun) TubeShade.setSun(sun.position.x - sun.target.position.x, sun.position.y - sun.target.position.y, sun.position.z - sun.target.position.z);
         const now = Number.isFinite(graphics.adaptation) ? graphics.adaptation : 1;
         const tau = goal > now ? L.inS : L.outS;
         graphics.adaptation = !(dt > 0) ? now : now + (goal - now) * (1 - Math.exp(-dt / tau));
@@ -2135,7 +2139,11 @@ class Game {
             root.getWorldPosition(p);
             const hint = root.userData.tubeHint || (root.userData.tubeHint = { index: -1 });
             const at = TubeShade.moverAt(env, p.x, p.y, p.z, hint);
-            list.push({ x: p.x, z: p.z, share: at.share, lamp: at.lamp, d: cam ? Math.hypot(p.x - cam.x, p.z - cam.z) : 0 });
+            // (in a tube a car switches its lamps on: Traffic.stepAll reads tubeLamps; the rider's beam by day lights a
+            // mover in a tube as the lamps do, never its own bike)
+            root.userData.inTube = at.share > 0.2;
+            const beam = at.share > 0 && root !== (this.vehicle && this.vehicle.group) ? TubeShade.beamAt(p.x, p.y + 0.8, p.z) * at.share : 0;
+            list.push({ x: p.x, z: p.z, share: at.share, lamp: at.lamp + beam, sun: at.sun, d: cam ? Math.hypot(p.x - cam.x, p.z - cam.z) : 0 });
         }
         list.sort((a, b) => a.d - b.d);
         TubeShade.writeMovers(list);
@@ -3755,7 +3763,10 @@ class Game {
 
         // Update the headlight (interpolated position/yaw so the beam doesn't judder)
         const renderPos = this.vehicle.renderPosition || this.vehicle.position;
-        if (this.headlight.visible) {
+        // (by day the spot light is off; in a world the tubes draw the beam themselves: TubeShade.BEAM, setBeam)
+        const tubeBeam = !this.headlight.visible && !!(this.environment && this.environment.isWorld) && typeof TubeShade !== 'undefined';
+        if (!this.headlight.visible && !tubeBeam && typeof TubeShade !== 'undefined' && TubeShade.shared) TubeShade.setBeam(0, -1e4, 0, 0, 0, 1, 1, 0);
+        if (this.headlight.visible || tubeBeam) {
             const renderYaw = this.vehicle.renderYawAngle !== undefined ? this.vehicle.renderYawAngle : this.vehicle.yawAngle;
             const sinYaw = Math.sin(renderYaw);
             const cosYaw = Math.cos(renderYaw);
@@ -3768,11 +3779,17 @@ class Game {
             const dip = Traffic.stepDip(this.headlightDip || (this.headlightDip = {}), ahead, rawDeltaTime);
             const mix = key => beam.main[key] + (beam.dipped[key] - beam.main[key]) * dip;
             const aim = mix('aimM');
-            this.headlight.position.set(renderPos.x + sinYaw * 0.8, renderPos.y + 2.9, renderPos.z + cosYaw * 0.8);
-            this.headlight.target.position.set(renderPos.x + sinYaw * aim, renderPos.y - 0.4, renderPos.z + cosYaw * aim);
-            this.headlight.target.updateMatrixWorld();
-            this.headlight.distance = mix('reachM');
-            this.headlight.intensity = this.headlightStrength * 10 * mix('gain');
+            if (tubeBeam) {
+                // (the same beam, drawn by the tubes alone: the real spot light is never on as well, so none is lit twice)
+                TubeShade.setBeam(renderPos.x + sinYaw * 0.8, renderPos.y + 2.9, renderPos.z + cosYaw * 0.8, sinYaw * aim - sinYaw * 0.8, -3.3, cosYaw * aim - cosYaw * 0.8, mix('reachM'), TubeShade.BEAM.strength * mix('gain'));
+            } else {
+                if (typeof TubeShade !== 'undefined' && TubeShade.shared) TubeShade.setBeam(0, -1e4, 0, 0, 0, 1, 1, 0);
+                this.headlight.position.set(renderPos.x + sinYaw * 0.8, renderPos.y + 2.9, renderPos.z + cosYaw * 0.8);
+                this.headlight.target.position.set(renderPos.x + sinYaw * aim, renderPos.y - 0.4, renderPos.z + cosYaw * aim);
+                this.headlight.target.updateMatrixWorld();
+                this.headlight.distance = mix('reachM');
+                this.headlight.intensity = this.headlightStrength * 10 * mix('gain');
+            }
         }
 
         // Rim light: from behind and above the bike, aimed at it. (It used to

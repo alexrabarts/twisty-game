@@ -372,6 +372,41 @@ class RoadMesh {
         return { x: row.x + offset * Math.cos(row.heading), z: row.z - offset * Math.sin(row.heading) };
     }
 
+    // A tube's row's daylight for the road (RoadSurface: roadDay; the lining's tubeDay): its lamps, the share of the
+    // sun the roof holds out (TubeLining.hold), its valley wall's metres across (signed, 0 but in a gallery with
+    // openings) and whether that bay is open (`tubeOpen`, RoadMesh.galleryBays; open where not judged)
+    static rowDay(row, inM, lamps = 1) {
+        const run = row.tubeRun, gallery = run ? !!run.gallery : (row.bits & 5) === 4;
+        const wallLat = gallery && run && run.open ? run.open * (row.width / 2 + RoadMesh.TUBE_WALL_M) : 0;
+        return [lamps, inM > 0 ? TubeLining.hold(inM, gallery) : 0, wallLat, wallLat ? (row.tubeOpen ?? 1) : 0];
+    }
+
+    // The openings of the ride's galleries in `rows` (TubeLining.bayOpen), judged once for a section by bay, from the
+    // ride's own rows, before the road and the lining are laid: both read them (the ribbon's `tubeOpen`, the lining's
+    // openMemo), so the sun falls on the road where the wall beside it opens. Returns the memo and the rows with
+    // `tubeOpen` (1 or 0) on each gallery row
+    static galleryBays(rows, groundAt) {
+        const memo = new Map();
+        if (!groundAt || !rows.some(row => row.tubeRun && row.tubeRun.gallery && row.tubeRun.open)) return { memo, rows };
+        const O = TubeLining.TUBE.open;
+        const at = (sign, s, out) => {
+            let k = 0;
+            while (k + 2 < rows.length && rows[k + 1].s <= s) k++;
+            const a = rows[k], b = rows[k + 1] || a, t = b.s > a.s ? (s - a.s) / (b.s - a.s) : 0;
+            const c = Math.cos(a.heading) * (1 - t) + Math.cos(b.heading) * t, n = Math.sin(a.heading) * (1 - t) + Math.sin(b.heading) * t, l = Math.hypot(c, n) || 1;
+            const lat = sign * ((a.width + (b.width - a.width) * t) / 2 + RoadMesh.TUBE_WALL_M + out);
+            return [a.x + (b.x - a.x) * t + lat * c / l, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t - lat * n / l];
+        };
+        const out = rows.map(row => {
+            const run = row.tubeRun;
+            if (!run || !run.gallery || !run.open || !Number.isFinite(row.s)) return row;
+            const j = Math.floor(row.s / O.everyM);
+            if (!memo.has(j)) memo.set(j, TubeLining.bayOpen(j, (s, o) => at(run.open, s, o), groundAt));
+            return { ...row, tubeOpen: memo.get(j) ? 1 : 0 };
+        });
+        return { memo, rows: out };
+    }
+
     // LOD0: seven vertices a row (verge, edge, three across the carriageway, edge, verge), indexed. The inner vertices
     // keep the drawn surface within a few centimetres of the physics surface in a bend, where a quad across half the
     // road is not flat. A side road (`side`) has five (verge, edge, centre, edge, verge): no physics rides it.
@@ -410,6 +445,10 @@ class RoadMesh {
         // the ride's from its whole route (WorldEnvironment.tubeRows), a side road's from its own rows
         const tubeAt = new Float32Array(n * W * 2);
         const depth = rows.some(row => row.bits & 5 && row.tubeIn === undefined) ? TubeLining.depths(rows, along) : null;
+        // (and its daylight, as the lining's tubeDay: the lamps, the sun the roof holds out, the valley wall's metres
+        // across and how open its bay is, RoadMesh.galleryBays)
+        const dayAt = new Float32Array(n * W * 4);
+        const lampsOwn = rows.some(row => row.bits & 5 && row.tubeLamps === undefined) ? TubeLining.rowLamps(rows, along) : null;
         let clamped = 0;
         const sides = [];
         const sett = RoadMesh.feather(rows, along, row => (row.bits & 8) !== 0);
@@ -453,6 +492,7 @@ class RoadMesh {
                 if (row.cutR) cutR.set(row.cutR.map(m => m - base * period), at * 4);
                 const inM = row.tubeIn !== undefined ? row.tubeIn : depth ? depth[k] : -60;
                 tubeAt.set([TubeLining.share(inM, row.tubeCap !== undefined ? row.tubeCap : (row.bits & 5) === 4), inM], at * 2);
+                if (row.bits & 5) dayAt.set(RoadMesh.rowDay(row, inM, row.tubeLamps ?? (lampsOwn ? lampsOwn[k] : 1)), at * 4);
             });
             const l = k * W * 3, r = (k * W + W - 1) * 3;
             const at = c => [positions[c], positions[c + 1], positions[c + 2]];
@@ -491,6 +531,7 @@ class RoadMesh {
         geometry.setAttribute('roadCutR', new THREE.BufferAttribute(cutR, 4));
         geometry.setAttribute('roadBase', new THREE.BufferAttribute(new Float32Array(n * W).fill(base), 1));
         geometry.setAttribute('roadTube', new THREE.BufferAttribute(tubeAt, 2));
+        geometry.setAttribute('roadDay', new THREE.BufferAttribute(dayAt, 4));
         geometry.setAttribute('roadKind', new THREE.BufferAttribute(kind, 2));
         geometry.setAttribute('roadPaintCut', new THREE.BufferAttribute(paint, 2));
         geometry.setIndex(index);
@@ -669,7 +710,7 @@ class RoadMesh {
     // `lining`): concrete in pour bays, rock on the mountain side, a gallery's openings, and at LOD0 the fittings. Each
     // row may carry `tubeIn` (metres in from the nearest portal of the whole ride) and `tubeRun` (its run's kind and
     // sides, WorldEnvironment.tubeInfo); without them the rows' own flags give both
-    static tunnel(rows, from, to, roof, ends = [true, true], groundAt = null, lining = null, lod = 0) {
+    static tunnel(rows, from, to, roof, ends = [true, true], groundAt = null, lining = null, lod = 0, openMemo = null) {
         const out = { positions: [], shades: [] };
         const side = (row, sign, o = row.width / 2 + RoadMesh.TUBE_WALL_M) => [row.x + sign * o * Math.cos(row.heading), row.y, row.z - sign * o * Math.sin(row.heading)];
         for (let i = from; i < to; i++) {
@@ -685,15 +726,16 @@ class RoadMesh {
             const plain = row => ({ gallery: (row.bits & 5) === 4, rock: 0, open: 0, shotcrete: false, tube: [along[from], along[to]] });
             const floor = row => ({ l: side(row, -1, row.width / 2 + RoadMesh.TUBE_FLOOR_M), r: side(row, 1, row.width / 2 + RoadMesh.TUBE_FLOOR_M) });
             const tubeRows = [];
+            const lampsOwn = rows.slice(from, to + 1).some(row => row.tubeLamps === undefined) ? TubeLining.rowLamps(rows.slice(from, to + 1), along.slice(from, to + 1)) : null;
             for (let i = from; i <= to; i++) {
                 const row = rows[i], run = row.tubeRun || plain(row);
                 // (a row where the section's drawing starts or ends, or the tube's kind changes, keeps the rock's face
                 // on the wall's line, so a neighbour at another level of detail or of another kind meets it)
                 const turn = i > from && (rows[i - 1].tubeRun || plain(rows[i - 1])) !== run && !!(row.tubeRun && rows[i - 1].tubeRun);
-                tubeRows.push({ l: side(row, -1), r: side(row, 1), s: along[i], inM: depth ? depth[i] : row.tubeIn, cap: row.tubeCap, roof, floor: floor(row), pin: i === from || i === to || turn || (i < to && rows[i + 1].tubeRun !== row.tubeRun), gallery: run.gallery, rock: run.rock, open: run.open, shotcrete: run.shotcrete, profile: run.profile || 'box', mouth: { l: row.tubeMouthL || null, r: row.tubeMouthR || null } });
+                tubeRows.push({ l: side(row, -1), r: side(row, 1), s: along[i], inM: depth ? depth[i] : row.tubeIn, cap: row.tubeCap, roof, floor: floor(row), pin: i === from || i === to || turn || (i < to && rows[i + 1].tubeRun !== row.tubeRun), gallery: run.gallery, rock: run.rock, open: run.open, shotcrete: run.shotcrete, profile: run.profile || 'box', mouth: { l: row.tubeMouthL || null, r: row.tubeMouthR || null }, lamps: row.tubeLamps ?? (lampsOwn ? lampsOwn[i - from] : 1) });
             }
             const whole = (rows[from].tubeRun || plain(rows[from])).tube;
-            TubeLining.run(lining, tubeRows, { lod, groundAt, run: whole });
+            TubeLining.run(lining, tubeRows, { lod, groundAt, run: whole, openMemo: openMemo || undefined });
         }
         for (const [row, inward] of [[ends[0] ? rows[from] : null, 1], [ends[1] ? rows[to] : null, -1]]) {
             if (!row) continue;
@@ -3183,7 +3225,11 @@ class RoadMesh {
                     return lean > 0 ? 1 : lean < 0 ? -1 : 0;
                 };
                 const rock = sideRock(), gallery = (sides[first].bits & 5) === 4;
-                TubeLining.run(lining, rows, { gallery, rock, open: gallery ? -rock : 0, shotcrete: gallery, lod: 1, groundAt, run: [along[first], along[last]], fittings: 'lamps', profile: tubeStyle(first).profile });
+                // (its lamps by TubeLining.lit: none in a gallery or a short tunnel)
+                const centre = rows.map(row => ({ x: (row.l[0] + row.r[0]) / 2, y: (row.l[1] + row.r[1]) / 2, z: (row.l[2] + row.r[2]) / 2 }));
+                const half = Math.hypot(rows[0].r[0] - rows[0].l[0], rows[0].r[2] - rows[0].l[2]) / 2;
+                const lamps = TubeLining.lit({ gallery, length: along[last] - along[first], sight: TubeLining.sight(centre, half) }) ? 1 : 0;
+                TubeLining.run(lining, rows, { gallery, rock, open: gallery ? -rock : 0, shotcrete: gallery, lod: 1, groundAt, run: [along[first], along[last]], fittings: 'lamps', profile: tubeStyle(first).profile, lamps });
                 yield;
             }
         }
@@ -3249,6 +3295,9 @@ class RoadMesh {
                 return row;
             });
         }
+        // (the galleries' openings, judged once for the road and the lining both)
+        const bays = RoadMesh.galleryBays(rows, groundAt);
+        rows = bays.rows;
         const ribbon = RoadMesh.ribbon(rows, lod, null, false, [first, last]);
         ribbon.sides.draw = ribbon.draw;
         // The ride's walls stand where the plan of all its rows puts them, at every level of detail
@@ -3263,7 +3312,7 @@ class RoadMesh {
         // (the tubes' lining and fittings: two meshes of their own material, TubeShade)
         const lining = TubeLining.parts();
         for (const [from, to, ends] of clip(1 | 4)) {
-            structures.push([RoadMesh.tunnel(rows, from, to, roof, ends, groundAt, lining, lod), 'tunnel']);
+            structures.push([RoadMesh.tunnel(rows, from, to, roof, ends, groundAt, lining, lod, bays.memo), 'tunnel']);
             yield;
         }
         triangles += TubeLining.addMeshes(group, lining);

@@ -4,7 +4,8 @@
 // The bike, the riders and the traffic in a tunnel or a gallery are lit by the tube, not the sun (TubeShade.moverAt,
 // patchMover; .agent/system/world.md, "The inside of a tube"): a rider deep in a tunnel takes none of the sun and the
 // sky and the lamps' light instead, in a gallery the gallery's share, at a portal none, and the patched shader holds
-// the sun's light out by that share. The land and the world keep their light (they are not patched).
+// the sun's light out by the share of it the rider keeps (a gallery's openings let some in: TubeShade.windowAt), never
+// a headlight's. The land and the world keep their light (they are not patched).
 import { describe, test, expect, beforeAll } from '@jest/globals';
 import { loadGame } from '../helpers/load-game.js';
 import { diskFetch } from '../helpers/world-fetch.js';
@@ -62,12 +63,15 @@ describe('a rider in a tube on the Gotthard leg', () => {
             expect(TubeShade.patchMover(material)).toBe(false);
             const shader = { uniforms: {}, vertexShader: THREE.ShaderLib[lib].vertexShader, fragmentShader: THREE.ShaderLib[lib].fragmentShader };
             material.onBeforeCompile(shader);
-            expect(shader.vertexShader).toContain('vTubeMover = uTubeMovers[i].zw');
+            expect(shader.vertexShader).toContain('vTubeMover = vec3(uTubeMovers[i].zw, uTubeMoverSun[i])');
             const f = shader.fragmentShader;
             const sum = f.indexOf('vec3 outgoingLight') >= 0 ? f.indexOf('vec3 outgoingLight') : f.indexOf('totalDiffuse');
-            const fade = f.indexOf('reflectedLight.directDiffuse *= 1.0 - vTubeMover.x');
+            // (the sun by the share the mover keeps, vTubeMover.z; the headlights, before the directional lights, kept)
+            const fade = f.indexOf('reflectedLight.directDiffuse = tubeNearDiffuse + (reflectedLight.directDiffuse - tubeNearDiffuse) * vTubeMover.z');
             expect(fade).toBeGreaterThan(f.indexOf('#include <lights_fragment_end>'));
             expect(fade).toBeLessThan(sum);
+            expect(f.indexOf('vec3 tubeNearDiffuse = reflectedLight.directDiffuse')).toBeLessThan(f.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'));
+            expect(f.indexOf('vec3 tubeNearDiffuse = reflectedLight.directDiffuse')).toBeGreaterThan(f.indexOf('#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )'));
             expect(f).toContain('diffuseColor.rgb * uTubeLamp * vTubeMover.y');
             expect(shader.uniforms.uTubeMovers).toBe(TubeShade.uniforms.uTubeMovers);
             expect(material.customProgramCacheKey()).toContain('tube-mover');

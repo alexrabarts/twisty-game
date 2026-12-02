@@ -560,7 +560,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-7${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-8${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         return material;
@@ -624,10 +624,13 @@ varying vec4 vRoadCutR;`);
         shader.vertexShader = RoadSurface.swap(shader.vertexShader, '#include <common>', `#include <common>
 attribute vec2 roadTube;
 varying vec2 vRoadTube;
+attribute vec4 roadDay;
+varying vec4 vRoadDay;
 attribute vec2 roadKind;
 varying vec2 vRoadKind;`);
         shader.vertexShader = RoadSurface.swap(shader.vertexShader, '#include <uv_vertex>', `#include <uv_vertex>
 vRoadTube = roadTube;
+vRoadDay = roadDay;
 vRoadKind = roadKind;
 vRoad = road;
 vEdge = edge;
@@ -1042,18 +1045,33 @@ roadAlpha *= 1.0 - 0.45 * roadWayFar - 0.55 * roadWay * roadGravelK * smoothstep
 diffuseColor.rgb *= roadAlbedo;
 diffuseColor.a *= roadAlpha;
 `);
-        // Under a tunnel's or a gallery's roof the sun and the sky are held out by the tube's share and its lamps light
-        // the road (TubeShade.LAMPS_GLSL, the lining's own light): a road in a tube does not take the sky's blue
+        // Under a tunnel's or a gallery's roof the sun and the sky are held out by the tube's share and a lit tunnel's
+        // lamps light the road (TubeShade.LAMPS_GLSL, the lining's own light): a road in a tube does not take the sky's
+        // blue. A gallery's openings let the sun in again, with the pillars' shadows (tubeWindow), a headlight (a spot
+        // light) is never held out (TubeShade.splitLights), and the rider's beam by day lights the road in a tube
+        // (tubeBeam). vRoadDay: the lamps, the sun the roof holds out, the valley wall's metres across, its bay open
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <common>', `#include <common>
 varying vec2 vRoadTube;
+varying vec4 vRoadDay;
 ${TubeShade.LAMPS_GLSL}`);
+        shader.fragmentShader = TubeShade.splitLights(shader.fragmentShader);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <aomap_fragment>', `#include <aomap_fragment>
 if (vRoadTube.y > -59.0) {
     float tubeShare = vRoadTube.x;
-    vec3 tubeLight = tubeLamps(roadAlong, roadLat, 0.0, vec3(0.0, 0.0, 1.0), vRoadTube.y);
-    reflectedLight.directDiffuse *= 1.0 - tubeShare;
-    reflectedLight.directSpecular *= 1.0 - tubeShare;
-    reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1.0 - tubeShare) + diffuseColor.rgb * tubeLight;
+    vec3 tubeLight = vRoadDay.x > 0.001 ? tubeLamps(roadAlong, roadLat, 0.0, vec3(0.0, 0.0, 1.0), vRoadTube.y) * vRoadDay.x : vec3(0.0);
+    vec3 tubeAlong = vec3(sin(roadTurn), 0.0, cos(roadTurn));
+    float tubeHold = vRoadDay.y;
+    float tubeSun = 1.0 - tubeHold * (1.0 - (tubeHold > 0.0 ? tubeWindow(roadAlong, roadLat, 0.0, tubeAlong, vRoadDay.z, vRoadDay.w) : 0.0));
+    reflectedLight.directDiffuse = tubeNearDiffuse + (reflectedLight.directDiffuse - tubeNearDiffuse) * tubeSun;
+    reflectedLight.directSpecular = tubeNearSpecular + (reflectedLight.directSpecular - tubeNearSpecular) * tubeSun;
+    vec3 tubeN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+    reflectedLight.directDiffuse += diffuseColor.rgb * tubeBeam(tubeWorldOf(-vViewPosition), tubeN) * tubeHold * (abs(vRoadDay.z) > 0.5 ? ${f(TubeShade.BEAM.gallery)} : 1.0);
+    // (in a gallery the sky comes in sideways, grey, and the road mirrors the roof, not the sky: tubeGalleryFill; the
+    // road's own sky light is a dark asphalt's, so it takes 2.6 times the fill to read as the walkway beside it does)
+    bool tubeGallery = abs(vRoadDay.z) > 0.5;
+    reflectedLight.indirectDiffuse = (tubeGallery ? tubeGalleryFill(reflectedLight.indirectDiffuse, tubeShare, tubeHold, 1.0, roadLat / vRoadDay.z) * mix(1.0, 2.6, tubeHold) : tubeDayLeft(reflectedLight.indirectDiffuse, tubeShare)) + diffuseColor.rgb * tubeLight;
+    // (the sky's sheen held out by the roof, as the sun is: a dark tunnel's paint does not shine blue)
+    tubeShare = max(tubeShare, (tubeGallery ? 0.9 : 0.97) * tubeHold);
     // (the lamps' sheen on the surface, more on a wet road, in place of the sky's)
     float tubeGraze = pow(1.0 - clamp(dot(normal, normalize(-vViewPosition)), 0.0, 1.0), 3.0);
     reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - tubeShare) + tubeLight * (0.05 + 0.25 * tubeGraze) * (1.15 - roughnessFactor) * tubeShare;

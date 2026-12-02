@@ -8,8 +8,8 @@
 //              parapet) and, on the ride, a walkway each side out to the wall; the normals face into the tube
 //   bays       the pour seams are 10 to 12 m apart
 //   rock       a rock face stands in from the wall's line by no more than rockInM, never out past it
-//   lamps      at LOD0 a lamp on the crown every lampM of the ride's tubes (and between them near a portal), a conduit and
-//              a cable tray along the tube, and a pair of jet fans every fan.everyM in a tube of fan.minRunM or more
+//   lamps      at LOD0 a lamp on the crown every lampM of the ride's lit tunnels (and between them near a portal), none
+//              in a gallery or a short tunnel (TubeLining.lit), a conduit beside the lamps and a cable tray along the tube, and a pair of jet fans every fan.everyM in a tube of fan.minRunM or more
 //   clear      no fitting stands in the carriageway's headroom or the camera's room: over the carriageway and its verge a
 //              fitting is within 0.75 m of the roof (the camera keeps 1 m under it, Game.tunnelRoofY), and every fitting
 //              is inside the tube's box
@@ -39,7 +39,7 @@ function tubeTriangles(env) {
 
 describe('the Gotthard leg: every ride tube is lined, lit and fitted, and its fittings keep clear', () => {
     let env, runs;
-    const found = { segments: 0, unlined: [], inward: [], rockOut: [], lamps: [], missingLamps: [], fans: new Map(), trays: 0, conduits: 0, inCarriageway: [], outOfBox: [], shareOut: [], shareIn: [], sides: 0, sideUnlined: [] };
+    const found = { segments: 0, unlined: [], inward: [], rockOut: [], lamps: [], missingLamps: [], darkLamps: [], darkRows: 0, fans: new Map(), trays: 0, conduits: 0, inCarriageway: [], outOfBox: [], shareOut: [], shareIn: [], sides: 0, sideUnlined: [] };
     beforeAll(async () => {
         const { fetchFn } = diskFetch();
         env = await WorldEnvironment.load(new THREE.Scene(), { id: 'gotthard-north', fetchFn, models: null, digest: async () => '0' });
@@ -48,7 +48,8 @@ describe('the Gotthard leg: every ride tube is lined, lit and fitted, and its fi
         const route = env.route, points = route.points, sArray = route.sArray;
         const wholes = [...new Map(runs.map(r => [r.tube[0], r.tube])).values()];
         const seen = new Set();
-        const linedBy = new Map(), lamps = new Set(), near = new Set(), lampNear = new Set();
+        const linedBy = new Map(), lamps = new Set(), near = new Set(), lampNear = new Set(), darkNear = new Set();
+        const info = env.tubeInfo();
         for (const [s0, s1] of wholes) {
             for (let s = s0 + 60; s < s1 + 200; s += 300) {
                 const at = Math.min(s, s1 - 10);
@@ -108,7 +109,7 @@ describe('the Gotthard leg: every ride tube is lined, lit and fitted, and its fi
                 for (let i = 0; i + 1 < points.length; i++) {
                     if (!((points[i].bits & 5) && (points[i + 1].bits & 5))) continue;
                     if (Math.abs(sArray[i] - at) <= 380) near.add(i);
-                    if (Math.abs(sArray[i] - at) < 150) lampNear.add(i);
+                    if (Math.abs(sArray[i] - at) < 150) (info.lamps[i] && info.lamps[i + 1] ? lampNear : darkNear).add(i);
                 }
                 // The road's share of the tube's light, as its near ribbon carries it
                 for (const group of env.roadMeshes.values()) group.traverse(o => {
@@ -136,6 +137,12 @@ describe('the Gotthard leg: every ride tube is lined, lit and fitted, and its fi
                 found.lamps.push(ls);
                 if (![...lamps].some(x => Math.abs(x - ls) <= 1)) found.missingLamps.push(Math.round(ls));
             }
+        }
+        // None in a gallery or a short tunnel (a lamp half a lamp's length into one from a lit run's end is the lit run's)
+        for (const i of darkNear) {
+            const there = [...lamps].filter(x => x >= sArray[i] + T.lamp.long && x < sArray[i + 1] - T.lamp.long);
+            found.darkLamps.push(...there);
+            found.darkRows++;
         }
     }, 3600000);
 
@@ -166,6 +173,9 @@ describe('the Gotthard leg: every ride tube is lined, lit and fitted, and its fi
         console.log(`tube fittings: ${found.lamps.length} lamps looked for, ${found.missingLamps.length} missing; ${found.trays} tray and ${found.conduits} conduit triangles; fan triangles by 10 m: ${JSON.stringify([...found.fans])}`);
         expect(found.lamps.length).toBeGreaterThan(60);
         expect(found.missingLamps).toEqual([]);
+        // (the galleries and the short tunnel have none)
+        expect(found.darkRows).toBeGreaterThan(20);
+        expect(found.darkLamps).toEqual([]);
         expect(found.trays).toBeGreaterThan(100);
         expect(found.conduits).toBeGreaterThan(100);
         // (the tubes of fan.minRunM or more: a pair every fan.everyM from fan.firstM in)

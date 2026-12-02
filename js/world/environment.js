@@ -1621,13 +1621,21 @@ class WorldEnvironment {
                 }
                 const g = gallery(a), rock = lean >= 0 ? 1 : -1;
                 for (let j = a; j <= i; j++) run[j] = runs.length;
+                // (its lamps by TubeLining.lit: a gallery has none, nor a short tunnel or one whose exit is seen from its
+                // entrance; its length to the next run's first row, where a gallery and a tunnel meet)
+                const length = along[Math.min(i + 1, to)] - along[a];
+                const sight = TubeLining.sight(points.slice(a, i + 1), points[a].width / 2 + RoadMesh.TUBE_WALL_M);
+                const lit = TubeLining.lit({ gallery: g, length, sight });
                 // (a gallery's mountain side is rock or sprayed concrete, by the run)
-                runs.push({ s0: along[a], s1: along[i], tube, gallery: g, rock, open: g ? -rock : 0, shotcrete: g && LandShade.hash(a, i, 7) > 0.5, style, profile: style.profile });
+                runs.push({ s0: along[a], s1: along[i], tube, gallery: g, rock, open: g ? -rock : 0, shotcrete: g && LandShade.hash(a, i, 7) > 0.5, style, profile: style.profile, length, sight, lit });
                 a = i + 1;
             }
         }
         const T = TubeLining.TUBE;
-        const raw = points.map((p, i) => (run[i] >= 0 && runs[run[i]].gallery ? T.galleryShare : 1));
+        // (an unlit tunnel keeps a little of the day deep inside: TubeLining.LIGHTING.dark)
+        const raw = points.map((p, i) => (run[i] < 0 ? 1 : runs[run[i]].gallery ? T.galleryShare : runs[run[i]].lit ? 1 : TubeLining.LIGHTING.dark));
+        const lamps = new Float32Array(points.length);
+        for (let i = 0; i < points.length; i++) lamps[i] = run[i] >= 0 && runs[run[i]].lit ? 1 : 0;
         const cap = new Float32Array(points.length);
         for (let i = 0; i < points.length; i++) {
             let sum = 0, weight = 0;
@@ -1635,7 +1643,7 @@ class WorldEnvironment {
             for (let j = i + 1; j < points.length && along[j] - along[i] <= 12; j++) { sum += raw[j]; weight++; }
             cap[i] = sum / weight;
         }
-        this.tubes = { inM, cap, run, runs };
+        this.tubes = { inM, cap, run, runs, lamps };
         return this.tubes;
     }
 
@@ -1645,7 +1653,7 @@ class WorldEnvironment {
         return rows.map(row => {
             const k = row.i;
             if (!(info.inM[k] > -60)) return row;
-            return { ...row, tubeIn: info.inM[k], tubeCap: info.cap[k], tubeRun: info.run[k] >= 0 ? info.runs[info.run[k]] : null };
+            return { ...row, tubeIn: info.inM[k], tubeCap: info.cap[k], tubeLamps: info.lamps[k], tubeRun: info.run[k] >= 0 ? info.runs[info.run[k]] : null };
         });
     }
 

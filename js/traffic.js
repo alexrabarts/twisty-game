@@ -1881,7 +1881,7 @@ class Traffic {
         const mine = world && player ? Traffic.playerBox(player, this.playerSample || (this.playerSample = {})) : null;
         
         // Cars light their lamps when the rider does: the game sets lightLevel to its headlight strength (on in the dark,
-        // and in a world's rain or snow by day)
+        // and in a world's rain or snow by day), and in a tube
         const lamps = Traffic.headlightsOn(this.lightLevel);
         this.holdForRoadworks(player);
         // A world's group: each rider's share of its pace, its passes and its stops (CrewGroup), on top of the following rule
@@ -1889,7 +1889,8 @@ class Traffic {
 
         // Update all cars
         this.cars.forEach(car => {
-            car.setHeadlights(lamps);
+            // (and in a tunnel or a gallery: Game.updateTubeMovers marks a car in one)
+            car.setHeadlights(lamps || !!(car.carGroup && car.carGroup.userData.inTube));
             car.update(deltaTime);
             
             if (!collisionResult && car.checkCollision(playerPosition, mine)) {

@@ -7,18 +7,24 @@
 //             mountain side of the tube rough rock over a concrete plinth (a tunnel's rock, a gallery's rock or
 //             shotcrete): its face set in by up to rockInM at LOD0, flat at LOD1 with the same relief in the shader.
 //             A gallery's valley side opens between pillars where the land outside falls away below the sill
-//   fittings  at LOD0 only: a lamp on the crown every lampM (twice as many within entranceM of a portal), a conduit
-//             beside them, a cable tray high on the concrete wall, a pair of jet fans in the roof's corners every
+//   fittings  at LOD0 only: in a lit tunnel (TubeLining.lit) a lamp on the crown every lampM (twice as many within
+//             entranceM of a portal) and a conduit beside them; in every tube a cable tray high on the concrete wall, a pair of jet fans in the roof's corners every
 //             fan.everyM in a tube of fan.minRunM or more, and an emergency niche (a door with a green sign over it,
-//             a pictogram and no text) every niche.everyM. The marker lights on the walls are drawn in the shader
+//             a pictogram and no text) every niche.everyM. The marker lights on the walls (a lit tunnel's) and the
+//             reflectors are drawn in the shader
+//   light     a gallery and a short tunnel have no lamps (TubeLining.lit): a gallery is lit by the day through its
+//             openings (TubeShade: tubeWindow, the pillars' shadows), a short tunnel is dark inside and the rider's
+//             headlight carries the view (TubeShade: tubeBeam). `tubeDay` carries the lamps (0 or 1), the share of the
+//             sun the roof holds out, the valley wall's metres across and how open its bay is
 // Every vertex carries where it is in its tube (`tube`: metres along, height over the floor, kind, the tube's light
 // share; `tubeAux`: the tube's way along in plan, metres across from its centre line, metres in from the nearest
-// portal; `tubeLocal`: a piece's own coordinates), so the shader lays the bays, the stains and the lamps' light along
+// portal; `tubeLocal`: a piece's own coordinates; `tubeDay`: its lamps and its daylight, above), so the shader lays the bays, the stains and the lamps' light along
 // the tube whatever its heading. The normals face into the tube, and the faces are wound so that the inside is the
 // front: a face seen from outside (a gallery's openings, a portal seen from the valley) is lit by the day.
 //
 // TubeShade is the material of both meshes (MeshLambertMaterial, vertex colours, the world haze): the tube's own
-// lamps light it, with the sun and the sky held out by the light share. The share grows from 0 at a portal to 1
+// lamps light it (a lit tunnel's), with the sun and the sky held out by the light share; the headlights (the bike's
+// real spot light at night and in rain, its beam in a tube by day) are never held out. The share grows from 0 at a portal to 1
 // dayM in (galleryShare in a gallery: the day comes in through its openings), and the road's near ribbon reads the
 // same share and the same lamps (RoadSurface: roadTube), so the road under the roof is lit by the lamps, not the sky.
 // Graphics.adaptation lets the eye adapt to the tube (Game.updateTubeAdaptation): a portal reads as riding into a
@@ -35,6 +41,63 @@ class TubeLining {
             plinthM: 1.0, rockInM: 0.32, rockLevels: [1.0, 2.1, 3.2, 4.3, 5.4],
             open: { from: 1.1, to: 5.2, everyM: 6, pillarM: 0.9, inM: 0.3, outM: 0.3, sillDropM: 0.4 }
         };
+    }
+
+    // Which tubes have lamps (TubeLining.lit), by Swiss practice: a gallery is lit by the day through its openings and
+    // has none; a tunnel of `shortM` or less has none, nor one of `sightM` or less whose exit is seen from its
+    // entrance (TubeLining.sight: its centre line keeps within its walls, less `slackM`, of the line from portal to
+    // portal, and within `crestM` of it in height). A longer tunnel keeps its lamps. An unlit tunnel holds out
+    // `dark` of the day deep inside (what still comes in from its portals); a gallery's roof holds out the sun from
+    // `holdM` in (TubeLining.hold), and the openings let it in again (TubeShade: tubeWindow)
+    static get LIGHTING() { return { shortM: 200, sightM: 300, slackM: 1.0, crestM: 1.5, dark: 0.9, holdM: 3 }; }
+
+    // Whether a tube's run has lamps: {gallery, length (m), sight (its exit seen from its entrance)}
+    static lit({ gallery = false, length = Infinity, sight = false } = {}) {
+        const L = TubeLining.LIGHTING;
+        if (gallery) return false;
+        if (length <= L.shortM) return false;
+        return !(length <= L.sightM && sight);
+    }
+
+    // Whether a run's exit is seen from its entrance: `points` [{x, y, z}] its centre line from portal to portal,
+    // `half` the metres from its centre line to its walls
+    static sight(points, half) {
+        const L = TubeLining.LIGHTING, n = points.length;
+        if (n < 2) return true;
+        const a = points[0], b = points[n - 1];
+        const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
+        for (const p of points) {
+            const u = ((p.x - a.x) * dx + (p.z - a.z) * dz) / (len * len);
+            const off = Math.abs(((p.x - a.x) * dz - (p.z - a.z) * dx) / len);
+            if (off > half - L.slackM || Math.abs(p.y - (a.y + (b.y - a.y) * u)) > L.crestM) return false;
+        }
+        return true;
+    }
+
+    // The lamps of each row (1 or 0) from the rows' own flags (`bits` & 5) and their metres along: each run of one
+    // kind judged by TubeLining.lit. For a side road and any rows without their ride's tube runs (tubeLamps)
+    static rowLamps(rows, along, half = null) {
+        const n = rows.length, out = new Float32Array(n);
+        const kind = row => ((row.bits & 5) === 0 ? 0 : (row.bits & 5) === 4 ? 2 : 1);
+        for (let a = 0; a < n;) {
+            let b = a;
+            while (b + 1 < n && kind(rows[b + 1]) === kind(rows[a])) b++;
+            if (kind(rows[a]) === 1) {
+                const pts = rows.slice(a, b + 1).map(r => ({ x: Number.isFinite(r.x) ? r.x : (r.l[0] + r.r[0]) / 2, y: Number.isFinite(r.y) ? r.y : (r.l[1] + r.r[1]) / 2, z: Number.isFinite(r.z) ? r.z : (r.l[2] + r.r[2]) / 2 }));
+                const w = half ?? ((rows[a].width || 0) / 2 + RoadMesh.TUBE_WALL_M);
+                const on = TubeLining.lit({ length: along[b] - along[a], sight: TubeLining.sight(pts, w) }) ? 1 : 0;
+                out.fill(on, a, b + 1);
+            }
+            a = b + 1;
+        }
+        return out;
+    }
+
+    // The share of the sun the roof holds out at `inM` in from the nearest portal: a tunnel's as its light share
+    // (TubeLining.share, all of it dayM in), a gallery's all of it holdM in (its openings let the sun in again)
+    static hold(inM, gallery = false) {
+        if (gallery) return Math.min(1, Math.max(0, inM / TubeLining.LIGHTING.holdM));
+        return TubeLining.share(inM, 1);
     }
 
     // The kind of each surface, in `tube`.z
@@ -93,7 +156,7 @@ class TubeLining {
 
     // Empty buffers for the lining and the fittings
     static parts() {
-        const buffer = () => ({ positions: [], normals: [], colors: [], tube: [], aux: [], local: [] });
+        const buffer = () => ({ positions: [], normals: [], colors: [], tube: [], aux: [], local: [], day: [] });
         return { lining: buffer(), fittings: buffer() };
     }
 
@@ -117,6 +180,7 @@ class TubeLining {
             buf.tube.push(e.s, e.h, kind, share(e));
             buf.aux.push(e.ax, e.az, e.lat, e.inM);
             buf.local.push(e.u || 0, e.v || 0);
+            buf.day.push(e.lamps ?? 1, e.hold ?? 0, e.wallLat || 0, e.open || 0);
         }
     }
 
@@ -124,7 +188,8 @@ class TubeLining {
     // in from the nearest portal), roof (metres over the feet), floor: {l, r} where the walkway starts (or none)}], in
     // order along the tube. `opts`: {gallery, rock (-1 the left wall, 1 the right, 0 none), shotcrete (the rock side is
     // sprayed concrete), open (the side with openings, -1, 1 or 0), lod, groundAt(x, z), run: [s0, s1] the whole run's
-    // metres along, fittings}
+    // metres along, fittings, lamps (1 or 0: TubeLining.lit; a row's own `lamps` before it), openMemo (the bays'
+    // openings already judged, by bay: RoadMesh.galleryBays, so the road's ribbon reads the same)}
     static run(parts, rows, opts = {}) {
         const T = TubeLining.TUBE, K = TubeLining.KIND, C = TubeLining.COLORS;
         // (a row within a hand of the one before is left out, but the last: no two corners of a wall a hand apart)
@@ -137,6 +202,10 @@ class TubeLining {
         // of the tube's light, galleryShare in a gallery, eased from one to the other)
         const T0 = TubeLining.TUBE;
         const capOf = row => (Number.isFinite(row.cap) ? row.cap : (row.gallery ?? opts.gallery) ? T0.galleryShare : 1);
+        // (the lamps of a row: its own, the run's, else by the rule from the run's length)
+        const lampsDefault = Number.isFinite(opts.lamps) ? opts.lamps : null;
+        const lampsOf = row => (Number.isFinite(row.lamps) ? row.lamps : lampsDefault ?? 1);
+        const openMemo = opts.openMemo || new Map();
         const near = (opts.lod || 0) === 0;
         // Each row's frame: right (from the left foot to the right one), along (square to it), centre, half span
         const frames = rows.map(row => {
@@ -145,10 +214,34 @@ class TubeLining {
             return { rx, rz, ax: -rz, az: rx, half: span / 2, c: [(row.l[0] + row.r[0]) / 2, (row.l[1] + row.r[1]) / 2, (row.l[2] + row.r[2]) / 2] };
         });
         // Attributes at a point of segment k→k+1 at share t along it, `lat` across, `h` over the floor
+        // (and its daylight, tubeDay: the lamps, the sun the roof holds out, the valley wall's metres across and how
+        // open its bay is: a gallery's openings by the bay a point lies in, judged once with its wall's own pieces)
+        const dayOf = (row, frame) => {
+            const gallery = !!(row.gallery ?? opts.gallery), open = row.open ?? opts.open ?? 0;
+            return { gallery, wallLat: gallery && open ? open * frame.half : 0 };
+        };
+        // (a bay not yet judged is judged here, by segment k's own wall, as TubeLining.openWall would)
+        const bayIsOpen = (j, k, sign) => {
+            if (!opts.groundAt) return false;
+            if (!openMemo.has(j)) {
+                const a = rows[k], b = rows[k + 1] || a, fa = frames[k], fb = frames[k + 1] || fa, len = b.s - a.s || 1;
+                openMemo.set(j, TubeLining.bayOpen(j, (s, out) => {
+                    const t = (s - a.s) / len;
+                    return point(k, t, sign * (fa.half + (fb.half - fa.half) * t + out), 0);
+                }, opts.groundAt));
+            }
+            return openMemo.get(j);
+        };
         const attr = (k, t, lat, h, u = 0, v = 0) => {
             const a = rows[k], b = rows[k + 1] || a, fa = frames[k], fb = frames[k + 1] || fa;
             const ca = capOf(a), cb = capOf(b);
-            return { s: a.s + (b.s - a.s) * t, h, lat, inM: a.inM + (b.inM - a.inM) * t, cap: ca + (cb - ca) * t, ax: fa.ax + (fb.ax - fa.ax) * t, az: fa.az + (fb.az - fa.az) * t, u, v };
+            const s = a.s + (b.s - a.s) * t, inM = a.inM + (b.inM - a.inM) * t;
+            const da = dayOf(a, fa), db = dayOf(b, fb);
+            const la = lampsOf(a), lb = lampsOf(b);
+            const wallLat = da.wallLat + (db.wallLat - da.wallLat) * t;
+            const open = wallLat && bayIsOpen(Math.floor(s / T0.open.everyM), k, Math.sign(wallLat)) ? 1 : 0;
+            const hold = TubeLining.hold(inM, da.gallery) * (1 - t) + TubeLining.hold(inM, db.gallery) * t;
+            return { s, h, lat, inM, cap: ca + (cb - ca) * t, ax: fa.ax + (fb.ax - fa.ax) * t, az: fa.az + (fb.az - fa.az) * t, u, v, lamps: la + (lb - la) * t, hold, wallLat, open };
         };
         const share = e => TubeLining.share(e.inM, e.cap);
         // A point of the tube in segment k at t along, `lat` across from the centre line, `h` over the floor
@@ -168,11 +261,10 @@ class TubeLining {
         };
         const roofOf = (k, t) => rows[k].roof + ((rows[k + 1] || rows[k]).roof - rows[k].roof) * t;
         const { lining, fittings } = parts;
-        const openMemo = new Map();
         for (let k = 0; k + 1 < rows.length; k++) {
             const a = rows[k], b = rows[k + 1], fa = frames[k], fb = frames[k + 1];
             const ra = a.roof, rb = b.roof;
-            const seg = { ...opts, openMemo, gallery: a.gallery ?? opts.gallery, rock: a.rock ?? opts.rock, open: a.open ?? opts.open, shotcrete: a.shotcrete ?? opts.shotcrete };
+            const seg = { ...opts, openMemo, gallery: a.gallery ?? opts.gallery, rock: a.rock ?? opts.rock, open: a.open ?? opts.open, shotcrete: a.shotcrete ?? opts.shotcrete, lampsAt: s => (s - a.s <= (b.s - a.s) / 2 ? lampsOf(a) : lampsOf(b)) };
             // A rounded tube (StructureStyles.ROUND): its walls stop riseM under the roof and curve in to it over the
             // walkways; the roof is flat over the carriageway as a box's
             const round = (a.profile ?? opts.profile) === 'round' && !seg.gallery && Math.min(ra, rb) >= StructureStyles.ROUND.minRoofM;
@@ -268,6 +360,23 @@ class TubeLining {
         }
     }
 
+    // Whether bay j of a gallery's valley wall (from pillar j to pillar j + 1, j * open.everyM metres along) is open:
+    // the land outside lies sillDropM under the sill from 1.5 m to 35 m out, across the bay. `at(s, out)` is the
+    // floor's point `out` metres out past the wall at `s` metres along, `groundAt(x, z)` the land
+    static bayOpen(j, at, groundAt) {
+        const O = TubeLining.TUBE.open;
+        if (!groundAt) return false;
+        const floorY = at((j + 0.5) * O.everyM, 0)[1];
+        for (const s of [j * O.everyM + O.pillarM / 2 + 0.3, (j + 0.5) * O.everyM, (j + 1) * O.everyM - O.pillarM / 2 - 0.3]) {
+            for (const out of [1.5, 4, 8, 15, 25, 35]) {
+                const p = at(s, out);
+                const g = groundAt(p[0], p[2]);
+                if (!Number.isFinite(g) || g > floorY + O.from - O.sillDropM) return false;
+            }
+        }
+        return true;
+    }
+
     // A gallery's valley wall: a parapet to the sill, a lintel from the head to the roof, and pillars every
     // open.everyM, open between them where the land outside lies under the sill (sillDropM under it, from 1.5 m to
     // 35 m out: a bank farther out that stood over the sill was seen through an opening from under the land) and
@@ -275,6 +384,7 @@ class TubeLining {
     // into the tube, and the parapet and the lintel are outM thick outward, capped. Pillars are placed by metres
     // along the whole run, so a segment's pieces meet its neighbour's
     static openWall(buf, k, sign, rows, frames, attr, point, roofOf, n, share, opts) {
+        // (the bays' openings are judged once, by bay, in the memo the run's attributes read too: tubeDay)
         const T = TubeLining.TUBE, O = T.open, K = TubeLining.KIND, C = TubeLining.COLORS;
         const a = rows[k], b = rows[k + 1], fa = frames[k], fb = frames[k + 1];
         const len = b.s - a.s;
@@ -283,20 +393,7 @@ class TubeLining {
         const P = (t, h, out = 0) => point(k, t, lat(t) + sign * out, h);
         const tOf = s => (s - a.s) / len;
         // Openings between pillars: pillar j stands centred on j * everyM; the opening between j and j + 1
-        const open = j => {
-            const s = (j + 0.5) * O.everyM;
-            const t = tOf(s);
-            const groundAt = opts.groundAt;
-            const floorY = point(k, t, 0, 0)[1];
-            for (const tt of [tOf(j * O.everyM + O.pillarM / 2 + 0.3), t, tOf((j + 1) * O.everyM - O.pillarM / 2 - 0.3)]) {
-                for (const out of [1.5, 4, 8, 15, 25, 35]) {
-                    const p = point(k, tt, lat(tt) + sign * out, 0);
-                    const g = groundAt(p[0], p[2]);
-                    if (!Number.isFinite(g) || g > floorY + O.from - O.sillDropM) return false;
-                }
-            }
-            return true;
-        };
+        const open = j => TubeLining.bayOpen(j, (s, out) => point(k, tOf(s), lat(tOf(s)) + sign * out, 0), opts.groundAt);
         // Breaks along the segment: its ends and the pillars' edges in it
         const breaks = [0, 1];
         const j0 = Math.floor(a.s / O.everyM) - 1, j1 = Math.ceil(b.s / O.everyM) + 1;
@@ -436,6 +533,8 @@ class TubeLining {
             if (i % 2 !== 0 && !(inM < T.entranceM)) continue;
             // (a lamp belongs to the segment its middle falls in, cut to it where it reaches past)
             if (!(s >= a.s && s < b.s)) continue;
+            // (none in a gallery or a short tunnel: TubeLining.lit)
+            if (opts.lampsAt && !(opts.lampsAt(s) >= 0.5)) continue;
             // (whole: a lamp that reaches past the segment's end is laid on along its way)
             const t0 = tOf(s - Lp.long / 2), t1 = tOf(s + Lp.long / 2);
             // (a side road's lamp is its lens alone, flush a few centimetres under the roof, in the lining's mesh: a side
@@ -444,9 +543,9 @@ class TubeLining {
             else hung(t0, t1, -Lp.wide / 2, Lp.wide / 2, Lp.deep, Lp.gap, K.metal, C.metal, K.lens, C.lens);
         }
         if (opts.lampsOnly) return;
-        // A conduit beside the lamps' line, the length of the segment
+        // A conduit beside the lamps' line, the length of the segment (where there are lamps)
         const Cd = T.conduit;
-        hung(0, 1, Cd.lat, Cd.lat + Cd.wide, Cd.deep, Lp.gap, K.metal, C.metal);
+        if (!opts.lampsAt || opts.lampsAt((a.s + b.s) / 2) >= 0.5) hung(0, 1, Cd.lat, Cd.lat + Cd.wide, Cd.deep, Lp.gap, K.metal, C.metal);
         // The cable tray: on the concrete wall of a tunnel, on the mountain side of a gallery (stood off the rock's
         // face there); its bottom and its lip (its back against the wall, its top unseen)
         const side = opts.open ? -opts.open : opts.rock ? -opts.rock : 1;
@@ -524,6 +623,7 @@ class TubeLining {
         g.setAttribute('tube', new THREE.Float32BufferAttribute(buf.tube, 4));
         g.setAttribute('tubeAux', new THREE.Float32BufferAttribute(buf.aux, 4));
         g.setAttribute('tubeLocal', new THREE.Float32BufferAttribute(buf.local, 2));
+        g.setAttribute('tubeDay', new THREE.Float32BufferAttribute(buf.day, 4));
         // (the road each triangle lines, where the buffer holds several: a side chunk's)
         if (buf.owners) g.userData.owners = buf.owners;
         g.computeBoundingSphere();
@@ -554,6 +654,14 @@ class TubeShade {
     // (Graphics.adaptation), with how fast it adapts going in and coming out (seconds)
     static get LIGHT() { return { color: [1.0, 0.84, 0.64], strength: 15, fill: 0.24, lampH: 6.3, adapt: 1.35, inS: 1.4, outS: 0.6 }; }
 
+    // The rider's headlight in a tube by day (Game.updateTubeBeam): the bike's own spot light is switched off in
+    // daylight (it costs every lit fragment of the scene), so in a tube its beam is drawn by the tube's lining, the
+    // road and the movers alone, as three draws a spot light (legacy lights: no physical falloff past `reach`).
+    // `strength` is the spot's intensity (Game: headlight 10 times the time's strength), `color` linear; `gallery` the
+    // share of the beam that shows in a gallery, where the day through the openings drowns it. A softer edge than the
+    // spot light's (`penumbra`): its cone read as a torch's circle on a tunnel's walls
+    static get BEAM() { return { color: [1.0, 0.88, 0.67], strength: 7, angle: 0.52, penumbra: 0.9, gallery: 0.15 }; }
+
     static get uniforms() {
         if (!TubeShade.shared) {
             const L = TubeShade.LIGHT, T = TubeLining.TUBE;
@@ -566,7 +674,16 @@ class TubeShade {
                 // The vehicles and riders near the camera (TubeShade.movers): x, z, the tube's light share and the
                 // lamps' light where each stands
                 uTubeMovers: { value: Array.from({ length: TubeShade.MOVERS }, () => new THREE.Vector4(0, 0, 0, 0)) },
-                uTubeMoverCount: { value: 0 }
+                uTubeMoverCount: { value: 0 },
+                // The share of the sun each mover keeps (a gallery's openings: TubeShade.windowAt)
+                uTubeMoverSun: { value: new Float32Array(TubeShade.MOVERS).fill(1) },
+                // The sun's way (world, toward it), and the headlight's beam in a tube: its place and intensity, its
+                // aim and reach, and the cosines of its cone and of its full core (TubeShade.setBeam)
+                uTubeSun: { value: new THREE.Vector3(0, 1, 0) },
+                uTubeBeam: { value: new THREE.Vector4(0, -1e4, 0, 0) },
+                uTubeBeamAim: { value: new THREE.Vector4(0, 0, 1, 120) },
+                uTubeBeamCone: { value: new THREE.Vector2(Math.cos(TubeShade.BEAM.angle), Math.cos(TubeShade.BEAM.angle * (1 - TubeShade.BEAM.penumbra))) },
+                uTubeBeamColor: { value: new THREE.Color().setRGB(TubeShade.BEAM.color[0], TubeShade.BEAM.color[1], TubeShade.BEAM.color[2], THREE.LinearSRGBColorSpace) }
             };
         }
         return TubeShade.shared;
@@ -584,7 +701,7 @@ class TubeShade {
     // the ride's tube (inside its walls, under its roof); the lamp is the lamps' light on a body there
     // (TubeShade.lampsAt). `hint` is the last projection of the same object
     static moverAt(env, x, y, z, hint = null) {
-        const none = { share: 0, lamp: 0, s: null };
+        const none = { share: 0, lamp: 0, sun: 1, s: null };
         if (!env || !env.route || !env.tubeInfo) return none;
         const route = env.route, out = hint || {};
         route.project(x, z, hint && hint.index >= 0 ? hint : null, out);
@@ -595,7 +712,62 @@ class TubeShade {
         const t = Math.min(1, Math.max(0, route.toUnits(out.s) - k));
         const inM = info.inM[k] + (info.inM[k + 1] - info.inM[k]) * t;
         const share = env.tubeShareAt(out.s);
-        return { share, lamp: inM > 0 ? TubeShade.lampsAt(out.s, out.lateral, 1.2, inM) : 0, s: out.s };
+        // (the lamps where there are any: TubeLining.lit; the sun the roof holds out, let in by a gallery's openings)
+        const lamps = info.lamps ? info.lamps[k] + (info.lamps[k + 1] - info.lamps[k]) * t : 1;
+        const run = info.run[k] >= 0 ? info.runs[info.run[k]] : null;
+        const gallery = !!(run && run.gallery);
+        const hold = inM > 0 ? TubeLining.hold(inM, gallery) : 0;
+        const wallLat = gallery && run.open ? run.open * (point.width / 2 + RoadMesh.TUBE_WALL_M) : 0;
+        const win = hold > 0 && wallLat ? TubeShade.windowAt(out.s, out.lateral, 1.0, point.heading, wallLat, 1) : 0;
+        return { share, lamp: inM > 0 && lamps > 0 ? lamps * TubeShade.lampsAt(out.s, out.lateral, 1.2, inM) : 0, sun: 1 - hold * (1 - win), s: out.s };
+    }
+
+    // The share of the sun that comes in through a gallery's openings to a point `s` metres along, `lat` across, `h`
+    // over the floor, the tube heading `heading`, its valley wall `wallLat` metres across (signed), `open` the bay's
+    // openness: the way to the sun crosses the wall's line between the sill and the head and clear of a pillar. As
+    // TubeShade's tubeWindow
+    static windowAt(s, lat, h, heading, wallLat, open = 1, sun = null) {
+        const O = TubeLining.TUBE.open;
+        const d = sun || (TubeShade.shared ? TubeShade.shared.uTubeSun.value : { x: 0, y: 1, z: 0 });
+        if (Math.abs(wallLat) < 0.5 || !(open > 0)) return 0;
+        const along = [Math.sin(heading), Math.cos(heading)], right = [along[1], -along[0]];
+        const dA = d.x * along[0] + d.z * along[1], dR = d.x * right[0] + d.z * right[1], dU = d.y;
+        const side = Math.sign(wallLat), toward = dR * side;
+        if (!(dU > 0) || !(toward > 0.02)) return 0;
+        const t = Math.max(Math.abs(wallLat) - lat * side, 0) / toward;
+        const hw = h + t * dU, sw = s + t * dA, soft = 0.04 + 0.015 * t;
+        const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+        const between = smooth(O.from - soft, O.from + soft, hw) * (1 - smooth(O.to - soft, O.to + soft, hw));
+        const m = Math.abs((((sw / O.everyM + 0.5) % 1) + 1) % 1 - 0.5) * O.everyM;
+        const pillar = O.pillarM / 2 + (O.inM + O.outM) / 2 * Math.abs(dA) / toward;
+        return between * smooth(pillar - soft, pillar + soft, m) * open;
+    }
+
+    // The headlight's beam on a body at (x, y, z), its face turned to the lamp (TubeShade: tubeBeam), as the lamps'
+    // light a mover takes (TubeShade.moverAt's lamp)
+    static beamAt(x, y, z) {
+        const u = TubeShade.shared;
+        if (!u) return 0;
+        const b = u.uTubeBeam.value, aim = u.uTubeBeamAim.value, cone = u.uTubeBeamCone.value;
+        if (!(b.w > 0)) return 0;
+        const dx = b.x - x, dy = b.y - y, dz = b.z - z, d = Math.hypot(dx, dy, dz) || 1;
+        const c = -(dx * aim.x + dy * aim.y + dz * aim.z) / d;
+        const u2 = Math.min(1, Math.max(0, (c - cone.x) / Math.max(1e-4, cone.y - cone.x)));
+        const reach = Math.max(0, 1 - d / aim.w);
+        return b.w * u2 * u2 * (3 - 2 * u2) * reach * reach;
+    }
+
+    // The sun's way (toward it, world) for the tube's openings, from the sun light's place and target
+    static setSun(x, y, z) {
+        const l = Math.hypot(x, y, z) || 1;
+        TubeShade.uniforms.uTubeSun.value.set(x / l, y / l, z / l);
+    }
+
+    // The headlight's beam in a tube: its place, its aim (a unit way), its reach (m) and intensity (0: none)
+    static setBeam(px, py, pz, ax, ay, az, reach, intensity) {
+        const u = TubeShade.uniforms, l = Math.hypot(ax, ay, az) || 1;
+        u.uTubeBeam.value.set(px, py, pz, Math.max(0, intensity));
+        u.uTubeBeamAim.value.set(ax / l, ay / l, az / l, Math.max(1, reach));
     }
 
     // The lamps' light on a body at `s` metres along, `lat` across, `h` over the floor, `inM` in from a portal: the
@@ -616,10 +788,13 @@ class TubeShade {
         return e * L.strength + L.fill * (1 + entrance);
     }
 
-    // Writes the movers ([{x, z, share, lamp}], nearest the camera first) for every patched material
+    // Writes the movers ([{x, z, share, lamp, sun}], nearest the camera first) for every patched material
     static writeMovers(list) {
         const u = TubeShade.uniforms, n = Math.min(list.length, TubeShade.MOVERS);
-        for (let i = 0; i < n; i++) u.uTubeMovers.value[i].set(list[i].x, list[i].z, list[i].share, list[i].lamp);
+        for (let i = 0; i < n; i++) {
+            u.uTubeMovers.value[i].set(list[i].x, list[i].z, list[i].share, list[i].lamp);
+            u.uTubeMoverSun.value[i] = Number.isFinite(list[i].sun) ? list[i].sun : 1 - list[i].share;
+        }
         u.uTubeMoverCount.value = n;
     }
 
@@ -647,33 +822,50 @@ class TubeShade {
     // object's vertices share its origin), and the light is changed before the reflected light is summed
     static injectMover(shader, N = TubeShade.MOVERS, M = TubeShade.MOVER_M) {
         const u = TubeShade.uniforms;
-        Object.assign(shader.uniforms, { uTubeMovers: u.uTubeMovers, uTubeMoverCount: u.uTubeMoverCount, uTubeLamp: u.uTubeLamp });
+        Object.assign(shader.uniforms, { uTubeMovers: u.uTubeMovers, uTubeMoverCount: u.uTubeMoverCount, uTubeMoverSun: u.uTubeMoverSun, uTubeLamp: u.uTubeLamp });
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', `#include <common>
 uniform vec4 uTubeMovers[${N}];
+uniform float uTubeMoverSun[${N}];
 uniform int uTubeMoverCount;
-varying vec2 vTubeMover;`)
+varying vec3 vTubeMover;`)
             .replace('#include <project_vertex>', `#include <project_vertex>
 {
     vec2 origin = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
     float best = ${M.toFixed(1)};
-    vTubeMover = vec2(0.0);
+    vTubeMover = vec3(0.0, 0.0, 1.0);
     for (int i = 0; i < ${N}; i++) {
         if (i >= uTubeMoverCount) break;
         float d = distance(origin, uTubeMovers[i].xy);
-        if (d < best) { best = d; vTubeMover = uTubeMovers[i].zw; }
+        if (d < best) { best = d; vTubeMover = vec3(uTubeMovers[i].zw, uTubeMoverSun[i]); }
     }
 }`);
-        shader.fragmentShader = shader.fragmentShader
+        shader.fragmentShader = TubeShade.splitLights(shader.fragmentShader)
             .replace('#include <common>', `#include <common>
 uniform vec3 uTubeLamp;
-varying vec2 vTubeMover;`)
+varying vec3 vTubeMover;`)
             .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-// (in a tunnel or a gallery: the sun and the sky held out by the share, the tube's lamps in their place)
-reflectedLight.directDiffuse *= 1.0 - vTubeMover.x;
-reflectedLight.directSpecular *= 1.0 - vTubeMover.x;
+// (in a tunnel or a gallery: the sun held out by the roof and let in by a gallery's openings, the sky by the share,
+// the tube's lamps in their place; a headlight, a spot light, is never held out: TubeShade.splitLights)
+reflectedLight.directDiffuse = tubeNearDiffuse + (reflectedLight.directDiffuse - tubeNearDiffuse) * vTubeMover.z;
+reflectedLight.directSpecular = tubeNearSpecular + (reflectedLight.directSpecular - tubeNearSpecular) * vTubeMover.z;
 reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1.0 - vTubeMover.x) + diffuseColor.rgb * uTubeLamp * vTubeMover.y;
 reflectedLight.indirectSpecular *= 1.0 - 0.8 * vTubeMover.x;`);
+    }
+
+    // three's lights chunk with the light of the spot and point lights (the headlights) kept apart from the sun's: a
+    // tube holds out the sun and the sky, never a headlight. Declares tubeNearDiffuse and tubeNearSpecular, the direct
+    // light before the directional lights are summed (zero where the chunk is not the one it was written for)
+    static splitLights(fragment) {
+        if (fragment.includes('tubeNearDiffuse')) return fragment;
+        const loop = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )';
+        const chunk = THREE.ShaderChunk.lights_fragment_begin;
+        const capture = 'vec3 tubeNearDiffuse = reflectedLight.directDiffuse;\nvec3 tubeNearSpecular = reflectedLight.directSpecular;\n';
+        if (fragment.includes('#include <lights_fragment_begin>') && chunk.includes(loop)) {
+            const at = chunk.indexOf(loop);
+            return fragment.replace('#include <lights_fragment_begin>', chunk.slice(0, at) + capture + chunk.slice(at));
+        }
+        return fragment.replace('#include <aomap_fragment>', 'vec3 tubeNearDiffuse = vec3(0.0);\nvec3 tubeNearSpecular = vec3(0.0);\n#include <aomap_fragment>');
     }
 
     // A few lamps have failed (TubeShade.lampState): `dead` the share that are dark (never two in a row), `flicker`
@@ -733,11 +925,17 @@ float tubeLampState(float id, float inM) {
     // point on the crown that lights downward and nothing over its height; the four nearest are summed, and within
     // entranceM of a portal the lamps half way between them. The fill is the light the tube's walls throw back
     static get LAMPS_GLSL() {
+        const O = TubeLining.TUBE.open, f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
         return `
 uniform vec3 uTubeLamp;
 uniform vec4 uTubeLight;
 uniform float uTubeFill;
 uniform float uTubeTime;
+uniform vec3 uTubeSun;
+uniform vec4 uTubeBeam;
+uniform vec4 uTubeBeamAim;
+uniform vec2 uTubeBeamCone;
+uniform vec3 uTubeBeamColor;
 ${TubeShade.LAMP_STATE_GLSL}
 float tubeLampAt(float ls, float s, float lat, float h, vec3 n) {
     vec3 d = vec3(ls - s, -lat, uTubeLight.w - h);
@@ -762,6 +960,56 @@ vec3 tubeLamps(float s, float lat, float h, vec3 n, float inM) {
     // (the fill: what the lamps' light gives a face after the walls have thrown it back, more where the lamps are dense)
     float fill = uTubeFill * (1.0 + entrance);
     return uTubeLamp * (e * uTubeLight.z + fill);
+}
+// The share of the sun that comes in through a gallery's openings to a point s metres along, lat across, h over the
+// floor, the tube's way along along: the way to the sun crosses the valley wall's line (wallLat metres across, signed)
+// between the sill and the head and clear of a pillar (one every open.everyM metres along, its depth widening its
+// shadow on a slant). As TubeShade.windowAt
+float tubeWindow(float s, float lat, float h, vec3 along, float wallLat, float open) {
+    if (abs(wallLat) < 0.5 || open < 0.01) return 0.0;
+    vec3 right = vec3(along.z, 0.0, -along.x);
+    float dA = dot(uTubeSun, along), dR = dot(uTubeSun, right), dU = uTubeSun.y;
+    float side = sign(wallLat);
+    float toward = dR * side;
+    if (dU <= 0.0 || toward <= 0.02) return 0.0;
+    float t = max(abs(wallLat) - lat * side, 0.0) / toward;
+    float hw = h + t * dU, sw = s + t * dA, soft = 0.04 + 0.015 * t;
+    float between = smoothstep(${f(O.from)} - soft, ${f(O.from)} + soft, hw) * (1.0 - smoothstep(${f(O.to)} - soft, ${f(O.to)} + soft, hw));
+    float m = abs(fract(sw / ${f(O.everyM)} + 0.5) - 0.5) * ${f(O.everyM)};
+    float pillar = ${f(O.pillarM / 2)} + ${f((O.inM + O.outM) / 2)} * abs(dA) / toward;
+    return between * smoothstep(pillar - soft, pillar + soft, m) * open;
+}
+// A point's place in the world from its place as the eye sees it
+vec3 tubeWorldOf(vec3 viewPos) {
+    return (vec4(viewPos - viewMatrix[3].xyz, 0.0) * viewMatrix).xyz;
+}
+// The headlight's beam in a tube by day (TubeShade.BEAM): the light on a face at world with its normal nW, as
+// three lights it from a spot light (legacy lights)
+vec3 tubeBeam(vec3 world, vec3 nW) {
+    if (uTubeBeam.w <= 0.0) return vec3(0.0);
+    vec3 d = uTubeBeam.xyz - world;
+    float r = length(d);
+    vec3 l = d / max(r, 1e-3);
+    float cone = smoothstep(uTubeBeamCone.x, uTubeBeamCone.y, dot(-l, uTubeBeamAim.xyz));
+    float reach = pow(clamp(1.0 - r / uTubeBeamAim.w, 0.0, 1.0), 2.0);
+    // (a dipped beam's cut-off: nothing over the lamp's height, so no pool of light on the roof ahead)
+    float cut = smoothstep(-0.02, 0.1, l.y);
+    return uTubeBeamColor * uTubeBeam.w * cone * reach * cut * max(dot(nW, l), 0.0);
+}
+// The sky's light in a gallery (wallLat not 0), by hold: it comes in sideways through the openings, from the bright
+// low sky and the sunlit land, not from the blue zenith the roof hides: grey, most on the floor, least on the roof's
+// underside. indirect is the open air's (the sky light), share the tube's share of it held out
+// The day left in a tunnel by its share: what comes in from the portals has been thrown off the walls and the road,
+// grey, not the sky's blue (a dark tunnel's paint read blue)
+vec3 tubeDayLeft(vec3 indirect, float share) {
+    float grey = dot(indirect, vec3(0.2126, 0.7152, 0.0722));
+    return mix(indirect, vec3(grey), share) * (1.0 - share);
+}
+// (toward -1 at the hill-side wall to 1 at the openings: the light falls off away from them)
+vec3 tubeGalleryFill(vec3 indirect, float share, float hold, float up, float toward) {
+    float grey = dot(indirect, vec3(0.2126, 0.7152, 0.0722));
+    vec3 fill = grey * vec3(1.0, 0.97, 0.92) * mix(0.4, 0.75, 0.5 + 0.5 * up) * (0.675 + 0.325 * clamp(toward, -1.0, 1.0));
+    return mix(indirect * (1.0 - share), fill, hold);
 }`;
     }
 
@@ -776,11 +1024,14 @@ vec3 tubeLamps(float s, float lat, float h, vec3 n, float inM) {
         const uniforms = TubeShade.uniforms;
         material.onBeforeCompile = (shader) => {
             Object.assign(shader.uniforms, uniforms, { uLandFloor: LandShade.uniforms.uLandFloor });
+            shader.fragmentShader = TubeShade.splitLights(shader.fragmentShader);
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', `#include <common>
 attribute vec4 tube;
 attribute vec4 tubeAux;
 attribute vec2 tubeLocal;
+attribute vec4 tubeDay;
+varying vec4 vTubeDay;
 varying vec4 vTube;
 varying vec4 vTubeAux;
 varying vec2 vTubeLocal;
@@ -790,6 +1041,7 @@ varying vec3 vTubeNormal;`)
 vTube = tube;
 vTubeAux = tubeAux;
 vTubeLocal = tubeLocal;
+vTubeDay = tubeDay;
 vTubeWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vTubeNormal = mat3(modelMatrix) * objectNormal;`);
             shader.fragmentShader = shader.fragmentShader
@@ -799,6 +1051,7 @@ uniform float uLandFloor;
 varying vec4 vTube;
 varying vec4 vTubeAux;
 varying vec2 vTubeLocal;
+varying vec4 vTubeDay;
 varying vec3 vTubeWorld;
 varying vec3 vTubeNormal;
 ${TubeShade.LAMPS_GLSL}
@@ -945,12 +1198,14 @@ vec3 tubeEmit = vec3(0.0);
         c *= mix(1.0, 0.8, smoothstep(0.75, 0.8, uv.x) * step(uv.x, 0.85) * step(0.95, uv.y) * step(uv.y, 1.1));
         c = mix(c, vec3(0.14, 0.13, 0.12), (1.0 - smoothstep(0.1, 0.6, uv.y)) * 0.4);
     }
-    // Marker lights on both walls at a hand under a metre, every 25 m, amber; and the reflectors between them
+    // Marker lights on both walls at a hand under a metre, every 25 m, amber; and the reflectors between them. A tube
+    // with no lamps has reflectors only, a gallery's and a short tunnel's as the reflector posts of the open road
     if (tubeKind == ${f(K.concrete)} || tubeKind == ${f(K.rock)} || tubeKind == ${f(K.shotcrete)} || tubeKind == ${f(K.pillar)}) {
         float m = abs(fract(tubeS / 25.0 + 0.5) - 0.5) * 25.0;
         float r = abs(fract(tubeS / 12.5) - 0.5) * 12.5;
+        if (vTubeDay.x < 0.5) r = min(r, m);
         float row = 1.0 - smoothstep(0.03, 0.045, abs(tubeH - 0.85));
-        float lamp = (1.0 - smoothstep(0.05, 0.07, m)) * row;
+        float lamp = (1.0 - smoothstep(0.05, 0.07, m)) * row * step(0.5, vTubeDay.x);
         float reflector = (1.0 - smoothstep(0.03, 0.045, r)) * (1.0 - smoothstep(0.025, 0.04, abs(tubeH - 0.85))) * (1.0 - lamp);
         c = mix(c, vec3(0.95, 0.55, 0.12), max(lamp, reflector * 0.8));
         tubeEmit += vec3(1.0, 0.45, 0.08) * 3.0 * lamp;
@@ -989,22 +1244,35 @@ totalEmissiveRadiance += tubeEmit;`)
     // The tube's own light. Inside (the front of a face, and every fitting), the sun and the sky are held out by the
     // share and the lamps light it; a face seen from outside (a gallery's pillar from the valley) keeps the day
     bool inside = gl_FrontFacing || tubeKind >= ${f(K.lens)};
-    float share = inside ? vTube.w : 0.0;
     vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
     vec3 along = normalize(vec3(vTubeAux.x, 0.0, vTubeAux.y));
     vec3 right = vec3(along.z, 0.0, -along.x);
+    // (a gallery's piece that faces the valley, a pillar's outer face or the lintel's top, is out in the day)
+    float wallSide = sign(vTubeDay.z);
+    // (only at the valley wall itself: the hill-side wall faces the openings too, and is inside)
+    bool atWall = vTubeAux.z * wallSide > abs(vTubeDay.z) - 0.6;
+    if (abs(vTubeDay.z) > 0.5 && atWall && (dot(nW, right) * wallSide > 0.3 || (nW.y > 0.7 && tubeH > ${f(T.open.to)}))) inside = false;
+    float share = inside ? vTube.w : 0.0;
     vec3 nT = vec3(dot(nW, along), dot(nW, right), nW.y);
-    vec3 lamps = inside ? tubeLamps(tubeS, vTubeAux.z, tubeH, nT, vTubeAux.w) : vec3(0.0);
-    reflectedLight.directDiffuse *= 1.0 - share;
-    reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1.0 - share) + diffuseColor.rgb * lamps;
+    // (the lamps of a lit tunnel only: TubeLining.lit)
+    vec3 lamps = inside && vTubeDay.x > 0.001 ? tubeLamps(tubeS, vTubeAux.z, tubeH, nT, vTubeAux.w) * vTubeDay.x : vec3(0.0);
+    // The sun: held out by the roof, let in again through a gallery's openings with the pillars' shadows; the
+    // headlights (spot lights: tubeNearDiffuse) are never held out, and the rider's beam by day is the tube's own
+    float hold = inside ? vTubeDay.y : 0.0;
+    float sunKeep = 1.0 - hold * (1.0 - (hold > 0.0 ? tubeWindow(tubeS, vTubeAux.z, tubeH, along, vTubeDay.z, vTubeDay.w) : 0.0));
+    reflectedLight.directDiffuse = tubeNearDiffuse + (reflectedLight.directDiffuse - tubeNearDiffuse) * sunKeep;
+    if (inside) reflectedLight.directDiffuse += diffuseColor.rgb * tubeBeam(vTubeWorld, nW) * (abs(vTubeDay.z) > 0.5 ? ${f(TubeShade.BEAM.gallery)} : 1.0);
+    reflectedLight.indirectDiffuse = (abs(vTubeDay.z) > 0.5 ? tubeGalleryFill(reflectedLight.indirectDiffuse, share, hold, nW.y, vTubeAux.z / vTubeDay.z) : tubeDayLeft(reflectedLight.indirectDiffuse, share)) + diffuseColor.rgb * lamps;
     // (the day that still comes in, by the share left to it, thrown back by the road and the walls: an underside of a
     // gallery's roof or a portal's soffit is shaded concrete, never a black slab, as RoadMesh.material's floor)
     float upT = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-    reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * 3.0 * (1.0 - share) * (0.8 + 0.2 * upT));
+    // (in a gallery the day through the openings and off its sunlit floor: the floor's light, less away from them)
+    float floorDay = abs(vTubeDay.z) > 0.5 && inside ? 1.5 * (0.675 + 0.325 * clamp(vTubeAux.z / vTubeDay.z, -1.0, 1.0)) * mix(0.55, 1.0, max(upT, 0.0)) : 1.0 - share;
+    reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * 3.0 * floorDay * (0.8 + 0.2 * upT));
 }`);
             LandShade.injectHaze(shader);
         };
-        material.customProgramCacheKey = () => 'world-tube-2';
+        material.customProgramCacheKey = () => 'world-tube-3';
         TubeShade.lining = material;
         return material;
     }
