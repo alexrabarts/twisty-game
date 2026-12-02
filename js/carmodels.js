@@ -16,6 +16,7 @@ const CarModels = (() => {
     van: "assets/cars/van.glb",
     coach: "assets/cars/coach.glb",
     sports: "assets/cars/sports.glb",
+    camper: "assets/cars/camper.glb",
   };
   // Each kind's size in metres: the body's length, width and height (to the top of the roof's housing), its tyres'
   // radius (the hubs' height over the road), the wheels' centre across and the z of each axle from the middle. A
@@ -31,9 +32,14 @@ const CarModels = (() => {
     // A two-door sports coupe on Car's own wheels (its tyres sit 4 cm further out on the hub); its far level is in
     // its own file (`body_far`, `wheel_far`, past FAR_M)
     sports: { length: 4.37, width: 1.91, height: 1.25, tyre: 0.32, track: 0.76, axles: [1.35, -1.35] },
+    // A semi-integrated motorhome on a van's cab: 16 inch tyres on a long wheelbase. Its body is gloss white panel,
+    // not metallic paint; its colour is the traffic's (PAINTS.camper)
+    camper: { length: 7.0, width: 2.3, height: 2.9, tyre: 0.355, track: 0.905, axles: [2.55, -1.485], far: "assets/cars/camper_far.glb", farM: 80,
+      paint: { roughness: 0.32, metalness: 0.05 } },
   };
-  // Paints that suit the sports car; the traffic picks a car's colour
-  const PAINTS = { sports: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee] };
+  // Paints that suit the sports car and the camper (an off-white: a brighter white clips in the sun); the traffic
+  // picks a car's colour
+  const PAINTS = { sports: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee], camper: [0xecece8] };
   // A file with its own far level (`body_far`, `wheel_far`) draws it beyond this distance from the camera (m)
   const FAR_M = 45;
   // The colours of Traffic.getRandomCarColor that are a van; the rest are

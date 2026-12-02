@@ -14,6 +14,9 @@ const root = new URL('../../', import.meta.url);
 const BUDGET = { car: 5000, file: 150 * 1024, total: 1024 * 1024 };
 // The coach is three cars long: its own budget, its far file within the car's
 const COACH_BUDGET = { drawn: 9600, file: 220 * 1024, far: 700, farFile: 40 * 1024 };
+// The camper is a car and a half long, with its cab and body seen through the glass
+const CAMPER_BUDGET = { drawn: 9000, file: 240 * 1024, far: 1250, farFile: 44 * 1024 };
+const OWN_BUDGET = { coach: COACH_BUDGET, camper: CAMPER_BUDGET };
 const HATCH = 0x8b0000;
 const VAN = 0xf5f5f5;
 const INDICATORS = ['leftFrontIndicator', 'rightFrontIndicator', 'leftRearIndicator', 'rightRearIndicator'];
@@ -79,8 +82,8 @@ describe('the car files', () => {
 
     test('each file and all of them together fit the download budget', () => {
         const size = file => statSync(new URL(file, root)).size;
-        Object.entries(game.CarModels.CARS).forEach(([kind, file]) => expect(size(file)).toBeLessThanOrEqual(kind === 'coach' ? COACH_BUDGET.file : BUDGET.file));
-        fars.forEach(file => expect(size(file)).toBeLessThanOrEqual(COACH_BUDGET.farFile));
+        Object.entries(game.CarModels.CARS).forEach(([kind, file]) => expect(size(file)).toBeLessThanOrEqual(OWN_BUDGET[kind] ? OWN_BUDGET[kind].file : BUDGET.file));
+        Object.entries(game.CarModels.LAYOUT).forEach(([kind, layout]) => { if (layout.far) expect(size(layout.far)).toBeLessThanOrEqual(OWN_BUDGET[kind].farFile); });
         expect([...files, ...fars].map(size).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(BUDGET.total);
     });
 
@@ -609,5 +612,108 @@ describe('the coach', () => {
             return calls;
         };
         expect(count(game)).toBe(count(plain));
+    });
+});
+
+describe('the camper', () => {
+    const game = load();
+    const layout = game.CarModels.LAYOUT.camper;
+    let car;
+    // The traffic asks for a camper with `style`, as for the coach
+    const camper = () => {
+        game.Car.prototype.style = 'camper';
+        try {
+            return drive(game, game.CarModels.PAINTS.camper[0], road());
+        } finally {
+            delete game.Car.prototype.style;
+        }
+    };
+
+    beforeAll(async () => {
+        await game.CarModels.preload();
+        car = camper();
+    });
+
+    test('is asked for by style, never by colour', () => {
+        expect(car.modelled).toBe(true);
+        expect(car.kind).toBe('camper');
+        expect(game.CarModels.kind({ color: 0xecece8 })).toBe('hatchback');
+        expect(game.CarModels.kind({ color: VAN, style: 'camper' })).toBe('camper');
+    });
+
+    test('stands on four wheels on its own axles, its tyres on the road', () => {
+        car.carGroup.position.set(0, 0, 0);
+        car.carGroup.rotation.set(0, 0, 0);
+        car.carGroup.updateMatrixWorld(true);
+        expect(car.wheels).toHaveLength(4);
+        expect(car.wheelRadius).toBe(layout.tyre);
+        const hubs = car.wheels.map(w => w.position.toArray());
+        layout.axles.forEach(z => [1, -1].forEach(side => {
+            expect(hubs).toContainEqual([expect.closeTo(side * layout.track, 5), expect.closeTo(layout.tyre - game.CarModels.HUB, 5), expect.closeTo(z, 5)]);
+        }));
+        const tyre = new game.THREE.Box3().setFromObject(car.wheels[0]);
+        expect(tyre.getSize(new game.THREE.Vector3()).y / 2).toBeCloseTo(layout.tyre, 2);
+        expect(tyre.min.y).toBeCloseTo(-game.CarModels.HUB, 2);
+    });
+
+    test('is the size its layout gives, within its triangle budget, near and far', () => {
+        const lod = car.carGroup.getObjectByName('carLevels');
+        expect(lod.levels.map(l => l.distance)).toEqual([0, layout.farM]);
+        for (const level of lod.levels) {
+            const box = new game.THREE.Box3().setFromObject(level.object);
+            const size = box.getSize(new game.THREE.Vector3());
+            expect(size.z).toBeGreaterThan(layout.length - 0.1);
+            expect(size.z).toBeLessThan(layout.length + 0.25);
+            // (the mirrors on their arms stand out past the body)
+            expect(size.x).toBeGreaterThan(layout.width - 0.05);
+            expect(size.x).toBeLessThan(layout.width + 0.5);
+            expect(size.y).toBeGreaterThan(layout.height - 0.1);
+            expect(size.y).toBeLessThan(layout.height + 0.1);
+            expect(box.min.y).toBeCloseTo(-game.CarModels.HUB, 2);
+        }
+        expect(triangles(lod.levels[0].object)).toBeLessThanOrEqual(CAMPER_BUDGET.drawn);
+        expect(triangles(lod.levels[1].object)).toBeLessThanOrEqual(CAMPER_BUDGET.far);
+        let painted = 0;
+        lod.levels[1].object.traverse(o => { if (o.isMesh && o.material === car.body.material) painted++; });
+        expect(painted).toBe(1);
+    });
+
+    test('wears its gloss white finish on the paint the collision flash writes to', () => {
+        expect(car.body.material.roughness).toBe(layout.paint.roughness);
+        expect(car.body.material.metalness).toBe(layout.paint.metalness);
+    });
+
+    test('has see-through cab glass and tinted body windows, with an inside behind them', () => {
+        const near = car.carGroup.getObjectByName('carLevels').levels[0].object;
+        const glass = {}, names = new Set();
+        near.traverse(o => {
+            if (!o.isMesh) return;
+            names.add(o.material.name);
+            if (o.material.transparent) (glass[o.material.name] = glass[o.material.name] || []).push(o);
+        });
+        expect(Object.keys(glass).sort()).toEqual(['glass', 'glass_tint']);
+        Object.values(glass).flat().forEach(o => {
+            expect(o.material.depthWrite).toBe(false);
+            expect(o.material.side).toBe(game.THREE.FrontSide);
+            expect(o.castShadow).toBe(false);
+        });
+        expect(glass.glass[0].material.opacity).toBeLessThan(glass.glass_tint[0].material.opacity);
+        // the cab's seats, the dashboard, the furniture, the graphic and the roof's solar panel
+        ['seat', 'dash_top', 'interior', 'graphic', 'solar'].forEach(name => expect(names.has(name)).toBe(true));
+        // no finish that could carry a maker's mark
+        [...names].forEach(name => expect(name).not.toMatch(/logo|badge|text|brand|maker/));
+        // the far level's glass is opaque
+        car.carGroup.getObjectByName('carLevels').levels[1].object.traverse(o => { if (o.isMesh) expect(o.material.transparent).toBe(false); });
+    });
+
+    test('blinks and brakes on its own lamps, left at +x', () => {
+        const at = name => car[name].getWorldPosition(new game.THREE.Vector3());
+        expect(at('leftFrontIndicator').x).toBeGreaterThan(0.6);
+        expect(at('rightRearIndicator').x).toBeLessThan(-0.6);
+        expect(at('leftFrontIndicator').z).toBeGreaterThan(2.8);
+        expect(at('rightRearIndicator').z).toBeLessThan(-3.2);
+        car.previousSpeed = car.currentSpeed + 2;
+        car.update(1 / 60);
+        expect(car.leftRearIndicator.material.emissiveIntensity).toBe(1);
     });
 });

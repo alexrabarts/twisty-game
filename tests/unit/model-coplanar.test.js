@@ -26,6 +26,8 @@ const DRAW = [
     [/^bikes\//, 300],
     // The coach's detailed file within CarModels.LAYOUT.coach.farM, its far file beyond
     [/^cars\/coach\.glb/, 90],
+    // and the camper's within CarModels.LAYOUT.camper.farM
+    [/^cars\/camper\.glb/, 80],
     [/^cars\//, 300],
     [/^hill\//, 100],
     [/^roadworks[:/]/, 230],

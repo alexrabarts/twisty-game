@@ -59,6 +59,17 @@ Rules for a change to a bike:
 - Keep each bike file at or under 1.2 MB and each level within its triangle budget (a procedural kind's one level within 40,000), the seated rider (each part in its heaviest cut, every optional part) under 7000 triangles, and the rider file under 624 KB (it holds every cut of every outfit and is fetched once; it is within 12 KB of that, so a new cut needs room made first: a bevel on a small part costs most for what it shows; an outfit as worn is about 5000). The light rider's file is at most 176 KB (164 KB now), so the two together are at most 800 KB. The menu fetches no bike until the rider select shows one, then only that bike and the rider. The scripts and the test fail above these.
 - Set `TWISTY_PREVIEW=<directory>` to render the finished model from three sides after the export.
 
+### The camper
+
+`car_camper.py` builds the cab with `Body` (open at its back, so the cab opens into the body) and the body with a shell of its own over eleven points a side: a box with rounded edges, its low-profile cap over the cab roof, and a front wall that runs from the body's outline in to the cab's. Each window is cells of that shell, so the glass never lies over paint.
+
+- **Nodes.** The car contract, with its own wheel: a 0.355 m tyre 0.905 m out on the front axle, at z 2.55. `CarModels.LAYOUT.camper` holds the size, the axles (2.55, -1.485) and its paint (gloss white, not metallic). The entrance door, its step and the awning case are on the right (-x), the driver on the left (+x).
+- **Glass.** `glass` (the cab, alpha 0.62) and `glass_tint` (the body's windows, 0.88) are blended and one sided, as the coach's. Behind them: two cab seats, the dashboard and the wheel, a table and a bench, the lockers, the kitchen block and the bed over the rear garage. The shell is drawn from both sides, so its inside is the walls.
+- **Finish.** No maps. Over the baked occlusion, the paint's vertex colours take a fall of shade from the roof to the sill, a road film along the sill, and a step darker on the back wall and the roof (`CamperKit.SHADE`): plain white in the game's sun otherwise clips to one flat white. The side graphic is two greys (`graphic`, `graphic_dark`) laid 7 mm off the side.
+- **Far level.** `camper_far.glb` is one node `far` (about 1,200 triangles): the same shells on fewer stations, opaque windows (`glass_far`), four plain wheels. `CarModels` draws it past `LAYOUT.camper.farM` (80 m); `tests/unit/model-coplanar.test.js` judges the detailed file at 80 m.
+- **Budgets.** 9,000 triangles as drawn and 240 KB near (the script fails above 7,700 in the file), 1,250 and 44 KB far.
+- `TWISTY_CAMPER_DIR=<dir>` writes both files there, for a variant. `node tools/terrain-check.mjs world-look --world tremola --gpu --script tools/camper-look.js --out <dir>` takes the pictures in a ride: the far and near chase with one ahead, one coming the other way and one past `farM`, and close views round it.
+
 ### The coach
 
 The coach is too long for `Body`, so `car_coach.py` skins its own shell (`Shell`) over one parameter pair: `r` the point up a cross-section (`ring_full`: underside, skirt, the stripe's rows, the belt, the window top, the roof's edge) and `q` along the coach, where past the straight body (`ZF`, `ZR`) `q` runs round the rounded end in plan to the middle of its face. The ends lean back by the lines `FRONT` and `REAR` in side view. `Shell.patch` lays thin parts on it as `Body.patch` does.
@@ -128,7 +139,7 @@ The `model-build` skill (`.claude/skills/model-build`) improves a model in round
 ## Traffic cars
 
 ```sh
-for script in car_hatchback car_van car_coach car_sports; do
+for script in car_hatchback car_van car_coach car_sports car_camper; do
   blender --background --factory-startup --python tools/blender/$script.py
 done
 ```
@@ -139,6 +150,7 @@ done
 | `car_van.py` | `cars/van.glb` | A compact panel van, 4.34 m long and 1.87 m high, with glass at the cab only. 4756 triangles as drawn. |
 | `car_coach.py` | `cars/coach.glb`, `cars/coach_far.glb` | A touring coach, 12.4 m long, 2.55 m wide and 3.73 m high (3.91 m over the roof's air-conditioning housing), on a front, a drive and a tag axle. See "The coach" below. |
 | `car_sports.py` | `cars/sports.glb` | A two-door sports coupe of no real maker, 4.37 m long, 1.91 m wide and 1.25 m high: a long bonnet, a fastback cabin, an intake ahead of each rear wheel, slim lamps, a diffuser and two exhausts. Large alloys (0.245 m rims) with the discs in the wheel and red callipers on the body. See-through tinted glass over a cabin (two bucket seats, the dashboard, the wheel, door cards, a headliner). A far level in the file (`body_far`, `wheel_far`). 4968 triangles as drawn near, 1420 far; 136 KB. |
+| `car_camper.py` | `cars/camper.glb`, `cars/camper_far.glb` | A semi-integrated motorhome on a van's cab, 7.0 m long, 2.3 m wide and 2.9 m high. See "The camper" below. |
 
 `car_kit.py` adds the car body to the bikes' kit. A body is one closed shell over cross-sections. Four lines of `(z, value)` knots define them: the silhouette (`TOP`), the line under the windows (`BELT`), the lower edge (`LO`) and the half-width in plan (`WIDTH`). The wheel arches are cut into the lower edge. A cross-section has eleven points up one side, and a place on the body is `(z, s)` with `s` the point's number. `Body.patch` lays a thin patch on the shell between two such places: the lamps, the shut lines and the grille are patches. A patch is hidden while the occlusion of the panel under it is baked.
 
