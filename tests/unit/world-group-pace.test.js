@@ -82,7 +82,9 @@ describe('the group\'s pace', () => {
         // same red light
         expect(b.stopped).toBeLessThan(0.33);
         expect(b.group).toBeGreaterThan(14);
-        expect(b.moving).toBeGreaterThan(19.5);
+        // (19.3, not 19.5: the riders are real bikes, and the crew's engines pull 5.5 m/s^2 net at 25 m/s, place 5's
+        // 4.2, where the old plan gathered 7.35 at any speed; the owner's ruling, 2026-12-02)
+        expect(b.moving).toBeGreaterThan(19.3);
         expect(a.moving).toBeGreaterThan(20.5);
     }, 900000);
 
