@@ -2044,7 +2044,7 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - Each ghost has a marker on the top progress bar at its place at the race clock (its pose projected on the route), on phones too. The split popup shows `LR +1.42` and `PB -0.38` from the ghosts' gate times, green ahead and red behind; the finish card the gaps at the line.
 - `getGhost({legId, record: true})` gives the leg record (functions/lib/ghosts.js, tested). It needs a functions deploy; until then the game reads the board's ghost list and fetches its first by its entry.
 - Proofs: `tests/unit/ghost-lineup.test.js`, `hud.test.js` (markers), `world-pickup.test.js` (two ghosts), `functions` tests, and the `world-hud` probe now checks the markers and the split at three sizes.
-
+- A critic panel on the HUD pictures (two critics, then a verifier) found the first markers too small: 8 px dots that merged with the rider's white dot, and a pale PB blue. They are now pins taller than the checkpoint ticks, the PB a strong blue, the tags pushed apart by order, and the split's tags in the marker colours. Left as found: the phone's clock panel is narrow (about 100 px of bar) because the minimap and the gauge share its row.
 
 ## A touring coach for the traffic (2026-12-02)
 

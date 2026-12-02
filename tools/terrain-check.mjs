@@ -2352,7 +2352,7 @@ const WORLD = {
                 pipsShown: shown(document.getElementById('hudGates')), bars: document.querySelectorAll('.hud-progress-bar').length,
                 stageText: document.getElementById('hudStageText').textContent, stages: env.route.stages.length, stageIndex: run.stageIndex,
                 gear: document.getElementById('hudGear').textContent, revLight: document.getElementById('hudRevs').dataset.light || '',
-                split: document.querySelector('#splitPopup .split-deltas').textContent.replace(/\s+/g, ' ').trim(),
+                split: [...document.querySelectorAll('#splitPopup .split-deltas span')].map(el => el.textContent.replace(/\s+/g, '')).join(' '),
                 splitTones: [...document.querySelectorAll('#splitPopup .split-deltas span')].map(el => el.className)
             };
             // The ghosts' markers: on the bar, the leg record's ahead of the rider's and the own best's behind, inside the
@@ -2363,7 +2363,11 @@ const WORLD = {
             out.ghostMarks = [...document.querySelectorAll('.hud-progress-ghost')].map((el) => {
                 const r = el.getBoundingClientRect();
                 const x = (r.left + r.right) / 2;
-                return { role: el.dataset.role, shown: shown(el), x: Math.round(x), riderX: Math.round((atBox.left + atBox.right) / 2), onBar: x >= barBox.left - 1 && x <= barBox.right + 1, inTimer: r.left >= timerBox.left - 0.5 && r.right <= timerBox.right + 0.5 && r.top >= timerBox.top - 0.5 && r.bottom <= timerBox.bottom + 0.5 };
+                // (its tag, under the pin and 11 px high, must keep off the line under the bar)
+                const side = el.dataset.side, tag = { left: side === 'right' ? x - 2 : side === 'left' ? x - 18 : x - 10, right: side === 'right' ? x + 18 : side === 'left' ? x + 2 : x + 10, top: r.top + 17, bottom: r.top + 28 };
+                const under = ['#hudProgressKm', '#hudStageText', '#score', '#comboDisplay', '.hud-progress ~ *'].flatMap(q => [...document.querySelectorAll(q)]).filter(shown);
+                const clash = under.filter((u) => { const b = u.getBoundingClientRect(); return b.left < tag.right && tag.left < b.right && b.top < tag.bottom - 0.5 && tag.top < b.bottom - 0.5; }).map(u => u.id || u.className);
+                return { role: el.dataset.role, clash, shown: shown(el), x: Math.round(x), riderX: Math.round((atBox.left + atBox.right) / 2), onBar: x >= barBox.left - 1 && x <= barBox.right + 1, inTimer: r.left >= timerBox.left - 0.5 && r.right <= timerBox.right + 0.5 && r.top >= timerBox.top - 0.5 && r.bottom <= timerBox.bottom + 0.5 };
             });
             if (shoot) await shoot();
             game.dropGhosts();
@@ -7581,7 +7585,7 @@ function worldChecks(report) {
             if (h.off.length) failures.push(`world-hud ${view}: off the screen: ${h.off.join(', ')}`);
             // The ghosts' markers and gaps (js/world/ghost.js): the leg record ahead of the rider, the own best behind
             const [lr, pb] = h.ghostMarks || [];
-            const marked = lr && pb && lr.role === 'lr' && pb.role === 'pb' && lr.shown && pb.shown && lr.onBar && pb.onBar && lr.inTimer && pb.inTimer && lr.x > lr.riderX && pb.x < pb.riderX;
+            const marked = lr && pb && lr.role === 'lr' && pb.role === 'pb' && lr.shown && pb.shown && lr.onBar && pb.onBar && lr.inTimer && pb.inTimer && lr.x > lr.riderX && pb.x < pb.riderX && !lr.clash.length && !pb.clash.length;
             if (!marked) failures.push(`world-hud ${view}: the ghosts' markers are not where they ride: ${JSON.stringify(h.ghostMarks)}`);
             if (h.split !== 'LR+1.42 PB-0.38' || h.splitTones.join(' ') !== 'delta-behind delta-ahead') failures.push(`world-hud ${view}: the split's gaps read ${JSON.stringify(h.split)} ${JSON.stringify(h.splitTones)}`);
         }

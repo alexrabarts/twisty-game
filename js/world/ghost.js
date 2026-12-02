@@ -217,12 +217,12 @@ class GhostRider {
     // How see-through the ghost is, and its tint
     static get LOOK() { return Object.freeze({ opacity: 0.38, tint: 0x9fd4ff, tintShare: 0.45, text: '#d8eeff' }); }
 
-    // Each role's look (GhostLineup): the leg record gold, the own best fainter in the old blue, a picked ghost blue.
+    // Each role's look (GhostLineup): the leg record gold, the own best fainter in a strong blue, a picked ghost the old light blue.
     // The progress bar's markers (css/ui.css, .hud-progress-ghost) are in the same colours
     static get LOOKS() {
         return Object.freeze({
             lr: Object.freeze({ opacity: 0.4, tint: 0xffd34d, tintShare: 0.5, text: '#ffe7a0' }),
-            pb: Object.freeze({ opacity: 0.24, tint: 0x9fd4ff, tintShare: 0.45, text: '#d8eeff' }),
+            pb: Object.freeze({ opacity: 0.24, tint: 0x4d9dff, tintShare: 0.5, text: '#a9cbff' }),
             ghost: GhostRider.LOOK
         });
     }

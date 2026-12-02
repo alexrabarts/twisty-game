@@ -4580,7 +4580,7 @@ class Game {
         const split = RaceTiming.split(index, elapsed, null, null);
         const delta = (ms, label) => `<span class="delta-${RaceTiming.deltaClass(ms)}">${RaceTiming.formatDelta(ms)}<small>${label}</small></span>`;
         const ghostGaps = this.ghosts && this.ghosts.length && typeof GhostLineup !== 'undefined' ? GhostLineup.gaps(this.ghosts, index, elapsed) : [];
-        const deltas = ghostGaps.map(g => `<span class="delta-${RaceTiming.deltaClass(g.ms)}"><small class="tag">${g.tag}</small>${RaceTiming.formatDelta(g.ms)}</span>`);
+        const deltas = ghostGaps.map(g => `<span class="delta-${RaceTiming.deltaClass(g.ms)}"><small class="tag tag-${g.role}">${g.tag}</small>${RaceTiming.formatDelta(g.ms)}</span>`);
         if (!deltas.length && split.pbDelta !== null) deltas.push(delta(split.pbDelta, 'PB'));
         if (!deltas.length && split.recordDelta !== null) deltas.push(delta(split.recordDelta, 'REC'));
         if (deltas.length === 0) deltas.push('<span class="delta-none">FIRST SPLIT<small>SET A BEST</small></span>');

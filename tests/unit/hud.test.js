@@ -296,6 +296,13 @@ describe('Hud', () => {
         expect(setProperty).toHaveBeenCalledTimes(1);
         expect(marks()).toEqual([lr, pb]);
         expect(pb.hidden).toBe(false);
+        // The tags stand apart: the one behind to the left of its pin, the one ahead to the right; one alone is centred
+        expect([lr.dataset.side, pb.dataset.side]).toEqual(['right', 'left']);
+        hud.setGhostMarks([{ role: 'lr', share: 0.2 }, { role: 'pb', share: 0.31 }]);
+        expect([lr.dataset.side, pb.dataset.side]).toEqual(['left', 'right']);
+        hud.setGhostMarks([{ role: 'lr', share: 0.2 }, { role: 'pb', share: null }]);
+        expect(lr.dataset.side).toBeUndefined();
+        expect(HudRules.tagSides([50, 50])).toEqual(['left', 'right']);
         // A new lineup makes its own markers; none leaves none
         hud.setGhostMarks([{ role: 'pb', share: 0.2 }]);
         expect(marks().map(m => m.dataset.role)).toEqual(['pb']);

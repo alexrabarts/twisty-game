@@ -105,6 +105,20 @@ const HudRules = {
         return Number.isFinite(s) && to > from ? HudRules.stageShare(s, from, to) : null;
     },
 
+    // The side of each ghost marker's tag, of their places (percent, null when hidden): '' (centred) unless two are
+    // shown, then 'left' for the one behind and 'right' for the one ahead (the first on a tie)
+    tagSides(places) {
+        const shown = places.map((at, i) => [at, i]).filter(([at]) => at !== null);
+        const sides = places.map(() => '');
+        if (shown.length !== 2) return sides;
+        const [a, b] = shown;
+        const behind = b[0] < a[0] ? b : a;
+        const ahead = behind === a ? b : a;
+        sides[behind[1]] = 'left';
+        sides[ahead[1]] = 'right';
+        return sides;
+    },
+
     // The gear's text in its slot (js/sound.js Gearbox): the number, "N" with the engine off (a crash, the finish),
     // "D" for a twist-and-go, nothing without a gearbox
     gearText(box) {
@@ -340,6 +354,13 @@ class Hud {
             this.ghostShown[i] = at;
             el.hidden = at === null;
             if (at !== null) el.style.setProperty('--at', `${at}%`);
+        });
+        // The tags stand apart: with two shown, the one behind takes its tag to the left of its pin, the one ahead to
+        // the right (HudRules.tagSides)
+        const sides = HudRules.tagSides(this.ghostShown);
+        this.ghostEls.forEach((el, i) => {
+            if (sides[i]) el.dataset.side = sides[i];
+            else delete el.dataset.side;
         });
     }
 

@@ -356,9 +356,15 @@ canvas {
 .delta-even { color: var(--c-text); }
 .delta-none { color: var(--c-text-faint); }
 
-/* A ghost's gap at a gate: its tag before the time ("LR +1.42") */
+/* A ghost's gap at a gate: its tag before the time ("LR +1.42"), in the colour of its marker on the bar */
 .split-deltas small.tag {
     margin: 0 4px 0 0;
+    font-size: 12px;
+    color: #4d9dff;
+}
+
+.split-deltas small.tag-lr {
+    color: var(--c-gold);
 }
 
 /* Short gameplay call-outs: stacked in the column, newest last */
@@ -471,23 +477,29 @@ canvas {
     background: var(--c-go);
 }
 
-/* A ghost's place on the bar (js/hud.js setGhostMarks, --at): the leg record gold, the own best and a picked ghost
-   in the ghosts' blue, each tagged under the bar. Under the rider's marker, which reads first */
+/* A ghost's place on the bar (js/hud.js setGhostMarks, --at): a pin taller than the checkpoint ticks, in its role's
+   colour (the leg record gold, the own best and a picked ghost a strong blue), so it shows past the rider's dot drawn
+   over it. Its tag is under the bar, on the side away from the other ghost (data-side) */
 .hud-progress-ghost {
-    --ghost: #9fd4ff;
+    --ghost: #4d9dff;
     position: absolute;
     left: var(--at);
     top: 50%;
-    width: 8px;
-    height: 8px;
-    margin: -4px 0 0 -4px;
-    border-radius: 50%;
+    width: 4px;
+    height: 18px;
+    margin: -9px 0 0 -2px;
+    border-radius: 2px;
     background: var(--ghost);
-    box-shadow: 0 0 0 2px rgba(10, 14, 22, 0.8);
+    box-shadow: 0 0 0 1.5px rgba(10, 14, 22, 0.9);
 }
 
 .hud-progress-ghost[hidden] {
     display: none;
+}
+
+/* (the tags under the bar get their own room: the line under the progress element moves down while a ghost rides) */
+.hud-progress:has(.hud-progress-ghost:not([hidden])) {
+    margin-bottom: 19px;
 }
 
 .hud-progress-ghost[data-role="lr"] {
@@ -496,14 +508,25 @@ canvas {
 
 .hud-progress-ghost::after {
     position: absolute;
-    top: 9px;
+    top: 17px;
     left: 50%;
     transform: translateX(-50%);
-    font: 700 9px / 1 var(--font-ui);
-    letter-spacing: 0.06em;
+    font: 800 11px / 1 var(--font-ui);
+    letter-spacing: 0.04em;
     color: var(--ghost);
-    text-shadow: 0 0 3px rgba(10, 14, 22, 0.9);
+    text-shadow: 0 0 3px rgba(10, 14, 22, 0.95);
     white-space: nowrap;
+}
+
+.hud-progress-ghost[data-side="left"]::after {
+    left: auto;
+    right: -1px;
+    transform: none;
+}
+
+.hud-progress-ghost[data-side="right"]::after {
+    left: -1px;
+    transform: none;
 }
 
 .hud-progress-ghost[data-role="lr"]::after {
