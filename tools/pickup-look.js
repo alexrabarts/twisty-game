@@ -3,9 +3,23 @@
 // `window.pickupLook.at` (900 m), crashed in a lowside at 10 m/s, and the game plays the fall, the dip to black, the
 // put-down and the pick-up by its own steps. Pictures: from beside the bike on its low side at each part of the
 // pick-up, from the near chase camera at three moments, and the ghost of the same ride (GhostRider from the trace
-// recorded here) at three moments with the player's bike hidden. `window.pickupLook` may set {at, speed, moments}.
+// recorded here) at three moments with the player's bike hidden. `window.pickupLook` may set {at, speed, moments,
+// chase, bike (a BIKE_MODELS id: the player's bike is made again on it), ghost (false: no ghost pictures)}.
 const opts = window.pickupLook || {};
-const env = game.environment, v = game.vehicle;
+const env = game.environment;
+if (opts.bike && game.vehicle.model !== opts.bike) {
+    await BikeModels.preload([opts.bike]);
+    const old = game.vehicle;
+    // (the rider as one who owns the bike: a bike the rider does not own is not ridden)
+    const made = new Vehicle(game.scene, null, { ...game.selectedCharacter, bikes: [opts.bike, ...(game.selectedCharacter.bikes || [])] }, opts.bike, {});
+    made.environment = env;
+    if (game.weatherSystem) made.setWeatherSystem(game.weatherSystem);
+    made.position.copy(old.position);
+    made.yawAngle = old.yawAngle;
+    game.scene.remove(old.group);
+    game.vehicle = made;
+}
+const v = game.vehicle;
 const pictures = {}, said = { shots: [] };
 const K = Vehicle.PICKUP;
 const grab = name => { pictures[name] = game.graphics.renderer.domElement.toDataURL('image/png'); };
@@ -57,9 +71,19 @@ const side = (cam, lay) => {
     cam.lookAt(mx, my, mz);
     cam.updateMatrixWorld(true);
 };
+// From behind and a little to the low side, up, closer: the leg-over, the leg against the seat and the tail
+const rear = (cam, lay) => {
+    const low = lay > 0 ? -1 : 1, h = v.yawAngle, s = Math.sin(h), c = Math.cos(h);
+    const lx = c * low, lz = -s * low;
+    const mx = v.position.x - s * 0.3, mz = v.position.z - c * 0.3, my = v.position.y + 0.9;
+    cam.position.set(mx + lx * 1.3 - s * 2.6, my + 0.9, mz + lz * 1.3 - c * 2.6);
+    cam.lookAt(mx, my, mz);
+    cam.updateMatrixWorld(true);
+};
 const lay = v.pickup ? v.pickup.lay : 1;
-const moments = opts.moments || [0.45, 1.1, 1.7, 2.2, 2.6, 3.0, 3.4, 3.7, 3.85, 4.0, 4.2, 4.3, 4.5];
-const chase = [0.6, 2.4, 2.9, 3.4, 4.2];
+// (the leg-over: Vehicle.MOUNT.knots)
+const moments = opts.moments || [0.45, 1.1, 1.7, 2.2, 2.6, 3.0, 3.4, 3.6, 3.8, 3.95, 4.05, 4.15, 4.25, 4.35, 4.45, 4.55];
+const chase = opts.chase || [0.6, 2.4, 2.9, 3.6, 3.95, 4.15, 4.35];
 let t = 0;
 const marks = [...new Set([...moments, ...chase])].sort((a, b) => a - b);
 for (const mark of marks) {
@@ -79,6 +103,11 @@ for (const mark of marks) {
         side(game.camera, lay);
         game.graphics.render(game.scene, game.camera);
         grab(`pickup-side-${name}`);
+        if (mark >= K.raise) {
+            rear(game.camera, lay);
+            game.graphics.render(game.scene, game.camera);
+            grab(`pickup-rear-${name}`);
+        }
     }
     said.shots.push({ ms: Math.round(ms - putMs), t: Math.round(t * 100) / 100, roll: Math.round(v.group.rotation.z * 100) / 100, speed: v.speed, rider: [rider.x - v.position.x, rider.y - v.position.y, rider.z - v.position.z].map(n => Math.round(n * 100) / 100) });
 }
@@ -91,6 +120,7 @@ said.traceRestarts = GhostTrace.restarts(trace).map(r => ({ ms: r.ms, roll: Math
 
 // The ghost of the same ride, at the same moments, with the player's bike out of the picture
 // (no label: it would stand over the rider in a picture this close)
+if (opts.ghost === false) return { said, pictures };
 const ghost = new GhostRider(game.scene, trace);
 for (let k = 0; k < 60 && !ghost.dressed; k++) await new Promise(r => setTimeout(r, 100));
 said.ghostDressed = !!ghost.dressed;
