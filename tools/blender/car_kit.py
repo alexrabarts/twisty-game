@@ -70,8 +70,10 @@ class CarKit(Kit):
             self.box((0.02, gap, gap * 0.8), (cx + half * 0.56, cy + math.cos(a) * r, cz + math.sin(a) * r), "vent", rot=(a, 0, 0), bevel=0)
         self.cylinder(rim * 0.2, 0.02, (cx + half * 0.52, cy, cz), "chrome", axis="x", seg=8)
 
-    # `unit` stores the positions as whole multiples of it (pack_colours)
-    def finish(self, path, budget=None, alone=(), unit=None):
+    # `unit` stores the positions as whole multiples of it (pack_colours).
+    # `far` names the nodes of a far level: a level never shades the other,
+    # as the game draws one or the other
+    def finish(self, path, budget=None, alone=(), far=(), unit=None):
         solid, laid = {}, {}
         for name, parts in self.nodes.items():
             pivot = Vector(B(self.pivots[name]))
@@ -85,7 +87,7 @@ class CarKit(Kit):
                 obj.data.transform(Matrix.Translation(-pivot))
                 obj.location = pivot
                 store[name] = obj
-        self.occlude_car(solid, laid, alone)
+        self.occlude_car(solid, laid, alone, far)
         joined = {}
         for name in self.nodes:
             group = [store[name] for store in (solid, laid) if name in store]
@@ -108,7 +110,7 @@ class CarKit(Kit):
 
     # The kit's occlusion bake, with every laid patch out of the way of the
     # others. Nodes named in `alone` turn in the game: nothing may shade them.
-    def occlude_car(self, solid, laid, alone):
+    def occlude_car(self, solid, laid, alone, far=()):
         world = bpy.data.worlds.new("bake")
         world.light_settings.distance = 0.3
         self.scene.world = world
@@ -118,8 +120,8 @@ class CarKit(Kit):
             attribute = obj.data.color_attributes.new("ao", "FLOAT_COLOR", "POINT")
             obj.data.color_attributes.active_color = attribute
             obj.data.color_attributes.render_color_index = 0
-            for _, other, patch in everything:
-                other.hide_render = other is not obj and (patch or name in alone)
+            for named, other, patch in everything:
+                other.hide_render = other is not obj and (patch or name in alone or (named in far) != (name in far))
             common.select_only([obj])
             bpy.ops.object.bake(type="AO")
             values = [0.0] * (len(obj.data.vertices) * 4)

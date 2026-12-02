@@ -294,6 +294,107 @@ describe.each([['hatchback', HATCH], ['van', VAN]])('swapping the model of a %s'
     });
 });
 
+// Counts the near level only where a part has a far one (THREE.LOD): that is what the game draws close by
+function nearTriangles(object) {
+    let count = 0;
+    const walk = o => {
+        if (o.isLOD) return walk(o.levels[0].object);
+        if (o.isMesh) count += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+        o.children.forEach(walk);
+    };
+    walk(object);
+    return count;
+}
+
+describe('the sports car', () => {
+    const game = load();
+    const RED = 0xb3121c;
+    let car, procedural;
+
+    beforeAll(async () => {
+        await game.CarModels.preload();
+        const plain = load({ models: false });
+        procedural = measure(plain, drive(plain, RED));
+        car = drive(game, RED, road());
+        car.style = 'sports';
+        expect(game.CarModels.dress(car)).toBe(true);
+    });
+
+    test('a car that names it gets it, and the colour alone never does', () => {
+        expect(car.kind).toBe('sports');
+        expect(car.modelled).toBe(true);
+        expect(game.CarModels.kind({ color: RED })).toBe('hatchback');
+        expect(game.CarModels.LAYOUT.sports).toMatchObject({ length: 4.37, width: 1.91, height: 1.25, tyre: 0.32, track: 0.76, axles: [1.35, -1.35] });
+        expect(game.CarModels.PAINTS.sports.length).toBeGreaterThan(3);
+    });
+
+    test('near and far it is within the triangle budget, and the far level is a real saving', () => {
+        expect(nearTriangles(car.carGroup)).toBeLessThanOrEqual(BUDGET.car);
+        let far = 0;
+        car.carGroup.traverse(o => {
+            if (o.isLOD) {
+                expect(o.levels.map(l => l.distance)).toEqual([0, game.CarModels.FAR_M]);
+                o.levels[1].object.traverse(m => { if (m.isMesh) far += m.geometry.index.count / 3; });
+            }
+        });
+        // Five LODs: the body and the four wheels
+        let lods = 0;
+        car.carGroup.traverse(o => { if (o.isLOD) lods++; });
+        expect(lods).toBe(5);
+        expect(far).toBeGreaterThan(0);
+        expect(far).toBeLessThan(nearTriangles(car.carGroup) / 2);
+    });
+
+    test('its wheels are on the hubs, its tyres the size Car spins, its length and height its own', () => {
+        const modelled = measure(game, car);
+        expect(modelled.hubs).toEqual(procedural.hubs);
+        expect(modelled.tyre).toBeCloseTo(0.32, 2);
+        expect(modelled.box.min.y).toBeCloseTo(-0.32, 2);
+        expect(modelled.box.max.z).toBeLessThan(REACH);
+        expect(-modelled.box.min.z).toBeLessThan(REACH);
+        expect(modelled.size.z).toBeGreaterThan(4.3);
+        expect(modelled.box.max.x).toBeLessThan(1.1);
+        expect(modelled.box.min.x).toBeCloseTo(-modelled.box.max.x, 2);
+        // Low: the roof at 1.25 m over the road, a quarter metre under the hatchback's
+        expect(modelled.box.max.y + 0.32).toBeCloseTo(1.25 + 0.025, 1);
+    });
+
+    test('its glass is see-through over a cabin, writes no depth and casts no shadow', () => {
+        const glass = [], cabin = new Set();
+        car.carGroup.traverse(o => {
+            if (!o.isMesh) return;
+            if (o.material.name === 'glass') glass.push(o);
+            cabin.add(o.material.name);
+        });
+        expect(glass.length).toBe(1);
+        const [pane] = glass;
+        expect(pane.material.transparent).toBe(true);
+        expect(pane.material.opacity).toBeGreaterThan(0.3);
+        expect(pane.material.opacity).toBeLessThan(0.8);
+        expect(pane.material.depthWrite).toBe(false);
+        expect(pane.material.side).toBe(game.THREE.FrontSide);
+        expect(pane.castShadow).toBe(false);
+        ['seat', 'dash', 'interior', 'caliper', 'disc', 'glass_far'].forEach(name => expect(cabin.has(name)).toBe(true));
+        // The hatchback's glass stays as it was, solid
+        const hatch = drive(game, HATCH);
+        hatch.carGroup.traverse(o => { if (o.isMesh && o.material.name === 'glass') expect(o.material.transparent).toBe(false); });
+    });
+
+    test('update spins its wheels and blinks its indicators as on any car', () => {
+        const local = lamp => car.carGroup.worldToLocal(lamp.getWorldPosition(new game.THREE.Vector3()));
+        expect(local(car.leftFrontIndicator).x).toBeGreaterThan(0.5);
+        expect(local(car.leftFrontIndicator).z).toBeGreaterThan(1.5);
+        expect(local(car.rightRearIndicator).z).toBeLessThan(-1.5);
+        car.update(1 / 60);
+        const spin = car.wheels[0].rotation.x;
+        expect(spin).not.toBe(0);
+        car.wheels.forEach(wheel => expect(wheel.rotation.x).toBe(spin));
+        car.previousSpeed = car.currentSpeed + 2;
+        car.update(1 / 60);
+        expect(car.leftRearIndicator.material.emissiveIntensity).toBe(1);
+    });
+});
+
 describe('when the files are already in', () => {
     const game = load();
 

@@ -7,7 +7,7 @@ Scripts that build the modelled scenery, the trees, the traffic cars, the bikes 
 From the repository root:
 
 ```sh
-for script in gorge_rocks gorge_portal rockface_detail village_houses village_props bridge_stone bike_sport bike_adventure bike_scooter bike_dirt bike_naked rider far car_hatchback car_van roadworks_digger tree_conifer tree_broadleaf tree_bush tree_shrub; do
+for script in gorge_rocks gorge_portal rockface_detail village_houses village_props bridge_stone bike_sport bike_adventure bike_scooter bike_dirt bike_naked rider far car_hatchback car_van car_sports roadworks_digger tree_conifer tree_broadleaf tree_bush tree_shrub; do
   blender --background --factory-startup --python tools/blender/$script.py
 done
 ```
@@ -118,7 +118,7 @@ The `model-build` skill (`.claude/skills/model-build`) improves a model in round
 ## Traffic cars
 
 ```sh
-for script in car_hatchback car_van car_coach; do
+for script in car_hatchback car_van car_coach car_sports; do
   blender --background --factory-startup --python tools/blender/$script.py
 done
 ```
@@ -128,6 +128,7 @@ done
 | `car_hatchback.py` | `cars/hatchback.glb` | A five-door hatchback, 4.3 m long and 1.5 m high. Its roof is the material `paint_roof`, for the game's two-tone cars. 4704 triangles as drawn. |
 | `car_van.py` | `cars/van.glb` | A compact panel van, 4.34 m long and 1.87 m high, with glass at the cab only. 4756 triangles as drawn. |
 | `car_coach.py` | `cars/coach.glb`, `cars/coach_far.glb` | A touring coach, 12.4 m long, 2.55 m wide and 3.73 m high (3.91 m over the roof's air-conditioning housing), on a front, a drive and a tag axle. See "The coach" below. |
+| `car_sports.py` | `cars/sports.glb` | A two-door sports coupe of no real maker, 4.37 m long, 1.91 m wide and 1.25 m high: a long bonnet, a fastback cabin, an intake ahead of each rear wheel, slim lamps, a diffuser and two exhausts. Large alloys (0.245 m rims) with the discs in the wheel and red callipers on the body. See-through tinted glass over a cabin (two bucket seats, the dashboard, the wheel, door cards, a headliner). A far level in the file (`body_far`, `wheel_far`). 4968 triangles as drawn near, 1420 far; 136 KB. |
 
 `car_kit.py` adds the car body to the bikes' kit. A body is one closed shell over cross-sections. Four lines of `(z, value)` knots define them: the silhouette (`TOP`), the line under the windows (`BELT`), the lower edge (`LO`) and the half-width in plan (`WIDTH`). The wheel arches are cut into the lower edge. A cross-section has eleven points up one side, and a place on the body is `(z, s)` with `s` the point's number. `Body.patch` lays a thin patch on the shell between two such places: the lamps, the shut lines and the grille are patches. A patch is hidden while the occlusion of the panel under it is baked.
 
@@ -140,6 +141,10 @@ Rules for a change to a car:
 - Keep each car at or under 5000 triangles as drawn (the file counts one wheel, the game draws four) and 150 KB. The scripts fail above 4500 triangles in the file.
 - A new body style needs an entry in `CARS` in `js/carmodels.js` and a rule in `kind()`. `kind()` must not call `Math.random`.
 - Set `TWISTY_PREVIEW=<directory>` to render the finished model from three sides after the export.
+- **See-through glass.** A car with a cabin marks its `glass` blended in the file (`alphaMode` `BLEND`, the alpha the share of light it stops) and one sided; the reader (`js/sceneassets.js`) makes it transparent with no depth written, and `js/carmodels.js` lets it cast no shadow. Each pane faces out of a convex greenhouse, so at most one pane covers a pixel and the panes need no order; the opaque cabin draws first. A cabin needs its own lining (door cards, a bulkhead, a headliner): the shell's inside faces are culled and would show the road through the car. The hatchback and the van keep solid glass. The sports car's glass is also more opaque at a grazing view (`seeThrough`).
+- **A far level in the file.** The nodes `body_far` and `wheel_far` (the group `lod1`; the rest is `lod0`, so model-coplanar judges each level alone) are drawn beyond `CarModels.FAR_M` (45 m) under a `THREE.LOD`; the lamps and indicators are shared by both. `CarKit.finish(far=...)` keeps the levels from shading each other in the bake. The far body is the same lines at fewer stations, with dark solid glass (`glass_far`) and no cabin.
+- The sports car is the kind `sports` (`car.style = 'sports'`, `CarModels.LAYOUT.sports`); `CarModels.PAINTS.sports` holds the paints that suit it. Its wheel sits 4 cm further out on Car's hub, for the wider track.
+- `node tools/model-look.mjs --model assets/cars/sports.glb --car sports --out <dir>` draws a traffic car as the game builds it; `node tools/terrain-check.mjs world-look --world tremola --gpu --script tools/sports-look.js --out <dir>` puts it on a road ahead of the chase cameras and round it.
 
 ### The coach
 

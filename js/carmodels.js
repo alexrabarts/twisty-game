@@ -15,6 +15,7 @@ const CarModels = (() => {
     hatchback: "assets/cars/hatchback.glb",
     van: "assets/cars/van.glb",
     coach: "assets/cars/coach.glb",
+    sports: "assets/cars/sports.glb",
   };
   // Each kind's size in metres: the body's length, width and height (to the top of the roof's housing), its tyres'
   // radius (the hubs' height over the road), the wheels' centre across and the z of each axle from the middle. A
@@ -27,7 +28,14 @@ const CarModels = (() => {
     coach: { length: 12.4, width: 2.55, height: 3.91, tyre: 0.52, track: 1.07, axles: [3.5, -2.2, -3.55], far: "assets/cars/coach_far.glb", farM: 90,
       // Its paint: a coach's broad white panels in Car's glossy metallic paint flared in the sun
       paint: { roughness: 0.42, metalness: 0.15 } },
+    // A two-door sports coupe on Car's own wheels (its tyres sit 4 cm further out on the hub); its far level is in
+    // its own file (`body_far`, `wheel_far`, past FAR_M)
+    sports: { length: 4.37, width: 1.91, height: 1.25, tyre: 0.32, track: 0.76, axles: [1.35, -1.35] },
   };
+  // Paints that suit the sports car; the traffic picks a car's colour
+  const PAINTS = { sports: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee] };
+  // A file with its own far level (`body_far`, `wheel_far`) draws it beyond this distance from the camera (m)
+  const FAR_M = 45;
   // The colours of Traffic.getRandomCarColor that are a van; the rest are
   // hatchbacks. The colour picks the body, so no random number is drawn for it.
   const VANS = new Set([0xf5f5f5, 0x606060, 0x1a3a6b, 0x1b4d1b]);
@@ -82,6 +90,20 @@ const CarModels = (() => {
   // A car whose `style` names a kind (the coach) is that kind; otherwise its colour picks a hatchback or a van
   const kind = (car) => (CARS[car.style] ? car.style : VANS.has(car.color) ? "van" : "hatchback");
 
+  // See-through glass is clearer square on and more opaque at a grazing view, as real glass
+  // reflects more there: the file's alpha square on, EDGE_ALPHA at the edge
+  const EDGE_ALPHA = 0.9;
+  function seeThrough(material) {
+    const face = material.opacity.toFixed(3);
+    material.envMapIntensity = 1.4;
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <output_fragment>", `float glassFacing = clamp( abs( dot( normalize( vViewPosition ), normal ) ), 0.0, 1.0 );
+diffuseColor.a = mix( ${EDGE_ALPHA.toFixed(3)}, ${face}, glassFacing );
+#include <output_fragment>`);
+    };
+    material.customProgramCacheKey = () => `car-glass-${face}`;
+  }
+
   // A node of a model as one object at the node's place
   function part(model, name, finish, parent) {
     const primitives = model.meshes.get(name);
@@ -97,6 +119,19 @@ const CarModels = (() => {
     object.position.copy(model.places.get(name));
     parent.add(object);
     return object;
+  }
+
+  // A node with its far level where the file has one, under a THREE.LOD that
+  // the renderer switches by the camera's distance; returns the near level
+  function levels(model, name, finish, parent) {
+    if (!model.meshes.has(`${name}_far`)) return part(model, name, finish, parent);
+    const lod = new THREE.LOD();
+    lod.name = name;
+    const near = part(model, name, finish, lod);
+    lod.addLevel(near, 0);
+    lod.addLevel(part(model, `${name}_far`, finish, lod), FAR_M);
+    parent.add(lod);
+    return near;
   }
 
   function swap(car, model, far) {
@@ -120,6 +155,7 @@ const CarModels = (() => {
         }
         // The baked occlusion rides in the vertex colours
         material.vertexColors = true;
+        if (material.transparent && style === "sports") seeThrough(material);
         own.set(source.name, material);
       }
       return own.get(source.name);
@@ -131,7 +167,7 @@ const CarModels = (() => {
     const fresh = new THREE.Group();
     fresh.name = "carModel";
     fresh.position.y = -HUB;
-    const shell = part(model, "body", finish, fresh);
+    const shell = levels(model, "body", finish, fresh);
     part(model, "headlights", finish, fresh);
     part(model, "taillights", finish, fresh);
     let body = null;
@@ -159,8 +195,9 @@ const CarModels = (() => {
       const hub = new THREE.Group();
       hub.position.copy(position);
       hub.rotation.copy(rotation);
-      const wheel = part(model, "wheel", finish, hub);
-      wheel.position.set(0, 0, 0);
+      const near = levels(model, "wheel", finish, hub);
+      const wheel = near.parent === hub ? near : near.parent;
+      for (const level of wheel.isLOD ? wheel.children : [wheel]) level.position.set(0, 0, 0);
       if (position.x < 0) wheel.rotation.y = Math.PI;
       return hub;
     });
@@ -228,7 +265,7 @@ const CarModels = (() => {
     });
   }
 
-  return { dress, preload, kind, CARS, LAYOUT, VANS, HUB };
+  return { dress, preload, kind, CARS, LAYOUT, VANS, PAINTS, FAR_M, HUB };
 })();
 
 // In the page the downloads start with the menu; a test loads what it needs
