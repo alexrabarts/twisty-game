@@ -269,6 +269,40 @@ describe('Hud', () => {
         expect(document.getElementById('hudGateCount').textContent).toBe('2/5');
     });
 
+    // The ghosts' markers (Game.ghostMarks): the leg record's and the own best's places on the bar, as the race clock
+    // puts them, each in its role; a ghost in another stage stands at the bar's end, one whose place is not known hides
+    test('a ghost\'s marker sits at its share of the stage, held at the ends, hidden when its place is not known', () => {
+        expect(HudRules.ghostShare(1500, 1000, 3000)).toBe(0.25);
+        expect(HudRules.ghostShare(500, 1000, 3000)).toBe(0);
+        expect(HudRules.ghostShare(4000, 1000, 3000)).toBe(1);
+        expect(HudRules.ghostShare(NaN, 1000, 3000)).toBeNull();
+        expect(HudRules.ghostShare(1500, 3000, 3000)).toBeNull();
+    });
+
+    test('the LR and PB markers move along the bar under the rider\'s, and write only what changed', () => {
+        document.getElementById('hudProgressBar').insertAdjacentHTML('beforeend', '<b class="hud-progress-at"></b>');
+        hud.showProgress([0.5]);
+        hud.setGhostMarks([{ role: 'lr', share: 0.4567 }, { role: 'pb', share: 0.3 }]);
+        const marks = () => Array.from(document.querySelectorAll('#hudProgressBar .hud-progress-ghost'));
+        expect(marks().map(m => [m.dataset.role, m.style.getPropertyValue('--at'), m.hidden])).toEqual([['lr', '45.7%', false], ['pb', '30%', false]]);
+        // (the rider's marker is drawn over them: it is the bar's last child)
+        expect(document.getElementById('hudProgressBar').lastElementChild.className).toBe('hud-progress-at');
+        const [lr, pb] = marks();
+        const setProperty = jest.spyOn(lr.style, 'setProperty');
+        hud.setGhostMarks([{ role: 'lr', share: 0.45672 }, { role: 'pb', share: null }]);
+        expect(setProperty).not.toHaveBeenCalled();
+        expect(pb.hidden).toBe(true);
+        hud.setGhostMarks([{ role: 'lr', share: 0.5 }, { role: 'pb', share: 0.31 }]);
+        expect(setProperty).toHaveBeenCalledTimes(1);
+        expect(marks()).toEqual([lr, pb]);
+        expect(pb.hidden).toBe(false);
+        // A new lineup makes its own markers; none leaves none
+        hud.setGhostMarks([{ role: 'pb', share: 0.2 }]);
+        expect(marks().map(m => m.dataset.role)).toEqual(['pb']);
+        hud.setGhostMarks([]);
+        expect(marks()).toHaveLength(0);
+    });
+
     test('the progress of a frame writes only what changed', () => {
         hud.showProgress([0.5]);
         hud.setProgress(0.25, 'km 0.5 / 6.0', 'Stage 2/3 · Mini 2  0:03.2');

@@ -240,6 +240,10 @@ const SEQUENCES = [
         { key: 'KeyG', top: 'ghostPicker' },
         { key: 'KeyB', top: 'finishBanner' },
         { key: 'KeyG', top: 'ghostPicker' },
+        { key: 'KeyL', top: 'finishBanner' },
+        { key: 'KeyG', top: 'ghostPicker' },
+        { key: 'KeyR', top: 'finishBanner' },
+        { key: 'KeyG', top: 'ghostPicker' },
         { key: 'KeyO', top: 'finishBanner' },
         { key: 'KeyG', top: 'ghostPicker' },
         { key: 'Escape', top: 'finishBanner' }

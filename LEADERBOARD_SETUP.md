@@ -325,7 +325,7 @@ A world run may send its trace (`trace`, base64 of `GhostTrace.pack`, at most 96
 
 The ghosts kept (`functions/lib/ghosts.js`): the board's 10 best runs, and the best run on each bike. A ghost that is neither any more is deleted (`ghosts/<id>/<entry>`, `ghostIndex/<id>/<entry>`, and the row's `ghost` flag). A board thus holds at most 10 + one per bike: with 10 boards, 19 bikes and a trace of about 6 bytes a sample (a 7-minute leg about 25 KB, a 10-minute one about 36 KB), at most 10 x 29 x 36 KB, about 10 MB. The hourly clean-up removes the ghosts of a board the server no longer has. Nothing about a player is kept with a ghost but the board row's own name (1 to 5 letters) and time.
 
-`getLeaderboard` adds each row's `bike`, and for a world board `ghosts`: [{entryId, playerName, totalTime, bike}]. `getGhost({legId, entryId})` or `getGhost({legId, bike})` gives one ghost's trace.
+`getLeaderboard` adds each row's `bike`, and for a world board `ghosts`: [{entryId, playerName, totalTime, bike}]. `getGhost({legId, entryId})`, `getGhost({legId, bike})` or `getGhost({legId, record: true})` (the leg record: the board's fastest ghost on any bike) gives one ghost's trace.
 
 After an import or `tools/world/tour.mjs` moves a stage's stations or makes a board, run `node tools/world/ghost-gates.mjs` (it writes `functions/world-gates.json`; `tests/unit/ghost-board.test.js` fails until then), and deploy.
 

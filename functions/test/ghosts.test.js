@@ -39,6 +39,8 @@ test('a world board states protocol 2 and its gate count', async () => {
     const reply = await handlers.startRun({ legId: BOARD, deviceFingerprint: 'fp' });
     assert.equal(reply.protocol, 2);
     assert.equal(reply.gates, 2);
+    // A board with no ghost yet has no leg record to give
+    await assert.rejects(handlers.getGhost({ legId: BOARD, record: true }), { code: 'not-found' });
 });
 
 test('a run with its trace keeps its ghost: listed with its bike, fetched by entry or by bike', async () => {
@@ -58,6 +60,10 @@ test('a run with its trace keeps its ghost: listed with its bike, fetched by ent
     assert.equal(byEntry.trace, byBike.trace);
     assert.equal(byEntry.trace.length > 100, true);
     await assert.rejects(handlers.getGhost({ legId: BOARD, bike: 'gs1250' }), { code: 'not-found' });
+    // The leg record: the fastest ghost on any bike
+    const record = await handlers.getGhost({ legId: BOARD, record: true });
+    assert.equal(record.entryId, result.entryId);
+    assert.equal(record.trace, byEntry.trace);
     await assert.rejects(handlers.getGhost({ legId: 'mountain-dawn-v3', entryId: result.entryId }), { code: 'invalid-argument' });
     await assert.rejects(handlers.getGhost({ legId: BOARD, entryId: '../x' }), { code: 'invalid-argument' });
 });
@@ -110,6 +116,8 @@ test('the 10 best and the best on each bike keep a ghost; a faster run on a bike
     assert.deepEqual(best.ghost, { state: 'stored' });
     ghosts = (await handlers.getLeaderboard({ legId: BOARD, limit: 20 })).ghosts;
     assert.deepEqual(ghosts.map(g => g.playerName), ['TOP', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8']);
+    // The leg record is the fastest ghost whatever its bike
+    assert.equal((await handlers.getGhost({ legId: BOARD, record: true })).entryId, best.entryId);
     // The store holds as many ghosts as the index says
     assert.equal(Object.keys(db.read(`ghosts/${BOARD}`)).length, 10);
 });

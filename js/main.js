@@ -740,11 +740,16 @@ class Game {
 
     // A ride starts (armWorldStart): the trace of a ride whose time may be kept is recorded (GhostTrace.Recorder), its
     // online session opens (not in debug mode, which never posts: TourSystem unlockAll), and the ghost chosen for the
-    // board (GhostPick: the player's own best unless another was picked) is read and ridden. .agent/system/ui.md, "Ghosts"
+    // board (GhostPick: the leg record and the own best unless others were picked) are read and ridden. .agent/system/ui.md, "Ghosts"
     beginGhostRide() {
         this.dropGhostRecord();
         const boardId = this.worldBoardId();
-        if (!boardId || typeof GhostTrace === 'undefined') return;
+        if (!boardId || typeof GhostTrace === 'undefined') {
+            // (free roam rides with no ghost: one still loading is let go)
+            this.ghostToken = (this.ghostToken || 0) + 1;
+            this.dropGhosts();
+            return;
+        }
         if (this.ghostTrusted()) {
             this.ghostRecorder = new GhostTrace.Recorder({ boardId, rider: this.selectedCharacter ? this.selectedCharacter.id : '', bike: this.ghostBike() });
             this.ghostRecorder.restartsSeen = this.restarts;
@@ -772,50 +777,80 @@ class Game {
         this.worldSession = null;
     }
 
-    // The ghost chosen for the board, read from this browser (the own best) or fetched from the board (getGhost)
+    // The ghosts chosen for the board (GhostPick, GhostLineup: by default the leg record and the own best on this
+    // bike), read from this browser (the own best) or fetched from the board (getGhost)
     async loadGhost(boardId) {
         const token = this.ghostToken = (this.ghostToken || 0) + 1;
-        if (this.ghost) this.ghost.dispose();
-        this.ghost = null;
-        if (typeof GhostRider === 'undefined' || typeof GhostPick === 'undefined') return;
+        this.dropGhosts();
+        if (typeof GhostRider === 'undefined' || typeof GhostPick === 'undefined' || typeof GhostLineup === 'undefined') return;
         const bike = this.ghostBike();
         const pick = GhostPick.get(boardId);
         const service = this.leaderboardService && this.leaderboardService.fetchGhost ? this.leaderboardService : null;
-        let trace = null, label = '';
-        // (the own best on this bike, kept in this browser)
+        // (the own best on this bike, kept in this browser. A Google account's best on the server is taken into it by
+        // BestSync, js/account.js, where it is faster: a ride that starts while that runs waits for it, a few seconds at most)
         const own = async () => {
+            const account = typeof window !== 'undefined' ? window.playerAccount : null;
+            await GhostLineup.settle(account && account.syncing, GhostLineup.SYNC_WAIT_MS);
             const best = await GhostStore.get(GhostStore.key(boardId, bike));
-            if (!best) return false;
-            trace = GhostTrace.unpack(best.bytes);
-            label = `YOUR BEST ${RaceTiming.formatTime(best.timeMs)}`;
-            return true;
+            return best ? { trace: GhostTrace.unpack(best.bytes), text: GhostTrace.toBase64(best.bytes) } : null;
         };
-        // (a ghost off the board: one row's, or the fastest on this bike; kept for the ride's restarts)
-        const board = async (which, name) => {
-            if (!service) return false;
-            const key = `${boardId} ${JSON.stringify(which)}`;
-            const cached = this.ghostFetched && this.ghostFetched.key === key ? this.ghostFetched.result : null;
-            const result = cached || await service.fetchGhost(boardId, which);
-            if (result.success) this.ghostFetched = { key, result };
+        // (a ghost off the board, kept for the ride's restarts: the board's own fetches are few)
+        if (!this.ghostFetched || this.ghostFetched.boardId !== boardId) this.ghostFetched = { boardId, results: new Map() };
+        const cache = this.ghostFetched.results;
+        const fetch = async (which) => {
+            const key = JSON.stringify(which);
+            if (cache.has(key)) return cache.get(key);
+            const result = await service.fetchGhost(boardId, which);
+            if (result.success) cache.set(key, result);
+            return result;
+        };
+        const board = async (which) => {
+            if (!service) return null;
+            let result = await fetch(which);
+            // (a server from before the leg record's request: the board's fastest ghost, by its entry)
+            if (!result.success && which.record && !/no ghost/i.test(result.error || '') && service.fetchLeaderboard) {
+                const list = await service.fetchLeaderboard(boardId, 1);
+                const first = list.success && list.ghosts && list.ghosts[0];
+                if (first) result = await fetch({ entryId: first.entryId });
+            }
             if (!result.success) {
                 console.warn(`Ghosts: no ghost on the board for ${JSON.stringify(which)} (${result.error})`);
-                return false;
+                return null;
             }
-            trace = GhostTrace.unpack(GhostTrace.fromBase64(result.trace));
-            label = `${String(result.playerName || name || '')} ${RaceTiming.formatTime(trace.timeMs)}`;
-            return true;
+            return { trace: GhostTrace.unpack(GhostTrace.fromBase64(result.trace)), text: result.trace, playerName: result.playerName };
         };
+        let lineup = [];
         try {
-            // The default: the board's fastest ghost on the player's bike, else the player's own best on it
-            if (pick === 'bike') {
-                if (!(await board({ bike }))) await own();
-            } else if (pick === 'own') await own();
-            else if (pick && typeof pick === 'object') await board({ entryId: pick.entryId }, pick.name);
+            lineup = await GhostLineup.resolve(pick, { bike, own, board });
         } catch (error) {
-            console.warn('Ghosts: the ghost could not be read', error);
+            console.warn('Ghosts: the ghosts could not be read', error);
         }
-        if (!trace || token !== this.ghostToken || trace.boardId !== boardId) return;
-        this.ghost = new GhostRider(this.scene, trace, { label });
+        if (token !== this.ghostToken) return;
+        this.ghosts = lineup
+            .filter(g => g.trace.boardId === boardId)
+            .map(g => new GhostRider(this.scene, g.trace, { label: g.label, role: g.role }));
+    }
+
+    // Every ghost off the road, and its marker off the progress bar
+    dropGhosts() {
+        for (const ghost of this.ghosts || []) ghost.dispose();
+        this.ghosts = [];
+        if (this.hud && this.hud.setGhostMarks) this.hud.setGhostMarks([]);
+    }
+
+    // The ghosts' markers on the progress bar: where each is on the ride at the race clock (its pose projected on the
+    // route, from its last place: a hint keeps it on its own road), as a share of the stage span
+    ghostMarks(span) {
+        const route = this.environment && this.environment.route;
+        if (!route || !this.ghosts || !this.ghosts.length) return [];
+        return this.ghosts.map((ghost) => {
+            let s = NaN;
+            if (ghost.at) {
+                ghost.near = route.project(ghost.at.x, ghost.at.z, ghost.near, ghost.near || {});
+                if (ghost.near.index >= 0) s = ghost.near.s;
+            }
+            return { role: ghost.role, s };
+        }).map(mark => ({ role: mark.role, share: HudRules.ghostShare(mark.s, span.from, span.to) }));
     }
 
     // The drawn bike's pose, as the trace keeps it (the group's place and its turn, order YXZ)
@@ -834,7 +869,7 @@ class Game {
             rec.restartsSeen = this.restarts;
             rec.step(this.raceElapsed(), this.ghostPose(), restarted, !!this.vehicle.crashed);
         }
-        if (this.ghost && this.vehicle) this.ghost.update(this.raceElapsed(), this.vehicle.position);
+        if (this.ghosts && this.vehicle) for (const ghost of this.ghosts) ghost.update(this.raceElapsed(), this.vehicle.position);
     }
 
     // The finish of a ride whose time may be kept: the trace ends on the line, becomes the player's best of the board
@@ -869,11 +904,13 @@ class Game {
         return trace;
     }
 
-    // The finish card's line of the gap to the ghost ridden with, at the line
+    // The finish card's line of the gaps to the ghosts ridden with, at the line: the leg record's first
     ghostFinishLine() {
-        const ghost = this.ghost;
-        if (!ghost || !Number.isFinite(this.finishTime) || typeof GhostRider === 'undefined') return '';
-        return `<div class="finish-board">${GhostRider.gapText(Math.round(this.finishTime) - ghost.trace.timeMs)} at the line</div>`;
+        if (!this.ghosts || !this.ghosts.length || !Number.isFinite(this.finishTime) || typeof GhostLineup === 'undefined') return '';
+        const gaps = GhostLineup.finishGaps(this.ghosts, this.finishTime);
+        if (!gaps.length) return '';
+        const parts = gaps.map(g => `<span class="delta-${RaceTiming.deltaClass(g.ms)}">${GhostRider.gapText(g.ms, g.tag)}</span>`);
+        return `<div class="finish-board ghost-gaps">${parts.join(' ')} at the line</div>`;
     }
 
     // The finish card's button to the ghosts and the board (GhostPicker), and its listener
@@ -1086,8 +1123,9 @@ class Game {
         const now = performance.now();
         if (!force && this.windowBudgetAt && now - this.windowBudgetAt < Game.WINDOW_BUDGET_MS) return;
         this.windowBudgetAt = now;
-        // (the ghost rider too, js/world/ghost.js: counted as drawn, with its bike and its rider, whether shown now or not)
-        const riders = new Set([this.vehicle && this.vehicle.group, this.ghost && this.ghost.group]);
+        // (the ghost riders too, js/world/ghost.js: each counted as drawn, with its bike and its rider, whether shown now
+        // or not; GhostLineup.MAX bounds them)
+        const riders = new Set([this.vehicle && this.vehicle.group, ...(this.ghosts || []).map(g => g.group)]);
         if (this.traffic) {
             for (const bike of this.traffic.motorcycles || []) riders.add(bike.bikeGroup);
             for (const car of this.traffic.cars || []) riders.add(car.carGroup);
@@ -2567,6 +2605,7 @@ class Game {
             this.shownWorldGates = gates.passed;
             this.hud.setGates(gates.passed, gates.total);
         }
+        if (this.hud.setGhostMarks) this.hud.setGhostMarks(this.ghostMarks(span));
         // (the distance is the leg's own: a folder of several legs holds the others' road too)
         this.hud.setProgress(HudRules.stageShare(s, span.from, span.to), HudRules.kmText(Math.max(0, s - from), to - from), line);
     }
@@ -3806,8 +3845,6 @@ class Game {
         
         // Show checkpoint notification
         this.showSplit(checkpoint.index, currentTime, points);
-        const gap = this.ghost ? this.ghost.gap(checkpoint.index, currentTime) : null;
-        if (gap !== null) showCallout(GhostRider.gapText(gap), gap > 0 ? 'bad' : 'good', 1800);
 
         // Play checkpoint sound
         this.soundManager.playCheckpointSound();
@@ -4535,15 +4572,17 @@ class Game {
         this.hud.setCombo(this.combo);
     }
     
-    // The split at a gate: elapsed time first, then the gap to the personal
-    // best split and the record split, when there are ones (a world keeps none yet)
+    // The split at a gate: elapsed time first, then the gaps to the ghosts ridden with at this gate (the leg record's
+    // first, from their traces' gate times: GhostLineup.gaps), else to the personal best split and the record split
+    // when there are ones (a world keeps none)
     showSplit(index, elapsed, points) {
         const total = this.gateTotal();
         const split = RaceTiming.split(index, elapsed, null, null);
         const delta = (ms, label) => `<span class="delta-${RaceTiming.deltaClass(ms)}">${RaceTiming.formatDelta(ms)}<small>${label}</small></span>`;
-        const deltas = [];
-        if (split.pbDelta !== null) deltas.push(delta(split.pbDelta, 'PB'));
-        if (split.recordDelta !== null) deltas.push(delta(split.recordDelta, 'REC'));
+        const ghostGaps = this.ghosts && this.ghosts.length && typeof GhostLineup !== 'undefined' ? GhostLineup.gaps(this.ghosts, index, elapsed) : [];
+        const deltas = ghostGaps.map(g => `<span class="delta-${RaceTiming.deltaClass(g.ms)}"><small class="tag">${g.tag}</small>${RaceTiming.formatDelta(g.ms)}</span>`);
+        if (!deltas.length && split.pbDelta !== null) deltas.push(delta(split.pbDelta, 'PB'));
+        if (!deltas.length && split.recordDelta !== null) deltas.push(delta(split.recordDelta, 'REC'));
         if (deltas.length === 0) deltas.push('<span class="delta-none">FIRST SPLIT<small>SET A BEST</small></span>');
         this.lastSplit = split;
         // (the gates counted are the stage's own: updateWorldHud)
@@ -4552,7 +4591,10 @@ class Game {
             <div class="split-time">${RaceTiming.formatTime(elapsed)}</div>
             <div class="split-deltas">${deltas.join('')}</div>
             <div class="split-style">${HudRules.number(points, { sign: true })} style</div>`);
-        if (!shown) this.showCheckpointNotification(index + 1, points);
+        if (!shown) {
+            this.showCheckpointNotification(index + 1, points);
+            for (const g of ghostGaps) showCallout(GhostRider.gapText(g.ms, g.tag), g.ms > 0 ? 'bad' : 'good', 1800);
+        }
     }
 
     hideSplit() {

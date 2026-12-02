@@ -99,6 +99,12 @@ const HudRules = {
             .map(station => HudRules.stageShare(station.s, from, to));
     },
 
+    // A ghost's marker on the progress bar (Game.ghostMarks): its place `s` on the ride as a share of the span, held
+    // at the bar's ends when the ghost is in another stage; null (no marker) when its place is not known
+    ghostShare(s, from, to) {
+        return Number.isFinite(s) && to > from ? HudRules.stageShare(s, from, to) : null;
+    },
+
     // The gear's text in its slot (js/sound.js Gearbox): the number, "N" with the engine off (a crash, the finish),
     // "D" for a twist-and-go, nothing without a gearbox
     gearText(box) {
@@ -304,6 +310,37 @@ class Hud {
                 holder.appendChild(mark);
             });
         }
+    }
+
+    // The ghosts' markers on the progress bar, [{role, share}] (Game.ghostMarks; role 'lr', 'pb' or 'ghost', share
+    // null hides it): one element each, made when the lineup changes, and moved by its own --at only when its shown
+    // place changes, as the rider's marker is
+    setGhostMarks(marks) {
+        const bar = this.el.progressBar;
+        if (!bar) return;
+        const roles = marks.map(m => m.role).join(' ');
+        if (this.shown.ghostRoles !== roles) {
+            this.shown.ghostRoles = roles;
+            for (const old of this.ghostEls || []) old.remove();
+            this.ghostEls = marks.map((m) => {
+                const el = this.doc.createElement('b');
+                el.className = 'hud-progress-ghost';
+                el.dataset.role = m.role;
+                el.hidden = true;
+                // (under the rider's marker: the rider's own place reads first)
+                bar.insertBefore(el, bar.querySelector('.hud-progress-at'));
+                return el;
+            });
+            this.ghostShown = marks.map(() => null);
+        }
+        marks.forEach((m, i) => {
+            const el = this.ghostEls[i];
+            const at = Number.isFinite(m.share) ? Math.round(m.share * 1000) / 10 : null;
+            if (this.ghostShown[i] === at) return;
+            this.ghostShown[i] = at;
+            el.hidden = at === null;
+            if (at !== null) el.style.setProperty('--at', `${at}%`);
+        });
     }
 
     hideProgress() {

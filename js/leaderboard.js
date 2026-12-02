@@ -540,7 +540,8 @@ class LeaderboardService {
     /**
      * The trace of one world board row's ghost (functions/lib/ghosts.js): {success, trace, playerName, totalTime}
      */
-    // `which`: {entryId} for one row's ghost, or {bike} for the fastest ghost on that bike
+    // `which`: {entryId} for one row's ghost, {bike} for the fastest ghost on that bike, or {record: true} for the leg
+    // record (the board's fastest ghost on any bike)
     async fetchGhost(legId, which) {
         try {
             const result = await this.functions.httpsCallable('getGhost')({ legId, ...which });

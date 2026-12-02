@@ -213,6 +213,76 @@ describe('a ghost replays the pick-up', () => {
         expect(stand.rider.position.toArray()).toEqual(stand.riderBasePos.toArray());
     });
 
+    // Two ghosts at once (the leg record and the own best, GhostLineup): each plays its own pick-up from its own trace,
+    // with its own rig, and one picking up leaves the other's rider on its seat
+    test('two ghosts at once each replay their own pick-up', () => {
+        const run = (startMs) => {
+            const v = bikeAt(game, { y: 10, heading: 0.7, speed: 12 });
+            const rec = new GhostTrace.Recorder({ boardId: 'world-test-v1', rider: 'tim', bike: 'cb500' });
+            const pose = () => ({ x: v.group.position.x, y: v.group.position.y, z: v.group.position.z, yaw: v.group.rotation.y, pitch: v.group.rotation.x, roll: v.group.rotation.z });
+            let ms = 0;
+            rec.step(0, pose());
+            while (ms < startMs) {
+                v.update(DT, 0, 0.3, 0, 0);
+                ms += DT * 1000;
+                rec.step(ms, pose());
+            }
+            v.crashed = true;
+            v.crashAngle = 0.6;
+            v.reset();
+            v.position.set(5, 10, 3);
+            v.speed = 0;
+            v.beginPickup(1);
+            v.updateMesh();
+            rec.step(ms, pose(), true, false);
+            while (v.pickup) {
+                v.update(DT, 0, 0, 0, 0);
+                ms += DT * 1000;
+                rec.step(ms, pose());
+            }
+            // (both ride on to 16 s: each is on the road at the other's fall)
+            while (ms < 16000) {
+                v.update(DT, 0, 0.3, 0, 0);
+                ms += DT * 1000;
+                rec.step(ms, pose());
+            }
+            return GhostTrace.quantised(rec.finish(ms, pose(), { timeMs: Math.round(ms), gates: [] }));
+        };
+        // (the leg record falls at 1 s, the own best at 9 s: when one is on its feet the other rides)
+        const traces = [run(1000), run(9000)];
+        const scene = new THREE.Scene();
+        const ghosts = traces.map((trace, i) => {
+            const ghost = new GhostRider(scene, trace, { role: i ? 'pb' : 'lr' });
+            const stand = bikeAt(game, { speed: 0 });
+            stand.group.position.set(0, 0, 0);
+            stand.group.rotation.set(0, 0, 0);
+            ghost.body.add(stand.group);
+            ghost.rig = Vehicle.pickupRig(stand);
+            ghost.stand = stand;
+            return ghost;
+        });
+        expect(scene.children.filter(o => o.name === 'ghost')).toHaveLength(2);
+        expect(ghosts.map(g => g.look.opacity)).toEqual([GhostRider.LOOKS.lr.opacity, GhostRider.LOOKS.pb.opacity]);
+        expect(GhostRider.LOOKS.pb.opacity).toBeLessThan(GhostRider.LOOKS.lr.opacity);
+        const puts = traces.map(t => GhostTrace.restarts(t)[0].ms);
+        const seat = g => g.stand.rider.position.toArray();
+        const base = g => g.stand.riderBasePos.toArray();
+        // The leg record's rider is off his seat in its pick-up while the own best's stays on his
+        for (const g of ghosts) g.update(puts[0] + 1000, null);
+        expect(ghosts.map(g => g.pickingUp)).toEqual([true, false]);
+        expect(seat(ghosts[0])).not.toEqual(base(ghosts[0]));
+        expect(seat(ghosts[1])).toEqual(base(ghosts[1]));
+        // And the other way round at the own best's fall: each from its own trace
+        for (const g of ghosts) g.update(puts[1] + 1000, null);
+        expect(ghosts.map(g => g.pickingUp)).toEqual([false, true]);
+        expect(seat(ghosts[0])).toEqual(base(ghosts[0]));
+        expect(seat(ghosts[1])).not.toEqual(base(ghosts[1]));
+        // Both at the same point of their own pick-ups pose their riders alike
+        ghosts[0].update(puts[0] + 1500, null);
+        ghosts[1].update(puts[1] + 1500, null);
+        expect(seat(ghosts[1]).map(v => Math.round(v * 100))).toEqual(seat(ghosts[0]).map(v => Math.round(v * 100)));
+    });
+
     test('a put-down with the bike upright (any restart but a crash\'s) plays no pick-up', () => {
         const trace = GhostTrace.create({ boardId: 'b' });
         for (let i = 0; i < 40; i++) for (const key of ['x', 'y', 'z', 'yaw', 'pitch']) trace[key].push(0);

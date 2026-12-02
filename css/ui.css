@@ -356,6 +356,11 @@ canvas {
 .delta-even { color: var(--c-text); }
 .delta-none { color: var(--c-text-faint); }
 
+/* A ghost's gap at a gate: its tag before the time ("LR +1.42") */
+.split-deltas small.tag {
+    margin: 0 4px 0 0;
+}
+
 /* Short gameplay call-outs: stacked in the column, newest last */
 .callouts {
     display: flex;
@@ -464,6 +469,49 @@ canvas {
 
 #hudProgressMarks i.on {
     background: var(--c-go);
+}
+
+/* A ghost's place on the bar (js/hud.js setGhostMarks, --at): the leg record gold, the own best and a picked ghost
+   in the ghosts' blue, each tagged under the bar. Under the rider's marker, which reads first */
+.hud-progress-ghost {
+    --ghost: #9fd4ff;
+    position: absolute;
+    left: var(--at);
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    border-radius: 50%;
+    background: var(--ghost);
+    box-shadow: 0 0 0 2px rgba(10, 14, 22, 0.8);
+}
+
+.hud-progress-ghost[hidden] {
+    display: none;
+}
+
+.hud-progress-ghost[data-role="lr"] {
+    --ghost: var(--c-gold);
+}
+
+.hud-progress-ghost::after {
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    transform: translateX(-50%);
+    font: 700 9px / 1 var(--font-ui);
+    letter-spacing: 0.06em;
+    color: var(--ghost);
+    text-shadow: 0 0 3px rgba(10, 14, 22, 0.9);
+    white-space: nowrap;
+}
+
+.hud-progress-ghost[data-role="lr"]::after {
+    content: 'LR';
+}
+
+.hud-progress-ghost[data-role="pb"]::after {
+    content: 'PB';
 }
 
 .hud-progress-at {

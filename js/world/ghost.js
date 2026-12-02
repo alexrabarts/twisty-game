@@ -4,10 +4,13 @@
 //
 //   GhostStore   the player's best trace of each board and bike, in this browser's IndexedDB (bounded by the boards
 //                and bikes: one each). A page without it rides on. The server keeps no ghost per player
-//   GhostPick    which ghost the player chose for a board (localStorage `twistyGhostPick`): the board's fastest on
-//                the player's bike (the default), the own best on it, off, or a board row's
-//   GhostRider   the ghost in the scene: one far-level bike and the light rider (BikeModels.crew), see-through, with
-//                a label of its name and time; drawn only within VIEW_M of the player, never in the traffic, so
+//   GhostPick    which ghosts the player chose for a board (localStorage `twistyGhostPick`): the leg record and the
+//                own best (the default), the leg record alone, the board's fastest on the player's bike, the own best
+//                on it, off, or a board row's
+//   GhostLineup  the ghosts a choice puts on the road, each with its role: the leg record (LR, the board's fastest
+//                ghost on any bike), the player's best (PB) and a picked ghost; and their labels and gaps
+//   GhostRider   a ghost in the scene (one for each of the lineup): one far-level bike and the light rider
+//                (BikeModels.crew), see-through in its role's tint (the PB fainter), with a label of its name and time; drawn only within VIEW_M of the player, never in the traffic, so
 //                nothing collides with it and no rule of the ride reads it
 //   GhostPicker  the dialog of the finish card (G): the board's rows, its ghosts, the best on the player's bike, the
 //                player's own best, no ghost, and the name entry that sends the time with its trace
@@ -103,10 +106,14 @@ const GhostPick = {
         }
     },
 
-    // 'bike' (the default: the board's fastest on the player's bike), 'own', 'off', or {entryId, name, time} of a row
+    // What the player has not chosen: the leg record and the own best (GhostLineup)
+    DEFAULT: 'record-own',
+
+    // 'record-own' (the default), 'record' (the leg record alone), 'bike' (the board's fastest on the player's bike),
+    // 'own', 'off', or {entryId, name, time} of a row
     get(boardId) {
         const pick = GhostPick.all()[boardId];
-        return pick === undefined ? 'bike' : pick;
+        return pick === undefined ? GhostPick.DEFAULT : pick;
     },
 
     set(boardId, pick) {
@@ -118,17 +125,116 @@ const GhostPick = {
     }
 };
 
+// The ghosts a choice (GhostPick) puts on the road, as {role, trace, label}: the leg record first. Roles: 'lr' the leg
+// record (the board's fastest ghost on any bike), 'pb' the player's own best on this bike (in this browser), 'ghost'
+// one picked off the board (a row's, or the fastest on the player's bike). A PB that is the leg record's own run rides
+// once, as the LR; offline or on a board with no ghost the default is the PB alone. Pure: the reads come in as
+// `own()` (the own best: {trace, bytes} or null) and `board(which)` (a board ghost: {trace, text, playerName} or null)
+const GhostLineup = {
+    // The most ghosts a choice puts on the road at once (the triangle window counts each: Game.budgetWindow)
+    MAX: 2,
+
+    // How long the own best's read waits for a Google account's bests to come in (BestSync.sync, js/account.js)
+    SYNC_WAIT_MS: 3000,
+
+    // Resolves when `pending` (a promise, or nothing) settles, or after `ms`, whichever is first; never rejects
+    settle(pending, ms) {
+        if (!pending || typeof pending.then !== 'function') return Promise.resolve();
+        let timer = null;
+        const late = new Promise(resolve => { timer = setTimeout(resolve, ms); });
+        return Promise.race([pending.then(() => {}, () => {}), late]).finally(() => clearTimeout(timer));
+    },
+
+    // "AR" of "Alex R", "ALE" of "Alex": the leg record's label is short
+    initials(name) {
+        const words = String(name || '').trim().split(/[\s._-]+/).filter(Boolean);
+        if (!words.length) return '';
+        const text = words.length > 1 ? words.map(w => w[0]).join('') : words[0];
+        return text.slice(0, 3).toUpperCase();
+    },
+
+    // The text over a ghost: "LR AR 4:12.34", "PB 4:15.02", or a picked ghost's name and time
+    label(role, name, timeMs) {
+        const time = typeof RaceTiming !== 'undefined' ? RaceTiming.formatTime(timeMs) : String(timeMs);
+        if (role === 'lr') return ['LR', GhostLineup.initials(name), time].filter(Boolean).join(' ');
+        if (role === 'pb') return `PB ${time}`;
+        return `${String(name || '').trim()} ${time}`.trim();
+    },
+
+    // Whether the own best and a board ghost are one run: the same packed bytes (the board keeps the bytes the run
+    // sent), else the same rider, bike and time to the millisecond
+    sameRun(own, board) {
+        if (!own || !board) return false;
+        if (own.text && board.text && own.text === board.text) return true;
+        const a = own.trace, b = board.trace;
+        return !!(a && b && a.timeMs === b.timeMs && a.bike === b.bike && a.rider === b.rider);
+    },
+
+    // `bike`: the player's bike (BIKE_MODELS id), for the 'bike' choice
+    // The gaps at gate k when the player passes it at `playerMs` on the race clock, [{role, tag, ms}] in the lineup's
+    // order (plus is behind the ghost); a ghost whose trace has no time at the gate gives none. `riders`: GhostRiders
+    // or {role, trace}
+    gaps(riders, k, playerMs) {
+        const out = [];
+        for (const r of riders || []) {
+            const g = r.trace && r.trace.gates ? r.trace.gates[k] : undefined;
+            if (Number.isFinite(g) && Number.isFinite(playerMs)) out.push({ role: r.role, tag: GhostRider.tag(r.role), ms: Math.round(playerMs - g) });
+        }
+        return out;
+    },
+
+    // The gaps at the finish line, as `gaps` gives them
+    finishGaps(riders, finishMs) {
+        if (!Number.isFinite(finishMs)) return [];
+        return (riders || []).filter(r => r.trace && Number.isFinite(r.trace.timeMs))
+            .map(r => ({ role: r.role, tag: GhostRider.tag(r.role), ms: Math.round(finishMs) - r.trace.timeMs }));
+    },
+
+    async resolve(pick, { bike = '', own, board }) {
+        const ride = (role, read, name) => read ? { role, trace: read.trace, label: GhostLineup.label(role, read.playerName || name, read.trace.timeMs) } : null;
+        const mine = async () => ride('pb', await own());
+        let list = [];
+        if (pick === 'record-own' || pick === 'record') {
+            const record = await board({ record: true });
+            const best = pick === 'record-own' || !record ? await own() : null;
+            list = [ride('lr', record), GhostLineup.sameRun(best, record) ? null : ride('pb', best)];
+        } else if (pick === 'bike') {
+            const fast = await board({ bike });
+            list = [fast ? ride('ghost', fast) : await mine()];
+        } else if (pick === 'own') {
+            list = [await mine()];
+        } else if (pick && typeof pick === 'object' && pick.entryId) {
+            list = [ride('ghost', await board({ entryId: pick.entryId }), pick.name)];
+        }
+        return list.filter(Boolean).slice(0, GhostLineup.MAX);
+    }
+};
+
 class GhostRider {
     // Metres from the player within which the ghost is drawn
     static get VIEW_M() { return 400; }
 
     // How see-through the ghost is, and its tint
-    static get LOOK() { return Object.freeze({ opacity: 0.38, tint: 0x9fd4ff, tintShare: 0.45 }); }
+    static get LOOK() { return Object.freeze({ opacity: 0.38, tint: 0x9fd4ff, tintShare: 0.45, text: '#d8eeff' }); }
 
-    // `trace` (GhostTrace), `label` the text over it (a name and a time)
-    constructor(scene, trace, { label = '', character = null } = {}) {
+    // Each role's look (GhostLineup): the leg record gold, the own best fainter in the old blue, a picked ghost blue.
+    // The progress bar's markers (css/ui.css, .hud-progress-ghost) are in the same colours
+    static get LOOKS() {
+        return Object.freeze({
+            lr: Object.freeze({ opacity: 0.4, tint: 0xffd34d, tintShare: 0.5, text: '#ffe7a0' }),
+            pb: Object.freeze({ opacity: 0.24, tint: 0x9fd4ff, tintShare: 0.45, text: '#d8eeff' }),
+            ghost: GhostRider.LOOK
+        });
+    }
+
+    // `trace` (GhostTrace), `label` the text over it (a name and a time), `role` its place in the lineup
+    constructor(scene, trace, { label = '', character = null, role = 'ghost' } = {}) {
         this.scene = scene;
         this.trace = trace;
+        this.role = role;
+        this.look = GhostRider.LOOKS[role] || GhostRider.LOOK;
+        // (the pose of the last frame, drawn or not: the progress bar's marker reads it)
+        this.at = null;
         this.pose = {};
         this.group = new THREE.Group();
         this.group.name = 'ghost';
@@ -174,7 +280,7 @@ class GhostRider {
             stub.bikeGroup.visible = true;
             this.body.add(stub.bikeGroup);
             this.wheels = [stub.rearWheel, stub.frontWheel];
-            GhostRider.seeThrough(this.body);
+            GhostRider.seeThrough(this.body, this.look);
             // (the light rider's limbs: the pick-up after a crash poses them as the player's are posed)
             this.rig = Vehicle.pickupRig(stub);
             this.dressed = true;
@@ -190,7 +296,7 @@ class GhostRider {
 
     // A plain stand-in: two wheels, a body and a rider, about 300 triangles
     plain() {
-        const material = new THREE.MeshStandardMaterial({ color: GhostRider.LOOK.tint });
+        const material = new THREE.MeshStandardMaterial({ color: this.look.tint });
         const wheel = new THREE.TorusGeometry(0.31, 0.06, 6, 14);
         const rear = new THREE.Mesh(wheel, material);
         rear.position.set(0, 0.33, -0.7);
@@ -206,7 +312,7 @@ class GhostRider {
         // (only these are the ghost's own to free: a crew bike's geometry is shared with every rider on that bike)
         for (const mesh of [rear, front, body, rider]) mesh.userData.ghostOwn = true;
         this.wheels = [rear, front];
-        GhostRider.seeThrough(this.body);
+        GhostRider.seeThrough(this.body, this.look);
     }
 
     clear(group) {
@@ -220,8 +326,7 @@ class GhostRider {
     }
 
     // Every material of the ghost its own see-through, tinted copy, drawn after the solid scene and writing no depth
-    static seeThrough(root) {
-        const look = GhostRider.LOOK;
+    static seeThrough(root, look = GhostRider.LOOK) {
         const tint = new THREE.Color(look.tint);
         root.traverse((o) => {
             if (!o.isMesh || !o.material) return;
@@ -255,7 +360,7 @@ class GhostRider {
         g.fillStyle = 'rgba(10, 24, 40, 0.6)';
         g.fillRect(0, 8, 256, 48);
         g.font = 'bold 28px system-ui, sans-serif';
-        g.fillStyle = '#d8eeff';
+        g.fillStyle = this.look.text;
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText(text, 128, 33);
@@ -315,6 +420,7 @@ class GhostRider {
         const trace = this.trace;
         const ms = this.rideMs(raceMs);
         const p = GhostTrace.pose(trace, Math.max(0, ms), this.pose);
+        this.at = p ? { x: p.x, y: p.y, z: p.z, ms } : null;
         const shown = !!p && ms <= trace.endMs + 1500 && (!near || Math.hypot(p.x - near.x, p.y - near.y, p.z - near.z) <= GhostRider.VIEW_M);
         this.group.visible = shown;
         if (!shown) return false;
@@ -337,22 +443,21 @@ class GhostRider {
         return true;
     }
 
-    // The gap at gate k when the player passes it at `playerMs` on the race clock (ms, plus is behind the ghost), or null
-    gap(k, playerMs) {
-        const g = this.trace.gates[k];
-        return Number.isFinite(g) ? playerMs - g : null;
-    }
-
     dispose() {
         this.disposed = true;
         this.clear(this.group);
         if (this.group.parent) this.group.parent.remove(this.group);
     }
 
-    // The callout text of a gap: "Ghost +1.23 s"
-    static gapText(ms) {
+    // The tag of a gap in its role: "LR", "PB", "Ghost"
+    static tag(role) {
+        return role === 'lr' ? 'LR' : role === 'pb' ? 'PB' : 'Ghost';
+    }
+
+    // The text of a gap: "Ghost +1.23 s", "LR -0.38 s"
+    static gapText(ms, tag = 'Ghost') {
         const s = Math.abs(ms) / 1000;
-        return `Ghost ${ms > 0 ? '+' : ms < 0 ? '-' : '±'}${s.toFixed(2)} s`;
+        return `${tag} ${ms > 0 ? '+' : ms < 0 ? '-' : '±'}${s.toFixed(2)} s`;
     }
 }
 
@@ -373,7 +478,7 @@ const GhostPicker = {
         box.innerHTML = `
             <div class="finish-main">
                 <div class="finish-title">GHOSTS</div>
-                <div class="ghost-note">${name ? `${name}. ` : ''}The ghost you pick rides with you from the next start of this leg.</div>
+                <div class="ghost-note">${name ? `${name}. ` : ''}The ghosts you pick ride with you from the next start of this leg.</div>
                 <div class="ghost-board" data-ghost-board>Reading the board…</div>
                 <div class="finish-buttons ghost-own"></div>
                 <div class="finish-buttons">
@@ -397,6 +502,14 @@ const GhostPicker = {
         const best = await GhostStore.get(GhostStore.key(boardId, bike));
         own.replaceChildren();
         const pick = GhostPick.get(boardId);
+        const both = GhostPicker.button('<u>R</u>ECORD + YOUR BEST', 'KeyR', pick === 'record-own');
+        both.dataset.ghostRecordOwn = '';
+        both.addEventListener('click', () => GhostPicker.choose(game, boardId, 'record-own', box));
+        own.appendChild(both);
+        const record = GhostPicker.button('<u>L</u>EG RECORD', 'KeyL', pick === 'record');
+        record.dataset.ghostRecord = '';
+        record.addEventListener('click', () => GhostPicker.choose(game, boardId, 'record', box));
+        own.appendChild(record);
         const onBike = GhostPicker.button('BEST ON YOUR <u>B</u>IKE', 'KeyB', pick === 'bike');
         onBike.dataset.ghostBike = '';
         onBike.addEventListener('click', () => GhostPicker.choose(game, boardId, 'bike', box));
@@ -487,7 +600,7 @@ const GhostPicker = {
     choose(game, boardId, pick, box) {
         GhostPick.set(boardId, pick);
         Modals.close(box);
-        const text = pick === 'off' ? 'No ghost from the next start' : pick === 'own' ? 'Your best rides with you from the next start' : pick === 'bike' ? 'The best on your bike rides with you from the next start' : `${pick.name}'s ghost rides with you from the next start`;
+        const text = pick === 'off' ? 'No ghost from the next start' : pick === 'record-own' ? 'The leg record and your best ride with you from the next start' : pick === 'record' ? 'The leg record rides with you from the next start' : pick === 'own' ? 'Your best rides with you from the next start' : pick === 'bike' ? 'The best on your bike rides with you from the next start' : `${pick.name}'s ghost rides with you from the next start`;
         if (typeof showCallout === 'function') showCallout(text, 'info', 2200);
     }
 };

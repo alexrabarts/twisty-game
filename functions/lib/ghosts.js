@@ -100,12 +100,17 @@ function createGhosts({ db, HttpsError, worlds = boards.worlds, courses = gates,
             .map(([entryId, row]) => ({ entryId, playerName: row.playerName, totalTime: row.totalTime, bike: row.bike, verified: row.verified === true }));
     }
 
-    // The callable: the trace of one ghost, by its entry, or the fastest on a bike ({legId, bike})
+    // The callable: the trace of one ghost, by its entry, the fastest on a bike ({legId, bike}), or the leg record
+    // ({legId, record: true}: the board's fastest ghost on any bike)
     async function getGhost(data) {
-        const { legId, entryId, bike } = data || {};
+        const { legId, entryId, bike, record } = data || {};
         if (typeof legId !== 'string' || !isWorld(legId)) throw new HttpsError('invalid-argument', 'Invalid board');
         let id = entryId;
-        if (id === undefined && typeof bike === 'string' && BIKE_ID.test(bike)) {
+        if (id === undefined && record === true) {
+            const best = (await list(legId))[0];
+            if (!best) throw new HttpsError('not-found', 'No ghost on this board');
+            id = best.entryId;
+        } else if (id === undefined && typeof bike === 'string' && BIKE_ID.test(bike)) {
             const best = (await list(legId)).find(row => row.bike === bike);
             if (!best) throw new HttpsError('not-found', 'No ghost on this bike');
             id = best.entryId;

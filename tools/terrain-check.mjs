@@ -2247,7 +2247,8 @@ const WORLD = {
     // progress bar for each checkpoint of the stage and the count, and no pips. The stage text shows (the ride has more
     // than one stage). With everything the HUD can show at once on the screen (a split, the wheelie meter, three
     // call-outs, the turn prompt, the advised speed, the key hints, the FPS counter and the empty slots beside the
-    // gauge), no two boxes intersect and none leaves the screen.
+    // gauge), no two boxes intersect and none leaves the screen. Two ghosts ride: the leg record's marker and the own
+    // best's stand on the bar where they ride, and the split shows the gaps to them.
     'world-hud': async page => {
         // With --out <dir>, a picture of each view as the boxes were read: the page waits on a binding the probe
         // answers with the screenshot
@@ -2272,6 +2273,27 @@ const WORLD = {
             guide.promptAt = () => 'Continue straight, 150 m · A road with a long name';
             guide.adviceAt = () => ({ mph: 25, fast: true, distance: 60, left: true });
             twistyDev.freeze();
+            // Two ghosts ride (js/world/ghost.js): the leg record 180 m ahead and the own best 120 m behind at the race
+            // clock, along the right lane, each at 12 m/s. Their markers on the progress bar come from the frames below
+            // (Game.ghostMarks), and the split's gaps from their gate times: LR +1.42, PB -0.38 at the split of 61.234 s
+            const nowMs = game.raceElapsed();
+            const ghostAt = (off) => {
+                const rec = new GhostTrace.Recorder({ boardId: 'world-hud', rider: '', bike: '' });
+                const p = {};
+                const sAt = ms => Math.max(env.startS || 0, stage.from + 300 + off + 12 * (ms - nowMs) / 1000);
+                for (let ms = 0; ms <= nowMs + 4000; ms += 100) {
+                    env.route.sample(sAt(ms), p);
+                    const lane = p.width / 4;
+                    rec.step(ms, { x: p.x + Math.cos(p.heading) * lane, y: p.y, z: p.z - Math.sin(p.heading) * lane, yaw: p.heading, pitch: 0, roll: 0 });
+                }
+                return rec.finish(nowMs + 4000, rec.last, { timeMs: Math.round(nowMs + 4000), gates: [] });
+            };
+            game.dropGhosts();
+            game.ghosts = [['lr', 180, 'LR AR 4:12.34', 61234 - 1420], ['pb', -120, 'PB 4:31.02', 61234 + 380]].map(([role, off, label, gate]) => {
+                const trace = ghostAt(off);
+                trace.gates = [gate];
+                return new GhostRider(game.scene, trace, { role, label });
+            });
             for (let i = 0; i < 20; i++) twistyDev.step(1);
             const hud = game.hud;
             const gates = run.stageGates(1);
@@ -2329,9 +2351,22 @@ const WORLD = {
                 ticks: document.querySelectorAll('#hudProgressMarks i').length, gateTotal: gates.total, count: document.getElementById('hudProgressCount').textContent,
                 pipsShown: shown(document.getElementById('hudGates')), bars: document.querySelectorAll('.hud-progress-bar').length,
                 stageText: document.getElementById('hudStageText').textContent, stages: env.route.stages.length, stageIndex: run.stageIndex,
-                gear: document.getElementById('hudGear').textContent, revLight: document.getElementById('hudRevs').dataset.light || ''
+                gear: document.getElementById('hudGear').textContent, revLight: document.getElementById('hudRevs').dataset.light || '',
+                split: document.querySelector('#splitPopup .split-deltas').textContent.replace(/\s+/g, ' ').trim(),
+                splitTones: [...document.querySelectorAll('#splitPopup .split-deltas span')].map(el => el.className)
             };
+            // The ghosts' markers: on the bar, the leg record's ahead of the rider's and the own best's behind, inside the
+            // timer's column and on the screen
+            const barBox = document.getElementById('hudProgressBar').getBoundingClientRect();
+            const atBox = document.querySelector('.hud-progress-at').getBoundingClientRect();
+            const timerBox = document.querySelector('.hud-timer').getBoundingClientRect();
+            out.ghostMarks = [...document.querySelectorAll('.hud-progress-ghost')].map((el) => {
+                const r = el.getBoundingClientRect();
+                const x = (r.left + r.right) / 2;
+                return { role: el.dataset.role, shown: shown(el), x: Math.round(x), riderX: Math.round((atBox.left + atBox.right) / 2), onBar: x >= barBox.left - 1 && x <= barBox.right + 1, inTimer: r.left >= timerBox.left - 0.5 && r.right <= timerBox.right + 0.5 && r.top >= timerBox.top - 0.5 && r.bottom <= timerBox.bottom + 0.5 };
+            });
             if (shoot) await shoot();
+            game.dropGhosts();
             hud.clearTransient();
             hud.setGear(null);
             hud.setTuned(false);
@@ -7544,6 +7579,11 @@ function worldChecks(report) {
             if (h.missing.length) failures.push(`world-hud ${view}: not on the screen: ${h.missing.join(', ')}`);
             if (h.overlaps.length) failures.push(`world-hud ${view}: boxes overlap: ${JSON.stringify(h.overlaps)}`);
             if (h.off.length) failures.push(`world-hud ${view}: off the screen: ${h.off.join(', ')}`);
+            // The ghosts' markers and gaps (js/world/ghost.js): the leg record ahead of the rider, the own best behind
+            const [lr, pb] = h.ghostMarks || [];
+            const marked = lr && pb && lr.role === 'lr' && pb.role === 'pb' && lr.shown && pb.shown && lr.onBar && pb.onBar && lr.inTimer && pb.inTimer && lr.x > lr.riderX && pb.x < pb.riderX;
+            if (!marked) failures.push(`world-hud ${view}: the ghosts' markers are not where they ride: ${JSON.stringify(h.ghostMarks)}`);
+            if (h.split !== 'LR+1.42 PB-0.38' || h.splitTones.join(' ') !== 'delta-behind delta-ahead') failures.push(`world-hud ${view}: the split's gaps read ${JSON.stringify(h.split)} ${JSON.stringify(h.splitTones)}`);
         }
     }
     const camera = results['world-camera'];
