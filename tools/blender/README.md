@@ -57,7 +57,18 @@ Rules for a change to a bike:
 
 - Keep a procedural kind's wheel centres, node pivots, `grip`, `peg` and seat where `Vehicle.build*Bike` has them. `tests/unit/bikemodels.test.js` compares the two. A detailed bike's wheels stand on the ground, each pivot in the middle of its tyre, and its discs turn about their wheel's axle; the test checks those and the rider's hands, feet and hip against its marks.
 - Keep each bike file at or under 1.2 MB and each level within its triangle budget (a procedural kind's one level within 40,000), the seated rider (each part in its heaviest cut, every optional part) under 7000 triangles, and the rider file under 624 KB (it holds every cut of every outfit and is fetched once; it is within 12 KB of that, so a new cut needs room made first: a bevel on a small part costs most for what it shows; an outfit as worn is about 5000). The light rider's file is at most 176 KB (164 KB now), so the two together are at most 800 KB. The menu fetches no bike until the rider select shows one, then only that bike and the rider. The scripts and the test fail above these.
-- Set `TWISTY_PREVIEW=<directory>` to render the finished model from three sides after the export. `rider.py` renders every outfit of every character there instead (it reads them from `js/vehicle.js` with node), seated, from the front, the side and the rear in one picture; `TWISTY_RIDER=<character id>` renders that character's only.
+- Set `TWISTY_PREVIEW=<directory>` to render the finished model from three sides after the export.
+
+### The coach
+
+The coach is too long for `Body`, so `car_coach.py` skins its own shell (`Shell`) over one parameter pair: `r` the point up a cross-section (`ring_full`: underside, skirt, the stripe's rows, the belt, the window top, the roof's edge) and `q` along the coach, where past the straight body (`ZF`, `ZR`) `q` runs round the rounded end in plan to the middle of its face. The ends lean back by the lines `FRONT` and `REAR` in side view. `Shell.patch` lays thin parts on it as `Body.patch` does.
+
+- **Nodes.** The car contract (`body`, `wheel`, `headlights`, `taillights`, the four indicators), with its own wheel: a 0.52 m tyre 1.07 m out on the front axle, at z 3.5. `CarModels.LAYOUT.coach` holds the size and the three axles (3.5, -2.2, -3.55); the game draws the wheel six times. The doors are on the right (-x), the driver on the left (+x).
+- **Glass.** The material `glass` is blended (alpha 0.62), one sided and casts no shadow: `SceneAssets` reads `alphaMode` `BLEND` as transparent with no depth written. Every pane faces out of the coach, so at most one pane lies in front of any pixel and the panes need no order. Behind them is a plain inside: the floor, the ceiling, the walls up to the belt, the racks, twelve seat rows, the window posts, the steps at the doors, the driver's seat, wheel and dash. The walls stop under the windows, so the far side's windows and the rear screen show through.
+- **Livery.** The game's paint, with a stripe and a thin line that are rows of the skin (`stripe_rows`), not laid parts: a laid stripe of 4 m² fights the paint at any stand-off the coplanar rule allows. No maker's name, badge, logo, operator's name or text; the plates are blank.
+- **Far level.** `coach_far.glb` is one node `far` (520 triangles): the same shell on nine rows and a few stations, opaque glass (`glass_far`), six plain wheels. `CarModels` draws it past `LAYOUT.coach.farM` (90 m) with three's `LOD`; `tests/unit/model-coplanar.test.js` judges the detailed file at 90 m.
+- **Budget.** At most 9600 triangles as drawn (2 % of the lowest level's window, `Quality.LEVELS`) and 220 KB (the script fails above 6800 in the file); now 9410 and 194 KB, the far file 520 and 20 KB.
+- `TWISTY_COACH_DIR=<dir>` writes both files there, for a variant. `node tools/terrain-check.mjs world-look --world gotthard-north --gpu --script tools/coach-look.js --out <dir>` takes the pictures in a ride: the far and near chase behind it, one coming the other way, and close views round it. `rider.py` renders every outfit of every character there instead (it reads them from `js/vehicle.js` with node), seated, from the front, the side and the rear in one picture; `TWISTY_RIDER=<character id>` renders that character's only.
 - A new cut of a rider's part is a node `<part>_<style>` in `rider.py` and a style in an outfit's kit. Lay a thin mark (piping, a bar, a patch) on the part with `decal` or `badge`. A mark on the side of a limb goes on both sides: one mesh serves both arms and both legs. `tests/unit/characters.test.js` fails on an outfit that names a cut the file lacks, and on a maker's name in the source.
 - A rider's outfits are data (`OUTFITS` in `js/vehicle.js`), each from kit the rider has worn, and every rider has two or more. A new garment is a node and its colours: no code for one rider. Where the real thing has a logo or lettering, model a plain mark (a bar, an oval, a patch).
 - The body's shape is in the sections, not in more triangles: `TORSO` for every jacket, and a limb's rows `(t, radius, bulge, back)`, where `bulge` is the outside of the bend (elbow, kneecap) and `back` the inside (calf, the front of the upper arm). `pad` lays a hard plate over an elbow or a knee. A loose garment has sections of its own (`RAIN`) and is crumpled with `crinkle`. A graphic that tapers (a blade on a helmet) is a `decal` whose points carry a width.
@@ -107,7 +118,7 @@ The `model-build` skill (`.claude/skills/model-build`) improves a model in round
 ## Traffic cars
 
 ```sh
-for script in car_hatchback car_van; do
+for script in car_hatchback car_van car_coach; do
   blender --background --factory-startup --python tools/blender/$script.py
 done
 ```
@@ -116,6 +127,7 @@ done
 |---|---|---|
 | `car_hatchback.py` | `cars/hatchback.glb` | A five-door hatchback, 4.3 m long and 1.5 m high. Its roof is the material `paint_roof`, for the game's two-tone cars. 4704 triangles as drawn. |
 | `car_van.py` | `cars/van.glb` | A compact panel van, 4.34 m long and 1.87 m high, with glass at the cab only. 4756 triangles as drawn. |
+| `car_coach.py` | `cars/coach.glb`, `cars/coach_far.glb` | A touring coach, 12.4 m long, 2.55 m wide and 3.73 m high (3.91 m over the roof's air-conditioning housing), on a front, a drive and a tag axle. See "The coach" below. |
 
 `car_kit.py` adds the car body to the bikes' kit. A body is one closed shell over cross-sections. Four lines of `(z, value)` knots define them: the silhouette (`TOP`), the line under the windows (`BELT`), the lower edge (`LO`) and the half-width in plan (`WIDTH`). The wheel arches are cut into the lower edge. A cross-section has eleven points up one side, and a place on the body is `(z, s)` with `s` the point's number. `Body.patch` lays a thin patch on the shell between two such places: the lamps, the shut lines and the grille are patches. A patch is hidden while the occlusion of the panel under it is baked.
 
@@ -128,6 +140,17 @@ Rules for a change to a car:
 - Keep each car at or under 5000 triangles as drawn (the file counts one wheel, the game draws four) and 150 KB. The scripts fail above 4500 triangles in the file.
 - A new body style needs an entry in `CARS` in `js/carmodels.js` and a rule in `kind()`. `kind()` must not call `Math.random`.
 - Set `TWISTY_PREVIEW=<directory>` to render the finished model from three sides after the export.
+
+### The coach
+
+The coach is too long for `Body`, so `car_coach.py` skins its own shell (`Shell`) over one parameter pair: `r` the point up a cross-section (`ring_full`: underside, skirt, the stripe's rows, the belt, the window top, the roof's edge) and `q` along the coach, where past the straight body (`ZF`, `ZR`) `q` runs round the rounded end in plan to the middle of its face. The ends lean back by the lines `FRONT` and `REAR` in side view. `Shell.patch` lays thin parts on it as `Body.patch` does.
+
+- **Nodes.** The car contract (`body`, `wheel`, `headlights`, `taillights`, the four indicators), with its own wheel: a 0.52 m tyre 1.07 m out on the front axle, at z 3.5. `CarModels.LAYOUT.coach` holds the size and the three axles (3.5, -2.2, -3.55); the game draws the wheel six times. The doors are on the right (-x), the driver on the left (+x).
+- **Glass.** The material `glass` is blended (alpha 0.62), one sided and casts no shadow: `SceneAssets` reads `alphaMode` `BLEND` as transparent with no depth written. Every pane faces out of the coach, so at most one pane lies in front of any pixel and the panes need no order. Behind them is a plain inside: the floor, the ceiling, the walls up to the belt, the racks, twelve seat rows, the window posts, the steps at the doors, the driver's seat, wheel and dash. The walls stop under the windows, so the far side's windows and the rear screen show through.
+- **Livery.** The game's paint, with a stripe and a thin line that are rows of the skin (`stripe_rows`), not laid parts: a laid stripe of 4 m² fights the paint at any stand-off the coplanar rule allows. No maker's name, badge, logo, operator's name or text; the plates are blank.
+- **Far level.** `coach_far.glb` is one node `far` (520 triangles): the same shell on nine rows and a few stations, opaque glass (`glass_far`), six plain wheels. `CarModels` draws it past `LAYOUT.coach.farM` (90 m) with three's `LOD`; `tests/unit/model-coplanar.test.js` judges the detailed file at 90 m.
+- **Budget.** At most 9600 triangles as drawn (2 % of the lowest level's window, `Quality.LEVELS`) and 220 KB (the script fails above 6800 in the file); now 9410 and 194 KB, the far file 520 and 20 KB.
+- `TWISTY_COACH_DIR=<dir>` writes both files there, for a variant. `node tools/terrain-check.mjs world-look --world gotthard-north --gpu --script tools/coach-look.js --out <dir>` takes the pictures in a ride: the far and near chase behind it, one coming the other way, and close views round it.
 
 ## Trees and bushes
 

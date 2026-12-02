@@ -70,7 +70,8 @@ class CarKit(Kit):
             self.box((0.02, gap, gap * 0.8), (cx + half * 0.56, cy + math.cos(a) * r, cz + math.sin(a) * r), "vent", rot=(a, 0, 0), bevel=0)
         self.cylinder(rim * 0.2, 0.02, (cx + half * 0.52, cy, cz), "chrome", axis="x", seg=8)
 
-    def finish(self, path, budget=None, alone=()):
+    # `unit` stores the positions as whole multiples of it (pack_colours)
+    def finish(self, path, budget=None, alone=(), unit=None):
         solid, laid = {}, {}
         for name, parts in self.nodes.items():
             pivot = Vector(B(self.pivots[name]))
@@ -96,7 +97,7 @@ class CarKit(Kit):
             obj.data.name = name
             joined[name] = obj
         common.export_glb(path, list(joined.values()), colours=True, texcoords=False)
-        size = pack_colours(path)
+        size = pack_colours(path, unit)
         counts = {name: self.triangles([obj]) for name, obj in joined.items()}
         total = sum(counts.values())
         print(f"{os.path.basename(path)}: {total} triangles, {size} bytes", counts)

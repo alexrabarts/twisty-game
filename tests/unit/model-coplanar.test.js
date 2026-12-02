@@ -24,6 +24,8 @@ const DRAW = [
     [/^bikes\/rider\.glb/, 60, 'node'],
     [/^bikes\/rider_far\.glb/, 300, 'node'],
     [/^bikes\//, 300],
+    // The coach's detailed file within CarModels.LAYOUT.coach.farM, its far file beyond
+    [/^cars\/coach\.glb/, 90],
     [/^cars\//, 300],
     [/^hill\//, 100],
     [/^roadworks[:/]/, 230],

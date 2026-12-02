@@ -138,6 +138,10 @@ const SceneAssets = (() => {
       });
       // Tangents come from screen derivatives, which see glTF's v axis flipped
       if (material.normalMap) material.normalScale.set(1, -1);
+      // See-through glass (the coach's windows): blended at the factor's alpha, writing no depth, so what is behind
+      // it is drawn as it is. Each pane of such a model faces out and is drawn one sided, so at most one pane lies in
+      // front of any pixel and the panes need no order among themselves
+      if (def.alphaMode === "BLEND") Object.assign(material, { transparent: true, opacity: (pbr.baseColorFactor || [1, 1, 1, 1])[3] ?? 1, depthWrite: false });
       return material;
     });
     const meshes = new Map();
