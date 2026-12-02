@@ -113,8 +113,10 @@ const configSource = readFileSync(join(root, 'js/firebase-config.js'), 'utf8')
     .replace(/projectId: "[^"]*"/, `projectId: "${PROJECT}"`)
     .replace(/authDomain: "[^"]*"/, `authDomain: "${PROJECT}.firebaseapp.com"`)
     .replace(/databaseURL: "[^"]*"/, `databaseURL: "http://127.0.0.1:9000?ns=${PROJECT}"`)
+    .replace(/storageBucket: "[^"]*"/, `storageBucket: "${PROJECT}.appspot.com"`)
     .replace(/apiKey: "[^"]*"/, 'apiKey: "demo-key"');
-if (/twisty-game-leaderboard/.test(configSource)) {
+// (the comments may name it; no line of code may)
+if (configSource.split('\n').some(line => !/^\s*(\/\/|\*|\/\*)/.test(line) && /twisty-game-leaderboard/.test(line))) {
     process.stderr.write('The page config still names the live project\n');
     stopEmulator();
     process.exit(2);
@@ -163,7 +165,10 @@ const browser = await puppeteer.launch({ protocolTimeout: 300000, executablePath
 const blocked = [];
 
 async function openGame(viewport, { authDown = false } = {}) {
-    const page = await browser.newPage();
+    // A page without the sign-in service starts in a context of its own: the first page's account is kept in its
+    // origin's IndexedDB, and a page that finds it signs in without the service
+    const context = authDown ? await browser.createBrowserContext() : browser;
+    const page = await context.newPage();
     await page.setViewport(viewport);
     await page.setRequestInterception(true);
     page.on('request', async request => {
@@ -235,8 +240,12 @@ try {
     check(await fits(page), 'the settings fit 1280 px');
     await page.evaluate(() => document.querySelector('[data-section="account"]').scrollIntoView());
     await shot(page, 'settings-guest-1280');
-    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-    await pause(300);
+    // (a phone's width; isMobile would reload the page). The dialog is opened again at that width
+    await page.evaluate(() => SettingsDialog.close());
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+    await pause(500);
+    await page.evaluate(() => SettingsDialog.open());
+    await page.waitForSelector('[data-section="account"]');
     await page.evaluate(() => document.querySelector('[data-section="account"]').scrollIntoView());
     check(await fits(page), 'the settings fit a 390 px phone');
     await shot(page, 'settings-guest-390');
@@ -292,13 +301,13 @@ try {
     await page.close();
 
     process.stdout.write('account-check: no sign-in service\n');
-    const down = await openGame({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, { authDown: true });
+    const down = await openGame({ width: 390, height: 844, deviceScaleFactor: 2 }, { authDown: true });
     await down.waitForFunction(() => window.playerAccount.status().state === 'failed', { timeout: 60000, polling: 250 });
     const noRun = await ride(down);
     check(noRun.started && noRun.started.error === 'no-account', `a run without an account is not started (${JSON.stringify(noRun).slice(0, 120)})`);
     await down.evaluate(() => window.game.showLeaderboardEntryUI(() => {}));
     const why = await down.evaluate(() => document.getElementById('leaderboardErrorMessage').textContent);
-    check(/game account/.test(why) && /network/.test(why), `the name entry says why: "${why}"`);
+    check(/game account/.test(why) && /network|did not answer/.test(why), `the name entry says why: "${why}"`);
     check(await fits(down), 'the message fits a 390 px phone');
     await shot(down, 'name-entry-no-account-390');
     await down.close();

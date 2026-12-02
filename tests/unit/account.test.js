@@ -90,7 +90,8 @@ describe('PlayerAccount', () => {
         auth.onAuthStateChanged = () => () => {};
         const account = make(auth).start();
         expect(await account.ready()).toBeNull();
-        expect(account.blockedReason()).toBe('the game account is still being made');
+        expect(account.status().state).toBe('failed');
+        expect(account.blockedReason()).toBe('the sign-in service did not answer');
     });
 
     test('a page without Firebase Authentication has no account and says so', async () => {

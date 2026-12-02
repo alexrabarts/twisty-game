@@ -58,7 +58,8 @@ class PlayerAccount {
             'auth/cancelled-popup-request': 'the Google window was closed',
             'auth/popup-blocked': 'the browser blocked the Google window',
             'auth/web-storage-unsupported': 'this browser blocks the storage that sign-in needs',
-            'auth/internal-error': 'the sign-in service had a fault'
+            'auth/internal-error': 'the sign-in service had a fault',
+            'auth/timeout': 'the sign-in service did not answer'
         };
         if (words[code]) return words[code];
         return error && error.message ? String(error.message) : 'the sign-in failed';
@@ -73,6 +74,12 @@ class PlayerAccount {
             this.fail(error);
             return this;
         }
+        // A sign-in that never answers (a blocked or lost network: the SDK may wait on it for a long time) is a failure
+        // after readyMs, so the page says why; a user that comes later still takes the account
+        setTimeout(() => {
+            if (this.user || this.state !== PlayerAccount.STATES.pending) return;
+            this.fail(Object.assign(new Error('the sign-in did not answer in time'), { code: 'auth/timeout' }));
+        }, this.readyMs);
         // A Google sign-in that went through a redirect (a phone that blocks the window) ends on the next load
         if (typeof this.auth.getRedirectResult === 'function') {
             this.auth.getRedirectResult()
@@ -362,7 +369,7 @@ const AccountPanel = {
         anonymous: 'You ride as a guest on this device. Your initials go on the boards; nothing else about you is shown.',
         google: 'Signed in with Google. Your rows on the boards carry a ✓, and your best of each stage and bike follows you to other devices.',
         none: 'This page has no sign-in. You can ride, and your bests stay on this device.',
-        privacy: 'What the game keeps: an account ID made for this game, and with Google sign-in the ID of your Google account. The game keeps no email and no name, and shows neither. Your initials and times show on the boards. Delete my data removes your times, ghosts and bests, and the account.',
+        privacy: 'What the game keeps: an account ID made for this game, and with Google sign-in the ID of your Google account. The game keeps no email and no name, and shows neither (Google\'s sign-in service, which the game uses, holds the email of a Google account). Your initials and times show on the boards. Delete my data removes your times, ghosts and bests, and the account.',
         confirm: 'Delete your times, ghosts and bests from the online boards, and this game account? This cannot be undone.',
         deleted: 'Your data is deleted. You now ride as a new guest.',
         googleShort: 'Signed in with Google',
