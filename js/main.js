@@ -2444,7 +2444,7 @@ class Game {
         input.offset.y = this.cameraOffset.y;
         input.offset.z = this.cameraOffset.z;
         const swing = input.swing || (input.swing = {});
-        swing.x = Game.tune('camera', 'swing', -v.leanAngle * (mode.type === 'far' ? 3 : 2) + this.cameraLateralOffset);
+        swing.x = Game.tune('camera', 'swing', -v.leanAngle * (mode.type === 'far' ? 3 : 2) + this.cameraLateralOffset) + this.pickupSwing();
         swing.look = Game.tune('camera', 'swing', -v.leanAngle * (mode.type === 'far' ? 2 : 4));
         swing.follow = follow;
         swing.lookFollow = Math.min(this.cameraLerpFactor * 1.5, 1);
@@ -5195,6 +5195,18 @@ class Game {
         this.restartInPlace(reason);
     }
 
+    // The chase camera's step to the rider's side while the bike is picked up (m across, the boom's own axis), eased in
+    // and out (Game.WORLD_PICKUP swingM, swingS): straight behind, the rider and the half-risen bike are one shape
+    pickupSwing() {
+        const pickup = this.vehicle && this.vehicle.pickup;
+        if (!pickup || typeof Vehicle === 'undefined' || !Vehicle.PICKUP) return 0;
+        const rule = Game.WORLD_PICKUP, T = Vehicle.PICKUP.T;
+        const ease = x => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
+        const share = Math.min(ease(pickup.t / rule.swingS), ease((T - pickup.t) / rule.swingS));
+        // (the rider is on the bike's low side: the limbs' x sign, Vehicle.drawPickup)
+        return share > 0 ? (pickup.lay > 0 ? -1 : 1) * rule.swingM * share : 0;
+    }
+
     // The side a crashed bike lies on for its pick-up (+1 its right, -1 its left: Vehicle.beginPickup), or 0 when the
     // restart is not a crash's
     static layOf(vehicle, reason) {
@@ -5238,8 +5250,9 @@ Game.WORLD_MENU_ASK = 'Leave to the menu? Your ride so far is lost.';
 Game.WORLD_CRASH = { mostS: 2.2, leastS: 1.5, stillMs: 0.5, stillS: 0.4, quickS: 1, backStepM: 20 };
 
 // The dip to black that hides a crashed bike's move back onto the road: seconds to black as the fall ends, and seconds
-// to clear as the pick-up starts (Game.pickupFade). Both are on the clock, as the pick-up is (Vehicle.PICKUP)
-Game.WORLD_PICKUP = { fadeOutS: 0.3, fadeInS: 0.4 };
+// to clear as the pick-up starts (Game.pickupFade), and how far and over how long the chase camera steps to the
+// rider's side meanwhile (Game.pickupSwing)
+Game.WORLD_PICKUP = { fadeOutS: 0.3, fadeInS: 0.4, swingM: 1.6, swingS: 0.8 };
 
 // How long a call-out that tells the rider what went wrong stays up (ms). These outlast the fall itself: the rider
 // reads the cause after the bike is back on the road, where the first half was spent watching the crash

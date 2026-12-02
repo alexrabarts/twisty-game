@@ -422,6 +422,25 @@ describe('a world crash restarts in place by itself', () => {
         expect(game.pickupFade()).toBe(0);
     });
 
+    test('the chase camera steps to the rider\'s side through the pick-up and back behind before the ride', () => {
+        globalThis.Vehicle = { PICKUP: { T: 4.6 } };
+        try {
+            const game = worldGame();
+            expect(game.pickupSwing()).toBe(0);
+            game.vehicle.pickup = { t: 0, lay: 1 };
+            expect(game.pickupSwing()).toBe(0);
+            game.vehicle.pickup.t = 2;
+            // (lying on its right, the rider is on the bike's -x side: the boom's -x)
+            expect(game.pickupSwing()).toBeCloseTo(-Game.WORLD_PICKUP.swingM, 6);
+            game.vehicle.pickup = { t: 2, lay: -1 };
+            expect(game.pickupSwing()).toBeCloseTo(Game.WORLD_PICKUP.swingM, 6);
+            game.vehicle.pickup.t = 4.6;
+            expect(game.pickupSwing()).toBe(0);
+        } finally {
+            delete globalThis.Vehicle;
+        }
+    });
+
     test('a crash nothing announced is still restarted: no crashed bike is left lying', () => {
         const game = worldGame();
         game.vehicle.crashed = true;

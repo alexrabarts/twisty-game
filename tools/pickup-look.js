@@ -58,8 +58,8 @@ const side = (cam, lay) => {
     cam.updateMatrixWorld(true);
 };
 const lay = v.pickup ? v.pickup.lay : 1;
-const moments = opts.moments || [0.45, 1.1, 1.7, 2.2, 2.6, 3.0, 3.4, 3.7, 4.0, 4.3];
-const chase = [0.6, 2.8, 4.1];
+const moments = opts.moments || [0.45, 1.1, 1.7, 2.2, 2.6, 3.0, 3.4, 3.7, 4.0, 4.2, 4.5];
+const chase = [0.6, 2.4, 2.9, 3.4, 4.2];
 let t = 0;
 const marks = [...new Set([...moments, ...chase])].sort((a, b) => a - b);
 for (const mark of marks) {
