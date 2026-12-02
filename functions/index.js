@@ -1,13 +1,16 @@
-const functions = require('firebase-functions');
-const admin = require('firebase-admin');
+// firebase-functions 6+ exports the 2nd gen API from its root; these stay
+// 1st gen through the /v1 path, so names, URLs and the schedule do not move.
+const functions = require('firebase-functions/v1');
+const { initializeApp } = require('firebase-admin/app');
+const { getDatabase } = require('firebase-admin/database');
 const { createHandlers } = require('./lib/handlers');
 
-admin.initializeApp();
+initializeApp();
 
 // The rules live in lib/ so they run without Firebase; this file only wires
 // them to the real database and the callable and schedule triggers.
 const handlers = createHandlers({
-    db: admin.database(),
+    db: getDatabase(),
     HttpsError: functions.https.HttpsError
 });
 

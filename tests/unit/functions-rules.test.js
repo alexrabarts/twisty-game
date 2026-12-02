@@ -75,18 +75,25 @@ const rejects = (promise, code, text) => expect(promise).rejects.toMatchObject({
 
 describe('the handlers module', () => {
     test('functions/index.js exports exactly the five functions (getGhost gives a world board its ghosts), with the schedule it had', () => {
+        // Only the 1st gen path: the root of firebase-functions 6+ is the 2nd gen API, and a
+        // move to it would change the deployed functions, so any other import fails here
         const stubs = {
-            'firebase-functions': {
+            'firebase-functions/v1': {
                 https: { HttpsError, onCall: fn => ({ trigger: 'onCall', fn }) },
                 pubsub: { schedule: expression => ({ onRun: fn => ({ trigger: 'schedule', expression, fn }) }) }
             },
-            'firebase-admin': { initializeApp() {}, database: () => createMemoryDb() },
+            'firebase-admin/app': { initializeApp() {} },
+            'firebase-admin/database': { getDatabase: () => createMemoryDb() },
             './lib/handlers': { createHandlers }
+        };
+        const stubbed = name => {
+            if (!(name in stubs)) throw new Error(`functions/index.js requires ${name}, which this test does not expect`);
+            return stubs[name];
         };
         // Evaluated with a require of its own: jest's module system would look for the real Firebase packages
         const source = readFileSync(new URL('../../functions/index.js', import.meta.url), 'utf8');
         const exported = {};
-        new Function('require', 'exports', source)(name => stubs[name], exported);
+        new Function('require', 'exports', source)(stubbed, exported);
         expect(Object.keys(exported).sort()).toEqual(['cleanupExpiredSessions', 'getGhost', 'getLeaderboard', 'startRun', 'submitRun']);
         expect(exported.startRun.trigger).toBe('onCall');
         expect(exported.submitRun.trigger).toBe('onCall');

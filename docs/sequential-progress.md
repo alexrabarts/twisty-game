@@ -2010,3 +2010,10 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - A hold under a dam's top is no longer taken off the ride's surface and more than `CREST_CARRY_M` from the ride's carriageway and verge. A held vertex stands at least half `ROAD_SINK_M` over the top. The crest road now runs on along the crest. Nearer the ride the hold stays: the guard there made a world-meets overlap at j211 (2 to 3) and two world-ground-drawn places (8 to 10).
 - Leg 8 against origin: world-spikes bare 149 to 140, the rest as origin. world-meets, dams, road-cover, junctions, tunnels, ground-drawn and structures on the Tremola and leg 8: the same counts as origin.
 - Still open: the crest road's edge by the railing is ragged where its verge meets the dam's top; edge 599's stub, the face's stains, the blue line at the face's foot by the ride, the lake's tint.
+
+## The leaderboard functions on firebase-functions 7 (2026-12-02)
+- The deploy warned that firebase-functions 4.5 is out of date. Now firebase-functions 7.4.0 and firebase-admin 14.5.1 (admin 14 needs Node 22, which `engines` and `firebase.json` already name).
+- They stay 1st gen through `firebase-functions/v1`: since 6.0 the package root is the 2nd gen API, and a 1st to 2nd gen move needs a delete and a new deploy of each function, with a new callable code path and its own scheduler job. The manifest that `functions/index.js` gives the deploy (platform `gcfv1`, the four callables, `every 1 hours`) is the same as before, field for field.
+- firebase-admin 14 removed the namespaced API: `initializeApp` from `firebase-admin/app`, `getDatabase` from `firebase-admin/database`. The 7.0 breaks that do not touch this code: `functions.config()` removed (not used), Node 16 dropped, v1 `Event` renamed.
+- Dropped the unused dev packages (jest, `@types/jest`, firebase-functions-test): the functions' tests use `node --test`, and firebase-functions-test 3.5 does not accept firebase-admin 14. `npm audit --omit=dev`: 0 after `npm audit fix` (it had two highs, `@fastify/busboy` and `jws`).
+- `tests/unit/functions-rules.test.js` stubs the new paths and fails on any other Firebase require.

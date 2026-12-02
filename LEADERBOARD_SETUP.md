@@ -13,7 +13,7 @@ The leaderboard system uses:
 
 ## Prerequisites
 
-1. Node.js 18+ installed
+1. Node.js 22 installed (the functions' runtime; firebase-admin 14 needs it)
 2. Firebase CLI installed: `npm install -g firebase-tools`
 3. Firebase project created
 

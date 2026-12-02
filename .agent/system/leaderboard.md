@@ -40,6 +40,7 @@ A world stage's board is a row of `functions/world-courses.json` (`kind: 'stage'
 ## Server
 
 - `functions/lib/boards.js`: the rules of a board from the table. `functions/lib/handlers.js`: the four handlers with the database, clock and error class injected, so they run without Firebase. `functions/index.js` only wires them.
+- The functions are 1st gen on Node 22: firebase-functions 7 through `firebase-functions/v1`, firebase-admin 14 through `firebase-admin/app` and `firebase-admin/database` (14 has no `admin.database()`). The root of firebase-functions 6+ is the 2nd gen API; moving a deployed function from 1st to 2nd gen means deleting it and deploying it again, with new callable code and a Cloud Scheduler job of its own. `tests/unit/functions-rules.test.js` fails when `functions/index.js` requires any other Firebase path.
 - A board in the table is stored under `courseBoards/<id>` and a board not in it under `leaderboards/<id>`. The path comes from the server table. This keeps a forged entry written by an old server out of a converted board.
 - `restarts` is self-reported; it raises no floor (a restart adds no time), so a count changes nothing a board ranks. On the hill ride the floor rises by its penalty per restart, so a lower count never helps.
 - Entries left under `courseBoards/<id>` after a rollback are deliberately unread. They are not orphans to clean up.
