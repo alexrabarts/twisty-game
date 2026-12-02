@@ -173,11 +173,15 @@ describe('the places of the Tremola slice', () => {
         expect(map[0].s).toBeGreaterThan(12500);
         expect(map[0].s + map[0].length).toBeLessThan(12640);
         expect(found.length).toBeGreaterThanOrEqual(15);
-        // A found place is a pull-in 3.7 m past the carriageway's edge with a taper at each end, gravel or asphalt by kind
-        const surface = { layby: 'gravel', viewpoint: 'asphalt' };
+        // A found place is carved as a pull-in 3.7 m past the carriageway's edge with a taper at each end; its look
+        // (WorldPlaces.STYLE) draws it in a surface of its own, a layby no deeper and no longer than that
         for (const p of found) {
             expect(['layby', 'viewpoint']).toContain(p.kind);
-            expect(p).toMatchObject({ surface: surface[p.kind], name: null, depth: 2.6, taper: 6 });
+            expect(p).toMatchObject({ name: null });
+            expect(p.carved).toMatchObject({ depth: 2.6, taper: 6 });
+            expect(Object.keys(RoadSurface.PAD)).toContain(p.surface);
+            expect(p.depth).toBeLessThanOrEqual(p.carved.depth);
+            expect(p.length).toBeLessThanOrEqual(p.carved.length);
             expect(WorldPlaces.drawn(p)).toBe(true);
             expect(p.slots).toBeGreaterThanOrEqual(4);
         }
@@ -259,13 +263,15 @@ describe('the places of the Tremola slice', () => {
         expect(place).toBeTruthy();
         const mid = env.route.sample(place.s + place.length / 2, {});
         await env.streamer.settle({ x: mid.x, z: mid.z }, place.s);
-        const from = env.route.indexAt(place.s) - 1, to = env.route.indexAt(place.s + place.length) + 2;
+        // (the ribbon covers the whole strip the importer carved; the look's hard standing lies inside it)
+        const strip = place.carved || place;
+        const from = env.route.indexAt(strip.s) - 1, to = env.route.indexAt(strip.s + strip.length) + 2;
         const rows = env.rowsOf(from, to);
         const ribbon = RoadMesh.nearRibbon(rows);
         const key = place.side > 0 ? 'r' : 'l', inner = place.side > 0 ? 'rc' : 'lc';
         let deepest = 0;
         rows.forEach((row, k) => {
-            const pad = WorldPlaces.padOf(place, row.s);
+            const pad = WorldPlaces.padOf(strip, row.s);
             const side = ribbon.sides[k];
             const reach = Math.hypot(side[key][0] - side[inner][0], side[key][2] - side[inner][2]);
             expect(reach).toBeCloseTo(V + pad, 2);
@@ -280,7 +286,7 @@ describe('the places of the Tremola slice', () => {
                 expect(land - row.y).toBeLessThan(0.15);
             }
         });
-        expect(deepest).toBeCloseTo(V + place.depth, 2);
+        expect(deepest).toBeCloseTo(V + strip.depth, 2);
         // The same rows without the place draw the same number of triangles
         expect(RoadMesh.nearRibbon(rows.map(r => ({ ...r, padN: 0, padP: 0 }))).triangles).toBe(ribbon.triangles);
     }, 120000);
@@ -303,13 +309,30 @@ describe('the places of the Tremola slice', () => {
         const props = env.placeMesh;
         expect(props).toBeInstanceOf(PlaceMesh);
         const byPlace = new Map(props.parts.map(part => [part.place, part]));
-        const want = { viewpoint: ['stone edge', 'bench'], layby: ['marker post', 'waste bin'], carpark: ['waste bin'] };
+        // What each place has by its look (WorldPlaces.STYLE): a dirt strip or plain asphalt may have nothing at all
+        // (a car park keeps its own look, its bin; a place laid by hand has none: its row says what it has,
+        // world-hand-places.test.js)
+        const wantOf = place => {
+            if (!place.look) return place.kind === 'carpark' && place.source !== 'hand' ? ['waste bin'] : null;
+            const look = place.look;
+            if (place.kind === 'viewpoint') return ['stone edge', ...(look.bench ? ['bench'] : [])];
+            const list = [];
+            if (look.kerb) list.push('kerb');
+            if (look.posts || look.post) list.push('marker post');
+            if (look.bin) list.push('waste bin');
+            if (look.bench) list.push('bench');
+            if (look.table) list.push('picnic table');
+            if (look.board) list.push('information board');
+            return list;
+        };
         const problems = [];
         for (const place of env.places.list) {
-            const say = m => problems.push(`${place.id} (${place.kind}) at s ${place.s}: ${m}`);
-            if (!byPlace.has(place.id)) { say('has no props'); continue; }
+            const say = m => problems.push(`${place.id} (${place.kind} ${place.look ? place.look.style : ''}) at s ${place.s}: ${m}`);
+            const own = wantOf(place), want = own || [];
+            if (!byPlace.has(place.id)) { if (!own || want.length) say('has no props'); continue; }
             const mine = props.solids.filter(w => { const at = env.route.project(w.x, w.z, null, {}); return at.s >= place.s - 1 && at.s <= place.s + place.length + 1 && Math.sign(at.lateral) === place.side; });
-            for (const label of want[place.kind]) if (!mine.some(w => w.label === label)) say(`has no ${label}`);
+            for (const label of want) if (!mine.some(w => w.label === label)) say(`has no ${label}`);
+            if (own) for (const w of mine) if (!want.includes(w.label)) say(`has a ${w.label} its look does not hold`);
             // The slots: a waiting bike's box reaches this far out (WorldPlaces.stopAt, 0.8 m wide)
             const stop = env.places.stopAt(place, 0, null, {});
             const slotOut = Math.abs(stop.lateral) + 0.4;

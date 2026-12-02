@@ -4,8 +4,11 @@
 //
 //   viewpoint  a low course of dressed stone along the pad's outer edge with a rail of round steel posts and tubes on
 //              it, and a bench of timber slats on cast legs facing out over the drop
-//   layby      a low kerb along the pad's outer edge, a white marker post with its band and reflector at each end of it,
-//              and a waste bin
+//   layby      by its look (WorldPlaces.STYLE): a dirt strip has nothing but sometimes one marker post; a gravel bay
+//              sometimes a timber bench or a waste bin; old asphalt sometimes a bin; plain asphalt nothing; the full kind
+//              a low kerb along the pad's outer edge, a white marker post with its band and reflector at each end of it,
+//              a bench and a bin, and sometimes a picnic table or an information board (a blank panel). The furniture
+//              stands on the verge past the pad's outer edge, off the hard standing the riders wait on
 //   carpark    the lines of its bays across the pad and a waste bin
 // A bin is a round drum on a post with a lid and a rim; a stone or a kerb has its top edges chamfered; a post is
 // chamfered at its head. Round parts are prisms of PlaceMesh.ROUND sides with no hidden faces.
@@ -18,7 +21,7 @@ class PlaceMesh {
         return {
             // (600 until the props had round parts, slats and chamfers: a prop is a few pixels from 400 m)
             reachM: 400,
-            colors: { stone: [0.56, 0.55, 0.52], cap: [0.62, 0.61, 0.58], wood: [0.43, 0.31, 0.2], metal: [0.24, 0.26, 0.27], white: [0.9, 0.9, 0.87], band: [0.12, 0.12, 0.12], bin: [0.2, 0.31, 0.23], paint: [0.88, 0.88, 0.84], reflector: [0.95, 0.62, 0.12] },
+            colors: { stone: [0.56, 0.55, 0.52], cap: [0.62, 0.61, 0.58], wood: [0.36, 0.3, 0.24], timber: [0.3, 0.26, 0.21], metal: [0.24, 0.26, 0.27], white: [0.9, 0.9, 0.87], band: [0.12, 0.12, 0.12], bin: [0.2, 0.31, 0.23], paint: [0.88, 0.88, 0.84], reflector: [0.95, 0.62, 0.12], frame: [0.27, 0.22, 0.16], panel: [0.72, 0.7, 0.6] },
             // The stone course: insetM in from the pad's outer edge, widthM across, heightM high, laid in pieces of
             // pieceM. The rail stands on it: posts every everyM, bars at `bars` over the stone
             viewpoint: {
@@ -29,7 +32,13 @@ class PlaceMesh {
             layby: {
                 kerb: { insetM: 0.05, widthM: 0.22, heightM: 0.14, pieceM: 4 },
                 post: { sizeM: 0.12, heightM: 1, band: [0.72, 0.86], insetM: 0.35 },
-                bin: { sizeM: 0.45, heightM: 0.85, fromEdgeM: 0.55, fromStartM: 1.5 }
+                bin: { sizeM: 0.45, heightM: 0.85, fromEdgeM: 0.55, fromStartM: 1.5 },
+                // The furniture on the verge past the hard standing's outer edge: its near side pastM out from it.
+                // A picnic table: its top and a seat each side along the road, on two timber trestles. An information
+                // board: a blank panel on two posts under a small roof, facing the road
+                pastM: 0.42,
+                table: { lengthM: 1.6, topM: 0.56, topY: 0.74, seatM: 0.18, seatY: 0.44, seatOutM: 0.36, thickM: 0.045 },
+                board: { widthM: 1.1, panelM: 0.7, panelY: 0.85, postM: 0.08, roofM: 0.14, thickM: 0.05 }
             },
             // Bays along the pad for parallel parking: a line across it every everyM, from fromCarriagewayM past the
             // carriageway's edge to insetM short of the hard standing's outer edge
@@ -171,9 +180,8 @@ class PlaceMesh {
 
     // The bench at s by the pad's outer edge, facing out over it: its back toward the road. Slats of timber on two
     // cast legs
-    bench(out, place, s) {
+    bench(out, place, s, lateral = place.side * (this.edgeOf(place, s) - PlaceMesh.KIT.viewpoint.bench.fromEdgeM), legs = PlaceMesh.KIT.colors.metal) {
         const C = PlaceMesh.KIT.colors, B = PlaceMesh.KIT.viewpoint.bench, side = place.side;
-        const lateral = side * (this.edgeOf(place, s) - B.fromEdgeM);
         const gap = (B.depthM - B.slats * 0.1) / (B.slats - 1);
         for (let k = 0; k < B.slats; k++) {
             const across = -B.depthM / 2 + 0.05 + k * (0.1 + gap);
@@ -184,14 +192,95 @@ class PlaceMesh {
         for (const end of [-1, 1]) {
             const at = s + end * (B.lengthM / 2 - 0.12);
             // The leg: a foot on the ground, an upright under the seat and one up the back, an arm over the seat
-            this.box(out, at, lateral, 0, B.depthM, 0.05, 0.06, C.metal);
-            this.box(out, at, lateral + side * 0.1, 0.05, 0.05, B.seatM - B.slatM - 0.05, 0.05, C.metal);
-            this.box(out, at, back, 0.05, 0.04, B.backM - 0.05, 0.05, C.metal);
-            this.box(out, at, lateral, B.seatM + 0.18, B.depthM - 0.04, 0.04, 0.05, C.metal);
+            this.box(out, at, lateral, 0, B.depthM, 0.05, 0.06, legs);
+            this.box(out, at, lateral + side * 0.1, 0.05, 0.05, B.seatM - B.slatM - 0.05, 0.05, legs);
+            this.box(out, at, back, 0.05, 0.04, B.backM - 0.05, 0.05, legs);
+            this.box(out, at, lateral, B.seatM + 0.18, B.depthM - 0.04, 0.04, 0.05, legs);
         }
         // One solid for the whole bench
         const fb = this.frame(s, lateral);
         this.solids.push({ x: fb.x, z: fb.z, heading: fb.heading, along: B.lengthM, across: B.depthM, label: 'bench' });
+    }
+
+    // A picnic table at s, its middle `lateral` from the centre line, along the road: the top and a seat each side on
+    // two timber trestles. One solid for all of it
+    table(out, s, lateral) {
+        const C = PlaceMesh.KIT.colors, T = PlaceMesh.KIT.layby.table;
+        this.box(out, s, lateral, T.topY - T.thickM, T.topM, T.thickM, T.lengthM, C.wood);
+        for (const across of [-1, 1]) this.box(out, s, lateral + across * T.seatOutM, T.seatY - T.thickM, T.seatM, T.thickM, T.lengthM, C.wood);
+        for (const end of [-1, 1]) {
+            const at = s + end * (T.lengthM / 2 - 0.2);
+            // The trestle: a rail across under the seats, a leg each side up to the top, a rail under the top
+            this.box(out, at, lateral, T.seatY - T.thickM - 0.07, 2 * T.seatOutM + T.seatM - 0.04, 0.07, 0.07, C.timber);
+            for (const across of [-1, 1]) this.box(out, at, lateral + across * 0.2, 0, 0.08, T.topY - T.thickM, 0.08, C.timber);
+            this.box(out, at, lateral, T.topY - T.thickM - 0.06, T.topM - 0.06, 0.06, 0.07, C.timber);
+        }
+        const f = this.frame(s, lateral);
+        this.solids.push({ x: f.x, z: f.z, heading: f.heading, along: T.lengthM, across: 2 * T.seatOutM + T.seatM, label: 'picnic table' });
+    }
+
+    // An information board at s, `lateral` from the centre line, facing the road: a blank panel in a timber frame on two
+    // posts under a small roof. Nothing on it is text
+    board(out, place, s, lateral) {
+        const C = PlaceMesh.KIT.colors, B = PlaceMesh.KIT.layby.board, side = place.side;
+        for (const end of [-1, 1]) this.box(out, s + end * (B.widthM / 2 + B.postM / 2), lateral, 0, B.postM, B.panelY + B.panelM + 0.12, B.postM, C.timber);
+        this.box(out, s, lateral, B.panelY - 0.04, B.thickM + 0.02, B.panelM + 0.08, B.widthM + 0.06, C.frame);
+        // (the face toward the road: a pale panel with two darker fields, as a map and a key would sit, and no text)
+        const face = lateral - side * (B.thickM / 2 + 0.012);
+        this.box(out, s, face, B.panelY, 0.01, B.panelM, B.widthM, C.panel);
+        this.box(out, s - B.widthM * 0.17, face - side * 0.006, B.panelY + 0.08, 0.006, B.panelM - 0.16, B.widthM * 0.56, [0.5, 0.56, 0.44]);
+        this.box(out, s + B.widthM * 0.33, face - side * 0.006, B.panelY + 0.3, 0.006, B.panelM - 0.38, B.widthM * 0.22, [0.56, 0.52, 0.42]);
+        this.box(out, s, lateral, B.panelY + B.panelM + 0.1, B.roofM * 2, 0.04, B.widthM + 0.3, C.frame);
+        const f = this.frame(s, lateral);
+        this.solids.push({ x: f.x, z: f.z, heading: f.heading, along: B.widthM + 2 * B.postM, across: B.roofM * 2, label: 'information board' });
+    }
+
+    // A marker post at s, `lateral` from the centre line: white, a dark band with a reflector toward the carriageway
+    markerPost(out, place, s, lateral) {
+        const C = PlaceMesh.KIT.colors, P = PlaceMesh.KIT.layby.post, side = place.side;
+        this.box(out, s, lateral, 0, P.sizeM, P.band[0], P.sizeM, C.white, 'marker post');
+        this.box(out, s, lateral, P.band[0], P.sizeM + 0.01, P.band[1] - P.band[0], P.sizeM + 0.01, C.band);
+        this.chamfered(out, s, lateral, P.band[1], P.sizeM, P.heightM - P.band[1], P.sizeM, 0.03, C.white);
+        this.box(out, s, lateral - side * (P.sizeM / 2 + 0.006), (P.band[0] + P.band[1]) / 2 - 0.04, 0.01, 0.08, 0.04, C.reflector);
+    }
+
+    // A layby's props by its look (WorldPlaces.STYLE), the full depth of its pad running from a to b. The kerb and the
+    // end posts stand on the pad's outer edge as before; the rest on the verge past it, spread along the pad
+    layby(out, place, a, b) {
+        const K = PlaceMesh.KIT, C = K.colors, L = K.layby, side = place.side;
+        const look = place.look || { style: 'full', kerb: true, posts: true, bin: true };
+        // The verge past the hard standing's outer edge (edgeOf is the verge's own outer edge, VERGE_M further): the
+        // lateral of the middle of a thing `across` deep whose near side is pastM out from the hard standing
+        const past = (s, across) => side * (this.edgeOf(place, s) - RoadSurface.VERGE_M + L.pastM + across / 2);
+        if (look.kerb) {
+            // (along the hard standing's outer edge, between it and the verge)
+            const E = L.kerb;
+            const pieces = Math.max(1, Math.round((b - a) / E.pieceM)), piece = (b - a) / pieces;
+            for (let k = 0; k < pieces; k++) {
+                const s = a + (k + 0.5) * piece;
+                this.chamfered(out, s, side * (this.edgeOf(place, s) - RoadSurface.VERGE_M + E.insetM + E.widthM / 2), 0, E.widthM, E.heightM, piece - 0.03, 0.03, k % 2 ? C.stone : C.cap, C.cap, 'kerb');
+            }
+        }
+        if (look.posts) for (const s of [a, b]) this.markerPost(out, place, s, side * (this.edgeOf(place, s) - L.post.insetM));
+        else if (look.post) this.markerPost(out, place, b, past(b, L.post.sizeM));
+        // Along the pad: the bin near its start, the bench in its middle, the table past the bench, the board near its end
+        const mid = (a + b) / 2, B = K.viewpoint.bench;
+        if (look.bin) {
+            const s = a + L.bin.fromStartM;
+            this.bin(out, s, past(s, L.bin.sizeM), L.bin, C);
+        }
+        if (look.bench) {
+            const s = look.table ? mid - B.lengthM / 2 - 0.6 : mid;
+            this.bench(out, place, s, past(s, B.depthM), look.timber ? C.timber : C.metal);
+        }
+        if (look.table) {
+            const s = look.bench ? mid + L.table.lengthM / 2 + 0.6 : mid;
+            this.table(out, s, past(s, 2 * L.table.seatOutM + L.table.seatM));
+        }
+        if (look.board) {
+            const s = b - L.board.widthM / 2 - 0.8;
+            this.board(out, place, s, past(s, L.board.roofM * 2));
+        }
     }
 
     // A hand-laid car park's angled bays (place.bays): lines at angleDeg to the ride, turned in toward the pad's outer
@@ -235,37 +324,24 @@ class PlaceMesh {
                 const t = postS(k + 1);
                 for (const h of R.bars) PlaceMesh.round(out, this.point(s, lateral, E.heightM + h), this.point(t, railAt(t), E.heightM + h), R.barM / 2, C.metal);
             }
-            this.bench(out, place, a + K.viewpoint.bench.fromStartM + K.viewpoint.bench.lengthM / 2);
-        } else if (place.kind === 'layby' || place.kind === 'carpark') {
-            if (place.kind === 'layby') {
-                const E = K.layby.kerb;
-                const pieces = Math.max(1, Math.round((b - a) / E.pieceM)), piece = (b - a) / pieces;
-                for (let k = 0; k < pieces; k++) {
-                    const s = a + (k + 0.5) * piece;
-                    this.chamfered(out, s, side * (this.edgeOf(place, s) - E.insetM - E.widthM / 2), 0, E.widthM, E.heightM, piece - 0.03, 0.03, k % 2 ? C.stone : C.cap, C.cap, 'kerb');
-                }
-                const P = K.layby.post;
-                for (const s of [a, b]) {
-                    const lateral = side * (this.edgeOf(place, s) - P.insetM);
-                    this.box(out, s, lateral, 0, P.sizeM, P.band[0], P.sizeM, C.white, 'marker post');
-                    this.box(out, s, lateral, P.band[0], P.sizeM + 0.01, P.band[1] - P.band[0], P.sizeM + 0.01, C.band);
-                    this.chamfered(out, s, lateral, P.band[1], P.sizeM, P.heightM - P.band[1], P.sizeM, 0.03, C.white);
-                    // A reflector on the band, on the face toward the carriageway
-                    this.box(out, s, lateral - side * (P.sizeM / 2 + 0.006), (P.band[0] + P.band[1]) / 2 - 0.04, 0.01, 0.08, 0.04, C.reflector);
-                }
-            } else if (place.bays) {
+            if (!place.look || place.look.bench) this.bench(out, place, a + K.viewpoint.bench.fromStartM + K.viewpoint.bench.lengthM / 2);
+        } else if (place.kind === 'layby') {
+            this.layby(out, place, a, b);
+        } else if (place.kind === 'carpark') {
+            const paint = C.paint;
+            if (place.bays) {
                 const Y = K.carpark.bay;
                 for (const line of this.echelonLines(place)) {
                     const f = this.frame(line.s, line.lateral);
-                    RoadMesh.box(out, f.x, f.y + Y.liftM + 0.002, f.z, Y.lineM, 0.004, line.length, f.heading + line.heading, C.paint);
+                    RoadMesh.box(out, f.x, f.y + Y.liftM + 0.002, f.z, Y.lineM, 0.004, line.length, f.heading + line.heading, paint);
                 }
             } else {
                 const Y = K.carpark.bay;
-                for (const line of this.bayLines(place)) this.box(out, line.s, side * (line.inner + line.outer) / 2, Y.liftM, line.outer - line.inner, 0.004, Y.lineM, C.paint);
+                for (const line of this.bayLines(place)) this.box(out, line.s, side * (line.inner + line.outer) / 2, Y.liftM, line.outer - line.inner, 0.004, Y.lineM, paint);
             }
             if (place.edge === 'stone') this.course(out, place, a, b);
             if (place.bench) this.bench(out, place, b - K.viewpoint.bench.fromStartM - K.viewpoint.bench.lengthM / 2);
-            const N = K[place.kind].bin;
+            const N = K.carpark.bin;
             const s = a + N.fromStartM;
             this.bin(out, s, side * (this.edgeOf(place, s) - N.fromEdgeM), N, C);
         } else return null;

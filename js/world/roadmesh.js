@@ -466,7 +466,17 @@ class RoadMesh {
             const [vn, vp] = RoadMesh.verges(row);
             const held = RoadMesh.hold(side ? [-h - vn, -h, 0, h, h + vp] : [-h - vn, -h, -h / 2, 0, h / 2, h, h + vp], curve[k]);
             // A stopping place's hard standing: its depth on each side and its surface (RoadSurface.PAD)
-            const padKind = row.padN || row.padP ? RoadSurface.PAD[row.padSurface] || RoadSurface.PAD.asphalt : 0;
+            // (a row just past a pad's end takes its kind too, with no depth: the kind is not blended toward 0
+            // across the taper's last triangles, which drew a dirt strip's tip as asphalt)
+            const padOf = r => r && (r.padN || r.padP) ? RoadSurface.PAD[r.padSurface] || RoadSurface.PAD.asphalt : 0;
+            // (the share of the strip's depth past the hard standing, on the side that has one, rides on the kind:
+            // kind + 0.9 * rest, and that rest is drawn as verge; a strip hard all the way is its kind alone)
+            const hardOf = r => {
+                const pad = r.padN > 0 ? r.padN : r.padP, hard = r.padN > 0 ? r.hardN : r.hardP;
+                return pad > 0 && Number.isFinite(hard) ? Math.max(0, Math.min(1, hard / pad)) : 1;
+            };
+            const near = [row, styled[k - 1], styled[k + 1]].find(r => padOf(r));
+            const padKind = near ? padOf(near) + 0.9 * Math.min(0.999, 1 - hardOf(row.padN || row.padP ? row : near)) : 0;
             if (held.clamped) clamped++;
             const v = along[k] - base * period;
             held.offsets.forEach((offset, j) => {

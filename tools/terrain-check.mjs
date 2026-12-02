@@ -5598,7 +5598,9 @@ WORLD['world-flash'] = async (page) => {
 // the other side has no riders: they wait only on their own side), then the bike stands 8 m short of it and the chase
 // view is taken (`<tag>-<id>-chase.png`), and a view from across the road and over it (`<tag>-<id>-wait.png`). Writes
 // index.json in the folder: each place's id, kind, s, side, depth, slots, the riders waiting in it and the two files.
-//   node tools/terrain-check.mjs world-place-shots --world tremola --gpu [--out <dir>] [--tag <name>] [--ids <ids|all>]
+// `--ids styles` takes one layby of each look (WorldPlaces.STYLE), a full one with a table or board, a viewpoint and a
+// car park.
+//   node tools/terrain-check.mjs world-place-shots --world tremola --gpu [--out <dir>] [--tag <name>] [--ids <ids|all|styles>]
 const PLACE_SHOTS_OUT = join(process.env.HOME || '.', 'Library/Caches/twisty-world/places-shots');
 WORLD_PROBES.push('world-place-shots');
 WORLD['world-place-shots'] = async (page) => {
@@ -5609,6 +5611,13 @@ WORLD['world-place-shots'] = async (page) => {
     const ids = await page.evaluate((want) => {
         const list = game.environment.places.list, side = Route.keepRight(1);
         if (want === 'all') return list.map(p => p.id);
+        // (one layby of each look, WorldPlaces.STYLE, then a viewpoint and a car park: on the riders' side where one is)
+        if (want === 'styles') {
+            const pick = test => (list.find(p => test(p) && p.side === side && p.s > 3000) || list.find(test) || {}).id;
+            const laybys = ['dirt', 'gravel', 'old', 'plain', 'full'].map(style => pick(p => p.kind === 'layby' && p.look && p.look.style === style));
+            const full = pick(p => p.kind === 'layby' && p.look && (p.look.table || p.look.board));
+            return [...laybys, full, pick(p => p.kind === 'viewpoint'), pick(p => p.kind === 'carpark')].filter((id, k, all) => id && all.indexOf(id) === k);
+        }
         if (want) return want.split(',');
         // (past the first 3 km, as world-group-shots: the start's grid is not a stop)
         return ['layby', 'viewpoint', 'carpark'].map(kind => (list.find(p => p.kind === kind && p.side === side && p.s > 3000) || list.find(p => p.kind === kind) || {}).id).filter(Boolean);
@@ -5772,7 +5781,7 @@ async function placeScene(placeSource, id) {
     });
     const part = env.placeMesh && env.placeMesh.parts.find(q => q.place === id);
     const drawn = !!(env.placeMesh && env.placeMesh.mesh && env.placeMesh.mesh.userData.places.includes(id));
-    return { id, kind: place.kind, s: place.s, side: place.side, length: place.length, depth: place.depth, slots: place.slots, waitedS: Math.round(ticks / 60), waiting, props: part ? { triangles: part.triangles, drawn, near: env.placeMesh.triangles } : null };
+    return { id, kind: place.kind, style: place.look ? place.look.style : null, surface: place.surface, s: place.s, side: place.side, length: place.length, depth: place.depth, slots: place.slots, waitedS: Math.round(ticks / 60), waiting, props: part ? { triangles: part.triangles, drawn, near: env.placeMesh.triangles } : null };
 }
 
 // In the page: place `id` from across the road and over it, the frame alone (no HUD), as a PNG data URL

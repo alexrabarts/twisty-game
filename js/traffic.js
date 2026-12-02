@@ -994,6 +994,9 @@ class CrewGroup {
                 if (Traffic.overlap(mine, theirs) > 0) { clear = false; break; }
             }
             if (!clear) continue;
+            // (and off the place's props: its kerb, a bench, a picnic table on the verge it may reach: PlaceMesh.at)
+            const props = this.env.placeMesh;
+            if (props && typeof props.at === 'function' && props.at(x, z, Math.max(alongHalf, acrossHalf) + S.clearM / 2)) continue;
             at.s = s;
             at.lateral = lateral;
             at.yaw = yaw;

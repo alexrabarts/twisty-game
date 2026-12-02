@@ -167,7 +167,8 @@ class WorldData {
         this.ride = { ...ride, path, stages: [oriented], stations };
         this.stage = oriented;
         if (dir === -1) {
-            manifest.places = (manifest.places || []).map(p => ({ ...p, s: at(p.s + p.length), side: -p.side })).sort((p, q) => p.s - q.s);
+            // (`forwardS` keeps where it starts in the forward frame: its look is chosen from that, WorldPlaces.keyOf)
+            manifest.places = (manifest.places || []).map(p => ({ ...p, s: at(p.s + p.length), side: -p.side, forwardS: p.s })).sort((p, q) => p.s - q.s);
             manifest.structures = (manifest.structures || []).map(st => { const [s0, s1] = span(st.s0, st.s1); return { ...st, s0, s1 }; }).sort((p, q) => p.s0 - q.s0);
             manifest.landmarks = (manifest.landmarks || []).map(l => ({ ...l, s: at(l.s) })).sort((p, q) => p.s - q.s);
             manifest.junctions = (manifest.junctions || []).map(j => ({ ...j, passes: (j.passes || []).map(at).sort((p, q) => p - q) }));

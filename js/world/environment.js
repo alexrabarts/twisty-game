@@ -812,7 +812,7 @@ class WorldEnvironment {
             // A stopping place's hard standing on either side (WorldPlaces.apply)
             // (every row of it is kept at the lower level of detail, RoadMesh.decimate: there the works lay the ground
             // under the verge, and across a place 5 m deep a row every 16 m made triangles of 44 m2 of flat ground)
-            if (p.padN || p.padP) Object.assign(row, { padN: p.padN || 0, padP: p.padP || 0, padSurface: p.padSurface, keep: true });
+            if (p.padN || p.padP) Object.assign(row, { padN: p.padN || 0, padP: p.padP || 0, hardN: p.hardN ?? p.padN ?? 0, hardP: p.hardP ?? p.padP ?? 0, padSurface: p.padSurface, keep: true });
             // (and the row before and after it, so the taper starts from a row beside it)
             else if ([points[from + i - 1], points[from + i + 1]].some(q => q && (q.padN || q.padP))) row.keep = true;
             const held = goreAt(from + i);

@@ -532,6 +532,9 @@ class WorldGround extends Ground {
                 if (Math.abs(loc.along) > 1 || Math.abs(loc.lateral) > loc.width / 2 + this.vergeAt(loc.index, Math.sign(loc.lateral) || 1, loc.t)) return way;
             }
         }
+        // (a stopping place's loose or old pad, out from the carriageway's edge to its depth: WorldPlaces.PAD_GRIP)
+        const pad = this.padSurfaceAt(x, z, y);
+        if (pad) return pad;
         const surfaces = this.data && this.data.surfaces;
         if (!surfaces || !surfaces.segments.length || this.sideRoadY(x, z, WorldSurfaces.REACH_M) === null) return null;
         const found = surfaces.at(x, z, y);
@@ -539,6 +542,26 @@ class WorldGround extends Ground {
         const loc = this.locate(x, z, null, this.surfaceLoc || (this.surfaceLoc = {}));
         const ride = Math.abs(loc.lateral) <= loc.width / 2 + this.vergeAt(loc.index, Math.sign(loc.lateral) || 1, loc.t);
         return ride && (y === null || Math.abs(loc.roadY - y) <= WorldSurfaces.LEVEL_M) ? null : found;
+    }
+
+    // The grip class of a stopping place's pad under (x, z) at about height y (WorldPlaces.PAD_GRIP: dirt, gravel, old
+    // asphalt), or null: past the carriageway's edge and no further out than the pad's depth where it is drawn, as
+    // WorldPlaces.apply wrote it on the route's points (hardN, hardP: the hard standing of its look, not the whole
+    // carved strip). New asphalt grips as the road does
+    padSurfaceAt(x, z, y = null) {
+        if (typeof WorldPlaces === 'undefined') return null;
+        const points = this.route.points;
+        if (this.hasPads === undefined) this.hasPads = points.some(p => p.padSurface && WorldPlaces.PAD_GRIP[p.padSurface]);
+        if (!this.hasPads) return null;
+        const loc = this.locate(x, z, null, this.padLoc || (this.padLoc = {}));
+        if (Math.abs(loc.along) > 1 || (y !== null && Number.isFinite(loc.roadY) && Math.abs(loc.roadY - y) > WorldSurfaces.LEVEL_M)) return null;
+        const i = Math.max(0, Math.min(points.length - 2, loc.index)), a = points[i], b = points[i + 1];
+        const key = loc.lateral < 0 ? 'hardN' : 'hardP';
+        const u = Math.max(0, Math.min(1, loc.t || 0)), depth = (a[key] || 0) + ((b[key] || 0) - (a[key] || 0)) * u;
+        const out = Math.abs(loc.lateral) - loc.width / 2;
+        if (!(depth > 0) || out <= 0 || out > depth) return null;
+        const grip = WorldPlaces.PAD_GRIP[(a[key] ? a : b).padSurface];
+        return grip ? { ...grip } : null;
     }
 
     // The bike's zone kind at (x, z): road, shoulder (the bench), runoff, wall or fall

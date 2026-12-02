@@ -198,7 +198,9 @@ class RoadSurface {
     // Metres of verge drawn past the carriageway edge: gravel, then grass that thins out over the ground
     static get VERGE_M() { return 1.1; }
     // The surface of a stopping place's hard standing (the `roadPad` vertex attribute's third value; 0 is no place)
-    static get PAD() { return { asphalt: 1, gravel: 2 }; }
+    // (WorldPlaces.STYLE: `asphalt` the full kind with its broken edge line, `plain` asphalt with none, `patched` old
+    // asphalt patched and cracked, `patched-line` with its line faded, `gravel` loose stone, `dirt` packed earth)
+    static get PAD() { return { asphalt: 1, gravel: 2, dirt: 3, plain: 4, patched: 5, 'patched-line': 6 }; }
 
     // The carriageway width a swissTLM3D class stands for; an unknown class is a narrow road
     static realWidth(cls) {
@@ -1003,31 +1005,73 @@ float roadOut = abs(roadLat) - roadHalf - roadRag * (1.0 - vRoad.w);
 float roadWorn = smoothstep(-0.5, 0.0, roadOut) * (1.0 - step(0.0, roadOut)) * (1.0 - roadWay);
 roadAlbedo = mix(roadAlbedo, roadAlbedo * 1.12 + roadGravel * 0.08, roadWorn * (1.0 - roadSett) * 0.7);
 // A stopping place (WorldPlaces, the roadPad attribute): the hard standing goes on past the edge by the pad's depth on
-// that side, in the road's own surface or in gravel, with a broken white line along the carriageway's edge where it is
-// asphalt; the verge's gravel and grass start at the pad's outer edge
+// that side, in its surface (RoadSurface.PAD): asphalt new or old, with or without a broken white line along the
+// carriageway's edge, loose gravel, or a dirt strip of packed earth with tyre ruts and dark wet patches. The verge's
+// gravel and grass start at the pad's outer edge; a loose pad's outer edge is ragged and a dirt strip meets the grass
+// with no rim of pale gravel
 float roadPadM = roadSide < 0.0 ? vRoadPad.x : vRoadPad.y;
+float roadPadDirt = 0.0;
+// (the part of the strip past the hard standing: drawn as verge, its grass whole out to the strip's edge)
+float roadPadRest = 0.0;
+vec3 roadEarth = roadGravel * vec3(0.9, 0.72, 0.5) * 0.78;
 if (roadPadM > 0.0) {
-    float roadOnPad = smoothstep(-0.015, 0.015, roadOut) * (1.0 - smoothstep(-0.015, 0.015, roadOut - roadPadM));
-    float padGravel = step(1.5, vRoadPad.z);
+    float padKind = floor(vRoadPad.z + 0.02);
+    float padHardM = roadPadM * (1.0 - clamp((fract(vRoadPad.z + 0.02) - 0.02) / 0.9, 0.0, 1.0));
+    roadPadRest = roadPadM - padHardM;
+    float padGravel = step(1.5, padKind) * step(padKind, 2.5);
+    roadPadDirt = step(2.5, padKind) * step(padKind, 3.5);
+    float padOld = step(4.5, padKind);
+    float padLoose = padGravel + roadPadDirt;
+    // (the ragged edge comes in with the depth, so the tapers stay inside the strip the physics reads)
+    // (out past the hard standing only, never into it: the riders' strip is hard to its depth)
+    float padRag = (landNoise(vec2(roadS * 0.8, roadSide * 5.0)) * 0.3 + landNoise(vec2(roadS * 3.7, roadSide * 9.0)) * 0.15) * padLoose * min(1.0, padHardM);
+    float padEdgeM = padHardM + padRag;
+    float padSoft = 0.015 + 0.3 * padLoose;
+    float roadOnPad = smoothstep(-0.015, 0.015, roadOut) * (1.0 - smoothstep(0.0, padSoft, roadOut - padEdgeM)) * step(0.001, padHardM);
     float padGrain = landNoise(vec2(roadS * 6.0, roadLat * 6.0)) * 0.6 + landNoise(vec2(roadS * 23.0, roadLat * 23.0)) * 0.4;
-    vec3 padStone = roadGravel * (0.75 + 0.5 * padGrain);
-    roadAlbedo = mix(roadAlbedo, mix(roadAlbedo * 0.94 + roadGravel * 0.05, padStone, padGravel), roadOnPad);
-    roadRough = mix(roadRough, mix(roadRough, 0.97, padGravel), roadOnPad);
+    // (a bay's loose stone is coarser and greyer than the verge's pale gravel, with darker stones in it)
+    vec3 padStone = roadGravel * vec3(0.9, 0.9, 0.88) * (0.55 + 0.6 * padGrain) * (1.0 - 0.35 * step(0.7, landNoise(vec2(roadS * 31.0, roadLat * 31.0))));
+    // Asphalt: the road's own surface a little lighter; old, greyer still, with patches and cracks
+    vec3 padTar = roadAlbedo * 0.94 + roadGravel * 0.05;
+    float padCellS = floor(roadS / 2.6), padCellL = floor(roadOut / 1.3);
+    float padPatch = step(0.62, landHash(vec2(padCellS, padCellL + 31.0))) * smoothstep(0.08, 0.2, fract(roadS / 2.6)) * smoothstep(0.08, 0.2, 1.0 - fract(roadS / 2.6));
+    float padCrack = 1.0 - smoothstep(0.0, 0.008 + roadFwLat, abs(landNoise(vec2(roadS * 0.9, roadOut * 1.6 + 7.0)) - 0.5));
+    vec3 padAged = mix(padTar, vec3(dot(padTar, vec3(0.333))) * 1.18 + roadGravel * 0.06, 0.55);
+    padAged = mix(padAged, padTar * 0.72, padPatch);
+    padAged = mix(padAged, padAged * 0.55, padCrack * (1.0 - padPatch) * 0.6);
+    padTar = mix(padTar, padAged, padOld);
+    // Dirt: earth and fine stone, two wheel ruts along it that hold the wet, dark wet patches, grass in the middle
+    float padRutAt = 0.2 + 0.18 * padHardM + (landNoise(vec2(roadS * 0.12, roadSide * 3.0)) - 0.5) * 0.35;
+    float padRut = max(1.0 - smoothstep(0.07, 0.17, abs(roadOut - padRutAt)), (1.0 - smoothstep(0.07, 0.17, abs(roadOut - padRutAt - 1.35))) * step(padRutAt + 1.55, padHardM));
+    float padWet = smoothstep(0.6, 0.68, landNoise(vec2(roadS * 0.3, roadOut * 0.6 + 17.0)) + padRut * 0.12);
+    float padTuft = smoothstep(0.55, 0.75, landNoise(vec2(roadS * 2.2, roadOut * 2.2 + 5.0))) * (1.0 - padRut) * 0.3;
+    vec3 padDirt = mix(roadEarth * (0.8 + 0.4 * padGrain), padStone * 0.85, smoothstep(0.62, 0.85, landNoise(vec2(roadS * 9.0, roadOut * 9.0))) * 0.6);
+    padDirt = mix(padDirt, roadGrass * (0.7 + 0.4 * padGrain), padTuft);
+    padDirt *= 1.0 - 0.32 * padRut;
+    padDirt = mix(padDirt, padDirt * 0.55, padWet);
+    vec3 padAlbedo = mix(mix(padTar, padStone, padGravel), padDirt, roadPadDirt);
+    roadAlbedo = mix(roadAlbedo, padAlbedo, roadOnPad);
+    float padRough = mix(mix(roadRough, 0.97, padLoose), 0.55, padWet * roadPadDirt);
+    roadRough = mix(roadRough, padRough, roadOnPad);
+    // The line: the full kind's, or an old one's faded and broken
     float padLine = roadLine(roadLat, roadSide * (roadHalf + ${f(m.lineWidthM)}), ${f(m.lineWidthM)}, roadFwLat) * roadDash(roadS, ${f(m.mouth.dashM)}, ${f(m.mouth.dashM + m.mouth.gapM)}, roadFwAlong);
-    padLine *= (1.0 - padGravel) * (1.0 - roadSett) * smoothstep(0.6, 1.2, roadPadM) * 0.8;
+    float padLined = step(padKind, 1.5) * 0.8 + step(5.5, padKind) * 0.2 * smoothstep(0.45, 0.6, landNoise(vec2(roadS * 0.35, 3.0))) * (0.5 + 0.5 * landNoise(vec2(roadS * 4.0, roadLat * 9.0)));
+    padLine *= padLined * (1.0 - roadSett) * smoothstep(0.6, 1.2, padHardM);
     roadAlbedo = mix(roadAlbedo, roadPaint, padLine);
-    roadOut -= roadPadM;
+    roadOut -= padEdgeM;
 }
 float roadVerge = smoothstep(-0.015, 0.015, roadOut);
 float roadAlpha = 1.0;
 if (roadVerge > 0.0) {
     float tuft = landNoise(vec2(roadS * 2.7, roadLat * 2.7)) * 0.7 + landNoise(vec2(roadS * 9.0, roadLat * 9.0)) * 0.3;
     vec3 gravel = roadGravel * (0.7 + 0.6 * roadA.g / max(roadAsphaltMean.g, 0.01)) * (0.9 + 0.2 * tuft);
+    // (past a dirt strip the verge is its earth going into the grass)
+    gravel = mix(gravel, roadEarth * (0.85 + 0.3 * tuft), roadPadDirt);
     float green = smoothstep(0.08, 0.55, roadOut + (tuft - 0.5) * 0.5) * (1.0 - vRoad.w);
     vec3 verge = mix(gravel, roadGrass * (0.75 + 0.5 * tuft), green);
     roadAlbedo = mix(roadAlbedo, verge, roadVerge);
     roadRough = mix(roadRough, 0.95, roadVerge);
-    roadAlpha = mix(1.0, 1.0 - smoothstep(0.3, 1.0, roadOut + (tuft - 0.5) * 0.45), (1.0 - vRoad.w) * roadVerge);
+    roadAlpha = mix(1.0, 1.0 - smoothstep(0.3, 1.0, roadOut - roadPadRest + (tuft - 0.5) * 0.45), (1.0 - vRoad.w) * roadVerge);
     roadAlpha *= 1.0 - roadMouth * roadVerge;
     // (a way has no rim of pale gravel: its edge is darker grit and grass that thins out into the land within
     // a third of a metre, which shows through)

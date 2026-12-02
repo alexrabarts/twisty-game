@@ -162,7 +162,8 @@ export function placeWindow(game, env, store, place, { stepM = 0.25, stepTolM = 
         for (const h of flatArea(x, z, [])) take(h.y, 'paving');
         for (const g of rideSkins) for (const h of g.hits(x, z)) {
             const look = shown(h);
-            if (look.verge < 0 || Math.abs(h.a[0]) <= pad) take(h.y, 'paving');
+            // (a centimetre's grace: a line's last point falls on the hard standing's outer edge itself)
+            if (look.verge < 0 || Math.abs(h.a[0]) <= pad + 0.01) take(h.y, 'paving');
             else if (look.alpha >= 0.5) take(h.y, 'ground');
         }
         return top;
