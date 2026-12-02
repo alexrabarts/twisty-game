@@ -215,14 +215,8 @@ describe.each([['hatchback', HATCH], ['van', VAN]])('swapping the model of a %s'
             expect(o.material.vertexColors).toBe(true);
             expect(o.castShadow).toBe(true);
         });
-        jest.useFakeTimers();
-        car.onCollision();
-        const painted = [];
-        car.carGroup.traverse(o => { if (o.isMesh && o.material === car.body.material) painted.push(o); });
-        expect(painted.length).toBeGreaterThan(0);
-        painted.forEach(o => expect(o.material.color.getHex()).toBe(0xff0000));
-        jest.advanceTimersByTime(250);
-        jest.useRealTimers();
+        // A collision leaves the paint alone: the car has no red flash
+        expect(car.onCollision).toBeUndefined();
         expect(car.body.material.color.getHex()).toBe(color);
     });
 

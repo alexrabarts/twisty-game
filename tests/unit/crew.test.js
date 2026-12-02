@@ -282,8 +282,8 @@ describe('the touring crew', () => {
         const paint = bike.frame.material.color.getHex();
         bike.brakeLight.material.emissive.setHex(0xff0000);
         expect(bike.frame.material.emissive.getHex()).toBe(0x000000);
-        bike.onCollision();
-        expect(bike.frame.material.color.getHex()).toBe(0xff0000);
+        expect(bike.onCollision).toBeUndefined();
+        bike.frame.material.color.setHex(0xff0000);
         // Two riders on the same bike share its geometry and not its paint
         const twin = crewRider(CHARACTERS[0]);
         expect(twin.frame.geometry).toBe(bike.frame.geometry);

@@ -1893,7 +1893,6 @@ class Traffic {
             car.update(deltaTime);
             
             if (!collisionResult && car.checkCollision(playerPosition, mine)) {
-                car.onCollision();
                 collisionResult = { hit: true, car: car };
             }
         });
@@ -2773,25 +2772,6 @@ class Car {
         // Motorcycle is much smaller, so reduce threshold
         const collisionThreshold = 2.2; // Reduced from 3.0 for more accurate collision
         return distance < collisionThreshold;
-    }
-    
-    onCollision() {
-        // Flash the car body red briefly on collision. This runs every tick
-        // while the bike overlaps the car: a second call must not capture the
-        // red as the colour to restore.
-        if (this.flashTimeout) return;
-        const originalColor = this.body.material.color.getHex();
-        this.body.material.color.setHex(0xff0000);
-        this.body.material.emissive = new THREE.Color(0xff0000);
-        this.body.material.emissiveIntensity = 0.3;
-        
-        // Reset after a short delay
-        this.flashTimeout = setTimeout(() => {
-            this.body.material.color.setHex(originalColor);
-            this.body.material.emissive = new THREE.Color(0x000000);
-            this.body.material.emissiveIntensity = 0;
-            this.flashTimeout = null;
-        }, 200);
     }
     
     getDistanceToOtherCar(otherCar) {
@@ -3908,14 +3888,6 @@ class AIMotorcycle {
         const dz = this.bikeGroup.position.z - playerPosition.z;
         const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
         return distance < 0.8;
-    }
-    
-    onCollision() {
-        const originalColor = this.frame.material.color.getHex();
-        this.frame.material.color.setHex(0xff0000);
-        setTimeout(() => {
-            this.frame.material.color.setHex(originalColor);
-        }, 200);
     }
     
     remove() {

@@ -2017,3 +2017,9 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - firebase-admin 14 removed the namespaced API: `initializeApp` from `firebase-admin/app`, `getDatabase` from `firebase-admin/database`. The 7.0 breaks that do not touch this code: `functions.config()` removed (not used), Node 16 dropped, v1 `Event` renamed.
 - Dropped the unused dev packages (jest, `@types/jest`, firebase-functions-test): the functions' tests use `node --test`, and firebase-functions-test 3.5 does not accept firebase-admin 14. `npm audit --omit=dev`: 0 after `npm audit fix` (it had two highs, `@fastify/busboy` and `jws`).
 - `tests/unit/functions-rules.test.js` stubs the new paths and fails on any other Firebase require.
+
+
+## No red flash when the bike hits a car (2026-12-02)
+
+- The owner asked for it: a car no longer turns red when the bike hits it, and a traffic bike no longer flashes its frame red. `Car.onCollision` and `AIMotorcycle.onCollision` are gone, and `Traffic.update` no longer calls one. The hit itself is unchanged.
+- `carmodels` and `crew` tests now check that no flash exists. carmodels, crew and traffic pass 136 of 136.
