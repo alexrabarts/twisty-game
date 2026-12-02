@@ -29,6 +29,56 @@ const CREW_PACES = [
     { trait: 5, skill: 'expert', speed: 48, spread: 8, corner: 4 }
 ];
 
+// The kinds of a world's traffic (Traffic.KINDS), as a Swiss pass road has them in summer: mostly cars, some vans and
+// camper vans, a few sports cars, a coach now and then. A world car takes its kind from its spawn's seed
+// (Traffic.kindOf), so a ride's traffic is the same every time. Per kind:
+//   share      the share of spawns of the kind (the shares sum to 1)
+//   length, width, height, wheelbase, track   metres: the collision box (Traffic.boxOf), the room it takes in a queue
+//              and at a roadworks light (its half is length / 2 + 0.2, as Roadworks.CAR_HALF_M is the car's), and the
+//              wheels of the procedural car
+//   speed      [base, spread]: the base speed and up to the spread on top, in the units of the legs' cars, times the
+//              place's trafficSpeedScale
+//   drive      how it takes a bend, brakes and speeds up (the fields of LANE_DRIVE.car: lateral, plan, accel, brake,
+//              turnIn)
+//   model      the model of CarModels it is drawn with until its own file is there: the nearest one, scaled to its size
+//   wide       it takes the whole road through a tight bend (Traffic.wideLine): its line keeps its box on the road
+//              where the bend's radius allows that, crossing the middle of the road, and traffic the other way waits
+//              before such a bend until it is through (Traffic.wideZones; `radiusM`: only bends of the road's middle
+//              under this radius; `marginM`: its box this near the middle counts as across it; `blendM`: it eases
+//              across and back over this; `waitM`: the gap the waiting traffic keeps to the bend's stretch)
+//   colours    the colours it is painted in
+// The hatchback keeps the old car's numbers: 4.2 by 1.9, LANE_DRIVE.car, 15 plus up to 10.
+const CAR_COLOURS = [0xf5f5f5, 0xc0c0c0, 0x1a1a1a, 0x404040, 0x606060, 0x8b0000, 0x1a3a6b, 0x1b4d1b, 0x2a2a2a, 0x8b4513, 0xd4af6a, 0x4a4a4a];
+const VEHICLE_KINDS = {
+    hatchback: { share: 0.6, length: 4.2, width: 1.9, height: 1.5, wheelbase: 2.7, track: 1.52, speed: [15, 10], drive: { lateral: 2.5, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: CAR_COLOURS },
+    van: { share: 0.15, length: 4.4, width: 1.95, height: 1.9, wheelbase: 2.7, track: 1.52, speed: [14, 8], drive: { lateral: 2.2, plan: 2.3, accel: 1.6, brake: 4.5, turnIn: 2.6 }, model: 'van', colours: [0xf5f5f5, 0x606060, 0x1a3a6b, 0x1b4d1b] },
+    sports: { share: 0.08, length: 4.5, width: 1.95, height: 1.25, wheelbase: 2.6, track: 1.64, speed: [20, 8], drive: { lateral: 3.6, plan: 3.2, accel: 3.5, brake: 7, turnIn: 4 }, model: 'hatchback', colours: [0xc81010, 0xf2c200, 0x1a1a1a, 0xf5f5f5, 0x1c4fa8, 0xe86a10] },
+    camper: { share: 0.12, length: 6.6, width: 2.3, height: 2.9, wheelbase: 3.8, track: 1.8, speed: [12, 6], drive: { lateral: 1.8, plan: 2, accel: 1, brake: 4, turnIn: 2 }, model: 'van', colours: [0xf5f5f5, 0xe8e4da, 0xc0c0c0] },
+    coach: { share: 0.05, length: 12.4, width: 2.55, height: 3.91, wheelbase: 7.05, track: 2.14, speed: [12, 5], drive: { lateral: 1.5, plan: 1.8, accel: 0.7, brake: 3.5, turnIn: 1.5 }, model: 'van', colours: [0xededeb, 0xededeb, 0xf2c200, 0x1a3a6b, 0xc0c0c0], wide: { radiusM: 30, marginM: 0.3, blendM: 30, waitM: 6 } }
+};
+
+// A world ride's cars (Traffic.WORLD_CARS): `cars` on each stage at once, all coming toward the player (one before
+// 2026-12-02; tests/unit/world-traffic-volume.test.js measures the cars met per km and alive, and holds the double).
+// The cars start spread over the stage from `spreadFrom` of its length to its end. One that leaves the stage behind the
+// player comes back at the stage's far end as a new spawn (its next seed: a new kind and colour), once the player is
+// `clearM` or more from there, so no car comes into sight near the player
+const WORLD_CARS = { cars: 2, spreadFrom: 0.35, clearM: 400, seed: 0x7a11c };
+// A wide kind has a bend's stretch from this far before it (Traffic.wideHolds); two stretches nearer than WIDE_JOIN_M
+// are one
+const WIDE_CLAIM_M = 40;
+const WIDE_JOIN_M = 20;
+// A kind that is not wide keeps its line at least this far out past the quarter line of the road (the middle of its own
+// half): in a tight hairpin the spline cuts inside the drawn lane by up to about 0.5 m, and
+// tests/unit/world-traffic.test.js holds every vehicle to 0.5 m inside the quarter line
+const OWN_HALF_M = 0.15;
+
+// A spawn's seed: the stage, the car's slot and its spawn count (FNV-1a over the three)
+function spawnSeed(stage, slot, spawn) {
+    let h = 0x811c9dc5 ^ WORLD_CARS.seed;
+    for (const c of `${stage}|${slot}|${spawn}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+    return h >>> 0;
+}
+
 // Contact between the bikes and the cars of a world ride (Traffic.contact, Traffic.holdForRoadworks,
 // Traffic.clearRiders; .agent/system/world.md, "Contact"). Every size and threshold is here, so a new rider, bike or
 // world is held with no code.
@@ -1288,8 +1338,24 @@ const LANE_LOOK_STEP_M = 1;
 
 // The units of u a world vehicle moves for `metres` along its lane line (WorldRoute.laneCurve): the line's own
 // length, so a car keeps its speed where the samples are unevenly spaced and on the outside of a bend
+// A vehicle's own line at u: the lane line, moved across by its kind's line where it has one (Traffic.lineFor: a vehicle
+// wider than the car keeps its body as far from the edge as the car's, and a coach takes the whole road in a tight bend)
+function laneOf(route, vehicle, u, out) {
+    const line = vehicle.kindLine;
+    if (!line) return route.laneCurve(u, vehicle.direction, 0, 0, out);
+    // (the rows' offsets joined by the lane line's own uniform cubic B-spline: no step in the heading or the yaw rate)
+    const last = line.length - 1;
+    const at = Math.max(0, Math.min(last, u));
+    const i = Math.max(0, Math.min(last - 1, Math.floor(at)));
+    const t = at - i, t2 = t * t, t3 = t2 * t, m = 1 - t;
+    const r0 = line[Math.max(0, i - 1)], r1 = line[i], r2 = line[i + 1], r3 = line[Math.min(last, i + 2)];
+    const extra = (m * m * m * r0 + (3 * t3 - 6 * t2 + 4) * r1 + (-3 * t3 + 3 * t2 + 3 * t + 1) * r2 + t3 * r3) / 6;
+    const rate = (-m * m * r0 + (3 * t2 - 4 * t) * r1 + (-3 * t2 + 2 * t + 1) * r2 + t2 * r3) / 2;
+    return route.laneCurve(u, vehicle.direction, extra, rate, out);
+}
+
 function laneStep(route, vehicle, metres) {
-    const lane = route.laneCurve(vehicle.currentSegment + vehicle.segmentProgress, vehicle.direction, 0, 0, vehicle.stepSample || (vehicle.stepSample = {}));
+    const lane = laneOf(route, vehicle, vehicle.currentSegment + vehicle.segmentProgress, vehicle.stepSample || (vehicle.stepSample = {}));
     return metres / Math.max(lane.metres, 0.05);
 }
 
@@ -1310,7 +1376,7 @@ function laneSpeed(route, vehicle, speed, want, drive, dt) {
     const lean = drive.brakeAt ? (vehicle.leanLook || (vehicle.leanLook = { k: [], most: [] })) : null;
     let n = 0;
     for (let d = 0; d <= (lean ? Math.max(horizon, speed * speed / (2 * drive.plan) + 10) : horizon) && u >= 0 && u <= last; d += LANE_LOOK_STEP_M) {
-        route.laneCurve(u, vehicle.direction, 0, 0, look);
+        laneOf(route, vehicle, u, look);
         const k = Math.abs(look.curvature);
         let most = Infinity;
         if (k > 1e-6) most = Math.sqrt(drive.lateral / k);
@@ -1357,7 +1423,7 @@ function laneMetres(route, vehicle, dt) {
     const u = vehicle.currentSegment + vehicle.segmentProgress;
     const i = Math.max(0, Math.min(route.points.length - 2, Math.floor(u)));
     const span = route.points[i + 1].s - route.points[i].s;
-    const lane = route.laneCurve(u, vehicle.direction, 0, 0, vehicle.holdSample || (vehicle.holdSample = {}));
+    const lane = laneOf(route, vehicle, u, vehicle.holdSample || (vehicle.holdSample = {}));
     const most = Math.max(0, hold) * (span > 0 ? Math.min(1, lane.metres / span) : 1);
     if (!(want > most)) return want;
     vehicle.currentSpeed = dt > 0 ? most / dt : 0;
@@ -1397,6 +1463,215 @@ class Traffic {
     // The sizes and thresholds of contact (CONTACT above)
     static get CONTACT() { return CONTACT; }
 
+    // The kinds of a world's traffic and how many cars a world ride has (VEHICLE_KINDS, WORLD_CARS above)
+    static get KINDS() { return VEHICLE_KINDS; }
+    static get WORLD_CARS() { return WORLD_CARS; }
+
+    // The kind of a draw in [0, 1): by the kinds' shares, in the table's order
+    static kindOf(draw) {
+        let sum = 0;
+        const names = Object.keys(VEHICLE_KINDS);
+        for (const name of names) {
+            sum += VEHICLE_KINDS[name].share;
+            if (draw < sum) return name;
+        }
+        return names[0];
+    }
+
+    // A world car's spawn: {kind, color, roofColor, speed, draw}, all from the spawn's seed (spawnSeed: the stage, the
+    // slot, the spawn count). `draw` is the rest of the seed's stream, from which three takes its object ids while the
+    // car is built, so a spawn draws nothing from Math.random
+    static spawnOf(stage, slot, spawn, speedScale = 1) {
+        const draw = groupStream(spawnSeed(stage, slot, spawn));
+        const kind = Traffic.kindOf(draw());
+        const spec = VEHICLE_KINDS[kind];
+        const color = spec.colours[Math.floor(draw() * spec.colours.length)];
+        const roofColor = kind === 'hatchback' && draw() < 0.25 ? [0x1a1a1a, 0xf5f5f5, 0xc0c0c0][Math.floor(draw() * 3)] : color;
+        const speed = (spec.speed[0] + draw() * spec.speed[1]) * speedScale;
+        return { kind, color, roofColor, speed, draw };
+    }
+
+    // The line of a kind going `direction` (laneOf): per row of the route, metres across from the lane line (+ is
+    // Route.LEFT), or null for the hatchback, which keeps the lane line as the car always has. A kind wider than the
+    // car moves in toward the road's middle by the difference. Every other kind keeps its box on the road: about a bend
+    // of the road's middle of radius Rc on a road of half width h, a box of half length a and half width w whose middle
+    // is r from the bend's centre stays on the road while r - w >= Rc - h and (r + w)^2 + a^2 <= (Rc + h)^2; the line
+    // moves to the nearest place that keeps both over the rows the box covers, and eases there and back over `blendM`
+    // (`wide`, else 20 m). A second pass narrows each row's room by how far the box's ends swing across where its line
+    // crosses the road. Only a wide kind (the coach) may cross the middle so: the stretches where its box comes within
+    // `marginM` of the middle, within its half length and `blendM` of a bend of the middle under `radiusM`, are its wide zones (Traffic.wideZones), each
+    // padded by the half length and joined to one less than WIDE_JOIN_M from it. A roadworks site's lane change keeps
+    // the site's lane (the queue at the stop line and the cones). Kept on the route
+    static lineFor(route, kind, direction) {
+        const entry = Traffic.kindLine(route, kind, direction);
+        return entry ? entry.line : null;
+    }
+
+    static wideZones(route, kind, direction) {
+        const entry = Traffic.kindLine(route, kind, direction);
+        return entry ? entry.zones : null;
+    }
+
+    static kindLine(route, kind, direction) {
+        const spec = VEHICLE_KINDS[kind];
+        if (!spec || !route || !route.points || !route.laneCurve || typeof WorldRoute === 'undefined') return null;
+        const inward = Math.max(0, spec.width / 2 - CONTACT.boxes.car.width / 2);
+        if (kind === 'hatchback') return null;
+        const cache = route.kindLines || (route.kindLines = new Map());
+        const key = `${kind}|${direction}`;
+        if (cache.has(key)) return cache.get(key);
+        const pts = route.points, n = pts.length, side = Route.keepRight(direction);
+        // (in toward the road's middle from where the lane is: through a roadworks site that is the open lane, on the
+        // other half)
+        const line = new Float32Array(n);
+        const weight = route.laneWeight, target = route.laneTarget;
+        for (let i = 0; i < n; i++) {
+            const own = side * WorldRoute.laneFor(pts[i].width);
+            const at = weight && weight[i] > 0 ? own + (target[i] - own) * weight[i] : own;
+            line[i] = -Math.sign(at || side) * inward;
+        }
+        const zones = [];
+        if (n > 2) {
+            // (every kind but the hatchback keeps its box on the road so; only a wide one crosses the middle for it)
+            const w = spec.width / 2, a = spec.length / 2, wide = spec.wide || { blendM: 20 };
+            const lo = new Float32Array(n), hi = new Float32Array(n), radius = new Float32Array(n);
+            for (let i = 0; i < n; i++) {
+                const p = pts[i], h = p.width / 2;
+                const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+                const turn = pts[i1].heading - pts[i0].heading;
+                const run = pts[i1].s - pts[i0].s;
+                const k = run > 0 ? (turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI))) / run : 0;
+                const inner = h - w;
+                let outer = -inner;
+                radius[i] = Math.abs(k) > 1e-6 ? 1 / Math.abs(k) : Infinity;
+                if (radius[i] < Infinity) {
+                    const R = radius[i] + h;
+                    outer = Math.max(outer, R > a ? radius[i] + w - Math.sqrt(R * R - a * a) : radius[i] + h);
+                }
+                // (the inside of a bend is +lateral where the heading grows: Route, "a heading that grows turns left")
+                if (k >= 0) { lo[i] = outer; hi[i] = inner; } else { lo[i] = -inner; hi[i] = -outer; }
+            }
+            // (the lane line where it is at each row, as the spline draws it: inside each corner of the drawn lane, and
+            // through a roadworks site blended to the open lane)
+            const lanes = new Float32Array(n), probe = {};
+            for (let j = 0; j < n; j++) lanes[j] = route.laneCurve(j, direction, 0, 0, probe).lateral;
+            const lat = j => lanes[j];
+            // Twice: the second time each row's room is narrowed by how far the box's ends swing across where its line
+            // crosses the road (its half length times the line's slope there)
+            const dev = new Float32Array(n), swing = new Float32Array(n);
+            for (let pass = 0; pass < 2; pass++) {
+                if (pass) {
+                    for (let i = 1; i < n - 1; i++) {
+                        const run = pts[i + 1].s - pts[i - 1].s;
+                        swing[i] = run > 0 ? a * Math.abs(lat(i + 1) + line[i + 1] - lat(i - 1) - line[i - 1]) / run : 0;
+                    }
+                }
+                for (let i = 0; i < n; i++) {
+                    let low = -Infinity, high = Infinity;
+                    for (let j = i; j >= 0 && pts[i].s - pts[j].s <= a; j--) { low = Math.max(low, lo[j] + swing[j]); high = Math.min(high, hi[j] - swing[j]); }
+                    for (let j = i + 1; j < n && pts[j].s - pts[i].s <= a; j++) { low = Math.max(low, lo[j] + swing[j]); high = Math.min(high, hi[j] - swing[j]); }
+                    const own = lat(i) + line[i];
+                    // (a kind that is not wide keeps to its own half: OWN_HALF_M past its quarter line, before the
+                    // edges where it cannot have both)
+                    const keep = pts[i].width / 4 + OWN_HALF_M;
+                    if (!spec.wide && side > 0) low = Math.max(low, keep);
+                    if (!spec.wide && side < 0) high = Math.min(high, -keep);
+                    const want = low <= high ? Math.max(low, Math.min(high, own)) : spec.wide ? (low + high) / 2 : side > 0 ? low : high;
+                    // (not in a roadworks site's lane change: the queue and the cones keep its lane there)
+                    dev[i] = weight && weight[i] > 0 ? 0 : want - own;
+                }
+                // Eased there and back: the most each way of any row within blendM, by its distance
+                for (let i = 0; i < n; i++) {
+                    let up = 0, down = 0;
+                    for (let j = i; j >= 0 && pts[i].s - pts[j].s <= wide.blendM; j--) {
+                        const f = 1 - (pts[i].s - pts[j].s) / wide.blendM, e = f * f * (3 - 2 * f);
+                        up = Math.max(up, dev[j] * e); down = Math.min(down, dev[j] * e);
+                    }
+                    for (let j = i + 1; j < n && pts[j].s - pts[i].s <= wide.blendM; j++) {
+                        const f = 1 - (pts[j].s - pts[i].s) / wide.blendM, e = f * f * (3 - 2 * f);
+                        up = Math.max(up, dev[j] * e); down = Math.min(down, dev[j] * e);
+                    }
+                    swing[i] = 0;
+                    line[i] += (up + down) * (weight ? 1 - weight[i] : 1);
+                }
+            }
+            // (and the easing never takes a kind that is not wide past its own half's bound)
+            for (let i = 0; !spec.wide && i < n; i++) {
+                const keep = pts[i].width / 4 + OWN_HALF_M, at = lat(i) + line[i];
+                if (side * at < keep && !(weight && weight[i] > 0)) line[i] += side * keep - at;
+            }
+            // The stretches where it is across the middle, in a bend
+            let open = null, last = null;
+            const pad = a + 2;
+            for (let i = 0; spec.wide && i < n; i++) {
+                const across = side * (lat(i) + line[i]) - w < wide.marginM;
+                let tight = false;
+                for (let j = i; !tight && j >= 0 && pts[i].s - pts[j].s <= a + wide.blendM; j--) tight = radius[j] < wide.radiusM;
+                for (let j = i + 1; !tight && j < n && pts[j].s - pts[i].s <= a + wide.blendM; j++) tight = radius[j] < wide.radiusM;
+                if (across && tight) {
+                    if (open === null) open = pts[i].s;
+                    last = pts[i].s;
+                } else if (open !== null) {
+                    zones.push({ s0: open - pad, s1: last + pad });
+                    open = null;
+                }
+            }
+            if (open !== null) zones.push({ s0: open - pad, s1: last + pad });
+            for (let i = zones.length - 1; i > 0; i--) {
+                if (zones[i].s0 - zones[i - 1].s1 < WIDE_JOIN_M) {
+                    zones[i - 1].s1 = zones[i].s1;
+                    zones.splice(i, 1);
+                }
+            }
+        }
+        const entry = { line, zones };
+        cache.set(key, entry);
+        return entry;
+    }
+
+    // A wide kind in a bend it takes across the middle (Traffic.wideZones): within WIDE_CLAIM_M of the stretch, or in
+    // it, it has the stretch. Traffic the other way that is not in it yet waits `waitM` before its end (as at a
+    // roadworks light: the most it may move, {vehicle: metres}); the player is not held, and a coach whose way in has
+    // something coming the other way in it (the player too) waits before it until it is clear. Returns a Map
+    wideHolds(list, lead) {
+        const holds = new Map();
+        const route = this.environment.route;
+        for (const c of list) {
+            const car = c.vehicle;
+            if (!car.carGroup || !car.vehicleKind || c.parked || !VEHICLE_KINDS[car.vehicleKind].wide) continue;
+            const zones = Traffic.wideZones(route, car.vehicleKind, car.direction);
+            if (!zones || !zones.length) continue;
+            const d = c.direction;
+            let zone = null, toNear = 0;
+            for (let k = 0; k < zones.length; k++) {
+                const z = zones[d > 0 ? k : zones.length - 1 - k];
+                const near = d > 0 ? z.s0 : z.s1, far = d > 0 ? z.s1 : z.s0;
+                if ((far - c.s) * d < -c.half) continue;
+                if ((near - c.s) * d - c.half > WIDE_CLAIM_M) break;
+                zone = z;
+                toNear = (near - c.s) * d;
+                break;
+            }
+            if (!zone) continue;
+            const wait = VEHICLE_KINDS[car.vehicleKind].wide.waitM || Roadworks.QUEUE_GAP_M;
+            const inside = (s, half) => s + half > zone.s0 && s - half < zone.s1;
+            const others = list.filter(o => o !== c && o.direction !== d && !o.parked && !o.aside);
+            const playerIn = !!lead && lead.direction !== d && inside(lead.s, Roadworks.BIKE_HALF_M);
+            if (toNear - c.half > 0 && (playerIn || others.some(o => inside(o.s, o.half)))) {
+                holds.set(car, Math.max(0, toNear - c.half - wait));
+                continue;
+            }
+            for (const o of others) {
+                if (inside(o.s, o.half)) continue;
+                const end = o.direction > 0 ? zone.s0 : zone.s1;
+                const room = (end - o.s) * o.direction - o.half - wait;
+                if ((end - o.s) * o.direction < 0) continue;
+                holds.set(o.vehicle, Math.min(holds.has(o.vehicle) ? holds.get(o.vehicle) : Infinity, Math.max(0, room)));
+            }
+        }
+        return holds;
+    }
+
     // The rules of a world's group ride (GROUP above, CrewGroup)
     static get GROUP() { return GROUP; }
 
@@ -1419,7 +1694,8 @@ class Traffic {
     // The box of a car or a rider of the crew, where its model stands
     static boxOf(vehicle, out = {}) {
         const group = vehicle.carGroup || vehicle.bikeGroup;
-        return Traffic.box(group.position.x, group.position.z, group.rotation.y, Traffic.sizeOf(vehicle.carGroup ? 'car' : 'bike', vehicle.model), out);
+        // (a car of a kind is its kind's size: Traffic.KINDS)
+        return Traffic.box(group.position.x, group.position.z, group.rotation.y, vehicle.carGroup && vehicle.size ? vehicle.size : Traffic.sizeOf(vehicle.carGroup ? 'car' : 'bike', vehicle.model), out);
     }
 
     // The box of the player's bike ({position, yawAngle, model})
@@ -1475,7 +1751,8 @@ class Traffic {
     worldVehicles() {
         const route = this.environment.route;
         const list = [];
-        for (const car of this.cars) list.push({ vehicle: car, s: route.fromUnits(car.currentSegment + car.segmentProgress), direction: car.direction, half: Roadworks.CAR_HALF_M, brake: LANE_DRIVE.car.brake, speed: car.currentSpeed || 0 });
+        // (each car its kind's half and brake; one waiting out of sight to come back at the stage's end is behind nobody)
+        for (const car of this.cars) list.push({ vehicle: car, s: route.fromUnits(car.currentSegment + car.segmentProgress), direction: car.direction, half: car.half || Roadworks.CAR_HALF_M, brake: (car.drive || LANE_DRIVE.car).brake, speed: car.currentSpeed || 0, parked: !!car.waiting });
         // (a rider that finished the ride is parked out of sight at its end: nothing queues behind it)
         for (const bike of this.motorcycles) list.push({ vehicle: bike, s: route.fromUnits(bike.currentSegment + bike.segmentProgress), direction: bike.direction, half: Roadworks.BIKE_HALF_M, brake: bike.drive ? bike.drive.brake : LANE_DRIVE.bike.brake, speed: bike.currentSpeed || 0, parked: !bike.bikeGroup.visible, aside: !!(bike.ride && bike.ride.aside), verge: !!(bike.ride && bike.ride.aside && (bike.ride.state === 'toWait' || bike.ride.state === 'wait')) });
         return list;
@@ -1525,11 +1802,17 @@ class Traffic {
         // behind it along the ride wherever it was across the road, so a rider the player passed on the way into a
         // site stood still at once. A player who stands or crawls there is still one of the queue
         const moving = !!lead && lead.speed > CONTACT.follow.queueMs;
+        const wide = this.wideHolds(list, lead);
         for (const v of list) {
             let hold = works ? works.stopDistance(v.vehicle, v.s, v.direction, v.half, v.vehicle.currentSpeed || 0, v.brake * 0.9) : Infinity;
             let plan = hold;
             // (the light's own hold: a real bike that runs past it is not held back to it, AIMotorcycle.stepBody)
             v.vehicle.lightS = hold < Infinity ? v.s + v.direction * hold : null;
+            // A coach in a bend it takes across the middle holds the traffic the other way before it (wideHolds)
+            if (wide.has(v.vehicle)) {
+                hold = Math.min(hold, wide.get(v.vehicle));
+                plan = Math.min(plan, hold);
+            }
             // A rider of the group passing (CrewGroup) is not held by the one it passes, which is beside it
             const ride = v.vehicle.ride;
             const passing = ride && (ride.pass.phase === 'out' || ride.pass.phase === 'by' || ride.pass.phase === 'back') ? ride.pass.target : null;
@@ -1601,6 +1884,10 @@ class Traffic {
         // Oncoming traffic lives on the active leg: only that part of the
         // course has geometry
         const range = legSegmentRange(this.environment);
+        if (this.environment.route.laneCurve) {
+            this.initializeWorldCars(range);
+            return;
+        }
 
         for (let i = 0; i < 1; i++) {
             const startSegment = range.start + Math.floor((0.5 + Math.random() * 0.5) * (range.end - range.start));
@@ -1615,6 +1902,67 @@ class Traffic {
         }
     }
     
+    // A world ride's cars (WORLD_CARS): `cars` coming toward the player, spread over the stage from `spreadFrom` of it
+    // to its end, each of its spawn's kind (Traffic.spawnOf). The first draws from Math.random what the one car drew
+    // before (its place, its speed, its colour and its paint), and takes none of it: the crew's draws after it are
+    // as they were. The rest draw nothing from Math.random
+    initializeWorldCars(range) {
+        const route = this.environment.route;
+        this.worldStage = (this.environment.config && this.environment.config.id) || 'world';
+        this.spawns = [];
+        const sFrom = route.fromUnits(range.start), sTo = route.fromUnits(range.end);
+        for (let slot = 0; slot < WORLD_CARS.cars; slot++) {
+            if (slot === 0) {
+                Math.random();
+                Math.random();
+                this.getRandomCarColor();
+            }
+            const spawn = Traffic.spawnOf(this.worldStage, slot, 0, this.speedScale);
+            const share = WORLD_CARS.spreadFrom + (1 - WORLD_CARS.spreadFrom) * (slot + 0.25 + 0.5 * spawn.draw()) / WORLD_CARS.cars;
+            const at = Math.max(range.start, Math.min(range.end, Math.floor(route.toUnits(sFrom + (sTo - sFrom) * share))));
+            this.cars.push(this.worldCar(spawn, at, slot === 0 ? null : spawn.draw));
+            this.spawns.push(0);
+        }
+    }
+
+    // A world car of `spawn` at `segment`, built with three's object ids from `draw` (null: from Math.random)
+    worldCar(spawn, segment, draw) {
+        const random = Math.random;
+        if (draw) Math.random = draw;
+        try {
+            const car = new Car(this.scene, this.environment, { direction: -1, speed: spawn.speed, startSegment: segment, lane: 'right', color: spawn.color, roofColor: spawn.roofColor, kind: spawn.kind });
+            car.worldSlot = true;
+            car.kindLine = Traffic.lineFor(this.environment.route, car.vehicleKind, car.direction);
+            car.updatePosition();
+            return car;
+        } finally {
+            Math.random = random;
+        }
+    }
+
+    // A world car that left the stage behind the player (Car.update: `wrapped`) comes back at the far end as its slot's
+    // next spawn, once the player is WORLD_CARS.clearM or more from there; until then it waits out of sight
+    respawnWorldCars(playerSegment) {
+        if (!this.spawns) return;
+        const route = this.environment.route;
+        const range = legSegmentRange(this.environment);
+        const endS = route.fromUnits(range.end);
+        const playerS = playerSegment === null ? null : route.fromUnits(playerSegment);
+        for (let slot = 0; slot < this.cars.length; slot++) {
+            const car = this.cars[slot];
+            if (!car.wrapped) continue;
+            if (playerS !== null && Math.abs(endS - playerS) < WORLD_CARS.clearM) {
+                car.waiting = true;
+                car.carGroup.visible = false;
+                continue;
+            }
+            this.spawns[slot]++;
+            const spawn = Traffic.spawnOf(this.worldStage, slot, this.spawns[slot], this.speedScale);
+            car.remove();
+            this.cars[slot] = this.worldCar(spawn, range.end, spawn.draw);
+        }
+    }
+
     // Free roam: the crew behind the player at s (GROUP.roam), place 1 nearest, each riding again
     gridBehind(s) {
         const route = this.environment.route, R = GROUP.roam;
@@ -1891,6 +2239,8 @@ class Traffic {
         this.cars.forEach(car => {
             // (and in a tunnel or a gallery: Game.updateTubeMovers marks a car in one)
             car.setHeadlights(lamps || !!(car.carGroup && car.carGroup.userData.inTube));
+            // (a world car waiting to come back at the stage's end stands out of sight: respawnWorldCars)
+            if (car.waiting) return;
             car.update(deltaTime);
             
             if (!collisionResult && car.checkCollision(playerPosition, mine)) {
@@ -1906,6 +2256,7 @@ class Traffic {
 
         // After the riders moved: their visibility is the window's
         if (this.environment.sections && playerSegment !== null) this.followWindow(playerSegment);
+        if (world) this.respawnWorldCars(playerSegment);
         
         if (collisionResult) {
             return collisionResult;
@@ -1915,8 +2266,8 @@ class Traffic {
         // the player by the legs' own rules, which would run them into its back)
         const touched = mine ? this.contact(player, mine, deltaTime) : null;
         
-        // Check spacing between cars going same direction
-        for (let i = 0; i < this.cars.length; i++) {
+        // Check spacing between cars going same direction (a leg's: a world's cars follow by holdForRoadworks)
+        for (let i = 0; i < (world ? 0 : this.cars.length); i++) {
             for (let j = i + 1; j < this.cars.length; j++) {
                 const car1 = this.cars[i];
                 const car2 = this.cars[j];
@@ -2115,6 +2466,7 @@ class Traffic {
         const beam = Traffic.BEAM, sin = Math.sin(yaw), cos = Math.cos(yaw);
         for (const list of [this.cars, this.motorcycles]) {
             for (const other of list) {
+                if (other.waiting) continue;
                 const at = (other.carGroup || other.bikeGroup).position;
                 const dx = at.x - x, dz = at.z - z;
                 const ahead = dx * sin + dz * cos;
@@ -2174,6 +2526,19 @@ class Car {
         this.segmentProgress = 0;
         this.inDetour = false;
         this.detourSide = null;
+        // A world car's kind (Traffic.KINDS): its size, its drive and its model. A car made without one is the car as
+        // it always was (a leg's, a side road's, a test's)
+        // (`vehicleKind`: CarModels writes the drawn model's own name to `kind`)
+        this.vehicleKind = options.kind && VEHICLE_KINDS[options.kind] ? options.kind : null;
+        this.spec = VEHICLE_KINDS[this.vehicleKind || 'hatchback'];
+        this.drive = this.spec.drive;
+        this.size = { length: this.spec.length, width: this.spec.width };
+        this.half = this.spec.length / 2 + 0.2; // (Roadworks.CAR_HALF_M is the car's 2.1 and 0.2)
+        this.roofWanted = options.roofColor;
+        // The model it is drawn with: its own once CarModels has it, else the nearest, scaled to its size
+        this.modelKind = this.vehicleKind ? (typeof CarModels !== 'undefined' && CarModels.CARS[this.vehicleKind] ? this.vehicleKind : this.spec.model) : null;
+        // (CarModels draws the model `style` names: CarModels.LAYOUT has its size, tyres and axles)
+        if (this.modelKind) this.style = this.modelKind;
         
         this.createCarModel();
         
@@ -2235,6 +2600,8 @@ class Car {
             const twoToneOptions = [0x1a1a1a, 0xf5f5f5, 0xc0c0c0];
             roofColor = twoToneOptions[Math.floor(Math.random() * twoToneOptions.length)];
         }
+        // (the draws stay: a world's first car draws what the one car drew before, so the crew's draws after it hold)
+        if (this.roofWanted !== undefined) roofColor = this.roofWanted;
         this.roofColor = roofColor;
 
         const bodyMaterial = new THREE.MeshStandardMaterial({
@@ -2329,11 +2696,13 @@ class Car {
         // Spoke geometry (simple box for performance)
         const spokeGeometry = new THREE.BoxGeometry(0.03, 0.28, 0.16);
 
+        // (the hubs of the model it is drawn with: a kind drawn with another's model is that model scaled)
+        const hubs = this.modelKind ? VEHICLE_KINDS[this.modelKind] : { track: 1.52, wheelbase: 2.7 };
         const wheelPositions = [
-            { x: 0.76, z: 1.35 },
-            { x: -0.76, z: 1.35 },
-            { x: 0.76, z: -1.35 },
-            { x: -0.76, z: -1.35 }
+            { x: hubs.track / 2, z: hubs.wheelbase / 2 },
+            { x: -hubs.track / 2, z: hubs.wheelbase / 2 },
+            { x: hubs.track / 2, z: -hubs.wheelbase / 2 },
+            { x: -hubs.track / 2, z: -hubs.wheelbase / 2 }
         ];
         
         this.wheels = [];
@@ -2547,6 +2916,12 @@ class Car {
             if (obj.isMesh) obj.castShadow = true;
         });
 
+        // A kind drawn with another kind's model takes its own size (until its own file is in)
+        if (this.vehicleKind && this.modelKind !== this.vehicleKind) {
+            const base = VEHICLE_KINDS[this.modelKind];
+            this.carGroup.scale.set(this.spec.width / base.width, this.spec.height / base.height, this.spec.length / base.length);
+        }
+
         this.scene.add(this.carGroup);
 
         // The modelled car takes over once its file is in (js/carmodels.js);
@@ -2558,7 +2933,7 @@ class Car {
         const route = this.environment.route;
         // A world car is its lane line: a roadworks detour is a leg system, and a world builds no roadworks
         if (route.laneCurve) {
-            const lane = route.laneCurve(this.currentSegment + this.segmentProgress, this.direction, 0, 0, this.laneSample || (this.laneSample = {}));
+            const lane = laneOf(route, this, this.currentSegment + this.segmentProgress, this.laneSample || (this.laneSample = {}));
             this.carGroup.position.set(lane.x, lane.y + 0.32, lane.z);
             this.carGroup.rotation.y = this.direction === 1 ? lane.heading : lane.heading + Math.PI;
             return;
@@ -2670,7 +3045,7 @@ class Car {
         const route = this.environment.route;
         let segmentsToMove;
         if (route.laneCurve) {
-            this.currentSpeed = laneSpeed(route, this, this.currentSpeed, this.baseSpeed, LANE_DRIVE.car, deltaTime);
+            this.currentSpeed = laneSpeed(route, this, this.currentSpeed, this.baseSpeed, this.drive || LANE_DRIVE.car, deltaTime);
             segmentsToMove = laneStep(route, this, laneMetres(route, this, deltaTime));
         } else {
             segmentsToMove = this.currentSpeed * deltaTime / segmentLength;
@@ -2678,7 +3053,7 @@ class Car {
         
         // Rotate wheels based on speed
         if (!this.wheelRotation) this.wheelRotation = 0;
-        const rotationSpeed = this.currentSpeed / 0.32; // rad/s = v / r
+        const rotationSpeed = this.currentSpeed / (this.wheelRadius || 0.32); // rad/s = v / r (a model's own tyre: CarModels.LAYOUT)
         this.wheelRotation += rotationSpeed * deltaTime * this.direction;
         
         if (this.wheels) {
@@ -2704,7 +3079,13 @@ class Car {
         const range = legSegmentRange(this.environment);
 
         // Hide car during wrap-around transition
-        if (this.currentSegment > range.end || this.currentSegment < range.start) {
+        if (this.worldSlot && (this.currentSegment > range.end || this.currentSegment < range.start)) {
+            // A world car is spawned again by Traffic.respawnWorldCars
+            this.currentSegment = Math.max(range.start, Math.min(range.end, this.currentSegment));
+            this.segmentProgress = 0;
+            this.carGroup.visible = false;
+            this.wrapped = true;
+        } else if (this.currentSegment > range.end || this.currentSegment < range.start) {
             this.carGroup.visible = false;
 
             this.currentSegment = this.direction < 0 ? range.end : range.start;
