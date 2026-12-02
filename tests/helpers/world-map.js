@@ -300,7 +300,9 @@ export async function cutThenWander(game, env, hairpin, { rider, speed = 10, L =
         else if (phase === 2) {
             weave += DT;
             steer = mode === 'loop' ? 1 : (Math.floor(weave / 1.5) % 2 ? -1 : 1);
-            want = 4;
+            // (a light bike turns less for its lean, Vehicle.worldContact: at 4 m/s its full lock draws a circle wide enough to
+            // come back onto the road within a few metres, which is a rider who turned back; this is the pace of a tight one)
+            want = 2.5;
         } else {
             const reach = Math.max(6, Math.min(30, 3 + 0.7 * v.speed));
             route.sample(s + reach, aim);

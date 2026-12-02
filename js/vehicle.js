@@ -636,6 +636,13 @@ class Vehicle {
         this.jumpVelocityY = 0;
         this.jumpStartHeight = 0;
         this.jumpRotation = 0;
+        // A world bike on the ground (Vehicle.worldContact): the share of its weight on the tyres (under 1 over a crest
+        // taken fast), how far the ground is under the wheels' thrown path while light, the seconds of this flight
+        // and the last landing ({airS, into, pitchDeg, leanDeg, speed, rough, crash}: worldTouchDown)
+        this.groundLoad = 1;
+        this.airGap = 0;
+        this.airTime = 0;
+        this.lastLanding = null;
 
         // Wheelie state
         this.isWheelie = false;
@@ -2673,8 +2680,8 @@ class Vehicle {
             }
         }
         
-        // Handle jump physics
-        if (this.isJumping) {
+        // Handle jump physics (a world's flight is worldContact's, after the bike has moved)
+        if (this.isJumping && !this.worldPhysics) {
             this.updateJump(deltaTime, throttleInput, brakeInput);
         }
         
@@ -3385,6 +3392,13 @@ class Vehicle {
             : Math.max(want, this.worldThrottle - step);
         throttleInput = this.worldThrottle;
         this.worldBrake = Math.max(0, Math.min(1, brakeInput || 0));
+        // In the air nothing drives or brakes the bike: only the air's drag slows it (worldFlight)
+        if (this.isJumping && !this.cine) {
+            this.speed -= world.aeroDrag * this.speed * this.speed * deltaTime;
+            this.footDown = false;
+            this.speed = Math.max(0, Math.min(this.tuned('maxSpeed'), this.speed));
+            return;
+        }
         const land = this.landValues();
 
         if (throttleInput > 0) {
@@ -3469,6 +3483,18 @@ class Vehicle {
         const v2 = v * v;
         const lean = this.leanAngle;
         this.steeringAngle = steeringInput * 0.3;
+        // In the air the tyres have no grip: the bike holds its heading, its lean eases upright as the rider lets the
+        // steering go, and no grip rule runs (Vehicle.AIR). The lowside clock stops: a landing is judged by worldTouchDown
+        if (this.isJumping && !this.cine) {
+            // (the rider straightens the bike under him as on the ground when he lets the steering go, selfRighting:
+            // the steering has nothing to lean it with)
+            const released = 1 - Math.abs(u);
+            this.leanAngle -= released * released * world.selfRighting * this.leanAngle * deltaTime;
+            this.leanVelocity = 0;
+            this.lastDemand = 0;
+            this.lowsideTimerMs = 0;
+            return;
+        }
 
         // The edge lean: running wide, the lean has a little more grip to tighten the line with, and the tightest turn
         // is tighter by the same share (under about 8 m/s the lean limit is the lean of that turn, not the grip's).
@@ -3558,14 +3584,18 @@ class Vehicle {
         }
 
         const tanLean = Math.tan(Math.abs(this.leanAngle));
-        let curvature = v2 > 1e-6 ? Math.min(1 / radiusFloor, g * tanLean / v2) : 0;
+        // A lean turns the bike by the weight on its tyres: light over a crest it turns less and runs wide
+        // (groundLoad, worldContact), and with its wheels unloaded not at all
+        const load = this.cine ? 1 : Number.isFinite(this.groundLoad) ? this.groundLoad : 1;
+        let curvature = v2 > 1e-6 ? Math.min(1 / radiusFloor, g * load * tanLean / v2) : 0;
         // Signed toward +yaw: the lean turns the bike away from its sign, the handlebar toward its own
         let turn = -curvature * Math.sign(this.leanAngle);
         if (handlebarShare > 0) {
             turn = (1 - handlebarShare) * turn + handlebarShare * Math.tan(this.handlebarAngle) / this.wheelbase;
             curvature = Math.abs(turn);
         }
-        this.lastDemand = v2 * curvature / g;
+        // (the demand on the grip is the lean's, whatever the load: the grip falls with the load as the turn does)
+        this.lastDemand = load < 1 ? v2 * curvature / (g * Math.max(load, 1e-3)) : v2 * curvature / g;
 
         // The power slide. With a hold the rear steps out from a demand under the grip (the drive uses some of it),
         // and the drawn bike heads further into the turn by the slide angle; the path never turns tighter than the
@@ -3995,9 +4025,10 @@ class Vehicle {
                 }
             }
         } else if (this.isJumping) {
-            // Jumping animation - forward rotation
+            // Jumping animation - forward rotation. A world's bike holds its lean in the air (worldFlight) and is drawn
+            // at it; a leg's is drawn at half
             this.group.rotation.x = this.jumpRotation;
-            this.group.rotation.z = this.leanAngle * 0.5; // Reduce lean while jumping
+            this.group.rotation.z = this.worldPhysics ? this.leanAngle : this.leanAngle * 0.5;
             this.leanRider(0.5);
         } else if (this.isWheelie) {
             if (grounded) {
@@ -4063,7 +4094,7 @@ class Vehicle {
             // its lean measured from the ground's normal across it
             if (grounded) this.groundPose(0);
             else this.group.rotation.x = this.worldPhysics ? -Math.atan(this.worldGrade) - (this.roadworksSurface ? this.rampPitch || 0 : 0) : 0;
-            this.group.rotation.z = this.worldPhysics ? this.groundTilt + this.leanAngle + (this.landRock || 0) + (this.roadworksWobble || 0) + (this.contactWobble || 0) : this.leanAngle;
+            this.group.rotation.z = this.worldPhysics ? this.groundTilt + this.leanAngle + (this.landRock || 0) + (this.roadworksWobble || 0) + (this.contactWobble || 0) + (this.landWobble || 0) : this.leanAngle;
             // The rider's body goes into the turn as that rider does (CHARACTERS bodyLean)
             this.leanRider(1);
 
@@ -4963,6 +4994,12 @@ class Vehicle {
         this.jumpVelocityY = 0;
         this.jumpStartHeight = 0;
         this.jumpRotation = 0;
+        // (a world bike starts on the ground where it is put: worldContact)
+        if (this.groundContact) this.groundContact.on = false;
+        this.groundLoad = 1;
+        this.airGap = 0;
+        this.airTime = 0;
+        this.landWobble = 0;
         this.previousSpeed = 0;
         this.isWheelie = false;
         this.wheelieAngle = 0;
@@ -5186,10 +5223,224 @@ class Vehicle {
         return best;
     }
 
+    // The suspension's give of this bike (Vehicle.AIR travelM, by its jump power)
+    airTravel() {
+        const air = Vehicle.AIR;
+        return Math.max(air.travelLeast, Math.min(air.travelMost, air.travelM * (this.jumpPowerMult || 1)));
+    }
+
+    // The hardest landing this bike takes, as speed into the ground (m/s, Vehicle.AIR)
+    airHardMs() {
+        const air = Vehicle.AIR;
+        return air.hardMs + air.hardPerPower * ((this.jumpPowerMult || 1) - 0.5);
+    }
+
+    // The physics' ground under a world bike now (into `out`): its middle `y`, the slope along the heading between the
+    // two contacts a wheelbase apart (`slope`, rise over run). A contact read steeper than GROUND.steepMost from the
+    // middle is against a face (a wall's foot, a parapet, a lip), not under the tyre: the line goes on from the middle
+    worldGroundUnder(out) {
+        const pos = this.position, half = this.wheelbase / 2;
+        const sin = Math.sin(this.yawAngle), cos = Math.cos(this.yawAngle);
+        const mid = this.surfaceAt(pos.x, pos.z);
+        let front = this.surfaceAt(pos.x + sin * half, pos.z + cos * half);
+        let rear = this.surfaceAt(pos.x - sin * half, pos.z - cos * half);
+        const most = Vehicle.GROUND.steepMost * half;
+        const frontOn = Math.abs(front - mid) <= most, rearOn = Math.abs(mid - rear) <= most;
+        if (!frontOn) front = rearOn ? 2 * mid - rear : mid;
+        if (!rearOn) rear = frontOn ? 2 * mid - front : mid;
+        out.y = (front + rear) / 2;
+        out.slope = (front - rear) / (2 * half);
+        return out;
+    }
+
+    // A world bike's height, once a step after it has moved (Vehicle.AIR; .agent/system/handling.md, "Off the ground").
+    // On the ground the middle rides the line between the contacts at speed x slope upward. Each step the body goes
+    // on as thrown from where it was; where the ground is over that path it carries the bike (the ground's curve asks
+    // no more than gravity of it), where it is under it by up to the suspension's give the wheels follow it unloaded,
+    // and where it falls further the bike is in the air, with the vertical speed and the pitch rate it has
+    worldContact(dt) {
+        const pos = this.position;
+        const air = Vehicle.AIR, g = air.gravity;
+        const under = this.worldGroundUnder(this.groundUnder || (this.groundUnder = { y: 0, slope: 0 }));
+        const c = this.groundContact || (this.groundContact = { on: false, x: 0, z: 0, y: 0, vy: 0, pitch: 0, rate: 0, groundPitch: 0, load: 1 });
+        const vg = this.speed * under.slope;
+        const pitch = -Math.atan(under.slope);
+        // (a rough landing's wobble fades: worldTouchDown)
+        if (this.landWobble) this.landWobble = Math.abs(this.landWobble) < 1e-3 ? 0 : this.landWobble * Math.exp(-6 * dt);
+        // A bike put somewhere new (a restart, a proof, a cut put back) starts on the ground there
+        const moved = Math.hypot(pos.x - c.x, pos.z - c.z) > Math.max(3, 3 * Math.abs(this.speed) * dt);
+        if (!c.on || moved) {
+            if (this.isJumping && !moved) return this.worldFlight(dt, under);
+            this.isJumping = false;
+            Object.assign(c, { on: true, x: pos.x, z: pos.z, y: under.y, vy: vg, pitch, rate: 0, groundPitch: pitch, load: 1, under: under.y });
+            pos.y = under.y;
+            this.groundLoad = 1;
+            this.airGap = 0;
+            return;
+        }
+        // The ground under the middle stepped down further than a face could fall over the step (steeper than
+        // GROUND.steepMost): not land the bike rides off but two surfaces of the data meeting (a track over the land, a
+        // zone's edge). The wheels go down onto it as the height used to (no throw), and a drop's edge is a crash of its
+        // own (checkWallCollision)
+        const ran = Math.hypot(pos.x - c.x, pos.z - c.z);
+        const stepped = Number.isFinite(c.under) && under.y < c.under - Vehicle.GROUND.steepMost * ran - this.airTravel();
+        c.under = under.y;
+        c.x = pos.x;
+        c.z = pos.z;
+        if (stepped && !this.isJumping) {
+            Object.assign(c, { y: under.y, vy: vg, pitch, rate: 0, groundPitch: pitch });
+            this.airGap = 0;
+            pos.y = under.y;
+            return;
+        }
+        if (this.isJumping) return this.worldFlight(dt, under);
+        // On a roadworks ramp or heap the bike stands on it and leaves it by Roadworks' rule (Roadworks.surfaces)
+        if (this.roadworksSurface) {
+            Object.assign(c, { y: under.y, vy: vg, pitch, rate: 0, groundPitch: pitch, load: 1 });
+            this.groundLoad = 1;
+            this.airGap = 0;
+            pos.y = under.y;
+            return;
+        }
+        const y = c.y + c.vy * dt - 0.5 * g * dt * dt, vy = c.vy - g * dt;
+        // (the load eases over loadS, as the suspension spreads a kink of the ground's line over the wheelbase)
+        const ease = dt > 0 ? 1 - Math.exp(-dt / air.loadS) : 1;
+        let light = false;
+        if (y <= under.y) {
+            // The ground carries the bike: the downward acceleration its curve asked of it, against gravity, is how much
+            // of its weight is on the tyres (light over a crest, never more than its weight here)
+            // (eased before it is held to [0, 1]: the kinks of the ground's line at its samples ask up and down in
+            // turn, and held first, only the ones that lighten it would count)
+            const asked = dt > 0 ? (c.vy - vg) / dt : 0;
+            c.load += (1 - asked / g - c.load) * ease;
+            this.airGap = 0;
+            c.y = under.y;
+            c.vy = vg;
+        } else if (y - under.y <= this.airTravel()) {
+            // Light: the body goes on as thrown and the wheels follow the ground on the suspension, carrying nothing
+            c.load -= c.load * ease;
+            this.airGap = y - under.y;
+            c.y = y;
+            c.vy = vy;
+            light = true;
+        } else {
+            // In the air: the wheels leave the ground where it falls away under the suspension's give
+            this.isJumping = true;
+            this.jumpVelocityY = vy;
+            pos.y = y - this.airTravel();
+            this.jumpStartHeight = pos.y;
+            this.jumpRotation = c.pitch;
+            this.jumpAngularVel = c.rate;
+            this.jumpStartRotation = c.pitch;
+            this.airWheel = 0;
+            this.airTime = 0;
+            this.groundLoad = 0;
+            this.airGap = 0;
+            return;
+        }
+        this.groundLoad = Math.max(0, Math.min(1, c.load));
+        // The pitch. The ground holds the nose: where the bike would tip further down than the ground it takes the
+        // ground's pitch and the ground's pitch rate (at most rateMost rad/s: a step's jolt goes into the suspension).
+        // Where the ground falls away nose down faster, gravity tips the bike no faster than pitchFall about its loaded
+        // rear contact, and light nothing turns it: the nose is behind the ground's, and the bike keeps its rate
+        const groundRate = dt > 0 ? Math.max(-air.rateMost, Math.min(air.rateMost, (pitch - c.groundPitch) / dt)) : 0;
+        c.groundPitch = pitch;
+        const tip = light ? 0 : air.pitchFall * dt;
+        const next = c.pitch + (c.rate + tip) * dt;
+        if (next >= pitch) {
+            c.pitch = pitch;
+            c.rate = groundRate;
+        } else {
+            c.rate += tip;
+            c.pitch = next;
+        }
+        pos.y = under.y;
+    }
+
+    // One step of a world bike in the air (Vehicle.AIR): gravity and drag on the vertical speed, the pitch carried by its
+    // own rate and nudged by the free rear wheel, and the landing when the wheels reach the ground
+    worldFlight(dt, under) {
+        const air = Vehicle.AIR, pos = this.position;
+        const drag = this.worldPhysics ? this.worldPhysics.aeroDrag : 0;
+        this.jumpVelocityY -= (air.gravity + drag * this.jumpVelocityY * Math.abs(this.jumpVelocityY)) * dt;
+        pos.y += this.jumpVelocityY * dt;
+        this.airTime = (this.airTime || 0) + dt;
+        // The rear wheel spins up on the throttle and stops on the brake; its change turns the bike the other way
+        const throttle = Math.max(0, this.worldThrottle || 0), brake = Math.max(0, this.worldBrake || 0);
+        const was = this.airWheel || 0;
+        let wheel = was + throttle * dt / air.spinUpS - brake * dt / air.stopS;
+        wheel = Math.max(-1, Math.min(1, wheel));
+        this.airWheel = wheel;
+        // (the wheel's spin, and so what its change does, grows with the speed: wheelMs gives the whole of it)
+        const change = (wheel - was) * Math.max(0.3, Math.min(1.5, this.speed / air.wheelMs));
+        this.jumpAngularVel = (this.jumpAngularVel || 0) - (change > 0 ? change * air.pitchUp : change * air.pitchDown);
+        this.jumpRotation += this.jumpAngularVel * dt;
+        if (pos.y <= under.y) this.worldTouchDown(under.y, under.slope);
+    }
+
+    // A world bike's wheels reach the ground at `y`, sloping `slope` along its heading (Vehicle.AIR's landing rules).
+    // Clean or rough it rides on along the ground with the speed it had along it; else it crashes, by what went wrong
+    worldTouchDown(y, slope) {
+        const air = Vehicle.AIR, deg = Math.PI / 180;
+        const vy = this.jumpVelocityY, v = this.speed;
+        let rotation = this.jumpRotation - (-Math.atan(slope));
+        rotation = Math.atan2(Math.sin(rotation), Math.cos(rotation));
+        const into = (v * slope - vy) / Math.sqrt(1 + slope * slope);
+        const lean = Math.abs(this.leanAngle) + Math.abs(this.slideAngle || 0);
+        const hard = this.airHardMs();
+        this.lastJumpRotation = this.jumpRotation - (this.jumpStartRotation || 0);
+        this.lastLanding = { airS: this.airTime || 0, into, pitchDeg: rotation / deg, leanDeg: lean / deg, speed: v, rough: false, crash: null };
+        this.isJumping = false;
+        this.position.y = y;
+        this.jumpVelocityY = 0;
+        this.jumpRotation = 0;
+        this.jumpAngularVel = 0;
+        // The speed along the ground is kept; the speed into it is the suspension's (or the crash's)
+        this.speed = Math.max(0, (v + vy * slope) / (1 + slope * slope));
+        const c = this.groundContact;
+        if (c) Object.assign(c, { on: true, x: this.position.x, z: this.position.z, y, vy: this.speed * slope, pitch: -Math.atan(slope), rate: 0, groundPitch: -Math.atan(slope), load: 1 });
+        // (a crash keeps the speed it landed with: the fall takes it from there)
+        const down = () => { this.speed = v; };
+        // Leaned over, the tyres must hold the lean against the landing: past the grip's own lean limit always, past
+        // sideDeg in a landing over roughShare of the hard limit
+        const grip = Math.max(0.01, this.worldMultipliers().lateralFriction);
+        const side = Math.min(Math.atan(Math.tan(this.worldPhysics.leanCapDeg * deg) * grip), into > air.roughShare * hard ? air.sideDeg * deg : Infinity);
+        if (rotation > air.roughNoseDeg * deg) {
+            down();
+            this.worldCrash(`Bad landing angle: front wheel first, ${Math.round(rotation / deg)}° nose down`, null, 'nose');
+        } else if (-rotation > air.roughTailDeg * deg) {
+            down();
+            this.worldCrash(`Bad landing angle: rear wheel first, ${Math.round(-rotation / deg)}° nose up`, null, 'landing');
+        } else if (into > hard) {
+            down();
+            this.worldCrash(`Landed too hard: ${into.toFixed(1)} m/s into the ground`, null, 'landing');
+        } else if (lean > side) {
+            down();
+            this.worldCrash(`Landed leaned over: ${Math.round(lean / deg)}°`, 'lowside', 'sideways');
+        }
+        if (this.crashed) {
+            this.lastLanding.crash = this.crashWhy;
+            return;
+        }
+        if (rotation > air.noseDeg * deg || -rotation > air.tailDeg * deg || into > air.roughShare * hard) {
+            this.lastLanding.rough = true;
+            this.speed *= 1 - air.roughLoss;
+            this.landWobble = air.wobble * (this.leanAngle < 0 ? -1 : 1);
+        }
+    }
+
     updateElevation() {
+        // A world's bike is held by the ground's own curve, and flies where it falls away (worldContact)
+        if (this.worldPhysics && !this.cine && this.worldPhysics.offGround !== false) {
+            // (a bike with no world ground under it keeps the height it is given: a test's plane, the hill ride's
+            // bicycle, whose lane sets it, HillVehicle)
+            const env = this.environment;
+            if (!env || !env.route || !(env.route.unitCount > 0) || !env.ground || typeof env.ground.zoneAt !== 'function') return;
+            return this.worldContact(this.currentDeltaTime || 1 / 60);
+        }
         // Skip elevation update when jumping
         if (this.isJumping) return;
-        
+
         // Check if we're on a ramp before adjusting to road height
         if (this.environment && this.environment.jumpRamps) {
             for (const ramp of this.environment.jumpRamps) {
@@ -5667,7 +5918,9 @@ class Vehicle {
         const loc = this.landLoc || (this.landLoc = {});
         const here = ground.groundY(this.position.x, this.position.z, range, false, loc);
         const water = ground.waterLevel(loc);
-        if (water !== null && here <= water) {
+        // (a bike in the air meets the water where its wheels reach it, as it meets the land: worldContact)
+        const aloft = this.isJumping && this.position.y > here + 0.05;
+        if (water !== null && here <= water && !aloft) {
             this.worldCrash('Rode into the water', null, 'water');
             return;
         }
@@ -5690,8 +5943,9 @@ class Vehicle {
         const steep = Math.hypot(this.landAlong, this.landAcross);
         this.landSteep = steep;
         const land = this.landValues();
-        this.landSteepS = steep > land.landSteepSlope ? this.landSteepS + deltaTime : 0;
-        this.landFastS = this.speed > land.landCrashSpeed ? this.landFastS + deltaTime : 0;
+        // (in the air neither clock runs: the land under a flight is not ridden. A landing on it starts them again)
+        this.landSteepS = steep > land.landSteepSlope && !aloft ? this.landSteepS + deltaTime : 0;
+        this.landFastS = this.speed > land.landCrashSpeed && !aloft ? this.landFastS + deltaTime : 0;
         if (this.landSteepS >= world.landSteepS) {
             this.worldCrash(this.landAlong < -land.landSteepSlope ? 'Went over the edge of a steep drop' : 'Rode onto a slope too steep to hold', null, this.landAlong < -land.landSteepSlope ? 'drop' : 'steep');
         } else if (this.landFastS >= world.landCrashS) {
@@ -5878,6 +6132,11 @@ class Vehicle {
     }
     
     land(groundHeight) {
+        // A world's landing rules (on a roadworks surface too: Roadworks.surfaces)
+        if (this.worldPhysics && !this.cine) {
+            const under = this.worldGroundUnder(this.groundUnder || (this.groundUnder = { y: 0, slope: 0 }));
+            return this.worldTouchDown(groundHeight, under.slope);
+        }
         // Total rotation of this jump, for flip scoring (zeroed below)
         this.lastJumpRotation = this.jumpRotation;
         this.isJumping = false;
@@ -5998,11 +6257,16 @@ Vehicle.CRASH_CAUSES = Object.freeze({
     steep: 'lowside',
     offroad: 'lowside',
     sunk: 'lowside',
-    // The rear came round and gripped again, too fast over the land, a wheelie over the back, a jump landed badly
+    // A jump landed leaned over (Vehicle.worldTouchDown)
+    sideways: 'lowside',
+    // The rear came round and gripped again, too fast over the land, a wheelie over the back, a jump landed badly (on
+    // the rear wheel, or too hard)
     rear: 'highside',
     fast: 'highside',
     flip: 'highside',
     landing: 'highside',
+    // A jump landed on the front wheel: over the bars
+    nose: 'front',
     // Rode into something that stands: a wall, a car, a rider, a building, a rock or a machine
     wall: 'front',
     car: 'front',
@@ -7071,6 +7335,37 @@ Vehicle.FOOT_S = 0.4;
 // `steepMost` (rise over run) from the bike's middle is a face beside it, not ground under it: steeper than the steepest
 // land a bike stands on (WorldPhysics offroad.top landSteepSlope, 1.5)
 Vehicle.GROUND = Object.freeze({ acrossM: 0.4, segments: 10, footM: 0.15, steepMost: 1.6 });
+
+// A world bike on the ground and in the air (Vehicle.worldContact, worldFlight, worldTouchDown; .agent/system/handling.md,
+// "Off the ground"). The bike's middle rides the line between its two contacts (a wheelbase apart) at the speed that
+// line gives it, while the ground's curve asks no more than `gravity` of it downward. Where it asks more (a crest, a
+// lip, a bank's edge taken fast) the bike goes on as a thrown body; its wheels follow the ground on the suspension's
+// give, travelM x the bike's jump power (between travelLeast and travelMost), and it is in the air once the ground is
+// further under that. Air time and launch speed have no cap.
+// - The share of the weight on the tyres (groundLoad: 1 less the downward acceleration asked, over gravity; 0 while
+//   light) eases over loadS s and is then held to [0, 1]; a lean turns the bike by it, so a bike light over a crest
+//   runs wide.
+// - pitchFall rad/s2: the fastest gravity tips the nose down about the rear contact once the front is light. The
+//   ground holds the nose at its own pitch and pitch rate (at most rateMost rad/s: a step's jolt goes into the
+//   suspension); light, the pitch keeps its rate; the bike leaves the ground with the pitch and the pitch rate it has.
+// - In the air: gravity and the air's drag (WorldPhysics.aeroDrag, also on the vertical speed); no drive, no brake, no
+//   grip to turn with: the heading held, the lean easing upright as on the ground when the rider lets the steering go
+//   (WorldPhysics selfRighting). The rear wheel is free: the throttle spins it up to the limiter (+1) over
+//   spinUpS and the brake stops it (to -1) over stopS, and its change pitches the bike the other way: pitchUp rad/s of
+//   nose-up rate for a whole spin-up, pitchDown of nose-down for a whole stop, at wheelMs m/s (in proportion to the
+//   speed, 0.3 to 1.5 times). The rate it leaves stays: a held throttle turns the nose up and keeps it turning.
+// - Landing (worldTouchDown): the pitch against the ground's pitch there, the speed into the ground (square to it)
+//   and the lean. Clean within noseDeg (front wheel first) and tailDeg (rear first) and under roughShare of the hard
+//   limit; rough (roughLoss of the speed, a wobble) up to roughNoseDeg, roughTailDeg and the hard limit; past any of
+//   them a crash. The hard limit is hardMs + hardPerPower x (jump power - 0.5) m/s. A lean past the grip's own limit
+//   there (WorldPhysics leanCapDeg by the surface's grip) is a crash, and past sideDeg in a landing over roughShare.
+// - A flight under shortS s is a skip: it lands by the same rules, but the game does not score it as a jump.
+Vehicle.AIR = Object.freeze({
+    gravity: 9.81, travelM: 0.1, travelLeast: 0.07, travelMost: 0.15, pitchFall: 7, rateMost: 1.5, loadS: 0.1,
+    spinUpS: 0.3, stopS: 0.25, pitchUp: 0.4, pitchDown: 1, wheelMs: 25,
+    noseDeg: 15, tailDeg: 30, roughNoseDeg: 25, roughTailDeg: 45, sideDeg: 35,
+    hardMs: 4, hardPerPower: 5, roughShare: 0.75, roughLoss: 0.15, wobble: 0.08, shortS: 0.25
+});
 
 // The steering axis of a bike in its own axes: the line of its fork legs, in the bike's centre plane, pointing up. A
 // leg turned by its own rotation (the procedural forks, stood at their rake) gives it directly. A modelled leg is

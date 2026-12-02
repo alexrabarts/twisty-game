@@ -53,8 +53,45 @@ class LanePilot {
             tipShare: 0.75, tipBandMs: 1, leanEase: 5,
             // A tight bend at walking pace is turned on the handlebar, which needs the bike slow: with order.bendMs2 the
             // speed is held to bendMs2 across in the bends within bendLookM (more by the braking distance at bendSlowMs2)
-            bendLookM: 2, bendSlowMs2: 1.2
+            bendLookM: 2, bendSlowMs2: 1.2,
+            // With order.bends on a world's lane, the crests ahead too (LanePilot.crests): a crest is taken at crestShare
+            // of the speed that would throw the bike off it (Vehicle.AIR), braked for at the bike's planned brake. The
+            // ground's convex turn is read over crestWindowsM each side of each point, every crestStepM
+            crestShare: 0.9, crestWindowsM: Object.freeze([1.5, 3, 6, 12]), crestStepM: 0.5
         });
+    }
+
+    // A route's crests, built once and kept on the route: for each window w of RULE.crestWindowsM, at every
+    // crestStepM of the ride, how much the grade falls from the w metres before to the w metres after (0 where it
+    // rises). The same either way the route is ridden
+    static crests(route) {
+        if (route.crestTable) return route.crestTable;
+        const rule = LanePilot.RULE, step = rule.crestStepM, n = Math.max(1, Math.floor(route.length / step) + 1);
+        const y = new Float64Array(n), at = {};
+        for (let i = 0; i < n; i++) y[i] = route.sample(Math.min(route.length, i * step), at).y;
+        const drops = rule.crestWindowsM.map((w) => {
+            const k = Math.max(1, Math.round(w / step)), out = new Float32Array(n);
+            for (let i = k; i < n - k; i++) out[i] = Math.max(0, ((y[i] - y[i - k]) - (y[i + k] - y[i])) / (k * step));
+            return out;
+        });
+        route.crestTable = { step, n, drops };
+        return route.crestTable;
+    }
+
+    // The fastest a bike may take the ground at ride distance s and stay on it, by the ground's convex turn there over
+    // each window (LanePilot.crests): over w metres each side a grade fall d asks v^2 d / w of the bike downward for
+    // 2 w / v s, and the gap under its thrown path, 2 w d - 2 g w^2 / v^2, stays within the suspension's give `travel`
+    // at v^2 = 2 g w^2 / (2 w d - travel). Infinity where no window throws it
+    static crestLimit(table, s, travel, g = 9.81) {
+        const i = Math.round(s / table.step);
+        if (!(i >= 0 && i < table.n)) return Infinity;
+        let most = Infinity;
+        const windows = LanePilot.RULE.crestWindowsM;
+        for (let j = 0; j < windows.length; j++) {
+            const w = windows[j], over = 2 * w * table.drops[j][i] - travel;
+            if (over > 0) most = Math.min(most, Math.sqrt(2 * g * w * w / over));
+        }
+        return most;
     }
 
     // A world's lane line ridden in `direction` (1 the way the route runs, -1 against it): t is the route's unit
@@ -70,7 +107,10 @@ class LanePilot {
                 return out;
             },
             // The parameter at a ride distance (m along the route)
-            from(s) { return route.toUnits(s) * direction; }
+            from(s) { return route.toUnits(s) * direction; },
+            // The ride distance at a parameter, and the route (for its crests: LanePilot.crests)
+            s(t) { return route.fromUnits(t * direction); },
+            route, direction
         };
     }
 
@@ -150,6 +190,24 @@ class LanePilot {
         return Math.sqrt(v2);
     }
 
+    // The most speed the bike can have here and still keep its wheels on every crest ahead within reach of its
+    // planned brake (crestShare of LanePilot.crestLimit, braked for at LanePilot.limits' brake). Infinity off a lane
+    crestSpeed(vehicle) {
+        const path = this.path;
+        if (!path.route || typeof path.s !== 'function' || typeof vehicle.airTravel !== 'function') return Infinity;
+        const rule = LanePilot.RULE, table = LanePilot.crests(path.route);
+        const own = this.own || (this.own = LanePilot.limits(vehicle));
+        const travel = vehicle.airTravel(), g = vehicle.constructor.AIR ? vehicle.constructor.AIR.gravity : 9.81;
+        const s0 = path.s(this.t), dir = path.direction || 1;
+        const reach = vehicle.speed * vehicle.speed / (2 * own.brake) + rule.bendAheadM;
+        let most = Infinity;
+        for (let d = 0; d <= reach; d += table.step) {
+            const limit = rule.crestShare * LanePilot.crestLimit(table, s0 + dir * d, travel, g);
+            if (limit < Infinity) most = Math.min(most, Math.sqrt(limit * limit + 2 * own.brake * d));
+        }
+        return most;
+    }
+
     constructor(path) {
         this.path = path;
         this.line = {};
@@ -205,7 +263,7 @@ class LanePilot {
     // at stopAt with the throttle shut and a foot down, to the centimetre), gain (the most m/s^2 to gain), bendMs2 (slow
     // for the bends ahead at walking pace, braking for them at bendSlowMs2), reachM (the least distance it closes its error over, for a tight line into a
     // bay; rule.reachM by default), offsetRate (the offset's change, m a metre along), bends (hold the speed to the
-    // bends ahead within the bike's own limits, LanePilot.limits) }. Fills and
+    // bends and the crests ahead within the bike's own limits, LanePilot.limits, crestSpeed) }. Fills and
     // returns `out`. `order.dt` is the step it is driven at (1/60 s by default)
     drive(vehicle, order, out = {}) {
         const rule = LanePilot.RULE, g = 9.81, dt = order.dt || 1 / 60;
@@ -266,7 +324,7 @@ class LanePilot {
         let speed = Math.max(0, order.speed);
         this.toStopM = Infinity;
         if (Number.isFinite(order.bendMs2)) speed = Math.min(speed, this.bendPace(vehicle, order.bendMs2, Number.isFinite(order.bendSlowMs2) ? order.bendSlowMs2 : rule.bendSlowMs2));
-        if (order.bends && world) speed = Math.min(speed, this.bendSpeed(vehicle, this.t, line.metres));
+        if (order.bends && world) speed = Math.min(speed, this.bendSpeed(vehicle, this.t, line.metres), this.crestSpeed(vehicle));
         if (Number.isFinite(order.stopAt)) {
             this.toStopM = (order.stopAt - this.t) * line.metres;
             if (order.footDown && world) {

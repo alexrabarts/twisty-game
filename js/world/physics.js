@@ -292,6 +292,11 @@ const WorldPhysics = Object.freeze({
     //    floorLeanDeg (tests/unit/world-edge-lean.test.js holds both)
     edgeLean: Object.freeze({ fromM: 1.5, fullM: 0.5, extra: 0.12, holdS: 1.5, fadeS: 1 }),
 
+    // The bike leaves the ground where the ground's curve asks more than gravity of it, and flies (Vehicle.AIR,
+    // Vehicle.worldContact; .agent/system/handling.md "Off the ground"). False: the height is eased toward the ground as
+    // before (a proof that holds a ride against a commit from before it turns it off)
+    offGround: true,
+
     // Used by the run layer (R3) and the restart (R3), kept here with the rest
     restartSpeedMax: 15,
     // A restart puts the rider this far behind where the bike last was on the carriageway: room to see what it hit

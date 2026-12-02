@@ -197,8 +197,8 @@ class Roadworks {
         if (s <= site.stopIn || s >= site.stopOut) return 0;
         return Roadworks.smooth(Math.min(1, (s - site.stopIn) / Roadworks.BLEND_M, (site.stopOut - s) / Roadworks.BLEND_M));
     }
-    // Gravity a ridden surface may ask of the bike before it leaves it: the jump's own (Vehicle.updateJump)
-    static get LEAVE_G() { return 9.81 * 2; }
+    // Gravity a ridden surface may ask of the bike before it leaves it: the world's flight's own (Vehicle.AIR)
+    static get LEAVE_G() { return typeof Vehicle !== 'undefined' && Vehicle.AIR ? Vehicle.AIR.gravity : 9.81; }
 
     // A seeded random in [0, 1) (mulberry32): the same station id gives the same site on every ride
     static random(seed) {
@@ -1927,9 +1927,13 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             vehicle.isJumping = true;
             vehicle.jumpStartHeight = was.y;
             vehicle.jumpVelocityY = was.vy;
-            vehicle.jumpRotation = 0;
+            // (with the pitch the surface gave it, as the drawn bike stood: Vehicle.updateMesh, and no rate)
+            vehicle.jumpRotation = -Math.atan(vehicle.worldGrade || 0) - (vehicle.rampPitch || 0);
+            vehicle.jumpStartRotation = vehicle.jumpRotation;
             vehicle.jumpAngularVel = 0;
             vehicle.jumpWheelSpin = Math.min(vehicle.speed / 50, 0.4);
+            vehicle.airWheel = 0;
+            vehicle.airTime = 0;
             pos.y = was.y + was.vy * dt;
             vehicle.roadworksSurface = null;
             vehicle.rampPitch = 0;

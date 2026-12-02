@@ -4627,15 +4627,21 @@ class Game {
     }
     
     checkJumpScoring() {
-        // Check if we just started jumping
-        if (this.vehicle.isJumping && !this.wasJumping) {
+        // A world's flight under Vehicle.AIR.shortS is a skip off a crest, not a jump: no sound and no score
+        const v = this.vehicle;
+        const short = v.worldPhysics && typeof Vehicle !== 'undefined' && Vehicle.AIR ? Vehicle.AIR.shortS : 0;
+        // Check if we just started jumping (on a world, once the flight is long enough to be one)
+        if (v.isJumping && !this.jumpSounded && (v.airTime || 0) >= short) {
+            this.jumpSounded = true;
             this.soundManager.playJumpSound();
         }
+        if (!v.isJumping) this.jumpSounded = false;
 
         if (!this.vehicle.isJumping) {
             // Check if we just landed
             if (this.wasJumping) {
                 this.wasJumping = false;
+                if (short && v.lastLanding && v.lastLanding.airS < short) return;
                 
                 // Calculate jump score based on air time and rotation
                 // land() zeroes jumpRotation, so read the value it saved

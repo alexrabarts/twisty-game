@@ -24,6 +24,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const game = loadGame();
 // (with the tip of a rider who cannot reach the ground on a slope, Vehicle.FOOT_REACH since af878c6: the top off-road
 // bike's rider is one, and on the steep land behind a wall the bike can stop and go over on its side)
+// (a landing is a cause of its own since the bike leaves the ground: 'Landed too hard', 'Landed leaned over', 'Bad landing angle')
 const CAUSES = ['Rode into the water', 'Hit the wall', 'Went over the edge of a drop', 'Went over the edge of a steep drop', 'Rode onto a slope too steep to hold', 'Rode into a building', 'Rode off the edge of the mapped land', game.Vehicle.FOOT_REACH.cause];
 
 describe('the top off-road bike over the map', () => {
@@ -49,7 +50,7 @@ describe('the top off-road bike over the map', () => {
             lines.push(`${place.s} to ${place.s2}, ${Math.round(place.d)} m over the land: ${r.joinedS === null ? `not across (${r.crashes[0] || r.callouts.map(c => c[0]).join('; ') || 'time'})` : `across in ${r.landS.toFixed(1)} s, ${Math.round(r.landM)} m of land, at most ${r.most.toFixed(1)} m/s, slope to ${r.steepest.toFixed(2)}`}; left the road at ${r.leftS === null ? '-' : Math.round(r.leftS)}, put back at ${r.backS === null ? '-' : Math.round(r.backS)}, ${r.restarts} restarts (${r.callouts.map(c => c[0]).join('; ')})`);
             // However the ride ends, one stay off the road costs one restart, and a crash names its cause
             expect([place.s, r.restarts <= 1]).toEqual([place.s, true]);
-            for (const cause of r.crashes) expect([place.s, CAUSES.includes(cause) || /^Hit the /.test(cause || '')]).toEqual([place.s, true]);
+            for (const cause of r.crashes) expect([place.s, CAUSES.includes(cause) || /^(Hit the|Landed|Bad landing) /.test(cause || '')]).toEqual([place.s, true]);
             if (r.joinedS === null) continue;
             crossed++;
             // Across: no crash on the way, at a pace, onto the far leg's carriageway well ahead
@@ -134,7 +135,7 @@ describe('the top off-road bike over the map', () => {
                 lines.push(`${kind} ${place.at} m off the road at ${place.s}: ${r.end}${r.cause ? ` (${r.cause})` : ''} after ${Math.round(r.landM)} m of land`);
                 const key = r.end === 'crash' ? r.cause : r.end;
                 seen[kind].set(key, (seen[kind].get(key) || 0) + 1);
-                if (r.end === 'crash') expect([kind, place.s, CAUSES.includes(r.cause) || /^Hit the /.test(r.cause || '')]).toEqual([kind, place.s, true]);
+                if (r.end === 'crash') expect([kind, place.s, CAUSES.includes(r.cause) || /^(Hit the|Landed|Bad landing) /.test(r.cause || '')]).toEqual([kind, place.s, true]);
             }
         }
         console.log(`the top bike at what nobody rides:\n${lines.join('\n')}`);
