@@ -85,7 +85,7 @@ class Roadworks {
             digger: { length: 2.6, out: 0.8, wide: 0.75 }, roller: { length: 2.3, out: 0.75, wide: 0.6 }, pallets: { length: 1.3, out: 0.55, wide: 0.4 },
             heap: { length: 2.5, out: 1.0, turn: 0.6 }, fence: { length: 3.6, out: 0.2, wide: 0.13 }, sign: { length: 0.6, out: 0.5, wide: 0.33 },
             pipes: { length: 3.2, out: 0.75, wide: 0.62 }, kerbs: { length: 1.3, out: 0.55, wide: 0.4 }, compressor: { length: 2.2, out: 0.7, wide: 0.5 },
-            cabin: { length: 3.2, out: 0.9, wide: 0.8 }, toilet: { length: 1.2, out: 0.7, wide: 0.58 }, van: { length: 3.9, out: 0.9, wide: 0.75 },
+            cabin: { length: 3.2, out: 0.9, wide: 0.8 }, toilet: { length: 1.2, out: 0.7, wide: 0.58 }, van: { length: 3.9, out: 0.85, wide: 0.85 },
             setts: { length: 1.3, out: 0.55, wide: 0.4 }
         };
     }
@@ -142,6 +142,20 @@ class Roadworks {
     // and at lod2 from the second (in plan); the procedural digger stands in until the file arrives, or if it fails
     static get DIGGER_FILE() { return 'assets/roadworks/digger.glb'; }
     static get DIGGER_LOD_M() { return [40, 110]; }
+    // The works van's model (tools/blender/roadworks_van.py): three levels inside the procedural van's box, drawn as
+    // the digger is, its glass lighter than the digger's so the cab's inside shows (VAN_GLASS_OPACITY)
+    static get VAN_FILE() { return 'assets/roadworks/van.glb'; }
+    static get VAN_LOD_M() { return [40, 110]; }
+    // Each modelled kind: its file, the distances its levels change at, and its glass's opacity
+    static get MODELS() {
+        return {
+            digger: { file: Roadworks.DIGGER_FILE, lod: Roadworks.DIGGER_LOD_M, glass: Roadworks.GLASS_OPACITY },
+            van: { file: Roadworks.VAN_FILE, lod: Roadworks.VAN_LOD_M, glass: Roadworks.VAN_GLASS_OPACITY, env: Roadworks.VAN_GLASS_ENV },
+            // The welfare corner's toilet and cabin (tools/blender/roadworks_welfare.py): no see-through glass
+            toilet: { file: 'assets/roadworks/toilet.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY },
+            cabin: { file: 'assets/roadworks/cabin.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY }
+        };
+    }
     // The lights: green for GREEN_S, amber for AMBER_S, then all red for as long as a car at CLEAR_SPEED_MS (the
     // slowest car's lane speed) needs to clear the single lane from a rolling start, plus CLEAR_LAG_S; and longer while
     // anything is still in the lane
@@ -1119,20 +1133,23 @@ class Roadworks {
             Roadworks.wall(out, 'z', -0.55, -0.55, 0.55, 0.14, 2.2, [door], C.blue);
             Roadworks.pane(out, 'z', -0.55, -1, door, 0.02, C.white, C.blue);
         });
-        // A parked works van: its nose toward -z, a glazed cab, a box body and an amber bar on the roof
+        // A parked works van, a city panel van at its real size: its nose toward -z, a glazed cab, the load body, the
+        // folded mirrors, a roof rack and an amber bar on it. It stands in until its model arrives
+        // (tools/blender/roadworks_van.py, Roadworks.MODELS), and its box is the physics' and holds every level of it
         geo.van = make(out => {
-            for (const z of [-1.2, 1.2]) B(out, -0.75, 0.75, 0.01, 0.6, z - 0.3, z + 0.3, C.black);
-            B(out, -0.72, 0.72, 0.3, 1.05, -1.9, 1.9, C.white);
-            B(out, -0.7, 0.7, 1.05, 1.85, -1.2, 1.9, C.white, true, 'z0 x0 x1');
+            for (const z of [-1.2, 1.31]) B(out, -0.8, 0.8, 0.01, 0.6, z - 0.31, z + 0.31, C.black);
+            B(out, -0.82, 0.82, 0.27, 1.06, -1.95, 1.95, C.white);
+            B(out, -0.78, 0.78, 1.06, 1.79, -0.47, 1.93, C.white, true, 'z0 x0 x1');
             // The windscreen and the cab's side windows, each set into its opening
-            const screen = [-0.64, 0.64, 1.1, 1.75], side = [-1.15, -0.4, 1.15, 1.7];
-            Roadworks.wall(out, 'z', -1.2, -0.7, 0.7, 1.05, 1.85, [screen], C.white);
-            Roadworks.pane(out, 'z', -1.2, -1, screen, 0.03, C.glass, C.white);
+            const screen = [-0.7, 0.7, 1.1, 1.72], side = [-0.47, 0.0, 1.1, 1.7];
+            Roadworks.wall(out, 'z', -0.47, -0.78, 0.78, 1.06, 1.79, [screen], C.white);
+            Roadworks.pane(out, 'z', -0.47, -1, screen, 0.03, C.glass, C.white);
             for (const sign of [-1, 1]) {
-                Roadworks.wall(out, 'x', sign * 0.7, -1.2, 1.9, 1.05, 1.85, [side], C.white);
-                Roadworks.pane(out, 'x', sign * 0.7, sign, side, 0.02, C.glass, C.white);
+                Roadworks.wall(out, 'x', sign * 0.78, -0.47, 1.93, 1.06, 1.79, [side], C.white);
+                Roadworks.pane(out, 'x', sign * 0.78, sign, side, 0.02, C.glass, C.white);
+                B(out, sign > 0 ? 0.78 : -0.85, sign > 0 ? 0.85 : -0.78, 1.06, 1.25, -0.98, -0.74, C.black);
             }
-            B(out, -0.4, 0.4, 1.85, 1.93, -1.0, -0.85, C.orange);
+            B(out, -0.56, 0.56, 1.9, 2.0, -0.31, -0.05, C.orange);
         });
         // The portable sign's A frame; its triangle face is the atlas's (signFace)
         geo.sign = make(out => {
@@ -1365,28 +1382,32 @@ class Roadworks {
         this.group.visible = false;
         this.near = [];
         this.placedKey = null;
-        this.diggerLevels = null;
-        if (this.meshes.digger && typeof SceneAssets !== 'undefined' && SceneAssets.loadModel) {
-            SceneAssets.loadModel(Roadworks.DIGGER_FILE).then(model => this.dressDigger(model))
-                .catch(error => console.warn(`roadworks: the digger's model did not load (${error.message}); the plain one stands in`));
+        this.modelLevels = {};
+        this.modelKeys = {};
+        for (const [kind, spec] of Object.entries(Roadworks.MODELS)) {
+            if (!this.meshes[kind] || typeof SceneAssets === 'undefined' || !SceneAssets.loadModel) continue;
+            SceneAssets.loadModel(spec.file).then(model => this.dressModel(kind, model))
+                .catch(error => console.warn(`roadworks: the ${kind}'s model did not load (${error.message}); the plain one stands in`));
         }
     }
 
-    // The digger's model in place of the plain one: an instanced mesh for each finish of each level, as many instances
-    // as there are diggers. The opaque finishes cast and take the sun's shadow; the glass takes the smoked glass
-    // (Roadworks.smokedGlass) and casts none
-    dressDigger(model) {
-        const plain = this.meshes.digger;
+    dressDigger(model) { this.dressModel('digger', model); }
+
+    // A kind's model in place of its plain mesh: an instanced mesh for each material of each level, as many instances
+    // as there are pieces of the kind. The opaque materials cast and take the sun's shadow; the glass takes the smoked
+    // glass (Roadworks.smokedGlass, at the kind's opacity) and casts none
+    dressModel(kind, model) {
+        const plain = this.meshes[kind];
         if (!plain || !this.group) return;
         const n = plain.instanceMatrix.count;
         const levels = ['lod0', 'lod1', 'lod2'].map(name => {
             const group = model.groups && model.groups.get(name);
             const parts = group && [...group.meshes.values()][0];
-            if (!parts || !parts.length) throw new Error(`the digger's file has no ${name}`);
+            if (!parts || !parts.length) throw new Error(`the ${kind}'s file has no ${name}`);
             return parts.map(part => {
                 const glass = part.material.name === 'glass';
-                const mesh = new THREE.InstancedMesh(part.geometry, glass ? Roadworks.smokedGlass() : part.material, n);
-                mesh.name = `roadworks:digger:${name}:${part.material.name}`;
+                const mesh = new THREE.InstancedMesh(part.geometry, glass ? Roadworks.smokedGlass(Roadworks.MODELS[kind].glass, Roadworks.MODELS[kind].env) : part.material, n);
+                mesh.name = `roadworks:${kind}:${name}:${part.material.name}`;
                 mesh.count = 0;
                 mesh.visible = false;
                 mesh.frustumCulled = false;
@@ -1399,37 +1420,44 @@ class Roadworks {
             });
         });
         plain.visible = false;
-        this.diggerLevels = levels;
-        this.diggerKey = null;
-        this.placeDiggers();
+        this.modelLevels[kind] = levels;
+        this.modelKeys[kind] = null;
+        this.placeModel(kind);
     }
 
-    // Each digger drawn at its level by its distance from the bike (DIGGER_LOD_M); rewrites the instances only when
-    // a level or the set of sites changes
-    placeDiggers(x = this.lastX, z = this.lastZ) {
-        if (!this.diggerLevels) return;
-        const [near, far] = Roadworks.DIGGER_LOD_M;
-        const diggers = [];
-        for (const site of this.near || []) for (const e of site.elements) if (e.kind === 'digger') diggers.push(e);
+    placeDiggers(x = this.lastX, z = this.lastZ) { this.placeModels(x, z); }
+
+    placeModels(x = this.lastX, z = this.lastZ) {
+        for (const kind of Object.keys(this.modelLevels || {})) this.placeModel(kind, x, z);
+    }
+
+    // Each piece of a modelled kind drawn at its level by its distance from the bike (MODELS[kind].lod); rewrites the
+    // instances only when a level or the set of sites changes
+    placeModel(kind, x = this.lastX, z = this.lastZ) {
+        const levels = this.modelLevels && this.modelLevels[kind];
+        if (!levels) return;
+        const [near, far] = Roadworks.MODELS[kind].lod;
+        const pieces = [];
+        for (const site of this.near || []) for (const e of site.elements) if (e.kind === kind) pieces.push(e);
         const levelOf = e => {
             if (x === undefined) return 2;
             const d = Math.hypot(e.x - x, e.z - z);
             return d < near ? 0 : d < far ? 1 : 2;
         };
-        const chosen = diggers.map(levelOf);
+        const chosen = pieces.map(levelOf);
         const key = `${this.placedKey}|${chosen.join('')}`;
-        if (key === this.diggerKey) return;
-        this.diggerKey = key;
+        if (key === this.modelKeys[kind]) return;
+        this.modelKeys[kind] = key;
         const matrix = new THREE.Matrix4();
-        this.diggerLevels.forEach((meshes, level) => {
+        levels.forEach((meshes, level) => {
             let i = 0;
-            diggers.forEach((e, k) => {
+            pieces.forEach((e, k) => {
                 if (chosen[k] !== level) return;
                 Roadworks.matrixOf(e, matrix);
                 for (const mesh of meshes) mesh.setMatrixAt(i, matrix);
                 i++;
             });
-            // (a level no digger is drawn at is hidden: no draw call, and no mesh in the window's count)
+            // (a level no piece is drawn at is hidden: no draw call, and no mesh in the window's count)
             for (const mesh of meshes) {
                 mesh.count = i;
                 mesh.visible = i > 0;
@@ -1442,25 +1470,31 @@ class Roadworks {
     // map) and more of it toward a grazing view. Each pane faces out of the cab and is drawn one sided, so at most one
     // pane lies in front of any pixel and the panes need no order among themselves; it writes no depth, so what is
     // behind it is drawn as it is (the cab's inside, the land), and it casts no shadow
-    static smokedGlass() {
-        if (Roadworks.glass) return Roadworks.glass;
+    static smokedGlass(opacity = Roadworks.GLASS_OPACITY, env = 1.4) {
+        const [face, edge] = opacity;
+        const cacheKey = `roadworks-glass-${face.toFixed(3)}-${edge.toFixed(3)}-${env.toFixed(2)}`;
+        Roadworks.glasses = Roadworks.glasses || {};
+        if (Roadworks.glasses[cacheKey]) return Roadworks.glasses[cacheKey];
         const glass = new THREE.MeshStandardMaterial({
             name: 'glass', color: new THREE.Color(0.0024, 0.003, 0.0037), roughness: 0.08, metalness: 0,
-            envMapIntensity: 1.4, transparent: true, opacity: Roadworks.GLASS_OPACITY[0], depthWrite: false, side: THREE.FrontSide
+            envMapIntensity: env, transparent: true, opacity: face, depthWrite: false, side: THREE.FrontSide
         });
-        const [face, edge] = Roadworks.GLASS_OPACITY;
         glass.onBeforeCompile = (shader) => {
             shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', `float glassFacing = clamp( dot( normalize( vViewPosition ), normal ), 0.0, 1.0 );
 diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
 #include <output_fragment>`);
         };
-        glass.customProgramCacheKey = () => 'roadworks-glass';
-        Roadworks.glass = glass;
+        glass.customProgramCacheKey = () => cacheKey;
+        Roadworks.glasses[cacheKey] = glass;
         return glass;
     }
 
-    // The glass's opacity seen square on and at a grazing view
+    // The glass's opacity seen square on and at a grazing view: the digger's, and the van's, lighter so its seats,
+    // dash and wheel show through the screen and the doors' glass from the chase camera. The van's takes less of the
+    // sky (VAN_GLASS_ENV, the environment map's share): at the digger's share its raked screen went milky
     static get GLASS_OPACITY() { return [0.78, 0.95]; }
+    static get VAN_GLASS_OPACITY() { return [0.55, 0.88]; }
+    static get VAN_GLASS_ENV() { return 0.8; }
 
     // An element's matrix: its place and yaw on the road's grade (its frame's up the road's normal), tipped over by its
     // knock (a light thing knocked flat)
@@ -1533,7 +1567,7 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             if (typeof RoadSurface !== 'undefined' && RoadSurface.setWorks) RoadSurface.setWorks(near.filter(site => site.closed).slice(0, 2));
         }
         if (this.lampsDirty) this.writeLamps();
-        this.placeDiggers(x, z);
+        this.placeModels(x, z);
     }
 
     // The lamps of the lights drawn: each light's state in its colours
