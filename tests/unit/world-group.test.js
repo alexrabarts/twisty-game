@@ -19,6 +19,7 @@ import { groupRide as rideGroup } from '../helpers/world-group.js';
 const game = loadGame(undefined, []);
 const { THREE, Traffic, Route, Roadworks, WorldEnvironment, CHARACTERS } = game;
 const G = Traffic.GROUP;
+if (process.env.TWISTY_REAL) Traffic.realRiders = process.env.TWISTY_REAL === '1';
 const DT = 1 / 60;
 const byPlace = place => CHARACTERS.find(c => c.place === place);
 const list = (items, n = 12) => items.slice(0, n).map(i => JSON.stringify(i)).join('\n');
@@ -127,23 +128,35 @@ describe('the line', () => {
     const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 
     test('from the reverse of their places the riders pass each other into the order they want, and stay near it', () => {
+        // The owner's ruling (2026-12-02): the line is read as it forms and as it holds, not as a first half against a
+        // second. With real bikes (Traffic.realRiders) the line sorts in its first half minute and then drifts with
+        // the moods (the passes between about 140 s and 830 s are rare: the hairpin flight, the lights), so its second
+        // half was farther from the moods' order than its first, and the old test failed a line that had sorted fast.
+        // The line has formed once the mean over 30 s (15 rows) is within FORM places of the moods' order on the mean
+        // (the reverse is 2.4; a random order of five is 1.6). The bounds are from the rides with the switch off,
+        // where the line sorts slowest (formed at 10 to 340 s, 98 s on the mean; after it, 1.25 to 2.05, 1.71 on the
+        // mean; its worst two minutes 1.47 to 2.37, 2.02 on the mean), so a line that never sorts (2.4) or falls back
+        // to the reverse and stays there fails
+        const B = { formRows: 15, form: 2.0, formS: 360, formMeanS: 120, after: 2.15, afterMean: 1.85, worstRows: 60, worstMean: 2.2 };
         const report = lines.map(({ seed, reverse: ride }) => {
-            const rows = ride.rows, half = Math.floor(rows.length / 2);
-            const part = p => mean(p.map(r => r.d));
-            return { seed, start: rows[0].order, first: part(rows.slice(0, half)), second: part(rows.slice(half)), passes: ride.traffic.group.events.passes, overlaps: ride.overlaps.length };
+            const d = ride.rows.map(r => r.d), window = (from, n) => mean(d.slice(from, from + n));
+            let k = 0;
+            while (k + B.formRows <= d.length && window(k, B.formRows) > B.form) k++;
+            const formed = k + B.formRows <= d.length, rest = d.slice(k);
+            let worst = 0;
+            for (let j = k; j + B.worstRows <= d.length; j++) worst = Math.max(worst, window(j, B.worstRows));
+            return { seed, start: ride.rows[0].order, formedS: formed ? ride.rows[k].t : null, after: formed ? +mean(rest).toFixed(2) : null, worst: +worst.toFixed(2), passes: ride.traffic.group.events.passes, overlaps: ride.overlaps.length };
         });
-        console.log(`REVERSE ${JSON.stringify(report)}`);
+        console.log(`REVERSE realRiders=${Traffic.realRiders} ${JSON.stringify(report)}`);
         for (const r of report) {
             expect(r.start).toBe('54321');
             expect(r.overlaps).toBe(0);
         }
-        // Every seed's line sorts itself: nearer the order its moods want in its second half than in its first, and
-        // within 2.2 places of it on the mean (a pass needs a safe straight long enough for its eased swings, and the
-        // moods move what each rider wants over minutes)
-        const formed = report.filter(r => r.second < r.first && r.second <= 2.2).length;
+        const ok = report.every(r => r.formedS !== null && r.formedS <= B.formS && r.after <= B.after)
+            && mean(report.map(r => r.formedS)) <= B.formMeanS && mean(report.map(r => r.after)) <= B.afterMean && mean(report.map(r => r.worst)) <= B.worstMean;
         // A reversed line of five sorts only by passes, and the four riders out of place behind the front each have
         // one to make: at least 4 on the mean, and at least 2 in every ride, else passing is broken
-        if (!(formed === report.length && mean(report.map(r => r.passes)) >= 4 && report.every(r => r.passes >= 2))) throw new Error(`the line did not form: ${JSON.stringify(report)}`);
+        if (!(ok && mean(report.map(r => r.passes)) >= 4 && report.every(r => r.passes >= 2))) throw new Error(`the line did not form, or did not hold: ${JSON.stringify(report)}`);
     });
 
     test('from their places the order changes with the riders\' moods, and each stays near where its mood wants it', () => {

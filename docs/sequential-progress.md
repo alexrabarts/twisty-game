@@ -2226,3 +2226,8 @@ Car park follow-up: `tests/helpers/world-meets.js` now reads each stop-area mesh
 
 - A far house was one colour for each face from its vertices, so a far wall lost its windows and its plaster against the near model. Each face of a far level is now a chart of one far atlas (`Scenery.farAtlas`, 30 to 70 triangles for a house), the parts in vertex colours on the atlas's white texel. A phone's levels draw the atlas at half its side (`farAtlas` in `Quality.LEVELS`).
 - Checked: `far-atlas`, `far-match`, `quality`, `scenery-still`, `scenery-levels`, `world-meshes`, `world-build-steps`, `world-town-ground`, `village-files`, `house-footing`, `house-doors`, `world-footing` and `world-importer` pass. The far-match table shrank: `house_chalet` at 100 m and 300 m now meet the luminance target. `vehicle:camper@80` fails far-match on the branch tip too (luminance 35 % off): not this job's.
+
+## The group's pass rules for real bikes, and the sort test (2026-12-03)
+
+- The group's pass rules are planned for real bikes (`Traffic.realRiders`): the swings at the speed the pass rides, the one passed holding its speed, a keen rider behind a keen one let close, a straight's room for a pass decided once at its start. The sort test of `world-group` now reads the line as it forms and as it holds ("gets near the preferred order and stays near"), by the owner's ruling of 2026-12-02.
+- Checked with the switch off (as shipped): `world-group`, `-pace`, `-roam` and `-smooth` pass (24 of 24). With real bikes on, `world-group` passes with its new test, as do `-moveoff`, `-pose` and `-stops`, but `world-group-pace`, `-smooth`, `-roam` and two `world-contact` tests fail. The switch stays off until those pass.
