@@ -903,15 +903,29 @@ class RoadMesh {
         const span = rows.slice(from, to + 1);
         const pts = [];
         span.forEach((row, k) => pts.push({ p: [row.x, row.y, row.z], d: k === 0 ? 0 : pts[k - 1].d + Math.hypot(row.x - span[k - 1].x, row.z - span[k - 1].z) }));
-        // (its style by the block of ride metres its first drawn row is in, not by its length or the land under it:
-        // the same from every section that draws a piece of it, at every level of detail)
-        const style = StructureStyles.overpass({ x: Math.floor((rows[from].s || 0) / 500) * 64, z: 0, length: 30, height: 8, ride: true });
+        // (its style by the block of ride metres its run starts in (`bridgeRun`, WorldEnvironment.rowsOf), not by its
+        // length or the land under it: the same from every section that draws a piece of it, at every level of detail.
+        // By the first drawn row's block, the second section's piece of a run that crossed a block took another style)
+        const run = rows[from].bridgeRun || null;
+        const seat = { x: Math.floor((run ? run.s0 : rows[from].s || 0) / 500) * 64, z: 0, length: 30, height: 8, ride: true };
         // (a girder's webs the same metres in along the whole run, from its narrowest row)
         const girderIn = Math.min(...span.map(row => row.width + 2 * RoadMesh.BRIDGE_DECK_M)) * 0.26 + 0.6;
+        // (stone-faced only on a short span with no pier under it, StructureStyles.overpass: a run SHORT_SPAN_M long or
+        // more is a beam on piers; a shorter one asks whether a pier stands, its piers placed once into a scrap list. A
+        // pier's place does not depend on the style: the stone and the slab share the section)
+        const runM = run ? run.s1 - run.s0 : ends[0] && ends[1] ? pts[pts.length - 1].d : Infinity;
+        let style = StructureStyles.overpass({ ...seat, piers: runM >= StructureStyles.SHORT_SPAN_M });
+        if (style.name === 'stone') {
+            const scrap = { positions: [], shades: [] };
+            const shut = groundAt ? RoadMesh.lowDeck(scrap, rows, from, to, groundAt, guard, ends, style, girderIn) : new Set();
+            const free = d => { let k = 0; while (k + 2 < pts.length && pts[k + 1].d < d) k++; return !shut.has(from + k); };
+            const piers = RoadMesh.placePiers(scrap, [pts], { groundAt, guard, width: Math.min(3, rows[from].width / 2), depth: 2, styles: [style], open: free });
+            if (piers.length) style = StructureStyles.onPiers(style);
+        }
         for (let i = from; i < to; i++) {
             const a = rows[i], b = rows[i + 1];
             const ha = a.width / 2 + RoadMesh.BRIDGE_DECK_M, hb = b.width / 2 + RoadMesh.BRIDGE_DECK_M;
-            StructureBuild.deck(out, at(a, -ha, 0), at(b, -hb, 0), at(a, ha, 0), at(b, hb, 0), style, deep, colors.deck, girderIn);
+            StructureBuild.deck(out, at(a, -ha, 0), at(b, -hb, 0), at(a, ha, 0), at(b, hb, 0), style, deep, StructureStyles.deckColor(style), girderIn);
         }
         for (const sign of [-1, 1]) {
             const points = span.map(row => at(row, sign * (row.width / 2 + RoadMesh.BRIDGE_DECK_M), 0));
@@ -962,7 +976,7 @@ class RoadMesh {
             return p[1] - land < L && p[1] - land > RoadMesh.LOW_DECK_MIN_M ? { p, foot: land - sink } : null;
         };
         const clear = (a, b) => !guard || [a, b].every(q => guard.clear(q.p[0], q.p[2], q.foot, q.p[1], 0.1));
-        const color = RoadMesh.COLORS.deck, look = style.look;
+        const color = StructureStyles.deckColor(style), look = style.look;
         const face = (a, b) => {
             const start = StructureShade.begin(out);
             RoadMesh.quad(out, a.p, b.p, [b.p[0], b.foot, b.p[2]], [a.p[0], a.foot, a.p[2]], color);
@@ -2905,6 +2919,7 @@ class RoadMesh {
                 const { corners, ...pier } = placed;
                 StructureBuild.pier(out, pier, style, RoadMesh.COLORS.concrete);
                 pier.style = style.name;
+                pier.run = r;
                 piers.push(pier);
             }
         }
@@ -2997,9 +3012,30 @@ class RoadMesh {
                 height = Math.max(height, gap(centre(sides[j])), gap(centre(sides[j + 1])));
                 j++;
             }
-            const style = StructureStyles.overpass({ x: sides[k].l[0], z: sides[k].l[2], length, height });
+            const style = StructureStyles.overpass({ x: sides[k].l[0], z: sides[k].l[2], length, height, piers: length >= StructureStyles.SHORT_SPAN_M });
             for (let i = k; i < j; i++) segStyle[i] = style;
             k = j;
+        }
+        // A stone-faced run is stone only on a short span with no pier under it (StructureStyles.overpass): the piers of
+        // each stone-faced run (only a short one is left) are placed once into a scrap list to ask, the run as the loop
+        // below lays it (a run of decked segments is one run of piers). A pier's place does not depend on the style
+        if (segStyle.some(style => style && style.name === 'stone')) {
+            const asked = [], askedStyles = [];
+            for (let k = 0; k + 1 < sides.length; k++) {
+                if (!segStyle[k] || segStyle[k].name !== 'stone') continue;
+                if (k === 0 || segStyle[k - 1] !== segStyle[k]) { asked.push([{ p: centre(sides[k]), d: 0 }]); askedStyles.push(segStyle[k]); }
+                const pts = asked[asked.length - 1], c = centre(sides[k + 1]), last = pts[pts.length - 1];
+                pts.push({ p: c, d: last.d + Math.hypot(c[0] - last.p[0], c[2] - last.p[2]) });
+            }
+            const scrap = { positions: [], shades: [] };
+            const stood = new Set(RoadMesh.placePiers(scrap, asked, { groundAt, footAt, guard, styles: askedStyles, width: RoadMesh.SIDE_PIER_M[0], depth: RoadMesh.SIDE_PIER_M[1] }).map(pier => askedStyles[pier.run]));
+            const concrete = new Map();
+            for (let k = 0; k < segStyle.length; k++) {
+                const style = segStyle[k];
+                if (!style || style.name !== 'stone' || !stood.has(style)) continue;
+                if (!concrete.has(style)) concrete.set(style, StructureStyles.onPiers(style));
+                segStyle[k] = concrete.get(style);
+            }
         }
         const runStyles = [];
         // The style of the tube segment k is in (StructureStyles.tube): by the place of its tube's first row, a box
@@ -3067,7 +3103,7 @@ class RoadMesh {
             }
             if (!(decked[k] && decked[k + 1])) { run = null; continue; }
             // Faces from the edges down, sharing each row's edge points with the segments either side: one swept deck
-            StructureBuild.deck(out, a.l, b.l, a.r, b.r, segStyle[k], D, colors.deck);
+            StructureBuild.deck(out, a.l, b.l, a.r, b.r, segStyle[k], D, StructureStyles.deckColor(segStyle[k]));
             // An abutment under a deck's end row that is not raised (the row the deck reaches onto: `decked`): its
             // sides from the road down to the land, over the deck's first or last segment. With the
             // deck's sides alone, the road's edge stood 1.6 m open over the land in a mouth, leg 8's j175

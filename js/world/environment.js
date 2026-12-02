@@ -778,6 +778,25 @@ class WorldEnvironment {
         while ((yield* this.goreRowsSteps(from, to)) > 0);
     }
 
+    // The run of the ride's bridge rows (not a viaduct's) that row k is in: {s0, s1} its first and last rows' metres,
+    // one object for the whole run
+    bridgeRunAt(k) {
+        const points = this.route.points;
+        if (!this.bridgeRuns) {
+            const runs = new Array(points.length).fill(null);
+            for (let i = 0; i < points.length;) {
+                if (!(points[i].bits & 2) || points[i].viaduct) { i++; continue; }
+                let j = i;
+                while (j + 1 < points.length && (points[j + 1].bits & 2) && !points[j + 1].viaduct) j++;
+                const run = Object.freeze({ s0: points[i].s, s1: points[j].s });
+                for (let q = i; q <= j; q++) runs[q] = run;
+                i = j + 1;
+            }
+            this.bridgeRuns = runs;
+        }
+        return this.bridgeRuns[k] || null;
+    }
+
     rowsOf(from, to) {
         const styles = this.roadStyles();
         const foot = this.goreFoot || (this.goreFoot = this.edgeFoot());
@@ -787,6 +806,9 @@ class WorldEnvironment {
             const row = { x: p.x, y: p.y, z: p.z, heading: p.heading, width: p.width, bits: p.bits, s: p.s, i: from + i, ...styles[from + i] };
             // A viaduct's rows carry its layout, and are kept at every level of detail: its stone is laid on them
             if (p.viaduct) Object.assign(row, { viaduct: p.viaduct, keep: true });
+            // A bridge's rows carry its whole run (`bridgeRun`): its style is the same from every section and level of
+            // detail that draws a piece of it (RoadMesh.bridge)
+            else if (p.bits & 2) row.bridgeRun = this.bridgeRunAt(from + i);
             // A stopping place's hard standing on either side (WorldPlaces.apply)
             // (every row of it is kept at the lower level of detail, RoadMesh.decimate: there the works lay the ground
             // under the verge, and across a place 5 m deep a row every 16 m made triangles of 44 m2 of flat ground)

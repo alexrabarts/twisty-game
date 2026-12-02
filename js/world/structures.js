@@ -15,14 +15,16 @@
 // RoadMesh.addEdgeWorks and RoadMesh.structureMesh lay them into the mesh.
 class StructureStyles {
     // The surfaces. `face` 0 board-marked (boards boardM high, butt joints staggered), 1 smooth (formed in panels),
-    // 2 stone-faced (granite courses); `tone` multiplies the vertex colour; `age` scales the stains, streaks and lichen;
+    // 2 stone-faced (granite courses), 3 a pass road bridge's cast concrete (smooth, faint horizontal formwork lines,
+    // a form joint every FORM_JOINT_M, streaked from its tops; its soffit's form lines run along the span); `tone` multiplies the vertex colour; `age` scales the stains, streaks and lichen;
     // `beamM` the depth of a deck's edge beam (its drip line under it)
     static get LOOKS() {
         return {
             board: { face: 0, tone: [1.0, 0.985, 0.95], age: 0.8, beamM: 0.55 },
             smooth: { face: 1, tone: [1.05, 1.05, 1.03], age: 0.45, beamM: 0.35 },
             stone: { face: 2, tone: [1.0, 0.98, 0.95], age: 0.65, beamM: 0.55 },
-            cast: { face: 1, tone: [0.97, 0.97, 0.96], age: 0.7, beamM: 0.45 }
+            cast: { face: 1, tone: [0.97, 0.97, 0.96], age: 0.7, beamM: 0.45 },
+            formed: { face: 3, tone: [1.0, 1.0, 0.985], age: 0.8, beamM: 0.45 }
         };
     }
 
@@ -36,7 +38,8 @@ class StructureStyles {
             slab: { look: 'board', deck: 'beam', pier: 'square', parapet: 'concrete' },
             girder: { look: 'smooth', deck: 'girder', pier: 'round', parapet: 'concrete' },
             stone: { look: 'stone', deck: 'beam', pier: 'square', parapet: 'stone' },
-            steel: { look: 'cast', deck: 'beam', pier: 'tapered', parapet: 'railing' }
+            steel: { look: 'cast', deck: 'beam', pier: 'tapered', parapet: 'railing' },
+            beam: { look: 'formed', deck: 'beam', pier: 'square', parapet: 'concrete' }
         };
     }
 
@@ -98,17 +101,39 @@ class StructureStyles {
     }
 
     // The style of an overpass whose deck starts at (x, z): `length` its run's metres, `height` the most its deck
-    // stands over the land, `ride` whether it is the ride's own bridge. Long high decks are girders on round columns;
-    // short low ones slabs or stone-faced; a side road may have a steel rail. The ride's own bridge keeps a solid
-    // parapet (its physics wall stands there)
-    static overpass({ x = 0, z = 0, length = 0, height = 0, ride = false } = {}) {
+    // stands over the land, `ride` whether it is the ride's own bridge, `piers` whether any pier stands under it.
+    // Long high decks are girders on round columns; short low ones slabs or stone-faced; a side road may have a steel
+    // rail. The ride's own bridge keeps a solid parapet (its physics wall stands there). A deck on piers is a beam
+    // bridge, and a pass road builds those in concrete, never stone-faced (the owner, 2026-12-02: "this style of
+    // bridge on stilts should always be in concrete texture, not stone"): the hash's stone becomes the cast concrete
+    // beam (`beam`, look `formed`), the same section and piers. Only a short deck (under SHORT_SPAN_M) with no pier under it, abutment to
+    // abutment, keeps the stone the hash gives it; the arched viaducts are stone (RoadMesh.viaduct)
+    static overpass({ x = 0, z = 0, length = 0, height = 0, ride = false, piers = true } = {}) {
         const h = StructureStyles.hash(x, z, ride ? 1 : 0);
         let name;
         if (length > 60 || height > 14) name = h < 0.75 ? 'girder' : 'slab';
         else if (height < 6 && length < 40) name = h < 0.4 ? 'stone' : h < 0.7 ? 'slab' : 'steel';
         else name = h < 0.45 ? 'slab' : h < 0.7 ? 'girder' : h < 0.85 ? 'stone' : 'steel';
         if (ride && name === 'steel') name = 'slab';
-        return { name, ...StructureStyles.OVERPASS[name] };
+        const style = { name, ...StructureStyles.OVERPASS[name] };
+        return piers ? StructureStyles.onPiers(style) : style;
+    }
+
+    // A deck's run this long or longer is a beam on piers whatever is drawn under it now (its land not here yet, or a
+    // far section's): a shorter one is a beam on piers only where a pier stands under it. On the ten legs every ride
+    // bridge of 15 m or more has a pier at full detail but two low ones, and none of 10 m or less has one
+    static get SHORT_SPAN_M() { return 15; }
+
+    // `style` as it stands on piers: a stone-faced deck becomes the cast concrete beam (StructureStyles.overpass), the
+    // same section and piers. `beam` is never picked by the hash: it is the stone-faced deck's on piers
+    static onPiers(style) {
+        return style.name === 'stone' ? { name: 'beam', ...StructureStyles.OVERPASS.beam } : style;
+    }
+
+    // The deck's colour of a style: a cast concrete beam's deck is the same concrete as its parapet and piers (a deck
+    // a shade darker than its piers read as a second material, the critics of the bridge round)
+    static deckColor(style) {
+        return style.look === 'formed' ? RoadMesh.COLORS.concrete : RoadMesh.COLORS.deck;
     }
 
     // The style of a tube run that starts at (x, z): a gallery keeps the box (its valley side opens between pillars);
@@ -178,6 +203,10 @@ class StructureShade {
     // A railing's steel on its panel (StructureBuild.parapet), in metres up from the upstand: the top rail's and the
     // mid rail's middles, and a post every postM
     static get RAIL() { return { top: 0.46, mid: 0.24, postM: 2 }; }
+    // The cap a concrete parapet is drawn with (COLOR_GLSL), in metres down from its top
+    static get PARAPET_CAP_M() { return 0.14; }
+    // Metres between the form joints of a cast concrete face (look `formed`)
+    static get FORM_JOINT_M() { return 5; }
     // A wall's rail (RoadMesh edgeWorks, LandShade's railPanel), in metres up from the wall's coping: a top rail, a mid
     // rail and a low rail, and a post every postM
     static get RAIL_WALL() { return { top: 0.76, mid: 0.45, low: 0.15, postM: 2 }; }
@@ -247,6 +276,15 @@ vec4 structBoard(vec2 p) {
     float grain = landNoise(vec2(p.x * 1.7 + col * 13.0, p.y * 38.0));
     return vec4(landHash(vec2(b, col)), grain, joint, landHash(vec2(col, b + 7.0)) - 0.5);
 }
+// A pass road bridge's cast concrete at (u along, y up): formwork panels 0.6 m high, faint, with no butt joints of
+// their own; a form joint every FORM_JOINT_M along; returns (board tone, metres to a board line, metres to a form
+// joint, broad tone)
+vec4 structFormed(vec2 p) {
+    float b = floor(p.y / 0.6), fy = fract(p.y / 0.6);
+    float J = ${f(StructureShade.FORM_JOINT_M)};
+    float fx = fract(p.x / J);
+    return vec4(landHash(vec2(b, floor(p.x / J))), min(fy, 1.0 - fy) * 0.6, min(fx, 1.0 - fx) * J, landNoise(p * vec2(0.3, 0.9)));
+}
 // Panel-formed concrete: panels 2.4 by 1.2 m, a faint joint, a tie hole near each corner, bug holes
 vec4 structPanel(vec2 p) {
     vec2 q = p / vec2(2.4, 1.2);
@@ -283,6 +321,10 @@ float structRelief(float face, float kind, bool level, vec2 p) {
     if (level) {
         vec4 pn = structPanel(p * vec2(1.0, 2.0));
         return -0.004 * (1.0 - smoothstep(0.004, 0.012, pn.y)) + 0.002 * landNoise(p * 6.0);
+    }
+    if (face > 2.5) {
+        vec4 fm = structFormed(p);
+        return -0.003 * (1.0 - smoothstep(0.003, 0.012, fm.y)) - 0.004 * (1.0 - smoothstep(0.004, 0.015, fm.z)) + 0.001 * landNoise(p * 9.0);
     }
     if (face > 1.5 || kind == ${f(K.ring)}) {
         vec4 st = structStone(p);
@@ -334,6 +376,18 @@ float structRelief(float face, float kind, bool level, vec2 p) {
             float block = fract(sLocal / 0.42);
             float joint = min(block, 1.0 - block) * 0.42;
             c *= (0.82 + 0.3 * landHash(vec2(floor(sLocal / 0.42), 31.0))) * mix(0.62, 1.0, smoothstep(0.006, 0.03, joint) * fine + 1.0 - fine);
+        } else if (face > 2.5 && (down || up || sKind == ${f(K.soffit)})) {
+            // Cast concrete's underside and tops: smooth, its broad tone only (a soffit's form lines run along the span,
+            // below)
+            c *= 0.94 + 0.12 * landNoise(p * 0.3);
+        } else if (face > 2.5) {
+            // Cast concrete: smooth, each board's tone a little its own, the lines faint and gone before they alias
+            vec4 fm = structFormed(p);
+            float lineW = max(0.004, fwidth(p.y) * 1.5), jointW = max(0.006, fwidth(p.x) * 1.5);
+            float lines = (1.0 - smoothstep(lineW, lineW * 3.0, fm.y)) * (1.0 - smoothstep(0.02, 0.08, fwidth(p.y)));
+            float joints = (1.0 - smoothstep(jointW, jointW * 3.0, fm.z)) * (1.0 - smoothstep(0.1, 0.4, fwidth(p.x)));
+            c *= 0.97 + 0.06 * fm.w;
+            c *= 1.0 - 0.045 * lines - 0.15 * joints;
         } else if (face > 1.5 && !down && !up && sKind != ${f(K.soffit)}) {
             vec4 st = structStone(p);
             float tone = (0.66 + 0.5 * st.x + 0.3 * (st.w - 0.5)) * (0.85 + 0.3 * structFbm(p * 0.4));
@@ -362,12 +416,19 @@ float structRelief(float face, float kind, bool level, vec2 p) {
         }
         // Broad weathering over metres, and the stains of water: streaks down an upright face, darkest under its top
         float broad = structFbm((down || up ? P.xz : vec2(u, P.y)) * 0.22 + 3.0);
-        c *= 0.84 + 0.3 * broad;
+        c *= face > 2.5 ? 0.93 + 0.12 * broad : 0.84 + 0.3 * broad;
         if (!down && !up) {
             float streak = smoothstep(0.55, 0.85, landNoise(vec2(u * 2.6, P.y * 0.1 + landNoise(vec2(u * 0.4, 1.0)) * 2.0)));
             float fromTop = 1.0;
             if (sKind == ${f(K.fascia)} || sKind == ${f(K.pier)} || sKind == ${f(K.parapet)} || sKind == ${f(K.cap)}) fromTop = 1.0 - 0.6 * smoothstep(0.5, 4.0, sLocal);
-            c *= 1.0 - 0.3 * age * streak * fromTop;
+            c *= 1.0 - (face > 2.5 ? 0.15 : 0.3) * age * streak * fromTop;
+            // (cast concrete: the water off the deck's edge and the parapet's cap runs down in long dark streaks, set
+            // by a broad noise so they come in groups, under each drip)
+            if (face > 2.5 && (sKind == ${f(K.fascia)} || sKind == ${f(K.parapet)} || sKind == ${f(K.pier)})) {
+                float run = smoothstep(0.62, 0.85, landNoise(vec2(u * 3.7 + 2.0 * landNoise(vec2(u * 0.5, 2.0)), 4.0))) * smoothstep(0.35, 0.7, landNoise(vec2(u * 0.21, 9.0)));
+                float drip = sKind == ${f(K.pier)} ? 1.0 - smoothstep(0.3, 3.0, sLocal) : 1.0 - smoothstep(0.1, 1.6, sLocal);
+                c *= 1.0 - 0.35 * run * drip;
+            }
             // lichen and soot: yellow-grey and green-black blotches, more on an old face
             float lichen = smoothstep(0.62, 0.82, structFbm(vec2(u, P.y) * 0.9 + 11.0)) * age;
             c = mix(c, c * vec3(1.08, 1.06, 0.82), lichen * 0.6);
@@ -384,6 +445,13 @@ float structRelief(float face, float kind, bool level, vec2 p) {
             float rust = step(0.55, landHash(vec2(drain, 41.0))) * (1.0 - smoothstep(0.05, 0.35 + 0.2 * landNoise(vec2(P.y * 2.0, drain)), at)) * smoothstep(0.1, 0.4, sLocal);
             c = mix(c, c * vec3(1.05, 0.72, 0.5), rust * 0.7 * age);
         }
+        // A concrete parapet's cap: its top PARAPET_CAP_M poured on its own, a shade lighter, the shadow of its drip
+        // under it (a stone parapet's top is its coping course)
+        if (sKind == ${f(K.parapet)} && face < 1.5 && !down && !up) {
+            float capM = ${f(StructureShade.PARAPET_CAP_M)};
+            c *= sLocal < capM ? 1.03 : 1.0;
+            c *= 1.0 - 0.32 * (1.0 - smoothstep(0.006, 0.03, abs(sLocal - capM - 0.012))) * mid;
+        }
         // A soffit: damp and dark, efflorescence along some panel joints, the drip line under the edge beam, the
         // wettest strip along the edges
         if (sKind == ${f(K.soffit)} || down) {
@@ -391,10 +459,20 @@ float structRelief(float face, float kind, bool level, vec2 p) {
             // seen from 20 to 60 m away, where the near detail has faded)
             vec4 form = structPanel(P.xz * vec2(1.0, 2.0));
             float formNear = 1.0 - smoothstep(30.0, 120.0, dist);
+            if (face > 2.5 && sKind == ${f(K.soffit)}) {
+                // (cast concrete: the form's joints run along the span, every 0.6 m in from the edge, faint; and the
+                // underside a damp mid-grey, not near black: the sky's light under it as on the other concrete)
+                float along = abs(fract(sLocal / 0.6 + 0.5) - 0.5) * 0.6;
+                float w = max(0.006, fwidth(sLocal) * 1.5);
+                c *= 1.05 * (1.0 - 0.18 * (1.0 - smoothstep(w, w * 3.0, along)) * (1.0 - smoothstep(0.05, 0.2, fwidth(sLocal))));
+                form = vec4(0.5, 1.0, 1.0, 0.0);
+            }
             c *= 1.1 * (1.0 + 0.12 * form.w * formNear) * mix(1.0, mix(0.62, 1.0, smoothstep(0.006, 0.02, form.y)), formNear);
             float damp = smoothstep(0.45, 0.8, structFbm(P.xz * 0.35 + 5.0));
+            // (cast concrete: damp in a band along each edge, where the water off the deck runs under it, not in blots)
+            if (face > 2.5 && sKind == ${f(K.soffit)}) damp = (1.0 - smoothstep(0.2, 1.8, sLocal)) * (0.6 + 0.4 * landNoise(vec2(dot(P.xz, vec2(0.7, 0.7)) * 0.8, 3.0)));
             c *= 1.0 - 0.3 * damp * age;
-            vec4 pn = structPanel(P.xz);
+            vec4 pn = face > 2.5 ? vec4(0.0, abs(fract(sLocal / 0.6 + 0.5) - 0.5) * 0.6, 1.0, 0.0) : structPanel(P.xz);
             float lime = step(0.6, landHash(floor(P.xz / vec2(2.4, 1.2)) + 9.0)) * (1.0 - smoothstep(0.01, 0.12 + 0.1 * landNoise(P.xz * 3.0), pn.y));
             c = mix(c, vec3(0.78, 0.77, 0.73), lime * 0.5 * age * mid);
             if (sKind == ${f(K.soffit)}) {
@@ -403,7 +481,7 @@ float structRelief(float face, float kind, bool level, vec2 p) {
             }
         }
         // A top: grit and lichen where water stands
-        if (up) c *= 0.9 + 0.15 * landNoise(P.xz * 3.0) - 0.12 * smoothstep(0.55, 0.8, structFbm(P.xz * 0.6)) * age;
+        if (up) c *= (face > 2.5 ? 0.86 : 1.0) * (0.9 + 0.15 * landNoise(P.xz * 3.0) - 0.12 * smoothstep(0.55, 0.8, structFbm(P.xz * 0.6)) * age);
         // A portal's, headwall's or wing's foot: the road's spray, dark a metre up
         if (sKind == ${f(K.portal)} || sKind == ${f(K.headwall)} || sKind == ${f(K.wing)}) c = mix(c, c * 0.55, (1.0 - smoothstep(0.2, 1.4 + 0.4 * landNoise(vec2(u, 2.0)), sLocal)) * 0.7);
         // A pier's top under its bearings: the water off the deck
