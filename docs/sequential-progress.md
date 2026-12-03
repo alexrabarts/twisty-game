@@ -2221,3 +2221,8 @@ Car park follow-up: `tests/helpers/world-meets.js` now reads each stop-area mesh
 
 - Finding the held view stalled the frame at the line for 0.5 to 1 s on the Mac mini. `StopScene.prepare` now runs the search from 2 000 m before the line, 2 ms a frame (`Game.prepareEndShot`); one not done by the line goes on in the fly-in's frames, and a restart rides to the same view. The search frames the stop's whole row of bays, so it does not depend on who keeps up.
 - Checked: `world-stop-scene` (34), `world-end-shot`, `world-leg-start`, `world-scene-physics` and `rider-progression` pass. One test number moved: a rider turning into its bay now rides out of the wider view and in again, so the ride's fast clock runs on two entry frames, not one (`world-stop-scene`). Not timed on the Mac mini this round.
+
+## Far houses take their colours from a textured far level (2026-12-03)
+
+- A far house was one colour for each face from its vertices, so a far wall lost its windows and its plaster against the near model. Each face of a far level is now a chart of one far atlas (`Scenery.farAtlas`, 30 to 70 triangles for a house), the parts in vertex colours on the atlas's white texel. A phone's levels draw the atlas at half its side (`farAtlas` in `Quality.LEVELS`).
+- Checked: `far-atlas`, `far-match`, `quality`, `scenery-still`, `scenery-levels`, `world-meshes`, `world-build-steps`, `world-town-ground`, `village-files`, `house-footing`, `house-doors`, `world-footing` and `world-importer` pass. The far-match table shrank: `house_chalet` at 100 m and 300 m now meet the luminance target. `vehicle:camper@80` fails far-match on the branch tip too (luminance 35 % off): not this job's.

@@ -8,12 +8,12 @@ import { worldPairs, carPairs, bikePairs } from '../helpers/far-pairs.js';
 
 // The targets: the outline's IoU at least, the luminance within, the worst single view's luminance within
 const TARGET = { iou: 0.9, lum: 0.05, view: 0.15 };
+// A house's far level's edge energy over its model's, the least (tests/helpers/far-match.js detailOf)
+const HOUSE_DETAIL = 0.7;
 // The pairs that miss a target today, each at what it measures now: the numbers may only get better and the table
 // only shrink. The trees' near and mid levels have sky between their branches that the next level has not; the
 // coach's far file has no mirrors, its roof unit nor its windscreen's depth; a bike's lod1 drops its dark small parts
 const KNOWN = {
-    'house:house_chalet@100': { lum: 0.075 },
-    'house:house_chalet@300': { lum: 0.075 },
     'tree:conifer_larch near>mid@140': { iou: 0.5, lum: 0.23, view: 0.33 },
     'tree:conifer_fir near>mid@140': { iou: 0.56, lum: 0.32, view: 0.41 },
     'tree:conifer_pine mid>far@420': { iou: 0.6, lum: 0.17, view: 0.26 },
@@ -50,7 +50,7 @@ beforeAll(async () => {
     const pairs = [...(await worldPairs()).pairs, ...(await carPairs()).pairs, ...(await bikePairs()).pairs];
     for (const p of pairs) {
         const r = compare(p.near, p.far, p.distance);
-        rows.push({ key: `${p.group}:${p.name}@${p.distance}`, group: p.group, iou: r.iou, lum: Math.abs(r.meanLum), view: Math.abs(r.lum), farTriangles: p.farTriangles });
+        rows.push({ key: `${p.group}:${p.name}@${p.distance}`, group: p.group, iou: r.iou, lum: Math.abs(r.meanLum), view: Math.abs(r.lum), detail: r.detail, farTriangles: p.farTriangles });
     }
 }, 120000);
 
@@ -86,6 +86,13 @@ describe('a far level looks like its model at the switch distance', () => {
             }
         }
         expect(stale).toEqual([]);
+    });
+
+    // (the far houses' faces are charts of the far atlas, Scenery.farAtlas: a face of one colour with a pane for each
+    // window drew 0.17 to 0.55 of the model's edge energy, which showed where a house swapped at 100 m)
+    test('a house\'s far level keeps the texture of its model: its edge energy at least HOUSE_DETAIL of the model\'s', () => {
+        const low = rows.filter(r => r.group === 'house' && r.detail < HOUSE_DETAIL).map(r => `${r.key}: detail ${r.detail.toFixed(2)}`);
+        expect(low).toEqual([]);
     });
 
     test('a house\'s far level stays within its budget: 160 triangles where the model has about 4 000', () => {

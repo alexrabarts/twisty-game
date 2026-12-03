@@ -17,12 +17,16 @@ const decode = v => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.
 // triangle), normals (3) and albedo (3, linear), the albedo the vertex colours as the GPU reads them times the
 // material's colour (a surface material's lift is its map's mean, 0.8, given back: 1)
 export function triangles(THREE, parts, matrix = null) {
-    const pos = [], nor = [], alb = [], turn = [];
+    const pos = [], nor = [], alb = [], turn = [], uv = [], map = [], maps = [];
     const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), vn = new THREE.Vector3();
     for (const part of parts) {
         const g = part.geometry, m = part.material || {};
         if (m.visible === false) continue;
-        const P = g.attributes.position, C = g.attributes.color, N = g.attributes.normal, I = g.index;
+        const P = g.attributes.position, C = g.attributes.color, N = g.attributes.normal, I = g.index, U = g.attributes.uv;
+        // (a map whose texels the game made, a DataTexture: Scenery.farAtlas; a file's image is not read here)
+        const texels = m.map && m.map.image && m.map.image.data && U ? m.map : null;
+        let mapAt = -1;
+        if (texels) { mapAt = maps.indexOf(texels); if (mapAt < 0) { maps.push(texels); mapAt = maps.length - 1; } }
         const float = C && C.array instanceof Float32Array && !g.userData.linearColors;
         const tint = m.color ? [m.color.r, m.color.g, m.color.b] : [1, 1, 1];
         const lift = m.userData && m.userData.surface && m.color ? 1 / m.color.r : 1;
@@ -45,6 +49,8 @@ export function triangles(THREE, parts, matrix = null) {
             }
             pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
             nor.push(n.x, n.y, n.z);
+            map.push(mapAt);
+            for (const i of k) uv.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0);
             turn.push(facing ? 1 : 0);
             for (let ch = 0; ch < 3; ch++) {
                 let v = 1;
@@ -57,7 +63,29 @@ export function triangles(THREE, parts, matrix = null) {
             }
         }
     }
-    return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), alb: Float32Array.from(alb), turn: Uint8Array.from(turn) };
+    return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), alb: Float32Array.from(alb), turn: Uint8Array.from(turn), uv: Float32Array.from(uv), map: Int16Array.from(map), maps: maps.map(texels) };
+}
+
+// A map's texels as the GPU reads them: linear, from its bytes (sRGB bytes decoded where the texture says so)
+const SRGB = Array.from({ length: 256 }, (unused, i) => decode(i / 255));
+function texels(texture) {
+    const { data, width, height } = texture.image;
+    const srgb = texture.encoding === 3001 || texture.colorSpace === 'srgb';
+    const out = new Float32Array(width * height * 3);
+    for (let i = 0; i < width * height; i++) for (let ch = 0; ch < 3; ch++) out[i * 3 + ch] = srgb ? SRGB[data[i * 4 + ch]] : data[i * 4 + ch] / 255;
+    return { width, height, rgb: out, flipY: !!texture.flipY };
+}
+
+// A map's colour at (u, v), bilinear, clamped to its edge
+export function sample(map, u, v, out) {
+    const { width, height, rgb } = map;
+    const x = Math.min(Math.max(u * width - 0.5, 0), width - 1), y = Math.min(Math.max((map.flipY ? 1 - v : v) * height - 0.5, 0), height - 1);
+    const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(x0 + 1, width - 1), y1 = Math.min(y0 + 1, height - 1), fx = x - x0, fy = y - y0;
+    for (let ch = 0; ch < 3; ch++) {
+        const a = rgb[(y0 * width + x0) * 3 + ch], b = rgb[(y0 * width + x1) * 3 + ch], c = rgb[(y1 * width + x0) * 3 + ch], d = rgb[(y1 * width + x1) * 3 + ch];
+        out[ch] = (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+    }
+    return out;
 }
 
 // The box round some triangle sets
@@ -82,10 +110,11 @@ export function camera(centre, distance, az, el) {
 }
 
 // Draws triangle sets from `cam` into a grid of samples over the window `win` (in view-plane units at depth 1):
-// for each sample the set's triangle seen (or -1)
+// for each sample the set's triangle seen (or -1), and where on it (two perspective-correct barycentrics a sample)
 function raster(set, cam, win) {
     const { cols, rows, x0, y0, step } = win;
     const depth = new Float32Array(cols * rows).fill(Infinity), id = new Int32Array(cols * rows).fill(-1);
+    const bary = new Float32Array(cols * rows * 2);
     const P = set.pos, count = P.length / 9;
     const sx = new Float64Array(3), sy = new Float64Array(3), sz = new Float64Array(3);
     for (let t = 0; t < count; t++) {
@@ -113,15 +142,27 @@ function raster(set, cam, win) {
                 if (w0 < 0 || w1 < 0 || w2 < 0) continue;
                 const z = 1 / (w0 / sz[0] + w1 / sz[1] + w2 / sz[2]);
                 const at = y * cols + x;
-                if (z < depth[at]) { depth[at] = z; id[at] = t; }
+                if (z < depth[at]) { depth[at] = z; id[at] = t; bary[at * 2] = w0 / sz[0] * z; bary[at * 2 + 1] = w1 / sz[1] * z; }
             }
         }
     }
-    return id;
+    return { id, bary };
 }
 
-// The colour of each triangle of a set under the light, the sun from `sun` (a unit vector toward it)
-function shades(set, sun, eye) {
+// The albedo a sample of a set reads: its triangle's, times its map's texel where it has one
+function albedoAt(set, t, bary, at, out) {
+    out[0] = set.alb[t * 3]; out[1] = set.alb[t * 3 + 1]; out[2] = set.alb[t * 3 + 2];
+    const m = set.map ? set.map[t] : -1;
+    if (m < 0) return out;
+    const b0 = bary[at * 2], b1 = bary[at * 2 + 1], b2 = 1 - b0 - b1, uv = set.uv;
+    const u = b0 * uv[t * 6] + b1 * uv[t * 6 + 2] + b2 * uv[t * 6 + 4], v = b0 * uv[t * 6 + 1] + b1 * uv[t * 6 + 3] + b2 * uv[t * 6 + 5];
+    const texel = sample(set.maps[m], u, v, [0, 0, 0]);
+    out[0] *= texel[0]; out[1] *= texel[1]; out[2] *= texel[2];
+    return out;
+}
+
+// The light on each triangle of a set (times its albedo where `albedo`), the sun from `sun` (a unit vector toward it)
+function shades(set, sun, eye, albedo = true) {
     const n = set.nor.length / 3, out = new Float32Array(n * 3);
     const L = LIGHT;
     for (let t = 0; t < n; t++) {
@@ -129,12 +170,25 @@ function shades(set, sun, eye) {
         if (set.turn && set.turn[t] && (eye[0] - set.pos[t * 9]) * nx + (eye[1] - set.pos[t * 9 + 1]) * ny + (eye[2] - set.pos[t * 9 + 2]) * nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
         const lambert = Math.max(0, nx * sun[0] + ny * sun[1] + nz * sun[2]);
         const up = (ny + 1) / 2;
-        for (let ch = 0; ch < 3; ch++) out[t * 3 + ch] = set.alb[t * 3 + ch] * (L.sun * lambert + L.sky[ch] * up + L.ground[ch] * (1 - up));
+        for (let ch = 0; ch < 3; ch++) out[t * 3 + ch] = (albedo ? set.alb[t * 3 + ch] : 1) * (L.sun * lambert + L.sky[ch] * up + L.ground[ch] * (1 - up));
     }
     return out;
 }
 
 const luminance = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+
+// The texture detail of a picture: its edge energy, the mean step in luminance from each pixel of the inside to the
+// next one across and down, over the mean luminance there (shutters, frames, slats, a band of timber over plaster:
+// what a face of one colour has none of). The outline's own edge is outside the inside
+export function detailOf(L, inside, W) {
+    let step = 0, sum = 0;
+    for (let i = 0; i < L.length; i++) {
+        if (!inside[i]) continue;
+        step += Math.abs(L[i + 1] - L[i]) + Math.abs(L[i + W] - L[i]);
+        sum += L[i];
+    }
+    return sum ? step / sum : 0;
+}
 
 function hue(c) {
     const max = Math.max(...c), min = Math.min(...c), d = max - min;
@@ -163,7 +217,8 @@ export function view(near, far, distance, az, el, screen = SCREEN, pixels = fals
     x0 = Math.floor(x0 / px) * px - px; y0 = Math.floor(y0 / px) * px - px;
     const cols = Math.ceil((x1 - x0) / px + 2) * S, rows = Math.ceil((y1 - y0) / px + 2) * S;
     const win = { cols, rows, x0, y0, step };
-    const ids = [raster(near, cam, win), raster(far, cam, win)];
+    const drawn = [raster(near, cam, win), raster(far, cam, win)];
+    const ids = drawn.map(d => d.id);
     // Coverage a pixel
     const W = cols / S, H = rows / S;
     const cover = ids.map(id => {
@@ -174,28 +229,48 @@ export function view(near, far, distance, az, el, screen = SCREEN, pixels = fals
     let inter = 0, union = 0;
     for (let i = 0; i < W * H; i++) { inter += Math.min(cover[0][i], cover[1][i]); union += Math.max(cover[0][i], cover[1][i]); }
     const iou = union ? inter / union : 1;
+    // (the pixels both levels cover whole, with their four neighbours: the inside, where the detail is read)
+    const whole = i => cover[0][i] > 0.999 && cover[1][i] > 0.999;
+    const inside = new Uint8Array(W * H);
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x;
+        inside[i] = whole(i) && whole(i - 1) && whole(i + 1) && whole(i - W) && whole(i + W) ? 1 : 0;
+    }
     // The suns: toward the camera's side (front) and away from it (back), at the sun's height
     const se = LIGHT.sunElevation * Math.PI / 180;
     const toward = (azDeg) => { const r = azDeg * Math.PI / 180; return [Math.cos(se) * Math.sin(r), Math.sin(se), Math.cos(se) * Math.cos(r)]; };
     const tone = {}, images = {};
+    const alb = [0, 0, 0];
     for (const [name, sunAz] of [['front', az + 45], ['back', az + 180 + 30]]) {
         const sun = toward(sunAz);
+        const lum = [];
         const means = [near, far].map((set, k) => {
-            const sh = shades(set, sun, cam.eye), sum = [0, 0, 0];
-            if (pixels) {
-                const img = new Float32Array(W * H * 3);
-                ids[k].forEach((t, i) => { if (t < 0) return; const at = (Math.floor(Math.floor(i / cols) / S) * W + Math.floor((i % cols) / S)) * 3; for (let ch = 0; ch < 3; ch++) img[at + ch] += sh[t * 3 + ch] / (S * S); });
-                (images[name] = images[name] || [])[k] = img;
-            }
+            const light = shades(set, sun, cam.eye, false), sum = [0, 0, 0];
+            const img = new Float32Array(W * H * 3);
+            const { id, bary } = drawn[k];
             let n = 0;
-            for (const t of ids[k]) if (t >= 0) { sum[0] += sh[t * 3]; sum[1] += sh[t * 3 + 1]; sum[2] += sh[t * 3 + 2]; n++; }
+            for (let i = 0; i < id.length; i++) {
+                const t = id[i];
+                if (t < 0) continue;
+                albedoAt(set, t, bary, i, alb);
+                const at = (Math.floor(Math.floor(i / cols) / S) * W + Math.floor((i % cols) / S)) * 3;
+                for (let ch = 0; ch < 3; ch++) {
+                    const c = alb[ch] * light[t * 3 + ch];
+                    sum[ch] += c;
+                    img[at + ch] += c / (S * S);
+                }
+                n++;
+            }
+            lum.push(Float32Array.from({ length: W * H }, (unused, i) => luminance([img[i * 3], img[i * 3 + 1], img[i * 3 + 2]])));
+            if (pixels) (images[name] = images[name] || [])[k] = img;
             return n ? sum.map(v => v / n) : [0, 0, 0];
         });
         const ln = luminance(means[0]), lf = luminance(means[1]);
         const hn = hue(means[0]), hf = hue(means[1]);
         let dh = Math.abs(hn.hue - hf.hue);
         if (dh > 180) dh = 360 - dh;
-        tone[name] = { near: ln, far: lf, lum: ln ? (lf - ln) / ln : 0, hue: Math.min(hn.chroma, hf.chroma) > 0.05 ? dh : 0, rgb: means };
+        const detail = lum.map(L => detailOf(L, inside, W));
+        tone[name] = { near: ln, far: lf, lum: ln ? (lf - ln) / ln : 0, hue: Math.min(hn.chroma, hf.chroma) > 0.05 ? dh : 0, rgb: means, detail: { near: detail[0], far: detail[1] } };
     }
     return { iou, tone, ...(pixels ? { masks: cover, images, width: W, height: H } : {}) };
 }
@@ -216,6 +291,8 @@ export function compare(near, far, distance, screen = SCREEN) {
         lum: worstLum,
         meanLum: meanLum.reduce((w, v) => (Math.abs(v) > Math.abs(w) ? v : w), 0),
         hue: Math.max(...views.flatMap(v => [v.tone.front.hue, v.tone.back.hue])),
+        // (the far level's edge energy over the near one's, over the views and both suns: 1 is as much detail)
+        detail: ['front', 'back'].reduce((sum, s) => sum + views.reduce((a, v) => a + v.tone[s].detail.far, 0) / views.reduce((a, v) => a + v.tone[s].detail.near, 0), 0) / 2,
         views
     };
 }

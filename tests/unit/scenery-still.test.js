@@ -190,11 +190,21 @@ describe('every house within reach is drawn, the far ones at their far level', (
         far.geometry.computeBoundingBox();
         const box = far.geometry.boundingBox;
         expect([box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z].map(v => Math.round(v * 10) / 10)).toEqual([8, 6, 10]);
-        const colours = new Set();
-        const c = far.geometry.attributes.color;
-        for (let i = 0; i < c.count; i++) colours.add([c.getX(i), c.getY(i), c.getZ(i)].map(v => v.toFixed(2)).join());
-        expect(colours.has('0.80,0.80,0.70')).toBe(true);
-        expect(colours.has('0.30,0.10,0.10')).toBe(true);
+        // (each face's colours are its chart's in the far atlas, sRGB bytes the GPU decodes, times its white vertices)
+        const atlas = far.material.map;
+        expect(atlas).toBe(Scenery.farAtlas().texture);
+        expect(atlas.encoding).toBe(THREE.sRGBEncoding);
+        const { data, width } = atlas.image;
+        const linear = b => { const v = b / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+        const uv = far.geometry.attributes.uv, c = far.geometry.attributes.color, colours = [];
+        for (let t = 0; t < uv.count / 3; t++) {
+            const u = (uv.getX(t * 3) + uv.getX(t * 3 + 1) + uv.getX(t * 3 + 2)) / 3, v = (uv.getY(t * 3) + uv.getY(t * 3 + 1) + uv.getY(t * 3 + 2)) / 3;
+            const at = (Math.floor(v * width) * width + Math.floor(u * width)) * 4;
+            colours.push([0, 1, 2].map(ch => linear(data[at + ch]) * [c.getX(t * 3), c.getY(t * 3), c.getZ(t * 3)][ch]));
+        }
+        const near = rgb => colours.some(x => x.every((v, k) => Math.abs(v - rgb[k]) < 0.01));
+        expect(near([0.8, 0.8, 0.7])).toBe(true);
+        expect(near([0.3, 0.1, 0.1])).toBe(true);
         expect(Scenery.houseLevels(home).far).toBe(Scenery.houseLevels(home).far);
     });
 

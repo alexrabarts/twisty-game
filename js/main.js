@@ -1018,6 +1018,8 @@ class Game {
         if (typeof TubeShade !== 'undefined') TubeShade.setDetail(level.shadowMap > 0);
         this.treeShare = level.treeShare;
         this.treeNear = level.treeNear;
+        // (the far houses' atlas at the level's side: a phone's levels draw it at half, Scenery.setFarAtlasSize)
+        if (typeof Scenery !== 'undefined') Scenery.setFarAtlasSize(level.farAtlas);
         // (and the window it draws: its caps, and the room measured against it at once, Game.budgetWindow)
         if (this.windowTriangles !== level.window) this.windowBudgetAt = 0;
         this.windowTriangles = level.window;

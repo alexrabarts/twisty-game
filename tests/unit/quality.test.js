@@ -83,6 +83,11 @@ describe('the levels', () => {
         for (const level of Quality.LEVELS) expect(level.instances).toBe(Math.ceil(1400 * level.window / 436000 / 100) * 100);
     });
 
+    test('the far houses\' atlas: half its side at the levels a phone starts at (Low, Medium) and under them', () => {
+        for (const id of ['lowest', 'low', 'medium']) expect(Quality.LEVELS[Quality.index(id)].farAtlas).toBe(512);
+        for (const id of ['high', 'full', 'rich', 'ultra']) expect(Quality.LEVELS[Quality.index(id)].farAtlas).toBe(1024);
+    });
+
     test('every start row names a level', () => {
         for (const row of Quality.START) expect(Quality.index(row.level)).toBeGreaterThanOrEqual(0);
     });

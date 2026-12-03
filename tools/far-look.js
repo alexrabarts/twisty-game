@@ -4,8 +4,9 @@
 // world, at their far level in the far houses' one mesh, Scenery.farHousesMesh, or whole as the window draws them)
 // and a tree line (each species at its near, mid and far level), with the window's own houses and trees put out, and
 // looks at each from the switch distances, from the sun's side and from the shade side. For each it saves the two
-// pictures (`<group>-<d>-<side>-near`, `-far`) and reports the IoU of the two masks (each drawn alone, white on black)
-// and the mean linear luminance of each in the frame (the game's post chain), and the far one's over the near one's.
+// pictures (`<group>-<d>-<side>-near`, `-far`) and reports the IoU of the two masks (each drawn alone, white on black),
+// the mean linear luminance of each in the frame (the game's post chain) and the far one's over the near one's, and
+// the texture detail of each (edge energy) and the far one's over the near one's.
 // The page's query: `farLookAt=<s>` the place on the ride (by default 300 m in), `farLookD=<d,d>` the house distances
 // (100 and 300 m), `farLookTreeD=<d,d>` the trees' (140 and 420 m: TREE_NEAR_M and TREE_MID_M)
 const env = game.environment, scenery = env.scenery, route = env.route;
@@ -47,24 +48,39 @@ const mask = subject => {
     hidden.forEach(c => { c.visible = true; });
     return read;
 };
-// IoU of two masks, and the mean luminance of each frame over its own mask
+// IoU of two masks, the mean luminance of each frame over its own mask, and the texture detail of each: its edge
+// energy (the mean step in linear luminance from a pixel to the next across and down, over the mean luminance) over
+// the pixels both masks cover with their four neighbours, so the outline's own edge is not counted
 const measure = (frames, masks) => {
     let inter = 0, union = 0;
     const sum = [0, 0], n = [0, 0];
     const { w, h } = masks[0];
+    const both = new Uint8Array(w * h);
+    const L = [new Float32Array(w * h), new Float32Array(w * h)];
     for (let i = 0; i < w * h; i++) {
         const a = masks[0].pixels[i * 4] > 127, b = masks[1].pixels[i * 4] > 127;
-        if (a && b) inter++;
+        if (a && b) { inter++; both[i] = 1; }
         if (a || b) union++;
         [a, b].forEach((m, k) => {
-            if (!m) return;
             const p = frames[k].pixels;
-            sum[k] += 0.2126 * linear(p[i * 4]) + 0.7152 * linear(p[i * 4 + 1]) + 0.0722 * linear(p[i * 4 + 2]);
+            L[k][i] = 0.2126 * linear(p[i * 4]) + 0.7152 * linear(p[i * 4 + 1]) + 0.0722 * linear(p[i * 4 + 2]);
+            if (!m) return;
+            sum[k] += L[k][i];
             n[k]++;
         });
     }
+    const detail = [0, 1].map(k => {
+        let step = 0, total = 0;
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+            const i = y * w + x;
+            if (!(both[i] && both[i - 1] && both[i + 1] && both[i - w] && both[i + w])) continue;
+            step += Math.abs(L[k][i + 1] - L[k][i]) + Math.abs(L[k][i + w] - L[k][i]);
+            total += L[k][i];
+        }
+        return total ? step / total : 0;
+    });
     const lum = sum.map((v, k) => (n[k] ? v / n[k] : 0));
-    return { iou: union ? +(inter / union).toFixed(3) : 1, near: +lum[0].toFixed(4), far: +lum[1].toFixed(4), lum: lum[0] ? +((lum[1] / lum[0] - 1)).toFixed(3) : null, pixels: n[0] };
+    return { iou: union ? +(inter / union).toFixed(3) : 1, near: +lum[0].toFixed(4), far: +lum[1].toFixed(4), lum: lum[0] ? +((lum[1] / lum[0] - 1)).toFixed(3) : null, detailNear: +detail[0].toFixed(3), detailFar: +detail[1].toFixed(3), detail: detail[0] ? +(detail[1] / detail[0]).toFixed(2) : null, pixels: n[0] };
 };
 
 // The window's own houses and trees put out, so only the subjects are read
@@ -153,5 +169,5 @@ for (const k of tones) {
 }
 run('trees', treeLine, [['near', 'mid'], ['mid', 'far']], treeD, 20, said.trees);
 for (const g of [scenery.houseGroup, scenery.forest]) if (g) g.visible = true;
-said.summary = [...said.houses.map(r => `village ${r.pair} ${r.d} ${r.side} iou ${r.iou} lum ${r.lum}`), ...said.trees.map(r => `trees ${r.pair} ${r.d} ${r.side} iou ${r.iou} lum ${r.lum}`)];
+said.summary = [...said.houses.map(r => `village ${r.pair} ${r.d} ${r.side} iou ${r.iou} lum ${r.lum} detail ${r.detail}`), ...said.trees.map(r => `trees ${r.pair} ${r.d} ${r.side} iou ${r.iou} lum ${r.lum}`)];
 return { pictures, ...said };

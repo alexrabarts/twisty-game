@@ -424,7 +424,13 @@ class Scenery {
             Scenery.surfaceMaps = surfaces;
             for (const home of [...homes, ...sheds]) home.parts = Scenery.dress(home.parts, surfaces);
             // (each model's far level made now, at the load: 20 to 60 ms each, a hitch in the ride when first asked for)
-            for (const home of [...homes, ...sheds]) Scenery.houseLevels(home);
+            Scenery.farPacking = true;
+            try {
+                for (const home of [...homes, ...sheds]) Scenery.houseLevels(home);
+            } finally {
+                Scenery.farPacking = false;
+            }
+            Scenery.packFarCharts();
             return { trees, houses: homes, sheds };
         } catch (error) {
             console.warn(`world scenery: modelled assets unavailable (${error.message}); using plain shapes`);
@@ -717,21 +723,28 @@ class Scenery {
     // of the mesh's vertices whose share is its `fadeCut` (userData.runs: house to {first, count}); `farHouses` lists
     // where each stands
     static farHousesMesh(list) {
-        const positions = [], colours = [], runs = new Map();
+        // (a phone's half atlas made again once, after the models' charts went in at the load)
+        Scenery.farAtlas();
+        Scenery.packFarCharts();
+        Scenery.setFarAtlasSize();
+        const positions = [], colours = [], places = [], runs = new Map();
         const v = new THREE.Vector3();
         for (const c of list) {
             const [part] = Scenery.houseLevels(c.home).far;
-            const pos = part.geometry.attributes.position, col = part.geometry.attributes.color;
+            const pos = part.geometry.attributes.position, col = part.geometry.attributes.color, uv = part.geometry.attributes.uv;
             runs.set(c, { first: positions.length / 3, count: pos.count });
             for (let i = 0; i < pos.count; i++) {
                 v.fromBufferAttribute(pos, i).applyMatrix4(c.matrix);
                 positions.push(v.x, v.y, v.z);
                 colours.push(col.getX(i), col.getY(i), col.getZ(i));
+                places.push(uv.getX(i), uv.getY(i));
             }
         }
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+        // (each house's place in the far atlas: Scenery.farAtlas)
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(places, 2));
         geometry.setAttribute('fadeCut', new THREE.BufferAttribute(new Float32Array(positions.length / 3), 1));
         // (the colours are linear, as the whole houses' are: decoded again as sRGB, Graphics.fixColorSpaces, the far
         // houses were drawn at 0.1 to 0.5 of their models' luminance, flat dark blocks among the whole houses)
@@ -753,10 +766,12 @@ class Scenery {
         return mesh;
     }
 
-    // The far houses' one material: their colours in the vertices, the haze, the fade by vertex (fadeCut)
+    // The far houses' one material: their charts in the far atlas (Scenery.farAtlas) times the colours in their
+    // vertices, lit as the whole houses are (LandShade.building), the haze, the fade by vertex (fadeCut). One material
+    // and one texture for every far house: the far houses' mesh is one draw
     static farHouseMaterial() {
         if (!Scenery.farHouseShade) {
-            const material = new THREE.MeshStandardMaterial({ name: 'house-far', vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
+            const material = new THREE.MeshStandardMaterial({ name: 'house-far', vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0, map: Scenery.farAtlas().texture });
             material.userData.fadeAttribute = true;
             Scenery.farHouseShade = Scenery.fadeable(typeof LandShade !== 'undefined' ? LandShade.building(LandShade.haze(material)) : material);
         }
@@ -960,14 +975,21 @@ class Scenery {
     }
 
     // A house model's far level, made from the model in code (Scenery.farHouse: its walls, its roof slab with the
-    // eaves and the verges, a block for each chimney, balcony or dormer, each face the colour the model shows there),
-    // in one part of 30 to 100 triangles where the model is about 4 000 in five. A house is drawn whole at
+    // eaves and the verges, a block for each chimney, balcony or dormer, each face its chart in the far atlas), in one
+    // part of 30 to 70 triangles where the model is about 4 000 in five. A house is drawn whole at
     // the near level only while the houses' share of the window has room for it (HOUSE_TRIANGLES, houseCap), which held
     // about 19 houses: in a village the next house in came in 40 to 80 m from the bike (world-pops, villages). Every house
     // within BUILDING_REACH_M is drawn, the far ones at this level, so none comes in near the bike for the room's sake.
     // Measured once for each model; a plain hut or wall is its own far level
     static houseLevels(home) {
-        if (!home.farLevel) home.farLevel = [home.plain ? Scenery.bakedPart(home.parts) : Scenery.farHouse(home.parts, Scenery.wallsOf(home))];
+        if (!home.farLevel) {
+            // (one far level for each list of parts: its charts take room in the one far atlas once)
+            const made = Scenery.farLevels || (Scenery.farLevels = new WeakMap());
+            if (!made.has(home.parts)) made.set(home.parts, [home.plain ? Scenery.bakedPart(home.parts) : Scenery.farHouse(home.parts, Scenery.wallsOf(home))]);
+            home.farLevel = made.get(home.parts);
+            // (one model's charts at once, unless the load packs every model's together: Scenery.loadModels)
+            if (!Scenery.farPacking) Scenery.packFarCharts();
+        }
         return { near: home.parts, far: home.farLevel };
     }
 
@@ -989,6 +1011,9 @@ class Scenery {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+        // (the far atlas's white texel: its colours are its vertices')
+        const white = Scenery.farAtlas().white;
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: positions.length / 3 * 2 }, (unused, i) => white[i % 2]), 2));
         geometry.userData.linearColors = true;
         geometry.computeVertexNormals();
         return { geometry, material: Scenery.farHouseMaterial() };
@@ -996,24 +1021,29 @@ class Scenery {
 
     // The far level's rules (Scenery.farHouse): the roof slab's depth under its top (m); how far a piece of the model
     // may stand off the walls and the roof before it is a block of its own (a chimney, a balcony, a dormer), the grid
-    // (m) such pieces are gathered on, the most blocks and the fewest cells of a block; and the colour's sampling: the
-    // grid on each face (m) and how far in front of and behind the face a piece of the model counts for its colour;
+    // (m) such pieces are gathered on, the most blocks and the fewest cells of a block; how far in front of and behind
+    // a face a piece of the model counts for its chart in the far atlas (Scenery.chartFace);
     // `tone`, the share of its albedo a far face is drawn at: the whole house's surface maps, its glass and the shadows
     // of its own eaves and balconies draw it darker in the sun than the mean of its colours, by about a fifth (in the
     // game's frame, tools/far-look.js: at 1 the far houses stood 22 to 27% lighter in the sun, at 0.85 4 to 9%, at 0.75
     // 5 to 9% darker; in the shade within 5% at each)
-    static get FAR_HOUSE() { return { slab: 0.3, margin: 0.3, cell: 0.5, blocks: 3, fewest: 3, bake: 0.25, front: 0.5, back: 1.2, bands: 2, split: 0.3, bandFrom: 2, tone: 0.8, pane: 0.3, proud: 0.06 }; }
+    static get FAR_HOUSE() { return { slab: 0.3, margin: 0.3, cell: 0.5, blocks: 3, fewest: 3, front: 0.5, back: 1.2, tone: 0.8 }; }
 
     // A house model's triangles: corners (9 a triangle), the normal (3, outward by the model's own normals), the area,
-    // and the albedo (3, linear: the vertex colours times the material's, a surface material's lift taken back)
+    // and the albedo (3, linear: the vertex colours times the material's, a surface material's lift taken back); and
+    // for the far level's atlas (Scenery.chartFace) each corner's albedo (`cv`, 9) and, on a face with surface maps,
+    // each corner's place on the map (`uv`, 6) and its atlas cell (`kind`; -1 for none)
     static houseFaces(parts) {
-        const out = { p: [], n: [], c: [], area: [] };
+        const out = { p: [], n: [], c: [], area: [], cv: [], uv: [], kind: [] };
         const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), m = new THREE.Vector3();
         for (const part of parts) {
             const g = part.geometry, pos = g.attributes.position, colour = g.attributes.color, normal = g.attributes.normal, index = g.index;
+            const surface = !!(part.material && part.material.userData.surface);
+            const uv = surface ? g.attributes.uv : null, kinds = surface ? g.attributes.surfaceKind : null;
             // (a face with surface maps is its colour times its map's mean, which its material's colour lifts back:
             // the far level takes the same, so the fade from one level to the other shows no step in tone)
-            const tint = part.material && part.material.color ? part.material.color.clone().multiplyScalar(part.material.userData.surface ? 1 / Scenery.SURFACE_LIFT : 1) : new THREE.Color(1, 1, 1);
+            const tint = part.material && part.material.color ? part.material.color.clone().multiplyScalar(surface ? 1 / Scenery.SURFACE_LIFT : 1) : new THREE.Color(1, 1, 1);
+            const rgb = [tint.r, tint.g, tint.b];
             const count = (index ? index.count : pos.count) / 3;
             for (let t = 0; t < count; t++) {
                 const k = [0, 1, 2].map(i => (index ? index.getX(t * 3 + i) : t * 3 + i));
@@ -1032,22 +1062,162 @@ class Scenery {
                 out.p.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
                 out.n.push(n.x, n.y, n.z);
                 out.area.push(area);
-                for (let ch = 0; ch < 3; ch++) {
-                    const v = colour ? k.reduce((sum, i) => sum + (ch === 0 ? colour.getX(i) : ch === 1 ? colour.getY(i) : colour.getZ(i)), 0) / 3 : 1;
-                    out.c.push(v * [tint.r, tint.g, tint.b][ch]);
+                const mean = [0, 0, 0];
+                for (const i of k) {
+                    for (let ch = 0; ch < 3; ch++) {
+                        const v = (colour ? (ch === 0 ? colour.getX(i) : ch === 1 ? colour.getY(i) : colour.getZ(i)) : 1) * rgb[ch];
+                        out.cv.push(v);
+                        mean[ch] += v / 3;
+                    }
+                    out.uv.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
                 }
+                out.c.push(...mean);
+                out.kind.push(uv && kinds ? Math.round(kinds.getX(k[0])) : -1);
             }
         }
         return out;
     }
 
-    // The mean albedo of what the model shows on a face of its far level: the model seen square on to the face (its
-    // normal `n`, a polygon `poly` of points [x, y, z]) on a grid, the nearest piece of it facing that way within
-    // FAR_HOUSE `front` before and `back` behind the face at each point, averaged over the points inside the polygon.
-    // `fallback` where nothing of the model is there
-    static bakeFace(faces, poly, n, fallback, back = Scenery.FAR_HOUSE.back) {
-        const R = Scenery.FAR_HOUSE;
-        // (u along the face, level where it can be, v across it)
+    // The far houses' one atlas (Scenery.farAtlas): its side in texels; a texel's size on a face (m: at the swap's 100
+    // m a pixel of a 1 080 px view at 70 degrees is 0.13 m, of the owner's 1 800 px view 0.08 m); the texels of the
+    // edge round each chart (each its chart's own edge again, so the mip levels and the filter read no other chart);
+    // the samples a texel takes across and down (sub x sub); the cavity's darkening at most and its reach (m: the
+    // model's own occlusion, baked in its vertex colours, is coarse, a vertex a corner; the cavity is what lies under
+    // the face's own relief: a window's reveal, the gaps of a balcony's slats, the shade of a frame); and the colour of
+    // the atlas where no chart is (linear)
+    static get FAR_ATLAS() { return { size: 1024, texel: 0.1, pad: 2, sub: 2, cavity: 0.55, reach: 0.45, fill: [0.4, 0.38, 0.35] }; }
+
+    // The far houses' atlas, made once: { size, data (sRGB bytes, RGBA), texture, shelf, white, charts }. Each house
+    // model's far level takes its charts in it as it is made (Scenery.farHouse); a hut or a wall block reads its white
+    // texel (Scenery.bakedPart) under its vertex colours. Its bytes are sRGB and the texture says so, as
+    // Graphics.fixColorSpaces would make any map: the far houses' colours were once decoded twice and drawn at 0.1 to
+    // 0.5 of their models' luminance (.agent/system/graphics.md, "A far level looks like its model")
+    static farAtlas() {
+        if (!Scenery.farAtlasState) {
+            const A = Scenery.FAR_ATLAS, size = A.size;
+            const data = new Uint8Array(size * size * 4);
+            const fill = A.fill.map(Scenery.srgbByte);
+            for (let i = 0; i < size * size; i++) { data[i * 4] = fill[0]; data[i * 4 + 1] = fill[1]; data[i * 4 + 2] = fill[2]; data[i * 4 + 3] = 255; }
+            const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+            texture.encoding = THREE.sRGBEncoding;
+            texture.flipY = false;
+            texture.generateMipmaps = true;
+            texture.minFilter = THREE.LinearMipmapLinearFilter;
+            texture.magFilter = THREE.LinearFilter;
+            texture.anisotropy = 4;
+            texture.needsUpdate = true;
+            const state = { size, data, texture, shelf: { x: 0, y: 0, h: 0 }, charts: 0, used: 0, full: false, level: size, stale: false };
+            Scenery.farAtlasState = state;
+            // (the white texel's 4 x 4 block, for the parts drawn in their vertex colours)
+            const white = Scenery.atlasPlace(4, 4);
+            for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) data.set([255, 255, 255, 255], ((white.y + y) * size + white.x + x) * 4);
+            state.white = [(white.x + 2) / size, (white.y + 2) / size];
+        }
+        return Scenery.farAtlasState;
+    }
+
+    // A linear colour channel as an sRGB byte
+    static srgbByte(v) {
+        v = Math.min(1, Math.max(0, v));
+        return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
+    }
+
+    // A rectangle of w x h texels in the atlas, on shelves top down: { x, y }, or null when it is full
+    static atlasPlace(w, h) {
+        const state = Scenery.farAtlasState, size = state.size, shelf = state.shelf;
+        if (w > size) return null;
+        if (shelf.x + w > size) { shelf.y += shelf.h; shelf.x = 0; shelf.h = 0; }
+        if (shelf.y + h > size) { state.full = true; return null; }
+        const at = { x: shelf.x, y: shelf.y };
+        shelf.x += w;
+        shelf.h = Math.max(shelf.h, h);
+        state.used += w * h;
+        return at;
+    }
+
+    // The far atlas at the side a graphics level draws it (Quality.LEVELS `farAtlas`; none: the side asked last, else
+    // the whole one): the whole one, or each 2 x 2 texels as one (averaged linear) for a phone's levels. The texture
+    // keeps its place in every material; only its texels change (a new side is a new texture on the GPU: three r150
+    // keeps a texture's first size)
+    static setFarAtlasSize(side = null) {
+        if (side) Scenery.farAtlasSide = side;
+        const state = Scenery.farAtlasState;
+        if (!state) return;
+        const level = Math.min(state.size, Math.max(64, Scenery.farAtlasSide || state.size));
+        state.level = level;
+        const image = state.texture.image;
+        if (image.width === level && !state.stale) return;
+        state.stale = false;
+        let data = state.data, n = state.size;
+        while (n > level) {
+            const m = n / 2, out = new Uint8Array(m * m * 4);
+            for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) {
+                for (let ch = 0; ch < 3; ch++) {
+                    let sum = 0;
+                    for (let k = 0; k < 4; k++) sum += Scenery.SRGB_LINEAR[data[(((2 * y + (k >> 1)) * n) + 2 * x + (k & 1)) * 4 + ch]];
+                    out[(y * m + x) * 4 + ch] = Scenery.srgbByte(sum / 4);
+                }
+                out[(y * m + x) * 4 + 3] = 255;
+            }
+            data = out;
+            n = m;
+        }
+        if (image.width !== n) state.texture.dispose();
+        state.texture.image = { data, width: n, height: n };
+        state.texture.needsUpdate = true;
+    }
+
+    // sRGB bytes as linear values
+    static get SRGB_LINEAR() {
+        if (!Scenery.srgbLinear) Scenery.srgbLinear = Float32Array.from({ length: 256 }, (unused, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+        return Scenery.srgbLinear;
+    }
+
+    // The houses' surface colour map's texels (linear RGB, its side), read once from its picture where a canvas can
+    // read it; null without one (node), when the far atlas takes the faces' own colours
+    static surfaceTexels() {
+        if (Scenery.surfaceRead !== undefined) return Scenery.surfaceRead;
+        Scenery.surfaceRead = null;
+        const maps = Scenery.surfaceMaps, image = maps && maps.colour && maps.colour.image;
+        if (!image || !image.width) return null;
+        try {
+            const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(image.width, image.height) : document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const context = canvas.getContext('2d');
+            context.drawImage(image, 0, 0);
+            const bytes = context.getImageData(0, 0, image.width, image.height).data;
+            const lin = Scenery.SRGB_LINEAR, rgb = new Float32Array(image.width * image.height * 3);
+            let sum = 0;
+            for (let i = 0; i < image.width * image.height; i++) for (let ch = 0; ch < 3; ch++) sum += (rgb[i * 3 + ch] = lin[bytes[i * 4 + ch]]);
+            // (a canvas that reads nothing back, a stand-in's, reads black: the faces keep their own colours)
+            if (sum > 0) Scenery.surfaceRead = { rgb, width: image.width, height: image.height };
+        } catch (error) {
+            console.warn(`world scenery: the surface map cannot be read for the far houses (${error.message})`);
+        }
+        return Scenery.surfaceRead;
+    }
+
+    // The surface map's colour at a face's place (`u`, `v` in periods) in its atlas cell (`kind`, Scenery.SURFACE `tile`),
+    // its texel nearest, as the near level's material reads it (Scenery.atlasMaterial), times SURFACE_LIFT
+    static surfaceAt(map, kind, u, v, out) {
+        const cell = Scenery.ATLAS_TILE + 2 * Scenery.ATLAS_PAD;
+        const fu = u - Math.floor(u), fv = v - Math.floor(v);
+        const x = Math.min(map.width - 1, Math.floor((kind % 2) * cell + Scenery.ATLAS_PAD + fu * Scenery.ATLAS_TILE));
+        const y = Math.min(map.height - 1, Math.floor(Math.floor(kind / 2) * cell + Scenery.ATLAS_PAD + fv * Scenery.ATLAS_TILE));
+        const at = (y * map.width + x) * 3;
+        for (let ch = 0; ch < 3; ch++) out[ch] = map.rgb[at + ch] * Scenery.SURFACE_LIFT;
+        return out;
+    }
+
+    // A face of a far level as a chart of the far atlas: the model seen square on to the face (its normal `n`, a convex
+    // polygon `poly` of points [x, y, z]) on a grid of FAR_ATLAS `texel` m, sub x sub samples a texel, each the nearest
+    // piece of the model facing that way within FAR_HOUSE `front` before and `back` behind the face, its colour from
+    // its corners' (their baked occlusion) and its surface map's where it has one, darkened by its cavity in the face's
+    // own relief. A texel with nothing of the model takes the face's mean. { w, h, rgb (linear, w x h), o, u, v, u0,
+    // v0, mean }
+    static chartFace(faces, poly, n, fallback, back = Scenery.FAR_HOUSE.back) {
+        const R = Scenery.FAR_HOUSE, A = Scenery.FAR_ATLAS;
         let u = Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [-n[2], 0, n[0]];
         const ul = Math.hypot(...u);
         u = u.map(x => x / ul);
@@ -1056,10 +1226,11 @@ class Scenery {
         const at = q => { const d = [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; return [d[0] * u[0] + d[1] * u[1] + d[2] * u[2], d[0] * v[0] + d[1] * v[1] + d[2] * v[2], d[0] * n[0] + d[1] * n[1] + d[2] * n[2]]; };
         const flat = poly.map(at);
         const u0 = Math.min(...flat.map(q => q[0])), u1 = Math.max(...flat.map(q => q[0])), v0 = Math.min(...flat.map(q => q[1])), v1 = Math.max(...flat.map(q => q[1]));
-        const step = Math.max(R.bake, (u1 - u0) / 96, (v1 - v0) / 96);
-        const cols = Math.max(1, Math.ceil((u1 - u0) / step)), rows = Math.max(1, Math.ceil((v1 - v0) / step));
+        const w = Math.max(1, Math.ceil((u1 - u0) / A.texel - 1e-6)), h = Math.max(1, Math.ceil((v1 - v0) / A.texel - 1e-6));
+        const S = A.sub, step = A.texel / S, cols = w * S, rows = h * S;
         const depth = new Float32Array(cols * rows).fill(-Infinity), colour = new Float32Array(cols * rows * 3);
-        const s = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+        const map = Scenery.surfaceTexels();
+        const s = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], texel = [0, 0, 0];
         for (let t = 0; t < faces.area.length; t++) {
             if (faces.n[t * 3] * n[0] + faces.n[t * 3 + 1] * n[1] + faces.n[t * 3 + 2] * n[2] < 0.2) continue;
             for (let k = 0; k < 3; k++) s[k] = at([faces.p[t * 9 + k * 3], faces.p[t * 9 + k * 3 + 1], faces.p[t * 9 + k * 3 + 2]]);
@@ -1069,6 +1240,7 @@ class Scenery {
             if (Math.abs(area) < 1e-9) continue;
             const ix0 = Math.max(0, Math.ceil(Math.min(...x))), ix1 = Math.min(cols - 1, Math.floor(Math.max(...x)));
             const iy0 = Math.max(0, Math.ceil(Math.min(...y))), iy1 = Math.min(rows - 1, Math.floor(Math.max(...y)));
+            const kind = map ? faces.kind[t] : -1;
             for (let iy = iy0; iy <= iy1; iy++) {
                 for (let ix = ix0; ix <= ix1; ix++) {
                     const w0 = ((x[1] - ix) * (y[2] - iy) - (x[2] - ix) * (y[1] - iy)) / area;
@@ -1079,104 +1251,81 @@ class Scenery {
                     const cell = iy * cols + ix;
                     if (d < -back || d > R.front || d <= depth[cell]) continue;
                     depth[cell] = d;
-                    for (let ch = 0; ch < 3; ch++) colour[cell * 3 + ch] = faces.c[t * 3 + ch];
+                    if (kind >= 0) Scenery.surfaceAt(map, kind, w0 * faces.uv[t * 6] + w1 * faces.uv[t * 6 + 2] + w2 * faces.uv[t * 6 + 4], w0 * faces.uv[t * 6 + 1] + w1 * faces.uv[t * 6 + 3] + w2 * faces.uv[t * 6 + 5], texel);
+                    for (let ch = 0; ch < 3; ch++) colour[cell * 3 + ch] = (w0 * faces.cv[t * 9 + ch] + w1 * faces.cv[t * 9 + 3 + ch] + w2 * faces.cv[t * 9 + 6 + ch]) * (kind >= 0 ? texel[ch] : 1);
                 }
             }
         }
-        // (the points of the grid inside the polygon: a convex one, wound either way)
-        const inside = (px, py) => {
-            let sign = 0;
-            for (let i = 0; i < flat.length; i++) {
-                const p = flat[i], q = flat[(i + 1) % flat.length];
-                const cross = (q[0] - p[0]) * (py - p[1]) - (q[1] - p[1]) * (px - p[0]);
-                if (Math.abs(cross) < 1e-9) continue;
-                if (sign === 0) sign = Math.sign(cross);
-                else if (Math.sign(cross) !== sign) return false;
-            }
-            return true;
-        };
-        const sum = [0, 0, 0], bands = [];
+        // Each texel the mean of its samples, its depth their mean (a texel with none: the face's plane)
+        const rgb = new Float32Array(w * h * 3), height = new Float32Array(w * h), hit = new Uint8Array(w * h);
+        const sum = [0, 0, 0];
         let hits = 0;
-        for (let iy = 0; iy < rows; iy++) {
-            const row = { v: v0 + (iy + 0.5) * step, sum: [0, 0, 0], hits: 0 };
-            for (let ix = 0; ix < cols; ix++) {
-                const cell = iy * cols + ix;
-                if (depth[cell] === -Infinity || !inside(u0 + (ix + 0.5) * step, row.v)) continue;
-                for (let ch = 0; ch < 3; ch++) row.sum[ch] += colour[cell * 3 + ch];
-                row.hits++;
+        for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
+            const i = ty * w + tx, c = [0, 0, 0];
+            let k = 0, dsum = 0;
+            for (let sy = 0; sy < S; sy++) for (let sx = 0; sx < S; sx++) {
+                const cell = (ty * S + sy) * cols + tx * S + sx;
+                if (depth[cell] === -Infinity) continue;
+                for (let ch = 0; ch < 3; ch++) c[ch] += colour[cell * 3 + ch];
+                dsum += depth[cell];
+                k++;
             }
-            for (let ch = 0; ch < 3; ch++) sum[ch] += row.sum[ch];
-            hits += row.hits;
-            bands.push(row);
+            if (!k) continue;
+            hit[i] = k;
+            height[i] = dsum / k;
+            for (let ch = 0; ch < 3; ch++) { rgb[i * 3 + ch] = c[ch] / k; sum[ch] += c[ch] / k; }
+            hits++;
         }
-        // (and the rows, for a face cut into bands of its own colour: Scenery.bandFace)
-        return { rgb: hits ? sum.map(x => x / hits) : fallback, rows: bands, o, u, v, step };
+        const mean = hits ? sum.map(x => x / hits) : fallback;
+        // (a texel some of whose samples saw nothing takes the mean for those)
+        for (let i = 0; i < w * h; i++) {
+            const k = hit[i];
+            if (k === S * S) continue;
+            for (let ch = 0; ch < 3; ch++) rgb[i * 3 + ch] = (rgb[i * 3 + ch] * k + mean[ch] * (S * S - k)) / (S * S);
+        }
+        // The cavity: how much of the sky over each texel its own relief hides, each of eight ways out to `reach`
+        // (the sine of the highest the relief stands over it that way), as horizon-based occlusion does
+        const reach = Math.max(1, Math.round(A.reach / A.texel));
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+        for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
+            const i = ty * w + tx;
+            if (!hit[i]) continue;
+            let occluded = 0;
+            for (const [dx, dy] of dirs) {
+                let most = 0;
+                const len = Math.hypot(dx, dy) * A.texel;
+                for (let r = 1; r <= reach; r++) {
+                    const x = tx + dx * r, y = ty + dy * r;
+                    if (x < 0 || y < 0 || x >= w || y >= h) break;
+                    const j = y * w + x;
+                    if (!hit[j]) continue;
+                    const rise = height[j] - height[i];
+                    if (rise > 0) most = Math.max(most, rise / Math.hypot(rise, r * len));
+                }
+                occluded += most / dirs.length;
+            }
+            const keep = 1 - A.cavity * occluded;
+            for (let ch = 0; ch < 3; ch++) rgb[i * 3 + ch] *= keep;
+        }
+        return { w, h, rgb, o, u, v, u0, v0, mean };
     }
 
-    // A face of a far level in bands across its rows (Scenery.bakeFace `v`) where the model's colour changes across
-    // it (a plaster storey under timber ones, a stone plinth, a balcony's front over the wall behind it): the rows cut
-    // into at most FAR_HOUSE `bands` runs that each take the most from the spread of the colour about its mean
-    // (a run more only while it takes away FAR_HOUSE `split` of what is left), each run the polygon clipped to it in
-    // its own mean colour. [{ points, rgb }]
-    static bandFace(points, n, fallback, faces, back = Scenery.FAR_HOUSE.back) {
-        const R = Scenery.FAR_HOUSE;
-        const bake = Scenery.bakeFace(faces, points, n, fallback, back);
-        const rows = bake.rows.filter(r => r.hits);
-        if (rows.length < 2 || Math.abs(n[1]) > 0.5 || rows.length * bake.step < R.bandFrom) return [{ points, rgb: bake.rgb }];
-        // (prefix sums: the spread of a run of rows in O(1))
-        const P = [{ w: 0, s: [0, 0, 0], q: 0 }];
-        for (const r of rows) {
-            const last = P[P.length - 1], q = r.sum.reduce((sum, x) => sum + x * x, 0) / r.hits;
-            P.push({ w: last.w + r.hits, s: last.s.map((x, k) => x + r.sum[k]), q: last.q + q });
+    // A chart into the far atlas: its texels with FAR_ATLAS `pad` of its own edge round them; { x, y } of its first
+    // texel, or null when the atlas is full
+    static atlasChart(chart) {
+        const state = Scenery.farAtlas(), A = Scenery.FAR_ATLAS, pad = A.pad, size = state.size;
+        const place = Scenery.atlasPlace(chart.w + 2 * pad, chart.h + 2 * pad);
+        if (!place) return null;
+        for (let y = -pad; y < chart.h + pad; y++) for (let x = -pad; x < chart.w + pad; x++) {
+            const sx = Math.min(chart.w - 1, Math.max(0, x)), sy = Math.min(chart.h - 1, Math.max(0, y));
+            const from = (sy * chart.w + sx) * 3, to = ((place.y + pad + y) * size + place.x + pad + x) * 4;
+            for (let ch = 0; ch < 3; ch++) state.data[to + ch] = Scenery.srgbByte(chart.rgb[from + ch]);
+            state.data[to + 3] = 255;
         }
-        const cost = (i, j) => {
-            const w = P[j].w - P[i].w;
-            if (!w) return 0;
-            const s = P[j].s.map((x, k) => x - P[i].s[k]);
-            return P[j].q - P[i].q - s.reduce((sum, x) => sum + x * x, 0) / w;
-        };
-        const M = rows.length;
-        // best[k][j]: the least spread of rows 0..j in k + 1 runs, and where the last run starts
-        const best = [Array.from({ length: M + 1 }, (_, j) => ({ cost: cost(0, j), from: 0 }))];
-        for (let k = 1; k < R.bands; k++) {
-            best.push(Array.from({ length: M + 1 }, (_, j) => {
-                let pick = { cost: Infinity, from: 0 };
-                for (let i = k; i < j; i++) {
-                    const c = best[k - 1][i].cost + cost(i, j);
-                    if (c < pick.cost) pick = { cost: c, from: i };
-                }
-                return pick;
-            }));
-        }
-        let K = 0;
-        while (K + 1 < R.bands && best[K + 1][M].cost < (1 - R.split) * best[K][M].cost) K++;
-        if (!K) return [{ points, rgb: bake.rgb }];
-        const cuts = [];
-        for (let k = K, j = M; k > 0; k--) { const i = best[k][j].from; cuts.unshift(i); j = i; }
-        const edges = [-Infinity, ...cuts.map(i => (rows[i - 1].v + rows[i].v) / 2), Infinity];
-        const vOf = q => (q[0] - bake.o[0]) * bake.v[0] + (q[1] - bake.o[1]) * bake.v[1] + (q[2] - bake.o[2]) * bake.v[2];
-        // (a convex polygon clipped to vOf in [lo, hi])
-        const clip = (list, keep) => {
-            const out = [];
-            for (let i = 0; i < list.length; i++) {
-                const p = list[i], q = list[(i + 1) % list.length], dp = keep(p), dq = keep(q);
-                if (dp >= 0) out.push(p);
-                if ((dp >= 0) !== (dq >= 0)) { const t = dp / (dp - dq); out.push(p.map((x, k) => x + (q[k] - x) * t)); }
-            }
-            return out;
-        };
-        const out = [];
-        for (let b = 0; b <= K; b++) {
-            const lo = edges[b], hi = edges[b + 1];
-            let part = points;
-            if (Number.isFinite(lo)) part = clip(part, q => vOf(q) - lo);
-            if (Number.isFinite(hi)) part = clip(part, q => hi - vOf(q));
-            if (part.length < 3) continue;
-            const from = b ? cuts[b - 1] : 0, to = b < K ? cuts[b] : M;
-            const w = P[to].w - P[from].w;
-            out.push({ points: part, rgb: w ? P[to].s.map((x, k) => (x - P[from].s[k]) / w) : bake.rgb });
-        }
-        return out;
+        state.charts++;
+        state.stale = true;
+        state.texture.needsUpdate = true;
+        return { x: place.x + pad, y: place.y + pad };
     }
 
     // A house model's far level, made from the model in code, so its outline is the model's from every side and each
@@ -1184,16 +1333,17 @@ class Scenery {
     // FAR_HOUSE `slab` deep with the model's eaves and verges, from its eaves to its ridge (along the model's axis its
     // roof's slopes face across), and a block for each piece of the model that stands FAR_HOUSE `margin` or more off
     // them (a chimney, a balcony and its wooden front, a dormer, the steps), the largest FAR_HOUSE `blocks` of them.
-    // Each face takes the mean albedo of the model seen square on to it (Scenery.bakeFace: the colours of the model's
-    // faces, whose occlusion is baked into them), linear, and each window a pane (Scenery.panesOf). 30 triangles, 10
-    // or 12 a block and 2 a window, where the model is about 4 000 (.agent/system/graphics.md, "A far level looks like its model"). The 14 triangles of a box and a roof from
-    // the eaves to the ridge without the overhangs, in the mean colour of every face of the model (hidden ones too),
-    // came to an outline IoU of 0.72 to 0.82 and drew 0.1 to 0.6 of the model's luminance
+    // Each face is a chart of the far atlas: the model seen square on to it (Scenery.chartFace: the colours of the
+    // model's faces, whose occlusion is baked into them, its surface maps, its windows, shutters, frames and slats, and
+    // the cavity under its own relief). 30 triangles, 10 or 12 a block, where the model is about 4 000
+    // (.agent/system/graphics.md, "A far level looks like its model"). The 14 triangles of a box and a roof from the
+    // eaves to the ridge without the overhangs, in the mean colour of every face of the model (hidden ones too), came
+    // to an outline IoU of 0.72 to 0.82 and drew 0.1 to 0.6 of the model's luminance; a face of one colour (or two
+    // bands) with a pane for each window lost the texture of the model, which showed where a house swapped at 100 m
     static farHouse(parts, walls = null) {
         const R = Scenery.FAR_HOUSE;
+        // (its glass too: the windows are in the far atlas's charts, each as the model shows it)
         const faces = Scenery.houseFaces(parts);
-        // (the faces' colours are the model's without its glass, which the windows' panes draw)
-        const shown = Scenery.houseFaces(parts.filter(p => !(p.material && p.material.name === 'glass')));
         const T = faces.area.length;
         let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
         for (let i = 0; i < faces.p.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], faces.p[i + k]); hi[k] = Math.max(hi[k], faces.p[i + k]); }
@@ -1301,20 +1451,10 @@ class Scenery {
             for (let t = 0; t < T; t++) { w += faces.area[t]; for (let ch = 0; ch < 3; ch++) out[ch] += faces.c[t * 3 + ch] * faces.area[t]; }
             return w ? out.map(x => x / w) : [0.5, 0.48, 0.45];
         })();
-        const v = [], col = [];
-        // A convex polygon (points in order, wound outward to `n`) in its baked colour
-        const poly = (points, n, back = R.back) => {
-            const e1 = points[1].map((x, k) => x - points[0][k]), e2 = points[2].map((x, k) => x - points[0][k]);
-            const w = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-            const wound = w[0] * n[0] + w[1] * n[1] + w[2] * n[2] >= 0;
-            for (const band of Scenery.bandFace(points, n, mean, shown, back)) {
-                const list = wound ? band.points : band.points.slice().reverse();
-                for (let i = 1; i + 1 < list.length; i++) {
-                    v.push(...list[0], ...list[i], ...list[i + 1]);
-                    for (let k = 0; k < 3; k++) col.push(...band.rgb);
-                }
-            }
-        };
+        const v = [], col = [], uv = [], charts = [];
+        // A convex polygon (points in order, wound outward to `n`): its chart in the far atlas, the model seen square
+        // on to it (Scenery.chartFace)
+        const poly = (points, n, back = R.back) => Scenery.farPolygon(points, n, faces, mean, back, v, col, uv, charts);
         const unit = w => { const l = Math.hypot(...w); return w.map(x => x / l); };
         const N = (a, y, c) => unit(xyz(a, y, c));
         // The walls up under the roof, and the gables
@@ -1350,89 +1490,68 @@ class Scenery {
             poly([xyz(p0, y1, q0), xyz(p1, y1, q0), xyz(p1, y1, q1), xyz(p0, y1, q1)], [0, 1, 0], deep);
             if (!onRoof && y0 > base + 1) poly([xyz(p0, y0, q0), xyz(p1, y0, q0), xyz(p1, y0, q1), xyz(p0, y0, q1)], [0, -1, 0], deep);
         }
-        // The windows: each lot of the model's glass a dark pane just proud of the wall it is in (at the swap's 100 m a
-        // wall of one colour with no windows was the tell the critics saw first)
-        for (const pane of Scenery.panesOf(parts)) {
-            const [nx, nz] = pane.n, ux = -nz, uz = nx, o = R.proud;
-            const at = (u, y) => [pane.x + ux * u + nx * o, y, pane.z + uz * u + nz * o];
-            const list = [at(-pane.half, pane.y0), at(pane.half, pane.y0), at(pane.half, pane.y1), at(-pane.half, pane.y1)];
-            const e1 = list[1].map((x, k) => x - list[0][k]), e2 = list[2].map((x, k) => x - list[0][k]);
-            const wound = (e1[1] * e2[2] - e1[2] * e2[1]) * nx + (e1[0] * e2[1] - e1[1] * e2[0]) * nz >= 0;
-            const q = wound ? list : list.slice().reverse();
-            v.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
-            for (let k = 0; k < 6; k++) col.push(...pane.rgb);
-        }
-        return Scenery.farPart(v, col.map(x => x * R.tone));
+        return Scenery.farPart(v, col.map(x => x * R.tone), uv, charts);
     }
 
-    // The windows of a house model: its glass faces that look out level, gathered on a grid of FAR_HOUSE `pane` m into
-    // lots, each lot its middle, its half width along the wall, its foot and head, the way it looks out (x, z) and its
-    // mean colour
-    static panesOf(parts) {
-        const R = Scenery.FAR_HOUSE;
-        const glass = parts.filter(p => p.material && p.material.name === 'glass');
-        if (!glass.length) return [];
-        const faces = Scenery.houseFaces(glass);
-        const cells = new Map();
-        for (let t = 0; t < faces.area.length; t++) {
-            const nx = faces.n[t * 3], ny = faces.n[t * 3 + 1], nz = faces.n[t * 3 + 2];
-            if (Math.abs(ny) > 0.3) continue;
-            const side = Math.abs(nx) > Math.abs(nz) ? (nx > 0 ? 'x+' : 'x-') : (nz > 0 ? 'z+' : 'z-');
-            // (points over the face, not only its corners, so a tall pane is one lot)
-            const P = [0, 1, 2].map(k => faces.p.slice(t * 9 + k * 3, t * 9 + k * 3 + 3));
-            const edge = Math.max(...[0, 1, 2].map(k => Math.hypot(...P[k].map((x, j) => x - P[(k + 1) % 3][j]))));
-            const steps = Math.max(1, Math.ceil(edge / (R.pane * 0.8)));
-            const points = [];
-            for (let i = 0; i <= steps; i++) for (let j = 0; j <= steps - i; j++) {
-                const w1 = i / steps, w2 = j / steps, w0 = 1 - w1 - w2;
-                points.push([0, 1, 2].map(k => w0 * P[0][k] + w1 * P[1][k] + w2 * P[2][k]));
-            }
-            for (const [x, y, z] of points) {
-                const id = `${side}|${Math.floor(x / R.pane)},${Math.floor(y / R.pane)},${Math.floor(z / R.pane)}`;
-                let c = cells.get(id);
-                if (!c) cells.set(id, (c = { side, ijk: [Math.floor(x / R.pane), Math.floor(y / R.pane), Math.floor(z / R.pane)], lo: [x, y, z], hi: [x, y, z], rgb: [0, 0, 0], w: 0 }));
-                c.lo = [Math.min(c.lo[0], x), Math.min(c.lo[1], y), Math.min(c.lo[2], z)];
-                c.hi = [Math.max(c.hi[0], x), Math.max(c.hi[1], y), Math.max(c.hi[2], z)];
-                for (let ch = 0; ch < 3; ch++) c.rgb[ch] += faces.c[t * 3 + ch] * faces.area[t] / points.length;
-                c.w += faces.area[t] / points.length;
-            }
+    // A convex polygon of a far level (points in order, wound outward to `n`) into the lists of corners `v`, colours
+    // `col` and places `uv`: its chart (Scenery.chartFace), its corners' places in texels of the chart, and the chart
+    // into `charts` with the run of `uv` it places ({ chart, from, count }; Scenery.packFarCharts puts it in the atlas)
+    static farPolygon(points, n, faces, fallback, back, v, col, uv, charts) {
+        const A = Scenery.FAR_ATLAS;
+        const chart = Scenery.chartFace(faces, points, n, fallback, back);
+        const e1 = points[1].map((x, k) => x - points[0][k]), e2 = points[2].map((x, k) => x - points[0][k]);
+        const w = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        const list = w[0] * n[0] + w[1] * n[1] + w[2] * n[2] >= 0 ? points : points.slice().reverse();
+        const places = list.map(q => {
+            const d = [q[0] - chart.o[0], q[1] - chart.o[1], q[2] - chart.o[2]];
+            return [(d[0] * chart.u[0] + d[1] * chart.u[1] + d[2] * chart.u[2] - chart.u0) / A.texel, (d[0] * chart.v[0] + d[1] * chart.v[1] + d[2] * chart.v[2] - chart.v0) / A.texel];
+        });
+        const from = uv.length / 2;
+        for (let i = 1; i + 1 < list.length; i++) {
+            v.push(...list[0], ...list[i], ...list[i + 1]);
+            uv.push(...places[0], ...places[i], ...places[i + 1]);
+            for (let k = 0; k < 3; k++) col.push(1, 1, 1);
         }
-        const out = [], seen = new Set();
-        for (const [id, cell] of cells) {
-            if (seen.has(id)) continue;
-            seen.add(id);
-            const lot = { lo: cell.lo.slice(), hi: cell.hi.slice(), rgb: [0, 0, 0], w: 0 };
-            const queue = [cell];
-            while (queue.length) {
-                const c = queue.pop();
-                for (let k = 0; k < 3; k++) { lot.lo[k] = Math.min(lot.lo[k], c.lo[k]); lot.hi[k] = Math.max(lot.hi[k], c.hi[k]); }
-                for (let ch = 0; ch < 3; ch++) lot.rgb[ch] += c.rgb[ch];
-                lot.w += c.w;
-                for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (let dk = -1; dk <= 1; dk++) {
-                    const next = `${cell.side}|${c.ijk[0] + di},${c.ijk[1] + dj},${c.ijk[2] + dk}`;
-                    if (seen.has(next) || !cells.has(next)) continue;
-                    seen.add(next);
-                    queue.push(cells.get(next));
+        charts.push({ chart, from, count: uv.length / 2 - from });
+    }
+
+    // The charts of far levels made since the last call into the far atlas, the tallest first (shelves packed by
+    // height waste the least: in the order they were made, the seven models' charts overran 1 024 x 1 024 at 55% of
+    // its texels), and each run of places from the chart's texels to the atlas's. A chart the atlas has no room for
+    // reads the white texel in its face's mean colour
+    static packFarCharts() {
+        const pending = Scenery.farPending;
+        if (!pending || !pending.length) return;
+        Scenery.farPending = [];
+        const state = Scenery.farAtlas(), size = state.size;
+        const runs = pending.flatMap(p => p.charts.map(c => ({ ...c, part: p })));
+        runs.sort((a, b) => b.chart.h - a.chart.h || b.chart.w - a.chart.w);
+        for (const run of runs) {
+            const place = Scenery.atlasChart(run.chart);
+            const uv = run.part.geometry.attributes.uv, col = run.part.geometry.attributes.color;
+            for (let i = run.from; i < run.from + run.count; i++) {
+                if (place) {
+                    uv.setXY(i, (place.x + uv.getX(i)) / size, (place.y + uv.getY(i)) / size);
+                } else {
+                    uv.setXY(i, state.white[0], state.white[1]);
+                    col.setXYZ(i, col.getX(i) * run.chart.mean[0], col.getY(i) * run.chart.mean[1], col.getZ(i) * run.chart.mean[2]);
                 }
             }
-            if (!lot.w) continue;
-            const alongX = cell.side[0] === 'z', sign = cell.side[1] === '+' ? 1 : -1;
-            const n = alongX ? [0, sign] : [sign, 0];
-            out.push({
-                x: alongX ? (lot.lo[0] + lot.hi[0]) / 2 : (sign > 0 ? lot.hi[0] : lot.lo[0]),
-                z: alongX ? (sign > 0 ? lot.hi[2] : lot.lo[2]) : (lot.lo[2] + lot.hi[2]) / 2,
-                half: ((alongX ? lot.hi[0] - lot.lo[0] : lot.hi[2] - lot.lo[2]) / 2),
-                y0: lot.lo[1], y1: lot.hi[1], n, rgb: lot.rgb.map(x => x / lot.w)
-            });
+            uv.needsUpdate = true;
+            col.needsUpdate = true;
         }
-        return out.filter(p => p.half > 0.1 && p.y1 - p.y0 > 0.2);
     }
 
-    // The far level's part from its corners and its linear colours
-    static farPart(v, col) {
+    // The far level's part from its corners, its linear colours and its places in the far atlas (Scenery.farAtlas;
+    // none: its white texel)
+    static farPart(v, col, uv = null, charts = []) {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        const white = Scenery.farAtlas().white;
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv || Array.from({ length: v.length / 3 * 2 }, (unused, i) => white[i % 2]), 2));
+        // (its charts wait for Scenery.packFarCharts, which places them with every model's)
+        if (charts.length) (Scenery.farPending || (Scenery.farPending = [])).push({ geometry, charts });
         geometry.userData.linearColors = true;
         geometry.computeVertexNormals();
         return { geometry, material: Scenery.farHouseMaterial() };
@@ -1440,7 +1559,7 @@ class Scenery {
 
     // A model with no pitched roof as its far level: its box, each face the colour the model shows there
     static farBox(faces, lo, hi) {
-        const v = [], col = [];
+        const v = [], col = [], uv = [], charts = [];
         const sides = [
             [[[lo[0], lo[1], hi[2]], [hi[0], lo[1], hi[2]], [hi[0], hi[1], hi[2]], [lo[0], hi[1], hi[2]]], [0, 0, 1]],
             [[[hi[0], lo[1], lo[2]], [lo[0], lo[1], lo[2]], [lo[0], hi[1], lo[2]], [hi[0], hi[1], lo[2]]], [0, 0, -1]],
@@ -1448,12 +1567,8 @@ class Scenery {
             [[[lo[0], lo[1], lo[2]], [lo[0], lo[1], hi[2]], [lo[0], hi[1], hi[2]], [lo[0], hi[1], lo[2]]], [-1, 0, 0]],
             [[[lo[0], hi[1], hi[2]], [hi[0], hi[1], hi[2]], [hi[0], hi[1], lo[2]], [lo[0], hi[1], lo[2]]], [0, 1, 0]]
         ];
-        for (const [q, n] of sides) {
-            const rgb = Scenery.bakeFace(faces, q, n, [0.5, 0.48, 0.45]).rgb;
-            v.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
-            for (let k = 0; k < 6; k++) col.push(...rgb);
-        }
-        return Scenery.farPart(v, col);
+        for (const [q, n] of sides) Scenery.farPolygon(q, n, faces, [0.5, 0.48, 0.45], Scenery.FAR_HOUSE.back, v, col, uv, charts);
+        return Scenery.farPart(v, col, uv, charts);
     }
 
     // The surface maps of the village's faces (tools/blender/village_surfaces.py, assets/village/surface): one atlas of
