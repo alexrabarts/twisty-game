@@ -115,6 +115,104 @@ class StopScene {
         return stops.find(s => s.stage === stage.id && s.at === 'end') || null;
     }
 
+    // The held view's search starts this far before the line (Game.prepareEndShot), in slices of SLICE_MS a frame; one
+    // not done by the line goes on in the fly-in's frames in slices of FLY_SLICE_MS (StopScene.step), and runs whole if
+    // the crane is due first. At the line it took 0.5 to 1 s in one frame (2026-12-02, legs 9, 1, 4, 8 on the Mac mini)
+    static get PREPARE_M() { return 2000; }
+    static get SLICE_MS() { return 2; }
+    static get FLY_SLICE_MS() { return 6; }
+    // A search whose inputs change while it runs (`stamp`, and the walls and houses round the bays) starts again,
+    // RESTARTS times at the most; the game's stamp reads the height tiles held within STAMP_M of the stop
+    static get RESTARTS() { return 3; }
+    static get STAMP_M() { return 1500; }
+
+    // The bays of a stop's row for `room` riders, as the scene parks them (a bay for every rider of the group, whoever
+    // comes in: the row the next leg starts from is the same however many kept up, LegStart.bays): {plan, player}. The
+    // row is faced the way the view lies; the player parks in the bay the next leg rides straightest out of, where that
+    // leg rides on along this ride (LegStart.endPlan), and the others take the rest of the row in its order.
+    // `ground(x, z)` the drawn ground at the stop
+    static rowOf(stop, route, ground, room) {
+        const toward = EndShot.views(stop, stop.slots[0], ground)[0] || null;
+        return typeof LegStart !== 'undefined' ? LegStart.endPlan(stop, route, room, toward) : { plan: EndShot.bays(stop, room, toward), player: 0 };
+    }
+
+    // The riders a row is planned for: every rider of the group, or the `coming` when more come
+    static roomFor(coming = 0) {
+        return Math.max(coming, typeof CHARACTERS !== 'undefined' ? CHARACTERS.length : 0);
+    }
+
+    // The search for the held view over a stop's whole row (EndShot.composeSteps), in steps: it depends on the leg and
+    // the screen, not on how the player rides the last metres or who keeps up, so the game starts it before the line
+    // (Game.prepareEndShot) and the scene takes it (StopScene `search`). The view frames every bay of the row, the
+    // player's first: the bays are known from the leg's start, the riders in them only at the line. `ground(x, z, s)`
+    // the drawn ground read near ride distance s; `stamp()` (optional) a key of what the ground and the walls near the
+    // stop hold: a search whose stamp changed while it ran starts again, and a done one whose stamp has changed by the
+    // line is not taken (fits). {done, hold, ms, planned, road, step(budgetMs), finish(), fallback(), fits(inputs)}
+    static prepare({ stop, route, ground, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, land = null, room = StopScene.roomFor(0), planned = null, stamp = null }) {
+        const at = (x, z) => ground(x, z, stop.s);
+        const own = StopScene.HOLDS[stop.id] || stop.hold;
+        const haze = (own && own.haze) || null;
+        let row = planned, steps = null, began = null, restarts = 0;
+        // (the walls and houses within 120 m of the bays, as the search reads them, and a key of them and of `stamp`)
+        const nearOf = () => {
+            const bays = search.bays;
+            return StopScene.facesNear(faces, bays.reduce((n, b) => n + b.x, 0) / bays.length, bays.reduce((n, b) => n + b.z, 0) / bays.length, 120);
+        };
+        const keyOf = (near) => {
+            let h = 0;
+            if (near) for (let i = 0; i < near.data.length; i++) h = (h * 31 + Math.round(near.data[i] * 100)) | 0;
+            return `${stamp ? stamp() : ''}|${near ? near.count : 0}:${h}`;
+        };
+        const search = {
+            stop, room, aspect, visible, done: false, hold: null, ms: 0, slices: 0,
+            // (showing the most of the road the leg came by: EndShot.roadSeen)
+            road: route && route.sample ? EndShot.roadOf(route, Math.min(stop.s, Number.isFinite(route.length) ? route.length : stop.s)) : null,
+            get planned() { return row || (row = StopScene.rowOf(stop, route, at, room)); },
+            get bays() {
+                const { plan, player } = this.planned;
+                return [plan.bays[player], ...plan.bays.filter((b, k) => k !== player)].filter(Boolean);
+            },
+            fallback() {
+                const hold = StopScene.holdOf(stop, at, aspect, this.planned.plan.bays.length);
+                hold.haze = haze;
+                return hold;
+            },
+            // (made for these inputs, and what it read still holds: a search not done yet checks that as it ends)
+            fits(want) {
+                return !!want && !!want.stop && want.stop.id === stop.id && want.room === room && want.aspect === aspect && want.visible === visible && (!this.done || keyOf(nearOf()) === this.stamp);
+            },
+            step(budgetMs) {
+                if (this.done) return true;
+                const t0 = EndShot.now();
+                if (!steps) {
+                    const near = nearOf();
+                    this.stamp = began = keyOf(near);
+                    steps = EndShot.composeSteps(stop, this.bays, at, aspect, near, visible, houses, this.road, land);
+                }
+                const out = EndShot.slice(steps, Math.max(0, budgetMs - (EndShot.now() - t0)));
+                this.ms += EndShot.now() - t0;
+                this.slices++;
+                if (!out) return false;
+                // (the ground or the walls changed under it: again, from the start)
+                if (restarts < StopScene.RESTARTS && keyOf(nearOf()) !== began) {
+                    restarts++;
+                    steps = null;
+                    return false;
+                }
+                this.hold = out.value || this.fallback();
+                this.hold.haze = haze;
+                this.restarts = restarts;
+                this.done = true;
+                return true;
+            },
+            finish() {
+                while (!this.step(Infinity));
+                return this.hold;
+            }
+        };
+        return search;
+    }
+
     // The stop's frame: {ox, oz, outX, outZ, sideX, sideZ} (the origin at the middle of the slots' row)
     static frame(stop) {
         const n = stop.slots.length;
@@ -328,8 +426,11 @@ class StopScene {
     // near a place (WorldEnvironment.cameraFaces) or null. `camera` the chase camera at the start ({offset: the eye less
     // the player's place, yaw, pitch, roll, fov}), or none (the scene then starts on its held view); `aspect` the
     // screen's, `visible` the share of its height between the bars; `houses` the world's buildings ({x, z}: a view down a
-    // valley shows the town in it, EndShot.valleyOf)
-    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, physics = null, land = null }) {
+    // valley shows the town in it, EndShot.valleyOf). `search` the held view's search started before the line
+    // (StopScene.prepare), taken when it was made for this scene's inputs; with `defer` a search not done by the line
+    // goes on in slices in the frames of the fly-in (step) and is done by the time the crane starts, else it runs whole
+    // here
+    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, physics = null, land = null, search = null, defer = false }) {
         const T = EndShot.TUNING;
         this.stop = stop;
         this.route = route;
@@ -350,15 +451,10 @@ class StopScene {
         const crew = riders.filter(r => r !== player);
         const kept = EndShot.keep(stop, { s: player.s, speed: player.speed }, crew);
         let coming = [player, ...crew.filter((r, k) => kept[k])];
-        // The bays: as many as the stop's row holds, faced the way the view lies
-        const first = stop.slots[0];
-        const toward = EndShot.views(stop, first, ground)[0] || null;
-        // (a bay for every rider of the group, whoever comes in: the row the next leg starts from is the same however many
-        // kept up, LegStart.bays)
-        const room = Math.max(coming.length, typeof CHARACTERS !== 'undefined' ? CHARACTERS.length : 0);
-        // The player parks in the bay the next leg rides straightest out of, where that leg rides on along this ride
-        // (LegStart.endPlan): that leg starts there. The others take the rest of the row in its order
-        const planned = typeof LegStart !== 'undefined' ? LegStart.endPlan(stop, route, room, toward) : { plan: EndShot.bays(stop, room, toward), player: 0 };
+        // The bays (StopScene.rowOf): the stop's row, the player's bay the one the next leg starts from
+        const room = StopScene.roomFor(coming.length);
+        const fresh = search && search.fits({ stop, room, aspect, visible }) ? search : null;
+        const planned = fresh ? fresh.planned : StopScene.rowOf(stop, route, ground, room);
         const plan = planned.plan;
         this.plan = plan;
         const exit = planned.player;
@@ -435,26 +531,36 @@ class StopScene {
         const parked = this.ride.parkedAt.filter(Number.isFinite);
         this.playerParkedS = Number.isFinite(this.ride.parkedAt[this.playerIndex]) ? this.ride.parkedAt[this.playerIndex] : this.ride.frames / this.ride.hz;
         this.allParkedS = parked.length ? Math.max(...parked) : this.playerParkedS;
-        // The held view: composed over the bays (EndShot.compose), or the kind's hold where nothing fits
+        // The held view: composed over the whole row (EndShot.compose, StopScene.prepare), or the kind's hold where
+        // nothing fits. Its search runs before the line where the game started it (`search`); else here
         this.aspect = aspect;
-        const bays = this.riders.map(r => r.slot);
-        const mx = bays.reduce((n, b) => n + b.x, 0) / bays.length, mz = bays.reduce((n, b) => n + b.z, 0) / bays.length;
-        const near = StopScene.facesNear(faces, mx, mz, 120);
-        const own = StopScene.HOLDS[stop.id] || stop.hold;
-        // (showing the most of the road the leg came by: EndShot.roadSeen)
-        this.road = route && route.sample ? EndShot.roadOf(route, Math.min(stop.s, Number.isFinite(route.length) ? route.length : stop.s)) : null;
-        const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        this.hold = EndShot.compose(stop, bays, ground, aspect, near, visible, houses, this.road, land) || StopScene.holdOf(stop, ground, aspect, bays.length);
-        this.composeMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
-        this.composed = !!this.hold.view || !!this.hold.hand;
-        this.hold.haze = (own && own.haze) || null;
+        this.search = fresh || StopScene.prepare({ stop, route, ground: this.groundAt, aspect, faces, visible, houses, land, room, planned });
+        this.road = this.search.road;
         // The crane: from craneLeadS before the player parks (followMostS at the latest: a long way in is not followed
         // whole), as long as its way needs, over the least arc that clears
         this.craneAt = Math.max(T.joinS + 0.5, Math.min(T.followMostS, this.playerParkedS - T.craneLeadS));
         this.from = camera;
         this.camera = null;
+        if (!this.search.done && !(defer && camera)) this.search.finish();
+        // (not done yet: the scene starts on the fallback hold, which the camera does not reach before the crane, and
+        // the search goes on in the fly-in's frames, StopScene.step)
+        this.hold = this.search.done ? this.search.hold : this.search.fallback();
+        this.holdReady = this.search.done;
+        this.composeMs = this.search.ms;
+        this.composed = !!this.hold.view || !!this.hold.hand;
         if (camera) {
             this.camera = new EndShot.Camera({ from: camera, hold: this.hold, ground: (x, z) => this.groundAt(x, z, this.hintS), faces, craneAt: this.craneAt, craneS: T.craneLeastS });
+            this.craneTo(this.hold);
+        } else this.flyS = 0;
+    }
+
+    // The held view the camera cranes to: how long the crane takes and how high it goes
+    craneTo(hold) {
+        const T = EndShot.TUNING, ground = this.ground, faces = this.faces;
+        this.hold = hold;
+        this.composed = !!hold.view || !!hold.hand;
+        if (this.camera) {
+            this.camera.hold = hold;
             const bike = this.playerAt(this.craneAt);
             const fe = { x: bike.x - Math.sin(bike.heading) * this.camera.back, y: bike.y + this.camera.up, z: bike.z - Math.cos(bike.heading) * this.camera.back };
             const far = Math.hypot(this.hold.eye.x - fe.x, this.hold.eye.y - fe.y, this.hold.eye.z - fe.z);
@@ -466,6 +572,21 @@ class StopScene {
             this.camera.arcM = StopScene.arcOf(fe, this.hold.eye, ground, StopScene.facesNear(faces, (fe.x + this.hold.eye.x) / 2, (fe.z + this.hold.eye.z) / 2, far / 2 + 30));
             this.flyS = this.craneAt + this.camera.craneS;
         } else this.flyS = 0;
+    }
+
+    // The search's held view once it is done (a search left to the fly-in: StopScene.step); `whole` runs what is left
+    // of it at once. True once the scene holds its view
+    settleHold(budgetMs, whole = false) {
+        if (this.holdReady) return true;
+        const search = this.search;
+        if (whole) search.finish();
+        else search.step(budgetMs);
+        if (!search.done) return false;
+        this.holdReady = true;
+        this.composeMs = search.ms;
+        this.craneTo(search.hold);
+        if (this.aspect !== search.aspect) this.resize(this.aspect);
+        return true;
     }
 
     // A way's heights with each point taken as the median of the STEADY_N round it: where one road crosses over
@@ -591,6 +712,7 @@ class StopScene {
 
     // Skips to where the scene rests: everyone parked and stood, the camera held, the card up
     skip() {
+        this.settleHold(0, true);
         this.skipped = true;
         this.t = Math.max(this.t, this.cardAt);
         this.rideT = Math.max(this.rideT || 0, this.cardAt);
@@ -610,6 +732,8 @@ class StopScene {
     // One frame: each rider's place on its way in ({x, y, z, heading, speed, lean, parked, stand, shown}), and the camera
     step(dt) {
         dt = Math.max(0, dt);
+        // (a search left to the fly-in: a slice a frame, and the rest at once if the crane is due by the next frame)
+        if (!this.holdReady) this.settleHold(StopScene.FLY_SLICE_MS, this.t + 2 * dt >= this.craneAt);
         this.t += dt;
         if (!Number.isFinite(this.rideT)) this.rideT = 0;
         const ridersAt = t => this.riders.map((r, k) => {

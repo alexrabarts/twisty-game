@@ -189,6 +189,39 @@ describe('the scene', () => {
         expect(held.eye).toEqual(scene.hold.eye);
     });
 
+    // The held view's search runs before the line (StopScene.prepare, Game.prepareEndShot): in one go at the line it
+    // stalled the game 0.5 to 1 s. The view is the same in slices as in one go, whoever kept up, and a search not done
+    // by the line is done in the fly-in's frames before the crane starts
+    test('the held view searched ahead in slices is the view searched in one go, and one not done by the line settles before the crane', () => {
+        const once = new StopScene({ stop, route, riders: ridersOf([15, 30]), ground: flat, camera: chase, aspect: 16 / 9 });
+        const alone = new StopScene({ stop, route, riders: ridersOf([]), ground: flat, camera: chase, aspect: 16 / 9 });
+        expect(alone.hold).toEqual(once.hold);
+        const ahead = StopScene.prepare({ stop, route, ground: flat, aspect: 16 / 9 });
+        let slices = 0;
+        while (!ahead.step(0)) slices++;
+        expect(slices).toBeGreaterThan(5);
+        expect(ahead.hold).toEqual(once.hold);
+        const taken = new StopScene({ stop, route, riders: ridersOf([15, 30]), ground: flat, camera: chase, aspect: 16 / 9, search: ahead, defer: true });
+        expect(taken.search).toBe(ahead);
+        expect(taken.holdReady).toBe(true);
+        // (another screen's search is not taken)
+        expect(new StopScene({ stop, route, riders: ridersOf([15]), ground: flat, camera: chase, aspect: 4 / 3, search: ahead, defer: true }).search).not.toBe(ahead);
+        // Not done by the line: the scene starts on the fallback hold and the search goes on a slice a frame
+        const late = StopScene.prepare({ stop, route, ground: flat, aspect: 16 / 9 });
+        late.step(0);
+        const scene = new StopScene({ stop, route, riders: ridersOf([15, 30]), ground: flat, camera: chase, aspect: 16 / 9, search: late, defer: true });
+        expect(scene.holdReady).toBe(false);
+        let readyAt = null;
+        while (scene.t < scene.cardAt + 0.5) {
+            scene.step(1 / 60);
+            if (scene.holdReady && readyAt === null) readyAt = scene.t;
+        }
+        expect(readyAt).not.toBeNull();
+        expect(readyAt).toBeLessThanOrEqual(scene.craneAt);
+        expect(scene.hold).toEqual(once.hold);
+        expect(scene.flyS).toBeCloseTo(once.flyS, 9);
+    });
+
     // The view: the parked bikes and riders in the foreground lower third, to one side (the card comes up on the
     // other), the view beyond, whichever way the row of bays runs
     test('the composed view holds every bike and rider low in the picture, to one side, on any row and screen', () => {
@@ -336,8 +369,10 @@ describe('the scene', () => {
         expect(card).toBeGreaterThanOrEqual(scene.flyS + EndShot.TUNING.holdFirstS);
         // (the card before the ride's own clock would have had it: the unseen part of the ride ran fast)
         if (fast) expect(card).toBeLessThan(scene.cardAt);
-        // (a frame that ran fast had nobody riding in view at its start: at most the one frame a rider rides into view)
-        expect(seenFast).toBeLessThanOrEqual(1);
+        // (a frame that ran fast had nobody riding in view at its start: at most one frame for each time a rider rides
+        // into view. The held view frames the stop's whole row of bays, and the player, turning into its bay, rides
+        // out of the view at its edge and in again: two entries)
+        expect(seenFast).toBeLessThanOrEqual(2);
     });
 
     test('a hold with its own air eases the haze from the ride\'s with the crane, never in one frame', () => {

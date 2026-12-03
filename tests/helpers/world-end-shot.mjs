@@ -74,6 +74,17 @@ export async function endShot(id, group = 'kept') {
     const under = (x, z) => Math.min(ground(x, z, scene.hintS), env.ground.landY(x, z, Infinity));
     const planMs = Date.now() - t0;
     const problems = [];
+    // The same search in slices, as the game runs it before the line (StopScene.prepare, Game.prepareEndShot): one step
+    // a slice, and the walls' list moved to the line between slices as the chase camera moves it. The view is the one
+    // the search in one go gave, to the last digit
+    const sliced = StopScene.prepare({ stop, route, ground, aspect: 16 / 9, faces, visible: 0.76, houses: env.data.buildings, land, room: scene.search.room });
+    let slices = 0;
+    while (!sliced.step(0)) {
+        slices++;
+        faces(p0.x, p0.z, 30);
+    }
+    const slicedSame = JSON.stringify(sliced.hold) === JSON.stringify(scene.hold);
+    if (!slicedSame) problems.push(`the search in ${slices} slices gave another view than in one go (${JSON.stringify({ eye: sliced.hold.eye, yaw: sliced.hold.yaw })} against ${JSON.stringify({ eye: scene.hold.eye, yaw: scene.hold.yaw })})`);
     const worst = { moveM: 0, turnDeg: 0, overlapFrames: 0, wallFrames: 0, underFrames: 0, throughFrames: 0, lowestM: Infinity };
     let prev = null, prevRiders = null, heldPose = null, heldMoved = 0;
     const dt = 1 / 60;
@@ -146,7 +157,7 @@ export async function endShot(id, group = 'kept') {
     // The road the leg came by in the held view (EndShot.roadSeen), and in the view the first that fits gives (as it was
     // before the road was read: the owner, 2026-12-02, "this view should move forward a little so we can see more of the
     // roads"): never less
-    const road = { m: 0, before: 0, composeMs: round(scene.composeMs || 0, 1) };
+    const road = { m: 0, before: 0, composeMs: round(scene.composeMs || 0, 1), slices, slicedSame };
     if (scene.road && scene.hold.view) {
         const near = StopScene.facesNear(faces, mid.x, mid.z, 120);
         const far = scene.road.filter(p => { const d = Math.hypot(p.x - mid.x, p.z - mid.z); return d >= EndShot.TUNING.roadFromM && d <= EndShot.TUNING.roadReachM; });

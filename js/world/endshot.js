@@ -1015,9 +1015,17 @@ class EndShot {
     // How much of the road a view shows: each road point in the picture between the bars and in sight (roadSight)
     // counts its roadStepM, less past roadNearM (by roadNearM / its depth)
     static roadSeen(eye, yaw, pitch, vfov, aspect, visible, road, sight, ground, land = ground, faces = null) {
+        return EndShot.run(EndShot.roadSeenSteps(eye, yaw, pitch, vfov, aspect, visible, road, sight, ground, land, faces));
+    }
+
+    // roadSeen in steps (a generator: it yields after each ROAD_STEP_N points it reads in full), for a search spread
+    // over frames (EndShot.slice)
+    static get ROAD_STEP_N() { return 8; }
+    static *roadSeenSteps(eye, yaw, pitch, vfov, aspect, visible, road, sight, ground, land = ground, faces = null) {
         const T = EndShot.TUNING;
-        let sum = 0;
+        let sum = 0, read = 0;
         for (let k = 0; k < road.length; k++) {
+            if (!sight[k] && ++read % EndShot.ROAD_STEP_N === 0) yield;
             const q = EndShot.project(eye, yaw, pitch, vfov, aspect, road[k]);
             if (!q || Math.abs(q.x) > 0.98 || Math.abs(q.y) > visible - 0.02) continue;
             if (!EndShot.roadSight(eye, road, k, sight, ground, land, faces)) continue;
@@ -1060,6 +1068,34 @@ class EndShot {
     // left); `ground(x, z)`; `faces` the walls and houses near ({data, count}); `visible` the share of the picture's
     // height between the bars
     static compose(stop, bays, ground, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, road = null, land = null) {
+        return EndShot.run(EndShot.composeSteps(stop, bays, ground, aspect, faces, visible, houses, road, land));
+    }
+
+    // A generator's value, run to its end in one go
+    static run(steps) {
+        for (;;) {
+            const step = steps.next();
+            if (step.done) return step.value;
+        }
+    }
+
+    // A generator run on for `budgetMs` (`now()` the clock, ms): {done: true, value} once it has ended, else null. Its
+    // steps are each a small part of the work, so a slice runs over its budget by one step at the most
+    static slice(steps, budgetMs, now = EndShot.now) {
+        const t0 = now();
+        for (;;) {
+            const step = steps.next();
+            if (step.done) return { done: true, value: step.value };
+            if (now() - t0 >= budgetMs) return null;
+        }
+    }
+
+    static now() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
+
+    // compose in steps (a generator: one step for each place and aim of the eye tried, and for every few road points
+    // read in full; its value is compose's). The search is the same whether it runs in one go (EndShot.run) or in
+    // slices over many frames (EndShot.slice): StopScene.prepare runs it before the line
+    static *composeSteps(stop, bays, ground, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, road = null, land = null) {
         const T = EndShot.TUNING, r = Math.PI / 180;
         const hand = EndShot.SHOTS[stop.id] || stop.shot;
         const vfov = EndShot.vfovOf(T.hfov, aspect);
@@ -1146,7 +1182,7 @@ class EndShot {
         // planning runs in the frame the line is crossed: read in full for every view, it took 0.4 to 3.3 s)
         const open = road ? new Uint8Array(road.length).fill(1) : null;
         let pending = [];
-        const settle = () => {
+        function* settle() {
             const groups = new Map();
             for (const c of pending) {
                 const g = `${c.way},${c.pick.tall},${c.pick.townIn}`;
@@ -1166,7 +1202,7 @@ class EndShot {
                 if (best && (rank(pick) < rank(best) || (rank(pick) === rank(best) && pick.road <= best.road + 1e-9))) continue;
                 let sight = seenFrom.get(eyeKey);
                 if (!sight && seenFrom.size < T.roadEyesMost) seenFrom.set(eyeKey, sight = new Uint8Array(road.length));
-                pick.road = sight ? EndShot.roadSeen(pick.eye, pick.yaw, pick.pitch, pick.fov, aspect, visible, road, sight, ground, far, faces) : -1;
+                pick.road = sight ? yield* EndShot.roadSeenSteps(pick.eye, pick.yaw, pick.pitch, pick.fov, aspect, visible, road, sight, ground, far, faces) : -1;
                 // (a view taken toward the road, or onto an empty floor, only for the road: less than
                 // roadViewLeastM of it, and it is not one)
                 if ((fromRoad || floor) && !(pick.road >= T.roadViewLeastM)) continue;
@@ -1174,16 +1210,17 @@ class EndShot {
                 if (better(pick, best)) best = pick;
             }
             pending = [];
-        };
+        }
         for (let tryAt = 0; tryAt < tries.length; tryAt++) {
             const { dir, valley, hfov, fromRoad } = tries[tryAt];
-            if (!valley && pending.length) settle();
+            if (!valley && pending.length) yield* settle();
             if (!valley && (first || (best && (best.road >= T.roadViewLeastM || best.townIn)))) break;
             // (down a valley through the longest of valleyHfovs that frames it: the town and the bikes both larger)
             const lens = valley ? EndShot.vfovOf(hfov, aspect) : vfov;
             const sx = dir.z, sz = -dir.x;
             for (const side of [-1, 1]) {
                 for (const H of valley ? T.valleyHeights : [null]) for (const D of distancesOf(valley)) for (const h of valley ? [H] : T.heights) for (const S of valley ? valleyShifts(D) : T.shifts) {
+                    yield;
                     const ex = mx - dir.x * D + sx * S, ez = mz - dir.z * D + sz * S;
                     const spot = `${ex},${ez}`;
                     let under = unders.get(spot);
@@ -1267,7 +1304,7 @@ class EndShot {
                 }
             }
         }
-        if (pending.length) settle();
+        if (pending.length) yield* settle();
         // (a view that shows less than roadViewLeastM of the road is not worth more than the first that fits, nor is
         // one that ranks under it, `better`, its road aside: the views pruned above for the road leave the fallback
         // as the one of its rank)

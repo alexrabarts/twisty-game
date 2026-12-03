@@ -7111,6 +7111,110 @@ const stepsRide = async (page) => page.evaluate(async (every, deep) => {
     return { frames, tasks: tasks.length, byKind, slowest, slowestByKind };
 }, Number(option('every') || STEPS_M), option('parts') === 'deep');
 
+// world-line-frames: the frames round a leg's finish line as a ride gives them (Game.animate, the autopilot at
+// LINE_RIDE_MS): from LINE_FRAMES_M before the line (past StopScene.PREPARE_M, where the held view's search starts:
+// Game.prepareEndShot) on into the stop scene until the camera holds. Each frame is timed from its update to the GPU's
+// finish; drawn from LINE_DRAW_M before the line on (before that, the update alone: the search's slices run there). It
+// reports the worst frame before the line, the frame the line is crossed in and the worst after, each with the time the
+// held view's search took in it, and how the search ran (where it started, its slices, done by the line or not).
+// --phone is world-quality's phone (390 x 844 at 3, the CPU 4 times slower); --level <id> fixes the graphics level
+// (ultra on a desk, low on the phone).
+//   node tools/terrain-check.mjs world-line-frames --world tremola --gpu [--desk|--phone] [--level ultra] [--metres 2300]
+const LINE_FRAMES_M = 2300;
+const LINE_DRAW_M = 300;
+const LINE_RIDE_MS = 25;
+WORLD_PROBES.push('world-line-frames');
+WORLD['world-line-frames'] = async (page) => {
+    const phone = flag('phone');
+    if (phone) {
+        // (a phone's view reloads the page: as world-shot waits for it)
+        await page.setViewport(QUALITY_PHONE);
+        await page.waitForFunction('window.game && window.game.environment && window.game.environment.isWorld && window.game.vehicle && window.game.worldRun', { timeout: 120000 });
+        await page.evaluate(() => { window.game.adaptResolution = () => {}; });
+        await page.addScriptTag({ path: join(root, 'tools/autopilot.js') });
+    }
+    const level = option('level') || (phone ? 'low' : 'ultra');
+    const placed = await page.evaluate(async (placeSource, back, level) => {
+        const placeAt = new Function('game', `return (${placeSource})`)(game);
+        const env = game.environment;
+        if (typeof StopScene === 'undefined' || !StopScene.stopAt(env)) return { error: `no stop at the end of ${env.stage ? env.stage.id : 'the ride'}` };
+        const k = Quality.LEVELS.findIndex(l => l.id === level);
+        if (k < 0) return { error: `no level ${level}` };
+        game.quality.fix(k);
+        game.worldLinger = false;
+        game.endShotPrep = null;
+        await placeAt(env.endS - back);
+        game.setCameraView('near');
+        game.worldCamera.reset(game.vehicle.yawAngle);
+        return { stop: StopScene.stopAt(env).id, level: Quality.LEVELS[game.quality.level].id, prepares: typeof StopScene.prepare === 'function' };
+    }, placeAt.toString(), Number(option('metres') || LINE_FRAMES_M), level);
+    if (placed.error) return { error: placed.error };
+    const client = await page.target().createCDPSession();
+    if (phone) await client.send('Emulation.setCPUThrottlingRate', { rate: QUALITY_THROTTLE });
+    const run = await page.evaluate(async (draw, speed) => {
+        const env = game.environment, gl = game.graphics.renderer.getContext(), pixel = new Uint8Array(4);
+        const at = () => (game.vehicle.projection && Number.isFinite(game.vehicle.projection.s) ? game.vehicle.projection.s : game.vehicle.routeS);
+        twistyDev.autopilot({ speed });
+        twistyDev.keepStop = true;
+        const searchMs = () => {
+            const scene = game.stopScene;
+            if (scene && scene.search) return scene.search.ms;
+            const prep = game.endShotPrep;
+            return prep && prep.search ? prep.search.ms : 0;
+        };
+        const frames = [];
+        let line = -1, prepFrom = null, doneAt = null, held = 0;
+        for (let k = 0; k < 30000; k++) {
+            const scene0 = game.stopScene, left = env.endS - at();
+            const drawn = !!scene0 || left <= draw;
+            const ms0 = searchMs(), prep0 = game.endShotPrep ? game.endShotPrep.search : null;
+            const t0 = performance.now();
+            if (scene0) {
+                game.paused = false;
+                game.accumulatedTime = 0;
+                game.animate();
+            } else twistyDev.step(1, { render: drawn });
+            if (drawn) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            const ms = performance.now() - t0;
+            const scene = game.stopScene;
+            let search = searchMs() - ms0;
+            // (the line's frame: the scene's search is the one started before the line, or one of its own, or, before
+            // the search was planned ahead, the whole search in that frame: composeMs)
+            if (scene && !scene0) {
+                line = frames.length;
+                search = scene.search ? scene.search.ms - (scene.search === prep0 ? ms0 : 0) : scene.composeMs || 0;
+            }
+            if (game.endShotPrep && prepFrom === null) prepFrom = Math.round(left);
+            const prep = game.endShotPrep ? game.endShotPrep.search : scene ? scene.search : null;
+            if (doneAt === null && prep && prep.done) doneAt = scene ? `${scene.t.toFixed(2)} s after the line` : Math.round(left);
+            frames.push({ ms, search: Math.max(0, search), left: Math.round(left), drawn, t: scene ? scene.t : null });
+            if (scene && scene.t >= scene.flyS + 0.5) break;
+            if (scene && ++held > 1200) break;
+            if (k % 200 === 0) await new Promise(r => setTimeout(r, 0));
+        }
+        twistyDev.keepStop = false;
+        const scene = game.stopScene;
+        const r1 = v => Math.round(v * 10) / 10;
+        const worstOf = list => list.reduce((w, f) => (!w || f.ms > w.ms ? f : w), null);
+        // (the first 30 frames after the put-down build what the place lacks, as a resume does: not the ride's own)
+        const before = frames.slice(30, Math.max(30, line)), after = line >= 0 ? frames.slice(line + 1) : [];
+        const pick = f => (f ? { ms: r1(f.ms), searchMs: r1(f.search), left: f.left, t: f.t === null ? null : r1(f.t) } : null);
+        const searchWorst = list => r1(Math.max(0, ...list.map(f => f.search)));
+        const sorted = frames.map(f => f.ms).sort((a, b) => a - b);
+        return {
+            frames: frames.length, line: line >= 0 ? pick(frames[line]) : null,
+            worstBefore: pick(worstOf(before)), worstBeforeDrawn: pick(worstOf(before.filter(f => f.drawn))), worstAfter: pick(worstOf(after)),
+            searchSliceWorstBeforeMs: searchWorst(before), searchSliceWorstAfterMs: searchWorst(after),
+            over33: frames.filter(f => f.ms > 33).map(pick).slice(0, 12), over33Search: frames.filter(f => f.ms > 33 && f.search > 2).map(pick).slice(0, 12),
+            medianDrawnMs: r1(frames.filter(f => f.drawn).map(f => f.ms).sort((a, b) => a - b)[Math.floor(frames.filter(f => f.drawn).length / 2)] || 0), medianMs: r1(sorted[sorted.length >> 1]),
+            search: scene && scene.search ? { startedLeftM: prepFrom, doneLeftM: doneAt, ms: r1(scene.search.ms), slices: scene.search.slices, restarts: scene.search.restarts || 0, composeMs: r1(scene.composeMs || 0) } : null,
+            flyS: scene ? r1(scene.flyS) : null, craneAt: scene ? r1(scene.craneAt) : null, hold: scene ? { eye: [r1(scene.hold.eye.x), r1(scene.hold.eye.y), r1(scene.hold.eye.z)], yaw: r1(scene.hold.yaw * 180 / Math.PI) } : null
+        };
+    }, LINE_DRAW_M, Number(option('speed') || LINE_RIDE_MS));
+    if (phone) await client.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    return { ...placed, phone, ...run };
+};
+
 // world-shot: the one shot at a leg's end (EndShot, StopScene, Game.raiseShot). The ride is ridden into its finish
 // line by the autopilot at SHOT_RIDE_MS with the chase camera and the group, and the scene starts there as in a ride:
 // the game rides the player into its bay, the camera follows and cranes to the composed view. It saves the shot at

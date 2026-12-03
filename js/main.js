@@ -3695,6 +3695,8 @@ class Game {
             // (round the drone while it is out: its camera may be on it, 300 m away)
             const drone = this.drone;
             this.environment.update(drone ? drone.streamAt : this.vehicle.position, drone ? drone.streamS() : this.worldStreamS(), this.worldGuideState(rawDeltaTime), Game.SECTION_BUDGET_MS, simulatedThisFrame);
+            // (the held view at the leg's end, planned in slices before the line)
+            this.prepareEndShot();
             // (the old forts at the top of leg 3's hidden track, js/world/forts.js)
             if (this.forts) this.forts.update(drone ? drone.streamAt : this.vehicle.position);
             if (this.cableCars && this.cableCars.env === this.environment) this.cableCars.update(rawDeltaTime, this.camera, this.renderer.domElement.height);
@@ -3988,42 +3990,24 @@ class Game {
         const riders = [{ bike: v, s: own, player: true, at: { x: v.position.x, z: v.position.z }, speed: v.speed, yaw: v.yawAngle, lean: v.leanAngle, leanRate: v.leanVelocity, bar: v.handlebarAngle, throttle: v.worldThrottle }, ...crew
             .map(bike => ({ bike, s: route.fromUnits(bike.currentSegment + bike.segmentProgress), at: { x: bike.bikeGroup.position.x, z: bike.bikeGroup.position.z }, speed: bike.currentSpeed, yaw: bike.bikeGroup.rotation.y, lean: bike.leanAngle || 0, hidden: !bike.bikeGroup.visible }))];
         const ground = env.ground;
-        // (read near the ride's place s, where two roads or a road and the land stand one over the other)
-        const hint = {};
-        const groundY = (x, z, s) => {
-            if (!Number.isFinite(s) || !route.indexAt) return ground.groundY(x, z, null);
-            const i = route.indexAt(Math.max(0, Math.min(route.length, s)));
-            hint.start = i - StopScene.HINT_ROWS;
-            hint.end = i + StopScene.HINT_ROWS;
-            return ground.groundY(x, z, hint);
-        };
+        const shot = this.endShotInputs(stop);
+        const groundY = shot.ground;
         // The shot starts on the chase camera as it was drawn last: its place beside the player, its aim, roll and lens
         const cam = this.camera;
         const aim = new THREE.Euler().setFromQuaternion(cam.quaternion, 'YXZ');
         const under = groundY(v.position.x, v.position.z, own);
         const lead = { x: v.position.x, y: Number.isFinite(under) ? under : 0, z: v.position.z };
         const from = { offset: { x: cam.position.x - lead.x, y: cam.position.y - lead.y, z: cam.position.z - lead.z }, yaw: aim.y, pitch: aim.x, roll: aim.z, fov: cam.fov };
-        const h = window.innerHeight || 1;
-        const visible = 1 - 2 * StopScene.barPx(window.innerWidth, h) / h;
-        const faces = (x, z, reach) => env.cameraFaces(x, z, reach);
-        this.stopScene = new StopScene({ stop, route, riders, ground: groundY, camera: from, aspect: cam.aspect, faces, visible, houses: env.data && env.data.buildings, physics: env.physics, land: (x, z) => ground.landY(x, z, NaN) });
+        // (the held view's search, started before the line where the game could: Game.prepareEndShot. One not done
+        // goes on in the fly-in's frames)
+        const prep = this.endShotPrep && this.endShotPrep.env === env ? this.endShotPrep.search : null;
+        this.stopScene = new StopScene({ ...shot, stop, route, riders, camera: from, physics: env.physics, search: prep, defer: true });
+        // (kept for the leg: a restart rides to the same view, its inputs checked again at the line, StopScene `fits`)
+        this.endShotPrep = { env, aspect: shot.aspect, search: this.stopScene.search };
         this.showBayLines(this.stopScene.plan.bays, (x, z) => groundY(x, z, stop.s));
         // (the riders that did not keep up arrive later, out of the shot)
         for (const r of this.stopScene.left) if (r.bike.bikeGroup) r.bike.bikeGroup.visible = false;
-        // (the houses the held view shows past the scenery's own reach, the town down a valley among them, as far as the
-        // level's raise reaches: StopScene.viewHouses, townMesh)
-        const town = this.stopScene.hold.town;
-        const bays = this.stopScene.riders.map(r => r.slot);
-        const baysAt = { x: bays.reduce((n, b) => n + b.x, 0) / bays.length, z: bays.reduce((n, b) => n + b.z, 0) / bays.length };
-        const seen = StopScene.viewHouses(env.data && env.data.buildings, { ...this.stopScene.hold, aspect: cam.aspect }, baysAt, this.shotViewM());
-        const houses = [...new Set([...(town && town.list ? town.list : []), ...seen])];
-        if (houses.length && env.group) {
-            this.stopScene.town = StopScene.townMesh(houses, (x, z) => ground.groundY(x, z, null), baysAt);
-            if (this.stopScene.town) {
-                env.group.add(this.stopScene.town);
-                if (typeof LandShade !== 'undefined') LandShade.hazeTree(this.stopScene.town);
-            }
-        }
+        if (this.stopScene.holdReady) this.showShotTown();
         this.stopScene.raiseShare = 0;
         this.raiseShot();
         this.stopScene.view = { bars: StopScene.showBars(document), puffs: [] };
@@ -4044,6 +4028,65 @@ class Game {
         return true;
     }
 
+    // What the held view's search reads (StopScene, StopScene.prepare): the ground read near the ride's place s (where
+    // two roads or a road and the land stand one over the other), the land, the walls and houses, the screen's shape
+    // and its share between the bars, and `stamp`: which height tiles round the stop are held (a tile that comes or
+    // goes changes what the ground reads there)
+    endShotInputs(stop) {
+        const env = this.environment, route = env.route, ground = env.ground;
+        const hint = {};
+        const groundY = (x, z, s) => {
+            if (!Number.isFinite(s) || !route.indexAt) return ground.groundY(x, z, null);
+            const i = route.indexAt(Math.max(0, Math.min(route.length, s)));
+            hint.start = i - StopScene.HINT_ROWS;
+            hint.end = i + StopScene.HINT_ROWS;
+            return ground.groundY(x, z, hint);
+        };
+        const h = window.innerHeight || 1;
+        const visible = 1 - 2 * StopScene.barPx(window.innerWidth, h) / h;
+        const tiles = env.streamer && typeof WorldData !== 'undefined' && stop.slots.length ? env.streamer.tilesNear(stop.slots[0].x, stop.slots[0].z, StopScene.STAMP_M) : null;
+        const held = env.data && env.data.tiles;
+        const stamp = tiles && held ? () => [...tiles].map(key => (held.has(key) ? 1 : 0)).join('') : null;
+        return { ground: groundY, aspect: this.camera.aspect, faces: (x, z, reach) => env.cameraFaces(x, z, reach), visible, houses: env.data && env.data.buildings, land: (x, z) => ground.landY(x, z, NaN), stamp };
+    }
+
+    // The held view at a leg's end planned ahead (StopScene.prepare): from PREPARE_M before the line, a slice of
+    // SLICE_MS a frame, so the frame the line is crossed does not stall on it (0.5 to 1 s on the Mac mini). Kept for the
+    // leg: a restart rides to the same view
+    prepareEndShot() {
+        const env = this.environment;
+        if (this.freeRoam || this.finished || this.stopScene || !env || !env.isWorld || typeof StopScene === 'undefined' || !StopScene.prepare) return;
+        if (!(env.endS - this.worldStreamS() <= StopScene.PREPARE_M)) return;
+        let prep = this.endShotPrep;
+        if (!prep || prep.env !== env || prep.aspect !== this.camera.aspect) {
+            const stop = StopScene.stopAt(env);
+            if (!stop) return;
+            const shot = this.endShotInputs(stop);
+            prep = this.endShotPrep = { env, aspect: shot.aspect, search: StopScene.prepare({ ...shot, stop, route: env.route }) };
+        }
+        if (!prep.search.done) prep.search.step(StopScene.SLICE_MS);
+    }
+
+    // The houses the held view shows past the scenery's own reach, the town down a valley among them, as far as the
+    // level's raise reaches (StopScene.viewHouses, townMesh); once the scene holds its view
+    showShotTown() {
+        const scene = this.stopScene, env = this.environment;
+        if (!scene || scene.townShown) return;
+        scene.townShown = true;
+        const town = scene.hold.town;
+        const bays = scene.riders.map(r => r.slot);
+        const baysAt = { x: bays.reduce((n, b) => n + b.x, 0) / bays.length, z: bays.reduce((n, b) => n + b.z, 0) / bays.length };
+        const seen = StopScene.viewHouses(env.data && env.data.buildings, { ...scene.hold, aspect: this.camera.aspect }, baysAt, this.shotViewM());
+        const houses = [...new Set([...(town && town.list ? town.list : []), ...seen])];
+        if (houses.length && env.group) {
+            scene.town = StopScene.townMesh(houses, (x, z) => env.ground.groundY(x, z, null), baysAt);
+            if (scene.town) {
+                env.group.add(scene.town);
+                if (typeof LandShade !== 'undefined') LandShade.hazeTree(scene.town);
+            }
+        }
+    }
+
     // Straight to where the scene rests: everyone parked and stood, the camera held, the card up
     skipStopScene() {
         const scene = this.stopScene;
@@ -4060,6 +4103,11 @@ class Game {
     stepStopScene(dt) {
         const scene = this.stopScene;
         const frame = scene.step(dt);
+        // (the held view settled in the fly-in: its town, and the held view's own land streamed for it, Game.raiseShot)
+        if (scene.holdReady && !scene.townShown) {
+            this.showShotTown();
+            this.raiseShot();
+        }
         // (the group comes in from wherever it was: what the distance cull hid round it shows from its first frame here)
         if (!scene.culled) {
             scene.culled = true;
