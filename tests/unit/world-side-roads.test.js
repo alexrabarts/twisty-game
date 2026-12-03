@@ -5,7 +5,7 @@
 // drawn and solid (the owner: "I don't like the angled barriers- just remove them?"), so the off-route rule
 // (WorldGuide) brings back a rider who turns off the ride: more than Route.OFF_ROUTE_M from the ride shows "Wrong way"
 // (as does riding against the ride for WorldGuide.REVERSE_WARN_S), and WorldGuide.RESTART_AFTER_S after that first
-// warning the rider is put back where the bike left the road, 5 s down ("Off route, back on the road +5 s").
+// warning the rider is put back where the bike left the road, with the ride back as its cost ("Off route, back on the road").
 //
 // The Tremola slice is streamed in node and a real Vehicle is ridden into every side road that leaves a ride junction
 // at 10 m/s, from 40 m before the junction, along the side road and on through the roads it meets (the straightest
@@ -129,7 +129,7 @@ async function rideWay(env, way) {
             out.onRoad = at.distance <= at.width / 2 || env.ground.sideRoadY(before.x, before.z) !== null;
             return out;
         }
-        const fired = env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT });
+        const fired = env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT, position: v.position });
         if (out.warnedM === null && env.guide.cause) Object.assign(out, { warnedM: Math.round(m), warnedT: tick * DT });
         if (fired === 'restart') {
             Object.assign(out, { cause: reason, restartM: Math.round(m), restartT: tick * DT });
@@ -160,7 +160,10 @@ const DEBT = {
     // Legs 6 to 8 (worlds/haslital) ride every side road of their folder, so each reads the folder's count (2026-11-27)
     'gadmen-innertkirchen': { steep: 13, unrestarted: 12, onRoad: 3 },
     'innertkirchen-guttannen': { steep: 13, unrestarted: 12, onRoad: 3 },
-    'guttannen-grimsel': { steep: 13, unrestarted: 12, onRoad: 3 }
+    'guttannen-grimsel': { steep: 13, unrestarted: 12, onRoad: 3 },
+    // Legs 9 and 10 (worlds/furka) ride every side road of their folder too (2026-11-30)
+    'grimsel-furka': { steep: 7, unrestarted: 2, onRoad: 0 },
+    'furka-hospental': { steep: 7, unrestarted: 2, onRoad: 0 }
 };
 
 describe.each(stagesFor())('the %s stage: a side road is open, and the off-route rule brings back a rider who takes one', (stage) => {

@@ -82,11 +82,13 @@ describe('the group\'s pace', () => {
         // same red light
         expect(b.stopped).toBeLessThan(0.33);
         expect(b.group).toBeGreaterThan(14);
-        expect(b.moving).toBeGreaterThan(19.5);
+        // (19.3, not 19.5: the riders are real bikes, and the crew's engines pull 5.5 m/s^2 net at 25 m/s, place 5's
+        // 4.2, where the old plan gathered 7.35 at any speed; the owner's ruling, 2026-12-02)
+        expect(b.moving).toBeGreaterThan(19.3);
         expect(a.moving).toBeGreaterThan(20.5);
     }, 900000);
 
-    test('every rider of the group rides the group\'s pace: its traits\' pace times GROUP.pace, its bends at the square of it, held at gripMost, its braking planned at planMost at most', () => {
+    test('every rider of the group rides the group\'s pace: its traits\' pace times GROUP.pace, its bends at the square of it, held at gripMost and its own bike\'s lean, its braking planned at planMost and its own bike\'s brake at most', () => {
         expect(G.pace).toBeGreaterThan(1);
         const grip = Math.min(G.pace * G.pace, G.gripMost);
         // (the bends at 1 g at the most)
@@ -96,8 +98,13 @@ describe('the group\'s pace', () => {
             const kind = route.kindAt(sOf(r), {});
             const pace = Traffic.paceOf(Traffic.roadTrait(r.character, kind));
             expect(r.baseSpeed).toBeCloseTo((pace.speed + r.pace.luck * pace.spread) * r.pace.scale * G.pace, 1);
-            expect(r.drive.plan).toBeCloseTo(Math.min(3 * grip, G.planMost), 6);
-            expect(r.drive.brake).toBe(G.brakeMs);
+            // (a rider drawn as a real bike plans its braking at its own bike's brake, its hard braking the bike's
+            // upright brake, and takes its bends within its own bike's lean: LanePilot.limits; .agent/system/group.md,
+            // "The riders as real bikes")
+            const own = r.body ? game.LanePilot.limits(r.body) : null;
+            expect(r.drive.plan).toBeCloseTo(own ? own.brake : Math.min(3 * grip, G.planMost), 6);
+            expect(r.drive.lateral).toBeLessThanOrEqual((own ? own.bend : Infinity) + 1e-9);
+            expect(r.drive.brake).toBe(own ? Math.max(G.brakeMs, own.brakeAt(0)) : G.brakeMs);
             // (it never plans to stop in less room than its hard braking stops it in, which the following rule reads)
             expect(r.drive.plan).toBeLessThanOrEqual(r.drive.brake);
             expect(r.drive.lateral).toBeLessThanOrEqual(4 * grip + 1e-9);

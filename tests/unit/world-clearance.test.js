@@ -26,7 +26,9 @@ describe('the Tremola slice: no scenery in a road', () => {
         const { fetchFn } = diskFetch();
         gathered = await rideAndGather(game, { fetchFn, stepM: 100, models: modelStandIns(THREE, readFileSync, root) });
         offenders = audit(gathered.bands, gathered.things);
-    }, 300000);
+        // (the ride builds every tile of the stage, towns, ways and the railway's included: 280 to 460 s on the shared
+        // hosts on 2026-12-01, a whole-ride scan for each tuft 77 s of it before WorldRoute.nearestWhole; 300 s timed out)
+    }, 900000);
 
     test('every kind of scenery was placed and measured', () => {
         const counts = {};

@@ -22,6 +22,8 @@ class WorldData {
     static get SAMPLE_BYTES() { return 16; }
     static get NODE_BYTES() { return 16; }
     static get EDGE_BYTES() { return 24; }
+    // A side edge shorter than this from a ride node to a dead end is not a road (dropSpurs)
+    static get SPUR_M() { return 12; }
     static get BUILDING_BYTES() { return 16; }
     static get FORMAT() { return 1; }
     static get SHIPPED_BASE() { return 'world/'; }
@@ -103,13 +105,28 @@ class WorldData {
         this.junctions = junctions;
         this.decodeNodes(nodes);
         this.decodeEdges(edges);
+        this.dropSpurs();
+        // The side roads that are not plain asphalt (js/world/surfaces.js): their samples carry the class's flag
+        this.surfaces = typeof WorldSurfaces !== 'undefined' ? new WorldSurfaces(this) : null;
         // What the files hold, which every stage's view is made from (useStage)
         const m = this.manifest;
-        this.file = { ride, junctions, places: m.places || [], structures: m.structures || [], landmarks: m.landmarks || [], stops: m.stops || [], junctionS: m.junctions || [] };
+        this.file = { ride, junctions, places: [...(m.places || []), ...WorldData.handPlaces(m)], structures: m.structures || [], landmarks: m.landmarks || [], stops: m.stops || [], junctionS: m.junctions || [], limits: m.limits || null, towns: m.towns || [], passes: m.passes || [] };
         this.useStage(null);
         await this.ensureChunks(this.rideChunks());
         this.trusted = await this.checkTrust(manifestBuffer);
         return this;
+    }
+
+    // The stopping places laid by hand (WorldPlaces.HAND) for the stages this folder holds that its places do not
+    // already hold: in the ride's forward frame as the files are, so a stage ridden against it turns them round with
+    // the rest. A row the importer carved is in the folder's places (by its id) and is taken from there; on a folder
+    // imported before that, the row lies on its `uncarved` stretch, where the land was already level. The tools load
+    // this file without places.js: they read the importer's places only
+    static handPlaces(manifest) {
+        if (typeof WorldPlaces === 'undefined') return [];
+        const ids = new Set((manifest.stages || []).map(st => st.id));
+        const held = new Set((manifest.places || []).map(p => p.id));
+        return WorldPlaces.HAND.filter(p => ids.has(p.stage) && !held.has(p.id)).map(({ uncarved, ...p }) => ({ ...p, ...(uncarved || {}) }));
     }
 
     // The data as `stage` rides it (manifest.stages: `dir` 1 the way the ride runs, -1 against it). Every distance in the
@@ -121,7 +138,7 @@ class WorldData {
     // importer made, as the files hold them. Call it once, after load and before anything reads the ride.
     useStage(stage) {
         const file = this.file, ride = file.ride, manifest = this.manifest;
-        Object.assign(manifest, { places: file.places, structures: file.structures, landmarks: file.landmarks, stops: file.stops, junctions: file.junctionS });
+        Object.assign(manifest, { places: file.places, structures: file.structures, landmarks: file.landmarks, stops: file.stops, junctions: file.junctionS, limits: file.limits, towns: file.towns, passes: file.passes });
         this.junctions = file.junctions;
         if (!stage) {
             const own = (manifest.stages || []).filter(st => !st.base);
@@ -153,10 +170,16 @@ class WorldData {
         this.ride = { ...ride, path, stages: [oriented], stations };
         this.stage = oriented;
         if (dir === -1) {
-            manifest.places = (manifest.places || []).map(p => ({ ...p, s: at(p.s + p.length), side: -p.side })).sort((p, q) => p.s - q.s);
+            // (`forwardS` keeps where it starts in the forward frame: its look is chosen from that, WorldPlaces.keyOf)
+            manifest.places = (manifest.places || []).map(p => ({ ...p, s: at(p.s + p.length), side: -p.side, forwardS: p.s })).sort((p, q) => p.s - q.s);
             manifest.structures = (manifest.structures || []).map(st => { const [s0, s1] = span(st.s0, st.s1); return { ...st, s0, s1 }; }).sort((p, q) => p.s0 - q.s0);
             manifest.landmarks = (manifest.landmarks || []).map(l => ({ ...l, s: at(l.s) })).sort((p, q) => p.s - q.s);
             manifest.junctions = (manifest.junctions || []).map(j => ({ ...j, passes: (j.passes || []).map(at).sort((p, q) => p - q) }));
+            // (the speed limits' runs, the towns and the passes of tools/world/limits.mjs; a side road's runs are along
+            // its own edge and stay as they are)
+            if (manifest.limits) manifest.limits = { ...manifest.limits, ride: (manifest.limits.ride || []).map(([s0, s1, v]) => [...span(s0, s1), v]).reverse() };
+            manifest.towns = (manifest.towns || []).map(t => { const [s0, s1] = span(t.s0, t.s1); return { ...t, s0, s1 }; }).sort((p, q) => p.s0 - q.s0);
+            manifest.passes = (manifest.passes || []).map(p => ({ ...p, s: at(p.s) })).sort((p, q) => p.s - q.s);
             this.junctions = (file.junctions || []).map(j => ({
                 ...j,
                 passes: (j.passes || []).map(p => ({ ...p, sIn: at(p.sIn), inEdge: p.outEdge === undefined ? null : p.outEdge, outEdge: p.inEdge === undefined ? null : p.inEdge })).sort((p, q) => p.sIn - q.sIn)
@@ -218,6 +241,31 @@ class WorldData {
                 length: view.getUint32(o + 12, true) / 1000, first: view.getUint32(o + 16, true), count: view.getUint16(o + 20, true),
                 cls: classes[view.getUint8(o + 22)], onRide: (view.getUint8(o + 23) & 1) === 1
             });
+        }
+    }
+
+    // A short dead-end spur off the ride (not a ride edge, one end on a ride node, the other on a node with no other
+    // edge, under SPUR_M) is the stub of a track or a yard the map cut short: a few metres of asphalt that end at a bank
+    // or a shore, which a rider who turns into it can only fall off (world-side-roads: Räterichsboden's crest road
+    // bank, j210). It is marked `spur`: no junction lists it, nothing draws or indexes it, and its nodes no longer
+    // count it in their degree
+    dropSpurs() {
+        const rideNodes = new Set();
+        for (const e of this.edges) if (e.onRide) { rideNodes.add(e.a); rideNodes.add(e.b); }
+        const spurs = new Set();
+        for (const e of this.edges) {
+            if (e.onRide || e.length >= WorldData.SPUR_M) continue;
+            const end = rideNodes.has(e.a) && this.nodes.degree[e.b] === 1 ? e.b : rideNodes.has(e.b) && this.nodes.degree[e.a] === 1 ? e.a : null;
+            if (end === null) continue;
+            e.spur = true;
+            spurs.add(e.id);
+            this.nodes.degree[end] = 0;
+            this.nodes.degree[end === e.a ? e.b : e.a] -= 1;
+        }
+        if (!spurs.size) return;
+        for (const j of this.junctions) {
+            j.incident = j.incident.filter(i => !spurs.has(i.edgeId));
+            for (const pass of j.passes || []) if (pass.barriers) pass.barriers = pass.barriers.filter(b => !spurs.has(b.edgeId));
         }
     }
 
@@ -285,7 +333,7 @@ class WorldData {
     trim(map, max, keep) {
         for (const key of map.keys()) {
             if (map.size <= max) break;
-            if (!keep(key)) map.delete(key);
+            if (!keep(key)) { map.delete(key); this.heldCount = (this.heldCount || 0) + 1; }
         }
     }
 
@@ -306,7 +354,7 @@ class WorldData {
             for (const key of Object.keys(out)) out[key].set(chunk[key].subarray(offset, offset + take), at);
             at += take;
         }
-        return out;
+        return this.surfaces ? this.surfaces.mark(edgeId, out) : out;
     }
 
     tileKey(tx, tz) { return `${tx},${tz}`; }
@@ -342,9 +390,24 @@ class WorldData {
             zones[i] = view.getUint8(4 + n * 2 + i);
         }
         const tile = { key, tx, tz, heights, zones };
+        // (and changed as a part of the world asks: WorldData.reshape)
+        for (const fn of this.reshapers || []) fn(tile);
+        // (the data it came from, not enumerated: TerrainMesh.colours reads the tiles and covers beside it, so two tiles
+        // colour the nodes they share alike)
+        Object.defineProperty(tile, 'world', { value: this });
         this.tiles.set(key, tile);
+        // (counts every tile or cover that came or went: TerrainMesh.colours reads its tiles beside it again only then)
+        this.heldCount = (this.heldCount || 0) + 1;
         this.trim(this.tiles, WorldData.MAX_TILES, k => this.holds && this.holds(k));
         return tile;
+    }
+
+    // A change to every height tile as it is decoded, and to every tile held now (the dams make the land between a
+    // lake and a dam's face lake: WorldDams.flood)
+    reshape(fn) {
+        (this.reshapers = this.reshapers || []).push(fn);
+        // (over a copy: a change that reads a tile moves it to the end of the held list, which a live walk would meet again)
+        for (const tile of [...this.tiles.values()]) fn(tile);
     }
 
     cover(key) { return this.covers.get(key) || null; }
@@ -356,6 +419,7 @@ class WorldData {
         const [tx, tz] = key.split(',').map(Number);
         const grid = new Uint8Array(await this.fetchBuffer(`cover/c-${WorldData.tileName(tx)}_${WorldData.tileName(tz)}.bin`));
         this.covers.set(key, grid);
+        this.heldCount = (this.heldCount || 0) + 1;
         this.trim(this.covers, WorldData.MAX_TILES, k => this.holds && this.holds(k));
         return grid;
     }
@@ -394,7 +458,10 @@ class WorldData {
         if (this.buildings) return this.buildings;
         const view = new DataView(await this.fetchBuffer('buildings.bin'));
         const list = [];
+        // (a mapped building that is a cable car's station is drawn as the station: js/world/cablecars.js)
+        const stations = new Set(((this.manifest && this.manifest.cableCars && this.manifest.cableCars.buildings) || []).map(([x, z]) => `${Math.round(x * 1000)},${Math.round(z * 1000)}`));
         for (let o = 0; o + WorldData.BUILDING_BYTES <= view.byteLength; o += WorldData.BUILDING_BYTES) {
+            if (stations.size && stations.has(`${view.getInt32(o, true)},${view.getInt32(o + 4, true)}`)) continue;
             list.push({
                 x: view.getInt32(o, true) / 1000, z: view.getInt32(o + 4, true) / 1000, w: view.getUint16(o + 8, true) / 10, d: view.getUint16(o + 10, true) / 10,
                 heading: view.getInt16(o + 12, true) / 1e4, h: view.getUint8(o + 14) / 2, kind: view.getUint8(o + 15)

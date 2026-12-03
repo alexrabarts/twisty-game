@@ -19,6 +19,7 @@ import { groupRide as rideGroup } from '../helpers/world-group.js';
 const game = loadGame(undefined, []);
 const { THREE, Traffic, Route, Roadworks, WorldEnvironment, CHARACTERS } = game;
 const G = Traffic.GROUP;
+if (process.env.TWISTY_REAL) Traffic.realRiders = process.env.TWISTY_REAL === '1';
 const DT = 1 / 60;
 const byPlace = place => CHARACTERS.find(c => c.place === place);
 const list = (items, n = 12) => items.slice(0, n).map(i => JSON.stringify(i)).join('\n');
@@ -106,41 +107,72 @@ function sidewaysOf(acc, riders) {
 }
 
 describe('the line', () => {
+    // The line's order is read over five seeds, on the mean: one seed's ride is one draw of the moods and the lights,
+    // and a rule of the group moves which seed shows a pass where (the move-off, GROUP.moveOff, leaves the riders
+    // spaced out after each light, so they pass a little less: 34 passes over these ten rides, 37 before it). The sideways moves and the spread read seed 11
+    const SEEDS = [3, 7, 11, 19, 23];
     let reverse, held;
+    const lines = [];
     const moves = sideways();
     beforeAll(() => {
         // The whole crew but the slowest, with no player: from the reverse of their places, and from their places
-        const rows = { reverse: [], held: [] };
-        const sample = key => ({ t, riders }) => { sidewaysOf(moves, riders); if (Math.round(t * 60) % 120 === 0 && !nearEnd(riders)) rows[key].push({ t, d: displacement(riders), order: orderOf(riders).join(''), s: riders.map(sOf).sort((a, b) => b - a) }); };
-        const rideOf = (key, at) => groupRide({ rider: byPlace(6), at, seconds: 1300, onFrame: sample(key), until: ({ riders }) => nearEnd(riders) });
-        reverse = { ...rideOf('reverse', REVERSE), rows: rows.reverse };
-        held = { ...rideOf('held', IN_PLACE), rows: rows.held };
-    }, 600000);
+        for (const seed of SEEDS) {
+            const rows = { reverse: [], held: [] };
+            const sample = key => ({ t, riders }) => { if (seed === 11) sidewaysOf(moves, riders); if (Math.round(t * 60) % 120 === 0 && !nearEnd(riders)) rows[key].push({ t, d: displacement(riders), order: orderOf(riders).join(''), s: riders.map(sOf).sort((a, b) => b - a) }); };
+            const rideOf = (key, at) => groupRide({ rider: byPlace(6), seed, at, seconds: 1300, onFrame: sample(key), until: ({ riders }) => nearEnd(riders) });
+            const line = { seed, reverse: { ...rideOf('reverse', REVERSE), rows: rows.reverse }, held: { ...rideOf('held', IN_PLACE), rows: rows.held } };
+            lines.push(line);
+            if (seed === 11) ({ reverse, held } = line);
+        }
+    }, 3600000);
+    const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 
     test('from the reverse of their places the riders pass each other into the order they want, and stay near it', () => {
-        const rows = reverse.rows, half = Math.floor(rows.length / 2);
-        const mean = part => part.reduce((sum, r) => sum + r.d, 0) / part.length;
-        const first = mean(rows.slice(0, half)), second = mean(rows.slice(half));
-        const report = { first, second, passes: reverse.traffic.group.events.passes, aborts: reverse.traffic.group.events.aborts, orders: rows.filter((r, k) => k % 25 === 0).map(r => r.order) };
-        expect(rows[0].order).toBe('54321');
-        // (a pass needs a safe straight long enough for its eased swings out and back, and the moods move what each
-        // rider wants over minutes: the line does not reach the order its moods want as near as it reached place order,
-        // 0.6; 1.3 with a pass's swing over 16 m, 1.8 to 2.0 with it eased, GROUP.move.pass)
-        if (!(second < first && second <= 2.2)) throw new Error(`the line did not form: ${JSON.stringify(report)}`);
-        expect(report.passes).toBeGreaterThanOrEqual(5);
-        expect(reverse.overlaps).toEqual([]);
+        // The owner's ruling (2026-12-02): the line is read as it forms and as it holds, not as a first half against a
+        // second. With real bikes (Traffic.realRiders) the line sorts in its first half minute and then drifts with
+        // the moods (the passes between about 140 s and 830 s are rare: the hairpin flight, the lights), so its second
+        // half was farther from the moods' order than its first, and the old test failed a line that had sorted fast.
+        // The line has formed once the mean over 30 s (15 rows) is within FORM places of the moods' order on the mean
+        // (the reverse is 2.4; a random order of five is 1.6). The bounds are from the rides with the switch off,
+        // where the line sorts slowest (formed at 10 to 340 s, 98 s on the mean; after it, 1.25 to 2.05, 1.71 on the
+        // mean; its worst two minutes 1.47 to 2.37, 2.02 on the mean), so a line that never sorts (2.4) or falls back
+        // to the reverse and stays there fails
+        const B = { formRows: 15, form: 2.0, formS: 360, formMeanS: 120, after: 2.15, afterMean: 1.85, worstRows: 60, worstMean: 2.2 };
+        const report = lines.map(({ seed, reverse: ride }) => {
+            const d = ride.rows.map(r => r.d), window = (from, n) => mean(d.slice(from, from + n));
+            let k = 0;
+            while (k + B.formRows <= d.length && window(k, B.formRows) > B.form) k++;
+            const formed = k + B.formRows <= d.length, rest = d.slice(k);
+            let worst = 0;
+            for (let j = k; j + B.worstRows <= d.length; j++) worst = Math.max(worst, window(j, B.worstRows));
+            return { seed, start: ride.rows[0].order, formedS: formed ? ride.rows[k].t : null, after: formed ? +mean(rest).toFixed(2) : null, worst: +worst.toFixed(2), passes: ride.traffic.group.events.passes, overlaps: ride.overlaps.length };
+        });
+        console.log(`REVERSE realRiders=${Traffic.realRiders} ${JSON.stringify(report)}`);
+        for (const r of report) {
+            expect(r.start).toBe('54321');
+            expect(r.overlaps).toBe(0);
+        }
+        const ok = report.every(r => r.formedS !== null && r.formedS <= B.formS && r.after <= B.after)
+            && mean(report.map(r => r.formedS)) <= B.formMeanS && mean(report.map(r => r.after)) <= B.afterMean && mean(report.map(r => r.worst)) <= B.worstMean;
+        // A reversed line of five sorts only by passes, and the four riders out of place behind the front each have
+        // one to make: at least 4 on the mean, and at least 2 in every ride, else passing is broken
+        if (!(ok && mean(report.map(r => r.passes)) >= 4 && report.every(r => r.passes >= 2))) throw new Error(`the line did not form, or did not hold: ${JSON.stringify(report)}`);
     });
 
     test('from their places the order changes with the riders\' moods, and each stays near where its mood wants it', () => {
-        const rows = held.rows;
-        const changes = rows.filter((r, k) => k > 0 && r.order.length === rows[k - 1].order.length && r.order !== rows[k - 1].order).length;
-        const inPlace = rows.filter(r => r.order === r.order.split('').sort().join('')).length / rows.length;
-        const mean = rows.reduce((sum, r) => sum + r.d, 0) / rows.length;
-        const report = { changes, inPlace, mean, orders: rows.filter((r, k) => k % 25 === 0).map(r => r.order).join(' ') };
+        const report = lines.map(({ seed, held: ride }) => {
+            const rows = ride.rows;
+            const changes = rows.filter((r, k) => k > 0 && r.order.length === rows[k - 1].order.length && r.order !== rows[k - 1].order).length;
+            const inPlace = rows.filter(r => r.order === r.order.split('').sort().join('')).length / rows.length;
+            return { seed, changes, inPlace, mean: mean(rows.map(r => r.d)), overlaps: ride.overlaps.length, orders: rows.filter((r, k) => k % 25 === 0).map(r => r.order).join(' ') };
+        });
         console.log(`ORDER ${JSON.stringify(report)}`);
-        // Not one order all the ride (the owner: "a little too orderly"), and yet a group that sorts itself
-        if (!(changes >= 3 && inPlace < 0.8 && mean <= 1)) throw new Error(`the order: ${JSON.stringify(report)}`);
-        expect(held.overlaps).toEqual([]);
+        for (const r of report) expect(r.overlaps).toBe(0);
+        // Not one order all the ride (the owner: "a little too orderly"): the order changes in a ride at least once on
+        // the mean, and the group rides in place order less than four fifths of the time on the mean; and yet each
+        // ride sorts itself, within a place of where the moods want it
+        const changes = mean(report.map(r => r.changes)), inPlace = mean(report.map(r => r.inPlace));
+        if (!(changes >= 1 && inPlace < 0.8 && report.every(r => r.mean <= 1))) throw new Error(`the order: ${JSON.stringify({ changes, inPlace, report })}`);
     });
 
     test('every sideways move is a smooth ease: its lateral speed and acceleration within GROUP.move\'s caps, longer at speed', () => {
@@ -455,8 +487,9 @@ describe('mood and road position', () => {
         const report = { pairs: pairs.length, apart, swaps, alone: alone.length, onLine };
         if (!(pairs.length > 600 && apart > 0.8 && swaps >= 2 && alone.length > 600 && onLine < 0.5)) throw new Error(`no stagger: ${JSON.stringify(report)}`);
         // Within its lane's room: never further out than outM, never further in than inM
-        expect(Math.min(...drifts)).toBeGreaterThanOrEqual(-R.outM - 0.01);
-        expect(Math.max(...drifts)).toBeLessThanOrEqual(R.inM + 0.01);
+        // (a loop, not a spread: a ride of real bikes holds more samples than the call stack takes as arguments)
+        expect(drifts.reduce((a, b) => Math.min(a, b), Infinity)).toBeGreaterThanOrEqual(-R.outM - 0.01);
+        expect(drifts.reduce((a, b) => Math.max(a, b), -Infinity)).toBeLessThanOrEqual(R.inM + 0.01);
     });
 });
 

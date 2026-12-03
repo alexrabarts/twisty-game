@@ -4,6 +4,7 @@
 // (e, n) = (x, z). The caller converts from LV95. The graph keeps every motor road within CORRIDOR_M of the ride;
 // the ride is an ordered list of edge uses. A gap between waypoints stops the import, and nothing bridges it.
 import { isMotorRoad, buildGraph, shortestPath, snapWaypoints } from './inspect.mjs';
+import { FLAG, structureFlags } from './profile.mjs';
 
 export const CORRIDOR_M = 1000;
 const STAMP_CELL_M = 100;
@@ -138,7 +139,17 @@ export function buildCorridorGraph({ edges, stages, corridorM = CORRIDOR_M }) {
     if (e) side.push(e);
   }
   side.sort(sideOrder);
-  for (const e of looseKept(out, side, nodes.length)) { e.id = out.length; out.push(e); }
+  // The ends where a tube leads on only as a way the world does not keep (a path, a stair): where a kept road meets
+  // the node in the source, the road goes on past the corridor (a cut end is no graph node at all)
+  const meets = new Uint16Array(nodes.length);
+  for (const e of [...out, ...side]) { meets[e.a]++; meets[e.b]++; }
+  const lost = new Set(), ways = wayIndex(edges.filter(e => !isMotorRoad(e)));
+  for (const [key, id] of nodeIds) {
+    if (key[0] !== 'g' || meets[id] !== 1) continue;
+    const g = graph.nodes[Number(key.slice(1))];
+    if (g.adj.length === 1 && ways(g.xy[0], g.xy[1])) lost.add(id);
+  }
+  for (const e of looseKept(out, side, nodes.length, lost)) { e.id = out.length; out.push(e); }
 
   const ride = steps.map(st => ({ edgeId: edgeOfPiece.get(st.piece).id, dir: st.from === graph.pieces[st.piece].a ? 1 : -1, stage: st.stage }));
   return { nodes, edges: out, ride, stageSteps, snaps: snaps.map(s => ({ name: s.waypoint.name, distM: s.d, road: s.e.name ?? null })) };
@@ -148,18 +159,37 @@ export function buildCorridorGraph({ edges, stages, corridorM = CORRIDOR_M }) {
 // dropped, then every piece no longer joined to the ride. In the source an old road's bridge is a motor road while
 // the ways that lead to it are paths (Weg), which stay out (isMotorRoad): the bridge was kept alone and drawn as a
 // deck in the air (andermatt-goeschenen, edges 730 and 731 at ride km 1.9 and 2.1). Repeats until nothing changes,
-// as a dropped bridge can leave another dead end
-export function looseKept(ride, side, nodeCount) {
+// as a dropped bridge can leave another dead end.
+// A tube (a tunnel or a gallery) is dropped the same way where its dead end leads on only as a way the world does not
+// keep (`paths`, nodes a path or a stair meets and no kept road of the source): leg 3's footpath underpass under the
+// hairpin at s 2 988 is a `3m Strasse` marked `Unterfuehrung` between two paths (side edge 718), kept alone, and its
+// inner portal's beam lay in the grass inside the hairpin. A tube whose road goes on past the corridor, or whose line
+// simply ends in the source (the Gotthard road tunnel's portals, whose motorway the map does not join to it), stays
+// A short dead-end spur off the ride (one end on a ride node, the other on a node no other edge meets, under SPUR_M) is
+// dropped first: a few metres of asphalt to a bank or a shore that a rider can only fall off (js/world/data.js dropSpurs
+// drops the same edges from a folder imported before this rule).
+export const SPUR_M = 12;
+export function looseKept(ride, side, nodeCount, paths = new Set()) {
   const bridge = e => /br(ue|ü)cke/i.test(e.structure ?? '');
-  let kept = side.slice();
+  const tube = e => (structureFlags(e.structure) & (FLAG.tunnel | FLAG.gallery)) !== 0;
+  const lead = new Set(paths);
+  const onRide = new Set(ride.flatMap(e => [e.a, e.b]));
+  const all = new Uint16Array(nodeCount);
+  for (const e of [...ride, ...side]) { all[e.a]++; all[e.b]++; }
+  const spur = e => e.length < SPUR_M && ((onRide.has(e.a) && all[e.b] === 1) || (onRide.has(e.b) && all[e.a] === 1));
+  let kept = side.filter(e => !spur(e));
   for (let changed = true; changed;) {
     changed = false;
     const deg = new Uint16Array(nodeCount);
     for (const e of [...ride, ...kept]) { deg[e.a]++; deg[e.b]++; }
-    const next = kept.filter(e => !(bridge(e) && (deg[e.a] === 1 || deg[e.b] === 1)));
+    const alone = n => deg[n] === 1 && lead.has(n);
+    const gone = kept.filter(e => tube(e) && (alone(e.a) || alone(e.b)));
+    // (a tube that led to a dropped one now leads on only as that path too)
+    for (const e of gone) { lead.add(e.a); lead.add(e.b); }
+    const next = kept.filter(e => !(bridge(e) && (deg[e.a] === 1 || deg[e.b] === 1)) && !gone.includes(e));
     if (next.length !== kept.length) { kept = next; changed = true; }
   }
-  // (and a piece that only a dropped bridge joined to the ride: joined before, cut off now. A piece the corridor
+  // (and a piece that only a dropped bridge or tube joined to the ride: joined before, cut off now. A piece the corridor
   // cut off on its own stays as it was)
   const reached = list => {
     const reach = new Set();
@@ -173,6 +203,23 @@ export function looseKept(ride, side, nodeCount) {
   if (kept.length === side.length) return kept;
   const before = reached(side), after = reached(kept);
   return kept.filter(e => after.has(e.a) || !before.has(e.a));
+}
+
+// A test of whether any vertex of `lines` lies within NODE_TOL_M of (x, z): where a way of the source meets a node
+function wayIndex(lines, tol = 0.5) {
+  const cells = new Map();
+  const key = (i, j) => `${i},${j}`;
+  for (const e of lines) for (const p of e.pts) {
+    const k = key(Math.floor(p[0]), Math.floor(p[1]));
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(p);
+  }
+  return (x, z) => {
+    for (let i = Math.floor(x - tol); i <= Math.floor(x + tol); i++) for (let j = Math.floor(z - tol); j <= Math.floor(z + tol); j++) {
+      for (const p of cells.get(key(i, j)) ?? []) if (Math.hypot(p[0] - x, p[1] - z) <= tol) return true;
+    }
+    return false;
+  };
 }
 
 export function degreeOf(nodes, edges) {

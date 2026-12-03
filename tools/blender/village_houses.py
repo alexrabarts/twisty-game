@@ -37,16 +37,41 @@ TILE = hexc(0x8A4A34)
 CREAM = hexc(0xEFE8D8)
 IRON = hexc(0x1E1E22)
 PAINT = hexc(0xF0F0F0)
-FLOWERS = [hexc(0xC8242C), hexc(0xC8242C), hexc(0xDC5074), hexc(0xECE6DA), hexc(0x447A30), hexc(0x386A28)]
+# The shutters of a timber-fronted house: painted green, as the valley's chalets have them (white shutters in a row on
+# dark logs read as letters from the chase camera, the critics' finding)
+GREEN = hexc(0x3F5E3B)
+# A shed's roof weathered paler than a house's (a dark roof over dark boards read as a black wedge from the road)
+SLAB_GREY = hexc(0x8C8880)
+SHINGLE_OLD = hexc(0x86735E)
+# Geraniums as the sun and the haze leave them: muted reds, a pink, a white (saturated blocks read as letters at the chase
+# camera's distance, the critics' finding)
+FLOWERS = [hexc(0x9C3330), hexc(0xA8403A), hexc(0xA0566A), hexc(0xCFC8BC)]
+LEAVES = [hexc(0x34502A), hexc(0x2E4824), hexc(0x3C5A2E)]
 LAMP = (1.0, 0.74, 0.42)
+# The lime render's white, before its wash: off-white, not paper (the critics: "flat paper-white"); TWISTY_PLASTER
+PLASTER = float(os.environ.get("TWISTY_PLASTER", "0.76"))
+# The plaster's cells: its wash is in the vertex colours, its grain in the surface maps (village_surfaces.py), so a
+# cell no longer needs to be small; TWISTY_PLASTER_CELL for a variant
+PLASTER_CELL = float(os.environ.get("TWISTY_PLASTER_CELL", "2.5"))
+# How much longer a roof's slab runs along its course than the tile sizes the houses give
+TILE_RUN = float(os.environ.get("TWISTY_TILE_RUN", "1.4"))
+# How far each course of a roof stands off the course under it (Shape.slab `lap`); TWISTY_LAP for a variant
+LAP = float(os.environ.get("TWISTY_LAP", "0.035"))
+# Whether the roofs carry their gutters, downpipes and snow guards (TWISTY_WORKS=0 for a variant without)
+WORKS = os.environ.get("TWISTY_WORKS", "1") != "0"
+# The gutters and downpipes: zinc gone grey; GUTTER_SIDES the faces round each (a box gutter)
+GUTTER = hexc(0x7A7873)
+GUTTER_SIDES = 4
+# How far a window's surround stands out from the wall, its reveal drawn inside it (window); TWISTY_REVEAL for a variant
+REVEAL = float(os.environ.get("TWISTY_REVEAL", "0.16"))
 
 
 def plaster(sh):
     def colour(p):
-        g = 0.82 + 0.13 * sh.noise(p, 2.6) + 0.06 * sh.noise(p, 0.6)
-        # Splash and damp darken the first metre
-        g -= 0.14 * max(0.0, 1.0 - p.y / 1.1)
-        return (g, g, g * 0.985)
+        g = PLASTER + 0.1 * sh.noise(p, 2.6) + 0.05 * sh.noise(p, 0.6)
+        # Splash and damp darken the first metre, and the rain the wall's top under the eaves
+        g -= 0.16 * max(0.0, 1.0 - p.y / 1.2)
+        return (g, g * 0.985, g * 0.95)
     return colour
 
 
@@ -55,16 +80,16 @@ def clad(sh, f, s0, s1, y0, y1, kind, top=None, breaks=(), coarse=False):
     line = top or (lambda s: y1)
     low = lambda s: y0
     if kind == "plaster":
-        sh.region(f, s0, s1, y0, line, plaster(sh), tag="wall", cell=3.0 if coarse else 1.5, breaks=breaks, bottom=low)
+        sh.region(f, s0, s1, y0, line, plaster(sh), tag="wall", cell=3.0 if coarse else PLASTER_CELL, breaks=breaks, bottom=low)
     elif kind == "boards":
-        sh.region(f, s0, s1, y0, line, lambda i, r, c: sh.jitter(TIMBER, 0.14, 0.04), d=0.03, cell=1.5 if coarse else 0.3, breaks=breaks, rows=1, bottom=low)
+        sh.region(f, s0, s1, y0, line, lambda i, r, c: sh.jitter(TIMBER, 0.14, 0.04), tag="timber", d=0.03, cell=1.5 if coarse else 0.3, breaks=breaks, rows=1, bottom=low)
     elif kind == "logs":
         shades = {}
         count = max(1, round((y1 - y0) / 0.29))
         tint = lambda i, r, c: scale(shades.setdefault(r, sh.jitter(TIMBER, 0.13, 0.04)), sh.rng.uniform(0.96, 1.04))
-        sh.region(f, s0, s1, y0, line, tint, d=0.03, cell=3.0 if coarse else 1.6, breaks=breaks, rows=lambda i: count, bottom=low)
+        sh.region(f, s0, s1, y0, line, tint, tag="log", d=0.03, cell=3.0 if coarse else 1.6, breaks=breaks, rows=lambda i: count, bottom=low)
     elif kind == "stone":
-        sh.courses(f, s0, s1, y0, y1, RUBBLE, d=0.03, course=0.36, stone=(0.4, 0.95) if not coarse else (2.0, 3.0), vary=0.2)
+        sh.courses(f, s0, s1, y0, y1, RUBBLE, d=0.03, course=0.36, stone=(0.4, 0.95) if not coarse else (2.0, 3.0), vary=0.2, tag="stone")
     else:
         raise SystemExit(f"no cladding named {kind}")
 
@@ -80,15 +105,19 @@ def window(sh, f, s, y, w=1.0, h=1.35, shutters=True, box=False, frame=CREAM, si
             corners = [(s0, y0), (s1, y0), (s1, y1), (s0, y1)]
             sh.face([f.p(ss, yy, 0.035) for ss, yy in corners], [(index / 255, glow(ss, yy), 0.0) for ss, yy in corners], f.out, "glass")
     t = 0.09
-    sh.fbox(f, (a - t, a), (y - t, y + h + t), (0.0, 0.1), frame, skip=("back", "top", "bottom"))
-    sh.fbox(f, (b, b + t), (y - t, y + h + t), (0.0, 0.1), frame, skip=("back", "top", "bottom"))
-    sh.fbox(f, (a, b), (y + h, y + h + t), (0.0, 0.1), frame, skip=("back", "left", "right", "top"))
-    sh.fbox(f, (a, b), (y - t, y), (0.0, 0.1), frame, skip=("back", "left", "right", "bottom"))
+    # The surround stands REVEAL out from the wall and its inner faces are the reveal: the glass sits that deep in it
+    # and the frame's shadow falls on it
+    r = max(0.1, REVEAL)
+    # (the jambs' outer sides are left out where the shutters stand against them; a window with none keeps them)
+    sh.fbox(f, (a - t, a), (y - t, y + h + t), (0.0, r), frame, skip=("back", "bottom") + (("left",) if shutters else ()))
+    sh.fbox(f, (b, b + t), (y - t, y + h + t), (0.0, r), frame, skip=("back", "bottom") + (("right",) if shutters else ()))
+    sh.fbox(f, (a, b), (y + h, y + h + t), (0.0, r), frame, skip=("back", "left", "right"))
+    sh.fbox(f, (a, b), (y - t, y), (0.0, r), frame, skip=("back", "left", "right", "bottom"))
     bar = 0.028
     sh.face([f.p(s - bar, y, 0.06), f.p(s + bar, y, 0.06), f.p(s + bar, y + h, 0.06), f.p(s - bar, y + h, 0.06)], frame, f.out)
     sh.face([f.p(a, y + h / 2 - bar, 0.06), f.p(b, y + h / 2 - bar, 0.06), f.p(b, y + h / 2 + bar, 0.06), f.p(a, y + h / 2 + bar, 0.06)], frame, f.out)
     if sill:
-        sh.fbox(f, (a - 0.16, b + 0.16), (y - t - 0.09, y - t), (0.0, 0.2), STONE_LIGHT, skip=("back",))
+        sh.fbox(f, (a - 0.16, b + 0.16), (y - t - 0.09, y - t), (0.0, r + 0.1), STONE_LIGHT, skip=("back",))
     if shutters:
         panel = w / 2 + 0.03
         for side, (p0, p1) in (("left", (a - t - panel, a - t)), ("right", (b + t, b + t + panel))):
@@ -98,10 +127,10 @@ def window(sh, f, s, y, w=1.0, h=1.35, shutters=True, box=False, frame=CREAM, si
             for n in range(boards):
                 q0, q1 = p0 + (p1 - p0) * n / boards, p0 + (p1 - p0) * (n + 1) / boards
                 sh.face([f.p(q0, y - 0.03, 0.055), f.p(q1, y - 0.03, 0.055), f.p(q1, y + h + 0.03, 0.055), f.p(q0, y + h + 0.03, 0.055)],
-                        sh.jitter(PAINT, 0.07), f.out, "shutter")
+                        sh.jitter(getattr(sh, "paint", PAINT), 0.07), f.out, "shutter")
             for at in (0.16, 0.8):
                 yy = y + h * at
-                sh.face([f.p(p0, yy, 0.07), f.p(p1, yy, 0.07), f.p(p1, yy + 0.1, 0.07), f.p(p0, yy + 0.1, 0.07)], scale(PAINT, 0.72), f.out, "shutter")
+                sh.face([f.p(p0, yy, 0.07), f.p(p1, yy, 0.07), f.p(p1, yy + 0.1, 0.07), f.p(p0, yy + 0.1, 0.07)], scale(getattr(sh, "paint", PAINT), 0.72), f.out, "shutter")
     if box:
         flowers(sh, f, a - 0.08, b + 0.08, y - t - 0.36, 0.02)
 
@@ -109,12 +138,17 @@ def window(sh, f, s, y, w=1.0, h=1.35, shutters=True, box=False, frame=CREAM, si
 def flowers(sh, f, s0, s1, y, d):
     """A timber box of geraniums, its foot at height y."""
     sh.fbox(f, (s0, s1), (y, y + 0.24), (d, d + 0.3), TIMBER_DARK, skip=("back", "top"))
-    count = max(3, round((s1 - s0) / 0.22))
+    # The leaves first, a lumpy mass hanging over the box's lip, then a few heads of flowers out of it, never in a row
+    count = max(2, round((s1 - s0) / 0.45))
     for n in range(count):
-        c = s0 + (s1 - s0) * (n + 0.5) / count
-        r = sh.rng.uniform(0.09, 0.14)
-        lift = sh.rng.uniform(0.08, 0.24)
-        sh.fbox(f, (c - r, c + r), (y + 0.2, y + 0.24 + lift), (d + 0.04, d + 0.3 + sh.rng.uniform(0.0, 0.1)), sh.rng.choice(FLOWERS), skip=("back", "bottom"), vary=0.12)
+        a = s0 + (s1 - s0) * n / count - 0.03
+        b = s0 + (s1 - s0) * (n + 1) / count + 0.03
+        sh.fbox(f, (a, b), (y + 0.1, y + 0.3 + sh.rng.uniform(0.0, 0.1)), (d + 0.02, d + 0.36 + sh.rng.uniform(0.0, 0.08)), sh.rng.choice(LEAVES), skip=("back", "bottom"), vary=0.15)
+    for n in range(max(2, round((s1 - s0) / 0.35))):
+        c = sh.rng.uniform(s0 + 0.1, s1 - 0.1)
+        r = sh.rng.uniform(0.06, 0.1)
+        top = y + 0.34 + sh.rng.uniform(0.02, 0.12)
+        sh.fbox(f, (c - r, c + r), (top - 0.1, top), (d + 0.08, d + 0.3), sh.rng.choice(FLOWERS), skip=("back", "bottom"), vary=0.12)
 
 
 def lantern(sh, f, s, y, d=0.12):
@@ -201,11 +235,41 @@ def chimney(sh, x, z, y0, y1, w=0.75, d=0.62):
     sh.box((x - w / 2 - 0.12, y1 + 0.34, z - d / 2 - 0.12), (x + w / 2 + 0.12, y1 + 0.42, z + d / 2 + 0.12), STONE, vary=0.05)
 
 
-def shell(name, seed, width, plinth, floors, pitch, ridge, roof, eaves=1.0, verge=0.9, gable=None, tile=(0.62, 0.48)):
+def eave_works(sh, eave, along, length, rise, pipes, guard=True, wall=(0.0, 0.0)):
+    # (`wall`: the way from each pipe to its wall, which it stands 7 cm off)
+    """A gutter under an eave, the downpipes from it to the ground at `pipes` ((x, z) of each, on a wall) and, a little up
+    the slope, a snow guard on its brackets, as the valley's roofs carry them to hold the winter's snow off the street.
+    `eave` is the eave's outer corner at the roof's plane, `along` its way, `rise` the way up the slope."""
+    from mathutils import Vector
+    eave, along, rise = Vector(eave), Vector(along).normalized(), Vector(rise).normalized()
+    normal = along.cross(rise)
+    if normal.y < 0:
+        normal = -normal
+    out = Vector((rise.x, 0, rise.z)).normalized() * -1
+    gutter = eave + out * 0.08 - normal * 0.12
+    sh.tube(gutter, gutter + along * length, 0.075, 0.075, GUTTER, sides=GUTTER_SIDES)
+    for x, z in pipes:
+        foot = Vector((x, 0.2, z))
+        head = Vector((x, gutter.y - 0.22, z))
+        # (the swan neck from the gutter back to the wall, then down it)
+        at = gutter + along * max(0.0, min(length, (Vector((x, gutter.y, z)) - gutter).dot(along)))
+        sh.tube(at, head, 0.045, 0.045, GUTTER, sides=GUTTER_SIDES)
+        sh.tube(head, foot, 0.045, 0.045, GUTTER, sides=GUTTER_SIDES)
+
+    if guard:
+        # (the bar lies on its brackets just over the tiles: from the road the brackets are under a pixel, the critics'
+        # finding; the bar alone holds the line)
+        bar = eave + rise * 0.75 + normal * (0.06 + LAP)
+        sh.tube(bar + along * 0.3, bar + along * (length - 0.3), 0.03, 0.03, IRON, sides=4)
+
+
+def shell(name, seed, width, plinth, floors, pitch, ridge, roof, eaves=1.0, verge=0.9, gable=None, tile=(0.62, 0.48), depth=DEPTH, fine=("front", "left", "right"), works=True):
     """The walls and roof of a house. `floors` is (height, cladding) from the
     ground up; `ridge` is "z" for a gable to the street or "x" for eaves to it."""
     sh = Shape(name, seed)
-    w, D = width, DEPTH
+    w, D = width, depth
+    # (each slab of the file is a run of tiles along the course: the surface maps carry the grain between its joints)
+    tile = (tile[0] * TILE_RUN, tile[1])
     levels = [plinth]
     for height, _ in floors:
         levels.append(levels[-1] + height)
@@ -222,8 +286,8 @@ def shell(name, seed, width, plinth, floors, pitch, ridge, roof, eaves=1.0, verg
     gabled = ("front", "back") if ridge == "z" else ("left", "right")
     for side, f in frames.items():
         L = lengths[side]
-        coarse = side == "back"
-        sh.courses(f, 0, L, -0.6, plinth, STONE, d=0.05, course=0.32, stone=(0.45, 1.1) if not coarse else (2.0, 3.0))
+        coarse = side not in fine
+        sh.courses(f, 0, L, -0.6, plinth, STONE, d=0.05, course=0.32, stone=(0.45, 1.1) if not coarse else (2.0, 3.0), tag="stone")
         for k, (height, kind) in enumerate(floors):
             clad(sh, f, 0, L, levels[k], levels[k + 1], kind, coarse=coarse)
             if k and floors[k - 1][1] != kind and not coarse:
@@ -236,9 +300,13 @@ def shell(name, seed, width, plinth, floors, pitch, ridge, roof, eaves=1.0, verg
         top = eave + w / 2 * tan
         run = (w / 2 + eaves) / cos
         length = D + verge + 0.5
-        sh.slab((-w / 2 - eaves, eave - eaves * tan, -verge), (0, 0, 1), (cos, sin, 0), length, run, roof, soffit=under, tile=tile)
-        sh.slab((w / 2 + eaves, eave - eaves * tan, -verge), (0, 0, 1), (-cos, sin, 0), length, run, roof, soffit=under, tile=tile)
+        sh.slab((-w / 2 - eaves, eave - eaves * tan, -verge), (0, 0, 1), (cos, sin, 0), length, run, roof, soffit=under, tile=tile, lap=LAP, tag="roof", under_tag="timber")
+        sh.slab((w / 2 + eaves, eave - eaves * tan, -verge), (0, 0, 1), (-cos, sin, 0), length, run, roof, soffit=under, tile=tile, lap=LAP, tag="roof", under_tag="timber")
         sh.box((-0.14, top - 0.02, -verge - 0.02), (0.14, top + 0.1, D + 0.52), scale(roof, 0.8), skip=("-y",))
+        if WORKS and works:
+            for sign in (-1, 1):
+                eave_works(sh, (sign * (w / 2 + eaves), eave - eaves * tan, -verge), (0, 0, 1), length, (-sign * cos, sin, 0),
+                           [(sign * (w / 2 + 0.07), 0.35), (sign * (w / 2 + 0.07), D - 0.35)], wall=(-sign, 0.0))
         # Bargeboards on the street gable, and the purlins that carry the verge
         for sign in (-1, 1):
             sh.beam((sign * (w / 2 + eaves), eave - eaves * tan - 0.1, -verge - 0.03), (0, top - 0.1, -verge - 0.03), (0.07, 0.3), TIMBER_DARK)
@@ -249,9 +317,12 @@ def shell(name, seed, width, plinth, floors, pitch, ridge, roof, eaves=1.0, verg
         top = eave + D / 2 * tan
         run = (D / 2 + eaves) / cos
         length = w + 2 * verge
-        sh.slab((-w / 2 - verge, eave - eaves * tan, -eaves), (1, 0, 0), (0, sin, cos), length, run, roof, soffit=under, tile=tile)
-        sh.slab((-w / 2 - verge, eave - eaves * tan, D + eaves), (1, 0, 0), (0, sin, -cos), length, run, roof, soffit=under, tile=tile, plain=True)
+        sh.slab((-w / 2 - verge, eave - eaves * tan, -eaves), (1, 0, 0), (0, sin, cos), length, run, roof, soffit=under, tile=tile, lap=LAP, tag="roof", under_tag="timber")
+        sh.slab((-w / 2 - verge, eave - eaves * tan, D + eaves), (1, 0, 0), (0, sin, -cos), length, run, roof, soffit=under, tile=tile, plain=True, lap=LAP, tag="roof", under_tag="timber")
         sh.box((-w / 2 - verge - 0.02, top - 0.02, D / 2 - 0.14), (w / 2 + verge + 0.02, top + 0.1, D / 2 + 0.14), scale(roof, 0.8), skip=("-y",))
+        if WORKS and works:
+            eave_works(sh, (-w / 2 - verge, eave - eaves * tan, -eaves), (1, 0, 0), length, (0, sin, cos), [(-w / 2 + 0.35, -0.07), (w / 2 - 0.35, -0.07)], wall=(0.0, 1.0))
+            eave_works(sh, (-w / 2 - verge, eave - eaves * tan, D + eaves), (1, 0, 0), length, (0, sin, -cos), [(-w / 2 + 0.35, D + 0.07), (w / 2 - 0.35, D + 0.07)], guard=False, wall=(0.0, -1.0))
         for sign in (-1, 1):
             x = sign * (w / 2 + verge + 0.03)
             sh.beam((x, eave - eaves * tan - 0.1, -eaves), (x, top - 0.1, D / 2), (0.07, 0.3), TIMBER_DARK)
@@ -280,13 +351,17 @@ def plain_window(sh, f, s, y, w=0.9, h=1.2, shutters=False):
     glow = lambda ss, yy: 1.0 - 0.3 * abs(ss - s) / (w / 2) - 0.14 * (yy - y) / h
     sh.face([f.p(ss, yy, 0.035) for ss, yy in corners], [(index / 255, glow(ss, yy), 0.0) for ss, yy in corners], f.out, "glass")
     t = 0.09
-    for box in (((a - t, a), (y - t, y + h + t)), ((b, b + t), (y - t, y + h + t)), ((a, b), (y + h, y + h + t)), ((a, b), (y - t, y))):
-        sh.fbox(f, box[0], box[1], (0.0, 0.08), CREAM, skip=("back", "left", "right", "top", "bottom"))
-    sh.fbox(f, (a - 0.12, b + 0.12), (y - t - 0.08, y - t), (0.0, 0.16), STONE_LIGHT, skip=("back", "left", "right", "bottom"))
+    # The surround stands REVEAL out from the wall and its inner faces are the reveal, so the glass sits back in a
+    # depth of its own and the frame throws a shadow on it
+    # (the head and the sill meet the jambs end to end, and the sill's own stone lies under the frame's foot)
+    hidden = {0: ("left",) if shutters else (), 1: ("right",) if shutters else (), 2: ("left", "right"), 3: ("left", "right", "bottom")}
+    for k, box in enumerate((((a - t, a), (y - t, y + h + t)), ((b, b + t), (y - t, y + h + t)), ((a, b), (y + h, y + h + t)), ((a, b), (y - t, y)))):
+        sh.fbox(f, box[0], box[1], (0.0, max(0.08, REVEAL)), CREAM, skip=("back",) + hidden[k])
+    sh.fbox(f, (a - 0.12, b + 0.12), (y - t - 0.08, y - t), (0.0, max(0.16, REVEAL + 0.06)), STONE_LIGHT, skip=("back", "left", "right", "bottom"))
     if shutters:
         panel = w / 2 + 0.03
         for p0, p1 in ((a - t - panel, a - t), (b + t, b + t + panel)):
-            sh.face([f.p(p0, y - 0.03, 0.055), f.p(p1, y - 0.03, 0.055), f.p(p1, y + h + 0.03, 0.055), f.p(p0, y + h + 0.03, 0.055)], sh.jitter(PAINT, 0.07), f.out, "shutter")
+            sh.face([f.p(p0, y - 0.03, 0.055), f.p(p1, y - 0.03, 0.055), f.p(p1, y + h + 0.03, 0.055), f.p(p0, y + h + 0.03, 0.055)], sh.jitter(getattr(sh, "paint", PAINT), 0.07), f.out, "shutter")
 
 
 def lived_in(sh, frames, levels, w, ground=True, upper=True):
@@ -325,6 +400,7 @@ def chalet():
     """Three storeys under a low wide gable: plastered ground floor, two log floors with balconies."""
     w = 13.0
     sh, frames, levels, top = shell("house_chalet", SEED + 1, w, 0.5, [(2.9, "plaster"), (2.6, "logs"), (2.6, "logs")], 21, "z", SLATE, eaves=1.3, verge=1.25, gable="boards", tile=(0.8, 0.58))
+    sh.paint = GREEN
     f = frames["front"]
     door(sh, f, 2.6, y=0.14)
     for s in (5.6, 8.0, 10.6):
@@ -403,15 +479,8 @@ def inn():
     for s in (5.4, 8.1):
         window(sh, f, s, levels[3] + 0.6, w=0.8, h=1.0, shutters=False)
     sh.fbox(f, (-0.03, w + 0.03), (levels[1] - 0.12, levels[1] + 0.08), (0.0, 0.08), STONE_LIGHT, skip=("back",))
-    # The sign: an iron bracket and a painted board hung from it, a lamp over it
-    s = 1.0
-    sh.fbox(f, (s - 0.03, s + 0.03), (levels[1] + 1.52, levels[1] + 1.58), (0.0, 1.3), IRON, skip=("back",))
-    sh.beam(f.p(s, levels[1] + 0.8, 0.02), f.p(s, levels[1] + 1.5, 0.9), (0.04, 0.04), IRON, ends=False)
-    sign = Frame(f.p(s, 0, 0.3), (0, 0, -1), (-1, 0, 0))
-    sh.fbox(sign, (0.0, 0.9), (levels[1] + 0.62, levels[1] + 1.38), (-0.03, 0.03), hexc(0x6E1F1F), skip=())
-    sh.fbox(sign, (0.12, 0.78), (levels[1] + 0.86, levels[1] + 1.14), (-0.04, 0.04), hexc(0xD9B45A), skip=("top", "bottom"))
-    lamp = Frame(f.p(s - 0.1, 0, 0.0), (1, 0, 0), (0, 0, -1))
-    sh.fbox(lamp, (0.02, 0.18), (levels[1] + 1.62, levels[1] + 1.84), (1.05, 1.21), LAMP, tag="lamp", skip=("bottom",))
+    # (no sign: no building carries a board, a name or a mark; a lantern at the corner instead)
+    lantern(sh, f, 1.0, levels[1] + 0.9)
     for side in ("left", "right"):
         for s in (2.2, 5.4):
             window(sh, frames[side], s, levels[2] + 0.9, w=1.0, h=1.4)
@@ -425,6 +494,7 @@ def barn():
     """A barn made a house: stone below, boards above, a wagon door, a hay door under the eave and a woodpile."""
     w = 15.0
     sh, frames, levels, top = shell("house_barn", SEED + 4, w, 0.4, [(3.2, "stone"), (3.3, "boards")], 29, "x", SHINGLE, eaves=1.35, verge=0.9, gable="boards", tile=(0.55, 0.46))
+    sh.paint = GREEN
     f = frames["front"]
     barn_door(sh, f, 4.0, y=0.05)
     lantern(sh, f, 6.1, 2.3)
@@ -482,13 +552,50 @@ def cottage():
     return sh
 
 
+def slats(sh, f, s0, s1, y0, y1, gap=0.035, d=0.03):
+    """A boarded wall with dark gaps between its boards, as a hay store is built to let the air through."""
+    count = max(1, round((s1 - s0) / 0.24))
+    for n in range(count):
+        a = s0 + (s1 - s0) * n / count
+        b = s0 + (s1 - s0) * (n + 1) / count
+        sh.face([f.p(a, y0, d), f.p(b - gap, y0, d), f.p(b - gap, y1, d), f.p(a, y1, d)], sh.jitter(TIMBER, 0.16, 0.05), f.out, "timber")
+        sh.face([f.p(b - gap, y0, d - 0.03), f.p(b, y0, d - 0.03), f.p(b, y1, d - 0.03), f.p(b - gap, y1, d - 0.03)], scale(TIMBER_DARK, 0.35), f.out)
+
+
+def shed_hay():
+    """A hay store for a small mapped building: a rubble byre below, slatted boards above, a stone-slab roof."""
+    w, D = 5.6, 4.4
+    sh, frames, levels, top = shell("shed_hay", SEED + 6, w, 0.3, [(2.0, "stone"), (1.7, "boards")], 30, "x", SLAB_GREY, eaves=0.55, verge=0.45, gable="boards", tile=(0.9, 0.7), depth=D, fine=(), works=False)
+    f = frames["front"]
+    door(sh, f, 1.3, w=0.95, h=1.75, y=0.08, lit=False, surround=STONE, step=False, boards=4)
+    slats(sh, f, 0.15, w - 0.15, levels[1] + 0.05, levels[2] - 0.05)
+    sh.fbox(f, (2.8, 4.3), (levels[1] + 0.25, levels[1] + 1.45), (0.04, 0.07), scale(TIMBER_DARK, 0.4), skip=("back",))
+    slats(sh, frames["left"], 0.15, D - 0.15, levels[1] + 0.05, levels[2] - 0.05)
+    # A slit in the byre's flank, a wall's thickness deep
+    for side in ("left", "right"):
+        sh.fbox(frames[side], (D / 2 - 0.08, D / 2 + 0.08), (0.9, 1.5), (-0.02, 0.06), scale(TIMBER_DARK, 0.3), skip=("back",))
+    return sh
+
+
+def shed_store():
+    """A timber store or garage: boards on a stone plinth, a wide double door, a shingled roof, a window each flank."""
+    w, D = 6.0, 5.0
+    sh, frames, levels, top = shell("shed_store", SEED + 7, w, 0.35, [(2.5, "boards")], 26, "z", SHINGLE_OLD, eaves=0.6, verge=0.5, gable="boards", tile=(0.8, 0.6), depth=D, fine=(), works=False)
+    f = frames["front"]
+    barn_door(sh, f, w / 2, w=2.6, h=2.1, y=0.06)
+    plain_window(sh, frames["left"], D / 2, levels[0] + 1.0, w=0.7, h=0.8)
+    plain_window(sh, frames["right"], D / 2, levels[0] + 1.0, w=0.7, h=0.8)
+    return sh
+
+
 def main():
     common.reset(SEED)
-    shapes = [chalet(), farmhouse(), inn(), barn(), cottage()]
+    shapes = [chalet(), farmhouse(), inn(), barn(), cottage(), shed_hay(), shed_store()]
     for shape in shapes:
         if shape.windows > 255:
             raise SystemExit(f"{shape.name}: {shape.windows} windows do not fit a byte")
-    finish(os.path.join(common.ASSETS, "village", "houses.glb"), shapes, SEED, BUDGET)
+    # (TWISTY_HOUSES_OUT writes a variant elsewhere, for a round's comparison: the model-build skill)
+    finish(os.environ.get("TWISTY_HOUSES_OUT") or os.path.join(common.ASSETS, "village", "houses.glb"), shapes, SEED, BUDGET)
 
 
 # Blender runs a --python script as __main__; the landmark scripts import the house kit from here

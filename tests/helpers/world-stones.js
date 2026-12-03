@@ -257,13 +257,38 @@ export function lowWallFaults(game, env, run) {
         const hits = ray.intersectObjects([env.roadGroup], true).filter(h => h.object.name === 'road-works' && h.face.materialIndex === 2);
         return hits.length ? Math.max(...hits.map(h => h.point.y)) : null;
     };
+    // (a wall whose style's guard is a steel rail carries it in its parapet's place as one upright panel on the coping, in
+    // the wall's stone with wallFace y 4 plus its height over 10, LandShade's railPanel: no top for a ray down to meet)
+    const panels = [];
+    env.roadGroup.traverse(o => {
+        if (!o.isMesh || o.name !== 'road-works' || !o.geometry.attributes.wallFace) return;
+        const pos = o.geometry.attributes.position, mark = o.geometry.attributes.wallFace, index = o.geometry.index;
+        const corner = n => (index ? index.getX(n) : n);
+        for (const part of o.geometry.groups) {
+            if (part.materialIndex !== 2) continue;
+            for (let n = part.start; n + 2 < part.start + part.count; n += 3) {
+                const tri = [0, 1, 2].map(c => corner(n + c));
+                if (!tri.every(c => mark.getY(c) > 3.5 && mark.getY(c) < 4.5)) continue;
+                panels.push(tri.map(c => new THREE.Vector3().fromBufferAttribute(pos, c).applyMatrix4(o.matrixWorld)));
+            }
+        }
+    });
+    const railOver = (x, z, seat) => panels.some(tri => {
+        if (Math.max(...tri.map(v => v.y)) <= seat + 0.2) return false;
+        for (let a = 0; a < 3; a++) {
+            const p = tri[a], q = tri[(a + 1) % 3], dx = q.x - p.x, dz = q.z - p.z, len = dx * dx + dz * dz;
+            const u = len ? Math.max(0, Math.min(1, ((x - p.x) * dx + (z - p.z) * dz) / len)) : 0;
+            if (Math.hypot(p.x + dx * u - x, p.z + dz * u - z) <= RoadMesh.COPING_W_M) return true;
+        }
+        return false;
+    });
     const tall = [];
     for (const q of run) {
         const p = env.route.sample(q.s, {}), ox = side * Math.cos(p.heading), oz = -side * Math.sin(p.heading);
         // (the parapet stands on the coping's outer PARAPET_W_M: read half of it in from the face)
         const out = RoadMesh.COPING_W_M / 2 - RoadMesh.PARAPET_W_M / 2;
         const top = stoneOver(q.x + ox * out, q.z + oz * out, q.seat + 3);
-        if (top !== null && top > q.seat + 0.2) tall.push(q);
+        if ((top !== null && top > q.seat + 0.2) || railOver(q.x, q.z, q.seat)) tall.push(q);
         const loc = env.ground.locate(q.x, q.z, { start: q.index - 4, end: q.index + 4 }, {});
         const zone = env.ground.zoneAt(loc, loc.width / 2);
         if (used && !(zone.kind === 'wall' && zone.parapet)) bad.push(`s ${q.s.toFixed(1)}: the physics edge is ${zone.kind}${zone.parapet ? '' : ' with no parapet'}`);

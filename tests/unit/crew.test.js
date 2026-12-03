@@ -16,7 +16,7 @@ const root = new URL('../../', import.meta.url);
 // 6152, and 2576 as the procedural bike that stood until its files were in, which is what the window's budget probe
 // counted (world-budget: four of them, 10304). A far bike and a light rider are held to about half the first, each
 // and all five together; Scenery.TRIANGLE_CAP pays what five of them cost over the four the probe counted.
-const BUDGET = { bike: 2300, bikeBytes: 72 * 1024, riderBytes: 176 * 1024, worn: 1300, rider: 3600, crew: 17000, meshes: 60 };
+const BUDGET = { bike: 2300, bikeBytes: 72 * 1024, riderBytes: 176 * 1024, worn: 1300, rider: 3600, crew: 17000, meshes: 52 };
 const NODES = ['body', 'wheel_front', 'wheel_rear', 'brake_light'];
 
 const count = geometry => (geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3;
@@ -31,14 +31,15 @@ function triangles(object) {
     return total;
 }
 const levelTriangles = level => [...level.meshes.values()].flat().reduce((sum, { geometry }) => sum + count(geometry), 0);
+// (a mesh a part's primitives were joined into, BikeModels merge, stands for the files' geometry and colours it holds)
 const geometries = object => {
     const found = new Set();
-    object.traverse(o => { if (o.isMesh) found.add(o.geometry); });
+    object.traverse(o => { if (o.isMesh) (o.userData.joined ? o.userData.joined.geometries : [o.geometry]).forEach(g => found.add(g)); });
     return found;
 };
 const colours = object => {
     const found = new Set();
-    object.traverse(o => { if (o.isMesh) found.add(o.material.color.getHex()); });
+    object.traverse(o => { if (o.isMesh) (o.userData.joined && o.userData.joined.colours.length ? o.userData.joined.colours : [o.material.color.getHex()]).forEach(c => found.add(c)); });
     return found;
 };
 
@@ -237,6 +238,40 @@ describe('the touring crew', () => {
         bike.remove();
     });
 
+    // A part's primitives are joined (BikeModels merge): one mesh for each look in a part, each vertex where it was
+    // and in the colour it was drawn in (its own colour times its material's), the parts left as they were
+    test.each(CHARACTERS.map(c => c.id))('%s: each part draws in one mesh for each look, as it drew before', (id) => {
+        const bike = crewRider(CHARACTERS.find(c => c.id === id));
+        let joined = 0;
+        bike.bikeGroup.traverse(o => {
+            if (!o.isMesh || !o.userData.joined) return;
+            joined++;
+            const { geometries: from, colours: tints } = o.userData.joined;
+            const g = o.geometry, position = g.attributes.position, colour = g.attributes.color;
+            let at = 0;
+            from.forEach((source, k) => {
+                const p = source.attributes.position, c = source.attributes.color;
+                const tint = new THREE.Color(tints.length ? tints[k] : 0xffffff);
+                for (let i = 0; i < p.count; i += 7) {
+                    expect(position.getX(at + i)).toBeCloseTo(p.getX(i), 5);
+                    expect(position.getZ(at + i)).toBeCloseTo(p.getZ(i), 5);
+                    if (tints.length) expect(colour.getY(at + i)).toBeCloseTo((c ? c.getY(i) : 1) * tint.g, 4);
+                }
+                at += p.count;
+            });
+            expect(at).toBe(position.count);
+            if (tints.length) expect(o.material.color.getHex()).toBe(0xffffff);
+        });
+        expect(joined).toBeGreaterThan(0);
+        // (no two meshes of one part on the same look are left apart)
+        bike.bikeGroup.traverse(o => {
+            if (!o.userData.primitives) return;
+            const looks = o.children.filter(m => m.isMesh).map(m => m.material.uuid);
+            expect(new Set(looks).size).toBe(looks.length);
+        });
+        bike.remove();
+    });
+
     test('keeps the parts AIMotorcycle drives', () => {
         const bike = crewRider(CHARACTERS[0]);
         [bike.rearWheel, bike.frontWheel, bike.brakeLight, bike.frame, bike.rider].forEach(part => {
@@ -247,8 +282,8 @@ describe('the touring crew', () => {
         const paint = bike.frame.material.color.getHex();
         bike.brakeLight.material.emissive.setHex(0xff0000);
         expect(bike.frame.material.emissive.getHex()).toBe(0x000000);
-        bike.onCollision();
-        expect(bike.frame.material.color.getHex()).toBe(0xff0000);
+        expect(bike.onCollision).toBeUndefined();
+        bike.frame.material.color.setHex(0xff0000);
         // Two riders on the same bike share its geometry and not its paint
         const twin = crewRider(CHARACTERS[0]);
         expect(twin.frame.geometry).toBe(bike.frame.geometry);

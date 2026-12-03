@@ -24,6 +24,10 @@ const DRAW = [
     [/^bikes\/rider\.glb/, 60, 'node'],
     [/^bikes\/rider_far\.glb/, 300, 'node'],
     [/^bikes\//, 300],
+    // The coach's detailed file within CarModels.LAYOUT.coach.farM, its far file beyond
+    [/^cars\/coach\.glb/, 90],
+    // and the camper's within CarModels.LAYOUT.camper.farM
+    [/^cars\/camper\.glb/, 80],
     [/^cars\//, 300],
     [/^hill\//, 100],
     [/^roadworks[:/]/, 230],
@@ -71,8 +75,6 @@ const KNOWN = {
     'bikes/naked.glb:all': 2,
     'bikes/sport.glb:all': 1,
     'cars/hatchback.glb:all': 1,
-    'gorge/portal.glb:portal_arch': 19,
-    'gorge/portal.glb:portal_wing': 1,
     'hill/bicycle.glb:lod0': 4,
     'hill/bicycle.glb:lod1': 2,
     'hill/horse.glb:lod0': 1,

@@ -12,6 +12,7 @@ import { TextEncoder } from 'util';
 const require = createRequire(import.meta.url);
 const { createHandlers } = require('../../functions/lib/handlers.js');
 const { createMemoryDb } = require('../../functions/test/support/memory-db.js');
+const { ANON, GOOGLE } = require('../../functions/test/support/players.js');
 
 (0, eval)(`${readFileSync(new URL('../../js/leaderboard.js', import.meta.url), 'utf8')}\nglobalThis.LeaderboardService = LeaderboardService;\nglobalThis.RunSession = RunSession;`);
 if (!globalThis.crypto?.subtle) Object.defineProperty(globalThis, 'crypto', { value: webcrypto });
@@ -32,12 +33,14 @@ describe('Leaderboard flow', () => {
     let db;
     let handlers;
     let submitted;
+    let context;
 
     // The callables as the Firebase client sees them: { data } in, { data } out
     const functions = {
         httpsCallable: name => async payload => {
             if (name === 'submitRun') submitted.push(payload);
-            return { data: await handlers[name](JSON.parse(JSON.stringify(payload))) };
+            // The Firebase client adds the signed-in account's ID token; the server reads it as context.auth
+            return { data: await handlers[name](JSON.parse(JSON.stringify(payload)), context) };
         }
     };
 
@@ -55,6 +58,7 @@ describe('Leaderboard flow', () => {
         db = createMemoryDb();
         handlers = createHandlers({ db, HttpsError, table: TABLE });
         submitted = [];
+        context = ANON;
     });
     afterEach(() => jest.restoreAllMocks());
 
@@ -303,6 +307,55 @@ describe('Leaderboard flow', () => {
             submitted.length = 0;
             expect(await legacy.submitRun('ABC')).toMatchObject({ success: false, code: 'invalid-name' });
             expect(submitted).toHaveLength(0);
+        });
+    });
+    describe('the game account', () => {
+        // A PlayerAccount as js/account.js gives it: ready() is the Firebase user, or null without one
+        const account = (user, reason = '') => ({ ready: async () => user, blockedReason: () => reason });
+
+        test('a run waits for the account, and its row keeps the uid but the board never shows it', async () => {
+            const service = new LeaderboardService(functions, account({ uid: ANON.auth.uid }));
+            service.deviceFingerprint = 'device';
+            expect(await service.startRun(LONG_ID, { protocol: 2, gates: 14 })).toBe(true);
+            for (let i = 0; i < 14; i++) service.recordCheckpoint(i, (i + 1) * 20000);
+            service.recordFinish(300000);
+            expect(await service.submitRun('TEST')).toMatchObject({ success: true, verified: false });
+            const [entry] = Object.values(db.read(`courseBoards/${LONG_ID}`));
+            expect(entry).toMatchObject({ uid: ANON.auth.uid, verified: false });
+            const board = await newService().fetchLeaderboard(LONG_ID, 10);
+            expect(JSON.stringify(board)).not.toContain(ANON.auth.uid);
+        });
+
+        test('a Google account\'s run comes back verified, and the board marks it', async () => {
+            context = GOOGLE;
+            const service = newService();
+            await service.startRun(LONG_ID, { protocol: 2, gates: 14 });
+            for (let i = 0; i < 14; i++) service.recordCheckpoint(i, (i + 1) * 20000);
+            service.recordFinish(300000);
+            expect(await service.submitRun('ALEX')).toMatchObject({ success: true, verified: true });
+            const board = await newService().fetchLeaderboard(LONG_ID, 10);
+            expect(board.entries[0]).toMatchObject({ playerName: 'ALEX', verified: true });
+        });
+
+        test('without an account nothing is sent, and the submit says why', async () => {
+            const service = new LeaderboardService(functions, account(null, 'sign-in is not switched on for this game yet'));
+            service.deviceFingerprint = 'device';
+            const started = await service.startRun(LONG_ID, { protocol: 2, gates: 14 });
+            expect(started).toMatchObject({ error: 'no-account' });
+            expect(service.noAccount).toBe('sign-in is not switched on for this game yet');
+            const result = await service.submitRun('TEST');
+            expect(result).toMatchObject({ success: false, state: 'no-account' });
+            expect(result.error).toContain('sign-in is not switched on');
+            expect(db.read('sessions')).toBeNull();
+            expect(submitted).toHaveLength(0);
+        });
+
+        test('a server that refuses the call (no token) leaves the run unsent with a reason', async () => {
+            context = undefined;
+            const service = newService();
+            const started = await service.startRun(LONG_ID, { protocol: 2, gates: 14 });
+            expect(started).toMatchObject({ error: 'no-account' });
+            expect(service.noAccount).toContain('did not accept');
         });
     });
 });

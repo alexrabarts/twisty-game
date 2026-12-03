@@ -1,28 +1,22 @@
 #!/usr/bin/env node
-// Browser proof harness for the terrain work. Serves the repo on an ephemeral
-// port, drives the real page in Chrome and prints one JSON document.
+// Browser proof harness for the streamed world and the hill ride. Serves the repo on an ephemeral port, drives the
+// real page in Chrome and prints one JSON document.
 //
-//   node tools/terrain-check.mjs <probe>[,<probe>] [--legs id,id] [--chrome <path>] [--gpu] [--no-assets]
-//   node tools/terrain-check.mjs record-frozen          (phase 0a only: writes tests/golden/browser-baseline.json)
-//   node tools/terrain-check.mjs record-jest            (phase 0a only: writes tests/golden/terrain-baseline.json)
-//   node tools/terrain-check.mjs <probe> --add parts,surface   (writes tests/golden/parts-baseline.json)
-//   node tools/terrain-check.mjs <probe> --update-baseline --legs id [--part ground,decals]
-//   node tools/terrain-check.mjs baseline-diff [--against <sha>]
+//   node tools/terrain-check.mjs <probe>[,<probe>] [--world <id>] [--chrome <path>] [--gpu]
 //
-// Probes: legs snapshot raycast surface parts frames traj gates look shortcuts runoff fog pages budget frametime scene submit mutate atmostate draws atmo
 // World probes (the streamed world, `?world=<id>`; --world <id> picks it, default tremola; --worldData <path> picks the data folder):
 //   world-near-ground world-cover-off world-toggle-ride world-ground-flip world-ground-scan world-ground-off world-window world-haze world-budget world-ground world-junction world-wrongway world-credit world-net world-finish world-restart world-cut world-camera world-frustum world-camera-smooth world-camera-chicane world-camera-frames world-camera-walls world-hud world-shots world-hairpin-shots world-buildings world-frametime world-ride-shots world-hairpin-assist world-floating world-watertight world-trees world-stones world-quality world-fall-shots world-group-shots world-place-shots
 //   node tools/terrain-check.mjs world-camera-chicane --world gotthard-north [--modes near,far] [--speed 20] [--from s --to s] [--dump <file>]   (the chase camera's yaw rate, yaw acceleration and sway over the whole stage, its worst places and every chicane; ridden alone, the crew dropped)
-//   node tools/terrain-check.mjs camera-swing --legs id,id [--modes near,far] [--speed 25]   (the same on the classic legs)
 //   node tools/terrain-check.mjs world-camera-walls --world tremola --gpu [--modes near,far] [--lane M] [--swing K] [--far K] [--apex s,s] [--off] [--shots s,s,s --out <dir>]   (nothing drawn between the chase camera and the bike in any hairpin)
 //   node tools/terrain-check.mjs world-fall-shots --world tremola --gpu --out <dir> [--at s] [--speeds 6,14,28] [--moments 0.15,0.5,1.2]   (the rider's fall of each kind, beside him)
 //   node tools/terrain-check.mjs world-trees --world tremola --gpu [--views 300,1800] [--out <dir> --tag T]   (tree colour against the photos and the land round it)
 //   node tools/terrain-check.mjs world-floating --world tremola --gpu [--every 500] [--views 3600,7990] [--out <dir> --tag T]   (floating roads and land over the road, drawn)
-//   node tools/terrain-check.mjs world-tunnels --world gotthard-north --gpu [--every 200] [--out <dir> --tag T]   (no land in a tunnel's or gallery's box or across its portals; pictures of every portal)
+//   node tools/terrain-check.mjs world-tunnels --world gotthard-north --gpu [--every 200] [--out <dir> --tag T]   (no land in a tunnel's or gallery's box or across its portals, no road across a tube or in a portal's frame; pictures of every portal)
 //   node tools/terrain-check.mjs world-watertight --world tremola --gpu [--every 50] [--from S --to S] [--modes near,far] [--at s,s]   (no gap in the drawn land, no edge works foot over it)
 //   node tools/terrain-check.mjs world-seams --world gotthard-north --gpu [--every 250] [--modes near] [--turns 0,-60,60] [--at s,s] [--out <dir> --tag T]   (no tile edge drawn as a dark line, no line of a new tone where the tiles meet the far land, out to the horizon)
 //   node tools/terrain-check.mjs world-far-seams --world airolo-lookout --gpu [--every 100] [--modes near,far] [--turns 0,-60,60] [--at s,s [--at-only]] [--out <dir> --tag T]   (no sky seen through the land out to 40 km, no line of a new tone at a far grid's edge)
 //   node tools/terrain-check.mjs world-look --world gotthard-north --gpu --script <file> [--out <dir>]   (a script of the caller's in a world page; its pictures saved)
+//   node tools/terrain-check.mjs world-debug-keys --world tremola --gpu --query debug [--out <dir>]   (debug mode's key list: clear of the HUD, the free fly's list, collapse and expand)
 //   node tools/terrain-check.mjs world-fairness --world tremola --gpu [--every 100]   (physics solid only where something is drawn, the band the drawn ribbon, every hairpin ridden at 5 and 7 m/s)
 //   node tools/terrain-check.mjs world-frametime --world tremola --gpu [--frames N]   (chase-view frame time at five points: median and worst)
 //   node tools/terrain-check.mjs world-ride-shots --world tremola --gpu --out <dir> [--tag T]   (the chase view at five points of the ride)
@@ -41,27 +35,17 @@
 //   world-hud rides the fixture of three stages tests/fixtures/world/mini (--world all) unless --worldData is given
 //   node tools/terrain-check.mjs world-finish --world tremola --gpu [--seed S] [--seeds N]   (N rides from seed S; default 5 rides from 1, all must finish)
 //   node tools/terrain-check.mjs world-shots --world tremola --gpu --out <dir>   (hairpins, a junction and the minimap, as PNG files in <dir>)
-// submit: finishes each leg and types a name into the form, against a server answered locally. --reply old|new picks the startRun reply
-//   (new adds protocol and gates for a board in Course.boardTable()); --mutate ready-always makes the client's handshake pass whatever the reply says
-// (`shortcuts` runs its own doubled-back control)
-// --no-assets keeps every leg's procedural dressing, trees and bushes, the procedural bike and the procedural cars (js/sceneassets.js, js/treemodels.js, js/bikemodels.js and js/carmodels.js swap nothing), for a before/after measure.
 // Chrome: --chrome <path>, else TWISTY_CHROME, else PUPPETEER_EXECUTABLE_PATH, else puppeteer's own.
 // Exit: 0 ok, 1 failures, 2 no Chrome or no window.game, 3 --gpu without a hardware renderer.
 //
-// Baselines
-//   tests/golden/browser-baseline.json   frozen at phase 0a: its sha256 must not change
-//   tests/golden/terrain-baseline.json   frozen at phase 0a: the jest goldens
-//   tests/golden/parts-baseline.json     mutable per-leg `parts` and `surface`, guarded as below
 // Never let a page reach production: cloudfunctions.net, firebasedatabase.app and firebaseio.com are aborted.
-// The `submit` probe is the one exception in kind, not in effect: it answers the callable requests itself, so none leaves the machine.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { cpus, loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer';
-import { D6_CLASSES, buildEnvironment, captureLeg, loadGame } from '../tests/helpers/load-game.js';
 import { fairnessWindow, roadworksWindow } from '../tests/helpers/world-fairness.js';
 import { wallWindow, wallRuns, WALL_LIMITS } from '../tests/helpers/world-walls.js';
 import { junctionWindow, junctionReport, junctionLimits } from '../tests/helpers/world-junctions.js';
@@ -69,30 +53,19 @@ import { tunnelWindow, tunnelReport, TUNNEL_LIMITS } from '../tests/helpers/worl
 import { CHICANE, chicanesOf, peaksOf, shapeAt, swingOf, tubeRoom, worstPlaces } from '../tests/helpers/world-chase-ride.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const FROZEN = join(root, 'tests/golden/browser-baseline.json');
-const JEST_GOLDEN = join(root, 'tests/golden/terrain-baseline.json');
-const PARTS = join(root, 'tests/golden/parts-baseline.json');
-const AMENDMENTS = join(root, 'tests/golden/amendments.json');
-const LEG_IDS = ['mountain-dawn', 'valley-run', 'coastal-descent', 'foggy-gorge', 'high-pass', 'storm-valley', 'night-ride', 'winter-pass'];
-const FROZEN_SECTIONS = ['snapshot', 'raycast', 'frames', 'traj', 'gates', 'look', 'shortcuts', 'budget'];
-const BLOCKED_HOSTS = ['cloudfunctions.net', 'firebasedatabase.app', 'firebaseio.com'];
-// The plan's bound on environment.boulders[] entries the bike can hit, per leg
-const SOLID_BOULDER_BUDGET = 1500;
-// Per leg, counted as the budget probe counts them, with any modelled scenery (js/sceneassets.js) in place
+// (identitytoolkit, securetoken and firebaseapp.com: the player's sign-in, js/account.js, never made on the live project)
+const BLOCKED_HOSTS = ['cloudfunctions.net', 'firebasedatabase.app', 'firebaseio.com', 'identitytoolkit.googleapis.com', 'securetoken.googleapis.com', 'firebaseapp.com'];
+// What a world's window may draw at one place, counted as countScene counts it
 const LEG_BUDGET = { meshes: 800, triangles: 450000, instances: 1400 };
-// The whole-scene digest of each leg that is still on the shared course, in the real
-// page with modelled assets (the `scene` probe). A converted leg's row is removed in
-// its own commit.
-const SCENE_PINS = {
-    'valley-run': ['f542b41ad8fe87d2', 836, 639, 10, true],
-    'coastal-descent': ['5ff10ec2ea619c7d', 747, 125, 8, true],
-    'foggy-gorge': ['230562653b2ff748', 679, 167, 11, true],
-    'high-pass': ['87c5427b85e7af14', 1061, 723, 9, false],
-    'storm-valley': ['b748d8c76572fb44', 704, 1173, 13, true],
-    'night-ride': ['b40ac41dad1d0656', 700, 833, 11, true],
-    'winter-pass': ['ee6c0030fa0c2523', 692, 1249, 10, true]
-};
-const LATERALS = [-80, -40, -20, -12, 0, 12, 20, 40, 80];
+// A row's budget: LEG_BUDGET with the triangles and the instances of the level it was counted at (Quality.budgetOf,
+// from the level's window, and the level's `instances`: js/quality.js), where the row names one
+const legBudget = r => ({ ...LEG_BUDGET, ...(Number.isFinite(r && r.budget) ? { triangles: r.budget } : {}), ...(Number.isFinite(r && r.instancesBudget) ? { instances: r.instancesBudget } : {}) });
+// --levels <i,j|all> for the probes that count a window at each level
+function levelsOption() {
+    const value = option('levels');
+    if (!value) return null;
+    return value === 'all' ? 'all' : value.split(',').map(Number);
+}
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary' };
 
 // ---------------------------------------------------------------- CLI
@@ -111,31 +84,11 @@ const viewsOption = (name, fallback) => {
     return list;
 };
 const probes = command ? command.split(',') : [];
-const legIds = option('legs') ? option('legs').split(',') : LEG_IDS;
-// The run-off probe pins the valley's timings and lateral 14 (mountain-dawn), which is a wall or a drop on other legs
-// The shortcuts control builds its own road and reads no leg, so it runs once, filed under the first leg asked for
-// The long-leg probes need a converted leg: leg 1 (the fixture under --fixture) unless --legs names others
-const LONG_PROBES = ['course', 'window', 'stream', 'preview', 'finish', 'hudgates'];
-const probeLegIds = name => (LONG_PROBES.includes(name) && !option('legs') ? ['mountain-dawn'] : name === 'runoff' && !option('legs') ? ['mountain-dawn'] : name === 'shortcutsControl' ? legIds.slice(0, 1) : (name === 'atmo' || name === 'atmoControl') && !option('legs') ? ['mountain-dawn'] : legIds);
-const jobs = Number(option('jobs') || 3);
-
 const fail = (code, message) => {
     process.stderr.write(`${message}\n`);
     process.exit(code);
 };
-const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-const sha256File = path => execFileSync('shasum', ['-a', '256', path], { encoding: 'utf8' }).split(' ')[0];
-const readJson = path => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null);
 const writeJson = (path, value) => writeFileSync(path, `${JSON.stringify(value, null, 1)}\n`);
-
-// What the capture ran against, so a digest also says it came from untouched source
-function provenance() {
-    return {
-        head: git('rev-parse', 'HEAD'),
-        jsTree: git('rev-parse', 'HEAD:js'),
-        gameSourceClean: git('status', '--porcelain', '--', 'js', '*.html') === ''
-    };
-}
 
 // ---------------------------------------------------------------- Chrome and server
 function chromePath() {
@@ -163,18 +116,7 @@ function startServer() {
     return new Promise(done => server.listen(Number(option('port') || 0), '127.0.0.1', () => done(server)));
 }
 
-const state = { blocked: [], notFound: [], pageErrors: [], lastError: '', injected: false };
-
-// The `submit` probe answers the leaderboard callables itself. Never a request.continue():
-// nothing it handles reaches a network.
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
-function fulfilCallable(calls, request) {
-    if (request.method() === 'OPTIONS') return request.respond({ status: 204, headers: CORS });
-    const name = new URL(request.url()).pathname.split('/').pop();
-    (calls[name] ||= []).push(JSON.parse(request.postData() || '{}').data || {});
-    const result = name === 'startRun' ? calls.reply : name === 'submitRun' ? { rank: 1, flagged: false, entryId: 'probe' } : { entries: [] };
-    return request.respond({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify({ result }) });
-}
+const state = { blocked: [], notFound: [], pageErrors: [], lastError: '' };
 
 // `prepare(page)`, when given, runs before the page loads (a probe's evaluateOnNewDocument)
 async function openPage(browser, port, url = '/', seed = 1, prepare = null) {
@@ -184,9 +126,7 @@ async function openPage(browser, port, url = '/', seed = 1, prepare = null) {
     page.on('request', request => {
         const target = new URL(request.url());
         if (state.requests) state.requests.push(request.url());
-        if (page.callables && target.hostname.endsWith('cloudfunctions.net')) {
-            fulfilCallable(page.callables, request);
-        } else if (BLOCKED_HOSTS.some(host => target.hostname.endsWith(host))) {
+        if (BLOCKED_HOSTS.some(host => target.hostname.endsWith(host))) {
             state.blocked.push(request.url());
             request.abort();
         } else if (/jsdelivr\.net\/npm\/three@0\.150\.0\/build\/three\.min\.js/.test(request.url())) {
@@ -206,7 +146,7 @@ async function openPage(browser, port, url = '/', seed = 1, prepare = null) {
         (state.consoleErrors ||= []).length < 12 && state.consoleErrors.push(message.text().slice(0, 600));
     });
     page.on('pageerror', error => state.pageErrors.push(`${url}: ${error.message}`));
-    // One seeded generator, reset before each leg starts; `seed` is where a page starts it
+    // One seeded generator; `seed` is where a page starts it
     await page.evaluateOnNewDocument((first) => {
         let seed = first;
         window.__reseed = value => { seed = value; };
@@ -222,2092 +162,18 @@ async function openPage(browser, port, url = '/', seed = 1, prepare = null) {
     return page;
 }
 
-async function openGame(browser, port) {
-    // Under load Chrome sometimes cannot create the WebGL context and the constructor throws; retry
-    for (let attempt = 0; attempt < 4; attempt++) {
-        const page = await openPage(browser, port);
-        try {
-            await page.waitForFunction('window.game && window.game.tourSystem', { timeout: 60000 });
-        } catch {
-            await page.close();
-            continue;
-        }
-        // The live loop lowers the pixel ratio when the machine is busy, which would make a
-        // frame depend on how many pages ran beside it
-        await page.evaluate(() => { window.game.adaptResolution = () => {}; });
-        await page.addScriptTag({ path: join(root, 'tools/autopilot.js') });
-        // The modelled scenery's loader, until index.html loads it itself
-        if (flag('no-assets')) {
-            await page.evaluate(() => {
-                if (typeof SceneAssets !== 'undefined') SceneAssets.dress = () => null;
-                if (typeof BikeModels !== 'undefined') BikeModels.dress = () => false;
-                if (typeof CarModels !== 'undefined') CarModels.dress = () => false;
-            });
-        } else if (await page.evaluate(() => typeof SceneAssets === 'undefined')) {
-            await page.addScriptTag({ url: '/js/sceneassets.js' });
-            state.injected = true;
-        }
-        // The 150-segment fixture course stands in for a converted leg until one ships (installed on leg 1)
-        if (flag('fixture')) {
-            const source = readFileSync(join(root, 'tests/fixtures/course-fixture.js'), 'utf8').replace(/^export /gm, '');
-            await page.evaluate(code => {
-                new Function(`${code}\nCourse.LEGS[FIXTURE_LEG] = fixtureCourse(Terrain); Terrain.adopt(Course.LEGS);\nconst leg = game.tourSystem.legs.find(row => row.id === FIXTURE_LEG); leg.startSegment = 0; leg.endSegment = Course.LEGS[FIXTURE_LEG].segments - 1;`)();
-            }, source);
-        }
-        await page.evaluate(installProbe, D6_CLASSES.map(r => r.source), LATERALS);
-        return page;
-    }
-    return fail(2, `window.game was not created after 4 attempts: ${state.pageErrors.join(' | ')} ${state.lastError}`);
-}
-
-// ---------------------------------------------------------------- in-page library
-// Serialised into the page, so it may not close over anything in this module.
-function installProbe(d6Sources, latSet) {
-    const P = (window.__probe = {});
-    const sha = async bytes => {
-        const out = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-        return Array.from(out, b => b.toString(16).padStart(2, '0')).join('');
-    };
-    const cat = parts => {
-        const total = parts.reduce((n, p) => n + p.byteLength, 0);
-        const all = new Uint8Array(total);
-        let at = 0;
-        parts.forEach(p => { all.set(new Uint8Array(p.buffer, p.byteOffset, p.byteLength), at); at += p.byteLength; });
-        return all;
-    };
-    const round = (v, k = 1000) => Math.round(v * k) / k;
-    const fnv = values => {
-        let h = 0x811c9dc5;
-        for (const v of values) {
-            h ^= Math.round(v * 1000) | 0;
-            h = Math.imul(h, 0x01000193) >>> 0;
-        }
-        return h.toString(16);
-    };
-    const hasFlag = (object, key) => {
-        for (let n = object; n; n = n.parent) if (n.userData && n.userData[key]) return true;
-        return false;
-    };
-    const d6 = (d6Sources || []).map(source => new RegExp(source));
-
-    P.build = legIndex => {
-        const leg = game.tourSystem.legs[legIndex];
-        const scene = new THREE.Scene();
-        const marks = {};
-        const original = Environment.prototype.createRoadWalls;
-        Environment.prototype.createRoadWalls = function (...args) {
-            marks.beforeWalls = this.randState;
-            const result = original.apply(this, args);
-            marks.afterWalls = this.randState;
-            return result;
-        };
-        const quiet = console.log;
-        console.log = () => {};
-        const t0 = performance.now();
-        let env;
-        try {
-            env = new Environment(scene, leg.startSegment, leg.endSegment, legIndex);
-        } finally {
-            Environment.prototype.createRoadWalls = original;
-            console.log = quiet;
-        }
-        const buildMs = performance.now() - t0;
-        marks.end = env.randState;
-        scene.updateMatrixWorld(true);
-        return { env, scene, marks, buildMs };
-    };
-
-    P.ribbons = env => {
-        const rows = Math.min(743, env.endSegment + 20) - env.startSegment + 1;
-        const found = [];
-        env.scene.traverse(o => {
-            const pos = o.isMesh && o.geometry.attributes.position;
-            if (pos && o.geometry.attributes.color && pos.count === rows * 144) found.push(o);
-        });
-        return found;
-    };
-    P.decals = env => P.ribbons(env).map(ribbon => {
-        const list = [];
-        ribbon.parent.traverse(o => { if (o.isMesh && o !== ribbon && hasFlag(o, 'allowFloating')) list.push(o); });
-        return list;
-    });
-
-    P.fingerprints = async (env, scene) => {
-        const decals = new Set(P.decals(env).flat());
-        const d6Objects = new Set();
-        env.groundedObjects.filter(g => d6.some(r => r.test(g.label))).forEach(g => g.object.traverse(c => d6Objects.add(c)));
-        const lines = { full: [], noDecal: [], stable: [] };
-        const meshes = [];
-        scene.traverse(o => { if (o.isMesh) meshes.push(o); });
-        for (const mesh of meshes) {
-            const parts = [new TextEncoder().encode(`${mesh.type}|`), new Float64Array(mesh.matrixWorld.elements), mesh.geometry.attributes.position.array];
-            if (mesh.isInstancedMesh) parts.push(mesh.instanceMatrix.array);
-            const line = await sha(cat(parts));
-            lines.full.push(line);
-            if (decals.has(mesh)) continue;
-            lines.noDecal.push(line);
-            if (hasFlag(mesh, 'allowFloating') || d6Objects.has(mesh)) continue;
-            lines.stable.push(line);
-        }
-        const out = {};
-        for (const [mode, list] of Object.entries(lines)) {
-            out[mode] = { hash: (await sha(new TextEncoder().encode(list.join('\n')))).slice(0, 16), meshes: list.length };
-        }
-        return out;
-    };
-
-    P.groundGrid = env => {
-        const rows = [];
-        for (let s = env.startSegment; s <= env.endSegment; s += 10) {
-            const p = env.roadPath[s];
-            const rx = Math.cos(p.heading), rz = -Math.sin(p.heading);
-            rows.push([s, ...(latSet || []).map(l => round(env.groundYAt(p.x + rx * l, p.z + rz * l), 1e6))]);
-        }
-        return rows;
-    };
-
-    // `dressed`: wait for the leg's modelled scenery (js/sceneassets.js) to replace its procedural dressing first
-    P.snapshot = async (legIndex, dressed = false) => {
-        const { env, scene, marks, buildMs } = P.build(legIndex);
-        const assets = dressed && env.dressing ? await env.dressing : null;
-        if (assets) scene.updateMatrixWorld(true);
-        const hashes = [];
-        const instances = [];
-        let triangles = 0;
-        let instanceCount = 0;
-        const m = new THREE.Matrix4();
-        scene.traverse(o => {
-            if (!o.isMesh) return;
-            const pos = o.geometry.attributes.position;
-            const index = o.geometry.index;
-            triangles += (index ? index.count : pos.count) / 3 * (o.isInstancedMesh ? o.count : 1);
-            const v = new THREE.Vector3();
-            const world = [];
-            for (let i = 0; i < pos.count; i++) {
-                v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-                world.push(v.x, v.y, v.z);
-            }
-            hashes.push(fnv(world));
-            if (o.isInstancedMesh) {
-                const values = [];
-                for (let i = 0; i < o.count; i++) {
-                    o.getMatrixAt(i, m);
-                    m.premultiply(o.matrixWorld);
-                    values.push(...m.elements);
-                }
-                instances.push(fnv(values));
-                instanceCount += o.count;
-            }
-        });
-        return {
-            rand: marks,
-            hashes: hashes.sort(),
-            instances: instances.sort(),
-            boulders: env.boulders.map(b => [b.x ?? b.position?.x, b.y ?? b.position?.y, b.z ?? b.position?.z, b.radius, !!b.solid].map(n => (typeof n === 'number' ? round(n) : n))),
-            groundGrid: P.groundGrid(env),
-            fingerprints: await P.fingerprints(env, scene),
-            decalCounts: P.decals(env).map(list => list.length),
-            counts: { meshes: hashes.length, triangles: Math.round(triangles), instances: instanceCount, grounded: env.groundedObjects.length, d6: env.groundedObjects.filter(g => d6.some(r => r.test(g.label))).length },
-            ...(assets && { assets: { bytes: assets.bytes, ms: assets.ms, rocks: { rocks: assets.rocks.rocks, meshes: assets.rocks.meshes, error: assets.rocks.error }, portals: assets.portals, rockFace: assets.rockFace, village: assets.village, ...(assets.bridge && { bridge: assets.bridge }), ...(assets.files && { files: assets.files }), ...(assets.trees && { trees: assets.trees }), floating: assets.violations.filter(v => v.kind === 'floating').length, buried: assets.violations.filter(v => v.kind === 'buried').length } }),
-            buildMs: round(buildMs, 1)
-        };
-    };
-
-    // Straight-down rays at every 10th segment, against the meshes `pick` keeps
-    P.rays = (legIndex, pick, first = 0) => {
-        const { env, scene } = P.build(legIndex);
-        const meshes = [];
-        scene.traverse(o => { if (o.isMesh && pick(o, env)) { o.material.side = THREE.DoubleSide; meshes.push(o); } });
-        const half = env.roadWidth / 2;
-        const laterals = [...new Set([...(latSet || []), -(half + 1), half + 1])].sort((a, b) => a - b);
-        const caster = new THREE.Raycaster();
-        const out = [];
-        for (let s = env.startSegment + first; s <= env.endSegment; s += 10) {
-            const p = env.roadPath[s];
-            const rx = Math.cos(p.heading), rz = -Math.sin(p.heading);
-            for (const l of laterals) {
-                const x = p.x + rx * l, z = p.z + rz * l;
-                caster.set(new THREE.Vector3(x, 500, z), new THREE.Vector3(0, -1, 0));
-                const hit = caster.intersectObjects(meshes, false)[0];
-                const ground = env.groundYAt(x, z);
-                const partOf = hit ? (() => { for (let n = hit.object; n; n = n.parent) if (n.userData && n.userData.part) return n.userData.part; return null; })() : null;
-                out.push([s, l, hit ? round(hit.point.y, 1e4) : null, hit ? round(hit.point.y - ground, 1e4) : null, partOf, round(p.y, 1e4)]);
-            }
-        }
-        return { roadWidth: env.roadWidth, rays: out };
-    };
-
-    P.raycast = legIndex => {
-        const result = P.rays(legIndex, (o, env) => P.ribbons(env).includes(o));
-        // Segment, lateral, hit height and its gap to groundYAt: the part and road height are surface-only
-        result.rays = result.rays.map(r => r.slice(0, 4));
-        return result;
-    };
-    // Offset 5: a ray on the first row of the road mesh lies on its boundary edge and can slip through
-    P.surface = legIndex => P.rays(legIndex, o => {
-        for (let n = o; n; n = n.parent) if (n.userData && (n.userData.part === 'ground' || n.userData.part === 'floor')) return true;
-        return false;
-    }, 5);
-    P.parts = async legIndex => {
-        const { env, scene } = P.build(legIndex);
-        const out = { ground: [], decals: [], floor: [], fixed: [] };
-        const v = new THREE.Vector3();
-        scene.traverse(o => {
-            if (!o.isMesh) return;
-            let part = 'fixed';
-            for (let n = o; n; n = n.parent) if (n.userData && n.userData.part) { part = n.userData.part; break; }
-            const pos = o.geometry.attributes.position;
-            const world = [];
-            const c = new THREE.Vector3();
-            for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); world.push(v.x, v.y, v.z); c.add(v); }
-            c.multiplyScalar(1 / Math.max(1, pos.count));
-            const entry = { hash: fnv(world) };
-            if (part === 'ground' || part === 'decals') { entry.vertices = pos.count; entry.centroid = [round(c.x, 100), round(c.y, 100), round(c.z, 100)]; }
-            out[part].push(entry);
-        });
-        Object.values(out).forEach(list => list.sort((a, b) => (a.hash < b.hash ? -1 : 1)));
-        return out;
-    };
-
-    // Chord search: no straight rideable chord may be much shorter than the road it replaces.
-    // `limitAt(n, x, z)` is the rideable limit beside road point n at a sample (x, z).
-    const searchChords = (path, a, b, limitAt) => {
-        const dist = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
-        const cum = [0];
-        for (let i = a + 1; i <= b; i++) cum[i - a] = cum[i - a - 1] + dist(path[i - 1], path[i]);
-        const open = [];
-        for (let i = a; i <= b; i++) {
-            for (let j = i + 6; j <= b; j++) {
-                const road = cum[j - a] - cum[i - a];
-                const chord = dist(path[i], path[j]);
-                if (chord >= 0.6 * road) continue;
-                const steps = Math.ceil(chord / 2);
-                let ok = true;
-                for (let k = 0; k <= steps && ok; k++) {
-                    const x = path[i].x + (path[j].x - path[i].x) * k / steps;
-                    const z = path[i].z + (path[j].z - path[i].z) * k / steps;
-                    let best = Infinity, nearest = i;
-                    for (let n = Math.max(a, i - 3); n <= Math.min(b, j + 3); n++) {
-                        const d = Math.hypot(x - path[n].x, z - path[n].z);
-                        if (d < best) { best = d; nearest = n; }
-                    }
-                    ok = best <= limitAt(nearest, x, z);
-                }
-                if (ok) open.push([i, j, round(chord, 10), round(road, 10)]);
-            }
-        }
-        return open;
-    };
-
-    P.shortcuts = legIndex => {
-        const { env } = P.build(legIndex);
-        const path = env.roadPath;
-        const halfRoad = env.roadWidth / 2;
-        // The rideable ground: the profile's own limit on the side the sample falls, or
-        // the road plus its ledge on a tree that has no profiles (the frozen baselines)
-        const limitAt = (n, x, z) => {
-            if (typeof Terrain === 'undefined' || !env.terrain) return halfRoad + 2;
-            const lateral = (x - path[n].x) * Math.cos(path[n].heading) - (z - path[n].z) * Math.sin(path[n].heading);
-            return Terrain.rideableLimit(env.terrain, n, lateral < 0 ? -1 : 1, halfRoad);
-        };
-        return searchChords(path, env.startSegment, Math.min(env.endSegment, path.length - 1), limitAt);
-    };
-
-    // The positive control of `shortcuts`: a road that doubles back on itself with
-    // its two runs 6 m apart. The search must report a chord across it, or an
-    // all-empty answer on the real legs says nothing.
-    P.shortcutsControl = () => {
-        const path = [];
-        for (let k = 0; k <= 9; k++) path.push({ x: 20 * k, z: 0 });
-        path.push({ x: 210, z: 3 });
-        for (let k = 9; k >= 0; k--) path.push({ x: 20 * k, z: 6 });
-        return searchChords(path, 0, path.length - 1, () => 12);
-    };
-
-    // Where the leg's gates sit and the nearest foreign road stretch inside each gate's band
-    P.gateMap = legIndex => {
-        const { env } = P.build(legIndex);
-        const path = env.roadPath;
-        const gates = env.checkpoints.map(c => ({ name: `cp${c.index}`, position: c.position, heading: c.heading, segment: c.segmentIndex }));
-        if (env.finishGate) {
-            const f = env.finishGate.position;
-            gates.push({ name: 'finish', position: f, heading: env.finishGate.heading, segment: env.finishGate.segmentIndex });
-        }
-        return gates.map(g => {
-            let nearest = null;
-            path.forEach((p, i) => {
-                if (Math.abs(i - g.segment) <= 3) return;
-                const dx = p.x - g.position.x, dz = p.z - g.position.z;
-                const along = dx * Math.sin(g.heading) + dz * Math.cos(g.heading);
-                const across = dx * Math.cos(g.heading) - dz * Math.sin(g.heading);
-                if (Math.abs(along) < 5 && (!nearest || Math.abs(across) < nearest.metres)) nearest = { metres: round(Math.abs(across), 10), segment: i };
-            });
-            return { name: g.name, segment: g.segment, foreign: nearest ? `${nearest.metres}@seg${nearest.segment}` : 'none' };
-        });
-    };
-
-    // A stepped approach to a gate along `lane`; reports the outcome
-    P.approach = (legIndex, gate, lane) => {
-        const leg = game.tourSystem.legs[legIndex];
-        window.__reseed(1);
-        twistyDev.start(leg.id);
-        twistyDev.freeze();
-        game.rockfalls = null;
-        // An approach proves the gate fires on a lateral; a collision with a rival bike says nothing about the gate
-        game.traffic = null;
-        game.showFinishScreen = () => {};
-        if (gate === 'finish') {
-            // Ten segments short of the finish line, which sits just past endSegment
-            twistyDev.teleport(game.environment.finishGate.segmentIndex - 10);
-        }
-        twistyDev.autopilot({ speed: 15, lane });
-        const result = { gate, lane, fired: false, crashed: false, ticks: 0 };
-        for (let i = 0; i < 1500; i++) {
-            twistyDev.step(1);
-            result.ticks = i + 1;
-            if (game.vehicle.crashed) { result.crashed = true; break; }
-            if (gate === 'finish' ? game.finished : game.checkpointsPassed >= 1) { result.fired = true; break; }
-        }
-        return result;
-    };
-
-    // Run-off clock: the bike at 25 m/s, 14 m out on the right of mountain-dawn (4 m past the
-    // road edge). `driven` starts on the centre line and lets the autopilot steer out to lane
-    // 14, so the clock starts only when the bike reaches the edge; `placed` starts at lateral
-    // 14 with the heading along the road, so the clock runs from tick 0
-    P.runoff = legIndex => {
-        const leg = game.tourSystem.legs[legIndex];
-        const run = placed => {
-            window.__reseed(1);
-            twistyDev.start(leg.id);
-            twistyDev.freeze();
-            game.rockfalls = null;
-            const logs = [];
-            const original = console.log;
-            console.log = (...a) => { logs.push(a.join(' ')); };
-            try {
-                const segment = leg.startSegment + 20;
-                twistyDev.teleport(segment);
-                const v = game.vehicle;
-                v.speed = 25;
-                if (placed) {
-                    const p = game.environment.roadPath[segment];
-                    v.position.x += Math.cos(p.heading) * 14;
-                    v.position.z -= Math.sin(p.heading) * 14;
-                    v.findNearestRoadSegment();
-                }
-                twistyDev.autopilot({ speed: 25, lane: 14 });
-                const out = {};
-                let tick = 0;
-                for (const seconds of [3, 7, 10]) {
-                    while (tick < seconds * 60) { twistyDev.step(1); tick++; }
-                    out[seconds] = { crashed: !!v.crashed, offRoadTime: round(v.offRoadTime), speed: round(v.speed) };
-                }
-                out.offRoadLines = logs.filter(l => l.includes('Off the road for 6.0 s')).length;
-                return out;
-            } finally {
-                console.log = original;
-            }
-        };
-        return { driven: run(false), placed: run(true) };
-    };
-
-    // Height fog follows depth: render a fixed view with the leg's fog and with none. Pixels whose
-    // view ray meets ground within 15 m (the near road) must not change; pixels whose ray meets
-    // ground beyond 150 m must. Each pixel is the mean of a 5 x 5 patch, in 1/255 levels.
-    P.fog = legIndex => {
-        const leg = game.tourSystem.legs[legIndex];
-        window.__reseed(1);
-        twistyDev.start(leg.id);
-        twistyDev.freeze();
-        game.rockfalls = null;
-        game.scene.traverse(o => { if (o.isPoints) o.visible = false; });
-        const canvas = game.graphics.renderer.domElement;
-        const read = document.createElement('canvas');
-        read.width = 960; read.height = 540;
-        const ctx = read.getContext('2d', { willReadFrequently: true });
-        const atmosphere = game.graphics.atmosphere;
-        const density = atmosphere.heightFog.density;
-        const shoot = fogDensity => {
-            atmosphere.heightFog.density = fogDensity;
-            game.graphics.time = 0;
-            game.graphics.render(game.scene, game.camera);
-            ctx.drawImage(canvas, 0, 0, 960, 540);
-            return ctx.getImageData(0, 0, 960, 540).data;
-        };
-        const patch = (data, x, y) => {
-            let sum = 0;
-            for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-                const i = ((y + dy) * 960 + x + dx) * 4;
-                sum += data[i] + data[i + 1] + data[i + 2];
-            }
-            return sum / 75;
-        };
-        const meshes = [];
-        game.scene.traverse(o => { if (o.isMesh && o.visible && o.geometry.attributes.position && !o.isInstancedMesh) meshes.push(o); });
-        const caster = new THREE.Raycaster();
-        const mid = Math.floor((leg.startSegment + leg.endSegment) / 2);
-        const views = { camera: [30, 12, 25, 40], chase: [0, 3, 12, 40], low: [0, 1.5, 8, 40], opposite: [-30, 12, 25, 40] };
-        const out = {};
-        twistyDev.teleport(mid);
-        for (const [name, view] of Object.entries(views)) {
-            twistyDev.view(...view);
-            game.camera.updateMatrixWorld(true);
-            const clear = shoot(0);
-            const fogged = shoot(density);
-            const again = shoot(density);
-            const near = [], far = [];
-            let noise = 0;
-            for (let y = 8; y < 532; y += 12) {
-                for (const x of [120, 320, 480, 640, 840]) {
-                    caster.setFromCamera(new THREE.Vector2((x / 960) * 2 - 1, -(y / 540) * 2 + 1), game.camera);
-                    const hit = caster.intersectObjects(meshes, false)[0];
-                    if (!hit || hit.object.material.transparent) continue;
-                    const delta = Math.abs(patch(fogged, x, y) - patch(clear, x, y));
-                    noise = Math.max(noise, Math.abs(patch(fogged, x, y) - patch(again, x, y)));
-                    if (hit.distance < 15) near.push(delta);
-                    else if (hit.distance > 150) far.push(delta);
-                }
-            }
-            const mean = list => (list.length ? round(list.reduce((a, b) => a + b, 0) / list.length, 100) : null);
-            out[name] = { nearSamples: near.length, nearMax: near.length ? round(Math.max(...near), 100) : null, farSamples: far.length, farMean: mean(far), farMin: far.length ? round(Math.min(...far), 100) : null, noise: round(noise, 100) };
-        }
-        atmosphere.heightFog.density = density;
-        return out;
-    };
-
-    // A stepped autopilot ride of a whole leg
-    P.ride = (legIndex, speed) => {
-        const leg = game.tourSystem.legs[legIndex];
-        window.__reseed(1);
-        twistyDev.start(leg.id);
-        twistyDev.freeze();
-        game.rockfalls = null;
-        game.showFinishScreen = () => {};
-        twistyDev.autopilot({ speed });
-        const out = { speed, checkpointTicks: [], finishTick: null, crashTick: null, positions: [] };
-        let seen = 0;
-        // A long leg needs more ticks than the 9000 of a short one (which keep their cap)
-        const cap = Math.max(9000, Math.ceil((leg.endSegment - leg.startSegment + 1) * 20 / speed * 60 * 1.5));
-        for (let tick = 1; tick <= cap; tick++) {
-            twistyDev.step(1);
-            while (seen < game.checkpointsPassed) { out.checkpointTicks.push(tick); seen++; }
-            if (tick % 60 === 0) out.positions.push([game.vehicle.position.x, game.vehicle.position.y, game.vehicle.position.z].map(n => round(n)));
-            if (game.finished) { out.finishTick = tick; break; }
-            if (game.vehicle.crashed) { out.crashTick = tick; break; }
-        }
-        return out;
-    };
-
-    // Milliseconds to render one frame (scene, post and a 1-pixel read-back
-    // that waits for the GPU), at five points along the leg from the chase
-    // view, after the leg's modelled scenery has loaded. The median of `count`
-    // frames per point, and of all of them. The bike is the modelled one
-    // (js/bikemodels.js) unless --no-assets holds it back.
-    P.frametime = async (legIndex, count = 15) => {
-        const leg = game.tourSystem.legs[legIndex];
-        if (typeof BikeModels !== 'undefined') await BikeModels.preload();
-        window.__reseed(1);
-        twistyDev.start(leg.id);
-        twistyDev.freeze();
-        game.rockfalls = null;
-        game.traffic = null;
-        const assets = game.environment.dressing ? await game.environment.dressing : null;
-        game.directionalLight.intensity = game.baseSunIntensity !== undefined ? game.baseSunIntensity : 0.8;
-        const gl = game.graphics.renderer.getContext();
-        const pixel = new Uint8Array(4);
-        const frame = () => {
-            const t0 = performance.now();
-            game.graphics.render(game.scene, game.camera);
-            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-            return performance.now() - t0;
-        };
-        const median = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
-        const all = [];
-        // A converted leg: each part's middle and each boundary between parts
-        const parts = game.environment.sections ? game.environment.terrain.parts : null;
-        const stations = parts
-            ? parts.flatMap((part, n) => [Math.floor((part.from + (n === parts.length - 1 ? leg.endSegment : part.to)) / 2), ...(n ? [part.from] : [])]).sort((a, b) => a - b)
-            : [0.1, 0.3, 0.5, 0.7, 0.9].map(f => Math.round(leg.startSegment + f * (leg.endSegment - leg.startSegment)));
-        const points = stations.map(segment => {
-            twistyDev.teleport(segment);
-            twistyDev.view(0, 3, 12, 40);
-            for (let i = 0; i < 3; i++) frame();
-            const times = Array.from({ length: count }, frame);
-            all.push(...times);
-            return { segment, ms: round(median(times), 10) };
-        });
-        let moving = null;
-        if (parts) {
-            // 600 rendered frames ridden across the first boundary, the world built as it goes
-            const from = Math.max(0, parts[1].from - 12);
-            twistyDev.teleport(from);
-            twistyDev.autopilot({ speed: 30 });
-            game.vehicle.speed = 30;
-            game.cameraIntroActive = false;
-            const frames = [];
-            for (let n = 0; n < 600 && !game.vehicle.crashed; n++) {
-                twistyDev.step(1);
-                frames.push(frame());
-            }
-            moving = { from, to: Math.floor(game.vehicle.currentRoadSegment), frames: frames.length, worstMs: round(Math.max(...frames.slice(5)), 10), medianMs: round(median(frames), 10), crashed: game.vehicle.crashed };
-        }
-        return { ms: round(median(all), 10), points, moving, dressed: !!assets, bike: game.vehicle.modelled ? 'modelled' : 'procedural' };
-    };
-
-    // The whole scene of the page, with the leg's modelled dressing in place, as one
-    // digest: FNV-1a over each mesh's world matrix (and its instance matrices),
-    // sorted, then SHA-256. Pins "an unconverted leg did not move" where node cannot
-    // see the modelled assets, the cones, the crew and the oncoming car.
-    P.scene = async legIndex => {
-        const leg = game.tourSystem.legs[legIndex];
-        if (typeof BikeModels !== 'undefined') await BikeModels.preload();
-        window.__reseed(1);
-        twistyDev.start(leg.id);
-        twistyDev.freeze();
-        const assets = game.environment.dressing ? await game.environment.dressing : null;
-        game.scene.updateMatrixWorld(true);
-        const fnv = (bytes, seed) => {
-            let hash = seed;
-            for (let i = 0; i < bytes.length; i++) hash = Math.imul(hash ^ bytes[i], 16777619) >>> 0;
-            return hash;
-        };
-        const lines = [];
-        let instances = 0;
-        game.scene.traverse(object => {
-            if (!object.isMesh) return;
-            let hash = fnv(new Uint8Array(new Float32Array(object.matrixWorld.elements).buffer), 2166136261);
-            if (object.isInstancedMesh) {
-                const used = object.instanceMatrix.array.subarray(0, object.count * 16);
-                hash = fnv(new Uint8Array(used.buffer, used.byteOffset, used.byteLength), hash);
-                instances += object.count;
-            }
-            lines.push(hash.toString(16).padStart(8, '0'));
-        });
-        lines.sort();
-        const bytes = new TextEncoder().encode(lines.join(''));
-        const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
-        return { digest, meshes: lines.length, instances, cones: game.cones ? game.cones.cones.length : 0, dressed: !!assets };
-    };
-
-    // Mean RGB per tile of the main canvas, from fixed poses
-    P.frames = legIndex => {
-        const leg = game.tourSystem.legs[legIndex];
-        window.__reseed(1);
-        twistyDev.start(leg.id);
-        twistyDev.freeze();
-        game.rockfalls = null;
-        const mid = Math.floor((leg.startSegment + leg.endSegment) / 2);
-        const poses = [
-            [leg.startSegment + 10, [0, 3, 12, 40]],
-            [mid, [0, 3, 12, 40]],
-            [leg.endSegment - 10, [0, 3, 12, 40]],
-            [mid, [30, 12, 25, 40]]
-        ];
-        // animate() varies the sun with wall-clock time (+-6%); pin it to its base value
-        game.directionalLight.intensity = game.baseSunIntensity !== undefined ? game.baseSunIntensity : 0.8;
-        game.scene.traverse(o => { if (o.isPoints) o.visible = false; });
-        const canvas = game.graphics.renderer.domElement;
-        const read = document.createElement('canvas');
-        read.width = 960; read.height = 540;
-        const ctx = read.getContext('2d', { willReadFrequently: true });
-        const shoot = () => {
-            game.graphics.time = 0;
-            game.graphics.render(game.scene, game.camera);
-            ctx.drawImage(canvas, 0, 0, 960, 540);
-            const tiles = [];
-            for (let ty = 0; ty < 9; ty++) {
-                for (let tx = 0; tx < 16; tx++) {
-                    const d = ctx.getImageData(tx * 60, ty * 60, 60, 60).data;
-                    let r = 0, g = 0, b = 0;
-                    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
-                    const n = d.length / 4;
-                    tiles.push([round(r / n, 100), round(g / n, 100), round(b / n, 100)]);
-                }
-            }
-            return tiles;
-        };
-        return poses.map(([segment, view]) => {
-            twistyDev.teleport(segment);
-            twistyDev.view(...view);
-            const first = shoot();
-            const second = shoot();
-            let drift = 0;
-            first.forEach((t, i) => t.forEach((c, k) => { drift = Math.max(drift, Math.abs(c - second[i][k])); }));
-            return { segment, view, tiles: first, drift: round(drift, 100) };
-        });
-    };
-
-    P.look = legIndex => {
-        const leg = game.tourSystem.legs[legIndex];
-        const colours = scene => {
-            let terrain = null, mountain = null;
-            scene.traverse(o => {
-                if (!o.isMesh) return;
-                if (!terrain && o.userData.type === 'terrain') terrain = o.material.color.getHex();
-                if (!mountain && o.userData.type === 'mountain' && !o.geometry.attributes.color) mountain = o.material.color.getHex();
-            });
-            return { terrain, mountain };
-        };
-        window.__reseed(1);
-        twistyDev.start(leg.id);
-        const ride = { config: game.environment.landscapeConfig, fog: game.scene.fog ? game.scene.fog.density : null, ...colours(game.scene) };
-        let preview;
-        try {
-            game.startTrackPreview(legIndex);
-            preview = { config: game.previewEnv.landscapeConfig, fog: game.scene.fog ? game.scene.fog.density : null, ...colours(game.scene) };
-        } catch (error) {
-            preview = { error: String(error.message || error) };
-        }
-        return { ride, preview };
-    };
-
-    // Every value a surface of the game writes when it sets the look of the world: sky uniforms,
-    // grade, scene colours and fog, the six lights, exposure, headlight, the road material of `env`
-    // and the first terrain and mountain colours. Reads only fields that exist at 6fbc542, so the same
-    // dump runs in a base worktree. `env` may be null (the rider showcase has none).
-    P.dump = env => {
-        const hex = c => c.getHex();
-        const graphics = game.graphics;
-        const sky = {};
-        Object.keys(graphics.skyUniforms).forEach(key => {
-            const v = graphics.skyUniforms[key].value;
-            if (key === 'uTime' || key === 'tPanorama') return;
-            if (typeof v === 'number') sky[key] = v;
-            else if (v && v.isColor) sky[key] = hex(v);
-            else if (v && (v.isVector3 || v.isVector2)) sky[key] = v.toArray();
-        });
-        const light = l => ({ color: hex(l.color), intensity: l.intensity, ...(l.groundColor && { ground: hex(l.groundColor) }) });
-        let terrain = null, mountain = null;
-        game.scene.traverse(o => {
-            if (!o.isMesh) return;
-            if (terrain === null && o.userData.type === 'terrain') terrain = hex(o.material.color);
-            if (mountain === null && o.userData.type === 'mountain' && !o.geometry.attributes.color) mountain = hex(o.material.color);
-        });
-        const road = env && env.roadMaterial ? { roughness: env.roadMaterial.roughness, metalness: env.roadMaterial.metalness, envMapIntensity: env.roadMaterial.envMapIntensity, color: hex(env.roadMaterial.color) } : null;
-        const grade = graphics.grade ? { ...graphics.grade, tint: hex(graphics.grade.tint) } : null;
-        return {
-            sky,
-            timeKey: graphics.timeKey,
-            weatherType: graphics.weatherType,
-            ringStrength: graphics.ringStrength,
-            atmosphere: graphics.atmosphere ? JSON.parse(JSON.stringify(graphics.atmosphere)) : null,
-            grade,
-            background: hex(game.scene.background),
-            fogColor: hex(game.scene.fog.color),
-            fogDensity: game.scene.fog.density,
-            ambient: light(game.ambientLight),
-            hemisphere: light(game.hemisphereLight),
-            directional: light(game.directionalLight),
-            distant: light(game.distantLight),
-            fill: light(game.fillLight),
-            rim: light(game.rimLight),
-            baseSunIntensity: game.baseSunIntensity,
-            exposure: game.renderer.toneMappingExposure,
-            headlightStrength: game.headlightStrength,
-            headlightVisible: game.headlight.visible,
-            road,
-            terrain,
-            mountain,
-            physics: game.weatherSystem && env === game.environment ? game.weatherSystem.getPhysicsMultipliers() : null
-        };
-    };
-
-    // The wall clock varies the sun by +-6% in animate(); the dump reads its base value
-    const settle = (frames = 1) => {
-        for (let i = 0; i < frames; i++) twistyDev.step(1, { render: true });
-        game.directionalLight.intensity = game.baseSunIntensity !== undefined ? game.baseSunIntensity : 0.8;
-    };
-    const menuFrame = () => {
-        game.graphics.time = 0;
-        game.graphics.update(0, 0, 0);
-        game.graphics.render(game.scene, game.camera);
-    };
-
-    // The look that the menu preview, the rider showcase, a time override and a ride give, per leg
-    // (arms preview, previewAfterRide, showcase, timeOverride and ride of the plan's PR9 and PR23)
-    P.atmostate = legIndex => {
-        const leg = game.tourSystem.legs[legIndex];
-        const times = Object.fromEntries([leg.timeOfDay, 'golden', 'night'].map(key => [key, { sunIntensity: game.timeConfigs[key].sunIntensity, hemisphereIntensity: game.timeConfigs[key].hemisphereIntensity, fogColor: game.timeConfigs[key].fogColor, headlight: game.timeConfigs[key].headlight || 0 }]));
-        const out = { expectedFogDensity: Terrain.legConfig(legIndex).look.fogDensity, times, weather: leg.weather, weatherIntensity: leg.weatherIntensity };
-        window.__reseed(1);
-        game.startTrackPreview(legIndex);
-        menuFrame();
-        out.preview = P.dump(game.previewEnv);
-        if (leg.id === 'storm-valley') {
-            game.startRiderShowcase(CHARACTERS[0].id);
-            menuFrame();
-            out.showcase = P.dump(null);
-        }
-        window.__reseed(1);
-        twistyDev.start(leg.id);
-        twistyDev.freeze();
-        game.rockfalls = null;
-        game.showFinishScreen = () => {};
-        out.ride = [0, 0.25, 0.5, 0.75, 1].map(f => {
-            const segment = Math.round(leg.startSegment + f * (leg.endSegment - leg.startSegment));
-            twistyDev.teleport(segment);
-            settle();
-            return { segment, dump: P.dump(game.environment) };
-        });
-        game.returnToMenu();
-        window.__reseed(1);
-        game.startTrackPreview(legIndex);
-        menuFrame();
-        out.previewAfterRide = P.dump(game.previewEnv);
-        if (leg.id === 'storm-valley' || leg.id === 'night-ride') {
-            window.__reseed(1);
-            twistyDev.start(leg.id);
-            twistyDev.freeze();
-            game.rockfalls = null;
-            game.setTimeOfDay(leg.id === 'storm-valley' ? 'night' : 'golden');
-            settle();
-            const first = P.dump(game.environment);
-            settle(60);
-            out.timeOverride = { first, after60: P.dump(game.environment) };
-        }
-        return out;
-    };
-
-    // Draws from the global random stream: at leg start, 600 ticks into a ride, in the menu preview and
-    // in the rider showcase. `nextValue` is what the stream gives next after the start.
-    P.draws = legIndex => {
-        const leg = game.tourSystem.legs[legIndex];
-        const real = Math.random;
-        let count = 0;
-        Math.random = () => { count++; return real(); };
-        try {
-            window.__reseed(1);
-            count = 0;
-            twistyDev.start(leg.id);
-            const startDraws = count;
-            const nextValue = real();
-            window.__reseed(1);
-            twistyDev.start(leg.id);
-            twistyDev.freeze();
-            count = 0;
-            twistyDev.step(600);
-            const rideDraws = count;
-            window.__reseed(1);
-            count = 0;
-            game.startTrackPreview(legIndex);
-            const previewDraws = count;
-            window.__reseed(1);
-            count = 0;
-            game.startRiderShowcase(CHARACTERS[0].id);
-            return { startDraws, nextValue, rideDraws, previewDraws, showcaseDraws: count };
-        } finally {
-            Math.random = real;
-        }
-    };
-
-    // Rides across one part boundary with rendering on and reports what the blend does: the mean luminance
-    // of the sky band per frame, the environment bakes, whether the rain buffer is the one made at leg start,
-    // its draw range, and the grip along the way. `control` snaps at the boundary instead of blending.
-    // The track is synthetic: dawn in clear air to night in rain at the middle of the leg.
-    P.atmo = (legIndex, control = false) => {
-        const leg = game.tourSystem.legs[legIndex];
-        const config = Terrain.legConfig(legIndex);
-        window.__reseed(1);
-        twistyDev.start(leg.id);
-        twistyDev.freeze();
-        game.rockfalls = null;
-        game.traffic = null;
-        game.showFinishScreen = () => {};
-        const env = game.environment;
-        const mid = Math.round((leg.startSegment + leg.endSegment) / 2);
-        const part = (from, to, look) => ({ startSegment: from, endSegment: to, look: { fogDensity: config.look.fogDensity, heightFog: config.atmosphere.heightFog, shafts: 0, ring: 1, baseY: game.atmosphereTrack.parts[0].look.baseY, ...look } });
-        const track = AtmosphereTrack.build([
-            part(leg.startSegment, mid - 1, { timeOfDay: 'dawn', weather: 'clear', weatherIntensity: 0 }),
-            part(mid, leg.endSegment, { timeOfDay: 'night', weather: 'rain', weatherIntensity: 0.9, fogDensity: 0.003 })
-        ]);
-        game.weatherSystem.prepare(track.weatherTypes());
-        const rain = game.weatherSystem.systems.rain.points;
-        const buffer = rain.geometry.attributes.position;
-        game.atmosphereTrack = track;
-        const targets = { environment: env, weatherSystem: game.weatherSystem };
-        game.snapAtmosphere(track, leg.startSegment, targets);
-        if (control) {
-            let snapped = false;
-            game.applyAtmosphere = () => {
-                if (!snapped && game.vehicle.currentRoadSegment >= mid) {
-                    snapped = true;
-                    game.snapAtmosphere(track, mid + 10, targets);
-                }
-            };
-        }
-        twistyDev.teleport(mid - 14);
-        twistyDev.autopilot({ speed: 30 });
-        const canvas = game.graphics.renderer.domElement;
-        const read = document.createElement('canvas');
-        read.width = 32; read.height = 18;
-        const ctx = read.getContext('2d', { willReadFrequently: true });
-        const luminance = () => {
-            ctx.drawImage(canvas, 0, 0, 32, 18);
-            // The upper third is sky and far ranges, the part of the picture the blend moves
-            const d = ctx.getImageData(0, 0, 32, 6).data;
-            let sum = 0;
-            for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-            return sum / (d.length / 4);
-        };
-        const SETTLE = 40;
-        const frames = [];
-        const gripAt = [];
-        for (let tick = 0; tick < 2400 && game.vehicle.currentRoadSegment < mid + 14; tick++) {
-            twistyDev.step(1, { render: true });
-            game.vehicle.crashed = false;
-            const sample = track.sample(game.vehicle.currentRoadSegment);
-            frames.push({ segment: round(game.vehicle.currentRoadSegment, 10), t: round(sample.t, 1000), luminance: round(luminance(), 100) });
-            if (tick % 10 === 0) gripAt.push({ t: round(sample.t, 100), lateralFriction: round(game.weatherSystem.getPhysicsMultipliers().lateralFriction, 10000) });
-        }
-        const lum = frames.map(f => f.luminance);
-        const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
-        const totalChange = Math.abs(mean(lum.slice(-10)) - mean(lum.slice(0, 10)));
-        // The first frames after the teleport settle the camera and are not the blend
-        const steps = lum.slice(1).map((v, i) => (i < SETTLE ? 0 : Math.abs(v - lum[i])));
-        const counts = rain.geometry.drawRange.count;
-        return {
-            control,
-            frames: frames.length,
-            totalChange: round(totalChange, 100),
-            maxFrameStep: round(Math.max(...steps), 100),
-            maxStepAt: frames[steps.indexOf(Math.max(...steps)) + 1],
-            around: frames.slice(steps.indexOf(Math.max(...steps)) - 3, steps.indexOf(Math.max(...steps)) + 6).map(f => [f.t, f.luminance]),
-            envBakes: game.graphics.stats.envBakes,
-            lastBakeFrame: game.graphics.stats.lastBakeFrame,
-            rainBufferSame: rain.geometry.attributes.position === buffer,
-            drawRange: counts,
-            gripAt,
-            lum: lum.filter((_, i) => i % 10 === 0)
-        };
-    };
-
-    P.legCheck = (legIndex, ticks) => {
-        const leg = game.tourSystem.legs[legIndex];
-        const lines = [];
-        const original = { error: console.error, log: console.log, warn: console.warn };
-        ['error', 'log', 'warn'].forEach(k => { console[k] = (...a) => { lines.push(a.join(' ')); }; });
-        let result;
-        try {
-            window.__reseed(1);
-            twistyDev.start(leg.id);
-            twistyDev.freeze();
-            twistyDev.step(ticks);
-            result = {
-                vehicle: !!game.vehicle,
-                postEnabled: !!game.graphics.postEnabled,
-                roadWidth: game.environment.roadWidth,
-                groundingViolations: game.environment.validateGrounding().length
-            };
-        } finally {
-            Object.assign(console, original);
-        }
-        result.floatingObjects = lines.some(l => l.includes('FLOATING OBJECTS'));
-        result.terrainRoadOverlap = lines.some(l => l.includes('TERRAIN-ROAD OVERLAP'));
-        return result;
-    };
-
-    // The same build with groundYAt raised, to prove the fingerprint reacts to terrain changes
-    P.mutate = async (legIndex, amount) => {
-        const original = Environment.prototype.groundYAt;
-        Environment.prototype.groundYAt = function (...args) { return original.apply(this, args) + amount; };
-        try {
-            const { env, scene } = P.build(legIndex);
-            return await P.fingerprints(env, scene);
-        } finally {
-            Environment.prototype.groundYAt = original;
-        }
-    };
-
-    // ---- Converted legs: sections, the drawn window, parts
-    // A mesh is drawn unless a group above it is hidden (a section outside
-    // the window, a step not yet revealed, a parked rider) or it is a hidden
-    // floor plane. A mesh's own visible flag is the distance cull: not counted out.
-    const drawn = object => {
-        if (object.userData.part === 'floor' && !object.visible) return false;
-        for (let n = object.parent; n; n = n.parent) if (!n.visible) return false;
-        return true;
-    };
-    P.countDrawn = () => {
-        let meshes = 0, triangles = 0, instances = 0;
-        game.scene.traverse(o => {
-            if (!o.isMesh || !drawn(o)) return;
-            const pos = o.geometry.attributes.position;
-            const index = o.geometry.index;
-            meshes++;
-            triangles += (index ? index.count : pos.count) / 3 * (o.isInstancedMesh ? o.count : 1);
-            if (o.isInstancedMesh) instances += o.count;
-        });
-        return { meshes, triangles: Math.round(triangles), instances };
-    };
-    const segmentOf = (env, x, z) => Terrain.locate(env.roadPath, x, z, 0, env.roadPath.length - 1, {}).index;
-    const inSections = (sections, s) => sections.some(section => s >= section.from && s < section.to);
-    // Bytes of every geometry the leg keeps: its own group and its built sections
-    const retainedBytes = (env, which = 'all') => {
-        const seen = new Set();
-        let total = 0;
-        const add = o => {
-            if (!o.isMesh || seen.has(o.geometry)) return;
-            seen.add(o.geometry);
-            Object.values(o.geometry.attributes).forEach(a => { total += a.array.byteLength; });
-            if (o.geometry.index) total += o.geometry.index.array.byteLength;
-            if (o.isInstancedMesh) total += o.instanceMatrix.array.byteLength;
-        };
-        if (which !== 'sections') env.fixed.traverse(add);
-        if (which !== 'fixed') env.sections.forEach(section => section.group && section.group.traverse(add));
-        return total;
-    };
-    const lastGateBefore = (env, s) => {
-        const passed = env.checkpoints.filter(gate => gate.segmentIndex <= s);
-        return passed.length ? passed[passed.length - 1].segmentIndex : null;
-    };
-    const startConverted = legIndex => {
-        const leg = game.tourSystem.legs[legIndex];
-        window.__reseed(1);
-        twistyDev.start(leg.id);
-        twistyDev.freeze();
-        const env = game.environment;
-        if (!env.sections) throw new Error(`${leg.id} is not a converted leg`);
-        return { leg, env };
-    };
-
-    // PW6: every window position of the leg, with modelled assets, cones, the
-    // crew and oncoming cars, counted as `budget` counts but only what is drawn
-    P.window = async legIndex => {
-        const { env } = startConverted(legIndex);
-        game.rockfalls = null;
-        const windows = [];
-        for (const section of env.sections) {
-            const s = Math.min(env.endSegment, section.from + Math.floor((section.to - section.from) / 2));
-            twistyDev.teleport(s);
-            env.update(s, 1e9, lastGateBefore(env, s));
-            if (game.traffic) game.traffic.update(0, game.vehicle.position, s);
-            await Promise.all(env.sections.map(entry => entry.dressing).filter(Boolean));
-            game.scene.updateMatrixWorld(true);
-            const built = env.sections.filter(entry => entry.state === 'built');
-            const cones = game.cones ? game.cones.cones : [];
-            windows.push({
-                section: section.index,
-                segment: s,
-                visible: env.visibleSections().map(entry => entry.index),
-                retained: built.map(entry => entry.index),
-                ...P.countDrawn(),
-                solidBoulders: env.boulders.filter(b => b.solid).length,
-                retainedMB: round(retainedBytes(env) / 1048576, 100),
-                sectionsMB: round(retainedBytes(env, 'sections') / 1048576, 100),
-                legMB: round(retainedBytes(env, 'fixed') / 1048576, 100),
-                cones: cones.length,
-                conesOutsideRetained: cones.filter(cone => !inSections(built, segmentOf(env, cone.position.x, cone.position.z))).length,
-                vehicles: game.traffic ? game.traffic.cars.length + game.traffic.motorcycles.filter(bike => bike.bikeGroup.visible).length : 0
-            });
-        }
-        const peak = {};
-        ['meshes', 'triangles', 'instances', 'solidBoulders', 'retainedMB', 'sectionsMB', 'legMB', 'conesOutsideRetained'].forEach(key => { peak[key] = Math.max(...windows.map(w => w[key])); });
-        return { windows, peak, sections: env.sections.length };
-    };
-
-    // PW7, PW14: the whole leg ridden at a fixed step with the world built
-    // ahead of the bike. `gpu`: every frame rendered and one pixel read back.
-    P.stream = async (legIndex, { speed = 45, gpu = false, traffic = false, cones = false, rockfalls = false } = {}) => {
-        // The modelled bike is in before the leg starts, as in the frametime probe
-        if (typeof BikeModels !== 'undefined') await BikeModels.preload();
-        const { env } = startConverted(legIndex);
-        if (!rockfalls) game.rockfalls = null;
-        if (!traffic && game.traffic) {
-            game.traffic.reset();
-            game.traffic = null;
-        }
-        if (!cones && game.cones) game.cones.checkCollision = () => {};
-        game.showFinishScreen = () => {};
-        // Oncoming cars keep to lateral +3: with traffic the bike keeps to its own side
-        twistyDev.autopilot({ speed, lane: traffic ? -3.5 : 0 });
-        const gl = game.graphics.renderer.getContext();
-        const pixel = new Uint8Array(4);
-        const render = () => {
-            const t0 = performance.now();
-            game.graphics.render(game.scene, game.camera);
-            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-            return performance.now() - t0;
-        };
-        const stats = env.sectionStats;
-        const syncAtStart = stats.syncBuilds;
-        const out = {
-            speed, finished: false, crashes: 0, airborneFrames: 0, framesOnUnbuiltGround: 0, maxVisibleSections: 0,
-            vehiclesDrawnOutsideVisible: 0, conesOutsideRetained: 0, rocksOutsideVisible: 0, vehiclesPastTail: 0, ticks: 0
-        };
-        const frames = [];
-        const firstVisible = {};
-        const cap = Math.ceil((env.endSegment + 1) * 20 / speed * 60 * 1.5);
-        let revealed = stats.revealed.length;
-        const tail = env.endSegment + 16;
-        for (let tick = 1; tick <= cap; tick++) {
-            const s = Math.floor(game.vehicle.currentRoadSegment || 0);
-            if (env.sections[env.sectionAt(s)].state !== 'built') out.framesOnUnbuiltGround++;
-            twistyDev.step(1);
-            out.ticks = tick;
-            if (game.vehicle.isJumping) out.airborneFrames++;
-            const visible = env.visibleSections();
-            out.maxVisibleSections = Math.max(out.maxVisibleSections, visible.length);
-            if (game.traffic) {
-                const shown = [...game.traffic.cars.filter(car => car.carGroup.visible), ...game.traffic.motorcycles.filter(bike => bike.bikeGroup.visible)];
-                out.vehiclesDrawnOutsideVisible += shown.filter(v => !inSections(visible, Math.floor(v.currentSegment))).length;
-                out.vehiclesPastTail += [...game.traffic.cars, ...game.traffic.motorcycles].filter(v => v.currentSegment > tail).length;
-            }
-            if (tick % 30 === 0 && game.cones) {
-                const built = env.sections.filter(entry => entry.state === 'built');
-                out.conesOutsideRetained += game.cones.cones.filter(cone => !inSections(built, segmentOf(env, cone.position.x, cone.position.z))).length;
-            }
-            if (game.rockfalls) out.rocksOutsideVisible += game.rockfalls.rocks.filter(rock => !inSections(visible, segmentOf(env, rock.mesh.position.x, rock.mesh.position.z))).length;
-            if (gpu) {
-                const bakes = game.graphics.stats.envBakes;
-                const programs = game.graphics.renderer.info.programs.length;
-                const ms = render();
-                const compiled = game.graphics.renderer.info.programs.slice(programs).map(p => p.name);
-                if (compiled.length) (out.compiledInRide ||= []).push({ tick, segment: s, ms: round(ms, 10), programs: compiled });
-                if (game.graphics.stats.envBakes !== bakes) (out.bakeFrames ||= []).push({ tick, segment: s, ms: round(ms, 10) });
-                frames.push(ms);
-                if (ms > 16 && tick > 30) (out.slowFrames ||= []).push({ tick, segment: s, ms: round(ms, 10), headlight: !!(game.vehicle.headlight && game.vehicle.headlight.visible), weather: game.weatherSystem ? game.weatherSystem.weatherType || null : null });
-                // The frame on which a section's first step became drawn
-                for (; revealed < stats.revealed.length; revealed++) {
-                    const { section } = stats.revealed[revealed];
-                    if (firstVisible[section] === undefined) firstVisible[section] = round(ms, 10);
-                }
-            }
-            if (game.vehicle.crashed) {
-                out.crashes++;
-                out.crashSegment = s;
-                break;
-            }
-            if (game.finished) {
-                out.finished = true;
-                break;
-            }
-        }
-        Object.assign(out, {
-            syncBuildsAfterStart: stats.syncBuilds - syncAtStart,
-            maxStepMs: round(stats.maxStepMs, 10),
-            slowestStep: stats.slowest,
-            stepMs: stats.stepMs,
-            sectionsBuilt: stats.built,
-            sectionsDisposed: stats.disposed,
-            sections: env.sections.length,
-            oncomingEncounters: game.traffic ? game.traffic.oncomingEncounters : null,
-            conesPlaced: game.cones ? game.cones.placedTotal || 0 : null,
-            km: round((env.endSegment + 1) * 20 / 1000, 10)
-        });
-        if (out.conesPlaced !== null) out.conesPerKm = round(out.conesPlaced / out.km, 100);
-        if (gpu) {
-            const settled = frames.slice(30);
-            out.meanFrameMs = round(settled.reduce((a, b) => a + b, 0) / Math.max(1, settled.length), 100);
-            out.maxFrameMs = round(Math.max(...settled), 10);
-            out.framesOver16ms = settled.filter(ms => ms > 16).length;
-            out.firstVisibleFrameMs = firstVisible;
-        }
-        return out;
-    };
-
-    // PW10: the menu preview of a leg, opened through the real menu call
-    P.preview = legIndex => {
-        game.startTrackPreview(legIndex);
-        const env = game.previewEnv;
-        game.scene.updateMatrixWorld(true);
-        return {
-            converted: !!env.sections,
-            sectionsBuilt: env.sections ? env.sections.filter(section => section.state === 'built').map(section => section.index) : null,
-            ...P.countDrawn()
-        };
-    };
-
-    // PW16: the leg ridden to the finish; the best time and splits read back
-    // through the game's own keys
-    P.finish = (legIndex, speed = 25) => {
-        const leg = game.tourSystem.legs[legIndex];
-        const id = leg.id;
-        window.__reseed(1);
-        twistyDev.start(id);
-        twistyDev.freeze();
-        game.rockfalls = null;
-        twistyDev.autopilot({ speed });
-        const cap = Math.ceil((leg.endSegment - leg.startSegment + 1) * 20 / speed * 60 * 1.5);
-        for (let tick = 1; tick <= cap && !game.finished && !game.vehicle.crashed; tick++) twistyDev.step(1);
-        const current = game.tourSystem.legs[legIndex];
-        const stored = localStorage.getItem(game.bestTimeKey(current));
-        const gates = game.environment.checkpoints.length;
-        const splits = RaceTiming.loadSplits(localStorage, game.bestSplitsKey(current), gates);
-        return {
-            finished: game.finished === true,
-            crashed: game.vehicle.crashed,
-            boardId: TourSystem.boardId(current),
-            gates,
-            bestTimeStored: stored !== null,
-            bestTimeMs: stored === null ? null : Math.round(parseFloat(stored) * 1000),
-            finishTimeMs: Math.round(game.finishTime),
-            lastGateMs: game.checkpointTimes[gates - 1],
-            splitsStored: splits ? splits.length : 0,
-            finishLine: game.environment.finishGate.segmentIndex,
-            lastGate: game.environment.checkpoints[gates - 1].segmentIndex
-        };
-    };
-
-    // PW4: the built facts of each part, measured from the scene at the part's
-    // middle: ground colour (G), trees per segment (T), side shape (S), floor
-    // (F), buildings (B), road height change (H), and the part's landmark
-    P.course = async (legIndex, { gpu = false } = {}) => {
-        const { env } = startConverted(legIndex);
-        game.rockfalls = null;
-        if (game.traffic) {
-            game.traffic.reset();
-            game.traffic = null;
-        }
-        const parts = env.terrain.parts;
-        const path = env.roadPath;
-        const ray = new THREE.Raycaster();
-        const lateralOf = (s, x, z) => {
-            const p = path[s];
-            return (x - p.x) * Math.cos(p.heading) - (z - p.z) * Math.sin(p.heading);
-        };
-        const ground = () => {
-            const list = [];
-            game.scene.traverse(o => { if (o.isMesh && o.userData.part === 'ground' && o.userData.type !== 'terrain' && drawn(o)) list.push(o); });
-            return list;
-        };
-        const solid = () => {
-            const list = [];
-            game.scene.traverse(o => { if (o.isMesh && drawn(o) && !o.userData.isSky && o.userData.part !== 'floor') list.push(o); });
-            return list;
-        };
-        const out = [];
-        for (const [n, part] of parts.entries()) {
-            const to = n === parts.length - 1 ? env.endSegment + 1 : part.to;
-            const mid = Math.floor((part.from + to) / 2);
-            twistyDev.teleport(mid);
-            env.update(mid, 1e9, null);
-            await Promise.all(env.sections.map(entry => entry.dressing).filter(Boolean));
-            if (game.atmosphereTrack) game.snapAtmosphere(game.atmosphereTrack, mid, { environment: env, weatherSystem: game.weatherSystem || null });
-            game.scene.updateMatrixWorld(true);
-            const from = mid - 10;
-            const end = mid + 10;
-            // G: mean vertex colour of the drawn ribbons between lateral 10 and 40
-            const sum = [0, 0, 0];
-            let count = 0;
-            game.scene.traverse(o => {
-                if (!o.isMesh || o.userData.firstColumn === undefined || !drawn(o)) return;
-                const pos = o.geometry.attributes.position;
-                const col = o.geometry.attributes.color;
-                const rows = Terrain.ROWS + 1;
-                for (let v = 0; v < pos.count; v++) {
-                    const s = Math.floor((o.userData.firstColumn + Math.floor(v / rows)) / Terrain.COLUMNS_PER_SEGMENT);
-                    if (s < from || s >= end) continue;
-                    const d = Math.abs(lateralOf(s, pos.getX(v), pos.getZ(v)));
-                    if (d < 10 || d > 40) continue;
-                    sum[0] += col.getX(v); sum[1] += col.getY(v); sum[2] += col.getZ(v);
-                    count++;
-                }
-            });
-            const G = sum.map(v => round(v / Math.max(1, count) * 255, 10));
-            // T: tree instances per segment (procedural or modelled forest meshes)
-            let trees = 0;
-            const m = new THREE.Matrix4();
-            game.scene.traverse(o => {
-                if (!o.isInstancedMesh || !/^forest-/.test(o.name) || !drawn(o)) return;
-                for (let i = 0; i < o.count; i++) {
-                    o.getMatrixAt(i, m);
-                    const s = Terrain.locate(path, m.elements[12], m.elements[14], Math.max(0, from - 8), Math.min(path.length - 1, end + 8), {}).index;
-                    if (s >= from && s < end) trees++;
-                }
-            });
-            const T = round(trees / 20, 100);
-            // S: the ground at lateral 40 against the road, each side; roofed when a ray up hits within 8 m
-            const meshes = ground();
-            const all = solid();
-            const p = path[mid];
-            const S = [-1, 1].map(sign => {
-                ray.set(new THREE.Vector3(p.x, p.y + 1.5, p.z), new THREE.Vector3(0, 1, 0));
-                ray.far = 8;
-                if (ray.intersectObjects(all, true).length) return 'roofed';
-                ray.far = Infinity;
-                const x = p.x + Math.cos(p.heading) * 40 * sign;
-                const z = p.z - Math.sin(p.heading) * 40 * sign;
-                ray.set(new THREE.Vector3(x, 3000, z), new THREE.Vector3(0, -1, 0));
-                const hit = ray.intersectObjects(meshes, false)[0];
-                const rise = hit ? hit.point.y - p.y : -Infinity;
-                return rise > 3 ? 'up' : rise < -3 ? 'down' : 'level';
-            });
-            // F: the plane floor drawn under the part, or a river mesh in it
-            let F = 'none';
-            (env.floors || []).forEach(entry => { if (entry.mesh.visible && entry.parts.includes(n)) F = entry.floor.kind; });
-            if (F === 'none') {
-                game.scene.traverse(o => {
-                    if (o.isMesh && o.name === 'floor-river' && drawn(o)) {
-                        const a = o.geometry.attributes.position;
-                        for (let v = 0; v < a.count; v += 2) {
-                            const s = Terrain.locate(path, a.getX(v), a.getZ(v), Math.max(0, from - 30), Math.min(path.length - 1, end + 30), {}).index;
-                            if (s >= from && s < end) { F = 'river'; break; }
-                        }
-                    }
-                });
-            }
-            // B: buildings inside the part
-            let B = 0;
-            game.scene.traverse(o => {
-                const count = o.userData.buildings || (o.userData.building ? (o.isInstancedMesh ? o.count : 1) : 0);
-                if (!count || !drawn(o)) return;
-                // A set piece group stands at the middle of its span
-                const s = o.userData.span ? Math.floor((o.userData.span.from + o.userData.span.to) / 2) : segmentOf(env, ...(() => { const at = new THREE.Vector3(); o.getWorldPosition(at); return [at.x, at.z]; })());
-                if (s >= part.from && s < to) B += count;
-            });
-            const H = round(path[Math.min(to, path.length - 1)].y - path[part.from].y, 10);
-            // The landmark: its meshes, drawn, and where it stands against the road
-            const group = game.scene.getObjectByName(`landmark-${part.id}`);
-            let landmark = null;
-            if (group) {
-                let triangles = 0;
-                group.traverse(o => {
-                    if (!o.isMesh) return;
-                    const index = o.geometry.index;
-                    triangles += (index ? index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
-                });
-                let shown = true;
-                for (let node = group; node; node = node.parent) if (!node.visible) shown = false;
-                const box = new THREE.Box3().setFromObject(group);
-                const centre = box.getCenter(new THREE.Vector3());
-                const s = segmentOf(env, centre.x, centre.z);
-                const road = path[s];
-                landmark = { triangles: Math.round(triangles), visible: shown, segment: s, inside: s >= part.from && s < to, metres: round(Math.hypot(centre.x - road.x, centre.z - road.z), 10) };
-            }
-            const row = { id: part.id, from: part.from, to, mid, differs: part.differs || [], G, T, S, F, B, H, landmark };
-            if (gpu) {
-                twistyDev.view(0, 3, 12, 40);
-                game.graphics.render(game.scene, game.camera);
-                const canvas = game.graphics.renderer.domElement;
-                const probe = document.createElement('canvas');
-                probe.width = 48; probe.height = 27;
-                const c2 = probe.getContext('2d');
-                c2.drawImage(canvas, 0, 0, 48, 27);
-                const data = c2.getImageData(0, 0, 48, 27).data;
-                const rgb = [0, 0, 0];
-                for (let i = 0; i < data.length; i += 4) { rgb[0] += data[i]; rgb[1] += data[i + 1]; rgb[2] += data[i + 2]; }
-                row.frameRGB = rgb.map(v => round(v / (data.length / 4), 10));
-                row.look = { timeOfDay: part.timeOfDay, weather: part.weather || 'clear', fog: (part.look || {}).fogDensity };
-            }
-            out.push(row);
-        }
-        return { parts: out };
-    };
-
-    // PW4(c): every part takes part 0's ground, dressing and look
-    P.flattenParts = legIndex => {
-        const id = game.tourSystem.legs[legIndex].id;
-        const course = Course.LEGS[id];
-        const first = course.parts[0];
-        Course.LEGS[id] = { ...course, parts: course.parts.map(part => ({ ...part, profile: first.profile, dressing: first.dressing, look: first.look, floor: first.floor, render: first.render, timeOfDay: first.timeOfDay, weather: first.weather, setPieces: [] })) };
-        Terrain.adopt(Course.LEGS);
-        return true;
-    };
-}
-
-// ---------------------------------------------------------------- probes
-async function runPool(browser, port, ids, work) {
-    const results = {};
-    const queue = [...ids];
-    // A fresh page per leg, so no leg inherits another's scene, preview or stubs
-    const worker = async () => {
-        while (queue.length) {
-            const id = queue.shift();
-            const page = await openGame(browser, port);
-            results[id] = await work(page, LEG_IDS.indexOf(id), id);
-            await page.close();
-        }
-    };
-    await Promise.all(Array.from({ length: Math.min(jobs, ids.length) }, worker));
-    return results;
-}
-
-const inPage = (page, name, ...args) => page.evaluate((n, a) => window.__probe[n](...a), name, args);
-
-const PROBES = {
-    // A whole leg ridden to the finish and the name form filled in, against a server answered locally
-    submit: async (page, index) => {
-        const info = await page.evaluate(i => {
-            const leg = game.tourSystem.legs[i];
-            return { id: leg.id, boardId: TourSystem.boardId(leg), row: Course.boardTable()[TourSystem.boardId(leg)] || null, last: i === game.tourSystem.legs.length - 1 };
-        }, index);
-        // --fixture: leg 1 is the 3-gate fixture board; the default reply is an old server (no fields), --reply new states
-        // protocol and gates, --reply names adds the name limit a server with the 1 to 5 character rule states
-        const reply = { sessionId: 'probe-session', sessionToken: 'probe-token-not-a-secret' };
-        const replyMode = option('reply');
-        if (info.row && (replyMode === 'new' || replyMode === 'names')) Object.assign(reply, { protocol: 2, gates: info.row.gates });
-        if (replyMode === 'names') reply.nameMax = 5;
-        const typedName = option('name') || 'TEST';
-        const calls = { reply };
-        page.callables = calls;
-        const errors = [];
-        page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-        if (option('mutate') === 'ready-always') {
-            // The handshake always agrees with whatever the server said
-            await page.evaluate(expected => {
-                const service = game.leaderboardService;
-                const start = service.startRun.bind(service);
-                service.startRun = legId => start(legId, expected);
-            }, { protocol: reply.protocol ?? 1, gates: reply.gates ?? 5 });
-        }
-        if (option('mutate') === 'names-always') {
-            // The form and the service take 1 to 5 characters whatever the server said
-            await page.evaluate(() => { game.leaderboardService.nameRule = () => ({ min: 1, max: 5 }); });
-        }
-        await page.evaluate(i => { window.__legIndex = i; }, index);
-        const ridden = await page.evaluate(async () => {
-            const wait = async (done, ms) => {
-                for (let t = 0; t < ms / 50 && !done(); t++) await new Promise(r => setTimeout(r, 50));
-                return done();
-            };
-            window.__reseed(1);
-            twistyDev.start(game.tourSystem.legs[window.__legIndex].id);
-            twistyDev.freeze();
-            game.rockfalls = null;
-            const service = game.leaderboardService;
-            await wait(() => service.isActive() || service.unsupported, 5000);
-            twistyDev.autopilot({ speed: 20 });
-            // A long leg needs more ticks than the 9000 of a short one
-            const leg = game.tourSystem.legs[window.__legIndex];
-            const cap = Math.max(9000, Math.ceil((leg.endSegment - leg.startSegment + 1) * 20 / 20 * 60 * 1.5));
-            for (let tick = 1; tick <= cap && !game.finished && !game.vehicle.crashed; tick++) twistyDev.step(1);
-            await service.recordQueue;
-            return { finished: game.finished, crashed: game.vehicle.crashed, unsupported: service.unsupported };
-        }).catch(error => ({ error: String(error) }));
-        // Counted before "next leg" starts the following leg's own session
-        const startRunCalls = (calls.startRun || []).length;
-        let nameFormShown = false;
-        let submitState = 'none';
-        let form = null;
-        if (ridden.finished && !info.last) {
-            await page.evaluate(() => document.getElementById('nextLegBtn').click());
-            nameFormShown = await page.waitForFunction("document.getElementById('leaderboardEntryOverlay').classList.contains('active')", { polling: 100, timeout: 2000 }).then(() => true, () => false);
-            if (nameFormShown) {
-                form = await page.evaluate(name => {
-                    const input = document.getElementById('leaderboardNameInput');
-                    input.value = name;
-                    input.dispatchEvent(new Event('input'));
-                    const button = document.getElementById('leaderboardSubmitBtn');
-                    const disabled = button.disabled;
-                    button.click();
-                    return {
-                        submitDisabled: disabled,
-                        maxLength: input.maxLength,
-                        placeholder: input.placeholder,
-                        subtitle: document.querySelector('#leaderboardEntryForm .leaderboard-entry-subtitle').textContent,
-                        clipped: input.scrollWidth > input.clientWidth
-                    };
-                }, typedName);
-                if (form.submitDisabled) {
-                    submitState = 'blocked';
-                } else {
-                    const done = await page.waitForFunction("document.getElementById('leaderboardResult').style.display === 'block' || document.getElementById('leaderboardError').style.display !== 'none'", { polling: 100, timeout: 5000 }).then(() => true, () => false);
-                    submitState = done && await page.evaluate(() => document.getElementById('leaderboardResult').style.display === 'block') ? 'submitted' : 'failed';
-                }
-            } else if (ridden.unsupported) {
-                submitState = 'not-submitted';
-            }
-        }
-        const [submit] = calls.submitRun || [];
-        return {
-            finished: ridden.finished === true,
-            startRunCalls,
-            submitCalls: (calls.submitRun || []).length,
-            submitState,
-            nameFormShown,
-            payload: submit ? { gates: submit.checkpointTimes.length, proofs: submit.proofChain.length, finish: submit.finishTime !== undefined, playerName: submit.playerName } : null,
-            form,
-            typedName,
-            nameMax: reply.nameMax,
-            consoleErrors: errors.filter(text => /Incomplete run|Failed to submit|No active/.test(text)).length,
-            expectedGates: info.row ? info.row.gates : 5,
-            tableBoard: !!info.row,
-            replyFields: Object.keys(reply).filter(key => key === 'protocol' || key === 'gates'),
-            forwarded: 0,
-            skipped: info.last ? 'the last leg has no name form' : undefined,
-            error: ridden.error
-        };
-    },
-    // Converted legs (or the --fixture course on leg 1): parts, window, stream, preview, finish
-    async course(page, i) {
-        if (option('mutate') === 'flat-parts') await inPage(page, 'flattenParts', i);
-        return inPage(page, 'course', i, { gpu: flag('gpu') });
-    },
-    window: (page, i) => inPage(page, 'window', i),
-    stream: (page, i) => inPage(page, 'stream', i, { speed: Number(option('speed') || 45), gpu: flag('gpu'), traffic: flag('traffic'), cones: flag('cones'), rockfalls: flag('rockfalls') }),
-    // A fresh page and no ride: the preview as the menu opens it
-    preview: (page, i) => inPage(page, 'preview', i),
-    finish: (page, i) => inPage(page, 'finish', i),
-    // The chase camera's swing on a classic leg: the leg's autopilot rides it whole (--speed, default 25) in the
-    // near and the far chase (--modes), the shake held at zero. Per view: the peaks of the view's yaw rate, yaw
-    // acceleration and the bike's sideways rate across the view (tests/helpers/world-chase-ride.js swingOf), the
-    // bike's least room in the view, and the three worst places by distance ridden, with the bike's own turn there
-    'camera-swing': async (page, i) => {
-        const modes = viewsOption('modes', VIEWS);
-        const out = {};
-        for (const mode of modes) {
-            const ride = await page.evaluate((legIndex, mode, cruise) => {
-                window.__reseed(1);
-                twistyDev.start(game.tourSystem.legs[legIndex].id);
-                twistyDev.freeze();
-                game.rockfalls = null;
-                game.traffic = null;
-                game.setCameraView(mode);
-                twistyDev.autopilot({ speed: cruise });
-                const update = game.updateCamera.bind(game);
-                game.updateCamera = (...args) => {
-                    const random = Math.random;
-                    Math.random = () => 0.5;
-                    try { return update(...args); } finally { Math.random = random; }
-                };
-                const v = game.vehicle, cam = game.camera;
-                const dir = new THREE.Vector3(), bike = new THREE.Vector3();
-                const rows = [];
-                let s = 0;
-                try {
-                    for (let tick = 0; tick < 60 * 60 * 10 && !game.finished && !v.crashed; tick++) {
-                        twistyDev.step(1);
-                        s += v.speed / 60;
-                        if (tick < 30) continue;
-                        cam.getWorldDirection(dir);
-                        cam.updateMatrixWorld(true);
-                        bike.set(v.position.x, v.position.y + 0.9, v.position.z).project(cam);
-                        const room = bike.z > -1 && bike.z < 1 ? 1 - Math.max(Math.abs(bike.x), Math.abs(bike.y)) : -1;
-                        rows.push([s, Math.atan2(dir.x, dir.z), bike.x, room, v.yawAngle]);
-                    }
-                } finally {
-                    game.updateCamera = update;
-                }
-                return { rows, finished: game.finished, crashed: v.crashed };
-            }, i, mode, Number(option('speed') || 25));
-            // (from 60 m in: the camera comes from where the leg's start put it and settles)
-            const rows = swingOf(ride.rows.map(r => ({ s: r[0], yaw: r[1], screen: r[2], room: r[3], bike: r[4] }))).filter(r => r.s >= 60);
-            const peaks = peaksOf(rows);
-            const round = n => Math.round(n * 100) / 100;
-            // The bike's own turn each way within 50 m of a place: the leg's road as ridden
-            const turnNear = at => {
-                let left = 0, right = 0;
-                for (let k = 1; k < rows.length; k++) {
-                    if (Math.abs(rows[k].s - at) > 50) continue;
-                    const d = Math.atan2(Math.sin(rows[k].bike - rows[k - 1].bike), Math.cos(rows[k].bike - rows[k - 1].bike));
-                    if (d > 0) left += d; else right -= d;
-                }
-                return { left: Math.round(left * 180 / Math.PI), right: Math.round(right * 180 / Math.PI) };
-            };
-            out[mode] = {
-                finished: ride.finished, crashed: ride.crashed, frames: rows.length,
-                rate: round(peaks.rate), accel: round(peaks.accel), sway: round(peaks.sway), room: round(peaks.room),
-                places: worstPlaces(rows, 3).map(p => ({ s: Math.round(p.accelAt), rate: round(p.rate), accel: round(p.accel), sway: round(p.sway), ...turnNear(p.accelAt) }))
-            };
-        }
-        return out;
-    },
-    // PR8: the gate pips on a phone, 360 x 640, for 5 to 20 gates
-    async hudgates(page, i) {
-        // A phone's width; isMobile would reload the page and lose the probe's scripts
-        await page.setViewport({ width: 360, height: 640, deviceScaleFactor: 2 });
-        return page.evaluate(async legIndex => {
-            window.__reseed(1);
-            twistyDev.start(game.tourSystem.legs[legIndex].id);
-            twistyDev.freeze();
-            const out = {};
-            for (const total of [5, 14, 16, 20]) {
-                game.hud.setGates(7 > total ? total : 7, total);
-                // A frozen game has no animation frames: a timer lets the layout settle
-                await new Promise(r => setTimeout(r, 80));
-                const pips = document.getElementById('hudGatePips');
-                const row = pips.getBoundingClientRect();
-                const panel = pips.parentElement.getBoundingClientRect();
-                const boxes = Array.from(pips.children).map(pip => pip.getBoundingClientRect());
-                // The whole line the pips share: count, style score and combo, in the timer panel
-                const combo = document.getElementById('comboDisplay');
-                if (!combo.textContent) combo.textContent = 'COMBO x1';
-                const meta = document.querySelector('.hud-meta');
-                const timer = document.querySelector('.hud-timer');
-                const items = Array.from(meta.children).filter(el => el.getBoundingClientRect().width > 0).map(el => el.getBoundingClientRect());
-                const timerBox = timer.getBoundingClientRect();
-                out[total] = {
-                    timerLeft: Math.round(timerBox.left * 10) / 10,
-                    timerRight: Math.round(timerBox.right * 10) / 10,
-                    metaRows: new Set(items.map(b => Math.round(b.top))).size,
-                    metaRight: Math.round(Math.max(...items.map(b => b.right)) * 10) / 10,
-                    metaOverflow: meta.scrollWidth > meta.clientWidth + 1,
-                    pips: pips.children.length,
-                    on: pips.querySelectorAll('i.on').length,
-                    count: document.getElementById('hudGateCount').textContent,
-                    left: Math.round(row.left * 10) / 10,
-                    right: Math.round(row.right * 10) / 10,
-                    panelLeft: Math.round(panel.left * 10) / 10,
-                    panelRight: Math.round(panel.right * 10) / 10,
-                    rows: new Set(boxes.map(b => Math.round(b.top))).size,
-                    lastPipRight: Math.round(Math.max(...boxes.map(b => b.right)) * 10) / 10,
-                    pipWidth: Math.round(boxes[0].width * 10) / 10
-                };
-            }
-            return { viewport: [innerWidth, innerHeight], gates: out };
-        }, i);
-    },
-    // GPU pictures of a classic leg's props (the groups named `leg-prop:<kind>` in js/environment.js): the first of
-    // each kind on the leg, close (1.4 times its size off, at least 4 m) and from the road 25 m back, the bike
-    // hidden, into --out <dir> (MODEL_SHOTS_OUT/legs by default) as <leg>-<kind>-<view>.png
-    'leg-model-shots': async (page, i, id) => {
-        const out = option('out') || join(MODEL_SHOTS_OUT, 'legs');
-        mkdirSync(out, { recursive: true });
-        await page.addStyleTag({ content: 'body * { visibility: hidden !important; } canvas { visibility: visible !important; }' });
-        const shots = await page.evaluate(async (index) => {
-            const leg = game.tourSystem.legs[index];
-            window.__reseed(1);
-            twistyDev.start(leg.id);
-            twistyDev.freeze();
-            game.traffic = null;
-            if (game.environment.dressing) await game.environment.dressing;
-            const env = game.environment, v = game.vehicle;
-            const taken = {}, box = new THREE.Box3(), size = new THREE.Vector3(), centre = new THREE.Vector3();
-            const end = env.endSegment || 700;
-            for (let seg = env.startSegment || 0; seg < end; seg += 30) {
-                twistyDev.teleport(seg);
-                for (let k = 0; k < 4; k++) env.update(v.currentSegment || seg, Infinity);
-                game.scene.updateMatrixWorld(true);
-                const found = [];
-                game.scene.traverse(o => { if (o.name && o.name.startsWith('leg-prop:') && !taken[o.name]) found.push(o); });
-                for (const o of found) {
-                    if (taken[o.name]) continue;
-                    box.setFromObject(o); box.getSize(size); box.getCenter(centre);
-                    const at = env.roadPath[Math.min(env.roadPath.length - 1, Math.max(0, seg))];
-                    const dx = at.x - centre.x, dz = at.z - centre.z, d = Math.hypot(dx, dz) || 1;
-                    const reach = Math.max(4, Math.max(size.x, size.y, size.z) * 1.4);
-                    const look = (eye) => {
-                        game.camera.position.copy(eye);
-                        game.camera.lookAt(centre);
-                        game.camera.updateMatrixWorld(true);
-                        game.graphics.render(game.scene, game.camera);
-                        return game.graphics.renderer.domElement.toDataURL('image/png');
-                    };
-                    const shown = v.group ? v.group.visible : null;
-                    if (v.group) v.group.visible = false;
-                    const close = look(new THREE.Vector3(centre.x + (dx / d) * reach + (dz / d) * reach * 0.5, box.min.y + Math.max(1.6, size.y * 0.8), centre.z + (dz / d) * reach - (dx / d) * reach * 0.5));
-                    const back = env.roadPath[Math.max(0, seg - 2)];
-                    const play = look(new THREE.Vector3(back.x, back.y + 2.6, back.z));
-                    if (v.group) v.group.visible = shown;
-                    taken[o.name] = { segment: seg, size: [size.x, size.y, size.z].map(n => Math.round(n * 10) / 10), close, play };
-                }
-            }
-            return taken;
-        }, i);
-        const files = {};
-        for (const [name, shot] of Object.entries(shots)) {
-            const kind = name.split(':')[1];
-            for (const view of ['close', 'play']) {
-                const file = join(out, `${id}-${kind}-${view}.png`);
-                writeFileSync(file, Buffer.from(shot[view].split(',')[1], 'base64'));
-                files[`${kind}-${view}`] = file;
-            }
-        }
-        return { kinds: Object.fromEntries(Object.entries(shots).map(([n, s]) => [n, { segment: s.segment, size: s.size }])), files };
-    },
-    legs: (page, i) => inPage(page, 'legCheck', i, 60),
-    snapshot: (page, i) => inPage(page, 'snapshot', i),
-    raycast: (page, i) => inPage(page, 'raycast', i),
-    surface: (page, i) => inPage(page, 'surface', i),
-    parts: (page, i) => inPage(page, 'parts', i),
-    frames: (page, i) => inPage(page, 'frames', i),
-    look: (page, i) => inPage(page, 'look', i),
-    atmostate: (page, i) => inPage(page, 'atmostate', i),
-    draws: (page, i) => inPage(page, 'draws', i),
-    // The synthetic two-part track and its control (a snap at the boundary), on a fresh page each
-    async atmo(page, i) {
-        if (!flag('synthetic')) throw new Error('no leg has parts yet: run atmo with --synthetic');
-        return inPage(page, 'atmo', i, false);
-    },
-    atmoControl: (page, i) => inPage(page, 'atmo', i, true),
-    runoff: (page, i) => inPage(page, 'runoff', i),
-    fog: (page, i) => inPage(page, 'fog', i),
-    shortcuts: (page, i) => inPage(page, 'shortcuts', i),
-    shortcutsControl: (page, i) => inPage(page, 'shortcutsControl', i),
-    async gates(page, i) {
-        const map = await inPage(page, 'gateMap', i);
-        const approaches = [];
-        // Laterals for the approach runs (U6): 0, +6, +9, driven by the autopilot lane, never coasting
-        for (const gate of ['cp0', 'finish']) {
-            for (const lane of [0, 6, 9]) approaches.push(await inPage(page, 'approach', i, gate, lane));
-        }
-        return { map, approaches };
-    },
-    async traj(page, i) {
-        // The autopilot may not finish a tight leg at 25 m/s; fall back to a slower speed and record which one rode
-        let last;
-        for (const speed of [25, 20, 15]) {
-            const runs = [await inPage(page, 'ride', i, speed), await inPage(page, 'ride', i, speed)];
-            last = { ...runs[0], repeatable: JSON.stringify(runs[0]) === JSON.stringify(runs[1]) };
-            if (last.finishTick !== null) break;
-        }
-        return last;
-    },
-    async budget(page, i) {
-        // A converted leg is counted per drawn window, with the leg's modelled assets: the peak is what is drawn at once
-        if (await page.evaluate(n => !!Course.forLeg(game.tourSystem.legs[n].id), i)) {
-            const window = await inPage(page, 'window', i);
-            const snap = await inPage(page, 'snapshot', i, true);
-            return { windowed: true, peak: window.peak, windows: window.windows.length, ...(snap.assets && { assets: snap.assets }), buildMs: snap.buildMs };
-        }
-        const snap = await inPage(page, 'snapshot', i, true);
-        // Solid boulders are collision work on every tick, so they count against the budget with the meshes
-        return { ...snap.counts, solidBoulders: snap.boulders.filter(b => b[4] === true).length, ...(snap.assets && { assets: snap.assets }), buildMs: snap.buildMs };
-    },
-    frametime: (page, i) => inPage(page, 'frametime', i),
-    scene: (page, i) => inPage(page, 'scene', i),
-    async mutate(page, i) {
-        const clean = (await inPage(page, 'snapshot', i)).fingerprints;
-        const moved = await inPage(page, 'mutate', i, 0.5);
-        return { clean, moved, differs: Object.keys(clean).every(mode => clean[mode].hash !== moved[mode].hash) };
-    }
-};
-// `traj` and `look` start legs; everything else builds environments alone
-
-async function pagesProbe(browser, port) {
-    const pages = readdirHtml();
-    const out = {};
-    for (const name of pages) {
-        const before = state.pageErrors.length;
-        const page = await openPage(browser, port, `/${name}`);
-        await new Promise(done => setTimeout(done, 3000));
-        out[name] = {
-            pageErrors: state.pageErrors.slice(before).map(e => e.replace(/^[^:]+: /, '')),
-            definesEnvironment: await page.evaluate(() => typeof Environment === 'function'),
-            definesTerrain: await page.evaluate(() => typeof Terrain !== 'undefined')
-        };
-        await page.close();
-    }
-    return out;
-}
-const readdirHtml = () => execFileSync('git', ['ls-files', '*.html'], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => f && f !== 'index.html' && !f.includes('/'));
-
-// ---------------------------------------------------------------- baseline handling
-const strip = value => JSON.parse(JSON.stringify(value, (key, v) => (key === 'buildMs' ? undefined : v)));
-const same = (a, b) => JSON.stringify(strip(a)) === JSON.stringify(strip(b));
-
-// tests/golden/amendments.json, read once: the legs released from the frozen golden and,
-// per bound leg, its amended stable fingerprint and each declared field with its expected value
-function readAmendments() {
-    const raw = readJson(AMENDMENTS) || {};
-    const { released, pages, ...legs } = raw;
-    return { released: new Set(released?.legs || []), releasedReason: released?.reason || '', pages: pages || {}, legs };
-}
-const amendedStable = (amend, stable) => !!stable && stable.hash === amend.stable.hash && stable.meshes === amend.stable.meshes;
-function resolvePath(value, keys) {
-    let at = value;
-    for (const key of keys) {
-        if (at === null || typeof at !== 'object' || !(key in at)) return { found: false };
-        at = at[key];
-    }
-    return { found: true, value: at };
-}
-function assignPath(value, keys, replacement) {
-    if (!keys.length) return replacement;
-    const last = keys[keys.length - 1];
-    keys.slice(0, -1).reduce((o, k) => o[k], value)[last] = replacement;
-    return value;
-}
-
-// Rendered tiles carry sub-level noise between page loads (film grain, GPU rounding), so frames
-// are equal when every tile channel is within one level of 255; everything else is exact
-function sectionEqual(section, stored, fresh) {
-    // treeTypes and rockFrequency were dead config (read nowhere) removed in phase 0c
-    if (section === 'look') {
-        const live = ({ treeTypes, rockFrequency, ...config }) => config;
-        const view = ({ ride, preview }) => ({ ride: { ...ride, config: live(ride.config) }, preview: preview.error ? preview : { ...preview, config: live(preview.config) } });
-        return same(view(stored), view(fresh));
-    }
-    if (section !== 'frames') return same(stored, fresh);
-    return stored.length === fresh.length && stored.every((pose, i) => pose.segment === fresh[i].segment
-        && JSON.stringify(pose.view) === JSON.stringify(fresh[i].view)
-        && pose.tiles.every((tile, t) => tile.every((c, k) => Math.abs(c - fresh[i].tiles[t][k]) <= 1)));
-}
-
-function diffAgainst(stored, fresh, label) {
-    const failures = [];
-    for (const id of Object.keys(fresh)) {
-        if (!stored?.[id]) { failures.push(`${label} ${id}: not in baseline`); continue; }
-        for (const section of Object.keys(fresh[id])) {
-            if (stored[id][section] !== undefined && !sectionEqual(section, stored[id][section], fresh[id][section])) failures.push(`${label} ${id}.${section} differs`);
-        }
-    }
-    return failures;
-}
-
 // ---------------------------------------------------------------- main
+// Every probe is a world probe (WORLD_PROBES, filled as the file loads): worldMain runs them
 async function main() {
-    if (command === 'record-jest') {
-        const game = loadGame();
-        const captured = { provenance: provenance(), legs: LEG_IDS.map((_, i) => captureLeg(game, i)) };
-        if (existsSync(JEST_GOLDEN)) fail(2, `${JEST_GOLDEN} exists; the jest golden is frozen`);
-        writeJson(JEST_GOLDEN, captured);
-        console.log(JSON.stringify({ wrote: JEST_GOLDEN, provenance: captured.provenance }));
-        return;
-    }
-    if (command === 'baseline-diff') {
-        const against = option('against') || 'HEAD';
-        const out = {};
-        for (const [file, name] of [[FROZEN, 'browser-baseline.json'], [PARTS, 'parts-baseline.json']]) {
-            const old = JSON.parse(git('show', `${against}:tests/golden/${name}`) || 'null');
-            const now = readJson(file);
-            out[name] = Object.keys(now || {}).filter(id => LEG_IDS.includes(id)).flatMap(id => Object.keys(now[id]).filter(section => !same(old?.[id]?.[section], now[id][section])).map(section => `${id}.${section}`));
-        }
-        console.log(JSON.stringify(out, null, 1));
-        return;
-    }
-    if (probes.some(name => WORLD_PROBES.includes(name))) return worldMain();
-    if (!probes.length) fail(2, 'Name a probe: legs snapshot raycast surface parts frames traj gates look shortcuts runoff fog pages budget mutate atmostate draws atmo | record-jest | record-frozen | baseline-diff');
-
-    const executablePath = chromePath();
-    const gpu = flag('gpu');
-    const server = await startServer();
-    const port = server.address().port;
-    const args = gpu ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-    const launch = () => puppeteer.launch({ protocolTimeout: 900000, executablePath, headless: 'new', args: ['--no-sandbox', ...args] });
-    // A fresh browser for each probe: a long run of game pages can exhaust one Chrome
-    const withBrowser = async work => {
-        const browser = await launch();
-        try {
-            return await work(browser);
-        } finally {
-            await browser.close();
-        }
-    };
-    const report = { chrome: executablePath, renderer: null, mode: gpu ? 'gpu' : 'headless', port, blocked: state.blocked, notFound: state.notFound, pageErrors: state.pageErrors, results: {}, failures: [], notes: [] };
-    let exit = 0;
-    try {
-        report.renderer = await withBrowser(async browser => {
-            const probe = await openGame(browser, port);
-            return probe.evaluate(() => {
-                const gl = document.createElement('canvas').getContext('webgl');
-                const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
-                return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
-            });
-        });
-        if (gpu && /SwiftShader|llvmpipe/i.test(report.renderer)) {
-            report.failures.push(`--gpu has no hardware renderer: ${report.renderer}`);
-            exit = 3;
-        } else {
-            // Writing to the mutable file re-runs every frozen section first, as the guard
-            const guarded = flag('add') || flag('update-baseline') ? FROZEN_SECTIONS : [];
-            const sections = [...new Set([...guarded, ...probes.flatMap(name => (name === 'record-frozen' ? [...FROZEN_SECTIONS, 'pages'] : name === 'shortcuts' ? [name, 'shortcutsControl'] : name === 'atmo' ? [name, 'atmoControl'] : [name]))])];
-            for (const name of sections) {
-                if (name === 'pages') {
-                    report.results.pages = await withBrowser(browser => pagesProbe(browser, port));
-                } else if (PROBES[name]) {
-                    report.results[name] = await withBrowser(browser => runPool(browser, port, probeLegIds(name), (page, i, id) => PROBES[name](page, i, id)));
-                } else {
-                    report.failures.push(`unknown probe ${name}`);
-                }
-            }
-            finishChecks(report);
-        }
-    } catch (error) {
-        report.failures.push(String(error.stack || error));
-        exit = exit || 2;
-    } finally {
-        server.close();
-    }
-    if (state.injected) report.notes.push('js/sceneassets.js was injected: index.html does not load it');
-    report.failures.length && (exit = exit || 1);
-    // Exit once the report has drained: process.exit cuts a piped stdout at 64 KB
-    process.stdout.write(`${JSON.stringify(report, null, 1)}\n`, () => process.exit(exit));
-}
-
-// Per-probe expectations, then baseline comparison and writes
-function finishChecks(report) {
-    const { results, failures, notes } = report;
-    if (results.legs) {
-        Object.entries(results.legs).forEach(([id, r]) => {
-            if (!r.vehicle) failures.push(`${id}: no vehicle after start`);
-            if (r.floatingObjects) failures.push(`${id}: FLOATING OBJECTS`);
-            if (r.terrainRoadOverlap) failures.push(`${id}: TERRAIN-ROAD OVERLAP`);
-        });
-    }
-    if (results.scene) {
-        Object.entries(results.scene).forEach(([id, r]) => {
-            const pin = SCENE_PINS[id];
-            if (!pin) return;
-            const got = [r.digest, r.meshes, r.instances, r.cones, r.dressed];
-            if (JSON.stringify(got) !== JSON.stringify(pin)) failures.push(`${id}: scene ${JSON.stringify(got)} differs from the pin ${JSON.stringify(pin)}`);
-        });
-    }
-    if (results.submit) {
-        Object.entries(results.submit).forEach(([id, r]) => {
-            if (r.skipped) return notes.push(`${id}: submit not run: ${r.skipped}`);
-            if (r.error) return failures.push(`${id}: submit probe error: ${r.error}`);
-            if (!r.finished) failures.push(`${id}: the autopilot did not finish the leg`);
-            // A mutation on a leg that is not a table board has no guard to defeat; a green run would prove nothing
-            if (option('mutate') === 'ready-always' && !r.tableBoard) failures.push(`${id}: --mutate ready-always needs a table board; this leg has no guard to defeat`);
-            // A board in the table is submitted only to a server that states its gate count
-            const accepted = !r.tableBoard || r.replyFields.length === 2;
-            // The name limit is the server's: 1 to nameMax when stated, exactly 4 when not
-            const nameOk = r.nameMax ? r.typedName.trim().length >= 1 && r.typedName.trim().length <= r.nameMax : r.typedName.trim().length === 4;
-            const expectedCalls = accepted && nameOk ? 1 : 0;
-            if (r.startRunCalls !== 1) failures.push(`${id}: startRunCalls: ${r.startRunCalls}, expected 1`);
-            if (r.submitCalls !== expectedCalls) failures.push(`${id}: submitCalls: ${r.submitCalls}, expected ${expectedCalls}`);
-            if (accepted && r.payload && (r.payload.gates !== r.expectedGates || r.payload.proofs !== r.expectedGates)) failures.push(`${id}: payload ${JSON.stringify(r.payload)}, expected ${r.expectedGates} times and proofs`);
-            if (accepted && r.nameFormShown && nameOk && r.submitState !== 'submitted') failures.push(`${id}: submitState ${r.submitState}, expected submitted`);
-            if (accepted && r.nameFormShown && !nameOk && (r.submitState !== 'blocked' || r.submitCalls !== 0)) failures.push(`${id}: name ${JSON.stringify(r.typedName)} gave submitState ${r.submitState} with ${r.submitCalls} submitRun calls, expected blocked and 0`);
-            if (r.form) {
-                const limit = r.nameMax || 4;
-                const letters = r.nameMax ? `1-${r.nameMax} letters` : '4 letters';
-                if (r.submitState === 'submitted' && r.payload.playerName !== r.typedName.trim().toUpperCase()) failures.push(`${id}: payload playerName ${JSON.stringify(r.payload.playerName)}, expected ${JSON.stringify(r.typedName.trim().toUpperCase())}`);
-                if (r.form.maxLength !== limit || r.form.placeholder !== '_'.repeat(limit) || r.form.subtitle !== `Enter your name (${letters})`) failures.push(`${id}: form shows ${JSON.stringify(r.form)}, expected maxLength ${limit} and "${letters}"`);
-                if (r.form.clipped) failures.push(`${id}: the name input clips a letter`);
-            }
-            if (!accepted && (r.submitState !== 'not-submitted' || r.nameFormShown)) failures.push(`${id}: submitState ${r.submitState} with nameFormShown ${r.nameFormShown}, expected not-submitted and no form`);
-            if (r.consoleErrors) failures.push(`${id}: ${r.consoleErrors} console errors from the submit path`);
-        });
-    }
-    longLegChecks(report);
-    if (results.hudgates) {
-        Object.entries(results.hudgates).forEach(([id, r]) => {
-            Object.entries(r.gates).forEach(([total, g]) => {
-                const width = r.viewport[0];
-                const fits = g.pips === Number(total) && g.left >= 0 && g.right <= width && g.lastPipRight <= width && g.panelLeft >= 0 && g.panelRight <= width && g.rows === 1
-                    && g.timerLeft >= 0 && g.timerRight <= width && g.metaRight <= g.timerRight && !g.metaOverflow;
-                if (!fits) failures.push(`${id}: ${total} gates on a ${r.viewport[0]} px phone: ${JSON.stringify(g)}`);
-            });
-        });
-    }
-    if (results.surface) {
-        // Hard expectations, and only these (U5): the road centre and the ledge edge. Every other
-        // lateral is recorded as found; beyond the wall top groundYAt describes ground that is not drawn.
-        Object.entries(results.surface).forEach(([id, r]) => {
-            const edge = r.roadWidth / 2 + 1;
-            r.rays.forEach(([segment, lateral, hitY, delta, part, roadY]) => {
-                if (lateral === 0 && !(part === 'ground' && Math.abs(hitY - roadY) <= 0.01)) failures.push(`${id}: segment ${segment} lateral 0 does not hit ground at road height (hit ${hitY}, road ${roadY})`);
-                if (Math.abs(lateral) === edge && !(part === 'ground' && Math.abs(delta) <= 0.15)) failures.push(`${id}: segment ${segment} lateral ${lateral} does not hit ground within 0.15 (delta ${delta})`);
-            });
-        });
-    }
-    const amendments = readAmendments();
-    if (results.snapshot) {
-        // A leg whose stable fingerprint moves only by declared meshes is bound to the
-        // golden's own fingerprint with those meshes left out, not to the golden itself
-        Object.entries(results.snapshot).forEach(([id, r]) => {
-            const amended = amendments.legs[id];
-            if (!amended?.stable) return;
-            const stable = r.fingerprints.stable;
-            if (amendedStable(amended, stable)) {
-                notes.push(`${id}: stable ${stable.hash}/${stable.meshes} is the amended value for the golden ${amended.goldenStable.hash}/${amended.goldenStable.meshes} (amendments.json: its reason lists the declared meshes)`);
-            } else {
-                failures.push(`${id}: stable ${stable.hash}/${stable.meshes} is neither the golden nor the amended ${amended.stable.hash}/${amended.stable.meshes}`);
-            }
-        });
-    }
-    if (results.runoff) {
-        // The placed run starts out on the run-off, so the 6 s clock is exact; the driven run
-        // is the autopilot steering out from the centre line, which only starts the clock at the edge
-        Object.entries(results.runoff).forEach(([id, r]) => {
-            const { placed } = r;
-            if (placed[3].crashed || placed[3].offRoadTime < 2 || placed[3].offRoadTime > 3.2) failures.push(`${id}: placed at lateral 14, 3 s: crashed ${placed[3].crashed}, offRoadTime ${placed[3].offRoadTime}`);
-            if (!placed[7].crashed || placed.offRoadLines !== 1) failures.push(`${id}: placed at lateral 14, 7 s: not crashed once for the clock (${placed.offRoadLines} lines)`);
-            if (placed[10].speed >= 0.5) failures.push(`${id}: placed at lateral 14, 10 s: speed ${placed[10].speed}`);
-        });
-    }
-    if (results.atmostate) {
-        // The pinned values of the plan's PR23 arms; the dump is also compared whole against a base tree by hand
-        Object.entries(results.atmostate).forEach(([id, r]) => {
-            const fail = text => failures.push(`${id}: atmostate ${text}`);
-            const weather = r.weather || 'clear';
-            const own = r.times[Object.keys(r.times)[0]];
-            const sun = { rain: 0.25, snow: 0.25, fog: 0.6 }[weather] ?? 1;
-            const hemisphere = { rain: 1.35, snow: 1.35, fog: 1.15 }[weather] ?? 1;
-            const road = { rain: [0.85 * (1 - r.weatherIntensity) + 0.2 * r.weatherIntensity, 0.12 * r.weatherIntensity, 0.3 + 1.9 * r.weatherIntensity], snow: [0.32, 0.08, 1.2] }[weather] || [0.85, 0, 0.3];
-            [['preview', r.preview], ['previewAfterRide', r.previewAfterRide]].forEach(([name, dump]) => {
-                if (dump.weatherType !== weather) fail(`${name}.weatherType ${dump.weatherType}, want ${weather}`);
-                if (dump.directional.intensity / own.sunIntensity !== sun) fail(`${name} sun ratio ${dump.directional.intensity / own.sunIntensity}, want ${sun}`);
-                if (dump.hemisphere.intensity / own.hemisphereIntensity !== hemisphere) fail(`${name} hemisphere ratio ${dump.hemisphere.intensity / own.hemisphereIntensity}, want ${hemisphere}`);
-                if (JSON.stringify([dump.road.roughness, dump.road.metalness, dump.road.envMapIntensity]) !== JSON.stringify(road)) fail(`${name} road ${[dump.road.roughness, dump.road.metalness, dump.road.envMapIntensity]}, want ${road}`);
-                if (dump.fogDensity !== r.expectedFogDensity) fail(`${name} fog density ${dump.fogDensity}, want the leg's look ${r.expectedFogDensity}`);
-            });
-            if (id === 'mountain-dawn' && (r.preview.ringStrength !== 0.15 || r.preview.sky.uMountains !== 0.15)) fail(`preview ring ${r.preview.ringStrength}, want 0.15`);
-            if (r.showcase) {
-                const s = r.showcase;
-                const golden = r.times.golden;
-                const ok = s.timeKey === 'golden' && s.weatherType === 'clear' && s.ringStrength === 1 && s.sky.uMountains === 1 && s.atmosphere === null
-                    && s.fogDensity === 0.0018 && s.fogColor === golden.fogColor && s.directional.intensity === golden.sunIntensity && s.hemisphere.intensity === golden.hemisphereIntensity;
-                if (!ok) fail('showcase is not the clear golden look');
-            }
-            if (r.timeOverride) {
-                const night = id === 'storm-valley';
-                const key = night ? 'night' : 'golden';
-                const cfg = r.times[key];
-                [r.timeOverride.first, r.timeOverride.after60].forEach((dump, n) => {
-                    if (dump.timeKey !== key) fail(`timeOverride[${n}] timeKey ${dump.timeKey}`);
-                    if (dump.weatherType !== weather) fail(`timeOverride[${n}] lost the weather: ${dump.weatherType}`);
-                    if (dump.directional.intensity !== cfg.sunIntensity) fail(`timeOverride[${n}] sun ${dump.directional.intensity}, want ${cfg.sunIntensity}`);
-                    if (night && dump.sky.uMoon !== 1) fail(`timeOverride[${n}] uMoon ${dump.sky.uMoon}`);
-                    if (dump.headlightVisible !== cfg.headlight > 0) fail(`timeOverride[${n}] headlight ${dump.headlightVisible}`);
-                });
-                if (JSON.stringify(r.timeOverride.first) !== JSON.stringify(r.timeOverride.after60)) fail('timeOverride changed in 60 frames');
-            }
-        });
-    }
-    if (results.atmo) {
-        // PR10, PR12: the blend moves the picture without a cut; the particles are the buffer made at leg start
-        Object.entries(results.atmo).forEach(([id, r]) => {
-            const control = results.atmoControl && results.atmoControl[id];
-            if (!(r.totalChange >= 30)) failures.push(`${id}: atmo totalChange ${r.totalChange}, want >= 30`);
-            if (!(r.maxFrameStep <= 0.1 * r.totalChange)) failures.push(`${id}: atmo maxFrameStep ${r.maxFrameStep} over a tenth of ${r.totalChange}`);
-            if (control && !(control.maxFrameStep > 0.5 * control.totalChange)) failures.push(`${id}: atmo control did not cut (${control.maxFrameStep} of ${control.totalChange})`);
-            if (!r.rainBufferSame) failures.push(`${id}: atmo reallocated the rain buffer`);
-            const inside = r.gripAt.filter(point => point.t > 0.2 && point.t < 0.8);
-            if (!inside.length || inside.some(point => !(point.lateralFriction < 1 && point.lateralFriction > 0.73))) failures.push(`${id}: atmo grip inside the blend is not between clear and rain`);
-        });
-    }
-    if (results.fog) {
-        Object.entries(results.fog).forEach(([id, views]) => Object.entries(views).forEach(([name, r]) => {
-            if (r.nearMax !== null && r.nearMax >= 2) failures.push(`${id}: fog changes the near road by ${r.nearMax}/255 in view ${name}`);
-            if (r.farMean !== null && r.farMean < 8) failures.push(`${id}: fog changes far ground by only ${r.farMean}/255 in view ${name}`);
-        }));
-    }
-    if (results.shortcutsControl) {
-        // Without this the all-empty answer on the real legs could mean a probe that cannot see
-        Object.entries(results.shortcutsControl).forEach(([id, open]) => { if (!open.length) failures.push(`${id}: the shortcuts probe missed a chord it was built to find`); });
-    }
-    if (results.budget) {
-        Object.entries(results.budget).forEach(([id, r]) => {
-            if (r.windowed) {
-                if (!(r.peak.solidBoulders <= SOLID_BOULDER_BUDGET)) failures.push(`${id}: ${r.peak.solidBoulders} solid boulders in a window, over ${SOLID_BOULDER_BUDGET}`);
-                Object.entries(LEG_BUDGET).forEach(([key, most]) => { if (!(r.peak[key] <= most)) failures.push(`${id}: peak window ${r.peak[key]} ${key}, over ${most}`); });
-                if (r.assets) checkAssets(id, r.assets, failures);
-                return;
-            }
-            if (!(r.solidBoulders <= SOLID_BOULDER_BUDGET)) failures.push(`${id}: ${r.solidBoulders} solid boulders, over the budget of ${SOLID_BOULDER_BUDGET} per leg`);
-            Object.entries(LEG_BUDGET).forEach(([key, most]) => { if (!(r[key] <= most)) failures.push(`${id}: ${r[key]} ${key}, over the budget of ${most} per leg`); });
-            if (r.assets?.floating) failures.push(`${id}: ${r.assets.floating} modelled rocks float`);
-            ['rocks', 'portals', 'rockFace', 'village'].forEach(part => { if (r.assets?.[part]?.error) failures.push(`${id}: modelled ${part} did not load: ${r.assets[part].error}`); });
-            (r.assets?.trees?.errors || []).forEach(error => failures.push(`${id}: modelled trees did not load: ${error}`));
-        });
-    }
-    if (results.mutate) {
-        Object.entries(results.mutate).forEach(([id, r]) => { if (!r.differs) failures.push(`${id}: a 0.5 ground shift did not move every fingerprint mode`); });
-    }
-    if (results.frames) {
-        Object.entries(results.frames).forEach(([id, poses]) => poses.forEach(p => { if (p.drift > 1) failures.push(`${id}: frame at ${p.segment} differs by ${p.drift}/255 between two captures`); }));
-    }
-    if (results.traj) {
-        Object.entries(results.traj).forEach(([id, r]) => {
-            if (!r.repeatable) failures.push(`${id}: two stepped rides differ`);
-            if (r.finishTick === null) notes.push(`${id}: the autopilot did not finish (crashTick ${r.crashTick}, speed ${r.speed})`);
-        });
-    }
-
-    const fresh = {};
-    for (const [section, byLeg] of Object.entries(results)) {
-        if (section === 'pages') continue;
-        Object.entries(byLeg).forEach(([id, value]) => { (fresh[id] ||= {})[section] = value; });
-    }
-
-    const frozen = readJson(FROZEN);
-    if (probes.includes('record-frozen') || flag('update-baseline') || flag('add')) writeBaselines(report, fresh, frozen);
-    else if (frozen) {
-        const comparable = {};
-        Object.entries(fresh).forEach(([id, sections]) => {
-            // A leg released from the golden (a new course, a new board) is compared with nothing
-            if (amendments.released.has(id)) {
-                notes.push(`${id}: released from the frozen golden (amendments.json): ${amendments.releasedReason}`);
-                return;
-            }
-            comparable[id] = Object.fromEntries(Object.entries(sections).filter(([s]) => FROZEN_SECTIONS.includes(s)));
-        });
-        // A leg with declared deltas (tests/golden/amendments.json) must show each declared field at its
-        // declared value; that field is then compared no further. Everything else must equal the golden.
-        Object.entries(comparable).forEach(([id, sections]) => {
-            const amend = amendments.legs[id];
-            if (!amend || !frozen[id]) return;
-            // A section the plan rules is no equality bind on this leg is recorded, not compared
-            Object.entries(amend.unbound || {}).forEach(([section, reason]) => {
-                if (!sections[section]) return;
-                notes.push(`${id}.${section} is not compared with the golden (amendments.json): ${reason}`);
-                delete sections[section];
-            });
-            const snap = sections.snapshot;
-            if (snap && amend.stable && amendedStable(amend, snap.fingerprints?.stable)) {
-                sections.snapshot = structuredClone(snap);
-                sections.snapshot.fingerprints.stable = frozen[id].snapshot.fingerprints.stable;
-            }
-            Object.entries(amend.declared || {}).forEach(([path, expected]) => {
-                const [section, ...keys] = path.split('.');
-                if (!sections[section]) return;
-                const golden = resolvePath(frozen[id][section], keys);
-                const now = resolvePath(sections[section], keys);
-                if (!golden.found || !now.found) {
-                    failures.push(`${id}: declared path ${path} does not resolve in the ${golden.found ? 'fresh result' : 'golden'} (amendments.json)`);
-                    return;
-                }
-                if (!same(now.value, expected)) {
-                    failures.push(`${id}: ${path} is not the declared value (amendments.json)`);
-                    return;
-                }
-                notes.push(`${id}: ${path} equals its declared value (amendments.json)`);
-                sections[section] = assignPath(structuredClone(sections[section]), keys, golden.value);
-            });
-        });
-        failures.push(...diffAgainst(frozen, comparable, 'frozen'));
-        // Pages deleted since the baseline are gone; every page still there must read as it did
-        // A page the plan changes on purpose (debug.html loads js/terrain.js from phase 1) is bound to its declared record
-        Object.entries(results.pages || {}).forEach(([name, page]) => {
-            const declared = amendments.pages[name];
-            if (declared) {
-                if (!same(declared.record, page)) failures.push(`pages ${name} is not its declared record (amendments.json)`);
-                else notes.push(`pages ${name} equals its declared record (amendments.json): ${declared.reason}`);
-                return;
-            }
-            if (!same(frozen.pages?.[name], page)) failures.push(`pages ${name} differs from the frozen baseline`);
-        });
-    }
-}
-
-function writeBaselines(report, fresh, frozen) {
-    const { results, failures } = report;
-    if (probes.includes('record-frozen')) {
-        if (frozen) { failures.push(`${FROZEN} exists; the frozen baseline is written once`); return; }
-        if (legIds.length !== LEG_IDS.length) { failures.push('record-frozen needs all eight legs'); return; }
-        const prov = provenance();
-        if (!prov.gameSourceClean) { failures.push('js/ or an html page is modified; the frozen baseline must come from untouched source'); return; }
-        if (failures.length) return;
-        writeJson(FROZEN, { provenance: prov, ...fresh, pages: results.pages });
-        report.notes.push(`wrote ${FROZEN}`);
-        return;
-    }
-    const stored = readJson(PARTS) || {};
-    const wanted = (flag('add') ? option('add') : probes.join(',')).split(',');
-    if (!wanted.every(section => ['parts', 'surface'].includes(section))) { failures.push('only parts and surface live in the mutable baseline'); return; }
-    // Every frozen section must still match before anything is written
-    const guard = Object.fromEntries(Object.entries(fresh).map(([id, s]) => [id, Object.fromEntries(Object.entries(s).filter(([k]) => FROZEN_SECTIONS.includes(k)))]));
-    if (frozen) failures.push(...diffAgainst(frozen, guard, 'guard'));
-    if (failures.length) return;
-    const part = option('part') ? option('part').split(',') : null;
-    for (const id of legIds) {
-        stored[id] ||= {};
-        for (const section of wanted) {
-            if (flag('add') && stored[id][section] !== undefined) { failures.push(`${id}.${section} already exists; --add never overwrites`); continue; }
-            if (flag('update-baseline') && !option('legs')) { failures.push('--update-baseline needs --legs'); continue; }
-            if (part && section === 'parts' && stored[id].parts) {
-                // Re-recording the ribbon must not carry a change to any prop
-                const frozenParts = ['fixed', 'floor'].filter(k => !same(stored[id].parts[k], fresh[id].parts[k]));
-                if (frozenParts.length) { failures.push(`${id}: ${frozenParts.join(',')} changed; refusing a partial re-record`); continue; }
-                part.forEach(k => { stored[id].parts[k] = fresh[id].parts[k]; });
-            } else {
-                stored[id][section] = fresh[id][section];
-            }
-        }
-    }
-    if (!failures.length) {
-        writeJson(PARTS, stored);
-        report.notes.push(`wrote ${PARTS}`);
-    }
+    if (!probes.length) fail(2, `Name a probe: ${WORLD_PROBES.join(' ')}`);
+    const unknown = probes.filter(name => !WORLD_PROBES.includes(name));
+    if (unknown.length) fail(2, `Unknown probe ${unknown.join(', ')}. The probes: ${WORLD_PROBES.join(' ')}`);
+    return worldMain();
 }
 
 // ---------------------------------------------------------------- world probes
-// The streamed world (`?world=<id>`), one page for each probe. Every page blocks cloudfunctions.net
-// like the leg probes do, and nothing here answers a callable: a world submits nothing yet.
+// The streamed world (`?world=<id>`), one page for each probe. Every page blocks cloudfunctions.net,
+// and nothing here answers a callable: a world submits nothing yet.
 const WORLD_PROBES = ['world-effect-shots', 'world-window', 'world-budget', 'world-ground', 'world-junction', 'world-wrongway', 'world-credit', 'world-net', 'world-finish', 'world-restart', 'world-cut', 'world-camera', 'world-frustum', 'world-camera-smooth', 'world-camera-chicane', 'world-camera-frames', 'world-hud', 'world-shots', 'world-hairpin-shots', 'world-buildings', 'world-models', 'world-frametime', 'world-ride-shots', 'world-hairpin-assist', 'world-floating', 'world-watertight', 'world-trees', 'world-haze'];
 // Hosts the page may reach besides itself: the script CDNs and the font host of index.html
 const ALLOWED_HOSTS = ['cdn.jsdelivr.net', 'www.gstatic.com', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -2412,7 +278,7 @@ function effectsSpec(spec) {
 // (GroundCover.MAX_TUFTS, MAX_STONES) and a measured cost (Effects.LIST), not a load of the world's data
 function countScene() {
     let meshes = 0, triangles = 0, instances = 0, coverTriangles = 0;
-    const kinds = {};
+    const kinds = {}, instanceKinds = {}, meshKinds = {};
     game.scene.traverse(o => {
         if (!o.isMesh) return;
         let cover = false;
@@ -2426,15 +292,19 @@ function countScene() {
         if (cover) { coverTriangles += count; return; }
         meshes++;
         triangles += count;
-        if (o.isInstancedMesh) instances += o.count;
         // (by kind: the mesh's name to its first ':' or digit, under the nearest named group of the world)
         let group = '';
         for (let n = o.parent; n && n !== game.scene; n = n.parent) if (n.name && /^world-/.test(n.name)) group = n.name.replace(/[-\d,m]+$/, '');
         const kind = `${group}/${String(o.name || o.type).split(':')[0].replace(/[-_]?\d.*$/, '')}`;
         kinds[kind] = (kinds[kind] || 0) + count;
+        meshKinds[kind] = (meshKinds[kind] || 0) + 1;
+        if (o.isInstancedMesh) {
+            instances += o.count;
+            instanceKinds[kind] = (instanceKinds[kind] || 0) + o.count;
+        }
     });
-    const byKind = Object.fromEntries(Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 24).map(([k, v]) => [k, Math.round(v)]));
-    return { meshes, triangles: Math.round(triangles), instances, coverTriangles: Math.round(coverTriangles), trianglesByKind: byKind };
+    const top = (map, n) => Object.fromEntries(Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, Math.round(v)]));
+    return { meshes, triangles: Math.round(triangles), instances, coverTriangles: Math.round(coverTriangles), trianglesByKind: top(kinds, 24), instancesByKind: top(instanceKinds, 16), meshesByKind: top(meshKinds, 16) };
 }
 
 // In the page: the frame as it stands drawn again and again, whole and with each part of the scene left out (each
@@ -2490,12 +360,23 @@ async function placeAt(s) {
     v.leanVelocity = 0;
     v.speed = 0;
     v.findNearestRoadSegment();
-    // A put-down is a resume, not a cut: progress starts again at s
+    // A put-down is a resume, not a cut: progress starts again at s. A put-down past the finish started the stop
+    // scene, whose held shot raises the land's detail and the scenery's reach (Game.raiseShot): left in force, every
+    // place after it counted the shot (leg 3 at 640 000 to 690 000 triangles and 66 tiles drawn after world-window's
+    // walk at one level ended past the finish), so it ends here as Restart leg ends it
+    if (game.stopScene && game.endStopScene) game.endStopScene();
     game.worldRun.reset(s);
     env.update(p, s, null, Infinity);
     await env.streamer.settle(p, s);
-    // What the new place no longer holds goes after the streamer's 3 s of grace
-    if (game.worldLinger !== false) await new Promise(resolve => setTimeout(resolve, 3200));
+    // What the new place no longer holds goes after the streamer's 3 s of grace. The grace is on the stream's clock,
+    // simulated time, which the page's frames move by at most 50 ms each: on a slow software renderer 3.2 s of wall
+    // clock moved it by well under 3 s, nothing was let go, and world-window counted the tiles of every place before
+    // (39 to 118 along leg 8). The clock is moved past the grace here, as frames that kept up would have moved it
+    if (game.worldLinger !== false) {
+        const since = env.streamClockMs;
+        await new Promise(resolve => setTimeout(resolve, 3200));
+        env.streamClockMs = Math.max(env.streamClockMs, since + WorldStreamer.DISPOSE_AFTER_MS + 200);
+    }
     await env.streamer.settle(p, s);
     // (and the room the window leaves its houses and trees, measured now as the ride measures it each second, the
     // houses chosen again for it: Game.budgetWindow)
@@ -2504,6 +385,15 @@ async function placeAt(s) {
         const room = env.scenery.windowRoom;
         game.budgetWindow(true);
         if (k > 0 && env.scenery.windowRoom === room) break;
+        env.update(p, s, null, Infinity);
+        await env.streamer.settle(p, s);
+    }
+    // The scenery's fades step on the frames' dt (Scenery.stepFades, Game.watchWindow), as the stream's clock does: on a
+    // slow host what left the window was still fading out when the place was counted, its instances drawn beside what
+    // came in. They end here, as half a second of frames that kept up would end them, and the choice their end asks for
+    // is made
+    for (let k = 0; k < 3 && env.scenery && env.scenery.fadingSet && env.scenery.fadingSet.size; k++) {
+        env.scenery.stepFades(Scenery.FADE_S + 0.01);
         env.update(p, s, null, Infinity);
         await env.streamer.settle(p, s);
     }
@@ -3769,27 +1659,41 @@ const WORLD = {
         }
         return { ...walk, views };
     },
-    // The drawn window against the budgets, every `--every` metres of ride; the resident ride and tile counts too
+    // The drawn window against the budgets, every `--every` metres of ride; the resident ride and tile counts too. Each
+    // row at the level in force, or with --levels <i,j|all> at each of those levels in turn: each level against its own
+    // budget (Quality.budgetOf, from its window)
     'world-window': async page => {
         const every = Number(option('every') || 1000);
-        const rows = await page.evaluate(async (step, bikeTileM, countSource, placeSource, meshCap) => {
+        const rows = await page.evaluate(async (step, bikeTileM, countSource, placeSource, meshCap, chosen) => {
+            const levels = chosen === 'all' ? Quality.LEVELS.map((_, i) => i).reverse() : chosen;
             const countScene = new Function(`return (${countSource})`)();
             const placeAt = new Function('game', `return (${placeSource})`)(game);
             const route = game.environment.route, stage = game.environment.stage;
             const out = [];
             // (the stage's own road and its stop past the finish line: a folder of several stages holds the others too)
             const from = stage ? stage.from : 0, to = stage ? Math.min(route.length, stage.to + 200) : route.length;
-            for (let s = from; s <= to; s += step) {
-                const p = await placeAt(s);
-                const env = game.environment;
-                const near = [...env.streamer.refs.keys()].length;
-                const m = env.tileMeshes;
-                const bike = [...env.streamer.tilesNear(p.x, p.z, bikeTileM)];
-                const counted = countScene();
-                out.push({ s: Math.round(s), ...counted, meshMargin: meshCap - counted.meshes, tiles: m.size, refTiles: near, bikeTilesMissing: bike.filter(key => !env.streamer.refs.has(key) || !m.has(key)).length, sections: env.roadMeshes.size, sides: env.sideMeshes.size, trees: env.scenery.treeCount, windowRoom: env.scenery.windowRoom, houseCap: env.scenery.houseCap ? env.scenery.houseCap() : null, loopAt: game.windowBudgetAt ? Math.round(performance.now() - game.windowBudgetAt) : null, byKind: { ...env.streamer.stats.maxStepByKind }, maxStepMs: Math.round(env.streamer.stats.maxStepMs * 100) / 100 });
+            // (with levels, a walk at each level fixed: on a stand a step down holds what is in view, Scenery.holdOver)
+            for (const lvl of (levels || [game.quality ? game.quality.level : null])) {
+                if (levels) {
+                    game.quality.fix(lvl);
+                    // (the walk before ended at the stage's far end: its tiles and their scenery go first, as a ride
+                    // that comes back would let them go)
+                    await placeAt(from);
+                }
+                for (let s = from; s <= to; s += step) {
+                    const p = await placeAt(s);
+                    const env = game.environment;
+                    const near = [...env.streamer.refs.keys()].length;
+                    const m = env.tileMeshes;
+                    const bike = [...env.streamer.tilesNear(p.x, p.z, bikeTileM)];
+                    const L = lvl === null ? null : Quality.LEVELS[lvl];
+                    const counted = countScene();
+                    out.push({ s: Math.round(s), level: lvl, window: env.scenery.windowTriangles, budget: L ? Quality.budgetOf(L) : null, instancesBudget: L ? L.instances : null, shot: !!game.stopScene, ...counted, meshMargin: meshCap - counted.meshes, tiles: m.size, refTiles: near, strayTiles: [...m.keys()].filter(key => !env.streamer.tiles.has(key)).length, unheldTiles: [...env.streamer.tiles.keys()].filter(key => !env.streamer.refs.has(key)).length, clock: Math.round(env.streamClockMs), bikeTilesMissing: bike.filter(key => !env.streamer.refs.has(key) || !m.has(key)).length, sections: env.roadMeshes.size, sides: env.sideMeshes.size, trees: env.scenery.treeCount, windowRoom: env.scenery.windowRoom, houseCap: env.scenery.houseCap ? env.scenery.houseCap() : null, loopAt: game.windowBudgetAt ? Math.round(performance.now() - game.windowBudgetAt) : null, byKind: { ...env.streamer.stats.maxStepByKind }, maxStepMs: Math.round(env.streamer.stats.maxStepMs * 100) / 100 });
+                }
             }
+            if (levels) game.quality.release();
             return out;
-        }, every, WORLD_BIKE_TILE_M, countScene.toString(), placeAt.toString(), LEG_BUDGET.meshes);
+        }, every, WORLD_BIKE_TILE_M, countScene.toString(), placeAt.toString(), LEG_BUDGET.meshes, levelsOption());
         return { every, rows, leastMeshMargin: Math.min(...rows.map(r => r.meshMargin)) };
     },
     'world-budget': page => WORLD['world-window'](page),
@@ -4258,12 +2162,13 @@ const WORLD = {
         const meta = document.querySelector('#finishBanner .finish-meta');
         const shownM = meta ? Number(meta.textContent.replace(/[^0-9.]/g, '')) : null;
         const stageM = env.stage ? env.stage.length || env.stage.to - env.stage.from : env.route.length;
-        return { badHud, shownM, stageM: Math.round(stageM), finished: game.finished, crashed: v.crashed, crash: crashes[0] || null, lowside: v.lowsideTimerMs, speed: Math.round(v.speed * 10) / 10, lateral: Math.round(v.projection.lateral * 10) / 10, maxLateral: Math.round(maxLateral * 10) / 10, ticks, seconds: Math.round(ticks / 60), gates: game.checkpointsPassed, gateTotal: env.checkpoints.length, at: Math.round(v.routeS), length: Math.round(env.route.length), restarts: game.restarts, penaltyMs: game.penaltyMs, traffic, cones: !!game.cones, rockfalls: !!game.rockfalls, rows };
+        return { badHud, shownM, stageM: Math.round(stageM), finished: game.finished, crashed: v.crashed, crash: crashes[0] || null, lowside: v.lowsideTimerMs, speed: Math.round(v.speed * 10) / 10, lateral: Math.round(v.projection.lateral * 10) / 10, maxLateral: Math.round(maxLateral * 10) / 10, ticks, seconds: Math.round(ticks / 60), gates: game.checkpointsPassed, gateTotal: env.checkpoints.length, at: Math.round(v.routeS), length: Math.round(env.route.length), restarts: game.restarts, traffic, cones: !!game.cones, rockfalls: !!game.rockfalls, rows };
     }, pilotWorld.toString(), Number(option('speed') || 20), countScene.toString(), Number(option('every') || 1000)),
     // A restart is in place: from a key press the bike is put a few metres behind where it was (not on a station),
-    // at a standstill, +5 s, and the ride goes on to the next station. A crash opens no dialog: the fall plays, the
-    // call-out says the cause and the cost, and the game restarts the rider by itself within Game.WORLD_CRASH.mostS.
-    // An excursion that the guide ends costs one penalty, not two.
+    // at a standstill, with nothing added to the clock, and the ride goes on to the next station. A crash opens no
+    // dialog: the fall plays, the call-out says the cause, and the game puts the bike down by itself within
+    // Game.WORLD_CRASH.mostS and the dip to black, lying for the rider to pick up (Vehicle.PICKUP). An excursion that
+    // the guide ends is one restart, not two.
     'world-restart': async page => page.evaluate(async (pilotSource) => {
         const env = game.environment;
         const v = game.vehicle;
@@ -4282,9 +2187,9 @@ const WORLD = {
         await ride(() => game.checkpointsPassed >= k);
         const station = env.stationGates[k];
         await ride(() => v.routeS >= station.s + 300);
-        const before = { passed: game.checkpointsPassed, elapsed: game.raceElapsed(), s: v.routeS, penaltyMs: game.penaltyMs, crashed: v.crashed, cause: v.crashed ? v.crashCause || v.crashWhy || null : null, lateral: Math.round(v.projection.lateral * 100) / 100, speed: Math.round(v.speed * 10) / 10 };
+        const before = { passed: game.checkpointsPassed, elapsed: game.raceElapsed(), s: v.routeS, crashed: v.crashed, cause: v.crashed ? v.crashCause || v.crashWhy || null : null, lateral: Math.round(v.projection.lateral * 100) / 100, speed: Math.round(v.speed * 10) / 10 };
         game.restartFromCheckpoint('key');
-        const after = { s: v.projection.s, speed: v.speed, restarts: game.restarts, penaltyMs: game.penaltyMs, elapsedJump: game.raceElapsed() - before.elapsed, passed: game.checkpointsPassed, lastS: game.worldRun.lastS };
+        const after = { s: v.projection.s, speed: v.speed, restarts: game.restarts, elapsedJump: game.raceElapsed() - before.elapsed, passed: game.checkpointsPassed, lastS: game.worldRun.lastS };
         // A crash 150 m on: no dialog, the cause in a call-out, and the game puts the bike back by itself
         await ride(() => v.routeS >= before.s + 150);
         const crashAt = { s: v.projection.s, elapsed: game.raceElapsed(), restarts: game.restarts, ticks: twistyDev.ticks };
@@ -4295,8 +2200,8 @@ const WORLD = {
         const dialogs = () => ['crashNotification', 'worldConfirm', 'world-pause'].filter(id => document.getElementById(id));
         const during = { dialogs: dialogs(), restarts: game.restarts - crashAt.restarts, crashed: v.crashed };
         for (let tick = 0; tick < 60 * 5 && game.restarts === crashAt.restarts; tick++) { twistyDev.step(1); await yieldEvery(tick); }
-        const crash = { callout, during, dialogs: dialogs(), seconds: (twistyDev.ticks - crashAt.ticks) / 60, mostS: Game.WORLD_CRASH.mostS, backM: crashAt.s - v.projection.s, speed: v.speed, crashed: v.crashed,
-            restarts: game.restarts - crashAt.restarts, penaltyMs: game.penaltyMs - after.penaltyMs, lateral: v.projection.lateral, half: v.projection.width / 2 };
+        const crash = { callout, during, dialogs: dialogs(), seconds: (twistyDev.ticks - crashAt.ticks) / 60, mostS: Game.WORLD_CRASH.mostS + Game.WORLD_PICKUP.fadeOutS, backM: crashAt.s - v.projection.s, speed: v.speed, crashed: v.crashed,
+            restarts: game.restarts - crashAt.restarts, pickup: !!v.pickup, lateral: v.projection.lateral, half: v.projection.width / 2 };
         await ride(() => game.checkpointsPassed >= k + 1);
         const next = { passed: game.checkpointsPassed, restarts: game.restarts, crashed: v.crashed };
         // The restart-the-ride box holds the race: real animate() frames run no physics and stop the clock, Escape
@@ -4335,14 +2240,15 @@ const WORLD = {
         for (let tick = 0; tick < 60 * 16 && game.restarts === restarts; tick++) { twistyDev.step(1); await yieldEvery(tick); }
         v.update = base;
         for (let tick = 0; tick < 60 * 12; tick++) { twistyDev.step(1); await yieldEvery(tick); }
-        return { station: k, stationS: station.s, backM: env.physics.restartBackM, before, after, crash, next, confirm, excursion: { restarts: game.restarts - restarts, penaltyMs: game.penaltyMs, guideCause: env.guide.cause, pendingCutMs: game.worldRun.pendingCutMs } };
+        return { station: k, stationS: station.s, backM: env.physics.restartBackM, before, after, crash, next, confirm, excursion: { restarts: game.restarts - restarts, guideCause: env.guide.cause, pendingCutMs: game.worldRun.pendingCutMs } };
     }, pilotWorld.toString()),
     // The HUD of a world ride (.agent/system/ui.md), in stage 2 of the mini world (--worldData tests/fixtures/world/mini,
     // --world all), at 1024x640, 1440x900 and 390x844 as a touch device. The checkpoints are shown once: a tick on the
     // progress bar for each checkpoint of the stage and the count, and no pips. The stage text shows (the ride has more
     // than one stage). With everything the HUD can show at once on the screen (a split, the wheelie meter, three
     // call-outs, the turn prompt, the advised speed, the key hints, the FPS counter and the empty slots beside the
-    // gauge), no two boxes intersect and none leaves the screen.
+    // gauge), no two boxes intersect and none leaves the screen. Two ghosts ride: the leg record's marker and the own
+    // best's stand on the bar where they ride, and the split shows the gaps to them.
     'world-hud': async page => {
         // With --out <dir>, a picture of each view as the boxes were read: the page waits on a binding the probe
         // answers with the screenshot
@@ -4367,6 +2273,31 @@ const WORLD = {
             guide.promptAt = () => 'Continue straight, 150 m · A road with a long name';
             guide.adviceAt = () => ({ mph: 25, fast: true, distance: 60, left: true });
             twistyDev.freeze();
+            // Two ghosts ride (js/world/ghost.js): the leg record 180 m ahead and the own best 120 m behind at the race
+            // clock, along the right lane, each at 12 m/s. Their markers on the progress bar come from the frames below
+            // (Game.ghostPlaces), and the split's gaps from their gate times: LR +1.42, PB -0.38 at the split of 61.234 s.
+            // The race clock is put a minute on, so the leg record's trace passes the rider's place (15 s before) and the
+            // own best's reaches it (10 s after): the strip's live gaps are LR +15 and PB -10, and both pins are inside
+            // its window (200 m each way at a standstill)
+            game.startTime -= 60000;
+            const nowMs = game.raceElapsed();
+            const ghostAt = (off) => {
+                const rec = new GhostTrace.Recorder({ boardId: 'world-hud', rider: '', bike: '' });
+                const p = {};
+                const sAt = ms => Math.max(env.startS || 0, stage.from + 300 + off + 12 * (ms - nowMs) / 1000);
+                for (let ms = 0; ms <= nowMs + 12000; ms += 100) {
+                    env.route.sample(sAt(ms), p);
+                    const lane = p.width / 4;
+                    rec.step(ms, { x: p.x + Math.cos(p.heading) * lane, y: p.y, z: p.z - Math.sin(p.heading) * lane, yaw: p.heading, pitch: 0, roll: 0 });
+                }
+                return rec.finish(nowMs + 12000, rec.last, { timeMs: Math.round(nowMs + 12000), gates: [] });
+            };
+            game.dropGhosts();
+            game.ghosts = [['lr', 180, 'LR AR 4:12.34', 61234 - 1420], ['pb', -120, 'PB 4:31.02', 61234 + 380]].map(([role, off, label, gate]) => {
+                const trace = ghostAt(off);
+                trace.gates = [gate];
+                return new GhostRider(game.scene, trace, { role, label });
+            });
             for (let i = 0; i < 20; i++) twistyDev.step(1);
             const hud = game.hud;
             const gates = run.stageGates(1);
@@ -4424,9 +2355,67 @@ const WORLD = {
                 ticks: document.querySelectorAll('#hudProgressMarks i').length, gateTotal: gates.total, count: document.getElementById('hudProgressCount').textContent,
                 pipsShown: shown(document.getElementById('hudGates')), bars: document.querySelectorAll('.hud-progress-bar').length,
                 stageText: document.getElementById('hudStageText').textContent, stages: env.route.stages.length, stageIndex: run.stageIndex,
-                gear: document.getElementById('hudGear').textContent, revLight: document.getElementById('hudRevs').dataset.light || ''
+                gear: document.getElementById('hudGear').textContent, revLight: document.getElementById('hudRevs').dataset.light || '',
+                split: [...document.querySelectorAll('#splitPopup .split-deltas span')].map(el => el.textContent.replace(/\s+/g, '')).join(' '),
+                splitTones: [...document.querySelectorAll('#splitPopup .split-deltas span')].map(el => el.className)
+            };
+            // The ghosts' markers: on the bar, the leg record's ahead of the rider's and the own best's behind, inside the
+            // timer's column and on the screen
+            const barBox = document.getElementById('hudProgressBar').getBoundingClientRect();
+            const atBox = document.querySelector('.hud-progress-at').getBoundingClientRect();
+            const timerBox = document.querySelector('.hud-timer').getBoundingClientRect();
+            // (while the strip shows, the bar's pins have no tags: js/hud.js, the strip names the ghosts)
+            out.ghostMarks = [...document.querySelectorAll('.hud-progress-ghost')].map((el) => {
+                const tagged = getComputedStyle(el, '::after').content !== 'none';
+                const r = el.getBoundingClientRect();
+                const x = (r.left + r.right) / 2;
+                // (its tag, under the pin and 11 px high, must keep off the line under the bar)
+                const side = el.dataset.side, tag = { left: side === 'right' ? x - 2 : side === 'left' ? x - 18 : x - 10, right: side === 'right' ? x + 18 : side === 'left' ? x + 2 : x + 10, top: r.top + 17, bottom: r.top + 28 };
+                const under = ['#hudProgressKm', '#hudStageText', '#score', '#comboDisplay', '.hud-progress ~ *'].flatMap(q => [...document.querySelectorAll(q)]).filter(shown);
+                const clash = !tagged ? [] : under.filter((u) => { const b = u.getBoundingClientRect(); return b.left < tag.right && tag.left < b.right && b.top < tag.bottom - 0.5 && tag.top < b.bottom - 0.5; }).map(u => u.id || u.className);
+                return { role: el.dataset.role, tagged, clash, shown: shown(el), x: Math.round(x), riderX: Math.round((atBox.left + atBox.right) / 2), onBar: x >= barBox.left - 1 && x <= barBox.right + 1, inTimer: r.left >= timerBox.left - 0.5 && r.right <= timerBox.right + 0.5 && r.top >= timerBox.top - 0.5 && r.bottom <= timerBox.bottom + 0.5 };
+            });
+            // The ghost strip under the bar: in the timer's panel and on the screen, the leg record's pin ahead of the
+            // rider's dot and the own best's behind, each tag reading its role and its live gap in green ahead or red
+            // behind, the two tags apart and clear of every other box of the HUD
+            const stripEl = document.getElementById('hudGhostStrip');
+            const stripBox = stripEl.getBoundingClientRect();
+            const dotBox = stripEl.querySelector('.hud-strip-at').getBoundingClientRect();
+            const raceNow = game.raceElapsed();
+            const readEls = [...stripEl.querySelectorAll('.hud-strip-read')];
+            const pins = [...stripEl.querySelectorAll('.hud-strip-pin')].map((el, i) => {
+                const r = el.getBoundingClientRect();
+                const tagEl = readEls[i];
+                const t = tagEl.getBoundingClientRect();
+                const gapEl = tagEl.querySelector('b');
+                return {
+                    role: el.dataset.role, x: Math.round((r.left + r.right) / 2), readX: Math.round((t.left + t.right) / 2), out: el.dataset.out || '',
+                    text: tagEl.textContent, tone: gapEl.className, gap: parseFloat(gapEl.textContent),
+                    fontPx: parseFloat(getComputedStyle(gapEl).fontSize),
+                    tag: { left: t.left, top: t.top, right: t.right, bottom: t.bottom }
+                };
+            });
+            const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+            out.strip = {
+                shown: shown(stripEl), half: Number(stripEl.dataset.half), riderX: Math.round((dotBox.left + dotBox.right) / 2),
+                box: { left: stripBox.left, top: stripBox.top, right: stripBox.right, bottom: stripBox.bottom },
+                underBar: stripBox.top >= barBox.bottom - 0.5,
+                // (a narrow screen puts it under the timer's panel, on its own panel 16 px wider each side: js/hud.js placeStrip)
+                apart: stripEl.classList.contains('apart'),
+                inTimer: stripBox.left >= timerBox.left - 0.5 && stripBox.right <= timerBox.right + 0.5 && stripBox.bottom <= timerBox.bottom + 0.5,
+                underTimer: stripBox.top >= timerBox.bottom - 0.5,
+                onScreen: stripBox.left - 16 >= -0.5 && stripBox.right + 16 <= innerWidth + 0.5,
+                stripClash: Object.entries(boxes).filter(([name, b]) => name !== 'timer' && hit({ left: stripBox.left - 16, right: stripBox.right + 16, top: stripBox.top, bottom: stripBox.bottom }, b)).map(([name]) => name),
+                // (the gaps the race clock gives now: the leg record was at the rider's place 15 s before nowMs, the own best is there 10 s after)
+                want: { lr: (raceNow - (nowMs - 15000)) / 1000, pb: (raceNow - (nowMs + 10000)) / 1000 },
+                pins,
+                tagsApart: pins.length === 2 ? !hit(pins[0].tag, pins[1].tag) : true,
+                tagsInStrip: pins.every(p => p.tag.left >= stripBox.left - 10 && p.tag.right <= stripBox.right + 10),
+                tagClash: pins.flatMap(p => Object.entries(boxes).filter(([name, b]) => name !== 'timer' && hit(p.tag, b)).map(([name]) => `${p.role}:${name}`))
             };
             if (shoot) await shoot();
+            game.dropGhosts();
+            out.stripAfter = shown(stripEl);
             hud.clearTransient();
             hud.setGear(null);
             hud.setTuned(false);
@@ -4650,8 +2639,9 @@ const WORLD = {
             const ride = await page.evaluate(async (placeSource, pilotSource, roomSource, mode, cruise, from, to) => {
                 const placeAt = new Function('game', `return (${placeSource})`)(game);
                 const room = new Function(`return (${roomSource})`)();
-                const parts = { RoadMesh, WorldRoute }, near = {}, corner = new THREE.Vector3();
                 const env = game.environment;
+                // (tubeRoom reads the tube's profile from the environment and its room from StructureStyles)
+                const parts = { RoadMesh, WorldRoute, StructureStyles, environment: env }, near = {}, corner = new THREE.Vector3();
                 const v = game.vehicle;
                 const route = env.route;
                 const cam = game.camera;
@@ -4936,7 +2926,9 @@ const WORLD = {
         if (!out) return { error: 'name a folder with --out <dir>' };
         mkdirSync(out, { recursive: true });
         const tag = option('tag') || 'shot';
-        const apexes = await page.evaluate(hairpinSource => new Function(`return (${hairpinSource})`)()(game.environment.route).filter(s => !game.environment.stage || (s >= game.environment.startS && s <= game.environment.endS)).slice(0, 3).map(Math.round), worldHairpins.toString());
+        // (`--hairpins <n|all>`: how many of the stage's hairpins, the first three by default)
+        const many = option('hairpins') === 'all' ? 1e9 : Number(option('hairpins') || 3);
+        const apexes = await page.evaluate((hairpinSource, many) => new Function(`return (${hairpinSource})`)()(game.environment.route).filter(s => !game.environment.stage || (s >= game.environment.startS && s <= game.environment.endS)).slice(0, many).map(Math.round), worldHairpins.toString(), many);
         const files = [];
         for (let k = 0; k < apexes.length; k++) {
             const rooms = await page.evaluate(async (placeSource, pilotSource, apex) => {
@@ -5093,10 +3085,9 @@ const WORLD = {
         const flicker = { restarts: game.restarts - restartsBeforeFlicker, pendingCutMs: game.worldRun.pendingCutMs };
         // The cut: it stays there
         const restartsBeforeCut = game.restarts;
-        const penaltyBefore = game.penaltyMs;
         jumpTo(pair.j);
         const frame = frames(120, () => game.restarts > restartsBeforeCut);
-        const cut = { frames: frame, ms: Math.round(frame * 1000 / 60), restarts: game.restarts - restartsBeforeCut, penaltyMs: game.penaltyMs - penaltyBefore, backAtS: Math.round(v.projection.s), lowerS: Math.round(lower) };
+        const cut = { frames: frame, ms: Math.round(frame * 1000 / 60), restarts: game.restarts - restartsBeforeCut, backAtS: Math.round(v.projection.s), lowerS: Math.round(lower) };
         return { pair, cutConfirmMs: physics.cutConfirmMs, maxBankM: physics.maxBankM, control, flicker, cut };
     }, placeAt.toString(), pilotWorld.toString()),
     // GPU screenshots to --out: two hairpins, a junction, and the minimap and HUD in each
@@ -5517,7 +3508,7 @@ WORLD['world-cover-off'] = async (page) => {
 // server has stopped; the tile checks are then off, and the land's own rule is checked instead (Game.watchLand,
 // WorldStreamer.landState). With --restore-ms N the server answers again N ms of ride time after the land near the bike
 // is first missing: the land must come back, the bike ride on to --to, and no note be left up. Without it the data
-// never comes back: the ride must end with the legs open and RideMode.LAND_LOST_NOTE shown. Either way the bike must not
+// never comes back: the ride must end with the error card up and RideMode.LAND_LOST_NOTE on it (Game.showLoadError). Either way the bike must not
 // move up or down by more than half a metre while it is held
 WORLD_PROBES.push('world-toggle-ride');
 WORLD['world-toggle-ride'] = async (page) => {
@@ -5637,9 +3628,10 @@ WORLD['world-toggle-ride'] = async (page) => {
     for (let k = 0; k < 5 && game.environment === env; k++) await new Promise(done => setTimeout(done, 0));
     if (game.environment !== env) drop.ended = true;
     if (dropAfter) {
-        const notice = document.body.innerText.includes(RideMode.LAND_LOST_NOTE);
+        const card = document.getElementById('loadError');
+        const notice = !!card && card.textContent.includes(RideMode.LAND_LOST_NOTE);
         const noteUp = !!(game.landNote && game.landNote.isConnected && !game.landNote.classList.contains('leaving'));
-        Object.assign(drop, { notice, noteUp, legs: game.rideMode && game.rideMode.kind });
+        Object.assign(drop, { notice, noteUp });
         if (drop.missingAt === null) failures.push('the land near the bike was never missing: nothing was proved');
         if (drop.heldMoveM > 0.5) failures.push(`the held bike moved ${drop.heldMoveM.toFixed(2)} m up or down`);
         if (restoreMs) {
@@ -5650,7 +3642,7 @@ WORLD['world-toggle-ride'] = async (page) => {
             if (!drop.noteFrames) failures.push('the note never showed while the land was missing');
         } else {
             if (!drop.ended) failures.push(`the ride did not end with the data gone (at s ${Math.round(v.routeS)})`);
-            if (!notice) failures.push('the legs did not open with the note that the land stopped loading');
+            if (!notice) failures.push('the error card did not open with the note that the land stopped loading');
         }
     } else game.graphics.render(game.scene, game.camera);
     return { s: Math.round(v.routeS), ...seen, inForce: game.effectLevels ? game.effectLevels[id] : null, drop: dropAfter ? drop : undefined, failures };
@@ -6513,7 +4505,8 @@ function junctionChecks(results, failures) {
 // world-tunnels: the land and the tubes of every tunnel and gallery, ride and side road, as drawn in the page
 // (tests/helpers/world-tunnels.js): the bike is put down every --every metres (200) along the stage and every tube near
 // it is read. It fails on land in a tube's box, a gap in the ride's floor out to the walls, land over the road in front
-// of a portal, or land over the roof behind a portal with nothing drawn to front it (TUNNEL_LIMITS). With --out, three
+// of a portal, land over the roof behind a portal with nothing drawn to front it, a road's carriageway in the open air
+// across a tube's box over its floor, or one in a portal's frame (TUNNEL_LIMITS). With --out, three
 // views of every portal it found are saved, the frame alone: from the road 28 m out, from 22 m out and 12 m to the side
 // and 9 m up, and from 14 m inside looking out (`<tag>-<road>-<x>_<z>-<view>.png`, with an index.json).
 //   node tools/terrain-check.mjs world-tunnels --world gotthard-north --gpu [--every 200] [--out <dir> --tag T] [--portals <index.json>] [--eyes s:lat:up:toS:toLat:toUp,...] [--from s --to s]
@@ -6633,7 +4626,7 @@ WORLD['world-tube-shots'] = async (page) => {
 function tunnelChecks(results, failures) {
     const found = results['world-tunnels'];
     if (!found) return;
-    const says = { inside: 'places with land inside a tube', floor: 'places of the ride\'s tube floor with nothing drawn', mouth: 'places with land over the road in front of a portal', face: 'places with land over the roof behind a portal unfronted in its plane' };
+    const says = { inside: 'places with land inside a tube', floor: 'places of the ride\'s tube floor with nothing drawn', mouth: 'places with land over the road in front of a portal', face: 'places with land over the roof behind a portal unfronted in its plane', cross: 'places of a road\'s carriageway in a tube\'s box over its floor', portal: 'places of a road\'s carriageway in a portal\'s frame over its floor' };
     for (const [kind, text] of Object.entries(says)) {
         if (found[kind] > TUNNEL_LIMITS[kind]) failures.push(`world-tunnels: ${found[kind]} ${text} (at most ${TUNNEL_LIMITS[kind]}): ${JSON.stringify(found.list.filter(r => r[kind] > 0).slice(0, 4).map(r => ({ key: r.key, [kind]: r[kind], worst: r.worst[kind] })))}`);
     }
@@ -7404,7 +5397,7 @@ WORLD['world-roam'] = async (page) => {
     if (result.framed && (Math.abs(result.framed.x) > 0.6 || Math.abs(result.framed.y) > 0.6)) failures.push(`the bike at the edge of the frame on the side road: ${JSON.stringify(result.framed)}`);
     if (result.roamRows && (result.roamRows.trial.some(Boolean) || !result.roamRows.roam.every(Boolean))) failures.push(`free roam's rows on the rider screen: ${JSON.stringify(result.roamRows)}`);
     if (result.edge && result.edge.putBack < 50) failures.push(`not turned back at the edge: ${JSON.stringify(result.edge)}`);
-    if (!result.findsStart || !result.findsStart.total || !result.findsSide || !result.findsSide.found.some(id => id.startsWith('side:')) || !/^Discoveries \d+\/\d+$/.test(result.findsSide.line)) failures.push(`the side road ridden is not a discovery: ${JSON.stringify(result.findsSide)}`);
+    if (!result.findsStart || !result.findsStart.total || !result.findsSide || !result.findsSide.found.some(id => id.startsWith('side@')) || !/^Discoveries \d+\/\d+$/.test(result.findsSide.line)) failures.push(`the side road ridden is not a discovery: ${JSON.stringify(result.findsSide)}`);
     if (result.style && (!result.style.last || result.style.last.m < 5 || !(result.style.scored > 0) || !/Best wheelie/.test(result.style.line))) failures.push(`the wheelie not measured or scored: ${JSON.stringify(result.style)}`);
     if (result.photo && (!result.photo.opened || !(result.photo.ahead > 0) || !result.photo.saved || result.photo.saved.bytes < 100000 || !result.photo.back)) failures.push(`photo mode: ${JSON.stringify(result.photo)}`);
     if (result.sideCars && (!result.sideCars.cars.length || result.sideCars.cars.some(c => Math.abs(c.over) > 0.3) || result.sideCars.crashedOnCar)) failures.push(`side road traffic: ${JSON.stringify(result.sideCars)}`);
@@ -7650,7 +5643,9 @@ WORLD['world-flash'] = async (page) => {
 // the other side has no riders: they wait only on their own side), then the bike stands 8 m short of it and the chase
 // view is taken (`<tag>-<id>-chase.png`), and a view from across the road and over it (`<tag>-<id>-wait.png`). Writes
 // index.json in the folder: each place's id, kind, s, side, depth, slots, the riders waiting in it and the two files.
-//   node tools/terrain-check.mjs world-place-shots --world tremola --gpu [--out <dir>] [--tag <name>] [--ids <ids|all>]
+// `--ids styles` takes one layby of each look (WorldPlaces.STYLE), a full one with a table or board, a viewpoint and a
+// car park.
+//   node tools/terrain-check.mjs world-place-shots --world tremola --gpu [--out <dir>] [--tag <name>] [--ids <ids|all|styles>]
 const PLACE_SHOTS_OUT = join(process.env.HOME || '.', 'Library/Caches/twisty-world/places-shots');
 WORLD_PROBES.push('world-place-shots');
 WORLD['world-place-shots'] = async (page) => {
@@ -7661,6 +5656,13 @@ WORLD['world-place-shots'] = async (page) => {
     const ids = await page.evaluate((want) => {
         const list = game.environment.places.list, side = Route.keepRight(1);
         if (want === 'all') return list.map(p => p.id);
+        // (one layby of each look, WorldPlaces.STYLE, then a viewpoint and a car park: on the riders' side where one is)
+        if (want === 'styles') {
+            const pick = test => (list.find(p => test(p) && p.side === side && p.s > 3000) || list.find(test) || {}).id;
+            const laybys = ['dirt', 'gravel', 'old', 'plain', 'full'].map(style => pick(p => p.kind === 'layby' && p.look && p.look.style === style));
+            const full = pick(p => p.kind === 'layby' && p.look && (p.look.table || p.look.board));
+            return [...laybys, full, pick(p => p.kind === 'viewpoint'), pick(p => p.kind === 'carpark')].filter((id, k, all) => id && all.indexOf(id) === k);
+        }
         if (want) return want.split(',');
         // (past the first 3 km, as world-group-shots: the start's grid is not a stop)
         return ['layby', 'viewpoint', 'carpark'].map(kind => (list.find(p => p.kind === kind && p.side === side && p.s > 3000) || list.find(p => p.kind === kind) || {}).id).filter(Boolean);
@@ -7682,6 +5684,104 @@ WORLD['world-place-shots'] = async (page) => {
 
 // In the page: the crew sent to wait in place `id` by a player who stopped before it, then the bike put down 8 m short
 // of the place, standing, and the chase view drawn
+// world-drone-shots: the drone of the hairpin car park (js/world/drone.js; .agent/system/ui.md, "The drone"). The bike
+// is put down in the place with `egg: 'drone'` and stands; the hint must show. Then the drone goes out and flies a
+// scripted flight with the keys held as a player holds them: up off its pad (line of sight), out and up over the car
+// park, the onboard view, round and back, and home. GPU pictures of each view at each moment go into --out
+// (`drone-<moment>.png`) with index.json. It fails on no hint, a drone that does not go out, a camera frame that jumps
+// (the eye moves more than the flight or the ease between the views allows), a drone or a camera under the ground, a
+// ride that still keeps its time, or a session that does not end once the drone is home.
+//   node tools/terrain-check.mjs world-drone-shots --world susten-gadmen --gpu [--out <dir>]
+const DRONE_SHOTS_OUT = join(process.env.HOME || '.', 'Library/Caches/twisty-world/drone-shots');
+WORLD_PROBES.push('world-drone-shots');
+WORLD['world-drone-shots'] = async (page) => {
+    const out = option('out') || DRONE_SHOTS_OUT;
+    mkdirSync(out, { recursive: true });
+    const failures = [];
+    const start = await page.evaluate(async (placeSource) => {
+        const placeAt = new Function('game', `return (${placeSource})`)(game);
+        const env = game.environment, place = env.places.list.find(p => p.egg === 'drone');
+        if (!place) return { error: 'no place with the drone' };
+        const v = game.vehicle;
+        game.setCameraView('near');
+        await placeAt(place.s + place.length / 2);
+        const stop = env.places.stopAt(place, 4, env.ground, {});
+        v.position.set(stop.x, stop.y, stop.z);
+        v.yawAngle = stop.heading;
+        v.speed = 0;
+        v.findNearestRoadSegment();
+        game.worldCamera.reset(v.yawAngle);
+        twistyDev.autopilot({ speed: 0 });
+        game.input.getThrottleInput = () => 0;
+        game.input.getBrakeInput = () => 1;
+        if (game.traffic) for (const b of game.traffic.motorcycles) { b.currentSegment = 0; b.segmentProgress = 0; b.updatePosition(); }
+        for (let i = 0; i < 120; i++) twistyDev.step(1);
+        env.streamer.pump(Infinity);
+        twistyDev.step(1, { render: true });
+        return { place: place.id, s: place.s, hint: !!document.getElementById('drone-hint'), trustedBefore: env.trusted };
+    }, placeAt.toString());
+    if (start.error) return { failures: [start.error] };
+    if (!start.hint) failures.push('no hint in the car park');
+    await page.screenshot({ path: join(out, 'drone-hint.png') });
+    // The flight, as frames of held keys: [moment, frames, keys, flip before]
+    const plan = [
+        ['launch', 90, ['KeyW'], false],
+        ['climb', 120, ['KeyW', 'ArrowUp'], false],
+        ['los-far', 150, ['ArrowUp'], false],
+        ['fpv', 90, ['KeyA'], true],
+        ['fpv-out', 150, ['ArrowUp', 'KeyW'], false],
+        ['los-back', 60, ['KeyD'], true]
+    ];
+    const opened = await page.evaluate(() => game.openDrone());
+    if (!opened) return { failures: [...failures, 'the drone did not go out'] };
+    const index = [];
+    let worst = { jump: 0 };
+    for (const [moment, frames, keys, flip] of plan) {
+        const got = await page.evaluate(({ frames, keys, flip }) => {
+            const session = game.drone;
+            if (!session) return { error: 'the session ended' };
+            if (flip) session.flip();
+            const cam = game.camera, d = session.drone, ground = session.ground;
+            let worst = { jump: 0 }, under = 0;
+            for (let i = 0; i < frames; i++) {
+                for (const code of keys) session.held[code] = true;
+                const eye = cam.position.clone(), was = { x: d.x, y: d.y, z: d.z }, blending = session.cam.t < 1;
+                const to = Drone.view(session.cam.mode, d, {}), span = blending && session.cam.from ? Math.hypot(session.cam.from.x - to.x, session.cam.from.y - to.y, session.cam.from.z - to.z) : 0;
+                twistyDev.step(1, { render: i === frames - 1 });
+                const moved = eye.distanceTo(cam.position), flew = Math.hypot(d.x - was.x, d.y - was.y, d.z - was.z);
+                const allowed = (blending ? 3.2 * span / 60 / Drone.VIEW.blendS : 0) + 1.2 * flew + 0.05;
+                if (moved - allowed > worst.jump) worst = { jump: moved - allowed, moved, allowed, frame: i };
+                const floor = ground(d.x, d.z), below = ground(cam.position.x, cam.position.z);
+                if ((Number.isFinite(floor) && d.y < floor) || (Number.isFinite(below) && cam.position.y < below)) under++;
+            }
+            for (const code of keys) delete session.held[code];
+            const o = d.osd();
+            return { mode: session.cam.mode, state: d.state, height: Math.round(o.height * 10) / 10, distance: Math.round(o.distance), battery: o.battery, worst, under, osd: session.osd.textContent };
+        }, { frames, keys, flip });
+        if (got.error) { failures.push(`${moment}: ${got.error}`); break; }
+        const file = join(out, `drone-${moment}.png`);
+        await page.screenshot({ path: file });
+        index.push({ moment, file, ...got });
+        if (got.worst.jump > 0) failures.push(`${moment}: a camera frame jumped ${got.worst.moved.toFixed(2)} m (allowed ${got.worst.allowed.toFixed(2)})`);
+        if (got.under) failures.push(`${moment}: ${got.under} frames with the drone or the camera under the ground`);
+    }
+    // Home: K, and the session ends once it has landed on its pad
+    const end = await page.evaluate(() => {
+        if (!game.drone) return { error: 'no session to end' };
+        game.drone.home();
+        let frames = 0;
+        while (game.drone && frames < 60 * 120) { twistyDev.step(1); frames++; }
+        for (let i = 0; i < 60; i++) twistyDev.step(1);
+        twistyDev.step(1, { render: true });
+        return { ended: !game.drone, seconds: Math.round(frames / 60), trusted: game.environment.trusted, hint: !!document.getElementById('drone-hint') };
+    });
+    await page.screenshot({ path: join(out, 'drone-home.png') });
+    if (end.error || !end.ended) failures.push(`the drone did not come home and end (${end.error || `${end.seconds} s`})`);
+    if (end.trusted) failures.push('the ride still keeps its time');
+    writeFileSync(join(out, 'index.json'), JSON.stringify({ start, index, end }, null, 1));
+    return { out, start, index, end, failures };
+};
+
 async function placeScene(placeSource, id) {
     const placeAt = new Function('game', `return (${placeSource})`)(game);
     const env = game.environment, route = env.route, traffic = game.traffic, group = traffic.group;
@@ -7726,7 +5826,7 @@ async function placeScene(placeSource, id) {
     });
     const part = env.placeMesh && env.placeMesh.parts.find(q => q.place === id);
     const drawn = !!(env.placeMesh && env.placeMesh.mesh && env.placeMesh.mesh.userData.places.includes(id));
-    return { id, kind: place.kind, s: place.s, side: place.side, length: place.length, depth: place.depth, slots: place.slots, waitedS: Math.round(ticks / 60), waiting, props: part ? { triangles: part.triangles, drawn, near: env.placeMesh.triangles } : null };
+    return { id, kind: place.kind, style: place.look ? place.look.style : null, surface: place.surface, s: place.s, side: place.side, length: place.length, depth: place.depth, slots: place.slots, waitedS: Math.round(ticks / 60), waiting, props: part ? { triangles: part.triangles, drawn, near: env.placeMesh.triangles } : null };
 }
 
 // In the page: place `id` from across the road and over it, the frame alone (no HUD), as a PNG data URL
@@ -8319,16 +6419,36 @@ WORLD['world-quality'] = async (page) => {
     if (out) mkdirSync(out, { recursive: true });
     if (out) await page.addStyleTag({ content: 'body * { visibility: hidden !important; } canvas { visibility: visible !important; }' });
     const count = await page.evaluate(() => Quality.LEVELS.length);
+    // (--window n: every level draws a window of n triangles, to measure what a window costs each level's frame;
+    // --levels i,j: only those levels)
+    if (option('window')) await page.evaluate(n => {
+        Quality.LEVELS.forEach(l => { l.window = n; });
+        // (the level in force takes it now: a fix of the level already in force applies nothing)
+        game.applyQuality(Quality.LEVELS[game.quality.level], game.quality.level, 'window');
+    }, Number(option('window')));
+    const only = option('levels') ? option('levels').split(',').map(Number) : null;
     const levels = [];
     for (let level = count - 1; level >= 0; level--) {
-        const set = await page.evaluate(lvl => {
+        if (only && !only.includes(level)) continue;
+        const set = await page.evaluate(async (lvl, countSource) => {
             game.quality.fix(lvl);
+            // The level's window: the room measured against it and the scenery chosen again for it, as the ride does
+            // in its next seconds (Game.budgetWindow)
+            const env = game.environment;
+            for (let k = 0; k < 4; k++) {
+                const room = env.scenery.windowRoom;
+                game.budgetWindow(true);
+                if (k > 0 && env.scenery.windowRoom === room) break;
+                for (let i = 0; i < 60; i++) twistyDev.step(1);
+                env.streamer.pump(Infinity);
+            }
             // A level's settings are in force from the next frame: one drawn frame compiles what it changed
             game.graphics.render(game.scene, game.camera);
             const L = Quality.LEVELS[lvl];
             game.applyEffects();
-            return { id: L.id, groundTex: (game.effectLevels || {}).groundTex, buffer: [game.renderer.domElement.width, game.renderer.domElement.height], shadow: game.renderer.shadowMap.enabled ? game.directionalLight.shadow.mapSize.x : 0, samples: game.graphics.sceneTarget ? game.graphics.sceneTarget.samples : null };
-        }, level);
+            const counted = new Function(`return (${countSource})`)()();
+            return { id: L.id, window: env.scenery.windowTriangles, budget: Quality.budgetOf(L), windowRoom: env.scenery.windowRoom, sceneTriangles: counted.triangles, meshes: counted.meshes, instances: counted.instances, trees: env.scenery.treeCount, houseCap: env.scenery.houseCap(), groundTex: (game.effectLevels || {}).groundTex, buffer: [game.renderer.domElement.width, game.renderer.domElement.height], shadow: game.renderer.shadowMap.enabled ? game.directionalLight.shadow.mapSize.x : 0, samples: game.graphics.sceneTarget ? game.graphics.sceneTarget.samples : null };
+        }, level, countScene.toString());
         await slow(throttle);
         const timing = await time();
         await slow(1);
@@ -8692,7 +6812,8 @@ async function worldMain() {
     const server = await startServer();
     const port = server.address().port;
     const args = gpu ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-    const browser = await puppeteer.launch({ protocolTimeout: 1800000, executablePath, headless: 'new', args: ['--no-sandbox', ...args] });
+    // (four hours for one call into the page: world-pops --villages rides every village of a long leg at two speeds in one)
+    const browser = await puppeteer.launch({ protocolTimeout: 14400000, executablePath, headless: 'new', args: ['--no-sandbox', ...args] });
     const id = option('world') || 'tremola';
     const report = { chrome: executablePath, mode: gpu ? 'gpu' : 'headless', world: id, blocked: state.blocked, notFound: state.notFound, pageErrors: state.pageErrors, results: {}, failures: [], notes: [] };
     let exit = 0;
@@ -8779,7 +6900,8 @@ function treeChecks(results, failures) {
 // fails on a stage with no stop at its end, a rider not parked in its slot (over STOP_SLOT_M off it) or not stood
 // off its bike at the end, a bike or a standing rider's boots off the ground (STOP_GROUND_M), the camera under the
 // ground, and no card at the end.
-//   node tools/terrain-check.mjs world-stop-shots --world gotthard-north --gpu [--out <dir>] [--at 1,4,8,12,16,20]
+//   node tools/terrain-check.mjs world-stop-shots --world gotthard-north --gpu [--out <dir>] [--at 1,4,8,12,16,20] [--view group|over]
+// (--view: each moment from that fixed view round the bays instead of the shot's camera, a strip of the parking)
 const STOP_SHOTS_BACK_M = 20;
 const STOP_SLOT_M = 0.3;
 const STOP_GROUND_M = 0.15;
@@ -8816,9 +6938,32 @@ WORLD['world-stop-shots'] = async (page) => {
             game.graphics.render(game.scene, game.camera);
         }, t);
         at = t;
+        // (--view group or over: each moment from that fixed view round the bays, for a strip of the parking)
+        if (option('view')) await page.evaluate((name) => {
+            const [up, back] = name === 'over' ? [25, 25] : [6, 12];
+            const scene = game.stopScene, f = StopScene.frame(scene.stop), env = game.environment;
+            const bays = scene.riders.map(r => r.slot).filter(Boolean);
+            const ox = bays.length ? bays.reduce((a, b) => a + b.x, 0) / bays.length : f.ox, oz = bays.length ? bays.reduce((a, b) => a + b.z, 0) / bays.length : f.oz;
+            const y = env.ground.groundY(ox, oz, null);
+            const cam = game.camera.clone();
+            cam.fov = 55;
+            cam.updateProjectionMatrix();
+            cam.position.set(ox - back * f.outX, y + up, oz - back * f.outZ);
+            cam.lookAt(ox, y + 1, oz);
+            cam.updateMatrixWorld(true);
+            // (culled from this view, not the shot's: from the held shot far off, the riders on their way in were culled)
+            const held = game.camera.position.clone();
+            game.camera.position.copy(cam.position);
+            game.lastCullTime = 0;
+            game.updatePerformanceCulling();
+            game.graphics.render(game.scene, cam);
+            game.camera.position.copy(held);
+        }, option('view'));
         const file = join(out, `${tag}-stop-${String(t).padStart(2, '0')}s.png`);
         await page.screenshot({ path: file });
-        shots.push({ t, file });
+        // (where each rider is then, against its bay: a strip's moments are chosen by it)
+        const riders = await page.evaluate(() => { const sc = game.stopScene; return sc ? sc.riders.map((r) => { const g = r.player ? r.bike.group : r.bike.bikeGroup; return g ? { shown: g.visible, offBayM: Math.round(Math.hypot(g.position.x - r.slot.x, g.position.z - r.slot.z) * 10) / 10 } : null; }) : null; });
+        shots.push({ t, file, riders });
     }
     // (then on until every rider has parked and got off, for the checks)
     await page.evaluate(() => {
@@ -8847,13 +6992,18 @@ WORLD['world-stop-shots'] = async (page) => {
         const debug = { position: [v.position.x, v.position.y, v.position.z], group: [v.group.position.x, v.group.position.y, v.group.position.z], parent: v.group.parent && v.group.parent.type, slot0: scene.riders[0].slot, groundAt: ground(v.position.x, v.position.z) };
         return { debug, riders, cameraOverGroundM: Math.round((cam.y - ground(cam.x, cam.z)) * 100) / 100, card: !!document.querySelector('#finishBanner.stop-card'), bars: [...document.querySelectorAll('.stop-bar')].map(b => b.getBoundingClientRect().height), puffs: scene.puffs.length, kind: scene.stop.kind };
     });
-    // and the stop from over it (25 m up and back from the bikes toward the road), and the group close (6 m up, 12 back)
+    // and the stop from over it (25 m up and back from the bikes toward the road), and the group close (6 m up, 12 back),
+    // each round the middle of the bays the riders parked in
     for (const [name, up, back] of [['over', 25, 25], ['group', 6, 12]]) {
         await page.evaluate((up, back) => {
             const scene = game.stopScene, f = StopScene.frame(scene.stop), env = game.environment;
-            const y = env.ground.groundY(f.ox, f.oz, null);
-            game.camera.position.set(f.ox - back * f.outX, y + up, f.oz - back * f.outZ);
-            game.camera.lookAt(f.ox, y + 1, f.oz);
+            // (round the bays the riders parked in, the player's among them: the end parks the player in the bay the next
+            // leg rides out of, LegStart.endPlan, which may lie at an end of the row)
+            const bays = scene.riders.map(r => r.slot).filter(Boolean);
+            const ox = bays.length ? bays.reduce((a, b) => a + b.x, 0) / bays.length : f.ox, oz = bays.length ? bays.reduce((a, b) => a + b.z, 0) / bays.length : f.oz;
+            const y = env.ground.groundY(ox, oz, null);
+            game.camera.position.set(ox - back * f.outX, y + up, oz - back * f.outZ);
+            game.camera.lookAt(ox, y + 1, oz);
             game.graphics.render(game.scene, game.camera);
         }, up, back);
         const file = join(out, `${tag}-stop-${name}.png`);
@@ -8961,15 +7111,123 @@ const stepsRide = async (page) => page.evaluate(async (every, deep) => {
     return { frames, tasks: tasks.length, byKind, slowest, slowestByKind };
 }, Number(option('every') || STEPS_M), option('parts') === 'deep');
 
-// world-shot: the held shot at a leg's end (StopScene.flyAt, StopScene.holdOf, Game.raiseShot). The ride is ridden
-// into its finish line by the autopilot at SHOT_RIDE_MS with the chase camera, and the scene starts there as in a ride.
-// It saves the fly at each moment (--fly seconds), measures the step from the chase camera's last frame to the
-// scene's first (place, aim, lens) and the worst frame of the fly, and the held shot. With --levels it fixes each
+// world-line-frames: the frames round a leg's finish line as a ride gives them (Game.animate, the autopilot at
+// LINE_RIDE_MS): from LINE_FRAMES_M before the line (past StopScene.PREPARE_M, where the held view's search starts:
+// Game.prepareEndShot) on into the stop scene until the camera holds. Each frame is timed from its update to the GPU's
+// finish; drawn from LINE_DRAW_M before the line on (before that, the update alone: the search's slices run there). It
+// reports the worst frame before the line, the frame the line is crossed in and the worst after, each with the time the
+// held view's search took in it, and how the search ran (where it started, its slices, done by the line or not).
+// --phone is world-quality's phone (390 x 844 at 3, the CPU 4 times slower); --level <id> fixes the graphics level
+// (ultra on a desk, low on the phone).
+//   node tools/terrain-check.mjs world-line-frames --world tremola --gpu [--desk|--phone] [--level ultra] [--metres 2300]
+const LINE_FRAMES_M = 2300;
+const LINE_DRAW_M = 300;
+const LINE_RIDE_MS = 25;
+WORLD_PROBES.push('world-line-frames');
+WORLD['world-line-frames'] = async (page) => {
+    const phone = flag('phone');
+    if (phone) {
+        // (a phone's view reloads the page: as world-shot waits for it)
+        await page.setViewport(QUALITY_PHONE);
+        await page.waitForFunction('window.game && window.game.environment && window.game.environment.isWorld && window.game.vehicle && window.game.worldRun', { timeout: 120000 });
+        await page.evaluate(() => { window.game.adaptResolution = () => {}; });
+        await page.addScriptTag({ path: join(root, 'tools/autopilot.js') });
+    }
+    const level = option('level') || (phone ? 'low' : 'ultra');
+    const placed = await page.evaluate(async (placeSource, back, level) => {
+        const placeAt = new Function('game', `return (${placeSource})`)(game);
+        const env = game.environment;
+        if (typeof StopScene === 'undefined' || !StopScene.stopAt(env)) return { error: `no stop at the end of ${env.stage ? env.stage.id : 'the ride'}` };
+        const k = Quality.LEVELS.findIndex(l => l.id === level);
+        if (k < 0) return { error: `no level ${level}` };
+        game.quality.fix(k);
+        game.worldLinger = false;
+        game.endShotPrep = null;
+        await placeAt(env.endS - back);
+        game.setCameraView('near');
+        game.worldCamera.reset(game.vehicle.yawAngle);
+        return { stop: StopScene.stopAt(env).id, level: Quality.LEVELS[game.quality.level].id, prepares: typeof StopScene.prepare === 'function' };
+    }, placeAt.toString(), Number(option('metres') || LINE_FRAMES_M), level);
+    if (placed.error) return { error: placed.error };
+    const client = await page.target().createCDPSession();
+    if (phone) await client.send('Emulation.setCPUThrottlingRate', { rate: QUALITY_THROTTLE });
+    const run = await page.evaluate(async (draw, speed) => {
+        const env = game.environment, gl = game.graphics.renderer.getContext(), pixel = new Uint8Array(4);
+        const at = () => (game.vehicle.projection && Number.isFinite(game.vehicle.projection.s) ? game.vehicle.projection.s : game.vehicle.routeS);
+        twistyDev.autopilot({ speed });
+        twistyDev.keepStop = true;
+        const searchMs = () => {
+            const scene = game.stopScene;
+            if (scene && scene.search) return scene.search.ms;
+            const prep = game.endShotPrep;
+            return prep && prep.search ? prep.search.ms : 0;
+        };
+        const frames = [];
+        let line = -1, prepFrom = null, doneAt = null, held = 0;
+        for (let k = 0; k < 30000; k++) {
+            const scene0 = game.stopScene, left = env.endS - at();
+            const drawn = !!scene0 || left <= draw;
+            const ms0 = searchMs(), prep0 = game.endShotPrep ? game.endShotPrep.search : null;
+            const t0 = performance.now();
+            if (scene0) {
+                game.paused = false;
+                game.accumulatedTime = 0;
+                game.animate();
+            } else twistyDev.step(1, { render: drawn });
+            if (drawn) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            const ms = performance.now() - t0;
+            const scene = game.stopScene;
+            let search = searchMs() - ms0;
+            // (the line's frame: the scene's search is the one started before the line, or one of its own, or, before
+            // the search was planned ahead, the whole search in that frame: composeMs)
+            if (scene && !scene0) {
+                line = frames.length;
+                search = scene.search ? scene.search.ms - (scene.search === prep0 ? ms0 : 0) : scene.composeMs || 0;
+            }
+            if (game.endShotPrep && prepFrom === null) prepFrom = Math.round(left);
+            const prep = game.endShotPrep ? game.endShotPrep.search : scene ? scene.search : null;
+            if (doneAt === null && prep && prep.done) doneAt = scene ? `${scene.t.toFixed(2)} s after the line` : Math.round(left);
+            frames.push({ ms, search: Math.max(0, search), left: Math.round(left), drawn, t: scene ? scene.t : null });
+            if (scene && scene.t >= scene.flyS + 0.5) break;
+            if (scene && ++held > 1200) break;
+            if (k % 200 === 0) await new Promise(r => setTimeout(r, 0));
+        }
+        twistyDev.keepStop = false;
+        const scene = game.stopScene;
+        const r1 = v => Math.round(v * 10) / 10;
+        const worstOf = list => list.reduce((w, f) => (!w || f.ms > w.ms ? f : w), null);
+        // (the first 30 frames after the put-down build what the place lacks, as a resume does: not the ride's own)
+        const before = frames.slice(30, Math.max(30, line)), after = line >= 0 ? frames.slice(line + 1) : [];
+        const pick = f => (f ? { ms: r1(f.ms), searchMs: r1(f.search), left: f.left, t: f.t === null ? null : r1(f.t) } : null);
+        const searchWorst = list => r1(Math.max(0, ...list.map(f => f.search)));
+        const sorted = frames.map(f => f.ms).sort((a, b) => a - b);
+        return {
+            frames: frames.length, line: line >= 0 ? pick(frames[line]) : null,
+            worstBefore: pick(worstOf(before)), worstBeforeDrawn: pick(worstOf(before.filter(f => f.drawn))), worstAfter: pick(worstOf(after)),
+            searchSliceWorstBeforeMs: searchWorst(before), searchSliceWorstAfterMs: searchWorst(after),
+            over33: frames.filter(f => f.ms > 33).map(pick).slice(0, 12), over33Search: frames.filter(f => f.ms > 33 && f.search > 2).map(pick).slice(0, 12),
+            medianDrawnMs: r1(frames.filter(f => f.drawn).map(f => f.ms).sort((a, b) => a - b)[Math.floor(frames.filter(f => f.drawn).length / 2)] || 0), medianMs: r1(sorted[sorted.length >> 1]),
+            search: scene && scene.search ? { startedLeftM: prepFrom, doneLeftM: doneAt, ms: r1(scene.search.ms), slices: scene.search.slices, restarts: scene.search.restarts || 0, composeMs: r1(scene.composeMs || 0) } : null,
+            flyS: scene ? r1(scene.flyS) : null, craneAt: scene ? r1(scene.craneAt) : null, hold: scene ? { eye: [r1(scene.hold.eye.x), r1(scene.hold.eye.y), r1(scene.hold.eye.z)], yaw: r1(scene.hold.yaw * 180 / Math.PI) } : null
+        };
+    }, LINE_DRAW_M, Number(option('speed') || LINE_RIDE_MS));
+    if (phone) await client.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    return { ...placed, phone, ...run };
+};
+
+// world-shot: the one shot at a leg's end (EndShot, StopScene, Game.raiseShot). The ride is ridden into its finish
+// line by the autopilot at SHOT_RIDE_MS with the chase camera and the group, and the scene starts there as in a ride:
+// the game rides the player into its bay, the camera follows and cranes to the composed view. It saves the shot at
+// each moment (--fly seconds; into ~/Library/Caches/twisty-world/end-shots by default), measures the step from the
+// chase camera's last frame to the scene's first (place, aim, lens) and the worst frame of the shot, and the held
+// view with the card and without. It fails on a frame of the follow with the player's bike out of the picture, and
+// on the card before the camera has held. With --levels it fixes each
 // graphics level in turn and times the held shot without and with the raise (SHOT_FRAMES frames: the update, the
 // draw and its wait, the GPU timer), and saves the held shot at each. --phone is world-quality's phone (390 x 844 at
 // 3, touch, the CPU 4 times slower). It fails on a step from the chase camera (SHOT_STEP), no bars, or a held shot
 // with the camera under the ground. It reports what the held shot draws (counts, by kind of mesh).
-//   node tools/terrain-check.mjs world-shot --world gotthard-north --gpu [--desk] [--phone] [--levels] [--fly 0,1,3,5,7,9] [--out <dir>]
+// `--group-close` puts the group's riders SHOT_GROUP_GAP_M apart behind the player at the line, so they ride in with it.
+//   node tools/terrain-check.mjs world-shot --world gotthard-north --gpu [--group-close] [--desk] [--phone] [--levels] [--fly 0,1,3,5,7,9] [--out <dir>]
 const SHOT_RIDE_MS = 14;
 // The ride into the line starts this far before it, so the scene's kinds of mesh have been drawn as in a real ride
 const SHOT_APPROACH_M = 800;
@@ -8979,7 +7237,9 @@ const SHOT_FRAME_MS = 50;
 // A step is a frame whose move (or turn, or change of lens) differs from the frame before's by more than this: the fly may
 // be fast (the Tremola's hold is 644 m back), never sudden. The first frame is held to the chase camera's own move
 const SHOT_STEP = { moveM: 0.1, aimDeg: 0.05, lensDeg: 0.02 };
-const SHOT_OUT = join(process.env.HOME || '.', 'Library/Caches/twisty-world/lookout-shots');
+const SHOT_OUT = join(process.env.HOME || '.', 'Library/Caches/twisty-world/end-shots');
+// --group-close puts the group's riders this far apart behind the player at the line
+const SHOT_GROUP_GAP_M = 12;
 WORLD_PROBES.push('world-shot');
 WORLD['world-shot'] = async (page) => {
     const phone = flag('phone');
@@ -8995,13 +7255,13 @@ WORLD['world-shot'] = async (page) => {
     const out = option('out') || SHOT_OUT;
     mkdirSync(out, { recursive: true });
     const tag = `${option('tag') || option('world') || 'tremola'}${phone ? '-phone' : ''}`;
-    const moments = (option('fly') || '0,1,2,3,4,5,6,8,10,12,14,16,18').split(',').map(Number);
-    await page.addStyleTag({ content: '#finishBanner, .modal-backdrop { visibility: hidden !important; }' });
+    const moments = (option('fly') || '0,1,2,3,4,6,8,10,12,14,16,18,20,22,24').split(',').map(Number);
+    const hidden = await page.addStyleTag({ content: '#finishBanner, .modal-backdrop { visibility: hidden !important; }' });
     // --hold x,z,upM,bearing,pitch,hfov tries another hold for the stop (a candidate pose; the shipped table is not changed)
     const tryHold = option('hold') ? option('hold').split(',').map(Number) : null;
     // --no-raise: the scene with no raise at any level, to tell the raise's cost from the scene's own
     if (flag('no-raise')) await page.evaluate(() => Object.defineProperty(StopScene, 'RAISE', { configurable: true, get: () => ({}) }));
-    const begun = await page.evaluate(async (placeSource, ride, tryHold, SHOT_APPROACH_M) => {
+    const begun = await page.evaluate(async (placeSource, ride, tryHold, SHOT_APPROACH_M, groupClose, gap) => {
         const placeAt = new Function('game', `return (${placeSource})`)(game);
         const env = game.environment;
         if (typeof StopScene === 'undefined' || !StopScene.stopAt(env)) return { error: `no stop at the end of ${env.stage ? env.stage.id : 'the ride'}` };
@@ -9028,11 +7288,28 @@ WORLD['world-shot'] = async (page) => {
         const aim = new THREE.Euler().setFromQuaternion(cam.quaternion, 'YXZ');
         const before = { x: cam.position.x, y: cam.position.y, z: cam.position.z, yaw: aim.y, pitch: aim.x, roll: aim.z, fov: cam.fov };
         const speed = game.vehicle.speed;
+        // (--group-close: the group's riders put on the road SHOT_GROUP_GAP_M apart behind the player at the line, at
+        // its speed, so the shot is the one with the group kept up)
+        let group = null;
+        if (groupClose && game.traffic) {
+            const route = env.route, s0 = game.vehicle.projection && Number.isFinite(game.vehicle.projection.s) ? game.vehicle.projection.s : game.vehicle.routeS;
+            const crew = game.traffic.motorcycles.filter(bike => bike.direction === 1 && bike.bikeGroup && bike.rider);
+            crew.forEach((bike, k) => {
+                const u = route.toUnits(Math.max(0, s0 - gap * (k + 1)));
+                bike.currentSegment = Math.floor(u);
+                bike.segmentProgress = u - Math.floor(u);
+                bike.currentSpeed = speed;
+                if (bike.updatePosition) bike.updatePosition();
+                bike.bikeGroup.visible = true;
+            });
+            group = crew.length;
+        }
         game.finishRun();
         if (!game.stopScene) return { error: 'the finish started no stop scene' };
+        if (groupClose && !(game.stopScene.riders.length > 1)) return { error: `--group-close put ${group} riders behind the player, and ${game.stopScene.riders.length - 1} came in` };
         const depthPrograms = (game.graphics.renderer.info.programs || []).filter(pr => pr.name === 'MeshDepthMaterial').map(pr => String(pr.cacheKey).slice(0, 120));
         return { warmed: game.stopShadowsWarmed || null, depthPrograms, shadowsOn: game.renderer.shadowMap.enabled, cascades: !!(game.distantLight && game.distantLight.castShadow), stop: StopScene.stopAt(env).id, before, speed, hold: game.stopScene.hold, raised: game.stopScene.raised };
-    }, placeAt.toString(), SHOT_RIDE_MS, tryHold, SHOT_APPROACH_M);
+    }, placeAt.toString(), SHOT_RIDE_MS, tryHold, SHOT_APPROACH_M, flag('group-close'), SHOT_GROUP_GAP_M);
     if (begun.error) return { error: begun.error };
     // The fly, frame by frame at 60 frames a second, every frame drawn: the steps of the camera and the worst frame
     // (in runs to each moment, the picture taken there as the frame was: the riders where they were then)
@@ -9093,7 +7370,9 @@ WORLD['world-shot'] = async (page) => {
             // susten-gadmen 13.5 s, where each frame drew in 15 to 18 ms; profileFrame)
             gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
             const t4 = performance.now();
-            frames.push(t4 - t0);
+            // (the frames of the shot until it holds: the held view's own raise, Game.raiseShot's drawRaised, costs its
+            // first frame on a still view by design)
+            if (scene.t <= scene.flyS || !scene.drawRaised) frames.push(t4 - t0);
             // (a program compiled in the draw: which objects draw with it)
             const known = renderer.info.programs ? new Set(renderer.info.programs.slice(0, programs)) : new Set();
             const compiled = renderer.info.programs ? renderer.info.programs.filter(pr => !known.has(pr)) : [];
@@ -9108,7 +7387,7 @@ WORLD['world-shot'] = async (page) => {
             const nowNear = frameMs < Infinity ? casters() : new Map();
             const came = [...nowNear.keys()].filter(k => !before.has(k)).map(k => nowNear.get(k));
             near = new Set(nowNear.keys());
-            if (t4 - t0 > frameMs) slow.push({ scene: was === is ? is : `${was} -> ${is}`, came: [...new Set(came)].slice(0, 8), compiled: compiled.map(pr => `${pr.name} ${String(pr.cacheKey || "").slice(0, 400)}`), users, keys: compiled.map(pr => [String(pr.cacheKey), ...[...known].filter(o => String(o.cacheKey || '').split(',')[0] === String(pr.cacheKey).split(',')[0]).map(o => String(o.cacheKey))]), keyDiff: compiled.map((pr) => {
+            if (t4 - t0 > frameMs && (scene.t <= scene.flyS || !scene.drawRaised)) slow.push({ scene: was === is ? is : `${was} -> ${is}`, came: [...new Set(came)].slice(0, 8), compiled: compiled.map(pr => `${pr.name} ${String(pr.cacheKey || "").slice(0, 400)}`), users, keys: compiled.map(pr => [String(pr.cacheKey), ...[...known].filter(o => String(o.cacheKey || '').split(',')[0] === String(pr.cacheKey).split(',')[0]).map(o => String(o.cacheKey))]), keyDiff: compiled.map((pr) => {
                 // (what sets the new program apart from the nearest one made before: the fields of its key that differ)
                 const mine = String(pr.cacheKey || '').split(',');
                 let best = null, bestN = Infinity;
@@ -9121,14 +7400,13 @@ WORLD['world-shot'] = async (page) => {
                 return best ? mine.map((v, i) => v !== best[i] ? `${i}:${best[i]}->${v}` : null).filter(Boolean).join(' ') : 'none alike';
             }), t: Math.round(scene.t * 100) / 100, ms: Math.round(t4 - t0), stepMs: Math.round(t1 - t0), updateMs: Math.round(t2 - t1), cullMs: Math.round(t3 - t2), renderMs: Math.round(t4 - t3), newPrograms: (renderer.info.programs ? renderer.info.programs.length : 0) - programs, newGeometries: renderer.info.memory.geometries - memory0.geometries, newTextures: renderer.info.memory.textures - memory0.textures, drawCalls: renderer.info.render.calls, drawTriangles: renderer.info.render.triangles, tasks: [...tasks].sort((a, b) => b.ms - a.ms).slice(0, 4).map(k => `${k.id} ${Math.round(k.ms)}`) });
             poses.push(pose());
-            // (once the camera has passed the bike, the bike is out of the picture: StopScene.OVERTAKE; to the end at a
-            // stop held on a view of its own, a photo's (HOLDS), and until the hold is flown to at one that looks back at
-            // the group)
-            const O = StopScene.OVERTAKE;
-            if (scene.t > O.passFromS + O.passS && scene.t < (StopScene.HOLDS[scene.stop.id] ? scene.flyS + 1 : scene.holdFrom)) {
+            // (while the camera follows the ride in, the player's bike is in the picture; and the card comes only once
+            // the camera has held)
+            if (scene.t > 1 && scene.t < scene.craneAt) {
                 const v = game.vehicle.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.9, 0)).project(cam);
-                if (v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1) inView.push(Math.round(scene.t * 100) / 100);
+                if (!(v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1)) inView.push(Math.round(scene.t * 100) / 100);
             }
+            if (scene.card && st.cardAt === undefined) st.cardAt = scene.t;
             if (next < moments.length && scene.t >= moments[next] - 1e-6) {
                 const bike = game.vehicle.position;
                 marks.push({ t: moments[next], k: poses.length - 1, camToBikeM: Math.round(Math.hypot(cam.position.x - bike.x, cam.position.z - bike.z) * 10) / 10, back: Math.round(scene.back * 10) / 10 });
@@ -9147,7 +7425,7 @@ WORLD['world-shot'] = async (page) => {
         const slowest = frames.indexOf(Math.max(...frames));
         const top = frames.map((ms, k) => ({ t: Math.round((k + 1) * 100 / 60) / 100, ms: Math.round(ms * 10) / 10 })).sort((a, b) => b.ms - a.ms).slice(0, 6);
         streamer.enqueue = st.enqueue;
-        return { poses, marks, slow, turns, inView: inView.slice(0, 10), inViewFrames: inView.length, flyS: scene.flyS, worstStep: { moveM: worst('moveM'), aimDeg: worst('aimDeg'), lensDeg: worst('lensDeg') }, frameWorstAtS: Math.round((slowest + 1) * 100 / 60) / 100, slowestFrames: top, biggestSteps: big, frameMedianMs: Math.round(sorted[Math.floor(sorted.length / 2)] * 100) / 100, frameWorstMs: Math.round(sorted[sorted.length - 1] * 100) / 100, frames: frames.length };
+        return { poses, marks, slow, turns, outOfView: inView.slice(0, 10), outOfViewFrames: inView.length, cardSeenAt: st.cardAt === undefined ? null : st.cardAt, craneAt: scene.craneAt, flyS: scene.flyS, worstStep: { moveM: worst('moveM'), aimDeg: worst('aimDeg'), lensDeg: worst('lensDeg') }, frameWorstAtS: Math.round((slowest + 1) * 100 / 60) / 100, slowestFrames: top, biggestSteps: big, frameMedianMs: Math.round(sorted[Math.floor(sorted.length / 2)] * 100) / 100, frameWorstMs: Math.round(sorted[sorted.length - 1] * 100) / 100, frames: frames.length };
     };
     const shots = [], profiles = [];
     for (const t of moments) {
@@ -9174,8 +7452,8 @@ WORLD['world-shot'] = async (page) => {
         game.stepStopScene(1 / 60);
         game.graphics.render(game.scene, game.camera);
         const cam = game.camera.position;
-        // What the held shot draws, against LEG_BUDGET (reported, not a failure: the Gotthard leg's draws 468 000
-        // triangles at Ultra)
+        // What the held shot draws (reported, not a failure). Its budget at Ultra is 530 000 triangles, not LEG_BUDGET:
+        // the held view's own land (StopScene.RAISE viewM) takes the rest (.agent/system/graphics.md, "The held shot")
         const counts = new Function(`return (${countSource})`)()();
         // (the triangles by kind of mesh, its name less any tile key or number, most first)
         const parts = {};
@@ -9192,6 +7470,13 @@ WORLD['world-shot'] = async (page) => {
     const heldFile = join(out, `${tag}-held.png`);
     await page.screenshot({ path: heldFile });
     shots.push({ t: 'held', file: heldFile });
+    // (and with the card, faded in over the held view)
+    await hidden.evaluate(node => node.remove());
+    await new Promise(done => setTimeout(done, 1200));
+    const cardFile = join(out, `${tag}-card.png`);
+    await page.screenshot({ path: cardFile });
+    shots.push({ t: 'card', file: cardFile });
+    await page.addStyleTag({ content: '#finishBanner, .modal-backdrop { visibility: hidden !important; }' });
     // --hazes 4400,7000: the held shot again under each haze depth (metres of LandShade.HAZE.perM's 1 / m), to set a
     // hold's own `haze` against the photos; the shot's own haze is put back after
     for (const m of (option('hazes') || '').split(',').filter(Boolean).map(Number)) {
@@ -9216,6 +7501,7 @@ WORLD['world-shot'] = async (page) => {
                     if (!raise) {
                         scene.raised = null;
                         env.streamer.tileLodM = null;
+                        if (env.streamer.setView) env.streamer.setView(null);
                         env.scenery.setShot(null);
                         game.applyQuality(Quality.LEVELS[lvl], lvl, 'fixed');
                     } else game.raiseShot();
@@ -9235,7 +7521,7 @@ WORLD['world-shot'] = async (page) => {
         }
         await page.evaluate(() => game.quality.release(performance.now()));
     }
-    const result = { ...begun, jump, worstStep: fly.worstStep, flyFrameMedianMs: fly.frameMedianMs, flyFrameWorstMs: fly.frameWorstMs, flyFrameWorstAtS: fly.frameWorstAtS, flySlowest: fly.slowestFrames, flyBiggestSteps: fly.biggestSteps, flySlow: fly.slow, flyS: fly.flyS, flyMarks: fly.marks, flyKinks: fly.turns, profiles, bikeInViewAfterPass: fly.inViewFrames, bikeInViewAt: fly.inView, flyFrames: fly.frames, held, shots, levels, phone };
+    const result = { ...begun, jump, worstStep: fly.worstStep, flyFrameMedianMs: fly.frameMedianMs, flyFrameWorstMs: fly.frameWorstMs, flyFrameWorstAtS: fly.frameWorstAtS, flySlowest: fly.slowestFrames, flyBiggestSteps: fly.biggestSteps, flySlow: fly.slow, flyS: fly.flyS, flyMarks: fly.marks, flyKinks: fly.turns, profiles, bikeOutOfFollow: fly.outOfViewFrames, bikeOutAt: fly.outOfView, cardSeenAt: fly.cardSeenAt, craneAt: fly.craneAt, composed: await page.evaluate(() => game.stopScene ? game.stopScene.composed : null), flyFrames: fly.frames, held, shots, levels, phone };
     writeFileSync(join(out, `${tag}-shot.json`), JSON.stringify(result, null, 1));
     return result;
 };
@@ -9280,7 +7566,7 @@ async function shotFrames(count) {
         }
     }
     const L = Quality.LEVELS[game.quality.level];
-    return { id: L.id, frameMs: round(median(frame)), worstMs: round(Math.max(...frame)), renderMs: round(median(render)), gpuMs: round(median(gpu)), buffer: [renderer.domElement.width, renderer.domElement.height], shadow: renderer.shadowMap.enabled ? game.directionalLight.shadow.mapSize.x : 0, samples: game.graphics.sceneTarget ? game.graphics.sceneTarget.samples : null, tileLodM: game.environment.streamer.tileLodM, trees: game.environment.scenery.treeShare, ...info };
+    return { id: L.id, frameMs: round(median(frame)), worstMs: round(Math.max(...frame)), renderMs: round(median(render)), gpuMs: round(median(gpu)), buffer: [renderer.domElement.width, renderer.domElement.height], shadow: renderer.shadowMap.enabled ? game.directionalLight.shadow.mapSize.x : 0, samples: game.graphics.sceneTarget ? game.graphics.sceneTarget.samples : null, tileLodM: game.environment.streamer.tileLodM, trees: game.environment.scenery.treeShare, tiles: game.environment.streamer.tiles.size, roads: game.environment.streamer.roads.size, viewM: game.environment.streamer.view ? game.environment.streamer.view.reachM : 0, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, ...info };
 }
 
 function shotChecks(results, failures) {
@@ -9294,7 +7580,8 @@ function shotChecks(results, failures) {
         if (!(shot.worstStep[key] <= most)) failures.push(`world-shot: a frame of the fly changes its ${key} by ${shot.worstStep[key].toFixed(3)} from the frame before, over ${most}`);
     }
     if (!(shot.flyFrameWorstMs <= SHOT_FRAME_MS)) failures.push(`world-shot: a frame of the fly took ${shot.flyFrameWorstMs} ms, over ${SHOT_FRAME_MS}: ${JSON.stringify((shot.flySlow || []).slice(0, 3))}`);
-    if (shot.bikeInViewAfterPass) failures.push(`world-shot: the bike is in the picture in ${shot.bikeInViewAfterPass} frames after the camera passed it (at ${JSON.stringify(shot.bikeInViewAt)} s)`);
+    if (shot.bikeOutOfFollow) failures.push(`world-shot: the player's bike is out of the picture in ${shot.bikeOutOfFollow} frames of the follow (at ${JSON.stringify(shot.bikeOutAt)} s)`);
+    if (shot.cardSeenAt !== null && shot.cardSeenAt < shot.flyS) failures.push(`world-shot: the card came at ${shot.cardSeenAt} s, before the camera held at ${shot.flyS} s`);
     if (!shot.held.bars.every(h => h > 0)) failures.push(`world-shot: the bars are ${JSON.stringify(shot.held.bars)} px high`);
     if (!(shot.held.cameraOverGroundM > 0.2)) failures.push(`world-shot: the held camera is ${shot.held.cameraOverGroundM} m over the ground`);
 }
@@ -9322,10 +7609,14 @@ function worldChecks(report) {
     shotChecks(results, failures);
     // No thing of the window's scenery pops in view because the room changed (world-pops)
     const pops = results['world-pops'];
-    if (pops && pops.summary && pops.summary.inViewByCause.room) failures.push(`world-pops: ${pops.summary.inViewByCause.room.n} pops in view from a change of the window's room, want none`);
+    if (pops && pops.summary && pops.summary.inView) failures.push(`world-pops: ${pops.summary.inView} pops in view in the ride (${JSON.stringify(pops.summary.inViewByKind)}), want none`);
+    if (pops && pops.summary && pops.summary.villageNearInView) failures.push(`world-pops: ${pops.summary.villageNearInView} houses first drawn in view within ${HOUSE_NEAR_M} m of the camera in the villages, want none`);
+    if (pops && pops.summary && pops.summary.standComesGoes) failures.push(`world-pops: ${pops.summary.standComesGoes} things came or went in view with the bike stopped (${JSON.stringify(pops.summary.standByKind)}), want none`);
     const steps = results['world-steps'];
     if (steps && steps.hostLoad > STEPS_LOAD_MOST) failures.push(`world-steps: the host's load was ${steps.hostLoad} per CPU, over ${STEPS_LOAD_MOST}: the steps are not measured (run it on a quiet host)`);
     else if (steps) for (const list of Object.values(steps.slowestByKind || {})) for (const t of list) if (t.ms > STEPS_MOST_MS) failures.push(`world-steps: ${t.id} took ${t.ms} ms, over ${STEPS_MOST_MS}: ${JSON.stringify(t.parts)}`);
+    const keys = results['world-debug-keys'];
+    if (keys) failures.push(...keys.failures.map(f => `world-debug-keys: ${f}`));
     camWallChecks(results, failures);
     treeChecks(results, failures);
     roadLookChecks(results, failures);
@@ -9338,8 +7629,14 @@ function worldChecks(report) {
     farSeamChecks(results, failures);
     stopChecks(results, failures);
     const rows = (results['world-window'] || results['world-budget'] || {}).rows || [];
+    // (a row past the finish where the stop scene's held shot is in force is the shot's, not the ride's window: its
+    // raise is reported by world-stop-shots, StopScene.RAISE)
     rows.forEach(r => {
-        Object.entries(LEG_BUDGET).forEach(([key, most]) => { if (!(r[key] <= most)) failures.push(`world at s ${r.s}: ${r[key]} ${key}, over ${most}`); });
+        if (r.shot) {
+            report.notes.push(`world at s ${r.s}${r.level === null || r.level === undefined ? '' : ` level ${r.level}`}: the held shot past the finish, ${r.triangles} triangles and ${r.instances} instances, not the ride's window`);
+            return;
+        }
+        Object.entries(legBudget(r)).forEach(([key, most]) => { if (!(r[key] <= most)) failures.push(`world at s ${r.s}${r.level === null || r.level === undefined ? '' : ` level ${r.level}`}: ${r[key]} ${key}, over ${most}`); });
         // Content grows: the window keeps WORLD_MESH_MARGIN of the mesh cap free everywhere
         if (r.meshes > LEG_BUDGET.meshes * (1 - WORLD_MESH_MARGIN)) failures.push(`world at s ${r.s}: ${r.meshes} meshes leave ${LEG_BUDGET.meshes - r.meshes} of the cap of ${LEG_BUDGET.meshes} free, want ${LEG_BUDGET.meshes * WORLD_MESH_MARGIN} or more`);
         if (r.tiles > WORLD_RESIDENT_TILES) failures.push(`world at s ${r.s}: ${r.tiles} resident tiles, over ${WORLD_RESIDENT_TILES}`);
@@ -9375,8 +7672,11 @@ function worldChecks(report) {
     const credit = results['world-credit'];
     if (credit) {
         const { manifest } = credit;
-        const full = panel => panel && panel.credit === manifest.credit && panel.credit.includes('© swisstopo') && (!manifest.notice || panel.notice === manifest.notice);
+        // (the speed limits of the road signs are OpenStreetMap's: tools/world/limits.mjs writes its credit after the data's own)
+        const osm = 'Speed limits © OpenStreetMap contributors, ODbL';
+        const full = panel => panel && panel.credit === manifest.credit && panel.credit.includes('© swisstopo') && panel.credit.includes(osm) && (!manifest.notice || panel.notice === manifest.notice);
         if (!manifest.credit || !manifest.credit.includes('© swisstopo')) failures.push(`world-credit: the manifest credit is missing or has no swisstopo: ${JSON.stringify(manifest.credit)}`);
+        if (!String(manifest.credit).includes(osm)) failures.push(`world-credit: the manifest credit has no OpenStreetMap line: ${JSON.stringify(manifest.credit)}`);
         if (credit.riding.length) failures.push(`world-credit: a credit is on screen during the ride: ${credit.riding.join(', ')}`);
         if (!credit.pause.panel || !credit.pause.button || !full(credit.fromPause)) failures.push(`world-credit: Credits from the pause panel: ${JSON.stringify({ pause: credit.pause, panel: credit.fromPause })}`);
         if (credit.afterResume) failures.push('world-credit: the pause panel stays after resume');
@@ -9414,12 +7714,12 @@ function worldChecks(report) {
         if (cancelled.open || cancelled.paused || cancelled.proceeded !== 0 || cancelled.ticks !== 30) failures.push(`world-restart: Escape must cancel and give the ride back: ${JSON.stringify(cancelled)}`);
         if (entered.open || entered.paused || entered.proceeded !== 1) failures.push(`world-restart: Enter must answer yes: ${JSON.stringify(entered)}`);
         // In place: a few metres behind where the bike was (300 m past the station, so not on it), at a standstill
-        if (!(before.s - after.s >= backM - 2 && before.s - after.s <= backM + 2) || Math.abs(after.s - stationS) < 100 || after.restarts !== 1 || after.penaltyMs !== 5000 || !(after.elapsedJump >= 5000 && after.elapsedJump < 5100) || after.speed !== 0 || after.passed !== before.passed) failures.push(`world-restart: ${JSON.stringify({ stationS, before, after })}`);
+        if (!(before.s - after.s >= backM - 2 && before.s - after.s <= backM + 2) || Math.abs(after.s - stationS) < 100 || after.restarts !== 1 || !(Math.abs(after.elapsedJump) < 100) || after.speed !== 0 || after.passed !== before.passed) failures.push(`world-restart: ${JSON.stringify({ stationS, before, after })}`);
         if (crash.during.dialogs.length || crash.dialogs.length || crash.during.restarts !== 0 || !crash.during.crashed) failures.push(`world-restart: a crash must open no dialog and play its fall first: ${JSON.stringify(crash)}`);
-        if (!crash.callout || !/Hit the probe\s+\+5 s/.test(crash.callout)) failures.push(`world-restart: the call-out must say the cause and the cost: ${JSON.stringify(crash.callout)}`);
-        if (crash.restarts !== 1 || crash.penaltyMs !== 5000 || crash.crashed || !(crash.seconds <= crash.mostS + 0.1) || !(crash.backM >= 0 && crash.backM <= backM + 25) || Math.abs(crash.lateral) > crash.half) failures.push(`world-restart: the game must restart a crashed rider in place by itself: ${JSON.stringify(crash)}`);
+        if (!crash.callout || !/Hit the probe/.test(crash.callout) || /\+\d+ s/.test(crash.callout)) failures.push(`world-restart: the call-out must say the cause and no cost: ${JSON.stringify(crash.callout)}`);
+        if (crash.restarts !== 1 || !crash.pickup || crash.crashed || !(crash.seconds <= crash.mostS + 0.1) || !(crash.backM >= 0 && crash.backM <= backM + 25) || Math.abs(crash.lateral) > crash.half) failures.push(`world-restart: the game must restart a crashed rider in place by itself: ${JSON.stringify(crash)}`);
         if (next.passed !== station + 1 || next.restarts !== 2 || next.crashed) failures.push(`world-restart: the ride did not go on to the next station: ${JSON.stringify(next)}`);
-        if (excursion.restarts !== 1 || excursion.penaltyMs !== 15000 || excursion.guideCause !== null || excursion.pendingCutMs !== 0) failures.push(`world-restart: an excursion must cost one penalty: ${JSON.stringify(excursion)}`);
+        if (excursion.restarts !== 1 || excursion.guideCause !== null || excursion.pendingCutMs !== 0) failures.push(`world-restart: an excursion must be one restart: ${JSON.stringify(excursion)}`);
     }
     const cut = results['world-cut'];
     if (cut) {
@@ -9428,7 +7728,7 @@ function worldChecks(report) {
         else {
             if (cut.control.restarts || cut.control.crashed) failures.push(`world-cut control: ${JSON.stringify(cut.control)}`);
             if (cut.flicker.restarts) failures.push(`world-cut: a flicker restarted the ride: ${JSON.stringify(cut.flicker)}`);
-            if (cut.cut.restarts !== 1 || cut.cut.penaltyMs !== 5000 || !(cut.cut.ms >= cut.cutConfirmMs - 20 && cut.cut.ms <= cut.cutConfirmMs + 120) || cut.cut.backAtS > cut.cut.lowerS + 100 || cut.cut.lowerS - cut.cut.backAtS > 2100) failures.push(`world-cut: ${JSON.stringify(cut.cut)}, want one restart after about ${cut.cutConfirmMs} ms`);
+            if (cut.cut.restarts !== 1 || !(cut.cut.ms >= cut.cutConfirmMs - 20 && cut.cut.ms <= cut.cutConfirmMs + 120) || cut.cut.backAtS > cut.cut.lowerS + 100 || cut.cut.lowerS - cut.cut.backAtS > 2100) failures.push(`world-cut: ${JSON.stringify(cut.cut)}, want one restart after about ${cut.cutConfirmMs} ms`);
         }
     }
     const hud = results['world-hud'];
@@ -9442,6 +7742,28 @@ function worldChecks(report) {
             if (h.missing.length) failures.push(`world-hud ${view}: not on the screen: ${h.missing.join(', ')}`);
             if (h.overlaps.length) failures.push(`world-hud ${view}: boxes overlap: ${JSON.stringify(h.overlaps)}`);
             if (h.off.length) failures.push(`world-hud ${view}: off the screen: ${h.off.join(', ')}`);
+            // The ghosts' markers and gaps (js/world/ghost.js): the leg record ahead of the rider, the own best behind
+            const [lr, pb] = h.ghostMarks || [];
+            const marked = lr && pb && lr.role === 'lr' && pb.role === 'pb' && lr.shown && pb.shown && lr.onBar && pb.onBar && lr.inTimer && pb.inTimer && lr.x > lr.riderX && pb.x < pb.riderX && !lr.clash.length && !pb.clash.length && !lr.tagged && !pb.tagged;
+            if (!marked) failures.push(`world-hud ${view}: the ghosts' markers are not where they ride: ${JSON.stringify(h.ghostMarks)}`);
+            const st = h.strip;
+            // (in the panel at 1024 and 1440 wide; under it, as wide as the column, on a phone)
+            const placed = st && (view === 'touch' ? st.apart && st.underTimer && st.onScreen && st.box.right - st.box.left >= 300 && !st.stripClash.length : !st.apart && st.inTimer);
+            if (!st || !st.shown || !st.underBar || !placed || st.half !== 200) failures.push(`world-hud ${view}: the ghost strip is not where it belongs: ${JSON.stringify(st)}`);
+            else {
+                const [slr, spb] = st.pins;
+                // (the tag shows tenths, cut down, and the clock runs on between the last frame and the read)
+                const near = (got, want) => Math.abs(got - want) <= 0.3;
+                const pinsOk = st.pins.length === 2 && slr.role === 'lr' && spb.role === 'pb' && slr.x > st.riderX && spb.x < st.riderX && !slr.out && !spb.out
+                    && /^LR\+\d+\.\d$/.test(slr.text) && slr.tone === 'delta-behind' && near(slr.gap, st.want.lr)
+                    && /^PB-\d+\.\d$/.test(spb.text) && spb.tone === 'delta-ahead' && near(spb.gap, st.want.pb)
+                    && st.pins.every(p => p.fontPx >= 22 && (p.readX > st.riderX) === (p.x > st.riderX));
+                if (!pinsOk) failures.push(`world-hud ${view}: the ghost strip's pins or gaps are wrong: ${JSON.stringify(st.pins)}, want gaps ${JSON.stringify(st.want)}`);
+                if (!st.tagsApart || !st.tagsInStrip || st.tagClash.length) failures.push(`world-hud ${view}: the ghost strip's tags clash: apart ${st.tagsApart}, in the strip ${st.tagsInStrip}, over ${st.tagClash.join(', ')}`);
+            }
+            if (h.stripAfter) failures.push(`world-hud ${view}: the ghost strip still shows with no ghost riding`);
+            // (in the strip's order: the ghost the rider is furthest ahead of at the left)
+            if (h.split !== 'PB-0.38 LR+1.42' || h.splitTones.join(' ') !== 'delta-ahead delta-behind') failures.push(`world-hud ${view}: the split's gaps read ${JSON.stringify(h.split)} ${JSON.stringify(h.splitTones)}`);
         }
     }
     const camera = results['world-camera'];
@@ -9760,10 +8082,34 @@ WORLD['hill-look'] = async (page) => {
 // and its cause: `room` when the window's room changed (Game.budgetWindow, Scenery.setWindowRoom; the caps and trees are
 // chosen again at once at the same place, so the change is the room's alone), with what changed the room by kind (land,
 // roads, riders, the player's bike, structures, scenery), else `tiles` when a tile came or went in the last second,
-// else `move`. Fails on a pop in view caused by the room. `--out <dir>` writes frame strips round the first --strips
-// pops and fades in view (the frame before, the frame of the change, then 8, 16 and 32 frames on, cropped round it)
-//   node tools/terrain-check.mjs world-pops --world tremola --gpu [--from s] [--to s] [--speed 18] [--mode far] [--out <dir>] [--strips 24]
+// else `move`. The forest's crown clumps on the land's middle tiles (TerrainMesh.clumps) are read too, as things of
+// their own (`clump`). `--level <id>` holds a quality level for the ride (Quality.LEVELS; the ladder is off in a probe).
+// `--stand <frames>` then stops the bike at --stands places (ride metres; every STAND_EVERY_M of the stretch by
+// default) and holds it there: the far chase settles, then the quality level is stepped down the whole ladder and up
+// again, --stand frames at each level, the window's room measured as the ride measures it. A stopped bike's view holds
+// still (Scenery.holdsStill), so nothing may come into it or go out of it then, by a pop or a fade: only a tree that
+// changes its level, which fades from the one to the other. It reads the frame too: each frame of the stand against the
+// one before (at a quarter of its size, the frames of a level change and the two after apart, as its pixel ratio and
+// shadow change them all), the pixels that changed by more than STAND_PIXEL, whatever drew them.
+// `--villages` rides each village of the stage (VILLAGE_HOUSES buildings or more within VILLAGE_M of the ride) from
+// VILLAGE_LEAD_M before it at each of --speeds (15,30 m/s) and logs the first frame each house is drawn in, with its
+// distance from the camera; a house first drawn in view within HOUSE_NEAR_M fails.
+// Fails on a pop in view of the ride, or a thing that comes or goes in view on a stand. `--out <dir>` writes frame
+// strips round the first --strips pops and fades in view (the frame before, the frame of the change, then 8, 16 and
+// 32 frames on, cropped round it)
+// `--end` rides the stage's last END_LEAD_M over the line and on through the whole shot at its end stop (StopScene,
+// EndShot) to the card, every frame logged by the same rules: what changes in a minute's shot changes by a fade.
+//   node tools/terrain-check.mjs world-pops --world tremola --gpu [--from s] [--to s] [--speed 18] [--mode far] [--level <id>] [--stand 90] [--stands s,s] [--villages] [--speeds 15,30] [--end] [--out <dir>] [--strips 24]
 const POP_STEP = 0.5;
+// --end rides the stage's last END_LEAD_M, over the line, and logs the whole shot at its end stop with the same rules
+const END_LEAD_M = 400;
+const STAND_EVERY_M = 1000;
+const VILLAGE_M = 300;
+const VILLAGE_HOUSES = 15;
+const VILLAGE_LEAD_M = 600;
+const HOUSE_NEAR_M = 250;
+const STAND_PIXEL = 25;
+const STAND_QUIET = 300;
 const POP_OUT = join(process.env.HOME || '.', 'Library/Caches/twisty-world/pop-shots');
 function popRide(placeSource, pilotSource, opts) {
     return (async () => {
@@ -9771,8 +8117,13 @@ function popRide(placeSource, pilotSource, opts) {
         const env = game.environment, sc = env.scenery, v = game.vehicle, cam = game.camera, route = env.route;
         twistyDev.freeze();
         game.setCameraView(opts.mode);
-        const start = opts.from || Math.max(20, (env.startS ?? 0) + 20);
-        const end = Math.min(route.length - 30, opts.to || start + 4000, (env.endS ?? route.length) - 30);
+        if (opts.level) game.quality.fix(opts.level);
+        // (--end: the last END_LEAD_M of the stage, over the line and the whole shot at its end stop, StopScene)
+        const start = opts.from || (opts.end ? Math.max(20, (env.endS ?? route.length) - opts.endLead) : Math.max(20, (env.startS ?? 0) + 20));
+        // (with --villages and no --to, the villages alone)
+        const end = opts.end ? (env.endS ?? route.length) + 50 : opts.villages && !opts.to ? start : Math.min(route.length - 30, opts.to || start + 4000, (env.endS ?? route.length) - 30);
+        // (a stepped ride ends the stop scene it starts; this one plays it, frame by frame as Game.animate does)
+        if (opts.end) twistyDev.keepStop = true;
         await placeAt(start);
         game.worldCamera.reset(v.yawAngle);
         new Function('game', 'cruise', `return (${pilotSource})(game, cruise)`)(game, opts.speed);
@@ -9783,6 +8134,7 @@ function popRide(placeSource, pilotSource, opts) {
             frustum.setFromProjectionMatrix(pv);
         };
         const seen = (x, y, z, r) => { sphere.center.set(x, y, z); sphere.radius = r; return frustum.intersectsSphere(sphere); };
+        const clumpsOf = new WeakMap();
         // What the window draws of each thing: key to { kind, x, y, z, r, levels: { level: drawn share } }
         const shareOf = (a, o) => 1 - Math.min(1, Math.abs(a[o + 3]));
         const snap = () => {
@@ -9801,6 +8153,13 @@ function popRide(placeSource, pilotSource, opts) {
                 }
             }
             for (const mesh of sc.houseGroup.children) {
+                // (the far houses: one mesh, each house a run of its vertices with its share in `fadeCut`)
+                if (mesh.userData.farHouses && mesh.visible) {
+                    const cut = mesh.geometry.attributes.fadeCut.array;
+                    // (keyed as the near level's instance is: its place read back from a 32-bit matrix, Math.fround)
+                    for (const f of mesh.userData.farHouses) put('house', `h${Math.fround(f.x).toFixed(1)},${Math.fround(f.z).toFixed(1)}`, 'far', 1 - Math.min(1, Math.abs(cut[f.first])), f.x, f.y + 4, f.z, 9);
+                    continue;
+                }
                 if (!mesh.isInstancedMesh || !mesh.visible) continue;
                 const a = mesh.instanceMatrix.array;
                 for (let i = 0; i < mesh.count; i++) {
@@ -9815,6 +8174,21 @@ function popRide(placeSource, pilotSource, opts) {
                     const o = i * 16;
                     put('boulder', `b${a[o + 12].toFixed(1)},${a[o + 14].toFixed(1)}`, 'boulder', shareOf(a, o), a[o + 12], a[o + 13], a[o + 14], 2);
                 }
+            }
+            // (the crown clumps a middle tile's land draws: TerrainMesh.clumps, read once for each mesh)
+            for (const [key, held] of env.tileMeshes) {
+                const mesh = held.mesh;
+                if (!mesh || !mesh.parent || !mesh.visible || mesh.userData.lod !== 1) continue;
+                let list = clumpsOf.get(mesh);
+                if (!list) clumpsOf.set(mesh, list = TerrainMesh.clumps(env.data.tile(key), env.data.cover(key), 1));
+                // (each at the share the land's shader draws it at, by its tile's distance from the bike: TerrainMesh.clumpShare;
+                // a build without that fade draws them whole)
+                // (the reach the land's shader reads, Game.stepSceneryView eases it to the streamer's)
+                const lu = TerrainMesh.clumpUniforms && TerrainMesh.clumpUniforms.uLodLimits ? TerrainMesh.clumpUniforms.uLodLimits.value : null;
+                const limits = lu ? [lu.x, lu.y] : env.streamer.tileLodM || WorldStreamer.TILE_LOD_M;
+                const entry = TerrainMesh.drawnClumps ? TerrainMesh.drawnClumps().get(key) : null;
+                const byTime = entry && entry.mesh === mesh ? entry.share : 1;
+                for (const c of list) put('clump', `c${c.x.toFixed(1)},${c.z.toFixed(1)}`, 'clump', TerrainMesh.clumpShare ? byTime * TerrainMesh.clumpShare(c.x, c.z, v.position, limits) : 1, c.x, c.y + c.h / 2, c.z, Math.max(c.r, c.h / 2));
             }
             for (const held of sc.perTile.values()) {
                 for (const mesh of held.group.children) {
@@ -9854,22 +8228,28 @@ function popRide(placeSource, pilotSource, opts) {
             return kinds;
         };
         const events = [], rooms = [], fades = [];
-        let frame = 0, last = snap(), lastRest = restByKind(), cause = null;
+        // (`stand`: the place of the stand under way, or null while riding)
+        let frame = 0, last = snap(), lastRest = restByKind(), cause = null, stand = null;
+        // Whether a change of one level of a thing is a level change (another of its levels is drawn before or after),
+        // not the thing coming or going
+        const other = (e, level) => !!e && Object.entries(e.levels).some(([l, share]) => l !== level && share > 0);
         const tick = (now, why, room) => {
+            const dist = e => Math.round(Math.hypot(e.x - cam.position.x, e.y - cam.position.y, e.z - cam.position.z));
             for (const [key, e] of now) {
                 const was = last.get(key);
                 for (const [level, share] of Object.entries(e.levels)) {
                     const before = was ? was.levels[level] || 0 : 0;
                     const step = share - before;
-                    if (Math.abs(step) > opts.popStep) events.push({ frame, key, kind: e.kind, level, step: Math.round(step * 100) / 100, why, room, x: e.x, y: e.y, z: e.z, r: e.r, d: Math.round(Math.hypot(e.x - cam.position.x, e.y - cam.position.y, e.z - cam.position.z)) });
-                    else if (step && (before === 0 || share === 0 || before === 1 || share === 1) && Math.abs(step) <= opts.popStep) fades.push({ frame, key, kind: e.kind, level, from: before, to: share, x: e.x, y: e.y, z: e.z, r: e.r });
+                    const swap = other(e, level) || other(was, level);
+                    if (Math.abs(step) > opts.popStep) events.push({ frame, key, kind: e.kind, level, step: Math.round(step * 100) / 100, why, room, stand, swap, x: e.x, y: e.y, z: e.z, r: e.r, d: dist(e) });
+                    else if (step && (before === 0 || share === 0 || before === 1 || share === 1) && Math.abs(step) <= opts.popStep) fades.push({ frame, key, kind: e.kind, level, from: before, to: share, stand, swap, x: e.x, y: e.y, z: e.z, r: e.r, d: dist(e) });
                 }
             }
             for (const [key, e] of last) {
                 const is = now.get(key);
                 for (const [level, before] of Object.entries(e.levels)) {
                     if (is && is.levels[level] !== undefined) continue;
-                    if (before > opts.popStep) events.push({ frame, key, kind: e.kind, level, step: -Math.round(before * 100) / 100, why, room, x: e.x, y: e.y, z: e.z, r: e.r, d: Math.round(Math.hypot(e.x - cam.position.x, e.y - cam.position.y, e.z - cam.position.z)) });
+                    if (before > opts.popStep) events.push({ frame, key, kind: e.kind, level, step: -Math.round(before * 100) / 100, why, room, stand, swap: other(e, level) || other(is, level), x: e.x, y: e.y, z: e.z, r: e.r, d: dist(e) });
                 }
             }
             last = now;
@@ -9929,8 +8309,13 @@ function popRide(placeSource, pilotSource, opts) {
         };
         let ticks = 0, crashes = 0, checked = 0;
         const t0 = performance.now();
-        while (v.routeS < end && !game.finished && ticks < 60 * 60 * 30) {
-            twistyDev.step(1, { render: true });
+        const ended = () => !opts.end || !game.stopScene || game.stopScene.t > game.stopScene.cardAt + 1;
+        while (((v.routeS < end && !game.finished) || (game.finished && !ended())) && ticks < 60 * 60 * 30) {
+            if (game.stopScene) {
+                game.paused = false;
+                game.accumulatedTime = 0;
+                game.animate();
+            } else twistyDev.step(1, { render: true });
             ticks++;
             frame++;
             if (v.crashed) crashes++;
@@ -9949,20 +8334,140 @@ function popRide(placeSource, pilotSource, opts) {
             for (const s of strips) while (s.left.length && s.left[0] === frame) { s.left.shift(); s.put(game.graphics.renderer.domElement, s.k++); }
             grab(ring[frame % 2]);
         }
+        // The villages: each run of the stage where VILLAGE_HOUSES buildings or more stand within VILLAGE_M of the ride,
+        // ridden from VILLAGE_LEAD_M before it at each speed; the first frame each house is drawn in, its distance and
+        // whether it is in view (the ones drawn on the put-down's first frame apart)
+        const villages = [];
+        if (opts.villages) {
+            // (the room's changes are not logged here: they are the ride's)
+            const wrapped = sc.setWindowRoom;
+            sc.setWindowRoom = setRoom;
+            const buildings = env.data.buildings || [];
+            const s0 = env.startS ?? 0, s1 = (env.endS ?? route.length) - 30;
+            const spans = [];
+            for (let at = s0; at < s1; at += 50) {
+                const p = route.sample(at, {});
+                const n = buildings.filter(b => Math.abs(b.x - p.x) < opts.villageM && Math.abs(b.z - p.z) < opts.villageM && Math.hypot(b.x - p.x, b.z - p.z) < opts.villageM).length;
+                if (n < opts.villageHouses) continue;
+                const lastSpan = spans[spans.length - 1];
+                if (lastSpan && at - lastSpan.to <= 100) lastSpan.to = at;
+                else spans.push({ from: at, to: at });
+            }
+            for (const span of spans) {
+                for (const speed of opts.speeds) {
+                    const from = Math.max(s0 + 20, span.from - opts.villageLead), to = Math.min(s1, span.to + 100);
+                    await placeAt(from);
+                    game.worldCamera.reset(v.yawAngle);
+                    twistyDev.step(1, { render: true });
+                    view();
+                    const known = new Set([...snap()].filter(([, e]) => e.kind === 'house').map(([k]) => k));
+                    const firsts = [];
+                    new Function('game', 'cruise', `return (${pilotSource})(game, cruise)`)(game, speed);
+                    let n = 0;
+                    while (v.routeS < to && !game.finished && n < 60 * 60 * 10) {
+                        twistyDev.step(1, { render: true });
+                        n++;
+                        if (n % 60 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+                        view();
+                        for (const [key, e] of snap()) {
+                            if (e.kind !== 'house' || known.has(key)) continue;
+                            known.add(key);
+                            firsts.push({ s: Math.round(v.routeS), d: Math.round(Math.hypot(e.x - cam.position.x, e.y - cam.position.y, e.z - cam.position.z)), inView: seen(e.x, e.y, e.z, e.r), x: Math.round(e.x), z: Math.round(e.z), level: Object.keys(e.levels).join('/') });
+                        }
+                    }
+                    const near = firsts.filter(f => f.inView && f.d < opts.houseNearM);
+                    villages.push({ from: Math.round(from), to: Math.round(to), speed, reached: Math.round(v.routeS), crashed: v.crashed, houses: firsts.length, nearInView: near.length, nearest: near.sort((a, b) => a.d - b.d).slice(0, 8) });
+                }
+            }
+            last = snap();
+            sc.setWindowRoom = wrapped;
+        }
         const ms = performance.now() - t0;
+        // The stands: the bike stopped and held, the ladder stepped down and up (opts.stand frames at each level)
+        const stands = [];
+        if (opts.stand > 0) {
+            const input = game.input, saved = { throttle: input.getThrottleInput, brake: input.getBrakeInput };
+            if (twistyDev.ap) twistyDev.ap.on = false;
+            input.getThrottleInput = () => 0;
+            input.getBrakeInput = () => 1;
+            const top = Quality.LEVELS.length - 1;
+            const ladder = [...Array(top + 1).keys()].reverse().concat([...Array(top).keys()].slice(1), [top]);
+            const places = opts.stands && opts.stands.length ? opts.stands : [];
+            if (!places.length) for (let at = start + opts.standEvery / 2; at < end; at += opts.standEvery) places.push(Math.round(at));
+            const W = Math.max(1, Math.round(game.graphics.renderer.domElement.width / 4)), H = Math.max(1, Math.round(game.graphics.renderer.domElement.height / 4));
+            const small = document.createElement('canvas');
+            small.width = W;
+            small.height = H;
+            const sctx = small.getContext('2d', { willReadFrequently: true });
+            const read = () => { sctx.drawImage(game.graphics.renderer.domElement, 0, 0, W, H); return sctx.getImageData(0, 0, W, H).data; };
+            for (const at of places) {
+                await placeAt(at);
+                game.quality.fix(top);
+                game.worldCamera.reset(v.yawAngle);
+                // (settled: the chase camera comes to rest, what the put-down chose has faded in, and the tiles the place
+                // before held are let go after the streamer's grace: a stop in a ride has none to let go. The tiles held
+                // the same for STAND_QUIET frames running, 2 minutes of frames at the most)
+                const landSig = () => `${[...env.streamer.tiles].map(([k, h]) => `${k}:${h.lod}`).join('|')}#${tileSig()}`;
+                let quiet = 0, held = landSig();
+                for (let k = 0; k < 7200 && (k < 150 || quiet < opts.standQuiet); k++) {
+                    twistyDev.step(1, { render: true });
+                    if (k % 60 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+                    const now = landSig();
+                    quiet = now === held && !env.streamer.busy ? quiet + 1 : 0;
+                    held = now;
+                }
+                view();
+                last = snap();
+                stand = Math.round(v.routeS);
+                const firstEvent = events.length, firstFade = fades.length, firstRoom = rooms.length;
+                let before = read(), changedFrames = 0, mostPixels = 0, changedAt = -99;
+                for (const level of ladder) {
+                    game.quality.fix(level);
+                    changedAt = frame;
+                    for (let k = 0; k < opts.stand; k++) {
+                        twistyDev.step(1, { render: true });
+                        frame++;
+                        if (k % 60 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+                        view();
+                        tick(snap(), 'stand', null);
+                        const now = read();
+                        if (frame - changedAt > 2) {
+                            let n = 0;
+                            for (let i = 0; i < now.length; i += 4) if (Math.abs(0.2126 * (now[i] - before[i]) + 0.7152 * (now[i + 1] - before[i + 1]) + 0.0722 * (now[i + 2] - before[i + 2])) > opts.standPixel) n++;
+                            if (n) changedFrames++;
+                            mostPixels = Math.max(mostPixels, n);
+                        }
+                        before = now;
+                    }
+                }
+                for (const e of events.slice(firstEvent)) e.inView = seen(e.x, e.y, e.z, e.r);
+                for (const e of fades.slice(firstFade)) e.inView = seen(e.x, e.y, e.z, e.r);
+                const moved = Math.hypot(v.speed);
+                stands.push({ s: stand, speed: Math.round(moved * 100) / 100, frames: ladder.length * opts.stand, rooms: rooms.length - firstRoom, changedFrames, mostPixels });
+                stand = null;
+            }
+            input.getThrottleInput = saved.throttle;
+            input.getBrakeInput = saved.brake;
+        }
         sc.setWindowRoom = setRoom;
         const player = restByKind().player || 0;
         return {
             start: Math.round(start), end: Math.round(end), reached: Math.round(v.routeS), frames: frame, crashes, seconds: Math.round(ms / 1000),
-            playerTriangles: player, bike: v.bike || null, riderRoom: game.riderRoom ?? null, rooms, fadeCount: fades.length, fadesInView: fades.filter(f => f.inView).length,
-            events: events.map(e => ({ frame: e.frame, kind: e.kind, level: e.level, step: e.step, why: e.why, room: e.room, inView: e.inView, d: e.d, x: Math.round(e.x), z: Math.round(e.z) })),
+            playerTriangles: player, bike: v.bike || null, riderRoom: game.riderRoom ?? null, level: Quality.LEVELS[game.quality.level].id, rooms, stands, villages,
+            fadeCount: fades.filter(f => f.stand === null).length, fadesInView: fades.filter(f => f.stand === null && f.inView).length,
+            // (a thing that came or went in view on a stand, by a fade: a level change is not one)
+            standFades: fades.filter(f => f.stand !== null && f.inView && !f.swap && (f.from === 0 || f.to === 0)).map(f => ({ s: f.stand, frame: f.frame, kind: f.kind, level: f.level, from: f.from, to: f.to, d: f.d, x: Math.round(f.x), z: Math.round(f.z) })),
+            events: events.map(e => ({ frame: e.frame, kind: e.kind, level: e.level, step: e.step, why: e.why, room: e.room, stand: e.stand, swap: e.swap, inView: e.inView, d: e.d, x: Math.round(e.x), z: Math.round(e.z) })),
             strips: strips.map(s => ({ name: s.name, png: s.sheet.toDataURL('image/png') }))
         };
     })();
 }
 WORLD_PROBES.push('world-pops');
 WORLD['world-pops'] = async (page) => {
-    const opts = { mode: option('mode') || 'far', speed: Number(option('speed') || 18), from: Number(option('from') || 0), to: Number(option('to') || 0), strips: Number(option('strips') || (option('out') ? 24 : 0)), popStep: POP_STEP };
+    const opts = { mode: option('mode') || 'far', speed: Number(option('speed') || 18), from: Number(option('from') || 0), to: Number(option('to') || 0), strips: Number(option('strips') || (option('out') ? 24 : 0)), popStep: POP_STEP,
+        level: option('level') || null, stand: Number(option('stand') || 0), stands: option('stands') ? option('stands').split(',').map(Number) : [], standPixel: STAND_PIXEL, standEvery: STAND_EVERY_M, standQuiet: STAND_QUIET,
+        villages: flag('villages'), speeds: (option('speeds') || '15,30').split(',').map(Number), villageM: VILLAGE_M, villageHouses: VILLAGE_HOUSES, villageLead: VILLAGE_LEAD_M, houseNearM: HOUSE_NEAR_M,
+        end: flag('end'), endLead: END_LEAD_M };
     const ride = await page.evaluate(popRide, placeAt.toString(), pilotWorld.toString(), opts);
     const files = [];
     if (ride.strips.length) {
@@ -9981,8 +8486,9 @@ WORLD['world-pops'] = async (page) => {
         for (const e of list) out[key(e)] = (out[key(e)] || 0) + 1;
         return Object.fromEntries(Object.entries(out).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, { n, share: Math.round(n / Math.max(1, list.length) * 1000) / 10 }]));
     };
-    const events = ride.events;
+    const events = ride.events.filter(e => e.stand === null);
     const inView = events.filter(e => e.inView);
+    const standEvents = ride.events.filter(e => e.stand !== null && e.inView);
     // What changed the room for a pop of the room's: the kind whose count moved most the way the room moved
     const roomKind = e => {
         const r = ride.rooms[e.room];
@@ -9997,36 +8503,160 @@ WORLD['world-pops'] = async (page) => {
         roomByKind: share(roomPops, roomKind), roomInViewByKind: share(roomPops.filter(e => e.inView), roomKind),
         roomChanges: ride.rooms.length, roomChangesByKind: share(ride.rooms.map((r, k) => ({ room: k })), roomKind),
         medianInViewM: inView.length ? [...inView].sort((a, b) => a.d - b.d)[Math.floor(inView.length / 2)].d : null,
-        fades: ride.fadeCount, fadesInView: ride.fadesInView
+        fades: ride.fadeCount, fadesInView: ride.fadesInView,
+        // On the stands: pops in view, and things that came or went in view (pops or fades; a level change apart)
+        stands: ride.stands.length, standPops: standEvents.length, standComesGoes: standEvents.filter(e => !e.swap).length + ride.standFades.length,
+        standByKind: share([...standEvents.filter(e => !e.swap), ...ride.standFades], e => e.kind),
+        standPixelFrames: ride.stands.reduce((n, st) => n + st.changedFrames, 0), standMostPixels: Math.max(0, ...ride.stands.map(st => st.mostPixels)),
+        villages: ride.villages.length, villageHouses: ride.villages.reduce((n, r) => n + r.houses, 0), villageNearInView: ride.villages.reduce((n, r) => n + r.nearInView, 0)
     };
-    return { ...ride, events: option('dump') ? events : events.filter(e => e.inView).slice(0, 40), summary, files };
+    const standList = [...standEvents, ...ride.standFades].slice(0, 40);
+    delete ride.standFades;
+    return { ...ride, events: option('dump') ? ride.events : inView.slice(0, 40), standList, summary, files };
 };
 
 // world-look: a script of the caller's in a world page (--script <file>: the body of an async function given `game`,
 // `THREE` and `placeAt`), for looking into a question of the drawn world. What it returns is reported; its
 // `pictures` (name to a PNG data URL) are written into --out <dir>.
-//   node tools/terrain-check.mjs world-look --world gotthard-north --gpu --script <file> [--out <dir>]
+//   node tools/terrain-check.mjs world-look --world gotthard-north --gpu [--phone [--throttle N]] [--flat-riders] --script <file> [--out <dir>]
 WORLD_PROBES.push('world-look');
 WORLD['world-look'] = async (page) => {
     const script = option('script');
     if (!script) return { error: 'name a script with --script <file>' };
+    // --phone runs the script in world-quality's phone page: its view, and the CPU slowed QUALITY_THROTTLE times
+    let slowed = null;
+    if (flag('phone')) {
+        await page.setViewport(QUALITY_PHONE);
+        await page.waitForFunction('window.game && window.game.environment && window.game.environment.isWorld && window.game.vehicle && window.game.worldRun', { timeout: 120000 });
+        slowed = await page.target().createCDPSession();
+        await slowed.send('Emulation.setCPUThrottlingRate', { rate: Number(option('throttle') || QUALITY_THROTTLE) });
+    }
+    // --flat-riders: the group drawn on its plans, as before its riders were real bikes (Traffic.realRiders)
+    if (flag('flat-riders')) await page.evaluate(() => { window.flatRiders = true; if (typeof Traffic !== 'undefined') Traffic.realRiders = false; });
     const said = await page.evaluate(async (source, placeSource) => {
         const placeAt = new Function('game', `return (${placeSource})`)(window.game);
         const run = new Function('game', 'THREE', 'placeAt', `return (async () => { ${source} })();`);
         return run(window.game, THREE, placeAt);
     }, readFileSync(script, 'utf8'), placeAt.toString());
+    if (slowed) await slowed.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     const files = [];
     if (said && typeof said === 'object' && said.pictures) {
         const out = option('out') || '.';
         mkdirSync(out, { recursive: true });
         for (const [name, png] of Object.entries(said.pictures)) {
-            const file = join(out, `${name}.png`);
+            // (named by the data URL's type: a script with many pictures may send them as WebP)
+            const type = /^data:image\/(\w+)/.exec(png);
+            const file = join(out, `${name}.${type && type[1] !== 'png' ? type[1] : 'png'}`);
             writeFileSync(file, Buffer.from(png.split(',')[1], 'base64'));
             files.push(file);
         }
         delete said.pictures;
     }
     return { said, files };
+};
+
+// world-debug-keys: the key list of debug mode (js/debugkeys.js, .agent/system/ui.md), on a page with `--query debug`.
+// The bike stands 600 m into the ride with a call-out up and the key hints shown: the list, expanded and collapsed to
+// its tab, must be on the screen and clear of every box of the HUD (the timer's column, the mini map and the guide
+// under it, the gauge's corner, the hints, the call-outs, the debug tags), at 800x600 and 1024x640. / collapses it
+// (stored), a real click on the tab expands it with the focus and the ride left alone; then L opens the free fly (its
+// own list), / collapses it under the free-fly bar, a click on the tab expands it with the free fly still open, its bar
+// still focused and no pointer lock; / again, and Escape goes back to the ride with the list still collapsed. Pictures
+// of each into --out (by default ~/Library/Caches/twisty-world/debug-keys).
+//   node tools/terrain-check.mjs world-debug-keys --world tremola --gpu --query debug [--out <dir>]
+WORLD_PROBES.push('world-debug-keys');
+WORLD['world-debug-keys'] = async (page) => {
+    const out = option('out') || join(process.env.HOME || '.', 'Library/Caches/twisty-world/debug-keys');
+    mkdirSync(out, { recursive: true });
+    if (!(await page.evaluate(() => !!(window.game && game.debugKeys)))) return { failures: ['no key list on the page: run it with --query debug'] };
+    await page.evaluate(async (placeSource) => {
+        const placeAt = new Function('game', `return (${placeSource})`)(game);
+        await placeAt((game.environment.startS || 0) + 600);
+        game.hud.callout('Rider mode: Sport', 'info', 60000);
+        document.getElementById('hudHint').classList.remove('hidden');
+    }, placeAt.toString());
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const read = () => page.evaluate(() => {
+        const shown = el => {
+            if (!el || !el.isConnected) return false;
+            const r = el.getBoundingClientRect();
+            if (r.width < 1 || r.height < 1) return false;
+            for (let at = el; at && at.nodeType === 1; at = at.parentElement) {
+                const style = getComputedStyle(at);
+                if (style.display === 'none' || style.visibility !== 'visible' || parseFloat(style.opacity) < 0.05) return false;
+            }
+            return true;
+        };
+        const panel = document.getElementById('debugKeys');
+        const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+        const parts = { timer: '.hud-timer', map: '#world-guide canvas', guide: '#hudGuide', bike: '#hudBike', hint: '#hudHint', fps: '#fps', tuned: '#hudTuned', quality: '#hudQuality', tune: '#tuningOpen', split: '#splitPopup' };
+        const others = {};
+        Object.entries(parts).forEach(([name, selector]) => { const el = document.querySelector(selector); if (shown(el)) others[name] = box(el); });
+        document.querySelectorAll('.callout').forEach((el, i) => { if (shown(el)) others[`callout${i + 1}`] = box(el); });
+        const mine = shown(panel) ? box(panel) : null;
+        const head = panel && panel.querySelector('.debug-keys-head');
+        const headBox = head && shown(head) ? head.getBoundingClientRect() : null;
+        const overlaps = mine ? Object.entries(others).filter(([, b]) => mine.left < b.right - 0.5 && b.left < mine.right - 0.5 && mine.top < b.bottom - 0.5 && b.top < mine.bottom - 0.5).map(([name]) => name) : [];
+        let stored = null;
+        try { stored = localStorage.getItem(DebugKeys.STORE); } catch { /* no storage */ }
+        return {
+            shown: !!mine, box: mine, overlaps, others: Object.keys(others), off: !!mine && (mine.left < 0 || mine.top < 0 || mine.right > innerWidth || mine.bottom > innerHeight),
+            head: panel ? (panel.querySelector('.debug-keys-head') || {}).textContent || '' : '', rows: panel ? panel.querySelectorAll('dd').length : 0,
+            context: DebugKeys.contextOf(game), stored, focus: document.activeElement ? document.activeElement.id || document.activeElement.tagName : null,
+            collapsed: !!panel && panel.classList.contains('collapsed'), at: headBox ? { x: headBox.left + headBox.width / 2, y: headBox.top + headBox.height / 2 } : null,
+            paused: !!game.paused, flying: !!game.freeFly, locked: !!document.pointerLockElement
+        };
+    });
+    const steps = {};
+    const take = async (name) => {
+        await wait(600);
+        steps[name] = await read();
+        await page.screenshot({ path: join(out, `debug-keys-${name}.png`) });
+    };
+    const click = async (from) => {
+        const at = steps[from].at;
+        if (at) await page.mouse.click(at.x, at.y);
+    };
+    const viewport = page.viewport();
+    const small = async (name) => {
+        await page.setViewport({ width: 1024, height: 640 });
+        await take(name);
+        await page.setViewport(viewport);
+    };
+    await take('ride');
+    await small('ride-small');
+    await page.keyboard.press('Slash');
+    await take('ride-collapsed');
+    await small('ride-collapsed-small');
+    await click('ride-collapsed');
+    await take('ride-clicked');
+    await page.keyboard.press('KeyL');
+    await take('fly');
+    await page.keyboard.press('Slash');
+    await take('fly-collapsed');
+    await click('fly-collapsed');
+    await take('fly-clicked');
+    await page.keyboard.press('Slash');
+    await page.keyboard.press('Escape');
+    await take('ride-kept');
+    await page.keyboard.press('Slash');
+    await take('ride-expanded');
+    const failures = [];
+    const want = (name, ok, what) => { if (!ok) failures.push(`${name}: ${what}: ${JSON.stringify(steps[name])}`); };
+    const clear = name => steps[name].shown && !steps[name].overlaps.length && !steps[name].off;
+    const one = name => steps[name].box && steps[name].box.bottom - steps[name].box.top < 30 && /^Keys · \/$/.test(steps[name].head);
+    want('ride', steps.ride.shown && !steps.ride.collapsed && steps.ride.context === 'ride' && /Ride/.test(steps.ride.head) && steps.ride.rows > 10, 'the ride\'s list is not shown expanded');
+    want('ride', clear('ride') && steps.ride.others.includes('timer') && steps.ride.others.includes('bike'), 'the list covers the HUD or leaves the screen');
+    want('ride-small', clear('ride-small'), 'at 1024x640 the list covers the HUD or leaves the screen');
+    want('ride-collapsed', clear('ride-collapsed') && steps['ride-collapsed'].collapsed && one('ride-collapsed') && steps['ride-collapsed'].stored === '0', '/ did not collapse it to a one-line tab');
+    want('ride-collapsed-small', clear('ride-collapsed-small') && one('ride-collapsed-small'), 'at 1024x640 the tab covers the HUD or leaves the screen');
+    want('ride-clicked', !steps['ride-clicked'].collapsed && steps['ride-clicked'].stored === '1' && steps['ride-clicked'].focus === steps['ride-collapsed'].focus && !steps['ride-clicked'].paused, 'a click on the tab did not expand it, or it took the focus or paused the ride');
+    want('fly', steps.fly.shown && !steps.fly.collapsed && steps.fly.context === 'fly' && /Free fly/.test(steps.fly.head), 'the free fly\'s list is not shown expanded');
+    want('fly-collapsed', clear('fly-collapsed') && steps['fly-collapsed'].collapsed && one('fly-collapsed') && steps['fly-collapsed'].stored === '0', '/ did not collapse it under the free-fly bar');
+    want('fly-clicked', !steps['fly-clicked'].collapsed && steps['fly-clicked'].flying && steps['fly-clicked'].focus === 'free-fly' && !steps['fly-clicked'].locked, 'a click on the tab in the free fly did not expand it, or it reached the free fly (focus, pointer lock, closed)');
+    want('ride-kept', steps['ride-kept'].shown && steps['ride-kept'].collapsed && steps['ride-kept'].context === 'ride', 'collapsed is not kept back in the ride (or Escape did not end the free fly)');
+    want('ride-expanded', clear('ride-expanded') && !steps['ride-expanded'].collapsed && steps['ride-expanded'].stored === '1', '/ did not expand it again');
+    return { failures, steps, out };
 };
 
 // world-seams: no edge of the drawn land shows as a dark line. A tile's skirt (TerrainMesh.build) is lit as the land
@@ -10355,10 +8985,11 @@ function seamChecks(results, failures) {
 //          over a black sky. Down each column of pixels, the sky under land (the nearest thing drawn over it is land)
 //          is the sky seen through the land: a land surface is a height field and an upright camera sees it under
 //          the sky in every column. Pixels so found, joined (4 ways) into a patch of FAR_SEAM_HOLE_PX or more (in a
-//          900 px high frame), are a crack and one fails. The owner's white wedge on a far ridge (airolo-lookout,
+//          900 px high frame) two columns wide or more, are a crack and one fails. A tile's forest clumps are trees,
+//          not land (a canopy on a skyline has the sky under it). The owner's white wedge on a far ridge (airolo-lookout,
 //          km 7.6) was one: far.bin's rim standing in the air over the 250 m level
 //   tone   every FAR_SEAM_TONE_EVERY_M along the box of each far grid with a level round it (where it is in view),
-//          the land's tone a quarter of the outer level's cell in from the edge and as far out, (out less in)
+//          the land's tone an eighth of the outer level's cell in from the edge and as far out, (out less in)
 //          averaged over 5 points along the edge, is more than SEAM_TONE_STEP on the mean of SEAM_TONE_LINE_PX
 //          points or more of a view: a straight line of a new tone across the hillsides, and one such view fails
 // --out <dir> saves the frame and the pass of kinds of each view that fails (and of --at s,s views).
@@ -10400,10 +9031,20 @@ async function farSeamView(placeSource, s, mode, turnDeg, place, keep, rule) {
     // The pass of kinds: a tile 1, the far grid 2, far level k 3 + k, anything else 9, the sky 0; the distance in blue
     const grids = [env.horizon, ...(env.farLand || [])].filter(Boolean);
     const kindOf = o => (o === env.horizon ? 2 : (env.farLand || []).includes(o) ? 3 + env.farLand.indexOf(o) : null);
+    // (a tile's forest clumps are trees, not land: the vertices past its ground and skirts when it has no cuts, as
+    // world-seams reads them. A canopy on a skyline 1 km off has the sky under it, as a tree does)
+    const clumpOf = mesh => {
+        const g = mesh.geometry;
+        if (g.attributes.farSeamClump) return;
+        const count = g.attributes.position.count, out = new Float32Array(count);
+        const side = (WorldData.TILE_N - 1) / (1 << (mesh.userData.lod || 0)) + 1, ground = side * side + side * 4;
+        if (!mesh.userData.cuts) for (let k = ground; k < count; k++) out[k] = 1;
+        g.setAttribute('farSeamClump', new THREE.BufferAttribute(out, 1));
+    };
     const tileMat = new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
-        vertexShader: 'varying float vD; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = length(mv.xyz); gl_Position = projectionMatrix * mv; }',
-        fragmentShader: `varying float vD; void main(){ gl_FragColor = vec4(1.0 / 255.0, 0.0, ${DIST_CODE}, 1.0); }`
+        vertexShader: 'attribute float farSeamClump; varying float vClump; varying float vD; void main(){ vClump = farSeamClump; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = length(mv.xyz); gl_Position = projectionMatrix * mv; }',
+        fragmentShader: `varying float vClump; varying float vD; void main(){ gl_FragColor = vec4((vClump > 0.5 ? 9.0 : 1.0) / 255.0, 0.0, ${DIST_CODE}, 1.0); }`
     });
     // (dropped with the Earth's curvature as drawn, LandShade.patch `curvature`)
     const farMats = new Map();
@@ -10417,6 +9058,27 @@ async function farSeamView(placeSource, s, mode, turnDeg, place, keep, rule) {
     const offsets = new Map();
     const saved = new Map(), hidden = [];
     const bike = v.group;
+    // The sky as the frame draws it: every object with its own material over a magenta clear, the sky's own things
+    // (the dome, clouds, rain) left out. A pixel the clear shows is the sky. (A house's own shader is what draws it:
+    // drawn with one flat material, the village's houses at Andermatt were not drawn at all and read as sky)
+    const skyThings = [];
+    game.scene.children.forEach(c => { if (c.visible && !c.isLight && !c.isGroup && c !== bike) { skyThings.push(c); c.visible = false; } });
+    const skyQuiet = [];
+    game.scene.traverse(o => { if ((o.isPoints || o.isLine || o.isSprite) && o.visible) { skyQuiet.push(o); o.visible = false; } });
+    const clearBefore = game.scene.background, fogBefore = game.scene.fog;
+    game.scene.background = new THREE.Color(1, 0, 1);
+    game.scene.fog = null;
+    const skyTarget = new THREE.WebGLRenderTarget(W, H);
+    renderer.setRenderTarget(skyTarget);
+    renderer.render(game.scene, cam);
+    const skyPx = new Uint8Array(W * H * 4);
+    renderer.readRenderTargetPixels(skyTarget, 0, 0, W, H, skyPx);
+    renderer.setRenderTarget(null);
+    skyTarget.dispose();
+    game.scene.background = clearBefore;
+    game.scene.fog = fogBefore;
+    skyThings.forEach(c => { c.visible = true; });
+    skyQuiet.forEach(o => { o.visible = true; });
     game.scene.children.forEach(c => { if (c !== env.group && c !== bike && c.visible && !c.isLight) { hidden.push(c); c.visible = false; } });
     const toneMapping = renderer.toneMapping, encoding = renderer.outputEncoding;
     renderer.toneMapping = THREE.NoToneMapping;
@@ -10430,7 +9092,7 @@ async function farSeamView(placeSource, s, mode, turnDeg, place, keep, rule) {
         saved.set(o, o.material);
         const k = kindOf(o);
         if (k) o.material = farMat(k);
-        else if (inside(o, env.tileGroup) && o.userData.world === 'terrain') o.material = tileMat;
+        else if (inside(o, env.tileGroup) && o.userData.world === 'terrain') { clumpOf(o); o.material = tileMat; }
         else {
             const own = Array.isArray(o.material) ? o.material[0] : o.material;
             if (own && own.polygonOffset) {
@@ -10464,14 +9126,15 @@ async function farSeamView(placeSource, s, mode, turnDeg, place, keep, rule) {
     // (the pass's rows run bottom up, the frame's top down)
     const kind = (x, y) => ids[((H - 1 - y) * W + x) * 4];
     const distAt = (x, y) => ids[((H - 1 - y) * W + x) * 4 + 2];
-    const land = k => k >= 1 && k <= 8;
+    // (land is a tile, the far grid or a level, kinds 1 to 4; anything else drawn is not land)
+    const land = k => k >= 1 && k <= 4;
+    const sky = (x, y) => { const at = ((H - 1 - y) * W + x) * 4; return skyPx[at] === 255 && skyPx[at + 1] === 0 && skyPx[at + 2] === 255; };
     // Holes: down each column, the sky whose nearest drawn pixel above is land
     const hole = new Uint8Array(W * H);
     for (let x = 0; x < W; x++) {
         let over = 0;
         for (let y = 0; y < H; y++) {
-            const k = kind(x, y);
-            if (k) { over = k; continue; }
+            if (!sky(x, y)) { over = kind(x, y) || 9; continue; }
             if (land(over)) hole[y * W + x] = 1;
         }
     }
@@ -10493,7 +9156,10 @@ async function farSeamView(placeSource, s, mode, turnDeg, place, keep, rule) {
             if (y + 1 < H && !hole[p + W]) { const k = kind(x, y + 1); below[k] = (below[k] || 0) + 1; }
             for (const q of [x > 0 ? p - 1 : -1, x + 1 < W ? p + 1 : -1, y > 0 ? p - W : -1, y + 1 < H ? p + W : -1]) if (q >= 0 && hole[q] === 1) { hole[q] = 2; stack.push(q); }
         }
-        if (px >= minPx) patches.push({ px, box: [x0, y0, x1, y1], above, below, farM: farN ? Math.round(Math.pow(2, far / farN / 16)) : null });
+        // (one column wide is the edge of a steep spike on the skyline: a column of the frame leans from the upright
+        // by up to a few degrees at its sides when the camera looks down, and a face steeper than that lean has sky
+        // under its edge in that column. A crack in the land is two columns wide or more)
+        if (px >= minPx && x1 > x0) patches.push({ px, box: [x0, y0, x1, y1], above, below, farM: farN ? Math.round(Math.pow(2, far / farN / 16)) : null });
     }
     patches.sort((a, b) => b.px - a.px);
     const holePx = patches.reduce((n, p) => n + p.px, 0);
@@ -10523,7 +9189,9 @@ async function farSeamView(placeSource, s, mode, turnDeg, place, keep, rule) {
         const q = project(x, y, z);
         if (!q || q[0] < 2 || q[1] < 2 || q[0] >= W - 2 || q[1] >= H - 2) return null;
         const u = Math.round(q[0]), w = Math.round(q[1]);
-        if (Math.abs(distAt(u, w) - Math.round(Math.log2(Math.max(1, q[2])) * 16)) > 2) return null;
+        // (the pass's distance within one step, about 4%, of the point's own: a point hidden behind a ridge a few hundred
+        // metres nearer is another hillside's tone, lit another way, and is no step at the edge)
+        if (Math.abs(distAt(u, w) - Math.round(Math.log2(Math.max(1, q[2])) * 16)) > 1) return null;
         let sum = 0;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (kind(u + dx, w + dy) !== want) return null; sum += lum(u + dx, w + dy); }
         return sum / 9;
@@ -10532,7 +9200,9 @@ async function farSeamView(placeSource, s, mode, turnDeg, place, keep, rule) {
     for (let k = 0; k + 1 < lattices.length; k++) {
         const g = lattices[k], outer = lattices[k + 1];
         const x0 = g.x0, z0 = g.z0, x1 = g.x0 + (g.nx - 1) * g.cell, z1 = g.z0 + (g.nz - 1) * g.cell;
-        const side = outer.cell / 4;
+        // (an eighth of the outer level's cell either side: the step is at the line, and two points a quarter of an
+        // 800 m cell apart either side read two hillsides lit two ways, 15 km off)
+        const side = outer.cell / 8;
         let sum = 0, runs = 0;
         for (const [ax, az, bx, bz, ix, iz] of [[x0, z0, x1, z0, 0, 1], [x0, z1, x1, z1, 0, -1], [x0, z0, x0, z1, 1, 0], [x1, z0, x1, z1, -1, 0]]) {
             const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / rule.toneEveryM);
@@ -10900,86 +9570,3 @@ async function openHill(browser, port) {
 }
 
 main();
-
-// A converted leg's asset load: nothing failed, nothing floats or is buried
-function checkAssets(id, assets, failures) {
-    ['rocks', 'portals', 'village', 'bridge', 'trees'].forEach(key => { if (assets[key] && assets[key].error) failures.push(`${id}: ${key} failed to load: ${assets[key].error}`); });
-    if (assets.trees && assets.trees.errors && assets.trees.errors.length) failures.push(`${id}: trees ${assets.trees.errors.join('; ')}`);
-    if (assets.floating) failures.push(`${id}: ${assets.floating} modelled objects float`);
-    if (assets.buried) failures.push(`${id}: ${assets.buried} modelled objects are buried`);
-}
-
-// The expectations of the long-leg probes (plan, World section 7)
-function longLegChecks(report) {
-    const { results, failures } = report;
-    const fail = text => failures.push(text);
-    if (results.course) {
-        Object.entries(results.course).forEach(([id, r]) => {
-            const parts = r.parts;
-            parts.forEach((part, n) => {
-                const mark = part.landmark;
-                if (!mark) return fail(`${id}: part ${part.id} has no landmark-${part.id}`);
-                if (!(mark.triangles > 0) || !mark.visible || !mark.inside || !(mark.metres <= 600)) fail(`${id}: landmark of ${part.id} ${JSON.stringify(mark)}`);
-                if (n === 0) return;
-                const before = parts[n - 1];
-                const ratio = (a, b) => (Math.min(a, b) === 0 ? Math.max(a, b) >= 1 : Math.max(a, b) / Math.min(a, b) >= 2);
-                const tests = {
-                    G: () => before.G.some((v, c) => Math.abs(v - part.G[c]) >= 20),
-                    T: () => ratio(before.T, part.T),
-                    S: () => before.S.some((v, c) => v !== part.S[c]),
-                    F: () => before.F !== part.F,
-                    B: () => Math.min(before.B, part.B) === 0 && Math.max(before.B, part.B) >= 6,
-                    H: () => Math.sign(before.H) !== Math.sign(part.H) && Math.abs(before.H) >= 30 && Math.abs(part.H) >= 30
-                };
-                const missed = part.differs.filter(code => !tests[code]());
-                if (missed.length) fail(`${id}: ${before.id} to ${part.id} does not differ by ${missed.join(', ')}`);
-                if (flag('gpu') && part.look && before.look && JSON.stringify(part.look) !== JSON.stringify(before.look) && before.frameRGB) {
-                    const change = Math.max(...before.frameRGB.map((v, c) => Math.abs(v - part.frameRGB[c])));
-                    if (change < 12) fail(`${id}: ${before.id} to ${part.id} frame colour changes by ${change}, under 12`);
-                }
-            });
-        });
-    }
-    if (results.window) {
-        Object.entries(results.window).forEach(([id, r]) => {
-            r.windows.forEach(w => {
-                Object.entries(LEG_BUDGET).forEach(([key, most]) => { if (!(w[key] <= most)) fail(`${id}: window ${w.section} ${w[key]} ${key}, over ${most}`); });
-                if (!(w.solidBoulders <= SOLID_BOULDER_BUDGET)) fail(`${id}: window ${w.section} ${w.solidBoulders} solid boulders`);
-                if (!(w.retainedMB <= 12)) fail(`${id}: window ${w.section} retains ${w.retainedMB} MB`);
-                if (w.conesOutsideRetained) fail(`${id}: window ${w.section} has ${w.conesOutsideRetained} cones outside retained sections`);
-            });
-        });
-    }
-    if (results.stream) {
-        Object.entries(results.stream).forEach(([id, r]) => {
-            const want = { finished: true, crashes: 0, airborneFrames: 0, syncBuildsAfterStart: 0, framesOnUnbuiltGround: 0, maxVisibleSections: 4, sectionsBuilt: r.sections, sectionsDisposed: r.sections - 2 };
-            if (flag('traffic') || flag('cones') || flag('rockfalls')) Object.assign(want, { vehiclesDrawnOutsideVisible: 0, conesOutsideRetained: 0, rocksOutsideVisible: 0, vehiclesPastTail: 0 });
-            Object.entries(want).forEach(([key, value]) => { if (r[key] !== value) fail(`${id}: stream ${key}: ${r[key]}, expected ${value}`); });
-            if (!(r.maxStepMs <= 16)) fail(`${id}: stream maxStepMs ${r.maxStepMs}, over 16`);
-            // The fixture is 3 km of mostly straight road: its cone rate is not a leg's
-            if (flag('cones') && !flag('fixture') && !(r.conesPerKm >= 3 && r.conesPerKm <= 8)) fail(`${id}: stream conesPerKm ${r.conesPerKm}`);
-            if (flag('gpu')) {
-                if (!/ANGLE Metal Renderer: Apple M5/.test(report.renderer)) fail(`${id}: renderer ${report.renderer}`);
-                if (r.framesOver16ms) fail(`${id}: stream framesOver16ms ${r.framesOver16ms}`);
-                if (!(r.meanFrameMs <= 8)) fail(`${id}: stream meanFrameMs ${r.meanFrameMs}`);
-                Object.entries(r.firstVisibleFrameMs).forEach(([k, ms]) => { if (!(ms <= 16.7)) fail(`${id}: section ${k} first drawn in ${ms} ms`); });
-            }
-        });
-    }
-    if (results.preview) {
-        Object.entries(results.preview).forEach(([id, r]) => {
-            if (!r.converted) return;
-            if (r.sectionsBuilt.length !== 2) fail(`${id}: preview built sections ${JSON.stringify(r.sectionsBuilt)}, expected 2`);
-            Object.entries(LEG_BUDGET).forEach(([key, most]) => { if (!(r[key] <= most)) fail(`${id}: preview ${r[key]} ${key}`); });
-            if (!(r.triangles <= 191322)) fail(`${id}: preview ${r.triangles} triangles, over today's whole leg 1 (191322)`);
-        });
-    }
-    if (results.finish) {
-        Object.entries(results.finish).forEach(([id, r]) => {
-            if (!r.finished || !r.bestTimeStored) fail(`${id}: finish ${JSON.stringify(r)}`);
-            // The board time of a table board is the finish-line time (protocol 2)
-            if (r.bestTimeMs !== r.finishTimeMs) fail(`${id}: stored best ${r.bestTimeMs} is not the finish time ${r.finishTimeMs}`);
-            if (r.splitsStored !== r.gates) fail(`${id}: ${r.splitsStored} splits stored for ${r.gates} gates`);
-        });
-    }
-}

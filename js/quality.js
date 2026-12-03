@@ -14,19 +14,26 @@
 //   treeNear     the most trees of a world window drawn at the near level, the nearest (js/world/scenery.js Scenery.rankTrees)
 //   effectMs     under the Auto preset, the most GPU time one effect of js/effects.js may cost (Effects.resolve): an
 //                effect dearer than it is held at a cheaper level or off
+//   window       the most triangles a world's window draws (js/world/scenery.js Scenery.capsOf scales the scenery's caps
+//                from it; Game.budgetWindow keeps the room under it), measured for the level's frame time
+//   farAtlas     the side in texels the far houses' atlas is drawn at (js/world/scenery.js Scenery.setFarAtlasSize):
+//                half for the levels a phone starts at
+//   instances    the most instances of instanced meshes a world's window draws, as a world probe holds it (its
+//                LEG_BUDGET): the window's share of 1 400 at 436 000, to the next 100 over, measured for the level's
+//                frame time as the window is (.agent/system/graphics.md, "The window of each level")
 const Quality = {
     // Lowest first: a step down is one index lower. Full is the game as it was drawn before the ladder, to the last
     // setting; the levels over it add only the dearer effects. The order is by the frame time saved for the look lost,
     // as measured (world-quality --measure): the dearest effects first, then the pixel ratio, then the shadows and the
     // samples, then the trees and the bloom
     LEVELS: [
-        { id: 'lowest', label: 'Lowest', pixelRatio: 0.75, shadowMap: 0, msaa: 0, bloom: false, treeShare: 0.4, treeNear: 0, effectMs: 0.2 },
-        { id: 'low', label: 'Low', pixelRatio: 1, shadowMap: 0, msaa: 0, bloom: true, treeShare: 0.6, treeNear: 0, effectMs: 0.2 },
-        { id: 'medium', label: 'Medium', pixelRatio: 1.25, shadowMap: 1024, msaa: 0, bloom: true, treeShare: 0.8, treeNear: 16, effectMs: 0.2 },
-        { id: 'high', label: 'High', pixelRatio: 1.5, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 32, effectMs: 0.2 },
-        { id: 'full', label: 'Full', pixelRatio: 2, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 48, effectMs: 0.4 },
-        { id: 'rich', label: 'Rich', pixelRatio: 2, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 48, effectMs: 0.7 },
-        { id: 'ultra', label: 'Ultra', pixelRatio: 2, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 48, effectMs: 99 }
+        { id: 'lowest', label: 'Lowest', pixelRatio: 0.75, shadowMap: 0, msaa: 0, bloom: false, treeShare: 0.4, treeNear: 0, effectMs: 0.2, window: 436000, farAtlas: 512, instances: 1400 },
+        { id: 'low', label: 'Low', pixelRatio: 1, shadowMap: 0, msaa: 0, bloom: true, treeShare: 0.6, treeNear: 0, effectMs: 0.2, window: 436000, farAtlas: 512, instances: 1400 },
+        { id: 'medium', label: 'Medium', pixelRatio: 1.25, shadowMap: 1024, msaa: 0, bloom: true, treeShare: 0.8, treeNear: 16, effectMs: 0.2, window: 436000, farAtlas: 512, instances: 1400 },
+        { id: 'high', label: 'High', pixelRatio: 1.5, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 32, effectMs: 0.2, window: 436000, farAtlas: 1024, instances: 1400 },
+        { id: 'full', label: 'Full', pixelRatio: 2, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 48, effectMs: 0.4, window: 560000, farAtlas: 1024, instances: 1800 },
+        { id: 'rich', label: 'Rich', pixelRatio: 2, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 48, effectMs: 0.7, window: 560000, farAtlas: 1024, instances: 1800 },
+        { id: 'ultra', label: 'Ultra', pixelRatio: 2, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 48, effectMs: 99, window: 560000, farAtlas: 1024, instances: 1800 }
     ],
 
     // What each setting may be. `values`: the only ones allowed; `min`/`max`: a number in the range; `type`: a boolean.
@@ -38,7 +45,21 @@ const Quality = {
         bloom: { type: 'boolean', better: 'more' },
         treeShare: { min: 0.1, max: 1, better: 'more' },
         treeNear: { min: 0, max: 48, better: 'more' },
-        effectMs: { min: 0, max: 99, better: 'more' }
+        effectMs: { min: 0, max: 99, better: 'more' },
+        window: { min: 300000, max: 800000, better: 'more' },
+        instances: { min: 1000, max: 2400, better: 'more' },
+        farAtlas: { values: [512, 1024], better: 'more' }
+    },
+
+    // A level's window is WINDOW_SHARE of the budget a world probe holds it to (tools/terrain-check.mjs world-budget):
+    // the scenery's held things may stand over the room by Scenery.HOLD_OVER, and the room is measured once a second
+    WINDOW_SHARE: 0.97,
+
+    // The triangles a world probe holds a level to (its LEG_BUDGET), from its window: to the next 1 000 over
+    // window / WINDOW_SHARE (436 000 gives 450 000)
+    budgetOf(level) {
+        const l = typeof level === 'object' ? level : Quality.LEVELS[Quality.index(level)];
+        return Math.ceil(l.window / Quality.WINDOW_SHARE / 1000) * 1000;
     },
 
     // The frame time rules, in milliseconds. A frame is the time between two animation frames (what the rider sees);

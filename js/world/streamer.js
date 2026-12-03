@@ -71,6 +71,9 @@ class WorldStreamer {
         this.data = data;
         // The tiles' level-of-detail distances in force: TILE_LOD_M, or the stop scene's held shot's (Game.raiseShot)
         this.tileLodM = null;
+        // The held shot's view (setView): its land tiles and its ride sections are held besides the bike's and the ride's
+        this.view = null;
+        this.viewKey = null;
         this.route = route;
         this.hooks = hooks;
         this.now = now || (typeof performance !== 'undefined' ? () => performance.now() : () => Date.now());
@@ -87,6 +90,8 @@ class WorldStreamer {
         // The build under way in steps: {id, iter}
         this.active = null;
         this.loading = new Set();
+        // The loads under way, as promises that never reject (settle waits on them)
+        this.loads = new Set();
         // key -> {tries, nextAt, lost}: the tiles whose data did not come; key -> when the land near the bike first
         // missed it (landState)
         this.failed = new Map();
@@ -180,9 +185,57 @@ class WorldStreamer {
             this.setOwner('ride', this.rideTiles(s));
         }
         this.setOwner('bike', this.tilesNear(bike.x, bike.z, WorldStreamer.BIKE_TILE_M));
+        const viewKey = this.view ? `${Math.round(this.view.x)},${Math.round(this.view.z)},${this.view.yaw.toFixed(3)},${this.view.hfov},${Math.round(this.view.reachM)}` : null;
+        if (viewKey !== this.viewKey) {
+            this.viewKey = viewKey;
+            this.setOwner('view', this.view ? this.viewTiles(this.view) : new Set());
+        }
         this.updateTiles(bike, time);
         this.updateRoads(bike, s, time);
         this.updateSides(bike, time);
+    }
+
+    // The held shot's view: {x, z (the eye), yaw (the way it looks: a camera looking down -z turned yaw), hfov
+    // (degrees across), reachM}, or null. Its tiles and the ride's sections in it are held while it is set (VIEW_PAD_DEG
+    // wider than the picture each side), built nearest the bike first as every tile is
+    static get VIEW_PAD_DEG() { return 10; }
+    setView(view) {
+        this.view = view && Number.isFinite(view.x) && Number.isFinite(view.z) && view.reachM > 0 ? { x: view.x, z: view.z, yaw: view.yaw, hfov: view.hfov, reachM: view.reachM } : null;
+    }
+
+    // Whether a box [x0, z0, x1, z1] lies in the view: within its reach of the eye, and a corner, its middle or the
+    // eye's own place in it within the picture's half angle and VIEW_PAD_DEG
+    static inView(view, box) {
+        const d = WorldStreamer.distanceToBox(view.x, view.z, box);
+        if (d > view.reachM) return false;
+        if (d === 0) return true;
+        const fx = -Math.sin(view.yaw), fz = -Math.cos(view.yaw), half = ((view.hfov / 2 + WorldStreamer.VIEW_PAD_DEG) * Math.PI) / 180, cos = Math.cos(half);
+        const [x0, z0, x1, z1] = box;
+        for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]]) {
+            const dx = x - view.x, dz = z - view.z, l = Math.hypot(dx, dz);
+            if (l > 0 && (dx * fx + dz * fz) / l >= cos) return true;
+        }
+        // (a box the picture's edges pass through, its corners all outside them: either edge read against it)
+        for (const side of [-1, 1]) {
+            const a = Math.atan2(fx, fz) + side * half, ex = Math.sin(a), ez = Math.cos(a);
+            for (let t = 0; t <= view.reachM; t += WorldData.TILE_M / 2) {
+                const px = view.x + ex * t, pz = view.z + ez * t;
+                if (px >= x0 && px <= x1 && pz >= z0 && pz <= z1) return true;
+            }
+        }
+        return false;
+    }
+
+    // The tiles of the data in the view (inView)
+    viewTiles(view) {
+        const keys = new Set(), m = WorldData.TILE_M, r = view.reachM;
+        for (let tx = Math.floor((view.x - r) / m); tx <= Math.floor((view.x + r) / m); tx++) {
+            for (let tz = Math.floor((view.z - r) / m); tz <= Math.floor((view.z + r) / m); tz++) {
+                const key = `${tx},${tz}`;
+                if (WorldStreamer.inView(view, [tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]) && this.exists(key)) keys.add(key);
+            }
+        }
+        return keys;
     }
 
     tileLod(key, bike) {
@@ -223,13 +276,20 @@ class WorldStreamer {
         const tag = `t${key}`;
         this.loading.add(tag);
         // The heights are what the land needs: a tile whose heights came is here, whatever its cover did
-        Promise.all([this.data.ensureTile(key), this.data.ensureCover(key)])
+        this.track(Promise.all([this.data.ensureTile(key), this.data.ensureCover(key)])
             .catch(error => console.warn(`world tile ${key}: ${error.message}`))
             .then(() => {
                 if (this.data.tile(key)) this.failed.delete(key);
                 else this.fetchFailed(key);
             })
-            .finally(() => this.loading.delete(tag));
+            .finally(() => this.loading.delete(tag)));
+    }
+
+    // Keeps a load under way in `loads` until it ends
+    track(load) {
+        const done = load.catch(() => null).finally(() => this.loads.delete(done));
+        this.loads.add(done);
+        return done;
     }
 
     // A fetch of the tile's data failed: the next try after the next wait of FETCH_RETRY_MS, or lost after the last
@@ -311,8 +371,10 @@ class WorldStreamer {
         for (const section of this.sections) {
             const inWindow = section.s1 >= s - WorldStreamer.RIDE_BEHIND_M && section.s0 <= s + WorldStreamer.RIDE_AHEAD_M;
             const d = WorldStreamer.distanceToBox(bike.x, bike.z, section.bbox);
-            if (!inWindow && d > WorldStreamer.PLACE_M) continue;
-            if (d >= limits[1] && !inWindow) continue;
+            // (or in the held shot's view: setView)
+            const seen = !!this.view && WorldStreamer.inView(this.view, section.bbox);
+            if (!inWindow && !seen && d > WorldStreamer.PLACE_M) continue;
+            if (d >= limits[1] && !inWindow && !seen) continue;
             wanted.set(section.index, { lod: d < limits[0] ? 0 : 1, d });
         }
         for (const [index, want] of wanted) {
@@ -360,7 +422,7 @@ class WorldStreamer {
                 });
             } else if (!this.loading.has(`c${k}`)) {
                 this.loading.add(`c${k}`);
-                this.data.ensureChunks([k]).catch(error => console.warn(`world chunk ${k}: ${error.message}`)).finally(() => this.loading.delete(`c${k}`));
+                this.track(this.data.ensureChunks([k]).catch(error => console.warn(`world chunk ${k}: ${error.message}`)).finally(() => this.loading.delete(`c${k}`)));
             }
         }
         for (const [k, held] of this.sides) {
@@ -471,18 +533,35 @@ class WorldStreamer {
 
     // Drains the queue and the loads, for tests and for a first frame that must be complete.
     // Its steps are not counted in the streaming stats.
+    // A round waits for the loads under way to end (at most SETTLE_WAIT_MS), not for a turn of the event loop: counted in
+    // turns, on a busy host the data came after the last round on one ride and not on another, and a settled window
+    // held what the other had not built (tests/unit/world-build-steps.test.js)
+    static get SETTLE_WAIT_MS() { return 30000; }
+
     async settle(bike, s, maxRounds = 200) {
         for (let round = 0; round < maxRounds; round++) {
             this.update(bike, s);
             while (this.busy) this.pump(Infinity);
-            if (!this.loading.size && !this.busy) {
+            if (!this.loading.size && !this.loads.size && !this.busy) {
                 this.update(bike, s);
-                if (!this.busy) {
+                // (nor a load that update started: it came in after the settle, before or after the next builds)
+                if (!this.busy && !this.loads.size) {
                     this.resetStepStats();
                     return round;
                 }
             }
-            await new Promise(resolve => setTimeout(resolve, 0));
+            // Every load in hand comes in before anything more is built, however long the disk or the network takes
+            // (and the loads they start): built round what had come in when SETTLE_WAIT_MS ran out, a section kept
+            // what it was built on, and gotthard-north's wall ends read 35 one run and 39 the next on a busy host
+            // (world-spikes). A load that never comes in still ends the wait after maxRounds rounds of SETTLE_WAIT_MS
+            if (this.loads.size) {
+                while (this.loads.size && round < maxRounds) {
+                    let timer = null;
+                    await Promise.race([Promise.all([...this.loads]), new Promise(resolve => { timer = setTimeout(resolve, WorldStreamer.SETTLE_WAIT_MS); })]);
+                    clearTimeout(timer);
+                    if (this.loads.size) round++;
+                }
+            } else await new Promise(resolve => setTimeout(resolve, 0));
         }
         return maxRounds;
     }

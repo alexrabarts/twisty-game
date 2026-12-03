@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { loadGame, buildEnvironment, legs } from '../helpers/load-game.js';
 import { ladder } from '../fixtures/world/stacked-ladder.js';
-import { samplesOf, straight } from '../helpers/world-synthetic.js';
+import { samplesOf, straight, eight } from '../helpers/world-synthetic.js';
 
 const game = loadGame();
 const { Route, PolylineRoute, LegRoute, Ground, LegGround, Terrain, WorldRoute } = game;
@@ -302,5 +302,33 @@ describe('how far the road turns ahead', () => {
             expect([file, copy.test(text)]).toEqual([file, false]);
             expect([file, /\.(headingChange|curvatureAt)\(/.test(text)]).toEqual([file, true]);
         }
+    });
+});
+
+describe('the whole ride read through the hash', () => {
+    // WorldRoute.nearestWhole stands in for a scan of every segment (WorldGround.locate with no hint): it must give the
+    // same answer to the bit, on stacked hairpins, on a figure of eight that crosses itself, near and far from the road
+    const fields = ['index', 'along', 'x', 'z', 'y', 'heading', 'width', 's', 'lateral', 'distance'];
+    test.each([
+        ['a ladder of stacked hairpins', () => ladder({ separation: 18 })],
+        ['a figure of eight', () => eight({ halfWidth: 300, halfHeight: 120 })]
+    ])('%s', (name, make) => {
+        const route = new WorldRoute(samplesOf(make()), {});
+        const xs = route.points.map(p => p.x), zs = route.points.map(p => p.z);
+        const x0 = Math.min(...xs) - 300, x1 = Math.max(...xs) + 300, z0 = Math.min(...zs) - 300, z1 = Math.max(...zs) + 300;
+        let seed = 7;
+        const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        const last = route.points.length - 2;
+        let hashed = 0;
+        for (let n = 0; n < 4000; n++) {
+            // Half the points within 20 m of a sample, where the road and its frame decide
+            const p = route.points[Math.floor(rand() * route.points.length)];
+            const [x, z] = n % 2 ? [x0 + rand() * (x1 - x0), z0 + rand() * (z1 - z0)] : [p.x + (rand() - 0.5) * 40, p.z + (rand() - 0.5) * 40];
+            const whole = route.nearestSegment(x, z, 0, last, {});
+            const fast = route.nearestWhole(x, z, {});
+            for (const f of fields) expect([n, f, fast[f]]).toEqual([n, f, whole[f]]);
+            if (route.hashCandidates(x, z, 1).size) hashed++;
+        }
+        expect(hashed).toBeGreaterThan(2000);
     });
 });

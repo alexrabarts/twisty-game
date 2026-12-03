@@ -9,9 +9,14 @@
  * and `${boardId}:F:${time}:${restarts}:${last}`.
  */
 class RunSession {
-    constructor(functions, getFingerprint) {
+    // account: the player's PlayerAccount (js/account.js), or null for a page without one (the old servers and the
+    // tests that need no account)
+    constructor(functions, getFingerprint, account = null) {
         this.functions = functions;
         this.getFingerprint = getFingerprint;
+        this.account = account;
+        // Why the run cannot go on the board when the player has no game account, else ''
+        this.noAccount = '';
         this.sessionId = null;
         this.sessionToken = null;
         this.currentLegId = null;
@@ -28,6 +33,10 @@ class RunSession {
         this.pendingFinish = null;
         this.finishTime = null;
         this.finishProof = null;
+        // A world ride's trace (GhostTrace, base64): sent with the time, the server keeps it as the run's ghost
+        this.trace = null;
+        // The bike the run is ridden on (BIKE_MODELS id): a world board keeps the best ghost of each bike
+        this.bike = null;
         // The name limit the server stated; null for a server that states none
         this.nameMax = null;
         // The server cannot take this leg's runs: no name form, no submit
@@ -47,10 +56,23 @@ class RunSession {
      */
     async start(boardId, expected = { protocol: 1, gates: 5 }) {
         this.unsupported = false;
+        this.noAccount = '';
         this.clear();
         this.currentLegId = boardId;
         this.starting = true;
         try {
+            // The server takes a run only from a game account: the callable carries its ID token. Without one the
+            // time stays on the device, and the name entry says why
+            if (this.account) {
+                const user = await this.account.ready();
+                if (!user) {
+                    const reason = this.account.blockedReason() || 'there is no game account';
+                    this.clear();
+                    this.noAccount = reason;
+                    console.warn(`Online board for ${boardId}: no game account (${reason})`);
+                    return { error: 'no-account', message: `The online board needs a game account, and ${reason}` };
+                }
+            }
             const deviceFingerprint = await this.getFingerprint();
 
             const result = await this.functions.httpsCallable('startRun')({
@@ -83,7 +105,11 @@ class RunSession {
         } catch (error) {
             this.clear();
             console.error('Failed to start leaderboard run:', error);
-            if (error.code === 'resource-exhausted') {
+            if (error.code === 'unauthenticated' || error.code === 'functions/unauthenticated') {
+                this.noAccount = 'the server did not accept the game account';
+                return { error: 'no-account', message: error.message };
+            }
+            if (error.code === 'resource-exhausted' || error.code === 'functions/resource-exhausted') {
                 // Rate limited
                 return { error: 'rate-limited', message: error.message };
             }
@@ -170,10 +196,11 @@ class RunSession {
     }
 
     /**
-     * A restart from a save checkpoint. The run stays valid: the 5 s penalty
-     * is already in every later signed time, and the count is signed with the
-     * finish. It is self-reported, which is safe because the server's floor
-     * rises with it, so a lower count never helps.
+     * A restart in place. The run stays valid: a restart adds no time (a
+     * crash's pick-up and a ride back are already in every later signed time),
+     * and the count is signed with the finish. It is self-reported, which is
+     * safe because it changes nothing a board ranks (the hill ride's floor
+     * rises with it, so a lower count never helps there).
      */
     recordRestart() {
         if (this.starting || this.isActive()) this.restarts++;
@@ -208,6 +235,9 @@ class RunSession {
     async submit(playerName) {
         if (this.unsupported) {
             return { success: false, state: 'not-submitted' };
+        }
+        if (this.noAccount) {
+            return { success: false, state: 'no-account', error: `The online board needs a game account, and ${this.noAccount}` };
         }
         if (!this.isActive()) {
             console.error('No active leaderboard session');
@@ -250,6 +280,8 @@ class RunSession {
                 payload.finishProof = this.finishProof;
                 payload.restarts = this.restarts;
             }
+            if (typeof this.trace === 'string') payload.trace = this.trace;
+            if (typeof this.bike === 'string') payload.bike = this.bike;
             const result = await this.functions.httpsCallable('submitRun')(payload);
 
             console.log(`Run submitted successfully! Rank: ${result.data.rank}, Flagged: ${result.data.flagged}`);
@@ -261,7 +293,9 @@ class RunSession {
                 state: 'submitted',
                 rank: result.data.rank,
                 flagged: result.data.flagged,
-                entryId: result.data.entryId
+                entryId: result.data.entryId,
+                verified: result.data.verified === true,
+                ghost: result.data.ghost || null
             };
         } catch (error) {
             console.error('Failed to submit run:', error);
@@ -297,6 +331,8 @@ class RunSession {
         this.pendingFinish = null;
         this.finishTime = null;
         this.finishProof = null;
+        this.trace = null;
+        this.bike = null;
         this.nameMax = null;
         this.starting = false;
     }
@@ -320,7 +356,8 @@ class RunSession {
             pendingFinish: this.pendingFinish,
             finishTime: this.finishTime,
             finishProof: this.finishProof,
-            unsupported: this.unsupported
+            unsupported: this.unsupported,
+            noAccount: this.noAccount
         };
     }
 
@@ -330,8 +367,8 @@ class RunSession {
         return Number.isSafeInteger(value) && value >= 1 ? value : null;
     }
 
-    static fromJSON(data, functions, getFingerprint) {
-        const session = new RunSession(functions, getFingerprint);
+    static fromJSON(data, functions, getFingerprint, account = null) {
+        const session = new RunSession(functions, getFingerprint, account);
         session.currentLegId = data.boardId;
         session.sessionId = data.sessionId;
         session.sessionToken = data.sessionToken;
@@ -346,6 +383,7 @@ class RunSession {
         session.finishTime = data.finishTime;
         session.finishProof = data.finishProof;
         session.unsupported = data.unsupported;
+        session.noAccount = typeof data.noAccount === 'string' ? data.noAccount : '';
         return session;
     }
 }
@@ -354,7 +392,7 @@ class RunSession {
 const SESSION_FIELDS = [
     'sessionId', 'sessionToken', 'currentLegId', 'checkpointTimes', 'proofChain',
     'protocol', 'gates', 'restarts', 'finishTime', 'finishProof', 'nameMax',
-    'unsupported', 'recordQueue'
+    'unsupported', 'noAccount', 'recordQueue'
 ];
 
 /**
@@ -364,8 +402,10 @@ const SESSION_FIELDS = [
  * are; openSession gives the world its own sessions.
  */
 class LeaderboardService {
-    constructor(firebaseFunctions) {
+    // account: the player's PlayerAccount (js/account.js); a run starts only once it is known
+    constructor(firebaseFunctions, account = null) {
         this.functions = firebaseFunctions;
+        this.account = account;
         this.deviceFingerprint = null;
         this.session = this.openSession();
     }
@@ -377,7 +417,7 @@ class LeaderboardService {
      * settles with the start result.
      */
     openSession(boardId, expected) {
-        const session = new RunSession(this.functions, () => this.generateDeviceFingerprint());
+        const session = new RunSession(this.functions, () => this.generateDeviceFingerprint(), this.account);
         if (boardId !== undefined) session.ready = session.start(boardId, expected);
         return session;
     }
@@ -487,10 +527,28 @@ class LeaderboardService {
 
             return {
                 success: true,
-                entries: result.data.entries
+                entries: result.data.entries,
+                // A world board's ghosts: [{entryId, playerName, totalTime, bike}]
+                ghosts: Array.isArray(result.data.ghosts) ? result.data.ghosts : []
             };
         } catch (error) {
             console.error('Failed to fetch leaderboard:', error);
+            return { success: false, error: error.message };
+        }
+    }
+
+    /**
+     * The trace of one world board row's ghost (functions/lib/ghosts.js): {success, trace, playerName, totalTime}
+     */
+    // `which`: {entryId} for one row's ghost, {bike} for the fastest ghost on that bike, or {record: true} for the leg
+    // record (the board's fastest ghost on any bike)
+    async fetchGhost(legId, which) {
+        try {
+            const result = await this.functions.httpsCallable('getGhost')({ legId, ...which });
+            const d = result.data;
+            return { success: true, trace: d.trace, playerName: d.playerName, totalTime: d.totalTime, bike: d.bike, entryId: d.entryId };
+        } catch (error) {
+            console.error('Failed to fetch the ghost:', error);
             return { success: false, error: error.message };
         }
     }

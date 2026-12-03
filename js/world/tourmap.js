@@ -81,7 +81,8 @@ const WorldMap = {
     best(id, storage = WorldMap.storage()) {
         try {
             const all = JSON.parse((storage && storage.getItem(WorldMap.STORE)) || '{}');
-            const ms = all && typeof all === 'object' ? all[id] : null;
+            const key = typeof WorldTour !== 'undefined' ? WorldTour.bestKey(id) : id;
+            const ms = all && typeof all === 'object' ? all[key] : null;
             return Number.isFinite(ms) && ms > 0 ? ms : null;
         } catch (error) {
             console.warn(`world map: best times unreadable (${error.message})`);
@@ -96,7 +97,8 @@ const WorldMap = {
         if (old !== null && old <= ms) return false;
         try {
             const all = JSON.parse(storage.getItem(WorldMap.STORE) || '{}');
-            storage.setItem(WorldMap.STORE, JSON.stringify({ ...(all && typeof all === 'object' ? all : {}), [id]: Math.round(ms) }));
+            const key = typeof WorldTour !== 'undefined' ? WorldTour.bestKey(id) : id;
+            storage.setItem(WorldMap.STORE, JSON.stringify({ ...(all && typeof all === 'object' ? all : {}), [key]: Math.round(ms) }));
         } catch (error) {
             console.warn(`world map: best time not saved (${error.message})`);
             return false;

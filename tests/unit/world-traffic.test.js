@@ -285,7 +285,18 @@ describe('the Tremola slice: traffic drives every hairpin smoothly, on its side 
             { kind: 'car down', make: s => new Car(new THREE.Scene(), env, { direction: -1, speed: 10, startSegment: Math.floor(route.toUnits(s)), ...spawn.car }), direction: -1 },
             { kind: 'crew rider', make: s => new AIMotorcycle(new THREE.Scene(), env, { direction: 1, speed: 22, startSegment: Math.floor(route.toUnits(s)), ...spawn.crew }), direction: 1 }
         ];
-        results = { drives: 0, frames: 0, yaw: [], heading: [], wheel: [], side: [], counts: { yaw: 0, heading: 0, wheel: 0, side: 0 }, worst: { yawStep: 0, headingDeg: 0, wheelOverM: 0 } };
+        // and each other kind of a world's traffic (Traffic.KINDS) both ways, on its own line, at the top of its speed
+        for (const [name, spec] of Object.entries(Traffic.KINDS)) {
+            if (name === 'hatchback') continue;
+            for (const direction of [1, -1]) {
+                types.push({ kind: `${name} ${direction > 0 ? 'up' : 'down'}`, direction, make: s => {
+                    const car = new Car(new THREE.Scene(), env, { direction, speed: (spec.speed[0] + spec.speed[1]) * 0.4, startSegment: Math.floor(route.toUnits(s)), kind: name });
+                    car.kindLine = Traffic.lineFor(route, name, direction);
+                    return car;
+                } });
+            }
+        }
+        results = { types: types.length, drives: 0, frames: 0, yaw: [], heading: [], wheel: [], side: [], counts: { yaw: 0, heading: 0, wheel: 0, side: 0 }, worst: { yawStep: 0, headingDeg: 0, wheelOverM: 0 } };
         const note = (key, item) => { results.counts[key]++; if (results[key].length < 30) results[key].push(item); };
         for (const h of hairpins) {
             const from = Math.max(env.startS, h.s0 - 40), to = Math.min(env.endS - 5, h.s1 + 30);
@@ -338,7 +349,12 @@ describe('the Tremola slice: traffic drives every hairpin smoothly, on its side 
                         if (drawn) results.worst.wheelOverM = Math.max(results.worst.wheelOverM, over);
                         if (over > WHEEL_SLACK_M) note('wheel', { ...at, overM: drawn ? Math.round(over * 100) / 100 : 'no ribbon' });
                     }
-                    if (!v.overtaking && !onItsSide(env, v, side)) note('side', { ...at, own: Math.round(side.own * 100) / 100, width: side.width });
+                    // (a coach takes the whole road through a tight bend: Traffic.wideZones)
+                    const wide = v.vehicleKind ? Traffic.wideZones(route, v.vehicleKind, v.direction) : null;
+                    const across = !!wide && wide.some(z => side.s > z.s0 && side.s < z.s1);
+                    // (a kind wider than the car keeps its whole box on its own half where it cannot keep to the middle of it)
+                    const boxed = !!v.vehicleKind && !(env.roadworks && env.roadworks.siteAt(side.s)) && side.own - Traffic.KINDS[v.vehicleKind].width / 2 >= 0;
+                    if (!v.overtaking && !across && !boxed && !onItsSide(env, v, side)) note('side', { ...at, own: Math.round(side.own * 100) / 100, width: side.width });
                     if (type.direction === 1 ? side.s >= end : side.s <= end) break;
                 }
                 g.parent && g.parent.remove(g);
@@ -348,8 +364,9 @@ describe('the Tremola slice: traffic drives every hairpin smoothly, on its side 
 
     test('every hairpin was driven by every type', () => {
         expect(hairpins.length).toBeGreaterThanOrEqual(20);
-        expect(results.drives).toBe(hairpins.length * 3);
-        expect(results.frames).toBeGreaterThan(hairpins.length * 3 * 300);
+        expect(results.types).toBe(3 + 2 * (Object.keys(Traffic.KINDS).length - 1));
+        expect(results.drives).toBe(hairpins.length * results.types);
+        expect(results.frames).toBeGreaterThan(hairpins.length * results.types * 300);
     });
 
     test(`(a) the yaw rate changes by at most ${YAW_RATE_STEP} rad/s from one frame to the next`, () => {

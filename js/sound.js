@@ -266,11 +266,14 @@ Sound.SURFACES = Object.freeze({
     wet: { freq: 2600, level: 0.02, fullMs: 18 }
 });
 
-// Which surface the bike is on: the land off the road is loose (gravel or grass), a route's cobbles grip less
-// (Vehicle.syncWorldSurface), everything else is asphalt
+// Which surface the bike is on: the land off the road, a gravel track and a stopping place's dirt or gravel
+// (WorldPlaces.PAD_GRIP) are loose, a route's cobbles grip less (Vehicle.syncWorldSurface), everything else (a worn
+// lane and a place's old asphalt too) is asphalt
 Sound.surfaceOf = (vehicle) => {
     if (!vehicle) return 'asphalt';
-    if (vehicle.runoff) return 'loose';
+    const kind = vehicle.worldSurfaceKind;
+    if (vehicle.runoff || kind === 'gravel' || kind === 'dirt' || kind === 'chippings') return 'loose';
+    if (kind === 'worn' || kind === 'patched') return 'asphalt';
     return vehicle.worldSurfaceGrip < 1 ? 'cobbles' : 'asphalt';
 };
 

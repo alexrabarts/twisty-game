@@ -10,6 +10,9 @@
 // layer: the carved road and bench are bare ground, a wall or drop is rock.
 class TerrainMesh {
     static get SKIRT_M() { return 3; }
+    // Metres a skirt reaches under the far grid drawn under its edge (`farY`): at the edge of the window of tiles the
+    // far grid is the land past it, and drawn 8 m and more under the tiles' land (far/sink0.bin, up to 63 m)
+    static get FAR_UNDER_M() { return 2; }
 
     // Metres the carved road and bench are drawn under the height the physics reads, so the ribbon always wins the depth test over it
     static get SINK_M() { return 0.12; }
@@ -31,8 +34,95 @@ class TerrainMesh {
     static get SNOW() { return LandShade.PALETTE.snow; }
 
     static material() {
-        if (!TerrainMesh.sharedMaterial) TerrainMesh.sharedMaterial = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { detail: true, edge: true });
+        if (!TerrainMesh.sharedMaterial) TerrainMesh.sharedMaterial = TerrainMesh.clumpFade(LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { detail: true, edge: true }));
         return TerrainMesh.sharedMaterial;
+    }
+
+    // The crown clumps of a middle tile (TerrainMesh.clumps) came and went with their tile's level of detail, at once:
+    // 7 077 pops in view on the Tremola's first 4 km in the far chase (world-pops, which read the modelled trees only
+    // before). Now a clump is drawn by a screen-door dither (as Scenery.fadeable) at the share its tile's distance from
+    // the bike gives (clumpShare): none at the distance the tile turns from the full level to the middle one
+    // (WorldStreamer.TILE_LOD_M), all of it CLUMP_FADE_M further, and none again at the distance it turns coarse. So
+    // the tile changes its level where its clumps are not drawn, and they come in and go out over CLUMP_FADE_M of the
+    // ride. The bike and the distances are uniforms (setClumpView, each frame from Game)
+    static get CLUMP_FADE_M() { return 120; }
+
+    static get clumpUniforms() {
+        if (!TerrainMesh.clumpShared) TerrainMesh.clumpShared = { uLodBike: { value: new THREE.Vector2(0, 0) }, uLodLimits: { value: new THREE.Vector2(WorldStreamer.TILE_LOD_M[0], WorldStreamer.TILE_LOD_M[1]) } };
+        return TerrainMesh.clumpShared;
+    }
+
+    // The bike the tiles' levels are read from, and the distances in force (WorldStreamer.tileLodM, or TILE_LOD_M)
+    static setClumpView(bike, limits = WorldStreamer.TILE_LOD_M) {
+        const u = TerrainMesh.clumpUniforms;
+        u.uLodBike.value.set(bike.x, bike.z);
+        u.uLodLimits.value.set(limits[0], limits[1]);
+    }
+
+    // How long a tile's clumps take to come in when the tile comes into the window (stepClumps), and the mark a clump
+    // starts from (more than 0: a mark of 0 is the land's)
+    static get CLUMP_IN_S() { return 0.5; }
+    static get CLUMP_MARK() { return 1e-3; }
+
+    // The drawn middle tiles with clumps: key to {mesh, share}
+    static drawnClumps() {
+        if (!TerrainMesh.clumpTiles) TerrainMesh.clumpTiles = new Map();
+        return TerrainMesh.clumpTiles;
+    }
+
+    // Each frame: the clumps of each tile that came lately step in by dt / CLUMP_IN_S, and those of a tile the window
+    // is letting go (`going(key)`: its grace, WorldStreamer.DISPOSE_AFTER_MS, which is longer) step out, so a tile
+    // let go of 2 km off takes no clump with it at once (world-pops: 544 pops in view on the Tremola's first 4 km)
+    static stepClumps(dt, going = null) {
+        const tiles = TerrainMesh.clumpTiles;
+        if (!tiles || !tiles.size) return;
+        for (const [key, held] of tiles) {
+            // (built and not yet put in the scene: a mesh made in steps is drawn once its last step is done)
+            if (!held.mesh.parent) continue;
+            const out = !!going && going(key);
+            if (out ? held.share <= TerrainMesh.CLUMP_MARK : held.share >= 1) continue;
+            const step = Math.max(0, dt) / TerrainMesh.CLUMP_IN_S;
+            held.share = out ? Math.max(TerrainMesh.CLUMP_MARK, held.share - step) : Math.min(1, held.share + step);
+            const marks = held.mesh.geometry.attributes.clump, array = marks.array;
+            for (let i = 2; i < array.length; i += 3) if (array[i] > 0) array[i] = held.share;
+            marks.needsUpdate = true;
+        }
+    }
+
+    // The share of a clump drawn, at (x, z), the bike at (bike.x, bike.z), by its tile's distance (and by time: its
+    // mark, stepClumps): as the land's shader reads it
+    static clumpShare(x, z, bike, limits = WorldStreamer.TILE_LOD_M) {
+        const m = WorldData.TILE_M, x0 = Math.floor(x / m) * m, z0 = Math.floor(z / m) * m;
+        const d = Math.hypot(Math.max(x0 - bike.x, bike.x - (x0 + m), 0), Math.max(z0 - bike.z, bike.z - (z0 + m), 0));
+        const step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+        return step(limits[0], limits[0] + TerrainMesh.CLUMP_FADE_M, d) * (1 - step(limits[1] - TerrainMesh.CLUMP_FADE_M, limits[1], d));
+    }
+
+    // The land's material, patched so that a clump's vertices fade by clumpShare
+    static clumpFade(material) {
+        const before = material.onBeforeCompile;
+        const key = `${material.customProgramCacheKey()}|clump`;
+        const m = WorldData.TILE_M.toFixed(1), band = TerrainMesh.CLUMP_FADE_M.toFixed(1);
+        material.onBeforeCompile = (shader, renderer) => {
+            if (before) before.call(material, shader, renderer);
+            Object.assign(shader.uniforms, TerrainMesh.clumpUniforms);
+            shader.vertexShader = shader.vertexShader
+                .replace('#include <common>', '#include <common>\nattribute vec3 clump;\nuniform vec2 uLodBike;\nuniform vec2 uLodLimits;\nvarying float vClump;')
+                .replace('#include <begin_vertex>', `#include <begin_vertex>
+vClump = 1.0;
+if (clump.z > 0.5) {
+	vec2 clumpTile = floor(clump.xy / ${m}) * ${m};
+	float clumpD = length(max(max(clumpTile - uLodBike, uLodBike - (clumpTile + ${m})), 0.0));
+	vClump = min(clump.z, 1.0) * smoothstep(uLodLimits.x, uLodLimits.x + ${band}, clumpD) * (1.0 - smoothstep(uLodLimits.y - ${band}, uLodLimits.y, clumpD));
+}`);
+            shader.fragmentShader = shader.fragmentShader
+                .replace('#include <common>', '#include <common>\nvarying float vClump;')
+                .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= vClump ) discard;`);
+        };
+        material.customProgramCacheKey = () => key;
+        material.needsUpdate = true;
+        return material;
     }
 
     // A node the importer carved for a road (road, bench), or a drop node that took a lower road's height under the
@@ -146,29 +236,157 @@ class TerrainMesh {
         return cells * cells * 2 + cells * 4 * 2;
     }
 
+    // The land cover's blend. A cover cell stands for the node on its north-west corner (tools/world/landcover.mjs),
+    // and the land between the nodes it stands for is a smooth blend of the cells round it: a cubic B-spline over the
+    // 16 m cells, so a change of cover is spread over about 32 m, read at a place moved by noise (two scales, up to
+    // the sum of COVER_WARP_M), so no change of cover runs along a straight line. Taken node by node from the cell
+    // under it, a change of cover was a step inside one 8 m cell along the cells' north-south and east-west edges,
+    // and at a tile's edge a step of no width at all: the two tiles coloured the nodes they share from different cells
+    // (each its own last or first column), a straight line 500 m long (leg 1 km 4.3, forest against dry grass). The
+    // cells and heights across a tile's edge are read from the tile beside it (TerrainMesh.around), so two tiles
+    // colour the nodes they share alike. Water is not blended: a node shows water where its own cell is water, as
+    // before (tools/world/verify.mjs drawnWetNode)
+    static get COVER_WARP_M() { return [6, 2]; }
+    static get COVER_WARP_SCALE_M() { return [80, 30]; }
+    // A bench (the cut and fill the importer carved beside a road) weathers into the land it meets: its nodes this many
+    // nodes from the land take this share of the land's own colour
+    static get BENCH_WEATHER() { return [0.5, 0.25]; }
+
+    // The tile and the eight beside it (index (dz + 1) * 3 + dx + 1) with their covers, each null where the data does
+    // not hold it (a tile made without data has none beside it)
+    static around(tile, cover) {
+        const tiles = [null, null, null, null, tile, null, null, null, null];
+        const covers = [null, null, null, null, cover || null, null, null, null, null];
+        const world = tile.world;
+        if (world && world.tiles && world.covers) {
+            for (let dz = -1; dz <= 1; dz++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if (!dx && !dz) continue;
+                    const key = `${tile.tx + dx},${tile.tz + dz}`;
+                    tiles[(dz + 1) * 3 + dx + 1] = world.tiles.get(key) || null;
+                    covers[(dz + 1) * 3 + dx + 1] = world.covers.get(key) || null;
+                }
+            }
+        }
+        return { tile, tiles, covers };
+    }
+
+    // The cover class of world cell (gx, gz) (cell k of tile t is gx = t * COVER_N + k): read from the tile that holds
+    // it, or from this tile's nearest cell where that tile is not held. A tile held with no cover is open grass (5)
+    static coverClass(near, gx, gz) {
+        const cn = WorldData.COVER_N, tile = near.tile;
+        let tx = Math.floor(gx / cn), tz = Math.floor(gz / cn);
+        let dx = tx - tile.tx, dz = tz - tile.tz;
+        if (Math.abs(dx) > 1 || Math.abs(dz) > 1 || (dx || dz) && !near.tiles[(dz + 1) * 3 + dx + 1]) {
+            dx = 0; dz = 0; tx = tile.tx; tz = tile.tz;
+        }
+        const ci = Math.max(0, Math.min(cn - 1, gx - tx * cn)), cj = Math.max(0, Math.min(cn - 1, gz - tz * cn));
+        const grid = near.covers[(dz + 1) * 3 + dx + 1];
+        return grid ? grid[cj * cn + ci] || 5 : 5;
+    }
+
+    // The zone of node (i, j) of the tile, read across its edge from the tile beside it (or clamped where not held)
+    static zoneNear(near, i, j) {
+        const n = WorldData.TILE_N, last = n - 1;
+        const dx = i < 0 ? -1 : i > last ? 1 : 0, dz = j < 0 ? -1 : j > last ? 1 : 0;
+        const other = dx || dz ? near.tiles[(dz + 1) * 3 + dx + 1] : near.tile;
+        if (!other) return near.tile.zones[Math.max(0, Math.min(last, j)) * n + Math.max(0, Math.min(last, i))];
+        return other.zones[(j - dz * last) * n + (i - dx * last)];
+    }
+
+    // The weights of the cover classes at node (i, j) (out: COVER_COLORS.length shares that sum to 1, water left out)
+    static coverWeights(near, i, j, out) {
+        const cell = WorldData.CELL_M, step = WorldData.TILE_M / WorldData.COVER_N;
+        const x = near.tile.tx * WorldData.TILE_M + i * cell, z = near.tile.tz * WorldData.TILE_M + j * cell;
+        const [a, b] = TerrainMesh.COVER_WARP_M, [sa, sb] = TerrainMesh.COVER_WARP_SCALE_M;
+        const px = x + (LandShade.noise(x, z, sa, 31) - 0.5) * 2 * a + (LandShade.noise(x, z, sb, 32) - 0.5) * 2 * b;
+        const pz = z + (LandShade.noise(x, z, sa, 33) - 0.5) * 2 * a + (LandShade.noise(x, z, sb, 34) - 0.5) * 2 * b;
+        const u = px / step, v = pz / step;
+        const i0 = Math.floor(u), j0 = Math.floor(v);
+        const spline = (t, k) => k === 0 ? (1 - t) ** 3 / 6 : k === 1 ? (3 * t ** 3 - 6 * t * t + 4) / 6 : k === 2 ? (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6 : t ** 3 / 6;
+        out.fill(0);
+        let total = 0;
+        for (let b2 = 0; b2 < 4; b2++) {
+            const wz = spline(v - j0, b2);
+            for (let a2 = 0; a2 < 4; a2++) {
+                const cls = TerrainMesh.coverClass(near, i0 - 1 + a2, j0 - 1 + b2);
+                if (cls === 7) continue;
+                const w = wz * spline(u - i0, a2);
+                out[cls] += w;
+                total += w;
+            }
+        }
+        if (total <= 1e-9) return null;
+        for (let k = 0; k < out.length; k++) out[k] /= total;
+        return out;
+    }
+
+    // The land's own colour at node (i, j) from its cover blend, slope and facing (no zone)
+    static landColour(near, cls, weights, x, z, y, slope, north, out) {
+        const set = c => { out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return out; };
+        const colours = TerrainMesh.COVER_COLORS;
+        let single = -1;
+        if (!weights) single = cls;
+        else for (let k = 0; k < weights.length; k++) if (weights[k] > 1 - 1e-9) single = k;
+        if (single >= 0) {
+            if (single === 5) LandShade.grass(x, z, y, out);
+            else set(colours[single] || colours[5]);
+            // Forest holds on steeper ground than grass does; glacier and water keep their own colour
+            if (single !== 6 && single !== 7) LandShade.weather(out, x, z, y, single === 1 || single === 2 ? slope * 0.6 : slope, north, out, true);
+            return out;
+        }
+        // A blend: each cover's colour weathered as it would be alone, then mixed by the weights. (Weathered after the
+        // mix, forest's steeper hold on a slope turned the blend from forest to rock inside one 8 m cell where a
+        // forest's edge crossed a steep slope)
+        const one = TerrainMesh.blendScratch || (TerrainMesh.blendScratch = [0, 0, 0]);
+        out[0] = 0; out[1] = 0; out[2] = 0;
+        for (let k = 0; k < weights.length; k++) {
+            const w = weights[k];
+            if (!w) continue;
+            if (k === 5 || k === 0) LandShade.grass(x, z, y, one);
+            else { const c = colours[k]; one[0] = c[0]; one[1] = c[1]; one[2] = c[2]; }
+            if (k !== 6 && k !== 7) LandShade.weather(one, x, z, y, k === 1 || k === 2 ? slope * 0.6 : slope, north, one, true);
+            out[0] += one[0] * w; out[1] += one[1] * w; out[2] += one[2] * w;
+        }
+        return out;
+    }
+
     // The colour of vertex (i, j) at height y. `slope` is 1 - normal.y, `north` how far the ground faces north
-    // (-1 to 1), (x, z) the vertex in world metres for the noise. Writes into `out` when given.
-    static colorAt(tile, cover, i, j, y, slope = 0, north = 0, x = 0, z = 0, out = [0, 0, 0]) {
+    // (-1 to 1), (x, z) the vertex in world metres for the noise. Writes into `out` when given. `near`
+    // (TerrainMesh.around) is the tiles beside it; TerrainMesh.mixed says afterwards whether the node took a blend
+    static colorAt(tile, cover, i, j, y, slope = 0, north = 0, x = 0, z = 0, out = [0, 0, 0], near = null) {
         const n = WorldData.TILE_N;
         const zone = tile.zones[j * n + i];
         const zones = WorldData.ZONE;
         const set = c => { out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return out; };
-        // The road's own cells show only past the ribbon's edge, and a bench is the cut and fill beside it: both are
-        // grassed verges with worn ground, not a bare band wider than the road
-        if (zone === zones.road || zone === zones.bench) return LandShade.mix(LandShade.grass(x, z, y, out), TerrainMesh.BARE, zone === zones.road ? 0.6 : 0.35, out);
+        TerrainMesh.mixed = false;
         if (zone === zones.wall || zone === zones.drop) return set(TerrainMesh.ROCK);
         if (zone === zones.water) return set(TerrainMesh.COVER_COLORS[7]);
-        let cls = 5;
-        if (cover) {
-            const ci = Math.min(WorldData.COVER_N - 1, Math.floor((i * WorldData.CELL_M) / 16));
-            const cj = Math.min(WorldData.COVER_N - 1, Math.floor((j * WorldData.CELL_M) / 16));
-            cls = cover[cj * WorldData.COVER_N + ci] || 5;
+        near = near || TerrainMesh.around(tile, cover);
+        const step = WorldData.TILE_M / WorldData.COVER_N, cell = WorldData.CELL_M;
+        // The node's own cell: the one whose corner it stands on or the nearest to the north-west (water is drawn only
+        // where it is mapped)
+        const own = cover || near.tiles.some((t, k) => k !== 4 && t) ? TerrainMesh.coverClass(near, Math.floor((tile.tx * WorldData.TILE_M + i * cell) / step), Math.floor((tile.tz * WorldData.TILE_M + j * cell) / step)) : 5;
+        // The road's own cells show only past the ribbon's edge, and a bench is the cut and fill beside it: both are
+        // grassed verges with worn ground, not a bare band wider than the road. A bench weathers into the land it
+        // meets (BENCH_WEATHER): a cut bank greens over at its top
+        if (zone === zones.road || zone === zones.bench) {
+            LandShade.mix(LandShade.grass(x, z, y, out), TerrainMesh.BARE, zone === zones.road ? 0.6 : 0.35, out);
+            if (zone === zones.road) return out;
+            let reach = 0;
+            for (let d = 1; d <= TerrainMesh.BENCH_WEATHER.length && !reach; d++) {
+                for (let b = -d; b <= d && !reach; b++) for (let a = -d; a <= d && !reach; a++) if (TerrainMesh.zoneNear(near, i + a, j + b) === zones.terrain) reach = d;
+            }
+            if (!reach) return out;
+            const weights = own === 7 ? null : TerrainMesh.coverWeights(near, i, j, TerrainMesh.weightScratch || (TerrainMesh.weightScratch = new Float64Array(TerrainMesh.COVER_COLORS.length)));
+            const land = TerrainMesh.landColour(near, own === 7 ? 5 : own, weights, x, z, y, slope, north, TerrainMesh.landScratch || (TerrainMesh.landScratch = [0, 0, 0]));
+            TerrainMesh.mixed = true;
+            return LandShade.mix(out, land, TerrainMesh.BENCH_WEATHER[reach - 1], out);
         }
-        if (cls === 5) LandShade.grass(x, z, y, out);
-        else set(TerrainMesh.COVER_COLORS[cls] || TerrainMesh.COVER_COLORS[5]);
-        // Forest holds on steeper ground than grass does; glacier and water keep their own colour
-        if (cls !== 6 && cls !== 7) LandShade.weather(out, x, z, y, cls === 1 || cls === 2 ? slope * 0.6 : slope, north, out);
-        return out;
+        if (own === 7) return set(TerrainMesh.COVER_COLORS[7]);
+        const weights = TerrainMesh.coverWeights(near, i, j, TerrainMesh.weightScratch || (TerrainMesh.weightScratch = new Float64Array(TerrainMesh.COVER_COLORS.length)));
+        if (weights) TerrainMesh.mixed = !weights.some(w => w > 1 - 1e-9);
+        return TerrainMesh.landColour(near, own, weights, x, z, y, slope, north, out);
     }
 
     // sRGB to linear through a table: a tile decodes 13 000 values
@@ -180,47 +398,90 @@ class TerrainMesh {
         return table[Math.round(Math.min(1, Math.max(0, v)) * 4096)];
     }
 
-    // The linear colour of every full-detail vertex of a tile (65 x 65 x 3), made once for the tile and its cover and
-    // kept with it: an LOD change rebuilds the mesh, not the colours. The land is coloured every other vertex (16 m,
-    // the cover's own cells) and the vertices between take the mean of their coloured neighbours, unless their own
-    // zone differs (road, bench, wall, water): those are coloured themselves. Slope and facing come from the 8 m grid.
+    // The linear colour of every full-detail vertex of a tile (65 x 65 x 3), made once for the tile, its cover and the
+    // tiles beside it as held (TerrainMesh.around) and kept with it: an LOD change rebuilds the mesh, not the colours,
+    // unless a tile or cover beside it came or went since. The land is coloured every other vertex (16 m, the cover's
+    // own cells) and the vertices between take the mean of their coloured neighbours, unless their own zone differs
+    // (road, bench, wall, water), or a corner took a blend of covers (TerrainMesh.colorAt, the 8 m nodes carry the
+    // blend's wander): those are coloured themselves. Slope and facing come from the 8 m grid, read across the tile's
+    // edge from the tile beside it.
     static colours(tile, cover) {
         const cache = TerrainMesh.colourCache || (TerrainMesh.colourCache = new WeakMap());
         const held = cache.get(tile);
-        if (held && held.cover === cover) return held.grid;
-        const n = WorldData.TILE_N, cell = WorldData.CELL_M;
+        // (the land is read for its colour many times a frame: the tiles beside it are looked at again only when the
+        // data has taken in or let go of a tile or a cover since)
+        const count = tile.world ? tile.world.heldCount : 0;
+        if (held && held.cover === cover && held.count === count) return held.grid;
+        const near = TerrainMesh.around(tile, cover);
+        if (held && held.cover === cover && held.tiles.every((t, k) => t === near.tiles[k]) && held.covers.every((c, k) => c === near.covers[k])) {
+            held.count = count;
+            return held.grid;
+        }
+        const n = WorldData.TILE_N, cell = WorldData.CELL_M, last = n - 1;
         const baseX = tile.tx * WorldData.TILE_M, baseZ = tile.tz * WorldData.TILE_M;
         const heights = tile.heights, zones = tile.zones;
         const grid = new Float32Array(n * n * 3);
+        const mixed = new Uint8Array(n * n);
         const colour = [0, 0, 0];
+        // The height of node (i, j), one node past the edge read from the tile beside it
+        const height = (i, j) => {
+            const dx = i < 0 ? -1 : i > last ? 1 : 0, dz = j < 0 ? -1 : j > last ? 1 : 0;
+            const other = dx || dz ? near.tiles[(dz + 1) * 3 + dx + 1] : tile;
+            if (!other) return heights[Math.max(0, Math.min(last, j)) * n + Math.max(0, Math.min(last, i))];
+            return other.heights[(j - dz * last) * n + (i - dx * last)];
+        };
+        // The slope and facing the colour reads at each node, one node past the edge too: the gradient over the nodes
+        // either side, then the mean over the nodes two either side (1 4 6 4 1 each way). Read node by node, a crease
+        // in the land (a bank laid back from a road meeting the slope over it) turned grass to rock inside one 8 m cell
+        // in a straight line along the crease
+        const w = n + 4;
+        const rawSlope = new Float32Array(w * w), rawNorth = new Float32Array(w * w);
+        for (let j = -2; j <= n + 1; j++) {
+            for (let i = -2; i <= n + 1; i++) {
+                const gx = (height(i + 1, j) - height(i - 1, j)) / (2 * cell), gz = (height(i, j + 1) - height(i, j - 1)) / (2 * cell);
+                const len = Math.sqrt(gx * gx + gz * gz + 1);
+                const across = Math.sqrt(gx * gx + gz * gz) / len;
+                rawSlope[(j + 2) * w + i + 2] = 1 - 1 / len;
+                // The ground faces north (-z) where it rises toward +z
+                rawNorth[(j + 2) * w + i + 2] = across > 0.02 ? (gz / len / across) * Math.min(1, across * 4) : 0;
+            }
+        }
+        const binomial = [1, 4, 6, 4, 1];
+        const smooth = (grid, i, j) => {
+            let sum = 0;
+            for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) sum += grid[(j + 2 + b) * w + i + 2 + a] * binomial[a + 2] * binomial[b + 2];
+            return sum / 256;
+        };
         const paint = (i, j) => {
-            const up = Math.max(0, j - 1) * n, down = Math.min(n - 1, j + 1) * n;
-            const left = Math.max(0, i - 1), right = Math.min(n - 1, i + 1);
-            const gx = (heights[j * n + right] - heights[j * n + left]) / (2 * cell), gz = (heights[down + i] - heights[up + i]) / (2 * cell);
-            const len = Math.sqrt(gx * gx + gz * gz + 1);
-            const across = Math.sqrt(gx * gx + gz * gz) / len;
-            // The ground faces north (-z) where it rises toward +z
-            const north = across > 0.02 ? (gz / len / across) * Math.min(1, across * 4) : 0;
-            TerrainMesh.colorAt(tile, cover, i, j, heights[j * n + i], 1 - 1 / len, north, baseX + i * cell, baseZ + j * cell, colour);
+            TerrainMesh.colorAt(tile, cover, i, j, heights[j * n + i], smooth(rawSlope, i, j), smooth(rawNorth, i, j), baseX + i * cell, baseZ + j * cell, colour, near);
+            mixed[j * n + i] = TerrainMesh.mixed ? 1 : 0;
             const at = (j * n + i) * 3;
             grid[at] = TerrainMesh.toLinear(colour[0]); grid[at + 1] = TerrainMesh.toLinear(colour[1]); grid[at + 2] = TerrainMesh.toLinear(colour[2]);
         };
+        const water = TerrainMesh.COVER_COLORS[7].map(TerrainMesh.toLinear);
+        const wet = at => grid[at * 3] === water[0] && grid[at * 3 + 1] === water[1] && grid[at * 3 + 2] === water[2];
         for (let j = 0; j < n; j += 2) for (let i = 0; i < n; i += 2) paint(i, j);
         for (let j = 0; j < n; j++) {
             for (let i = 0; i < n; i++) {
                 if (i % 2 === 0 && j % 2 === 0) continue;
                 const zone = zones[j * n + i];
                 const i0 = i - (i % 2), j0 = j - (j % 2);
-                const i1 = Math.min(n - 1, i0 + (i % 2 ? 2 : 0)), j1 = Math.min(n - 1, j0 + (j % 2 ? 2 : 0));
-                if (zone !== WorldData.ZONE.terrain || [[i0, j0], [i1, j0], [i0, j1], [i1, j1]].some(([u, w]) => zones[w * n + u] !== zone)) {
+                const i1 = Math.min(last, i0 + (i % 2 ? 2 : 0)), j1 = Math.min(last, j0 + (j % 2 ? 2 : 0));
+                const corners = [j0 * n + i0, j0 * n + i1, j1 * n + i0, j1 * n + i1];
+                if (zone !== WorldData.ZONE.terrain || corners.some(c => zones[c] !== zone)) {
+                    paint(i, j);
+                    continue;
+                }
+                // (a corner of mapped water keeps the mean: water's tint fades out as it always did)
+                if (!corners.some(wet) && corners.some(c => mixed[c])) {
                     paint(i, j);
                     continue;
                 }
                 const at = (j * n + i) * 3;
-                for (let c = 0; c < 3; c++) grid[at + c] = (grid[(j0 * n + i0) * 3 + c] + grid[(j0 * n + i1) * 3 + c] + grid[(j1 * n + i0) * 3 + c] + grid[(j1 * n + i1) * 3 + c]) / 4;
+                for (let c = 0; c < 3; c++) grid[at + c] = (grid[corners[0] * 3 + c] + grid[corners[1] * 3 + c] + grid[corners[2] * 3 + c] + grid[corners[3] * 3 + c]) / 4;
             }
         }
-        cache.set(tile, { cover, grid });
+        cache.set(tile, { cover, tiles: near.tiles, covers: near.covers, count, grid });
         return grid;
     }
 
@@ -895,11 +1156,15 @@ class TerrainMesh {
                 for (const poly of rest) {
                     const pb = box(poly);
                     if (pb[2] < qb[0] || pb[0] > qb[2] || pb[3] < qb[1] || pb[1] > qb[3]) { next.push(poly); continue; }
-                    // Inside: clipped to all four edges; outside: what each edge cuts off of what is left
+                    // Inside: clipped to all four edges; outside: what each edge cuts off of what is left. A piece cut
+                    // off keeps no edge of this quad: one it took from a clip before (this quad's face, run on past
+                    // its row) lies outside the quad, and read as an edge of the next quad that holds it, it put a
+                    // face of land inside the pit with no land beside it (Räterichsboden's downstream face)
                     let held = poly;
                     for (let k = 0; k < 4 && held.length; k++) {
                         const a = loop[k], b = loop[(k + 1) % 4];
                         const off = TerrainMesh.pitClip(held, a, b, -1, -1);
+                        for (const p of off) p.edge = -1;
                         if (off.length) next.push(off);
                         held = TerrainMesh.pitClip(held, a, b, 1, edgeOf(k));
                     }
@@ -962,7 +1227,8 @@ class TerrainMesh {
             for (let k = 0; k < piece.poly.length; k++) {
                 const p = piece.poly[k], q = piece.poly[(k + 1) % piece.poly.length];
                 const made = p.edge >= 0, e = made ? p.edge : onEdge(piece.quad, p, q);
-                if (e < 0 || !piece.quad.outer[e]) continue;
+                // (none on an edge of no length: two clips that meet at a quad's corner)
+                if (e < 0 || !piece.quad.outer[e] || Math.hypot(q.x - p.x, q.z - p.z) < 1e-6) continue;
                 // (facing into the pit: the side it is seen from, through the arches)
                 const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2, nx = cx - mx, nz = cz - mz, nl = Math.hypot(nx, nz) || 1;
                 // From the land outside down to the ground: the piece's own where the clip made the edge (the land goes
@@ -1312,12 +1578,12 @@ class TerrainMesh {
     // resident neighbouring tile or null (TerrainMesh.node): the tile reads its neighbours' nodes across its edges.
     // `cuts` (TerrainMesh.cuts) are the full-detail triangles cut to the retaining walls: drawn at LOD0 in place of the
     // nodes' own.
-    static build(tile, cover, lod, holdY = null, near = null, cuts = null, tubes = null) {
-        return TerrainMesh.drain(TerrainMesh.buildSteps(tile, cover, lod, holdY, near, cuts, tubes));
+    static build(tile, cover, lod, holdY = null, near = null, cuts = null, tubes = null, farY = null) {
+        return TerrainMesh.drain(TerrainMesh.buildSteps(tile, cover, lod, holdY, near, cuts, tubes, farY));
     }
 
     // The same in steps, a row of nodes at a time (WorldStreamer)
-    static *buildSteps(tile, cover, lod, holdY = null, near = null, cuts = null, tubes = null) {
+    static *buildSteps(tile, cover, lod, holdY = null, near = null, cuts = null, tubes = null, farY = null) {
         if (lod !== 0) cuts = null;
         if (near && !near.ring) near = TerrainMesh.ring(tile, near);
         const n = WorldData.TILE_N;
@@ -1342,6 +1608,10 @@ class TerrainMesh {
         };
         const grid = TerrainMesh.colours(tile, cover);
         const linear = [0, 0, 0];
+        // A coarser tile draws the land laid back as the full detail does (TerrainMesh.laidBack): its vertices at their
+        // nodes laid back too. Drawn from the nodes' own heights it stood up to 37 m over the tile beside it at full
+        // detail, and the skirt closing that step stood on a skyline as a tooth (the Tremola, 1.3 km off: world-far-seams)
+        const laidCoarse = lod > 0 ? (yield* TerrainMesh.laidBackSteps(tile, near)).lowered : null;
         for (let b = 0; b < side; b++) {
             yield;
             for (let a = 0; a < side; a++) {
@@ -1350,7 +1620,7 @@ class TerrainMesh {
                 const carved = TerrainMesh.carved(zone);
                 const x = baseX + i * WorldData.CELL_M, z = baseZ + j * WorldData.CELL_M;
                 let drawnY = TerrainMesh.vertexY(tile, lod, i, j, near);
-                const lowered = cuts ? cuts.lowered.get(j * n + i) : undefined;
+                const lowered = cuts ? cuts.lowered.get(j * n + i) : laidCoarse ? laidCoarse.get(j * n + i) : undefined;
                 if (lowered !== undefined) drawnY = Math.min(drawnY, carved ? lowered - TerrainMesh.SINK_M : lowered);
                 if (carved && holdY) drawnY = holdY(x, drawnY, z);
                 const at = (j * n + i) * 3;
@@ -1470,7 +1740,10 @@ class TerrainMesh {
         // A coarser tile's skirt reaches down to its edge as the tile beside it draws it laid back at full detail
         // (TerrainMesh.laidBack lowers the same nodes there): hung from the nodes' own heights only, it ended over
         // the lowered edge and the rider saw through the seam, 700 m off
-        const laidEdge = lod > 0 ? (yield* TerrainMesh.laidBackSteps(tile, near)).lowered : null;
+        // (at every level: a tile beside it at another level draws its edge laid back, a coarse one at its own
+        // vertices, so the window reaches a coarse tile's vertex either side)
+        const laidEdge = laidCoarse || (cuts ? cuts.lowered : (yield* TerrainMesh.laidBackSteps(tile, near)).lowered);
+        const reachNodes = Math.max(stride, 4);
         for (let e = 0; e < edges.length; e++) {
             const edge = edges[e];
             yield;
@@ -1479,11 +1752,17 @@ class TerrainMesh {
                 const from = edge(k);
                 let depth = TerrainMesh.skirtDepth(tile, lod, k * stride, lines[e], near, positions[from * 3 + 1], memo);
                 if (laidEdge && laidEdge.size) {
-                    for (let m = Math.max(0, (k - 1) * stride); m <= Math.min(last, (k + 1) * stride); m++) {
+                    for (let m = Math.max(0, k * stride - reachNodes); m <= Math.min(last, k * stride + reachNodes); m++) {
                         const [i, j] = lines[e](m);
                         const low = laidEdge.get(j * n + i);
                         if (low !== undefined) depth = Math.max(depth, positions[from * 3 + 1] - low + 0.5);
                     }
+                }
+                // (and under the far grid drawn there: a tile at the window's edge on a ridge stood 8 m and more over
+                // it, its skirt 3 m deep, and the sky showed under the tile's rim, 2 km off: world-far-seams)
+                if (farY) {
+                    const below = farY(positions[from * 3], positions[from * 3 + 2]);
+                    if (below !== null) depth = Math.max(depth, positions[from * 3 + 1] - (below - TerrainMesh.FAR_UNDER_M));
                 }
                 copy(first + k, from, depth);
             }
@@ -1562,6 +1841,20 @@ class TerrainMesh {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(positionsAll, 3));
         geometry.setAttribute('color', new THREE.BufferAttribute(shadesAll, 3));
+        // Each crown clump's vertices carry its middle and a mark (TerrainMesh.clumpShare: the clumps fade in and out
+        // by their tile's distance from the bike); the land's vertices none
+        // The mark is also the clumps' share by time (CLUMP_IN_S): a tile that comes into the window with its clumps where
+        // they are drawn whole (its distance well inside the middle level) fades them in, one built again in place of a
+        // drawn tile of the same level keeps its share (stepClumps)
+        if (crowns.length) {
+            const marks = new Float32Array(positionsAll.length);
+            const was = TerrainMesh.drawnClumps().get(tile.key);
+            const start = was && was.mesh.parent ? was.share : TerrainMesh.CLUMP_MARK;
+            crowns.forEach((c, k) => {
+                for (let v = ground + k * (sides + 1); v < ground + (k + 1) * (sides + 1); v++) marks.set([c.x, c.z, start], v * 3);
+            });
+            geometry.setAttribute('clump', new THREE.BufferAttribute(marks, 3));
+        }
         // Already linear (TerrainMesh.colours): Graphics.fixColorSpaces leaves it alone
         geometry.userData.linearColors = true;
         // Lit from the land's own triangles only, and each skirt vertex as the edge vertex it hangs from: a skirt is
@@ -1648,6 +1941,13 @@ class TerrainMesh {
         // What a check needs to read the mesh on its own triangles (TerrainMesh.drawnAt): its cuts, and the vertices
         // of what closes a step (the cuts' faces and skirts), which are no land seen from above
         mesh.userData.lod = lod;
+        if (crowns.length) {
+            const marks = geometry.attributes.clump;
+            const held = { mesh, share: marks.getZ(ground) };
+            TerrainMesh.drawnClumps().set(tile.key, held);
+            // (let go with the mesh: a tile's land is freed by its geometry's dispose)
+            geometry.addEventListener('dispose', () => { if (TerrainMesh.clumpTiles.get(tile.key) === held) TerrainMesh.clumpTiles.delete(tile.key); });
+        }
         mesh.userData.cuts = cuts;
         mesh.userData.closing = extra.flat;
         // Where each kind of triangle lies in the index: the land's own (from 0), then the tile's skirts, then the

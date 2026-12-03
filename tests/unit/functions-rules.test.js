@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const { createHandlers } = require('../../functions/lib/handlers.js');
 const boards = require('../../functions/lib/boards.js');
 const { createMemoryDb } = require('../../functions/test/support/memory-db.js');
+const { asPlayer } = require('../../functions/test/support/players.js');
 
 class HttpsError extends Error {
     constructor(code, message) {
@@ -29,13 +30,13 @@ let handlers;
 beforeEach(() => {
     clock = T0;
     db = createMemoryDb();
-    handlers = createHandlers({
+    handlers = asPlayer(createHandlers({
         db,
         now: () => clock,
         randomBytes: n => Buffer.alloc(n, 7),
         HttpsError,
         table: TABLE
-    });
+    }));
 });
 
 const sign = (token, data) => createHmac('sha256', token).update(data).digest('hex');
@@ -74,23 +75,33 @@ async function submitLong(overrides = {}, finish = { finishTime: 300000, restart
 const rejects = (promise, code, text) => expect(promise).rejects.toMatchObject({ code, message: expect.stringContaining(text) });
 
 describe('the handlers module', () => {
-    test('functions/index.js exports exactly the four functions, with the schedule it had', () => {
+    test('functions/index.js exports exactly the eight functions (getGhost gives a world board its ghosts; the account adds three), with the schedule it had', () => {
+        // Only the 1st gen path: the root of firebase-functions 6+ is the 2nd gen API, and a
+        // move to it would change the deployed functions, so any other import fails here
         const stubs = {
-            'firebase-functions': {
+            'firebase-functions/v1': {
                 https: { HttpsError, onCall: fn => ({ trigger: 'onCall', fn }) },
                 pubsub: { schedule: expression => ({ onRun: fn => ({ trigger: 'schedule', expression, fn }) }) }
             },
-            'firebase-admin': { initializeApp() {}, database: () => createMemoryDb() },
+            'firebase-admin/app': { initializeApp() {} },
+            'firebase-admin/database': { getDatabase: () => createMemoryDb() },
+            'firebase-admin/auth': { getAuth: () => ({ deleteUser: async () => {} }) },
             './lib/handlers': { createHandlers }
+        };
+        const stubbed = name => {
+            if (!(name in stubs)) throw new Error(`functions/index.js requires ${name}, which this test does not expect`);
+            return stubs[name];
         };
         // Evaluated with a require of its own: jest's module system would look for the real Firebase packages
         const source = readFileSync(new URL('../../functions/index.js', import.meta.url), 'utf8');
         const exported = {};
-        new Function('require', 'exports', source)(name => stubs[name], exported);
-        expect(Object.keys(exported).sort()).toEqual(['cleanupExpiredSessions', 'getLeaderboard', 'startRun', 'submitRun']);
+        new Function('require', 'exports', source)(stubbed, exported);
+        expect(Object.keys(exported).sort()).toEqual(['cleanupExpiredSessions', 'deleteMyData', 'getGhost', 'getLeaderboard', 'getMyBests', 'saveBests', 'startRun', 'submitRun']);
+        for (const name of ['getMyBests', 'saveBests', 'deleteMyData']) expect(exported[name].trigger).toBe('onCall');
         expect(exported.startRun.trigger).toBe('onCall');
         expect(exported.submitRun.trigger).toBe('onCall');
         expect(exported.getLeaderboard.trigger).toBe('onCall');
+        expect(exported.getGhost.trigger).toBe('onCall');
         expect(exported.cleanupExpiredSessions).toMatchObject({ trigger: 'schedule', expression: 'every 1 hours' });
     });
 });
@@ -193,14 +204,15 @@ describe('player names', () => {
 });
 
 describe('limits', () => {
-    test('the floor of the 14 km board is 170151 ms, and a restart raises it by 5 s each', async () => {
+    // A restart adds no time (a crash costs the pick-up the rider is seen to play), so it raises no floor
+    test('the floor of the 14 km board is 170151 ms, with restarts or without', async () => {
         expect(boards.ruleFor(LONG_ID, TABLE).minTotalMs).toBe(170151);
         // 14 gaps of 12.1 s keep every gap above its own floor
         const fast = evenGates(14, 12000);
         await rejects(submitLong({}, { finishTime: 170150, restarts: 0 }, fast), 'invalid-argument', 'Finish too fast');
         await submitLong({}, { finishTime: 170151, restarts: 0 }, fast);
-        await rejects(submitLong({}, { finishTime: 180150, restarts: 2 }, fast), 'invalid-argument', 'Finish too fast');
-        await submitLong({}, { finishTime: 180151, restarts: 2 }, fast);
+        await rejects(submitLong({}, { finishTime: 170150, restarts: 2 }, fast), 'invalid-argument', 'Finish too fast');
+        await submitLong({}, { finishTime: 170151, restarts: 2 }, fast);
     });
 
     test('a leg of 10 minutes is inside the limits, with 9 minutes at gate 12', async () => {

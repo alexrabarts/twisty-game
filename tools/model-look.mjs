@@ -19,6 +19,8 @@
 //        [--set paint.roughness=0.6] [--set exposure=1.1] [--views front3q,side] [--close handlebar | --close-at x,y,z,r]
 //        [--size 1440x900] [--gpu] [--chrome <path>] --out <dir>
 //   node tools/model-look.mjs --model assets/cars/hatchback.glb --out <dir>
+//   node tools/model-look.mjs --model assets/cars/sports.glb --car sports [--paint 0xe0a810] --out <dir>
+//        (--car builds a traffic car as the game does, with its four wheels, its far level and its glass)
 //   node tools/model-look.mjs --sheet <dir>=<label>,<dir>=<label>[,...] --out <dir> [--views close] [--crop x,y,w,h --crop-name wheel]
 //
 // --set names a value of the scene: `<material>.<color|roughness|metalness|envMapIntensity|emissiveIntensity>=<value>`
@@ -33,7 +35,8 @@ import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const BLOCKED_HOSTS = ['cloudfunctions.net', 'firebasedatabase.app', 'firebaseio.com'];
+// (identitytoolkit, securetoken and firebaseapp.com: the player's sign-in, js/account.js, never made on the live project)
+const BLOCKED_HOSTS = ['cloudfunctions.net', 'firebasedatabase.app', 'firebaseio.com', 'identitytoolkit.googleapis.com', 'securetoken.googleapis.com', 'firebaseapp.com'];
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream' };
 export const VIEWS = ['front3q', 'side', 'rear3q', 'close', 'menu', 'chase-near', 'chase-far', 'crew'];
 // The crew rider stands this far ahead of the far chase camera's bike (m)
@@ -111,8 +114,20 @@ async function stage(spec) {
     Object.values(g.showcaseBikes || {}).forEach(v => { v.group.visible = false; });
     const spot = g.showcaseSpot.clone();
 
-    let subject, crew = null, places = {};
-    if (bikeId) {
+    let subject, crew = null, places = {}, reach = 1;
+    if (spec.car) {
+        // A traffic car as the game builds it (Car, then CarModels.dress), the body named by --car, from the file named
+        await CarModels.preload();
+        CarModels.CARS[spec.car] = spec.file;
+        const car = new Car(g.scene, null, { color: spec.paint === null ? 0xb3121c : spec.paint });
+        car.style = spec.car;
+        if ((await CarModels.dress(car)) !== true || car.kind !== spec.car) throw new Error(`the car was not dressed as ${spec.car}`);
+        car.carGroup.position.copy(spot).add(new THREE.Vector3(0, CarModels.HUB, 0));
+        car.carGroup.rotation.set(0, 0, 0);
+        subject = car.carGroup;
+        // A car is twice a bike's length: the round views stand back as far again
+        reach = 1.9;
+    } else if (bikeId) {
         const v = new Vehicle(g.scene, null, character, bikeId, { model: false, outfit: spec.outfit || null });
         v.position.copy(spot);
         v.yawAngle = 0;
@@ -184,7 +199,7 @@ async function stage(spec) {
     if (unknown.length) throw new Error(`--set names nothing in the model: ${unknown.join(', ')}`);
 
     const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    window.__look = { g, spot, subject, crew, menu, places, white, size: { w: innerWidth, h: innerHeight } };
+    window.__look = { g, spot, subject, crew, menu, places, white, reach, size: { w: innerWidth, h: innerHeight } };
     return { character: character.id, outfit: spec.outfit || (character.outfits && character.outfits[0] ? character.outfits[0].id : null), places, renderer: (() => {
         const gl = g.renderer.getContext();
         const info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -194,7 +209,7 @@ async function stage(spec) {
 
 // In the page: one view as { image, mask } data URLs, and the crop box for the crew
 function shoot(view) {
-    const { g, spot, subject, crew, menu, places, white } = window.__look;
+    const { g, spot, subject, crew, menu, places, white, reach } = window.__look;
     const cam = g.camera;
     cam.clearViewOffset();
     const at = (x, y, z) => new THREE.Vector3(spot.x + x, spot.y + y, spot.z + z);
@@ -203,9 +218,9 @@ function shoot(view) {
     if (crew) crew.visible = false;
     // The menu's own rider comes in when its files arrive: never in these pictures
     Object.values(g.showcaseBikes || {}).forEach(v => { v.group.visible = false; });
-    if (view.name === 'front3q') { eye = at(2.6, 1.25, 2.6); look = at(0, 0.7, 0); }
-    else if (view.name === 'side') { eye = at(3.8, 0.95, 0); look = at(0, 0.7, 0); }
-    else if (view.name === 'rear3q') { eye = at(-2.6, 1.3, -2.6); look = at(0, 0.7, 0); }
+    if (view.name === 'front3q') { eye = at(2.6 * reach, 1.25 * reach, 2.6 * reach); look = at(0, 0.7, 0); }
+    else if (view.name === 'side') { eye = at(3.8 * reach, 0.95, 0); look = at(0, 0.7, 0); }
+    else if (view.name === 'rear3q') { eye = at(-2.6 * reach, 1.3 * reach, -2.6 * reach); look = at(0, 0.7, 0); }
     else if (view.name === 'close') {
         const p = view.at || places[view.node];
         if (!p) throw new Error(`no node ${view.node} in the model (it has ${Object.keys(places).join(', ')})`);
@@ -403,6 +418,8 @@ async function look() {
         outfit: option('outfit') || null,
         file: generic ? (resolve(model).startsWith(root) ? resolve(model).slice(root.length + 1) : serve(model, 'model')) : serve(option('file'), 'detail'),
         far: serve(option('far'), 'far'),
+        car: option('car') || null,
+        paint: option('paint') ? Number(option('paint')) : null,
         sets: parseSets(options('set'))
     };
     const close = option('close-at') ? { at: option('close-at').split(',').map(Number) } : { node: option('close') || 'handlebar' };

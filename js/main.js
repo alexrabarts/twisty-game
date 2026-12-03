@@ -144,16 +144,17 @@ class Game {
         // Create tour system
         console.log('Creating tour system...');
         this.tourSystem = new TourSystem({ unlockAll: Game.debugEnabled(window.location.search) });
-        this.tourSystem.onViewLeaderboard = (legId) => this.showLeaderboardViewer(legId);
         this.tourSystem.onRiderShowcase = (id) => this.showcaseBikes ? this.focusRiderShowcase(id) : this.startRiderShowcase(id);
         this.tourSystem.onRiderShowcaseStart = (id) => this.startRiderShowcase(id);
         this.tourSystem.onBikeShowcase = (id) => this.changeShowcaseBike(id);
-        this.tourSystem.onTrackShowcase = (legIndex) => this.startTrackPreview(legIndex);
         this.tourSystem.riderTier = (id) => this.riderTier(id);
 
         // Initialize leaderboard service
         if (typeof LeaderboardService !== 'undefined' && window.firebaseFunctions) {
-            this.leaderboardService = new LeaderboardService(window.firebaseFunctions);
+            // The player's game account (js/account.js): a page without sign-in gets one that says so, and its runs
+            // stay on the device
+            const account = window.playerAccount || (typeof PlayerAccount !== 'undefined' ? new PlayerAccount(null) : null);
+            this.leaderboardService = new LeaderboardService(window.firebaseFunctions, account);
             console.log('Leaderboard service initialized');
         } else {
             this.leaderboardService = null;
@@ -199,14 +200,13 @@ class Game {
 
         // High score tracking
         this.highScore = parseInt(localStorage.getItem('motorcycleHighScore') || '0');
-        this.bestTime = parseFloat(localStorage.getItem('motorcycleBestTime') || '999999');
 
         // Finish state
         this.finished = false;
         this.finishTime = 0;
         this.startTime = this.now();
-        // A restart adds 5 s to the clock; the count is signed with the finish
-        this.penaltyMs = 0;
+        // A restart adds nothing to the clock (a crash costs the pick-up the rider is seen to play); the count is signed
+        // with the finish
         this.restarts = 0;
 
         // Pause state
@@ -227,6 +227,8 @@ class Game {
         this.startQuality();
         // The tuning (js/tuning.js) reads its stored values in debug mode only, and only then is its panel built
         this.startTuning();
+        // The key list of debug mode (js/debugkeys.js)
+        this.startDebugKeys();
         this.startRiderModes();
 
         // requestAnimationFrame stops on a hidden tab, so nothing else would
@@ -237,13 +239,12 @@ class Game {
             }
         });
 
-        // What the page rides is read from the URL in one place (js/ridemode.js); a page without it has the legs
-        this.rideMode = typeof RideMode !== 'undefined' ? RideMode.resolve(window.location.search) : { kind: 'legs', world: null, direct: false };
+        // What the page rides is read from the URL in one place (js/ridemode.js)
+        this.rideMode = RideMode.resolve(window.location.search);
         this.openRide();
     }
 
-    // A world named in the URL starts at once. Otherwise the menu opens: choosing a rider starts the world (the
-    // default) or, under ?legs, goes on to the leg screen; Classic legs on the rider screen goes to the leg screen
+    // A world named in the URL starts at once. Otherwise the menu opens, and choosing a rider starts the world
     openRide() {
         const mode = this.rideMode;
         if (mode.kind === 'hill') {
@@ -254,26 +255,23 @@ class Game {
             this.startWorld(mode.world);
             return;
         }
-        this.tourSystem.onWorldSelected = mode.kind === 'world' ? () => this.chooseWorld() : null;
-        this.tourSystem.createLegSelector(document.body, (leg) => {
-            console.log('Leg selected:', leg.name);
-            this.initializeGameWithLeg(leg);
-        });
+        this.tourSystem.createMenu(document.body, () => this.chooseWorld());
     }
 
-    // The hill ride (js/hill/ride.js): a ride of its own on this page, with no menu and no clock on screen; its time and board show on its end card. One that cannot
-    // start (its model did not load) hands over to the legs, as a world that cannot load does
+    // The hill ride (js/hill/ride.js): a ride of its own on this page, with no menu and no clock on screen; its time
+    // and board show on its end card. One that cannot start (its model did not load) shows the error card, as a world
+    // that cannot load does; Retry loads the page again
     startHill() {
         this.hill = new HillRide(this);
         this.hill.start().catch(error => {
             if (this.hill) this.hill.running = false;
             document.body.classList.remove('hill-on');
-            this.fallBackToLegs(error, RideMode.HILL_FAIL_NOTE);
+            this.showLoadError(error, RideMode.HILL_FAIL_NOTE, () => window.location.reload());
         });
     }
 
-    // The menu's world: a leg ridden on this page has left its systems built, so the world starts on a fresh page
-    // (the rider and bike are kept in localStorage); a page that has ridden nothing starts it here
+    // The menu's world: a ride on this page has left its systems built, so the world starts on a fresh page (the
+    // rider and bike are kept in localStorage); a page that has ridden nothing starts it here
     chooseWorld() {
         // With more than one world leg the menu asks which, on the map of the tour (WorldMap: the next open leg chosen)
         if (typeof WorldMap !== 'undefined' && WorldLegs.LIST.length > 1 && !this.rideMode.legPicked) {
@@ -285,7 +283,7 @@ class Game {
                     this.rideMode = { ...this.rideMode, world: id, legPicked: true };
                     this.chooseWorld();
                 },
-                onBack: () => { this.tourSystem.legSelectorActive = true; }
+                onBack: () => { this.tourSystem.menuActive = true; }
             });
             return;
         }
@@ -297,11 +295,11 @@ class Game {
     }
 
     // Loads the world's ride layer, then builds the game round it (WorldEnvironment.load). A world that cannot load
-    // hands over to the legs (fallBackToLegs)
+    // shows the error card (showLoadError), whose Retry loads it again
     async startWorld(id) {
         this.endMenuShowcase();
         this.removeRunOverlays();
-        this.tourSystem.hideLegSelector();
+        this.tourSystem.hideMenu();
         // A dimmed screen with the note in a panel: the last frame of the menu (the rider on the stage) stays drawn
         // behind it, and plain text over that could not be read
         const screen = document.createElement('div');
@@ -333,23 +331,23 @@ class Game {
             if (typeof BikeModels !== 'undefined' && BikeModels.preloadCrew) await BikeModels.preloadCrew();
             await this.initializeGameWithWorld(environment);
         } catch (error) {
-            this.fallBackToLegs(error);
+            this.showLoadError(error, RideMode.LOAD_FAIL_NOTE, () => this.startWorld(id));
             return;
         }
         screen.remove();
         document.body.classList.remove('world-loading-on');
     }
 
-    // The world's data did not load (a fetch error, a status other than 200, data not in the world format: the live
-    // host is not yet proven to serve world/*.bin). The legs take over with a note on the leg screen, and the rider
-    // screen stops offering the world for the rest of the page
-    fallBackToLegs(error, notice = RideMode.FALLBACK_NOTE) {
-        console.error('Failed to load the world; the classic legs take over:', error);
-        const note = document.getElementById('world-loading');
-        if (note) note.remove();
+    // A ride that could not load: the world's data (a fetch error, a status other than 200, data not in the world
+    // format), the land during a ride, or the hill ride. A card on the dialog stack (js/modals.js) says so, with Retry
+    // (`retry`, after a world built part-way is torn down) and Back to menu (the plain page). Nothing else takes over
+    showLoadError(error, note, retry) {
+        console.error('The ride could not load:', error);
+        const loading = document.getElementById('world-loading');
+        if (loading) loading.remove();
         document.body.classList.remove('world-loading-on');
-        // A world built part-way is torn down, so nothing keyed off isWorld sees it
-        if (this.environment && this.environment.isWorld) {
+        // A world built part-way is torn down, so nothing keyed off the environment sees it
+        if (this.environment) {
             try {
                 this.cleanupCurrentLeg();
             } catch (cleanup) {
@@ -357,17 +355,52 @@ class Game {
             }
             this.environment = null;
         }
-        this.rideMode = { kind: 'legs', world: null, direct: false };
-        this.tourSystem.onWorldSelected = null;
-        this.tourSystem.createLegSelector(document.body, (leg) => this.initializeGameWithLeg(leg));
-        this.tourSystem.showTrackScreen();
-        this.tourSystem.showNotice(notice);
+        const old = document.getElementById('loadError');
+        if (old) Modals.close(old);
+        const card = document.createElement('div');
+        card.id = 'loadError';
+        card.className = 'run-card load-error-card';
+        card.setAttribute('role', 'alertdialog');
+        card.setAttribute('aria-label', RideMode.LOAD_FAIL_TITLE);
+        const title = document.createElement('div');
+        title.className = 'load-error-title';
+        title.textContent = RideMode.LOAD_FAIL_TITLE;
+        const text = document.createElement('div');
+        text.className = 'load-error-text';
+        text.textContent = note;
+        const buttons = document.createElement('div');
+        buttons.className = 'run-buttons';
+        buttons.innerHTML = `
+            <button id="loadRetryBtn" class="btn btn-primary" data-key="KeyR"><u>R</u>etry</button>
+            <button id="loadMenuBtn" class="btn" data-key="KeyM" data-menu>Back to <u>m</u>enu</button>`;
+        card.append(title, text, buttons);
+        // No ride is up: no HUD under the card
+        document.body.classList.add('load-error-on');
+        Modals.open(card);
+        card.querySelector('#loadRetryBtn').addEventListener('click', () => {
+            Modals.close(card);
+            document.body.classList.remove('load-error-on');
+            retry();
+        });
+        card.querySelector('#loadMenuBtn').addEventListener('click', () => {
+            Modals.close(card);
+            window.location.assign(window.location.pathname);
+        });
+        return card;
+    }
+
+    // A world ride whose land stopped loading (watchLand): the error card, whose Retry starts the same world again.
+    // The name is older than the card, from when the old procedural legs took over here:
+    // tests/unit/world-tile-retry.test.js holds it
+    fallBackToLegs(error, note) {
+        const id = this.rideMode && this.rideMode.world;
+        this.showLoadError(error, note, () => this.startWorld(id));
     }
 
     // The land round the bike in a world ride (WorldStreamer.landState), once a frame: the rider is told while land near
     // the bike is still loading (the far land is drawn there meanwhile, and the road over it), the bike is held while
     // its own tile has no data, and land that never comes ends the ride the way a world that cannot load at the start
-    // does: the classic legs take over with a note. A ride that has finished is left alone
+    // does: the error card, whose Retry starts the world again. A ride that has finished is left alone
     watchLand() {
         const environment = this.environment, vehicle = this.vehicle;
         if (!environment || !environment.isWorld || !environment.streamer || !vehicle || this.finished) {
@@ -402,12 +435,22 @@ class Game {
         this.landNote = null;
     }
 
-    // The game on a world: no cones or rockfalls are built (they are leg systems), traffic rides the
-    // route, and the atmosphere track runs along the whole ride in 100 m units (R5).
+    // The game on a world: traffic rides the route, and the atmosphere track runs along the whole ride in 100 m
+    // units (R5).
     async initializeGameWithWorld(environment) {
         this.beginTunedRide();
         this.selectedCharacter = this.tourSystem.getSelectedCharacter ? this.tourSystem.getSelectedCharacter() : null;
         this.environment = environment;
+        // The old forts at the top of leg 3's hidden track (js/world/forts.js): loaded with the stage, placed when the land is in
+        this.forts = null;
+        if (typeof WorldForts !== 'undefined' && typeof SceneAssets !== 'undefined') {
+            WorldForts.load(environment, SceneAssets.loadModel, SceneAssets.loadImage).then(forts => { if (this.environment === environment) this.forts = forts; });
+        }
+        // The cable cars the folder shows (js/world/cablecars.js), where its manifest names them
+        this.cableCars = null;
+        if (typeof WorldCableCars !== 'undefined' && typeof SceneAssets !== 'undefined') {
+            WorldCableCars.load(environment, SceneAssets.loadModel).then(cars => { if (this.environment === environment) this.cableCars = cars; else if (cars) cars.dispose(); });
+        }
         this.environment.onMeshBuilt = root => {
             this.graphics.fixColorSpaces(root);
             this.thinTrees(root);
@@ -422,10 +465,8 @@ class Game {
         };
         this.environment.applyLandscapeConfig(this.environment.config.look);
         this.applyShadowBox(this.environment.config.render);
-        this.cones = null;
-        this.rockfalls = null;
         this.particles = new ParticleSystem(this.scene);
-        // The far land stands up to 40 km away (FarLand); a leg keeps its 5 km
+        // The far land stands up to 40 km away (FarLand)
         this.camera.far = WorldEnvironment.FAR_PLANE_M;
         this.camera.updateProjectionMatrix();
         // (the stage's own sky, measured on its photos: WorldLooks.viewOf)
@@ -449,12 +490,26 @@ class Game {
         this.vehicle.environment = this.environment;
         if (this.weatherSystem) this.vehicle.setWeatherSystem(this.weatherSystem);
 
-        const start = this.environment.startPosition();
+        // (the leg before's record of the start stop: the start bay is the one that leg parks the player in, LegStart)
+        if (typeof LegStart !== 'undefined') await LegStart.loadPrevious(this.environment);
+        let start = this.environment.startPosition();
         this.vehicle.position.set(start.x, start.y, start.z);
         this.vehicle.yawAngle = start.heading;
+        // (a bike parked in a bay stands: the ride's rolling start is for a bike put down on the road)
+        if (start.inBay) this.vehicle.speed = 0;
         this.vehicle.findNearestRoadSegment();
         // The ground under the first frame is here before the bike is
         await this.environment.streamer.settle(start, this.environment.startS);
+        // (and a bay is chosen again on the land now in: the way the end of the leg before faces its bays is read on it,
+        // EndShot.views, so the player starts in the bay that end parks it in)
+        if (start.inBay) {
+            this.environment.legStartPose = undefined;
+            this.environment.legStartBays = undefined;
+            start = this.environment.startPosition();
+            this.vehicle.position.set(start.x, start.y, start.z);
+            this.vehicle.yawAngle = start.heading;
+            this.vehicle.findNearestRoadSegment();
+        }
 
         this.traffic = new Traffic(this.scene, this.environment, this.selectedCharacter ? this.selectedCharacter.name : null);
         this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(this.environment.startS), {
@@ -482,6 +537,7 @@ class Game {
         this.environment.guide.onWarning = (text) => showCallout(text, 'bad', Game.CALLOUT_MS.warning);
         this.resetRunState();
         this.armWorldStart();
+        this.parkCrewAtStart();
         this.graphics.fixColorSpaces();
         this.setupPerformanceCulling();
         this.accumulatedTime = 0;
@@ -490,6 +546,32 @@ class Game {
         this.frameCount = 0;
         this.adaptGraceUntil = performance.now() + 4000;
         this.animationFrameId = requestAnimationFrame(() => this.animate());
+    }
+
+    // The crew of a leg that starts in a bay starts in the bays beside the player's, still, front first (LegStart.crewBays):
+    // the group moves off from a stand by ride distance, front first (CrewGroup), and each bike pulls out of its bay to
+    // its lane as it goes (AIMotorcycle.updateLanePosition, LegStart.pullOut)
+    parkCrewAtStart() {
+        const env = this.environment, traffic = this.traffic;
+        if (!traffic) return;
+        for (const bike of traffic.motorcycles) bike.bay = null;
+        if (this.freeRoam || typeof LegStart === 'undefined' || !LegStart.pose(env)) return;
+        const route = env.route;
+        const sOf = b => route.fromUnits(b.currentSegment + b.segmentProgress);
+        const crew = traffic.motorcycles.slice().sort((a, b) => sOf(b) - sOf(a));
+        const bays = LegStart.crewBays(env, crew.length);
+        this.showBayLines(env.legStartBays, (x, z) => { const found = LegStart.stopOf(env); return found ? found.area.heightAt(x, z) : env.ground.groundY(x, z, null); });
+        crew.forEach((bike, k) => {
+            const bay = bays[k];
+            if (!bay) return;
+            const u = route.toUnits(bay.s0);
+            bike.currentSegment = Math.floor(u);
+            bike.segmentProgress = u - Math.floor(u);
+            bike.currentSpeed = 0;
+            bike.bay = bay;
+            if (traffic.group && bike.ride && traffic.group.placed) traffic.group.placed(bike.ride);
+            if (bike.updatePosition) bike.updatePosition();
+        });
     }
 
     // The progress bar of the HUD: the stage ridden, with a tick for each of its checkpoints
@@ -602,7 +684,7 @@ class Game {
         if (this.discoveries && !v.crashed) {
             const found = this.discoveries.step(v.position.x, v.position.z, dt);
             if (found) {
-                showCallout(`Discovered: ${found.name}`, 'good', Game.CALLOUT_MS.restart);
+                showCallout(found.note || `Discovered: ${found.name}`, 'good', Game.CALLOUT_MS.restart);
                 this.showDiscoveries();
             }
         }
@@ -620,10 +702,15 @@ class Game {
         if (at.zone === 'hard' && !v.crashed) this.restartInPlace('edge');
     }
 
-    // A world ride starts on the start line (a restart is in place: restartInPlace)
+    // A world ride starts on the start line (a restart is in place: restartInPlace), or parked in a bay of the leg's start
+    // stop (LegStart). From a bay the clock is held at nought until the bike moves off (a standing start, as on the ride),
+    // and the guide's rules and the run's progress wait until it is on the ride's carriageway
     armWorldStart() {
         const start = this.environment.startPosition();
         this.worldRun.begin(this.environment.startS);
+        this.worldStartHeld = !this.freeRoam && !!start.inBay;
+        this.worldStartMoved = false;
+        if (this.environment.guide) this.environment.guide.held = this.worldStartHeld;
         // (free roam may start elsewhere: Game.startFreeRoam put the bike there)
         if (this.freeRoam) {
             this.worldCamera.reset(this.vehicle.yawAngle);
@@ -634,6 +721,240 @@ class Game {
         }
         // Each ride draws its own chance of a marmot crossing the road (Marmots.CROSSING)
         if (this.environment.marmots) this.environment.marmots.seed(Math.floor(Math.random() * 1e9));
+        this.beginGhostRide();
+    }
+
+    // The id of the ride's online board (WorldTour.boardId: its ghosts belong to it), or null in free roam
+    worldBoardId() {
+        const env = this.environment;
+        if (!env || !env.isWorld || !env.stage || this.freeRoam || typeof WorldTour === 'undefined' || !WorldTour.boardId) return null;
+        return WorldTour.boardId(env.stage.id);
+    }
+
+    // Whether this ride's time may be kept: the rule of the map's best time (WorldMap.recordBest): data that may be
+    // trusted, no debug skip, no free fly, not tuned, not free roam
+    ghostTrusted() {
+        const env = this.environment;
+        return !!(env && env.isWorld && env.stage && !this.freeRoam && env.submitAllowed && !this.rideTuned);
+    }
+
+    // A ride starts (armWorldStart): the trace of a ride whose time may be kept is recorded (GhostTrace.Recorder), its
+    // online session opens (not in debug mode, which never posts: TourSystem unlockAll), and the ghost chosen for the
+    // board (GhostPick: the leg record and the own best unless others were picked) are read and ridden. .agent/system/ui.md, "Ghosts"
+    beginGhostRide() {
+        this.dropGhostRecord();
+        const boardId = this.worldBoardId();
+        if (!boardId || typeof GhostTrace === 'undefined') {
+            // (free roam rides with no ghost: one still loading is let go)
+            this.ghostToken = (this.ghostToken || 0) + 1;
+            this.dropGhosts();
+            return;
+        }
+        if (this.ghostTrusted()) {
+            this.ghostRecorder = new GhostTrace.Recorder({ boardId, rider: this.selectedCharacter ? this.selectedCharacter.id : '', bike: this.ghostBike() });
+            this.ghostRecorder.restartsSeen = this.restarts;
+            const debug = this.tourSystem && this.tourSystem.unlockAll;
+            const service = this.leaderboardService;
+            if (!debug && service && service.openSession) {
+                this.worldSession = service.openSession(boardId, { protocol: 2, gates: (this.environment.checkpoints || []).length });
+                this.worldSession.bike = this.ghostBike();
+                // (the name entry, Game.showLeaderboardEntryUI, and recordRestart go through the service's own session)
+                service.session = this.worldSession;
+            }
+        }
+        this.loadGhost(boardId);
+    }
+
+    // The bike the ride is on (BIKE_MODELS id): ghosts are kept and chosen by board and bike
+    ghostBike() {
+        return this.vehicle && this.vehicle.model ? String(this.vehicle.model) : '';
+    }
+
+    // The trace and the session of a ride that may no longer be kept (a skip, the free fly, the tuning) or is begun again
+    dropGhostRecord() {
+        this.ghostRecorder = null;
+        if (this.worldSession) this.worldSession.cancel();
+        this.worldSession = null;
+    }
+
+    // The ghosts chosen for the board (GhostPick, GhostLineup: by default the leg record and the own best on this
+    // bike), read from this browser (the own best) or fetched from the board (getGhost)
+    async loadGhost(boardId) {
+        const token = this.ghostToken = (this.ghostToken || 0) + 1;
+        this.dropGhosts();
+        if (typeof GhostRider === 'undefined' || typeof GhostPick === 'undefined' || typeof GhostLineup === 'undefined') return;
+        const bike = this.ghostBike();
+        const pick = GhostPick.get(boardId);
+        const service = this.leaderboardService && this.leaderboardService.fetchGhost ? this.leaderboardService : null;
+        // (the own best on this bike, kept in this browser. A Google account's best on the server is taken into it by
+        // BestSync, js/account.js, where it is faster: a ride that starts while that runs waits for it, a few seconds at most)
+        const own = async () => {
+            const account = typeof window !== 'undefined' ? window.playerAccount : null;
+            await GhostLineup.settle(account && account.syncing, GhostLineup.SYNC_WAIT_MS);
+            const best = await GhostStore.get(GhostStore.key(boardId, bike));
+            return best ? { trace: GhostTrace.unpack(best.bytes), text: GhostTrace.toBase64(best.bytes) } : null;
+        };
+        // (a ghost off the board, kept for the ride's restarts: the board's own fetches are few)
+        if (!this.ghostFetched || this.ghostFetched.boardId !== boardId) this.ghostFetched = { boardId, results: new Map() };
+        const cache = this.ghostFetched.results;
+        const fetch = async (which) => {
+            const key = JSON.stringify(which);
+            if (cache.has(key)) return cache.get(key);
+            const result = await service.fetchGhost(boardId, which);
+            if (result.success) cache.set(key, result);
+            return result;
+        };
+        const board = async (which) => {
+            if (!service) return null;
+            let result = await fetch(which);
+            // (a server from before the leg record's request: the board's fastest ghost, by its entry)
+            if (!result.success && which.record && !/no ghost/i.test(result.error || '') && service.fetchLeaderboard) {
+                const list = await service.fetchLeaderboard(boardId, 1);
+                const first = list.success && list.ghosts && list.ghosts[0];
+                if (first) result = await fetch({ entryId: first.entryId });
+            }
+            if (!result.success) {
+                console.warn(`Ghosts: no ghost on the board for ${JSON.stringify(which)} (${result.error})`);
+                return null;
+            }
+            return { trace: GhostTrace.unpack(GhostTrace.fromBase64(result.trace)), text: result.trace, playerName: result.playerName };
+        };
+        let lineup = [];
+        try {
+            lineup = await GhostLineup.resolve(pick, { bike, own, board });
+        } catch (error) {
+            console.warn('Ghosts: the ghosts could not be read', error);
+        }
+        if (token !== this.ghostToken) return;
+        this.ghosts = lineup
+            .filter(g => g.trace.boardId === boardId)
+            .map(g => new GhostRider(this.scene, g.trace, { label: g.label, role: g.role }));
+    }
+
+    // Every ghost off the road, and its marker off the progress bar
+    dropGhosts() {
+        for (const ghost of this.ghosts || []) ghost.dispose();
+        this.ghosts = [];
+        if (this.hud && this.hud.setGhostMarks) this.hud.setGhostMarks([]);
+        if (this.hud && this.hud.setGhostStrip) this.hud.setGhostStrip([], 0);
+    }
+
+    // Each ghost's place on the ride at the race clock, [{role, s, ghost}] (s NaN when not known): its pose projected on
+    // the route from its last place (a hint keeps it on its own road), once a frame for the bar's markers
+    // (HudRules.ghostShare) and the strip under the bar
+    ghostPlaces() {
+        const route = this.environment && this.environment.route;
+        if (!route || !this.ghosts || !this.ghosts.length) return [];
+        return this.ghosts.map((ghost) => {
+            let s = NaN;
+            if (ghost.at) {
+                ghost.near = route.project(ghost.at.x, ghost.at.z, ghost.near, ghost.near || {});
+                if (ghost.near.index >= 0) s = ghost.near.s;
+            }
+            return { role: ghost.role, s, ghost };
+        });
+    }
+
+    // Samples of a ghost's trace put on the ride each frame until its course is whole (Game.ghostCourse)
+    static get GHOST_COURSE_SLICE() { return 600; }
+
+    // A ghost's course on the ride (HudRules.course): each sample of its trace projected on the route, at its race-clock
+    // time. A slice of samples a frame, so a long trace costs no frame a hitch; null until it is whole
+    ghostCourse(ghost, route) {
+        if (ghost.course) return ghost.course;
+        const trace = ghost.trace;
+        const n = GhostTrace.count(trace);
+        const b = ghost.courseBuild || (ghost.courseBuild = { i: 0, s: new Float64Array(n), ms: new Float64Array(n), at: null });
+        const end = Math.min(n, b.i + Game.GHOST_COURSE_SLICE);
+        for (; b.i < end; b.i++) {
+            b.at = route.project(trace.x[b.i], trace.z[b.i], b.at, b.at || {});
+            b.s[b.i] = b.at.index >= 0 ? b.at.s : NaN;
+            b.ms[b.i] = GhostTrace.raceMs(trace, GhostTrace.sampleMs(trace, b.i));
+        }
+        if (b.i < n) return null;
+        ghost.course = HudRules.course(b.s, b.ms);
+        ghost.courseBuild = null;
+        return ghost.course;
+    }
+
+    // The live gap to each ghost at the rider's place `s` (m) and race time `raceMs`: his time less the ghost's when it
+    // was (or will be) at that place, as a split's gap at a gate (GhostLineup.gaps); plus is behind. NaN until the
+    // ghost's course is whole, or when its trace never reaches the place
+    ghostGap(ghost, s, raceMs) {
+        const route = this.environment && this.environment.route;
+        const course = route && typeof GhostTrace !== 'undefined' ? this.ghostCourse(ghost, route) : null;
+        const at = HudRules.courseTime(course, s);
+        return Number.isFinite(at) ? Math.round(raceMs - at) : NaN;
+    }
+
+    // The drawn bike's pose, as the trace keeps it (the group's place and its turn, order YXZ)
+    ghostPose() {
+        const g = this.vehicle.group;
+        return { x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y, pitch: g.rotation.x, roll: g.rotation.z };
+    }
+
+    // Each frame of a world ride: the trace takes the frame on the race clock (a restart since the frame before starts a
+    // new run of samples), and the ghost rides at the race clock
+    stepGhost() {
+        if ((this.ghostRecorder || this.worldSession) && !this.finished && !this.ghostTrusted()) this.dropGhostRecord();
+        const rec = this.ghostRecorder;
+        if (rec && !this.finished && this.vehicle) {
+            const restarted = this.restarts !== rec.restartsSeen;
+            rec.restartsSeen = this.restarts;
+            rec.step(this.raceElapsed(), this.ghostPose(), restarted, !!this.vehicle.crashed);
+        }
+        if (this.ghosts && this.vehicle) for (const ghost of this.ghosts) ghost.update(this.raceElapsed(), this.vehicle.position);
+    }
+
+    // The finish of a ride whose time may be kept: the trace ends on the line, becomes the player's best of the board
+    // when it beats the one kept (GhostStore), and goes with the time when it is sent (RunSession.trace)
+    finishGhostRide(finishTime) {
+        const rec = this.ghostRecorder;
+        this.ghostRecorder = null;
+        if (!rec || !this.ghostTrusted() || typeof GhostTrace === 'undefined') return null;
+        const time = Math.round(finishTime);
+        const gates = (this.environment.checkpoints || []).map(cp => this.checkpointTimes[cp.index]);
+        const trace = rec.finish(finishTime, this.ghostPose(), { timeMs: time, gates });
+        let bytes = null;
+        try {
+            bytes = GhostTrace.pack(trace);
+        } catch (error) {
+            console.warn('Ghosts: the trace is not packed', error);
+            return null;
+        }
+        this.lastGhostBytes = bytes;
+        // A new best of this browser also goes to a Google account's bests (BestSync, js/account.js)
+        const sync = typeof window !== 'undefined' && window.playerAccount ? window.playerAccount.bests : null;
+        if (typeof GhostStore !== 'undefined') {
+            GhostStore.keep(GhostStore.key(trace.boardId, trace.bike), bytes, time)
+                .then(kept => (kept && sync ? sync.keep(trace.boardId, trace.bike, time, bytes) : false))
+                .catch(error => console.warn('Ghosts: the best is not kept', error));
+        }
+        const session = this.worldSession;
+        if (session) {
+            if (bytes.length <= GhostTrace.MAX_BYTES) session.trace = GhostTrace.toBase64(bytes);
+            session.recordFinish(time).catch(error => console.error('Failed to record the finish:', error));
+        }
+        return trace;
+    }
+
+    // The finish card's line of the gaps to the ghosts ridden with, at the line: the leg record's first
+    ghostFinishLine() {
+        if (!this.ghosts || !this.ghosts.length || !Number.isFinite(this.finishTime) || typeof GhostLineup === 'undefined') return '';
+        const gaps = GhostLineup.finishGaps(this.ghosts, this.finishTime);
+        if (!gaps.length) return '';
+        const parts = gaps.map(g => `<span class="delta-${RaceTiming.deltaClass(g.ms)}">${GhostRider.gapText(g.ms, g.tag)}</span>`);
+        return `<div class="finish-board ghost-gaps">${parts.join(' ')} at the line</div>`;
+    }
+
+    // The finish card's button to the ghosts and the board (GhostPicker), and its listener
+    ghostButton() {
+        return this.worldBoardId() && typeof GhostPicker !== 'undefined' ? '<button id="finishGhostBtn" class="finish-btn secondary" data-key="KeyG"><u>G</u>HOSTS</button>' : '';
+    }
+
+    wireGhostButton(banner) {
+        const button = banner.querySelector('#finishGhostBtn');
+        if (button) button.addEventListener('click', () => GhostPicker.open(this));
     }
 
     // What the guide reads each frame; the projection is the vehicle's own, from its wall check
@@ -656,154 +977,6 @@ class Game {
         }
         list.length = n;
         return list;
-    }
-
-    initializeGameWithLeg(leg) {
-        this.beginTunedRide();
-        // Tear down any menu showcase (bikes / preview environment / RAF loop)
-        this.endMenuShowcase();
-
-        // No banner from an earlier run may sit over the new leg
-        this.removeRunOverlays();
-
-        // Hide tour selector
-        this.tourSystem.hideLegSelector();
-
-        // Resolve the selected rider before building anything that needs it
-        this.selectedCharacter = this.tourSystem.getSelectedCharacter ? this.tourSystem.getSelectedCharacter() : null;
-
-        console.log('Creating environment...');
-        try {
-            // Create environment with lazy generation for the selected leg
-            const legIndex = this.tourSystem.getCurrentLegIndex();
-            this.environment = new Environment(this.scene, leg.startSegment, leg.endSegment, legIndex);
-            console.log('Environment created successfully');
-
-            // The landscape's fog density is written first: the weather system reads it
-            this.environment.applyLandscapeConfig(this.environment.config.look);
-            this.applyShadowBox(this.environment.config.render);
-
-            // The light, sky, fog and weather of the leg, from the track
-            this.atmosphereTrack = AtmosphereTrack.forLeg(leg, this.environment.config, this.environment);
-            console.log('Initializing weather system...');
-            if (typeof WeatherSystem !== 'undefined') {
-                if (this.weatherSystem) this.weatherSystem.dispose();
-                // A leg of several looks draws its weather from a seeded stream: the same
-                // for every rider, and apart from the stream that cones and traffic read
-                const random = this.atmosphereTrack.parts.length > 1
-                    ? AtmosphereTrack.seededRandom(TourSystem.boardId(leg))
-                    : Math.random;
-                this.weatherSystem = new WeatherSystem(this.scene, this.camera, random);
-                this.weatherSystem.surfaceGrip = this.environment.config.grip ?? 1;
-                this.weatherSystem.prepare(this.atmosphereTrack.weatherTypes());
-            } else {
-                console.warn('WeatherSystem class not found');
-            }
-            this.snapAtmosphere(this.atmosphereTrack, leg.startSegment, {
-                environment: this.environment,
-                weatherSystem: this.weatherSystem || null
-            });
-        } catch (error) {
-            console.error('Failed to create environment:', error);
-            throw error;
-        }
-
-        console.log('Creating cones course...');
-        this.cones = new Cones(this.scene, this.environment, (points) => {
-            this.addScore(points);
-            this.showConeHitNotification(points);
-            this.soundManager.playConeHitSound();
-        });
-
-        console.log('Creating rockfall hazards...');
-        this.rockfalls = (typeof RockfallSystem !== 'undefined')
-            ? new RockfallSystem(this.scene, this.environment)
-            : null;
-
-        console.log('Creating traffic...');
-        this.traffic = new Traffic(this.scene, this.environment, this.selectedCharacter ? this.selectedCharacter.name : null);
-
-        console.log('Creating particle system...');
-        this.particles = new ParticleSystem(this.scene);
-
-        console.log('Creating vehicle...');
-        this.vehicle = new Vehicle(this.scene, (points) => this.addScore(points), this.selectedCharacter, this.selectedBike(), { outfit: this.selectedOutfit() });
-        this.vehicle.environment = this.environment; // Pass environment reference for elevation
-
-        // Connect weather system to vehicle
-        if (this.weatherSystem) {
-            this.vehicle.setWeatherSystem(this.weatherSystem);
-        }
-
-        // Initialize vehicle at leg start position
-        if (this.environment.route && this.environment.route.unitCount > 0) {
-            const startPos = this.tourSystem.getStartingPosition(this.environment.route);
-            this.vehicle.position.x = startPos.x;
-            this.vehicle.position.y = startPos.y;
-            this.vehicle.position.z = startPos.z;
-            this.vehicle.yawAngle = startPos.heading;
-
-            // Initialize segment tracking to match the actual spawn point
-            // (getStartingPosition spawns a few segments into the leg)
-            this.vehicle.findNearestRoadSegment();
-
-            console.log(`Starting at segment ${leg.startSegment}: position (${startPos.x.toFixed(1)}, ${startPos.y.toFixed(1)}, ${startPos.z.toFixed(1)})`);
-
-            // Initialize camera in follow position behind bike
-            const normalCameraOffset = this.baseCameraOffset.clone();
-            normalCameraOffset.applyEuler(new THREE.Euler(0, this.vehicle.yawAngle, 0));
-            const normalCameraPos = this.vehicle.position.clone().add(normalCameraOffset);
-
-            // Position camera in follow position
-            this.camera.position.set(normalCameraPos.x, normalCameraPos.y, normalCameraPos.z);
-            this.cameraIntroStartPos.copy(normalCameraPos);
-            this.cameraIntroEndPos.copy(normalCameraPos);
-            this.currentCameraPos.copy(normalCameraPos);
-        }
-
-        // Reset game state for new leg
-        this.resetRunState();
-
-        // Tag the new scene's textures and vertex colours before the first
-        // frame (the periodic scan would show it washed out for a moment)
-        this.graphics.fixColorSpaces();
-
-        // Every shader a converted leg will need, compiled with the bike in the scene
-        this.prewarmCourse();
-
-        // Classify the freshly built scene for distance culling
-        this.setupPerformanceCulling();
-
-        // Start the new leg's loop with a clean timestep accumulator
-        this.accumulatedTime = 0;
-        if (this.clock) {
-            this.clock.getDelta();
-        }
-        // The first second after a scene build is slow; do not let the
-        // adaptive resolution read it as the steady frame rate
-        this.lastTime = performance.now();
-        this.frameCount = 0;
-        // Shaders compile during the first seconds of a leg; frame rates
-        // measured then say nothing about the steady state
-        this.adaptGraceUntil = performance.now() + 4000;
-
-        // Start leaderboard session (a tuned ride keeps none: markTuned)
-        if (this.leaderboardService && !this.rideTuned) {
-            this.leaderboardService.startRun(TourSystem.boardId(leg), this.leaderboardExpectation(leg)).then(result => {
-                if (result === true) {
-                    console.log('Leaderboard session started for leg:', leg.id);
-                } else if (result.error) {
-                    console.warn('Leaderboard session start failed:', result.message);
-                }
-            }).catch(error => {
-                console.error('Failed to start leaderboard session:', error);
-            });
-        }
-        this.loadSplitReferences(leg);
-
-        console.log('Starting animation loop...');
-        // Delay first frame to ensure renderer is fully initialized
-        this.animationFrameId = requestAnimationFrame(() => this.animate());
     }
 
     // The quality ladder (js/quality.js, .agent/system/graphics.md): one table of graphics levels, the level chosen
@@ -845,6 +1018,11 @@ class Game {
         if (typeof TubeShade !== 'undefined') TubeShade.setDetail(level.shadowMap > 0);
         this.treeShare = level.treeShare;
         this.treeNear = level.treeNear;
+        // (the far houses' atlas at the level's side: a phone's levels draw it at half, Scenery.setFarAtlasSize)
+        if (typeof Scenery !== 'undefined') Scenery.setFarAtlasSize(level.farAtlas);
+        // (and the window it draws: its caps, and the room measured against it at once, Game.budgetWindow)
+        if (this.windowTriangles !== level.window) this.windowBudgetAt = 0;
+        this.windowTriangles = level.window;
         if (this.environment && this.environment.isWorld) this.thinTrees(this.environment.sceneryGroup);
         if (reason !== 'start') console.log(`Quality: ${Quality.describe(index, reason === 'fixed')} (${reason})`);
         this.showQuality();
@@ -907,6 +1085,7 @@ class Game {
     thinTrees(root) {
         if (!root || !this.environment || !this.environment.scenery || !this.environment.scenery.setTrees) return;
         this.environment.scenery.setTrees(this.treeShare === undefined ? 1 : this.treeShare, this.treeNear);
+        if (this.environment.scenery.setWindow) this.environment.scenery.setWindow(this.windowTriangles);
     }
 
     // The tuning panel's graphics row: Auto (the frame time) or one level fixed, to test a level by eye. A fixed level
@@ -959,32 +1138,6 @@ class Game {
         if (quality.sample(now - last, work, now)) this.showQuality();
     }
 
-    // A converted leg draws new kinds of ground, water and dressing part by
-    // part. Every shader it will need is compiled now, at the leg start,
-    // from a sample of each part, not on the frame a part first comes into view.
-    prewarmCourse() {
-        const env = this.environment;
-        if (!env || !env.sections || !this.graphics || !this.graphics.renderer) return;
-        const putAway = env.warmSections();
-        // Weather particles, a hidden floor or a light switched on later down
-        // the road each change a program: everything is shown for one compile,
-        // and the scene as it stands is compiled too
-        const hidden = [];
-        try {
-            this.graphics.renderer.compile(this.scene, this.camera);
-            this.scene.traverse(object => {
-                if (!object.visible) {
-                    hidden.push(object);
-                    object.visible = true;
-                }
-            });
-            this.graphics.renderer.compile(this.scene, this.camera);
-        } finally {
-            hidden.forEach(object => { object.visible = false; });
-            putAway();
-        }
-    }
-
     // The weather down the ride changes programs when it comes: its particles are new ones, and the headlight it
     // switches on is a light every lit material is compiled for. Both are compiled now, not on the frame it starts
     // to rain
@@ -992,7 +1145,7 @@ class Game {
     // into the frame and the sun's shadow, behind the loading screen: a model first drawn in a ride compiled its
     // programs on that frame (world-shot: 230 ms)
     // What the window draws besides the scenery's houses, boulders and trees, measured once a second, and the room it
-    // leaves them under Scenery.WINDOW_TRIANGLES (Scenery.setWindowRoom). As LEG_BUDGET counts: every mesh drawn in
+    // leaves them under the level's window (Quality.LEVELS `window`, Scenery.setWindow; Scenery.setWindowRoom). As LEG_BUDGET counts: every mesh drawn in
     // the scene, the ground cover apart (tools/terrain-check.mjs countScene).
     // The riders are not measured: the player's bike and rider, the crew's and the cars' take a fixed share
     // (riderRoom), every one of them counted as drawn, the most seen in the ride. They move in and out of the window
@@ -1006,7 +1159,9 @@ class Game {
         const now = performance.now();
         if (!force && this.windowBudgetAt && now - this.windowBudgetAt < Game.WINDOW_BUDGET_MS) return;
         this.windowBudgetAt = now;
-        const riders = new Set([this.vehicle && this.vehicle.group]);
+        // (the ghost riders too, js/world/ghost.js: each counted as drawn, with its bike and its rider, whether shown now
+        // or not; GhostLineup.MAX bounds them)
+        const riders = new Set([this.vehicle && this.vehicle.group, ...(this.ghosts || []).map(g => g.group)]);
         if (this.traffic) {
             for (const bike of this.traffic.motorcycles || []) riders.add(bike.bikeGroup);
             for (const car of this.traffic.cars || []) riders.add(car.carGroup);
@@ -1043,7 +1198,8 @@ class Game {
         if (rests.length > Game.WINDOW_SAMPLES) rests.shift();
         const sorted = [...rests].sort((a, b) => a - b);
         const steady = sorted[Math.floor(sorted.length / 2)];
-        scenery.setWindowRoom(Math.max(0, Math.round(Scenery.WINDOW_TRIANGLES - steady - this.riderRoom)));
+        const window = scenery.windowTriangles || Scenery.WINDOW_TRIANGLES;
+        scenery.setWindowRoom(Math.max(0, Math.round(window - steady - this.riderRoom)));
     }
 
     static get WINDOW_BUDGET_MS() { return 1000; }
@@ -1073,6 +1229,14 @@ class Game {
             puff.frustumCulled = false;
             this.scene.add(puff);
         }
+        // (and the far town a held view down a valley draws, in the world's group as it is: its program, compiled on the
+        // scene's first frame, made a frame of 218 ms)
+        const town = typeof StopScene !== 'undefined' && StopScene.townMesh && this.environment.group ? StopScene.townMesh([{ x: 0, z: 0, w: 8, d: 10, h: 7, heading: 0 }], () => -10000, { x: 1e6, z: 1e6 }) : null;
+        if (town) {
+            town.frustumCulled = false;
+            this.environment.group.add(town);
+            if (typeof LandShade !== 'undefined') LandShade.hazeTree(town);
+        }
         // (with the headlight on and off: a program counts the lights in view, and the ride switches it with the look)
         const light = this.headlight, was = light ? light.visible : null;
         try {
@@ -1086,6 +1250,10 @@ class Game {
             parent.remove(group);
             // (its material is kept, not disposed: disposed, its program went with it)
             if (puff) this.scene.remove(puff);
+            if (town) {
+                this.environment.group.remove(town);
+                town.geometry.dispose();
+            }
             group.traverse((o) => {
                 if (o.isInstancedMesh) o.dispose();
                 else if (o.isMesh) o.geometry.dispose();
@@ -1110,7 +1278,7 @@ class Game {
     // large scenery gets distance-culled - fog hides the far course anyway,
     // but without culling every rock/tree/post still costs a draw call
     // Cull at the distance where fog has fully swallowed the scenery. The fog
-    // changes along a leg of several looks, so this is read again as it does.
+    // changes along a ride of several looks, so this is read again as it does.
     updateCullDistance() {
         const fogDensity = this.scene.fog ? this.scene.fog.density : 0.0018;
         const cullMax = this.environment && this.environment.config ? this.environment.config.render.cullMax : 600;
@@ -1124,11 +1292,6 @@ class Game {
 
         this.scene.traverse(obj => {
             if (!obj.isMesh) return;
-
-            // A converted leg's sections are classified as each is built (classifySection)
-            for (let p = obj.parent; p; p = p.parent) {
-                if (p.userData && p.userData.section !== undefined) return;
-            }
 
             // The sky dome is a unit sphere at the origin drawn at infinity;
             // by its bounds it looks like a small prop far from the player
@@ -1158,33 +1321,7 @@ class Game {
         this.updateCullDistance();
         this.lastCullTime = 0;
 
-        if (env && env.sections) {
-            env.sections.forEach(section => section.state === 'built' && this.classifySection(section));
-            // Sections built later are classified when they are ready
-            env.sectionListeners = env.sectionListeners.filter(listener => listener.owner !== 'culling');
-            // A section built during the ride has its colours decoded before it is drawn
-            env.sectionListeners.push({ owner: 'culling', ready: section => {
-                this.graphics.fixColorSpaces(section.group);
-                this.classifySection(section);
-            } });
-        }
-
         console.log(`Performance culling: ${this.cullableMeshes.length} cullable meshes, distance ${this.cullDistance.toFixed(0)}`);
-    }
-
-    // The cullable meshes of one section of a converted leg, by the rule of
-    // setupPerformanceCulling; updatePerformanceCulling walks the visible ones
-    classifySection(section) {
-        section.cullable = [];
-        section.group.traverse(obj => {
-            if (!obj.isMesh || obj.userData.skipCulling) return;
-            if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
-            if (!obj.geometry.boundingSphere) return;
-            const scale = Math.max(Math.abs(obj.scale.x), Math.abs(obj.scale.y), Math.abs(obj.scale.z)) || 1;
-            const radius = obj.geometry.boundingSphere.radius * scale;
-            if (radius < 1.2) obj.castShadow = false;
-            if (radius < 40) section.cullable.push(obj);
-        });
     }
 
     updatePerformanceCulling() {
@@ -1205,10 +1342,6 @@ class Game {
             mesh.visible = (dx * dx + dz * dz) < maxDistSq;
         };
         this.cullableMeshes.forEach(cull);
-        // A converted leg: only the sections in the drawn window
-        if (this.environment && this.environment.sections) {
-            this.environment.visibleSections().forEach(section => section.cullable && section.cullable.forEach(cull));
-        }
     }
 
     // Free GPU resources (geometries, materials, textures) for a removed subtree.
@@ -1241,8 +1374,13 @@ class Game {
         this.closeWorldConfirm();
         this.score = 0;
         this.worldCrash = null;
+        // (a new run starts in the clear, whatever a crash's dip to black was doing: showPickupFade)
+        if (this.pickupFadeEl) this.pickupFadeEl.style.opacity = '0';
+        this.pickupFadeShown = 0;
         this.worldCrashStreak = 0;
         this.worldSinceRestartS = Infinity;
+        this.onTrack = false;
+        this.trackPoses = [];
         this.redLightsPaid = null;
         this.combo = 0;
         this.comboMultiplier = 1;
@@ -1260,7 +1398,6 @@ class Game {
         this.finished = false;
         this.paused = false;
         this.startTime = this.now();
-        this.penaltyMs = 0;
         this.restarts = 0;
         if (this.vehicle) {
             this.vehicle.finished = false;
@@ -1270,13 +1407,11 @@ class Game {
         }
         this.firstInputAt = NaN;
         if (this.hud) {
-            const leg = this.tourSystem && this.tourSystem.getCurrentLeg();
-            const index = leg ? this.tourSystem.getCurrentLegIndex() : -1;
             const world = this.environment && this.environment.isWorld;
-            this.hud.startRun(world ? HudRules.stageLabel(1, this.worldStageCount(), this.worldStageName(0)) : leg ? `Leg ${index + 1} · ${leg.name}` : '');
+            this.hud.startRun(world ? HudRules.stageLabel(1, this.worldStageCount(), this.worldStageName(0)) : '');
             this.shownWorldStage = null;
             this.shownWorldGates = null;
-            // (before the count: a world's count stands on its progress bar, a leg's on its pips)
+            // (before the count: the count stands on the progress bar)
             if (world && !this.freeRoam) this.showWorldStage();
             else this.hud.hideProgress();
             this.hud.setGates(0, this.gateTotal());
@@ -1295,25 +1430,8 @@ class Game {
         return performance.now();
     }
 
-    // A converted leg has a row in the server's table of boards (js/course.js):
-    // protocol 2, the finish-line time ranks. Every other leg is protocol 1.
-    isTableBoard(leg) {
-        return Object.prototype.hasOwnProperty.call(Course.boardTable(), TourSystem.boardId(leg));
-    }
-
-    // What the built leg expects of the server before a time is sent
-    leaderboardExpectation(leg) {
-        return { protocol: this.isTableBoard(leg) ? 2 : 1, gates: this.gateTotal() };
-    }
-
-    // The time the online board ranks: the finish line on a converted leg,
-    // the last gate on the others
-    boardTimeMs(leg) {
-        return this.isTableBoard(leg) ? Math.round(this.finishTime) : this.checkpointTimes[this.gateTotal() - 1];
-    }
-
     removeRunOverlays() {
-        ['finishBanner', 'crashNotification'].forEach(id => {
+        ['finishBanner'].forEach(id => {
             const element = document.getElementById(id);
             if (element) Modals.close(element);
         });
@@ -1388,7 +1506,7 @@ class Game {
         // The pause panel holds Resume, Menu and the data credits (js/world/credits.js); it is the way to the menu
         // in the middle of a ride
         if (panel && this.hud) this.hud.recallHint(true);
-        if (panel && this.environment && typeof WorldCredits !== 'undefined') WorldCredits.showPause(this.environment, () => this.resumeRace(), () => this.leaveToMenu(), this.environment.isWorld ? () => this.restartFromPause() : null, this.vehicle ? this.vehicle.speed : 0, this.freeRoam && typeof FastTravel !== 'undefined' ? () => this.openTravel() : null, this.freeRoam && typeof PhotoMode !== 'undefined' ? () => this.openPhoto() : null);
+        if (panel && this.environment && typeof WorldCredits !== 'undefined') WorldCredits.showPause(this.environment, () => this.resumeRace(), () => this.leaveToMenu(), () => this.restartFromPause(), this.vehicle ? this.vehicle.speed : 0, this.freeRoam && typeof FastTravel !== 'undefined' ? () => this.openTravel() : null, this.freeRoam && typeof PhotoMode !== 'undefined' ? () => this.openPhoto() : null);
     }
 
     // Restart leg from the pause panel of a world ride (a world crash opens no card to offer it): it asks first, and
@@ -1400,10 +1518,9 @@ class Game {
         });
     }
 
-    // Menu from the pause panel: a world ride asks first (confirmWorldLeave), a leg goes
+    // Menu from the pause panel: it asks first (confirmWorldLeave)
     leaveToMenu() {
-        if (this.environment && this.environment.isWorld) this.confirmWorldLeave(Game.WORLD_MENU_ASK, () => this.returnToMenu());
-        else this.returnToMenu();
+        this.confirmWorldLeave(Game.WORLD_MENU_ASK, () => this.returnToMenu());
     }
 
     resumeRace() {
@@ -1426,36 +1543,35 @@ class Game {
             : 'Restart the tour from Altdorf? Your ride so far is lost.';
     }
 
-    // Put the bike back on the start line of the current leg
+    // Put the bike back on the start line of the ride
     restartLeg() {
+        this.closeDrone(false);
         this.closeWorldConfirm();
         this.removeRunOverlays();
 
         this.vehicle.reset();
         if (this.environment.route && this.environment.route.unitCount > 0) {
-            const startPos = this.environment.isWorld ? this.environment.startPosition() : this.tourSystem.getStartingPosition(this.environment.route);
+            const startPos = this.environment.startPosition();
             this.vehicle.position.set(startPos.x, startPos.y, startPos.z);
             this.vehicle.yawAngle = startPos.heading;
+            if (startPos.inBay) this.vehicle.speed = 0;
             // Re-sync segment tracking with the teleported position so the
             // windowed wall/elevation searches don't use a stale index
             this.vehicle.findNearestRoadSegment();
             this.vehicle.updateMesh();
         }
-        if (this.cones) this.cones.reset();
         if (this.traffic && this.traffic.reset) {
             this.traffic.reset();
         }
         this.resetRunState();
-        if (this.environment.isWorld) {
-            // Free roam rides again from its own start (the menu's Start at), the crew (made again) behind it (travelTo)
-            if (this.freeRoam && this.roam) {
-                if (this.traffic && this.traffic.group) this.traffic.group.playerPlace = null;
-                this.travelTo(FreeRoam.startFor(this.environment, (this.rideMode && this.rideMode.start) || GameModes.startAt), false);
-            }
-            this.armWorldStart();
-            this.environment.guide.reset();
+        // Free roam rides again from its own start (the menu's Start at), the crew (made again) behind it (travelTo)
+        if (this.freeRoam && this.roam) {
+            if (this.traffic && this.traffic.group) this.traffic.group.playerPlace = null;
+            this.travelTo(FreeRoam.startFor(this.environment, (this.rideMode && this.rideMode.start) || GameModes.startAt), false);
         }
-        this.restartLeaderboardSession();
+        this.armWorldStart();
+        this.parkCrewAtStart();
+        this.environment.guide.reset();
 
         const dashboard = document.querySelector('.dashboard');
         if (dashboard) {
@@ -1463,7 +1579,7 @@ class Game {
         }
     }
 
-    // Scene objects that outlive a leg: camera, lights and the sky dome
+    // Scene objects that outlive a ride: camera, lights and the sky dome
     persistentSceneObjects() {
         const keep = new Set([
             this.camera,
@@ -1496,7 +1612,7 @@ class Game {
         this.paused = false;
 
         // A world owns DOM beside the scene (the guide and its map) and the streamer's buffers
-        if (this.environment && this.environment.isWorld) {
+        if (this.environment) {
             this.environment.dispose();
             this.camera.far = 5000;
             this.camera.updateProjectionMatrix();
@@ -1516,12 +1632,6 @@ class Game {
         // Drop stale cull references from the removed scene
         this.cullableMeshes = null;
 
-        // Tear down rockfall hazards
-        if (this.rockfalls) {
-            this.rockfalls.dispose();
-            this.rockfalls = null;
-        }
-
         // Reset game state
         this.finished = false;
         this.score = 0;
@@ -1530,120 +1640,13 @@ class Game {
         this.combo = 0;
         this.comboMultiplier = 1;
 
-        console.log('Cleaned up current leg');
+        console.log('Cleaned up the ride');
     }
 
-    // options.riderId opens the rider screen on that rider (a new unlock)
-    // instead of the track screen
-    returnToMenu(options = {}) {
+    // The menu is the page without ?world: a ride goes back to it on a fresh page, which drops the ride's session
+    returnToMenu() {
         console.log('Returning to menu...');
-
-        // A world has no leg menu: it goes back to the page without ?world. It starts no session, so there is
-        // none to cancel
-        if (this.environment && this.environment.isWorld) {
-            window.location.assign(window.location.pathname);
-            return;
-        }
-
-        // Remove finish banner if exists
-        const finishBanner = document.getElementById('finishBanner');
-        if (finishBanner) {
-            Modals.close(finishBanner);
-        }
-
-        // Remove crash notification if exists
-        const crashNotification = document.getElementById('crashNotification');
-        if (crashNotification) {
-            Modals.close(crashNotification);
-        }
-
-        // Cleanup current leg
-        this.cleanupCurrentLeg();
-
-        // Show leg selector
-        if (options.riderId) {
-            this.tourSystem.showRiderSelector(options.riderId);
-        } else {
-            this.tourSystem.showLegSelector();
-        }
-
-        // Hide dashboard
-        const dashboard = document.querySelector('.dashboard');
-        if (dashboard) {
-            dashboard.style.opacity = '0';
-        }
-
-        console.log('Returned to menu');
-    }
-
-    startNextLeg() {
-        const nextLeg = this.tourSystem.getNextLeg();
-        if (!nextLeg) {
-            console.error('No next leg available');
-            return;
-        }
-
-        // Make it the tour's current leg - getStartingPosition() and
-        // getCurrentLegIndex() read tourSystem.currentLeg, and a stale value
-        // spawns the bike at the previous leg's start, off the new leg's road
-        this.tourSystem.selectLeg(nextLeg.id);
-
-        console.log(`Starting next leg: ${nextLeg.name}`);
-
-        // Remove finish banner
-        const finishBanner = document.getElementById('finishBanner');
-        if (finishBanner) {
-            Modals.close(finishBanner);
-        }
-
-        // Cleanup current leg
-        this.cleanupCurrentLeg();
-
-        // Initialize next leg
-        this.initializeGameWithLeg(nextLeg);
-
-        // Show dashboard
-        const dashboard = document.querySelector('.dashboard');
-        if (dashboard) {
-            dashboard.style.opacity = '1';
-        }
-
-        console.log('Next leg started');
-    }
-
-    startFirstLeg() {
-        const firstLeg = this.tourSystem.getFirstLeg();
-        if (!firstLeg) {
-            console.error('No first leg available');
-            return;
-        }
-
-        // Select it so getStartingPosition()/getCurrentLegIndex() match the
-        // leg being initialized (restarting the tour from leg 8 otherwise
-        // spawns the bike at leg 8's start on leg 1's road)
-        this.tourSystem.selectLeg(firstLeg.id);
-
-        console.log(`Starting first leg: ${firstLeg.name}`);
-
-        // Remove finish banner
-        const finishBanner = document.getElementById('finishBanner');
-        if (finishBanner) {
-            Modals.close(finishBanner);
-        }
-
-        // Cleanup current leg
-        this.cleanupCurrentLeg();
-
-        // Initialize first leg
-        this.initializeGameWithLeg(firstLeg);
-
-        // Show dashboard
-        const dashboard = document.querySelector('.dashboard');
-        if (dashboard) {
-            dashboard.style.opacity = '1';
-        }
-
-        console.log('First leg started (tour restart)');
+        window.location.assign(window.location.pathname);
     }
 
     isWebGLAvailable() {
@@ -1845,7 +1848,7 @@ class Game {
         const hazy = weatherType === 'fog';
         // A world's rain cloud hides the sun more: at a quarter it still put a glint on the wet road
         const direct = overcast ? (world ? Game.WORLD_OVERCAST_SUN : 0.25) : hazy ? 0.6 : 1;
-        // A world rider switches the headlight on in rain or snow, by day too; a leg keeps the time's own
+        // A world rider switches the headlight on in rain or snow, by day too; with no world (the menu) the time's own
         const headlight = Math.max(config.headlight || 0, world && overcast ? Game.WORLD_OVERCAST_HEADLIGHT : 0);
         const values = {
             key: timeKey,
@@ -1932,8 +1935,7 @@ class Game {
     }
 
     // Write the atmosphere at a segment all at once: no blending in time, a
-    // forced bake of the reflections. For a leg start, a restart, the menu
-    // preview and the rider showcase. `target` names what the snap may write
+    // forced bake of the reflections. For a ride's start and a restart. `target` names what the snap may write
     // beyond the light and sky: { environment, weatherSystem }, either of
     // which may be null. With no weather system nothing is written to the
     // particles or the scene fog density.
@@ -1952,8 +1954,7 @@ class Game {
         const track = this.atmosphereTrack;
         if (!track || !this.vehicle) return;
         const scratch = this.atmosphereSample || (this.atmosphereSample = {});
-        const route = this.environment.route;
-        const sample = track.sample(this.environment.isWorld ? this.vehicle.routeS / AtmosphereTrack.WORLD_UNIT_M : route.toUnits(this.vehicle.routeS || 0), scratch);
+        const sample = track.sample(this.vehicle.routeS / AtmosphereTrack.WORLD_UNIT_M, scratch);
         const written = this.atmosphereWritten;
         const settled = sample.t === 0 && written && written.t === 0 && written.a === sample.a;
 
@@ -1973,29 +1974,14 @@ class Game {
         this.applySectionLook(this.atmosphereLook);
     }
 
-    // Where progress s sits on the atmosphere track: route units on a leg, 100 m units in a world
+    // Where progress s sits on the atmosphere track: 100 m units
     atmosphereUnit(s) {
-        return this.environment.isWorld ? s / AtmosphereTrack.WORLD_UNIT_M : this.environment.route.toUnits(s);
+        return s / AtmosphereTrack.WORLD_UNIT_M;
     }
 
-    // Where the bike is along the road, in fractional segments: the segment it
-    // is nearest to, and how far it has passed along the line to the next
+    // Where the bike is along the road on the atmosphere track: its projection's s, else its progress
     roadPosition() {
-        const route = this.environment && this.environment.route;
-        if (this.environment.isWorld) return this.atmosphereUnit(this.vehicle.projection.s ?? this.vehicle.routeS ?? 0);
-        const at = this.vehicle.position;
-        const segment = route ? route.toUnits(this.vehicle.routeS || 0) : 0;
-        if (!route || !at) return segment;
-        for (const start of [segment, segment - 1]) {
-            const from = route.pointAtUnit(start);
-            const to = route.pointAtUnit(start + 1);
-            if (!from || !to) continue;
-            const dx = to.x - from.x;
-            const dz = to.z - from.z;
-            const along = ((at.x - from.x) * dx + (at.z - from.z) * dz) / (dx * dx + dz * dz);
-            if (along >= 0 && along <= 1) return start + along;
-        }
-        return segment;
+        return this.atmosphereUnit(this.vehicle.projection.s ?? this.vehicle.routeS ?? 0);
     }
 
     // The sample's look in the scene: the sky, light, fog, road surface and particles
@@ -2045,7 +2031,7 @@ class Game {
         const from = environment.resolveRoadSurface(a.weather, a.weatherIntensity);
         const to = environment.resolveRoadSurface(b.weather, b.weatherIntensity);
         const out = this.roadBlend || (this.roadBlend = {});
-        // Every value the environment's surface has: a leg's roughness, metalness, reflection and colour, a world's wetness
+        // Every value the environment's surface has (a world's wetness; a colour is blended as one)
         for (const key in from) out[key] = key === 'color' ? AtmosphereTrack.lerpHex(from.color, to.color, t) : from[key] + (to[key] - from[key]) * t;
         return out;
     }
@@ -2144,8 +2130,12 @@ class Game {
         const graphics = this.graphics, env = this.environment;
         if (!graphics || !env || !env.isWorld || typeof TubeShade === 'undefined' || !env.tubeShareAt) return;
         const L = TubeShade.LIGHT;
-        const share = this.vehicle ? env.tubeShareAt(Math.max(0, (this.vehicle.routeS || 0) - 4)) : 0;
+        const at = this.vehicle ? Math.max(0, (this.vehicle.routeS || 0) - 4) : 0;
+        const share = this.vehicle ? env.tubeShareAt(at) : 0;
         const goal = 1 + (L.adapt - 1) * share;
+        // (the sun's way, for a gallery's openings: TubeShade: tubeWindow)
+        const sun = this.directionalLight;
+        if (sun) TubeShade.setSun(sun.position.x - sun.target.position.x, sun.position.y - sun.target.position.y, sun.position.z - sun.target.position.z);
         const now = Number.isFinite(graphics.adaptation) ? graphics.adaptation : 1;
         const tau = goal > now ? L.inS : L.outS;
         graphics.adaptation = !(dt > 0) ? now : now + (goal - now) * (1 - Math.exp(-dt / tau));
@@ -2185,7 +2175,11 @@ class Game {
             root.getWorldPosition(p);
             const hint = root.userData.tubeHint || (root.userData.tubeHint = { index: -1 });
             const at = TubeShade.moverAt(env, p.x, p.y, p.z, hint);
-            list.push({ x: p.x, z: p.z, share: at.share, lamp: at.lamp, d: cam ? Math.hypot(p.x - cam.x, p.z - cam.z) : 0 });
+            // (in a tube a car switches its lamps on: Traffic.stepAll reads tubeLamps; the rider's beam by day lights a
+            // mover in a tube as the lamps do, never its own bike)
+            root.userData.inTube = at.share > 0.2;
+            const beam = at.share > 0 && root !== (this.vehicle && this.vehicle.group) ? TubeShade.beamAt(p.x, p.y + 0.8, p.z) * at.share : 0;
+            list.push({ x: p.x, z: p.z, share: at.share, lamp: at.lamp + beam, sun: at.sun, d: cam ? Math.hypot(p.x - cam.x, p.z - cam.z) : 0 });
         }
         list.sort((a, b) => a.d - b.d);
         TubeShade.writeMovers(list);
@@ -2516,8 +2510,9 @@ class Game {
 
     // What the world camera reads of the bike and the view mode (WorldCamera.update): the bike's smooth road
     // position, so nothing the camera reads from the route steps where the polyline turns. The carving swing is the
-    // legs' chase camera's (the lean shift with its lagged lateral term, and the look point pushed into the corner),
-    // with the same gains and lerps; WorldCamera applies it in its own boom frame and scales it down near the land.
+    // old procedural legs' chase camera's (the lean shift with its lagged lateral term, and the look point pushed into
+    // the corner), with the same gains and lerps; WorldCamera applies it in its own boom frame and scales it down near
+    // the land (tests/unit/world-camera-swing.test.js).
     worldCameraInput(vehiclePos, mode, follow) {
         const input = this.worldInput || (this.worldInput = { offset: {} });
         const v = this.vehicle;
@@ -2531,12 +2526,16 @@ class Game {
         // (the way the bike goes, and whether it is on the ride, for the free-roam camera: WorldCamera.followRider)
         input.yaw = v.yawAngle;
         input.onRide = v.projection.index >= 0 && Math.abs(v.projection.lateral || 0) <= (v.projection.width || 0) / 2 + Game.CAMERA_RIDE_M;
+        // (the hidden track: a side road the world's data marks with a surface, WorldSurfaces, under the bike; the
+        // camera follows the bike there until it is back on the ride's carriageway at its level: WorldCamera.onTrack)
+        input.track = this.trackUnder(v);
+        input.atRide = this.backOnRide(v, vehiclePos.y);
         input.lift = mode.type === 'far' ? 2 : 1;
         input.offset.x = this.cameraOffset.x;
         input.offset.y = this.cameraOffset.y;
         input.offset.z = this.cameraOffset.z;
         const swing = input.swing || (input.swing = {});
-        swing.x = Game.tune('camera', 'swing', -v.leanAngle * (mode.type === 'far' ? 3 : 2) + this.cameraLateralOffset);
+        swing.x = Game.tune('camera', 'swing', -v.leanAngle * (mode.type === 'far' ? 3 : 2) + this.cameraLateralOffset) + this.pickupSwing();
         swing.look = Game.tune('camera', 'swing', -v.leanAngle * (mode.type === 'far' ? 2 : 4));
         swing.follow = follow;
         swing.lookFollow = Math.min(this.cameraLerpFactor * 1.5, 1);
@@ -2592,7 +2591,7 @@ class Game {
             this.hud.setSpeed(this.vehicle.getSpeed(), this.vehicle.maxSpeed * 2.237);
             this.hud.setGear(this.gearbox);
             this.hud.update(this.raceElapsed(), this.firstInputAt);
-            if (this.environment.isWorld) this.updateWorldHud();
+            this.updateWorldHud();
         }
 
         // Peripheral motion blur ramps in above ~45% of max speed
@@ -2650,6 +2649,17 @@ class Game {
             this.shownWorldGates = gates.passed;
             this.hud.setGates(gates.passed, gates.total);
         }
+        if (this.hud.setGhostMarks) {
+            const places = this.ghostPlaces();
+            this.hud.setGhostMarks(places.map(mark => ({ role: mark.role, share: HudRules.ghostShare(mark.s, span.from, span.to) })));
+            // The strip under the bar: the ghosts round the rider, at their distance from him and their live gap
+            if (this.hud.setGhostStrip) {
+                const raceMs = this.raceElapsed();
+                this.ghostStripHalf = HudRules.stripHalf(this.vehicle.speed, this.ghostStripHalf);
+                const ghosts = places.map(mark => ({ role: mark.role, s: mark.s, gapMs: this.ghostGap(mark.ghost, s, raceMs) }));
+                this.hud.setGhostStrip(HudRules.ghostStrip(s, this.ghostStripHalf, ghosts), this.ghostStripHalf);
+            }
+        }
         // (the distance is the leg's own: a folder of several legs holds the others' road too)
         this.hud.setProgress(HudRules.stageShare(s, span.from, span.to), HudRules.kmText(Math.max(0, s - from), to - from), line);
     }
@@ -2704,12 +2714,12 @@ class Game {
     }
 
     // A finish counts toward the riders, the bikes and the legs only when it is a real one (Game.progressCounts):
-    // not in debug mode (TourSystem `unlockAll` saves nothing), not in free roam, not tuned, and on a world not
-    // after the debug skip, the free-fly camera or a read of `?worldData` (WorldEnvironment submitAllowed)
+    // not in debug mode (TourSystem `unlockAll` saves nothing), not in free roam, not tuned, and not after the debug
+    // skip, the free-fly camera or a read of `?worldData` (WorldEnvironment submitAllowed)
     progressCounts() {
         if (this.rideTuned || this.freeRoam) return false;
         const env = this.environment;
-        return !(env && env.isWorld) || !!env.submitAllowed;
+        return !env || !!env.submitAllowed;
     }
 
     // A world leg finished: the leg in the store that opens the next (TourSystem.markWorldLegFinished) and the
@@ -2722,7 +2732,7 @@ class Game {
         return bike ? { ...unlocks, bikes: [bike] } : unlocks;
     }
 
-    // The unlock block of a world finish card: the classic finish's panel (buildUnlockPanel), and until the next rider
+    // The unlock block of a world finish card: the unlock panel (buildUnlockPanel), and until the next rider
     // is in hand, how far away it is
     worldUnlockBlock() {
         const unlocks = this.worldUnlocks;
@@ -2732,22 +2742,29 @@ class Game {
         return `${this.buildUnlockPanel(unlocks)}${text ? `<div class="finish-progress">${icon}${text}</div>` : ''}`;
     }
 
+    // The finish card's line of the restarts, or nothing with none. A restart adds no time: the clock already holds
+    // every second of a pick-up and of a ride back to the road
+    restartsLine() {
+        return this.restarts > 0 ? `<div class="finish-board">${this.restarts} ${this.restarts === 1 ? 'restart' : 'restarts'}, all of it ridden on the clock</div>` : '';
+    }
+
     // The end of a world stage: the time and the restarts, what the finish unlocked, and R to ride it again
     showWorldFinish() {
         const banner = document.createElement('div');
         banner.id = 'finishBanner';
         banner.className = 'finish-banner';
-        const restarts = this.restarts > 0 ? `<div class="finish-board">${this.restarts} ${this.restarts === 1 ? 'restart' : 'restarts'}, +${this.restarts * Game.RESTART_PENALTY_MS / 1000} s in your time</div>` : '';
+        const restarts = this.restartsLine();
         banner.innerHTML = `
             <div class="finish-main">
                 <div class="finish-title">STAGE COMPLETE</div>
                 <div class="finish-time-label">YOUR TIME</div>
                 <div class="finish-time">${RaceTiming.formatTime(this.finishTime)}</div>
-                <div class="finish-deltas">${restarts}</div>
+                <div class="finish-deltas">${restarts}${this.ghostFinishLine()}</div>
                 <div class="finish-meta">${HudRules.number(this.worldRouteDistance())} m</div>
                 ${this.worldUnlockBlock()}
                 <div class="finish-buttons">
                     <button id="restartLegBtn" class="finish-btn primary" data-key="KeyR"><u>R</u>ESTART</button>
+                    ${this.ghostButton()}
                     <button id="returnToMenuBtn" class="finish-btn secondary" data-key="KeyM" data-menu><u>M</u>ENU</button>
                 </div>
             </div>`;
@@ -2757,277 +2774,20 @@ class Game {
         if (this.input) this.input.setMenuActive(true);
         banner.querySelector('#restartLegBtn').addEventListener('click', () => this.restartLeg());
         banner.querySelector('#returnToMenuBtn').addEventListener('click', () => this.returnToMenu());
+        this.wireGhostButton(banner);
     }
 
     showFinishScreen() {
-        if (this.environment && this.environment.isWorld) {
-            this.showWorldFinish();
-            return;
-        }
-        // Calculate final score with finish bonus
-        const distance = this.vehicle.getDistanceTraveled();
-        const timeSeconds = this.finishTime / 1000;
-        const averageSpeed = distance / timeSeconds * 3.6 * 0.621371; // mph
-        
-        // Calculate final position
-        let finalPosition = 1;
-        if (this.traffic && this.traffic.motorcycles) {
-            // Track progress, not world Z: half the course runs toward -Z
-            const playerProgress = Math.floor(this.environment.route.toUnits(this.vehicle.routeS || 0)) + (this.vehicle.segmentProgress || 0);
-            this.traffic.motorcycles.forEach(bike => {
-                const bikeProgress = Math.floor(bike.currentSegment || 0) + (bike.segmentProgress || 0);
-                if (bikeProgress > playerProgress) {
-                    finalPosition++;
-                }
-            });
-        }
-        const totalRacers = this.traffic ? this.traffic.motorcycles.length + 1 : 1;
-        const positionSuffix = finalPosition === 1 ? 'st' : finalPosition === 2 ? 'nd' : finalPosition === 3 ? 'rd' : 'th';
-        
-        // Add finish bonus to current score
-        const finishBonus = 1000 * this.comboMultiplier;
-        this.addScore(finishBonus);
-        
-        const totalScore = this.score;
-
-        const positionColor = finalPosition === 1 ? 'var(--c-gold)' : finalPosition === 2 ? '#d4dbe4' : finalPosition === 3 ? '#e09a5a' : 'var(--c-text)';
-
-        const isLastLeg = this.tourSystem.isLastLeg();
-        const titleText = isLastLeg ? 'TOUR COMPLETE!' : 'LEG COMPLETE!';
-
-        // Record progression: completing a leg unlocks the next leg and,
-        // at milestones, new riders. A tuned ride records nothing (progressCounts)
-        const finishedLeg = this.tourSystem.getCurrentLeg();
-        const counts = this.progressCounts();
-        let unlocks = { legs: [], characters: [] };
-        if (counts && finishedLeg && this.tourSystem.markLegCompleted) {
-            unlocks = this.tourSystem.markLegCompleted(finishedLeg.id);
-        }
-        // A ride finished on the rider's best open bike opens their next one (TourSystem.markRideFinished)
-        const newBike = counts && this.selectedCharacter && this.tourSystem.markRideFinished
-            ? this.tourSystem.markRideFinished(this.selectedCharacter.id, this.selectedBike()) : null;
-        if (newBike) unlocks = { ...unlocks, bikes: [newBike] };
-        const flow = TourSystem.finishFlow(unlocks, isLastLeg);
-
-        // Time is what ranks a run: compare it with the personal best (per
-        // board) and the record. Best splits are rewritten only by a full run
-        // that beat the best time.
-        const bestTimeKey = finishedLeg ? this.bestTimeKey(finishedLeg) : 'motorcycleBestTime';
-        const previousBest = parseFloat(localStorage.getItem(bestTimeKey) || '999999');
-        const previousBestMs = previousBest < 999999 ? previousBest * 1000 : NaN;
-        const boardMs = finishedLeg ? this.boardTimeMs(finishedLeg) : this.checkpointTimes[this.gateTotal() - 1];
-        const result = RaceTiming.finish(this.finishTime, previousBestMs, boardMs, this.record);
-        this.bestTime = previousBest;
-        if (result.isBest) {
-            this.bestTime = timeSeconds;
-            localStorage.setItem(bestTimeKey, timeSeconds.toString());
-            if (finishedLeg) {
-                RaceTiming.saveSplitsIfBest(localStorage, this.bestSplitsKey(finishedLeg), this.checkpointTimes, true, this.gateTotal());
-            }
-        }
-
-        const finishBanner = document.createElement('div');
-        finishBanner.id = 'finishBanner';
-        finishBanner.className = 'finish-banner';
-
-        const deltaSpan = ms => `<span class="delta-${RaceTiming.deltaClass(ms)}">${RaceTiming.formatDelta(ms)}</span>`;
-        const pbLine = result.pbDelta === null
-            ? `<div class="finish-best-badge">${UiIcons.svg('trophy')} FIRST BEST TIME SET</div>`
-            : result.isBest
-                ? `<div class="finish-best-badge">${UiIcons.svg('trophy')} NEW PERSONAL BEST ${deltaSpan(result.pbDelta)}</div>`
-                : `<div class="finish-delta">${deltaSpan(result.pbDelta)} <small>vs your best ${RaceTiming.formatTime(previousBestMs)}</small></div>`;
-        const escape = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-        let recordLine = '';
-        const tableBoard = finishedLeg ? this.isTableBoard(finishedLeg) : false;
-        if (this.record && result.recordDelta !== null) {
-            // The board ranks the time to the last gate on the shared course
-            // and the finish-line time on a converted leg, so that is what is compared
-            recordLine = `<div class="finish-delta">${deltaSpan(result.recordDelta)} <small>vs record ${RaceTiming.formatTime(this.record.totalTime)} (${escape(this.record.playerName)})</small></div>`
-                + (tableBoard ? '' : `<div class="finish-board">Leaderboard time (to the last gate) ${RaceTiming.formatTime(result.boardTime)}</div>`);
-        } else if (this.record) {
-            recordLine = `<div class="finish-delta"><small>Record ${RaceTiming.formatTime(this.record.totalTime)} (${escape(this.record.playerName)})</small></div>`;
-        }
-
-        if (this.restarts > 0) {
-            recordLine += `<div class="finish-board">${this.restarts} ${this.restarts === 1 ? 'restart' : 'restarts'}, +${this.restarts * Game.RESTART_PENALTY_MS / 1000} s in your time</div>`;
-        }
-        if (this.leaderboardService && this.leaderboardService.unsupported) {
-            recordLine += '<div class="finish-board">Time saved on this device. Online board opens soon.</div>';
-        }
-
-        const unlockPanel = this.buildUnlockPanel(unlocks);
-        // Until the next bike is in hand, say how far away it is
-        const progress = flow.riders.length > 0 ? '' : this.tourSystem.unlockProgressText();
-        // `key`: the KeyboardEvent.code that presses it (js/modals.js)
-        const button = (id, cls, label, key = '') => `<button id="${id}" class="finish-btn ${cls}"${key ? ` data-key="${key}"` : ''}>${label}</button>`;
-        const tourButton = isLastLeg
-            ? button('restartTourBtn', flow.primary === 'restart-tour' ? 'primary' : 'secondary', 'RESTART TOUR')
-            : button('nextLegBtn', flow.primary === 'next-leg' ? 'primary' : 'secondary', '<u>N</u>EXT LEG →', 'KeyN');
-        const chooseButton = flow.primary === 'choose-rider'
-            ? button('chooseRiderBtn', 'primary', 'CHOOSE YOUR NEW BIKE →')
-            : '';
-
-        // Two blocks so a short landscape screen can put them side by side
-        finishBanner.innerHTML = `
-            <div class="finish-main">
-                <div class="finish-title">${titleText}</div>
-                <div class="finish-time-label">YOUR TIME</div>
-                <div class="finish-time">${RaceTiming.formatTime(this.finishTime)}</div>
-                <div class="finish-deltas">
-                    ${pbLine}
-                    ${recordLine}
-                </div>
-                <div class="finish-meta">
-                    <span style="color: ${positionColor};">${finalPosition}${positionSuffix}</span> of ${totalRacers} racers
-                    · ${HudRules.number(distance)} m · ${HudRules.number(averageSpeed, { digits: 1 })} mph avg
-                </div>
-                <div class="finish-style">Style bonus <strong>${HudRules.number(totalScore)}</strong> pts</div>
-            </div>
-            <div class="finish-side">
-                ${unlockPanel}
-                ${progress ? `<div class="finish-progress">${UiIcons.svg('unlock')} ${progress}</div>` : ''}
-                <div class="finish-buttons">
-                    ${chooseButton}
-                    ${tourButton}
-                    ${button('restartLegBtn', 'secondary', '<u>R</u>ESTART LEG', 'KeyR')}
-                    ${button('returnToMenuBtn', 'secondary', '<u>M</u>ENU', 'KeyM')}
-                </div>
-            </div>
-        `;
-
-        // The results card owns the screen: no HUD or touch controls behind it
-        if (this.hud) this.hud.clearTransient();
-        document.body.classList.add('run-over');
-        // Enter takes the default action: the stack focuses the primary button
-        Modals.open(finishBanner);
-
-        // Enable R key for restart
-        if (this.input) {
-            this.input.setMenuActive(true);
-        }
-
-        // Store whether leaderboard is active for later
-        const shouldShowLeaderboard = this.leaderboardService && this.leaderboardService.isActive();
-
-        // Add event listeners to buttons
-        document.getElementById('restartLegBtn').addEventListener('click', () => {
-            Modals.close(finishBanner);
-            // Disable R key when menu is closed
-            if (this.input) {
-                this.input.setMenuActive(false);
-            }
-
-            this.restartLeg();
-        });
-
-        document.getElementById('returnToMenuBtn').addEventListener('click', () => {
-            // Disable R key when menu is closed
-            if (this.input) {
-                this.input.setMenuActive(false);
-            }
-
-            // Cancel leaderboard session if active (returning to menu without submitting)
-            if (shouldShowLeaderboard) {
-                this.leaderboardService.cancelSession();
-            }
-
-            this.returnToMenu();
-        });
-
-        // Add event listener for next leg button (if not last leg)
-        if (!isLastLeg) {
-            const nextLegBtn = document.getElementById('nextLegBtn');
-            if (nextLegBtn) {
-                nextLegBtn.addEventListener('click', () => {
-                    // Disable R key when menu is closed
-                    if (this.input) {
-                        this.input.setMenuActive(false);
-                    }
-
-                    // Hide finish banner first
-                    Modals.close(finishBanner);
-
-                    // Show leaderboard entry if active, otherwise go straight to next leg
-                    if (shouldShowLeaderboard) {
-                        this.showLeaderboardEntryUI(() => {
-                            // Callback after leaderboard submission or cancel
-                            this.startNextLeg();
-                        });
-                    } else {
-                        this.startNextLeg();
-                    }
-                });
-            }
-        }
-
-        // A new bike: the default action takes the player to the rider screen
-        // with it focused, after the name entry when a run is submittable
-        const chooseRiderBtn = document.getElementById('chooseRiderBtn');
-        if (chooseRiderBtn) {
-            chooseRiderBtn.addEventListener('click', () => {
-                if (this.input) {
-                    this.input.setMenuActive(false);
-                }
-                Modals.close(finishBanner);
-                const open = () => this.returnToMenu({ riderId: flow.riders[0] });
-                if (shouldShowLeaderboard) {
-                    this.showLeaderboardEntryUI(open);
-                } else {
-                    open();
-                }
-            });
-        }
-
-
-        // Add event listener for restart tour button (if last leg)
-        if (isLastLeg) {
-            const restartTourBtn = document.getElementById('restartTourBtn');
-            if (restartTourBtn) {
-                restartTourBtn.addEventListener('click', () => {
-                    // Disable R key when menu is closed
-                    if (this.input) {
-                        this.input.setMenuActive(false);
-                    }
-
-                    // Hide finish banner first
-                    Modals.close(finishBanner);
-
-                    // Show leaderboard entry if active, otherwise go straight to first leg
-                    if (shouldShowLeaderboard) {
-                        this.showLeaderboardEntryUI(() => {
-                            // Callback after leaderboard submission or cancel
-                            this.startFirstLeg();
-                        });
-                    } else {
-                        this.startFirstLeg();
-                    }
-                });
-            }
-        }
-
-        // Update high score if this score is better
-        if (totalScore > this.highScore) {
-            this.highScore = totalScore;
-            localStorage.setItem('motorcycleHighScore', this.highScore.toString());
-        }
-
-        console.log(`COURSE FINISHED! Distance: ${distance.toFixed(0)}m, Time: ${timeSeconds.toFixed(1)}s, Score: ${totalScore}`);
+        this.showWorldFinish();
     }
 
     // The unlock moment on the finish screen: one card per unlocked leg or
-    // bike, with the bike drawn in its own colour and the leg in its light
+    // bike, with the bike drawn in its own colour
     buildUnlockPanel(unlocks) {
         const legs = (unlocks && unlocks.legs) || [];
         const characters = (unlocks && unlocks.characters) || [];
         const bikes = (unlocks && unlocks.bikes) || [];
         if (legs.length === 0 && characters.length === 0 && bikes.length === 0) return '';
-        const skies = {
-            dawn: ['#f6a96b', '#5b6fa8'],
-            golden: ['#f7c548', '#c86b28'],
-            twilight: ['#c86b9c', '#2b2f63'],
-            night: ['#26305c', '#070a1c'],
-            storm: ['#59677a', '#1e2530']
-        };
         // A new rider comes with their first bike; a rider's next bike is a card of the same kind
         const riderCards = [
             ...characters.map(c => ({ paint: parseInt(c.bikeColor), name: c.name, sub: c.bikeLabel })),
@@ -3051,7 +2811,7 @@ class Game {
                 </div>`;
         });
         const legCards = legs.map(leg => {
-            const sky = skies[leg.timeOfDay] || ['#4a9eff', '#1a2a4a'];
+            const sky = Game.UNLOCK_LEG_SKY;
             return `
                 <div class="unlock-card unlock-leg" style="--sky-top: ${sky[0]}; --sky-bottom: ${sky[1]};">
                     <div class="unlock-leg-art" aria-hidden="true"></div>
@@ -3068,116 +2828,72 @@ class Game {
     }
 
     // A crash in a world ride opens no dialog and waits for no key: the fall plays out as it is drawn for a short,
-    // fixed time (Game.WORLD_CRASH), the call-out says why and what it costs, and then the game puts the bike back on
-    // the road by itself (restartInPlace). One crash is one penalty: a second crash called during the fall is the same
+    // fixed time (Game.WORLD_CRASH) and the call-out says why. Then the view dips to black (Game.WORLD_PICKUP fadeOutS),
+    // the game puts the bike down on the road by itself (restartInPlace), lying as it fell, and the rider gets up, walks
+    // to it, lifts it and gets on (Vehicle.PICKUP) while the clock runs: that is all a crash costs, and a ghost shows
+    // it second for second. One crash is one restart: a second crash called during the fall is the same
     // one. A crash within quickS of the last restart, twice running, means the place is not safe, and each further
     // one moves the next place backStepM further back, so no rider is held in a loop
     beginWorldCrash(cause) {
         if (this.worldCrash || this.finished) return;
         const rule = Game.WORLD_CRASH;
         this.worldCrashStreak = this.worldSinceRestartS < rule.quickS ? (this.worldCrashStreak || 0) + 1 : 0;
-        this.worldCrash = { s: 0, stillS: 0 };
-        this.crashCallout = showCallout(`${cause || 'Crashed'}  +${Game.RESTART_PENALTY_MS / 1000} s`, 'bad', Game.CALLOUT_MS.crash);
+        this.worldCrash = { s: 0, stillS: 0, out: -1 };
+        this.crashCallout = showCallout(cause || 'Crashed', 'bad', Game.CALLOUT_MS.crash);
     }
 
-    // One step of a world ride's crash: the restart once the fall has been seen (mostS, or leastS when the bike has
-    // lain still for stillS). A crash nothing announced is begun here, so no crashed bike is ever left lying
+    // One step of a world ride's crash: once the fall has been seen (mostS, or leastS when the bike has lain still for
+    // stillS) the view dips to black over fadeOutS, and the restart puts the bike down under it. A crash nothing
+    // announced is begun here, so no crashed bike is ever left lying. The pick-up is not riding: a crash within quickS
+    // counts from the moment the rider is on the bike again
     updateWorldCrash(dt) {
         if (!(this.worldSinceRestartS >= 0)) this.worldSinceRestartS = Infinity;
         this.worldSinceRestartS += dt;
-        if (this.finished) { this.worldCrash = null; return; }
-        if (!this.worldCrash && this.vehicle.crashed) this.beginWorldCrash(this.vehicle.crashCause || undefined);
+        if (this.vehicle.pickup) this.worldSinceRestartS = 0;
+        if (this.finished) this.worldCrash = null;
+        if (!this.finished && !this.worldCrash && this.vehicle.crashed) this.beginWorldCrash(this.vehicle.crashCause || undefined);
         const crash = this.worldCrash;
-        if (!crash) return;
-        const rule = Game.WORLD_CRASH;
-        crash.s += dt;
-        crash.stillS = Math.abs(this.vehicle.speed || 0) < rule.stillMs ? crash.stillS + dt : 0;
-        if (crash.s >= rule.mostS || (crash.s >= rule.leastS && crash.stillS >= rule.stillS)) this.restartFromCheckpoint('crash');
+        if (crash) {
+            const rule = Game.WORLD_CRASH;
+            crash.s += dt;
+            crash.stillS = Math.abs(this.vehicle.speed || 0) < rule.stillMs ? crash.stillS + dt : 0;
+            if (crash.out >= 0) crash.out += dt;
+            else if (crash.s >= rule.mostS || (crash.s >= rule.leastS && crash.stillS >= rule.stillS)) crash.out = 0;
+        }
+        this.showPickupFade();
+        if (crash && crash.out >= Game.WORLD_PICKUP.fadeOutS) this.restartFromCheckpoint('crash');
     }
 
-    // cause: what the rider hit, when the game knows it
+    // How dark the view is for a crash's put-down (0 clear, 1 black): it dips as the fall ends (fadeOutS) and clears as
+    // the pick-up starts (fadeInS), so the bike's move back onto the road is never seen
+    pickupFade() {
+        const rule = Game.WORLD_PICKUP;
+        const crash = this.worldCrash, pickup = this.vehicle && this.vehicle.pickup;
+        if (crash && crash.out >= 0) return Math.min(1, crash.out / rule.fadeOutS);
+        if (pickup && pickup.fade) return Math.max(0, 1 - pickup.t / rule.fadeInS);
+        return 0;
+    }
+
+    // The dip to black over the canvas (made once, under the HUD and every dialog: .pickup-fade)
+    showPickupFade() {
+        const dark = this.finished ? 0 : this.pickupFade();
+        if (dark === (this.pickupFadeShown || 0)) return;
+        this.pickupFadeShown = dark;
+        if (typeof document === 'undefined' || !document.createElement || !this.renderer || !this.renderer.domElement) return;
+        let fade = this.pickupFadeEl;
+        if (!fade) {
+            const canvas = this.renderer.domElement;
+            if (!canvas.parentNode) return;
+            fade = this.pickupFadeEl = document.createElement('div');
+            fade.className = 'pickup-fade';
+            canvas.parentNode.insertBefore(fade, canvas.nextSibling);
+        }
+        fade.style.opacity = String(dark);
+    }
+
+    // cause: what the rider hit, when the game knows it. A crash opens no card (beginWorldCrash)
     showCrashNotification(cause) {
-        if (this.environment && this.environment.isWorld) {
-            this.beginWorldCrash(cause);
-            return;
-        }
-        // A card over the upper half: the crashed bike stays in view below it
-        const crashNotification = document.createElement('div');
-        crashNotification.id = 'crashNotification';
-        crashNotification.className = 'run-card crash-card';
-        crashNotification.setAttribute('role', 'alertdialog');
-        crashNotification.setAttribute('aria-label', 'Crashed');
-        // After a gate the primary action is the save checkpoint; R still restarts the leg
-        const hasCheckpoint = !!this.lastCheckpointPosition;
-        const tip = hasCheckpoint
-            ? `<div class="crash-tip"><span class="kbd">C</span> back to the last checkpoint, +${Game.RESTART_PENALTY_MS / 1000} s</div>`
-            : '';
-        const checkpointButton = hasCheckpoint
-            ? `<button id="checkpointCrashBtn" class="btn btn-primary" data-key="KeyC"><u>C</u>heckpoint (+${Game.RESTART_PENALTY_MS / 1000} s)</button>`
-            : '';
-        crashNotification.innerHTML = `
-            <div class="crash-title">CRASHED</div>
-            <div class="crash-sub">${cause || 'Better luck next time!'}</div>
-            ${tip}
-            <div class="run-buttons">
-                ${checkpointButton}
-                <button id="restartCrashBtn" class="btn${hasCheckpoint ? '' : ' btn-primary'}" data-key="KeyR"><u>R</u>estart</button>
-                <button id="menuCrashBtn" class="btn" data-key="KeyM" data-menu><u>M</u>enu</button>
-            </div>
-        `;
-
-        if (this.hud) this.hud.clearTransient();
-        // A crash is not dismissed with Escape: the run waits on one of its buttons. P still pauses over it.
-        Modals.open(crashNotification, {
-            onKey: (event) => {
-                if (event.code !== 'KeyP' || event.repeat) return false;
-                this.pauseRace();
-                return true;
-            }
-        });
-
-        // Enable R key for restart
-        if (this.input) {
-            this.input.setMenuActive(true);
-        }
-
-        // Add event listeners to buttons
-        crashNotification.querySelector('#restartCrashBtn').addEventListener('click', () => {
-            const go = () => {
-                Modals.close(crashNotification);
-                // Disable R key when menu is closed
-                if (this.input) {
-                    this.input.setMenuActive(false);
-                }
-                this.restartLeg();
-            };
-            if (this.environment.isWorld) this.confirmWorldLeave(this.worldRestartAsk(), go);
-            else go();
-        });
-
-        const checkpointBtn = crashNotification.querySelector('#checkpointCrashBtn');
-        if (checkpointBtn) {
-            checkpointBtn.addEventListener('click', () => {
-                if (this.input) {
-                    this.input.setMenuActive(false);
-                }
-                this.restartFromCheckpoint('crash');
-            });
-        }
-
-        crashNotification.querySelector('#menuCrashBtn').addEventListener('click', () => {
-            const go = () => {
-                // Disable R key when menu is closed
-                if (this.input) {
-                    this.input.setMenuActive(false);
-                }
-                this.returnToMenu();
-            };
-            if (this.environment.isWorld) this.confirmWorldLeave(Game.WORLD_MENU_ASK, go);
-            else go();
-        });
-
-        console.log('Crash notification displayed');
+        this.beginWorldCrash(cause);
     }
 
     showLeaderboardEntryUI(onComplete) {
@@ -3206,11 +2922,23 @@ class Game {
         errorDiv.style.display = 'none';
         nameInput.value = '';
         submitBtn.disabled = true;
+        // The account line: a guest may sign in with Google here (optional), which marks the row as verified
+        const accountLine = document.getElementById('leaderboardAccount');
+        if (accountLine && typeof AccountPanel !== 'undefined') AccountPanel.line(accountLine, this.leaderboardService.account);
+
+        // A run that could not start for want of a game account: say why at once (the time stays on the device)
+        const blocked = this.leaderboardService.noAccount;
+        if (blocked) {
+            entryForm.style.display = 'none';
+            errorDiv.style.display = 'block';
+            document.getElementById('leaderboardErrorMessage').textContent =
+                `Your time is kept on this device. The online board needs a game account, and ${blocked}.`;
+        }
 
         // Show overlay. It lives in index.html, so the stack keeps it in the page when it closes; Escape presses
         // the visible Cancel or Close (data-key in index.html)
         overlay.classList.add('active');
-        Modals.open(overlay, { keep: true, focus: nameInput });
+        Modals.open(overlay, { keep: true, focus: blocked ? errorCloseBtn : nameInput });
 
         // Enable/disable submit button based on input
         const inputHandler = () => {
@@ -3237,6 +2965,10 @@ class Game {
 
                         document.getElementById('leaderboardRankDisplay').innerHTML =
                             `<div class="leaderboard-result-rank">#${result.rank}</div>`;
+                        if (result.verified) {
+                            document.getElementById('leaderboardRankDisplay').insertAdjacentHTML('beforeend',
+                                '<div class="leaderboard-result-verified"><span class="lb-verified" aria-hidden="true">✓</span> Signed in with Google</div>');
+                        }
 
                         if (result.flagged) {
                             document.getElementById('leaderboardFlaggedDisplay').innerHTML =
@@ -3305,136 +3037,9 @@ class Game {
         errorCloseBtn.addEventListener('click', errorCloseHandler);
     }
 
-    // Read-only leaderboard viewer, reachable from the leg-selector menu
-    // Local best times are kept per board, so a leg whose course changed
-    // starts a new record instead of inheriting one set on the old road
-    bestTimeKey(leg) {
-        return `motorcycleBestTime_${TourSystem.boardId(leg)}`;
-    }
-
-    bestSplitsKey(leg) {
-        return RaceTiming.splitsKey(TourSystem.boardId(leg));
-    }
-
-    // What the splits compare against: the local best splits now, and the
-    // online record once it arrives. The start never waits on the network,
-    // and a failed fetch only means no record comparison this run.
-    loadSplitReferences(leg) {
-        this.bestSplits = RaceTiming.loadSplits(localStorage, this.bestSplitsKey(leg), this.gateTotal());
-        this.record = null;
-        if (!this.leaderboardService) return;
-        const board = TourSystem.boardId(leg);
-        this.recordBoard = board;
-        this.leaderboardService.fetchLeaderboard(board, 10).then(result => {
-            // A leg change while the fetch was in flight makes this stale
-            if (this.recordBoard !== board) return;
-            if (result && result.success) {
-                this.record = RaceTiming.pickRecord(result.entries, this.gateTotal());
-            } else {
-                console.warn('Record unavailable for', board, result && result.error);
-            }
-        }).catch(error => console.warn('Record fetch failed for', board, error));
-    }
-
-    async showLeaderboardViewer(legId) {
-        const leg = this.tourSystem.getLegById(legId);
-        const legName = leg ? leg.name : legId;
-
-        // Remove any existing viewer
-        const existing = document.getElementById('leaderboardViewer');
-        if (existing) Modals.close(existing);
-
-        const overlay = document.createElement('div');
-        overlay.id = 'leaderboardViewer';
-        overlay.className = 'lb-viewer';
-
-        const panel = document.createElement('div');
-        panel.className = 'lb-panel';
-        const safeLegName = String(legName).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-        panel.innerHTML = `
-            <h2 class="lb-title">${UiIcons.svg('trophy')} Best times</h2>
-            <div class="lb-leg">${safeLegName}</div>
-            <div id="leaderboardViewerBody" class="lb-body">Loading…</div>
-            <button id="leaderboardViewerClose" class="lb-close" data-key="Escape">Close</button>
-        `;
-        overlay.appendChild(panel);
-        Modals.open(overlay);
-
-        const close = () => Modals.close(overlay);
-        panel.querySelector('#leaderboardViewerClose').addEventListener('click', close);
-        overlay.addEventListener('click', (e) => {
-            if (e.target === overlay) close();
-        });
-
-        const body = panel.querySelector('#leaderboardViewerBody');
-
-        // Local best time always shows, even offline
-        const localBest = parseFloat(localStorage.getItem(this.bestTimeKey(legId)) || 'NaN');
-        const localBestHtml = Number.isFinite(localBest)
-            ? `<div class="lb-best">Your best: ${RaceTiming.formatTime(localBest * 1000)}</div>`
-            : '<div class="lb-best none">No personal best yet</div>';
-
-        if (!this.leaderboardService) {
-            body.innerHTML = localBestHtml +
-                '<div class="lb-note">Online leaderboard unavailable<br>(no connection to the leaderboard service)</div>';
-            return;
-        }
-
-        try {
-            const result = await this.leaderboardService.fetchLeaderboard(TourSystem.boardId(legId), 10);
-            if (result.success && result.entries && result.entries.length > 0) {
-                const rows = result.entries.map((entry, i) => {
-                    const rank = entry.rank !== undefined ? entry.rank : i + 1;
-                    const medal = `${rank}.`;
-                    const time = LeaderboardService.formatTime(entry.totalTime);
-                    const flag = entry.flagged ? ' ⚠' : '';
-                    // A restarted run shows its count beside the time
-                    const restarts = entry.restarts > 0 ? ` <small>${entry.restarts}R</small>` : '';
-                    return `<tr>
-                        <td class="lb-rank">${medal}</td>
-                        <td class="lb-name">${String(entry.playerName).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)}</td>
-                        <td class="lb-time">${time}${restarts}${flag}</td>
-                    </tr>`;
-                }).join('');
-                body.innerHTML = localBestHtml +
-                    `<table class="lb-table">${rows}</table>`;
-            } else if (result.success) {
-                body.innerHTML = localBestHtml +
-                    '<div class="lb-note">No times posted yet - be the first!</div>';
-            } else {
-                body.innerHTML = localBestHtml +
-                    '<div class="lb-note">Could not load the online leaderboard</div>';
-            }
-        } catch (error) {
-            console.error('Leaderboard viewer error:', error);
-            body.innerHTML = localBestHtml +
-                '<div class="lb-note">Could not load the online leaderboard</div>';
-        }
-    }
-
-    // A full restart invalidates the current leaderboard run; start a fresh
-    // session so the new attempt is submittable
-    restartLeaderboardSession() {
-        if (!this.leaderboardService) return;
-        this.leaderboardService.cancelSession();
-        // A world starts no session until its boards exist (R6): a restart there only cancels, and a leg that
-        // was played earlier in the same page life must not give it a board
-        if (this.environment && this.environment.isWorld) return;
-        const leg = this.tourSystem.getCurrentLeg();
-        // A tuned ride stays without a session until the next ride begins (markTuned)
-        if (leg && !this.rideTuned) {
-            this.leaderboardService.startRun(TourSystem.boardId(leg), this.leaderboardExpectation(leg)).then(result => {
-                if (result !== true && result.error) {
-                    console.warn('Leaderboard session restart failed:', result.message);
-                }
-            }).catch(error => console.error('Failed to restart leaderboard session:', error));
-        }
-    }
-
     // ================= Menu showcases =================
-    // Live 3D backdrops behind the menu: an orbiting camera around the
-    // character bikes (rider screen) and a flythrough of the focused leg
-    // (track screen). One RAF loop serves both; it never runs during play.
+    // A live 3D backdrop behind the menu: an orbiting camera around the
+    // character bikes. Its RAF loop never runs during play.
 
     riderDisplayOrder() {
         const unlocks = this.tourSystem.characterUnlocks || {};
@@ -3455,7 +3060,6 @@ class Game {
     // shows it at once and fetches nothing. A bike whose files are not in yet is not drawn: the stand stays empty
     // until they arrive (BikeModels.dress fetches each file once and keeps it for the page)
     startRiderShowcase(focusId) {
-        this.endTrackPreview();
 
         if (!this.showcaseBikes) {
             // Always present the riders in clear daylight, whatever leg was
@@ -3624,50 +3228,6 @@ class Game {
         this.showShowcaseBikes();
     }
 
-    startTrackPreview(legIndex) {
-        this.endRiderShowcase();
-
-        const leg = this.tourSystem.legs[legIndex];
-        if (!leg) return;
-
-        // Every leg previews in full - locked ones are gated in the UI only
-        this.endTrackPreview();
-        // A converted leg builds the two sections round its preview point only
-        const course = typeof Course !== 'undefined' ? Course.forLeg(leg.id) : null;
-        const coursePivot = course ? (course.preview && course.preview.segment !== undefined ? course.preview.segment : Math.floor(course.segments / 2)) : null;
-        this.previewEnv = new Environment(this.scene, leg.startSegment, leg.endSegment, legIndex, course ? { window: coursePivot, preview: true } : {});
-        this.previewEnv.applyLandscapeConfig(this.previewEnv.config.look);
-
-        // The look of the part that holds the orbit pivot. The fog density is the
-        // landscape's own, written above: the preview makes no weather system.
-        const route = this.previewEnv.route;
-        const track = AtmosphereTrack.forLeg(leg, this.previewEnv.config, this.previewEnv);
-        const pivotSegment = course ? coursePivot : Math.floor((leg.startSegment + Math.min(leg.endSegment, route.unitCount - 1)) / 2);
-        this.snapAtmosphere(track, track.settledSegment(pivotSegment), { environment: this.previewEnv, weatherSystem: null });
-
-        // Orbit pivot: a scenic point mid-leg, viewed close-up - tight framing
-        // keeps the low-poly scenery reading well (wide aerials don't)
-        const mid = route.pointAtUnit(pivotSegment);
-        this.previewCenter = new THREE.Vector3(mid.x, (mid.y || 0), mid.z);
-        // How far out and how high the camera stands comes from the leg: a
-        // leg with trees beside the road has no room for the default 30
-        const preview = Terrain.legConfig(leg.id).preview || { radius: 30, height: 9 };
-        this.previewRadius = preview.radius;
-        this.previewHeight = preview.height;
-        // A full circle would pass through whatever stands beside the road:
-        // the camera instead sways through an arc about the road's normal on
-        // the leg's open side (the right unless `side` is -1), at the radius
-        // and height the leg gives above.
-        this.previewBaseAngle = -mid.heading + (preview.side === -1 ? Math.PI : 0);
-
-        this.graphics.fixColorSpaces();
-
-        this.previewLeg = leg;
-        this.previewOrbitAngle = this.previewOrbitAngle || 0;
-        this.showcaseMode = 'track';
-        this.startMenuShowcaseLoop();
-    }
-
     endRiderShowcase() {
         // The fill shines from where the ride puts it (setupLighting), not from the stage
         if (this.fillLight && this.showcaseBikes) {
@@ -3691,23 +3251,6 @@ class Game {
         }
     }
 
-    endTrackPreview() {
-        if (this.previewEnv) {
-            // Remove everything the preview environment added to the scene
-            const keep = this.persistentSceneObjects();
-            // Showcase bikes/platforms survive an env teardown
-            if (this.showcaseBikes) Object.values(this.showcaseBikes).forEach(v => keep.add(v.group));
-            if (this.showcaseExtras) this.showcaseExtras.forEach(o => keep.add(o));
-
-            this.scene.children.filter(c => !keep.has(c)).forEach(obj => {
-                this.scene.remove(obj);
-                this.disposeObject(obj);
-            });
-            this.previewEnv = null;
-            this.previewLeg = null;
-        }
-    }
-
     endMenuShowcase() {
         this.showcaseMode = null;
         // The ride's camera draws the whole window again
@@ -3718,7 +3261,6 @@ class Game {
             this.menuShowcaseRAF = null;
         }
         this.endRiderShowcase();
-        this.endTrackPreview();
     }
 
     startMenuShowcaseLoop() {
@@ -3733,7 +3275,7 @@ class Game {
             this.lastShowcaseTime = now;
 
             // The menu's stage box (HomeStage): the rider is drawn in it, beside the choices; no box in view, no frame
-            const fov = this.showcaseMode === 'rider' ? Game.SHOWCASE_FOV : 55;
+            const fov = Game.SHOWCASE_FOV;
             const view = this.frameHomeStage(dt, fov);
             if (!view) return;
             if (this.showcaseMode === 'rider' && this.showcaseBikes) {
@@ -3749,21 +3291,6 @@ class Game {
                 this.lightShowcase(target, this.camera.position);
                 this.camera.up.set(0, 1, 0);
                 this.camera.lookAt(target.x, target.y + 0.7, target.z);
-            } else if (this.showcaseMode === 'track' && this.previewEnv) {
-                // Slow swaying arc over the valley side of a mid-leg viewpoint,
-                // close to the road, looking back at the course and cliff
-                this.previewOrbitAngle += dt * 0.3;
-                const sway = Math.sin(this.previewOrbitAngle) * 1.0; // ±57 degrees
-                const angle = this.previewBaseAngle + sway;
-                const c = this.previewCenter;
-                const r = this.previewRadius;
-                this.camera.position.set(
-                    c.x + Math.cos(angle) * r,
-                    c.y + this.previewHeight,
-                    c.z + Math.sin(angle) * r
-                );
-                this.camera.up.set(0, 1, 0);
-                this.camera.lookAt(c.x, c.y + 1.5, c.z);
             }
 
             this.graphics.update(dt);
@@ -3934,13 +3461,15 @@ class Game {
             // (the crew comes in from wherever it was: what the distance cull hid round it is shown again)
             this.updatePerformanceCulling();
             if (this.environment && this.environment.isWorld) this.environment.update(this.vehicle.position, this.stopScene.stop.s, null, Game.SECTION_BUDGET_MS, rawDeltaTime);
+            if (this.weatherSystem) this.weatherSystem.update(rawDeltaTime, this.vehicle.position);
+            this.stepSceneryView(rawDeltaTime);
             this.graphics.render(this.scene, this.camera);
             return;
         }
 
         this.watchTuning();
 
-        // A world ride eases the steer keys (SteerEase); a leg has no physics object and keeps its own smoothing
+        // A world ride eases the steer keys (SteerEase); with no physics object the keys keep their own smoothing
         const world = this.vehicle && this.vehicle.worldPhysics;
         const steeringInput = this.input.getSteeringInput(world ? world.steerKeys : null);
         const throttleInput = this.input.getThrottleInput();
@@ -3954,7 +3483,7 @@ class Game {
 
         // Check for menu return. A world ride asks first and goes on until the answer is yes.
         if (this.input.checkMenuReturn()) {
-            if (this.environment.isWorld && !this.finished) {
+            if (!this.finished) {
                 this.confirmWorldLeave(Game.WORLD_MENU_ASK, () => this.returnToMenu());
             } else {
                 // Remove finish banner if it exists
@@ -3963,52 +3492,27 @@ class Game {
                     Modals.close(finishBanner);
                 }
 
-                // Remove crash notification if it exists
-                const crashNotification = document.getElementById('crashNotification');
-                if (crashNotification) {
-                    Modals.close(crashNotification);
-                }
-
                 // Disable menu keys when menu is closed
                 if (this.input) {
                     this.input.setMenuActive(false);
                 }
 
                 this.returnToMenu();
-                // Leg state was torn down and this loop cancelled - stop this frame
+                // The page goes to the menu - stop this frame
                 return;
             }
         }
 
         // Check for reset
-        if (this.input.checkReset()) {
-            if (this.environment.isWorld) this.confirmWorldLeave(this.worldRestartAsk(), () => this.restartLeg());
-            else this.restartLeg();
-        }
-
-        // Next leg (N key): only offered by the finish banner of a non-final
-        // leg, and it must take the same path as the button (name entry)
-        if (this.input.checkNextLeg()) {
-            const nextLegBtn = document.getElementById('nextLegBtn');
-            if (nextLegBtn) {
-                nextLegBtn.click();
-                return;
-            }
-        }
+        if (this.input.checkReset()) this.confirmWorldLeave(this.worldRestartAsk(), () => this.restartLeg());
 
         // Check for sound toggle
         if (this.input.checkSoundToggle()) {
             this.soundManager.toggleSound();
         }
 
-        // Check for checkpoint restart (a world ride: the restart in place)
-        if (this.input.checkCheckpointRestart()) {
-            if (this.lastCheckpointPosition || (this.environment && this.environment.isWorld)) {
-                this.restartFromCheckpoint();
-            } else {
-                console.log('No checkpoint available for restart');
-            }
-        }
+        // Check for checkpoint restart (the restart in place)
+        if (this.input.checkCheckpointRestart()) this.restartFromCheckpoint();
         
         // Check for camera mode switch
         if (this.input.checkCameraSwitch()) this.toggleCameraView();
@@ -4029,7 +3533,9 @@ class Game {
         // While the land under the bike has no data (Game.watchLand), the bike is held where it stands: the ground there
         // would be the far grid's, which the land may come back above
         const held = this.landHeld ? (this.landHoldAt || (this.landHoldAt = new THREE.Vector3())).copy(this.vehicle.position) : null;
-         this.vehicle.update(deltaTime, held ? 0 : steeringInput, held ? 0 : throttleInput, held ? 1 : brakeInput, held ? 0 : wheelieInput);
+         // (the drone out: the bike stands with its brake on while the rider flies, Game.stepDrone)
+         const parked = held || this.drone;
+         this.vehicle.update(deltaTime, parked ? 0 : steeringInput, parked ? 0 : throttleInput, parked ? 1 : brakeInput, parked ? 0 : wheelieInput);
         if (held) {
             this.vehicle.position.copy(held);
             this.vehicle.speed = 0;
@@ -4038,14 +3544,14 @@ class Game {
          // Play crash sound if we just crashed (but not if finished)
         if (!wasCrashed && this.vehicle.crashed && !this.finished) {
             this.soundManager.playCrashSound();
-            // A world crash says what caused it; a leg's card keeps its own line
+            // A world crash says what caused it
             this.showCrashNotification(this.vehicle.crashCause || undefined);
         }
 
         this.sayBrush();
         this.sayFoot();
 
-        if (this.environment.isWorld) this.updateWorldCrash(deltaTime);
+        this.updateWorldCrash(deltaTime);
 
         // Show wheelie help when over halfway round the course
         if (!this.hasShownWheelieHelp && !this.vehicle.crashed && !this.finished) {
@@ -4057,21 +3563,16 @@ class Game {
 
         // Check for checkpoint passes and jump scoring
         if (!this.vehicle.crashed && !this.finished) {
-            if (this.environment.isWorld) {
-                if (this.freeRoam) this.updateFreeRoam(deltaTime);
-                else this.updateWorldRun(deltaTime);
-                this.updateRoadworks();
-            }
-            this.checkCheckpoints();
+            if (this.freeRoam) this.updateFreeRoam(deltaTime);
+            else this.updateWorldRun(deltaTime);
+            this.updateRoadworks();
             this.checkJumpScoring();
             this.checkSpeedStreak(deltaTime);
             this.checkNearMisses();
         }
 
-        // Check for finish line crossing (a world's last station is the finish: WorldRun)
-        if (!this.finished && !this.vehicle.crashed && this.environment.finishGate && !this.environment.isWorld) {
-            if (this.inGate(this.environment.finishGate, this.vehicle.position)) this.finishRun();
-        }
+        // (the last station is the finish: WorldRun, updateWorldRun)
+        this.stepGhost();
 
         // Check if vehicle is in roadworks zone
         let inRoadworksZone = false;
@@ -4168,38 +3669,6 @@ class Game {
             }
         }
         
-        // Update rockfalls and check for rock hits
-        if (this.rockfalls) {
-            const rockHit = this.rockfalls.update(deltaTime, this.vehicle);
-            if (rockHit && rockHit.hit && !this.vehicle.crashed && !this.finished &&
-                !(rockHit.rock.settled && this.vehicle.attemptHop(rockHit.rock.radius))) {
-                this.vehicle.crashed = true;
-                this.vehicle.crashWhy = 'obstacle';
-                this.vehicle.blockRider(rockHit.rock.mesh.position.x, rockHit.rock.mesh.position.z, rockHit.rock.radius);
-                this.vehicle.crashAngle = this.vehicle.leanAngle || 0.5;
-                const rockPos = rockHit.rock.mesh.position;
-                const impactDir = new THREE.Vector3(
-                    this.vehicle.position.x - rockPos.x,
-                    0,
-                    this.vehicle.position.z - rockPos.z
-                ).normalize();
-                this.vehicle.velocity = impactDir.multiplyScalar(Math.min(this.vehicle.speed * 0.4, 7));
-                this.vehicle.velocity.y = 3;
-                this.soundManager.playCrashSound();
-                this.showCrashNotification('Hit by a rockfall');
-                console.log('CRASHED! Hit by a rockfall');
-
-                if (this.particles) {
-                    this.particles.createDustCloud(rockPos.clone(), 1.2);
-                }
-            }
-        }
-
-        // Check cone collisions
-        if (!this.vehicle.crashed && this.cones) {
-            this.cones.checkCollision(this.vehicle.position, this.vehicle.velocity, this.vehicle.speed);
-        }
-
             // Consume fixed timestep from accumulated time
             this.accumulatedTime -= this.fixedTimeStep;
         } // End of fixed timestep physics loop
@@ -4217,26 +3686,25 @@ class Game {
 
         this.updateRacePosition();
         this.updateCamera(rawDeltaTime);
+        // (the drone's camera, over the chase camera's, while it is out; the spot that hides it)
+        this.stepDrone(rawDeltaTime);
         this.updateUI();
 
-        // Animate knocked cones (slide/tumble)
-        if (this.cones) {
-            this.cones.update(rawDeltaTime);
-        }
-
-        // A converted leg builds the world ahead of the bike, a few
-        // milliseconds a frame, and keeps the section of the last passed gate
-        if (this.environment && this.environment.sections && this.vehicle) {
-            this.environment.update(Math.floor(this.environment.route.toUnits(this.vehicle.routeS || 0)), Game.SECTION_BUDGET_MS, this.lastCheckpointSegment);
-        }
         // A world streams by place round the bike, and guides the rider
-        if (this.environment && this.environment.isWorld && this.vehicle) {
+        if (this.environment && this.vehicle) {
             // (the ride distance it streams by is the accepted progress, not the raw projection; free roam has none, and
             // streams by the nearest place on the ride as well as round the bike: Game.worldStreamS)
-            this.environment.update(this.vehicle.position, this.worldStreamS(), this.worldGuideState(rawDeltaTime), Game.SECTION_BUDGET_MS, simulatedThisFrame);
+            // (round the drone while it is out: its camera may be on it, 300 m away)
+            const drone = this.drone;
+            this.environment.update(drone ? drone.streamAt : this.vehicle.position, drone ? drone.streamS() : this.worldStreamS(), this.worldGuideState(rawDeltaTime), Game.SECTION_BUDGET_MS, simulatedThisFrame);
+            // (the held view at the leg's end, planned in slices before the line)
+            this.prepareEndShot();
+            // (the old forts at the top of leg 3's hidden track, js/world/forts.js)
+            if (this.forts) this.forts.update(drone ? drone.streamAt : this.vehicle.position);
+            if (this.cableCars && this.cableCars.env === this.environment) this.cableCars.update(rawDeltaTime, this.camera, this.renderer.domElement.height);
             this.updateTubeAdaptation(simulatedThisFrame);
             this.watchLand();
-            // (watchLand can hand the ride to the legs a task later; the world is still here this frame)
+            // (watchLand can end the ride a task later; the world is still here this frame)
             const marmots = this.environment && this.environment.marmots;
             if (marmots) {
                 const at = this.marmotBike || (this.marmotBike = {});
@@ -4343,7 +3811,10 @@ class Game {
 
         // Update the headlight (interpolated position/yaw so the beam doesn't judder)
         const renderPos = this.vehicle.renderPosition || this.vehicle.position;
-        if (this.headlight.visible) {
+        // (by day the spot light is off; in a world the tubes draw the beam themselves: TubeShade.BEAM, setBeam)
+        const tubeBeam = !this.headlight.visible && !!(this.environment && this.environment.isWorld) && typeof TubeShade !== 'undefined';
+        if (!this.headlight.visible && !tubeBeam && typeof TubeShade !== 'undefined' && TubeShade.shared) TubeShade.setBeam(0, -1e4, 0, 0, 0, 1, 1, 0);
+        if (this.headlight.visible || tubeBeam) {
             const renderYaw = this.vehicle.renderYawAngle !== undefined ? this.vehicle.renderYawAngle : this.vehicle.yawAngle;
             const sinYaw = Math.sin(renderYaw);
             const cosYaw = Math.cos(renderYaw);
@@ -4356,11 +3827,17 @@ class Game {
             const dip = Traffic.stepDip(this.headlightDip || (this.headlightDip = {}), ahead, rawDeltaTime);
             const mix = key => beam.main[key] + (beam.dipped[key] - beam.main[key]) * dip;
             const aim = mix('aimM');
-            this.headlight.position.set(renderPos.x + sinYaw * 0.8, renderPos.y + 2.9, renderPos.z + cosYaw * 0.8);
-            this.headlight.target.position.set(renderPos.x + sinYaw * aim, renderPos.y - 0.4, renderPos.z + cosYaw * aim);
-            this.headlight.target.updateMatrixWorld();
-            this.headlight.distance = mix('reachM');
-            this.headlight.intensity = this.headlightStrength * 10 * mix('gain');
+            if (tubeBeam) {
+                // (the same beam, drawn by the tubes alone: the real spot light is never on as well, so none is lit twice)
+                TubeShade.setBeam(renderPos.x + sinYaw * 0.8, renderPos.y + 2.9, renderPos.z + cosYaw * 0.8, sinYaw * aim - sinYaw * 0.8, -3.3, cosYaw * aim - cosYaw * 0.8, mix('reachM'), TubeShade.BEAM.strength * mix('gain'));
+            } else {
+                if (typeof TubeShade !== 'undefined' && TubeShade.shared) TubeShade.setBeam(0, -1e4, 0, 0, 0, 1, 1, 0);
+                this.headlight.position.set(renderPos.x + sinYaw * 0.8, renderPos.y + 2.9, renderPos.z + cosYaw * 0.8);
+                this.headlight.target.position.set(renderPos.x + sinYaw * aim, renderPos.y - 0.4, renderPos.z + cosYaw * aim);
+                this.headlight.target.updateMatrixWorld();
+                this.headlight.distance = mix('reachM');
+                this.headlight.intensity = this.headlightStrength * 10 * mix('gain');
+            }
         }
 
         // Rim light: from behind and above the bike, aimed at it. (It used to
@@ -4378,13 +3855,7 @@ class Game {
 
         // The light, sky, fog and far ring follow the ride along the track
         this.applyAtmosphere();
-        // Everything a world draws takes the haze of this frame's air, also what a build step added since the last
-        // frame, before it is first drawn (js/world/landshade.js)
-        if (this.environment.isWorld) LandShade.update(this.scene, this.graphics, this.weatherSystem, this.environment.group);
-        if (this.environment.isWorld) {
-            this.budgetWindow();
-            this.watchWindow(rawDeltaTime);
-        }
+        this.stepSceneryView(rawDeltaTime);
         if (this.effectLevels) Effects.frame(this);
         this.graphics.update(
             rawDeltaTime,
@@ -4392,46 +3863,6 @@ class Game {
             this.weatherSystem ? (this.weatherSystem.flash || 0) * 0.35 : 0
         );
         this.graphics.render(this.scene, this.camera);
-    }
-
-    // Whether a position is on a gate: a short band along the road, and across
-    // it every metre a bike can legally be at that gate (gate.left and
-    // gate.right, set when the gate is built). Road space comes from the
-    // gate's own position and heading. There is no segment test: the band is
-    // the only guard, and it cannot reach another stretch of road.
-    inGate(gate, position) {
-        const dx = position.x - gate.position.x;
-        const dz = position.z - gate.position.z;
-        const along = dx * Math.sin(gate.heading) + dz * Math.cos(gate.heading);
-        const across = dx * Math.cos(gate.heading) - dz * Math.sin(gate.heading);
-        return Math.abs(along) < 5 && across > -gate.left && across < gate.right;
-    }
-
-    checkCheckpoints() {
-        if (!this.environment || !this.environment.checkpoints) return;
-        // A world passes its stations by progress along the route (WorldRun), never by position
-        if (this.environment.isWorld) return;
-        
-        for (let checkpoint of this.environment.checkpoints) {
-            if (!checkpoint.passed) {
-                const dx = this.vehicle.position.x - checkpoint.position.x;
-                const dz = this.vehicle.position.z - checkpoint.position.z;
-                const distance = Math.sqrt(dx * dx + dz * dz);
-
-                // Within the 16 unit circle round the gate (a rider on the
-                // road triggers it exactly where it always did: the high-pass
-                // board is not versioned), or anywhere across the gate's band,
-                // which reaches the rideable ground
-                if (distance < checkpoint.width || this.inGate(checkpoint, this.vehicle.position)) {
-                    // Check if this is the next expected checkpoint (in order)
-                    const totalCheckpoints = this.environment.checkpoints.length;
-                    if (checkpoint.index === this.lastCheckpointIndex + 1 ||
-                        (this.lastCheckpointIndex === totalCheckpoints - 1 && checkpoint.index === 0)) {
-                        this.passCheckpoint(checkpoint);
-                    }
-                }
-            }
-        }
     }
 
     // A gate passed in order: the restart point, the split, the points and the board record
@@ -4450,8 +3881,12 @@ class Game {
         const currentTime = Math.round(this.raceElapsed());
         this.checkpointTimes[checkpoint.index] = currentTime;
 
-        // Record in leaderboard service
-        if (this.leaderboardService && this.leaderboardService.isActive()) {
+        // Record in the ride's own session (a world ride: it keeps a gate passed while the server's reply is on its way),
+        // else the leaderboard service's; and the gap to the ghost at this gate
+        if (this.worldSession) {
+            this.worldSession.recordCheckpoint(checkpoint.index, currentTime)
+                .catch(error => console.error('Failed to record checkpoint:', error));
+        } else if (this.leaderboardService && this.leaderboardService.isActive()) {
             this.leaderboardService.recordCheckpoint(checkpoint.index, currentTime)
                 .catch(error => console.error('Failed to record checkpoint:', error));
         }
@@ -4487,6 +3922,31 @@ class Game {
         }
     }
     
+    // How fast the crown clumps' reach follows the streamer's (m/s): a clump crosses its CLUMP_FADE_M band over 14 frames
+    static get CLUMP_LIMIT_MS() { return 500; }
+
+    // The scenery's own frame, in a ride and in the stop scene alike: everything a world draws takes the haze of this
+    // frame's air, also what a build step added since the last frame, before it is first drawn (js/world/landshade.js);
+    // the crown clumps fade by their tile's distance from the bike, as the streamer reads it (TerrainMesh.clumpFade);
+    // the window's budget, and the fades of what comes and goes in view of the camera (Scenery.stepFades). The stop
+    // scene ran none of them: a tile that changed in a minute's shot came or went at once
+    stepSceneryView(dt) {
+        LandShade.update(this.scene, this.graphics, this.weatherSystem, this.environment.group);
+        if (this.vehicle) {
+            const streamer = this.environment.streamer;
+            // (toward the streamer's reach at CLUMP_LIMIT_MS: the held shot raises that reach in steps, Game.raiseShot,
+            // and set at once each step put the clumps by a band's edge in or out in a frame)
+            const want = (streamer && streamer.tileLodM) || WorldStreamer.TILE_LOD_M;
+            const held = this.clumpLimits || (this.clumpLimits = want.slice());
+            const most = Game.CLUMP_LIMIT_MS * dt;
+            for (let k = 0; k < 2; k++) held[k] += Math.max(-most, Math.min(most, want[k] - held[k]));
+            TerrainMesh.setClumpView(this.vehicle.position, held);
+            TerrainMesh.stepClumps(dt, streamer ? key => { const tile = streamer.tiles.get(key); return !tile || tile.zeroSince !== null; } : null);
+        }
+        this.budgetWindow();
+        this.watchWindow(dt);
+    }
+
     // The line is crossed: the time is frozen, recorded and shown
     finishRun() {
         // Taken before `finished` is set: raceElapsed() returns the frozen time after
@@ -4494,51 +3954,74 @@ class Game {
         this.finished = true;
         this.vehicle.finished = true; // Prevent crashes after finishing
         this.finishTime = finishTime;
-        // A world posts to no board until R6: a session left over from a leg must not take a world time
-        const world = this.environment && this.environment.isWorld;
-        if (!world && this.leaderboardService && this.leaderboardService.isActive() && this.leaderboardService.protocol === 2) {
-            this.leaderboardService.recordFinish(Math.round(finishTime))
-                .catch(error => console.error('Failed to record finish:', error));
-        }
+        // A ride whose time may be kept ends its trace and its session on the line (finishGhostRide)
+        if (!this.freeRoam) this.finishGhostRide(finishTime);
         // A finished leg that may be trusted opens the next on the menu (WorldLegs), counts toward the riders and opens
-        // the rider's next bike, as a classic leg does (recordWorldFinish); its time is the map's best when it beats it
-        this.worldUnlocks = world && !this.freeRoam ? this.recordWorldFinish() : null;
-        if (world && typeof WorldMap !== 'undefined' && this.environment.stage && !this.freeRoam && this.environment.submitAllowed && !this.rideTuned) WorldMap.recordBest(this.environment.stage.id, finishTime);
+        // the rider's next bike (recordWorldFinish); its time is the map's best when it beats it
+        this.worldUnlocks = !this.freeRoam ? this.recordWorldFinish() : null;
+        if (typeof WorldMap !== 'undefined' && this.environment.stage && !this.freeRoam && this.environment.submitAllowed && !this.rideTuned) WorldMap.recordBest(this.environment.stage.id, finishTime);
         // A leg that ends at a stop rides on into it: the stop scene (js/world/stopscene.js) shows the card in its bar
-        if (world && !this.freeRoam && this.startStopScene()) return;
+        if (!this.freeRoam && this.startStopScene()) return;
         this.showFinishScreen();
     }
 
-    // The scene at a leg's end stop (StopScene): bars in, the HUD out, the group pulls in and parks, the riders get off,
-    // and the card comes up in the lower bar. False when the stage has no stop at its end
+    // The scene at a leg's end stop (StopScene, EndShot): bars in, the HUD out, the game rides the player into a bay with
+    // the riders that kept up behind it, the camera in one shot from the chase camera to the composed view, the riders
+    // off, and the card fades in in the lower bar. False when the stage has no stop at its end
     startStopScene() {
-        if (typeof StopScene === 'undefined' || this.stopScene) return false;
+        if (typeof StopScene === 'undefined' || typeof EndShot === 'undefined' || this.stopScene) return false;
         const env = this.environment;
         const stop = StopScene.stopAt(env);
         if (!stop) return false;
         const route = env.route;
-        const crew = this.traffic ? this.traffic.motorcycles.filter(bike => bike.direction === 1 && bike.bikeGroup && bike.bikeGroup.visible && bike.rider) : [];
         const v = this.vehicle;
-        const riders = [{ bike: v, s: v.routeS, player: true, at: { x: v.position.x, z: v.position.z }, speed: v.speed }, ...crew
-            .map(bike => ({ bike, s: route.fromUnits(bike.currentSegment + bike.segmentProgress) }))
-            .sort((a, b) => b.s - a.s)];
+        // A bike down or on its back wheel at the line rides in upright (the clock has stopped: only the picture changes)
+        if (v.crashed || v.isWheelie || v.isJumping) {
+            v.crashed = false;
+            if (v.endFall) v.endFall();
+            v.isWheelie = false;
+            v.wheelieAngle = 0;
+            v.isJumping = false;
+            v.leanAngle = 0;
+        }
+        v.slideAngle = 0;
+        // Every rider of the group with its place on the ride, its own place, speed, heading and lean: the scene takes
+        // the ones that kept up (EndShot.keep), and the rest stay out of the shot
+        const crew = this.traffic ? this.traffic.motorcycles.filter(bike => bike.direction === 1 && bike.bikeGroup && bike.rider) : [];
+        const own = v.projection && Number.isFinite(v.projection.s) && v.projection.index >= 0 ? v.projection.s : v.routeS;
+        const riders = [{ bike: v, s: own, player: true, at: { x: v.position.x, z: v.position.z }, speed: v.speed, yaw: v.yawAngle, lean: v.leanAngle, leanRate: v.leanVelocity, bar: v.handlebarAngle, throttle: v.worldThrottle }, ...crew
+            .map(bike => ({ bike, s: route.fromUnits(bike.currentSegment + bike.segmentProgress), at: { x: bike.bikeGroup.position.x, z: bike.bikeGroup.position.z }, speed: bike.currentSpeed, yaw: bike.bikeGroup.rotation.y, lean: bike.leanAngle || 0, hidden: !bike.bikeGroup.visible }))];
         const ground = env.ground;
-        const groundY = (x, z) => ground.groundY(x, z, null);
-        // The fly starts on the chase camera as it was drawn last: its place beside the player, its aim, roll and lens
+        const shot = this.endShotInputs(stop);
+        const groundY = shot.ground;
+        // The shot starts on the chase camera as it was drawn last: its place beside the player, its aim, roll and lens
         const cam = this.camera;
         const aim = new THREE.Euler().setFromQuaternion(cam.quaternion, 'YXZ');
-        const under = groundY(v.position.x, v.position.z);
+        const under = groundY(v.position.x, v.position.z, own);
         const lead = { x: v.position.x, y: Number.isFinite(under) ? under : 0, z: v.position.z };
         const from = { offset: { x: cam.position.x - lead.x, y: cam.position.y - lead.y, z: cam.position.z - lead.z }, yaw: aim.y, pitch: aim.x, roll: aim.z, fov: cam.fov };
-        this.stopScene = new StopScene({ stop, route, riders, ground: groundY, camera: from, aspect: cam.aspect });
+        // (the held view's search, started before the line where the game could: Game.prepareEndShot. One not done
+        // goes on in the fly-in's frames)
+        const prep = this.endShotPrep && this.endShotPrep.env === env ? this.endShotPrep.search : null;
+        this.stopScene = new StopScene({ ...shot, stop, route, riders, camera: from, physics: env.physics, search: prep, defer: true });
+        // (kept for the leg: a restart rides to the same view, its inputs checked again at the line, StopScene `fits`)
+        this.endShotPrep = { env, aspect: shot.aspect, search: this.stopScene.search };
+        this.showBayLines(this.stopScene.plan.bays, (x, z) => groundY(x, z, stop.s));
+        // (the riders that did not keep up arrive later, out of the shot)
+        for (const r of this.stopScene.left) if (r.bike.bikeGroup) r.bike.bikeGroup.visible = false;
+        if (this.stopScene.holdReady) this.showShotTown();
+        this.stopScene.raiseShare = 0;
         this.raiseShot();
         this.stopScene.view = { bars: StopScene.showBars(document), puffs: [] };
         document.body.classList.add('stop-scene');
-        if (this.soundManager) this.soundManager.stopEngineSound();
-        // Any key or a tap skips to the card; the card's own keys (js/modals.js) take over once it is up
+        // Enter, Space, Escape or a tap skips to the card; a held riding key (and its repeats) does not. The card's own
+        // keys (js/modals.js) take over once it is up
         const skip = (event) => {
             if (!this.stopScene || this.stopScene.card) return;
-            if (event.type === 'keydown') event.preventDefault();
+            if (event.type === 'keydown') {
+                if (event.repeat || !['Enter', 'Space', 'Escape'].includes(event.code)) return;
+                event.preventDefault();
+            }
             this.skipStopScene();
         };
         this.stopScene.view.skip = skip;
@@ -4547,7 +4030,66 @@ class Game {
         return true;
     }
 
-    // Straight to where the scene rests: everyone parked and stood, the card up
+    // What the held view's search reads (StopScene, StopScene.prepare): the ground read near the ride's place s (where
+    // two roads or a road and the land stand one over the other), the land, the walls and houses, the screen's shape
+    // and its share between the bars, and `stamp`: which height tiles round the stop are held (a tile that comes or
+    // goes changes what the ground reads there)
+    endShotInputs(stop) {
+        const env = this.environment, route = env.route, ground = env.ground;
+        const hint = {};
+        const groundY = (x, z, s) => {
+            if (!Number.isFinite(s) || !route.indexAt) return ground.groundY(x, z, null);
+            const i = route.indexAt(Math.max(0, Math.min(route.length, s)));
+            hint.start = i - StopScene.HINT_ROWS;
+            hint.end = i + StopScene.HINT_ROWS;
+            return ground.groundY(x, z, hint);
+        };
+        const h = window.innerHeight || 1;
+        const visible = 1 - 2 * StopScene.barPx(window.innerWidth, h) / h;
+        const tiles = env.streamer && typeof WorldData !== 'undefined' && stop.slots.length ? env.streamer.tilesNear(stop.slots[0].x, stop.slots[0].z, StopScene.STAMP_M) : null;
+        const held = env.data && env.data.tiles;
+        const stamp = tiles && held ? () => [...tiles].map(key => (held.has(key) ? 1 : 0)).join('') : null;
+        return { ground: groundY, aspect: this.camera.aspect, faces: (x, z, reach) => env.cameraFaces(x, z, reach), visible, houses: env.data && env.data.buildings, land: (x, z) => ground.landY(x, z, NaN), stamp };
+    }
+
+    // The held view at a leg's end planned ahead (StopScene.prepare): from PREPARE_M before the line, a slice of
+    // SLICE_MS a frame, so the frame the line is crossed does not stall on it (0.5 to 1 s on the Mac mini). Kept for the
+    // leg: a restart rides to the same view
+    prepareEndShot() {
+        const env = this.environment;
+        if (this.freeRoam || this.finished || this.stopScene || !env || !env.isWorld || typeof StopScene === 'undefined' || !StopScene.prepare) return;
+        if (!(env.endS - this.worldStreamS() <= StopScene.PREPARE_M)) return;
+        let prep = this.endShotPrep;
+        if (!prep || prep.env !== env || prep.aspect !== this.camera.aspect) {
+            const stop = StopScene.stopAt(env);
+            if (!stop) return;
+            const shot = this.endShotInputs(stop);
+            prep = this.endShotPrep = { env, aspect: shot.aspect, search: StopScene.prepare({ ...shot, stop, route: env.route }) };
+        }
+        if (!prep.search.done) prep.search.step(StopScene.SLICE_MS);
+    }
+
+    // The houses the held view shows past the scenery's own reach, the town down a valley among them, as far as the
+    // level's raise reaches (StopScene.viewHouses, townMesh); once the scene holds its view
+    showShotTown() {
+        const scene = this.stopScene, env = this.environment;
+        if (!scene || scene.townShown) return;
+        scene.townShown = true;
+        const town = scene.hold.town;
+        const bays = scene.riders.map(r => r.slot);
+        const baysAt = { x: bays.reduce((n, b) => n + b.x, 0) / bays.length, z: bays.reduce((n, b) => n + b.z, 0) / bays.length };
+        const seen = StopScene.viewHouses(env.data && env.data.buildings, { ...scene.hold, aspect: this.camera.aspect }, baysAt, this.shotViewM());
+        const houses = [...new Set([...(town && town.list ? town.list : []), ...seen])];
+        if (houses.length && env.group) {
+            scene.town = StopScene.townMesh(houses, (x, z) => env.ground.groundY(x, z, null), baysAt);
+            if (scene.town) {
+                env.group.add(scene.town);
+                if (typeof LandShade !== 'undefined') LandShade.hazeTree(scene.town);
+            }
+        }
+    }
+
+    // Straight to where the scene rests: everyone parked and stood, the camera held, the card up
     skipStopScene() {
         const scene = this.stopScene;
         if (!scene) return;
@@ -4557,52 +4099,95 @@ class Game {
         this.updatePerformanceCulling();
     }
 
-    // One frame of the stop scene: the bikes along their ways in, the riders off once parked, the camera on its path,
-    // the vape clouds, and the card once it is due
+    // One frame of the stop scene: the bikes along their ways in, leaned into the bends, the riders off once parked,
+    // the camera on its shot, the engine at the bike's pace and idling once stopped, the vape clouds, and the card once
+    // it is due
     stepStopScene(dt) {
         const scene = this.stopScene;
         const frame = scene.step(dt);
-        // The crew comes in from wherever it was: what the distance cull hid round it shows from its first frame here
+        // (the held view settled in the fly-in: its town, and the held view's own land streamed for it, Game.raiseShot)
+        if (scene.holdReady && !scene.townShown) {
+            this.showShotTown();
+            this.raiseShot();
+        }
+        // (the group comes in from wherever it was: what the distance cull hid round it shows from its first frame here)
         if (!scene.culled) {
             scene.culled = true;
             this.lastCullTime = 0;
         }
+        // (a rider out of sight at the line comes into the scene one a frame: a bike that took its model while hidden
+        // sends its geometry to the GPU on the frame it is first drawn, and two at once made a frame of 70 to 100 ms)
+        let reveal = 1;
         frame.riders.forEach((at, k) => {
             const r = scene.riders[k];
             const bike = r.bike;
             const group = r.player ? bike.group : bike.bikeGroup;
             if (!group) return;
+            if (r.unseen === undefined) r.unseen = !group.visible;
+            if (r.unseen && at.shown) {
+                if (reveal <= 0) return;
+                reveal--;
+                r.unseen = false;
+            }
             group.visible = at.shown;
             if (!at.shown || at.y === null) return;
             if (r.player) {
                 bike.position.set(at.x, at.y, at.z);
                 bike.yawAngle = at.heading;
                 bike.speed = at.speed;
-                bike.leanAngle = 0;
+                bike.leanAngle = at.lean;
+                // (the handlebar and the foot as the physics rode them: EndShot.rideByPhysics)
+                bike.steeringAngle = bike.handlebarAngle = at.bar || 0;
+                bike.footDown = !!at.foot;
+                bike.currentDeltaTime = dt;
                 if (!r.stood) bike.updateMesh();
                 // (on the stop's ground as the crew are: the ride's ground pose reads the roads, not a car park)
                 group.position.set(at.x, at.y, at.z);
                 group.rotation.x = 0;
-                group.rotation.z = 0;
+                group.rotation.y = at.heading;
+                group.rotation.z = r.stood ? 0 : at.lean;
+                // (stopped, the bike leans onto the foot the rider put down, as updateFooting drew it: set here again, the
+                // pose above took that lean away and the foot stood beside an upright bike)
+                if (!r.stood && bike.footT > 0 && typeof Vehicle !== 'undefined') {
+                    const t = bike.footT;
+                    group.rotation.z -= Vehicle.LEFT * Vehicle.FOOT_LEAN * t * t * (3 - 2 * t);
+                }
             } else {
                 bike.currentSpeed = at.speed;
-                bike.leanAngle = 0;
+                bike.leanAngle = at.lean;
                 group.position.set(at.x, at.y, at.z);
-                group.rotation.set(0, at.heading, 0);
+                group.rotation.set(0, at.heading, r.stood ? 0 : at.lean);
             }
             if (at.stand && !r.stood) {
                 r.stood = StopScene.stand(r, (x, z) => this.environment.ground.groundY(x, z, null));
+                group.rotation.z = 0;
                 group.updateMatrixWorld(true);
             }
             if (r.stood && r.actions.includes('vape')) StopScene.puff(this.scene, scene, r, dt);
         });
         StopScene.stepPuffs(this.scene, scene, dt);
-        // The camera on the fly (StopScene.flyAt): its place, aim, roll and lens, with no step from the chase camera
-        const cam = frame.camera, camera = this.camera;
-        if (camera.aspect !== scene.aspect) {
-            scene.aspect = camera.aspect;
-            scene.resize(camera.aspect);
+        if (scene.town) {
+            const share = Math.min(1, scene.t / StopScene.TOWN_IN_S);
+            scene.town.material.opacity = share;
+            scene.town.material.transparent = share < 1;
+            scene.town.material.depthWrite = share >= 1;
         }
+        // The engine: the bike's pace on a light throttle, idling once it stops, off once the rider gets off
+        const player = scene.riders[scene.playerIndex], at = frame.riders[scene.playerIndex];
+        if (this.soundManager && player && at) {
+            if (player.stood || scene.skipped) this.soundManager.stopEngineSound();
+            else if (this.gearbox && dt > 0) {
+                const share = at.speed / Math.max(1, this.vehicle.maxSpeed);
+                const throttle = at.parked ? 0 : 0.25;
+                this.gearbox.update(dt, share, throttle, 0);
+                const sound = this.soundFrame(dt, throttle, 0);
+                sound.engineOff = false;
+                this.soundManager.update(sound);
+            }
+        }
+        // The camera on its shot (EndShot.Camera): its place, aim, roll and lens, with no step from the chase camera
+        const cam = frame.camera, camera = this.camera;
+        if (camera.aspect !== scene.aspect) scene.resize(camera.aspect);
         camera.position.set(cam.eye.x, cam.eye.y, cam.eye.z);
         camera.up.set(0, 1, 0);
         camera.rotation.set(cam.pitch, cam.yaw, cam.roll, 'YXZ');
@@ -4610,11 +4195,29 @@ class Game {
             camera.fov = cam.fov;
             camera.updateProjectionMatrix();
         }
+        // The edge blur reads the bike's own pace in the shot (it held the speed at the line, and blurred the held view's
+        // edges, before), and the speed overlay with it
+        const ratio = at ? at.speed / Math.max(1, this.vehicle.maxSpeed) : 0;
+        if (this.graphics && this.graphics.update) this.graphics.update(dt, ratio, 0);
+        if (this.speedBlurOverlay) {
+            const opacity = Math.min(1, Math.max(0, (ratio - 0.45) / 0.55)).toFixed(2);
+            if (opacity !== this.lastBlurOpacity) {
+                this.lastBlurOpacity = opacity;
+                this.speedBlurOverlay.style.opacity = opacity;
+                this.speedBlurOverlay.style.display = opacity === '0.00' ? 'none' : 'block';
+            }
+        }
+        // (the raise of what is built, in RAISE_STEPS over RAISE_RAMP_S: Game.raiseShot)
+        const ramp = Math.min(1, Math.ceil(Math.min(1, scene.t / StopScene.RAISE_RAMP_S) * StopScene.RAISE_STEPS) / StopScene.RAISE_STEPS);
+        if (Number.isFinite(scene.raiseShare) && ramp > scene.raiseShare) {
+            scene.raiseShare = ramp;
+            this.raiseShot();
+        }
         // The sun's shadow box goes with the player into the stop, and the ladder holds its level through the scene
         this.updateShadowCamera();
         this.holdQuality(1000);
-        // The air eases to the hold's with the camera (StopScene.hazeAt), and the drawing raise comes once it holds
-        const haze = typeof LandShade !== 'undefined' ? StopScene.hazeAt(scene.hold, scene.t, LandShade.hazeNow(), scene.flyS) : null;
+        // The air eases to the hold's with the crane (StopScene.hazeAt), and the drawing raise comes once it holds
+        const haze = typeof LandShade !== 'undefined' ? StopScene.hazeAt(scene.hold, scene.t, LandShade.hazeNow(), scene.flyS, scene.craneAt) : null;
         if (haze) LandShade.writeHaze(haze);
         if (frame.held && !scene.drawRaised) {
             scene.drawRaised = true;
@@ -4632,20 +4235,23 @@ class Game {
         const after = typeof WorldLegs !== 'undefined' ? WorldLegs.LIST.find(leg => leg.opensAfter === this.environment.stage.id) : null;
         const next = after && WorldLegs.isOpen(after.id, { unlockAll: !!(this.tourSystem && this.tourSystem.unlockAll) }) ? after : null;
         const actions = (StopScene.KINDS[scene.stop.kind] || {}).actions || [];
-        const restarts = this.restarts > 0 ? `<div class="finish-board">${this.restarts} ${this.restarts === 1 ? 'restart' : 'restarts'}, +${this.restarts * Game.RESTART_PENALTY_MS / 1000} s in your time</div>` : '';
+        const restarts = this.restartsLine();
         const banner = document.createElement('div');
         banner.id = 'finishBanner';
-        banner.className = 'finish-banner stop-card';
+        // (on the side of the picture the parked group is not on: EndShot.compose holds it to one side)
+        const side = scene.hold && scene.hold.side ? (scene.hold.side > 0 ? ' stop-card-left' : ' stop-card-right') : '';
+        banner.className = `finish-banner stop-card${side}`;
         banner.innerHTML = `
             <div class="finish-main">
                 <div class="finish-title">STAGE COMPLETE</div>
                 <div class="finish-time">${RaceTiming.formatTime(this.finishTime)}</div>
-                <div class="finish-deltas">${restarts}</div>
+                <div class="finish-deltas">${restarts}${this.ghostFinishLine()}</div>
                 ${this.worldUnlockBlock()}
                 <div class="finish-buttons">
                     ${next ? `<button id="stopNextBtn" class="finish-btn primary" data-key="KeyN"><u>N</u>EXT LEG</button>` : ''}
                     ${actions.includes('photo') && typeof PhotoMode !== 'undefined' ? '<button id="stopPhotoBtn" class="finish-btn secondary" data-key="KeyV">PHOTO (<u>V</u>)</button>' : ''}
                     <button id="restartLegBtn" class="finish-btn ${next ? 'secondary' : 'primary'}" data-key="KeyR"><u>R</u>ESTART</button>
+                    ${this.ghostButton()}
                     <button id="returnToMenuBtn" class="finish-btn secondary" data-key="KeyM" data-menu><u>M</u>ENU</button>
                 </div>
             </div>`;
@@ -4655,6 +4261,7 @@ class Game {
         if (this.input) this.input.setMenuActive(true);
         banner.querySelector('#restartLegBtn').addEventListener('click', () => { this.endStopScene(); this.restartLeg(); });
         banner.querySelector('#returnToMenuBtn').addEventListener('click', () => { this.endStopScene(); this.returnToMenu(); });
+        this.wireGhostButton(banner);
         const nextButton = banner.querySelector('#stopNextBtn');
         if (nextButton) nextButton.addEventListener('click', () => window.location.assign(RideMode.worldUrl(window.location, next.id)));
         const photo = banner.querySelector('#stopPhotoBtn');
@@ -4662,6 +4269,20 @@ class Game {
     }
 
     // The scene ends: bars out, the HUD back, the clouds gone, the listeners off
+    // The paint of the bays the riders park in or start from (StopScene.bayLinesMesh), one row at a time, in the world's
+    // group; none clears it
+    showBayLines(bays, heightAt) {
+        if (this.bayLines) {
+            if (this.bayLines.parent) this.bayLines.parent.remove(this.bayLines);
+            this.bayLines.geometry.dispose();
+            this.bayLines = null;
+        }
+        const env = this.environment;
+        if (!bays || !bays.length || typeof StopScene === 'undefined' || !env || !env.group) return;
+        this.bayLines = StopScene.bayLinesMesh(bays, heightAt);
+        if (this.bayLines) env.group.add(this.bayLines);
+    }
+
     endStopScene() {
         const scene = this.stopScene;
         if (!scene) return;
@@ -4669,6 +4290,11 @@ class Game {
         window.removeEventListener('keydown', scene.view.skip, true);
         if (this.renderer) this.renderer.domElement.removeEventListener('pointerdown', scene.view.skip);
         StopScene.clearPuffs(this.scene, scene);
+        if (scene.town) {
+            if (scene.town.parent) scene.town.parent.remove(scene.town);
+            scene.town.geometry.dispose();
+            scene.town.material.dispose();
+        }
         // (every rider back on the bike, as built: the restart and the next ride find them seated)
         scene.riders.forEach(r => StopScene.seat(r));
         StopScene.hideBars(scene.view.bars);
@@ -4695,15 +4321,32 @@ class Game {
             if (Array.isArray(most) && Array.isArray(own[key])) raise[key] = own[key].map((m, k) => Math.min(m, most[k]));
             else if (Number.isFinite(most) && Number.isFinite(own[key])) raise[key] = Math.min(own[key], most);
         }
+        // (what is built is raised in steps over the scene's first RAISE_RAMP_S, `raiseShare`: raised at once, the land's
+        // reach, the trees' and the side roads' edge works came into the first frame together, 60 to 100 ms of it)
+        const share = Number.isFinite(scene.raiseShare) ? scene.raiseShare : 1;
+        const from = { tileLodM: typeof WorldStreamer !== 'undefined' ? WorldStreamer.TILE_LOD_M : null, treeNearM: typeof Scenery !== 'undefined' ? Scenery.TREE_NEAR_M : null, treeMidM: typeof Scenery !== 'undefined' ? Scenery.TREE_MID_M : null, triangleScale: 1, treeShare: level.treeShare, treeNear: level.treeNear };
+        for (const [key, base] of Object.entries(from)) {
+            const to = raise[key];
+            if (to === undefined || base === null || base === undefined) continue;
+            if (Array.isArray(to) && Array.isArray(base)) raise[key] = to.map((m, k) => base[k] + (m - base[k]) * share);
+            else if (Number.isFinite(to) && Number.isFinite(base)) raise[key] = base + (to - base) * share;
+        }
         const draw = !!scene.drawRaised;
-        scene.raised = { level: level.id, draw, ...raise };
+        scene.raised = { level: level.id, draw, share, ...raise };
         const renderer = this.renderer;
         if (env && env.isWorld) {
             if (env.streamer) env.streamer.tileLodM = raise.tileLodM || null;
+            // (the held view's own land and ride, out to viewM, from the scene's start: built while the camera flies)
+            const hold = scene.hold;
+            if (env.streamer && env.streamer.setView) env.streamer.setView(hold && hold.eye && raise.viewM > 0 ? { x: hold.eye.x, z: hold.eye.z, yaw: hold.yaw, hfov: StopScene.vfovToHfov(hold.fov, this.camera.aspect), reachM: this.shotViewM() } : null);
             if (env.scenery && env.scenery.setShot) env.scenery.setShot({ treeNearM: raise.treeNearM, treeMidM: raise.treeMidM, triangleScale: raise.triangleScale });
         }
         this.treeShare = Math.max(level.treeShare, raise.treeShare || 0);
         this.treeNear = Math.max(level.treeNear, raise.treeNear || 0);
+        // (the window larger by windowScale: the held view's own land and ride, WorldStreamer.setView, take room)
+        const room = Math.round(level.window * Math.max(1, raise.windowScale || 1));
+        if (this.windowTriangles !== room) this.windowBudgetAt = 0;
+        this.windowTriangles = room;
         if (env && env.isWorld) this.thinTrees(env.sceneryGroup);
         if (!draw) return;
         const ratio = Math.min(window.devicePixelRatio || 1, Math.max(level.pixelRatio, raise.pixelRatio || 0));
@@ -4725,12 +4368,22 @@ class Game {
         }
     }
 
+    // How far the held view's own land, ride and houses reach at the level in force (StopScene.RAISE `viewM`), or 0
+    shotViewM() {
+        if (!this.quality || typeof StopScene === 'undefined' || typeof Quality === 'undefined') return 0;
+        const level = Quality.LEVELS[this.quality.level];
+        const own = (level && StopScene.RAISE[level.id]) || {};
+        const cap = (this.stopScene && this.stopScene.stop && this.stopScene.stop.raise) || {};
+        return Math.min(own.viewM || 0, Number.isFinite(cap.viewM) ? cap.viewM : Infinity);
+    }
+
     // The level in force again, as before the held shot
     dropShot() {
         const env = this.environment;
         if (typeof LandShade !== 'undefined' && LandShade.uniforms) LandShade.writeHaze(LandShade.hazeNow());
         if (env && env.isWorld) {
             if (env.streamer) env.streamer.tileLodM = null;
+            if (env.streamer && env.streamer.setView) env.streamer.setView(null);
             if (env.scenery && env.scenery.setShot) env.scenery.setShot(null);
         }
         if (this.quality) this.applyQuality(Quality.LEVELS[this.quality.level], this.quality.level, 'shot');
@@ -4741,6 +4394,22 @@ class Game {
     updateWorldRun(dt) {
         const vehicle = this.vehicle;
         const projection = vehicle.projection;
+        this.updateTrack();
+        if (this.worldStartHeld) {
+            // (the clock from the first move out of the bay; the run and the guide from where the bike joins the ride)
+            if (!this.worldStartMoved && LegStart.movedOff(vehicle.speed)) {
+                this.worldStartMoved = true;
+                this.startTime = this.now();
+            }
+            if (!this.worldStartMoved) this.startTime = this.now();
+            if (!LegStart.joined(projection)) return;
+            this.worldStartHeld = false;
+            this.environment.guide.held = false;
+            this.worldRun.reset(projection.s);
+        }
+        // (on the hidden track the run waits: its places over or beside the ride in plan are not progress, a station or
+        // a cut, and it meets the ride again only at its own mouth, where the run goes on from)
+        if (this.onTrack) return;
         if (!(projection.index >= 0)) return;
         const result = this.worldRun.update({
             s: projection.s,
@@ -4772,6 +4441,110 @@ class Game {
             this.worldRun.onStageFinish(k, at);
             showCallout(`Stage ${k + 1} finished  ${HudRules.stageClock(this.worldRun.stageTimes[k])}`, 'good', 2500);
         }
+    }
+
+    // Whether the bike is on the hidden track now: a surface class the world's data marks (WorldSurfaces) under it
+    trackUnder(v) {
+        const kinds = this.trackKinds || (this.trackKinds = typeof WorldSurfaces !== 'undefined' ? WorldSurfaces.CLASSES : {});
+        return Object.prototype.hasOwnProperty.call(kinds, v.worldSurfaceKind);
+    }
+
+    // Whether the bike at height y is back on the ride after the track: within CAMERA_TRACK_RIDE_M of its carriageway's
+    // edge and CAMERA_TRACK_LEVEL_M of its height (the track climbs over the gallery it leaves)
+    backOnRide(v, y) {
+        const p = v.projection;
+        return p.index >= 0 && Math.abs(p.lateral || 0) <= (p.width || 0) / 2 + Game.CAMERA_TRACK_RIDE_M
+            && Number.isFinite(p.y) && Math.abs(y - p.y) <= Game.CAMERA_TRACK_LEVEL_M;
+    }
+
+    // One frame of the hidden track in a timed ride: on it from the first frame the bike is on its surface until it is
+    // back on the ride (as the camera's onTrack), the guide's off-route rule held there (WorldGuide.step), and the
+    // bike's places on it kept every TRACK_RESTART.stepM for a restart (trackRestartPose)
+    updateTrack() {
+        const v = this.vehicle;
+        const on = !v.crashed && this.trackUnder(v);
+        this.onTrack = on || (!!this.onTrack && !this.backOnRide(v, v.position.y));
+        if (this.environment.guide) this.environment.guide.track = this.onTrack;
+        const log = this.trackPoses || (this.trackPoses = []);
+        if (!this.onTrack) {
+            log.length = 0;
+            return;
+        }
+        const R = Game.TRACK_RESTART;
+        if (!on || v.speed < R.leastMs) return;
+        const last = log[log.length - 1];
+        const step = last ? Math.hypot(v.position.x - last.x, v.position.z - last.z) : 0;
+        if (last && step < R.stepM) return;
+        log.push({ x: v.position.x, y: v.position.y, z: v.position.z, heading: v.yawAngle, m: last ? last.m + step : 0 });
+        if (log.length > R.keep) log.shift();
+    }
+
+    // Where a restart on the hidden track puts the rider: on the track's centre line (WorldSurfaces.centre) at the
+    // nearest place the bike was on it restartBackM (and `further`) or more behind its last, facing the way it went,
+    // on the drawn ground, on the road (not a wall or the land) and clear of a building and the forts' solids
+    // (Scenery.houseAt). Failing that the oldest place kept that is. {x, y, z, heading}, or null with none
+    trackRestartPose(further = 0) {
+        const log = this.trackPoses || [];
+        const env = this.environment, ground = env.ground;
+        const surfaces = ground && ground.data && ground.data.surfaces;
+        if (!log.length || !surfaces || typeof surfaces.centre !== 'function') return null;
+        const back = ((env.physics && env.physics.restartBackM) || 0) + Math.max(0, further);
+        const end = log[log.length - 1].m;
+        const safe = (pose) => {
+            const c = surfaces.centre(pose.x, pose.z, pose.y, pose.heading, {});
+            if (!c) return null;
+            const y = ground.groundY(c.x, c.z, null);
+            if (!Number.isFinite(y) || ground.kindAt(c.x, c.z) !== 'road') return null;
+            if (env.scenery && typeof env.scenery.houseAt === 'function' && env.scenery.houseAt(c.x, c.z, Game.TRACK_RESTART.clearM)) return null;
+            return { x: c.x, y, z: c.z, heading: c.heading };
+        };
+        for (let i = log.length - 1; i >= 0; i--) {
+            if (end - log[i].m < back && i > 0) continue;
+            const pose = safe(log[i]);
+            if (!pose) continue;
+            // (the places after it are of the ride that ended here: the next restart goes back from this one)
+            log.length = i + 1;
+            return pose;
+        }
+        return null;
+    }
+
+    // A restart on the hidden track: as restartInPlace (the pick-up after a crash, the counts, the guide's timers, the
+    // steer ease), but
+    // the rider is put down on the track (trackRestartPose), not on the ride, and the camera starts directly behind
+    // the bike as the track's camera, with no cut from the ride's. The run's progress on the ride is left as it was
+    restartOnTrack(pose, reason) {
+        const { environment, vehicle, worldRun } = this;
+        this.worldCrash = null;
+        this.worldSinceRestartS = 0;
+        this.addScore(-Math.min(500, this.score));
+        const distanceSoFar = vehicle.distanceTraveled;
+        const lay = Game.layOf(vehicle, reason);
+        vehicle.reset();
+        vehicle.distanceTraveled = distanceSoFar;
+        vehicle.position.set(pose.x, pose.y, pose.z);
+        vehicle.yawAngle = pose.heading;
+        vehicle.speed = 0;
+        if (lay) vehicle.beginPickup(lay);
+        vehicle.findNearestRoadSegment();
+        if (typeof vehicle.syncWorldSurface === 'function' && vehicle.worldPhysics) vehicle.syncWorldSurface();
+        vehicle.updateMesh();
+        if (this.input) {
+            if (this.input.steerEase) this.input.steerEase.reset();
+            if (this.input.clearActions) this.input.clearActions();
+        }
+        if (environment.streamer && typeof environment.streamer.ensure === 'function') environment.streamer.ensure(pose.x, pose.z);
+        this.removeRunOverlays();
+        this.restarts++;
+        if (this.leaderboardService) this.leaderboardService.recordRestart();
+        environment.guide.reset();
+        environment.guide.track = true;
+        this.onTrack = true;
+        worldRun.noteRestart();
+        this.worldCamera.reset(pose.heading, true);
+        if (this.atmosphereTrack) this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(vehicle.projection.s || 0), { environment, weatherSystem: this.weatherSystem });
+        if (reason === 'crash') this.crashCallout = null;
+        else showCallout(Game.WORLD_RESTART_TEXT[reason] || Game.WORLD_RESTART_TEXT.key, 'warn', Game.CALLOUT_MS.restart);
     }
 
     // A red light jumped at a roadworks site earns style, and says so (Roadworks.RED_RUN_STYLE): the oncoming traffic
@@ -4913,12 +4686,12 @@ class Game {
         }
     }
     
-    // Race time as shown: frozen at the finish and while paused. Includes the
-    // 5 s of every restart, so every signed time holds the penalty.
+    // Race time as shown: frozen at the finish and while paused. A restart adds nothing: every second on the clock is
+    // one the rider is seen to spend (a crash's fall and pick-up, Vehicle.PICKUP), so a ghost's time is its ride
     raceElapsed() {
         if (this.finished) return this.finishTime;
-        if (this.paused && this.pauseStartedAt) return this.pauseStartedAt - this.startTime + this.penaltyMs;
-        return this.now() - this.startTime + this.penaltyMs;
+        if (this.paused && this.pauseStartedAt) return this.pauseStartedAt - this.startTime;
+        return this.now() - this.startTime;
     }
 
     updateScoreDisplay() {
@@ -4930,25 +4703,32 @@ class Game {
         this.hud.setCombo(this.combo);
     }
     
-    // The split at a gate: elapsed time first, then the gap to the personal
-    // best split and, when the backend sends them, the record split
+    // The split at a gate: elapsed time first, then the gaps to the ghosts ridden with at this gate (from their traces'
+    // gate times, GhostLineup.gaps; the one the rider is furthest ahead of first, as the strip under the bar sides them), else to the personal best split and the record split
+    // when there are ones (a world keeps none)
     showSplit(index, elapsed, points) {
         const total = this.gateTotal();
-        const split = RaceTiming.split(index, elapsed, this.bestSplits, this.record);
+        const split = RaceTiming.split(index, elapsed, null, null);
         const delta = (ms, label) => `<span class="delta-${RaceTiming.deltaClass(ms)}">${RaceTiming.formatDelta(ms)}<small>${label}</small></span>`;
-        const deltas = [];
-        if (split.pbDelta !== null) deltas.push(delta(split.pbDelta, 'PB'));
-        if (split.recordDelta !== null) deltas.push(delta(split.recordDelta, 'REC'));
+        // (in the ghost strip's order, HudRules.readSides: the ghost further back at the left, so each gap keeps its side
+        // from the strip to the split; at the gate the one further on is the one the rider is most behind)
+        const ghostGaps = (this.ghosts && this.ghosts.length && typeof GhostLineup !== 'undefined' ? GhostLineup.gaps(this.ghosts, index, elapsed) : [])
+            .sort((a, b) => a.ms - b.ms);
+        const deltas = ghostGaps.map(g => `<span class="delta-${RaceTiming.deltaClass(g.ms)}"><small class="tag tag-${g.role}">${g.tag}</small>${RaceTiming.formatDelta(g.ms)}</span>`);
+        if (!deltas.length && split.pbDelta !== null) deltas.push(delta(split.pbDelta, 'PB'));
+        if (!deltas.length && split.recordDelta !== null) deltas.push(delta(split.recordDelta, 'REC'));
         if (deltas.length === 0) deltas.push('<span class="delta-none">FIRST SPLIT<small>SET A BEST</small></span>');
         this.lastSplit = split;
-        // A world counts the gates of the stage being ridden (updateWorldHud)
-        if (this.hud && !(this.environment && this.environment.isWorld)) this.hud.setGates(Math.min(total, index + 1), total);
+        // (the gates counted are the stage's own: updateWorldHud)
         const shown = this.hud && this.hud.showSplit(`
             <div class="split-gate">CHECKPOINT ${index + 1}/${total}</div>
             <div class="split-time">${RaceTiming.formatTime(elapsed)}</div>
             <div class="split-deltas">${deltas.join('')}</div>
             <div class="split-style">${HudRules.number(points, { sign: true })} style</div>`);
-        if (!shown) this.showCheckpointNotification(index + 1, points);
+        if (!shown) {
+            this.showCheckpointNotification(index + 1, points);
+            for (const g of ghostGaps) showCallout(GhostRider.gapText(g.ms, g.tag), g.ms > 0 ? 'bad' : 'good', 1800);
+        }
     }
 
     hideSplit() {
@@ -4988,10 +4768,6 @@ class Game {
         showCallout(Game.FOOT_TEXT, 'warn', Game.CALLOUT_MS.foot);
     }
 
-    showConeHitNotification(points) {
-        showCallout(`Cone hit ${HudRules.number(points, { sign: true })}`, 'warn', 1000);
-    }
-    
     onWindowResize() {
         this.camera.aspect = window.innerWidth / window.innerHeight;
         this.camera.updateProjectionMatrix();
@@ -5001,9 +4777,10 @@ class Game {
     // The one restart of a world, for every reason: the rider goes on from where the bike last was on the road
     // (WorldRun.restartPlace: a few metres back, on its own side, in the open lane through a roadworks site), facing
     // along the ride at a standstill. A checkpoint is a timing line and nothing else. No dialog asks: a crash comes
-    // here by itself once its fall has played (updateWorldCrash). The run stays valid; the 5 s and
-    // the restart are counted once, and the guide's timers and the cut rule start again, so one excursion costs one
-    // penalty.
+    // here by itself once its fall has played (updateWorldCrash), and the bike is put down lying, for the rider to pick
+    // up while the clock runs (Vehicle.PICKUP). The run stays valid; a restart adds nothing to the clock (every second
+    // of it is seen), it is counted once, and the guide's timers and the cut rule start again. It only ever puts the
+    // rider back (WorldRun.restartPlace), so no restart gains ground.
     restartInPlace(reason) {
         if (this.freeRoam && this.roam) {
             this.restartRoam(reason);
@@ -5013,6 +4790,17 @@ class Game {
         const route = environment.route;
         // (further back each time the place itself has crashed the rider twice running: beginWorldCrash)
         const streak = this.worldCrashStreak || 0;
+        // On the hidden track the rider goes back on the track, not the ride (restartOnTrack)
+        if (this.onTrack) {
+            const pose = this.trackRestartPose(streak >= 2 ? (streak - 1) * Game.WORLD_CRASH.backStepM : 0);
+            if (pose) {
+                this.restartOnTrack(pose, reason);
+                return;
+            }
+        }
+        this.onTrack = false;
+        if (this.trackPoses) this.trackPoses.length = 0;
+        if (environment.guide) environment.guide.track = false;
         const { s, lateral } = worldRun.restartPlace(environment.roadworks, streak >= 2 ? (streak - 1) * Game.WORLD_CRASH.backStepM : 0);
         const point = route.sample(s, {});
         this.worldCrash = null;
@@ -5021,11 +4809,14 @@ class Game {
         this.addScore(-Math.min(500, this.score));
 
         const distanceSoFar = vehicle.distanceTraveled;
+        const lay = Game.layOf(vehicle, reason);
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;
         vehicle.position.set(point.x + lateral * Math.cos(point.heading), point.y, point.z - lateral * Math.sin(point.heading));
         vehicle.yawAngle = point.heading;
         vehicle.speed = 0;
+        // After a crash the bike is put down lying as it fell, and the rider picks it up (Vehicle.PICKUP)
+        if (lay) vehicle.beginPickup(lay);
         vehicle.findNearestRoadSegment();
         vehicle.updateMesh();
         // A key held through the fall starts again from nothing (the steer ease's ramp), and a key pressed during it
@@ -5038,7 +4829,6 @@ class Game {
         environment.place(s);
 
         this.removeRunOverlays();
-        this.penaltyMs += Game.RESTART_PENALTY_MS;
         this.restarts++;
         if (this.leaderboardService) this.leaderboardService.recordRestart();
 
@@ -5057,14 +4847,11 @@ class Game {
             environment,
             weatherSystem: this.weatherSystem
         });
-        // A crash has said its cause and its cost during the fall. That call-out goes when the bike is put down, so a
-        // bike standing on the road does not read as one that crashed there (the owner read "Hit the wall" over a bike
-        // at 0 mph in the middle of its lane as a crash at a standstill): the restart says it is back on the road
-        if (reason === 'crash') {
-            if (this.crashCallout && this.hud && typeof this.hud.dismiss === 'function') this.hud.dismiss(this.crashCallout);
-            this.crashCallout = null;
-            showCallout(Game.WORLD_RESTART_TEXT.crash, 'info', Game.CALLOUT_MS.restart);
-        } else showCallout(`${Game.WORLD_RESTART_TEXT[reason] || Game.WORLD_RESTART_TEXT.key} +${Game.RESTART_PENALTY_MS / 1000} s`, 'warn', Game.CALLOUT_MS.restart);
+        // A crash has said its cause during the fall, and the call-out stays up while the rider picks the bike up
+        // (CALLOUT_MS.crash): the bike lies on the road under it, so it reads as the crash it was. Any other restart
+        // says why the rider is back on the road
+        if (reason === 'crash') this.crashCallout = null;
+        else showCallout(Game.WORLD_RESTART_TEXT[reason] || Game.WORLD_RESTART_TEXT.key, 'warn', Game.CALLOUT_MS.restart);
     }
 
     // Fast travel (js/world/travel.js): from the pause panel, or with its key while riding (the ride pauses under it).
@@ -5135,6 +4922,89 @@ class Game {
             console.error('Photo mode: the picture could not be saved', error);
             showCallout('The picture could not be saved', 'warn', Game.CALLOUT_MS.restart);
         }
+    }
+
+    // The drone (js/world/drone.js; .agent/system/ui.md, "The drone"): a hidden find. A bike standing for a second in
+    // a place with `egg: 'drone'` shows the hint once a ride; Drone.KEY (or the hint's button) there takes it out. The
+    // ride goes on under it (a timed ride's clock runs) and keeps no time. Not in the stop scene, a dialog, free fly or
+    // photo mode, or once the line is crossed
+    openDrone() {
+        if (typeof DroneSession === 'undefined' || this.drone) return false;
+        const env = this.environment, v = this.vehicle;
+        if (!env || !env.isWorld || !v || this.paused || this.finished || this.stopScene || this.freeFly || this.photo || this.worldConfirm || v.crashed) return false;
+        const place = this.droneSpot && this.droneSpot.ready;
+        if (!place || Math.abs(v.speed) > 0.3) return false;
+        this.hideDroneHint();
+        env.trusted = false;
+        this.droneEase = null;
+        this.drone = new DroneSession(this, place);
+        return true;
+    }
+
+    // The drone put away: the rider back on the bike, the chase camera eased back from the drone's view over
+    // Drone.VIEW.blendS (`ease` false: at once, for a restart)
+    closeDrone(ease = true) {
+        const session = this.drone;
+        if (!session) return false;
+        this.drone = null;
+        const last = session.close();
+        this.droneEase = ease ? { from: last, t: 0, fov: session.saved.fov } : null;
+        if (!ease) { this.camera.fov = session.saved.fov; this.camera.updateProjectionMatrix(); }
+        if (this.input && this.input.clearActions) this.input.clearActions();
+        return true;
+    }
+
+    // Each ride frame after the chase camera: the drone's frame while it is out, the ease back after it, and the spot
+    stepDrone(dt) {
+        if (typeof DroneSession === 'undefined') return;
+        const env = this.environment, v = this.vehicle;
+        if (!env || !env.isWorld || !v) return;
+        if (this.drone) {
+            if (this.finished || this.stopScene || !this.drone.frame(dt)) this.closeDrone();
+            return;
+        }
+        if (this.droneEase) {
+            const e = this.droneEase, cam = this.camera;
+            e.t = Math.min(1, e.t + dt / Drone.VIEW.blendS);
+            const k = e.t * e.t * (3 - 2 * e.t);
+            const ahead = new THREE.Vector3(0, 0, -10).applyQuaternion(cam.quaternion).add(cam.position);
+            const chase = { x: cam.position.x, y: cam.position.y, z: cam.position.z, tx: ahead.x, ty: ahead.y, tz: ahead.z, fov: e.fov };
+            const view = Drone.blend(e.from, chase, k, {});
+            cam.position.set(view.x, view.y, view.z);
+            cam.lookAt(view.tx, view.ty, view.tz);
+            cam.fov = view.fov;
+            cam.updateProjectionMatrix();
+            cam.updateMatrixWorld();
+            if (e.t >= 1) this.droneEase = null;
+        }
+        const spot = this.droneSpot && this.droneSpot.env === env ? this.droneSpot : (this.droneSpot = Object.assign(new DroneSpot(env.places), { env, near: null, ready: null }));
+        if (!spot.places.length) return;
+        spot.near = env.route.project(v.position.x, v.position.z, spot.near, spot.near || {});
+        spot.ready = spot.near.index >= 0 && !v.crashed && !this.finished ? spot.watch(spot.near.s, spot.near.lateral, v.speed, dt) : null;
+        if (spot.ready && !spot.hinted) { spot.hinted = true; this.showDroneHint(); }
+        else if (!spot.ready) this.hideDroneHint();
+    }
+
+    // The hint: a small card that something is in the panniers, with a button for touch. Once a ride
+    showDroneHint() {
+        if (document.getElementById('drone-hint')) return;
+        const box = document.createElement('div');
+        box.id = 'drone-hint';
+        box.className = 'drone-hint panel';
+        const text = document.createElement('span');
+        text.textContent = 'A quiet spot. There is a drone in the panniers: K to fly it';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn';
+        button.textContent = 'Fly';
+        button.addEventListener('click', (event) => { event.stopPropagation(); this.openDrone(); });
+        box.append(text, button);
+        document.body.appendChild(box);
+    }
+
+    hideDroneHint() {
+        const box = document.getElementById('drone-hint');
+        if (box) box.remove();
     }
 
     // The free-fly camera of debug mode (js/world/freefly.js; .agent/system/ui.md, the free-fly camera): FreeFly.KEY
@@ -5311,6 +5181,7 @@ class Game {
         this.worldSinceRestartS = 0;
         const distanceSoFar = vehicle.distanceTraveled;
         const start = environment.startPosition();
+        const lay = Game.layOf(vehicle, reason);
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;
         if (pose) {
@@ -5321,6 +5192,7 @@ class Game {
             vehicle.yawAngle = start.heading;
         }
         vehicle.speed = 0;
+        if (lay) vehicle.beginPickup(lay);
         vehicle.findNearestRoadSegment();
         vehicle.updateMesh();
         if (this.input) {
@@ -5385,11 +5257,18 @@ class Game {
             console.warn('Tuning: no storage, the values last for this page only:', error);
         }
         Tuning.start({ debug, storage });
-        if (debug && typeof TuningPanel !== 'undefined') this.tuningPanel = new TuningPanel(document, Tuning, { world: () => !this.environment || !!this.environment.isWorld, quality: this.quality ? this.qualityControl() : null });
+        if (debug && typeof TuningPanel !== 'undefined') this.tuningPanel = new TuningPanel(document, Tuning, { quality: this.quality ? this.qualityControl() : null });
     }
 
-    // The rider mode (js/ridermodes.js): the stored choice is in force from the page's start, on a world ride and on
-    // a classic leg alike, and the HUD's tag follows every change
+    // The key list of debug mode (js/debugkeys.js, .agent/system/ui.md): the keys of what is on the screen, on the
+    // left edge. Outside debug mode it is not built
+    startDebugKeys() {
+        if (typeof DebugKeys === 'undefined' || !Game.debugEnabled(window.location.search)) return;
+        this.debugKeys = new DebugKeys(document, window, () => DebugKeys.contextOf(this));
+    }
+
+    // The rider mode (js/ridermodes.js): the stored choice is in force from the page's start, and the HUD's tag
+    // follows every change
     startRiderModes() {
         if (typeof RiderModes === 'undefined') return;
         let storage = null;
@@ -5428,17 +5307,15 @@ class Game {
     }
 
     // Each frame: a ride in which a multiplier was off 1 at any moment submits no time, and stays so after Reset
-    // until the next ride begins. A world is no longer trusted, as after the debug skip (WorldEnvironment
-    // submitAllowed); a classic leg loses its leaderboard session and gets none on a restart
+    // until the next ride begins. The world is no longer trusted, as after the debug skip (WorldEnvironment
+    // submitAllowed)
     watchTuning() {
         if (typeof Tuning === 'undefined' || !Tuning.ride.tuned) return;
         if (!this.rideTuned) {
             this.rideTuned = true;
             if (this.hud) this.hud.setTuned(true);
         }
-        const environment = this.environment;
-        if (environment && environment.isWorld) environment.trusted = false;
-        else if (this.leaderboardService && this.leaderboardService.isActive()) this.leaderboardService.cancelSession();
+        if (this.environment) this.environment.trusted = false;
     }
 
     // Debug mode (`?debug` in the page's address): every rider, bike and leg is open (TourSystem `unlockAll`), and N puts the bike DEBUG_SKIP_BEFORE_M before the next station of a
@@ -5507,73 +5384,35 @@ class Game {
         this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(s), { environment, weatherSystem: this.weatherSystem });
     }
 
-    // Back to the last gate passed, on a rolling start. Costs 5 s and a
-    // little style; the run stays valid.
-    // `reason` is why: 'key', 'crash' (the crash banner's button), 'off-route', 'cut' (WorldRun's cut rule), 'wrong-way' or 'resume'. Every reason
-    // costs the same 5 s. A world answers it in restartInPlace: there the rider goes on where the bike was.
+    // A restart for `reason`: 'key', 'crash', 'off-route', 'cut' (WorldRun's cut rule), 'wrong-way' or 'resume'. None
+    // adds time: the rider goes on where the bike was (restartInPlace), so its cost is the ride back and, after a crash,
+    // the pick-up. A fallen rider gets up by himself: no other restart cuts a fall or a pick-up short
     restartFromCheckpoint(reason = 'key') {
+        this.closeDrone(false);
         this.closeWorldConfirm();
-        // The run is over once the line is crossed; the finish banner owns
-        // what happens next
+        // The run is over once the line is crossed; the finish banner owns what happens next
         if (this.finished) return;
-        if (this.environment && this.environment.isWorld) {
-            this.restartInPlace(reason);
-            return;
-        }
-        if (!this.lastCheckpointPosition) {
-            console.log('No checkpoint position available for restart');
-            return;
-        }
+        if (reason !== 'crash' && this.vehicle && (this.vehicle.crashed || this.vehicle.pickup || this.worldCrash)) return;
+        this.restartInPlace(reason);
+    }
 
-        console.log('Restarting from checkpoint at:', this.lastCheckpointPosition.x.toFixed(1), this.lastCheckpointPosition.z.toFixed(1));
+    // The chase camera's step to the rider's side while the bike is picked up (m across, the boom's own axis), eased in
+    // and out (Game.WORLD_PICKUP swingM, swingS): straight behind, the rider and the half-risen bike are one shape
+    pickupSwing() {
+        const pickup = this.vehicle && this.vehicle.pickup;
+        if (!pickup || typeof Vehicle === 'undefined' || !Vehicle.PICKUP) return 0;
+        const rule = Game.WORLD_PICKUP, T = Vehicle.PICKUP.T;
+        const ease = x => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
+        const share = Math.min(ease(pickup.t / rule.swingS), ease((T - pickup.t) / rule.swingS));
+        // (the rider is on the bike's low side: the limbs' x sign, Vehicle.drawPickup)
+        return share > 0 ? (pickup.lay > 0 ? -1 : 1) * rule.swingM * share : 0;
+    }
 
-        // Apply penalty - lose some score (never below zero)
-        const penalty = Math.min(500, this.score);
-        this.addScore(-penalty);
-
-        // Reset vehicle to checkpoint position
-        // reset() clears every crash, fall, jump and wheelie flag; a partial
-        // reset here left the bike in cliff-fall state after a C restart
-        const distanceSoFar = this.vehicle.distanceTraveled;
-        this.vehicle.reset();
-        this.vehicle.distanceTraveled = distanceSoFar;
-        this.vehicle.position.copy(this.lastCheckpointPosition);
-        this.vehicle.yawAngle = this.lastCheckpointHeading;
-        this.vehicle.speed = 15; // Reset to moderate speed
-        this.vehicle.findNearestRoadSegment();
-        this.vehicle.updateMesh();
-        // A converted leg keeps the gate's section; the window round it is built now
-        if (this.environment && this.environment.sections) this.environment.ensureWindow(Math.floor(this.environment.route.toUnits(this.vehicle.routeS)), { sync: true });
-
-        // The crash banner belongs to the crash that was just undone
-        this.removeRunOverlays();
-
-        // The clock keeps running and the penalty is in every later signed
-        // time, so the run stays valid: a restart puts the rider back on a
-        // gate it already passed, it never moves it forward
-        this.penaltyMs += Game.RESTART_PENALTY_MS;
-        this.restarts++;
-        if (this.leaderboardService) this.leaderboardService.recordRestart();
-
-        // Knocked cones go back to their home positions; a rock must not wait
-        // on the gate; no car may be on top of the rider
-        if (this.cones) this.cones.reset();
-        if (this.rockfalls) this.rockfalls.reset();
-        if (this.traffic) this.traffic.clearAround(this.environment.route.toUnits(this.vehicle.routeS), Game.RESTART_CLEAR_SEGMENTS);
-
-        // A restart can jump back across an atmosphere zone; snap the light,
-        // sky, fog and weather to the gate instead of blending from the crash
-        if (this.atmosphereTrack) {
-            this.snapAtmosphere(this.atmosphereTrack, this.environment.route.toUnits(this.vehicle.routeS), {
-                environment: this.environment,
-                weatherSystem: this.weatherSystem
-            });
-        }
-
-        // Show notification
-        showCallout(`Back to checkpoint +${Game.RESTART_PENALTY_MS / 1000} s`, 'warn', Game.CALLOUT_MS.restart);
-
-        console.log('Restarted from checkpoint with penalty');
+    // The side a crashed bike lies on for its pick-up (+1 its right, -1 its left: Vehicle.beginPickup), or 0 when the
+    // restart is not a crash's
+    static layOf(vehicle, reason) {
+        if (reason !== 'crash' && !vehicle.crashed) return 0;
+        return vehicle.crashAngle > 0 ? 1 : -1;
     }
 }
 
@@ -5600,6 +5439,9 @@ Game.SHOWCASE_LIGHT = { fill: 0.35, rim: 0 };
 Game.SHOWCASE_FOV = 38;
 Game.SHOWCASE_TURN = 0.22;
 
+// The sky of a new leg's card on the finish screen (Game.buildUnlockPanel), top and bottom
+Game.UNLOCK_LEG_SKY = ['#4a9eff', '#1a2a4a'];
+
 // What leaving a world ride for the menu asks
 Game.WORLD_MENU_ASK = 'Leave to the menu? Your ride so far is lost.';
 
@@ -5607,6 +5449,11 @@ Game.WORLD_MENU_ASK = 'Leave to the menu? Your ride so far is lost.';
 // lain under stillMs for stillS), the seconds after a restart within which a crash counts against the place (quickS),
 // and the metres further back each such crash after the second moves the next place
 Game.WORLD_CRASH = { mostS: 2.2, leastS: 1.5, stillMs: 0.5, stillS: 0.4, quickS: 1, backStepM: 20 };
+
+// The dip to black that hides a crashed bike's move back onto the road: seconds to black as the fall ends, and seconds
+// to clear as the pick-up starts (Game.pickupFade), and how far and over how long the chase camera steps to the
+// rider's side meanwhile (Game.pickupSwing)
+Game.WORLD_PICKUP = { fadeOutS: 0.3, fadeInS: 0.4, swingM: 1.6, swingS: 0.8 };
 
 // How long a call-out that tells the rider what went wrong stays up (ms). These outlast the fall itself: the rider
 // reads the cause after the bike is back on the road, where the first half was spent watching the crash
@@ -5623,27 +5470,30 @@ Game.LAND_NOTE_MS = 10 * 60 * 1000;
 // What a rider who cannot reach the ground on a slope is told, nearly stopped on one (Vehicle.footReach)
 Game.FOOT_TEXT = 'Too steep for a foot down: keep rolling';
 
-// What a world restart tells the rider, by reason (a crash says its own cause during the fall: beginWorldCrash)
+// What a world restart tells the rider, by reason (a crash says its own cause during the fall and the pick-up:
+// beginWorldCrash)
 Game.WORLD_RESTART_TEXT = {
     key: 'Back on the road',
-    crash: 'Crashed, back on the road',
     'off-route': 'Off route, back on the road',
     cut: 'Cut the road, back where you left it',
     'wrong-way': 'Wrong way, turned round',
     resume: 'Back on the road'
 };
 
-// A restart (at a leg's checkpoint, in place in a world) costs this much on the clock. functions/lib/boards.js
-// holds the same number (LONG.penaltyMs); tests/unit/board-contract.test.js
-// fails when they differ.
-Game.RESTART_PENALTY_MS = 5000;
 // How far past the ride's edge the bike may be and the chase camera still read the ride (WorldCamera.followRider)
 Game.CAMERA_RIDE_M = 4;
+// The hidden track's camera ends with the bike back on the ride: within this of its carriageway's edge, and within
+// CAMERA_TRACK_LEVEL_M of its height (the track climbs over the gallery it leaves)
+Game.CAMERA_TRACK_RIDE_M = 1;
+Game.CAMERA_TRACK_LEVEL_M = 3;
+// A restart on the hidden track (Game.trackRestartPose): the bike's places on it are kept every stepM while it rides
+// at leastMs or more, the last `keep` of them, and the place put down on keeps clearM from a building or a fort
+Game.TRACK_RESTART = Object.freeze({ stepM: 2, leastMs: 0.5, keep: 120, clearM: 1.5 });
 // Cars within this many segments of the rider move ahead on a restart
 Game.RESTART_CLEAR_SEGMENTS = 6;
 // Underscores the name box shows at most: it is 250 px wide, and a placeholder longer than this only spills past it
 Game.NAME_PLACEHOLDER_MAX = 8;
-// The most a frame spends building the sections ahead on a converted leg (one step at least)
+// The most a frame spends on the world's streaming and building (one step at least)
 Game.SECTION_BUDGET_MS = 4;
 
 // Short gameplay message in the HUD's call-out stack. tone: info, good, bad, warn or gold
@@ -5678,6 +5528,15 @@ document.addEventListener('keydown', (event) => {
     if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
     if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
     window.game.openTravel();
+});
+
+// The drone's key (Game.openDrone): only where the spot answers. Not while a dialog is open: the drone's own bar is
+// one, and its button answers the key to bring the drone home (js/modals.js). Not while a name is typed
+document.addEventListener('keydown', (event) => {
+    if (typeof Drone === 'undefined' || event.code !== Drone.KEY || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !window.game) return;
+    if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
+    if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
+    window.game.openDrone();
 });
 
 // The free-fly camera's key, in a world ride in debug mode only (Game.openFreeFly). Not while a dialog is open: its bar

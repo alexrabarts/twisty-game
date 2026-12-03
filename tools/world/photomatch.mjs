@@ -130,7 +130,8 @@ async function heightField(world, cacheDir, centres) {
 }
 
 // ---------------------------------------------------------------- the browser
-const BLOCKED_HOSTS = ['cloudfunctions.net', 'firebasedatabase.app', 'firebaseio.com'];
+// (identitytoolkit, securetoken and firebaseapp.com: the player's sign-in, js/account.js, never made on the live project)
+const BLOCKED_HOSTS = ['cloudfunctions.net', 'firebasedatabase.app', 'firebaseio.com', 'identitytoolkit.googleapis.com', 'securetoken.googleapis.com', 'firebaseapp.com'];
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream' };
 
 function startServer() {

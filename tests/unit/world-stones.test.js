@@ -39,7 +39,9 @@ describe.each(worlds)('marker stones on %s', (name, world) => {
         read = await rideStones(game, { ...world, fetchFn: diskFetch().fetchFn });
         // A second load, ridden in other steps, so the tiles arrive in another order
         again = await rideStones(game, { ...world, fetchFn: diskFetch().fetchFn, stepM: 170 });
-    }, 900000);
+        // (the shipped stage's two rides and the whole file took 828 s on the laptop at a load of 12 on 2026-12-01, close
+        // to the 900 s this had: on a busier host the setup timed out and all its tests failed)
+    }, 1800000);
 
     test('the world has stretches of sharp drop and hairpins, and stones on some of each', () => {
         expect(read.stretches.length).toBeGreaterThan(10);

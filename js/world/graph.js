@@ -83,7 +83,7 @@ class WorldGraph {
     edgesAt(nodeId) {
         if (!this.byNode) {
             this.byNode = new Map();
-            for (const e of this.edges) for (const n of [e.a, e.b]) {
+            for (const e of this.edges) if (!e.spur) for (const n of [e.a, e.b]) {
                 if (!this.byNode.has(n)) this.byNode.set(n, []);
                 this.byNode.get(n).push(e);
             }

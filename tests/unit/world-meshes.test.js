@@ -672,9 +672,13 @@ describe('TerrainMesh', () => {
         t.zones[4 * N + 4] = 5;
         expect(TerrainMesh.colorAt(t, cover, 4, 4, 1200)).toEqual(TerrainMesh.COVER_COLORS[7]);
         const grass = new Uint8Array(32 * 32).fill(5);
-        // A 60 degree slope of grass is rock
+        // A 60 degree slope of grass is rock: rock, scree or a blend of the two (LandShade.weather soft)
         const steep = TerrainMesh.colorAt(tile(), grass, 4, 4, 1500, 0.5, 0, 100, 100);
-        expect([LandShade.PALETTE.rock, LandShade.PALETTE.scree]).toContainEqual(steep);
+        const { rock, scree } = LandShade.PALETTE;
+        const share = (steep[0] - scree[0]) / (rock[0] - scree[0]);
+        expect(share).toBeGreaterThanOrEqual(-1e-9);
+        expect(share).toBeLessThanOrEqual(1 + 1e-9);
+        steep.forEach((v, k) => expect(v).toBeCloseTo(scree[k] + (rock[k] - scree[k]) * share, 9));
         // High ground facing north in late summer carries snow somewhere; facing south it carries none
         const brightest = north => Math.max(...Array.from({ length: 40 }, (_, k) => TerrainMesh.colorAt(tile(), grass, 4, 4, 3100, 0.1, north, k * 37, k * 53)[2]));
         expect(brightest(1)).toBeGreaterThan(0.85);
@@ -932,6 +936,27 @@ describe('Scenery', () => {
         expect(scenery.houseCap()).toBe(Scenery.HOUSE_TRIANGLES);
     });
 
+    test('a level\'s window scales the scenery\'s caps, their shares kept, and the room is read against it', () => {
+        const base = Scenery.capsOf();
+        expect(base).toEqual({ window: Scenery.WINDOW_TRIANGLES, scale: 1, triangles: Scenery.TRIANGLE_CAP, houses: Scenery.HOUSE_TRIANGLES, treeRoom: Scenery.TREE_ROOM, houseFloor: Scenery.HOUSE_FLOOR });
+        // (the whole difference goes to the scenery: the rest of the window draws the same at every level)
+        const more = Scenery.capsOf(Scenery.WINDOW_TRIANGLES + 60000);
+        expect(more.triangles).toBe(Scenery.TRIANGLE_CAP + 60000);
+        expect(more.houses / more.triangles).toBeCloseTo(Scenery.HOUSE_TRIANGLES / Scenery.TRIANGLE_CAP, 3);
+        expect(more.treeRoom / more.triangles).toBeCloseTo(Scenery.TREE_ROOM / Scenery.TRIANGLE_CAP, 3);
+        expect(more.houseFloor / more.triangles).toBeCloseTo(Scenery.HOUSE_FLOOR / Scenery.TRIANGLE_CAP, 3);
+        const scenery = new Scenery(ground, data, levelled());
+        scenery.buildTile(tile, forest, [], { x: 100, z: 100 });
+        expect(scenery.setWindow(more.window)).toBe(true);
+        expect(scenery.setWindow(more.window)).toBe(false);
+        expect(scenery.windowTriangles).toBe(more.window);
+        expect(scenery.houseCap()).toBe(more.houses);
+        scenery.setWindowRoom(more.treeRoom + 80000);
+        expect(scenery.houseCap()).toBe(80000);
+        scenery.setWindowRoom(3000);
+        expect(scenery.houseCap()).toBe(more.houseFloor);
+    });
+
     // A camera over the tile looking down on all of it, or away from it
     const cameraOver = (away = false) => {
         const camera = new THREE.PerspectiveCamera(60, 1, 1, 5000);
@@ -984,16 +1009,21 @@ describe('Scenery', () => {
         for (const cut of treeShares(scenery).values()) expect(cut).toBeCloseTo(-0.5, 6);
         scenery.stepFades(Scenery.FADE_S);
         for (const cut of treeShares(scenery).values()) expect(cut).toBe(0);
-        // The quality level's share takes half of them away: in view they fade out and are drawn until they have gone
+        // The quality level's share takes half of them away once the bike moves on (standing, the view holds:
+        // Scenery.holdsStill): in view they fade out and are drawn until they have gone
         const places = () => new Set([...treeShares(scenery).keys()].map(key => key.split(':')[0]));
         const all = places().size;
         expect(all).toBe(scenery.treeCount);
+        // (out of view they go at once; in view, standing, none does)
         scenery.setTrees(0.5, Scenery.TREE_NEAR_CAP);
-        expect(scenery.treeCount).toBeLessThan(all);
-        expect(places().size).toBe(all);
+        const standing = places().size;
+        expect(standing).toBeGreaterThan(all / 2);
+        scenery.rankTrees({ x: 100 + Scenery.TREE_RANK_M, z: 100 });
+        expect(scenery.treeCount).toBeLessThan(standing);
+        expect(places().size).toBe(standing);
         expect([...treeShares(scenery).values()].filter(cut => cut !== 0).length).toBeGreaterThan(5);
         scenery.stepFades(Scenery.FADE_S * 2);
-        scenery.rankTrees({ x: 100, z: 100 });
+        scenery.rankTrees({ x: 100 + Scenery.TREE_RANK_M, z: 100 });
         expect(places().size).toBe(scenery.treeCount);
         for (const cut of treeShares(scenery).values()) expect(cut).toBe(0);
     });
@@ -1370,7 +1400,7 @@ describe('FarLand', () => {
     test('far meshes drop with the curvature of the Earth in their shader, the tiles do not', () => {
         expect(LandShade.DROP_PER_M2 * 40000 * 40000).toBeCloseTo(109, 0);
         expect(Horizon.material().customProgramCacheKey()).toBe('land-110');
-        expect(TerrainMesh.material().customProgramCacheKey()).toBe('land-010e');
+        expect(TerrainMesh.material().customProgramCacheKey()).toBe('land-010e-town|clump');
         // Retaining walls: the land's lighting and the stone courses, flat (no curvature, no ground noise)
         expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land-001');
     });

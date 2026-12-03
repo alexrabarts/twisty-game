@@ -27,6 +27,8 @@ const firebaseConfig = {
 // Initialize Firebase
 let firebaseApp = null;
 let firebaseFunctions = null;
+// The player's account (js/account.js): the callables carry its ID token
+let firebaseAuth = null;
 
 try {
     // Check if Firebase SDK is loaded
@@ -37,6 +39,8 @@ try {
         // Initialize Firebase
         firebaseApp = firebase.initializeApp(firebaseConfig);
         firebaseFunctions = firebase.functions();
+        // A page whose auth SDK did not load still rides and reads the boards; it cannot send a time
+        if (typeof firebase.auth === 'function') firebaseAuth = firebase.auth();
 
         // Use the Firebase emulator only when explicitly requested
         // (?emulator in the URL). Defaulting to it on localhost meant the
@@ -45,6 +49,7 @@ try {
         if (window.location.search.includes('emulator')) {
             console.log('Using Firebase emulator for local development');
             firebaseFunctions.useEmulator('localhost', 5001);
+            if (firebaseAuth) firebaseAuth.useEmulator('http://localhost:9099', { disableWarnings: true });
         }
 
         console.log('Firebase initialized successfully');
@@ -55,3 +60,4 @@ try {
 
 // Export functions instance for use in LeaderboardService
 window.firebaseFunctions = firebaseFunctions;
+window.firebaseAuth = firebaseAuth;

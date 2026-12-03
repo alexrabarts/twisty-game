@@ -95,12 +95,22 @@ class LandShade {
 
     // Rock, scree and snow over a base colour, by slope (0 flat, 1 vertical: 1 - normal.y), north (the normal's
     // share facing north, -z) and height. Snow only lies in patches high up and out of the sun (late summer).
-    static weather(base, x, z, y, slope, north, out = base) {
+    // `soft`: rock and scree meet over a band of the noise, not at a line (the near tiles' 8 m nodes, TerrainMesh.colours:
+    // split at 0.5, their meeting was a step inside one cell; the far land keeps the split its haze was matched with)
+    static weather(base, x, z, y, slope, north, out = base, soft = false) {
         const p = LandShade.PALETTE;
         // Steep ground is bare rock: from about 40 degrees, all of it by 55 (grass holds on the steep flanks here)
         const steep = Math.min(1, Math.max(0, (slope - 0.234) / 0.193));
         const bare = Math.max(steep, Math.min(1, Math.max(0, (y - 2350) / 500)) * 0.7);
-        if (bare > 0) LandShade.mix(out, LandShade.noise(x, z, 60, 5) > 0.5 ? p.rock : p.scree, bare, out);
+        if (bare > 0) {
+            const split = LandShade.noise(x, z, 60, 5);
+            if (!soft) LandShade.mix(out, split > 0.5 ? p.rock : p.scree, bare, out);
+            else {
+                const t = Math.min(1, Math.max(0, (split - 0.38) / 0.24)), k = t * t * (3 - 2 * t);
+                const stone = LandShade.stoneScratch || (LandShade.stoneScratch = [0, 0, 0]);
+                LandShade.mix(out, LandShade.mix(p.scree, p.rock, k, stone), bare, out);
+            }
+        }
         if (y > 2600 && slope < 0.45) {
             const patch = LandShade.noise(x, z, 90, 6);
             const snow = Math.min(1, Math.max(0, (y - 2700) / 500 + north * 0.9 + patch - 1.3) * 2);
@@ -310,6 +320,34 @@ vec3 worldHaze(vec3 c, vec3 p) {
         return material;
     }
 
+    // How a building's walls take the sky (.agent/system/graphics.md, "A house's shaded side"). The land, the rock and
+    // the trees are lit by the sky through the hemisphere and the ambient light alone; a model's standard material took
+    // the sky's environment map at its full strength on top, so the sky lit a building about twice: the map gave 65 to
+    // 85% of a wall's light, and the wall away from the sun was drawn at 66% of itself in the sun (the median, encoded
+    // luma; 45% linear) where the owner's photos give about 51% (24% linear). `sky` is the environment map's share on a
+    // building, `lift` the colour that gives the wall in the sun its tone back, in the shader so the colours a far level
+    // reads stay the model's own (tools/house-light-look.js measures them). At 0.3 and 1.6 the median was 55% by day,
+    // but under a dawn sun dark timber and stone fell to a quarter of their sunlit tone, and the critics read it as black
+    static get BUILDING() { return { sky: 0.45, lift: 1.45 }; }
+
+    // Lights a standard material as a building's (BUILDING), in place: glass keeps the sky in its reflections
+    static building(material) {
+        if (!material || !material.isMeshStandardMaterial || material.name === 'glass' || material.userData.building) return material;
+        const { sky, lift } = LandShade.BUILDING;
+        material.userData.building = true;
+        material.envMapIntensity = sky;
+        const before = material.onBeforeCompile;
+        const key = `${material.customProgramCacheKey()}|building`;
+        material.onBeforeCompile = (shader, renderer) => {
+            if (before) before.call(material, shader, renderer);
+            if (!shader.fragmentShader.includes('#include <color_fragment>')) throw new Error('LandShade.building: no colour chunk to lift');
+            shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= ${lift.toFixed(4)};`);
+        };
+        material.customProgramCacheKey = () => key;
+        material.needsUpdate = true;
+        return material;
+    }
+
     // Every material under a group takes the haze (LandShade.haze); cheap once all have it
     static hazeTree(group) {
         group.traverse(o => {
@@ -320,19 +358,26 @@ vec3 worldHaze(vec3 c, vec3 p) {
     }
 
     // A world copy of a model's parts ([{geometry, material}]) whose materials take the haze: a model's own materials
-    // are shared with the legs (SceneAssets.loadModel caches each file), which never take it. One copy per material
-    static adopt(parts) {
-        const copies = LandShade.copies || (LandShade.copies = new Map());
+    // are shared with the legs (SceneAssets.loadModel caches each file), which never take it. One copy per material.
+    // `building`: the copies are lit as a building's (LandShade.building)
+    static adopt(parts, { building = false } = {}) {
+        const all = LandShade.copies || (LandShade.copies = new Map());
+        const kind = building ? 'building' : 'plain';
+        if (!all.has(kind)) all.set(kind, new Map());
+        const copies = all.get(kind);
         return parts.map(part => {
             if (!part.material || Array.isArray(part.material)) return part;
-            if (!copies.has(part.material)) copies.set(part.material, LandShade.haze(part.material.clone()));
+            if (!copies.has(part.material)) {
+                const copy = LandShade.haze(part.material.clone());
+                copies.set(part.material, building ? LandShade.building(copy) : copy);
+            }
             return { ...part, material: copies.get(part.material) };
         });
     }
 
     // A world copy of a loaded model ({meshes: name -> parts, ...}) for the haze (LandShade.adopt)
-    static adoptModel(model) {
-        return { ...model, meshes: new Map([...model.meshes].map(([name, parts]) => [name, LandShade.adopt(parts)])) };
+    static adoptModel(model, options = {}) {
+        return { ...model, meshes: new Map([...model.meshes].map(([name, parts]) => [name, LandShade.adopt(parts, options)])) };
     }
 
     // Stone drawn as instances (the kerb course under the marker stones: Scenery.kerbPart) is read at each instance's
@@ -486,7 +531,7 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
         float inCourse = fract((down - from) / 1.0);
         float bu = u / 2.0 + 0.5 * mod(course, 2.0);
         float edge = min(min(fract(bu), 1.0 - fract(bu)) * 2.0, min(inCourse, 1.0 - inCourse));
-        vec3 cell = wallCells(vec2(u, y) / 0.2);
+        vec3 cell = wallCells(vec2(u, y) / 0.3);
         float tone = 0.55 + 0.45 * cell.z;
         c = vec3(tone * 1.02, tone, tone * 0.96) * mix(0.3, 1.0, smoothstep(0.01, 0.12, cell.y - cell.x) * near + 1.0 - near);
         float m1 = abs(fract((u + y) / 0.1) - 0.5), m2 = abs(fract((u - y) / 0.1) - 0.5);
@@ -513,6 +558,8 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
         if (material.userData.landShade) return material;
         const S = LandShade.STONE;
         const f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
+        // (a wall's steel rail, drawn on its panel: StructureShade.RAIL_WALL)
+        const R = typeof StructureShade !== 'undefined' ? StructureShade.RAIL_WALL : { top: 0.76, mid: 0.45, low: 0.15, postM: 2 };
         material.userData.landShade = true;
         material.userData.haze = true;
         const shared = LandShade.uniforms;
@@ -562,8 +609,17 @@ float landNoise(vec2 p) {
     // The underside of an arch (wallFace y over 2.5: RoadMesh.BARREL plus its metres across the road) is a barrel: its
     // courses run across from face to face and step round the curve by the arch's own metres (wallFace x), so the
     // crown is not one course drawn out into long level stripes
-    bool barrel = vWallFace.y > 2.5;
-    if (vWallFace.y > 1.5 && !barrel && dot(vViewPosition, vNormal) < 0.0) discard;
+    // A steel rail in a wall's parapet's place (wallFace y 4 plus its metres up from the coping over 10, RoadMesh
+    // edgeWorks, StructureStyles.WALLS 'rail'): three rails on posts, the rest of its panel cut away
+    bool railPanel = vWallFace.y > 3.5 && vWallFace.y < 4.5;
+    if (railPanel) {
+        float rh = (vWallFace.y - 4.0) * 10.0, ru = vWallFace.x;
+        float onRail = max(max(1.0 - step(0.04, abs(rh - ${f(R.top)})), 1.0 - step(0.03, abs(rh - ${f(R.mid)}))), 1.0 - step(0.03, abs(rh - ${f(R.low)})));
+        float onPost = 1.0 - step(0.04, abs(fract(ru / ${f(R.postM)} + 0.5) - 0.5) * ${f(R.postM)});
+        if (max(onRail, onPost) < 0.5) discard;
+    }
+    bool barrel = vWallFace.y > 20.0;
+    if (vWallFace.y > 1.5 && !barrel && !railPanel && dot(vViewPosition, vNormal) < 0.0) discard;
     float u = barrel ? vWallFace.y - ${f(typeof RoadMesh !== 'undefined' ? RoadMesh.BARREL : 50)} : vWallFace.y > 0.5 ? vWallFace.x : dot(vLandPos.xz, t);
     float rise = barrel ? vWallFace.x : vLandPos.y;
     // A retaining wall's style (StructureStyles.WALLS, wallFace): its code and its metres down from the top. The
@@ -603,7 +659,7 @@ float landNoise(vec2 p) {
     face *= vec3(1.0 + 0.025 * wallTint, 1.0, 1.0 - 0.03 * wallTint);
     vec4 base = wallBase(floor(wallCode / 4.0), wallDown, vWallFace.x, vLandPos.y, 1.0 - far);
     face = mix(face, base.rgb, base.a);
-    diffuseColor.rgb *= mix(face, vec3(0.84 + 0.2 * (stain - 0.5)) * mix(vec3(1.0), base.rgb / max(0.4, dot(base.rgb, vec3(0.333))) * 0.9, base.a * 0.5), far);
+    diffuseColor.rgb *= railPanel ? vec3(0.9 + 0.2 * landNoise(vec2(vWallFace.x * 3.0, 1.0))) : mix(face, vec3(0.84 + 0.2 * (stain - 0.5)) * mix(vec3(1.0), base.rgb / max(0.4, dot(base.rgb, vec3(0.333))) * 0.9, base.a * 0.5), far);
 }` : '#include <color_fragment>')
                 // The land is lit by its own normals from either side. A skirt (TerrainMesh.build) carries the normal of
                 // the land above it, and half the skirts face away from the eye: three's two-sided flip turned their
@@ -629,8 +685,11 @@ reflectedLight.indirectDiffuse *= uIndirect;
             if (detail && typeof GroundTex !== 'undefined' && !GroundTex.bare) GroundTex.inject(shader);
             // The near ground of the ground cover prototype (js/world/groundcover.js), read only while it is on
             if (detail && typeof GroundCover !== 'undefined' && !GroundCover.bare) GroundCover.inject(shader);
+            // The towns' paving (js/world/townground.js), over every other colour of the land
+            // (the near tiles only: the far land lies past the mask round the bike)
+            if (detail && edge && typeof TownGround !== 'undefined') TownGround.inject(shader);
         };
-        const key = `land-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 1 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}`;
+        const key = `land-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 1 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && edge && typeof TownGround !== 'undefined' ? '-town' : ''}`;
         // Read at each compile: GroundTex.bare and GroundCover.bare leave each out (a probe's check that off is the old land)
         material.customProgramCacheKey = () => `${key}${detail && typeof GroundTex !== 'undefined' && !GroundTex.bare ? '-ground' : ''}${detail && typeof GroundCover !== 'undefined' && !GroundCover.bare ? '-cover' : ''}`;
         material.needsUpdate = true;

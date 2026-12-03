@@ -97,6 +97,36 @@
     gap: var(--sp-2);
 }
 
+/* The account (AccountPanel.section, js/account.js): the state, its buttons, and what the game keeps */
+.account-state,
+.account-note {
+    margin: 0;
+}
+
+.account-note:empty {
+    display: none;
+}
+
+.account-note {
+    color: var(--c-warn);
+}
+
+.account-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+}
+
+.account-actions .btn {
+    min-height: 36px;
+    padding: 8px 14px;
+    font-size: var(--fs-xs);
+}
+
+.account-actions .btn[hidden] {
+    display: none;
+}
+
 /* On a phone the label goes over its buttons */
 @media (max-width: 480px) {
     .settings-row {

@@ -14,7 +14,34 @@ const CarModels = (() => {
   const CARS = {
     hatchback: "assets/cars/hatchback.glb",
     van: "assets/cars/van.glb",
+    coach: "assets/cars/coach.glb",
+    sports: "assets/cars/sports.glb",
+    camper: "assets/cars/camper.glb",
   };
+  // Each kind's size in metres: the body's length, width and height (to the top of the roof's housing), its tyres'
+  // radius (the hubs' height over the road), the wheels' centre across and the z of each axle from the middle. A
+  // kind on Car's own wheels (0.32 m tyres, 0.76 m out, 1.35 m fore and aft) keeps the hubs Car built; any other gets
+  // its hubs from here, two to an axle. `paint` sets the finish of the car's paint on that kind. A kind with a `far` file is drawn from it past `farM` from the camera.
+  const LAYOUT = {
+    hatchback: { length: 4.3, width: 1.8, height: 1.5, tyre: 0.32, track: 0.76, axles: [1.35, -1.35] },
+    van: { length: 4.34, width: 1.84, height: 1.87, tyre: 0.32, track: 0.76, axles: [1.35, -1.35] },
+    // A touring coach: a front axle, the drive axle and a tag axle behind it
+    coach: { length: 12.4, width: 2.55, height: 3.91, tyre: 0.52, track: 1.07, axles: [3.5, -2.2, -3.55], far: "assets/cars/coach_far.glb", farM: 90,
+      // Its paint: a coach's broad white panels in Car's glossy metallic paint flared in the sun
+      paint: { roughness: 0.42, metalness: 0.15 } },
+    // A two-door sports coupe on Car's own wheels (its tyres sit 4 cm further out on the hub); its far level is in
+    // its own file (`body_far`, `wheel_far`, past FAR_M)
+    sports: { length: 4.37, width: 1.91, height: 1.25, tyre: 0.32, track: 0.76, axles: [1.35, -1.35] },
+    // A semi-integrated motorhome on a van's cab: 16 inch tyres on a long wheelbase. Its body is gloss white panel,
+    // not metallic paint; its colour is the traffic's (PAINTS.camper)
+    camper: { length: 7.0, width: 2.3, height: 2.9, tyre: 0.355, track: 0.905, axles: [2.55, -1.485], far: "assets/cars/camper_far.glb", farM: 80,
+      paint: { roughness: 0.32, metalness: 0.05 } },
+  };
+  // Paints that suit the sports car and the camper (an off-white: a brighter white clips in the sun); the traffic
+  // picks a car's colour
+  const PAINTS = { sports: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee], camper: [0xecece8, 0xe8e4da] };
+  // A file with its own far level (`body_far`, `wheel_far`) draws it beyond this distance from the camera (m)
+  const FAR_M = 45;
   // The colours of Traffic.getRandomCarColor that are a van; the rest are
   // hatchbacks. The colour picks the body, so no random number is drawn for it.
   const VANS = new Set([0xf5f5f5, 0x606060, 0x1a3a6b, 0x1b4d1b]);
@@ -26,7 +53,8 @@ const CarModels = (() => {
 
   // Parsed files, once they are in
   const arrived = new Map();
-  // Finishes every car shares; the paint, the roof and the indicators are a car's own
+  // Finishes every car of one file shares (by file, then name: two files may hold a finish of one name in two
+  // colours); the paint, the roof and the indicators are a car's own
   const shared = new Map();
 
   function load(url) {
@@ -37,7 +65,8 @@ const CarModels = (() => {
   }
 
   function preload() {
-    return Promise.all(Object.values(CARS).map((url) => load(url).catch((error) => {
+    const files = [...Object.values(CARS), ...Object.values(LAYOUT).flatMap((layout) => (layout.far ? [layout.far] : []))];
+    return Promise.all(files.map((url) => load(url).catch((error) => {
       console.error(`CarModels: ${url} did not load; its cars keep the procedural model:`, error);
       return null;
     })));
@@ -64,7 +93,22 @@ const CarModels = (() => {
     }
   }
 
-  const kind = (car) => (VANS.has(car.color) ? "van" : "hatchback");
+  // A car whose `style` names a kind (the coach) is that kind; otherwise its colour picks a hatchback or a van
+  const kind = (car) => (CARS[car.style] ? car.style : VANS.has(car.color) ? "van" : "hatchback");
+
+  // See-through glass is clearer square on and more opaque at a grazing view, as real glass
+  // reflects more there: the file's alpha square on, EDGE_ALPHA at the edge
+  const EDGE_ALPHA = 0.9;
+  function seeThrough(material) {
+    const face = material.opacity.toFixed(3);
+    material.envMapIntensity = 1.4;
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <output_fragment>", `float glassFacing = clamp( abs( dot( normalize( vViewPosition ), normal ) ), 0.0, 1.0 );
+diffuseColor.a = mix( ${EDGE_ALPHA.toFixed(3)}, ${face}, glassFacing );
+#include <output_fragment>`);
+    };
+    material.customProgramCacheKey = () => `car-glass-${face}`;
+  }
 
   // A node of a model as one object at the node's place
   function part(model, name, finish, parent) {
@@ -83,15 +127,33 @@ const CarModels = (() => {
     return object;
   }
 
-  function swap(car, model) {
+  // A node with its far level where the file has one, under a THREE.LOD that
+  // the renderer switches by the camera's distance; returns the near level
+  function levels(model, name, finish, parent) {
+    if (!model.meshes.has(`${name}_far`)) return part(model, name, finish, parent);
+    const lod = new THREE.LOD();
+    lod.name = name;
+    const near = part(model, name, finish, lod);
+    lod.addLevel(near, 0);
+    lod.addLevel(part(model, `${name}_far`, finish, lod), FAR_M);
+    parent.add(lod);
+    return near;
+  }
+
+  function swap(car, model, far) {
     const group = car.carGroup;
+    const style = kind(car);
+    const layout = LAYOUT[style];
     // The procedural body's own material, so the collision flash still finds it
     const paint = car.body.material;
+    if (layout.paint) Object.assign(paint, layout.paint);
     const roof = new THREE.MeshStandardMaterial({ name: "paint_roof", color: car.roofColor === undefined ? car.color : car.roofColor, roughness: 0.25, metalness: 0.7, vertexColors: true });
-    const finish = (source) => {
+    const finishOf = (url) => (source) => {
+      if (!shared.has(url)) shared.set(url, new Map());
+      const own = shared.get(url);
       if (source.name === "paint") return paint;
       if (source.name === "paint_roof") return roof;
-      if (!shared.has(source.name)) {
+      if (!own.has(source.name)) {
         const material = source.clone();
         if (GLOW[source.name]) {
           material.emissive.setHex(GLOW[source.name][0]);
@@ -99,17 +161,19 @@ const CarModels = (() => {
         }
         // The baked occlusion rides in the vertex colours
         material.vertexColors = true;
-        shared.set(source.name, material);
+        if (material.transparent && style === "sports") seeThrough(material);
+        own.set(source.name, material);
       }
-      return shared.get(source.name);
+      return own.get(source.name);
     };
+    const finish = finishOf(CARS[style]);
 
     // Built whole before anything is removed: a model that lacks a part
     // throws here and the procedural car stays as it was
     const fresh = new THREE.Group();
     fresh.name = "carModel";
     fresh.position.y = -HUB;
-    const shell = part(model, "body", finish, fresh);
+    const shell = levels(model, "body", finish, fresh);
     part(model, "headlights", finish, fresh);
     part(model, "taillights", finish, fresh);
     let body = null;
@@ -131,15 +195,35 @@ const CarModels = (() => {
     }
     // One wheel in the file, facing the car's left; the right-hand pair are
     // turned about inside the hub group Car spins
-    const wheels = car.wheels.map((old) => {
+    const hubs = layout.tyre === HUB ? car.wheels.map((old) => [old.position, old.rotation])
+      : layout.axles.flatMap((z) => [1, -1].map((side) => [new THREE.Vector3(side * layout.track, layout.tyre - HUB, z), new THREE.Euler()]));
+    const wheels = hubs.map(([position, rotation]) => {
       const hub = new THREE.Group();
-      hub.position.copy(old.position);
-      hub.rotation.copy(old.rotation);
-      const wheel = part(model, "wheel", finish, hub);
-      wheel.position.set(0, 0, 0);
-      if (old.position.x < 0) wheel.rotation.y = Math.PI;
+      hub.position.copy(position);
+      hub.rotation.copy(rotation);
+      const near = levels(model, "wheel", finish, hub);
+      const wheel = near.parent === hub ? near : near.parent;
+      for (const level of wheel.isLOD ? wheel.children : [wheel]) level.position.set(0, 0, 0);
+      if (position.x < 0) wheel.rotation.y = Math.PI;
       return hub;
     });
+    // Seen-through glass casts no shadow: the sun comes in through the windows
+    fresh.traverse((object) => {
+      if (object.isMesh && object.material.transparent) object.castShadow = false;
+    });
+    // A kind with a far file: the model near, the far file's one part past farM (three's LOD, switched as it draws)
+    let shown = [fresh, ...wheels];
+    if (far) {
+      const near = new THREE.Group().add(fresh, ...wheels);
+      const distant = new THREE.Group();
+      distant.position.y = -HUB;
+      part(far, "far", finishOf(layout.far), distant);
+      const lod = new THREE.LOD();
+      lod.name = "carLevels";
+      lod.addLevel(near, 0);
+      lod.addLevel(distant, layout.farM);
+      shown = [lod];
+    }
 
     for (const child of [...group.children]) {
       group.remove(child);
@@ -151,8 +235,8 @@ const CarModels = (() => {
     }
     paint.vertexColors = true;
     paint.needsUpdate = true;
-    group.add(fresh, ...wheels);
-    Object.assign(car, lamps, { body, wheels, cabin: null, kind: kind(car), modelled: true });
+    group.add(...shown);
+    Object.assign(car, lamps, { body, wheels, cabin: null, kind: style, wheelRadius: layout.tyre, modelled: true });
   }
 
   // Swaps the car's procedural model for the modelled one. Returns true if
@@ -161,17 +245,19 @@ const CarModels = (() => {
   // until the car next wraps round the leg, out of sight).
   function dress(car) {
     const url = CARS[kind(car)];
+    const farUrl = LAYOUT[kind(car)].far;
     const attempt = () => {
       try {
-        apart(() => swap(car, arrived.get(url)));
+        if (farUrl && !arrived.has(farUrl)) throw new Error(`${farUrl} has not arrived`);
+        apart(() => swap(car, arrived.get(url), farUrl ? arrived.get(farUrl) : null));
         return true;
       } catch (error) {
         console.error(`CarModels: a ${kind(car)} keeps its procedural model:`, error);
         return false;
       }
     };
-    if (arrived.has(url)) return attempt();
-    return load(url).then(() => {
+    if (arrived.has(url) && (!farUrl || arrived.has(farUrl))) return attempt();
+    return Promise.all([url, ...(farUrl ? [farUrl] : [])].map((file) => (arrived.has(file) ? null : load(file)))).then(() => {
       if (!car.carGroup.parent) return false;
       // update() has run: the car is on the road and may be in view
       if (car.wheelRotation) {
@@ -185,7 +271,7 @@ const CarModels = (() => {
     });
   }
 
-  return { dress, preload, kind, CARS, VANS, HUB };
+  return { dress, preload, kind, CARS, LAYOUT, VANS, PAINTS, FAR_M, HUB };
 })();
 
 // In the page the downloads start with the menu; a test loads what it needs

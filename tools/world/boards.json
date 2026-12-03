@@ -2,5 +2,17 @@
  "gotthard-north": {
   "version": 2,
   "why": "2026-11-25: the leg runs on over the summit to the lookout over Airolo (the old leg 1 ended at the hospice square)"
+ },
+ "andermatt-goeschenen": {
+  "version": 2,
+  "why": "2026-11-27: the leg starts parked in a bay of its start stop (LegStart), from a stand; the ride out of the bay to the same place on the ride takes 5.4 s more against the old rolling start on the line"
+ },
+ "susten-gadmen": {
+  "version": 2,
+  "why": "2026-11-27: the leg starts parked in a bay of its start stop (LegStart), from a stand; the ride out of the bay to the same place on the ride takes 6.0 s less against the old rolling start on the line"
+ },
+ "guttannen-grimsel": {
+  "version": 2,
+  "why": "2026-11-27: the leg starts parked in a bay of its start stop (LegStart), from a stand; the ride out of the bay to the same place on the ride takes 2.2 s less against the old rolling start on the line"
  }
 }

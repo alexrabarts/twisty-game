@@ -22,9 +22,12 @@
                     <div id="hudProgressBar" class="hud-progress-bar" aria-hidden="true"><i class="hud-progress-fill"></i><span id="hudProgressMarks"></span><b class="hud-progress-at"></b></div>
                     <b id="hudProgressCount" class="hud-count" aria-label="Checkpoints passed">0/0</b>
                 </div>
+                <!-- A ride with ghosts only: the strip of the ride round the rider (js/hud.js setGhostStrip), each ghost's
+                     pin at its distance from him on the track, and its live gap in a fixed place under it -->
+                <div id="hudGhostStrip" class="hud-ghost-strip" hidden aria-hidden="true"><div class="hud-strip-track"><i class="hud-strip-line"></i><b class="hud-strip-at"></b></div><div class="hud-strip-reads"></div></div>
                 <div class="hud-meta">
                     <span id="hudProgressKm" class="hud-km"></span>
-                    <!-- The classic legs: a pip for each gate -->
+                    <!-- Free roam: a pip for each gate -->
                     <span class="hud-gates" id="hudGates" aria-label="Checkpoints passed"><span id="hudGatePips"></span><b id="hudGateCount" class="hud-count">0/5</b></span>
                     <span class="hud-style"><span id="scoreLabel">STYLE</span> <span id="score">0</span></span>
                     <span id="comboDisplay" class="hud-combo"></span>
@@ -107,6 +110,8 @@
                     autocomplete="off"
                     placeholder="____"
                 />
+                <!-- The player's account (AccountPanel.line, js/account.js): a guest may sign in with Google here -->
+                <p id="leaderboardAccount" class="leaderboard-account"></p>
                 <div class="leaderboard-buttons">
                     <button id="leaderboardSubmitBtn" class="leaderboard-submit-btn" disabled>Submit</button>
                     <button id="leaderboardCancelBtn" class="leaderboard-cancel-btn" data-key="Escape">Cancel</button>
@@ -146,11 +151,14 @@
 
     <!-- Firebase SDK -->
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-functions-compat.js"></script>
 
     <!-- Firebase Config and Leaderboard -->
     <script src="js/firebase-config.js"></script>
+    <!-- The player's game account: anonymous on load, Google on request (js/account.js) -->
+    <script src="js/account.js"></script>
     <script src="js/leaderboard.js"></script>
 
     <!-- Game Scripts -->
@@ -168,10 +176,8 @@
     <script src="js/virtualcontrols.js"></script>
     <script src="js/input.js"></script>
     <script src="js/particles.js"></script>
-    <script src="js/terrain.js"></script>
-    <script src="js/course.js"></script>
     <script src="js/race.js"></script>
-    <!-- What the page rides (the world or the legs): the one reader of ?world -->
+    <!-- What the page rides (a world or the hill ride): the one reader of ?world -->
     <script src="js/ridemode.js"></script>
     <script src="js/gamemodes.js"></script>
     <script src="js/tours.js"></script>
@@ -180,9 +186,9 @@
     <script src="js/weather.js"></script>
     <script src="js/atmosphere.js"></script>
     <script src="js/world/route.js"></script>
-    <script src="js/world/legroute.js"></script>
     <script src="js/world/physics.js"></script>
     <script src="js/world/tour.js"></script>
+    <script src="js/world/surfaces.js"></script>
     <script src="js/world/data.js"></script>
     <script src="js/world/legs.js"></script>
     <!-- The menu's map of the tour: its lines and places, then the map -->
@@ -201,37 +207,53 @@
     <script src="js/world/roadsurface.js"></script>
     <script src="js/world/roadmesh.js"></script>
     <script src="js/world/terrainmesh.js"></script>
+    <script src="js/world/water.js"></script>
     <script src="js/world/horizon.js"></script>
     <script src="js/world/vegetation.js"></script>
     <script src="js/world/edgestyles.js"></script>
     <script src="js/world/scenery.js"></script>
     <script src="js/world/marmots.js"></script>
+    <script src="js/world/dam-data.js"></script>
+    <script src="js/world/dams.js"></script>
     <script src="js/world/roadworks.js"></script>
     <script src="js/world/places.js"></script>
     <script src="js/world/placemesh.js"></script>
+    <script src="js/world/roadsigns.js"></script>
+    <script src="js/world/stoparea.js"></script>
+    <script src="js/world/carpark.js"></script>
+    <script src="js/world/townground.js"></script>
+    <script src="js/world/legstart.js"></script>
     <script src="js/world/guide.js"></script>
     <script src="js/world/run.js"></script>
+    <script src="js/world/ghosttrace.js"></script>
+    <script src="js/world/ghost.js"></script>
     <script src="js/world/camera.js"></script>
     <script src="js/world/freeroam.js"></script>
     <script src="js/world/travel.js"></script>
     <script src="js/world/discoveries.js"></script>
+    <script src="js/world/forts.js"></script>
+    <script src="js/world/cablecars.js"></script>
     <script src="js/world/style.js"></script>
     <script src="js/world/photo.js"></script>
     <script src="js/world/freefly.js"></script>
+    <script src="js/world/endshot.js"></script>
+    <script src="js/world/lanepilot.js"></script>
     <script src="js/world/stopscene.js"></script>
+    <script src="js/world/drone.js"></script>
     <script src="js/world/sidetraffic.js"></script>
     <script src="js/world/looks.js"></script>
     <script src="js/world/credits.js"></script>
+    <script src="js/world/access.js"></script>
+    <script src="js/world/rail.js"></script>
+    <script src="js/world/railmesh.js"></script>
+    <script src="js/world/railtrains.js"></script>
+    <script src="js/world/railworld.js"></script>
     <script src="js/world/environment.js"></script>
     <script src="js/vehicle.js"></script>
     <script src="js/contactshadow.js"></script>
-    <script src="js/environment.js"></script>
     <script src="js/sceneassets.js"></script>
     <script src="js/bikemodels.js"></script>
     <script src="js/carmodels.js"></script>
-    <script src="js/treemodels.js"></script>
-    <script src="js/cones.js"></script>
-    <script src="js/rockfalls.js"></script>
     <script src="js/traffic.js"></script>
     <!-- The hill ride (RideMode kind 'hill'): its lane, bicycle, drawing, music, and its time and board -->
     <script src="js/hill/lane.js"></script>
@@ -252,6 +274,7 @@
     <script src="js/hill/ride.js"></script>
     <!-- The sound engine (SoundManager, the gearbox of the sound and the HUD), before the game that makes it -->
     <script src="js/sound.js"></script>
+    <script src="js/debugkeys.js"></script>
     <script src="js/main.js"></script>
 </body>
 </html>

@@ -73,7 +73,12 @@ export const JUNCTION_OPEN = Object.freeze({
     // down to the side road in a mouth; the land over j35 read 0 by then)
     'gadmen-innertkirchen': { steps: 1, decks: 2, open: 4, strips: 3, pits: 4, clefts: 3 },
     'innertkirchen-guttannen': { physics: 1 },
-    'guttannen-grimsel': { decks: 1, open: 1, strips: 2, pits: 1, clefts: 1, physics: 1 }
+    'guttannen-grimsel': { decks: 1, open: 1, strips: 2, pits: 1, clefts: 1, physics: 1 },
+    // Legs 9 and 10 (worlds/furka), measured when first ridden (2026-11-30): a step of 0.29 m at j2 by the Grimsel's car
+    // park, an open edge of 0.6 m at j33 below the Furka pass, a hole of 0.5 m at j38 past the pass and a gap of 3.25 m
+    // under the line at j53 (s 21 225)
+    'grimsel-furka': { steps: 1, open: 1 },
+    'furka-hospental': { holes: 1, pits: 1 }
 });
 export const junctionLimits = stage => ({ ...JUNCTION_LIMITS, physics: 0, ...(JUNCTION_OPEN[stage] || {}) });
 

@@ -214,6 +214,8 @@ export function encodeFiles(world) {
     // The stops at the stages' ends (tools/world/stops.mjs), in a manifest that has any
     ...(world.stops && world.stops.length ? { stops: world.stops } : {}),
     ...(world.farLand ? { farLevels: world.farLand.levels.map((l, k) => ({ file: `far/l${k + 1}.bin`, cell: l.cell, nx: l.nx, nz: l.nz })) } : {}),
+    // The edges drawn off their mapped line (import.mjs straysOf), in a manifest imported since that list came
+    ...(world.strays ? { strays: world.strays } : {}),
     counts: { nodes: world.nodes.length, edges: world.edges.length, samples: chunks.reduce((p, c) => p + c.count, 0), buildings: world.buildings.length },
     dataHash
   };

@@ -118,6 +118,51 @@ describe('resample.mjs', () => {
         expect(r.fillets.every(f => f.explained)).toBe(true);
     });
 
+    test('a lane\'s hairpin that loops 300 degrees within a few metres stays where it is mapped, at R_HAIRPIN', () => {
+        // swissTLM3D's line of leg 3's forts' track from its sixth hairpin on (metres from its first point): ridden at
+        // R_MIN the rider ran off the loop, 189 m from the map, and the 285 m piece came out 617 m long
+        const pts = [[0.0,0.0],[-4.9,-4.1],[-8.1,-6.0],[-11.2,-6.7],[-14.1,-6.7],[-16.4,-5.6],[-18.2,-4.0],[-18.9,-1.6],[-18.5,1.1],[-16.8,3.6],[-14.2,5.3],[-10.8,7.4],[-6.7,9.2],[-3.1,11.8],[0.4,15.3],[3.7,19.4],[12.7,34.3],[16.1,38.4],[19.1,40.9],[26.9,43.9],[41.0,49.1],[51.1,53.5],[61.4,59.6],[67.8,64.1],[72.6,68.8],[76.8,75.6],[81.8,82.2],[85.3,85.0],[88.6,86.5],[93.0,87.2],[97.5,88.0],[102.1,88.4],[106.8,89.5],[115.4,92.5],[132.4,101.6],[145.9,108.8],[158.7,117.8],[167.7,125.2],[170.3,127.8],[171.3,131.1],[170.7,133.7],[169.7,136.2],[167.6,137.8],[163.5,138.3],[160.4,137.8],[157.1,135.5],[155.8,133.8]];
+        const cum = polylineLengths(pts);
+        const r = resampleEdge(pts);
+        const worst = Math.max(...Array.from(r.x, (x, i) => nearestOnPolyline(pts, cum, x, r.z[i]).dist));
+        expect(worst).toBeLessThan(3);
+        expect(r.length).toBeLessThan(cum[cum.length - 1] * 1.05);
+        expect(r.minRadius).toBeGreaterThanOrEqual(R_HAIRPIN * 0.995);
+        expect(r.fillets.every(f => f.explained)).toBe(true);
+    });
+
+    test('a lane that wiggles tighter than R_HAIRPIN is ridden on its thinned points and stays on the map', () => {
+        // swissTLM3D's line of a marked lane on leg 4 at s 23 561 (metres from its first point): a 2 m loop in a 51 m
+        // piece. Held to R_HAIRPIN the rider still circled off it and came out 167 m long, 67 m from the map
+        // (a chaotic case: the points to the millimetre, as the importer reads them)
+        const pts = [[0,0],[1.57,0.574],[3.139,1.722],[4.617,1.907],[5.679,2.235],[6.325,2.583],[6.949,2.132],[9.124,-0.125],[9.701,-0.31],[10.301,0.285],[11.085,1.454],[11.544,3.013],[12.397,4.511],[13.367,4.634],[13.691,4.059],[13.648,2.192],[14.203,1.474],[15.081,1.638],[16.026,2.725],[16.904,2.705],[17.343,2.335],[17.737,1.494],[17.508,-0.147],[18.273,-1.747],[21.047,-3.101],[22.525,-2.65],[23.886,-1.563],[24.672,-2.117],[25.621,-3.245],[26.615,-3.902],[29.017,-3.923],[30.98,-3.882],[31.441,-3.226],[30.446,-1.933],[29.567,-1.092],[29.641,-0.824],[33.088,-0.738]];
+        const cum = polylineLengths(pts), mapped = cum[cum.length - 1];
+        const r = resampleEdge(pts);
+        expect(r.length).toBeLessThan(mapped * 1.2 + 5);
+        for (let i = 0; i < r.x.length; i++) expect(nearestOnPolyline(pts, cum, r.x[i], r.z[i]).dist).toBeLessThan(10);
+        // (it ends on its mapped end, and its samples read the mapped line's own arcs)
+        expect(Math.hypot(r.x.at(-1) - pts.at(-1)[0], r.z.at(-1) - pts.at(-1)[1])).toBeLessThan(0.01);
+        expect(r.srcS[0]).toBeCloseTo(0, 5);
+        // (to its last step, as on any line)
+        expect(r.srcS.at(-1)).toBeGreaterThan(mapped - 4);
+        expect(r.srcS.at(-1)).toBeLessThanOrEqual(mapped + 1e-6);
+        for (let i = 1; i < r.srcS.length; i++) expect(r.srcS[i]).toBeGreaterThanOrEqual(r.srcS[i - 1]);
+    });
+
+    test('short links the rider took round a loop are held to their mapped length', () => {
+        // swissTLM3D's lines (metres from their first point) of a 9 m 4m Strasse at Andermatt, drawn 51.5 m long round a
+        // loop 22 m off the map, and of a 14 m 3m Strasse in the Haslital, drawn 46 m long
+        for (const pts of [
+            [[0,0],[-0.33,0.58],[-0.54,1.14],[-0.67,1.78],[-0.7,2.48],[-0.63,3.07],[-0.44,3.75],[-0.21,4.25],[0.18,4.83],[0.62,5.31],[1.09,5.68],[1.7,6.02],[2.27,6.22],[2.95,6.36],[3.57,6.37]],
+            [[0,0],[-0.08,-3.18],[-1.33,-5.73],[-3.03,-7.55],[-6.35,-8.27],[-8.66,-8]]
+        ]) {
+            const cum = polylineLengths(pts), mapped = cum[cum.length - 1];
+            const r = resampleEdge(pts);
+            expect(r.length).toBeLessThan(mapped * 1.2 + 5);
+            for (let i = 0; i < r.x.length; i++) expect(nearestOnPolyline(pts, cum, r.x[i], r.z[i]).dist).toBeLessThan(10);
+        }
+    });
+
     test('a bend gentler than R_MIN stays as mapped', () => {
         const pts = [];
         for (let i = 0; i <= 20; i++) { const a = (i * 8) / 60; pts.push([60 - 60 * Math.cos(a), 60 * Math.sin(a)]); }
@@ -326,6 +371,35 @@ describe('encode.mjs', () => {
     });
 });
 
+// Every shipped folder lists the edges its import drew off the mapped line (import.mjs straysOf, manifest `strays`):
+// none may be a rider thrown off the line (drawn far longer than mapped, or more than STRAY_M off it with no rounded
+// bend to explain it), and a rounded hairpin's sag stays under 16 m. A folder imported before the list came has none
+// to read: UNLISTED names them, and may only shrink (each leaves it at its next import). Measured from the source
+// before that import (2026-11-29), the shipped folders hold these runaways, which the next import draws on the map:
+// worlds/susten leg 4's marked lane at s 23 561 (51 m drawn 167 m, 67 m off), worlds/gotthard two links at Andermatt
+// (9 m drawn 52 m, 22 m off), worlds/haslital a 14 m lane drawn 46 m (18 m off); world/ and worlds/airolo none
+const UNLISTED = ['world', 'worlds/airolo', 'worlds/gotthard', 'worlds/haslital', 'worlds/susten'];
+
+describe('the shipped folders: no edge strays from the map', () => {
+    test('a fresh import lists its strays: none on the synthetic world', () => {
+        const manifest = JSON.parse(fs.readFileSync(path.join(MINI, 'manifest.json'), 'utf8'));
+        expect(manifest.strays).toEqual([]);
+    });
+
+    const folders = ['world', ...fs.readdirSync(path.join(REPO, 'worlds')).map(f => `worlds/${f}`)]
+        .filter(f => fs.existsSync(path.join(REPO, f, 'manifest.json')));
+    for (const folder of folders) {
+        test(`${folder}: every edge drawn off its mapped line is a rounded bend`, () => {
+            const manifest = JSON.parse(fs.readFileSync(path.join(REPO, folder, 'manifest.json'), 'utf8'));
+            if (!manifest.strays) { expect(UNLISTED).toContain(folder); return; }
+            expect(UNLISTED).not.toContain(folder);
+            if (manifest.strays.length) console.log(`${folder}: ${manifest.strays.length} edges off the map\n${manifest.strays.map(s => JSON.stringify(s)).join('\n')}`);
+            expect(manifest.strays.filter(s => !s.fillet)).toEqual([]);
+            for (const s of manifest.strays) expect(s.worstM).toBeLessThan(16);
+        });
+    }
+});
+
 describe('graph.mjs and junctions.mjs', () => {
     const line = (...pts) => pts.map(([x, z]) => [x, z, 1000]);
     const road = (id, pts, name = 'Strasse') => ({ id, fid: id, cls: '6m Strasse', structure: null, name, drivable: 'Wahr', traffic: 'Durchgangsstrasse', surface: 'Hart', hasZ: true, pts: line(...pts) });
@@ -383,6 +457,27 @@ describe('graph.mjs and junctions.mjs', () => {
         expect(r.edges.some(e => e.name === 'Far away')).toBe(false);
         const spur = r.edges.find(e => e.name === 'Long spur');
         expect(spur.srcPts.at(-1)[1]).toBeLessThan(2600);
+    });
+
+    test('a tube kept alone between two paths is left out; a tube whose line ends or whose road goes on stays', () => {
+        const g = figureEight();
+        const tube = (id, pts, structure, name) => ({ ...road(id, pts, name), cls: '3m Strasse', structure });
+        const path = (id, pts) => ({ ...road(id, pts, 'Path'), cls: '2m Weg' });
+        g.edges.push(
+            // (leg 3's footpath underpass under a hairpin: a kept class between two paths, joined to no kept road)
+            path(10, [[100, 60], [120, 60]]), tube(11, [[120, 60], [140, 60]], 'Unterfuehrung', 'Underpass'), path(12, [[140, 60], [160, 60]]),
+            // (off the ride at the east node, a gallery to a stair-less path)
+            road(13, [[300, 0], [400, -50]], 'Lane'), tube(14, [[400, -50], [420, -60]], 'Galerie', 'Path gallery'), path(15, [[420, -60], [440, -60]]),
+            // (a tunnel whose line ends in the source, and one cut by the corridor)
+            road(16, [[-300, 0], [-350, -100]], 'To the portal'), tube(17, [[-350, -100], [-380, -150]], 'Tunnel', 'Ends'),
+            road(18, [[0, -300], [100, -400]], 'To the long tunnel'), tube(19, [[100, -400], [100, -3000]], 'Tunnel', 'Long')
+        );
+        const names = new Set(buildCorridorGraph(g).edges.map(e => e.name));
+        expect(names.has('Underpass')).toBe(false);
+        expect(names.has('Path gallery')).toBe(false);
+        expect(names.has('Lane')).toBe(true);
+        expect(names.has('Path')).toBe(false);
+        for (const kept of ['To the portal', 'Ends', 'To the long tunnel', 'Long']) expect(names.has(kept)).toBe(true);
     });
 });
 
@@ -815,7 +910,8 @@ describe('the committed Tremola slice (world/)', () => {
         expect(s.y.at(-1)).toBeGreaterThan(LIMITS.summitY[0]);
         expect(s.y.at(-1)).toBeLessThan(LIMITS.summitY[1]);
         // swisstopo for the land, and the Copernicus notice for the far land outside Switzerland (licence Art. 6)
-        expect(decoded.manifest.credit).toBe('© swisstopo · Copernicus WorldDEM-30 © DLR e.V., © Airbus');
+        // (and OpenStreetMap's for the speed limits of the road signs: tools/world/limits.mjs)
+        expect(decoded.manifest.credit).toBe('© swisstopo · Copernicus WorldDEM-30 © DLR e.V., © Airbus · Speed limits © OpenStreetMap contributors, ODbL');
         expect(decoded.manifest.notice).toMatch(/^produced using Copernicus WorldDEM-30 © DLR e\.V\. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved\./);
         expect(decoded.manifest.notice).toMatch(/do not incur any liability for any use of the Copernicus WorldDEM-30\.$/);
     });

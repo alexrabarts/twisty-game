@@ -12,8 +12,14 @@
 // gateCeilsMs, restartMs, penaltyMs }. tests/unit/hill-board.test.js fails when the copy
 // and the game differ. Each part of the course (the start to the first gate, gate to
 // gate, the last gate to the finish) has its own least and most time.
+//
+// functions/world-courses.json holds the world stages' boards (tools/world/tour.mjs and the importer write it): each
+// `world-<stage>-v<version>` row { kind: 'stage', gates, metres, floorMs, gateFloorsMs }, a floor for each link from
+// the start through the checkpoints to the finish. A world board also keeps the ghosts of its best runs
+// (functions/lib/ghosts.js), judged against its timing lines (functions/world-gates.json).
 const courses = require('../courses.json');
 const hills = require('../hill-courses.json');
+const worlds = require('../world-courses.json');
 
 const LEGACY = Object.freeze({
     protocol: 1,
@@ -36,7 +42,10 @@ const LONG = Object.freeze({
     minGateMs: 6000,
     maxGateMs: 8 * 60 * 1000,
     maxTotalMs: 40 * 60 * 1000,
-    penaltyMs: 5000,
+    // A restart adds nothing to the clock: a crash costs the time the rider is seen to spend picking the bike up, and
+    // every other restart puts him back where he left the ride. The game's clock holds no penalty either
+    // (tests/unit/board-contract.test.js)
+    penaltyMs: 0,
     maxRestarts: 99
 });
 
@@ -48,10 +57,37 @@ const HILL = Object.freeze({
     maxRestarts: 99
 });
 
+// A world stage's session: a leg of the tour runs to about 10 minutes, and its finish card can stand a while
+const WORLD = Object.freeze({
+    protocol: 2,
+    ttlMs: 60 * 60 * 1000,
+    maxGateMs: 15 * 60 * 1000,
+    maxTotalMs: 60 * 60 * 1000,
+    // (as LONG: a restart adds nothing, so a board time is the ride time its ghost shows)
+    penaltyMs: 0,
+    maxRestarts: 99
+});
+
 const has = (table, boardId) => Object.prototype.hasOwnProperty.call(table, boardId);
 
-function isTable(boardId, table = courses, hillTable = hills) {
-    return has(table, boardId) || has(hillTable, boardId);
+function isWorld(boardId, worldTable = worlds) {
+    return has(worldTable, boardId) && worldTable[boardId].kind === 'stage';
+}
+
+function isTable(boardId, table = courses, hillTable = hills, worldTable = worlds) {
+    return has(table, boardId) || has(hillTable, boardId) || isWorld(boardId, worldTable);
+}
+
+// The rules of a world stage's row: a floor for each link, the whole floor, and no ceiling but the session's
+function worldRule(row) {
+    return {
+        ...WORLD,
+        kind: 'stage',
+        gates: row.gates,
+        gateFloorsMs: row.gateFloorsMs,
+        minTotalMs: row.floorMs,
+        ghosts: true
+    };
 }
 
 // The rules of a hill ride's row: a floor and a ceiling for each part, and for the whole
@@ -68,8 +104,9 @@ function hillRule(row) {
 }
 
 // The rules of one board. An unknown id gets today's behaviour.
-function ruleFor(boardId, table = courses, hillTable = hills) {
+function ruleFor(boardId, table = courses, hillTable = hills, worldTable = worlds) {
     if (has(hillTable, boardId)) return hillRule(hillTable[boardId]);
+    if (isWorld(boardId, worldTable)) return worldRule(worldTable[boardId]);
     if (!has(table, boardId)) return LEGACY;
     const row = table[boardId];
     return {
@@ -83,8 +120,8 @@ function ruleFor(boardId, table = courses, hillTable = hills) {
 // Table boards have their own store, chosen here from the server table and
 // never from a client field. An entry written under leaderboards/<id> by a
 // server that did not know the row can thus never become part of the board.
-function storePath(boardId, table = courses, hillTable = hills) {
-    return `${isTable(boardId, table, hillTable) ? 'courseBoards' : 'leaderboards'}/${boardId}`;
+function storePath(boardId, table = courses, hillTable = hills, worldTable = worlds) {
+    return `${isTable(boardId, table, hillTable, worldTable) ? 'courseBoards' : 'leaderboards'}/${boardId}`;
 }
 
-module.exports = { LEGACY, LONG, HILL, SEGMENT_M, FLOOR_SPEED, courses, hills, isTable, ruleFor, storePath };
+module.exports = { LEGACY, LONG, HILL, WORLD, SEGMENT_M, FLOOR_SPEED, courses, hills, worlds, isTable, isWorld, ruleFor, storePath };

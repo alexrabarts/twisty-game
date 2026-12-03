@@ -4,14 +4,21 @@
 // database.
 const crypto = require('crypto');
 const boards = require('./boards');
+const { createGhosts, BIKE_ID } = require('./ghosts');
+
+const { createAccounts } = require('./accounts');
 
 const NAME_MIN = 1;
 const NAME_MAX = 5;
 
-function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, HttpsError, table = boards.courses, hills = boards.hills }) {
-    const rule = boardId => boards.ruleFor(boardId, table, hills);
-    const path = boardId => boards.storePath(boardId, table, hills);
-    const isTable = boardId => boards.isTable(boardId, table, hills);
+// deleteUser(uid): removes the Firebase Authentication account (functions/index.js wires firebase-admin/auth); the
+// tests wire a stand-in
+function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, HttpsError, table = boards.courses, hills = boards.hills, worlds = boards.worlds, courses, deleteUser = async () => {} }) {
+    const rule = boardId => boards.ruleFor(boardId, table, hills, worlds);
+    const path = boardId => boards.storePath(boardId, table, hills, worlds);
+    const isTable = boardId => boards.isTable(boardId, table, hills, worlds);
+    const ghosts = createGhosts({ db, HttpsError, worlds, ...(courses ? { courses } : {}) });
+    const accounts = createAccounts({ db, now, HttpsError, worlds, deleteUser });
 
     async function checkRateLimit(deviceFingerprint, hourlyLimit = 500, dailyLimit = 5000) {
         const hourAgo = now() - (60 * 60 * 1000);
@@ -74,7 +81,8 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
 
     // Protocol 2: each gap between gates (the first from 0) inside the gate
     // limits, and the finish inside the board's floor and the total cap. A
-    // restart only adds to the signed times, so the floor rises with it. A
+    // restart adds the board's penaltyMs to the signed times (a hill ride's;
+    // none on a world or converted board), so the floor rises with it. A
     // hill ride's row gives each part its own floor and ceiling, the last part
     // (the last gate to the finish) too, and each restart raises every ceiling.
     function validateLongPhysics(r, checkpointTimes, finishTime, restarts) {
@@ -132,8 +140,10 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
     // Returns a session ID and a server-side secret for the proof chain. A
     // table board also states its protocol and gate count: the client submits
     // only when both match the leg it built.
-    async function startRun(data) {
-        const { legId, deviceFingerprint } = data;
+    async function startRun(data, context) {
+        // Only a game account (anonymous or Google) may start a run: its uid is kept on the session
+        const player = accounts.player(context);
+        const { legId, deviceFingerprint } = data || {};
         if (!legId || typeof legId !== 'string') {
             throw new HttpsError('invalid-argument', 'Invalid leg ID');
         }
@@ -142,6 +152,7 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
         }
 
         await checkRateLimit(deviceFingerprint);
+        await accounts.checkRate(player.uid);
 
         const r = rule(legId);
         const sessionToken = randomBytes(32).toString('hex');
@@ -152,6 +163,7 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
             startTime,
             token: sessionToken,
             deviceFingerprint,
+            uid: player.uid,
             expiresAt: startTime + r.ttlMs
         };
         if (isTable(legId)) {
@@ -171,7 +183,9 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
         return reply;
     }
 
-    async function submitRun(data) {
+    async function submitRun(data, context) {
+        const player = accounts.player(context);
+        data = data || {};
         const { sessionId, playerName, checkpointTimes, proofChain } = data;
 
         if (!sessionId || typeof sessionId !== 'string') {
@@ -196,6 +210,10 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
         if (session.expiresAt < now()) {
             await sessionRef.remove();
             throw new HttpsError('deadline-exceeded', 'Session expired');
+        }
+        // A session is the account's that started it (a session from before accounts has no uid and is refused too)
+        if (session.uid !== player.uid) {
+            throw new HttpsError('permission-denied', 'This run was started by another game account');
         }
 
         // The board, its rules and its store come from the server's table
@@ -232,7 +250,23 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
             totalTime = checkpointTimes[checkpointTimes.length - 1];
         }
 
+        // The bike the run was ridden on (a world board keeps the best ghost of each bike): a bike id, else none
+        const bike = typeof data.bike === 'string' && BIKE_ID.test(data.bike) ? data.bike : null;
+        if (bike) extra.bike = bike;
+
         const flagged = await checkAnomalies(session.legId, totalTime);
+
+        // A world board's run may bring its trace (the ghost): judged against this run, kept only for the board's
+        // best runs. A trace that fails costs the run nothing
+        let ghost = ghosts.judge(data.trace, {
+            boardId: session.legId,
+            finishTime: totalTime,
+            restarts: extra.restarts || 0,
+            checkpointTimes,
+            bike: bike || undefined
+        });
+        if (ghost.state === 'valid' && flagged) ghost = { state: 'dropped', reason: 'the run is flagged' };
+        if (ghost.state === 'rejected') console.warn(`Ghost rejected for leg ${session.legId}: ${ghost.reason}`);
 
         const boardPath = path(session.legId);
         const entryRef = db.ref(boardPath).push();
@@ -243,9 +277,13 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
             ...extra,
             finishTimestamp: now(),
             deviceFingerprint: session.deviceFingerprint,
+            // Never sent to a client: whose row it is (for deleteMyData) and whether it came from a Google account
+            uid: player.uid,
+            verified: player.google,
             validated: true,
             flagged
         });
+        await accounts.ownRow(player.uid, boardPath, entryRef.key);
 
         // Delete session (one-time use)
         await sessionRef.remove();
@@ -260,11 +298,14 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
             });
         }
 
-        return { entryId: entryRef.key, rank, flagged };
+        const reply = { entryId: entryRef.key, rank, flagged, verified: player.google };
+        if (ghost.state === 'valid') ghost = await ghosts.keep(session.legId, boardPath, entryRef.key, { totalTime, playerName: name, bike, uid: player.uid, verified: player.google }, data.trace);
+        if (ghost.state !== 'none') reply.ghost = ghost.reason ? { state: ghost.state, reason: ghost.reason } : { state: ghost.state };
+        return reply;
     }
 
     async function getLeaderboard(data) {
-        const { legId, limit = 10 } = data;
+        const { legId, limit = 10 } = data || {};
         if (!legId || typeof legId !== 'string') {
             throw new HttpsError('invalid-argument', 'Invalid leg ID');
         }
@@ -274,37 +315,39 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
             .limitToFirst(limit)
             .once('value');
 
-        if (!snapshot.exists()) return { entries: [] };
+        // A world board also lists its ghosts (the best runs and the best on each bike), each with its bike
+        const ghostList = boards.isWorld(legId, worlds) ? { ghosts: await ghosts.list(legId) } : {};
+        if (!snapshot.exists()) return { entries: [], ...ghostList };
 
         const entries = Object.entries(snapshot.val())
             .filter(([, entry]) => entry.validated)
             .sort((a, b) => a[1].totalTime - b[1].totalTime)
             .slice(0, limit)
-            .map(([, entry], index) => ({
+            .map(([id, entry], index) => ({
                 rank: index + 1,
                 playerName: entry.playerName,
                 totalTime: entry.totalTime,
                 // Lets the client show the rider's gap to the record at each gate
                 checkpointTimes: Array.isArray(entry.checkpointTimes) ? entry.checkpointTimes : null,
                 restarts: Number.isInteger(entry.restarts) ? entry.restarts : 0,
-                flagged: entry.flagged || false
+                flagged: entry.flagged || false,
+                // Sent from a Google account: the board marks the initials. The uid is never sent
+                verified: entry.verified === true,
+                ...(typeof entry.bike === 'string' ? { bike: entry.bike } : {}),
+                // A world board's row with its ghost kept: the game fetches it by the entry (getGhost)
+                ...(entry.ghost === true ? { ghost: true, entryId: id } : {})
             }));
 
-        return { entries };
+        return { entries, ...ghostList };
     }
 
     async function cleanupExpiredSessions() {
         const sessionsRef = db.ref('sessions');
         const snapshot = await sessionsRef.once('value');
 
-        if (!snapshot.exists()) {
-            console.log('No sessions to clean up');
-            return null;
-        }
-
         const updates = {};
         let count = 0;
-        Object.entries(snapshot.val()).forEach(([sessionId, session]) => {
+        Object.entries(snapshot.exists() ? snapshot.val() : {}).forEach(([sessionId, session]) => {
             if (session.expiresAt < now()) {
                 updates[sessionId] = null;
                 count++;
@@ -317,10 +360,30 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
         } else {
             console.log('No expired sessions to clean up');
         }
+        const boardsGone = await ghosts.cleanup();
+        if (boardsGone > 0) console.log(`Removed the ghosts of ${boardsGone} boards the server no longer has`);
         return null;
     }
 
-    return { startRun, submitRun, getLeaderboard, cleanupExpiredSessions };
+    // deleteMyData: the account's rows and their ghosts, its sessions, its bests and the account itself
+    async function deleteMyData(data, context) {
+        return accounts.deleteMyData(context, async (boardPath, entryId) => {
+            const boardId = boardPath.split('/').slice(1).join('/');
+            await db.ref(`${boardPath}/${entryId}`).remove();
+            await ghosts.forget(boardId, entryId);
+        });
+    }
+
+    return {
+        startRun,
+        submitRun,
+        getLeaderboard,
+        getGhost: ghosts.getGhost,
+        cleanupExpiredSessions,
+        getMyBests: (data, context) => accounts.getMyBests(context),
+        saveBests: (data, context) => accounts.saveBests(data, context),
+        deleteMyData
+    };
 }
 
 module.exports = { createHandlers };

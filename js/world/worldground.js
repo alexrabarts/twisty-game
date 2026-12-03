@@ -81,8 +81,22 @@ class WorldGround extends Ground {
     }
 
     // The road height of a side road whose band holds (x, z), or null; `more` metres past each carriageway edge count as
-    // inside (its verge)
+    // inside (its verge). A stop's area (StopArea, setStopAreas) is a road's surface here too: the bike rides it as a
+    // road, and the ride's junction rules read it as a side road where it opens off the ride
     sideRoadY(x, z, more = 0) {
+        const side = this.sideSegmentY(x, z, more);
+        if (side !== null || !this.stopAreas) return side;
+        for (const area of this.stopAreas) if (area.holds(x, z, more)) return area.heightAt(x, z);
+        return null;
+    }
+
+    // The stops' areas (StopArea), set once before anything reads the ground
+    setStopAreas(areas) {
+        this.stopAreas = areas && areas.length ? areas : null;
+    }
+
+    // The side roads' own band (sideRoadY without the stops' areas)
+    sideSegmentY(x, z, more = 0) {
         if (!this.sideSegments.length) return null;
         const list = this.sideHash.get(Math.floor(x / WorldGround.SIDE_HASH_M) * 65536 + Math.floor(z / WorldGround.SIDE_HASH_M));
         if (!list) return null;
@@ -104,13 +118,22 @@ class WorldGround extends Ground {
 
     // Tile height at (x, z) on the drawn triangles (cut to the retaining walls where `cutsOf(key)` gives a tile's cuts,
     // WorldEnvironment.cutsOf), or null while the tile is not resident
-    // `cut: false` reads the nodes' own triangles
+    // `cut: false` reads the nodes' own triangles (and no dam)
     tileHeight(x, z, cut = true) {
         const m = WorldData.TILE_M;
         const key = `${Math.floor(x / m)},${Math.floor(z / m)}`;
         const tile = this.data.tile(key);
         if (!tile) return null;
-        return TerrainMesh.heightAt(tile, x, z, cut && this.cutsOf ? this.cutsOf(key) : null);
+        const land = TerrainMesh.heightAt(tile, x, z, cut && this.cutsOf ? this.cutsOf(key) : null);
+        // (on a dam its top, as drawn: the land under it is cut, WorldDams)
+        const dam = cut && this.dams ? this.dams.heightAt(x, z) : null;
+        // (and on a railway's bed its ballast, as drawn: WorldRail.bedAt)
+        const bed = cut && this.rail && land !== null ? this.rail.bedAt(x, z, land) : null;
+        const top = dam === null || land === null ? land : Math.max(land, dam);
+        const railed = bed === null ? top : Math.max(top, bed);
+        // (and on a way to a building its bed: WorldAccess.bedAt; the land is laid under it)
+        const way = cut && this.access && land !== null ? this.access.bedAt(x, z) : null;
+        return way === null ? railed : Math.max(railed, way);
     }
 
     // Zone code at (x, z): the nearest node of the tile's zone layer; terrain where the tile is missing
@@ -163,7 +186,9 @@ class WorldGround extends Ground {
         const last = this.route.points.length - 2;
         const start = Math.max(0, Math.min(last, Math.floor(hint ? hint.start : 0)));
         const end = Math.max(start, Math.min(last, Math.ceil(hint ? hint.end : last)));
-        this.route.nearestSegment(x, z, start, end, this.scratch);
+        // (with no hint, the whole ride through the route's hash where it has one: WorldRoute.nearestWhole)
+        if (!hint && start === 0 && end === last && this.route.nearestWhole) this.route.nearestWhole(x, z, this.scratch);
+        else this.route.nearestSegment(x, z, start, end, this.scratch);
         const found = this.scratch;
         out.index = found.index;
         out.x = x;
@@ -184,15 +209,23 @@ class WorldGround extends Ground {
     }
 
     // The verge's width on the `sign` side of the ride between row `index` and the next, at share `t`: the drawn verge
-    // (RoadSurface.VERGE_M), and a stopping place's hard standing where the ride has one (WorldPlaces: padN, padP).
+    // (RoadMesh.verges: RoadSurface.VERGE_M, less on a bridge or in a tube), and a stopping place's hard standing where
+    // the ride has one (WorldPlaces: padN, padP).
     // `safe` reads every place, drawn or not (safeN, safeP): what the bike's surface rule calls the verge
     vergeAt(index, sign, t = 0, safe = false) {
         const points = this.route.points;
         const i = Math.max(0, Math.min(points.length - 1, index));
         const a = points[i], b = points[Math.min(points.length - 1, i + 1)];
-        const key = safe ? (sign > 0 ? 'safeP' : 'safeN') : sign > 0 ? 'padP' : 'padN';
-        const pa = a[key] || 0, pb = b[key] || 0;
-        return RoadSurface.VERGE_M + (pa || pb ? pa + (pb - pa) * Math.max(0, Math.min(1, t || 0)) : 0);
+        const u = Math.max(0, Math.min(1, t || 0));
+        if (!safe) {
+            // As RoadMesh draws each row's verge (RoadMesh.verges: narrower on a bridge and in a tube, and the hard
+            // standing's on top), between the two rows. At VERGE_M on a structure's row, the physics stood on 1.1 m
+            // of verge where 0.4 to 0.7 m is drawn, over a drop at a tunnel's portal onto a bridge (leg 4 s 11 066)
+            const k = sign > 0 ? 1 : 0, va = RoadMesh.verges(a)[k], vb = RoadMesh.verges(b)[k];
+            return va + (vb - va) * u;
+        }
+        const key = sign > 0 ? 'safeP' : 'safeN', pa = a[key] || 0, pb = b[key] || 0;
+        return RoadSurface.VERGE_M + (pa || pb ? pa + (pb - pa) * u : 0);
     }
 
     groundY(x, z, hint, exact = false, loc = {}) {
@@ -206,11 +239,19 @@ class WorldGround extends Ground {
     heightAt(loc, exact = false, lift = 0, coping = true) {
         const half = loc.width !== undefined ? loc.width / 2 : this.halfRoad(loc);
         const reach = Math.abs(loc.lateral);
-        const roofed = loc.flags ? loc.flags.tunnel || loc.flags.gallery : false;
+        const roofed = this.roofedAt(loc);
         if (reach <= half || (roofed && reach <= half + WorldGround.BENCH_M + 1)) return loc.roadY + lift;
         const at = this.position(loc);
         const side = this.sideRoadY(at.x, at.z);
         if (side !== null) return side + lift;
+        // (a town's sidewalk beside the ride: its kerb's step at the carriageway's edge, its top out to its width)
+        if (this.town) {
+            const walk = this.town.sidewalkY(loc, half, reach);
+            if (walk !== null) return walk + lift;
+        }
+        // (a way to a building is ridden on its bed as a side road is, over the ride's earthwork too: WorldAccess)
+        const way = this.access ? this.access.bedAt(at.x, at.z) : null;
+        if (way !== null) return way + lift;
         const land = this.landY(at.x, at.z, loc.roadY);
         // On a retaining wall of the ride's plan, or the wall that goes on past its end, the verge is the ribbon's up to
         // the wall's side to the road; over the wall's thickness its coping, WALL_MIN_UP_M over the road (wallBand)
@@ -223,9 +264,14 @@ class WorldGround extends Ground {
             const edge = half + this.vergeAt(loc.index, loc.lateral, loc.t), t = Math.max(0, Math.min(1, loc.t || 0));
             // (and at the end of a run, coming down to the land at the next row)
             const run = a ? (b ? a.run + (b.run - a.run) * t : a.run) : b ? b.run : 0;
-            if ((a || b) && reach > edge && reach - edge <= run) return Math.max(land, a && b ? a.y + (b.y - a.y) * t : a ? a.y + (Math.min(a.y, land) - a.y) * t : b.y + (Math.min(b.y, land) - b.y) * (1 - t));
+            // (beside a slope of the ride the higher of the two is drawn: the slope falls from the verge's edge to the
+            // fill and under it)
+            if ((a || b) && reach > edge && reach - edge <= run) return Math.max(land, a && b ? a.y + (b.y - a.y) * t : a ? a.y + (Math.min(a.y, land) - a.y) * t : b.y + (Math.min(b.y, land) - b.y) * (1 - t), band || this.bridgeOrDrop(loc, half) ? -Infinity : this.earthworkY(loc, half, reach, lift));
         }
-        if (!this.bridgeOrDrop(loc, half)) return Math.max(land, this.earthworkY(loc, half, reach, lift));
+        // (on the verge the drawn verge is the top: the land is held under it, and at a tube's portal it is cut away.
+        // Read as the higher of the two, the physics stood on the land's uncut height 4 m over the verge drawn at leg
+        // 5's s 32 377)
+        if (!this.bridgeOrDrop(loc, half)) return reach <= half + this.vergeAt(loc.index, loc.lateral, loc.t) ? this.earthworkY(loc, half, reach, lift) : Math.max(land, this.earthworkY(loc, half, reach, lift));
         if (band) return reach < band.from ? loc.roadY + lift : land;
         // Before a retaining wall the verge is the ribbon's, at the road's height, out to the parapet's inner face (the
         // parapet stands on the last PARAPET_W_M of the verge); on a viaduct out to its parapet
@@ -265,6 +311,13 @@ class WorldGround extends Ground {
                 if ((loc.roadY - this.landY(at.x, at.z, loc.roadY)) * share < 0.1) return null;
             }
         }
+        // (as the coping is drawn there at full detail, WorldEnvironment.copingAt: none where none is laid)
+        const drawn = this.copingAt ? this.copingAt(loc.index, sign) : undefined;
+        if (drawn === null) return null;
+        if (drawn) {
+            const u = Math.max(0, Math.min(1, loc.t || 0)), to = drawn[0] + (drawn[2] - drawn[0]) * u, from = drawn[1] + (drawn[3] - drawn[1]) * u;
+            return { from: Math.max(half, from), to };
+        }
         // (never on the carriageway itself: where a verge narrows by a junction the coping reaches over its edge)
         return { from: Math.max(half, face - RoadMesh.COPING_W_M), to: face };
     }
@@ -277,6 +330,10 @@ class WorldGround extends Ground {
     earthworkY(loc, half, reach, lift = 0) {
         const edge = half + this.vergeAt(loc.index, loc.lateral, loc.t);
         if (reach <= edge) return loc.roadY + lift;
+        // (none where edgeWorks laid no slope on the segment at full detail, WorldEnvironment.slopeAt: the land is the
+        // ground there. A slope the physics read where none is drawn stood 4 m over the land beside a wall's end at the
+        // Tremola's s 1 257)
+        if (this.slopeAt && this.slopeAt(loc.index, Math.sign(loc.lateral || 1)) === false) return -Infinity;
         const point = this.route.points[Math.max(0, Math.min(this.route.points.length - 1, loc.index))];
         const side = Math.sign(loc.lateral || 1);
         const at = WorldGround.pointAt(point, side * edge, this.scratchEdge || (this.scratchEdge = {}));
@@ -347,19 +404,68 @@ class WorldGround extends Ground {
     // from the 8 m zone layer and has none). Vehicle.brushWall reads both
     // `loc.t` is how far along its piece loc is: a parapet past a wall's end can start part of the way along one
     // (WorldEnvironment.parapetAt)
+    // Whether loc lies in a tube: its segment's two rows are a tunnel's or a gallery's, as the tube is drawn (TubeLining
+    // and the portal stand at the last roofed row). Read from the segment's first row alone, the segment from a
+    // tunnel's last row out onto a bridge (leg 4 s 11 064.5 to 11 068.4) had the tube's bench at the road's height
+    // 8 m out and its rock wall past it, over a drop of 19 m with nothing drawn there
+    roofedAt(loc) {
+        const points = this.route.points, roof = WorldRoute.FLAG.tunnel | WorldRoute.FLAG.gallery;
+        if (!(loc.index >= 0) || !points.length) return loc.flags ? !!(loc.flags.tunnel || loc.flags.gallery) : false;
+        const i = Math.min(points.length - 1, loc.index), j = Math.min(points.length - 1, i + 1);
+        return !!(points[i].bits & roof) && !!(points[j].bits & roof);
+    }
+
+    // Beside a tube of the ride, what a side road's own tube makes of (x, z) at the ride's height y: 'road' on its floor
+    // (its carriageway and walkways, out to SIDE_TUBE_FLOOR_M short of its walls, RoadMesh.TUBE_WALL_M past its edge),
+    // 'wall' in its walls' band past that, or null with no side road there within `most` of y (another road over or
+    // under the tube is not its mouth)
+    sideTubeAt(x, z, y, most = WorldGround.SIDE_TUBE_LEVEL_M) {
+        const level = y2 => y2 !== null && Math.abs(y2 - y) <= most;
+        if (level(this.sideRoadY(x, z, RoadMesh.TUBE_WALL_M - WorldGround.SIDE_TUBE_FLOOR_M))) return 'road';
+        if (level(this.sideRoadY(x, z, RoadMesh.TUBE_WALL_M + WorldGround.SIDE_TUBE_WALL_M))) return 'wall';
+        return null;
+    }
+
+    // How far short of a side tube's wall its floor is ridden, the band of its walls past that, and how far over or under
+    // the ride's height a side road is still the mouth's
+    static get SIDE_TUBE_FLOOR_M() { return 0.3; }
+    static get SIDE_TUBE_WALL_M() { return 1.5; }
+    static get SIDE_TUBE_LEVEL_M() { return WorldRoute.ROOF_M - 0.5; }
+
     zoneAt(loc, halfRoad) {
         const sign = loc.lateral < 0 ? -1 : 1;
         const reach = Math.abs(loc.lateral);
         const at = this.position(loc);
         if (reach <= halfRoad) return { kind: 'road', side: this.roadSide, sign, start: 0 };
+        // A town's sidewalk is ridden as a road (TownGround)
+        if (this.town && this.town.sidewalkY(loc, halfRoad, reach) !== null) return { kind: 'road', side: this.roadSide, sign, start: halfRoad, paved: true };
         const point = this.route.points[Math.max(0, Math.min(this.route.points.length - 1, loc.index))];
         const works = reach <= halfRoad + WorldGround.WORKS_REACH_M;
-        if (works && point.bits & (WorldRoute.FLAG.tunnel | WorldRoute.FLAG.gallery)) {
+        if (works && this.roofedAt(loc)) {
+            // A side road that leaves the tube in a tube of its own (leg 3's j39, the underpass to the forts' track) is
+            // that road out to its tube's walls, at the ride's level: the ride's rock was a wall over the whole of the
+            // drawn mouth and the side tube within WORKS_REACH_M, and a rider who turned in crashed into nothing drawn.
+            // Its own tube's walls stand where they are drawn: a wall at the place itself, never the ride's rock line
+            // 7 m back toward the ride
+            // (past the tube's own walls a side road can be neither over nor under it: it is that road at any height,
+            // as past a retaining wall's face. A side road that climbs away beside a falling gallery stood 6 m over
+            // the ride's row 10 m past j39's far portal)
+            const beside = reach > halfRoad + RoadMesh.TUBE_WALL_M + WorldGround.SIDE_TUBE_WALL_M;
+            const tube = this.sideTubeAt(at.x, at.z, point.y, beside ? Infinity : WorldGround.SIDE_TUBE_LEVEL_M);
+            if (tube === 'road') return { kind: 'road', side: this.roadSide, sign, start: halfRoad + WorldGround.BENCH_M };
+            if (tube === 'wall' && reach > halfRoad + WorldGround.BENCH_M) return { kind: 'wall', side: this.wallSide, sign, start: reach, line: true };
             // Rock beside a tunnel or gallery: a wall just past the kerb
             return { kind: reach <= halfRoad + WorldGround.BENCH_M ? 'shoulder' : 'wall', side: this.benchSide, sign, start: reach <= halfRoad + WorldGround.BENCH_M ? halfRoad : halfRoad + WorldGround.BENCH_M, line: true };
         }
         // A bridge has its parapet at the edge of the deck: past it there is no ground to ride or fall to (a viaduct's
         // stands on its face, at the verge's edge: RoadMesh.viaduct)
+        // (but under the deck, a road whose surface is drawn more than SIDE_PASS_M under it is that road: a rider on a
+        // side road that passes under the ride's bridge met the deck's parapet as a wall in the open air, gotthard-north
+        // and lookout-andermatt j12 and j13, 100 m down their side roads)
+        if (works && point.bits & WorldRoute.FLAG.bridge) {
+            const under = this.sideRoadY(at.x, at.z);
+            if (under !== null && under < point.y - WorldEnvironment.SIDE_PASS_M) return { kind: 'road', side: this.roadSide, sign, start: halfRoad };
+        }
         if (works && point.bits & WorldRoute.FLAG.bridge) return { kind: 'wall', side: this.wallSide, sign, start: halfRoad + (point.viaduct ? WorldGround.viaductParapet() : WorldGround.PARAPET_M), line: true, height: RoadMesh.PARAPET_H_M };
         // Where the road's edge stands on a retaining wall (the importer's drop node just past the verge, where RoadMesh
         // draws the wall and its parapet instead of the fill): the verge is drawn at the road's height up to the
@@ -387,6 +493,8 @@ class WorldGround extends Ground {
             return reach > parapet ? { kind: 'wall', side: this.wallSide, sign, start: parapet, parapet: true, line: true, height: RoadMesh.PARAPET_H_M } : { kind: 'shoulder', side: this.benchSide, sign, start: halfRoad };
         }
         const kind = this.kindAt(at.x, at.z);
+        // A town's paving is ridden as a road where the land would be (TownGround.paved)
+        if ((kind === 'runoff' || kind === 'shoulder') && this.town && this.town.paved(at.x, at.z)) return { kind: 'road', side: this.roadSide, sign, start: reach, paved: true };
         // Where the zone began: step back toward the road while the kind holds
         let start = reach;
         const probe = {};
@@ -399,9 +507,68 @@ class WorldGround extends Ground {
         return { kind, side: kind === 'runoff' ? this.openSide : kind === 'shoulder' ? this.benchSide : this.wallSide, sign, start };
     }
 
+    // The side road's surface under the ride at loc for a rider at height y, or null: a rider on a side road that
+    // passes more than SIDE_PASS_M under the ride (under its deck) is on that road, also where its carriageway crosses
+    // the ride's band in plan. Read as the ride's surface there, the rider on the side road under the bridge was put up
+    // on the deck 6 m over it and back down past it, lookout-andermatt j70 (world-side-roads)
+    underRideY(loc, y) {
+        if (!Number.isFinite(y) || !Number.isFinite(loc.roadY) || y >= loc.roadY - WorldEnvironment.SIDE_PASS_M) return null;
+        const at = this.position(loc);
+        const side = this.sideRoadY(at.x, at.z);
+        return side !== null && side < loc.roadY - WorldEnvironment.SIDE_PASS_M ? side : null;
+    }
+
+    // The surface class ({name, grip, rough}) of the side road under (x, z) at about height y where it is not plain
+    // asphalt (js/world/surfaces.js), or null: on a side road as drawn (sideRoadY) and off the ride's own carriageway
+    // and verge, so a rider on the timed line who runs by a track's mouth keeps the ride's grip
+    surfaceAt(x, z, y = null) {
+        // (a gravel track or footpath to a building: WorldAccess.surfaceAt; off the ride's carriageway and verge)
+        if (this.access) {
+            const way = this.access.surfaceAt(x, z, y);
+            if (way) {
+                // (the ride's carriageway and verge keep the ride's grip; a place past the ends of the ride's nearest
+                // segment, not abreast of it, is off the ride)
+                const loc = this.locate(x, z, null, this.surfaceLoc || (this.surfaceLoc = {}));
+                if (Math.abs(loc.along) > 1 || Math.abs(loc.lateral) > loc.width / 2 + this.vergeAt(loc.index, Math.sign(loc.lateral) || 1, loc.t)) return way;
+            }
+        }
+        // (a stopping place's loose or old pad, out from the carriageway's edge to its depth: WorldPlaces.PAD_GRIP)
+        const pad = this.padSurfaceAt(x, z, y);
+        if (pad) return pad;
+        const surfaces = this.data && this.data.surfaces;
+        if (!surfaces || !surfaces.segments.length || this.sideRoadY(x, z, WorldSurfaces.REACH_M) === null) return null;
+        const found = surfaces.at(x, z, y);
+        if (!found) return null;
+        const loc = this.locate(x, z, null, this.surfaceLoc || (this.surfaceLoc = {}));
+        const ride = Math.abs(loc.lateral) <= loc.width / 2 + this.vergeAt(loc.index, Math.sign(loc.lateral) || 1, loc.t);
+        return ride && (y === null || Math.abs(loc.roadY - y) <= WorldSurfaces.LEVEL_M) ? null : found;
+    }
+
+    // The grip class of a stopping place's pad under (x, z) at about height y (WorldPlaces.PAD_GRIP: dirt, gravel, old
+    // asphalt), or null: past the carriageway's edge and no further out than the pad's depth where it is drawn, as
+    // WorldPlaces.apply wrote it on the route's points (hardN, hardP: the hard standing of its look, not the whole
+    // carved strip). New asphalt grips as the road does
+    padSurfaceAt(x, z, y = null) {
+        if (typeof WorldPlaces === 'undefined') return null;
+        const points = this.route.points;
+        if (this.hasPads === undefined) this.hasPads = points.some(p => p.padSurface && WorldPlaces.PAD_GRIP[p.padSurface]);
+        if (!this.hasPads) return null;
+        const loc = this.locate(x, z, null, this.padLoc || (this.padLoc = {}));
+        if (Math.abs(loc.along) > 1 || (y !== null && Number.isFinite(loc.roadY) && Math.abs(loc.roadY - y) > WorldSurfaces.LEVEL_M)) return null;
+        const i = Math.max(0, Math.min(points.length - 2, loc.index)), a = points[i], b = points[i + 1];
+        const key = loc.lateral < 0 ? 'hardN' : 'hardP';
+        const u = Math.max(0, Math.min(1, loc.t || 0)), depth = (a[key] || 0) + ((b[key] || 0) - (a[key] || 0)) * u;
+        const out = Math.abs(loc.lateral) - loc.width / 2;
+        if (!(depth > 0) || out <= 0 || out > depth) return null;
+        const grip = WorldPlaces.PAD_GRIP[(a[key] ? a : b).padSurface];
+        return grip ? { ...grip } : null;
+    }
+
     // The bike's zone kind at (x, z): road, shoulder (the bench), runoff, wall or fall
     kindAt(x, z) {
         if (this.sideRoadY(x, z) !== null) return 'road';
+        // (a way to a building is ridden as a road: WorldAccess)
+        if (this.access && this.access.pathAt(x, z)) return 'road';
         const zones = WorldData.ZONE;
         switch (this.tileZone(x, z)) {
             case zones.road: return 'road';

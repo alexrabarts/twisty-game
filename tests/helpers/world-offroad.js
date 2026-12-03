@@ -103,7 +103,7 @@ function makeRider(game, env, s, lateral, yawOff, speed, assist, rider = null) {
         const q = v.projection;
         if (q.index < 0) return null;
         if (run.update({ s: q.s, lateral: q.lateral, width: q.width, speed: v.speed, dt: DT, forwardDot: Math.cos(v.yawAngle - q.heading), land: !!v.runoff }).cut) return 'cut';
-        guide.step({ projection: q, speed: v.speed, yaw: v.yawAngle, dt: DT });
+        guide.step({ projection: q, speed: v.speed, yaw: v.yawAngle, dt: DT, position: v.position });
         if (restart) return 'restart';
         return null;
     };

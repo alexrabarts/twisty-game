@@ -35,8 +35,8 @@ A world draws each species of tree (`Scenery.SPECIES`: spruce, larch, pine, fir,
 | Level | Triangles | What it has | Drawn for |
 |---|---|---|---|
 | near | 750 to 1 270 | the trunk to the leader, each branch a spray with a sawtooth edge, leaf clumps with sky between them | the `treeNear` nearest trees within 140 m (`TREE_NEAR_M`) |
-| mid | 164 to 212 | skirts of boughs, or one leaf clump to a lobe: the shapes the legs draw | the next 200 times the share within 420 m (`TREE_MID_CAP`, `TREE_MID_M`) |
-| far | 44 to 66 | three notched skirts, or three clumps on the trunk | the rest |
+| mid | 174 to 212 | skirts of boughs, one leaf clump to a lobe at its near clumps' reach, or each of a pine's pads melted into one | the next 200 times the share within 420 m (`TREE_MID_CAP`, `TREE_MID_M`) |
+| far | 54 to 64 | three notched skirts; a broadleaf's lobes, or a pine's pads, melted into one crown | the rest |
 
 - The shrubs (`Scenery.SHRUBS`: the alpine rose, from `assets/trees/shrubs.glb`) take the same three levels and the same rank: near 740 triangles, mid 112, far 20. Low and Lowest draw them at the mid level at the nearest, as the trees.
 - One instanced mesh for each part of each shape at each level holds the window's trees (`Scenery.forest`, `trees:<shape>:<level>`). Before, each tile had a mesh for each shape. The window thus has fewer meshes and draw calls.
@@ -67,7 +67,7 @@ Measured before and after on the same machine (Apple M-series GPU, the frame tim
 
 ## The window's scenery comes and goes without a pop
 
-The window's houses, boulders, tufts and trees are chosen again for every 8 m the bike moves, for every tile that comes or goes, and when the window's room changes (`Scenery.rankCaps`, `rankTrees`). Before this rule the furthest of them came in or went out at once, wherever they stood. `node tools/terrain-check.mjs world-pops --world <stage> --gpu [--from s] [--to s] [--out <dir>]` rides a stretch with every frame drawn and logs each change: what it was, its distance, whether it was in the view, and its cause. It fails on a pop in view from a change of the room.
+The window's houses, boulders, tufts and trees are chosen again for every 8 m the bike moves, for every tile that comes or goes, and when the window's room changes (`Scenery.rankCaps`, `rankTrees`). Before this rule the furthest of them came in or went out at once, wherever they stood. `node tools/terrain-check.mjs world-pops --world <stage> --gpu [--from s] [--to s] [--stand 45] [--villages] [--out <dir>]` rides a stretch with every frame drawn and logs each change: what it was, its distance, whether it was in the view, and its cause. It reads the modelled trees, the houses (the far ones too), the boulders, the tufts and the forest's crown clumps. With `--stand` it stops the bike every 1 000 m, waits until the tiles hold still, then steps the quality ladder down and up, `--stand` frames at each level; it reads the frame as well as the things. With `--villages` it rides every village of the stage at 15 and 30 m/s. It fails on a pop in view in the ride, on a thing that comes or goes in view on a stand, and on a house first drawn in view within 250 m of the camera.
 
 Measured on the first 4 km of the Tremola and of leg 3 (the far chase, 18 m/s, the player on the scooter):
 
@@ -83,18 +83,122 @@ The causes before: the rank's own churn as the bike moved (34 to 51% of the pops
 
 The rules (`js/world/scenery.js`, at `Scenery.FADE_S`):
 
-- **Held in view.** A thing drawn and in the camera's view (`Scenery.setView`, widened by `VIEW_WIDEN` of its distance for the camera's turn between two ranks) stays until it leaves the view or passes `HOLD_REACH` (1.3) times its kind's reach. A change of the room never cuts it. A step down the quality ladder (the trees' share) does, with a fade.
+- **Held in view.** A thing drawn and in the camera's view (`Scenery.setView`, widened by `VIEW_WIDEN` of its distance for the camera's turn between two ranks) stays until it leaves the view or passes `HOLD_REACH` (1.3) times its kind's reach. A change of the room never cuts it. A step down the quality ladder (the trees' share) does, with a fade, once the bike moves on.
+- **A stopped bike's view holds still** (`Scenery.holdsStill`). While the bike stays in its 8 m square and no tile comes or goes, a choice made again (a step of the ladder, a change of the room, a fade that ends) brings nothing into the view and takes nothing out of it, by a pop or a fade: a held thing stays at its level (a tree may still change its level, in a fade), and a thing in view that is not drawn is not taken. Out of view the choice changes at once. While the view holds still, the reach of the last choice holds nothing back either. The owner saw distant trees pop in with the bike stopped on the Tremola. The ladder steps by the frame time, and on a busy machine it stepped seven times in 80 s with the bike standing. A step of the trees' share took trees in view away or brought them back (two trees at 510 to 520 m on a stand at the owner's place). A dither over 0.5 s of a tree a few pixels high, in a frame where nothing else moves, reads as a pop. The probe rode at one level and never stood still, so it never saw this.
+- **A tile built again.** A side road that changes near a tile builds its scenery again, and the new build can lose a tree, a boulder or a house the old had. What it loses fades out in view, as the things of a tile let go of do (`Scenery.leave` with what the new build keeps); before, it went at once (a far tree at 674 m on leg 3, in every ride).
+- **Tufts are drawn within 400 m** (`TUFT_DRAW_M`). At a leg's end the ride has few near rows, and the tufts' cap went to tufts 2 km off, which a tile let go of took at once (197 pops in view on leg 1's last 400 m).
+- **Held houses keep to the room.** A held house stays whole only within `HOLD_OVER` of the houses' share, standing or riding; past it the furthest go to their far level, in a fade. Kept whole whatever the room on a stand, a room that fell after a put-down left the houses 13 000 triangles over their share on leg 7.
+- **Each thing its own fade.** A thing's fade is kept by its kind and place: a tuft's key is `u`, not `t` (the trees'), and a second of a kind at one place has its own. A tree and a tuft at one place shared one fade, and a tuft on leg 8 came in whole and went in a frame.
+- **A thing that changes its level and goes.** A tree or a house that changes its level is drawn whole, its two levels in complementary pixels. When it is cut during the change, it goes from the level that has more of its pixels (`Scenery.settleSwap`). Before, it went at once.
+- **The forest's crown clumps** (`TerrainMesh.clumps`, on the middle tiles from 700 m to 2 km) are part of the land's mesh. They came and went with their tile, at once: 7 077 pops in view on the Tremola's first 4 km, which the probe did not read before. The land's shader now draws a clump by a dither at the share its tile's distance from the bike gives (`TerrainMesh.clumpShare`): none where a tile changes its level (`WorldStreamer.TILE_LOD_M`), all of it `CLUMP_FADE_M` (120 m) further on. A tile that comes into the window fades its clumps in over 0.5 s, and a tile that the window lets go fades them out in its 3 s of grace (`TerrainMesh.stepClumps`, each frame from `Game`).
 - **Room from out of view.** The held things take their room first. The rest is chosen nearest first in the room that is left, so what the room is short of is taken from what is out of view, the furthest first. Held things may stand `HOLD_OVER` (6 000 triangles) over the room at the most; past that the furthest of them fade out.
 - **Fades.** A thing that comes or goes in view, and a tree that changes its level in view, fades over 0.5 s. Out of view it changes at once. A change of level that comes during a fade waits for the fade to end.
 - **Tiles.** A tile built again keeps its things and their fades. The things of a tile the window lets go of fade out.
-- **The room.** `Game.budgetWindow` counts the riders (the player's bike and rider, the crew, the cars) as a fixed share, `riderRoom`: every one of them as drawn, the most seen in the ride (51 022 triangles in both rides). They move in and out of the window every few seconds, they are not scenery, and a fixed share always holds them. The rest is the median of the last three measures (one a second), so a section's old mesh beside its new one for a moment moves nothing; `setWindowRoom` keeps its own hysteresis.
+- **The room.** `Game.budgetWindow` counts the riders (the player's bike and rider, the crew, the cars) as a fixed share, `riderRoom`: every one of them as drawn, the most seen in the ride (51 022 triangles in both rides; with the ghost rider, `js/world/ghost.js`, counted as drawn too, 54 066: the ghost is 3 038). They move in and out of the window every few seconds, they are not scenery, and a fixed share always holds them. The rest is the median of the last three measures (one a second), so a section's old mesh beside its new one for a moment moves nothing; `setWindowRoom` keeps its own hysteresis.
 - **The player's bike** draws 30 776 triangles with its rider on the scooter. It is constant in a ride and moved the room in neither ride. The trail single's detail (bike15, lod0 19 296 triangles, 4 964 more than before) takes those 4 964 from the scenery's room for the whole ride: about one house, or about 90 far trees.
 
 **The fade.** A screen-door dither in the materials the things are drawn with (`Scenery.fadeable`): a fragment whose interleaved gradient noise is under the cut is discarded. No blending, so no sorting and nothing drawn twice in a pixel. A level change draws the two levels in complementary pixels, so the tree is never thinner or doubled. A thing's share is carried in the fourth row of its instance matrix (an affine matrix has 0 there, and the shader sets it back to 0 before it uses the matrix); a tuft's and a house footing's in a vertex attribute, `fadeCut`. Each frame `Scenery.stepFades` writes the shares that move, with no allocation. The sun's shadow fades with the thing (`Scenery.fadeDepth`). The crew's bikes have no switch to fade: they draw their far file only. The player's bike changes from lod0 to lod1 30 m from the camera, which the chase views never reach.
 
-**The cost.** `world-frametime --world tremola --gpu --desk` on the Mac mini (2880 x 1800, the median of five places), before and after in turn, two runs each: 18.4 and 18.6 ms before, 18.6 and 18.4 ms after. `world-budget` holds the Tremola and leg 3 at 436 000 or under, and `world-steps` holds every step under 16 ms: the caps' choice reads and settles `STEP_THINGS` (400) things a step (read whole, it took 47 ms).
+**The cost.** `world-frametime --world tremola --gpu --desk` on the Mac mini (2880 x 1800, the median of five places), before and after in turn, two runs each: 18.4 and 18.6 ms before, 18.6 and 18.4 ms after. `world-budget` held the Tremola and leg 3 at 436 000 or under (now each level's window: "The window of each level"), and `world-steps` holds every step under 16 ms: the caps' choice reads and settles `STEP_THINGS` (400) things a step (read whole, it took 47 ms).
 
 **The levels agree.** `tests/unit/scenery-levels.test.js` holds each lower level to the level above: the trees and the shrub as the world draws them (height within 10%, spread within 20%, base and middle within 2% and 7%, mean colour within 20% and its tint within 0.03), the crew's far bikes against the detail file's lod1 they are made from, and lod1 against lod0 (within 6%, 1%, 15% and 0.06). Drawn in the world's light at the distance each changes (140 m and 420 m), the trees' levels stood within 6% of each other in height and their bases on the same row of pixels. Three far bikes (duke390, panigale_black, z650) are 17 to 21% darker than their lod1 and the z750's lod1 21% darker than its lod0, in `KNOWN`, which may only shrink: `tools/blender/far.py` gives each new corner the occlusion of the nearest old one.
+
+## The window of each level
+
+The window's triangles are a column of the ladder (`Quality.LEVELS` `window`; the owner, 2026-11-30: "the window becomes a measured field of each level"). Before, every device and level kept 436 000 (`Scenery.WINDOW_TRIANGLES`, 3% under the probes' 450 000, chosen 2026-11-15 with no measure behind it).
+
+| Levels | Window | Probe budget (`Quality.budgetOf`) | Instances (`Quality.LEVELS` `instances`) |
+|---|---|---|---|
+| 0 Lowest, 1 Low, 2 Medium, 3 High | 436 000 | 450 000 | 1 400 |
+| 4 Full, 5 Rich, 6 Ultra | 560 000 | 578 000 | 1 800 |
+
+- **The rule.** What the land, the roads, the far land and the riders draw does not change with the level, so the whole difference goes to the scenery: `Scenery.capsOf(window)` scales `TRIANGLE_CAP`, `HOUSE_TRIANGLES`, `TREE_ROOM` and `HOUSE_FLOOR` by `(TRIANGLE_CAP + window - 436 000) / TRIANGLE_CAP`, each keeping its share of the cap. `Game.applyQuality` gives the level's window to the scenery (`Scenery.setWindow`) and measures the room against it at once (`Game.budgetWindow`). A probe holds a level to `window / 0.97` to the next 1 000 (`Quality.WINDOW_SHARE`): `world-budget --levels <i,j|all>` walks the stage once at each level fixed and checks each row against its own level's budget; without it each row is checked at the level in force. The instances scale as the window does: each level's `instances` is 1 400 times its window over 436 000, to the next 100 over (`tests/unit/quality.test.js`), and the probe holds each row to its level's. The meshes (800) do not change.
+- **Measured with the probe that lets tiles, the held shot and the fades go** (2026-12-01, `world-budget --levels all --every 500`). The most of each, the walk at each level (triangles; instances):
+
+  | Levels | Tremola | Leg 3 (andermatt-goeschenen) |
+  |---|---|---|
+  | 0 to 3 (window 436 000) | 425 588 to 434 780; 1 174 to 1 175 | 426 274 to 435 938; 1 091 to 1 092 |
+  | 4 to 6 (window 560 000) | 530 531 to 532 324; 1 304 | 525 557 to 528 660; 1 154 to 1 156 |
+
+  Every row is under its level's window. The instances are held by the scenery's own caps, not by the window: `TREE_CAP` 900, `BUILDING_CAP` 300, `BOULDER_CAP` 110 and the marker stones, with the roadworks' props beside them. At a window of 600 000 the scenery draws all it has and the instances do not move (Tremola s 4 000: 1 301; leg 3 s 900: 1 134). So 1 800 is the share the window gives, and the caps keep the window about 500 under it.
+  Frame / GPU ms at those peaks (`world-quality --gpu --desk --levels 3,4,5,6`, two runs, the mini unless named): leg 3 s 900 (1 113 instances, 507 000 triangles at Ultra) Ultra 15.1 / 11.5 (laptop), 20.8 / 16.4; Rich 15.8 / 12.0 (laptop), 21.5 / 17.1; Full 12.1 / 8.6 (laptop), 17.2 / 13.1; High 8.1 / 5.3 (laptop), 11.1 / 7.8. Tremola s 4 000 (1 301 instances, 504 000 triangles) Ultra 19.6 / 15.0, 20.0 / 15.2; Rich 19.6 / 14.8, 20.6 / 15.1; Full 18.8 / 11.9, 16.2 / 12.0; High 10.6 / 7.1, 10.9 / 7.2. At a window of 600 000: leg 3 Ultra 21.1 / 16.5, 20.6 / 16.5, Full 16.3 / 12.9, 16.6 / 12.9; Tremola Ultra 18.9 / 14.9, 19.6 / 15.0, Full 15.5 / 11.8, 15.8 / 11.9. These are the same as the frames measured before at these windows (above): the instances add no draw call (one instanced mesh is one call) and their triangles are the window's. Full holds under the step down (20.8 ms) at each.
+  - Before, the leg 3 walk at Ultra ended past the finish, where the stop scene's held shot started and raised the land and the scenery's reach. `placeAt` never ended it, so every later level counted the shot: 640 000 to 690 000 triangles, 66 tiles drawn of 29 held, up to 1 475 instances. A put-down now ends the stop scene (`Game.endStopScene`, as Restart leg does), and a row taken while the shot is in force is a note, not the ride's window. `placeAt` also ends the scenery's fades (`Scenery.stepFades`), which step on the frames' dt: on a slow host what had left the window was still counted beside what came in.
+- **The held shot** keeps the base window's caps (`StopScene.RAISE` and each stop's `raise` cap hold it under 450 000).
+- **A step on a stand.** The view of a stopped bike holds still (`Scenery.holdsStill`): a step down to a smaller window takes nothing out of the view until the bike moves on. The held things may stand over the room by `HOLD_OVER` and by what the window stepped down by while the view held still (`Scenery.holdOver`); before, a room that fell by more than `HOLD_OVER` took held trees in view out. A step back up keeps that allowance until the bike moves: the room is measured against the larger window only at the next `Game.budgetWindow`, after the choice the step asks for, and an allowance given back with the step let 236 trees in view on leg 3 at s 998 fade out in that choice (`world-pops --stand`; `tests/unit/scenery-still.test.js`).
+- **The phone's levels** (Lowest to High: `Quality.START` starts a phone or a tablet there) keep 436 000. `tests/unit/quality.test.js` holds it.
+- **Full, Rich and Ultra share one window**: the levels over Full differ in their effects only (`tests/unit/effects.test.js`).
+
+Measured with `node tools/terrain-check.mjs world-quality --gpu [--desk | --phone] --at <s> [--window <n>] [--levels <i,j>]` (each level fixed in turn, its window's room measured and the scenery chosen again before it is timed; the median of 40 frames; the window's triangles as `world-budget` counts them) at the densest stations: leg 3 at s 900 (Andermatt: the village and the railway yard; the local rail data present) and the Tremola at s 2 000 (the houses at km 2). `--desk` is 1440 x 900 at a pixel ratio of 2; `--phone` 390 x 844 at 3 with the CPU 4 times slower. On the Mac mini (`heavy -c browser --hosts laptop,mini,mbp`: the runs on the laptop, under a load of 14 to 20, are left out), frame / GPU ms:
+
+| Level (buffer) | Leg 3, 436 000 (two runs) | Leg 3, 600 000 | Tremola, 436 000 (two runs) | Tremola, 600 000 |
+|---|---|---|---|---|
+| 6 Ultra (2880 x 1800) | 20.2 / 15.5, 24.4 / 18.7 | - | 17.5 / 10.2, 19.0 / 14.6 | - |
+| 5 Rich (2880 x 1800) | 23.1 / 18.4 | 20.1 / 15.9 | 15.8 / 11.1, 19.8 / 15.4 | 19.0 / 15.4 |
+| 4 Full (2880 x 1800) | 18.6 / 13.5 | 17.0 / 12.7 | 13.5 / 7.9, 16.6 / 12.6 | 15.2 / 11.7 |
+| 3 High (2160 x 1350) | 13.6 / 8.9 | 11.4 / 7.6 | 10.1 / 4.6, 10.8 / 7.2 | 10.0 / 6.9 |
+| 2 Medium (1800 x 1125) | 7.5 / 4.2 | 7.7 / 4.3 | 7.5 / 3.3, 6.9 / 3.9 | 6.6 / 3.8 |
+| 1 Low (1440 x 900) | 6.1 / 2.9 | 5.0 / 2.8 | 8.9 / 4.3, 4.9 / 2.4 | 4.5 / 2.4 |
+| 0 Lowest (1080 x 675) | 4.5 / 1.7 | 3.6 / 1.7 | 6.2 / 2.9, 3.9 / 1.4 | 3.3 / 1.4 |
+| Window drawn | 417 000 to 422 000 | 535 000 to 539 000 | 424 000 to 437 000 | 454 000 to 487 000 |
+
+The phone page, 436 000 at every level (leg 3; the Tremola), frame / GPU ms: Ultra 18.1 / 7.1, 16.4 / 5.9; Rich 15.7 / 6.7, 12.4 / 6.4; Full 14.5 / 5.5, 10.0 / 4.6; High 8.9 / 3.8, 9.1 / 3.5; Medium 11.3 / 2.5, 7.5 / 2.2; Low 9.4 / 1.9, 8.2 / 1.5; Lowest 6.7 / 1.4, 8.0 / 1.1.
+
+- With the windows now in force (560 000 at Full, Rich and Ultra; two runs, the laptop then the mini), frame / GPU ms: leg 3 Ultra 15.5 / 11.2, 20.4 / 15.8; Rich 15.4 / 11.2, 20.0 / 15.9; Full 12.2 / 8.4, 16.2 / 12.5; High (436 000) 8.4 / 5.0, 10.7 / 7.5, the window drawn 512 000 at Full. The Tremola Ultra 14.8 / 10.3, 18.8 / 14.5; Rich 15.7 / 11.3, 19.5 / 15.3; Full 11.6 / 7.8, 15.5 / 11.6; High 8.2 / 4.5, 10.1 / 6.8, drawn 489 000 at Full.
+- At 600 000 the scenery draws all it has (900 trees, the villages whole within 300 m): leg 3 drew 535 000 to 539 000, the Tremola 454 000 to 487 000. A window over about 560 000 is not used on these legs.
+- The window's cost is inside the runs' drift on the mini: 120 000 more triangles drawn moved Full by -1.6 to +1.7 ms between runs whose own frames at one window differed by up to 4 ms. Full holds under the step down (20.8 ms) at every run and window. Rich and Ultra are over it at 436 000 already on leg 3 (the effects and the pixels); Auto steps them down to Full there, whatever their window.
+- The phone's frame is the CPU's (the throttle): its draw calls, not its triangles. Every level is under the budget at 436 000.
+
+`world-pops --stand` steps the ladder through every window on each stand (see "The window's scenery comes and goes without a pop").
+
+## Houses in a village
+
+The owner saw houses appear near the bike in the villages. The cause was the houses' share of the window (`HOUSE_TRIANGLES`, 77 000), not the stream: a house model is about 4 000 triangles, so the share held about 19 whole houses, nearest first. In a village the next house came in when it was the 19th nearest, 26 to 100 m from the bike. With the streamer settled at every 10 m (so no build was late), houses were first drawn in view within 250 m on every leg with a village: 54 on leg 2 (Andermatt), 146 on leg 3, 187 on leg 6, and more where the room was short.
+
+Now every house within `BUILDING_REACH_M` (450 m) is drawn, `HOUSE_FAR_CAP` (400) at the most. The nearest within `HOUSE_NEAR_M` (300 m) are drawn whole while the share has room, and the rest at a far level (`Scenery.houseLevels`). The far level is made from each model in code ("A far level looks like its model", below). All the far houses are one mesh (`Scenery.farHousesMesh`), with each house as a run of its vertices and its share in `fadeCut`, so a village of a few hundred houses adds no instance to the window's 1 400. A plain hut or wall block far off is in that mesh too, its materials' colours baked into its vertices (`Scenery.bakedPart`): drawn instanced, the huts took two instances each past the parts' cap, and the Tremola stood at 1 406 instances in node. The houses spend no more of the window than the whole houses nearest first came to before, the far ones included (`spend` in `rankCapsSteps`): spent to the share's last triangle, the far houses took the room the trees had (21 far trees from 743 m at the Gotthard leg's km 3, 11 in the chase view). A house that changes its level in view fades from the one level to the other, with its footing whole. On a stand a house keeps its level.
+
+`world-pops --villages` rode the villages of every leg at 15 and 30 m/s: none of their houses (4 059 first drawings) was first drawn in view within 250 m, so the stream was not late at 30 m/s. Before, 123 were on the Gotthard leg, 102 on leg 2 and 299 on leg 3. The far boxes stand where their whole houses stand (the same matrix); a check reads each far house as a thing of its own from the mesh's `farHouses` (its placement and its far box), as world-clearance does.
+
+## A far level looks like its model
+
+The owner saw the village houses swap from their whole model to a far level in the middle distance: some houses read as bright boxes with red roofs, others as flat dark grey blocks, plainly not the houses seen close. Two causes:
+
+- The far houses' colours were decoded twice. The far level's colours are linear, as the whole houses' are, but they were float colours with no `linearColors` mark, so `Graphics.fixColorSpaces` decoded them again as sRGB. The far houses were drawn at 0.1 to 0.5 of their models' luminance. `Scenery.farHousesMesh`, `farHouse` and `bakedPart` now mark their colours linear.
+- The far level was a box of the walls and a gable roof from the eaves to the ridge in the mean colour of every face of the model, the hidden ones too: no overhang at the eaves or the verges, no chimney, no balcony, one colour for a plaster storey under timber ones.
+
+`Scenery.farHouse` now makes the far level from the model's own faces. The walls are the plinth's box (`Scenery.wallsOf`). The roof is a slab `FAR_HOUSE.slab` (0.3 m) deep: each slope is the plane through the ridge that fits the model's pitched faces best, and the slab reaches as far as the faces on that plane do (the eaves and the verges). Each piece of the model that stands `FAR_HOUSE.margin` (0.3 m) or more off the walls and the roof is gathered on a 0.5 m grid into blocks, and the largest `FAR_HOUSE.blocks` (3) are boxes: a chimney (run down into the roof), a balcony and its wooden front, a dormer. Each face takes the mean albedo of the model seen square on to it (`Scenery.bakeFace`: the nearest face of the model within 0.5 m in front and 1.2 m behind, a block's through to the wall behind it). A tall face is cut into at most two bands where the colour changes across it (`Scenery.bandFace`): a stone plinth, a plaster storey under logs. Each face is drawn at `FAR_HOUSE.tone` (0.8) of that albedo: the whole house's surface maps, its glass and the shadows of its own eaves and balconies draw it about a fifth darker in the sun than the mean of its colours (in the game's frame, `tools/far-look.js`: at 1 the far houses stood 22 to 27% lighter in the sun, at 0.85 4 to 9%, at 0.75 5 to 9% darker). `tests/helpers/far-pairs.js` takes the tone back out, so the rasteriser compares the albedo. A model with no pitched roof is its box (`Scenery.farBox`). Each window of the model is a pane just proud of its wall in the glass's own colour (`Scenery.panesOf`), and the walls take their colour without the glass. The far level is 38 to 156 triangles where it was 14 (a raise of 24 to 142 a house: the windows take 26 to 66 of it); the houses' share of the window stays as it was, so in the densest village a few fewer houses are whole.
+
+`tests/helpers/far-match.js` measures a pair of levels with no GPU: each drawn by a small rasteriser at the switch distance, from eight sides and two heights (4 and 20 degrees), on a screen 1 080 px high at 70 degrees, 4 x 4 samples a pixel. The outline is the soft IoU of the two masks (worst view). The tone is the mean linear luminance of each under one sun and a sky, with the sun on the camera's side and behind the model, the colours as the GPU reads them. `tests/helpers/far-pairs.js` builds every pair the game swaps: each house and shed model at 100 and 300 m, a hut, each tree and shrub level against the next at `TREE_NEAR_M` and `TREE_MID_M`, the coach at its `farM`, each detailed bike's `lod0` against its `lod1` at `BikeModels.FAR`. `tests/unit/far-match.test.js` holds the targets (IoU 0.9 or more; luminance within 5%, a single view within 15%) and a `KNOWN` table of the pairs that miss them today, which may only shrink. `node tools/far-match.mjs [--groups house,tree] [--views]` prints every number; `node tools/terrain-check.mjs world-look --world <stage> --gpu --script tools/far-look.js --out <dir>` stands a village group and a tree line beside the ride and saves each at both levels from the switch distances, in the sun and in the shade, with the IoU and the luminance from the game's own frame.
+
+Measured (worst view IoU; far luminance over near, mean over the views):
+
+| Pair | Before | After |
+|---|---|---|
+| Houses and sheds (7 models, 100 and 300 m) | IoU 0.71 to 0.82; -80 to -90% | IoU 0.95 to 0.98; -7 to +4% |
+| The village group in the game's frame (`far-look`, 100 and 300 m) | IoU 0.85 to 0.88; -82% in the sun | IoU 0.975 to 0.985; -2 to +2% in the sun and the shade |
+| A hut | IoU 1; -67% | IoU 1; 0% |
+| Pine, near to mid (140 m) | IoU 0.48 | IoU 0.78 (the mid level is the near tree's pads, each melted into one) |
+| Beech and ash, mid to far (420 m) | IoU 0.70 to 0.72 | IoU 0.83 to 0.84 (the far crown is every lobe melted into one, at the reach of the near clumps) |
+| Beech and ash, near to mid (140 m) | IoU 0.74 to 0.79 | IoU 0.72 to 0.76 |
+
+What is left (the `KNOWN` table): a conifer's near level has sky between its fronds that its mid level has not (IoU 0.50 to 0.62 at 140 m), the shrub and the conifers' far levels are coarser than their mid ones (0.62 to 0.75 at 420 m), the coach's far file has no mirrors, no roof unit and a shallower windscreen (IoU 0.95, one view +90%), and a bike's `lod1` is 6 to 12% darker than its `lod0` (IoU 0.91 to 0.98).
+
+## A house's shaded side
+
+The owner saw the houses cast shadows, but their walls away from the sun were not drawn darker than the walls in it. The cause was the sky, counted twice. The land, the rock, the walls by the road and the trees are Lambert materials: the sky lights them through the hemisphere and the ambient light alone. The houses, their far level, their footings, the forts and the landmarks are standard materials, and a standard material also takes the sky's environment map (`Graphics.updateEnvironment`) at its full strength. With each light put out in turn, the map gave 65 to 85% of a wall's light in the sun and 85 to 95% of a wall's light away from it, the sun only 30 to 50% of the wall in it. The normals were not the cause: every face of every building model has its own normal (`tests/unit/house-normals.test.js`), and the far level is drawn flat.
+
+`LandShade.building` lights a building's materials: the environment map at `LandShade.BUILDING.sky` (0.45), and the colour times `lift` (1.45) in the shader, so the wall in the sun keeps its tone and a far level reads the model's own colours. Glass keeps the full map for its reflections. `LandShade.adopt(parts, { building: true })` gives it to the houses, sheds, forts and landmarks; `Scenery.farHouseMaterial` and `Scenery.footingMaterial` take it too. The huts drawn in code are Lambert and never took the map.
+
+`node tools/terrain-check.mjs world-look --world <stage> --gpu --script tools/house-light-look.js [--query houseLightAblate] --out <dir>` measures it. At the start and each town of the stage it looks square on at the wall of each near and far house that faces the sun most, once in the sun and once with the sun turned half round, so the same pixels face away from it. It fails on a house whose wall away from the sun is drawn over 75% of itself in the sun (encoded luma), and on a median over 60%. A wall the high day sun reaches at a third of its strength reads up to 74%. The owner's photos give about 51% (24% linear) for stone in the sun and in the shade of the same building.
+
+Measured with `tools/house-light-look.js`, ten houses on each stage (six near, four far), the wall away from the sun over itself in the sun, median encoded luma (linear in brackets):
+
+| Stage (time) | Before | After | Near after | Far after |
+|---|---|---|---|---|
+| Tremola, the start and Airolo (day) | 66% (45%) | 57% (33%) | 52 to 72% | 53 to 58% |
+| Airolo up to the lookout, the start and Airolo (dawn) | 59% (35%) | 49% (25%) | 39 to 56% | 46 to 50% |
+| Andermatt to Göschenen, the start and Andermatt (dawn) | 53% (29%) | 40% (17%) | 36 to 74% | 35 to 40% |
+
+The median luma of the wall in the sun is within 0.05 of before (0.34 to 0.35 on the Tremola, 0.38 to 0.42 at Airolo, 0.33 to 0.35 at Andermatt). A first round at `sky` 0.3 and `lift` 1.6 gave 55%, 46% and 35%, but the critics read dark timber and stone in shade under the dawn sun as black (a quarter of their sunlit tone); this round keeps them brown. Roofs that face away from a dawn sun are near black before and after: the dawn light's own fill, not the buildings'.
 
 ## The effects on the ladder
 
@@ -155,7 +259,33 @@ The ladder holds its level through the scene (`Game.holdQuality`). `Game.dropSho
 | 3 High | land 2 000 / 5 000 m, all trees, 48 near, mid trees to 800 m, cap x 1.2 | none |
 | 4 Full, 5 Rich, 6 Ultra | land 2 500 / 6 000 m, all trees, 48 near, near trees to 220 m, mid to 1 000 m, cap x 1.4 | pixel ratio 2, shadow map 4 096, 4 samples, every effect the player chose |
 
-Each stop with a held shot has a `raise` cap in its data (tools/world/route.json, then the folder's manifest), so the held shot at Ultra stays under LEG_BUDGET (450 000) with a margin. The cap takes the lower of the level's raise and its own. Measured with `world-shot` at Ultra (2026-11-26):
+The held view's own land and ride (`viewM`, `WorldStreamer.setView`) and the window's room for them (`windowScale`, `Game.raiseShot`), from the scene's start:
+
+| Level | `viewM` | `windowScale` |
+|---|---|---|
+| 0 Lowest | 1 200 m | none |
+| 1 Low | 1 500 m | none |
+| 2 Medium | 2 000 m | 1.1 |
+| 3 High | 2 500 m | 1.2 |
+| 4 Full, 5 Rich, 6 Ultra | 4 000 m | 1.5 |
+
+The streamer holds the land tiles and the ride's sections in the view's angle (10 degrees wider each side) out to `viewM`, at the land's level of detail by distance, so the far land in the picture is the tiles' and not the far grid's 100 m cells. A stop's `raise` may cap `viewM` (`Game.shotViewM`). `StopScene.viewHouses` adds the houses in the view out to `viewM`.
+
+**The held-shot budget is 530 000 triangles at Ultra** (was LEG_BUDGET, 450 000), for the owner's ask for more of the roads at a higher detail (2026-12-02). Measured with `world-shot` at Ultra on the Mac mini (2026-12-02): Airolo lookout 433 407 before, 520 814 after; Susten pass 442 061, 487 298; Grimsel pass 336 789, 410 386; Furka 423 961, 454 842. The land's tiles take the most of it (lookout: 198 098 to 271 364). A `viewM` cap cannot hold the lookout to 450 000 and keep the road: at 2 500 m it drew 507 607, at 1 800 m 480 126; the Susten at 2 200 m 456 609. The reason the budget can rise: the held frame stays under the ride's own frame at the same level on the same machine (18.4 ms, "The cost" above). Held frame at the lookout (`world-shot --levels`, Mac mini, the median of 40 frames), before / after:
+
+| Level | Desk frame ms | Desk triangles drawn | Desk heap MB | Phone frame ms | Phone heap MB |
+|---|---|---|---|---|---|
+| 6 Ultra | 15.3 / 16.8 | 571 728 / 679 191 | 195 / 348 | 13.1 / 17.8 | 192 / 303 |
+| 5 Rich | 15.1 / 17.0 | 571 730 / 679 193 | 218 / 357 | 9.4 / 12.9 | 197 / 303 |
+| 4 Full | 15.0 / 17.3 | 398 410 / 505 871 | 235 / 368 | 11.6 / 13.1 | 189 / 329 |
+| 3 High | 8.7 / 10.2 | 314 930 / 422 395 | 226 / 378 | 6.7 / 10.0 | 209 / 328 |
+| 2 Medium | 5.2 / 6.3 | 331 136 / 425 520 | 247 / 394 | 6.2 / 8.8 | 225 / 352 |
+| 1 Low | 3.7 / 4.9 | 304 534 / 383 853 | 268 / 431 | 4.4 / 6.6 | 218 / 355 |
+| 0 Lowest | 2.6 / 3.6 | 302 350 / 353 545 | 257 / 440 | 3.7 / 5.4 | 239 / 371 |
+
+The probe steps down the levels in one page, so the heap adds up level by level; the held view's tiles add about 110 to 150 MB of heap and 20 more tiles. The worst frame at Medium to Lowest after (26 to 105 ms) is the probe's own step: each level sets another `viewM`, and the tiles are built again in the frames it measures. In the game the level holds through the scene.
+
+Each stop with a held shot has a `raise` cap in its data (tools/world/route.json, then the folder's manifest), so the held shot at Ultra stayed under LEG_BUDGET (450 000) with a margin before `viewM` (the budget is now 530 000, above). The cap takes the lower of the level's raise and its own. Measured with `world-shot` at Ultra (2026-11-26):
 
 | Stop | Cap: land, scenery share | Held shot |
 |---|---|---|
@@ -187,6 +317,42 @@ Frame time of the held shot at the Gotthard lookout, without and with the raise 
 - The fly itself (the same run, every frame drawn): median frame 9.9 ms, the worst 28.1 ms. Before the raise was cut in two parts, frames of 160 and 205 ms came in the fly.
 - The phone page (`--phone`: 390 x 844 at 3, touch, the CPU 4 times slower; a computer's GPU), with the raise as it is now at Lowest to Medium: Lowest 4.1 / 4.5 ms, Low 5.5 / 5.7 ms, Medium 6.8 / 6.5 ms, without and with.
 - The pictures of each level are written next to the run (`~/Library/Caches/twisty-world/lookout-shots`, outside the repo).
+
+## The lakes
+
+A world's lakes are drawn as water (`js/world/water.js`). The elevation model reads a lake's surface, not its bed, so the land under a lake is flat at the lake's level, and `TerrainMesh` paints it in the water colour. `Water` draws a water surface over that paint. The effect row `water` (`js/effects.js`) chooses the level. Off draws the land's paint alone, as before. The physics never reads the water.
+
+- **The surface.** One mesh for each tile with water nodes (`WorldData.ZONE.water`), built once while the tile's land is drawn, one tile a frame (the largest lake's tile takes up to 12 ms). A water node stands at the highest water node within `LEVEL_REACH` (6 nodes, 48 m) that is within `LEVEL_STEP_M` (1 m) of it, plus `LIFT_M` (3 cm). Thus a lake is level and never under the land at its nodes, and a stream keeps its fall. The reach is inside the padded grid that each tile reads from its neighbours (`PAD`, 8 nodes), so two tiles find the same level at the edge they share. A ring of one land node round the water stands at the water's level with no cover: the water fades out over the land's own paint, so the shore has no hard line. Deep water (64 m or more from the shore) is drawn in blocks of 4 x 4 cells. The largest tile has 3 410 triangles; all the Haslital's water is 28 518 and the Gotthard's 5 440. The window's room (`Scenery.WINDOW_TRIANGLES`) counts them as it counts every mesh.
+- **No fight with the land.** The water is transparent, writes no depth and has a polygon offset (-1, -4) over the land it lies on. Where the land rises out of the water, the land is in front.
+- **The waves.** One tiling slope texture made in code (`Water.waveField`: 56 waves with whole wave numbers over the tile, so it repeats with no seam), read at three periods, directions and speeds (`OCTAVES`: 41 m, 12.3 m and 3.4 m; 0.5, 0.32 and 0.17 m/s), with a long swell of two sines (`SWELL`) and slow patches of calm and ruffled water (`STREAKS`, the texture's height at 310 m). Each octave fades out with distance, the finest first, so the far water is smoother and has no glitter. The slopes are small (0.022 to 0.03): a calm mountain lake.
+- **The light.** Fresnel (Schlick, 0.02 at the normal): looking down the water is dark and the body colour shows; at a grazing view it is a mirror. The sky's reflection is `scene.environment` (the sky baked without its sun), softer with distance. The sun's glint is drawn by the water itself, sharp (two lobes) and broken by the waves. Three's direct specular is left out: the bike's rim and fill lights would make glints of their own. Rain, snow and mist dull the glint.
+- **The mirror** (High only). A mirrored camera draws the scene into a target of 0.35 of the drawing buffer's side (at most 1 024 px across), with the near plane cut to the water (three's Reflector). It is drawn once a frame, at the first water mesh in the game camera's view (`Water.beforeRender`), and only for a lake that is level (two in five of its nodes in one half-metre band, `Water.levelOf`), within 1 600 m, in view, over 150 nodes on the tiles it crosses, and that covers 1% of the screen as the eye sees it past the land (`Water.seen`: 16 sights a tile, rays read against the land's height). A lake that crosses tiles is one lake. The mirror leaves out the water, the ground cover and the boulders. Water off the mirrored level (a stream, a pond above the lake) takes the sky's reflection.
+- **The colour.** The body is deep teal to dark at depth (`LOOK.deep`) and lighter in the shallows (`LOOK.shallow`), by the distance to the shore (half deep at 22 m). The cover goes from 0 at the ring to 1 at 20 m from the shore, so the shallows show the land's paint through them. The depth is the distance to the shore: the data has no lake bed.
+- **The haze.** `LandShade.haze`, as every world material. The water fades to the land's paint from 1 800 to 2 600 m, so the window's far edge shows no new tone.
+
+The levels of the row:
+
+| Level | Octaves | Swell, streaks | Mirror | Cost (ms) | Ladder (Auto) |
+|---|---|---|---|---|---|
+| Low | 2 | no | no | 0.2 | every level |
+| Medium | 3 | yes | no | 0.3 | Full and Rich |
+| High | 3 | yes | yes | 1.0 | Ultra |
+
+Measured with `world-quality --gpu --desk --measure --rounds 5 --parts fx-water` (a 2880 x 1800 frame on the Mac mini, the water turned off against the frame with it on, the draw's time):
+
+| Place (`--at`) | Water level in force | Draw calls on, off | Render ms saved with it off (5 rounds) |
+|---|---|---|---|
+| Gotthard north s 11 320, the mirror drawn (before the screen-share rule) | High | 461, 337 | 1.3; 0.7 in a second run |
+| Gotthard north s 11 320, lake mirrored by an earlier rule | High | 540, 424 | 1.3 to 1.8 |
+| Gotthard north s 11 320, no lake fills 1% of the view | High | 459, 451 | 0.3 |
+| Gotthard north s 11 320 | Medium (`--effects preset:high,water=medium`) | 345, 338 | 0.3 |
+| Gotthard north s 11 320 | Low | 460, 452 | 0.2 |
+| Tremola s 1 319, a pond at Airolo 1 km off and 30 px across (before the screen-share rule: mirrored) | High | 1 194, 734 | 1.5 |
+| Tremola s 1 319, after it | High | 917, 916 | 0 (within the drift) |
+
+So the budget: the water adds at most 0.3 ms at every level under Ultra, and at Ultra up to about 1.5 ms (and 120 to 460 draw calls, the scene drawn again) while a lake fills 1% of the view or more; nothing where no lake is drawn. The mini was shared with other jobs: the frame times of separate runs drifted by several ms, so only the paired numbers above are read. A mirror over a forest shore (the Tremola's pond) drew 460 more calls: that is why the mirror needs a lake that fills the view.
+
+`node tools/terrain-check.mjs world-look --world gotthard-north --gpu --desk --script tools/water-look.js --out <dir>` finds each lake the ride passes within 450 m of and takes the far and near chase views, two close views from 6 m over the water, each with the water and without it, and a short sequence of the waves. `tests/unit/world-water.test.js` holds the surface's rules.
 
 ## What a world frame costs
 
@@ -273,6 +439,29 @@ Two faces of different materials that lie in one plane, one over the other, figh
 `polygonOffset` is the last choice: a model file cannot carry it, and it moves the shadow too.
 
 `tools/model-stats.mjs` holds the check (`coplanar`): it finds faces of two looks (colour, texture, emission) with parallel normals (3°), less than `MAX_GAP` (5 cm) apart and over each other by more than 1 mm², and keeps a place only when a point of the overlap can see out of the model (faces back to back count only when both are double sided; a model that stands on the ground is not seen from under it). `node tools/model-stats.mjs --model <file.glb> [--draw <m>]` prints it for each level. `tests/unit/model-coplanar.test.js` runs it over every `assets/**/*.glb` at each level and over the roadworks' procedural props, each at the distance the game draws it (`DRAW`). Its `KNOWN` table holds the places that fight today, and the table may only shrink. On 2026-11-27 it found 115 places in 39 levels: the detailed bikes (1 to 7 a level, mostly a dark metal over a steel at 0 mm), the five procedural bikes, the hatchback's vent, the tunnel portal (19 places in `portal_arch`, one of them 32 m² of dressed stone over masonry at 0 mm) and the hill ride's bicycle and cart. The roadworks' props are at 0.
+
+## No straight seam in the land's colour
+
+The land of a tile has a colour at each 8 m node (`TerrainMesh.colours`). A change of colour that runs along a straight line reads as a seam, not as nature. On leg 1 at km 4.3 the owner saw one from the far chase: a straight line 500 m long up the hillside, dark green forest on one side and dry grass on the other (2026-11-28). It was the edge between two tiles. Each tile coloured the nodes on their shared edge from its own cover cells, so the colour changed there with no width at all. Inside a tile, each node took the class of its own 16 m cover cell, so a change of cover was a step along the cells' north-south and east-west edges.
+
+The rules now:
+
+- **The cover is a blend.** A cover cell stands for the node on its north-west corner (`tools/world/landcover.mjs`). A node takes a smooth blend of the cells round it, a cubic B-spline over the 16 m cells (`TerrainMesh.coverWeights`), so a change of cover spreads over about 32 m. The blend is read at a place that noise moves by up to 8 m (`COVER_WARP_M`, `COVER_WARP_SCALE_M`), so its edge does not run along a straight line. Each cover is weathered alone (rock on a steep slope, snow), then the colours mix by their weights.
+- **A tile reads the tiles beside it.** The cells, zones and heights past a tile's edge come from the tile beside it (`TerrainMesh.around`, through `tile.world`, the data the tile came from). Two tiles thus colour the nodes they share alike. A tile coloured while a tile beside it was not held is coloured again when its mesh is next built (the cache keeps the tiles and covers it read).
+- **The slope that makes rock is read over 5 nodes** (1 4 6 4 1 each way). Read node by node, a crease in the land (a bank laid back from a road under a steeper slope) turned grass to rock inside one 8 m cell, along the crease.
+- **Rock and scree meet over a band** of their noise (`LandShade.weather` with `soft`). The far land keeps the split at 0.5 that its haze was matched with.
+- **A bench weathers into the land it meets.** A bench node one node from the land takes half of the land's own colour, two nodes from it a quarter (`BENCH_WEATHER`). The road's own nodes, walls, drops and water keep their crisp edges. Water is not blended: a node shows water where its own cell is water, as before.
+- The odd nodes (between the 16 m nodes) take the mean of their corners, unless a corner took a blend of covers. Then they are coloured themselves, so the blend's wander shows at 8 m.
+
+The shading normals are not changed. The geometry and the physics are not changed.
+
+`tests/unit/world-land-seams.test.js` holds it. It colours every tile drawn at full detail on every stage (within `WorldStreamer.TILE_LOD_M[0]` of the ride), with the tiles round it held. A step is two nodes side by side, or one node as the two tiles that share it colour it, whose sRGB colours differ by more than 32 (of 255), where that cell holds 0.45 or more of the change across it and the cell each side. A line is a run of steps across one grid line, 32 m long or more. Its `KNOWN` table holds the counts that fail today and may only shrink. Before the change: gotthard-north 1598, tremola 922, airolo-lookout 990, lookout-andermatt 1611, andermatt-goeschenen 560, goeschenen-susten 5638, susten-gadmen 2335, gadmen-innertkirchen 3187, innertkirchen-guttannen 3453, guttannen-grimsel 872, with lines on tile edges in every stage (the owner's: airolo-lookout (0, 10968), 56 m, a step of 123). After: 58, 81, 111, 56, 50, 495, 218, 445, 510, 59, none on a tile edge. What is left is the rock of a steep bank over the grass under it, and narrow features of the cover (a strip of grass 16 m wide between two woods), where a blend wide enough to soften the step would wash the feature out.
+
+The cost: a tile's colours take about 2 ms (6.5 ms at most) against 0.5 ms before, once for each tile and the tiles beside it (Tremola, the mini). The frame time on the Tremola does not change (`world-frametime`: median 12.1 ms before, 11.3 ms after; the shader is the same).
+
+## The dams
+
+A dam (`js/world/dams.js`; `.agent/system/world.md`, "Dams") is one `THREE.LOD` in the structures' material: one draw call at either level. On the Grimsel stage, the seven dams are 20 770 triangles near and 2 684 far, all built at load. At desk size (2 880 by 1 800, level 6, the mini) the frame time at each dam's nearest place on the ride is the same with the dams drawn, hidden or casting no shadow, to within the run's noise (the medians differ by -1.0 to +0.4 ms on 13 to 18 ms frames). `world-budget` passes on `guttannen-grimsel`.
 
 ## What was not checked
 

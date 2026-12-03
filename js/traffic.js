@@ -29,6 +29,57 @@ const CREW_PACES = [
     { trait: 5, skill: 'expert', speed: 48, spread: 8, corner: 4 }
 ];
 
+// The kinds of a world's traffic (Traffic.KINDS), as a Swiss pass road has them in summer: mostly cars, some vans and
+// camper vans, a few sports cars, a coach now and then. A world car takes its kind from its spawn's seed
+// (Traffic.kindOf), so a ride's traffic is the same every time. Per kind:
+//   share      the share of spawns of the kind (the shares sum to 1)
+//   length, width, height, wheelbase, track   metres: the collision box (Traffic.boxOf), the room it takes in a queue
+//              and at a roadworks light (its half is length / 2 + 0.2, as Roadworks.CAR_HALF_M is the car's), and the
+//              wheels of the procedural car
+//   speed      [base, spread]: the base speed and up to the spread on top, in the units of the legs' cars, times the
+//              place's trafficSpeedScale
+//   drive      how it takes a bend, brakes and speeds up (the fields of LANE_DRIVE.car: lateral, plan, accel, brake,
+//              turnIn)
+//   model      the model of CarModels it is drawn with until its own file is there: the nearest one, scaled to its size
+//   wide       it takes the whole road through a tight bend (Traffic.wideLine): its line keeps its box on the road
+//              where the bend's radius allows that, crossing the middle of the road, and traffic the other way waits
+//              before such a bend until it is through (Traffic.wideZones; `radiusM`: only bends of the road's middle
+//              under this radius; `marginM`: its box this near the middle counts as across it; `blendM`: it eases
+//              across and back over this; `waitM`: the gap the waiting traffic keeps to the bend's stretch)
+//   colours    the colours it is painted in
+// The hatchback keeps the old car's numbers: 4.2 by 1.9, LANE_DRIVE.car, 15 plus up to 10.
+const CAR_COLOURS = [0xf5f5f5, 0xc0c0c0, 0x1a1a1a, 0x404040, 0x606060, 0x8b0000, 0x1a3a6b, 0x1b4d1b, 0x2a2a2a, 0x8b4513, 0xd4af6a, 0x4a4a4a];
+const VEHICLE_KINDS = {
+    hatchback: { share: 0.6, length: 4.2, width: 1.9, height: 1.5, wheelbase: 2.7, track: 1.52, speed: [15, 10], drive: { lateral: 2.5, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: CAR_COLOURS },
+    van: { share: 0.15, length: 4.4, width: 1.95, height: 1.9, wheelbase: 2.7, track: 1.52, speed: [14, 8], drive: { lateral: 2.2, plan: 2.3, accel: 1.6, brake: 4.5, turnIn: 2.6 }, model: 'van', colours: [0xf5f5f5, 0x606060, 0x1a3a6b, 0x1b4d1b] },
+    sports: { share: 0.08, length: 4.37, width: 1.91, height: 1.25, wheelbase: 2.7, track: 1.52, speed: [20, 8], drive: { lateral: 3.6, plan: 3.2, accel: 3.5, brake: 7, turnIn: 4 }, model: 'hatchback', colours: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee] },
+    camper: { share: 0.12, length: 7.0, width: 2.3, height: 2.9, wheelbase: 4.035, track: 1.81, speed: [12, 6], drive: { lateral: 1.8, plan: 2, accel: 1, brake: 4, turnIn: 2 }, model: 'van', colours: [0xecece8, 0xe8e4da], wide: { radiusM: 22, marginM: 0.3, blendM: 20, waitM: 4 } },
+    coach: { share: 0.05, length: 12.4, width: 2.55, height: 3.91, wheelbase: 7.05, track: 2.14, speed: [12, 5], drive: { lateral: 1.5, plan: 1.8, accel: 0.7, brake: 3.5, turnIn: 1.5 }, model: 'van', colours: [0xededeb, 0xededeb, 0xf2c200, 0x1a3a6b, 0xc0c0c0], wide: { radiusM: 30, marginM: 0.3, blendM: 30, waitM: 6 } }
+};
+
+// A world ride's cars (Traffic.WORLD_CARS): `cars` on each stage at once, all coming toward the player (one before
+// 2026-12-02; tests/unit/world-traffic-volume.test.js measures the cars met per km and alive, and holds the double).
+// The cars start spread over the stage from `spreadFrom` of its length to its end. One that leaves the stage behind the
+// player comes back at the stage's far end as a new spawn (its next seed: a new kind and colour), once the player is
+// `clearM` or more from there, so no car comes into sight near the player. A car more than `drawM` from the player (in
+// a straight line) is not drawn: a few pixels at most, it cost the window's mesh cap a car's meshes (world-budget)
+const WORLD_CARS = { cars: 2, spreadFrom: 0.35, clearM: 400, drawM: 1200, seed: 0x7a11c };
+// A wide kind has a bend's stretch from this far before it (Traffic.wideHolds); two stretches nearer than WIDE_JOIN_M
+// are one
+const WIDE_CLAIM_M = 40;
+const WIDE_JOIN_M = 20;
+// A kind that is not wide keeps its line at least this far out past the quarter line of the road (the middle of its own
+// half): in a tight hairpin the spline cuts inside the drawn lane by up to about 0.5 m, and
+// tests/unit/world-traffic.test.js holds every vehicle to 0.5 m inside the quarter line
+const OWN_HALF_M = 0.15;
+
+// A spawn's seed: the stage, the car's slot and its spawn count (FNV-1a over the three)
+function spawnSeed(stage, slot, spawn) {
+    let h = 0x811c9dc5 ^ WORLD_CARS.seed;
+    for (const c of `${stage}|${slot}|${spawn}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+    return h >>> 0;
+}
+
 // Contact between the bikes and the cars of a world ride (Traffic.contact, Traffic.holdForRoadworks,
 // Traffic.clearRiders; .agent/system/world.md, "Contact"). Every size and threshold is here, so a new rider, bike or
 // world is held with no code.
@@ -169,8 +220,11 @@ const GROUP = {
     // behind it: then `ahead` holds), wait for it (for a rider, at most backMaxS): in the next stopping place on their own side of the road (env.places) past
     // the room they need to stop and leadM, within reachM; a rider takes the place a rider ahead of it waits in when that
     // is within reach. Where there is none, it does not wait: it rides on and looks again. A rider moves off its lane
-    // into the place over the last pullM, and has arrived within arriveM of its slot. In the place a rider follows another with slotGapM more than
-    // the two halves between them (the slots are WorldPlaces.SLOT_M apart), not a queue's gap
+    // into the place over the last pullM, and has arrived standing within arriveM of its slot (a real bike stands a few
+    // tenths short of where it is told, and short of one standing in the slot ahead of it: at 0.6 m three never arrived). In the place a rider follows another with slotGapM more than
+    // the two halves between them (the slots are WorldPlaces.SLOT_M apart), not a queue's gap. It moves across inside the
+    // place, at most pullM before its spot and pullLeastM at the least, and slows first to the speed that move takes
+    // (entryMs at most, entryLeastMs at the least: CrewGroup.entry)
     // A rider pulls over to wait (for the player, or for the last rider of the line) only when it is far ahead of the
     // one it waits for: farS or more ahead of it (the gap over that one's speed, paceMs at the least) and out of its
     // sight (the land, as far.bin draws it, clearM or more over the line between their eyes, eyeM up, looked at every
@@ -182,7 +236,7 @@ const GROUP = {
     // and out of it (place), and its drift across its lane (drift: GROUP.road). An eased move takes at least the time
     // that keeps its lateral speed under rateMs and its lateral acceleration under accelMs2, so at speed it is longer
     move: { pass: { rateMs: 1.6, accelMs2: 1.5 }, place: { rateMs: 1.2, accelMs2: 1 }, drift: { rateMs: 0.3, accelMs2: 0.15 } },
-    wait: { regroupM: 700, reachM: 1500, leadM: 15, pullM: 25, arriveM: 0.6, backMaxS: 240, slotGapM: 0 },
+    wait: { regroupM: 700, reachM: 1500, leadM: 15, pullM: 25, arriveM: 1, backMaxS: 240, slotGapM: 0, entryMs: 8, entryLeastMs: 2.5, pullLeastM: 6 },
     // A rider more than aheadM up the road from the player pulls in at the next stopping place on its own side within
     // reachM (past the room it needs to stop) and waits there until the player is rejoin.joinM past it, or for maxS at
     // most; then it falls in behind the player and passes back toward its place as after any wait. With no place in
@@ -219,8 +273,29 @@ const GROUP = {
     // close behind it that would pass it at the start of a straight of letM. A pass that would ride more than byMaxM
     // alongside is not started. One that meets an unsafe road while still behind swings back in; one that runs slackM
     // past its plan drops back to backM behind the other before it swings in. The player is passed only at playerMs or
-    // more and on its lane line (within bandM of it)
-    pass: { lookM: 35, gainMs: 6, gainMinMs: 2, roomM: 25, slackM: 60, backM: 3, apartM: 120, curveMax: 0.012, hairpinMax: 0.02, stepM: 5, carMs: 12, sightM: 60, swingM: 2.2, inM: 16, acrossM: 0.4, clearM: 5, yield: 0.9, letM: 100, letS: 8, byMaxM: 220, playerMs: 4, bandM: 0.6 },
+    // more and on its lane line (within bandM of it). With real bikes (Traffic.realRiders) the swings are planned at the
+    // speed the pass rides, not the rules' pace (about 45 m/s on the Tremola, which no bike reaches: 2 x swing alone took
+    // 210 to 300 m of straight, so a pass rarely found room): the one passed holds the speed it had when the pass started
+    // (holdLeastMs at the least), the passer rides at that plus its gain at the most, and swings back at the speed it has.
+    // Every rider asks more than its real bike gives, so `real` sets the rest: a gain of real.gainMs; room ahead of the
+    // one passed of roomS of its speed (readyM at the least); the chance drawn once a straight, at its start, for the
+    // seconds the straight leaves after the pass (windowM past it read at the most), not once a second while most
+    // straights went by; and a rider with a keen one readyM to letBendM behind it takes its bends at bendShare of its
+    // grip and gathers speed at accelShare of its pull, unless it chases the one ahead of it itself (else every rider of
+    // a keen chain eased and none closed)
+    pass: { lookM: 35, gainMs: 6, gainMinMs: 2, roomM: 25, slackM: 60, backM: 3, apartM: 120, curveMax: 0.012, hairpinMax: 0.02, stepM: 5, carMs: 12, sightM: 60, swingM: 2.2, inM: 16, acrossM: 0.4, clearM: 5, yield: 0.9, letM: 100, letS: 8, byMaxM: 220, playerMs: 4, bandM: 0.6, holdLeastMs: 8, real: { gainMs: 7, roomS: 0.6, readyM: 14, windowM: 300, letBendM: 120, bendShare: 0.85, accelShare: 0.6 } },
+    // Moving off (the owner, 2026-11-27: "each rider should have a delay so they don't start moving until some time
+    // after the bike in front ... look unnatural like a train"). A rider that has stood (slower than standMs for
+    // stoodS) starts only once the bike in front of it in its queue (the nearest rider or player ahead within queueM;
+    // in a stopping place, the last rider to leave it) has moved off and has both ridden its gap and had its delay:
+    // gapM metres from where it stood and delayS seconds since it moved. The delay is from the rider's daring trait
+    // (daring 5, eager, delayS[1]; daring 1, careful, delayS[0]), the gap from its time gap (gapS from gapFor[0] to
+    // gapFor[1] takes gapM[0] to gapM[1]); each is moved by up to `spread` of it, stable per rider (its place). A rider
+    // also stays standing behind a bike in front that still stands. Nothing waits for a player behind it. The band
+    // asked for (0.8 to 2 s, 4 to 8 m) left the riders so spaced out after each light that on two seeds of five the
+    // order never changed and nobody passed from place order; at 0.5 to 1.2 s and 3 to 6 m none did that the group
+    // did not already do without the move-off
+    moveOff: { standMs: 0.3, stoodS: 0.5, queueM: 30, delayS: [1.2, 0.5], gapM: [3, 6], gapFor: [1.4, 4.5], spread: 0.15 },
     // A rider is off the road (in no line and no queue) while it stands in a place, or while its box, as its offset
     // turns it, is clearM or more clear of a bike on its lane line. One waiting on the roadside is on the road
     aside: { clearM: 0.25 }
@@ -287,6 +362,10 @@ class CrewGroup {
         this.standS = 0;
         this.lead = null;
         this.leadPace = null;
+        // The group's clock, the player's move-off and the last rider to leave each place (GROUP.moveOff)
+        this.clock = 0;
+        this.go = { stood: null, stoodT: 0, goT: null, goS: 0 };
+        this.lastOut = new Map();
         this.player = null;
         this.held = 0;
         this.kindSample = {};
@@ -314,9 +393,9 @@ class CrewGroup {
             place: bike.character && Number.isFinite(bike.character.place) ? bike.character.place : 99,
             state: 'ride', why: null, factor: 1, share: 1,
             noise: 1, noiseTo: 1, gap: own.gapS, gapTo: own.gapS, noiseT: random() * GROUP.noise.everyS, tickT: random() * GROUP.tickS,
-            spurtS: 0, decided: null, waitS: 0, letS: 0, waitFor: null, waitedS: 0,
+            spurtS: 0, decided: null, waitS: 0, letS: 0, holdMs: Infinity, letBend: false, runEnd: -Infinity, waitFor: null, waitedS: 0,
             off: 0, offRate: 0, tr: { from: 0, to: 0, len: 0, at: 0, active: false },
-            pass: { target: null, phase: null, startS: 0, gain: 0, planM: 0, clear: false },
+            pass: { target: null, phase: null, startS: 0, gain: 0, planM: 0, clear: false, inMs: Infinity },
             yielding: false, floorMs: 0, capMs: Infinity, stand: false, aside: false, easing: false,
             at: { s: 0, lateral: 0, y: NaN, off: 0, place: null, slot: 0, yaw: 0 }
         };
@@ -342,6 +421,17 @@ class CrewGroup {
         ride.side = random() < 0.5 ? -1 : 1;
         ride.swapT = R.swapS[0] + (R.swapS[1] - R.swapS[0]) * random();
         ride.driftTo = 0;
+        // Its move-off (GROUP.moveOff): no draw, so the streams ride as before
+        const O = GROUP.moveOff, own = ride.own;
+        const lean = (((ride.place * 0.6180339887) % 1) * 2 - 1) * O.spread;
+        const eager = Math.max(0, Math.min(1, (daring - 1) / 4));
+        ride.goDelayS = (O.delayS[0] + (O.delayS[1] - O.delayS[0]) * eager) * (1 + lean);
+        const far = Math.max(0, Math.min(1, ((own ? own.gapS : 2) - O.gapFor[0]) / (O.gapFor[1] - O.gapFor[0])));
+        ride.goGapM = (O.gapM[0] + (O.gapM[1] - O.gapM[0]) * far) * (1 - lean);
+        ride.stoodT = 0;
+        ride.stood = null;
+        ride.goT = null;
+        ride.goS = 0;
     }
 
     // The metres an eased move of `delta` across takes at `speed` within its caps (GROUP.move): a smootherstep over T
@@ -393,6 +483,10 @@ class CrewGroup {
             ride.bike.takePace(route);
         }
         this.watchPlayer(dt, player);
+        this.clock += dt;
+        for (const ride of this.riders) CrewGroup.watchGo(ride, ride.bike.currentSpeed || 0, ride.s, dt, this.clock);
+        if (this.lead) CrewGroup.watchGo(this.go, this.lead.speed, this.lead.s, dt, this.clock);
+        else { this.go.stood = null; this.go.goT = null; }
         // The player's pace for a rider too far ahead of it (GROUP.ahead): its speed eased over paceS
         if (this.lead && !this.halted) this.leadPace = this.leadPace === null ? this.lead.speed : this.leadPace + (this.lead.speed - this.leadPace) * Math.min(1, dt / GROUP.ahead.paceS);
         else if (!this.lead) this.leadPace = null;
@@ -533,9 +627,55 @@ class CrewGroup {
             // (it moves back onto its lane at a crawl, so its move across keeps within GROUP.move.place)
             ride.capMs = GROUP.far.creepMs;
         }
+        if (!ride.stand && !ride.aside && (ride.state === 'ride' || ride.state === 'hold') && this.waitsToGo(ride)) ride.stand = true;
         this.paceOf(ride, dt);
         this.holdOf(ride);
         this.roadOf(ride, dt, tick);
+    }
+
+    // Whether one (a rider, or the player's `go`) stands or has moved off, and when and where it moved off
+    static watchGo(one, speed, s, dt, clock) {
+        const O = GROUP.moveOff;
+        if (one.stood === null) {
+            one.stood = speed < O.standMs;
+            one.stoodT = one.stood ? O.stoodS : 0;
+            return;
+        }
+        if (speed < O.standMs) {
+            one.stoodT += dt;
+            if (one.stoodT >= O.stoodS && !one.stood) {
+                one.stood = true;
+                one.goT = null;
+            }
+            return;
+        }
+        one.stoodT = 0;
+        if (!one.stood) return;
+        one.stood = false;
+        one.goT = clock;
+        one.goS = s;
+    }
+
+    // Whether `front` (a rider, or the player's `go`) is still moving off for a rider behind it: it stands, or it moved
+    // off less than the rider's delay ago or less than its gap from where it stood (GROUP.moveOff)
+    launching(ride, front, s, standing) {
+        if (front.stood) return standing;
+        return front.goT !== null && (this.clock - front.goT < ride.goDelayS || s - front.goS < ride.goGapM);
+    }
+
+    // A rider that stood on the road waits to move off until the bike in front of it in its queue has (GROUP.moveOff)
+    waitsToGo(ride) {
+        const O = GROUP.moveOff;
+        if (!ride.stood) return false;
+        let front = null, ahead = Infinity;
+        for (const o of this.riders) {
+            if (o === ride || o.aside || !o.bike.bikeGroup.visible || (o.state !== 'ride' && o.state !== 'hold')) continue;
+            const d = o.s - ride.s;
+            if (d > 0 && d <= O.queueM && d < ahead) { ahead = d; front = o; }
+        }
+        // (the player in front: a player who stands holds it by the following rule and the group's hold, not here)
+        if (this.lead && this.lead.s > ride.s && this.lead.s - ride.s <= O.queueM && this.lead.s - ride.s < ahead) return this.launching(ride, this.go, this.lead.s, false);
+        return !!front && this.launching(ride, front, front.s, true);
     }
 
     // The rider's mood walks on (GROUP.mood), and with it the place it wants in the group
@@ -661,9 +801,11 @@ class CrewGroup {
                 }
             }
         }
-        if (tick && !ride.pass.phase) this.tryPass(ride);
+        if (!ride.pass.phase) this.tryPass(ride, tick);
         if (tick) this.letBy(ride);
         this.passing(ride, tick);
+        if (!ride.yielding) ride.holdMs = Infinity;
+        if (ride.holdMs < Infinity) ride.capMs = Math.min(ride.capMs, ride.holdMs);
         // (one too far ahead of the player, not yet far, rides no faster than the player; one ahead of a stopped player
         // crawls on)
         const F = GROUP.far;
@@ -863,6 +1005,9 @@ class CrewGroup {
                 if (Traffic.overlap(mine, theirs) > 0) { clear = false; break; }
             }
             if (!clear) continue;
+            // (and off the place's props: its kerb, a bench, a picnic table on the verge it may reach: PlaceMesh.at)
+            const props = this.env.placeMesh;
+            if (props && typeof props.at === 'function' && props.at(x, z, Math.max(alongHalf, acrossHalf) + S.clearM / 2)) continue;
             at.s = s;
             at.lateral = lateral;
             at.yaw = yaw;
@@ -884,6 +1029,14 @@ class CrewGroup {
     }
 
     // Whether the road from s over `length` is straight: every bend gentler than GROUP.pass.curveMax, no hairpin
+    // The metres of straight road from s, up to `most` (0 off a straight)
+    straightRun(s, most) {
+        if (!this.straight(s, 0)) return 0;
+        let d = 0;
+        while (d < most && this.straight(s + d + GROUP.pass.stepM, 0)) d += GROUP.pass.stepM;
+        return d;
+    }
+
     straight(s, length) {
         const P = GROUP.pass, route = this.env.route;
         for (let d = 0; d <= length; d += P.stepM) {
@@ -894,10 +1047,26 @@ class CrewGroup {
         return true;
     }
 
+    // How a rider going to its spot in a place moves across into it: {len, speed}, the metres before the spot it starts
+    // its move at and the most speed it moves across at. The move is inside the place (from its start to the spot): a
+    // move that started before it crossed the verge where a wall or the grass stands (airolo-lookout: a real bike hit
+    // the wall, and at 16 m/s ran onto the grass and fell). The speed is the one that moves across in that room at the
+    // move's own lateral limits (GROUP.move.place), entryMs at the most and leastMs at the least
+    static entry(ride) {
+        const W = GROUP.wait, place = ride.at.place, out = ride.entry || (ride.entry = { len: 0, speed: 0 });
+        const delta = ride.at.off - (ride.tr.active ? ride.tr.from : ride.off);
+        const room = place ? Math.max(W.pullLeastM, ride.at.s - place.s) : Infinity;
+        const metresPerMs = CrewGroup.moveM(delta, 1, GROUP.move.place);
+        out.speed = Math.max(W.entryLeastMs, Math.min(W.entryMs, metresPerMs > 0 ? room / metresPerMs : W.entryMs));
+        // (never shorter than the move's own limits take at that speed: GROUP.move.place)
+        out.len = Math.max(metresPerMs * out.speed, Math.min(room, W.pullM));
+        return out;
+    }
+
     going(ride) {
         const W = GROUP.wait, d = ride.at.s - ride.s;
-        // (over the room the move takes at the speed it comes in at, W.pullM at the least)
-        const len = Math.max(W.pullM, CrewGroup.moveM(ride.at.off - ride.off, ride.bike.currentSpeed || 0, GROUP.move.place));
+        // (over the room the move takes at the speed it comes in at, inside the place: CrewGroup.entry)
+        const len = CrewGroup.entry(ride).len;
         // (and again when its spot moved: CrewGroup.reslot)
         if ((!ride.tr.active || ride.tr.to !== ride.at.off) && ride.off !== ride.at.off && d <= len + 0.3) CrewGroup.ease(ride, ride.at.off, d - 0.3);
         if (d <= W.arriveM && (ride.bike.currentSpeed || 0) < 0.3) {
@@ -925,12 +1094,31 @@ class CrewGroup {
         // (one that waited for a player who was too far behind it waits maxS at the most: the player may ride away)
         else ready = (!this.halted && !!this.lead && this.lead.s > ride.at.s + J.joinM) || (ride.why === 'ahead' && ride.waitedS > GROUP.ahead.maxS);
         if (!ready || !this.clearToGo(ride)) return;
+        // (the last rider to leave the place has moved off and opened its gap: GROUP.moveOff)
+        const last = ride.at.place ? this.lastOut.get(ride.at.place) : null;
+        if (last && last.ride !== ride && (last.ride.state === 'out' || last.ride.state === 'ride') && Math.abs(last.ride.s - ride.s) < 2 * GROUP.moveOff.queueM && this.launching(ride, last.ride, last.ride.s, last.ride.state === 'out')) return;
+        if (ride.at.place) this.lastOut.set(ride.at.place, { ride });
+        ride.leaveEnd = ride.at.place ? ride.at.place.s + ride.at.place.length : Infinity;
         ride.state = 'out';
         ride.stand = false;
         ride.at.place = null;
         this.events.rejoins++;
-        // (it gathers speed as it moves out: the move is long enough for the speed it reaches, creepMs)
-        CrewGroup.ease(ride, 0, Math.max(J.pullM, CrewGroup.moveM(ride.off, GROUP.far.creepMs, GROUP.move.place)));
+        // (it gathers speed as it moves out, inside the place: CrewGroup.exit)
+        CrewGroup.ease(ride, 0, CrewGroup.exit(ride).len);
+    }
+
+    // How a rider leaving a place moves back onto its lane: {len, speed}, the metres the move takes and the most speed
+    // it moves out at. The move ends inside the place: one that moved out past the place's end crossed the verge (the
+    // Tremola, s 5 113: a real bike rode onto a slope too steep to hold). The speed is the one that moves out in that
+    // room at the move's own lateral limits, creepMs at the most (the move is long enough for the speed it reaches) and
+    // GROUP.wait.entryLeastMs at the least
+    static exit(ride) {
+        const W = GROUP.wait, out = ride.exitMove || (ride.exitMove = { len: 0, speed: 0 });
+        const room = Math.max(W.pullLeastM, (Number.isFinite(ride.leaveEnd) ? ride.leaveEnd : Infinity) - ride.s);
+        const metresPerMs = CrewGroup.moveM(ride.tr.active ? ride.tr.from : ride.off, 1, GROUP.move.place);
+        out.speed = Math.max(W.entryLeastMs, Math.min(GROUP.far.creepMs, metresPerMs > 0 ? room / metresPerMs : GROUP.far.creepMs));
+        out.len = Math.max(metresPerMs * out.speed, Math.min(room, GROUP.rejoin.pullM));
+        return out;
     }
 
     // Whether a rider whose place is behind this one's comes within GROUP.rejoin.backM of where it waits
@@ -987,13 +1175,19 @@ class CrewGroup {
     letBy(ride) {
         const P = GROUP.pass, line = this.line, i = ride.index;
         if (ride.letS > 0) ride.letS = Math.max(0, ride.letS - GROUP.tickS);
+        ride.letBend = false;
         const behind = i >= 0 ? line[i + 1] : null;
-        if (!behind || !behind.ride || ride.s - behind.s > P.lookM || ride.pass.phase || !this.wants(behind.ride, line[i])) return;
+        if (!behind || !behind.ride || ride.pass.phase || !this.wants(behind.ride, line[i])) return;
+        const gap = ride.s - behind.s;
+        if (Traffic.realRiders && ride.state === 'ride' && behind.ride.state === 'ride' && !behind.ride.pass.phase && gap > P.real.readyM && gap < P.real.letBendM
+            && !(i > 0 && this.wants(ride, line[i - 1]) && line[i - 1].s - ride.s < P.real.letBendM)) ride.letBend = true;
+        if (gap > P.lookM) return;
         if (this.straight(ride.s, P.letM)) ride.letS = P.letS;
     }
 
-    tryPass(ride) {
-        const P = GROUP.pass, line = this.line, i = ride.index, bike = ride.bike;
+    tryPass(ride, tick) {
+        const P = GROUP.pass, line = this.line, i = ride.index, bike = ride.bike, real = Traffic.realRiders;
+        if (!tick && !real) return;
         // (one held to the player's pace, too far ahead of it, passes nobody: GROUP.ahead)
         if (i <= 0 || bike.inSingleLane || ride.yielding || ride.easing || bike.shakenS > 0) return;
         const ahead = line[i - 1], gap = ahead.s - ride.s;
@@ -1001,23 +1195,34 @@ class CrewGroup {
         if (!this.wants(ride, ahead)) return;
         if (ahead.ride ? ahead.ride.pass.phase || ahead.ride.state !== 'ride' : !this.playerPassable()) return;
         // It passes up to gainMs faster than the other, within its most, and not at all under gainMinMs
-        const gain = Math.min(P.gainMs, bike.baseSpeed * ride.own.most - ahead.speed);
+        const gain = Math.min(real ? P.real.gainMs : P.gainMs, bike.baseSpeed * ride.own.most - ahead.speed);
         if (gain < P.gainMinMs) return;
-        if (i > 1 && line[i - 2].s - ahead.s < P.roomM) return;
+        if (i > 1 && line[i - 2].s - ahead.s < (real ? Math.max(P.real.roomS * ahead.speed, P.real.readyM) : P.roomM)) return;
         for (const other of this.riders) if (other !== ride && other.pass.phase && Math.abs(other.s - ride.s) < P.apartM) return;
         // The metres it rides alongside: the gap and both bikes and clearM, and what it loses while it gathers speed
-        const by = (gap + this.boxM + P.clearM + gain * gain / (2 * LANE_DRIVE.bike.accel)) * (ahead.speed + gain) / gain;
+        const by = (gap + this.boxM + P.clearM + gain * gain / (2 * (real && bike.drive ? Math.max(LANE_DRIVE.bike.accel, bike.drive.accel) : LANE_DRIVE.bike.accel))) * (ahead.speed + gain) / gain;
         if (by > P.byMaxM) return;
-        const swing = this.swingM(ride, Math.max(bike.currentSpeed || 0, ahead.speed + gain, bike.baseSpeed * ride.factor));
-        if (!this.clearRoad(ride.s, 2 * swing + by, Math.max(bike.currentSpeed || 0, ahead.speed, 1))) return;
+        const swing = this.swingM(ride, Math.max(bike.currentSpeed || 0, ahead.speed + gain, Traffic.realRiders ? 0 : bike.baseSpeed * ride.factor));
+        const need = 2 * swing + by, v = Math.max(bike.currentSpeed || 0, ahead.speed, 1);
         // The rider's keenness: its chance a second of safe road behind one it would pass
-        if (ride.random() >= ride.own.passPerS * GROUP.tickS) return;
+        let chance = ride.own.passPerS * GROUP.tickS;
+        if (real) {
+            // (once a straight: the straight it is on has room for the pass or has none, decided at its start)
+            if (ride.s < ride.runEnd || (!tick && !this.straight(ride.s, 0))) return;
+            const have = this.straightRun(ride.s, need + P.real.windowM);
+            if (have < need) { ride.runEnd = ride.s + have; return; }
+            if (!this.clearRoad(ride.s, need, v)) { ride.runEnd = ride.s + P.stepM; return; }
+            ride.runEnd = ride.s + have - need;
+            chance = 1 - (1 - chance) ** Math.max(1, (have - need) / v / GROUP.tickS);
+        } else if (!this.clearRoad(ride.s, need, v)) return;
+        if (ride.random() >= chance) return;
         ride.pass.target = ahead.ride || 'player';
         ride.pass.phase = 'out';
         ride.pass.startS = ride.s;
         ride.pass.gain = gain;
-        ride.pass.planM = 2 * swing + by;
+        ride.pass.planM = need;
         if (ahead.ride) ahead.ride.yielding = true;
+        if (ahead.ride && Traffic.realRiders) ahead.ride.holdMs = Math.max(ahead.speed, P.holdLeastMs);
         CrewGroup.ease(ride, -Route.keepRight(bike.direction) * P.swingM, swing);
         this.events.passes++;
     }
@@ -1047,7 +1252,8 @@ class CrewGroup {
         ride.capMs = Infinity;
         if (!pass.phase) return;
         if (pass.phase === 'in') {
-            if (!ride.tr.active) { pass.phase = null; pass.target = null; }
+            if (!ride.tr.active) { pass.phase = null; pass.target = null; pass.inMs = Infinity; }
+            else if (Traffic.realRiders) ride.capMs = pass.inMs;
             return;
         }
         const target = pass.target, lead = this.lead;
@@ -1066,6 +1272,7 @@ class CrewGroup {
         const across = Math.abs(this.sideOf(ride) - (target === 'player' ? this.traffic.leadOff(lead, ride.bike.direction) : this.sideOf(target)));
         pass.clear = across >= Traffic.sizeOf('bike', ride.bike.model).width + P.acrossM;
         ride.floorMs = pass.clear ? Math.min(ride.bike.baseSpeed * ride.own.most, tv + pass.gain) : 0;
+        if (Traffic.realRiders) ride.capMs = Math.min(ride.bike.baseSpeed * ride.own.most, tv + pass.gain);
         if (pass.phase === 'out' && !ride.tr.active) pass.phase = 'by';
         if (ride.s - ts >= this.boxM + P.clearM) return this.endPass(ride, false);
         if (!tick) return;
@@ -1095,7 +1302,8 @@ class CrewGroup {
         ride.capMs = Infinity;
         if (abort) this.events.aborts++;
         // (over the room for the speed it may gather on the way back: its pace)
-        CrewGroup.ease(ride, 0, this.swingM(ride, Math.max(ride.bike.currentSpeed || 0, ride.bike.baseSpeed * ride.factor)));
+        pass.inMs = Traffic.realRiders ? ride.bike.currentSpeed || 0 : Infinity;
+        CrewGroup.ease(ride, 0, this.swingM(ride, Traffic.realRiders ? pass.inMs : Math.max(ride.bike.currentSpeed || 0, ride.bike.baseSpeed * ride.factor)));
     }
 
     // The rider's share of its own pace: its gap to the one ahead, the one behind, its noise and a spurt, between its
@@ -1146,9 +1354,25 @@ class CrewGroup {
         if (ride.state === 'hold') d = this.standS - GROUP.hold.gapM * (++this.held) - ride.s;
         else if (ride.state === 'toWait') d = ride.at.s - ride.s;
         else if (ride.state === 'wait') d = 0;
-        if (d === null) return;
-        bike.planM = Math.min(bike.planM === undefined ? Infinity : bike.planM, d);
-        bike.stopM = Math.min(bike.stopM === undefined ? Infinity : bike.stopM, Math.max(0, d));
+        const leaving = ride.state === 'out' && ride.tr.active && Number.isFinite(ride.leaveEnd);
+        if (d === null && !leaving) return;
+        let plan = d === null ? Infinity : d;
+        // On its way into a place it comes down to its entry speed by the start of its move across, and holds no more
+        // until it stops (CrewGroup.entry)
+        if (ride.state === 'toWait' && ride.at.off !== 0) {
+            const brake = (bike.drive || LANE_DRIVE.bike).plan, entry = CrewGroup.entry(ride);
+            plan = Math.min(d, Math.max(0, d - entry.len - 0.3) + entry.speed * entry.speed / (2 * brake) + 0.3);
+        }
+        // Leaving one, it moves out no faster than its move out of the place takes, until the move ends (CrewGroup.exit)
+        if (leaving) {
+            const speed = ride.exitMove ? ride.exitMove.speed : CrewGroup.exit(ride).speed;
+            plan = Math.min(plan, speed * speed / (2 * (bike.drive || LANE_DRIVE.bike).plan) + 0.3);
+        }
+        bike.planM = Math.min(bike.planM === undefined ? Infinity : bike.planM, plan);
+        if (d !== null && !(bike.stopM <= Math.max(0, d))) {
+            bike.stopM = Math.max(0, d);
+            bike.holdS = ride.s + bike.direction * bike.stopM;
+        }
     }
 }
 
@@ -1157,8 +1381,24 @@ const LANE_LOOK_STEP_M = 1;
 
 // The units of u a world vehicle moves for `metres` along its lane line (WorldRoute.laneCurve): the line's own
 // length, so a car keeps its speed where the samples are unevenly spaced and on the outside of a bend
+// A vehicle's own line at u: the lane line, moved across by its kind's line where it has one (Traffic.lineFor: a vehicle
+// wider than the car keeps its body as far from the edge as the car's, and a coach takes the whole road in a tight bend)
+function laneOf(route, vehicle, u, out) {
+    const line = vehicle.kindLine;
+    if (!line) return route.laneCurve(u, vehicle.direction, 0, 0, out);
+    // (the rows' offsets joined by the lane line's own uniform cubic B-spline: no step in the heading or the yaw rate)
+    const last = line.length - 1;
+    const at = Math.max(0, Math.min(last, u));
+    const i = Math.max(0, Math.min(last - 1, Math.floor(at)));
+    const t = at - i, t2 = t * t, t3 = t2 * t, m = 1 - t;
+    const r0 = line[Math.max(0, i - 1)], r1 = line[i], r2 = line[i + 1], r3 = line[Math.min(last, i + 2)];
+    const extra = (m * m * m * r0 + (3 * t3 - 6 * t2 + 4) * r1 + (-3 * t3 + 3 * t2 + 3 * t + 1) * r2 + t3 * r3) / 6;
+    const rate = (-m * m * r0 + (3 * t2 - 4 * t) * r1 + (-3 * t2 + 2 * t + 1) * r2 + t2 * r3) / 2;
+    return route.laneCurve(u, vehicle.direction, extra, rate, out);
+}
+
 function laneStep(route, vehicle, metres) {
-    const lane = route.laneCurve(vehicle.currentSegment + vehicle.segmentProgress, vehicle.direction, 0, 0, vehicle.stepSample || (vehicle.stepSample = {}));
+    const lane = laneOf(route, vehicle, vehicle.currentSegment + vehicle.segmentProgress, vehicle.stepSample || (vehicle.stepSample = {}));
     return metres / Math.max(lane.metres, 0.05);
 }
 
@@ -1172,14 +1412,31 @@ function laneSpeed(route, vehicle, speed, want, drive, dt) {
     const last = route.points.length - 1;
     let u = vehicle.currentSegment + vehicle.segmentProgress;
     let cap = Infinity, before = null;
-    for (let d = 0; d <= horizon && u >= 0 && u <= last; d += LANE_LOOK_STEP_M) {
-        route.laneCurve(u, vehicle.direction, 0, 0, look);
+    // A real bike (drive.brakeAt, the brake it plans at a lean: LanePilot.limits) brakes for a bend upright on the way
+    // and on the brake its lean leaves as it leans in: its speed is built back from the farthest bend, each step braked
+    // at the lean the bike has there at that speed. Braked at the bend's own lean all the way, it braked early for
+    // every bend and lost speed on every straight
+    const lean = drive.brakeAt ? (vehicle.leanLook || (vehicle.leanLook = { k: [], most: [] })) : null;
+    let n = 0;
+    for (let d = 0; d <= (lean ? Math.max(horizon, speed * speed / (2 * drive.plan) + 10) : horizon) && u >= 0 && u <= last; d += LANE_LOOK_STEP_M) {
+        laneOf(route, vehicle, u, look);
         const k = Math.abs(look.curvature);
-        if (k > 1e-6) cap = Math.min(cap, Math.sqrt(drive.lateral / k + 2 * drive.plan * d));
+        let most = Infinity;
+        if (k > 1e-6) most = Math.sqrt(drive.lateral / k);
         const change = before === null ? 0 : Math.abs(look.curvature - before) / LANE_LOOK_STEP_M;
-        if (change > 1e-6) cap = Math.min(cap, Math.sqrt(drive.turnIn / change + 2 * drive.plan * d));
+        if (change > 1e-6) most = Math.min(most, Math.sqrt(drive.turnIn / change));
+        if (lean) { lean.k[n] = k; lean.most[n] = most; n++; }
+        else if (most < Infinity) cap = Math.min(cap, Math.sqrt(most * most + 2 * drive.plan * d));
         before = look.curvature;
         u += vehicle.direction * LANE_LOOK_STEP_M / Math.max(look.metres, 0.05);
+    }
+    if (lean) {
+        let v2 = Infinity;
+        for (let i = n - 1; i >= 0; i--) {
+            if (v2 < Infinity) v2 += 2 * drive.brakeAt(Math.atan(v2 * lean.k[i] / 9.81)) * LANE_LOOK_STEP_M;
+            v2 = Math.min(v2, lean.most[i] * lean.most[i]);
+        }
+        cap = Math.sqrt(v2);
     }
     // A roadworks light or what is ahead in the lane (Traffic.holdForRoadworks): stop within the metres left. planM
     // has the room the vehicle ahead still needs to stop itself, so a vehicle follows one that moves at a gap that
@@ -1192,7 +1449,11 @@ function laneSpeed(route, vehicle, speed, want, drive, dt) {
         vehicle.laneMoving = true;
         return Math.min(speed, target);
     }
-    return Math.max(speed - drive.brake * dt, Math.min(speed + drive.accel * dt, target));
+    const next = Math.max(speed - drive.brake * dt, Math.min(speed + drive.accel * dt, target));
+    // (whether it reached the speed it heads for this step: its change is then the last of the way there, not a rate;
+    // a rider's real bike reads it, AIMotorcycle.stepBody)
+    vehicle.laneReached = next === target;
+    return next;
 }
 
 // The metres of its lane line a world vehicle moves this frame: its speed's, but never past the place it must stand
@@ -1205,7 +1466,7 @@ function laneMetres(route, vehicle, dt) {
     const u = vehicle.currentSegment + vehicle.segmentProgress;
     const i = Math.max(0, Math.min(route.points.length - 2, Math.floor(u)));
     const span = route.points[i + 1].s - route.points[i].s;
-    const lane = route.laneCurve(u, vehicle.direction, 0, 0, vehicle.holdSample || (vehicle.holdSample = {}));
+    const lane = laneOf(route, vehicle, u, vehicle.holdSample || (vehicle.holdSample = {}));
     const most = Math.max(0, hold) * (span > 0 ? Math.min(1, lane.metres / span) : 1);
     if (!(want > most)) return want;
     vehicle.currentSpeed = dt > 0 ? most / dt : 0;
@@ -1245,6 +1506,215 @@ class Traffic {
     // The sizes and thresholds of contact (CONTACT above)
     static get CONTACT() { return CONTACT; }
 
+    // The kinds of a world's traffic and how many cars a world ride has (VEHICLE_KINDS, WORLD_CARS above)
+    static get KINDS() { return VEHICLE_KINDS; }
+    static get WORLD_CARS() { return WORLD_CARS; }
+
+    // The kind of a draw in [0, 1): by the kinds' shares, in the table's order
+    static kindOf(draw) {
+        let sum = 0;
+        const names = Object.keys(VEHICLE_KINDS);
+        for (const name of names) {
+            sum += VEHICLE_KINDS[name].share;
+            if (draw < sum) return name;
+        }
+        return names[0];
+    }
+
+    // A world car's spawn: {kind, color, roofColor, speed, draw}, all from the spawn's seed (spawnSeed: the stage, the
+    // slot, the spawn count). `draw` is the rest of the seed's stream, from which three takes its object ids while the
+    // car is built, so a spawn draws nothing from Math.random
+    static spawnOf(stage, slot, spawn, speedScale = 1) {
+        const draw = groupStream(spawnSeed(stage, slot, spawn));
+        const kind = Traffic.kindOf(draw());
+        const spec = VEHICLE_KINDS[kind];
+        const color = spec.colours[Math.floor(draw() * spec.colours.length)];
+        const roofColor = kind === 'hatchback' && draw() < 0.25 ? [0x1a1a1a, 0xf5f5f5, 0xc0c0c0][Math.floor(draw() * 3)] : color;
+        const speed = (spec.speed[0] + draw() * spec.speed[1]) * speedScale;
+        return { kind, color, roofColor, speed, draw };
+    }
+
+    // The line of a kind going `direction` (laneOf): per row of the route, metres across from the lane line (+ is
+    // Route.LEFT), or null for the hatchback, which keeps the lane line as the car always has. A kind wider than the
+    // car moves in toward the road's middle by the difference. Every other kind keeps its box on the road: about a bend
+    // of the road's middle of radius Rc on a road of half width h, a box of half length a and half width w whose middle
+    // is r from the bend's centre stays on the road while r - w >= Rc - h and (r + w)^2 + a^2 <= (Rc + h)^2; the line
+    // moves to the nearest place that keeps both over the rows the box covers, and eases there and back over `blendM`
+    // (`wide`, else 20 m). A second pass narrows each row's room by how far the box's ends swing across where its line
+    // crosses the road. Only a wide kind (the coach) may cross the middle so: the stretches where its box comes within
+    // `marginM` of the middle, within its half length and `blendM` of a bend of the middle under `radiusM`, are its wide zones (Traffic.wideZones), each
+    // padded by the half length and joined to one less than WIDE_JOIN_M from it. A roadworks site's lane change keeps
+    // the site's lane (the queue at the stop line and the cones). Kept on the route
+    static lineFor(route, kind, direction) {
+        const entry = Traffic.kindLine(route, kind, direction);
+        return entry ? entry.line : null;
+    }
+
+    static wideZones(route, kind, direction) {
+        const entry = Traffic.kindLine(route, kind, direction);
+        return entry ? entry.zones : null;
+    }
+
+    static kindLine(route, kind, direction) {
+        const spec = VEHICLE_KINDS[kind];
+        if (!spec || !route || !route.points || !route.laneCurve || typeof WorldRoute === 'undefined') return null;
+        const inward = Math.max(0, spec.width / 2 - CONTACT.boxes.car.width / 2);
+        if (kind === 'hatchback') return null;
+        const cache = route.kindLines || (route.kindLines = new Map());
+        const key = `${kind}|${direction}`;
+        if (cache.has(key)) return cache.get(key);
+        const pts = route.points, n = pts.length, side = Route.keepRight(direction);
+        // (in toward the road's middle from where the lane is: through a roadworks site that is the open lane, on the
+        // other half)
+        const line = new Float32Array(n);
+        const weight = route.laneWeight, target = route.laneTarget;
+        for (let i = 0; i < n; i++) {
+            const own = side * WorldRoute.laneFor(pts[i].width);
+            const at = weight && weight[i] > 0 ? own + (target[i] - own) * weight[i] : own;
+            line[i] = -Math.sign(at || side) * inward;
+        }
+        const zones = [];
+        if (n > 2) {
+            // (every kind but the hatchback keeps its box on the road so; only a wide one crosses the middle for it)
+            const w = spec.width / 2, a = spec.length / 2, wide = spec.wide || { blendM: 20 };
+            const lo = new Float32Array(n), hi = new Float32Array(n), radius = new Float32Array(n);
+            for (let i = 0; i < n; i++) {
+                const p = pts[i], h = p.width / 2;
+                const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+                const turn = pts[i1].heading - pts[i0].heading;
+                const run = pts[i1].s - pts[i0].s;
+                const k = run > 0 ? (turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI))) / run : 0;
+                const inner = h - w;
+                let outer = -inner;
+                radius[i] = Math.abs(k) > 1e-6 ? 1 / Math.abs(k) : Infinity;
+                if (radius[i] < Infinity) {
+                    const R = radius[i] + h;
+                    outer = Math.max(outer, R > a ? radius[i] + w - Math.sqrt(R * R - a * a) : radius[i] + h);
+                }
+                // (the inside of a bend is +lateral where the heading grows: Route, "a heading that grows turns left")
+                if (k >= 0) { lo[i] = outer; hi[i] = inner; } else { lo[i] = -inner; hi[i] = -outer; }
+            }
+            // (the lane line where it is at each row, as the spline draws it: inside each corner of the drawn lane, and
+            // through a roadworks site blended to the open lane)
+            const lanes = new Float32Array(n), probe = {};
+            for (let j = 0; j < n; j++) lanes[j] = route.laneCurve(j, direction, 0, 0, probe).lateral;
+            const lat = j => lanes[j];
+            // Twice: the second time each row's room is narrowed by how far the box's ends swing across where its line
+            // crosses the road (its half length times the line's slope there)
+            const dev = new Float32Array(n), swing = new Float32Array(n);
+            for (let pass = 0; pass < 2; pass++) {
+                if (pass) {
+                    for (let i = 1; i < n - 1; i++) {
+                        const run = pts[i + 1].s - pts[i - 1].s;
+                        swing[i] = run > 0 ? a * Math.abs(lat(i + 1) + line[i + 1] - lat(i - 1) - line[i - 1]) / run : 0;
+                    }
+                }
+                for (let i = 0; i < n; i++) {
+                    let low = -Infinity, high = Infinity;
+                    for (let j = i; j >= 0 && pts[i].s - pts[j].s <= a; j--) { low = Math.max(low, lo[j] + swing[j]); high = Math.min(high, hi[j] - swing[j]); }
+                    for (let j = i + 1; j < n && pts[j].s - pts[i].s <= a; j++) { low = Math.max(low, lo[j] + swing[j]); high = Math.min(high, hi[j] - swing[j]); }
+                    const own = lat(i) + line[i];
+                    // (a kind that is not wide keeps to its own half: OWN_HALF_M past its quarter line, before the
+                    // edges where it cannot have both)
+                    const keep = pts[i].width / 4 + OWN_HALF_M;
+                    if (!spec.wide && side > 0) low = Math.max(low, keep);
+                    if (!spec.wide && side < 0) high = Math.min(high, -keep);
+                    const want = low <= high ? Math.max(low, Math.min(high, own)) : spec.wide ? (low + high) / 2 : side > 0 ? low : high;
+                    // (not in a roadworks site's lane change: the queue and the cones keep its lane there)
+                    dev[i] = weight && weight[i] > 0 ? 0 : want - own;
+                }
+                // Eased there and back: the most each way of any row within blendM, by its distance
+                for (let i = 0; i < n; i++) {
+                    let up = 0, down = 0;
+                    for (let j = i; j >= 0 && pts[i].s - pts[j].s <= wide.blendM; j--) {
+                        const f = 1 - (pts[i].s - pts[j].s) / wide.blendM, e = f * f * (3 - 2 * f);
+                        up = Math.max(up, dev[j] * e); down = Math.min(down, dev[j] * e);
+                    }
+                    for (let j = i + 1; j < n && pts[j].s - pts[i].s <= wide.blendM; j++) {
+                        const f = 1 - (pts[j].s - pts[i].s) / wide.blendM, e = f * f * (3 - 2 * f);
+                        up = Math.max(up, dev[j] * e); down = Math.min(down, dev[j] * e);
+                    }
+                    swing[i] = 0;
+                    line[i] += (up + down) * (weight ? 1 - weight[i] : 1);
+                }
+            }
+            // (and the easing never takes a kind that is not wide past its own half's bound)
+            for (let i = 0; !spec.wide && i < n; i++) {
+                const keep = pts[i].width / 4 + OWN_HALF_M, at = lat(i) + line[i];
+                if (side * at < keep && !(weight && weight[i] > 0)) line[i] += side * keep - at;
+            }
+            // The stretches where it is across the middle, in a bend
+            let open = null, last = null;
+            const pad = a + 2;
+            for (let i = 0; spec.wide && i < n; i++) {
+                const across = side * (lat(i) + line[i]) - w < wide.marginM;
+                let tight = false;
+                for (let j = i; !tight && j >= 0 && pts[i].s - pts[j].s <= a + wide.blendM; j--) tight = radius[j] < wide.radiusM;
+                for (let j = i + 1; !tight && j < n && pts[j].s - pts[i].s <= a + wide.blendM; j++) tight = radius[j] < wide.radiusM;
+                if (across && tight) {
+                    if (open === null) open = pts[i].s;
+                    last = pts[i].s;
+                } else if (open !== null) {
+                    zones.push({ s0: open - pad, s1: last + pad });
+                    open = null;
+                }
+            }
+            if (open !== null) zones.push({ s0: open - pad, s1: last + pad });
+            for (let i = zones.length - 1; i > 0; i--) {
+                if (zones[i].s0 - zones[i - 1].s1 < WIDE_JOIN_M) {
+                    zones[i - 1].s1 = zones[i].s1;
+                    zones.splice(i, 1);
+                }
+            }
+        }
+        const entry = { line, zones };
+        cache.set(key, entry);
+        return entry;
+    }
+
+    // A wide kind in a bend it takes across the middle (Traffic.wideZones): within WIDE_CLAIM_M of the stretch, or in
+    // it, it has the stretch. Traffic the other way that is not in it yet waits `waitM` before its end (as at a
+    // roadworks light: the most it may move, {vehicle: metres}); the player is not held, and a coach whose way in has
+    // something coming the other way in it (the player too) waits before it until it is clear. Returns a Map
+    wideHolds(list, lead) {
+        const holds = new Map();
+        const route = this.environment.route;
+        for (const c of list) {
+            const car = c.vehicle;
+            if (!car.carGroup || !car.vehicleKind || c.parked || !VEHICLE_KINDS[car.vehicleKind].wide) continue;
+            const zones = Traffic.wideZones(route, car.vehicleKind, car.direction);
+            if (!zones || !zones.length) continue;
+            const d = c.direction;
+            let zone = null, toNear = 0;
+            for (let k = 0; k < zones.length; k++) {
+                const z = zones[d > 0 ? k : zones.length - 1 - k];
+                const near = d > 0 ? z.s0 : z.s1, far = d > 0 ? z.s1 : z.s0;
+                if ((far - c.s) * d < -c.half) continue;
+                if ((near - c.s) * d - c.half > WIDE_CLAIM_M) break;
+                zone = z;
+                toNear = (near - c.s) * d;
+                break;
+            }
+            if (!zone) continue;
+            const wait = VEHICLE_KINDS[car.vehicleKind].wide.waitM || Roadworks.QUEUE_GAP_M;
+            const inside = (s, half) => s + half > zone.s0 && s - half < zone.s1;
+            const others = list.filter(o => o !== c && o.direction !== d && !o.parked && !o.aside);
+            const playerIn = !!lead && lead.direction !== d && inside(lead.s, Roadworks.BIKE_HALF_M);
+            if (toNear - c.half > 0 && (playerIn || others.some(o => inside(o.s, o.half)))) {
+                holds.set(car, Math.max(0, toNear - c.half - wait));
+                continue;
+            }
+            for (const o of others) {
+                if (inside(o.s, o.half)) continue;
+                const end = o.direction > 0 ? zone.s0 : zone.s1;
+                const room = (end - o.s) * o.direction - o.half - wait;
+                if ((end - o.s) * o.direction < 0) continue;
+                holds.set(o.vehicle, Math.min(holds.has(o.vehicle) ? holds.get(o.vehicle) : Infinity, Math.max(0, room)));
+            }
+        }
+        return holds;
+    }
+
     // The rules of a world's group ride (GROUP above, CrewGroup)
     static get GROUP() { return GROUP; }
 
@@ -1267,7 +1737,8 @@ class Traffic {
     // The box of a car or a rider of the crew, where its model stands
     static boxOf(vehicle, out = {}) {
         const group = vehicle.carGroup || vehicle.bikeGroup;
-        return Traffic.box(group.position.x, group.position.z, group.rotation.y, Traffic.sizeOf(vehicle.carGroup ? 'car' : 'bike', vehicle.model), out);
+        // (a car of a kind is its kind's size: Traffic.KINDS)
+        return Traffic.box(group.position.x, group.position.z, group.rotation.y, vehicle.carGroup && vehicle.size ? vehicle.size : Traffic.sizeOf(vehicle.carGroup ? 'car' : 'bike', vehicle.model), out);
     }
 
     // The box of the player's bike ({position, yawAngle, model})
@@ -1323,7 +1794,8 @@ class Traffic {
     worldVehicles() {
         const route = this.environment.route;
         const list = [];
-        for (const car of this.cars) list.push({ vehicle: car, s: route.fromUnits(car.currentSegment + car.segmentProgress), direction: car.direction, half: Roadworks.CAR_HALF_M, brake: LANE_DRIVE.car.brake, speed: car.currentSpeed || 0 });
+        // (each car its kind's half and brake; one waiting out of sight to come back at the stage's end is behind nobody)
+        for (const car of this.cars) list.push({ vehicle: car, s: route.fromUnits(car.currentSegment + car.segmentProgress), direction: car.direction, half: car.half || Roadworks.CAR_HALF_M, brake: (car.drive || LANE_DRIVE.car).brake, speed: car.currentSpeed || 0, parked: !!car.waiting });
         // (a rider that finished the ride is parked out of sight at its end: nothing queues behind it)
         for (const bike of this.motorcycles) list.push({ vehicle: bike, s: route.fromUnits(bike.currentSegment + bike.segmentProgress), direction: bike.direction, half: Roadworks.BIKE_HALF_M, brake: bike.drive ? bike.drive.brake : LANE_DRIVE.bike.brake, speed: bike.currentSpeed || 0, parked: !bike.bikeGroup.visible, aside: !!(bike.ride && bike.ride.aside), verge: !!(bike.ride && bike.ride.aside && (bike.ride.state === 'toWait' || bike.ride.state === 'wait')) });
         return list;
@@ -1373,9 +1845,17 @@ class Traffic {
         // behind it along the ride wherever it was across the road, so a rider the player passed on the way into a
         // site stood still at once. A player who stands or crawls there is still one of the queue
         const moving = !!lead && lead.speed > CONTACT.follow.queueMs;
+        const wide = this.wideHolds(list, lead);
         for (const v of list) {
             let hold = works ? works.stopDistance(v.vehicle, v.s, v.direction, v.half, v.vehicle.currentSpeed || 0, v.brake * 0.9) : Infinity;
             let plan = hold;
+            // (the light's own hold: a real bike that runs past it is not held back to it, AIMotorcycle.stepBody)
+            v.vehicle.lightS = hold < Infinity ? v.s + v.direction * hold : null;
+            // A coach in a bend it takes across the middle holds the traffic the other way before it (wideHolds)
+            if (wide.has(v.vehicle)) {
+                hold = Math.min(hold, wide.get(v.vehicle));
+                plan = Math.min(plan, hold);
+            }
             // A rider of the group passing (CrewGroup) is not held by the one it passes, which is beside it
             const ride = v.vehicle.ride;
             const passing = ride && (ride.pass.phase === 'out' || ride.pass.phase === 'by' || ride.pass.phase === 'back') ? ride.pass.target : null;
@@ -1403,6 +1883,8 @@ class Traffic {
             }
             v.vehicle.stopM = hold;
             v.vehicle.planM = plan;
+            // (where it must stand, in metres of ride: a real bike is never put back behind it, AIMotorcycle.stepBody)
+            v.vehicle.holdS = hold < Infinity ? v.s + v.direction * Math.max(0, hold) : null;
             // In a single lane the queue's own gap keeps the vehicles apart: the spacing rule's half speed
             // (temporarySlowdown) made a queue clear a long lane at walking pace, and the far light stayed red for it
             v.vehicle.inSingleLane = !!works && works.closed.some(site => v.s + v.half > site.stopIn && v.s - v.half < site.stopOut);
@@ -1445,6 +1927,10 @@ class Traffic {
         // Oncoming traffic lives on the active leg: only that part of the
         // course has geometry
         const range = legSegmentRange(this.environment);
+        if (this.environment.route.laneCurve) {
+            this.initializeWorldCars(range);
+            return;
+        }
 
         for (let i = 0; i < 1; i++) {
             const startSegment = range.start + Math.floor((0.5 + Math.random() * 0.5) * (range.end - range.start));
@@ -1459,6 +1945,70 @@ class Traffic {
         }
     }
     
+    // A world ride's cars (WORLD_CARS): `cars` coming toward the player, spread over the stage from `spreadFrom` of it
+    // to its end, each of its spawn's kind (Traffic.spawnOf). The first draws from Math.random what the one car drew
+    // before (its place, its speed, its colour and its paint), and takes none of it: the crew's draws after it are
+    // as they were. The rest draw nothing from Math.random
+    initializeWorldCars(range) {
+        const route = this.environment.route;
+        this.worldStage = (this.environment.config && this.environment.config.id) || 'world';
+        this.spawns = [];
+        const sFrom = route.fromUnits(range.start), sTo = route.fromUnits(range.end);
+        for (let slot = 0; slot < WORLD_CARS.cars; slot++) {
+            if (slot === 0) {
+                Math.random();
+                Math.random();
+                this.getRandomCarColor();
+            }
+            const spawn = Traffic.spawnOf(this.worldStage, slot, 0, this.speedScale);
+            const share = WORLD_CARS.spreadFrom + (1 - WORLD_CARS.spreadFrom) * (slot + 0.25 + 0.5 * spawn.draw()) / WORLD_CARS.cars;
+            const at = Math.max(range.start, Math.min(range.end, Math.floor(route.toUnits(sFrom + (sTo - sFrom) * share))));
+            this.cars.push(this.worldCar(spawn, at, slot === 0 ? null : spawn.draw));
+            this.spawns.push(0);
+        }
+    }
+
+    // A world car of `spawn` at `segment`, built with three's object ids from `draw` (null: from Math.random)
+    worldCar(spawn, segment, draw) {
+        const random = Math.random;
+        if (draw) Math.random = draw;
+        try {
+            const car = new Car(this.scene, this.environment, { direction: -1, speed: spawn.speed, startSegment: segment, lane: 'right', color: spawn.color, roofColor: spawn.roofColor, kind: spawn.kind });
+            car.worldSlot = true;
+            car.kindLine = Traffic.lineFor(this.environment.route, car.vehicleKind, car.direction);
+            car.updatePosition();
+            return car;
+        } finally {
+            Math.random = random;
+        }
+    }
+
+    // A world car that left the stage behind the player (Car.update: `wrapped`) comes back at the far end as its slot's
+    // next spawn, once the player is WORLD_CARS.clearM or more from there; until then it waits out of sight
+    respawnWorldCars(playerSegment) {
+        if (!this.spawns) return;
+        const route = this.environment.route;
+        const range = legSegmentRange(this.environment);
+        const endS = route.fromUnits(range.end);
+        const playerS = playerSegment === null ? null : route.fromUnits(playerSegment);
+        for (let slot = 0; slot < this.cars.length; slot++) {
+            const car = this.cars[slot];
+            if (!car.wrapped) {
+                if (this.playerAt) car.carGroup.visible = car.carGroup.position.distanceTo(this.playerAt) < WORLD_CARS.drawM;
+                continue;
+            }
+            if (playerS !== null && Math.abs(endS - playerS) < WORLD_CARS.clearM) {
+                car.waiting = true;
+                car.carGroup.visible = false;
+                continue;
+            }
+            this.spawns[slot]++;
+            const spawn = Traffic.spawnOf(this.worldStage, slot, this.spawns[slot], this.speedScale);
+            car.remove();
+            this.cars[slot] = this.worldCar(spawn, range.end, spawn.draw);
+        }
+    }
+
     // Free roam: the crew behind the player at s (GROUP.roam), place 1 nearest, each riding again
     gridBehind(s) {
         const route = this.environment.route, R = GROUP.roam;
@@ -1725,7 +2275,7 @@ class Traffic {
         const mine = world && player ? Traffic.playerBox(player, this.playerSample || (this.playerSample = {})) : null;
         
         // Cars light their lamps when the rider does: the game sets lightLevel to its headlight strength (on in the dark,
-        // and in a world's rain or snow by day)
+        // and in a world's rain or snow by day), and in a tube
         const lamps = Traffic.headlightsOn(this.lightLevel);
         this.holdForRoadworks(player);
         // A world's group: each rider's share of its pace, its passes and its stops (CrewGroup), on top of the following rule
@@ -1733,11 +2283,13 @@ class Traffic {
 
         // Update all cars
         this.cars.forEach(car => {
-            car.setHeadlights(lamps);
+            // (and in a tunnel or a gallery: Game.updateTubeMovers marks a car in one)
+            car.setHeadlights(lamps || !!(car.carGroup && car.carGroup.userData.inTube));
+            // (a world car waiting to come back at the stage's end stands out of sight: respawnWorldCars)
+            if (car.waiting) return;
             car.update(deltaTime);
             
             if (!collisionResult && car.checkCollision(playerPosition, mine)) {
-                car.onCollision();
                 collisionResult = { hit: true, car: car };
             }
         });
@@ -1750,6 +2302,10 @@ class Traffic {
 
         // After the riders moved: their visibility is the window's
         if (this.environment.sections && playerSegment !== null) this.followWindow(playerSegment);
+        if (world) {
+            this.playerAt = playerPosition && playerPosition.isVector3 ? playerPosition : null;
+            this.respawnWorldCars(playerSegment);
+        }
         
         if (collisionResult) {
             return collisionResult;
@@ -1759,8 +2315,8 @@ class Traffic {
         // the player by the legs' own rules, which would run them into its back)
         const touched = mine ? this.contact(player, mine, deltaTime) : null;
         
-        // Check spacing between cars going same direction
-        for (let i = 0; i < this.cars.length; i++) {
+        // Check spacing between cars going same direction (a leg's: a world's cars follow by holdForRoadworks)
+        for (let i = 0; i < (world ? 0 : this.cars.length); i++) {
             for (let j = i + 1; j < this.cars.length; j++) {
                 const car1 = this.cars[i];
                 const car2 = this.cars[j];
@@ -1959,6 +2515,7 @@ class Traffic {
         const beam = Traffic.BEAM, sin = Math.sin(yaw), cos = Math.cos(yaw);
         for (const list of [this.cars, this.motorcycles]) {
             for (const other of list) {
+                if (other.waiting) continue;
                 const at = (other.carGroup || other.bikeGroup).position;
                 const dx = at.x - x, dz = at.z - z;
                 const ahead = dx * sin + dz * cos;
@@ -1993,6 +2550,11 @@ class Traffic {
     }
 }
 
+// Whether a world's group riders are real bikes (AIMotorcycle.stepBody); off, each is drawn on its plan as before. Off
+// while the group's moving pace and passes with it on are short of the owner's orders (.agent/system/group.md, "The
+// riders as real bikes")
+Traffic.realRiders = false;
+
 class Car {
     // The glow of a car's headlamps (emissiveIntensity): as built by day, and switched on, over the bloom threshold
     static get LAMP_DAY() { return 0.8; }
@@ -2013,6 +2575,19 @@ class Car {
         this.segmentProgress = 0;
         this.inDetour = false;
         this.detourSide = null;
+        // A world car's kind (Traffic.KINDS): its size, its drive and its model. A car made without one is the car as
+        // it always was (a leg's, a side road's, a test's)
+        // (`vehicleKind`: CarModels writes the drawn model's own name to `kind`)
+        this.vehicleKind = options.kind && VEHICLE_KINDS[options.kind] ? options.kind : null;
+        this.spec = VEHICLE_KINDS[this.vehicleKind || 'hatchback'];
+        this.drive = this.spec.drive;
+        this.size = { length: this.spec.length, width: this.spec.width };
+        this.half = this.spec.length / 2 + 0.2; // (Roadworks.CAR_HALF_M is the car's 2.1 and 0.2)
+        this.roofWanted = options.roofColor;
+        // The model it is drawn with: its own once CarModels has it, else the nearest, scaled to its size
+        this.modelKind = this.vehicleKind ? (typeof CarModels !== 'undefined' && CarModels.CARS[this.vehicleKind] ? this.vehicleKind : this.spec.model) : null;
+        // (CarModels draws the model `style` names: CarModels.LAYOUT has its size, tyres and axles)
+        if (this.modelKind) this.style = this.modelKind;
         
         this.createCarModel();
         
@@ -2074,6 +2649,8 @@ class Car {
             const twoToneOptions = [0x1a1a1a, 0xf5f5f5, 0xc0c0c0];
             roofColor = twoToneOptions[Math.floor(Math.random() * twoToneOptions.length)];
         }
+        // (the draws stay: a world's first car draws what the one car drew before, so the crew's draws after it hold)
+        if (this.roofWanted !== undefined) roofColor = this.roofWanted;
         this.roofColor = roofColor;
 
         const bodyMaterial = new THREE.MeshStandardMaterial({
@@ -2168,11 +2745,13 @@ class Car {
         // Spoke geometry (simple box for performance)
         const spokeGeometry = new THREE.BoxGeometry(0.03, 0.28, 0.16);
 
+        // (the hubs of the model it is drawn with: a kind drawn with another's model is that model scaled)
+        const hubs = this.modelKind ? VEHICLE_KINDS[this.modelKind] : { track: 1.52, wheelbase: 2.7 };
         const wheelPositions = [
-            { x: 0.76, z: 1.35 },
-            { x: -0.76, z: 1.35 },
-            { x: 0.76, z: -1.35 },
-            { x: -0.76, z: -1.35 }
+            { x: hubs.track / 2, z: hubs.wheelbase / 2 },
+            { x: -hubs.track / 2, z: hubs.wheelbase / 2 },
+            { x: hubs.track / 2, z: -hubs.wheelbase / 2 },
+            { x: -hubs.track / 2, z: -hubs.wheelbase / 2 }
         ];
         
         this.wheels = [];
@@ -2386,6 +2965,12 @@ class Car {
             if (obj.isMesh) obj.castShadow = true;
         });
 
+        // A kind drawn with another kind's model takes its own size (until its own file is in)
+        if (this.vehicleKind && this.modelKind !== this.vehicleKind) {
+            const base = VEHICLE_KINDS[this.modelKind];
+            this.carGroup.scale.set(this.spec.width / base.width, this.spec.height / base.height, this.spec.length / base.length);
+        }
+
         this.scene.add(this.carGroup);
 
         // The modelled car takes over once its file is in (js/carmodels.js);
@@ -2397,7 +2982,7 @@ class Car {
         const route = this.environment.route;
         // A world car is its lane line: a roadworks detour is a leg system, and a world builds no roadworks
         if (route.laneCurve) {
-            const lane = route.laneCurve(this.currentSegment + this.segmentProgress, this.direction, 0, 0, this.laneSample || (this.laneSample = {}));
+            const lane = laneOf(route, this, this.currentSegment + this.segmentProgress, this.laneSample || (this.laneSample = {}));
             this.carGroup.position.set(lane.x, lane.y + 0.32, lane.z);
             this.carGroup.rotation.y = this.direction === 1 ? lane.heading : lane.heading + Math.PI;
             return;
@@ -2509,7 +3094,7 @@ class Car {
         const route = this.environment.route;
         let segmentsToMove;
         if (route.laneCurve) {
-            this.currentSpeed = laneSpeed(route, this, this.currentSpeed, this.baseSpeed, LANE_DRIVE.car, deltaTime);
+            this.currentSpeed = laneSpeed(route, this, this.currentSpeed, this.baseSpeed, this.drive || LANE_DRIVE.car, deltaTime);
             segmentsToMove = laneStep(route, this, laneMetres(route, this, deltaTime));
         } else {
             segmentsToMove = this.currentSpeed * deltaTime / segmentLength;
@@ -2517,7 +3102,7 @@ class Car {
         
         // Rotate wheels based on speed
         if (!this.wheelRotation) this.wheelRotation = 0;
-        const rotationSpeed = this.currentSpeed / 0.32; // rad/s = v / r
+        const rotationSpeed = this.currentSpeed / (this.wheelRadius || 0.32); // rad/s = v / r (a model's own tyre: CarModels.LAYOUT)
         this.wheelRotation += rotationSpeed * deltaTime * this.direction;
         
         if (this.wheels) {
@@ -2543,7 +3128,13 @@ class Car {
         const range = legSegmentRange(this.environment);
 
         // Hide car during wrap-around transition
-        if (this.currentSegment > range.end || this.currentSegment < range.start) {
+        if (this.worldSlot && (this.currentSegment > range.end || this.currentSegment < range.start)) {
+            // A world car is spawned again by Traffic.respawnWorldCars
+            this.currentSegment = Math.max(range.start, Math.min(range.end, this.currentSegment));
+            this.segmentProgress = 0;
+            this.carGroup.visible = false;
+            this.wrapped = true;
+        } else if (this.currentSegment > range.end || this.currentSegment < range.start) {
             this.carGroup.visible = false;
 
             this.currentSegment = this.direction < 0 ? range.end : range.start;
@@ -2612,25 +3203,6 @@ class Car {
         // Motorcycle is much smaller, so reduce threshold
         const collisionThreshold = 2.2; // Reduced from 3.0 for more accurate collision
         return distance < collisionThreshold;
-    }
-    
-    onCollision() {
-        // Flash the car body red briefly on collision. This runs every tick
-        // while the bike overlaps the car: a second call must not capture the
-        // red as the colour to restore.
-        if (this.flashTimeout) return;
-        const originalColor = this.body.material.color.getHex();
-        this.body.material.color.setHex(0xff0000);
-        this.body.material.emissive = new THREE.Color(0xff0000);
-        this.body.material.emissiveIntensity = 0.3;
-        
-        // Reset after a short delay
-        this.flashTimeout = setTimeout(() => {
-            this.body.material.color.setHex(originalColor);
-            this.body.material.emissive = new THREE.Color(0x000000);
-            this.body.material.emissiveIntensity = 0;
-            this.flashTimeout = null;
-        }, 200);
     }
     
     getDistanceToOtherCar(otherCar) {
@@ -3123,7 +3695,29 @@ class AIMotorcycle {
         const lean = Vehicle.riderLean(this.leanAngle, this.character.bodyLean);
         this.rider.rotation.z = lean.roll;
         this.rider.position.x = this.riderBasePos.x + lean.shift;
+        this.drawPosture();
         Vehicle.prototype.holdRider.call(this);
+    }
+
+    // The modelled rider's posture from its own speed and its change (Vehicle.POSTURE), as the player's: leaning
+    // forward as it gathers speed, tucked at speed by its bike's riding style, braced upright as it slows. The slope's
+    // pull is read from its own climb since the last step (a crew bike is drawn level along the road)
+    drawPosture() {
+        if (typeof Vehicle.postureRider !== 'function') return;
+        const state = this.posture || (this.posture = Vehicle.postureState());
+        const at = this.bikeGroup.position, speed = this.currentSpeed || 0, dt = this.currentDeltaTime || 0;
+        const last = this.postureLast || (this.postureLast = { x: at.x, y: at.y, z: at.z, speed, on: false });
+        // (a bike put somewhere outside a step, or whose speed was set rather than ridden, is not a pull or a brake)
+        const due = this.postureDue && dt > 0 && last.on && Math.abs(speed - last.speed) <= Vehicle.POSTURE.accelMost * dt;
+        this.postureDue = false;
+        if (due) {
+            const run = Math.hypot(at.x - last.x, at.z - last.z);
+            const pitch = run > 0.01 ? -Math.atan2(at.y - last.y, run) : 0;
+            const felt = Vehicle.feltAccel(speed - last.speed, dt, pitch);
+            Vehicle.stepPosture(state, Vehicle.postureTarget(speed, felt, this.postureGoal || (this.postureGoal = {})), dt);
+        }
+        Object.assign(last, { x: at.x, y: at.y, z: at.z, speed, on: true });
+        Vehicle.postureRider(this, state, this.riderBaseRotX || 0, this.riderBasePos.y, this.riderBasePos.z);
     }
     
     updatePosition() {
@@ -3225,15 +3819,30 @@ class AIMotorcycle {
         if (ride && ride.at.yaw && ride.at.off !== 0 && (ride.state === 'toWait' || ride.state === 'wait' || ride.state === 'out')) {
             this.bikeGroup.rotation.y += ride.at.yaw * Math.max(0, Math.min(1, ride.off / ride.at.off)) ** 2;
         }
+        // A rider that starts in a bay of the leg's start stop stands there, then pulls out to its lane (LegStart.pullOut)
+        if (this.bay && typeof LegStart !== 'undefined') {
+            const at = { x: lane.x, y: lane.y, z: lane.z, heading: this.bikeGroup.rotation.y };
+            if (LegStart.pullOut(this.bay, route.fromUnits(u), at)) {
+                this.bikeGroup.position.set(at.x, at.y, at.z);
+                this.bikeGroup.rotation.y = at.heading;
+                this.pullLean = Number.isFinite(at.lean) ? at.lean : null;
+            } else this.bay = this.pullLean = null;
+        }
         const curvature = lane.curvature * this.direction;
         const targetLean = -Math.atan(this.currentSpeed * this.currentSpeed * curvature / 9.81);
-        this.leanAngle += (targetLean - this.leanAngle) * Math.min(1, 3.0 * (this.currentDeltaTime || 0.016));
+        // (out of a bay on the physics' track, its lean is the physics': LegStart.pullTrack)
+        if (this.bay && Number.isFinite(this.pullLean)) this.leanAngle = this.pullLean;
+        else this.leanAngle += (targetLean - this.leanAngle) * Math.min(1, 3.0 * (this.currentDeltaTime || 0.016));
         const maxLean = Math.PI / 3;
         this.leanAngle = Math.max(-maxLean, Math.min(maxLean, this.leanAngle));
         this.bikeGroup.rotation.z = this.leanAngle;
-        // A rider the player rode into shakes while it slows (CONTACT.crash), less as it gathers itself
-        if (this.shakenS > 0) this.bikeGroup.rotation.z += CONTACT.crash.wobble * Math.sin(2 * Math.PI * CONTACT.crash.wobbleHz * (this.shakeT || 0)) * this.shakenS / CONTACT.crash.slowS;
+        this.bikeGroup.rotation.z += this.shake();
         this.leanRider();
+    }
+
+    // The roll a rider the player rode into shakes by while it slows (CONTACT.crash), less as it gathers itself
+    shake() {
+        return this.shakenS > 0 ? CONTACT.crash.wobble * Math.sin(2 * Math.PI * CONTACT.crash.wobbleHz * (this.shakeT || 0)) * this.shakenS / CONTACT.crash.slowS : 0;
     }
 
     // Where a rider may be off its lane line, for a `want` of metres (+ is Route.LEFT): at most CONTACT.nudge.mostM,
@@ -3291,10 +3900,32 @@ class AIMotorcycle {
         // (the group narrows the crew's spread of cornering to GROUP.cornerSpan of it, up from the slowest)
         const corner = this.ride ? LANE_DRIVE.bike.lateral - (LANE_DRIVE.bike.lateral - pace.corner) * GROUP.cornerSpan : pace.corner;
         this.drive.lateral = Math.min(LANE_DRIVE.bike.lateral * grip, corner * grip * (this.ride ? share ** GROUP.bendPower : share * share));
+        // A rider drawn as a real bike takes its bends within its own bike's limits and plans its braking at its own
+        // bike's brake (LanePilot.limits), its hard braking the bike's upright brake: a real engine gathers speed slower
+        // than the plan's drive.accel at speed (5 m/s^2 at 25 m/s, not 7.35), and braking at the plan's 7.35 as well, it
+        // rode the straights 1.2 m/s slower than the plan alone
+        if (this.body && this.ride) {
+            const own = LanePilot.limits(this.body);
+            this.drive.lateral = Math.min(this.drive.lateral, own.bend);
+            this.drive.plan = own.brake;
+            this.drive.brakeAt = own.brakeAt;
+            this.drive.brake = Math.max(this.drive.brake, own.brakeAt(0));
+            // and gathers speed as hard as its engine pulls at this speed and on this grade where that is more than
+            // drive.accel (Vehicle.worldDrive, over the drag): the plan held a bike that pulls 9 m/s^2 out of a hairpin
+            // to 7.35
+            const body = this.body, world = body.worldPhysics, v = body.speed;
+            this.drive.accel = Math.max(this.drive.accel, body.worldDrive(v) * body.worldMultipliers().acceleration - world.aeroDrag * v * v - (body.worldGrade || 0) * 9.81 * world.slopeGravity);
+        } else this.drive.brakeAt = null;
+        // (one with a keen rider behind it eases its bends and its pull to let it close: GROUP.pass.real)
+        if (this.ride && this.ride.letBend) { this.drive.lateral *= GROUP.pass.real.bendShare; this.drive.accel *= GROUP.pass.real.accelShare; }
     }
 
     update(deltaTime, playerPosition, allBikes, allCars) {
         this.currentDeltaTime = deltaTime;
+        // (the rider's posture moves on once a step: drawPosture)
+        this.postureDue = true;
+        // (the speed the rules start the step from: a real bike's, stepBody)
+        this.speedWas = this.currentSpeed;
         const route = this.environment.route;
         const world = !!route.laneCurve;
         if (world) this.takePace(route);
@@ -3415,6 +4046,9 @@ class AIMotorcycle {
             this.stepNudge(deltaTime);
         }
 
+        // A rider in a bay of the leg's start gives way to the player coming along the road (it stands until the player
+        // has gone by: its pull-out crosses the player's line)
+        if (world && this.givesWay(route, playerPosition, deltaTime)) this.currentSpeed = 0;
         // A world rider eases toward what the pack asks, no faster than it can brake for the bends ahead
         if (world) this.currentSpeed = laneSpeed(route, this, previousSpeed, this.currentSpeed, this.drive || LANE_DRIVE.bike, deltaTime);
 
@@ -3474,7 +4108,220 @@ class AIMotorcycle {
         }
         
         this.updatePosition();
+        this.stepBody(deltaTime);
         this.takeModel(playerPosition);
+    }
+
+    // A rider of a world's group is a real bike (.agent/system/group.md, "The riders as real bikes"): each step the
+    // rules decide its speed and its offset from its lane line as before (they move a plan by them), and a Vehicle
+    // (`body`) is ridden at that speed toward that offset by a LanePilot; the rider's place along its line and its speed
+    // are then the body's, so the rules go on from where it really is. The model is drawn where the body is, pitched on the ground under both tyres, leaned as the physics leans it, its wheels turned at its speed and a
+    // foot down when it stands. The body is put back on the plan when the plan jumps (a restart, a bay) or it falls: a
+    // rider of the crew does not fall (rule 8)
+    static get BODY() {
+        return Object.freeze({
+            // The seconds of the rules' change of speed the body is asked for ahead (LanePilot's throttle and brake
+            // are a share of the speed asked for past the bike's own)
+            leadS: 1,
+            // The seconds over which the change of a step that reached the speed the rules head for is eased before
+            // the body is asked for it
+            rateS: 0.3,
+            // A body further than this from its plan is put back on it (m)
+            snapM: 6,
+            // In a stopping place the model goes from the road's ground to the place's over this either side of the
+            // carriageway's edge (m)
+            placeEdgeM: 0.6,
+            // s for the model to turn from the body's heading to the plan's while it stands (a rider walks the bike
+            // round into its spot in a stopping place)
+            turnS: 1.5
+        });
+    }
+
+    // Whether a rider still in its bay at the leg's start (LegStart.pullOut, the first GIVE_WAY.shareMost of its run)
+    // waits for the player: a player moving faster than movingMs on the road from behindM behind the bay's start to
+    // aheadM past the end of its run (its speed read from its last positions), or a player in front of it within nearM
+    // (on guttannen-grimsel the player rode into a crew bike pulling out across its line, 2.4 s after moving off)
+    static get GIVE_WAY() { return Object.freeze({ shareMost: 0.6, movingMs: 1, behindM: 45, aheadM: 4, nearM: 7 }); }
+
+    givesWay(route, playerPosition, dt) {
+        const bay = this.bay, was = this.playerWas || (this.playerWas = { x: NaN, z: NaN });
+        const moving = playerPosition && Number.isFinite(was.x) && dt > 0 ? Math.hypot(playerPosition.x - was.x, playerPosition.z - was.z) / dt : 0;
+        if (playerPosition) { was.x = playerPosition.x; was.z = playerPosition.z; }
+        if (!bay || !playerPosition || !route.project) return false;
+        const rule = AIMotorcycle.GIVE_WAY, s = route.fromUnits(this.currentSegment + this.segmentProgress);
+        if ((s - bay.s0) / bay.runM > rule.shareMost) return false;
+        const g = this.bikeGroup.position, yaw = this.bikeGroup.rotation.y;
+        const dx = playerPosition.x - g.x, dz = playerPosition.z - g.z;
+        if (Math.hypot(dx, dz) < rule.nearM && dx * Math.sin(yaw) + dz * Math.cos(yaw) > 0) return true;
+        if (moving < rule.movingMs) return false;
+        const p = route.project(playerPosition.x, playerPosition.z, null, this.giveSample || (this.giveSample = {}));
+        if (!(p && p.index >= 0)) return false;
+        return p.s > bay.s0 - rule.behindM && p.s < bay.s0 + bay.runM + rule.aheadM;
+    }
+
+    stepBody(deltaTime) {
+        const route = this.environment.route;
+        if (!Traffic.realRiders || !this.ride || !route.laneCurve || typeof Vehicle === 'undefined' || typeof LanePilot === 'undefined') return;
+        const rule = AIMotorcycle.BODY, g = this.bikeGroup, dir = this.direction;
+        const u = this.currentSegment + this.segmentProgress;
+        const plan = this.plan || (this.plan = { x: 0, y: 0, z: 0, yaw: 0, line: {}, order: { speed: 0, offset: 0, stopAt: undefined, dt: 0 }, out: {} });
+        plan.x = g.position.x; plan.y = g.position.y; plan.z = g.position.z; plan.yaw = g.rotation.y;
+        // The plan's offset from its lane line, square to the line, + to the rider's left (LanePilot's)
+        const line = route.laneCurve(u, dir, 0, 0, plan.line);
+        const off = ((plan.x - line.x) * Math.cos(line.heading) - (plan.z - line.z) * Math.sin(line.heading)) * dir;
+        let body = this.body;
+        if (!body) {
+            // (THREE draws each object's uuid from Math.random: a body built in the ride drew thousands, which moved
+            // every later draw of the world's and made the same seed ride differently. Its own stream draws them)
+            const random = Math.random;
+            Math.random = AIMotorcycle.bodyDraws || (AIMotorcycle.bodyDraws = groupStream(0x5eed));
+            try { body = this.body = new Vehicle(new THREE.Scene(), null, this.character, null, { model: false, crew: true }); } finally { Math.random = random; }
+            body.environment = this.environment;
+            // (the hairpin assist's line capture would steer it toward the road's own line, against the pilot)
+            body.assistLevel = 'off';
+            this.pilot = new LanePilot(LanePilot.lane(route, dir));
+            this.bodyResets = -1;
+        }
+        const far = Math.hypot(body.position.x - plan.x, body.position.z - plan.z) > rule.snapM;
+        if (far || body.crashed || this.bodyDirection !== dir) this.putBody(line, u, far ? 'far' : body.crashed ? body.crashCause || 'crashed' : 'start');
+        // A speed set from outside since the last step (a restart, a proof) is the body's too
+        else if (Number.isFinite(this.syncedSpeed) && Math.abs(this.speedWas - this.syncedSpeed) > 0.01) body.speed = this.speedWas;
+        const pilot = this.pilot, order = plan.order;
+        const stands = this.currentSpeed < 0.05;
+        // The rules asked for this speed and moved the plan by it; the body rides at it, toward the plan's offset, and
+        // stops on the plan's spot when the plan stands
+        // (and how fast that offset changes along the line: a pass's swing, a move into a stopping place)
+        const along = Math.abs(u - (Number.isFinite(plan.u) ? plan.u : u)) * line.metres;
+        order.offsetRate = along > 1e-3 && Number.isFinite(plan.off) ? Math.max(-1, Math.min(1, (off - plan.off) / along)) : 0;
+        plan.u = u;
+        plan.off = off;
+        order.offset = off;
+        order.dt = deltaTime;
+        order.bends = true;
+        order.stopAt = stands ? u * dir : undefined;
+        order.stopBrake = undefined;
+        // A light or what stands ahead in its lane (stopM, metres of ride: Traffic.holdForRoadworks): it plans to stop
+        // short of it as the rules do (laneSpeed: 0.3 m short, at drive.plan)
+        const hold = this.planM !== undefined ? this.planM : this.stopM;
+        if (!stands && hold !== undefined && hold < Infinity) {
+            // (on its spot in a stopping place, not short of it: the pilot stops a few tenths short of where it is told,
+            // and a rider that stood 0.7 m short of its slot never arrived, CrewGroup.going)
+            const at = route.fromUnits(u) + dir * Math.max(0, hold - (this.ride.state === 'toWait' ? 0 : 0.3));
+            order.stopAt = route.toUnits(at) * dir;
+            order.stopBrake = (this.drive || LANE_DRIVE.bike).plan;
+        }
+        // The rules changed the speed by a step's worth of their acceleration or braking: the body is asked for
+        // `leadS` of that change, so it gathers speed and brakes as hard as the rules do
+        const change = this.currentSpeed - (Number.isFinite(this.speedWas) ? this.speedWas : this.currentSpeed);
+        // (a step that reached the speed the rules head for is eased over rateS: its change is the last of the way
+        // there, not a rate, and asked for as one it put the order metres a second either side of the body's speed each
+        // step, so the throttle shut and opened twice a second. A change at the rules' own acceleration or braking is
+        // their rate, asked for at once)
+        const rate = change / Math.max(1e-6, deltaTime);
+        if (!this.laneReached || !Number.isFinite(this.bodyRate)) this.reachedRate = 0;
+        else this.reachedRate += (rate - this.reachedRate) * Math.min(1, deltaTime / rule.rateS);
+        this.bodyRate = this.laneReached ? this.reachedRate : rate;
+        order.speed = stands ? 0 : Math.max(0, this.currentSpeed + this.bodyRate * rule.leadS);
+        pilot.drive(body, order, plan.out);
+        const before = body.speed;
+        body.update(deltaTime, plan.out.steer, plan.out.throttle, plan.out.brake, 0);
+        // A rider of the group brakes no harder than the rules' hard braking (GROUP.brakeMs, drive.brake): the bike's
+        // full brake is harder
+        const most = (this.drive || LANE_DRIVE.bike).brake * deltaTime;
+        if (before - body.speed > most) body.speed = before - most;
+        // It gathers speed no faster than the rules ask (the throttle that holds the pace is a share of the speed
+        // asked for ahead, so it would run past it), and never past its most (CrewGroup: a share of its pace), down a
+        // grade with the throttle shut too
+        const top = Math.min(this.ride.own ? this.baseSpeed * this.ride.own.most : Infinity, before + Math.max(0, change));
+        if (body.speed > top && body.speed > before) body.speed = Math.max(before, top);
+        if (body.crashed) {
+            this.putBody(line, u, body.crashCause || body.crashWhy || 'crashed');
+        } else {
+            // The rules go on from where the body is and how fast it goes: its place along its lane line and its speed
+            // are the rider's (the plan's offset and state stay the rules')
+            pilot.locate(body);
+            // (never past where what stands ahead holds it, holdS: a body that ran a little past its place in a queue
+            // stands at that place. Put back where the rules' plan stood, a body ahead of the plan stood still and held
+            // the plan still for good. A light's line is not held so: a bike that could not stop at it at its braking
+            // has run it, and goes on through as on amber, Roadworks.stopDistance)
+            const past = Number.isFinite(this.lightS) && this.roadworksHold !== null && this.roadworksHold !== undefined && (route.fromUnits(pilot.t * dir) - this.lightS) * dir > 0;
+            if (past) this.roadworksCommit = this.roadworksHold;
+            const ran = Number.isFinite(this.holdS) && !past ? Math.min(pilot.t, route.toUnits(this.holdS) * dir) : pilot.t;
+            const at = Math.max(0, ran * dir);
+            this.currentSegment = Math.floor(at);
+            this.segmentProgress = at - this.currentSegment;
+            this.currentSpeed = body.speed;
+        }
+        this.syncedSpeed = this.currentSpeed;
+        this.drawBody(deltaTime, stands);
+    }
+
+    // The body on the plan: where the plan is, its heading, its speed and upright
+    putBody(line, u, why) {
+        const body = this.body, g = this.bikeGroup;
+        // (the last few reasons, for the proofs: 'start', 'far' or the crash's cause)
+        const log = this.bodyLog || (this.bodyLog = []);
+        if (log.length < 12) log.push({ why, s: Math.round(this.environment.route.fromUnits(u)), speed: Math.round(body.speed * 10) / 10, plan: Math.round(this.currentSpeed * 10) / 10, state: this.ride ? this.ride.state : null });
+        body.reset();
+        body.position.set(g.position.x, line.y, g.position.z);
+        // (heading as the plan does: a bay's heading at a leg's start)
+        body.yawAngle = g.rotation.y;
+        body.speed = this.currentSpeed;
+        body.environment = this.environment;
+        body.findNearestRoadSegment();
+        body.updateMesh();
+        this.pilot = new LanePilot(LanePilot.lane(this.environment.route, this.direction));
+        this.pilot.reset(u * this.direction);
+        this.bodyDirection = this.direction;
+        this.bodyRate = NaN;
+        this.bodyResets++;
+    }
+
+    // The model takes the body's pose: its place and height on the ground, its heading, its pitch on the ground and its
+    // roll (the ground's tilt and the lean), its wheels at its speed and the rider's lean; standing, a foot down
+    drawBody(deltaTime, stands) {
+        const body = this.body, g = this.bikeGroup, b = body.group;
+        g.rotation.order = 'YXZ';
+        g.position.copy(b.position);
+        // Standing on its spot, the model turns to the plan's heading (a stopping place's spot is turned)
+        this.turnShare = Math.max(0, Math.min(1, (this.turnShare || 0) + (stands ? 1 : -1) * deltaTime / AIMotorcycle.BODY.turnS));
+        const turn = Math.atan2(Math.sin(this.plan.yaw - b.rotation.y), Math.cos(this.plan.yaw - b.rotation.y));
+        g.rotation.y = b.rotation.y + turn * this.turnShare * this.turnShare * (3 - 2 * this.turnShare);
+        // In a stopping place it stands on the place's ground (WorldPlaces), level, as the plan has it: eased over as
+        // it moves across, as the plan's height is (updateLanePosition)
+        const ride = this.ride;
+        // (from the carriageway's edge, over PLACE_EDGE_M across it: the place's ground is not the road's)
+        const q = body.projection;
+        // (and in a bay of the leg's start, which stands on the stop's own ground: LegStart)
+        const placed = (ride && Number.isFinite(ride.at.y) && ride.at.off !== 0 && (ride.state === 'toWait' || ride.state === 'wait' || ride.state === 'out')) || !!this.bay;
+        const into = placed && q.index >= 0
+            ? Math.max(0, Math.min(1, (Math.abs(q.lateral) - q.width / 2 + AIMotorcycle.BODY.placeEdgeM) / (2 * AIMotorcycle.BODY.placeEdgeM))) : 0;
+        const tilt = (body.groundTilt || 0) * (1 - into);
+        g.position.y += (this.plan.y - g.position.y) * into;
+        g.rotation.x = b.rotation.x * (1 - into);
+        g.rotation.z = tilt + body.leanAngle + this.shake();
+        // (the ground's share of the drawn roll, which a shake or a lean is read over)
+        this.groundRoll = g.rotation.z - body.leanAngle - this.shake();
+        this.leanAngle = body.leanAngle;
+        this.wheelSpin = (this.wheelSpin || 0) + body.speed / 0.3 * deltaTime;
+        this.rearWheel.rotation.x = this.wheelSpin;
+        this.frontWheel.rotation.x = this.wheelSpin;
+        this.leanRider();
+        // The foot down at a stop is the player's own rule (Vehicle.updateFooting), on the body's ground
+        const foot = this.footing || (this.footing = Object.create(this));
+        Object.assign(foot, {
+            group: g, speed: body.speed, footDown: body.footDown, crashed: false, isJumping: false, isWheelie: false,
+            currentDeltaTime: deltaTime, worldPhysics: body.worldPhysics, groundTilt: tilt, landBob: 0, placeShare: into
+        });
+        if (!foot.footGroundY || foot.footGroundY === Vehicle.prototype.footGroundY) {
+            foot.footGroundY = (x, z) => {
+                const y = this.body.footGroundY(x, z);
+                return foot.placeShare > 0 ? y + (this.plan.y - y) * foot.placeShare : y;
+            };
+            foot.standsOnGround = () => this.body.standsOnGround();
+            foot.footUnder = Vehicle.prototype.footUnder;
+        }
+        Vehicle.prototype.updateFooting.call(foot);
     }
 
     // A model whose files came after the bike set off (BikeModels.crew) is put on when the player cannot see the
@@ -3498,14 +4345,6 @@ class AIMotorcycle {
         const dz = this.bikeGroup.position.z - playerPosition.z;
         const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
         return distance < 0.8;
-    }
-    
-    onCollision() {
-        const originalColor = this.frame.material.color.getHex();
-        this.frame.material.color.setHex(0xff0000);
-        setTimeout(() => {
-            this.frame.material.color.setHex(originalColor);
-        }, 200);
     }
     
     remove() {

@@ -356,6 +356,17 @@ canvas {
 .delta-even { color: var(--c-text); }
 .delta-none { color: var(--c-text-faint); }
 
+/* A ghost's gap at a gate: its tag before the time ("LR +1.42"), in the colour of its marker on the bar */
+.split-deltas small.tag {
+    margin: 0 4px 0 0;
+    font-size: 12px;
+    color: #4d9dff;
+}
+
+.split-deltas small.tag-lr {
+    color: var(--c-gold);
+}
+
 /* Short gameplay call-outs: stacked in the column, newest last */
 .callouts {
     display: flex;
@@ -464,6 +475,231 @@ canvas {
 
 #hudProgressMarks i.on {
     background: var(--c-go);
+}
+
+/* A ghost's place on the bar (js/hud.js setGhostMarks, --at): a pin taller than the checkpoint ticks, in its role's
+   colour (the leg record gold, the own best and a picked ghost a strong blue), so it shows past the rider's dot drawn
+   over it. Its tag is under the bar, on the side away from the other ghost (data-side) */
+.hud-progress-ghost {
+    --ghost: #4d9dff;
+    position: absolute;
+    left: var(--at);
+    top: 50%;
+    width: 4px;
+    height: 18px;
+    margin: -9px 0 0 -2px;
+    border-radius: 2px;
+    background: var(--ghost);
+    box-shadow: 0 0 0 1.5px rgba(10, 14, 22, 0.9);
+}
+
+.hud-progress-ghost[hidden] {
+    display: none;
+}
+
+/* (the tags under the bar get their own room: the line under the progress element moves down while a ghost rides) */
+.hud-progress:has(.hud-progress-ghost:not([hidden])) {
+    margin-bottom: 19px;
+}
+
+.hud-progress-ghost[data-role="lr"] {
+    --ghost: var(--c-gold);
+}
+
+.hud-progress-ghost::after {
+    position: absolute;
+    top: 17px;
+    left: 50%;
+    transform: translateX(-50%);
+    font: 800 11px / 1 var(--font-ui);
+    letter-spacing: 0.04em;
+    color: var(--ghost);
+    text-shadow: 0 0 3px rgba(10, 14, 22, 0.95);
+    white-space: nowrap;
+}
+
+.hud-progress-ghost[data-side="left"]::after {
+    left: auto;
+    right: -1px;
+    transform: none;
+}
+
+.hud-progress-ghost[data-side="right"]::after {
+    left: -1px;
+    transform: none;
+}
+
+.hud-progress-ghost[data-role="lr"]::after {
+    content: 'LR';
+}
+
+.hud-progress-ghost[data-role="pb"]::after {
+    content: 'PB';
+}
+
+/* The ghost strip (js/hud.js setGhostStrip): the ride round the rider on a track, his dot at its middle and each
+   ghost's pin at its distance from him (--at; the window is HudRules.stripHalf), in its role's colour as on the bar.
+   Under the track a readout for each ghost at an end, on its pin's side of the rider (data-side): its role in its
+   colour and its live gap large, green ahead and red behind. The readout does not move with its pin, so the eye
+   finds it in one place; the two swap ends only when one ghost passes the other. A ghost past an end keeps its pin
+   there, with an arrow pointing on (data-out). While the strip shows, the bar's pins are thin ticks with no tags: the strip names the ghosts */
+.hud-ghost-strip {
+    position: relative;
+    margin: 2px 8px 2px;
+}
+
+.hud-ghost-strip[hidden] {
+    display: none;
+}
+
+.hud-strip-track {
+    position: relative;
+    height: 16px;
+}
+
+.hud-strip-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 1px;
+    background: rgba(255, 255, 255, 0.3);
+}
+
+/* (its ends: the window's edges) */
+.hud-strip-line::before,
+.hud-strip-line::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    width: 2px;
+    height: 8px;
+    background: rgba(255, 255, 255, 0.45);
+}
+
+.hud-strip-line::before { left: 0; }
+.hud-strip-line::after { right: 0; }
+
+.hud-strip-at {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border-radius: 50%;
+    background: var(--c-text);
+    box-shadow: 0 0 0 2px rgba(10, 14, 22, 0.8);
+}
+
+.hud-strip-pin {
+    --ghost: #4d9dff;
+    position: absolute;
+    left: var(--at);
+    top: 50%;
+    width: 4px;
+    height: 14px;
+    margin: -7px 0 0 -2px;
+    border-radius: 2px;
+    background: var(--ghost);
+    box-shadow: 0 0 0 1.5px rgba(10, 14, 22, 0.9);
+}
+
+.hud-strip-pin[data-role="lr"],
+.hud-strip-read[data-role="lr"] {
+    --ghost: var(--c-gold);
+}
+
+/* Past an end: an arrow outside the pin, pointing the way the ghost is */
+.hud-strip-pin[data-out]::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    border: 5px solid transparent;
+}
+
+.hud-strip-pin[data-out="ahead"]::before {
+    left: 4px;
+    border-left: 6px solid var(--ghost);
+}
+
+.hud-strip-pin[data-out="behind"]::before {
+    right: 4px;
+    border-right: 6px solid var(--ghost);
+}
+
+.hud-strip-reads {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    margin-top: 2px;
+}
+
+.hud-strip-read {
+    --ghost: #4d9dff;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+/* (the readout of the ghost further on stands at the right; one alone on its own side) */
+.hud-strip-read[data-side="right"] {
+    order: 2;
+    margin-left: auto;
+}
+
+.hud-strip-read i {
+    font: 800 15px / 1 var(--font-ui);
+    font-style: normal;
+    letter-spacing: 0.04em;
+    color: var(--ghost);
+}
+
+.hud-strip-read b {
+    font: 800 24px / 1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    text-shadow: 0 0 3px rgba(10, 14, 22, 0.95);
+}
+
+/* (the bar's pins become thin ticks with no tags: the strip is the one place that names the ghosts and their gaps) */
+.hud-top:has(.hud-ghost-strip:not([hidden])) .hud-progress-ghost {
+    width: 2px;
+    height: 10px;
+    margin: -5px 0 0 -1px;
+    box-shadow: none;
+    opacity: 0.75;
+}
+
+.hud-top:has(.hud-ghost-strip:not([hidden])) .hud-progress-ghost::after {
+    content: none;
+}
+
+.hud-top:has(.hud-ghost-strip:not([hidden])) .hud-progress:has(.hud-progress-ghost:not([hidden])) {
+    margin-bottom: 4px;
+}
+
+/* On a narrow screen (js/hud.js placeStrip) the strip stands under the timer's panel, as wide as the column, on a
+   panel of its own: in the panel it had about 120 px, and a 1 s gap was a few pixels again */
+.hud-ghost-strip.apart {
+    box-sizing: border-box;
+    width: calc(100% - 32px);
+    margin: 0 16px;
+    padding: 4px 0 6px;
+}
+
+/* (its panel reaches past the track's ends, so the pins keep the strip's own width) */
+.hud-ghost-strip.apart::before {
+    content: '';
+    position: absolute;
+    inset: 0 -16px;
+    z-index: -1;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--r-md);
 }
 
 .hud-progress-at {
@@ -933,8 +1169,10 @@ body.touch.world-ride .hud-guide {
 }
 
 /* The loading note of a world (js/main.js startWorld) */
-/* While a world loads there is no ride: no HUD over the loading screen */
-body.world-loading-on .hud {
+/* While a world loads there is no ride: no HUD over the loading screen, nor under the error card of a ride that could
+   not load (Game.showLoadError) */
+body.world-loading-on .hud,
+body.load-error-on .hud {
     visibility: hidden;
 }
 
@@ -1322,10 +1560,8 @@ body.in-menu .virtual-button-camera {
 .btn,
 .finish-btn,
 .showcase-continue,
-.select-leg-btn,
 .leaderboard-submit-btn,
-.leaderboard-cancel-btn,
-.lb-close {
+.leaderboard-cancel-btn {
     /* Not flex: a label like <u>R</u>estart must stay one run of text */
     display: inline-block;
     vertical-align: middle;
@@ -1346,23 +1582,20 @@ body.in-menu .virtual-button-camera {
 
 .btn:hover,
 .finish-btn:hover,
-.leaderboard-cancel-btn:hover,
-.lb-close:hover {
+.leaderboard-cancel-btn:hover {
     background: rgba(255, 255, 255, 0.13);
     border-color: rgba(255, 255, 255, 0.3);
 }
 
 .btn:active,
 .finish-btn:active,
-.showcase-continue:active,
-.select-leg-btn:active {
+.showcase-continue:active {
     transform: translateY(1px);
 }
 
 .btn-primary,
 .finish-btn.primary,
 .showcase-continue,
-.select-leg-btn,
 .leaderboard-submit-btn {
     background: linear-gradient(180deg, #3fe887, #1fb760);
     border-color: rgba(255, 255, 255, 0.25);
@@ -1374,7 +1607,6 @@ body.in-menu .virtual-button-camera {
 .btn-primary:hover,
 .finish-btn.primary:hover,
 .showcase-continue:hover:not(:disabled),
-.select-leg-btn:hover,
 .leaderboard-submit-btn:hover:not(:disabled) {
     background: linear-gradient(180deg, #5ef39d, #27c96c);
     border-color: rgba(255, 255, 255, 0.4);
@@ -1401,8 +1633,7 @@ body.in-menu .virtual-button-camera {
 .carousel-arrow:focus-visible,
 .carousel-back:focus-visible,
 .leaderboard-submit-btn:focus-visible,
-.leaderboard-cancel-btn:focus-visible,
-.lb-close:focus-visible {
+.leaderboard-cancel-btn:focus-visible {
     outline: 3px solid var(--c-gold);
     outline-offset: 2px;
 }
@@ -1413,7 +1644,7 @@ body.in-menu .virtual-button-camera {
     text-underline-offset: 3px;
 }
 
-/* Run cards: crash and finish */
+/* Run cards: the error card of a ride that could not load */
 .run-card {
     position: fixed;
     left: 50%;
@@ -1429,32 +1660,24 @@ body.in-menu .virtual-button-camera {
     text-align: center;
 }
 
-/* The crashed bike stays in view below the card */
-.crash-card {
+/* A world or the hill ride that could not load (Game.showLoadError) */
+.load-error-card {
     top: max(calc(var(--edge-top) + 96px), 22vh);
     transform: translateX(-50%);
     border-top: 3px solid var(--c-bad);
     animation: card-in 0.3s var(--ease-out) both;
 }
 
-.crash-title {
-    font: italic 800 clamp(44px, 3vw + 30px, 64px) / 1 var(--font-display);
+.load-error-title {
+    font: italic 800 clamp(24px, 1.5vw + 18px, 32px) / 1.1 var(--font-display);
     letter-spacing: 0.04em;
     color: var(--c-bad);
-    text-shadow: 0 0 24px rgba(255, 90, 90, 0.35);
-    animation: crash-hit 0.45s var(--ease-out) both;
 }
 
-.crash-sub {
+.load-error-text {
     margin-top: var(--sp-2);
     font-size: var(--fs-md);
     color: var(--c-text-dim);
-}
-
-.crash-tip {
-    margin-top: var(--sp-2);
-    font-size: var(--fs-sm);
-    color: var(--c-text-faint);
 }
 
 .run-buttons {
@@ -1472,14 +1695,6 @@ body.in-menu .virtual-button-camera {
 @keyframes card-in {
     from { opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.97); }
     to { opacity: 1; transform: translateX(-50%); }
-}
-
-@keyframes crash-hit {
-    0% { opacity: 0; transform: scale(1.5); }
-    40% { opacity: 1; transform: scale(0.96) translateX(-6px); }
-    55% { transform: translateX(5px); }
-    70% { transform: translateX(-3px); }
-    100% { transform: none; }
 }
 
 /* Finish screen: the time leads, style points follow */
@@ -1614,6 +1829,46 @@ body.in-menu .virtual-button-camera {
     min-height: 52px;
     padding: 16px 20px;
     font-size: var(--fs-md);
+}
+
+/* The ghosts of a world board (js/world/ghost.js, GhostPicker): over the finish card */
+.ghost-note {
+    margin-top: var(--sp-2);
+    font-size: var(--fs-sm);
+    color: var(--c-text-dim);
+}
+
+.ghost-board {
+    margin-top: var(--sp-3);
+    font-size: var(--fs-sm);
+    color: var(--c-text-dim);
+}
+
+.ghost-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    text-align: left;
+}
+
+.ghost-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    color: var(--c-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.ghost-row .finish-btn {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+}
+
+.ghost-head {
+    margin-top: var(--sp-2);
+    font-weight: 700;
+    color: var(--c-accent);
 }
 
 /* The unlock moment */
@@ -1751,23 +2006,7 @@ body.in-menu .virtual-button-camera {
     text-shadow: 0 2px 18px rgba(0, 0, 0, 0.8), 0 0 30px rgba(74, 168, 255, 0.35);
 }
 
-/* A short line under the menu title: the world's data did not load and the legs took over */
-.menu-notice {
-    align-self: center;
-    max-width: min(560px, 100%);
-    margin: 0 0 var(--sp-2);
-    padding: 8px 14px;
-    border-radius: var(--r-md);
-    border: 1px solid color-mix(in srgb, var(--c-warn) 55%, transparent);
-    background: var(--panel-bg-strong);
-    color: var(--c-warn);
-    font: 600 var(--fs-sm) / 1.35 var(--font-ui);
-    text-align: center;
-    pointer-events: auto;
-}
-
-.showcase-panel .character-select-screen,
-.showcase-panel .track-select-screen {
+.showcase-panel .character-select-screen {
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -2100,12 +2339,7 @@ body.home-map-on .home-panel {
     text-align: left;
 }
 
-.home .menu-notice {
-    align-self: stretch;
-}
-
-.home .character-select-screen,
-.home .track-select-screen {
+.home .character-select-screen {
     gap: var(--sp-3);
 }
 
@@ -2588,8 +2822,7 @@ body.touch .map-pin {
         font-size: 26px;
     }
 
-    .home .character-select-screen,
-    .home .track-select-screen {
+    .home .character-select-screen {
         gap: var(--sp-2);
     }
 
@@ -2659,8 +2892,7 @@ body.touch .map-pin {
     }
 
     /* The panel scrolls; RIDE and the ways on stay at its foot */
-    .home .character-select-screen .showcase-actions,
-    .home .track-select-screen .showcase-actions {
+    .home .character-select-screen .showcase-actions {
         position: sticky;
         bottom: calc(-1 * (var(--home-pad) + env(safe-area-inset-bottom, 0px)));
         z-index: 1;
@@ -2718,8 +2950,7 @@ body.touch .map-pin {
     display: flex;
 }
 
-.leaderboard-entry-panel,
-.lb-panel {
+.leaderboard-entry-panel {
     box-sizing: border-box;
     width: min(440px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
@@ -2740,8 +2971,7 @@ body.touch .map-pin {
     to { opacity: 1; transform: none; }
 }
 
-.leaderboard-entry-title,
-.lb-title {
+.leaderboard-entry-title {
     margin: 0 0 var(--sp-3);
     font: italic 800 clamp(28px, 2vw + 18px, 40px) / 1 var(--font-display);
     letter-spacing: 0.08em;
@@ -2749,8 +2979,7 @@ body.touch .map-pin {
     color: var(--c-text);
 }
 
-.leaderboard-entry-subtitle,
-.lb-leg {
+.leaderboard-entry-subtitle {
     margin: 0 0 var(--sp-5);
     font-size: var(--fs-md);
     color: var(--c-text-dim);
@@ -2814,35 +3043,63 @@ body.touch .map-pin {
     color: var(--c-bad);
 }
 
-/* Best-times viewer over the menu */
-.lb-viewer {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-overlay);
+/* The player's account on the name entry (AccountPanel.line, js/account.js): a guest may sign in with Google */
+.leaderboard-account {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    background: rgba(4, 8, 16, 0.75);
-}
-
-.lb-panel {
-    border-top-color: var(--c-gold);
-}
-
-.lb-body {
-    font-size: var(--fs-md);
+    gap: var(--sp-1) var(--sp-2);
+    margin: calc(-1 * var(--sp-3)) 0 var(--sp-4);
+    font-size: var(--fs-sm);
     color: var(--c-text-dim);
 }
 
-.lb-best {
-    margin-bottom: var(--sp-3);
-    font-weight: 600;
+.leaderboard-account:empty {
+    display: none;
+}
+
+.leaderboard-google-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 1px solid var(--panel-border);
+    border-radius: var(--r-md);
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--c-text);
+    font: 600 var(--fs-sm) / 1.1 var(--font-ui);
+    cursor: pointer;
+}
+
+.leaderboard-google-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+.leaderboard-google-btn[hidden] {
+    display: none;
+}
+
+.leaderboard-result-verified {
+    margin: var(--sp-1) 0;
+    font-size: var(--fs-sm);
+    color: var(--c-text-dim);
+}
+
+/* The mark beside the initials of a row sent from a Google account */
+.lb-verified {
+    display: inline-block;
+    margin-left: 0.3em;
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0;
     color: var(--c-go);
 }
 
-.lb-best.none,
+/* A board's line that says why a time is not sent (no game account) */
 .lb-note {
-    color: var(--c-text-faint);
+    margin: var(--sp-2) 0 0;
+    font-size: var(--fs-sm);
+    color: var(--c-text-dim);
 }
 
 .lb-table {
@@ -2871,10 +3128,6 @@ body.touch .map-pin {
     font: 700 var(--fs-lg) / 1 var(--font-display);
     font-variant-numeric: tabular-nums;
     color: var(--c-text);
-}
-
-.lb-close {
-    margin-top: var(--sp-5);
 }
 
 /* Small screens */
@@ -2939,7 +3192,7 @@ body.touch .map-pin {
         width: calc(100vw - 2 * var(--edge) - 2 * 44px - 2 * var(--sp-2));
     }
 
-    .crash-card {
+    .load-error-card {
         padding: var(--sp-4);
     }
 }
@@ -3063,13 +3316,13 @@ body.touch .map-pin {
         padding-bottom: 8px;
     }
 
-    .crash-card {
+    .load-error-card {
         top: calc(var(--edge-top) + 76px);
         padding: var(--sp-3) var(--sp-4);
     }
 
-    .crash-title {
-        font-size: 36px;
+    .load-error-title {
+        font-size: 24px;
     }
 
     .run-buttons {
@@ -3086,18 +3339,17 @@ body.touch .map-pin {
 
     .split-popup.show,
     .callout,
-    .crash-card,
-    .crash-title,
+    .load-error-card,
+    .load-error-title,
     .finish-banner,
     .finish-time,
     .unlock-panel,
     .leaderboard-entry-panel,
-    .lb-panel,
     .hud-combo.bump {
         animation: none;
     }
 
-    .crash-card {
+    .load-error-card {
         transform: translateX(-50%);
     }
 
@@ -3231,11 +3483,6 @@ body.touch .map-pin {
 .tuning-row[data-changed] .tuning-label,
 .tuning-row[data-changed] .tuning-value {
     color: var(--c-warn);
-}
-
-/* A row that only a world ride reads says nothing on a classic leg */
-.tuning-panel[data-ride="legs"] .tuning-row[data-world] {
-    opacity: 0.4;
 }
 
 .tuning-step,
@@ -3377,7 +3624,9 @@ body.run-over .tuning-panel,
 body.in-menu .tuning-open,
 body.in-menu .tuning-panel,
 body.world-loading-on .tuning-open,
-body.world-loading-on .tuning-panel {
+body.world-loading-on .tuning-panel,
+body.load-error-on .tuning-open,
+body.load-error-on .tuning-panel {
     display: none;
 }
 
@@ -3574,6 +3823,89 @@ body.photo-mode .virtual-button-pause {
     max-width: calc(100vw - 32px);
 }
 
+/* The key list of debug mode (js/debugkeys.js, .agent/system/ui.md): on the left edge under the debug tags (FPS,
+   tuned, the tuning button, the graphics level), clear of the timer's column, the mini map, the gauge and the key hints.
+   Outside #hud, so the free fly (which hides the HUD) keeps it. Collapsed, a one-line tab in the same corner. Not a
+   dialog: only the header (the tab) takes the pointer, and nothing takes the focus. Not on touch */
+.debug-keys {
+    position: fixed;
+    top: calc(var(--edge-top) + 108px);
+    left: var(--edge-left);
+    z-index: calc(var(--z-hud) + 5);
+    box-sizing: border-box;
+    max-width: 260px;
+    max-height: calc(100vh - var(--edge-top) - 108px - var(--edge-bottom) - 84px);
+    overflow: hidden;
+    padding: 5px 8px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--r-sm);
+    background: rgba(10, 14, 22, 0.55);
+    font: 500 11px / 1.3 var(--font-ui);
+    color: var(--c-text);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.debug-keys[hidden],
+body.touch .debug-keys {
+    display: none;
+}
+
+.debug-keys-head {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    margin: -5px -8px 3px;
+    padding: 5px 8px 0;
+    pointer-events: auto;
+    cursor: pointer;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--c-text-dim);
+}
+
+.debug-keys.collapsed .debug-keys-head {
+    margin-bottom: -6px;
+    padding-bottom: 6px;
+    color: var(--c-text);
+}
+
+.debug-keys.collapsed .debug-keys-list {
+    display: none;
+}
+
+.debug-keys-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1px 8px;
+    margin: 0;
+}
+
+.debug-keys-list dt {
+    white-space: nowrap;
+    color: var(--c-text-dim);
+}
+
+.debug-keys-list dd {
+    margin: 0;
+    white-space: nowrap;
+}
+
+.debug-keys kbd {
+    display: inline-block;
+    min-width: 9px;
+    margin-right: 2px;
+    padding: 0 3px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.16);
+    font: 700 10px / 1.35 var(--font-ui);
+    text-align: center;
+    color: #fff;
+}
+
 /* The free-fly camera of debug mode (js/world/freefly.js): no HUD, and its help, readout and buttons along the foot */
 body.free-fly #hud,
 body.free-fly .virtual-controls-left,
@@ -3660,12 +3992,38 @@ body.stop-scene .virtual-button-pause {
     max-height: 45vh;
     padding: 12px 18px;
     background: rgba(8, 10, 14, 0.9);
-    animation: stop-card-in 0.5s var(--ease-out) both;
+    animation: stop-card-in 0.9s var(--ease-out) both;
 }
 
 @keyframes stop-card-in {
     from { opacity: 0; transform: translate(-50%, 20%); }
     to { opacity: 1; transform: translateX(-50%); }
+}
+
+/* On a wide screen the card stands on the side of the held view the parked group is not on (EndShot.compose), and
+   fades in over the held view */
+@media (min-width: 900px) {
+    .finish-banner.stop-card.stop-card-left,
+    .finish-banner.stop-card.stop-card-right {
+        max-width: min(40vw, 560px);
+        transform: none;
+        animation: stop-card-side-in 0.9s var(--ease-out) both;
+    }
+
+    .finish-banner.stop-card.stop-card-left {
+        left: 24px;
+        right: auto;
+    }
+
+    .finish-banner.stop-card.stop-card-right {
+        left: auto;
+        right: 24px;
+    }
+}
+
+@keyframes stop-card-side-in {
+    from { opacity: 0; transform: translateY(12%); }
+    to { opacity: 1; transform: none; }
 }
 
 .finish-banner.stop-card .finish-title {
@@ -3708,4 +4066,109 @@ body.stop-scene .virtual-button-pause {
     padding-left: 8px;
     padding-right: 8px;
     white-space: nowrap;
+}
+
+/* The drone (js/world/drone.js): its bar along the foot (a dialog), the OSD at the top left, the reticle round the
+   drone in the line-of-sight view, and the hint in the car park. The ride's touch controls give way to the bar's */
+body.drone-out .virtual-controls-left,
+body.drone-out .virtual-controls-right,
+body.drone-out .virtual-button-camera {
+    visibility: hidden;
+}
+
+.drone-bar,
+.drone-hint {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 12px;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    font-size: 12px;
+    outline: none;
+}
+
+.drone-help {
+    margin: 0;
+}
+
+.drone-buttons,
+.drone-pad {
+    display: flex;
+    gap: 6px;
+}
+
+/* The touch sticks only where the pointer is a finger */
+.drone-pad {
+    display: none;
+}
+
+@media (pointer: coarse) {
+    .drone-pad {
+        display: grid;
+        grid-template-columns: repeat(4, 44px);
+        gap: 6px;
+    }
+
+    .drone-help {
+        display: none;
+    }
+}
+
+.drone-stick {
+    min-height: 44px;
+    touch-action: none;
+    user-select: none;
+}
+
+.drone-osd {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    white-space: pre;
+    font: 600 13px/1.5 ui-monospace, Menlo, monospace;
+    color: #f2f4f0;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    pointer-events: none;
+}
+
+.drone-osd-fpv {
+    color: #b8ffcc;
+}
+
+.drone-osd-warn {
+    color: #ffb070;
+}
+
+.drone-reticle {
+    position: fixed;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    border: 2px solid rgba(184, 255, 204, 0.9);
+    border-radius: 50%;
+    pointer-events: none;
+    display: none;
+}
+
+.drone-reticle-edge {
+    border-style: dashed;
+    border-color: rgba(255, 176, 112, 0.95);
+}
+
+/* A world crash's put-down (Game.showPickupFade): the view dips to black while the bike is moved back onto the road. It
+   follows the canvas in the page, so the HUD and every dialog stay over it */
+.pickup-fade {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    pointer-events: none;
+    opacity: 0;
+    transition: none;
 }

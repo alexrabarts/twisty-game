@@ -80,6 +80,37 @@ describe('the ground under a viaduct (TerrainMesh.pitCuts)', () => {
         const built = TerrainMesh.build(t, null, 0, null, null, TerrainMesh.cuts(t, [], null, null, pits));
         expect(built.mesh.userData.parts.faces[1]).toBeGreaterThan(0);
     });
+
+    // A triangle cut by a row of a pit's quads, the first one's face slanted, so its line runs on across the
+    // triangle where the next quad holds it (Räterichsboden's downstream face: a face of land from the land's height
+    // down to the floor stood inside the pit along that line, with no land beside it)
+    describe('a triangle cut by several quads', () => {
+        const tri = [[0, 0], [0, 8], [8, 0]];
+        const a = { c: [[-4, 0.4], [0, 2], [0, 5], [-4, 5]], f: [80, 80], outer: [true, false, true, false] };
+        const b = { c: [[0, 2], [4, 2], [4, 5], [0, 5]], f: [80, 80], outer: [true, false, true, false] };
+        const c = { c: [[4, 2], [10, 2], [10, 5], [4, 5]], f: [80, 80], outer: [true, false, true, false] };
+        const area = poly => { let s = 0; for (let k = 0; k < poly.length; k++) { const p = poly[k], q = poly[(k + 1) % poly.length]; s += p.x * q.z - q.x * p.z; } return Math.abs(s) / 2; };
+        const check = (near, outside, length) => {
+            const record = TerrainMesh.pitTriangle(tri, null, near);
+            const sum = capped => record.parts.filter(p => p.capped === capped).reduce((s, p) => s + p.tris.reduce((t, k) => t + area(k.map(i => p.verts[i])), 0), 0);
+            // (the whole triangle kept, and outside the quads as much land as lies there)
+            expect(sum(false) + sum(true)).toBeCloseTo(32, 6);
+            expect(sum(false)).toBeCloseTo(outside, 6);
+            let total = 0;
+            for (const face of record.faces) {
+                const mx = (face.a.x + face.b.x) / 2, mz = (face.a.z + face.b.z) / 2, nl = Math.hypot(face.nx, face.nz);
+                // (land beside it: a step out of the pit is in no quad)
+                const ox = mx - (face.nx / nl) * 0.05, oz = mz - (face.nz / nl) * 0.05;
+                expect(near.some(q => TerrainMesh.pitInside(q, ox, oz))).toBe(false);
+                total += Math.hypot(face.b.x - face.a.x, face.b.z - face.a.z);
+            }
+            expect(total).toBeCloseTo(length, 6);
+        };
+
+        // (the pit ends at the second quad's far row: 4 m of face at z 2, 3 m at z 5, 2 m at x 4)
+        test('by two', () => check([a, { ...b, outer: [true, true, true, false] }], 32 - 11.5, 9));
+        test('by three', () => check([a, b, c], 32 - 13.5, 9));
+    });
 });
 
 // The viaducts of a world, streamed along `spans` of its ride

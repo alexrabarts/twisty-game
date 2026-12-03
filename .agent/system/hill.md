@@ -4,7 +4,7 @@ The hill ride is a short ride of its own. The address key `RideMode.HILL_KEY` (j
 
 A boy pushes a heavy delivery bicycle on foot up the top of a steep cobbled lane through a stone village to the bakery's cart, where his basket fills with loaves. The ride then holds on the opening shot, and he rides down. On the way down he throws bread at the doors that wait for it (see "The day"). Near the bottom the camera stops and the bicycle rolls on round the last curve and out of sight. The picture fades to a loaf on a board, the band plays its last chord, and the end card shows the time, the best and the board.
 
-The ride is timed, but no clock shows during the ride. The time shows only on the end card (see "The time and the board"). The classic legs and the world are not touched. If its model does not load, the classic legs open with `RideMode.HILL_FAIL_NOTE`.
+The ride is timed, but no clock shows during the ride. The time shows only on the end card (see "The time and the board"). The world is not touched. If its model does not load, the error card opens with `RideMode.HILL_FAIL_NOTE`, and its Retry loads the page again (`Game.showLoadError`).
 
 The owner gave key frames of the scene he had in mind. The frames are private and stay out of the repo. Only shapes, sizes, colour numbers and camera places come from them. No bread brand, logo or wordmark is on any model or text. The frame plate on the bicycle is blank, and the loaves are plain.
 
@@ -231,7 +231,7 @@ The ending (`HillLane.RULE.end`, `HillRide.updateEnding`) goes through these pha
 - **The finish.** The finish line is `HillLane.RULE.end.stopS` (s 444), on the last left. There the camera stops and the ending begins (`HillBoard.finishS`).
 - **The gates.** Three timing lines, `HillBoard.GATES_S`: s 120 on the main straight, s 230 and s 340 before the sharp right.
 - **The clock.** It counts physics time, one step of 1/120 s at a time (`HillBoard.step`), so a slow frame changes nothing.
-- **A fall.** The in-place restart adds 5 s to the clock and counts one restart, as on a world ride (`LIMITS.penaltyMs`).
+- **A fall.** The in-place restart adds 5 s to the clock and counts one restart (`LIMITS.penaltyMs`). A world ride no longer does (its pick-up is on the clock: `.agent/system/world.md`, "The pick-up"); the hill ride has no ghost and keeps its own rule.
 - **A missed door.** A door passed without its loaf adds 5 s to the clock (`HillDay.MISS_MS`, `HillBoard.penalise`). The cost is in every later gate time and in the finish, so the proof chain signs it. The board ranks this time. The loaves, the freewheel and the clean mark are not on the board: they show on the end card only.
 - **R.** R starts the day again: the same day's number, the clock and the run from the day's start (the climb on the first day, the stall on the days after). It drops the open session.
 - **No clock on screen.** The HUD is hidden on the hill ride, and nothing draws the time until the card. `tests/unit/hill-board.test.js` holds this.

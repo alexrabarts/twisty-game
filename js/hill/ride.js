@@ -335,7 +335,9 @@ class HillRide {
             unavailable: 'Board unavailable',
             empty: 'No times on the board yet',
             untimed: 'This ride is not on the board: debug mode, test data, a tuned ride or a place set by a tool',
-            notOpen: 'Board unavailable: the online board for this ride is not open yet'
+            notOpen: 'Board unavailable: the online board for this ride is not open yet',
+            // (then the reason, PlayerAccount.blockedReason)
+            noAccount: 'Your time is kept on this device. The online board needs a game account, and'
         });
     }
 
@@ -830,7 +832,15 @@ class HillRide {
         }
         if (!timed) return;
         await this.fillBoard(ran);
-        if (ran !== this.cardRun || !open) return;
+        if (ran !== this.cardRun) return;
+        if (session && session.noAccount) {
+            const note = document.createElement('p');
+            note.className = 'lb-note';
+            note.dataset.noAccount = '';
+            note.textContent = `${notes.noAccount} ${session.noAccount}.`;
+            card.board.appendChild(note);
+        }
+        if (!open) return;
         card.name.hidden = false;
         card.name.focus({ preventScroll: true });
     }
@@ -886,13 +896,15 @@ class HillRide {
             const falls = entry.restarts > 0 ? ` ${entry.restarts}R` : '';
             const cells = [
                 [`${entry.rank !== undefined ? entry.rank : i + 1}.`, 'lb-rank'],
-                [String(entry.playerName), 'lb-name'],
+                [String(entry.playerName), 'lb-name', entry.verified === true],
                 [`${HillBoard.format(entry.totalTime)}${falls}${entry.flagged ? ' (flagged)' : ''}`, 'lb-time']
             ];
-            for (const [text, className] of cells) {
+            for (const [text, className, verified] of cells) {
                 const cell = row.insertCell();
                 cell.className = className;
                 cell.textContent = text;
+                // A row sent from a Google account: a small mark beside the initials (AccountPanel.mark)
+                if (verified && typeof AccountPanel !== 'undefined') cell.appendChild(AccountPanel.mark());
             }
         });
         card.board.replaceChildren(table);

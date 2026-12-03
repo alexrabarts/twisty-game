@@ -10,9 +10,9 @@ import { resolveCacheDir, findGpkg, ensureAlti3d, TLM_NAME } from './cache.mjs';
 import { loadEdges } from './inspect.mjs';
 import { stageDefs } from './stages.mjs';
 import { buildCorridorGraph, degreeOf, GraphGapError } from './graph.mjs';
-import { resampleEdge, resampleLine, polylineLengths } from './resample.mjs';
+import { resampleEdge, resampleLine, polylineLengths, nearestOnPolyline, STRAY_M, STRAY_RATIO, STRAY_EXTRA_M } from './resample.mjs';
 import { profileEdge, reconcileNodes, limitRideCrests, demGaps, summariseGaps, FLAG } from './profile.mjs';
-import { createBencher, TILE_M } from './bench.mjs';
+import { createBencher, HOUSE_CUT_MAX_M, TILE_M } from './bench.mjs';
 import { rasterizeCover, coverLookup, coverPolysFromRows } from './landcover.mjs';
 import { buildingsFromRows, clearOfRoads } from './buildings.mjs';
 import { buildJunctions } from './junctions.mjs';
@@ -24,7 +24,7 @@ import { syntheticSource } from './synthetic.mjs';
 import { buildFarLand, horizonSinks, laidLows, storedTiles, COPERNICUS_NOTICE } from './farland.mjs';
 import { TILE_N } from './bench.mjs';
 import { RIDE_WIDTH_M, classWidth, narrowRide } from './widths.mjs';
-import { mapPlaces, foundPlaces, applyPads, mouthsOf, numberPlaces } from './places.mjs';
+import { mapPlaces, foundPlaces, applyPads, mouthsOf, numberPlaces, handRows, handProblem } from './places.mjs';
 import { findStops } from './stops.mjs';
 
 export { RIDE_WIDTH_M, classWidth };
@@ -191,6 +191,24 @@ function resampleRide(edges, ride, nodes) {
   return legs;
 }
 
+// The edges drawn off their mapped line (tools/world/resample.mjs): ridden longer than STRAY_RATIO times the map plus
+// STRAY_EXTRA_M, or with a sample more than STRAY_M from it. `fillet`: the gap is a rounded bend's (a mapped hairpin
+// tighter than rMin drawn at rMin, its sag up to about 16 m), not a rider thrown off the line. The manifest keeps the
+// list (`strays`), so a test can read it without the source
+export function straysOf(edges) {
+  const out = [];
+  for (const e of edges) {
+    const cum = e.srcCum ?? polylineLengths(e.srcPts), mapped = cum[cum.length - 1];
+    let worst = 0;
+    for (let i = 0; i < e.x.length; i++) worst = Math.max(worst, nearestOnPolyline(e.srcPts, cum, e.x[i], e.z[i]).dist);
+    const longer = e.length > mapped * STRAY_RATIO + STRAY_EXTRA_M;
+    if (!longer && worst <= STRAY_M) continue;
+    const fillet = !longer && e.fillets.some(f => f.explained && f.sagM >= worst - 0.5);
+    out.push({ edge: e.id, mappedM: Math.round(mapped * 10) / 10, drawnM: Math.round(e.length * 10) / 10, worstM: Math.round(worst * 10) / 10, fillet });
+  }
+  return out;
+}
+
 export async function buildWorld(source, { stationSpacingM = 2000, log = () => {} } = {}) {
   const g = buildCorridorGraph({ edges: source.edges, stages: source.stages });
   const edges = g.edges.filter(e => e.onRide || e.length >= 1);
@@ -216,6 +234,8 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
     for (let i = 1; i < e.x.length; i++) e.length += Math.hypot(e.x[i] - e.x[i - 1], e.z[i] - e.z[i - 1]);
     stats.fillets += e.fillets.length;
   }
+  const strays = straysOf(edges);
+  log(`strays: ${strays.length} edges drawn off the map (${strays.filter(s => !s.fillet).length} not a fillet)`);
 
   const tileList = corridorTiles({ edges });
   const box = [
@@ -267,7 +287,13 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
   const mouths = mouthsOf(junctions, samples);
   const areas = source.areas ? source.areas(samples, source.stages.flatMap(st => Object.values(st.stops ?? {}).flat())) : [];
   const mapped = mapPlaces(areas, samples, mouths, edges);
-  applyPads(edges, ride, mapped);
+  // The places laid by hand for these stages (js/world/places.js WorldPlaces.HAND) are carved as a map place is
+  const hand = handRows(source.stages.map(st => st.id));
+  for (const place of hand) {
+    const problem = handProblem(place, samples, mouths, edges);
+    if (problem) throw new Error(`the place laid by hand ${place.id} at s ${place.s} cannot be carved: ${problem}`);
+  }
+  applyPads(edges, ride, [...mapped, ...hand]);
   // The stops at the stages' ends (stops.mjs): each moves its stage's end to before its turn-in. A stop on the way
   // (`via`, a list) is a stopping place and moves nothing
   const stopDefs = source.stages.flatMap((st, k) => Object.entries(st.stops ?? {}).flatMap(([at, d]) => (Array.isArray(d) ? d : [d]).map(def => ({ stage: k, at, ...def }))));
@@ -300,7 +326,7 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
   // Each checkpoint's roadworks, as far as the game may build them: the found places keep clear of them
   const junctionS = junctions.flatMap(j => j.passes.map(p => p.sIn));
   const works = stations.filter(st => st.kind === 'gate').map(st => ({ s0: st.s, s1: st.s + siteReach(samples, st.s, junctionS) }));
-  const found = foundPlaces(samples, tiles, mouths, edges, mapped, works);
+  const found = foundPlaces(samples, tiles, mouths, edges, [...mapped, ...hand], works);
   // A found place is carved as a map place is: its pad goes on the ride's edges and the land is benched again (a tile
   // no pad reaches comes out the same bytes)
   if (applyPads(edges, ride, found)) {
@@ -308,14 +334,33 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
     missing = 0;
     for (const [tx, tz] of tileList) { const t = carver.tile(tx, tz); missing += t.missing; tiles.set(`${tx},${tz}`, t); }
   }
-  const places = numberPlaces([...mapped, ...found]);
+  // The buildings, off the roads as carved, and their pads cut into the land (bench.mjs houses): the land is benched a
+  // last time with them
+  const placedBuildings = clearOfRoads(source.buildings(samples), edges);
+  const buildings = placedBuildings.buildings;
+  log(`buildings: ${buildings.length} kept, ${placedBuildings.nudged} moved off a road, ${placedBuildings.dropped} left out`);
+  if (buildings.length) {
+    const padder = createBencher({ edges, demAt, coverAt: coverLookup(cover), pads, houses: buildings });
+    missing = 0;
+    for (const [tx, tz] of tileList) { const t = padder.tile(tx, tz); missing += t.missing; tiles.set(`${tx},${tz}`, t); }
+    stats.housePads = padder.houses.cut;
+    stats.housePadsSkipped = padder.houses.skipped;
+    log(`house pads: ${padder.houses.cut} cut, ${padder.houses.skipped} left on their slope (a cut deeper than ${HOUSE_CUT_MAX_M} m)`);
+    // (each one left, with how near the ride it stands: one beside the ride is one the rider sees on its slope)
+    for (const h of padder.houses.skippedAt) {
+      let best = null;
+      for (let i = 0; i < samples.s.length; i += 2) { const d = Math.hypot(samples.x[i] - h.x, samples.z[i] - h.z); if (!best || d < best.d) best = { d, s: samples.s[i] }; }
+      log(`house pad left: (${Math.round(h.x)}, ${Math.round(h.z)}) cut ${h.cutM} m, ${Math.round(best.d)} m from the ride at s ${Math.round(best.s)}`);
+    }
+  }
+  const places = numberPlaces([...mapped, ...hand, ...found]);
   // A map place that is a stop's own area stays open at its stage's end (WorldPlaces.close)
   for (const stop of stops) {
     if (stop.access !== 'direct') continue;
     const own = places.find(p => p.source === 'map' && p.side === stop.side && stop.s >= p.s - 20 && stop.s <= p.s + p.length + 20);
     if (own) own.stop = stop.id;
   }
-  log(`places: ${mapped.length} from the map, ${places.length - mapped.length} found`);
+  log(`places: ${mapped.length} from the map, ${hand.length} laid by hand, ${found.length} found`);
 
   const far = (() => {
     const x0 = Math.floor(box[0] / FAR_CELL_M) * FAR_CELL_M, z0 = Math.floor(box[1] / FAR_CELL_M) * FAR_CELL_M;
@@ -331,9 +376,6 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
   const credit = farLand && farLand.copernicus ? `${source.credit} · Copernicus WorldDEM-30 © DLR e.V., © Airbus` : source.credit;
   const notice = farLand && farLand.copernicus ? COPERNICUS_NOTICE : null;
 
-  const placedBuildings = clearOfRoads(source.buildings(samples), edges);
-  const buildings = placedBuildings.buildings;
-  log(`buildings: ${buildings.length} kept, ${placedBuildings.nudged} moved off a road, ${placedBuildings.dropped} left out`);
   const landmarks = [];
   for (const l of source.landmarks) {
     let best = null;
@@ -352,7 +394,7 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
 
   return {
     origin: source.origin, credit, notice, sources: farLand ? { ...source.sources, far: farLand.copernicus ? ['alti3d', 'copernicus-glo30'] : ['alti3d'] } : source.sources, spacingM: 4, stationSpacingM, keptRoadClasses: source.keptRoadClasses ?? [...new Set(edges.map(e => e.cls))].sort(),
-    nodes, edges, ride, junctions, stages, stations, tiles, cover, far, farLand, buildings, landmarks, places, stops, structures: structureRuns(samples),
+    nodes, edges, ride, junctions, stages, stations, tiles, cover, far, farLand, buildings, landmarks, places, stops, structures: structureRuns(samples), strays,
     samples, stats: { ...stats, corridor, tilesMissingHeight: missing, droppedStations: placed.dropped, maxStationGapM: placed.maxGapM, snaps: g.snaps }
   };
 }

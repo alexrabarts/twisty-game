@@ -40,6 +40,10 @@ class RoadSurface {
             broken: { dashM: 3, gapM: 6 },
             warning: { dashM: 4, gapM: 2, lengthM: 60 },
             mouth: { dashM: 0.5, gapM: 0.5 },
+            // A side road's mouth on a road with the right of way over it: a broken give-way line (Wartelinie) crosses
+            // it along that road's carriageway edge, set back this far, square to it (the road's verge is left out there, so the line lies at its
+            // asphalt's edge, where its edge line would run); the side road's own lines stop clearM short of it
+            giveWay: { widthM: 0.3, dashM: 0.5, gapM: 0.5, backM: 0.05, clearM: 1 },
             // swissTLM3D road classes and the carriageway width each stands for (m)
             classWidthM: {
                 'Autobahn': 11, 'Autostrasse': 9, '10m Strasse': 10, '8m Strasse': 8, '6m Strasse': 6, '4m Strasse': 4,
@@ -195,7 +199,9 @@ class RoadSurface {
     // Metres of verge drawn past the carriageway edge: gravel, then grass that thins out over the ground
     static get VERGE_M() { return 1.1; }
     // The surface of a stopping place's hard standing (the `roadPad` vertex attribute's third value; 0 is no place)
-    static get PAD() { return { asphalt: 1, gravel: 2 }; }
+    // (WorldPlaces.STYLE: `asphalt` the full kind with its broken edge line, `plain` asphalt with none, `patched` old
+    // asphalt patched and cracked, `patched-line` with its line faded, `gravel` loose stone, `dirt` packed earth)
+    static get PAD() { return { asphalt: 1, gravel: 2, dirt: 3, plain: 4, patched: 5, 'patched-line': 6 }; }
 
     // The carriageway width a swissTLM3D class stands for; an unknown class is a narrow road
     static realWidth(cls) {
@@ -212,7 +218,8 @@ class RoadSurface {
         const out = rows.map(row => {
             const width = RoadSurface.realWidth(cls ?? row.cls);
             const painted = (row.bits & 8) === 0;
-            const edge = painted && width >= m.edge.minWidthM ? E.solid : E.none;
+            // (a side road in a village street or a core has no edge lines: TownGround.BIT)
+            const edge = painted && !(row.bits & 16) && width >= m.edge.minWidthM ? E.solid : E.none;
             return { centre: painted && width >= m.centre.minWidthM ? C.broken : C.none, left: edge, right: edge };
         });
         if (n < 2) return out;
@@ -553,8 +560,10 @@ class RoadSurface {
             land(shader, renderer);
             Object.assign(shader.uniforms, uniforms, TubeShade.uniforms);
             RoadSurface.shader(shader);
+            // (the towns' paving on the verge: TownGround)
+            if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => 'world-road-near-7';
+        material.customProgramCacheKey = () => `world-road-near-8${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         return material;
@@ -604,6 +613,8 @@ attribute vec2 roadPlane;
 attribute vec3 roadPad;
 attribute vec4 roadCutL;
 attribute vec4 roadCutR;
+attribute vec4 roadPaintCut;
+varying vec4 vRoadPaint;
 varying vec3 vRoadPad;
 varying vec4 vRoad;
 varying vec4 vEdge;
@@ -615,9 +626,15 @@ varying vec4 vRoadCutR;`);
         // The light of a tunnel or gallery over the road (TubeShade): its share and metres in from a portal (RoadMesh: roadTube)
         shader.vertexShader = RoadSurface.swap(shader.vertexShader, '#include <common>', `#include <common>
 attribute vec2 roadTube;
-varying vec2 vRoadTube;`);
+varying vec2 vRoadTube;
+attribute vec4 roadDay;
+varying vec4 vRoadDay;
+attribute vec2 roadKind;
+varying vec2 vRoadKind;`);
         shader.vertexShader = RoadSurface.swap(shader.vertexShader, '#include <uv_vertex>', `#include <uv_vertex>
 vRoadTube = roadTube;
+vRoadDay = roadDay;
+vRoadKind = roadKind;
 vRoad = road;
 vEdge = edge;
 vRoadBase = roadBase;
@@ -625,7 +642,8 @@ vRoadArc = roadArc;
 vRoadPlane = roadPlane;
 vRoadPad = roadPad;
 vRoadCutL = roadCutL;
-vRoadCutR = roadCutR;`);
+vRoadCutR = roadCutR;
+vRoadPaint = roadPaintCut;`);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <common>', `#include <common>
 uniform sampler2D roadSettMap;
 uniform sampler2D roadSettNormal;
@@ -648,6 +666,8 @@ varying vec2 vRoadPlane;
 varying vec3 vRoadPad;
 varying vec4 vRoadCutL;
 varying vec4 vRoadCutR;
+varying vec2 vRoadKind;
+varying vec4 vRoadPaint;
 // RoadSurface.footprint: metres of texture a pixel covers once the anisotropic filter has done what it can
 float roadFootprint(vec2 gx, vec2 gy) {
     float a = length(gx), b = length(gy);
@@ -866,6 +886,52 @@ if (roadSett < 0.999) {
 roadAlbedo = mix(roadAlbedo, roadBare, roadSett);
 roadRough = mix(roadRough, roadBareRough, roadSett);
 
+// A worn lane and a gravel track (js/world/surfaces.js; the roadKind attribute, their shares blended between rows).
+// The worn lane: old asphalt gone pale and grey, darker patches over it, its edges crumbled to grit
+// A way to a building (js/world/access.js) carries roadKind.x -1: its edge is soft and its ruts are its width's
+float roadWay = step(vRoadKind.x, -0.5);
+float roadWornK = max(vRoadKind.x, 0.0), roadGravelK = vRoadKind.y;
+if (roadWornK > 0.0) {
+    float wornPatch = smoothstep(0.6, 0.64, landNoise(vec2(roadS * 0.22 + 5.0, roadLat * 0.7)) + (landNoise(vec2(roadS * 3.1, roadLat * 3.1)) - 0.5) * 0.05);
+    vec3 wornTone = mix(roadAlbedo * 1.08 + roadGravel * 0.04, roadAlbedo * 0.72, wornPatch);
+    float crumble = smoothstep(roadHalf - 0.4, roadHalf - 0.02, abs(roadLat) + (landNoise(vec2(roadS * 2.3, roadSide * 5.0)) - 0.5) * 0.35);
+    wornTone = mix(wornTone, roadGravel * (0.78 + 0.4 * landNoise(vec2(roadS * 9.0, roadLat * 9.0))), crumble * step(abs(roadLat), roadHalf));
+    roadAlbedo = mix(roadAlbedo, wornTone, roadWornK);
+    roadRough = mix(roadRough, mix(mix(0.88, 0.8, wornPatch), 0.97, crumble), roadWornK);
+}
+// The gravel track: loose stone, two packed wheel ruts, grass along its middle and its edges
+if (roadGravelK > 0.0) {
+    float grain = landNoise(vec2(roadS * 6.0, roadLat * 6.0)) * 0.6 + landNoise(vec2(roadS * 23.0, roadLat * 23.0)) * 0.4;
+    vec3 stone = roadGravel * (0.6 + 0.4 * grain);
+    float rutAt = roadHalf * 0.48 + (landNoise(vec2(roadS * 0.07, 3.0)) - 0.5) * 0.25;
+    float rutD = (abs(roadLat) - rutAt) / 0.24;
+    // (a way's ruts are a wheel's width at its own track, deeper in tone; a footpath's one worn line down its middle)
+    // (each wheel's rut wanders on its own across the way and widens and narrows, so the pair is never parallel for long)
+    float wayWander = (landNoise(vec2(roadS * 0.06, roadSide * 7.0 + 3.0)) - 0.5) * roadHalf * 0.32 + (landNoise(vec2(roadS * 0.31, roadSide * 3.0)) - 0.5) * 0.12;
+    float wayRutW = roadHalf * 0.16 * (0.65 + 0.7 * landNoise(vec2(roadS * 0.23, roadSide * 9.0 + 1.0)));
+    float wayRutD = roadHalf < 0.9 ? (abs(roadLat) - wayWander * 0.5) / max(roadHalf * 0.45, 0.1) : (abs(roadLat) - roadHalf * 0.55 - wayWander) / max(wayRutW, 0.08);
+    rutD = mix(rutD, wayRutD, roadWay);
+    // (and broken along their length, each wheel's on its own, so the pair does not read as rails)
+    float wayRutK = smoothstep(0.2, 0.65, landNoise(vec2(roadS * 0.18, roadSide * 5.0 + 11.0)) * 0.75 + landNoise(vec2(roadS * 1.1, roadLat * 2.0)) * 0.25);
+    float rut = exp(-rutD * rutD) * mix(1.0, wayRutK, roadWay);
+    float tuftG = landNoise(vec2(roadS * 2.7, roadLat * 2.7)) * 0.7 + landNoise(vec2(roadS * 9.0, roadLat * 9.0)) * 0.3;
+    float middle = 1.0 - smoothstep(0.12, 0.38, abs(roadLat) + (tuftG - 0.5) * 0.3);
+    float rim = smoothstep(roadHalf - 0.4, roadHalf - 0.05, abs(roadLat) + (tuftG - 0.5) * 0.3);
+    // (a farm track's crown is grass in long patches and its sides are grown over in places; a footpath has neither)
+    float wayPatch = landNoise(vec2(roadS * 0.12, 21.0)) * 0.7 + landNoise(vec2(roadS * 0.5, roadLat * 0.5 + 4.0)) * 0.3;
+    float wayMiddle = (1.0 - smoothstep(roadHalf * 0.18, roadHalf * 0.42, abs(roadLat) + (tuftG - 0.5) * 0.35)) * smoothstep(0.3, 0.55, wayPatch) * step(0.9, roadHalf);
+    float wayRim = smoothstep(roadHalf * (0.55 + 0.25 * wayPatch), roadHalf * 0.98, abs(roadLat) + (tuftG - 0.5) * 0.4);
+    middle = mix(middle, wayMiddle, roadWay);
+    rim = mix(rim, wayRim, roadWay);
+    float grass = max(middle, rim) * smoothstep(0.25, 0.55, tuftG + 0.15) * (1.0 - rut);
+    // (and its stone in blotches of a few metres, darker and lighter, so no band of it runs on pale and even)
+    stone *= mix(1.0, 0.7 + 0.5 * landNoise(vec2(roadS * 0.35, roadLat * 0.9 + 8.0)), roadWay);
+    vec3 track = mix(stone, stone * mix(0.78, 0.55, roadWay), rut * 0.75);
+    track = mix(track, roadGrass * (0.75 + 0.5 * tuftG), grass);
+    roadAlbedo = mix(roadAlbedo, track, roadGravelK);
+    roadRough = mix(roadRough, mix(0.97, 0.88, rut), roadGravelK);
+}
+
 // The roadworks' closed lane: the old surface milled off in fine grooves along the road (lighter and rougher, the grooves
 // fading to their mean once a pixel spans them), patches of fresh dark asphalt, and a strip of grey gravel at its edge
 float roadInto, roadEdge;
@@ -892,12 +958,35 @@ if (roadSett < 0.999) {
     float across = roadLine(roadLat + uneven, lineC, ${f(m.lineWidthM)}, roadFwLat);
     // A broken edge line is spaced along the edge itself (its metres are 1 - lineC * curvature of the centre's)
     float edgeLine = edgeKind > 1.5 ? across * roadDash(roadS - lineC * roadTurn, ${f(m.mouth.dashM)}, ${f(m.mouth.dashM + m.mouth.gapM)}, roadFwAlong) : edgeKind > 0.5 ? across : 0.0;
+    // The ride's edge line is left out where a side road's carriageway crosses its edge (vRoadCutL, R: x to z, the
+    // metres along it covers there, WorldEnvironment.mouthCut): the side road's give-way line lies at the edge there,
+    // and the edge line ends square at either side of the mouth
+    vec4 lineCut = roadSide < 0.0 ? vRoadCutL : vRoadCutR;
+    edgeLine *= 1.0 - step(lineCut.x, lineCut.z - 0.001) * step(lineCut.x - ${f(m.giveWay.widthM)}, roadAlong) * step(roadAlong, lineCut.z + ${f(m.giveWay.widthM)});
     float centreKind = floor(vRoad.z + 0.5);
     float centreAcross = roadLine(roadLat + uneven, 0.0, ${f(m.lineWidthM)}, roadFwLat);
     float centre = centreKind > 2.5 ? centreAcross
         : centreKind > 1.5 ? centreAcross * roadDash(roadAlong, ${f(m.warning.dashM)}, ${f(m.warning.dashM + m.warning.gapM)}, roadFwAlong)
         : centreKind > 0.5 ? centreAcross * roadDash(roadAlong, ${f(m.broken.dashM)}, ${f(m.broken.dashM + m.broken.gapM)}, roadFwAlong) : 0.0;
-    roadPaintCover = max(edgeLine, centre) * mix(0.45, 0.95, wear) * (1.0 - roadSett) * (1.0 - roadWorks);
+    // A side road's lines stop inside a road with the right of way over it, and its give-way line crosses its mouth
+    // there, on a road that is marked (RoadMesh.nearRibbon roadPaintCut: x and y the metres along before and after which
+    // it lies in that road's carriageway, z and w how far along the side road a metre square to that road's edge runs
+    // there, 0 at an end that meets no such road). The give-way line lies along that road's edge: its set back and its
+    // width are square to the edge and its dashes are spaced along it, so a side road that leaves at a shallow angle has
+    // one line along the edge, not long smears. The side road's own lines stop clearM short of it
+    float gwHasA = step(0.5, vRoadPaint.z), gwHasB = step(0.5, vRoadPaint.w);
+    float gwA = max(vRoadPaint.z, 1.0), gwB = max(vRoadPaint.w, 1.0);
+    float paintFrom = vRoadPaint.x + gwHasA * ${f(m.giveWay.backM + m.giveWay.widthM + m.giveWay.clearM)} * gwA;
+    float paintTo = vRoadPaint.y - gwHasB * ${f(m.giveWay.backM + m.giveWay.widthM + m.giveWay.clearM)} * gwB;
+    float paintOn = step(paintFrom, roadAlong) * step(roadAlong, paintTo);
+    float giveWay = 0.0;
+    giveWay = max(giveWay, gwHasA * roadLine(roadAlong, vRoadPaint.x + ${f(m.giveWay.backM + m.giveWay.widthM / 2)} * gwA, ${f(m.giveWay.widthM)} * gwA, roadFwAlong)
+        * roadDash((roadLat + roadHalf) * gwA, ${f(m.giveWay.dashM)}, ${f(m.giveWay.dashM + m.giveWay.gapM)}, roadFwLat * gwA));
+    giveWay = max(giveWay, gwHasB * roadLine(roadAlong, vRoadPaint.y - ${f(m.giveWay.backM + m.giveWay.widthM / 2)} * gwB, ${f(m.giveWay.widthM)} * gwB, roadFwAlong)
+        * roadDash((roadLat + roadHalf) * gwB, ${f(m.giveWay.dashM)}, ${f(m.giveWay.dashM + m.giveWay.gapM)}, roadFwLat * gwB));
+    float marked = step(0.5, max(floor(vEdge.x + 0.5), max(floor(vEdge.y + 0.5), centreKind)));
+    giveWay *= marked * (1.0 - smoothstep(roadHalf - ${f(m.edge.insetM)}, roadHalf - ${f(m.edge.insetM)} + roadFwLat, abs(roadLat)));
+    roadPaintCover = max(max(edgeLine, centre) * paintOn, giveWay) * mix(0.45, 0.95, wear) * (1.0 - roadSett) * (1.0 - roadWorks) * (1.0 - roadGravelK);
     roadAlbedo = mix(roadAlbedo, roadPaint * (0.92 + 0.08 * roadN.a), roadPaintCover);
     roadRough = mix(roadRough, 0.55, roadPaintCover);
 }
@@ -926,53 +1015,122 @@ float roadCutLo = mix(roadCut.x, roadCut.y, roadCutT), roadCutHi = mix(roadCut.z
 float roadCutFw = max(roadFwAlong, 0.001);
 float roadCutIn = step(roadCutLo, roadCutHi - 0.001) * smoothstep(roadCutLo - roadCutFw, roadCutLo + roadCutFw, roadAlong) * (1.0 - smoothstep(roadCutHi - roadCutFw, roadCutHi + roadCutFw, roadAlong));
 roadMouth = max(roadMouth, roadCutIn);
-float roadRag = ((landNoise(vec2(roadS * 1.3, roadSide * 13.0)) - 0.5) * 0.22 + (landNoise(vec2(roadS * 7.0, roadSide * 7.0)) - 0.5) * 0.08) * (1.0 - roadCutIn);
+float roadRag = ((landNoise(vec2(roadS * 1.3, roadSide * 13.0)) - 0.5) * mix(0.22, 0.5, roadWay) + (landNoise(vec2(roadS * 7.0, roadSide * 7.0)) - 0.5) * mix(0.08, 0.2, roadWay)) * (1.0 - roadCutIn);
 float roadOut = abs(roadLat) - roadHalf - roadRag * (1.0 - vRoad.w);
-float roadWorn = smoothstep(-0.5, 0.0, roadOut) * (1.0 - step(0.0, roadOut));
+float roadWorn = smoothstep(-0.5, 0.0, roadOut) * (1.0 - step(0.0, roadOut)) * (1.0 - roadWay);
 roadAlbedo = mix(roadAlbedo, roadAlbedo * 1.12 + roadGravel * 0.08, roadWorn * (1.0 - roadSett) * 0.7);
 // A stopping place (WorldPlaces, the roadPad attribute): the hard standing goes on past the edge by the pad's depth on
-// that side, in the road's own surface or in gravel, with a broken white line along the carriageway's edge where it is
-// asphalt; the verge's gravel and grass start at the pad's outer edge
+// that side, in its surface (RoadSurface.PAD): asphalt new or old, with or without a broken white line along the
+// carriageway's edge, loose gravel, or a dirt strip of packed earth with tyre ruts and dark wet patches. The verge's
+// gravel and grass start at the pad's outer edge; a loose pad's outer edge is ragged and a dirt strip meets the grass
+// with no rim of pale gravel
 float roadPadM = roadSide < 0.0 ? vRoadPad.x : vRoadPad.y;
+float roadPadDirt = 0.0;
+// (the part of the strip past the hard standing: drawn as verge, its grass whole out to the strip's edge)
+float roadPadRest = 0.0;
+vec3 roadEarth = roadGravel * vec3(0.9, 0.72, 0.5) * 0.78;
 if (roadPadM > 0.0) {
-    float roadOnPad = smoothstep(-0.015, 0.015, roadOut) * (1.0 - smoothstep(-0.015, 0.015, roadOut - roadPadM));
-    float padGravel = step(1.5, vRoadPad.z);
+    float padKind = floor(vRoadPad.z + 0.02);
+    float padHardM = roadPadM * (1.0 - clamp((fract(vRoadPad.z + 0.02) - 0.02) / 0.9, 0.0, 1.0));
+    roadPadRest = roadPadM - padHardM;
+    float padGravel = step(1.5, padKind) * step(padKind, 2.5);
+    roadPadDirt = step(2.5, padKind) * step(padKind, 3.5);
+    float padOld = step(4.5, padKind);
+    float padLoose = padGravel + roadPadDirt;
+    // (the ragged edge comes in with the depth, so the tapers stay inside the strip the physics reads)
+    // (out past the hard standing only, never into it: the riders' strip is hard to its depth)
+    float padRag = (landNoise(vec2(roadS * 0.8, roadSide * 5.0)) * 0.3 + landNoise(vec2(roadS * 3.7, roadSide * 9.0)) * 0.15) * padLoose * min(1.0, padHardM);
+    float padEdgeM = padHardM + padRag;
+    float padSoft = 0.015 + 0.3 * padLoose;
+    float roadOnPad = smoothstep(-0.015, 0.015, roadOut) * (1.0 - smoothstep(0.0, padSoft, roadOut - padEdgeM)) * step(0.001, padHardM);
     float padGrain = landNoise(vec2(roadS * 6.0, roadLat * 6.0)) * 0.6 + landNoise(vec2(roadS * 23.0, roadLat * 23.0)) * 0.4;
-    vec3 padStone = roadGravel * (0.75 + 0.5 * padGrain);
-    roadAlbedo = mix(roadAlbedo, mix(roadAlbedo * 0.94 + roadGravel * 0.05, padStone, padGravel), roadOnPad);
-    roadRough = mix(roadRough, mix(roadRough, 0.97, padGravel), roadOnPad);
+    // (a bay's loose stone is coarser and greyer than the verge's pale gravel, with darker stones in it)
+    vec3 padStone = roadGravel * vec3(0.9, 0.9, 0.88) * (0.55 + 0.6 * padGrain) * (1.0 - 0.35 * step(0.7, landNoise(vec2(roadS * 31.0, roadLat * 31.0))));
+    // Asphalt: the road's own surface a little lighter; old, greyer still, with patches and cracks
+    vec3 padTar = roadAlbedo * 0.94 + roadGravel * 0.05;
+    float padCellS = floor(roadS / 2.6), padCellL = floor(roadOut / 1.3);
+    float padPatch = step(0.62, landHash(vec2(padCellS, padCellL + 31.0))) * smoothstep(0.08, 0.2, fract(roadS / 2.6)) * smoothstep(0.08, 0.2, 1.0 - fract(roadS / 2.6));
+    float padCrack = 1.0 - smoothstep(0.0, 0.008 + roadFwLat, abs(landNoise(vec2(roadS * 0.9, roadOut * 1.6 + 7.0)) - 0.5));
+    vec3 padAged = mix(padTar, vec3(dot(padTar, vec3(0.333))) * 1.18 + roadGravel * 0.06, 0.55);
+    padAged = mix(padAged, padTar * 0.72, padPatch);
+    padAged = mix(padAged, padAged * 0.55, padCrack * (1.0 - padPatch) * 0.6);
+    padTar = mix(padTar, padAged, padOld);
+    // Dirt: earth and fine stone, two wheel ruts along it that hold the wet, dark wet patches, grass in the middle
+    float padRutAt = 0.2 + 0.18 * padHardM + (landNoise(vec2(roadS * 0.12, roadSide * 3.0)) - 0.5) * 0.35;
+    float padRut = max(1.0 - smoothstep(0.07, 0.17, abs(roadOut - padRutAt)), (1.0 - smoothstep(0.07, 0.17, abs(roadOut - padRutAt - 1.35))) * step(padRutAt + 1.55, padHardM));
+    float padWet = smoothstep(0.6, 0.68, landNoise(vec2(roadS * 0.3, roadOut * 0.6 + 17.0)) + padRut * 0.12);
+    float padTuft = smoothstep(0.55, 0.75, landNoise(vec2(roadS * 2.2, roadOut * 2.2 + 5.0))) * (1.0 - padRut) * 0.3;
+    vec3 padDirt = mix(roadEarth * (0.8 + 0.4 * padGrain), padStone * 0.85, smoothstep(0.62, 0.85, landNoise(vec2(roadS * 9.0, roadOut * 9.0))) * 0.6);
+    padDirt = mix(padDirt, roadGrass * (0.7 + 0.4 * padGrain), padTuft);
+    padDirt *= 1.0 - 0.32 * padRut;
+    padDirt = mix(padDirt, padDirt * 0.55, padWet);
+    vec3 padAlbedo = mix(mix(padTar, padStone, padGravel), padDirt, roadPadDirt);
+    roadAlbedo = mix(roadAlbedo, padAlbedo, roadOnPad);
+    float padRough = mix(mix(roadRough, 0.97, padLoose), 0.55, padWet * roadPadDirt);
+    roadRough = mix(roadRough, padRough, roadOnPad);
+    // The line: the full kind's, or an old one's faded and broken
     float padLine = roadLine(roadLat, roadSide * (roadHalf + ${f(m.lineWidthM)}), ${f(m.lineWidthM)}, roadFwLat) * roadDash(roadS, ${f(m.mouth.dashM)}, ${f(m.mouth.dashM + m.mouth.gapM)}, roadFwAlong);
-    padLine *= (1.0 - padGravel) * (1.0 - roadSett) * smoothstep(0.6, 1.2, roadPadM) * 0.8;
+    float padLined = step(padKind, 1.5) * 0.8 + step(5.5, padKind) * 0.2 * smoothstep(0.45, 0.6, landNoise(vec2(roadS * 0.35, 3.0))) * (0.5 + 0.5 * landNoise(vec2(roadS * 4.0, roadLat * 9.0)));
+    padLine *= padLined * (1.0 - roadSett) * smoothstep(0.6, 1.2, padHardM);
     roadAlbedo = mix(roadAlbedo, roadPaint, padLine);
-    roadOut -= roadPadM;
+    roadOut -= padEdgeM;
 }
 float roadVerge = smoothstep(-0.015, 0.015, roadOut);
 float roadAlpha = 1.0;
 if (roadVerge > 0.0) {
     float tuft = landNoise(vec2(roadS * 2.7, roadLat * 2.7)) * 0.7 + landNoise(vec2(roadS * 9.0, roadLat * 9.0)) * 0.3;
     vec3 gravel = roadGravel * (0.7 + 0.6 * roadA.g / max(roadAsphaltMean.g, 0.01)) * (0.9 + 0.2 * tuft);
+    // (past a dirt strip the verge is its earth going into the grass)
+    gravel = mix(gravel, roadEarth * (0.85 + 0.3 * tuft), roadPadDirt);
     float green = smoothstep(0.08, 0.55, roadOut + (tuft - 0.5) * 0.5) * (1.0 - vRoad.w);
     vec3 verge = mix(gravel, roadGrass * (0.75 + 0.5 * tuft), green);
     roadAlbedo = mix(roadAlbedo, verge, roadVerge);
     roadRough = mix(roadRough, 0.95, roadVerge);
-    roadAlpha = mix(1.0, 1.0 - smoothstep(0.3, 1.0, roadOut + (tuft - 0.5) * 0.45), (1.0 - vRoad.w) * roadVerge);
+    roadAlpha = mix(1.0, 1.0 - smoothstep(0.3, 1.0, roadOut - roadPadRest + (tuft - 0.5) * 0.45), (1.0 - vRoad.w) * roadVerge);
     roadAlpha *= 1.0 - roadMouth * roadVerge;
+    // (a way has no rim of pale gravel: its edge is darker grit and grass that thins out into the land within
+    // a third of a metre, which shows through)
+    // (in the grit's warm tone, not the road's cool gravel: that drew a blue-grey skirt over the turf)
+    roadAlbedo = mix(roadAlbedo, mix(roadGravel * vec3(0.9, 0.78, 0.6) * 0.6, roadGrass * (0.6 + 0.4 * tuft), 0.75), roadWay * roadVerge);
+    roadAlpha = mix(roadAlpha, 1.0 - smoothstep(-0.15, 0.2, roadOut + (tuft - 0.5) * 0.3), roadWay);
 }
+// (a way's gravel is the dull grey-brown of a farm track, and far off takes the land's tone more, so it is not a
+// bright line across a slope)
+roadAlbedo = mix(roadAlbedo, roadAlbedo * vec3(0.9, 0.78, 0.6), roadWay * roadGravelK);
+float roadWayFar = roadWay * roadGravelK * smoothstep(30.0, 200.0, length(vViewPosition));
+roadAlbedo = mix(roadAlbedo, roadAlbedo * 0.55 + roadGrass * 0.3, roadWayFar);
+// (gone into the land by the far end of the ways' reach: a ribbon under a pixel wide drew a bright hairline)
+roadAlpha *= 1.0 - 0.45 * roadWayFar - 0.55 * roadWay * roadGravelK * smoothstep(160.0, 300.0, length(vViewPosition));
 diffuseColor.rgb *= roadAlbedo;
 diffuseColor.a *= roadAlpha;
 `);
-        // Under a tunnel's or a gallery's roof the sun and the sky are held out by the tube's share and its lamps light
-        // the road (TubeShade.LAMPS_GLSL, the lining's own light): a road in a tube does not take the sky's blue
+        // Under a tunnel's or a gallery's roof the sun and the sky are held out by the tube's share and a lit tunnel's
+        // lamps light the road (TubeShade.LAMPS_GLSL, the lining's own light): a road in a tube does not take the sky's
+        // blue. A gallery's openings let the sun in again, with the pillars' shadows (tubeWindow), a headlight (a spot
+        // light) is never held out (TubeShade.splitLights), and the rider's beam by day lights the road in a tube
+        // (tubeBeam). vRoadDay: the lamps, the sun the roof holds out, the valley wall's metres across, its bay open
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <common>', `#include <common>
 varying vec2 vRoadTube;
+varying vec4 vRoadDay;
 ${TubeShade.LAMPS_GLSL}`);
+        shader.fragmentShader = TubeShade.splitLights(shader.fragmentShader);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <aomap_fragment>', `#include <aomap_fragment>
 if (vRoadTube.y > -59.0) {
     float tubeShare = vRoadTube.x;
-    vec3 tubeLight = tubeLamps(roadAlong, roadLat, 0.0, vec3(0.0, 0.0, 1.0), vRoadTube.y);
-    reflectedLight.directDiffuse *= 1.0 - tubeShare;
-    reflectedLight.directSpecular *= 1.0 - tubeShare;
-    reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1.0 - tubeShare) + diffuseColor.rgb * tubeLight;
+    vec3 tubeLight = vRoadDay.x > 0.001 ? tubeLamps(roadAlong, roadLat, 0.0, vec3(0.0, 0.0, 1.0), vRoadTube.y) * vRoadDay.x : vec3(0.0);
+    vec3 tubeAlong = vec3(sin(roadTurn), 0.0, cos(roadTurn));
+    float tubeHold = vRoadDay.y;
+    float tubeSun = 1.0 - tubeHold * (1.0 - (tubeHold > 0.0 ? tubeWindow(roadAlong, roadLat, 0.0, tubeAlong, vRoadDay.z, vRoadDay.w) : 0.0));
+    reflectedLight.directDiffuse = tubeNearDiffuse + (reflectedLight.directDiffuse - tubeNearDiffuse) * tubeSun;
+    reflectedLight.directSpecular = tubeNearSpecular + (reflectedLight.directSpecular - tubeNearSpecular) * tubeSun;
+    vec3 tubeN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+    reflectedLight.directDiffuse += diffuseColor.rgb * tubeBeam(tubeWorldOf(-vViewPosition), tubeN) * tubeHold * (abs(vRoadDay.z) > 0.5 ? ${f(TubeShade.BEAM.gallery)} : 1.0);
+    // (in a gallery the sky comes in sideways, grey, and the road mirrors the roof, not the sky: tubeGalleryFill; the
+    // road's own sky light is a dark asphalt's, so it takes 2.6 times the fill to read as the walkway beside it does)
+    bool tubeGallery = abs(vRoadDay.z) > 0.5;
+    reflectedLight.indirectDiffuse = (tubeGallery ? tubeGalleryFill(reflectedLight.indirectDiffuse, tubeShare, tubeHold, 1.0, roadLat / vRoadDay.z) * mix(1.0, 2.6, tubeHold) : tubeDayLeft(reflectedLight.indirectDiffuse, tubeShare)) + diffuseColor.rgb * tubeLight;
+    // (the sky's sheen held out by the roof, as the sun is: a dark tunnel's paint does not shine blue)
+    tubeShare = max(tubeShare, (tubeGallery ? 0.9 : 0.97) * tubeHold);
     // (the lamps' sheen on the surface, more on a wet road, in place of the sky's)
     float tubeGraze = pow(1.0 - clamp(dot(normal, normalize(-vViewPosition)), 0.0, 1.0), 3.0);
     reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - tubeShare) + tubeLight * (0.05 + 0.25 * tubeGraze) * (1.15 - roughnessFactor) * tubeShare;
