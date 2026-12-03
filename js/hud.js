@@ -99,7 +99,7 @@ const HudRules = {
             .map(station => HudRules.stageShare(station.s, from, to));
     },
 
-    // A ghost's marker on the progress bar (Game.ghostMarks): its place `s` on the ride as a share of the span, held
+    // A ghost's marker on the progress bar (Game.ghostPlaces): its place `s` on the ride as a share of the span, held
     // at the bar's ends when the ghost is in another stage; null (no marker) when its place is not known
     ghostShare(s, from, to) {
         return Number.isFinite(s) && to > from ? HudRules.stageShare(s, from, to) : null;
@@ -117,6 +117,103 @@ const HudRules = {
         sides[behind[1]] = 'left';
         sides[ahead[1]] = 'right';
         return sides;
+    },
+
+    // The ghost strip under the progress bar (Hud.setGhostStrip): a window of the ride centred on the rider, as many
+    // metres each way as `seconds` of riding at the rider's speed, held between leastM and mostM and moved in steps of
+    // stepM. A 1-2 s gap at 15-30 m/s is 15-60 m: under a pixel on the whole-leg bar, a tenth to a third of the
+    // strip's half at the floor. The floor keeps a slow hairpin from shrinking the window until every ghost falls off
+    // its ends
+    STRIP: Object.freeze({ seconds: 10, leastM: 200, mostM: 400, stepM: 50 }),
+    // A screen where the timer's panel is too narrow for the strip (a phone held upright, css/ui.css's narrow
+    // layout): the strip stands under the panel, as wide as the column (Hud.placeStrip)
+    STRIP_APART_QUERY: '(max-width: 699px)',
+
+    // The strip's half width (m) at `speed` (m/s); `held` is the half shown now: it changes only when the speed's
+    // window is more than a step from it, so a speed near a step does not make the pins jump each frame
+    stripHalf(speed, held) {
+        const { seconds, leastM, mostM, stepM } = HudRules.STRIP;
+        const want = Math.min(mostM, Math.max(leastM, (Number.isFinite(speed) ? Math.abs(speed) : 0) * seconds));
+        if (Number.isFinite(held) && Math.abs(want - held) <= stepM) return held;
+        return Math.min(mostM, Math.max(leastM, Math.round(want / stepM) * stepM));
+    },
+
+    // The side of each strip readout, of the pins' places (percent, 50 the rider): with two, 'left' for the ghost
+    // further back and 'right' for the one further on (the first on a tie, HudRules.tagSides); one alone stands on its
+    // pin's side of the rider, 'right' when level
+    readSides(places) {
+        if (places.length === 2) return HudRules.tagSides(places);
+        return places.map(at => (at < 50 ? 'left' : 'right'));
+    },
+
+    // A live gap's text, "+1.2" (behind) or "-0.4" (ahead), in tenths: a racer reads it at a glance; a minute or more
+    // as "+1:02"
+    gapText(ms) {
+        if (!Number.isFinite(ms)) return '';
+        const sign = ms < 0 ? '-' : '+';
+        const abs = Math.abs(ms);
+        if (abs >= 60000) {
+            const s = Math.floor(abs / 1000);
+            return `${sign}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        }
+        return `${sign}${(Math.floor(abs / 100) / 10).toFixed(1)}`;
+    },
+
+    // The gap's colour as the split's (RaceTiming.deltaClass): 'ahead' green, 'behind' red, 'even' at the shown tenth
+    gapTone(ms) {
+        if (!Number.isFinite(ms)) return 'none';
+        const shown = Math.trunc(ms / 100);
+        return shown < 0 ? 'ahead' : shown > 0 ? 'behind' : 'even';
+    },
+
+    // The strip's pins, of the rider's place `riderS` (m), the half width `half` (m) and the ghosts [{role, s, gapMs}]
+    // (s: the ghost's place on the ride, NaN when not known; gapMs: the rider's race time at his place less the
+    // ghost's there, plus when behind, as the split's gaps): [{role, tag, at, out, metres, gap, tone}] in the
+    // lineup's order. `gap` is the live gap's text ("+1.2"), or the distance ("+180 m") of a ghost with no time at
+    // the rider's place (one whose trace ends before it, or whose course is not yet read). `at` is the pin's place on the strip (percent, 50 the rider), `out` -1 or 1 when the ghost is
+    // past an end (the pin stays at that end), `metres` the ghost's distance ahead (minus behind). [] hides the strip
+    ghostStrip(riderS, half, ghosts) {
+        if (!Number.isFinite(riderS) || !(half > 0)) return [];
+        return (ghosts || []).filter(g => g && Number.isFinite(g.s)).map((g) => {
+            const metres = g.s - riderS;
+            const out = metres > half ? 1 : metres < -half ? -1 : 0;
+            const at = Math.round((50 + 50 * Math.max(-1, Math.min(1, metres / half))) * 10) / 10;
+            const tag = g.role === 'lr' ? 'LR' : g.role === 'pb' ? 'PB' : 'GH';
+            const gap = HudRules.gapText(g.gapMs) || `${metres < 0 ? '-' : '+'}${Math.round(Math.abs(metres))} m`;
+            return { role: g.role, tag, at, out, metres: Math.round(metres), gap, tone: HudRules.gapTone(g.gapMs) };
+        });
+    },
+
+    // A ghost's course (Game.ghostGap): of its samples' places on the ride `s` and race-clock times `ms`, each place the
+    // least the ghost is at from then on, so a restart that takes it back counts its last pass, and the places stay
+    // in order. {s, ms} for courseTime
+    course(s, ms) {
+        const n = Math.min(s.length, ms.length);
+        const least = new Float64Array(n);
+        let low = Infinity;
+        for (let i = n - 1; i >= 0; i--) {
+            if (Number.isFinite(s[i])) low = Math.min(low, s[i]);
+            least[i] = low;
+        }
+        return { s: least, ms: Float64Array.from(ms.slice(0, n)) };
+    },
+
+    // The race-clock time at which the ghost of `course` reached place `s` (m), between its samples; NaN when it never
+    // does (its trace ends before) or the course is empty
+    courseTime(course, s) {
+        const n = course ? course.s.length : 0;
+        if (!n || !Number.isFinite(s) || !(course.s[n - 1] >= s)) return NaN;
+        // (a trace that starts past the place, as one put down ahead of a rider still in the start bay, never reached it)
+        if (course.s[0] >= s) return course.s[0] === s ? course.ms[0] : NaN;
+        let lo = 0, hi = n - 1;
+        while (hi - lo > 1) {
+            const mid = (lo + hi) >> 1;
+            if (course.s[mid] >= s) hi = mid;
+            else lo = mid;
+        }
+        const s0 = course.s[lo], s1 = course.s[hi];
+        const f = s1 > s0 ? (s - s0) / (s1 - s0) : 1;
+        return course.ms[lo] + f * (course.ms[hi] - course.ms[lo]);
     },
 
     // The gear's text in its slot (js/sound.js Gearbox): the number, "N" with the engine off (a crash, the finish),
@@ -179,6 +276,7 @@ class Hud {
             progressBar: byId('hudProgressBar'),
             progressMarks: byId('hudProgressMarks'),
             progressCount: byId('hudProgressCount'),
+            ghostStrip: byId('hudGhostStrip'),
             progressKm: byId('hudProgressKm'),
             stageText: byId('hudStageText')
         };
@@ -188,6 +286,10 @@ class Hud {
         this.hintShown = true;
         this.gateTotal = 0;
         this.timers = {};
+
+        this.placeStrip();
+        const apart = typeof win.matchMedia === 'function' ? win.matchMedia(HudRules.STRIP_APART_QUERY) : null;
+        if (apart && typeof apart.addEventListener === 'function') apart.addEventListener('change', () => this.placeStrip());
 
         this.fpsVisible = HudRules.fpsEnabled(win.location ? win.location.search : '', this.readStored(HudRules.FPS_KEY));
         this.applyFps();
@@ -326,7 +428,7 @@ class Hud {
         }
     }
 
-    // The ghosts' markers on the progress bar, [{role, share}] (Game.ghostMarks; role 'lr', 'pb' or 'ghost', share
+    // The ghosts' markers on the progress bar, [{role, share}] (Game.ghostPlaces; role 'lr', 'pb' or 'ghost', share
     // null hides it): one element each, made when the lineup changes, and moved by its own --at only when its shown
     // place changes, as the rider's marker is
     setGhostMarks(marks) {
@@ -364,10 +466,101 @@ class Hud {
         });
     }
 
+    // Where the ghost strip stands: in the timer's panel under the progress bar, or, where the panel is narrow
+    // (HudRules.STRIP_APART_QUERY), under the panel in the column, where it has the column's width. Moved only when
+    // the layout changes, never in a frame
+    placeStrip() {
+        const strip = this.el.ghostStrip;
+        const progress = this.el.progress;
+        const panel = progress && progress.parentElement;
+        if (!strip || !panel) return;
+        const win = this.win;
+        const apart = !!(win && typeof win.matchMedia === 'function' && win.matchMedia(HudRules.STRIP_APART_QUERY).matches);
+        strip.classList.toggle('apart', apart);
+        if (apart && panel.parentElement && strip.previousElementSibling !== panel) panel.after(strip);
+        else if (!apart && strip.previousElementSibling !== progress) progress.after(strip);
+    }
+
+    // The ghost strip under the progress bar, of HudRules.ghostStrip's pins (none hides it) and the half width (m) it
+    // shows: a pin each on the track at the ghost's distance from the rider's dot, and under the track a readout each
+    // in a fixed place: its role and its live gap, large, on its pin's side (HudRules.readSides). Made when the lineup changes; each frame writes only what changed of a pin's place
+    // and arrow and of a readout's text and tone
+    setGhostStrip(pins, half) {
+        const strip = this.el.ghostStrip;
+        if (!strip) return;
+        const on = pins.length > 0;
+        if (this.shown.stripOn !== on) {
+            this.shown.stripOn = on;
+            strip.hidden = !on;
+        }
+        if (!on) return;
+        const track = strip.querySelector('.hud-strip-track') || strip;
+        const reads = strip.querySelector('.hud-strip-reads') || strip;
+        const roles = pins.map(p => p.role).join(' ');
+        if (this.shown.stripRoles !== roles) {
+            this.shown.stripRoles = roles;
+            for (const old of this.stripEls || []) {
+                old.pin.remove();
+                old.read.remove();
+            }
+            this.stripEls = pins.map((p) => {
+                const pin = this.doc.createElement('b');
+                pin.className = 'hud-strip-pin';
+                pin.dataset.role = p.role;
+                track.insertBefore(pin, track.querySelector('.hud-strip-at'));
+                // (the role in its colour, then the gap in green ahead or red behind)
+                const read = this.doc.createElement('span');
+                read.className = 'hud-strip-read';
+                read.dataset.role = p.role;
+                const role = this.doc.createElement('i');
+                role.textContent = p.tag;
+                const gap = this.doc.createElement('b');
+                gap.appendChild(this.doc.createTextNode(''));
+                read.append(role, gap);
+                reads.appendChild(read);
+                return { pin, read, gap, shown: {} };
+            });
+        }
+        if (this.shown.stripHalf !== half) {
+            this.shown.stripHalf = half;
+            strip.dataset.half = String(half);
+        }
+        const sides = HudRules.readSides(pins.map(p => p.at));
+        pins.forEach((p, i) => {
+            const { pin, read, gap, shown } = this.stripEls[i];
+            if (shown.at !== p.at) {
+                shown.at = p.at;
+                pin.style.setProperty('--at', `${p.at}%`);
+            }
+            const out = p.out > 0 ? 'ahead' : p.out < 0 ? 'behind' : '';
+            if (shown.out !== out) {
+                shown.out = out;
+                if (out) pin.dataset.out = out;
+                else delete pin.dataset.out;
+            }
+            // (each readout stands on its pin's side of the rider: the ghost ahead's at the right, the one behind's at the
+            // left, so a readout never sits by the other ghost's pin; they swap only when one ghost passes the other)
+            const side = sides[i];
+            if (shown.side !== side) {
+                shown.side = side;
+                read.dataset.side = side;
+            }
+            if (shown.tone !== p.tone) {
+                shown.tone = p.tone;
+                gap.className = `delta-${p.tone}`;
+            }
+            if (shown.gap !== p.gap) {
+                shown.gap = p.gap;
+                gap.firstChild.nodeValue = p.gap;
+            }
+        });
+    }
+
     hideProgress() {
         this.progressOn = false;
         if (this.el.progress) this.el.progress.hidden = true;
         if (this.el.gates) this.el.gates.hidden = false;
+        this.setGhostStrip([], 0);
         this.setText(this.el.progressKm, '');
         this.setText(this.el.stageText, '');
     }

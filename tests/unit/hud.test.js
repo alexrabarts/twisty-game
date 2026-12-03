@@ -20,7 +20,8 @@ const markup = `
     <div id="splitPopup"></div>
     <div id="callouts"></div>
     <div id="hudHint"></div>
-    <div id="hudProgress" hidden><div id="hudProgressBar"><span id="hudProgressMarks"></span></div><b id="hudProgressCount">0/0</b></div>
+    <div class="hud-top"><div class="hud-timer"><div id="hudProgress" hidden><div id="hudProgressBar"><span id="hudProgressMarks"></span></div><b id="hudProgressCount">0/0</b></div>
+    <div id="hudGhostStrip" hidden><div class="hud-strip-track"><i class="hud-strip-line"></i><b class="hud-strip-at"></b></div><div class="hud-strip-reads"></div></div></div></div>
     <span id="hudProgressKm"></span><div id="hudStageText"></div>
     <div id="fps" hidden>FPS 0</div>`;
 
@@ -308,6 +309,132 @@ describe('Hud', () => {
         expect(marks().map(m => m.dataset.role)).toEqual(['pb']);
         hud.setGhostMarks([]);
         expect(marks()).toHaveLength(0);
+    });
+
+    // The ghost strip under the bar (HudRules.ghostStrip): the ride round the rider, wide enough for 10 s of his riding
+    // and no less than 200 m nor more than 400 m each way, in 50 m steps that a speed near a step does not flip
+    test('the strip\'s window is 10 s of riding each way, held between 200 m and 400 m, and steady near a step', () => {
+        expect(HudRules.stripHalf(30, undefined)).toBe(300);
+        expect(HudRules.stripHalf(0, undefined)).toBe(200);
+        expect(HudRules.stripHalf(NaN, undefined)).toBe(200);
+        expect(HudRules.stripHalf(80, undefined)).toBe(400);
+        expect(HudRules.stripHalf(27, undefined)).toBe(250);
+        // (from 250 m: 29 m/s is 290 m, within a step, so it holds; 31 m/s is 310 m, past a step, so it moves)
+        expect(HudRules.stripHalf(29, 250)).toBe(250);
+        expect(HudRules.stripHalf(31, 250)).toBe(300);
+        expect(HudRules.stripHalf(10, 300)).toBe(200);
+    });
+
+    test('a strip readout stands on its pin\'s side of the rider, and two swap only when one passes the other', () => {
+        expect(HudRules.readSides([75, 41.7])).toEqual(['right', 'left']);
+        expect(HudRules.readSides([30, 60])).toEqual(['left', 'right']);
+        // (two on the same side of the rider: the one further on at the right)
+        expect(HudRules.readSides([70, 90])).toEqual(['left', 'right']);
+        expect(HudRules.readSides([20])).toEqual(['left']);
+        expect(HudRules.readSides([50])).toEqual(['right']);
+        expect(HudRules.readSides([])).toEqual([]);
+    });
+
+    test('a live gap reads in tenths with the split\'s sign and colours: plus and red behind, minus and green ahead', () => {
+        expect(HudRules.gapText(1234)).toBe('+1.2');
+        expect(HudRules.gapText(-380)).toBe('-0.3');
+        expect(HudRules.gapText(62500)).toBe('+1:02');
+        expect(HudRules.gapText(NaN)).toBe('');
+        expect(['ahead', 'behind', 'even', 'even', 'none'].map((tone, i) => [tone, HudRules.gapTone([-380, 1234, 99, -99, NaN][i])])).toEqual([['ahead', 'ahead'], ['behind', 'behind'], ['even', 'even'], ['even', 'even'], ['none', 'none']]);
+    });
+
+    test('the strip puts each ghost at its distance from the rider, held at an end with its gap when it is past it', () => {
+        // Both ghosts: the leg record 150 m ahead and 6.1 s up on him, the own best 50 m behind and 2.4 s down
+        const both = HudRules.ghostStrip(5000, 300, [{ role: 'lr', s: 5150, gapMs: 6100 }, { role: 'pb', s: 4950, gapMs: -2400 }]);
+        expect(both).toEqual([
+            { role: 'lr', tag: 'LR', at: 75, out: 0, metres: 150, gap: '+6.1', tone: 'behind' },
+            { role: 'pb', tag: 'PB', at: 41.7, out: 0, metres: -50, gap: '-2.4', tone: 'ahead' }
+        ]);
+        // Past the ends: the pin stays at the end, out ahead (1) or behind (-1), and keeps its gap
+        const past = HudRules.ghostStrip(5000, 200, [{ role: 'lr', s: 5900, gapMs: 31000 }, { role: 'pb', s: 4100, gapMs: -28000 }]);
+        expect(past.map(p => [p.at, p.out, p.gap, p.tone])).toEqual([[100, 1, '+31.0', 'behind'], [0, -1, '-28.0', 'ahead']]);
+        // At an end exactly it is still inside
+        expect(HudRules.ghostStrip(5000, 200, [{ role: 'lr', s: 5200, gapMs: 0 }])[0]).toMatchObject({ at: 100, out: 0, tone: 'even' });
+        // One ghost: one pin; with no time at the rider's place it shows its distance
+        expect(HudRules.ghostStrip(5000, 300, [{ role: 'pb', s: 4880, gapMs: NaN }])).toEqual([{ role: 'pb', tag: 'PB', at: 30, out: 0, metres: -120, gap: '-120 m', tone: 'none' }]);
+        // None, or none whose place is known, or no rider's place: no pins, so no strip
+        expect(HudRules.ghostStrip(5000, 300, [])).toEqual([]);
+        expect(HudRules.ghostStrip(5000, 300, [{ role: 'lr', s: NaN, gapMs: 100 }])).toEqual([]);
+        expect(HudRules.ghostStrip(NaN, 300, [{ role: 'lr', s: 5100, gapMs: 100 }])).toEqual([]);
+    });
+
+    // The live gap, as a split's: the rider's race time at his place less the time the ghost's trace was there
+    test('a ghost\'s course gives the time it reached a place, its last pass after a restart that took it back', () => {
+        // 10 m/s from s 0, a sample each 100 ms
+        const s = [], ms = [];
+        for (let i = 0; i <= 100; i++) { s.push(i); ms.push(i * 100); }
+        const straight = HudRules.course(s, ms);
+        expect(HudRules.courseTime(straight, 50)).toBe(5000);
+        expect(HudRules.courseTime(straight, 50.5)).toBeCloseTo(5050, 6);
+        expect(HudRules.courseTime(straight, 0)).toBe(0);
+        expect(HudRules.courseTime(straight, -5)).toBeNaN();
+        expect(HudRules.courseTime(straight, 100.1)).toBeNaN();
+        expect(HudRules.courseTime(HudRules.course([], []), 10)).toBeNaN();
+        // A restart at sample 60 (s 60) takes it back to s 40, held 3.1 s (31 samples), then it rides on: s 50 is
+        // reached on the second pass, at 6 s + 3.1 s + 1 s
+        const back = { s: [...s.slice(0, 61), ...Array.from({ length: 31 }, () => 40), ...Array.from({ length: 61 }, (_, k) => 40 + k)], ms: [] };
+        back.ms = back.s.map((_, i) => i * 100);
+        const course = HudRules.course(back.s, back.ms);
+        expect(HudRules.courseTime(course, 50)).toBe(10200);
+        expect(HudRules.courseTime(course, 30)).toBe(3000);
+        // (a sample off the road, NaN, takes the next one's place)
+        expect(HudRules.courseTime(HudRules.course([0, NaN, 20], [0, 100, 200]), 10)).toBe(50);
+        // Behind on the clock: the rider at s 50 at 6.2 s is 1.2 s behind the ghost
+        expect(Math.round(6200 - HudRules.courseTime(straight, 50))).toBe(1200);
+    });
+
+    test('the strip shows only while a ghost rides, and a frame writes only what changed', () => {
+        const strip = document.getElementById('hudGhostStrip');
+        const pinsOf = () => Array.from(strip.querySelectorAll('.hud-strip-track .hud-strip-pin'));
+        const readsOf = () => Array.from(strip.querySelectorAll('.hud-strip-reads .hud-strip-read'));
+        hud.setGhostStrip([], 0);
+        expect(strip.hidden).toBe(true);
+        const two = HudRules.ghostStrip(5000, 300, [{ role: 'lr', s: 5150, gapMs: 6100 }, { role: 'pb', s: 4950, gapMs: -2400 }]);
+        hud.setGhostStrip(two, 300);
+        expect(strip.hidden).toBe(false);
+        expect(pinsOf().map(p => [p.dataset.role, p.style.getPropertyValue('--at')])).toEqual([['lr', '75%'], ['pb', '41.7%']]);
+        // Each readout stands on its pin's side of the rider: the leg record's (ahead) at the right, the own best's at the left
+        expect(readsOf().map(r => [r.dataset.role, r.dataset.side, r.textContent, r.querySelector('b').className])).toEqual([['lr', 'right', 'LR+6.1', 'delta-behind'], ['pb', 'left', 'PB-2.4', 'delta-ahead']]);
+        // (the rider's dot is drawn over the pins: the track's last child)
+        expect(strip.querySelector('.hud-strip-track').lastElementChild.className).toBe('hud-strip-at');
+        const [lr] = pinsOf();
+        const [lrRead] = readsOf();
+        const gapNode = lrRead.querySelector('b').firstChild;
+        const setProperty = jest.spyOn(lr.style, 'setProperty');
+        hud.setGhostStrip(two, 300);
+        expect(setProperty).not.toHaveBeenCalled();
+        // Past the end: the pin at 100 % with an arrow on (data-out); the readout keeps its place and its text node
+        hud.setGhostStrip(HudRules.ghostStrip(5000, 300, [{ role: 'lr', s: 5400, gapMs: 15000 }, { role: 'pb', s: 4950, gapMs: -2400 }]), 300);
+        expect([lr.style.getPropertyValue('--at'), lr.dataset.out, lrRead.textContent]).toEqual(['100%', 'ahead', 'LR+15.0']);
+        expect(lrRead.querySelector('b').firstChild).toBe(gapNode);
+        expect([pinsOf()[0], readsOf()[0]]).toEqual([lr, lrRead]);
+        // One ghost: its own pin and readout; none hides the strip
+        hud.setGhostStrip(HudRules.ghostStrip(5000, 300, [{ role: 'pb', s: 4950, gapMs: -2400 }]), 300);
+        expect([pinsOf().map(p => p.dataset.role), readsOf().map(r => r.dataset.role)]).toEqual([['pb'], ['pb']]);
+        hud.setGhostStrip([], 0);
+        expect(strip.hidden).toBe(true);
+    });
+
+    test('the strip stands under the bar in the timer\'s panel, and under the panel where the screen is narrow', () => {
+        const strip = document.getElementById('hudGhostStrip');
+        const panel = document.querySelector('.hud-timer');
+        expect(strip.parentElement).toBe(panel);
+        expect(strip.previousElementSibling.id).toBe('hudProgress');
+        expect(strip.classList.contains('apart')).toBe(false);
+        // (a phone held upright: the panel there is about 160 px wide)
+        const phone = new Hud(document, fakeWindow('', { [HudRules.STRIP_APART_QUERY]: true }));
+        expect(strip.previousElementSibling).toBe(panel);
+        expect(strip.classList.contains('apart')).toBe(true);
+        expect(phone.el.ghostStrip).toBe(strip);
+        // And back when the screen is wide again
+        new Hud(document, fakeWindow());
+        expect(strip.parentElement).toBe(panel);
+        expect(strip.classList.contains('apart')).toBe(false);
     });
 
     test('the progress of a frame writes only what changed', () => {

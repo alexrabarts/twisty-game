@@ -537,6 +537,171 @@ canvas {
     content: 'PB';
 }
 
+/* The ghost strip (js/hud.js setGhostStrip): the ride round the rider on a track, his dot at its middle and each
+   ghost's pin at its distance from him (--at; the window is HudRules.stripHalf), in its role's colour as on the bar.
+   Under the track a readout for each ghost at an end, on its pin's side of the rider (data-side): its role in its
+   colour and its live gap large, green ahead and red behind. The readout does not move with its pin, so the eye
+   finds it in one place; the two swap ends only when one ghost passes the other. A ghost past an end keeps its pin
+   there, with an arrow pointing on (data-out). While the strip shows, the bar's pins are thin ticks with no tags: the strip names the ghosts */
+.hud-ghost-strip {
+    position: relative;
+    margin: 2px 8px 2px;
+}
+
+.hud-ghost-strip[hidden] {
+    display: none;
+}
+
+.hud-strip-track {
+    position: relative;
+    height: 16px;
+}
+
+.hud-strip-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 1px;
+    background: rgba(255, 255, 255, 0.3);
+}
+
+/* (its ends: the window's edges) */
+.hud-strip-line::before,
+.hud-strip-line::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    width: 2px;
+    height: 8px;
+    background: rgba(255, 255, 255, 0.45);
+}
+
+.hud-strip-line::before { left: 0; }
+.hud-strip-line::after { right: 0; }
+
+.hud-strip-at {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border-radius: 50%;
+    background: var(--c-text);
+    box-shadow: 0 0 0 2px rgba(10, 14, 22, 0.8);
+}
+
+.hud-strip-pin {
+    --ghost: #4d9dff;
+    position: absolute;
+    left: var(--at);
+    top: 50%;
+    width: 4px;
+    height: 14px;
+    margin: -7px 0 0 -2px;
+    border-radius: 2px;
+    background: var(--ghost);
+    box-shadow: 0 0 0 1.5px rgba(10, 14, 22, 0.9);
+}
+
+.hud-strip-pin[data-role="lr"],
+.hud-strip-read[data-role="lr"] {
+    --ghost: var(--c-gold);
+}
+
+/* Past an end: an arrow outside the pin, pointing the way the ghost is */
+.hud-strip-pin[data-out]::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    border: 5px solid transparent;
+}
+
+.hud-strip-pin[data-out="ahead"]::before {
+    left: 4px;
+    border-left: 6px solid var(--ghost);
+}
+
+.hud-strip-pin[data-out="behind"]::before {
+    right: 4px;
+    border-right: 6px solid var(--ghost);
+}
+
+.hud-strip-reads {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    margin-top: 2px;
+}
+
+.hud-strip-read {
+    --ghost: #4d9dff;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+/* (the readout of the ghost further on stands at the right; one alone on its own side) */
+.hud-strip-read[data-side="right"] {
+    order: 2;
+    margin-left: auto;
+}
+
+.hud-strip-read i {
+    font: 800 15px / 1 var(--font-ui);
+    font-style: normal;
+    letter-spacing: 0.04em;
+    color: var(--ghost);
+}
+
+.hud-strip-read b {
+    font: 800 24px / 1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    text-shadow: 0 0 3px rgba(10, 14, 22, 0.95);
+}
+
+/* (the bar's pins become thin ticks with no tags: the strip is the one place that names the ghosts and their gaps) */
+.hud-top:has(.hud-ghost-strip:not([hidden])) .hud-progress-ghost {
+    width: 2px;
+    height: 10px;
+    margin: -5px 0 0 -1px;
+    box-shadow: none;
+    opacity: 0.75;
+}
+
+.hud-top:has(.hud-ghost-strip:not([hidden])) .hud-progress-ghost::after {
+    content: none;
+}
+
+.hud-top:has(.hud-ghost-strip:not([hidden])) .hud-progress:has(.hud-progress-ghost:not([hidden])) {
+    margin-bottom: 4px;
+}
+
+/* On a narrow screen (js/hud.js placeStrip) the strip stands under the timer's panel, as wide as the column, on a
+   panel of its own: in the panel it had about 120 px, and a 1 s gap was a few pixels again */
+.hud-ghost-strip.apart {
+    box-sizing: border-box;
+    width: calc(100% - 32px);
+    margin: 0 16px;
+    padding: 4px 0 6px;
+}
+
+/* (its panel reaches past the track's ends, so the pins keep the strip's own width) */
+.hud-ghost-strip.apart::before {
+    content: '';
+    position: absolute;
+    inset: 0 -16px;
+    z-index: -1;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--r-md);
+}
+
 .hud-progress-at {
     position: absolute;
     left: var(--at);

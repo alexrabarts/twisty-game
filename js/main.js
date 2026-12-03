@@ -836,11 +836,13 @@ class Game {
         for (const ghost of this.ghosts || []) ghost.dispose();
         this.ghosts = [];
         if (this.hud && this.hud.setGhostMarks) this.hud.setGhostMarks([]);
+        if (this.hud && this.hud.setGhostStrip) this.hud.setGhostStrip([], 0);
     }
 
-    // The ghosts' markers on the progress bar: where each is on the ride at the race clock (its pose projected on the
-    // route, from its last place: a hint keeps it on its own road), as a share of the stage span
-    ghostMarks(span) {
+    // Each ghost's place on the ride at the race clock, [{role, s, ghost}] (s NaN when not known): its pose projected on
+    // the route from its last place (a hint keeps it on its own road), once a frame for the bar's markers
+    // (HudRules.ghostShare) and the strip under the bar
+    ghostPlaces() {
         const route = this.environment && this.environment.route;
         if (!route || !this.ghosts || !this.ghosts.length) return [];
         return this.ghosts.map((ghost) => {
@@ -849,8 +851,40 @@ class Game {
                 ghost.near = route.project(ghost.at.x, ghost.at.z, ghost.near, ghost.near || {});
                 if (ghost.near.index >= 0) s = ghost.near.s;
             }
-            return { role: ghost.role, s };
-        }).map(mark => ({ role: mark.role, share: HudRules.ghostShare(mark.s, span.from, span.to) }));
+            return { role: ghost.role, s, ghost };
+        });
+    }
+
+    // Samples of a ghost's trace put on the ride each frame until its course is whole (Game.ghostCourse)
+    static get GHOST_COURSE_SLICE() { return 600; }
+
+    // A ghost's course on the ride (HudRules.course): each sample of its trace projected on the route, at its race-clock
+    // time. A slice of samples a frame, so a long trace costs no frame a hitch; null until it is whole
+    ghostCourse(ghost, route) {
+        if (ghost.course) return ghost.course;
+        const trace = ghost.trace;
+        const n = GhostTrace.count(trace);
+        const b = ghost.courseBuild || (ghost.courseBuild = { i: 0, s: new Float64Array(n), ms: new Float64Array(n), at: null });
+        const end = Math.min(n, b.i + Game.GHOST_COURSE_SLICE);
+        for (; b.i < end; b.i++) {
+            b.at = route.project(trace.x[b.i], trace.z[b.i], b.at, b.at || {});
+            b.s[b.i] = b.at.index >= 0 ? b.at.s : NaN;
+            b.ms[b.i] = GhostTrace.raceMs(trace, GhostTrace.sampleMs(trace, b.i));
+        }
+        if (b.i < n) return null;
+        ghost.course = HudRules.course(b.s, b.ms);
+        ghost.courseBuild = null;
+        return ghost.course;
+    }
+
+    // The live gap to each ghost at the rider's place `s` (m) and race time `raceMs`: his time less the ghost's when it
+    // was (or will be) at that place, as a split's gap at a gate (GhostLineup.gaps); plus is behind. NaN until the
+    // ghost's course is whole, or when its trace never reaches the place
+    ghostGap(ghost, s, raceMs) {
+        const route = this.environment && this.environment.route;
+        const course = route && typeof GhostTrace !== 'undefined' ? this.ghostCourse(ghost, route) : null;
+        const at = HudRules.courseTime(course, s);
+        return Number.isFinite(at) ? Math.round(raceMs - at) : NaN;
     }
 
     // The drawn bike's pose, as the trace keeps it (the group's place and its turn, order YXZ)
@@ -2613,7 +2647,17 @@ class Game {
             this.shownWorldGates = gates.passed;
             this.hud.setGates(gates.passed, gates.total);
         }
-        if (this.hud.setGhostMarks) this.hud.setGhostMarks(this.ghostMarks(span));
+        if (this.hud.setGhostMarks) {
+            const places = this.ghostPlaces();
+            this.hud.setGhostMarks(places.map(mark => ({ role: mark.role, share: HudRules.ghostShare(mark.s, span.from, span.to) })));
+            // The strip under the bar: the ghosts round the rider, at their distance from him and their live gap
+            if (this.hud.setGhostStrip) {
+                const raceMs = this.raceElapsed();
+                this.ghostStripHalf = HudRules.stripHalf(this.vehicle.speed, this.ghostStripHalf);
+                const ghosts = places.map(mark => ({ role: mark.role, s: mark.s, gapMs: this.ghostGap(mark.ghost, s, raceMs) }));
+                this.hud.setGhostStrip(HudRules.ghostStrip(s, this.ghostStripHalf, ghosts), this.ghostStripHalf);
+            }
+        }
         // (the distance is the leg's own: a folder of several legs holds the others' road too)
         this.hud.setProgress(HudRules.stageShare(s, span.from, span.to), HudRules.kmText(Math.max(0, s - from), to - from), line);
     }
@@ -4609,14 +4653,17 @@ class Game {
         this.hud.setCombo(this.combo);
     }
     
-    // The split at a gate: elapsed time first, then the gaps to the ghosts ridden with at this gate (the leg record's
-    // first, from their traces' gate times: GhostLineup.gaps), else to the personal best split and the record split
+    // The split at a gate: elapsed time first, then the gaps to the ghosts ridden with at this gate (from their traces'
+    // gate times, GhostLineup.gaps; the one the rider is furthest ahead of first, as the strip under the bar sides them), else to the personal best split and the record split
     // when there are ones (a world keeps none)
     showSplit(index, elapsed, points) {
         const total = this.gateTotal();
         const split = RaceTiming.split(index, elapsed, null, null);
         const delta = (ms, label) => `<span class="delta-${RaceTiming.deltaClass(ms)}">${RaceTiming.formatDelta(ms)}<small>${label}</small></span>`;
-        const ghostGaps = this.ghosts && this.ghosts.length && typeof GhostLineup !== 'undefined' ? GhostLineup.gaps(this.ghosts, index, elapsed) : [];
+        // (in the ghost strip's order, HudRules.readSides: the ghost further back at the left, so each gap keeps its side
+        // from the strip to the split; at the gate the one further on is the one the rider is most behind)
+        const ghostGaps = (this.ghosts && this.ghosts.length && typeof GhostLineup !== 'undefined' ? GhostLineup.gaps(this.ghosts, index, elapsed) : [])
+            .sort((a, b) => a.ms - b.ms);
         const deltas = ghostGaps.map(g => `<span class="delta-${RaceTiming.deltaClass(g.ms)}"><small class="tag tag-${g.role}">${g.tag}</small>${RaceTiming.formatDelta(g.ms)}</span>`);
         if (!deltas.length && split.pbDelta !== null) deltas.push(delta(split.pbDelta, 'PB'));
         if (!deltas.length && split.recordDelta !== null) deltas.push(delta(split.recordDelta, 'REC'));

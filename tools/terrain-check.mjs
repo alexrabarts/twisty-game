@@ -2275,18 +2275,22 @@ const WORLD = {
             twistyDev.freeze();
             // Two ghosts ride (js/world/ghost.js): the leg record 180 m ahead and the own best 120 m behind at the race
             // clock, along the right lane, each at 12 m/s. Their markers on the progress bar come from the frames below
-            // (Game.ghostMarks), and the split's gaps from their gate times: LR +1.42, PB -0.38 at the split of 61.234 s
+            // (Game.ghostPlaces), and the split's gaps from their gate times: LR +1.42, PB -0.38 at the split of 61.234 s.
+            // The race clock is put a minute on, so the leg record's trace passes the rider's place (15 s before) and the
+            // own best's reaches it (10 s after): the strip's live gaps are LR +15 and PB -10, and both pins are inside
+            // its window (200 m each way at a standstill)
+            game.startTime -= 60000;
             const nowMs = game.raceElapsed();
             const ghostAt = (off) => {
                 const rec = new GhostTrace.Recorder({ boardId: 'world-hud', rider: '', bike: '' });
                 const p = {};
                 const sAt = ms => Math.max(env.startS || 0, stage.from + 300 + off + 12 * (ms - nowMs) / 1000);
-                for (let ms = 0; ms <= nowMs + 4000; ms += 100) {
+                for (let ms = 0; ms <= nowMs + 12000; ms += 100) {
                     env.route.sample(sAt(ms), p);
                     const lane = p.width / 4;
                     rec.step(ms, { x: p.x + Math.cos(p.heading) * lane, y: p.y, z: p.z - Math.sin(p.heading) * lane, yaw: p.heading, pitch: 0, roll: 0 });
                 }
-                return rec.finish(nowMs + 4000, rec.last, { timeMs: Math.round(nowMs + 4000), gates: [] });
+                return rec.finish(nowMs + 12000, rec.last, { timeMs: Math.round(nowMs + 12000), gates: [] });
             };
             game.dropGhosts();
             game.ghosts = [['lr', 180, 'LR AR 4:12.34', 61234 - 1420], ['pb', -120, 'PB 4:31.02', 61234 + 380]].map(([role, off, label, gate]) => {
@@ -2360,17 +2364,58 @@ const WORLD = {
             const barBox = document.getElementById('hudProgressBar').getBoundingClientRect();
             const atBox = document.querySelector('.hud-progress-at').getBoundingClientRect();
             const timerBox = document.querySelector('.hud-timer').getBoundingClientRect();
+            // (while the strip shows, the bar's pins have no tags: js/hud.js, the strip names the ghosts)
             out.ghostMarks = [...document.querySelectorAll('.hud-progress-ghost')].map((el) => {
+                const tagged = getComputedStyle(el, '::after').content !== 'none';
                 const r = el.getBoundingClientRect();
                 const x = (r.left + r.right) / 2;
                 // (its tag, under the pin and 11 px high, must keep off the line under the bar)
                 const side = el.dataset.side, tag = { left: side === 'right' ? x - 2 : side === 'left' ? x - 18 : x - 10, right: side === 'right' ? x + 18 : side === 'left' ? x + 2 : x + 10, top: r.top + 17, bottom: r.top + 28 };
                 const under = ['#hudProgressKm', '#hudStageText', '#score', '#comboDisplay', '.hud-progress ~ *'].flatMap(q => [...document.querySelectorAll(q)]).filter(shown);
-                const clash = under.filter((u) => { const b = u.getBoundingClientRect(); return b.left < tag.right && tag.left < b.right && b.top < tag.bottom - 0.5 && tag.top < b.bottom - 0.5; }).map(u => u.id || u.className);
-                return { role: el.dataset.role, clash, shown: shown(el), x: Math.round(x), riderX: Math.round((atBox.left + atBox.right) / 2), onBar: x >= barBox.left - 1 && x <= barBox.right + 1, inTimer: r.left >= timerBox.left - 0.5 && r.right <= timerBox.right + 0.5 && r.top >= timerBox.top - 0.5 && r.bottom <= timerBox.bottom + 0.5 };
+                const clash = !tagged ? [] : under.filter((u) => { const b = u.getBoundingClientRect(); return b.left < tag.right && tag.left < b.right && b.top < tag.bottom - 0.5 && tag.top < b.bottom - 0.5; }).map(u => u.id || u.className);
+                return { role: el.dataset.role, tagged, clash, shown: shown(el), x: Math.round(x), riderX: Math.round((atBox.left + atBox.right) / 2), onBar: x >= barBox.left - 1 && x <= barBox.right + 1, inTimer: r.left >= timerBox.left - 0.5 && r.right <= timerBox.right + 0.5 && r.top >= timerBox.top - 0.5 && r.bottom <= timerBox.bottom + 0.5 };
             });
+            // The ghost strip under the bar: in the timer's panel and on the screen, the leg record's pin ahead of the
+            // rider's dot and the own best's behind, each tag reading its role and its live gap in green ahead or red
+            // behind, the two tags apart and clear of every other box of the HUD
+            const stripEl = document.getElementById('hudGhostStrip');
+            const stripBox = stripEl.getBoundingClientRect();
+            const dotBox = stripEl.querySelector('.hud-strip-at').getBoundingClientRect();
+            const raceNow = game.raceElapsed();
+            const readEls = [...stripEl.querySelectorAll('.hud-strip-read')];
+            const pins = [...stripEl.querySelectorAll('.hud-strip-pin')].map((el, i) => {
+                const r = el.getBoundingClientRect();
+                const tagEl = readEls[i];
+                const t = tagEl.getBoundingClientRect();
+                const gapEl = tagEl.querySelector('b');
+                return {
+                    role: el.dataset.role, x: Math.round((r.left + r.right) / 2), readX: Math.round((t.left + t.right) / 2), out: el.dataset.out || '',
+                    text: tagEl.textContent, tone: gapEl.className, gap: parseFloat(gapEl.textContent),
+                    fontPx: parseFloat(getComputedStyle(gapEl).fontSize),
+                    tag: { left: t.left, top: t.top, right: t.right, bottom: t.bottom }
+                };
+            });
+            const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+            out.strip = {
+                shown: shown(stripEl), half: Number(stripEl.dataset.half), riderX: Math.round((dotBox.left + dotBox.right) / 2),
+                box: { left: stripBox.left, top: stripBox.top, right: stripBox.right, bottom: stripBox.bottom },
+                underBar: stripBox.top >= barBox.bottom - 0.5,
+                // (a narrow screen puts it under the timer's panel, on its own panel 16 px wider each side: js/hud.js placeStrip)
+                apart: stripEl.classList.contains('apart'),
+                inTimer: stripBox.left >= timerBox.left - 0.5 && stripBox.right <= timerBox.right + 0.5 && stripBox.bottom <= timerBox.bottom + 0.5,
+                underTimer: stripBox.top >= timerBox.bottom - 0.5,
+                onScreen: stripBox.left - 16 >= -0.5 && stripBox.right + 16 <= innerWidth + 0.5,
+                stripClash: Object.entries(boxes).filter(([name, b]) => name !== 'timer' && hit({ left: stripBox.left - 16, right: stripBox.right + 16, top: stripBox.top, bottom: stripBox.bottom }, b)).map(([name]) => name),
+                // (the gaps the race clock gives now: the leg record was at the rider's place 15 s before nowMs, the own best is there 10 s after)
+                want: { lr: (raceNow - (nowMs - 15000)) / 1000, pb: (raceNow - (nowMs + 10000)) / 1000 },
+                pins,
+                tagsApart: pins.length === 2 ? !hit(pins[0].tag, pins[1].tag) : true,
+                tagsInStrip: pins.every(p => p.tag.left >= stripBox.left - 10 && p.tag.right <= stripBox.right + 10),
+                tagClash: pins.flatMap(p => Object.entries(boxes).filter(([name, b]) => name !== 'timer' && hit(p.tag, b)).map(([name]) => `${p.role}:${name}`))
+            };
             if (shoot) await shoot();
             game.dropGhosts();
+            out.stripAfter = shown(stripEl);
             hud.clearTransient();
             hud.setGear(null);
             hud.setTuned(false);
@@ -7595,9 +7640,26 @@ function worldChecks(report) {
             if (h.off.length) failures.push(`world-hud ${view}: off the screen: ${h.off.join(', ')}`);
             // The ghosts' markers and gaps (js/world/ghost.js): the leg record ahead of the rider, the own best behind
             const [lr, pb] = h.ghostMarks || [];
-            const marked = lr && pb && lr.role === 'lr' && pb.role === 'pb' && lr.shown && pb.shown && lr.onBar && pb.onBar && lr.inTimer && pb.inTimer && lr.x > lr.riderX && pb.x < pb.riderX && !lr.clash.length && !pb.clash.length;
+            const marked = lr && pb && lr.role === 'lr' && pb.role === 'pb' && lr.shown && pb.shown && lr.onBar && pb.onBar && lr.inTimer && pb.inTimer && lr.x > lr.riderX && pb.x < pb.riderX && !lr.clash.length && !pb.clash.length && !lr.tagged && !pb.tagged;
             if (!marked) failures.push(`world-hud ${view}: the ghosts' markers are not where they ride: ${JSON.stringify(h.ghostMarks)}`);
-            if (h.split !== 'LR+1.42 PB-0.38' || h.splitTones.join(' ') !== 'delta-behind delta-ahead') failures.push(`world-hud ${view}: the split's gaps read ${JSON.stringify(h.split)} ${JSON.stringify(h.splitTones)}`);
+            const st = h.strip;
+            // (in the panel at 1024 and 1440 wide; under it, as wide as the column, on a phone)
+            const placed = st && (view === 'touch' ? st.apart && st.underTimer && st.onScreen && st.box.right - st.box.left >= 300 && !st.stripClash.length : !st.apart && st.inTimer);
+            if (!st || !st.shown || !st.underBar || !placed || st.half !== 200) failures.push(`world-hud ${view}: the ghost strip is not where it belongs: ${JSON.stringify(st)}`);
+            else {
+                const [slr, spb] = st.pins;
+                // (the tag shows tenths, cut down, and the clock runs on between the last frame and the read)
+                const near = (got, want) => Math.abs(got - want) <= 0.3;
+                const pinsOk = st.pins.length === 2 && slr.role === 'lr' && spb.role === 'pb' && slr.x > st.riderX && spb.x < st.riderX && !slr.out && !spb.out
+                    && /^LR\+\d+\.\d$/.test(slr.text) && slr.tone === 'delta-behind' && near(slr.gap, st.want.lr)
+                    && /^PB-\d+\.\d$/.test(spb.text) && spb.tone === 'delta-ahead' && near(spb.gap, st.want.pb)
+                    && st.pins.every(p => p.fontPx >= 22 && (p.readX > st.riderX) === (p.x > st.riderX));
+                if (!pinsOk) failures.push(`world-hud ${view}: the ghost strip's pins or gaps are wrong: ${JSON.stringify(st.pins)}, want gaps ${JSON.stringify(st.want)}`);
+                if (!st.tagsApart || !st.tagsInStrip || st.tagClash.length) failures.push(`world-hud ${view}: the ghost strip's tags clash: apart ${st.tagsApart}, in the strip ${st.tagsInStrip}, over ${st.tagClash.join(', ')}`);
+            }
+            if (h.stripAfter) failures.push(`world-hud ${view}: the ghost strip still shows with no ghost riding`);
+            // (in the strip's order: the ghost the rider is furthest ahead of at the left)
+            if (h.split !== 'PB-0.38 LR+1.42' || h.splitTones.join(' ') !== 'delta-ahead delta-behind') failures.push(`world-hud ${view}: the split's gaps read ${JSON.stringify(h.split)} ${JSON.stringify(h.splitTones)}`);
         }
     }
     const camera = results['world-camera'];
