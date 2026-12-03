@@ -57,14 +57,19 @@ const VEHICLE_KINDS = {
     coach: { share: 0.05, length: 12.4, width: 2.55, height: 3.91, wheelbase: 7.05, track: 2.14, speed: [12, 5], drive: { lateral: 1.5, plan: 1.8, accel: 0.7, brake: 3.5, turnIn: 1.5 }, model: 'van', colours: [0xededeb, 0xededeb, 0xf2c200, 0x1a3a6b, 0xc0c0c0], wide: { radiusM: 30, marginM: 0.3, blendM: 30, waitM: 6 } }
 };
 
-// A world ride's cars (Traffic.WORLD_CARS): `cars` on each stage at once, all coming toward the player (one before
-// 2026-12-02, then ten times that, 20, 2026-12-04; tests/unit/world-traffic-volume.test.js measures the cars met per km
-// and alive, and holds the tenfold).
+// A world ride's cars (Traffic.WORLD_CARS): `cars` on each stage at once coming toward the player, and `ahead` going its
+// way, slower than it, for it to overtake (one oncoming car before 2026-12-02, then two, then both ways at the owner's
+// "double the vehicles - they should go both directions so we're overtaking as well", and twenty in all, ten each way,
+// at "10x the volume of traffic", 2026-12-04; tests/unit/world-traffic-volume.test.js measures the cars met per km both
+// ways and alive, and holds the tenfold).
+// A car going the player's way starts `firstM` into the stage and `gapM` after the one before it; one the player has
+// left `clearM` behind, or that reaches the stage's end, comes back `aheadM` up the road from the player as a new spawn
+// (out of sight: past `drawM`), or waits out of sight when the stage ends sooner.
 // The cars start spread over the stage from `spreadFrom` of its length to its end. One that leaves the stage behind the
 // player comes back at the stage's far end as a new spawn (its next seed: a new kind and colour), once the player is
 // `clearM` or more from there, so no car comes into sight near the player. A car more than `drawM` from the player (in
 // a straight line) is not drawn: a few pixels at most, it cost the window's mesh cap a car's meshes (world-budget)
-const WORLD_CARS = { cars: 20, spreadFrom: 0.35, clearM: 400, drawM: 1200, seed: 0x7a11c };
+const WORLD_CARS = { cars: 10, ahead: 10, spreadFrom: 0.35, clearM: 400, drawM: 1200, firstM: 500, gapM: 700, aheadM: 1300, seed: 0x7a11c };
 // A wide kind has a bend's stretch from this far before it (Traffic.wideHolds); two stretches nearer than WIDE_JOIN_M
 // are one
 const WIDE_CLAIM_M = 40;
@@ -583,6 +588,19 @@ class CrewGroup {
             this.playerEntry.speed = this.lead.speed;
             line.push(this.playerEntry);
         }
+        // The world's cars going the group's way are in the line too (Traffic.WORLD_CARS `ahead`): the riders follow
+        // them and pass them by the pass rule (`car` entries: wants, tryPass, passing)
+        const route = this.env.route;
+        const cars = this.carEntries || (this.carEntries = new Map());
+        for (const car of this.traffic.cars) {
+            if (car.direction !== 1 || car.waiting || !car.carGroup.visible) continue;
+            let e = cars.get(car);
+            if (!e) cars.set(car, (e = { car, bike: car, ride: null, s: 0, speed: 0 }));
+            e.s = route.fromUnits(car.currentSegment + car.segmentProgress);
+            e.speed = car.currentSpeed || 0;
+            line.push(e);
+        }
+        if (cars.size > this.traffic.cars.length) for (const car of [...cars.keys()]) if (!this.traffic.cars.includes(car)) cars.delete(car);
         line.sort(this.byS);
         for (let i = 0; i < line.length; i++) if (line[i].ride) line[i].ride.index = i;
     }
@@ -725,7 +743,7 @@ class CrewGroup {
         if (i > 0 && line[i - 1].s - ride.s < R.followM) {
             // Staggered: to its side of the bike ahead, or the other side when its own has no room
             const ahead = line[i - 1];
-            const d = ahead.ride ? ahead.ride.driftShown : this.playerDrift(bike.direction);
+            const d = ahead.ride ? ahead.ride.driftShown : ahead.car ? 0 : this.playerDrift(bike.direction);
             to = d + ride.side * R.staggerM;
             if (to > inM || to < -R.outM) to = d - ride.side * R.staggerM;
         }
@@ -810,6 +828,10 @@ class CrewGroup {
         if (!ride.pass.phase) this.tryPass(ride, tick);
         if (tick) this.letBy(ride);
         this.passing(ride, tick);
+        // (one right behind a rider that is swinging out to pass holds that rider's speed until it is out: it leaves the lane
+        // the follower keeps to, and the follower closed on its swinging tail)
+        const front = ride.index > 0 ? this.line[ride.index - 1] : null;
+        if (front && front.ride && front.ride.pass.phase === 'out' && !ride.pass.phase && front.s - ride.s < 3 * this.boxM) ride.capMs = Math.min(ride.capMs, front.speed);
         if (!ride.yielding) ride.holdMs = Infinity;
         if (ride.holdMs < Infinity) ride.capMs = Math.min(ride.capMs, ride.holdMs);
         // (one too far ahead of the player, not yet far, rides no faster than the player; one ahead of a stopped player
@@ -1173,6 +1195,8 @@ class CrewGroup {
     // Whether a rider's place in the group is ahead of the place of `ahead` (a line entry: a rider or the player)
     wants(ride, ahead) {
         if (ahead.ride) return ride.rank < ahead.ride.rank;
+        // (a car going its way is passed by every rider: it is not of the group)
+        if (ahead.car) return true;
         // (the player is passed by place only: the player keeps its place in the group whatever the riders' moods)
         return this.playerPlace !== null && ride.place < this.playerPlace;
     }
@@ -1199,7 +1223,7 @@ class CrewGroup {
         const ahead = line[i - 1], gap = ahead.s - ride.s;
         if (gap > P.lookM) return;
         if (!this.wants(ride, ahead)) return;
-        if (ahead.ride ? ahead.ride.pass.phase || ahead.ride.state !== 'ride' : !this.playerPassable()) return;
+        if (ahead.ride ? ahead.ride.pass.phase || ahead.ride.state !== 'ride' : !ahead.car && !this.playerPassable()) return;
         // It passes up to gainMs faster than the other, within its most, and not at all under gainMinMs
         const gain = Math.min(real ? P.real.gainMs : P.gainMs, bike.baseSpeed * ride.own.most - ahead.speed);
         if (gain < P.gainMinMs) return;
@@ -1217,12 +1241,12 @@ class CrewGroup {
             if (ride.s < ride.runEnd || (!tick && !this.straight(ride.s, 0))) return;
             const have = this.straightRun(ride.s, need + P.real.windowM);
             if (have < need) { ride.runEnd = ride.s + have; return; }
-            if (!this.clearRoad(ride.s, need, v)) { ride.runEnd = ride.s + P.stepM; return; }
+            if (!this.clearRoad(ride.s, need, v, ahead.car || null)) { ride.runEnd = ride.s + P.stepM; return; }
             ride.runEnd = ride.s + have - need;
             chance = 1 - (1 - chance) ** Math.max(1, (have - need) / v / GROUP.tickS);
-        } else if (!this.clearRoad(ride.s, need, v)) return;
+        } else if (!this.clearRoad(ride.s, need, v, ahead.car || null)) return;
         if (ride.random() >= chance) return;
-        ride.pass.target = ahead.ride || 'player';
+        ride.pass.target = ahead.ride || (ahead.car ? ahead : 'player');
         ride.pass.phase = 'out';
         ride.pass.startS = ride.s;
         ride.pass.gain = gain;
@@ -1239,12 +1263,14 @@ class CrewGroup {
     }
 
     // Whether a pass from s over `length` at `speed` is safe (GROUP.pass)
-    clearRoad(s, length, speed) {
+    // `passed`: the car being passed, which stands in the window and blocks nothing
+    clearRoad(s, length, speed, passed = null) {
         const P = GROUP.pass, route = this.env.route, works = this.env.roadworks;
         if (works && (works.siteAt(s, Roadworks.BLEND_M) || works.siteAhead(s, 1, length + P.sightM))) return false;
         if (!this.straight(s, length)) return false;
         const reach = length + P.carMs * length / Math.max(speed, 1) + P.sightM;
         for (const car of this.traffic.cars) {
+            if (car === passed) continue;
             const cs = route.fromUnits(car.currentSegment + car.segmentProgress);
             if (car.direction < 0 ? cs > s - 10 && cs < s + reach : cs > s - 10 && cs < s + length + 10) return false;
         }
@@ -1275,17 +1301,19 @@ class CrewGroup {
         }
         // It closes on the other only once it is out beside it, clear across (its box and clearM): an eased swing at
         // speed is long, and closing before it is out ran it into the other's back
-        const across = Math.abs(this.sideOf(ride) - (target === 'player' ? this.traffic.leadOff(lead, ride.bike.direction) : this.sideOf(target)));
-        pass.clear = across >= Traffic.sizeOf('bike', ride.bike.model).width + P.acrossM;
+        const across = Math.abs(this.sideOf(ride) - (target === 'player' ? this.traffic.leadOff(lead, ride.bike.direction) : target.car ? 0 : this.sideOf(target)));
+        // (a car is passed clear of its own half width, not a bike's)
+        pass.clear = across >= (target.car ? (target.car.spec.width + Traffic.sizeOf('bike', ride.bike.model).width) / 2 : Traffic.sizeOf('bike', ride.bike.model).width) + P.acrossM;
         ride.floorMs = pass.clear ? Math.min(ride.bike.baseSpeed * ride.own.most, tv + pass.gain) : 0;
         if (Traffic.realRiders) ride.capMs = Math.min(ride.bike.baseSpeed * ride.own.most, tv + pass.gain);
         if (pass.phase === 'out' && !ride.tr.active) pass.phase = 'by';
-        if (ride.s - ts >= this.boxM + P.clearM) return this.endPass(ride, false);
+        // (clear of a car's front: its half is longer than a bike's)
+        if (ride.s - ts >= this.boxM + P.clearM + (target.car ? target.car.half - Roadworks.BIKE_HALF_M : 0)) return this.endPass(ride, false);
         if (!tick) return;
         // A pass that runs long (the other did not yield, or something ahead holds the rider) drops back behind; one that
         // meets an unsafe road drops back in while it is still behind, and goes on by once alongside
         const long = ride.s - pass.startS > pass.planM + P.slackM;
-        if (!long && this.clearRoad(ride.s, 2 * this.swingM(ride, ride.bike.currentSpeed || 0) + this.boxM + P.clearM, ride.bike.currentSpeed || 1)) return;
+        if (!long && this.clearRoad(ride.s, 2 * this.swingM(ride, ride.bike.currentSpeed || 0) + this.boxM + P.clearM, ride.bike.currentSpeed || 1, target.car || null)) return;
         this.events.aborts++;
         if (behind) return this.endPass(ride, false);
         if (!long) return;
@@ -1321,7 +1349,7 @@ class CrewGroup {
             let ahead = i > 0 ? line[i - 1] : null;
             // A player beside the rider or coming past is not one it follows: it holds its pace (it neither races nor
             // brakes for a player alongside)
-            if (ahead && !ahead.ride && !this.inFront(ride, ahead)) ahead = i > 1 ? line[i - 2] : null;
+            if (ahead && !ahead.ride && !ahead.car && !this.inFront(ride, ahead)) ahead = i > 1 ? line[i - 2] : null;
             if (ahead && ahead.s - ride.s < L.lookM && !(ride.pass.phase === 'out' || ride.pass.phase === 'by' || ride.pass.phase === 'back')) {
                 // A rider that would pass the one ahead closes up to it first
                 const keen = ride.state === 'ride' && this.wants(ride, ahead);
@@ -1863,7 +1891,7 @@ class Traffic {
             for (const o of queue) {
                 if (o === v || o.direction !== v.direction || o.parked || (o.rider && moving)) continue;
                 // (once it is out beside it, clear across: CrewGroup.passing; until then it follows it)
-                if (passing && ride.pass.clear && o.vehicle && o.vehicle.ride === passing) continue;
+                if (passing && ride.pass.clear && o.vehicle && (o.vehicle.ride === passing || (passing.car && o.vehicle === passing.car))) continue;
                 // A rider of the group going into a stopping place, or in it, follows only those beside the road with it;
                 // nothing on the road follows a rider off it (CrewGroup.offRoad)
                 if (v.verge ? !o.verge : o.aside) continue;
@@ -1967,14 +1995,36 @@ class Traffic {
             this.cars.push(this.worldCar(spawn, at, slot === 0 ? null : spawn.draw));
             this.spawns.push(0);
         }
+        // and those going the player's way, up the road from the start
+        for (let k = 0; k < WORLD_CARS.ahead; k++) {
+            const slot = WORLD_CARS.cars + k;
+            const spawn = Traffic.spawnOf(this.worldStage, slot, 0, this.speedScale);
+            const s = this.clearPlace(sFrom + WORLD_CARS.firstM + k * WORLD_CARS.gapM + 100 * spawn.draw(), 1);
+            const at = Math.max(range.start, Math.min(range.end, route.toUnits(s)));
+            this.cars.push(this.worldCar(spawn, at, spawn.draw, 1));
+            this.spawns.push(0);
+        }
+    }
+
+    // A place for a car going `direction` at s, out of every roadworks single lane (Roadworks.clearOf) and no nearer than
+    // 80 m to a car going its way (it moves on 120 m at a time)
+    clearPlace(s, direction) {
+        const route = this.environment.route, works = this.environment.roadworks;
+        for (let k = 0; k < 10; k++) {
+            if (this.cars.some(car => car.direction === direction && !car.waiting && Math.abs(route.fromUnits(car.currentSegment + car.segmentProgress) - s) < 80)) s += 120 * direction;
+            else break;
+        }
+        return works ? works.clearOf(s, direction, 6.5) : s;
     }
 
     // A world car of `spawn` at `segment`, built with three's object ids from `draw` (null: from Math.random)
-    worldCar(spawn, segment, draw) {
+    worldCar(spawn, segment, draw, direction = -1) {
         const random = Math.random;
         if (draw) Math.random = draw;
         try {
-            const car = new Car(this.scene, this.environment, { direction: -1, speed: spawn.speed, startSegment: segment, lane: 'right', color: spawn.color, roofColor: spawn.roofColor, kind: spawn.kind });
+            const at = Math.floor(segment);
+            const car = new Car(this.scene, this.environment, { direction, speed: spawn.speed, startSegment: at, lane: direction > 0 ? 'left' : 'right', color: spawn.color, roofColor: spawn.roofColor, kind: spawn.kind });
+            car.segmentProgress = segment - at;
             car.worldSlot = true;
             car.kindLine = Traffic.lineFor(this.environment.route, car.vehicleKind, car.direction);
             car.updatePosition();
@@ -1994,6 +2044,10 @@ class Traffic {
         const playerS = playerSegment === null ? null : route.fromUnits(playerSegment);
         for (let slot = 0; slot < this.cars.length; slot++) {
             const car = this.cars[slot];
+            if (car.direction > 0) {
+                this.respawnAhead(slot, playerS, range);
+                continue;
+            }
             if (!car.wrapped) {
                 if (this.playerAt) car.carGroup.visible = car.carGroup.position.distanceTo(this.playerAt) < WORLD_CARS.drawM;
                 continue;
@@ -2008,6 +2062,31 @@ class Traffic {
             car.remove();
             this.cars[slot] = this.worldCar(spawn, range.end, spawn.draw);
         }
+    }
+
+    // A car going the player's way (WORLD_CARS `ahead`): left clearM behind the player, or at the stage's end, it comes
+    // back aheadM up the road from the player as its slot's next spawn; with the stage's end nearer, it waits out of
+    // sight
+    respawnAhead(slot, playerS, range) {
+        const route = this.environment.route;
+        const car = this.cars[slot];
+        const carS = route.fromUnits(car.currentSegment + car.segmentProgress);
+        const show = () => { if (this.playerAt) car.carGroup.visible = !car.waiting && car.carGroup.position.distanceTo(this.playerAt) < WORLD_CARS.drawM; };
+        if (playerS === null || !(car.wrapped || car.waiting || playerS - carS > WORLD_CARS.clearM)) return show();
+        const endS = route.fromUnits(range.end);
+        let s = playerS + WORLD_CARS.aheadM;
+        if (s > endS - 30) {
+            car.waiting = true;
+            car.carGroup.visible = false;
+            return;
+        }
+        this.spawns[slot]++;
+        const spawn = Traffic.spawnOf(this.worldStage, slot, this.spawns[slot], this.speedScale);
+        car.remove();
+        s = this.clearPlace(s, 1);
+        const fresh = this.worldCar(spawn, Math.max(range.start, Math.min(range.end, route.toUnits(s))), spawn.draw, 1);
+        this.cars[slot] = fresh;
+        if (this.playerAt) fresh.carGroup.visible = fresh.carGroup.position.distanceTo(this.playerAt) < WORLD_CARS.drawM;
     }
 
     // Free roam: the crew behind the player at s (GROUP.roam), place 1 nearest, each riding again

@@ -1,12 +1,14 @@
 /**
  * @jest-environment node
  */
-// How much traffic a world ride has, and that it is ten times what it was (the owner, 2026-12-02: "double the volume of
-// traffic"; 2026-12-04: "10x the volume of traffic", from two cars to twenty). A player rides each stage from its start to its end at RIDE_MS with the crew gone (Traffic.dropCrew), and
+// How much traffic a world ride has, and that it is ten times what it was, both ways (the owner, 2026-12-02: "double the
+// volume of traffic", "they should go both directions so we're overtaking as well"; 2026-12-04: "10x the volume of
+// traffic", twenty in all, ten each way). A player rides each stage from its start to its end at RIDE_MS with the crew gone (Traffic.dropCrew), and
 // the traffic is stepped round it. Measured:
 // - met: each time a car's place along the ride crosses the player's, a car going the other way or one the player
 //   overtakes or that overtakes it, per km ridden;
-// - alive: the cars on the stage at once (visible), the mean and the most.
+// - alive: the cars on the stage at once, both ways (not waiting out of sight to come back), the mean and the most;
+// - overtaken: the met that go the player's way (it passes them).
 // Held: met per km at least MET_FACTOR times BEFORE (the stage's figure at the base commit, measured by this file),
 // the mean alive at least ALIVE_FACTOR times BEFORE, no car comes into sight nearer the player than Traffic.WORLD_CARS
 // .clearM (spawned or moved by its wrap), no two vehicles in each other, none in a single lane of a roadworks site at
@@ -24,6 +26,7 @@ const { THREE, Traffic, WorldEnvironment } = game;
 
 const RIDE_MS = 14;
 const DT = 1 / 30;
+// Twenty cars, ten each way, for the one before (2026-12-04: "10x the volume of traffic")
 const MET_FACTOR = 9;
 const ALIVE_FACTOR = 10;
 // Measured at 281323da (one oncoming car on each stage, wrapping from the start of the stage to its end): cars met per
@@ -72,7 +75,7 @@ async function rideStage(id) {
         player.position.set(sample.x, sample.y, sample.z);
         player.yawAngle = sample.heading;
     };
-    const out = { km: 0, met: 0, aliveSum: 0, aliveMost: 0, frames: 0, nearAppear: [], overlaps: 0, startClash, kinds: {} };
+    const out = { km: 0, met: 0, overtaken: 0, aliveFrames: 0, aliveSum: 0, aliveMost: 0, frames: 0, nearAppear: [], overlaps: 0, startClash, kinds: {} };
     for (const car of traffic.cars) out.kinds[car.vehicleKind || 'car'] = (out.kinds[car.vehicleKind || 'car'] || 0) + 1;
     const last = new Map();
     let s = from + 30;
@@ -95,24 +98,32 @@ async function rideStage(id) {
             const jumped = Math.abs(cs - was.at) > 50;
             // (alive: on the stage and not waiting to come back; one beyond Traffic.WORLD_CARS.drawM is not drawn)
             if (!car.waiting && cs >= from && cs <= to) alive++;
-            if (!jumped && seen && was.seen && Math.sign(rel) !== Math.sign(was.rel) && rel !== 0) out.met++;
+            if (!jumped && seen && was.seen && Math.sign(rel) !== Math.sign(was.rel) && rel !== 0) {
+                out.met++;
+                if (car.direction > 0) out.overtaken++;
+            }
             if (seen && (!was.seen || jumped) && Math.abs(rel) < clearM) out.nearAppear.push({ s: Math.round(s), car: Math.round(cs) });
             last.set(car, { rel, seen, at: cs });
         }
-        out.aliveSum += alive;
+        // (alive is counted up to aheadM before the stage's end: past that a car going the player's way that it has
+        // passed waits out of sight, there being no road left to bring it back on ahead)
+        if (s < to - (Traffic.WORLD_CARS.aheadM || 0) - 30) {
+            out.aliveSum += alive;
+            out.aliveFrames++;
+        }
         out.aliveMost = Math.max(out.aliveMost, alive);
         out.frames++;
         if (out.frames % 30 === 0 && traffic.overlaps().length) out.overlaps++;
     }
     out.km = (s - from - 30) / 1000;
     for (const car of traffic.cars) car.remove();
-    return { metPerKm: out.met / out.km, alive: out.aliveSum / out.frames, ...out };
+    return { metPerKm: out.met / out.km, alive: out.aliveSum / Math.max(1, out.aliveFrames), ...out };
 }
 
 describe.each(stagesFor(ALL_STAGES))('the traffic of %s', (id) => {
-    test('ten times the cars met per km and alive at once, none appearing near the player, none in each other', async () => {
+    test('ten times the cars met per km and alive at once, both ways, none appearing near the player, none in each other', async () => {
         const r = await rideStage(id);
-        stats[id] = { metPerKm: +r.metPerKm.toFixed(3), met: r.met, km: +r.km.toFixed(2), alive: +r.alive.toFixed(2), aliveMost: r.aliveMost, kinds: r.kinds, nearAppear: r.nearAppear.length, overlaps: r.overlaps, startClash: r.startClash };
+        stats[id] = { metPerKm: +r.metPerKm.toFixed(3), met: r.met, overtaken: r.overtaken, km: +r.km.toFixed(2), alive: +r.alive.toFixed(2), aliveMost: r.aliveMost, kinds: r.kinds, nearAppear: r.nearAppear.length, overlaps: r.overlaps, startClash: r.startClash };
         console.log(id, JSON.stringify(stats[id]));
         if (process.env.TRAFFIC_MEASURE) return;
         const before = BEFORE[id];
