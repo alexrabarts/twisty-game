@@ -31,18 +31,18 @@ const SIDE_NODE_M = 250;
 // on 2026-12-01 airolo-lookout's ledges 8 to 7, goeschenen-susten's steps 11 to 9 and overlaps 20 to 18, the bands 6 to 5 at
 // gadmen-innertkirchen and 2 to 1 at innertkirchen-guttannen: a ramp into a node of three roads done before the node)
 export const KNOWN = Object.freeze({
-    'tremola': { bands: 10, ledges: 10, see: 7, steps: 14, holes: 1, overlaps: 18, loose: 11, markings: 13, landIn: 6 },
-    'gotthard-north': { bands: 5, ledges: 7, see: 7, steps: 9, overlaps: 7, loose: 12, markings: 2, landIn: 14 },
-    'airolo-lookout': { bands: 5, ledges: 7, see: 3, steps: 9, holes: 1, overlaps: 13, loose: 3, markings: 7, landIn: 5 },
-    'lookout-andermatt': { bands: 7, ledges: 6, see: 5, proud: 1, steps: 11, overlaps: 8, loose: 12, markings: 3, landIn: 16 },
-    'andermatt-goeschenen': { bands: 10, ledges: 4, see: 7, proud: 2, steps: 10, holes: 3, overlaps: 15, loose: 2, markings: 9, landIn: 3 },
-    'goeschenen-susten': { bands: 10, ledges: 11, see: 5, steps: 9, overlaps: 18, loose: 2, markings: 29, landIn: 3 },
+    'tremola': { bands: 10, ledges: 10, see: 7, steps: 14, holes: 1, overlaps: 18, loose: 11, markings: 11, landIn: 5 },
+    'gotthard-north': { bands: 5, ledges: 7, see: 7, steps: 9, overlaps: 7, loose: 12, markings: 1, landIn: 14 },
+    'airolo-lookout': { bands: 5, ledges: 7, see: 3, steps: 9, holes: 1, overlaps: 13, loose: 3, markings: 5, landIn: 5 },
+    'lookout-andermatt': { bands: 7, ledges: 6, see: 5, proud: 1, steps: 11, overlaps: 8, loose: 12, markings: 1, landIn: 16 },
+    'andermatt-goeschenen': { bands: 10, ledges: 4, see: 7, proud: 2, steps: 10, holes: 3, overlaps: 15, loose: 2, markings: 6, landIn: 3 },
+    'goeschenen-susten': { bands: 10, ledges: 11, see: 5, steps: 9, overlaps: 18, loose: 2, markings: 28, landIn: 3 },
     'susten-gadmen': { bands: 1, ledges: 2, see: 1, loose: 2 },
     'gadmen-innertkirchen': { bands: 5, ledges: 2, see: 10, steps: 4, overlaps: 2, loose: 6, landIn: 4 },
-    'innertkirchen-guttannen': { bands: 1, ledges: 2, see: 1, loose: 6, landIn: 3 },
+    'innertkirchen-guttannen': { bands: 1, ledges: 2, see: 1, loose: 6, landIn: 1 },
     'guttannen-grimsel': { bands: 5, ledges: 2, see: 5, steps: 4, overlaps: 2, loose: 6, landIn: 8 },
     // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
-    'grimsel-furka': { ledges: 1, see: 1, steps: 2, loose: 3, markings: 1 },
+    'grimsel-furka': { ledges: 1, see: 1, steps: 2, loose: 3 },
     'furka-hospental': { bands: 2, ledges: 7, see: 5, steps: 2, holes: 1, loose: 4, markings: 1, landIn: 2 }
 });
 

@@ -1,10 +1,18 @@
-// A world-look script (tools/terrain-check.mjs world-look --script tools/meets-look.js --query 'meets=<places>'):
+// A world-look script (tools/terrain-check.mjs world-look --script tools/meets-look.js [--query 'meets=<places>']):
 // pictures of the places where two roads meet, for the junction rounds (.agent/system/world.md, "Where two roads
 // meet"). Each place is `name:x:z` (a node off the ride: free roam reaches it) or `name:x:z:s` (a ride junction at s),
 // joined by `;`. A ride junction is seen from the far and the near chase camera 30 and 15 m before it; every place is
-// seen from above (40 m up) and from two sides, 22 m off and 9 m up, looking at it. The world streams round the place
+// seen from above (40 m and 16 m up) and from two sides, 22 m off and 9 m up, looking at it. The world streams round the place
 // itself, as free roam streams round a rider off the ride.
-const query = new URLSearchParams(location.search).get('meets') || '';
+// With no `meets` (or `meets=named`), the stage's named places below: the junctions the owner sent pictures of, kept
+// so each round pictures them again. airolo-lookout j31 (km 5.0, node 31 at about (-118, 10 742)): the ride turns left
+// at a shallow Y with side road 140, and a narrow road leaves 140 at the mouth.
+const NAMED = {
+    'airolo-lookout': 'j31-y:j31'
+};
+const params = new URLSearchParams(location.search);
+const asked = params.get('meets') || 'named';
+const query = asked === 'named' ? NAMED[params.get('world')] || '' : asked;
 const env = game.environment, route = env.route, nodes = env.data.nodes;
 // (or `name:j12`, a ride junction, `name:n415`, a node, by their ids, and `name:s5710`, the ride at s)
 const places = query.split(';').filter(Boolean).map(text => {
@@ -76,6 +84,8 @@ for (const place of places) {
     place.up = [fx, fz];
     const target = [place.x, place.y, place.z];
     await look(place, [place.x, place.y + 40, place.z], target, `${place.name}-above`);
+    // (and from 16 m: the markings and the verges of the mouth)
+    await look(place, [place.x, place.y + 16, place.z], target, `${place.name}-above-near`);
     await look(place, [place.x - fx * 22 + fz * 6, place.y + 9, place.z - fz * 22 - fx * 6], target, `${place.name}-side-a`);
     // (and close: from the ride 12 m before the place, 3 m up, as a rider sees it)
     if (place.s !== null) { const c = route.sample(place.s - 12, {}); await look(place, [c.x, c.y + 3, c.z], target, `${place.name}-close`); }

@@ -78,7 +78,7 @@ export function meetWindow(game, env, store, nodes, { areaM = 30, reachM = 40, l
             } else if (o.name === 'road-ribbon' || o.name === 'road-side') {
                 const { uv, road, edge, roadPaintCut: roadPaint } = o.geometry.attributes;
                 // (and where its lines stop: the metres along before and after which they are not drawn, roadPaint)
-                take(o, 0, whole, ride ? 'ride' : 'side', uv && road && edge ? (i => [uv.getX(i), road.getX(i), road.getZ(i), edge.getX(i), edge.getY(i), road.getW(i), uv.getY(i), roadPaint ? roadPaint.getX(i) : -1e9, roadPaint ? roadPaint.getY(i) : 1e9]) : null);
+                take(o, 0, whole, ride ? 'ride' : 'side', uv && road && edge ? (i => [uv.getX(i), road.getX(i), road.getZ(i), edge.getX(i), edge.getY(i), road.getW(i), uv.getY(i), roadPaint ? roadPaint.getX(i) : -1e9, roadPaint ? roadPaint.getY(i) : 1e9, roadPaint && roadPaint.itemSize > 2 ? roadPaint.getZ(i) : 0, roadPaint && roadPaint.itemSize > 2 ? roadPaint.getW(i) : 0]) : null);
             }
         });
     }
@@ -106,7 +106,10 @@ export function meetWindow(game, env, store, nodes, { areaM = 30, reachM = 40, l
         const at = j => h.w[0] * w[0][j] + h.w[1] * w[1][j] + h.w[2] * w[2][j];
         const lat = at(0), half = at(1), out = Math.abs(lat) - half;
         const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-        const painted = at(6) >= at(7) && at(6) <= at(8);
+        // (a side road's lines stop short of its give-way line, as the shader draws them: RoadSurface's paintFrom)
+        const G = M.giveWay, clear = G.backM + G.widthM + (G.clearM || 0);
+        const from = at(7) + (at(9) >= 0.5 ? clear * Math.max(1, at(9)) : 0), to = at(8) - (at(10) >= 0.5 ? clear * Math.max(1, at(10)) : 0);
+        const painted = at(6) >= from && at(6) <= to;
         return { lat, half, centre: painted ? Math.round(at(2)) : 0, edgeL: painted ? Math.round(at(3)) : 0, edgeR: painted ? Math.round(at(4)) : 0, out, alpha: out < 0 ? 1 : 1 - smooth(0.3, 1.0, out) };
     };
     // The same, leaving out a ribbon's verge where its shader draws it under half opaque

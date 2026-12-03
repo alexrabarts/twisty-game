@@ -2191,3 +2191,8 @@ The owner: "i see a seam in the terrain in the distance there...can we build a t
 - Pictures: `node tools/terrain-check.mjs world-look --world <stage> --gpu --script tools/carpark-look.js --query carparks=<id> --out <dir>`.
 
 Car park follow-up: `tests/helpers/world-meets.js` now reads each stop-area mesh as a ground surface. The car park holds the land under its paving, and the helper read only that land as a see-through hole at j155 on guttannen-grimsel. All 12 stages of `world-meets` pass with the KNOWN table unchanged.
+
+## The junction at km 5.0 of Tremola (2026-12-03)
+
+- The junction draws its markings and verge as the owner's pictures show. The `KNOWN` table of `world-meets` shrank: markings and landings in paving fell on eight stages (tremola, gotthard-north, airolo-lookout, lookout-andermatt, andermatt-goeschenen, goeschenen-susten, innertkirchen-guttannen, grimsel-furka).
+- Checked: `world-meets` passes on all 12 stages. `world-side-roads` passes except the three Haslital stages (14 crashes, limit 13); the branch tip shows the same 14, so the fault is not this job's (job 9 owns it).

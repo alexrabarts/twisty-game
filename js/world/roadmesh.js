@@ -213,8 +213,11 @@ class RoadMesh {
     // The paving the roads lay between them in a junction (a gore, the corner behind a wall's join), linear
     // (white: its material lays the asphalt's own texture on it, RoadSurface.pavingMaterial)
     static get PAVING_LINEAR() { return [1, 1, 1]; }
-    // The ride's end of a junction's paving lies this far under its surface (under the side ribbons held there)
-    static get PAVING_UNDER_M() { return 0.13; }
+    // The ride's end of a junction's paving lies this far under its surface: under the side ribbons held there (0.03 to
+    // 0.09 m, WorldEnvironment.sideHold) and over the land, which is sunk TerrainMesh.SINK_M (0.12 m) under a road. At
+    // 0.13 m it lay a centimetre under the land: the land and the paving showed through each other in a junction's
+    // corners, grass teeth over the asphalt and loose grey triangles in the grass (airolo-lookout j31, km 5.0)
+    static get PAVING_UNDER_M() { return 0.1; }
     static get PAVING_PIECE_M() { return 4; }
     // How often the edge between two of the ride's rows is read for the side road a junction's paving reaches out to
     static get PAVING_STEP_M() { return 0.5; }
@@ -309,8 +312,8 @@ class RoadMesh {
     // `draw` ([first, last] row indices) draws only the rows between them: the rows outside are the neighbouring
     // sections' (read for the bend and the edge works' runs, drawn by those sections), so two sections share one row
     // and never draw one segment twice in one plane. The ribbon's `sides` and `draw` (in its own rows) cover every row
-    // `yields(x, y, z)` (a side road's): whether the place lies in the carriageway of a road with the right of way over
-    // this one, where its markings stop (nearRibbon `roadPaintCut`)
+    // `yields(x, y, z)` (a side road's): the place's depth in the carriageway of a road with the right of way over this
+    // one, or null where it lies in none: where its markings stop and its give-way line lies (nearRibbon `roadPaintCut`)
     static ribbon(rows, lod = 0, holdY = null, side = false, draw = null, yields = null) {
         return lod === 0 ? RoadMesh.nearRibbon(side ? RoadMesh.decimate(rows, RoadMesh.SIDE_ROW_M, RoadMesh.SIDE_TURN) : rows, holdY, side, draw, yields) : RoadMesh.farRibbon(rows, holdY, side, draw);
     }
@@ -497,7 +500,14 @@ class RoadMesh {
                 // metres); a side road's at the mouths its rows name (`mouthL`, `mouthR`)
                 const brokenAt = (line, mouth) => (mouth && line === RoadSurface.EDGE.solid ? RoadSurface.EDGE.broken : line ?? 0);
                 const bare = side ? [row.mouthL, row.mouthR] : [row.pavedL, row.pavedR];
-                edge.set([brokenAt(row.left, row.mouthL), brokenAt(row.right, row.mouthR), bare[0] ? 1 : 0, bare[1] ? 1 : 0], at * 4);
+                // (the ride's edge line stays whole on a mouth's rows where a side road crosses its edge as drawn: the
+                // shader leaves it out over the metres the side road covers, and its give-way line lies at the edge
+                // there. Broken across the whole mouth, the line ran on past the side road beside its give-way line,
+                // two broken lines side by side, airolo-lookout j31)
+                // (WorldEnvironment.roadStyles breaks a mouth's lines in its styles: those are whole again here)
+                const E = RoadSurface.EDGE;
+                const lineAt = (line, mouth, cut) => (!side && cut ? (line === E.broken ? E.solid : line ?? 0) : brokenAt(line, mouth));
+                edge.set([lineAt(row.left, row.mouthL, row.cutL), lineAt(row.right, row.mouthR, row.cutR), bare[0] ? 1 : 0, bare[1] ? 1 : 0], at * 4);
                 if (row.cutL) cutL.set(row.cutL.map(m => m - base * period), at * 4);
                 if (row.cutR) cutR.set(row.cutR.map(m => m - base * period), at * 4);
                 const inM = row.tubeIn !== undefined ? row.tubeIn : depth ? depth[k] : -60;
@@ -515,11 +525,11 @@ class RoadMesh {
         // (`yields`) its centre and edge lines stop at that road's edge, and a broken give-way line closes its mouth
         // (RoadSurface.MARKINGS.giveWay). One set of markings in a junction: drawn on, a side road's lines ran across
         // the ride's and a wider road's carriageway (Hospental, the Tremola km 5.1)
-        const paint = new Float32Array(n * W * 2);
+        const paint = new Float32Array(n * W * 4);
         const cuts = RoadMesh.paintCuts(positions, along, n, W, yields);
         for (let k = 0; k < n; k++) for (let j = 0; j < W; j++) {
             const c = cuts[Math.max(1, Math.min(W - 2, j))];
-            paint.set([c[0] - base * period, c[1] - base * period], (k * W + j) * 2);
+            paint.set([c[0] - base * period, c[1] - base * period, c[2], c[3]], (k * W + j) * 4);
         }
         const index = [];
         const [first, last] = draw || [0, n - 1];
@@ -543,7 +553,7 @@ class RoadMesh {
         geometry.setAttribute('roadTube', new THREE.BufferAttribute(tubeAt, 2));
         geometry.setAttribute('roadDay', new THREE.BufferAttribute(dayAt, 4));
         geometry.setAttribute('roadKind', new THREE.BufferAttribute(kind, 2));
-        geometry.setAttribute('roadPaintCut', new THREE.BufferAttribute(paint, 2));
+        geometry.setAttribute('roadPaintCut', new THREE.BufferAttribute(paint, 4));
         geometry.setIndex(index);
         geometry.computeVertexNormals();
         geometry.computeBoundingSphere();
@@ -554,14 +564,27 @@ class RoadMesh {
 
     // LOD1: one flat-coloured strip, rows decimated
     // The metres along a ribbon's column j (its vertices `positions`, W a row, `along` each row's metres) before which
-    // and after which it lies in a carriageway `yields` names, read every PAINT_STEP_M in from each end: [from, to], a
-    // metre past the ribbon's own end where an end does not lie in one
+    // and after which it lies in a carriageway `yields` names, read every PAINT_STEP_M in from each end, and how far
+    // along the column a metre square to that carriageway's edge runs there: [from, to, stretchFrom, stretchTo]. An end
+    // that lies in no such carriageway has its cut a metre past the ribbon's own end and a stretch of 0. `yields` gives
+    // the place's depth in that carriageway (metres in from its edge), or null (false) where it lies in none
     static get PAINT_STEP_M() { return 0.25; }
+    // The length of an edge's samples ({x, z}), 0 with none
+    static edgeLength(samples) {
+        if (!samples || !samples.x) return 0;
+        let len = 0;
+        for (let i = 1; i < samples.x.length; i++) len += Math.hypot(samples.x[i] - samples.x[i - 1], samples.z[i] - samples.z[i - 1]);
+        return len;
+    }
     static get PAINT_REACH_M() { return 15; }
+    // (a column that crosses the edge more steeply than this is read at it: the give-way line no more than 1 / 0.2 times
+    // its width along the column)
+    static get PAINT_SIN_MIN() { return 0.2; }
     static paintCuts(positions, along, n, W, yields) {
         // (no cut: a metre past the ribbon's own ends, not a far value. The attribute is drawn between columns, and a
         // column cut at 1 m beside one cut at -100 000 m drew the line between them from -50 000 m: leg 8's 651)
-        const none = () => [along[0] - 1, along[n - 1] + 1];
+        const none = () => [along[0] - 1, along[n - 1] + 1, 0, 0];
+        const depthOf = v => (v === null || v === false || v === undefined ? null : v === true ? 0 : v);
         const out = [];
         for (let j = 0; j < W; j++) {
             const cut = none();
@@ -571,22 +594,77 @@ class RoadMesh {
                 // on from a short edge through a node of two crosses the wider road's carriageway a few metres in
                 // from its own end, leg 8's side road 651 over 650)
                 for (const [end, way, slot] of [[0, 1, 0], [n - 1, -1, 1]]) {
-                    let last = null;
-                    if (yields(at(end, 0), at(end, 1), at(end, 2))) last = along[end];
+                    let last = null, lastDepth = null;
+                    // (every place read in: its metres and its depth, for the angle the column leaves the carriageway at)
+                    const read = [];
+                    const first = depthOf(yields(at(end, 0), at(end, 1), at(end, 2)));
+                    read.push([along[end], first]);
+                    if (first !== null) { last = along[end]; lastDepth = first; }
                     for (let k = end; k + way >= 0 && k + way < n && Math.abs(along[k] - along[end]) < RoadMesh.PAINT_REACH_M; k += way) {
                         const len = Math.abs(along[k + way] - along[k]), steps = Math.max(1, Math.ceil(len / RoadMesh.PAINT_STEP_M));
                         for (let i = 1; i <= steps; i++) {
                             const t = i / steps, p = [0, 1, 2].map(c => at(k, c) + (at(k + way, c) - at(k, c)) * t);
                             const m = along[k] + (along[k + way] - along[k]) * t;
                             if (Math.abs(m - along[end]) > RoadMesh.PAINT_REACH_M) break;
-                            if (yields(p[0], p[1], p[2])) last = m;
+                            const d = depthOf(yields(p[0], p[1], p[2]));
+                            read.push([m, d]);
+                            if (d !== null) { last = m; lastDepth = d; }
                         }
                     }
-                    if (last !== null) cut[slot] = last;
+                    if (last === null) continue;
+                    cut[slot] = last;
+                    // (a column that runs inside the carriageway to its other end, or to the reach, never leaves it: its
+                    // lines stop there, and no give-way line is drawn at an edge it does not cross)
+                    if (read.length && read[read.length - 1][1] !== null) continue;
+                    // The sine of the angle the column leaves the carriageway at: the depth it loses over the last metre
+                    // in to the cut (1 where it cannot be read: an end that lies on the edge)
+                    let sin = 1;
+                    const back = read.filter(([m, d]) => d !== null && Math.abs(m - last) >= 0.5 && Math.abs(m - last) <= 1.5 && Math.sign(last - m) === way);
+                    if (back.length) {
+                        const [m, d] = back[0];
+                        sin = (d - lastDepth) / Math.abs(last - m);
+                    }
+                    cut[slot + 2] = 1 / Math.max(RoadMesh.PAINT_SIN_MIN, Math.min(1, sin));
                 }
             }
             out.push(cut);
         }
+        // Where the cuts from the two ends meet or cross, no stretch of the road between its mouths lies outside such a
+        // carriageway: it is a piece inside a junction (a 5 m stub from the ride to a node at its edge, airolo-lookout
+        // j31's side road 140), and the roads that go on from it have their own give-way lines. It draws none, as
+        // drawn they lay on top of those roads' lines
+        // The stretch from the line itself where two columns or more cross the edge: the line through the places each
+        // column leaves the carriageway, against the column's own way there. Read from the depth's fall alone, it went
+        // wrong where the main road bends at the mouth (each of its segments reads its own depth, and the deepest was
+        // taken): the line's dashes stood as a ladder of short bars, airolo-lookout j31's side road 138
+        const placeAt = (j, m) => {
+            let k = 0;
+            while (k + 2 < n && along[k + 1] < m) k++;
+            const t = along[k + 1] > along[k] ? Math.max(0, Math.min(1, (m - along[k]) / (along[k + 1] - along[k]))) : 0;
+            const a = (k * W + j) * 3, b = ((k + 1) * W + j) * 3;
+            const dx = positions[b] - positions[a], dz = positions[b + 2] - positions[a + 2], len = Math.hypot(dx, dz) || 1;
+            return { x: positions[a] + dx * t, z: positions[a + 2] + dz * t, ux: dx / len, uz: dz / len };
+        };
+        for (const slot of [0, 1]) {
+            const cols = [];
+            for (let j = 1; j <= W - 2; j++) if (out[j][slot + 2] > 0) cols.push(j);
+            if (cols.length < 2) continue;
+            const at = new Map(cols.map(j => [j, placeAt(j, out[j][slot])]));
+            const sins = new Map();
+            for (let c = 0; c + 1 < cols.length; c++) {
+                const a = at.get(cols[c]), b = at.get(cols[c + 1]);
+                const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+                if (len < 0.05) continue;
+                for (const j of [cols[c], cols[c + 1]]) {
+                    const u = at.get(j), sin = Math.abs(u.ux * dz - u.uz * dx) / len;
+                    (sins.get(j) || sins.set(j, []).get(j)).push(sin);
+                }
+            }
+            for (const [j, list] of sins) out[j][slot + 2] = 1 / Math.max(RoadMesh.PAINT_SIN_MIN, Math.min(1, list.reduce((a, b) => a + b, 0) / list.length));
+        }
+        // (only a ribbon short enough that each end's reading spans it whole)
+        const inside = out.filter(c => c[0] >= c[1] - RoadMesh.PAINT_STEP_M && c[0] > along[0] - 1 && c[1] < along[n - 1] + 1).length;
+        if (n >= 2 && along[n - 1] - along[0] <= RoadMesh.PAINT_REACH_M && inside * 2 > out.length) for (const c of out) { c[2] = 0; c[3] = 0; }
         return out;
     }
 

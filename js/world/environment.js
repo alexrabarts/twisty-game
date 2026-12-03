@@ -3178,7 +3178,12 @@ class WorldEnvironment {
                 // (not the ride: where a side road leaves it, the ride's verge is left out over the side road's, and the
                 // side road's verge goes on to the ride's carriageway: RoadSurface's `roadCut`)
                 if (other.onRide) continue;
+                // (nor a short piece from the ride to this node, a stub inside the ride's junction: the ride's mouth is
+                // its mouth, and broken for it, this road's edge line was broken round the nose beside the ride,
+                // airolo-lookout j31's side road 138 by the 5 m stub 140)
+                const far = other.a === node ? other.b : other.a;
                 const samples = this.graph.samples(other.id);
+                if (samples && (this.nodeEdges.get(far) || []).some(e => e.onRide) && RoadMesh.edgeLength(samples) <= RoadMesh.PAINT_REACH_M) continue;
                 if (!samples || samples.x.length < 2) continue;
                 // The way the other road leaves the node
                 const n = samples.x.length;
@@ -3610,9 +3615,11 @@ class WorldEnvironment {
         const graph = this.graph, roads = this.carriageways, own = roads.chainOf(edge);
         const rank = road => (road === -1 ? Infinity : graph.stubWidth(road) * 1000 - road / 1e6);
         const mine = rank(edge);
+        // (the depth of the place in the deepest such carriageway, null in none: RoadMesh.paintCuts reads the angle the
+        // side road leaves it at from it)
         return (x, y, z) => {
-            let found = false;
-            roads.each(x, z, 0, r => { if (!found && r.depth >= 0 && Math.abs(r.y - y) <= WorldEnvironment.SIDE_YIELD_Y_M && !own.has(r.road) && rank(r.road) > mine) found = true; });
+            let found = null;
+            roads.each(x, z, 0, r => { if (r.depth >= 0 && Math.abs(r.y - y) <= WorldEnvironment.SIDE_YIELD_Y_M && !own.has(r.road) && rank(r.road) > mine && (found === null || r.depth > found)) found = r.depth; });
             return found;
         };
     }
