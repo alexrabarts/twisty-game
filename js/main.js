@@ -2646,7 +2646,8 @@ class Game {
         if (this.shownWorldStage !== k) {
             this.shownWorldStage = k;
             this.shownWorldGates = null;
-            this.hud.showProgress(HudRules.progressMarks(this.environment.stationGates, span.from, span.to));
+            // (no tick at a checkpoint: the timing lines are not shown, the owner 2026-12-04; the bar is the stage alone)
+            this.hud.showProgress([]);
         }
         if (this.shownWorldGates !== gates.passed) {
             this.shownWorldGates = gates.passed;
@@ -3911,11 +3912,8 @@ class Game {
             this.comboMultiplier = Math.min(this.combo / 2, 5); // Max 5x multiplier
         }
         
-        // Show checkpoint notification
-        this.showSplit(checkpoint.index, currentTime, points);
-
-        // Play checkpoint sound
-        this.soundManager.playCheckpointSound();
+        // (a timing line is not shown or heard, the owner 2026-12-04: the server still judges the ride by them, and the
+        // HUD's ghost strip keeps the gaps to the PB and the LR)
 
         // Log speed info for first checkpoint or sections
         if (checkpoint.index === 0) {
@@ -4706,42 +4704,10 @@ class Game {
         this.hud.setCombo(this.combo);
     }
     
-    // The split at a gate: elapsed time first, then the gaps to the ghosts ridden with at this gate (from their traces'
-    // gate times, GhostLineup.gaps; the one the rider is furthest ahead of first, as the strip under the bar sides them), else to the personal best split and the record split
-    // when there are ones (a world keeps none)
-    showSplit(index, elapsed, points) {
-        const total = this.gateTotal();
-        const split = RaceTiming.split(index, elapsed, null, null);
-        const delta = (ms, label) => `<span class="delta-${RaceTiming.deltaClass(ms)}">${RaceTiming.formatDelta(ms)}<small>${label}</small></span>`;
-        // (in the ghost strip's order, HudRules.readSides: the ghost further back at the left, so each gap keeps its side
-        // from the strip to the split; at the gate the one further on is the one the rider is most behind)
-        const ghostGaps = (this.ghosts && this.ghosts.length && typeof GhostLineup !== 'undefined' ? GhostLineup.gaps(this.ghosts, index, elapsed) : [])
-            .sort((a, b) => a.ms - b.ms);
-        const deltas = ghostGaps.map(g => `<span class="delta-${RaceTiming.deltaClass(g.ms)}"><small class="tag tag-${g.role}">${g.tag}</small>${RaceTiming.formatDelta(g.ms)}</span>`);
-        if (!deltas.length && split.pbDelta !== null) deltas.push(delta(split.pbDelta, 'PB'));
-        if (!deltas.length && split.recordDelta !== null) deltas.push(delta(split.recordDelta, 'REC'));
-        if (deltas.length === 0) deltas.push('<span class="delta-none">FIRST SPLIT<small>SET A BEST</small></span>');
-        this.lastSplit = split;
-        // (the gates counted are the stage's own: updateWorldHud)
-        const shown = this.hud && this.hud.showSplit(`
-            <div class="split-gate">CHECKPOINT ${index + 1}/${total}</div>
-            <div class="split-time">${RaceTiming.formatTime(elapsed)}</div>
-            <div class="split-deltas">${deltas.join('')}</div>
-            <div class="split-style">${HudRules.number(points, { sign: true })} style</div>`);
-        if (!shown) {
-            this.showCheckpointNotification(index + 1, points);
-            for (const g of ghostGaps) showCallout(GhostRider.gapText(g.ms, g.tag), g.ms > 0 ? 'bad' : 'good', 1800);
-        }
-    }
-
     hideSplit() {
         if (this.hud) this.hud.hideSplit(true);
     }
 
-    showCheckpointNotification(checkpointNum, points) {
-        const totalCheckpoints = this.gateTotal();
-        showCallout(`Checkpoint ${checkpointNum}/${totalCheckpoints} ${HudRules.number(points, { sign: true })}`, 'info', 1000);
-    }
     
     showJumpBonus(text) {
         showCallout(text, 'gold', 1000);

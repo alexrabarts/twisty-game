@@ -201,7 +201,7 @@ describe('the same site on every ride and every machine', () => {
         const built = list => list.map(e => [e.kind, e.x, e.y, e.z, e.yaw]);
         expect(built(again.elements)).toEqual(built(works.elements));
         // (the route's lane tables are the same again: env.roadworks still owns them)
-        expect(works.elements.length).toBeGreaterThan(150);
+        expect(works.elements.length).toBeGreaterThan(60 * works.sites.length);
     });
 
     test('a site\'s layout is its own id\'s: another id on the same lane has another', () => {

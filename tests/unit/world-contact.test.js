@@ -381,8 +381,8 @@ describe('the crew behind the player', () => {
 });
 
 describe('the whole crew, the car and the player over a long stretch', () => {
-    // (6 km: the checkpoints are 2 km apart and every other one carries roadworks, Roadworks.worksStations: the ride
-    // passes one or two sites)
+    // (6 km: the checkpoints are 2 km apart and a site stands at one every SITE_GAP_M or more, Roadworks.worksStations:
+    // the ride passes one site at least)
     test('6 km with hairpins and roadworks, the player in the middle of the group at its mean pace: no two boxes are ever in each other', () => {
         const seen = { queue: 0, redWaits: 0, stood: 0, sites: new Set(), frames: 0, checked: 0 };
         // The lights are met in three phases, so at least one ride stands at a red one with others of the crew

@@ -28,14 +28,14 @@ describe('the checkpoint roadworks sites', () => {
         geo = Roadworks.geometries();
     }, 300000);
 
-    test('every other checkpoint is a site, from a seeded start; the old pair of boards is gone', () => {
+    test('a checkpoint is a site only every SITE_GAP_M or more, from a seeded start; the old pair of boards is gone', () => {
         expect(works).toBeTruthy();
         const ids = env.checkpoints.map((_, i) => env.stationGates[i + 1].id);
         expect(works.sites.map(site => site.id)).toEqual(Roadworks.worksStations(env.stationGates.slice(1, -1)).map(st => st.id));
-        // (never two side by side, about half)
-        const at = works.sites.map(site => ids.indexOf(site.id));
-        for (let k = 1; k < at.length; k++) expect(at[k] - at[k - 1]).toBe(2);
-        expect(works.sites.length).toBe(Math.ceil(ids.length / 2) - (at[0] === 1 && ids.length % 2 ? 1 : 0));
+        // (a few to a leg, never nearer than SITE_GAP_M)
+        for (let k = 1; k < works.sites.length; k++) expect(works.sites[k].s - works.sites[k - 1].s).toBeGreaterThanOrEqual(Roadworks.SITE_GAP_M);
+        expect(works.sites.length).toBeGreaterThanOrEqual(1);
+        expect(works.sites.length).toBeLessThanOrEqual(Math.ceil(ids.length / 2));
         expect(env.markerMesh).toBeUndefined();
         expect(game.Scenery.placeMarkers).toBeUndefined();
         expect(env.group.getObjectByName('world-markers')).toBeUndefined();
@@ -221,7 +221,7 @@ describe('the checkpoint roadworks sites', () => {
     });
 
     test('only the sites near the bike are drawn', () => {
-        const site = works.closed[2];
+        const site = works.closed[works.closed.length - 1];
         const at = env.route.sample(site.s, {});
         works.place(at.x, at.z);
         expect(works.group.visible).toBe(true);

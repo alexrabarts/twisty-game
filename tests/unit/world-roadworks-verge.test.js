@@ -113,10 +113,10 @@ describe.each(STAGES.map(id => [id]))('%s', (id) => {
     let r;
     beforeAll(async () => { r = await measure(id); }, 1800000);
 
-    test('about half the checkpoints carry works, never two side by side', () => {
+    test('a few of the checkpoints carry works, none two side by side', () => {
         console.log(`${id}: ${r.checkpoints} checkpoints, ${r.sites} roadworks sites; verge pieces ${r.pieces} (one board ${r.oneBoard}, left out ${r.none}); stepped onto the closed lane ${r.steppedIn.length}; lights on the left ${r.leftLights.length}; sight ${r.sight.join(',')}`);
         if (r.checkpoints) {
-            expect(r.sites).toBeGreaterThanOrEqual(Math.max(1, Math.floor(r.checkpoints / 2)));
+            expect(r.sites).toBeGreaterThanOrEqual(1);
             expect(r.sites).toBeLessThanOrEqual(Math.ceil(r.checkpoints / 2));
         }
     });

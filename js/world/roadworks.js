@@ -1,5 +1,5 @@
 // Roadworks: about half the checkpoints of a world ride are a Swiss roadworks site (Baustelle) on the straight after
-// their station: every other one (Roadworks.worksStations). The others are timing lines with nothing drawn.
+// their station: one in a few (Roadworks.worksStations). The others are timing lines with nothing drawn.
 //
 //   end gates     at each end, on each verge, three red and white boards side by side on one foot frame (the board of
 //                 the old checkpoint markers, a fifth taller: 2.45 m, five bands, red at the foot and the top, a silver strip on each white
@@ -538,14 +538,19 @@ class Roadworks {
         return stations.slice(1, -1);
     }
 
-    // The checkpoints that carry a roadworks site: every other one, from a start drawn from the leg's first
-    // checkpoint's id (a seed of its own), so about half of them, never two side by side, and the same on every ride,
+    // The least ride distance (m) between one site and the next. The timing lines are not shown and say nothing of the
+    // works: a site stands at a line only because a line is where the ride has a station to place it at
+    static get SITE_GAP_M() { return 6000; }
+
+    // The checkpoints that carry a roadworks site: the first from a start drawn from the leg's first checkpoint's id (a
+    // seed of its own), then each one SITE_GAP_M or more on from the last, so a few to a leg, and the same on every ride,
     // restart and ghost. A leg with checkpoints has one site at least. The others are timing lines with nothing drawn
-    // (the owner, 2026-12-02: "roughly halve the number of roadwork checkpoints")
+    // (the owner, 2026-12-04: "split by some sensible distance, decouple from the roadworks")
     static worksStations(checkpoints) {
         if (!checkpoints.length) return [];
         const first = Roadworks.random(Roadworks.seedOf(checkpoints[0].id) ^ 0x27d4eb2f)() < 0.5 ? 0 : 1;
-        const chosen = checkpoints.filter((_, k) => k % 2 === first);
+        const chosen = [];
+        for (const st of checkpoints.slice(first)) if (!chosen.length || st.s - chosen[chosen.length - 1].s >= Roadworks.SITE_GAP_M) chosen.push(st);
         return chosen.length ? chosen : [checkpoints[0]];
     }
 
