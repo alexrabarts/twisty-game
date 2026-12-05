@@ -1,8 +1,8 @@
 /**
  * @jest-environment node
  */
-// How much traffic a world ride has, and that it is twice what it was (the owner, 2026-12-02: "double the volume of
-// traffic"). A player rides each stage from its start to its end at RIDE_MS with the crew gone (Traffic.dropCrew), and
+// How much traffic a world ride has, and that it is ten times what it was (the owner, 2026-12-02: "double the volume of
+// traffic"; 2026-12-04: "10x the volume of traffic", from two cars to twenty). A player rides each stage from its start to its end at RIDE_MS with the crew gone (Traffic.dropCrew), and
 // the traffic is stepped round it. Measured:
 // - met: each time a car's place along the ride crosses the player's, a car going the other way or one the player
 //   overtakes or that overtakes it, per km ridden;
@@ -24,8 +24,8 @@ const { THREE, Traffic, WorldEnvironment } = game;
 
 const RIDE_MS = 14;
 const DT = 1 / 30;
-const MET_FACTOR = 1.8;
-const ALIVE_FACTOR = 2;
+const MET_FACTOR = 9;
+const ALIVE_FACTOR = 10;
 // Measured at 281323da (one oncoming car on each stage, wrapping from the start of the stage to its end): cars met per
 // km and the mean alive, with this file's ride
 const BEFORE = {
@@ -110,7 +110,7 @@ async function rideStage(id) {
 }
 
 describe.each(stagesFor(ALL_STAGES))('the traffic of %s', (id) => {
-    test('twice the cars met per km and alive at once, none appearing near the player, none in each other', async () => {
+    test('ten times the cars met per km and alive at once, none appearing near the player, none in each other', async () => {
         const r = await rideStage(id);
         stats[id] = { metPerKm: +r.metPerKm.toFixed(3), met: r.met, km: +r.km.toFixed(2), alive: +r.alive.toFixed(2), aliveMost: r.aliveMost, kinds: r.kinds, nearAppear: r.nearAppear.length, overlaps: r.overlaps, startClash: r.startClash };
         console.log(id, JSON.stringify(stats[id]));

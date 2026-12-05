@@ -58,12 +58,13 @@ const VEHICLE_KINDS = {
 };
 
 // A world ride's cars (Traffic.WORLD_CARS): `cars` on each stage at once, all coming toward the player (one before
-// 2026-12-02; tests/unit/world-traffic-volume.test.js measures the cars met per km and alive, and holds the double).
+// 2026-12-02, then ten times that, 20, 2026-12-04; tests/unit/world-traffic-volume.test.js measures the cars met per km
+// and alive, and holds the tenfold).
 // The cars start spread over the stage from `spreadFrom` of its length to its end. One that leaves the stage behind the
 // player comes back at the stage's far end as a new spawn (its next seed: a new kind and colour), once the player is
 // `clearM` or more from there, so no car comes into sight near the player. A car more than `drawM` from the player (in
 // a straight line) is not drawn: a few pixels at most, it cost the window's mesh cap a car's meshes (world-budget)
-const WORLD_CARS = { cars: 2, spreadFrom: 0.35, clearM: 400, drawM: 1200, seed: 0x7a11c };
+const WORLD_CARS = { cars: 20, spreadFrom: 0.35, clearM: 400, drawM: 1200, seed: 0x7a11c };
 // A wide kind has a bend's stretch from this far before it (Traffic.wideHolds); two stretches nearer than WIDE_JOIN_M
 // are one
 const WIDE_CLAIM_M = 40;
