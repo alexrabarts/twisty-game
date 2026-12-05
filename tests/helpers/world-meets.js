@@ -376,9 +376,15 @@ export function meetWindow(game, env, store, nodes, { areaM = 30, reachM = 40, l
                         if (!top || inTube(tg.x, tg.z, top.y)) continue;
                         const dx = tg.x - o.x, dy = top.y - 0.03 - o.y, dz = tg.z - o.z, len = Math.hypot(dx, dy, dz);
                         if (len < 1 || dy >= 0) continue;
-                        // (a little to each side of the place too: a slit between two meshes)
+                        // (a little to each side of the place too: a slit between two meshes. Each aimed under the top
+                        // at its own place: aimed at the top read at the middle one, a ray 12 cm across a fill's slope
+                        // of 2 in 3 aimed 4 cm over the ground there, grazed over the slope's crest at a bridge's end
+                        // and met nothing in the air under the deck, airolo-lookout j37)
                         for (const [sx, sz] of [[0, 0], [0.12, 0], [0, 0.12]]) {
-                            const ddx = dx + sx, ddz = dz + sz, l2 = Math.hypot(ddx, dy, ddz), d = { x: ddx / l2, y: dy / l2, z: ddz / l2 };
+                            const at = sx || sz ? topOf(tg.x + sx, tg.z + sz, ny, 25) : top;
+                            if (!at) continue;
+                            const ddx = dx + sx, ddy = at.y - 0.03 - o.y, ddz = dz + sz, l2 = Math.hypot(ddx, ddy, ddz), d = { x: ddx / l2, y: ddy / l2, z: ddz / l2 };
+                            if (ddy >= 0) continue;
                             const hit = ray(o, d, len + rayM);
                             if (hit && !hit.under) continue;
                             const key = `${Math.round(tg.x)},${Math.round(tg.z)}`;
