@@ -73,6 +73,8 @@ const WORLD_CARS = { cars: 10, ahead: 10, spreadFrom: 0.35, clearM: 400, drawM: 
 // A wide kind has a bend's stretch from this far before it (Traffic.wideHolds); two stretches nearer than WIDE_JOIN_M
 // are one
 const WIDE_CLAIM_M = 40;
+// The more room a vehicle keeps behind a wide kind (holdForRoadworks)
+const WIDE_FOLLOW_M = 3;
 const WIDE_JOIN_M = 20;
 // A kind that is not wide keeps its line no more than this inside the quarter line of the road (the middle of its own
 // half, where the lane is: WorldRoute.laneFor): in a tight hairpin the spline cuts inside the drawn lane by up to about
@@ -1232,7 +1234,9 @@ class CrewGroup {
         // The metres it rides alongside: the gap and both bikes and clearM, and what it loses while it gathers speed
         const by = (gap + this.boxM + P.clearM + gain * gain / (2 * (real && bike.drive ? Math.max(LANE_DRIVE.bike.accel, bike.drive.accel) : LANE_DRIVE.bike.accel))) * (ahead.speed + gain) / gain;
         if (by > P.byMaxM) return;
-        const swing = this.swingM(ride, Math.max(bike.currentSpeed || 0, ahead.speed + gain, Traffic.realRiders ? 0 : bike.baseSpeed * ride.factor));
+        // (behind a car, at the pace it passes at: read at the rider's own pace, 30 m/s, the swing behind a car at 5 m/s
+        // was 89 m and no straight of the Tremola held the pass)
+        const swing = this.swingM(ride, Math.max(bike.currentSpeed || 0, ahead.speed + gain, Traffic.realRiders || ahead.car ? 0 : bike.baseSpeed * ride.factor));
         const need = 2 * swing + by, v = Math.max(bike.currentSpeed || 0, ahead.speed, 1);
         // The rider's keenness: its chance a second of safe road behind one it would pass
         let chance = ride.own.passPerS * GROUP.tickS;
@@ -1900,7 +1904,10 @@ class Traffic {
                 const ahead = (o.s - v.s) * v.direction;
                 if (ahead <= 0) continue;
                 // (in a stopping place the riders stand in its slots, nearer than a queue)
-                const room = ahead - v.half - o.half - (v.verge ? GROUP.wait.slotGapM : Roadworks.QUEUE_GAP_M);
+                // (behind a wide kind, WIDE_FOLLOW_M more: the gap is read along the ride, and round a hairpin of 6 m a
+                // coach's corner swung into the sports car 11 m behind it, the Tremola's s 6260)
+                const long = o.vehicle && VEHICLE_KINDS[o.vehicle.vehicleKind] && VEHICLE_KINDS[o.vehicle.vehicleKind].wide ? WIDE_FOLLOW_M : 0;
+                const room = ahead - v.half - o.half - long - (v.verge ? GROUP.wait.slotGapM : Roadworks.QUEUE_GAP_M);
                 hold = Math.min(hold, room);
                 plan = Math.min(plan, room + (o.speed > 0 ? o.speed * o.speed / (2 * o.brake) : 0));
             }
@@ -1999,7 +2006,8 @@ class Traffic {
         for (let k = 0; k < WORLD_CARS.ahead; k++) {
             const slot = WORLD_CARS.cars + k;
             const spawn = Traffic.spawnOf(this.worldStage, slot, 0, this.speedScale);
-            const s = this.clearPlace(sFrom + WORLD_CARS.firstM + k * WORLD_CARS.gapM + 100 * spawn.draw(), 1);
+            const want = sFrom + WORLD_CARS.firstM + k * WORLD_CARS.gapM + 100 * spawn.draw();
+            const s = this.clearPlace(want, 1) ?? want;
             const at = Math.max(range.start, Math.min(range.end, route.toUnits(s)));
             this.cars.push(this.worldCar(spawn, at, spawn.draw, 1));
             this.spawns.push(0);
@@ -2007,14 +2015,17 @@ class Traffic {
     }
 
     // A place for a car going `direction` at s, out of every roadworks single lane (Roadworks.clearOf) and no nearer than
-    // 80 m to a car going its way (it moves on 120 m at a time)
-    clearPlace(s, direction) {
+    // 80 m to a car going its way (but `except`, the one it replaces): it moves on 120 m at a time, and null where ten
+    // tries find none. (The place out of a single lane is read for the cars too: moved back to a lane's entry, two cars
+    // that came back in one lane stood in each other there, and a car level with another follows neither,
+    // holdForRoadworks)
+    clearPlace(s, direction, except = null) {
         const route = this.environment.route, works = this.environment.roadworks;
-        for (let k = 0; k < 10; k++) {
-            if (this.cars.some(car => car.direction === direction && !car.waiting && Math.abs(route.fromUnits(car.currentSegment + car.segmentProgress) - s) < 80)) s += 120 * direction;
-            else break;
+        for (let k = 0; k < 10; k++, s += 120 * direction) {
+            const at = works ? works.clearOf(s, direction, 6.5) : s;
+            if (!this.cars.some(car => car !== except && car.direction === direction && !car.waiting && Math.abs(route.fromUnits(car.currentSegment + car.segmentProgress) - at) < 80)) return at;
         }
-        return works ? works.clearOf(s, direction, 6.5) : s;
+        return null;
     }
 
     // A world car of `spawn` at `segment`, built with three's object ids from `draw` (null: from Math.random)
@@ -2080,10 +2091,16 @@ class Traffic {
             car.carGroup.visible = false;
             return;
         }
+        // (no clear place up the road: it waits out of sight and tries again)
+        s = this.clearPlace(s, 1, car);
+        if (s === null || s > endS - 30) {
+            car.waiting = true;
+            car.carGroup.visible = false;
+            return;
+        }
         this.spawns[slot]++;
         const spawn = Traffic.spawnOf(this.worldStage, slot, this.spawns[slot], this.speedScale);
         car.remove();
-        s = this.clearPlace(s, 1);
         const fresh = this.worldCar(spawn, Math.max(range.start, Math.min(range.end, route.toUnits(s))), spawn.draw, 1);
         this.cars[slot] = fresh;
         if (this.playerAt) fresh.carGroup.visible = fresh.carGroup.position.distanceTo(this.playerAt) < WORLD_CARS.drawM;
