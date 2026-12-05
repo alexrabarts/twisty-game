@@ -2537,8 +2537,12 @@ class RoadMesh {
                             // (at a structure's end the fill's end spills under it, spillEnd: an upright face of ground
                             // took the land's texture laid from above, a strip of brown streaks)
                             const row = j < k ? k : k + 1;
-                            if (filled(row, key)) spillEnd(apronOut, wallOut, row, key, top, color);
-                            else RoadMesh.quad(apronOut, top[0], top[1], low[1], low[0], color);
+                            if (!filled(row, key)) { RoadMesh.quad(apronOut, top[0], top[1], low[1], low[0], color); return; }
+                            // (from the middle of the road: spilled from the carriageway's edge, each side's fill
+                            // left the middle open under the deck, its inner side 1 to 4 m over the land under the
+                            // span, world-spikes' overhangs. The two sides meet there)
+                            const o = sides[row], mid = o.lc && o.rc ? underAt([(o.lc[0] + o.rc[0]) / 2, (o.lc[1] + o.rc[1]) / 2, (o.lc[2] + o.rc[2]) / 2]) : null;
+                            spillEnd(apronOut, wallOut, row, key, mid ? [mid, ...top] : top, color);
                         };
                         close(k - 1, ca, pa, topColor(fa));
                         close(k + 1, cb, pb, topColor(fb));
