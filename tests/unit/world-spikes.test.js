@@ -313,7 +313,9 @@ const KNOWN = {
     'goeschenen-susten': { beside: 149, setback: 1479 },
     'susten-gadmen': { beside: 333, setback: 1082 },
     // worlds/haslital (legs 6 to 8, 2026-11-27): each kind over the Tremola's limits, as an exact count
-    'gadmen-innertkirchen': { setback: 656, ends: 1, flaps: 3, proud: 1, thin: 1, low: 0 },
+    // (flaps 3 to 4 with low 1 to 0 on 2026-12-05, the side roads' depth by the graph: a flap 0.16 m at s 9016 against
+    // 0.15, side road 387 held 3 cm under the ride's edge; the owner accepted the trade)
+    'gadmen-innertkirchen': { setback: 656, ends: 1, flaps: 4, proud: 1, thin: 1, low: 0 },
     'innertkirchen-guttannen': { bare: 4 },
     'guttannen-grimsel': { flaps: 2, low: 1 },
     // worlds/furka (legs 9 and 10, 2026-11-30): each kind over the Tremola's limits, as an exact count
