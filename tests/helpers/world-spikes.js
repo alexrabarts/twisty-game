@@ -589,7 +589,7 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
             // A deck goes on under it
             const deck = topOf(decks, mx + ox * 0.35, mz + oz * 0.35);
             if (deck !== null && deck > my - 2.5) continue;
-            list.push({ s: rideS(mx, mz), x: r2(mx), y: r2(my), z: r2(mz), airM: r2(my - out), lengthM: r2(len) });
+            list.push({ s: rideS(mx, mz), x: r2(mx), y: r2(my), z: r2(mz), airM: r2(my - out), lengthM: r2(len), edge: [a.map(r2), b.map(r2)] });
         }
     }
 

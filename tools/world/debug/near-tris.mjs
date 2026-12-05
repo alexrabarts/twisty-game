@@ -6,7 +6,15 @@ import { loadStage, settleAt, r2 } from './load.mjs';
 const [stage, sText, xzText, reachText = '0.5'] = process.argv.slice(2);
 if (!stage || !sText || !xzText) { console.error('usage: node tools/world/debug/near-tris.mjs <stage> <ride s> <x,z> [reach]'); process.exit(2); }
 const { game, env } = await loadStage(stage);
-await settleAt(env, Number(sText));
+// REPLAY=1: stream the windows of the spikes test (tests/unit/world-spikes.test.js) up to ride s first, so the sections
+// are at the same detail as it reads them
+if (process.env.REPLAY) {
+    for (let w = env.startS; w < Number(sText) + 300; w += 300) {
+        const p = env.route.sample(w + 150, {});
+        env.update(p, w, null, Infinity);
+        await env.streamer.settle(p, w + 150);
+    }
+} else await settleAt(env, Number(sText));
 const [x, z] = xzText.split(',').map(Number), reach = Number(reachText);
 const v = new game.THREE.Vector3();
 // How far (x, z) lies from a triangle in plan: 0 inside it, else the distance to its nearest edge

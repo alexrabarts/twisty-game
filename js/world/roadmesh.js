@@ -69,6 +69,8 @@ class RoadMesh {
     // how far along the ride from a bridge's end its approach's fill is laid so
     static get ABUTMENT_REACH_M() { return 15; }
     static get APPROACH_M() { return 30; }
+    // A spill's foot with the land beyond it lower than this gets a wing face of concrete down to that land (edgeWorks `spillEnd`)
+    static get WING_MIN_M() { return 0.25; }
     // Metres the apron lies under the ribbon (under the verge and at the verge's edge), so the ribbon draws over it
     static get APRON_UNDER_M() { return 0.06; }
     // The longest an apron strip runs along the edge (a far ribbon's rows are up to 16 m apart)
@@ -2041,6 +2043,13 @@ class RoadMesh {
                 if (top - d * RoadMesh.BATTER <= land) { met = true; break; }
             }
             if (!abutment && (!met || run <= (Number.isFinite(e.run) ? e.run : RoadMesh.apronRun(e, p)))) return e;
+            // (an abutment is a fill: where the land already stands at the edge's height the road is in a cut, and nothing of the
+            // verge hangs over a drop for a slope to fill)
+            // (and one the batter does not meet within reach stood steeper than the batter, a face of fill down a hillside that falls
+            // away faster: no slope is laid (`wing`): the ground under the verge goes on to the structure and a face of the abutment's
+            // concrete holds its outer edge)
+            if (abutment && run < 0.25) return null;
+            if (abutment && !met) { const wing = { ...e, run: 0, abutment: true, wing: true }; return depthAt(p, wing, o) === null ? wing : null; }
             const end = { ...e, y: Math.min(p[1] - 0.05, y), run, abutment };
             return depthAt(p, end, o) === null ? end : abutment ? null : e;
         };
@@ -2056,7 +2065,7 @@ class RoadMesh {
         // there, the fill's end stood as a dark strip beside the parapet's end. Where a spill would stand in another
         // road (the road under an overpass) or find no land, or at a tube's portal, the end is closed upright in the
         // structure's concrete
-        const spillEnd = (landOut, wallOut, j, key, points, color) => {
+        const spillEnd = (landOut, wallOut, j, key, points, color, meets = false) => {
             const open = [j - 1, j + 1].find(n => sides[n] && !(sides[n].bits & 7));
             const upright = () => {
                 for (let r = 0; r + 1 < points.length; r++) {
@@ -2085,8 +2094,37 @@ class RoadMesh {
             const lerp3 = (u, v, t) => u.map((c, i) => c + (v[i] - c) * t);
             for (let r = 0; r + 1 < points.length; r++) {
                 const reach = Math.max(Math.hypot(spilled[r][0] - points[r][0], spilled[r][2] - points[r][2]), Math.hypot(spilled[r + 1][0] - points[r + 1][0], spilled[r + 1][2] - points[r + 1][2]));
+                // (no quad where the end already stands on the land: its corners coincide and its edges would read as open)
+                if (reach < 0.02) continue;
                 const n = Math.max(1, Math.ceil(reach / (RoadMesh.APRON_STRIP_M * 2)));
                 for (let i = 0; i < n; i++) RoadMesh.quad(landOut, lerp3(points[r], spilled[r], i / n), lerp3(points[r + 1], spilled[r + 1], i / n), lerp3(points[r + 1], spilled[r + 1], (i + 1) / n), lerp3(points[r], spilled[r], (i + 1) / n), color);
+            }
+            // The spill's foot lies on the land where the batter meets it, and the land beyond may fall away faster than the batter
+            // (a bridge over a gully): the foot's edge then hung over the drop, a shelf of ground over open air. A face of
+            // the abutment's concrete goes down from it to the land beyond, as a wing wall does
+            const beyond = q => {
+                let low = Infinity;
+                for (const t of [0.35, 1, 2]) { const land = landAt(q[0] + d[0] * t, q[2] + d[1] * t); if (land !== null) low = Math.min(low, land); }
+                return Math.min(q[1], low - 0.2);
+            };
+            for (let r = 0; r + 1 < spilled.length; r++) {
+                const p = spilled[r], q = spilled[r + 1], lp = beyond(p), lq = beyond(q);
+                if (p[1] - lp > RoadMesh.WING_MIN_M || q[1] - lq > RoadMesh.WING_MIN_M) RoadMesh.quad(wallOut, p, q, [q[0], lq, q[2]], [p[0], lp, p[2]], colors.deck);
+            }
+            // (and the side of the spill where no fill goes on from it, the road's middle left out: its side line, from the
+            // line's top to its foot, over the land beside it)
+            if (!meets) {
+                const v = [points[1][0] - points[0][0], points[1][2] - points[0][2]], vl = Math.hypot(v[0], v[1]) || 1, w = [-v[0] / vl, -v[1] / vl];
+                const reach = Math.hypot(spilled[0][0] - points[0][0], spilled[0][2] - points[0][2]), n = Math.max(1, Math.ceil(reach / (RoadMesh.APRON_STRIP_M * 2)));
+                const low = q => {
+                    let least = Infinity;
+                    for (const t of [0.35, 1, 2]) { const land = landAt(q[0] + w[0] * t, q[2] + w[1] * t); if (land !== null) least = Math.min(least, land); }
+                    return Math.min(q[1], least - 0.2);
+                };
+                for (let i = 0; i < n; i++) {
+                    const p = lerp3(points[0], spilled[0], i / n), q = lerp3(points[0], spilled[0], (i + 1) / n), lp = low(p), lq = low(q);
+                    if (p[1] - lp > RoadMesh.WING_MIN_M || q[1] - lq > RoadMesh.WING_MIN_M) RoadMesh.quad(wallOut, p, q, [q[0], lq, q[2]], [p[0], lp, p[2]], colors.deck);
+                }
             }
         };
         const outOf = side => {
@@ -2124,8 +2162,13 @@ class RoadMesh {
                 });
                 const slope = key => {
                     if (byMouth(k, key) || gored(key)) return null;
+                    // (none where a retaining wall stands at the open row beside it, or the two rows before that: the wall meets the
+                    // structure, and the fill's side stood open beside the wall's end, a flap)
+                    const n = sides[k - 1] && !(sides[k - 1].bits & 7) ? k - 1 : k + 1;
+                    if (plan && [0, 1, 2].some(i => plan.row[key][n + (n - k) * i])) return null;
                     const e = openEnd(side, k, key, outOf(side), true);
-                    return e && !e.blocked && e.kind === 'apron' ? fillOut(e, true) : null;
+                    if (!(e && !e.blocked && e.kind === 'apron')) return null;
+                    return fillOut(e, true);
                 };
                 return { l: l || slope('l'), r: r || slope('r'), beside: { l: null, r: null } };
             }
@@ -2521,7 +2564,20 @@ class RoadMesh {
                     // of land, a dark line along the junction
                     if (paved[k] && paved[k][key] && paved[k + 1] && paved[k + 1][key]) continue;
                     if (ca && cb && !overOther) {
-                        groundUnder(apronOut, ca, cb, pb, pa, topColor(fa), topColor(fb));
+                        const rim = groundUnder(apronOut, ca, cb, pb, pa, topColor(fa), topColor(fb));
+                        // A wing: where no slope is laid because the land falls away faster than the batter, the ground's outer edge
+                        // stands on a face of the abutment's concrete down to the land beyond it, as a wing wall does
+                        if ((fa && fa.wing) || (fb && fb.wing)) {
+                            const low = q => {
+                                let least = Infinity;
+                                for (const t of [0, 0.35, 1, 2]) { const land = landAt ? landAt(q[0] + o[0] * t, q[2] + o[1] * t) : null; if (land !== null) least = Math.min(least, land); }
+                                return Number.isFinite(least) ? Math.min(q[1], least - 0.2) : q[1];
+                            };
+                            for (let i = 0; i + 1 < rim.length; i++) {
+                                const u = rim[i][1], v = rim[i + 1][1], lu = low(u), lv = low(v);
+                                if (u[1] - lu > RoadMesh.WING_MIN_M || v[1] - lv > RoadMesh.WING_MIN_M) RoadMesh.quad(wallOut, u, v, [v[0], lv, v[2]], [u[0], lu, u[2]], colors.deck);
+                            }
+                        }
                         // Where the next segment lays no slope (a structure's, a wall's, or none), the ground under the
                         // verge ends at the row with its side open: a face closes it down to the land, as drawn there
                         // (the lowest drawn at any level under a far section: the kept row beside a bridge's first row
@@ -2542,7 +2598,7 @@ class RoadMesh {
                             // left the middle open under the deck, its inner side 1 to 4 m over the land under the
                             // span, world-spikes' overhangs. The two sides meet there)
                             const o = sides[row], mid = o.lc && o.rc ? underAt([(o.lc[0] + o.rc[0]) / 2, (o.lc[1] + o.rc[1]) / 2, (o.lc[2] + o.rc[2]) / 2]) : null;
-                            spillEnd(apronOut, wallOut, row, key, mid ? [mid, ...top] : top, color);
+                            spillEnd(apronOut, wallOut, row, key, mid ? [mid, ...top] : top, color, !!mid);
                         };
                         close(k - 1, ca, pa, topColor(fa));
                         close(k + 1, cb, pb, topColor(fb));
@@ -2584,7 +2640,9 @@ class RoadMesh {
                     // end, none TAPER_M past it)
                     // (only from a wall this slope runs on from with no gap, as far as these rows show: a piece of the
                     // face past a gap, a side road's mouth or another road's carriageway, would stand by itself)
-                    const slopes = j => kindOf(j, key) === 'apron' && !(paved[j] && paved[j][key] && paved[j + 1] && paved[j + 1][key]);
+                    // (nor a bridge end's fill, the slope beside a structure's row: no wall's end goes on over it, as it had none there
+                    // before the fill, and a piece of its face under a metre and a half long read as a sheet of stone)
+                    const slopes = j => kindOf(j, key) === 'apron' && !(paved[j] && paved[j][key] && paved[j + 1] && paved[j + 1][key]) && !((sides[j].bits | sides[j + 1].bits) & 7);
                     // (nor across a side road's mouth, as the plan has it: the side road leaves there)
                     const mouthRow = j => RoadMesh.atMouth(sides, sides[j], key, worksFoot);
                     // (and no stone of a side road's in the ride's road or verge, where its edge runs on into the ride at a
@@ -2592,7 +2650,10 @@ class RoadMesh {
                     // over the ride's verge for 2 m, a world-spikes `low` top)
                     const ridden = (x, y, z) => !!(worksFoot && worksFoot.inRide && sides.owner >= 0 && worksFoot.inRide(x, y, z) !== null);
                     const linked = way => { for (let j = k; ; j += way) { if (mouthRow(way < 0 ? j : j + 1)) return false; if (j + way < 0 || j + way + 1 >= sides.length) return true; if (kindOf(j + way, key) === 'wall') return true; if (!slopes(j + way)) return false; } };
-                    const from = [past && Number.isFinite(past[0][0]) && linked(-1), past && Number.isFinite(past[1][1]) && linked(1)];
+                    // (none on the segment that reaches a structure's row: the fill there is the bridge end's, and the wall's face went on
+                    // over it, a piece under two metres long with no coping beside it)
+                    const atStructure = !!((sides[k].bits | sides[k + 1].bits) & 7);
+                    const from = [!atStructure && past && Number.isFinite(past[0][0]) && linked(-1), !atStructure && past && Number.isFinite(past[1][1]) && linked(1)];
                     const part = (way, t) => (from[way] ? Math.max(0, 1 - (way ? past[1][1] + (1 - t) * length : past[0][0] + t * length) / RoadMesh.TAPER_M) : 0);
                     // (and to nothing at a row where the slope itself ends, a junction's paving, a structure or the
                     // road's own end, and at a side road's mouth: cut off there, the face ended at a height over land
