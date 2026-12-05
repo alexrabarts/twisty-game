@@ -786,10 +786,15 @@ class Scenery {
     // The stone of a house's footing: the houses' own rubble (the stone of their surface maps, Scenery.SURFACE) where
     // the maps are loaded, else the walls' stone (RoadMesh.stoneMaterial), its own copy; it fades with its house. (The
     // walls' dressed courses read as a grid of tiles under a house: the critics' finding)
+    // Its box runs FOOTING_OVER_M up into the walls, in the plane of a hut's timber and 5 cm behind a house's plinth,
+    // so it is drawn pushed back in the depth (FOOTING_OFFSET units) and the building's own faces win there at any
+    // distance. (Pulled forward, -4, its rubble showed through a shed's walls by the road: the owner's screenshot,
+    // 2026-12-05; tests/unit/house-coplanar.test.js)
+    static get FOOTING_OFFSET() { return 4; }
     static footingMaterial() {
         const maps = Scenery.surfaceMaps;
         if (!Scenery.footingStone && maps) {
-            const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4, map: maps.colour, normalMap: maps.normal, roughnessMap: maps.orm, aoMap: maps.orm, roughness: 1, metalness: 0 });
+            const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: Scenery.FOOTING_OFFSET, map: maps.colour, normalMap: maps.normal, roughnessMap: maps.orm, aoMap: maps.orm, roughness: 1, metalness: 0 });
             material.name = 'footing';
             // (the footing's vertex colours are the walls' pale stone, which the rubble map over them showed as foam or
             // snow: FOOTING_TONE brings it to the plinth's grey)
@@ -799,7 +804,7 @@ class Scenery {
             Scenery.footingStone = Scenery.fadeable(Scenery.atlasMaterial(LandShade.building(LandShade.haze(material))));
         }
         if (!Scenery.footingStone) {
-            const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 });
+            const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: Scenery.FOOTING_OFFSET });
             material.userData.fadeAttribute = true;
             Scenery.footingStone = Scenery.fadeable(LandShade.patch(material, { stone: true }));
         }
