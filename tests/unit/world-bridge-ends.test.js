@@ -17,7 +17,22 @@ import { diskFetch } from '../helpers/world-fetch.js';
 import { bridgeEndsWindow, bridgeEndsReport } from '../helpers/world-bridge-ends.js';
 import { stagesFor } from '../helpers/world-stages.js';
 
-const KNOWN = {};
+// (measured 2026-12-05 with the fill at the bridge ends; on the builders before it, the same read gave 20 to 158 voids,
+// 8 to 71 faces and 12 to 108 seams a stage)
+const KNOWN = {
+    'gotthard-north': { voids: 8, faces: 21, seams: 7 },
+    tremola: { voids: 4, faces: 8 },
+    'airolo-lookout': { voids: 4, faces: 15, seams: 3 },
+    'lookout-andermatt': { voids: 15, faces: 23, seams: 1 },
+    'andermatt-goeschenen': { voids: 1, faces: 7, seams: 2 },
+    'goeschenen-susten': { voids: 9, faces: 32, seams: 2 },
+    'susten-gadmen': { voids: 3, faces: 16 },
+    'gadmen-innertkirchen': { voids: 6, faces: 14, seams: 2 },
+    'innertkirchen-guttannen': { voids: 2, faces: 2, seams: 1 },
+    'guttannen-grimsel': { voids: 4, faces: 12, seams: 3 },
+    'grimsel-furka': { voids: 2, faces: 7, seams: 5 },
+    'furka-hospental': { voids: 1, faces: 6, seams: 5 }
+};
 
 const game = loadGame(undefined, []);
 const { THREE, WorldEnvironment } = game;
