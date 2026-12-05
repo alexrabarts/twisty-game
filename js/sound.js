@@ -290,7 +290,7 @@ Sound.PASSING = Object.freeze({ voices: 3, rangeM: 140, nearM: 7, level: 0.22, c
 // How fast each sounded parameter may move, per second, so no frame steps it by more than its share (a frame is at
 // most `frameS`): the pitch in octaves (an upshift's drop takes about 0.1 s), the gains in their own units, the
 // filters in octaves
-Sound.RAMPS = Object.freeze({ pitch: 6, gain: 10, filter: 8, frameS: 1 / 30, aheadS: 0.035 });
+Sound.RAMPS = Object.freeze({ pitch: 6, gain: 10, filter: 8, enclose: 2, frameS: 1 / 30, aheadS: 0.035 });
 
 // The most a value may move in one frame
 Sound.maxStep = (rate, dt) => rate * Math.min(Math.max(dt, 0), Sound.RAMPS.frameS);
@@ -365,6 +365,10 @@ Sound.MIX = Object.freeze({
     // their sum inside the curve's soft part, never at its flat end
     drive: 0.3,
     reverb: { send: 0.16, seconds: 1.3, decay: 3.2, lowpass: 0.35 },
+    // In a tube (Game.soundFrame `enclosed`: how far in, as its light, TubeLining.share; a gallery's openings let some
+    // out): the rock and the concrete close round the ride, a longer, denser reverb comes in and the ride is `boost`
+    // louder (3 dB). Its first slaps (`taps`, seconds and level): the walls 4 to 5 m off, the roof 6 m over
+    tube: { send: 0.55, seconds: 2.6, decay: 1.9, lowpass: 0.12, taps: [[0.026, 0.7], [0.031, 0.5], [0.052, 0.4], [0.078, 0.25]], boost: 1.41 },
     compressor: { threshold: -16, knee: 10, ratio: 3, attack: 0.008, release: 0.25 },
     scrape: { freq: 1900, q: 1.6, level: 0.16, slideRad: 0.4, fallMs: 12 },
     burble: { rate: 9, least: 0.45, level: 0.5 }
@@ -382,7 +386,7 @@ class SoundManager {
         this.graph = null;
         this.waves = {};
         this.live = false;
-        this.state = { pitch: Math.log2(Sound.IDLE_RPM / 120), load: 0, gain: 0, tone: Math.log2(600), wind: 0, windTop: Math.log2(Sound.WIND.from), road: 0, roadFreq: Math.log2(Sound.SURFACES.asphalt.freq), knock: 0, knockRate: 1, wet: 0, scrape: 0, intake: 0, burbleAt: 0 };
+        this.state = { pitch: Math.log2(Sound.IDLE_RPM / 120), load: 0, gain: 0, tone: Math.log2(600), wind: 0, windTop: Math.log2(Sound.WIND.from), road: 0, roadFreq: Math.log2(Sound.SURFACES.asphalt.freq), knock: 0, knockRate: 1, wet: 0, scrape: 0, intake: 0, burbleAt: 0, enclosed: 0 };
         this.voiceKind = null;
         const doc = 'doc' in options ? options.doc : (typeof document !== 'undefined' ? document : null);
         if (doc && doc.addEventListener) {
@@ -555,9 +559,16 @@ class SoundManager {
         g.reverb.connect(g.compressor);
         g.send = gain(mix.reverb.send, g.reverb);
         g.master.connect(g.send);
+        // (a tube's reverb, its send at nothing out of one, and the lift of the ride's two buses: Sound.MIX.tube)
+        g.tubeReverb = ctx.createConvolver();
+        g.tubeReverb.buffer = this.impulse(mix.tube, 31);
+        g.tubeReverb.connect(g.compressor);
+        g.tubeSend = gain(0, g.tubeReverb);
+        g.master.connect(g.tubeSend);
+        g.room = gain(1, g.master);
         const buses = Sound.busGains(this.settings.balance);
-        g.engineBus = gain(buses.engine, g.master);
-        g.fxBus = gain(buses.effects, g.master);
+        g.engineBus = gain(buses.engine, g.room);
+        g.fxBus = gain(buses.effects, g.room);
 
         // The player's engine: two waves of one voice at one pitch (full load and closed throttle, crossfaded by the
         // throttle), a detuned copy for the beat, the two fixed resonances, a tone filter that opens on load, a gentle
@@ -677,14 +688,15 @@ class SoundManager {
     }
 
     // The reverb's impulse: stereo noise falling away over a little more than a second, its top dulled as it falls,
-    // as an open valley answers; made once
-    impulse() {
-        const ctx = this.audioContext, rule = Sound.MIX.reverb;
+    // as an open valley answers; made once. `rule` another's (a tube's: longer, its top less dulled, with the slaps of
+    // its walls over the noise, `taps`), `salt` its own noise
+    impulse(rule = Sound.MIX.reverb, salt = 0) {
+        const ctx = this.audioContext;
         const length = Math.floor(ctx.sampleRate * rule.seconds);
         const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
         for (let channel = 0; channel < 2; channel++) {
             const data = buffer.getChannelData(channel);
-            let seed = 99991 + channel * 7919, low = 0;
+            let seed = 99991 + channel * 7919 + salt, low = 0;
             for (let i = 0; i < length; i++) {
                 seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
                 const white = (seed / 4294967296) * 2 - 1;
@@ -692,6 +704,11 @@ class SoundManager {
                 low += (white - low) * (1 - rule.lowpass * fall);
                 // (a few ms of silence first: the nearest rock face is some metres off)
                 data[i] = i < ctx.sampleRate * 0.012 ? 0 : low * Math.exp(-rule.decay * fall * rule.seconds);
+            }
+            // (each slap a little later on the other side: the walls are not the same distance off)
+            for (const [at, level] of rule.taps || []) {
+                const i = Math.floor(ctx.sampleRate * (at + channel * 0.0015));
+                if (i < length) data[i] += channel ? -level : level;
             }
         }
         return buffer;
@@ -741,6 +758,12 @@ class SoundManager {
         s.intake = Sound.slew(s.intake, voice.intake[2] * s.load, ramps.gain * 4, dt);
         this.ramp(g.intake.gain, s.intake, at);
         this.burble(frame, voice, running, revs, throttle);
+
+        // In a tube: its reverb and the ride's lift (Sound.MIX.tube)
+        const tube = Sound.MIX.tube;
+        s.enclosed = Sound.slew(s.enclosed, Math.min(1, Math.max(0, frame.enclosed || 0)), ramps.enclose, dt);
+        this.ramp(g.tubeSend.gain, tube.send * s.enclosed, at);
+        this.ramp(g.room.gain, 1 + (tube.boost - 1) * s.enclosed, at);
 
         // The wind, under the engine
         const speed = Math.max(0, frame.speed || 0);

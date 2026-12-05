@@ -5198,7 +5198,7 @@ class Game {
     // What the sound reads this frame, in one object kept from frame to frame
     soundFrame(dt, throttle, brake) {
         const vehicle = this.vehicle;
-        const frame = this.soundState || (this.soundState = { dt: 0, gearbox: null, engine: null, throttle: 0, brake: 0, speed: 0, maxSpeed: 0, crashed: false, surface: 'asphalt', wet: false, slide: 0, others: null, x: 0, z: 0, heading: 0 });
+        const frame = this.soundState || (this.soundState = { dt: 0, gearbox: null, engine: null, throttle: 0, brake: 0, speed: 0, maxSpeed: 0, crashed: false, surface: 'asphalt', wet: false, slide: 0, others: null, x: 0, z: 0, heading: 0, enclosed: 0 });
         frame.dt = dt;
         frame.gearbox = this.gearbox;
         frame.engine = typeof Sound !== 'undefined' ? Sound.engineOf(vehicle.model) : null;
@@ -5217,6 +5217,9 @@ class Game {
         frame.x = vehicle.position.x;
         frame.z = vehicle.position.z;
         frame.heading = vehicle.yawAngle || 0;
+        // (how far into a tube the bike is, as its light: a tube's reverb and lift, Sound.MIX.tube)
+        const env = this.environment;
+        frame.enclosed = env && env.isWorld && env.tubeShareAt && Number.isFinite(vehicle.routeS) ? env.tubeShareAt(Math.max(0, vehicle.routeS)) : 0;
         return frame;
     }
 

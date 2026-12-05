@@ -411,6 +411,60 @@ describe('the sound manager', () => {
         }
     });
 
+    test("in a tube its reverb comes in and the ride is louder, faded at the ramp's rate, and both go when it leaves", () => {
+        const { ctx, sound } = live();
+        const box = new Gearbox('bike08_xsr900');
+        const tube = Sound.MIX.tube;
+        const run = (seconds, enclosed) => {
+            for (let t = 0; t < seconds; t += FRAME) {
+                ctx.currentTime += FRAME;
+                box.update(FRAME, 0.5, 0.6, 0);
+                sound.update(frameOf(box, { throttle: 0.6, speed: 25, enclosed }));
+            }
+        };
+        const last = param => param.events.filter(e => e.kind === 'ramp').slice(-1)[0].value;
+        run(2, 0);
+        const g = sound.graph;
+        expect(last(g.tubeSend.gain)).toBe(0);
+        expect(last(g.room.gain)).toBe(1);
+        run(3, 1);
+        expect(last(g.tubeSend.gain)).toBeCloseTo(tube.send, 9);
+        expect(last(g.room.gain)).toBeCloseTo(tube.boost, 9);
+        // (about 3 dB)
+        expect(20 * Math.log10(tube.boost)).toBeGreaterThan(2.5);
+        expect(20 * Math.log10(tube.boost)).toBeLessThan(3.5);
+        // A gallery's openings let some out: part of it
+        run(3, 0.4);
+        expect(last(g.tubeSend.gain)).toBeCloseTo(tube.send * 0.4, 9);
+        run(3, 0);
+        expect(last(g.tubeSend.gain)).toBe(0);
+        expect(last(g.room.gain)).toBe(1);
+        // (never a step: no more than the ramp's rate a frame)
+        for (const [param, scale] of [[g.tubeSend.gain, tube.send], [g.room.gain, tube.boost - 1]]) {
+            const v = param.events.filter(e => e.kind === 'ramp').map(e => e.value);
+            for (let i = 1; i < v.length; i++) expect(Math.abs(v[i] - v[i - 1])).toBeLessThanOrEqual(scale * Sound.maxStep(Sound.RAMPS.enclose, Sound.RAMPS.frameS) + 1e-9);
+        }
+        // The ride's buses go through the lift; the open air's reverb stays as it was
+        expect(g.send.gain.value).toBe(Sound.MIX.reverb.send);
+    });
+
+    test("a tube's reverb is longer than the open air's, with its walls' slaps over the noise", () => {
+        const { ctx, sound } = live();
+        sound.update(frameOf(new Gearbox('bike07_mt09')));
+        const g = sound.graph;
+        const open = g.reverb.buffer.getChannelData(0), tube = g.tubeReverb.buffer.getChannelData(0);
+        expect(tube.length).toBe(Math.floor(ctx.sampleRate * Sound.MIX.tube.seconds));
+        expect(tube.length).toBeGreaterThan(open.length);
+        // (the same noise with no slaps: each slap is its level over it at its time, and nothing else differs)
+        const bare = sound.impulse({ ...Sound.MIX.tube, taps: [] }, 31).getChannelData(0);
+        const at = new Map(Sound.MIX.tube.taps.map(([t, level]) => [Math.floor(ctx.sampleRate * t), level]));
+        for (let i = 0; i < tube.length; i++) expect(tube[i] - bare[i]).toBeCloseTo(at.get(i) || 0, 6);
+        expect(at.size).toBe(Sound.MIX.tube.taps.length);
+        // (the open air's impulse is as it was: no slaps)
+        const plain = sound.impulse(Sound.MIX.reverb).getChannelData(0);
+        expect(Array.from(plain)).toEqual(Array.from(open));
+    });
+
     test('an engine kind is a voice from its partial tables, and a new bike changes the voice without a node', () => {
         const { ctx, sound } = live();
         const box = new Gearbox('bike13_panigale');
