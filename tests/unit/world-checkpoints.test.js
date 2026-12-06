@@ -77,7 +77,9 @@ describe('the shipped stage', () => {
         const sums = text => new Map(text.trim().split('\n').map(line => { const [hash, file] = line.trim().split(/\s+/); return [file, hash]; }));
         const before = sums(execFileSync('git', ['show', `${BEFORE}:world/SHA256SUMS`], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26 }));
         const now = sums(readFileSync(path.join(REPO, 'world', 'SHA256SUMS'), 'utf8'));
-        expect([...now.keys()].sort()).toEqual([...before.keys()].sort());
+        // (the cable cars came after it as a file of their own: tools/world/cablecars.mjs)
+        const added = ['cablecars.json'];
+        expect([...now.keys()].filter(file => !added.includes(file) || before.has(file)).sort()).toEqual([...before.keys()].sort());
         const changed = [...now.keys()].filter(file => now.get(file) !== before.get(file)).sort();
         // (the found places are carved since: the height tiles their pads and its earthwork reach may differ)
         const tile = n => (n < 0 ? `m${-n}` : `${n}`);
@@ -108,7 +110,7 @@ describe('the shipped stage', () => {
         // (and the land the stops' areas are laid on: tools/world/bench.mjs `pads`, a few metres past each outline)
         for (const stop of world.manifest.stops || []) for (const [x, z] of stop.ring) for (const [dx, dz] of [[0, 0], [16, 0], [-16, 0], [0, 16], [0, -16]]) carved.add(`height/h-${tile(Math.floor((x + dx) / 512))}_${tile(Math.floor((z + dz) / 512))}.bin`);
         expect(changed).toEqual(expect.arrayContaining(['manifest.json', 'ride.json']));
-        expect(changed.filter(file => !['manifest.json', 'ride.json'].includes(file) && !carved.has(file))).toEqual([]);
+        expect(changed.filter(file => !['manifest.json', 'ride.json'].includes(file) && !carved.has(file) && !added.includes(file))).toEqual([]);
     });
 
     test('the board of the stage keeps its id: the row has the new gates and floors under the same key', () => {

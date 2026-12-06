@@ -81,7 +81,9 @@ describe('the decode matches the importer', () => {
         expect(far.nx).toBe(truth.far.nx);
         expect(data.farHeight(far.x0 + far.cell * 2.5, far.z0 + far.cell * 2.5)).toBeGreaterThan(-1000);
         expect(data.farHeight(far.x0 - 1000, far.z0)).toBeNull();
-        expect((await data.ensureBuildings()).length).toBe(truth.buildings.length);
+        // (but a cable car's station: the game draws the station there, data.ensureBuildings)
+        const stations = new Set(((truth.manifest.cableCars && truth.manifest.cableCars.buildings) || []).map(([x, z]) => `${Math.round(x * 1000)},${Math.round(z * 1000)}`));
+        expect((await data.ensureBuildings()).length).toBe(truth.buildings.filter(b => !stations.has(`${Math.round(b.x * 1000)},${Math.round(b.z * 1000)}`)).length);
     });
 
     test('a failed fetch names the file', async () => {
