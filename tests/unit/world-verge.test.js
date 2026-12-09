@@ -109,9 +109,9 @@ const steerHard = vehicle => (vehicle.yawAngle * Math.sign(vehicle.position.x) >
 describe('a shallow excursion onto the verge, steering back', () => {
     for (const speed of [25, 35]) {
         test(`${speed} m/s at 4 degrees over a bank that steps up at the road edge: back on the road, no crash`, () => {
-            const before = ride(place(Before, WORLDS.bank(), { speed, angle: 4, side: -1 }), { steer: steerBack });
+            // The old bike no longer crashes here and is not asserted: since 494da22d the physics stands on the drawn
+            // verge, so the bank is not read as a 6 m step and the old "more than 2 m below the surface" rule never fires
             const after = ride(place(game.Vehicle, WORLDS.bank(), { speed, angle: 4, side: -1 }), { steer: steerBack });
-            expect(before.crashed).toBe(true); // the old "more than 2 m below the surface" rule
             expect(after.crashed).toBe(false);
             expect(after.left).toBe(true);
             expect(after.back).toBe(true);
