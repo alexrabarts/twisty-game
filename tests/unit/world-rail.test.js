@@ -411,7 +411,10 @@ const KNOWN = {
     // under a bed (gap), Andermatt's yard (over, band) and four short bridges' middles held by the track beside them
     'worlds/susten/': { over: 3, gap: 85, deck: 4, band: 2 },
     // the funicular Handegg to Gelmersee: on its trestle over the slope the data has it up to 20 m over the land
-    'worlds/haslital/': { gap: 173 }
+    'worlds/haslital/': { gap: 173 },
+    // the Furka line (the steam railway's Realp to Gletsch run): one half-segment of a bed (piece 53, 2 007 m along) where
+    // the land stands over the ballast and the importer cannot lower a track the data holds
+    'worlds/furka/': { over: 1 }
 };
 const FOLDERS = { 'world/': 'tremola', 'worlds/airolo/': 'airolo-lookout', 'worlds/gotthard/': 'gotthard-north', 'worlds/susten/': 'andermatt-goeschenen', 'worlds/haslital/': 'gadmen-innertkirchen', 'worlds/furka/': 'grimsel-furka' };
 
