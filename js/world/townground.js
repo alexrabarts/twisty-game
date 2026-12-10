@@ -46,9 +46,9 @@ class TownGround {
             streetYardM: 4,
             // In a village (a core, a village street or its edge) the ground between a house and the road it faces is
             // paved to its front, however far it stands back, to frontYardM from the carriageway's edge; frontSideM past
-            // each side wall (a house at a slant to the road is met too); at the edge of a village to edgeFrontM only
+            // each side wall (a house at a slant to the road is met too); at the edge of a village to edgeFrontM only (owner 2026-12-02: short, about 10 m, so slope and plot limit the edge yards)
             frontYardM: 40,
-            edgeFrontM: 25,
+            edgeFrontM: 10,
             frontSideM: 4,
             edgeYardM: 3,
             farmYardM: 4,
