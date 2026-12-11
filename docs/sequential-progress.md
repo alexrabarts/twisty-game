@@ -2272,3 +2272,7 @@ The window rule failed on five stages with the real tracks, because the railway 
 ## Job 18: front yards at a village edge (2026-12-10)
 
 The owner ruled on 2026-12-02 that front yards at a village edge are short, about 10 m. `TownGround.RULE.edgeFrontM` falls from 25 to 10; core and village street stay at 40 m. I added no slope gate: the shorter reach lets the slope and the plot limit the yard, as the ruling says. `town-ground` and `world-town-ground`: 34 of 34. The critics round after the change is not run.
+
+## Job 19: cablecars.glb faced inward (2026-12-11)
+
+`model-surfaces` failed on four nodes (`cabin_gondola`, `cabin_tram`, `chair`, `tbar`). The cause was in `tools/blender/cablecars.py`: the `rings` (so `box`) and `wheel` helpers wrote their faces inward, because a ring runs clockwise seen from above, not counter-clockwise as the docstring said (`tube` was right). A signed volume per node confirmed it (negative on the four, positive on `carrier`). The three helpers now wind outward, the docstring is corrected, and `cablecars.glb` is rebuilt (same size, same triangle counts). `model-surfaces`: 79 of 79. `world-cablecars`: 37 of 37.
