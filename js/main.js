@@ -199,7 +199,7 @@ class Game {
         this.nearMissCheckedBikes = new Set();
 
         // High score tracking
-        this.highScore = parseInt(localStorage.getItem('motorcycleHighScore') || '0');
+        this.highScore = Game.readHighScore();
 
         // Finish state
         this.finished = false;
@@ -4677,6 +4677,16 @@ class Game {
         }
     }
     
+    static readHighScore() {
+        try {
+            const score = Number(localStorage.getItem('motorcycleHighScore'));
+            return Number.isSafeInteger(score) && score >= 0 ? score : 0;
+        } catch (error) {
+            console.warn('High score unavailable, starting from zero', error);
+            return 0;
+        }
+    }
+
     addScore(points) {
         // A score that is not a number can never come back: refuse the award, not the score
         if (!Number.isFinite(points)) {
@@ -4689,7 +4699,15 @@ class Game {
         // Update high score if needed
         if (this.score > this.highScore) {
             this.highScore = this.score;
-            localStorage.setItem('motorcycleHighScore', this.highScore.toString());
+            if (!this.scoreStorageFailed) {
+                try {
+                    localStorage.setItem('motorcycleHighScore', this.highScore.toString());
+                } catch (error) {
+                    // A streak can set a record every frame while storage is full.
+                    this.scoreStorageFailed = true;
+                    console.warn('High score kept for this page only', error);
+                }
+            }
         }
     }
     

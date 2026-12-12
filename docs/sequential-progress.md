@@ -2302,3 +2302,7 @@ Codex (GPT-6), 2026-12-12
 ### Crash recovery at roadworks
 
 `jest tests/unit/restart.test.js --runInBand` failed 16/34 with `TypeError: environment.roadworks.rejoin is not a function`, including three clean b30a9c1a runs. Since 38a4d6b7 a restart calls rejoin to keep markers down. The fixture provided only reset. The test now uses the actual Roadworks methods and checks the direction, cleared position, lights, fallen marker and subsequent new ride. 34/34 passed. No change to crash behaviour.
+
+### Storage unavailable at start or while riding
+
+Unguarded reads in the high score (19642c42), rider selection (f68fbc68) and sports bike fallback (bfec4114) threw `SecurityError: Blocked`. A null JSON save also broke progression and a failed write interrupted scoring. The score now starts at zero for missing or corrupt data and remains in memory after a write failure. Two record awards after a full store now give 150 points with one write attempt. Rider selection stays live and the bike defaults to a white stripe. The four new cases failed first. `rider-progression` passed 22/22 and `characters` 65/65. A blocked browser cannot carry those changes into a new page.

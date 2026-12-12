@@ -8,7 +8,7 @@ class TourSystem {
         this.characterUnlocks = { ...TourSystem.RIDER_UNLOCKS };
         let savedProgress = {};
         try {
-            savedProgress = JSON.parse(localStorage.getItem('twistyProgress') || '{}');
+            savedProgress = JSON.parse(localStorage.getItem('twistyProgress') || '{}') || {};
         } catch (e) {
             console.warn('TourSystem: the saved progress could not be read; starting from the first leg:', e);
         }
@@ -25,7 +25,12 @@ class TourSystem {
 
         // Rider selection (persisted; must be unlocked). CHARACTERS is
         // defined in vehicle.js, loaded before this file.
-        const savedCharacter = localStorage.getItem('twistyCharacter');
+        let savedCharacter;
+        try {
+            savedCharacter = localStorage.getItem('twistyCharacter');
+        } catch (error) {
+            console.warn('TourSystem: saved rider unavailable', error);
+        }
         this.selectedCharacterId =
             (typeof CHARACTERS !== 'undefined' &&
              CHARACTERS.some(c => c.id === savedCharacter) &&
@@ -251,7 +256,11 @@ class TourSystem {
     selectCharacter(characterId) {
         if (!this.isCharacterUnlocked(characterId)) return;
         this.selectedCharacterId = characterId;
-        localStorage.setItem('twistyCharacter', characterId);
+        try {
+            localStorage.setItem('twistyCharacter', characterId);
+        } catch (error) {
+            console.warn('TourSystem: rider kept for this page only', error);
+        }
         document.querySelectorAll('.rider-card').forEach(card => {
             card.classList.toggle('selected', card.dataset.characterId === characterId);
         });
