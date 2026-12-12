@@ -317,7 +317,7 @@ if (coverNear > 0.0) {
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
     vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-    vec3 eye = -(transpose(mat3(viewMatrix)) * viewMatrix[3].xyz);
+    vec3 eye = -(viewMatrix[3].xyz * mat3(viewMatrix));
     float d = distance(root, eye);
     float keep = 1.0 - smoothstep(${f(G.FULL_M)}, ${f(G.REACH_M)}, d) * ${f(1 - G.KEEP_FAR)};
     float grow = clamp((keep - coverRank) / 0.15, 0.0, 1.0) * (1.0 - smoothstep(${f(G.REACH_M - 6)}, ${f(G.REACH_M)}, d));

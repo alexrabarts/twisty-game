@@ -337,6 +337,36 @@ describe('the crown clumps of a middle tile fade with its distance', () => {
 });
 
 describe('a tile built again', () => {
+    test('a tuft lost to the new layout fades in its own tile, even across another rebuild', () => {
+        const scenery = new Scenery(ground, data, levelled());
+        scenery.setView(cameraOnHalf());
+        const sites = [90, 110].map(x => ({ x, y: 1000, z: 100, green: false, size: 1, turn: 0 }));
+        scenery.tuftSitesSteps = function* () { return sites.map(t => ({ ...t })); };
+        const build = () => scenery.buildTile(tile, null, [], bike, false);
+        const shares = group => {
+            const meshes = group.children.filter(m => m.name === 'tufts');
+            expect(meshes).toHaveLength(1);
+            const mesh = meshes[0];
+            return Object.fromEntries(mesh.userData.tufts.map((t, i) =>
+                [t.x, 1 - Math.abs(mesh.geometry.attributes.fadeCut.getX(mesh.userData.tuftFirst[i]))]));
+        };
+        const first = build();
+        scenery.stepFades(Scenery.FADE_S);
+        expect(shares(first)).toEqual({ 90: 1, 110: 1 });
+        sites.shift();
+        const second = build();
+        expect(shares(second)).toEqual({ 90: 1, 110: 1 });
+        scenery.stepFades(Scenery.FADE_S / 2);
+        expect(shares(second)).toEqual({ 90: 0.5, 110: 1 });
+        const third = build();
+        expect(shares(third)).toEqual({ 90: 0.5, 110: 1 });
+        scenery.stepFades(Scenery.FADE_S);
+        scenery.rankCaps(bike, true);
+        expect(shares(third)).toEqual({ 110: 1 });
+        expect(scenery.tuftCount).toBe(1);
+        expect(scenery.fades.has('u900,1000')).toBe(false);
+    });
+
     test('the trees in view its new build no longer has fade out, as a tile let go of does', () => {
         const scenery = new Scenery(ground, data, levelled());
         scenery.setView(cameraOnHalf());

@@ -36,13 +36,13 @@ Rationale in this file is short and is there so you comply. Do not paste it into
 Measure before you change anything. Every later claim is a before and after against these numbers. Record them in your progress section.
 
 - Failing suites: run the unit suite file by file (see "Running things"). Do not run all 200-plus files in one go during this phase; they take hours. Run the files for the areas you will touch first, then the rest in batches. Record each failure with its first error line.
-- Known or new: run each failing file again at the base commit (a clean worktree of the base SHA). A failure that fails there too is known. Only a failure that passes there is yours.
-- Budgets and load: `world-budget` and `world-window` (triangles, draw calls, memory), `world-frametime`, `world-quality --measure` (cost of each part of a frame, each graphics level), `world-pops`, `world-haze`. Run each on at least two worlds from `worlds/` and the Tremola (`world/`).
-- Pictures: `world-ride-shots`, `world-shots` and `world-look` (a script of your own) on the same worlds and the same places each time. Save them under `~/Library/Caches/twisty-world/sweep-<yyyymmdd>/before/`.
+- Known or new: run each failing file three times in a clean worktree of the base SHA. Consistent failures are known. Disagreement is a flake. A new failure blocks the push.
+- Budgets and load: `world-budget` and `world-window` (triangles, draw calls, memory), `world-frametime`, `world-quality --measure` (frame parts), then `world-quality` and `world-quality --phone` (graphics levels), `world-pops`, `world-haze`. Run each on at least two worlds from `worlds/` and the Tremola (`world/`).
+- Pictures: `world-ride-shots`, `world-shots` and `world-look` (use `--script <file>` and include `tools/autopilot.js` if the script needs it after the phone reload) on the same worlds and the same places each time. Save them under `~/Library/Caches/twisty-world/sweep-<yyyymmdd>/before/`.
 - Sound: `node tools/sound-clips.mjs --out <dir>` renders clips of each engine, the gears, the crew and passing cars through the real `js/sound.js` and writes `report.json` (harmonic-to-noise figures, brightness, peak, clicks). Save them under `~/Library/Caches/twisty-world/sweep-<yyyymmdd>/before/sound/`.
 - Accessibility: list the controls and their labels with a probe page or a read of `js/` and `index.html`; record what a keyboard-only and a touch-only pass can and cannot reach.
-- Data and server: the data gate's output (`tools/world/inspect.mjs` and `.agent/system/world-data.md`) for each folder, and the server's tests under `functions/test/`.
-- Interface: `world-hud` at the three view sizes (desktop, small desktop, touch), and `tests/unit/hud.test.js` and `rider-modes-ui.test.js`.
+- Data and server: the data gate's output (`node tools/world/inspect.mjs --stages <ids>` with the original slices from `.agent/system/world-data.md`) for each folder, and the local server tests (`npm --prefix functions test`).
+- Menu and HUD: `node tools/home-check.mjs --gpu`, `node tools/modal-check.mjs --jobs 1 --variant both`, `world-hud` at the three view sizes (desktop, small desktop, touch), and `tests/unit/hud.test.js` and `tests/unit/rider-modes-ui.test.js`.
 - Handling: the autopilot (`tools/autopilot.js`, `.agent/sop/play-testing.md`) and `tools/group-physics-bench.mjs` give numbers for handling and the group.
 - Model weight: `node tools/model-stats.mjs --model <file.glb>` for the models you may touch.
 
@@ -56,7 +56,7 @@ Stop rule for each area: stop when the next candidate has no evidence in a measu
 
 ### (a) Bugs and tests
 
-- Candidates: every new failure from Phase 1, every flaky file (run it three times at the base commit; a file that disagrees with itself is flaky), every KNOWN table that can shrink, and edge cases in physics, traffic and streaming that a probe can reach: `world-finish` (five seeds), `world-ground`, `world-fairness`, `world-watertight`, `world-floating`, `world-seams`, `world-far-seams`, `world-junctions`, `world-walls`, `world-wrongway`, `world-restart`, `world-roam`, `world-pops`.
+- Candidates: every new failure from Phase 1, every flaky file, every KNOWN table that can shrink, and edge cases in physics, traffic and streaming that a probe can reach: `world-finish --seed 1 --seeds 5`, `world-ground`, `world-fairness`, `world-watertight`, `world-floating`, `world-seams`, `world-far-seams`, `world-junctions`, `world-walls`, `world-wrongway`, `world-restart`, `world-roam --port <free-port> --query 'mode=roam&debug'`, `world-pops`.
 - A flaky test is a fault in the test or in the code. Find which. Do not retry it until it passes, and do not mark it skipped.
 - Fix the cause in `js/` or `tools/`, not in the assertion.
 
@@ -124,8 +124,8 @@ For each job, before each push:
 1. Append the job's section to `docs/sequential-progress.md`: the job, the cause, the fix, the check and its result, what is left. Append only. End the file with no trailing blank line, then run `git diff --check`.
 2. Run the files you changed and the files that load them. Run the full unit set once per batch of jobs, not per commit. Compare the failures with the Phase 1 known list; a new one blocks the push.
 3. Privacy gate. Both must hold:
-   - `git diff <base>..HEAD | grep -icE '^\+.*(hov[i]s|\.jpe?g|\.heic|[i]mg_|sur[n]ame)'` prints 0.
-   - `git grep -il hov[i]s -- . ':!js/ridemode.js'` exits 1.
+   - `git diff <base>..HEAD | grep -icE '^\+.*(hov[i]s|\.jpe?g|[.]heic|[i]mg_|sur[n]ame)'` prints 0.
+   - `git grep -il 'hov[i]s' -- . ':!js/ridemode.js'` exits 1.
 4. Commit with a conventional message that says why, ending with the Co-Authored-By line your harness gives. Rebase on `origin/<work branch>`, run the checks again if the rebase changed anything, then push only when clean. Never force-push.
 5. Open a PR into the work branch (never main; main gets the owner's release PRs). Print its full URL. Merge the non-taste PRs on green once the checks settle.
 6. Clean up: remove the heavy job leftovers you made and your finished worktrees. Leave the others.
@@ -155,7 +155,7 @@ Never run jest or a probe bare. This repo's jobs must stay off Koho's machines, 
 
 - One jest file: `heavy -c node --hosts laptop,mini,mbp,alexci --priority low --timeout 3600 -- env NODE_OPTIONS=--max-old-space-size=10240 node --experimental-vm-modules node_modules/.bin/jest <file> --runInBand`
 - Environment variables go through `env`, as above, never as a shell prefix.
-- A jest file that calls `git show` needs the local `.git`: `heavy -c default --hosts laptop -- <same command>`.
-- A browser or GPU probe: `heavy -c browser --hosts laptop,mini,mbp --priority low -- env TWISTY_CHROME=<chrome binary> node tools/terrain-check.mjs <probe> --world <id> --gpu`. The header of `tools/terrain-check.mjs` lists every probe and its flags; read it, do not guess a probe name.
+- A jest file that calls `git show` needs the local `.git`: `heavy -c default --hosts laptop --priority low --timeout 3600 -- <same command>`.
+- A browser or GPU probe: `heavy -c browser --hosts laptop,mini,mbp --priority low -- env TWISTY_CHROME=<chrome binary> node tools/terrain-check.mjs <probe> --world <id> --gpu`. Check the header and probe registration for flags. Collect `--out` files from the running job before a remote host releases them.
 - Iterate on one file or a small batch. Run the whole set once per batch of jobs, before a push.
 - Write for the reader: British English in text, American English in code, short names, comments that say why, no ASCII dividers, no apologies, no new README files.

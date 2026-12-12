@@ -261,6 +261,20 @@ async function run(browser, port, name) {
         await shot(label);
         return card;
     };
+    // A tap on the selected open leg starts a ride. When all the legs have been built, choose a locked one
+    // before tapping the first leg so that we still exercise a closed pin and return to an open card.
+    const locked = await page.evaluate(() => WorldLegs.LIST.find(l => l.n && !l.planned && !WorldLegs.isOpen(l.id)));
+    if (locked) {
+        const card = await hover(locked.id, 'map-locked');
+        if (card && !/^Finish leg \d+ to open$/.test(card.state)) failures.push(`map: locked leg says "${card.state}"`);
+        if (!viewport.hasTouch) await page.click(`#world-legs .map-pin[data-leg="${locked.id}"]`);
+        await page.click(`#world-legs .map-pin[data-leg="${locked.id}"]`);
+        const closed = await page.evaluate(id => {
+            const ride = document.querySelector('#world-legs .map-ride');
+            return ride && ride.dataset.leg === id && ride.disabled;
+        }, locked.id);
+        if (!closed) failures.push('map: a locked leg could be ridden');
+    }
     const planned = await page.evaluate(() => (WorldLegs.LIST.find(l => l.planned) || {}).id);
     if (planned) {
         const card = await hover(planned, 'map-hover-later');
@@ -271,7 +285,8 @@ async function run(browser, port, name) {
         const still = await page.evaluate(() => ({ open: !!document.getElementById('world-legs'), ride: document.querySelector('#world-legs .map-ride').disabled }));
         if (!still.open || !still.ride) failures.push('map: a leg not built could be ridden');
     }
-    await hover('airolo-lookout', 'map-hover');
+    const first = await hover('airolo-lookout', 'map-hover');
+    if (!first || first.state !== 'Open') failures.push('map: the first leg is not open');
     if (wide) {
         // The keys: right steps to the next leg, left back, through the dialog stack
         const before = await page.evaluate(() => document.getElementById('world-legs').mapState().chosen);

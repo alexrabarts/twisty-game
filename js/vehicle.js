@@ -807,8 +807,13 @@ class Vehicle {
         // ---- Steve: red supersport. Full race bodywork: lathe-turned tank,
         // extruded fairing panels with bevelled panel lines, 5-twin-spoke
         // alloys, drilled discs, twin upswept cans, race number roundels. ----
-        const P = this.makeBikePalette(parseInt(localStorage.getItem('playerStripeColor') || '0xffffff'));
-        this.stripeColor = localStorage.getItem('playerStripeColor') || '0xffffff';
+        this.stripeColor = '0xffffff';
+        try {
+            this.stripeColor = localStorage.getItem('playerStripeColor') || this.stripeColor;
+        } catch (error) {
+            console.warn('Bike: using the default stripe colour', error);
+        }
+        const P = this.makeBikePalette(parseInt(this.stripeColor));
 
         // Wheels: 5 twin-spoke alloys, fat rear slick, drilled discs
         this.buildWheelSet({

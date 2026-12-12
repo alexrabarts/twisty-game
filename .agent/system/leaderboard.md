@@ -16,12 +16,12 @@ A world stage's board is a row of `functions/world-courses.json` (`kind: 'stage'
 
 Every player has a Firebase Authentication account: anonymous on load (`js/account.js`, `PlayerAccount`), Google on request (`linkWithPopup`, the uid stays the same). `startRun` and `submitRun` refuse a call without `context.auth`; the session, the row and the ghost keep the uid, and a row from a Google account has `verified: true`, shown as a ✓ beside the initials (`AccountPanel.mark`). Initials stay the only name shown; the server never keeps an email or a name. A Google account's best of each world stage and bike is kept on the server (`personalBests`, `BestSync`); the browser's `GhostStore` stays the fallback. `deleteMyData` removes the account's rows, ghosts, bests and the account. The rules and the owner's console steps: `LEADERBOARD_SETUP.md`, "Accounts". The server's side: `functions/lib/accounts.js`.
 
-## Restart from a save checkpoint
+## Restart on a world ride
 
-- Every timing gate is a save checkpoint. `C` (or the crash card's "Checkpoint" button) puts the bike back on the last gate passed, on a rolling start at 15 m/s.
+- `C` and the automatic restart after a crash put the bike down stationary, normally 6 m back from the last accepted road position (`WorldRun.restartPlace`). Repeated crashes can move it further back. The hidden track has its own restart place.
 - It adds no time (2026-12-01; before, 5 s). A restart only ever puts the rider back, so its cost is the time ridden again, and a crash's is its pick-up (`Vehicle.PICKUP`), all of it on the clock. `LONG.penaltyMs` and `WORLD.penaltyMs` in `functions/lib/boards.js` are 0, and `tests/unit/board-contract.test.js` fails when the game, the server or the ghost trace adds time for a restart. The hill ride keeps its own (`.agent/system/hill.md`).
-- The run stays valid. The leaderboard session is not cancelled; `recordRestart()` counts it. A restart returns the rider to a gate already passed, so it never shortens a run.
-- A restart resets cones, removes live rocks (`RockfallSystem.reset()`) and moves cars within 6 segments of the rider ahead (`Traffic.clearAround()`, a fixed rule, no random draw). The AI crew is untouched.
+- The run stays valid. The leaderboard session is not cancelled; `recordRestart()` counts it. Timing gates keep their times. A restart cannot advance the rider.
+- `Traffic.clearAround()` clears the restart place. `Roadworks.rejoin()` leaves knocked markers down until a new ride, and `Roadworks.admit()` gives the rider the lights in a single lane.
 - All race time goes through `Game.now()`, so a probe can step the clock.
 
 ## Which time a board ranks
@@ -38,7 +38,7 @@ Every player has a Firebase Authentication account: anonymous on load (`js/accou
 ## Player names
 
 - The server owns the limit: `startRun` replies `nameMax: 5` on every board (`NAME_MAX` in `functions/lib/handlers.js`). `submitRun` trims, NFC-normalises, requires 1 to `NAME_MAX` characters, rejects control and format characters (`\p{C}`), and stores the name uppercased. The old 4-character rows stay valid.
-- `LeaderboardService.nameRule()` is the one client rule: `{ min: 1, max: nameMax }` when the reply stated an integer `nameMax` from 1 to 16, else `{ min: 4, max: 4 }` (a server that predates the change still rejects anything but 4). `submitRun` and the name form in `main.js` (`showLeaderboardEntryUI`: `maxLength`, placeholder, subtitle) both read it. `nameMax` is forgotten with the session.
+- `LeaderboardService.nameRule()` is the one client rule: `{ min: 1, max: nameMax }` when the reply stated a positive safe integer `nameMax`, else `{ min: 4, max: 4 }` (a server that predates the change still rejects anything but 4). `submitRun` and the name form in `main.js` (`showLeaderboardEntryUI`) both use `RunSession.playerName` to check the length after NFC normalisation, trimming and uppercasing. HTML input length alone would cut off combining accents. `nameMax` is forgotten with the session.
 - The `protocol` field does not gate the name rule: a protocol 2 server can still demand exactly 4. Only `nameMax` does.
 
 ## Server

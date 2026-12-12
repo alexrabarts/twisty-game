@@ -94,19 +94,19 @@
     <div id="speedVignette"></div>
 
     <!-- Leaderboard Entry Overlay -->
-    <div id="leaderboardEntryOverlay" class="leaderboard-entry-overlay">
+    <div id="leaderboardEntryOverlay" aria-label="Leaderboard" class="leaderboard-entry-overlay">
         <div class="leaderboard-entry-panel">
             <h1 class="leaderboard-entry-title">LEADERBOARD</h1>
 
             <!-- Name entry screen -->
             <div id="leaderboardEntryForm">
-                <!-- main.js sets the subtitle, maxlength and placeholder from the server's name rule; 4 is the old-server default -->
-                <p class="leaderboard-entry-subtitle">Enter your name (4 letters)</p>
+                <!-- main.js sets the subtitle and placeholder from the server's name rule; 4 is the old-server default -->
+                <p id="leaderboardNameRule" class="leaderboard-entry-subtitle">Enter your name (4 letters)</p>
                 <input
                     type="text"
                     id="leaderboardNameInput"
+                    aria-label="Player name" aria-describedby="leaderboardNameRule"
                     class="leaderboard-name-input"
-                    maxlength="4"
                     autocomplete="off"
                     placeholder="____"
                 />

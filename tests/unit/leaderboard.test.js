@@ -36,6 +36,35 @@ describe('LeaderboardService', () => {
         leaderboardService = new LeaderboardService(mockFunctions);
     });
 
+    test('the real entry form uses the stored length, gives the field a name and explains its rule', () => {
+        const read = path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
+        (0, eval)(read('js/modals.js'));
+        const source = read('js/main.js').split('Game.RESTART_CLEAR_SEGMENTS = 6;')[0];
+        const Game = new Function(source + '\nreturn Game;')();
+        const page = new DOMParser().parseFromString(read('index.html'), 'text/html');
+        document.body.replaceChildren(page.getElementById('leaderboardEntryOverlay'));
+        const service = { nameRule: () => ({ min: 1, max: 5 }), cancelSession: jest.fn() };
+        try {
+            Game.prototype.showLeaderboardEntryUI.call({ leaderboardService: service });
+            const input = document.getElementById('leaderboardNameInput');
+            const submit = document.getElementById('leaderboardSubmitBtn');
+            expect(input.getAttribute('aria-label')).toBe('Player name');
+            expect(document.getElementById(input.getAttribute('aria-describedby')).textContent).toContain('1-5');
+            expect(input.hasAttribute('maxlength')).toBe(false);
+            for (const [value, disabled] of [['abcdß', true], ['a\u200bb', true], ['Andre\u0301', false]]) {
+                input.value = value;
+                input.dispatchEvent(new Event('input'));
+                expect(submit.disabled).toBe(disabled);
+                expect(input.getAttribute('aria-invalid')).toBe(String(disabled));
+            }
+            document.getElementById('leaderboardCancelBtn').click();
+            expect(service.cancelSession).toHaveBeenCalledTimes(1);
+        } finally {
+            Modals.reset();
+            document.body.replaceChildren();
+        }
+    });
+
     describe('Device Fingerprinting', () => {
         test('should generate consistent device fingerprint', async () => {
             const fingerprint1 = await leaderboardService.generateDeviceFingerprint();
@@ -394,6 +423,18 @@ describe('LeaderboardService', () => {
                 const result = await service.submitRun(name);
                 return { service, calls, result, rule };
             };
+
+            test('the limit applies after composition and uppercasing, as on the board', async () => {
+                const { result, calls } = await submitName({ nameMax: 5 }, 'Andre\u0301');
+                expect(result.success).toBe(true);
+                expect(calls.submitRun[0].playerName).toBe('ANDRÉ');
+            });
+
+            test.each(['abcdß', 'a\u200bb'])('an invalid stored name %j never leaves the browser', async name => {
+                const { result, calls } = await submitName({ nameMax: 5 }, name);
+                expect(result).toMatchObject({ success: false, code: 'invalid-name' });
+                expect(calls.submitRun).toHaveLength(0);
+            });
 
             test('without nameMax the rule is exactly 4', async () => {
                 const { service, calls, result, rule } = await submitName({}, 'ABCDE');

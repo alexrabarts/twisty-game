@@ -97,7 +97,8 @@ class WorldGuide {
         this.reverseS = against && !off ? this.reverseS + dt : 0;
         let cause = null;
         if (off && this.offS > 0) cause = 'off-route';
-        else if (this.reverseS >= WorldGuide.REVERSE_WARN_S) cause = 'wrong-way';
+        // The grace period applies only before a warning. Rejoining backwards is still the same excursion.
+        else if (against && (this.cause || this.reverseS >= WorldGuide.REVERSE_WARN_S)) cause = 'wrong-way';
         if (!cause) {
             this.cause = null;
             this.warnedS = null;

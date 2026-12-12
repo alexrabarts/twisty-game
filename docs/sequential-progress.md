@@ -2280,3 +2280,126 @@ The owner ruled on 2026-12-02 that front yards at a village edge are short, abou
 ## Job 20: world-spikes counts (2026-12-11)
 
 `world-spikes` failed 10 of 32. Nine failed the same way at 4a5275ea (2026-12-05), before the cable cars and the rail files; the rail files added 2 set back to `grimsel-furka` (1207 to 1209). Most are bare closing faces, with a limit of 0: gotthard-north 51, airolo-lookout 5, lookout-andermatt 51, andermatt-goeschenen 26, goeschenen-susten 31, susten-gadmen 26, guttannen-grimsel 156, grimsel-furka 66, furka-hospental 7, and the Tremola 53. A few legs also pass their limit for beside, setback, flaps, overhangs, thin or jogs. The owner chose (2026-12-11) to record the measured counts: they are exact and may only fall, so a new fault still fails. The faults themselves wait for the full re-import (job 17, cut-and-fill pads). The file now passes, 32 of 32.
+
+## Model release sweep (2026-12-12)
+Codex (GPT-6), 2026-12-12
+
+- Started on `b30a9c1a`. The expanded brief through `081c9fc1` changed only the prompt. No open PR on the initial check. The branch has no golden files (`shasum -a 256 tests/golden/*-baseline.json` printed `no matches found`). The pictures and logs are in `~/Library/Caches/twisty-world/sweep-20261212/`. All jobs use low priority and named hosts.
+- Tremola at seed 1, GPU, 960 × 540. `world-frametime` gave 7.0 ms median, 9.9 ms worst. `world-quality --measure` at 1,319 m counted 878 calls across passes and 3.36 ms GPU. `world-window` and `world-budget` agreed on maxima of 508,415 triangles, 1,230 instances, 28 tiles and 923 meshes. The first failure was `world at s 2000: 690 meshes leave 110 of the cap of 800 free, want 120 or more`. No stray or missing bike tiles. `world-pops` saw 0 changes in view. `world-roadworks-layout` passed 14/14.
+- `world-look,world-ride-shots,world-shots` saved 11 pictures. `world-shots: the HUD is missing` comes from a check of `shots.hud.stage` after 0a2e7f0c removed that field. Both `alex/far-seams-4` and the end-shot comparison worktree touch the harness, so it stays unchanged.
+- Two independent art directors scored outline, light, colour, materials, near and far detail on the Tremola. At 1 km near they gave 64/55/54/46/48/32 and 71/54/57/46/49/35. At 5,934 m they gave 70/57/53/47/48/39 and 73/55/54/49/48/38. At the far chase hairpin they gave 55/41/43/37/40/33 and 59/39/43/35/41/33. Two verifiers confirmed the stepped skyline and spiky verge at 1 km, the smooth rock face at 5,934 m and the conspicuous bands on the bend. Both rejected the reported gap under the far road. No visual change judged yet.
+
+### Desktop and touch baseline
+
+- Seed 1, `world-window,world-budget,world-haze` with the same GPU settings as the Tremola. Airolo to the lookout peaked at 543,904 triangles, 1,175 instances, 33 tiles and 985 meshes. Andermatt to Göschenen peaked at 514,347 triangles, 1,099 instances, 36 tiles and 1,017 meshes. The two counts agreed. First failures were `world at s 1000: 757 meshes leave 43 of the cap of 800 free, want 120 or more` and `world at s 2000: 763 meshes leave 37 of the cap of 800 free, want 120 or more`. No stray or missing bike tiles. At 2 km on the Tremola a separate `world-look` count found 192 rider meshes and 80 wheel meshes out of 752. The traffic work overlaps `alex/trafficboth`. No change to density, levels or limits.
+- `world-frametime` median/worst was 6.9/9.5 ms and 7.1/9.8 ms respectively. `world-quality --measure` counted 387 calls and 3.15 ms GPU, then 572 and 3.65 ms. Frame ms for the seven fixed levels in probe order were 7.9/7.1/5.9/5.6/5.0/4.5/4.0 (Tremola), 5.9/5.9/4.9/4.4/3.4/6.0/2.6 (Airolo), 6.7/6.7/6.0/5.2/4.6/4.2/3.6 (Andermatt). `world-pops` saw 0, 0 and 6 changes in view, the last six all tufts leaving on frame 9710, 67–72 m away.
+- `world-ride-shots` and `world-look` saved pictures on all three rides. Airolo also failed `world-shots: the HUD is missing`. On Andermatt the combined picture job stalled. Running the three probes separately isolated `world-shots` (`heavy: job exceeded --max-run 600s; stopped`). In `world-look --phone` the mobile viewport reloaded the page (`ReferenceError: twistyDev is not defined`). Including the helper in the script restored the phone run. The before and restored pictures matched at both distances on all four sizes.
+- `node tools/home-check.mjs --gpu` passed 1024 × 640 and 1440 × 900. At 390 × 844 it failed with `Cannot read properties of null (reading 'textContent')`. `modal-check --jobs 1 --variant both` passed the five sequences for credits, settings, riding, going back and a failed load on both desktop and touch. `world-hud` stopped at `TypeError: game.showSplit is not a function` (8d2806f0 removed that popup).
+- Keyboard users can tab through dialogs, step riders and bikes with arrows, change outfit with Q/E and confirm or cancel. Focus rings cover the carousel, bike buttons, map pins and name controls. Touch has labelled steer left/right, wheelie, throttle, brake, change camera, pause and throw left/right controls. The rider dialog, two rider arrows, name dialog and field lacked explicit names. The picker dropped focus, Space started the wrong action and a mouse hover could override Enter. Blur releases keys and a hidden page silences audio. No full remapping or automatic pause added.
+- `npm --prefix functions test` passed 29/29 locally. `node tools/world/inspect.mjs --stages …` exited 0 for the original slices in all six shipped folders. `shasum -a 256 -c SHA256SUMS` verified 241 files in world, 204 in airolo, 519 in furka, 385 in gotthard, 689 in haslital and 748 in susten. No data replaced, no server policy change.
+- `node tools/sound-clips.mjs --out …/before/sound` rendered 15 clips at 60 fps. No clicks, maximum peak 0.3143. Below 30 fps passing voices used the shorter ramp interval to infer speed. The pitch comparison is on its own branch. No GLB change, so model weight checks were not run.
+
+### Crash recovery at roadworks
+
+`jest tests/unit/restart.test.js --runInBand` failed 16/34 with `TypeError: environment.roadworks.rejoin is not a function`, including three clean b30a9c1a runs. Since 38a4d6b7 a restart calls rejoin to keep markers down. The fixture provided only reset. The test now uses the actual Roadworks methods and checks the direction, cleared position, lights, fallen marker and subsequent new ride. 34/34 passed. No change to crash behaviour.
+
+### Storage unavailable at start or while riding
+
+Unguarded reads in the high score (19642c42), rider selection (f68fbc68) and sports bike fallback (bfec4114) threw `SecurityError: Blocked`. A null JSON save also broke progression and a failed write interrupted scoring. The score now starts at zero for missing or corrupt data and remains in memory after a write failure. Two record awards after a full store now give 150 points with one write attempt. Rider selection stays live and the bike defaults to a white stripe. The four new cases failed first. `rider-progression` passed 22/22 and `characters` 65/65. A blocked browser cannot carry those changes into a new page.
+
+### Keyboard and screen reader access to rider selection
+
+The rider arrows in bfec4114 had only glyphs and the dialog had no name. The stack in d9344cd6 handled Enter on a focused button but let Space reach the menu shortcut. One Space on Next rider launched one ride. Rebuilding the bike picker also dropped focus to the page. The dialog and arrows now have names, Space follows the focused button and a rebuilt picker keeps the arrow or focuses the way back at an end. Zero launches on Next rider. `rider-progression` passed 22/22 and `modals` 10/10.
+
+A temporary copy of `world-hud` without the call to the retired popup kept all assertions. At 1024 × 640, 1440 × 900 and 390 × 844 it measured zero overlaps. Each size still failed on the removed ticks, split and split gaps, starting with `world-hud small: 0 ticks and 0/1 for a stage of 1 checkpoints`. `world-quality --phone` at 390 × 844 and fourfold CPU slowdown measured 18.9/17.3/14.9/12.2/11.1/17.0/7.9 ms from Ultra to Lowest. This is emulation. No physical phone was measured.
+
+### Leaderboard name entry
+
+The client checked raw length and the form truncated before normalisation. The server checks the NFC, trimmed, uppercased string (dbc733ac) and rejects control and format characters. The real form and session now share that rule. The field has a name, linked guidance and invalid state. A five-letter name with a combining accent now reaches the mock in composed form. An expanding capital and a zero-width character make zero requests. `leaderboard` passed 55/55 after four new failures. Server acceptance is unchanged.
+
+### A single wrong-way countdown
+
+In `WorldGuide.step` (294565ac, a066a363), time off the ride cleared the reverse timer. After eight seconds off-road, a rider who rejoined backwards got another grace period and lost the warning. The grace now applies only before the first warning. The new test failed on a missing warning and now gets one warning and a restart two seconds after rejoining. At walking speed the warning ends. `world-environment` passed 40/40 including both transitions.
+
+### Play-testing notes
+
+The notes still described a rolling restart at a gate, including an old five-second penalty. Checked against `WorldRun.restartPlace`, `Game.restartInPlace`, `WorldGuide`, `WorldData.FOLDERS` and `functions/world-courses.json`. The restart is stationary, normally 6 m back, with no added time (976ece1e, ba9abf69). Tremola has 6 gates over 13,187 m, previously listed as 12 over 13.3 km. Added the other shipped folder prefix and corrected the name limit after 0487c63d. The restart and leaderboard tests passed 34/34 and 55/55.
+
+### Tour pin selection and the last built legs
+
+`world-map` failed 2/23 at b30a9c1a on every run, including three clean repeats. `TypeError: Cannot read properties of undefined (reading 'id')` came from tests depending on a planned leg after 2f69ed57 finished the tour. They now exercise a planned state on the last real line. The phone probe (d58c83e0) tapped the already chosen first leg and launched it. It now tries a locked leg first, verifies its card and disabled RIDE, then checks the open card.
+
+In 75f3042e the card and every pin shared the hovered target. With the mouse over leg 2, Enter on leg 1 chose leg 2. Pins now ride their own target while RIDE follows the card. `world-map` passed 24/24, `world-legs` 8/8 and `home-stage` and `home-preview` 7/7 combined. `home-check --gpu` passed all 3 sizes, previously 2. `modal-check` passed the same 10 sequences. HUD overlaps stayed at zero in all three views. The same 9 obsolete tick and popup assertions failed in the diagnostic.
+
+### Grass lost to a rebuilt tile
+
+The tile trace led to an omission in 63ad3c00. Trees, houses and boulders missing from a replacement tile faded out but its missing tufts vanished immediately. A synthetic two-tuft tile in `scenery-still` lost the first tuft in a single frame. The replacement now carries only departing blades still in view, in the existing mesh and outside the new selection. The test measures 1, 0.5 and 0 through two rebuilds and checks the released key and count. 16/16 passed.
+
+This did not clear `world-pops --world andermatt-goeschenen --gpu --seed 1`. It still reported `6 pops in view in the ride`. A trace at 2,626 m showed all 20 sites still present in tile -1,-5 and 14 drawn on the first frame after a crash. The preceding camera saw only four. No rebuild took place at that frame.
+
+### The first camera frame after a crash
+
+On Andermatt to Göschenen, frame 9,687 of the diagnostic switched from 4 to 20 nearby tuft sites in the view when the camera swung back after a crash. The streamer chose against the previous camera because `watchWindow` ran at the end of `stepSceneryView` (a931c656). It now reads the placed camera before streaming on a ride, at a stop and in free flight. The camera and thresholds are unchanged.
+
+`world-pops --gpu --seed 1` over the first 4 km went from 6 to 0 in view on Andermatt (19,583 frames on the repeat). The same check on the Tremola and Airolo to the lookout stayed at 0. Logs in `after/<stage>/view/result.json`.
+
+### Riding and the ground on the Tremola
+
+- `world-wrongway`, `world-fairness` and `world-junctions` passed. `world-roam --query 'mode=roam&debug'` failed with `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8080/?debug` and passed with `--port 18293`. On Andermatt, `world-shots` picked a bend at 26,738 m for a 6,422 m stage. A local version restricted to the stage saved all four shots and reported only `the HUD is missing`. The shared harness stays with the active work on seams and end shots.
+- `world-finish --seed 1 --seeds 5` gave `0 of 5 seeded rides finished, want all`. All hit a car at 7,931 m with four gates passed. `world-restart` gave `the ride did not go on to the next station`. A right-lane pilot cleared the restart check and reached 9,452 m and gate five before hitting a car. Two shorter sight distances ended at 6,290 and 9,452 m. Kept none. The traffic work in `alex/trafficboth` overlaps this. No handling or traffic change.
+- `node tools/group-physics-bench.mjs --world tremola --json` gave 0 falls, 0 time outside and at most 1.144 m from the line over 34 hairpins. Repeated step times for 3, 6 and 10 riders were 0.096/0.092, 0.180/0.180 and 0.299/0.300 ms.
+- `world-ground` gave `land {"n":500,"max":6.541,"p99":0.54}, want 500 points with p99 <= 0.35`. `world-walls` gave `13 wall feet over the land (at most 0)`. `world-floating` gave `15 drawn road edges stand more than 0.3 m over the drawn land with nothing under them` (worst 10.55 m at 7,844 m).
+- `world-seams` gave `the window's edge shows as a line of a new tone in 1 views`, at 300 m looking left. `world-far-seams` gave `the sky shows through the land in 28 patches (234 pixels) in 9 views`. `world-watertight` gave `236 top edges of a retaining wall have no road drawn beside them`. Left the overlapping bridge ends, far seams and land work alone. Full output under `before/tremola/{rules,finish,roads,seams}/result.json`.
+- `npm outdated` lists Jest 29.7 → 30.5 and Puppeteer 23.11 → 26.1. `npm audit` returned `37 vulnerabilities (2 low, 19 moderate, 14 high, 2 critical)`. No dependency upgrade with failing suites.
+
+### Passing voices below 30 fps
+
+On `alex/sweep-20261212-passing`. In 328b4ca6 the ramp interval also became the speed sample interval. A car travelling at 20 m/s produced 29.9944 m/s at 20 fps, correct at 30 and 60. Using the full position interval while keeping the slew limit gives 20 m/s and a closing velocity of 30 m/s at all three rates. `sound` passed 32/32 after the new 20 fps case failed. `tools/sound-clips.mjs --fps 20` also samples the harmonic track at that rate.
+
+The ten-second pass at 20 fps measured 402 → 398 Hz spectral centroid, 0.2084 → 0.2067 peak, 16.74 → 15.74 dB autocorrelation harmonic-to-noise and 0 → 0 clicks. All 14 other reports matched. At 60 fps all 15 reports matched and the largest sample difference was one 16-bit step. Compare `before20/sound/passing.wav` with `after20/sound/passing.wav` on the local review page. The question is the impression of speed on a slow device. Awaiting the owner's listening choice.
+
+### Two dry grass heights on the Tremola
+
+On `alex/sweep-20261212-verge`. The dry blade envelope in `Scenery.tuftHeight` (f097c200) was 70 cm at unit size. Compared 40 cm in the same frames at 1,000 and 5,934 m. Green leaves, widths, sites and four triangles per dry tuft are unchanged. No model files or texture bytes added. The new geometry test failed on a 1.25 scale tuft (0.875 m against 0.5 m). `world-meshes` passed 71/71 at 40 cm. The comparison page is under `~/Library/Caches/twisty-world/sweep-20261212/`.
+
+Four fresh art directors scored outline/light/colour/materials/near/far. In each row the four sets are in critic order. All answered no on realism. All four chose the shorter profile at both bends. Near medians rose 31 → 35.5 and 32 → 36, within scoring noise. No claim of an overall gain. Three independent verifiers confirmed the banded left valley and the repeated dark prongs on the verges (P0, the first right verge P1 for one verifier). The soft summit and sharp crease at the left cutting remain P1. Overall scores are capped at the bar minus 10 for open P0s. Next candidates are the valley's ridge structure, the distribution of the dark blades and scree at the cutting.
+
+- 1,000 m, 70 cm. 57/49/54/41/35/29, 68/53/58/41/34/24, 54/39/44/33/27/19, 54/44/51/34/28/21.
+- 1,000 m, 40 cm. 57/50/54/43/39/29, 68/54/59/43/39/24, 54/39/44/35/31/19, 55/44/51/36/32/21.
+- 5,934 m, 70 cm. 66/54/51/42/34/44, 73/57/56/45/38/36, 63/44/46/38/29/30, 68/50/53/40/30/34.
+- 5,934 m, 40 cm. 66/54/51/44/38/44, 73/57/56/46/42/36, 63/44/46/39/32/30, 69/50/53/42/34/34.
+
+At 960 × 540 the two heights had identical calls and triangles per frozen frame including passes (545 and 833,709, then 770 and 723,419). `model-stats` clipped/crushed/flat pale shares stayed at 0.0004/0.0004/0.1943 and 0.0035/0.0006/0.2655. Luminance and saturation moved by at most 0.0001. The 1440 × 900 repeated 70 cm control draws took 18.1 and 17.9 ms with 18.5 ms at 40 cm. The corresponding phone times were 5.8, 5.5 and 5.8 ms. Awaiting the owner's choice.
+
+### Footings over cuts in the land
+
+`jest tests/unit/house-footing.test.js --runInBand` failed 3/156 with `andermatt-goeschenen: 1 houses floats (the table holds 0; it may only shrink, so bring it down to what is left)` and two further failures, the same on three clean repeats. One inn on two Susten legs stood 0.53 m over the cut at 5,243 m and a Haslital hay shed 0.17 m above the ground at 26,291 m.
+
+The 4 m readings in 046efd74 missed low points between samples. Since ce744455 the staggered outer survey already took part in finding the top but its lows were discarded. The inn's inner and outer lows were 1,137.51 and 1,136.42 m against 1,136.68 m under the wall. The shed's were 1,412.46 and 1,412.14 m against 1,412.00 m. Use the lower reading for the stone base only. The synthetic bank failed first. No extra sampling, change to eligibility or table entry. `world-meshes` passed 71/71, `house-doors` 16/16, `house-footing` 156/156 and `world-footing` 7/7.
+
+### Camper at the 80 m switch
+
+On `alex/sweep-20261212-camper`. The camper introduced in 7888cd71 lost its body shading on the distant mesh named far. The extra kit argument in c68ed349 also broke the Blender build with `TypeError: CamperKit.occlude_car() takes 4 positional arguments but 5 were given`. Forward the argument, shade the joined shell, keep the roof glass, dark grille, rear plate, lamp and two ladder rails. Blender 5.3. No close model change.
+
+The clean `far-match` failure repeated three times. The mean brightness step of 35.1% and worst of 59.5% became −1.2% and 11.7% against the 5% and 15% limits. Outline intersection over union was 0.960 minimum and 0.975 mean. The 8,962 triangle near model stays at 230,076 bytes. The far model moves from 1,202 to 1,250 triangles, 40,524 to 41,848 bytes and stays at 14 calls with no textures. No coplanar faces reported. `carmodels`, `far-match` and `model-coplanar` passed 150/150 on this branch. Nine frozen draws, median desktop 9.7 → 9.8 ms, small 7.7 → 7.6, phone 7.5 → 7.5. The unchanged close mesh took 10 → 10.4, 8.1 → 8.1 and 8 → 8.2 respectively. No speed claim.
+
+First round on the old model, outline/light/colour/materials/near/far. Rear 91/69/82/58/45/62, 88/65/74/54/42/59. Front 85/54/72/47/34/48, 83/53/68/41/32/43. Both no. Fresh paired round at the switch below, in critic order.
+
+- Old rear 90/71/80/61/48/64, 94/76/89/62/42/64, 94/75/85/67/50/69.
+- Proposed rear 91/79/85/70/62/76, 94/83/91/74/60/79, 94/88/91/77/65/83.
+- Old front 84/53/69/43/31/46, 90/62/82/50/30/48, 90/61/78/54/40/56.
+- Proposed front 87/74/79/68/65/76, 91/72/77/68/60/75, 91/80/82/73/63/80.
+
+All three chose the proposal at both angles and answered yes on both proposed crops and no on both old ones. Three verifiers confirmed the white flash at the rear and the lost grille and roof glass in the old views. The proposed windscreen remains too dark and the grille too tall (P0, grille P1 for one verifier). Missing diagonal rear shading and left recess, and dark roof glass remain P1, absent ladder rungs and tiny lamps P2. Open P0s cap overall scores at the bar minus 10. A lighter version measured 1.3% and 11.9% but its fresh panel did not run when the review service ran out of credits. Excluded it. Pictures under `after/tremola/van-{base,review}-{desk,small,phone}/`. Awaiting the owner's choice.
+
+### Transparent terrain on mobile
+
+The materials already wrote depth and were opaque. In a 390 × 844 phone view, a 64 × 64 square of solid land left all 4,096 pixels transparent on both the streamed tile and the horizon under WebGL 1. The same probe on WebGL 2 left 0. Chrome and a separate WebKit view on macOS both reproduced this. WebGL error 1282 followed `ERROR: 0:169: 'textureLod' : no matching overloaded function found`. The Three r150 common chunk (7e49e8a5) included a bicubic helper using GLSL 3 even in programs which never call it. The land also used matrix transpose (36f14df7) and array textures (95350bb6), even with ground texture set to off.
+
+Guard the helper for the pinned Three version, use the equivalent row vector products and offer the texture arrays only on WebGL 2. Keep the grass and rock grain, cover and, where derivatives are supported, the paving. If a driver rejects a detailed land program, retry once with the base colour, grain, road edges and haze. No change to transparency, the quality thresholds or the terrain files.
+
+With only the land fixed, a WebGL 1 ride at 1,319 m still rejected 15 of 147 programs. The road and facades used explicit texture gradients (5c4f36fe, 046efd74), bridges used array constructors (a2f3c389), and cable cars fetched texels by index (e30584ea). Give older contexts implicit gradients, constant lookups and nearest sampling at the texel centre. Compiling the whole starting scene also caught the lake's variable array index (ab3e6833), `'k' : Index expression can only contain const or loop symbols`. Pass the three pairs from constant slots. The full WebGL 1 ride then rejected 0 of 147 programs, with the road present. See `after/tremola/webgl1c/terrain.png`.
+
+`world-look --world tremola --gpu --seed 1 --phone --script tools/terrain-opacity.js` now measures 0/4,096 missing and no GL errors on both layers on both APIs, 57/57 programs linked in each context. With `--desk`, 0 missing and 59/59 on each. WebKit also returned 0 in all four cases, both before the texture worker and with medium textures loaded. A forced WebGL 2 compile error on the detailed layers left 0 missing in both fallback draws. `world-quality --phone` passed seven levels, 390 × 844 at DPR 3 with 4× CPU slowdown. Physical handset not run because none was connected to this test session.
+
+The first four unit files on this revision passed 114/114 (`groundtex`, `effects`, `world-water`, `world-meshes`). The longer surveys and remaining unit files are still running at this interim snapshot.

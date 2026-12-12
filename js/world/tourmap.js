@@ -572,8 +572,9 @@ const WorldMap = {
             room.scrollLeft += (r.left + r.width / 2) - (box.left + box.width / 2);
             room.scrollTop += (r.top + r.height / 2) - (box.top + box.height / 2);
         };
-        const go = () => {
-            const entry = byId.get(hovered || chosen);
+        // RIDE follows the card. A pin activated from the keyboard can have the pointer over a different leg.
+        const go = id => {
+            const entry = byId.get(id);
             if (!entry || entry.state !== 'open') return;
             WorldMap.close(doc);
             if (onPick) onPick(entry.id);
@@ -581,7 +582,8 @@ const WorldMap = {
         // Chooses a leg; the chosen leg chosen again rides it
         const pick = (id) => {
             if (!byId.has(id)) return;
-            if (id === chosen && byId.get(id).state === 'open') { go(); return; }
+            if (id === chosen && byId.get(id).state === 'open') { go(id); return; }
+            hovered = null;
             chosen = id;
             render();
             const button = buttons.get(id);
@@ -596,7 +598,7 @@ const WorldMap = {
             button.addEventListener('pointerenter', () => show(id));
             button.addEventListener('pointerleave', () => show(null));
         });
-        ride.addEventListener('click', (event) => { event.stopPropagation(); go(); });
+        ride.addEventListener('click', (event) => { event.stopPropagation(); go(hovered || chosen); });
         back.addEventListener('click', (event) => {
             event.stopPropagation();
             WorldMap.close(doc);

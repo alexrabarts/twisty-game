@@ -21,7 +21,7 @@ const OWNERS = {
     guy: ['bike04_scrambler', 'bike05_g310gs', 'bike07_mt09_black', 'bike12_tracer9gt']
 };
 
-function load({ files = false } = {}) {
+function load({ files = false, storage = { getItem: () => null, setItem() {} } } = {}) {
     const THREE = realThree();
     const source = ['vehicle.js', 'sceneassets.js', 'bikemodels.js'].map(loadScript).join('\n;\n');
     const sink = { log() {}, warn() {}, error() {} };
@@ -35,7 +35,7 @@ function load({ files = false } = {}) {
         'THREE', 'document', 'localStorage', 'console', 'fetch', 'Blob', 'TextDecoder', 'performance',
         `${source}\nreturn { Vehicle, CHARACTERS, SceneAssets, BikeModels, BIKE_MODELS, BIKE_CLASSES };`
     );
-    return { THREE, ...factory(THREE, canvasStub(), { getItem: () => null, setItem() {} }, sink, fetch, Blob, TextDecoder, performance) };
+    return { THREE, ...factory(THREE, canvasStub(), storage, sink, fetch, Blob, TextDecoder, performance) };
 }
 
 const game = load();
@@ -48,6 +48,13 @@ const named = (object, name) => {
 };
 
 describe('the roster', () => {
+    test('the sports bike still builds with the default stripe when storage is blocked', () => {
+        const storage = { getItem() { throw new DOMException('Blocked', 'SecurityError'); } };
+        const { Vehicle, THREE, CHARACTERS } = load({ storage });
+        const bike = new Vehicle(new THREE.Scene(), null, CHARACTERS.find(c => c.id === 'steve'), 'bike13_panigale');
+        expect(bike.stripeColor).toBe('0xffffff');
+    });
+
     test('is the six riders, each owning the bikes assigned to them', () => {
         expect(Object.fromEntries(game.CHARACTERS.map(c => [c.id, c.bikes]))).toEqual(OWNERS);
     });

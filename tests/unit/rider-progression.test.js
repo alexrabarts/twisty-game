@@ -36,6 +36,84 @@ const fresh = () => {
 afterEach(() => Modals.reset());
 
 describe('a finished leg of the tour counts toward the riders', () => {
+    test('the rider dialog and both rider arrows have names', () => {
+        const tour = fresh();
+        tour.createMenu(document.body, () => {});
+        const menu = document.querySelector('.tour-selector-overlay');
+        expect(menu.getAttribute('aria-label')).toBe('Choose your rider');
+        expect(menu.querySelector('#riderPrevBtn').getAttribute('aria-label')).toBe('Previous rider');
+        expect(menu.querySelector('#riderNextBtn').getAttribute('aria-label')).toBe('Next rider');
+    });
+
+    test('Space on the next rider button steps the rider without starting a ride', () => {
+        const tour = fresh();
+        const ride = jest.fn();
+        tour.createMenu(document.body, ride);
+        const next = document.getElementById('riderNextBtn');
+        next.focus();
+        const before = tour.riderFocusIndex;
+        next.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true }));
+        expect(ride).not.toHaveBeenCalled();
+        expect(tour.riderFocusIndex).toBe(before + 1);
+        expect(document.activeElement).toBe(next);
+    });
+
+    test('at either end of the bike list the keyboard stays on the way back', () => {
+        fresh();
+        const tour = new TourSystem({ unlockAll: true });
+        tour.createMenu(document.body, () => {});
+        const next = document.getElementById('bikeNextBtn');
+        next.focus();
+        next.click();
+        expect(document.activeElement.id).toBe('bikePrevBtn');
+        document.activeElement.click();
+        expect(document.activeElement.id).toBe('bikeNextBtn');
+    });
+
+    test('blocked storage leaves the rider selection and high score usable for the page', () => {
+        const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('Blocked', 'SecurityError'); } });
+            const tour = new TourSystem({ unlockAll: true });
+            expect(tour.selectedCharacterId).toBe('tim');
+            tour.selectCharacter('lucy');
+            expect(tour.selectedCharacterId).toBe('lucy');
+            const game = { score: 0, highScore: Game.readHighScore(), updateScoreDisplay() {} };
+            expect(game.highScore).toBe(0);
+            Game.prototype.addScore.call(game, 100);
+            expect(game.highScore).toBe(100);
+            expect(warn).toHaveBeenCalled();
+        } finally {
+            Object.defineProperty(window, 'localStorage', descriptor);
+            warn.mockRestore();
+        }
+    });
+
+    test('a full store does not break the next score or retry every award', () => {
+        const set = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError'); });
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const game = { score: 0, highScore: 0, updateScoreDisplay() {} };
+            Game.prototype.addScore.call(game, 100);
+            Game.prototype.addScore.call(game, 50);
+            expect(game.highScore).toBe(150);
+            expect(set).toHaveBeenCalledTimes(1);
+            expect(warn).toHaveBeenCalledTimes(1);
+        } finally {
+            set.mockRestore();
+            warn.mockRestore();
+        }
+    });
+
+    test('a null save and a damaged high score start from zero', () => {
+        fresh();
+        localStorage.setItem('twistyProgress', 'null');
+        localStorage.setItem('motorcycleHighScore', 'bad');
+        expect(new TourSystem().completedLegs).toEqual([]);
+        expect(Game.readHighScore()).toBe(0);
+    });
+
     test('a player who rides only the tour opens Lucy with leg 1, and leg 2 with it', () => {
         const tour = fresh();
         expect(tour.isCharacterUnlocked('lucy')).toBe(false);
