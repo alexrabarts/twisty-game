@@ -2324,3 +2324,9 @@ In `WorldGuide.step` (294565ac, a066a363), time off the ride cleared the reverse
 ### Play-testing notes
 
 The notes still described a rolling restart at a gate, including an old five-second penalty. Checked against `WorldRun.restartPlace`, `Game.restartInPlace`, `WorldGuide`, `WorldData.FOLDERS` and `functions/world-courses.json`. The restart is stationary, normally 6 m back, with no added time (976ece1e, ba9abf69). Tremola has 6 gates over 13,187 m, previously listed as 12 over 13.3 km. Added the other shipped folder prefix and corrected the name limit after 0487c63d. The restart and leaderboard tests passed 34/34 and 55/55.
+
+### Tour pin selection and the last built legs
+
+`world-map` failed 2/23 at b30a9c1a on every run, including three clean repeats. `TypeError: Cannot read properties of undefined (reading 'id')` came from tests depending on a planned leg after 2f69ed57 finished the tour. They now exercise a planned state on the last real line. The phone probe (d58c83e0) tapped the already chosen first leg and launched it. It now tries a locked leg first, verifies its card and disabled RIDE, then checks the open card.
+
+In 75f3042e the card and every pin shared the hovered target. With the mouse over leg 2, Enter on leg 1 chose leg 2. Pins now ride their own target while RIDE follows the card. `world-map` passed 24/24, `world-legs` 8/8 and `home-stage` and `home-preview` 7/7 combined. `home-check --gpu` passed all 3 sizes, previously 2. `modal-check` passed the same 10 sequences. HUD overlaps stayed at zero in all three views. The same 9 obsolete tick and popup assertions failed in the diagnostic.
