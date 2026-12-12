@@ -2402,4 +2402,4 @@ With only the land fixed, a WebGL 1 ride at 1,319 m still rejected 15 of 147 pro
 
 `world-look --world tremola --gpu --seed 1 --phone --script tools/terrain-opacity.js` now measures 0/4,096 missing and no GL errors on both layers on both APIs, 57/57 programs linked in each context. With `--desk`, 0 missing and 59/59 on each. WebKit also returned 0 in all four cases, both before the texture worker and with medium textures loaded. A forced WebGL 2 compile error on the detailed layers left 0 missing in both fallback draws. `world-quality --phone` passed seven levels, 390 × 844 at DPR 3 with 4× CPU slowdown. Physical handset not run because none was connected to this test session.
 
-The first four unit files on this revision passed 114/114 (, , , ). The longer surveys and remaining unit files are still running at this interim snapshot.
+The first four unit files on this revision passed 114/114 (`groundtex`, `effects`, `world-water`, `world-meshes`). The longer surveys and remaining unit files are still running at this interim snapshot.
