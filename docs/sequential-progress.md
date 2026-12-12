@@ -2370,3 +2370,9 @@ Four fresh art directors scored outline/light/colour/materials/near/far. In each
 - 5,934 m, 40 cm. 66/54/51/44/38/44, 73/57/56/46/42/36, 63/44/46/39/32/30, 69/50/53/42/34/34.
 
 At 960 × 540 the two heights had identical calls and triangles per frozen frame including passes (545 and 833,709, then 770 and 723,419). `model-stats` clipped/crushed/flat pale shares stayed at 0.0004/0.0004/0.1943 and 0.0035/0.0006/0.2655. Luminance and saturation moved by at most 0.0001. The 1440 × 900 repeated 70 cm control draws took 18.1 and 17.9 ms with 18.5 ms at 40 cm. The corresponding phone times were 5.8, 5.5 and 5.8 ms. Awaiting the owner's choice.
+
+### Footings over cuts in the land
+
+`jest tests/unit/house-footing.test.js --runInBand` failed 3/156 with `andermatt-goeschenen: 1 houses floats (the table holds 0; it may only shrink, so bring it down to what is left)` and two further failures, the same on three clean repeats. One inn on two Susten legs stood 0.53 m over the cut at 5,243 m and a Haslital hay shed 0.17 m above the ground at 26,291 m.
+
+The 4 m readings in 046efd74 missed low points between samples. Since ce744455 the staggered outer survey already took part in finding the top but its lows were discarded. The inn's inner and outer lows were 1,137.51 and 1,136.42 m against 1,136.68 m under the wall. The shed's were 1,412.46 and 1,412.14 m against 1,412.00 m. Use the lower reading for the stone base only. The synthetic bank failed first. No extra sampling, change to eligibility or table entry. `world-meshes` passed 71/71, `house-doors` 16/16, `house-footing` 156/156 and `world-footing` 7/7.
