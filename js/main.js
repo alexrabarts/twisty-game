@@ -2913,10 +2913,13 @@ class Game {
 
         // The form shows the rule the service enforces
         const rule = this.leaderboardService.nameRule();
-        const validName = value => value.trim().length >= rule.min && value.trim().length <= rule.max;
+        const validName = value => RunSession.playerName(value, rule);
         const letters = rule.min === rule.max ? `${rule.max} letters` : `${rule.min}-${rule.max} letters`;
-        entryForm.querySelector('.leaderboard-entry-subtitle').textContent = `Enter your name (${letters})`;
-        nameInput.maxLength = rule.max;
+        // HTML maxlength cuts off combining accents before the board can compose them.
+        const subtitle = entryForm.querySelector('.leaderboard-entry-subtitle');
+        const prompt = `Enter your name (${letters})`;
+        subtitle.textContent = prompt;
+        nameInput.removeAttribute('aria-invalid');
         // The rule itself is the server's; only the placeholder is held to what the 250 px box can show
         nameInput.placeholder = '_'.repeat(Math.min(rule.max, Game.NAME_PLACEHOLDER_MAX));
 
@@ -2947,13 +2950,16 @@ class Game {
         // Enable/disable submit button based on input
         const inputHandler = () => {
             submitBtn.disabled = !validName(nameInput.value);
+            const invalid = !!nameInput.value && submitBtn.disabled;
+            nameInput.setAttribute('aria-invalid', String(invalid));
+            subtitle.textContent = invalid ? `Use ${letters} in capitals without hidden characters` : prompt;
         };
         nameInput.addEventListener('input', inputHandler);
 
         // Handle submit
         const submitHandler = () => {
-            const playerName = nameInput.value.trim().toUpperCase();
-            if (validName(playerName)) {
+            const playerName = validName(nameInput.value);
+            if (playerName) {
                 // Disable buttons during submission
                 submitBtn.disabled = true;
                 cancelBtn.disabled = true;

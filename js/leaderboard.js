@@ -229,6 +229,13 @@ class RunSession {
         return this.nameMax === null ? { min: 4, max: 4 } : { min: 1, max: this.nameMax };
     }
 
+    // Match the stored name in functions/lib/handlers.js. Composing accents can shorten it and capitals can
+    // expand it, so the form and the request must check the same string.
+    static playerName(value, rule) {
+        const name = typeof value === 'string' ? value.normalize('NFC').trim().toUpperCase() : '';
+        return name.length >= rule.min && name.length <= rule.max && !/\p{C}/u.test(name) ? name : '';
+    }
+
     /**
      * Submit completed run
      */
@@ -261,9 +268,9 @@ class RunSession {
         }
 
         // Validate player name
-        const name = typeof playerName === 'string' ? playerName.trim() : '';
         const rule = this.nameRule();
-        if (name.length < rule.min || name.length > rule.max) {
+        const name = RunSession.playerName(playerName, rule);
+        if (!name) {
             const words = rule.min === rule.max ? `exactly ${rule.max}` : `${rule.min} to ${rule.max}`;
             return { success: false, error: `Player name must be ${words} characters`, code: 'invalid-name' };
         }
@@ -271,7 +278,7 @@ class RunSession {
         try {
             const payload = {
                 sessionId: this.sessionId,
-                playerName: name.toUpperCase(),
+                playerName: name,
                 checkpointTimes: this.checkpointTimes,
                 proofChain: this.proofChain
             };
