@@ -2342,3 +2342,31 @@ This did not clear `world-pops --world andermatt-goeschenen --gpu --seed 1`. It 
 On Andermatt to Göschenen, frame 9,687 of the diagnostic switched from 4 to 20 nearby tuft sites in the view when the camera swung back after a crash. The streamer chose against the previous camera because `watchWindow` ran at the end of `stepSceneryView` (a931c656). It now reads the placed camera before streaming on a ride, at a stop and in free flight. The camera and thresholds are unchanged.
 
 `world-pops --gpu --seed 1` over the first 4 km went from 6 to 0 in view on Andermatt (19,583 frames on the repeat). The same check on the Tremola and Airolo to the lookout stayed at 0. Logs in `after/<stage>/view/result.json`.
+
+### Riding and the ground on the Tremola
+
+- `world-wrongway`, `world-fairness` and `world-junctions` passed. `world-roam --query 'mode=roam&debug'` failed with `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8080/?debug` and passed with `--port 18293`. On Andermatt, `world-shots` picked a bend at 26,738 m for a 6,422 m stage. A local version restricted to the stage saved all four shots and reported only `the HUD is missing`. The shared harness stays with the active work on seams and end shots.
+- `world-finish --seed 1 --seeds 5` gave `0 of 5 seeded rides finished, want all`. All hit a car at 7,931 m with four gates passed. `world-restart` gave `the ride did not go on to the next station`. A right-lane pilot cleared the restart check and reached 9,452 m and gate five before hitting a car. Two shorter sight distances ended at 6,290 and 9,452 m. Kept none. The traffic work in `alex/trafficboth` overlaps this. No handling or traffic change.
+- `node tools/group-physics-bench.mjs --world tremola --json` gave 0 falls, 0 time outside and at most 1.144 m from the line over 34 hairpins. Repeated step times for 3, 6 and 10 riders were 0.096/0.092, 0.180/0.180 and 0.299/0.300 ms.
+- `world-ground` gave `land {"n":500,"max":6.541,"p99":0.54}, want 500 points with p99 <= 0.35`. `world-walls` gave `13 wall feet over the land (at most 0)`. `world-floating` gave `15 drawn road edges stand more than 0.3 m over the drawn land with nothing under them` (worst 10.55 m at 7,844 m).
+- `world-seams` gave `the window's edge shows as a line of a new tone in 1 views`, at 300 m looking left. `world-far-seams` gave `the sky shows through the land in 28 patches (234 pixels) in 9 views`. `world-watertight` gave `236 top edges of a retaining wall have no road drawn beside them`. Left the overlapping bridge ends, far seams and land work alone. Full output under `before/tremola/{rules,finish,roads,seams}/result.json`.
+- `npm outdated` lists Jest 29.7 → 30.5 and Puppeteer 23.11 → 26.1. `npm audit` returned `37 vulnerabilities (2 low, 19 moderate, 14 high, 2 critical)`. No dependency upgrade with failing suites.
+
+### Passing voices below 30 fps
+
+On `alex/sweep-20261212-passing`. In 328b4ca6 the ramp interval also became the speed sample interval. A car travelling at 20 m/s produced 29.9944 m/s at 20 fps, correct at 30 and 60. Using the full position interval while keeping the slew limit gives 20 m/s and a closing velocity of 30 m/s at all three rates. `sound` passed 32/32 after the new 20 fps case failed. `tools/sound-clips.mjs --fps 20` also samples the harmonic track at that rate.
+
+The ten-second pass at 20 fps measured 402 → 398 Hz spectral centroid, 0.2084 → 0.2067 peak, 16.74 → 15.74 dB autocorrelation harmonic-to-noise and 0 → 0 clicks. All 14 other reports matched. At 60 fps all 15 reports matched and the largest sample difference was one 16-bit step. Compare `before20/sound/passing.wav` with `after20/sound/passing.wav` on the local review page. The question is the impression of speed on a slow device. Awaiting the owner's listening choice.
+
+### Two dry grass heights on the Tremola
+
+On `alex/sweep-20261212-verge`. The dry blade envelope in `Scenery.tuftHeight` (f097c200) was 70 cm at unit size. Compared 40 cm in the same frames at 1,000 and 5,934 m. Green leaves, widths, sites and four triangles per dry tuft are unchanged. No model files or texture bytes added. The new geometry test failed on a 1.25 scale tuft (0.875 m against 0.5 m). `world-meshes` passed 71/71 at 40 cm. The comparison page is under `~/Library/Caches/twisty-world/sweep-20261212/`.
+
+Four fresh art directors scored outline/light/colour/materials/near/far. In each row the four sets are in critic order. All answered no on realism. All four chose the shorter profile at both bends. Near medians rose 31 → 35.5 and 32 → 36, within scoring noise. No claim of an overall gain. Three independent verifiers confirmed the banded left valley and the repeated dark prongs on the verges (P0, the first right verge P1 for one verifier). The soft summit and sharp crease at the left cutting remain P1. Overall scores are capped at the bar minus 10 for open P0s. Next candidates are the valley's ridge structure, the distribution of the dark blades and scree at the cutting.
+
+- 1,000 m, 70 cm. 57/49/54/41/35/29, 68/53/58/41/34/24, 54/39/44/33/27/19, 54/44/51/34/28/21.
+- 1,000 m, 40 cm. 57/50/54/43/39/29, 68/54/59/43/39/24, 54/39/44/35/31/19, 55/44/51/36/32/21.
+- 5,934 m, 70 cm. 66/54/51/42/34/44, 73/57/56/45/38/36, 63/44/46/38/29/30, 68/50/53/40/30/34.
+- 5,934 m, 40 cm. 66/54/51/44/38/44, 73/57/56/46/42/36, 63/44/46/39/32/30, 69/50/53/42/34/34.
+
+At 960 × 540 the two heights had identical calls and triangles per frozen frame including passes (545 and 833,709, then 770 and 723,419). `model-stats` clipped/crushed/flat pale shares stayed at 0.0004/0.0004/0.1943 and 0.0035/0.0006/0.2655. Luminance and saturation moved by at most 0.0001. The 1440 × 900 repeated 70 cm control draws took 18.1 and 17.9 ms with 18.5 ms at 40 cm. The corresponding phone times were 5.8, 5.5 and 5.8 ms. Awaiting the owner's choice.
