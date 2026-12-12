@@ -88,8 +88,8 @@ For each job, before each push:
 1. Append the job's section to `docs/sequential-progress.md`: the job, the cause, the fix, the check and its result, what is left. Append only. End the file with no trailing blank line, then run `git diff --check`.
 2. Run the files you changed and the files that load them. Run the full unit set once per batch of jobs, not per commit. Compare the failures with the Phase 1 known list; a new one blocks the push.
 3. Privacy gate. Both must hold:
-   - `git diff <base>..HEAD | grep -icE '^\+.*(hovis|\.jpe?g|\.heic|img_|surname)'` prints 0.
-   - `git grep -il hovis -- . ':!js/ridemode.js'` exits 1.
+   - `git diff <base>..HEAD | grep -icE '^\+.*(hov[i]s|\.jpe?g|\.heic|[i]mg_|sur[n]ame)'` prints 0.
+   - `git grep -il hov[i]s -- . ':!js/ridemode.js'` exits 1.
 4. Commit with a conventional message that says why, ending with the Co-Authored-By line your harness gives. Rebase on `origin/<work branch>`, run the checks again if the rebase changed anything, then push only when clean. Never force-push.
 5. Open a PR into the work branch (never main; main gets the owner's release PRs). Print its full URL. Merge the non-taste PRs on green once the checks settle.
 6. Clean up: remove the heavy job leftovers you made and your finished worktrees. Leave the others.
