@@ -265,6 +265,7 @@ describe('a world ride is not thrown away in one key press', () => {
 // A world ride has no restart at a checkpoint and no crash card: the fall plays, and the rider goes on from where the
 // bike last was on the road
 describe('a world crash restarts in place by itself', () => {
+    const { Roadworks } = loadGame();
     const PLACE = { s: 4321, lateral: -1.75 };
     const DT = 1 / 60;
     // The world's atmosphere track runs in units of 100 m (js/atmosphere.js), which Game.atmosphereUnit reads
@@ -284,7 +285,10 @@ describe('a world crash restarts in place by itself', () => {
             route: { sample: jest.fn(() => ({ ...point })), toUnits: s => s / 4, unitM: 4 },
             place: jest.fn(),
             guide: { reset: jest.fn() },
-            roadworks: { reset: jest.fn(), admit: jest.fn() }
+            roadworks: Object.assign(Object.create(Roadworks.prototype), {
+                riderS: 20, riderDirection: -1, elements: [{ knock: { t: 1 } }],
+                admit: jest.fn()
+            })
         };
         game.worldRun = { restartPlace: jest.fn(() => ({ ...PLACE })), noteRestart: jest.fn(), restartAt: jest.fn(), lastStation: { s: 3824.7 }, restartSpeed: () => 15 };
         game.worldCamera = { reset: jest.fn() };
@@ -567,12 +571,17 @@ describe('a world crash restarts in place by itself', () => {
         expect(callouts[callouts.length - 1]).toEqual(['Cut the road, back where you left it', 'warn']);
     });
 
-    test('the traffic is moved clear of the place, every knocked thing stands again, and inside a single lane the lights are the rider\'s', () => {
+    test('the traffic is moved clear of the place, knocked markers stay down until a new ride, and inside a single lane the lights are the rider\'s', () => {
         const game = worldGame();
         game.restartFromCheckpoint('crash');
         expect(game.traffic.clearAround).toHaveBeenCalledWith(PLACE.s / 4, Math.ceil(Game.RESTART_CLEAR_SEGMENTS * 20 / 4));
-        expect(game.environment.roadworks.reset).toHaveBeenCalledTimes(1);
-        expect(game.environment.roadworks.admit).toHaveBeenCalledWith(PLACE.s);
+        const works = game.environment.roadworks;
+        expect(works.riderS).toBeUndefined();
+        expect(works.riderDirection).toBe(1);
+        expect(works.admit).toHaveBeenCalledWith(PLACE.s);
+        expect(works.elements[0].knock).toEqual({ t: 1 });
+        works.reset();
+        expect(works.elements[0].knock).toBeNull();
     });
 
     test('the atmosphere snaps to the place', () => {
