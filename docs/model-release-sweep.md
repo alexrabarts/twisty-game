@@ -1,6 +1,8 @@
 # Model release sweep
 
-The owner gives you this file when a new, more capable AI model is released. You have no memory of earlier sessions. The repo's notes hold what earlier sessions learned: read them, do not guess. Your task is to sweep the whole game and improve it, in six areas: (a) bugs and tests, (b) performance, (c) graphics, (d) gameplay and code health, (e) sound, (f) interface and robustness.
+The owner gives you this file when a new, more capable AI model is released. You have no memory of earlier sessions. The repo's notes hold what earlier sessions learned: read them, do not guess. Your task is to sweep the whole game and improve it, in nine areas: (a) bugs and tests, (b) performance, (c) graphics, (d) gameplay and code health, (e) sound, (f) interface and robustness, (g) accessibility, (h) world data and its tools, (i) the leaderboard server code.
+
+The game runs on desktop (keyboard, mouse, a large screen, a strong GPU) and on mobile (touch, a small screen, a slow CPU and GPU, a battery, a browser that blocks audio until a first touch). Every area is judged on both. Measure on both: pictures and probes at 1440x900, 1024x640 and 390x844, `--phone` for the slow device, the `touch` page where a probe has one. A change that helps one and hurts the other is a taste call.
 
 Rationale in this file is short and is there so you comply. Do not paste it into your reports.
 
@@ -38,6 +40,8 @@ Measure before you change anything. Every later claim is a before and after agai
 - Budgets and load: `world-budget` and `world-window` (triangles, draw calls, memory), `world-frametime`, `world-quality --measure` (cost of each part of a frame, each graphics level), `world-pops`, `world-haze`. Run each on at least two worlds from `worlds/` and the Tremola (`world/`).
 - Pictures: `world-ride-shots`, `world-shots` and `world-look` (a script of your own) on the same worlds and the same places each time. Save them under `~/Library/Caches/twisty-world/sweep-<yyyymmdd>/before/`.
 - Sound: `node tools/sound-clips.mjs --out <dir>` renders clips of each engine, the gears, the crew and passing cars through the real `js/sound.js` and writes `report.json` (harmonic-to-noise figures, brightness, peak, clicks). Save them under `~/Library/Caches/twisty-world/sweep-<yyyymmdd>/before/sound/`.
+- Accessibility: list the controls and their labels with a probe page or a read of `js/` and `index.html`; record what a keyboard-only and a touch-only pass can and cannot reach.
+- Data and server: the data gate's output (`tools/world/inspect.mjs` and `.agent/system/world-data.md`) for each folder, and the server's tests under `functions/test/`.
 - Interface: `world-hud` at the three view sizes (desktop, small desktop, touch), and `tests/unit/hud.test.js` and `rider-modes-ui.test.js`.
 - Handling: the autopilot (`tools/autopilot.js`, `.agent/sop/play-testing.md`) and `tools/group-physics-bench.mjs` give numbers for handling and the group.
 - Model weight: `node tools/model-stats.mjs --model <file.glb>` for the models you may touch.
@@ -86,6 +90,23 @@ Stop rule for each area: stop when the next candidate has no evidence in a measu
 - Read `.agent/system/ui.md`. Candidates: HUD boxes that overlap or clip at 1024x640, 1440x900 and 390x844 (`world-hud`); touch controls that miss a case; a key or a button with no effect; the settings dialog and the debug panel; text that is wrong, in the wrong register or not British English; the start, pause, finish and leaderboard flows; focus and keyboard use.
 - Robustness: errors in the browser console during a ride (a probe's page errors), a reload mid-ride, a lost network (the game must not need production services to play), the quality ladder on a slow device (`world-quality --phone`), storage that is full or blocked, and a stage that fails to load (the game must say so and recover, not hang).
 - A layout fault or a dead control is a bug: fix and prove it with a probe or a test. A change to the look of the HUD is a taste call.
+
+### (g) Accessibility
+
+- Candidates: every control reachable by keyboard alone and by touch alone; a visible focus; labels on buttons and dialogs (`aria-label`, `aria-checked`, `aria-expanded` are used already: find the controls that lack them); text contrast and size on the HUD and the menus; information carried by colour alone (a gate, a limit, a rider's mode); `prefers-reduced-motion` (camera shake, flashes, bloom, fades); sound that is the only cue for something; key remapping and a pause on lost focus.
+- A control that cannot be reached, a missing label and an unreadable contrast are bugs: fix and prove with a test or a probe. A change to how the HUD looks is a taste call.
+
+### (h) World data and its tools
+
+- Read `.agent/system/world-data.md` and `.agent/sop/photo-match.md`. The tools are under `tools/world/` and the data under `world/` and `worlds/`.
+- Candidates: a tool that fails or is slow on current data, a data folder whose `manifest.json` and `SHA256SUMS` disagree with its files, a check in the data gate that is missing, stale or too loose, a tool no note names, a test that reads a file the importer no longer writes.
+- Never run a full re-import, re-download source data or replace a shipped data file on your own: a re-import moves every stage's counts and is the owner's call. You may fix a tool, add a check, and run a tool over the shipped folders when the notes say the data needs no re-import. Report a re-import that you think is due as a recommendation with the measured reason.
+
+### (i) The leaderboard server code
+
+- Read `.agent/system/leaderboard.md` and `LEADERBOARD_SETUP.md`. The client is `js/leaderboard.js`; the server rules are in `functions/lib/` with tests under `functions/test/`.
+- Candidates: a rule the client and the server read differently, a run that the server would refuse though it is valid (and the reverse), a stage with no row in `functions/world-courses.json`, a ghost or session that is not cleaned up, an input that is not validated, the server tests.
+- Work on the code and the tests only, run locally. Never deploy, call or write to a production function, project or database; never change an environment value or a secret. A change to what the server accepts is a taste call for the owner: describe it and wait.
 
 ## Phase 3: Taste calls
 
