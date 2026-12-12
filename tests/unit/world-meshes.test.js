@@ -1050,6 +1050,18 @@ describe('Scenery', () => {
         for (const s of sites) for (const c of s.tint) { expect(c).toBeLessThanOrEqual(1); expect(c).toBeGreaterThan(0.7); }
     });
 
+    test('a footing reaches a narrow cut found between wall samples by the outer survey', () => {
+        const scenery = new Scenery(ground, data);
+        // A bank through the house. The 4 m samples miss the trough, but the staggered survey picks it up.
+        const bank = Object.create(ground);
+        bank.tileHeight = (x, z) => 1000 - Math.max(0, 1 - Math.hypot(x - 101.8, z - 101.5));
+        scenery.ground = bank;
+        const walls = { x: 100, z: 100, heading: 0, along: 6, across: 8 };
+        const foot = scenery.footing(walls, Scenery.HOUSE_RING_M);
+        expect(foot.bottom).toBeLessThan(bank.tileHeight(101.8, 101.5));
+        expect(foot.floor).toBeCloseTo(1000 - Scenery.FLOOR_SINK_M);
+    });
+
     test('houses stand on open ground within reach, nearest first, capped by their triangles', () => {
         const scenery = new Scenery(ground, data);
         const houses = Array.from({ length: 80 }, (_, i) => ({ x: 200 + (i % 10) * 20, z: 50 + Math.floor(i / 10) * 20, w: 8, d: 10, heading: 0.3, h: 6, kind: 1 }));

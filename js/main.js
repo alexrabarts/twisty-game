@@ -199,7 +199,7 @@ class Game {
         this.nearMissCheckedBikes = new Set();
 
         // High score tracking
-        this.highScore = parseInt(localStorage.getItem('motorcycleHighScore') || '0');
+        this.highScore = Game.readHighScore();
 
         // Finish state
         this.finished = false;
@@ -707,6 +707,9 @@ class Game {
     // and the guide's rules and the run's progress wait until it is on the ride's carriageway
     armWorldStart() {
         const start = this.environment.startPosition();
+        // A new ride: every marker and road sign knocked over on the last one stands again
+        if (this.environment.roadworks) this.environment.roadworks.reset();
+        if (this.environment.roadSigns && this.environment.roadSigns.reset) this.environment.roadSigns.reset();
         this.worldRun.begin(this.environment.startS);
         this.worldStartHeld = !this.freeRoam && !!start.inBay;
         this.worldStartMoved = false;
@@ -1205,8 +1208,8 @@ class Game {
     static get WINDOW_BUDGET_MS() { return 1000; }
     static get WINDOW_SAMPLES() { return 3; }
 
-    // The window's scenery reads the view each frame, and its fades step (Scenery.setView, stepFades): a thing in view
-    // is held and fades, out of view it changes at once
+    // Read the new camera before streaming ranks the scenery. The last frame of a fall can face away from
+    // the whole verge the rider sees after the restart, so the old view would drop visible things at once.
     watchWindow(dt) {
         const scenery = this.environment && this.environment.scenery;
         if (!scenery || !scenery.setView) return;
@@ -2643,7 +2646,8 @@ class Game {
         if (this.shownWorldStage !== k) {
             this.shownWorldStage = k;
             this.shownWorldGates = null;
-            this.hud.showProgress(HudRules.progressMarks(this.environment.stationGates, span.from, span.to));
+            // (no tick at a checkpoint: the timing lines are not shown, the owner 2026-12-04; the bar is the stage alone)
+            this.hud.showProgress([]);
         }
         if (this.shownWorldGates !== gates.passed) {
             this.shownWorldGates = gates.passed;
@@ -2909,10 +2913,13 @@ class Game {
 
         // The form shows the rule the service enforces
         const rule = this.leaderboardService.nameRule();
-        const validName = value => value.trim().length >= rule.min && value.trim().length <= rule.max;
+        const validName = value => RunSession.playerName(value, rule);
         const letters = rule.min === rule.max ? `${rule.max} letters` : `${rule.min}-${rule.max} letters`;
-        entryForm.querySelector('.leaderboard-entry-subtitle').textContent = `Enter your name (${letters})`;
-        nameInput.maxLength = rule.max;
+        // HTML maxlength cuts off combining accents before the board can compose them.
+        const subtitle = entryForm.querySelector('.leaderboard-entry-subtitle');
+        const prompt = `Enter your name (${letters})`;
+        subtitle.textContent = prompt;
+        nameInput.removeAttribute('aria-invalid');
         // The rule itself is the server's; only the placeholder is held to what the 250 px box can show
         nameInput.placeholder = '_'.repeat(Math.min(rule.max, Game.NAME_PLACEHOLDER_MAX));
 
@@ -2943,13 +2950,16 @@ class Game {
         // Enable/disable submit button based on input
         const inputHandler = () => {
             submitBtn.disabled = !validName(nameInput.value);
+            const invalid = !!nameInput.value && submitBtn.disabled;
+            nameInput.setAttribute('aria-invalid', String(invalid));
+            subtitle.textContent = invalid ? `Use ${letters} in capitals without hidden characters` : prompt;
         };
         nameInput.addEventListener('input', inputHandler);
 
         // Handle submit
         const submitHandler = () => {
-            const playerName = nameInput.value.trim().toUpperCase();
-            if (validName(playerName)) {
+            const playerName = validName(nameInput.value);
+            if (playerName) {
                 // Disable buttons during submission
                 submitBtn.disabled = true;
                 cancelBtn.disabled = true;
@@ -3460,6 +3470,7 @@ class Game {
             this.stepStopScene(rawDeltaTime);
             // (the crew comes in from wherever it was: what the distance cull hid round it is shown again)
             this.updatePerformanceCulling();
+            this.watchWindow(rawDeltaTime);
             if (this.environment && this.environment.isWorld) this.environment.update(this.vehicle.position, this.stopScene.stop.s, null, Game.SECTION_BUDGET_MS, rawDeltaTime);
             if (this.weatherSystem) this.weatherSystem.update(rawDeltaTime, this.vehicle.position);
             this.stepSceneryView(rawDeltaTime);
@@ -3696,6 +3707,7 @@ class Game {
             // streams by the nearest place on the ride as well as round the bike: Game.worldStreamS)
             // (round the drone while it is out: its camera may be on it, 300 m away)
             const drone = this.drone;
+            this.watchWindow(rawDeltaTime);
             this.environment.update(drone ? drone.streamAt : this.vehicle.position, drone ? drone.streamS() : this.worldStreamS(), this.worldGuideState(rawDeltaTime), Game.SECTION_BUDGET_MS, simulatedThisFrame);
             // (the held view at the leg's end, planned in slices before the line)
             this.prepareEndShot();
@@ -3908,11 +3920,8 @@ class Game {
             this.comboMultiplier = Math.min(this.combo / 2, 5); // Max 5x multiplier
         }
         
-        // Show checkpoint notification
-        this.showSplit(checkpoint.index, currentTime, points);
-
-        // Play checkpoint sound
-        this.soundManager.playCheckpointSound();
+        // (a timing line is not shown or heard, the owner 2026-12-04: the server still judges the ride by them, and the
+        // HUD's ghost strip keeps the gaps to the PB and the LR)
 
         // Log speed info for first checkpoint or sections
         if (checkpoint.index === 0) {
@@ -3944,7 +3953,6 @@ class Game {
             TerrainMesh.stepClumps(dt, streamer ? key => { const tile = streamer.tiles.get(key); return !tile || tile.zeroSince !== null; } : null);
         }
         this.budgetWindow();
-        this.watchWindow(dt);
     }
 
     // The line is crossed: the time is frozen, recorded and shown
@@ -4626,15 +4634,21 @@ class Game {
     }
     
     checkJumpScoring() {
-        // Check if we just started jumping
-        if (this.vehicle.isJumping && !this.wasJumping) {
+        // A world's flight under Vehicle.AIR.shortS is a skip off a crest, not a jump: no sound and no score
+        const v = this.vehicle;
+        const short = v.worldPhysics && typeof Vehicle !== 'undefined' && Vehicle.AIR ? Vehicle.AIR.shortS : 0;
+        // Check if we just started jumping (on a world, once the flight is long enough to be one)
+        if (v.isJumping && !this.jumpSounded && (v.airTime || 0) >= short) {
+            this.jumpSounded = true;
             this.soundManager.playJumpSound();
         }
+        if (!v.isJumping) this.jumpSounded = false;
 
         if (!this.vehicle.isJumping) {
             // Check if we just landed
             if (this.wasJumping) {
                 this.wasJumping = false;
+                if (short && v.lastLanding && v.lastLanding.airS < short) return;
                 
                 // Calculate jump score based on air time and rotation
                 // land() zeroes jumpRotation, so read the value it saved
@@ -4670,6 +4684,16 @@ class Game {
         }
     }
     
+    static readHighScore() {
+        try {
+            const score = Number(localStorage.getItem('motorcycleHighScore'));
+            return Number.isSafeInteger(score) && score >= 0 ? score : 0;
+        } catch (error) {
+            console.warn('High score unavailable, starting from zero', error);
+            return 0;
+        }
+    }
+
     addScore(points) {
         // A score that is not a number can never come back: refuse the award, not the score
         if (!Number.isFinite(points)) {
@@ -4682,7 +4706,15 @@ class Game {
         // Update high score if needed
         if (this.score > this.highScore) {
             this.highScore = this.score;
-            localStorage.setItem('motorcycleHighScore', this.highScore.toString());
+            if (!this.scoreStorageFailed) {
+                try {
+                    localStorage.setItem('motorcycleHighScore', this.highScore.toString());
+                } catch (error) {
+                    // A streak can set a record every frame while storage is full.
+                    this.scoreStorageFailed = true;
+                    console.warn('High score kept for this page only', error);
+                }
+            }
         }
     }
     
@@ -4703,42 +4735,10 @@ class Game {
         this.hud.setCombo(this.combo);
     }
     
-    // The split at a gate: elapsed time first, then the gaps to the ghosts ridden with at this gate (from their traces'
-    // gate times, GhostLineup.gaps; the one the rider is furthest ahead of first, as the strip under the bar sides them), else to the personal best split and the record split
-    // when there are ones (a world keeps none)
-    showSplit(index, elapsed, points) {
-        const total = this.gateTotal();
-        const split = RaceTiming.split(index, elapsed, null, null);
-        const delta = (ms, label) => `<span class="delta-${RaceTiming.deltaClass(ms)}">${RaceTiming.formatDelta(ms)}<small>${label}</small></span>`;
-        // (in the ghost strip's order, HudRules.readSides: the ghost further back at the left, so each gap keeps its side
-        // from the strip to the split; at the gate the one further on is the one the rider is most behind)
-        const ghostGaps = (this.ghosts && this.ghosts.length && typeof GhostLineup !== 'undefined' ? GhostLineup.gaps(this.ghosts, index, elapsed) : [])
-            .sort((a, b) => a.ms - b.ms);
-        const deltas = ghostGaps.map(g => `<span class="delta-${RaceTiming.deltaClass(g.ms)}"><small class="tag tag-${g.role}">${g.tag}</small>${RaceTiming.formatDelta(g.ms)}</span>`);
-        if (!deltas.length && split.pbDelta !== null) deltas.push(delta(split.pbDelta, 'PB'));
-        if (!deltas.length && split.recordDelta !== null) deltas.push(delta(split.recordDelta, 'REC'));
-        if (deltas.length === 0) deltas.push('<span class="delta-none">FIRST SPLIT<small>SET A BEST</small></span>');
-        this.lastSplit = split;
-        // (the gates counted are the stage's own: updateWorldHud)
-        const shown = this.hud && this.hud.showSplit(`
-            <div class="split-gate">CHECKPOINT ${index + 1}/${total}</div>
-            <div class="split-time">${RaceTiming.formatTime(elapsed)}</div>
-            <div class="split-deltas">${deltas.join('')}</div>
-            <div class="split-style">${HudRules.number(points, { sign: true })} style</div>`);
-        if (!shown) {
-            this.showCheckpointNotification(index + 1, points);
-            for (const g of ghostGaps) showCallout(GhostRider.gapText(g.ms, g.tag), g.ms > 0 ? 'bad' : 'good', 1800);
-        }
-    }
-
     hideSplit() {
         if (this.hud) this.hud.hideSplit(true);
     }
 
-    showCheckpointNotification(checkpointNum, points) {
-        const totalCheckpoints = this.gateTotal();
-        showCallout(`Checkpoint ${checkpointNum}/${totalCheckpoints} ${HudRules.number(points, { sign: true })}`, 'info', 1000);
-    }
     
     showJumpBonus(text) {
         showCallout(text, 'gold', 1000);
@@ -4839,8 +4839,9 @@ class Game {
         // Nothing stands where the rider is put down (Traffic.clearAround: the cars, the riders, the single lanes), and
         // inside a single lane the lights are the rider's (Roadworks.admit)
         if (this.traffic) this.traffic.clearAround(route.toUnits(s), Math.ceil(Game.RESTART_CLEAR_SEGMENTS * 20 / route.unitM));
+        // (what the rider knocked over stays down for the rest of the ride: Roadworks.rejoin, not reset)
         if (environment.roadworks) {
-            environment.roadworks.reset();
+            environment.roadworks.rejoin();
             environment.roadworks.admit(s);
         }
         this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(s), {
@@ -5120,13 +5121,13 @@ class Game {
         state.near = env.route.project(fly.x, fly.z, state.near, state.near || {});
         const s = state.near.index >= 0 ? state.near.s : env.startS;
         if (dt > 0) env.streamClockMs += dt * 1000;
+        this.watchWindow(dt);
         env.update(at, s, null, Game.SECTION_BUDGET_MS, 0);
         // (the sun's shadow round the ground under the camera)
         const floor = fly.ground(fly.x, fly.z);
         this.updateShadowCamera(Number.isFinite(floor) ? state.sun.set(fly.x, Math.min(fly.y, floor), fly.z) : at);
         if (typeof LandShade !== 'undefined') LandShade.update(this.scene, this.graphics, this.weatherSystem, env.group);
         this.budgetWindow();
-        this.watchWindow(dt);
 
         const now = performance.now();
         if (now - state.readAt >= 250) {
@@ -5222,7 +5223,7 @@ class Game {
     // What the sound reads this frame, in one object kept from frame to frame
     soundFrame(dt, throttle, brake) {
         const vehicle = this.vehicle;
-        const frame = this.soundState || (this.soundState = { dt: 0, gearbox: null, engine: null, throttle: 0, brake: 0, speed: 0, maxSpeed: 0, crashed: false, surface: 'asphalt', wet: false, slide: 0, others: null, x: 0, z: 0, heading: 0 });
+        const frame = this.soundState || (this.soundState = { dt: 0, gearbox: null, engine: null, throttle: 0, brake: 0, speed: 0, maxSpeed: 0, crashed: false, surface: 'asphalt', wet: false, slide: 0, others: null, x: 0, z: 0, heading: 0, enclosed: 0 });
         frame.dt = dt;
         frame.gearbox = this.gearbox;
         frame.engine = typeof Sound !== 'undefined' ? Sound.engineOf(vehicle.model) : null;
@@ -5241,6 +5242,9 @@ class Game {
         frame.x = vehicle.position.x;
         frame.z = vehicle.position.z;
         frame.heading = vehicle.yawAngle || 0;
+        // (how far into a tube the bike is, as its light: a tube's reverb and lift, Sound.MIX.tube)
+        const env = this.environment;
+        frame.enclosed = env && env.isWorld && env.tubeShareAt && Number.isFinite(vehicle.routeS) ? env.tubeShareAt(Math.max(0, vehicle.routeS)) : 0;
         return frame;
     }
 

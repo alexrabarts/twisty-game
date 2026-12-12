@@ -172,7 +172,18 @@ describe('the map on the menu', () => {
         Object.defineProperty(window, 'localStorage', { value: storage, configurable: true });
         WorldMap.reliefUrl = null;
     });
-    afterEach(() => WorldMap.close(document));
+    afterEach(() => {
+        WorldMap.close(document);
+        jest.restoreAllMocks();
+    });
+
+    // Every leg now ships. Keep a real line and pin for the unbuilt state, independent of the current tour.
+    const planLastLeg = () => {
+        const last = WorldTour.LEGS[WorldTour.LEGS.length - 1];
+        const list = WorldLegs.LIST.map(leg => leg.n === last.n ? { ...leg, planned: true, id: `tour-${leg.n}` } : leg);
+        jest.spyOn(WorldLegs, 'LIST', 'get').mockReturnValue(list);
+        return list.find(leg => leg.n === last.n);
+    };
 
     const open = (options = {}) => WorldMap.open(document, { onPick: picked, onBack: backs, ...options });
 
@@ -194,6 +205,16 @@ describe('the map on the menu', () => {
         expect(document.querySelector('#world-legs .map-count').textContent).toMatch(/ of 10 legs built/);
         // The first leg is chosen and focused, as the list focused it
         expect(document.activeElement).toBe(document.querySelector('#world-legs .map-pin[data-leg="airolo-lookout"]'));
+    });
+
+    test('Enter on the chosen pin rides it even with the pointer over a different open leg', () => {
+        open({ unlockAll: true });
+        const first = document.querySelector('#world-legs .map-pin[data-leg="airolo-lookout"]');
+        first.focus();
+        document.querySelector('#world-legs .map-pin[data-leg="lookout-andermatt"]').dispatchEvent(new Event('pointerenter'));
+        expect(document.querySelector('#world-legs .map-ride').dataset.leg).toBe('lookout-andermatt');
+        press('Enter');
+        expect(picked).toHaveBeenCalledWith('airolo-lookout');
     });
 
     test('a click chooses a leg, a click on the chosen leg rides it, and RIDE rides the chosen leg', () => {
@@ -230,10 +251,10 @@ describe('the map on the menu', () => {
     });
 
     test('debug mode opens every built leg, and a leg not built stays closed', () => {
+        const planned = planLastLeg();
         open({ unlockAll: true });
         expect(document.querySelector('#world-legs .map-pin[data-leg="lookout-andermatt"]').dataset.state).toBe('open');
-        const planned = WorldLegs.LIST.find(l => l.planned);
-        if (planned) expect(document.querySelector(`#world-legs .map-pin[data-leg="${planned.id}"]`).dataset.state).toBe('planned');
+        expect(document.querySelector(`#world-legs .map-pin[data-leg="${planned.id}"]`).dataset.state).toBe('planned');
     });
 
     test('the arrow keys step the legs and Enter rides, through the dialog stack', () => {
@@ -266,8 +287,8 @@ describe('the map on the menu', () => {
     });
 
     test('hovering a leg shows it in the card; leaving shows the chosen leg again', () => {
+        const planned = planLastLeg();
         open();
-        const planned = WorldLegs.LIST.find(l => l.planned);
         const group = document.querySelector(`#world-legs .map-leg[data-leg="${planned.id}"]`);
         group.dispatchEvent(new Event('pointerenter'));
         expect(document.querySelector('#world-legs .map-name').textContent).toBe(planned.name);
@@ -280,6 +301,7 @@ describe('the map on the menu', () => {
     });
 
     test('the card and RIDE show the same leg, whether it is hovered, chosen, stepped to or tapped; a closed leg\'s button says why', () => {
+        const planned = planLastLeg();
         open();
         const same = () => {
             const name = document.querySelector('#world-legs .map-name').textContent;
@@ -290,7 +312,6 @@ describe('the map on the menu', () => {
             expect(ride.disabled).toBe(entry.state !== 'open');
             return { entry, ride };
         };
-        const planned = WorldLegs.LIST.find(l => l.planned);
         const pin = id => document.querySelector(`#world-legs .map-pin[data-leg="${id}"]`);
         // A closed leg chosen, then an open one hovered: both follow the hover, and back on leaving
         pin(planned.id).click();

@@ -67,18 +67,18 @@ class Shape:
         self.poly([a, b, c, d], colour)
 
     def rings(self, rings, colours, cap_low=None, cap_high=None):
-        """Bands between rings of the same count (each ring round +y, counter-clockwise seen from above); colours[i][k]
+        """Bands between rings of the same count (each ring round +y, clockwise seen from above, so that the bands face out); colours[i][k]
         is band i's face k's colour; caps at the ends with their colours."""
         n = len(rings[0])
         for i in range(len(rings) - 1):
             low, high = rings[i], rings[i + 1]
             for k in range(n):
                 c = colours[i][k] if isinstance(colours[i][0], (list, tuple)) else colours[i]
-                self.quad(low[k], low[(k + 1) % n], high[(k + 1) % n], high[k], c)
+                self.quad(low[k], high[k], high[(k + 1) % n], low[(k + 1) % n], c)
         if cap_low is not None:
-            self.poly(list(reversed(rings[0])), cap_low)
+            self.poly(rings[0], cap_low)
         if cap_high is not None:
-            self.poly(rings[-1], cap_high)
+            self.poly(list(reversed(rings[-1])), cap_high)
 
     def box(self, x0, x1, y0, y1, z0, z1, colour, bevel=0.0):
         """An axis box; with `bevel` its four upright edges are cut at 45 degrees."""
@@ -104,9 +104,9 @@ class Shape:
         rim = lambda x: [(x, cy + r * math.cos(2 * math.pi * k / sides), cz + r * math.sin(2 * math.pi * k / sides)) for k in range(sides)]
         A, Bq = rim(cx - width / 2), rim(cx + width / 2)
         for k in range(sides):
-            self.quad(A[k], Bq[k], Bq[(k + 1) % sides], A[(k + 1) % sides], colour)
-        self.poly(A, colour)
-        self.poly(list(reversed(Bq)), colour)
+            self.quad(A[k], A[(k + 1) % sides], Bq[(k + 1) % sides], Bq[k], colour)
+        self.poly(list(reversed(A)), colour)
+        self.poly(Bq, colour)
 
     def triangles(self):
         return len(self.faces)

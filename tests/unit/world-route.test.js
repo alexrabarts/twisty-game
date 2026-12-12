@@ -258,12 +258,14 @@ describe('grep guards', () => {
 });
 
 describe('world traffic lanes', () => {
-    test.each([4, 6, 8, 10, 12, 14, 20])('on a %s m road the car stays 0.2 m inside the edge, out at 0.42 of the width where that fits', (width) => {
+    test.each([4, 6, 8, 10, 12, 14, 20])('on a %s m road the car drives the centre of its lane, a quarter of the width, and stays 0.2 m inside the edge', (width) => {
         const route = new WorldRoute(samplesOf(straight(200, { width })), {});
         const lane = route.laneOffset(50);
         expect(lane).toBeGreaterThanOrEqual(0);
         expect(lane + Route.CAR_HALF_WIDTH).toBeLessThanOrEqual(width / 2 - WorldRoute.LANE_EDGE_MARGIN_M + 1e-6);
-        expect(lane).toBeCloseTo(Math.min(width * 0.42, width / 2 - Route.CAR_HALF_WIDTH - WorldRoute.LANE_EDGE_MARGIN_M), 5);
+        // (only a road under about 4 m is too narrow for the lane's centre)
+        if (width / 4 + Route.CAR_HALF_WIDTH <= width / 2 - WorldRoute.LANE_EDGE_MARGIN_M) expect(lane).toBeCloseTo(width / 4, 9);
+        else expect(lane).toBeCloseTo(width / 2 - Route.CAR_HALF_WIDTH - WorldRoute.LANE_EDGE_MARGIN_M, 9);
     });
 
     test('the car traffic builds is the width the lanes allow for', () => {

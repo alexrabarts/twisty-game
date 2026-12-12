@@ -26,7 +26,10 @@
 // Drawn: the signs within reachM of the bike, one mesh for all of them (one draw call): each a post of PlaceMesh.ROUND
 // sides and a plate with its face from one canvas atlas (no text in the geometry), its back the grey of the metal. The
 // mesh takes the haze (LandShade.haze), and each sign comes in and goes out of view with the scenery's screen-door
-// fade (Scenery.fadeOf, slotFade), so none pops in. A sign stops no bike, as a marker stone does not.
+// fade (Scenery.fadeOf, slotFade), so none pops in. A bike that hits a sign's post crashes and the sign falls over
+// (RoadSigns.ride): it tips about its foot away from the bike, comes to rest on the ground or against a wall
+// (Roadworks.tipRest), and is drawn alone, out of the one mesh, until the next ride (RoadSigns.reset). A sign mounted on
+// a wall or a bridge is bolted on: the bike meets the structure first.
 class RoadSigns {
     static get RULE() {
         return {
@@ -475,7 +478,111 @@ class RoadSigns {
         if (!same || !this.mesh) this.build();
     }
 
-    // The one mesh of the signs drawn, its fades written
+    // The posts of a sign at its place, [{x, z}] (as signGeometry stands them), none for a mounted sign: its post is
+    // bolted to a wall or a bridge, which stops the bike first
+    static postsOf(q, place) {
+        if (!place || place.post) return [];
+        const R = RoadSigns.RULE, plate = RoadSigns.plateOf(q.face), thick = 0.04, radius = RoadSigns.POST_R_M;
+        const fx = Math.sin(place.heading), fz = Math.cos(place.heading), rx = fz, rz = -fx;
+        const offsets = plate.w > 1.2 ? [-plate.w * 0.3, plate.w * 0.3] : [0];
+        return offsets.map(lx => ({ x: place.x + rx * lx - fx * (thick + radius), z: place.z + rz * lx - fz * (thick + radius), top: (place.lift ?? place.y + R.liftM) + plate.h }));
+    }
+
+    // A post's radius
+    static get POST_R_M() { return 0.035; }
+
+    // Contact for the player's bike: a post within the bike's half width (Roadworks.BIKE_R) under the plate's top
+    // crashes it and knocks the sign over. A scene's bike hits nothing. The fallen signs' fall goes on here
+    ride(vehicle, dt) {
+        this.stepFalls(dt);
+        if (!vehicle || vehicle.crashed || vehicle.cine || !(dt > 0)) return;
+        const pos = vehicle.position, reach = Roadworks.BIKE_R + RoadSigns.POST_R_M;
+        for (const d of this.drawn) {
+            const q = d.q;
+            if (q.knock || !q.place || Math.abs(q.place.x - pos.x) > 3 || Math.abs(q.place.z - pos.z) > 3) continue;
+            for (const post of RoadSigns.postsOf(q, q.place)) {
+                if (Math.hypot(post.x - pos.x, post.z - pos.z) > reach || pos.y > post.top) continue;
+                this.knock(q, vehicle.yawAngle);
+                vehicle.isJumping = false;
+                vehicle.worldCrash('Hit a road sign', null, 'obstacle');
+                return;
+            }
+        }
+    }
+
+    // Knocks a sign over toward `heading`: it falls about its post's foot to its rest (Roadworks.tipRest, read on a box
+    // of the sign's own size) as gravity takes it, and is drawn alone from now on (fallenMesh)
+    knock(q, heading) {
+        const place = q.place, plate = RoadSigns.plateOf(q.face), R = RoadSigns.RULE;
+        const top = (place.lift ?? place.y + R.liftM) + plate.h - place.y;
+        const foot = RoadSigns.postsOf(q, place)[0] || place;
+        const box = { x0: -plate.w / 2, x1: plate.w / 2, z0: -0.05, z1: 0.05, y0: 0, y1: top };
+        const element = { x: foot.x, y: place.y, z: foot.z, s: place.s ?? 0, yaw: place.heading, box };
+        const works = this.env.roadworks;
+        const rest = works && works.tipRest ? works.tipRest(element, heading) : Math.PI / 2 - 0.04;
+        q.knock = { t: 0, heading, rest, fallS: Math.sqrt(2 * top / 9.81) * 1.2, foot: { x: foot.x, y: place.y, z: foot.z } };
+        this.knocked = (this.knocked || 0) + 1;
+        if (this.group) this.build();
+        return q.knock;
+    }
+
+    // The fallen signs' fall: each one's angle by its time, written to its own mesh's matrix
+    stepFalls(dt) {
+        if (!this.fallen) return;
+        for (const [q, mesh] of this.fallen) {
+            const k = q.knock;
+            if (k.t >= k.fallS && mesh.userData.rested) continue;
+            k.t += dt > 0 ? dt : 0;
+            RoadSigns.fallMatrix(k, mesh.matrix);
+            mesh.userData.rested = k.t >= k.fallS;
+        }
+    }
+
+    // A fallen sign's matrix: turned about the horizontal axis square to the push, through its post's foot
+    static fallMatrix(k, out) {
+        const t = Math.min(1, k.t / k.fallS), angle = k.rest * t * t;
+        const axis = new THREE.Vector3(Math.cos(k.heading), 0, -Math.sin(k.heading));
+        const foot = new THREE.Vector3(k.foot.x, k.foot.y, k.foot.z);
+        const turn = new THREE.Matrix4().makeRotationAxis(axis, angle);
+        return out.makeTranslation(foot.x, foot.y, foot.z).multiply(turn).multiply(new THREE.Matrix4().makeTranslation(-foot.x, -foot.y, -foot.z));
+    }
+
+    // A new ride: every fallen sign stands again
+    reset() {
+        let any = false;
+        for (const q of this.signs) if (q.knock) { q.knock = null; any = true; }
+        if (this.fallen) {
+            for (const mesh of this.fallen.values()) { this.group.remove(mesh); mesh.geometry.dispose(); }
+            this.fallen = null;
+        }
+        if (any && this.group) this.build();
+    }
+
+    // A fallen sign's own mesh (its geometry as the one mesh's, its fade cut nought: it is near the bike)
+    fallenMesh(q) {
+        const out = { positions: [], uvs: [], colors: [] };
+        RoadSigns.signGeometry(out, q, q.place, this.atlas());
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(out.positions, 3));
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(out.uvs, 2));
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(out.colors, 3));
+        geometry.setAttribute('fadeCut', new THREE.Float32BufferAttribute(new Float32Array(out.positions.length / 3), 1));
+        geometry.computeVertexNormals();
+        geometry.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geometry, RoadSigns.material(this.atlas()));
+        mesh.customDepthMaterial = Scenery.fadeDepth(mesh.material);
+        mesh.name = 'road-sign-fallen';
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        mesh.matrixAutoUpdate = false;
+        Object.assign(mesh.userData, { world: 'scenery', skipCulling: true, sign: q.key });
+        RoadSigns.fallMatrix(q.knock, mesh.matrix);
+        if (this.env.onMeshBuilt) this.env.onMeshBuilt(mesh);
+        return mesh;
+    }
+
+    // The one mesh of the signs drawn, its fades written; a fallen sign is drawn alone (fallenMesh)
     build() {
         if (this.mesh) {
             this.group.remove(this.mesh);
@@ -483,14 +590,31 @@ class RoadSigns {
             this.mesh = null;
         }
         this.triangles = 0;
-        if (!this.drawn.length) return;
         const out = { positions: [], uvs: [], colors: [] };
         const runs = [];
+        // (each fallen sign of those drawn in its own mesh, made once; one no longer drawn goes)
         for (const d of this.drawn) {
+            if (!d.q.knock) continue;
+            if (!this.fallen) this.fallen = new Map();
+            if (!this.fallen.has(d.q)) {
+                const mesh = this.fallenMesh(d.q);
+                this.fallen.set(d.q, mesh);
+                this.group.add(mesh);
+            }
+        }
+        if (this.fallen) {
+            for (const [q, mesh] of this.fallen) {
+                mesh.visible = this.drawn.some(d => d.q === q && !d.going);
+                if (mesh.visible) this.triangles += mesh.geometry.attributes.position.count / 3;
+            }
+        }
+        for (const d of this.drawn) {
+            if (d.q.knock) continue;
             const first = out.positions.length / 3;
             RoadSigns.signGeometry(out, d.q, d.q.place, this.atlas());
             runs.push({ st: d.st, first, count: out.positions.length / 3 - first });
         }
+        if (!runs.length) return;
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(out.positions, 3));
         geometry.setAttribute('uv', new THREE.Float32BufferAttribute(out.uvs, 2));
@@ -504,14 +628,14 @@ class RoadSigns {
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.frustumCulled = false;
-        Object.assign(mesh.userData, { world: 'scenery', skipCulling: true, signs: this.drawn.map(d => d.q.key) });
+        Object.assign(mesh.userData, { world: 'scenery', skipCulling: true, signs: this.drawn.filter(d => !d.q.knock).map(d => d.q.key) });
         const scenery = this.env.scenery;
         for (const r of runs) {
             r.st.slots.length = 0;
             scenery.slotFade(r.st, geometry.attributes.fadeCut, r.first, 1, r.count, false);
         }
         this.mesh = mesh;
-        this.triangles = out.positions.length / 9;
+        this.triangles += out.positions.length / 9;
         this.group.add(mesh);
         if (this.env.onMeshBuilt) this.env.onMeshBuilt(mesh);
     }
@@ -814,6 +938,8 @@ class RoadSigns {
             this.mesh.geometry.dispose();
             this.mesh = null;
         }
+        if (this.fallen) for (const mesh of this.fallen.values()) { this.group.remove(mesh); mesh.geometry.dispose(); }
+        this.fallen = null;
         if (this.atlasMade && this.atlasMade.texture) this.atlasMade.texture.dispose();
         this.drawn = [];
     }

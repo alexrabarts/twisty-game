@@ -3182,6 +3182,8 @@ async function clearanceWalk(placeSource, every, headroom, step, fine) {
         if (n === 'stones') return 'stone';
         if (n === 'world-gates') return 'gate';
         // The roadworks at the checkpoints: their works stand in the closed lane, and nowhere else on a road
+        // (and the stop lines, paint on the road)
+        if (n === 'roadworks:stopLine') return null;
         if (n.startsWith('roadworks:')) return 'roadworks';
         return null;
     };

@@ -160,6 +160,9 @@ export function roadworksWindow(game, env) {
         out.sites++;
         if (!(site.openWidth >= Roadworks.OPEN_MIN_M)) out.narrow.push({ id: site.id, openWidth: site.openWidth });
         for (const e of site.elements) {
+            // (a piece left out where the verge has no room is not drawn; the stop line is paint on the road, which a
+            // light's traffic stops at in its own lane)
+            if (e.hidden || e.kind === 'stopLine') continue;
             const drawn = geo[e.kind].boundingBox;
             const off = Math.max(Math.abs(drawn.min.x - e.box.x0), Math.abs(drawn.max.x - e.box.x1), Math.abs(drawn.min.z - e.box.z0), Math.abs(drawn.max.z - e.box.z1), Math.abs(drawn.max.y - e.box.y1));
             if (off > 1e-6) out.drawnOff.push({ id: site.id, kind: e.kind, off });

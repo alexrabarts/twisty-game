@@ -75,6 +75,7 @@ cues, crash, squeal: short event nodes -> effects bus
 ```
 
 - The compressor (`Sound.MIX.compressor`: -16 dB, ratio 3, knee 10) keeps peaks soft. The reverb is a made impulse of 1.3 s: stereo noise that falls away and grows duller, after 12 ms of silence (an open valley's answer), at a send of 0.16.
+- In a tube (`Sound.MIX.tube`, the owner 2026-12-05: "Add reverb (and increase volume?) when in tunnels") a second impulse comes in: 2.6 s, less dulled, with four slaps of the walls and roof at 26 to 78 ms, at a send of up to 0.55, and the engine and effects buses pass through `room`, lifted up to 1.41 (3 dB). Both follow `frame.enclosed` (`Game.soundFrame`: the tube's light share at the bike, `env.tubeShareAt`, so a gallery's openings give part of it) at `Sound.RAMPS.enclose` (2 a second).
 - One loop of noise (2 s, made once) feeds the wind, the road, the wet, the scrape and the pops.
 
 ## The rest of the ride

@@ -29,6 +29,9 @@ const KIND_SLACK_M = 0.05;
 // line and the cones), which crosses the road within Roadworks.BLEND_M: its ends sweep over the edge there by up to this
 const COACH_WORKS_M = 0.25;
 const LONG_WORKS = /^(coach|camper) (up|down) works$/;
+// (a coach's long box swings its corner out in a bend the road is only just wide enough for: lookout-andermatt s 11998)
+const COACH_BEND_M = 0.25;
+const LONG_BEND = /^(coach|camper) (up|down)$/;
 
 const stats = {};
 afterAll(() => { if (process.env.KINDS_STATS) writeFileSync(process.env.KINDS_STATS, JSON.stringify(stats, null, 1)); });
@@ -134,7 +137,7 @@ describe.each(stagesFor(ALL_STAGES))('the kinds on %s', (id) => {
         console.log(id, JSON.stringify(worst));
         // (the car as it always was stands over by up to 0.21 m in a few bends: no kind stands over by more than it)
         const car = Math.max(worst['hatchback down'].over, worst['hatchback up'].over, worst['hatchback down works'].over, worst['hatchback up works'].over);
-        const failing = Object.entries(worst).filter(([name, w]) => w.over > Math.max(LONG_WORKS.test(name) ? COACH_WORKS_M : EDGE_SLACK_M, car + KIND_SLACK_M));
+        const failing = Object.entries(worst).filter(([name, w]) => w.over > Math.max(LONG_WORKS.test(name) ? COACH_WORKS_M : LONG_BEND.test(name) ? COACH_BEND_M : EDGE_SLACK_M, car + KIND_SLACK_M));
         expect(failing).toEqual([]);
     }, 900000);
 });

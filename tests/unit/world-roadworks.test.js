@@ -1,8 +1,8 @@
 // What the roadworks sites do (js/world/roadworks.js): the traffic lights that the world's traffic obeys, the ramps that
-// throw the bike, the light things it knocks over and the heavy ones it hits, the red light a rider runs, and a careful
+// throw the bike, the markers it knocks over (and crashes on) and the heavy ones it hits, the red light a rider runs, and a careful
 // rider through every open lane. The layout is tests/unit/world-markers.test.js.
 import { describe, test, expect, beforeAll } from '@jest/globals';
-import { loadGame } from '../helpers/load-game.js';
+import { loadGame, loadScript } from '../helpers/load-game.js';
 import { diskFetch } from '../helpers/world-fetch.js';
 import { rideSpan } from '../helpers/world-rider.js';
 
@@ -201,7 +201,7 @@ describe('the rider', () => {
     test('heavy things collide exactly where they are drawn, and are cleared from above', () => {
         const geo = Roadworks.geometries();
         const bad = [];
-        for (const e of works.elements.filter(el => el.role === 'heavy')) {
+        for (const e of works.elements.filter(el => el.role === 'heavy' && !el.hidden)) {
             const box = geo[e.kind].boundingBox;
             if (e.box.x0 !== box.min.x || e.box.x1 !== box.max.x || e.box.z0 !== box.min.z || e.box.z1 !== box.max.z || e.box.y1 !== box.max.y) bad.push(`${e.kind}: collider is not the drawn box`);
             const mid = (e.box.z0 + e.box.z1) / 2;
@@ -209,6 +209,8 @@ describe('the rider', () => {
                 const p = world(e, c, mid);
                 const v = stub(p.x, e.y + 0.3, p.z);
                 works.ride(v, 1 / 60);
+                // (a marker hit lies down: stood again for the next probe)
+                works.reset();
                 if (v.crashed !== hit) bad.push(`${e.kind} at s ${Math.round(e.s)}: ${hit ? 'no crash' : 'a crash'} at ${c.toFixed(2)} m across its frame (box ${e.box.x0.toFixed(2)} to ${e.box.x1.toFixed(2)})${v.crashCause ? ` (${v.crashCause})` : ''}`);
                 if (hit && v.crashed && !/^Hit the /.test(v.crashCause)) bad.push(`${e.kind}: crash cause ${v.crashCause}`);
             }
@@ -221,23 +223,96 @@ describe('the rider', () => {
         if (bad.length) throw new Error(bad.slice(0, 20).join('\n'));
     });
 
-    test('light things are knocked over with a wobble and a little speed, and never end a ride', () => {
+    test('a marker hit falls over away from the bike and crashes it; a heavy thing stands', () => {
         const bad = [];
         let knocked = 0;
-        for (const e of works.elements.filter(el => el.role === 'light')) {
-            const p = world(e, (e.box.x0 + e.box.x1) / 2, (e.box.z0 + e.box.z1) / 2);
-            const v = stub(p.x, e.y, p.z);
-            works.ride(v, 1 / 60);
-            if (v.crashed) bad.push(`${e.kind} at s ${Math.round(e.s)} crashed the bike (${v.crashCause})`);
-            if (!e.knock) bad.push(`${e.kind} at s ${Math.round(e.s)} was not knocked over`);
-            if (!(v.speed < 10 && v.speed >= 7)) bad.push(`${e.kind}: speed ${v.speed}`);
-            if (!v.roadworksWobble) bad.push(`${e.kind}: no wobble`);
-            if (e.knock) knocked++;
+        const random = Math.random;
+        Math.random = () => { throw new Error('a knock drew from Math.random'); };
+        try {
+            for (const e of works.elements.filter(el => Roadworks.FALLS[el.kind] && !el.hidden)) {
+                const p = world(e, (e.box.x0 + e.box.x1) / 2, (e.box.z0 + e.box.z1) / 2);
+                const v = stub(p.x, e.y, p.z);
+                v.yawAngle = e.heading;
+                works.ride(v, 1 / 60);
+                if (!v.crashed) bad.push(`${e.kind} at s ${Math.round(e.s)} did not crash the bike`);
+                else if (v.crashCause !== `Hit the ${Roadworks.NAMES[e.kind]}`) bad.push(`${e.kind}: crash cause ${v.crashCause}`);
+                if (!e.knock) { bad.push(`${e.kind} at s ${Math.round(e.s)} was not knocked over`); continue; }
+                // It goes over along the bike's way, at least part way, and no further than flat
+                if (Math.abs(e.knock.heading - e.heading) > 1e-9) bad.push(`${e.kind}: tipped toward ${e.knock.heading}`);
+                if (!(e.knock.rest > 0.4 && e.knock.rest < Math.PI / 2)) bad.push(`${e.kind} at s ${Math.round(e.s)}: rests at ${e.knock.rest.toFixed(2)} rad`);
+                knocked++;
+            }
+        } finally {
+            Math.random = random;
+        }
+        // Heavy things that do not fall (the light, the plant and the stores) stand when hit
+        const heavy = works.elements.find(el => el.role === 'heavy' && !Roadworks.FALLS[el.kind] && !el.hidden);
+        const at = world(heavy, (heavy.box.x0 + heavy.box.x1) / 2, (heavy.box.z0 + heavy.box.z1) / 2);
+        const v = stub(at.x, heavy.y + 0.3, at.z);
+        works.ride(v, 1 / 60);
+        expect(v.crashed).toBe(true);
+        expect(heavy.knock).toBeFalsy();
+        if (bad.length) throw new Error(bad.slice(0, 20).join('\n'));
+        expect(knocked).toBeGreaterThan(50);
+        // A restart in place keeps them down for the rest of the ride; a new ride stands them again
+        works.rejoin();
+        // (each triangle falls with its boards: the same fall)
+        expect(works.elements.filter(e => e.knock && e.kind !== 'triangle').length).toBe(knocked);
+        works.reset();
+        expect(works.elements.every(e => !e.knock)).toBe(true);
+    });
+
+    test('a knocked marker falls in a fall as long as gravity takes, settles at its rest, and lies on the ground: not through the road or a wall', () => {
+        const bad = [];
+        const site = works.closed[0];
+        const at = env.route.sample(site.s0, {});
+        works.place(at.x, at.z);
+        const m = new THREE.Matrix4();
+        const kinds = new Set();
+        for (const e of site.elements.filter(el => Roadworks.FALLS[el.kind] && !el.hidden)) {
+            // (knocked toward the road's way, and an entry board on the open side out toward its verge too)
+            for (const turn of [0, Math.sign(e.lat) * Math.PI / 2]) {
+                works.reset();
+                const k = works.knock(e, { yawAngle: e.heading + turn });
+                let t = 0;
+                for (; t < 3 && k.t < k.fallS; t += 1 / 60) works.update(null, 1 / 60);
+                if (!(k.fallS > 0.25 && k.fallS < 1.2)) bad.push(`${e.kind}: falls in ${k.fallS.toFixed(2)} s`);
+                Roadworks.matrixOf(e, m);
+                // Every corner of its box, as drawn: over the drawn ground, and in no wall
+                for (const x of [e.box.x0, e.box.x1]) for (const y of [e.box.y1]) for (const z of [e.box.z0, e.box.z1]) {
+                    const p = new THREE.Vector3(x, y, z).applyMatrix4(m);
+                    const loc = env.ground.locate(p.x, p.z, { start: env.route.indexAt(e.s) - 4, end: env.route.indexAt(e.s) + 4 });
+                    const g = env.ground.drawnY(loc);
+                    if (Number.isFinite(g) && p.y < g - 0.06) bad.push(`${e.kind} at s ${Math.round(e.s)} turn ${turn.toFixed(2)}: a corner ${(g - p.y).toFixed(2)} m under the ground`);
+                    if (env.ground.zoneAt(loc, loc.width / 2).kind === 'wall') bad.push(`${e.kind} at s ${Math.round(e.s)} turn ${turn.toFixed(2)}: a corner in a wall`);
+                }
+                kinds.add(e.kind);
+            }
         }
         works.reset();
         if (bad.length) throw new Error(bad.slice(0, 20).join('\n'));
-        expect(knocked).toBeGreaterThan(100);
-        expect(works.elements.every(e => !e.knock)).toBe(true);
+        expect(kinds.has('beacon')).toBe(true);
+        expect([...kinds].some(k => k === 'gate' || k === 'gate1')).toBe(true);
+    });
+
+    test('a ghost rides through a site and knocks nothing: only the player\'s bike knocks a marker', () => {
+        const site = works.closed[0];
+        const beacon = site.elements.find(e => e.kind === 'beacon');
+        // A ghost is drawn from its trace and never in the traffic or the contact rules (js/world/ghost.js): the
+        // world's contact reads the player's Vehicle alone, and a scene's bike or the crew's knock nothing
+        expect(loadScript('world/ghost.js')).not.toMatch(/roadworks|roadSigns|worldCrash|\.ride\(|\.knock\(/);
+        const p = world(beacon, 0, 0);
+        for (const flag of [{ cine: { trips: 0 } }]) {
+            const v = Object.assign(stub(p.x, beacon.y, p.z), flag);
+            works.ride(v, 1 / 60);
+            expect(v.crashed).toBe(false);
+            expect(beacon.knock).toBeFalsy();
+        }
+        // The crew's bikes never call the contact (Vehicle.update: !options.crew), for the roadworks or the signs
+        expect(loadScript('vehicle.js').match(/environment\.(roadworks|roadSigns)\.ride\(this/g)).toHaveLength(2);
+        expect(loadScript('vehicle.js').match(/!this\.options\.crew\) this\.environment\.(roadworks|roadSigns)\.ride/g)).toHaveLength(2);
+        expect(site.elements.some(e => e.knock)).toBe(false);
+        works.reset();
     });
 
     const jump = async (kind, speed, tip = 0) => {
@@ -252,7 +327,7 @@ describe('the rider', () => {
                 const p = world(e, 0, a);
                 const at = env.route.project(p.x, p.z, { index: env.route.indexAt(Math.min(env.route.length, e.s + a)) }, {});
                 if (Math.abs(at.lateral) > at.width / 2 - 0.5) return false;
-                if (e.site.elements.some(o => o.role === 'heavy' && Roadworks.gap(o, p.x, p.z) < Roadworks.BIKE_R + 0.3)) return false;
+                if (e.site.elements.some(o => (o.role === 'heavy' || o.role === 'light') && !o.hidden && Roadworks.gap(o, p.x, p.z) < Roadworks.BIKE_R + 0.3)) return false;
             }
             return true;
         };
@@ -360,7 +435,7 @@ describe('the rider', () => {
 });
 
 describe('the verge pieces', () => {
-    test('no end gate or traffic light stands on a retaining wall\'s coping once the walls round it are known (Roadworks.vergeOut, fitVerge)', async () => {
+    test('no end gate or traffic light stands on a retaining wall\'s coping once the walls round it are known (Roadworks.vergeRoom, fitVerge)', async () => {
         const ground = env.ground, route = env.route;
         const bad = [];
         let walled = 0;
@@ -372,7 +447,7 @@ describe('the verge pieces', () => {
             await env.streamer.settle(p, mid);
             works.place(p.x, p.z);
             for (const e of site.elements) {
-                if (e.kind !== 'gate' && e.kind !== 'light') continue;
+                if ((e.kind !== 'gate' && e.kind !== 'gate1' && e.kind !== 'light') || e.hidden) continue;
                 const index = route.indexAt(e.s);
                 const loc = ground.locate(e.x, e.z, { start: index - 2, end: index + 2 });
                 const band = ground.wallBand(loc, loc.width / 2);

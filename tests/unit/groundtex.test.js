@@ -5,7 +5,7 @@
 //   - every layer tiles without a seam
 //   - the shader goes in at all three places and off it takes no branch of its own; the land detail's grain is held
 //     off while the texture set is drawn and comes back after
-import { describe, test, expect } from '@jest/globals';
+import { describe, test, expect, jest } from '@jest/globals';
 import { loadScript, realThree } from '../helpers/load-game.js';
 
 const three = realThree();
@@ -50,6 +50,57 @@ describe('the textures', () => {
 });
 
 describe('the shader and the switch', () => {
+    test.each([false, true])('the tile and horizon only use texture arrays with WebGL 2 (%s)', isWebGL2 => {
+        const { LandShade } = new Function('THREE', 'LandDetail', 'GroundTex', 'TownGround',
+            `${loadScript('world/landshade.js')}\nreturn { LandShade };`)(three, LandDetail, GroundTex, {
+            inject(shader) { shader.fragmentShader += ' /* town paving */'; }
+        });
+        for (const edge of [false, true]) {
+            const material = LandShade.patch(new three.MeshLambertMaterial({ vertexColors: true }), { detail: true, edge, curvature: !edge });
+            const shader = { ...three.ShaderLib.lambert, uniforms: {} };
+            material.onBeforeCompile(shader, { capabilities: { isWebGL2 } });
+            expect(shader.fragmentShader.includes('sampler2DArray')).toBe(isWebGL2);
+            expect(shader.fragmentShader.includes('town paving')).toBe(isWebGL2 && edge);
+            if (!isWebGL2 && edge) {
+                const supported = { ...three.ShaderLib.lambert, uniforms: {} };
+                material.onBeforeCompile(supported, { capabilities: { isWebGL2 }, extensions: { has: name => name === 'OES_standard_derivatives' } });
+                expect(supported.fragmentShader).toContain('town paving');
+                expect(supported.fragmentShader).not.toContain('sampler2DArray');
+            }
+            expect(shader.fragmentShader).toContain('tLandGrass');
+            expect(shader.fragmentShader).toContain('worldHaze');
+            if (!isWebGL2) expect(shader.vertexShader).not.toContain('transpose(');
+            expect(material.transparent).toBe(false);
+            expect(material.depthWrite).toBe(true);
+        }
+    });
+
+    test('a rejected terrain program retries once with the opaque base and no array samplers', () => {
+        const { LandShade } = new Function('THREE', 'LandDetail', 'GroundTex',
+            `${loadScript('world/landshade.js')}\nreturn { LandShade };`)(three, LandDetail, GroundTex);
+        const material = LandShade.patch(new three.MeshLambertMaterial({ vertexColors: true }), { detail: true });
+        const version = material.version;
+        const diagnostics = { runnable: true, programLog: 'Too many samplers' };
+        const renderer = { capabilities: { isWebGL2: true }, properties: { get: () => ({ currentProgram: { diagnostics } }) } };
+        material.onBeforeRender(renderer);
+        expect(material.version).toBe(version);
+        diagnostics.runnable = false;
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            material.onBeforeRender(renderer);
+            material.onBeforeRender(renderer);
+            expect(warn).toHaveBeenCalledTimes(1);
+        } finally {
+            warn.mockRestore();
+        }
+        expect(material.version).toBe(version + 1);
+        const shader = { ...three.ShaderLib.lambert, uniforms: {} };
+        material.onBeforeCompile(shader, renderer);
+        expect(shader.fragmentShader).not.toContain('sampler2DArray');
+        expect(shader.fragmentShader).toContain('landNoise');
+        expect(shader.fragmentShader).toContain('tLandGrass');
+    });
+
     test('it goes in at all three places, and off it takes no branch of its own', () => {
         const shader = { uniforms: {}, fragmentShader: '#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>\n' };
         GroundTex.inject(shader);

@@ -87,6 +87,7 @@ class WorldCableCars {
         this.parts = WorldCableCars.partsOf(model);
         this.uniforms = { tCablePath: { value: null }, uCableTime: { value: 0 }, uCablePx: { value: 800 }, uCableMinA: { value: WorldCableCars.MIN_ALPHA }, uDrop: { value: typeof LandShade !== 'undefined' ? LandShade.DROP_PER_M2 : 0 } };
         this.uniforms.tCablePath.value = this.pathTexture();
+        this.uniforms.uCableRows = { value: this.uniforms.tCablePath.value?.image.height || 1 };
         this.group = new THREE.Group();
         this.group.name = 'world-cablecars';
         this.meshMaterial = this.material(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), false);
@@ -270,13 +271,22 @@ class WorldCableCars {
         const f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
         return `
 uniform sampler2D tCablePath;
+uniform float uCableRows;
 uniform float uCableTime;
 uniform float uDrop;
 attribute vec4 aPath;
 attribute vec4 aMove;
 vec3 cableAt;
 float cableC = 1.0, cableS = 0.0;
-vec3 cableTexel(float i) { return texelFetch(tCablePath, ivec2(int(mod(i, ${f(WorldCableCars.PATH_W)})), int(floor(i / ${f(WorldCableCars.PATH_W)}))), 0).xyz; }
+vec3 cableTexel(float i) {
+    const float width = ${f(WorldCableCars.PATH_W)};
+    vec2 at = vec2(mod(i, width), floor(i / width));
+#if __VERSION__ >= 300
+    return texelFetch(tCablePath, ivec2(at), 0).xyz;
+#else
+    return texture2D(tCablePath, (at + 0.5) / vec2(width, uCableRows)).xyz;
+#endif
+}
 float cableTravel(float t, float a, float v, float ta, float T, float da, float L) {
     if (t < ta) return 0.5 * a * t * t;
     if (t < T - ta) return da + v * (t - ta);

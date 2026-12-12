@@ -58,20 +58,26 @@ const VEHICLE_KINDS = {
 };
 
 // A world ride's cars (Traffic.WORLD_CARS): `cars` on each stage at once, all coming toward the player (one before
-// 2026-12-02; tests/unit/world-traffic-volume.test.js measures the cars met per km and alive, and holds the double).
+// 2026-12-02, then ten times that, 20, 2026-12-04; tests/unit/world-traffic-volume.test.js measures the cars met per km
+// and alive, and holds the tenfold).
 // The cars start spread over the stage from `spreadFrom` of its length to its end. One that leaves the stage behind the
 // player comes back at the stage's far end as a new spawn (its next seed: a new kind and colour), once the player is
 // `clearM` or more from there, so no car comes into sight near the player. A car more than `drawM` from the player (in
 // a straight line) is not drawn: a few pixels at most, it cost the window's mesh cap a car's meshes (world-budget)
-const WORLD_CARS = { cars: 2, spreadFrom: 0.35, clearM: 400, drawM: 1200, seed: 0x7a11c };
+const WORLD_CARS = { cars: 20, spreadFrom: 0.35, clearM: 400, drawM: 1200, seed: 0x7a11c };
 // A wide kind has a bend's stretch from this far before it (Traffic.wideHolds); two stretches nearer than WIDE_JOIN_M
 // are one
 const WIDE_CLAIM_M = 40;
 const WIDE_JOIN_M = 20;
-// A kind that is not wide keeps its line at least this far out past the quarter line of the road (the middle of its own
-// half): in a tight hairpin the spline cuts inside the drawn lane by up to about 0.5 m, and
-// tests/unit/world-traffic.test.js holds every vehicle to 0.5 m inside the quarter line
-const OWN_HALF_M = 0.15;
+// A kind that is not wide keeps its line no more than this inside the quarter line of the road (the middle of its own
+// half, where the lane is: WorldRoute.laneFor): in a tight hairpin the spline cuts inside the drawn lane by up to about
+// 0.54 m, and tests/unit/world-traffic.test.js holds every vehicle to 0.6 m inside the quarter line. (It was 0.15 m
+// OUT past the quarter line while the lane was out at 0.42 of the width; with the lane on its centre that bound held
+// every kind but the hatchback 0.15 m toward the verge)
+const OWN_HALF_M = 0.55;
+// How far in from the road's edge a kind's box is kept (Traffic.kindLine): a coach's box stood 0.16 m over the drawn
+// carriageway at the Tremola's s 7 882 when kept exactly on the road's width
+const KIND_EDGE_M = 0.03;
 
 // A spawn's seed: the stage, the car's slot and its spawn count (FNV-1a over the three)
 function spawnSeed(stage, slot, spawn) {
@@ -98,7 +104,7 @@ const CONTACT = {
     // heading), along it when they met end to end (the player's speed over the rider's)
     hardMs: 4,
     bump: {
-        // The share of its speed the player keeps (a knocked cone keeps 0.9: Roadworks.KNOCK_KEEP)
+        // The share of its speed the player keeps
         keep: 0.94,
         // The roll the bump puts on the bike (rad, away from the rider) and the seconds over which it dies away
         wobble: 0.12, wobbleFadeS: 0.25,
@@ -1558,21 +1564,15 @@ class Traffic {
     static kindLine(route, kind, direction) {
         const spec = VEHICLE_KINDS[kind];
         if (!spec || !route || !route.points || !route.laneCurve || typeof WorldRoute === 'undefined') return null;
-        const inward = Math.max(0, spec.width / 2 - CONTACT.boxes.car.width / 2);
         if (kind === 'hatchback') return null;
         const cache = route.kindLines || (route.kindLines = new Map());
         const key = `${kind}|${direction}`;
         if (cache.has(key)) return cache.get(key);
         const pts = route.points, n = pts.length, side = Route.keepRight(direction);
-        // (in toward the road's middle from where the lane is: through a roadworks site that is the open lane, on the
-        // other half)
+        // (every kind starts on its lane's centre, where its box has room both sides; the bounds below keep it on the road.
+        // While the lane was out at 0.42 of the width a wider kind started in by the width it has over a car's)
         const line = new Float32Array(n);
-        const weight = route.laneWeight, target = route.laneTarget;
-        for (let i = 0; i < n; i++) {
-            const own = side * WorldRoute.laneFor(pts[i].width);
-            const at = weight && weight[i] > 0 ? own + (target[i] - own) * weight[i] : own;
-            line[i] = -Math.sign(at || side) * inward;
-        }
+        const weight = route.laneWeight;
         const zones = [];
         if (n > 2) {
             // (every kind but the hatchback keeps its box on the road so; only a wide one crosses the middle for it)
@@ -1584,12 +1584,13 @@ class Traffic {
                 const turn = pts[i1].heading - pts[i0].heading;
                 const run = pts[i1].s - pts[i0].s;
                 const k = run > 0 ? (turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI))) / run : 0;
-                const inner = h - w;
+                // (a little in from the edge: the drawn carriageway's edge is the road's width less what its ribbon's frame takes)
+                const inner = h - w - KIND_EDGE_M;
                 let outer = -inner;
                 radius[i] = Math.abs(k) > 1e-6 ? 1 / Math.abs(k) : Infinity;
                 if (radius[i] < Infinity) {
                     const R = radius[i] + h;
-                    outer = Math.max(outer, R > a ? radius[i] + w - Math.sqrt(R * R - a * a) : radius[i] + h);
+                    outer = Math.max(outer, (R > a ? radius[i] + w - Math.sqrt(R * R - a * a) : radius[i] + h) + KIND_EDGE_M);
                 }
                 // (the inside of a bend is +lateral where the heading grows: Route, "a heading that grows turns left")
                 if (k >= 0) { lo[i] = outer; hi[i] = inner; } else { lo[i] = -inner; hi[i] = -outer; }
@@ -1614,9 +1615,9 @@ class Traffic {
                     for (let j = i; j >= 0 && pts[i].s - pts[j].s <= a; j--) { low = Math.max(low, lo[j] + swing[j]); high = Math.min(high, hi[j] - swing[j]); }
                     for (let j = i + 1; j < n && pts[j].s - pts[i].s <= a; j++) { low = Math.max(low, lo[j] + swing[j]); high = Math.min(high, hi[j] - swing[j]); }
                     const own = lat(i) + line[i];
-                    // (a kind that is not wide keeps to its own half: OWN_HALF_M past its quarter line, before the
+                    // (a kind that is not wide keeps to its own half: no more than OWN_HALF_M inside its quarter line, before the
                     // edges where it cannot have both)
-                    const keep = pts[i].width / 4 + OWN_HALF_M;
+                    const keep = pts[i].width / 4 - OWN_HALF_M;
                     if (!spec.wide && side > 0) low = Math.max(low, keep);
                     if (!spec.wide && side < 0) high = Math.min(high, -keep);
                     const want = low <= high ? Math.max(low, Math.min(high, own)) : spec.wide ? (low + high) / 2 : side > 0 ? low : high;
@@ -1640,7 +1641,7 @@ class Traffic {
             }
             // (and the easing never takes a kind that is not wide past its own half's bound)
             for (let i = 0; !spec.wide && i < n; i++) {
-                const keep = pts[i].width / 4 + OWN_HALF_M, at = lat(i) + line[i];
+                const keep = pts[i].width / 4 - OWN_HALF_M, at = lat(i) + line[i];
                 if (side * at < keep && !(weight && weight[i] > 0)) line[i] += side * keep - at;
             }
             // The stretches where it is across the middle, in a bend

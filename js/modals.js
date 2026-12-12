@@ -5,7 +5,7 @@
 //
 // The rule it keeps: only the top dialog is interactive. Opening a dialog puts it on top in z-order and in input; the
 // one below is made inert (and hidden, unless it asks to stay in view) until the top one closes. Every key goes to
-// the top dialog alone: a button's `data-key` (comma-separated KeyboardEvent.code values) clicks it, Enter clicks the
+// the top dialog alone: a button's `data-key` (comma-separated KeyboardEvent.code values) clicks it, Enter or Space clicks the
 // focused button, Escape cancels, Tab stays inside, and no other listener of the page hears the key. Focus moves into
 // the dialog when it opens and goes back to where it was when it closes.
 const Modals = {
@@ -228,7 +228,7 @@ const Modals = {
         event.stopPropagation();
 
         const active = document.activeElement;
-        if ((event.code === 'Enter' || event.code === 'NumpadEnter') && active && active.tagName === 'BUTTON' && element.contains(active) && !active.disabled) {
+        if ((event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Space') && active && active.tagName === 'BUTTON' && element.contains(active) && !active.disabled) {
             event.preventDefault();
             if (!event.repeat) active.click();
             return;

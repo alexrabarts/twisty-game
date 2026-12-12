@@ -236,6 +236,76 @@ describe.each(stagesFor(ALL_STAGES))('the road signs of %s', (id) => {
     });
 });
 
+describe('a sign hit falls over and crashes the bike', () => {
+    let read;
+    beforeAll(async () => { read = await rideSigns('tremola'); }, 900000);
+
+    test('a bike at a sign\'s post crashes with the sign as its cause; the sign tips away from it onto the ground, is drawn alone, and stands again on a new ride', () => {
+        const { env } = read;
+        const signs = env.roadSigns;
+        const q = read.signs.find(o => !o.place.mount && RoadSigns.postsOf(o, o.place).length && o.kind !== 'giveway');
+        const post = RoadSigns.postsOf(q, q.place)[0];
+        signs.update({ x: q.place.x, z: q.place.z }, true);
+        expect(signs.drawn.some(d => d.q === q)).toBe(true);
+        const road = env.route.sample(q.place.s, {});
+        const bike = (cine = null) => ({ position: new THREE.Vector3(post.x, q.place.y + 0.5, post.z), yawAngle: road.heading, crashed: false, cine, worldCrash(cause) { this.crashed = true; this.crashCause = cause; } });
+        // A scene's bike knocks nothing
+        const scene = bike({ trips: 0 });
+        signs.ride(scene, 1 / 60);
+        expect(scene.crashed).toBe(false);
+        expect(q.knock).toBeFalsy();
+        // (determinism: the fall is the same whatever Math.random gives; three names the new mesh with it, which
+        // places nothing)
+        const random = Math.random;
+        const fallWith = (value) => {
+            Math.random = () => value;
+            try {
+                const w = bike();
+                signs.ride(w, 1 / 60);
+                return { crashed: w.crashed, knock: q.knock && { heading: q.knock.heading, rest: q.knock.rest, fallS: q.knock.fallS } };
+            } finally { Math.random = random; }
+        };
+        const first = fallWith(0.1);
+        signs.reset();
+        expect(fallWith(0.9)).toEqual(first);
+        signs.reset();
+        const v = bike();
+        signs.ride(v, 1 / 60);
+        expect(v.crashed).toBe(true);
+        expect(v.crashCause).toBe('Hit a road sign');
+        expect(q.knock).toBeTruthy();
+        expect(q.knock.heading).toBe(road.heading);
+        expect(q.knock.rest).toBeGreaterThan(0.4);
+        expect(q.knock.rest).toBeLessThan(Math.PI / 2);
+        // Out of the one mesh, into its own
+        expect(signs.mesh ? signs.mesh.userData.signs.length : 0).toBe(signs.drawn.filter(d => !d.q.knock).length);
+        const fallen = signs.fallen.get(q);
+        expect(fallen && fallen.parent).toBe(signs.group);
+        for (let i = 0; i < 120; i++) signs.ride(null, 1 / 60);
+        expect(q.knock.t).toBeGreaterThanOrEqual(q.knock.fallS);
+        // Lying on the drawn ground: no vertex under it by more than a few centimetres
+        fallen.updateMatrixWorld(true);
+        const pos = fallen.geometry.attributes.position, p = new THREE.Vector3();
+        let under = 0;
+        for (let i = 0; i < pos.count; i += 7) {
+            p.fromBufferAttribute(pos, i).applyMatrix4(fallen.matrix);
+            const loc = env.ground.locate(p.x, p.z, { start: env.route.indexAt(q.place.s) - 4, end: env.route.indexAt(q.place.s) + 4 });
+            const g = env.ground.drawnY(loc);
+            if (Number.isFinite(g)) under = Math.max(under, g - p.y);
+        }
+        expect(under).toBeLessThan(0.15);
+        // Down for the rest of the ride: a second pass does not crash on it
+        const again = bike();
+        signs.ride(again, 1 / 60);
+        expect(again.crashed).toBe(false);
+        // A new ride stands it again
+        signs.reset();
+        expect(q.knock).toBeFalsy();
+        expect(signs.fallen).toBeNull();
+        expect(signs.mesh.userData.signs).toContain(q.key);
+    });
+});
+
 describe('a stage ridden either way: the Gotthard leg and leg 2', () => {
     let up, down;
     beforeAll(async () => {

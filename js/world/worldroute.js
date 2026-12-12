@@ -22,6 +22,17 @@ class WorldRoute extends PolylineRoute {
     // The road a traffic car's body keeps clear of on its outer side, in metres
     static get LANE_EDGE_MARGIN_M() { return 0.2; }
 
+    // A bend draws traffic toward its inside, as a driver takes it (WorldRoute.laneBend): BEND_GAIN metres per unit of
+    // curvature (1/m), at most BEND_M, over the road's turn across BEND_ROWS rows either side. A hairpin takes none of
+    // it: from BEND_FADE_R_M of radius down to BEND_NONE_R_M it fades out, as the lane line's own smoothing already
+    // cuts a hairpin's corners (by up to about 0.5 m). The body never comes nearer the centre line than BEND_CENTRE_M
+    static get BEND_GAIN() { return 12; }
+    static get BEND_M() { return 0.3; }
+    static get BEND_ROWS() { return 2; }
+    static get BEND_FADE_R_M() { return 30; }
+    static get BEND_NONE_R_M() { return 15; }
+    static get BEND_CENTRE_M() { return 0.3; }
+
     // Flag bits of a sample (tools/world/profile.mjs FLAG)
     static get FLAG() { return { tunnel: 1, bridge: 2, gallery: 4, cobbles: 8 }; }
 
@@ -353,17 +364,19 @@ class WorldRoute extends PolylineRoute {
         return out;
     }
 
-    // Traffic keeps to the outer part of each half of the road. The rider's line wanders by up to about 2 m round a
-    // hairpin, and a car is hit within 2.2 m, so a lane in the middle of the half (2.5 m on a 10 m road) was hit on a
-    // bend. The lane goes out to 0.42 of the width, but never so far that the car's body comes within
-    // LANE_EDGE_MARGIN_M of the road's edge: on a 10 m road that is 3.99 m off the centre, and every road narrower
-    // than about 12.6 m is held by the edge rather than by the 0.42.
+    // Traffic drives the centre of its own lane: half of its half of the road, a quarter of the width off the centre
+    // line, as a car does on a road with one lane each way (the ride's roads all are). Only where that lane is too
+    // narrow for the car is the car brought in, so its body keeps LANE_EDGE_MARGIN_M inside the road's edge (a road under
+    // about 4 m). The lane was once out at 0.42 of the width, to keep clear of the rider's wandering line when a car was
+    // hit within a 2.2 m ball: since contact is the vehicles' own boxes (Traffic.overlap) that only put every car with
+    // its wheels by the verge, 1.5 m off its lane's centre on a 10 m road (the owner's report, 2026-12-02, and
+    // tests/unit/world-lane-position.test.js).
     laneOffset(s) {
         return WorldRoute.laneFor(this.sample(s, this.ruleScratch).width);
     }
 
     static laneFor(width) {
-        return Math.max(0, Math.min(width * 0.42, width / 2 - Route.CAR_HALF_WIDTH - WorldRoute.LANE_EDGE_MARGIN_M));
+        return Math.max(0, Math.min(width / 4, width / 2 - Route.CAR_HALF_WIDTH - WorldRoute.LANE_EDGE_MARGIN_M));
     }
 
     // The lane line a traffic vehicle drives, at u (a sample index and the fraction to the next: traffic's
@@ -396,7 +409,10 @@ class WorldRoute extends PolylineRoute {
             const row = Math.max(0, Math.min(last, i - 1 + k));
             const p = pts[row];
             const cx = Math.cos(p.heading), cz = -Math.sin(p.heading);
-            let l = side * WorldRoute.laneFor(p.width);
+            const own = WorldRoute.laneFor(p.width);
+            // (toward the bend's inside, kept off the centre line and inside the lane's own room to the edge)
+            const most = Math.max(own, p.width / 2 - Route.CAR_HALF_WIDTH - WorldRoute.LANE_EDGE_MARGIN_M);
+            let l = side * Math.max(Math.min(own, Route.CAR_HALF_WIDTH + WorldRoute.BEND_CENTRE_M), Math.min(most, own + side * this.laneBend(row)));
             if (weight && weight[row] > 0) l += (target[row] - l) * weight[row];
             const qx = p.x + l * cx, qz = p.z + l * cz;
             x += w[k] * qx; z += w[k] * qz;
@@ -418,6 +434,28 @@ class WorldRoute extends PolylineRoute {
         out.metres = run;
         out.lateral = lane + extra;
         return out;
+    }
+
+    // The metres a row's lane moves toward +lateral for its bend (positive where the road turns toward +lateral, whose
+    // inside is there for either direction), built once for the whole ride
+    laneBend(row) {
+        if (!this.bendTable) {
+            const pts = this.points, last = pts.length - 1, out = new Float32Array(pts.length);
+            const fadeK = 1 / WorldRoute.BEND_FADE_R_M, noneK = 1 / WorldRoute.BEND_NONE_R_M;
+            for (let r = 0; r <= last; r++) {
+                const a = Math.max(0, r - WorldRoute.BEND_ROWS), b = Math.min(last, r + WorldRoute.BEND_ROWS);
+                const run = this.sArray[b] - this.sArray[a];
+                if (!(run > 0)) continue;
+                let turn = pts[b].heading - pts[a].heading;
+                while (turn > Math.PI) turn -= 2 * Math.PI;
+                while (turn < -Math.PI) turn += 2 * Math.PI;
+                const k = Math.abs(turn / run);
+                const fade = Math.max(0, Math.min(1, (noneK - k) / (noneK - fadeK)));
+                out[r] = Math.sign(turn) * Math.min(WorldRoute.BEND_M, k * WorldRoute.BEND_GAIN) * fade;
+            }
+            this.bendTable = out;
+        }
+        return this.bendTable[row] || 0;
     }
 
     // The two lanes traffic uses while roadworks take the rest of the road: where each stays, as an offset from the centre

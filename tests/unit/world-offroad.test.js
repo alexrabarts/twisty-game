@@ -54,8 +54,13 @@ function judge(rides) {
         const crashedBy = s => r.end !== 'ride' && r.endS !== null && r.endS <= s;
         if (place.kind === 'grass' && speed >= 20 && !crashedBy(2) && !(r.at2 !== null && r.at2 <= speed / 2)) bad.push(`at least half the speed gone in 2 s: ${line}`);
         // (the cut rule no longer judges a bike on the land, so a ride it used to end there may go on: then the bike
-        // must be at a standstill, which is as far from 30 m/s as a crash is)
-        if (speed === 30 && !crashedBy(3) && !(r.at5 !== null && r.at5 <= 1)) bad.push(`30 m/s held off the road ends within 3 s, or the bike has stopped in 5 s: ${line}`);
+        // must be at a standstill, which is as far from 30 m/s as a crash is. Or, since the bike leaves the ground
+        // where the land falls away from the road's edge (Vehicle.worldContact, 2026-12-02), down to the land's own
+        // pace: a short flight off the edge stops the too-fast clock, and the grass then takes three quarters of
+        // the speed in 2 s and holds the bike at the pace a road bike keeps there at full throttle, under 5 m/s, as
+        // the slower exits of the same place end)
+        const crawled = r.at2 !== null && r.at2 <= speed / 4 && r.at5 !== null && r.at5 <= 5;
+        if (speed === 30 && !crashedBy(3) && !(r.at5 !== null && r.at5 <= 1) && !crawled) bad.push(`30 m/s held off the road ends within 3 s, or the bike has stopped or crawls in 5 s: ${line}`);
         if (r.at5 !== null && r.at5 > 10) bad.push(`at most 10 m/s 5 s off the road: ${line}`);
         // Up a hillside the bike may stall before the steepest of it: stopped there, it goes nowhere either
         if (place.kind === 'steep' && !crashedBy(5) && !(r.at5 !== null && r.at5 <= 1)) bad.push(`a steep hillside crashes or stalls the bike within 5 s: ${line}`);
@@ -167,8 +172,10 @@ describe('the Tremola slice off the road', () => {
         if (blind.length) throw new Error(`${blind.length} crashes into a parapet with nothing drawn there:\n${blind.map(x => `${x.line} at ${JSON.stringify(x.r.hit)}`).join('\n')}`);
         // The rule is not idle: with the pace the bike now has, lines reach the road ahead and are cuts. 76 were
         // before the parapets ran to their walls' ends (2026-11); the 61 lost each crash into a parapet drawn there
-        // (a wall's low stretch or its face past its end, where no parapet had stood), 15 remain
-        expect(ended('cut').length).toBeGreaterThanOrEqual(15);
+        // (a wall's low stretch or its face past its end, where no parapet had stood), 15 remained. Since the bike
+        // leaves the ground where the land falls away (Vehicle.worldContact, 2026-12-02), a line down the bank between
+        // a hairpin's legs is a jump: 5 of those 15 now crash on the landing (rear wheel first, or too hard), 10 remain
+        expect(ended('cut').length).toBeGreaterThanOrEqual(10);
         // And the hairpins are still ridden: a line that keeps to the road and its verge is counted
         expect(counted.length).toBeGreaterThan(60);
     }, 3600000);

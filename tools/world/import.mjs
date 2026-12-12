@@ -323,7 +323,9 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
   let missing = 0;
   for (const [tx, tz] of tileList) { const t = bencher.tile(tx, tz); missing += t.missing; tiles.set(`${tx},${tz}`, t); }
 
-  // Each checkpoint's roadworks, as far as the game may build them: the found places keep clear of them
+  // Each checkpoint's roadworks, as far as the game may build them: the found places keep clear of them. (About half the
+  // checkpoints carry works in a ride, Roadworks.worksStations by the leg's own first checkpoint, and a leg's checkpoints
+  // are not the stage's: so the places keep clear of every one that could)
   const junctionS = junctions.flatMap(j => j.passes.map(p => p.sIn));
   const works = stations.filter(st => st.kind === 'gate').map(st => ({ s0: st.s, s1: st.s + siteReach(samples, st.s, junctionS) }));
   const found = foundPlaces(samples, tiles, mouths, edges, [...mapped, ...hand], works);

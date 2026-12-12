@@ -8,6 +8,21 @@ if (typeof THREE !== 'undefined' && THREE.ColorManagement) {
     THREE.ColorManagement.enabled = true;
 }
 
+// Three r150 includes its bicubic filter in every shader, even the ones which never call it.
+// WebGL 1 rejects the whole program on textureSize and textureLod before it can draw a single pixel.
+if (typeof THREE !== 'undefined' && THREE.REVISION === '150' && THREE.ShaderChunk) {
+    const common = THREE.ShaderChunk.common;
+    const start = common.indexOf('vec4 bicubic(');
+    // Road and building shaders can let WebGL 1 choose a mip level from the UVs.
+    if (start >= 0) THREE.ShaderChunk.common = `${common.slice(0, start)}
+#if __VERSION__ >= 300
+${common.slice(start)}
+#else
+#define textureGrad(t, uv, gx, gy) texture2D(t, uv)
+#endif
+`;
+}
+
 // Sky look per time of day. The horizon colour is not listed here: it always
 // follows scene.fog.color so distant geometry dissolves into the sky.
 const SKY_PRESETS = {

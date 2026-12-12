@@ -253,11 +253,21 @@ class StructureShade {
     static looksGLSL() {
         const looks = Object.values(StructureStyles.LOOKS);
         const f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
-        const n = looks.length;
+        // WebGL 1 has no array constructors and may require constant indices.
+        const lookup = (type, name, values) => `
+#if __VERSION__ >= 300
+const ${type} ${name}[${looks.length}] = ${type}[${looks.length}](${values.join(', ')});
+${type} ${name}At(int i) { return ${name}[i]; }
+#else
+${type} ${name}At(int i) {
+    ${values.slice(0, -1).map((v, i) => `if (i == ${i}) return ${v};`).join('\n    ')}
+    return ${values[values.length - 1]};
+}
+#endif`;
         return `
-const int STRUCT_LOOKS = ${n};
-const vec4 STRUCT_LOOK[${n}] = vec4[${n}](${looks.map(l => `vec4(${f(l.face)}, ${f(l.age)}, ${f(l.beamM)}, 0.0)`).join(', ')});
-const vec3 STRUCT_TONE[${n}] = vec3[${n}](${looks.map(l => `vec3(${l.tone.map(f).join(', ')})`).join(', ')});`;
+const int STRUCT_LOOKS = ${looks.length};
+${lookup('vec4', 'structLook', looks.map(l => `vec4(${f(l.face)}, ${f(l.age)}, ${f(l.beamM)}, 0.0)`))}
+${lookup('vec3', 'structTone', looks.map(l => `vec3(${l.tone.map(f).join(', ')})`))}`;
     }
 
     static get GLSL() {
@@ -347,7 +357,7 @@ float structRelief(float face, float kind, bool level, vec2 p) {
     float sKind = mod(sMark, 16.0);
     int sLook = int(clamp(floor(sMark / 16.0), 0.0, float(STRUCT_LOOKS - 1)));
     float sLocal = vStructMark.y;
-    vec4 look = STRUCT_LOOK[sLook];
+    vec4 look = structLookAt(sLook);
     float face = sKind == ${f(K.plain)} ? 0.0 : look.x, age = sKind == ${f(K.plain)} ? 0.6 : look.y;
     vec3 sN = normalize(vStructN);
     vec3 P = vLandPos;
@@ -358,7 +368,7 @@ float structRelief(float face, float kind, bool level, vec2 p) {
     vec2 tw = normalize(vec2(-sN.z, sN.x) + vec2(1e-4, 0.0));
     float u = dot(P.xz, tw);
     vec2 p = (down || up) ? P.xz : vec2(u, P.y);
-    vec3 c = STRUCT_TONE[sLook];
+    vec3 c = structToneAt(sLook);
     if (sKind == ${f(K.bearing)}) {
         // A bearing: a steel plate over a laminated pad, dark
         c *= mix(vec3(0.42), vec3(0.62, 0.6, 0.58), step(0.5, fract(sLocal / 0.05))) * (0.9 + 0.2 * landNoise(p * 5.0));
@@ -499,7 +509,7 @@ float structRelief(float face, float kind, bool level, vec2 p) {
         float sMark = floor(vStructMark.x + 0.5);
         float sKind = mod(sMark, 16.0);
         int sLook = int(clamp(floor(sMark / 16.0), 0.0, float(STRUCT_LOOKS - 1)));
-        float face = sKind == 0.0 ? 0.0 : STRUCT_LOOK[sLook].x;
+        float face = sKind == 0.0 ? 0.0 : structLookAt(sLook).x;
         vec3 nW = normalize(vStructN);
         bool level = abs(nW.y) > 0.55;
         vec3 along = level ? vec3(1.0, 0.0, 0.0) : normalize(vec3(-nW.z, 0.0, nW.x) + vec3(1e-4, 0.0, 0.0));
@@ -521,6 +531,7 @@ float structRelief(float face, float kind, bool level, vec2 p) {
         if (StructureShade.shared) return StructureShade.shared;
         const material = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { floor: 3 });
         material.name = 'world-structure';
+        material.extensions = { derivatives: true };
         const land = material.onBeforeCompile;
         material.onBeforeCompile = (shader, renderer) => {
             land(shader, renderer);

@@ -38,9 +38,13 @@ class WorldEnvironment {
     // A side road inside the ride's band: how far under the ride surface it is held, how far past the road edge
     // (the ride ribbon's kerb) that reaches, and the height apart beyond which it is a road over or under the ride.
     // Held 1 cm under, the two ribbons lay in one plane for the depth test and flickered at a junction's mouth; 3 cm is
-    // clear of that, and the deepest of the four depths two side roads of one junction take (sideHold: 3 to 9 cm)
+    // clear of that, and the deepest of the four depths two side roads of one junction take (sideHold: 3 to 10.5 cm)
     // is still over the land's SINK_M
     static get SIDE_UNDER_M() { return 0.03; }
+    // (one depth from the next: 21 mm left two ribbons on a cross-fall within 2 cm of one plane; sideDepth)
+    static get SIDE_DEPTH_STEP_M() { return 0.025; }
+    // (two side roads whose ends lie this near each other may both be held under the ride: sideDepth)
+    static get SIDE_DEPTH_NEAR_M() { return 12; }
     static get SIDE_KERB_M() { return 0.5; }
     static get SIDE_PASS_M() { return 2; }
     // Where a side road leaves the ride's band it stands at the height of the ride's edge beside it (read within
@@ -2924,10 +2928,10 @@ class WorldEnvironment {
     // row where the road leaves it, stands SIDE_UNDER_M under the ride's surface at its own place (the ride falls along
     // its length, so across an oblique side road its edge is not level: a row held level across met it at one point)
     // Only the rows holdSide held (`held`) reach into the band, so the rest are not looked at.
-    // Two side roads of one junction both lie in the band: each takes its own depth under the ride (`edge`, its
-    // id: one of four depths 21 mm apart), or the two ribbons lay in one plane and flickered
-    sideHold(edge = 0) {
-        const under = WorldEnvironment.SIDE_UNDER_M + ((((edge % 6) + 6) % 6) % 4) * 0.021;
+    // Two side roads of one junction both lie in the band: each takes its own depth under the ride (sideDepth: one of
+    // four depths SIDE_DEPTH_STEP_M apart), or the two ribbons lay in one plane and flickered
+    sideHold(edge = null) {
+        const under = WorldEnvironment.SIDE_UNDER_M + (edge === null ? 0 : this.sideDepth(edge)) * WorldEnvironment.SIDE_DEPTH_STEP_M;
         return (x, y, z, row) => {
             // (a row held to a side road with the right of way at a node, sideNodeHold: each point on that road's
             // surface where it lies in its carriageway. A row is level across, and one that crosses a road on its grade
@@ -2937,15 +2941,64 @@ class WorldEnvironment {
                 const on = this.sideNodeSurface(edge, row.onNode, x, z);
                 return on === null ? y : on + (y - row.y) - WorldEnvironment.SIDE_NODE_UNDER_M;
             }
+            // (the depth only under the ride's carriageway, where its ribbon covers the side roads: at the ride's edge
+            // and past it every side road meets the ride's surface SIDE_UNDER_M under it, whatever its depth. Held its
+            // depth under there too, the land, the ride's edge and the other road's ribbon at a mouth stood within
+            // 2 cm of world-meets' limits one way or the other by the depth a side road drew, gadmen-innertkirchen j91
+            // and j58, goeschenen-susten j85)
             const on = this.rideSurfaceAt(x, z, y), low = on === null ? this.rideBesideAt(x, z, y) : on;
             if (low === null) return y;
+            const below = on === null ? WorldEnvironment.SIDE_UNDER_M : under;
             // (and, off the ride's own surface, never into a dam's top, as holdSideSteps: half the crest's sink over
             // it at least. On the ride's surface it stays under the ride: world-meets `overlaps`)
             // (nor within CREST_CARRY_M of the ride's verge, where the physics reads the ride's edge: world-ground-drawn)
             const clear = on === null && this.dams && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => this.damRoadAt(x + dx * WorldEnvironment.CREST_CARRY_M, z + dz * WorldEnvironment.CREST_CARRY_M, 'ride') === null);
             const top = clear ? this.dams.heightAt(x, z) : null;
-            return top === null ? low - under : Math.max(low - under, top + WorldDams.ROAD_SINK_M / 2);
+            return top === null ? low - below : Math.max(low - below, top + WorldDams.ROAD_SINK_M / 2);
         };
+    }
+
+    // The depth (0 to 3) a side road takes under the ride where it is held (sideHold): each side road takes a depth
+    // that none of the side roads with an end within SIDE_DEPTH_NEAR_M of one of its own has taken (a junction's other
+    // side roads, the next piece of its own road, a junction a few metres along the ride), given in the order of the
+    // edges. It was the edge's id modulo 6, then 4: a re-import that dropped four dead-end bridges
+    // renumbered the edges, and the Tremola's two side roads at Airolo's first junction took one depth and lay in one
+    // plane under the ride
+    sideDepth(edgeId) {
+        if (!this.sideDepths) {
+            const depths = this.sideDepths = new Map(), graph = this.graph, nodes = graph && graph.nodes;
+            if (!nodes || !nodes.x) return ((edgeId % 4) + 4) % 4;
+            const near = WorldEnvironment.SIDE_DEPTH_NEAR_M, hash = new Map();
+            const cell = (x, z) => `${Math.floor(x / near)},${Math.floor(z / near)}`;
+            const sides = graph.edges.filter(e => !e.onRide);
+            for (const e of sides) for (const n of [e.a, e.b]) {
+                const key = cell(nodes.x[n], nodes.z[n]);
+                (hash.get(key) || hash.set(key, []).get(key)).push([nodes.x[n], nodes.z[n], e.id]);
+            }
+            for (const e of sides) {
+                const taken = [];
+                const seen = new Set();
+                for (const n of [e.a, e.b]) {
+                    const x = nodes.x[n], z = nodes.z[n], cx = Math.floor(x / near), cz = Math.floor(z / near);
+                    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+                        for (const [ox, oz, id] of hash.get(`${i},${j}`) || []) {
+                            if (id === e.id || seen.has(id) || !depths.has(id) || Math.hypot(ox - x, oz - z) > near) continue;
+                            seen.add(id);
+                            taken.push(depths.get(id));
+                        }
+                    }
+                }
+                // (the depth no neighbour has taken, else the one fewest have, the second first: a road alone at its
+                // junction is held 5.5 cm under, and a neighbour one depth over or under it. Held 3 cm under, a side road
+                // that climbs out of the ride stood 0.2 m over the ground the physics reads beside it, susten-gadmen
+                // s 28 423; held deeper, its ribbon stood more than 0.15 m from the ride's, world-meets `overlaps`)
+                const order = [1, 0, 2, 3], uses = order.map(d => taken.filter(t => t === d).length);
+                const best = order[uses.indexOf(Math.min(...uses))];
+                depths.set(e.id, best);
+            }
+        }
+        const depth = this.sideDepths.get(edgeId);
+        return depth === undefined ? ((edgeId % 4) + 4) % 4 : depth;
     }
 
     // Whether a paved or road surface is drawn at (x, z) over or within `tolM` under `y`: a road's ribbon, a
