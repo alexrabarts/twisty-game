@@ -70,8 +70,10 @@ const Quality = {
     //          windows running: one level up. Up is slow and down is quick: a dropped frame costs more than a
     //          sharper one gains
     //   grace  nothing is read for changeGraceMs after a level changes (a new level compiles and settles), nor for
-    //          spikeGraceMs after a frame over spikeMs or a hold (Game.adaptResolution holds it after a tile build
-    //          longer than buildMs, a pause or a ride's start), so one hitch never counts as a slow window
+    //          spikeGraceMs after a frame over pauseMs or a hold (a pause or a ride's start). A frame over spikeMs, or
+    //          one that built more than buildMs of the world, stays in its window: the median shrugs off the odd one,
+    //          so a phone that stalls often still steps down. A frame that built is left out of the median, and a
+    //          window that held either never counts toward a step up
     //   retry  a level that fails within retryMs of a step up to it is blocked from the next step up for blockMs,
     //          twice as long at each failure up to blockMaxMs: a level that is just too slow is never tried in a loop
     RULES: {
@@ -84,6 +86,7 @@ const Quality = {
         upWindows: 8,
         changeGraceMs: 3000,
         spikeMs: 100,
+        pauseMs: 1000,
         spikeGraceMs: 2000,
         buildMs: 6,
         retryMs: 10000,
@@ -236,28 +239,39 @@ class QualityLadder {
     }
 
     // One frame: `frameMs` since the last frame, `workMs` its CPU work (null when not known), at `now`. Returns
-    // 'down' or 'up' when the level changed, else null
-    sample(frameMs, workMs, now) {
+    // 'down' or 'up' when the level changed, else null. `buildMs` is the time the frame spent building the world
+    sample(frameMs, workMs, now, buildMs = 0) {
         const r = this.rules;
         if (!(frameMs > 0)) return null;
-        if (frameMs > r.spikeMs) {
+        if (frameMs > r.pauseMs) {
             this.hold(now, r.spikeGraceMs);
             return null;
         }
         if (this.fixed !== null || now < this.graceUntil) return null;
         const w = this.window;
         if (w.start === null) w.start = now;
-        w.frames.push(frameMs);
-        if (Number.isFinite(workMs)) w.work.push(workMs);
+        const built = buildMs > r.buildMs;
+        if (built || frameMs > r.spikeMs) w.odd = true;
+        if (!built) {
+            w.frames.push(frameMs);
+            if (Number.isFinite(workMs)) w.work.push(workMs);
+        }
         if (now - w.start < r.windowMs) return null;
+        if (!w.frames.length) {
+            this.clearWindow(now);
+            return null;
+        }
         const median = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
         const frame = median(w.frames);
         const work = w.work.length ? median(w.work) : null;
+        const odd = w.odd;
         this.clearWindow(now);
         if (frame > r.downMs) {
             this.over++;
             this.good = 0;
             if (this.over >= r.downWindows && this.auto > 0) return this.step(-1, now);
+        } else if (odd) {
+            // A window with a hitch or a build says little about the steady frame: it neither counts up nor resets
         } else if (frame <= r.budgetMs * r.upSlack && (work === null || work <= r.budgetMs * r.upWorkShare)) {
             this.good++;
             this.over = 0;
