@@ -695,19 +695,21 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 if (typeof LandDetail !== 'undefined') shader.uniforms.uLandDetail = { get value() { return LandDetail.on ? 1 : 0; } };
                 return;
             }
-            // The array samplers must compile even with their control turned off.
-            const arrays = renderer?.capabilities?.isWebGL2 !== false;
+            // Off switches only skip the texture reads. A phone would still compile the entire hex tiler,
+            // triplanar rock and parallax loop and bind both texture arrays even on its lowest setting.
+            const webgl2 = renderer?.capabilities?.isWebGL2 !== false;
+            const arrays = webgl2 && !LandShade.compact;
             // The near ground of the ground texture effect (js/world/groundtex.js), read only while it is on
             if (detail && arrays && typeof GroundTex !== 'undefined' && !GroundTex.bare) GroundTex.inject(shader);
             // The near ground of the ground cover prototype (js/world/groundcover.js), read only while it is on
             if (detail && typeof GroundCover !== 'undefined' && !GroundCover.bare) GroundCover.inject(shader);
             // The towns' paving (js/world/townground.js), over every other colour of the land
             // (the near tiles only: the far land lies past the mask round the bike)
-            if (detail && edge && typeof TownGround !== 'undefined' && (arrays || renderer.extensions?.has('OES_standard_derivatives'))) TownGround.inject(shader);
+            if (detail && edge && typeof TownGround !== 'undefined' && (webgl2 || renderer.extensions?.has('OES_standard_derivatives'))) TownGround.inject(shader);
         };
         const key = `land-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 1 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && edge && typeof TownGround !== 'undefined' ? '-town' : ''}`;
         // Read at each compile: GroundTex.bare and GroundCover.bare leave each out (a probe's check that off is the old land)
-        material.customProgramCacheKey = () => `${key}${detail && typeof GroundTex !== 'undefined' && !GroundTex.bare ? '-ground' : ''}${detail && typeof GroundCover !== 'undefined' && !GroundCover.bare ? '-cover' : ''}`;
+        material.customProgramCacheKey = () => `${key}${detail && !LandShade.compact && typeof GroundTex !== 'undefined' && !GroundTex.bare ? '-ground' : ''}${detail && typeof GroundCover !== 'undefined' && !GroundCover.bare ? '-cover' : ''}`;
         material.needsUpdate = true;
         return material;
     }

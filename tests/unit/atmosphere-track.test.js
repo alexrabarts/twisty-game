@@ -313,6 +313,19 @@ describe('WeatherSystem mix', () => {
     });
 });
 
+describe('the world scene depth', () => {
+    test.each([false, true])('keeps 24 bits with atmosphere support set to %s', atmosphereSupported => {
+        const rig = Object.assign(Object.create(Graphics.prototype), { atmosphereSupported });
+        rig.setupPost();
+        const target = rig.sceneTarget;
+        expect(target.depthBuffer).toBe(true);
+        // With no texture, Three r150 uses 16 bits unless the packed depth and stencil format is requested.
+        if (atmosphereSupported) expect(target.depthTexture.type).toBe(THREE.UnsignedIntType);
+        else expect(target.stencilBuffer).toBe(true);
+        expect(rig.bloomTargets.every(t => !t.depthBuffer && !t.stencilBuffer)).toBe(true);
+    });
+});
+
 describe('Graphics sky and rebake', () => {
     const rig = () => {
         const colour = () => ({ value: new THREE.Color() });

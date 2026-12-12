@@ -32,7 +32,9 @@ for (const api of ['webgl', 'webgl2']) {
         for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 255) holes++;
         const p = renderer.properties.get(material).currentProgram;
         const d = p && p.diagnostics;
-        results.push({ api, name, holes, total: size * size, error: gl.getError(),
+        const touch = typeof game !== 'undefined' && game.quality?.device?.touch;
+        const arrays = touch && p && gl.getUniformLocation(p.program, 'tGroundAlbedo') !== null;
+        results.push({ api, name, holes, arrays, total: size * size, error: gl.getError(),
             vertex: d && d.vertexShader.log.slice(0, 240), fragment: d && d.fragmentShader.log.slice(0, 240) });
     }
     // A solid hill is of little use if its road or bridges fail on the same context.
@@ -48,7 +50,7 @@ for (const api of ['webgl', 'webgl2']) {
     renderer.dispose();
     renderer.forceContextLoss();
 }
-if (!results.some(r => r.total) || results.some(r => r.holes || r.error || r.failed?.length)) {
+if (!results.some(r => r.total) || results.some(r => r.holes || r.arrays || r.error || r.failed?.length)) {
     throw new Error(`Terrain or ride shader failure: ${JSON.stringify(results)}`);
 }
 return { results };
