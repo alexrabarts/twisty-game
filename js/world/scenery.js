@@ -1842,7 +1842,10 @@ void main() {`)
         const round = ring > 0 ? this.seat(rect.x, rect.z, rect.heading, rect.along + 2 * ring, rect.across + 2 * ring) : land;
         if (!round) return null;
         const floor = Math.max(land.high, round.high) - Scenery.FLOOR_SINK_M;
-        return { floor, rect, bottom: land.low - Scenery.FOOTING_UNDER_M, top: floor + Scenery.FOOTING_OVER_M, land };
+        // A cut between wall samples can show up on the staggered ring. Use both surveys for the base too,
+        // without counting the slope outside the walls against the building's height limit.
+        const bottom = Math.min(land.low, round.low) - Scenery.FOOTING_UNDER_M;
+        return { floor, rect, bottom, top: floor + Scenery.FOOTING_OVER_M, land };
     }
 
     // The doors of a house's cellar storey (Scenery.doorOf). An Alpine house on a slope shows a storey of stone on its

@@ -2370,3 +2370,36 @@ Four fresh art directors scored outline/light/colour/materials/near/far. In each
 - 5,934 m, 40 cm. 66/54/51/44/38/44, 73/57/56/46/42/36, 63/44/46/39/32/30, 69/50/53/42/34/34.
 
 At 960 × 540 the two heights had identical calls and triangles per frozen frame including passes (545 and 833,709, then 770 and 723,419). `model-stats` clipped/crushed/flat pale shares stayed at 0.0004/0.0004/0.1943 and 0.0035/0.0006/0.2655. Luminance and saturation moved by at most 0.0001. The 1440 × 900 repeated 70 cm control draws took 18.1 and 17.9 ms with 18.5 ms at 40 cm. The corresponding phone times were 5.8, 5.5 and 5.8 ms. Awaiting the owner's choice.
+
+### Footings over cuts in the land
+
+`jest tests/unit/house-footing.test.js --runInBand` failed 3/156 with `andermatt-goeschenen: 1 houses floats (the table holds 0; it may only shrink, so bring it down to what is left)` and two further failures, the same on three clean repeats. One inn on two Susten legs stood 0.53 m over the cut at 5,243 m and a Haslital hay shed 0.17 m above the ground at 26,291 m.
+
+The 4 m readings in 046efd74 missed low points between samples. Since ce744455 the staggered outer survey already took part in finding the top but its lows were discarded. The inn's inner and outer lows were 1,137.51 and 1,136.42 m against 1,136.68 m under the wall. The shed's were 1,412.46 and 1,412.14 m against 1,412.00 m. Use the lower reading for the stone base only. The synthetic bank failed first. No extra sampling, change to eligibility or table entry. `world-meshes` passed 71/71, `house-doors` 16/16, `house-footing` 156/156 and `world-footing` 7/7.
+
+### Camper at the 80 m switch
+
+On `alex/sweep-20261212-camper`. The camper introduced in 7888cd71 lost its body shading on the distant mesh named far. The extra kit argument in c68ed349 also broke the Blender build with `TypeError: CamperKit.occlude_car() takes 4 positional arguments but 5 were given`. Forward the argument, shade the joined shell, keep the roof glass, dark grille, rear plate, lamp and two ladder rails. Blender 5.3. No close model change.
+
+The clean `far-match` failure repeated three times. The mean brightness step of 35.1% and worst of 59.5% became −1.2% and 11.7% against the 5% and 15% limits. Outline intersection over union was 0.960 minimum and 0.975 mean. The 8,962 triangle near model stays at 230,076 bytes. The far model moves from 1,202 to 1,250 triangles, 40,524 to 41,848 bytes and stays at 14 calls with no textures. No coplanar faces reported. `carmodels`, `far-match` and `model-coplanar` passed 150/150 on this branch. Nine frozen draws, median desktop 9.7 → 9.8 ms, small 7.7 → 7.6, phone 7.5 → 7.5. The unchanged close mesh took 10 → 10.4, 8.1 → 8.1 and 8 → 8.2 respectively. No speed claim.
+
+First round on the old model, outline/light/colour/materials/near/far. Rear 91/69/82/58/45/62, 88/65/74/54/42/59. Front 85/54/72/47/34/48, 83/53/68/41/32/43. Both no. Fresh paired round at the switch below, in critic order.
+
+- Old rear 90/71/80/61/48/64, 94/76/89/62/42/64, 94/75/85/67/50/69.
+- Proposed rear 91/79/85/70/62/76, 94/83/91/74/60/79, 94/88/91/77/65/83.
+- Old front 84/53/69/43/31/46, 90/62/82/50/30/48, 90/61/78/54/40/56.
+- Proposed front 87/74/79/68/65/76, 91/72/77/68/60/75, 91/80/82/73/63/80.
+
+All three chose the proposal at both angles and answered yes on both proposed crops and no on both old ones. Three verifiers confirmed the white flash at the rear and the lost grille and roof glass in the old views. The proposed windscreen remains too dark and the grille too tall (P0, grille P1 for one verifier). Missing diagonal rear shading and left recess, and dark roof glass remain P1, absent ladder rungs and tiny lamps P2. Open P0s cap overall scores at the bar minus 10. A lighter version measured 1.3% and 11.9% but its fresh panel did not run when the review service ran out of credits. Excluded it. Pictures under `after/tremola/van-{base,review}-{desk,small,phone}/`. Awaiting the owner's choice.
+
+### Transparent terrain on mobile
+
+The materials already wrote depth and were opaque. In a 390 × 844 phone view, a 64 × 64 square of solid land left all 4,096 pixels transparent on both the streamed tile and the horizon under WebGL 1. The same probe on WebGL 2 left 0. Chrome and a separate WebKit view on macOS both reproduced this. WebGL error 1282 followed `ERROR: 0:169: 'textureLod' : no matching overloaded function found`. The Three r150 common chunk (7e49e8a5) included a bicubic helper using GLSL 3 even in programs which never call it. The land also used matrix transpose (36f14df7) and array textures (95350bb6), even with ground texture set to off.
+
+Guard the helper for the pinned Three version, use the equivalent row vector products and offer the texture arrays only on WebGL 2. Keep the grass and rock grain, cover and, where derivatives are supported, the paving. If a driver rejects a detailed land program, retry once with the base colour, grain, road edges and haze. No change to transparency, the quality thresholds or the terrain files.
+
+With only the land fixed, a WebGL 1 ride at 1,319 m still rejected 15 of 147 programs. The road and facades used explicit texture gradients (5c4f36fe, 046efd74), bridges used array constructors (a2f3c389), and cable cars fetched texels by index (e30584ea). Give older contexts implicit gradients, constant lookups and nearest sampling at the texel centre. Compiling the whole starting scene also caught the lake's variable array index (ab3e6833), `'k' : Index expression can only contain const or loop symbols`. Pass the three pairs from constant slots. The full WebGL 1 ride then rejected 0 of 147 programs, with the road present. See `after/tremola/webgl1c/terrain.png`.
+
+`world-look --world tremola --gpu --seed 1 --phone --script tools/terrain-opacity.js` now measures 0/4,096 missing and no GL errors on both layers on both APIs, 57/57 programs linked in each context. With `--desk`, 0 missing and 59/59 on each. WebKit also returned 0 in all four cases, both before the texture worker and with medium textures loaded. A forced WebGL 2 compile error on the detailed layers left 0 missing in both fallback draws. `world-quality --phone` passed seven levels, 390 × 844 at DPR 3 with 4× CPU slowdown. Physical handset not run because none was connected to this test session.
+
+The first four unit files on this revision passed 114/114 (, , , ). The longer surveys and remaining unit files are still running at this interim snapshot.
