@@ -2411,3 +2411,11 @@ The owner still saw the objects and sky with no land on the first release. A sep
 Request packed depth and stencil only on the HDR scene with no depth texture. The GPU now reports 24 bits there. `world-look --phone --script tools/terrain-depth.js` on the Tremola, GPU, seed 1, gave 0 leaks in all eight runs with and without the atmosphere. The bloom buffers are unchanged. The new `atmosphere-track` test failed first with `Expected: true, Received: false`.
 
 The revised atmosphere tests passed 36/36 and quality 22/22.
+
+### Touch terrain before the first frame
+
+The first fix relied on the GPU reporting a failed link on WebGL 2. The owner's mobile view still showed objects and sky with no terrain. In the touch ride at Medium, `uGround` was zero but 95350bb6 still compiled the array layers, height blend and relief code and made the full texture set. The actual WebGL 2 programs had 14 active sampler uniforms on the near tile, eight on its horizon. A failed link is not the only way a draw can fail.
+
+Use the same touch detection that sets the initial quality. Omit the array layers before shader compilation and do not start their worker. This also applies to the High preset on a touch device. Grass and rock detail, ground cover, town paving, shadows, haze and the edge match stay in place. Desktop WebGL 2 retains the full texture set.
+
+On the Tremola at 390 × 844, DPR 3, CPU throttled 4×, the counts became 11 and five with no array uniforms or texture worker. At the start, 1,319 m and 5,934 m a land-only draw of the streamed meshes covered 444,437, 305,641 and 341,073 pixels with no partial alpha or GL errors. The solid override also drew 148, 214 and 0 more pixels respectively, including the dithered tree crowns, against 148, 234 and 0 before. See `after/tremola/deep{1,2}`. The Mac GPU did not reproduce a completely blank WebGL 2 terrain layer. Physical handset confirmation is outstanding. The new tests failed first on the array declaration and the level in force, then `groundtex` and `effects` passed 35/35.

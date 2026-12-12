@@ -193,7 +193,7 @@ const Effects = {
     // Whether the renderer can draw an effect (a page without float targets has no post-processing)
     supported(effect, graphics, game = null) {
         if (!graphics) return false;
-        if (effect.needs === 'arrays') return !!graphics.renderer?.capabilities?.isWebGL2;
+        if (effect.needs === 'arrays') return !!graphics.renderer?.capabilities?.isWebGL2 && !game?.quality?.device?.touch;
         if (effect.needs === 'post') return !!graphics.postEnabled;
         if (effect.needs === 'depth') return !!graphics.atmosphereSupported;
         if (effect.needs === 'bloom') return !!graphics.postEnabled;

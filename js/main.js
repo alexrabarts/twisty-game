@@ -989,6 +989,8 @@ class Game {
     startQuality() {
         if (typeof QualityLadder === 'undefined') return;
         const device = Quality.device(window);
+        // Choose the land program before the first compile, including on WebGL 2 touch devices.
+        if (typeof LandShade !== 'undefined') LandShade.compact = device.touch;
         this.quality = new QualityLadder({ start: Quality.startLevel(device), now: performance.now(), apply: (level, index, reason) => this.applyQuality(level, index, reason) });
         this.quality.device = device;
         this.showQuality();

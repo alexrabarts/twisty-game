@@ -50,6 +50,23 @@ describe('the textures', () => {
 });
 
 describe('the shader and the switch', () => {
+    test('touch screens start with the two-dimensional terrain shader, even on WebGL 2', () => {
+        const { LandShade } = new Function('THREE', 'LandDetail', 'GroundTex',
+            `${loadScript('world/landshade.js')}\nreturn { LandShade };`)(three, LandDetail, GroundTex);
+        LandShade.compact = true;
+        for (const edge of [true, false]) {
+            const material = LandShade.patch(new three.MeshLambertMaterial({ vertexColors: true }), { detail: true, edge, curvature: !edge });
+            const shader = { ...three.ShaderLib.lambert, uniforms: {} };
+            material.onBeforeCompile(shader, { capabilities: { isWebGL2: true } });
+            expect(shader.fragmentShader.includes('sampler2DArray')).toBe(false);
+            expect(shader.fragmentShader).toContain('tLandGrass');
+            expect(shader.fragmentShader).toContain('worldHaze');
+            expect(shader.uniforms.tGroundNormal).toBeUndefined();
+            expect(material.transparent).toBe(false);
+            expect(material.depthWrite).toBe(true);
+        }
+    });
+
     test.each([false, true])('the tile and horizon only use texture arrays with WebGL 2 (%s)', isWebGL2 => {
         const { LandShade } = new Function('THREE', 'LandDetail', 'GroundTex', 'TownGround',
             `${loadScript('world/landshade.js')}\nreturn { LandShade };`)(three, LandDetail, GroundTex, {
