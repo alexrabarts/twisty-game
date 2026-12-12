@@ -278,7 +278,7 @@ class TourSystem {
 
         const icon = name => (typeof UiIcons !== 'undefined' ? UiIcons.svg(name) : '');
         const selectorHTML = `
-            <div class="tour-selector-overlay showcase-mode home">
+            <div class="tour-selector-overlay showcase-mode home" aria-label="Choose your rider">
                 <!-- The stage: the game draws the rider in this box (js/home.js) -->
                 <div class="home-stage" aria-hidden="true"></div>
                 <div class="tour-selector-panel showcase-panel home-panel">
@@ -288,9 +288,9 @@ class TourSystem {
                     <div class="character-select-screen">
                         <div class="rider-select-label showcase-label">CHOOSE YOUR RIDER</div>
                         <div class="showcase-controls">
-                            <button class="carousel-arrow" id="riderPrevBtn">‹</button>
+                            <button class="carousel-arrow" id="riderPrevBtn" aria-label="Previous rider">‹</button>
                             <div class="showcase-info" id="riderInfoCard"></div>
-                            <button class="carousel-arrow" id="riderNextBtn">›</button>
+                            <button class="carousel-arrow" id="riderNextBtn" aria-label="Next rider">›</button>
                         </div>
                         <div class="showcase-mode" id="gameModeRow"></div>
                         <div class="showcase-mode" id="riderModeRow"></div>
@@ -340,6 +340,7 @@ class TourSystem {
             const statBar = (value) =>
                 `<span class="stat-bar" aria-label="${value} of 5">${Array.from({ length: 5 }, (_, i) => `<i${i < value ? ' class="on"' : ''}></i>`).join('')}</span>`;
             const card = document.getElementById('riderInfoCard');
+            const focused = card.contains(document.activeElement) ? document.activeElement.id : null;
             card.classList.remove('fresh');
             if (tier === 'silhouette') {
                 card.innerHTML = `
@@ -405,6 +406,13 @@ class TourSystem {
             const before = document.getElementById('outfitPrevBtn'), after = document.getElementById('outfitNextBtn');
             if (before) before.addEventListener('click', () => moveOutfitFocus(-1));
             if (after) after.addEventListener('click', () => moveOutfitFocus(1));
+            // Replacing the picker detaches its focused arrow. At the end of a list keep the way back in reach.
+            if (focused) {
+                const arrows = focused.startsWith('outfit') ? [before, after] : [prev, next];
+                const target = arrows.find(b => b && b.id === focused && !b.disabled) || arrows.find(b => b && !b.disabled);
+                if (target) target.focus({ preventScroll: true });
+                else focusPrimary('riderNextBtn');
+            }
             if (this.onRiderShowcase) this.onRiderShowcase(c.id);
         };
 
