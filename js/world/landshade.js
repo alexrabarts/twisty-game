@@ -276,9 +276,8 @@ uniform vec4 uHaze;
 uniform float uHazeBaseY;
 uniform float uHazeOnset;
 vec3 worldHaze(vec3 c, vec3 p) {
-    mat3 toWorld = transpose(mat3(viewMatrix));
-    float eyeY = -(toWorld * viewMatrix[3].xyz).y;
-    float k = clamp((toWorld * p).y * uHaze.w, -20.0, 20.0);
+    float eyeY = -(viewMatrix[3].xyz * mat3(viewMatrix)).y;
+    float k = clamp((p * mat3(viewMatrix)).y * uHaze.w, -20.0, 20.0);
     float shape = abs(k) < 1e-3 ? 1.0 - 0.5 * k : (1.0 - exp(-k)) / k;
     float tau = uHaze.x * length(p) * exp(clamp(-(eyeY - uHazeBaseY) * uHaze.w, -6.0, 6.0)) * shape;
     float t = uHaze.y * (1.0 - exp(-pow(max(tau, 0.0), uHazeOnset)));
@@ -560,16 +559,26 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
         const f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
         // (a wall's steel rail, drawn on its panel: StructureShade.RAIL_WALL)
         const R = typeof StructureShade !== 'undefined' ? StructureShade.RAIL_WALL : { top: 0.76, mid: 0.45, low: 0.15, postM: 2 };
+        if (detail && edge) material.extensions = { ...material.extensions, derivatives: true };
         material.userData.landShade = true;
         material.userData.haze = true;
         const shared = LandShade.uniforms;
-        material.onBeforeCompile = (shader) => {
+        // Three r150 retains a failed program. Retry once without the optional layers if a driver rejects it.
+        // A distinct define keeps the replacement out of the failed program's cache entry.
+        if (detail) material.onBeforeRender = renderer => {
+            const program = renderer.properties.get(material).currentProgram;
+            if (program?.diagnostics?.runnable !== false || material.defines?.LAND_SIMPLE) return;
+            console.warn('Land shader unavailable, using the basic terrain texture', program.diagnostics.programLog);
+            material.defines = { ...material.defines, LAND_SIMPLE: 1 };
+            material.needsUpdate = true;
+        };
+        material.onBeforeCompile = (shader, renderer) => {
             Object.assign(shader.uniforms, shared);
             if (edge) Object.assign(shader.uniforms, LandShade.edgeUniforms);
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', `#include <common>\nuniform float uDrop;\nvarying vec3 vLandPos;${stone ? '\nvarying vec3 vLandNormal;\nattribute vec2 wallFace;\nvarying vec2 vWallFace;' : ''}`)
                 .replace('#include <begin_vertex>', curvature
-                    ? `#include <begin_vertex>\n{ vec3 eye = -(transpose(mat3(viewMatrix)) * viewMatrix[3].xyz); vec2 d = (modelMatrix * vec4(transformed, 1.0)).xz - eye.xz; transformed.y -= dot(d, d) * uDrop; }`
+                    ? `#include <begin_vertex>\n{ vec3 eye = -(viewMatrix[3].xyz * mat3(viewMatrix)); vec2 d = (modelMatrix * vec4(transformed, 1.0)).xz - eye.xz; transformed.y -= dot(d, d) * uDrop; }`
                     : '#include <begin_vertex>')
                 .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\nvLandPos = (modelMatrix * vec4(transformed, 1.0)).xyz;${stone ? '\nvLandNormal = mat3(modelMatrix) * objectNormal;\nvWallFace = wallFace;' : ''}${stone ? LandShade.INSTANCED : ''}`);
             shader.fragmentShader = shader.fragmentShader
@@ -681,13 +690,20 @@ reflectedLight.indirectDiffuse *= uIndirect;
             LandShade.injectHaze(shader);
             // The near grain of the land detail effect (js/world/landdetail.js), read only while it is on
             if (detail && typeof LandDetail !== 'undefined') LandDetail.inject(shader);
+            if (material.defines?.LAND_SIMPLE) {
+                // The texture set may still hold the grain off on other meshes.
+                if (typeof LandDetail !== 'undefined') shader.uniforms.uLandDetail = { get value() { return LandDetail.on ? 1 : 0; } };
+                return;
+            }
+            // The array samplers must compile even with their control turned off.
+            const arrays = renderer?.capabilities?.isWebGL2 !== false;
             // The near ground of the ground texture effect (js/world/groundtex.js), read only while it is on
-            if (detail && typeof GroundTex !== 'undefined' && !GroundTex.bare) GroundTex.inject(shader);
+            if (detail && arrays && typeof GroundTex !== 'undefined' && !GroundTex.bare) GroundTex.inject(shader);
             // The near ground of the ground cover prototype (js/world/groundcover.js), read only while it is on
             if (detail && typeof GroundCover !== 'undefined' && !GroundCover.bare) GroundCover.inject(shader);
             // The towns' paving (js/world/townground.js), over every other colour of the land
             // (the near tiles only: the far land lies past the mask round the bike)
-            if (detail && edge && typeof TownGround !== 'undefined') TownGround.inject(shader);
+            if (detail && edge && typeof TownGround !== 'undefined' && (arrays || renderer.extensions?.has('OES_standard_derivatives'))) TownGround.inject(shader);
         };
         const key = `land-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 1 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && edge && typeof TownGround !== 'undefined' ? '-town' : ''}`;
         // Read at each compile: GroundTex.bare and GroundCover.bare leave each out (a probe's check that off is the old land)

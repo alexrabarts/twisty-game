@@ -32,6 +32,16 @@ function store(initial = {}) {
 }
 
 describe('the table', () => {
+    test('a renderer without texture arrays keeps land detail instead of the ground texture set', () => {
+        const selected = { groundTex: 'medium', landDetail: 'on' };
+        for (const isWebGL2 of [false, true]) {
+            const graphics = { renderer: { capabilities: { isWebGL2 } } };
+            const active = Effects.resolve(selected, Infinity, e => Effects.supported(e, graphics));
+            expect(active.groundTex).toBe(isWebGL2 ? 'medium' : 'off');
+            expect(active.landDetail).toBe('on');
+        }
+    });
+
     test('every effect is a whole row', () => {
         expect(Effects.LIST.length).toBeGreaterThanOrEqual(6);
         for (const effect of Effects.LIST) expect(Effects.problems(effect)).toEqual([]);

@@ -50,7 +50,7 @@ const Effects = {
             id: 'groundTex', name: 'Ground texture', group: 2,
             hint: 'Fields of soil, stones and dry grass (Low), grass, soil, scree and rock textures (Medium), and their relief near the bike (High)',
             levels: ['off', 'low', 'medium', 'high'], default: 'medium', presets: { low: 'off', balanced: 'medium', high: 'high' },
-            cost: { low: 0.3, medium: 1.7, high: 2.3 }, cpu: 0, needs: null,
+            cost: { low: 0.3, medium: 1.7, high: 2.3 }, cpu: 0, needs: 'arrays',
             // Auto keeps Medium to the Rich level, not by its cost alone: it is the most look for its time of any effect
             // (.agent/system/graphics.md, "The effects on the ladder")
             keep: { medium: 0.7 },
@@ -157,7 +157,7 @@ const Effects = {
     // Before any level is in force: what a row must make for the level chosen (textures, in the background)
     prepare(game, chosen) {
         for (const effect of Effects.LIST) {
-            if (typeof effect.prepare !== 'function') continue;
+            if (typeof effect.prepare !== 'function' || !Effects.supported(effect, game.graphics, game)) continue;
             try {
                 effect.prepare(game, chosen[effect.id] || effect.default);
             } catch (error) {
@@ -193,6 +193,7 @@ const Effects = {
     // Whether the renderer can draw an effect (a page without float targets has no post-processing)
     supported(effect, graphics, game = null) {
         if (!graphics) return false;
+        if (effect.needs === 'arrays') return !!graphics.renderer?.capabilities?.isWebGL2;
         if (effect.needs === 'post') return !!graphics.postEnabled;
         if (effect.needs === 'depth') return !!graphics.atmosphereSupported;
         if (effect.needs === 'bloom') return !!graphics.postEnabled;

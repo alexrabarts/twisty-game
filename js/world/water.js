@@ -563,9 +563,8 @@ varying vec2 vWater;
 varying vec3 vWaterWorld;
 varying vec4 vWaterReflect;
 // One octave's slope at p (world xz): the texture read along its own direction, turned back to the world's axes
-vec2 waterOctave(vec2 p, int k, float period, float strength) {
-    vec2 d = uWaveDir[k];
-    vec2 q = vec2(dot(p, d), dot(p, vec2(-d.y, d.x))) * period + uWaveOffset[k];
+vec2 waterOctave(vec2 p, vec2 d, vec2 offset, float period, float strength) {
+    vec2 q = vec2(dot(p, d), dot(p, vec2(-d.y, d.x))) * period + offset;
     vec2 g = (texture2D(tWaves, q).rg * 2.0 - 1.0) * ${f(Water.RANGE)};
     return (d * g.x + vec2(-d.y, d.x) * g.y) * strength;
 }
@@ -578,9 +577,9 @@ vec2 waterSlope(vec2 p, vec3 far) {
         ruffle = mix(${f(S.calm)}, ${f(S.ruffled)}, smoothstep(0.3, 0.8, m));
     }
     // each octave fades out as its waves shrink under a pixel: the far water is smoother, not a field of glitter
-    s += waterOctave(p, 0, uWavePeriod.x, uWaveStrength.x) * mix(1.0, ruffle, 0.4) * mix(0.2, 1.0, far.z);
-    s += waterOctave(p, 1, uWavePeriod.y, uWaveStrength.y) * ruffle * far.y;
-    if (uOctaves > 2.5) s += waterOctave(p, 2, uWavePeriod.z, uWaveStrength.z) * ruffle * far.x;
+    s += waterOctave(p, uWaveDir[0], uWaveOffset[0], uWavePeriod.x, uWaveStrength.x) * mix(1.0, ruffle, 0.4) * mix(0.2, 1.0, far.z);
+    s += waterOctave(p, uWaveDir[1], uWaveOffset[1], uWavePeriod.y, uWaveStrength.y) * ruffle * far.y;
+    if (uOctaves > 2.5) s += waterOctave(p, uWaveDir[2], uWaveOffset[2], uWavePeriod.z, uWaveStrength.z) * ruffle * far.x;
     if (uSwell > 0.5) {
     vec2 w = vec2(0.0);
     ${swellTerms.replace(/s \+=/g, 'w +=')}
