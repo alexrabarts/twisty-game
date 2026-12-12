@@ -2320,3 +2320,7 @@ The client checked raw length and the form truncated before normalisation. The s
 ### A single wrong-way countdown
 
 In `WorldGuide.step` (294565ac, a066a363), time off the ride cleared the reverse timer. After eight seconds off-road, a rider who rejoined backwards got another grace period and lost the warning. The grace now applies only before the first warning. The new test failed on a missing warning and now gets one warning and a restart two seconds after rejoining. At walking speed the warning ends. `world-environment` passed 40/40 including both transitions.
+
+### Play-testing notes
+
+The notes still described a rolling restart at a gate, including an old five-second penalty. Checked against `WorldRun.restartPlace`, `Game.restartInPlace`, `WorldGuide`, `WorldData.FOLDERS` and `functions/world-courses.json`. The restart is stationary, normally 6 m back, with no added time (976ece1e, ba9abf69). Tremola has 6 gates over 13,187 m, previously listed as 12 over 13.3 km. Added the other shipped folder prefix and corrected the name limit after 0487c63d. The restart and leaderboard tests passed 34/34 and 55/55.
