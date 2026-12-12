@@ -9,7 +9,7 @@
 //   - a fixed level holds whatever the frame time, and a release goes on from it
 //   - a phone-like device starts below the top; a desktop starts at the top
 import { describe, test, expect } from '@jest/globals';
-import { loadScript } from '../helpers/load-game.js';
+import { gameMethods, loadScript } from '../helpers/load-game.js';
 
 const { Quality, QualityLadder } = new Function(`${loadScript('quality.js')}\nreturn { Quality, QualityLadder };`)();
 const R = Quality.RULES;
@@ -199,6 +199,37 @@ describe('the stepping', () => {
         // A 16.7 ms ride with a 150 ms frame every two seconds
         ride(ladder, 0, 120, () => (k++ % 120 === 0 ? 150 : 1000 / 60), () => 6);
         expect(ladder.level).toBe(TOP);
+    });
+
+    test.each([
+        ['regular tile work', i => 33, i => i % 25 ? 0 : 9],
+        ['recurring stalls', i => i % 30 ? 33 : 130, () => 0],
+        ['a sustained frame time over the hitch limit', () => 120, () => 0]
+    ])('a slow phone steps down despite %s', (_, frame, build) => {
+        const { ladder, applied } = make(Quality.index('medium'));
+        const stats = { frameBuildMs: 0 };
+        const game = { quality: ladder, renderer: {}, environment: { streamer: { stats } },
+            graphics: {}, adaptGraceUntil: 4000, showQuality() {} };
+        const { adaptResolution } = gameMethods(['adaptResolution'], game, { Quality });
+        for (let i = 0, t = 0; t < 18000; i++) {
+            game.graphics.renderedAt = t + 22;
+            stats.frameBuildMs = build(i);
+            t += frame(i);
+            adaptResolution(t);
+        }
+        expect(applied.map(a => a.index)).toEqual([2, 1, 0]);
+        expect(ladder.changes[0].at).toBeGreaterThanOrEqual(game.adaptGraceUntil + R.downWindows * R.windowMs);
+    });
+
+    test('isolated tile builds on a smooth ride never cause a downgrade or a speculative upgrade', () => {
+        const { ladder } = make(Quality.index('medium'));
+        for (let i = 0, t = 0; t < 30000; i++) {
+            const building = i % 60 === 0;
+            const frame = building ? 50 : 1000 / 60;
+            t += frame;
+            ladder.sample(frame, 7, t, building ? 9 : 0);
+        }
+        expect(ladder.changes).toEqual([]);
     });
 
     test('a hold keeps the ladder still', () => {

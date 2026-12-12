@@ -1122,8 +1122,8 @@ class Game {
     }
 
     // Every frame: the time since the last frame and the work of the last one (from its start to the end of its draw)
-    // go to the ladder. Not while paused, nor in the grace after a scene build, nor through a frame that built much
-    // of the world (a tile-load spike says nothing about the steady frame)
+    // go to the ladder, with the time the frame spent building the world (the ladder leaves such a frame out of its
+    // median). Not while paused, nor in the grace after a scene build
     adaptResolution(now) {
         const quality = this.quality;
         const last = this.frameStartedAt;
@@ -1134,13 +1134,10 @@ class Game {
             return;
         }
         const streamer = this.environment && this.environment.streamer;
-        if (streamer && streamer.stats.frameBuildMs > Quality.RULES.buildMs) {
-            quality.hold(now);
-            return;
-        }
+        const built = streamer ? streamer.stats.frameBuildMs : 0;
         const drawn = this.graphics ? this.graphics.renderedAt : undefined;
         const work = drawn !== undefined && drawn >= last ? drawn - last : null;
-        if (quality.sample(now - last, work, now)) this.showQuality();
+        if (quality.sample(now - last, work, now, built)) this.showQuality();
     }
 
     // The weather down the ride changes programs when it comes: its particles are new ones, and the headlight it
