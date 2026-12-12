@@ -2801,13 +2801,22 @@ void main() {`)
         for (const mesh of carried) was.group.remove(mesh);
         // (what the old build had and the new has not fades out in view, as a tile let go of does)
         if (was) this.leave(was, { trees: new Set(taken.map(q => q.key)), boulders: new Set(boulders.map(Scenery.placeKey)), houses: new Set(houses.map(Scenery.placeKey)) });
+        // A side road can remove tufts from a tile in sight. Keep their last blades in the replacement mesh
+        // until their fades finish, without putting them back among the places a new choice can take.
+        if (was && was.candidates && this.view && this.fades) {
+            const kept = new Set(tufts.map(Scenery.placeKey));
+            held.leavingTufts = [...was.candidates.tufts, ...(was.leavingTufts || [])].filter(t => {
+                const st = t.fk && this.fades.get(t.fk);
+                return st && !kept.has(Scenery.placeKey(t)) && this.fadeOut(st, this.inView(t.x, t.y, t.z, 0.6));
+            });
+        }
         this.disposeTile(tile.key, !!was);
         // A tile that holds nothing is kept too, with an empty group: what stands on a tile is made again when a side
         // road near it changes (WorldEnvironment.restandScenery), which reads only the tiles kept. Left out, a tile whose
         // every place lay under a side road drawn at the time stayed empty after the road went, and whether the road
         // was drawn first hung on the order the builds came in (world-build-steps: tile -2,23 of the Tremola held
         // scenery built whole and none built in steps on a busy host)
-        if (!group.children.length && !taken.length && !houses.length && !boulders.length && !tufts.length) for (const mesh of carried) mesh.geometry.dispose();
+        if (!group.children.length && !taken.length && !houses.length && !boulders.length && !tufts.length && !held.leavingTufts?.length) for (const mesh of carried) mesh.geometry.dispose();
         else for (const mesh of carried) group.add(mesh);
         this.perTile.set(tile.key, { group, ...held, candidates: { houses, boulders, boulderShape, tufts } });
         this.tileStamp = (this.tileStamp || 0) + 1;
@@ -3721,6 +3730,9 @@ if ( vFadeCut != 0.0 ) {
         if (tuftReach > 0) this.tuftReachM = tuftReach;
         yield* settle(tufts, 'tuft', 'tufts');
         for (const e of tufts) if (e.going) chosen.get(e.key).going.push(e.i);
+        for (const [key, h] of tiles) {
+            if (h.leavingTufts?.length) chosen.get(key).leaving = this.stillLeaving(h.leavingTufts, t => t.fk, stamp);
+        }
         for (const kind of ['house', 'boulder', 'tuft']) this.dropFades(kind, stamp, true);
         let walls = false;
         this.capsBusy = true;
@@ -3928,13 +3940,14 @@ if ( vFadeCut != 0.0 ) {
         });
         const before = group.children.length;
         // (and the tufts fading out in view, Scenery.FADE_S; each tuft's share into its run of the mesh)
-        const drawn = [...pick.tufts, ...(pick.going || [])];
+        const drawn = [...pick.tufts, ...(pick.going || [])].map(i => c.tufts[i]);
+        if (pick.leaving) drawn.push(...pick.leaving);
         if (drawn.length) {
-            const mesh = Scenery.tuftMesh(drawn.map(i => c.tufts[i]));
+            const mesh = Scenery.tuftMesh(drawn);
             const fades = this.fades || (this.fades = new Map());
             const cut = mesh.geometry.attributes.fadeCut, first = mesh.userData.tuftFirst;
-            drawn.forEach((i, k) => {
-                const st = c.tufts[i].fk ? fades.get(c.tufts[i].fk) : null;
+            drawn.forEach((t, k) => {
+                const st = t.fk ? fades.get(t.fk) : null;
                 if (!st) return;
                 st.slots.length = 0;
                 this.slotFade(st, cut, first[k], 1, first[k + 1] - first[k], false);

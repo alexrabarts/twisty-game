@@ -2330,3 +2330,9 @@ The notes still described a rolling restart at a gate, including an old five-sec
 `world-map` failed 2/23 at b30a9c1a on every run, including three clean repeats. `TypeError: Cannot read properties of undefined (reading 'id')` came from tests depending on a planned leg after 2f69ed57 finished the tour. They now exercise a planned state on the last real line. The phone probe (d58c83e0) tapped the already chosen first leg and launched it. It now tries a locked leg first, verifies its card and disabled RIDE, then checks the open card.
 
 In 75f3042e the card and every pin shared the hovered target. With the mouse over leg 2, Enter on leg 1 chose leg 2. Pins now ride their own target while RIDE follows the card. `world-map` passed 24/24, `world-legs` 8/8 and `home-stage` and `home-preview` 7/7 combined. `home-check --gpu` passed all 3 sizes, previously 2. `modal-check` passed the same 10 sequences. HUD overlaps stayed at zero in all three views. The same 9 obsolete tick and popup assertions failed in the diagnostic.
+
+### Grass lost to a rebuilt tile
+
+The tile trace led to an omission in 63ad3c00. Trees, houses and boulders missing from a replacement tile faded out but its missing tufts vanished immediately. A synthetic two-tuft tile in `scenery-still` lost the first tuft in a single frame. The replacement now carries only departing blades still in view, in the existing mesh and outside the new selection. The test measures 1, 0.5 and 0 through two rebuilds and checks the released key and count. 16/16 passed.
+
+This did not clear `world-pops --world andermatt-goeschenen --gpu --seed 1`. It still reported `6 pops in view in the ride`. A trace at 2,626 m showed all 20 sites still present in tile -1,-5 and 14 drawn on the first frame after a crash. The preceding camera saw only four. No rebuild took place at that frame.
