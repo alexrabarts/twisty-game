@@ -2403,3 +2403,19 @@ With only the land fixed, a WebGL 1 ride at 1,319 m still rejected 15 of 147 pro
 `world-look --world tremola --gpu --seed 1 --phone --script tools/terrain-opacity.js` now measures 0/4,096 missing and no GL errors on both layers on both APIs, 57/57 programs linked in each context. With `--desk`, 0 missing and 59/59 on each. WebKit also returned 0 in all four cases, both before the texture worker and with medium textures loaded. A forced WebGL 2 compile error on the detailed layers left 0 missing in both fallback draws. `world-quality --phone` passed seven levels, 390 × 844 at DPR 3 with 4× CPU slowdown. Physical handset not run because none was connected to this test session.
 
 The first four unit files on this revision passed 114/114 (`groundtex`, `effects`, `world-water`, `world-meshes`). The longer surveys and remaining unit files are still running at this interim snapshot.
+
+### Mobile depth precision
+
+The owner still saw the objects and sky with no land on the first release. A separate visibility fault was reproducible on the path where the atmosphere has no depth texture (6c610be9). Three r150 used a 16-bit renderbuffer on this path. With the game's 0.25 m near and 60 km far planes, a second surface 8 m behind a hillside at 1 km drew over all 1,024 pixels in the test. So did the far background behind land at 30 km. Both cases failed with zero and with four samples. This does not explain the absence of nearby land.
+
+Request packed depth and stencil only on the HDR scene with no depth texture. The GPU now reports 24 bits there. `world-look --phone --script tools/terrain-depth.js` on the Tremola, GPU, seed 1, gave 0 leaks in all eight runs with and without the atmosphere. The bloom buffers are unchanged. The new `atmosphere-track` test failed first with `Expected: true, Received: false`.
+
+The revised atmosphere tests passed 36/36 and quality 22/22.
+
+### Touch terrain before the first frame
+
+The first fix relied on the GPU reporting a failed link on WebGL 2. The owner's mobile view still showed objects and sky with no terrain. In the touch ride at Medium, `uGround` was zero but 95350bb6 still compiled the array layers, height blend and relief code and made the full texture set. The actual WebGL 2 programs had 14 active sampler uniforms on the near tile, eight on its horizon. A failed link is not the only way a draw can fail.
+
+Use the same touch detection that sets the initial quality. Omit the array layers before shader compilation and do not start their worker. This also applies to the High preset on a touch device. Grass and rock detail, ground cover, town paving, shadows, haze and the edge match stay in place. Desktop WebGL 2 retains the full texture set.
+
+On the Tremola at 390 × 844, DPR 3, CPU throttled 4×, the counts became 11 and five with no array uniforms or texture worker. At the start, 1,319 m and 5,934 m a land-only draw of the streamed meshes covered 444,437, 305,641 and 341,073 pixels with no partial alpha or GL errors. The solid override also drew 148, 214 and 0 more pixels respectively, including the dithered tree crowns, against 148, 234 and 0 before. See `after/tremola/deep{1,2}`. The Mac GPU did not reproduce a completely blank WebGL 2 terrain layer. Physical handset confirmation is outstanding. The new tests failed first on the array declaration and the level in force, then `groundtex` and `effects` passed 35/35.

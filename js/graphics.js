@@ -1286,7 +1286,9 @@ class Graphics {
         // when the framebuffer is first set up, so it can never be added later.
         // DepthFormat only (no stencil), and only sampled in a pass that draws
         // to another target.
-        const sceneOptions = { depthBuffer: true, samples: 4 };
+        // Without a depth texture r150 allocates just 16 bits. At 1 km the horizon 8 m below a
+        // tile can then win the depth test. Packed depth/stencil keeps 24 bits on that path.
+        const sceneOptions = { depthBuffer: true, stencilBuffer: !this.atmosphereSupported, samples: 4 };
         if (this.atmosphereSupported) sceneOptions.depthTexture = new THREE.DepthTexture(4, 4);
         this.sceneTarget = new THREE.WebGLRenderTarget(4, 4, Object.assign({}, targetOptions, sceneOptions));
         if (this.atmosphereSupported) {

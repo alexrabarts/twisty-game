@@ -32,6 +32,14 @@ function store(initial = {}) {
 }
 
 describe('the table', () => {
+    test('touch devices keep the ground detail without starting the array texture worker', () => {
+        const graphics = { renderer: { capabilities: { isWebGL2: true } } };
+        const game = { quality: { device: { touch: true } } };
+        const active = Effects.resolve({}, Infinity, effect => Effects.supported(effect, graphics, game));
+        expect(active.groundTex).toBe('off');
+        expect(active.landDetail).toBe('on');
+    });
+
     test('a renderer without texture arrays keeps land detail instead of the ground texture set', () => {
         const selected = { groundTex: 'medium', landDetail: 'on' };
         for (const isWebGL2 of [false, true]) {
