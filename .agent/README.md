@@ -16,5 +16,6 @@ Notes for people and AI agents who work on this repo.
 - `sop/` - procedures.
   - [play-testing.md](sop/play-testing.md) - how to ride a world with the dev autopilot, and the world probes.
   - [photo-match.md](sop/photo-match.md) - how to match the game against the owner's photos, round by round, and size an import to cover them.
+  - [model-release-sweep.md](../docs/model-release-sweep.md) - the prompt to give a newly released model: it sweeps bugs, performance, graphics and gameplay, and waits for the owner's pick on taste calls.
 
 Add a file when you learn something that the code does not show. Keep each file short.
