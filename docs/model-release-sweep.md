@@ -1,13 +1,13 @@
 # Model release sweep
 
-The owner gives you this file when a new, more capable AI model is released. You have no memory of earlier sessions. The repo's notes hold what earlier sessions learned: read them, do not guess. Your task is to sweep the whole game and improve it, in four areas: (a) bugs and tests, (b) performance, (c) graphics, (d) gameplay and code health.
+The owner gives you this file when a new, more capable AI model is released. You have no memory of earlier sessions. The repo's notes hold what earlier sessions learned: read them, do not guess. Your task is to sweep the whole game and improve it, in six areas: (a) bugs and tests, (b) performance, (c) graphics, (d) gameplay and code health, (e) sound, (f) interface and robustness.
 
 Rationale in this file is short and is there so you comply. Do not paste it into your reports.
 
 ## Autonomy
 
 - Act alone on bugs, tests, performance and code health. Fix, prove, commit, push and merge into the work branch with no stop.
-- Graphics look and gameplay feel or handling are taste calls. Work pictures first: make before and after pictures (and numbers for handling), write the owner page, and WAIT for the owner's pick before you merge that change. Keep each taste change on its own branch and PR, unmerged.
+- Graphics look, gameplay feel or handling, and how a sound sounds are taste calls. Work pictures first: make before and after pictures (numbers for handling, clips and measures for sound), write the owner page, and WAIT for the owner's pick before you merge that change. Keep each taste change on its own branch and PR, unmerged.
 - Everything else needs no stop and no question. Ask only about a fact that only the owner knows, in one batched question, at the end.
 
 ## Hard rules
@@ -37,6 +37,8 @@ Measure before you change anything. Every later claim is a before and after agai
 - Known or new: run each failing file again at the base commit (a clean worktree of the base SHA). A failure that fails there too is known. Only a failure that passes there is yours.
 - Budgets and load: `world-budget` and `world-window` (triangles, draw calls, memory), `world-frametime`, `world-quality --measure` (cost of each part of a frame, each graphics level), `world-pops`, `world-haze`. Run each on at least two worlds from `worlds/` and the Tremola (`world/`).
 - Pictures: `world-ride-shots`, `world-shots` and `world-look` (a script of your own) on the same worlds and the same places each time. Save them under `~/Library/Caches/twisty-world/sweep-<yyyymmdd>/before/`.
+- Sound: `node tools/sound-clips.mjs --out <dir>` renders clips of each engine, the gears, the crew and passing cars through the real `js/sound.js` and writes `report.json` (harmonic-to-noise figures, brightness, peak, clicks). Save them under `~/Library/Caches/twisty-world/sweep-<yyyymmdd>/before/sound/`.
+- Interface: `world-hud` at the three view sizes (desktop, small desktop, touch), and `tests/unit/hud.test.js` and `rider-modes-ui.test.js`.
 - Handling: the autopilot (`tools/autopilot.js`, `.agent/sop/play-testing.md`) and `tools/group-physics-bench.mjs` give numbers for handling and the group.
 - Model weight: `node tools/model-stats.mjs --model <file.glb>` for the models you may touch.
 
@@ -72,11 +74,24 @@ Stop rule for each area: stop when the next candidate has no evidence in a measu
 - Dead code and docs need no pick. Delete code only after you show nothing reads it (`git grep`, and a run of the suites that load it).
 - A change to handling numbers, the group's pace or the feel of the camera is a taste call: go to Phase 3 with numbers (lap or leg time, lean angles, stopping distance, the group's gaps) from the autopilot and the bench.
 
+### (e) Sound
+
+- Read `.agent/system/sound.md` first: the engine voices, the gearbox, the tunnel reverb and the traffic and crew mix.
+- Candidates: a click, a pop or a loop seam in a clip's `report.json`; a voice too loud or too quiet beside the others (peak and brightness); a mix that clips; an effect that has no sound (a surface, a tunnel, a crash, a station, a cable car); a sound that keeps playing after its cause stops; the cost of the audio in a frame; start-up and resume after the browser blocks audio until a first input.
+- A click, a stuck voice, a clip over the peak and a missing or leaked node are bugs (area a): fix, and prove with the clip report and `tests/unit/sound.test.js`.
+- How a voice sounds (its pitch, weight, reverb, balance) is a taste call: render before and after clips with `tools/sound-clips.mjs`, put the paired clips and their measures on the owner page, and wait for the pick. You cannot hear a clip; never say a sound is better because of a number alone.
+
+### (f) Interface and robustness
+
+- Read `.agent/system/ui.md`. Candidates: HUD boxes that overlap or clip at 1024x640, 1440x900 and 390x844 (`world-hud`); touch controls that miss a case; a key or a button with no effect; the settings dialog and the debug panel; text that is wrong, in the wrong register or not British English; the start, pause, finish and leaderboard flows; focus and keyboard use.
+- Robustness: errors in the browser console during a ride (a probe's page errors), a reload mid-ride, a lost network (the game must not need production services to play), the quality ladder on a slow device (`world-quality --phone`), storage that is full or blocked, and a stage that fails to load (the game must say so and recover, not hang).
+- A layout fault or a dead control is a bug: fix and prove it with a probe or a test. A change to the look of the HUD is a taste call.
+
 ## Phase 3: Taste calls
 
-For each graphics or feel change, on its own branch and PR (not merged):
+For each graphics, feel or sound change, on its own branch and PR (not merged):
 
-1. Make the after pictures with the same probe, world, place and seed as the before.
+1. Make the after pictures (or clips) with the same probe, world, place and seed as the before.
 2. Run a fresh critic round on both. Record the scores as the critics gave them.
 3. Write the owner page at `~/Library/Caches/twisty-world/sweep-<yyyymmdd>/index.html`: a contact sheet in the style of the earlier ones (`matches/round-<n>/index.html`, `far-check/index.html`). For each change: a before and after pair at the same framing, the numbers (critic scores, triangles, frame time, handling numbers), the risk, the branch and PR, and one recommended pick with the reason.
 4. Ask the owner once, in one batched question, with one numbered answer set (the recommendation is option 1), after all pages are ready. Do not merge a taste change until the owner has answered. Merge the picks, close the rest with a note, and delete nothing you did not make.
