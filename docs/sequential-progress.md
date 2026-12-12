@@ -2403,3 +2403,11 @@ With only the land fixed, a WebGL 1 ride at 1,319 m still rejected 15 of 147 pro
 `world-look --world tremola --gpu --seed 1 --phone --script tools/terrain-opacity.js` now measures 0/4,096 missing and no GL errors on both layers on both APIs, 57/57 programs linked in each context. With `--desk`, 0 missing and 59/59 on each. WebKit also returned 0 in all four cases, both before the texture worker and with medium textures loaded. A forced WebGL 2 compile error on the detailed layers left 0 missing in both fallback draws. `world-quality --phone` passed seven levels, 390 × 844 at DPR 3 with 4× CPU slowdown. Physical handset not run because none was connected to this test session.
 
 The first four unit files on this revision passed 114/114 (`groundtex`, `effects`, `world-water`, `world-meshes`). The longer surveys and remaining unit files are still running at this interim snapshot.
+
+### Mobile depth precision
+
+The owner still saw the objects and sky with no land on the first release. A separate visibility fault was reproducible on the path where the atmosphere has no depth texture (6c610be9). Three r150 used a 16-bit renderbuffer on this path. With the game's 0.25 m near and 60 km far planes, a second surface 8 m behind a hillside at 1 km drew over all 1,024 pixels in the test. So did the far background behind land at 30 km. Both cases failed with zero and with four samples. This does not explain the absence of nearby land.
+
+Request packed depth and stencil only on the HDR scene with no depth texture. The GPU now reports 24 bits there. `world-look --phone --script tools/terrain-depth.js` on the Tremola, GPU, seed 1, gave 0 leaks in all eight runs with and without the atmosphere. The bloom buffers are unchanged. The new `atmosphere-track` test failed first with `Expected: true, Received: false`.
+
+The revised atmosphere tests passed 36/36 and quality 22/22.
