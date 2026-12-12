@@ -402,6 +402,27 @@ describe('WorldGuide', () => {
         expect(reasons).toEqual(['off-route']);
     });
 
+    test('rejoining against the ride keeps the first warning and its deadline', () => {
+        const guide = new WorldGuide(environment);
+        const warnings = [], reasons = [];
+        guide.onWarning = text => warnings.push(text);
+        guide.onRestart = reason => reasons.push(reason);
+        run(guide, 8, frame({ ...onRoad, lateral: 50, distance: 50 }));
+        const back = run(guide, 3, frame(onRoad, { yaw: Math.PI }));
+        expect(back[0][1]).toBe('Wrong way');
+        expect(warnings).toEqual(['Wrong way']);
+        expect(reasons).toEqual(['wrong-way']);
+        const fired = back.find(e => e[2] === 'restart');
+        expect(fired[0]).toBeCloseTo(2, 1);
+    });
+
+    test('rejoining at walking pace ends the warning even when facing backwards', () => {
+        const guide = new WorldGuide(environment);
+        run(guide, 8, frame({ ...onRoad, lateral: 50, distance: 50 }));
+        const back = run(guide, 3, frame(onRoad, { yaw: Math.PI, speed: 2 }));
+        expect(back.some(e => e[1] || e[2])).toBe(false);
+    });
+
     test('riding the road normally never warns (the control)', () => {
         const guide = new WorldGuide(environment);
         guide.onRestart = () => { throw new Error('restart'); };

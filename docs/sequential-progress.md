@@ -2316,3 +2316,7 @@ A temporary copy of `world-hud` without the call to the retired popup kept all a
 ### Leaderboard name entry
 
 The client checked raw length and the form truncated before normalisation. The server checks the NFC, trimmed, uppercased string (dbc733ac) and rejects control and format characters. The real form and session now share that rule. The field has a name, linked guidance and invalid state. A five-letter name with a combining accent now reaches the mock in composed form. An expanding capital and a zero-width character make zero requests. `leaderboard` passed 55/55 after four new failures. Server acceptance is unchanged.
+
+### A single wrong-way countdown
+
+In `WorldGuide.step` (294565ac, a066a363), time off the ride cleared the reverse timer. After eight seconds off-road, a rider who rejoined backwards got another grace period and lost the warning. The grace now applies only before the first warning. The new test failed on a missing warning and now gets one warning and a restart two seconds after rejoining. At walking speed the warning ends. `world-environment` passed 40/40 including both transitions.
