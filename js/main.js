@@ -1208,8 +1208,8 @@ class Game {
     static get WINDOW_BUDGET_MS() { return 1000; }
     static get WINDOW_SAMPLES() { return 3; }
 
-    // The window's scenery reads the view each frame, and its fades step (Scenery.setView, stepFades): a thing in view
-    // is held and fades, out of view it changes at once
+    // Read the new camera before streaming ranks the scenery. The last frame of a fall can face away from
+    // the whole verge the rider sees after the restart, so the old view would drop visible things at once.
     watchWindow(dt) {
         const scenery = this.environment && this.environment.scenery;
         if (!scenery || !scenery.setView) return;
@@ -3470,6 +3470,7 @@ class Game {
             this.stepStopScene(rawDeltaTime);
             // (the crew comes in from wherever it was: what the distance cull hid round it is shown again)
             this.updatePerformanceCulling();
+            this.watchWindow(rawDeltaTime);
             if (this.environment && this.environment.isWorld) this.environment.update(this.vehicle.position, this.stopScene.stop.s, null, Game.SECTION_BUDGET_MS, rawDeltaTime);
             if (this.weatherSystem) this.weatherSystem.update(rawDeltaTime, this.vehicle.position);
             this.stepSceneryView(rawDeltaTime);
@@ -3706,6 +3707,7 @@ class Game {
             // streams by the nearest place on the ride as well as round the bike: Game.worldStreamS)
             // (round the drone while it is out: its camera may be on it, 300 m away)
             const drone = this.drone;
+            this.watchWindow(rawDeltaTime);
             this.environment.update(drone ? drone.streamAt : this.vehicle.position, drone ? drone.streamS() : this.worldStreamS(), this.worldGuideState(rawDeltaTime), Game.SECTION_BUDGET_MS, simulatedThisFrame);
             // (the held view at the leg's end, planned in slices before the line)
             this.prepareEndShot();
@@ -3951,7 +3953,6 @@ class Game {
             TerrainMesh.stepClumps(dt, streamer ? key => { const tile = streamer.tiles.get(key); return !tile || tile.zeroSince !== null; } : null);
         }
         this.budgetWindow();
-        this.watchWindow(dt);
     }
 
     // The line is crossed: the time is frozen, recorded and shown
@@ -5120,13 +5121,13 @@ class Game {
         state.near = env.route.project(fly.x, fly.z, state.near, state.near || {});
         const s = state.near.index >= 0 ? state.near.s : env.startS;
         if (dt > 0) env.streamClockMs += dt * 1000;
+        this.watchWindow(dt);
         env.update(at, s, null, Game.SECTION_BUDGET_MS, 0);
         // (the sun's shadow round the ground under the camera)
         const floor = fly.ground(fly.x, fly.z);
         this.updateShadowCamera(Number.isFinite(floor) ? state.sun.set(fly.x, Math.min(fly.y, floor), fly.z) : at);
         if (typeof LandShade !== 'undefined') LandShade.update(this.scene, this.graphics, this.weatherSystem, env.group);
         this.budgetWindow();
-        this.watchWindow(dt);
 
         const now = performance.now();
         if (now - state.readAt >= 250) {

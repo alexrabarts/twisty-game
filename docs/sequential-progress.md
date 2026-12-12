@@ -2336,3 +2336,9 @@ In 75f3042e the card and every pin shared the hovered target. With the mouse ove
 The tile trace led to an omission in 63ad3c00. Trees, houses and boulders missing from a replacement tile faded out but its missing tufts vanished immediately. A synthetic two-tuft tile in `scenery-still` lost the first tuft in a single frame. The replacement now carries only departing blades still in view, in the existing mesh and outside the new selection. The test measures 1, 0.5 and 0 through two rebuilds and checks the released key and count. 16/16 passed.
 
 This did not clear `world-pops --world andermatt-goeschenen --gpu --seed 1`. It still reported `6 pops in view in the ride`. A trace at 2,626 m showed all 20 sites still present in tile -1,-5 and 14 drawn on the first frame after a crash. The preceding camera saw only four. No rebuild took place at that frame.
+
+### The first camera frame after a crash
+
+On Andermatt to Göschenen, frame 9,687 of the diagnostic switched from 4 to 20 nearby tuft sites in the view when the camera swung back after a crash. The streamer chose against the previous camera because `watchWindow` ran at the end of `stepSceneryView` (a931c656). It now reads the placed camera before streaming on a ride, at a stop and in free flight. The camera and thresholds are unchanged.
+
+`world-pops --gpu --seed 1` over the first 4 km went from 6 to 0 in view on Andermatt (19,583 frames on the repeat). The same check on the Tremola and Airolo to the lookout stayed at 0. Logs in `after/<stage>/view/result.json`.
