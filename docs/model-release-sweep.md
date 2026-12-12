@@ -138,6 +138,17 @@ Closing report: at most 20 lines, in this order, each line one fact.
 - What was left and why: candidates without evidence, taste calls, checks "not run" with the reason.
 - Failures that remain, with the command and the first error line.
 
+## Phase 5: Improve this prompt
+
+Last, improve this file from what your own run showed. It is the only standing brief the next model gets, so a fault you met here will cost the next run the same time.
+
+- Change it only for a fact from this run: a path, probe name or command that was wrong or missing; a step that wasted time or had to be done in another order; an area or candidate list that missed something a measurement found; a rule that was unclear and made you stop or guess; a tool that has since changed.
+- Keep it short. Fix or replace a line before you add one. Remove what no run has needed. Do not add rationale, history or a record of your run: that goes in the progress doc.
+- Keep the rules for samples and names: no example of a good output or a filled-in report, no agent persona name, no model name or version.
+- Check each path, probe name and command you write or keep by running it or listing it. Do not copy a name from memory.
+- Never weaken a hard rule, the privacy gate, the production ban, the limit rules, the taste-call stop or the one-job-at-a-time rule. Never add a way around any of them. A change to those needs the owner's word: list it in your report as a proposal.
+- Make it one commit of its own, `docs: improve the model release sweep prompt`, with the reason for each change in the message, and put it in the same PR flow as your other non-taste work. Add one line to your closing report: what you changed in this file and why, or that you changed nothing.
+
 ## Running things
 
 Never run jest or a probe bare. This repo's jobs must stay off Koho's machines, so always name the hosts. One job at a time, always `--priority low`. If heavy queues the job, read `heavy status` and wait. A job that exits 75 had no free host: run it again.
