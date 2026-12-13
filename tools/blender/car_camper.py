@@ -46,6 +46,9 @@ bike_kit.MATERIALS.update({
     "chassis": (0x2E3033, 0.8, 0.2),
 })
 
+# The far paint's share of the near body's (measured with tools/far-match.mjs: its mean luminance within 5%)
+FAR_DIM = 0.87
+
 # How much each see-through finish hides of what is behind it
 GLASS_ALPHA = {"glass": 0.62, "glass_tint": 0.88}
 
@@ -83,11 +86,13 @@ class CamperKit(CarKit):
     # own colour (the car's) is left alone.
     SHADE = (0.7, 0.92)
 
-    def occlude_car(self, solid, laid, alone):
-        super().occlude_car(solid, laid, alone)
+    def occlude_car(self, solid, laid, alone, far=()):
+        super().occlude_car(solid, laid, alone, far)
         lo, hi = self.SHADE
         for store in (solid, laid):
-            obj = store.get("body")
+            # (the far level is one node, `far`: it falls in the light as the near body does, or it draws a third
+            # brighter at the swap)
+            obj = store.get("body") or store.get("far")
             if obj is None:
                 continue
             mesh = obj.data
@@ -111,6 +116,10 @@ class CamperKit(CarKit):
                 # and the roof, which faces the sky, a step darker again
                 elif y > ROOF - 0.05:
                     f *= 0.9
+                # the far level has none of the near body's small shadows (the lockers' seams, the rain rail, the
+                # awning's case), so its paint is a step darker still to draw as bright as the near body
+                if "far" in store:
+                    f *= FAR_DIM
                 for c in range(3):
                     values[i * 4 + c] *= f
             attribute.data.foreach_set("color", values)
