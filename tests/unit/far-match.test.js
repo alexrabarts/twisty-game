@@ -28,7 +28,7 @@ const KNOWN = {
     'tree:conifer_pine near>mid@140': { iou: 0.78, lum: 0.11, view: 0.18 },
     'tree:broadleaf_ash mid>far@420': { iou: 0.82 },
     'tree:broadleaf_beech mid>far@420': { iou: 0.84, lum: 0.11, view: 0.19 },
-    'vehicle:coach@90': { lum: 0.12, view: 0.91 },
+    'vehicle:coach@90': { lum: 0.12, view: 0.85 },
     'bike:bike08_xsr900@30': { lum: 0.12, view: 0.19 },
     'bike:bike09_duke890@30': { lum: 0.11 },
     'bike:bike04_scrambler@30': { lum: 0.08, view: 0.19 },

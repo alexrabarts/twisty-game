@@ -180,7 +180,7 @@ Measured (worst view IoU; far luminance over near, mean over the views):
 | Beech and ash, mid to far (420 m) | IoU 0.70 to 0.72 | IoU 0.83 to 0.84 (the far crown is every lobe melted into one, at the reach of the near clumps) |
 | Beech and ash, near to mid (140 m) | IoU 0.74 to 0.79 | IoU 0.72 to 0.76 |
 
-What is left (the `KNOWN` table): a conifer's near level has sky between its fronds that its mid level has not (IoU 0.50 to 0.62 at 140 m), the shrub and the conifers' far levels are coarser than their mid ones (0.62 to 0.75 at 420 m), the coach's far file has no mirrors, no roof unit and a shallower windscreen (IoU 0.95, one view +90%), and a bike's `lod1` is 6 to 12% darker than its `lod0` (IoU 0.91 to 0.98).
+What is left (the `KNOWN` table): a conifer's near level has sky between its fronds that its mid level has not (IoU 0.50 to 0.62 at 140 m), the shrub and the conifers' far levels are coarser than their mid ones (0.62 to 0.75 at 420 m), the coach's far file has no roof unit and a shallower windscreen (IoU 0.95, one view +85%; its mirrors are in), and a bike's `lod1` is 6 to 12% darker than its `lod0` (IoU 0.91 to 0.98).
 
 ## A house's shaded side
 

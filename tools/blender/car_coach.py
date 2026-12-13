@@ -448,6 +448,12 @@ def build():
             f.cylinder(HUB, 0.3, (side * TRACK, HUB, axle), "rubber", axis="x", seg=8)
     far.patch(ZF + 0.5, ZF + 0.76, far.r_at(ZF, 0.84), far.r_at(ZF, 1.04), "headlight")
     far.patch(ZR - 0.55, ZR - 0.3, far.r_at(ZR, 0.72), far.r_at(ZR, 1.72), "taillight")
+    # The mirrors, each a head and one beam for its arm: they stand clear of the body and break the coach's outline
+    for side in (-1, 1):
+        head = Vector((side * (W + 0.13), 2.74, 6.6))
+        f.box((0.22, 0.46, 0.08), head, "trim", bevel=0)
+        root = Vector((side * (W - 0.25), 3.7, 6.2))
+        f.lay(f.beam(root, Vector((side * (W + 0.1), 3.3, 6.5)), (0.05, 0.05), "trim", bevel=0))
     f.finish(OUT_FAR, budget=700, unit=0.00025)
     report(f, OUT_FAR)
 
