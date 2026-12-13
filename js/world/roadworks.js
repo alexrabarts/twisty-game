@@ -157,7 +157,7 @@ class Roadworks {
     static get MODELS() {
         return {
             digger: { file: Roadworks.DIGGER_FILE, lod: Roadworks.DIGGER_LOD_M, glass: Roadworks.GLASS_OPACITY },
-            van: { file: Roadworks.VAN_FILE, lod: Roadworks.VAN_LOD_M, glass: Roadworks.VAN_GLASS_OPACITY, env: Roadworks.VAN_GLASS_ENV },
+            van: { file: Roadworks.VAN_FILE, lod: Roadworks.VAN_LOD_M, glass: Roadworks.VAN_GLASS_OPACITY, env: Roadworks.VAN_GLASS_ENV, paint: Roadworks.VAN_PAINT },
             // The welfare corner's toilet and cabin (tools/blender/roadworks_welfare.py): no see-through glass
             toilet: { file: 'assets/roadworks/toilet.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY },
             cabin: { file: 'assets/roadworks/cabin.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY }
@@ -1518,7 +1518,10 @@ class Roadworks {
             if (!parts || !parts.length) throw new Error(`the ${kind}'s file has no ${name}`);
             return parts.map(part => {
                 const glass = part.material.name === 'glass';
-                const mesh = new THREE.InstancedMesh(part.geometry, glass ? Roadworks.smokedGlass(Roadworks.MODELS[kind].glass, Roadworks.MODELS[kind].env) : part.material, n);
+                const paint = Roadworks.MODELS[kind].paint;
+                const material = glass ? Roadworks.smokedGlass(Roadworks.MODELS[kind].glass, Roadworks.MODELS[kind].env)
+                    : paint && part.material.name === 'paint' ? Object.assign(part.material.clone(), paint) : part.material;
+                const mesh = new THREE.InstancedMesh(part.geometry, material, n);
                 mesh.name = `roadworks:${kind}:${name}:${part.material.name}`;
                 mesh.count = 0;
                 mesh.visible = false;
@@ -1607,6 +1610,9 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
     static get GLASS_OPACITY() { return [0.78, 0.95]; }
     static get VAN_GLASS_OPACITY() { return [0.55, 0.88]; }
     static get VAN_GLASS_ENV() { return 0.8; }
+    // The van's paint as the traffic's cars have it (CarModels.LAYOUT paint): a little metal and more of the sky's map, so
+    // the bonnet and the roof show the sky. The file's plain dielectric paint (metalness 0) gave a flat white
+    static get VAN_PAINT() { return { metalness: 0.15, roughness: 0.32, envMapIntensity: 1.4 }; }
 
     // An element's matrix: its place and yaw on the road's grade (its frame's up the road's normal), tipped over by its
     // knock (a light thing knocked flat)
