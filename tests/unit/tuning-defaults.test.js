@@ -466,10 +466,13 @@ describe('the board floors and the rider\'s lean', () => {
         for (let k = 0; k + 1 < stations.length; k++) {
             let best = Infinity;
             for (const lane of [0, 'inside']) {
-                const out = await rideSpan(game, env, { s0: Math.max(env.startS, stations[k]), s1: stations[k + 1] + 40, assist: sharpest.assist, lane, character: rider, bike, speed: fast(0.8), most: 60 * 900 });
-                // The time to the tick at which the run itself passed the next timing line, from a flying start
+                // (a run-up before the link: a roadworks site opens at a timing line, and a rider at pace cannot change
+                // lane inside its taper)
+                const out = await rideSpan(game, env, { s0: Math.max(env.startS, stations[k] - 150), s1: stations[k + 1] + 40, assist: sharpest.assist, lane, character: rider, bike, speed: fast(0.8), most: 60 * 900 });
+                // The time between the ticks at which the run itself passed this timing line and the next, at pace
                 const passed = (out.stations || []).find(st => st.index === k + 1);
-                if (!out.crashed && !out.cut && passed) best = Math.min(best, passed.tick / 60 * 1000);
+                const from = (out.stations || []).find(st => st.index === k);
+                if (!out.crashed && !out.cut && passed) best = Math.min(best, (passed.tick - (from ? from.tick : 0)) / 60 * 1000);
             }
             lines.push(`link ${k}: floor ${row.gateFloorsMs[k]} ms, ride ${Math.round(best)} ms (${(best / row.gateFloorsMs[k]).toFixed(2)})`);
             // A clean ride was made, and it is well over the floor. (With the floors as they were, worked out at the
