@@ -375,7 +375,7 @@ describe('the sports car', () => {
         expect(pane.material.opacity).toBeGreaterThan(0.3);
         expect(pane.material.opacity).toBeLessThan(0.8);
         expect(pane.material.depthWrite).toBe(false);
-        expect(pane.material.side).toBe(game.THREE.FrontSide);
+        expect(pane.material.side).toBe(game.THREE.DoubleSide);
         expect(pane.castShadow).toBe(false);
         ['seat', 'dash', 'interior', 'caliper', 'disc', 'glass_far'].forEach(name => expect(cabin.has(name)).toBe(true));
         // The hatchback's glass stays as it was, solid
@@ -577,7 +577,7 @@ describe('the coach', () => {
             expect(o.material.opacity).toBeGreaterThan(0.4);
             expect(o.material.opacity).toBeLessThan(0.85);
             expect(o.material.depthWrite).toBe(false);
-            expect(o.material.side).toBe(game.THREE.FrontSide);
+            expect(o.material.side).toBe(game.THREE.DoubleSide);
             expect(o.castShadow).toBe(false);
         });
         // The hatchback's glass stays opaque: a finish is shared within one file only
@@ -694,7 +694,7 @@ describe('the camper', () => {
         expect(Object.keys(glass).sort()).toEqual(['glass', 'glass_tint']);
         Object.values(glass).flat().forEach(o => {
             expect(o.material.depthWrite).toBe(false);
-            expect(o.material.side).toBe(game.THREE.FrontSide);
+            expect(o.material.side).toBe(game.THREE.DoubleSide);
             expect(o.castShadow).toBe(false);
         });
         expect(glass.glass[0].material.opacity).toBeLessThan(glass.glass_tint[0].material.opacity);

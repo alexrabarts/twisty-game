@@ -161,6 +161,10 @@ diffuseColor.a = mix( ${EDGE_ALPHA.toFixed(3)}, ${face}, glassFacing );
         }
         // The baked occlusion rides in the vertex colours
         material.vertexColors = true;
+        // A pane faces out of the car, so from inside the far side's glass would be culled and the cabin would open
+        // onto the scenery with nothing in its windows; drawn from both faces (three draws the back faces first) the
+        // far side tints what is seen through it, as a window seen through the near one
+        if (material.transparent) material.side = THREE.DoubleSide;
         if (material.transparent && style === "sports") seeThrough(material);
         own.set(source.name, material);
       }
