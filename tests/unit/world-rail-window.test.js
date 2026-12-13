@@ -91,7 +91,7 @@ const STAGE_SHARE = {
     'grimsel-furka': 0.13,
     'goeschenen-susten': 0.08,
     'gotthard-north': 0.08,
-    'furka-hospental': 0.065
+    'furka-hospental': 0.075
 };
 const far = (rows, id) => rows.filter(r => Math.abs(r.share) > (STAGE_SHARE[id] || ROOM_SHARE));
 

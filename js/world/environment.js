@@ -299,6 +299,8 @@ class WorldEnvironment {
         this.access = data.access && typeof AccessWorld !== 'undefined' ? AccessWorld.attach(this, data.access) : null;
         // The railways (RailWorld): the land shaped to the track bed and cut to its tubes before any tile is drawn
         this.rail = data.rail && typeof RailWorld !== 'undefined' ? RailWorld.attach(this, data.rail) : null;
+        // (the land laid to the ways after the railway's bed is benched: the paths' cuts win over a bed's batter)
+        if (this.access) this.access.shapeLand();
         this.buildStationsAndGates();
         this.buildFixtures();
         this.streamer = new WorldStreamer({

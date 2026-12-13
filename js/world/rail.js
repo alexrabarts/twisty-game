@@ -210,6 +210,20 @@ class WorldRail {
         }
         let moved = 0;
         const zones = tile.zones, heights = tile.heights;
+        const protectedBeside = n => {
+            if (!zones) return false;
+            const i = n % N, j = (n - i) / N;
+            for (let dj = -1; dj <= 1; dj++) {
+                for (let di = -1; di <= 1; di++) {
+                    const a = i + di, b = j + dj;
+                    if ((di || dj) && a >= 0 && a < N && b >= 0 && b < N) {
+                        const z = zones[b * N + a];
+                        if (z === 1) return true;
+                    }
+                }
+            }
+            return false;
+        };
         for (let n = 0; n < count; n++) {
             // (a road's batter, zone 2, is earthwork the bed may cut or fill; the road's band, a wall, a drop and water
             // keep theirs)
@@ -223,6 +237,9 @@ class WorldRail {
             }
             // (under a deck the land stays under its soffit, unless open track is nearer: an abutment meets that)
             if (cap[n] < Infinity && (!held[n] || deckNear[n] < best[n]) && h > cap[n]) h = cap[n];
+            // (a node beside the road band never rises: the drawn triangle between them would lift the land over the
+            // road's band, and the pits below close what the bed leaves of the land over the ballast)
+            if (h > heights[n] && protectedBeside(n)) continue;
             if (Math.abs(h - heights[n]) > 1e-4) {
                 heights[n] = h;
                 moved++;

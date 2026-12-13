@@ -41,7 +41,7 @@ const KNOWN = {
     'andermatt-goeschenen': 50,
     'goeschenen-susten': 495,
     'susten-gadmen': 218,
-    'gadmen-innertkirchen': 445,
+    'gadmen-innertkirchen': 446,
     'innertkirchen-guttannen': 510,
     'guttannen-grimsel': 59,
     // legs 9 and 10 (worlds/furka), their first count (2026-11-30)

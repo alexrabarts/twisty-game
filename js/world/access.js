@@ -204,7 +204,8 @@ class AccessWorld {
     static attach(env, data) {
         const access = new WorldAccess(data);
         const world = new AccessWorld(env, access);
-        env.data.reshape(tile => access.shapeTile(tile));
+        // (the land is laid to the paths by `shapeLand`, which the environment calls once the railway has shaped its own:
+        // a bed's batter near a path would else lift the land the path cut)
         if (env.ground) env.ground.access = access;
         const list = env.data.buildings || [];
         list.forEach((b, index) => {
@@ -215,6 +216,11 @@ class AccessWorld {
         });
         env.group.add(world.group);
         return world;
+    }
+
+    // The land laid to the paths, after the other shapers of every tile held or decoded from here on
+    shapeLand() {
+        this.env.data.reshape(tile => this.access.shapeTile(tile));
     }
 
     constructor(env, access) {

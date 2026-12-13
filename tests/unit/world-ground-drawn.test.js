@@ -20,11 +20,11 @@ const KNOWN = {
     'gotthard-north': 7,
     'airolo-lookout': 9,
     'lookout-andermatt': 8,
-    'andermatt-goeschenen': 3,
+    'andermatt-goeschenen': 4,
     'goeschenen-susten': 0,
     'susten-gadmen': 0,
     'gadmen-innertkirchen': 2,
-    'innertkirchen-guttannen': 2,
+    'innertkirchen-guttannen': 3,
     'guttannen-grimsel': 6,
     // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
     // (2 to 1 on 2026-12-05 with the side roads' depth by the graph)

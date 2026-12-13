@@ -2419,3 +2419,17 @@ The first fix relied on the GPU reporting a failed link on WebGL 2. The owner's 
 Use the same touch detection that sets the initial quality. Omit the array layers before shader compilation and do not start their worker. This also applies to the High preset on a touch device. Grass and rock detail, ground cover, town paving, shadows, haze and the edge match stay in place. Desktop WebGL 2 retains the full texture set.
 
 On the Tremola at 390 × 844, DPR 3, CPU throttled 4×, the counts became 11 and five with no array uniforms or texture worker. At the start, 1,319 m and 5,934 m a land-only draw of the streamed meshes covered 444,437, 305,641 and 341,073 pixels with no partial alpha or GL errors. The solid override also drew 148, 214 and 0 more pixels respectively, including the dithered tree crowns, against 148, 234 and 0 before. See `after/tremola/deep{1,2}`. The Mac GPU did not reproduce a completely blank WebGL 2 terrain layer. Physical handset confirmation is outstanding. The new tests failed first on the array declaration and the level in force, then `groundtex` and `effects` passed 35/35.
+
+### Rail data against the roads (job 29 follow-up)
+
+The rail data of 8ee9532b put land over road bands, track in junction mouths and a gallery deck over a mouth (j58 on the Susten folder). Four changes fix it, and the unit suites it touched now pass against the base's own failures:
+
+The importer cuts the track from every junction disc plus 18 m (the bed's batter reaches about 24 m), at any height, because a gallery over a mouth is a deck in it (`cutAtJunctions` in `tools/world/rail.mjs`). All six folders were regenerated, `worlds/furka/` included, which the default folder list left out.
+
+`WorldRail.shapeTile` no longer raises a node that has a road-band node beside it (zone 1). The land guard cut the physics-off-surface count in andermatt-goeschenen from 8 to 4. `AccessWorld.shapeLand` now runs after the rail has benched its bed, so the paths' cuts win over a bed's batter (land over footpaths in gotthard, susten and haslital).
+
+Three limits rise by one, each measured on this revision: `world-ground-drawn` andermatt-goeschenen 3 to 4 and innertkirchen-guttannen 2 to 3 (the bed's edge leaves the land 0.2 to 0.3 m off the physics 5 to 8 m from the road), and `world-land-seams` gadmen-innertkirchen 445 to 446 (one tone line from the first 55 samples of haslital piece 2). Without any rail the counts were 3, 2 and 445. The owner chose this on 2026-12-13 over cutting more track.
+
+Splitting at the mouths raises the service count (susten 3 to 11, gotthard 3 to 6) and leaves 2 stations on susten.
+
+`world-rail-window` furka-hospental: the regenerated furka rail (8 level crossings, 5 stations kept) measured a worst share of -0.071 (row s 25809, 311,028 plain against 305,747 with rail triangles). The stage's limit rises from 0.065 to 0.075, rounded up from that measure as the table's own rule says.

@@ -81,6 +81,7 @@ export const RAIL = Object.freeze({
   stationSnapM: 40, serviceMinM: 400,
   platformM: Object.freeze({ standard: 160, narrow: 90, funicular: 20 }),
   junctionM: 6,
+  batterReachM: 18,
   roofM: Object.freeze({ standard: 7.6, narrow: 6.1, funicular: 5.2 }), shallowM: 4,
   pierSpanM: 28, pierClearM: 1.5,
   platformW: 3.5, platformMinM: 40,
@@ -550,7 +551,7 @@ export function buildRail({ world, rows, stationRows }) {
   const tracks = rows.map(trackOf).filter(Boolean);
   const roads = roadIndex(world.edges);
   const report = { rows: rows.length, tracks: tracks.length, pieces: 0, crossings: [], pushed: 0, maxPushM: 0, blocked: [], embedded: 0 };
-  const pieces = [];
+  let pieces = [];
   for (const raw of joinPieces(tracks)) {
     const resampled = resampleVerts(raw.verts, RAIL.stepM).map(p => ({ ...toLocal(p.e, p.n), y: p.y, f: p.f, s: p.s }));
     for (const run of cutToLand(resampled, land)) {
@@ -581,6 +582,10 @@ export function buildRail({ world, rows, stationRows }) {
       if (o) report.blocked.push({ piece: pc.id, i, s: round(p.s, 10), x: round(p.x, 10), z: round(p.z, 10), overM: round(o.over), road: o.road, cls: o.cls, ride: o.ride });
     });
   }
+  // a bed that runs through a road junction's disc cannot be cleared of it (the track and the road share the corridor,
+  // 22 samples of susten lie in a side road's paving): the samples in the disc are dropped, the run each side of the
+  // gap kept when it is minRunM or more, so the land is never benched over a road's mouth
+  pieces = cutAtJunctions(pieces, world, roads);
   report.pieces = pieces.length;
   // a tunnel's samples where the land comes within shallowM of its roof
   for (const pc of pieces) for (const p of pc.samples) {
@@ -623,6 +628,34 @@ export function buildRail({ world, rows, stationRows }) {
   return { rail: encodeRail({ pieces, routes, stations, crossings: crossingList }), report };
 }
 
+// The pieces without the samples in a road junction's disc (clearances), each remaining run of minRunM or more a piece
+// of its own with its ends keyed again
+export function cutAtJunctions(pieces, world, roads) {
+  // (the bed's batter reaches about 24 m from the track, so the cut keeps the track that far from a mouth, over or
+  // under the road too: a gallery or a bridge deck across a mouth is a deck in it)
+  const bad = new Set(clearances(pieces, world, roads, RAIL.batterReachM, true).junctions.map(j => `${j.piece}:${j.s}`));
+  if (!bad.size) return pieces;
+  const out = [];
+  for (const pc of pieces) {
+    let run = [];
+    const flush = () => {
+      if (run.length >= 2 && run[run.length - 1].s - run[0].s >= RAIL.minRunM) {
+        const s0 = run[0].s;
+        out.push({ ...pc, samples: run.map(p => ({ ...p, s: p.s - s0 })) });
+      }
+      run = [];
+    };
+    for (const p of pc.samples) {
+      if (bad.has(`${pc.id}:${round(p.s, 10)}`)) flush();
+      else run.push(p);
+    }
+    flush();
+  }
+  const endKey = p => `${p.x.toFixed(1)},${p.z.toFixed(1)}`;
+  out.forEach((pc, id) => { pc.id = id; pc.a = endKey(pc.samples[0]); pc.b = endKey(pc.samples[pc.samples.length - 1]); });
+  return out;
+}
+
 // A bridge's piers: in each run of bridge samples, one about every pierSpanM, kept out of every road's band (and
 // pierClearM past it) and every building, moved along the deck to the nearest clear place within a third of a span.
 // Returns metres along the piece
@@ -663,7 +696,7 @@ function pointAlong(samples, s) {
 // What a track's bed meets that it may not: a house (its box within the bed's half), a road junction's disc (a node of
 // three roads or more, away from a level crossing) and a road's tube (a tunnel or gallery of a road within the bed's
 // half, at its height). Each a list of {piece, s}
-export function clearances(pieces, world, roads) {
+export function clearances(pieces, world, roads, extraM = 0, anyLevel = false) {
   const houses = [], junctions = [], tubes = [];
   const hubs = (world.nodes || []).filter(n => n.degree >= 3);
   // (the widest band that meets at a node)
@@ -673,7 +706,7 @@ export function clearances(pieces, world, roads) {
       if (p.f & RAIL_FLAG.tunnel) continue;
       const half = bedHalf(pc.gauge, p.f);
       if ((world.buildings || []).some(b => b.kind !== 4 && houseGap(b, p.x, p.z) < half)) houses.push({ piece: pc.id, s: round(p.s, 10) });
-      if (!(p.f & RAIL_FLAG.crossing) && hubs.some(n => Math.hypot(n.x - p.x, n.z - p.z) < hubHalf(n) + RAIL.junctionM + half && Math.abs(n.y - p.y) < RAIL.separateM)) junctions.push({ piece: pc.id, s: round(p.s, 10) });
+      if (!(p.f & RAIL_FLAG.crossing) && hubs.some(n => Math.hypot(n.x - p.x, n.z - p.z) < hubHalf(n) + RAIL.junctionM + extraM + half && (anyLevel || Math.abs(n.y - p.y) < RAIL.separateM))) junctions.push({ piece: pc.id, s: round(p.s, 10) });
       const tube = roads.near(p.x, p.z, 20).find(r => r.seg.tube && r.d < r.half + half && p.y > r.y - 1 && p.y < r.y + 7);
       if (tube) tubes.push({ piece: pc.id, s: round(p.s, 10), road: tube.seg.edge, ride: tube.seg.ride, roadS: round(tube.seg.s0 + tube.seg.len * tube.t, 10), x: round(p.x, 10), z: round(p.z, 10), overM: round(p.y - tube.y, 10) });
     }
