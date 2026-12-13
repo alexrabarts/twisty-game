@@ -4756,7 +4756,7 @@ class Vehicle {
             const arm = arms && arms[side];
             if (arm) {
                 hold.to.copy(arm.end).applyMatrix4(hold.plain).sub(rig.point).applyQuaternion(rig.turn).add(rig.point).applyMatrix4(hold.inverse);
-                arm.place(hold.to.clone(), hold.end.copy(hold.into).multiply(rig.turn).multiply(hold.q), plain ? plain.elbows : 0, plain ? hold.knee : null);
+                arm.place(hold.to.clone(), hold.end.copy(hold.into).multiply(rig.turn).multiply(hold.q), plain ? plain.elbows : 0, plain ? hold.knee : null, null, plain ? plain.lift : 0);
             }
             // The left foot at a stop is on the ground (updateFooting)
             const leg = legs && legs[side];
@@ -7144,7 +7144,8 @@ Vehicle.BODY = Object.freeze({ roll: 0.35, shift: 0.16, full: 0.87, usual: 0.57 
 // STYLES by its riding position (Vehicle.postureRow): `pull`, `tuck` and `brace` are radians of the upper body's pitch
 // about the hips at a whole share (forward, forward, back); `head` the share of the pitch the head turns back up to
 // keep its eyes on the road. A body pitched forward takes its elbows out by `elbowsOut` for each radian (a shoulder
-// lowered over the tank hangs its elbow down into it otherwise; the tuck's elbows in did too). The hips stay where
+// lowered over the tank hangs its elbow down into it otherwise; the tuck's elbows in did too); a style with `elbowsUp` also takes
+// that many times the pitch of the elbow's downward lean away (the race style's elbows ride over the tank, not on it). The hips stay where
 // they sit and the knees where they are built: every detailed bike's knees already meet its tank, and a hip moved
 // along the seat or a knee brought in put a thigh or a shin through the bodywork (tests/unit/rider-posture.test.js). A
 // brace never takes the spine more than `backMost` rad behind upright, and no share takes a shoulder further from its
@@ -7156,7 +7157,7 @@ Vehicle.POSTURE = Object.freeze({
     climbMost: 0.2, accelMost: 20, stepMost: 1 / 30,
     backMost: 0, reachMost: 0.97, reachLeast: 0.5, elbowsOut: 1.5,
     STYLES: Object.freeze({
-        race: Object.freeze({ pull: 0.26, tuck: 0.45, brace: 0.3, head: 0.5 }),
+        race: Object.freeze({ pull: 0.26, tuck: 0.45, brace: 0.3, head: 0.5, elbowsUp: 2.4 }),
         road: Object.freeze({ pull: 0.3, tuck: 0.16, brace: 0.22, head: 0.5 }),
         adv: Object.freeze({ pull: 0.28, tuck: 0.1, brace: 0.2, head: 0.5 }),
         commuter: Object.freeze({ pull: 0.12, tuck: 0.02, brace: 0.12, head: 0.5 }),
@@ -7322,6 +7323,7 @@ Vehicle.postureRider = (owner, state, plainX, plainY, plainZ, share = 1) => {
     owner.riderPlain.y = plainY;
     owner.riderPlain.z = plainZ;
     owner.riderPlain.elbows = -Vehicle.POSTURE.elbowsOut * Math.max(0, pitch);
+    owner.riderPlain.lift = Math.min(0.9, (row.elbowsUp || 0) * Math.max(0, pitch));
     owner.posturePitch = pitch;
 };
 // The stop pose (Vehicle.updateFooting): under STOP_SPEED (m/s) the bike leans FOOT_LEAN (radians) to its left and the
@@ -7518,14 +7520,16 @@ Vehicle.rigLimb = ({ rider, root, mid, end, pieces, carried }) => {
         // bends (a knee that keeps its way in the bike's axes while the body pitches over it). `bendToward` is the way
         // the middle joint bends where it differs from the way it was built (the leg that swings over the seat).
         // Nothing is allocated: a fall places every limb each frame
-        place(to, endTurn, inward = 0, hint = null, bendToward = null) {
+        place(to, endTurn, inward = 0, hint = null, bendToward = null, lift = 0) {
             now.end = to;
             const base = bendToward || toward;
             let way = base;
-            if (inward !== 0 || hint) {
+            if (inward !== 0 || hint || lift !== 0) {
                 way = inner.copy(base);
                 if (hint) way.applyQuaternion(hint);
                 if (inward !== 0) way.setX(way.x * (1 - inward));
+                // (`lift` of the way it hangs down is taken away: an elbow that clears the tank under a forearm laid along it)
+                if (lift !== 0) way.setY(way.y > 0 ? way.y : way.y * (1 - lift));
             }
             now.mid = Vehicle.joint(rest.root, to, a, b, way, bent);
             for (const piece of held) {
