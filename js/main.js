@@ -2133,7 +2133,9 @@ class Game {
         if (!graphics || !env || !env.isWorld || typeof TubeShade === 'undefined' || !env.tubeShareAt) return;
         const L = TubeShade.LIGHT;
         const at = this.vehicle ? Math.max(0, (this.vehicle.routeS || 0) - 4) : 0;
-        const share = this.vehicle ? env.tubeShareAt(at) : 0;
+        // (the eye takes the light of an exit before the portal: it lets go of its gain `exitM` ahead of one, not at it, so the
+        // day seen through the mouth is not drawn at a tunnel's exposure and blown out in the bloom)
+        const share = this.vehicle ? Math.min(env.tubeShareAt(at), env.tubeShareAt(at + L.exitM)) : 0;
         const goal = 1 + (L.adapt - 1) * share;
         // (the sun's way, for a gallery's openings: TubeShade: tubeWindow)
         const sun = this.directionalLight;
