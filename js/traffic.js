@@ -2986,6 +2986,12 @@ class Car {
             const lane = laneOf(route, this, this.currentSegment + this.segmentProgress, this.laneSample || (this.laneSample = {}));
             this.carGroup.position.set(lane.x, lane.y + 0.32, lane.z);
             this.carGroup.rotation.y = this.direction === 1 ? lane.heading : lane.heading + Math.PI;
+            // (the body lies along the road: its axles' heights, a wheelbase apart, give the pitch; yaw first, then pitch)
+            const u = this.currentSegment + this.segmentProgress, reach = ((this.spec && this.spec.wheelbase) || 2.7) / 2 / Math.max(lane.metres, 0.05);
+            const ahead = laneOf(route, this, u + this.direction * reach, this.pitchAhead || (this.pitchAhead = {}));
+            const behind = laneOf(route, this, u - this.direction * reach, this.pitchBehind || (this.pitchBehind = {}));
+            this.carGroup.rotation.order = 'YXZ';
+            this.carGroup.rotation.x = -Math.atan2(ahead.y - behind.y, Math.hypot(ahead.x - behind.x, ahead.z - behind.z) || 1);
             return;
         }
         const road = route.sampleAt(this.currentSegment, this.segmentProgress, this.roadSample || (this.roadSample = {}));
