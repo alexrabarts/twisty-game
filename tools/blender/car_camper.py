@@ -46,6 +46,9 @@ bike_kit.MATERIALS.update({
     # and a wall would show the scenery behind it
     "lining": (0x3A4656, 0.85, 0.0),
     "dash_top": (0x44484E, 0.75, 0.0),
+    # The door cards' pockets and panels, and the curtains pulled back at each window
+    "door_card": (0x2A2F37, 0.8, 0.0),
+    "curtain": (0xDCCFA0, 0.95, 0.0),
     "chassis": (0x2E3033, 0.8, 0.2),
 })
 
@@ -569,6 +572,15 @@ def build(far=False):
             span(side, 1.3, 2.7, 0.92, 1.2, 0.96)
             span(side, 1.3, CAB_GLASS[0], 1.2, 1.95, 0.96)
             span(side, CAB_GLASS[1], 2.7, 1.2, 1.45, 0.96)
+            # The cab door's card: a panel with its pocket
+            k.emit([(side * 0.95, 0.97, 1.5), (side * 0.95, 0.97, 2.5), (side * 0.95, 1.1, 2.5), (side * 0.95, 1.1, 1.5)], [(0, 1, 2, 3)], "door_card", flat=True)
+            # The curtains of the windows, drawn back to one side
+            for w0, w1 in wins:
+                if side < 0 and w0 < 0 < w1:
+                    continue
+                k.curtain(side, w1 - (w1 - w0) * 0.4, w1 - 0.02, WIN_LO + 0.03, WIN_HI - 0.03, HALF - 0.075, folds=1, depth=0.05)
+        # The entrance door's card, on the right
+        k.emit([(-(HALF - 0.062), 0.95, DOOR[0] + 0.03), (-(HALF - 0.062), 0.95, DOOR[1] - 0.03), (-(HALF - 0.062), 1.25, DOOR[1] - 0.03), (-(HALF - 0.062), 1.25, DOOR[0] + 0.03)], [(0, 1, 2, 3)], "door_card", flat=True)
         w = HALF - 0.07
         k.emit([(-w, 0.55, TAIL + 0.06), (w, 0.55, TAIL + 0.06), (w, 2.55, TAIL + 0.06), (-w, 2.55, TAIL + 0.06)], [(0, 1, 2, 3)], "lining", flat=True)
         k.emit([(-w, 2.66, -3.42), (w, 2.66, -3.42), (w, 2.66, 1.2), (-w, 2.66, 1.2)], [(0, 1, 2, 3)], "lining", flat=True)
@@ -598,14 +610,15 @@ def build(far=False):
 
 
     if not far:
-        k.material("lining").use_backface_culling = False
+        for name in ("lining", "door_card", "curtain"):
+            k.material(name).use_backface_culling = False
         for mat, alpha in GLASS_ALPHA.items():
             glass = k.material(mat)
             glass.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = alpha
             glass.surface_render_method = "BLENDED"
             glass.use_backface_culling = True
     name = "camper_far" if far else "camper"
-    k.finish(os.path.join(OUT_DIR, f"{name}.glb"), budget=1250 if far else 7700, alone=("wheel",), unit=0.001)
+    k.finish(os.path.join(OUT_DIR, f"{name}.glb"), budget=1250 if far else 7720, alone=("wheel",), unit=0.001)
     if not far:
         preview(k, "camper", height=1.3)
 

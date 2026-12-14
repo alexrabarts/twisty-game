@@ -106,9 +106,9 @@ class TubeLining {
     // Albedo of each kind (sRGB, as every vertex colour of a world)
     static get COLORS() {
         return {
-            concrete: [0.47, 0.46, 0.44], rock: [0.40, 0.38, 0.35], roof: [0.40, 0.39, 0.38], walk: [0.46, 0.45, 0.43],
-            lens: [0.95, 0.92, 0.86], metal: [0.46, 0.47, 0.48], sign: [0.06, 0.42, 0.22], door: [0.58, 0.59, 0.58],
-            pillar: [0.50, 0.49, 0.47], shotcrete: [0.45, 0.44, 0.42], fan: [0.38, 0.39, 0.40]
+            concrete: [0.46, 0.46, 0.46], rock: [0.38, 0.38, 0.38], roof: [0.40, 0.40, 0.40], walk: [0.45, 0.45, 0.45],
+            lens: [0.95, 0.92, 0.86], metal: [0.46, 0.47, 0.48], sign: [0.06, 0.42, 0.22], door: [0.58, 0.58, 0.58],
+            pillar: [0.49, 0.49, 0.49], shotcrete: [0.44, 0.44, 0.44], fan: [0.38, 0.39, 0.40]
         };
     }
 
@@ -1008,7 +1008,7 @@ vec3 tubeDayLeft(vec3 indirect, float share) {
 // (toward -1 at the hill-side wall to 1 at the openings: the light falls off away from them)
 vec3 tubeGalleryFill(vec3 indirect, float share, float hold, float up, float toward) {
     float grey = dot(indirect, vec3(0.2126, 0.7152, 0.0722));
-    vec3 fill = grey * vec3(1.0, 0.97, 0.92) * mix(0.4, 0.75, 0.5 + 0.5 * up) * (0.675 + 0.325 * clamp(toward, -1.0, 1.0));
+    vec3 fill = grey * vec3(1.0) * mix(0.4, 0.75, 0.5 + 0.5 * up) * (0.675 + 0.325 * clamp(toward, -1.0, 1.0));
     return mix(indirect * (1.0 - share), fill, hold);
 }`;
     }
@@ -1094,13 +1094,12 @@ vec3 tubeEmit = vec3(0.0);
     float dist = length(vViewPosition);
     float fine = 1.0 - smoothstep(40.0, 160.0, dist);
     vec2 bay = tubeBay(tubeS);
-    float bayTone = 1.0 + 0.11 * (tubeHash(vec2(bay.x, 5.0)) - 0.5);
-    float bayTint = 0.03 * (tubeHash(vec2(bay.x, 9.0)) - 0.5);
+    float bayTone = 1.0 + 0.008 * (tubeHash(vec2(bay.x, 5.0)) - 0.5);
     vec3 c = diffuseColor.rgb;
     if (tubeKind == ${f(K.concrete)} || tubeKind == ${f(K.roof)} || tubeKind == ${f(K.pillar)} || ((tubeKind == ${f(K.rock)} || tubeKind == ${f(K.shotcrete)}) && tubeH < ${f(T.plinthM)})) {
         bool roof = tubeKind == ${f(K.roof)};
         vec2 p = roof ? vec2(tubeS, vTubeAux.z) : vec2(tubeS, tubeH);
-        c *= bayTone * vec3(1.0 + bayTint, 1.0, 1.0 - bayTint);
+        c *= bayTone;
         // the formwork: a lift line every 1.25 m up, faint, and the tie holes in rows
         if (!roof) {
             float lift = abs(fract(tubeH / 1.25) - 0.5) * 1.25;
@@ -1111,11 +1110,11 @@ vec3 tubeEmit = vec3(0.0);
         // the seam: a dark joint, and below some of them lime washed out of it
         c *= mix(0.55, 1.0, smoothstep(0.008, 0.025, bay.y) * fine + (1.0 - fine) * 0.97);
         float lime = step(0.62, tubeHash(vec2(bay.x, 11.0))) * (1.0 - smoothstep(0.05, 0.55 + 0.3 * tubeNoise(vec2(tubeH, bay.x)), bay.y));
-        if (!roof) c = mix(c, vec3(0.62, 0.61, 0.58), lime * 0.45 * smoothstep(0.8, 4.0, tubeH) * tubeNoise(vec2(tubeS * 6.0, tubeH * 0.6)));
+        if (!roof) c = mix(c, vec3(0.6), lime * 0.05 * smoothstep(0.8, 4.0, tubeH) * tubeNoise(vec2(tubeS * 6.0, tubeH * 0.6)));
         // water: streaks run down from the roof in some bays, darker where they are wet
         float streak = smoothstep(0.58, 0.8, tubeNoise(vec2(tubeS * 2.2 + tubeNoise(vec2(tubeH * 0.4, bay.x)) * 0.6, tubeH * 0.07 + bay.x)));
         streak *= step(0.35, tubeHash(vec2(bay.x, 13.0))) * smoothstep(0.5, 3.5, tubeH);
-        if (!roof) c *= 1.0 - 0.28 * streak;
+        if (!roof) c *= 1.0 - 0.08 * streak;
         // broad stains over metres
         float stain = tubeFbm(p * 0.35 + 2.0);
         c *= 0.86 + 0.26 * stain;
@@ -1127,7 +1126,7 @@ vec3 tubeEmit = vec3(0.0);
             // the dirty band from the traffic: spray and soot low on the wall, darkest a hand over the walkway
             float band = 1.0 - smoothstep(0.35, 1.7 + 0.4 * tubeNoise(vec2(tubeS * 0.25, 1.0)), tubeH);
             float splash = 0.6 + 0.4 * tubeNoise(vec2(tubeS * 3.0, tubeH * 6.0));
-            c = mix(c, vec3(0.13, 0.12, 0.11), band * splash * 0.62);
+            c = mix(c, vec3(0.12), band * splash * 0.62);
         }
     } else if (tubeKind == ${f(K.rock)} || tubeKind == ${f(K.shotcrete)}) {
         vec2 p = vec2(tubeS, tubeH);
@@ -1140,7 +1139,7 @@ vec3 tubeEmit = vec3(0.0);
             c *= (0.68 + 0.55 * tone) * (0.88 + 0.24 * beds) * (0.92 + 0.16 * speck * fine);
             float clump = smoothstep(0.55, 0.75, tubeNoise(p * 0.22 + 4.0));
             c *= mix(1.0, 0.72, smoothstep(0.95, 0.995, crack) * clump * fine);
-            c = mix(c, c * vec3(1.15, 0.98, 0.82), smoothstep(0.55, 0.85, tubeNoise(p * 0.3 + 5.0)) * 0.6);
+            c = mix(c, c * vec3(1.04, 1.0, 0.96), smoothstep(0.55, 0.85, tubeNoise(p * 0.3 + 5.0)) * 0.3);
             float wet = smoothstep(0.6, 0.85, tubeNoise(vec2(tubeS * 0.9 + tubeNoise(vec2(tubeH * 0.5, 2.0)), tubeH * 0.12)));
             c *= 1.0 - 0.35 * wet;
         } else {
@@ -1252,7 +1251,11 @@ totalEmissiveRadiance += tubeEmit;`)
     // (only at the valley wall itself: the hill-side wall faces the openings too, and is inside)
     bool atWall = vTubeAux.z * wallSide > abs(vTubeDay.z) - 0.6;
     if (abs(vTubeDay.z) > 0.5 && atWall && (dot(nW, right) * wallSide > 0.3 || (nW.y > 0.7 && tubeH > ${f(T.open.to)}))) inside = false;
-    float share = inside ? vTube.w : 0.0;
+    // (a tunnel's share of the tube's own light from the metres in from the portal, as TubeLining.share, worked per pixel:
+    // taken from the rows' corners it bends at every row and shows as a band across the wall)
+    float shareT = clamp(vTubeAux.w / ${f(TubeLining.TUBE.dayM)}, 0.0, 1.0);
+    float shareFrag = abs(vTubeDay.z) > 0.5 ? vTube.w : shareT * shareT * (3.0 - 2.0 * shareT);
+    float share = inside ? shareFrag : 0.0;
     vec3 nT = vec3(dot(nW, along), dot(nW, right), nW.y);
     // (the lamps of a lit tunnel only: TubeLining.lit)
     vec3 lamps = inside && vTubeDay.x > 0.001 ? tubeLamps(tubeS, vTubeAux.z, tubeH, nT, vTubeAux.w) * vTubeDay.x : vec3(0.0);
@@ -1272,7 +1275,7 @@ totalEmissiveRadiance += tubeEmit;`)
 }`);
             LandShade.injectHaze(shader);
         };
-        material.customProgramCacheKey = () => 'world-tube-3';
+        material.customProgramCacheKey = () => 'world-tube-5';
         TubeShade.lining = material;
         return material;
     }

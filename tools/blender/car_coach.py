@@ -33,6 +33,7 @@ bike_kit.MATERIALS.update({
     "upholstery": (0x252C3A, 0.95, 0.0),
     "headrest": (0x9C988F, 0.9, 0.0),
     "liner": (0x45484D, 0.9, 0.05),
+    "curtain": (0x8C4457, 0.95, 0.0),
     "wheel_rim": (0xA3A8AF, 0.4, 0.45),
     "reflector": (0x8A0C0C, 0.3, 0.0),
     "rack": (0x50555C, 0.6, 0.2),
@@ -424,6 +425,22 @@ def build():
     for side, zs in posts.items():
         for z in zs:
             k.box((0.04, 1.32, 0.06), (side * (W - 0.1), 2.64, z), "cabin", bevel=0)
+    # Curtains over the upper part of each window bay, between the posts (not at the doors' glass or the driver's)
+    for side, zs in posts.items():
+        edges = sorted([-5.45, *[z for z in zs if z < 4.1], 4.1])
+        for z0, z1 in zip(edges, edges[1:]):
+            if side < 0 and any(d0 - 0.1 < (z0 + z1) / 2 < d1 + 0.1 for d0, d1 in DOORS):
+                continue
+            k.curtain(side, z0 + 0.06, z1 - 0.06, 2.55, 3.3, W - 0.14, folds=1, depth=0.05)
+    # The door cards on the low wall: a panel on each door and a grab rail at the entrances, the driver's with its armrest,
+    # and a trim rail along the top of the wall
+    for side in (-1, 1):
+        k.emit([(side * (W - 0.09), 1.94, -5.4), (side * (W - 0.09), 1.94, 5.1), (side * (W - 0.09), 1.99, 5.1), (side * (W - 0.09), 1.99, -5.4)], [(0, 1, 2, 3)], "liner", flat=True)
+    for d0, d1 in DOORS:
+        k.emit([(-(W - 0.09), 1.5, d0 + 0.05), (-(W - 0.09), 1.5, d1 - 0.05), (-(W - 0.09), 1.9, d1 - 0.05), (-(W - 0.09), 1.9, d0 + 0.05)], [(0, 1, 2, 3)], "liner", flat=True)
+        k.emit([(-(W - 0.16), 1.95, d1 - 0.14), (-(W - 0.16), 1.95, d1 - 0.1), (-(W - 0.16), 3.2, d1 - 0.1), (-(W - 0.16), 3.2, d1 - 0.14)], [(0, 1, 2, 3)], "liner", flat=True)
+    k.emit([(W - 0.09, 1.5, 4.3), (W - 0.09, 1.5, 5.0), (W - 0.09, 1.9, 5.0), (W - 0.09, 1.9, 4.3)], [(0, 1, 2, 3)], "liner", flat=True)
+    k.emit([(W - 0.12, 1.8, 4.4), (W - 0.12, 1.8, 4.9), (W - 0.12, 1.86, 4.9), (W - 0.12, 1.86, 4.4)], [(0, 1, 2, 3)], "trim", flat=True)
     rows = [4.05 - 0.82 * n for n in range(12)]
     for side in (-1, 1):
         for z in rows:
@@ -443,6 +460,8 @@ def build():
 
     lamps(k, s)
 
+    for name in ("curtain", "liner"):
+        k.material(name).use_backface_culling = False
     glass = k.material("glass")
     shader = glass.node_tree.nodes["Principled BSDF"]
     shader.inputs["Alpha"].default_value = GLASS_ALPHA
