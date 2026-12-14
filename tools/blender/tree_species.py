@@ -196,11 +196,12 @@ def conifer(name, seed, species, lod, snowy=False):
 
     if lod == "far":
         plant.trunk([(0, 0, 0, 0.5), (0, low + 0.6, 0, 0.3)], 3, *spec["bark"])
-        tiers = 3
+        # (four tiers, each skirt reaching less far up the next: the outline holds against the mid level's at the swap)
+        tiers = 4
         for n in range(tiers):
             f = n / tiers
             rim = low + (height - low) * f * 0.92
-            apex = height if n == tiers - 1 else low + (height - low) * (f + 0.55)
+            apex = height if n == tiers - 1 else low + (height - low) * (f + 0.45)
             bough(plant, (0, 0), rim, apex, reach(rim) * 1.02, 4, greens, False, droop=0.3 * (1 - f), notch=0.6)
         return plant
 
