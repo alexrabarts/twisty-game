@@ -54,6 +54,17 @@ class CarKit(Kit):
             self.laid.add(obj.name)
         return obj
 
+    # A pleated curtain hung on a side wall: a zig-zag strip from y0 up to y1 over z0 to z1, `x` out from the middle
+    # on `side`, its folds `depth` deep. A strip of quads (two triangles a fold), drawn from both sides by the caller
+    def curtain(self, side, z0, z1, y0, y1, x, mat="curtain", folds=3, depth=0.035):
+        count = 2 * folds
+        verts = []
+        for i in range(count + 1):
+            z = z0 + (z1 - z0) * i / count
+            verts += [(side * (x - depth * (i % 2)), y0, z), (side * (x - depth * (i % 2)), y1, z)]
+        faces = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(count)]
+        return self.lay(self.emit(verts, faces, mat, flat=True, sharp=10))
+
     # A road wheel about `centre`, turning on x, its face toward +x. Each of
     # `spokes` is a dark opening in the dish.
     def road_wheel(self, centre, radius=HUB, width=0.21, rim=0.215, spokes=5, seg=16, face="rim", gap=0.085):
