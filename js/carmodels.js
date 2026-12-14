@@ -99,12 +99,15 @@ const CarModels = (() => {
   // See-through glass is clearer square on and more opaque at a grazing view, as real glass
   // reflects more there: the file's alpha square on, EDGE_ALPHA at the edge
   const EDGE_ALPHA = 0.9;
+  // The far side's pane, seen from inside through the near one (a face turned away from the camera), is a solid dark
+  // wall: nearly opaque, so the cabin does not open onto the hill behind it
+  const INSIDE_ALPHA = 0.93;
   function seeThrough(material) {
     const face = material.opacity.toFixed(3);
     material.envMapIntensity = 1.4;
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace("#include <output_fragment>", `float glassFacing = clamp( abs( dot( normalize( vViewPosition ), normal ) ), 0.0, 1.0 );
-diffuseColor.a = mix( ${EDGE_ALPHA.toFixed(3)}, ${face}, glassFacing );
+diffuseColor.a = gl_FrontFacing ? mix( ${EDGE_ALPHA.toFixed(3)}, ${face}, glassFacing ) : ${INSIDE_ALPHA.toFixed(3)};
 #include <output_fragment>`);
     };
     material.customProgramCacheKey = () => `car-glass-${face}`;
@@ -165,7 +168,7 @@ diffuseColor.a = mix( ${EDGE_ALPHA.toFixed(3)}, ${face}, glassFacing );
         // onto the scenery with nothing in its windows; drawn from both faces (three draws the back faces first) the
         // far side tints what is seen through it, as a window seen through the near one
         if (material.transparent) material.side = THREE.DoubleSide;
-        if (material.transparent && style === "sports") seeThrough(material);
+        if (material.transparent) seeThrough(material);
         own.set(source.name, material);
       }
       return own.get(source.name);
