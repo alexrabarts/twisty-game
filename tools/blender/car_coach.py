@@ -411,6 +411,8 @@ def build():
     for side in (-1, 1):
         k.box((0.03, 0.55, 11.0), (side * (W - 0.07), 1.72, -0.2), "cabin", bevel=0)
         k.box((0.42, 0.1, 10.6), (side * (W - 0.3), 3.12, -0.35), "rack", bevel=0.015)
+        # The wall above the windows, lined: the shell's painted inside is a lit white band from across the aisle
+        k.box((0.03, 0.24, 11.0), (side * (W - 0.14), 3.44, -0.2), "cabin", bevel=0)
     # The back wall up to the short rear screen
     k.box((2 * W - 0.14, 1.3, 0.03), (0, 2.1, -5.68), "cabin", bevel=0)
     # The window posts, just inside the flush glass

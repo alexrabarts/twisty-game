@@ -99,15 +99,29 @@ const CarModels = (() => {
   // See-through glass is clearer square on and more opaque at a grazing view, as real glass
   // reflects more there: the file's alpha square on, EDGE_ALPHA at the edge
   const EDGE_ALPHA = 0.9;
-  // The far side's pane, seen from inside through the near one (a face turned away from the camera), is a solid dark
-  // wall: nearly opaque, so the cabin does not open onto the hill behind it
-  const INSIDE_ALPHA = 0.93;
+  // The far side's pane, seen from inside through the near one (a face turned away from the camera), is a solid wall:
+  // fully opaque, in the cabin's dark blue-grey (linear) and matt, so the cabin does not open onto the hill or the sky
+  // behind it, nor mirror the sky
+  const INSIDE_ALPHA = 1;
+  const INSIDE_COLOUR = "vec3( 0.026, 0.036, 0.052 )";
   function seeThrough(material) {
     const face = material.opacity.toFixed(3);
     material.envMapIntensity = 1.4;
     material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace("#include <output_fragment>", `float glassFacing = clamp( abs( dot( normalize( vViewPosition ), normal ) ), 0.0, 1.0 );
-diffuseColor.a = gl_FrontFacing ? mix( ${EDGE_ALPHA.toFixed(3)}, ${face}, glassFacing ) : ${INSIDE_ALPHA.toFixed(3)};
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <color_fragment>", `#include <color_fragment>
+// (three draws a blended double-sided pane in two passes, the back faces first with the winding flipped: there the
+// faces turned away from the camera are the ones GL calls front)
+#ifdef FLIP_SIDED
+bool paneInside = gl_FrontFacing;
+#else
+bool paneInside = ! gl_FrontFacing;
+#endif
+if ( paneInside ) diffuseColor.rgb = ${INSIDE_COLOUR};`)
+        .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+if ( paneInside ) { roughnessFactor = 0.9; metalnessFactor = 0.0; }`)
+        .replace("#include <output_fragment>", `float glassFacing = clamp( abs( dot( normalize( vViewPosition ), normal ) ), 0.0, 1.0 );
+diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toFixed(3)}, ${face}, glassFacing );
 #include <output_fragment>`);
     };
     material.customProgramCacheKey = () => `car-glass-${face}`;

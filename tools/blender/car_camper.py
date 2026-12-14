@@ -42,6 +42,9 @@ bike_kit.MATERIALS.update({
     "solar": (0x16223A, 0.12, 0.45),
     # Inside: light wood for the furniture
     "interior": (0xB7A27F, 0.7, 0.0),
+    # The walls, ceiling and door cards behind the paint: the shell is one sided, so from inside the paint is not there
+    # and a wall would show the scenery behind it
+    "lining": (0x3A4656, 0.85, 0.0),
     "dash_top": (0x44484E, 0.75, 0.0),
     "chassis": (0x2E3033, 0.8, 0.2),
 })
@@ -513,8 +516,6 @@ def build(far=False):
             k.box((1.13, 0.05, 0.03), (-0.2, ROOF + 0.085, z), "alu", bevel=0)
         for x in (-0.47, -0.2, 0.07):
             k.box((0.012, 0.012, 0.7), (x, ROOF + 0.105, -1.7), "alu", bevel=0)
-        for x, z in ((-0.7, -2.0), (0.3, -2.0), (-0.7, -1.4), (0.3, -1.4)):
-            k.box((0.05, 0.07, 0.05), (x, ROOF + 0.035, z), "alu", bevel=0)
 
     # --- Inside (seen through the glass) ------------------------------------
     if not far:
@@ -550,6 +551,27 @@ def build(far=False):
         k.box((0.6, 0.46, 0.76), (HALF - 0.32, 0.69, -0.6), "interior", bevel=0)
         k.box((2.2, 0.2, 1.5), (0, 0.95, -2.7), "interior", bevel=0)
         k.box((2.12, 0.14, 1.44), (0, 1.12, -2.7), "seat", bevel=0)
+        # The lining of the walls, but for the windows (so the near side stays see-through to the far side's windows, which
+        # are glass drawn solid from inside), the back wall, the ceiling and the cab's door cards
+        # (flat quads, drawn from both sides: a quad is two triangles where a box is twelve)
+        def span(side, z0, z1, y0, y1, x):
+            k.emit([(side * x, y0, z0), (side * x, y0, z1), (side * x, y1, z1), (side * x, y1, z0)], [(0, 1, 2, 3)], "lining", flat=True)
+        for side, wins in ((1, ((0.38, 1.12), (-1.02, -0.5), (-2.92, -2.05))), (-1, ((0.52, 1.12), (-0.17, 0.19), (-2.92, -2.05)))):
+            span(side, -3.42, 1.26, 0.92, WIN_LO, HALF - 0.05)
+            span(side, -3.42, 1.26, WIN_HI, 2.62, HALF - 0.05)
+            edge = 1.26
+            for w0, w1 in sorted(wins, reverse=True):
+                if edge - w1 > 0.02:
+                    span(side, w1, edge, WIN_LO, WIN_HI, HALF - 0.05)
+                edge = w0
+            if edge + 3.42 > 0.02:
+                span(side, -3.42, edge, WIN_LO, WIN_HI, HALF - 0.05)
+            span(side, 1.3, 2.7, 0.92, 1.2, 0.96)
+            span(side, 1.3, CAB_GLASS[0], 1.2, 1.95, 0.96)
+            span(side, CAB_GLASS[1], 2.7, 1.2, 1.45, 0.96)
+        w = HALF - 0.07
+        k.emit([(-w, 0.55, TAIL + 0.06), (w, 0.55, TAIL + 0.06), (w, 2.55, TAIL + 0.06), (-w, 2.55, TAIL + 0.06)], [(0, 1, 2, 3)], "lining", flat=True)
+        k.emit([(-w, 2.66, -3.42), (w, 2.66, -3.42), (w, 2.66, 1.2), (-w, 2.66, 1.2)], [(0, 1, 2, 3)], "lining", flat=True)
 
     # --- Lamps ----------------------------------------------------------------
     k.begin("headlights")
@@ -576,6 +598,7 @@ def build(far=False):
 
 
     if not far:
+        k.material("lining").use_backface_culling = False
         for mat, alpha in GLASS_ALPHA.items():
             glass = k.material(mat)
             glass.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = alpha
