@@ -37,7 +37,14 @@ bike_kit.MATERIALS.update({
     "reflector": (0x8A0C0C, 0.3, 0.0),
     "rack": (0x50555C, 0.6, 0.2),
     "glass_far": (0x1C2833, 0.1, 0.35),
+    # The lamp: a pale lens over a bright reflector, the bulbs the game's glowing `headlight`
+    "lamp_lens": (0xD5DEE4, 0.04, 0.1),
+    "lamp_reflector": (0xF2F5F8, 0.22, 0.95),
 })
+# The inside is lit through tinted glass, so its floor, walls and seats are light enough to read behind it
+bike_kit.MATERIALS["cabin"] = (0x8995A3, 0.75, 0.0)
+bike_kit.MATERIALS["upholstery"] = (0x4E5A70, 0.9, 0.0)
+bike_kit.EMISSIVE["lamp_reflector"] = (0xDDE6EE, 0.3)
 # The tint of the windows and how much of what is behind them it lets through
 GLASS = (0x16212A, 0.06, 0.35)
 GLASS_ALPHA = 0.66
@@ -306,7 +313,12 @@ def finish_far(q, k, side):
 def lamps(k, s):
     # Headlamps: a slim unit in a black housing at each front corner, low
     k.begin("headlights")
-    s.patch(ZF + 0.42, ZF + 0.8, s.r_at(ZF, 0.9), s.r_at(ZF, 0.99), "headlight", lift=0.008, thick=0.012)
+    # A lens in a rim, a bright ribbed reflector in it and two bulbs (dipped and main beam) on the reflector
+    s.patch(ZF + 0.4, ZF + 0.82, s.r_at(ZF, 0.885), s.r_at(ZF, 1.005), "lamp_lens", lift=0.006, thick=0.008)
+    s.patch(ZF + 0.43, ZF + 0.79, s.r_at(ZF, 0.9), s.r_at(ZF, 0.99), "lamp_reflector", lift=0.012)
+    for q0, q1 in ((ZF + 0.46, ZF + 0.55), (ZF + 0.67, ZF + 0.76)):
+        s.patch(q0, q1, s.r_at(ZF, 0.925), s.r_at(ZF, 0.965), "headlight", lift=0.017)
+    s.patch(ZF + 0.595, ZF + 0.625, s.r_at(ZF, 0.9), s.r_at(ZF, 0.99), "trim", lift=0.017)
     for name, side in (("indicator_fl", 1), ("indicator_fr", -1)):
         k.begin(name, tuple(s.at(ZF + 0.37, s.r_at(ZF, 0.94), side)))
         s.patch(ZF + 0.33, ZF + 0.41, s.r_at(ZF, 0.9), s.r_at(ZF, 0.99), "indicator", sides=(side,), lift=0.008, thick=0.012)
@@ -399,6 +411,8 @@ def build():
     for side in (-1, 1):
         k.box((0.03, 0.55, 11.0), (side * (W - 0.07), 1.72, -0.2), "cabin", bevel=0)
         k.box((0.42, 0.1, 10.6), (side * (W - 0.3), 3.12, -0.35), "rack", bevel=0.015)
+        # The wall above the windows, lined: the shell's painted inside is a lit white band from across the aisle
+        k.box((0.03, 0.24, 11.0), (side * (W - 0.14), 3.44, -0.2), "cabin", bevel=0)
     # The back wall up to the short rear screen
     k.box((2 * W - 0.14, 1.3, 0.03), (0, 2.1, -5.68), "cabin", bevel=0)
     # The window posts, just inside the flush glass

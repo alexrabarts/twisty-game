@@ -34,8 +34,8 @@ bike_kit.MATERIALS.update({
     # Gunmetal wheels, the lip a little brighter than the face
     "rim": (0x55595F, 0.32, 0.75),
     "chrome": (0x8A8E94, 0.2, 0.9),
-    "interior": (0x303236, 0.85, 0.0),
-    "dash": (0x1D1F23, 0.6, 0.1),
+    "interior": (0x6A6D74, 0.85, 0.0),
+    "dash": (0x383B41, 0.6, 0.1),
     # A plate in the light of the scene, not a white lamp
     "plate": (0x9C9E9A, 0.65, 0.05),
     "steel": (0x8C9096, 0.3, 0.95),

@@ -651,8 +651,8 @@ class TubeLining {
 class TubeShade {
     // The lamps (linear): their colour, a warm white; how strong one is at a metre; the share of their light the
     // tube throws back as a fill; the lamps' height over the floor; and what the eye gains deep in a tube
-    // (Graphics.adaptation), with how fast it adapts going in and coming out (seconds)
-    static get LIGHT() { return { color: [1.0, 0.84, 0.64], strength: 15, fill: 0.24, lampH: 6.3, adapt: 1.35, inS: 1.4, outS: 0.6 }; }
+    // (Graphics.adaptation), with how fast it adapts going in and coming out (seconds) and how far before an exit it lets go of it (m)
+    static get LIGHT() { return { color: [1.0, 0.84, 0.64], strength: 15, fill: 0.24, lampH: 6.3, adapt: 1.35, inS: 1.4, outS: 0.6, exitM: 60 }; }
 
     // The rider's headlight in a tube by day (Game.updateTubeBeam): the bike's own spot light is switched off in
     // daylight (it costs every lit fragment of the scene), so in a tube its beam is drawn by the tube's lining, the

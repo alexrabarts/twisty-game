@@ -75,6 +75,16 @@ function triangles(object) {
 
 const settle = () => new Promise(done => setTimeout(done, 0));
 
+// The far side's pane seen from inside through the near one is an opaque wall in the cabin's colour, matt; the near pane
+// stays see-through (js/carmodels.js seeThrough)
+function expectSolidFromInside(material) {
+    const shader = { fragmentShader: '#include <color_fragment>\n#include <metalnessmap_fragment>\n#include <output_fragment>' };
+    material.onBeforeCompile(shader);
+    expect(shader.fragmentShader).toContain('if ( paneInside ) diffuseColor.rgb');
+    expect(shader.fragmentShader).toContain('diffuseColor.a = paneInside ? 1.000 :');
+    expect(shader.fragmentShader).toContain('metalnessFactor = 0.0');
+}
+
 describe('the car files', () => {
     const game = load();
     const files = Object.values(game.CarModels.CARS);
@@ -375,7 +385,8 @@ describe('the sports car', () => {
         expect(pane.material.opacity).toBeGreaterThan(0.3);
         expect(pane.material.opacity).toBeLessThan(0.8);
         expect(pane.material.depthWrite).toBe(false);
-        expect(pane.material.side).toBe(game.THREE.FrontSide);
+        expect(pane.material.side).toBe(game.THREE.DoubleSide);
+        expectSolidFromInside(pane.material);
         expect(pane.castShadow).toBe(false);
         ['seat', 'dash', 'interior', 'caliper', 'disc', 'glass_far'].forEach(name => expect(cabin.has(name)).toBe(true));
         // The hatchback's glass stays as it was, solid
@@ -577,7 +588,8 @@ describe('the coach', () => {
             expect(o.material.opacity).toBeGreaterThan(0.4);
             expect(o.material.opacity).toBeLessThan(0.85);
             expect(o.material.depthWrite).toBe(false);
-            expect(o.material.side).toBe(game.THREE.FrontSide);
+            expect(o.material.side).toBe(game.THREE.DoubleSide);
+            expectSolidFromInside(o.material);
             expect(o.castShadow).toBe(false);
         });
         // The hatchback's glass stays opaque: a finish is shared within one file only
@@ -694,7 +706,8 @@ describe('the camper', () => {
         expect(Object.keys(glass).sort()).toEqual(['glass', 'glass_tint']);
         Object.values(glass).flat().forEach(o => {
             expect(o.material.depthWrite).toBe(false);
-            expect(o.material.side).toBe(game.THREE.FrontSide);
+            expect(o.material.side).toBe(game.THREE.DoubleSide);
+            expectSolidFromInside(o.material);
             expect(o.castShadow).toBe(false);
         });
         expect(glass.glass[0].material.opacity).toBeLessThan(glass.glass_tint[0].material.opacity);
