@@ -595,7 +595,8 @@ class CrewGroup {
         const route = this.env.route;
         const cars = this.carEntries || (this.carEntries = new Map());
         for (const car of this.traffic.cars) {
-            if (car.direction !== 1 || car.waiting || !car.carGroup.visible) continue;
+            // (a car out of the player's sight is drawn no more, and holds the riders behind it as any: it is in the line)
+            if (car.direction !== 1 || car.waiting) continue;
             let e = cars.get(car);
             if (!e) cars.set(car, (e = { car, bike: car, ride: null, s: 0, speed: 0 }));
             e.s = route.fromUnits(car.currentSegment + car.segmentProgress);
@@ -1715,6 +1716,9 @@ class Traffic {
         for (const c of list) {
             const car = c.vehicle;
             if (!car.carGroup || !car.vehicleKind || c.parked || !VEHICLE_KINDS[car.vehicleKind].wide) continue;
+            // (one held at a roadworks light claims no bend: it waits there for the lane to clear, and what it held in the
+            // bend was in that lane, which a camper going each way stood in for good, a stand-off at the Tremola's s 3900)
+            if (car.roadworksHold) continue;
             const zones = Traffic.wideZones(route, car.vehicleKind, car.direction);
             if (!zones || !zones.length) continue;
             const d = c.direction;
@@ -1740,6 +1744,11 @@ class Traffic {
             for (const o of others) {
                 if (inside(o.s, o.half)) continue;
                 const end = o.direction > 0 ? zone.s0 : zone.s1;
+                // (two wide kinds meeting at a bend: the one nearer its way in has it, or each held the other)
+                if (o.vehicle.carGroup && o.vehicle.vehicleKind && VEHICLE_KINDS[o.vehicle.vehicleKind].wide && !o.vehicle.roadworksHold) {
+                    const theirs = (end - o.s) * o.direction - o.half;
+                    if (theirs < toNear - c.half || (theirs === toNear - c.half && d < 0)) continue;
+                }
                 const room = (end - o.s) * o.direction - o.half - wait;
                 if ((end - o.s) * o.direction < 0) continue;
                 holds.set(o.vehicle, Math.min(holds.has(o.vehicle) ? holds.get(o.vehicle) : Infinity, Math.max(0, room)));
@@ -1907,13 +1916,20 @@ class Traffic {
                 // (behind a wide kind, WIDE_FOLLOW_M more: the gap is read along the ride, and round a hairpin of 6 m a
                 // coach's corner swung into the sports car 11 m behind it, the Tremola's s 6260)
                 const long = o.vehicle && VEHICLE_KINDS[o.vehicle.vehicleKind] && VEHICLE_KINDS[o.vehicle.vehicleKind].wide ? WIDE_FOLLOW_M : 0;
-                const room = ahead - v.half - o.half - long - (v.verge ? GROUP.wait.slotGapM : Roadworks.QUEUE_GAP_M);
+                // (and in a bend, with a car one of the two: the gap is read along the ride, the boxes are in a straight line,
+                // and two vehicles 5 m apart along a hairpin's lane stood 3.4 m apart with their boxes touching)
+                const pa = v.vehicle.carGroup || v.vehicle.bikeGroup, pb = o.vehicle && (o.vehicle.carGroup || o.vehicle.bikeGroup);
+                const cut = pb && ahead < 20 && (v.vehicle.carGroup || o.vehicle.carGroup) ? Math.max(0, ahead - Math.hypot(pb.position.x - pa.position.x, pb.position.z - pa.position.z)) : 0;
+                const room = ahead - cut - v.half - o.half - long - (v.verge ? GROUP.wait.slotGapM : Roadworks.QUEUE_GAP_M);
                 hold = Math.min(hold, room);
                 plan = Math.min(plan, room + (o.speed > 0 ? o.speed * o.speed / (2 * o.brake) : 0));
             }
             if (lead && lead.direction === v.direction && (passing !== 'player' || !ride.pass.clear) && !v.verge) {
                 const ahead = (lead.s - v.s) * v.direction;
-                if (ahead > CONTACT.follow.aheadM && Math.abs(this.leadOff(lead, v.direction) - AIMotorcycle.sideOf(v.vehicle)) < CONTACT.follow.bandM) {
+                // (a car is wider than a bike: its band is wider by the difference of the half widths, or a player in the car's
+                // own lane a little off its line was run into from behind)
+                const band = CONTACT.follow.bandM + (v.vehicle.size ? Math.max(0, v.vehicle.size.width - CONTACT.boxes.bike.width) / 2 : 0);
+                if (ahead > CONTACT.follow.aheadM && Math.abs(this.leadOff(lead, v.direction) - AIMotorcycle.sideOf(v.vehicle)) < band) {
                     plan = Math.min(plan, ahead - v.half - Roadworks.BIKE_HALF_M - Roadworks.QUEUE_GAP_M + lead.speed * lead.speed / (2 * CONTACT.follow.playerBrake));
                 }
             }

@@ -117,6 +117,12 @@ export function packRide(game, env, { metres = Infinity, seconds = 3600, place =
                 const ahead = sOf(route, other) - s;
                 if (ahead > 0) hold = Math.min(hold, ahead - 2 * Roadworks.BIKE_HALF_M - Roadworks.QUEUE_GAP_M);
             }
+            // (and a car going its way)
+            for (const car of traffic.cars) {
+                if (car.direction !== 1 || car.waiting || !car.carGroup.visible) continue;
+                const ahead = sOf(route, car) - s;
+                if (ahead > 0) hold = Math.min(hold, ahead - (car.half || Roadworks.CAR_HALF_M) - Roadworks.BIKE_HALF_M - Roadworks.QUEUE_GAP_M);
+            }
             proxy.stopM = hold;
             proxy.update(DT, null, [proxy], []);
             player.yawAngle = proxy.bikeGroup.rotation.y;
