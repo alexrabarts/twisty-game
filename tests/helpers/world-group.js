@@ -74,6 +74,12 @@ export function groupRide(game, env, { rider, seed = 11, at = null, player = nul
                     const ahead = sOf(other) - playerS;
                     if (ahead > 0) hold = Math.min(hold, ahead - 2 * Roadworks.BIKE_HALF_M - Roadworks.QUEUE_GAP_M);
                 }
+                // (nor into a car going its way: the player keeps the room behind it that it keeps behind a rider)
+                for (const car of traffic.cars) {
+                    if (car.direction !== 1 || car.waiting || !car.carGroup.visible) continue;
+                    const ahead = sOf(car) - playerS;
+                    if (ahead > 0) hold = Math.min(hold, ahead - (car.half || Roadworks.CAR_HALF_M) - Roadworks.BIKE_HALF_M - Roadworks.QUEUE_GAP_M);
+                }
                 proxy.stopM = hold;
                 proxy.update(DT, null, [proxy], []);
                 mine.yawAngle = proxy.bikeGroup.rotation.y;
@@ -89,7 +95,7 @@ export function groupRide(game, env, { rider, seed = 11, at = null, player = nul
                 for (let j = i + 1; j < all.length; j++) {
                     if (Math.hypot(boxes[i].x - boxes[j].x, boxes[i].z - boxes[j].z) > 6) continue;
                     const deep = depth(boxes[i], boxes[j]);
-                    if (deep > 0 && overlaps.length < 20) overlaps.push({ t: Math.round(t * 10) / 10, a: all[i].riderName || 'car/player', b: all[j].riderName || 'car/player', deep: Math.round(deep * 100) / 100 });
+                    if (deep > 0 && overlaps.length < 20) overlaps.push({ t: Math.round(t * 10) / 10, a: all[i].riderName || (all[i] === mine ? 'player' : 'car'), b: all[j].riderName || (all[j] === mine ? 'player' : 'car'), deep: Math.round(deep * 100) / 100 });
                 }
             }
             if (onFrame) onFrame({ t, traffic, riders, proxy, mine, playerS, overlaps });

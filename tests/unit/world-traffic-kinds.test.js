@@ -181,3 +181,38 @@ describe('a coach at a hairpin', () => {
         expect(met).toBe(0);
     }, 600000);
 });
+
+describe('a car going the group\'s way', () => {
+    test('the riders of the group pass it by their pass rule, and nothing is ever in anything else', async () => {
+        const env = await loadStage('tremola');
+        const route = env.route;
+        if (env.roadworks) env.roadworks.reset();
+        const traffic = new Traffic(new THREE.Scene(), env, game.CHARACTERS[0].name);
+        const Car = traffic.cars[0].constructor;
+        traffic.cars.forEach(car => car.remove());
+        traffic.cars = [];
+        // The group on the straight to s 2600 (tests/unit/world-contact.test.js rides it too), a slow car ahead
+        const from = 2380;
+        traffic.motorcycles.forEach((bike, k) => putAt(bike, route, from - 12 * k));
+        const car = new Car(traffic.scene, env, { direction: 1, speed: 5, startSegment: 0, kind: 'hatchback' });
+        car.kindLine = Traffic.lineFor(route, 'hatchback', 1);
+        putAt(car, route, from + 60);
+        traffic.cars.push(car);
+        // (no spawns: the car stays the one put there)
+        traffic.spawns = null;
+        let worst = 0, passes = 0;
+        // (the riders ask for the pass every second they may: their keenness (own.passPerS) is a chance and the straight is
+        // short, so the rule's guards are what this tests)
+        for (let f = 0; f < 60 * 120; f++) {
+            traffic.update(DT, new THREE.Vector3(1e6, 0, 1e6), null, null);
+            if (f === 0) for (const ride of traffic.group.riders) ride.own = { ...ride.own, passPerS: 1000 };
+            worst = Math.max(worst, traffic.overlaps().length);
+            const cs = sOf(route, car);
+            passes = traffic.motorcycles.filter(bike => sOf(route, bike) > cs + 6).length;
+            if (passes === traffic.motorcycles.length) break;
+        }
+        console.log('group past a car', JSON.stringify({ passes, riders: traffic.motorcycles.length, carS: Math.round(sOf(route, car)), events: traffic.group && traffic.group.events }));
+        expect(worst).toBe(0);
+        expect(passes).toBeGreaterThanOrEqual(1);
+    }, 600000);
+});
