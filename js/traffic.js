@@ -1686,8 +1686,15 @@ class Traffic {
             // The stretches where it is across the middle, in a bend
             let open = null, last = null;
             const pad = a + 2;
+            // (read as the road's own polyline has it, which in a tight bend puts the lane line inside where laneCurve does,
+            // by up to 0.53 m in a 6 m hairpin on 7 m of road: the camper's 1.65 m lane read 1.12 m at the Tremola's s 7 943,
+            // its 1.15 m half box over the middle with no wide zone there)
+            const read = {}, probe2 = {}, hint = { index: 0 };
             for (let i = 0; spec.wide && i < n; i++) {
-                const across = side * (lat(i) + line[i]) - w < wide.marginM;
+                const at = route.laneCurve(i, direction, line[i], 0, probe2);
+                hint.index = Math.min(i, n - 2);
+                const reading = side * route.project(at.x, at.z, hint, read).lateral;
+                const across = Math.min(side * (lat(i) + line[i]), reading) - w < wide.marginM;
                 let tight = false;
                 for (let j = i; !tight && j >= 0 && pts[i].s - pts[j].s <= a + wide.blendM; j--) tight = radius[j] < wide.radiusM;
                 for (let j = i + 1; !tight && j < n && pts[j].s - pts[i].s <= a + wide.blendM; j++) tight = radius[j] < wide.radiusM;

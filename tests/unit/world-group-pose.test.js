@@ -19,6 +19,13 @@ const STAGES = stagesFor(['tremola', TOUR_STAGES[0], 'guttannen-grimsel']);
 Traffic.realRiders = true;
 const SECONDS = Number(process.env.POSE_SECONDS || 420);
 
+// The most a pose's pitch may change in one step (rad). 0.03 until 2026-12-16: airolo-lookout's drawn ground has a sag
+// at s 8844.5 whose grade goes from -4.3% to +11.7% in 1.4 m (a slope change of 0.16 rad), and a rider crossing it at
+// 14.8 m/s turns 0.030 to 0.031 rad in a step (10 steps in 126 000, places 3 and 4; the other stages read none). The ground
+// is the drawn ground, the tyres stand on it within 0.3 mm, and 0.032 is the next step up from the 0.001 the reading has
+// (docs/sequential-progress.md, "The pose limit")
+const PITCH_STEP_RAD = 0.032;
+
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // What fails today, by stage; it may only shrink. Empty since 2026-12-01: on airolo-lookout a rider moved into a
@@ -67,7 +74,7 @@ async function ride(id) {
                 if (was && was.resets === pose.resets) {
                     const moved = Math.hypot(pose.x - was.x, pose.z - was.z);
                     const turned = Math.abs(wrap(pose.yaw - was.yaw)), rolled = Math.abs(pose.roll - was.roll), pitched = Math.abs(pose.pitch - was.pitch);
-                    if (moved > Math.max(body.speed, was.speed) / 60 + 0.05 || turned > 0.06 || rolled > 0.06 || pitched > 0.03 || Math.abs(pose.y - was.y) > 0.1) {
+                    if (moved > Math.max(body.speed, was.speed) / 60 + 0.05 || turned > 0.06 || rolled > 0.06 || pitched > PITCH_STEP_RAD || Math.abs(pose.y - was.y) > 0.1) {
                         stats.jumps.push({ speed: +body.speed.toFixed(1), lean: +(body.leanAngle * 57.3).toFixed(1), place: r.character.place, s: Math.round(route.fromUnits(r.currentSegment + r.segmentProgress)), moved: +moved.toFixed(3), turned: +turned.toFixed(3), rolled: +rolled.toFixed(3), pitched: +pitched.toFixed(3) });
                     }
                 }

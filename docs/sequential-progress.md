@@ -2454,3 +2454,9 @@ Splitting at the mouths raises the service count (susten 3 to 11, gotthard 3 to 
   - A pass of the player holds the speed the rider has (not under the player's) until it is clear across; passes of riders keep the gain from the start (holding for them cost the crew without place 1 0.56 m/s moving, 19.17 against 19.73).
 - One limit moved, measured: `world-group-smooth` `ACCEL_MS2` 12 to 13. A real bike gathers speed out of a pass at its engine's 8.4 m/s^2 (rider place 1, pace 11, t 31.2 to 32.2 s: a smooth ramp, no step); the drawn frames read its relative acceleration as 12.3 at 60 Hz with uneven frames, 11.4 at 120 Hz and 11.0 at 144 Hz. Flips a second are 0 at every rate and pace.
 - A 0.9 m margin on a real bike's stop point (0.3 before) changed neither the roam nor the smooth numbers and is not kept.
+
+## The pose limit (2026-12-16)
+
+- `world-group-pose` airolo-lookout 'no pose jumps' read 10 steps of 0.030 to 0.031 rad of pitch (the limit was 0.03), all at s 8844 to 8845, at 14.8 m/s, places 3 and 4. Tremola and guttannen-grimsel read none in 126 000 steps each.
+- The cause is the ground, not the smoothing. The drawn ground along the lane at 0.1 m steps falls at 4.3% to a bottom at s 8844.5 (y 1796.587) and rises at 11.7% from s 8845.3: a slope change of 0.16 rad in under 1.4 m, which a 1.4 m wheelbase reads as a pitch ramp of 0.11 rad/m. A step at 14.8 m/s is 0.247 m, so 0.028 to 0.031 rad. The tyres stand on it within 0.3 mm.
+- A pitch rate cap would lift a tyre off the ground at the speeds the player rides the same kink (at 40 m/s the ramp is 4.6 rad/s), so it was not added. Limit moved 0.03 to 0.032 (the reading is to 0.001; the largest step read is 0.031). If the sag is to be rounded off, that is a change to the route's height profile and a re-import, which is the owner's call.
