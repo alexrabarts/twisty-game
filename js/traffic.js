@@ -148,7 +148,9 @@ const CONTACT = {
         // which a vehicle does not brake for (it would drop back from a bike that leans on it)
         aheadM: 1.2,
         // Near a roadworks site a player slower than this is one of the queue at the light (Roadworks.riderEntry)
-        queueMs: 2
+        queueMs: 2,
+        // The further room a real bike of the group keeps behind the player (Traffic.realRiders)
+        realExtraM: 1.0
     },
     restart: {
         // A rider from backM behind to aheadM ahead of where the player is put down moves to the first free place from
@@ -1311,10 +1313,10 @@ class CrewGroup {
         // (a car is passed clear of its own half width, not a bike's)
         pass.clear = across >= (target.car ? (target.car.spec.width + Traffic.sizeOf('bike', ride.bike.model).width) / 2 : Traffic.sizeOf('bike', ride.bike.model).width) + P.acrossM;
         ride.floorMs = pass.clear ? Math.min(ride.bike.baseSpeed * ride.own.most, tv + pass.gain) : 0;
-        // (a real bike closes on the other only once clear: its body is behind the plan's offset, and one that gained while
+        // (a real bike closes on the player only once clear: its body is behind the plan's offset, and one that gained while
         // still swinging out ran into the other's back and was put back by the contact, each step, for as long as the
         // swing took)
-        if (Traffic.realRiders) ride.capMs = Math.min(ride.bike.baseSpeed * ride.own.most, tv + (pass.clear ? pass.gain : 0));
+        if (Traffic.realRiders) ride.capMs = Math.min(ride.bike.baseSpeed * ride.own.most, pass.clear || target !== 'player' ? tv + pass.gain : Math.max(tv, Math.min(ride.bike.currentSpeed || 0, tv + pass.gain)));
         if (pass.phase === 'out' && !ride.tr.active) pass.phase = 'by';
         // (clear of a car's front: its half is longer than a bike's)
         if (ride.s - ts >= this.boxM + P.clearM + (target.car ? target.car.half - Roadworks.BIKE_HALF_M : 0)) return this.endPass(ride, false);
@@ -1934,7 +1936,11 @@ class Traffic {
                 // own lane a little off its line was run into from behind)
                 const band = CONTACT.follow.bandM + (v.vehicle.size ? Math.max(0, v.vehicle.size.width - CONTACT.boxes.bike.width) / 2 : 0);
                 if (ahead > CONTACT.follow.aheadM && Math.abs(this.leadOff(lead, v.direction) - AIMotorcycle.sideOf(v.vehicle)) < band) {
-                    plan = Math.min(plan, ahead - v.half - Roadworks.BIKE_HALF_M - Roadworks.QUEUE_GAP_M + lead.speed * lead.speed / (2 * CONTACT.follow.playerBrake));
+                    // (a real bike's body swings out of its lane behind the plan's offset and yawed, so one held at the boxes' own touch
+                    // gap met the player's box each step of a pass; it keeps a further metre, and the room to stop that
+                    // it plans its own braking for, not the player's 9: its own is harder, which let it ride up to the box)
+                    const real = Traffic.realRiders && !!v.vehicle.ride;
+                    plan = Math.min(plan, ahead - v.half - Roadworks.BIKE_HALF_M - Roadworks.QUEUE_GAP_M - (real ? CONTACT.follow.realExtraM : 0) + lead.speed * lead.speed / (2 * (real ? (v.vehicle.drive || LANE_DRIVE.bike).plan : CONTACT.follow.playerBrake)));
                 }
             }
             v.vehicle.stopM = hold;
@@ -2667,10 +2673,9 @@ class Traffic {
     }
 }
 
-// Whether a world's group riders are real bikes (AIMotorcycle.stepBody); off, each is drawn on its plan as before. Off
-// while the group's moving pace and passes with it on are short of the owner's orders (.agent/system/group.md, "The
-// riders as real bikes")
-Traffic.realRiders = false;
+// Whether a world's group riders are real bikes (AIMotorcycle.stepBody); off, each is drawn on its plan as before. On since
+// 2026-12-16: the group tests hold with it on (docs/sequential-progress.md, "The group riders as real bikes: on")
+Traffic.realRiders = true;
 
 class Car {
     // The glow of a car's headlamps (emissiveIntensity): as built by day, and switched on, over the bloom threshold

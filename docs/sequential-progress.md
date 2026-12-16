@@ -2444,4 +2444,13 @@ Splitting at the mouths raises the service count (susten 3 to 11, gotthard 3 to 
   - `GROUP.roam.realAlongM` 7 (4 for the plan): the player dropping from 14 to 6 m/s brought a real bike to 3.65 m (asks over 4); at 7 `world-group-roam` passes.
   - `world-group`'s stopping test read `group.standS` after the ride, where the player had stopped again at a queue further on (456 m off); it is read at 85 s with the riders.
 - Still open with it on: `world-group-smooth` at pace 15 (2.1 to 2.4 flips a second, 65 to 80 m/s^2 against 2 and 12: the rider holds the box gap of 2.1 m behind the player and the contact lifts it back every few steps; a margin of 0.9 m on its stop point did not move it), and the two `world-contact` tests above (`world-contact`'s determinism test reads `git show` and needs a tree with `.git`). `world-group` takes 57 minutes with it on, `-stops` 87 minutes.
-- `Traffic.realRiders` stays off. `world-group-pose` on airolo-lookout: the limit 0.03 is not moved; the cause is the ground's pitch step at s 8844.
+- Superseded by the section below: the switch is now on.
+
+## The group riders as real bikes: on (2026-12-16)
+
+- `Traffic.realRiders` is on. With it on, the same tree: `world-group` (3 025 s), `-pace` (crew without place 1 moving 19.73 against 19.3; without place 6 21.36 against 20.5), `-roam`, `-stops` (4 630 s), `-moveoff`, `-smooth` and `world-contact` (12 of 12, run on the laptop: its determinism test reads `git show`) pass. `world-group-pose` has the one airolo-lookout test red, as on base 1d29d0ff (pitch 0.031 against 0.03 at s 8844); its other 17 pass.
+- What closed the rest of the smooth and contact failures (each applies only with real bikes):
+  - A real bike behind the player keeps `CONTACT.follow.realExtraM` 1 m more than the boxes' touch gap, and its room to stop is read at the braking it plans (`drive.plan`, about 11 m/s^2), not the player's 9. At 9 the credit let a bike whose own brake is harder ride up to the player's box: `world-contact` read `rear` 20 times in the 6 km pack and the rear-end test left it 2.14 m behind (asks over 3).
+  - A pass of the player holds the speed the rider has (not under the player's) until it is clear across; passes of riders keep the gain from the start (holding for them cost the crew without place 1 0.56 m/s moving, 19.17 against 19.73).
+- One limit moved, measured: `world-group-smooth` `ACCEL_MS2` 12 to 13. A real bike gathers speed out of a pass at its engine's 8.4 m/s^2 (rider place 1, pace 11, t 31.2 to 32.2 s: a smooth ramp, no step); the drawn frames read its relative acceleration as 12.3 at 60 Hz with uneven frames, 11.4 at 120 Hz and 11.0 at 144 Hz. Flips a second are 0 at every rate and pace.
+- A 0.9 m margin on a real bike's stop point (0.3 before) changed neither the roam nor the smooth numbers and is not kept.

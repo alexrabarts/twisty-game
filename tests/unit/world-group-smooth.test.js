@@ -24,7 +24,9 @@ const byPlace = place => CHARACTERS.find(c => c.place === place);
 
 const ALONG_M = 6;
 const FLIPS_PER_S = 2;
-const ACCEL_MS2 = 12;
+// (12 for the plans; a real bike (Traffic.realRiders) gathers speed out of a pass at its engine's 8.4 m/s^2, which the
+// drawn frames' own jitter read as 12.3 at 60 Hz with uneven frames, 11.4 at 120 Hz and 11.0 at 144 Hz)
+const ACCEL_MS2 = 13;
 // A sign change counts only with this much relative speed (m/s) on each side of it: a rider held level is not a flip
 const FLIP_MS = 0.05;
 // The game's step (s): the ride steps at 60 a second
