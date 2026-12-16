@@ -269,12 +269,13 @@ describe('a player who stops', () => {
     // The player is the slowest rider (place 6), so every rider would be ahead of it. It stops at STOP_S with two riders
     // behind it and three ahead, stands for a minute and a half and rides on
     const STOP_S = 4700;
-    let ride, at50, outs = [], rejoined = new Map(), events, aheadAtEnd, ahead30;
+    let ride, at50, stoodAt, outs = [], rejoined = new Map(), events, aheadAtEnd, ahead30;
     beforeAll(() => {
         const standS = 90;
         ride = groupRide({
             rider: byPlace(6), cars: true, at: [4810, 4775, 4740, 4650, 4610], player: { s: STOP_S, pace: t => (t < standS ? 0 : 13) }, seconds: 1100,
             onFrame: ({ t, riders, traffic, playerS }) => {
+                if (Math.abs(t - 85) < DT / 2) stoodAt = traffic.group.standS;
                 if (Math.abs(t - 85) < DT / 2) at50 = riders.map(r => ({ r, s: sOf(r), state: r.ride.state, speed: r.currentSpeed, across: across(r), lane: laneLateral(sOf(r)), place: env.places.at(sOf(r), across(r).lateral) }));
                 for (const r of riders) {
                     // (the first time each rider that waited for the player pulls out)
@@ -294,8 +295,9 @@ describe('a player who stops', () => {
         const aheadRiders = at50.filter(x => x.s > STOP_S);
         expect(behindRiders.length).toBe(2);
         expect(aheadRiders.length).toBe(3);
-        // (the gaps run from where the player stands, which a quicker group's proxy reaches a little past STOP_S)
-        let front = ride.traffic.group.standS;
+        // (the gaps run from where the player stands, which a quicker group's proxy reaches a little past STOP_S; read at the
+        // time the riders are, not after the ride, when the player has stopped again at a queue further on)
+        let front = stoodAt;
         expect(Math.abs(front - STOP_S)).toBeLessThan(1);
         for (const x of behindRiders) {
             expect(x.state).toBe('hold');
