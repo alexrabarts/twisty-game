@@ -46,7 +46,7 @@ export const KNOWN = Object.freeze({
     'guttannen-grimsel': { bands: 5, ledges: 2, see: 5, steps: 4, overlaps: 2, loose: 6, landIn: 5 },
     // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
     'grimsel-furka': { ledges: 1, see: 1, steps: 2, loose: 3 },
-    'furka-hospental': { bands: 2, ledges: 7, see: 4, steps: 2, holes: 1, loose: 4, markings: 1, landIn: 2 }
+    'furka-hospental': { bands: 2, ledges: 7, see: 4, steps: 2, holes: 1, loose: 4, markings: 1 }
 });
 
 const list = (items, n = 12) => items.slice(0, n).map(i => JSON.stringify(i)).join('\n');

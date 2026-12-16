@@ -39,12 +39,12 @@ const KNOWN = {
     'gotthard-north': 1,
     'lookout-andermatt': 2,
     'airolo-lookout': 1,
-    'goeschenen-susten': 6,
+    'goeschenen-susten': 4,
     'susten-gadmen': 4,
-    'gadmen-innertkirchen': 1,
+    'gadmen-innertkirchen': 0,
     'guttannen-grimsel': 6,
     // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
-    'grimsel-furka': 2,
+    'grimsel-furka': 1,
     'furka-hospental': 2
 };
 

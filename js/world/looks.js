@@ -85,13 +85,17 @@ const WorldLooks = {
         { from: 0, to: 0.1, look: { ...WORLD_LOOK_BASE, timeOfDay: 'golden', weather: 'clear' } },
         { from: 0.1, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
-    // Legs 9 and 10 (worlds/furka): clear, as leg 8 (no photo of their own has been matched yet). Leg 9 down to Gletsch
-    // and up to the Furka pass, 16.8 km; leg 10 down to Realp and along the valley to Hospental, 16.7 km
+    // Legs 9 and 10 (worlds/furka): clear, as leg 8 (no photo of their own has been matched yet), with a thin mist where
+    // the road comes up to the Furka pass (the end of leg 9, the start of leg 10) as the Gotthard's summit has, so each leg
+    // changes along it as tests/unit/world-looks.test.js asks. Leg 9 down to Gletsch and up to the Furka pass, 16.8 km;
+    // leg 10 down to Realp and along the valley to Hospental, 16.7 km
     'grimsel-furka': [
-        { from: 0, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
+        { from: 0, to: 0.8, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
+        { from: 0.8, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.1 } }
     ],
     'furka-hospental': [
-        { from: 0, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
+        { from: 0, to: 0.15, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.1 } },
+        { from: 0.15, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
     // Airolo (1,184 m) up the Tremola to the Gotthard summit (2,104 m). Clear in the Leventina valley, cloud
     // building over the first ramps (a thin mist, the sky closing over), and rain from the middle of the climb: the
