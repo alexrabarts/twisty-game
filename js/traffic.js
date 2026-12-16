@@ -265,8 +265,9 @@ const GROUP = {
     // place on its side, then falls in behind it as it comes past. (Riders gridded ahead and held to a share of the
     // player's pace stood the player and the crew still on the road: a player that follows what is ahead of it stops
     // as it stops.) A rider alongside or ahead of a riding player (within alongM behind its origin, or further on)
-    // rides no faster than holdShare of its speed, so it drops behind and the player stays in front.
-    roam: { backM: 14, gapM: 12, alongM: 4, holdShare: 0.9 },
+    // rides no faster than holdShare of its speed, so it drops behind and the player stays in front. A real bike
+    // (Traffic.realRiders) takes that rule from realAlongM: its body brakes later than the plan, and at 4 m it came to 3.65.
+    roam: { backM: 14, gapM: 12, alongM: 4, realAlongM: 7, holdShare: 0.9 },
     // A waiting rider pulls out once the player is joinM past its place (a rider waited for: once it, or any rider
     // whose place is behind its own, is within backM of it, so the line keeps its order; its own wait: once that is
     // over), the riders in front of it in the place have gone, and the road behind it is clear: every vehicle behind
@@ -843,7 +844,7 @@ class CrewGroup {
         if (ride.easing && this.lead && !ride.pass.phase) ride.capMs = Math.min(ride.capMs, Math.max(GROUP.ahead.leastMs, this.leadPace));
         if (ride.creep && !ride.pass.phase && this.haltedS > F.graceS) ride.capMs = Math.min(ride.capMs, Math.max(F.creepMs, (ride.bike.currentSpeed || 0) - F.easeMs2 * (this.frameS || 0)));
         // (free roam: the player leads, and none rides alongside it or on ahead of it)
-        if (this.traffic.roam && this.lead && !this.halted && ride.s > this.lead.s - GROUP.roam.alongM) ride.capMs = Math.min(ride.capMs, this.lead.speed * GROUP.roam.holdShare);
+        if (this.traffic.roam && this.lead && !this.halted && ride.s > this.lead.s - (Traffic.realRiders ? GROUP.roam.realAlongM : GROUP.roam.alongM)) ride.capMs = Math.min(ride.capMs, this.lead.speed * GROUP.roam.holdShare);
     }
 
     // A rider more than GROUP.ahead.aheadM ahead of a riding player: off to the next place on its side within reach
@@ -1310,7 +1311,10 @@ class CrewGroup {
         // (a car is passed clear of its own half width, not a bike's)
         pass.clear = across >= (target.car ? (target.car.spec.width + Traffic.sizeOf('bike', ride.bike.model).width) / 2 : Traffic.sizeOf('bike', ride.bike.model).width) + P.acrossM;
         ride.floorMs = pass.clear ? Math.min(ride.bike.baseSpeed * ride.own.most, tv + pass.gain) : 0;
-        if (Traffic.realRiders) ride.capMs = Math.min(ride.bike.baseSpeed * ride.own.most, tv + pass.gain);
+        // (a real bike closes on the other only once clear: its body is behind the plan's offset, and one that gained while
+        // still swinging out ran into the other's back and was put back by the contact, each step, for as long as the
+        // swing took)
+        if (Traffic.realRiders) ride.capMs = Math.min(ride.bike.baseSpeed * ride.own.most, tv + (pass.clear ? pass.gain : 0));
         if (pass.phase === 'out' && !ride.tr.active) pass.phase = 'by';
         // (clear of a car's front: its half is longer than a bike's)
         if (ride.s - ts >= this.boxM + P.clearM + (target.car ? target.car.half - Roadworks.BIKE_HALF_M : 0)) return this.endPass(ride, false);
@@ -3997,6 +4001,18 @@ class AIMotorcycle {
         this.currentSegment = Math.floor(u);
         this.segmentProgress = u - Math.floor(u);
         this.updatePosition();
+        // A real bike goes back as its body does, along the body's own heading: the plan alone went back and the model,
+        // drawn at the body, stood on the plan for the step and sprang back to the body the next (the drawn pose jumped
+        // by the gap between the two)
+        const body = this.body;
+        if (body && Traffic.realRiders && this.ride && Number.isFinite(body.yawAngle)) {
+            const dx = -Math.sin(body.yawAngle) * metres, dz = -Math.cos(body.yawAngle) * metres;
+            body.position.x += dx;
+            body.position.z += dz;
+            body.group.position.x += dx;
+            body.group.position.z += dz;
+            this.bikeGroup.position.copy(body.group.position);
+        }
     }
     
     // A rider of the crew in a world rides the road it is on at its own pace for that kind of road: its base speed, and
