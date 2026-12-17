@@ -315,7 +315,7 @@ const KNOWN = {
     // The counts measured on 2026-12-11 over every leg, as exact counts (they held at 4a5275ea, 2026-12-05, before the
     // cable cars and the rail files; the rail files added 2 set back to grimsel-furka). The bare closing faces and the
     // few overshoots of beside, setback, flaps and jogs wait for the full re-import (cut-and-fill pads, job 17)
-    'gotthard-north': { beside: 45, bare: 51, overhangs: 4, jogs: 1 },
+    'gotthard-north': { beside: 45, bare: 51, overhangs: 3, jogs: 1 },
     'airolo-lookout': { bare: 5 },
     'lookout-andermatt': { beside: 42, bare: 51, jogs: 1 },
     'andermatt-goeschenen': { beside: 169, setback: 159, bare: 26, flaps: 3, thin: 1, jogs: 2 },
