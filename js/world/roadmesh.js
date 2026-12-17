@@ -2245,7 +2245,7 @@ class RoadMesh {
             }
             // (no slope on a deck: a structure's row has one only at its end, for the segment from the open row before
             // it, and only on a side where its fill was laid, RoadMesh.abutsFill)
-            if (kind === 'apron' && ((sides[k].bits & 7 && sides[k + 1].bits & 7) || [k, k + 1].some(j => sides[j].bits & 7 && !(ends[j] && ends[j][key])))) kind = null;
+            if (kind === 'apron' && [k, k + 1].some(j => sides[j].bits & 7 && RoadMesh.abutsFill(sides, j)) && ((sides[k].bits & 7 && sides[k + 1].bits & 7) || [k, k + 1].some(j => sides[j].bits & 7 && !(ends[j] && ends[j][key])))) kind = null;
             // (no slope on a side road's segment with an end by the ride's wall across a cleft: the ground that closes
             // the cleft lies there, and a slope from the next row stood down from that end as a face)
             if (kind === 'apron' && foot && foot.byRideWall && [k, k + 1].some(j => { const p = sides[j][key], o = RoadMesh.outward(sides[j])[key]; return !(sides[j].bits & 7) && foot.byRideWall(p[0], p[1], p[2], o[0], o[1]); })) kind = null;
