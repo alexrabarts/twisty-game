@@ -36,6 +36,10 @@ class RailWorld {
     static attach(env, data) {
         const rail = new WorldRail(data);
         const world = new RailWorld(env, rail);
+        // (the junctions of roads, which the land shaped to a bed leaves alone: WorldRail.shapeTile)
+        const nodes = env.data.nodes;
+        rail.hubs = [];
+        if (nodes) for (let i = 0; i < nodes.count; i++) if (nodes.degree[i] >= 3) rail.hubs.push({ x: nodes.x[i], z: nodes.z[i] });
         env.data.reshape(tile => rail.shapeTile(tile));
         const tubes = rail.tubeSegments();
         if (env.setSideTubes) env.setSideTubes('rail', tubes);
