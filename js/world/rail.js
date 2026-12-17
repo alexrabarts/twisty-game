@@ -30,6 +30,8 @@ class WorldRail {
     //   CELL_M      the land's node spacing
     //   BATTER      a cut or a fill past the held nodes keeps to 1:1.5
     //   BATTER_M    how far past the held nodes the batter reaches
+    //   HUB_M       land never rises within this of a junction of roads, a bed's fill and its batter alike (the importer
+    //               keeps track about 30 m from a mouth; the fill of the bed's own nodes reaches the paving past that)
     //   CROSSING_Y  at a level crossing the land under the track stands this far under the rail (the road's carved ground)
     //   CROSSING_EASE_M the formation goes down from there to its own over this length along the track
     //   BRIDGE_UNDER_M  the land under a bridge's deck stays this far under the deck's soffit
@@ -37,6 +39,7 @@ class WorldRail {
     static get CELL_M() { return 8; }
     static get BATTER() { return 1 / 1.5; }
     static get BATTER_M() { return 16; }
+    static get HUB_M() { return 40; }
     static get CROSSING_Y() { return -0.12; }
     static get CROSSING_EASE_M() { return 15; }
     static get BRIDGE_UNDER_M() { return 1.2; }
@@ -210,6 +213,13 @@ class WorldRail {
         }
         let moved = 0;
         const zones = tile.zones, heights = tile.heights;
+        // (the junctions of the roads near the tile: a mouth's paving reaches past its band and carries no zone of its own,
+        // so a bed's fill there lifts land into it, world-meets' landIn)
+        const hubs = (this.hubs || []).filter(h => h.x > x0 - WorldRail.HUB_M && h.x < x0 + 512 + WorldRail.HUB_M && h.z > z0 - WorldRail.HUB_M && h.z < z0 + 512 + WorldRail.HUB_M);
+        const atHub = n => {
+            const nx = x0 + (n % N) * cell, nz = z0 + Math.floor(n / N) * cell;
+            return hubs.some(h => Math.hypot(h.x - nx, h.z - nz) < WorldRail.HUB_M);
+        };
         const protectedBeside = n => {
             if (!zones) return false;
             const i = n % N, j = (n - i) / N;
@@ -238,8 +248,10 @@ class WorldRail {
             // (under a deck the land stays under its soffit, unless open track is nearer: an abutment meets that)
             if (cap[n] < Infinity && (!held[n] || deckNear[n] < best[n]) && h > cap[n]) h = cap[n];
             // (a node beside the road band never rises: the drawn triangle between them would lift the land over the
-            // road's band, and the pits below close what the bed leaves of the land over the ballast)
-            if (h > heights[n] && protectedBeside(n)) continue;
+            // road's band, and the pits below close what the bed leaves of the land over the ballast. Nor does a node
+            // within HUB_M of a junction: a mouth's paving carries no zone, and the bed's fill lifted land into it, which
+            // world-meets reads as landIn)
+            if (h > heights[n] && (protectedBeside(n) || atHub(n))) continue;
             if (Math.abs(h - heights[n]) > 1e-4) {
                 heights[n] = h;
                 moved++;
