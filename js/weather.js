@@ -173,7 +173,8 @@ class WeatherSystem {
             positions[i3 + 1] = this.random() * 120 - 30; // Y: -30 to 90 relative to camera
             positions[i3 + 2] = (this.random() - 0.5) * extent * 2; // Z: within the extent round the camera
 
-            velocities[i] = -30 - this.random() * 20; // Fast falling
+            // Half-metre steps make the 260 s clock wrap by whole 130 m volumes.
+            velocities[i] = -30 - Math.round(this.random() * 40) / 2;
         }
 
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -188,11 +189,60 @@ class WeatherSystem {
             opacity: look.opacity,
             depthWrite: false
         });
-        this.capPointSize(material, look.capPx);
-
         this.addSystem('rain', geometry, material, rainCount, extent);
+        this.animateRain(this.systems.rain, look.capPx);
 
         console.log('Rain weather prepared');
+    }
+
+    // The drops keep their seed positions on the GPU. Only the movement of
+    // the camera and a short, looping clock have to cross the bus each frame.
+    animateRain(system, cap) {
+        const material = system.points.material;
+        const span = system.extent * 2;
+        const uniforms = system.rain = {
+            uShift: { value: new THREE.Vector3() },
+            uTravel: { value: new THREE.Vector3() },
+            uFall: { value: 0 },
+            uSpan: { value: new THREE.Vector3(span, 130, span) },
+            uCap: { value: cap }
+        };
+        material.customProgramCacheKey = () => 'rain-streaks';
+        material.onBeforeCompile = shader => {
+            Object.assign(shader.uniforms, uniforms);
+            shader.vertexShader = `
+                attribute float velocity;
+                uniform vec3 uShift, uTravel, uSpan;
+                uniform float uFall, uCap;
+                varying vec3 vStreak;
+            ` + shader.vertexShader.replace('#include <begin_vertex>', `
+                vec3 lower = vec3(-0.5 * uSpan.x, -40.0, -0.5 * uSpan.z);
+                vec3 drop = position + uShift + vec3(0.0, velocity * uFall, 0.0);
+                vec3 transformed = mod(drop - lower, uSpan) + lower;
+            `).replace('#include <fog_vertex>', `
+                #include <fog_vertex>
+                // Differentiate the perspective divide. Forward motion fans
+                // the streaks out from the vanishing point even on a bend.
+                // Three r150 sets modelViewMatrix for points but skips viewMatrix.
+                // The rain volume translates without rotating.
+                vec3 motion = mat3(modelViewMatrix) * (vec3(0.0, velocity, 0.0) - uTravel);
+                float depth = max(0.01, -mvPosition.z);
+                vec2 flow = motion.xy + mvPosition.xy * (motion.z / depth);
+                float speed = length(flow);
+                vec2 axis = speed > 0.01 ? flow / speed : vec2(0.0, -1.0);
+                float fade = smoothstep(0.8, 4.0, depth) * (1.0 - smoothstep(0.4, 0.5, max(abs(transformed.x), abs(transformed.z)) / uSpan.x));
+                vStreak = vec3(axis, fade * mix(0.34, 0.84, smoothstep(4.0, 22.0, depth)));
+                gl_PointSize = min(uCap * 0.8, gl_PointSize * clamp(speed / 44.0, 0.45, 1.16));
+            `);
+            shader.fragmentShader = 'varying vec3 vStreak;\n' + shader.fragmentShader.replace('#include <map_particle_fragment>', `
+                #ifdef USE_MAP
+                    vec2 delta = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y);
+                    vec2 uv = vec2(dot(delta, vec2(-vStreak.y, vStreak.x)), -dot(delta, vStreak.xy));
+                    diffuseColor *= texture2D(map, uv + 0.5);
+                #endif
+                diffuseColor.a *= vStreak.z;
+            `);
+        };
     }
 
     setupSnow() {
@@ -321,6 +371,19 @@ class WeatherSystem {
         }
         if (anchor) points.position.set(anchor.x, anchor.y, anchor.z);
         system.parked = false;
+
+        if (system.rain) {
+            const { uShift, uTravel, uFall, uSpan } = system.rain;
+            const shift = uShift.value;
+            const span = uSpan.value;
+            shift.set((shift.x - shiftX) % span.x, (shift.y - shiftY) % span.y, (shift.z - shiftZ) % span.z);
+            uFall.value = (uFall.value + deltaTime) % 260;
+            const travel = uTravel.value.set(shiftX, shiftY, shiftZ);
+            // A camera cut or a restart is not a burst of speed.
+            if (deltaTime > 0 && travel.lengthSq() <= (120 * deltaTime) ** 2) travel.divideScalar(deltaTime);
+            else travel.set(0, 0, 0);
+            return;
+        }
 
         const halfExtent = system.extent; // The volume reaches this far round the camera
         const positions = points.geometry.attributes.position.array;
