@@ -572,6 +572,8 @@ const GFX_COMPOSITE = `
     uniform sampler2D tStreak;
     uniform float uStreak;
     uniform float uWet;
+    uniform float uTrace;
+    uniform float uLamp;
     uniform float uGrade;
     uniform vec3 uGradeShadow;
     uniform vec3 uGradeLight;
@@ -606,6 +608,70 @@ const GFX_COMPOSITE = `
         return fract((p.x + p.y) * p.x);
     }
 
+    #ifdef ROAD_TRACE
+    // The perspective camera looks along -Z. Compare in metres so the
+    // thickness of a hit stays bounded at the far end of the road.
+    vec2 projectRay(vec3 p) {
+        return 0.5 - 0.5 * p.xy / (p.z * vec2(uProjInv[0][0], uProjInv[1][1]));
+    }
+    float rayGap(vec3 p) {
+        float z = texture2D(tDepth, projectRay(p)).r * 2.0 - 1.0;
+        return -p.z - 1.0 / (z * uProjInv[2][3] + uProjInv[3][3]);
+    }
+    vec3 wetReflection(vec3 base, vec3 origin, vec3 normal, vec3 world, float strength) {
+        vec3 incident = normalize(origin);
+        // Small, fixed variations in the surface normal scatter the hard
+        // outlines of kerbs and windows across the aggregate.
+        // Reduce the coordinates before hashing. Far from the origin the
+        // hash's first multiply otherwise rounds away the fractional part.
+        vec2 cell = mod(floor(world.xz * 48.0), vec2(199.0, 211.0));
+        vec2 grit = vec2(grainHash(cell), grainHash(cell.yx + 7.0)) - 0.5;
+        vec3 ray = reflect(incident, normal);
+        ray.xy += grit * vec2(0.009, 0.023);
+        if (ray.z > -0.08) return base;
+        float low = 0.0;
+        float high = 0.0;
+        float confidence = 1.0;
+        for (int i = 1; i <= 12; i++) {
+            high = float(i * i) * 0.4;
+            vec3 samplePoint = origin + ray * high;
+            vec2 uv = projectRay(samplePoint);
+            if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) return base;
+            if (rayGap(samplePoint) > 0.0) {
+                // Reject silhouettes floating in front of the reflecting surface.
+                for (int j = 0; j < 4; j++) {
+                    float mid = (low + high) * 0.5;
+                    if (rayGap(origin + ray * mid) > 0.0) high = mid;
+                    else low = mid;
+                }
+                confidence = 1.0 - smoothstep(0.7, 2.0, rayGap(origin + ray * high));
+                break;
+            }
+            low = high;
+        }
+        // A ray clear to the end of the march samples the distant sky or
+        // hillside there. Fade out at screen edges and at the point of contact.
+        vec2 uv = projectRay(origin + ray * high);
+        vec2 edge = min(uv, 1.0 - uv);
+        confidence *= smoothstep(0.0, 0.08, min(edge.x, edge.y)) * smoothstep(0.2, 1.0, high);
+        float grazing = 1.0 - clamp(dot(-incident, normal), 0.0, 1.0);
+        // Water collects unevenly. Anchor the patches to the land as the camera moves.
+        vec2 p = world.xz;
+        float pool = smoothstep(-1.0, 1.0, sin(p.x * 1.7 + sin(p.y * 2.9)) + sin(p.y * 1.1 - p.x * 0.7) + 0.5 * sin(dot(p, vec2(7.1, 5.3))));
+        float film = mix(0.24, 1.0, pool) * (0.16 + 0.42 * pow(grazing, 3.0));
+        // A drop between the camera and the hill can be brighter than
+        // the whole hill. Trim isolated highlights before spreading the image.
+        vec2 blur = vec2(0.003, 0.009) * (1.4 - pool * 0.8);
+        vec3 a = texture2D(tScene, uv - blur).rgb;
+        vec3 b = texture2D(tScene, uv + blur).rgb;
+        vec3 c = texture2D(tScene, uv + vec2(blur.x, -blur.y) * 0.4).rgb;
+        vec3 d = texture2D(tScene, uv + vec2(-blur.x, blur.y) * 0.4).rgb;
+        vec3 brightest = max(max(a, b), max(c, d));
+        vec3 reflected = (a + b + c + d - brightest) / 3.0;
+        return mix(base, min(reflected, vec3(2.0)), film * confidence * strength);
+    }
+    #endif
+
     void main() {
         vec2 fromCenter = vUv - 0.5;
         float radius = length(fromCenter);
@@ -635,10 +701,18 @@ const GFX_COMPOSITE = `
             vec4 view = uProjInv * vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
             vec3 world = (uCamWorld * vec4(view.xyz / view.w, 1.0)).xyz;
             vec3 n = normalize(cross(dFdx(world), dFdy(world)) + vec3(0.0, 1e-6, 0.0));
+            #ifdef ROAD_TRACE
+            vec3 origin = view.xyz / view.w;
+            vec3 normal = normalize(cross(dFdx(origin), dFdy(origin)) + vec3(0.0, 1e-7, 0.0));
+            #endif
             if (depth < 0.9999) {
                 float level = smoothstep(0.82, 0.96, abs(n.y));
                 float reach = level * (1.0 - smoothstep(40.0, 140.0, length(world - uCamWorld[3].xyz))) * uWet;
                 if (reach > 0.01) {
+                    #ifdef ROAD_TRACE
+                    float film = reach * smoothstep(0.45, 1.2, uCamWorld[3].y - world.y) * (1.0 - smoothstep(18.0, 42.0, -origin.z));
+                    if (uTrace > 0.5 && film > 0.01) color = wetReflection(color, origin, normal, world, film);
+                    #endif
                     // Twelve taps up the screen from a start that differs from pixel to pixel, so a small light
                     // draws a smooth streak and not a row of dots
                     vec3 mirrored = vec3(0.0);
@@ -648,7 +722,7 @@ const GFX_COMPOSITE = `
                         vec2 uv = vUv + vec2(0.0, f * 0.24);
                         if (uv.y < 1.0) mirrored += texture2D(tBloom, uv).rgb * (1.0 - f) * (8.0 / 12.0);
                     }
-                    color += mirrored * reach * 0.8 * uBloom;
+                    color += mirrored * reach * 0.8 * uBloom * uLamp;
                 }
             }
         }
@@ -1363,12 +1437,20 @@ class Graphics {
             tStreak: { value: null },
             uStreak: { value: 0 },
             uWet: { value: 0 },
+            uTrace: { value: 0 },
+            uLamp: { value: 0 },
             uGrade: { value: 0 },
             uGradeShadow: { value: new THREE.Vector3(1, 1, 1) },
             uGradeLight: { value: new THREE.Vector3(1, 1, 1) },
             uGradeCurve: { value: 0 },
             uGradeDepth: { value: 0 }
         });
+
+        // Keep the larger program off touch GPUs, even with the High preset.
+        if (this.atmosphereSupported && this.renderer?.capabilities?.isWebGL2 &&
+            typeof Quality !== 'undefined' && !Quality.device(window).touch) {
+            this.compositeMaterial.defines.ROAD_TRACE = 1;
+        }
 
         // The effects' passes (js/effects.js). Their targets are made the first time an effect is on
         this.pass = pass;
@@ -1394,10 +1476,10 @@ class Graphics {
     // high levels
     static get AO() { return { radius: 0.6, intensity: 1.2, fade: 90, samples: [8, 16] }; }
 
-    // Puts the effects of js/effects.js in force: ao 0, 1 or 2, and wet, streaks, grade, smoothing, edgeBlur true or
+    // Puts the effects of js/effects.js in force: ao 0, 1 or 2, and wet, trace, streaks, grade, smoothing, edgeBlur true or
     // false. Each is read where it is drawn, so a change shows on the next frame. Nothing here compiles a material
     setEffects(values) {
-        const fx = this.fx || (this.fx = { ao: 0, wet: false, streaks: false, grade: false, smoothing: false, edgeBlur: true });
+        const fx = this.fx || (this.fx = { ao: 0, wet: false, trace: false, streaks: false, grade: false, smoothing: false, edgeBlur: true });
         Object.assign(fx, values);
         if (!this.postEnabled) return;
         const options = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
@@ -1535,7 +1617,9 @@ class Graphics {
             c.uAO.value = 1;
         }
         // The wet road's mirror draws on the bloom and the depth
-        c.uWet.value = fx.wet && this.bloomOn !== false && this.atmosphereSupported && now ? now.wet : 0;
+        c.uWet.value = (fx.wet || fx.trace) && this.bloomOn !== false && this.atmosphereSupported && now ? now.wet : 0;
+        c.uLamp.value = fx.wet ? 1 : 0;
+        c.uTrace.value = c.uWet.value > 0.001 && fx.trace && this.compositeMaterial.defines.ROAD_TRACE ? 1 : 0;
         if (c.uWet.value > 0.001) {
             camera.updateMatrixWorld();
             c.tDepth.value = this.sceneTarget.depthTexture;
