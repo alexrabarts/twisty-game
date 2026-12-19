@@ -2430,3 +2430,34 @@ The fixed-level phone benchmark cannot show whether Auto steps. A 30 s world-loo
 Two new world-look scripts exercise the real draws. Use `--world tremola --gpu --seed 1 --phone --script tools/quality-ride.js` for live Auto on the work branch or a release, and `--script tools/wet-ride.js` with and without `--phone` for the wet road. The latter pairs High with its screen trace disabled in the same frozen view. It checks that camera motion changes rain pixels and that touch excludes the trace. Compare triangles only within a loaded view, as streamed scenery varies between loads.
 
 The local review is in `~/Library/Caches/twisty-world/sweep-20261218/index.html`. Scores in `scores.txt` are in outline, light, colour, materials, near and far order. Combined changes on the desktop and rain alone on touch, three final critics, median outline at the chalet 44 to 77, twilight 40 to 73, phone 42 to 66. Median materials 46 to 70, 39 to 51 and 43 to 45. The last is within the noise. Two of three said the chalet passed at normal viewing, none said that of twilight or the phone. The verifiers kept sparse foreground rain and uniform tracks at P1. The phone keeps the old road sheen. No new art is in the work branch.
+
+## Model release sweep (2026-12-19)
+Codex (GPT-6), 2026-12-19
+
+The owner chose both the rain and the desktop High reflection. Full validation of their combined files on 43b48e1a finished overnight. The five focused suites passed 125/125. The 234 unit files passed 5,082/5,141 cases. All 59 failures reproduced in a clean game at that base. Three runs of each failing suite gave 58 consistent failures and one flake. No limit or known table changed. Some Jest workers warned that they did not exit gracefully. The test results and assertions were complete. The separate bridge work in #26 targets main and shares only this append-only log.
+
+Run with `heavy -c node --hosts mini --priority low --timeout 3600 -- env NODE_OPTIONS=--max-old-space-size=10240 node --experimental-vm-modules node_modules/.bin/jest --runInBand --runTestsByPath tests/unit/<suite>.test.js`. Files that call Git use `-c default --hosts laptop`. The following are the first failures by suite, with repeated instances grouped. The raw logs live with the local review.
+
+| Suite | First failure |
+| --- | --- |
+| far-match | Camper at 80 m, luminance 35.1% off, over 5% |
+| tuning-defaults | Timed link 2, expected true, received false |
+| world-access | Gotthard paths, expected at most 0, received 2 |
+| world-build-steps | Gotthard North window, boulder count 11 versus 29. Failed twice and passed once at the base |
+| world-checkpoints | Shipped file list also contained rail.json |
+| world-deck-ends | Expected at most 16, received 17 |
+| world-far-edges | goeschenen-susten, 4 open edges |
+| world-ghost-ride | Expected false, received true |
+| world-ground-drawn | 8 places, at most 3 |
+| world-group-pose | Airolo pose jumps, expected an empty array |
+| world-junctions | 1 side road with land over its surface |
+| world-land-seams | goeschenen-susten, 508 straight lines against 495 |
+| world-looks | Two Furka stages without a change of look |
+| world-meets | 6 junction nodes against 7 |
+| world-places-clean | andermatt-goeschenen, 20 slivers against 0 |
+| world-road-cover | andermatt-goeschenen, 3 places with road cover or physics leaving the ribbon |
+| world-side-roads | Expected at most 3, received 6 |
+| world-structures | 25 wall or fall points on a stub against 0 |
+| world-traffic | 44 frames on the wrong side |
+| world-wall-brush | 1122, 3.5 degrees |
+| world-walls | 13 wall feet over land against 0 |
