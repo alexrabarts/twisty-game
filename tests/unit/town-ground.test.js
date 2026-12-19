@@ -181,6 +181,15 @@ describe('TownGround on a synthetic street', () => {
         expect(town.triangles).toBeGreaterThan(0);
     });
 
+    test('a town row\'s flag bits share none with a surface class or a structure', () => {
+        // BIT was 16, the worn lane's: a town street read as a worn lane, and its wall as a track's (1.5 m deep at most)
+        const { WorldSurfaces } = game;
+        expect(TownGround.BIT & WorldSurfaces.MASK).toBe(0);
+        expect(TownGround.COBBLES & (WorldSurfaces.MASK | TownGround.BIT)).toBe(0);
+        expect(TownGround.BIT & 15).toBe(0);
+        expect(TownGround.BIT & game.RoadMesh.TRACK_BITS).toBe(0);
+    });
+
     test('a side road in a core: setts and no lines on a lane; no edge line on a main street in a village street', () => {
         const { town } = street();
         expect(town.laneBits(30, 200, '3m Strasse')).toBe(TownGround.COBBLES | TownGround.BIT);

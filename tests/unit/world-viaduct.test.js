@@ -108,6 +108,15 @@ describe('the ground under a viaduct (TerrainMesh.pitCuts)', () => {
         };
 
         // (the pit ends at the second quad's far row: 4 m of face at z 2, 3 m at z 5, 2 m at x 4)
+        // A dam's split quad is a triangle: its last corner doubled, so one edge has no length. That edge has no side, and
+        // both clips kept every point: the piece was held to the ground and left on the land as well (area 42 of 32)
+        test('by a triangle with a doubled corner, the whole triangle kept once', () => {
+            const half = { c: [[2, 1], [6, 1], [6, 6], [6, 6]], f: [80, 80], outer: [true, true, false, false] };
+            const record = TerrainMesh.pitTriangle(tri, null, [half]);
+            let total = 0;
+            for (const part of record.parts) for (const t of part.tris) total += area(t.map(i => part.verts[i]));
+            expect(total).toBeCloseTo(32, 6);
+        });
         test('by two', () => check([a, { ...b, outer: [true, true, true, false] }], 32 - 11.5, 9));
         test('by three', () => check([a, b, c], 32 - 13.5, 9));
     });

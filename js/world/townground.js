@@ -68,8 +68,10 @@ class TownGround {
 
     static get LEVEL() { return { none: 0, farm: 1, edge: 2, street: 3, core: 4 }; }
     static get KIND() { return { asphalt: 0, setts: 1, gravel: 2 }; }
-    // A side row in a village street or a core: no edge lines (RoadSurface.styles)
-    static get BIT() { return 16; }
+    // A side row in a village street or a core: no edge lines (RoadSurface.styles). Not 16 or 32: WorldSurfaces.MASK
+    // holds a worn lane and a gravel track there, and a town street with 16 was read as a worn lane (its grip, and
+    // the 1.5 m depth RoadMesh.TRACK_WALL_M gives a track's wall, which left a side road's wall feet over the land)
+    static get BIT() { return 64; }
     static get COBBLES() { return 8; }
 
     // The surfaces' colours (sRGB albedo; measured on the owner's photos in overcast light: granite setts 98 to 115,

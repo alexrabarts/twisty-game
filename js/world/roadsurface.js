@@ -219,7 +219,7 @@ class RoadSurface {
             const width = RoadSurface.realWidth(cls ?? row.cls);
             const painted = (row.bits & 8) === 0;
             // (a side road in a village street or a core has no edge lines: TownGround.BIT)
-            const edge = painted && !(row.bits & 16) && width >= m.edge.minWidthM ? E.solid : E.none;
+            const edge = painted && !(row.bits & (typeof TownGround !== 'undefined' ? TownGround.BIT : 64)) && width >= m.edge.minWidthM ? E.solid : E.none;
             return { centre: painted && width >= m.centre.minWidthM ? C.broken : C.none, left: edge, right: edge };
         });
         if (n < 2) return out;
