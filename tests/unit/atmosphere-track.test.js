@@ -292,6 +292,41 @@ describe('WeatherSystem mix', () => {
         expect(scene.fog.density).toBeCloseTo(0.5 * 0.002 + 0.5 * 0.003 * 4, 12);
     });
 
+    test('rain falls without another position upload and wraps continuously on long rides', () => {
+        const { weather } = system(['rain']);
+        const { points, rain } = weather.systems.rain;
+        const { position, velocity } = points.geometry.attributes;
+        const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.points.vertexShader, fragmentShader: THREE.ShaderLib.points.fragmentShader };
+        points.material.onBeforeCompile(shader);
+        expect(shader.uniforms.uShift).toBe(rain.uShift);
+        expect(shader.vertexShader).toContain('mod(drop - lower');
+        expect(shader.fragmentShader).toContain('vStreak.xy');
+        const seed = position.array.slice();
+        const version = position.version;
+        weather.setMix({ rain: 1 });
+        weather.camera.position.set(3, 0, -4);
+        weather.update(0.2, null);
+        expect(rain.uTravel.value.toArray()).toEqual([15, 0, -20]);
+        expect(rain.uShift.value.toArray()).toEqual([-3, 0, 4]);
+        weather.update(260, null);
+        expect(rain.uFall.value).toBeCloseTo(0.2, 8);
+        expect(velocity.array.every(v => Number.isInteger(v * 260 / rain.uSpan.value.y))).toBe(true);
+        expect(position.version).toBe(version);
+        expect(position.array).toEqual(seed);
+    });
+
+    test('a cut and a paused frame cannot give the rain a false velocity', () => {
+        const { weather } = system(['rain']);
+        weather.setMix({ rain: 1 });
+        weather.camera.position.set(9900, 300, -8000);
+        weather.update(0.016, null);
+        const { rain } = weather.systems.rain;
+        expect(rain.uTravel.value.length()).toBe(0);
+        expect(rain.uShift.value.toArray().every((v, i) => Math.abs(v) < rain.uSpan.value.getComponent(i))).toBe(true);
+        weather.update(0, null);
+        expect(rain.uTravel.value.length()).toBe(0);
+    });
+
     test('a weather that goes away and comes back is placed on the camera', () => {
         const camera = { position: new THREE.Vector3(0, 5, 0) };
         const weather = new WeatherSystem(fogScene(), camera);
