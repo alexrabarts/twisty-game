@@ -15,7 +15,8 @@
 //     edge stands more than `flankM` over the ground in front of the wall with no stone across the step (`flank`: the
 //     side of a bank that starts at the wall's end)
 //   - overhangs: an outer edge of the ground a road lays (the ground under a verge on a wall, a slope's side or foot)
-//     more than `airM` over everything drawn just outside it, with no wall face under it: a shelf over open air
+//     more than `airM` over everything drawn just outside it, with no wall face (stone, or a structure's concrete)
+//     under it: a shelf over open air
 //   - flaps: a wall's end with an open side beside it: within `flapNearM` of the end, an outer edge of the ground a
 //     road lays (an edge one triangle holds: the side or the foot of a slope, the end of the ground under a verge)
 //     more than `flapM` over what is drawn just outside it, with no stone across it there. The land in front of a
@@ -108,6 +109,8 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
 
     // What is drawn now: the land at full detail, the ground the roads lay, the road surfaces, the decks, the stone
     const land = [], laid = [], ribbons = [], decks = [], stone = [], tiles = [], ground = [], tops = [], arches = [];
+    // (the structures' concrete, group 1: its upright faces close a slope's side at a bridge's end, RoadMesh spillEnd)
+    const concrete = [];
     for (const [key, built] of env.tileMeshes) {
         const mesh = built.mesh || built;
         if (!mesh || !mesh.isMesh || !/lod0$/.test(mesh.name)) continue;
@@ -124,6 +127,7 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
                     if (g.materialIndex === 0 || g.materialIndex === 3) { laid.push(gridOf(o, g.start, g.count, 4, `laid${g.materialIndex}`)); ground.push({ mesh: o, start: g.start, count: g.count }); }
                     // (a viaduct's stone, groups 4 and 5, is a structure as a deck is)
                     if (g.materialIndex === 1 || g.materialIndex >= 4) decks.push(gridOf(o, g.start, g.count, 4, `deck${g.materialIndex}`));
+                    if (g.materialIndex === 1) concrete.push({ mesh: o, start: g.start, count: g.count });
                     if (g.materialIndex === 2) { stone.push({ mesh: o, start: g.start, count: g.count }); tops.push(gridOf(o, g.start, g.count, 4, 'stone')); }
                 }
                 if (o.geometry.userData.viaduct) arches.push(o);
@@ -149,9 +153,9 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
     // The stone: every upright quad of a wall (RoadMesh.quad lays six vertices: a b c, a c d), as a plan segment with
     // its heights. `faces` are a wall's own faces (0.7 m or longer, not a parapet's); `all` holds the returns too
     // (a parapet's face stands 0.8 m high, RoadMesh.PARAPET_H_M, to its wall's end)
-    const quads = [];
-    for (const part of stone) {
-        const id = `${part.mesh.geometry.uuid}`;
+    const quads = [], cquads = [];
+    for (const part of [...stone, ...concrete.map(c => ({ ...c, concrete: true }))]) {
+        const id = `${part.mesh.geometry.uuid}${part.concrete ? ':concrete' : ''}`;
         let held = store.works.get(id);
         if (!held) {
             held = [];
@@ -178,7 +182,7 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
             }
             store.works.set(id, held);
         }
-        quads.push(...held);
+        (part.concrete ? cquads : quads).push(...held);
     }
     const qhash = new Map();
     quads.forEach((q, ref) => {
@@ -188,6 +192,13 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
                 (qhash.get(h) || qhash.set(h, []).get(h)).push(ref);
             }
         }
+    });
+    // Whether an upright face of the structures' concrete stands within `reach` of (x, z) and spans the height y
+    const concreteAt = (x, y, z, reach) => cquads.some(q => {
+        const dx = q.b.x - q.a.x, dz = q.b.z - q.a.z, run = dx * dx + dz * dz;
+        const t = run === 0 ? 0 : Math.max(0, Math.min(1, ((x - q.a.x) * dx + (z - q.a.z) * dz) / run));
+        if (Math.hypot(q.a.x + dx * t - x, q.a.z + dz * t - z) > reach) return false;
+        return y <= q.a.top + (q.b.top - q.a.top) * t + 0.3 && y >= q.a.foot + (q.b.foot - q.a.foot) * t - 0.5;
     });
     // Whether stone stands within `reach` of (x, z) in plan and spans the height y (a little over and under)
     const stoneAt = (x, y, z, reach = 0.7, skip = null) => {
@@ -572,10 +583,13 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
             const out = drawnTop(mx + ox * 0.35, mz + oz * 0.35);
             if (out === null || my - out <= rules.airM) continue;
             if (stoneAt(mx, my - 0.3, mz, 0.5) || stoneAt(mx + ox * 0.35, my - 0.3, mz + oz * 0.35, 0.5)) continue;
+            // (nor a face of the structures' concrete under it: the side of a fill at a bridge's end closed upright in
+            // the abutment's concrete where its spill finds no land, RoadMesh spillEnd)
+            if (concreteAt(mx, my - 0.3, mz, 0.3)) continue;
             // A deck goes on under it
             const deck = topOf(decks, mx + ox * 0.35, mz + oz * 0.35);
             if (deck !== null && deck > my - 2.5) continue;
-            list.push({ s: rideS(mx, mz), x: r2(mx), y: r2(my), z: r2(mz), airM: r2(my - out), lengthM: r2(len) });
+            list.push({ s: rideS(mx, mz), x: r2(mx), y: r2(my), z: r2(mz), airM: r2(my - out), lengthM: r2(len), edge: [a.map(r2), b.map(r2)] });
         }
     }
 
