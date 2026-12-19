@@ -92,6 +92,14 @@ const Effects = {
             }
         },
         {
+            id: 'roadMirror', name: 'Wet asphalt', group: 4,
+            hint: 'Reflect the sky and passing scenery on rain-soaked roads. Requires desktop WebGL 2',
+            levels: ['off', 'on'], default: 'off', presets: { low: 'off', balanced: 'off', high: 'on' },
+            cost: { on: 1.5 }, cpu: 0, needs: 'trace',
+            switch: 'Graphics.setEffects({ trace }) traces the scene depth in the existing wet composite',
+            apply: (game, level) => game.graphics.setEffects({ trace: level === 'on' })
+        },
+        {
             // Its cost is the frame with a lake in view (the Gotthard summit's), not the Tremola's: water drawn costs
             // nothing where no lake is (.agent/system/graphics.md, "The lakes")
             id: 'water', name: 'Lake water', group: 4,
@@ -195,6 +203,7 @@ const Effects = {
         if (!graphics) return false;
         if (effect.needs === 'arrays') return !!graphics.renderer?.capabilities?.isWebGL2 && !game?.quality?.device?.touch;
         if (effect.needs === 'post') return !!graphics.postEnabled;
+        if (effect.needs === 'trace') return !!graphics.compositeMaterial?.defines?.ROAD_TRACE && !game?.quality?.device?.touch;
         if (effect.needs === 'depth') return !!graphics.atmosphereSupported;
         if (effect.needs === 'bloom') return !!graphics.postEnabled;
         if (effect.needs === 'shadows') return !!(game && game.distantLight);
