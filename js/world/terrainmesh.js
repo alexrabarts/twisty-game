@@ -1163,6 +1163,9 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                     let held = poly;
                     for (let k = 0; k < 4 && held.length; k++) {
                         const a = loop[k], b = loop[(k + 1) % 4];
+                        // (a dam's split quad doubles its last corner, so one edge has no length and no side: both
+                        // clips kept every point, and the piece was held to the ground and left on the land as well)
+                        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-9) continue;
                         const off = TerrainMesh.pitClip(held, a, b, -1, -1);
                         for (const p of off) p.edge = -1;
                         if (off.length) next.push(off);
