@@ -66,6 +66,26 @@ describe('the table', () => {
         expect(Effects.problems({ id: 'x' })).toEqual(['an effect needs an id and a name']);
     });
 
+    test('the wet asphalt trace needs desktop depth and steps down independently of lamps', () => {
+        const settings = new EffectSettings({ storage: store() });
+        const graphics = { atmosphereSupported: true, compositeMaterial: { defines: { ROAD_TRACE: 1 } } };
+        const game = { quality: { device: { touch: false } } };
+        const resolve = ms => settings.inForce(ms, effect => Effects.supported(effect, graphics, game));
+        expect(resolve(99).roadMirror).toBe('off');
+        settings.setPreset('high');
+        expect(resolve(99).roadMirror).toBe('on');
+        game.quality.device.touch = true;
+        expect(resolve(99).roadMirror).toBe('off');
+        game.quality.device.touch = false;
+        delete graphics.compositeMaterial.defines.ROAD_TRACE;
+        expect(resolve(99).roadMirror).toBe('off');
+        graphics.compositeMaterial.defines.ROAD_TRACE = 1;
+        settings.setPreset('auto');
+        settings.set('roadMirror', 'on');
+        expect(resolve(99).roadMirror).toBe('on');
+        expect(resolve(0.2)).toMatchObject({ roadMirror: 'off', reflections: 'on' });
+    });
+
     test('every switch the renderer has belongs to a row', () => {
         // The switches of Graphics.setEffects, read from its defaults
         const defaults = graphicsSource.match(/this\.fx \|\| \(this\.fx = \{([^}]*)\}\)/);
