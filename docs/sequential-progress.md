@@ -2503,7 +2503,7 @@ Each failure was bisected on the suite's own assertion, one heavy job at a time 
   - Intrusions 19 to 53 and seams 243 to 408: 83704e2a (bridge ends), read at 4f3ebdd7 as 19 / 243 / 582. The new aprons are the ride's own, standing 1.1 to 1.7 m over another leg of the ride at s 485 to 495, 670 to 692, 3741, 7659, 11731 and 11750; the rule is that the ride's works never move for another leg of the ride, so the fill needs a guard for the ride's own stacked legs.
   - Stub falls 0 to 25 (s 12433 to 12456, edge 137): 6e3753cf, the Airolo dam's pit beside the stub.
   - Seams 13 to 148 and coplanar 294 to 438: 7a3c203d (the arched viaduct), and the suite had these two red from then on (a066a363: 147 seams, 440 coplanar). The limits 7 and 284 are from e8863f61 (3 seams, 284 coplanar there).
-=======
+
 ## Model release sweep (2026-12-18)
 Codex (GPT-6), 2026-12-18
 
@@ -2563,4 +2563,3 @@ The lamp streaks left a uniform silver band under the chalet. Wet asphalt now tr
 Tremola wet-ride, seed 1, 17 alternating draws per setting including readback, at 600 and 1850 m. At 1440 × 900 the medians were 8.5 to 9.0 ms and 10.0 to 10.2 ms. At 1024 × 640 they were 6.1 to 6.3 and 7.1 to 7.0 ms. At 2880 × 1800 the largest observed increment across the last two rounds was 1.5 ms. No added triangles or passes. Both 390 × 844 touch pairs were identical byte for byte with tracing excluded. The five focused suites passed 125 tests. Three final critics gave desktop chalet materials 46 to 70 and twilight 39 to 51 with both candidates. Pictures and raw scores are in the local sweep-20261218 review. Awaiting the owner's choice.
 
 Owner selected both changes on 18 December. On 19 December the rebase kept all code identical to the tested candidate. The focused suites passed again on this branch. Across the combined 234-file run, the same 59 failures occurred on the base, including the intermittent scenery window comparison.
->>>>>>> origin/main
