@@ -2503,3 +2503,64 @@ Each failure was bisected on the suite's own assertion, one heavy job at a time 
   - Intrusions 19 to 53 and seams 243 to 408: 83704e2a (bridge ends), read at 4f3ebdd7 as 19 / 243 / 582. The new aprons are the ride's own, standing 1.1 to 1.7 m over another leg of the ride at s 485 to 495, 670 to 692, 3741, 7659, 11731 and 11750; the rule is that the ride's works never move for another leg of the ride, so the fill needs a guard for the ride's own stacked legs.
   - Stub falls 0 to 25 (s 12433 to 12456, edge 137): 6e3753cf, the Airolo dam's pit beside the stub.
   - Seams 13 to 148 and coplanar 294 to 438: 7a3c203d (the arched viaduct), and the suite had these two red from then on (a066a363: 147 seams, 440 coplanar). The limits 7 and 284 are from e8863f61 (3 seams, 284 coplanar there).
+=======
+## Model release sweep (2026-12-18)
+Codex (GPT-6), 2026-12-18
+
+Work base 43b48e1a on alex/andermatt-world. The mobile follow-up also measured the released Auto change on main at 4f3ebdd7 in a separate worktree. No golden baseline files were present.
+
+The fixed-level phone benchmark cannot show whether Auto steps. A 30 s world-look ride at 25 m/s on the Tremola used the live adaptation method, a 390 × 844 touch viewport and real animation frames. Before #14 the 8× CPU run held Medium with 678 of 681 frames in grace. With #14 the 4× and 8× runs both reached Low after 5 s and Lowest after 10 s. Both ended at a 292 px buffer, shadows and bloom off, tree share 0.4. At Lowest the final five seconds still took 26.1 and 53.8 ms per median frame respectively. Chrome on the mini simulates touch and CPU load, not the phone GPU.
+
+Two new world-look scripts exercise the real draws. Use `--world tremola --gpu --seed 1 --phone --script tools/quality-ride.js` for live Auto on the work branch or a release, and `--script tools/wet-ride.js` with and without `--phone` for the wet road. The latter pairs High with its screen trace disabled in the same frozen view. It checks that camera motion changes rain pixels and that touch excludes the trace. Compare triangles only within a loaded view, as streamed scenery varies between loads.
+
+The local review is in `~/Library/Caches/twisty-world/sweep-20261218/index.html`. Scores in `scores.txt` are in outline, light, colour, materials, near and far order. Combined changes on the desktop and rain alone on touch, three final critics, median outline at the chalet 44 to 77, twilight 40 to 73, phone 42 to 66. Median materials 46 to 70, 39 to 51 and 43 to 45. The last is within the noise. Two of three said the chalet passed at normal viewing, none said that of twilight or the phone. The verifiers kept sparse foreground rain and uniform tracks at P1. The phone keeps the old road sheen. No new art is in the work branch.
+
+## Model release sweep (2026-12-19)
+Codex (GPT-6), 2026-12-19
+
+The owner chose both the rain and the desktop High reflection. Full validation of their combined files on 43b48e1a finished overnight. The five focused suites passed 125/125. The 234 unit files passed 5,082/5,141 cases. All 59 failures reproduced in a clean game at that base. Three runs of each failing suite gave 58 consistent failures and one flake. No limit or known table changed. Some Jest workers warned that they did not exit gracefully. The test results and assertions were complete. The separate bridge work in #26 targets main and shares only this append-only log.
+
+Run with `heavy -c node --hosts mini --priority low --timeout 3600 -- env NODE_OPTIONS=--max-old-space-size=10240 node --experimental-vm-modules node_modules/.bin/jest --runInBand --runTestsByPath tests/unit/<suite>.test.js`. Files that call Git use `-c default --hosts laptop`. The following are the first failures by suite, with repeated instances grouped. The raw logs live with the local review.
+
+| Suite | First failure |
+| --- | --- |
+| far-match | Camper at 80 m, luminance 35.1% off, over 5% |
+| tuning-defaults | Timed link 2, expected true, received false |
+| world-access | Gotthard paths, expected at most 0, received 2 |
+| world-build-steps | Gotthard North window, boulder count 11 versus 29. Failed twice and passed once at the base |
+| world-checkpoints | Shipped file list also contained rail.json |
+| world-deck-ends | Expected at most 16, received 17 |
+| world-far-edges | goeschenen-susten, 4 open edges |
+| world-ghost-ride | Expected false, received true |
+| world-ground-drawn | 8 places, at most 3 |
+| world-group-pose | Airolo pose jumps, expected an empty array |
+| world-junctions | 1 side road with land over its surface |
+| world-land-seams | goeschenen-susten, 508 straight lines against 495 |
+| world-looks | Two Furka stages without a change of look |
+| world-meets | 6 junction nodes against 7 |
+| world-places-clean | andermatt-goeschenen, 20 slivers against 0 |
+| world-road-cover | andermatt-goeschenen, 3 places with road cover or physics leaving the ribbon |
+| world-side-roads | Expected at most 3, received 6 |
+| world-structures | 25 wall or fall points on a stub against 0 |
+| world-traffic | 44 frames on the wrong side |
+| world-wall-brush | 1122, 3.5 degrees |
+| world-walls | 13 wall feet over land against 0 |
+
+## Model release sweep (2026-12-18) · rain
+Codex (GPT-6), 2026-12-18
+
+Rain at 90 km/h still drew as vertical bars. Use a looping fall and the camera velocity projected per drop, with the nearest streaks softened. The first attempt used viewMatrix, which r150 skips for PointsMaterial. The moving and stationary images matched byte for byte. With modelViewMatrix the same-instant motion test changed pixels at 1024 × 640, 1440 × 900 and 390 × 844, at both 600 m and 1850 m on the Tremola. Camera cuts and stationary updates set the camera velocity to zero.
+
+The 3,000-drop position buffer stays on the GPU, avoiding 36,000 bytes per frame. In a 4× CPU phone simulation, the median update in seven lots of 300 fell from 36–38 µs to about 0.3 µs. No overall frame rate gain claimed. The five focused suites passed 125 tests with both candidates applied. Three reviewers gave the phone outline a median of 42 before and 66 after. Sparse rain in the foreground remains. Pictures and raw scores are in the local sweep-20261218 review. Awaiting the owner's choice.
+
+Owner selected both changes on 18 December. On 19 December the rebase kept all code identical to the tested candidate. The focused suites passed again on this branch. Across the combined 234-file run, the same 59 failures occurred on the base, including the intermittent scenery window comparison.
+
+## Model release sweep (2026-12-18) · reflection
+Codex (GPT-6), 2026-12-18
+
+The lamp streaks left a uniform silver band under the chalet. Wet asphalt now traces the scene depth within the composite, softens the reflected colour and fades near screen edges. High enables it on desktop WebGL 2 with depth. Auto defaults to off and can drop it independently of lamp glare. The first combined setting failed the effects test for the three dearest effects (expected off, received on). Separate entries keep the measured cost of each. A bounded input to the roughness hash removed the repeating marks reported in twilight. Off-screen objects are unavailable and the chalet can look speckled.
+
+Tremola wet-ride, seed 1, 17 alternating draws per setting including readback, at 600 and 1850 m. At 1440 × 900 the medians were 8.5 to 9.0 ms and 10.0 to 10.2 ms. At 1024 × 640 they were 6.1 to 6.3 and 7.1 to 7.0 ms. At 2880 × 1800 the largest observed increment across the last two rounds was 1.5 ms. No added triangles or passes. Both 390 × 844 touch pairs were identical byte for byte with tracing excluded. The five focused suites passed 125 tests. Three final critics gave desktop chalet materials 46 to 70 and twilight 39 to 51 with both candidates. Pictures and raw scores are in the local sweep-20261218 review. Awaiting the owner's choice.
+
+Owner selected both changes on 18 December. On 19 December the rebase kept all code identical to the tested candidate. The focused suites passed again on this branch. Across the combined 234-file run, the same 59 failures occurred on the base, including the intermittent scenery window comparison.
+>>>>>>> origin/main
