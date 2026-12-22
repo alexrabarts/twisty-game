@@ -2243,12 +2243,12 @@ const WORLD = {
         return { station: k, stationS: station.s, backM: env.physics.restartBackM, before, after, crash, next, confirm, excursion: { restarts: game.restarts - restarts, guideCause: env.guide.cause, pendingCutMs: game.worldRun.pendingCutMs } };
     }, pilotWorld.toString()),
     // The HUD of a world ride (.agent/system/ui.md), in stage 2 of the mini world (--worldData tests/fixtures/world/mini,
-    // --world all), at 1024x640, 1440x900 and 390x844 as a touch device. The checkpoints are shown once: a tick on the
-    // progress bar for each checkpoint of the stage and the count, and no pips. The stage text shows (the ride has more
-    // than one stage). With everything the HUD can show at once on the screen (a split, the wheelie meter, three
+    // --world all), at 1024x640, 1440x900 and 390x844 as a touch device. The timing lines are never shown: no tick on
+    // the progress bar, no count, no pips and no split. The stage text shows (the ride has more
+    // than one stage). With everything the HUD can show at once on the screen (the wheelie meter, three
     // call-outs, the turn prompt, the advised speed, the key hints, the FPS counter and the empty slots beside the
     // gauge), no two boxes intersect and none leaves the screen. Two ghosts ride: the leg record's marker and the own
-    // best's stand on the bar where they ride, and the split shows the gaps to them.
+    // best's stand on the bar where they ride, and the strip shows the gaps to them.
     'world-hud': async page => {
         // With --out <dir>, a picture of each view as the boxes were read: the page waits on a binding the probe
         // answers with the screenshot
@@ -2275,7 +2275,7 @@ const WORLD = {
             twistyDev.freeze();
             // Two ghosts ride (js/world/ghost.js): the leg record 180 m ahead and the own best 120 m behind at the race
             // clock, along the right lane, each at 12 m/s. Their markers on the progress bar come from the frames below
-            // (Game.ghostPlaces), and the split's gaps from their gate times: LR +1.42, PB -0.38 at the split of 61.234 s.
+            // (Game.ghostPlaces).
             // The race clock is put a minute on, so the leg record's trace passes the rider's place (15 s before) and the
             // own best's reaches it (10 s after): the strip's live gaps are LR +15 and PB -10, and both pins are inside
             // its window (200 m each way at a standstill)
@@ -2293,15 +2293,9 @@ const WORLD = {
                 return rec.finish(nowMs + 12000, rec.last, { timeMs: Math.round(nowMs + 12000), gates: [] });
             };
             game.dropGhosts();
-            game.ghosts = [['lr', 180, 'LR AR 4:12.34', 61234 - 1420], ['pb', -120, 'PB 4:31.02', 61234 + 380]].map(([role, off, label, gate]) => {
-                const trace = ghostAt(off);
-                trace.gates = [gate];
-                return new GhostRider(game.scene, trace, { role, label });
-            });
+            game.ghosts = [['lr', 180, 'LR AR 4:12.34'], ['pb', -120, 'PB 4:31.02']].map(([role, off, label]) => new GhostRider(game.scene, ghostAt(off), { role, label }));
             for (let i = 0; i < 20; i++) twistyDev.step(1);
             const hud = game.hud;
-            const gates = run.stageGates(1);
-            game.showSplit(0, 61234, 137);
             const wheelie = document.getElementById('wheelieIndicator');
             wheelie.classList.add('active');
             for (const text of ['Jumped a red light +400 style', 'Speed streak +250', 'Rider mode: Sport']) hud.callout(text, 'info', 60000);
@@ -2338,7 +2332,7 @@ const WORLD = {
                 }
                 return true;
             };
-            const parts = { timer: '.hud-timer', split: '#splitPopup', wheelie: '#wheelieIndicator', prompt: '#hudPrompt', advice: '#hudAdvice', map: '#world-guide canvas', speed: '#hudSpeed', gear: '#hudGear', revs: '#hudRevs', mode: '#hudMode', hint: '#hudHint', fps: '#fps', tuned: '#hudTuned', quality: '#hudQuality', tune: '#tuningOpen' };
+            const parts = { timer: '.hud-timer', wheelie: '#wheelieIndicator', prompt: '#hudPrompt', advice: '#hudAdvice', map: '#world-guide canvas', speed: '#hudSpeed', gear: '#hudGear', revs: '#hudRevs', mode: '#hudMode', hint: '#hudHint', fps: '#fps', tuned: '#hudTuned', quality: '#hudQuality', tune: '#tuningOpen' };
             const boxes = {};
             const put = (name, el) => { if (shown(el)) { const r = el.getBoundingClientRect(); boxes[name] = { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; } };
             Object.entries(parts).forEach(([name, selector]) => put(name, document.querySelector(selector)));
@@ -2352,12 +2346,10 @@ const WORLD = {
             const off = names.filter(n => boxes[n].left < -0.5 || boxes[n].top < -0.5 || boxes[n].right > innerWidth + 0.5 || boxes[n].bottom > innerHeight + 0.5);
             const out = {
                 viewport: [innerWidth, innerHeight], boxes: names, missing: Object.keys(parts).filter(n => !boxes[n]), overlaps, off,
-                ticks: document.querySelectorAll('#hudProgressMarks i').length, gateTotal: gates.total, count: document.getElementById('hudProgressCount').textContent,
+                ticks: document.querySelectorAll('#hudProgressMarks i').length, countShown: shown(document.getElementById('hudProgressCount')), splitShown: shown(document.getElementById('splitPopup')),
                 pipsShown: shown(document.getElementById('hudGates')), bars: document.querySelectorAll('.hud-progress-bar').length,
                 stageText: document.getElementById('hudStageText').textContent, stages: env.route.stages.length, stageIndex: run.stageIndex,
-                gear: document.getElementById('hudGear').textContent, revLight: document.getElementById('hudRevs').dataset.light || '',
-                split: [...document.querySelectorAll('#splitPopup .split-deltas span')].map(el => el.textContent.replace(/\s+/g, '')).join(' '),
-                splitTones: [...document.querySelectorAll('#splitPopup .split-deltas span')].map(el => el.className)
+                gear: document.getElementById('hudGear').textContent, revLight: document.getElementById('hudRevs').dataset.light || ''
             };
             // The ghosts' markers: on the bar, the leg record's ahead of the rider's and the own best's behind, inside the
             // timer's column and on the screen
@@ -7738,8 +7730,8 @@ function worldChecks(report) {
         for (const view of ['small', 'large', 'touch']) {
             const h = hud[view];
             if (h.error) { failures.push(`world-hud ${view}: ${h.error}`); continue; }
-            if (h.bars !== 1 || h.pipsShown) failures.push(`world-hud ${view}: the checkpoints must show once, on the progress bar: ${h.bars} bars, pips shown ${h.pipsShown}`);
-            if (h.ticks !== h.gateTotal || h.count !== `0/${h.gateTotal}`) failures.push(`world-hud ${view}: ${h.ticks} ticks and ${h.count} for a stage of ${h.gateTotal} checkpoints`);
+            if (h.bars !== 1) failures.push(`world-hud ${view}: ${h.bars} progress bars, want 1`);
+            if (h.ticks || h.countShown || h.pipsShown || h.splitShown) failures.push(`world-hud ${view}: a timing line shows: ${h.ticks} ticks, count ${h.countShown}, pips ${h.pipsShown}, split ${h.splitShown}`);
             if (!new RegExp(`^Stage 2/${h.stages} · `).test(h.stageText)) failures.push(`world-hud ${view}: the stage text reads ${JSON.stringify(h.stageText)}, want Stage 2/${h.stages}`);
             if (h.missing.length) failures.push(`world-hud ${view}: not on the screen: ${h.missing.join(', ')}`);
             if (h.overlaps.length) failures.push(`world-hud ${view}: boxes overlap: ${JSON.stringify(h.overlaps)}`);
@@ -7765,7 +7757,6 @@ function worldChecks(report) {
             }
             if (h.stripAfter) failures.push(`world-hud ${view}: the ghost strip still shows with no ghost riding`);
             // (in the strip's order: the ghost the rider is furthest ahead of at the left)
-            if (h.split !== 'PB-0.38 LR+1.42' || h.splitTones.join(' ') !== 'delta-ahead delta-behind') failures.push(`world-hud ${view}: the split's gaps read ${JSON.stringify(h.split)} ${JSON.stringify(h.splitTones)}`);
         }
     }
     const camera = results['world-camera'];
@@ -7868,7 +7859,7 @@ function worldChecks(report) {
         if (shots.error) failures.push(`world-shots: ${shots.error}`);
         else {
             if (!shots.sites.junction) failures.push('world-shots: no junction on the ride to shoot');
-            if (!shots.hud.guide || !shots.hud.stage) failures.push(`world-shots: the HUD is missing: ${JSON.stringify(shots.hud)}`);
+            if (!shots.hud.guide || shots.hud.progress === null) failures.push(`world-shots: the HUD is missing: ${JSON.stringify(shots.hud)}`);
             if (flag('gpu') && !/Apple|AMD|NVIDIA|Intel/.test(String(shots.hud.renderer))) failures.push(`world-shots: not a GPU renderer: ${shots.hud.renderer}`);
         }
     }
