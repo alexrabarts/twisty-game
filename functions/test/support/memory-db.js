@@ -1,5 +1,5 @@
 // An in-memory stand-in for the Realtime Database calls the handlers make:
-// ref(path).set / update / remove / push / once, and the queries
+// ref(path).set / update / remove / transaction / push / once, and the queries
 // orderByChild(...).equalTo(...) and orderByChild(...).limitToFirst(n).
 // Keyed on the path, so a test can tell leaderboards/<id> from courseBoards/<id>.
 function createMemoryDb(seed = {}) {
@@ -63,6 +63,15 @@ function createMemoryDb(seed = {}) {
                 for (const [key, value] of Object.entries(changes)) write(`${path}/${key}`, value);
             },
             remove: async () => write(path, null),
+            // As the Admin SDK runs it: the update sees null first (nothing is cached), then what is held; undefined
+            // stops it
+            transaction: async change => {
+                if (change(null) === undefined) return { committed: false, snapshot: snapshot(read(path)) };
+                const next = change(read(path));
+                if (next === undefined) return { committed: false, snapshot: snapshot(read(path)) };
+                write(path, next);
+                return { committed: true, snapshot: snapshot(next) };
+            },
             once: async () => snapshot(read(path)),
             push: () => ref(`${path}/-k${String(++pushCount).padStart(6, '0')}`),
             orderByChild: child => query(path, child)
