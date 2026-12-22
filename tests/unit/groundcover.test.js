@@ -63,6 +63,16 @@ describe('the ground cover', () => {
         }
     });
 
+    test('a tuft is lit as the land under it, from either side', () => {
+        const material = GroundCover.grow(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 'cover-tuft');
+        const shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <common>\n#include <normal_fragment_begin>\n#include <lights_fragment_end>' };
+        material.onBeforeCompile(shader);
+        // (the second turn undoes three's own for a face seen from behind)
+        expect(shader.fragmentShader).toMatch(/normal_fragment_begin>\n#if defined\(DOUBLE_SIDED\)[^\n]*\nnormal = normal \* faceDirection;/);
+        expect(shader.uniforms.uLandFloor).toBe(LandShade.uniforms.uLandFloor);
+        expect(shader.fragmentShader).toMatch(/diffuseColor\.rgb \* uLandFloor/);
+    });
+
     test('its row is on by default, off only in Low, and Auto keeps it to the Rich level', () => {
         const row = Effects.LIST.find(effect => effect.id === 'groundCover');
         expect(row).toBeTruthy();
