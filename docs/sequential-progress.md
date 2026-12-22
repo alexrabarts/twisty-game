@@ -2583,3 +2583,20 @@ Base `466bfb9b` (its game code is that of `27965deb`), branch `alex/sweep-202612
 
 ### The far trees the four-tier conifers cost
 - `world-tree-count` read 503 trees at the Tremola's start (at least 521) and 557 at Gotthard km 3 (at least 595). A far conifer has four tiers since `f9391b62`, so the same room holds fewer. `HOUSE_TRIANGLES` 77 000 to 75 500 (a third of one near house) pays for them: both worlds pass at every station.
+
+### A far car is a few merged parts
+- `world-budget` on the base: 1 023 meshes at the Tremola's worst place (cap 800), 896 on Gotthard north, 1 019 on Susten. More than half were parts of traffic: a hatchback or a van had no far level and drew 28 parts at any distance, up to 2 km.
+- Past 90 m a car is one mesh with its finishes in the vertices and one for each material it drives, nine at most (`CarModels.MERGED_M`). The coach's and the camper's far files are merged the same way. Pictures at 60 m, nearer than the change, show no difference.
+- Tremola worst place 1 023 to 755 meshes, places over the cap 12 to 0, triangles equal or less at every place. The margin of 120 is still missed at eight places (45 at the least): the rest are the group's bikes.
+
+### No town paving up a bank
+- `TownGround` read houses and roads, never the slope. Half of a core's ground in Airolo is steeper than 0.3, and the hill over the road at km 0.5 was cobbled to its top. Paving now gives way between slopes 0.3 and 0.4. In Andermatt nine tenths of a core lies under 0.2, so it keeps its paving.
+
+### Structure checks read what is there
+- The viaduct's joint band stood 2 cm behind its face, one plane to the depth buffer: 5 cm now. `world-structures` coplanar pairs 590 to 472 (limit 284, still red: mostly pairs of side roads at a node).
+- 16 triangles "in the ride's road" were bridge ends 2 cm under it, read against the round end of the segment 3 m down the grade. A point past a segment's end is the next segment's now. Triangles in a carriageway are inside the limit of 24.
+- 25 "falls" on the stub by the Airolo dam were read with the bike 1.6 km off or more, its tile here and its side road not. With the bike at 1.3 km and nearer all 272 points are road. The check waits for the road, and fails on a stub it never read.
+- 422 seams (limit 7) stay red: they are the corners of the bridge ends' stone of `83704e2a`.
+
+### The near grass was lit from under the ground
+- A tuft's normals point up so that it takes the ground's light, but three turns the normal over on a face seen from behind. Half the blades stood near black. The land's skirts had the same fault and its fix; the tufts have it now, with the sky's floor the land has.
