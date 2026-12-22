@@ -8,7 +8,8 @@ Rationale in this file is short and is there so you comply. Do not paste it into
 
 ## Autonomy
 
-- Act alone on bugs, tests, performance and code health. Fix, prove, commit, push and merge into the work branch with no stop.
+- Act alone on bugs, tests, performance and code health. Fix, prove, commit, push and merge into `main` with no stop. `main` is the live site, so prove first.
+- Graphics is your work, as the other areas are. Do not leave it to another session unless the owner says so in the message that gave you this file.
 - Graphics look, gameplay feel or handling, and how a sound sounds are taste calls. Work pictures first: make before and after pictures (numbers for handling, clips and measures for sound), write the owner page, and WAIT for the owner's pick before you merge that change. Keep each taste change on its own branch and PR, unmerged.
 - Everything else needs no stop and no question. Ask only about a fact that only the owner knows, in one batched question, at the end.
 
@@ -27,8 +28,8 @@ Rationale in this file is short and is there so you comply. Do not paste it into
 
 1. Read `AGENTS.md`, `CLAUDE.md`, `.agent/README.md`, `.agent/sop/play-testing.md`, `.agent/sop/photo-match.md`, `tests/README.md`, and the notes under `.agent/system/` for each area you touch. Read the headings of `docs/sequential-progress.md` and the last 10 sections in full; they list known failures, owner rulings and what each earlier job left open.
 2. Read `.claude/skills/critic-panel/SKILL.md` and `.claude/skills/model-build/SKILL.md`. Use them for every picture judgement and every model change.
-3. Find the work branch (named in `.agent/` and `AGENTS.md`; the owner may name another in the message that gave you this file). Run `git fetch`, record the base SHA, run `git status`, and list live work: `git worktree list`, `git branch -r`, `gh pr list --state open`. If another branch or PR touches the same files, leave those files alone and say so in your report.
-4. Create your worktree: `git worktree add ~/worktrees.noindex/twisty-<name> -b alex/sweep-<yyyymmdd> origin/<work branch>`. Use `alex/sweep-<yyyymmdd>-<slug>` for each taste change. Work only there.
+3. Run `git fetch`, record the SHA of `origin/main` as the base, run `git status`, and list live work: `git worktree list`, `git branch -r`, `gh pr list --state open`. If an open PR or a live session touches the same files, leave those files alone and say so in your report. An old branch or worktree with no open PR is not live work.
+4. Work in new worktrees made from `main`, never in an old one or on a long-lived branch: `git worktree add ~/worktrees.noindex/twisty-sweep-<yyyymmdd> -b alex/sweep-<yyyymmdd> --no-track origin/main`. Use `alex/sweep-<yyyymmdd>-<slug>`, each in its own worktree, for each taste change.
 5. Append a section to `docs/sequential-progress.md` titled `Model release sweep (<date>)`. Its first line names the model you are (your own name and version, as you know it) and today's date.
 
 ## Phase 1: Baseline
@@ -126,8 +127,8 @@ For each job, before each push:
 3. Privacy gate. Both must hold:
    - `git diff <base>..HEAD | grep -icE '^\+.*(hov[i]s|\.jpe?g|[.]heic|[i]mg_|sur[n]ame)'` prints 0.
    - `git grep -il 'hov[i]s' -- . ':!js/ridemode.js'` exits 1.
-4. Commit with a conventional message that says why, ending with the Co-Authored-By line your harness gives. Rebase on `origin/<work branch>`, run the checks again if the rebase changed anything, then push only when clean. Never force-push.
-5. Open a PR into the work branch (never main; main gets the owner's release PRs). Print its full URL. Merge the non-taste PRs on green once the checks settle.
+4. Commit with a conventional message that says why, ending with the Co-Authored-By line your harness gives. Before the first push rebase on `origin/main`; after it, merge `origin/main` in. Run the checks again if that changed anything, then push only when clean. Never force-push.
+5. Open a PR into `main`. Print its full URL. Merge the non-taste PRs once your checks pass and any GitHub checks settle green. After the merge, check that the GitHub Pages build of that commit succeeds.
 6. Clean up: remove the heavy job leftovers you made and your finished worktrees. Leave the others.
 
 Closing report: at most 20 lines, in this order, each line one fact.
