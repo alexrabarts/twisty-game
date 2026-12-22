@@ -54,6 +54,11 @@ class TownGround {
             farmYardM: 4,
             farmRoadM: 60,
             farmMinAreaM2: 50,
+            // The land's slope (rise over run, read slopeM either way) up to which a town is paved, and past which it is
+            // not: nobody lays setts up a bank. In Andermatt nine tenths of a core's ground lies under 0.2; at Airolo
+            // half of it lies over 0.3, and the hill over the road was cobbled to its top
+            slope: [0.3, 0.4],
+            slopeM: 3,
             // The share of paving the physics rides as a road
             pavedShare: 0.5,
             sidewalk: {
@@ -371,10 +376,18 @@ class TownGround {
                 }
             }
         }
+        if (share > 0) share *= 1 - step(R.slope[0], R.slope[1], this.slope(x, z));
         out.share = share;
         out.kind = kind;
         if (oriented && share > 0 && road === null) this.roadDistance(x, z, 40, out);
         return out;
+    }
+
+    // The land's slope at (x, z), 0 where the land is not here to read
+    slope(x, z) {
+        const d = TownGround.RULE.slopeM, g = this.ground;
+        const a = g.tileHeight(x + d, z), b = g.tileHeight(x - d, z), e = g.tileHeight(x, z + d), f = g.tileHeight(x, z - d);
+        return a === null || b === null || e === null || f === null ? 0 : Math.hypot(a - b, e - f) / (2 * d);
     }
 
     // 1 where (x, z) lies between a house and the road it faces (the house within frontSideM of the line out from the
