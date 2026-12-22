@@ -2600,3 +2600,6 @@ Base `466bfb9b` (its game code is that of `27965deb`), branch `alex/sweep-202612
 
 ### The near grass was lit from under the ground
 - A tuft's normals point up so that it takes the ground's light, but three turns the normal over on a face seen from behind. Half the blades stood near black. The land's skirts had the same fault and its fix; the tufts have it now, with the sky's floor the land has.
+
+### The camera does not shake for a player who asks for less motion
+- The menus and messages followed `prefers-reduced-motion`; the ride's camera shook for speed, land, landings and wheelies whatever the system asked. `Game.shakeShare` holds it still for such a player. A test rides twice on other random draws: the same frames with the setting, other frames without it.

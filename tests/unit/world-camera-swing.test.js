@@ -34,7 +34,7 @@ const MODES = [
 const WEAVE = { A: 0.8, T: 2.5, seconds: 10, settle: 3 };
 const Y = 100;
 
-function ride(world, modeIndex, speed, ground = { groundY: () => Y }, Kind = Game) {
+function ride(world, modeIndex, speed, ground = { groundY: () => Y }, Kind = Game, draw = () => 0.5) {
     const route = new WorldRoute(samplesOf(straight(400, { y: Y })), {});
     const game = Object.create(Kind.prototype);
     const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 2000);
@@ -73,7 +73,7 @@ function ride(world, modeIndex, speed, ground = { groundY: () => Y }, Kind = Gam
     });
     const rows = [];
     const random = Math.random;
-    Math.random = () => 0.5;
+    Math.random = draw;
     try {
         const frames = Math.round(WEAVE.seconds / DT);
         for (let i = 0; i <= frames; i++) {
@@ -198,5 +198,25 @@ describe('the world chase camera carves like the legs camera', () => {
         }
         // The legs keep their slight rise: the world's rule is asked for a world only
         expect(source).toContain('this.environment.isWorld ? WorldCamera.speedHeight(this.baseCameraOffset.y, this.vehicle.speed) : this.baseCameraOffset.y + speedRatio * 0.5');
+    });
+});
+
+// The shake is drawn at random about 0.5, so two rides on other draws differ by the shake alone
+describe('a system that asks for reduced motion', () => {
+    const system = reduce => ({ asked: 0, matchMedia(query) { this.asked++; return { matches: reduce && query === '(prefers-reduced-motion: reduce)' }; } });
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+    test('its camera does not shake, and any other does', () => {
+        const real = Game.shakeShare;
+        try {
+            for (const [win, still] of [[system(true), true], [system(false), false]]) {
+                Game.shakeShare = () => real.call(Game, win);
+                expect(same(ride(true, 0, 40), ride(true, 0, 40, undefined, undefined, () => 0.9))).toBe(still);
+                expect(win.asked).toBe(1);
+            }
+            expect(real.call(Game, null)).toBe(1);
+        } finally {
+            Game.shakeShare = real;
+        }
     });
 });

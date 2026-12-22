@@ -2333,7 +2333,7 @@ class Game {
         if (this.vehicle.fallingOffCliff) {
             lerpFactor = 0.45; // Even faster following during fall
             // Add slight camera shake during fall
-            const shakeAmount = Math.min(Math.abs(this.vehicle.velocity.y) * 0.01, 0.5);
+            const shakeAmount = Math.min(Math.abs(this.vehicle.velocity.y) * 0.01, 0.5) * Game.shakeShare();
             cameraPos.x += (Math.random() - 0.5) * shakeAmount;
             cameraPos.y += (Math.random() - 0.5) * shakeAmount;
             cameraPos.z += (Math.random() - 0.5) * shakeAmount;
@@ -2366,7 +2366,7 @@ class Game {
         const onLand = this.vehicle.worldPhysics && this.vehicle.runoff && !this.vehicle.crashed;
         const land = onLand ? this.vehicle.landValues() : null;
         const rough = onLand ? 0.15 * Math.min(1, this.vehicle.speed / land.landCapSpeed) * land.landBumpM / this.vehicle.worldPhysics.landBumpM : 0;
-        const shakeIntensity = (speedRatio * 0.05 + rough) * (this.vehicle.comfortShake !== undefined ? this.vehicle.comfortShake : 1);
+        const shakeIntensity = (speedRatio * 0.05 + rough) * (this.vehicle.comfortShake !== undefined ? this.vehicle.comfortShake : 1) * Game.shakeShare();
         this.camera.position.x += (Math.random() - 0.5) * shakeIntensity;
         this.camera.position.y += (Math.random() - 0.5) * shakeIntensity * 0.3;
 
@@ -2434,7 +2434,7 @@ class Game {
         }
 
         // Combine all shake sources
-        const totalShake = speedShake + terrainShake + landingShake + wheelieShake;
+        const totalShake = (speedShake + terrainShake + landingShake + wheelieShake) * Game.shakeShare();
         this.cameraShakeOffset.x = (Math.random() - 0.5) * totalShake;
         this.cameraShakeOffset.y = (Math.random() - 0.5) * totalShake * 0.6;
         this.cameraShakeOffset.z = (Math.random() - 0.5) * totalShake * 0.4;
@@ -5277,6 +5277,14 @@ class Game {
         const step = RiderModes.step(this.vehicle.speed);
         showCallout(step.changed ? `Rider mode: ${step.mode.name}` : RiderModes.LOCKED_TEXT, step.changed ? 'info' : 'warn', 1500);
         return step.changed;
+    }
+
+    // How much of its shake the camera takes: none for a player whose system asks for reduced motion (the menus and the
+    // messages follow the same setting in css/ui.css). Asked once and then read, so a change of the setting counts at once
+    static shakeShare(win = typeof window === 'undefined' ? null : window) {
+        if (!win || typeof win.matchMedia !== 'function') return 1;
+        if (!Game.reducedMotion || Game.reducedMotion.win !== win) Game.reducedMotion = { win, query: win.matchMedia('(prefers-reduced-motion: reduce)') };
+        return Game.reducedMotion.query.matches ? 0 : 1;
     }
 
     // One of the numbers the tuning scales (Tuning.field), or the number itself where the tuning is not loaded
