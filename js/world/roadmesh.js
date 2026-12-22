@@ -1170,7 +1170,9 @@ class RoadMesh {
             spanM: 10, spanMin: 8, spanMax: 12, pierShare: 1 / 6, pierMinM: RoadMesh.PIER_D_M,
             crownM: RoadMesh.DECK_M, springM: 1.5, riseMin: 1 / 6, headroomM: Carriageways.HEADROOM_M, minBays: 2,
             groundM: [0.5, 2, 4], cutBackM: 0.15, openM: 0.3, sinkM: 0.5,
-            parapetW: 0.3, parapetH: 1.1, samples: [10, 4], overlapM: 0.25
+            parapetW: 0.3, parapetH: 1.1, samples: [10, 4], overlapM: 0.25,
+            // How far in behind the face the band behind its joint with the parapet stands: at 2 cm the two shared a plane
+            jointBackM: 0.05
         };
     }
 
@@ -1365,7 +1367,7 @@ class RoadMesh {
         for (let k = 0; k + 1 < span.length; k++) {
             const a = span[k], b = span[k + 1];
             for (const sign of [-1, 1]) {
-                const at = (row, up) => { const p = RoadMesh.place(row, sign * (row.width / 2 + RoadMesh.VIADUCT_FACE_M - 0.02)); return [p.x, row.y + up, p.z]; };
+                const at = (row, up) => { const p = RoadMesh.place(row, sign * (row.width / 2 + RoadMesh.VIADUCT_FACE_M - V.jointBackM)); return [p.x, row.y + up, p.z]; };
                 if (sign > 0) put(at(a, 0.05), at(b, 0.05), at(b, -0.1), at(a, -0.1));
                 else put(at(b, 0.05), at(a, 0.05), at(a, -0.1), at(b, -0.1));
             }
