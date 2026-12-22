@@ -16,11 +16,10 @@
         <div class="hud-top">
             <div class="hud-timer panel">
                 <p id="raceTimer" class="hud-time">0:00.00</p>
-                <!-- A world ride only: the one progress element (js/hud.js showProgress). The bar is the stage, with a
-                     tick for each checkpoint and the rider's place; the count stands at its end -->
+                <!-- A world ride only: the one progress element (js/hud.js showProgress). The bar is the stage and the
+                     rider's place on it: the timing lines are never shown -->
                 <div id="hudProgress" class="hud-progress" hidden>
-                    <div id="hudProgressBar" class="hud-progress-bar" aria-hidden="true"><i class="hud-progress-fill"></i><span id="hudProgressMarks"></span><b class="hud-progress-at"></b></div>
-                    <b id="hudProgressCount" class="hud-count" aria-label="Checkpoints passed" hidden>0/0</b>
+                    <div id="hudProgressBar" class="hud-progress-bar" aria-hidden="true"><i class="hud-progress-fill"></i><b class="hud-progress-at"></b></div>
                 </div>
                 <!-- A ride with ghosts only: the strip of the ride round the rider (js/hud.js setGhostStrip), each ghost's
                      pin at its distance from him on the track, and its live gap in a fixed place under it -->
@@ -46,7 +45,6 @@
                 <div id="hudAdvice" class="hud-advice" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V9a5 5 0 0 1 10 0v6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M13.5 12.5L17 16l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span></div>
             </div>
             <!-- Checkpoint split: elapsed time and the gap to the best and the record -->
-            <div id="splitPopup" class="split-popup panel" aria-live="polite"></div>
             <div id="wheelieIndicator" class="wheelie-indicator">
                 <div id="wheelieZone">WHEELIE!</div>
                 <div id="wheelieCombo" class="wheelie-combo"></div>

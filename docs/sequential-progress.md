@@ -2563,3 +2563,23 @@ The lamp streaks left a uniform silver band under the chalet. Wet asphalt now tr
 Tremola wet-ride, seed 1, 17 alternating draws per setting including readback, at 600 and 1850 m. At 1440 × 900 the medians were 8.5 to 9.0 ms and 10.0 to 10.2 ms. At 1024 × 640 they were 6.1 to 6.3 and 7.1 to 7.0 ms. At 2880 × 1800 the largest observed increment across the last two rounds was 1.5 ms. No added triangles or passes. Both 390 × 844 touch pairs were identical byte for byte with tracing excluded. The five focused suites passed 125 tests. Three final critics gave desktop chalet materials 46 to 70 and twilight 39 to 51 with both candidates. Pictures and raw scores are in the local sweep-20261218 review. Awaiting the owner's choice.
 
 Owner selected both changes on 18 December. On 19 December the rebase kept all code identical to the tested candidate. The focused suites passed again on this branch. Across the combined 234-file run, the same 59 failures occurred on the base, including the intermittent scenery window comparison.
+
+## Model release sweep (2026-12-22)
+Claude Opus 5.6, 2026-12-22
+
+Base `466bfb9b` (its game code is that of `27965deb`), branch `alex/sweep-20261222`. No golden baseline files are present.
+
+### Probes and tables brought to what the game is
+- `world-hud` asked for the ticks, the count and the split that the invisible timing lines (`8d2806f0`) removed, and `world-shots` for a stage element that is gone (`0a2e7f0c`). Both failed on a sound HUD. `world-hud` now fails when a timing line shows; it passes at 1024x640, 1440x900 and 390x844 touch.
+- `world-carpark-cover` read 0 points of land over a car park in all twelve stages where its table held 39 in seven: the table is empty now.
+
+### A bridge end's fill keeps out of the ride's own other legs
+- Cause (`83704e2a`): the fill, the wing and the spill at a bridge's end asked `guard.depth`, which leaves the ride's own legs out, so in a stacked hairpin they stood over the leg below. They ask `guard.any` now. The leg a fill starts from lies over it and never counts. A spill is read every metre, not at two points, as a leg below is narrower than a long spill.
+- `world-structures` triangles in a carriageway 53 to 39 (limit 24, still red). `world-bridge-ends`: voids unchanged in all twelve stages, faces 23, 25, 15 and 14 to 21, 21, 14 and 12, seams 4, 1, 1 and 1 to 0; its table is brought down.
+
+### No timing line on the HUD, and the split is gone
+- The bar was built with a tick for each checkpoint at the start of a run and lost them at the first ridden frame, against the owner's ruling that the timing lines are never shown. The ticks, the count and the split popup (nothing opened it) are removed with their styles, rules and tests. The pips stay, for a ride with no bar.
+- `hud`, `ghost-lineup`, `restart` and `rider-modes-ui` pass.
+
+### The far trees the four-tier conifers cost
+- `world-tree-count` read 503 trees at the Tremola's start (at least 521) and 557 at Gotthard km 3 (at least 595). A far conifer has four tiers since `f9391b62`, so the same room holds fewer. `HOUSE_TRIANGLES` 77 000 to 75 500 (a third of one near house) pays for them: both worlds pass at every station.

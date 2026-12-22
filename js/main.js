@@ -574,13 +574,6 @@ class Game {
         });
     }
 
-    // The progress bar of the HUD: the stage ridden, with a tick for each of its checkpoints
-    showWorldStage() {
-        const { environment, hud } = this;
-        const { from, to } = this.worldStageSpan();
-        hud.showProgress(HudRules.progressMarks(environment.stationGates, from, to));
-    }
-
     // The short name of a stage (the words before the comma of its full name): the stage the page rides, else stage `k`
     // of a ride of every stage
     worldStageName(k) {
@@ -881,7 +874,7 @@ class Game {
     }
 
     // The live gap to each ghost at the rider's place `s` (m) and race time `raceMs`: his time less the ghost's when it
-    // was (or will be) at that place, as a split's gap at a gate (GhostLineup.gaps); plus is behind. NaN until the
+    // was (or will be) at that place, plus is behind. NaN until the
     // ghost's course is whole, or when its trace never reaches the place
     ghostGap(ghost, s, raceMs) {
         const route = this.environment && this.environment.route;
@@ -1412,13 +1405,10 @@ class Game {
             const world = this.environment && this.environment.isWorld;
             this.hud.startRun(world ? HudRules.stageLabel(1, this.worldStageCount(), this.worldStageName(0)) : '');
             this.shownWorldStage = null;
-            this.shownWorldGates = null;
-            // (before the count: the count stands on the progress bar)
-            if (world && !this.freeRoam) this.showWorldStage();
+            if (world && !this.freeRoam) this.hud.showProgress();
             else this.hud.hideProgress();
             this.hud.setGates(0, this.gateTotal());
         }
-        this.hideSplit();
         this.updateScoreDisplay();
     }
 
@@ -2641,18 +2631,11 @@ class Game {
         const k = run.stageIndex;
         const stage = this.environment.route.stages[k];
         const line = HudRules.stageLine(k + 1, this.worldStageCount(), this.worldStageName(k), this.raceElapsed() - run.stageStartMs);
-        // The bar and its count follow the stage being ridden: a new stage starts them again
+        // The bar follows the stage being ridden: a new stage starts it again
         const span = stage ? { from: stage.from, to: stage.to } : { from, to };
-        const gates = run.stageGates(k);
         if (this.shownWorldStage !== k) {
             this.shownWorldStage = k;
-            this.shownWorldGates = null;
-            // (no tick at a checkpoint: the timing lines are not shown, the owner 2026-12-04; the bar is the stage alone)
-            this.hud.showProgress([]);
-        }
-        if (this.shownWorldGates !== gates.passed) {
-            this.shownWorldGates = gates.passed;
-            this.hud.setGates(gates.passed, gates.total);
+            this.hud.showProgress();
         }
         if (this.hud.setGhostMarks) {
             const places = this.ghostPlaces();
@@ -3878,7 +3861,7 @@ class Game {
         this.graphics.render(this.scene, this.camera);
     }
 
-    // A gate passed in order: the restart point, the split, the points and the board record
+    // A gate passed in order: the restart point, the points and the board record
     passCheckpoint(checkpoint) {
         checkpoint.passed = true;
         this.lastCheckpointIndex = checkpoint.index;
@@ -4736,10 +4719,6 @@ class Game {
         this.hud.setCombo(this.combo);
     }
     
-    hideSplit() {
-        if (this.hud) this.hud.hideSplit(true);
-    }
-
     
     showJumpBonus(text) {
         showCallout(text, 'gold', 1000);

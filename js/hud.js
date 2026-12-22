@@ -9,7 +9,6 @@ const HudRules = {
     START_CARD_MS: 2800,
     // The first frames of a leg compile shaders and can take seconds each
     START_CARD_DELAY_FRAMES: 3,
-    SPLIT_MS: 3000,
     // Above this many gates the pips shrink (css/ui.css, #hudGatePips[data-many])
     MANY_GATES: 8,
     CALLOUT_LIMIT: 3,
@@ -90,15 +89,6 @@ const HudRules = {
         return `km ${(Math.max(0, s) / 1000).toFixed(1)} / ${(length / 1000).toFixed(1)}`;
     },
 
-    // The ticks of the progress bar: the share of the span (from, to) at which each checkpoint stands. A station
-    // that is not a checkpoint (the start, the end, a stage boundary) and one outside the span get no tick, so the
-    // ticks are as many as the count beside the bar
-    progressMarks(stations, from, to) {
-        return (stations || [])
-            .filter(station => station.kind === 'gate' && station.s >= from - 0.01 && station.s <= to + 0.01)
-            .map(station => HudRules.stageShare(station.s, from, to));
-    },
-
     // A ghost's marker on the progress bar (Game.ghostPlaces): its place `s` on the ride as a share of the span, held
     // at the bar's ends when the ghost is in another stage; null (no marker) when its place is not known
     ghostShare(s, from, to) {
@@ -159,7 +149,7 @@ const HudRules = {
         return `${sign}${(Math.floor(abs / 100) / 10).toFixed(1)}`;
     },
 
-    // The gap's colour as the split's (RaceTiming.deltaClass): 'ahead' green, 'behind' red, 'even' at the shown tenth
+    // The gap's colour (RaceTiming.deltaClass): 'ahead' green, 'behind' red, 'even' at the shown tenth
     gapTone(ms) {
         if (!Number.isFinite(ms)) return 'none';
         const shown = Math.trunc(ms / 100);
@@ -168,7 +158,7 @@ const HudRules = {
 
     // The strip's pins, of the rider's place `riderS` (m), the half width `half` (m) and the ghosts [{role, s, gapMs}]
     // (s: the ghost's place on the ride, NaN when not known; gapMs: the rider's race time at his place less the
-    // ghost's there, plus when behind, as the split's gaps): [{role, tag, at, out, metres, gap, tone}] in the
+    // ghost's there, plus when behind): [{role, tag, at, out, metres, gap, tone}] in the
     // lineup's order. `gap` is the live gap's text ("+1.2"), or the distance ("+180 m") of a ghost with no time at
     // the rider's place (one whose trace ends before it, or whose course is not yet read). `at` is the pin's place on the strip (percent, 50 the rider), `out` -1 or 1 when the ghost is
     // past an end (the pin stays at that end), `metres` the ghost's distance ahead (minus behind). [] hides the strip
@@ -261,7 +251,6 @@ class Hud {
             gates: byId('hudGates'),
             pips: byId('hudGatePips'),
             gateCount: byId('hudGateCount'),
-            split: byId('splitPopup'),
             callouts: byId('callouts'),
             hint: byId('hudHint'),
             fps: byId('fps'),
@@ -274,8 +263,6 @@ class Hud {
             startLeg: byId('startLeg'),
             progress: byId('hudProgress'),
             progressBar: byId('hudProgressBar'),
-            progressMarks: byId('hudProgressMarks'),
-            progressCount: byId('hudProgressCount'),
             ghostStrip: byId('hudGhostStrip'),
             progressKm: byId('hudProgressKm'),
             stageText: byId('hudStageText')
@@ -380,15 +367,10 @@ class Hud {
         }
     }
 
-    // Checkpoints passed, of how many. One display holds them: the progress bar of a world ride (its ticks and
-    // the count at its end), else the pips (free roam)
+    // Checkpoints passed, of how many, as pips. A world ride never shows its timing lines (the owner's ruling of
+    // 2026-12-04), so nothing is written while its progress bar is up
     setGates(passed, total) {
-        if (this.progressOn) {
-            const marks = this.el.progressMarks;
-            if (marks) Array.from(marks.children).forEach((mark, i) => mark.classList.toggle('on', i < passed));
-            this.setText(this.el.progressCount, `${passed}/${total}`);
-            return;
-        }
+        if (this.progressOn) return;
         const pips = this.el.pips;
         if (pips && total !== this.gateTotal) {
             this.gateTotal = total;
@@ -405,10 +387,9 @@ class Hud {
         this.setText(this.el.gateCount, `${passed}/${total}`);
     }
 
-    // The progress element of a world ride, in place of the pips: a bar for the stage being ridden with a tick at
-    // each checkpoint (`marks`: shares of the stage, HudRules.progressMarks), the rider's place on it and the
-    // count. Free roam never shows it.
-    showProgress(marks) {
+    // The progress element of a world ride, in place of the pips: a bar for the stage being ridden and the rider's
+    // place on it, with no tick at a timing line. Free roam never shows it.
+    showProgress() {
         const box = this.el.progress;
         if (!box) return;
         box.hidden = false;
@@ -417,15 +398,6 @@ class Hud {
         this.shown.stageLine = null;
         this.shown.progressShare = null;
         this.shown.progressKm = null;
-        const holder = this.el.progressMarks;
-        if (holder) {
-            holder.textContent = '';
-            marks.forEach((share) => {
-                const mark = this.doc.createElement('i');
-                mark.style.left = `${(share * 100).toFixed(2)}%`;
-                holder.appendChild(mark);
-            });
-        }
     }
 
     // The ghosts' markers on the progress bar, [{role, share}] (Game.ghostPlaces; role 'lr', 'pb' or 'ghost', share
@@ -623,32 +595,6 @@ class Hud {
         if (this.el.hint) this.el.hint.classList.toggle('recall', !!on);
     }
 
-    showSplit(html) {
-        const popup = this.el.split;
-        if (!popup) return false;
-        clearTimeout(this.timers.split);
-        clearTimeout(this.timers.splitGone);
-        popup.innerHTML = html;
-        popup.classList.remove('leaving');
-        this.replay(popup, 'show');
-        this.timers.split = setTimeout(() => this.hideSplit(), HudRules.SPLIT_MS);
-        return true;
-    }
-
-    hideSplit(immediately = false) {
-        const popup = this.el.split;
-        clearTimeout(this.timers.split);
-        clearTimeout(this.timers.splitGone);
-        if (!popup || !popup.classList.contains('show')) return;
-        popup.classList.remove('show');
-        if (immediately) {
-            popup.classList.remove('leaving');
-            return;
-        }
-        popup.classList.add('leaving');
-        this.timers.splitGone = setTimeout(() => popup.classList.remove('leaving'), 260);
-    }
-
     // tone: info, good, bad, warn or gold. The same text again restarts the
     // one already shown rather than stacking a copy
     callout(text, tone = 'info', durationMs = 1200) {
@@ -684,7 +630,6 @@ class Hud {
         this.pendingStart = null;
         clearTimeout(this.timers.start);
         if (this.el.start) this.el.start.classList.remove('active');
-        this.hideSplit(true);
         if (this.el.callouts) {
             Array.from(this.el.callouts.children).forEach(child => {
                 clearTimeout(child.hudTimer);

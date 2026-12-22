@@ -2244,7 +2244,7 @@ const WORLD = {
     }, pilotWorld.toString()),
     // The HUD of a world ride (.agent/system/ui.md), in stage 2 of the mini world (--worldData tests/fixtures/world/mini,
     // --world all), at 1024x640, 1440x900 and 390x844 as a touch device. The timing lines are never shown: no tick on
-    // the progress bar, no count, no pips and no split. The stage text shows (the ride has more
+    // the progress bar and no pips. The stage text shows (the ride has more
     // than one stage). With everything the HUD can show at once on the screen (the wheelie meter, three
     // call-outs, the turn prompt, the advised speed, the key hints, the FPS counter and the empty slots beside the
     // gauge), no two boxes intersect and none leaves the screen. Two ghosts ride: the leg record's marker and the own
@@ -2346,7 +2346,7 @@ const WORLD = {
             const off = names.filter(n => boxes[n].left < -0.5 || boxes[n].top < -0.5 || boxes[n].right > innerWidth + 0.5 || boxes[n].bottom > innerHeight + 0.5);
             const out = {
                 viewport: [innerWidth, innerHeight], boxes: names, missing: Object.keys(parts).filter(n => !boxes[n]), overlaps, off,
-                ticks: document.querySelectorAll('#hudProgressMarks i').length, countShown: shown(document.getElementById('hudProgressCount')), splitShown: shown(document.getElementById('splitPopup')),
+                ticks: document.querySelectorAll('#hudProgressBar > :not(.hud-progress-fill):not(.hud-progress-at):not(.hud-progress-ghost)').length,
                 pipsShown: shown(document.getElementById('hudGates')), bars: document.querySelectorAll('.hud-progress-bar').length,
                 stageText: document.getElementById('hudStageText').textContent, stages: env.route.stages.length, stageIndex: run.stageIndex,
                 gear: document.getElementById('hudGear').textContent, revLight: document.getElementById('hudRevs').dataset.light || ''
@@ -7731,7 +7731,7 @@ function worldChecks(report) {
             const h = hud[view];
             if (h.error) { failures.push(`world-hud ${view}: ${h.error}`); continue; }
             if (h.bars !== 1) failures.push(`world-hud ${view}: ${h.bars} progress bars, want 1`);
-            if (h.ticks || h.countShown || h.pipsShown || h.splitShown) failures.push(`world-hud ${view}: a timing line shows: ${h.ticks} ticks, count ${h.countShown}, pips ${h.pipsShown}, split ${h.splitShown}`);
+            if (h.ticks || h.pipsShown) failures.push(`world-hud ${view}: a timing line shows: ${h.ticks} ticks, pips ${h.pipsShown}`);
             if (!new RegExp(`^Stage 2/${h.stages} · `).test(h.stageText)) failures.push(`world-hud ${view}: the stage text reads ${JSON.stringify(h.stageText)}, want Stage 2/${h.stages}`);
             if (h.missing.length) failures.push(`world-hud ${view}: not on the screen: ${h.missing.join(', ')}`);
             if (h.overlaps.length) failures.push(`world-hud ${view}: boxes overlap: ${JSON.stringify(h.overlaps)}`);
@@ -8582,7 +8582,7 @@ WORLD['world-debug-keys'] = async (page) => {
         };
         const panel = document.getElementById('debugKeys');
         const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
-        const parts = { timer: '.hud-timer', map: '#world-guide canvas', guide: '#hudGuide', bike: '#hudBike', hint: '#hudHint', fps: '#fps', tuned: '#hudTuned', quality: '#hudQuality', tune: '#tuningOpen', split: '#splitPopup' };
+        const parts = { timer: '.hud-timer', map: '#world-guide canvas', guide: '#hudGuide', bike: '#hudBike', hint: '#hudHint', fps: '#fps', tuned: '#hudTuned', quality: '#hudQuality', tune: '#tuningOpen' };
         const others = {};
         Object.entries(parts).forEach(([name, selector]) => { const el = document.querySelector(selector); if (shown(el)) others[name] = box(el); });
         document.querySelectorAll('.callout').forEach((el, i) => { if (shown(el)) others[`callout${i + 1}`] = box(el); });
