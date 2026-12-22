@@ -2603,3 +2603,9 @@ Base `466bfb9b` (its game code is that of `27965deb`), branch `alex/sweep-202612
 
 ### The camera does not shake for a player who asks for less motion
 - The menus and messages followed `prefers-reduced-motion`; the ride's camera shook for speed, land, landings and wheelies whatever the system asked. `Game.shakeShare` holds it still for such a player. A test rides twice on other random draws: the same frames with the setting, other frames without it.
+
+### More contrast, and no speed blur, for the systems that ask (area g)
+
+- Computed from `css/ui.css`: over a white cloud the HUD's faint tone stands at 1.6 to 1 on its glass panel, the behind-time red at 1.8, the blue at 2.2 (4.5 is the usual floor for text). The text shadow helps and is not in the figure.
+- `prefers-contrast: more` now gives near solid panels and lighter dim tones: every tone over 4.5 to 1 (`tests/unit/hud-contrast.test.js`). The default look did not change: that is the owner's.
+- The speed blur at the frame's edges now follows `prefers-reduced-motion` as the shake does.

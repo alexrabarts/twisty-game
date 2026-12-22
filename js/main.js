@@ -2591,7 +2591,7 @@ class Game {
         // Peripheral motion blur ramps in above ~45% of max speed
         if (this.speedBlurOverlay) {
             const blurRatio = this.vehicle.speed / this.vehicle.maxSpeed;
-            const blurOpacity = Math.min(1, Math.max(0, (blurRatio - 0.45) / 0.55)).toFixed(2);
+            const blurOpacity = (Math.min(1, Math.max(0, (blurRatio - 0.45) / 0.55)) * Game.shakeShare()).toFixed(2);
             if (blurOpacity !== this.lastBlurOpacity) {
                 this.lastBlurOpacity = blurOpacity;
                 this.speedBlurOverlay.style.opacity = blurOpacity;
@@ -4192,7 +4192,7 @@ class Game {
         const ratio = at ? at.speed / Math.max(1, this.vehicle.maxSpeed) : 0;
         if (this.graphics && this.graphics.update) this.graphics.update(dt, ratio, 0);
         if (this.speedBlurOverlay) {
-            const opacity = Math.min(1, Math.max(0, (ratio - 0.45) / 0.55)).toFixed(2);
+            const opacity = (Math.min(1, Math.max(0, (ratio - 0.45) / 0.55)) * Game.shakeShare()).toFixed(2);
             if (opacity !== this.lastBlurOpacity) {
                 this.lastBlurOpacity = opacity;
                 this.speedBlurOverlay.style.opacity = opacity;
@@ -5279,7 +5279,7 @@ class Game {
         return step.changed;
     }
 
-    // How much of its shake the camera takes: none for a player whose system asks for reduced motion (the menus and the
+    // How much of its shake and its speed blur the camera takes: none for a player whose system asks for reduced motion (the menus and the
     // messages follow the same setting in css/ui.css). Asked once and then read, so a change of the setting counts at once
     static shakeShare(win = typeof window === 'undefined' ? null : window) {
         if (!win || typeof win.matchMedia !== 'function') return 1;

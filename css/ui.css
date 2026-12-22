@@ -70,6 +70,20 @@
     --z-overlay: 3000;
 }
 
+/* A player whose system asks for more contrast: over a bright sky the glass panels leave the faint text at under 2.5
+   to 1, so the panels go near solid and the dim tones up */
+@media (prefers-contrast: more) {
+    :root {
+        --c-text: #ffffff;
+        --c-text-dim: #dde4ee;
+        --c-text-faint: #b4c0d0;
+        --c-bad: #ff8080;
+        --panel-bg: rgba(8, 11, 18, 0.94);
+        --panel-bg-strong: rgba(8, 11, 18, 0.98);
+        --panel-border: rgba(255, 255, 255, 0.5);
+    }
+}
+
 html, body {
     margin: 0;
     padding: 0;
