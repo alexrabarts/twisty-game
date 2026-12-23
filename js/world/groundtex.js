@@ -8,7 +8,8 @@
 //   medium   a texture set: grass, dry grass, soil, scree and rock, each an albedo with its height and a normal map
 //            (512 px a 2 m tile; rock 8 m), blended per pixel by height (a stone stands through the grass, grass over
 //            the soil), read by hex tiling (three readings, each moved and turned at random per cell of a hex grid,
-//            Mikkelsen 2022), so no repeat lines up. Rock on steep land is read on three planes (triplanar)
+//            Mikkelsen 2022), so no repeat lines up. Rock on steep land is read on three planes (triplanar), and
+//            again at ROCK_WIDE_M for its ledges and gullies
 //   high     and relief: parallax occlusion mapping of the commonest layer within RELIEF_FAR_M, so grass clumps and
 //            stones hide what is behind them
 //
@@ -35,6 +36,25 @@ const GroundTex = {
     FIELDS_NEAR_M: 150,
     FIELDS_FAR_M: 700,
     FINE_FOOT: [0.03, 0.12],
+    // The rock's texture is four times as large as the fine layers', so it holds four times as far; it is read again at
+    // ROCK_WIDE_M, turned, for the ledges and gullies that show from across the road to the end of the fields
+    ROCK_FOOT: [0.12, 0.48],
+    ROCK_WIDE_M: 33,
+    ROCK_WIDE: 1,
+    ROCK_WIDE_BEND: 2.4,
+    // Close by, a crack at that scale is a black gash and the texture's own are enough: it comes in over these metres
+    ROCK_WIDE_FROM_M: [25, 90],
+    // Where the fine texture has faded, the commonest layer is read again at MID_M a repeat: clumps and stones a metre
+    // or two across, as heath and boulders look from the road, so a bank is not a smear past 40 m
+    MID_M: 13,
+    MID: 0.7,
+    MID_FOOT: [0.15, 0.8],
+    // Bare rock by the land's own colour: its saturation (linear) under the first is rock, over the second is grown over
+    // (LandShade.PALETTE: rock and scree 0.2, the grasses and woods 0.55 to 0.65), and the texture's share there
+    ROCK_GREY: [0.3, 0.5],
+    ROCK_GROWN: 0.4,
+    // The least share of a side plane that is read on a slope (at 0.02, slopes from about 20 degrees)
+    PLANE_MIN: 0.02,
     // The relief: the deepest a clump or stone goes (m), and where it fades
     RELIEF_M: 0.08,
     RELIEF_NEAR_M: 10,
@@ -528,17 +548,26 @@ void groundRead(float layer, vec2 uv, vec2 dx, vec2 dy, out vec4 albedo, out vec
     albedo = sumA / max(total, 1e-5);
     slope = sumS / max(total, 1e-5);
 }
-// Rock on three planes, by how far the land faces each: the albedo ratio and height, and the slope as a bend in x, y, z
-void groundRock(vec3 p, vec3 dpx, vec3 dpy, vec3 up, out vec4 albedo, out vec3 bend) {
-    vec3 bw = pow(abs(up), vec3(4.0));
-    bw /= bw.x + bw.y + bw.z;
-    vec3 rp = p / ${f(G.ROCK_M)}, rx = dpx / ${f(G.ROCK_M)}, ry = dpy / ${f(G.ROCK_M)};
+// Rock on three planes at tile metres a repeat, by how far the land faces each (bw): the albedo ratio and height, and the slope as a bend in x, y, z
+void groundRock(vec3 p, vec3 dpx, vec3 dpy, vec3 bw, float tile, out vec4 albedo, out vec3 bend) {
+    vec3 rp = p / tile, rx = dpx / tile, ry = dpy / tile;
     vec4 ax = textureGrad(tGroundAlbedo, vec3(rp.zy, 4.0), rx.zy, ry.zy), ay = textureGrad(tGroundAlbedo, vec3(rp.xz, 4.0), rx.xz, ry.xz), az = textureGrad(tGroundAlbedo, vec3(rp.xy, 4.0), rx.xy, ry.xy);
     vec2 nx = textureGrad(tGroundNormal, vec3(rp.zy, 4.0), rx.zy, ry.zy).xy * 4.0 - 2.0;
     vec2 ny = textureGrad(tGroundNormal, vec3(rp.xz, 4.0), rx.xz, ry.xz).xy * 4.0 - 2.0;
     vec2 nz = textureGrad(tGroundNormal, vec3(rp.xy, 4.0), rx.xy, ry.xy).xy * 4.0 - 2.0;
     albedo = ax * bw.x + ay * bw.y + az * bw.z;
     bend = vec3(0.0, nx.y, nx.x) * bw.x + vec3(ny.x, 0.0, ny.y) * bw.y + vec3(nz.x, nz.y, 0.0) * bw.z;
+}
+// The fields at a tile size, on the planes the land faces (bw): read from above alone, a field on a steep bank is drawn
+// out down the slope. The ground nearer level than about 20 degrees takes the one reading it always had
+vec4 groundField(vec3 p, vec3 dpx, vec3 dpy, vec3 bw, mat2 turn, float tile, float shift) {
+    vec4 sum = vec4(0.0);
+    float total = 0.0;
+    vec3 q = p / tile, qx = dpx / tile, qy = dpy / tile;
+    if (bw.y >= ${f(G.PLANE_MIN)}) { sum += bw.y * textureGrad(tGroundPatch, turn * q.xz + shift, turn * qx.xz, turn * qy.xz); total += bw.y; }
+    if (bw.x >= ${f(G.PLANE_MIN)}) { sum += bw.x * textureGrad(tGroundPatch, turn * q.zy + shift, turn * qx.zy, turn * qy.zy); total += bw.x; }
+    if (bw.z >= ${f(G.PLANE_MIN)}) { sum += bw.z * textureGrad(tGroundPatch, turn * q.xy + shift, turn * qx.xy, turn * qy.xy); total += bw.z; }
+    return sum / total;
 }
 // The height for the relief's march: the cell that weighs most only, one reading a step
 float groundHeight(float layer, vec2 uv, vec2 dx, vec2 dy, int cell) {
@@ -559,8 +588,10 @@ if (uGround > 0.0) {
         vec2 xz = vLandPos.xz;
         // The fields, read twice: the second larger and turned, so the 24 m repeat does not line up
         mat2 turn = mat2(0.8, -0.6, 0.6, 0.8);
-        vec4 fa = textureGrad(tGroundPatch, xz / ${f(G.PATCH_M)}, groundDp[0].xz / ${f(G.PATCH_M)}, groundDp[1].xz / ${f(G.PATCH_M)});
-        vec4 fb = textureGrad(tGroundPatch, turn * xz / ${f(G.PATCH2_M)} + 0.37, turn * groundDp[0].xz / ${f(G.PATCH2_M)}, turn * groundDp[1].xz / ${f(G.PATCH2_M)});
+        vec3 planes = pow(abs(up), vec3(4.0));
+        planes /= planes.x + planes.y + planes.z;
+        vec4 fa = groundField(vLandPos, groundDp[0], groundDp[1], planes, mat2(1.0), ${f(G.PATCH_M)}, 0.0);
+        vec4 fb = groundField(vLandPos, groundDp[0], groundDp[1], planes, turn, ${f(G.PATCH2_M)}, 0.37);
         vec4 field = fa * 0.6 + fb * 0.4;
         const vec4 fieldMean = vec4(${pm.map(v => f(Math.round(v * 10000) / 10000)).join(', ')});
         // The cover rules (LandShade.weather): bare rock from about 40 degrees; the grass's dryness from its own colour
@@ -571,6 +602,9 @@ if (uGround > 0.0) {
         float lumRock = dot(groundMean[4], vec3(0.2126, 0.7152, 0.0722)), lumScree = dot(groundMean[3], vec3(0.2126, 0.7152, 0.0722));
         float screeShare = clamp((lumBase - lumRock) / (lumScree - lumRock), 0.0, 1.0);
         float veg = 1.0 - steep;
+        // Cracks and ledges are for bare rock, which is grey: a steep face in a grass's or a wood's colour is overgrown
+        float most = max(base.r, max(base.g, base.b)), least = min(base.r, min(base.g, base.b));
+        float grey = 1.0 - smoothstep(${f(G.ROCK_GREY[0])}, ${f(G.ROCK_GREY[1])}, (most - least) / max(most, 1e-4));
         // A place's weights, and the weights the land expects on the whole (the fields at their means)
         float soil = field.r * 0.75, stone = field.g * 0.35;
         float bare = min(1.0, soil + stone);
@@ -579,14 +613,16 @@ if (uGround > 0.0) {
         w[0] = veg * (1.0 - bare) * (1.0 - dryv);
         w[1] = veg * (1.0 - bare) * dryv;
         w[2] = veg * soil;
-        w[3] = veg * stone + steep * screeShare;
-        w[4] = steep * (1.0 - screeShare);
+        // Loose stone does not lie on ground this steep: it is rock, in the colour the land has there
+        w[3] = veg * stone;
+        w[4] = steep;
         float soilE = fieldMean.r * 0.75, stoneE = fieldMean.g * 0.35, bareE = min(1.0, soilE + stoneE);
         // Stones in the grass are the scree's grey at about the grass's light, not the bright scree of a slope
         vec3 mean[5] = groundMean;
+        mean[4] = mix(mean[4], mean[3], screeShare);
         mean[3] *= mix(${f(G.STONE_IN_GRASS)}, 1.0, steep);
         vec3 expected = mean[0] * veg * (1.0 - bareE) * (1.0 - dry0) + mean[1] * veg * (1.0 - bareE) * dry0
-            + mean[2] * veg * soilE + mean[3] * (veg * stoneE + steep * screeShare) + mean[4] * steep * (1.0 - screeShare);
+            + mean[2] * veg * soilE + mean[3] * veg * stoneE + mean[4] * steep;
         // The tussocks' mottle: light and shade metres across, about its mean
         float mottle = 1.0 + (field.a - fieldMean.a) * 0.35 * veg;
         vec3 near = vec3(0.0);
@@ -602,9 +638,23 @@ if (uGround > 0.0) {
             // The ground one pixel covers: the short axis, or the long one over the anisotropy
             float lx = length(dx), ly = length(dy);
             float foot = max(min(lx, ly), max(lx, ly) / 8.0);
+            // (on a face the land's plan is foreshortened, so the rock's is measured on the land itself)
+            float l3x = length(groundDp[0]), l3y = length(groundDp[1]);
+            float foot3 = max(min(l3x, l3y), max(l3x, l3y) / 8.0);
             float fine = 1.0 - smoothstep(${f(G.FINE_FOOT[0])}, ${f(G.FINE_FOOT[1])}, foot);
+            float fineRock = 1.0 - smoothstep(${f(G.ROCK_FOOT[0])}, ${f(G.ROCK_FOOT[1])}, foot3);
+            // The rock's wide reading, by its light alone: ledges and gullies on the whole of a face
+            vec3 wideBend = vec3(0.0);
+            float ledges = steep * grey * smoothstep(${f(G.ROCK_WIDE_FROM_M[0])}, ${f(G.ROCK_WIDE_FROM_M[1])}, groundDist);
+            if (ledges > 0.01) {
+                vec4 wide; vec3 wb;
+                groundRock(vLandPos + 13.7, groundDp[0], groundDp[1], planes, ${f(G.ROCK_WIDE_M)}, wide, wb);
+                mean[4] *= max(0.35, 1.0 + (dot(wide.rgb, vec3(0.6667)) - 1.0) * ledges / steep * ${f(G.ROCK_WIDE)});
+                wideBend = wb * ${f(G.ROCK_WIDE_BEND)} * ledges;
+            }
+            groundBend = wideBend;
             for (int i = 0; i < 5; i++) if (i != a && i != b) near += mean[i] * w[i];
-            if (fine > 0.0) {
+            if (fine > 0.0 || (fineRock > 0.0 && (a == 4 || b == 4))) {
                 vec2 uv = xz / ${f(G.TILE_M)};
                 vec2 tdx = dx / ${f(G.TILE_M)}, tdy = dy / ${f(G.TILE_M)};
                 groundFrame(uv);
@@ -634,22 +684,37 @@ if (uGround > 0.0) {
                     }
                 }
                 vec4 la, lb; vec3 sa, sb; vec2 s2;
-                if (a == 4) groundRock(vLandPos, groundDp[0], groundDp[1], up, la, sa);
+                if (a == 4) groundRock(vLandPos, groundDp[0], groundDp[1], planes, ${f(G.ROCK_M)}, la, sa);
                 else { groundRead(float(a), uv, tdx, tdy, la, s2); sa = vec3(s2.x, 0.0, s2.y); }
                 // The second layer is read only where it has a share worth the readings; else its mean, flat
                 float wa = w[a], wb = w[b], sum = max(wa + wb, 1e-5);
                 if (wb / sum < ${f(G.SECOND_MIN)}) { lb = vec4(0.5, 0.5, 0.5, 0.0); sb = vec3(0.0); }
-                else if (b == 4) groundRock(vLandPos, groundDp[0], groundDp[1], up, lb, sb);
+                else if (b == 4) groundRock(vLandPos, groundDp[0], groundDp[1], planes, ${f(G.ROCK_M)}, lb, sb);
                 else { groundRead(float(b), uv, tdx, tdy, lb, s2); sb = vec3(s2.x, 0.0, s2.y); }
                 // Height blend of the two: the higher layer shows, the other fades under it over a short band
                 float ha = la.a + wa / sum, hb = lb.a + wb / sum, top = max(ha, hb);
                 float ba = max(ha - top + 0.25, 0.0), bb = max(hb - top + 0.25, 0.0);
                 float pa = ba / (ba + bb), pb = 1.0 - pa;
-                vec3 ra = mix(vec3(1.0), la.rgb * 2.0, fine), rb = mix(vec3(1.0), lb.rgb * 2.0, fine);
+                float rockShare = fineRock * mix(${f(G.ROCK_GROWN)}, 1.0, grey);
+                float fa1 = a == 4 ? rockShare : fine, fb1 = b == 4 ? rockShare : fine;
+                vec3 ra = mix(vec3(1.0), la.rgb * 2.0, fa1), rb = mix(vec3(1.0), lb.rgb * 2.0, fb1);
                 near += sum * (mean[a] * ra * pa + mean[b] * rb * pb);
-                groundBend = (sa * pa + sb * pb) * fine;
+                groundBend += sa * pa * fa1 + sb * pb * fb1;
             } else {
                 near += mean[a] * w[a] + mean[b] * w[b];
+            }
+        }
+        if (uGround > 1.5) {
+            float footMid = max(min(length(groundDp[0]), length(groundDp[1])), max(length(groundDp[0]), length(groundDp[1])) / 8.0);
+            float midShare = smoothstep(${f(G.FINE_FOOT[0])}, ${f(G.FINE_FOOT[1])}, footMid) * (1.0 - smoothstep(${f(G.MID_FOOT[0])}, ${f(G.MID_FOOT[1])}, footMid)) * veg * ${f(G.MID)};
+            if (midShare > 0.01) {
+                vec2 muv = turn * xz / ${f(G.MID_M)}, slope;
+                vec4 mid;
+                groundFrame(muv);
+                groundRead(w[1] > w[0] ? 1.0 : 0.0, muv, turn * groundDp[0].xz / ${f(G.MID_M)}, turn * groundDp[1].xz / ${f(G.MID_M)}, mid, slope);
+                near *= max(0.4, 1.0 + (dot(mid.rgb, vec3(0.6667)) - 1.0) * midShare);
+                slope = slope * turn;
+                groundBend += vec3(slope.x, 0.0, slope.y) * midShare;
             }
         }
         vec3 ground = base * near / max(expected, vec3(1e-4)) * mottle;

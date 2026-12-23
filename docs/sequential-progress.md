@@ -2570,3 +2570,11 @@ The verge was a pale smooth band. It now reads its stones from the asphalt's mip
 its size, and the turf comes over them in clumps that fade to their mean before they can shimmer. Three blind critics
 preferred an earlier version of it at five of five places; this last version has finer, darker stones and no critic has
 judged it. Median frame times on Tremola are 5.1 to 6.6 ms, the same range as before. A look for the owner to pick.
+
+## Steep ground, for the owner's pick (2026-12-22, Claude Opus 5.6)
+
+- Two critics put one fault first over eight views: the ground on a slope beside the road is stretched and blurred. Two causes in `js/world/groundtex.js`: the 24 m and 61 m fields were read from above, so they ran down a steep face; and the rock's 8 m texture faded where the 2 m layers do, so past about 50 m a face was a smear.
+- Now: fields on the planes the land faces, rock held four times as far, a wide reading for ledges on grey rock, a middle reading for grass. Touch devices compile another shader and do not change.
+- Blind pairs, three fresh critics a round. Round 1: better at four places, worse at two (the grass was too grainy). Round 2: worse on the mossy cutting at Tremola s 3240, where cracks lay on green ground. Round 3: better at the Tremola's rock face (3 of 3, sure 80 to 85), Gotthard s 3600 (3 of 3, 60 to 65) and s 9450 (2 of 3, 55), equal at Tremola s 8500, worse at s 3240 (3 of 3, 70 to 72). After round 3 the ledges come in from 25 to 90 m; s 3240 is then as before by my own look, not by a critic.
+- Open by the critics: the cracks are thin and a little too long; the join of the stone wall and the green face at s 3240 is a razor line.
+- Cost on the mini's GPU at the top level: median frame up 0.2 to 0.6 ms at seven of eight places and 0.5 ms down at one (5.1 to 6.6 ms before).

@@ -3487,6 +3487,10 @@ class Game {
         const throttleInput = this.input.getThrottleInput();
         const brakeInput = this.input.getBrakeInput();
         const wheelieInput = this.input.getWheelieInput();
+        if (this.input.pad && this.vehicle) {
+            const { crashed, isJumping: jumping, runoff, speed } = this.vehicle;
+            this.input.pad.feel({ crashed: !!crashed, jumping: !!jumping, rough: runoff ? Math.min(1, speed / 15) : 0 });
+        }
         if (!Number.isFinite(this.firstInputAt) && (steeringInput || throttleInput || brakeInput || wheelieInput)) {
             this.firstInputAt = this.raceElapsed();
         }
@@ -5051,6 +5055,7 @@ class Game {
             else if (name === 'done') this.closeFreeFly();
         });
         bar.tabIndex = -1;
+        bar.dataset.pad = 'own';
         this.freeFly = { fly, held, look, saved, euler, fromRide, bar, off, at: new THREE.Vector3(), sun: new THREE.Vector3(), near: null, readAt: -Infinity, origin: (env.data && env.data.manifest && env.data.manifest.origin) || FreeFly.ORIGIN };
         document.body.classList.add('free-fly');
         Modals.open(bar, {
