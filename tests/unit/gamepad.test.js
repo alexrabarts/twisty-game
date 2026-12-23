@@ -1,0 +1,172 @@
+/** @jest-environment jsdom */
+import { jest } from '@jest/globals';
+import fs from 'fs';
+
+// The real js/gamepad.js, js/modals.js and js/input.js on a fake standard pad
+const load = (file, name) => { globalThis[name] = new Function('module', `${fs.readFileSync(file, 'utf8')}\nreturn ${name};`)(undefined); };
+
+const B = { a: 0, b: 1, x: 2, y: 3, lt: 6, rt: 7, menu: 9, up: 12, down: 13, left: 14, right: 15 };
+let pad, game;
+
+const makePad = () => ({
+    connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+    vibrationActuator: { playEffect: jest.fn(() => Promise.resolve('complete')) }
+});
+const set = (index, value) => { pad.buttons[index] = { pressed: value > 0.1, value }; };
+const tap = index => { set(index, 1); game.poll(); set(index, 0); game.poll(); };
+
+beforeAll(() => {
+    load('js/modals.js', 'Modals');
+    load('js/gamepad.js', 'GamepadInput');
+    load('js/input.js', 'InputHandler');
+});
+
+beforeEach(() => {
+    document.body.innerHTML = '';
+    document.body.className = '';
+    Modals.reset();
+    document.hasFocus = () => true;
+    pad = makePad();
+    game = new GamepadInput({ navigator: { getGamepads: () => [null, pad] } });
+});
+
+test('a stick at rest, or drifting a little, does not steer; full over is full lock', () => {
+    expect(GamepadInput.stick(0.1)).toBe(0);
+    expect(GamepadInput.stick(-0.14)).toBe(0);
+    expect(GamepadInput.stick(1)).toBeCloseTo(1, 9);
+    expect(GamepadInput.stick(-1)).toBeCloseTo(-1, 9);
+    let last = 0;
+    for (let v = 0.15; v <= 1; v += 0.05) {
+        expect(GamepadInput.stick(v)).toBeGreaterThan(last);
+        last = GamepadInput.stick(v);
+    }
+});
+
+test('the triggers and the stick reach the bike by how far they are pulled; left steers as the A key does', () => {
+    const input = new InputHandler();
+    input.pad = game;
+    pad.axes[0] = -1;
+    set(B.rt, 0.525);
+    set(B.lt, 0.24);
+    set(B.a, 1);
+    const ease = { keyS: 0.1, featherS: 0.2, featherGapS: 0.2 };
+    expect(input.getSteeringInput(ease)).toBeCloseTo(1, 6);
+    expect(input.getThrottleInput()).toBeCloseTo(0.5, 6);
+    expect(input.getBrakeInput()).toBeCloseTo(0.2, 6);
+    expect(input.getWheelieInput()).toBe(1);
+});
+
+test('the keys ride as before with no pad, and with one lying still', () => {
+    const input = new InputHandler();
+    for (const with_ of [null, game]) {
+        input.pad = with_;
+        input.keys = { KeyW: true };
+        input.updateInputs();
+        expect(input.getThrottleInput()).toBe(1);
+        expect(input.getBrakeInput()).toBe(0);
+        expect(input.getSteeringInput({ keyS: 0.1, featherS: 0.2, featherGapS: 0.2 })).toBe(0);
+    }
+});
+
+test('X, Y and the menu button are one press each, however long they are held', () => {
+    const input = new InputHandler();
+    input.pad = game;
+    set(B.x, 1);
+    game.poll();
+    expect(input.checkCheckpointRestart()).toBe(true);
+    game.poll();
+    expect(input.checkCheckpointRestart()).toBe(false);
+    tap(B.y);
+    expect(input.checkCameraSwitch()).toBe(true);
+    tap(B.menu);
+    expect(input.checkPause()).toBe(true);
+    expect(input.checkPause()).toBe(false);
+});
+
+const dialog = html => {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    return box;
+};
+
+test('in a dialog A presses the focused button, B goes back, and the bike gets nothing', () => {
+    const ride = jest.fn(), back = jest.fn();
+    const box = dialog('<button class="btn-primary">Ride</button>');
+    box.firstChild.addEventListener('click', ride);
+    Modals.open(box, { cancel: back });
+    set(B.rt, 1);
+    tap(B.a);
+    expect(ride).toHaveBeenCalledTimes(1);
+    expect(game.throttle).toBe(0);
+    tap(B.b);
+    expect(back).toHaveBeenCalledTimes(1);
+});
+
+test('the A that pressed Ride is no wheelie until it is let go and pressed again', () => {
+    const box = dialog('<button class="btn-primary">Ride</button>');
+    box.firstChild.addEventListener('click', () => Modals.close(box));
+    Modals.open(box);
+    set(B.a, 1);
+    game.poll();
+    expect(Modals.top()).toBeNull();
+    game.poll();
+    expect(game.wheelie).toBe(0);
+    set(B.a, 0);
+    game.poll();
+    set(B.a, 1);
+    game.poll();
+    expect(game.wheelie).toBe(1);
+});
+
+test('the focus goes to the nearest button in the direction asked', () => {
+    const at = (x, y) => ({ left: x, right: x + 10, top: y, bottom: y + 10 });
+    const rects = [at(100, 0), at(0, 100), at(100, 100), at(300, 5)];
+    expect(GamepadInput.nearest(at(0, 0), rects, 'right')).toBe(0);
+    expect(GamepadInput.nearest(at(0, 0), rects, 'down')).toBe(1);
+    expect(GamepadInput.nearest(at(0, 0), rects, 'left')).toBe(-1);
+});
+
+test('a name can be spelt on the pad, within the board\'s limit, and the form hears of it', () => {
+    const box = dialog('<input type="text" maxlength="3">');
+    const heard = jest.fn();
+    box.firstChild.addEventListener('input', heard);
+    Modals.open(box);
+    for (const step of [B.up, B.up, B.right, B.down, B.right, B.right, B.left]) tap(step);
+    // A, B, BA, B9, B9A, (full), B9
+    expect(box.firstChild.value).toBe('B9');
+    expect(heard).toHaveBeenCalledTimes(6);
+});
+
+test('the drone and the free camera keep the pad: only B is read, to go back', () => {
+    const back = jest.fn();
+    const box = dialog('<button>Home</button>');
+    box.dataset.pad = 'own';
+    Modals.open(box, { cancel: back });
+    const press = jest.spyOn(box.firstChild, 'click');
+    tap(B.a);
+    expect(press).not.toHaveBeenCalled();
+    tap(B.b);
+    expect(back).toHaveBeenCalledTimes(1);
+});
+
+test('a page that lost the focus, or a pad unplugged, leaves nothing held', () => {
+    set(B.rt, 1);
+    game.poll();
+    expect(game.throttle).toBe(1);
+    document.hasFocus = () => false;
+    expect(game.poll().throttle).toBe(0);
+    document.hasFocus = () => true;
+    expect(game.poll().throttle).toBe(1);
+    pad = null;
+    expect(game.poll().throttle).toBe(0);
+});
+
+test('a crash is felt once, and only by a rider who is on the pad', () => {
+    expect(game.feel({ crashed: true }, 0)).toBeNull();
+    game.feel({ crashed: false }, 10);
+    game.use(true);
+    expect(game.feel({ crashed: true }, 20)).toMatchObject({ strongMagnitude: 1 });
+    expect(game.feel({ crashed: true }, 30)).toBeNull();
+    expect(pad.vibrationActuator.playEffect).toHaveBeenCalledTimes(1);
+});
