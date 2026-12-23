@@ -28,9 +28,9 @@ const Quality = {
     // samples, then the trees and the bloom
     LEVELS: [
         { id: 'lowest', label: 'Lowest', pixelRatio: 0.75, shadowMap: 0, msaa: 0, bloom: false, treeShare: 0.4, treeNear: 0, effectMs: 0.2, window: 436000, farAtlas: 512, instances: 1400 },
-        { id: 'low', label: 'Low', pixelRatio: 1, shadowMap: 0, msaa: 0, bloom: true, treeShare: 0.6, treeNear: 0, effectMs: 0.2, window: 436000, farAtlas: 512, instances: 1400 },
-        { id: 'medium', label: 'Medium', pixelRatio: 1.25, shadowMap: 1024, msaa: 0, bloom: true, treeShare: 0.8, treeNear: 16, effectMs: 0.2, window: 436000, farAtlas: 512, instances: 1400 },
-        { id: 'high', label: 'High', pixelRatio: 1.5, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 32, effectMs: 0.2, window: 436000, farAtlas: 1024, instances: 1400 },
+        { id: 'low', label: 'Low', pixelRatio: 1, shadowMap: 0, msaa: 0, bloom: true, treeShare: 0.6, treeNear: 0, effectMs: 0.25, window: 436000, farAtlas: 512, instances: 1400 },
+        { id: 'medium', label: 'Medium', pixelRatio: 1.25, shadowMap: 1024, msaa: 0, bloom: true, treeShare: 0.8, treeNear: 16, effectMs: 0.25, window: 436000, farAtlas: 512, instances: 1400 },
+        { id: 'high', label: 'High', pixelRatio: 1.5, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 32, effectMs: 0.25, window: 436000, farAtlas: 1024, instances: 1400 },
         { id: 'full', label: 'Full', pixelRatio: 2, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 48, effectMs: 0.4, window: 560000, farAtlas: 1024, instances: 1800 },
         { id: 'rich', label: 'Rich', pixelRatio: 2, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 48, effectMs: 0.7, window: 560000, farAtlas: 1024, instances: 1800 },
         { id: 'ultra', label: 'Ultra', pixelRatio: 2, shadowMap: 2048, msaa: 4, bloom: true, treeShare: 1, treeNear: 48, effectMs: 99, window: 560000, farAtlas: 1024, instances: 1800 }

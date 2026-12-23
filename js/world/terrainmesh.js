@@ -1318,11 +1318,12 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
 
     // Whether the point (x, y, z) lies in one of `tubes`' boxes (TerrainMesh.tubeBox), as tubeClip cuts them: a thing
     // that stands on the land there stands in a tunnel
-    static inTube(tubes, x, y, z) {
+    // (`more`: metres past the box's walls and ends that count as in it too, for what leans over where it stands)
+    static inTube(tubes, x, y, z, more = 0) {
         return tubes.some(tube => {
             const b = tube.box;
-            if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false;
-            if (!tube.planes.every(([nx, nz, d]) => nx * x + nz * z + d >= 0)) return false;
+            if (x < b[0] - more || x > b[2] + more || z < b[1] - more || z > b[3] + more) return false;
+            if (!tube.planes.every(([nx, nz, d]) => nx * x + nz * z + d >= -more)) return false;
             const floor = tube.floor[0] + tube.floor[1] * x + tube.floor[2] * z;
             return y > floor - TerrainMesh.TUBE_UNDER_M && y < floor + tube.roof + TerrainMesh.TUBE_OVER_M;
         });
