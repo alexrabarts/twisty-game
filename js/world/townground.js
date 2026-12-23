@@ -54,6 +54,10 @@ class TownGround {
             farmYardM: 4,
             farmRoadM: 60,
             farmMinAreaM2: 50,
+            // The land's fall (metres a metre, over 16 m) from which the paving gives way to the land and at which none is
+            // left: a yard is built level, and what climbs between two yards is a bank of grass. Without it the asphalt
+            // lay over the hill like a cloth (owner 2026-12-23). A core's old lanes and squares climb more
+            fall: { yard: [0.08, 0.16], core: [0.14, 0.26] },
             // The share of paving the physics rides as a road
             pavedShare: 0.5,
             sidewalk: {
@@ -371,10 +375,35 @@ class TownGround {
                 }
             }
         }
+        if (share > 0) {
+            const F = R.fall, fall = this.fallAt(x, z), mix = (a, b) => a + (b - a) * core;
+            if (fall !== null) share *= 1 - step(mix(F.yard[0], F.core[0]), mix(F.yard[1], F.core[1]), fall);
+        }
         out.share = share;
         out.kind = kind;
         if (oriented && share > 0 && road === null) this.roadDistance(x, z, 40, out);
         return out;
+    }
+
+    // The land's fall at (x, z), metres a metre: read at the land's own nodes from the two beside each, and blended
+    // between them, so its lines are smooth and not those of the land's triangles. null where a tile is not held
+    fallAt(x, z) {
+        const cell = WorldData.CELL_M, u = x / cell, v = z / cell, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+        const falls = this.falls || (this.falls = new Map());
+        const node = (m, n) => {
+            const key = TownGround.key(m, n);
+            let f = falls.get(key);
+            if (f !== undefined) return f;
+            const y = (p, q) => this.ground.tileHeight(p * cell, q * cell, false);
+            const x0 = y(m - 1, n), x1 = y(m + 1, n), z0 = y(m, n - 1), z1 = y(m, n + 1);
+            if (x0 === null || x1 === null || z0 === null || z1 === null) return null;
+            f = Math.hypot(x1 - x0, z1 - z0) / (2 * cell);
+            falls.set(key, f);
+            return f;
+        };
+        const p = node(i, j), q = node(i + 1, j), r = node(i, j + 1), s = node(i + 1, j + 1);
+        if (p === null || q === null || r === null || s === null) return null;
+        return (p * (1 - a) + q * a) * (1 - b) + (r * (1 - a) + s * a) * b;
     }
 
     // 1 where (x, z) lies between a house and the road it faces (the house within frontSideM of the line out from the
