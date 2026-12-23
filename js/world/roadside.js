@@ -39,8 +39,8 @@ const Roadside = {
     CRAG_ALL: 0.36,
     CRAG_UPRIGHT: 0.64,
     // The metres between a crag's great blocks and between the smaller ones
-    SLAB_M: 3.2,
-    CHIP_M: 1.6,
+    SLAB_M: 2.4,
+    CHIP_M: 1.45,
     // The rock's beds: how thick the great ones are (m; the smaller blocks have half of it) and how far they dip (radians)
     BED_M: 2.2,
     BED_DIP: 0.13,
@@ -303,8 +303,8 @@ const Roadside = {
     slabGeometry(seed) {
         const random = GroundCover.random(seed), planes = [], wild = (v, k) => v + (random() - 0.5) * k;
         const add = (x, y, z, d) => planes.push({ n: new THREE.Vector3(x, y, z).normalize(), d });
-        for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) add(wild(x, 0.3), wild(y, x || z ? 0.24 : 0), wild(z, 0.3), 0.8 + random() * 0.16);
-        for (let k = 0; k < 9; k++) { const a = (k + random()) / 9 * Math.PI * 2, up = random() * 1.5 - 0.45; add(Math.cos(a), up, Math.sin(a), 0.95 + random() * 0.25); }
+        for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) add(wild(x, 0.22), wild(y, x || z ? 0.2 : 0), wild(z, 0.22), 0.86 + random() * 0.12);
+        for (let k = 0; k < 7; k++) { const a = (k + random()) / 7 * Math.PI * 2, up = random() * 1.5 - 0.45; add(Math.cos(a), up, Math.sin(a), 1.08 + random() * 0.24); }
         const position = [], normal = [], u = new THREE.Vector3(), v = new THREE.Vector3();
         for (const face of planes) {
             // A square on the plane, cut by every other one
@@ -488,16 +488,16 @@ vec3 rockP = vRockPos * 0.42;
         stone *= 1.0 + by * ((rockNoise(g * 21.0) - 0.5) * 0.5 + (rockNoise(g * 57.0) - 0.5) * 0.7);
     }
     // A crack here and there runs down through the beds
-    float crack = abs(rockNoise(vec2((vRockPos.x + vRockPos.z) * 0.55 + rockNoise(along * 1.4) * 0.7, vRockPos.y * 0.13)) - 0.5);
+    float crack = abs(rockNoise(vec2((vRockPos.x + vRockPos.z) * 0.55 + rockNoise(along * 1.4) * 0.15, vRockPos.y * 0.13)) - 0.5);
     stone *= mix(1.0, 0.45 + 0.55 * smoothstep(0.0, 0.03, crack), sharp);
-    // The ledges are a little lighter than the faces between them. In the stone and not the light, so a headlight square
-    // on the bank does not wash the steps out
-    stone *= mix(0.98, 1.05, smoothstep(0.05, 0.75, rockN.y));
-    // (wet stone is darker, and warmer than the grey sky that lights it)
-    stone *= mix(vec3(1.0), vec3(0.8, 0.73, 0.64), uRoadsideWet);
+    // The land's light has little fill for a face that looks away from the sun, and beside a pale ledge it went near black:
+    // the upright stone is lighter, the level a little darker
+    stone *= mix(1.3, 0.95, smoothstep(0.05, 0.75, rockN.y));
+    // (wet stone is darker, and a very little warmer than the grey sky that lights it)
+    stone *= mix(vec3(1.0), vec3(0.76, 0.74, 0.7), uRoadsideWet);
     // Water has run down the upright faces and left them dark; crusts of pale and of rust lichen
     float streak = smoothstep(0.55, 0.85, rockNoise(vec2((vRockPos.x - vRockPos.z) * 1.9, vRockPos.y * 0.18))) * (1.0 - abs(rockN.y));
-    stone *= 1.0 - 0.22 * streak;
+    stone *= 1.0 - 0.1 * streak;
     stone = mix(stone, vec3(0.21, 0.215, 0.165), smoothstep(0.62, 0.74, spots) * 0.5);
     stone = mix(stone, vec3(0.17, 0.115, 0.065), smoothstep(0.66, 0.86, rockNoise(along * 1.1 + 40.0)) * 0.35 * spots);
     // What looks at the sky holds soil: moss, then the land's own grass
@@ -710,23 +710,25 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const at = (a, b) => { const v = TerrainMesh.drawnAt(mesh, a, b); return Number.isFinite(v) ? v : y; };
         const gx = (at(x + 2, z) - at(x - 2, z)) / 4, gz = (at(x, z + 2) - at(x, z - 2)) / 4, tan = Math.hypot(gx, gz), slope = 1 - 1 / Math.sqrt(1 + tan * tan);
         if (slope > R.CRAG_UPRIGHT || tan < 0.2) return;
-        const edge = (R.field(x, z, 9, 34) - 0.5) * 0.2 + (R.field(x, z, 23, 35) - 0.5) * 0.12, bare = 1 - R.green(land);
+        const edge = (R.field(x, z, 11, 34) - 0.5) * 0.26 + (R.field(x, z, 27, 35) - 0.5) * 0.2, bare = 1 - R.green(land);
         const bed = job.chips ? R.BED_M / 2 : R.BED_M, dip = Math.tan(R.BED_DIP), over = (a, b) => at(a, b) + dip * (0.55 * b - 0.835 * a);
         const nth = Math.round(over(x, z) / bed), ledge = k => GroundCover.hash(nth, job.chips ? 7 : 3, k);
         const share = Math.min(1, (slope + edge + (bare - 1) * 0.13 - R.CRAG_FROM) / (R.CRAG_ALL - R.CRAG_FROM));
-        if (share <= 0 || h(2) > 0.25 + share * 0.85) return;
-        // (some beds are soft, and grass has them)
-        if (ledge(130) < (job.chips ? 0.45 : 0.2)) return;
+        // Rock or none: a crag is whole, so the smooth land under it is not seen between its blocks, and no block lies alone
+        // on the grass. Its rim is a band as wide as one block
+        if (h(2) > (share - 0.3) * 5) return;
+        // (here and there a bed is soft for some metres, and grass has it)
+        if (share < 0.95 && !job.chips && R.field(x, z, 14, 200 + (nth & 7)) > 0.66) return;
         // Up or down the bank to where the land is a little over half a bed under the bed's top (twice: the land bends)
-        const ux = gx / tan, uz = gz / tan, top = (nth + (ledge(131) - 0.5) * 0.4) * bed;
+        const ux = gx / tan, uz = gz / tan, top = (nth + (ledge(131) - 0.5) * 0.4 + (h(13) - 0.5) * 0.16) * bed;
         for (let k = 0; k < 2; k++) { const move = Math.max(-2.5, Math.min(2.5, (top - 0.55 * bed - over(x, z)) / tan)); x += ux * move; z += uz * move; }
         if (!site(x, z, 0.25)) return;
         // (shorter toward the edge of the crag, where it runs out into the grass, and now and then one twice as long)
-        const grown = (0.5 + 0.5 * share) * (0.7 + 0.6 * h(3) * h(3) + 0.25 * h(4));
-        let long = step * grown * (0.85 + 0.5 * h(5) + 0.9 * Math.pow(h(12), 4)), deep = Math.max(step * 0.6 * grown, 0.45 * bed / tan);
+        const grown = (0.7 + 0.3 * share) * (0.75 + 0.4 * h(3) * h(3) + 0.2 * h(4));
+        let long = step * grown * (0.7 + 0.4 * h(5) + 0.8 * Math.pow(h(12), 4)), deep = Math.max(step * 0.5 * grown, 0.62 * bed / tan);
         // Along the bank, but turned a little toward the rock's own joints, which run one way through the whole hill
         const joint = 0.6, quarter = Math.PI / 2, along = Math.atan2(-ux, uz), off = along - joint, near = joint + Math.round(off / quarter) * quarter;
-        const turn = along + (near - along) * 0.25 + (h(6) - 0.5) * 0.12, cx = Math.cos(turn), cz = Math.sin(turn);
+        const turn = along + (near - along) * 0.25 + (h(6) - 0.5) * 0.24, cx = Math.cos(turn), cz = Math.sin(turn);
         // Room for the whole of it: clear of the road, and no wall, water or paving under either end
         const room = Math.hypot(long, deep), most = out.clear - R.SLAB_CLEAR_M;
         if (most < 0.5) return;
@@ -745,6 +747,17 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const name = `${job.chips ? 'chip' : 'slab'}${(job.shape + (h(11) < 0.5 ? 1 : 0)) % 4}`, list = job.lists[name] || (job.lists[name] = R.list());
         for (let e = 0; e < 16; e++) list.matrices.push(m.elements[e]);
         list.colours.push(land[0], land[1], land[2]);
+        // Grass at its foot, where soil gathers, so it stands in the land and not on it
+        if (slope > R.PLANT_STEEP) return;
+        const green = R.green(land), tint = [0, 0, 0];
+        for (let e = 0; e < (job.chips ? 1 : 4); e++) {
+            if (h(20 + e) > 0.3 + 0.7 * green) continue;
+            const t = (h(30 + e) * 2 - 1) * long, back = deep * 0.1 + 0.5 * h(40 + e), gX = x + cx * t - ux * back, gZ = z + cz * t - uz * back;
+            if (!site(gX, gZ, 0.05)) continue;
+            R.grassColour(out.colour, gX, gZ, 0.75 + 0.4 * h(50 + e), tint);
+            const name = `grass${job.shape % 3}`;
+            R.plant(job.lists[name] || (job.lists[name] = R.list()), gX, out.y - 0.03, gZ, h(60 + e) * 6.283, 0.9 + 0.4 * h(70 + e), 0.7 + 0.7 * h(80 + e), gx, gz, tint);
+        }
     },
 
     // ---- The scatter
@@ -813,7 +826,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             const count = list.colours.length / 3;
             if (!count) continue;
             const solid = /^(rock|slab|chip)/.test(name);
-            const material = solid ? s.kit.material[name.slice(0, 4)] : name.startsWith('grass') ? s.kit.material[chunk.kind] : s.kit.material[name.startsWith('shrub') ? 'shrub' : 'flower'];
+            const material = solid ? s.kit.material[name.slice(0, 4)] : name.startsWith('grass') ? s.kit.material[chunk.kind === 'fine' ? 'fine' : 'wide'] : s.kit.material[name.startsWith('shrub') ? 'shrub' : 'flower'];
             const mesh = new THREE.InstancedMesh(R.shapeOf(s.kit, name, chunk.d), material, count);
             mesh.instanceMatrix = new THREE.InstancedBufferAttribute(list.matrices, 16);
             mesh.instanceColor = new THREE.InstancedBufferAttribute(list.colours, 3);
@@ -915,7 +928,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             const seen = frustum.intersectsSphere(chunk.sphere);
             for (const mesh of chunk.drawn) {
                 const kind = mesh.userData.kind, solid = /^(rock|slab|chip|shrub)/.test(kind);
-                const reach = kind.startsWith('shrub') ? L.shrub : kind === 'flower' ? L.flower : kind.startsWith('chip') ? L.chip : Infinity;
+                const reach = kind.startsWith('shrub') ? L.shrub : kind === 'flower' ? L.flower : kind.startsWith('chip') ? L.chip : kind.startsWith('grass') ? L.grass : Infinity;
                 // (a caster just behind the camera still throws its shadow into view)
                 mesh.castShadow = solid && w.d < R.SHADOW_M;
                 mesh.visible = w.d < reach && (seen || (solid && w.d < 20));

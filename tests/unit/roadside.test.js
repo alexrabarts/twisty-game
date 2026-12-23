@@ -83,12 +83,12 @@ describe('the roadside', () => {
 
     test('blocks stand on a steep bank, none on level land, and none reaches a road', () => {
         const site = GroundCover.site;
-        const run = (tan, road, kind = '') => {
+        const run = (tan, road, kind = /^(slab|chip)/) => {
             const job = { kind: 'crag', cx: 0, cz: 0 }, height = (x, z) => z * tan, mesh = {};
             const land = new Function('GroundCover', 'LandShade', 'THREE', 'TerrainMesh', 'WorldData', `${loadScript('world/roadside.js')}\nreturn Roadside;`)(GroundCover, LandShade, THREE, { drawnAt: (m, x, z) => height(x, z) }, { TILE_M: 1024 });
             GroundCover.site = (env, x, z, r, out) => { out.y = height(x, z); out.mesh = mesh; out.clear = z - road; out.colour = [0.3, 0.3, 0.3]; out.slope = 1 - 1 / Math.hypot(1, tan); return out.clear < r ? null : out; };
             land.crag({ tileMeshes: new Map([['0,0', { mesh }]]), scenery: null }, job, Infinity);
-            return Object.keys(job.lists).filter(name => name.startsWith(kind)).map(name => job.lists[name]).flatMap(list => Array.from({ length: list.matrices.length / 16 }, (_, k) => new THREE.Matrix4().fromArray(list.matrices, k * 16)));
+            return Object.keys(job.lists).filter(name => kind.test(name)).map(name => job.lists[name]).flatMap(list => Array.from({ length: list.matrices.length / 16 }, (_, k) => new THREE.Matrix4().fromArray(list.matrices, k * 16)));
         };
         try {
             expect(run(0.1, -100).length).toBe(0);
@@ -96,15 +96,36 @@ describe('the roadside', () => {
             expect(blocks.length).toBeGreaterThan(100);
             const p = new THREE.Vector3(), solid = Roadside.slabGeometry(501).attributes.position;
             for (const m of blocks) for (let i = 0; i < solid.count; i++) expect(p.fromBufferAttribute(solid, i).applyMatrix4(m).z).toBeGreaterThan(6);
-            // Blocks lie on shared beds, so they make ledges: over a bank 38 m high the great ones have few heights of their
-            // own once the dip is taken off, not one each
-            const great = run(1.2, -100, 'slab'), dip = Math.tan(Roadside.BED_DIP), beds = new Set(great.map(({ elements: e }) => {
-                const high = Math.hypot(e[4], e[5], e[6]);
-                return Math.round((e[13] + high * 0.88 + dip * (0.55 * e[14] - 0.835 * e[12])) * 20);
-            }));
+            // Blocks lie on shared beds, so they make ledges: once the dip is taken off, the tops on one bed are within a
+            // small step of each other (blocks each at a height of their own would fill the whole BED_M)
+            const great = run(1.2, -100, /^slab/), dip = Math.tan(Roadside.BED_DIP), beds = new Map();
+            for (const { elements: e } of great) {
+                const top = e[13] + Math.hypot(e[4], e[5], e[6]) * 0.88 + dip * (0.55 * e[14] - 0.835 * e[12]), nth = Math.round(top / Roadside.BED_M);
+                beds.set(nth, [...(beds.get(nth) || []), top]);
+            }
             expect(great.length).toBeGreaterThan(40);
-            expect(beds.size).toBeLessThan(25);
+            for (const tops of beds.values()) expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(0.4);
         } finally { GroundCover.site = site; }
+    });
+
+    test('a bridge high over a place leaves the place free, a low one and a road on a terrace above do not', () => {
+        const { RoadClearance } = new Function(`${loadScript('world/scenery.js')}\nreturn { RoadClearance };`)();
+        // A side road, then the ride itself, which passes over its own lower leg
+        const side = (bits, y) => {
+            const roads = new RoadClearance({ points: [] }, null);
+            roads.add({ edgeId: 1, x0: -50, z0: 0, x1: 50, z1: 0, h0: 4, h1: 4, over: RoadClearance.over([bits, bits], [y, y + 1], 0) });
+            return roads.clearance(0, 6, 12, null, false, null, 5);
+        };
+        const ride = (bits, y, viaduct = false) => {
+            const verge = RoadClearance.verge(), point = x => ({ x, z: 0, y, bits, viaduct, width: 2 * (4 - verge), heading: Math.PI / 2 });
+            return new RoadClearance({ points: [point(-50), point(50)] }, null).clearance(0, 6, 12, null, false, null, 5);
+        };
+        for (const band of [side, ride]) {
+            expect(band(2, 20)).toBe(12);
+            expect(band(2, 3)).toBeCloseTo(2);
+            expect(band(0, 20)).toBeCloseTo(2);
+        }
+        expect(ride(2, 20, true)).toBeCloseTo(2);
     });
 
     describe('its queue', () => {

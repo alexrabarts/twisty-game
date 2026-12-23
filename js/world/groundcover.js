@@ -34,6 +34,8 @@ const GroundCover = {
     FULL_M: 14,
     KEEP_FAR: 0.3,
     CLEAR_M: 0.35,
+    // A bridge's deck this much over the land has rock and plants under it (m; over the highest block of a crag)
+    UNDER_BRIDGE_M: 5,
     // How far from the ride a wall is looked for, and how far past a wall's band (its coping and face) a thing keeps
     WALL_REACH_M: 12,
     WALL_CLEAR_M: 0.6,
@@ -246,7 +248,8 @@ if (uGroundCover > 0.0) {
             vec4 pat = mix(texture2D(tCoverPattern, q), texture2D(tCoverPattern, r), pick);
             vec4 bendTex = mix(texture2D(tCoverBend, q), texture2D(tCoverBend, r), pick);
             float grassH = (0.22 + 0.78 * pat.r) * (1.0 - steep * 0.7);
-            float stoneH = pat.g * (0.35 + 0.9 * stony);
+            // (fewer drawn stones where real ones lie: Roadside)
+            float stoneH = pat.g * (0.35 + 0.9 * stony) * mix(0.5, 1.0, uCoverClumps);
             float soilH = 0.04 + 0.6 * bareField * pat.b + steep * 0.25;
             // Height blend: the highest layer shows, the others under it fade over a short band
             float top = max(grassH, max(stoneH, soilH));
@@ -390,9 +393,12 @@ if (coverNear > 0.0) {
         if (marked && GroundCover.walled(mesh, x, z)) return null;
         const roads = env.scenery && env.scenery.roads, clear = radius + GroundCover.CLEAR_M, near = GroundCover.near || (GroundCover.near = {});
         near.segment = null;
-        const clearance = roads && !(bank && bank.open) ? roads.clearance(x, z, GroundCover.WALL_REACH_M, null, false, near) : bank ? GroundCover.WALL_REACH_M : Infinity;
+        // (a bridge high over the place leaves the ground under it to the roadside)
+        const under = bank ? TerrainMesh.drawnAt(mesh, x, z) + GroundCover.UNDER_BRIDGE_M : Infinity;
+        const clearance = roads && !(bank && bank.open) ? roads.clearance(x, z, GroundCover.WALL_REACH_M, null, false, near, under) : bank ? GroundCover.WALL_REACH_M : Infinity;
         if (clearance < clear) return null;
-        if (env.ground.sideRoadY(x, z, clear) !== null) return null;
+        const side = env.ground.sideRoadY(x, z, clear);
+        if (side !== null && !(side > under)) return null;
         // Beside the ride, not on a retaining wall's coping or against its face: WALL_CLEAR_M past the wall's band, and
         // past the parapet of a road that stands on a wall
         if (near.segment && near.segment.edgeId === null) {

@@ -31,6 +31,17 @@ class RoadClearance {
         }
     }
 
+    // The height of the deck between samples i and i + 1 of a road where both are on a bridge, else undefined
+    static over(flags, y, i) { return flags && y && flags[i] & flags[i + 1] & 2 ? Math.min(y[i], y[i + 1]) : undefined; }
+
+    // The deck of a band: a side road's was read with its samples; the ride's points take their bridges after this is made
+    // (a viaduct is a wall and no bridge)
+    deckY(g) {
+        if (g.edgeId !== null) return g.over;
+        const a = this.route.points[g.index], b = this.route.points[g.index + 1];
+        return a.viaduct || b.viaduct ? undefined : RoadClearance.over([a.bits, b.bits], [a.y, b.y], 0);
+    }
+
     static verge() { return typeof RoadSurface !== 'undefined' ? RoadSurface.VERGE_M : 1.1; }
 
     add(segment) {
@@ -62,14 +73,15 @@ class RoadClearance {
             const e = data.edgeSamples(edge.id);
             if (!e) continue;
             this.indexed.add(edge.id);
-            for (let i = 0; i + 1 < e.x.length; i++) this.add({ edgeId: edge.id, x0: e.x[i], z0: e.z[i], x1: e.x[i + 1], z1: e.z[i + 1], h0: e.width[i] / 2 + verge, h1: e.width[i + 1] / 2 + verge });
+            for (let i = 0; i + 1 < e.x.length; i++) this.add({ edgeId: edge.id, x0: e.x[i], z0: e.z[i], x1: e.x[i + 1], z1: e.z[i + 1], h0: e.width[i] / 2 + verge, h1: e.width[i + 1] / 2 + verge, over: RoadClearance.over(e.flags, e.y, i) });
         }
     }
 
     // Metres from (x, z) past the edge of the nearest road band (negative inside one), looked for within `reach`
     // metres; `reach` when there is none that near. `skip(edgeId)` leaves side edges out; `sidesOnly` leaves the ride out.
-    // `near.segment` is set to the band found (edgeId null and `index`, the ride's point, for the ride)
-    clearance(x, z, reach = 20, skip = null, sidesOnly = false, near = null) {
+    // `near.segment` is set to the band found (edgeId null and `index`, the ride's point, for the ride). A bridge whose
+    // deck is higher than `under` (m) passes over the place and does not count
+    clearance(x, z, reach = 20, skip = null, sidesOnly = false, near = null, under = Infinity) {
         this.sync();
         const cell = RoadClearance.HASH_M;
         let best = reach;
@@ -82,7 +94,7 @@ class RoadClearance {
                     if (seen.has(ref)) continue;
                     seen.add(ref);
                     const g = this.segments[ref];
-                    if (g.edgeId === null ? sidesOnly : skip && skip(g.edgeId)) continue;
+                    if ((under < Infinity && this.deckY(g) > under) || (g.edgeId === null ? sidesOnly : skip && skip(g.edgeId))) continue;
                     const dx = g.x1 - g.x0, dz = g.z1 - g.z0;
                     const run = dx * dx + dz * dz;
                     const t = run === 0 ? 0 : Math.max(0, Math.min(1, ((x - g.x0) * dx + (z - g.z0) * dz) / run));
