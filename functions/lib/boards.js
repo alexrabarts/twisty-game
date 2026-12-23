@@ -68,6 +68,11 @@ const WORLD = Object.freeze({
     maxRestarts: 99
 });
 
+// A board id as the game names its boards: one key of the database. A slash in it would name a path inside another
+// board's row, and the database throws on . # $ [ ]
+const BOARD_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const isBoardId = boardId => typeof boardId === 'string' && BOARD_ID.test(boardId);
+
 const has = (table, boardId) => Object.prototype.hasOwnProperty.call(table, boardId);
 
 function isWorld(boardId, worldTable = worlds) {
@@ -124,4 +129,4 @@ function storePath(boardId, table = courses, hillTable = hills, worldTable = wor
     return `${isTable(boardId, table, hillTable, worldTable) ? 'courseBoards' : 'leaderboards'}/${boardId}`;
 }
 
-module.exports = { LEGACY, LONG, HILL, WORLD, SEGMENT_M, FLOOR_SPEED, courses, hills, worlds, isTable, isWorld, ruleFor, storePath };
+module.exports = { LEGACY, LONG, HILL, WORLD, SEGMENT_M, FLOOR_SPEED, courses, hills, worlds, isBoardId, isTable, isWorld, ruleFor, storePath };

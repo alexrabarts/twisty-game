@@ -50,6 +50,24 @@ describe('the textures', () => {
 });
 
 describe('the shader and the switch', () => {
+    // What the pictures of 2026-12-22 were judged on (docs/sequential-progress.md)
+    test('a steep face is read on the planes it faces, and its ledges lie on grey rock away from the eye alone', () => {
+        const shader = { uniforms: {}, fragmentShader: '#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>' };
+        GroundTex.inject(shader);
+        const text = shader.fragmentShader;
+        // (the pattern is read in groundField and nowhere else, by the shares of the three planes)
+        const field = text.slice(text.indexOf('vec4 groundField('), text.indexOf('float groundHeight('));
+        for (const plane of ['q.xz', 'q.zy', 'q.xy']) expect(field).toContain(plane);
+        expect(text.split('textureGrad(tGroundPatch').length - 1).toBe(3);
+        expect(text).toMatch(/float ledges = steep \* grey \* smoothstep\(25\.0, 90\.0, groundDist\);/);
+        expect(text).not.toMatch(/\$\{|NaN/);
+        // Rock and scree are grey by the measure, the grasses and the woods are not
+        const { LandShade } = new Function('THREE', `${loadScript('world/landshade.js')}\nreturn { LandShade };`)(three);
+        const saturation = name => { const c = GroundTex.linear(LandShade.PALETTE[name]); return (Math.max(...c) - Math.min(...c)) / Math.max(...c); };
+        for (const name of ['rock', 'scree']) expect(saturation(name)).toBeLessThan(GroundTex.ROCK_GREY[0]);
+        for (const name of ['grass', 'dry', 'forest', 'openForest']) expect(saturation(name)).toBeGreaterThan(GroundTex.ROCK_GREY[1]);
+    });
+
     test('touch screens start with the two-dimensional terrain shader, even on WebGL 2', () => {
         const { LandShade } = new Function('THREE', 'LandDetail', 'GroundTex',
             `${loadScript('world/landshade.js')}\nreturn { LandShade };`)(three, LandDetail, GroundTex);

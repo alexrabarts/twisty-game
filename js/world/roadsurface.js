@@ -1079,14 +1079,30 @@ float roadVerge = smoothstep(-0.015, 0.015, roadOut);
 float roadAlpha = 1.0;
 if (roadVerge > 0.0) {
     float tuft = landNoise(vec2(roadS * 2.7, roadLat * 2.7)) * 0.7 + landNoise(vec2(roadS * 9.0, roadLat * 9.0)) * 0.3;
-    vec3 gravel = roadGravel * (0.7 + 0.6 * roadA.g / max(roadAsphaltMean.g, 0.01)) * (0.9 + 0.2 * tuft);
+    // Loose stone, not a pale band: grain and darker stones in the gravel, and the turf comes over it in clumps. Each
+    // size of clump goes to its mean before the longest side of a pixel spans half of it (noise has no mipmaps to
+    // average it), so nothing crawls as the road runs by
+    float vergeFp = max(length(roadDx), length(roadDy));
+    vec3 vergeSeen = 1.0 - smoothstep(vec3(0.4), vec3(1.0), vergeFp * vec3(1.6, 6.5, 17.0));
+    // The stones: the asphalt's aggregate read four and eight times its size (whole parts of PERIOD_M), whose
+    // mipmaps average it far off (the surface's own colour is not read here: on the setts it drew their joints
+    // through the gravel)
+    float stones = textureGrad(map, vRoadPlane / ${f(RoadSurface.ASPHALT_M * 4)}, gxA / ${f(RoadSurface.ASPHALT_M * 4)}, gyA / ${f(RoadSurface.ASPHALT_M * 4)}).g * 0.6
+        + textureGrad(map, vRoadPlane.yx / ${f(RoadSurface.ASPHALT_M * 8)}, gxA.yx / ${f(RoadSurface.ASPHALT_M * 8)}, gyA.yx / ${f(RoadSurface.ASPHALT_M * 8)}).g * 0.4;
+    float grit = clamp(1.0 + (stones / max(roadAsphaltMean.g, 0.01) - 1.0) * 1.8, 0.35, 1.9);
+    float bald = landNoise(vec2(roadS * 0.45, roadSide * 7.0));
+    vec3 gravel = roadGravel * vec3(0.84, 0.79, 0.71) * grit * (0.9 + 0.2 * tuft);
+    float clump = 0.5 + (landNoise(vec2(roadS * 1.6, roadLat * 1.6 + 3.0)) - 0.5) * 0.45 * vergeSeen.x + (landNoise(vec2(roadS * 6.5, roadLat * 6.5)) - 0.5) * 0.5 * vergeSeen.y + (landNoise(vec2(roadS * 17.0 + 5.0, roadLat * 17.0)) - 0.5) * 0.4 * vergeSeen.z;
+    float turf = roadOut + (clump - 0.5) * 1.1 + (0.5 - bald) * 0.4;
+    // (the turf's edge is as hard as the finest clump still seen)
+    float vergeSoft = 0.09 + 0.2 * (1.0 - vergeSeen.y);
     // (past a dirt strip the verge is its earth going into the grass)
     gravel = mix(gravel, roadEarth * (0.85 + 0.3 * tuft), roadPadDirt);
-    float green = smoothstep(0.08, 0.55, roadOut + (tuft - 0.5) * 0.5) * (1.0 - vRoad.w);
-    vec3 verge = mix(gravel, roadGrass * (0.75 + 0.5 * tuft), green);
+    float green = smoothstep(0.3 - vergeSoft, 0.3 + vergeSoft, turf) * (1.0 - vRoad.w);
+    vec3 verge = mix(gravel, roadGrass * (0.5 + 0.6 * clump), green);
     roadAlbedo = mix(roadAlbedo, verge, roadVerge);
     roadRough = mix(roadRough, 0.95, roadVerge);
-    roadAlpha = mix(1.0, 1.0 - smoothstep(0.3, 1.0, roadOut - roadPadRest + (tuft - 0.5) * 0.45), (1.0 - vRoad.w) * roadVerge);
+    roadAlpha = mix(1.0, 1.0 - max(smoothstep(0.52 - vergeSoft, 0.52 + vergeSoft, turf - roadPadRest), smoothstep(0.85, 1.05, roadOut - roadPadRest)), (1.0 - vRoad.w) * roadVerge);
     roadAlpha *= 1.0 - roadMouth * roadVerge;
     // (a way has no rim of pale gravel: its edge is darker grit and grass that thins out into the land within
     // a third of a metre, which shows through)

@@ -64,6 +64,8 @@ class InputHandler {
         this.menuActive = false; // Track if crash/finish menu is showing
         this.setupEventListeners();
         this.setupMobileControls();
+        // A game controller (js/gamepad.js): its values join the keys' in the getters below
+        this.pad = typeof GamepadInput !== 'undefined' ? new GamepadInput().listen() : null;
         window.addEventListener('blur', () => this.releaseAllKeys());
     }
 
@@ -220,6 +222,8 @@ class InputHandler {
         // Update inputs before returning (for virtual controls and smoothing)
         this.advanceSteerEase();
         this.updateInputs();
+        // (a stick is already as smooth as the thumb on it, so it takes no ramp of the keys')
+        const stick = this.pad ? this.pad.poll().steer : 0;
 
         // Smooth steering towards target, scaled by elapsed time so the ramp
         // rate is the same at any display refresh rate
@@ -227,11 +231,12 @@ class InputHandler {
         const elapsed = Math.min((now - (this.lastSteeringTime || now)) / 1000, 0.1);
         this.lastSteeringTime = now;
         if (ease) {
-            this.steeringInput = this.steerEase.value;
+            const keys = this.steerEase.value;
+            this.steeringInput = Math.abs(stick) > Math.abs(keys) ? stick : keys;
             return this.steeringInput;
         }
         const blend = 1 - Math.pow(1 - this.steeringSmoothing, elapsed * 60);
-        this.steeringInput = this.steeringInput + (this.targetSteeringInput - this.steeringInput) * blend;
+        this.steeringInput = this.steeringInput + ((this.targetSteeringInput || stick) - this.steeringInput) * blend;
 
         return this.steeringInput;
     }
@@ -241,7 +246,7 @@ class InputHandler {
         if (this.virtualControls) {
             this.updateInputs();
         }
-        return this.throttleInput;
+        return this.pad ? Math.max(this.throttleInput, this.pad.throttle) : this.throttleInput;
     }
     
     getBrakeInput() {
@@ -249,7 +254,7 @@ class InputHandler {
         if (this.virtualControls) {
             this.updateInputs();
         }
-        return this.brakeInput;
+        return this.pad ? Math.max(this.brakeInput, this.pad.brake) : this.brakeInput;
     }
     
     getWheelieInput() {
@@ -257,7 +262,7 @@ class InputHandler {
         if (this.virtualControls) {
             this.updateInputs();
         }
-        return this.wheelieInput;
+        return this.pad ? Math.max(this.wheelieInput, this.pad.wheelie) : this.wheelieInput;
     }
     
     checkReset() {

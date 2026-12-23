@@ -11,6 +11,9 @@ const { createAccounts } = require('./accounts');
 const NAME_MIN = 1;
 const NAME_MAX = 5;
 
+// The most rows one read of a board returns (the game asks for 10)
+const ROWS_MAX = 100;
+
 // deleteUser(uid): removes the Firebase Authentication account (functions/index.js wires firebase-admin/auth); the
 // tests wire a stand-in
 function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, HttpsError, table = boards.courses, hills = boards.hills, worlds = boards.worlds, courses, deleteUser = async () => {} }) {
@@ -144,7 +147,7 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
         // Only a game account (anonymous or Google) may start a run: its uid is kept on the session
         const player = accounts.player(context);
         const { legId, deviceFingerprint } = data || {};
-        if (!legId || typeof legId !== 'string') {
+        if (!boards.isBoardId(legId)) {
             throw new HttpsError('invalid-argument', 'Invalid leg ID');
         }
         if (!deviceFingerprint || typeof deviceFingerprint !== 'string') {
@@ -268,21 +271,38 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
         if (ghost.state === 'valid' && flagged) ghost = { state: 'dropped', reason: 'the run is flagged' };
         if (ghost.state === 'rejected') console.warn(`Ghost rejected for leg ${session.legId}: ${ghost.reason}`);
 
+        // A session gives one row. Two sends of one run at the same time both read the session above, so the one that
+        // takes it here writes the row. The first call of a transaction can see null for a session that is there:
+        // null is returned as it is, and the database then calls again with what it holds
+        const taken = await sessionRef.transaction(held => {
+            if (held === null) return null;
+            return held.taken ? undefined : { ...held, taken: true };
+        });
+        if (!taken.committed || !taken.snapshot.exists()) {
+            throw new HttpsError('not-found', 'Session not found or expired');
+        }
+
         const boardPath = path(session.legId);
         const entryRef = db.ref(boardPath).push();
-        await entryRef.set({
-            playerName: name,
-            totalTime,
-            checkpointTimes,
-            ...extra,
-            finishTimestamp: now(),
-            deviceFingerprint: session.deviceFingerprint,
-            // Never sent to a client: whose row it is (for deleteMyData) and whether it came from a Google account
-            uid: player.uid,
-            verified: player.google,
-            validated: true,
-            flagged
-        });
+        try {
+            await entryRef.set({
+                playerName: name,
+                totalTime,
+                checkpointTimes,
+                ...extra,
+                finishTimestamp: now(),
+                deviceFingerprint: session.deviceFingerprint,
+                // Never sent to a client: whose row it is (for deleteMyData) and whether it came from a Google account
+                uid: player.uid,
+                verified: player.google,
+                validated: true,
+                flagged
+            });
+        } catch (error) {
+            // No row was written, so the player may send the run again
+            await sessionRef.update({ taken: null });
+            throw error;
+        }
         await accounts.ownRow(player.uid, boardPath, entryRef.key);
 
         // Delete session (one-time use)
@@ -306,8 +326,12 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
 
     async function getLeaderboard(data) {
         const { legId, limit = 10 } = data || {};
-        if (!legId || typeof legId !== 'string') {
+        if (!boards.isBoardId(legId)) {
             throw new HttpsError('invalid-argument', 'Invalid leg ID');
+        }
+
+        if (!Number.isInteger(limit) || limit < 1 || limit > ROWS_MAX) {
+            throw new HttpsError('invalid-argument', `The limit must be a whole number from 1 to ${ROWS_MAX}`);
         }
 
         const snapshot = await db.ref(path(legId))

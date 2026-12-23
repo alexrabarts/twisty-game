@@ -616,6 +616,7 @@ class DroneSession {
         reticle.className = 'drone-reticle';
         doc.body.append(osd, reticle);
         doc.body.classList.add('drone-out');
+        bar.dataset.pad = 'own';
         Modals.open(bar, {
             cancel: () => this.home(),
             focus: bar,
