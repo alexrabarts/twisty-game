@@ -68,6 +68,9 @@ export const ACCESS = Object.freeze({
   // ... and a way's edge (its half width) keeps houseEdgeM off every building but its own, looked for within houseRoomM
   houseEdgeM: 0.3,
   houseRoomM: 2.5,
+  // A house that lost its ground to a way is looked round again with every other way this far off (buildAccess), so often
+  shunM: 9,
+  rounds: 7,
   // The verge a way's ribbon draws either side (js/world/access.js WorldAccess.VERGE_M)
   joinVergeM: 1.1,
   attachedM: 0.6,
@@ -380,7 +383,7 @@ class Heap {
 }
 
 // The world a search reads, built once for a folder: cell(i, j) is {x, z, y, blocked, road, way, path, why}
-export function makeField({ world, ways, rail, paved }) {
+export function makeField({ world, ways, rail, paved, shun = new Set() }) {
   const g = ACCESS.gridM;
   const roads = roadIndex(world.edges);
   const boxes = boxIndex(world.buildings);
@@ -410,7 +413,7 @@ export function makeField({ world, ways, rail, paved }) {
     // metres)
     let beside = false;
     if (!road && why === null) { const near = roads.near(x, z); beside = !!near && near.gap <= ACCESS.besideM && Math.abs(near.y - y) > ACCESS.reachedRiseM; }
-    c = { i, j, x, z, y, key, blocked: why !== null, why, houses: why === null ? boxes.near(x, z, ACCESS.houseRoomM) : [], road: road && road.open ? road : null, paved: !road && paved ? paved(x, z) : false, way: mapped.has(key), beside };
+    c = { i, j, x, z, y, key, blocked: why !== null, why, houses: why === null ? boxes.near(x, z, ACCESS.houseRoomM) : [], shun: why === null && shun.size ? boxes.near(x, z, ACCESS.shunM).map(([h]) => h).filter(h => shun.has(h)) : [], road: road && road.open ? road : null, paved: !road && paved ? paved(x, z) : false, way: mapped.has(key), beside };
     cache.set(key, c);
     return c;
   };
@@ -460,6 +463,7 @@ export function search(field, starts, kind, reach, centre, own = -1) {
       if (b.blocked || done.has(b.key)) continue;
       if (Math.hypot(b.x - centre.x, b.z - centre.z) > reach) continue;
       if (b.houses.some(([h, gap]) => h !== own && gap < room)) continue;
+      if (b.shun.some(h => h !== own)) continue;
       const run = len * g;
       // (from a door its own land, not the cell's middle)
       const fromY = from.get(key) === null ? startOf.get(key).y ?? a.y : a.y;
@@ -664,7 +668,20 @@ const deltas = vs => { let last = 0; return vs.map(v => { const c = Math.round(v
 // The access of one folder. `world` is the decoded folder (decodeWorld), `ways` the mapped ways the graph leaves out
 // ([[x, z], ...] lines in local metres), `rail` the folder's decoded rail data or null, `paved(x, z)` whether a place
 // is in a paved core (the town's ground), or null. Returns {access, report}
-export function buildAccess({ world, ways = [], rail = null, paved = undefined, town = true }) {
+export function buildAccess(options) {
+  // A house whose ground the ways take (report.unseated) is one the game would leave out. The ways are found again
+  // clear of it, all but its own; where its own still takes it, the house stands with no way
+  const shun = new Set(), bare = new Set();
+  let made = null;
+  for (let round = 0; round < ACCESS.rounds; round++) {
+    made = waysOf({ ...options, shun, bare });
+    if (!made.report.unseated.length) break;
+    for (const b of made.report.unseated) (shun.has(b) ? bare : shun).add(b);
+  }
+  return made;
+}
+
+function waysOf({ world, ways = [], rail = null, paved = undefined, town = true, shun, bare }) {
   // The town's ground (js/world/townground.js, the rule the runtime lays): a core is paved wall to wall where its land is
   // near level, so its paving is the way there; a village street's, an edge's and a farmstead's yard round each house is laid by the town's
   // ground, and a way starts at the yard's edge, or by the door where the land falls too much for a yard
@@ -681,7 +698,7 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
       return cells.get(key);
     } : null;
   }
-  const field = makeField({ world, ways, rail, paved });
+  const field = makeField({ world, ways, rail, paved, shun });
   const g = ACCESS.gridM;
   const at = rideIndex(world);
   const records = [];
@@ -763,6 +780,7 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
     records.push(rec);
     if (!Number.isFinite(land.high)) { rec.why = 'off the land'; continue; }
     if (land.rise > ACCESS.footingMaxM) { rec.why = 'not drawn: its land rises more than the footing takes'; continue; }
+    if (bare.has(index)) { rec.why = 'a way there would take the ground it stands on'; continue; }
     const sides = sidesOf(b);
     // (the front door only on a side the model can face: doorSides)
     const turnable = doorSides(b), fronts = sides.filter(s => turnable[s.side]);
@@ -854,6 +872,17 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
     paths: paths.map(p => { const k = thin(p); return { id: p.id, kind: p.kind, from: p.from, to: p.to, x: deltas(k.map(i => p.x[i])), z: deltas(k.map(i => p.z[i])), y: deltas(k.map(i => p.y[i])) }; }),
     buildings: records.map(r => ({ b: r.b, reach: r.reach, ...(r.why ? { why: r.why } : {}), ...(r.via !== undefined ? { via: r.via } : {}), door: r.door, garage: r.garage }))
   };
+  // (from the ways as the file keeps them, the ones the game lays)
+  const laid = landMoves(world, decodeAccess(access).paths);
+  access.land = laid.land;
+  report.land = { moved: laid.moved, deepestM: round2(laid.deepest), overM: round2(laid.worst), sweeps: laid.sweeps };
+  // The houses the moved land no longer holds
+  const shaped = new Map([...world.tiles].map(([key, t]) => {
+    const heights = Float64Array.from(t.heights), m = laid.land[key];
+    if (m) { let k = 0; m.k.forEach((d, i) => { heights[k += d] = m.h[i] / 100; }); }
+    return [key, { ...t, heights }];
+  }));
+  report.unseated = records.filter(r => !NOT_DRAWN.test(r.why || '') && landUnder(shaped, world.buildings[r.b]).rise > ACCESS.footingMaxM).map(r => r.b);
   return { access, report };
 }
 
@@ -914,6 +943,125 @@ function reportOf(records, paths, world, field, ways) {
   return { byStage, kinds, overGradeM: round2(Math.max(0, steepest)) };
 }
 
+// ---- the land laid to the ways ----
+
+// The land's nodes moved so that no land stands over a way: {"tx,tz": {k: [node indices, each from the one before], h:
+// [heights in cm]}}. Every half metre along a way, across its carriageway and WorldAccess.CUT_PAST_M past it, the land's
+// triangle there may stand no higher than LAND.underM under the bed. Where it does, its three nodes go down by the least
+// that brings it there, each by its share, over and over until all hold: on a slope that is about the fall across the
+// way, where a cut of whole triangles to the bed dug up to 10 m. No node goes under the lowest
+// bed over its triangles. The nodes that hold a house or a road's edge give way
+// LAND.stiff as easily, so a house keeps its footing and a road its shoulder; those the importer gave a road, a wall, a
+// drop or water never move. Worked over the whole folder at once, so tiles that share a node agree on it
+export const LAND = Object.freeze({ underM: 0.12, pastM: 0.3, stepM: 0.5, stiff: 0.08, roadEdgeM: 9, sweeps: 1500, tilesAFile: 40, holdsM: 0.01 });
+
+export function landMoves(world, paths) {
+  const S = TILE_N - 1, tiles = new Map();
+  for (const [key, t] of world.tiles) tiles.set(key, t);
+  // A node's copies: on its own tile and on those that share its edge
+  const copies = (gi, gj) => {
+    const out = [];
+    for (const tx of gi % S === 0 ? [gi / S - 1, gi / S] : [Math.floor(gi / S)]) {
+      for (const tz of gj % S === 0 ? [gj / S - 1, gj / S] : [Math.floor(gj / S)]) {
+        const t = tiles.get(`${tx},${tz}`);
+        if (t) out.push({ key: `${tx},${tz}`, t, k: (gj - tz * S) * TILE_N + gi - tx * S });
+      }
+    }
+    return out;
+  };
+  const nodes = new Map();
+  const node = (gi, gj) => {
+    const id = `${gi},${gj}`;
+    let n = nodes.get(id);
+    if (n) return n;
+    const at = copies(gi, gj);
+    if (!at.length) { nodes.set(id, null); return null; }
+    const fixed = at.some(c => c.t.zones && [ZONE.road, ZONE.wall, ZONE.drop, ZONE.water].includes(c.t.zones[c.k]));
+    const y = at[0].t.heights[at[0].k];
+    n = { at, was: y, y, floor: y, give: fixed ? 0 : 1 };
+    nodes.set(id, n);
+    return n;
+  };
+  const cornersOf = (x, z) => {
+    const u = x / CELL_M, v = z / CELL_M, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+    return a + b <= 1 ? [[i, j, 1 - a - b], [i + 1, j, a], [i, j + 1, b]] : [[i + 1, j + 1, a + b - 1], [i, j + 1, 1 - a], [i + 1, j, 1 - b]];
+  };
+  const stiffen = (x, z) => { for (const [i, j] of cornersOf(x, z)) { const n = node(i, j); if (n && n.give) n.give = LAND.stiff; } };
+  const holds = [];
+  for (const p of paths) {
+    const half = ACCESS.width[p.kind] / 2 + LAND.pastM;
+    for (let k = 0; k + 1 < p.x.length; k++) {
+      const dx = p.x[k + 1] - p.x[k], dz = p.z[k + 1] - p.z[k], len = Math.hypot(dx, dz);
+      if (!len) continue;
+      for (let q = 0, n = Math.ceil(len / LAND.stepM); q <= n; q++) {
+        const x = p.x[k] + (dx * q) / n, z = p.z[k] + (dz * q) / n, top = p.y[k] + ((p.y[k + 1] - p.y[k]) * q) / n - LAND.underM;
+        for (let u = -half; u <= half + 1e-6; u += half / 4) {
+          const c = cornersOf(x + (dz / len) * u, z - (dx / len) * u).map(([i, j, w]) => ({ n: node(i, j), w }));
+          if (!c.every(e => e.n)) continue;
+          holds.push({ c, top });
+          // (a triangle with every node at the bed clears it: none need ever go lower than its lowest hold)
+          for (const { n } of c) n.floor = Math.min(n.floor, top);
+        }
+      }
+    }
+  }
+  // (only what a way can move: the rest of the land is left alone)
+  for (const b of world.buildings) {
+    if (b.kind === KIND.wall) continue;
+    const fs_ = Math.sin(b.heading), fc = Math.cos(b.heading);
+    for (let p = -b.d / 2; p <= b.d / 2 + 1e-6; p += Math.min(2, b.d / 2)) for (let q = -b.w / 2; q <= b.w / 2 + 1e-6; q += Math.min(2, b.w / 2)) stiffen(b.x + p * fs_ + q * fc, b.z + p * fc - q * fs_);
+  }
+  const roads = roadIndex(world.edges);
+  for (const [id, n] of nodes) {
+    if (!n || n.give !== 1) continue;
+    const [i, j] = id.split(',').map(Number), near = roads.near(i * CELL_M, j * CELL_M);
+    if (near && near.gap < LAND.roadEdgeM) n.give = LAND.stiff;
+  }
+  // (Hildreth's method: each hold keeps what it has pushed and gives it back where a later one makes it needless, so the
+  // end is the least move that keeps them all, whatever their order. A hold that nodes which may not move stand in the way
+  // of is held as far as the rest can go)
+  const fixedFloor = n => (n.give ? n.floor : n.y);
+  for (const h of holds) {
+    h.den = h.c.reduce((sum, { n, w }) => sum + w * w * n.give, 0);
+    h.top = Math.max(h.top, h.c.reduce((sum, { n, w }) => sum + fixedFloor(n) * w, 0));
+    h.push = 0;
+  }
+  const live = holds.filter(h => h.den > 1e-9), free = [...nodes.values()].filter(n => n && n.give && n.floor < n.was);
+  for (const n of free) n.push = 0;
+  let worst = 0, sweep = 0;
+  for (; sweep < LAND.sweeps; sweep++) {
+    worst = 0;
+    for (const h of live) {
+      const [a, b, c] = h.c, over = a.n.y * a.w + b.n.y * b.w + c.n.y * c.w - h.top;
+      const push = Math.max(0, h.push + over / h.den), d = push - h.push;
+      worst = Math.max(worst, over);
+      if (d === 0) continue;
+      h.push = push;
+      for (const { n, w } of h.c) n.y -= d * w * n.give;
+    }
+    for (const n of free) {
+      const push = Math.max(0, n.push + n.floor - n.y), d = push - n.push;
+      n.push = push;
+      n.y += d;
+    }
+    if (worst < LAND.holdsM) break;
+  }
+  const land = {};
+  let moved = 0, deepest = 0;
+  for (const n of nodes.values()) {
+    if (!n || n.was - n.y < 0.005) continue;
+    moved++;
+    deepest = Math.max(deepest, n.was - n.y);
+    for (const { key, k } of n.at) (land[key] || (land[key] = [])).push([k, Math.floor(n.y * 100)]);
+  }
+  const out = {};
+  for (const key of Object.keys(land).sort()) {
+    const list = land[key].sort((a, b) => a[0] - b[0]);
+    out[key] = { k: list.map((e, i) => (i ? e[0] - list[i - 1][0] : e[0])), h: list.map(e => e[1]) };
+  }
+  return { land: out, moved, deepest, worst, sweeps: sweep };
+}
+
 // The file read back in metres (js/world/access.js reads the same form)
 export function decodeAccess(access) {
   const undelta = vs => { let v = 0; return vs.map(d => (v += d) / 100); };
@@ -947,6 +1095,9 @@ export async function wayRows(gpkgFile, manifest) {
 export function accessFiles(access) {
   const files = new Map();
   files.set('access/doors.json', { version: access.version, kinds: access.kinds, buildings: access.buildings });
+  // (the land's moved nodes, tile by tile in files of LAND.tilesAFile, for the same limit)
+  const keys = Object.keys(access.land || {});
+  for (let i = 0; i < keys.length; i += LAND.tilesAFile) files.set(`access/land-${i / LAND.tilesAFile}.json`, { land: Object.fromEntries(keys.slice(i, i + LAND.tilesAFile).map(k => [k, access.land[k]])) });
   const chunks = new Map();
   for (const p of access.paths) {
     const key = `${Math.floor(p.x[0] / 100 / ACCESS.chunkM)}_${Math.floor(p.z[0] / 100 / ACCESS.chunkM)}`.replace(/-/g, 'm');
@@ -978,7 +1129,7 @@ export function readAccess(dir) {
   if (!manifest.access) return null;
   const parts = manifest.access.files.map(f => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
   const doors = parts.find(p => p.buildings);
-  return { ...doors, paths: parts.flatMap(p => p.paths || []).sort((a, b) => a.id - b.id) };
+  return { ...doors, paths: parts.flatMap(p => p.paths || []).sort((a, b) => a.id - b.id), land: Object.assign({}, ...parts.map(p => p.land || {})) };
 }
 
 // The access of the folder at `dir`, its ways read from `gpkg` (or none)
@@ -1008,7 +1159,7 @@ async function main(argv) {
     if (!argv.includes('--dry')) writeAccess(dir, access, { out });
     const most = Math.max(...[...accessFiles(access).values()].map(v => accessBytes(v).length));
     const kinds = Object.entries(report.kinds).map(([k, v]) => `${v.paths} ${k} (${v.m} m)`).join(', ');
-    console.log(`${folder}: ${access.buildings.length} buildings, ${access.paths.length} paths: ${kinds || 'none'}; steepest over its grade by ${report.overGradeM}; largest file ${most} B`);
+    console.log(`${folder}: ${access.buildings.length} buildings, ${access.paths.length} paths: ${kinds || 'none'}; steepest over its grade by ${report.overGradeM}; largest file ${most} B; land: ${JSON.stringify(report.land)}; houses it no longer holds: ${report.unseated.length} (${report.unseated.slice(0, 20).join(' ')})`);
     for (const [stage, st] of Object.entries(report.byStage)) console.log(`  ${stage}: ${st.buildings} buildings: ${st.road} reached by a road, ${st.paved} in a paved core, ${st.path} by a path made (${st.mappedWayAtDoor} with a mapped way at the door), ${st.attached} built on to one reached, ${st.none} drawn and left (${[...new Set(st.left.map(l => l.why))].join('; ') || 'none'}), ${st.notDrawn} not drawn; ${st.garages} garages, ${st.garagesReached} with a drive`);
     if (argv.includes('--report')) console.log(JSON.stringify(report));
   }
