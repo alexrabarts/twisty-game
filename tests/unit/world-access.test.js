@@ -283,6 +283,20 @@ describe.each(Object.entries(FOLDERS))('the ways to the buildings of %s', (base,
         expect(gap.length).toBeLessThanOrEqual(KNOWN[base].gap);
     });
 
+    // The road's height went on over the land for ever past the ride's last point: 27 m over the valley at the Gotthard's lookout
+    test('past the ride\'s ends the ground is the land', () => {
+        const points = env.route.points, n = points.length;
+        for (const [a, b] of [[points[1], points[0]], [points[n - 2], points[n - 1]]]) {
+            const len = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+            for (let d = 20; d <= 120; d += 5) {
+                const x = b.x + ux * d, z = b.z + uz * d, land = env.ground.tileHeight(x, z), loc = env.ground.locate(x, z, null, {});
+                // (another road's ribbon, or the ride itself come round again, is the ground there)
+                if (land === null || env.ground.sideRoadY(x, z) !== null || Math.abs(loc.along) < d - 5) continue;
+                expect(Math.abs(env.ground.groundY(x, z) - land)).toBeLessThan(0.3);
+            }
+        }
+    });
+
     test('the physics rides the bed as a road, on the track\'s surface', () => {
         const faults = [];
         let tracks = 0;

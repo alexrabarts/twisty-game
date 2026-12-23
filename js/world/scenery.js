@@ -664,7 +664,9 @@ class Scenery {
     seat(x, z, heading, along, across) {
         let low = Infinity, high = -Infinity;
         // (and every 4 m, for the land cut to a road's walls and a dam's top, which are not on the grid)
-        for (const [px, pz] of [...Scenery.seatPoints(x, z, heading, along, across), ...Scenery.rectPoints(x, z, heading, along, across, 4)]) {
+        // (and every half metre where a way to a building passes: its bed is narrower than the land's own cells)
+        const ways = this.ground.access ? this.ground.access.near(x, z, Math.hypot(along, across) / 2 + WorldAccess.VERGE_M, []) : [];
+        for (const [px, pz] of [...Scenery.seatPoints(x, z, heading, along, across), ...Scenery.rectPoints(x, z, heading, along, across, ways.length ? 0.5 : 4)]) {
             const y = this.ground.tileHeight(px, pz);
             if (y === null || !Number.isFinite(y)) return null;
             low = Math.min(low, y);
@@ -1868,7 +1870,7 @@ void main() {`)
     // cellar door where the plinth shows 2.14 m over the sill and a garage door where it shows 2.45 m
     static get DOOR() {
         return {
-            cellar: { width: [0.9, 1.0], height: [1.85, 2.0], lintel: 0.24, jamb: 0.16, swing: 1.1 },
+            cellar: { width: [0.9, 1.0], height: [1.85, 2.0], lintel: 0.24, jamb: 0.16, swing: 1.2 },
             garage: { width: [2.4, 2.8], height: [2.1, 2.25], lintel: 0.3, jamb: 0.22, swing: 1.2 },
             // under the floor, from a corner, the most the land may fall across the door (a step takes it), the most it
             // may rise over the sill in front within the door's swing (a bank), the step (along the face) of the places tried
@@ -1954,7 +1956,7 @@ void main() {`)
             }
             if (sill - step > D.fall) return null;
             for (let d = 0.9; d <= swing + 1e-6; d += 0.15) {
-                for (let k = -half; k <= half + 1e-6; k += 0.2) {
+                for (let k = -half; k <= half + 1e-6; k += 0.1) {
                     const p = at(f, u + k, d);
                     const y = land(...p);
                     if (y === null || y > sill + D.bank || blocked(...p)) return null;
@@ -2234,7 +2236,8 @@ void main() {`)
             const p = (a, c) => [origin[0] + t[0] * a + s[0] * c, origin[1] + t[1] * a + s[1] * c];
             const across = (a) => {
                 let high = -Infinity, low = Infinity;
-                for (let c = -w / 2; c <= w / 2 + 1e-6; c += w / 12) {
+                // (every 0.1 m: a way's edge between two wider readings stood 0.19 m over a flight's foot)
+                for (let c = -w / 2; c <= w / 2 + 1e-6; c += 0.1) {
                     const y = land(...p(a, c));
                     if (y === null) return null;
                     high = Math.max(high, y);
