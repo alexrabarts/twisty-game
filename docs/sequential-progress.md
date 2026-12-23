@@ -2589,3 +2589,12 @@ The owner called the sweep's graphics "very minor tweaks" and asked for one larg
 - **Cost** (`.agent/system/graphics.md`): High 4.9 to 5.8 ms, Low 1.5 to 2.3 ms at 2880 x 1800 on the M4 mini, measured before the shorter reach. No real phone was measured.
 - **Riding** (700 frames, Tremola): no chunk near the camera was missing at either level. One earlier run counted 24 while other work shared the machine.
 - **Open.** A phone held upright shows little of it: the frame cuts off the banks. Slabs lie loose on the hill above the railway (Susten, s 9900). Rows of blocks above the hairpin walls (s 10900) still look regular. The painted rock on far hills looks smeared. The wedge beside the high wall at s 3240 is still bare earth, and plain green on a phone. The grass below the road's left edge stops in a line. The verge is the same flat strip everywhere.
+
+## 23 December 2026: the world tests made faster
+
+The slow world tests spent their time in two places, found with a CPU profile of `world-meets` on the Tremola.
+
+- **The land was laid back again for the same nodes.** `laidBackSteps` in `js/world/terrainmesh.js` took 98 of 215 s. It now works its two distances out once per bank instead of once per node, and `TerrainMesh.laidKept` keeps the last 32 results. A result is used again only when every height and every fixed node is equal. The game gains the same time. The drawn land has the same hash as before on five stages (Tremola, Susten to Gadmen, Gotthard north, Göschenen to Susten, Furka to Hospental).
+- **Jest looks a global up slowly inside its sandbox.** Every `Math` in a hot loop pays for it. `tests/helpers/load-game.js` hands the built-ins to the game's scripts as parameters, and the world helpers take `Math` and `Number` from `globalThis` once at the top. `Date`, `performance` and the timers stay global, because tests replace them.
+- **Measured on the Tremola:** `world-meets` 215 to about 28 s, `world-places-clean` 200 to 21 s, `world-side-roads` 197 to 23 s. The first figure is the M4 mini, the second the laptop with three at once, so the ratio is approximate.
+- **How to run the set.** Split a file that rides every stage with `WORLD_STAGES=<id>`, one process a stage, four at a time: a process needs about 1 GB. No test, limit or table changed.
