@@ -2563,3 +2563,10 @@ The lamp streaks left a uniform silver band under the chalet. Wet asphalt now tr
 Tremola wet-ride, seed 1, 17 alternating draws per setting including readback, at 600 and 1850 m. At 1440 × 900 the medians were 8.5 to 9.0 ms and 10.0 to 10.2 ms. At 1024 × 640 they were 6.1 to 6.3 and 7.1 to 7.0 ms. At 2880 × 1800 the largest observed increment across the last two rounds was 1.5 ms. No added triangles or passes. Both 390 × 844 touch pairs were identical byte for byte with tracing excluded. The five focused suites passed 125 tests. Three final critics gave desktop chalet materials 46 to 70 and twilight 39 to 51 with both candidates. Pictures and raw scores are in the local sweep-20261218 review. Awaiting the owner's choice.
 
 Owner selected both changes on 18 December. On 19 December the rebase kept all code identical to the tested candidate. The focused suites passed again on this branch. Across the combined 234-file run, the same 59 failures occurred on the base, including the intermittent scenery window comparison.
+
+## The road's edge as loose stone (23 December 2026)
+
+The verge was a pale smooth band. It now reads its stones from the asphalt's mipmapped aggregate at four and eight times
+its size, and the turf comes over them in clumps that fade to their mean before they can shimmer. Three blind critics
+preferred an earlier version of it at five of five places; this last version has finer, darker stones and no critic has
+judged it. Median frame times on Tremola are 5.1 to 6.6 ms, the same range as before. A look for the owner to pick.
