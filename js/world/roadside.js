@@ -26,17 +26,18 @@ const Roadside = {
     // three places in four between those of the wide one). `blades`: the share of a clump's blades kept at all
     LEVELS: {
         low: { grass: 42, fine: 0, crag: 90, stone: 45, shrub: 60, flower: 22, blades: 0.5, budgetMs: 1, steps: [0.5, 1, 1], stepM: [14, 36] },
-        high: { grass: 110, fine: 34, crag: 200, stone: 90, shrub: 110, flower: 40, blades: 1, budgetMs: 2, steps: [0.25, 0.5, 1], stepM: [22, 70] }
+        high: { grass: 110, fine: 34, crag: 200, stone: 90, shrub: 110, flower: 40, blades: 1, budgetMs: 2, steps: [0.25, 0.5, 1], stepM: [30, 80] }
     },
     GRASS_M: 1,
     CRAG_M: 2,
     // A part is whole within FULL_M; past it the share kept falls as (FULL_M / distance) ^ FALL
-    FULL_M: 9,
+    FULL_M: 12,
     FALL: 1.15,
     BOULDER_CLEAR_M: 2.2,
     // The slope (0 flat, 1 upright: 1 less the normal's rise) from which a bank is crag, and at which it is all crag
     CRAG_FROM: 0.2,
     CRAG_ALL: 0.36,
+    CRAG_UPRIGHT: 0.64,
     // How far the rock stands out of the bank (m), and how far under the land its sheet lies where there is none
     CRAG_OUT_M: 1.15,
     CRAG_UNDER_M: 0.3,
@@ -73,6 +74,7 @@ const Roadside = {
         if (!on || (Roadside.scatter && Roadside.scatter.level !== level)) Roadside.drop();
         Roadside.on = on;
         Roadside.hideTufts(on);
+        GroundCover.uniforms.uCoverClumps.value = on ? 0.25 : 1;
         if (on) Roadside.loadRock(game);
     },
 
@@ -424,7 +426,7 @@ vec3 rockN = normalize(vRockNormal);
     // Most of the face's own facet, so an edge of a block is an edge
     vec3 facet = normalize(cross(dFdx(vRockPos), dFdy(vRockPos)));
     if (dot(facet, rockN) < 0.0) facet = -facet;
-    rockN = normalize(mix(rockN, facet, 0.45));
+    rockN = normalize(mix(rockN, facet, 0.85));
 }
 vec3 rockW = pow(abs(rockN), vec3(4.0));
 rockW /= rockW.x + rockW.y + rockW.z;
@@ -439,7 +441,7 @@ vec3 rockP = vRockPos * 0.42;
     vec2 along = vec2(vRockPos.x + vRockPos.z * 0.6, vRockPos.y * 0.8 + vRockPos.z * 0.5);
     float stain = rockNoise(along * 0.7), spots = rockNoise(along * 4.3) * 0.6 + rockNoise(along * 9.7) * 0.4;
     // (what is finer than a pixel far off goes to its mean, or it would sparkle)
-    float sharp = 1.0 - smoothstep(18.0, 60.0, length(vViewPosition));
+    float sharp = 1.0 - smoothstep(45.0, 130.0, length(vViewPosition));
     spots = mix(0.5, spots, sharp);
     close = mix(0.74, close, sharp);
     vec3 stone = mix(vec3(0.13, 0.127, 0.122), vec3(0.27, 0.262, 0.248), stain * 0.6 + 0.4 * grain);
@@ -454,7 +456,11 @@ vec3 rockP = vRockPos * 0.42;
     // A crack here and there runs down through the beds
     float crack = abs(rockNoise(vec2((vRockPos.x + vRockPos.z) * 0.55 + rockNoise(along * 1.4) * 0.7, vRockPos.y * 0.13)) - 0.5);
     stone *= mix(1.0, 0.45 + 0.55 * smoothstep(0.0, 0.03, crack), sharp);
-    stone *= 1.0 - 0.4 * uRoadsideWet;
+    // The upright faces between two ledges see half the sky. In the stone and not the light, so a headlight square on
+    // the bank does not wash the steps out
+    stone *= mix(0.6, 1.08, smoothstep(0.05, 0.75, rockN.y));
+    // (wet stone is darker, and warmer than the grey sky that lights it)
+    stone *= mix(vec3(1.0), vec3(0.68, 0.61, 0.52), uRoadsideWet);
     // Water has run down the upright faces and left them dark; crusts of pale and of rust lichen
     float streak = smoothstep(0.55, 0.85, rockNoise(vec2((vRockPos.x - vRockPos.z) * 1.9, vRockPos.y * 0.18))) * (1.0 - abs(rockN.y));
     stone *= 1.0 - 0.45 * streak;
@@ -474,7 +480,7 @@ vec3 rockP = vRockPos * 0.42;
 }`)
                 .replace('#include <normal_fragment_maps>', `
 {
-    float fine = 1.0 - smoothstep(30.0, 90.0, length(vViewPosition));
+    float fine = 1.0 - smoothstep(50.0, 140.0, length(vViewPosition));
     vec2 nx = texture2D(tRockNormal, rockP.zy).xy * 2.0 - 1.0, ny = texture2D(tRockNormal, rockP.xz).xy * 2.0 - 1.0, nz = texture2D(tRockNormal, rockP.xy).xy * 2.0 - 1.0;
     vec2 cx = texture2D(tRockNormal, rockP.zy * 3.7).xy * 2.0 - 1.0, cy = texture2D(tRockNormal, rockP.xz * 3.7).xy * 2.0 - 1.0, cz = texture2D(tRockNormal, rockP.xy * 3.7).xy * 2.0 - 1.0;
     nx += cx * 0.9 * fine; ny += cy * 0.9 * fine; nz += cz * 0.9 * fine;
@@ -582,8 +588,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 job.meshes.add(out.mesh);
                 const green = R.green(out.colour), steep = Math.min(1, Math.max(0, (out.slope - 0.2) / 0.24));
                 // Bare places a few metres across, more of them where the land is poor or steep
-                const cover = green * (1 - steep * 0.45) * Math.min(1, Math.max(0, 0.35 + 1.5 * (R.field(x, z, 3.1, 24) * 0.6 + R.field(x, z, 11, 25) * 0.4) - 0.25));
-                if (h(43) < Math.max(cover, 0.62 * (1 - steep))) {
+                const cover = green * (1 - steep * 0.3) * Math.min(1, Math.max(0, 0.35 + 1.5 * (R.field(x, z, 3.1, 24) * 0.6 + R.field(x, z, 11, 25) * 0.4) - 0.25));
+                if (h(43) < Math.max(cover, 0.85 * (1 - steep * 0.5) * Math.min(1, 0.35 + green))) {
                     R.grassColour(out.colour, x, z, 0.8 + 0.4 * h(44), tint);
                     const lush = 0.6 + 0.8 * R.field(x, z, 6, 26);
                     R.plant(into(`grass${job.shape % 3}`), x, out.y - 0.02, z, h(46) * 6.283, 0.8 + 0.35 * h(47), lush * (0.75 + 0.5 * h(48)) * (0.45 + 0.55 * green), out.gx, out.gz, tint);
@@ -595,8 +601,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 // Shrubs in patches, more of them on a bank than on the flat
                 const patch = R.field(x, z, 13, 29) * 0.7 + R.field(x, z, 4, 30) * 0.3;
                 if (green > 0.25 && patch > 0.55 - 0.1 * steep && h(52) < 0.34 && G.site(env, x, z, 0.75, out, job.bank)) {
-                    const rose = R.field(x, z, 17, 31) > 0.5, tone = 0.75 + 0.5 * h(53), big = 0.7 + 0.9 * h(54);
-                    R.plant(into(`shrub${job.shape % 2}`), x, out.y - 0.06, z, h(56) * 6.283, big, 0.8 + 0.5 * h(57), out.gx, out.gz, rose ? [0.13 * tone, 0.165 * tone, 0.05 * tone] : [0.07 * tone, 0.12 * tone, 0.058 * tone]);
+                    const rose = R.field(x, z, 17, 31) > 0.5, tone = 0.75 + 0.5 * h(53), big = 0.45 + 1.3 * h(54) * h(58) + 0.35 * h(59), near = R.grassColour(out.colour, x, z, 1, tint), mix = (c, k) => (c * tone) * 0.6 + near[k] * 0.4;
+                    R.plant(into(`shrub${job.shape % 2}`), x, out.y - 0.06, z, h(56) * 6.283, big, 0.8 + 0.5 * h(57), out.gx, out.gz, (rose ? [0.13, 0.165, 0.05] : [0.075, 0.12, 0.05]).map(mix));
                 }
             }
         }
@@ -638,21 +644,22 @@ reflectedLight.indirectDiffuse *= uIndirect;
     // its own amount, in two sizes: buttresses metres across, and the ledges and corners on them. The joints wander, so
     // no line runs straight across a face
     relief(x, y, z, step = 0.25) {
-        const R = Roadside, n = LandShade.glslNoise;
-        const wx = (n(y * 0.5 + 3, z * 0.5) - 0.5) * 0.7, wy = (n(x * 0.13, z * 0.13 + 7) - 0.5) * 0.9, wz = (n(x * 0.5 + 11, y * 0.5) - 0.5) * 0.7;
-        const a = x * 0.82 + z * 0.57 + y * 0.12 + wx, b = y + x * 0.1 - z * 0.07 + wy, c = z * 0.82 - x * 0.57 + y * 0.1 + wz;
-        const cell = (i, j, k) => GroundCover.hash(i + k * 131, j - k * 57, 81);
-        const big = cell(Math.floor(a / 4.6), Math.floor(b / 3.4), Math.floor(c / 4.6));
-        // Each bed is its own height, and the blocks of a bed their own length: no two rows line up
-        const bed = Math.floor(b / 1.7), long = 1.5 + 2.2 * GroundCover.hash(bed, 5, 82), mid = cell(Math.floor(a / long + bed * 0.37), bed, Math.floor(c / long));
-        // Only some blocks have broken again
-        const again = n(a * 0.35 + 9, b * 0.35 + c * 0.3) > 0.56 ? cell(Math.floor(a / 0.8 + 40), Math.floor(b / 0.55), Math.floor(c / 0.8)) - 0.5 : 0;
-        // A sheet of wide triangles cannot hold a bed's edge, and would draw it as a row of teeth: far off only the great
-        // blocks and the swell of the face are left
-        if (step >= 1) return big * 0.52 + 0.15 + (n(a * 0.45, b * 0.5 + c * 0.4) - 0.5) * 0.45 + 0.09;
-        // A block's face leans back to its top, and is worn
-        const lean = step > 0.3 ? 0 : b / 1.7 - bed - 0.5;
-        return big * 0.52 + mid * 0.3 + again * 0.13 - lean * 0.12 + (n(a * 0.9, b * 1.1 + c) - 0.5) * 0.2 + (n(a * 3.1 + c * 2, b * 3.1) - 0.5) * 0.08 + 0.09;
+        const n = LandShade.glslNoise, hash = GroundCover.hash, wide = step >= 1;
+        const a = x * 0.82 + z * 0.57 + (n(y * 0.5 + 3, z * 0.5) - 0.5) * 0.5, c = z * 0.82 - x * 0.57 + (n(x * 0.5 + 11, y * 0.5) - 0.5) * 0.5;
+        // The joints: blocks of uneven length, each slipped up or down against the next. A sheet of wide triangles holds
+        // only the great ones
+        const length = wide ? 6.5 : 3.1, high = wide ? 3.4 : 1.75;
+        const i = Math.floor(a / length + 0.35 * hash(Math.floor(c / length), 3, 82)), k = Math.floor(c / length);
+        // (dipping one way, and no two of a height)
+        const up = y + x * 0.26 - z * 0.17 + (n(x * 0.07, z * 0.07 + 7) - 0.5) * 5, beds = up / high + (n(up * 0.42, 3) - 0.5) * 1.5 + hash(i, k, 81);
+        // The beds: up through one the face stands upright and then lies back to a ledge, so the slope goes up in steps
+        const bed = Math.floor(beds), f = beds - bed, ramp = step < 0.4 ? 0.34 : 0.42, t = Math.min(1, Math.max(0, (f - 0.3) / ramp)), stair = t * t * (3 - 2 * t) - f;
+        const block = hash(i + k * 131, bed, 83) - 0.5;
+        // Here a face of many ledges, there one whole slab
+        const broken = Math.min(1, Math.max(0.12, (n(a * 0.16 + 21, c * 0.16 + y * 0.2) - 0.3) * 2.4));
+        // Some blocks have broken again
+        const again = step < 0.4 && hash(i * 7 + bed, k, 84) > 0.45 ? hash(Math.floor(a / 0.9), Math.floor(beds * 2.2) + Math.floor(c / 0.9) * 57, 85) - 0.5 : 0;
+        return 0.5 + stair * 1.15 * broken + block * (0.2 + 0.34 * broken) + again * 0.16 * broken + (n(a * 0.5 + 5, c * 0.5 + y * 0.4) - 0.5) * 0.3 + (wide ? 0 : (n(a * 2.7 + c * 2, y * 2.7) - 0.5) * 0.07);
     },
 
     // The land's rule for rock on a lattice CRAG_LOOK_M apart over a chunk (its nodes and the edge's): how much crag, the
@@ -666,7 +673,11 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const at = (a, b) => { const y = TerrainMesh.drawnAt(out.mesh, a, b); return Number.isFinite(y) ? y : out.y; };
         const gx = (at(x + 2, z) - at(x - 2, z)) / 4, gz = (at(x, z + 2) - at(x, z - 2)) / 4, slope = 1 - 1 / Math.sqrt(1 + gx * gx + gz * gz);
         const edge = (R.field(x, z, 9, 34) - 0.5) * 0.14, bare = 1 - R.green(out.colour);
-        into[k] = Math.min(1.15, Math.max(-0.6, (slope + edge + (bare - 1) * 0.13 - R.CRAG_FROM) / (R.CRAG_ALL - R.CRAG_FROM)));
+        // (a face near upright takes no sheet, which would hang on it as a curtain: it runs out under the land there. Nor
+        // does its foot or its top, where the slope over 4 m is half of it: the sheet stood there in single teeth)
+        const steep = Math.max(Math.abs(at(x + 2, z) - out.y), Math.abs(out.y - at(x - 2, z)), Math.abs(at(x, z + 2) - out.y), Math.abs(out.y - at(x, z - 2))) / 2;
+        const upright = slope > R.CRAG_UPRIGHT || 1 - 1 / Math.sqrt(1 + steep * steep) > R.CRAG_UPRIGHT;
+        into[k] = upright ? -0.6 : Math.min(1.15, Math.max(-0.6, (slope + edge + (bare - 1) * 0.13 - R.CRAG_FROM) / (R.CRAG_ALL - R.CRAG_FROM)));
         into[k + 1] = Math.min(1, Math.max(0, (out.clear - 0.4) / 2.4));
         into[k + 2] = gx; into[k + 3] = gz;
         into[k + 4] = out.colour[0]; into[k + 5] = out.colour[1]; into[k + 6] = out.colour[2];

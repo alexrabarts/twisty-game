@@ -60,6 +60,8 @@ const GroundCover = {
         if (!GroundCover.shared) {
             GroundCover.shared = {
                 uGroundCover: { value: 0 },
+                // How strong the pale painted clumps are: faint where real grass stands on them (Roadside.set)
+                uCoverClumps: { value: 1 },
                 tCoverPattern: { value: null },
                 tCoverBend: { value: null }
             };
@@ -207,6 +209,7 @@ const GroundCover = {
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', `#include <common>
 uniform float uGroundCover;
+uniform float uCoverClumps;
 uniform sampler2D tCoverPattern;
 uniform sampler2D tCoverBend;`)
             .replace('#include <color_fragment>', `#include <color_fragment>
@@ -249,8 +252,8 @@ if (uGroundCover > 0.0) {
             float sum = wg + ws + wl;
             wg /= sum; ws /= sum; wl /= sum;
             float grain = 0.85 + 0.3 * pat.a;
-            vec3 blade = macro * (0.8 + 0.38 * pat.r) * grain;
-            blade = mix(blade, ${v3(G.STRAW)} * (0.6 + 0.5 * pat.r), pat.r * pat.r * pat.r * (0.05 + 0.4 * dry));
+            vec3 blade = macro * mix(0.95, 0.8 + 0.38 * pat.r, uCoverClumps) * grain;
+            blade = mix(blade, ${v3(G.STRAW)} * (0.6 + 0.5 * pat.r), pat.r * pat.r * pat.r * (0.05 + 0.4 * dry) * uCoverClumps);
             // On steep ground the bare layer is the rock's own scree, not brown soil
             vec3 soil = mix(${v3(G.SOIL)} * baseLum * 0.7 / ${f(lum(G.SOIL))}, base * 0.85, steep) * grain;
             vec3 rock = ${v3(G.STONE)} * (0.5 + 0.4 * pat.g) * (0.8 + 0.4 * m1);
@@ -406,11 +409,16 @@ if (coverNear > 0.0) {
         if (env.tubesNear && TerrainMesh.inTube(env.tubesNear(key), x, out.y, z, bank && !bank.rock ? GroundCover.TUBE_CLEAR_M : 0)) return null;
         // (nor on a road, a junction's paving or a stop's hard standing drawn there, over the land or just under it)
         // (read near the ride, where its junctions' paving and works lie, and in a stop's area: elsewhere none is drawn)
-        if (env.pavedAt && !(bank && bank.rock && clearance > GroundCover.ROCK_PAVED_M) && (clearance < GroundCover.WALL_REACH_M || env.ground.sideRoadY(x, z, GroundCover.WALL_REACH_M) !== null || GroundCover.inStop(env, x, z)) && env.pavedAt(x, z, out.y)) return null;
+        const lay = bank && !bank.rock ? (GroundCover.lay || (GroundCover.lay = { y: null })) : null;
+        if (lay) lay.y = null;
+        if (env.pavedAt && !(bank && bank.rock && clearance > GroundCover.ROCK_PAVED_M) && (clearance < GroundCover.WALL_REACH_M || env.ground.sideRoadY(x, z, GroundCover.WALL_REACH_M) !== null || GroundCover.inStop(env, x, z)) && env.pavedAt(x, z, out.y, undefined, lay)) return null;
+        // A plant of the roadside stands on the ground the works lay beside a road (the fill down from its edge)
+        const laid = lay && lay.y !== null;
+        if (laid) out.y = lay.y;
         // The land is the top of what is drawn here: the ground the physics reads (the fill beside the road, a
         // stopping place, a side road) is the tile itself, within LAND_TOL_M; a carved node is drawn SINK_M under it
         // (only by the ride: past WALL_REACH_M of it, and beside a side road, the ground is the tile's)
-        if (!(bank && bank.rock) && !marked && near.segment && near.segment.edgeId === null) {
+        if (!(bank && bank.rock) && !marked && !laid && near.segment && near.segment.edgeId === null) {
             const top = env.ground.groundY(x, z, { start: near.segment.index - 3, end: near.segment.index + 3 }, false, GroundCover.loc || (GroundCover.loc = {}));
             if (!Number.isFinite(top) || top - out.y < -GroundCover.LAND_TOL_M || top - out.y > TerrainMesh.SINK_M + GroundCover.LAND_TOL_M) return null;
         }

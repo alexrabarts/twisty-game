@@ -78,7 +78,7 @@ const Effects = {
             // The dearest row and the most look for its time: Auto gives up the others first. A desktop has High down to the
             // Full level; under it, and so on a phone, Low is drawn, and only the Lowest level has none. cpu: the draw submit;
             // making the chunks as the bike moves takes up to budgetMs of a frame besides (Roadside.LEVELS)
-            cost: { low: 1.5, high: 5.1 }, cpu: 0.7, needs: null,
+            cost: { low: 2.1, high: 5.9 }, cpu: 0.7, needs: null,
             keep: { low: 0.25, high: 0.4 },
             switch: 'Roadside.set(game, level): the chunks of instanced plants and stones round the camera (Roadside.frame) join or leave the scene; no material of the world compiles again',
             apply: (game, level) => { if (typeof Roadside !== 'undefined') Roadside.set(game, level); }
