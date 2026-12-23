@@ -36,8 +36,8 @@ Rationale in this file is short and is there so you comply. Do not paste it into
 
 Measure before you change anything. Every later claim is a before and after against these numbers. Record them in your progress section.
 
-- Failing suites: run the unit suite file by file (see "Running things"). Do not run all 200-plus files in one go during this phase; they take hours. Run the files for the areas you will touch first, then the rest in batches. Record each failure with its first error line.
-- Known or new: run each failing file three times in a clean worktree of the base SHA. Consistent failures are known. Disagreement is a flake. A new failure blocks the push.
+- Failing suites: run the whole unit set with `tools/test-parts.mjs` (see "Running things"). Record each failure with its first error line.
+- Known or new: run each failing part three times in a clean worktree of the base SHA, and compare the messages, not only the names. Consistent failures are known. Disagreement is a flake. A new failure blocks the push.
 - Budgets and load: `world-budget` and `world-window` (triangles, draw calls, memory), `world-frametime`, `world-quality --measure` (frame parts), then `world-quality` and `world-quality --phone` (fixed levels), `world-look --phone --script tools/quality-ride.js` (live Auto), `world-pops`, `world-haze`. Run each on at least two worlds from `worlds/` and the Tremola (`world/`).
 - Pictures: `world-ride-shots`, `world-shots` and `world-look` (use `--script <file>` and include `tools/autopilot.js` if the script needs it after the phone reload) on the same worlds and the same places each time. Save them under `~/Library/Caches/twisty-world/sweep-<yyyymmdd>/before/`.
 - Sound: `node tools/sound-clips.mjs --out <dir>` renders clips of each engine, the gears, the crew and passing cars through the real `js/sound.js` and writes `report.json` (harmonic-to-noise figures, brightness, peak, clicks). Save them under `~/Library/Caches/twisty-world/sweep-<yyyymmdd>/before/sound/`.
@@ -48,6 +48,8 @@ Measure before you change anything. Every later claim is a before and after agai
 - Model weight: `node tools/model-stats.mjs --model <file.glb>` for the models you may touch.
 
 ## Phase 2: Sweep each area
+
+Small fixes alone are not the point of a new model. After Phase 1, choose the one large change that a player would notice first, and build it in this run beside the sweep. Name it, and what it replaces, in one message to the owner before you build. It is a taste call: Phase 3 applies.
 
 For every area use the same loop. Candidates come from the Phase 1 numbers and from reading the code, not from a hunch. Rank by evidence first, then size of the gain, then lowest risk. Work the top of the list. When a symptom is one case of a wider cause, fix the wider cause in the same job.
 
@@ -71,6 +73,8 @@ Stop rule for each area: stop when the next candidate has no evidence in a measu
 
 - Candidates: the land, the road, the houses, the vehicles and the lighting, found from the Phase 1 pictures and from the open items the progress doc and `.agent/system/world.md` and `rendering.md` list.
 - Judge with pictures only: run the `critic-panel` skill on the before pictures to find the weakest, and again on the after pictures. A defect that is plainly a bug (a hole, a seam, a floating object, a wrong winding, a black screen) is area (a), needs no pick, and a probe proves it.
+- When critics name the same fault in two rounds, change the method. Do not tune the same one a third time.
+- When the game puts nothing at a place, ask the code which rule refused it before you change a density or a size.
 - For models follow `model-build`. Respect the budgets in `tools/blender/README.md` and keep the model tests green.
 
 ### (d) Gameplay and code health
@@ -113,10 +117,10 @@ Stop rule for each area: stop when the next candidate has no evidence in a measu
 
 For each graphics, feel or sound change, on its own branch and PR (not merged):
 
-1. Make the after pictures (or clips) with the same probe, world, place and seed as the before.
+1. Make the after pictures (or clips) with the same probe, world, place and seed as the before. Use the camera the player has: the chase view, not a free one.
 2. Run a fresh critic round on both. Record the scores as the critics gave them.
 3. Write the owner page at `~/Library/Caches/twisty-world/sweep-<yyyymmdd>/index.html`: a contact sheet in the style of the earlier ones (`matches/round-<n>/index.html`, `far-check/index.html`). For each change: a before and after pair at the same framing, the numbers (critic scores, triangles, frame time, handling numbers), the risk, the branch and PR, and one recommended pick with the reason.
-4. Ask the owner once, in one batched question, with one numbered answer set (the recommendation is option 1), after all pages are ready. Do not merge a taste change until the owner has answered. Merge the picks, close the rest with a note, and delete nothing you did not make.
+4. Ask the owner once, in one batched question, with one numbered answer set (the recommendation is option 1), after all pages are ready. Do not merge a taste change until the owner has answered. Give the owner the page first; a PR link shows only code. Merge the picks, close the rest with a note, and delete nothing you did not make.
 
 ## Phase 4: Delivery
 
@@ -128,7 +132,7 @@ For each job, before each push:
    - `git diff <base>..HEAD | grep -icE '^\+.*(hov[i]s|\.jpe?g|[.]heic|[i]mg_|sur[n]ame)'` prints 0.
    - `git grep -il 'hov[i]s' -- . ':!js/ridemode.js'` exits 1.
 4. Commit with a conventional message that says why, ending with the Co-Authored-By line your harness gives. Before the first push rebase on `origin/main`; after it, merge `origin/main` in. Run the checks again if that changed anything, then push only when clean. Never force-push.
-5. Open a PR into `main`. Print its full URL. Merge the non-taste PRs once your checks pass and any GitHub checks settle green. After the merge, check that the GitHub Pages build of that commit succeeds.
+5. Open a PR into `main`. Print its full URL. Merge the non-taste PRs once your checks pass and any GitHub checks settle green. After the merge, check that the `pages-build-deployment` run of that commit succeeds (`gh run list`) and that a changed file on the live site equals `main`. The `pages/builds` API can say `errored` for a good deploy when two merges follow each other closely.
 6. Clean up: remove the heavy job leftovers you made and your finished worktrees. Leave the others.
 
 Closing report: at most 20 lines, in this order, each line one fact.
@@ -152,11 +156,14 @@ Last, improve this file from what your own run showed. It is the only standing b
 
 ## Running things
 
-Never run jest or a probe bare. This repo's jobs must stay off Koho's machines, so always name the hosts. One job at a time, always `--priority low`. If heavy queues the job, read `heavy status` and wait. A job that exits 75 had no free host: run it again.
+Never run jest or a probe bare. Write each heavy command on one line. This repo's jobs must stay off Koho's machines, so always name the hosts. One job at a time, always `--priority low`. If heavy queues the job, read `heavy status` and wait. A job that exits 75 had no free host: run it again.
 
+- The unit set, or the files you name: `heavy -c node --hosts mini --priority low --timeout 3600 -- node tools/test-parts.mjs --jobs 4 [file...]`, with `HEAVY_CPUS_NODE=4` before it. It splits the slow world tests by stage and runs four parts at once. It counts as one job.
+- A test that takes minutes: profile it before you wait for it again (`node --cpu-prof`).
 - One jest file: `heavy -c node --hosts laptop,mini,mbp,alexci --priority low --timeout 3600 -- env NODE_OPTIONS=--max-old-space-size=10240 node --experimental-vm-modules node_modules/.bin/jest <file> --runInBand`
 - Environment variables go through `env`, as above, never as a shell prefix.
 - A jest file that calls `git show` needs the local `.git`: `heavy -c default --hosts laptop --priority low --timeout 3600 -- <same command>`.
 - A browser or GPU probe: `heavy -c browser --hosts laptop,mini,mbp --priority low -- env TWISTY_CHROME=<chrome binary> node tools/terrain-check.mjs <probe> --world <id> --gpu`. Check the header and probe registration for flags. Collect `--out` files from the running job before a remote host releases them.
+- A frame time, or a count of late work, taken while another job shares the machine is no measure. Take it again alone.
 - Iterate on one file or a small batch. Run the whole set once per batch of jobs, before a push.
 - Write for the reader: British English in text, American English in code, short names, comments that say why, no ASCII dividers, no apologies, no new README files.
