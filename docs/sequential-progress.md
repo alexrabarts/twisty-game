@@ -2564,6 +2564,52 @@ Tremola wet-ride, seed 1, 17 alternating draws per setting including readback, a
 
 Owner selected both changes on 18 December. On 19 December the rebase kept all code identical to the tested candidate. The focused suites passed again on this branch. Across the combined 234-file run, the same 59 failures occurred on the base, including the intermittent scenery window comparison.
 
+## Model release sweep (2026-12-22)
+Claude Opus 5.6, 2026-12-22
+
+Base `466bfb9b` (its game code is that of `27965deb`), branch `alex/sweep-20261222`. No golden baseline files are present.
+
+### Probes and tables brought to what the game is
+- `world-hud` asked for the ticks, the count and the split that the invisible timing lines (`8d2806f0`) removed, and `world-shots` for a stage element that is gone (`0a2e7f0c`). Both failed on a sound HUD. `world-hud` now fails when a timing line shows; it passes at 1024x640, 1440x900 and 390x844 touch.
+- `world-carpark-cover` read 0 points of land over a car park in all twelve stages where its table held 39 in seven: the table is empty now.
+
+### A bridge end's fill keeps out of the ride's own other legs
+- Cause (`83704e2a`): the fill, the wing and the spill at a bridge's end asked `guard.depth`, which leaves the ride's own legs out, so in a stacked hairpin they stood over the leg below. They ask `guard.any` now. The leg a fill starts from lies over it and never counts. A spill is read every metre, not at two points, as a leg below is narrower than a long spill.
+- `world-structures` triangles in a carriageway 53 to 39 (limit 24, still red). `world-bridge-ends`: voids unchanged in all twelve stages, faces 23, 25, 15 and 14 to 21, 21, 14 and 12, seams 4, 1, 1 and 1 to 0; its table is brought down.
+
+### No timing line on the HUD, and the split is gone
+- The bar was built with a tick for each checkpoint at the start of a run and lost them at the first ridden frame, against the owner's ruling that the timing lines are never shown. The ticks, the count and the split popup (nothing opened it) are removed with their styles, rules and tests. The pips stay, for a ride with no bar.
+- `hud`, `ghost-lineup`, `restart` and `rider-modes-ui` pass.
+
+### The far trees the four-tier conifers cost
+- `world-tree-count` read 503 trees at the Tremola's start (at least 521) and 557 at Gotthard km 3 (at least 595). A far conifer has four tiers since `f9391b62`, so the same room holds fewer. `HOUSE_TRIANGLES` 77 000 to 75 500 (a third of one near house) pays for them: both worlds pass at every station.
+
+### A far car is a few merged parts
+- `world-budget` on the base: 1 023 meshes at the Tremola's worst place (cap 800), 896 on Gotthard north, 1 019 on Susten. More than half were parts of traffic: a hatchback or a van had no far level and drew 28 parts at any distance, up to 2 km.
+- Past 90 m a car is one mesh with its finishes in the vertices and one for each material it drives, nine at most (`CarModels.MERGED_M`). The coach's and the camper's far files are merged the same way. Pictures at 60 m, nearer than the change, show no difference.
+- Tremola worst place 1 023 to 755 meshes, places over the cap 12 to 0, triangles equal or less at every place. The margin of 120 is still missed at eight places (45 at the least): the rest are the group's bikes.
+
+### No town paving up a bank
+- `TownGround` read houses and roads, never the slope. Half of a core's ground in Airolo is steeper than 0.3, and the hill over the road at km 0.5 was cobbled to its top. Paving now gives way between slopes 0.3 and 0.4. In Andermatt nine tenths of a core lies under 0.2, so it keeps its paving.
+
+### Structure checks read what is there
+- The viaduct's joint band stood 2 cm behind its face, one plane to the depth buffer: 5 cm now. `world-structures` coplanar pairs 590 to 472 (limit 284, still red: mostly pairs of side roads at a node).
+- 16 triangles "in the ride's road" were bridge ends 2 cm under it, read against the round end of the segment 3 m down the grade. A point past a segment's end is the next segment's now. Triangles in a carriageway are inside the limit of 24.
+- 25 "falls" on the stub by the Airolo dam were read with the bike 1.6 km off or more, its tile here and its side road not. With the bike at 1.3 km and nearer all 272 points are road. The check waits for the road, and fails on a stub it never read.
+- 422 seams (limit 7) stay red: they are the corners of the bridge ends' stone of `83704e2a`.
+
+### The near grass was lit from under the ground
+- A tuft's normals point up so that it takes the ground's light, but three turns the normal over on a face seen from behind. Half the blades stood near black. The land's skirts had the same fault and its fix; the tufts have it now, with the sky's floor the land has.
+
+### The camera does not shake for a player who asks for less motion
+- The menus and messages followed `prefers-reduced-motion`; the ride's camera shook for speed, land, landings and wheelies whatever the system asked. `Game.shakeShare` holds it still for such a player. A test rides twice on other random draws: the same frames with the setting, other frames without it.
+
+### More contrast, and no speed blur, for the systems that ask (area g)
+
+- Computed from `css/ui.css`: over a white cloud the HUD's faint tone stands at 1.6 to 1 on its glass panel, the behind-time red at 1.8, the blue at 2.2 (4.5 is the usual floor for text). The text shadow helps and is not in the figure.
+- `prefers-contrast: more` now gives near solid panels and lighter dim tones: every tone over 4.5 to 1 (`tests/unit/hud-contrast.test.js`). The default look did not change: that is the owner's.
+- The speed blur at the frame's edges now follows `prefers-reduced-motion` as the shake does.
+
 ## The road's edge as loose stone (23 December 2026)
 
 The verge was a pale smooth band. It now reads its stones from the asphalt's mipmapped aggregate at four and eight times
@@ -2609,3 +2655,12 @@ The owner rode the live site: "the rocks pop in too much. can we trade draw dist
 - **Lone slabs.** The longer reach showed groups of a few slabs on green hills. A group under `CRAG_LEAST` is taken out, counted across the chunk's side.
 - **Cost** at 2880 x 1800 on the M4 mini, shared with other jobs: about 1 ms more a frame on High, about 0.5 ms on the phone page. No real phone was measured.
 - **Open.** Thin strips of slabs on far green hills, seen now that crags are drawn to 400 m (Susten to Gadmen s 14300, Tremola s 7100). Asking for steeper land where it is green (`CRAG_GREEN` 0.18 for 0.13) was tried: most strips stay and the crag beside the road at s 7000 comes apart.
+
+## 23 December 2026: the sweep branch against main, the whole unit set
+
+392 parts (`tools/test-parts.mjs`), each red one compared by its message with plain `main`.
+
+- **No longer red:** `world-carpark-cover`, `world-tree-count` and the spike table on nine stages. `world-structures` fails two tests where `main` fails four.
+- **Red as on `main`:** `world-build-steps`, `world-checkpoints`, `world-ghost-ride`, `world-junctions`, `world-land-seams`, `world-walls`, `world-wall-brush`, `world-meets` (guttannen-grimsel), `world-places-clean` (grimsel-furka), `world-side-roads` on nine stages, `world-spikes` on goeschenen-susten and grimsel-furka.
+- **One count up:** `world-side-roads` on the three stages of `worlds/susten` counts 16 rides that fall off the road where `main` counts 15 (the table holds 12). The likely cause is the paving that now stops on steep land: a rider who misses a hairpin turn lands on grass. Not proven ride by ride; the table is not raised.
+- `world-structures` counts 422 corners apart where `main` counts 408, and 472 shared planes where `main` counts 591.

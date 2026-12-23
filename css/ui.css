@@ -41,7 +41,6 @@
     --fs-xl: 28px;
     --fs-timer: clamp(34px, 2.4vw + 22px, 56px);
     --fs-callout: clamp(17px, 0.9vw + 12px, 26px);
-    --fs-split: calc(var(--fs-callout) + 6px);
     --fs-meta: clamp(11px, 0.35vw + 7px, 14px);
     --speed-size: clamp(112px, 5vw + 60px, 156px);
 
@@ -69,6 +68,20 @@
     --z-controls: 200;
     --z-run-card: 1000;
     --z-overlay: 3000;
+}
+
+/* A player whose system asks for more contrast: over a bright sky the glass panels leave the faint text at under 2.5
+   to 1, so the panels go near solid and the dim tones up */
+@media (prefers-contrast: more) {
+    :root {
+        --c-text: #ffffff;
+        --c-text-dim: #dde4ee;
+        --c-text-faint: #b4c0d0;
+        --c-bad: #ff8080;
+        --panel-bg: rgba(8, 11, 18, 0.94);
+        --panel-bg-strong: rgba(8, 11, 18, 0.98);
+        --panel-border: rgba(255, 255, 255, 0.5);
+    }
 }
 
 html, body {
@@ -121,7 +134,7 @@ canvas {
     text-shadow: var(--text-shadow);
 }
 
-/* Timer, split and call-outs share one column so they can never overlap */
+/* Timer and call-outs share one column so they can never overlap */
 .hud-top {
     position: absolute;
     top: var(--edge-top);
@@ -283,89 +296,10 @@ canvas {
     100% { opacity: 0; transform: scale(1.06); }
 }
 
-/* Checkpoint split, read against the timer above it: two rows, so it stays above the middle of the screen */
-.split-popup {
-    display: none;
-    grid-template-areas: "gate style" "time deltas";
-    align-items: baseline;
-    gap: 0 var(--sp-3);
-    max-width: 100%;
-    box-sizing: border-box;
-    padding: 5px 14px 6px;
-    text-align: left;
-}
-
-.split-popup.show {
-    display: grid;
-    animation: drop-in var(--dur) var(--ease-out);
-}
-
-.split-popup.leaving {
-    display: grid;
-    opacity: 0;
-    transform: translateY(-4px);
-    transition: opacity var(--dur) ease-in, transform var(--dur) ease-in;
-}
-
-@keyframes drop-in {
-    from { opacity: 0; transform: translateY(-8px) scale(0.96); }
-    to { opacity: 1; transform: none; }
-}
-
-.split-gate {
-    grid-area: gate;
-    font: 700 var(--fs-xs) / 1.2 var(--font-ui);
-    letter-spacing: 0.14em;
-    color: var(--c-text-dim);
-}
-
-.split-time {
-    grid-area: time;
-    font: 700 var(--fs-split) / 1.05 var(--font-display);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.02em;
-}
-
-.split-deltas {
-    grid-area: deltas;
-    display: flex;
-    gap: var(--sp-3);
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    font: 700 var(--fs-callout) / 1.1 var(--font-display);
-    font-variant-numeric: tabular-nums;
-}
-
-.split-deltas small {
-    margin-left: 4px;
-    font: 700 10px / 1 var(--font-ui);
-    letter-spacing: 0.12em;
-    color: var(--c-text-dim);
-}
-
-.split-style {
-    grid-area: style;
-    text-align: right;
-    font: 600 var(--fs-xs) / 1.2 var(--font-ui);
-    color: var(--c-gold);
-    opacity: 0.85;
-}
-
 .delta-ahead { color: var(--c-go); }
 .delta-behind { color: var(--c-bad); }
 .delta-even { color: var(--c-text); }
 .delta-none { color: var(--c-text-faint); }
-
-/* A ghost's gap at a gate: its tag before the time ("LR +1.42"), in the colour of its marker on the bar */
-.split-deltas small.tag {
-    margin: 0 4px 0 0;
-    font-size: 12px;
-    color: #4d9dff;
-}
-
-.split-deltas small.tag-lr {
-    color: var(--c-gold);
-}
 
 /* Short gameplay call-outs: stacked in the column, newest last */
 .callouts {
@@ -463,21 +397,7 @@ canvas {
     background: var(--c-go);
 }
 
-#hudProgressMarks i {
-    position: absolute;
-    top: -3px;
-    width: 2px;
-    height: 10px;
-    margin-left: -1px;
-    border-radius: 1px;
-    background: rgba(255, 255, 255, 0.75);
-}
-
-#hudProgressMarks i.on {
-    background: var(--c-go);
-}
-
-/* A ghost's place on the bar (js/hud.js setGhostMarks, --at): a pin taller than the checkpoint ticks, in its role's
+/* A ghost's place on the bar (js/hud.js setGhostMarks, --at): a pin taller than the bar, in its role's
    colour (the leg record gold, the own best and a picked ghost a strong blue), so it shows past the rider's dot drawn
    over it. Its tag is under the bar, on the side away from the other ghost (data-side) */
 .hud-progress-ghost {
@@ -1106,7 +1026,7 @@ body.touch.world-ride .hud-guide {
         max-width: 100%;
     }
 
-    /* (a leg on touch too: its split is as wide as the screen and must start under the bike's corner) */
+    /* (a leg on touch too: its call-outs are as wide as the screen and must start under the bike's corner) */
     body.world-ride .hud-timer,
     body.touch .hud-timer {
         display: flex;
@@ -3177,12 +3097,6 @@ body.touch .map-pin {
         letter-spacing: 0.06em;
     }
 
-    .split-popup {
-        width: max-content;
-        max-width: calc(100vw - 2 * var(--edge));
-        padding: 5px 12px 6px;
-    }
-
     .showcase-info {
         padding: var(--sp-3) var(--sp-4);
     }
@@ -3222,21 +3136,6 @@ body.touch .map-pin {
 
     .hud-timer {
         padding: 1px 14px 4px;
-    }
-
-    /* One line of split: the road ahead is only a few hundred pixels tall */
-    .split-popup.show,
-    .split-popup.leaving {
-        display: flex;
-        align-items: baseline;
-        justify-content: center;
-        flex-wrap: wrap;
-        gap: 0 var(--sp-2);
-        padding: 3px 12px 4px;
-    }
-
-    .split-style {
-        display: none;
     }
 
     .callouts .callout:nth-last-child(n + 3) {
@@ -3350,7 +3249,6 @@ body.touch .map-pin {
         animation-name: fade-hold;
     }
 
-    .split-popup.show,
     .callout,
     .load-error-card,
     .load-error-title,
@@ -3371,8 +3269,7 @@ body.touch .map-pin {
         box-shadow: 0 0 0 2px rgba(255, 211, 77, 0.5);
     }
 
-    .callout.leaving,
-    .split-popup.leaving {
+    .callout.leaving {
         transform: none;
     }
 

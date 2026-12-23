@@ -17,10 +17,9 @@ const markup = `
     <span id="score">0</span><span id="comboDisplay"></span>
     <div id="hudSpeed" data-band="-1"><svg><path id="speedFill"/></svg><span id="speed">0</span></div>
     <div id="startCard"><div id="startLeg"></div></div>
-    <div id="splitPopup"></div>
     <div id="callouts"></div>
     <div id="hudHint"></div>
-    <div class="hud-top"><div class="hud-timer"><div id="hudProgress" hidden><div id="hudProgressBar"><span id="hudProgressMarks"></span></div><b id="hudProgressCount">0/0</b></div>
+    <div class="hud-top"><div class="hud-timer"><div id="hudProgress" hidden><div id="hudProgressBar"></div></div>
     <div id="hudGhostStrip" hidden><div class="hud-strip-track"><i class="hud-strip-line"></i><b class="hud-strip-at"></b></div><div class="hud-strip-reads"></div></div></div></div>
     <span id="hudProgressKm"></span><div id="hudStageText"></div>
     <div id="fps" hidden>FPS 0</div>`;
@@ -243,21 +242,18 @@ describe('Hud', () => {
         expect(document.getElementById('hudGateCount').textContent).toBe('0/3');
     });
 
-    test('a world ride shows one progress element: the bar with a tick for each checkpoint, the rider\'s place and the count', () => {
+    test('a world ride shows one progress element: the bar and the rider\'s place, and no timing line', () => {
         const box = document.getElementById('hudProgress');
         const pips = document.getElementById('hudGates');
         expect(box.hidden).toBe(true);
         hud.setGates(0, 5);
-        hud.showProgress([0.25, 0.5]);
+        hud.showProgress();
         expect(box.hidden).toBe(false);
-        // The pips (free roam's) are out of sight: the checkpoints are shown once
+        // The pips are out of sight, and the bar has nothing on it but its fill and the rider (the owner's ruling)
         expect(pips.hidden).toBe(true);
-        expect(document.querySelectorAll('#hudProgressMarks i')).toHaveLength(2);
-        expect(document.querySelector('#hudProgressMarks i').style.left).toBe('25.00%');
+        expect(document.getElementById('hudProgressBar').children).toHaveLength(0);
         hud.setGates(1, 2);
-        expect(document.getElementById('hudProgressCount').textContent).toBe('1/2');
-        expect(document.querySelectorAll('#hudProgressMarks i.on')).toHaveLength(1);
-        // (the pips are not written while the bar shows the checkpoints)
+        // (the pips are not written while the bar is up)
         expect(document.getElementById('hudGateCount').textContent).toBe('0/5');
         hud.setProgress(0.4567, 'km 1.2 / 13.3');
         expect(document.getElementById('hudProgressBar').style.getPropertyValue('--at')).toBe('45.7%');
@@ -282,7 +278,7 @@ describe('Hud', () => {
 
     test('the LR and PB markers move along the bar under the rider\'s, and write only what changed', () => {
         document.getElementById('hudProgressBar').insertAdjacentHTML('beforeend', '<b class="hud-progress-at"></b>');
-        hud.showProgress([0.5]);
+        hud.showProgress();
         hud.setGhostMarks([{ role: 'lr', share: 0.4567 }, { role: 'pb', share: 0.3 }]);
         const marks = () => Array.from(document.querySelectorAll('#hudProgressBar .hud-progress-ghost'));
         expect(marks().map(m => [m.dataset.role, m.style.getPropertyValue('--at'), m.hidden])).toEqual([['lr', '45.7%', false], ['pb', '30%', false]]);
@@ -438,7 +434,7 @@ describe('Hud', () => {
     });
 
     test('the progress of a frame writes only what changed', () => {
-        hud.showProgress([0.5]);
+        hud.showProgress();
         hud.setProgress(0.25, 'km 0.5 / 6.0', 'Stage 2/3 · Mini 2  0:03.2');
         const bar = document.getElementById('hudProgressBar');
         const setProperty = jest.spyOn(bar.style, 'setProperty');
@@ -451,49 +447,15 @@ describe('Hud', () => {
         expect(document.getElementById('hudStageText').textContent).toBe('Stage 2/3 · Mini 2  0:03.3');
     });
 
-    // The rides as their data has them: the shipped world (the Tremola, and leg 12 ridden against it), and the fixture of
-    // three. A stage's stations are its own list in the manifest, turned round for a stage ridden against the ride, as
-    // WorldData.useStage gives the game them: the folder's file holds every stage's, and a stage reads only its own
+    // The rides as their data has them: the shipped world, and the fixture of three
     const json = path => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
-    const stagesOf = folder => {
-        const ride = json(`${folder}/ride.json`), manifest = json(`${folder}/manifest.json`);
-        return manifest.stages.map(stage => {
-            const dir = stage.dir === -1 ? -1 : 1;
-            const at = s => (dir === 1 ? s : Math.round((ride.length - s) * 1000) / 1000);
-            const [from, to] = dir === 1 ? [stage.from, stage.to] : [at(stage.to), at(stage.from)];
-            const own = Array.isArray(stage.stations) ? stage.stations.map(i => ride.stations[i]) : ride.stations.filter(st => st.stage === stage.id);
-            const stations = own.map(st => ({ s: at(st.s) })).sort((a, b) => a.s - b.s);
-            stations.forEach((st, i) => { st.kind = i === 0 ? 'start' : i === stations.length - 1 ? 'end' : 'gate'; });
-            return { id: stage.id, from, to, stations, gates: stations.slice(1, -1) };
-        });
-    };
-
-    test('the count and the ticks are the data\'s checkpoints of the stage, whatever their number', () => {
-        for (const path of ['world', 'tests/fixtures/world/mini']) {
-            const stages = stagesOf(path);
-            expect(stages.length).toBeGreaterThan(0);
-            for (const stage of stages) {
-                const gates = stage.gates;
-                expect(gates.length).toBeGreaterThan(0);
-                const marks = HudRules.progressMarks(stage.stations, stage.from, stage.to);
-                expect({ path, stage: stage.id, marks: marks.length }).toEqual({ path, stage: stage.id, marks: gates.length });
-                marks.forEach((share, i) => expect(share).toBeCloseTo((gates[i].s - stage.from) / (stage.to - stage.from), 6));
-                // The start, the end and a stage boundary are no checkpoint: no tick at either end of the bar
-                marks.forEach(share => { expect(share).toBeGreaterThan(0); expect(share).toBeLessThan(1); });
-                hud.showProgress(marks);
-                hud.setGates(0, gates.length);
-                expect(document.querySelectorAll('#hudProgressMarks i')).toHaveLength(gates.length);
-                expect(document.getElementById('hudProgressCount').textContent).toBe(`0/${gates.length}`);
-            }
-        }
-    });
 
     test('the stage text is absent with one stage and present with three', () => {
         const one = json('world/ride.json');
         const three = json('tests/fixtures/world/mini/ride.json');
         expect(one.stages).toHaveLength(1);
         expect(three.stages).toHaveLength(3);
-        hud.showProgress([]);
+        hud.showProgress();
         hud.setProgress(0.1, 'km 0.1 / 13.2', HudRules.stageLine(1, one.stages.length, one.stages[0].name, 3200));
         expect(document.getElementById('hudStageText').textContent).toBe('');
         hud.setProgress(0.1, 'km 0.1 / 6.0', HudRules.stageLine(2, three.stages.length, three.stages[1].name, 3200));
@@ -512,12 +474,11 @@ describe('Hud', () => {
     test('the page holds one progress element, and the pips and the bar are never shown together', () => {
         const doc = page();
         expect(doc.querySelectorAll('.hud-progress-bar')).toHaveLength(1);
-        expect(doc.querySelectorAll('#hudProgressCount')).toHaveLength(1);
-        // The stage line of the old HUD, with its own clock and its own marks, is gone
-        for (const id of ['hudStage', 'hudStageName', 'hudStageKm', 'hudStageMarks', 'hudStageFill']) expect({ id, found: !!doc.getElementById(id) }).toEqual({ id, found: false });
+        // The stage line of the old HUD, with its own clock and its own marks, is gone, and so is every timing line
+        for (const id of ['splitPopup', 'hudProgressMarks', 'hudProgressCount', 'hudStage', 'hudStageName', 'hudStageKm', 'hudStageMarks', 'hudStageFill']) expect({ id, found: !!doc.getElementById(id) }).toEqual({ id, found: false });
         const real = new Hud(doc, fakeWindow());
         expect(doc.getElementById('hudProgress').hidden).toBe(true);
-        real.showProgress([0.5]);
+        real.showProgress();
         expect([doc.getElementById('hudProgress').hidden, doc.getElementById('hudGates').hidden]).toEqual([false, true]);
         real.hideProgress();
         expect([doc.getElementById('hudProgress').hidden, doc.getElementById('hudGates').hidden]).toEqual([true, false]);
@@ -576,12 +537,10 @@ describe('Hud', () => {
         expect(box.children).toHaveLength(0);
     });
 
-    test('a new run clears the last run\'s split and call-outs', () => {
-        hud.showSplit('<div>CHECKPOINT 1/5</div>');
+    test('a new run clears the last run\'s call-outs', () => {
         hud.callout('Cone hit +50', 'warn', 5000);
         document.body.classList.add('run-over');
         hud.startRun('Leg 1 · Mountain Dawn');
-        expect(document.getElementById('splitPopup').classList.contains('show')).toBe(false);
         expect(document.getElementById('callouts').children).toHaveLength(0);
         expect(document.body.classList.contains('run-over')).toBe(false);
     });

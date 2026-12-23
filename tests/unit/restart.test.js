@@ -121,7 +121,6 @@ describe('the clock of a run', () => {
         game.checkpointTimes = [];
         game.environment = null;
         game.hud = null;
-        game.hideSplit = jest.fn();
         game.updateScoreDisplay = jest.fn();
         game.resetRunState();
         expect(game.restarts).toBe(0);

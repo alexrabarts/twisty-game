@@ -42,6 +42,11 @@ const CarModels = (() => {
   const PAINTS = { sports: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee], camper: [0xecece8, 0xe8e4da] };
   // A file with its own far level (`body_far`, `wheel_far`) draws it beyond this distance from the camera (m)
   const FAR_M = 45;
+  // Past this distance (m) a kind with no far file is drawn as a few merged parts (`merged`), and each kind's far
+  // level is merged so: a car is 28 draws near, and a road's traffic a kilometre off took more draws than the land
+  const MERGED_M = 90;
+  // The far level of each kind, merged once and shared by its cars
+  const mergedOf = new Map();
   // The colours of Traffic.getRandomCarColor that are a van; the rest are
   // hatchbacks. The colour picks the body, so no random number is drawn for it.
   const VANS = new Set([0xf5f5f5, 0x606060, 0x1a3a6b, 0x1b4d1b]);
@@ -103,7 +108,8 @@ const CarModels = (() => {
   // fully opaque, in the cabin's dark blue-grey (linear) and matt, so the cabin does not open onto the hill or the sky
   // behind it, nor mirror the sky
   const INSIDE_ALPHA = 1;
-  const INSIDE_COLOUR = "vec3( 0.026, 0.036, 0.052 )";
+  const INSIDE_RGB = [0.026, 0.036, 0.052];
+  const INSIDE_COLOUR = `vec3( ${INSIDE_RGB.join(", ")} )`;
   function seeThrough(material) {
     const face = material.opacity.toFixed(3);
     material.envMapIntensity = 1.4;
@@ -155,6 +161,75 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     lod.addLevel(part(model, `${name}_far`, finish, lod), FAR_M);
     parent.add(lod);
     return near;
+  }
+
+  // One geometry of `pieces` ([{geometry, matrix, material}]), its finishes in the vertices: `color` the finish's colour
+  // on the baked occlusion, `surface` its roughness and metalness. A pane is the dark cabin seen through it
+  function mergeGeometry(pieces) {
+    const count = pieces.reduce((n, { geometry }) => n + geometry.attributes.position.count, 0);
+    const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), color = new Float32Array(count * 3), surface = new Float32Array(count * 2);
+    const index = [], v = new THREE.Vector3(), turn = new THREE.Matrix3();
+    let at = 0;
+    for (const { geometry, matrix, material } of pieces) {
+      const { position: p, normal: n, color: c } = geometry.attributes;
+      const tint = material.transparent ? INSIDE_RGB : [material.color.r, material.color.g, material.color.b];
+      turn.getNormalMatrix(matrix);
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(matrix).toArray(position, (at + i) * 3);
+        v.fromBufferAttribute(n, i).applyMatrix3(turn).normalize().toArray(normal, (at + i) * 3);
+        for (let k = 0; k < 3; k++) color[(at + i) * 3 + k] = tint[k] * (c ? [c.getX(i), c.getY(i), c.getZ(i)][k] : 1);
+        surface[(at + i) * 2] = material.roughness;
+        surface[(at + i) * 2 + 1] = material.metalness;
+      }
+      const list = geometry.index;
+      for (let i = 0; i < (list ? list.count : p.count); i++) index.push(at + (list ? list.getX(i) : i));
+      at += p.count;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+    geometry.setAttribute("color", new THREE.BufferAttribute(color, 3));
+    geometry.setAttribute("surface", new THREE.BufferAttribute(surface, 2));
+    geometry.setIndex(index);
+    // (the finishes' colours are linear: Graphics.fixColorSpaces leaves them alone)
+    geometry.userData.linearColors = true;
+    return geometry;
+  }
+
+  let finishes = null;
+  function mergedFinish() {
+    if (finishes) return finishes;
+    finishes = new THREE.MeshStandardMaterial({ name: "car_far", vertexColors: true });
+    finishes.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec2 surface;\nvarying vec2 vSurface;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSurface = surface;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec2 vSurface;")
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vSurface.x;")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vSurface.y;");
+    };
+    finishes.customProgramCacheKey = () => "car-far";
+    return finishes;
+  }
+
+  // A kind's far level in the car's own frame: a geometry for each material the car or its lamps drive (the paint, the
+  // roof, a lamp's glow) and one for all the rest. `places` is [{model, name, matrix}]
+  function merged(style, places) {
+    if (mergedOf.has(style)) return mergedOf.get(style);
+    const buckets = new Map();
+    for (const { model, name, matrix } of places) {
+      for (const { geometry, material } of model.meshes.get(name)) {
+        const own = material.name === "paint" || material.name === "paint_roof" || GLOW[material.name] || material.map;
+        const key = own ? material.name : "";
+        if (!buckets.has(key)) buckets.set(key, { source: own ? material : null, pieces: [] });
+        // (a driven material brings its own colour)
+        buckets.get(key).pieces.push({ geometry, matrix, material: own ? { color: { r: 1, g: 1, b: 1 }, roughness: 1, metalness: 0 } : material });
+      }
+    }
+    const list = [...buckets.values()].map(({ source, pieces }) => ({ source, geometry: mergeGeometry(pieces) }));
+    mergedOf.set(style, list);
+    return list;
   }
 
   function swap(car, model, far) {
@@ -233,18 +308,28 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
       if (object.isMesh && object.material.transparent) object.castShadow = false;
     });
     // A kind with a far file: the model near, the far file's one part past farM (three's LOD, switched as it draws)
-    let shown = [fresh, ...wheels];
-    if (far) {
-      const near = new THREE.Group().add(fresh, ...wheels);
-      const distant = new THREE.Group();
-      distant.position.y = -HUB;
-      part(far, "far", finishOf(layout.far), distant);
-      const lod = new THREE.LOD();
-      lod.name = "carLevels";
-      lod.addLevel(near, 0);
-      lod.addLevel(distant, layout.farM);
-      shown = [lod];
+    // Any other kind is its own model again, merged past MERGED_M. Its brake lamps and indicators stay its own
+    const near = new THREE.Group().add(fresh, ...wheels);
+    const distant = new THREE.Group();
+    const down = new THREE.Vector3(0, -HUB, 0);
+    const placed = (from, name) => ({ model: from, name, matrix: new THREE.Matrix4().setPosition(from.places.get(name).clone().add(down)) });
+    const levelOf = (name) => (model.meshes.has(`${name}_far`) ? `${name}_far` : name);
+    const places = far ? [placed(far, "far")] : [placed(model, levelOf("body")), placed(model, "headlights"), placed(model, "taillights"),
+      ...hubs.map(([position, rotation]) => ({ model, name: levelOf("wheel"),
+        matrix: new THREE.Matrix4().compose(position, new THREE.Quaternion().setFromEuler(new THREE.Euler(rotation.x, rotation.y + (position.x < 0 ? Math.PI : 0), rotation.z)), new THREE.Vector3(1, 1, 1)) }))];
+    const farFinish = far ? finishOf(layout.far) : finish;
+    const parts = merged(style, places).map(({ source, geometry }) => new THREE.Mesh(geometry, source ? farFinish(source) : mergedFinish()));
+    if (!far) for (const lamp of Object.values(lamps)) {
+      const twin = lamp.clone();
+      twin.position.y -= HUB;
+      parts.push(twin);
     }
+    for (const mesh of parts) mesh.traverse((object) => { object.castShadow = object.receiveShadow = true; });
+    distant.add(...parts);
+    const lod = new THREE.LOD();
+    lod.name = "carLevels";
+    lod.addLevel(near, 0);
+    lod.addLevel(distant, far ? layout.farM : MERGED_M);
 
     for (const child of [...group.children]) {
       group.remove(child);
@@ -256,7 +341,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     }
     paint.vertexColors = true;
     paint.needsUpdate = true;
-    group.add(...shown);
+    group.add(lod);
     Object.assign(car, lamps, { body, wheels, cabin: null, kind: style, wheelRadius: layout.tyre, modelled: true });
   }
 
@@ -292,7 +377,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     });
   }
 
-  return { dress, preload, kind, CARS, LAYOUT, VANS, PAINTS, FAR_M, HUB };
+  return { dress, preload, kind, CARS, LAYOUT, VANS, PAINTS, FAR_M, MERGED_M, HUB };
 })();
 
 // In the page the downloads start with the menu; a test loads what it needs

@@ -574,13 +574,6 @@ class Game {
         });
     }
 
-    // The progress bar of the HUD: the stage ridden, with a tick for each of its checkpoints
-    showWorldStage() {
-        const { environment, hud } = this;
-        const { from, to } = this.worldStageSpan();
-        hud.showProgress(HudRules.progressMarks(environment.stationGates, from, to));
-    }
-
     // The short name of a stage (the words before the comma of its full name): the stage the page rides, else stage `k`
     // of a ride of every stage
     worldStageName(k) {
@@ -881,7 +874,7 @@ class Game {
     }
 
     // The live gap to each ghost at the rider's place `s` (m) and race time `raceMs`: his time less the ghost's when it
-    // was (or will be) at that place, as a split's gap at a gate (GhostLineup.gaps); plus is behind. NaN until the
+    // was (or will be) at that place, plus is behind. NaN until the
     // ghost's course is whole, or when its trace never reaches the place
     ghostGap(ghost, s, raceMs) {
         const route = this.environment && this.environment.route;
@@ -1412,13 +1405,10 @@ class Game {
             const world = this.environment && this.environment.isWorld;
             this.hud.startRun(world ? HudRules.stageLabel(1, this.worldStageCount(), this.worldStageName(0)) : '');
             this.shownWorldStage = null;
-            this.shownWorldGates = null;
-            // (before the count: the count stands on the progress bar)
-            if (world && !this.freeRoam) this.showWorldStage();
+            if (world && !this.freeRoam) this.hud.showProgress();
             else this.hud.hideProgress();
             this.hud.setGates(0, this.gateTotal());
         }
-        this.hideSplit();
         this.updateScoreDisplay();
     }
 
@@ -2343,7 +2333,7 @@ class Game {
         if (this.vehicle.fallingOffCliff) {
             lerpFactor = 0.45; // Even faster following during fall
             // Add slight camera shake during fall
-            const shakeAmount = Math.min(Math.abs(this.vehicle.velocity.y) * 0.01, 0.5);
+            const shakeAmount = Math.min(Math.abs(this.vehicle.velocity.y) * 0.01, 0.5) * Game.shakeShare();
             cameraPos.x += (Math.random() - 0.5) * shakeAmount;
             cameraPos.y += (Math.random() - 0.5) * shakeAmount;
             cameraPos.z += (Math.random() - 0.5) * shakeAmount;
@@ -2376,7 +2366,7 @@ class Game {
         const onLand = this.vehicle.worldPhysics && this.vehicle.runoff && !this.vehicle.crashed;
         const land = onLand ? this.vehicle.landValues() : null;
         const rough = onLand ? 0.15 * Math.min(1, this.vehicle.speed / land.landCapSpeed) * land.landBumpM / this.vehicle.worldPhysics.landBumpM : 0;
-        const shakeIntensity = (speedRatio * 0.05 + rough) * (this.vehicle.comfortShake !== undefined ? this.vehicle.comfortShake : 1);
+        const shakeIntensity = (speedRatio * 0.05 + rough) * (this.vehicle.comfortShake !== undefined ? this.vehicle.comfortShake : 1) * Game.shakeShare();
         this.camera.position.x += (Math.random() - 0.5) * shakeIntensity;
         this.camera.position.y += (Math.random() - 0.5) * shakeIntensity * 0.3;
 
@@ -2444,7 +2434,7 @@ class Game {
         }
 
         // Combine all shake sources
-        const totalShake = speedShake + terrainShake + landingShake + wheelieShake;
+        const totalShake = (speedShake + terrainShake + landingShake + wheelieShake) * Game.shakeShare();
         this.cameraShakeOffset.x = (Math.random() - 0.5) * totalShake;
         this.cameraShakeOffset.y = (Math.random() - 0.5) * totalShake * 0.6;
         this.cameraShakeOffset.z = (Math.random() - 0.5) * totalShake * 0.4;
@@ -2601,7 +2591,7 @@ class Game {
         // Peripheral motion blur ramps in above ~45% of max speed
         if (this.speedBlurOverlay) {
             const blurRatio = this.vehicle.speed / this.vehicle.maxSpeed;
-            const blurOpacity = Math.min(1, Math.max(0, (blurRatio - 0.45) / 0.55)).toFixed(2);
+            const blurOpacity = (Math.min(1, Math.max(0, (blurRatio - 0.45) / 0.55)) * Game.shakeShare()).toFixed(2);
             if (blurOpacity !== this.lastBlurOpacity) {
                 this.lastBlurOpacity = blurOpacity;
                 this.speedBlurOverlay.style.opacity = blurOpacity;
@@ -2641,18 +2631,11 @@ class Game {
         const k = run.stageIndex;
         const stage = this.environment.route.stages[k];
         const line = HudRules.stageLine(k + 1, this.worldStageCount(), this.worldStageName(k), this.raceElapsed() - run.stageStartMs);
-        // The bar and its count follow the stage being ridden: a new stage starts them again
+        // The bar follows the stage being ridden: a new stage starts it again
         const span = stage ? { from: stage.from, to: stage.to } : { from, to };
-        const gates = run.stageGates(k);
         if (this.shownWorldStage !== k) {
             this.shownWorldStage = k;
-            this.shownWorldGates = null;
-            // (no tick at a checkpoint: the timing lines are not shown, the owner 2026-12-04; the bar is the stage alone)
-            this.hud.showProgress([]);
-        }
-        if (this.shownWorldGates !== gates.passed) {
-            this.shownWorldGates = gates.passed;
-            this.hud.setGates(gates.passed, gates.total);
+            this.hud.showProgress();
         }
         if (this.hud.setGhostMarks) {
             const places = this.ghostPlaces();
@@ -3882,7 +3865,7 @@ class Game {
         this.graphics.render(this.scene, this.camera);
     }
 
-    // A gate passed in order: the restart point, the split, the points and the board record
+    // A gate passed in order: the restart point, the points and the board record
     passCheckpoint(checkpoint) {
         checkpoint.passed = true;
         this.lastCheckpointIndex = checkpoint.index;
@@ -4213,7 +4196,7 @@ class Game {
         const ratio = at ? at.speed / Math.max(1, this.vehicle.maxSpeed) : 0;
         if (this.graphics && this.graphics.update) this.graphics.update(dt, ratio, 0);
         if (this.speedBlurOverlay) {
-            const opacity = Math.min(1, Math.max(0, (ratio - 0.45) / 0.55)).toFixed(2);
+            const opacity = (Math.min(1, Math.max(0, (ratio - 0.45) / 0.55)) * Game.shakeShare()).toFixed(2);
             if (opacity !== this.lastBlurOpacity) {
                 this.lastBlurOpacity = opacity;
                 this.speedBlurOverlay.style.opacity = opacity;
@@ -4740,10 +4723,6 @@ class Game {
         this.hud.setCombo(this.combo);
     }
     
-    hideSplit() {
-        if (this.hud) this.hud.hideSplit(true);
-    }
-
     
     showJumpBonus(text) {
         showCallout(text, 'gold', 1000);
@@ -5303,6 +5282,14 @@ class Game {
         const step = RiderModes.step(this.vehicle.speed);
         showCallout(step.changed ? `Rider mode: ${step.mode.name}` : RiderModes.LOCKED_TEXT, step.changed ? 'info' : 'warn', 1500);
         return step.changed;
+    }
+
+    // How much of its shake and its speed blur the camera takes: none for a player whose system asks for reduced motion (the menus and the
+    // messages follow the same setting in css/ui.css). Asked once and then read, so a change of the setting counts at once
+    static shakeShare(win = typeof window === 'undefined' ? null : window) {
+        if (!win || typeof win.matchMedia !== 'function') return 1;
+        if (!Game.reducedMotion || Game.reducedMotion.win !== win) Game.reducedMotion = { win, query: win.matchMedia('(prefers-reduced-motion: reduce)') };
+        return Game.reducedMotion.query.matches ? 0 : 1;
     }
 
     // One of the numbers the tuning scales (Tuning.field), or the number itself where the tuning is not loaded

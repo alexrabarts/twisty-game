@@ -340,6 +340,23 @@ if (coverNear > 0.0) {
     float grow = clamp((keep - coverRank) / 0.15, 0.0, 1.0) * (1.0 - smoothstep(${f(G.REACH_M - 6)}, ${f(G.REACH_M)}, d));
     transformed *= grow;
 }`);
+            // Lit as the land it stands on. three turns the normal of a two-sided face over where it is seen from behind,
+            // so half the blades, whose normals all point up, were lit from under the ground and stood near black; and in
+            // shade a tuft had none of the sky's floor that the land has (LandShade.patch)
+            Object.assign(shader.uniforms, { uIndirect: LandShade.uniforms.uIndirect, uLandFloor: LandShade.uniforms.uLandFloor });
+            shader.fragmentShader = shader.fragmentShader
+                .replace('#include <common>', '#include <common>\nuniform float uIndirect;\nuniform float uLandFloor;')
+                .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+#if defined(DOUBLE_SIDED) && !defined(FLAT_SHADED)
+normal = normal * faceDirection;
+geometryNormal = normal;
+#endif`)
+                .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+reflectedLight.indirectDiffuse *= uIndirect;
+{
+    float up = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+    reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
+}`);
         };
         material.customProgramCacheKey = () => key;
         return LandShade.haze(material);

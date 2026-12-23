@@ -18,16 +18,17 @@ import { bridgeEndsWindow, bridgeEndsReport } from '../helpers/world-bridge-ends
 import { stagesFor } from '../helpers/world-stages.js';
 
 // (measured 2026-12-18 with the fill and the wings at the bridge ends; origin/main reads 20 to 156 voids, 8 to 77 faces and
-// 12 to 114 seams a stage on the same read. The table did not exist before this change)
+// 12 to 114 seams a stage on the same read. The table did not exist before this change.
+// 2026-12-22: 10 faces and 7 seams fewer, as the fills keep out of the ride's own other legs)
 const KNOWN = {
-    'gotthard-north': { voids: 15, faces: 23, seams: 4 },
+    'gotthard-north': { voids: 15, faces: 21 },
     tremola: { voids: 4, faces: 8 },
     'airolo-lookout': { voids: 7, faces: 21 },
-    'lookout-andermatt': { voids: 25, faces: 25, seams: 1 },
-    'andermatt-goeschenen': { voids: 8, faces: 6, seams: 1 },
+    'lookout-andermatt': { voids: 25, faces: 21 },
+    'andermatt-goeschenen': { voids: 8, faces: 6 },
     'goeschenen-susten': { voids: 18, faces: 40, seams: 2 },
-    'susten-gadmen': { voids: 34, faces: 15 },
-    'gadmen-innertkirchen': { voids: 8, faces: 14, seams: 1 },
+    'susten-gadmen': { voids: 34, faces: 14 },
+    'gadmen-innertkirchen': { voids: 8, faces: 12 },
     'innertkirchen-guttannen': { voids: 12, faces: 3 },
     'guttannen-grimsel': { voids: 17, faces: 12, seams: 2 },
     'grimsel-furka': { voids: 4, faces: 10 },

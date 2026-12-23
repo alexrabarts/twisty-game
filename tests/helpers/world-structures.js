@@ -19,7 +19,8 @@ const { Math, Number } = globalThis;
 // across its carriageway) whose zone is a wall or a fall, read where the bike reads it (Vehicle.checkWallCollision:
 // the point itself). Nothing closes a side road, so a rider on one meets nothing the road does not draw.
 // `seen` (a Set) carries the triangles already counted across calls, so a sweep counts each once.
-// Returns {triangles, intrusions, worst: [...], physics: [...]}: worst holds the deepest DETAIL intrusions.
+// Returns {triangles, intrusions, worst: [...], physics: [...], read: [...], unread: [...]}: worst holds the deepest
+// DETAIL intrusions, read and unread the stubs whose road was and was not in the ground yet.
 // `done` (a Set of geometry ids) carries the meshes already read across calls: a mesh still resident is not read again.
 export function structureWindow(game, env, { seen = new Set(), done = new Set(), depthM = 0.05, headroomM = 4.5, detail = 400 } = {}) {
     const { THREE } = game;
@@ -77,6 +78,16 @@ export function structureWindow(game, env, { seen = new Set(), done = new Set(),
             const cx = b.x - a.x, cz = b.z - a.z, run = cx * cx + cz * cz;
             const t = run === 0 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * cx + (z - a.z) * cz) / run));
             if (Math.hypot(a.x + cx * t - x, a.z + cz * t - z) > Math.max(a.width, b.width) / 2 + 1) continue;
+            // (a point past a segment's end that the next segment holds is that segment's: read against this one's round
+            // end too, the middle of the road stood 13 to 45 cm "over" the row 3 m down the grade from it, and a
+            // bridge's end closed 2 cm under the road there counted as a face in it)
+            const past = (j, end) => {
+                const c = route.points[j], d = route.points[j + 1];
+                if (!c || !d) return false;
+                const ex = d.x - c.x, ez = d.z - c.z, u = (x - c.x) * ex + (z - c.z) * ez;
+                return end > 0 ? u > 0 : u < ex * ex + ez * ez;
+            };
+            if ((t === 0 && past(i - 1, -1)) || (t === 1 && past(i + 1, 1))) continue;
             route.nearestSegment(x, z, i, i, near);
             const depth = near.width / 2 - near.distance;
             if (depth > depthM && win(near.y)) out.push({ road: -1, depth, over: Math.min(yhi, Math.max(ylo, near.y + lowM)) - near.y, y: near.y, s: near.s });
@@ -91,7 +102,7 @@ export function structureWindow(game, env, { seen = new Set(), done = new Set(),
         }
         return out;
     };
-    const out = { triangles: 0, intrusions: 0, worst: [], physics: [], byKind: {} };
+    const out = { triangles: 0, intrusions: 0, worst: [], physics: [], byKind: {}, read: [], unread: [] };
     const hits = [];
     const v = new THREE.Vector3();
     // One structure triangle (9 numbers), owned by `owner` (-1 the ride, or a side edge id)
@@ -232,6 +243,11 @@ export function structureWindow(game, env, { seen = new Set(), done = new Set(),
     for (const [edgeId, node] of graph.sideStubs()) {
         const stub = graph.stub(edgeId, node);
         if (!stub) continue;
+        // (only once the stub's own road is in the ground the bike reads, 1.3 km off and nearer: a tile comes in from
+        // further off than the side roads on it, and read then the stub is the bare land under its road. A stub whose
+        // road never comes in is left in `unread`)
+        if (!stub.some(r => ground.sideRoadY(r.x, r.z) !== null)) { out.unread.push(`${edgeId}:${node}`); continue; }
+        out.read.push(`${edgeId}:${node}`);
         for (const r of stub) {
             for (let c = -r.width / 2 + depthM; c <= r.width / 2 - depthM + 1e-9; c += SAMPLE_M) {
                 const x = r.x + c * Math.cos(r.heading), z = r.z - c * Math.sin(r.heading);

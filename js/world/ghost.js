@@ -170,26 +170,15 @@ const GhostLineup = {
         return !!(a && b && a.timeMs === b.timeMs && a.bike === b.bike && a.rider === b.rider);
     },
 
-    // `bike`: the player's bike (BIKE_MODELS id), for the 'bike' choice
-    // The gaps at gate k when the player passes it at `playerMs` on the race clock, [{role, tag, ms}] in the lineup's
-    // order (plus is behind the ghost); a ghost whose trace has no time at the gate gives none. `riders`: GhostRiders
-    // or {role, trace}
-    gaps(riders, k, playerMs) {
-        const out = [];
-        for (const r of riders || []) {
-            const g = r.trace && r.trace.gates ? r.trace.gates[k] : undefined;
-            if (Number.isFinite(g) && Number.isFinite(playerMs)) out.push({ role: r.role, tag: GhostRider.tag(r.role), ms: Math.round(playerMs - g) });
-        }
-        return out;
-    },
-
-    // The gaps at the finish line, as `gaps` gives them
+    // The gaps at the finish line, [{role, tag, ms}] in the lineup's order (plus is behind the ghost). `riders`:
+    // GhostRiders or {role, trace}
     finishGaps(riders, finishMs) {
         if (!Number.isFinite(finishMs)) return [];
         return (riders || []).filter(r => r.trace && Number.isFinite(r.trace.timeMs))
             .map(r => ({ role: r.role, tag: GhostRider.tag(r.role), ms: Math.round(finishMs) - r.trace.timeMs }));
     },
 
+    // `bike`: the player's bike (BIKE_MODELS id), for the 'bike' choice
     async resolve(pick, { bike = '', own, board }) {
         const ride = (role, read, name) => read ? { role, trace: read.trace, label: GhostLineup.label(role, read.playerName || name, read.trace.timeMs) } : null;
         const mine = async () => ride('pb', await own());

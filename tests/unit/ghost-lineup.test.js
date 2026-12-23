@@ -112,25 +112,6 @@ describe('a choice in the picker wins over the default', () => {
 describe('the gaps to the ghosts', () => {
     const riders = [{ role: 'lr', trace: RECORD.trace }, { role: 'pb', trace: MINE.trace }];
 
-    test('at a gate: the player\'s race clock less each ghost\'s gate time, plus behind, in the lineup\'s order', () => {
-        expect(GhostLineup.gaps(riders, 0, 61420)).toEqual([
-            { role: 'lr', tag: 'LR', ms: 1420 },
-            { role: 'pb', tag: 'PB', ms: 420 }
-        ]);
-        expect(GhostLineup.gaps(riders, 1, 129240).map(g => g.ms)).toEqual([-760, -380]);
-        // (a gate a ghost's trace has no time for gives no gap for it)
-        expect(GhostLineup.gaps([{ role: 'lr', trace: trace(1, { gates: [null] }) }], 0, 5000)).toEqual([]);
-        expect(GhostLineup.gaps(riders, 5, 5000)).toEqual([]);
-    });
-
-    test('the split shows them as "LR +1.42" and "PB -0.38", green ahead and red behind', () => {
-        const [lr, pb] = GhostLineup.gaps(riders, 0, 61420).map((g, i) => (i ? { ...g, ms: -380 } : g));
-        expect(`${lr.tag} ${RaceTiming.formatDelta(lr.ms)}`).toBe('LR +1.42');
-        expect(`${pb.tag} ${RaceTiming.formatDelta(pb.ms)}`).toBe('PB -0.38');
-        expect(RaceTiming.deltaClass(lr.ms)).toBe('behind');
-        expect(RaceTiming.deltaClass(pb.ms)).toBe('ahead');
-    });
-
     test('at the line: the finish time less each ghost\'s time', () => {
         expect(GhostLineup.finishGaps(riders, 253000.4)).toEqual([
             { role: 'lr', tag: 'LR', ms: 660 },

@@ -56,8 +56,10 @@ class TownGround {
             farmMinAreaM2: 50,
             // The land's fall (metres a metre, over 16 m) from which the paving gives way to the land and at which none is
             // left: a yard is built level, and what climbs between two yards is a bank of grass. Without it the asphalt
-            // lay over the hill like a cloth (owner 2026-12-23). A core's old lanes and squares climb more
-            fall: { yard: [0.08, 0.16], core: [0.14, 0.26] },
+            // lay over the hill like a cloth (owner 2026-12-23). A core's old lanes and squares climb more. Within besideM of
+            // a road's edge the land behindM further back counts too: a verge is level under any bank, and alone it kept
+            // a sliver of asphalt
+            fall: { yard: [0.08, 0.16], core: [0.14, 0.26], besideM: 8, behindM: 10 },
             // The share of paving the physics rides as a road
             pavedShare: 0.5,
             sidewalk: {
@@ -376,7 +378,15 @@ class TownGround {
             }
         }
         if (share > 0) {
-            const F = R.fall, fall = this.fallAt(x, z), mix = (a, b) => a + (b - a) * core;
+            const F = R.fall, mix = (a, b) => a + (b - a) * core;
+            let fall = this.fallAt(x, z);
+            if (fall !== null && core < 1) {
+                const by = this.beside || (this.beside = {}), d = this.roadDistance(x, z, F.besideM, by);
+                if (d < F.besideM) {
+                    const back = this.fallAt(x + by.awayX * F.behindM, z + by.awayZ * F.behindM);
+                    if (back !== null) fall = Math.max(fall, back);
+                }
+            }
             if (fall !== null) share *= 1 - step(mix(F.yard[0], F.core[0]), mix(F.yard[1], F.core[1]), fall);
         }
         out.share = share;
@@ -402,7 +412,7 @@ class TownGround {
             return f;
         };
         const p = node(i, j), q = node(i + 1, j), r = node(i, j + 1), s = node(i + 1, j + 1);
-        if (p === null || q === null || r === null || s === null) return null;
+        if (p === null || q === null || r === null || s === null) { this.unread = true; return null; }
         return (p * (1 - a) + q * a) * (1 - b) + (r * (1 - a) + s * a) * b;
     }
 
@@ -1121,16 +1131,19 @@ diffuseColor.rgb *= roadAlbedo;`);
     stepMask(position, budgetMs = TownGround.RULE.window.budgetMs) {
         if (!TownGround.shaded || typeof THREE === 'undefined' || !this.buildings.length) return;
         const W = TownGround.RULE.window;
-        const sides = this.ground.sideSegments;
+        // (and land that was not here when a mask read its fall was drawn paved: read again once more tiles are held)
+        const sides = this.ground.sideSegments, held = this.env.data ? this.env.data.heldCount : 0;
         const far = !this.maskBox || Math.abs(position.x - (this.maskBox.x + W.sizeM / 2)) > W.recentreM || Math.abs(position.z - (this.maskBox.z + W.sizeM / 2)) > W.recentreM;
         const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
         // (the side roads held change often while the bike rides: at most one mask for them every sidesEveryMs)
-        if (!this.maskJob && (far || (sides !== this.maskSides && !(now - (this.maskAt || 0) < W.sidesEveryMs)))) {
+        if (!this.maskJob && (far || ((sides !== this.maskSides || (this.unread && held !== this.maskHeld)) && !(now - (this.maskAt || 0) < W.sidesEveryMs)))) {
             this.maskAt = now;
             const snap = 64;
             const x = Math.round((position.x - W.sizeM / 2) / snap) * snap, z = Math.round((position.z - W.sizeM / 2) / snap) * snap;
             this.maskJob = this.maskSteps(x, z);
             this.maskSides = sides;
+            this.maskHeld = held;
+            this.unread = false;
         }
         if (!this.maskJob) return;
         // (made whole at once where the bike has no mask under it: the first, and after a put-down far off)
