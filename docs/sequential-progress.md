@@ -2564,6 +2564,13 @@ Tremola wet-ride, seed 1, 17 alternating draws per setting including readback, a
 
 Owner selected both changes on 18 December. On 19 December the rebase kept all code identical to the tested candidate. The focused suites passed again on this branch. Across the combined 234-file run, the same 59 failures occurred on the base, including the intermittent scenery window comparison.
 
+## The road's edge as loose stone (23 December 2026)
+
+The verge was a pale smooth band. It now reads its stones from the asphalt's mipmapped aggregate at four and eight times
+its size, and the turf comes over them in clumps that fade to their mean before they can shimmer. Three blind critics
+preferred an earlier version of it at five of five places; this last version has finer, darker stones and no critic has
+judged it. Median frame times on Tremola are 5.1 to 6.6 ms, the same range as before. A look for the owner to pick.
+
 ## Steep ground, for the owner's pick (2026-12-22, Claude Opus 5.6)
 
 - Two critics put one fault first over eight views: the ground on a slope beside the road is stretched and blurred. Two causes in `js/world/groundtex.js`: the 24 m and 61 m fields were read from above, so they ran down a steep face; and the rock's 8 m texture faded where the 2 m layers do, so past about 50 m a face was a smear.
