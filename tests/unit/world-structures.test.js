@@ -44,7 +44,7 @@ const list = (items, n = 12) => items.slice(0, n).map(i => JSON.stringify(i)).jo
 
 describe('the Tremola slice: structures keep out of every carriageway and are continuous', () => {
     let env;
-    const sweep = { triangles: 0, intrusions: [], physics: [], seams: [], coplanar: [], seamCount: 0, coplanarCount: 0 };
+    const sweep = { triangles: 0, intrusions: [], physics: [], seams: [], coplanar: [], seamCount: 0, coplanarCount: 0, stubsRead: new Set(), stubsUnread: new Set() };
     beforeAll(async () => {
         const { fetchFn } = diskFetch();
         env = await WorldEnvironment.load(new THREE.Scene(), { id: 'tremola', fetchFn, models: null, digest: async () => '0' });
@@ -63,6 +63,8 @@ describe('the Tremola slice: structures keep out of every carriageway and are co
             sweep.triangles += r.triangles;
             sweep.intrusions.push(...r.all);
             sweep.physics.push(...r.physics);
+            r.read.forEach(stub => sweep.stubsRead.add(stub));
+            r.unread.forEach(stub => sweep.stubsUnread.add(stub));
             const seams = structureSeams(game, env, { seen: seen.seams, done: done.seams });
             sweep.seamCount += seams.pairs;
             sweep.seams.push(...seams.worst);
@@ -83,6 +85,8 @@ describe('the Tremola slice: structures keep out of every carriageway and are co
     });
 
     test('the physics makes no wall and no fall on a side road\'s stub', () => {
+        expect(sweep.stubsRead.size).toBeGreaterThan(0);
+        expect([...sweep.stubsUnread].filter(stub => !sweep.stubsRead.has(stub))).toEqual([]);
         if (sweep.physics.length > LIMIT.physics) throw new Error(`${sweep.physics.length} wall or fall points on a stub (at most ${LIMIT.physics}):\n${list(sweep.physics)}`);
     });
 

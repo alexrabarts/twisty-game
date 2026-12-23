@@ -128,10 +128,19 @@ describe('the car files', () => {
         for (const color of [HATCH, VAN]) {
             const car = drive(game, color);
             expect(car.modelled).toBe(true);
-            expect(triangles(car.carGroup)).toBeLessThanOrEqual(BUDGET.car);
-            let meshes = 0;
-            car.carGroup.traverse(o => { if (o.isMesh) meshes++; });
-            expect(meshes).toBeLessThan(40);
+            const [near, far] = car.carGroup.getObjectByName('carLevels').levels.map(level => level.object);
+            const meshes = object => { let count = 0; object.traverse(o => { if (o.isMesh) count++; }); return count; };
+            expect(triangles(near)).toBeLessThanOrEqual(BUDGET.car);
+            expect(meshes(near)).toBeLessThan(40);
+            // Past MERGED_M the same car is a few merged parts of the same size, on the materials the car drives
+            expect(meshes(far)).toBeLessThanOrEqual(9);
+            expect(triangles(far)).toBeLessThanOrEqual(BUDGET.car);
+            car.carGroup.updateMatrixWorld(true);
+            const box = object => new game.THREE.Box3().setFromObject(object);
+            for (const end of ['min', 'max']) for (const axis of ['x', 'y', 'z']) expect(box(far)[end][axis]).toBeCloseTo(box(near)[end][axis], 3);
+            const worn = new Set();
+            far.traverse(o => { if (o.isMesh) worn.add(o.material); });
+            for (const field of ['body', ...INDICATORS]) expect(worn.has(car[field].material)).toBe(true);
         }
     });
 });
@@ -201,7 +210,11 @@ describe.each([['hatchback', HATCH], ['van', VAN]])('swapping the model of a %s'
         expect(car.body).not.toBe(before.body);
         expect(before.body.parent).toBeNull();
         before.wheels.forEach(wheel => expect(wheel.parent).toBeNull());
-        expect(car.carGroup.children.length).toBe(5);
+        const [levels] = car.carGroup.children;
+        expect(car.carGroup.children.length).toBe(1);
+        expect(levels.levels.map(level => level.distance)).toEqual([0, game.CarModels.MERGED_M]);
+        // (the body with its lamps, and the four wheels)
+        expect(levels.levels[0].object.children.length).toBe(5);
         expect(game.log).toEqual([]);
     });
 
@@ -344,7 +357,8 @@ describe('the sports car', () => {
     test('near and far it is within the triangle budget, and the far level is a real saving', () => {
         expect(nearTriangles(car.carGroup)).toBeLessThanOrEqual(BUDGET.car);
         let far = 0;
-        car.carGroup.traverse(o => {
+        const [near, merged] = car.carGroup.getObjectByName('carLevels').levels.map(level => level.object);
+        near.traverse(o => {
             if (o.isLOD) {
                 expect(o.levels.map(l => l.distance)).toEqual([0, game.CarModels.FAR_M]);
                 o.levels[1].object.traverse(m => { if (m.isMesh) far += m.geometry.index.count / 3; });
@@ -352,8 +366,10 @@ describe('the sports car', () => {
         });
         // Five LODs: the body and the four wheels
         let lods = 0;
-        car.carGroup.traverse(o => { if (o.isLOD) lods++; });
+        near.traverse(o => { if (o.isLOD) lods++; });
         expect(lods).toBe(5);
+        // and past MERGED_M the far parts as one (with the lamps, which have no far level of their own)
+        expect(triangles(merged)).toBeLessThan(nearTriangles(car.carGroup) / 2);
         expect(far).toBeGreaterThan(0);
         expect(far).toBeLessThan(nearTriangles(car.carGroup) / 2);
     });

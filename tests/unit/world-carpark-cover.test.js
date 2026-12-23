@@ -22,19 +22,10 @@ import { loadGame } from '../helpers/load-game.js';
 import { diskFetch } from '../helpers/world-fetch.js';
 import { stagesFor } from '../helpers/world-stages.js';
 
-// Points of land over a car park by stage, lod0 and lod1. May only shrink. Measured 2026-12-02, the same before and
-// after the car parks' pits: by a mouth, at the lookout over Airolo (gotthard-north, lookout-andermatt,
-// airolo-lookout: up to 0.41 m; the one read there is a piece of the tile's cut along the ride's wall that the pit does
-// not hold), at the Susten pass (up to 0.17 m) and at the Grimsel pass (up to 0.38 m)
-const KNOWN = {
-    'gotthard-north': { lod0: 1, lod1: 0 },
-    'airolo-lookout': { lod0: 3, lod1: 0 },
-    'lookout-andermatt': { lod0: 1, lod1: 0 },
-    'goeschenen-susten': { lod0: 7, lod1: 0 },
-    'susten-gadmen': { lod0: 7, lod1: 0 },
-    'guttannen-grimsel': { lod0: 7, lod1: 0 },
-    'grimsel-furka': { lod0: 13, lod1: 0 }
-};
+// Points of land over a car park by stage, lod0 and lod1: {stage: {lod0, lod1}}. May only shrink, and empty since
+// 2026-12-22: the points by the lookout over Airolo, at the Susten pass and at the Grimsel pass (39 in seven stages on
+// 2026-12-02, up to 0.41 m) are gone
+const KNOWN = {};
 
 const GRID_M = 1;
 const TOL_M = 0.02;

@@ -1170,7 +1170,9 @@ class RoadMesh {
             spanM: 10, spanMin: 8, spanMax: 12, pierShare: 1 / 6, pierMinM: RoadMesh.PIER_D_M,
             crownM: RoadMesh.DECK_M, springM: 1.5, riseMin: 1 / 6, headroomM: Carriageways.HEADROOM_M, minBays: 2,
             groundM: [0.5, 2, 4], cutBackM: 0.15, openM: 0.3, sinkM: 0.5,
-            parapetW: 0.3, parapetH: 1.1, samples: [10, 4], overlapM: 0.25
+            parapetW: 0.3, parapetH: 1.1, samples: [10, 4], overlapM: 0.25,
+            // How far in behind the face the band behind its joint with the parapet stands: at 2 cm the two shared a plane
+            jointBackM: 0.05
         };
     }
 
@@ -1365,7 +1367,7 @@ class RoadMesh {
         for (let k = 0; k + 1 < span.length; k++) {
             const a = span[k], b = span[k + 1];
             for (const sign of [-1, 1]) {
-                const at = (row, up) => { const p = RoadMesh.place(row, sign * (row.width / 2 + RoadMesh.VIADUCT_FACE_M - 0.02)); return [p.x, row.y + up, p.z]; };
+                const at = (row, up) => { const p = RoadMesh.place(row, sign * (row.width / 2 + RoadMesh.VIADUCT_FACE_M - V.jointBackM)); return [p.x, row.y + up, p.z]; };
                 if (sign > 0) put(at(a, 0.05), at(b, 0.05), at(b, -0.1), at(a, -0.1));
                 else put(at(b, 0.05), at(a, 0.05), at(a, -0.1), at(b, -0.1));
             }
@@ -1990,8 +1992,11 @@ class RoadMesh {
             let d = worst(g.depth(p[0], p[2], f.y, top), g.depth(p[0] - o[0] * W, p[2] - o[1] * W, f.y, top));
             if (f.kind !== 'apron') return d;
             const run = RoadMesh.apronRun(f, p);
-            for (let t = 1; t < run; t += 1) d = worst(d, guard.depth(p[0] + o[0] * t, p[2] + o[1] * t, f.y, p[1] - t * RoadMesh.BATTER));
-            return worst(d, guard.depth(p[0] + o[0] * run, p[2] + o[1] * run, f.y, f.y + 0.1));
+            // (a bridge end's fill is drawn only, no physics reads it, so it keeps out of the ride's own other legs too: it
+            // stood across the leg below in a stacked hairpin. The leg it starts from lies over it and does not count)
+            const depth = f.fill ? guard.any : guard.depth;
+            for (let t = f.fill ? 0 : 1; t < run; t += 1) d = worst(d, depth(p[0] + o[0] * t, p[2] + o[1] * t, f.y, p[1] - t * RoadMesh.BATTER));
+            return worst(d, depth(p[0] + o[0] * run, p[2] + o[1] * run, f.y, f.y + 0.1));
         };
         // What the edge point of row k on side `key` stands on, facing out along out[key] (`slope`: beside its wall,
         // for the segment next to it that is no wall)
@@ -2049,8 +2054,8 @@ class RoadMesh {
             // away faster: no slope is laid (`wing`): the ground under the verge goes on to the structure and a face of the abutment's
             // concrete holds its outer edge)
             if (abutment && run < 0.25) return null;
-            if (abutment && !met) { const wing = { ...e, run: 0, abutment: true, wing: true }; return depthAt(p, wing, o) === null ? wing : null; }
-            const end = { ...e, y: Math.min(p[1] - 0.05, y), run, abutment };
+            if (abutment && !met) { const wing = { ...e, run: 0, abutment: true, wing: true, fill: true }; return depthAt(p, wing, o) === null ? wing : null; }
+            const end = { ...e, y: Math.min(p[1] - 0.05, y), run, abutment, fill: true };
             return depthAt(p, end, o) === null ? end : abutment ? null : e;
         };
         // (not by a side road's mouth: the side road's own fill and paving stand there, and a fill laid out to the land
@@ -2087,7 +2092,12 @@ class RoadMesh {
                     if (q[1] - t * RoadMesh.BATTER <= land + 0.05) { at = [x, Math.min(q[1], land - 0.05), z]; break; }
                 }
                 if (!at) return upright();
-                if (guard && [0.5, 1].some(u => { const x = q[0] + (at[0] - q[0]) * u, z = q[2] + (at[2] - q[2]) * u; return guard.depth(x, z, at[1] - 0.1, q[1]) !== null; })) return upright();
+                // (read every metre down the spill, against the ride's own other legs too: a leg below is narrower than a long spill)
+                const steps = Math.max(2, Math.ceil(Math.hypot(at[0] - q[0], at[2] - q[2])));
+                for (let i = 1; guard && i <= steps; i++) {
+                    const u = i / steps;
+                    if (guard.any(q[0] + (at[0] - q[0]) * u, q[2] + (at[2] - q[2]) * u, at[1] - 0.1, q[1]) !== null) return upright();
+                }
                 spilled.push(at);
             }
             // (in rows no longer than APRON_STRIP_M * 2 down the spill, so no triangle grows into a large flat face)

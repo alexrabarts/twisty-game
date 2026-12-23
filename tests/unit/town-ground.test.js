@@ -57,6 +57,17 @@ describe('TownGround on a synthetic street', () => {
         }
     });
 
+    test('a bank in a core is the land: no setts up a slope past the rule\'s', () => {
+        const { town, ground } = street();
+        const flat = ground.tileHeight.bind(ground);
+        expect(town.pavedShare(22, 200)).toBe(1);
+        const lean = grade => { ground.tileHeight = (x, z) => flat(x, z) + grade * x; return town.pavedShare(22, 200); };
+        expect(lean(R.slope[0] - 0.01)).toBe(1);
+        expect(lean((R.slope[0] + R.slope[1]) / 2)).toBeCloseTo(0.5, 5);
+        expect(lean(R.slope[1] + 0.01)).toBe(0);
+        expect(town.paved(22, 200)).toBe(false);
+    });
+
     test('a core\'s open courtyard, far from every wall and road, is a garden: the land', () => {
         const { town } = street();
         const yard = town.surfaceAt(102, 632, {});

@@ -27,7 +27,10 @@ Some unit tests exercise a replica: they restate a formula inline or run against
 node --experimental-vm-modules node_modules/.bin/jest                      # all
 node --experimental-vm-modules node_modules/.bin/jest tests/unit/vehicle.test.js   # one file
 npm run test:coverage
+node tools/test-parts.mjs --jobs 4 [file...]                               # all, as many small processes
 ```
+
+The whole set is quickest with `tools/test-parts.mjs`: it runs four processes at once and gives each slow world test one process a stage (`WORLD_STAGES=<id>`). A process takes about 1 GB. In a hot loop of a helper, take `Math` from `globalThis` once at the top of the file: each read of a global inside jest's sandbox is slow.
 
 The browser tools need Chrome: set `TWISTY_CHROME`, pass `--chrome <path>`, or run `npx puppeteer browsers install chrome`. Each starts its own static server on an ephemeral port and aborts every request to `cloudfunctions.net`, `firebasedatabase.app` and `firebaseio.com`, so no run reaches production.
 
