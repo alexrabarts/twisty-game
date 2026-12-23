@@ -2664,3 +2664,12 @@ The owner rode the live site: "the rocks pop in too much. can we trade draw dist
 - **Red as on `main`:** `world-build-steps`, `world-checkpoints`, `world-ghost-ride`, `world-junctions`, `world-land-seams`, `world-walls`, `world-wall-brush`, `world-meets` (guttannen-grimsel), `world-places-clean` (grimsel-furka), `world-side-roads` on nine stages, `world-spikes` on goeschenen-susten and grimsel-furka.
 - **One count up:** `world-side-roads` on the three stages of `worlds/susten` counts 16 rides that fall off the road where `main` counts 15 (the table holds 12). The likely cause is the paving that now stops on steep land: a rider who misses a hairpin turn lands on grass. Not proven ride by ride; the table is not raised.
 - `world-structures` counts 422 corners apart where `main` counts 408, and 472 shared planes where `main` counts 591.
+
+## 23 December 2026: the town's paving lies on level land alone
+
+The owner, at the start of `airolo-lookout`: the grey urban slopes follow the hill as no tarmac does. The village rule (`TownGround`) laid yards and lanes by how close the houses stand and hardly asked how the land falls. Of the paving it laid at Airolo, 52 % lay on land that falls 30 % or more, and at the Tremola 43 %.
+
+- **The rule** (`TownGround.RULE.fall`): paving is whole up to a fall of 8 % and gone at 16 % in a yard, and 14 % and 26 % in a core. The fall is read over 16 m at the land's own 8 m nodes (`fallAt`). Within 8 m of a road's edge it is also read 10 m further out, so no sliver of tarmac stays on a verge at the foot of a bank.
+- **What is left** (m² before, after): airolo-lookout 16,656, 1,504; tremola 21,024, 3,888; the Susten folder 139,536, 82,064; the Haslital folder 120,784, 65,456; furka-hospental 45,920, 24,304. Andermatt's centre is level and keeps its paving.
+- **Tests**: every file that uses the paving was run. The red ones are red on `main` too. `world-side-roads` moves by one rider: 15 against 16 on the Susten stages, 24 against 23 in the Haslital, 6 against 5 at gotthard-north. The tables are as they were.
+- **Not done**: terraces with stone walls. The houses stand on their footings in grass, and no picture showed one that needs a terrace.

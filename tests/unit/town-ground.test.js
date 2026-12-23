@@ -57,15 +57,38 @@ describe('TownGround on a synthetic street', () => {
         }
     });
 
-    test('a bank in a core is the land: no setts up a slope past the rule\'s', () => {
+    test('paving lies on near level land alone: a core\'s lanes may climb a little, a yard hardly, a bank never', () => {
         const { town, ground } = street();
-        const flat = ground.tileHeight.bind(ground);
-        expect(town.pavedShare(22, 200)).toBe(1);
-        const lean = grade => { ground.tileHeight = (x, z) => flat(x, z) + grade * x; return town.pavedShare(22, 200); };
-        expect(lean(R.slope[0] - 0.01)).toBe(1);
-        expect(lean((R.slope[0] + R.slope[1]) / 2)).toBeCloseTo(0.5, 5);
-        expect(lean(R.slope[1] + 0.01)).toBe(0);
+        const flat = ground.tileHeight.bind(ground), F = R.fall;
+        const lean = (x, z, grade) => { ground.tileHeight = (a, b) => flat(a, b) + grade * a; town.falls.clear(); return town.pavedShare(x, z); };
+        town.fallAt(0, 0);
+        for (const [x, z, [least, most]] of [[22, 200, F.core], [-34, 463, F.yard]]) {
+            const level = lean(x, z, 0);
+            expect(level).toBeGreaterThanOrEqual(R.pavedShare);
+            expect(lean(x, z, least - 0.005)).toBeCloseTo(level, 5);
+            expect(lean(x, z, (least + most) / 2)).toBeCloseTo(level / 2, 5);
+            expect(lean(x, z, most + 0.005)).toBe(0);
+        }
+        lean(22, 200, F.core[1] + 0.005);
         expect(town.paved(22, 200)).toBe(false);
+        expect(F.core[1]).toBeGreaterThan(F.yard[1]);
+    });
+
+    test('the level verge at the foot of a bank keeps no sliver of paving', () => {
+        const { town, ground } = street();
+        const flat = ground.tileHeight.bind(ground), was = town.pavedShare(-6.5, 200);
+        expect(was).toBeGreaterThanOrEqual(R.pavedShare);
+        ground.tileHeight = (x, z) => flat(x, z) + Math.max(0, -x - 16) * 0.4;
+        town.falls.clear();
+        expect(town.fallAt(-6.5, 200)).toBeLessThan(R.fall.yard[0]);
+        expect(town.pavedShare(-6.5, 200)).toBeLessThan(R.pavedShare);
+    });
+
+    test('land not held yet leaves the paving, and says it was not read', () => {
+        const { town, ground } = street();
+        ground.tileHeight = () => null;
+        expect(town.pavedShare(22, 200)).toBe(1);
+        expect(town.unread).toBe(true);
     });
 
     test('a core\'s open courtyard, far from every wall and road, is a garden: the land', () => {

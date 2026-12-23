@@ -54,11 +54,12 @@ class TownGround {
             farmYardM: 4,
             farmRoadM: 60,
             farmMinAreaM2: 50,
-            // The land's slope (rise over run, read slopeM either way) up to which a town is paved, and past which it is
-            // not: nobody lays setts up a bank. In Andermatt nine tenths of a core's ground lies under 0.2; at Airolo
-            // half of it lies over 0.3, and the hill over the road was cobbled to its top
-            slope: [0.3, 0.4],
-            slopeM: 3,
+            // The land's fall (metres a metre, over 16 m) from which the paving gives way to the land and at which none is
+            // left: a yard is built level, and what climbs between two yards is a bank of grass. Without it the asphalt
+            // lay over the hill like a cloth (owner 2026-12-23). A core's old lanes and squares climb more. Within besideM of
+            // a road's edge the land behindM further back counts too: a verge is level under any bank, and alone it kept
+            // a sliver of asphalt
+            fall: { yard: [0.08, 0.16], core: [0.14, 0.26], besideM: 8, behindM: 10 },
             // The share of paving the physics rides as a road
             pavedShare: 0.5,
             sidewalk: {
@@ -376,18 +377,43 @@ class TownGround {
                 }
             }
         }
-        if (share > 0) share *= 1 - step(R.slope[0], R.slope[1], this.slope(x, z));
+        if (share > 0) {
+            const F = R.fall, mix = (a, b) => a + (b - a) * core;
+            let fall = this.fallAt(x, z);
+            if (fall !== null && core < 1) {
+                const by = this.beside || (this.beside = {}), d = this.roadDistance(x, z, F.besideM, by);
+                if (d < F.besideM) {
+                    const back = this.fallAt(x + by.awayX * F.behindM, z + by.awayZ * F.behindM);
+                    if (back !== null) fall = Math.max(fall, back);
+                }
+            }
+            if (fall !== null) share *= 1 - step(mix(F.yard[0], F.core[0]), mix(F.yard[1], F.core[1]), fall);
+        }
         out.share = share;
         out.kind = kind;
         if (oriented && share > 0 && road === null) this.roadDistance(x, z, 40, out);
         return out;
     }
 
-    // The land's slope at (x, z), 0 where the land is not here to read
-    slope(x, z) {
-        const d = TownGround.RULE.slopeM, g = this.ground;
-        const a = g.tileHeight(x + d, z), b = g.tileHeight(x - d, z), e = g.tileHeight(x, z + d), f = g.tileHeight(x, z - d);
-        return a === null || b === null || e === null || f === null ? 0 : Math.hypot(a - b, e - f) / (2 * d);
+    // The land's fall at (x, z), metres a metre: read at the land's own nodes from the two beside each, and blended
+    // between them, so its lines are smooth and not those of the land's triangles. null where a tile is not held
+    fallAt(x, z) {
+        const cell = WorldData.CELL_M, u = x / cell, v = z / cell, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+        const falls = this.falls || (this.falls = new Map());
+        const node = (m, n) => {
+            const key = TownGround.key(m, n);
+            let f = falls.get(key);
+            if (f !== undefined) return f;
+            const y = (p, q) => this.ground.tileHeight(p * cell, q * cell, false);
+            const x0 = y(m - 1, n), x1 = y(m + 1, n), z0 = y(m, n - 1), z1 = y(m, n + 1);
+            if (x0 === null || x1 === null || z0 === null || z1 === null) return null;
+            f = Math.hypot(x1 - x0, z1 - z0) / (2 * cell);
+            falls.set(key, f);
+            return f;
+        };
+        const p = node(i, j), q = node(i + 1, j), r = node(i, j + 1), s = node(i + 1, j + 1);
+        if (p === null || q === null || r === null || s === null) { this.unread = true; return null; }
+        return (p * (1 - a) + q * a) * (1 - b) + (r * (1 - a) + s * a) * b;
     }
 
     // 1 where (x, z) lies between a house and the road it faces (the house within frontSideM of the line out from the
@@ -1105,16 +1131,19 @@ diffuseColor.rgb *= roadAlbedo;`);
     stepMask(position, budgetMs = TownGround.RULE.window.budgetMs) {
         if (!TownGround.shaded || typeof THREE === 'undefined' || !this.buildings.length) return;
         const W = TownGround.RULE.window;
-        const sides = this.ground.sideSegments;
+        // (and land that was not here when a mask read its fall was drawn paved: read again once more tiles are held)
+        const sides = this.ground.sideSegments, held = this.env.data ? this.env.data.heldCount : 0;
         const far = !this.maskBox || Math.abs(position.x - (this.maskBox.x + W.sizeM / 2)) > W.recentreM || Math.abs(position.z - (this.maskBox.z + W.sizeM / 2)) > W.recentreM;
         const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
         // (the side roads held change often while the bike rides: at most one mask for them every sidesEveryMs)
-        if (!this.maskJob && (far || (sides !== this.maskSides && !(now - (this.maskAt || 0) < W.sidesEveryMs)))) {
+        if (!this.maskJob && (far || ((sides !== this.maskSides || (this.unread && held !== this.maskHeld)) && !(now - (this.maskAt || 0) < W.sidesEveryMs)))) {
             this.maskAt = now;
             const snap = 64;
             const x = Math.round((position.x - W.sizeM / 2) / snap) * snap, z = Math.round((position.z - W.sizeM / 2) / snap) * snap;
             this.maskJob = this.maskSteps(x, z);
             this.maskSides = sides;
+            this.maskHeld = held;
+            this.unread = false;
         }
         if (!this.maskJob) return;
         // (made whole at once where the bike has no mask under it: the first, and after a put-down far off)
