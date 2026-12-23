@@ -1550,7 +1550,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
     // a cell at its level of detail, or the parts of a cut triangle
     static drawnAt(mesh, x, z) {
         const lod = mesh.userData.lod, stride = 1 << lod, cell = WorldData.CELL_M * stride, side = (WorldData.TILE_N - 1) / stride + 1;
-        const [tx, tz] = mesh.userData.tile.split(',').map(Number);
+        const [tx, tz] = mesh.userData.at || (mesh.userData.at = mesh.userData.tile.split(',').map(Number));
         const pos = mesh.geometry.attributes.position.array;
         const fx = (x - tx * WorldData.TILE_M) / cell, fz = (z - tz * WorldData.TILE_M) / cell;
         const i = Math.max(0, Math.min(side - 2, Math.floor(fx))), j = Math.max(0, Math.min(side - 2, Math.floor(fz)));
