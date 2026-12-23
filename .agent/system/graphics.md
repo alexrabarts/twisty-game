@@ -9,9 +9,9 @@ The lowest level is index 0. Full is the game as it was drawn before the ladder.
 | Level | `pixelRatio` | `shadowMap` | `msaa` | `bloom` | `treeShare` | `treeNear` | `effectMs` |
 |---|---|---|---|---|---|---|---|
 | 0 Lowest | 0.75 | 0 (none) | 0 | off | 0.4 | 0 | 0.2 |
-| 1 Low | 1 | 0 (none) | 0 | on | 0.6 | 0 | 0.2 |
-| 2 Medium | 1.25 | 1024 | 0 | on | 0.8 | 16 | 0.2 |
-| 3 High | 1.5 | 2048 | 4 | on | 1 | 32 | 0.2 |
+| 1 Low | 1 | 0 (none) | 0 | on | 0.6 | 0 | 0.25 |
+| 2 Medium | 1.25 | 1024 | 0 | on | 0.8 | 16 | 0.25 |
+| 3 High | 1.5 | 2048 | 4 | on | 1 | 32 | 0.25 |
 | 4 Full | 2 | 2048 | 4 | on | 1 | 48 | 0.4 |
 | 5 Rich | 2 | 2048 | 4 | on | 1 | 48 | 0.7 |
 | 6 Ultra | 2 | 2048 | 4 | on | 1 | 48 | 99 |
@@ -202,9 +202,9 @@ The median luma of the wall in the sun is within 0.05 of before (0.34 to 0.35 on
 
 ## The effects on the ladder
 
-The effects (`js/effects.js`, rules in [rendering.md](rendering.md), "Effects") are not columns of the levels: each effect carries its own measured cost, and a level carries `effectMs`. `Game.applyEffects` puts in force, for each effect, the highest level up to the player's choice that costs no more than `effectMs` of the level in force (Auto only). So as the frame time steps the ladder down, the step to Rich gives up the effects over 0.7 ms (the high occlusion and the edge smoothing), the step to Full those over 0.4 ms (the shadow cascades and the low occlusion), and only the step from Full to High loses pixel ratio; there only the effects of 0.2 ms or less are left (land detail, reflections, grade, glare, speed blur).
+The effects (`js/effects.js`, rules in [rendering.md](rendering.md), "Effects") are not columns of the levels: each effect carries its own measured cost, and a level carries `effectMs`. `Game.applyEffects` puts in force, for each effect, the highest level up to the player's choice that costs no more than `effectMs` of the level in force (Auto only). So as the frame time steps the ladder down, the step to Rich gives up the effects over 0.7 ms (the high occlusion and the edge smoothing), the step to Full those over 0.4 ms (the shadow cascades and the low occlusion), and only the step from Full to High loses pixel ratio; there only the effects of 0.25 ms or less are left (land detail, reflections, grade, glare, speed blur).
 
-A row may keep a level longer than its cost (`keep` in `Effects.LIST`, read by `Effects.keepOf`): that level counts as `keep` ms on the ladder. Only the ground texture does: its Medium (1.7 ms) counts as 0.7, because it is the most look for its time of any effect. So the ground texture goes down in three steps: the step to Rich gives up its High (the relief, 0.6 ms, hard to see) with the high occlusion and the edge smoothing; the step to Full gives up Medium for Low (1.4 ms, the largest saving there) with the shadow cascades and the low occlusion; the step from Full to High turns Low (0.3 ms) off with the pixel ratio. A step is a uniform: the land's program is the same at every level, the textures are made once in a worker as the settings are read (`Effects.prepare`), so a step never compiles or makes a texture. The ladder's own rules (two slow windows down, eight good windows up, the grace and the retry block) are the hysteresis; the ground texture adds none. `world-ground-flip` rides 2.2 km in the far chase while the dialog and the ladder flip it 480 times: no land tile is lost or left undrawn, the land always has a program, and the only frames over 50 ms are the ones that compile (the first change of the cascades).
+A row may keep a level longer than its cost (`keep` in `Effects.LIST`, read by `Effects.keepOf`): that level counts as `keep` ms on the ladder. Two do. The roadside (`js/world/roadside.js`): its Low counts as 0.25, so a phone has it at every level over Lowest, and its High as 0.4, so a desktop has it down to Full; it is the dearest row and the most look for its time. And the ground texture: its Medium (1.7 ms) counts as 0.7, because it is the most look for its time of any effect. So the ground texture goes down in three steps: the step to Rich gives up its High (the relief, 0.6 ms, hard to see) with the high occlusion and the edge smoothing; the step to Full gives up Medium for Low (1.4 ms, the largest saving there) with the shadow cascades and the low occlusion; the step from Full to High turns Low (0.3 ms) off with the pixel ratio. A step is a uniform: the land's program is the same at every level, the textures are made once in a worker as the settings are read (`Effects.prepare`), so a step never compiles or makes a texture. The ladder's own rules (two slow windows down, eight good windows up, the grace and the retry block) are the hysteresis; the ground texture adds none. `world-ground-flip` rides 2.2 km in the far chase while the dialog and the ladder flip it 480 times: no land tile is lost or left undrawn, the land always has a program, and the only frames over 50 ms are the ones that compile (the first change of the cascades).
 
 ## What the effects cost
 
@@ -223,6 +223,8 @@ Measured with `node tools/terrain-check.mjs world-quality --world tremola --gpu 
 | Reflections | 0.1 | 0 | 0.1 | 0.1 |
 | Ground texture low / medium / high (`world-quality --desk --measure --parts fx-groundTex` at s 1319, 1600 and 2600 by day, the most of the three; at the Balanced preset's 2160 x 1350 Medium is 0.7 to 1.0) | 0.3 / 1.7 / 2.3 | | | 0.3 / 1.7 / 2.3 (Medium kept as 0.7) |
 | Ground cover (s 1600, the defaults and `groundCover`, 5 rounds, two runs: 165,000 more triangles) | 1.0 and 1.3 (GPU 0.9, 1.1) | | | 1.3 |
+
+The roadside was measured apart (`world-look`, level off, low and high in turn, seven rounds of seven frames, median of the paired differences, the Tremola at s 1319, 5934 and 10900, 23 December 2026): at 2880 x 1800 its Low adds 1.5 to 2.3 ms and its High 4.9 to 5.8 ms to a frame of 20 to 21.5 ms, the draw's submit 0.3 to 0.4 and 0.6 to 0.8 ms of it. Grass is half of it (2.5 to 3.6 ms), shrubs 0.8 to 1.3, the crags 1.0 to 1.2. On the phone page (487 x 1055, the same GPU, so no measure of a real phone) Low adds 1.7 to 2.2 ms.
 
 The whole frame with every effect on drew in 11.6 ms by day. For scale: the pixel ratio from 2 to 1.5 saved 3.4 ms, the samples 1.9 ms, the shadows 1.5 ms.
 

@@ -438,8 +438,8 @@ const GroundTex = {
                 }
                 const crack = (1 - Math.min(1, (second - first) * 160)) * GroundTex.smooth(0.45, 0.65, broken(u, v));
                 const i = x + y * n, b = broad(u, v), l = GroundTex.smooth(0.58, 0.7, lichen(u, v));
-                h[i] = Math.max(0, b - crack * crack * 0.3);
-                const tone = (0.75 + 0.5 * b) * (1 - crack * crack * 0.35);
+                h[i] = Math.max(0, b - crack * crack * 0.12);
+                const tone = (0.75 + 0.5 * b) * (1 - crack * crack * 0.1);
                 rgb[i * 3] = tone * (1 + 0.15 * l); rgb[i * 3 + 1] = tone * (1 + 0.15 * l); rgb[i * 3 + 2] = tone * (1 - 0.1 * l);
             }
         }
@@ -586,6 +586,8 @@ if (uGround > 0.0) {
         vec3 up = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
         if (up.y < 0.0) up = -up;
         vec2 xz = vLandPos.xz;
+        // Grass does not hold on a face past about 55 degrees: whatever colour the land's 8 m map has there, it is rock
+        base = mix(base, groundMean[4], smoothstep(0.42, 0.56, 1.0 - up.y) * 0.85 * groundAll);
         // The fields, read twice: the second larger and turned, so the 24 m repeat does not line up
         mat2 turn = mat2(0.8, -0.6, 0.6, 0.8);
         vec3 planes = pow(abs(up), vec3(4.0));

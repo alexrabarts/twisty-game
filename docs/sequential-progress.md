@@ -2579,6 +2579,17 @@ judged it. Median frame times on Tremola are 5.1 to 6.6 ms, the same range as be
 - Open by the critics: the cracks are thin and a little too long; the join of the stone wall and the green face at s 3240 is a razor line.
 - Cost on the mini's GPU at the top level: median frame up 0.2 to 0.6 ms at seven of eight places and 0.5 ms down at one (5.1 to 6.6 ms before).
 
+## 23 December 2026: the roadside rebuilt
+
+The owner called the sweep's graphics "very minor tweaks" and asked for one large change. The land within 120 m of the road is now built rather than painted: grass in blades and clumps, shrubs, flowers, loose stones, and crags of joined granite blocks (`js/world/roadside.js`, effect `roadside`: off, low, high).
+
+- **How it was judged.** Fresh critics who saw only pictures. Blind pairs, old against new: new won six of six in both rounds, sure 88 to 95 in the last; three of the six pairs "look like a different game", none did in the first round. Art directors against a fixed bar: 0 of 6 views passed in the first round with all three; in the last, 0 of 6 with one and 2 of 6 (s 5934, s 7000) with the other.
+- **Changed after the last round, not judged since:** crags stop at 120 m (200 m before), none on a small mound, the stone's shaded and lit sides nearer in tone, the stone a little darker.
+- **What taught the most.** Blocks at heights of their own read as a heap of boulders: they need shared beds. Single blocks on a smooth slope read as planks: a crag is whole or it is not there. Rock was missing under a bridge because the road's clearance is measured in plan, and that bridge was the ride itself 400 m on.
+- **Cost** (`.agent/system/graphics.md`): High 4.9 to 5.8 ms, Low 1.5 to 2.3 ms at 2880 x 1800 on the M4 mini, measured before the shorter reach. No real phone was measured.
+- **Riding** (700 frames, Tremola): no chunk near the camera was missing at either level. One earlier run counted 24 while other work shared the machine.
+- **Open.** A phone held upright shows little of it: the frame cuts off the banks. Slabs lie loose on the hill above the railway (Susten, s 9900). Rows of blocks above the hairpin walls (s 10900) still look regular. The painted rock on far hills looks smeared. The wedge beside the high wall at s 3240 is still bare earth, and plain green on a phone. The grass below the road's left edge stops in a line. The verge is the same flat strip everywhere.
+
 ## 23 December 2026: the world tests made faster
 
 The slow world tests spent their time in two places, found with a CPU profile of `world-meets` on the Tremola.
