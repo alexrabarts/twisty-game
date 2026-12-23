@@ -172,6 +172,16 @@ class TownGround {
         return { core: Infinity, street: R.streetYardM, edge: R.edgeYardM, farm: R.farmYardM }[level] || 0;
     }
 
+    // Whether a core's paving lies at (x, z), and whether a house at (x, z) has its yard, where the land falls by `fall`
+    static coreHolds(buildings, x, z, fall) {
+        if (TownGround.levelAt(buildings, x, z) !== 'core') return false;
+        const R = TownGround.RULE, F = R.fall, density = TownGround.levelCache.get(buildings).density(x, z);
+        const t = Math.max(0, Math.min(1, (density - R.levels.core + R.blend) / (2 * R.blend))), core = t * t * (3 - 2 * t);
+        return fall <= (F.yard[0] + F.yard[1]) / 2 * (1 - core) + (F.core[0] + F.core[1]) / 2 * core;
+    }
+
+    static yardHolds(fall) { return fall <= (TownGround.RULE.fall.yard[0] + TownGround.RULE.fall.yard[1]) / 2; }
+
     static get LEVEL_NAMES() { return [null, 'farm', 'edge', 'street', 'core']; }
 
     static key(i, j) { return (i + 32768) * 65536 + (j + 32768); }
@@ -398,13 +408,20 @@ class TownGround {
     // The land's fall at (x, z), metres a metre: read at the land's own nodes from the two beside each, and blended
     // between them, so its lines are smooth and not those of the land's triangles. null where a tile is not held
     fallAt(x, z) {
-        const cell = WorldData.CELL_M, u = x / cell, v = z / cell, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
-        const falls = this.falls || (this.falls = new Map());
+        const fall = TownGround.fallFrom((a, b) => this.ground.tileHeight(a, b, false), x, z, this.falls || (this.falls = new Map()));
+        if (fall === null) this.unread = true;
+        return fall;
+    }
+
+    // The same from any land: `height(x, z)` its height or null, `falls` a Map kept for its nodes. The importer's ways
+    // to the houses read it (tools/world/access.mjs)
+    static fallFrom(height, x, z, falls) {
+        const cell = 8, u = x / cell, v = z / cell, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
         const node = (m, n) => {
             const key = TownGround.key(m, n);
             let f = falls.get(key);
             if (f !== undefined) return f;
-            const y = (p, q) => this.ground.tileHeight(p * cell, q * cell, false);
+            const y = (p, q) => height(p * cell, q * cell);
             const x0 = y(m - 1, n), x1 = y(m + 1, n), z0 = y(m, n - 1), z1 = y(m, n + 1);
             if (x0 === null || x1 === null || z0 === null || z1 === null) return null;
             f = Math.hypot(x1 - x0, z1 - z0) / (2 * cell);
@@ -412,7 +429,7 @@ class TownGround {
             return f;
         };
         const p = node(i, j), q = node(i + 1, j), r = node(i, j + 1), s = node(i + 1, j + 1);
-        if (p === null || q === null || r === null || s === null) { this.unread = true; return null; }
+        if (p === null || q === null || r === null || s === null) return null;
         return (p * (1 - a) + q * a) * (1 - b) + (r * (1 - a) + s * a) * b;
     }
 

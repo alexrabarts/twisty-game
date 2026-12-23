@@ -34,7 +34,7 @@ import { KIND } from './buildings.mjs';
 import { seal } from './tour.mjs';
 import { RAIL_FILE, decodeRail } from './rail.mjs';
 import { resolveCacheDir, findGpkg } from './cache.mjs';
-import { townLevelAt, townYardM } from './townground.mjs';
+import { TownGround, townLevelAt, townYardM } from './townground.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -665,15 +665,19 @@ const deltas = vs => { let last = 0; return vs.map(v => { const c = Math.round(v
 // ([[x, z], ...] lines in local metres), `rail` the folder's decoded rail data or null, `paved(x, z)` whether a place
 // is in a paved core (the town's ground), or null. Returns {access, report}
 export function buildAccess({ world, ways = [], rail = null, paved = undefined, town = true }) {
-  // The town's ground (js/world/townground.js, the rule the runtime lays): a core is paved wall to wall, so its paving
-  // is the way there; a village street's, an edge's and a farmstead's yard round each house is laid by the town's
-  // ground, and a way starts at the yard's edge
+  // The town's ground (js/world/townground.js, the rule the runtime lays): a core is paved wall to wall where its land is
+  // near level, so its paving is the way there; a village street's, an edge's and a farmstead's yard round each house is laid by the town's
+  // ground, and a way starts at the yard's edge, or by the door where the land falls too much for a yard
   const levelAt = town ? (x, z) => townLevelAt(world.buildings, x, z) : () => null;
+  const falls = new Map(), fallAt = (x, z) => {
+    const fall = TownGround.fallFrom((a, b) => { const y = landHeight(world.tiles, a, b); return Number.isFinite(y) ? y : null; }, x, z, falls);
+    return fall === null ? Infinity : fall;
+  };
   if (paved === undefined) {
     const cells = new Map();
     paved = town ? (x, z) => {
       const key = cellKey(Math.round(x / ACCESS.gridM), Math.round(z / ACCESS.gridM));
-      if (!cells.has(key)) cells.set(key, levelAt(x, z) === 'core');
+      if (!cells.has(key)) cells.set(key, TownGround.coreHolds(world.buildings, x, z, fallAt(x, z)));
       return cells.get(key);
     } : null;
   }
@@ -765,7 +769,7 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
     // A side's door points: its middle, and on a long enough side a third of the way either side of it (a terrace's
     // neighbour can stand at the middle of a side)
     // (out from the wall by the yard the town lays round it, or the house's own ring where it lays none)
-    const out = Math.max(ACCESS.doorOutM, Math.min(townYardM(levelAt(b.x, b.z)), ACCESS.yardMaxM));
+    const out = Math.max(ACCESS.doorOutM, town && !TownGround.yardHolds(fallAt(b.x, b.z)) ? 0 : Math.min(townYardM(levelAt(b.x, b.z)), ACCESS.yardMaxM));
     const door = (s, u = 0) => ({ x: s.x + s.nx * out + s.tx * u, z: s.z + s.nz * out + s.tz * u, u });
     const doors = s => (s.length >= 5 ? [0, -0.3 * s.length, 0.3 * s.length] : [0]).map(u => door(s, u));
     const plinth = s => Math.max(0, land.floor - land.sides[s.side]);
