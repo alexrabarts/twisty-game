@@ -2578,3 +2578,14 @@ judged it. Median frame times on Tremola are 5.1 to 6.6 ms, the same range as be
 - Blind pairs, three fresh critics a round. Round 1: better at four places, worse at two (the grass was too grainy). Round 2: worse on the mossy cutting at Tremola s 3240, where cracks lay on green ground. Round 3: better at the Tremola's rock face (3 of 3, sure 80 to 85), Gotthard s 3600 (3 of 3, 60 to 65) and s 9450 (2 of 3, 55), equal at Tremola s 8500, worse at s 3240 (3 of 3, 70 to 72). After round 3 the ledges come in from 25 to 90 m; s 3240 is then as before by my own look, not by a critic.
 - Open by the critics: the cracks are thin and a little too long; the join of the stone wall and the green face at s 3240 is a razor line.
 - Cost on the mini's GPU at the top level: median frame up 0.2 to 0.6 ms at seven of eight places and 0.5 ms down at one (5.1 to 6.6 ms before).
+
+## 23 December 2026: the roadside rebuilt
+
+The owner called the sweep's graphics "very minor tweaks" and asked for one large change. The land within 120 m of the road is now built rather than painted: grass in blades and clumps, shrubs, flowers, loose stones, and crags of joined granite blocks (`js/world/roadside.js`, effect `roadside`: off, low, high).
+
+- **How it was judged.** Fresh critics who saw only pictures. Blind pairs, old against new: new won six of six in both rounds, sure 88 to 95 in the last; three of the six pairs "look like a different game", none did in the first round. Art directors against a fixed bar: 0 of 6 views passed in the first round with all three; in the last, 0 of 6 with one and 2 of 6 (s 5934, s 7000) with the other.
+- **Changed after the last round, not judged since:** crags stop at 120 m (200 m before), none on a small mound, the stone's shaded and lit sides nearer in tone, the stone a little darker.
+- **What taught the most.** Blocks at heights of their own read as a heap of boulders: they need shared beds. Single blocks on a smooth slope read as planks: a crag is whole or it is not there. Rock was missing under a bridge because the road's clearance is measured in plan, and that bridge was the ride itself 400 m on.
+- **Cost** (`.agent/system/graphics.md`): High 4.9 to 5.8 ms, Low 1.5 to 2.3 ms at 2880 x 1800 on the M4 mini, measured before the shorter reach. No real phone was measured.
+- **Riding** (700 frames, Tremola): no chunk near the camera was missing at either level. One earlier run counted 24 while other work shared the machine.
+- **Open.** A phone held upright shows little of it: the frame cuts off the banks. Slabs lie loose on the hill above the railway (Susten, s 9900). Rows of blocks above the hairpin walls (s 10900) still look regular. The painted rock on far hills looks smeared. The wedge beside the high wall at s 3240 is still bare earth, and plain green on a phone. The grass below the road's left edge stops in a line. The verge is the same flat strip everywhere.

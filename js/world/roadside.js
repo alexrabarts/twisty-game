@@ -25,8 +25,8 @@ const Roadside = {
     // By level: how far each kind goes (m), and the metres between places. `fine` is the reach of the close lattice (the
     // three places in four between those of the wide one). `blades`: the share of a clump's blades kept at all
     LEVELS: {
-        low: { grass: 42, fine: 0, crag: 90, chip: 40, stone: 45, shrub: 60, flower: 22, blades: 0.5, budgetMs: 1 },
-        high: { grass: 110, fine: 34, crag: 200, chip: 100, stone: 90, shrub: 110, flower: 40, blades: 1, budgetMs: 2 }
+        low: { grass: 42, fine: 0, crag: 80, chip: 40, stone: 45, shrub: 60, flower: 22, blades: 0.5, budgetMs: 1 },
+        high: { grass: 110, fine: 34, crag: 120, chip: 80, stone: 90, shrub: 110, flower: 40, blades: 1, budgetMs: 2 }
     },
     GRASS_M: 1,
     CRAG_M: 2,
@@ -38,6 +38,8 @@ const Roadside = {
     CRAG_FROM: 0.2,
     CRAG_ALL: 0.36,
     CRAG_UPRIGHT: 0.64,
+    // The least fall of the land over 16 m (metres a metre) for a crag
+    CRAG_WIDE_TAN: 0.55,
     // The metres between a crag's great blocks and between the smaller ones
     SLAB_M: 2.4,
     CHIP_M: 1.45,
@@ -492,7 +494,7 @@ vec3 rockP = vRockPos * 0.42;
     stone *= mix(1.0, 0.45 + 0.55 * smoothstep(0.0, 0.03, crack), sharp);
     // The land's light has little fill for a face that looks away from the sun, and beside a pale ledge it went near black:
     // the upright stone is lighter, the level a little darker
-    stone *= mix(1.3, 0.95, smoothstep(0.05, 0.75, rockN.y));
+    stone *= mix(0.98, 0.78, smoothstep(0.05, 0.75, rockN.y));
     // (wet stone is darker, and a very little warmer than the grey sky that lights it)
     stone *= mix(vec3(1.0), vec3(0.76, 0.74, 0.7), uRoadsideWet);
     // Water has run down the upright faces and left them dark; crusts of pale and of rust lichen
@@ -505,7 +507,7 @@ vec3 rockP = vRockPos * 0.42;
     vec3 moss = mix(land, vec3(0.1, 0.125, 0.035), 0.5);
     stone = mix(stone, moss * (0.45 + 0.65 * close) * mix(0.75, 1.15, stain), sky * 0.8 * smoothstep(0.2, 0.6, stain));
     // Earth at the foot, and less sky down there
-    stone *= 0.62 + 0.38 * smoothstep(-0.1, 0.55, vRockFoot);
+    stone *= 0.74 + 0.26 * smoothstep(-0.1, 0.55, vRockFoot);
     diffuseColor.rgb = stone;
 }`)
                 .replace('#include <normal_fragment_maps>', `
@@ -515,7 +517,9 @@ vec3 rockP = vRockPos * 0.42;
     vec2 cx = texture2D(tRockNormal, rockP.zy * 3.7).xy * 2.0 - 1.0, cy = texture2D(tRockNormal, rockP.xz * 3.7).xy * 2.0 - 1.0, cz = texture2D(tRockNormal, rockP.xy * 3.7).xy * 2.0 - 1.0;
     nx += cx * 0.9 * fine; ny += cy * 0.9 * fine; nz += cz * 0.9 * fine;
     vec3 bend = rockW.x * vec3(0.0, nx.y, nx.x) + rockW.y * vec3(ny.x, 0.0, ny.y) + rockW.z * vec3(nz.x, nz.y, 0.0);
-    normal = normalize((viewMatrix * vec4(normalize(rockN + bend * mix(0.5, 1.5, fine)), 0.0)).xyz);
+    // (a little toward the sky: the game's sun has no light thrown back from the land, and a lit corner stood pale as
+    // paper beside a black one)
+    normal = normalize((viewMatrix * vec4(normalize(rockN + vec3(0.0, 0.45, 0.0) + bend * mix(0.5, 1.5, fine)), 0.0)).xyz);
 }`)
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= uIndirect;
@@ -710,6 +714,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const at = (a, b) => { const v = TerrainMesh.drawnAt(mesh, a, b); return Number.isFinite(v) ? v : y; };
         const gx = (at(x + 2, z) - at(x - 2, z)) / 4, gz = (at(x, z + 2) - at(x, z - 2)) / 4, tan = Math.hypot(gx, gz), slope = 1 - 1 / Math.sqrt(1 + tan * tan);
         if (slope > R.CRAG_UPRIGHT || tan < 0.2) return;
+        // A crag is part of a hillside: on the short bank of a mound or a road's edge a few blocks are dumped rubble
+        if (Math.hypot(at(x + 8, z) - at(x - 8, z), at(x, z + 8) - at(x, z - 8)) / 16 < R.CRAG_WIDE_TAN) return;
         const edge = (R.field(x, z, 11, 34) - 0.5) * 0.26 + (R.field(x, z, 27, 35) - 0.5) * 0.2, bare = 1 - R.green(land);
         const bed = job.chips ? R.BED_M / 2 : R.BED_M, dip = Math.tan(R.BED_DIP), over = (a, b) => at(a, b) + dip * (0.55 * b - 0.835 * a);
         const nth = Math.round(over(x, z) / bed), ledge = k => GroundCover.hash(nth, job.chips ? 7 : 3, k);
