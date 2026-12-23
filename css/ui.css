@@ -992,8 +992,21 @@ body.world-ride .hud-guide {
     opacity: 1;
 }
 
-.hud-hint .hint-touch {
+.hud-hint .hint-touch,
+.hud-hint .hint-pad,
+body.pad .hud-hint .hint-keys {
     display: none;
+}
+
+/* A game controller was the last thing used (js/gamepad.js) */
+body.pad .hud-hint .hint-pad {
+    display: inline;
+}
+
+/* (a focus set by a controller is not :focus-visible in every browser) */
+body.pad [data-modal] :focus {
+    outline: 3px solid #ffffff;
+    outline-offset: 2px;
 }
 
 .hint-sep {
@@ -1421,7 +1434,7 @@ body.touch .hud-hint .hint-keys {
     display: none;
 }
 
-body.touch .hud-hint .hint-touch {
+body.touch:not(.pad) .hud-hint .hint-touch {
     display: inline;
 }
 
