@@ -533,6 +533,8 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
     static get LAY_REACH() { return 8; }
     // A road's strip holds the free nodes within this many nodes of it up at the batter (its own fill)
     static get LAY_HOLD() { return 3; }
+    // The tiles whose laid land is kept (about 110 kB each)
+    static get LAY_KEPT() { return 32; }
 
     // The land laid back: a height grid cannot hold a step, and the importer leaves one wherever two rules meet (the
     // midline between two legs too close for a slope at the batter, the end of a road's cut on a steep hillside):
@@ -569,6 +571,23 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 fixed[at] = q.zone === zones.road || q.zone === zones.bench || q.zone === zones.water ? 1 : 0;
             }
         }
+        // The land's cut is made again each time a wall near it changes, and the nodes under it are then most often the
+        // same: what was laid from the same nodes is given again (every node is compared, so no tile that a dam or a car
+        // park shaped meanwhile is given its old land)
+        const kept = TerrainMesh.laidKept || (TerrainMesh.laidKept = new Map()), name = `${tile.tx},${tile.tz},${margin}`, had = kept.get(name);
+        let same = had ? count : 0;
+        for (let at = 0; at < same; at++) if (had.raw[at] !== raw[at] || had.fixed[at] !== fixed[at]) same = 0;
+        if (same) {
+            kept.delete(name);
+            kept.set(name, had);
+            return had.laid;
+        }
+        const keep = laid => {
+            kept.delete(name);
+            kept.set(name, { raw, fixed, laid });
+            if (kept.size > TerrainMesh.LAY_KEPT) kept.delete(kept.keys().next().value);
+            return laid;
+        };
         const rise = [c * S, c * S * Math.SQRT2];
         // Nothing to lay back where no node stands a step over the one beside it (most tiles away from the roads)
         let steps = false;
@@ -579,9 +598,18 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             }
         }
         const lowered = new Map();
-        if (!steps) return { at: (i, j) => raw[(j + pad) * span + i + pad], lowered };
+        if (!steps) return keep({ at: (i, j) => raw[(j + pad) * span + i + pad], lowered });
         // What the roads' strips ask of each node: the bank over a strip (`over`), the bank under one (`under`) and
         // the fill under one (`fill`)
+        // (the falls over the distance from a strip's node, once each: this loop is half of the building of the land)
+        const wide = 2 * K + 1, bank = new Float64Array(wide * wide), foot = new Float64Array(wide * wide).fill(Infinity);
+        for (let b = -K; b <= K; b++) {
+            for (let a = -K; a <= K; a++) {
+                const d = c * Math.hypot(a, b), k = (b + K) * wide + a + K;
+                bank[k] = S * d;
+                if (Math.abs(a) <= hold && Math.abs(b) <= hold) foot[k] = batter * d;
+            }
+        }
         const over = new Float32Array(count).fill(Infinity), under = new Float32Array(count).fill(-Infinity), fill = new Float32Array(count).fill(-Infinity);
         for (let j = 0; j < span; j++) {
             if (j % 8 === 0) yield;
@@ -589,11 +617,12 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 if (!fixed[j * span + i] ) continue;
                 const h = raw[j * span + i];
                 for (let b = Math.max(0, j - K); b <= Math.min(span - 1, j + K); b++) {
-                    for (let a = Math.max(0, i - K); a <= Math.min(span - 1, i + K); a++) {
-                        const at = b * span + a, d = c * Math.hypot(a - i, b - j);
-                        if (h + S * d < over[at]) over[at] = h + S * d;
-                        if (h - S * d > under[at]) under[at] = h - S * d;
-                        if (Math.abs(a - i) <= hold && Math.abs(b - j) <= hold && h - batter * d > fill[at]) fill[at] = h - batter * d;
+                    const row = (b - j + K) * wide + K - i;
+                    for (let a = Math.max(0, i - K), to = Math.min(span - 1, i + K); a <= to; a++) {
+                        const at = b * span + a, fall = bank[row + a], low = h - foot[row + a];
+                        if (h + fall < over[at]) over[at] = h + fall;
+                        if (h - fall > under[at]) under[at] = h - fall;
+                        if (low > fill[at]) fill[at] = low;
                     }
                 }
             }
@@ -634,7 +663,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 if (now[at] < raw[at]) lowered.set(j * n + i, now[at]);
             }
         }
-        return { at: (i, j) => now[(j + pad) * span + i + pad], lowered };
+        return keep({ at: (i, j) => now[(j + pad) * span + i + pad], lowered });
     }
 
     // The land of a tile cut to the retaining walls that cross it. A height grid of 8 m nodes cannot hold a wall: the

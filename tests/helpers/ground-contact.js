@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // How the drawn bike stands on the drawn ground of a world (Vehicle.groundPose; .agent/system/handling.md, "The bike
 // stands on the ground"), measured from outside: the ground is read by casting down onto the drawn road, verge, works
 // and land meshes, never from the physics, and the bike, its wheels and the rider's boot from their own matrices.

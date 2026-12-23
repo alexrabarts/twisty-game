@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // The land at the ride's bridge ends and under its verge, read from the drawn triangles. Shared by the node test
 // (tests/unit/world-bridge-ends.test.js) and tools/world/debug/bridge-ends.mjs.
 //

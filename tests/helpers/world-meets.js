@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // Where two roads meet, or run beside each other, as drawn: every junction node of a world, the ride's and the side
 // roads' own (a side road that meets another side road is ridden in free roam), read from the drawn triangles only
 // (land tiles at full detail, every road's ribbon and works). Shared by tests/unit/world-meets.test.js. No imports.

@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // The land and the wall ends beside the ride, read from the drawn triangles only (the land tiles at full detail, the
 // road works' ground and stone, the road ribbons). Shared by the node test (tests/unit/world-spikes.test.js) and
 // `node tools/world/verify.mjs spikes`. Two self-contained functions with no imports, so a probe can pass them into a
