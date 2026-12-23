@@ -2655,3 +2655,12 @@ The owner rode the live site: "the rocks pop in too much. can we trade draw dist
 - **Lone slabs.** The longer reach showed groups of a few slabs on green hills. A group under `CRAG_LEAST` is taken out, counted across the chunk's side.
 - **Cost** at 2880 x 1800 on the M4 mini, shared with other jobs: about 1 ms more a frame on High, about 0.5 ms on the phone page. No real phone was measured.
 - **Open.** Thin strips of slabs on far green hills, seen now that crags are drawn to 400 m (Susten to Gadmen s 14300, Tremola s 7100). Asking for steeper land where it is green (`CRAG_GREEN` 0.18 for 0.13) was tried: most strips stay and the crag beside the road at s 7000 comes apart.
+
+## 23 December 2026: the sweep branch against main, the whole unit set
+
+392 parts (`tools/test-parts.mjs`), each red one compared by its message with plain `main`.
+
+- **No longer red:** `world-carpark-cover`, `world-tree-count` and the spike table on nine stages. `world-structures` fails two tests where `main` fails four.
+- **Red as on `main`:** `world-build-steps`, `world-checkpoints`, `world-ghost-ride`, `world-junctions`, `world-land-seams`, `world-walls`, `world-wall-brush`, `world-meets` (guttannen-grimsel), `world-places-clean` (grimsel-furka), `world-side-roads` on nine stages, `world-spikes` on goeschenen-susten and grimsel-furka.
+- **One count up:** `world-side-roads` on the three stages of `worlds/susten` counts 16 rides that fall off the road where `main` counts 15 (the table holds 12). The likely cause is the paving that now stops on steep land: a rider who misses a hairpin turn lands on grass. Not proven ride by ride; the table is not raised.
+- `world-structures` counts 422 corners apart where `main` counts 408, and 472 shared planes where `main` counts 591.
