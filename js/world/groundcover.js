@@ -221,6 +221,8 @@ if (uGroundCover > 0.0) {
     if (coverMacro > 0.0) {
         vec3 up = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
         float steep = smoothstep(0.2, 0.42, 1.0 - abs(up.y));
+        // The pattern is read from above, so on a face near upright it is drawn out into streaks: none there
+        coverMacro *= 1.0 - smoothstep(0.42, 0.56, 1.0 - abs(up.y));
         vec2 p = vLandPos.xz;
         // Fields metres across: where the grass is dry, where the ground is bare, where it is stony
         float m1 = landNoise(p * 0.23 + 5.0), m2 = landNoise(p * 0.071 + 11.0), m3 = landNoise(p * 0.61 + 3.0);
@@ -234,7 +236,7 @@ if (uGroundCover > 0.0) {
         vec3 macro = mix(base, ${v3(G.STRAW)} * baseLum / ${f(lum(G.STRAW))}, dry * 0.3 * (1.0 - steep));
         macro = mix(macro, ${v3(G.SOIL)} * baseLum * 0.85 / ${f(lum(G.SOIL))}, bareField * 0.25 * (1.0 - steep));
         macro *= 0.9 + 0.2 * m3;
-        coverNear = uGroundCover * (1.0 - smoothstep(${f(G.NEAR_M)}, ${f(G.FAR_M)}, coverDist));
+        coverNear = uGroundCover * (1.0 - smoothstep(${f(G.NEAR_M)}, ${f(G.FAR_M)}, coverDist)) * (1.0 - smoothstep(0.42, 0.56, 1.0 - abs(up.y)));
         vec3 surface = macro;
         if (coverNear > 0.0) {
             // Two readings of the pattern, one turned and larger, crossing over in patches, so no repeat lines up
