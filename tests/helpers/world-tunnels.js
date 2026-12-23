@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // Land and the tubes of tunnels and galleries, as they are drawn. One window function for jest
 // (tests/unit/world-tunnels.test.js) and for the page (tools/terrain-check.mjs world-tunnels): it is passed to the page
 // as source, so it reads nothing from outside its own body but `game` (for THREE) and `env`.

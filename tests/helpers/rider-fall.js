@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // A rider's fall measured from outside (Vehicle.beginRiderFall, stepRiderFall, drawRiderFall): the real Vehicle is
 // crashed and stepped as Game steps it, and every frame is read back from what is drawn (the rider's own matrices),
 // never from the fall's own state. Shared by tests/unit/rider-fall.test.js and tests/unit/world-rider-fall.test.js.

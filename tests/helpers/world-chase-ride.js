@@ -5,6 +5,9 @@
 // brakeMs2 and speeding up at gainMs2, as tools/autopilot.js's world pilot does.
 import { readFileSync } from 'node:fs';
 
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 export const DT = 1 / 60;
 export const G = 9.81;
 

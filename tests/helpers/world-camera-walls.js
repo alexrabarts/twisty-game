@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // The chase camera of a world against what stands beside the road: retaining walls and their parapets, buildings and
 // the land. Shared by tests/unit/world-camera-walls.test.js. It reads the walls from the builders' own records (the
 // ride's wall plan, the side roads' runs, the houses' wall rects) with its own geometry, not the camera's, so a

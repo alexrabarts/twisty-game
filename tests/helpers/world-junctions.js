@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // The junctions of a world as they are drawn. Shared by the node test (tests/unit/world-junctions.test.js) and the GPU
 // probe (tools/terrain-check.mjs world-junctions). Two self-contained functions with no imports, so a probe can pass
 // them into a page with toString().

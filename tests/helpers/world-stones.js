@@ -7,6 +7,9 @@
 import { roadBands, clearanceOf, sceneryOf } from './world-clearance.js';
 import { findHairpins } from '../../tools/world/verify.mjs';
 
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // The road turns this much or more over BEND_SPAN_M round a place on a hairpin's arc (a straight turns nothing; a
 // hairpin made of two bends has a short straight between them, and its row goes on along it)
 const BEND_SPAN_M = 40;

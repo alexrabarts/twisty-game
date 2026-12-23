@@ -12,6 +12,9 @@
 import { readFileSync } from 'node:fs';
 import { drawnBarrierNear, parapetAt } from './world-offroad.js';
 
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 const DT = 1 / 60, G = 9.81;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 

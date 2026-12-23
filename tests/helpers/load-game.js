@@ -55,6 +55,12 @@ export function loadWorldPhysics() {
     return new Function(`${loadScript('world/physics.js')}\nreturn WorldPhysics;`)();
 }
 
+// The language's own globals, handed to the scripts as parameters like the browser's. In jest's sandbox each read of a
+// global goes through the vm context's lookup, and the land's inner loops read Math millions of times: as parameters
+// they are the same objects, so a test that replaces Math.random still does. (Date, performance and the timers are left
+// to the lookup: jest replaces those whole)
+const BUILT_IN = { Math, Number, Object, Array, Map, Set, WeakMap, String, Boolean, Symbol, JSON, Promise, Error, isNaN, parseFloat, parseInt, ArrayBuffer, DataView, Float32Array, Float64Array, Int8Array, Int16Array, Int32Array, Uint8Array, Uint8ClampedArray, Uint16Array, Uint32Array };
+
 // The game classes, built once per THREE and per file set. `log` receives the
 // console lines the build prints (FLOATING OBJECTS, TERRAIN-ROAD OVERLAP).
 // `sources` replaces a file's text by name ('vehicle.js': an older revision's).
@@ -68,10 +74,10 @@ export function loadGame(THREE = realThree(), log = [], sources = {}) {
     };
     const storage = { getItem: () => null, setItem() {} };
     const factory = new Function(
-        'THREE', 'document', 'localStorage', 'console', 'TextDecoder', 'crypto',
+        'THREE', 'document', 'localStorage', 'console', 'TextDecoder', 'crypto', ...Object.keys(BUILT_IN),
         `${source}\nreturn { Tuning: typeof Tuning === 'undefined' ? undefined : Tuning, WorldPhysics, CHARACTERS, BIKE_MODELS, Environment, TourSystem, RockfallSystem, Vehicle, Terrain, Course, RaceTiming, Cones, Traffic, Car, AtmosphereTrack, Route, PolylineRoute, LegRoute, Ground, LegGround, WorldData, WorldSurfaces, WorldGraph, WorldRoute, WorldGround, WorldStreamer, RoadMesh, RoadSurface, TubeLining, TubeShade, StructureStyles, StructureShade, StructureBuild, TerrainMesh, Horizon, FarLand, LandShade, RoadClearance, EdgeStyles, Scenery, Roadworks, WorldPlaces, PlaceMesh, StopArea, CarPark, ParkedCars, TownGround, EndShot, LegStart, RoadSigns, WorldGuide, WorldRun, WorldAssist, WorldCamera, WorldLooks, WorldDams, WorldDamData, Dams, Water: typeof Water === 'undefined' ? undefined : Water, WorldAccess, AccessWorld, WorldRail, RailMesh, RailTrains, RailWorld, WorldEnvironment, LanePilot };`
     );
-    return { THREE, log, ...factory(THREE, canvasStub(), storage, sink, NodeTextDecoder, webcrypto) };
+    return { THREE, log, ...factory(THREE, canvasStub(), storage, sink, NodeTextDecoder, webcrypto, ...Object.values(BUILT_IN)) };
 }
 
 // The old procedural legs (js/environment.js, js/terrain.js, js/course.js): the game no longer rides them, and only
