@@ -19,14 +19,20 @@
 // shader has by then shrunk what the shorter list leaves out.
 const Roadside = {
     CHUNK_M: 16,
-    // (a crag's blocks are few and seen from far off: larger chunks, fewer draws)
-    CRAG_CHUNK_M: 32,
-    sizeOf: kind => kind === 'crag' ? Roadside.CRAG_CHUNK_M : Roadside.CHUNK_M,
+    // (a crag's blocks are few and seen from far off: larger chunks, fewer draws. 'crag' has the great blocks alone, the
+    // only ones drawn far off; 'chip' the smaller ones between them and the grass at their feet)
+    CRAG_CHUNK_M: 64,
+    STONE_CHUNK_M: 32,
+    sizeOf: kind => kind === 'crag' ? Roadside.CRAG_CHUNK_M : kind === 'chip' || kind === 'rock' ? Roadside.STONE_CHUNK_M : Roadside.CHUNK_M,
     // By level: how far each kind goes (m), and the metres between places. `fine` is the reach of the close lattice (the
-    // three places in four between those of the wide one). `blades`: the share of a clump's blades kept at all
+    // three places in four between those of the wide one). `blades`: the share of a clump's blades kept at all.
+    // `seen`: a stone is drawn to this many metres off times the root of its half length (up to its kind's reach), and
+    // grows to its size over the second half of the way in. So on the screen all of them grow at one slow speed, a few
+    // pixels a second at a ride's pace. At one short reach for all, every block of a crag rose out of the ground at
+    // once and near enough to watch, by up to 300 pixels a second
     LEVELS: {
-        low: { grass: 42, fine: 0, crag: 80, chip: 40, stone: 45, shrub: 60, flower: 22, blades: 0.5, budgetMs: 1 },
-        high: { grass: 110, fine: 34, crag: 120, chip: 80, stone: 90, shrub: 110, flower: 40, blades: 1, budgetMs: 2 }
+        low: { grass: 42, fine: 0, crag: 240, chip: 130, stone: 120, shrub: 60, flower: 22, blades: 0.5, seen: 150, budgetMs: 1 },
+        high: { grass: 110, fine: 34, crag: 400, chip: 180, stone: 170, shrub: 110, flower: 40, blades: 1, seen: 240, budgetMs: 2 }
     },
     GRASS_M: 1,
     CRAG_M: 2,
@@ -37,6 +43,9 @@ const Roadside = {
     // The slope (0 flat, 1 upright: 1 less the normal's rise) from which a bank is crag, and at which it is all crag
     CRAG_FROM: 0.2,
     CRAG_ALL: 0.36,
+    // How much steeper than bare land the greenest must be. More of it takes the crags beside the road apart (0.18 does at
+    // the Tremola's s 7000) before the thin strips of blocks on far green hills are gone
+    CRAG_GREEN: 0.13,
     CRAG_UPRIGHT: 0.64,
     // The least fall of the land over 16 m (metres a metre) for a crag
     CRAG_WIDE_TAN: 0.55,
@@ -50,13 +59,26 @@ const Roadside = {
     SLAB_CLEAR_M: 0.6,
     // Plants leave a face steeper than this bare: on one near upright they are flecks stuck to a wall
     PLANT_STEEP: 0.5,
-    // The metres the eye moves before the chunks are listed again; the ms given to a first set, and to a chunk that is
-    // missing right by the camera
+    // The metres the eye moves before the chunks are listed again, and those that are a jump; the ms given to a first
+    // set or the set after a jump, and to a chunk that is missing right by the camera or well inside its reach
     LIST_M: 2,
-    FIRST_MS: 220,
+    JUMP_M: 60,
+    FIRST_MS: 500,
     NEAR_MS: 4,
+    // A chunk that comes late, inside its kind's reach, rises out of the ground over this (ms), from this deep (m)
+    RISE_MS: 900,
+    RISE_M: { slab: 2.6, chip: 1.4, rock: 0.9, shrub: 0.8, plant: 0.4 },
+    // A crag has at least this many great blocks, or smaller ones, each within a chain of LINK_M of the next: fewer on a
+    // green hill are slabs somebody left there
+    CRAG_LEAST: { crag: 14, chip: 24 },
+    LINK_M: 4.2,
     // Past this a blade and a leaf are one triangle each (m)
     SIMPLE_M: 22,
+    // Past this a crag's great block, and a smaller one, is a plain box (m)
+    BOX_M: 130,
+    CHIP_BOX_M: 60,
+    // A block moves to its bed and reaches out from its place: no place is asked for further outside its chunk than this (m)
+    PAVED_M: 14,
     // How far off a shrub, a stone or a crag still throws a shadow (m)
     SHADOW_M: 45,
 
@@ -301,12 +323,13 @@ const Roadside = {
     },
 
     // A block of a crag, two units each way: the solid a set of planes leaves, whole faces and sharp corners. Three pairs
-    // of joints near square to each other, then the edges and corners that have broken off
-    slabGeometry(seed) {
+    // of joints near square to each other, then the edges and corners that have broken off.
+    // `far`: the three pairs alone, a box
+    slabGeometry(seed, far = false) {
         const random = GroundCover.random(seed), planes = [], wild = (v, k) => v + (random() - 0.5) * k;
         const add = (x, y, z, d) => planes.push({ n: new THREE.Vector3(x, y, z).normalize(), d });
         for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) add(wild(x, 0.22), wild(y, x || z ? 0.2 : 0), wild(z, 0.22), 0.86 + random() * 0.12);
-        for (let k = 0; k < 7; k++) { const a = (k + random()) / 7 * Math.PI * 2, up = random() * 1.5 - 0.45; add(Math.cos(a), up, Math.sin(a), 1.08 + random() * 0.24); }
+        for (let k = 0; k < (far ? 0 : 7); k++) { const a = (k + random()) / 7 * Math.PI * 2, up = random() * 1.5 - 0.45; add(Math.cos(a), up, Math.sin(a), 1.08 + random() * 0.24); }
         const position = [], normal = [], u = new THREE.Vector3(), v = new THREE.Vector3();
         for (const face of planes) {
             // A square on the plane, cut by every other one
@@ -414,8 +437,9 @@ reflectedLight.indirectDiffuse *= uIndirect;
 
     // Granite by world position on the three planes, so a crag of many blocks is one face: grain, cracks, the dark of old
     // lichen, rust, and moss and grass on what looks at the sky
-    // `crag`: the sheet over a bank, whose vertices carry the land's colour and how far they stand out of it (`foot`)
-    rockMaterial(reach, crag = false) {
+    // `crag`: a crag's block and not a loose stone. `reach`: the furthest the kind goes; `seen`: LEVELS; `whole`: the
+    // reach of the level's crags, over which every stone goes from the land's look to its own
+    rockMaterial({ reach, seen, whole }, crag = false) {
         const f = GroundCover.float, u = Roadside.uniforms;
         if (!u.tRockNormal.value) u.tRockNormal.value = Roadside.flat(128, 128, 255);
         if (!u.tRockGrain.value) u.tRockGrain.value = Roadside.flat(188, 188, 188);
@@ -426,22 +450,27 @@ reflectedLight.indirectDiffuse *= uIndirect;
         material.onBeforeCompile = shader => {
             Object.assign(shader.uniforms, { tRockNormal: u.tRockNormal, tRockGrain: u.tRockGrain, uRoadsideWet: u.uRoadsideWet, uIndirect: LandShade.uniforms.uIndirect, uLandFloor: LandShade.uniforms.uLandFloor });
             shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', '#include <common>\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying float vRockFoot;')
+                .replace('#include <common>', '#include <common>\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying vec3 vRockLand;\nvarying float vRockFoot;')
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
     vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     vec3 eye = -(viewMatrix[3].xyz * mat3(viewMatrix));
-    // Sinks into the ground at the end of its reach
-    transformed *= 1.0 - smoothstep(${f(reach * 0.8)}, ${f(reach)}, distance(root, eye));
+    mat3 turn = mat3(instanceMatrix);
+    vec3 size = vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2]));
+    // Sinks into the ground at the end of its own reach: the small ones first, and no two like ones together
+    float mine = fract(dot(root.xz, vec2(0.7548, 0.5698)));
+    float ends = min(${f(reach)}, pow(max(size.x, size.z), 0.25) * ${f(seen)}) * (0.75 + 0.25 * mine);
+    transformed *= 1.0 - smoothstep(ends * 0.5, ends, distance(root, eye));
     vRockPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
 #ifdef CRAG
     // (a block's lower part is in the shade of the one under it)
     vRockFoot = position.y * 0.6 + 0.35;
+    // (the hill it stands in rises toward its back)
+    vRockLand = normalize(vec3(0.0, 1.0, 0.0) - 0.8 * vec3(turn[2].x, 0.0, turn[2].z) / sqrt(size.z));
 #else
     vRockFoot = vRockPos.y - root.y;
+    vRockLand = vec3(0.0, 1.0, 0.0);
 #endif
-    mat3 turn = mat3(instanceMatrix);
-    vec3 size = vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2]));
     vRockNormal = normalize(mat3(modelMatrix) * (turn * (normal / size)));
 }`);
             shader.fragmentShader = shader.fragmentShader
@@ -453,6 +482,7 @@ uniform float uLandFloor;
 uniform float uRoadsideWet;
 varying vec3 vRockPos;
 varying vec3 vRockNormal;
+varying vec3 vRockLand;
 varying float vRockFoot;
 float rockHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float rockNoise(vec2 p) { vec2 i = floor(p), w = fract(p); w = w * w * (3.0 - 2.0 * w); return mix(mix(rockHash(i), rockHash(i + vec2(1.0, 0.0)), w.x), mix(rockHash(i + vec2(0.0, 1.0)), rockHash(i + vec2(1.0, 1.0)), w.x), w.y); }`)
@@ -467,6 +497,9 @@ vec3 rockN = normalize(vRockNormal);
 vec3 rockW = pow(abs(rockN), vec3(4.0));
 rockW /= rockW.x + rockW.y + rockW.z;
 vec3 rockP = vRockPos * 0.42;
+// Far off a stone has the colour and the light of the land it stands in, and comes to its own as the eye nears: so it is
+// not there of a sudden
+float rockFar = 0.85 * smoothstep(${f(whole * 0.2)}, ${f(whole * 0.65)}, length(vViewPosition));
 {
     vec3 land = vec3(1.0);
 #ifdef USE_COLOR
@@ -508,7 +541,7 @@ vec3 rockP = vRockPos * 0.42;
     stone = mix(stone, moss * (0.45 + 0.65 * close) * mix(0.75, 1.15, stain), sky * 0.8 * smoothstep(0.2, 0.6, stain));
     // Earth at the foot, and less sky down there
     stone *= 0.74 + 0.26 * smoothstep(-0.1, 0.55, vRockFoot);
-    diffuseColor.rgb = stone;
+    diffuseColor.rgb = mix(stone, land * 0.8, rockFar);
 }`)
                 .replace('#include <normal_fragment_maps>', `
 {
@@ -519,7 +552,7 @@ vec3 rockP = vRockPos * 0.42;
     vec3 bend = rockW.x * vec3(0.0, nx.y, nx.x) + rockW.y * vec3(ny.x, 0.0, ny.y) + rockW.z * vec3(nz.x, nz.y, 0.0);
     // (a little toward the sky: the game's sun has no light thrown back from the land, and a lit corner stood pale as
     // paper beside a black one)
-    normal = normalize((viewMatrix * vec4(normalize(rockN + vec3(0.0, 0.45, 0.0) + bend * mix(0.5, 1.5, fine)), 0.0)).xyz);
+    normal = normalize((viewMatrix * vec4(normalize(mix(normalize(rockN + vec3(0.0, 0.45, 0.0) + bend * mix(0.5, 1.5, fine)), normalize(vRockLand), rockFar)), 0.0)).xyz);
 }`)
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= uIndirect;
@@ -528,7 +561,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
 }`);
         };
-        material.customProgramCacheKey = () => `roadside-rock-${reach}-${crag ? 1 : 0}`;
+        material.customProgramCacheKey = () => `roadside-rock-${reach}-${seen}-${whole}-${crag ? 1 : 0}`;
         return LandShade.haze(material);
     },
 
@@ -574,16 +607,24 @@ reflectedLight.indirectDiffuse *= uIndirect;
 
     // What GroundCover.site need not ask at each place of a chunk: whether any road comes near it at all
     bank(env, job) {
-        const size = Roadside.sizeOf(job.kind), reach = size * 0.71 + GroundCover.WALL_REACH_M + 1, roads = env.scenery && env.scenery.roads;
-        return { rock: job.kind === 'crag', open: !roads || roads.clearance((job.cx + 0.5) * size, (job.cz + 0.5) * size, reach) >= reach };
+        const size = Roadside.sizeOf(job.kind), reach = size * 0.71 + GroundCover.WALL_REACH_M + 1, roads = env.scenery && env.scenery.roads, town = env.town;
+        // (no house near enough for a town's paving anywhere in the chunk: TownGround.surfaceAt's own first question)
+        const wild = !town || !town.near || !town.near((job.cx + 0.5) * size, (job.cz + 0.5) * size, size * 0.71 + Roadside.PAVED_M + TownGround.RULE.radiusM + 2 * TownGround.RULE.hashM);
+        return { wild, rock: job.kind === 'crag' || job.kind === 'chip', open: !roads || roads.clearance((job.cx + 0.5) * size, (job.cz + 0.5) * size, reach) >= reach };
+    },
+
+    // What is paved near a chunk, read once for each go at it: the roads' meshes may change between two frames
+    paved(env, job) {
+        const size = Roadside.sizeOf(job.kind), more = Roadside.PAVED_M;
+        job.bank.paved = env.pavedNear ? env.pavedNear(job.cx * size - more, job.cz * size - more, (job.cx + 1) * size + more, (job.cz + 1) * size + more) : null;
     },
 
     // The steepest of the drawn land over a chunk, from a few looks at it
     steepest(env, job) {
-        const size = Roadside.CRAG_CHUNK_M, m = WorldData.TILE_M;
+        const size = Roadside.sizeOf(job.kind), m = WorldData.TILE_M, looks = Math.round(size / 3.6);
         let most = 0;
-        for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) {
-            const x = (job.cx + (i + 0.4) / 9) * size, z = (job.cz + (j + 0.4) / 9) * size, held = env.tileMeshes.get(`${Math.floor(x / m)},${Math.floor(z / m)}`);
+        for (let j = 0; j < looks; j++) for (let i = 0; i < looks; i++) {
+            const x = (job.cx + (i + 0.4) / looks) * size, z = (job.cz + (j + 0.4) / looks) * size, held = env.tileMeshes.get(`${Math.floor(x / m)},${Math.floor(z / m)}`);
             if (!held || !held.mesh) continue;
             job.meshes.add(held.mesh);
             const y = TerrainMesh.drawnAt(held.mesh, x, z), gx = TerrainMesh.drawnAt(held.mesh, x + 1, z) - y, gz = TerrainMesh.drawnAt(held.mesh, x, z + 1) - y;
@@ -607,10 +648,11 @@ reflectedLight.indirectDiffuse *= uIndirect;
     // The work of one chunk, a row at a time until `until`; true when it is done. `kind`: 'wide' (the grass of the wide
     // lattice, the flowers, the shrubs), 'fine' (the grass between) or 'rock'
     make(env, job, until) {
-        const R = Roadside, G = GroundCover, size = R.CHUNK_M, step = job.kind === 'rock' ? R.CRAG_M : R.GRASS_M / 2, per = Math.round(size / step);
+        const R = Roadside, G = GroundCover, size = R.sizeOf(job.kind), step = job.kind === 'rock' ? R.CRAG_M : R.GRASS_M / 2, per = Math.round(size / step);
         const out = R.scratch || (R.scratch = { colour: [0, 0, 0] }), tint = [0, 0, 0];
         if (!job.lists) Object.assign(job, { row: 0, meshes: new Set(), lists: {}, bank: R.bank(env, job), shape: Math.floor(G.hash(job.cx, job.cz, 40) * 12) });
         const into = name => job.lists[name] || (job.lists[name] = R.list());
+        R.paved(env, job);
         for (; job.row < per; job.row++) {
             if (performance.now() > until) return false;
             for (let a = 0; a < per; a++) {
@@ -675,30 +717,75 @@ reflectedLight.indirectDiffuse *= uIndirect;
         put(`rock${job.shape % 4}`, k.set(big * (0.9 + 0.5 * h(77)), big * (0.65 + 0.4 * h(78)), big));
     },
 
-    // The blocks of a crag's chunk, a row at a time until `until`: the great ones on the wide lattice, then the smaller
-    // ones between them. True when it is done
+    // The blocks of a crag's chunk, a row at a time until `until`: the great ones on their wide lattice ('crag') or the
+    // smaller ones between them ('chip'). True when it is done
     crag(env, job, until) {
-        const R = Roadside, G = GroundCover, size = R.CRAG_CHUNK_M;
+        const R = Roadside, G = GroundCover, size = R.sizeOf(job.kind), chips = job.kind === 'chip';
         if (!job.lists) {
-            Object.assign(job, { row: 0, chips: false, meshes: new Set(), lists: {}, bank: R.bank(env, job), shape: Math.floor(G.hash(job.cx, job.cz, 40) * 12) });
+            Object.assign(job, { row: 0, chips, meshes: new Set(), lists: {}, bank: R.bank(env, job), shape: Math.floor(G.hash(job.cx, job.cz, 40) * 12) });
             // Most chunks have no bank
             if (R.steepest(env, job) < R.CRAG_FROM - 0.08) return true;
         }
-        for (;;) {
-            const per = Math.round(size / (job.chips ? R.CHIP_M : R.SLAB_M)), step = size / per;
-            for (; job.row < per; job.row++) {
-                if (performance.now() > until) return false;
-                for (let a = 0; a < per; a++) {
-                    const ia = job.cx * per + a, ib = job.cz * per + job.row, salt = job.chips ? 120 : 90, h = k => G.hash(ia, ib, salt + k);
-                    R.block(env, job, (ia + 0.15 + 0.7 * h(0)) * step, (ib + 0.15 + 0.7 * h(1)) * step, step, h);
-                }
-            }
-            if (job.chips) break;
-            job.chips = true;
-            job.row = 0;
+        R.paved(env, job);
+        const per = Math.round(size / (chips ? R.CHIP_M : R.SLAB_M)), step = size / per, salt = chips ? 120 : 90;
+        const place = (to, ia, ib) => { const h = k => G.hash(ia, ib, salt + k); R.block(env, to, (ia + 0.15 + 0.7 * h(0)) * step, (ib + 0.15 + 0.7 * h(1)) * step, step, h); };
+        for (; job.row < per; job.row++) {
+            if (performance.now() > until) return false;
+            for (let a = 0; a < per; a++) place(job, job.cx * per + a, job.cz * per + job.row);
         }
+        // (the blocks the next chunks have near a group at this one's side)
+        if (!job.whole) job.whole = R.whole(job, size, function* (group) {
+            const next = { ...job, lists: {}, bank: { ...job.bank, open: false, wild: false }, meshes: new Set() }, asked = new Set(), out = Math.ceil(R.LINK_M * 3 / step);
+            for (const { x, z } of group) for (let i = -out; i <= out; i++) for (let j = -out; j <= out; j++) {
+                const ia = Math.floor(x / step) + i, ib = Math.floor(z / step) + j, key = ia * 1048576 + ib;
+                if ((Math.floor(ia / per) === job.cx && Math.floor(ib / per) === job.cz) || asked.has(key)) continue;
+                asked.add(key);
+                place(next, ia, ib);
+                if (asked.size % 8 === 0) yield;
+            }
+            return Object.entries(next.lists).filter(([name]) => /^(slab|chip)/.test(name)).flatMap(([, list]) => Array.from({ length: list.matrices.length / 16 }, (_, k) => ({ x: list.matrices[k * 16 + 12], z: list.matrices[k * 16 + 14] })));
+        });
+        while (!job.whole.next().done) if (performance.now() > until) return false;
         for (const list of Object.values(job.lists)) { list.matrices = new Float32Array(list.matrices); list.colours = new Float32Array(list.colours); }
         return true;
+    },
+
+    // Takes the blocks of a crag's chunk that are no crag out of its lists: a group smaller than CRAG_LEAST. A group that
+    // comes to the chunk's side is counted with what `beyond` finds of it in the next. In steps, as the
+    // rest of a chunk is made
+    *whole(job, size, beyond) {
+        const R = Roadside, all = [], cells = new Map(), at = (x, z) => Math.floor(x / R.LINK_M) * 65536 + Math.floor(z / R.LINK_M);
+        for (const [name, list] of Object.entries(job.lists)) if (/^(slab|chip)/.test(name)) for (let k = 0; k < list.matrices.length / 16; k++) {
+            const x = list.matrices[k * 16 + 12], z = list.matrices[k * 16 + 14], cell = at(x, z);
+            if (!cells.has(cell)) cells.set(cell, []);
+            cells.get(cell).push(all.push({ list, k, x, z, group: -1 }) - 1);
+        }
+        const x0 = job.cx * size + R.LINK_M, z0 = job.cz * size + R.LINK_M, x1 = (job.cx + 1) * size - R.LINK_M, z1 = (job.cz + 1) * size - R.LINK_M, out = new Map();
+        for (let from = 0; from < all.length; from++) {
+            if (all[from].group >= 0) continue;
+            const group = [from];
+            let edge = false;
+            all[from].group = from;
+            for (let g = 0; g < group.length; g++) {
+                const a = all[group[g]];
+                if (a.x < x0 || a.x > x1 || a.z < z0 || a.z > z1) edge = true;
+                for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const n of cells.get(at(a.x + i * R.LINK_M, a.z + j * R.LINK_M)) || []) {
+                    const b = all[n];
+                    if (b.group < 0 && Math.hypot(b.x - a.x, b.z - a.z) < R.LINK_M) { b.group = from; group.push(n); }
+                }
+            }
+            if (group.length >= R.CRAG_LEAST[job.kind]) continue;
+            if (edge) {
+                const chain = group.map(n => all[n]), rest = yield* beyond(chain);
+                for (let g = 0; g < chain.length && chain.length < R.CRAG_LEAST[job.kind]; g++) for (let n = rest.length - 1; n >= 0; n--) if (Math.hypot(rest[n].x - chain[g].x, rest[n].z - chain[g].z) < R.LINK_M) chain.push(...rest.splice(n, 1));
+                if (chain.length >= R.CRAG_LEAST[job.kind]) continue;
+            }
+            for (const n of group) { const { list, k } = all[n]; (out.get(list) || out.set(list, new Set()).get(list)).add(k); }
+        }
+        for (const [list, gone] of out) {
+            list.matrices = list.matrices.filter((v, i) => !gone.has(Math.floor(i / 16)));
+            list.colours = list.colours.filter((v, i) => !gone.has(Math.floor(i / 3)));
+        }
     },
 
     // One block near (x, z), if the land there is steep enough to be rock. Its top lies on one of the beds the whole hill is
@@ -707,19 +794,23 @@ reflectedLight.indirectDiffuse *= uIndirect;
     // own are a heap of boulders
     block(env, job, x, z, step, h) {
         const R = Roadside, out = R.scratch || (R.scratch = { colour: [0, 0, 0] }), site = (a, b, r) => GroundCover.site(env, a, b, r, out, job.bank);
-        if (!site(x, z, 0.25)) return;
-        job.meshes.add(out.mesh);
-        const mesh = out.mesh, y = out.y, land = [out.colour[0], out.colour[1], out.colour[2]];
+        const held = env.tileMeshes.get(`${Math.floor(x / WorldData.TILE_M)},${Math.floor(z / WorldData.TILE_M)}`), mesh = held && held.mesh;
+        if (!mesh) return;
+        const y = TerrainMesh.drawnAt(mesh, x, z);
         // The slope over 4 m, so a crease of the land's 8 m faces turns no block
         const at = (a, b) => { const v = TerrainMesh.drawnAt(mesh, a, b); return Number.isFinite(v) ? v : y; };
         const gx = (at(x + 2, z) - at(x - 2, z)) / 4, gz = (at(x, z + 2) - at(x, z - 2)) / 4, tan = Math.hypot(gx, gz), slope = 1 - 1 / Math.sqrt(1 + tan * tan);
         if (slope > R.CRAG_UPRIGHT || tan < 0.2) return;
         // A crag is part of a hillside: on the short bank of a mound or a road's edge a few blocks are dumped rubble
         if (Math.hypot(at(x + 8, z) - at(x - 8, z), at(x, z + 8) - at(x, z - 8)) / 16 < R.CRAG_WIDE_TAN) return;
+        // (the land's shape first: it rules out most places, and costs least to ask)
+        if (!site(x, z, 0.25)) return;
+        job.meshes.add(mesh);
+        const land = [out.colour[0], out.colour[1], out.colour[2]];
         const edge = (R.field(x, z, 11, 34) - 0.5) * 0.26 + (R.field(x, z, 27, 35) - 0.5) * 0.2, bare = 1 - R.green(land);
         const bed = job.chips ? R.BED_M / 2 : R.BED_M, dip = Math.tan(R.BED_DIP), over = (a, b) => at(a, b) + dip * (0.55 * b - 0.835 * a);
         const nth = Math.round(over(x, z) / bed), ledge = k => GroundCover.hash(nth, job.chips ? 7 : 3, k);
-        const share = Math.min(1, (slope + edge + (bare - 1) * 0.13 - R.CRAG_FROM) / (R.CRAG_ALL - R.CRAG_FROM));
+        const share = Math.min(1, (slope + edge + (bare - 1) * R.CRAG_GREEN - R.CRAG_FROM) / (R.CRAG_ALL - R.CRAG_FROM));
         // Rock or none: a crag is whole, so the smooth land under it is not seen between its blocks, and no block lies alone
         // on the grass. Its rim is a band as wide as one block
         if (h(2) > (share - 0.3) * 5) return;
@@ -754,9 +845,9 @@ reflectedLight.indirectDiffuse *= uIndirect;
         for (let e = 0; e < 16; e++) list.matrices.push(m.elements[e]);
         list.colours.push(land[0], land[1], land[2]);
         // Grass at its foot, where soil gathers, so it stands in the land and not on it
-        if (slope > R.PLANT_STEEP) return;
+        if (!job.chips || slope > R.PLANT_STEEP) return;
         const green = R.green(land), tint = [0, 0, 0];
-        for (let e = 0; e < (job.chips ? 1 : 4); e++) {
+        for (let e = 0; e < 3; e++) {
             if (h(20 + e) > 0.3 + 0.7 * green) continue;
             const t = (h(30 + e) * 2 - 1) * long, back = deep * 0.1 + 0.5 * h(40 + e), gX = x + cx * t - ux * back, gZ = z + cz * t - uz * back;
             if (!site(gX, gZ, 0.05)) continue;
@@ -780,20 +871,21 @@ reflectedLight.indirectDiffuse *= uIndirect;
         kit.geometry.flower = R.flowerGeometry(301);
         // Each stone at three splits, the finest close by
         kit.rocks = [0, 1, 2, 3].map(k => (level === 'high' ? [8, 4, 1] : [5, 2, 1]).map(split => R.rockGeometry(401 + k, split)));
-        kit.slabs = [0, 1, 2, 3].map(k => R.slabGeometry(501 + k));
+        kit.slabs = [0, 1, 2, 3].map(k => [false, true].map(far => R.slabGeometry(501 + k, far)));
         kit.material.wide = R.plantMaterial('roadside-grass', { reach: L.grass, from: L.grass * 0.6, most: 5 });
         kit.material.fine = R.plantMaterial('roadside-grass-fine', { reach: Math.max(L.fine, 1), from: L.fine * 0.55, most: 5 });
         kit.material.shrub = R.plantMaterial('roadside-shrub', { reach: L.shrub, from: L.shrub * 0.75, most: 4 });
         kit.material.flower = R.plantMaterial('roadside-flower', { reach: L.flower, from: L.flower * 0.6, most: 1.6 });
-        kit.material.rock = R.rockMaterial(L.stone);
-        kit.material.slab = R.rockMaterial(L.crag, true);
-        kit.material.chip = R.rockMaterial(L.chip, true);
+        const far = { seen: L.seen, whole: L.crag };
+        kit.material.rock = R.rockMaterial({ reach: L.stone, ...far });
+        kit.material.slab = R.rockMaterial({ reach: L.crag, ...far }, true);
+        kit.material.chip = R.rockMaterial({ reach: L.chip, ...far }, true);
         return (kits[level] = kit);
     },
 
     // The geometry a kind is drawn with in a chunk whose nearest point is `d` metres off
     shapeOf(kit, name, d) {
-        if (/^(slab|chip)/.test(name)) return kit.slabs[Number(name.slice(4))];
+        if (/^(slab|chip)/.test(name)) return kit.slabs[Number(name.slice(4))][d < (name[0] === 's' ? Roadside.BOX_M : Roadside.CHIP_BOX_M) ? 0 : 1];
         if (name.startsWith('rock')) return kit.rocks[Number(name.slice(4))][d < 14 ? 0 : d < 45 ? 1 : 2];
         // (a little over the shader's share, so what the list leaves out has already gone)
         const share = Math.min(1, Roadside.keep(d) * 1.15 + 0.02);
@@ -824,6 +916,16 @@ reflectedLight.indirectDiffuse *= uIndirect;
         chunk.drawn = [];
     },
 
+    // A late chunk on its way up
+    rise(chunk, now) {
+        const t = Math.min(1, Math.max(0, (now - chunk.from) / Roadside.RISE_MS)), left = (1 - t) * (1 - t);
+        for (const mesh of chunk.drawn) {
+            mesh.matrix.elements[13] = -left * (Roadside.RISE_M[mesh.userData.kind.slice(0, 4)] || (mesh.userData.kind.startsWith('shrub') ? Roadside.RISE_M.shrub : Roadside.RISE_M.plant));
+            mesh.matrixWorldNeedsUpdate = true;
+        }
+        if (t === 1) delete chunk.from;
+    },
+
     // The meshes of a chunk whose places are made
     dress(s, chunk) {
         const R = Roadside, size = R.sizeOf(chunk.kind);
@@ -852,20 +954,21 @@ reflectedLight.indirectDiffuse *= uIndirect;
         chunk.lists = null;
     },
 
-    // The chunks within the level's reach of the eye, the nearest first
+    // The chunks within the level's reach of the eye, first those furthest inside their own kind's reach: a crag 200 m off
+    // is made before the last of the grass at 100
     wanted(L, eye) {
         const out = [];
-        for (const [kind, reach] of [['wide', L.grass], ['fine', L.fine], ['rock', L.stone], ['crag', L.crag]]) {
+        for (const [kind, reach] of [['wide', L.grass], ['fine', L.fine], ['rock', L.stone], ['chip', L.chip], ['crag', L.crag]]) {
             if (!reach) continue;
             const size = Roadside.sizeOf(kind);
             for (let cz = Math.floor((eye.z - reach) / size); cz <= Math.floor((eye.z + reach) / size); cz++) {
                 for (let cx = Math.floor((eye.x - reach) / size); cx <= Math.floor((eye.x + reach) / size); cx++) {
                     const d = Math.hypot(Math.max(cx * size - eye.x, 0, eye.x - (cx + 1) * size), Math.max(cz * size - eye.z, 0, eye.z - (cz + 1) * size));
-                    if (d <= reach) out.push({ key: `${kind}:${cx},${cz}`, kind, cx, cz, d });
+                    if (d <= reach) out.push({ key: `${kind}:${cx},${cz}`, kind, cx, cz, d, rank: d / reach });
                 }
             }
         }
-        return out.sort((a, b) => a.d - b.d);
+        return out.sort((a, b) => a.rank - b.rank);
     },
 
     // Once a frame while the effect is on: the chunks round the camera made in the level's share of the frame, nearest
@@ -888,7 +991,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
 
         // The list of chunks wanted is made again as the eye moves LIST_M
         let list = s.list;
-        if (!list || Math.hypot(eye.x - list.x, eye.z - list.z) > R.LIST_M) {
+        const moved = list ? Math.hypot(eye.x - list.x, eye.z - list.z) : Infinity;
+        if (moved > R.LIST_M) {
             list = s.list = { x: eye.x, z: eye.z, wanted: R.wanted(L, eye), keys: new Set() };
             for (const w of list.wanted) list.keys.add(w.key);
             for (const [key, chunk] of s.chunks) if (!list.keys.has(key)) { R.free(chunk); s.chunks.delete(key); }
@@ -903,19 +1007,21 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const wanted = list.wanted;
         if (!s.whole) {
             // A ride's start or a jump gets its nearest ground at once and the rest over the next second or two
-            let until = now + (s.chunks.size ? L.budgetMs : R.FIRST_MS), left = false, met = false;
+            const first = !s.chunks.size || moved > R.JUMP_M;
+            let until = now + (first ? R.FIRST_MS : L.budgetMs), left = false, met = false;
             for (const w of wanted) {
                 const held = s.chunks.get(w.key);
                 if (held && !held.stale) continue;
                 // The ground right by the camera may not wait
-                if (!left && w.d < 24 && !held) until = Math.max(until, now + R.NEAR_MS);
+                if (!held && (w.d < 24 || w.rank < 0.5)) until = Math.max(until, now + R.NEAR_MS);
                 left = true;
                 if (!s.job) s.job = { ...w };
                 if (s.job.key !== w.key) continue;
                 met = true;
-                if (!(w.kind === 'crag' ? R.crag : R.make)(env, s.job, until)) break;
+                if (!(w.kind === 'crag' || w.kind === 'chip' ? R.crag : R.make)(env, s.job, until)) break;
                 if (held) R.free(held);
                 R.dress(s, s.job);
+                if (!first && !held && w.rank < 0.9) s.job.from = now;
                 s.chunks.set(w.key, s.job);
                 s.job = null;
                 if (performance.now() > until) break;
@@ -932,9 +1038,10 @@ reflectedLight.indirectDiffuse *= uIndirect;
             const chunk = s.chunks.get(w.key);
             if (!chunk) continue;
             const seen = frustum.intersectsSphere(chunk.sphere);
+            if (chunk.from !== undefined) R.rise(chunk, now);
             for (const mesh of chunk.drawn) {
                 const kind = mesh.userData.kind, solid = /^(rock|slab|chip|shrub)/.test(kind);
-                const reach = kind.startsWith('shrub') ? L.shrub : kind === 'flower' ? L.flower : kind.startsWith('chip') ? L.chip : kind.startsWith('grass') ? L.grass : Infinity;
+                const reach = kind.startsWith('shrub') ? L.shrub : kind === 'flower' ? L.flower : kind.startsWith('chip') ? L.chip : kind.startsWith('slab') ? L.crag : kind.startsWith('grass') ? L.grass : Infinity;
                 // (a caster just behind the camera still throws its shadow into view)
                 mesh.castShadow = solid && w.d < R.SHADOW_M;
                 mesh.visible = w.d < reach && (seen || (solid && w.d < 20));

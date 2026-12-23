@@ -1,7 +1,8 @@
 // The roadside effect (js/world/roadside.js). Held here:
 //   - its shapes are the same on every page (seeded, no image file), stand on the ground and stay low
 //   - far off fewer blades are drawn, never more, and the plants take the haze of a world
-//   - the chunks asked for lie within the level's reach, the nearest first
+//   - the chunks asked for lie within the level's reach, those furthest inside their kind's reach first
+//   - no stone comes in fast: at a ride's pace a block grows by a few pixels a second
 //   - a crag's block is a closed solid, and none is set on level land or within reach of a road
 //   - the queue never stands still: a chunk in hand that is no longer asked for is put down and the rest are made
 //   - its row of Effects.LIST: off in Low, the low level at a phone's levels but the lowest, and the high one from Full up
@@ -47,22 +48,39 @@ describe('the roadside', () => {
         for (const material of Object.values(kit.material)) expect(material.userData.haze).toBe(true);
     });
 
-    test('the chunks asked for are within reach, the nearest first', () => {
+    test('the chunks asked for are within reach, those furthest inside it first', () => {
         for (const level of ['low', 'high']) {
             const L = Roadside.LEVELS[level], wanted = Roadside.wanted(L, { x: 5, y: 0, z: -7 });
             expect(new Set(wanted.map(w => w.key)).size).toBe(wanted.length);
-            const reach = { wide: L.grass, fine: L.fine, rock: L.stone, crag: L.crag };
+            const reach = { wide: L.grass, fine: L.fine, rock: L.stone, chip: L.chip, crag: L.crag };
             wanted.forEach((w, k) => {
                 expect(w.d).toBeLessThanOrEqual(reach[w.kind]);
-                if (k) expect(w.d).toBeGreaterThanOrEqual(wanted[k - 1].d);
+                if (k) expect(w.d / reach[w.kind]).toBeGreaterThanOrEqual(wanted[k - 1].d / reach[wanted[k - 1].kind] - 1e-9);
             });
         }
         expect(Roadside.wanted(Roadside.LEVELS.low, { x: 0, y: 0, z: 0 }).some(w => w.kind === 'fine')).toBe(false);
     });
 
+    test('a stone grows slowly as the eye nears it, whatever its size', () => {
+        // The shader's rule (rockMaterial), read at 22 m/s on a screen 1080 px high with a lens of 60 degrees. With one
+        // reach of 40 to 120 m for all, grown to over its last fifth, this read 75 px a second on High and 300 on Low
+        const px = 1080 / 2 / Math.tan(Math.PI / 6), smooth = t => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
+        for (const level of ['low', 'high']) {
+            const L = Roadside.LEVELS[level];
+            for (const [reach, sizes] of [[L.crag, [1.2, 1.7, 2.4]], [L.chip, [0.6, 1, 1.4]], [L.stone, [0.12, 0.3, 0.6, 0.87]]]) for (const half of sizes) for (const mine of [0.75, 1]) {
+                const ends = Math.min(reach, Math.sqrt(half) * L.seen) * mine, long = d => 2 * half * (1 - smooth((d - ends * 0.5) / (ends * 0.5)));
+                for (let d = ends; d > ends * 0.4; d -= 0.5) expect((long(d - 0.5) - long(d)) * 2 / d * px * 22).toBeLessThan(level === 'high' ? 15 : 27);
+            }
+            const vertex = Roadside.kit(level).material.slab, shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '' };
+            vertex.onBeforeCompile(shader);
+            expect(shader.vertexShader).toContain(`pow(max(size.x, size.z), 0.25) * ${GroundCover.float(L.seen)}) * (0.75 + 0.25 * mine)`);
+            expect(shader.vertexShader).toContain('smoothstep(ends * 0.5, ends,');
+        }
+    });
+
     test('a block of a crag is a closed solid of its own size', () => {
-        for (let k = 0; k < 4; k++) {
-            const geometry = Roadside.slabGeometry(501 + k), p = geometry.attributes.position, n = geometry.attributes.normal, size = box(geometry);
+        for (let k = 0; k < 8; k++) {
+            const geometry = Roadside.slabGeometry(501 + (k & 3), k > 3), p = geometry.attributes.position, n = geometry.attributes.normal, size = box(geometry);
             expect(finite(geometry)).toBe(true);
             // Every face looks outward, and by the divergence theorem the faces close round a volume
             let area = [0, 0, 0], volume = 0;
@@ -84,11 +102,11 @@ describe('the roadside', () => {
     test('blocks stand on a steep bank, none on level land, and none reaches a road', () => {
         const site = GroundCover.site;
         const run = (tan, road, kind = /^(slab|chip)/) => {
-            const job = { kind: 'crag', cx: 0, cz: 0 }, height = (x, z) => z * tan, mesh = {};
+            const jobs = ['crag', 'chip'].map(name => ({ kind: name, cx: 0, cz: 0 })), height = (x, z) => z * tan, mesh = {};
             const land = new Function('GroundCover', 'LandShade', 'THREE', 'TerrainMesh', 'WorldData', `${loadScript('world/roadside.js')}\nreturn Roadside;`)(GroundCover, LandShade, THREE, { drawnAt: (m, x, z) => height(x, z) }, { TILE_M: 1024 });
             GroundCover.site = (env, x, z, r, out) => { out.y = height(x, z); out.mesh = mesh; out.clear = z - road; out.colour = [0.3, 0.3, 0.3]; out.slope = 1 - 1 / Math.hypot(1, tan); return out.clear < r ? null : out; };
-            land.crag({ tileMeshes: new Map([['0,0', { mesh }]]), scenery: null }, job, Infinity);
-            return Object.keys(job.lists).filter(name => kind.test(name)).map(name => job.lists[name]).flatMap(list => Array.from({ length: list.matrices.length / 16 }, (_, k) => new THREE.Matrix4().fromArray(list.matrices, k * 16)));
+            for (const job of jobs) land.crag({ tileMeshes: new Map([['0,0', { mesh }]]), scenery: null }, job, Infinity);
+            return jobs.flatMap(job => Object.keys(job.lists).filter(name => kind.test(name)).map(name => job.lists[name])).flatMap(list => Array.from({ length: list.matrices.length / 16 }, (_, k) => new THREE.Matrix4().fromArray(list.matrices, k * 16)));
         };
         try {
             expect(run(0.1, -100).length).toBe(0);
@@ -106,6 +124,32 @@ describe('the roadside', () => {
             expect(great.length).toBeGreaterThan(40);
             for (const tops of beds.values()) expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(0.4);
         } finally { GroundCover.site = site; }
+    });
+
+    test('a few blocks alone on a hill are no crag, a whole one and one that goes on in the next chunk are', () => {
+        const at = places => { const list = { matrices: [], colours: [] }; for (const [x, z] of places) { list.matrices.push(...new THREE.Matrix4().makeTranslation(x, 0, z).elements); list.colours.push(x, 0, z); } return list; };
+        const left = (places, next = []) => { const job = { kind: 'crag', cx: 0, cz: 0, lists: { slab0: at(places.filter((p, k) => k % 2)), slab1: at(places.filter((p, k) => !(k % 2))), grass0: at([[1, 1]]) } }; Array.from(Roadside.whole(job, 64, function* () { return next.map(([x, z]) => ({ x, z })); })); expect(job.lists.grass0.colours.length).toBe(3); for (const l of Object.values(job.lists)) expect(l.matrices.length / 16).toBe(l.colours.length / 3); return ['slab0', 'slab1'].reduce((n, k) => n + job.lists[k].colours.length / 3, 0); };
+        const block = (x, z, n) => Array.from({ length: n }, (_, k) => [x + (k % 4) * 2.4, z + Math.floor(k / 4) * 2.4]);
+        expect(left(block(30, 30, 5))).toBe(0);
+        expect(left(block(30, 30, 20))).toBe(20);
+        expect(left(block(1, 30, 5))).toBe(0);
+        expect(left(block(1, 30, 5), block(-20, 30, 40))).toBe(0);
+        expect(left(block(1, 30, 5), block(-8, 30, 16))).toBe(5);
+        expect(left([...block(10, 10, 20), ...block(40, 40, 6)])).toBe(20);
+    });
+
+    test('a chunk that comes late rises out of the ground and ends where it stands', () => {
+        const chunk = { from: 1000, drawn: ['slab0', 'chip1', 'rock2', 'shrub0', 'grass1'].map(kind => { const m = new THREE.Object3D(); m.userData.kind = kind; return m; }) };
+        let last = -Infinity;
+        for (const now of [1000, 1300, 1700]) {
+            Roadside.rise(chunk, now);
+            for (const m of chunk.drawn) expect(m.matrix.elements[13]).toBeLessThan(0);
+            expect(chunk.drawn[0].matrix.elements[13]).toBeGreaterThan(last);
+            last = chunk.drawn[0].matrix.elements[13];
+        }
+        Roadside.rise(chunk, 1000 + Roadside.RISE_MS);
+        for (const m of chunk.drawn) expect(Math.abs(m.matrix.elements[13])).toBe(0);
+        expect(chunk.from).toBeUndefined();
     });
 
     test('a bridge high over a place leaves the place free, a low one and a road on a terrace above do not', () => {

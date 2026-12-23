@@ -3011,26 +3011,8 @@ class WorldEnvironment {
     // The ground cover grows on none of them
     // (GroundCover.site). Each mesh is read once into a grid of its triangles. `lay` is given by one who may stand on the
     // works' ground: that is then no paving, and lay.y is its height (null where none is laid)
-    pavedAt(x, z, y, tolM = 0.3, lay = null) {
-        if (!this.pavedCache) this.pavedCache = new Map();
-        const v = this.pavedV || (this.pavedV = new THREE.Vector3());
-        const gridOf = (mesh, groups) => {
-            const key = mesh.geometry.uuid;
-            if (this.pavedCache.has(key)) return this.pavedCache.get(key);
-            const pos = mesh.geometry.attributes.position, idx = mesh.geometry.index, cell = 4, hash = new Map(), tris = [];
-            mesh.updateMatrixWorld(true);
-            for (const [start, count] of groups) {
-                for (let i = start; i + 2 < start + count; i += 3) {
-                    const t = new Float64Array(9);
-                    for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld); t[k * 3] = v.x; t[k * 3 + 1] = v.y; t[k * 3 + 2] = v.z; }
-                    const ref = tris.push(t) - 1;
-                    for (let cx = Math.floor(Math.min(t[0], t[3], t[6]) / cell); cx <= Math.floor(Math.max(t[0], t[3], t[6]) / cell); cx++) for (let cz = Math.floor(Math.min(t[2], t[5], t[8]) / cell); cz <= Math.floor(Math.max(t[2], t[5], t[8]) / cell); cz++) { const h = cx * 65536 + cz; (hash.get(h) || hash.set(h, []).get(h)).push(ref); }
-                }
-            }
-            const grid = { hash, tris };
-            this.pavedCache.set(key, grid);
-            return grid;
-        };
+    // `near` (pavedNear) is what is drawn round the place, for one who asks of many places close together
+    pavedAt(x, z, y, tolM = 0.3, lay = null, near = this.pavedNear(x, z, x, z)) {
         const covers = (grid, low = y - tolM, on = null) => {
             for (const ref of grid.hash.get(Math.floor(x / 4) * 65536 + Math.floor(z / 4)) || []) {
                 const t = grid.tris[ref];
@@ -3046,22 +3028,55 @@ class WorldEnvironment {
             return false;
         };
         if (lay) lay.y = null;
-        let found = false;
-        const look = o => {
-            if (found || !o.isMesh || !o.geometry || !o.visible) return;
-            const whole = [[0, o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count]];
-            if (/road-(ribbon|side)/.test(o.name)) found = covers(gridOf(o, whole));
-            else if (o.name === 'road-works') {
-                const groups = o.geometry.groups || [];
-                found = covers(gridOf(o, groups.filter(g => g.materialIndex === 3).map(g => [g.start, g.count])))
-                    // (and the ground the works lay, group 0, where it lies over the land: a tuft grew under it and through it)
-                    || covers(this.worksGround(o), y + 0.05, lay);
-            }
-        };
-        for (const group of this.roadMeshes.values()) { group.traverse(look); if (found) return true; }
-        for (const group of this.sideMeshes.values()) { group.traverse(look); if (found) return true; }
-        for (const mesh of this.stopMeshes || []) { if (mesh.isMesh && covers(gridOf(mesh, [[0, mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.attributes.position.count]]))) return true; }
+        // (and the ground the works lay, group 0, where it lies over the land: a tuft grew under it and through it)
+        for (const { grid, laid } of near) if (laid ? covers(grid, y + 0.05, lay) : covers(grid)) return true;
         return false;
+    }
+
+    // The grids pavedAt reads that reach into a box of the land now, in the order it reads them: walking the whole of the
+    // road's meshes for each place took more than half the time of the roadside's plants
+    pavedNear(x0, z0, x1, z1) {
+        if (!this.pavedCache) this.pavedCache = new Map();
+        const v = this.pavedV || (this.pavedV = new THREE.Vector3()), out = [];
+        const boxed = grid => {
+            const box = grid.box = [Infinity, Infinity, -Infinity, -Infinity];
+            for (const t of grid.tris) for (let k = 0; k < 9; k += 3) { box[0] = Math.min(box[0], t[k]); box[1] = Math.min(box[1], t[k + 2]); box[2] = Math.max(box[2], t[k]); box[3] = Math.max(box[3], t[k + 2]); }
+            return grid;
+        };
+        const gridOf = (mesh, groups) => {
+            const key = mesh.geometry.uuid;
+            if (this.pavedCache.has(key)) return this.pavedCache.get(key);
+            const pos = mesh.geometry.attributes.position, idx = mesh.geometry.index, cell = 4, hash = new Map(), tris = [];
+            mesh.updateMatrixWorld(true);
+            for (const [start, count] of groups()) {
+                for (let i = start; i + 2 < start + count; i += 3) {
+                    const t = new Float64Array(9);
+                    for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld); t[k * 3] = v.x; t[k * 3 + 1] = v.y; t[k * 3 + 2] = v.z; }
+                    const ref = tris.push(t) - 1;
+                    for (let cx = Math.floor(Math.min(t[0], t[3], t[6]) / cell); cx <= Math.floor(Math.max(t[0], t[3], t[6]) / cell); cx++) for (let cz = Math.floor(Math.min(t[2], t[5], t[8]) / cell); cz <= Math.floor(Math.max(t[2], t[5], t[8]) / cell); cz++) { const h = cx * 65536 + cz; (hash.get(h) || hash.set(h, []).get(h)).push(ref); }
+                }
+            }
+            const grid = boxed({ hash, tris });
+            this.pavedCache.set(key, grid);
+            return grid;
+        };
+        const take = (grid, laid) => {
+            const b = grid.box || boxed(grid).box;
+            // (a centimetre's grace, more than covers' own)
+            if (b[0] - 0.01 <= x1 && b[2] + 0.01 >= x0 && b[1] - 0.01 <= z1 && b[3] + 0.01 >= z0) out.push({ grid, laid });
+        };
+        const whole = o => () => [[0, o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count]];
+        const look = o => {
+            if (!o.isMesh || !o.geometry || !o.visible) return;
+            if (o.name === 'road-works') {
+                take(gridOf(o, () => (o.geometry.groups || []).filter(g => g.materialIndex === 3).map(g => [g.start, g.count])), false);
+                take(this.worksGround(o), true);
+            } else if (/road-(ribbon|side)/.test(o.name)) take(gridOf(o, whole(o)), false);
+        };
+        for (const group of this.roadMeshes.values()) group.traverse(look);
+        for (const group of this.sideMeshes.values()) group.traverse(look);
+        for (const mesh of this.stopMeshes || []) if (mesh.isMesh) take(gridOf(mesh, whole(mesh)), false);
+        return out;
     }
 
     // The ground group (0) of a works mesh as a grid (pavedAt), cached by its geometry

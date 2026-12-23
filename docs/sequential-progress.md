@@ -2644,3 +2644,14 @@ The slow world tests spent their time in two places, found with a CPU profile of
 - **Jest looks a global up slowly inside its sandbox.** Every `Math` in a hot loop pays for it. `tests/helpers/load-game.js` hands the built-ins to the game's scripts as parameters, and the world helpers take `Math` and `Number` from `globalThis` once at the top. `Date`, `performance` and the timers stay global, because tests replace them.
 - **Measured on the Tremola:** `world-meets` 215 to about 28 s, `world-places-clean` 200 to 21 s, `world-side-roads` 197 to 23 s. The first figure is the M4 mini, the second the laptop with three at once, so the ratio is approximate.
 - **How to run the set.** Split a file that rides every stage with `WORLD_STAGES=<id>`, one process a stage, four at a time: a process needs about 1 GB. No test, limit or table changed.
+
+## 23 December 2026: rocks that do not pop in
+
+The owner rode the live site: "the rocks pop in too much. can we trade draw distance for fewer rocks and/or less detail?" Two causes.
+
+- **One short reach for every block.** A crag rose out of the ground at 80 to 120 m, by up to 75 px a second on High and 300 on Low. Now a stone's reach grows with the root of its half length: the great blocks go to 400 m (240 on Low), the small ones end much nearer. Each grows over the second half of its reach, under 15 px a second on High and 27 on Low (`roadside.test.js`). Far off a block is a plain box in the colour and light of the land. A reach in proportion to the size was tried first: it made the small stones rise fast at 20 m.
+- **Chunks came late.** `pavedAt` walked every road mesh for each plant, more than half of a chunk's time. `pavedNear` reads the meshes once for a chunk. The places are the same to the bit (one hash of all matrices and colours, before and after, at Tremola s 3100 and 8500), in about half the time.
+- **Late frames** (a stone chunk within 60 % of its reach not there yet; 22 m/s, four places on the Tremola): 1723 of 3180 before and 0 after on High; 2878 before and 625 after on the phone page, where a late chunk now rises out of the ground over 0.9 s.
+- **Lone slabs.** The longer reach showed groups of a few slabs on green hills. A group under `CRAG_LEAST` is taken out, counted across the chunk's side.
+- **Cost** at 2880 x 1800 on the M4 mini, shared with other jobs: about 1 ms more a frame on High, about 0.5 ms on the phone page. No real phone was measured.
+- **Open.** Thin strips of slabs on far green hills, seen now that crags are drawn to 400 m (Susten to Gadmen s 14300, Tremola s 7100). Asking for steeper land where it is green (`CRAG_GREEN` 0.18 for 0.13) was tried: most strips stay and the crag beside the road at s 7000 comes apart.
