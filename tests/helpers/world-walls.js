@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // The retaining walls of a world against the land drawn round them. Shared by the node test
 // (tests/unit/world-walls.test.js) and the GPU probe (tools/terrain-check.mjs world-walls). Two self-contained functions
 // with no imports, so a probe can pass them into a page with toString().

@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // The fairness invariant of a world ride: physics can only kill the rider where the rider can see why. Shared by the
 // node test (tests/unit/world-fairness.test.js) and the GPU probe world-fairness (tools/terrain-check.mjs), which
 // passes fairnessWindow into the page with toString(), so it is one self-contained function with no imports.

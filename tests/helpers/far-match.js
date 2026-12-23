@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // How alike a model's detailed level and its far level look where the game swaps one for the other: each drawn by a
 // small software rasteriser (no GPU, the same numbers on every machine) from the camera of a screen 1080 px high at the
 // game's field of view, at the switch distance, from eight sides and two heights. Outline: the soft IoU of the two

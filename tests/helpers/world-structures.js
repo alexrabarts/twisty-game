@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // No road's structures stand in a carriageway: the invariant of the road works of a world. Shared by the node test
 // (tests/unit/world-structures.test.js) and the scratch audits. One self-contained function with no imports, so a
 // probe can pass it into a page with toString().

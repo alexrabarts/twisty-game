@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // The boxes of the bikes and cars of a world ride, measured apart from the code under test, and a ride of the whole
 // crew with a careful player among them (tests/unit/world-contact.test.js).
 //
