@@ -70,7 +70,7 @@ export const ACCESS = Object.freeze({
   houseRoomM: 2.5,
   // A house that lost its ground to a way is looked round again with every other way this far off (buildAccess), so often
   shunM: 9,
-  rounds: 7,
+  rounds: 9,
   // The verge a way's ribbon draws either side (js/world/access.js WorldAccess.VERGE_M)
   joinVergeM: 1.1,
   attachedM: 0.6,
@@ -92,8 +92,8 @@ export const ACCESS = Object.freeze({
   offMiddleCost: 0.5,
   wayShare: 0.6,
   // A cell within besideM of a road it cannot join (more than reachedRiseM over or under it) costs besideCost times more
-  besideM: 6,
-  besideCost: 2,
+  besideM: 10,
+  besideCost: 4,
   pathShare: 0.35,
   // A path meets a road's line at no less than this angle
   joinMinDeg: 35,
@@ -319,6 +319,17 @@ export function sidesOf(b) {
 
 // The land under a building and along each side: {floor, high, low, sides: [mean land along each side's foot]}. The
 // floor stands on the highest land under its walls and the ring round them (Scenery.footing, HOUSE_RING_M)
+// The land's rise between a house's walls, read to the walls themselves (Scenery.seat's reading, on the mapped box)
+function riseUnder(tiles, b) {
+  const fs_ = Math.sin(b.heading), fc = Math.cos(b.heading), n = Math.max(2, Math.ceil(b.d)), m = Math.max(2, Math.ceil(b.w));
+  let high = -Infinity, low = Infinity;
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+    const p = b.d * (i / n - 0.5), q = b.w * (j / m - 0.5), y = landHeight(tiles, b.x + p * fs_ + q * fc, b.z + p * fc - q * fs_);
+    if (Number.isFinite(y)) { high = Math.max(high, y); low = Math.min(low, y); }
+  }
+  return high - low;
+}
+
 function landUnder(tiles, b) {
   const fs_ = Math.sin(b.heading), fc = Math.cos(b.heading);
   const at = (p, q) => landHeight(tiles, b.x + p * fs_ + q * fc, b.z + p * fc - q * fs_);
@@ -670,18 +681,19 @@ const deltas = vs => { let last = 0; return vs.map(v => { const c = Math.round(v
 // is in a paved core (the town's ground), or null. Returns {access, report}
 export function buildAccess(options) {
   // A house whose ground the ways take (report.unseated) is one the game would leave out. The ways are found again
-  // clear of it, all but its own; where its own still takes it, the house stands with no way
-  const shun = new Set(), bare = new Set();
+  // clear of it, all but its own; where its own still takes it, a footpath, and where that does too, no way
+  const shun = new Set(), narrow = new Set(), bare = new Set();
   let made = null;
   for (let round = 0; round < ACCESS.rounds; round++) {
-    made = waysOf({ ...options, shun, bare });
+    made = waysOf({ ...options, shun, narrow, bare, sweeps: LAND.roundSweeps });
     if (!made.report.unseated.length) break;
-    for (const b of made.report.unseated) (shun.has(b) ? bare : shun).add(b);
+    for (const b of made.report.unseated) (narrow.has(b) ? bare : shun.has(b) ? narrow : shun).add(b);
   }
-  return made;
+  // (the rounds lay the land roughly, the last way of it in full)
+  return waysOf({ ...options, shun, narrow, bare, sweeps: LAND.sweeps });
 }
 
-function waysOf({ world, ways = [], rail = null, paved = undefined, town = true, shun, bare }) {
+function waysOf({ world, ways = [], rail = null, paved = undefined, town = true, shun, narrow, bare, sweeps }) {
   // The town's ground (js/world/townground.js, the rule the runtime lays): a core is paved wall to wall where its land is
   // near level, so its paving is the way there; a village street's, an edge's and a farmstead's yard round each house is laid by the town's
   // ground, and a way starts at the yard's edge, or by the door where the land falls too much for a yard
@@ -779,7 +791,9 @@ function waysOf({ world, ways = [], rail = null, paved = undefined, town = true,
     const rec = { b: index, kind: b.kind, stage: place.stage, s: Math.round(place.s), reach: 'none', why: null, door: null, garage: null };
     records.push(rec);
     if (!Number.isFinite(land.high)) { rec.why = 'off the land'; continue; }
-    if (land.rise > ACCESS.footingMaxM) { rec.why = 'not drawn: its land rises more than the footing takes'; continue; }
+    // (the game's own rules: Scenery.buildTileSteps, footing. A drive to a house it leaves out ends in bare grass)
+    if (landZone(world.tiles, b.x, b.z) !== ZONE.terrain) { rec.why = 'not drawn: its middle stands on a road\'s own ground'; continue; }
+    if (riseUnder(world.tiles, b) > ACCESS.footingMaxM) { rec.why = 'not drawn: its land rises more than the footing takes'; continue; }
     if (bare.has(index)) { rec.why = 'a way there would take the ground it stands on'; continue; }
     const sides = sidesOf(b);
     // (the front door only on a side the model can face: doorSides)
@@ -805,7 +819,7 @@ function waysOf({ world, ways = [], rail = null, paved = undefined, town = true,
       rec.door = doorRec(r.s, r.p, r.core ? land.sides[r.s.side] : r.near.y, null);
     } else {
       const starts = list => list.flatMap(s => doors(s).map(p => ({ ...p, y: landHeight(world.tiles, p.x, p.z), side: s, bias: (s.long ? 0 : ACCESS.shortSideCost) + ACCESS.plinthCost * plinth(s) + Math.abs(p.u) * ACCESS.offMiddleCost })));
-      const kinds = b.kind === KIND.chapel ? ['foot'] : ['drive', 'foot'];
+      const kinds = b.kind === KIND.chapel || narrow.has(index) ? ['foot'] : ['drive', 'foot'];
       // (from every side where none the model can face finds a way: a way to the house beats none, as before doorSides)
       const made = make(starts(fronts), kinds, b, ACCESS.reachM, index) || (fronts.length < sides.length ? make(starts(sides), kinds, b, ACCESS.reachM, index) : null);
       if (!made) { rec.why = 'no way within reach at a footway\'s grade clear of walls, water and buildings'; }
@@ -873,7 +887,8 @@ function waysOf({ world, ways = [], rail = null, paved = undefined, town = true,
     buildings: records.map(r => ({ b: r.b, reach: r.reach, ...(r.why ? { why: r.why } : {}), ...(r.via !== undefined ? { via: r.via } : {}), door: r.door, garage: r.garage }))
   };
   // (from the ways as the file keeps them, the ones the game lays)
-  const laid = landMoves(world, decodeAccess(access).paths);
+  const garages = records.filter(r => r.garage && r.garage.reach === 'path').map(r => ({ ...r.garage, box: world.buildings[r.b] }));
+  const laid = landMoves(world, decodeAccess(access).paths, { garages, sweeps });
   access.land = laid.land;
   report.land = { moved: laid.moved, deepestM: round2(laid.deepest), overM: round2(laid.worst), sweeps: laid.sweeps };
   // The houses the moved land no longer holds
@@ -882,7 +897,12 @@ function waysOf({ world, ways = [], rail = null, paved = undefined, town = true,
     if (m) { let k = 0; m.k.forEach((d, i) => { heights[k += d] = m.h[i] / 100; }); }
     return [key, { ...t, heights }];
   }));
-  report.unseated = records.filter(r => !NOT_DRAWN.test(r.why || '') && landUnder(shaped, world.buildings[r.b]).rise > ACCESS.footingMaxM).map(r => r.b);
+  report.unseated = records.filter(r => {
+    if (NOT_DRAWN.test(r.why || '')) return false;
+    // (a house whose own land rises more already is the game's to leave out, or to draw smaller than its box)
+    const rise = riseUnder(shaped, world.buildings[r.b]);
+    return rise > ACCESS.footingMaxM && rise > riseUnder(world.tiles, world.buildings[r.b]) + 0.05;
+  }).map(r => r.b);
   return { access, report };
 }
 
@@ -953,9 +973,9 @@ function reportOf(records, paths, world, field, ways) {
 // bed over its triangles. The nodes that hold a house or a road's edge give way
 // LAND.stiff as easily, so a house keeps its footing and a road its shoulder; those the importer gave a road, a wall, a
 // drop or water never move. Worked over the whole folder at once, so tiles that share a node agree on it
-export const LAND = Object.freeze({ underM: 0.12, pastM: 0.3, stepM: 0.5, stiff: 0.08, roadEdgeM: 9, sweeps: 1500, tilesAFile: 40, holdsM: 0.01 });
+export const LAND = Object.freeze({ underM: 0.12, pastM: 0.3, stepM: 0.5, stiff: 0.08, roadEdgeM: 9, garageM: 4, sweeps: 1500, roundSweeps: 150, tilesAFile: 40, holdsM: 0.01 });
 
-export function landMoves(world, paths) {
+export function landMoves(world, paths, { garages = [], sweeps = LAND.sweeps } = {}) {
   const S = TILE_N - 1, tiles = new Map();
   for (const [key, t] of world.tiles) tiles.set(key, t);
   // A node's copies: on its own tile and on those that share its edge
@@ -986,8 +1006,24 @@ export function landMoves(world, paths) {
     const u = x / CELL_M, v = z / CELL_M, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
     return a + b <= 1 ? [[i, j, 1 - a - b], [i + 1, j, a], [i, j + 1, b]] : [[i + 1, j + 1, a + b - 1], [i, j + 1, 1 - a], [i + 1, j, 1 - b]];
   };
-  const stiffen = (x, z) => { for (const [i, j] of cornersOf(x, z)) { const n = node(i, j); if (n && n.give) n.give = LAND.stiff; } };
   const holds = [];
+  const hold = (x, z, top) => {
+    const c = cornersOf(x, z).map(([i, j, w]) => ({ n: node(i, j), w }));
+    if (!c.every(e => e.n)) return;
+    holds.push({ c, top });
+    // (a triangle with every node at the bed clears it: none need ever go lower than its lowest hold)
+    for (const { n } of c) n.floor = Math.min(n.floor, top);
+  };
+  // The land before a garage's door, from the house's wall to where its drive starts, at the door's sill
+  for (const g of garages) {
+    const nx = Math.sin(g.facing), nz = Math.cos(g.facing), b = g.box, fs_ = Math.sin(b.heading), fc = Math.cos(b.heading);
+    for (let d = -LAND.garageM; d <= 0.5; d += LAND.stepM) for (let u = -1.6; u <= 1.6 + 1e-6; u += 0.8) {
+      const x = g.x + nx * d + nz * u, z = g.z + nz * d - nx * u, dx = x - b.x, dz = z - b.z;
+      if (Math.abs(dx * fs_ + dz * fc) < b.d / 2 && Math.abs(dx * fc - dz * fs_) < b.w / 2) continue;
+      hold(x, z, g.y);
+    }
+  }
+  const stiffen = (x, z) => { for (const [i, j] of cornersOf(x, z)) { const n = node(i, j); if (n && n.give) n.give = LAND.stiff; } };
   for (const p of paths) {
     const half = ACCESS.width[p.kind] / 2 + LAND.pastM;
     for (let k = 0; k + 1 < p.x.length; k++) {
@@ -996,11 +1032,7 @@ export function landMoves(world, paths) {
       for (let q = 0, n = Math.ceil(len / LAND.stepM); q <= n; q++) {
         const x = p.x[k] + (dx * q) / n, z = p.z[k] + (dz * q) / n, top = p.y[k] + ((p.y[k + 1] - p.y[k]) * q) / n - LAND.underM;
         for (let u = -half; u <= half + 1e-6; u += half / 4) {
-          const c = cornersOf(x + (dz / len) * u, z - (dx / len) * u).map(([i, j, w]) => ({ n: node(i, j), w }));
-          if (!c.every(e => e.n)) continue;
-          holds.push({ c, top });
-          // (a triangle with every node at the bed clears it: none need ever go lower than its lowest hold)
-          for (const { n } of c) n.floor = Math.min(n.floor, top);
+          hold(x + (dz / len) * u, z - (dx / len) * u, top);
         }
       }
     }
@@ -1029,7 +1061,7 @@ export function landMoves(world, paths) {
   const live = holds.filter(h => h.den > 1e-9), free = [...nodes.values()].filter(n => n && n.give && n.floor < n.was);
   for (const n of free) n.push = 0;
   let worst = 0, sweep = 0;
-  for (; sweep < LAND.sweeps; sweep++) {
+  for (; sweep < sweeps; sweep++) {
     worst = 0;
     for (const h of live) {
       const [a, b, c] = h.c, over = a.n.y * a.w + b.n.y * b.w + c.n.y * c.w - h.top;

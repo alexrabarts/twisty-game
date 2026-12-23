@@ -464,7 +464,9 @@ class WorldData {
             if (stations.size && stations.has(`${view.getInt32(o, true)},${view.getInt32(o + 4, true)}`)) continue;
             list.push({
                 x: view.getInt32(o, true) / 1000, z: view.getInt32(o + 4, true) / 1000, w: view.getUint16(o + 8, true) / 10, d: view.getUint16(o + 10, true) / 10,
-                heading: view.getInt16(o + 12, true) / 1e4, h: view.getUint8(o + 14) / 2, kind: view.getUint8(o + 15)
+                heading: view.getInt16(o + 12, true) / 1e4, h: view.getUint8(o + 14) / 2, kind: view.getUint8(o + 15),
+                // (its place in the file, which the access file names it by: the stations left out here move the list's own)
+                index: o / WorldData.BUILDING_BYTES
             });
         }
         this.buildings = list;

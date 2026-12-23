@@ -135,11 +135,12 @@ class WorldAccess {
     // The land laid to the paths, on a height tile as it is decoded (WorldData.reshape): the nodes the importer moved so
     // that no land stands over a way (tools/world/access.mjs landMoves), whole folder at once, so that the two tiles that
     // share an edge give its node one height. Where a way climbs across a triangle the land lies under its lower side, and
-    // the way's banks and faces close the gap down to it (AccessWorld.closure). Returns the nodes moved
+    // the way's banks and faces close the gap down to it (AccessWorld.closure). A node another shaper laid lower (a
+    // stop's area) stays there. Returns the nodes moved
     shapeTile(tile) {
         const moves = this.json.land && this.json.land[`${tile.tx},${tile.tz}`];
         if (!moves) return 0;
-        for (let i = 0, k = 0; i < moves.k.length; i++) { k += moves.k[i]; tile.heights[k] = moves.h[i] / 100; }
+        for (let i = 0, k = 0; i < moves.k.length; i++) { k += moves.k[i]; tile.heights[k] = Math.min(tile.heights[k], moves.h[i] / 100); }
         return moves.k.length;
     }
 }
@@ -165,8 +166,8 @@ class AccessWorld {
         // a bed's batter near a path would else lift the land the path cut)
         if (env.ground) env.ground.access = access;
         const list = env.data.buildings || [];
-        list.forEach((b, index) => {
-            const rec = access.house(index);
+        list.forEach((b, place) => {
+            const rec = access.house(b.index === undefined ? place : b.index);
             if (rec && rec.door) b.facing = rec.door.facing;
             // (and the whole record, for the garage door: Scenery.driveReaches)
             if (rec) b.access = rec;

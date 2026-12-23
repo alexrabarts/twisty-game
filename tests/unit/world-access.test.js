@@ -204,6 +204,18 @@ describe.each(Object.entries(FOLDERS))('the ways to the buildings of %s', (base,
         for (const r of json.buildings) if (r.reach === 'path') expect(access.paths[r.door.path].from.b).toBe(r.b);
     });
 
+    test('each house of the game has its own record: its door stands at its own wall', () => {
+        let doors = 0;
+        const off = [];
+        for (const b of env.data.buildings) {
+            if (!b.access || !b.access.door) continue;
+            doors++;
+            if (Math.hypot(b.access.door.x - b.x, b.access.door.z - b.z) > Math.hypot(b.w, b.d) / 2 + ACCESS.yardMaxM + 1) off.push(b.index);
+        }
+        expect(doors).toBeGreaterThan(0);
+        expect(off).toEqual([]);
+    });
+
     test('no path is steeper than its kind\'s grade over any metre', () => {
         let worst = { over: 0 };
         for (const p of env.access.access.paths) {

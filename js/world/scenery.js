@@ -2694,7 +2694,7 @@ void main() {`)
             // a flight on the house's own choice would not, short of water; where none can, it has none, counted)
             if (b.facing !== undefined && c.steps && c.steps.blocked) {
                 c.steps = this.stepsOf(c.front, [], true);
-                if (c.steps.blocked) (this.frontsUnresolved || (this.frontsUnresolved = new Set())).add(`${Math.round(b.x)},${Math.round(b.z)}`);
+                if (c.steps.blocked && !pose.freed) (this.frontsUnresolved || (this.frontsUnresolved = new Set())).add(`${Math.round(b.x)},${Math.round(b.z)}`);
             }
             // A wagon door (the barn's) meets the land, or a ramp up to it (Scenery.rampOf), else a flight of steps; where
             // none has room, short of water, it is `wagonNone`
@@ -2725,7 +2725,20 @@ void main() {`)
             // A front door whose flight would be too high (STEPS.most) or has no room is on the wrong face: the house is
             // turned half round on its walls, so its front looks the other way (up the slope); where that is no better,
             // the face with the lower flight keeps it, and a house whose door has room for a flight on neither is left out
-            // (never where the import chose the door's side, `b.facing`: its way leads to that side)
+            // (never where the import chose the door's side, `b.facing`: its way leads to that side; but where that side has
+            // room for no flight at all, the door goes to the side with the lowest one, and the way ends at the wall)
+            if (b.facing !== undefined && c.steps && c.steps.blocked) {
+                const drop = t => (t && !t.wagonNone && !(t.steps && t.steps.blocked) ? (t.steps && t.steps.flight ? t.steps.drop : 0) : Infinity);
+                const own = this.housePose({ ...b, facing: undefined }, pose.home);
+                const others = [pose.turn + Math.PI, own.turn, own.turn + Math.PI].map(turn => seat(b, { ...(turn === pose.turn + Math.PI ? pose : own), turn, freed: true }));
+                const best = others.reduce((p, q) => (drop(q) < drop(p) ? q : p), null);
+                if (!best) {
+                    (this.frontsLeftOut || (this.frontsLeftOut = new Set())).add(`${Math.round(b.x)},${Math.round(b.z)}`);
+                    continue;
+                }
+                c = best;
+                c.moved = true;
+            }
             if (b.facing === undefined && ((c.steps && (c.steps.high || c.steps.blocked)) || c.wagonNone)) {
                 const turned = seat(b, { ...pose, turn: pose.turn + Math.PI });
                 const good = t => t && !t.wagonNone && (!t.steps || (!t.steps.high && !t.steps.blocked));
