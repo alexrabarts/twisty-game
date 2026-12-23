@@ -69,6 +69,7 @@ describe('TownGround on a synthetic street', () => {
             expect(lean(x, z, (least + most) / 2)).toBeCloseTo(level / 2, 5);
             expect(lean(x, z, most + 0.005)).toBe(0);
         }
+        lean(22, 200, F.core[1] + 0.005);
         expect(town.paved(22, 200)).toBe(false);
         expect(F.core[1]).toBeGreaterThan(F.yard[1]);
     });
