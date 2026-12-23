@@ -367,10 +367,11 @@ if (coverNear > 0.0) {
     // `bank` (Roadside): the importer marks the whole of a held bank as wall, and only the cells a wall is drawn through
     // are refused; the rest is land to look at. The sheet of a crag (`bank.rock`) may also lie on a fill the physics
     // reads a little higher or lower than it is drawn. `bank.open`: the caller knows that no road's band is within
-    // WALL_REACH_M, so none is looked for
+    // WALL_REACH_M, so none is looked for. `bank.wild`: the same of a town's paving. `bank.paved`: what is paved near (WorldEnvironment.pavedNear), read by the caller
+    // for all its places
     site(env, x, z, radius, out, bank = null) {
         // (none on a town's paving: TownGround)
-        if (env.town && env.town.pavedShare(x, z) > 0.3) return null;
+        if (env.town && !(bank && bank.wild) && env.town.pavedShare(x, z) > 0.3) return null;
         const m = WorldData.TILE_M, n = WorldData.TILE_N, cell = WorldData.CELL_M;
         const tx = Math.floor(x / m), tz = Math.floor(z / m), key = `${tx},${tz}`;
         const held = env.tileMeshes.get(key);
@@ -419,7 +420,7 @@ if (coverNear > 0.0) {
         // (read near the ride, where its junctions' paving and works lie, and in a stop's area: elsewhere none is drawn)
         const lay = bank && !bank.rock ? (GroundCover.lay || (GroundCover.lay = { y: null })) : null;
         if (lay) lay.y = null;
-        if (env.pavedAt && !(bank && bank.rock && clearance > GroundCover.ROCK_PAVED_M) && (clearance < GroundCover.WALL_REACH_M || env.ground.sideRoadY(x, z, GroundCover.WALL_REACH_M) !== null || GroundCover.inStop(env, x, z)) && env.pavedAt(x, z, out.y, undefined, lay)) return null;
+        if (env.pavedAt && !(bank && bank.rock && clearance > GroundCover.ROCK_PAVED_M) && (clearance < GroundCover.WALL_REACH_M || env.ground.sideRoadY(x, z, GroundCover.WALL_REACH_M) !== null || GroundCover.inStop(env, x, z)) && env.pavedAt(x, z, out.y, undefined, lay, (bank && bank.paved) || undefined)) return null;
         // A plant of the roadside stands on the ground the works lay beside a road (the fill down from its edge)
         const laid = lay && lay.y !== null;
         if (laid) out.y = lay.y;
