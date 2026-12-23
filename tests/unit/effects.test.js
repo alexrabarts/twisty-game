@@ -148,11 +148,19 @@ describe('the ladder and the effects', () => {
             for (const name of Object.keys(Quality.FIELDS).filter(n => n !== 'effectMs')) expect(a[name]).toBe(b[name]);
             expect(a.effectMs).toBeGreaterThan(b.effectMs);
         }
-        // The three dearest effects are off at every level under the full pixel ratio
+        // The three dearest effects are off at every level under the full pixel ratio, but for a cheaper level a row keeps
+        // by name; their dearest level never is in force there
         const dearest = [...Effects.LIST].sort((a, b) => Math.max(...Object.values(b.cost)) - Math.max(...Object.values(a.cost))).slice(0, 3);
         for (let level = 0; level < lowestFull; level++) {
             const levels = inForce(level);
-            for (const effect of dearest) expect(levels[effect.id]).toBe('off');
+            for (const effect of dearest) {
+                const at = levels[effect.id];
+                if (at === 'off') continue;
+                expect((effect.keep || {})[at]).toBeDefined();
+                expect(at).not.toBe(effect.levels[effect.levels.length - 1]);
+            }
+            // Only the roadside does, down to the last level but one
+            expect(dearest.filter(e => levels[e.id] !== 'off').map(e => e.id)).toEqual(level ? ['roadside'] : []);
         }
     });
 

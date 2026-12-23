@@ -3009,8 +3009,9 @@ class WorldEnvironment {
     // Whether a paved or road surface is drawn at (x, z) over or within `tolM` under `y`: a road's ribbon, a
     // junction's paving (the works' group 3), a stop's hard standing; or the ground the works lay (group 0) over `y`.
     // The ground cover grows on none of them
-    // (GroundCover.site). Each mesh is read once into a grid of its triangles
-    pavedAt(x, z, y, tolM = 0.3) {
+    // (GroundCover.site). Each mesh is read once into a grid of its triangles. `lay` is given by one who may stand on the
+    // works' ground: that is then no paving, and lay.y is its height (null where none is laid)
+    pavedAt(x, z, y, tolM = 0.3, lay = null) {
         if (!this.pavedCache) this.pavedCache = new Map();
         const v = this.pavedV || (this.pavedV = new THREE.Vector3());
         const gridOf = (mesh, groups) => {
@@ -3030,7 +3031,7 @@ class WorldEnvironment {
             this.pavedCache.set(key, grid);
             return grid;
         };
-        const covers = (grid, low = y - tolM) => {
+        const covers = (grid, low = y - tolM, on = null) => {
             for (const ref of grid.hash.get(Math.floor(x / 4) * 65536 + Math.floor(z / 4)) || []) {
                 const t = grid.tris[ref];
                 const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]);
@@ -3038,10 +3039,13 @@ class WorldEnvironment {
                 const a = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, b = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d, c = 1 - a - b;
                 if (a < -1e-9 || b < -1e-9 || c < -1e-9) continue;
                 const h = a * t[1] + b * t[4] + c * t[7];
-                if (h > low && h < y + 2) return true;
+                if (!(h > low && h < y + 2)) continue;
+                if (!on) return true;
+                if (on.y === null || h > on.y) on.y = h;
             }
             return false;
         };
+        if (lay) lay.y = null;
         let found = false;
         const look = o => {
             if (found || !o.isMesh || !o.geometry || !o.visible) return;
@@ -3051,7 +3055,7 @@ class WorldEnvironment {
                 const groups = o.geometry.groups || [];
                 found = covers(gridOf(o, groups.filter(g => g.materialIndex === 3).map(g => [g.start, g.count])))
                     // (and the ground the works lay, group 0, where it lies over the land: a tuft grew under it and through it)
-                    || covers(this.worksGround(o), y + 0.05);
+                    || covers(this.worksGround(o), y + 0.05, lay);
             }
         };
         for (const group of this.roadMeshes.values()) { group.traverse(look); if (found) return true; }

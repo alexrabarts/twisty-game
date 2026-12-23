@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // The physics stands on what is drawn: across the ride's verge and the band of a wall's coping, the height the bike
 // stands at (WorldGround.groundY) is the height of the surface drawn there. Shared by the node test
 // (tests/unit/world-ground-drawn.test.js) and tools/world/debug/ground-drawn.mjs.

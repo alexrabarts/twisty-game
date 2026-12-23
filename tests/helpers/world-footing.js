@@ -1,9 +1,11 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // Where the world draws water, and how a placed building meets the drawn land. The rule it measures: no building or
 // landmark stands in drawn water, and its foot meets the ground on a slope (no corner floating over the land, no door
 // sunk under it). The water is the land drawn in the water colour (js/world/terrainmesh.js TerrainMesh.colours): a
 // vertex is water where its zone is water, or where it is coloured from a water cover cell, and a vertex between
 // coloured ones takes their mean, so a triangle shows water where any of its three vertices does.
-
 // The metres a foot may stand over the land, or a floor under it
 export const FOOT_TOLERANCE_M = 0.3;
 

@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // The parapets of the retaining walls as they are drawn: where each one ends against the wall under it. Shared by
 // tests/unit/world-parapets.test.js.
 //

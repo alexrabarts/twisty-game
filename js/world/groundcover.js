@@ -34,9 +34,15 @@ const GroundCover = {
     FULL_M: 14,
     KEEP_FAR: 0.3,
     CLEAR_M: 0.35,
+    // A bridge's deck this much over the land has rock and plants under it (m; over the highest block of a crag)
+    UNDER_BRIDGE_M: 5,
     // How far from the ride a wall is looked for, and how far past a wall's band (its coping and face) a thing keeps
     WALL_REACH_M: 12,
     WALL_CLEAR_M: 0.6,
+    // How far outside a gallery's or a tunnel's wall a tall plant of the roadside stands, so no blade leans through it
+    TUBE_CLEAR_M: 1,
+    // How far from a road's band paving is looked for under a crag, which stands only on a steep bank
+    ROCK_PAVED_M: 4,
     LAND_TOL_M: 0.08,
     // A tuft's and a stone's size (the instance's scale, from the smallest to the largest), and the most either stands
     // over the ground: low enough to be ground cover, not a thing the bike would meet
@@ -56,6 +62,8 @@ const GroundCover = {
         if (!GroundCover.shared) {
             GroundCover.shared = {
                 uGroundCover: { value: 0 },
+                // How strong the pale painted clumps are: faint where real grass stands on them (Roadside.set)
+                uCoverClumps: { value: 1 },
                 tCoverPattern: { value: null },
                 tCoverBend: { value: null }
             };
@@ -74,6 +82,11 @@ const GroundCover = {
         u.uGroundCover.value = on ? 1 : 0;
         GroundCover.on = on;
         if (!on && GroundCover.scatter) GroundCover.drop();
+    },
+
+    // A number as GLSL reads a float
+    float(v) {
+        return Number.isInteger(v) ? `${v}.0` : `${v}`;
     },
 
     random(seed) {
@@ -198,6 +211,7 @@ const GroundCover = {
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', `#include <common>
 uniform float uGroundCover;
+uniform float uCoverClumps;
 uniform sampler2D tCoverPattern;
 uniform sampler2D tCoverBend;`)
             .replace('#include <color_fragment>', `#include <color_fragment>
@@ -209,6 +223,8 @@ if (uGroundCover > 0.0) {
     if (coverMacro > 0.0) {
         vec3 up = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
         float steep = smoothstep(0.2, 0.42, 1.0 - abs(up.y));
+        // The pattern is read from above, so on a face near upright it is drawn out into streaks: none there
+        coverMacro *= 1.0 - smoothstep(0.42, 0.56, 1.0 - abs(up.y));
         vec2 p = vLandPos.xz;
         // Fields metres across: where the grass is dry, where the ground is bare, where it is stony
         float m1 = landNoise(p * 0.23 + 5.0), m2 = landNoise(p * 0.071 + 11.0), m3 = landNoise(p * 0.61 + 3.0);
@@ -222,7 +238,7 @@ if (uGroundCover > 0.0) {
         vec3 macro = mix(base, ${v3(G.STRAW)} * baseLum / ${f(lum(G.STRAW))}, dry * 0.3 * (1.0 - steep));
         macro = mix(macro, ${v3(G.SOIL)} * baseLum * 0.85 / ${f(lum(G.SOIL))}, bareField * 0.25 * (1.0 - steep));
         macro *= 0.9 + 0.2 * m3;
-        coverNear = uGroundCover * (1.0 - smoothstep(${f(G.NEAR_M)}, ${f(G.FAR_M)}, coverDist));
+        coverNear = uGroundCover * (1.0 - smoothstep(${f(G.NEAR_M)}, ${f(G.FAR_M)}, coverDist)) * (1.0 - smoothstep(0.42, 0.56, 1.0 - abs(up.y)));
         vec3 surface = macro;
         if (coverNear > 0.0) {
             // Two readings of the pattern, one turned and larger, crossing over in patches, so no repeat lines up
@@ -232,7 +248,8 @@ if (uGroundCover > 0.0) {
             vec4 pat = mix(texture2D(tCoverPattern, q), texture2D(tCoverPattern, r), pick);
             vec4 bendTex = mix(texture2D(tCoverBend, q), texture2D(tCoverBend, r), pick);
             float grassH = (0.22 + 0.78 * pat.r) * (1.0 - steep * 0.7);
-            float stoneH = pat.g * (0.35 + 0.9 * stony);
+            // (fewer drawn stones where real ones lie: Roadside)
+            float stoneH = pat.g * (0.35 + 0.9 * stony) * mix(0.5, 1.0, uCoverClumps);
             float soilH = 0.04 + 0.6 * bareField * pat.b + steep * 0.25;
             // Height blend: the highest layer shows, the others under it fade over a short band
             float top = max(grassH, max(stoneH, soilH));
@@ -240,8 +257,8 @@ if (uGroundCover > 0.0) {
             float sum = wg + ws + wl;
             wg /= sum; ws /= sum; wl /= sum;
             float grain = 0.85 + 0.3 * pat.a;
-            vec3 blade = macro * (0.8 + 0.38 * pat.r) * grain;
-            blade = mix(blade, ${v3(G.STRAW)} * (0.6 + 0.5 * pat.r), pat.r * pat.r * pat.r * (0.05 + 0.4 * dry));
+            vec3 blade = macro * mix(0.95, 0.8 + 0.38 * pat.r, uCoverClumps) * grain;
+            blade = mix(blade, ${v3(G.STRAW)} * (0.6 + 0.5 * pat.r), pat.r * pat.r * pat.r * (0.05 + 0.4 * dry) * uCoverClumps);
             // On steep ground the bare layer is the rock's own scree, not brown soil
             vec3 soil = mix(${v3(G.SOIL)} * baseLum * 0.7 / ${f(lum(G.SOIL))}, base * 0.85, steep) * grain;
             vec3 rock = ${v3(G.STONE)} * (0.5 + 0.4 * pat.g) * (0.8 + 0.4 * m1);
@@ -354,7 +371,21 @@ reflectedLight.indirectDiffuse *= uIndirect;
         return env.stopBoxes.some(b => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]);
     },
 
-    site(env, x, z, radius, out) {
+    // Whether a wall is drawn through the land's triangles round (x, z): the 8 m cell there is one the walls cut
+    // (TerrainMesh.drawnAt reads the same records)
+    walled(mesh, x, z) {
+        const cuts = mesh.userData.cuts;
+        if (!cuts || !cuts.size) return false;
+        const stride = 1 << mesh.userData.lod, cell = WorldData.CELL_M * stride, side = (WorldData.TILE_N - 1) / stride, [tx, tz] = mesh.userData.tile.split(',').map(Number);
+        const i = Math.max(0, Math.min(side - 1, Math.floor((x - tx * WorldData.TILE_M) / cell))), j = Math.max(0, Math.min(side - 1, Math.floor((z - tz * WorldData.TILE_M) / cell)));
+        return cuts.has((j * side + i) * 2) || cuts.has((j * side + i) * 2 + 1);
+    },
+
+    // `bank` (Roadside): the importer marks the whole of a held bank as wall, and only the cells a wall is drawn through
+    // are refused; the rest is land to look at. The sheet of a crag (`bank.rock`) may also lie on a fill the physics
+    // reads a little higher or lower than it is drawn. `bank.open`: the caller knows that no road's band is within
+    // WALL_REACH_M, so none is looked for
+    site(env, x, z, radius, out, bank = null) {
         // (none on a town's paving: TownGround)
         if (env.town && env.town.pavedShare(x, z) > 0.3) return null;
         const m = WorldData.TILE_M, n = WorldData.TILE_N, cell = WorldData.CELL_M;
@@ -368,17 +399,23 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const fi = (x - tx * m) / cell, fj = (z - tz * m) / cell;
         const i = Math.min(n - 2, Math.floor(fi)), j = Math.min(n - 2, Math.floor(fj));
         const zones = tile.zones, Z = WorldData.ZONE;
+        let marked = false;
         for (const k of [j * n + i, j * n + i + 1, (j + 1) * n + i, (j + 1) * n + i + 1]) {
             const zone = zones[k];
-            if (zone === Z.wall || zone === Z.water) return null;
+            if (zone === Z.water || (zone === Z.wall && !bank)) return null;
+            if (zone === Z.wall) marked = true;
         }
         // A triangle the walls cut is drawn at the cut's heights (TerrainMesh.drawnAt reads them)
         const mesh = held.mesh;
+        if (marked && GroundCover.walled(mesh, x, z)) return null;
         const roads = env.scenery && env.scenery.roads, clear = radius + GroundCover.CLEAR_M, near = GroundCover.near || (GroundCover.near = {});
         near.segment = null;
-        const clearance = roads ? roads.clearance(x, z, GroundCover.WALL_REACH_M, null, false, near) : Infinity;
+        // (a bridge high over the place leaves the ground under it to the roadside)
+        const under = bank ? TerrainMesh.drawnAt(mesh, x, z) + GroundCover.UNDER_BRIDGE_M : Infinity;
+        const clearance = roads && !(bank && bank.open) ? roads.clearance(x, z, GroundCover.WALL_REACH_M, null, false, near, under) : bank ? GroundCover.WALL_REACH_M : Infinity;
         if (clearance < clear) return null;
-        if (env.ground.sideRoadY(x, z, clear) !== null) return null;
+        const side = env.ground.sideRoadY(x, z, clear);
+        if (side !== null && !(side > under)) return null;
         // Beside the ride, not on a retaining wall's coping or against its face: WALL_CLEAR_M past the wall's band, and
         // past the parapet of a road that stands on a wall
         if (near.segment && near.segment.edgeId === null) {
@@ -390,16 +427,23 @@ reflectedLight.indirectDiffuse *= uIndirect;
             if (reach < half + g.vergeAt(loc.index, loc.lateral, loc.t) + GroundCover.WALL_CLEAR_M + 0.5 && g.onRetainingWall(loc, half)) return null;
         }
         out.y = TerrainMesh.drawnAt(mesh, x, z);
+        // (metres to the nearest road's band)
+        out.clear = clearance;
         if (!Number.isFinite(out.y)) return null;
         // (none in a tunnel's or a gallery's box: the land there is cut away, TerrainMesh.tubeClip)
-        if (env.tubesNear && TerrainMesh.inTube(env.tubesNear(key), x, out.y, z)) return null;
+        if (env.tubesNear && TerrainMesh.inTube(env.tubesNear(key), x, out.y, z, bank && !bank.rock ? GroundCover.TUBE_CLEAR_M : 0)) return null;
         // (nor on a road, a junction's paving or a stop's hard standing drawn there, over the land or just under it)
         // (read near the ride, where its junctions' paving and works lie, and in a stop's area: elsewhere none is drawn)
-        if (env.pavedAt && (clearance < GroundCover.WALL_REACH_M || env.ground.sideRoadY(x, z, GroundCover.WALL_REACH_M) !== null || GroundCover.inStop(env, x, z)) && env.pavedAt(x, z, out.y)) return null;
+        const lay = bank && !bank.rock ? (GroundCover.lay || (GroundCover.lay = { y: null })) : null;
+        if (lay) lay.y = null;
+        if (env.pavedAt && !(bank && bank.rock && clearance > GroundCover.ROCK_PAVED_M) && (clearance < GroundCover.WALL_REACH_M || env.ground.sideRoadY(x, z, GroundCover.WALL_REACH_M) !== null || GroundCover.inStop(env, x, z)) && env.pavedAt(x, z, out.y, undefined, lay)) return null;
+        // A plant of the roadside stands on the ground the works lay beside a road (the fill down from its edge)
+        const laid = lay && lay.y !== null;
+        if (laid) out.y = lay.y;
         // The land is the top of what is drawn here: the ground the physics reads (the fill beside the road, a
         // stopping place, a side road) is the tile itself, within LAND_TOL_M; a carved node is drawn SINK_M under it
         // (only by the ride: past WALL_REACH_M of it, and beside a side road, the ground is the tile's)
-        if (near.segment && near.segment.edgeId === null) {
+        if (!(bank && bank.rock) && !marked && !laid && near.segment && near.segment.edgeId === null) {
             const top = env.ground.groundY(x, z, { start: near.segment.index - 3, end: near.segment.index + 3 }, false, GroundCover.loc || (GroundCover.loc = {}));
             if (!Number.isFinite(top) || top - out.y < -GroundCover.LAND_TOL_M || top - out.y > TerrainMesh.SINK_M + GroundCover.LAND_TOL_M) return null;
         }
@@ -503,6 +547,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
     frame(game) {
         const G = GroundCover, env = game.environment;
         if (!G.on || !env || !env.isWorld || !env.tileMeshes) return;
+        // The roadside effect stands its own grass and stones on the same land
+        if (typeof Roadside !== 'undefined' && Roadside.on) { if (G.scatter) G.drop(); return; }
         if (G.scatter && G.scatter.env !== env) G.drop();
         if (!G.scatter) G.scatter = G.make(env);
         const s = G.scatter, eye = game.camera.position, size = G.CHUNK_M, reach = G.REACH_M + size * 0.75;

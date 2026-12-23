@@ -72,6 +72,18 @@ const Effects = {
             apply: (game, level) => { if (typeof GroundCover !== 'undefined') GroundCover.set(game, level === 'on'); }
         },
         {
+            id: 'roadside', name: 'Roadside', group: 2,
+            hint: 'Real grass, broken rock, shrubs and flowers beside the road',
+            levels: ['off', 'low', 'high'], default: 'high', presets: { low: 'off', balanced: 'low', high: 'high' },
+            // The dearest row and the most look for its time: Auto gives up the others first. A desktop has High down to the
+            // Full level; under it, and so on a phone, Low is drawn, and only the Lowest level has none. cpu: the draw submit;
+            // making the chunks as the bike moves takes up to budgetMs of a frame besides (Roadside.LEVELS)
+            cost: { low: 2.3, high: 5.9 }, cpu: 0.8, needs: null,
+            keep: { low: 0.25, high: 0.4 },
+            switch: 'Roadside.set(game, level): the chunks of instanced plants and stones round the camera (Roadside.frame) join or leave the scene; no material of the world compiles again',
+            apply: (game, level) => { if (typeof Roadside !== 'undefined') Roadside.set(game, level); }
+        },
+        {
             id: 'shadows', name: 'Sun shadows', group: 3,
             hint: 'Two cascades: sharp near the bike, soft far off; trees, walls and houses throw shadows',
             levels: ['off', 'on'], default: 'on', presets: { low: 'off', balanced: 'off', high: 'on' },
@@ -249,6 +261,7 @@ const Effects = {
         const levels = game.effectLevels || {};
         if (levels.reflections === 'on') Effects.coatVehicles(game);
         if (levels.groundCover === 'on' && typeof GroundCover !== 'undefined') GroundCover.frame(game);
+        if (levels.roadside && levels.roadside !== 'off' && typeof Roadside !== 'undefined') Roadside.frame(game);
         if (typeof Water !== 'undefined') Water.frame(game);
         const g = game.graphics;
         if (!g || !g.setGlare) return;

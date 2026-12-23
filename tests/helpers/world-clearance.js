@@ -1,8 +1,10 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // Clearance of a world's scenery from its road bands, measured from what was drawn. Independent of the placement
 // code: the road bands are rebuilt here from the ride's samples and every side edge's samples (each sample's own
 // width, plus the drawn verge), and every scenery instance is measured by its geometry's box under its matrix.
 // Plain ESM with no jest dependency, so the audit in the scratch runner and the unit test share it.
-
 // Margins past the band's edge inside which a thing is too close (a warning, not a failure), by kind
 export const MARGIN_M = { tree: 2, boulder: 2, house: 3, landmark: 3, stone: 0.15, tuft: 0.2, gate: 1.5 };
 // Height over the road under which a thing stands in the rider's way (a station banner is above it)

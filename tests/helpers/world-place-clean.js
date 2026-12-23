@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // The stopping places of a world as they are drawn where they meet the road (tests/unit/world-places-clean.test.js;
 // .agent/system/world.md, "A stopping place meets the road"). The owner, 2026-11-27, at the start of leg 2: "all the
 // junctions around these car parks are a bit of a mess. clean them up."

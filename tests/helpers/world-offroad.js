@@ -1,3 +1,6 @@
+// (read once: in jest each read of a global is a slow lookup, load-game.js)
+const { Math, Number } = globalThis;
+
 // Riding off the road on a world slice in node: the real Vehicle, WorldRun (the cut rule) and WorldGuide (the
 // off-route restart) on the streamed world, a fixed step at a time as Game runs them, at full throttle.
 //
