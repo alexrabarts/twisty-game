@@ -579,6 +579,8 @@ const GFX_COMPOSITE = `
     uniform vec3 uGradeLight;
     uniform float uGradeCurve;
     uniform float uGradeDepth;
+    uniform sampler2D tCloud;
+    uniform float uCloud;
     varying vec2 vUv;
 
     // Same ACES fit three.js uses for ACESFilmicToneMapping
@@ -763,11 +765,19 @@ const GFX_COMPOSITE = `
             color = mix(color, uFogColor, amount);
         }
 
+        // The sea of cloud (CloudSea): over the land and its fog, and over the glow of what it hides
+        float clouded = 0.0;
+        if (uCloud > 0.5) {
+            vec4 cloud = texture2D(tCloud, vUv);
+            color = color * (1.0 - cloud.a) + cloud.rgb;
+            clouded = cloud.a;
+        }
+
         if (uShafts > 0.0) {
             color += texture2D(tShafts, vUv).rgb * uShafts;
         }
 
-        color += texture2D(tBloom, vUv).rgb * uBloom;
+        color += texture2D(tBloom, vUv).rgb * uBloom * (1.0 - 0.85 * clouded);
         if (uStreak > 0.001) color += texture2D(tStreak, vUv).rgb * vec3(0.8, 0.9, 1.0) * uStreak;
         color += vec3(0.75, 0.82, 1.0) * uFlash;
 
@@ -1443,7 +1453,9 @@ class Graphics {
             uGradeShadow: { value: new THREE.Vector3(1, 1, 1) },
             uGradeLight: { value: new THREE.Vector3(1, 1, 1) },
             uGradeCurve: { value: 0 },
-            uGradeDepth: { value: 0 }
+            uGradeDepth: { value: 0 },
+            tCloud: { value: null },
+            uCloud: { value: 0 }
         });
 
         // Keep the larger program off touch GPUs, even with the High preset.
@@ -1677,6 +1689,51 @@ class Graphics {
         }
     }
 
+    // The sea of cloud (CloudSea.frame says where and how fine), over the depth of the scene. Its targets and its
+    // programs are made the first time a sea is drawn
+    renderCloudSea(scene, camera) {
+        const c = this.compositeMaterial.uniforms, sea = this.cloudSea;
+        c.uCloud.value = 0;
+        if (!sea || !this.atmosphereSupported) return;
+        const w = Math.max(2, Math.floor(this.sceneTarget.width * sea.scale)), h = Math.max(2, Math.floor(this.sceneTarget.height * sea.scale));
+        if (!this.cloudTargets) {
+            const options = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
+            this.cloudTargets = [new THREE.WebGLRenderTarget(w, h, options), new THREE.WebGLRenderTarget(w, h, options)];
+            this.cloudMaterials = new Map();
+            this.cloudBlur = this.pass(CloudSea.BLUR, { tSource: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uProj: { value: new THREE.Vector2() } });
+        }
+        this.cloudTargets.forEach(t => t.setSize(w, h));
+        let march = this.cloudMaterials.get(sea.steps);
+        if (!march) {
+            march = this.pass(CloudSea.SHADER, {
+                tDepth: { value: null }, tNoise: { value: CloudSea.noise() }, uProjInv: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
+                uLayer: { value: new THREE.Vector4() }, uSun: { value: new THREE.Vector3() }, uLit: { value: new THREE.Color() }, uShade: { value: new THREE.Color() },
+                uHaze: { value: new THREE.Color() }, uDrift: { value: 0 }
+            }, { defines: { CLOUD_STEPS: sea.steps, CLOUD_GROW: sea.grow.toFixed(3) } });
+            this.cloudMaterials.set(sea.steps, march);
+        }
+        const u = march.uniforms, depth = this.sceneTarget.depthTexture, p = camera.projectionMatrix.elements;
+        camera.updateMatrixWorld();
+        u.tDepth.value = depth;
+        u.uProjInv.value.copy(camera.projectionMatrixInverse);
+        u.uCamWorld.value.copy(camera.matrixWorld);
+        u.uLayer.value.set(sea.base, sea.top, sea.sigma, sea.swell);
+        u.uSun.value.copy(this.sunDirection);
+        u.uLit.value.copy(this.skyUniforms.uCloudLit.value);
+        CloudSea.shade(u.uShade.value, this.skyUniforms.uCloudShadow.value);
+        if (scene.fog) u.uHaze.value.copy(scene.fog.color);
+        u.uDrift.value = this.time * sea.wind;
+        this.renderPass(march, this.cloudTargets[0]);
+        const blur = this.cloudBlur.uniforms;
+        blur.tSource.value = this.cloudTargets[0].texture;
+        blur.tDepth.value = depth;
+        blur.uTexel.value.set(1 / w, 1 / h);
+        blur.uProj.value.set(p[10], p[14]);
+        this.renderPass(this.cloudBlur, this.cloudTargets[1]);
+        c.tCloud.value = this.cloudTargets[1].texture;
+        c.uCloud.value = 1;
+    }
+
     // The glare's strength over the bloom at full night or rain
     static get STREAK() { return 2.5; }
 
@@ -1790,6 +1847,7 @@ class Graphics {
         const c = this.compositeMaterial.uniforms;
         this.renderAtmosphere(scene, camera);
         this.renderEffects(camera);
+        this.renderCloudSea(scene, camera);
         c.tScene.value = this.sceneTarget.texture;
         c.tBloom.value = targets[0].texture;
         // (and the eye's adaptation to a tunnel: Game.updateTubeAdaptation)

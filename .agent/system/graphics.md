@@ -475,6 +475,17 @@ The cost: a tile's colours take about 2 ms (6.5 ms at most) against 0.5 ms befor
 
 A dam (`js/world/dams.js`; `.agent/system/world.md`, "Dams") is one `THREE.LOD` in the structures' material: one draw call at either level. On the Grimsel stage, the seven dams are 20 770 triangles near and 2 684 far, all built at load. At desk size (2 880 by 1 800, level 6, the mini) the frame time at each dam's nearest place on the ride is the same with the dams drawn, hidden or casting no shadow, to within the run's noise (the medians differ by -1.0 to +0.4 ms on 13 to 18 ms frames). `world-budget` passes on `guttannen-grimsel`.
 
+## The sea of cloud
+
+A stage can have a sea of cloud in its valley (`js/world/cloudsea.js`, `CloudSea`). Leg 1 has one from 1,290 m to 1,480 m (`WorldLooks.seas`; heights are the world's y). The ride starts at 1,184 m under the cloud, goes through it, and comes out over it.
+
+- **The pass.** `Graphics.renderCloudSea` steps a ray for each pixel through the layer, against the depth of the scene. Thus the land cuts the cloud softly. High draws at a half of the frame's side with 24 steps, Low at 0.34 with 14 steps. A 4 x 4 blur that reads the depth removes the pattern of the steps.
+- **The steps reach 6 km.** Each step is `grow` times the last. The first length comes from the length of the ray. With a fixed first length, a ray along the tops used all its steps early and drew a flat grey sheet.
+- **The colour.** `CloudSea.shade` takes most of the colour out of the sky's cloud shadow. The dawn's mauve made the whole ceiling pink.
+- **The light.** Under the layer the sun falls to 12 % (`UNDER`) and the sky's light rises (`CEILING`). `Game.writeTime` keeps the light as written, so `CloudSea.light` can give it back.
+- **The flat version.** Some phones cannot read the depth (`Graphics.atmosphereSupported` false). They get five sheets round the camera and the scene's fog. `WeatherSystem.seaFog` adds the density; `CloudSea.fog` changes the colour and gives it back.
+- **The physics never reads it.**
+
 ## What was not checked
 
 - No real phone was used. The CPU throttle makes the CPU slower, but the GPU was a computer's GPU. A phone GPU is slower and pays more for each pixel, the samples and the shadow map. Thus the measured order of the pixel ratio, the samples and the shadow map is a lower bound of their real cost.

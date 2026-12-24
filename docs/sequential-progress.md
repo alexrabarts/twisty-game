@@ -2758,6 +2758,16 @@ The owner: "the rocks look too striated - can we make them overlap a bit and sta
 - **The test** held the tops of one bed within 0.4 m, which is the look the owner asked to lose. In its place: the tops are spread over the bed (0.75 gathered before, 0.14 now, limit 0.3), blocks lap over each other, and none hangs over the land. The road's clearance is checked as before.
 - **Cost**: the same number of blocks within 9 % and the same time per picture (rocks on less rocks off, live and then new, back to back: tremola km 3.0 6.7 and 6.6 ms, km 8.4 4.2 and 4.0 ms, innertkirchen-guttannen km 3.1 5.1 and 5.2 ms).
 
+## 24 December 2026: a sea of cloud on the first leg
+
+The owner put a sea of cloud first in the queue: ride up through it and look down on it. The owner saw the pictures and asked for it live the same day.
+
+- **What it does**: leg 1 starts under a grey ceiling, goes through cloud for the first hairpins and comes out at about 1,430 m over a white sea.
+- **What it is**: `js/world/cloudsea.js`; the rules are in `.agent/system/graphics.md`, "The sea of cloud".
+- **Cost** (on against off, seven places, Mac mini): 0.5 to 1.7 ms at the desktop size, 0 to 0.8 ms at the phone size. No real phone was used.
+- **The flat version** for a renderer with no depth texture was seen with that support switched off by hand, not on such a phone. Its edges against the land are hard.
+- **Found on the way**: a ray along the cloud's tops ran out of steps and drew a grey sheet (steps now reach 6 km); the dawn's mauve made the ceiling pink (`CloudSea.shade`).
+
 ## 24 December 2026: rain on the visor
 
 From the owner's queue of shader work.

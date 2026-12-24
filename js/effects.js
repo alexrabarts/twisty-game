@@ -122,6 +122,16 @@ const Effects = {
             apply: (game, level) => { if (typeof Water !== 'undefined') Water.set(game, level); }
         },
         {
+            // (the costs: on against off at seven places of the first leg on the Mac mini, 24 December 2026: 0.5 to 1.7 ms High
+            // at the desktop size, 0 to 0.8 ms Low at the phone size)
+            id: 'cloudSea', name: 'Sea of cloud', group: 4,
+            hint: 'Cloud that lies in the valley: ridden up through, and seen from above',
+            levels: ['off', 'low', 'high'], default: 'high', presets: { low: 'low', balanced: 'low', high: 'high' },
+            cost: { low: 0.4, high: 1.2 }, cpu: 0.1, needs: null,
+            switch: 'CloudSea.set(game, level): a pass over the depth at a half (High) or a third (Low) of the frame along each side, and its blur, laid on in the composite, or flat sheets where the depth cannot be read; drawn only on a stage with a sea (WorldLooks.seas)',
+            apply: (game, level) => { if (typeof CloudSea !== 'undefined') CloudSea.set(game, level); }
+        },
+        {
             id: 'grade', name: 'Colour grade', group: 5,
             hint: 'Contrast, warm highlights and cool shadows by the time of day',
             levels: ['off', 'on'], default: 'on', presets: { low: 'off', balanced: 'on', high: 'on' },
@@ -272,6 +282,7 @@ const Effects = {
         if (levels.roadside && levels.roadside !== 'off' && typeof Roadside !== 'undefined') Roadside.frame(game);
         if (typeof Water !== 'undefined') Water.frame(game);
         if (typeof Scenery !== 'undefined') Scenery.blow(game);
+        if (typeof CloudSea !== 'undefined') CloudSea.frame(game);
         const g = game.graphics;
         if (!g || !g.setGlare) return;
         // The glare and the wet road by the night and the rain (WeatherSystem.mix, RoadSurface.wetness on a world)
