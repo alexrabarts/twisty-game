@@ -2715,3 +2715,13 @@ The group's rider has a second bike under it, the body whose engine and brakes t
 - **Fix** (`tools/blender/village_houses.py`): the slats are the wall's cladding (`slatted`) and not a skin over it. Panes, shutters and door leaves stand 0.085 m out (0.035 to 0.06 before). Of the seven buildings' 59 places 22 are left, most of a few square centimetres. The unchanged script rebuilt the shipped file byte for byte first. Triangles 22,424 to 22,422.
 - **Limits**: `KNOWN` in `tests/unit/model-coplanar.test.js` is as it was. What the wider check found on other models has a table of its own, `KNOWN_SHADES`, measured today, which may only shrink. A near house is judged to 300 m (`Scenery.HOUSE_NEAR_M`), and the forts and trains part by part (their parts share one origin).
 - **Left**: `village/hospiz.glb` has 13. Its shipped file is older than the kit's plaster, gutters and roof courses, so a rebuild changes its look too (13,644 to 12,060 triangles): not done here.
+
+## 24 December 2026: the trees move in the wind
+
+The verge's grass blew in the wind while every tree stood still. The owner saw clips of before and after and approved it.
+
+- **What moves**: trees and bushes bend from the foot (`Scenery.injectSway`), a stiff conifer less than a broadleaf, with the gusts and the direction the roadside grass has. The boughs shiver a little on their own. Rain and snow raise the wind.
+- **No seam between levels**: the bend depends on the plant's foot and a point's height only, so a tree's three levels and its shadow bend alike.
+- **What stays still**: everything, for a player whose system asks for reduced motion.
+- **Tests**: the full unit set (392 parts) has no failing name that the live game does not have.
+- **Shows little** on Innertkirchen, Göschenen to Susten and Susten to Gadmen.

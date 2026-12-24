@@ -263,6 +263,7 @@ const Effects = {
         if (levels.groundCover === 'on' && typeof GroundCover !== 'undefined') GroundCover.frame(game);
         if (levels.roadside && levels.roadside !== 'off' && typeof Roadside !== 'undefined') Roadside.frame(game);
         if (typeof Water !== 'undefined') Water.frame(game);
+        if (typeof Scenery !== 'undefined') Scenery.blow(game);
         const g = game.graphics;
         if (!g || !g.setGlare) return;
         // The glare and the wet road by the night and the rain (WeatherSystem.mix, RoadSurface.wetness on a world)
