@@ -128,6 +128,9 @@ Object.defineProperties(WorldLooks, {
             snow: Object.freeze({ lateral: 0.4, brake: 0.6, acceleration: 0.7 })
         })
     },
+    // The seas of cloud (CloudSea): a stage's layer between two heights (m, the world's y). Leg 1 starts at 1,184 m under
+    // it, is in it for the first hairpins and rides out into the sun with half the climb to go
+    seas: { value: Object.freeze({ 'airolo-lookout': Object.freeze({ base: 1290, top: 1480 }) }) },
     // How a world draws its rain (WeatherSystem.RAIN): the legs' 3000 drops in a box 90 m across, not 200 m, so
     // about five times as many fall near the rider, as brighter, wider streaks that read at riding speed. A steady
     // alpine rain, with no lightning (its flash triples the sky light)
