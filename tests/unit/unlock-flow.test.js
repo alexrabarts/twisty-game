@@ -65,7 +65,7 @@ describe('unlock detection', () => {
     test('progress names the next bike and the legs still needed', () => {
         expect(tour.unlockProgressText()).toBe("1 more leg to unlock Tim's Sports scooter");
         tour.markWorldLegFinished(LEGS[0].id);
-        expect(tour.unlockProgressText()).toBe("1 more leg to unlock Lucy's Trail single");
+        expect(tour.unlockProgressText()).toBe("1 more leg to unlock Lucy's Commuter 125");
         tour.markWorldLegFinished(LEGS[1].id);
         expect(tour.unlockProgressText()).toBe("1 more leg to unlock Shane's Light naked single");
         tour.markWorldLegFinished(LEGS[2].id);
@@ -100,7 +100,8 @@ describe('the riders\' unlock order', () => {
         expect(order).toEqual(['alex', 'tim', 'lucy', 'shane', 'guy', 'steve']);
         // Each first bike after the scooter has more power than the one before it (`spare` x (kg + 80): about 1.75 x kW)
         const kw = id => { const m = BIKE_MODELS[CHARACTERS.find(c => c.id === id).bikes[0]]; return m.spare * (m.kg + 80) / 1.75; };
-        expect(kw('alex')).toBeLessThan(kw('lucy'));
+        // (Lucy starts on a 125 as Alex does, in red)
+        expect(kw('lucy')).toBe(kw('alex'));
         for (let i = 3; i < order.length; i++) expect(kw(order[i])).toBeGreaterThan(kw(order[i - 1]));
         // Every rider opens within the ten legs of the tour, and no two at once
         const at = order.map(id => tour.characterUnlocks[id]);
@@ -160,7 +161,7 @@ describe('the bike picker', () => {
         expect(up().parentElement.className).toBe('bike-arrows');
         // Kept for the next visit, and for Guy only
         expect(new TourSystem().getSelectedBike('guy')).toBe('bike12_tracer9gt');
-        expect(new TourSystem().getSelectedBike('lucy')).toBe('bike15_crf250');
+        expect(new TourSystem().getSelectedBike('lucy')).toBe('bike18_ybr125_red');
         // The keyboard steps it too: up from the last bike, and no further down
         document.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowDown' }));
         expect(tour.getSelectedBike('guy')).toBe('bike12_tracer9gt');
@@ -280,7 +281,7 @@ describe('a rider\'s bikes open one by one, and the outfit row', () => {
     beforeEach(() => {
         localStorage.clear();
         document.body.innerHTML = '';
-        localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: done, start: 'alex' }));
+        localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: done, start: 'alex', lucy125: true }));
     });
     afterEach(() => Modals.reset());
 

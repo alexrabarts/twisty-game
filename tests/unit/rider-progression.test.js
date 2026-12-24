@@ -284,6 +284,24 @@ describe('a save from while the game started on Tim', () => {
         expect(one.openBikes('alex')).toEqual(['bike18_ybr125', 'bike02_speed_triple']);
     });
 
+    test('Lucy\'s open bikes stay open with the red 125 before them, moved over once', () => {
+        // A save of the morning of 2026-12-24: it has its `start`, and no `lucy125`
+        const stores = { twistyProgress: { completedLegs: [], riders: ['tim', 'lucy'], start: 'alex' }, twistyBikes: { lucy: 'bike01_z650' }, twistyBikeUnlocks: { alex: 2, lucy: 2 } };
+        for (const tour of [save(stores), new TourSystem(), new TourSystem()]) {
+            expect(tour.openBikes('lucy')).toEqual(['bike18_ybr125_red', 'bike15_crf250', 'bike01_z650']);
+            expect(tour.getSelectedBike('lucy')).toBe('bike01_z650');
+            expect(tour.openBikes('alex')).toHaveLength(2);
+        }
+        // Open with no ride finished: the red 125 and the trail bike it had. An older save too
+        for (const progress of [{ completedLegs: [], riders: ['lucy'], start: 'alex' }, { completedLegs: [], riders: ['lucy'] }]) {
+            expect(save({ twistyProgress: progress }).openBikes('lucy')).toEqual(['bike18_ybr125_red', 'bike15_crf250']);
+        }
+        // Still locked: opened later, on the red 125 alone
+        const later = save({ twistyProgress: { completedLegs: [], riders: [], start: 'alex' } });
+        WorldTour.built().slice(0, 2).forEach(leg => later.markWorldLegFinished(leg.id));
+        expect(new TourSystem().openBikes('lucy')).toEqual(['bike18_ybr125_red']);
+    });
+
     test('debug mode moves nothing over', () => {
         save({});
         localStorage.clear();

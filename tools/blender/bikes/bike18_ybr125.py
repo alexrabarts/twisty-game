@@ -10,6 +10,8 @@
 # One front disc on the right; the rear brake is a DRUM in the hub, as on the
 # real bike (BIKE_MODELS rearDrum): the node disc_rear holds the drum.
 # No badge, no wordmark, no plate lettering.
+# The same bike in red (`_red`) is Lucy's first, from the owner's picture: red tank, tail and lamp bowl, and all the rest black, the
+# wings, the engine, the fork lowers, the rail and the exhaust's shield.
 #
 # Real size: 1,290 mm wheelbase, 780 mm seat, 18 inch wheels, 2.75 and 3.00
 # tyres, a 245 mm front disc. The rest is measured off the side picture at
@@ -25,7 +27,6 @@ import bike_parts as parts  # noqa: E402
 import surface  # noqa: E402
 
 NAME = "bike18_ybr125"
-OUT = os.path.join(E.OUT_DIR, NAME + ".glb")
 FRONT, REAR = (0, 0.3, 0.645), (0, 0.306, -0.645)
 FRONT_R, REAR_R, RIM = 0.3, 0.306, 0.2286
 RAKE = math.radians(26.4)
@@ -60,6 +61,18 @@ EXTRA = {
     "plate": (0xB4B4AE, 0.7, 0.05),
     "chrome": (0xC9CCD0, 0.16, 1.0),
 }
+
+# What the red bike has in other finishes
+RED = {
+    "paint": (0xA30D14, 0.28, 0.35),
+    "alu": (0x1B1C1F, 0.42, 0.6),
+    "casing": (0x17181B, 0.5, 0.55),
+    "fins": (0x101113, 0.6, 0.5),
+}
+# The finish of the parts that change side between the two: the wings, the front mudguard, the lamp's bowl and its rim
+PARTS = {"silver": {"wing": "paint", "guard": "paint", "bowl": "trim", "ring": "chrome"},
+         "red": {"wing": "gloss", "guard": "gloss", "bowl": "paint", "ring": "trim"}}
+part = PARTS["silver"]
 
 if os.environ.get("TWISTY_PAINT"):
     colour, rough, metal = os.environ["TWISTY_PAINT"].split(",")
@@ -149,8 +162,8 @@ def front_end(k):
     k.begin("headlight", (0, y, z + 0.05))
     k.lathe([(0, 0.022), (0.03, 0.02), (0.06, 0.012), (0.078, 0.0), (0, -0.004)], (0, y, z + 0.05), "headlight", axis="z", seg=28)
     k.begin("body")
-    k.lathe([(0, -0.075), (0.045, -0.068), (0.075, -0.035), (0.084, 0.0), (0.084, 0.012), (0, 0.012)], (0, y, z + 0.03), "trim", axis="z", seg=22)
-    k.lathe([(0.076, 0.012), (0.088, 0.008), (0.091, 0.018), (0.087, 0.029), (0.078, 0.03)], (0, y, z + 0.03), "chrome", axis="z", seg=26)
+    k.lathe([(0, -0.075), (0.045, -0.068), (0.075, -0.035), (0.084, 0.0), (0.084, 0.012), (0, 0.012)], (0, y, z + 0.03), part["bowl"], axis="z", seg=22)
+    k.lathe([(0.076, 0.012), (0.088, 0.008), (0.091, 0.018), (0.087, 0.029), (0.078, 0.03)], (0, y, z + 0.03), part["ring"], axis="z", seg=26)
     for side in (-1, 1):
         # The lamp's ear to the fork, the two clock pods, the amber indicators
         k.beam((side * (FORK_X - 0.006), y + 0.005, z - 0.075), (side * 0.076, y, z + 0.02), (0.012, 0.045), "alu", bevel=0.004)
@@ -170,7 +183,7 @@ def front_end(k):
         half = 0.036 + 0.026 * min(1.0, u / 0.35) - 0.012 * max(0.0, (u - 0.75) / 0.25)
         return (across * half, FRONT[1] + math.sin(a) * r, FRONT[2] + math.cos(a) * r)
 
-    k.sheet(fender, "paint", nu=20, nv=6 if k.low else 8, thick=0.005)
+    k.sheet(fender, part["guard"], nu=20, nv=6 if k.low else 8, thick=0.005)
     for side in (-1, 1):
         k.beam((side * 0.056, 0.58, 0.55), (side * 0.078, 0.56, 0.52), (0.02, 0.05), "trim", bevel=0.004)
 
@@ -196,7 +209,7 @@ def bodywork(k):
 
         # The wing from the tank's shoulder down and forward past the headstock, its foot at the cylinder's head
         E.coons(k, [(0.27, 0.868), (0.17, 0.852), (0.075, 0.795)], [(0.462, 0.71), (0.4, 0.668), (0.235, 0.553), (0.155, 0.575), (0.05, 0.645), (-0.04, 0.662)],
-                [(0.27, 0.868), (0.37, 0.805), (0.462, 0.71)], [(0.075, 0.795), (0.075, 0.73), (-0.04, 0.662)], wing, "paint", nu=14, nv=10, thick=0.014)
+                [(0.27, 0.868), (0.37, 0.805), (0.462, 0.71)], [(0.075, 0.795), (0.075, 0.73), (-0.04, 0.662)], wing, part["wing"], nu=14, nv=10, thick=0.014)
         # The side panel, gloss black, over the airbox and the battery
         E.coons(k, [(-0.06, 0.664), (-0.28, 0.675), (-0.5, 0.672)], [(-0.13, 0.515), (-0.23, 0.462), (-0.335, 0.455)], [(-0.06, 0.664), (-0.085, 0.585), (-0.13, 0.515)],
                 [(-0.5, 0.672), (-0.41, 0.585), (-0.335, 0.455)], lambda u, v, z, y, side=side: side * (0.122 + 0.012 * max(0.0, 1 - abs(v - 0.42) / 0.3) - 0.16 * max(0.0, 0.57 - y)), "gloss", nu=10, nv=8, thick=0.01)
@@ -343,14 +356,21 @@ def draw(k):
     chassis(k)
 
 
-def build():
+def build(name, suffix):
+    global part
+    part = PARTS[name]
+    extra = {**EXTRA, **(RED if name == "red" else {})}
+    colours = {**COLOURS, "paint": extra["paint"][0]}
     # The surface layers baked into maps, as the trail single's (maps.py; TWISTY_MAPS_SURFACE for a variant build)
-    k = E.EKit(seed=118, colours=COLOURS, extra=EXTRA, maps=surface.config(surface.STEPS, env=os.environ.get("TWISTY_MAPS_SURFACE", "")), headroom=1.15)
+    k = E.EKit(seed=118, colours=colours, extra=extra, maps=surface.config(surface.STEPS, env=os.environ.get("TWISTY_MAPS_SURFACE", "")), headroom=1.15)
     for lod in E.LODS:
         k.level(lod)
         draw(k)
-    k.finish_lods(OUT, {"grip": GRIP, "peg": PEG, "seat": SEAT})
-    E.previews(k, NAME, height=0.62, reach=0.92)
+    k.finish_lods(os.path.join(E.OUT_DIR, NAME + suffix + ".glb"), {"grip": GRIP, "peg": PEG, "seat": SEAT})
+    E.previews(k, NAME + suffix, height=0.62, reach=0.92)
 
 
-build()
+# (TWISTY_SCHEME=red builds the one)
+for name, suffix in (("silver", ""), ("red", "_red")):
+    if os.environ.get("TWISTY_SCHEME", name) == name:
+        build(name, suffix)

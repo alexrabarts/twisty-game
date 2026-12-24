@@ -2715,3 +2715,13 @@ The group's rider has a second bike under it, the body whose engine and brakes t
 - **Fix** (`tools/blender/village_houses.py`): the slats are the wall's cladding (`slatted`) and not a skin over it. Panes, shutters and door leaves stand 0.085 m out (0.035 to 0.06 before). Of the seven buildings' 59 places 22 are left, most of a few square centimetres. The unchanged script rebuilt the shipped file byte for byte first. Triangles 22,424 to 22,422.
 - **Limits**: `KNOWN` in `tests/unit/model-coplanar.test.js` is as it was. What the wider check found on other models has a table of its own, `KNOWN_SHADES`, measured today, which may only shrink. A near house is judged to 300 m (`Scenery.HOUSE_NEAR_M`), and the forts and trains part by part (their parts share one origin).
 - **Left**: `village/hospiz.glb` has 13. Its shipped file is older than the kit's plaster, gutters and roof courses, so a rebuild changes its look too (13,644 to 12,060 triangles): not done here.
+
+## 24 December 2026: a red 125 for Lucy
+
+The owner: "create another color-way of the same YBR model for Lucy", with a picture of a red one.
+
+- **The model** (`bike18_ybr125_red`): the silver 125's script builds it too, the same shape in other finishes. Red tank, tail and lamp bowl; black wings, front mudguard, engine, fork lowers, rail and heat shield. No lettering. The silver one's files are untouched.
+- **How it rides**: as the silver one in every number, 70 mph flat out (a test holds the two entries equal but for name, year and paint).
+- **Lucy's garage**: the red 125 is first, then the four bikes from before with their numbers unchanged (`physicsBike` the trail bike, as Alex's is his triple). In the group Lucy still rides the trail bike (`crewBike`).
+- **Old saves lose nothing**: `TourSystem.migrateLucy` gives Lucy one more open bike, once, marked `lucy125`. The marker is its own because a save made earlier the same day already has `start`.
+- **The unlock order** stays: Lucy after Tim. The test of first bikes by power now has Lucy level with Alex.
