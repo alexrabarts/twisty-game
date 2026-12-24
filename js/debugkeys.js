@@ -24,7 +24,6 @@ class DebugKeys {
     // way in that is not a key, `at` the file that handles written-out codes, `only` the contexts a row is shown in
     static get ROWS() {
         const bind = (from, ...names) => refs => names.flatMap(name => refs[from].BINDINGS[name]);
-        const arrowsFirst = codes => [...codes].sort((a, b) => (a.startsWith('Arrow') ? 0 : 1) - (b.startsWith('Arrow') ? 0 : 1));
         const toggle = { codes: () => [DebugKeys.TOGGLE], text: 'collapse this list' };
         const ride = [
             { codes: ['KeyW', 'ArrowUp'], text: 'throttle', at: 'js/input.js' },
