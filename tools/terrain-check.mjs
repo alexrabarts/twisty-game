@@ -5719,12 +5719,12 @@ WORLD['world-drone-shots'] = async (page) => {
     await page.screenshot({ path: join(out, 'drone-hint.png') });
     // The flight, as frames of held keys: [moment, frames, keys, flip before]
     const plan = [
-        ['launch', 90, ['KeyW'], false],
-        ['climb', 120, ['KeyW', 'ArrowUp'], false],
-        ['los-far', 150, ['ArrowUp'], false],
-        ['fpv', 90, ['KeyA'], true],
-        ['fpv-out', 150, ['ArrowUp', 'KeyW'], false],
-        ['los-back', 60, ['KeyD'], true]
+        ['launch', 90, ['KeyR'], false],
+        ['climb', 120, ['KeyR', 'KeyW'], false],
+        ['los-far', 150, ['KeyW'], false],
+        ['fpv', 90, ['ArrowLeft'], true],
+        ['fpv-out', 150, ['KeyW', 'KeyR'], false],
+        ['los-back', 60, ['ArrowRight'], true]
     ];
     const opened = await page.evaluate(() => game.openDrone());
     if (!opened) return { failures: [...failures, 'the drone did not go out'] };
@@ -5759,6 +5759,46 @@ WORLD['world-drone-shots'] = async (page) => {
         if (got.worst.jump > 0) failures.push(`${moment}: a camera frame jumped ${got.worst.moved.toFixed(2)} m (allowed ${got.worst.allowed.toFixed(2)})`);
         if (got.under) failures.push(`${moment}: ${got.under} frames with the drone or the camera under the ground`);
     }
+    // The page's own keys: Shift held is sport mode, which flies faster than plain, and the arrows pitch the camera
+    const keyed = await page.evaluate(() => {
+        const session = game.drone, d = session.drone;
+        if (session.cam.mode !== 'fpv') session.flip();
+        for (let i = 0; i < 60; i++) twistyDev.step(1);
+        // (over the middle of the valley's air: the land and the walls are the flight's own test)
+        const press = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }));
+        const run = () => {
+            Object.assign(d, { x: d.home.x, z: d.home.z, y: d.home.y + 60, vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, state: 'flying' });
+            let most = 0;
+            press('keydown', 'KeyW');
+            for (let i = 0; i < 360; i++) { twistyDev.step(1); most = Math.max(most, Math.hypot(d.vx, d.vz)); }
+            press('keyup', 'KeyW');
+            return most;
+        };
+        const plain = run();
+        press('keydown', 'ShiftLeft');
+        const fast = run(), sport = d.sport, before = d.cameraPitch;
+        press('keydown', 'ArrowDown');
+        for (let i = 0; i < 40; i++) twistyDev.step(1);
+        press('keyup', 'ArrowDown');
+        const down = d.cameraPitch;
+        press('keydown', 'ArrowUp');
+        for (let i = 0; i < 10; i++) twistyDev.step(1);
+        press('keyup', 'ArrowUp');
+        for (let i = 0; i < 12; i++) twistyDev.step(1, { render: true });
+        const osd = session.osd.textContent;
+        press('keyup', 'ShiftLeft');
+        twistyDev.step(1);
+        const released = d.sport;
+        session.sportButton.click();
+        twistyDev.step(1);
+        const kept = d.sport && session.sportButton.getAttribute('aria-pressed') === 'true';
+        session.sportButton.click();
+        return { plain, fast, sport, released, kept, before, down, up: d.cameraPitch, state: d.state, osd };
+    });
+    await page.screenshot({ path: join(out, 'drone-sport.png') });
+    if (!keyed.sport || keyed.released || !keyed.kept) failures.push(`sport mode: held ${keyed.sport}, let go ${keyed.released}, kept by its button ${keyed.kept}`);
+    if (!(keyed.fast > keyed.plain * 1.8)) failures.push(`sport mode flew at ${keyed.fast.toFixed(1)} m/s against ${keyed.plain.toFixed(1)}`);
+    if (!(keyed.down < keyed.before - 0.4 && keyed.up > keyed.down + 0.1)) failures.push(`the camera pitch went ${keyed.before.toFixed(2)}, ${keyed.down.toFixed(2)}, ${keyed.up.toFixed(2)}`);
     // Home: K, and the session ends once it has landed on its pad
     const end = await page.evaluate(() => {
         if (!game.drone) return { error: 'no session to end' };
@@ -5772,8 +5812,8 @@ WORLD['world-drone-shots'] = async (page) => {
     await page.screenshot({ path: join(out, 'drone-home.png') });
     if (end.error || !end.ended) failures.push(`the drone did not come home and end (${end.error || `${end.seconds} s`})`);
     if (end.trusted) failures.push('the ride still keeps its time');
-    writeFileSync(join(out, 'index.json'), JSON.stringify({ start, index, end }, null, 1));
-    return { out, start, index, end, failures };
+    writeFileSync(join(out, 'index.json'), JSON.stringify({ start, index, keyed, end }, null, 1));
+    return { out, start, index, keyed, end, failures };
 };
 
 async function placeScene(placeSource, id) {

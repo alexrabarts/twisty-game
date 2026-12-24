@@ -65,8 +65,10 @@ class DebugKeys {
             ],
             drone: [
                 { codes: bind('Drone', 'up', 'down'), text: 'climb / sink' },
+                { codes: bind('Drone', 'cameraUp', 'cameraDown'), text: 'camera pitch' },
+                { codes: bind('Drone', 'sport'), text: 'sport (hold)' },
                 { codes: bind('Drone', 'yawLeft', 'yawRight'), text: 'turn' },
-                { codes: refs => arrowsFirst(bind('Drone', 'forward', 'back', 'left', 'right')(refs)), text: 'fly' },
+                { codes: refs => bind('Drone', 'forward', 'left', 'back', 'right')(refs), text: 'fly' },
                 { codes: refs => [refs.Drone.VIEW_KEY], text: 'view' },
                 { codes: refs => ['Escape', refs.Drone.KEY], text: 'bring it home' },
                 toggle
