@@ -4322,7 +4322,7 @@ class AIMotorcycle {
             // every later draw of the world's and made the same seed ride differently. Its own stream draws them)
             const random = Math.random;
             Math.random = AIMotorcycle.bodyDraws || (AIMotorcycle.bodyDraws = groupStream(0x5eed));
-            try { body = this.body = new Vehicle(new THREE.Scene(), null, this.character, null, { model: false, crew: true }); } finally { Math.random = random; }
+            try { body = this.body = new Vehicle(new THREE.Scene(), null, this.character, this.model, { model: false, crew: true }); } finally { Math.random = random; }
             body.environment = this.environment;
             // (the hairpin assist's line capture would steer it toward the road's own line, against the pilot)
             body.assistLevel = 'off';
