@@ -250,8 +250,16 @@ class WorldGround extends Ground {
             if (walk !== null) return walk + lift;
         }
         // (a way to a building is ridden on its bed as a side road is, over the ride's earthwork too: WorldAccess)
-        const way = this.access ? this.access.bedAt(at.x, at.z) : null;
-        if (way !== null) return way + lift;
+        // (on the ride's verge the higher of the two is what is drawn: at a mouth on a steep ride the way's level bed sank
+        // under the verge on one side, and past the way's end stood over it on the other)
+        const onVerge = this.access && reach <= half + this.vergeAt(loc.index, loc.lateral, loc.t);
+        const way = this.access ? this.access.bedAt(at.x, at.z, onVerge) : null;
+        if (way !== null) {
+            if (!onVerge) return way + lift;
+            if (!this.bridgeOrDrop(loc, half)) return Math.max(way + lift, this.earthworkY(loc, half, reach, lift));
+            // (through a wall's line the way takes the coping's place, and the verge is still drawn over a bed below it)
+            return this.wallBand(loc, half) ? Math.max(way, loc.roadY) + lift : way + lift;
+        }
         const land = this.landY(at.x, at.z, loc.roadY);
         // On a retaining wall of the ride's plan, or the wall that goes on past its end, the verge is the ribbon's up to
         // the wall's side to the road; over the wall's thickness its coping, WALL_MIN_UP_M over the road (wallBand)

@@ -38,10 +38,11 @@ class WorldAccess {
         const files = pointer ? pointer.files || (pointer.file ? [pointer.file] : []) : [];
         if (!files.length) return null;
         try {
-            // (access/doors.json holds the kinds and the buildings, each access/p-*.json some of the paths)
+            // (access/doors.json holds the kinds and the buildings, each access/p-*.json some of the paths, each access/land-*.json
+            // some of the land's moved nodes)
             const parts = await Promise.all(files.map(async f => JSON.parse(new TextDecoder().decode(await data.fetchBuffer(f)))));
             const doors = parts.find(p => p.buildings) || { kinds: {}, buildings: [] };
-            return WorldAccess.decode({ ...doors, paths: parts.flatMap(p => p.paths || []).sort((a, b) => a.id - b.id) });
+            return WorldAccess.decode({ ...doors, paths: parts.flatMap(p => p.paths || []).sort((a, b) => a.id - b.id), land: Object.assign({}, ...parts.map(p => p.land || {})) });
         } catch (error) {
             console.warn(`world access unavailable (${error.message}); the world has no paths to its buildings`);
             return null;
@@ -56,6 +57,8 @@ class WorldAccess {
 
     constructor(json) {
         this.json = json;
+        // The nodes the ways cut, by their place in the 8 m grid: the land's height there before
+        this.uncut = new Map();
         this.paths = json.paths.map(p => {
             const kind = json.kinds[p.kind];
             const n = p.x.length;
@@ -95,17 +98,25 @@ class WorldAccess {
             const t = Math.max(0, Math.min(1, raw));
             const d = Math.hypot(p.x[i] + dx * t - x, p.z[i] + dz * t - z);
             if (d > p.half + reach) continue;
-            out.push({ p, i, t, d, y: p.y[i] + (p.y[i + 1] - p.y[i]) * t });
+            out.push({ p, i, t, d, y: p.y[i] + (p.y[i + 1] - p.y[i]) * t, past: Math.abs(raw - t) * Math.sqrt(run) });
         }
         if (out.length > 1) out.sort((a, b) => a.d - a.p.half - (b.d - b.p.half) || a.p.id - b.p.id);
         return out;
     }
 
-    // The bed's height under (x, z) on a ribbon or its drawn verge (the highest where two meet), or null
-    bedAt(x, z) {
+    // The land's height at one of its nodes before a way cut it, or null where none did (TownGround.fallAt)
+    landBefore(x, z) {
+        const cell = WorldData.TILE_M / (WorldData.TILE_N - 1);
+        const y = this.uncut.get(`${Math.round(x / cell)},${Math.round(z / cell)}`);
+        return y === undefined ? null : y;
+    }
+
+    // The bed's height under (x, z) on a ribbon or its drawn verge (the highest where two meet), or null. `drawn`: only
+    // where the ribbon runs, not round past its end
+    bedAt(x, z, drawn = false) {
         const hits = this.near(x, z, WorldAccess.VERGE_M, this.scratch || (this.scratch = []));
         let best = null;
-        for (const h of hits) if (best === null || h.y > best) best = h.y;
+        for (const h of hits) if ((best === null || h.y > best) && !(drawn && h.past > 0.05)) best = h.y;
         return best;
     }
 
@@ -131,59 +142,23 @@ class WorldAccess {
         return this.byBuilding.get(index) || null;
     }
 
-    // The land laid to the paths, on a height tile as it is decoded (WorldData.reshape). Points every half metre along
-    // each way, across its carriageway and CUT_PAST_M past its edges: every node of a land triangle that holds one is
-    // cut to UNDER_M under that point's bed (the lowest over all its points), so no land the mesh draws stands over a
-    // ribbon; such a node is also filled up to FILL_M under the bed at the way's point nearest it where that leaves the
-    // cut standing (the cut wins). Where a way climbs across a triangle the cut leaves the land under its upper end, and
-    // the way's banks and faces close the gap down to it (AccessWorld.closure). A node is read by its place on the
-    // land's grid, not by its tile, so the two tiles that share an edge give its node the same height. A node the
-    // importer gave a road, a wall, a drop or water is never moved: the road keeps its ground. Returns the nodes moved
-    static get CUT_PAST_M() { return 0.3; }
+    // The land laid to the paths, on a height tile as it is decoded (WorldData.reshape): the nodes the importer moved so
+    // that no land stands over a way (tools/world/access.mjs landMoves), whole folder at once, so that the two tiles that
+    // share an edge give its node one height. Where a way climbs across a triangle the land lies under its lower side, and
+    // the way's banks and faces close the gap down to it (AccessWorld.closure). A node another shaper laid lower (a
+    // stop's area) stays there. Returns the nodes moved
     shapeTile(tile) {
-        const N = 65, cell = WorldAccess.CELL_M, x0 = tile.tx * 512, z0 = tile.tz * 512;
-        const heights = tile.heights, zones = tile.zones;
-        const fixed = k => zones && (zones[k] === 1 || zones[k] === 3 || zones[k] === 4 || zones[k] === 5);
-        const margin = cell + 4;
-        const low = new Float64Array(N * N).fill(Infinity);
-        const nodesOf = (x, z) => {
-            const u = (x - x0) / cell, v = (z - z0) / cell;
-            const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
-            const tri = a + b <= 1 ? [[i, j], [i + 1, j], [i, j + 1]] : [[i + 1, j + 1], [i, j + 1], [i + 1, j]];
-            return tri.filter(([gi, gj]) => gi >= 0 && gj >= 0 && gi < N && gj < N).map(([gi, gj]) => gj * N + gi);
-        };
-        let any = false;
-        for (const p of this.paths) {
-            let inside = false;
-            for (let i = 0; i < p.n && !inside; i++) inside = p.x[i] >= x0 - margin - 16 && p.x[i] <= x0 + 512 + margin + 16 && p.z[i] >= z0 - margin - 16 && p.z[i] <= z0 + 512 + margin + 16;
-            if (!inside) continue;
-            const steps = Math.max(1, Math.ceil(p.s[p.n - 1] / 0.5));
-            let i = 0;
-            for (let q = 0; q <= steps; q++) {
-                const s = (p.s[p.n - 1] * q) / steps;
-                while (i < p.n - 2 && p.s[i + 1] < s) i++;
-                const run = p.s[i + 1] - p.s[i], t = run > 0 ? (s - p.s[i]) / run : 0;
-                const x = p.x[i] + (p.x[i + 1] - p.x[i]) * t, z = p.z[i] + (p.z[i + 1] - p.z[i]) * t, y = p.y[i] + (p.y[i + 1] - p.y[i]) * t;
-                if (x < x0 - margin || x > x0 + 512 + margin || z < z0 - margin || z > z0 + 512 + margin) continue;
-                const len = Math.hypot(p.x[i + 1] - p.x[i], p.z[i + 1] - p.z[i]) || 1;
-                const lx = (p.z[i + 1] - p.z[i]) / len, lz = -(p.x[i + 1] - p.x[i]) / len;
-                const edge = p.half + WorldAccess.CUT_PAST_M;
-                for (let u = -edge; u <= edge + 1e-6; u += 0.5) {
-                    for (const k of nodesOf(x + lx * u, z + lz * u)) { low[k] = Math.min(low[k], y - WorldAccess.UNDER_M); any = true; }
-                }
-            }
+        const moves = this.json.land && this.json.land[`${tile.tx},${tile.tz}`];
+        if (!moves) return 0;
+        const side = WorldData.TILE_N, cells = side - 1;
+        for (let i = 0, k = 0; i < moves.k.length; i++) {
+            k += moves.k[i];
+            const h = moves.h[i] / 100;
+            if (!(h < tile.heights[k])) continue;
+            this.uncut.set(`${tile.tx * cells + (k % side)},${tile.tz * cells + Math.floor(k / side)}`, tile.heights[k]);
+            tile.heights[k] = h;
         }
-        if (!any) return 0;
-        let moved = 0;
-        const hits = [];
-        for (let k = 0; k < N * N; k++) {
-            if (low[k] === Infinity || fixed(k)) continue;
-            this.near(x0 + (k % N) * cell, z0 + Math.floor(k / N) * cell, WorldAccess.CUT_PAST_M + cell * Math.SQRT2, hits, true);
-            const fill = hits.length ? hits[0].y - WorldAccess.FILL_M : -Infinity;
-            const held = Math.min(low[k], Math.max(fill, heights[k]));
-            if (held !== heights[k]) { heights[k] = held; moved++; }
-        }
-        return moved;
+        return moves.k.length;
     }
 }
 
@@ -208,8 +183,8 @@ class AccessWorld {
         // a bed's batter near a path would else lift the land the path cut)
         if (env.ground) env.ground.access = access;
         const list = env.data.buildings || [];
-        list.forEach((b, index) => {
-            const rec = access.house(index);
+        list.forEach((b, place) => {
+            const rec = access.house(b.index === undefined ? place : b.index);
             if (rec && rec.door) b.facing = rec.door.facing;
             // (and the whole record, for the garage door: Scenery.driveReaches)
             if (rec) b.access = rec;
@@ -242,6 +217,13 @@ class AccessWorld {
         const kind = geometry.attributes.roadKind;
         if (kind) { for (let k = 0; k < kind.count; k++) kind.array[k * 2] = -1; kind.needsUpdate = true; }
         return geometry;
+    }
+
+    // A way's banks and faces: the roads' apron, and in a village the paving over it (TownGround): in the land's colour
+    // alone, a drive's low bank lay as a strip of grass across the paving
+    static sideMaterial() {
+        if (!AccessWorld.sharedSide) AccessWorld.sharedSide = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }), { detail: true, town: true });
+        return AccessWorld.sharedSide;
     }
 
     // The land's own linear colour at (x, z), between its four nodes (TerrainMesh.colours), or null where its tile is
@@ -463,12 +445,12 @@ class AccessWorld {
         this.builtAt = at;
         this.meshTriangles = built.triangles + (built.bank ? built.bank.attributes.position.count / 3 : 0) + (built.wall ? built.wall.attributes.position.count / 3 : 0);
         if (built.wall) {
-            this.wallMesh = RoadMesh.mesh(built.wall, 'access-walls', RoadMesh.apronMaterial());
+            this.wallMesh = RoadMesh.mesh(built.wall, 'access-walls', AccessWorld.sideMaterial());
             this.wallMesh.userData.world = 'access';
             this.group.add(this.wallMesh);
         }
         if (built.bank) {
-            this.bankMesh = RoadMesh.mesh(built.bank, 'access-banks', RoadMesh.apronMaterial());
+            this.bankMesh = RoadMesh.mesh(built.bank, 'access-banks', AccessWorld.sideMaterial());
             this.bankMesh.userData.world = 'access';
             this.group.add(this.bankMesh);
         }

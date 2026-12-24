@@ -150,7 +150,9 @@ export function bridgeEndsWindow(game, env, store, s0, s1, rules = BRIDGE_END_RU
         const e = ends.find(q => Math.hypot(x - q.x, z - q.z) < rules.nearM);
         return e && Math.abs(route.project(x, z, null).s - e.s) < rules.nearM ? e : null;
     };
-    const landAt = (x, z) => { const y = env.ground.landY(x, z, null); return Number.isFinite(y) ? y : null; };
+    // (the land as it is drawn: under a way to a house it is the land the way's ribbon lies over, not the way's bed)
+    const way = env.access ? env.access.access : null;
+    const landAt = (x, z) => { const y = way && way.bedAt(x, z) !== null ? env.ground.tileHeight(x, z, false) : env.ground.landY(x, z, null); return Number.isFinite(y) ? y : null; };
     const landNormal = (x, z) => {
         const h = 2, at = (px, pz) => (landAt ? landAt(px, pz) : null);
         const a = at(x - h, z), b = at(x + h, z), c = at(x, z - h), d = at(x, z + h);

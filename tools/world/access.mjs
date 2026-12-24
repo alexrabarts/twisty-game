@@ -34,7 +34,7 @@ import { KIND } from './buildings.mjs';
 import { seal } from './tour.mjs';
 import { RAIL_FILE, decodeRail } from './rail.mjs';
 import { resolveCacheDir, findGpkg } from './cache.mjs';
-import { townLevelAt, townYardM } from './townground.mjs';
+import { TownGround, townLevelAt, townYardM } from './townground.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -54,7 +54,7 @@ export const ACCESS = Object.freeze({
   reachedM: 2.5,
   reachedRiseM: 1.5,
   // The steepest grade of each kind's bed, and its width
-  grade: Object.freeze({ drive: 0.14, track: 0.15, foot: 0.2 }),
+  grade: Object.freeze({ drive: 0.14, track: 0.15, foot: 0.28 }),
   width: Object.freeze({ drive: 3, track: 2.6, foot: 1.2 }),
   // Each kind's surface (js/world/surfaces.js classes; asphalt is plain)
   surface: Object.freeze({ drive: 'asphalt', track: 'gravel', foot: 'gravel' }),
@@ -68,6 +68,22 @@ export const ACCESS = Object.freeze({
   // ... and a way's edge (its half width) keeps houseEdgeM off every building but its own, looked for within houseRoomM
   houseEdgeM: 0.3,
   houseRoomM: 2.5,
+  // A house that lost its ground to a way is looked round again with every other way this far off (buildAccess), so often
+  shunM: 9,
+  rounds: 12,
+  patientRounds: 9,
+  // Straight on past the ride's ends the game's ground is the road's (WorldGround.locate), however far: no way there
+  pastEndM: 130, pastEndHalfM: 8,
+  // A way comes level with the ride this far out from its band, its own half width added, and crosses no nearer than
+  // that but to join it, at hugCost: one climbed the last metres inside the verge, up to 1 m under it
+  levelM: 0.7, hugM: 2.5, hugCost: 6,
+  ridgeM: 0.1,
+  stopClearM: 6,
+  // The land beside the ride a way may not pull down: by `undercutM` or more, to `undercutM` or more under the road, out
+  // to `undercutReachM` past the verge or a stopping place; the ways then keep `undercutClearM` off it
+  undercutM: 0.25, undercutReachM: 3, undercutClearM: 3, doorLiftM: 0.3,
+  // Within this of the ride's edge a way lies on the highest of the land across it: the land there may not be cut to it
+  rideLandM: 14,
   // The verge a way's ribbon draws either side (js/world/access.js WorldAccess.VERGE_M)
   joinVergeM: 1.1,
   attachedM: 0.6,
@@ -89,8 +105,8 @@ export const ACCESS = Object.freeze({
   offMiddleCost: 0.5,
   wayShare: 0.6,
   // A cell within besideM of a road it cannot join (more than reachedRiseM over or under it) costs besideCost times more
-  besideM: 6,
-  besideCost: 2,
+  besideM: 10,
+  besideCost: 4,
   pathShare: 0.35,
   // A path meets a road's line at no less than this angle
   joinMinDeg: 35,
@@ -169,7 +185,7 @@ const project = (s, x, z) => {
 
 // The roads of the graph: road(x, z) gives the band holding (x, z) as {y, heading, edge, open} (open: not on a bridge
 // or in a tube, where a path may join it), or null; gap(x, z) the distance from (x, z) to the nearest band's edge
-function roadIndex(edges) {
+function roadIndex(edges, reach = ACCESS.reachedM + 2) {
   const segs = [];
   for (const e of [...edges].sort((a, b) => a.id - b.id)) {
     for (let i = 0; i + 1 < e.x.length; i++) {
@@ -177,7 +193,7 @@ function roadIndex(edges) {
       segs.push({ x0: e.x[i], z0: e.z[i], x1: e.x[i + 1], z1: e.z[i + 1], y0: e.y[i], y1: e.y[i + 1], h0: e.width[i] / 2 + extra, h1: e.width[i + 1] / 2 + extra, edge: e.id, ride: e.onRide, open: !((e.flags[i] | e.flags[i + 1]) & (SAMPLE_ROOFED | SAMPLE_BRIDGE)), roofed: !!((e.flags[i] | e.flags[i + 1]) & SAMPLE_ROOFED) });
     }
   }
-  const near = segmentHash(segs, s => Math.max(s.h0, s.h1) + ACCESS.reachedM + 2);
+  const near = segmentHash(segs, s => Math.max(s.h0, s.h1) + reach);
   const best = (x, z) => {
     let out = null;
     for (const ref of near(x, z)) {
@@ -217,6 +233,15 @@ function boxGap(b, x, z, grow = 0) {
   return Math.hypot(Math.max(along, 0), Math.max(across, 0)) + Math.min(Math.max(along, across), 0);
 }
 
+// (x, z) moved straight out of a building's box by its nearest side, to `gap` off it
+function pushed(b, x, z, gap) {
+  const fx = Math.sin(b.heading), fz = Math.cos(b.heading), dx = x - b.x, dz = z - b.z;
+  let along = dx * fx + dz * fz, across = dx * fz - dz * fx;
+  if (Math.abs(along) - b.d / 2 > Math.abs(across) - b.w / 2) along = Math.sign(along) * (b.d / 2 + gap);
+  else across = Math.sign(across) * (b.w / 2 + gap);
+  return [b.x + along * fx + across * fz, b.z + along * fz - across * fx];
+}
+
 function boxIndex(buildings) {
   const hash = new Map();
   buildings.forEach((b, i) => {
@@ -234,6 +259,7 @@ function boxIndex(buildings) {
       for (const i of hash.get(Math.floor(x / HASH_M) * 65536 + Math.floor(z / HASH_M)) ?? []) if (boxGap(buildings[i], x, z, grow) <= 0) return i;
       return -1;
     },
+    box: i => buildings[i],
     // The buildings within `reach` of (x, z): [[index, gap]]
     near(x, z, reach) {
       const out = [];
@@ -316,6 +342,34 @@ export function sidesOf(b) {
 
 // The land under a building and along each side: {floor, high, low, sides: [mean land along each side's foot]}. The
 // floor stands on the highest land under its walls and the ring round them (Scenery.footing, HOUSE_RING_M)
+// The land's rise between a house's walls, read to the walls themselves (Scenery.seat's reading, on the mapped box)
+function riseUnder(tiles, b, bed = null) {
+  const step = bed ? 0.5 : 1;
+  const fs_ = Math.sin(b.heading), fc = Math.cos(b.heading), n = Math.max(2, Math.ceil(b.d / step)), m = Math.max(2, Math.ceil(b.w / step));
+  let high = -Infinity, low = Infinity;
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+    const p = b.d * (i / n - 0.5), q = b.w * (j / m - 0.5), x = b.x + p * fs_ + q * fc, z = b.z + p * fc - q * fs_, land = landHeight(tiles, x, z);
+    const way = bed ? bed(x, z) : null, y = way === null ? land : Math.max(land, way);
+    if (Number.isFinite(y)) { high = Math.max(high, y); low = Math.min(low, y); }
+  }
+  return high - low;
+}
+
+// How far the land within 1.5 m of a house's walls stands over the highest the game reads there, a point a metre
+function ridgeRound(tiles, b) {
+  const fs_ = Math.sin(b.heading), fc = Math.cos(b.heading), D = b.d + 3, W = b.w + 3;
+  const top = step => {
+    const n = Math.ceil(D / step), m = Math.ceil(W / step);
+    let high = -Infinity;
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+      const p = D * (i / n - 0.5), q = W * (j / m - 0.5), y = landHeight(tiles, b.x + p * fs_ + q * fc, b.z + p * fc - q * fs_);
+      if (Number.isFinite(y)) high = Math.max(high, y);
+    }
+    return high;
+  };
+  return top(0.25) - top(1);
+}
+
 function landUnder(tiles, b) {
   const fs_ = Math.sin(b.heading), fc = Math.cos(b.heading);
   const at = (p, q) => landHeight(tiles, b.x + p * fs_ + q * fc, b.z + p * fc - q * fs_);
@@ -380,11 +434,82 @@ class Heap {
 }
 
 // The world a search reads, built once for a folder: cell(i, j) is {x, z, y, blocked, road, way, path, why}
-export function makeField({ world, ways, rail, paved }) {
+// Where the ways pulled the land beside the ride down ([[x, z], ...]): the game holds a road over fallen ground on a wall,
+// and a drive close under the ride's edge stood 157 rows of new wall along it
+export function undercuts(world, shaped, bed) {
+  const out = [];
+  let last = -1;
+  for (const { at, x, z, y, was } of rideside(world)) {
+    if (at === last) continue;
+    const now = landHeight(shaped, x, z);
+    if (!(was - now > ACCESS.undercutM) || now > y - ACCESS.undercutM || bed(x, z) !== null) continue;
+    out.push([x, z]);
+    last = at;
+  }
+  return out;
+}
+
+// The points beside the ride undercuts reads, each side of every sample from the verge or the stopping place outward:
+// [{at (the sample and side), x, z, y (the road's), was (the land's)}], once for a world
+const RIDESIDE = new WeakMap();
+function rideside(world) {
+  if (RIDESIDE.has(world)) return RIDESIDE.get(world);
+  const out = [], places = world.manifest?.places ?? [];
+  let at = 0;
+  for (const use of world.ride?.path ?? []) {
+    const e = world.edges[use.edgeId], n = e.x.length;
+    for (let q = 0; q < n; q++) {
+      const p = use.dir === 1 ? q : n - 1 - q, a = Math.max(0, Math.min(n - 1, p - use.dir)), b = Math.max(0, Math.min(n - 1, p + use.dir));
+      const len = Math.hypot(e.x[b] - e.x[a], e.z[b] - e.z[a]) || 1, lx = (e.z[b] - e.z[a]) / len, lz = -(e.x[b] - e.x[a]) / len, s = use.sStart + (q * e.length) / Math.max(1, n - 1);
+      for (const side of [1, -1]) {
+        at++;
+        const pad = places.reduce((m, pl) => (pl.side === side && s > pl.s - (pl.taper || 0) && s < pl.s + pl.length + (pl.taper || 0) ? Math.max(m, pl.depth) : m), 0);
+        for (let d = 1.5; d <= ACCESS.undercutReachM; d += 1.5) {
+          const u = side * (e.width[p] / 2 + pad + d), x = e.x[p] + lx * u, z = e.z[p] + lz * u, was = landHeight(world.tiles, x, z);
+          if (Number.isFinite(was)) out.push({ at, x, z, y: e.y[p], was });
+        }
+      }
+    }
+  }
+  RIDESIDE.set(world, out);
+  return out;
+}
+
+// The ride's two ends, each with the unit way out of it: [{x, z, ux, uz}]
+function rideEnds(world) {
+  const uses = world.ride?.path ?? [];
+  if (!uses.length) return [];
+  const line = use => { const e = world.edges[use.edgeId], pts = Array.from(e.x, (x, i) => [x, e.z[i]]); return use.dir === 1 ? pts : pts.reverse(); };
+  const first = line(uses[0]), last = line(uses[uses.length - 1]);
+  return [[first[1], first[0]], [last[last.length - 2], last[last.length - 1]]].map(([a, b]) => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return { x: b[0], z: b[1], ux: (b[0] - a[0]) / len, uz: (b[1] - a[1]) / len };
+  });
+}
+
+// Whether (x, z) lies in a closed ring of [x, z] or within `past` metres of it
+function inRing(ring, x, z, past) {
+  let inside = false;
+  for (let k = 0, m = ring.length - 1; k < ring.length; m = k++) {
+    const [ax, az] = ring[k], [bx, bz] = ring[m];
+    if (project({ x0: ax, z0: az, x1: bx, z1: bz }, x, z).d < past) return true;
+    if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+  }
+  return inside;
+}
+
+export function makeField({ world, ways, rail, paved, shun = new Set(), keep = [] }) {
+  const kept = new Set();
+  for (const [x, z] of keep) {
+    const r = ACCESS.undercutClearM, k = ACCESS.gridM;
+    for (let i = Math.ceil((x - r) / k); i * k <= x + r; i++) for (let j = Math.ceil((z - r) / k); j * k <= z + r; j++) if (Math.hypot(i * k - x, j * k - z) <= r) kept.add(cellKey(i, j));
+  }
   const g = ACCESS.gridM;
-  const roads = roadIndex(world.edges);
+  const roads = roadIndex(world.edges), ride = roadIndex(world.edges.filter(e => e.onRide), ACCESS.rideLandM), banks = roadIndex(world.edges, ACCESS.rideLandM);
   const boxes = boxIndex(world.buildings);
   const rails = railIndex(rail);
+  const ends = rideEnds(world);
+  const stops = (world.manifest?.stops ?? []).filter(st => st.ring).map(st => ({ x: st.x, z: st.z, ring: st.ring, r: Math.max(...st.ring.map(q => Math.hypot(q[0] - st.x, q[1] - st.z))) + ACCESS.stopClearM }));
   const mapped = wayCells(ways);
   const pathCells = new Map();
   const cache = new Map();
@@ -405,16 +530,21 @@ export function makeField({ world, ways, rail, paved }) {
       else if (boxes.at(x, z) >= 0) why = 'a building';
       // (the buildings near enough to narrow a way: a wider way keeps further off them, search)
       else if (rails.bed(x, z)) why = 'a railway';
+      // (a stop's paved ground lies over the land at its own level: a path under it was 2.3 m down)
+      else if (stops.some(st => (x - st.x) ** 2 + (z - st.z) ** 2 < st.r ** 2 && inRing(st.ring, x, z, ACCESS.stopClearM))) why = "a stop's ground";
+      else if (kept.has(key)) why = "under the ride's edge";
+      else if (ends.some(e => { const u = (x - e.x) * e.ux + (z - e.z) * e.uz, v = Math.abs((x - e.x) * e.uz - (z - e.z) * e.ux); return u > 0 && u < ACCESS.pastEndM && v < ACCESS.pastEndHalfM; })) why = "past the ride's end";
     }
     // (beside a road it cannot join there, over or under its wall: a way kept there ran along the wall for hundreds of
     // metres)
     let beside = false;
     if (!road && why === null) { const near = roads.near(x, z); beside = !!near && near.gap <= ACCESS.besideM && Math.abs(near.y - y) > ACCESS.reachedRiseM; }
-    c = { i, j, x, z, y, key, blocked: why !== null, why, houses: why === null ? boxes.near(x, z, ACCESS.houseRoomM) : [], road: road && road.open ? road : null, paved: !road && paved ? paved(x, z) : false, way: mapped.has(key), beside };
+    const by = why === null && !road ? ride.near(x, z) : null, hug = !!by && by.gap < ACCESS.hugM;
+    c = { hug, i, j, x, z, y, key, blocked: why !== null, why, houses: why === null ? boxes.near(x, z, ACCESS.houseRoomM) : [], shun: why === null && shun.size ? boxes.near(x, z, ACCESS.shunM).map(([h]) => h).filter(h => shun.has(h)) : [], road: road && road.open ? road : null, paved: !road && paved ? paved(x, z) : false, way: mapped.has(key), beside };
     cache.set(key, c);
     return c;
   };
-  return { cell, roads, boxes, pathCells, landY: (x, z) => landHeight(world.tiles, x, z) };
+  return { cell, roads, ride, banks, boxes, pathCells, landY: (x, z) => landHeight(world.tiles, x, z) };
 }
 
 // A least-cost way from the door points `starts` ([{x, z, y, bias, tag}]) to a road band or a path of rank `rank` or
@@ -460,6 +590,7 @@ export function search(field, starts, kind, reach, centre, own = -1) {
       if (b.blocked || done.has(b.key)) continue;
       if (Math.hypot(b.x - centre.x, b.z - centre.z) > reach) continue;
       if (b.houses.some(([h, gap]) => h !== own && gap < room)) continue;
+      if (b.shun.some(h => h !== own)) continue;
       const run = len * g;
       // (from a door its own land, not the cell's middle)
       const fromY = from.get(key) === null ? startOf.get(key).y ?? a.y : a.y;
@@ -491,6 +622,7 @@ export function search(field, starts, kind, reach, centre, own = -1) {
       if (joins) share *= ACCESS.pathShare;
       else if (b.way) share *= ACCESS.wayShare;
       if (b.beside && !joins) share *= ACCESS.besideCost;
+      if (b.hug) share *= ACCESS.hugCost;
       const next = k + run * share + ACCESS.turnCost * turn;
       if (next < (cost.get(b.key) ?? Infinity)) {
         cost.set(b.key, next);
@@ -555,7 +687,7 @@ function resample(pts, step) {
 
 // The line of a found way: from the door point through the cells, simplified where every metre of the shortcut stays
 // on open cells, rounded, laid every metre, and ended at the road band's edge (a little into it) or on the path joined
-function lineOf(field, found, door) {
+function lineOf(field, found, door, own) {
   const g = ACCESS.gridM;
   const raw = [[door.x, door.z], ...found.cells.slice(1).map(c => [c.x, c.z])];
   const clear = (a, b) => {
@@ -579,8 +711,22 @@ function lineOf(field, found, door) {
   line = resample(chaikin(safe, 2), 1);
   // (a rounded line that clips a blocked cell, a building's corner or a wall's node between the cells it was made from
   // goes back to the cells themselves, laid every metre)
+  // (its own house's wall is where it starts, so there that house alone may be cut, by 0.3 m)
+  const clips = pts => pts.some(([x, z], k) => k > 0 && [0, 0.25, 0.5, 0.75].some(t => field.boxes.near(x + (pts[k - 1][0] - x) * t, z + (pts[k - 1][1] - z) * t, 0.01).some(([i, gap]) => gap <= (k === 1 && t > 0 && i === own ? -0.3 : 0))));
   const onBlocked = pts => pts.some(([x, z], k) => k > 0 && (field.cell(Math.round(x / g), Math.round(z / g)).blocked || field.boxes.at(x, z, 0.05) >= 0));
-  if (onBlocked(line)) line = resample(raw, 1);
+  if (onBlocked(line) || clips(line)) line = resample(raw, 1);
+  // (from its door by the first cell too, where the line past it cut a house's corner)
+  if (clips(line) && Math.hypot(found.cells[0].x - raw[0][0], found.cells[0].z - raw[0][1]) > 0.1) line = [raw[0], ...resample([[found.cells[0].x, found.cells[0].z], ...raw.slice(1)], 1)];
+  // (and pushed off a neighbour's corner that it still cuts, by more than the file's thinning gives back)
+  if (clips(line)) line = line.flatMap(([x, z], k) => {
+    const from = line[k - 1];
+    if (!from) return [[x, z]];
+    return [0.25, 0.5, 0.75, 1].flatMap(t => {
+      const px = from[0] + (x - from[0]) * t, pz = from[1] + (z - from[1]) * t;
+      const hit = field.boxes.near(px, pz, ACCESS.thinM).find(([i]) => i !== own);
+      return hit ? [pushed(field.boxes.box(hit[0]), px, pz, ACCESS.thinM * 2)] : t === 1 ? [[x, z]] : [];
+    });
+  });
   // A way to a road ends on its carriageway's edge, so its mouth is drawn over the road's verge
   if (found.end.road) {
     const gap = p => field.roads.carriage(p[0], p[1]);
@@ -611,6 +757,16 @@ function heightsOf(field, line, kind, endY, startY) {
     const y = bands[k] ? bands[k].y : field.landY(x, z);
     return Number.isFinite(y) ? y : field.cell(Math.round(x / g), Math.round(z / g)).y;
   });
+  // (beside a road, whose land stays, the highest land across the way)
+  const across = ACCESS.width[kind] / 2 + LAND.pastM;
+  const high = line.map(([x, z], k) => {
+    const near = bands[k] ? null : field.banks.near(x, z);
+    if (!near || near.gap > ACCESS.rideLandM) return -Infinity;
+    const [ax, az] = line[Math.max(0, k - 1)], [bx, bz] = line[Math.min(line.length - 1, k + 1)], len = Math.hypot(bx - ax, bz - az) || 1;
+    let top = -Infinity;
+    for (let u = -across; u <= across + 1e-6; u += across / 2) { const y = field.landY(x + ((bz - az) / len) * u, z - ((bx - ax) / len) * u); if (Number.isFinite(y)) top = Math.max(top, y); }
+    return top + LAND.underM + 0.04;
+  });
   const n = raw.length, w = ACCESS.smoothM;
   const y = raw.map((_, k) => {
     let s = 0, m = 0;
@@ -620,8 +776,9 @@ function heightsOf(field, line, kind, endY, startY) {
   // (its mouth on a road's band, the ride's verge too, is at the road's height: the points from the first on the band
   // that runs to the end)
   let last = n - 1;
-  while (last > 1 && bands[last - 1]) last--;
-  for (let k = last; k < n; k++) y[k] = bands[k] ? bands[k].y : endY;
+  const level = line.map(([x, z], k) => { const near = bands[k] ? null : field.ride.near(x, z); return near && near.gap < ACCESS.width[kind] / 2 + ACCESS.levelM ? near.y : null; });
+  while (last > 1 && (bands[last - 1] || (level[last - 1] !== null && bands[n - 1]?.ride))) last--;
+  for (let k = last; k < n; k++) y[k] = bands[k] ? bands[k].y : level[k] ?? endY;
   const end = y[last];
   const cap = ACCESS.grade[kind];
   const run = k => Math.hypot(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]);
@@ -634,6 +791,16 @@ function heightsOf(field, line, kind, endY, startY) {
     for (let k = 1; k < last; k++) y[k] = Math.min(y[k - 1] + cap * run(k), Math.max(y[k - 1] - cap * run(k), y[k]));
     for (let k = last - 1; k > 0; k--) y[k] = Math.min(y[k + 1] + cap * run(k + 1), Math.max(y[k + 1] - cap * run(k + 1), y[k]));
   }
+  // (then up over the land that stays, and the way either side of there with it at the kind's grade, as far as its two
+  // ends allow: what is within the grade everywhere stays so)
+  const low = high.slice(), cap0 = new Float64Array(n);
+  for (let k = 1; k < n; k++) low[k] = Math.max(low[k], low[k - 1] - cap * run(k));
+  for (let k = n - 2; k >= 0; k--) low[k] = Math.max(low[k], low[k + 1] - cap * run(k + 1));
+  cap0[0] = 0;
+  for (let k = 1; k < n; k++) cap0[k] = cap0[k - 1] + cap * run(k);
+  // (the door's own end by a step at most)
+  y[0] = Math.max(y[0], Math.min(low[0], y[0] + ACCESS.doorLiftM, y[last] + cap0[last]));
+  for (let k = 1; k < last; k++) y[k] = Math.max(y[k], Math.min(low[k], y[0] + cap0[k], y[last] + cap0[last] - cap0[k]));
   return y;
 }
 
@@ -664,20 +831,75 @@ const deltas = vs => { let last = 0; return vs.map(v => { const c = Math.round(v
 // The access of one folder. `world` is the decoded folder (decodeWorld), `ways` the mapped ways the graph leaves out
 // ([[x, z], ...] lines in local metres), `rail` the folder's decoded rail data or null, `paved(x, z)` whether a place
 // is in a paved core (the town's ground), or null. Returns {access, report}
-export function buildAccess({ world, ways = [], rail = null, paved = undefined, town = true }) {
-  // The town's ground (js/world/townground.js, the rule the runtime lays): a core is paved wall to wall, so its paving
-  // is the way there; a village street's, an edge's and a farmstead's yard round each house is laid by the town's
-  // ground, and a way starts at the yard's edge
+export function buildAccess(options) {
+  options = { ...options, world: railed(options.world, options.rail) };
+  // A house whose ground the ways take (report.unseated) is one the game would leave out. The ways are found again
+  // clear of it, all but its own; where its own still takes it, a footpath, and where that does too, no way
+  const shun = new Set(), narrow = new Set(), bare = new Set();
+  // Places where the land beside the ride stands over a way ([x, z]): the ways are found again clear of them, and past
+  // the patient rounds the house whose way it is gets a footpath, then none
+  const keep = [];
+  const clear = (stuck, last) => { for (const { x, z } of stuck) { if (!last) keep.push([x, z]); } if (last) for (const b of new Set(stuck.map(q => q.b))) (narrow.has(b) ? bare : narrow).add(b); };
+  let made = null;
+  for (let round = 0; round < ACCESS.rounds; round++) {
+    made = waysOf({ ...options, shun, narrow, bare, keep, sweeps: LAND.roundSweeps });
+    if (!made.report.unseated.length && !made.report.stuck.length) break;
+    clear(made.report.stuck, round >= ACCESS.patientRounds);
+    for (const b of made.report.unseated) {
+      // (each round moves other ways a little, onto other houses: past the first few a house goes straight to the end)
+      const last = round >= ACCESS.patientRounds && shun.has(b);
+      (last || narrow.has(b) ? bare : shun.has(b) ? narrow : shun).add(b);
+    }
+  }
+  // (what the rounds left is given up on first: the houses behind it then got no second try of their own)
+  for (let k = 0; k < 6 && (made.report.unseated.length || made.report.stuck.length); k++) {
+    clear(made.report.stuck, true);
+    for (const b of made.report.unseated) { shun.add(b); bare.add(b); }
+    made = waysOf({ ...options, shun, narrow, bare, keep, sweeps: LAND.roundSweeps });
+  }
+  // (a house given up on while the others' ways still moved gets another try now that they stand)
+  const taken = new Set(made.report.unseated);
+  for (const b of [...bare]) {
+    bare.delete(b);
+    // (and a second and a third, each clear of where the last one failed)
+    const held = keep.length, shunned = [];
+    for (let t = 0; ; t++) {
+      const { stuck, unseated } = waysOf({ ...options, shun, narrow, bare, keep, sweeps: LAND.roundSweeps }).report, fresh = unseated.filter(q => !taken.has(q));
+      if (stuck.length <= made.report.stuck.length && !fresh.length) break;
+      if (t < 2 && !fresh.includes(b)) { for (const { x, z } of stuck) keep.push([x, z]); for (const q of fresh) if (!shun.has(q)) { shun.add(q); shunned.push(q); } continue; }
+      keep.length = held;
+      for (const q of shunned) shun.delete(q);
+      bare.add(b);
+      break;
+    }
+  }
+  // (the rounds lay the land roughly, the last way of it in full, and once more where that took a house's ground)
+  for (let k = 0; ; k++) {
+    made = waysOf({ ...options, shun, narrow, bare, keep, sweeps: LAND.sweeps });
+    if ((!made.report.unseated.length && !made.report.stuck.length) || k === 5) return made;
+    clear(made.report.stuck, true);
+    for (const b of made.report.unseated) { shun.add(b); bare.add(b); }
+  }
+}
+
+function waysOf({ world, ways = [], rail = null, paved = undefined, town = true, shun, narrow, bare, keep = [], sweeps }) {
+  // The town's ground (js/world/townground.js, the rule the runtime lays): a core is paved wall to wall where its land is
+  // near level, so its paving is the way there; a village street's, an edge's and a farmstead's yard round each house is laid by the town's
+  // ground, and a way starts at the yard's edge, or by the door where the land falls too much for a yard
   const levelAt = town ? (x, z) => townLevelAt(world.buildings, x, z) : () => null;
+  const falls = new Map(), fallAt = (x, z) => {
+    const fall = TownGround.fallFrom((a, b) => { const y = landHeight(world.tiles, a, b); return Number.isFinite(y) ? y : null; }, x, z, falls);
+    return fall === null ? Infinity : fall;
+  };
   if (paved === undefined) {
     const cells = new Map();
     paved = town ? (x, z) => {
       const key = cellKey(Math.round(x / ACCESS.gridM), Math.round(z / ACCESS.gridM));
-      if (!cells.has(key)) cells.set(key, levelAt(x, z) === 'core');
+      if (!cells.has(key)) cells.set(key, TownGround.coreHolds(world.buildings, x, z, fallAt(x, z)));
       return cells.get(key);
     } : null;
   }
-  const field = makeField({ world, ways, rail, paved });
+  const field = makeField({ world, ways, rail, paved, shun, keep });
   const g = ACCESS.gridM;
   const at = rideIndex(world);
   const records = [];
@@ -758,14 +980,17 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
     const rec = { b: index, kind: b.kind, stage: place.stage, s: Math.round(place.s), reach: 'none', why: null, door: null, garage: null };
     records.push(rec);
     if (!Number.isFinite(land.high)) { rec.why = 'off the land'; continue; }
-    if (land.rise > ACCESS.footingMaxM) { rec.why = 'not drawn: its land rises more than the footing takes'; continue; }
+    // (the game's own rules: Scenery.buildTileSteps, footing. A drive to a house it leaves out ends in bare grass)
+    if (landZone(world.tiles, b.x, b.z) !== ZONE.terrain) { rec.why = 'not drawn: its middle stands on a road\'s own ground'; continue; }
+    if (riseUnder(world.tiles, b) > ACCESS.footingMaxM) { rec.why = 'not drawn: its land rises more than the footing takes'; continue; }
+    if (bare.has(index)) { rec.why = 'a way there would take the ground it stands on'; continue; }
     const sides = sidesOf(b);
     // (the front door only on a side the model can face: doorSides)
     const turnable = doorSides(b), fronts = sides.filter(s => turnable[s.side]);
     // A side's door points: its middle, and on a long enough side a third of the way either side of it (a terrace's
     // neighbour can stand at the middle of a side)
     // (out from the wall by the yard the town lays round it, or the house's own ring where it lays none)
-    const out = Math.max(ACCESS.doorOutM, Math.min(townYardM(levelAt(b.x, b.z)), ACCESS.yardMaxM));
+    const out = Math.max(ACCESS.doorOutM, town && !TownGround.yardHolds(fallAt(b.x, b.z)) ? 0 : Math.min(townYardM(levelAt(b.x, b.z)), ACCESS.yardMaxM));
     const door = (s, u = 0) => ({ x: s.x + s.nx * out + s.tx * u, z: s.z + s.nz * out + s.tz * u, u });
     const doors = s => (s.length >= 5 ? [0, -0.3 * s.length, 0.3 * s.length] : [0]).map(u => door(s, u));
     const plinth = s => Math.max(0, land.floor - land.sides[s.side]);
@@ -783,13 +1008,13 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
       rec.door = doorRec(r.s, r.p, r.core ? land.sides[r.s.side] : r.near.y, null);
     } else {
       const starts = list => list.flatMap(s => doors(s).map(p => ({ ...p, y: landHeight(world.tiles, p.x, p.z), side: s, bias: (s.long ? 0 : ACCESS.shortSideCost) + ACCESS.plinthCost * plinth(s) + Math.abs(p.u) * ACCESS.offMiddleCost })));
-      const kinds = b.kind === KIND.chapel ? ['foot'] : ['drive', 'foot'];
+      const kinds = b.kind === KIND.chapel || narrow.has(index) ? ['foot'] : ['drive', 'foot'];
       // (from every side where none the model can face finds a way: a way to the house beats none, as before doorSides)
       const made = make(starts(fronts), kinds, b, ACCESS.reachM, index) || (fronts.length < sides.length ? make(starts(sides), kinds, b, ACCESS.reachM, index) : null);
       if (!made) { rec.why = 'no way within reach at a footway\'s grade clear of walls, water and buildings'; }
       else {
         const s = made.found.start.side, at = made.found.start;
-        const line = lineOf(field, made.found, at);
+        const line = lineOf(field, made.found, at, index);
         const endY = heightsEnd(field, made.found, paths);
         const startY = landHeight(world.tiles, line[0][0], line[0][1]);
         const length = line.reduce((q, p, k) => (k ? q + Math.hypot(p[0] - line[k - 1][0], p[1] - line[k - 1][1]) : 0), 0);
@@ -812,10 +1037,10 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
         const near = field.roads.near(p.x, p.z);
         let pathId = null, reachedBy = null;
         if (near && near.open && near.gap <= ACCESS.reachedM && Math.abs(near.y - sill) <= ACCESS.reachedRiseM) reachedBy = 'road';
-        else {
+        else if (!narrow.has(index)) {
           const found = search(field, [{ ...p, y: sill, side: low, bias: 0 }], 'drive', ACCESS.garageReachM, b, index);
           if (found) {
-            const line = lineOf(field, found, p);
+            const line = lineOf(field, found, p, index);
             const endY = heightsEnd(field, found, paths);
             pathId = addPath('drive', line, heightsOf(field, line, 'drive', endY, sill), { b: index, door: 'garage' }, found.end);
             reachedBy = 'path';
@@ -850,6 +1075,31 @@ export function buildAccess({ world, ways = [], rail = null, paved = undefined, 
     paths: paths.map(p => { const k = thin(p); return { id: p.id, kind: p.kind, from: p.from, to: p.to, x: deltas(k.map(i => p.x[i])), z: deltas(k.map(i => p.z[i])), y: deltas(k.map(i => p.y[i])) }; }),
     buildings: records.map(r => ({ b: r.b, reach: r.reach, ...(r.why ? { why: r.why } : {}), ...(r.via !== undefined ? { via: r.via } : {}), door: r.door, garage: r.garage }))
   };
+  // (from the ways as the file keeps them, the ones the game lays)
+  const garages = records.filter(r => r.garage && r.garage.reach === 'path').map(r => ({ ...r.garage, box: world.buildings[r.b] }));
+  const laid = landMoves(world, decodeAccess(access).paths, { garages, sweeps });
+  access.land = laid.land;
+  report.land = { moved: laid.moved, deepestM: round2(laid.deepest), overM: round2(laid.worst), sweeps: laid.sweeps };
+  // The houses the moved land no longer holds
+  const shaped = new Map([...world.tiles].map(([key, t]) => {
+    const heights = Float64Array.from(t.heights), m = laid.land[key];
+    if (m) { let k = 0; m.k.forEach((d, i) => { heights[k += d] = m.h[i] / 100; }); }
+    return [key, { ...t, heights }];
+  }));
+  // (as the game reads the ground there: a way's bed on its bank, where its verge cuts a house's corner, stands over the
+  // land and counts in the rise under the walls)
+  const laidWays = new WorldAccess(decodeAccess(access)), bed = (x, z) => laidWays.bedAt(x, z);
+  report.undercut = undercuts(world, shaped, bed);
+  report.stuck = laid.stuck;
+  report.unseated = records.filter(r => {
+    if (NOT_DRAWN.test(r.why || '')) return false;
+    // (a house whose own land rises more already is the game's to leave out, or to draw smaller than its box)
+    const b = world.buildings[r.b], rise = riseUnder(shaped, b, bed);
+    if (rise > ACCESS.footingMaxM && rise > riseUnder(world.tiles, b) + 0.05) return true;
+    // (nor one whose floor the land beside its walls now stands over between the metres the game reads it at)
+    const over = ridgeRound(shaped, b);
+    return over > ACCESS.ridgeM && over > ridgeRound(world.tiles, b) + 0.02;
+  }).map(r => r.b);
   return { access, report };
 }
 
@@ -910,6 +1160,200 @@ function reportOf(records, paths, world, field, ways) {
   return { byStage, kinds, overGradeM: round2(Math.max(0, steepest)) };
 }
 
+// The world with its land laid to its railway's beds, as the game lays it before the ways (WorldEnvironment: RailWorld's
+// shaper runs first). Read without it, a bed's batter stood over ways beside the line
+const WorldAccess = new Function(`${fs.readFileSync(path.join(ROOT, 'js', 'world', 'access.js'), 'utf8')}\nreturn WorldAccess;`)();
+const WorldRail = new Function(`${fs.readFileSync(path.join(ROOT, 'js', 'world', 'rail.js'), 'utf8')}\nreturn WorldRail;`)();
+function railed(world, rail) {
+  if (!rail) return world;
+  // (the importer's pieces are lists of samples, the game's a column each: rail.mjs decodeRail, WorldRail.decode)
+  const column = (pc, k) => Float64Array.from(pc.samples, q => q[k]);
+  const line = new WorldRail({ ...rail, pieces: rail.pieces.map(pc => pc.samples ? { ...pc, x: column(pc, 'x'), z: column(pc, 'z'), y: column(pc, 'y'), f: Int32Array.from(pc.samples, q => q.f) } : pc) });
+  line.hubs = world.nodes.filter(n => n.degree >= 3).map(n => ({ x: n.x, z: n.z }));
+  const tiles = new Map([...world.tiles].map(([key, t]) => {
+    const [tx, tz] = key.split(',').map(Number), tile = { key, tx, tz, heights: Float32Array.from(t.heights), zones: t.zones };
+    line.shapeTile(tile);
+    return [key, { ...t, heights: tile.heights }];
+  }));
+  return { ...world, tiles };
+}
+
+// ---- the land laid to the ways ----
+
+// The land's nodes moved so that no land stands over a way: {"tx,tz": {k: [node indices, each from the one before], h:
+// [heights in cm]}}. Every half metre along a way, across its carriageway and WorldAccess.CUT_PAST_M past it, the land's
+// triangle there may stand no higher than LAND.underM under the bed. Where it does, its three nodes go down by the least
+// that brings it there, each by its share, over and over until all hold: on a slope that is about the fall across the
+// way, where a cut of whole triangles to the bed dug up to 10 m. No node goes under the lowest
+// bed over its triangles. The nodes that hold a house or a road's edge give way
+// LAND.stiff as easily, so a house keeps its footing and a road its shoulder; those the importer gave a road, a wall, a
+// drop or water never move. Worked over the whole folder at once, so tiles that share a node agree on it
+export const LAND = Object.freeze({ underM: 0.12, pastM: 0.3, stepM: 0.5, stiff: 0.08, roadEdgeM: 9, garageM: 4, sweeps: 1500, roundSweeps: 150, lastSweeps: 60, tilesAFile: 40, holdsM: 0.01, rideDipM: 0.1, overM: 0.5, edgeM: 3, rideM: 32, steep: 1.5 });
+
+export function landMoves(world, paths, { garages = [], sweeps = LAND.sweeps } = {}) {
+  const S = TILE_N - 1, tiles = new Map();
+  for (const [key, t] of world.tiles) tiles.set(key, t);
+  // A node's copies: on its own tile and on those that share its edge
+  const copies = (gi, gj) => {
+    const out = [];
+    for (const tx of gi % S === 0 ? [gi / S - 1, gi / S] : [Math.floor(gi / S)]) {
+      for (const tz of gj % S === 0 ? [gj / S - 1, gj / S] : [Math.floor(gj / S)]) {
+        const t = tiles.get(`${tx},${tz}`);
+        if (t) out.push({ key: `${tx},${tz}`, t, k: (gj - tz * S) * TILE_N + gi - tx * S });
+      }
+    }
+    return out;
+  };
+  const nodes = new Map();
+  const node = (gi, gj) => {
+    const id = `${gi},${gj}`;
+    let n = nodes.get(id);
+    if (n) return n;
+    const at = copies(gi, gj);
+    if (!at.length) { nodes.set(id, null); return null; }
+    const fixed = at.some(c => c.t.zones && [ZONE.road, ZONE.wall, ZONE.drop, ZONE.water].includes(c.t.zones[c.k]));
+    const y = at[0].t.heights[at[0].k];
+    n = { at, was: y, y, floor: y, give: fixed ? 0 : 1 };
+    nodes.set(id, n);
+    return n;
+  };
+  const cornersOf = (x, z) => {
+    const u = x / CELL_M, v = z / CELL_M, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+    return a + b <= 1 ? [[i, j, 1 - a - b], [i + 1, j, a], [i, j + 1, b]] : [[i + 1, j + 1, a + b - 1], [i, j + 1, 1 - a], [i + 1, j, 1 - b]];
+  };
+  const holds = [];
+  const hold = (x, z, top, b = null) => {
+    const c = cornersOf(x, z).map(([i, j, w]) => ({ n: node(i, j), w }));
+    if (!c.every(e => e.n)) return;
+    holds.push({ c, top, x, z, b, bed: top + LAND.underM });
+    // (a triangle with every node at the bed clears it: none need ever go lower than its lowest hold)
+    for (const { n } of c) n.floor = Math.min(n.floor, top);
+  };
+  // The land before a garage's door, from the house's wall to where its drive starts, at the door's sill
+  for (const g of garages) {
+    const nx = Math.sin(g.facing), nz = Math.cos(g.facing), b = g.box, fs_ = Math.sin(b.heading), fc = Math.cos(b.heading);
+    for (let d = -LAND.garageM; d <= 0.5; d += LAND.stepM) for (let u = -1.6; u <= 1.6 + 1e-6; u += 0.8) {
+      const x = g.x + nx * d + nz * u, z = g.z + nz * d - nx * u, dx = x - b.x, dz = z - b.z;
+      if (Math.abs(dx * fs_ + dz * fc) < b.d / 2 && Math.abs(dx * fc - dz * fs_) < b.w / 2) continue;
+      hold(x, z, g.y);
+    }
+  }
+  const stiffen = (x, z) => { for (const [i, j] of cornersOf(x, z)) { const n = node(i, j); if (n && n.give) n.give = LAND.stiff; } };
+  for (const p of paths) {
+    const half = ACCESS.width[p.kind] / 2 + LAND.pastM;
+    for (let k = 0; k + 1 < p.x.length; k++) {
+      const dx = p.x[k + 1] - p.x[k], dz = p.z[k + 1] - p.z[k], len = Math.hypot(dx, dz);
+      if (!len) continue;
+      for (let q = 0, n = Math.ceil(len / LAND.stepM); q <= n; q++) {
+        const x = p.x[k] + (dx * q) / n, z = p.z[k] + (dz * q) / n, top = p.y[k] + ((p.y[k + 1] - p.y[k]) * q) / n - LAND.underM;
+        for (let u = -half; u <= half + 1e-6; u += half / 4) {
+          hold(x + (dz / len) * u, z - (dx / len) * u, top, p.from.b);
+        }
+      }
+    }
+  }
+  // (only what a way can move: the rest of the land is left alone)
+  for (const b of world.buildings) {
+    if (b.kind === KIND.wall) continue;
+    const fs_ = Math.sin(b.heading), fc = Math.cos(b.heading);
+    for (let p = -b.d / 2; p <= b.d / 2 + 1e-6; p += Math.min(2, b.d / 2)) for (let q = -b.w / 2; q <= b.w / 2 + 1e-6; q += Math.min(2, b.w / 2)) stiffen(b.x + p * fs_ + q * fc, b.z + p * fc - q * fs_);
+  }
+  const roads = roadIndex(world.edges), ride = roadIndex(world.edges.filter(e => e.onRide), LAND.rideM);
+  for (const [id, n] of nodes) {
+    // (a node a house already holds too: skipped, it was cut from under the road beside the house)
+    if (!n || !n.give) continue;
+    const [i, j] = id.split(',').map(Number), near = roads.near(i * CELL_M, j * CELL_M);
+    if (!near || near.gap >= LAND.roadEdgeM) continue;
+    const housed = n.give !== 1;
+    n.give = LAND.stiff;
+    // (a side road's edge in sight of the ride: its wall ends where the land met it, and a dip there left the end open)
+    if (!housed && ride.near(i * CELL_M, j * CELL_M)) n.floor = Math.max(n.floor, n.was - LAND.rideDipM);
+    // (and none beside a road goes further under it than a verge's slope closes)
+    else if (near.gap < LAND.edgeM) n.floor = Math.max(n.floor, Math.min(n.was, near.y - LAND.overM));
+  }
+  // (the land the ride's edge falls to stays, but for a dip no wall comes of: pulled down, the game holds the road there on a wall)
+  for (const { x, z, y, was } of rideside(world)) {
+    if (was > y + ACCESS.undercutM) continue;
+    for (const [i, j] of cornersOf(x, z)) { const n = nodes.get(`${i},${j}`); if (n && n.give) { n.give = LAND.stiff; n.floor = Math.max(n.floor, n.was - LAND.rideDipM); } }
+  }
+  // (Hildreth's method: each hold keeps what it has pushed and gives it back where a later one makes it needless, so the
+  // end is the least move that keeps them all, whatever their order. A hold that nodes which may not move stand in the way
+  // of is held as far as the rest can go)
+  const fixedFloor = n => (n.give ? n.floor : n.y);
+  for (const h of holds) {
+    h.den = h.c.reduce((sum, { n, w }) => sum + w * w * n.give, 0);
+    h.top = Math.max(h.top, h.c.reduce((sum, { n, w }) => sum + fixedFloor(n) * w, 0));
+    h.push = 0;
+  }
+  const live = holds.filter(h => h.den > 1e-9), free = [...nodes.values()].filter(n => n && n.give && n.floor < n.was);
+  for (const n of free) n.push = 0;
+  let worst = 0, sweep = 0;
+  for (; sweep < sweeps; sweep++) {
+    worst = 0;
+    for (const h of live) {
+      const [a, b, c] = h.c, over = a.n.y * a.w + b.n.y * b.w + c.n.y * c.w - h.top;
+      const push = Math.max(0, h.push + over / h.den), d = push - h.push;
+      worst = Math.max(worst, over);
+      if (d === 0) continue;
+      h.push = push;
+      for (const { n, w } of h.c) n.y -= d * w * n.give;
+    }
+    for (const n of free) {
+      const push = Math.max(0, n.push + n.floor - n.y), d = push - n.push;
+      n.push = push;
+      n.y += d;
+    }
+    if (worst < LAND.holdsM) break;
+  }
+  // (what the sweeps left standing over a way is taken down hold by hold: never back up, so it ends)
+  for (let k = 0; k < LAND.lastSweeps; k++) {
+    worst = 0;
+    for (const { c, top } of live) {
+      let y = 0, den = 0;
+      for (const { n, w } of c) { y += n.y * w; if (n.y > fixedFloor(n)) den += w * w * n.give; }
+      if (y - top <= LAND.holdsM || den < 1e-9) continue;
+      worst = Math.max(worst, y - top);
+      for (const { n, w } of c) if (n.y > fixedFloor(n)) n.y = Math.max(n.floor, n.y - ((y - top) * w * n.give) / den);
+    }
+    if (worst === 0) break;
+  }
+  // Where land that may not move still stands over a way's bed: [{x, z, b (the way's house)}]
+  const stuck = holds.filter(h => h.b !== null && h.c.reduce((sum, { n, w }) => sum + n.y * w, 0) > h.bed + LAND.holdsM).map(h => ({ x: h.x, z: h.z, b: h.b, over: h.c.reduce((sum, { n, w }) => sum + n.y * w, 0) - h.bed }));
+  // (and where a cut leaves a face of land beside the ride too steep to draw but as a stretched one: the test's own rule)
+  const pulled = new Map();
+  for (const h of holds) if (h.b !== null) for (const { n } of h.c) if (n.was - n.y >= 0.005 && !pulled.has(n)) pulled.set(n, h);
+  const slopeOf = (o, p, q, of) => Math.hypot(of(p) - of(o), of(q) - of(o)) / CELL_M;
+  const seen = new Set();
+  for (const [id, n] of nodes) {
+    if (!n || !pulled.has(n)) continue;
+    const [i, j] = id.split(',').map(Number);
+    if (!ride.near(i * CELL_M, j * CELL_M)) continue;
+    for (const [oi, oj, d] of [[i, j, 1], [i - 1, j, 1], [i, j - 1, 1], [i, j, -1], [i + 1, j, -1], [i, j + 1, -1]]) {
+      const key = `${oi},${oj},${d}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const [o, p, q] = [node(oi, oj), node(oi + d, oj), node(oi, oj + d)];
+      if (!o || !p || !q || slopeOf(o, p, q, m => m.was) > LAND.steep || slopeOf(o, p, q, m => m.y) <= LAND.steep) continue;
+      const h = pulled.get(n);
+      stuck.push({ x: h.x, z: h.z, b: h.b, over: 0, steep: true });
+    }
+  }
+  const land = {};
+  let moved = 0, deepest = 0;
+  for (const n of nodes.values()) {
+    if (!n || n.was - n.y < 0.005) continue;
+    moved++;
+    deepest = Math.max(deepest, n.was - n.y);
+    for (const { key, k } of n.at) (land[key] || (land[key] = [])).push([k, Math.floor(n.y * 100)]);
+  }
+  const out = {};
+  for (const key of Object.keys(land).sort()) {
+    const list = land[key].sort((a, b) => a[0] - b[0]);
+    out[key] = { k: list.map((e, i) => (i ? e[0] - list[i - 1][0] : e[0])), h: list.map(e => e[1]) };
+  }
+  return { land: out, stuck, moved, deepest, worst, sweeps: sweep };
+}
+
 // The file read back in metres (js/world/access.js reads the same form)
 export function decodeAccess(access) {
   const undelta = vs => { let v = 0; return vs.map(d => (v += d) / 100); };
@@ -943,6 +1387,9 @@ export async function wayRows(gpkgFile, manifest) {
 export function accessFiles(access) {
   const files = new Map();
   files.set('access/doors.json', { version: access.version, kinds: access.kinds, buildings: access.buildings });
+  // (the land's moved nodes, tile by tile in files of LAND.tilesAFile, for the same limit)
+  const keys = Object.keys(access.land || {});
+  for (let i = 0; i < keys.length; i += LAND.tilesAFile) files.set(`access/land-${i / LAND.tilesAFile}.json`, { land: Object.fromEntries(keys.slice(i, i + LAND.tilesAFile).map(k => [k, access.land[k]])) });
   const chunks = new Map();
   for (const p of access.paths) {
     const key = `${Math.floor(p.x[0] / 100 / ACCESS.chunkM)}_${Math.floor(p.z[0] / 100 / ACCESS.chunkM)}`.replace(/-/g, 'm');
@@ -974,7 +1421,7 @@ export function readAccess(dir) {
   if (!manifest.access) return null;
   const parts = manifest.access.files.map(f => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
   const doors = parts.find(p => p.buildings);
-  return { ...doors, paths: parts.flatMap(p => p.paths || []).sort((a, b) => a.id - b.id) };
+  return { ...doors, paths: parts.flatMap(p => p.paths || []).sort((a, b) => a.id - b.id), land: Object.assign({}, ...parts.map(p => p.land || {})) };
 }
 
 // The access of the folder at `dir`, its ways read from `gpkg` (or none)
@@ -1004,7 +1451,7 @@ async function main(argv) {
     if (!argv.includes('--dry')) writeAccess(dir, access, { out });
     const most = Math.max(...[...accessFiles(access).values()].map(v => accessBytes(v).length));
     const kinds = Object.entries(report.kinds).map(([k, v]) => `${v.paths} ${k} (${v.m} m)`).join(', ');
-    console.log(`${folder}: ${access.buildings.length} buildings, ${access.paths.length} paths: ${kinds || 'none'}; steepest over its grade by ${report.overGradeM}; largest file ${most} B`);
+    console.log(`${folder}: ${access.buildings.length} buildings, ${access.paths.length} paths: ${kinds || 'none'}; steepest over its grade by ${report.overGradeM}; largest file ${most} B; land: ${JSON.stringify(report.land)}; houses it no longer holds: ${report.unseated.length} (${report.unseated.slice(0, 20).join(' ')})`);
     for (const [stage, st] of Object.entries(report.byStage)) console.log(`  ${stage}: ${st.buildings} buildings: ${st.road} reached by a road, ${st.paved} in a paved core, ${st.path} by a path made (${st.mappedWayAtDoor} with a mapped way at the door), ${st.attached} built on to one reached, ${st.none} drawn and left (${[...new Set(st.left.map(l => l.why))].join('; ') || 'none'}), ${st.notDrawn} not drawn; ${st.garages} garages, ${st.garagesReached} with a drive`);
     if (argv.includes('--report')) console.log(JSON.stringify(report));
   }

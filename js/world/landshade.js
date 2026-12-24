@@ -553,13 +553,13 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
 }`;
     }
 
-    static patch(material, { curvature = false, detail = false, stone = false, floor = 1, edge = false } = {}) {
+    static patch(material, { curvature = false, detail = false, stone = false, floor = 1, edge = false, town = edge } = {}) {
         if (material.userData.landShade) return material;
         const S = LandShade.STONE;
         const f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
         // (a wall's steel rail, drawn on its panel: StructureShade.RAIL_WALL)
         const R = typeof StructureShade !== 'undefined' ? StructureShade.RAIL_WALL : { top: 0.76, mid: 0.45, low: 0.15, postM: 2 };
-        if (detail && edge) material.extensions = { ...material.extensions, derivatives: true };
+        if (detail && (edge || town)) material.extensions = { ...material.extensions, derivatives: true };
         material.userData.landShade = true;
         material.userData.haze = true;
         const shared = LandShade.uniforms;
@@ -705,9 +705,9 @@ reflectedLight.indirectDiffuse *= uIndirect;
             if (detail && typeof GroundCover !== 'undefined' && !GroundCover.bare) GroundCover.inject(shader);
             // The towns' paving (js/world/townground.js), over every other colour of the land
             // (the near tiles only: the far land lies past the mask round the bike)
-            if (detail && edge && typeof TownGround !== 'undefined' && (webgl2 || renderer.extensions?.has('OES_standard_derivatives'))) TownGround.inject(shader);
+            if (detail && town && typeof TownGround !== 'undefined' && (webgl2 || renderer.extensions?.has('OES_standard_derivatives'))) TownGround.inject(shader);
         };
-        const key = `land-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 1 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && edge && typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        const key = `land-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 1 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
         // Read at each compile: GroundTex.bare and GroundCover.bare leave each out (a probe's check that off is the old land)
         material.customProgramCacheKey = () => `${key}${detail && !LandShade.compact && typeof GroundTex !== 'undefined' && !GroundTex.bare ? '-ground' : ''}${detail && typeof GroundCover !== 'undefined' && !GroundCover.bare ? '-cover' : ''}`;
         material.needsUpdate = true;
