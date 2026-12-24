@@ -141,7 +141,8 @@ class WeatherSystem {
         const weather = 0.0015 * intensity * rain
             + 0.002 * intensity * snow
             + 0.003 * intensity * (1 - this.fogElevation * 0.5) * mist;
-        const density = this.originalFogDensity * (1 - strength) + weather;
+        // (and the inside of a sea of cloud where it is drawn flat: CloudSea.flat)
+        const density = this.originalFogDensity * (1 - strength) + weather + (this.seaFog || 0);
         // The fog's one writer is its guard: a non-finite density (a NaN bike height through fogElevation) keeps the
         // last finite one, logged once with its inputs, since bloom spreads one NaN pixel over the whole frame
         if (!Number.isFinite(density)) {

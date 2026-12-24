@@ -1898,6 +1898,7 @@ class Game {
         this.hemisphereLight.color.setHex(values.hemisphereTop);
         this.hemisphereLight.groundColor.setHex(values.hemisphereBottom);
         this.hemisphereLight.intensity = values.hemisphereIntensity;
+        this.baseHemisphereIntensity = values.hemisphereIntensity;
 
         // Sun or moon
         this.directionalLight.color.setHex(values.sunColor);
@@ -1907,6 +1908,7 @@ class Game {
         // Shadowless companion of the sun: same colour, a quarter of its strength
         this.distantLight.color.setHex(values.sunColor);
         this.distantLight.intensity = values.distantIntensity;
+        this.baseDistantIntensity = values.distantIntensity;
 
         // Used by the per-frame light-follow code
         this.sunOffset = values.sunOffset;
