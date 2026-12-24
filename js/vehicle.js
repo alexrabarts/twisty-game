@@ -409,7 +409,7 @@ const CHARACTERS = [
         footSlopeDeg: 5,
         name: 'Lucy',
         bikeLabel: 'Commuter 125',
-        bikeColor: '0xa30d14', // Red, black wings and wheels
+        bikeColor: '0x5d0101', // Red, black wings and wheels
         // Least powerful first: the red 125, the trail bike, her naked twin, her naked triple, the black
         // track superbike
         bikes: ['bike18_ybr125_red', 'bike15_crf250', 'bike01_z650', 'bike07_mt09', 'bike13_panigale_black'],
@@ -576,7 +576,7 @@ const BIKE_MODELS = {
     // 7.4 kW and 124 kg ready to ride, the published figures; 70 mph flat out (the owner, 2026-12-24)
     bike18_ybr125: { kind: 'naked', cls: 'commuter', engine: 'single', kg: 124, topMs: 31.3, spare: 0.06, name: 'Commuter 125, silver', year: 2010, paint: 0x2c2f35, rearBrake: 'right', rearDrum: true, drive: 'chain', pose: { torsoLean: 0.12 } },
     // The same bike in red, Lucy's first (the owner, 2026-12-24, with a picture)
-    bike18_ybr125_red: { kind: 'naked', cls: 'commuter', engine: 'single', kg: 124, topMs: 31.3, spare: 0.06, name: 'Commuter 125, red', year: 2017, paint: 0xa30d14, rearBrake: 'right', rearDrum: true, drive: 'chain', pose: { torsoLean: 0.12 } }
+    bike18_ybr125_red: { kind: 'naked', cls: 'commuter', engine: 'single', kg: 124, topMs: 31.3, spare: 0.06, name: 'Commuter 125, red', year: 2017, paint: 0x5d0101, rearBrake: 'right', rearDrum: true, drive: 'chain', pose: { torsoLean: 0.12 } }
 };
 // `far` is the bike as the touring crew ride it, a light file of its own made from the detail file (tools/blender/far.py)
 Object.entries(BIKE_MODELS).forEach(([id, bike]) => Object.assign(bike, { id, file: `assets/bikes/detail/${id}.glb`, far: `assets/bikes/far/${id}.glb`, keepFileColours: true }));
