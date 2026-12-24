@@ -4077,7 +4077,9 @@ class Game {
         const bays = scene.riders.map(r => r.slot);
         const baysAt = { x: bays.reduce((n, b) => n + b.x, 0) / bays.length, z: bays.reduce((n, b) => n + b.z, 0) / bays.length };
         const seen = StopScene.viewHouses(env.data && env.data.buildings, { ...scene.hold, aspect: this.camera.aspect }, baysAt, this.shotViewM());
-        const houses = [...new Set([...(town && town.list ? town.list : []), ...seen])];
+        // (the ones the distant villages draw already are left to them: js/world/farvillages.js)
+        const drawn = h => typeof FarVillages !== 'undefined' && FarVillages.on && FarVillages.stands(h) && Math.hypot(h.x - this.camera.position.x, h.z - this.camera.position.z) < FarVillages.REACH_M - WorldData.TILE_M;
+        const houses = [...new Set([...(town && town.list ? town.list : []), ...seen])].filter(h => !drawn(h));
         if (houses.length && env.group) {
             scene.town = StopScene.townMesh(houses, (x, z) => env.ground.groundY(x, z, null), baysAt);
             if (scene.town) {
