@@ -31,6 +31,9 @@ const DRAW = [
     [/^cars\//, 300],
     [/^hill\//, 100],
     [/^roadworks[:/]/, 230],
+    // A house within Scenery.HOUSE_NEAR_M; beyond it stands as its far level
+    [/^village\/houses\.glb/, 300, 'node'],
+    [/^(forts|rail)\//, 1000, 'node'],
     [/^(trees|village|gorge|bridge|animals)\//, 1000, 'node']
 ];
 const drawOf = (key) => DRAW.find(([re]) => re.test(key)) || [null, 1000];
@@ -81,6 +84,66 @@ const KNOWN = {
     'hill/horse.glb:lod1': 1
 };
 
+// Measured 2026-12-24, when the check began to read the colours in the vertices: the places where two shades of one
+// material fight. A table of its own, so the one above stays as strict as it was; it may only shrink too. (The hospice
+// needs its kit's older plaster and roof to be built again; tools/blender/village_houses.py has moved on from them)
+const KNOWN_SHADES = {
+    'bikes/detail/bike01_z650.glb:lod0': 2,
+    'bikes/detail/bike01_z650.glb:lod1': 2,
+    'bikes/detail/bike04_scrambler.glb:lod0': 2,
+    'bikes/detail/bike05_g310gs.glb:lod0': 1,
+    'bikes/detail/bike06_z750.glb:lod0': 2,
+    'bikes/detail/bike07_mt09_black.glb:lod1': 1,
+    'bikes/detail/bike07_mt09.glb:lod0': 1,
+    'bikes/detail/bike07_mt09.glb:lod1': 2,
+    'bikes/detail/bike08_xsr900.glb:lod1': 1,
+    'bikes/detail/bike09_duke890.glb:lod0': 1,
+    'bikes/detail/bike09_duke890.glb:lod1': 1,
+    'bikes/detail/bike10_tiger900.glb:lod1': 1,
+    'bikes/detail/bike11_duke990.glb:lod0': 1,
+    'bikes/detail/bike11_duke990.glb:lod1': 2,
+    'bikes/detail/bike12_tracer9gt.glb:lod0': 1,
+    'bikes/detail/bike12_tracer9gt.glb:lod1': 1,
+    'bikes/detail/bike14_forza.glb:lod0': 2,
+    'bikes/detail/bike15_crf250.glb:lod1': 6,
+    'bikes/detail/bike16_superadv.glb:lod1': 1,
+    'bikes/detail/bike17_minimoto.glb:lod0': 1,
+    'bikes/far/bike13_panigale_black.glb:all': 1,
+    'bikes/far/bike13_panigale.glb:all': 1,
+    'bikes/rider.glb:torso_bands': 1,
+    'bikes/rider.glb:torso_bars': 2,
+    'bikes/rider.glb:torso_leather': 1,
+    'bikes/rider.glb:torso_piping': 1,
+    'bikes/rider.glb:torso_plain': 1,
+    'bikes/rider.glb:torso_touring': 1,
+    'bikes/rider.glb:torso_yoke': 1,
+    'bridge/stone.glb:bridge_span': 2,
+    'cablecars/cablecars.glb:all': 2,
+    'cars/camper_far.glb:all': 3,
+    'cars/camper.glb:all': 3,
+    'cars/coach.glb:all': 1,
+    'cars/sports.glb:lod0': 1,
+    'forts/forts.glb:casemate': 1,
+    'forts/forts.glb:hut': 5,
+    'forts/forts.glb:shelter': 3,
+    'roadworks/cabin.glb:lod0': 1,
+    'roadworks/cabin.glb:lod2': 1,
+    'roadworks/toilet.glb:lod1': 1,
+    'roadworks/van.glb:lod0': 1,
+    'roadworks/van.glb:lod1': 1,
+    'roadworks/van.glb:lod2': 1,
+    'village/hospiz.glb:landmark_hospiz': 13,
+    'village/houses.glb:house_barn': 3,
+    'village/houses.glb:house_chalet': 6,
+    'village/houses.glb:house_cottage': 6,
+    'village/houses.glb:house_farm': 2,
+    'village/houses.glb:house_inn': 4,
+    'village/houses.glb:shed_store': 1,
+    'village/props.glb:wall_gate': 2,
+    'village/props.glb:wall_plain': 1,
+    'village/props.glb:wall_trough': 1
+};
+
 const files = [];
 const walk = (dir) => {
     for (const name of readdirSync(dir).sort()) {
@@ -94,11 +157,13 @@ walk(join(root, 'assets'));
 const list = (found) => found.map(f => `  ${f.a} over ${f.b}: ${f.area} m2 at ${f.at.join(', ')} (normal ${f.normal.join(', ')}), ${f.gap} m apart, needs ${f.need} m`).join('\n');
 
 function judge(key, found) {
-    const allowed = KNOWN[key] || 0;
-    if (found.length !== allowed) {
-        throw new Error(`${key}: ${found.length} places where two materials fight in the depth buffer (the table holds ${allowed}; it may only shrink, so bring it down to what is left)\n${list(found)}`);
+    for (const [table, what, some] of [[KNOWN, 'two materials', found.filter(f => !f.shades)], [KNOWN_SHADES, 'two shades of one material', found.filter(f => f.shades)]]) {
+        const allowed = table[key] || 0;
+        if (some.length !== allowed) {
+            throw new Error(`${key}: ${some.length} places where ${what} fight in the depth buffer (the table holds ${allowed}; it may only shrink, so bring it down to what is left)\n${list(some)}`);
+        }
+        expect(some.length).toBe(allowed);
     }
-    expect(found.length).toBe(allowed);
 }
 
 describe('model files', () => {
@@ -156,6 +221,14 @@ describe('the rule', () => {
         expect(coplanar(join2(quad(0, [1, 1, 0]), quad(-need * 1.5, [0, 0, 0])), 230)).toEqual([]);
         // One colour over itself is no fight
         expect(coplanar(join2(quad(0, [1, 1, 0]), quad(0, [1, 1, 0])), 230)).toEqual([]);
+    });
+
+    // The hay shed's gable, 2026-12-24: slats laid in the plane of the boards under them, one material (every part of a
+    // house is white by its material, and coloured by its vertices), so the check passed it
+    test('two shades of one material in one plane fight, and two like shades do not', () => {
+        const face = (c) => [[-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0], [-0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]].map(p => ({ p, m: 'white', two: false, name: 'timber', c }));
+        expect(coplanar([...face([0.05, 0.02, 0.01]), ...face([0.2, 0.1, 0.05])], 300).length).toBe(1);
+        expect(coplanar([...face([0.2, 0.1, 0.05]), ...face([0.21, 0.1, 0.05])], 300)).toEqual([]);
     });
 
     test('a face hidden inside the model does not count', () => {
