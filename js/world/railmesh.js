@@ -212,9 +212,9 @@ class RailMesh {
                 if (f & F.bridge) this.deck(out, pc, i, i + 1, true);
                 else if (lv === 3) this.bed(out, pc, i, i + 1);
                 else if (spanEnd <= i) {
-                    // (a straight run of one kind as one span)
+                    // (a straight run of one kind as one span, but where the bed's shoulder eases up to a crossing)
                     let j = i + 1;
-                    while (j < pc.n - 1 && j - i < RailMesh.STRAIGHT_N && pc.f[j] === f && level(j) === 2 && Math.abs(RailMesh.mixAngle(pc.heading[i], pc.heading[j + 1], 1) - pc.heading[i]) < RailMesh.STRAIGHT_TURN
+                    while (j < pc.n - 1 && j - i < RailMesh.STRAIGHT_N && pc.f[j] === f && level(j) === 2 && pc.formation[i] === pc.formation[i + 1] && pc.formation[j + 1] === pc.formation[i] && Math.abs(RailMesh.mixAngle(pc.heading[i], pc.heading[j + 1], 1) - pc.heading[i]) < RailMesh.STRAIGHT_TURN
                         && Math.abs((pc.y[j + 1] - pc.y[j]) / Math.max(0.1, pc.s[j + 1] - pc.s[j]) - (pc.y[i + 1] - pc.y[i]) / Math.max(0.1, pc.s[i + 1] - pc.s[i])) < RailMesh.STRAIGHT_GRADE) j++;
                     this.bed(out, pc, i, j);
                     spanEnd = j;
@@ -232,6 +232,7 @@ class RailMesh {
             if (pc.f[k] & (F.tunnel | F.bridge | F.crossing)) continue;
             if (Math.hypot(pc.x[end] - cx, pc.z[end] - cz) > RailMesh.NEAR_M) continue;
             this.bedEnd(out, pc, end, end === 0 ? -1 : 1);
+            if (this.rail.openEnds && this.rail.openEnds.has(`${pc.id}:${end}`)) this.buffer(out, pc, end, end === 0 ? -1 : 1);
         }
         for (const s of pc.piers || []) {
             const p = WorldRail.pointAt(pc, s);
@@ -308,6 +309,19 @@ class RailMesh {
         for (const sgn of [-1, 1]) RailMesh.quad(out, at(0, sgn * half, form), at(L, sgn * half, form), at(L, sgn * top, S.ballastY), at(0, sgn * top, S.ballastY), col);
         RailMesh.quad(out, at(L, -top, S.ballastY), at(L * 2, -half, form), at(L * 2, half, form), at(L, top, S.ballastY), col);
         for (const sgn of [-1, 1]) RailMesh.quad(out, at(L, sgn * top, S.ballastY), at(L * 2, sgn * half, form), at(L, sgn * half, form), at(L, sgn * half, form), col);
+    }
+
+    // A buffer stop at a track's open end, on each track of it: two raking posts and a beam in red and white
+    buffer(out, pc, end, way) {
+        const C = RailMesh.COLOUR, a = RailMesh.frame(pc, end), fx = Math.sin(a.heading) * way, fz = Math.cos(a.heading) * way, top = pc.section.ballastY;
+        for (const off of RailMesh.tracks(pc, Math.min(end, pc.n - 2))) {
+            const at = (along, u, v) => [a.x + fx * along + a.rx * (u + off), a.y + top + v, a.z + fz * along + a.rz * (u + off)];
+            for (const u of [-0.7, 0.7]) {
+                RailMesh.beam(out, at(0, u, 0), at(0, u, 1.15), 0.2, C.post);
+                RailMesh.beam(out, at(1.3, u, 0), at(0.05, u, 0.95), 0.16, C.post);
+            }
+            for (let k = 0; k < 5; k++) RailMesh.beam(out, at(-0.12, -1.25 + k * 0.5, 0.95), at(-0.12, -0.75 + k * 0.5, 0.95), 0.32, k % 2 ? C.signWhite : C.signRed);
+        }
     }
 
     // The far bed from sample i to j: its top and two shoulders

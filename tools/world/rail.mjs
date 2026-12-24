@@ -41,7 +41,7 @@ export const RAIL_FORMAT = 1;
 export const TILE_M = 512;
 
 // The facts of a track sample (bits of `f`)
-export const RAIL_FLAG = Object.freeze({ tunnel: 1, bridge: 2, gallery: 4, roofed: 8, rack: 16, crossing: 32, double: 64, siding: 128, shallow: 256 });
+export const RAIL_FLAG = Object.freeze({ tunnel: 1, bridge: 2, gallery: 4, roofed: 8, rack: 16, crossing: 32, double: 64, siding: 128, shallow: 256, laid: 512 });
 
 // The rule's numbers:
 //   stepM          a track is resampled every stepM metres
@@ -54,6 +54,7 @@ export const RAIL_FLAG = Object.freeze({ tunnel: 1, bridge: 2, gallery: 4, roofe
 //                  (RoadMesh.TUBE_WALL_M and the wall's depth)
 //   separateM      a track this far over or under a road is grade separated from it (a bridge or a tunnel);
 //                  overTubeM over a road's tube, underDeckM under a road's bridge (or a track's bridge over a road)
+//   laidDeckM      a track this far over the land stands on a deck (the lines whole)
 //   crossingDyM    a track that crosses a road within this of its height crosses it on a level crossing
 //   crossingEaseM  past a level crossing's band the track eases back to its own height over this length
 //   pushMaxM       a track moves at most this far square off a road's band
@@ -76,7 +77,7 @@ export const RAIL = Object.freeze({
   stepM: 5, minRunM: 40, smoothM: 30,
   bedHalfM: Object.freeze({ standard: 3.0, narrow: 2.4, funicular: 1.6 }),
   trackGapM: Object.freeze({ standard: 4.5, narrow: 3.8, funicular: 3.0 }),
-  roadClearM: 0.5, vergeM: 1.1, tubeWallM: 2.2, overTubeM: 4, underDeckM: 4.5, separateM: 6, crossingDyM: 2, crossingEaseM: 25,
+  laidDeckM: 5, roadClearM: 0.5, vergeM: 1.1, tubeWallM: 2.2, overTubeM: 4, underDeckM: 4.5, separateM: 6, crossingDyM: 2, crossingEaseM: 25,
   pushMaxM: 6, pushEaseM: 40,
   stationSnapM: 40, serviceMinM: 400,
   platformM: Object.freeze({ standard: 160, narrow: 90, funicular: 20 }),
@@ -544,7 +545,7 @@ export function placeStations(stations, pieces, routes) {
 // The railways of one folder from its source rows. `world` is the decoded folder (decodeWorld), `rows` the track rows
 // and `stationRows` the station rows in the folder's box (trackOf, stationOf read them). Returns the rail data and
 // a report
-export function buildRail({ world, rows, stationRows }) {
+export function buildRail({ world, rows, stationRows, whole = false }) {
   const { manifest } = world;
   const land = landOf(manifest);
   const toLocal = (e, n) => ({ x: e - manifest.origin.e0, z: -(n - manifest.origin.n0) });
@@ -585,7 +586,23 @@ export function buildRail({ world, rows, stationRows }) {
   // a bed that runs through a road junction's disc cannot be cleared of it (the track and the road share the corridor,
   // 22 samples of susten lie in a side road's paving): the samples in the disc are dropped, the run each side of the
   // gap kept when it is minRunM or more, so the land is never benched over a road's mouth
-  pieces = cutAtJunctions(pieces, world, roads);
+  // (`whole`: they are kept and flagged `laid`: drawn and ridden by the trains, and the page shapes no land to them)
+  if (whole) {
+    const at = new Set(clearances(pieces, world, roads, RAIL.batterReachM, true).junctions.map(j => `${j.piece}:${j.s}`));
+    for (const pc of pieces) for (const p of pc.samples) if (at.has(`${pc.id}:${round(p.s, 10)}`)) p.f |= RAIL_FLAG.laid;
+    // (over ground that falls away under it, a deck: the land has the real embankments in it, so a line this far over it
+    // stands on a bridge the map does not name, as the Göschenen viaduct's ends and the Gelmer funicular's trestle)
+    for (const pc of pieces) for (const p of pc.samples) {
+      const g = p.f & (RAIL_FLAG.tunnel | RAIL_FLAG.crossing) ? null : landHeight(world.tiles, p.x, p.z);
+      if (g !== null && p.y - g > RAIL.laidDeckM) p.f |= RAIL_FLAG.bridge;
+    }
+    // (in the junction's own paving, at its height, the rails lie flush as on a crossing)
+    const paved = new Set(clearances(pieces, world, roads).junctions.map(j => `${j.piece}:${j.s}`));
+    const hubs = (world.nodes || []).filter(n => n.degree >= 3);
+    for (const pc of pieces) for (const p of pc.samples) {
+      if (paved.has(`${pc.id}:${round(p.s, 10)}`) && !(p.f & RAIL_FLAG.bridge) && hubs.some(n => Math.hypot(n.x - p.x, n.z - p.z) < 16 && Math.abs(n.y - p.y) < RAIL.crossingDyM)) p.f |= RAIL_FLAG.crossing;
+    }
+  } else pieces = cutAtJunctions(pieces, world, roads);
   report.pieces = pieces.length;
   // a tunnel's samples where the land comes within shallowM of its roof
   for (const pc of pieces) for (const p of pc.samples) {
@@ -845,6 +862,10 @@ export function writeRail(dir, rail, { out = dir } = {}) {
   return manifest.rail || null;
 }
 
+// The lines whole, one file a folder (`--whole`): a folder's own rail file has no track within batterReachM of a road
+// junction, which took it off most level crossings and out of three stations. The page reads these (WorldRail.fetch)
+const WHOLE_DIR = 'assets/rail';
+
 async function main(argv) {
   const opt = name => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : null; };
   const folders = (opt('folders') || 'world/,worlds/airolo/,worlds/gotthard/,worlds/susten/,worlds/haslital/').split(',').filter(Boolean);
@@ -857,6 +878,13 @@ async function main(argv) {
     const dir = path.resolve(ROOT, folder);
     const world = decodeWorld(dir);
     const { rows, stationRows } = await railRows(gpkg, world.manifest);
+    if (argv.includes('--whole')) {
+      const { rail } = buildRail({ world, rows, stationRows, whole: true }), dir = path.join(ROOT, WHOLE_DIR);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, `${path.basename(path.resolve(ROOT, folder))}.json`), railBytes(rail));
+      console.log(`${folder}: whole, ${rail.pieces.length} pieces, ${rail.routes.length} services, ${rail.stations.length} stations, ${rail.crossings.length} level crossings`);
+      continue;
+    }
     const { rail, report } = buildRail({ world, rows, stationRows });
     const out = outRoot ? path.resolve(outRoot, folder) : dir;
     const pointer = writeRail(dir, rail, { out });

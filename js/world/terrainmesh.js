@@ -150,6 +150,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             const a = Math.max(0, Math.min(last, i)), b = Math.max(0, Math.min(last, j));
             out.h = tile.heights[b * n + a];
             out.zone = tile.zones[b * n + a];
+            out.rail = tile.railBed ? tile.railBed[b * n + a] : 0;
             return out;
         }
         const ring = near.ring ? near : TerrainMesh.ring(tile, near);
@@ -169,10 +170,12 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             if (!t) continue;
             out.h = t.heights[b * n + a];
             out.zone = t.zones[b * n + a];
+            out.rail = t.railBed ? t.railBed[b * n + a] : 0;
             return out;
         }
         out.h = tile.heights[Math.max(0, Math.min(last, j)) * n + Math.max(0, Math.min(last, i))];
         out.zone = tile.zones[Math.max(0, Math.min(last, j)) * n + Math.max(0, Math.min(last, i))];
+        out.rail = 0;
         return out;
     }
 
@@ -545,7 +548,8 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
     //     two disagree it stands on the upper leg's bank: a gap no bank closes is a retaining wall's to hold
     //   - then every free node no more than LAY_SLOPE up from any node beside it (LAY_REACH passes: a cut above a
     //     road is laid back up the hillside), but for that never lower than a fill at the batter down from a strip
-    //     within LAY_HOLD nodes: a road's own fill is not undercut by a fall of the land below it
+    //     within LAY_HOLD nodes: a road's own fill is not undercut by a fall of the land below it. A railway's bed
+    //     (WorldRail.shapeTile, `railBed`) holds its fill the same way, and asks for no bank over or under it
     // A node is lowered by what lies within 2 x LAY_REACH + LAY_HOLD nodes of it only, read across the tile's edges
     // (`near`), so two tiles lay the nodes they share alike.
     // Returns {at(i, j)} the height of node (i, j) for i, j from -`margin` to 64 + `margin`, and `lowered`, a Map from
@@ -568,7 +572,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 const at = (j + pad) * span + i + pad;
                 TerrainMesh.node(tile, i, j, near, q);
                 raw[at] = q.h;
-                fixed[at] = q.zone === zones.road || q.zone === zones.bench || q.zone === zones.water ? 1 : 0;
+                fixed[at] = q.zone === zones.road || q.zone === zones.bench || q.zone === zones.water ? 1 : q.rail ? 2 : 0;
             }
         }
         // The land's cut is made again each time a wall near it changes, and the nodes under it are then most often the
@@ -614,21 +618,21 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         for (let j = 0; j < span; j++) {
             if (j % 8 === 0) yield;
             for (let i = 0; i < span; i++) {
-                if (!fixed[j * span + i] ) continue;
-                const h = raw[j * span + i];
+                if (!fixed[j * span + i]) continue;
+                const h = raw[j * span + i], bed = fixed[j * span + i] === 2;
                 for (let b = Math.max(0, j - K); b <= Math.min(span - 1, j + K); b++) {
                     const row = (b - j + K) * wide + K - i;
                     for (let a = Math.max(0, i - K), to = Math.min(span - 1, i + K); a <= to; a++) {
                         const at = b * span + a, fall = bank[row + a], low = h - foot[row + a];
-                        if (h + fall < over[at]) over[at] = h + fall;
-                        if (h - fall > under[at]) under[at] = h - fall;
+                        if (!bed && h + fall < over[at]) over[at] = h + fall;
+                        if (!bed && h - fall > under[at]) under[at] = h - fall;
                         if (low > fill[at]) fill[at] = low;
                     }
                 }
             }
         }
         let now = new Float32Array(count), next = new Float32Array(count);
-        for (let at = 0; at < count; at++) now[at] = fixed[at] ? raw[at] : Math.min(raw[at], Math.max(over[at], under[at]));
+        for (let at = 0; at < count; at++) now[at] = fixed[at] === 1 ? raw[at] : Math.min(raw[at], Math.max(over[at], under[at], fixed[at] ? fill[at] : -Infinity));
         for (let pass = 0; pass < K; pass++) {
             let moved = false;
             for (let j = 0; j < span; j++) {
@@ -636,7 +640,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 for (let i = 0; i < span; i++) {
                     const at = j * span + i;
                     let y = now[at];
-                    if (!fixed[at]) {
+                    if (fixed[at] !== 1) {
                         for (let b = -1; b <= 1; b++) {
                             if (j + b < 0 || j + b >= span) continue;
                             for (let a = -1; a <= 1; a++) {
@@ -841,6 +845,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             return most;
         };
         let count = 0;
+        const beds = {};
         for (const node of [...front.values()].sort((p, r) => r.d - p.d || p.j - r.j || p.i - r.i)) {
             if (++count % 64 === 0) yield;
             const x = baseX + node.i * c, z = baseZ + node.j * c;
@@ -866,7 +871,8 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             y = own - (own - y) * (1 - Math.min(1, Math.max(0, node.tau)));
             // Toward a wall's end the land it levels rises as a bank (`bank`, `cone`)
             if (y < own - 0.05) y = Math.min(own, Math.max(y, bank(node, x, z), cone(node.line, x, z)));
-            if (y > own - 0.05) continue;
+            // (a railway's bed over the wall keeps its ground: levelled, a line in the gorge hung up to 19 m in the air)
+            if (y > own - 0.05 || TerrainMesh.node(tile, node.i, node.j, near, beds).rail) continue;
             low.set(slot(node.i, node.j), y);
             if (node.i >= 0 && node.j >= 0 && node.i <= cells && node.j <= cells) lowered.set(node.j * n + node.i, y);
         }

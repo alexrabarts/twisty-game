@@ -6,7 +6,7 @@
 // A folder with no rail file has no WorldRail: nothing here runs and nothing changes.
 class WorldRail {
     // The facts of a sample (tools/world/rail.mjs RAIL_FLAG)
-    static get FLAG() { return Object.freeze({ tunnel: 1, bridge: 2, gallery: 4, roofed: 8, rack: 16, crossing: 32, double: 64, siding: 128, shallow: 256 }); }
+    static get FLAG() { return Object.freeze({ tunnel: 1, bridge: 2, gallery: 4, roofed: 8, rack: 16, crossing: 32, double: 64, siding: 128, shallow: 256, laid: 512 }); }
 
     // The track's cross section, by gauge (metres; y from the rail's top, which is the data's height):
     //   gauge       between the rails' centres
@@ -41,6 +41,12 @@ class WorldRail {
     static get BATTER_M() { return 16; }
     static get HUB_M() { return 40; }
     static get CROSSING_Y() { return -0.12; }
+    // A track's end with another track within this is carried on by it
+    static get END_NEAR_M() { return 2.6; }
+    // A track over this grade (a rack, a funicular) holds the land at its nearest point (shapeTile)
+    static get STEEP() { return 0.08; }
+    // How far under the formation: between two nodes 8 m apart a line that bends downward falls under the land's plane
+    static get STEEP_UNDER_M() { return 0.2; }
     static get CROSSING_EASE_M() { return 15; }
     static get BRIDGE_UNDER_M() { return 1.2; }
     static get DECK_M() { return 1.6; }
@@ -57,13 +63,25 @@ class WorldRail {
     static async fetch(data) {
         const pointer = data.manifest && data.manifest.rail;
         if (!pointer || !pointer.file) return null;
+        // The lines whole (tools/world/rail.mjs --whole), for a shipped folder: the folder's own file has no track near a
+        // road junction, so a line stopped 30 m short of most level crossings, and three stations were left out
+        const read = async (file, base) => WorldRail.decode(JSON.parse(new TextDecoder().decode(await data.fetchBuffer(file, base))));
+        const whole = WorldRail.wholeOf(data.base);
+        if (whole) {
+            try { return await read(whole, ''); } catch (error) { console.warn(`whole rail lines unavailable (${error.message}); the folder's own are used`); }
+        }
         try {
-            const buffer = await data.fetchBuffer(pointer.file);
-            return WorldRail.decode(JSON.parse(new TextDecoder().decode(buffer)));
+            return await read(pointer.file);
         } catch (error) {
             console.warn(`world rail unavailable (${error.message}); the world has no railways`);
             return null;
         }
+    }
+
+    static get WHOLE() { return Object.freeze(['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka']); }
+    static wholeOf(base) {
+        const name = /^(?:worlds\/)?([a-z]+)\/$/.exec(base || '');
+        return name && WorldRail.WHOLE.includes(name[1]) && (name[1] === 'world') === (base === 'world/') ? `assets/rail/${name[1]}.json` : null;
     }
 
     // The file's form read into metres (tools/world/rail.mjs decodeRail is the same)
@@ -91,6 +109,12 @@ class WorldRail {
                     this.hash.get(k).push([pc.id, i]);
                 }
             }
+        }
+        // The ends no other track carries on from: a buffer stop stands there (RailMesh.buffer)
+        this.openEnds = new Set();
+        for (const pc of this.pieces) for (const end of [0, pc.n - 1]) {
+            if (pc.f[end === 0 ? 0 : pc.n - 2] & (WorldRail.FLAG.tunnel | WorldRail.FLAG.bridge)) continue;
+            if (!this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc)) this.openEnds.add(`${pc.id}:${end}`);
         }
         this.stations = (rail.stations || []).map(st => this.station(st)).filter(Boolean);
         this.routes = (rail.routes || []).map(r => this.route(r)).filter(Boolean);
@@ -169,7 +193,8 @@ class WorldRail {
         const count = N * N;
         // per node: the nearest point of open track (d, formation y, held), and the lowest soffit of a bridge over it
         const best = new Float64Array(count).fill(Infinity), target = new Float64Array(count), held = new Uint8Array(count), cap = new Float64Array(count).fill(Infinity), reachOf = new Float64Array(count), deckNear = new Float64Array(count).fill(Infinity);
-        const F = WorldRail.FLAG;
+        const F = WorldRail.FLAG, heights = tile.heights;
+        const owner = new Int32Array(count).fill(-1), heldD = new Float64Array(count);
         const seen = new Set();
         for (const { pc, i } of segs) {
             const key = pc.id * 1e6 + i;
@@ -177,10 +202,14 @@ class WorldRail {
             seen.add(key);
             // (a segment's facts are its first sample's: segment i runs from sample i to i + 1)
             if (pc.f[i] & F.tunnel) continue;
+            // (track `laid` by a road junction cuts the land under its own bed and no more: a batter reaches into the
+            // mouth's paving, and a fill lifts land into it)
+            const laid = (pc.f[i] & F.laid) !== 0;
             const bridge = (pc.f[i] & F.bridge) !== 0;
             const half = WorldRail.bedHalf(pc, i);
             const portals = WorldRail.portalsNear(pc, i);
             const len = Math.hypot(pc.x[i + 1] - pc.x[i], pc.z[i + 1] - pc.z[i]);
+            const steep = Math.abs(pc.y[i + 1] - pc.y[i]) > WorldRail.STEEP * len;
             const steps = Math.max(1, Math.ceil(len));
             for (let k = 0; k <= steps; k++) {
                 const t = k / steps;
@@ -205,14 +234,21 @@ class WorldRail {
                         }
                         // (a node two beds hold keeps the lower: no bed has land over it; a node held by none takes the
                         // batter of the nearest)
-                        if (inside && (!held[n] || form < target[n])) { held[n] = 1; best[n] = Math.min(best[n], d); target[n] = form; reachOf[n] = hold; }
+                        if (laid && !(inside && form < heights[n])) continue;
+                        // (on a steep track its own nearest point: the lowest within a cell dug the land up to 11 m from under
+                        // a funicular)
+                        const own = steep && held[n] && owner[n] === pc.id;
+                        if (inside && (!held[n] || (own ? d < heldD[n] : form < target[n]))) { held[n] = 1; best[n] = Math.min(best[n], d); target[n] = steep ? form - WorldRail.STEEP_UNDER_M : form; reachOf[n] = hold; owner[n] = pc.id; heldD[n] = d; }
                         else if (!held[n] && d < best[n]) { best[n] = d; target[n] = form; reachOf[n] = hold; }
                     }
                 }
             }
         }
         let moved = 0;
-        const zones = tile.zones, heights = tile.heights;
+        const zones = tile.zones;
+        // The nodes of a bed held on a fill: the pass that lays steep land back (TerrainMesh.laidBackSteps) keeps them, as
+        // it keeps a road's own fill. It dug the land up to 13 m from under the steep lines
+        const beds = new Uint8Array(count);
         // (the junctions of the roads near the tile: a mouth's paving reaches past its band and carries no zone of its own,
         // so a bed's fill there lifts land into it, world-meets' landIn)
         const hubs = (this.hubs || []).filter(h => h.x > x0 - WorldRail.HUB_M && h.x < x0 + 512 + WorldRail.HUB_M && h.z > z0 - WorldRail.HUB_M && h.z < z0 + 512 + WorldRail.HUB_M);
@@ -239,7 +275,7 @@ class WorldRail {
             // keep theirs)
             if (zones && zones[n] !== 0 && zones[n] !== 2) continue;
             let h = heights[n];
-            if (held[n]) h = target[n];
+            if (held[n]) { h = target[n]; beds[n] = 1; }
             else if (best[n] < Infinity) {
                 // (the run from the held nodes: the node's distance less the held square's half)
                 const run = Math.max(0, best[n] - reachOf[n]) * WorldRail.BATTER;
@@ -257,6 +293,7 @@ class WorldRail {
                 moved++;
             }
         }
+        if (beds.some(Boolean)) tile.railBed = beds;
         return moved;
     }
 

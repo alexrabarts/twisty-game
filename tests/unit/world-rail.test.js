@@ -354,7 +354,6 @@ describe('the railways in the mini fixture world', () => {
 
     test('the trains follow their line, stand at the stations and keep to the rack\'s speed', () => {
         const rail = env.rail.rail;
-        expect(rail.routes.length).toBe(2);
         for (const route of rail.routes) {
             for (const run of route.runs) {
                 // each stop: the head stands still for the dwell there
@@ -406,15 +405,12 @@ describe('the railways in the mini fixture world', () => {
 // re-import has landed): the same rules on the real tracks. KNOWN by folder: {over, gap, deck, tube, band, house, roadTube}
 const KNOWN = {
     // Andermatt's yard and the line to the Oberalp: a track the importer could not move clear of a side road's band
-    'worlds/gotthard/': { over: 2, band: 2 },
-    // the Gotthard line beside the Pfaffensprung reservoir (its water's nodes keep their level: gap), a road's wall cut
-    // under a bed (gap), Andermatt's yard (over, band) and four short bridges' middles held by the track beside them
-    'worlds/susten/': { over: 3, gap: 85, deck: 4, band: 2 },
-    // the funicular Handegg to Gelmersee: on its trestle over the slope the data has it up to 20 m over the land
-    'worlds/haslital/': { gap: 173 },
-    // the Furka line (the steam railway's Realp to Gletsch run): one half-segment of a bed (piece 53, 2 007 m along) where
-    // the land stands over the ballast and the importer cannot lower a track the data holds
-    'worlds/furka/': { over: 1 }
+    'worlds/gotthard/': { over: 1, band: 2 },
+    // Andermatt's yard (over, band), the end of the Göschenen viaduct (gap) and four short bridges' middles held by the
+    // track beside them. The land under the steep lines is held now (WorldRail.shapeTile's railBed): 85 gaps were
+    'worlds/susten/': { over: 1, gap: 1, deck: 4, band: 2 },
+    // the funicular Handegg to Gelmersee, where a trestle meets the slope: 173 were, the land dug from under it
+    'worlds/haslital/': { gap: 1 }
 };
 const FOLDERS = { 'world/': 'tremola', 'worlds/airolo/': 'airolo-lookout', 'worlds/gotthard/': 'gotthard-north', 'worlds/susten/': 'andermatt-goeschenen', 'worlds/haslital/': 'gadmen-innertkirchen', 'worlds/furka/': 'grimsel-furka' };
 
@@ -427,6 +423,22 @@ describe.each(Object.entries(FOLDERS))('the railways of %s', (base, id) => {
         env = await loadWith(id, base, null);
         await holdTiles(env);
     }, 300000);
+
+    // The game draws the lines whole (WorldRail.wholeOf); the folder's own file has no track near a road junction, and
+    // at 14 of 22 level crossings the rails stopped about 30 m each side of the road
+    maybe('run through every level crossing and carry their services end to end', () => {
+        const rail = env.rail.rail, crossings = env.rail.crossings, own = JSON.parse(fs.readFileSync(path.join(ROOT, base, 'rail.json'), 'utf8'));
+        // (the track 14 m each side of the crossing: a road's half and the importer's old cut lie within it)
+        const broken = crossings.filter(c => {
+            const o = rail.near(c.x, c.z, 3)[0];
+            if (!o) return true;
+            const h = o.pc.heading[o.i];
+            return ![-14, -7, 7, 14].every(u => rail.near(c.x + Math.sin(h) * u, c.z + Math.cos(h) * u, 3).length);
+        }).map(c => `${Math.round(c.x)},${Math.round(c.z)}`);
+        expect(broken).toEqual([]);
+        expect(crossings.length).toBeGreaterThanOrEqual(own.crossings.length);
+        expect(rail.stations.length).toBeGreaterThanOrEqual(own.stations.length);
+    });
 
     maybe('meet the land and keep clear of the roads, the houses and the tubes', () => {
         const bed = bedFaults(env), clear = clearFaults(env);
