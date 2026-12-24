@@ -401,6 +401,9 @@ reflectedLight.indirectDiffuse *= uIndirect;
 }`);
     },
 
+    // Whether the stones and plants take the dew and the shine (js/world/glitter.js): never on a compact page
+    glitters() { return typeof Glitter !== 'undefined' && !LandShade.compact; },
+
     // `reach`: where the kind ends; `from`, for a fine lattice, where it starts to go; `most`: the widest a part grows
     plantMaterial(name, { reach, from, most }) {
         const f = GroundCover.float;
@@ -409,7 +412,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         material.onBeforeCompile = shader => {
             Object.assign(shader.uniforms, { uRoadsideTime: Roadside.uniforms.uRoadsideTime, uRoadsideWind: Roadside.uniforms.uRoadsideWind, uRoadsideRider: Roadside.uniforms.uRoadsideRider });
             shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', `#include <common>${Roadside.KEEP_GLSL}`)
+                .replace('#include <common>', `#include <common>${Roadside.KEEP_GLSL}${Roadside.glitters() ? '\nvarying vec3 vPlantPos;' : ''}`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
     vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -433,10 +436,14 @@ reflectedLight.indirectDiffuse *= uIndirect;
     float past = uRoadsideRider.w * exp(-dot(away, away) * 0.16);
     push = push * uRoadsideWind + normalize(away + vec2(0.001)) * past * 0.22;
     transformed.xz += push * part.z * stands;
-}`);
+}${Roadside.glitters() ? '\nvPlantPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;' : ''}`);
             Roadside.lightPlant(shader);
+            if (Roadside.glitters()) {
+                Glitter.inject(shader, 'plant', 'vPlantPos');
+                shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlantPos;');
+            }
         };
-        material.customProgramCacheKey = () => `roadside-plant-${reach}-${from}-${most}`;
+        material.customProgramCacheKey = () => `${Roadside.glitters() ? 'glitter-' : ''}roadside-plant-${reach}-${from}-${most}`;
         return LandShade.haze(material);
     },
 
@@ -565,8 +572,9 @@ reflectedLight.indirectDiffuse *= uIndirect;
     float up = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
 }`);
+            if (Roadside.glitters()) Glitter.inject(shader, 'rock', 'vRockPos');
         };
-        material.customProgramCacheKey = () => `roadside-rock-${reach}-${seen}-${whole}-${crag ? 1 : 0}`;
+        material.customProgramCacheKey = () => `${Roadside.glitters() ? 'glitter-' : ''}roadside-rock-${reach}-${seen}-${whole}-${crag ? 1 : 0}`;
         return LandShade.haze(material);
     },
 

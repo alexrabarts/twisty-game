@@ -65,6 +65,8 @@ class AtmosphereTrack {
             timeOfDay: inherited('timeOfDay'),
             weather: look.weather || 'clear',
             weatherIntensity: look.weatherIntensity !== undefined ? look.weatherIntensity : 1.0,
+            // (still wet from rain that has passed: WorldEnvironment.resolveRoadSurface)
+            ...(look.wet ? { wet: look.wet } : {}),
             fogDensity: inherited('fogDensity'),
             heightFog: look.heightFog !== undefined ? look.heightFog : previous ? previous.heightFog : ATMOSPHERE_LOOK_DEFAULTS.heightFog,
             shafts: inherited('shafts'),

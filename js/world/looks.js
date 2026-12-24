@@ -107,7 +107,8 @@ const WorldLooks = {
         { from: 0, to: 0.25, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
         { from: 0.25, to: 0.53, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.15 } },
         { from: 0.53, to: 0.8, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
-        { from: 0.8, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
+        // (the road and the rock are still wet where the sun comes back: seen, not felt)
+        { from: 0.8, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear', wet: 0.6 } }
     ]
 };
 
@@ -260,6 +261,8 @@ Object.defineProperties(WorldLooks, {
                     if (weather !== 'stage') {
                         look.weather = weather;
                         look.weatherIntensity = WorldLooks.strength[weather];
+                        // (no rain fell before a weather of the rider's own choice)
+                        delete look.wet;
                     }
                     return { ...part, look };
                 });

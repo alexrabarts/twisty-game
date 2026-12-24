@@ -130,6 +130,14 @@ const Effects = {
             apply: (game, level) => { if (typeof Streams !== 'undefined') Streams.set(game, level); }
         },
         {
+            id: 'glitter', name: 'Dew and wet rock', group: 4,
+            hint: 'Dew that sparkles in the grass at dawn and the shine of wet rock (Low), and the crystals of dry granite in a low sun (High)',
+            levels: ['off', 'low', 'high'], default: 'high', presets: { low: 'off', balanced: 'low', high: 'high' },
+            cost: { low: 0.2, high: 0.3 }, cpu: 0, needs: null,
+            switch: 'Glitter.set(game, level): a uniform the land tiles, the stones and the plants read; no material compiles again',
+            apply: (game, level) => { if (typeof Glitter !== 'undefined') Glitter.set(game, level); }
+        },
+        {
             // (the costs: on against off at seven places of the first leg on the Mac mini, 24 December 2026: 0.5 to 1.7 ms High
             // at the desktop size, 0 to 0.8 ms Low at the phone size)
             id: 'cloudSea', name: 'Sea of cloud', group: 4,
@@ -290,6 +298,7 @@ const Effects = {
         if (levels.roadside && levels.roadside !== 'off' && typeof Roadside !== 'undefined') Roadside.frame(game);
         if (typeof Water !== 'undefined') Water.frame(game);
         if (typeof Streams !== 'undefined') Streams.frame(game);
+        if (typeof Glitter !== 'undefined') Glitter.frame(game);
         if (typeof Scenery !== 'undefined') Scenery.blow(game);
         if (typeof CloudSea !== 'undefined') CloudSea.frame(game);
         const g = game.graphics;

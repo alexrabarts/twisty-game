@@ -2001,15 +2001,18 @@ class Game {
         if (snap || t === 0) this.graphics.environmentDirty = true;
         else this.graphics.requestRebake();
 
+        // The dew of the early morning (js/world/glitter.js)
+        this.dew = typeof Glitter !== 'undefined' ? Glitter.dewOf(a, b, t) : 0;
+
         const { environment, weatherSystem } = target;
         if (environment) {
             if (snap) {
                 // The one-time tint of ground and mountains, with the road surface
                 const near = t < 0.5 ? a : b;
-                environment.applyWeatherVisuals(near.weather, near.weatherIntensity);
+                environment.applyWeatherVisuals(near.weather, near.weatherIntensity, near.wet);
             }
             if (t > 0) environment.writeRoadSurface(this.blendRoadSurface(environment, a, b, t));
-            else if (!snap) environment.writeRoadSurface(environment.resolveRoadSurface(a.weather, a.weatherIntensity));
+            else if (!snap) environment.writeRoadSurface(environment.resolveRoadSurface(a.weather, a.weatherIntensity, a.wet));
         }
 
         if (weatherSystem) {
@@ -2022,8 +2025,8 @@ class Game {
 
     // The road surface between the looks of two parts
     blendRoadSurface(environment, a, b, t) {
-        const from = environment.resolveRoadSurface(a.weather, a.weatherIntensity);
-        const to = environment.resolveRoadSurface(b.weather, b.weatherIntensity);
+        const from = environment.resolveRoadSurface(a.weather, a.weatherIntensity, a.wet);
+        const to = environment.resolveRoadSurface(b.weather, b.weatherIntensity, b.wet);
         const out = this.roadBlend || (this.roadBlend = {});
         // Every value the environment's surface has (a world's wetness; a colour is blended as one)
         for (const key in from) out[key] = key === 'color' ? AtmosphereTrack.lerpHex(from.color, to.color, t) : from[key] + (to[key] - from[key]) * t;

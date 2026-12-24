@@ -4001,13 +4001,14 @@ class WorldEnvironment {
     }
 
     // The one-time look of a weather: the road surface (the land keeps its colours; the light and the fog carry the rest)
-    applyWeatherVisuals(weatherType, intensity = 1.0) {
-        this.writeRoadSurface(this.resolveRoadSurface(weatherType, intensity));
+    applyWeatherVisuals(weatherType, intensity = 1.0, wet = 0) {
+        this.writeRoadSurface(this.resolveRoadSurface(weatherType, intensity, wet));
     }
 
-    // A world road's surface is how wet it is: rain wets it by its intensity
-    resolveRoadSurface(weatherType, intensity = 1.0) {
-        return { wet: weatherType === 'rain' ? intensity : 0 };
+    // A world road's surface is how wet it is: rain wets it by its intensity, and a part of a leg may still be wet from
+    // rain that has passed (`wet` of its look: seen only, its grip is the weather's)
+    resolveRoadSurface(weatherType, intensity = 1.0, wet = 0) {
+        return { wet: weatherType === 'rain' ? intensity : wet || 0 };
     }
 
     writeRoadSurface(values) {
