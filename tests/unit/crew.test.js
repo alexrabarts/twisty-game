@@ -119,10 +119,11 @@ describe('the touring crew', () => {
         const bike = crewRider(character);
         expect(bike.modelled).toBe(true);
         expect(bike.riderName).toBe(character.name);
-        // Its first bike, and for Alex the naked triple: his first is the 125 the player starts on
+        // Its first bike, and for Alex the naked triple and Lucy the trail bike: their first is a 125
         expect(BikeModels.crewBike(character)).toBe(character.crewBike || character.bikes[0]);
         expect(character.bikes).toContain(BikeModels.crewBike(character));
         if (character.id === 'alex') expect(BikeModels.crewBike(character)).toBe('bike02_speed_triple');
+        if (character.id === 'lucy') expect(BikeModels.crewBike(character)).toBe('bike15_crf250');
         const entry = BIKE_MODELS[BikeModels.crewBike(character)];
         const far = await SceneAssets.loadModel(entry.far);
         const own = new Set([...far.meshes.values()].flat().map(({ geometry }) => geometry));

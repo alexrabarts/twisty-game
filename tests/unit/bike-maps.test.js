@@ -21,7 +21,7 @@ const MAP_PX = 1024;
 const TEXTURE_BYTES = 16 * 1024 * 1024;
 const LIT = ['headlight', 'brake', 'signal', 'dash', 'glass', 'reflector', 'visor'];
 // The bikes built with maps so far (the owner, 2026-11-27: bike15 first, the others after its result is seen)
-const WITH_MAPS = ['bike15_crf250', 'bike18_ybr125'];
+const WITH_MAPS = ['bike15_crf250', 'bike18_ybr125', 'bike18_ybr125_red'];
 
 function glb(url) {
     const bytes = readFileSync(url);

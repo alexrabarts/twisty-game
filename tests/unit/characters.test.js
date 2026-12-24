@@ -17,7 +17,7 @@ const OWNERS = {
     alex: ['bike18_ybr125', 'bike02_speed_triple', 'bike10_tiger900'],
     tim: ['bike14_forza', 'bike06_z750'],
     shane: ['bike03_duke390', 'bike09_duke890', 'bike11_duke990', 'bike16_superadv'],
-    lucy: ['bike15_crf250', 'bike01_z650', 'bike07_mt09', 'bike13_panigale_black'],
+    lucy: ['bike18_ybr125_red', 'bike15_crf250', 'bike01_z650', 'bike07_mt09', 'bike13_panigale_black'],
     guy: ['bike04_scrambler', 'bike05_g310gs', 'bike07_mt09_black', 'bike12_tracer9gt']
 };
 
@@ -156,13 +156,14 @@ describe('the physics of a rider on a bike', () => {
 describe('Lucy', () => {
     const lucy = find('lucy');
 
-    test('is a character on her trail bike, her garage in order of power', () => {
+    test('is a character on the red 125, her garage in order of power', () => {
         expect(lucy.name).toBe('Lucy');
-        expect(lucy.bikes).toEqual(['bike15_crf250', 'bike01_z650', 'bike07_mt09', 'bike13_panigale_black']);
-        expect(game.BikeModels.BIKES.lucy).toBe('assets/bikes/detail/bike15_crf250.glb');
-        expect(lucy.bikeLabel).toBe('Trail single');
-        expect(parseInt(lucy.bikeColor)).toBe(game.BIKE_MODELS.bike15_crf250.paint);
+        expect(lucy.bikes).toEqual(['bike18_ybr125_red', 'bike15_crf250', 'bike01_z650', 'bike07_mt09', 'bike13_panigale_black']);
+        expect(game.BikeModels.BIKES.lucy).toBe('assets/bikes/detail/bike18_ybr125_red.glb');
+        expect(lucy.bikeLabel).toBe('Commuter 125');
+        expect(parseInt(lucy.bikeColor)).toBe(game.BIKE_MODELS.bike18_ybr125_red.paint);
         const top = id => game.Vehicle.physicsOf(lucy, id).maxSpeed;
+        expect(top('bike18_ybr125_red')).toBeLessThan(top('bike15_crf250'));
         expect(top('bike15_crf250')).toBeLessThan(top('bike01_z650'));
         expect(top('bike01_z650')).toBeLessThanOrEqual(top('bike07_mt09'));
         expect(top('bike07_mt09')).toBeLessThan(top('bike13_panigale_black'));
@@ -188,7 +189,7 @@ describe('Lucy', () => {
         expect(lucy.physics.acceleration).toBeLessThan(twin.acceleration);
         expect(lucy.physics.steeringForce).toBeGreaterThan(twin.steeringForce);
         expect(lucy.physics.comfortShake).toBeLessThan(twin.comfortShake);
-        expect(game.Vehicle.statsOf(lucy, lucy.bikes[0]).handling).toBeGreaterThanOrEqual(4);
+        expect(game.Vehicle.statsOf(lucy, 'bike15_crf250').handling).toBeGreaterThanOrEqual(4);
     });
 
     test('her superbike is the red one in black, a road bike with its lights, mirrors, plate and indicators, and no tail pack', async () => {
@@ -227,7 +228,7 @@ describe('Lucy', () => {
     });
 
     test('builds as her bike in her own kit, with the procedural stand-in until the files are in', () => {
-        const vehicle = ride('lucy');
+        const vehicle = ride('lucy', 'bike15_crf250');
         expect(vehicle.bike).toBe('dirt');
         expect(vehicle.frame.material.color.getHex()).toBe(game.BIKE_MODELS.bike15_crf250.paint);
         expect(vehicle.riderSpec.pantsColor).toBe(lucy.kit.pantsColor);
@@ -585,7 +586,7 @@ const PLACES = ['steve', 'alex', 'lucy', 'shane', 'tim', 'guy'];
 // stay within one of them. Where they differ, and why (each is one star):
 //   steve speed 5 to 4 and comfort 1 to 2: his superbike must show more speed and less comfort, and 5 and 1 left no room
 //   alex jump 4 to 3: he is not daring, and his adventure bike must show more
-//   lucy jump 3 to 4: her first bike is the trail bike, which must show more than her road bikes
+//   lucy jump 3 to 4: her card's bike is the trail bike, which must show more than her road bikes
 //   guy speed 3 to 2 and handling 4 to 3: the rider's part, the slowest of them everywhere
 const CARD = {
     steve: { speed: 5, accel: 4, handling: 3, jump: 2, comfort: 1 },
@@ -610,7 +611,7 @@ const HEAD_PHYSICS = {
     },
     alex: {
         // (the 125 went in before the triple on 2026-12-24; the triple and the adventure triple keep their numbers)
-        bike18_ybr125: { comfortShake: 0.4125, maxSpeed: 0.736842, acceleration: 0.75, brakeForce: 0.966, steeringForce: 1.139286, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
+        bike18_ybr125: { comfortShake: 0.4125, maxSpeed: 0.460294, acceleration: 0.75, brakeForce: 0.966, steeringForce: 1.139286, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
         bike02_speed_triple: { comfortShake: 0.55, maxSpeed: 1, acceleration: 1, brakeForce: 1.05, steeringForce: 1.1, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
         bike10_tiger900: { comfortShake: 0.378125, maxSpeed: 1.052632, acceleration: 0.925926, brakeForce: 1.1025, steeringForce: 1.080357, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 }
     },
@@ -625,6 +626,8 @@ const HEAD_PHYSICS = {
         bike16_superadv: { comfortShake: 0.53125, maxSpeed: 1.052632, acceleration: 1.131687, brakeForce: 1.105263, steeringForce: 1.065532, jumpPower: 1.5, wheeliePop: 1.2, wheelieThrottle: 1.1 }
     },
     lucy: {
+        // (the red 125 went in before the trail bike on 2026-12-24; the other four keep their numbers)
+        bike18_ybr125_red: { comfortShake: 0.6, maxSpeed: 0.460294, acceleration: 0.76, brakeForce: 0.92, steeringForce: 1.16, jumpPower: 1, wheeliePop: 1.15, wheelieThrottle: 1.05 },
         bike15_crf250: { comfortShake: 0.605, maxSpeed: 0.805263, acceleration: 0.9, brakeForce: 0.9975, steeringForce: 1.166, jumpPower: 1, wheeliePop: 1.15, wheelieThrottle: 1.05 },
         bike01_z650: { comfortShake: 0.8, maxSpeed: 0.9, acceleration: 1.08, brakeForce: 1, steeringForce: 1.12, jumpPower: 1, wheeliePop: 1.15, wheelieThrottle: 1.05 },
         bike07_mt09: { comfortShake: 0.8, maxSpeed: 0.9, acceleration: 1.08, brakeForce: 1, steeringForce: 1.12, jumpPower: 1, wheeliePop: 1.15, wheelieThrottle: 1.05 },
@@ -702,8 +705,9 @@ describe('the stars of the rider card', () => {
         expect(game.CHARACTERS.map(c => c.id).sort()).toEqual(Object.keys(CARD).sort());
         for (const character of game.CHARACTERS) {
             expect(stars(character)).toEqual(stars(character, character.bikes[0]));
-            // (Alex's card was written on the naked triple, his first bike until the 125 went in before it)
-            const got = stars(character, character.id === 'alex' ? 'bike02_speed_triple' : character.bikes[0]);
+            // (Alex's card was written on the naked triple and Lucy's on the trail bike, their first until the 125s went
+            // in before them)
+            const got = stars(character, character.physicsBike || character.bikes[0]);
             for (const bar of BARS) expect([character.id, bar, Math.abs(got[bar] - CARD[character.id][bar]) <= 1]).toEqual([character.id, bar, true]);
             expect([character.id, BARS.filter(bar => got[bar] !== CARD[character.id][bar])]).toEqual([character.id, DIFFERS[character.id] || []]);
         }
@@ -714,17 +718,34 @@ describe('the stars of the rider card', () => {
         expect(alex.physicsBike).toBe('bike02_speed_triple');
         expect(game.Vehicle.physicsOf(alex, 'bike02_speed_triple')).toEqual(alex.physics);
         expect(alex.physics).toEqual({ comfortShake: 0.55, maxSpeed: 1, acceleration: 1, brakeForce: 1.05, steeringForce: 1.1, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 });
-        // Every other character's are their first bike's
-        for (const other of game.CHARACTERS) if (other !== alex) expect(other.physicsBike).toBeUndefined();
+        // Lucy's are the trail bike's, which was her first until the red 125; every other character's their first bike's
+        const lucy = find('lucy');
+        expect(lucy.physicsBike).toBe('bike15_crf250');
+        expect(game.Vehicle.physicsOf(lucy, 'bike15_crf250')).toEqual(lucy.physics);
+        for (const other of game.CHARACTERS) if (other !== alex && other !== lucy) expect(other.physicsBike).toBeUndefined();
     });
 
     test('the 125 everyone starts on is the slowest of the first bikes, and easy to ride', () => {
         const alex = find('alex'), first = stars(alex, 'bike18_ybr125');
         expect(alex.bikes[0]).toBe('bike18_ybr125');
-        expect(first).toEqual({ speed: 2, accel: 1, handling: 4, jump: 3, comfort: 5 });
+        expect(first).toEqual({ speed: 1, accel: 1, handling: 4, jump: 3, comfort: 5 });
         for (const other of game.CHARACTERS) {
             if (other !== alex) expect(game.Vehicle.physicsOf(alex, alex.bikes[0]).maxSpeed).toBeLessThan(other.physics.maxSpeed);
         }
+    });
+
+    test('the 125 tops out at 70 mph on the speedometer whoever rides it (the owner, 2026-12-24)', () => {
+        expect(ride('alex', 'bike18_ybr125').maxSpeed * 2.237).toBeCloseTo(70, 1);
+        for (const other of game.CHARACTERS) expect(game.Vehicle.physicsOf(other, 'bike18_ybr125').maxSpeed * 68).toBeCloseTo(31.3, 9);
+        // The one model with a top speed of its own: the rest have their class's
+        expect(Object.values(game.BIKE_MODELS).filter(bike => bike.topMs).map(bike => bike.id)).toEqual(['bike18_ybr125', 'bike18_ybr125_red']);
+    });
+
+    test('the red 125 is the silver one in another colour: one ride, whoever is on it', () => {
+        const { bike18_ybr125: silver, bike18_ybr125_red: red } = game.BIKE_MODELS, same = ({ id, file, far, name, year, paint, ...rest }) => rest;
+        expect(same(red)).toEqual(same(silver));
+        expect(red.paint).not.toBe(silver.paint);
+        for (const rider of game.CHARACTERS) expect(game.Vehicle.physicsOf(rider, 'bike18_ybr125_red')).toEqual(game.Vehicle.physicsOf(rider, 'bike18_ybr125'));
     });
 
     test('a bike with more top speed under the same rider never shows less speed, and a tenth more shows more', () => {

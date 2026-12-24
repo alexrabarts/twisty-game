@@ -2699,6 +2699,7 @@ The owner: "i need a new starter bike for alex", a silver 2010 125 commuter, wit
 - **The paint**: 0xB4B7BB at 0.55 metalness read as white in the game's sun. Three darker silvers were built and pictured; 0x74787E at 0.8 is the one that read as silver.
 - **Taken out**: a plain dark bar in place of the lettering. The baked shade round it looked like dirt.
 - **How it rides**: a new class `commuter`, the slowest of the first bikes and light to steer. Alex's own numbers stay the triple's (`physicsBike`), and the 125 is scaled from them. A first version wrote them for the 125: the triple then differed in the 16th digit and in its lean rate, which reads the rider's own steering number on every bike, and five tests of the group and the land failed.
+- **Its top speed** (the owner, the same day: "probably more like 70 mph"): the class came out at 112 mph, because `BIKE_LIMITS` holds every class at 0.7 of the base or more. `topMs` in `BIKE_MODELS` is a bike's own top speed, and the 125's is 31.3 m/s, 70 mph.
 - **The order**: Alex 0, Tim 1, Lucy 2, Shane 3, Guy 5, Steve 7.
 - **Old saves lose nothing**: `TourSystem.migrateStart` moves a save over once. It keeps every rider the old order had opened, Tim with them, and Alex's open bikes stay open with the 125 before them. A saved choice of rider stays.
 - **The group**: Alex still rides the naked triple when another rider is the player (`crewBike`). A 125 cannot keep the group's pace.
@@ -2714,6 +2715,16 @@ The group's rider has a second bike under it, the body whose engine and brakes t
 - **Fix** (`tools/blender/village_houses.py`): the slats are the wall's cladding (`slatted`) and not a skin over it. Panes, shutters and door leaves stand 0.085 m out (0.035 to 0.06 before). Of the seven buildings' 59 places 22 are left, most of a few square centimetres. The unchanged script rebuilt the shipped file byte for byte first. Triangles 22,424 to 22,422.
 - **Limits**: `KNOWN` in `tests/unit/model-coplanar.test.js` is as it was. What the wider check found on other models has a table of its own, `KNOWN_SHADES`, measured today, which may only shrink. A near house is judged to 300 m (`Scenery.HOUSE_NEAR_M`), and the forts and trains part by part (their parts share one origin).
 - **Left**: `village/hospiz.glb` has 13. Its shipped file is older than the kit's plaster, gutters and roof courses, so a rebuild changes its look too (13,644 to 12,060 triangles): not done here.
+
+## 24 December 2026: a red 125 for Lucy
+
+The owner: "create another color-way of the same YBR model for Lucy", with a picture of a red one.
+
+- **The model** (`bike18_ybr125_red`): the silver 125's script builds it too, the same shape in other finishes. Red tank, tail and lamp bowl; black wings, front mudguard, engine, fork lowers, rail and heat shield. No lettering. The silver one's files are untouched.
+- **How it rides**: as the silver one in every number, 70 mph flat out (a test holds the two entries equal but for name, year and paint).
+- **Lucy's garage**: the red 125 is first, then the four bikes from before with their numbers unchanged (`physicsBike` the trail bike, as Alex's is his triple). In the group Lucy still rides the trail bike (`crewBike`).
+- **Old saves lose nothing**: `TourSystem.migrateLucy` gives Lucy one more open bike, once, marked `lucy125`. The marker is its own because a save made earlier the same day already has `start`.
+- **The unlock order** stays: Lucy after Tim. The test of first bikes by power now has Lucy level with Alex.
 
 ## 24 December 2026: the crags looked laid in courses
 
