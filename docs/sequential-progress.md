@@ -2794,3 +2794,13 @@ From the owner's queue of shader work. Until now the game drew lakes only: the A
 - **What it is**: `js/world/streams.js` and `tools/streams/extract.mjs`; the rules and the cost are in `.agent/system/graphics.md`, "The streams and the falls". No world folder is changed.
 - **Found on the way**: the first strips were level across and cut the banks in a saw-tooth (now laid on the land, and the line moved to the low ground); full reflection made the water as blue as a pool; every steep brook was as white as a painted line; and the strips faced down, so they were lit from below, which `tests/unit/streams.test.js` found.
 - **Seen, not changed**: blocks of the crag come through the wall of the gallery at Handegg (guttannen-grimsel about s 26 220), with the streams off too.
+
+## 24 December 2026: fuller villages
+
+From the owner's queue: houses near the roads that are on the map but not drawn.
+
+- **Counted first** on all 11 legs. Two causes. No house past 450 m from the bike was drawn (491 of them in one view at Andermatt). Near the road about one mapped house in five was left out, most because the 8 m zone grid called the house's middle a road's bench, and not because the land was steep.
+- **Near the road**: a house on that bench is drawn when its own footprint and steps stand clear of every road band. On four legs counted again: airolo-lookout 126 to 163 of 204, innertkirchen-guttannen 614 to 738 of 767, grimsel-furka 49 to 65 of 76, guttannen-grimsel 193 to 229 of 243.
+- **Far off**: `js/world/farvillages.js`; the rules and the cost are in `.agent/system/graphics.md`, "The distant villages".
+- **Found on the way**: the first far houses were black in the shade (their material had no floor of sky light), and 12 of the 654 house sightings near the bike on the Andermatt leg would have been seen far off and gone on coming near (`Scenery.leftOut`; none since).
+- **Left**: houses on land that rises more than 4.5 m, and paths to the houses added near the road (the access files record them as not drawn; no world folder is changed here).
