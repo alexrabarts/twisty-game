@@ -310,6 +310,8 @@ const CHARACTERS = [
         bikes: ['bike18_ybr125', 'bike02_speed_triple', 'bike10_tiger900'],
         // In the group he rides the naked triple, not the 125 (Vehicle.crewBikeOf)
         crewBike: 'bike02_speed_triple',
+        // The numbers in `physics` are the triple's, his first bike until the 125 (Vehicle.physicsOf)
+        physicsBike: 'bike02_speed_triple',
         outfits: OUTFITS.alex,
         kit: OUTFITS.alex[0].kit,
         build: { height: 1.0, width: 1.05 },
@@ -323,13 +325,11 @@ const CHARACTERS = [
         place: 2,
         group: { gapS: 2, gapSpread: 0.4, least: 0.85, most: 1.2, wander: 0.05, spurt: { perKm: 0.5, seconds: 15, gain: 1.12, country: 0, mountain: 1, hairpin: 0.3 }, passPerS: 0.35, stop: null },
         physics: {
-            // Each number is what his naked triple had as his first bike (0.55, 1, 1, 1.05, 1.1), times the commuter
-            // class over the naked class, so Vehicle.physicsOf gives the triple exactly what it had
-            comfortShake: 0.55 * 0.6 / 0.8,   // 0.4125 - soft and slow
-            maxSpeed: 1.0 * 0.7 / 0.95,       // 0.737: 50.1 m/s
-            acceleration: 1.0 * 0.76 / 1.08,  // 0.704: 10.6 m/s²
-            brakeForce: 1.05 * 0.92 / 1.0,    // 0.966: 13.5 m/s² - one disc and a drum
-            steeringForce: 1.1 * 1.16 / 1.12, // 1.139 - narrow tyres, light
+            comfortShake: 0.55,     // Long-travel suspension soaks it up
+            maxSpeed: 1.0,         // 68 m/s
+            acceleration: 1.0,     // 15 m/s²
+            brakeForce: 1.05,      // 14.7 m/s²
+            steeringForce: 1.1,    // 15.68 - wide bars
             jumpPower: 1.25,       // Long-travel suspension
             wheeliePop: 1.0,
             wheelieThrottle: 1.0
@@ -7644,14 +7644,16 @@ Vehicle.classOf = (id) => {
 };
 
 // The physics multipliers of a character on a bike. The character's own are
-// them on their first bike, so that bike takes them unchanged; another bike
-// scales each one by its class against the first bike's.
+// them on one bike, their `physicsBike` or else their first, so that bike
+// takes them unchanged; another bike scales each one by its class against
+// that bike's.
 Vehicle.physicsOf = (character, id) => {
     const physics = { ...(character && character.physics) };
-    const first = Vehicle.bikeOf(character);
-    const from = Vehicle.classOf(first);
+    const named = character ? character.physicsBike : null;
+    const own = named && knownBike(named) && (character.bikes || []).includes(named) ? named : Vehicle.bikeOf(character);
+    const from = Vehicle.classOf(own);
     const to = Vehicle.classOf(id);
-    if (id === first || !from || !to) return physics;
+    if (id === own || !from || !to) return physics;
     for (const key of Object.keys(to)) {
         const base = physics[key] !== undefined ? physics[key] : 1;
         const [low, high] = BIKE_LIMITS[key];

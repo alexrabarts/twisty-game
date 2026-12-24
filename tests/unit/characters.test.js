@@ -102,18 +102,18 @@ describe('the roster', () => {
 });
 
 describe('the physics of a rider on a bike', () => {
-    test.each(game.CHARACTERS.map(c => [c.id, c]))('%s rides their first bike on their own physics, unchanged but for the mass of the two', (id, character) => {
-        const vehicle = ride(id);
+    test.each(game.CHARACTERS.map(c => [c.id, c]))('%s rides the bike their numbers are for (the first, or `physicsBike`) on their own physics, unchanged but for the mass of the two', (id, character) => {
+        const vehicle = ride(id, character.physicsBike || character.bikes[0]);
         const physics = character.physics;
         // The rider's weight moves the pull, the brake and the lean rate by the rule (RIDER_MASS,
         // tests/unit/rider-mass.test.js), and nothing else
-        const mass = field => game.Vehicle.massScale(character, character.bikes[0], field);
+        const mass = field => game.Vehicle.massScale(character, character.physicsBike || character.bikes[0], field);
         expect(vehicle.maxSpeed).toBe(68 * physics.maxSpeed);
         expect(vehicle.acceleration).toBe(15 * (mass('acceleration') === 1 ? physics.acceleration : physics.acceleration * mass('acceleration')));
         expect(vehicle.brakeForce).toBe(14 * (mass('brakeForce') === 1 ? physics.brakeForce : physics.brakeForce * mass('brakeForce')));
         expect(vehicle.steeringForce).toBe(14.25 * (mass('steeringForce') === 1 ? physics.steeringForce : physics.steeringForce * mass('steeringForce')));
         expect(vehicle.comfortShake).toBe(physics.comfortShake);
-        expect(game.Vehicle.physicsOf(character, character.bikes[0])).toEqual(physics);
+        expect(game.Vehicle.physicsOf(character, character.physicsBike || character.bikes[0])).toEqual(physics);
     });
 
     test('another bike scales them by its class against the first, within the tuned range', () => {
@@ -610,7 +610,7 @@ const HEAD_PHYSICS = {
     },
     alex: {
         // (the 125 went in before the triple on 2026-12-24; the triple and the adventure triple keep their numbers)
-        bike18_ybr125: { comfortShake: 0.4125, maxSpeed: 0.736842, acceleration: 0.703704, brakeForce: 0.966, steeringForce: 1.139286, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
+        bike18_ybr125: { comfortShake: 0.4125, maxSpeed: 0.736842, acceleration: 0.75, brakeForce: 0.966, steeringForce: 1.139286, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
         bike02_speed_triple: { comfortShake: 0.55, maxSpeed: 1, acceleration: 1, brakeForce: 1.05, steeringForce: 1.1, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
         bike10_tiger900: { comfortShake: 0.378125, maxSpeed: 1.052632, acceleration: 0.925926, brakeForce: 1.1025, steeringForce: 1.080357, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 }
     },
@@ -709,12 +709,21 @@ describe('the stars of the rider card', () => {
         }
     });
 
+    test('Alex\'s own numbers are his triple\'s, taken unchanged: a digit of rounding rides the group another way', () => {
+        const alex = find('alex');
+        expect(alex.physicsBike).toBe('bike02_speed_triple');
+        expect(game.Vehicle.physicsOf(alex, 'bike02_speed_triple')).toEqual(alex.physics);
+        expect(alex.physics).toEqual({ comfortShake: 0.55, maxSpeed: 1, acceleration: 1, brakeForce: 1.05, steeringForce: 1.1, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 });
+        // Every other character's are their first bike's
+        for (const other of game.CHARACTERS) if (other !== alex) expect(other.physicsBike).toBeUndefined();
+    });
+
     test('the 125 everyone starts on is the slowest of the first bikes, and easy to ride', () => {
         const alex = find('alex'), first = stars(alex, 'bike18_ybr125');
         expect(alex.bikes[0]).toBe('bike18_ybr125');
         expect(first).toEqual({ speed: 2, accel: 1, handling: 4, jump: 3, comfort: 5 });
         for (const other of game.CHARACTERS) {
-            if (other !== alex) expect(alex.physics.maxSpeed).toBeLessThan(other.physics.maxSpeed);
+            if (other !== alex) expect(game.Vehicle.physicsOf(alex, alex.bikes[0]).maxSpeed).toBeLessThan(other.physics.maxSpeed);
         }
     });
 

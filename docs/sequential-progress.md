@@ -2698,7 +2698,7 @@ The owner: "i need a new starter bike for alex", a silver 2010 125 commuter, wit
 - **The model** (`bike18_ybr125`, `tools/blender/bikes/bike18_ybr125.py`): measured off the side picture at the real 1,290 mm wheelbase. One front disc on the right, a drum in the rear hub (`rearDrum` in `BIKE_MODELS`), the chain on the left, the slotted silver heat shield on the right. The tank's lettering is left out.
 - **The paint**: 0xB4B7BB at 0.55 metalness read as white in the game's sun. Three darker silvers were built and pictured; 0x74787E at 0.8 is the one that read as silver.
 - **Taken out**: a plain dark bar in place of the lettering. The baked shade round it looked like dirt.
-- **How it rides**: a new class `commuter`, the slowest of the first bikes and light to steer. The triple and the Tiger ride as before.
+- **How it rides**: a new class `commuter`, the slowest of the first bikes and light to steer. Alex's own numbers stay the triple's (`physicsBike`), and the 125 is scaled from them. A first version wrote them for the 125: the triple then differed in the 16th digit and in its lean rate, which reads the rider's own steering number on every bike, and five tests of the group and the land failed.
 - **The order**: Alex 0, Tim 1, Lucy 2, Shane 3, Guy 5, Steve 7.
 - **Old saves lose nothing**: `TourSystem.migrateStart` moves a save over once. It keeps every rider the old order had opened, Tim with them, and Alex's open bikes stay open with the 125 before them. A saved choice of rider stays.
 - **The group**: Alex still rides the naked triple when another rider is the player (`crewBike`). A 125 cannot keep the group's pace.
