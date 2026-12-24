@@ -1,0 +1,167 @@
+// The streams and the falls (js/world/streams.js, tools/streams/extract.mjs). Held here:
+//   - the size of a stream comes from the water above it: the net is summed down hill, and shared where it parts
+//   - lines join into runs down the main stream, and a line is moved to the low ground beside it
+//   - every shipped world folder has its file, and every stream in it runs down
+//   - each pair of rows is drawn by one tile, so two tiles neither share a piece nor leave one out
+//   - the water goes under a road and shows under a bridge; nothing grows or stands in it
+//   - the pattern runs down the stream, faster where it is steep; a fall is white and a flat river is not
+//   - every level of the effect row is a level of the streams
+import { describe, test, expect } from '@jest/globals';
+import fs from 'node:fs';
+import { loadScript, realThree } from '../helpers/load-game.js';
+import { upstream, chain, thin, settle, fileOf, FOLDERS } from '../../tools/streams/extract.mjs';
+
+const THREE = realThree();
+const { WorldData } = new Function(`${loadScript('world/data.js')}\nreturn { WorldData };`)();
+const Streams = new Function('THREE', 'WorldData', `${loadScript('world/streams.js')}\nreturn Streams;`)(THREE, WorldData);
+const { Effects } = new Function('THREE', `${loadScript('effects.js')}\nreturn { Effects };`)({ ShaderChunk: { lights_fragment_begin: THREE.ShaderChunk.lights_fragment_begin }, Vector2: THREE.Vector2, Color: THREE.Color });
+
+// A run in the file's form from points in metres
+const run = (points, up = [4, 4], falls = []) => {
+    const p = [];
+    let was = [0, 0, 0];
+    for (const [x, z, y] of points) { const q = [x, z, y].map(v => Math.round(v * 10)); p.push(q[0] - was[0], q[1] - was[1], q[2] - was[2]); was = q; }
+    return { up, falls, p };
+};
+
+describe('the net', () => {
+    // Two brooks meet and the river parts in two
+    const lines = [{ a: 'p', b: 'm', km: 3 }, { a: 'q', b: 'm', km: 1 }, { a: 'm', b: 'n', km: 2 }, { a: 'n', b: 'r', km: 1 }, { a: 'n', b: 's', km: 1 }];
+
+    test('the water above a point is summed down the net and shared where it parts', () => {
+        const up = upstream(lines);
+        expect(up[2]).toEqual([4, 6]);
+        expect(up[3]).toEqual([3, 4]);
+        expect(up[4]).toEqual([3, 4]);
+    });
+
+    test('a ring in the net ends', () => {
+        const up = upstream([{ a: 'a', b: 'b', km: 1 }, { a: 'b', b: 'a', km: 1 }]);
+        expect(up.flat().every(Number.isFinite)).toBe(true);
+    });
+
+    test('the run goes on from the stream with the most water, and every line is in one run', () => {
+        const runs = chain(lines, upstream(lines));
+        expect(runs).toContainEqual([0, 2, 3]);
+        expect(runs.flat().sort()).toEqual([0, 1, 2, 3, 4]);
+    });
+
+    test('a straight line keeps its two ends, and a marked point', () => {
+        const line = [0, 1, 2, 3, 4].map(k => [k * 10, 0, -k]);
+        expect(thin(line, 0.5)).toEqual([0, 4]);
+        expect(thin(line, 0.5, new Set([2]))).toEqual([0, 2, 4]);
+    });
+
+    test('a line up the bank is moved to the valley floor, its ends held', () => {
+        const land = (x, z) => Math.abs(z - 6) * 0.5, line = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => [k * 20, 0, 5]);
+        const low = settle(line, new Set([4]), land);
+        const middle = low.points[low.marks.get(4)];
+        expect(middle[1]).toBeGreaterThan(4);
+        expect(middle[1]).toBeLessThan(7);
+        expect(low.points[0]).toEqual([0, 0, 5]);
+        expect(low.points[low.points.length - 1][1]).toBe(0);
+    });
+});
+
+describe('the shipped files', () => {
+    test.each([...FOLDERS])('%s has its streams, and they run down', folder => {
+        expect(Streams.fileOf(folder)).toBe(fileOf(folder));
+        const runs = Streams.decode(JSON.parse(fs.readFileSync(new URL(`../../${fileOf(folder)}`, import.meta.url), 'utf8')));
+        expect(runs.length).toBeGreaterThan(50);
+        let up = 0;
+        for (const r of runs) {
+            for (let i = 1; i < r.n; i++) if (r.y[i] > r.y[i - 1] + 0.25) up++;
+            expect(r.travel.every((t, i) => i === 0 || t >= r.travel[i - 1])).toBe(true);
+            expect(r.width.every(w => w > 0.69 && w <= 16)).toBe(true);
+        }
+        expect(up).toBe(0);
+    });
+
+    test('every world folder of the game has a file', () => {
+        const worlds = new URL('../../worlds/', import.meta.url);
+        expect([...FOLDERS].sort()).toEqual(['world/', ...fs.readdirSync(worlds).filter(f => fs.existsSync(new URL(`${f}/manifest.json`, worlds))).map(f => `worlds/${f}/`)].sort());
+    });
+});
+
+describe('a stream as drawn', () => {
+    const line = [[100, 100, 60], [300, 100, 58], [500, 100, 40], [530, 100, 10], [900, 100, 8]];
+    const runs = Streams.decode({ runs: [run(line, [4, 4], [[2, 3]])] });
+    const tiles = Streams.byTile(runs), all = () => 1, land = () => 5;
+
+    test('each pair of rows is one tile\'s', () => {
+        const pairs = [...tiles.values()].flat().map(([, a, b]) => b - a).reduce((x, y) => x + y, 0);
+        expect(pairs).toBe(runs[0].n - 1);
+        expect([...tiles.keys()].sort()).toEqual(['0,0', '1,0']);
+    });
+
+    test('two tiles meet: the last row of one is the first of the next', () => {
+        const a = Streams.strip(0, 0, tiles.get('0,0'), runs, land, all), b = Streams.strip(1, 0, tiles.get('1,0'), runs, land, all);
+        const last = a.positions.slice(-9), first = b.positions.slice(0, 9);
+        for (let k = 0; k < 9; k++) expect(last[k]).toBeCloseTo(first[k] + (k % 3 === 0 ? WorldData.TILE_M : 0), 3);
+    });
+
+    test('the strip lies on the land and faces up', () => {
+        const slope = (x, z) => 50 - x * 0.05 + z * 0.02, a = Streams.strip(0, 0, tiles.get('0,0'), runs, slope, all), p = a.positions;
+        for (let v = 0; v < p.length / 3; v++) {
+            const over = p[v * 3 + 1] - slope(p[v * 3], p[v * 3 + 2]);
+            expect(over).toBeGreaterThan(0.04);
+            expect(over).toBeLessThan(1.6);
+            expect(a.normals[v * 3 + 1]).toBeGreaterThan(0);
+        }
+        const [i, j, k] = a.index, at = v => new THREE.Vector3(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
+        expect(at(j).sub(at(i)).cross(at(k).sub(at(i))).y).toBeGreaterThan(0);
+    });
+
+    test('no water where the road is, and none drawn for a stream all under one', () => {
+        const a = Streams.strip(0, 0, tiles.get('0,0'), runs, land, x => (x > 200 && x < 220 ? 0 : 1));
+        const covers = [];
+        for (let v = 0; v < a.positions.length / 3; v++) if (a.positions[v * 3] > 201 && a.positions[v * 3] < 219) covers.push(a.strip[v * 4 + 3]);
+        expect(covers.length).toBeGreaterThan(3);
+        expect(covers.every(c => c === 0)).toBe(true);
+        expect(Streams.strip(0, 0, tiles.get('0,0'), runs, land, () => 0)).toBeNull();
+    });
+
+    test('a fall is white and fast, a flat river neither', () => {
+        const r = runs[0], at = x => r.x.findIndex(v => v >= x);
+        expect(Streams.whiteOf(r.slope[at(515)])).toBeGreaterThan(0.95);
+        expect(Streams.whiteOf(r.slope[at(200)])).toBeLessThan(0.1);
+        expect(Streams.speedOf(1.8, 2)).toBeGreaterThan(3 * Streams.speedOf(0.01, 2));
+    });
+
+    test('the mapped fall throws mist at its foot; a low one does not', () => {
+        const [foot] = Streams.feet(runs);
+        expect(foot.drop).toBeGreaterThan(20);
+        expect(foot.x).toBeGreaterThan(520);
+        expect(foot.x).toBeLessThan(545);
+        expect(Streams.feet(Streams.decode({ runs: [run([[0, 0, 5], [4, 0, 0], [50, 0, 0]], [4, 4], [[0, 1]])] }))).toHaveLength(0);
+    });
+
+    test('nothing stands in the water', () => {
+        const held = { runs, hash: Streams.hashOf(runs) }, half = Streams.widthOf(4) / 2;
+        expect(Streams.wet(held, 200, 100 + half * 0.9)).toBe(true);
+        expect(Streams.wet(held, 200, 100 + half + 0.5)).toBe(false);
+        expect(Streams.wet(held, 200, 100 + half + 0.5, 1)).toBe(true);
+        expect(Streams.wet(null, 200, 100)).toBe(false);
+    });
+
+    test('a world with no file rides without', async () => {
+        const warn = console.warn;
+        console.warn = () => {};
+        try { expect(await Streams.fetch({ base: 'tests/x/', fetchBuffer: async () => { throw new Error('404'); } })).toBeNull(); } finally { console.warn = warn; }
+    });
+});
+
+test('every level of the effect row is a level of the streams', () => {
+    const row = Effects.LIST.find(e => e.id === 'streams');
+    for (const level of row.levels) expect(level in Streams.LEVELS).toBe(true);
+    expect(Object.keys(Streams.LEVELS).sort()).toEqual([...row.levels].sort());
+});
+
+test('the shader patches chunks that three has', () => {
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    const Water = { waveTexture: () => null };
+    const S = new Function('THREE', 'WorldData', 'Water', `${loadScript('world/streams.js')}\nreturn Streams;`)(THREE, WorldData, Water);
+    S.material().onBeforeCompile(shader);
+    expect(shader.fragmentShader).toContain('streamFoam');
+    expect(shader.vertexShader).toContain('streamPull');
+});

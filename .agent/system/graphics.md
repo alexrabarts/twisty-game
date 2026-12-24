@@ -366,6 +366,24 @@ So the budget: the water adds at most 0.3 ms at every level under Ultra, and at 
 
 `node tools/terrain-check.mjs world-look --world gotthard-north --gpu --desk --script tools/water-look.js --out <dir>` finds each lake the ride passes within 450 m of and takes the far and near chase views, two close views from 6 m over the water, each with the water and without it, and a short sequence of the waves. `tests/unit/world-water.test.js` holds the surface's rules.
 
+## The streams and the falls
+
+The brooks, rivers and waterfalls beside a ride are drawn as running water (`js/world/streams.js`). The effect row `streams` (`js/effects.js`) chooses the level. The physics never reads them.
+
+- **The lines** come from swissTLM3D by `tools/streams/extract.mjs`, into `assets/streams/<folder>.json` (52 to 245 KB, 19 to 84 KB as sent). It writes nothing into a world folder. It reads the land's heights, so run it again after a re-import. Every stream within 900 m of the ride is kept, and out to 2.2 km a steep one that shows as a white line. Dry gullies are left out.
+- **The size.** The map gives none. The kilometres of stream that drain into a point are summed down the net, and `Streams.widthOf` turns them into metres (1 km is about 1 m, the Aare below Guttannen 15 m).
+- **The low ground.** The land has a node every 8 m, so a mapped line can lie some metres up the bank. The tool moves each line across itself to the low ground (at most 12 m, `settle`).
+- **The strip.** One mesh for each tile a stream crosses, laid on the drawn land in rows every 6 m, with a wet stony bank each side. A pair of rows belongs to the tile that holds its middle. It is raised where the land rises between two rows, and each vertex is drawn a little nearer the eye along its own line of sight, so the far land's larger triangles do not cut it.
+- **The flow.** Each row carries the time the water takes to reach it. The pattern is read at that time less the clock, so it runs down hill, faster and longer drawn where it is steep.
+- **The white** grows with the slope (`whiteOf`): patches on a river, most of a hillside's brook, all of a fall. A span the map calls a waterfall is at least as white as a slope of 1.8.
+- **Far off** a strip under a pixel and a half is widened to that and let through by as much, so it does not flicker.
+- **Roads.** The water goes under a road (it fades out at the edge) and shows under a deck 2 m or more over it.
+- **Nothing stands in it.** `Streams.wet` keeps trees, boulders, grass and the crags' blocks out of the water. The streams are fetched before the first tile is built for this.
+- **The mist** (High): one draw of soft points at the foot of each mapped fall of 8 m or more, and of a run as steep in a stream over 2 m wide.
+- **Draw order.** The lakes draw at -2 and the streams at -1, so a stream runs into its lake.
+
+Cost, on against off, Mac mini, 24 December 2026: 0 to 1.7 ms on 20 to 30 ms at the desktop size (31 views on five legs), 0 to 1 ms on 5 to 8 ms at the phone size (8 views, one leg; not a real phone). 22 000 to 52 000 triangles.
+
 ## What a world frame costs
 
 Measured with `node tools/terrain-check.mjs world-quality --world tremola --gpu --phone --measure --rounds 5` at s 1319 in the chase view. `--phone` is a 390 x 844 view at device pixel ratio 3, touch, and the CPU 4 times slower (Chrome's CPU throttle). Chrome has no GPU throttle, so the GPU was an Apple M-series. The probe turns one part off at a time against the full frame. The GPU time comes from a timer query. The numbers drift by about 0.5 ms from run to run, so read only the order.

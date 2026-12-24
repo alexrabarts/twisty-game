@@ -406,6 +406,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
             if (zone === Z.water || (zone === Z.wall && !bank)) return null;
             if (zone === Z.wall) marked = true;
         }
+        // (nor in a stream: a tuft clear of its water, a block of rock clear of it by half a metre)
+        if (env.data.streams && Streams.wet(env.data.streams, x, z, radius * 0.6 + (bank && bank.rock ? 0.5 : 0.1))) return null;
         // A triangle the walls cut is drawn at the cut's heights (TerrainMesh.drawnAt reads them)
         const mesh = held.mesh;
         if (marked && GroundCover.walled(mesh, x, z)) return null;

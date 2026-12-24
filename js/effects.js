@@ -122,6 +122,14 @@ const Effects = {
             apply: (game, level) => { if (typeof Water !== 'undefined') Water.set(game, level); }
         },
         {
+            id: 'streams', name: 'Streams and falls', group: 4,
+            hint: 'Running water in the brooks, rivers and waterfalls beside the road (Low), and mist at the foot of the falls (High)',
+            levels: ['off', 'low', 'high'], default: 'high', presets: { low: 'low', balanced: 'high', high: 'high' },
+            cost: { low: 0.2, high: 0.3 }, cpu: 0.1, needs: null,
+            switch: 'Streams.set(game, level): a strip of one material on each tile a stream crosses, and one draw of points for the mist; hidden, not dropped, when off',
+            apply: (game, level) => { if (typeof Streams !== 'undefined') Streams.set(game, level); }
+        },
+        {
             // (the costs: on against off at seven places of the first leg on the Mac mini, 24 December 2026: 0.5 to 1.7 ms High
             // at the desktop size, 0 to 0.8 ms Low at the phone size)
             id: 'cloudSea', name: 'Sea of cloud', group: 4,
@@ -281,6 +289,7 @@ const Effects = {
         if (levels.groundCover === 'on' && typeof GroundCover !== 'undefined') GroundCover.frame(game);
         if (levels.roadside && levels.roadside !== 'off' && typeof Roadside !== 'undefined') Roadside.frame(game);
         if (typeof Water !== 'undefined') Water.frame(game);
+        if (typeof Streams !== 'undefined') Streams.frame(game);
         if (typeof Scenery !== 'undefined') Scenery.blow(game);
         if (typeof CloudSea !== 'undefined') CloudSea.frame(game);
         const g = game.graphics;

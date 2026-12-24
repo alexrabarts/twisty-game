@@ -682,6 +682,8 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
         mesh.updateMatrixWorld();
         mesh.castShadow = false;
         mesh.receiveShadow = false;
+        // (before the streams that run into it: Streams draws at -1)
+        mesh.renderOrder = -2;
         mesh.userData.skipCulling = true;
         mesh.userData.level = Water.levelOf(surface.levels);
         mesh.userData.sights = Water.sightsOf(surface, mesh.position);

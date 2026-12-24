@@ -175,6 +175,8 @@ class WorldEnvironment {
         data.rail = typeof WorldRail !== 'undefined' ? await WorldRail.fetch(data) : null;
         // The ways to the buildings (js/world/access.js), where the folder has an access file
         data.access = typeof WorldAccess !== 'undefined' ? await WorldAccess.fetch(data) : null;
+        // The streams beside the ride (js/world/streams.js), before anything is planted: nothing stands in the water
+        data.streams = typeof Streams !== 'undefined' ? await Streams.fetch(data) : null;
         return new WorldEnvironment(scene, data, { stage, models: loaded, landmarks });
     }
 
