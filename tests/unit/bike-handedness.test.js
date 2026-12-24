@@ -120,12 +120,16 @@ describe.each([...detailed, ...kinds])('the modelled %s', (id, bike) => {
         if (!bike.drive) expect(chainSide(body, axle)).toBeNull();
     });
 
-    test('carries its rear disc and caliper on the side the real bike does', () => {
+    test('carries its rear brake (a disc and its caliper, or a drum) on the side the real bike does', () => {
         const side = bike.rearBrake === 'left' ? LEFT : RIGHT;
         expect(Math.sign(middle(points(vehicle.rearDisc)))).toBe(side);
         const body = triangles(vehicle.group.children.find(child => child.name === 'body'));
         const [, axleZ] = vehicle.axles.rear;
         const caliper = body.filter(t => t.material === 'caliper').flatMap(t => t.points).filter(p => Math.abs(p[2] - axleZ) < 0.25);
+        if (bike.rearDrum) {
+            expect(caliper).toEqual([]);
+            return;
+        }
         expect(caliper.length).toBeGreaterThan(0);
         expect(Math.sign(middle(caliper))).toBe(side);
     });

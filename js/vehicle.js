@@ -304,9 +304,12 @@ const CHARACTERS = [
         id: 'alex',
         kg: 90,
         name: 'Alex',
-        bikeLabel: 'Naked triple',
-        bikeColor: '0x020202', // Matt black, red pinstripes
-        bikes: ['bike02_speed_triple', 'bike10_tiger900'],
+        bikeLabel: 'Commuter 125',
+        bikeColor: '0x2c2f35', // Silver, black side panels
+        // Least powerful first: the 125 the whole game starts on, then the naked triple and the adventure triple
+        bikes: ['bike18_ybr125', 'bike02_speed_triple', 'bike10_tiger900'],
+        // In the group he rides the naked triple, not the 125 (Vehicle.crewBikeOf)
+        crewBike: 'bike02_speed_triple',
         outfits: OUTFITS.alex,
         kit: OUTFITS.alex[0].kit,
         build: { height: 1.0, width: 1.05 },
@@ -320,11 +323,13 @@ const CHARACTERS = [
         place: 2,
         group: { gapS: 2, gapSpread: 0.4, least: 0.85, most: 1.2, wander: 0.05, spurt: { perKm: 0.5, seconds: 15, gain: 1.12, country: 0, mountain: 1, hairpin: 0.3 }, passPerS: 0.35, stop: null },
         physics: {
-            comfortShake: 0.55,     // Long-travel suspension soaks it up
-            maxSpeed: 1.0,         // 68 m/s
-            acceleration: 1.0,     // 15 m/s²
-            brakeForce: 1.05,      // 14.7 m/s²
-            steeringForce: 1.1,    // 15.68 - wide bars
+            // Each number is what his naked triple had as his first bike (0.55, 1, 1, 1.05, 1.1), times the commuter
+            // class over the naked class, so Vehicle.physicsOf gives the triple exactly what it had
+            comfortShake: 0.55 * 0.6 / 0.8,   // 0.4125 - soft and slow
+            maxSpeed: 1.0 * 0.7 / 0.95,       // 0.737: 50.1 m/s
+            acceleration: 1.0 * 0.76 / 1.08,  // 0.704: 10.6 m/s²
+            brakeForce: 1.05 * 0.92 / 1.0,    // 0.966: 13.5 m/s² - one disc and a drum
+            steeringForce: 1.1 * 1.16 / 1.12, // 1.139 - narrow tyres, light
             jumpPower: 1.25,       // Long-travel suspension
             wheeliePop: 1.0,
             wheelieThrottle: 1.0
@@ -486,6 +491,8 @@ const BIKE_CLASSES = {
     adventure: { maxSpeed: 1.0, acceleration: 1.0, steeringForce: 1.1, brakeForce: 1.05, comfortShake: 0.55 },
     tourer: { maxSpeed: 1.02, acceleration: 1.02, steeringForce: 1.04, brakeForce: 1.05, comfortShake: 0.6 },
     scooter: { maxSpeed: 0.75, acceleration: 0.8, steeringForce: 1.1, brakeForce: 1.0, comfortShake: 0.3 },
+    // A learner's 125: the slowest full-size bike, light and easy to turn on narrow tyres, with a drum at the back
+    commuter: { maxSpeed: 0.7, acceleration: 0.76, steeringForce: 1.16, brakeForce: 0.92, comfortShake: 0.6 },
     // A 125 cc mini bike on 12 inch wheels: slow and quick to turn; its fat little tyres keep it softer than a superbike
     mini: { maxSpeed: 0.62, acceleration: 0.72, steeringForce: 1.2, brakeForce: 0.92, comfortShake: 0.65 }
 };
@@ -508,7 +515,8 @@ const LEG_OFFROAD = { drag: 0.15, grip: 0.7, floorSpeed: 10 };
 // from. `mirror`: the file was written with +x on the rider's right, which
 // three.js draws on the rider's left, so the loader mirrors it (the scripts
 // of tools/blender/bikes/_kit_D.py and _kit_E.py mirror on export instead).
-// `rearBrake` is the side the real bike carries its rear disc, `drive` its
+// `rearBrake` is the side the real bike carries its rear disc (`rearDrum`: a drum in the hub on that side, with no
+// disc and no caliper), `drive` its
 // final drive; a chain is on the left on all of them. `seat` stands in for
 // a file without a seat mark, `pose` sets the rider's lean and riding style,
 // `luggage` shows the file's luggage node. Every one keeps its file's colours.
@@ -554,7 +562,10 @@ const BIKE_MODELS = {
     // rear wheel; sat that far back, under the throttle the front goes light and it steers less (`rearLoad`: the share
     // of its steering it loses at full throttle). The real bike weighs about 25 kg; its `kg` stands at the floor the
     // handling's weight rules were tuned over (80 kg up, tests/unit/wheelie-pop.test.js)
-    bike17_minimoto: { kind: 'sport', cls: 'mini', engine: 'single', light: true, kg: 81, spare: 0.1, rearLoad: 0.45, name: 'Pocket racer, black', year: 2022, paint: 0x020202, rearBrake: 'right', drive: 'chain', pose: { torsoLean: 0.6, style: 'race', elbowOut: 0.15, kneeOut: 0.6, kneeUp: 1.2 } }
+    bike17_minimoto: { kind: 'sport', cls: 'mini', engine: 'single', light: true, kg: 81, spare: 0.1, rearLoad: 0.45, name: 'Pocket racer, black', year: 2022, paint: 0x020202, rearBrake: 'right', drive: 'chain', pose: { torsoLean: 0.6, style: 'race', elbowOut: 0.15, kneeOut: 0.6, kneeUp: 1.2 } },
+    // Alex's first bike (the owner, 2026-12-24, with two reference pictures), and the one the whole game starts on.
+    // 7.4 kW and 124 kg ready to ride, the published figures
+    bike18_ybr125: { kind: 'naked', cls: 'commuter', engine: 'single', kg: 124, spare: 0.06, name: 'Commuter 125, silver', year: 2010, paint: 0x2c2f35, rearBrake: 'right', rearDrum: true, drive: 'chain', pose: { torsoLean: 0.12 } }
 };
 // `far` is the bike as the touring crew ride it, a light file of its own made from the detail file (tools/blender/far.py)
 Object.entries(BIKE_MODELS).forEach(([id, bike]) => Object.assign(bike, { id, file: `assets/bikes/detail/${id}.glb`, far: `assets/bikes/far/${id}.glb`, keepFileColours: true }));
@@ -7581,6 +7592,12 @@ const knownBike = (id) => !!(BIKE_MODELS[id] || Vehicle.BIKES[id]);
 Vehicle.bikeOf = (character) => {
     const first = character && Array.isArray(character.bikes) ? character.bikes[0] : null;
     return knownBike(first) ? first : 'sport';
+};
+
+// The bike a character rides in the group: their `crewBike` where they own it, else their first
+Vehicle.crewBikeOf = (character) => {
+    const named = character ? character.crewBike : null;
+    return named && knownBike(named) && (character.bikes || []).includes(named) ? named : Vehicle.bikeOf(character);
 };
 
 // The outfit a character wears: the one with the id `outfitId` when they have

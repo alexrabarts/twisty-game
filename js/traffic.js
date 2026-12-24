@@ -2184,7 +2184,7 @@ class Traffic {
         const range = legSegmentRange(this.environment);
 
         // The touring crew are the characters the player did not pick, each on its own bike (BikeModels.crewBike:
-        // its first) in its own first outfit, at its own pace: the pace of its traits (Traffic.PACES). A rider starts
+        // its `crewBike`, else its first) in its own first outfit, at its own pace: the pace of its traits (Traffic.PACES). A rider starts
         // at its leg pace; in a world it then takes the pace of the road it is on (AIMotorcycle.takePace). `luck` is
         // the rider's one draw for its pace, its share of the spread for the whole ride.
         const others = Traffic.crewOf(this.playerRiderName);

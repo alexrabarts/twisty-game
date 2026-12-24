@@ -14,7 +14,7 @@ const root = new URL('../../', import.meta.url);
 // Who owns which bike, as the owner assigned them (the first is the default)
 const OWNERS = {
     steve: ['bike08_xsr900', 'bike17_minimoto', 'bike13_panigale'],
-    alex: ['bike02_speed_triple', 'bike10_tiger900'],
+    alex: ['bike18_ybr125', 'bike02_speed_triple', 'bike10_tiger900'],
     tim: ['bike14_forza', 'bike06_z750'],
     shane: ['bike03_duke390', 'bike09_duke890', 'bike11_duke990', 'bike16_superadv'],
     lucy: ['bike15_crf250', 'bike01_z650', 'bike07_mt09', 'bike13_panigale_black'],
@@ -177,7 +177,7 @@ describe('Lucy', () => {
         expect(ride('lucy', 'bike01_z650').maxSpeed).toBeCloseTo(68 * 0.9, 9);
         // On the twin: between the light naked's rider and the adventure rider for speed, and easy to turn
         expect(twin.maxSpeed).toBeGreaterThan(find('shane').physics.maxSpeed);
-        expect(twin.maxSpeed).toBeLessThan(find('alex').physics.maxSpeed);
+        expect(twin.maxSpeed).toBeLessThan(game.Vehicle.physicsOf(find('alex'), 'bike02_speed_triple').maxSpeed);
         expect(twin.steeringForce).toBeGreaterThan(1);
     });
 
@@ -251,7 +251,7 @@ describe('Guy', () => {
         // Between Lucy on her naked twin and Alex for pace, softer than Lucy on the twin, easier than Steve
         const twin = game.Vehicle.physicsOf(find('lucy'), 'bike01_z650');
         expect(guy.physics.maxSpeed).toBeGreaterThan(twin.maxSpeed);
-        expect(guy.physics.maxSpeed).toBeLessThan(find('alex').physics.maxSpeed);
+        expect(guy.physics.maxSpeed).toBeLessThan(game.Vehicle.physicsOf(find('alex'), 'bike02_speed_triple').maxSpeed);
         expect(guy.physics.comfortShake).toBeLessThan(twin.comfortShake);
         const vehicle = ride('guy');
         expect(vehicle.riderSpec.suitColor).toBe(guy.kit.suitColor);
@@ -609,6 +609,8 @@ const HEAD_PHYSICS = {
         bike13_panigale: { comfortShake: 1.4, maxSpeed: 1.2, acceleration: 1.21, brakeForce: 1.15, steeringForce: 0.943396, jumpPower: 0.85, wheeliePop: 1.3, wheelieThrottle: 1.15 }
     },
     alex: {
+        // (the 125 went in before the triple on 2026-12-24; the triple and the adventure triple keep their numbers)
+        bike18_ybr125: { comfortShake: 0.4125, maxSpeed: 0.736842, acceleration: 0.703704, brakeForce: 0.966, steeringForce: 1.139286, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
         bike02_speed_triple: { comfortShake: 0.55, maxSpeed: 1, acceleration: 1, brakeForce: 1.05, steeringForce: 1.1, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
         bike10_tiger900: { comfortShake: 0.378125, maxSpeed: 1.052632, acceleration: 0.925926, brakeForce: 1.1025, steeringForce: 1.080357, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 }
     },
@@ -699,10 +701,20 @@ describe('the stars of the rider card', () => {
     test('on the first bike they are the card\'s old stars within one, and differ only where it is written down', () => {
         expect(game.CHARACTERS.map(c => c.id).sort()).toEqual(Object.keys(CARD).sort());
         for (const character of game.CHARACTERS) {
-            const got = stars(character, character.bikes[0]);
-            expect(stars(character)).toEqual(got);
+            expect(stars(character)).toEqual(stars(character, character.bikes[0]));
+            // (Alex's card was written on the naked triple, his first bike until the 125 went in before it)
+            const got = stars(character, character.id === 'alex' ? 'bike02_speed_triple' : character.bikes[0]);
             for (const bar of BARS) expect([character.id, bar, Math.abs(got[bar] - CARD[character.id][bar]) <= 1]).toEqual([character.id, bar, true]);
             expect([character.id, BARS.filter(bar => got[bar] !== CARD[character.id][bar])]).toEqual([character.id, DIFFERS[character.id] || []]);
+        }
+    });
+
+    test('the 125 everyone starts on is the slowest of the first bikes, and easy to ride', () => {
+        const alex = find('alex'), first = stars(alex, 'bike18_ybr125');
+        expect(alex.bikes[0]).toBe('bike18_ybr125');
+        expect(first).toEqual({ speed: 2, accel: 1, handling: 4, jump: 3, comfort: 5 });
+        for (const other of game.CHARACTERS) {
+            if (other !== alex) expect(alex.physics.maxSpeed).toBeLessThan(other.physics.maxSpeed);
         }
     });
 

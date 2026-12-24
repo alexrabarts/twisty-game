@@ -4,7 +4,7 @@ class TourSystem {
         this.unlockAll = unlockAll;
 
         // Progression: riders unlock by the count of legs finished (TourSystem.RIDER_UNLOCKS, legsFinished). Everyone
-        // starts on Tim's scooter and works up. The world's legs open one by one in their own store (WorldLegs).
+        // starts on Alex's 125 and works up. The world's legs open one by one in their own store (WorldLegs).
         this.characterUnlocks = { ...TourSystem.RIDER_UNLOCKS };
         let savedProgress = {};
         try {
@@ -19,9 +19,14 @@ class TourSystem {
         // kept has the riders the old thresholds gave its old legs (TourSystem.LEGACY_UNLOCKS)
         this.earnedRiders = Array.isArray(savedProgress.riders)
             ? savedProgress.riders.filter(id => typeof id === 'string')
-            : Object.keys(TourSystem.LEGACY_UNLOCKS).filter(id => this.completedLegs.length >= TourSystem.LEGACY_UNLOCKS[id]);
+            : Object.keys(TourSystem.LEGACY_UNLOCKS).filter(id => this.completedLegs.length > 0 && this.completedLegs.length >= TourSystem.LEGACY_UNLOCKS[id]);
         // Riders unlocked this session and not yet looked at: badged NEW
         this.freshRiders = new Set();
+
+        // How many of each rider's bikes are open, by character id (a rider with none saved has their first only):
+        // a rider's bikes open one by one, least powerful first (TourSystem.markRideFinished)
+        this.bikeUnlocks = TourSystem.savedBikeUnlocks();
+        this.migrateStart(savedProgress);
 
         // Rider selection (persisted; must be unlocked). CHARACTERS is
         // defined in vehicle.js, loaded before this file.
@@ -35,7 +40,7 @@ class TourSystem {
             (typeof CHARACTERS !== 'undefined' &&
              CHARACTERS.some(c => c.id === savedCharacter) &&
              this.isCharacterUnlocked(savedCharacter))
-                ? savedCharacter : 'tim';
+                ? savedCharacter : TourSystem.FIRST_RIDER;
         // Each rider's chosen bike, by character id (the rider select's
         // picker); a rider with none saved rides their first
         this.selectedBikes = {};
@@ -44,15 +49,6 @@ class TourSystem {
             if (saved && typeof saved === 'object') this.selectedBikes = saved;
         } catch (e) {
             console.warn('TourSystem: the saved bike choices could not be read; every rider starts on their first bike:', e);
-        }
-        // How many of each rider's bikes are open, by character id (a rider with none saved has their first only):
-        // a rider's bikes open one by one, least powerful first (TourSystem.markRideFinished)
-        this.bikeUnlocks = {};
-        try {
-            const saved = JSON.parse(localStorage.getItem('twistyBikeUnlocks') || '{}');
-            if (saved && typeof saved === 'object') this.bikeUnlocks = saved;
-        } catch (e) {
-            console.warn('TourSystem: the saved bike unlocks could not be read; every rider starts with their first bike:', e);
         }
         // Each rider's chosen outfit, by character id; a rider with none
         // saved wears their first
@@ -63,6 +59,41 @@ class TourSystem {
         } catch (e) {
             console.warn('TourSystem: the saved outfit choices could not be read; every rider starts in their first outfit:', e);
         }
+    }
+
+    static savedBikeUnlocks() {
+        try {
+            const saved = JSON.parse(localStorage.getItem('twistyBikeUnlocks') || '{}');
+            if (saved && typeof saved === 'object') return saved;
+        } catch (e) {
+            console.warn('TourSystem: the saved bike unlocks could not be read; every rider starts with their first bike:', e);
+        }
+        return {};
+    }
+
+    // Until 2026-12-24 the game started on Tim, and Alex, last to open, had no 125. A save from then (any store of the
+    // game's, and no `start` in twistyProgress) keeps what it had: every rider the thresholds of then gave it, Tim with
+    // them, and for Alex one bike more, since the 125 went in before the ones the count stood for. The progress is then
+    // written with its `start`, so this is done once; a new player's is written at the first visit for the same reason.
+    // Debug mode saves nothing
+    migrateStart(savedProgress) {
+        if (this.unlockAll || savedProgress.start === TourSystem.FIRST_RIDER) return;
+        const read = key => { try { return localStorage.getItem(key); } catch (error) { return null; } };
+        const played = this.legsFinished() > 0 || TourSystem.STORES.some(key => read(key) !== null);
+        if (played) {
+            for (const [id, legs] of Object.entries(TourSystem.TIM_FIRST_UNLOCKS)) {
+                if (this.legsFinished() >= legs && !this.earnedRiders.includes(id)) this.earnedRiders.push(id);
+            }
+            if (this.earnedRiders.includes('alex')) {
+                this.bikeUnlocks.alex = Math.max(1, Math.floor(Number(this.bikeUnlocks.alex)) || 1) + 1;
+                try {
+                    localStorage.setItem('twistyBikeUnlocks', JSON.stringify(this.bikeUnlocks));
+                } catch (e) {
+                    console.warn('TourSystem: the bike unlocks could not be saved:', e);
+                }
+            }
+        }
+        this.saveProgress();
     }
 
     // The bikes of a rider that are open, least powerful first: the first, and one more for each ride finished on
@@ -190,7 +221,7 @@ class TourSystem {
 
     saveProgress() {
         try {
-            localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: this.completedLegs, riders: this.earnedRiders }));
+            localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: this.completedLegs, riders: this.earnedRiders, start: TourSystem.FIRST_RIDER }));
         } catch (e) {
             console.warn('TourSystem: the progress could not be saved:', e);
         }
@@ -528,10 +559,17 @@ class TourSystem {
 }
 
 // The legs finished that open each rider, each leg once (TourSystem.legsFinished). The order is the power of each
-// rider's first bike (BIKE_MODELS `spare`, about 1.75 x its peak kW for each kg of bike and an 80 kg rider): the
-// scooter, then the trail single (about 13 kW), the light naked single (32 kW), the scrambler (53 kW), the retro sports
-// triple (89 kW) and the naked triple (111 kW), spread over the ten legs of the tour
-TourSystem.RIDER_UNLOCKS = Object.freeze({ tim: 0, lucy: 1, shane: 2, guy: 3, steve: 5, alex: 7 });
+// rider's first bike (BIKE_MODELS `spare`, about 1.75 x its peak kW for each kg of bike and an 80 kg rider): Alex's 125
+// (7 kW), the scooter, then the trail single (about 13 kW), the light naked single (32 kW), the scrambler (53 kW) and
+// the retro sports triple (89 kW), spread over the ten legs of the tour
+TourSystem.RIDER_UNLOCKS = Object.freeze({ alex: 0, tim: 1, lucy: 2, shane: 3, guy: 5, steve: 7 });
+
+// The rider everyone starts with
+TourSystem.FIRST_RIDER = 'alex';
+
+// The thresholds until 2026-12-24, and the stores a player of then can have (TourSystem.migrateStart)
+TourSystem.TIM_FIRST_UNLOCKS = Object.freeze({ tim: 0, lucy: 1, shane: 2, guy: 3, steve: 5, alex: 7 });
+TourSystem.STORES = Object.freeze(['twistyProgress', 'twistyCharacter', 'twistyBikes', 'twistyBikeUnlocks', 'twistyOutfits']);
 
 // The thresholds before 2026-11-26, on the old procedural legs alone: a save from then keeps the riders they gave it
 TourSystem.LEGACY_UNLOCKS = Object.freeze({ tim: 0, shane: 2, lucy: 3, guy: 4, alex: 5, steve: 6 });
