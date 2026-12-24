@@ -408,7 +408,10 @@ class TownGround {
     // The land's fall at (x, z), metres a metre: read at the land's own nodes from the two beside each, and blended
     // between them, so its lines are smooth and not those of the land's triangles. null where a tile is not held
     fallAt(x, z) {
-        const fall = TownGround.fallFrom((a, b) => this.ground.tileHeight(a, b, false), x, z, this.falls || (this.falls = new Map()));
+        // (as the land lay before a way to a house cut it, as the importer reads it: the cut's low bank read as a steep
+        // slope and left a strip of grass across the paving)
+        const ways = this.ground.access, before = (a, b) => (ways && ways.landBefore ? ways.landBefore(a, b) : null);
+        const fall = TownGround.fallFrom((a, b) => { const y = this.ground.tileHeight(a, b, false); return y === null ? null : before(a, b) ?? y; }, x, z, this.falls || (this.falls = new Map()));
         if (fall === null) this.unread = true;
         return fall;
     }
@@ -1122,13 +1125,14 @@ if (roadTown > 0.0) {
         vec4 townR = townRead(vLandPos.xz), townGX = townSlopeX(vLandPos.xz), townGZ = townSlopeZ(vLandPos.xz);
         float townPx = max(townW.x, townW.y);
         float townC = townCover(vLandPos.xz, townR, townGX, townGZ, townPx, length(vViewPosition));
-        float townV = townC * roadVerge;
+        // (a way to a building is the paving where it crosses it: its own asphalt lay there as a strip with square ends)
+        float townV = townC * max(roadVerge, roadWay);
         // (the road's material is lit lighter and bluer than the land's: the same paving on the verge read as a pale
         // band beside every road in a town, sRGB 132, 135, 134 against 110, 109, 102 on the land beside it at Wassen)
         vec3 townP = townPaving(vLandPos.xz, townT, townR, townGX, townGZ, townXAt(vLandPos.xz), townD) * ${TownGround.VERGE_MATCH};
         // Where the paving meets the carriageway, a line of granite edging stones ${f(TownGround.EDGING_M)} m wide, a metre
         // long, its joint to the gutter dark: the critics saw setts run into asphalt with no edge at all
-        float townE = smoothstep(-0.01, 0.01, roadOut) * (1.0 - smoothstep(${f(TownGround.EDGING_M)} - 0.01, ${f(TownGround.EDGING_M)} + 0.01, roadOut)) * (1.0 - townR.z);
+        float townE = smoothstep(-0.01, 0.01, roadOut) * (1.0 - smoothstep(${f(TownGround.EDGING_M)} - 0.01, ${f(TownGround.EDGING_M)} + 0.01, roadOut)) * (1.0 - townR.z) * (1.0 - roadWay);
         float townEU = fract(roadS);
         vec3 townEC = ${kerb} * ${TownGround.VERGE_MATCH} * (0.88 + 0.2 * landHash(vec2(floor(roadS), 7.0 + roadSide))) * (1.0 - 0.3 * (1.0 - smoothstep(0.004, 0.012, min(townEU, 1.0 - townEU)))) * mix(0.55, 1.0, smoothstep(0.0, 0.025, roadOut));
         townP = mix(townP, townEC, townE);

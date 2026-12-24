@@ -57,6 +57,8 @@ class WorldAccess {
 
     constructor(json) {
         this.json = json;
+        // The nodes the ways cut, by their place in the 8 m grid: the land's height there before
+        this.uncut = new Map();
         this.paths = json.paths.map(p => {
             const kind = json.kinds[p.kind];
             const n = p.x.length;
@@ -102,6 +104,13 @@ class WorldAccess {
         return out;
     }
 
+    // The land's height at one of its nodes before a way cut it, or null where none did (TownGround.fallAt)
+    landBefore(x, z) {
+        const cell = WorldData.TILE_M / (WorldData.TILE_N - 1);
+        const y = this.uncut.get(`${Math.round(x / cell)},${Math.round(z / cell)}`);
+        return y === undefined ? null : y;
+    }
+
     // The bed's height under (x, z) on a ribbon or its drawn verge (the highest where two meet), or null. `drawn`: only
     // where the ribbon runs, not round past its end
     bedAt(x, z, drawn = false) {
@@ -141,7 +150,14 @@ class WorldAccess {
     shapeTile(tile) {
         const moves = this.json.land && this.json.land[`${tile.tx},${tile.tz}`];
         if (!moves) return 0;
-        for (let i = 0, k = 0; i < moves.k.length; i++) { k += moves.k[i]; tile.heights[k] = Math.min(tile.heights[k], moves.h[i] / 100); }
+        const side = WorldData.TILE_N, cells = side - 1;
+        for (let i = 0, k = 0; i < moves.k.length; i++) {
+            k += moves.k[i];
+            const h = moves.h[i] / 100;
+            if (!(h < tile.heights[k])) continue;
+            this.uncut.set(`${tile.tx * cells + (k % side)},${tile.tz * cells + Math.floor(k / side)}`, tile.heights[k]);
+            tile.heights[k] = h;
+        }
         return moves.k.length;
     }
 }
@@ -201,6 +217,13 @@ class AccessWorld {
         const kind = geometry.attributes.roadKind;
         if (kind) { for (let k = 0; k < kind.count; k++) kind.array[k * 2] = -1; kind.needsUpdate = true; }
         return geometry;
+    }
+
+    // A way's banks and faces: the roads' apron, and in a village the paving over it (TownGround): in the land's colour
+    // alone, a drive's low bank lay as a strip of grass across the paving
+    static sideMaterial() {
+        if (!AccessWorld.sharedSide) AccessWorld.sharedSide = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }), { detail: true, town: true });
+        return AccessWorld.sharedSide;
     }
 
     // The land's own linear colour at (x, z), between its four nodes (TerrainMesh.colours), or null where its tile is
@@ -422,12 +445,12 @@ class AccessWorld {
         this.builtAt = at;
         this.meshTriangles = built.triangles + (built.bank ? built.bank.attributes.position.count / 3 : 0) + (built.wall ? built.wall.attributes.position.count / 3 : 0);
         if (built.wall) {
-            this.wallMesh = RoadMesh.mesh(built.wall, 'access-walls', RoadMesh.apronMaterial());
+            this.wallMesh = RoadMesh.mesh(built.wall, 'access-walls', AccessWorld.sideMaterial());
             this.wallMesh.userData.world = 'access';
             this.group.add(this.wallMesh);
         }
         if (built.bank) {
-            this.bankMesh = RoadMesh.mesh(built.bank, 'access-banks', RoadMesh.apronMaterial());
+            this.bankMesh = RoadMesh.mesh(built.bank, 'access-banks', AccessWorld.sideMaterial());
             this.bankMesh.userData.world = 'access';
             this.group.add(this.bankMesh);
         }
