@@ -44,7 +44,8 @@ EXTRA = {
     # A candy red: a little metal under a deep clear coat
     "paint": (0x8A0812, 0.24, 0.45),
     # The frame, the plates, the swingarm and the tail: a warm silver paint
-    "alu": (0x9C9992, 0.42, 0.6),
+    # (0x9C9992 at 0.6 metalness read as white in the game's sun, as the silver 125's first paint did)
+    "alu": (0x6A6762, 0.4, 0.8),
     "cover": (0x2C2E33, 0.55, 0.2),
     "engine": (0x141518, 0.5, 0.45),
     "engine_edge": (0x26282C, 0.42, 0.5),
@@ -52,8 +53,8 @@ EXTRA = {
     "gold": (0xA98645, 0.34, 0.85),
     "caliper": (0xB08A3A, 0.4, 0.6),
     "header": (0x6B5140, 0.36, 0.85),
-    "can": (0xB9B8B4, 0.3, 0.9),
-    "clear": (0xB9BCBE, 0.18, 0.3),
+    "can": (0x7E7D79, 0.3, 0.95),
+    "clear": (0x7F8386, 0.18, 0.3),
     "disc": (0x8A8D92, 0.42, 1.0),
     "plate": (0xB4B4AE, 0.7, 0.05),
     "chrome": (0xC9CCD0, 0.16, 1.0),
