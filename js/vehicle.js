@@ -306,8 +306,9 @@ const CHARACTERS = [
         name: 'Alex',
         bikeLabel: 'Commuter 125',
         bikeColor: '0x2c2f35', // Silver, black side panels
-        // Least powerful first: the 125 the whole game starts on, then the naked triple and the adventure triple
-        bikes: ['bike18_ybr125', 'bike02_speed_triple', 'bike10_tiger900'],
+        // Least powerful first: the 125 the whole game starts on, then the red naked four, the naked triple and the
+        // adventure triple
+        bikes: ['bike18_ybr125', 'bike19_hornet600', 'bike02_speed_triple', 'bike10_tiger900'],
         // In the group he rides the naked triple, not the 125 (Vehicle.crewBikeOf)
         crewBike: 'bike02_speed_triple',
         // The numbers in `physics` are the triple's, his first bike until the 125 (Vehicle.physicsOf)
@@ -408,10 +409,14 @@ const CHARACTERS = [
         kg: 55,
         footSlopeDeg: 5,
         name: 'Lucy',
-        bikeLabel: 'Trail single',
-        bikeColor: '0xa00102', // Red, white and black blocks
-        // Least powerful first: the trail bike, her naked twin, her naked triple, the black track superbike
-        bikes: ['bike15_crf250', 'bike01_z650', 'bike07_mt09', 'bike13_panigale_black'],
+        bikeLabel: 'Commuter 125',
+        bikeColor: '0x5d0101', // Red, black wings and wheels
+        // Least powerful first: the red 125, the trail bike, her naked twin, her naked triple, the black
+        // track superbike
+        bikes: ['bike18_ybr125_red', 'bike15_crf250', 'bike01_z650', 'bike07_mt09', 'bike13_panigale_black'],
+        // In the group she rides the trail bike, and the numbers in `physics` are that bike's (as Alex's triple)
+        crewBike: 'bike15_crf250',
+        physicsBike: 'bike15_crf250',
         outfits: OUTFITS.lucy,
         kit: OUTFITS.lucy[0].kit,
         // Slighter than the others
@@ -539,8 +544,8 @@ const LEG_OFFROAD = { drag: 0.15, grip: 0.7, floorSpeed: 10 };
 // `leanMaxDeg` is the most the bike itself leans, in a world's degrees, before something under it grounds (a
 // scooter's floorboards and centre stand): no rider, mode or tuning leans it further (Vehicle.leanMostOf). A bike
 // without it is held by the grip and the rider's daring alone.
-// `topMs` is the bike's own top speed in m/s, for one slower than the classes go (BIKE_LIMITS holds a class at 0.7 of
-// BASE_TOP_MS, 106 mph): it is that whoever rides it. A bike without it has its class's.
+// `topMs` is the bike's own top speed in m/s, for one slower than its class (BIKE_LIMITS holds a class at 0.7 of
+// BASE_TOP_MS, 106 mph, or more): it is that whoever rides it. A bike without it has its class's.
 // `engine` is the engine's kind (single, parallel-twin, v-twin, triple, four, v4): the voice the sound gives it
 // (js/sound.js Sound.ENGINES, .agent/system/sound.md).
 const BIKE_MODELS = {
@@ -570,7 +575,12 @@ const BIKE_MODELS = {
     bike17_minimoto: { kind: 'sport', cls: 'mini', engine: 'single', light: true, kg: 81, spare: 0.1, rearLoad: 0.45, name: 'Pocket racer, black', year: 2022, paint: 0x020202, rearBrake: 'right', drive: 'chain', pose: { torsoLean: 0.6, style: 'race', elbowOut: 0.15, kneeOut: 0.6, kneeUp: 1.2 } },
     // Alex's first bike (the owner, 2026-12-24, with two reference pictures), and the one the whole game starts on.
     // 7.4 kW and 124 kg ready to ride, the published figures; 70 mph flat out (the owner, 2026-12-24)
-    bike18_ybr125: { kind: 'naked', cls: 'commuter', engine: 'single', kg: 124, topMs: 31.3, spare: 0.06, name: 'Commuter 125, silver', year: 2010, paint: 0x2c2f35, rearBrake: 'right', rearDrum: true, drive: 'chain', pose: { torsoLean: 0.12 } }
+    bike18_ybr125: { kind: 'naked', cls: 'commuter', engine: 'single', kg: 124, topMs: 31.3, spare: 0.06, name: 'Commuter 125, silver', year: 2010, paint: 0x2c2f35, rearBrake: 'right', rearDrum: true, drive: 'chain', pose: { torsoLean: 0.12 } },
+    // The same bike in red, Lucy's first (the owner, 2026-12-24, with a picture)
+    bike18_ybr125_red: { kind: 'naked', cls: 'commuter', engine: 'single', kg: 124, topMs: 31.3, spare: 0.06, name: 'Commuter 125, red', year: 2017, paint: 0x5d0101, rearBrake: 'right', rearDrum: true, drive: 'chain', pose: { torsoLean: 0.12 } },
+    // Alex's red naked four (the owner, 2026-12-24, with five pictures). 75 kW, 198 kg ready to ride and 230 km/h flat
+    // out, the published figures
+    bike19_hornet600: { kind: 'naked', cls: 'naked', engine: 'four', kg: 198, topMs: 63.9, spare: 0.47, name: 'Naked four, red', year: 2008, paint: 0x4a0001, rearBrake: 'right', drive: 'chain', pose: { torsoLean: 0.22 } }
 };
 // `far` is the bike as the touring crew ride it, a light file of its own made from the detail file (tools/blender/far.py)
 Object.entries(BIKE_MODELS).forEach(([id, bike]) => Object.assign(bike, { id, file: `assets/bikes/detail/${id}.glb`, far: `assets/bikes/far/${id}.glb`, keepFileColours: true }));

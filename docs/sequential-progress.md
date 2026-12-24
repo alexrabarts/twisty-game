@@ -2725,3 +2725,35 @@ The verge's grass blew in the wind while every tree stood still. The owner saw c
 - **What stays still**: everything, for a player whose system asks for reduced motion.
 - **Tests**: the full unit set (392 parts) has no failing name that the live game does not have.
 - **Shows little** on Innertkirchen, Göschenen to Susten and Susten to Gadmen.
+
+## 24 December 2026: a red 125 for Lucy
+
+The owner: "create another color-way of the same YBR model for Lucy", with a picture of a red one.
+
+- **The model** (`bike18_ybr125_red`): the silver 125's script builds it too, the same shape in other finishes. Red tank, tail and lamp bowl; black wings, front mudguard, engine, fork lowers, rail and heat shield. No lettering. The silver one's files are untouched.
+- **How it rides**: as the silver one in every number, 70 mph flat out (a test holds the two entries equal but for name, year and paint).
+- **Lucy's garage**: the red 125 is first, then the four bikes from before with their numbers unchanged (`physicsBike` the trail bike, as Alex's is his triple). In the group Lucy still rides the trail bike (`crewBike`).
+- **Old saves lose nothing**: `TourSystem.migrateLucy` gives Lucy one more open bike, once, marked `lucy125`. The marker is its own because a save made earlier the same day already has `start`.
+- **The unlock order** stays: Lucy after Tim. The test of first bikes by power now has Lucy level with Alex.
+
+## 24 December 2026: a red naked four for Alex
+
+The owner: "also create a red [600 naked four] for Alex", with five pictures of the one from 2007-10.
+
+- **The model** (`bike19_hornet600`, `tools/blender/bikes/bike19_hornet600.py`): measured off the left-side picture at the real 1,435 mm wheelbase. Candy red tank, lamp cheeks, mudguard, hugger and chain guard; warm silver hanger, peg plates, swingarm and tail; gold upside-down forks and calipers; four bronzed headers and a short silencer on the right. No badge, wordmark or plate lettering.
+- **The silver**: 0x9C9992 at 0.6 metalness read as white in the game's sun, as the 125's first silver did. It is 0x6A6762 at 0.8, and the exhaust and the indicators' glass are darker too.
+- **The lamp and the clocks, built twice** (the owner: "look at the headlamp and instrument cluster again"): the first lamp was one lit sheet, so it drew as a white block, and the clocks were a flat box with a lit panel. The lamp is now clear glass over a dark bowl, with a wide reflector above and a round lens under it, and only those two are lit. The clocks are an egg-shaped black shell with a silver rim, a round rev counter with a red needle and a grey display.
+- **The middle level's tone**: with every small part made plain steel it was 7 % brighter than the near one, and the red 125's was 6 % darker (limit 5 %). The discs keep their own finish here, and the red 125 keeps its pale indicators. Now 4.0 % and 3.3 %.
+- **No baked maps**: with them the file was 1,518,636 bytes, over the 1,258,291 limit. The same surface layers are in the vertex colours, as on most of the bikes: 1,019,616 bytes.
+- **How it rides**: the naked class, as Alex's triple, but 230 km/h flat out (`topMs` 63.9) and with less power to spare (75 kW, 198 kg). Alex's other bikes keep their numbers.
+- **The garage**: second, after the 125 and before the triple. `TourSystem.migrateFour` gives a save with more than the 125 open one more bike, once, marked `alexFour`.
+
+## 24 December 2026: the crags looked laid in courses
+
+The owner: "the rocks look too striated - can we make them overlap a bit and stagger the heights??"
+
+- **Cause** (`Roadside.block`): every block was moved up or down the bank until its top lay on its bed. The tops of a bed made one level edge, and a hillside of beds made long stripes. Soft places followed one bed too, so the grass between the rocks was striped as well.
+- **Now** (`Roadside.BREAK`): a block goes 0.3 of the way to its bed, its top stands 0.25 to 0.95 of a bed over the land, and it is 0.5 to 0.85 of a bed in half height. It lies up to 0.12 off the beds and 0.27 off the joints, is shorter, and stands further out over the one under it. The common dip and joints stay: without them the hill is a heap of boulders. Grass comes in patches.
+- **A first version** broke the heights only (longer blocks, softer turn): long strips were left low on the bank, so the blocks were made shorter and the grass was taken off the beds.
+- **The test** held the tops of one bed within 0.4 m, which is the look the owner asked to lose. In its place: the tops are spread over the bed (0.75 gathered before, 0.14 now, limit 0.3), blocks lap over each other, and none hangs over the land. The road's clearance is checked as before.
+- **Cost**: the same number of blocks within 9 % and the same time per picture (rocks on less rocks off, live and then new, back to back: tremola km 3.0 6.7 and 6.6 ms, km 8.4 4.2 and 4.0 ms, innertkirchen-guttannen km 3.1 5.1 and 5.2 ms).

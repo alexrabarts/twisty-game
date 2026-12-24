@@ -27,6 +27,8 @@ class TourSystem {
         // a rider's bikes open one by one, least powerful first (TourSystem.markRideFinished)
         this.bikeUnlocks = TourSystem.savedBikeUnlocks();
         this.migrateStart(savedProgress);
+        this.migrateLucy(savedProgress);
+        this.migrateFour(savedProgress);
 
         // Rider selection (persisted; must be unlocked). CHARACTERS is
         // defined in vehicle.js, loaded before this file.
@@ -85,15 +87,36 @@ class TourSystem {
                 if (this.legsFinished() >= legs && !this.earnedRiders.includes(id)) this.earnedRiders.push(id);
             }
             if (this.earnedRiders.includes('alex')) {
-                this.bikeUnlocks.alex = Math.max(1, Math.floor(Number(this.bikeUnlocks.alex)) || 1) + 1;
-                try {
-                    localStorage.setItem('twistyBikeUnlocks', JSON.stringify(this.bikeUnlocks));
-                } catch (e) {
-                    console.warn('TourSystem: the bike unlocks could not be saved:', e);
-                }
+                this.openOneMore('alex');
             }
         }
         this.saveProgress();
+    }
+
+    // Lucy's red 125 went in before her other bikes later that day: a save from before it (no `lucy125` in
+    // twistyProgress) with Lucy open has one bike more, so that none it had locks. Done once, as migrateStart
+    migrateLucy(savedProgress) {
+        if (this.unlockAll || savedProgress.lucy125) return;
+        if (this.isCharacterUnlocked('lucy')) this.openOneMore('lucy');
+        this.saveProgress();
+    }
+
+    // Alex's red naked four went in after the 125 and before the triple, the same day: a save from before it (no
+    // `alexFour`) with more than the 125 open has one bike more. Done once
+    migrateFour(savedProgress) {
+        if (this.unlockAll || savedProgress.alexFour) return;
+        if (Number(this.bikeUnlocks.alex) >= 2) this.openOneMore('alex');
+        this.saveProgress();
+    }
+
+    // A bike put in before the ones a rider's saved count stood for
+    openOneMore(characterId) {
+        this.bikeUnlocks[characterId] = Math.max(1, Math.floor(Number(this.bikeUnlocks[characterId])) || 1) + 1;
+        try {
+            localStorage.setItem('twistyBikeUnlocks', JSON.stringify(this.bikeUnlocks));
+        } catch (e) {
+            console.warn('TourSystem: the bike unlocks could not be saved:', e);
+        }
     }
 
     // The bikes of a rider that are open, least powerful first: the first, and one more for each ride finished on
@@ -221,7 +244,7 @@ class TourSystem {
 
     saveProgress() {
         try {
-            localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: this.completedLegs, riders: this.earnedRiders, start: TourSystem.FIRST_RIDER }));
+            localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: this.completedLegs, riders: this.earnedRiders, start: TourSystem.FIRST_RIDER, lucy125: true, alexFour: true }));
         } catch (e) {
             console.warn('TourSystem: the progress could not be saved:', e);
         }
@@ -560,8 +583,8 @@ class TourSystem {
 
 // The legs finished that open each rider, each leg once (TourSystem.legsFinished). The order is the power of each
 // rider's first bike (BIKE_MODELS `spare`, about 1.75 x its peak kW for each kg of bike and an 80 kg rider): Alex's 125
-// (7 kW), the scooter, then the trail single (about 13 kW), the light naked single (32 kW), the scrambler (53 kW) and
-// the retro sports triple (89 kW), spread over the ten legs of the tour
+// (7 kW), the scooter, then the light naked single (32 kW), the scrambler (53 kW) and the retro sports triple (89 kW),
+// spread over the ten legs of the tour. Lucy keeps her place after the scooter, on a 125 like Alex's
 TourSystem.RIDER_UNLOCKS = Object.freeze({ alex: 0, tim: 1, lucy: 2, shane: 3, guy: 5, steve: 7 });
 
 // The rider everyone starts with
