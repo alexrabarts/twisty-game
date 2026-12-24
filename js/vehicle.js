@@ -497,6 +497,9 @@ const BIKE_CLASSES = {
     mini: { maxSpeed: 0.62, acceleration: 0.72, steeringForce: 1.2, brakeForce: 0.92, comfortShake: 0.65 }
 };
 const LIGHT_BIKE = { maxSpeed: 0.85, acceleration: 0.9, steeringForce: 1.06, brakeForce: 0.95, comfortShake: 1.1 };
+// The top speed in m/s that a `maxSpeed` of 1 stands for (about 245 km/h)
+const BASE_TOP_MS = 68;
+
 // The range a scaled multiplier is held to, so a rider on a bike far from
 // their first (Steve's superbike against his retro triple) stays within
 // what the handling model was tuned over
@@ -536,6 +539,8 @@ const LEG_OFFROAD = { drag: 0.15, grip: 0.7, floorSpeed: 10 };
 // `leanMaxDeg` is the most the bike itself leans, in a world's degrees, before something under it grounds (a
 // scooter's floorboards and centre stand): no rider, mode or tuning leans it further (Vehicle.leanMostOf). A bike
 // without it is held by the grip and the rider's daring alone.
+// `topMs` is the bike's own top speed in m/s, for one slower than the classes go (BIKE_LIMITS holds a class at 0.7 of
+// BASE_TOP_MS, 106 mph): it is that whoever rides it. A bike without it has its class's.
 // `engine` is the engine's kind (single, parallel-twin, v-twin, triple, four, v4): the voice the sound gives it
 // (js/sound.js Sound.ENGINES, .agent/system/sound.md).
 const BIKE_MODELS = {
@@ -564,8 +569,8 @@ const BIKE_MODELS = {
     // handling's weight rules were tuned over (80 kg up, tests/unit/wheelie-pop.test.js)
     bike17_minimoto: { kind: 'sport', cls: 'mini', engine: 'single', light: true, kg: 81, spare: 0.1, rearLoad: 0.45, name: 'Pocket racer, black', year: 2022, paint: 0x020202, rearBrake: 'right', drive: 'chain', pose: { torsoLean: 0.6, style: 'race', elbowOut: 0.15, kneeOut: 0.6, kneeUp: 1.2 } },
     // Alex's first bike (the owner, 2026-12-24, with two reference pictures), and the one the whole game starts on.
-    // 7.4 kW and 124 kg ready to ride, the published figures
-    bike18_ybr125: { kind: 'naked', cls: 'commuter', engine: 'single', kg: 124, spare: 0.06, name: 'Commuter 125, silver', year: 2010, paint: 0x2c2f35, rearBrake: 'right', rearDrum: true, drive: 'chain', pose: { torsoLean: 0.12 } }
+    // 7.4 kW and 124 kg ready to ride, the published figures; 70 mph flat out (the owner, 2026-12-24)
+    bike18_ybr125: { kind: 'naked', cls: 'commuter', engine: 'single', kg: 124, topMs: 31.3, spare: 0.06, name: 'Commuter 125, silver', year: 2010, paint: 0x2c2f35, rearBrake: 'right', rearDrum: true, drive: 'chain', pose: { torsoLean: 0.12 } }
 };
 // `far` is the bike as the touring crew ride it, a light file of its own made from the detail file (tools/blender/far.py)
 Object.entries(BIKE_MODELS).forEach(([id, bike]) => Object.assign(bike, { id, file: `assets/bikes/detail/${id}.glb`, far: `assets/bikes/far/${id}.glb`, keepFileColours: true }));
@@ -611,7 +616,7 @@ class Vehicle {
         // Vehicle parameters
         this.speed = 20; // m/s (starts at ~72 km/h)
         this.minSpeed = 4; // m/s (~14 km/h) - below this, bike falls
-        this.maxSpeed = 68; // m/s (~245 km/h) - increased for more thrill
+        this.maxSpeed = BASE_TOP_MS;
         this.acceleration = 15; // m/s² - snappier acceleration
         this.brakeForce = 14; // m/s²: 20 x the owner's brake of 0.70 (.agent/system/handling.md, "The defaults")
         this.wheelbase = 1.4; // metres
@@ -7653,12 +7658,14 @@ Vehicle.physicsOf = (character, id) => {
     const own = named && knownBike(named) && (character.bikes || []).includes(named) ? named : Vehicle.bikeOf(character);
     const from = Vehicle.classOf(own);
     const to = Vehicle.classOf(id);
-    if (id === own || !from || !to) return physics;
-    for (const key of Object.keys(to)) {
-        const base = physics[key] !== undefined ? physics[key] : 1;
-        const [low, high] = BIKE_LIMITS[key];
-        physics[key] = Math.min(high, Math.max(low, base * to[key] / from[key]));
+    if (id !== own && from && to) {
+        for (const key of Object.keys(to)) {
+            const base = physics[key] !== undefined ? physics[key] : 1;
+            const [low, high] = BIKE_LIMITS[key];
+            physics[key] = Math.min(high, Math.max(low, base * to[key] / from[key]));
+        }
     }
+    if (BIKE_MODELS[id] && BIKE_MODELS[id].topMs) physics.maxSpeed = BIKE_MODELS[id].topMs / BASE_TOP_MS;
     return physics;
 };
 

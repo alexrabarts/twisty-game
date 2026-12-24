@@ -610,7 +610,7 @@ const HEAD_PHYSICS = {
     },
     alex: {
         // (the 125 went in before the triple on 2026-12-24; the triple and the adventure triple keep their numbers)
-        bike18_ybr125: { comfortShake: 0.4125, maxSpeed: 0.736842, acceleration: 0.75, brakeForce: 0.966, steeringForce: 1.139286, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
+        bike18_ybr125: { comfortShake: 0.4125, maxSpeed: 0.460294, acceleration: 0.75, brakeForce: 0.966, steeringForce: 1.139286, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
         bike02_speed_triple: { comfortShake: 0.55, maxSpeed: 1, acceleration: 1, brakeForce: 1.05, steeringForce: 1.1, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
         bike10_tiger900: { comfortShake: 0.378125, maxSpeed: 1.052632, acceleration: 0.925926, brakeForce: 1.1025, steeringForce: 1.080357, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 }
     },
@@ -721,10 +721,17 @@ describe('the stars of the rider card', () => {
     test('the 125 everyone starts on is the slowest of the first bikes, and easy to ride', () => {
         const alex = find('alex'), first = stars(alex, 'bike18_ybr125');
         expect(alex.bikes[0]).toBe('bike18_ybr125');
-        expect(first).toEqual({ speed: 2, accel: 1, handling: 4, jump: 3, comfort: 5 });
+        expect(first).toEqual({ speed: 1, accel: 1, handling: 4, jump: 3, comfort: 5 });
         for (const other of game.CHARACTERS) {
             if (other !== alex) expect(game.Vehicle.physicsOf(alex, alex.bikes[0]).maxSpeed).toBeLessThan(other.physics.maxSpeed);
         }
+    });
+
+    test('the 125 tops out at 70 mph on the speedometer whoever rides it (the owner, 2026-12-24)', () => {
+        expect(ride('alex', 'bike18_ybr125').maxSpeed * 2.237).toBeCloseTo(70, 1);
+        for (const other of game.CHARACTERS) expect(game.Vehicle.physicsOf(other, 'bike18_ybr125').maxSpeed * 68).toBeCloseTo(31.3, 9);
+        // The one bike with a top speed of its own: the rest have their class's
+        expect(Object.values(game.BIKE_MODELS).filter(bike => bike.topMs).map(bike => bike.id)).toEqual(['bike18_ybr125']);
     });
 
     test('a bike with more top speed under the same rider never shows less speed, and a tenth more shows more', () => {
