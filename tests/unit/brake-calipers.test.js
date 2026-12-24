@@ -96,6 +96,8 @@ const BIKES = {
     'bikes/detail/bike17_minimoto': { rear: [110, 125], front: [200, 210] },
     // A drum in the rear hub: no rear disc and no rear caliper (BIKE_MODELS rearDrum)
     'bikes/detail/bike18_ybr125': { rear: null, front: [165, 180] },
+    'bikes/detail/bike18_ybr125_red': { rear: null, front: [165, 180] },
+    'bikes/detail/bike19_hornet600': { rear: [100, 110], front: [200, 210] },
 };
 
 describe.each(Object.entries(BIKES))('assets/%s.glb brake calipers', (bike, where) => {
