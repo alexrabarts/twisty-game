@@ -2725,6 +2725,8 @@ void main() {`)
             c.access = this.ground && this.ground.access ? b.access || null : undefined;
             return c;
         };
+        // The buildings this has found no room for, which the distant villages must not show either (FarVillages.build)
+        const drawn = new Set();
         for (const b of buildings) {
             yield;
             // (the bench beside a road, 'shoulder', is known only on the 8 m grid, and took in houses that stand well clear of
@@ -2787,7 +2789,11 @@ void main() {`)
                 c.solids.push(...c.wagonSteps.rects);
             }
             houses.push(c);
+            drawn.add(b);
         }
+        // (written at once: a tile is made in steps, and one half made would read as houses with no room)
+        if (!this.leftOut) this.leftOut = new Set();
+        for (const b of buildings) this.leftOut[drawn.has(b) ? 'delete' : 'add'](b);
         // The doors of their cellar storeys (Scenery.doorOf; a big mapped wall's block has none), drawn with the footings,
         // clear of the front door and its steps
         const feet = houses.map(c => c.foot);

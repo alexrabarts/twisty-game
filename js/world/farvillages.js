@@ -6,7 +6,8 @@
 //               heading: a plastered ground floor, timber or plaster over it, a roof of slate or of old tiles
 //   the blocks  one mesh for each tile's square that has houses, out to REACH_M, made one a frame, nearest first. It stands
 //               on the land drawn there: the tile's while the tile is here, else the far grid's (WorldData.farHeight), and
-//               is made again when that changes
+//               is made again when that changes, and when the scenery has built the tile: a house it had no room for goes
+//               then, far off, and not as the bike comes near
 //   the change  a house within the scenery's reach is folded away in the vertex shader, about the same middle the scenery
 //               chose its houses by (Scenery.capsBike), HAND_S later, so the full house has faded in over it
 //
@@ -136,7 +137,7 @@ if (distance((modelMatrix * vec4(mid.x, 0.0, mid.y, 1.0)).xz, uFarHouseAt) <= uF
         let best = null, bestD = Infinity;
         for (const [key, list] of s.tiles) {
             const [tx, tz] = key.split(',').map(Number), d = Math.hypot((tx + 0.5) * m - eye.x, (tz + 0.5) * m - eye.z);
-            const block = s.blocks.get(key), land = env.data.tile(key) ? 'tile' : 'far';
+            const block = s.blocks.get(key), land = !env.data.tile(key) ? 'far' : env.scenery.perTile.has(key) ? 'built' : 'tile';
             if (block && block.mesh) block.mesh.visible = d <= FarVillages.REACH_M + m;
             if (d <= FarVillages.REACH_M && d < bestD && !(block && block.land === land)) { best = { key, list, tx, tz, land }; bestD = d; }
         }
@@ -144,9 +145,9 @@ if (distance((modelMatrix * vec4(mid.x, 0.0, mid.y, 1.0)).xz, uFarHouseAt) <= uF
     },
 
     build(s, { key, list, tx, tz, land }) {
-        const m = WorldData.TILE_M, env = s.env, was = s.blocks.get(key);
-        const height = land === 'tile' ? (x, z) => env.ground.tileHeight(x, z) ?? env.data.farHeight(x, z) : (x, z) => env.data.farHeight(x, z);
-        const made = FarVillages.geometry(list, tx * m, tz * m, height);
+        const m = WorldData.TILE_M, env = s.env, was = s.blocks.get(key), left = env.scenery.leftOut;
+        const height = land !== 'far' ? (x, z) => env.ground.tileHeight(x, z) ?? env.data.farHeight(x, z) : (x, z) => env.data.farHeight(x, z);
+        const made = FarVillages.geometry(left ? list.filter(b => !left.has(b)) : list, tx * m, tz * m, height);
         if (was && was.mesh) { s.group.remove(was.mesh); was.mesh.geometry.dispose(); }
         const block = { land, mesh: null };
         s.blocks.set(key, block);
