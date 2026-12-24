@@ -359,7 +359,9 @@ class RoadMesh {
         // (a viaduct's ribbon keeps the road's verge, out to its faces and under its parapets: RoadMesh.viaduct)
         const bridge = (row.bits & 2) !== 0 && !row.viaduct, tunnel = (row.bits & 5) !== 0;
         const verge = bridge ? RoadMesh.BRIDGE_VERGE_M : tunnel ? RoadMesh.TUNNEL_VERGE_M : RoadSurface.VERGE_M;
-        return [verge + (row.padN || 0), verge + (row.padP || 0)];
+        // (`vergeShare`: a finished end's last row, WorldEnvironment.endedRows)
+        const share = row.vergeShare ?? 1;
+        return [(verge + (row.padN || 0)) * share, (verge + (row.padP || 0)) * share];
     }
 
     // The lateral offsets of a row, the inside ones held within the bend's radius: {offsets, clamped}
@@ -429,6 +431,8 @@ class RoadMesh {
         rows.forEach((row, i) => along.push(row.s !== undefined ? row.s : i === 0 ? 0 : along[i - 1] + Math.hypot(row.x - rows[i - 1].x, row.z - rows[i - 1].z)));
         // A side road's markings by its class (RoadSurface.styles), read along the same metres
         const styled = rows.length && rows[0].centre !== undefined ? rows : RoadSurface.styles(rows.map((row, i) => ({ ...row, s: along[i] }))).map((style, i) => ({ ...rows[i], ...style }));
+        // (no markings round a finished end)
+        rows.forEach((row, i) => { if (row.unlined) styled[i] = { ...styled[i], centre: C.none, left: RoadSurface.EDGE.none, right: RoadSurface.EDGE.none }; });
         const period = RoadSurface.PERIOD_M;
         const base = rows.length ? Math.floor(along[0] / period) : 0;
         const n = rows.length;

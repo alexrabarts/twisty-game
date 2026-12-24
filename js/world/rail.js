@@ -174,6 +174,26 @@ class WorldRail {
         return out.sort((a, b) => a.d - b.d || a.pc.id - b.pc.id || a.i - b.i);
     }
 
+    // Whether open track's bed lies over (x, z), or within `room` of it: not a tunnel's, nor a bridge's over the land
+    // (asked for every tuft and stone near the bike, so it makes no list)
+    bedOver(x, z, room = 0) {
+        const m = WorldRail.HASH_M, reach = WorldRail.BED_MOST_M + room, F = WorldRail.FLAG;
+        for (let cx = Math.floor((x - reach) / m); cx <= Math.floor((x + reach) / m); cx++) {
+            for (let cz = Math.floor((z - reach) / m); cz <= Math.floor((z + reach) / m); cz++) {
+                const held = this.hash.get(`${cx},${cz}`);
+                if (held) for (const [id, i] of held) {
+                    const pc = this.byId.get(id);
+                    if (pc.f[i] & (F.tunnel | F.bridge)) continue;
+                    const dx = pc.x[i + 1] - pc.x[i], dz = pc.z[i + 1] - pc.z[i], l2 = dx * dx + dz * dz;
+                    const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - pc.x[i]) * dx + (z - pc.z[i]) * dz) / l2)) : 0;
+                    if (Math.hypot(x - pc.x[i] - dx * t, z - pc.z[i] - dz * t) < WorldRail.bedHalf(pc, i) + room) return true;
+                }
+            }
+        }
+        return false;
+    }
+    static get BED_MOST_M() { return 6; }
+
     // The half width of the bed at a sample (a double track carries two)
     static bedHalf(pc, i) {
         return pc.section.bedHalf + (pc.f[i] & WorldRail.FLAG.double ? pc.section.trackGap / 2 : 0);
@@ -404,11 +424,13 @@ class WorldRail {
         const pc = this.byId.get(st.piece);
         if (!pc) return null;
         const s = pc.s[Math.min(st.i, pc.n - 1)];
-        const half = (st.platformM || 100) / 2;
+        // (cut to the length that stands clear of the roads and houses, and laid where it does: centred on the station's
+        // point, a shortened platform lay across the road at Innertkirchen Grimseltor. 0: no room for one)
+        const half = (st.platformM ?? 100) / 2, mid = st.platformM && Number.isFinite(st.platformS) ? st.platformS : s;
         const p = WorldRail.pointAt(pc, s);
-        const top = pc.gauge === 'standard' ? 0.55 : 0.35;
+        const top = half === 0 ? 0 : pc.gauge === 'standard' ? 0.55 : 0.35;
         const edge = pc.section.gauge / 2 + (pc.gauge === 'standard' ? 0.95 : 0.8) + (pc.f[st.i] & WorldRail.FLAG.double ? pc.section.trackGap / 2 : 0);
-        return { name: st.name, piece: pc.id, gauge: pc.gauge, s, x: p.x, y: p.y, z: p.z, heading: p.heading, side: st.side || 1, platform: { s0: Math.max(0, s - half), s1: Math.min(pc.length, s + half), edge, width: st.platformW || 3.5, top }, building: st.building || null };
+        return { name: st.name, piece: pc.id, gauge: pc.gauge, s, x: p.x, y: p.y, z: p.z, heading: p.heading, side: st.side || 1, platform: { s0: Math.max(0, mid - half), s1: Math.min(pc.length, mid + half), edge, width: st.platformW || 3.5, top }, building: st.building || null };
     }
 
     // A service as the trains ride it: its path's samples end to end, with the speed each allows and the stops

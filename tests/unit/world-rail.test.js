@@ -407,10 +407,9 @@ const KNOWN = {
     // Andermatt's yard and the line to the Oberalp: a track the importer could not move clear of a side road's band
     'worlds/gotthard/': { over: 1, band: 2 },
     // Andermatt's yard (over, band), the end of the Göschenen viaduct (gap) and four short bridges' middles held by the
-    // track beside them. The land under the steep lines is held now (WorldRail.shapeTile's railBed): 85 gaps were
-    'worlds/susten/': { over: 1, gap: 1, deck: 4, band: 2 },
-    // the funicular Handegg to Gelmersee, where a trestle meets the slope: 173 were, the land dug from under it
-    'worlds/haslital/': { gap: 1 }
+    // track beside them. The land under the steep lines is held now (WorldRail.shapeTile's railBed): 85 gaps were here,
+    // and 173 under the funicular Handegg to Gelmersee
+    'worlds/susten/': { over: 1, gap: 2, deck: 4, band: 2 }
 };
 const FOLDERS = { 'world/': 'tremola', 'worlds/airolo/': 'airolo-lookout', 'worlds/gotthard/': 'gotthard-north', 'worlds/susten/': 'andermatt-goeschenen', 'worlds/haslital/': 'gadmen-innertkirchen', 'worlds/furka/': 'grimsel-furka' };
 

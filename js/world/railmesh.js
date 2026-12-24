@@ -39,7 +39,8 @@ class RailMesh {
     // The colours (sRGB): measured neutral tones of ballast, concrete, steel and plaster
     static get COLOUR() {
         return RailMesh.colours || (RailMesh.colours = Object.freeze({
-            ballast: [0.55, 0.53, 0.5], ballastDark: [0.45, 0.43, 0.4], formation: [0.42, 0.39, 0.34],
+            // (as dark as crushed stone with brake dust on it: paler, a line in the sun read as a concrete slab)
+            ballast: [0.4, 0.375, 0.34], ballastDark: [0.33, 0.305, 0.275], formation: [0.42, 0.39, 0.34],
             sleeper: [0.54, 0.53, 0.5], sleeperOld: [0.33, 0.27, 0.22], railSide: [0.33, 0.27, 0.23], railHead: [0.66, 0.66, 0.67], rack: [0.3, 0.29, 0.28],
             mast: [0.56, 0.57, 0.58], wire: [0.2, 0.18, 0.16],
             concrete: [0.6, 0.59, 0.56], concreteDark: [0.42, 0.41, 0.39], stone: [0.55, 0.52, 0.47], lining: [0.2, 0.2, 0.2], void: [0.03, 0.03, 0.03],
@@ -160,7 +161,7 @@ class RailMesh {
         for (const st of this.rail.stations) {
             const d = Math.hypot(st.x - cx, st.z - cz);
             if (d > RailMesh.FAR_M) continue;
-            this.platform(out, st);
+            if (st.platform.s1 > st.platform.s0) this.platform(out, st);
             if (st.building) this.building(out, st.building, st.y + st.platform.top);
             if (d < RailMesh.SIGN_M) near.push(st);
             yield;
@@ -779,7 +780,7 @@ class RailMesh {
             const k = A.index.get(st.name);
             const v0 = 1 - (k + 1) / A.rows, v1 = 1 - k / A.rows;
             const side = -st.side;
-            for (const s of [st.platform.s0 + (st.platform.s1 - st.platform.s0) * 0.2, st.platform.s0 + (st.platform.s1 - st.platform.s0) * 0.8]) {
+            for (const s of new Set([0.2, 0.8].map(t => st.platform.s0 + (st.platform.s1 - st.platform.s0) * t))) {
                 const p = WorldRail.pointAt(pc, s);
                 const fr = RailMesh.frame(pc, p.i, Math.max(0, Math.min(1, p.t)));
                 const u = side * (st.platform.edge + st.platform.width * 0.55), y = st.y + st.platform.top;

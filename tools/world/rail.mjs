@@ -54,7 +54,7 @@ export const RAIL_FLAG = Object.freeze({ tunnel: 1, bridge: 2, gallery: 4, roofe
 //                  (RoadMesh.TUBE_WALL_M and the wall's depth)
 //   separateM      a track this far over or under a road is grade separated from it (a bridge or a tunnel);
 //                  overTubeM over a road's tube, underDeckM under a road's bridge (or a track's bridge over a road)
-//   laidDeckM      a track this far over the land stands on a deck (the lines whole)
+//   laidDeckM      a track laid by a junction this far over the land stands on a deck (the lines whole)
 //   crossingDyM    a track that crosses a road within this of its height crosses it on a level crossing
 //   crossingEaseM  past a level crossing's band the track eases back to its own height over this length
 //   pushMaxM       a track moves at most this far square off a road's band
@@ -590,17 +590,16 @@ export function buildRail({ world, rows, stationRows, whole = false }) {
   if (whole) {
     const at = new Set(clearances(pieces, world, roads, RAIL.batterReachM, true).junctions.map(j => `${j.piece}:${j.s}`));
     for (const pc of pieces) for (const p of pc.samples) if (at.has(`${pc.id}:${round(p.s, 10)}`)) p.f |= RAIL_FLAG.laid;
-    // (over ground that falls away under it, a deck: the land has the real embankments in it, so a line this far over it
-    // stands on a bridge the map does not name, as the Göschenen viaduct's ends and the Gelmer funicular's trestle)
+    // (over ground that falls away under it, a deck: the map ends a bridge a sample or two short beside some junctions, as
+    // the Göschenen viaduct's)
     for (const pc of pieces) for (const p of pc.samples) {
-      const g = p.f & (RAIL_FLAG.tunnel | RAIL_FLAG.crossing) ? null : landHeight(world.tiles, p.x, p.z);
+      const g = p.f & RAIL_FLAG.laid && !(p.f & (RAIL_FLAG.tunnel | RAIL_FLAG.crossing)) ? landHeight(world.tiles, p.x, p.z) : null;
       if (g !== null && p.y - g > RAIL.laidDeckM) p.f |= RAIL_FLAG.bridge;
     }
     // (in the junction's own paving, at its height, the rails lie flush as on a crossing)
-    const paved = new Set(clearances(pieces, world, roads).junctions.map(j => `${j.piece}:${j.s}`));
-    const hubs = (world.nodes || []).filter(n => n.degree >= 3);
+    const hubs = (world.nodes || []).filter(n => n.degree >= 3).map(n => ({ x: n.x, z: n.z, y: n.y, half: Math.max(0, ...roads.near(n.x, n.z, 2).map(r => r.half)) }));
     for (const pc of pieces) for (const p of pc.samples) {
-      if (paved.has(`${pc.id}:${round(p.s, 10)}`) && !(p.f & RAIL_FLAG.bridge) && hubs.some(n => Math.hypot(n.x - p.x, n.z - p.z) < 16 && Math.abs(n.y - p.y) < RAIL.crossingDyM)) p.f |= RAIL_FLAG.crossing;
+      if (p.f & RAIL_FLAG.laid && !(p.f & RAIL_FLAG.bridge) && hubs.some(n => Math.hypot(n.x - p.x, n.z - p.z) < n.half + 2 && Math.abs(n.y - p.y) < RAIL.crossingDyM)) p.f |= RAIL_FLAG.crossing;
     }
   } else pieces = cutAtJunctions(pieces, world, roads);
   report.pieces = pieces.length;
