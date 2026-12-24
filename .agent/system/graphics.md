@@ -243,6 +243,16 @@ A desktop starts at Ultra (`Quality.START`), a phone where it did before (Low, M
 
 The settings dialog (`js/settings.js`) sets the preset: Auto releases the ladder (`quality.release`), Low, Balanced and High fix it (`quality.fix`) at `low`, `high` and `ultra`.
 
+## Rain on the visor
+
+`js/visor.js` (`VisorRain`), drawn by `Graphics.renderVisor`. The last pass: the composite (or the edge smoothing) goes to `visorTarget`, and the visor's pass draws that to the canvas with the drops on it. It bends the finished picture, as glass in front of the eye does, so no other pass knows about it. A dry glass skips the pass.
+
+- **The water** (`VisorRain.step`): `amount` rises over 3 s in full rain and falls over 6 s out of it. The rain that reaches the rider (`VisorRain.reaching`) is the weather's rain by its strength, less the cover of a tunnel or a gallery (`tubeShareAt`).
+- **Three kinds of drop**: beads that sit and dry, runners that slide down at a low speed, streamers the wind drives outward. How far the last two have gone is added up each frame, so a change of speed changes how fast a drop moves and never where it is.
+- **The middle stays clear** (`LOOK.clear`, `LOOK.full`): the rider has to read the road there.
+- **The program** is made on the first frame, under the picture, not at the first rain in mid-ride.
+- **Backticks**: the shader is a template string, so a backtick in one of its comments ends it.
+- **Cost**: 0.6 to 1.1 ms with the glass wet at 2880 x 1800 on the Mac mini, on frames of 23 to 30 ms. It is not in the table above, which is a dry ride's.
 
 ## The held shot at a leg's end
 

@@ -2757,3 +2757,12 @@ The owner: "the rocks look too striated - can we make them overlap a bit and sta
 - **A first version** broke the heights only (longer blocks, softer turn): long strips were left low on the bank, so the blocks were made shorter and the grass was taken off the beds.
 - **The test** held the tops of one bed within 0.4 m, which is the look the owner asked to lose. In its place: the tops are spread over the bed (0.75 gathered before, 0.14 now, limit 0.3), blocks lap over each other, and none hangs over the land. The road's clearance is checked as before.
 - **Cost**: the same number of blocks within 9 % and the same time per picture (rocks on less rocks off, live and then new, back to back: tremola km 3.0 6.7 and 6.6 ms, km 8.4 4.2 and 4.0 ms, innertkirchen-guttannen km 3.1 5.1 and 5.2 ms).
+
+## 24 December 2026: rain on the visor
+
+From the owner's queue of shader work.
+
+- **What it is**: drops on the glass in the rain, each a small lens that shows the scene upside down. They sit and dry, slide down at a low speed, and stream outward in the wind at a high one. The middle of the view stays clear. In a tunnel no new drops land and the glass dries.
+- **How** (`js/visor.js`): one pass over the finished picture, drawn only while the glass is wet. A dry ride costs nothing. Off in the Low preset.
+- **A first version** bent the picture by a tenth of the view: the drops read as thin outlines, not as water. Now by 0.16 to 0.36 of it, and the streamers are as round as the beads.
+- **Cost** (wet against dry, 40 draws each, Mac mini, tremola from km 7.9 to 9.3 in full rain): desktop 1.1, 0.6 and 1.1 ms on 23 to 30 ms. Phone size 0.1, 0.1 and 1.9 ms on 8 to 10 ms. Not timed on a real phone.

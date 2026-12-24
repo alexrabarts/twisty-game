@@ -93,6 +93,7 @@ The lighting and screen effects are one table, `Effects.LIST` in `js/effects.js`
 | Colour grade (`grade`) | off, on | `Graphics.setEffects({ grade })`: after the tone map, an S-curve of contrast and cool shadows and warm highlights from `GFX_GRADES` (each time of day) or `GFX_GRADE_WEATHER` (rain, snow, fog), eased over about a second so a blend zone does not jump | `js/graphics.js` |
 | Edge smoothing (`smoothing`) | off, on | `Graphics.setEffects({ smoothing })`: the composite draws to a target and an FXAA pass (`GFX_SMOOTH`) draws it to the canvas | `js/graphics.js` |
 | Headlight glare (`streaks`) | off, on | `Graphics.setEffects({ streaks })`: two horizontal passes over the bloom's bright pass at a quarter of the frame (`GFX_STREAK`), added in the composite by the night and the rain (`Graphics.setGlare`). In clear daylight nothing is drawn | `js/graphics.js` |
+| Rain on the visor (`visorRain`) | off, on | `Graphics.setEffects({ visor })`: a full-screen pass over the finished picture, drawn only while the visor is wet | `js/visor.js`, `js/graphics.js` |
 | Speed blur (`edgeBlur`) | off, on | `Graphics.setEffects({ edgeBlur })`: the composite's radial blur at the screen edges, which the game had before the effects. A page without post-processing keeps its CSS overlay | `js/graphics.js` |
 
 - **Off is the game as it was.** Every effect at `off` but the speed blur draws the frame of the game before the effects; a probe compares the two pixel by pixel (see [graphics.md](graphics.md), "What the effects cost").
