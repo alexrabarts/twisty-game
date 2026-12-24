@@ -2702,4 +2702,5 @@ The owner: "i need a new starter bike for alex", a silver 2010 125 commuter, wit
 - **The order**: Alex 0, Tim 1, Lucy 2, Shane 3, Guy 5, Steve 7.
 - **Old saves lose nothing**: `TourSystem.migrateStart` moves a save over once. It keeps every rider the old order had opened, Tim with them, and Alex's open bikes stay open with the 125 before them. A saved choice of rider stays.
 - **The group**: Alex still rides the naked triple when another rider is the player (`crewBike`). A 125 cannot keep the group's pace.
+- **The distant model**: from straight ahead it was 16 % brighter than the near one. It shades by its points, and each fork leg had points at its ends only. The legs are now in five pieces there, and the worst view is 8 % off (limit 15 %).
 - **Tests**: the drum has its own checks (it sits on the right hub, 65 to 90 mm in radius, with no caliper), and the 125's axles are held to its real wheelbase. No limit for another bike moved.

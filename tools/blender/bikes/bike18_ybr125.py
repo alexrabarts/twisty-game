@@ -93,7 +93,15 @@ def front_end(k):
         a, b = (side * FORK_X, axle[0], axle[1]), (side * FORK_X, TOP[0], TOP[1])
         # Conventional forks: silver lowers, thin bright stanchions above
         k.box((0.05, 0.07, 0.055), E.along(a, b, 0.012), "alu", rot=E.tilt(a, b), bevel=0.012)
-        k.rod(E.along(a, b, 0.02), E.along(a, b, 0.5), 0.0225, "alu", seg=16, top=0.0245)
+        # (the distant model shades by its points: in one piece the leg lost the dark middle beside the wheel, and from
+        # straight ahead the bike turned 16 % brighter at the switch)
+        pieces = 5 if k.low else 1
+        # (each piece alone is under the size the distant model drops)
+        keep, k.keep = k.keep, True
+        for i in range(pieces):
+            t0, t1 = i / pieces, (i + 1) / pieces
+            k.rod(E.along(a, b, 0.02 + 0.48 * t0), E.along(a, b, 0.02 + 0.48 * t1), 0.0225 + 0.002 * t0, "alu", seg=10 if k.low else 16, top=0.0225 + 0.002 * t1)
+        k.keep = keep
         k.rod(E.along(a, b, 0.49), E.along(a, b, 0.52), 0.027, "rubber", seg=14)
         k.rod(E.along(a, b, 0.5), E.along(a, b, 1.03), 0.0155, "chrome", seg=14)
         if side > 0:
