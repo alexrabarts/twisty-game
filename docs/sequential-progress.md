@@ -2785,3 +2785,12 @@ From the owner's queue of shader work.
 - **A first version** bent the picture by a tenth of the view: the drops read as thin outlines, not as water. Now by 0.16 to 0.36 of it, and the streamers are as round as the beads.
 - **Cost** (wet against dry, 40 draws each, Mac mini, tremola from km 7.9 to 9.3 in full rain): desktop 1.1, 0.6 and 1.1 ms on 23 to 30 ms. Phone size 0.1, 0.1 and 1.9 ms on 8 to 10 ms. Not timed on a real phone.
 - **Full unit set**: all 395 parts answered. New against the last full run: `world-traffic-kinds` ('the riders of the group pass it') and the Gotthard North window in `world-build-steps`. Both are on record as failing by chance on `main`, and the visor changes no world code.
+
+## 24 December 2026: the streams run and the waterfalls fall
+
+From the owner's queue of shader work. Until now the game drew lakes only: the Aare, the Reuss and every brook were dry grass.
+
+- **What it does**: every mapped stream beside every leg is running water, from a brook a metre wide to the Aare at 15 m, with white water where it is steep. The Handegg fall is beside the road on the Grimsel leg, and the Reuss runs down the Schöllenen.
+- **What it is**: `js/world/streams.js` and `tools/streams/extract.mjs`; the rules and the cost are in `.agent/system/graphics.md`, "The streams and the falls". No world folder is changed.
+- **Found on the way**: the first strips were level across and cut the banks in a saw-tooth (now laid on the land, and the line moved to the low ground); full reflection made the water as blue as a pool; every steep brook was as white as a painted line; and the strips faced down, so they were lit from below, which `tests/unit/streams.test.js` found.
+- **Seen, not changed**: blocks of the crag come through the wall of the gallery at Handegg (guttannen-grimsel about s 26 220), with the streams off too.

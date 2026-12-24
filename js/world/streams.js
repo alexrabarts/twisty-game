@@ -1,0 +1,525 @@
+// Streams: the brooks, rivers and waterfalls beside the ride, drawn as running water. Their lines come from the map
+// (assets/streams/<folder>.json, written by tools/streams/extract.mjs); the height comes from the drawn land. The rules
+// are in .agent/system/graphics.md, "The streams and the falls".
+//
+//   ribbon    one mesh for each tile a stream crosses: a strip laid on the land, the water in its middle and a wet
+//             stony bank each side. The water's width comes from the kilometres of stream above it (widthOf)
+//   flow      each row carries the time the water takes to reach it from the stream's head (`travel`). The pattern is
+//             read at travel less the clock, so it runs down the hill, faster and drawn out longer where it is steep
+//   foam      white grows with the slope: a clear brook on the flat, a white one on a hillside, a curtain at a fall
+//   far off   a strip thinner than a pixel is widened to one and let through by as much, so a stream across the
+//             valley is a steady thin line and does not flicker
+//   mist      soft puffs at the foot of the falls (High)
+//
+// The effect row 'streams' (js/effects.js) chooses the level. The physics never reads any of it.
+class Streams {
+    // Metres of water across for the kilometres of stream above (a brook of 1 km is 1 m, the Aare below Guttannen 15 m)
+    static widthOf(km) { return Math.min(16, Math.max(0.7, 0.95 * Math.sqrt(Math.max(0, km)))); }
+    // The rows' spacing along the water (m)
+    static get ROW_M() { return 6; }
+    // The slope is read over this much of the stream (m), so one mapped point off its place makes no fall
+    static get SLOPE_M() { return 9; }
+    // The strip over the land (m), and over it at a fall, where the water stands off the rock
+    static get LIFT_M() { return 0.06; }
+    static get FALL_LIFT_M() { return 0.5; }
+    // The water goes under a road: it fades out over this from the road's edge (m). A deck this far over it is a bridge
+    static get ROAD_M() { return [0.3, 1.8]; }
+    static get DECK_M() { return 2; }
+    // Falls of this much and more throw mist
+    static get MIST_DROP_M() { return 8; }
+    static get MIST_WIDTH_M() { return 2; }
+    static get MIST_PUFFS() { return 36; }
+    static get BUILDS_PER_FRAME() { return 1; }
+
+    static get LOOK() {
+        return {
+            // clear mountain water over stones, its depths, foam, and the wet stones of the bank (sRGB)
+            shallow: [0.235, 0.29, 0.26], deep: [0.13, 0.24, 0.23], foam: [0.76, 0.80, 0.80], bank: [0.29, 0.28, 0.26]
+        };
+    }
+
+    // How white the water is, and how fast it runs (m/s), for its slope (fall over run)
+    static whiteOf(slope) { return Math.min(1, Math.max(0, (Math.sqrt(Math.max(0, slope)) - 0.05) / 1.25)); }
+    static speedOf(slope, width) { return Math.min(10, 0.6 + 5.2 * Math.sqrt(Math.max(0, slope)) + 0.09 * width); }
+
+    static get LEVELS() { return { off: null, low: { mist: false }, high: { mist: true } }; }
+
+    static fileOf(base) { return `assets/streams/${base.replace(/\/$/, '').replace(/^worlds\//, '')}.json`; }
+
+    // The file read into rows every ROW_M or less: each run { n, x, z, y, sx, sz (across the water), width, slope,
+    // travel, fall }, the last a 1 inside a span the map calls a waterfall
+    static decode(json) {
+        return json.runs.map((run, id) => {
+            const count = run.p.length / 3, px = [], pz = [], py = [];
+            let x = 0, z = 0, y = 0;
+            for (let i = 0; i < count; i++) {
+                x += run.p[i * 3]; z += run.p[i * 3 + 1]; y += run.p[i * 3 + 2];
+                px.push(x / 10); pz.push(z / 10); py.push(y / 10);
+            }
+            const rows = { x: [], z: [], y: [], fall: [], along: [] };
+            let along = 0;
+            const falls = k => run.falls.some(([a, b]) => k >= a && k < b);
+            for (let i = 0; i < count; i++) {
+                const last = i === count - 1;
+                const run3 = last ? 0 : Math.hypot(px[i + 1] - px[i], py[i + 1] - py[i], pz[i + 1] - pz[i]);
+                const parts = last ? 1 : Math.max(1, Math.ceil(run3 / Streams.ROW_M));
+                for (let q = 0; q < parts; q++) {
+                    const t = q / parts;
+                    rows.x.push(last ? px[i] : px[i] + (px[i + 1] - px[i]) * t);
+                    rows.z.push(last ? pz[i] : pz[i] + (pz[i + 1] - pz[i]) * t);
+                    rows.y.push(last ? py[i] : py[i] + (py[i + 1] - py[i]) * t);
+                    rows.fall.push(!last && falls(i) || (last && falls(i - 1)) ? 1 : 0);
+                    rows.along.push(along + run3 * t);
+                }
+                along += run3;
+            }
+            // The map's corners rounded: water turns in a curve
+            for (let pass = 0; pass < 3; pass++) for (const line of [rows.x, rows.z]) {
+                const was = line.slice();
+                for (let i = 1; i + 1 < line.length; i++) line[i] = (was[i - 1] + 2 * was[i] + was[i + 1]) / 4;
+            }
+            const n = rows.x.length, out = { id, n, x: rows.x, z: rows.z, y: rows.y, fall: rows.fall, sx: new Float32Array(n), sz: new Float32Array(n), width: new Float32Array(n), slope: new Float32Array(n), travel: new Float32Array(n) };
+            for (let i = 0; i < n; i++) {
+                const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+                const dx = rows.x[b] - rows.x[a], dz = rows.z[b] - rows.z[a], l = Math.hypot(dx, dz) || 1;
+                out.sx[i] = -dz / l; out.sz[i] = dx / l;
+                let lo = i, hi = i;
+                while (lo > 0 && rows.along[i] - rows.along[lo] < Streams.SLOPE_M / 2) lo--;
+                while (hi < n - 1 && rows.along[hi] - rows.along[i] < Streams.SLOPE_M / 2) hi++;
+                let flat = 0;
+                for (let k = lo; k < hi; k++) flat += Math.hypot(rows.x[k + 1] - rows.x[k], rows.z[k + 1] - rows.z[k]);
+                out.slope[i] = Math.max(0, rows.y[lo] - rows.y[hi]) / Math.max(1, flat);
+                if (rows.fall[i]) out.slope[i] = Math.max(1.8, out.slope[i]);
+                out.width[i] = Streams.widthOf(run.up[0] + (run.up[1] - run.up[0]) * (along ? rows.along[i] / along : 0));
+                if (i) out.travel[i] = out.travel[i - 1] + (rows.along[i] - rows.along[i - 1]) * 2 / (Streams.speedOf(out.slope[i - 1], out.width[i - 1]) + Streams.speedOf(out.slope[i], out.width[i]));
+            }
+            return out;
+        });
+    }
+
+    // The spans of rows each tile holds, by its key: [run, first row, last row] (a pair of rows is the tile's that holds
+    // the middle between them)
+    static byTile(runs) {
+        const tiles = new Map(), m = WorldData.TILE_M;
+        runs.forEach((run, r) => {
+            let key = null, span = null;
+            for (let i = 0; i + 1 < run.n; i++) {
+                const k = `${Math.floor((run.x[i] + run.x[i + 1]) / 2 / m)},${Math.floor((run.z[i] + run.z[i + 1]) / 2 / m)}`;
+                if (k !== key) {
+                    key = k;
+                    span = [r, i, i + 1];
+                    if (!tiles.has(k)) tiles.set(k, []);
+                    tiles.get(k).push(span);
+                } else span[2] = i + 1;
+            }
+        });
+        return tiles;
+    }
+
+    // Whether (x, z) is in the water of a stream, or within `more` metres of it: nothing grows or stands there
+    static get HASH_M() { return 16; }
+    static wet(streams, x, z, more = 0) {
+        if (!streams) return false;
+        const cell = Streams.HASH_M, { runs, hash } = streams;
+        for (let cx = Math.floor((x - more) / cell); cx <= Math.floor((x + more) / cell); cx++) {
+            for (let cz = Math.floor((z - more) / cell); cz <= Math.floor((z + more) / cell); cz++) {
+                const list = hash.get(cx * 65536 + cz);
+                if (list) for (let k = 0; k < list.length; k += 2) {
+                    const run = runs[list[k]], i = list[k + 1], dx = run.x[i + 1] - run.x[i], dz = run.z[i + 1] - run.z[i], l = dx * dx + dz * dz;
+                    const t = l ? Math.max(0, Math.min(1, ((x - run.x[i]) * dx + (z - run.z[i]) * dz) / l)) : 0;
+                    if (Math.hypot(run.x[i] + dx * t - x, run.z[i] + dz * t - z) < run.width[i] / 2 + more) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    static hashOf(runs) {
+        const hash = new Map(), cell = Streams.HASH_M;
+        runs.forEach((run, r) => {
+            for (let i = 0; i + 1 < run.n; i++) {
+                const half = run.width[i] / 2;
+                for (let cx = Math.floor((Math.min(run.x[i], run.x[i + 1]) - half) / cell); cx <= Math.floor((Math.max(run.x[i], run.x[i + 1]) + half) / cell); cx++) {
+                    for (let cz = Math.floor((Math.min(run.z[i], run.z[i + 1]) - half) / cell); cz <= Math.floor((Math.max(run.z[i], run.z[i + 1]) + half) / cell); cz++) {
+                        const key = cx * 65536 + cz, list = hash.get(key);
+                        if (list) list.push(r, i); else hash.set(key, [r, i]);
+                    }
+                }
+            }
+        });
+        return hash;
+    }
+
+    // The falls that throw mist: { x, y, z, drop, width } at the foot of each mapped fall of MIST_DROP_M or
+    // more, and of a run as steep where the stream is over MIST_WIDTH_M
+    static feet(runs) {
+        const out = [];
+        for (const run of runs) {
+            let from = -1, mapped = false;
+            for (let i = 0; i <= run.n; i++) {
+                const falling = i < run.n && run.slope[i] >= 1.2;
+                if (falling && from < 0) { from = i; mapped = false; }
+                if (falling && run.fall[i]) mapped = true;
+                if (falling || from < 0) continue;
+                const drop = run.y[from] - run.y[i - 1];
+                if (drop >= Streams.MIST_DROP_M && (mapped || run.width[i - 1] >= Streams.MIST_WIDTH_M)) out.push({ x: run.x[i - 1], y: run.y[i - 1], z: run.z[i - 1], drop, width: run.width[i - 1] });
+                from = -1;
+            }
+        }
+        return out;
+    }
+
+    // One tile's strip as plain arrays (no THREE), or null. `land(x, z)` is the drawn land's height there (or null) and
+    // `open(x, z, y)` how much of the water shows beside a road (0 to 1). Positions are the tile's own metres.
+    // `flow` is [travel, metres across, half the water's width, white], `strip` [across x, across z, half the strip, cover]
+    static strip(tx, tz, spans, runs, land, open) {
+        const positions = [], normals = [], flow = [], strip = [], index = [], m = WorldData.TILE_M, ox = tx * m, oz = tz * m;
+        for (const [r, first, last] of spans) {
+            const run = runs[r];
+            // (a river's strip takes the land's shape across it in four parts, a brook's in two)
+            let most = 0;
+            for (let i = first; i <= last; i++) most = Math.max(most, run.width[i]);
+            const parts = most > 4 ? 4 : 2;
+            let before = -1, shown = 0;
+            for (let i = first; i <= last; i++) {
+                const x = run.x[i], z = run.z[i], half = run.width[i] / 2, wide = half * 1.35 + 0.5, sx = run.sx[i], sz = run.sz[i];
+                const slope = run.slope[i], white = Streams.whiteOf(slope), at = land(x, z), y = at === null ? run.y[i] : at;
+                // The stream's two ends taper: it rises out of the ground, and runs into a lake or a bigger water
+                const cover = open(x, z, y) * Math.min(1, (i + 0.35) / 2);
+                // Over the land, and over the rise of the land between this row and the next: a chord cuts a hump
+                let hump = 0;
+                for (const j of [i - 1, i + 1]) {
+                    if (at === null || j < 0 || j >= run.n) continue;
+                    const there = land(run.x[j], run.z[j]), mid = land((x + run.x[j]) / 2, (z + run.z[j]) / 2);
+                    if (there !== null && mid !== null) hump = Math.max(hump, mid - (at + there) / 2);
+                }
+                const lift = Streams.LIFT_M + Math.min(1, hump) + Streams.FALL_LIFT_M * Math.max(0, white - 0.7) / 0.3;
+                const nl = Math.hypot(1, slope), fx = sz, fz = -sx, base = positions.length / 3;
+                for (let c = 0; c <= parts; c++) {
+                    const side = c * 2 / parts - 1, px = x + sx * wide * side, pz = z + sz * wide * side;
+                    const h = side === 0 ? y : land(px, pz);
+                    positions.push(px - ox, (h === null ? y : h) + lift, pz - oz);
+                    normals.push(fx * slope / nl, 1 / nl, fz * slope / nl);
+                    flow.push(run.travel[i], wide * side, half, white);
+                    strip.push(sx * side, sz * side, wide, cover);
+                }
+                if (before >= 0 && (cover > 0 || shown > 0)) {
+                    for (let c = 0; c < parts; c++) index.push(before + c, before + c + 1, base + c, before + c + 1, base + c + 1, base + c);
+                }
+                before = base; shown = cover;
+            }
+        }
+        if (!index.length) return null;
+        return { positions: new Float32Array(positions), normals: new Float32Array(normals), flow: new Float32Array(flow), strip: new Float32Array(strip), index };
+    }
+
+    static get uniforms() {
+        if (!Streams.shared) {
+            const colour = c => new THREE.Color().setRGB(...c).convertSRGBToLinear(), L = Streams.LOOK;
+            Streams.shared = {
+                tWaves: { value: null }, uStreamTime: { value: 0 }, uStreamPixel: { value: 0.001 },
+                uStreamShallow: { value: colour(L.shallow) }, uStreamDeep: { value: colour(L.deep) }, uStreamFoam: { value: colour(L.foam) }, uStreamBank: { value: colour(L.bank) },
+                uStreamFade: { value: new THREE.Vector2(1900, 2700) }
+            };
+        }
+        return Streams.shared;
+    }
+
+    static get SHADER() {
+        return {
+            vertex: `
+attribute vec4 aFlow;
+attribute vec4 aStrip;
+uniform float uStreamPixel;
+varying vec4 vFlow;
+varying vec4 vStream;
+varying vec2 vStreamAt;`,
+            // Widened to a pixel and a half across; vStream: the strip's half width as drawn, the share let through, the cover
+            begin: `
+{
+    float streamFar = distance((modelMatrix * vec4(position, 1.0)).xyz, cameraPosition);
+    float streamHalf = max(aStrip.z, streamFar * uStreamPixel * 0.75);
+    transformed.xz += aStrip.xy * (streamHalf - aStrip.z);
+    vStream = vec4(streamHalf / aStrip.z, streamFar, aStrip.w, aStrip.z);
+    vFlow = aFlow;
+    vStreamAt = (modelMatrix * vec4(position, 1.0)).xz;
+}`,
+            // Drawn a little nearer the eye along its own line of sight: its place on the screen is the same, and the far
+            // land, drawn in larger triangles, does not cut it
+            project: `
+{
+    float streamPull = min(0.5, 0.004 + 0.010 * smoothstep(450.0, 900.0, vStream.y)) * smoothstep(4.0, 30.0, vStream.y);
+    vec4 streamNear = projectionMatrix * vec4(mvPosition.xyz * (1.0 - streamPull), 1.0);
+    gl_Position.z = streamNear.z / streamNear.w * gl_Position.w;
+}`,
+            fragment: `
+uniform sampler2D tWaves;
+uniform float uStreamTime;
+uniform vec3 uStreamShallow;
+uniform vec3 uStreamDeep;
+uniform vec3 uStreamFoam;
+uniform vec3 uStreamBank;
+uniform vec2 uStreamFade;
+varying vec4 vFlow;
+varying vec4 vStream;
+varying vec2 vStreamAt;
+float streamFoam;`,
+            colour: `
+float streamAlpha;
+vec2 streamRipple;
+{
+    float across = abs(vFlow.y), halfW = vFlow.z, white = vFlow.w;
+    float stones = texture2D(tWaves, vStreamAt * 0.23).b;
+    float broad = texture2D(tWaves, vStreamAt * 0.031).b;
+    float t = vFlow.x - uStreamTime;
+    // Two sheets of water, one a little faster, so the pattern changes as it runs
+    vec4 one = texture2D(tWaves, vec2(t * 0.31, vFlow.y * 0.21 + 0.13));
+    vec4 two = texture2D(tWaves, vec2((vFlow.x - uStreamTime * 1.25) * 0.67, vFlow.y * 0.43 + 0.57));
+    float run = one.b * 0.6 + two.b * 0.4;
+    // Stones stand in a slow stream and part it
+    float edge = halfW * (0.80 + 0.7 * (stones - 0.5) + 0.35 * (broad - 0.5)) + 0.1;
+    float soft = 0.10 + 0.07 * halfW;
+    float water = 1.0 - smoothstep(edge - soft, edge + soft, across);
+    float bank = (1.0 - smoothstep(halfW * 0.9, vStream.w, across + (stones - 0.5) * 0.7)) * 0.75;
+    float fall = smoothstep(0.86, 1.0, white), close = 1.0 - smoothstep(60.0, 220.0, vStream.y);
+    // White where it breaks: in patches down a slow river, in most of a hillside's brook, in all of a fall
+    float low = mix(0.80, 0.30, white) + (broad - 0.5) * 0.30 * (1.0 - fall);
+    streamFoam = smoothstep(low, low + 0.26, run + 0.12 * (1.0 - smoothstep(0.0, soft * 2.0, abs(across - edge))));
+    streamFoam = mix(streamFoam * (0.75 + 0.25 * white), 0.55 + 0.45 * smoothstep(0.25, 0.62, run), fall);
+    vec3 body = mix(uStreamShallow, uStreamDeep, smoothstep(0.4, 5.0, halfW - across));
+    vec3 wet = mix(body, uStreamFoam, streamFoam);
+    // Boulders in the bed, dark and wet, the water white against them (seen near; far off they are the stream's own grey)
+    float rock = smoothstep(0.66, 0.74, texture2D(tWaves, vStreamAt * 0.41 + 0.37).b) * (1.0 - fall) * smoothstep(0.03, 0.2, white) * close;
+    vec3 shore = uStreamBank * (0.40 + 0.9 * stones);
+    diffuseColor.rgb = mix(shore, wet, water * (1.0 - rock));
+    streamFoam *= water * (1.0 - rock);
+    // (a strip held to a pixel lets the land through by as much as it was widened)
+    streamAlpha = max(bank, water * mix(0.80, 0.97, max(streamFoam, smoothstep(0.5, 3.0, halfW)))) * vStream.z;
+    streamAlpha *= mix(1.0, 1.0 / vStream.x, 0.8) * (1.0 - smoothstep(uStreamFade.x, uStreamFade.y, vStream.y));
+    streamRipple = ((one.rg - 0.5) * 0.7 + (two.rg - 0.5) * 0.5) * water * (1.0 - smoothstep(60.0, 260.0, vStream.y));
+    diffuseColor.a = streamAlpha;
+    if (streamAlpha < 0.01) discard;
+}`,
+            rough: `
+roughnessFactor = mix(0.55, mix(0.22, 0.85, streamFoam), step(0.001, vStream.z));`,
+            normal: `
+normal = normalize(normal + (viewMatrix * vec4(streamRipple.x, 0.0, streamRipple.y, 0.0)).xyz);`,
+            // Broken water shows the whole sky at once and the banks with it, not the deep blue overhead: the sky's
+            // reflection goes most of the way to grey, and foam has none
+            lights: `
+{
+    float streamSky = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722));
+    reflectedLight.indirectSpecular = mix(vec3(streamSky), reflectedLight.indirectSpecular, 0.28) * 0.45 * (1.0 - streamFoam);
+}`
+        };
+    }
+
+    static material() {
+        if (Streams.sharedMaterial) return Streams.sharedMaterial;
+        const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+        material.polygonOffset = true;
+        material.polygonOffsetFactor = -2;
+        material.polygonOffsetUnits = -6;
+        const u = Streams.uniforms, S = Streams.SHADER;
+        u.tWaves.value = Water.waveTexture();
+        material.onBeforeCompile = (shader) => {
+            Object.assign(shader.uniforms, u);
+            const swap = (source, chunk, text) => {
+                if (!source.includes(chunk)) throw new Error(`Streams: no ${chunk} to patch`);
+                return source.replace(chunk, `${chunk}${text}`);
+            };
+            shader.vertexShader = swap(swap(swap(shader.vertexShader, '#include <common>', S.vertex), '#include <begin_vertex>', S.begin), '#include <project_vertex>', S.project);
+            shader.fragmentShader = swap(swap(swap(swap(shader.fragmentShader, '#include <common>', S.fragment), '#include <color_fragment>', S.colour), '#include <roughnessmap_fragment>', S.rough), '#include <normal_fragment_maps>', S.normal);
+            shader.fragmentShader = swap(shader.fragmentShader, '#include <lights_fragment_end>', S.lights);
+        };
+        material.customProgramCacheKey = () => 'world-streams';
+        if (typeof LandShade !== 'undefined') LandShade.haze(material);
+        Streams.sharedMaterial = material;
+        return material;
+    }
+
+    // The mist at the falls' feet: points, each a soft puff that is thrown out, rises and thins
+    static mistMaterial() {
+        if (Streams.sharedMist) return Streams.sharedMist;
+        const u = Streams.uniforms;
+        Streams.sharedMist = new THREE.ShaderMaterial({
+            uniforms: { uStreamTime: u.uStreamTime, uStreamPixel: u.uStreamPixel, tWaves: u.tWaves, uMist: { value: new THREE.Color(1, 1, 1) } },
+            transparent: true, depthWrite: false,
+            vertexShader: `
+attribute vec4 aPuff;
+attribute vec2 aFall;
+uniform float uStreamTime;
+uniform float uStreamPixel;
+varying float vMist;
+varying vec2 vTurn;
+void main() {
+    float life = fract(aPuff.w + uStreamTime * (0.11 + 0.07 * aPuff.z));
+    float reach = aFall.y * 0.5 + aFall.x * 0.11;
+    vec3 at = position + vec3(aPuff.x, 0.0, aPuff.y) * reach * (0.35 + life);
+    at.y += aFall.x * (0.02 + 0.16 * life * (0.3 + aPuff.z));
+    vec4 view = modelViewMatrix * vec4(at, 1.0);
+    float far = max(1.0, -view.z);
+    gl_Position = projectionMatrix * view;
+    gl_PointSize = min(300.0, reach * (0.5 + 1.2 * life) * (0.5 + aPuff.z) / (far * uStreamPixel));
+    vMist = smoothstep(0.0, 0.18, life) * (1.0 - life) * (1.0 - life) * smoothstep(4.0, 16.0, far) * (1.0 - smoothstep(700.0, 1100.0, far));
+    vTurn = aPuff.xy;
+}`,
+            fragmentShader: `
+uniform sampler2D tWaves;
+uniform vec3 uMist;
+varying float vMist;
+varying vec2 vTurn;
+void main() {
+    vec2 p = gl_PointCoord - 0.5;
+    float cloud = texture2D(tWaves, (p + vTurn) * 0.21).b;
+    float round = 1.0 - smoothstep(0.02, 0.30 + 0.20 * cloud, length(p));
+    gl_FragColor = vec4(uMist, vMist * round * smoothstep(0.2, 0.8, cloud) * 0.26);
+    if (gl_FragColor.a < 0.004) discard;
+    #include <tonemapping_fragment>
+    #include <encodings_fragment>
+}`
+        });
+        return Streams.sharedMist;
+    }
+
+    static mist(feet) {
+        const positions = [], puffs = [], falls = [];
+        // (the same puffs on every page: a plain generator, not the game's random numbers)
+        let s = 12345;
+        const random = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+        for (const foot of feet) for (let k = 0; k < Streams.MIST_PUFFS; k++) {
+            const a = random() * 2 * Math.PI, r = Math.sqrt(random());
+            positions.push(foot.x, foot.y, foot.z);
+            puffs.push(Math.cos(a) * r, Math.sin(a) * r, random(), random());
+            falls.push(Math.min(40, foot.drop), foot.width);
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute('aPuff', new THREE.Float32BufferAttribute(puffs, 4));
+        geometry.setAttribute('aFall', new THREE.Float32BufferAttribute(falls, 2));
+        const points = new THREE.Points(geometry, Streams.mistMaterial());
+        points.name = 'streams:mist';
+        points.frustumCulled = false;
+        points.userData.skipCulling = true;
+        return points;
+    }
+
+    static buildMesh(env, state, key) {
+        const [tx, tz] = key.split(',').map(Number), ground = env.ground, roads = env.scenery && env.scenery.roads;
+        const [r0, r1] = Streams.ROAD_M;
+        const open = (x, z, y) => {
+            const clear = roads ? roads.clearance(x, z, r1 + 1, null, false, null, y + Streams.DECK_M) : r1;
+            const t = Math.min(1, Math.max(0, (clear - r0) / (r1 - r0)));
+            return t * t * (3 - 2 * t);
+        };
+        const made = Streams.strip(tx, tz, state.tiles.get(key), state.runs, (x, z) => ground.tileHeight(x, z), open);
+        if (!made) return null;
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(made.positions, 3));
+        geometry.setAttribute('normal', new THREE.BufferAttribute(made.normals, 3));
+        geometry.setAttribute('aFlow', new THREE.BufferAttribute(made.flow, 4));
+        geometry.setAttribute('aStrip', new THREE.BufferAttribute(made.strip, 4));
+        geometry.setIndex(made.index);
+        geometry.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geometry, Streams.material());
+        mesh.name = `streams:${key}`;
+        mesh.position.set(tx * WorldData.TILE_M, 0, tz * WorldData.TILE_M);
+        mesh.updateMatrixWorld();
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        // (after the lakes, which it runs into: Water draws at -2)
+        mesh.renderOrder = -1;
+        mesh.userData.skipCulling = true;
+        mesh.userData.triangles = made.index.length / 3;
+        return mesh;
+    }
+
+    static set(game, level) {
+        Streams.level = Streams.LEVELS[level] ? level : 'off';
+        const state = game && game.streamState, look = Streams.LEVELS[Streams.level];
+        if (!state) return;
+        state.group.visible = !!look;
+        if (state.mist) state.mist.visible = !!(look && look.mist);
+    }
+
+    static clear(game) {
+        const state = game && game.streamState;
+        if (!state) return;
+        for (const mesh of state.meshes.values()) mesh.geometry.dispose();
+        if (state.mist) state.mist.geometry.dispose();
+        if (state.group.parent) state.group.parent.remove(state.group);
+        game.streamState = null;
+    }
+
+    // The streams of a world's data, before its first tile is built (WorldEnvironment.create), or null: a world with no
+    // file (a test's, or one the tool has not read) rides without
+    static async fetch(data) {
+        try {
+            const runs = Streams.decode(JSON.parse(new TextDecoder().decode(await data.fetchBuffer(Streams.fileOf(data.base), ''))));
+            return { runs, tiles: Streams.byTile(runs), hash: Streams.hashOf(runs), feet: Streams.feet(runs) };
+        } catch (error) {
+            console.warn(`streams unavailable (${error.message}); the world has no running water`);
+            return null;
+        }
+    }
+
+    // Once a frame (Effects.frame): the strips follow the land's tiles, and the water runs
+    static frame(game) {
+        const env = game && game.environment, look = Streams.LEVELS[Streams.level || 'off'];
+        if (game && game.streamState && game.streamState.env !== env) Streams.clear(game);
+        if (!look || !env || !env.isWorld || !env.tileMeshes || !env.data || !env.data.streams) return;
+        let state = game.streamState;
+        if (!state) {
+            const group = new THREE.Group();
+            group.name = 'streams';
+            env.group.add(group);
+            state = game.streamState = { env, group, meshes: new Map(), none: new Set(), mist: null, ...env.data.streams };
+        }
+        let built = 0;
+        for (const key of env.tileMeshes.keys()) {
+            if (!state.tiles.has(key) || state.meshes.has(key) || state.none.has(key) || !env.data.tile(key)) continue;
+            if (built++ >= Streams.BUILDS_PER_FRAME) break;
+            const mesh = Streams.buildMesh(env, state, key);
+            if (mesh) {
+                state.meshes.set(key, mesh);
+                state.group.add(mesh);
+            } else state.none.add(key);
+        }
+        for (const [key, mesh] of state.meshes) {
+            if (env.tileMeshes.has(key)) continue;
+            state.group.remove(mesh);
+            mesh.geometry.dispose();
+            state.meshes.delete(key);
+        }
+        for (const key of state.none) if (!env.tileMeshes.has(key)) state.none.delete(key);
+        if (look.mist && state.feet.length && !state.mist) state.group.add(state.mist = Streams.mist(state.feet));
+        Streams.step(game, state);
+    }
+
+    static step(game) {
+        const u = Streams.uniforms, camera = game.camera, now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+        // (held small over a tour of hours; both sheets of the pattern are the same again after 400 s)
+        u.uStreamTime.value = (Number.isFinite(game.waterTime) ? game.waterTime : now) % 400;
+        if (camera && camera.isPerspectiveCamera) {
+            const height = game.graphics && game.graphics.renderer ? game.graphics.renderer.domElement.height : 900;
+            u.uStreamPixel.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, height);
+        }
+        if (Streams.sharedMist) {
+            const sun = game.directionalLight, sky = game.hemisphereLight || game.ambientLight, c = Streams.sharedMist.uniforms.uMist.value.setRGB(0, 0, 0);
+            if (sun) c.add(Streams.tint(sun, 0.12));
+            if (sky) c.add(Streams.tint(sky, 0.45));
+            if (!sun && !sky) c.setRGB(0.7, 0.75, 0.8);
+        }
+    }
+
+    static tint(light, share) {
+        return (Streams.scratch || (Streams.scratch = new THREE.Color())).copy(light.color).multiplyScalar(light.intensity * share);
+    }
+
+    static report(game) {
+        const state = game && game.streamState, meshes = state ? [...state.meshes.values()] : [];
+        return { level: Streams.level || 'off', runs: state ? state.runs.length : 0, meshes: meshes.length, triangles: meshes.reduce((sum, m) => sum + m.userData.triangles, 0), falls: state ? state.feet.length : 0 };
+    }
+}
+
+Streams.level = 'off';
