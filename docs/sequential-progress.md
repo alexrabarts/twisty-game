@@ -2725,3 +2725,13 @@ The verge's grass blew in the wind while every tree stood still. The owner saw c
 - **What stays still**: everything, for a player whose system asks for reduced motion.
 - **Tests**: the full unit set (392 parts) has no failing name that the live game does not have.
 - **Shows little** on Innertkirchen, Göschenen to Susten and Susten to Gadmen.
+
+## 24 December 2026: a sea of cloud on the first leg
+
+The owner put a sea of cloud first in the queue: ride up through it and look down on it. It is on its own branch and waits for the owner's answer to the pictures.
+
+- **What it does**: leg 1 starts under a grey ceiling, goes through cloud for the first hairpins and comes out at about 1,430 m over a white sea.
+- **What it is**: `js/world/cloudsea.js`; the rules are in `.agent/system/graphics.md`, "The sea of cloud".
+- **Cost** (on against off, seven places, Mac mini): 0.5 to 1.7 ms at the desktop size, 0 to 0.8 ms at the phone size. No real phone was used.
+- **The flat version** for a renderer with no depth texture was seen with that support switched off by hand, not on such a phone. Its edges against the land are hard.
+- **Found on the way**: a ray along the cloud's tops ran out of steps and drew a grey sheet (steps now reach 6 km); the dawn's mauve made the ceiling pink (`CloudSea.shade`).
