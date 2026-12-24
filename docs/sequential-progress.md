@@ -2768,6 +2768,14 @@ The owner put a sea of cloud first in the queue: ride up through it and look dow
 - **The flat version** for a renderer with no depth texture was seen with that support switched off by hand, not on such a phone. Its edges against the land are hard.
 - **Found on the way**: a ray along the cloud's tops ran out of steps and drew a grey sheet (steps now reach 6 km); the dawn's mauve made the ceiling pink (`CloudSea.shade`).
 
+## 24 December 2026: the drone's sport mode, camera pitch and slew keys
+
+The owner: "drone mode should have sport mode that goes faster and pitch control (camera pitch up/down that is)", then "actually, just use the slew controls (inc. F/R)".
+
+- **The keys** (`Drone.BINDINGS`) are now the free fly's: WASD fly, R and F climb and sink, the left and right arrows turn, the up and down arrows pitch the camera. A test holds the two sets equal. Before, W and S climbed and sank and the arrows flew.
+- **Sport mode** is Shift held, as the free fly's fast move is; a button keeps it on for touch, and a gamepad's bottom face button. 25 m/s against 9.7 m/s in level flight. The range stays 300 m, so sport reaches it in about 15 s and the drone then comes home.
+- **A sink of 6 m/s in sport would crash on landing** (the limit is 3.2), so it eases to 3 over the last 10 m.
+
 ## 24 December 2026: rain on the visor
 
 From the owner's queue of shader work.
@@ -2776,3 +2784,4 @@ From the owner's queue of shader work.
 - **How** (`js/visor.js`): one pass over the finished picture, drawn only while the glass is wet. A dry ride costs nothing. Off in the Low preset.
 - **A first version** bent the picture by a tenth of the view: the drops read as thin outlines, not as water. Now by 0.16 to 0.36 of it, and the streamers are as round as the beads.
 - **Cost** (wet against dry, 40 draws each, Mac mini, tremola from km 7.9 to 9.3 in full rain): desktop 1.1, 0.6 and 1.1 ms on 23 to 30 ms. Phone size 0.1, 0.1 and 1.9 ms on 8 to 10 ms. Not timed on a real phone.
+- **Full unit set**: all 395 parts answered. New against the last full run: `world-traffic-kinds` ('the riders of the group pass it') and the Gotthard North window in `world-build-steps`. Both are on record as failing by chance on `main`, and the visor changes no world code.

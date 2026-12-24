@@ -104,7 +104,7 @@ describe('the list is true to the code', () => {
         expect(fly.find(row => row.text === 'move').keys).toEqual(['W', 'A', 'S', 'D']);
         expect(fly.find(row => row.text === 'turn').keys).toEqual(['↑', '↓', '←', '→']);
         expect(fly.find(row => row.text === 'fast (hold)').keys).toEqual(['Shift']);
-        expect(DebugKeys.list('drone', refs).find(row => row.text === 'fly').keys).toEqual(['↑', '↓', '←', '→', 'I', 'J', 'L']);
+        expect(DebugKeys.list('drone', refs).find(row => row.text === 'fly').keys).toEqual(['W', 'A', 'S', 'D']);
     });
 });
 

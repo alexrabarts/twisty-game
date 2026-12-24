@@ -26,6 +26,9 @@ class Drone {
             climbMs: 4.5, sinkMs: 3, vRate: 3,
             // Horizontal: the drag (1/s) and the cap; gravity
             dragPerS: 0.45, capMs: 16, g: 9.81,
+            // Sport mode: more tilt, turn, climb and sink, and a higher cap. Near the ground the sink eases to sinkMs, so
+            // a landing in sport is no crash; a speed over the cap in force falls at easeMs2, so leaving sport never jerks
+            sport: Object.freeze({ tiltRad: 0.86, yawRad: 2.8, climbMs: 8, sinkMs: 6, capMs: 25 }), easeMs2: 12,
             // The pilot's range: the signal fades from weakShare of it, and past it the drone comes home
             rangeM: 300, weakShare: 0.75,
             // The battery: seconds of hover, what tilt and climb add to its draw, the share at which it comes home
@@ -41,11 +44,14 @@ class Drone {
         });
     }
 
-    // The keys, by what they do (mode 2: the throttle and the yaw on the left, the tilt on the right)
+    // The keys, by what they do: the free-fly camera's own (FreeFly.BINDINGS), so one set of keys flies both. `sport` is
+    // held, as the camera's fast move is
     static get BINDINGS() {
         return Object.freeze({
-            up: ['KeyW'], down: ['KeyS'], yawLeft: ['KeyA'], yawRight: ['KeyD'],
-            forward: ['ArrowUp', 'KeyI'], back: ['ArrowDown'], left: ['ArrowLeft', 'KeyJ'], right: ['ArrowRight', 'KeyL']
+            forward: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
+            up: ['KeyR', 'Space'], down: ['KeyF', 'KeyC'],
+            yawLeft: ['ArrowLeft'], yawRight: ['ArrowRight'], cameraUp: ['ArrowUp'], cameraDown: ['ArrowDown'],
+            sport: ['ShiftLeft', 'ShiftRight']
         });
     }
 
@@ -54,15 +60,17 @@ class Drone {
     }
 
     // The sticks a set of held keys asks for: {throttle, yaw, pitch, roll}, each -1 to 1 (pitch 1 tilts forward,
-    // roll 1 to the right, yaw 1 to the left)
+    // roll 1 to the right, yaw 1 to the left), `camera`, 1 to pitch the onboard camera up,
+    // and `sport`, true for sport mode
     static controlsOf(held) {
         const B = Drone.BINDINGS;
         const on = name => B[name].some(code => held[code]);
         const axis = (plus, minus) => (on(plus) ? 1 : 0) - (on(minus) ? 1 : 0);
-        return { throttle: axis('up', 'down'), yaw: axis('yawLeft', 'yawRight'), pitch: axis('forward', 'back'), roll: axis('right', 'left') };
+        return { throttle: axis('up', 'down'), yaw: axis('yawLeft', 'yawRight'), pitch: axis('forward', 'back'), roll: axis('right', 'left'), camera: axis('cameraUp', 'cameraDown'), sport: on('sport') };
     }
 
-    // A standard gamepad adds its sticks (mode 2): the left stick the throttle and the yaw, the right the tilt
+    // A standard gamepad adds its sticks (mode 2): the left stick the throttle and the yaw, the right the tilt.
+    // The cross pitches the camera
     static addPad(controls, pad) {
         if (!pad || !pad.connected || !pad.axes || pad.axes.length < 4) return controls;
         const dead = v => (Math.abs(v) < 0.15 ? 0 : v);
@@ -71,6 +79,8 @@ class Drone {
         controls.yaw = clamp(controls.yaw - dead(pad.axes[0]));
         controls.roll = clamp(controls.roll + dead(pad.axes[2]));
         controls.pitch = clamp(controls.pitch - dead(pad.axes[3]));
+        const pressed = i => (pad.buttons && pad.buttons[i] && pad.buttons[i].pressed ? 1 : 0);
+        controls.camera = clamp((controls.camera || 0) + pressed(12) - pressed(13));
         return controls;
     }
 
@@ -100,6 +110,10 @@ class Drone {
         this.propAngle = 0;
         this.spin = 0;
         this.clock = 0;
+        // In sport mode: asked by the controls of each step
+        this.sport = false;
+        // The onboard camera's pitch, up from level (rad)
+        this.cameraPitch = -Drone.VIEW.fpvTiltRad;
         this.toPad();
     }
 
@@ -157,6 +171,9 @@ class Drone {
     tick(dt, c) {
         const F = Drone.FLIGHT;
         this.clock += dt;
+        this.sport = !!c.sport;
+        const V = Drone.VIEW;
+        this.cameraPitch = Math.max(-V.pitchDownRad, Math.min(V.pitchUpRad, this.cameraPitch + (c.camera || 0) * V.pitchRate * dt));
         // The props: up to speed with the motors on, down when they stop
         const want = this.flying ? 1 : 0;
         this.spin += (want - this.spin) * Math.min(1, dt * 4);
@@ -186,7 +203,10 @@ class Drone {
         if (this.state === 'flying' && this.distance() > F.rangeM) this.callHome('signal');
 
         // What the drone is asked: a tilt (pitch forward, roll right), a yaw rate and a climb
-        let pitch = c.pitch * F.tiltRad, roll = c.roll * F.tiltRad, yawRate = c.yaw * F.yawRad, climb = c.throttle > 0 ? c.throttle * F.climbMs : c.throttle * F.sinkMs;
+        // (in sport by sport's numbers; the flight home and a flat battery's landing always fly by the plain ones)
+        const M = this.sport && this.state === 'flying' ? F.sport : F;
+        const sinkMs = Math.min(M.sinkMs, Math.max(F.sinkMs, (this.y - this.floor()) * 0.6));
+        let pitch = c.pitch * M.tiltRad, roll = c.roll * M.tiltRad, yawRate = c.yaw * M.yawRad, climb = c.throttle > 0 ? c.throttle * M.climbMs : c.throttle * sinkMs;
         if (this.state === 'home') {
             const dx = this.home.x - this.x, dz = this.home.z - this.z, d = Math.hypot(dx, dz);
             const high = Math.max(this.home.y + F.homeClimbM, this.aheadFloor(dx, dz, d) + F.clearM);
@@ -227,7 +247,7 @@ class Drone {
         this.vx += (fx * along + rx * across - F.dragPerS * this.vx) * dt;
         this.vz += (fz * along + rz * across - F.dragPerS * this.vz) * dt;
         const speed = Math.hypot(this.vx, this.vz);
-        if (speed > F.capMs) { this.vx *= F.capMs / speed; this.vz *= F.capMs / speed; }
+        if (speed > M.capMs) { const to = Math.max(M.capMs, speed - F.easeMs2 * dt) / speed; this.vx *= to; this.vz *= to; }
         if (!this.move(dt, true)) return;
 
         // The ground: a soft touch-down lands it, a hard one crashes it
@@ -304,10 +324,10 @@ class Drone {
     static wrap(a) { return a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI)); }
 
     // The two views. 'sight': from the pilot's head (eyeM over the ground) looking at the drone; 'fpv': the onboard
-    // camera, forwardM ahead of the body's middle, held level (no roll) and tilted down by fpvTiltRad whatever the body
-    // does. Each: {x, y, z, tx, ty, tz, fov} (the eye, a point it looks at, the vertical field of view in degrees)
+    // camera, forwardM ahead of the body's middle, held level (no roll) and pitched as the pilot set it whatever the body
+    // does (fpvTiltRad down at first; from pitchDownRad, short of straight down where a view has no up, to pitchUpRad). Each: {x, y, z, tx, ty, tz, fov} (the eye, a point it looks at, the vertical field of view in degrees)
     static get VIEW() {
-        return Object.freeze({ eyeM: 1.62, fpvTiltRad: 0.14, forwardM: 0.12, belowM: 0.04, sightFov: 50, fpvFov: 78, blendS: 0.6 });
+        return Object.freeze({ eyeM: 1.62, fpvTiltRad: 0.14, forwardM: 0.12, belowM: 0.04, sightFov: 50, fpvFov: 78, blendS: 0.6, pitchDownRad: 1.48, pitchUpRad: 0.6, pitchRate: 0.9 });
     }
 
     static view(mode, drone, out = {}) {
@@ -315,8 +335,8 @@ class Drone {
         if (mode === 'fpv') {
             const fx = Math.sin(drone.yaw), fz = Math.cos(drone.yaw);
             out.x = drone.x + fx * V.forwardM; out.y = drone.y - V.belowM; out.z = drone.z + fz * V.forwardM;
-            const c = Math.cos(V.fpvTiltRad);
-            out.tx = out.x + fx * c * 10; out.ty = out.y - Math.sin(V.fpvTiltRad) * 10; out.tz = out.z + fz * c * 10;
+            const c = Math.cos(drone.cameraPitch);
+            out.tx = out.x + fx * c * 10; out.ty = out.y + Math.sin(drone.cameraPitch) * 10; out.tz = out.z + fz * c * 10;
             out.fov = V.fpvFov;
         } else {
             out.x = drone.pilot.x; out.y = drone.pilot.y + V.eyeM; out.z = drone.pilot.z;
@@ -580,28 +600,30 @@ class DroneSession {
         bar.tabIndex = -1;
         const help = doc.createElement('p');
         help.className = 'drone-help';
-        help.textContent = 'W/S up and down · A/D turn · arrows fly · V view · K home';
+        help.textContent = 'WASD fly · R/F up and down · ←/→ turn · ↑/↓ camera pitch · Shift sport · V view · K home';
         const buttons = doc.createElement('div');
         buttons.className = 'drone-buttons';
-        for (const [name, key, text] of [['view', Drone.VIEW_KEY, 'View (V)'], ['home', Drone.KEY, 'Home (K)']]) {
+        for (const [name, key, text] of [['sport', null, 'Sport'], ['view', Drone.VIEW_KEY, 'View (V)'], ['home', Drone.KEY, 'Home (K)']]) {
             const button = doc.createElement('button');
             button.type = 'button';
             button.className = name === 'home' ? 'btn btn-primary' : 'btn';
             button.dataset.drone = name;
-            button.dataset.key = key;
+            if (key) button.dataset.key = key;
             button.textContent = text;
-            button.addEventListener('click', (event) => { event.stopPropagation(); name === 'view' ? this.flip() : this.home(); });
+            button.addEventListener('click', (event) => { event.stopPropagation(); ({ sport: () => this.toggleSport(), view: () => this.flip(), home: () => this.home() })[name](); });
+            if (name === 'sport') { this.sportButton = button; button.setAttribute('aria-pressed', 'false'); }
             buttons.appendChild(button);
         }
         // The touch sticks: each button holds a key while pressed
         const pad = doc.createElement('div');
         pad.className = 'drone-pad';
-        for (const [code, text] of [['KeyW', '▲'], ['KeyS', '▼'], ['KeyA', '⟲'], ['KeyD', '⟳'], ['ArrowUp', '↑'], ['ArrowDown', '↓'], ['ArrowLeft', '←'], ['ArrowRight', '→']]) {
+        for (const [code, text, label] of [['KeyR', '▲', 'Up'], ['KeyF', '▼', 'Down'], ['ArrowLeft', '⟲', 'Turn left'], ['ArrowRight', '⟳', 'Turn right'], ['ArrowUp', 'CAM↑', 'Camera up'],
+            ['KeyW', '↑', 'Fly forward'], ['KeyS', '↓', 'Fly back'], ['KeyA', '←', 'Fly left'], ['KeyD', '→', 'Fly right'], ['ArrowDown', 'CAM↓', 'Camera down']]) {
             const button = doc.createElement('button');
             button.type = 'button';
             button.className = 'btn drone-stick';
             button.textContent = text;
-            button.setAttribute('aria-label', code);
+            button.setAttribute('aria-label', label);
             const down = (event) => { event.preventDefault(); this.held[code] = true; };
             const up = () => { delete this.held[code]; };
             button.addEventListener('pointerdown', down);
@@ -630,6 +652,13 @@ class DroneSession {
 
     flip() { return this.cam.flip(); }
 
+    // Sport mode kept on or off, for the button and the gamepad; the keyboard holds it (Drone.BINDINGS.sport)
+    toggleSport() {
+        this.sportOn = !this.sportOn;
+        this.sportButton.setAttribute('aria-pressed', String(this.sportOn));
+        return this.sportOn;
+    }
+
     // K: home and land (or, down already, put away)
     home() {
         const d = this.drone;
@@ -645,6 +674,11 @@ class DroneSession {
         const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
         const pad = pads ? [...pads].find(p => p && p.connected) : null;
         if (pad) Drone.addPad(controls, pad);
+        // (the pad's bottom face button is sport, once a press)
+        const sport = !!(pad && pad.buttons && pad.buttons[0] && pad.buttons[0].pressed);
+        if (sport && !this.padSport) this.toggleSport();
+        this.padSport = sport;
+        controls.sport = controls.sport || !!this.sportOn;
         if (d.state === 'crashed' && controls.throttle > 0.3) d.relaunch();
         d.step(dt, controls);
         const view = this.cam.step(dt, d, this.ground);
@@ -683,12 +717,15 @@ class DroneSession {
         if (now - this.osdAt < 0.1) return;
         this.osdAt = now;
         const o = d.osd();
-        const parts = [`H ${o.height.toFixed(1)} m`, `D ${Math.round(o.distance)} m`, `BAT ${o.battery}%`, `SIG ${o.signal}%`, `${(o.speed * 3.6).toFixed(0)} km/h`, this.cam.mode === 'fpv' ? 'FPV' : 'LOS'];
+        const parts = [`H ${o.height.toFixed(1)} m`, `D ${Math.round(o.distance)} m`, `BAT ${o.battery}%`, `SIG ${o.signal}%`];
+        // (a second line: the ride's timer stands over the end of a longer one)
+        const flight = [`${(o.speed * 3.6).toFixed(0)} km/h`, this.cam.mode === 'fpv' ? 'FPV' : 'LOS', `CAM ${Math.round(d.cameraPitch * 180 / Math.PI)}°`];
+        if (d.sport) flight.push('SPORT');
         let note = o.state;
         if (d.state === 'home') note = o.reason === 'signal' ? 'Signal lost: return home' : o.reason === 'battery' ? 'Battery low: return home' : 'Return home';
-        if (d.state === 'crashed') note = `Crashed into ${d.cause}: W to relaunch`;
+        if (d.state === 'crashed') note = `Crashed into ${d.cause}: R to relaunch`;
         if (d.state === 'landed' && d.battery <= 0) note = 'Battery flat: K to put away';
-        this.osd.textContent = `${parts.join('  ')}\n${note}`;
+        this.osd.textContent = `${parts.join('  ')}\n${flight.join('  ')}\n${note}`;
         this.osd.classList.toggle('drone-osd-fpv', this.cam.mode === 'fpv');
         this.osd.classList.toggle('drone-osd-warn', d.signal() < 0.5 || d.battery < Drone.FLIGHT.homeShare || d.state === 'crashed');
     }
