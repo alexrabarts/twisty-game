@@ -3359,11 +3359,14 @@ void main() {`)
         if (!material || Array.isArray(material) || material.userData.fade) return material;
         material.userData.fade = true;
         const before = material.onBeforeCompile;
-        const key = `${material.customProgramCacheKey()}|fade${material.userData.fadeAttribute ? '-attr' : ''}`;
+        // A plant bends in the wind too (Scenery.WIND)
+        const sway = Scenery.WIND.kinds[material.userData.vegetation];
+        const key = `${material.customProgramCacheKey()}|fade${material.userData.fadeAttribute ? '-attr' : ''}${sway ? `|sway-${material.userData.vegetation}` : ''}`;
         if (material.userData.fadeAttribute) material.defines = { ...(material.defines || {}), FADE_ATTRIBUTE: '' };
         material.onBeforeCompile = (shader, renderer) => {
             if (before) before.call(material, shader, renderer);
             Scenery.injectFade(shader);
+            if (sway) Scenery.injectSway(shader, sway);
         };
         material.customProgramCacheKey = () => key;
         material.needsUpdate = true;
@@ -3400,6 +3403,53 @@ if ( vFadeCut != 0.0 ) {
 }`);
     }
 
+    // The wind in the trees. `kinds`: how far a plant's top goes (bend, in metres at h m up: bend * h^2 / (h + 8)) and its
+    // boughs' own shiver (bough, m), a stiff conifer less than a broadleaf. `calm` is the strength in dry weather and
+    // `storm` what full rain or snow adds; the gusts and the way they blow are the roadside grass's (Roadside.plantMaterial)
+    static get WIND() {
+        return {
+            kinds: { conifer: { bend: 0.056, bough: 0.06 }, broadleaf: { bend: 0.075, bough: 0.12 }, bush: { bend: 0.2, bough: 0.08 } },
+            calm: 0.7, storm: 0.8
+        };
+    }
+
+    static get windUniforms() {
+        if (!Scenery.windShared) Scenery.windShared = { uWindTime: { value: 0 }, uWindForce: { value: 0 } };
+        return Scenery.windShared;
+    }
+
+    // Once a frame (Effects.frame). Still for a player whose system asks for reduced motion: a whole forest moves
+    static blow(game, now = performance.now()) {
+        const u = Scenery.windUniforms, mix = (game.weatherSystem && game.weatherSystem.mix) || {};
+        u.uWindTime.value = (now / 1000) % 3600;
+        u.uWindForce.value = (Scenery.WIND.calm + Scenery.WIND.storm * Math.min(1, (mix.rain || 0) + (mix.snow || 0))) * (typeof Game === 'undefined' ? 1 : Game.shakeShare());
+    }
+
+    // The bend, after injectFade (it reads the instance's matrix with the fade's cut taken out). It is a function of the
+    // plant's foot and the point's height only, so the levels of a tree and its shadow bend alike
+    static injectSway(shader, { bend, bough }) {
+        const f = v => v.toFixed(4);
+        Object.assign(shader.uniforms, Scenery.windUniforms);
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform float uWindTime;\nuniform float uWindForce;')
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+{
+	mat4 stand = modelMatrix * fadeInstance;
+	vec3 size = max( vec3( dot( stand[0].xyz, stand[0].xyz ), dot( stand[1].xyz, stand[1].xyz ), dot( stand[2].xyz, stand[2].xyz ) ), vec3( 1e-6 ) );
+	vec2 foot = stand[3].xz;
+	float high = max( 0.0, transformed.y * sqrt( size.y ) );
+	float gust = sin( dot( foot, vec2( 0.11, 0.17 ) ) - uWindTime * 1.3 ) * 0.6 + sin( dot( foot, vec2( -0.31, 0.23 ) ) - uWindTime * 2.1 ) * 0.4;
+	vec2 push = vec2( 0.8, 0.6 ) * ( 0.35 + 0.65 * gust ) * ${f(bend)} * high * high / ( high + 8.0 );
+	// Each side of the crown at its own time
+	float turn = uWindTime * 3.7 + dot( foot, vec2( 1.7, 2.3 ) ) + high * 0.9;
+	push += vec2( sin( turn + position.x * 1.3 ), cos( turn * 1.17 + position.z * 1.3 ) ) * ${f(bough)} * high / ( high + 4.0 );
+	vec3 blown = vec3( push.x, 0.0, push.y ) * uWindForce;
+	transformed += vec3( dot( stand[0].xyz, blown ), dot( stand[1].xyz, blown ), dot( stand[2].xyz, blown ) ) / size;
+}
+#endif`);
+    }
+
     // The sun's shadow of a fading thing fades with it: a depth material of the same dither for each material (three
     // copies the material's map and alpha test onto it for each draw)
     static fadeDepth(material) {
@@ -3408,6 +3458,7 @@ if ( vFadeCut != 0.0 ) {
         if (!depth) {
             depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
             depth.userData.fadeAttribute = !!material.userData.fadeAttribute;
+            depth.userData.vegetation = material.userData.vegetation;
             Scenery.fadeable(depth);
             Scenery.fadeDepths.set(material, depth);
         }

@@ -1043,6 +1043,36 @@ describe('Scenery', () => {
         expect(Scenery.fadeDepth(material).userData.fade).toBe(true);
     });
 
+    test('a plant bends in the wind, its shadow with it, and nothing else does', () => {
+        const compiled = (material, lib) => {
+            const shader = { vertexShader: THREE.ShaderLib[lib].vertexShader, fragmentShader: THREE.ShaderLib[lib].fragmentShader, uniforms: {} };
+            material.onBeforeCompile(shader);
+            return shader;
+        };
+        const plant = kind => { const m = new THREE.MeshLambertMaterial(); m.userData.vegetation = kind; return Scenery.fadeable(m); };
+        for (const kind of ['conifer', 'broadleaf', 'bush']) {
+            const tree = plant(kind);
+            const drawn = compiled(tree, 'lambert'), shadow = compiled(Scenery.fadeDepth(tree), 'depth');
+            const bend = shader => shader.vertexShader.slice(shader.vertexShader.indexOf('mat4 stand'), shader.vertexShader.indexOf('transformed += vec3'));
+            expect(bend(drawn).length).toBeGreaterThan(100);
+            expect(bend(shadow)).toBe(bend(drawn));
+            // The one clock for all of them
+            expect(drawn.uniforms.uWindTime).toBe(Scenery.windUniforms.uWindTime);
+            expect(shadow.uniforms.uWindForce).toBe(Scenery.windUniforms.uWindForce);
+        }
+        expect(plant('conifer').customProgramCacheKey()).not.toBe(plant('broadleaf').customProgramCacheKey());
+        expect(compiled(Scenery.fadeable(new THREE.MeshLambertMaterial()), 'lambert').vertexShader).not.toContain('uWindForce');
+    });
+
+    test('rain and snow raise the wind, up to the storm\'s strength', () => {
+        const force = mix => { Scenery.blow({ weatherSystem: { mix } }, 5000); return Scenery.windUniforms.uWindForce.value; };
+        const { calm, storm } = Scenery.WIND;
+        expect(force({})).toBeCloseTo(calm);
+        expect(force({ rain: 0.5 })).toBeCloseTo(calm + storm / 2);
+        expect(force({ rain: 1, snow: 1 })).toBeCloseTo(calm + storm);
+        expect(Scenery.windUniforms.uWindTime.value).toBe(5);
+    });
+
     test('each tree has its own girth and tint, and its tint never lifts a colour', () => {
         const sites = new Scenery(ground, data).treeSites(tile, forest);
         expect(new Set(sites.map(s => s.width.toFixed(3))).size).toBeGreaterThan(20);
