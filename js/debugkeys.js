@@ -24,7 +24,6 @@ class DebugKeys {
     // way in that is not a key, `at` the file that handles written-out codes, `only` the contexts a row is shown in
     static get ROWS() {
         const bind = (from, ...names) => refs => names.flatMap(name => refs[from].BINDINGS[name]);
-        const arrowsFirst = codes => [...codes].sort((a, b) => (a.startsWith('Arrow') ? 0 : 1) - (b.startsWith('Arrow') ? 0 : 1));
         const toggle = { codes: () => [DebugKeys.TOGGLE], text: 'collapse this list' };
         const ride = [
             { codes: ['KeyW', 'ArrowUp'], text: 'throttle', at: 'js/input.js' },
@@ -65,8 +64,10 @@ class DebugKeys {
             ],
             drone: [
                 { codes: bind('Drone', 'up', 'down'), text: 'climb / sink' },
+                { codes: bind('Drone', 'cameraUp', 'cameraDown'), text: 'camera pitch' },
+                { codes: bind('Drone', 'sport'), text: 'sport (hold)' },
                 { codes: bind('Drone', 'yawLeft', 'yawRight'), text: 'turn' },
-                { codes: refs => arrowsFirst(bind('Drone', 'forward', 'back', 'left', 'right')(refs)), text: 'fly' },
+                { codes: refs => bind('Drone', 'forward', 'left', 'back', 'right')(refs), text: 'fly' },
                 { codes: refs => [refs.Drone.VIEW_KEY], text: 'view' },
                 { codes: refs => ['Escape', refs.Drone.KEY], text: 'bring it home' },
                 toggle

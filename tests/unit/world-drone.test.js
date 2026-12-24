@@ -157,3 +157,60 @@ describe('the drone of the hairpin car park', () => {
         expect(model.props[0].rotation.y).toBeCloseTo(1, 6);
     });
 });
+
+describe('sport mode and the camera pitch', () => {
+    const open = (y = 0) => { const d = new Drone({ x: 0, y: 0, z: 0, heading: 0 }, { x: 0, y: 0, z: 0 }, { ground: () => 0, hit: () => null }); if (y) { d.y = y; d.state = 'flying'; } return d; };
+    const topSpeed = sport => {
+        const d = open(40);
+        let most = 0;
+        for (let i = 0; i < 60 * 9; i++) { d.step(DT, { ...STICKS, pitch: 1, sport }); most = Math.max(most, Math.hypot(d.vx, d.vz)); }
+        return most;
+    };
+
+    test('the keys are the free-fly camera\'s, and none does two things', () => {
+        const { FreeFly } = new Function(`${loadScript('world/freefly.js')}\nreturn { FreeFly };`)();
+        const F = FreeFly.BINDINGS, B = Drone.BINDINGS;
+        for (const name of ['forward', 'back', 'left', 'right', 'up', 'down', 'yawLeft', 'yawRight']) expect(B[name]).toEqual(F[name]);
+        expect([B.cameraUp, B.cameraDown, B.sport]).toEqual([F.pitchUp, F.pitchDown, F.fast]);
+        const codes = [...Object.values(B).flat(), Drone.KEY, Drone.VIEW_KEY];
+        expect(new Set(codes).size).toBe(codes.length);
+        expect(Drone.controlsOf({ KeyW: true, KeyR: true, ArrowDown: true, ShiftLeft: true })).toEqual({ throttle: 1, yaw: 0, pitch: 1, roll: 0, camera: -1, sport: true });
+    });
+
+    test('sport flies at least twice as fast, under its cap', () => {
+        const plain = topSpeed(false), sport = topSpeed(true);
+        expect(sport).toBeGreaterThan(plain * 2);
+        expect(sport).toBeLessThanOrEqual(Drone.FLIGHT.sport.capMs + 0.2);
+    });
+
+    test('leaving sport at full speed slows with no jerk', () => {
+        const d = open(40);
+        for (let i = 0; i < 60 * 9; i++) d.step(DT, { ...STICKS, pitch: 1, sport: true });
+        let worst = 0;
+        for (let i = 0; i < 180; i++) { const before = d.vz; d.step(DT, STICKS); worst = Math.max(worst, before - d.vz); }
+        // The drag at 25 m/s, the cap's ease and a little for the tilt going back
+        expect(worst / DT).toBeLessThan(25 * Drone.FLIGHT.dragPerS + Drone.FLIGHT.easeMs2 + 1);
+        expect(Math.hypot(d.vx, d.vz)).toBeLessThan(Drone.FLIGHT.capMs + 0.01);
+    });
+
+    test('a full sink in sport lands and does not crash', () => {
+        const d = open(40);
+        let sink = 0;
+        for (let i = 0; i < 60 * 30 && d.state === 'flying'; i++) { d.step(DT, { ...STICKS, throttle: -1, sport: true }); sink = Math.max(sink, -d.vy); }
+        expect(sink).toBeGreaterThan(Drone.FLIGHT.sinkMs * 1.7);
+        expect(d.state).toBe('landed');
+    });
+
+    test('the camera pitches within its limits, and only the onboard view follows', () => {
+        const d = open(40), level = Drone.view('fpv', d), sight = Drone.view('sight', d);
+        for (let i = 0; i < 300; i++) d.step(DT, { ...STICKS, camera: -1 });
+        expect(d.cameraPitch).toBeCloseTo(-Drone.VIEW.pitchDownRad, 6);
+        const down = Drone.view('fpv', d);
+        expect(down.ty).toBeLessThan(level.ty - 5);
+        // Never straight down: a view there has no up
+        expect(Math.hypot(down.tx - down.x, down.tz - down.z)).toBeGreaterThan(0.5);
+        expect(Drone.view('sight', d).tx).toBeCloseTo(sight.tx, 6);
+        for (let i = 0; i < 300; i++) d.step(DT, { ...STICKS, camera: 1 });
+        expect(d.cameraPitch).toBeCloseTo(Drone.VIEW.pitchUpRad, 6);
+    });
+});

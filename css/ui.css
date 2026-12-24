@@ -4022,7 +4022,7 @@ body.drone-out .virtual-button-camera {
 @media (pointer: coarse) {
     .drone-pad {
         display: grid;
-        grid-template-columns: repeat(4, 44px);
+        grid-template-columns: repeat(4, 44px) 60px;
         gap: 6px;
     }
 
@@ -4035,6 +4035,12 @@ body.drone-out .virtual-button-camera {
     min-height: 44px;
     touch-action: none;
     user-select: none;
+}
+
+/* Sport mode on */
+.drone-buttons .btn[aria-pressed="true"] {
+    background: #ffb070;
+    color: #14171c;
 }
 
 .drone-osd {

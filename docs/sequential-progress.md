@@ -2767,3 +2767,11 @@ The owner put a sea of cloud first in the queue: ride up through it and look dow
 - **Cost** (on against off, seven places, Mac mini): 0.5 to 1.7 ms at the desktop size, 0 to 0.8 ms at the phone size. No real phone was used.
 - **The flat version** for a renderer with no depth texture was seen with that support switched off by hand, not on such a phone. Its edges against the land are hard.
 - **Found on the way**: a ray along the cloud's tops ran out of steps and drew a grey sheet (steps now reach 6 km); the dawn's mauve made the ceiling pink (`CloudSea.shade`).
+
+## 24 December 2026: the drone's sport mode, camera pitch and slew keys
+
+The owner: "drone mode should have sport mode that goes faster and pitch control (camera pitch up/down that is)", then "actually, just use the slew controls (inc. F/R)".
+
+- **The keys** (`Drone.BINDINGS`) are now the free fly's: WASD fly, R and F climb and sink, the left and right arrows turn, the up and down arrows pitch the camera. A test holds the two sets equal. Before, W and S climbed and sank and the arrows flew.
+- **Sport mode** is Shift held, as the free fly's fast move is; a button keeps it on for touch, and a gamepad's bottom face button. 25 m/s against 9.7 m/s in level flight. The range stays 300 m, so sport reaches it in about 15 s and the drone then comes home.
+- **A sink of 6 m/s in sport would crash on landing** (the limit is 3.2), so it eases to 3 over the last 10 m.
