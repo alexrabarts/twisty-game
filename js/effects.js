@@ -128,7 +128,7 @@ const Effects = {
             hint: 'Cloud that lies in the valley: ridden up through, and seen from above',
             levels: ['off', 'low', 'high'], default: 'high', presets: { low: 'low', balanced: 'low', high: 'high' },
             cost: { low: 0.4, high: 1.2 }, cpu: 0.1, needs: null,
-            switch: 'CloudSea.set(game, level): a pass over the depth at a half (High) or a third (Low) of the frame's side, and its blur, laid on in the composite, or flat sheets where the depth cannot be read; drawn only on a stage with a sea (WorldLooks.seas)',
+            switch: 'CloudSea.set(game, level): a pass over the depth at a half (High) or a third (Low) of the frame along each side, and its blur, laid on in the composite, or flat sheets where the depth cannot be read; drawn only on a stage with a sea (WorldLooks.seas)',
             apply: (game, level) => { if (typeof CloudSea !== 'undefined') CloudSea.set(game, level); }
         },
         {
