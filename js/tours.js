@@ -28,6 +28,7 @@ class TourSystem {
         this.bikeUnlocks = TourSystem.savedBikeUnlocks();
         this.migrateStart(savedProgress);
         this.migrateLucy(savedProgress);
+        this.migrateFour(savedProgress);
 
         // Rider selection (persisted; must be unlocked). CHARACTERS is
         // defined in vehicle.js, loaded before this file.
@@ -97,6 +98,14 @@ class TourSystem {
     migrateLucy(savedProgress) {
         if (this.unlockAll || savedProgress.lucy125) return;
         if (this.isCharacterUnlocked('lucy')) this.openOneMore('lucy');
+        this.saveProgress();
+    }
+
+    // Alex's red naked four went in after the 125 and before the triple, the same day: a save from before it (no
+    // `alexFour`) with more than the 125 open has one bike more. Done once
+    migrateFour(savedProgress) {
+        if (this.unlockAll || savedProgress.alexFour) return;
+        if (Number(this.bikeUnlocks.alex) >= 2) this.openOneMore('alex');
         this.saveProgress();
     }
 
@@ -235,7 +244,7 @@ class TourSystem {
 
     saveProgress() {
         try {
-            localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: this.completedLegs, riders: this.earnedRiders, start: TourSystem.FIRST_RIDER, lucy125: true }));
+            localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: this.completedLegs, riders: this.earnedRiders, start: TourSystem.FIRST_RIDER, lucy125: true, alexFour: true }));
         } catch (e) {
             console.warn('TourSystem: the progress could not be saved:', e);
         }

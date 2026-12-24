@@ -281,7 +281,7 @@ describe('a rider\'s bikes open one by one, and the outfit row', () => {
     beforeEach(() => {
         localStorage.clear();
         document.body.innerHTML = '';
-        localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: done, start: 'alex', lucy125: true }));
+        localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: done, start: 'alex', lucy125: true, alexFour: true }));
     });
     afterEach(() => Modals.reset());
 
