@@ -497,7 +497,7 @@ const BIKE_CLASSES = {
     mini: { maxSpeed: 0.62, acceleration: 0.72, steeringForce: 1.2, brakeForce: 0.92, comfortShake: 0.65 }
 };
 const LIGHT_BIKE = { maxSpeed: 0.85, acceleration: 0.9, steeringForce: 1.06, brakeForce: 0.95, comfortShake: 1.1 };
-// The top speed in m/s that a `maxSpeed` of 1 stands for (about 245 km/h)
+// The top speed in m/s that a `maxSpeed` of 1 stands for (about 245 km/h): the constructor's
 const BASE_TOP_MS = 68;
 
 // The range a scaled multiplier is held to, so a rider on a bike far from
@@ -616,7 +616,7 @@ class Vehicle {
         // Vehicle parameters
         this.speed = 20; // m/s (starts at ~72 km/h)
         this.minSpeed = 4; // m/s (~14 km/h) - below this, bike falls
-        this.maxSpeed = BASE_TOP_MS;
+        this.maxSpeed = 68; // m/s (~245 km/h) - increased for more thrill; BASE_TOP_MS
         this.acceleration = 15; // m/s² - snappier acceleration
         this.brakeForce = 14; // m/s²: 20 x the owner's brake of 0.70 (.agent/system/handling.md, "The defaults")
         this.wheelbase = 1.4; // metres
