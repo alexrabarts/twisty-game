@@ -890,6 +890,42 @@ class RoadMesh {
         }
     }
 
+    // The earth on a tube's roof where the roof comes out of the hill, in the land's own colours and material. The land
+    // lies about level with many roofs, and its 8 m grid ran in and out of the bare concrete in teeth along the whole
+    // length of a gallery; the galleries of these valleys are covered over, and earth against earth shows no line.
+    // `segs` the tubes' segments ({la, ra, rb, lb, roof, profile}); one the land covers whole has none
+    static roofTurf(segs, groundAt, colourAt) {
+        const out = { positions: [], shades: [] }, T = RoadMesh.TURF;
+        if (!groundAt) return out;
+        const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        const shade = p => (colourAt && colourAt(p[0], p[2])) || RoadMesh.APRON_LINEAR;
+        for (const { la, ra, rb, lb, roof, profile } of segs) {
+            const across = [0, 0.5, 1];
+            const [a, b] = [[la, ra], [lb, rb]].map(([l, r]) => across.map(t => { const p = mix(l, r, t); return [p[0], p[1] + roof + T.overM, p[2]]; }));
+            const bare = p => { const g = groundAt(p[0], p[2]); return Number.isFinite(g) && g < p[1] + T.coverM; };
+            if (!a.some(bare) && !b.some(bare)) continue;
+            const ca = a.map(shade), cb = b.map(shade);
+            for (let k = 0; k < 2; k++) RoadMesh.quad(out, a[k], b[k], b[k + 1], a[k + 1], [ca[k], cb[k], cb[k + 1], ca[k + 1]]);
+            // (its edge: a hand of soil on a box's wall, down over the curve of a rounded one)
+            const deep = profile === 'round' ? StructureStyles.ROUND.riseM : T.edgeM;
+            const low = p => [p[0], p[1] - deep, p[2]];
+            RoadMesh.quad(out, b[0], a[0], low(a[0]), low(b[0]), [cb[0], ca[0], ca[0], cb[0]]);
+            RoadMesh.quad(out, a[2], b[2], low(b[2]), low(a[2]), [ca[2], cb[2], cb[2], ca[2]]);
+        }
+        return out;
+    }
+    // Metres: how far the earth lies over the roof's plane (over TerrainMesh.TUBE_OVER_M, where the land is cut), how
+    // much land over a roof hides it, and how deep its edge is
+    static get TURF() { return { overM: 0.06, coverM: 0.5, edgeM: 0.35 }; }
+
+    // Hangs that earth in `group`; returns its triangles
+    static addRoofTurf(group, segs, groundAt, colourAt) {
+        const turf = RoadMesh.roofTurf(segs, groundAt, colourAt);
+        if (!turf.positions.length) return 0;
+        group.add(RoadMesh.mesh(RoadMesh.geometry(turf.positions, turf.shades), 'tunnel-turf', RoadMesh.apronMaterial()));
+        return turf.positions.length / 9;
+    }
+
     // The wing walls in front of a portal: along each wall's line from the portal out TUBE_MOUTH_M (`lines`: the wall
     // feet [l, r] of each row outward, the portal's first), from the road up to the land outside the line where it
     // stands over the road. The land between the lines is cut there as in the tube (TerrainMesh.tubeClip): the faces
@@ -3673,6 +3709,12 @@ class RoadMesh {
             yield;
         }
         triangles += TubeLining.addMeshes(group, lining);
+        const roofs = [];
+        for (const [from, to] of clip(1 | 4)) {
+            const wall = (row, sign) => { const o = sign * (row.width / 2 + RoadMesh.TUBE_WALL_M); return [row.x + o * Math.cos(row.heading), row.y, row.z - o * Math.sin(row.heading)]; };
+            for (let i = from; i < to; i++) roofs.push({ la: wall(rows[i], -1), ra: wall(rows[i], 1), lb: wall(rows[i + 1], -1), rb: wall(rows[i + 1], 1), roof, profile: rows[i].tubeRun ? rows[i].tubeRun.profile : 'box' });
+        }
+        triangles += RoadMesh.addRoofTurf(group, roofs, groundAt, foot && foot.colour);
         // (a viaduct's rows carry its layout, WorldEnvironment.viaducts: its stone in place of a bridge's concrete)
         for (const [from, to, ends] of clip(2)) {
             structures.push(rows[from].viaduct ? [RoadMesh.viaduct(rows, from, to, rows[from].viaduct, { lod, land: foot && foot.land ? foot.land : null, ends }), 'viaduct'] : [RoadMesh.bridge(rows, from, to, groundAt, guard, ends), 'bridge']);

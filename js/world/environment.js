@@ -2525,6 +2525,7 @@ class WorldEnvironment {
         // section's deep slope, the lowest it is drawn there at any level, less COARSE_UNDER_M (the strip's foot is set
         // 0.2 m under what this gives)
         foot.land = landDrawn;
+        foot.colour = landColor;
         if (far) foot.landLow = (x, z) => { const low = this.landLowAt(x, z, missing); return low === null ? null : low - WorldEnvironment.COARSE_UNDER_M + 0.2; };
         // The lowest side road surface as drawn (WorldGround.sideRoadY: its carriageway, and `more` past its edges) within
         // `r` of (x, z), at about the ride's height y there, or null: the ground the ride lays under its verge stays
@@ -3643,6 +3644,7 @@ class WorldEnvironment {
         foot.joined = (x, y, z) => ends.some(end => { const d = Math.hypot(end.p[0] - x, end.p[2] - z); return d < WorldEnvironment.WALL_JOIN_M && d > 0.05 && Math.abs(end.p[1] - y) <= 1; });
         triangles += yield* RoadMesh.addEdgeWorksSteps(group, sides, foot, structures, this.carriageways, walls => this.wallJoins(walls, box, missing, k));
         triangles += TubeLining.addMeshes(group, lining);
+        triangles += RoadMesh.addRoofTurf(group, roads.flatMap(road => road.userData.tubes.filter(t => !t.mouth)), options.groundAt, foot.colour);
         yield;
         this.disposeSide(k);
         // The land is cut to their walls (setSideWalls) and to their tubes (setSideTubes)

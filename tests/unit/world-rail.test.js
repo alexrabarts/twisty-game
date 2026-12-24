@@ -354,6 +354,7 @@ describe('the railways in the mini fixture world', () => {
 
     test('the trains follow their line, stand at the stations and keep to the rack\'s speed', () => {
         const rail = env.rail.rail;
+        expect(rail.routes.length).toBe(2);
         for (const route of rail.routes) {
             for (const run of route.runs) {
                 // each stop: the head stands still for the dwell there
