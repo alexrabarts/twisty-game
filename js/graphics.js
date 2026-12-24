@@ -1482,16 +1482,24 @@ class Graphics {
         }
         this.streakMaterial = pass(GFX_STREAK, { tSource: { value: null }, uTexel: { value: new THREE.Vector2() }, uStep: { value: 1 } });
         this.smoothMaterial = pass(GFX_SMOOTH, { tSource: { value: null }, uTexel: { value: new THREE.Vector2() } });
+        if (typeof VisorRain !== 'undefined') {
+            const { clear, full } = VisorRain.LOOK;
+            this.visorMaterial = pass(VisorRain.FRAGMENT, {
+                tSource: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpan: { value: new THREE.Vector2(1, 1) },
+                uClear: { value: new THREE.Vector2(clear, full) }, uAmount: { value: 0 }, uWind: { value: 0 },
+                uSlide: { value: 0 }, uStream: { value: 0 }, uTime: { value: 0 }
+            });
+        }
     }
 
     // The occlusion's radius (m), its strength, the distance (m) by which it is gone, and the samples of its low and
     // high levels
     static get AO() { return { radius: 0.6, intensity: 1.2, fade: 90, samples: [8, 16] }; }
 
-    // Puts the effects of js/effects.js in force: ao 0, 1 or 2, and wet, trace, streaks, grade, smoothing, edgeBlur true or
+    // Puts the effects of js/effects.js in force: ao 0, 1 or 2, and wet, trace, streaks, grade, smoothing, visor, edgeBlur true or
     // false. Each is read where it is drawn, so a change shows on the next frame. Nothing here compiles a material
     setEffects(values) {
-        const fx = this.fx || (this.fx = { ao: 0, wet: false, trace: false, streaks: false, grade: false, smoothing: false, edgeBlur: true });
+        const fx = this.fx || (this.fx = { ao: 0, wet: false, trace: false, streaks: false, grade: false, smoothing: false, visor: false, edgeBlur: true });
         Object.assign(fx, values);
         if (!this.postEnabled) return;
         const options = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
@@ -1501,6 +1509,7 @@ class Graphics {
         }
         if (fx.streaks && !this.streakTargets) this.streakTargets = [new THREE.WebGLRenderTarget(2, 2, options), new THREE.WebGLRenderTarget(2, 2, options)];
         if (fx.smoothing && !this.smoothTarget) this.smoothTarget = new THREE.WebGLRenderTarget(2, 2, { ...options, type: THREE.UnsignedByteType });
+        if (fx.visor && this.visorMaterial && !this.visorTarget) this.visorTarget = new THREE.WebGLRenderTarget(2, 2, { ...options, type: THREE.UnsignedByteType });
         // The targets take the frame's size at the next draw
         this.targetsSized = null;
     }
@@ -1510,6 +1519,32 @@ class Graphics {
     setGlare(glare, wet) {
         this.glareTarget = Math.max(0, Math.min(1, glare || 0));
         this.wetTarget = Math.max(0, Math.min(1, wet || 0));
+    }
+
+    // The rain that reaches the rider's visor, 0 to 1 (js/visor.js)
+    setVisor(rain) {
+        this.visorRain = Math.max(0, Math.min(1, rain || 0));
+    }
+
+    // Steps the water on the visor. With the effect off the glass is dry at once, and starts dry when it is on again
+    stepVisor(deltaTime) {
+        if (typeof VisorRain === 'undefined') return;
+        if (!this.visor || !(this.fx && this.fx.visor)) this.visor = VisorRain.state();
+        if (this.fx && this.fx.visor) VisorRain.step(this.visor, deltaTime, this.visorRain, this.speedRatio);
+    }
+
+    // The visor's pass, from the finished picture in its target to the canvas
+    renderVisor(width, height) {
+        const u = this.visorMaterial.uniforms, v = this.visor, short = Math.min(width, height);
+        u.tSource.value = this.visorTarget.texture;
+        u.uTexel.value.set(1 / width, 1 / height);
+        u.uSpan.value.set(width / short, height / short);
+        u.uAmount.value = v ? v.amount : 0;
+        u.uWind.value = v ? v.wind : 0;
+        u.uSlide.value = v ? v.slide : 0;
+        u.uStream.value = v ? v.stream : 0;
+        u.uTime.value = v ? v.time : 0;
+        this.renderPass(this.visorMaterial, null);
     }
 
     // The quality ladder's share of the drawing (js/quality.js, Game.applyQuality): the samples of the HDR scene
@@ -1532,6 +1567,7 @@ class Graphics {
         if (this.aoTargets) this.aoTargets.forEach(t => t.setSize(half(width), half(height)));
         if (this.streakTargets) this.streakTargets.forEach(t => t.setSize(quarter(width), quarter(height)));
         if (this.smoothTarget) this.smoothTarget.setSize(width, height);
+        if (this.visorTarget) this.visorTarget.setSize(width, height);
         if (this.sceneTarget.width === width && this.sceneTarget.height === height) return;
         this.sceneTarget.setSize(width, height);
         if (this.shaftTarget) {
@@ -1574,6 +1610,7 @@ class Graphics {
         }
 
         this.easeEffects(deltaTime);
+        this.stepVisor(deltaTime);
 
         for (const water of GFX_WATER_MATERIALS) {
             if (water.normalMap) {
@@ -1823,15 +1860,25 @@ class Graphics {
         c.uSpeed.value = fx.edgeBlur === false ? 0 : Math.max(0, (this.speedRatio - 0.45) / 0.55);
         c.uTime.value = this.time;
         c.uFlash.value = this.flash;
+        const visor = !!(fx.visor && this.visorTarget && this.visorMaterial);
+        if (visor && !this.visorWarm) {
+            // Its program is made on the first frame, under the picture, and not at the first drop of rain in mid-ride
+            this.visorWarm = true;
+            this.renderVisor(this.visorTarget.width, this.visorTarget.height);
+        }
+        // Rain on the visor is drawn last, over the finished picture; a dry one costs nothing
+        const wet = visor && !!this.visor && this.visor.amount > 0.001;
+        const last = wet ? this.visorTarget : null;
         if (fx.smoothing && this.smoothTarget) {
             // The composite to a target, then the edge smoothing to the canvas
             this.renderPass(this.compositeMaterial, this.smoothTarget);
             this.smoothMaterial.uniforms.tSource.value = this.smoothTarget.texture;
             this.smoothMaterial.uniforms.uTexel.value.set(1 / this.smoothTarget.width, 1 / this.smoothTarget.height);
-            this.renderPass(this.smoothMaterial, null);
+            this.renderPass(this.smoothMaterial, last);
         } else {
-            this.renderPass(this.compositeMaterial, null);
+            this.renderPass(this.compositeMaterial, last);
         }
+        if (wet) this.renderVisor(this.visorTarget.width, this.visorTarget.height);
         this.renderedAt = performance.now();
     }
 

@@ -156,6 +156,14 @@ const Effects = {
             apply: (game, level) => game.graphics.setEffects({ streaks: level === 'on' })
         },
         {
+            id: 'visorRain', name: 'Rain on the visor', group: 6,
+            hint: 'Drops of water on the glass in the rain, round the edges of the view',
+            levels: ['off', 'on'], default: 'on', presets: { low: 'off', balanced: 'on', high: 'on' },
+            cost: { on: 1.1 }, cpu: 0.1, needs: 'post',
+            switch: 'Graphics.setEffects({ visor }): one more full-screen pass (js/visor.js), drawn only while the visor is wet',
+            apply: (game, level) => game.graphics.setEffects({ visor: level === 'on' })
+        },
+        {
             id: 'edgeBlur', name: 'Speed blur', group: 6,
             hint: 'Light motion blur at the screen edges at speed (the game had it before the effects)',
             levels: ['off', 'on'], default: 'on', presets: { low: 'on', balanced: 'on', high: 'on' },
@@ -283,6 +291,7 @@ const Effects = {
         const wet = typeof RoadSurface !== 'undefined' && game.environment && game.environment.isWorld ? RoadSurface.wetness || 0 : rain;
         const night = g.timeKey === 'night' ? 1 : g.timeKey === 'twilight' ? 0.5 : 0;
         g.setGlare(Math.max(night, rain), wet);
+        if (g.setVisor && typeof VisorRain !== 'undefined') g.setVisor(VisorRain.reaching(game));
     },
 
     // The clear coat: a second, sharp lobe of the environment over paint, visors and tanks. One uniform for all; a
