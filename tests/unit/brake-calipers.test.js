@@ -94,6 +94,8 @@ const BIKES = {
     'bikes/detail/bike15_crf250': { rear: [110, 125], front: [200, 210] },
     'bikes/detail/bike16_superadv': { rear: [200, 210], front: [200, 210] },
     'bikes/detail/bike17_minimoto': { rear: [110, 125], front: [200, 210] },
+    // A drum in the rear hub: no rear disc and no rear caliper (BIKE_MODELS rearDrum)
+    'bikes/detail/bike18_ybr125': { rear: null, front: [165, 180] },
 };
 
 describe.each(Object.entries(BIKES))('assets/%s.glb brake calipers', (bike, where) => {
@@ -115,6 +117,10 @@ describe.each(Object.entries(BIKES))('assets/%s.glb brake calipers', (bike, wher
     }
 
     test('the rear caliper grips the rear disc where the bike carries it', () => {
+        if (!where.rear) {
+            expect(points(model, 'body', 'caliper')).toEqual([]);
+            return;
+        }
         expectGrips(points(model, 'body', 'caliper'), points(model, 'disc_rear'), where.rear);
     });
 

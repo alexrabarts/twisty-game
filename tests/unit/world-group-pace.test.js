@@ -52,6 +52,8 @@ function measure(rider) {
         },
         until: ({ riders }) => riders.some(r => sOf(r) > route.length - 400)
     });
+    // The engine and the brakes a rider rides with are those of the bike it is drawn on, not its character's first
+    for (const r of rows.keys()) expect(r.body && r.body.model).toBe(r.model);
     const each = [...rows.entries()].map(([r, row]) => ({
         place: row.name, metres: Math.round(sOf(r) - row.s0), meanMs: Math.round((sOf(r) - row.s0) / (row.frames / 60) * 100) / 100,
         movingMs: Math.round((sOf(r) - row.s0) / (row.moving / 60) * 100) / 100,

@@ -65,8 +65,9 @@ const bikeOf = (G0, [who, id]) => new G0.Vehicle(new G0.THREE.Scene(), null, rid
 // A rider with no multiplier of their own and the middle of every trait, on the first bike of the catalogue's first
 // rider: the bike's numbers and nothing else
 const plain = G0 => ({ ...G0.CHARACTERS[0], physics: {}, traits: { country: 3, mountain: 3, hairpins: 3, daring: 3 } });
-// A rider's first bike with no lean limit of its own (BIKE_MODELS leanMaxDeg, which came after the block)
-const firstFree = character => character.bikes.find(id => game.Vehicle.leanMostOf(id) === Infinity);
+// A rider's first bike with no lean limit of its own (BIKE_MODELS leanMaxDeg, which came after the block) that the commit
+// before has too (Alex's 125 came later: he is held on his triple)
+const firstFree = character => character.bikes.find(id => game.Vehicle.leanMostOf(id) === Infinity && before.BIKE_MODELS[id]);
 
 // The block as the debug panel has it, in the game of the commit before. `lean` is the lean row's value for a rider
 // whose daring is not the middle

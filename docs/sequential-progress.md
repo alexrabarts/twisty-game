@@ -2691,6 +2691,22 @@ The owner: "we did previously say we'd create roads for buildings to connect the
 - **Seen, and also on `main`**: black slivers at a sidewalk's end at Innertkirchen (innertkirchen-guttannen, about s 11,985), and a plain grey box in place of a building at Realp (furka-hospental, about s 28,470).
 - **Full unit set on the final code**: 371 parts pass and 21 fail. 20 of the 21 fail on `main` too. The other, `world-traffic-kinds` ("the riders of the group pass it"), fails by chance: 5 of 24 runs here and 5 of 24 runs on `main`. A rider touches another vehicle while it passes a slow car. Not fixed.
 
+## 24 December 2026: Alex is the first rider, on a silver 125
+
+The owner: "i need a new starter bike for alex", a silver 2010 125 commuter, with two pictures of it, and "make Alex the first rider with this selected instead of Tim".
+
+- **The model** (`bike18_ybr125`, `tools/blender/bikes/bike18_ybr125.py`): measured off the side picture at the real 1,290 mm wheelbase. One front disc on the right, a drum in the rear hub (`rearDrum` in `BIKE_MODELS`), the chain on the left, the slotted silver heat shield on the right. The tank's lettering is left out.
+- **The paint**: 0xB4B7BB at 0.55 metalness read as white in the game's sun. Three darker silvers were built and pictured; 0x74787E at 0.8 is the one that read as silver.
+- **Taken out**: a plain dark bar in place of the lettering. The baked shade round it looked like dirt.
+- **How it rides**: a new class `commuter`, the slowest of the first bikes and light to steer. Alex's own numbers stay the triple's (`physicsBike`), and the 125 is scaled from them. A first version wrote them for the 125: the triple then differed in the 16th digit and in its lean rate, which reads the rider's own steering number on every bike, and five tests of the group and the land failed.
+- **The order**: Alex 0, Tim 1, Lucy 2, Shane 3, Guy 5, Steve 7.
+- **Old saves lose nothing**: `TourSystem.migrateStart` moves a save over once. It keeps every rider the old order had opened, Tim with them, and Alex's open bikes stay open with the 125 before them. A saved choice of rider stays.
+- **The group**: Alex still rides the naked triple when another rider is the player (`crewBike`). A 125 cannot keep the group's pace.
+- **The distant model**: from straight ahead it was 16 % brighter than the near one. It shades by its points, and each fork leg had points at its ends only. The legs are now in five pieces there, and the worst view is 8 % off (limit 15 %).
+- **Tests**: the drum has its own checks (it sits on the right hub, 65 to 90 mm in radius, with no caliper), and the 125's axles are held to its real wheelbase. No limit for another bike moved.
+
+The group's rider has a second bike under it, the body whose engine and brakes the pace reads (`AIMotorcycle.stepBody`). It was made on the character's first bike, so with the 125 first Alex was drawn on the triple and pulled like the 125: three tests of `world-contact` and `world-group-pace` failed. It is made on the bike the rider rides now, and two rides of 400 s match the live game's in every number.
+
 ## 24 December 2026: the hay shed's gable flickered, and the check could not see it
 
 - **Fault** (the owner, from a ride at Airolo, tremola km 0.1): the gable of `shed_hay` flickered between two layers of boards. `slats()` laid its boards 0.03 m off the wall, where `clad()` had already laid the wall's own.

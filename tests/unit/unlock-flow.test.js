@@ -39,13 +39,13 @@ describe('unlock detection', () => {
 
     afterEach(() => Modals.reset());
 
-    test('the first leg unlocks the next leg and Lucy', () => {
+    test('the first leg unlocks the next leg and Tim', () => {
         const unlocks = tour.markWorldLegFinished(LEGS[0].id);
         expect(unlocks.newLegs).toEqual([LEGS[1].name]);
         expect(unlocks.legs.map(l => l.id)).toEqual([LEGS[1].id]);
-        expect(unlocks.characters.map(c => c.id)).toEqual(['lucy']);
-        expect(unlocks.newCharacters).toEqual(['Lucy']);
-        expect(tour.isRiderFresh('lucy')).toBe(true);
+        expect(unlocks.characters.map(c => c.id)).toEqual(['tim']);
+        expect(unlocks.newCharacters).toEqual(['Tim']);
+        expect(tour.isRiderFresh('tim')).toBe(true);
     });
 
     test('a leg that opens no rider opens the next leg alone', () => {
@@ -63,18 +63,17 @@ describe('unlock detection', () => {
     });
 
     test('progress names the next bike and the legs still needed', () => {
-        expect(tour.unlockProgressText()).toBe("1 more leg to unlock Lucy's Trail single");
+        expect(tour.unlockProgressText()).toBe("1 more leg to unlock Tim's Sports scooter");
         tour.markWorldLegFinished(LEGS[0].id);
-        expect(tour.unlockProgressText()).toBe("1 more leg to unlock Shane's Light naked single");
+        expect(tour.unlockProgressText()).toBe("1 more leg to unlock Lucy's Trail single");
         tour.markWorldLegFinished(LEGS[1].id);
-        expect(tour.unlockProgressText()).toBe("1 more leg to unlock Guy's Retro scrambler");
+        expect(tour.unlockProgressText()).toBe("1 more leg to unlock Shane's Light naked single");
         tour.markWorldLegFinished(LEGS[2].id);
-        expect(tour.unlockProgressText()).toBe("2 more legs to unlock Steve's Retro sports triple");
+        expect(tour.unlockProgressText()).toBe("2 more legs to unlock Guy's Retro scrambler");
     });
 
     test('the rider screen shows the new rider badged NEW, ready to ride', () => {
-        tour.markWorldLegFinished(LEGS[0].id);
-        tour.markWorldLegFinished(LEGS[1].id);
+        LEGS.slice(0, 3).forEach(leg => tour.markWorldLegFinished(leg.id));
         const ride = jest.fn();
         showRider(tour, 'shane');
         tour.onRide = ride;
@@ -93,15 +92,16 @@ describe('unlock detection', () => {
 });
 
 describe('the riders\' unlock order', () => {
-    test('Lucy comes right after Tim, and the rest by the power of their first bike', () => {
+    test('Alex on the 125 is first, then Tim, and the rest by the power of their first bike', () => {
         localStorage.clear();
         const tour = new TourSystem();
-        expect(tour.characterUnlocks).toEqual({ tim: 0, lucy: 1, shane: 2, guy: 3, steve: 5, alex: 7 });
+        expect(tour.characterUnlocks).toEqual({ alex: 0, tim: 1, lucy: 2, shane: 3, guy: 5, steve: 7 });
         const order = tour.riderDisplayOrder().map(c => c.id);
-        expect(order).toEqual(['tim', 'lucy', 'shane', 'guy', 'steve', 'alex']);
+        expect(order).toEqual(['alex', 'tim', 'lucy', 'shane', 'guy', 'steve']);
         // Each first bike after the scooter has more power than the one before it (`spare` x (kg + 80): about 1.75 x kW)
         const kw = id => { const m = BIKE_MODELS[CHARACTERS.find(c => c.id === id).bikes[0]]; return m.spare * (m.kg + 80) / 1.75; };
-        for (let i = 2; i < order.length; i++) expect(kw(order[i])).toBeGreaterThan(kw(order[i - 1]));
+        expect(kw('alex')).toBeLessThan(kw('lucy'));
+        for (let i = 3; i < order.length; i++) expect(kw(order[i])).toBeGreaterThan(kw(order[i - 1]));
         // Every rider opens within the ten legs of the tour, and no two at once
         const at = order.map(id => tour.characterUnlocks[id]);
         expect(Math.max(...at)).toBeLessThanOrEqual(10);
@@ -280,7 +280,7 @@ describe('a rider\'s bikes open one by one, and the outfit row', () => {
     beforeEach(() => {
         localStorage.clear();
         document.body.innerHTML = '';
-        localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: done }));
+        localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: done, start: 'alex' }));
     });
     afterEach(() => Modals.reset());
 

@@ -2184,7 +2184,7 @@ class Traffic {
         const range = legSegmentRange(this.environment);
 
         // The touring crew are the characters the player did not pick, each on its own bike (BikeModels.crewBike:
-        // its first) in its own first outfit, at its own pace: the pace of its traits (Traffic.PACES). A rider starts
+        // its `crewBike`, else its first) in its own first outfit, at its own pace: the pace of its traits (Traffic.PACES). A rider starts
         // at its leg pace; in a world it then takes the pace of the road it is on (AIMotorcycle.takePace). `luck` is
         // the rider's one draw for its pace, its share of the spread for the whole ride.
         const others = Traffic.crewOf(this.playerRiderName);
@@ -2206,7 +2206,7 @@ class Traffic {
             const slot = world ? others.length - 1 - rank.indexOf(i) : others.length - 1 - i;
             const startSegment = Math.min(range.end, range.start + 8 + slot * 3 + Math.floor(Math.random() * 2));
             const character = others[i];
-            const bike = typeof BikeModels !== 'undefined' ? BikeModels.crewBike(character) : Vehicle.bikeOf(character);
+            const bike = typeof BikeModels !== 'undefined' ? BikeModels.crewBike(character) : Vehicle.crewBikeOf(character);
             const outfit = Vehicle.outfitOf(character);
             const kit = (outfit ? outfit.kit : character.kit) || {};
 
@@ -4322,7 +4322,7 @@ class AIMotorcycle {
             // every later draw of the world's and made the same seed ride differently. Its own stream draws them)
             const random = Math.random;
             Math.random = AIMotorcycle.bodyDraws || (AIMotorcycle.bodyDraws = groupStream(0x5eed));
-            try { body = this.body = new Vehicle(new THREE.Scene(), null, this.character, null, { model: false, crew: true }); } finally { Math.random = random; }
+            try { body = this.body = new Vehicle(new THREE.Scene(), null, this.character, this.model, { model: false, crew: true }); } finally { Math.random = random; }
             body.environment = this.environment;
             // (the hairpin assist's line capture would steer it toward the road's own line, against the pilot)
             body.assistLevel = 'off';
