@@ -2731,7 +2731,10 @@ The owner: "create another color-way of the same YBR model for Lucy", with a pic
 The owner: "also create a red [600 naked four] for Alex", with five pictures of the one from 2007-10.
 
 - **The model** (`bike19_hornet600`, `tools/blender/bikes/bike19_hornet600.py`): measured off the left-side picture at the real 1,435 mm wheelbase. Candy red tank, lamp cheeks, mudguard, hugger and chain guard; warm silver hanger, peg plates, swingarm and tail; gold upside-down forks and calipers; four bronzed headers and a short silencer on the right. No badge, wordmark or plate lettering.
-- **No baked maps**: with them the file was 1,518,636 bytes, over the 1,258,291 limit. The same surface layers are in the vertex colours, as on most of the bikes: 926,356 bytes.
+- **The silver**: 0x9C9992 at 0.6 metalness read as white in the game's sun, as the 125's first silver did. It is 0x6A6762 at 0.8, and the exhaust and the indicators' glass are darker too.
+- **The lamp and the clocks, built twice** (the owner: "look at the headlamp and instrument cluster again"): the first lamp was one lit sheet, so it drew as a white block, and the clocks were a flat box with a lit panel. The lamp is now clear glass over a dark bowl, with a wide reflector above and a round lens under it, and only those two are lit. The clocks are an egg-shaped black shell with a silver rim, a round rev counter with a red needle and a grey display.
+- **The middle level's tone**: with every small part made plain steel it was 7 % brighter than the near one, and the red 125's was 6 % darker (limit 5 %). The discs keep their own finish here, and the red 125 keeps its pale indicators. Now 3.9 % and 3.3 %.
+- **No baked maps**: with them the file was 1,518,636 bytes, over the 1,258,291 limit. The same surface layers are in the vertex colours, as on most of the bikes: 1,020,144 bytes.
 - **How it rides**: the naked class, as Alex's triple, but 230 km/h flat out (`topMs` 63.9) and with less power to spare (75 kW, 198 kg). Alex's other bikes keep their numbers.
 - **The garage**: second, after the 125 and before the triple. `TourSystem.migrateFour` gives a save with more than the 125 open one more bike, once, marked `alexFour`.
 

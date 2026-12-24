@@ -167,7 +167,7 @@ def front_end(k):
     for side in (-1, 1):
         # The lamp's ear to the fork, the two clock pods, the amber indicators
         k.beam((side * (FORK_X - 0.006), y + 0.005, z - 0.075), (side * 0.076, y, z + 0.02), (0.012, 0.045), "alu", bevel=0.004)
-        E.indicator(k, (side * 0.085, y - 0.02, z - 0.02), (side * 0.175, y - 0.02, z - 0.01), radius=0.019, stalk="trim")
+        indicator(k, (side * 0.085, y - 0.02, z - 0.02), (side * 0.175, y - 0.02, z - 0.01), radius=0.019, stalk="trim")
         pod = (side * 0.05, CLOCKS[0], CLOCKS[1])
         k.lathe([(0, 0.052), (0.028, 0.048), (0.047, 0.026), (0.052, 0.0), (0.052, -0.026), (0, -0.026)], pod, "gloss", axis="z", rot=(-0.55, 0, 0), seg=18)
         k.lathe([(0, 0.0), (0.043, 0.0), (0.043, 0.003), (0, 0.003)], (pod[0], pod[1] + 0.0165, pod[2] - 0.0265), "dash", axis="z", rot=(-0.55, 0, 0), seg=20)
@@ -216,7 +216,7 @@ def bodywork(k):
         # The tail fairing: a slim silver wedge under the seat's edge, up to the lamp
         E.coons(k, [(-0.44, 0.7), (-0.62, 0.758), (-0.8, 0.852), (-0.985, 0.924)], [(-0.44, 0.662), (-0.68, 0.692), (-0.86, 0.775), (-0.995, 0.872)], [(-0.44, 0.7), (-0.44, 0.662)],
                 [(-0.985, 0.924), (-0.995, 0.872)], lambda u, v, z, y, side=side: side * (0.132 - 0.075 * u ** 2 - 0.012 * (2 * v - 1) ** 2), "paint", nu=12, nv=6, thick=0.012)
-        E.indicator(k, (side * 0.06, 0.775, -0.92), (side * 0.155, 0.772, -0.93), radius=0.018, stalk="trim")
+        indicator(k, (side * 0.06, 0.775, -0.92), (side * 0.155, 0.772, -0.93), radius=0.018, stalk="trim")
     # The tail's closed middle, behind the seat and round the lamp
     k.loft([(-0.8, 0.8, 0.866, 0.085), (-0.9, 0.82, 0.9, 0.075, 3, 3), (-0.99, 0.865, 0.922, 0.058, 3, 3)], "trim", ring=14, steps=3)
 
@@ -347,6 +347,16 @@ def chassis(k):
     k.tube([(-0.12, 0.3, -0.08), (-0.155, 0.3, 0.0), (-0.16, 0.305, 0.06)], 0.006, "steel", seg=6, smooth=2)
     k.cylinder(0.01, 0.045, (-0.175, 0.306, 0.063), "rubber", axis="x", seg=8)
     k.side_stand((-0.12, 0.29, -0.12), (-0.26, 0.03, -0.05), 0.009, "steel_dark", seg=6)
+
+
+def indicator(k, *args, **kw):
+    """An indicator, kept at the middle level on the red bike: its other parts are dark enough that without the pale lamps the
+    level was 6 % darker than the near one (tests/unit/far-match.test.js)."""
+    keep, k.keep, signal = k.keep, part is PARTS["red"], E.LOW["signal"]
+    if k.keep:
+        E.LOW["signal"] = "signal"
+    E.indicator(k, *args, **kw)
+    k.keep, E.LOW["signal"] = keep, signal
 
 
 def draw(k):

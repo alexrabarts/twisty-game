@@ -30,6 +30,9 @@ TOP = (FRONT[1] + FORK_LEN * math.cos(RAKE), FRONT[2] - FORK_LEN * math.sin(RAKE
 FORK_X = 0.102
 DISC_X, DISC_R = 0.064, 0.148
 REAR_DISC_X, REAR_DISC_R = 0.1, 0.12
+# The discs are nodes of their own, so their finish costs the middle level no draw; as plain steel they lit the whole bike
+# 7 % brighter than the near one (tests/unit/far-match.test.js)
+E.LOW.pop("disc")
 ARM_X = 0.13
 GRIP = (0.355, 1.045, 0.26)
 PEG = (0.2, 0.365, -0.19)
@@ -44,7 +47,8 @@ EXTRA = {
     # A candy red: a little metal under a deep clear coat
     "paint": (0x8A0812, 0.24, 0.45),
     # The frame, the plates, the swingarm and the tail: a warm silver paint
-    "alu": (0x9C9992, 0.42, 0.6),
+    # (0x9C9992 at 0.6 metalness read as white in the game's sun, as the silver 125's first paint did)
+    "alu": (0x6A6762, 0.4, 0.8),
     "cover": (0x2C2E33, 0.55, 0.2),
     "engine": (0x141518, 0.5, 0.45),
     "engine_edge": (0x26282C, 0.42, 0.5),
@@ -52,8 +56,13 @@ EXTRA = {
     "gold": (0xA98645, 0.34, 0.85),
     "caliper": (0xB08A3A, 0.4, 0.6),
     "header": (0x6B5140, 0.36, 0.85),
-    "can": (0xB9B8B4, 0.3, 0.9),
-    "clear": (0xB9BCBE, 0.18, 0.3),
+    "can": (0x7E7D79, 0.3, 0.95),
+    "clear": (0x7F8386, 0.18, 0.3),
+    "glass": (0xAEB6BA, 0.05, 0.1),
+    # The clocks' grey display, their white marks and red needle
+    "display": (0x59625C, 0.25, 0.1),
+    "mark": (0xC8C8C2, 0.6, 0.0),
+    "needle": (0xB01A12, 0.5, 0.0),
     "disc": (0x8A8D92, 0.42, 1.0),
     "plate": (0xB4B4AE, 0.7, 0.05),
     "chrome": (0xC9CCD0, 0.16, 1.0),
@@ -75,9 +84,78 @@ def wheels(k):
 
 
 def lamp_half(y):
-    """Half the width of the lamp's glass at the height y: a teardrop, wide under the brow and narrow at its foot."""
-    t = max(0.0, min(1.0, (y - 0.625) / 0.2))
-    return 0.018 + 0.112 * t ** 0.62
+    """Half the width of the lamp's glass at its edge at the height y: a shield, wide under the visor and narrow at its foot."""
+    t = max(0.0, min(1.0, (y - 0.655) / 0.163))
+    return 0.044 + 0.08 * t ** 0.7
+
+
+def lamp(u, a, back=0.0):
+    """A point of the lamp's glass: u from its foot to the visor, a from -1 to 1 across, `back` behind the glass. It bulges
+    ahead in the middle and its upper corners run a hand's width back along the cheeks."""
+    edge_y = 0.655 + 0.163 * u
+    edge_z = 0.742 - 0.107 * u + 0.05 * u * (1 - u)
+    y = 0.65 + 0.182 * u
+    z = 0.788 + 0.028 * math.sin(math.pi * min(1.0, 0.15 + 0.7 * u)) - 0.012 * u
+    bend = abs(a) ** 2.2
+    return (a * lamp_half(edge_y), y + (edge_y - y) * a * a, z + (edge_z - z) * bend - back)
+
+
+# The clocks' shell: its open rim faces the rider, from the peak in front down to the tail, and it closes to a blunt nose
+RIM_MID, RIM_UP, NOSE = (0.945, 0.635), (0.661, 0.749), (0.872, 0.782)
+RIM_LONG, RIM_WIDE = 0.113, 0.088
+RIM_OUT = (0.749, -0.661)
+
+
+def shell(t, angle, share=1.0, lift=0.0):
+    """A point of the clocks' shell: t from the rim to the nose, `angle` round it from the peak; `lift` towards the rider."""
+    size = max(0.0, 1 - t ** 1.7) ** 0.6 * share
+    y = RIM_MID[0] + (NOSE[0] - RIM_MID[0]) * t
+    z = RIM_MID[1] + (NOSE[1] - RIM_MID[1]) * t
+    up = math.cos(angle) * RIM_LONG * size
+    # Wider above its middle than at its tail
+    across = math.sin(angle) * RIM_WIDE * size * (1 + 0.14 * math.cos(angle))
+    return (across, y + RIM_UP[0] * up + RIM_OUT[0] * lift, z + RIM_UP[1] * up + RIM_OUT[1] * lift)
+
+
+def clocks(k):
+    def seam(angle):
+        return 0.07 + 0.17 * max(0.0, math.cos(angle)) ** 1.5
+
+    round_ = 16 if k.low else 28
+    k.sheet(lambda u, v: shell(seam(2 * math.pi * u) * v, 2 * math.pi * u), "alu", nu=round_, nv=3, thick=0.003)
+    k.sheet(lambda u, v: shell(seam(2 * math.pi * u) + (0.999 - seam(2 * math.pi * u)) * v, 2 * math.pi * u), "cover", nu=round_, nv=4 if k.low else 9, thick=0.003)
+    # The silver bezel, turned in over the rim and down to the face
+    turn = [(1.0, 0.0), (0.97, 0.006), (0.87, 0.004), (0.84, -0.008)]
+    k.sheet(lambda u, v: shell(0, 2 * math.pi * u, *turn[round(v * 3)]) if not k.low else shell(0, 2 * math.pi * u, 1 - 0.16 * v, 0.004 - 0.012 * v), "alu", nu=round_, nv=3, thick=0.002)
+    k.sheet(lambda u, v: shell(0, 2 * math.pi * u, 0.86 * v, -0.007), "trim", nu=round_, nv=2, thick=0.002)
+
+    def face(x, up, lift):
+        return (x, RIM_MID[0] + RIM_UP[0] * up + RIM_OUT[0] * lift, RIM_MID[1] + RIM_UP[1] * up + RIM_OUT[1] * lift)
+
+    tilt = (math.atan2(RIM_OUT[1], RIM_OUT[0]), 0, 0)
+    # The round rev counter above, in a silver ring, and the grey display under it
+    dial, reach = 0.027, 0.05
+    ring = [(reach + 0.005, -0.004), (reach + 0.005, 0.003), (reach, 0.005), (reach - 0.003, 0.0)]
+
+    def bezel(u, v):
+        a = 2 * math.pi * u
+        r, lift = ring[min(3, round(v * 3))]
+        return face(math.sin(a) * r, dial + math.cos(a) * r, lift)
+
+    if not k.low:
+        k.sheet(bezel, "chrome", nu=24, nv=3, thick=0.001)
+    k.sheet(lambda u, v: face(math.sin(2 * math.pi * u) * v * reach, dial + math.cos(2 * math.pi * u) * v * reach, -0.0015), "cover", nu=16 if k.low else 24, nv=2, thick=0.001)
+    k.box((0.074, 0.004, 0.034), face(0, -0.052, -0.003), "display", rot=tilt, bevel=0)
+    if k.low:
+        return
+    for i in range(13):
+        a = math.radians(-125 + 250 * i / 12)
+        r0, r1 = (0.036, 0.044) if i % 2 == 0 else (0.04, 0.044)
+        mat = "needle" if i > 10 else "mark"
+        k.rod(face(math.sin(a) * r0, dial + math.cos(a) * r0, 0.0016), face(math.sin(a) * r1, dial + math.cos(a) * r1, 0.0016), 0.0011, mat, seg=4)
+    a = math.radians(-118)
+    k.rod(face(0, dial, 0.0035), face(math.sin(a) * 0.036, dial + math.cos(a) * 0.036, 0.0035), 0.0013, "needle", seg=4)
+    k.rod(face(0, dial, -0.004), face(0, dial, 0.0055), 0.006, "trim", seg=10)
 
 
 def front_end(k):
@@ -99,6 +177,9 @@ def front_end(k):
                 (side * (GRIP[0] + 0.065), GRIP[1], GRIP[2] - 0.01)], 0.0125, "alu", seg=8, smooth=2)
         k.cylinder(0.02, 0.05, (side * 0.045, clamp[0] - 0.022, clamp[1]), "alu", seg=12)
         E.lever_set(k, GRIP, side, 0.2)
+        if side > 0 and not k.low:
+            # The stem of the brake's reservoir, which the kit leaves clear of a bar as low as this one
+            k.rod((GRIP[0] - 0.15, GRIP[1] - 0.004, GRIP[2] + 0.012), (GRIP[0] - 0.15, GRIP[1] + 0.034, GRIP[2] + 0.002), 0.009, "steel_dark", seg=8)
         # Black teardrop mirrors on bent stalks
         root, neck = (side * 0.225, GRIP[1] + 0.015, GRIP[2] + 0.06), (side * 0.3, GRIP[1] + 0.13, GRIP[2] + 0.075)
         k.tube([root, (side * 0.235, GRIP[1] + 0.07, GRIP[2] + 0.075), neck], 0.0075, "trim", seg=8, smooth=3)
@@ -123,32 +204,40 @@ def front_end(k):
         k.tube([(0.2, GRIP[1], GRIP[2] + 0.06), (0.16, 1.0, 0.47), (0.13, 0.82, 0.52), (0.13, 0.6, 0.56), (0.12, 0.4, 0.62)], 0.005, "rubber", seg=5, smooth=2)
         k.tube([(-0.2, GRIP[1], GRIP[2] + 0.06), (-0.15, 1.0, 0.45), (-0.08, 0.88, 0.43)], 0.005, "rubber", seg=5, smooth=2)
 
-    # The teardrop headlight, its glass swept back at the corners and at the foot
+    # The headlight: clear glass over a dark bowl, with a wide reflector above and a round lens under it. Only those two are
+    # lit, so that the lamp keeps its shape with the light on
     k.begin("headlight", (0, 0.74, 0.74))
-
-    def glass(u, v):
-        y = 0.63 + 0.195 * u
-        across = (v - 0.5) * 2
-        return (across * lamp_half(y), y, 0.797 - 0.085 * abs(across) ** 2.4 - 0.03 * (1 - u) ** 2 - 0.022 * u * u)
-
-    k.sheet(glass, "headlight", nu=12, nv=12, thick=0.008)
+    k.sheet(lambda u, v: lamp(0.56 + 0.33 * u, (v - 0.5) * 1.24, 0.022), "headlight", nu=6, nv=12, thick=0.003)
+    k.sheet(lambda u, v: (math.sin(2 * math.pi * u) * 0.036 * v, 0.705 + math.cos(2 * math.pi * u) * 0.036 * v, 0.79 - 0.014 * v * v), "headlight", nu=20, nv=4, thick=0.003)
     k.begin("body")
-    # The lamp's dark bowl behind the glass, and its two reflectors one over the other
-    k.loft([(0.58, 0.69, 0.82, 0.07, 2.4, 2.4, 0.6, 1, 0.6), (0.66, 0.65, 0.825, 0.1, 2.4, 2.2, 0.65, 1, 0.42), (0.715, 0.637, 0.825, 0.102, 2.4, 2.2, 0.65, 1, 0.36)], "trim", ring=18, steps=2)
-    # The black brow over the glass, running back to the forks
-    k.loft([(0.5, 0.835, 0.85, 0.1, 3, 3), (0.62, 0.826, 0.858, 0.125, 3, 3), (0.72, 0.822, 0.856, 0.125, 3, 3), (0.785, 0.825, 0.846, 0.095, 2.6, 2.6), (0.812, 0.83, 0.839, 0.05, 2.4, 2.4)], "trim", ring=16, steps=2)
-    # The pod of clocks: a black teardrop, cut off slanting to the rider, with a silver rim
-    k.loft([(0.575, 0.85, 0.875, 0.05), (0.62, 0.85, 0.918, 0.074), (0.69, 0.85, 0.985, 0.079), (0.74, 0.85, 1.012, 0.072), (0.782, 0.853, 0.965, 0.056), (0.806, 0.858, 0.9, 0.03)], "cover", ring=16 if k.low else 20, steps=2 if k.low else 3)
-    k.box((0.142, 0.016, 0.172), (0, 0.947, 0.655), "alu", rot=(-0.785, 0, 0), bevel=0.007)
-    k.box((0.116, 0.006, 0.14), (0, 0.9555, 0.6465), "dash", rot=(-0.785, 0, 0), bevel=0)
-    k.box((0.1, 0.09, 0.1), (0, 0.8, 0.56), "trim", bevel=0.015)
+    k.sheet(lambda u, v: lamp(u, (v - 0.5) * 2), "glass", nu=8 if k.low else 10, nv=8 if k.low else 16, thick=0.003)
+    if not k.low:
+        k.sheet(lambda u, v: lamp(0.02 + 0.96 * u, (v - 0.5) * 1.9, 0.045), "trim", nu=8, nv=12, thick=0.004)
+    hoop = [(0.038, 0.77), (0.041, 0.78), (0.046, 0.772), (0.05, 0.753)]
+    if not k.low:
+        k.sheet(lambda u, v: (math.sin(2 * math.pi * u) * hoop[min(3, round(v * 3))][0], 0.705 + math.cos(2 * math.pi * u) * hoop[min(3, round(v * 3))][0], hoop[min(3, round(v * 3))][1]), "chrome", nu=16 if k.low else 20, nv=3, thick=0.001)
+    # The bright surround of the upper reflector, out to the corners
+    for side in () if k.low else (-1, 1):
+        k.sheet(lambda u, v, side=side: lamp(0.5 + 0.44 * u, side * (0.66 + 0.24 * v), 0.02 - 0.004 * v), "chrome", nu=5, nv=4, thick=0.002)
+    k.loft([(0.56, 0.7, 0.82, 0.07, 2.4, 2.4, 0.6, 1, 0.6), (0.64, 0.672, 0.822, 0.098, 2.4, 2.2, 0.65, 1, 0.42), (0.69, 0.665, 0.818, 0.095, 2.4, 2.2, 0.65, 1, 0.4)], "trim", ring=12 if k.low else 18, steps=2)
+
+    # The black visor over the glass: a thin blade, round in front, its two horns running back inside the cheeks
+    def visor(u, v):
+        a = (v - 0.5) * 2
+        front = 0.806 - 0.135 * abs(a) ** 2.3
+        half = 0.13 + 0.006 * math.sin(math.pi * u) - 0.025 * u * u
+        return (a * half, 0.843 - 0.012 * (1 - u) ** 3 - 0.014 * a * a + 0.022 * u * u, front + (0.5 + 0.02 * a * a - front) * u)
+
+    k.sheet(visor, "trim", nu=4 if k.low else 10, nv=8 if k.low else 14, thick=0.007)
+    clocks(k)
+    k.box((0.09, 0.07, 0.09), (0, 0.84, 0.575), "trim", bevel=0 if k.low else 0.015)
 
     for side in (-1, 1):
         # The red cheek from the lamp's edge back and up past the fork to the bar, and the short horn under it
         def cheek(u, v, z, y, side=side):
             return side * (max(lamp_half(y), 0.03) + 0.006 + 0.02 * math.sin(math.pi * min(1.0, 1.6 * u)) + 0.075 * max(0.0, 0.74 - z))
 
-        E.coons(k, [(0.695, 0.824), (0.6, 0.838), (0.5, 0.876), (0.42, 0.94)], [(0.752, 0.618), (0.68, 0.642), (0.57, 0.725), (0.44, 0.885)], [(0.695, 0.824), (0.722, 0.73), (0.752, 0.618)],
+        E.coons(k, [(0.637, 0.82), (0.57, 0.843), (0.5, 0.876), (0.42, 0.94)], [(0.744, 0.645), (0.68, 0.65), (0.57, 0.725), (0.44, 0.885)], [(0.637, 0.82), (0.701, 0.737), (0.744, 0.645)],
                 [(0.42, 0.94), (0.44, 0.885)], cheek, "paint", nu=14, nv=8, thick=0.012)
         E.coons(k, [(0.67, 0.672), (0.58, 0.7), (0.49, 0.735)], [(0.67, 0.642), (0.58, 0.662), (0.49, 0.72)], [(0.67, 0.672), (0.67, 0.642)], [(0.49, 0.735), (0.49, 0.72)],
                 lambda u, v, z, y, side=side: side * (0.1 + 0.05 * u), "paint", nu=8, nv=3, thick=0.01)
@@ -343,7 +432,11 @@ def build():
         k.level(lod)
         draw(k)
     k.finish_lods(OUT, {"grip": GRIP, "peg": PEG, "seat": SEAT})
-    E.previews(k, NAME, height=0.62, reach=0.95)
+    E.previews(k, NAME, height=0.62, reach=0.95, extra={
+        # The lamp and the clocks close, as the owner's pictures have them
+        "nose-left": ((1.5, 1.6, 0.5), (0, 0.84, 0.6)), "nose-front": ((0.75, 1.3, 2.0), (0, 0.84, 0.62)),
+        "nose-low": ((0.15, 0.95, 2.1), (0, 0.84, 0.62)), "nose-rider": ((0.12, 1.75, -0.55), (0, 0.93, 0.6)),
+    })
 
 
 build()
