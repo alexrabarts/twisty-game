@@ -121,7 +121,7 @@ def clocks(k):
     def seam(angle):
         return 0.07 + 0.17 * max(0.0, math.cos(angle)) ** 1.5
 
-    round_ = 16 if k.low else 28
+    round_ = 14 if k.low else 28
     k.sheet(lambda u, v: shell(seam(2 * math.pi * u) * v, 2 * math.pi * u), "alu", nu=round_, nv=3, thick=0.003)
     k.sheet(lambda u, v: shell(seam(2 * math.pi * u) + (0.999 - seam(2 * math.pi * u)) * v, 2 * math.pi * u), "cover", nu=round_, nv=4 if k.low else 9, thick=0.003)
     # The silver bezel, turned in over the rim and down to the face
