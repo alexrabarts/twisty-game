@@ -2206,7 +2206,7 @@ class Traffic {
             const slot = world ? others.length - 1 - rank.indexOf(i) : others.length - 1 - i;
             const startSegment = Math.min(range.end, range.start + 8 + slot * 3 + Math.floor(Math.random() * 2));
             const character = others[i];
-            const bike = typeof BikeModels !== 'undefined' ? BikeModels.crewBike(character) : Vehicle.bikeOf(character);
+            const bike = typeof BikeModels !== 'undefined' ? BikeModels.crewBike(character) : Vehicle.crewBikeOf(character);
             const outfit = Vehicle.outfitOf(character);
             const kit = (outfit ? outfit.kit : character.kit) || {};
 
