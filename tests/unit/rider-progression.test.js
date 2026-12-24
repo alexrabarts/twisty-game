@@ -61,6 +61,8 @@ describe('a finished leg of the tour counts toward the riders', () => {
     test('at either end of the bike list the keyboard stays on the way back', () => {
         fresh();
         const tour = new TourSystem({ unlockAll: true });
+        // Tim has two bikes: one step is an end
+        tour.selectCharacter('tim');
         tour.createMenu(document.body, () => {});
         const next = document.getElementById('bikeNextBtn');
         next.focus();
@@ -76,7 +78,7 @@ describe('a finished leg of the tour counts toward the riders', () => {
         try {
             Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('Blocked', 'SecurityError'); } });
             const tour = new TourSystem({ unlockAll: true });
-            expect(tour.selectedCharacterId).toBe('tim');
+            expect(tour.selectedCharacterId).toBe('alex');
             tour.selectCharacter('lucy');
             expect(tour.selectedCharacterId).toBe('lucy');
             const game = { score: 0, highScore: Game.readHighScore(), updateScoreDisplay() {} };
@@ -114,30 +116,30 @@ describe('a finished leg of the tour counts toward the riders', () => {
         expect(Game.readHighScore()).toBe(0);
     });
 
-    test('a player who rides only the tour opens Lucy with leg 1, and leg 2 with it', () => {
+    test('a player who rides only the tour opens Tim with leg 1, and leg 2 with it', () => {
         const tour = fresh();
-        expect(tour.isCharacterUnlocked('lucy')).toBe(false);
+        expect(tour.isCharacterUnlocked('tim')).toBe(false);
         const unlocks = tour.markWorldLegFinished(leg1.id);
-        expect(unlocks.characters.map(c => c.id)).toEqual(['lucy']);
+        expect(unlocks.characters.map(c => c.id)).toEqual(['tim']);
         expect(unlocks.legs.map(l => l.id)).toEqual([leg2.id]);
         expect(unlocks.legs[0]).toMatchObject({ name: leg2.name, description: leg2.note });
-        expect(tour.isCharacterUnlocked('lucy')).toBe(true);
-        expect(tour.isRiderFresh('lucy')).toBe(true);
+        expect(tour.isCharacterUnlocked('tim')).toBe(true);
+        expect(tour.isRiderFresh('tim')).toBe(true);
         // In the store that opens the next leg, so the menu and the riders agree
         expect(WorldLegs.finished()).toEqual([leg1.id]);
         expect(WorldLegs.isOpen(leg2.id)).toBe(true);
         // Kept for the next visit
-        expect(new TourSystem().isCharacterUnlocked('lucy')).toBe(true);
+        expect(new TourSystem().isCharacterUnlocked('tim')).toBe(true);
     });
 
-    test('the thresholds open the riders in order on the tour\'s legs alone: Tim, Lucy, Shane, Guy, Steve, Alex', () => {
+    test('the thresholds open the riders in order on the tour\'s legs alone: Alex, Tim, Lucy, Shane, Guy, Steve', () => {
         const tour = fresh();
         const ids = WorldTour.built().map(l => l.id);
         expect(ids.length).toBeGreaterThanOrEqual(7);
         const opened = ids.slice(0, 7).map(id => tour.markWorldLegFinished(id).characters.map(c => c.id).join(','));
-        expect(opened).toEqual(['lucy', 'shane', 'guy', '', 'steve', '', 'alex']);
+        expect(opened).toEqual(['tim', 'lucy', 'shane', '', 'guy', '', 'steve']);
         expect(tour.legsFinished()).toBe(7);
-        expect(TourSystem.RIDER_UNLOCKS).toEqual({ tim: 0, lucy: 1, shane: 2, guy: 3, steve: 5, alex: 7 });
+        expect(TourSystem.RIDER_UNLOCKS).toEqual({ alex: 0, tim: 1, lucy: 2, shane: 3, guy: 5, steve: 7 });
     });
 
     test('a leg finished again counts nothing more', () => {
@@ -145,18 +147,18 @@ describe('a finished leg of the tour counts toward the riders', () => {
         tour.markWorldLegFinished(leg1.id);
         tour.markWorldLegFinished(leg2.id);
         expect(tour.legsFinished()).toBe(2);
-        expect(tour.isCharacterUnlocked('shane')).toBe(true);
+        expect(tour.isCharacterUnlocked('lucy')).toBe(true);
         expect(tour.markWorldLegFinished(leg1.id).characters).toEqual([]);
         expect(tour.legsFinished()).toBe(2);
-        expect(tour.isCharacterUnlocked('guy')).toBe(false);
-        expect(tour.unlockProgressText()).toBe("1 more leg to unlock Guy's Retro scrambler");
+        expect(tour.isCharacterUnlocked('shane')).toBe(false);
+        expect(tour.unlockProgressText()).toBe("1 more leg to unlock Shane's Light naked single");
     });
 
     test('the menu\'s locked rider reads the count', () => {
         const tour = fresh();
         tour.markWorldLegFinished(leg1.id);
         tour.createMenu(document.body, () => {});
-        while (tour.riderDisplayOrder()[tour.riderFocusIndex].id !== 'shane') document.getElementById('riderNextBtn').click();
+        while (tour.riderDisplayOrder()[tour.riderFocusIndex].id !== 'lucy') document.getElementById('riderNextBtn').click();
         expect(document.getElementById('riderInfoCard').textContent).toContain('Finish 1 more leg to unlock (1/2 legs finished)');
     });
 
@@ -195,10 +197,11 @@ describe('migration', () => {
         WorldLegs.cached = null;
         localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: ['mountain-dawn'] }));
         const tour = new TourSystem();
-        // Lucy needed three old legs before; one is enough now
+        // Lucy needed one leg while the game started on Tim: a save from then keeps her, and Tim
+        expect(tour.isCharacterUnlocked('tim')).toBe(true);
         expect(tour.isCharacterUnlocked('lucy')).toBe(true);
         expect(tour.isCharacterUnlocked('shane')).toBe(false);
-        expect(tour.markWorldLegFinished(leg1.id).characters.map(c => c.id)).toEqual(['shane']);
+        expect(tour.markWorldLegFinished(leg1.id).characters).toEqual([]);
         expect(tour.legsFinished()).toBe(2);
         expect(JSON.parse(localStorage.getItem('twistyProgress')).completedLegs).toEqual(['mountain-dawn']);
         expect(new TourSystem().legsFinished()).toBe(2);
@@ -211,7 +214,8 @@ describe('migration', () => {
         const tour = new TourSystem();
         tour.markWorldLegFinished(leg1.id);
         expect(tour.legsFinished()).toBe(3);
-        expect(tour.isCharacterUnlocked('guy')).toBe(true);
+        expect(tour.isCharacterUnlocked('shane')).toBe(true);
+        expect(tour.isCharacterUnlocked('guy')).toBe(false);
     });
 
     test('an earned rider stays open when the count it was earned by is gone', () => {
@@ -224,6 +228,72 @@ describe('migration', () => {
     });
 });
 
+describe('a save from while the game started on Tim', () => {
+    const save = stores => {
+        localStorage.clear();
+        document.body.innerHTML = '';
+        WorldLegs.cached = null;
+        for (const [key, value] of Object.entries(stores)) localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+        return new TourSystem();
+    };
+    const open = tour => tour.unlockedRiderIds().sort();
+
+    test('a new player has Alex alone, on the 125, and stays a new player at the next visit', () => {
+        for (const tour of [save({}), new TourSystem()]) {
+            expect(open(tour)).toEqual(['alex']);
+            expect(tour.selectedCharacterId).toBe('alex');
+            expect(tour.getSelectedBike('alex')).toBe('bike18_ybr125');
+            expect(tour.openBikes('alex')).toEqual(['bike18_ybr125']);
+        }
+        // Choosing Alex writes a store, which must not pass for an old save
+        new TourSystem().selectCharacter('alex');
+        expect(open(new TourSystem())).toEqual(['alex']);
+        expect(new TourSystem().openBikes('alex')).toHaveLength(1);
+    });
+
+    test('a player who had only picked Tim keeps Tim, picked, and gets Alex on the 125', () => {
+        const tour = save({ twistyCharacter: 'tim', twistyBikeUnlocks: { tim: 2 } });
+        expect(open(tour)).toEqual(['alex', 'tim']);
+        expect(tour.selectedCharacterId).toBe('tim');
+        expect(tour.openBikes('tim')).toHaveLength(2);
+        expect(tour.openBikes('alex')).toEqual(['bike18_ybr125']);
+    });
+
+    test.each([[1, ['lucy']], [2, ['lucy', 'shane']], [3, ['guy', 'lucy', 'shane']], [5, ['guy', 'lucy', 'shane', 'steve']]])('%i legs keep the riders they had opened', (legs, riders) => {
+        save({});
+        const ids = WorldTour.built().slice(0, legs).map(l => l.id);
+        const first = new TourSystem();
+        ids.forEach(id => first.markWorldLegFinished(id));
+        // As the store was then: no `start`, and Tim never written, since he was open from the first
+        localStorage.setItem('twistyProgress', JSON.stringify({ completedLegs: [], riders }));
+        WorldLegs.cached = null;
+        expect(open(new TourSystem())).toEqual(['alex', 'tim', ...riders].sort());
+        // And at every later visit
+        expect(open(new TourSystem())).toEqual(['alex', 'tim', ...riders].sort());
+    });
+
+    test('Alex\'s open bikes stay open with the 125 before them, moved over once', () => {
+        const stores = { twistyProgress: { completedLegs: OLD, riders: ['lucy', 'shane', 'guy', 'steve', 'alex'] }, twistyBikes: { alex: 'bike10_tiger900' }, twistyBikeUnlocks: { alex: 2 } };
+        for (const tour of [save(stores), new TourSystem(), new TourSystem()]) {
+            expect(tour.openBikes('alex')).toEqual(['bike18_ybr125', 'bike02_speed_triple', 'bike10_tiger900']);
+            expect(tour.getSelectedBike('alex')).toBe('bike10_tiger900');
+            expect(tour.bikeUnlocks.alex).toBe(3);
+        }
+        // Alex open with no ride finished on him: the 125 and the triple he had
+        const one = save({ twistyProgress: { completedLegs: OLD, riders: ['alex'] } });
+        expect(one.openBikes('alex')).toEqual(['bike18_ybr125', 'bike02_speed_triple']);
+    });
+
+    test('debug mode moves nothing over', () => {
+        save({});
+        localStorage.clear();
+        localStorage.setItem('twistyBikeUnlocks', JSON.stringify({ alex: 1 }));
+        new TourSystem({ unlockAll: true });
+        expect(localStorage.getItem('twistyProgress')).toBeNull();
+        expect(JSON.parse(localStorage.getItem('twistyBikeUnlocks'))).toEqual({ alex: 1 });
+    });
+});
+
 describe('a world finish records the leg and the bike, and its card shows them', () => {
     beforeAll(() => {
         globalThis.RaceTiming = { formatTime: ms => `${ms} ms` };
@@ -233,12 +303,12 @@ describe('a world finish records the leg and the bike, and its card shows them',
     afterAll(() => { for (const name of ['RaceTiming', 'HudRules', 'UiIcons']) delete globalThis[name]; });
 
     const worldGame = (tour, env = {}) => {
-        const tim = CHARACTERS.find(c => c.id === 'tim');
+        const alex = CHARACTERS.find(c => c.id === 'alex');
         return Object.assign(Object.create(Game.prototype), {
             tourSystem: tour,
             environment: { isWorld: true, stage: { id: leg1.id, from: 0 }, submitAllowed: true, endS: 1000, ...env },
-            selectedCharacter: tim,
-            selectedBike: () => tour.getSelectedBike('tim'),
+            selectedCharacter: alex,
+            selectedBike: () => tour.getSelectedBike('alex'),
             freeRoam: false,
             rideTuned: false,
             restarts: 0,
@@ -249,20 +319,20 @@ describe('a world finish records the leg and the bike, and its card shows them',
         });
     };
 
-    test('a trusted finish records the tour leg, opens Lucy and Tim\'s next bike, and the card shows the panel', () => {
+    test('a trusted finish records the tour leg, opens Tim and Alex\'s next bike, and the card shows the panel', () => {
         const tour = fresh();
         const game = worldGame(tour);
         game.worldUnlocks = game.recordWorldFinish();
         expect(WorldLegs.finished()).toEqual([leg1.id]);
-        expect(tour.openBikes('tim')).toEqual(CHARACTERS.find(c => c.id === 'tim').bikes.slice(0, 2));
-        expect(game.worldUnlocks.bikes.map(b => b.id)).toEqual([CHARACTERS.find(c => c.id === 'tim').bikes[1]]);
+        expect(tour.openBikes('alex')).toEqual(CHARACTERS.find(c => c.id === 'alex').bikes.slice(0, 2));
+        expect(game.worldUnlocks.bikes.map(b => b.id)).toEqual([CHARACTERS.find(c => c.id === 'alex').bikes[1]]);
         game.showWorldFinish();
         const banner = document.getElementById('finishBanner');
         expect(banner.querySelector('.finish-title').textContent).toBe('STAGE COMPLETE');
         const panel = banner.querySelector('.unlock-panel');
         expect(panel).not.toBeNull();
         expect([...panel.querySelectorAll('.unlock-kind')].map(k => k.textContent)).toEqual(['NEW BIKE', 'NEW BIKE', 'NEW LEG']);
-        expect(panel.textContent).toContain('Lucy');
+        expect(panel.textContent).toContain('Tim');
         expect(panel.textContent).toContain(leg2.name);
         // A new rider is in hand, so no line says how far the next one is
         expect(banner.querySelector('.finish-progress')).toBeNull();
@@ -275,13 +345,13 @@ describe('a world finish records the leg and the bike, and its card shows them',
         tour.markWorldLegFinished(leg1.id);
         const game = worldGame(tour, { stage: { id: leg2.id, from: 0 } });
         game.worldUnlocks = game.recordWorldFinish();
-        expect(game.worldUnlocks.characters.map(c => c.id)).toEqual(['shane']);
+        expect(game.worldUnlocks.characters.map(c => c.id)).toEqual(['lucy']);
         tour.markWorldLegFinished(WorldTour.built()[2].id);
         game.worldUnlocks = { legs: [], characters: [] };
         game.showWorldFinish();
         expect(document.querySelector('#finishBanner .unlock-panel')).toBeNull();
-        // (three legs finished: Guy is open, and Steve wants five)
-        expect(document.querySelector('#finishBanner .finish-progress').textContent).toContain("2 more legs to unlock Steve's Retro sports triple");
+        // (three legs finished: Shane is open, and Guy wants five)
+        expect(document.querySelector('#finishBanner .finish-progress').textContent).toContain("2 more legs to unlock Guy's Retro scrambler");
     });
 
     test.each([
@@ -294,8 +364,8 @@ describe('a world finish records the leg and the bike, and its card shows them',
         expect(game.progressCounts()).toBe(false);
         expect(game.recordWorldFinish()).toBeNull();
         expect(WorldLegs.finished()).toEqual([]);
-        expect(tour.isCharacterUnlocked('lucy')).toBe(false);
-        expect(tour.openBikes('tim')).toHaveLength(1);
+        expect(tour.isCharacterUnlocked('tim')).toBe(false);
+        expect(tour.openBikes('alex')).toHaveLength(1);
         game.worldUnlocks = null;
         game.showWorldFinish();
         expect(document.querySelector('#finishBanner .unlock-panel')).toBeNull();
@@ -310,7 +380,7 @@ describe('a world finish records the leg and the bike, and its card shows them',
         game.showFinishScreen = jest.fn();
         game.finishRun();
         expect(WorldLegs.finished()).toEqual([leg1.id]);
-        expect(game.worldUnlocks.characters.map(c => c.id)).toEqual(['lucy']);
+        expect(game.worldUnlocks.characters.map(c => c.id)).toEqual(['tim']);
         expect(game.showFinishScreen).toHaveBeenCalledTimes(1);
     });
 });

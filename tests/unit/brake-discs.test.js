@@ -19,6 +19,9 @@ import { planeNormal } from '../helpers/bike-rig.js';
 const root = new URL('../../', import.meta.url);
 const RADIUS = [0.1, 0.17];
 const MINI_RADIUS = [0.05, 0.08];
+// A drum in the rear hub (BIKE_MODELS rearDrum) is a 130 mm brake in a shell a little larger, up to 35 mm deep
+const DRUM_RADIUS = [0.065, 0.09];
+const drum = (id, node) => node === 'disc_rear' && !!(game.BIKE_MODELS[id] || {}).rearDrum;
 const AXLE = { disc_rear: [0.3, -0.7], disc_front: [0.3, 0.7] };
 const WHEEL = { disc_rear: 'rear', disc_front: 'front' };
 const NODE = { disc_rear: 'rearDisc', disc_front: 'frontDisc' };
@@ -151,11 +154,11 @@ describe.each(bikes)('%s brake discs in the game', (label, id, file) => {
             for (const disc of found) {
                 expect(disc.tilt).toBeLessThan(3);
                 expect(disc.offset).toBeLessThan(0.003);
-                const [least, most] = (game.BIKE_MODELS[id] || {}).cls === 'mini' ? MINI_RADIUS : RADIUS;
+                const [least, most] = drum(id, node) ? DRUM_RADIUS : (game.BIKE_MODELS[id] || {}).cls === 'mini' ? MINI_RADIUS : RADIUS;
                 expect(disc.radius).toBeGreaterThanOrEqual(least);
                 expect(disc.radius).toBeLessThanOrEqual(most);
                 // Thin across the axle: a disc turned on its edge would span its diameter
-                expect(disc.x[1] - disc.x[0]).toBeLessThan(0.03);
+                expect(disc.x[1] - disc.x[0]).toBeLessThan(drum(id, node) ? 0.035 : 0.03);
             }
         }
     });
@@ -173,7 +176,9 @@ describe.each(bikes)('%s brake discs in the game', (label, id, file) => {
             const callers = others.filter(({ name }) => name === 'caliper').map(({ mesh }) => points(mesh))
                 .map(list => list.filter(p => Math.sign(p[0]) === Math.sign(stood.mid[0]) && Math.abs(p[2] - axle(node)[1]) < stood.radius * 1.3))
                 .filter(list => list.length);
-            expect(callers.length).toBeGreaterThan(0);
+            // A drum has no caliper; the arm, the shocks and the frame clear it all the same (the wheel's hub carries it)
+            if (drum(id, node)) expect(callers).toEqual([]);
+            else expect(callers.length).toBeGreaterThan(0);
             for (const list of callers) {
                 const xs = list.map(p => p[0]);
                 expect(Math.min(...xs)).toBeLessThan(stood.mid[0]);

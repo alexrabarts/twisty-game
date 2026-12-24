@@ -298,13 +298,15 @@ export function trianglesOf(bytes, { split = 'file' } = {}) {
                 if (prim.mode !== undefined && prim.mode !== 4) continue;
                 const pos = read(prim.attributes.POSITION), idx = prim.indices !== undefined ? read(prim.indices) : null;
                 const n = idx ? idx.length : pos.length / 3, { m, two, name } = look(prim.material);
+                const tint = prim.attributes.COLOR_0 !== undefined ? read(prim.attributes.COLOR_0) : null, wide = tint ? tint.length / (pos.length / 3) : 0;
+                const shade = tint && (v => [0, 1, 2].map(k => (tint[v[0] * wide + k] + tint[v[1] * wide + k] + tint[v[2] * wide + k]) / 3));
                 const at = (v) => {
                     const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
                     return [matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12], matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13], matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14]];
                 };
                 for (let t = 0; t + 2 < n; t += 3) {
                     const v = idx ? [idx[t], idx[t + 1], idx[t + 2]] : [t, t + 1, t + 2];
-                    out.push({ p: [...at(v[0]), ...at(v[1]), ...at(v[2])], m, two, name: name || m, node: node.name });
+                    out.push({ p: [...at(v[0]), ...at(v[1]), ...at(v[2])], m, two, name: name || m, node: node.name, ...(shade ? { c: shade(v) } : {}) });
                 }
             }
         }
@@ -405,11 +407,18 @@ function hemisphere(n, count = 48) {
     return out;
 }
 
-// The overlapping near-coplanar faces of different materials in one level that the depth buffer cannot part when
+// Whether two faces look alike, so that taking turns from pixel to pixel shows nothing: one material, and one shade
+// where the file carries its colours in the vertices (linear, `c` the face's mean). Every part of a house is one white
+// material by its key, and its boards, stones and shutters are parted by their vertices alone
+export const SHADE_STEP = 0.1;
+const srgb = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(Math.min(v, 1), 1 / 2.4) - 0.055);
+export const alike = (a, b) => a.m === b.m && !(a.c && b.c && a.c.some((v, k) => Math.abs(srgb(v) - srgb(b.c[k])) > SHADE_STEP));
+
+// The overlapping near-coplanar faces of different looks (alike) in one level that the depth buffer cannot part when
 // the model is drawn out to `drawM` metres and that can be seen from outside the model. Faces facing the same way
 // always count; faces back to back only when both are drawn double sided. With `ground` (a height), the model stands
 // on the ground there and is never seen from under it: a ray down from above it meets the ground. Each finding is one
-// pair of materials in one plane: { a, b, area (m2), gap (m), need (m), at: [x, y, z], normal }
+// pair of materials in one plane (`shades`: two shades of one material): { a, b, shades, area (m2), gap (m), need (m), at: [x, y, z], normal }
 export function coplanar(tris, drawM, { ground = null } = {}) {
     const info = tris.map((t) => {
         const p = t.p, a = corner(p, 0), n = cross(sub(corner(p, 1), a), sub(corner(p, 2), a)), len = Math.hypot(...n);
@@ -443,7 +452,7 @@ export function coplanar(tris, drawM, { ground = null } = {}) {
                 if (j <= i || seen.has(j)) continue;
                 seen.add(j);
                 const g = info[j], ti = tris[i], tj = tris[j];
-                if (ti.m === tj.m) continue;
+                if (alike(ti, tj)) continue;
                 const cos = dot(f.n, g.n);
                 if (Math.abs(cos) < cosMax) continue;
                 if (cos < 0 && !(ti.two && tj.two)) continue;
@@ -461,7 +470,7 @@ export function coplanar(tris, drawM, { ground = null } = {}) {
                 const at = [0, 1, 2].map(k => uu[k] * o.centre[0] + v[k] * o.centre[1] + f.n[k] * f.d);
                 const pair = [ti.m, tj.m].sort();
                 const key = JSON.stringify([pair, f.key.slice(0, 3).map(x => Math.round(x / 2)), Math.round(f.d / 0.01) * (cos < 0 ? -1 : 1)]);
-                if (!groups.has(key)) groups.set(key, { a: ti.name, b: tj.name, area: 0, gap: Infinity, samples: [], normal: f.n, back: cos < 0 });
+                if (!groups.has(key)) groups.set(key, { a: ti.name, b: tj.name, shades: ti.m === tj.m, area: 0, gap: Infinity, samples: [], normal: f.n, back: cos < 0 });
                 const group = groups.get(key);
                 group.area += o.area;
                 group.gap = Math.min(group.gap, gap);
@@ -488,7 +497,7 @@ export function coplanar(tris, drawM, { ground = null } = {}) {
             if (seen) break;
         }
         if (!seen) continue;
-        out.push({ a: group.a, b: group.b, area: +group.area.toFixed(4), gap: +group.gap.toFixed(4), need: +need.toFixed(4), at: group.samples[0].at.map(x => +x.toFixed(3)), normal: group.normal.map(x => +x.toFixed(3)) });
+        out.push({ a: group.a, b: group.b, shades: group.shades, area: +group.area.toFixed(4), gap: +group.gap.toFixed(4), need: +need.toFixed(4), at: group.samples[0].at.map(x => +x.toFixed(3)), normal: group.normal.map(x => +x.toFixed(3)) });
     }
     return out.sort((x, y) => y.area - x.area);
 }

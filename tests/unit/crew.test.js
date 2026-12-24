@@ -114,13 +114,16 @@ describe('the touring crew', () => {
         expect(Traffic.PACES.map(pace => [pace.trait, pace.skill, pace.speed, pace.spread, pace.corner])).toEqual([[1, 'slow', 30, 5, 2.4], [2, 'steady', 33, 5, 2.8], [3, 'average', 36, 5, 3.2], [4, 'fast', 42, 6, 3.6], [5, 'expert', 48, 8, 4]]);
     });
 
-    test.each(CHARACTERS.map(c => c.id))('%s rides its own first bike from its far file, in its own first outfit and build', async (id) => {
+    test.each(CHARACTERS.map(c => c.id))('%s rides its crew bike from its far file, in its own first outfit and build', async (id) => {
         const character = CHARACTERS.find(c => c.id === id);
         const bike = crewRider(character);
         expect(bike.modelled).toBe(true);
         expect(bike.riderName).toBe(character.name);
-        expect(BikeModels.crewBike(character)).toBe(character.bikes[0]);
-        const entry = BIKE_MODELS[character.bikes[0]];
+        // Its first bike, and for Alex the naked triple: his first is the 125 the player starts on
+        expect(BikeModels.crewBike(character)).toBe(character.crewBike || character.bikes[0]);
+        expect(character.bikes).toContain(BikeModels.crewBike(character));
+        if (character.id === 'alex') expect(BikeModels.crewBike(character)).toBe('bike02_speed_triple');
+        const entry = BIKE_MODELS[BikeModels.crewBike(character)];
         const far = await SceneAssets.loadModel(entry.far);
         const own = new Set([...far.meshes.values()].flat().map(({ geometry }) => geometry));
         const rider = await SceneAssets.loadModel(BikeModels.RIDER_FAR);

@@ -72,15 +72,15 @@ const BikeModels = (() => {
     return entry(vehicle.model || vehicle.bike).file;
   }
 
-  // The bike a character rides in the crew: its first
+  // The bike a character rides in the crew: its `crewBike`, else its first
   function crewBike(character) {
-    return Vehicle.bikeOf(character);
+    return Vehicle.crewBikeOf(character);
   }
 
   // Starts the downloads a ride needs: the rider, the light rider, and each
-  // character's first bike with its far file (the bike it rides in the crew),
+  // character's first bike and the bike it rides in the crew, each with its far file,
   // or the bikes named. The menu calls none of it.
-  function preload(ids = CHARACTERS.map((character) => Vehicle.bikeOf(character))) {
+  function preload(ids = CHARACTERS.flatMap((character) => [Vehicle.bikeOf(character), crewBike(character)])) {
     const urls = new Set([RIDER, RIDER_FAR, ...ids.map((id) => entry(id).file), ...ids.map((id) => entry(id).far).filter(Boolean)]);
     return Promise.all([...urls].map((url) => load(url).catch((error) => {
       console.error(`BikeModels: ${url} did not load; its bike keeps the procedural model:`, error);
@@ -93,7 +93,7 @@ const BikeModels = (() => {
   // with the crew on their own bikes. Fetched when the crew was made, they arrived as the group set off bunched up
   // and the riders changed from the procedural bike to their own in plain sight (the owner, 2026-11-23)
   function preloadCrew() {
-    const urls = new Set([RIDER_FAR, ...CHARACTERS.map((character) => entry(Vehicle.bikeOf(character)).far).filter(Boolean)]);
+    const urls = new Set([RIDER_FAR, ...CHARACTERS.map((character) => entry(crewBike(character)).far).filter(Boolean)]);
     return Promise.all([...urls].map((url) => load(url).catch((error) => {
       console.error(`BikeModels: ${url} did not load; its crew rider keeps the procedural bike:`, error);
       return null;

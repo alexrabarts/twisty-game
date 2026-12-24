@@ -71,6 +71,8 @@ const settled = (f, own, foot) => {
     return along(foot, 'footing') <= along(own, other) + 1e-6;
 };
 
+// (the building's own faces against each other are model-coplanar.test.js's to judge)
+const withFooting = (own, foot) => coplanar([...own, ...foot], DRAW_M).filter(f => f.a === 'footing' || f.b === 'footing');
 const list = (found) => found.map(f => `  ${f.a} over ${f.b}: ${f.area} m2 at ${f.at.join(', ')} (normal ${f.normal.join(', ')}), ${f.gap} m apart, needs ${f.need} m`).join('\n');
 const judge = (key, found) => {
     if (found.length) throw new Error(`${key}: ${found.length} places where the footing fights the building's own faces in the depth buffer\n${list(found)}`);
@@ -96,7 +98,7 @@ describe('a building on its footing', () => {
             const own = levels[name];
             expect(own && own.length).toBeTruthy();
             const foot = footingTris(w);
-            judge(name, coplanar([...own, ...foot], DRAW_M).filter(f => !settled(f, own, foot)));
+            judge(name, withFooting(own, foot).filter(f => !settled(f, own, foot)));
         }, 120000);
     }
 
@@ -106,7 +108,7 @@ describe('a building on its footing', () => {
         try {
             for (const [name, w] of walls) {
                 const own = levels[name], foot = footingTris(w);
-                expect(coplanar([...own, ...foot], DRAW_M).filter(f => !settled(f, own, foot)).length).toBeGreaterThan(0);
+                expect(withFooting(own, foot).filter(f => !settled(f, own, foot)).length).toBeGreaterThan(0);
             }
         } finally {
             m.polygonOffsetUnits = was;
@@ -124,6 +126,6 @@ describe('a building on its footing', () => {
         }
         const w = { x0: -size[0] / 2, x1: size[0] / 2, z0: -size[2] / 2, z1: size[2] / 2 };
         const foot = footingTris(w);
-        judge('plain_hut', coplanar([...own, ...foot], DRAW_M).filter(f => !settled(f, own, foot)));
+        judge('plain_hut', withFooting(own, foot).filter(f => !settled(f, own, foot)));
     });
 });

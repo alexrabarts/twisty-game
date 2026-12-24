@@ -127,6 +127,12 @@ describe('the player and one rider', () => {
         expect(traffic.motorcycles[0].currentSpeed).toBeGreaterThan(8);
     });
 
+    test('every rider of the group is on its crew bike, also where the models are not loaded: Alex is on the triple, not the 125', () => {
+        const traffic = seeded(7, () => new Traffic(new THREE.Scene(), env, CHARACTERS[0].name));
+        for (const rider of traffic.motorcycles) expect(rider.model).toBe(Vehicle.crewBikeOf(rider.character));
+        expect(traffic.motorcycles.find(rider => rider.character.id === 'alex').model).toBe('bike02_speed_triple');
+    });
+
     test('passing a metre to either side at 10 m/s more is no contact: nothing is lost, the rider holds its line and does not brake', () => {
         for (const off of [1, -1]) {
             const traffic = crewOf([STRAIGHT_S]);

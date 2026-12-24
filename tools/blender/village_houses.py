@@ -63,7 +63,13 @@ WORKS = os.environ.get("TWISTY_WORKS", "1") != "0"
 GUTTER = hexc(0x7A7873)
 GUTTER_SIDES = 4
 # How far a window's surround stands out from the wall, its reveal drawn inside it (window); TWISTY_REVEAL for a variant
-REVEAL = float(os.environ.get("TWISTY_REVEAL", "0.16"))
+REVEAL = float(os.environ.get("TWISTY_REVEAL", "0.18"))
+
+# How far a pane, a shutter and a door's leaf stand out from the wall's plane: the boards, logs and rubble of a wall
+# stand 0.03 out and its plinth 0.05, and a face less than about 0.05 over another takes turns with it from pixel to
+# pixel some way down the road (tests/unit/model-coplanar.test.js)
+PANE = 0.085
+LEAF = 0.085
 
 
 def plaster(sh):
@@ -103,7 +109,7 @@ def window(sh, f, s, y, w=1.0, h=1.35, shutters=True, box=False, frame=CREAM, si
     for s0, s1 in ((a, s), (s, b)):
         for y0, y1 in ((y, y + h / 2), (y + h / 2, y + h)):
             corners = [(s0, y0), (s1, y0), (s1, y1), (s0, y1)]
-            sh.face([f.p(ss, yy, 0.035) for ss, yy in corners], [(index / 255, glow(ss, yy), 0.0) for ss, yy in corners], f.out, "glass")
+            sh.face([f.p(ss, yy, PANE) for ss, yy in corners], [(index / 255, glow(ss, yy), 0.0) for ss, yy in corners], f.out, "glass")
     t = 0.09
     # The surround stands REVEAL out from the wall and its inner faces are the reveal: the glass sits that deep in it
     # and the frame's shadow falls on it
@@ -114,8 +120,8 @@ def window(sh, f, s, y, w=1.0, h=1.35, shutters=True, box=False, frame=CREAM, si
     sh.fbox(f, (a, b), (y + h, y + h + t), (0.0, r), frame, skip=("back", "left", "right"))
     sh.fbox(f, (a, b), (y - t, y), (0.0, r), frame, skip=("back", "left", "right", "bottom"))
     bar = 0.028
-    sh.face([f.p(s - bar, y, 0.06), f.p(s + bar, y, 0.06), f.p(s + bar, y + h, 0.06), f.p(s - bar, y + h, 0.06)], frame, f.out)
-    sh.face([f.p(a, y + h / 2 - bar, 0.06), f.p(b, y + h / 2 - bar, 0.06), f.p(b, y + h / 2 + bar, 0.06), f.p(a, y + h / 2 + bar, 0.06)], frame, f.out)
+    sh.face([f.p(s - bar, y, PANE + 0.03), f.p(s + bar, y, PANE + 0.03), f.p(s + bar, y + h, PANE + 0.03), f.p(s - bar, y + h, PANE + 0.03)], frame, f.out)
+    sh.face([f.p(a, y + h / 2 - bar, PANE + 0.03), f.p(b, y + h / 2 - bar, PANE + 0.03), f.p(b, y + h / 2 + bar, PANE + 0.03), f.p(a, y + h / 2 + bar, PANE + 0.03)], frame, f.out)
     if sill:
         sh.fbox(f, (a - 0.16, b + 0.16), (y - t - 0.09, y - t), (0.0, r + 0.1), STONE_LIGHT, skip=("back",))
     if shutters:
@@ -126,11 +132,11 @@ def window(sh, f, s, y, w=1.0, h=1.35, shutters=True, box=False, frame=CREAM, si
             boards = 1
             for n in range(boards):
                 q0, q1 = p0 + (p1 - p0) * n / boards, p0 + (p1 - p0) * (n + 1) / boards
-                sh.face([f.p(q0, y - 0.03, 0.055), f.p(q1, y - 0.03, 0.055), f.p(q1, y + h + 0.03, 0.055), f.p(q0, y + h + 0.03, 0.055)],
+                sh.face([f.p(q0, y - 0.03, PANE), f.p(q1, y - 0.03, PANE), f.p(q1, y + h + 0.03, PANE), f.p(q0, y + h + 0.03, PANE)],
                         sh.jitter(getattr(sh, "paint", PAINT), 0.07), f.out, "shutter")
             for at in (0.16, 0.8):
                 yy = y + h * at
-                sh.face([f.p(p0, yy, 0.07), f.p(p1, yy, 0.07), f.p(p1, yy + 0.1, 0.07), f.p(p0, yy + 0.1, 0.07)], scale(getattr(sh, "paint", PAINT), 0.72), f.out, "shutter")
+                sh.face([f.p(p0, yy, PANE + 0.02), f.p(p1, yy, PANE + 0.02), f.p(p1, yy + 0.1, PANE + 0.02), f.p(p0, yy + 0.1, PANE + 0.02)], scale(getattr(sh, "paint", PAINT), 0.72), f.out, "shutter")
     if box:
         flowers(sh, f, a - 0.08, b + 0.08, y - t - 0.36, 0.02)
 
@@ -164,10 +170,10 @@ def door(sh, f, s, w=1.15, h=2.15, y=0.0, lit=True, surround=STONE_LIGHT, leaf=T
     a, b = s - w / 2, s + w / 2
     for n in range(boards):
         q0, q1 = a + w * n / boards, a + w * (n + 1) / boards
-        sh.face([f.p(q0, y, 0.04), f.p(q1, y, 0.04), f.p(q1, y + h, 0.04), f.p(q0, y + h, 0.04)], sh.jitter(leaf, 0.12, 0.03), f.out)
+        sh.face([f.p(q0, y, LEAF), f.p(q1, y, LEAF), f.p(q1, y + h, LEAF), f.p(q0, y + h, LEAF)], sh.jitter(leaf, 0.12, 0.03), f.out)
     for at in (0.2, 0.75):
-        sh.fbox(f, (a, b), (y + h * at, y + h * at + 0.12), (0.04, 0.07), scale(leaf, 0.75), skip=("back", "left", "right"))
-    sh.fbox(f, (b - 0.22, b - 0.14), (y + 1.0, y + 1.14), (0.04, 0.11), IRON, skip=("back",))
+        sh.fbox(f, (a, b), (y + h * at, y + h * at + 0.12), (LEAF, LEAF + 0.03), scale(leaf, 0.75), skip=("back", "left", "right"))
+    sh.fbox(f, (b - 0.22, b - 0.14), (y + 1.0, y + 1.14), (LEAF, LEAF + 0.07), IRON, skip=("back",))
     j = 0.2
     sh.fbox(f, (a - j, a), (y, y + h), (0.0, 0.15), surround, skip=("back", "bottom", "top"), vary=0.05)
     sh.fbox(f, (b, b + j), (y, y + h), (0.0, 0.15), surround, skip=("back", "bottom", "top"), vary=0.05)
@@ -184,15 +190,15 @@ def barn_door(sh, f, s, w=2.8, h=2.9, y=0.0):
     boards = 12
     for n in range(boards):
         q0, q1 = a + w * n / boards, a + w * (n + 1) / boards
-        sh.face([f.p(q0, y, 0.04), f.p(q1, y, 0.04), f.p(q1, y + h, 0.04), f.p(q0, y + h, 0.04)], sh.jitter(TIMBER_OLD, 0.15, 0.04), f.out)
+        sh.face([f.p(q0, y, LEAF), f.p(q1, y, LEAF), f.p(q1, y + h, LEAF), f.p(q0, y + h, LEAF)], sh.jitter(TIMBER_OLD, 0.15, 0.04), f.out)
     for l0, l1 in ((a, s - 0.02), (s + 0.02, b)):
         for yy in (y + 0.25, y + h - 0.37):
-            sh.fbox(f, (l0, l1), (yy, yy + 0.14), (0.04, 0.08), TIMBER_DARK, skip=("back", "left", "right"))
+            sh.fbox(f, (l0, l1), (yy, yy + 0.14), (LEAF, LEAF + 0.04), TIMBER_DARK, skip=("back", "left", "right"))
         low, high = (l0, l1) if l0 < s else (l1, l0)
-        sh.beam(f.p(low, y + 0.39, 0.06), f.p(high, y + h - 0.37, 0.06), (0.04, 0.14), TIMBER_DARK, ends=False)
-    sh.fbox(f, (a - 0.22, a), (y, y + h + 0.24), (0.0, 0.12), TIMBER_DARK, skip=("back", "bottom"))
-    sh.fbox(f, (b, b + 0.22), (y, y + h + 0.24), (0.0, 0.12), TIMBER_DARK, skip=("back", "bottom"))
-    sh.fbox(f, (a, b), (y + h, y + h + 0.24), (0.0, 0.14), TIMBER_DARK, skip=("back", "left", "right"))
+        sh.beam(f.p(low, y + 0.39, LEAF + 0.02), f.p(high, y + h - 0.37, LEAF + 0.02), (0.04, 0.14), TIMBER_DARK, ends=False)
+    sh.fbox(f, (a - 0.22, a), (y, y + h + 0.24), (0.0, 0.16), TIMBER_DARK, skip=("back", "bottom"))
+    sh.fbox(f, (b, b + 0.22), (y, y + h + 0.24), (0.0, 0.16), TIMBER_DARK, skip=("back", "bottom"))
+    sh.fbox(f, (a, b), (y + h, y + h + 0.24), (0.0, 0.18), TIMBER_DARK, skip=("back", "left", "right"))
 
 
 def balcony(sh, f, s0, s1, y, braces, depth=1.0, rail=1.0, boxes=True, posts=None):
@@ -263,9 +269,10 @@ def eave_works(sh, eave, along, length, rise, pipes, guard=True, wall=(0.0, 0.0)
         sh.tube(bar + along * 0.3, bar + along * (length - 0.3), 0.03, 0.03, IRON, sides=4)
 
 
-def shell(name, seed, width, plinth, floors, pitch, ridge, roof, eaves=1.0, verge=0.9, gable=None, tile=(0.62, 0.48), depth=DEPTH, fine=("front", "left", "right"), works=True):
+def shell(name, seed, width, plinth, floors, pitch, ridge, roof, eaves=1.0, verge=0.9, gable=None, tile=(0.62, 0.48), depth=DEPTH, fine=("front", "left", "right"), works=True, slatted=()):
     """The walls and roof of a house. `floors` is (height, cladding) from the
-    ground up; `ridge` is "z" for a gable to the street or "x" for eaves to it."""
+    ground up; `ridge` is "z" for a gable to the street or "x" for eaves to it. The sides named in `slatted` have
+    their boarded storeys slatted (slats)."""
     sh = Shape(name, seed)
     w, D = width, depth
     # (each slab of the file is a run of tiles along the course: the surface maps carry the grain between its joints)
@@ -289,7 +296,10 @@ def shell(name, seed, width, plinth, floors, pitch, ridge, roof, eaves=1.0, verg
         coarse = side not in fine
         sh.courses(f, 0, L, -0.6, plinth, STONE, d=0.05, course=0.32, stone=(0.45, 1.1) if not coarse else (2.0, 3.0), tag="stone")
         for k, (height, kind) in enumerate(floors):
-            clad(sh, f, 0, L, levels[k], levels[k + 1], kind, coarse=coarse)
+            if kind == "boards" and side in slatted:
+                slats(sh, f, 0, L, levels[k], levels[k + 1])
+            else:
+                clad(sh, f, 0, L, levels[k], levels[k + 1], kind, coarse=coarse)
             if k and floors[k - 1][1] != kind and not coarse:
                 sh.fbox(f, (-0.04, L + 0.04), (levels[k] - 0.1, levels[k] + 0.08), (0.0, 0.09), TIMBER_DARK, skip=("back",))
         if side in gabled:
@@ -349,7 +359,7 @@ def plain_window(sh, f, s, y, w=0.9, h=1.2, shutters=False):
     a, b = s - w / 2, s + w / 2
     corners = [(a, y), (b, y), (b, y + h), (a, y + h)]
     glow = lambda ss, yy: 1.0 - 0.3 * abs(ss - s) / (w / 2) - 0.14 * (yy - y) / h
-    sh.face([f.p(ss, yy, 0.035) for ss, yy in corners], [(index / 255, glow(ss, yy), 0.0) for ss, yy in corners], f.out, "glass")
+    sh.face([f.p(ss, yy, PANE) for ss, yy in corners], [(index / 255, glow(ss, yy), 0.0) for ss, yy in corners], f.out, "glass")
     t = 0.09
     # The surround stands REVEAL out from the wall and its inner faces are the reveal, so the glass sits back in a
     # depth of its own and the frame throws a shadow on it
@@ -361,7 +371,7 @@ def plain_window(sh, f, s, y, w=0.9, h=1.2, shutters=False):
     if shutters:
         panel = w / 2 + 0.03
         for p0, p1 in ((a - t - panel, a - t), (b + t, b + t + panel)):
-            sh.face([f.p(p0, y - 0.03, 0.055), f.p(p1, y - 0.03, 0.055), f.p(p1, y + h + 0.03, 0.055), f.p(p0, y + h + 0.03, 0.055)], sh.jitter(getattr(sh, "paint", PAINT), 0.07), f.out, "shutter")
+            sh.face([f.p(p0, y - 0.03, PANE), f.p(p1, y - 0.03, PANE), f.p(p1, y + h + 0.03, PANE), f.p(p0, y + h + 0.03, PANE)], sh.jitter(getattr(sh, "paint", PAINT), 0.07), f.out, "shutter")
 
 
 def lived_in(sh, frames, levels, w, ground=True, upper=True):
@@ -505,9 +515,9 @@ def barn():
     a, b = 3.2, 4.8
     for n in range(6):
         q0, q1 = a + (b - a) * n / 6, a + (b - a) * (n + 1) / 6
-        sh.face([f.p(q0, levels[1] + 0.5, 0.06), f.p(q1, levels[1] + 0.5, 0.06), f.p(q1, levels[1] + 2.3, 0.06), f.p(q0, levels[1] + 2.3, 0.06)], sh.jitter(TIMBER_OLD, 0.15), f.out)
-    sh.fbox(f, (a - 0.12, b + 0.12), (levels[1] + 2.3, levels[1] + 2.44), (0.03, 0.1), TIMBER_DARK, skip=("back",))
-    sh.fbox(f, (a - 0.12, b + 0.12), (levels[1] + 0.38, levels[1] + 0.5), (0.03, 0.1), TIMBER_DARK, skip=("back",))
+        sh.face([f.p(q0, levels[1] + 0.5, LEAF), f.p(q1, levels[1] + 0.5, LEAF), f.p(q1, levels[1] + 2.3, LEAF), f.p(q0, levels[1] + 2.3, LEAF)], sh.jitter(TIMBER_OLD, 0.15), f.out)
+    sh.fbox(f, (a - 0.12, b + 0.12), (levels[1] + 2.3, levels[1] + 2.44), (0.03, 0.13), TIMBER_DARK, skip=("back",))
+    sh.fbox(f, (a - 0.12, b + 0.12), (levels[1] + 0.38, levels[1] + 0.5), (0.03, 0.13), TIMBER_DARK, skip=("back",))
     sh.fbox(f, (3.9, 4.1), (levels[2] - 0.42, levels[2] - 0.22), (0.0, 1.15), TIMBER_DARK, skip=("back",))
     for s in (7.6, 10.2, 12.8):
         window(sh, f, s, levels[1] + 1.0, w=0.9, h=1.15, box=s == 10.2)
@@ -553,7 +563,8 @@ def cottage():
 
 
 def slats(sh, f, s0, s1, y0, y1, gap=0.035, d=0.03):
-    """A boarded wall with dark gaps between its boards, as a hay store is built to let the air through."""
+    """A boarded wall with dark gaps between its boards, as a hay store is built to let the air through. It is the wall's
+    own cladding (shell's `slatted`): laid over boards it would lie in their plane."""
     count = max(1, round((s1 - s0) / 0.24))
     for n in range(count):
         a = s0 + (s1 - s0) * n / count
@@ -565,12 +576,10 @@ def slats(sh, f, s0, s1, y0, y1, gap=0.035, d=0.03):
 def shed_hay():
     """A hay store for a small mapped building: a rubble byre below, slatted boards above, a stone-slab roof."""
     w, D = 5.6, 4.4
-    sh, frames, levels, top = shell("shed_hay", SEED + 6, w, 0.3, [(2.0, "stone"), (1.7, "boards")], 30, "x", SLAB_GREY, eaves=0.55, verge=0.45, gable="boards", tile=(0.9, 0.7), depth=D, fine=(), works=False)
+    sh, frames, levels, top = shell("shed_hay", SEED + 6, w, 0.3, [(2.0, "stone"), (1.7, "boards")], 30, "x", SLAB_GREY, eaves=0.55, verge=0.45, gable="boards", tile=(0.9, 0.7), depth=D, fine=(), works=False, slatted=("front", "left"))
     f = frames["front"]
     door(sh, f, 1.3, w=0.95, h=1.75, y=0.08, lit=False, surround=STONE, step=False, boards=4)
-    slats(sh, f, 0.15, w - 0.15, levels[1] + 0.05, levels[2] - 0.05)
-    sh.fbox(f, (2.8, 4.3), (levels[1] + 0.25, levels[1] + 1.45), (0.04, 0.07), scale(TIMBER_DARK, 0.4), skip=("back",))
-    slats(sh, frames["left"], 0.15, D - 0.15, levels[1] + 0.05, levels[2] - 0.05)
+    sh.fbox(f, (2.8, 4.3), (levels[1] + 0.25, levels[1] + 1.45), (0.03, LEAF), scale(TIMBER_DARK, 0.4), skip=("back",))
     # A slit in the byre's flank, a wall's thickness deep
     for side in ("left", "right"):
         sh.fbox(frames[side], (D / 2 - 0.08, D / 2 + 0.08), (0.9, 1.5), (-0.02, 0.06), scale(TIMBER_DARK, 0.3), skip=("back",))
