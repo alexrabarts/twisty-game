@@ -2705,6 +2705,8 @@ The owner: "i need a new starter bike for alex", a silver 2010 125 commuter, wit
 - **The distant model**: from straight ahead it was 16 % brighter than the near one. It shades by its points, and each fork leg had points at its ends only. The legs are now in five pieces there, and the worst view is 8 % off (limit 15 %).
 - **Tests**: the drum has its own checks (it sits on the right hub, 65 to 90 mm in radius, with no caliper), and the 125's axles are held to its real wheelbase. No limit for another bike moved.
 
+The group's rider has a second bike under it, the body whose engine and brakes the pace reads (`AIMotorcycle.stepBody`). It was made on the character's first bike, so with the 125 first Alex was drawn on the triple and pulled like the 125: three tests of `world-contact` and `world-group-pace` failed. It is made on the bike the rider rides now, and two rides of 400 s match the live game's in every number.
+
 ## 24 December 2026: the hay shed's gable flickered, and the check could not see it
 
 - **Fault** (the owner, from a ride at Airolo, tremola km 0.1): the gable of `shed_hay` flickered between two layers of boards. `slats()` laid its boards 0.03 m off the wall, where `clad()` had already laid the wall's own.
@@ -2712,5 +2714,3 @@ The owner: "i need a new starter bike for alex", a silver 2010 125 commuter, wit
 - **Fix** (`tools/blender/village_houses.py`): the slats are the wall's cladding (`slatted`) and not a skin over it. Panes, shutters and door leaves stand 0.085 m out (0.035 to 0.06 before). Of the seven buildings' 59 places 22 are left, most of a few square centimetres. The unchanged script rebuilt the shipped file byte for byte first. Triangles 22,424 to 22,422.
 - **Limits**: `KNOWN` in `tests/unit/model-coplanar.test.js` is as it was. What the wider check found on other models has a table of its own, `KNOWN_SHADES`, measured today, which may only shrink. A near house is judged to 300 m (`Scenery.HOUSE_NEAR_M`), and the forts and trains part by part (their parts share one origin).
 - **Left**: `village/hospiz.glb` has 13. Its shipped file is older than the kit's plaster, gutters and roof courses, so a rebuild changes its look too (13,644 to 12,060 triangles): not done here.
-
-The group's rider has a second bike under it, the body whose engine and brakes the pace reads (`AIMotorcycle.stepBody`). It was made on the character's first bike, so with the 125 first Alex was drawn on the triple and pulled like the 125: three tests of `world-contact` and `world-group-pace` failed. It is made on the bike the rider rides now, and two rides of 400 s match the live game's in every number.
