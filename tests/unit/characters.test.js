@@ -14,7 +14,7 @@ const root = new URL('../../', import.meta.url);
 // Who owns which bike, as the owner assigned them (the first is the default)
 const OWNERS = {
     steve: ['bike08_xsr900', 'bike17_minimoto', 'bike13_panigale'],
-    alex: ['bike18_ybr125', 'bike02_speed_triple', 'bike10_tiger900'],
+    alex: ['bike18_ybr125', 'bike19_hornet600', 'bike02_speed_triple', 'bike10_tiger900'],
     tim: ['bike14_forza', 'bike06_z750'],
     shane: ['bike03_duke390', 'bike09_duke890', 'bike11_duke990', 'bike16_superadv'],
     lucy: ['bike18_ybr125_red', 'bike15_crf250', 'bike01_z650', 'bike07_mt09', 'bike13_panigale_black'],
@@ -610,8 +610,10 @@ const HEAD_PHYSICS = {
         bike13_panigale: { comfortShake: 1.4, maxSpeed: 1.2, acceleration: 1.21, brakeForce: 1.15, steeringForce: 0.943396, jumpPower: 0.85, wheeliePop: 1.3, wheelieThrottle: 1.15 }
     },
     alex: {
-        // (the 125 went in before the triple on 2026-12-24; the triple and the adventure triple keep their numbers)
+        // (the 125 went in before the triple on 2026-12-24; the red naked four too; the triple and the adventure
+        // triple keep their numbers)
         bike18_ybr125: { comfortShake: 0.4125, maxSpeed: 0.460294, acceleration: 0.75, brakeForce: 0.966, steeringForce: 1.139286, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
+        bike19_hornet600: { comfortShake: 0.55, maxSpeed: 0.939706, acceleration: 1, brakeForce: 1.05, steeringForce: 1.1, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
         bike02_speed_triple: { comfortShake: 0.55, maxSpeed: 1, acceleration: 1, brakeForce: 1.05, steeringForce: 1.1, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 },
         bike10_tiger900: { comfortShake: 0.378125, maxSpeed: 1.052632, acceleration: 0.925926, brakeForce: 1.1025, steeringForce: 1.080357, jumpPower: 1.25, wheeliePop: 1, wheelieThrottle: 1 }
     },
@@ -737,8 +739,11 @@ describe('the stars of the rider card', () => {
     test('the 125 tops out at 70 mph on the speedometer whoever rides it (the owner, 2026-12-24)', () => {
         expect(ride('alex', 'bike18_ybr125').maxSpeed * 2.237).toBeCloseTo(70, 1);
         for (const other of game.CHARACTERS) expect(game.Vehicle.physicsOf(other, 'bike18_ybr125').maxSpeed * 68).toBeCloseTo(31.3, 9);
-        // The one model with a top speed of its own: the rest have their class's
-        expect(Object.values(game.BIKE_MODELS).filter(bike => bike.topMs).map(bike => bike.id)).toEqual(['bike18_ybr125', 'bike18_ybr125_red']);
+        // The only others with a top speed of their own are its red twin and Alex's red naked four, at 230 km/h: under
+        // his triple, which has their class's as the rest do
+        expect(Object.values(game.BIKE_MODELS).filter(bike => bike.topMs).map(bike => bike.id)).toEqual(['bike18_ybr125', 'bike18_ybr125_red', 'bike19_hornet600']);
+        expect(ride('alex', 'bike19_hornet600').maxSpeed * 3.6).toBeCloseTo(230, 0);
+        expect(ride('alex', 'bike19_hornet600').maxSpeed).toBeLessThan(ride('alex', 'bike02_speed_triple').maxSpeed);
     });
 
     test('the red 125 is the silver one in another colour: one ride, whoever is on it', () => {

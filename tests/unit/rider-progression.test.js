@@ -272,16 +272,20 @@ describe('a save from while the game started on Tim', () => {
         expect(open(new TourSystem())).toEqual(['alex', 'tim', ...riders].sort());
     });
 
-    test('Alex\'s open bikes stay open with the 125 before them, moved over once', () => {
+    test('Alex\'s open bikes stay open with the 125 and the red naked four before them, moved over once', () => {
         const stores = { twistyProgress: { completedLegs: OLD, riders: ['lucy', 'shane', 'guy', 'steve', 'alex'] }, twistyBikes: { alex: 'bike10_tiger900' }, twistyBikeUnlocks: { alex: 2 } };
         for (const tour of [save(stores), new TourSystem(), new TourSystem()]) {
-            expect(tour.openBikes('alex')).toEqual(['bike18_ybr125', 'bike02_speed_triple', 'bike10_tiger900']);
+            expect(tour.openBikes('alex')).toEqual(['bike18_ybr125', 'bike19_hornet600', 'bike02_speed_triple', 'bike10_tiger900']);
             expect(tour.getSelectedBike('alex')).toBe('bike10_tiger900');
-            expect(tour.bikeUnlocks.alex).toBe(3);
+            expect(tour.bikeUnlocks.alex).toBe(4);
         }
-        // Alex open with no ride finished on him: the 125 and the triple he had
+        // Alex open with no ride finished on him: the triple Alex had, and the two before it
         const one = save({ twistyProgress: { completedLegs: OLD, riders: ['alex'] } });
-        expect(one.openBikes('alex')).toEqual(['bike18_ybr125', 'bike02_speed_triple']);
+        expect(one.openBikes('alex')).toEqual(['bike18_ybr125', 'bike19_hornet600', 'bike02_speed_triple']);
+        // A save of 2026-12-24, after the 125 and before the four: the triple stays open, and the 125 alone opens nothing
+        const today = open => ({ twistyProgress: { completedLegs: [], riders: [], start: 'alex', lucy125: true }, twistyBikeUnlocks: { alex: open } });
+        for (const tour of [save(today(2)), new TourSystem()]) expect(tour.openBikes('alex')).toEqual(['bike18_ybr125', 'bike19_hornet600', 'bike02_speed_triple']);
+        for (const tour of [save(today(1)), new TourSystem()]) expect(tour.openBikes('alex')).toEqual(['bike18_ybr125']);
     });
 
     test('Lucy\'s open bikes stay open with the red 125 before them, moved over once', () => {
@@ -290,7 +294,7 @@ describe('a save from while the game started on Tim', () => {
         for (const tour of [save(stores), new TourSystem(), new TourSystem()]) {
             expect(tour.openBikes('lucy')).toEqual(['bike18_ybr125_red', 'bike15_crf250', 'bike01_z650']);
             expect(tour.getSelectedBike('lucy')).toBe('bike01_z650');
-            expect(tour.openBikes('alex')).toHaveLength(2);
+            expect(tour.openBikes('alex')).toEqual(['bike18_ybr125', 'bike19_hornet600', 'bike02_speed_triple']);
         }
         // Open with no ride finished: the red 125 and the trail bike it had. An older save too
         for (const progress of [{ completedLegs: [], riders: ['lucy'], start: 'alex' }, { completedLegs: [], riders: ['lucy'] }]) {
