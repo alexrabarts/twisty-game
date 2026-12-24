@@ -717,13 +717,15 @@ class DroneSession {
         if (now - this.osdAt < 0.1) return;
         this.osdAt = now;
         const o = d.osd();
-        const parts = [`H ${o.height.toFixed(1)} m`, `D ${Math.round(o.distance)} m`, `BAT ${o.battery}%`, `SIG ${o.signal}%`, `${(o.speed * 3.6).toFixed(0)} km/h`, this.cam.mode === 'fpv' ? 'FPV' : 'LOS', `CAM ${Math.round(d.cameraPitch * 180 / Math.PI)}°`];
-        if (d.sport) parts.push('SPORT');
+        const parts = [`H ${o.height.toFixed(1)} m`, `D ${Math.round(o.distance)} m`, `BAT ${o.battery}%`, `SIG ${o.signal}%`];
+        // (a second line: the ride's timer stands over the end of a longer one)
+        const flight = [`${(o.speed * 3.6).toFixed(0)} km/h`, this.cam.mode === 'fpv' ? 'FPV' : 'LOS', `CAM ${Math.round(d.cameraPitch * 180 / Math.PI)}°`];
+        if (d.sport) flight.push('SPORT');
         let note = o.state;
         if (d.state === 'home') note = o.reason === 'signal' ? 'Signal lost: return home' : o.reason === 'battery' ? 'Battery low: return home' : 'Return home';
         if (d.state === 'crashed') note = `Crashed into ${d.cause}: R to relaunch`;
         if (d.state === 'landed' && d.battery <= 0) note = 'Battery flat: K to put away';
-        this.osd.textContent = `${parts.join('  ')}\n${note}`;
+        this.osd.textContent = `${parts.join('  ')}\n${flight.join('  ')}\n${note}`;
         this.osd.classList.toggle('drone-osd-fpv', this.cam.mode === 'fpv');
         this.osd.classList.toggle('drone-osd-warn', d.signal() < 0.5 || d.battery < Drone.FLIGHT.homeShare || d.state === 'crashed');
     }
