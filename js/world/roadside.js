@@ -55,6 +55,11 @@ const Roadside = {
     // The rock's beds: how thick the great ones are (m; the smaller blocks have half of it) and how far they dip (radians)
     BED_M: 2.2,
     BED_DIP: 0.13,
+    // How the blocks lie against their beds. `snap`: the share of the way to the bed each one moves (1: every top on its
+    // bed, in level courses). In beds: `rise`, how far its top stands over the land, and `high`, half its height, the
+    // least and the most. `tilt` and `turn` (radians): how far it lies off the beds and the joints. `out`: the share of
+    // its half depth its middle stands behind its place: the less, the further it laps over the one under it
+    BREAK: { snap: 0.3, rise: [0.25, 0.95], high: [0.5, 0.85], tilt: 0.24, turn: 0.55, out: [0.5, 0.9] },
     // No block stands nearer a road's band than this (m)
     SLAB_CLEAR_M: 0.6,
     // Plants leave a face steeper than this bare: on one near upright they are flecks stuck to a wall
@@ -788,10 +793,11 @@ reflectedLight.indirectDiffuse *= uIndirect;
         }
     },
 
-    // One block near (x, z), if the land there is steep enough to be rock. Its top lies on one of the beds the whole hill is
-    // laid in (BED_M apart, BED_DIP off level): the place moves up or down the bank to where that bed comes out. So blocks
-    // side by side share one edge and make a ledge, and one ledge stands over the next. Blocks each at a height of their
-    // own are a heap of boulders
+    // One block near (x, z), if the land there is steep enough to be rock. The whole hill is laid in beds (BED_M apart,
+    // BED_DIP off level) and jointed one way, and every block lies nearly along them, so together they are one rock and no
+    // heap of boulders. But a block goes only part of the way to its bed (BREAK), stands out of the land by an amount of
+    // its own and laps over those under it: with every top on its bed the edges ran into long level stripes, like courses
+    // laid by a mason (the owner, 2026-12-24)
     block(env, job, x, z, step, h) {
         const R = Roadside, out = R.scratch || (R.scratch = { colour: [0, 0, 0] }), site = (a, b, r) => GroundCover.site(env, a, b, r, out, job.bank);
         const held = env.tileMeshes.get(`${Math.floor(x / WorldData.TILE_M)},${Math.floor(z / WorldData.TILE_M)}`), mesh = held && held.mesh;
@@ -814,31 +820,34 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // Rock or none: a crag is whole, so the smooth land under it is not seen between its blocks, and no block lies alone
         // on the grass. Its rim is a band as wide as one block
         if (h(2) > (share - 0.3) * 5) return;
-        // (here and there a bed is soft for some metres, and grass has it)
-        if (share < 0.95 && !job.chips && R.field(x, z, 14, 200 + (nth & 7)) > 0.66) return;
-        // Up or down the bank to where the land is a little over half a bed under the bed's top (twice: the land bends)
-        const ux = gx / tan, uz = gz / tan, top = (nth + (ledge(131) - 0.5) * 0.4 + (h(13) - 0.5) * 0.16) * bed;
-        for (let k = 0; k < 2; k++) { const move = Math.max(-2.5, Math.min(2.5, (top - 0.55 * bed - over(x, z)) / tan)); x += ux * move; z += uz * move; }
+        // (here and there the rock is soft for some metres, and grass has it: a patch, not a bed, which is a green stripe)
+        if (share < 0.95 && !job.chips && R.field(x, z, 9, 200) > 0.68) return;
+        // Some of the way up or down the bank to where the bed's top is a little over half a bed over the land
+        const ux = gx / tan, uz = gz / tan, B = R.BREAK, between = ([a, b], t) => a + (b - a) * t;
+        const move = B.snap * Math.max(-2.5, Math.min(2.5, ((nth + (ledge(131) - 0.5) * 0.4 - 0.55) * bed - over(x, z)) / tan));
+        x += ux * move; z += uz * move;
         if (!site(x, z, 0.25)) return;
         // (shorter toward the edge of the crag, where it runs out into the grass, and now and then one twice as long)
         const grown = (0.7 + 0.3 * share) * (0.75 + 0.4 * h(3) * h(3) + 0.2 * h(4));
-        let long = step * grown * (0.7 + 0.4 * h(5) + 0.8 * Math.pow(h(12), 4)), deep = Math.max(step * 0.5 * grown, 0.62 * bed / tan);
+        let long = step * grown * (0.5 + 0.4 * h(5) + 0.6 * Math.pow(h(12), 4)), deep = Math.max(step * 0.5 * grown, 0.62 * bed / tan);
         // Along the bank, but turned a little toward the rock's own joints, which run one way through the whole hill
         const joint = 0.6, quarter = Math.PI / 2, along = Math.atan2(-ux, uz), off = along - joint, near = joint + Math.round(off / quarter) * quarter;
-        const turn = along + (near - along) * 0.25 + (h(6) - 0.5) * 0.24, cx = Math.cos(turn), cz = Math.sin(turn);
+        const turn = along + (near - along) * 0.25 + (h(6) - 0.5) * B.turn, cx = Math.cos(turn), cz = Math.sin(turn);
         // Room for the whole of it: clear of the road, and no wall, water or paving under either end
         const room = Math.hypot(long, deep), most = out.clear - R.SLAB_CLEAR_M;
         if (most < 0.5) return;
         const fit = Math.min(1, most / room);
         long *= fit; deep *= fit;
         for (const e of [-1, 1]) for (const f of [0, 1]) if (!site(x + cx * long * e - ux * deep * f, z + cz * long * e - uz * deep * f, 0.4)) return;
-        const high = 0.65 * bed * (0.6 + 0.4 * fit);
+        const back = between(B.out, h(15)), rise = between(B.rise, h(13)) * bed * (0.6 + 0.4 * fit), top = over(x, z) + rise;
+        // (as high as it likes, but at least from its top to well under the land at its face: none hangs in the air)
+        const high = Math.max(between(B.high, h(14)) * bed * (0.6 + 0.4 * fit), (rise + deep * (1 - back) * tan + 0.3 * bed) / 1.76);
         const m = R.matrix || (R.matrix = new THREE.Matrix4()), q = R.turn || (R.turn = new THREE.Quaternion()), p = R.place || (R.place = new THREE.Vector3()), k = R.size || (R.size = new THREE.Vector3());
-        // The beds dip one way through the hill, each block a very little off them
-        q.setFromEuler((R.euler || (R.euler = new THREE.Euler())).set((h(8) - 0.5) * 0.06, -turn, (h(9) - 0.5) * 0.06, 'YXZ'));
+        // The beds dip one way through the hill, each block a little off them
+        q.setFromEuler((R.euler || (R.euler = new THREE.Euler())).set((h(8) - 0.5) * B.tilt, -turn, (h(9) - 0.5) * B.tilt, 'YXZ'));
         q.premultiply((R.lie || (R.lie = new THREE.Quaternion())).setFromAxisAngle(k.set(0.55, 0, 0.835), R.BED_DIP));
-        // Its face stands just out of the land, its back is in it
-        const into = deep * 0.85, px = x + ux * into, pz = z + uz * into;
+        // Its face stands out of the land, one more than the next, and its back is in it
+        const into = deep * back, px = x + ux * into, pz = z + uz * into;
         p.set(px, top - dip * (0.55 * pz - 0.835 * px) - high * 0.88, pz);
         m.compose(p, q, k.set(long, high, deep));
         const name = `${job.chips ? 'chip' : 'slab'}${(job.shape + (h(11) < 0.5 ? 1 : 0)) % 4}`, list = job.lists[name] || (job.lists[name] = R.list());

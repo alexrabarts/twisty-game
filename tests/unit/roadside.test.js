@@ -114,15 +114,25 @@ describe('the roadside', () => {
             expect(blocks.length).toBeGreaterThan(100);
             const p = new THREE.Vector3(), solid = Roadside.slabGeometry(501).attributes.position;
             for (const m of blocks) for (let i = 0; i < solid.count; i++) expect(p.fromBufferAttribute(solid, i).applyMatrix4(m).z).toBeGreaterThan(6);
-            // Blocks lie on shared beds, so they make ledges: once the dip is taken off, the tops on one bed are within a
-            // small step of each other (blocks each at a height of their own would fill the whole BED_M)
-            const great = run(1.2, -100, /^slab/), dip = Math.tan(Roadside.BED_DIP), beds = new Map();
+            // The heights are staggered: the tops are spread over the whole of a bed, not gathered at one height in it
+            // (on level courses, as until 2026-12-24, `gathered` is 0.75; now 0.14; 0 is an even spread)
+            const great = run(1.2, -100, /^slab/), dip = Math.tan(Roadside.BED_DIP);
+            let c = 0, d = 0;
             for (const { elements: e } of great) {
-                const top = e[13] + Math.hypot(e[4], e[5], e[6]) * 0.88 + dip * (0.55 * e[14] - 0.835 * e[12]), nth = Math.round(top / Roadside.BED_M);
-                beds.set(nth, [...(beds.get(nth) || []), top]);
+                const angle = 2 * Math.PI * (e[13] + Math.hypot(e[4], e[5], e[6]) * 0.88 + dip * (0.55 * e[14] - 0.835 * e[12])) / Roadside.BED_M;
+                c += Math.cos(angle); d += Math.sin(angle);
             }
+            const gathered = Math.hypot(c, d) / great.length;
             expect(great.length).toBeGreaterThan(40);
-            for (const tops of beds.values()) expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(0.4);
+            // They lap over each other: nearly every block has a corner inside another
+            const back = great.map(m => m.clone().invert());
+            const corners = great.map(m => Array.from({ length: solid.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(solid, i).applyMatrix4(m)));
+            const lapped = great.filter((_, i) => back.some((inside, k) => k !== i && corners[i].some(v => { p.copy(v).applyMatrix4(inside); return Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) < 0.85; }))).length / great.length;
+            // And none hangs: the lowest edge of its face is under the land
+            const hung = corners.filter(list => { const foot = list.reduce((low, v) => (v.y - v.z * 1.2 < low.y - low.z * 1.2 ? v : low)); const face = list.filter(v => v.z < foot.z + 0.05); return Math.min(...face.map(v => v.y - v.z * 1.2)) > 0; }).length;
+            expect(gathered).toBeLessThan(0.3);
+            expect(lapped).toBeGreaterThan(0.8);
+            expect(hung).toBe(0);
         } finally { GroundCover.site = site; }
     });
 

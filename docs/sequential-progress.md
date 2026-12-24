@@ -2714,3 +2714,13 @@ The group's rider has a second bike under it, the body whose engine and brakes t
 - **Fix** (`tools/blender/village_houses.py`): the slats are the wall's cladding (`slatted`) and not a skin over it. Panes, shutters and door leaves stand 0.085 m out (0.035 to 0.06 before). Of the seven buildings' 59 places 22 are left, most of a few square centimetres. The unchanged script rebuilt the shipped file byte for byte first. Triangles 22,424 to 22,422.
 - **Limits**: `KNOWN` in `tests/unit/model-coplanar.test.js` is as it was. What the wider check found on other models has a table of its own, `KNOWN_SHADES`, measured today, which may only shrink. A near house is judged to 300 m (`Scenery.HOUSE_NEAR_M`), and the forts and trains part by part (their parts share one origin).
 - **Left**: `village/hospiz.glb` has 13. Its shipped file is older than the kit's plaster, gutters and roof courses, so a rebuild changes its look too (13,644 to 12,060 triangles): not done here.
+
+## 24 December 2026: the crags looked laid in courses
+
+The owner: "the rocks look too striated - can we make them overlap a bit and stagger the heights??"
+
+- **Cause** (`Roadside.block`): every block was moved up or down the bank until its top lay on its bed. The tops of a bed made one level edge, and a hillside of beds made long stripes. Soft places followed one bed too, so the grass between the rocks was striped as well.
+- **Now** (`Roadside.BREAK`): a block goes 0.3 of the way to its bed, its top stands 0.25 to 0.95 of a bed over the land, and it is 0.5 to 0.85 of a bed in half height. It lies up to 0.12 off the beds and 0.27 off the joints, is shorter, and stands further out over the one under it. The common dip and joints stay: without them the hill is a heap of boulders. Grass comes in patches.
+- **A first version** broke the heights only (longer blocks, softer turn): long strips were left low on the bank, so the blocks were made shorter and the grass was taken off the beds.
+- **The test** held the tops of one bed within 0.4 m, which is the look the owner asked to lose. In its place: the tops are spread over the bed (0.75 gathered before, 0.14 now, limit 0.3), blocks lap over each other, and none hangs over the land. The road's clearance is checked as before.
+- **Cost**: the same number of blocks within 9 % and the same time per picture within its spread (rocks on less rocks off, 3.7 to 6.7 ms before and 4.7 to 6.7 after).
