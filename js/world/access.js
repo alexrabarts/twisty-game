@@ -96,17 +96,18 @@ class WorldAccess {
             const t = Math.max(0, Math.min(1, raw));
             const d = Math.hypot(p.x[i] + dx * t - x, p.z[i] + dz * t - z);
             if (d > p.half + reach) continue;
-            out.push({ p, i, t, d, y: p.y[i] + (p.y[i + 1] - p.y[i]) * t });
+            out.push({ p, i, t, d, y: p.y[i] + (p.y[i + 1] - p.y[i]) * t, past: Math.abs(raw - t) * Math.sqrt(run) });
         }
         if (out.length > 1) out.sort((a, b) => a.d - a.p.half - (b.d - b.p.half) || a.p.id - b.p.id);
         return out;
     }
 
-    // The bed's height under (x, z) on a ribbon or its drawn verge (the highest where two meet), or null
-    bedAt(x, z) {
+    // The bed's height under (x, z) on a ribbon or its drawn verge (the highest where two meet), or null. `drawn`: only
+    // where the ribbon runs, not round past its end
+    bedAt(x, z, drawn = false) {
         const hits = this.near(x, z, WorldAccess.VERGE_M, this.scratch || (this.scratch = []));
         let best = null;
-        for (const h of hits) if (best === null || h.y > best) best = h.y;
+        for (const h of hits) if ((best === null || h.y > best) && !(drawn && h.past > 0.05)) best = h.y;
         return best;
     }
 

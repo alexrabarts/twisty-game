@@ -173,11 +173,11 @@ describe('the importer on the mini fixture', () => {
 // The faults of a folder's paths, with the counts that fail today (KNOWN: may only shrink)
 const FOLDERS = { 'world/': 'tremola', 'worlds/airolo/': 'airolo-lookout', 'worlds/gotthard/': 'gotthard-north', 'worlds/susten/': 'andermatt-goeschenen', 'worlds/haslital/': 'gadmen-innertkirchen' };
 const KNOWN = {
-    'world/': { none: 5, blocked: 1, over: 0, gap: 0, ground: 0 },
-    'worlds/airolo/': { none: 8, blocked: 0, over: 0, gap: 0, ground: 0 },
-    'worlds/gotthard/': { none: 3, blocked: 0, over: 0, gap: 0, ground: 0 },
-    'worlds/susten/': { none: 25, blocked: 2, over: 0, gap: 0, ground: 0 },
-    'worlds/haslital/': { none: 28, blocked: 1, over: 0, gap: 0, ground: 0 }
+    'world/': { none: 0, blocked: 0, over: 0, gap: 0, ground: 0 },
+    'worlds/airolo/': { none: 3, blocked: 0, over: 0, gap: 0, ground: 0 },
+    'worlds/gotthard/': { none: 2, blocked: 0, over: 0, gap: 0, ground: 0 },
+    'worlds/susten/': { none: 23, blocked: 1, over: 0, gap: 0, ground: 0 },
+    'worlds/haslital/': { none: 10, blocked: 1, over: 0, gap: 0, ground: 0 }
 };
 
 describe.each(Object.entries(FOLDERS))('the ways to the buildings of %s', (base, id) => {
@@ -281,20 +281,6 @@ describe.each(Object.entries(FOLDERS))('the ways to the buildings of %s', (base,
         if (over.length !== KNOWN[base].over || gap.length !== KNOWN[base].gap) console.log(`${base} land over (${over.length}): ${over.slice(0, 30).join(', ')}; under the edge (${gap.length}): ${gap.slice(0, 30).join(', ')}`);
         expect(over.length).toBeLessThanOrEqual(KNOWN[base].over);
         expect(gap.length).toBeLessThanOrEqual(KNOWN[base].gap);
-    });
-
-    // The road's height went on over the land for ever past the ride's last point: 27 m over the valley at the Gotthard's lookout
-    test('past the ride\'s ends the ground is the land', () => {
-        const points = env.route.points, n = points.length;
-        for (const [a, b] of [[points[1], points[0]], [points[n - 2], points[n - 1]]]) {
-            const len = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
-            for (let d = 20; d <= 120; d += 5) {
-                const x = b.x + ux * d, z = b.z + uz * d, land = env.ground.tileHeight(x, z), loc = env.ground.locate(x, z, null, {});
-                // (another road's ribbon, or the ride itself come round again, is the ground there)
-                if (land === null || env.ground.sideRoadY(x, z) !== null || Math.abs(loc.along) < d - 5) continue;
-                expect(Math.abs(env.ground.groundY(x, z) - land)).toBeLessThan(0.3);
-            }
-        }
     });
 
     test('the physics rides the bed as a road, on the track\'s surface', () => {

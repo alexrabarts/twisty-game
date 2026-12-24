@@ -319,8 +319,8 @@ const KNOWN = {
     'airolo-lookout': { bare: 4 },
     'lookout-andermatt': { beside: 41, bare: 24 },
     'andermatt-goeschenen': { beside: 127, setback: 143, flaps: 1, jogs: 2 },
-    'goeschenen-susten': { beside: 203, setback: 1458, bare: 31, flaps: 4, jogs: 2 },
-    'susten-gadmen': { beside: 333, setback: 1082, bare: 13 },
+    'goeschenen-susten': { beside: 203, setback: 1458, bare: 18, flaps: 4, jogs: 2 },
+    'susten-gadmen': { beside: 333, setback: 1081, bare: 13 },
     // worlds/haslital (legs 6 to 8, 2026-11-27): each kind over the Tremola's limits, as an exact count
     // (flaps 3 to 4 with low 1 to 0 on 2026-12-05, the side roads' depth by the graph: a flap 0.16 m at s 9016 against
     // 0.15, side road 387 held 3 cm under the ride's edge; the owner accepted the trade)

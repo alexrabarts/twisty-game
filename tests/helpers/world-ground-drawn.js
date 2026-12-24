@@ -10,7 +10,8 @@ const { Math, Number } = globalThis;
 // on each side, at laterals from just past the carriageway's edge to `faceM` short of the verge's edge (the coping's
 // band lies in the verge, COPING_W_M in from a face STONE_PROUD_M past it; within a hand of the face the two read the
 // face's line a few centimetres apart), and keeps every point where the two differ by more than `stepM`: the drawn top is the highest drawn
-// surface (land at full detail, road ribbons, the road works: ground, paving, stone, decks, a town's sidewalks) no higher than `overM`
+// surface (land at full detail, road ribbons, the road works: ground, paving, stone, decks, a town's sidewalks, the
+// ways to the houses) no higher than `overM`
 // over the physics. A point where the physics makes a fall or a wall of a parapet's height is left out
 // (world-fairness reads those; a wall's coping is a wall zone COPING_UP_M high that the bike stands on, so it is
 // read), and so is a point with nothing drawn under it. A step stands on a coping past a wall's end that the drawing never laid
@@ -73,6 +74,13 @@ export function groundDrawnWindow(game, env, store, s0, s1, rules = GROUND_DRAWN
         group.traverse(o => { if (o.isMesh && o.name !== 'tube-fittings') grids.push(gridOf(o, 0, o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count)); });
     }
     for (const group of env.sideMeshes.values()) group.traverse(o => { if (o.isMesh && o.name !== 'tube-fittings') grids.push(gridOf(o, 0, o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count)); });
+    // (and the ways to the houses, AccessWorld: the bike stands on their beds. The stage's update lays them a little at a
+    // time, so they are laid here at once, round the window's middle)
+    if (env.access) {
+        const mid = env.route.sample((s0 + s1) / 2, {});
+        env.access.settle(mid);
+        env.access.group.traverse(o => { if (o.isMesh) grids.push(gridOf(o, 0, o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count)); });
+    }
     // (and a town's sidewalks, TownGround: their kerb and top stand over the verge)
     if (env.town && env.town.mesh) grids.push(gridOf(env.town.mesh, 0, env.town.mesh.geometry.attributes.position.count));
     const drawnTop = (x, z, under) => { let best = null; for (const g of grids) { const y = g.top(x, z, under); if (y !== null && (best === null || y > best)) best = y; } return best; };

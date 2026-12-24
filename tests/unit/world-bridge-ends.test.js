@@ -26,7 +26,7 @@ const KNOWN = {
     'airolo-lookout': { voids: 7, faces: 21 },
     'lookout-andermatt': { voids: 25, faces: 21 },
     'andermatt-goeschenen': { voids: 8, faces: 6 },
-    'goeschenen-susten': { voids: 18, faces: 40, seams: 2 },
+    'goeschenen-susten': { voids: 17, faces: 40, seams: 2 },
     'susten-gadmen': { voids: 34, faces: 14 },
     'gadmen-innertkirchen': { voids: 8, faces: 12 },
     'innertkirchen-guttannen': { voids: 12, faces: 3 },

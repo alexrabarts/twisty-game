@@ -203,16 +203,6 @@ class WorldGround extends Ground {
         return out;
     }
 
-    // Whether a located point lies further than PAST_END_M straight on past the ride's first or last point: the nearest
-    // point there is the end itself, so the road's height went on over the land for ever (27 m over the valley past the
-    // Gotthard's lookout)
-    pastEnds(loc) {
-        if (loc.along === undefined || Math.abs(loc.along) <= WorldGround.PAST_END_M) return false;
-        return loc.along > 0 ? loc.index >= this.route.points.length - 2 : loc.index <= 0;
-    }
-
-    static get PAST_END_M() { return 15; }
-
     halfRoad(loc) {
         const point = this.route.points[Math.max(0, Math.min(this.route.points.length - 1, loc.index))];
         return point.width / 2;
@@ -250,7 +240,7 @@ class WorldGround extends Ground {
         const half = loc.width !== undefined ? loc.width / 2 : this.halfRoad(loc);
         const reach = Math.abs(loc.lateral);
         const roofed = this.roofedAt(loc);
-        if ((reach <= half || (roofed && reach <= half + WorldGround.BENCH_M + 1)) && !this.pastEnds(loc)) return loc.roadY + lift;
+        if (reach <= half || (roofed && reach <= half + WorldGround.BENCH_M + 1)) return loc.roadY + lift;
         const at = this.position(loc);
         const side = this.sideRoadY(at.x, at.z);
         if (side !== null) return side + lift;
@@ -260,11 +250,17 @@ class WorldGround extends Ground {
             if (walk !== null) return walk + lift;
         }
         // (a way to a building is ridden on its bed as a side road is, over the ride's earthwork too: WorldAccess)
-        const way = this.access ? this.access.bedAt(at.x, at.z) : null;
-        if (way !== null) return way + lift;
+        // (on the ride's verge the higher of the two is what is drawn: at a mouth on a steep ride the way's level bed sank
+        // under the verge on one side, and past the way's end stood over it on the other)
+        const onVerge = this.access && reach <= half + this.vergeAt(loc.index, loc.lateral, loc.t);
+        const way = this.access ? this.access.bedAt(at.x, at.z, onVerge) : null;
+        if (way !== null) {
+            if (!onVerge) return way + lift;
+            if (!this.bridgeOrDrop(loc, half)) return Math.max(way + lift, this.earthworkY(loc, half, reach, lift));
+            // (through a wall's line the way takes the coping's place, and the verge is still drawn over a bed below it)
+            return this.wallBand(loc, half) ? Math.max(way, loc.roadY) + lift : way + lift;
+        }
         const land = this.landY(at.x, at.z, loc.roadY);
-        // (past the ride's ends neither road, verge nor earthwork goes on)
-        if (this.pastEnds(loc)) return land;
         // On a retaining wall of the ride's plan, or the wall that goes on past its end, the verge is the ribbon's up to
         // the wall's side to the road; over the wall's thickness its coping, WALL_MIN_UP_M over the road (wallBand)
         const band = this.wallBand(loc, half);

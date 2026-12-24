@@ -2673,3 +2673,16 @@ The owner, at the start of `airolo-lookout`: the grey urban slopes follow the hi
 - **What is left** (m² before, after): airolo-lookout 16,656, 1,504; tremola 21,024, 3,888; the Susten folder 139,536, 82,064; the Haslital folder 120,784, 65,456; furka-hospental 45,920, 24,304. Andermatt's centre is level and keeps its paving.
 - **Tests**: every file that uses the paving was run. The red ones are red on `main` too. `world-side-roads` moves by one rider: 15 against 16 on the Susten stages, 24 against 23 in the Haslital, 6 against 5 at gotthard-north. The tables are as they were.
 - **Not done**: terraces with stone walls. The houses stand on their footings in grass, and no picture showed one that needs a terrace.
+
+## 24 December 2026: every drawn house has a way to it, on the land as it is ridden
+
+The owner: "we did previously say we'd create roads for buildings to connect them", then "ok do it". The importer of the ways (`tools/world/access.mjs`) had been written, but its ways cut the land under roads and rail beds. The files it now writes (`access/` in each world folder) are built from the shipped world data. No source data was downloaded or imported again.
+
+- **Houses with no way** (before, after): world 5, 0; airolo 8, 3; gotthard 3, 2; susten 25, 23; haslital 28, 10; furka 4 (new). The `none` and `blocked` limits in `world-access.test.js` are lowered to these counts.
+- **What it costs**: on six stages 13 houses are no longer drawn, because a way moves the land they stand on, and 5 are drawn again. No stage gets a new row of retaining wall.
+- **What fixed most**: a way at the foot of a side road's bank was laid under land that may not move. The lift that was there beside the ride is now used beside every road. The conflicts of the first round fell from 3,675 to 1,836 in the Haslital and from 2,182 to 1,039 in the Susten folder.
+- **What did not help, and is not in the code**: a rule for bridges, a rule that a way beside the ride goes straight in (the Haslital went from 10 to 29 houses with no way), a dip of 0.05 m at the ride's edge (Furka did not settle), and a second search with the kept places open.
+- **Limits lowered**: `world-bridge-ends` goeschenen-susten voids 18 to 17; `world-spikes` goeschenen-susten bare 31 to 18 and susten-gadmen setback 1,082 to 1,081.
+- **Two test helpers read too little**: the drawn ground left out the ways' mesh, and the land at a bridge's end was read from a way's bed. Their limits are as they were.
+- **Red as on `main`, with a new count**: `world-side-roads` gotthard-north counts 7 where `main` counts 6. The extra rider (junction j25, km 2.8) goes straight on past the end of side road 451 and lands badly on the open land 16 m on. The table is not raised.
+- **Left**: an invisible floor goes on past the end of a ride. The fix was taken back, because the side walls depend on that floor.
