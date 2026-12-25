@@ -23,8 +23,12 @@ const LEGS = stagesFor(['tremola', 'airolo-lookout', 'gotthard-north', 'susten-g
             const end = [...env.rideEnds()].find(([node]) => [env.data.edges[edge].a, env.data.edges[edge].b].includes(node));
             if (end && rows.some(row => Math.hypot(row.x - end[1].row.x, row.z - end[1].row.z) < 0.1)) {
                 const way = env.sideYields(edge);
-                // (the ride's own end, where its carriageway still lies)
-                for (const back of [0, 0.5, 2]) if (way(end[1].row.x - back * Math.sin(end[1].row.heading), end[1].row.y, end[1].row.z - back * Math.cos(end[1].row.heading)) !== null) gives.push(`road ${edge}, ${back} m before s ${end[1].s.toFixed(0)}`);
+                // (the ride's own end, where its carriageway still lies; where another side road joins too, it may give way to that)
+                for (const back of [0, 0.5, 2]) {
+                    const x = end[1].row.x - back * Math.sin(end[1].row.heading), z = end[1].row.z - back * Math.cos(end[1].row.heading), others = [];
+                    env.carriageways.each(x, z, 0, r => { if (r.depth >= 0 && r.road !== edge) others.push(r.road); });
+                    if (others.every(road => road === -1) && way(x, end[1].row.y, z) !== null) gives.push(`road ${edge}, ${back} m before s ${end[1].s.toFixed(0)}`);
+                }
             }
             for (let i = 1; i < rows.length; i++) {
                 const a = rows[i - 1], b = rows[i], dx = b.x - a.x, dz = b.z - a.z;
