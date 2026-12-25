@@ -37,6 +37,9 @@ await build({
         { name: 'sky-light', setup: swapped(/three\.module\.js$/, SKY) },
         { name: 'bounds', setup: swapped(/three\.core\.js$/, BOUNDS) }
     ],
+    // (the exports as plain values that can be replaced, as three's own script build had them: the unit tests count and
+    // stub its classes)
+    footer: { js: 'THREE=Object.assign({},THREE);' },
     outfile: out
 });
 console.log(`three.js ${version}: ${(statSync(out).size / 1024).toFixed(0)} KB`);

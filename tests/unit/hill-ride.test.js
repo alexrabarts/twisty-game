@@ -1437,9 +1437,10 @@ describe('the stones are domes, not hollows', () => {
         group.traverse(o => {
             if (!o.isMesh || !o.material.normalMap || seen.has(o.material)) return;
             seen.add(o.material);
-            const shader = { fragmentShader: '#include <normalmap_pars_fragment>\nvoid main() {}', vertexShader: '', uniforms: {} };
+            const shader = { fragmentShader: '#include <normal_fragment_begin>\nvoid main() {}', vertexShader: '', uniforms: {} };
             o.material.onBeforeCompile(shader);
-            expect([o.name, shader.fragmentShader.includes('faceDirection * inversesqrt( det )'), shader.fragmentShader.includes('inversesqrt( det )')]).toEqual([o.name, false, true]);
+            // (three r188 turns the tangent frame by the face where the frame is read, not where it is made)
+            expect([o.name, /tbn\[[01]\] \*= faceDirection/.test(shader.fragmentShader), shader.fragmentShader.includes('mat3 tbn = getTangentFrame(')]).toEqual([o.name, false, true]);
             expect(o.material.customProgramCacheKey()).toContain('bumps-both-sides');
             if (o.name === 'hill-cobbles') faceDown = o.geometry.attributes.normal.getY(0);
         });

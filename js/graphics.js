@@ -11,7 +11,9 @@ if (typeof THREE !== 'undefined' && THREE.ColorManagement) {
 // The game's lights, materials and sky were tuned on a three.js that lit differently. These keep that look:
 //   - a light's intensity was scaled by pi before the surface's own 1 / pi, and now is not;
 //   - a spot light's reach fell off straight to its distance, not by the inverse square;
-//   - the ambient and hemisphere lights gave no reflection, and now light the reflection of a smooth surface too
+//   - the ambient and hemisphere lights gave no reflection, and now light the reflection of a smooth surface too;
+//   - a rough surface's reflection was bent further to its normal, and its strength came from a fitted curve and not a
+//     table: at sunrise the road took the horizon's red. The sun's glint had no gain, and took no light from the colour under it
 if (typeof THREE !== 'undefined' && THREE.ShaderChunk && THREE.ShaderChunk.lights_pars_begin) {
     const swap = (chunk, from, to) => {
         const text = THREE.ShaderChunk[chunk];
@@ -25,6 +27,17 @@ if (typeof THREE !== 'undefined' && THREE.ShaderChunk && THREE.ShaderChunk.light
     swap('lights_pars_begin', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight );', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight ) * PI;');
     swap('lights_pars_begin', 'float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );', 'if ( cutoffDistance > 0.0 && decayExponent > 0.0 ) return pow( saturate( - lightDistance / cutoffDistance + 1.0 ), decayExponent );\n\tfloat distanceFalloff = 1.0;');
     swap('lights_fragment_begin', 'vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness );', 'vec3 radiance = vec3( 0.0 );');
+    swap('envmap_physical_pars_fragment', 'reflectVec = normalize( mix( reflectVec, normal, pow4( roughness ) ) );', 'reflectVec = normalize( mix( reflectVec, normal, roughness * roughness ) );');
+    swap('lights_physical_pars_fragment', 'vec3 EnvironmentBRDF(', `vec2 fittedDFG( const in float roughness, const in float dotNV ) {
+	vec4 r = roughness * vec4( - 1.0, - 0.0275, - 0.572, 0.022 ) + vec4( 1.0, 0.0425, 1.04, - 0.04 );
+	float a004 = min( r.x * r.x, exp2( - 9.28 * dotNV ) ) * r.x + r.y;
+	return vec2( - 1.04, 1.04 ) * a004 + r.zw;
+}
+vec3 EnvironmentBRDF(`);
+    swap('lights_physical_pars_fragment', 'textureLod( dfgLUT, vec2( roughness, dotNV ), 0.0 ).rg', 'fittedDFG( roughness, dotNV )');
+    swap('lights_fragment_begin', 'textureLod( dfgLUT, vec2( material.roughness, dotNVms ), 0.0 ).rg', 'fittedDFG( material.roughness, dotNVms )');
+    swap('lights_physical_pars_fragment', 'irradiance * specularBRDF * material.multiScatteringCompensation;', 'irradiance * specularBRDF;');
+    swap('lights_physical_pars_fragment', 'irradiance * diffuseBRDF * ( 1.0 - F );', 'irradiance * diffuseBRDF;');
 }
 
 // Sky look per time of day. The horizon colour is not listed here: it always
