@@ -58,8 +58,10 @@ const Roadside = {
     // How the blocks lie against their beds. `snap`: the share of the way to the bed each one moves (1: every top on its
     // bed, in level courses). In beds: `rise`, how far its top stands over the land, and `high`, half its height, the
     // least and the most. `tilt` and `turn` (radians): how far it lies off the beds and the joints. `out`: the share of
-    // its half depth its middle stands behind its place: the less, the further it laps over the one under it
-    BREAK: { snap: 0.3, rise: [0.25, 0.95], high: [0.5, 0.85], tilt: 0.24, turn: 0.55, out: [0.5, 0.9] },
+    // its half depth its middle stands behind its place: the less, the further it laps over the one under it. `big`: how
+    // much longer and deeper than its room in the lattice a great block and a smaller one is, so the land under a crag
+    // is not seen between them
+    BREAK: { snap: 0.3, rise: [0.35, 1.2], high: [0.5, 0.85], tilt: 0.24, turn: 0.55, out: [0.35, 0.8], big: [1.6, 1.4] },
     // No block stands nearer a road's band than this (m)
     SLAB_CLEAR_M: 0.6,
     // Plants leave a face steeper than this bare: on one near upright they are flecks stuck to a wall
@@ -872,9 +874,12 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // Room for the whole of it: clear of the road, and no wall, water or paving under either end
         const room = Math.hypot(long, deep), most = out.clear - R.SLAB_CLEAR_M;
         if (most < 0.5) return;
-        const fit = Math.min(1, most / room);
+        const free = size => [-1, 1].every(e => [0, 1].every(f => site(x + (cx * long * e - ux * deep * f) * size, z + (cz * long * e - uz * deep * f) * size, 0.4)));
+        // (as big as there is room for: where the great size does not fit, one that fills its own place in the lattice)
+        let fit = Math.min(B.big[job.chips ? 1 : 0], most / room);
+        if (!free(fit)) { fit = Math.min(1, fit); if (!free(fit)) return; }
         long *= fit; deep *= fit;
-        for (const e of [-1, 1]) for (const f of [0, 1]) if (!site(x + cx * long * e - ux * deep * f, z + cz * long * e - uz * deep * f, 0.4)) return;
+        fit = Math.min(1, fit);
         const back = between(B.out, h(15)), rise = between(B.rise, h(13)) * bed * (0.6 + 0.4 * fit), top = over(x, z) + rise;
         // (as high as it likes, but at least from its top to well under the land at its face: none hangs in the air)
         const high = Math.max(between(B.high, h(14)) * bed * (0.6 + 0.4 * fit), (rise + deep * (1 - back) * tan + 0.3 * bed) / 1.76);

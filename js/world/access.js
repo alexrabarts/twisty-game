@@ -16,10 +16,11 @@ class WorldAccess {
     // The ribbon is drawn this much over the bed (over a road's LIFT_M, so on a road's verge the path's mouth wins)
     static get LIFT_M() { return 0.03; }
     static get CELL_M() { return 8; }
-    // A bank falls from each carriageway's edge (BANK_IN_M past it, BANK_UNDER_M under the bed) at 1:1 down BANK_M, in
+    // A bank falls from each carriageway's edge (from under it: with the bank's top 0.5 m past the edge, a trench of the
+    // lower land lay open between the two, and the way read as afloat; BANK_UNDER_M under the bed) at 1:1 down BANK_M, in
     // the land's apron: the land's 8 m triangles cannot follow a way's edge across a slope, and where they lie under
     // it the bank closes the gap; where they stand over it they cover it
-    static get BANK_IN_M() { return 0.5; }
+    static get BANK_IN_M() { return -0.15; }
     static get BANK_UNDER_M() { return 0.04; }
     static get BANK_M() { return 1.6; }
     // (6 m left a face under a drive where it left a town's yard down a slope: a fill that long is still a bank)
@@ -321,6 +322,18 @@ class AccessWorld {
         return RoadMesh.decimate(rows, AccessWorld.ROW_M, AccessWorld.ROW_TURN);
     }
 
+    // The height a point of a ribbon is drawn at: the bed, and past the carriageway's edge the verge lies on the bank, or
+    // on the land where that is the higher (level over a slope, its ragged edge hung in the air)
+    static drape(landAt) {
+        const B = WorldAccess;
+        return (x, y, z, row) => {
+            const past = Math.hypot(x - row.x, z - row.z) - row.width / 2;
+            if (past < 0.01) return y;
+            const bank = y - (past - B.BANK_IN_M) + 0.02, land = landAt ? landAt(x, z) : null;
+            return Math.min(y, land === null ? bank : Math.max(bank, land + 0.02));
+        };
+    }
+
     // The ribbons round (x, z), in steps (one path a step): {geometry, triangles}
     *buildSteps(x, z) {
         const parts = [], banks = [], walls = [], downs = [];
@@ -331,7 +344,7 @@ class AccessWorld {
             if (!near) continue;
             const rows = AccessWorld.rowsOf(p);
             if (rows.length < 2) continue;
-            parts.push(AccessWorld.mark(RoadMesh.nearRibbon(rows, null, true).geometry));
+            parts.push(AccessWorld.mark(RoadMesh.nearRibbon(rows, AccessWorld.drape(this.landAt), true).geometry));
             const closed = AccessWorld.bank(rows, this.landAt);
             banks.push(closed.bank);
             walls.push(closed.wall);
