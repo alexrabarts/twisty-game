@@ -136,7 +136,12 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/three@0.150.0/build/three.min.js"></script>
+    <script>
+        // ?gpu: the WebGPU renderer (js/gpu/), until it takes over from the WebGL one
+        window.TWISTY_GPU = /[?&]gpu\b/.test(location.search) && !!navigator.gpu;
+        document.write(`<script src="js/vendor/three${window.TWISTY_GPU ? '-gpu' : ''}.js"><\/script>`);
+        if (window.TWISTY_GPU) for (const file of ['glsl', 'materials', 'renderer', 'grass', 'stock', 'forest']) document.write(`<script src="js/gpu/${file}.js"><\/script>`);
+    </script>
     <script>
         // Wait for THREE.js to load before loading game scripts
         if (typeof THREE === 'undefined') {

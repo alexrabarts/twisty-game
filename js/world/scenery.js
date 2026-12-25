@@ -1119,7 +1119,7 @@ class Scenery {
             const fill = A.fill.map(Scenery.srgbByte);
             for (let i = 0; i < size * size; i++) { data[i * 4] = fill[0]; data[i * 4 + 1] = fill[1]; data[i * 4 + 2] = fill[2]; data[i * 4 + 3] = 255; }
             const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
-            texture.encoding = THREE.sRGBEncoding;
+            texture.colorSpace = THREE.SRGBColorSpace;
             texture.flipY = false;
             texture.generateMipmaps = true;
             texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -1157,7 +1157,7 @@ class Scenery {
 
     // The far atlas at the side a graphics level draws it (Quality.LEVELS `farAtlas`; none: the side asked last, else
     // the whole one): the whole one, or each 2 x 2 texels as one (averaged linear) for a phone's levels. The texture
-    // keeps its place in every material; only its texels change (a new side is a new texture on the GPU: three r150
+    // keeps its place in every material; only its texels change (a new side is a new texture on the GPU: three
     // keeps a texture's first size)
     static setFarAtlasSize(side = null) {
         if (side) Scenery.farAtlasSide = side;
@@ -1632,7 +1632,7 @@ class Scenery {
                 const texture = new THREE.Texture(await loadImage(`assets/village/surface/${map}.webp`));
                 texture.flipY = false;
                 texture.anisotropy = 4;
-                if (map === 'colour') texture.encoding = THREE.sRGBEncoding;
+                if (map === 'colour') texture.colorSpace = THREE.SRGBColorSpace;
                 texture.needsUpdate = true;
                 out[map] = texture;
             }));
@@ -1665,8 +1665,6 @@ class Scenery {
         }
         const attribute = new THREE.BufferAttribute(uv, 2);
         geometry.setAttribute('uv', attribute);
-        // (three r150 reads the occlusion map through a second set)
-        geometry.setAttribute('uv2', attribute);
     }
 
     // Parts as one geometry: their positions, normals, colours and indices, and the attributes `extra` gives each
@@ -1696,7 +1694,6 @@ class Scenery {
         if (out.uv.length) {
             const uv = new THREE.Float32BufferAttribute(out.uv, 2);
             geometry.setAttribute('uv', uv);
-            geometry.setAttribute('uv2', uv);
         }
         if (out.surfaceKind.length) geometry.setAttribute('surfaceKind', new THREE.Float32BufferAttribute(out.surfaceKind, 1));
         geometry.setIndex(out.index);
@@ -1711,13 +1708,15 @@ class Scenery {
     static atlasMaterial(material) {
         if (material.userData.atlas) return material;
         material.userData.atlas = true;
+        // (the face's own place, `vUv`, whatever maps the material has)
+        material.defines = { ...material.defines, USE_UV: '' };
         const before = material.onBeforeCompile;
         const key = `${material.customProgramCacheKey()}|atlas`;
         const cell = (Scenery.ATLAS_TILE + 2 * Scenery.ATLAS_PAD), size = 2 * cell;
         const inner = (Scenery.ATLAS_TILE / size).toFixed(6), pad = (Scenery.ATLAS_PAD / size).toFixed(6), step = (cell / size).toFixed(6);
         const sample = (chunk, names) => {
             let text = THREE.ShaderChunk[chunk];
-            for (const n of names) text = text.split(`texture2D( ${n}, vUv )`).join(`surfaceSample( ${n} )`).split(`texture2D( ${n}, vUv2 )`).join(`surfaceSample( ${n} )`);
+            for (const n of names) text = text.replace(new RegExp(`texture2D\\( ${n}, v\\w+Uv \\)`, 'g'), `surfaceSample( ${n} )`);
             return text;
         };
         material.onBeforeCompile = (shader, renderer) => {
@@ -2451,6 +2450,9 @@ void main() {`)
         return this.clearOfRoad(x, z, radius, margin);
     }
 
+    // Whether the graphics card picks the trees drawn (js/gpu/forest.js) in place of rankTrees
+    static onCard() { return typeof GpuForest !== 'undefined' && GpuForest.on(); }
+
     // Tree sites of a tile: [{x, y, z, shape, scale, turn}] in cell order, capped
     treeSites(tile, cover) {
         return Scenery.drain(this.treeSitesSteps(tile, cover));
@@ -2495,7 +2497,7 @@ void main() {`)
                 // The whole crown keeps clear of every road band, not only the trunk
                 if (!this.clear(x, z, Scenery.planRadius(shape) * scale * Math.max(1, width), Scenery.CLEAR_M.tree)) continue;
                 sites.push({ x, y, z, shape, scale, width, turn: Scenery.hash(ix, iz, 7) * Math.PI * 2, tint: Scenery.treeTint(Scenery.hash(ix, iz, 9), Scenery.hash(ix, iz, 10)) });
-                if (sites.length >= Scenery.TREES_PER_TILE) return sites;
+                if (sites.length >= Scenery.TREES_PER_TILE && !Scenery.onCard()) return sites;
             }
         }
         return sites;
@@ -2806,6 +2808,8 @@ void main() {`)
             site.r = site.scale * Math.max(site.width * Math.max(box.max.x - box.min.x, box.max.z - box.min.z), box.max.y - box.min.y) / 2;
         }
         held.treeSites = taken;
+        // (on WebGPU a wood has all its trees)
+        if (Scenery.onCard()) held.wood = yield* GpuForest.grow(this, tile, cover);
         held.trees = taken.length;
 
         // The boulders on the rock and scree cells, each turned and sized its own way; the tile's are one of the
@@ -4062,6 +4066,10 @@ if ( vFadeCut != 0.0 ) {
     // Read again when the tiles change, for every TREE_RANK_M the bike moves and when a fade ends
     rankTrees(bike, force = false) {
         if (!bike) return;
+        if (Scenery.onCard()) {
+            if (force && GpuForest.state) GpuForest.state.stale = true;
+            return;
+        }
         // (from the middle of the bike's TREE_RANK_M square, so the trees drawn are the same whatever order the tiles
         // came in and wherever in the square the bike was when they did)
         bike = Scenery.snapped(bike);

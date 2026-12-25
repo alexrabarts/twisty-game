@@ -694,15 +694,15 @@ class HillBoy {
     // A soft look of light through skin, cheaply: past the edge of the lit side the light wraps on a little, tinted
     // `tint` (the red of blood under the skin), as if it had passed through
     static subsurface(material, tint) {
-        const add = 'RE_Direct( directLight, geometry, material, reflectedLight );';
+        const add = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
         material.userData.sss = tint;
         material.onBeforeCompile = (shader) => {
             shader.uniforms.sssTint = { value: new THREE.Vector3().fromArray(tint) };
             const chunk = THREE.ShaderChunk.lights_fragment_begin;
             if (!chunk.includes(add)) throw new Error('HillBoy.subsurface: three\'s light loop has changed');
-            const lit = chunk.split(add).join(`${add}\n\t\treflectedLight.directDiffuse += boyWrap( directLight, geometry ) * material.diffuseColor;`);
+            const lit = chunk.split(add).join(`${add}\n\t\treflectedLight.directDiffuse += boyWrap( directLight, geometryNormal ) * material.diffuseColor;`);
             shader.fragmentShader = shader.fragmentShader
-                .replace('void main() {', 'uniform vec3 sssTint;\nvec3 boyWrap( const in IncidentLight light, const in GeometricContext geometry ) {\n\tfloat d = dot( geometry.normal, light.direction );\n\tfloat wrap = clamp( ( d + 0.5 ) / 1.5, 0.0, 1.0 );\n\treturn light.color * sssTint * max( 0.0, wrap * wrap - max( d, 0.0 ) * 0.6 );\n}\nvoid main() {')
+                .replace('void main() {', 'uniform vec3 sssTint;\nvec3 boyWrap( const in IncidentLight light, const in vec3 geometryNormal ) {\n\tfloat d = dot( geometryNormal, light.direction );\n\tfloat wrap = clamp( ( d + 0.5 ) / 1.5, 0.0, 1.0 );\n\treturn light.color * sssTint * max( 0.0, wrap * wrap - max( d, 0.0 ) * 0.6 );\n}\nvoid main() {')
                 .replace('#include <lights_fragment_begin>', lit);
         };
         material.customProgramCacheKey = () => 'hill-boy-skin';
@@ -871,7 +871,7 @@ class HillBoyShape {
         return out;
     }
 
-    // The geometry: every point, its weights, colours, UVs (twice: three reads the occlusion through uv2), its
+    // The geometry: every point, its weights, colours, UVs, its
     // triangles in one index with a group for each finish, and the folds as relative morph targets
     geometry() {
         const g = new THREE.BufferGeometry();

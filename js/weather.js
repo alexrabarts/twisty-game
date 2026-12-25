@@ -224,7 +224,7 @@ class WeatherSystem {
                 #include <fog_vertex>
                 // Differentiate the perspective divide. Forward motion fans
                 // the streaks out from the vanishing point even on a bend.
-                // Three r150 sets modelViewMatrix for points but skips viewMatrix.
+                // Three sets modelViewMatrix for points but skips viewMatrix.
                 // The rain volume translates without rotating.
                 vec3 motion = mat3(modelViewMatrix) * (vec3(0.0, velocity, 0.0) - uTravel);
                 float depth = max(0.01, -mvPosition.z);

@@ -5,7 +5,7 @@
 // in a full tuck, a full tuck in a bend or a full brace; the physics reads none of it. A ghost shows the posture the
 // player saw from its trace alone (no new channel: every trace shows it), and a rider of the crew takes it from its
 // own speed.
-// Real modules on real three r150; fetch reads the bike files from disk.
+// Real modules on real three.js; fetch reads the bike files from disk.
 import { readFileSync } from 'node:fs';
 import { Blob } from 'node:buffer';
 import { TextDecoder } from 'node:util';

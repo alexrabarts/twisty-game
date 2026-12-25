@@ -2851,3 +2851,76 @@ The full test set after the walk showed what the walk's own fixes had left, and 
 The ride's road stops at the last node of its path, about 150 m past the finish, and a side road of the map goes on from there. Past the finish above Gadmen that road lay folded over itself: a dark triangle and a wedge of grass on the carriageway. `buildSideSteps` turned the road's rows round so that they run away from the ride, but read the roads on either side of it the edge's own way, so it took its first row half way back to its far end. They are turned round with it now.
 
 At every such end a give-way line also lay across the road, because a side road gives way to the ride wherever the ride's carriageway lies. A road that goes on from the ride's end does not give way to it there. `world-ride-ends` checks both at the two ends of each world.
+
+## 25 December 2026: three.js 0.188 on the old renderer
+
+The first step of the owner's WebGPU move ("i think we just do the webgpu migration after this"). The game still draws with WebGL; only the library is new.
+
+- **How it is loaded**: three ships ES modules only now, and the game's scripts are classic ones. `tools/three-bundle.mjs` bundles the pinned version into `js/vendor/three.js`, which sets `THREE` as the old CDN script did. The game no longer asks a CDN for it.
+- **What had to be put back** for the picture to stay the same (`Graphics` shader swaps, and four swaps in the bundle): the sky's light on standard materials only, each at its own strength; instanced meshes in view by the game's own bounds (grass laid anew as the bike moved went undrawn); the ambient lights without a reflection; a rough surface's reflection bent by roughness squared, with the fitted strength curve in place of the table; and no added gain on the sun's glint. Without the last three the Andermatt road was up to 15% too red at sunrise.
+- **How the match was measured**: 12 places on three legs in sun, sunrise, a gallery and rain, old against new, in 18 areas a leg: the mean colour of each area is within 4.1 of 255, most within 2.
+- **Unit tests**: seven files need the library's exports to be replaceable, which a bundle's are not; the bundle's footer copies them into a plain object. The cobbles' back face test reads the new place where three turns the tangent frame.
+
+## 25 December 2026: the game on WebGPU, behind `?gpu`
+
+`?gpu` draws the game with three's WebGPU renderer. Without it nothing changes: the live game stays on WebGL.
+
+- **One source for both renderers.** The game's shaders stay as GLSL. `js/gpu/glsl.js` reads them and builds three's shading nodes, and `js/gpu/materials.js` does the same for the patches the game makes to three's own materials. A shader is written once and works on both.
+- **Arrays.** The land drew black at first. The reader did not know GLSL arrays, which the ground's blend of textures uses. It reads constant, global and local arrays now.
+- **Grass** (`js/gpu/grass.js`): the card grows the blades from a map of the ground round the camera.
+- **Stones and plants** (`js/gpu/stock.js`): all the places lie on the card, and a compute pass picks the ones in view and their level of detail.
+- **Trees** (`js/gpu/forest.js`): the same for a window's trees. On WebGL at most 900 are drawn, ranked on the CPU. Here there is no cap, so a wood gets the trees that the land cover's one tree to a cell leaves out: denser in thickets, thinner in glades, broadleaf trees in stands, and none on a road, a house, a town's paving or above 2300 m. The window at gadmen-innertkirchen 5000 m holds 92 874 of them. They take 379 ms to place, in steps of at most 0.84 ms.
+
+Time for a frame in the Dawn harness on the laptop, 850 px wide, guttannen-grimsel at 6000 m, two runs each:
+
+| Trees | Median |
+| --- | --- |
+| The 900 of WebGL's cap, share 0.6 | 4.96, 4.94 ms |
+| The forest, share 0.4 | 5.30, 5.17 ms |
+| The forest, share 0.6 | 5.23, 5.42 ms |
+| The forest, share 1, near trees with shadows | 5.72, 5.58 ms |
+
+The harness is not a browser: it draws no bike and no traffic, and it missed two faults that made every frame black in Chrome.
+
+- **The road** passed 17 values to its pixels with its real textures; WebGPU allows 16. The haze and the fog are worked out from the view there now.
+- **The effects that read the depth** stayed built for the old number of samples when the quality ladder changed it. They are built again.
+
+In Chrome on the Mac mini, 2880 x 1800, guttannen-grimsel at three places, with no graphics errors:
+
+| Place along the leg | WebGL | WebGPU, with the forest and every blade |
+| --- | --- | --- |
+| 5% | 50.7 ms | 49.2 ms |
+| 35% | 45.4 ms | 41.7 ms |
+| 70% | 45.4 ms | 40.5 ms |
+
+The Tremola was compared by day, by night and in rain: the light, the road, the walls, the headlamp and the drops on the visor match. Not timed on a phone yet.
+
+## 25 December 2026: the stalls of a ride on WebGPU
+
+A ride on WebGPU stood still every few seconds. The pictures and times above were taken with the bike standing, so they could not show it.
+
+Each bake of the sky's reflections lit the scene by a new texture, and three's WebGPU renderer builds every material again for a scene lit by another texture: 79 to 89 shaders, about half a second. On WebGPU the sky is now baked into the same texture (`Graphics.updateEnvironment`). WebGL does as before.
+
+45 s of riding at 25 m/s in Chrome on the Mac mini, guttannen-grimsel from 1500 m:
+
+| | WebGPU before | WebGPU now | WebGL |
+| --- | --- | --- | --- |
+| Middle frame | 22.3 ms | 22.1 ms | 23.5 ms |
+| Longest frame | 632 ms | 81 ms | 140 ms |
+| Frames that stall | 5 | 2 | 2 |
+
+The two stalls left are on both renderers, at the same places: shaders built when something new comes into view (roadworks, a new car).
+
+### The scenery's shaders are kept
+
+three lets a shader go with the last mesh that draws with it. The houses' meshes are replaced as the window moves, the old ones let go before the new are drawn, so the same five shaders were built again each time. `GpuRenderer.keep` holds the last 500 shaders and pipelines.
+
+45 s of riding on the Tremola in Chrome on the Mac mini, at a phone's size with the processor slowed:
+
+| | WebGPU before | WebGPU now | WebGL |
+| --- | --- | --- | --- |
+| Middle frame | 38.5 ms | 36.6 ms | 20.7 ms |
+| Slowest 5% of frames, from | 129 ms | 54.4 ms | 33.4 ms |
+| Frames that stall | 83 | 38 | 23 |
+
+At a desktop's size the same ride has 2 stalls, the longest frame 54 ms. With the slowed processor WebGPU's middle frame is still well behind WebGL's: about 2800 small writes to the card a frame are the first thing to look at. A slowed desktop processor is not a phone; nothing is measured on a real one.

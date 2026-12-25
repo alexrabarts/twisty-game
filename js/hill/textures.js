@@ -184,7 +184,7 @@ class HillTextures {
         nc.putImageData(ni, 0, 0);
         const texture = (canvas, srgb) => {
             const t = new THREE.CanvasTexture(canvas);
-            if (srgb) t.encoding = THREE.sRGBEncoding;
+            if (srgb) t.colorSpace = THREE.SRGBColorSpace;
             t.wrapS = t.wrapT = THREE.RepeatWrapping;
             t.flipY = false;
             t.repeat.set(1 / kind.metres, 1 / kind.metres);

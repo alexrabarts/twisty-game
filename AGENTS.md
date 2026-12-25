@@ -1,6 +1,6 @@
 # Agent Guidelines
 
-Twisty Game is a browser motorcycle racing game: plain scripts under `js/`, three r150, no build step. Project notes for agents live in `.agent/` (start with `.agent/README.md`).
+Twisty Game is a browser motorcycle racing game: plain scripts under `js/`, three r188 as one vendored script (`js/vendor/three.js`, made by `node tools/three-bundle.mjs`; never edit it by hand), no build step. Project notes for agents live in `.agent/` (start with `.agent/README.md`).
 
 ## Build/Test Commands
 - Install: `just deps` (the Firebase CLI through Homebrew if it is missing, then `npm ci` here and in `functions/`)

@@ -380,7 +380,7 @@ void main() {
     gl_FragColor = vec4(uMist, vMist * round * smoothstep(0.2, 0.8, cloud) * 0.26);
     if (gl_FragColor.a < 0.004) discard;
     #include <tonemapping_fragment>
-    #include <encodings_fragment>
+    #include <colorspace_fragment>
 }`
         });
         return Streams.sharedMist;

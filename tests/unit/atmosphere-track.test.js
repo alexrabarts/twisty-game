@@ -354,7 +354,7 @@ describe('the world scene depth', () => {
         rig.setupPost();
         const target = rig.sceneTarget;
         expect(target.depthBuffer).toBe(true);
-        // With no texture, Three r150 uses 16 bits unless the packed depth and stencil format is requested.
+        // With no texture, three uses 16 bits unless the packed depth and stencil format is requested.
         if (atmosphereSupported) expect(target.depthTexture.type).toBe(THREE.UnsignedIntType);
         else expect(target.stencilBuffer).toBe(true);
         expect(rig.bloomTargets.every(t => !t.depthBuffer && !t.stencilBuffer)).toBe(true);

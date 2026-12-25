@@ -396,7 +396,7 @@ if (vSurf > 0.5 && vSurf < 1.5) {
     float streak = cableHash(vec2(floor(u * 1.7), 7.0)) * 0.08 + cableHash(floor(vCableWorld.xz * 0.9) + floor(vCableWorld.y * 0.6)) * 0.05;
     diffuseColor.rgb *= 1.0 - fade * (joints * 0.22 + streak);
 }`)
-                    .replace('#include <output_fragment>', `#include <output_fragment>
+                    .replace('#include <opaque_fragment>', `#include <opaque_fragment>
 if (vSurf > 1.5 && vSurf < 2.5) {
     vec3 v = normalize(vViewPosition);
     float facing = abs(dot(normalize(vNormal), v));

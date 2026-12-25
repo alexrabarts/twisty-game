@@ -413,8 +413,6 @@ async function openPage(browser, port, kind, variant, errors, noWorld = false) {
             request.abort();
         } else if (noWorld && (target.pathname.startsWith('/world/') || target.pathname.startsWith('/worlds/'))) {
             request.respond({ status: 404, contentType: 'text/plain', body: 'not served' });
-        } else if (/jsdelivr\.net\/npm\/three@0\.150\.0\/build\/three\.min\.js/.test(request.url())) {
-            request.respond({ status: 200, contentType: 'text/javascript', body: readFileSync(join(root, 'node_modules/three/build/three.min.js')) });
         } else {
             request.continue();
         }

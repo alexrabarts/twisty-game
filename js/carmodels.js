@@ -126,9 +126,9 @@ bool paneInside = ! gl_FrontFacing;
 if ( paneInside ) diffuseColor.rgb = ${INSIDE_COLOUR};`)
         .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
 if ( paneInside ) { roughnessFactor = 0.9; metalnessFactor = 0.0; }`)
-        .replace("#include <output_fragment>", `float glassFacing = clamp( abs( dot( normalize( vViewPosition ), normal ) ), 0.0, 1.0 );
+        .replace("#include <opaque_fragment>", `float glassFacing = clamp( abs( dot( normalize( vViewPosition ), normal ) ), 0.0, 1.0 );
 diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toFixed(3)}, ${face}, glassFacing );
-#include <output_fragment>`);
+#include <opaque_fragment>`);
     };
     material.customProgramCacheKey = () => `car-glass-${face}`;
   }

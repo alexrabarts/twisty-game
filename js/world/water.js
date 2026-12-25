@@ -599,8 +599,8 @@ float waterDepth = vWater.x;
 diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
             output: `
 {
-    vec3 V = geometry.viewDir;
-    vec3 N = geometry.normal;
+    vec3 V = geometryViewDir;
+    vec3 N = geometryNormal;
     float NdV = saturate(dot(N, V));
     float F = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
     vec3 refl = vec3(0.0);
@@ -631,7 +631,7 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
     alpha *= 1.0 - smoothstep(uFade.x, uFade.y, waterDist);
     diffuseColor.a = alpha;
 }
-#include <output_fragment>`
+#include <opaque_fragment>`
         };
     }
 
@@ -653,7 +653,7 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
                 .replace('#include <common>', `#include <common>${F.common}`)
                 .replace('#include <color_fragment>', `#include <color_fragment>${F.colour}`)
                 .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${F.normal}`)
-                .replace('#include <output_fragment>', F.output);
+                .replace('#include <opaque_fragment>', F.output);
         };
         material.customProgramCacheKey = () => 'world-water';
         material.userData.water = true;
@@ -889,6 +889,9 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
         mirror.near = camera.near;
         mirror.layers.mask = camera.layers.mask;
         mirror.updateMatrixWorld();
+        // (WebGPU's depth runs from 0 and not from -1; without this the renderer makes its own projection again)
+        mirror.coordinateSystem = camera.coordinateSystem;
+        const flat = camera.coordinateSystem === THREE.WebGPUCoordinateSystem;
         mirror.projectionMatrix.copy(camera.projectionMatrix);
         mirror.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
         u.uReflectMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
@@ -898,8 +901,8 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
         v.clip.set(v.plane.normal.x, v.plane.normal.y, v.plane.normal.z, v.plane.constant);
         const p = mirror.projectionMatrix.elements;
         v.q.set((Math.sign(v.clip.x) + p[8]) / p[0], (Math.sign(v.clip.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]);
-        v.clip.multiplyScalar(2 / v.clip.dot(v.q));
-        p[2] = v.clip.x; p[6] = v.clip.y; p[10] = v.clip.z + 1; p[14] = v.clip.w;
+        v.clip.multiplyScalar((flat ? 1 : 2) / v.clip.dot(v.q));
+        p[2] = v.clip.x; p[6] = v.clip.y; p[10] = v.clip.z + (flat ? 0 : 1); p[14] = v.clip.w;
         mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
 
         const target = renderer.getRenderTarget();

@@ -103,12 +103,12 @@ class HillScene {
         return [decode(((hex >> 16) & 255) / 255), decode(((hex >> 8) & 255) / 255), decode((hex & 255) / 255)];
     }
 
-    // three r150 turns a normal map inside out on the back face of a two-sided surface: its tangent frame is built from
-    // the normal already turned to the viewer, then turned again by the face's side (perturbNormal2Arb's scale). The
+    // three turns a normal map inside out on the back face of a two-sided surface: its tangent frame is built from
+    // the normal already turned to the viewer, then turned again by the face's side (the tangent frame's `faceDirection`). The
     // lane is wound face down, so every cobble showed lit on the side away from the sun, a hollow, not a dome. This
     // drops the second turn for each normal-mapped material under root, so a stone is a dome from either side
     static bumpsBothSides(root) {
-        const wrong = 'faceDirection * inversesqrt( det )';
+        const wrong = /tbn\[0\] \*= faceDirection;\s*tbn\[1\] \*= faceDirection;/;
         root.traverse(o => {
             const list = !o.material ? [] : Array.isArray(o.material) ? o.material : [o.material];
             for (const m of list) {
@@ -117,10 +117,10 @@ class HillScene {
                 const before = m.onBeforeCompile;
                 m.onBeforeCompile = (shader, renderer) => {
                     if (before) before.call(m, shader, renderer);
-                    if (!shader.fragmentShader.includes('#include <normalmap_pars_fragment>')) return;
-                    const pars = THREE.ShaderChunk.normalmap_pars_fragment;
-                    if (!pars.includes(wrong)) throw new Error('HillScene.bumpsBothSides: three\'s tangent frame has changed; check the back face again');
-                    shader.fragmentShader = shader.fragmentShader.replace('#include <normalmap_pars_fragment>', pars.replace(wrong, 'inversesqrt( det )'));
+                    if (!shader.fragmentShader.includes('#include <normal_fragment_begin>')) return;
+                    const begin = THREE.ShaderChunk.normal_fragment_begin;
+                    if (!wrong.test(begin)) throw new Error('HillScene.bumpsBothSides: three\'s tangent frame has changed; check the back face again');
+                    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', begin.replace(wrong, ''));
                 };
                 const key = m.customProgramCacheKey;
                 m.customProgramCacheKey = () => key.call(m) + '|bumps-both-sides';
@@ -206,7 +206,7 @@ class HillScene {
         });
         const texture = (c, srgb) => {
             const t = new THREE.CanvasTexture(c);
-            if (srgb) t.encoding = THREE.sRGBEncoding;
+            if (srgb) t.colorSpace = THREE.SRGBColorSpace;
             t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
             // Row y of the canvas is v = y / H, as the field was read
             t.flipY = false;
@@ -243,7 +243,7 @@ class HillScene {
             c.restore();
         }
         const map = new THREE.CanvasTexture(canvas);
-        map.encoding = THREE.sRGBEncoding;
+        map.colorSpace = THREE.SRGBColorSpace;
         map.anisotropy = 8;
         return map;
     }
@@ -287,7 +287,6 @@ class HillScene {
             vertexColors: true, side: THREE.DoubleSide
         });
         const surface = laneMesh.mesh(laneMaterial);
-        surface.geometry.setAttribute('uv2', surface.geometry.attributes.uv);
         surface.name = 'hill-cobbles';
         surface.castShadow = false;
         group.add(surface);

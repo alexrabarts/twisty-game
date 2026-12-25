@@ -1,0 +1,248 @@
+// GpuGrass: the roadside's grass on WebGPU, every blade its own, placed and chosen by the graphics card each frame.
+//
+// Where grass may stand, how tall and what colour stays Roadside.make's answer, a place every half metre (every metre
+// further off). It is laid here as a map: one cell for each half metre round the camera, the cells of a place left
+// behind taken by the ground ahead. A compute pass then walks rings of far smaller cells about the camera, one blade to
+// each, reads the map under it, and writes out the blades in view. Close by they stand many to a hand's breadth; each
+// ring outward has fewer and wider ones, and hands over to the next blade by blade, so no edge is seen.
+//
+// Positions are kept from a base near the camera: a leg is kilometres from its map's corner, where a 32 bit number no
+// longer tells the two sides of a blade apart.
+const GpuGrass = {
+    // The map: MAP cells of CELL_M each way (it must hold the reach and a chunk on both sides)
+    MAP: 512,
+    CELL_M: 0.5,
+    // A blade reads the map up to this far from itself (m), so the map's squares do not show in the colour or the height
+    BLUR_M: 0.75,
+    // Each ring: from and to (m), a blade every `cell` metres each way, its joints, and half its width at the foot (m)
+    RINGS: {
+        high: [
+            { near: 0, far: 10, cell: 0.03, joints: 3, half: 0.0085 },
+            { near: 9, far: 28, cell: 0.05, joints: 2, half: 0.014 },
+            { near: 25, far: 70, cell: 0.1, joints: 1, half: 0.03 },
+            { near: 62, far: 112, cell: 0.24, joints: 1, half: 0.07 }
+        ],
+        low: [
+            { near: 0, far: 7, cell: 0.055, joints: 2, half: 0.013 },
+            { near: 6, far: 18, cell: 0.105, joints: 1, half: 0.024 },
+            { near: 16, far: 42, cell: 0.25, joints: 1, half: 0.055 }
+        ]
+    },
+    // The share of a ring's cells the card has room for in view at once: a level camera sees about a fifth
+    ROOM: 0.42,
+
+    on: renderer => !!(renderer && renderer.capabilities && renderer.capabilities.isWebGPU),
+
+    // One blade's points: x its side, y the way up it
+    bladeGeometry(joints) {
+        const p = [], index = [];
+        for (let j = 0; j < joints; j++) for (const s of [-1, 1]) p.push(s, j / joints, 0);
+        p.push(0, 1, 0);
+        for (let j = 0; j + 1 < joints; j++) { const k = j * 2; index.push(k, k + 1, k + 3, k, k + 3, k + 2); }
+        index.push(joints * 2 - 2, joints * 2 - 1, joints * 2);
+        const geometry = new THREE.InstancedBufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+        geometry.setIndex(index);
+        return geometry;
+    },
+
+    // Drawn as Roadside's clumps are (their light, wind and the air a bike pushes aside), from `blade` (its foot and a
+    // number of its own) and `tint` (its colour and how tall grass stands there)
+    material(ring) {
+        const f = GroundCover.float;
+        const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+        material.name = 'gpu-grass';
+        material.onBeforeCompile = shader => {
+            const { uRoadsideTime, uRoadsideWind, uRoadsideRider } = Roadside.uniforms;
+            Object.assign(shader.uniforms, { uRoadsideTime, uRoadsideWind, uRoadsideRider });
+            shader.vertexShader = shader.vertexShader
+                .replace('#include <common>', `#include <common>
+uniform float uRoadsideTime;
+uniform float uRoadsideWind;
+uniform vec4 uRoadsideRider;
+attribute vec4 blade;
+attribute vec4 tint;
+varying float vRoadsideHead;`)
+                .replace('#include <color_vertex>', `
+float way = position.y;
+float own = blade.w;
+float tone = fract(own * 57.31);
+float shade = (0.72 + 0.56 * fract(own * 91.7)) * (0.34 + 0.86 * pow(way, 0.8));
+float stalk = step(0.982, fract(own * 733.1));
+vColor.rgb = mix(tint.rgb, vec3(0.4, 0.31, 0.15), stalk * way) * shade * vec3(0.94 + 0.12 * way, 1.0, 1.0 - 0.16 * way);
+float turn = own * 6.2832;
+vec2 out2 = vec2(cos(turn), sin(turn));
+vec2 across = vec2(-out2.y, out2.x);`)
+                .replace('#include <beginnormal_vertex>', `
+vec2 level = -out2 * 0.3 + across * position.x * 0.45;
+vec3 objectNormal = normalize(vec3(level.x, 1.0, level.y));`)
+                .replace('#include <begin_vertex>', `
+float tall = (0.13 + 0.2 * tone * tone + 0.08 * fract(own * 131.3)) * tint.a * (1.0 + 0.9 * stalk);
+float lean = tall * (0.25 + 0.75 * fract(own * 23.7));
+lean *= 1.0 - 0.6 * stalk;
+float narrow = way < 0.35 ? 0.8 + 0.57 * way : 1.0 - pow((way - 0.35) / 0.65, 1.6);
+vec3 transformed = blade.xyz;
+transformed.y += tall * way - 0.18 * lean * way * way;
+transformed.xz += out2 * lean * way * way + across * position.x * ${f(ring.half)} * narrow;
+{
+    vec2 at = (modelMatrix * vec4(blade.xyz, 1.0)).xz;
+    float gust = sin(dot(at, vec2(0.11, 0.17)) - uRoadsideTime * 1.3) * 0.6 + sin(dot(at, vec2(-0.31, 0.23)) - uRoadsideTime * 2.1) * 0.4;
+    float shiver = sin(uRoadsideTime * 7.0 + own * 400.0);
+    vec2 push = vec2(0.8, 0.6) * (0.35 + 0.65 * gust) * 0.12 + vec2(shiver, -shiver) * 0.012;
+    vec2 away = at - uRoadsideRider.xz;
+    float past = uRoadsideRider.w * exp(-dot(away, away) * 0.16);
+    push = push * uRoadsideWind + normalize(away + vec2(0.001)) * past * 0.22;
+    transformed.xz += push * way * way * min(1.0, tall * 3.0);
+}
+vRoadsideHead = 0.0;`);
+            Roadside.lightPlant(shader);
+        };
+        material.customProgramCacheKey = () => `gpu-grass-${ring.half}`;
+        return LandShade.haze(material);
+    },
+
+    open(renderer, level, group) {
+        const T = THREE.TSL, G = GpuGrass, n = G.MAP, rings = G.RINGS[level];
+        const map = new THREE.StorageBufferAttribute(new Float32Array(n * n * 8), 4);
+        const cells = T.storage(map, 'vec4', n * n * 2).toReadOnly();
+        const view = T.uniform(new THREE.Matrix4()), eye = T.uniform(new THREE.Vector3()), base = T.uniform(new THREE.Vector3()), corner = T.uniform(new THREE.Vector2());
+        const s = { renderer, map, view, eye, base, corner, passes: [], rings: [], meshes: [], origin: new THREE.Vector3(NaN, 0, 0) };
+        for (const ring of rings) {
+            const side = Math.ceil(ring.far * 2 / ring.cell), count = side * side, room = Math.ceil(count * G.ROOM);
+            // (the ring's first cell: which it is of all the world's, so a place always has the same blade, and where)
+            const first = T.uniform(new THREE.Vector2()), start = T.uniform(new THREE.Vector2());
+            const blades = new THREE.StorageInstancedBufferAttribute(room, 4), tints = new THREE.StorageInstancedBufferAttribute(room, 4);
+            const bladesOut = T.storage(blades, 'vec4', room), tintsOut = T.storage(tints, 'vec4', room);
+            const geometry = G.bladeGeometry(ring.joints);
+            const call = new THREE.IndirectStorageBufferAttribute(new Uint32Array([geometry.index.count, 0, 0, 0, 0]), 1);
+            const calls = T.storage(call, 'uint', 5), seen = T.instancedArray(1, 'uint').toAtomic();
+            const soft = ring.near ? Math.min(4, ring.near * 0.12) : 1, end = ring === rings[rings.length - 1] ? ring.far * 0.4 : Math.min(4, ring.far * 0.12);
+            const clear = T.Fn(() => { T.atomicStore(seen.element(T.uint(0)), T.uint(0)); })().compute(1);
+            const pick = T.Fn(() => {
+                const i = T.vec2(T.float(T.instanceIndex.mod(T.uint(side))), T.float(T.instanceIndex.div(T.uint(side))));
+                const c = T.ivec2(first.add(i));
+                const seed = T.uint(c.x).mul(T.uint(73856093)).bitXor(T.uint(c.y).mul(T.uint(19349663))).toVar();
+                const a = T.hash(seed), b = T.hash(seed.add(T.uint(7919))), own = T.hash(seed.add(T.uint(104729))).toVar();
+                const p = start.add(i.add(T.vec2(a, b)).mul(ring.cell)).toVar();
+                const d = p.sub(eye.xz).length().toVar();
+                T.If(d.greaterThanEqual(ring.near ? T.float(ring.near).add(own.mul(soft)) : T.float(0)).and(d.lessThan(T.float(ring.far).sub(own.mul(end)))), () => {
+                    // The map read a little to one side of the blade, another for each
+                    const q = p.add(T.vec2(T.fract(own.mul(311.7)), T.fract(own.mul(173.3))).sub(0.5).mul(G.BLUR_M * 2)).div(G.CELL_M);
+                    const k = T.floor(q).toVar(), at = T.ivec2(k.add(corner)).bitAnd(T.ivec2(n - 1, n - 1));
+                    const cell = T.uint(at.y.mul(n).add(at.x)).mul(T.uint(2)).toVar();
+                    const lie = cells.element(cell).toVar();
+                    T.If(lie.w.greaterThan(0), () => {
+                        const off = p.sub(k.add(0.5).mul(G.CELL_M));
+                        const foot = T.vec3(p.x, lie.x.sub(base.y).add(off.dot(lie.yz)), p.y).toVar();
+                        const shown = view.mul(T.vec4(foot, 1)).toVar(), edge = shown.w.add(0.7);
+                        T.If(T.abs(shown.x).lessThan(edge).and(T.abs(shown.y).lessThan(edge)).and(shown.w.greaterThan(-0.7)), () => {
+                            const place = T.atomicAdd(seen.element(T.uint(0)), T.uint(1)).toVar();
+                            T.If(place.lessThan(T.uint(room)), () => {
+                                bladesOut.element(place).assign(T.vec4(foot, own));
+                                // Tussocks some half a metre across: long grass, lighter and drier at its head, with short dark
+                                // green between
+                                const at2 = p.add(base.xz), tuft = T.smoothstep(-0.35, 0.55, T.mx_noise_float(at2.mul(1.9))).toVar(), sort = T.mx_noise_float(at2.mul(0.8).add(37)).mul(0.5).add(0.5);
+                                const own3 = cells.element(cell.add(T.uint(1))).xyz;
+                                const hue = T.mix(T.vec3(0.82, 0.98, 0.72), T.vec3(1.14, 1.04, 0.92), sort.mul(0.6).add(tuft.mul(0.4)));
+                                tintsOut.element(place).assign(T.vec4(own3.mul(hue), lie.w.mul(T.mix(0.85, 1.85, tuft))));
+                            });
+                        });
+                    });
+                });
+            })().compute(count);
+            const send = T.Fn(() => { calls.element(T.uint(1)).assign(T.min(T.atomicLoad(seen.element(T.uint(0))), T.uint(room))); })().compute(1);
+            s.passes.push(clear, pick, send);
+            geometry.setAttribute('blade', blades);
+            geometry.setAttribute('tint', tints);
+            geometry.instanceCount = room;
+            geometry.setIndirect(call);
+            const mesh = new THREE.Mesh(geometry, G.material(ring));
+            mesh.name = 'gpu-grass';
+            mesh.frustumCulled = false;
+            mesh.userData.skipCulling = true;
+            mesh.receiveShadow = true;
+            mesh.matrixAutoUpdate = false;
+            group.add(mesh);
+            s.meshes.push(mesh);
+            s.rings.push({ ...ring, side, first, start, seen });
+        }
+        return s;
+    },
+
+    drop() {
+        const s = GpuGrass.state;
+        GpuGrass.state = null;
+        if (!s) return;
+        for (const mesh of s.meshes) {
+            if (mesh.parent) mesh.parent.remove(mesh);
+            mesh.geometry.dispose();
+            mesh.material.dispose();
+        }
+        for (const pass of s.passes) pass.dispose();
+    },
+
+    // The cells of one half metre each that a chunk's places stand for: its own, and for a place of the wide lattice the
+    // three beside it until the close lattice has its own say (`over`)
+    lay(chunk, chunks) {
+        const s = GpuGrass.state;
+        if (!s) return;
+        const wide = chunk.kind === 'wide', beside = chunks.get(`${wide ? 'fine' : 'wide'}:${chunk.cx},${chunk.cz}`);
+        GpuGrass.write(s, chunk, wide && !beside);
+    },
+
+    write(s, chunk, over) {
+        const { MAP: n, CELL_M: cell } = GpuGrass, { array } = s.map, wide = chunk.kind === 'wide', per = Math.round(Roadside.CHUNK_M / cell);
+        const x0 = chunk.cx * per, z0 = chunk.cz * per;
+        const at = (a, b) => ((((z0 + b) % n + n) % n) * n + ((x0 + a) % n + n) % n) * 8;
+        const own = (a, b) => wide === !((x0 + a) & 1 || (z0 + b) & 1);
+        for (let b = 0; b < per; b++) for (let a = 0; a < per; a++) if (own(a, b) || over) array[at(a, b) + 3] = 0;
+        const { cells } = chunk;
+        for (let k = 0; k < cells.length; k += 9) {
+            const [x, y, z, gx, gz, tall, r, g, bl] = cells.subarray(k, k + 9);
+            const a = Math.floor(x / cell) - x0, b = Math.floor(z / cell) - z0;
+            for (let j = 0; j < (over ? 2 : 1); j++) for (let i = 0; i < (over ? 2 : 1); i++) {
+                if (a + i < 0 || b + j < 0 || a + i >= per || b + j >= per) continue;
+                const cx = (x0 + a + i + 0.5) * cell, cz = (z0 + b + j + 0.5) * cell;
+                array.set([y + (cx - x) * gx + (cz - z) * gz, gx, gz, tall, r, g, bl, 0], at(a + i, b + j));
+            }
+        }
+        s.touched = s.touched || new Set();
+        for (let b = 0; b < per; b++) s.touched.add(at(0, b));
+    },
+
+    // A chunk that is given up: its cells are bare, or a wide place's again
+    lift(chunk, chunks) {
+        const s = GpuGrass.state;
+        if (!s || !chunk.cells) return;
+        const beside = chunk.kind === 'fine' && chunks.get(`wide:${chunk.cx},${chunk.cz}`);
+        GpuGrass.write(s, { ...chunk, cells: new Float32Array(0) }, chunk.kind === 'wide');
+        if (beside && beside.cells) GpuGrass.write(s, beside, true);
+    },
+
+    // Once a frame, the map up to date: the rings moved to the camera, and the blades in view chosen
+    frame(game) {
+        const s = GpuGrass.state, G = GpuGrass, { camera } = game, eye = camera.position;
+        if (s.touched) {
+            const row = Math.round(Roadside.CHUNK_M / G.CELL_M) * 8;
+            s.map.clearUpdateRanges();
+            for (const start of s.touched) s.map.addUpdateRange(start, row);
+            s.map.needsUpdate = true;
+            s.touched = null;
+        }
+        const base = s.base.value.set(Math.round(eye.x), Math.round(eye.y), Math.round(eye.z));
+        s.eye.value.copy(eye).sub(base);
+        s.corner.value.set(base.x / G.CELL_M, base.z / G.CELL_M);
+        const place = G.matrix || (G.matrix = new THREE.Matrix4());
+        place.makeTranslation(base.x, base.y, base.z);
+        s.view.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(place);
+        for (const mesh of s.meshes) { mesh.matrix.copy(place); mesh.matrixWorldNeedsUpdate = true; }
+        for (const ring of s.rings) {
+            const x = Math.floor(eye.x / ring.cell) - ring.side / 2, z = Math.floor(eye.z / ring.cell) - ring.side / 2;
+            ring.first.value.set(Math.floor(x), Math.floor(z));
+            ring.start.value.set(Math.floor(x) * ring.cell - base.x, Math.floor(z) * ring.cell - base.z);
+        }
+        s.renderer.compute(s.passes);
+    }
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { GpuGrass };

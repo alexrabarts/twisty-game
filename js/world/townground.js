@@ -1103,7 +1103,7 @@ vec3 townPaving(vec2 p, vec4 t, vec4 r, vec4 gx, vec4 gz, vec4 x, vec4 dp) {
         float townS = townCover(vLandPos.xz, townR, townGX, townGZ, townPx, length(vViewPosition));
         if (townS > 0.0) {
             diffuseColor.rgb = mix(diffuseColor.rgb, townPaving(vLandPos.xz, townT, townR, townGX, townGZ, townXAt(vLandPos.xz), townD), townS);
-            normal = normalize(mix(normal, geometryNormal, townS));
+            normal = normalize(mix(normal, nonPerturbedNormal, townS));
         }
     }
 }

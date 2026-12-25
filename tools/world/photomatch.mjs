@@ -159,9 +159,7 @@ export async function openGame(worldId) {
   page.on('request', request => {
     const target = new URL(request.url());
     if (BLOCKED_HOSTS.some(host => target.hostname.endsWith(host))) { blocked.push(request.url()); request.abort(); }
-    else if (/jsdelivr\.net\/npm\/three@0\.150\.0\/build\/three\.min\.js/.test(request.url())) {
-      request.respond({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'node_modules/three/build/three.min.js')) });
-    } else request.continue();
+    else request.continue();
   });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));

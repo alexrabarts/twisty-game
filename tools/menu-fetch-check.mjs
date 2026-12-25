@@ -60,7 +60,6 @@ try {
     page.on('request', request => {
         const target = new URL(request.url());
         if (BLOCKED_HOSTS.some(host => target.hostname.endsWith(host))) request.abort();
-        else if (/three@0\.150\.0\/build\/three\.min\.js/.test(request.url())) request.respond({ status: 200, contentType: 'text/javascript', body: readFileSync(join(root, 'node_modules/three/build/three.min.js')) });
         else {
             if (target.pathname.endsWith('.glb')) {
                 const file = target.pathname.replace(/^\//, '');

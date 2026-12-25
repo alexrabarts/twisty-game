@@ -906,7 +906,7 @@ class RailMesh {
             }
         }
         const texture = new THREE.CanvasTexture(canvas);
-        texture.encoding = THREE.sRGBEncoding;
+        texture.colorSpace = THREE.SRGBColorSpace;
         texture.wrapS = THREE.ClampToEdgeWrapping;
         texture.wrapT = THREE.RepeatWrapping;
         texture.anisotropy = 8;
@@ -1006,7 +1006,7 @@ class RailMesh {
                 g.fillText(name, 256, k * row + row / 2 + 2);
             });
             const texture = new THREE.CanvasTexture(canvas);
-            texture.encoding = THREE.sRGBEncoding;
+            texture.colorSpace = THREE.SRGBColorSpace;
             texture.anisotropy = 4;
             const material = new THREE.MeshLambertMaterial({ map: texture, vertexColors: true, side: THREE.DoubleSide });
             if (typeof LandShade !== 'undefined') LandShade.haze(material);

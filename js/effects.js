@@ -291,6 +291,7 @@ const Effects = {
         if (typeof Water !== 'undefined') Water.frame(game);
         if (typeof Streams !== 'undefined') Streams.frame(game);
         if (typeof Scenery !== 'undefined') Scenery.blow(game);
+        if (typeof GpuForest !== 'undefined') GpuForest.frame(game);
         if (typeof CloudSea !== 'undefined') CloudSea.frame(game);
         const g = game.graphics;
         if (!g || !g.setGlare) return;
@@ -318,12 +319,12 @@ const Effects = {
             shader.fragmentShader = shader.fragmentShader
                 .replace('#include <common>', '#include <common>\nuniform float uCoat;')
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
+#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
 if (uCoat > 0.0) {
     // A clear lacquer over the base: Schlick's Fresnel at an index of 1.5, the environment at a near-mirror roughness
-    float coatNV = saturate(dot(geometry.normal, geometry.viewDir));
+    float coatNV = saturate(dot(geometryNormal, geometryViewDir));
     float coatF = (0.04 + 0.96 * pow(1.0 - coatNV, 5.0)) * uCoat;
-    vec3 coatLight = getIBLRadiance(geometry.viewDir, geometry.normal, 0.03);
+    vec3 coatLight = getIBLRadiance(geometryViewDir, geometryNormal, 0.03);
     reflectedLight.directDiffuse *= 1.0 - coatF;
     reflectedLight.directSpecular *= 1.0 - coatF;
     reflectedLight.indirectDiffuse *= 1.0 - coatF;
@@ -441,7 +442,7 @@ const Cascades = {
     patch() {
         if (Cascades.patched || typeof THREE === 'undefined') return;
         const chunk = THREE.ShaderChunk.lights_fragment_begin;
-        const call = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
+        const call = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
         const loop = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )';
         if (!chunk.includes(call) || !chunk.includes(loop)) throw new Error('Cascades: three\'s lights_fragment_begin is not the one the cascade was written for');
         const cascade = `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 2 && defined( RE_Direct )
@@ -454,8 +455,8 @@ const Cascades = {
 		float inner = smoothstep( 0.0, 0.12, edge ) * step( c.z, 1.0 );
 		float nearShadow = 1.0;
 		float farShadow = 1.0;
-		if ( inner > 0.0 ) nearShadow = getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius, vDirectionalShadowCoord[ 0 ] );
-		if ( inner < 1.0 ) farShadow = getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
+		if ( inner > 0.0 ) nearShadow = getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowIntensity, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius, vDirectionalShadowCoord[ 0 ] );
+		if ( inner < 1.0 ) farShadow = getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
 		cascadeShadow = mix( farShadow, nearShadow, inner );
 	}
 #endif

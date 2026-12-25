@@ -87,7 +87,7 @@ class WorldForts {
                 const texture = new THREE.Texture(await loadImage(`assets/forts/surface/${map}.webp`));
                 texture.flipY = false;
                 texture.anisotropy = 4;
-                if (map === 'colour') texture.encoding = THREE.sRGBEncoding;
+                if (map === 'colour') texture.colorSpace = THREE.SRGBColorSpace;
                 texture.needsUpdate = true;
                 out[map] = texture;
             }));
@@ -114,12 +114,13 @@ class WorldForts {
         m.metalness = 0;
         m.vertexColors = true;
         m.color.setScalar(WorldForts.SURFACE_LIFT);
+        m.defines = { ...m.defines, USE_UV: '' };
         const before = like.onBeforeCompile;
         const key = `${like.customProgramCacheKey ? like.customProgramCacheKey() : ''}|fort-atlas`;
         const f = v => v.toFixed(6);
         const sample = (chunk, names) => {
             let text = THREE.ShaderChunk[chunk];
-            for (const n of names) text = text.split(`texture2D( ${n}, vUv )`).join(`fortSample( ${n} )`).split(`texture2D( ${n}, vUv2 )`).join(`fortSample( ${n} )`);
+            for (const n of names) text = text.replace(new RegExp(`texture2D\\( ${n}, v\\w+Uv \\)`, 'g'), `fortSample( ${n} )`);
             return text;
         };
         m.onBeforeCompile = (shader, renderer) => {
