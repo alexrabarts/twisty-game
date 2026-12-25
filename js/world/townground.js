@@ -64,7 +64,7 @@ class TownGround {
             pavedShare: 0.5,
             sidewalk: {
                 widthM: 1.8, narrowM: 1.5, frontM: 10, alongM: 10, wideGapM: 3.3, minGapM: 2.0, wideShare: 0.7,
-                kerbM: 0.12, kerbWidthM: 0.15, gutterM: 0.3, gutterUpM: 0.006, dropM: 0.02, driveSideM: 0.5, driveReachM: 2.5, minRunM: 8, minRadiusM: 20, skirtM: 0.3, skirtRunM: 0.6,
+                kerbM: 0.12, kerbWidthM: 0.15, gutterM: 0.3, gutterUpM: 0.006, dropM: 0.02, driveSideM: 0.5, driveReachM: 2.5, minRunM: 8, minRadiusM: 20, skirtM: 0.3, endRunM: 1, skirtRunM: 0.6,
                 landOverM: 0.1, landUnderM: 1.5, reachM: 600, rankM: 40
             },
             window: { sizeM: 1024, texelM: 2, recentreM: 256, budgetMs: 2, sidesEveryMs: 4000 },
@@ -736,14 +736,21 @@ class TownGround {
             quad(a.edgeHi, b.edgeHi, b.kerbOut, a.kerbOut, kerb, 0, a.s, b.s);
             quad(a.kerbOut, b.kerbOut, b.walkOut, a.walkOut, walk, 1, a.s, b.s);
             quad(a.walkOut, b.walkOut, b.footOut, a.footOut, walk, 3, a.s, b.s);
-            // (a run's end is closed down into the land: open, the slab hung over ground that falls away before it)
-            for (const [row, next, way] of [[rows[0], code - 2, -1], [rows[1], code + 2, 1]]) {
+            // (a run's end slopes down into the land over endRunM: open, the slab hung over ground that falls away
+            // before it; closed upright, it stood there as a block)
+            for (const [r, row, next, way] of [[i, rows[0], code - 2, -1], [i + 1, rows[1], code + 2, 1]]) {
                 if (drawn.has(next)) continue;
-                const down = p => [p[0], row.footOut[1], p[2]], face = [row.edgeHi, row.walkOut, down(row.walkOut), down(row.edgeHi)];
-                if (sign * way < 0) face.reverse();
-                quad(face[0], face[1], face[2], face[3], walk, 3, row.s, row.s);
-                const tip = sign * way < 0 ? [row.footOut, row.walkOut] : [row.walkOut, row.footOut];
-                quad(tip[0], tip[1], down(row.walkOut), down(row.walkOut), walk, 3, row.s, row.s);
+                const p = points[r], dx = Math.sin(p.heading) * S.endRunM * way, dz = Math.cos(p.heading) * S.endRunM * way;
+                const down = v => {
+                    const x = v[0] + dx, z = v[2] + dz, land = this.ground.tileHeight(x, z);
+                    return [x, Math.min(v[1], land === null ? row.footOut[1] : land) - 0.05, z];
+                };
+                const tops = [row.edgeHi, row.walkOut, row.footOut], feet = [down([row.edgeHi[0], row.edgeLo[1], row.edgeHi[2]]), down(row.walkOut), down(row.walkOut)];
+                for (let k = 0; k < 2; k++) {
+                    const face = [tops[k], tops[k + 1], feet[k + 1], feet[k]];
+                    if (sign * way > 0) face.reverse();
+                    quad(face[0], face[1], face[2], face[3], walk, 3, row.s, row.s);
+                }
             }
         }
         const geometry = new THREE.BufferGeometry();

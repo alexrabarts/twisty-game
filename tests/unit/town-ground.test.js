@@ -215,24 +215,28 @@ describe('TownGround on a synthetic street', () => {
         expect(town.triangles).toBeGreaterThan(0);
     });
 
-    test('each run\'s end is closed from its top down into the land, from the kerb to the back edge', () => {
-        const { town, route } = street();
+    test('each run\'s end slopes down into the land, facing up, from the kerb to the back edge', () => {
+        const { town, route, ground } = street();
         town.update(route.sample(220, {}), true);
         const want = town.wants(), pos = town.mesh.geometry.attributes.position.array, points = route.points;
-        const run = i => want[i * 2 + 1] > 0, drawn = p => Math.abs(p.z - 220) < 100;
+        const run = i => want[i * 2 + 1] > 0;
         let ends = 0;
         points.forEach((p, i) => {
-            if (!run(i) || !drawn(p) || (run(i - 1) && run(i + 1))) return;
-            // (a triangle whose corners all lie across the road at this row is the end's own face)
+            if (!run(i) || Math.abs(p.z - 220) > 100 || (run(i - 1) && run(i + 1))) return;
+            const way = run(i + 1) ? -1 : 1;
+            // (what lies past the end's row, seen from above: as wide as the walk, its foot in the land)
             let area = 0, low = Infinity;
             for (let k = 0; k < pos.length; k += 9) {
-                if (![2, 5, 8].every(j => Math.abs(pos[k + j] - p.z) < 1e-3) || pos[k] < p.x) continue;
-                area += Math.abs((pos[k + 3] - pos[k]) * (pos[k + 7] - pos[k + 1]) - (pos[k + 6] - pos[k]) * (pos[k + 4] - pos[k + 1])) / 2;
-                low = Math.min(low, pos[k + 1], pos[k + 4], pos[k + 7]);
+                const past = [2, 5, 8].map(j => (pos[k + j] - p.z) * way);
+                if (Math.min(...past) < -1e-3 || Math.max(...past) > S.endRunM + 1e-3 || Math.max(...past) < 0.5 || pos[k] < p.x) continue;
+                const up = (pos[k + 5] - pos[k + 2]) * (pos[k + 6] - pos[k]) - (pos[k + 3] - pos[k]) * (pos[k + 8] - pos[k + 2]);
+                expect(up).toBeGreaterThan(-1e-6);
+                area += up / 2;
+                for (const j of [0, 3, 6]) if ((pos[k + j + 2] - p.z) * way > 0.5) low = Math.min(low, pos[k + j + 1] - ground.tileHeight(pos[k + j], pos[k + j + 2]));
             }
             ends++;
-            expect(area).toBeGreaterThan(want[i * 2 + 1] * S.skirtM * 0.9);
-            expect(low).toBeLessThan(p.y);
+            expect(area).toBeGreaterThan(want[i * 2 + 1] * S.endRunM * 0.95);
+            expect(low).toBeLessThan(0);
         });
         expect(ends).toBeGreaterThan(1);
     });
