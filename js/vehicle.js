@@ -7577,24 +7577,58 @@ Vehicle.rigLimb = ({ rider, root, mid, end, pieces, carried }) => {
     };
 };
 
+// One trailing end of a scarf, from the knot at the origin back along -z: a band of cloth that leaves the knot gathered,
+// widens, falls `droop` over its length, ripples and turns a little about its line. Its four sides are strips of their
+// own, so the edges stay sharp and the cloth is smooth along its length
+Vehicle.scarfEnd = (side, length, droop) => {
+    const STEPS = 6, THICK = 0.006;
+    const corners = [];
+    for (let i = 0; i <= STEPS; i++) {
+        const s = i / STEPS, half = 0.017 + 0.024 * Math.min(1, s * 2.2);
+        const x = side * (0.008 + 0.05 * s), y = -droop * s * s + 0.012 * Math.sin(s * 5.5 + side) * s, z = -length * s;
+        const turn = side * (0.25 + 0.45 * s), c = Math.cos(turn), n = Math.sin(turn);
+        corners.push([[-half, THICK], [half, THICK], [half, -THICK], [-half, -THICK]].map(([u, v]) => [x + u * c - v * n, y + u * n + v * c, z]));
+    }
+    const position = [], index = [];
+    const quad = (a, b, c, d) => index.push(a, b, c, a, c, d);
+    for (let k = 0; k < 4; k++) {
+        const first = position.length / 3;
+        for (const ring of corners) position.push(...ring[k], ...ring[(k + 1) % 4]);
+        for (let i = 0; i < STEPS; i++) quad(first + i * 2, first + i * 2 + 1, first + i * 2 + 3, first + i * 2 + 2);
+    }
+    const tip = position.length / 3;
+    for (const corner of corners[STEPS]) position.push(...corner);
+    quad(tip, tip + 1, tip + 2, tip + 3);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    return geometry;
+};
+
 // A scarf round the rider's neck, `neck` up the torso from its centre: a
-// thick loop under the helmet and two ends streaming back off the shoulders
+// thick loop under the helmet, knotted at the back, and two ends streaming back from the knot
 Vehicle.buildScarf = (colour, lean, neck) => {
     const material = new THREE.MeshStandardMaterial({ name: 'scarf', color: colour, roughness: 0.95, metalness: 0 });
     const up = new THREE.Vector3(0, Math.cos(lean), Math.sin(lean));
     const back = new THREE.Vector3(0, Math.sin(lean), -Math.cos(lean));
     const scarf = new THREE.Group();
     scarf.name = 'scarf';
-    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.04, 8, 16), material);
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.04, 6, 14), material);
     loop.position.copy(up).multiplyScalar(neck);
     loop.rotation.x = lean - Math.PI / 2;
     loop.scale.set(1.12, 1, 0.85);
     scarf.add(loop);
-    // Each end leaves the back of the loop and droops as it trails
-    [[-0.045, 0.26, 0.22], [0.035, 0.2, -0.16]].forEach(([x, length, twist]) => {
-        const end = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.014, length), material);
-        end.position.copy(up).multiplyScalar(neck - 0.03 - length * 0.18).addScaledVector(back, 0.1 + length * 0.45).setX(x);
-        end.rotation.set(lean + 0.38, twist, twist * 0.6);
+    // The knot at the back of the loop, and two ends that start inside it, stream back and droop as they trail
+    const root = new THREE.Vector3().copy(up).multiplyScalar(neck - 0.006).addScaledVector(back, 0.112);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 5), material);
+    knot.position.copy(root);
+    knot.rotation.x = lean;
+    knot.scale.set(1.15, 0.95, 0.85);
+    scarf.add(knot);
+    [[-1, 0.3, 0.055], [1, 0.235, 0.085]].forEach(([side, length, droop]) => {
+        const end = new THREE.Mesh(Vehicle.scarfEnd(side, length, droop), material);
+        end.position.copy(root);
         scarf.add(end);
     });
     scarf.traverse((o) => { if (o.isMesh) o.castShadow = true; });
