@@ -2795,6 +2795,16 @@ From the owner's queue of shader work. Until now the game drew lakes only: the A
 - **Found on the way**: the first strips were level across and cut the banks in a saw-tooth (now laid on the land, and the line moved to the low ground); full reflection made the water as blue as a pool; every steep brook was as white as a painted line; and the strips faced down, so they were lit from below, which `tests/unit/streams.test.js` found.
 - **Seen, not changed**: blocks of the crag come through the wall of the gallery at Handegg (guttannen-grimsel about s 26 220), with the streams off too.
 
+## 25 December 2026: WebGPU, the first timing
+
+The owner: "i think we just do the webgpu migration after this - we can use it to really make the grass, trees and rocks detailed and dense".
+
+- **What was timed**: `tools/webgpu/hillside.html`, one hillside beside a road and no part of the game, drawn by three r188's WebGPU renderer. A compute pass drops every blade, rock and fir out of view and writes the count into the draw call itself, so the processor never learns it.
+- **Mac mini, 1440 x 900 at 1.5**: 171 000 blades, 1.4 million triangles in all, 9.3 to 10.1 ms on the graphics card and 2 ms on the processor.
+- **The same scene on WebGL 2** (`?gl=1`): 110 ms. It is the same page with nothing culled on the card, as WebGL 2 has no compute; a version tuned for it (chunks culled by the processor) would do better, and was not made.
+- **At phone size** (844 x 390 at 1.5, 72 000 blades), still on the Mac mini: 7.6 to 8.5 ms against 45 ms.
+- **Not known**: how a real phone does. The page shows its own times for that.
+
 ## 25 December 2026: a walk of the whole course for faults in the map
 
 The owner: "do a walk of the whole course looking for map defects like collisions, things in the road, roads that end in nothing, incomplete bridges, railway lines that dont cross junctions properly, patchy/missing ground cover, etc and fix any class of issues that you find".
