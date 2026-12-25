@@ -265,3 +265,35 @@ describe('the stepping', () => {
         expect(Quality.describe(0, true)).toBe(`Q0 ${Quality.LEVELS[0].label} (fixed)`);
     });
 });
+
+describe('what a ride on WebGPU changes', () => {
+    const pixels = level => { const rest = { ...level }; for (const key of [...Quality.DEAR, 'id', 'label']) delete rest[key]; return rest; };
+
+    test('a step by the frame time keeps every setting that needs new shaders, but for one drop at the bottom', () => {
+        let held = Quality.dearLevel(undefined, TOP, 'start');
+        const drops = [];
+        // Down the whole ladder, up it and down again
+        const ride = [...Array(TOP).keys()].reverse().concat([...Array(TOP).keys()].map(i => i + 1), [...Array(TOP).keys()].reverse());
+        let last = TOP;
+        for (const index of ride) {
+            const next = Quality.dearLevel(held, index, index < last ? 'down' : 'up');
+            if (next !== held) drops.push([held, next, index]);
+            held = next;
+            last = index;
+            const drawn = Quality.withDear(index, held);
+            for (const key of Quality.DEAR) expect(drawn[key]).toBe(Quality.LEVELS[held][key]);
+            expect(pixels(drawn)).toEqual(pixels(Quality.LEVELS[index]));
+            expect(Quality.problems(drawn)).toEqual([]);
+        }
+        expect(drops).toEqual([[TOP, Quality.DEAR_TO, Quality.DEAR_UNDER]]);
+    });
+
+    test("a rider's own choice and a new ride take the level whole", () => {
+        for (const reason of ['fixed', 'start']) for (let index = 0; index <= TOP; index++) expect(Quality.dearLevel(2, index, reason)).toBe(index);
+    });
+
+    test('a ride that starts under the drop is never raised', () => {
+        expect(Quality.dearLevel(0, 3, 'up')).toBe(0);
+        expect(Quality.dearLevel(1, 0, 'down')).toBe(1);
+    });
+});
