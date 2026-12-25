@@ -121,6 +121,16 @@ describe('a stream as drawn', () => {
         expect(Streams.strip(0, 0, tiles.get('0,0'), runs, land, () => 0)).toBeNull();
     });
 
+    // (measured at the river's middle only, 2.5 m of the Aare lay over the edge of the ride at Guttannen)
+    test('a road along one side of the water keeps that side dry and leaves the other', () => {
+        const a = Streams.strip(0, 0, tiles.get('0,0'), runs, land, (x, z) => (z > 100.4 ? 0 : 1)), dry = [], wet = [];
+        for (let v = 0; v < a.positions.length / 3; v++) if (a.positions[v * 3] > 150 && a.positions[v * 3] < 250) (a.positions[v * 3 + 2] > 100.4 ? dry : wet).push(a.strip[v * 4 + 3]);
+        expect(dry.length).toBeGreaterThan(3);
+        expect(dry.every(c => c === 0)).toBe(true);
+        expect(wet.length).toBeGreaterThan(3);
+        expect(wet.every(c => c === 1)).toBe(true);
+    });
+
     test('a fall is white and fast, a flat river neither', () => {
         const r = runs[0], at = x => r.x.findIndex(v => v >= x);
         expect(Streams.whiteOf(r.slope[at(515)])).toBeGreaterThan(0.95);

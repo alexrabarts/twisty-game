@@ -185,7 +185,7 @@ class Streams {
                 const x = run.x[i], z = run.z[i], half = run.width[i] / 2, wide = half * 1.35 + 0.5, sx = run.sx[i], sz = run.sz[i];
                 const slope = run.slope[i], white = Streams.whiteOf(slope), at = land(x, z), y = at === null ? run.y[i] : at;
                 // The stream's two ends taper: it rises out of the ground, and runs into a lake or a bigger water
-                const cover = open(x, z, y) * Math.min(1, (i + 0.35) / 2);
+                const taper = Math.min(1, (i + 0.35) / 2);
                 // Over the land, and over the rise of the land between this row and the next: a chord cuts a hump
                 let hump = 0;
                 for (const j of [i - 1, i + 1]) {
@@ -195,18 +195,22 @@ class Streams {
                 }
                 const lift = Streams.LIFT_M + Math.min(1, hump) + Streams.FALL_LIFT_M * Math.max(0, white - 0.7) / 0.3;
                 const nl = Math.hypot(1, slope), fx = sz, fz = -sx, base = positions.length / 3;
+                // (read at each point across the water: a river beside a road, its middle well clear, lay over the tarmac)
+                let row = 0;
                 for (let c = 0; c <= parts; c++) {
                     const side = c * 2 / parts - 1, px = x + sx * wide * side, pz = z + sz * wide * side;
-                    const h = side === 0 ? y : land(px, pz);
-                    positions.push(px - ox, (h === null ? y : h) + lift, pz - oz);
+                    const found = side === 0 ? y : land(px, pz), h = found === null ? y : found;
+                    const cover = open(px, pz, h) * taper;
+                    row = Math.max(row, cover);
+                    positions.push(px - ox, h + lift, pz - oz);
                     normals.push(fx * slope / nl, 1 / nl, fz * slope / nl);
                     flow.push(run.travel[i], wide * side, half, white);
                     strip.push(sx * side, sz * side, wide, cover);
                 }
-                if (before >= 0 && (cover > 0 || shown > 0)) {
+                if (before >= 0 && (row > 0 || shown > 0)) {
                     for (let c = 0; c < parts; c++) index.push(before + c, before + c + 1, base + c, before + c + 1, base + c + 1, base + c);
                 }
-                before = base; shown = cover;
+                before = base; shown = row;
             }
         }
         if (!index.length) return null;
