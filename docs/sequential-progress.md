@@ -3001,3 +3001,11 @@ The owner: "review the animation where the player puts their leg over the bike w
 - It takes 4.9 s in all, 0.3 s more than before.
 - The leg-over test passes for all 27 bikes from both sides, luggage included. Beside a bike with wide panniers the rider stands up to 14 cm further out.
 - `world-pickup.test.js` checks the feet on the ground, and the ghost, up to the moment the rider leaves the ground. It read that from `seatFrom`; the two moments were the same (4.02 s) and are not now, so it reads `astride[0]` (4.0 s).
+
+## The weather does not come and go with the detail (2026-12-25)
+
+The owner: "i don't want it on the first level as it means the view at the lookout will be obscured and it turns on/off frequently with performance, which is jarring. a weather effect should be sticky in terms of on/off".
+
+- Leg 1 has no sea of cloud now, and no other stage has one.
+- The automatic quality can no longer turn a part of the weather off. It did that to the sea of cloud (its light version cost 0.4 ms, over the 0.2 to 0.25 ms allowed at the five lowest levels) and to the rain on the visor (1.1 ms, so on at the top level alone).
+- The rain on the visor has a light version for that. Measured on the Mac mini on the Tremola, the frame without, with the light and with the full version: 30.0, 30.3 and 30.5 ms at 2880 x 1800; 13.3, 13.6 and 13.7 ms at the lowest pixel ratio.

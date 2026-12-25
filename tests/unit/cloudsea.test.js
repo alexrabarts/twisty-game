@@ -3,7 +3,9 @@ import { loadGame, loadScript, realThree } from '../helpers/load-game.js';
 
 // The sea of cloud (js/world/cloudsea.js): where it lies, what it does to the light and the fog, and that it gives
 // both back
-const THREE = realThree(), { Color } = THREE, { WorldLooks, AtmosphereTrack } = loadGame();
+const THREE = realThree(), { Color } = THREE, { WorldLooks: Looks, AtmosphereTrack } = loadGame();
+// (no stage has a sea now: a stage is given one here)
+const WorldLooks = Object.create(Looks, { seas: { value: { 'airolo-lookout': { base: 1290, top: 1480 } } } });
 const { CloudSea } = new Function('THREE', 'WorldLooks', 'AtmosphereTrack', `${loadScript('world/cloudsea.js')}\nreturn { CloudSea };`)(THREE, WorldLooks, AtmosphereTrack);
 const sea = WorldLooks.seas['airolo-lookout'];
 const game = (stage = 'airolo-lookout') => ({
@@ -14,6 +16,10 @@ const game = (stage = 'airolo-lookout') => ({
 });
 
 beforeEach(() => { CloudSea.level = 'high'; CloudSea.dimmed = false; CloudSea.fogWritten = null; });
+
+test('leg 1 has no sea of cloud, so the valley shows from the lookout', () => {
+    expect(Looks.seas['airolo-lookout']).toBeUndefined();
+});
 
 describe('the sea of cloud', () => {
     test('lies over the start of leg 1 and under its end', () => {
