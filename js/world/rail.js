@@ -144,6 +144,17 @@ class WorldRail {
                 pc.f[i] |= tunnel | (by.pc.f[by.i] & WorldRail.FLAG.shallow);
             }
         }
+        // (and one that ends while another track lies open beside it is as open as that one: near Wassen a mouth stood out
+        // on the flat, 60 m before the hill)
+        for (const { pc, end } of ends) {
+            if (!isTunnel(pc, last(pc, end))) continue;
+            const way = end ? -1 : 1, open = i => {
+                const x = (pc.x[i] + pc.x[i + 1]) / 2, z = (pc.z[i] + pc.z[i + 1]) / 2, y = (pc.y[i] + pc.y[i + 1]) / 2;
+                return this.near(x, z, WorldRail.BESIDE_M).some(o => o.pc !== pc && !isTunnel(o.pc, o.i) && Math.abs(o.y - y) < 1.5 && !((o.i === 0 && o.t === 0) || (o.i === o.pc.n - 2 && o.t === 1)));
+            };
+            if (!this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc && !isTunnel(o.pc, o.i))) continue;
+            for (let i = last(pc, end); i >= 0 && i + 1 < pc.n && isTunnel(pc, i) && open(i); i += way) pc.f[i] &= ~(tunnel | WorldRail.FLAG.shallow);
+        }
         for (const { pc, end } of ends) {
             if (isTunnel(pc, last(pc, end)) && this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc && !isTunnel(o.pc, o.i))) pc.mouths.push(end);
         }

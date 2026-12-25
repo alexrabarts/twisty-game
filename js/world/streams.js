@@ -409,10 +409,15 @@ void main() {
     }
 
     static buildMesh(env, state, key) {
-        const [tx, tz] = key.split(',').map(Number), ground = env.ground, roads = env.scenery && env.scenery.roads;
+        const [tx, tz] = key.split(',').map(Number), ground = env.ground, roads = env.scenery && env.scenery.roads, rail = env.rail && env.rail.rail;
         const [r0, r1] = Streams.ROAD_M;
         const open = (x, z, y) => {
-            const clear = roads ? roads.clearance(x, z, r1 + 1, null, false, null, y + Streams.DECK_M) : r1;
+            let clear = roads ? roads.clearance(x, z, r1 + 1, null, false, null, y + Streams.DECK_M) : r1;
+            // (and a railway's bed as a road: the Reuss lay over the track's edge at Wassen. Not under its bridges)
+            if (rail) for (const o of rail.near(x, z, r1 + 6)) {
+                if (o.pc.f[o.i] & (WorldRail.FLAG.tunnel | WorldRail.FLAG.bridge) || o.y > y + Streams.DECK_M + 1) continue;
+                clear = Math.min(clear, o.d - WorldRail.bedHalf(o.pc, o.i));
+            }
             const t = Math.min(1, Math.max(0, (clear - r0) / (r1 - r0)));
             return t * t * (3 - 2 * t);
         };

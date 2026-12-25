@@ -52,7 +52,7 @@ class RailMesh {
             mast: [0.56, 0.57, 0.58], wire: [0.2, 0.18, 0.16],
             concrete: [0.6, 0.59, 0.56], concreteDark: [0.42, 0.41, 0.39], stone: [0.55, 0.52, 0.47], lining: [0.2, 0.2, 0.2], void: [0.03, 0.03, 0.03],
             platform: [0.44, 0.44, 0.43], platformEdge: [0.78, 0.77, 0.72], plaster: [0.86, 0.82, 0.72], timber: [0.45, 0.32, 0.21], roof: [0.3, 0.3, 0.32],
-            window: [0.12, 0.13, 0.15], door: [0.32, 0.22, 0.15], post: [0.35, 0.36, 0.37], signWhite: [0.92, 0.92, 0.9], soffit: [0.72, 0.71, 0.68], frame: [0.88, 0.86, 0.8], signRed: [0.75, 0.1, 0.08]
+            window: [0.12, 0.13, 0.15], door: [0.32, 0.22, 0.15], post: [0.35, 0.36, 0.37], signWhite: [0.92, 0.92, 0.9], soffit: [0.72, 0.71, 0.68], frame: [0.88, 0.86, 0.8], signRed: [0.75, 0.1, 0.08], panel: [0.42, 0.42, 0.4]
         }));
     }
 
@@ -447,10 +447,16 @@ class RailMesh {
         }
     }
 
-    // The height a level crossing lies at over (x, z): the road's own there, or the track's (`y`) where no road is
-    crossingY(x, z, y) {
+    // The drawn height of the road at (x, z) near the height `y`, or null where no road is
+    roadY(x, z, y) {
         let on = this.surfaceAt ? this.surfaceAt(x, z, y) : null, depth = -Infinity;
         if (on === null && this.roads) this.roads(x, z, 0.3, r => { if (Math.abs(r.y - y) < 2 && r.depth > depth) { on = r.y; depth = r.depth; } });
+        return on;
+    }
+
+    // The height a level crossing lies at over (x, z): the road's own there, or the track's (`y`) where no road is
+    crossingY(x, z, y) {
+        const on = this.roadY(x, z, y);
         return on === null ? y : on;
     }
 
@@ -465,6 +471,16 @@ class RailMesh {
             for (const u of RailMesh.tracks(pc, i)) for (const sgn of [-1, 1]) {
                 const u0 = u + sgn * g - 0.035, u1 = u0 + 0.07;
                 RailMesh.quad(out, on(a, u0), on(b, u0), on(b, u1), on(a, u1), C.railHead);
+            }
+            // Between the asphalt's edge and the ballast a slab carries them: they hung over the grass there
+            for (const u of RailMesh.tracks(pc, i)) {
+                const mid = RailMesh.at(a, u, 0), next = RailMesh.at(b, u, 0);
+                if (this.roadY(mid[0], mid[2], mid[1]) !== null && this.roadY(next[0], next[2], next[1]) !== null) continue;
+                const w = g + 0.6, top = (fr, v) => { const p = on(fr, v); return [p[0], p[1] - 0.03, p[2]]; }, foot = p => { const land = this.landAt(p[0], p[2]); return [p[0], Math.min(p[1] - 0.3, land === null ? p[1] : land - 0.1), p[2]]; };
+                const al = top(a, u - w), ar = top(a, u + w), bl = top(b, u - w), br = top(b, u + w);
+                RailMesh.quad(out, al, bl, br, ar, C.panel);
+                RailMesh.quad(out, foot(al), foot(bl), bl, al, C.panel);
+                RailMesh.quad(out, ar, br, foot(br), foot(ar), C.panel);
             }
         }
     }
