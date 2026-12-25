@@ -2847,3 +2847,19 @@ In Chrome on the Mac mini, 2880 x 1800, guttannen-grimsel at three places, with 
 | 70% | 45.4 ms | 40.5 ms |
 
 The Tremola was compared by day, by night and in rain: the light, the road, the walls, the headlamp and the drops on the visor match. Not timed on a phone yet.
+
+## 25 December 2026: the stalls of a ride on WebGPU
+
+A ride on WebGPU stood still every few seconds. The pictures and times above were taken with the bike standing, so they could not show it.
+
+Each bake of the sky's reflections lit the scene by a new texture, and three's WebGPU renderer builds every material again for a scene lit by another texture: 79 to 89 shaders, about half a second. On WebGPU the sky is now baked into the same texture (`Graphics.updateEnvironment`). WebGL does as before.
+
+45 s of riding at 25 m/s in Chrome on the Mac mini, guttannen-grimsel from 1500 m:
+
+| | WebGPU before | WebGPU now | WebGL |
+| --- | --- | --- | --- |
+| Middle frame | 22.3 ms | 22.1 ms | 23.5 ms |
+| Longest frame | 632 ms | 81 ms | 140 ms |
+| Frames that stall | 5 | 2 | 2 |
+
+The two stalls left are on both renderers, at the same places: shaders built when something new comes into view (roadworks, a new car).
