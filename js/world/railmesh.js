@@ -983,9 +983,20 @@ class RailMesh {
         return mesh;
     }
 
+    // Turns each triangle that faces down to face up: a bank is lit by its own face, and one laid the other way round (the
+    // bank on one side of every track) was black
+    static faceUp({ positions: p, shades: c }) {
+        for (let k = 0; k < p.length; k += 9) {
+            const ax = p[k + 3] - p[k], az = p[k + 5] - p[k + 2], bx = p[k + 6] - p[k], bz = p[k + 8] - p[k + 2];
+            if (az * bx - ax * bz >= 0) continue;
+            for (const list of [p, c]) for (let q = 3; q < 6; q++) [list[k + q], list[k + q + 3]] = [list[k + q + 3], list[k + q]];
+        }
+    }
+
     // The banks' mesh, in the material of the earth on a tunnel's roof
     static bankMesh(bank) {
         if (!bank || !bank.positions.length) return null;
+        RailMesh.faceUp(bank);
         const geometry = RoadMesh.geometry(bank.positions, bank.shades);
         geometry.userData.linearColors = true;
         const mesh = RoadMesh.mesh(geometry, 'rail-bank', RoadMesh.turfMaterial());
