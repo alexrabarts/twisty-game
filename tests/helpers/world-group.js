@@ -75,7 +75,8 @@ export function groupRide(game, env, { rider, seed = 11, at = null, player = nul
                     if (ahead > 0) hold = Math.min(hold, ahead - 2 * Roadworks.BIKE_HALF_M - Roadworks.QUEUE_GAP_M);
                 }
                 // (nor into a car going its way: the player keeps the room behind it that it keeps behind a rider)
-                for (const car of traffic.cars) {
+                // (`player.through`: a player who passes every car at once, so that the riders alone meet them)
+                if (!player.through) for (const car of traffic.cars) {
                     if (car.direction !== 1 || car.waiting || !car.carGroup.visible) continue;
                     const ahead = sOf(car) - playerS;
                     if (ahead > 0) hold = Math.min(hold, ahead - (car.half || Roadworks.CAR_HALF_M) - Roadworks.BIKE_HALF_M - Roadworks.QUEUE_GAP_M);

@@ -10,6 +10,14 @@ In a world the crew rides as a group: `CrewGroup` in `js/traffic.js`. A leg has 
 
 A rider takes its bends at its share of its pace (`factor`) to the power `GROUP.bendPower` (0.5; 2 before 2026-11-25, then 1), so a rider that follows at 0.85 of its pace takes its bends at 0.92 of its grip. The 1 g cap (`gripMost`) still holds every bend.
 
+## Past the cars
+
+Behind a car going its way the group does not wait as it does behind one of its own (`GROUP.pass.car`). Every rider wants by, soon, up to 8 m/s faster than the car, on any road that bends no more than `curveMax` 0.02 (never in a hairpin).
+
+- **A row of cars is one pass** (`ride.pass.row`). Cars with less room between them than a rider needs to come back in (`roomM`, 14 m) are passed together, up to the one in front. Before, a rider behind two cars 12 m apart never found room and sat there for the rest of the leg.
+- **The riders go by in file.** One behind a rider already out beside the cars starts once that one is `fileM` (9 m) ahead and clear across, holds to its pace, and never closes on it.
+- **What keeps it safe is as for any pass** (`CrewGroup.clearRoad`): straight enough for the whole pass, no roadworks, nothing coming within what the pass takes, and a car that has gone by is left `goneM` (30 m) behind first. A pass given up swings back only behind the last car of the row.
+
 ## A rider's numbers
 
 | Field | What it is |
@@ -226,6 +234,7 @@ At a leg's start a rider still in the first 0.6 of its pull-out from a bay (`Leg
   - the player's pull, never past a rider's `most`;
   - a player who stops, then rides on;
   - where a pass may start, and every frame of whole rides with the world's car;
+  - `tests/unit/world-group-cars.test.js`: the riders go by the cars down from the lookout, none waits long, none touches a car;
   - the slowest rider's stops;
   - the same seed;
   - no red light crossed.
