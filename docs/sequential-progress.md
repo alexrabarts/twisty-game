@@ -2982,3 +2982,12 @@ The owner: "improve the ai riding so it doesn't get stuck behind traffic". Measu
 | airolo-lookout (the first 420 s after) | 68 to 79% | 29 to 36% | 352 s | 134 s |
 
 Three causes: cars nose to tail left no room to come back in between; one rider of the group passed at a time, and the rest sat behind the one behind the car; and a pass asked for a road as straight as one past a rider does. A row of cars is one pass now, the riders go by in file, and the bend may be a little sharper. No rider touched a car, and none was out within 30 m of a car coming. What is left is single lanes, bends and traffic the other way.
+
+## Detail that came in late (2026-12-25)
+
+The owner: "i see lots of detail popping in late. can we pre-cache it or somthing?" It was not a loading delay: along leg 4 the queue of things to build stood empty for 79% of the frames. The things were ready, and drawn only from a set distance: houses from 450 m, the walls of stopping places from 400 m, driveways from 320 m.
+
+- Houses are drawn from 1 200 m now, those in view first (graphics.md, "Houses in a village"). The village at km 3.9 of leg 4 stands complete from 700 m.
+- A stopping place's wall is drawn from 1 200 m as plain blocks, driveways from 600 m, road signs from 700 m.
+- Frame time on that ride: 3.9 ms at the middle and 13.1 ms at the slowest twentieth, 3.8 and 13.0 before.
+- What still changes in view: the road's texture and the motorway's lines come in at 400 m.
