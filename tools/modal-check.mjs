@@ -219,13 +219,16 @@ const SEQUENCES = [
         { key: 'Escape', top: 'world-pause' },
         { key: 'KeyP', top: 'none' }
     ] },
+    // (the first ride won a rider and a bike: the menu opens on them, js/garage.js, and Escape goes on to it)
     { name: 'world-finish', page: 'world', steps: [
         finish,
-        { click: '#finishBanner [data-menu]', top: MENU, nav: true }
+        { click: '#finishBanner [data-menu]', top: 'unlockReveal', nav: true },
+        { key: 'Escape', tap: '[data-reveal-later]', top: MENU }
     ] },
     { name: 'world-finish-key', page: 'world', steps: [
         finish,
-        { key: 'KeyM', top: MENU, nav: true }
+        { key: 'KeyM', top: 'unlockReveal', nav: true },
+        { key: 'Escape', tap: '[data-reveal-later]', top: MENU }
     ] },
     // The ghosts over the finish card (js/world/ghost.js, GhostPicker): G opens it, a choice or Escape closes it
     { name: 'world-finish-ghosts', page: 'world', steps: [
@@ -353,7 +356,16 @@ const SEQUENCES = [
         { click: '#world-credits button', top: 'world-pause' },
         { click: '#world-pause [data-resume]', top: 'none' },
         { ...finish, check: () => (document.querySelector('#finishBanner .finish-title') || {}).textContent === 'STAGE COMPLETE' ? [] : ['the finish is not the world\'s card'] },
-        { click: '#finishBanner [data-menu]', top: MENU, nav: true }
+        { click: '#finishBanner [data-menu]', top: 'unlockReveal', nav: true },
+        { click: '[data-reveal-later]', top: MENU }
+    ] },
+    // The boards over the menu: a leg by its tab or the arrows, Escape or CLOSE back to the button that opened them
+    { name: 'menu-boards', page: 'menu', steps: [
+        { click: '#boardsBtn', top: 'leaderboards' },
+        { click: '#leaderboards .boards-tab:nth-child(3)', top: 'leaderboards' },
+        { key: 'Escape', tap: '[data-boards-close]', top: MENU, focus: '#boardsBtn' },
+        { click: '#boardsBtn', top: 'leaderboards' },
+        { click: '[data-boards-close]', top: MENU }
     ] },
     // The map goes back to the rider screen with Back (Escape); a leg not built stays on the map
     { name: 'menu-world-legs-back', page: 'menu', steps: [

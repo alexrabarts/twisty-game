@@ -162,6 +162,8 @@ class Game {
             console.warn('Leaderboard service not available - Firebase not initialized');
         }
 
+        this.tourSystem.boardService = this.leaderboardService;
+
         this.init();
         this.setupScene();
         this.setupLighting();

@@ -376,6 +376,8 @@ class TourSystem {
                         <h1 class="tour-title">TWISTY</h1>
                         <div class="home-account" id="homeAccount"></div>
                     </header>
+                    <!-- The three best riders over the tour, and the way to every board (js/boards.js) -->
+                    <section class="home-podium" id="homePodium" aria-label="Top riders"></section>
                     <div class="character-select-screen">
                         <!-- Every rider, open or not, with what opens them -->
                         <div class="home-roster" role="group" aria-label="Riders">
@@ -405,6 +407,8 @@ class TourSystem {
         if (typeof SettingsDialog !== 'undefined') container.querySelector('.home-ways').appendChild(SettingsDialog.button('showcase-secondary'));
         // The account: a guest signs in with Google from here (js/account.js)
         if (typeof AccountPanel !== 'undefined' && AccountPanel.chip) AccountPanel.chip(container.querySelector('#homeAccount'), typeof window !== 'undefined' ? window.playerAccount : null);
+
+        if (typeof Boards !== 'undefined') Boards.mount(container.querySelector('#homePodium'), this.boardService);
 
         // The game mode (js/gamemodes.js), for the world ride: Time trial, and Free roam with its lock (open in debug mode)
         const gameRow = container.querySelector('#gameModeRow');
@@ -459,8 +463,12 @@ class TourSystem {
             const on = roster.querySelector('.on');
             // (its own row alone scrolls: scrollIntoView would move the whole panel on a phone)
             if (on) roster.scrollLeft = on.offsetLeft - (roster.clientWidth - on.offsetWidth) / 2;
-            document.getElementById('riderPrevBtn').disabled = this.riderFocusIndex === 0;
-            document.getElementById('riderNextBtn').disabled = this.riderFocusIndex === riderOrder.length - 1;
+            // (an arrow that goes off at the row's end would drop the focus from the menu, and the keys with it)
+            for (const [id, end] of [['riderPrevBtn', 0], ['riderNextBtn', riderOrder.length - 1]]) {
+                const arrow = document.getElementById(id), held = document.activeElement === arrow;
+                arrow.disabled = this.riderFocusIndex === end;
+                if (held && arrow.disabled) focusPrimary('riderContinueBtn');
+            }
         };
 
         const renderRiderCard = () => {
