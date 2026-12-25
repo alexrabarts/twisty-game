@@ -30,7 +30,8 @@ export function structureWindow(game, env, { seen = new Set(), done = new Set(),
     // The side carriageways in residence, in a hash
     const sideHash = new Map(), sideSegs = [];
     for (const edge of data.edges || []) {
-        if (edge.onRide) continue;
+        // (a piece that is not drawn, WorldData.dropSpurs and joinSlips, is no carriageway)
+        if (edge.onRide || edge.spur) continue;
         const e = data.edgeSamples(edge.id);
         if (!e) continue;
         for (let i = 0; i + 1 < e.x.length; i++) {
@@ -47,7 +48,7 @@ export function structureWindow(game, env, { seen = new Set(), done = new Set(),
     // The edges a side road goes on as (through nodes of degree 2), for each edge asked about
     const degree = data.nodes && data.nodes.degree;
     const byNode = new Map();
-    for (const e of data.edges || []) for (const n of [e.a, e.b]) (byNode.get(n) || byNode.set(n, []).get(n)).push(e);
+    for (const e of data.edges || []) if (!e.spur) for (const n of [e.a, e.b]) (byNode.get(n) || byNode.set(n, []).get(n)).push(e);
     const chains = new Map();
     const chainOf = id => {
         if (chains.has(id)) return chains.get(id);

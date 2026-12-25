@@ -3057,7 +3057,7 @@ The owner rode leg 4 and sent a picture of each.
 
 - **Göschenen, the slip road that ended in the air.** The connector between a slip road and its carriageway is not drawn where it is under a few metres. The slip road's own last samples now swing over to the carriageway (`WorldData.joinSlips`), in every folder with a motorway.
 - **The river's pattern in rows.** Each place in the water shows its own part of the pattern, bent more by the eddies, and from 35 m on the eddies take over from the fine pattern.
-- **The gap in the parapet at km 2.0.** Two decks met there with their edges 0.7 m apart, and a dark wedge lay open across the road between their two end rows. A short piece closes the parapet (`WorldEnvironment.deckSteps`, `deckJoins` for a deck and a wall), and two side roads that only go on one from the other share one line across the road (`WorldData.meetEnds`).
+- **The gap in the parapet at km 2.0.** Two decks met there with their edges 0.7 m apart, and a dark wedge lay open across the road between their two end rows. A short piece closes the parapet (`WorldEnvironment.deckSteps`, `deckJoins` for a deck and a wall), and the two decks now share one line across the road (the `meet` of `WorldEnvironment.buildSideSteps`).
 - **The bare face at km 2.7** was the retaining wall of a private way, drawn in the land's own picture. It is dry stone now.
 - **Drives that meet the road at an angle** end along the road's edge and open a little there.
 - **Rocks on a path (km 5.2)** and **steps in the road (km 8.6)**: neither is placed there now.

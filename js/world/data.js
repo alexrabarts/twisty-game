@@ -319,7 +319,7 @@ class WorldData {
                 }
                 if (!road || road.a === road.b) continue;
                 const key = road.a === from ? 'a' : 'b';
-                (road.slips = road.slips || []).push({ key, dx: N.x[node] - N.x[from], dz: N.z[node] - N.z[from], dy: N.y[node] - N.y[from] - WorldData.SLIP_UNDER_M });
+                (road.slips = road.slips || []).push({ key, node: road[key], dx: N.x[node] - N.x[from], dz: N.z[node] - N.z[from], dy: N.y[node] - N.y[from] - WorldData.SLIP_UNDER_M });
                 road[key] = node;
                 at.get(node).push(road);
                 for (const piece of pieces) { piece.spur = true; gone.add(piece.id); for (const n of [piece.a, piece.b]) if (n !== node) N.degree[n] = 0; }
@@ -330,36 +330,6 @@ class WorldData {
         for (const j of this.junctions) {
             j.incident = j.incident.filter(i => !gone.has(i.edgeId));
             for (const pass of j.passes || []) if (pass.barriers) pass.barriers = pass.barriers.filter(b => !gone.has(b.edgeId));
-        }
-    }
-
-    // Where a side road only goes on as another at a node (degree 2), the two rows there lie on one line across the road, the
-    // mean of the two ways: each square to its own way left a wedge open over the outside half of the road (a dark crack
-    // right across the motorway's deck at km 2.0 of leg 4). Not round a corner of more than MEET_MOST. Once the
-    // neighbour's samples are held
-    static get MEET_MOST() { return Math.PI / 4; }
-    meetEnds(edge, out) {
-        const N = this.nodes, n = out.x.length;
-        if (!N || !N.degree || edge.onRide || edge.spur || n < 2) return;
-        if (!this.endsAt) {
-            this.endsAt = new Map();
-            for (const e of this.edges) if (!e.spur) for (const node of [e.a, e.b]) (this.endsAt.get(node) || this.endsAt.set(node, []).get(node)).push(e);
-        }
-        const point = (e, i) => {
-            const k = this.chunkOf(e.first + i), chunk = this.chunks.get(k), at = e.first + i - this.manifest.chunks[k].first;
-            return chunk ? [chunk.x[at], chunk.z[at]] : null;
-        };
-        for (const [node, i, j] of [[edge.a, 0, 1], [edge.b, n - 1, n - 2]]) {
-            if (N.degree[node] !== 2) continue;
-            const next = (this.endsAt.get(node) || []).find(e => e !== edge);
-            if (!next || next.onRide || next.slips || next.a === next.b || next.count < 2) continue;
-            const p = point(next, next.a === node ? 0 : next.count - 1), q = point(next, next.a === node ? 1 : next.count - 2);
-            if (!p || !q || Math.hypot(p[0] - out.x[i], p[1] - out.z[i]) > 0.5) continue;
-            // (both as the way out of the node; the mean of the one and the other turned round)
-            const own = Math.atan2(out.x[j] - out.x[i], out.z[j] - out.z[i]), other = Math.atan2(p[0] - q[0], p[1] - q[1]);
-            const turn = Math.atan2(Math.sin(other - own), Math.cos(other - own));
-            if (Math.abs(turn) > WorldData.MEET_MOST) continue;
-            out.heading[i] = own + turn / 2 + (i ? Math.PI : 0);
         }
     }
 
@@ -469,7 +439,6 @@ class WorldData {
             at += take;
         }
         if (edge.slips) WorldData.swing(edge, out);
-        this.meetEnds(edge, out);
         return this.surfaces ? this.surfaces.mark(edgeId, out) : out;
     }
 

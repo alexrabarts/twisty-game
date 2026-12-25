@@ -4160,11 +4160,15 @@ class Carriageways {
         // Whether a side road's deck, its road's surface at y, may stand at (x, z): as `clear`, but over another side road
         // no more than DECK_LEVEL_M under it the one with the lower id keeps its deck (its own ribbon lies over the
         // other there already), so of two roads side by side about level never both give theirs up
+        // (but a slip road swung over to its carriageway, WorldData.joinSlips, gives way to it whichever id is the lower: its
+        // deck stood a hand high in the lane it joins)
+        const slip = id => !!(this.data.edges[id] || {}).slips;
+        const keeps = road => (slip(owner) !== slip(road) ? slip(road) : road > owner);
         if (owner >= 0) out.slab = (x, z, y, margin = 0) => {
             let ok = true;
             this.each(x, z, margin, r => {
                 if (!ok || skip(r.road) || y - 0.02 <= r.y + Carriageways.LOW_M || y - RoadMesh.DECK_M >= r.y + Carriageways.HEADROOM_M) return;
-                if (r.road > owner && y - r.y <= Carriageways.DECK_LEVEL_M) return;
+                if (keeps(r.road) && y - r.y <= Carriageways.DECK_LEVEL_M) return;
                 ok = false;
             });
             return ok;

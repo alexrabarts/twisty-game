@@ -1449,11 +1449,15 @@ class Graphics {
                 uSun: { value: this.sunScreen }
             });
         }
+        // (an effect's texture before the effect is first on: with none, WebGPU's layer stood a white one in and kept it, and
+        // the lamps' streaks laid an even white over the whole picture at night)
+        this.nothing = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+        const nothing = this.nothing.texture;
         this.compositeMaterial = pass(GFX_COMPOSITE, {
             tScene: { value: null },
             tBloom: { value: null },
             tDepth: { value: null },
-            tShafts: { value: null },
+            tShafts: { value: nothing },
             uProjInv: { value: new THREE.Matrix4() },
             uCamWorld: { value: new THREE.Matrix4() },
             uFogColor: { value: new THREE.Color(1, 1, 1) },
@@ -1472,7 +1476,7 @@ class Graphics {
             uTint: { value: new THREE.Color(1, 1, 1) },
             tAO: { value: null },
             uAO: { value: 0 },
-            tStreak: { value: null },
+            tStreak: { value: nothing },
             uStreak: { value: 0 },
             uWet: { value: 0 },
             uTrace: { value: 0 },
@@ -1482,7 +1486,7 @@ class Graphics {
             uGradeLight: { value: new THREE.Vector3(1, 1, 1) },
             uGradeCurve: { value: 0 },
             uGradeDepth: { value: 0 },
-            tCloud: { value: null },
+            tCloud: { value: nothing },
             uCloud: { value: 0 }
         });
 
