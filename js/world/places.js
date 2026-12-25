@@ -29,6 +29,7 @@ class WorldPlaces {
     static get TAPER_MARGIN_M() { return 0.3; }
     // A place this near a roadworks site, or a station's gate, is closed: a rider waiting there would stand in the works
     static get WORKS_CLEAR_M() { return 20; }
+    static get STRIP_END_M() { return 1; }
 
     // The places laid by hand, by stage, with `s` in the folder's forward frame (WorldData turns it round for a stage
     // ridden the other way). The importer carves each one as it carves a map place (tools/world/places.mjs handRows)
@@ -41,12 +42,14 @@ class WorldPlaces {
     //   s 32 124 to 32 191 and out to 9 m past the carriageway's edge, with the slope down to the lower leg beyond.
     //   The pad is that shelf, from 32 122 to 32 176, 7 m past the verge (off the bend into the hairpin, and 20 m
     //   clear of the roadworks of the checkpoint at 31 963): hard standing with angled bays and a bench, its back the
-    //   coping of the retaining wall it stands on over the lower leg. Before the importer carved it, it stood on the
-    //   lower leg's left from 32 263, at the foot of the upper leg's wall, where the land was benched at that leg's
-    //   height, with a low stone course along its back
+    //   coping of the retaining wall it stands on over the lower leg. On a folder whose land the importer benched to the
+    //   lower leg before the row was carved, the pad stands on a taller wall over that leg (6 to 8 m) and needs no
+    //   `uncarved` stretch: until 2026-12-25 it had one on the lower leg, and the game drew the car park
+    //   there. The wall's coping stands in the last 0.6 m of a `strip` wider than the hard standing, so the bays keep
+    //   their 7 m
     static get HAND() {
         return Object.freeze([
-            Object.freeze({ id: 'hand-0', stage: 'susten-gadmen', kind: 'carpark', source: 'hand', s: 32122, side: 1, length: 54, depth: 7, taper: 6, surface: 'asphalt', name: null, bays: Object.freeze({ angleDeg: 60, widthM: 2.5, lengthM: 5 }), bench: true, egg: 'drone', uncarved: Object.freeze({ s: 32263, length: 42, depth: 9, edge: 'stone' }) })
+            Object.freeze({ id: 'hand-0', stage: 'susten-gadmen', kind: 'carpark', source: 'hand', s: 32122, side: 1, length: 54, depth: 7, taper: 6, surface: 'asphalt', name: null, bays: Object.freeze({ angleDeg: 60, widthM: 2.5, lengthM: 5 }), bench: true, egg: 'drone', strip: 7.6 })
         ]);
     }
 
@@ -128,6 +131,9 @@ class WorldPlaces {
     // The place as it is drawn in `style`: its own length, depth and taper inside the carved strip (`carved` keeps the
     // importer's), its pad's surface and its furniture (`look`). A place with no style is as the importer made it
     static shaped(place, style) {
+        // (a place laid by hand may stand in a strip deeper than its hard standing, and STRIP_END_M longer at each end so
+        // the wall it stands on keeps off the corners too: the wall takes the rest)
+        if (place.strip && !place.carved) return { ...place, carved: { s: place.s - WorldPlaces.STRIP_END_M, length: place.length + 2 * WorldPlaces.STRIP_END_M, depth: place.strip, taper: place.taper || 0 } };
         if (!style || place.look) return place;
         const R = WorldPlaces.STYLE, r = k => WorldPlaces.hash(`${WorldPlaces.keyOf(place)}:${k}`);
         const carved = { s: place.s, length: place.length, depth: place.depth, taper: place.taper || 0 };

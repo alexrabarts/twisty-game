@@ -71,6 +71,15 @@ export function placeWindow(game, env, store, place, { stepM = 0.25, stepTolM = 
         store.grids.set(id, grid);
         return grid;
     };
+    // Whether (x, z) lies within FACE_M of a face in plan, by its sides (an upright face is a line there). Its box alone
+    // holds ground metres off a long face that stands askew to the axes: the hairpin car park's wall, 0.9 m past its
+    // bays, was read as standing on them. FACE_M is over half of `stepM`, so a line that crosses a face meets it
+    const FACE_M = 0.15;
+    const onPlan = (plan, x, z) => plan.some(([ax, az], i) => {
+        const [bx, bz] = plan[(i + 1) % 3], dx = bx - ax, dz = bz - az, run = dx * dx + dz * dz;
+        const t = run === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / run));
+        return Math.hypot(ax + dx * t - x, az + dz * t - z) <= FACE_M;
+    });
     // Upright faces (walls, parapets, a skirt) by their boxes: closes(x, z, y0, y1) where one stands within 0.4 m of
     // (x, z) and reaches from under y0 + 0.3 up to y1 - 0.3 or higher
     const facesOf = (mesh, start, count, key) => {
@@ -78,17 +87,19 @@ export function placeWindow(game, env, store, place, { stepM = 0.25, stepTolM = 
         if (store.grids.has(id)) return store.grids.get(id);
         mesh.updateMatrixWorld(true);
         const pos = mesh.geometry.attributes.position, index = mesh.geometry.index;
-        const boxes = [], hash = new Map(), cell = 4;
+        const boxes = [], plans = [], hash = new Map(), cell = 4;
         for (let i = start; i + 2 < start + count; i += 3) {
+            const plan = [];
             const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-            for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld); b[0] = Math.min(b[0], v.x); b[1] = Math.min(b[1], v.y); b[2] = Math.min(b[2], v.z); b[3] = Math.max(b[3], v.x); b[4] = Math.max(b[4], v.y); b[5] = Math.max(b[5], v.z); }
+            for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld); b[0] = Math.min(b[0], v.x); b[1] = Math.min(b[1], v.y); b[2] = Math.min(b[2], v.z); b[3] = Math.max(b[3], v.x); b[4] = Math.max(b[4], v.y); b[5] = Math.max(b[5], v.z); plan.push([v.x, v.z]); }
             if (b[4] - b[1] < 0.2) continue;
             const ref = boxes.push(b) - 1;
+            plans.push(plan);
             for (let cx = Math.floor((b[0] - 0.4) / cell); cx <= Math.floor((b[3] + 0.4) / cell); cx++) for (let cz = Math.floor((b[2] - 0.4) / cell); cz <= Math.floor((b[5] + 0.4) / cell); cz++) { const h = cx * 65536 + cz; (hash.get(h) || hash.set(h, []).get(h)).push(ref); }
         }
         const faces = {
             closes(x, z, y0, y1) { for (const ref of hash.get(Math.floor(x / cell) * 65536 + Math.floor(z / cell)) || []) { const b = boxes[ref]; if (x >= b[0] - 0.4 && x <= b[3] + 0.4 && z >= b[2] - 0.4 && z <= b[5] + 0.4 && b[1] <= y0 + 0.3 && b[4] >= y1 - 0.3) return true; } return false; },
-            over(x, z, y) { for (const ref of hash.get(Math.floor(x / cell) * 65536 + Math.floor(z / cell)) || []) { const b = boxes[ref]; if (x >= b[0] - 0.05 && x <= b[3] + 0.05 && z >= b[2] - 0.05 && z <= b[5] + 0.05 && b[4] > y && b[1] < y + 2) return b[4]; } return null; }
+            over(x, z, y) { for (const ref of hash.get(Math.floor(x / cell) * 65536 + Math.floor(z / cell)) || []) { const b = boxes[ref]; if (x >= b[0] - FACE_M && x <= b[3] + FACE_M && z >= b[2] - FACE_M && z <= b[5] + FACE_M && b[4] > y && b[1] < y + 2 && onPlan(plans[ref], x, z)) return b[4]; } return null; }
         };
         store.grids.set(id, faces);
         return faces;
