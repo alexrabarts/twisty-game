@@ -294,6 +294,8 @@ class RunSession {
             console.log(`Run submitted successfully! Rank: ${result.data.rank}, Flagged: ${result.data.flagged}`);
 
             this.clear();
+            // The front page's podium counts this time at once
+            if (typeof Boards !== 'undefined') Boards.forget();
 
             return {
                 success: true,
