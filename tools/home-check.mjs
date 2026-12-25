@@ -134,7 +134,22 @@ function riderCheck() {
     }
     const stage = document.querySelector('.home-stage').getBoundingClientRect();
     if (stage.width < 48 || stage.height < 48) return [...problems, `the stage box is ${Math.round(stage.width)}x${Math.round(stage.height)}`];
-    const box = new THREE.Box3().setFromObject(bike.group);
+    // (the bike itself, without the dark patches under it)
+    const box = new THREE.Box3(), tyres = { front: Infinity, rear: Infinity }, part = new THREE.Box3();
+    bike.group.updateMatrixWorld(true);
+    bike.group.traverse((o) => {
+        if (!o.isMesh || o.userData.contactShadow) return;
+        // (every vertex: a turned wheel's box is larger than the wheel)
+        part.setFromObject(o, true);
+        box.union(part);
+        for (let up = o; up; up = up.parent) {
+            if (up === bike.frontWheel) tyres.front = Math.min(tyres.front, part.min.y);
+            if (up === bike.rearWheel) tyres.rear = Math.min(tyres.rear, part.min.y);
+        }
+    });
+    for (const [end, y] of Object.entries(tyres)) if (!(Math.abs(y - g.showcaseSpot.y) < 0.01)) problems.push(`the ${end} tyre is ${(y - g.showcaseSpot.y).toFixed(3)} m off the ground`);
+    const fence = g.showcaseExtras.find(o => o.name === 'garage-fence');
+    if (!fence || !fence.visible) problems.push('the fence is not drawn');
     g.camera.updateMatrixWorld();
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const cx of [box.min.x, box.max.x]) for (const cy of [box.min.y, box.max.y]) for (const cz of [box.min.z, box.max.z]) {

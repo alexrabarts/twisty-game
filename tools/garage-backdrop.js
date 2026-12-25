@@ -17,7 +17,8 @@ for (let i = 0; i < 90; i++) { twistyDev.step(1, { render: i % 20 === 0 }); awai
 game.vehicle.group.visible = false;
 game.traffic.reset();
 game.traffic.update = () => {};
-game.scene.traverse(o => { if (o.name === 'world-parked') o.visible = false; });
+// (a parked group's bikes too: each is the parent of its `rider`)
+game.scene.traverse(o => { if (o.name === 'world-parked') o.visible = false; if (o.name === 'rider' && o.parent) o.parent.visible = false; });
 game.setTimeOfDay('sunset');
 // (nearer the fence than the bay, clear of its painted line)
 const out = { from: at.toArray() };
@@ -25,15 +26,37 @@ const step = window.garageStep || [0, 0];
 const camera = new THREE.PerspectiveCamera(90, 1, 0.1, game.camera.far);
 const ground = env.ground.tileHeight(at.x + step[0], at.z + step[1]) ?? at.y;
 camera.position.set(at.x + step[0], ground + 1.6, at.z + step[1]);
-// The bin at the fence would stand behind every bike: its vertices go under the ground
+// What stands near the eye cannot be in the picture: laid flat on the ground it leans over from where the menu's camera
+// looks. The fence is left out, its shadow stays, and js/garage.js builds it again from its runs (`rail`, copied to
+// Garage.RAIL: each run's two ends from the eye and its foot, m). The bin's vertices go under the ground
 const bin = { x: camera.position.x + 8 * Math.cos(0.09), z: camera.position.z + 8 * Math.sin(0.09) }, v = new THREE.Vector3();
 out.hidden = 0;
+out.rail = [];
+out.near = {};
 game.scene.updateMatrixWorld(true);
 game.scene.traverse((o) => {
     const place = o.isMesh && !o.isInstancedMesh && o.geometry.getAttribute('position');
     if (!place || place.isInterleavedBufferAttribute) return;
+    if (o.name === 'stop-props') {
+        v.fromBufferAttribute(place, 0).applyMatrix4(o.matrixWorld);
+        if (Math.hypot(v.x - camera.position.x, v.z - camera.position.z) > 150) return;
+        // (a box is 30 vertices, StopScene.propsGeometry: corners 0 1 2, 0 2 3, 5 4 7, 5 7 6, ...; the lower rails are the runs)
+        const at = i => new THREE.Vector3().fromBufferAttribute(place, i).applyMatrix4(o.matrixWorld);
+        for (let i = 0; i + 29 < place.count; i += 30) {
+            const p0 = at(i), p1 = at(i + 1), p5 = at(i + 6), p4 = at(i + 7);
+            const foot = p0.y - ground, along = p4.clone().sub(p0);
+            if (along.length() < 0.3) continue;
+            const mid = p0.clone().add(p5).multiplyScalar(0.5), half = along.multiplyScalar(0.5);
+            out.rail.push([mid.x - half.x - camera.position.x, mid.z - half.z - camera.position.z, mid.x + half.x - camera.position.x, mid.z + half.z - camera.position.z, foot].map(n => +n.toFixed(2)));
+        }
+        o.material = o.material.clone();
+        o.material.colorWrite = o.material.depthWrite = false;
+        return;
+    }
     for (let i = 0; i < place.count; i++) {
         v.fromBufferAttribute(place, i).applyMatrix4(o.matrixWorld);
+        const far = Math.hypot(v.x - camera.position.x, v.z - camera.position.z);
+        if (far < 40 && v.y > ground + 0.4 && o.visible) out.near[`${o.parent && o.parent.name}/${o.name}`] = Math.min(out.near[`${o.parent && o.parent.name}/${o.name}`] ?? 99, +far.toFixed(1));
         if (Math.hypot(v.x - bin.x, v.z - bin.z) > 1.6 || v.y < ground + 0.08 || v.y > ground + 1.4) continue;
         v.y = ground - 2;
         o.worldToLocal(v);

@@ -16,6 +16,9 @@ const Garage = {
     // Which way the bike stands: turned from its side toward the camera (radians), so that the sway shows its front
     // three-quarter and its side
     YAW: -0.55,
+    // The fence round the lookout, corner by corner from the bike: x, z and the height of its foot (m). From the place's
+    // own rail (tools/garage-backdrop.js, `rail`); its foot is brought to the picture's flat ground near the bike
+    RAIL: [[3.58, -42.33, 0.89], [4.29, -43.76, 0.9], [5.39, -44.7, 0.9], [7.08, -45.31, 0.88], [17.58, -44.92, 0.69], [16.71, -22.46, 0.19], [10.21, -5.44, 0.0], [3.96, 35.96, -0.46]],
     // The reveal: the bike stands as a dark shape this long, then the light comes on (ms)
     DARK_MS: 1300,
 
@@ -40,6 +43,59 @@ const Garage = {
         }
         at.needsUpdate = true;
         return geometry;
+    },
+
+    // The fence at the lookout's edge, built where it stands (RAIL): in the picture, which is laid flat on the ground, its
+    // posts would lean. The rails and posts are StopScene.propsGeometry's
+    // (dark: the sun is behind it, and the stage's fill, which the bike needs, would light it from the front)
+    fence(spot) {
+        const parts = [], timber = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.06, 0.045, 0.035), roughness: 0.95, metalness: 0 });
+        const eye = new THREE.Vector3(), end = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+        for (let i = 0; i + 1 < Garage.RAIL.length; i++) {
+            const [ax, az, ay] = Garage.RAIL[i], [bx, bz, by] = Garage.RAIL[i + 1];
+            const long = Math.hypot(bx - ax, bz - az), posts = Math.max(1, Math.round(long / 2));
+            for (const high of [0.585, 0.985]) {
+                eye.set(ax, ay + high, az);
+                end.set(bx, by + high, bz);
+                // (a box along the line between two corners, whatever its slope)
+                parts.push(new THREE.Matrix4().lookAt(end, eye, up).setPosition((ax + bx) / 2, (ay + by) / 2 + high, (az + bz) / 2).scale(new THREE.Vector3(0.08, 0.08, eye.distanceTo(end))));
+            }
+            for (let k = 0; k < posts; k++) {
+                const u = k / posts;
+                parts.push(new THREE.Matrix4().makeRotationY(Math.atan2(bx - ax, bz - az)).setPosition(ax + (bx - ax) * u, ay + (by - ay) * u + 0.525, az + (bz - az) * u).scale(new THREE.Vector3(0.12, 1.05, 0.12)));
+            }
+        }
+        const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), timber, parts.length);
+        parts.forEach((m, i) => mesh.setMatrixAt(i, m));
+        mesh.name = 'garage-fence';
+        mesh.position.copy(spot);
+        mesh.frustumCulled = false;
+        return mesh;
+    },
+
+    // The bike's weight on the ground: a soft dark patch under each tyre, wide enough to be seen past it (ContactShadow's
+    // own is as wide as the tyre, made for the ride's camera), and a fainter one under the whole bike
+    footing(vehicle) {
+        if (!Garage.soft) {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 64;
+            const ctx = canvas.getContext('2d'), fall = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            for (const [at, dark] of [[0, 1], [0.35, 0.72], [0.7, 0.2], [1, 0]]) fall.addColorStop(at, `rgba(0, 0, 0, ${dark})`);
+            ctx.fillStyle = fall;
+            ctx.fillRect(0, 0, 64, 64);
+            Garage.soft = new THREE.CanvasTexture(canvas);
+        }
+        const axles = vehicle.axles || { front: [0, 0.7, 0.3], rear: [0, -0.7, 0.3] };
+        const front = axles.front[1], rear = axles.rear[1];
+        for (const [z, long, wide, dark] of [[front, 0.78, 0.5, 0.95], [rear, 0.78, 0.55, 0.95], [(front + rear) / 2, (front - rear) * 1.7, 1.15, 0.6]]) {
+            const patch = new THREE.Mesh(new THREE.PlaneGeometry(wide, long), new THREE.MeshBasicMaterial({ map: Garage.soft, color: 0, transparent: true, opacity: dark, depthWrite: false, toneMapped: false, fog: false }));
+            patch.name = 'garage-footing';
+            patch.userData.contactShadow = true;
+            patch.rotation.x = -Math.PI / 2;
+            patch.position.set(0, 0.008, z);
+            patch.renderOrder = -1;
+            vehicle.group.add(patch);
+        }
     },
 
     // The place, standing on `spot`. `onReady` once its picture is in; a picture that does not come leaves the plain stage

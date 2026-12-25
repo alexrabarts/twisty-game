@@ -3217,17 +3217,19 @@ class Game {
             // in, and a shadow catcher takes the floor's place
             if (typeof Garage !== 'undefined') {
                 const small = Math.min(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1) < 1300 && window.innerWidth < 900;
-                const shade = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.5 }));
+                const shade = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.6 }));
                 shade.rotation.x = -Math.PI / 2;
                 shade.position.set(this.showcaseSpot.x, this.showcaseSpot.y + 0.004, this.showcaseSpot.z);
                 shade.receiveShadow = true;
                 shade.visible = false;
                 const place = Garage.backdrop(this.showcaseSpot, small, () => {
                     platform.visible = floor.visible = false;
-                    shade.visible = true;
+                    shade.visible = fence.visible = true;
                 });
-                this.scene.add(place, shade);
-                this.showcaseExtras.push(place, shade);
+                const fence = Garage.fence(this.showcaseSpot);
+                fence.visible = false;
+                this.scene.add(place, shade, fence);
+                this.showcaseExtras.push(place, shade, fence);
             }
         }
 
@@ -3280,7 +3282,7 @@ class Game {
             if (!this.showcaseBikes || this.showcaseBikes[id] !== v) return;
             const lit = new Map();
             v.group.traverse((o) => {
-                if (!o.isMesh) return;
+                if (!o.isMesh || o.userData.contactShadow) return;
                 lit.set(o, o.material);
                 o.material = this.showcaseSilhouette;
             });
@@ -3344,6 +3346,7 @@ class Game {
         v.yawAngle = typeof Garage !== 'undefined' ? Garage.YAW : 0;
         v.updateMesh();
         v.group.visible = false;
+        if (typeof Garage !== 'undefined') Garage.footing(v);
 
         // Run when the detailed model takes over from the procedural one, so it works from each material's lit colour
         // and gives the same result however often it runs.
@@ -3364,7 +3367,7 @@ class Game {
                 });
             } else if (tier === 'silhouette') {
                 v.group.traverse(o => {
-                    if (o.isMesh && o.material !== silhouetteMaterial) {
+                    if (o.isMesh && o.material !== silhouetteMaterial && !o.userData.contactShadow) {
                         if (o.material && o.material.dispose) o.material.dispose();
                         o.material = silhouetteMaterial;
                     }
@@ -3408,6 +3411,12 @@ class Game {
     }
 
     endRiderShowcase() {
+        // The ride's own shadow box and offsets again
+        if (this.showcaseShadow) {
+            Object.assign(this.directionalLight.shadow, this.showcaseShadow);
+            this.showcaseShadow = null;
+            this.applyShadowBox({ shadowSpan: this.appliedShadowSpan || 120 });
+        }
         // The fill shines from where the ride puts it (setupLighting), not from the stage
         if (this.fillLight && this.showcaseBikes) {
             this.fillLight.position.set(-50, 30, 0);
@@ -3486,6 +3495,16 @@ class Game {
     lightShowcase(target, eye) {
         const lights = Game.SHOWCASE_LIGHT;
         const sunAt = Game.SHOWCASE_SUN;
+        // The sun's shadow box closes round the bike: at the ride's size a texel is a hand wide, and with the ride's offset
+        // the shadow starts away from the tyre
+        const shadow = this.directionalLight.shadow, near = Game.SHOWCASE_SHADOW;
+        if (shadow.camera.right !== near.half) {
+            Object.assign(shadow.camera, { left: -near.half, right: near.half, top: near.half, bottom: -near.half });
+            shadow.camera.updateProjectionMatrix();
+            this.showcaseShadow = this.showcaseShadow || { bias: shadow.bias, normalBias: shadow.normalBias };
+            shadow.bias = near.bias;
+            shadow.normalBias = near.normalBias;
+        }
         this.directionalLight.position.set(target.x + sunAt.x, target.y + sunAt.y, target.z + sunAt.z);
         this.directionalLight.target.position.copy(target);
         this.directionalLight.target.updateMatrixWorld();
@@ -5625,6 +5644,8 @@ Game.ROAM_TEXT = { edge: 'Edge of the map: turn back', key: 'Back on the road', 
 
 // The rider stage's fill and rim (Game.lightShowcase), against the sun's own intensity. The rim is off: from behind it
 // flared on the glossy paint of a mudguard's tip under the bloom, a fault all six critics named (bike15, final3)
+// (a box this far to each side of the bike, m: its long shadow under the low sun fits)
+Game.SHOWCASE_SHADOW = Object.freeze({ half: 5, bias: -0.0002, normalBias: 0.008 });
 Game.SHOWCASE_LIGHT = { fill: 2.4, sky: 0xffeede, rim: 0.6 };
 // Where the sun is over the lookout (js/garage.js)
 Game.SHOWCASE_SUN = Object.freeze({ x: 48, y: 15, z: -28 });
