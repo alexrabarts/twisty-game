@@ -322,7 +322,7 @@ class AccessWorld {
         return RoadMesh.decimate(rows, AccessWorld.ROW_M, AccessWorld.ROW_TURN);
     }
 
-    // The way (heading) the road runs that a path ends at, or null: a path to a path, or a road not here yet
+    // The way (heading) the road runs that a path ends at, and what it climbs a metre along it (`rise`), or null: a path to a path, or a road not here yet
     roadWay(p) {
         const data = this.env.data, id = p.to ? p.to.edge : undefined;
         if (id === undefined || !data || !data.edges || !data.edges[id] || !data.edgeSamples) return null;
@@ -333,7 +333,10 @@ class AccessWorld {
         let best = Infinity, way = null;
         for (let i = 0; i + 1 < e.x.length; i++) {
             const d = Math.hypot((e.x[i] + e.x[i + 1]) / 2 - x, (e.z[i] + e.z[i + 1]) / 2 - z);
-            if (d < best) { best = d; way = Math.atan2(e.x[i + 1] - e.x[i], e.z[i + 1] - e.z[i]); }
+            if (d >= best) continue;
+            const dx = e.x[i + 1] - e.x[i], dz = e.z[i + 1] - e.z[i];
+            best = d;
+            way = { way: Math.atan2(dx, dz), rise: (e.y[i + 1] - e.y[i]) / Math.max(0.1, Math.hypot(dx, dz)) };
         }
         this.ways.set(p.id, way);
         return way;
@@ -341,9 +344,10 @@ class AccessWorld {
 
     // A path's rows with its last one laid along the edge of the road it meets, which runs `way`, and opened a little
     // there: cut square to the path, a drive that came at an angle left a corner of grass on one side and lay over the
-    // road with the other
+    // road with the other. It climbs as the road does (`tilt`, a metre to its right): level, its two corners stood over a
+    // steep road's verge and under it
     static get MOUTH_OPEN_M() { return 1; }
-    static mouth(rows, way) {
+    static mouth(rows, way, rise = 0) {
         const last = rows[rows.length - 1];
         if (way === null || rows.length < 2 || !last) return rows;
         // (a row lies square to its heading: the road's normal, on the side the path heads to)
@@ -354,7 +358,7 @@ class AccessWorld {
         if (lean < 0.35) return rows;
         const width = last.width / lean + AccessWorld.MOUTH_OPEN_M, back = width / 2 * Math.sqrt(1 - lean * lean) + 1.2;
         const kept = rows.slice(0, -1).filter((row, k) => k === 0 || last.s - row.s > back);
-        return [...kept, { ...last, heading, width }];
+        return [...kept, { ...last, heading, width, tilt: rise * Math.sin(way - heading) }];
     }
 
     // The height a point of a ribbon is drawn at: the bed, and past the carriageway's edge the verge lies on the bank, or
@@ -363,6 +367,7 @@ class AccessWorld {
         const B = WorldAccess;
         return (x, y, z, row) => {
             const past = Math.hypot(x - row.x, z - row.z) - row.width / 2;
+            if (row.tilt) y += ((x - row.x) * Math.cos(row.heading) - (z - row.z) * Math.sin(row.heading)) * row.tilt;
             if (past < 0.01) return y;
             const bank = y - (past - B.BANK_IN_M) + 0.02, land = landAt ? landAt(x, z) : null;
             return Math.min(y, land === null ? bank : Math.max(bank, land + 0.02));
@@ -377,7 +382,8 @@ class AccessWorld {
             let near = false;
             for (let i = 0; i < p.n && !near; i += 4) near = Math.hypot(p.x[i] - x, p.z[i] - z) <= reach;
             if (!near) continue;
-            const rows = AccessWorld.mouth(AccessWorld.rowsOf(p), this.roadWay(p));
+            const road = this.roadWay(p);
+            const rows = AccessWorld.mouth(AccessWorld.rowsOf(p), road && road.way, road ? road.rise : 0);
             if (rows.length < 2) continue;
             parts.push(AccessWorld.mark(RoadMesh.nearRibbon(rows, AccessWorld.drape(this.landAt), true).geometry));
             const closed = AccessWorld.bank(rows, this.landAt);
@@ -398,7 +404,7 @@ class AccessWorld {
     // edge down to BANK_INTO_M under the land there, as a road's retaining wall stands: {top, foot, kind}
     static closure(row, sign, landAt) {
         const B = WorldAccess, lift = WorldAccess.LIFT_M - RoadMesh.LIFT_M;
-        const y0 = row.y - lift - B.BANK_UNDER_M;
+        const y0 = row.y - lift - B.BANK_UNDER_M + sign * row.width / 2 * (row.tilt || 0);
         const point = (out, down) => { const p = RoadMesh.place(row, sign * (row.width / 2 + B.BANK_IN_M + out)); return [p.x, y0 - down, p.z]; };
         const top = point(0, 0);
         if (!landAt) return { top, foot: point(B.BANK_M, B.BANK_M), kind: 'bank' };

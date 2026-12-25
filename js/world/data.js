@@ -120,7 +120,7 @@ class WorldData {
         const m = this.manifest;
         this.file = { ride, junctions, places: [...(m.places || []), ...WorldData.handPlaces(m)], structures: m.structures || [], landmarks: m.landmarks || [], stops: m.stops || [], junctionS: m.junctions || [], limits: m.limits || null, towns: m.towns || [], passes: m.passes || [] };
         this.useStage(null);
-        await this.ensureChunks(this.rideChunks());
+        await Promise.all([this.ensureChunks(this.rideChunks()), this.laySlips()]);
         this.trusted = await this.checkTrust(manifestBuffer);
         return this;
     }
@@ -298,6 +298,8 @@ class WorldData {
     // merges along it as it is built. Its end lies SLIP_UNDER_M under the carriageway, which is drawn over it
     static get SLIP_M() { return 90; }
     static get SLIP_UNDER_M() { return 0.05; }
+    static get SLIP_EASE_M() { return 70; }
+    static get SLIP_STEP_M() { return 3; }
     static get SLIP_KINDS() { return WorldData.slipKinds || (WorldData.slipKinds = new Set(['Autobahn', 'Autostrasse', 'Einfahrt', 'Ausfahrt', 'Raststaette'])); }
     joinSlips() {
         const N = this.nodes, kinds = WorldData.SLIP_KINDS, at = new Map(), gone = new Set();
@@ -319,7 +321,7 @@ class WorldData {
                 }
                 if (!road || road.a === road.b) continue;
                 const key = road.a === from ? 'a' : 'b';
-                (road.slips = road.slips || []).push({ key, node: road[key], dx: N.x[node] - N.x[from], dz: N.z[node] - N.z[from], dy: N.y[node] - N.y[from] - WorldData.SLIP_UNDER_M });
+                (road.slips = road.slips || []).push({ key, roads: roads.map(q => q.id), node: road[key], dx: N.x[node] - N.x[from], dz: N.z[node] - N.z[from], dy: N.y[node] - N.y[from] - WorldData.SLIP_UNDER_M });
                 road[key] = node;
                 at.get(node).push(road);
                 for (const piece of pieces) { piece.spur = true; gone.add(piece.id); for (const n of [piece.a, piece.b]) if (n !== node) N.degree[n] = 0; }
@@ -333,10 +335,68 @@ class WorldData {
         }
     }
 
+    // Every slip road joined, its samples made once from its chunks and those of the roads it runs into (40 to 70 kB a
+    // folder; read as the ride comes to them, its place would hang on which chunk came first), and the land under its new
+    // way cut down to it: the importer benched the land to the old one, and it stood up through the road
+    async laySlips() {
+        const list = this.edges.filter(e => e.slips);
+        if (!list.length) return;
+        const wanted = new Set();
+        for (const e of [...list, ...list.flatMap(q => q.slips.flatMap(slip => slip.roads.map(id => this.edges[id])))]) {
+            for (let k = this.chunkOf(e.first); k <= this.chunkOf(e.first + e.count - 1); k++) wanted.add(k);
+        }
+        const chunks = new Map(await Promise.all([...wanted].map(async k => [k, this.chunks.get(k) || await this.readChunk(k)])));
+        const raw = id => this.rawSamples(this.edges[id], chunks);
+        const moved = [];
+        for (const e of list) {
+            const was = raw(e.id);
+            e.swung = WorldData.swing(e, raw(e.id), e.slips.map(slip => slip.roads.map(raw)));
+            const s = e.swung;
+            for (let i = 0; i < e.count; i++) if (Math.hypot(s.x[i] - was.x[i], s.z[i] - was.z[i]) > 0.1 || s.y[i] < was.y[i] - 0.05) moved.push([s.x[i], s.z[i], s.y[i], s.width[i] / 2]);
+        }
+        this.reshape(tile => WorldData.cutSlips(tile, moved));
+    }
+
+    static cutSlips(tile, moved) {
+        const m = WorldData.TILE_M, side = WorldData.TILE_N, cell = m / (side - 1), x0 = tile.tx * m, z0 = tile.tz * m;
+        // (a triangle that reaches under the road has its corners up to a cell's diagonal outside it; each corner by the
+        // road's nearest point, so a slope along the road does not deepen the cut)
+        const near = new Map();
+        for (const at of moved) {
+            const [x, z, , half] = at, level = half + 0.5 + cell * Math.SQRT2, reach = level + 3;
+            for (let b = Math.max(0, Math.ceil((z - z0 - reach) / cell)); b <= Math.min(side - 1, Math.floor((z - z0 + reach) / cell)); b++) {
+                for (let a = Math.max(0, Math.ceil((x - x0 - reach) / cell)); a <= Math.min(side - 1, Math.floor((x - x0 + reach) / cell)); a++) {
+                    const k = b * side + a, d = Math.hypot(x0 + a * cell - x, z0 + b * cell - z);
+                    if (d <= reach && !(near.has(k) && near.get(k).d <= d)) near.set(k, { d, top: at[2] - 0.06 + Math.max(0, d - level) });
+                }
+            }
+        }
+        for (const [k, { top }] of near) if (tile.heights[k] > top) tile.heights[k] = top;
+    }
+
+    // The height of the lane sample `i` of a slip road overlaps, of the `roads` beside it, or null
+    static laneUnder(out, i, roads) {
+        // (from a metre before their edges touch: between two rows of its ribbon the one ran up through the other)
+        let gap = 1, y = null;
+        for (const road of roads) for (let k = 0; k + 1 < road.x.length; k++) {
+            const ax = road.x[k], az = road.z[k], ex = road.x[k + 1] - ax, ez = road.z[k + 1] - az;
+            const u = Math.max(0, Math.min(1, ((out.x[i] - ax) * ex + (out.z[i] - az) * ez) / (ex * ex + ez * ez || 1)));
+            const at = road.y[k] + (road.y[k + 1] - road.y[k]) * u;
+            // (a road it crosses on a bridge is not under its wheels)
+            if (Math.abs(at - out.y[i]) > WorldData.SLIP_STEP_M) continue;
+            const apart = Math.hypot(out.x[i] - ax - ex * u, out.z[i] - az - ez * u) - (road.width[k] + out.width[i]) / 2;
+            if (apart < gap) { gap = apart; y = at; }
+        }
+        return y;
+    }
+
     // A slip road's samples swung over to the carriageway at the ends joinSlips moved
-    static swing(edge, out) {
+    // (`beside`: for each of those ends the samples of the roads at its node. Where the two lie over each other the slip
+    // road takes their height: at its own it stood up to 1.6 m over or under the lane it runs into)
+    static swing(edge, out, beside) {
         const n = out.x.length, along = new Float64Array(n);
         for (let i = 1; i < n; i++) along[i] = along[i - 1] + Math.hypot(out.x[i] - out.x[i - 1], out.z[i] - out.z[i - 1]);
+        out.unlined = new Uint8Array(n);
         const total = along[n - 1], reach = Math.min(WorldData.SLIP_M, total * (edge.slips.length > 1 ? 0.45 : 0.8));
         for (const { key, dx, dz, dy } of edge.slips) for (let i = 0; i < n; i++) {
             const t = 1 - (key === 'a' ? along[i] : total - along[i]) / reach;
@@ -346,6 +406,27 @@ class WorldData {
             out.z[i] += dz * share;
             out.y[i] += dy * share;
         }
+        // Where it runs in the other's lane it lies at that lane's height, with no lines of its own; what that takes from
+        // its own height goes back over the next SLIP_EASE_M, not at once
+        for (const [q, { key }] of edge.slips.entries()) {
+            const from = i => (key === 'a' ? along[i] : total - along[i]), order = Array.from({ length: n }, (_, i) => (key === 'a' ? i : n - 1 - i));
+            let shift = 0, left = 0;
+            for (const i of order) {
+                const under = left ? null : WorldData.laneUnder(out, i, beside[q] || []);
+                if (under !== null) {
+                    shift = under - WorldData.SLIP_UNDER_M - out.y[i];
+                    out.y[i] += shift;
+                    out.unlined[i] = 1;
+                    continue;
+                }
+                if (!left) left = from(i);
+                const t = 1 - (from(i) - left) / Math.max(1, Math.min(WorldData.SLIP_EASE_M, total - left));
+                if (t <= 0) break;
+                out.y[i] += shift * t * t * (3 - 2 * t);
+            }
+        }
+        // (and its lines stop at the junction at its other end, where it is the lesser road)
+        out.unlined[0] = out.unlined[n - 1] = 1;
         for (let i = 0; i < n; i++) {
             const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
             out.heading[i] = Math.atan2(out.x[b] - out.x[a], out.z[b] - out.z[a]);
@@ -388,24 +469,28 @@ class WorldData {
 
     async ensureChunks(list) {
         await Promise.all(list.filter(k => !this.chunks.has(k)).map(async (k) => {
-            const meta = this.manifest.chunks[k];
-            const view = new DataView(await this.fetchBuffer(meta.file));
-            const n = meta.count;
-            const chunk = { x: new Float64Array(n), z: new Float64Array(n), y: new Float64Array(n), heading: new Float64Array(n), width: new Float32Array(n), flags: new Uint8Array(n) };
-            for (let j = 0; j < n; j++) {
-                const o = j * WorldData.SAMPLE_BYTES;
-                chunk.x[j] = view.getInt32(o, true) / 1000;
-                chunk.z[j] = view.getInt32(o + 4, true) / 1000;
-                chunk.y[j] = view.getInt32(o + 8, true) / 1000;
-                chunk.heading[j] = view.getInt16(o + 12, true) / 1e4;
-                chunk.width[j] = view.getUint8(o + 14) / 10;
-                chunk.flags[j] = view.getUint8(o + 15);
-            }
-            this.chunks.set(k, chunk);
+            this.chunks.set(k, await this.readChunk(k));
             // (MAX_CHUNKS of side chunks held beside the ride's own, which are never let go: a ride of 45 km pins more
             // chunks than MAX_CHUNKS, and each side chunk loaded then went at once and was asked for again, for ever)
             this.trim(this.chunks, this.pinnedChunks().size + WorldData.MAX_CHUNKS, key => this.pinnedChunks().has(key));
         }));
+    }
+
+    async readChunk(k) {
+        const meta = this.manifest.chunks[k];
+        const view = new DataView(await this.fetchBuffer(meta.file));
+        const n = meta.count;
+        const chunk = { x: new Float64Array(n), z: new Float64Array(n), y: new Float64Array(n), heading: new Float64Array(n), width: new Float32Array(n), flags: new Uint8Array(n) };
+        for (let j = 0; j < n; j++) {
+            const o = j * WorldData.SAMPLE_BYTES;
+            chunk.x[j] = view.getInt32(o, true) / 1000;
+            chunk.z[j] = view.getInt32(o + 4, true) / 1000;
+            chunk.y[j] = view.getInt32(o + 8, true) / 1000;
+            chunk.heading[j] = view.getInt16(o + 12, true) / 1e4;
+            chunk.width[j] = view.getUint8(o + 14) / 10;
+            chunk.flags[j] = view.getUint8(o + 15);
+        }
+        return chunk;
     }
 
     pinnedChunks() {
@@ -426,20 +511,25 @@ class WorldData {
     // that spans chunks and views otherwise.
     edgeSamples(edgeId) {
         const edge = this.edges[edgeId];
+        const out = edge.swung ? Object.fromEntries(Object.entries(edge.swung).map(([key, list]) => [key, list.slice()])) : this.rawSamples(edge);
+        return out && this.surfaces ? this.surfaces.mark(edgeId, out) : out;
+    }
+
+    // An edge's samples as the file has them, or null while a chunk of it is not here
+    rawSamples(edge, chunks = this.chunks) {
         const out = { x: new Float64Array(edge.count), z: new Float64Array(edge.count), y: new Float64Array(edge.count), heading: new Float64Array(edge.count), width: new Float32Array(edge.count), flags: new Uint8Array(edge.count) };
         let at = 0;
         while (at < edge.count) {
             const global = edge.first + at;
             const k = this.chunkOf(global);
-            const chunk = this.chunks.get(k);
+            const chunk = chunks.get(k);
             if (!chunk) return null;
             const offset = global - this.manifest.chunks[k].first;
             const take = Math.min(edge.count - at, this.manifest.chunks[k].count - offset);
             for (const key of Object.keys(out)) out[key].set(chunk[key].subarray(offset, offset + take), at);
             at += take;
         }
-        if (edge.slips) WorldData.swing(edge, out);
-        return this.surfaces ? this.surfaces.mark(edgeId, out) : out;
+        return out;
     }
 
     tileKey(tx, tz) { return `${tx},${tz}`; }

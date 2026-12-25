@@ -3354,9 +3354,9 @@ class WorldEnvironment {
                 if (Math.abs(lean) < 0.5) {
                     // (a slip road that merges here makes no mouth, but the first rows stay at every level of detail, as
                     // at the connector it had in the map: without them every row kept further on moved, and at Airolo a
-                    // wall began 8 m sooner, beside the end of the next road's)
+                    // wall began 8 m sooner, beside the end of the next road's. The lines stop at the node, as at a mouth)
                     if ((other.slips || []).some(s => other[s.key] === node)) {
-                        for (let k = 0; k < 3 && rows[first + k * step]; k++) out[first + k * step] = { ...out[first + k * step], keep: true };
+                        for (let k = 0; k < 3 && rows[first + k * step]; k++) out[first + k * step] = { ...out[first + k * step], keep: true, ...(k === 0 ? { unlined: true } : {}) };
                     }
                     continue;
                 }
@@ -3434,6 +3434,10 @@ class WorldEnvironment {
             // the ride's height, sideOnward, and held to the wider one's own height the narrower stood 0.27 m over the
             // held road, leg 3's j17 at node 722)
             if (this.heldStubAt(edge.id, node)) continue;
+            // (nor a slip road where it merges: it lies at the lane's height along the whole of it already, WorldData.swing,
+            // and held to the lane's first few samples its row past them stood 0.3 m too high)
+            const self = this.data.edges[edge.id];
+            if (self && (self.slips || []).some(slip => self[slip.key] === node)) continue;
             for (const other of this.graph.edgesAt(node)) {
                 if (other.id === edge.id || other.onRide) continue;
                 const samples = this.graph.samples(other.id);
@@ -3597,6 +3601,7 @@ class WorldEnvironment {
             const samples = this.graph.samples(edge.id);
             if (!samples) continue;
             let plain = WorldEnvironment.unwrap(Array.from(samples.x, (_, i) => ({ x: samples.x[i], y: samples.y[i], z: samples.z[i], heading: samples.heading[i], width: samples.width[i], bits: samples.flags[i] | (this.town ? this.town.laneBits(samples.x[i], samples.z[i], edge.cls) : 0), cls: edge.cls, i })));
+            if (samples.unlined) plain = plain.map(row => (samples.unlined[row.i] ? { ...row, unlined: true } : row));
             if (plain.length < 2) continue;
             plain = this.sideMouths(edge, plain);
             const { rows, s0 } = this.fromRideEnd(edge, plain);

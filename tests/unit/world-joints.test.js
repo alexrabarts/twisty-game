@@ -19,9 +19,14 @@ describe('joints', () => {
         for (const e of data.edges) if (!e.spur) for (const n of [e.a, e.b]) degree.set(n, (degree.get(n) || 0) + 1);
         for (const e of slips) {
             const chunks = new Set();
-            for (let i = 0; i < e.count; i++) chunks.add(data.chunkOf(e.first + i));
+            for (const q of [e, ...e.slips.flatMap(slip => slip.roads.map(id => data.edges[id]))]) for (let i = 0; i < q.count; i++) chunks.add(data.chunkOf(q.first + i));
             await data.ensureChunks([...chunks]);
             const s = data.edgeSamples(e.id);
+            // Where it lies over the road it joins it lies at that road's height
+            for (const { roads } of e.slips) for (const id of roads) for (const road of [data.edgeSamples(id)]) for (let i = 0; i < e.count; i++) for (let k = 0; k < road.x.length; k++) {
+                // (one it crosses on a bridge apart)
+                if (Math.hypot(s.x[i] - road.x[k], s.z[i] - road.z[k]) < 2.5 && Math.abs(s.y[i] - road.y[k]) < 3) expect(Math.abs(s.y[i] - road.y[k])).toBeLessThan(0.35);
+            }
             for (const { key } of e.slips) {
                 const i = key === 'a' ? 0 : e.count - 1, node = e[key];
                 expect(degree.get(node)).toBeGreaterThanOrEqual(3);
@@ -53,6 +58,10 @@ describe('joints', () => {
         // (the row's cross line, square to its heading, runs the road's way)
         expect(Math.abs(Math.cos(last.heading - way))).toBeLessThan(1e-9);
         expect(last.width).toBeGreaterThan(3 / Math.cos(0.6));
+        // Its line climbs as the road does: a metre along the road from its middle stands the road's rise higher
+        const sloped = AccessWorld.mouth(rows, way, 0.1).at(-1);
+        const drawn = AccessWorld.drape(null)(Math.sin(way), 0, 9 + Math.cos(way), sloped);
+        expect(drawn).toBeCloseTo(0.1, 6);
         expect(AccessWorld.mouth(rows, null)).toBe(rows);
         expect(AccessWorld.mouth(rows, 0.1)).toBe(rows);
     });
