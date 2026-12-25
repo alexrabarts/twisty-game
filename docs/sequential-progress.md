@@ -3041,3 +3041,12 @@ The owner, with a picture: "see your... is truncated". The buttons of the card b
 
 - It has a row of its own now, and no button there is narrower than its label. Checked at nine window sizes from 360 x 640 to 1440 x 900, with one new bike and with two.
 - The new bike's picture stands beside its name where the window is 900 x 760 or larger. It was hidden there.
+
+## Google pictures (2026-12-25)
+
+The owner: "use Google avatars where it makes sense - leaderboards, HUD, etc".
+
+- A player who is signed in with Google sees their own picture on the front page, in Settings, on the name entry, and in their dot on the HUD's progress bar and ghost strip.
+- On the boards, the podium, the ghost list and beside a ghost's gap in the HUD, a rider's picture shows to everyone only when that rider turns it on (Settings, or the name entry). It is off at first: the boards are public, and the game had said that only initials show there.
+- One switch acts on every row of the rider, old rows too. Turning it off removes the address from the server, as does Delete my data.
+- The boards' part needs the new `myPicture` function and the new `getLeaderboard` and `getGhost`. Until the functions are deployed the switch is hidden and the boards look as before.

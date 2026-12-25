@@ -13,14 +13,15 @@ function setup() {
     const db = createMemoryDb();
     const clock = { t: 1_800_000_000_000 };
     const deleted = [];
-    const handlers = createHandlers({ db, HttpsError, now: () => clock.t, worlds: WORLDS, courses: COURSES, deleteUser: async uid => { deleted.push(uid); } });
+    const pictures = new Map([[GOOGLE.auth.uid, 'https://lh3.googleusercontent.com/a/ACg8-x_1=s96-c']]);
+    const handlers = createHandlers({ db, HttpsError, now: () => clock.t, worlds: WORLDS, courses: COURSES, deleteUser: async uid => { deleted.push(uid); }, pictureOf: async uid => pictures.get(uid) || null });
     // A world run of `made` sent by the player of `context`
     const submit = async (context, made = ride(), name = 'ANNA', fingerprint = 'fp') => {
         const session = await handlers.startRun({ legId: BOARD, deviceFingerprint: fingerprint }, context);
         clock.t += 1000;
         return handlers.submitRun(payload(session, BOARD, made, name, made.trace.bike), context);
     };
-    return { db, clock, deleted, handlers, submit };
+    return { db, clock, deleted, pictures, handlers, submit };
 }
 
 // A best as the game sends it: the trace of a ride, its board, bike and time
@@ -135,4 +136,35 @@ test('deleteMyData does not touch a row another account holds, whatever the list
     db.write(`userRows/${GOOGLE.auth.uid}/-x`, 'sessions');
     assert.deepEqual(await handlers.deleteMyData({}, GOOGLE), { rows: 0, bests: 0 });
     assert.notEqual(db.read(`courseBoards/${BOARD}/${theirs.entryId}`), null);
+});
+
+test('a Google picture is on the boards only while its player shows it, on every row of theirs', async () => {
+    const { db, handlers, submit } = setup();
+    const row = await submit(GOOGLE, ride({ speed: 32 }), 'ALEX');
+    await submit(ANON, ride({ speed: 30 }), 'BEN');
+    const shown = async () => (await handlers.getLeaderboard({ legId: BOARD })).entries.map(e => e.picture);
+    assert.deepEqual(await shown(), [undefined, undefined]);
+    assert.deepEqual(await handlers.myPicture({}, GOOGLE), { shown: false });
+    assert.deepEqual(await handlers.myPicture({ show: true }, GOOGLE), { shown: true });
+    assert.deepEqual(await handlers.myPicture({}, GOOGLE), { shown: true });
+    const url = 'https://lh3.googleusercontent.com/a/ACg8-x_1=s96-c';
+    assert.deepEqual(await shown(), [url, undefined]);
+    assert.equal((await handlers.getGhost({ legId: BOARD, entryId: row.entryId })).picture, url);
+    await handlers.myPicture({ show: false }, GOOGLE);
+    assert.deepEqual(await shown(), [undefined, undefined]);
+    assert.equal(db.read(`pictures/${GOOGLE.auth.uid}`), null);
+});
+
+test('no picture for a guest, from a request, or from anywhere but Google; deleteMyData takes it away', async () => {
+    const { db, handlers, pictures } = setup();
+    await assert.rejects(handlers.myPicture({ show: true }, ANON), { code: 'failed-precondition' });
+    for (const bad of [null, 'http://lh3.googleusercontent.com/a/x', 'https://evil.example/lh3.googleusercontent.com/x', 'https://lh3.googleusercontent.com.evil.example/x', 'javascript:alert(1)']) {
+        pictures.set(GOOGLE.auth.uid, bad);
+        await assert.rejects(handlers.myPicture({ show: true, picture: 'https://lh3.googleusercontent.com/a/other', url: 'x' }, GOOGLE), { code: 'failed-precondition' }, String(bad));
+    }
+    pictures.set(GOOGLE.auth.uid, 'https://lh3.googleusercontent.com/a/x"onerror=1');
+    await handlers.myPicture({ show: true }, GOOGLE);
+    assert.equal(db.read(`pictures/${GOOGLE.auth.uid}`), 'https://lh3.googleusercontent.com/a/x=s96-c');
+    await handlers.deleteMyData({}, GOOGLE);
+    assert.equal(db.read(`pictures/${GOOGLE.auth.uid}`), null);
 });

@@ -11,6 +11,8 @@
 //                       is signed in instead, and this browser's own bests are moved to it (BestSync)
 //   signOut()           back to a new anonymous account
 //   deleteMyData()      the server's deleteMyData, then a new anonymous account
+//   picture()           the address of the Google account's picture: the player's own page shows it; the boards show it
+//                       to others only when the player turns that on (showPicture)
 //
 // A page with no Firebase Authentication (no SDK, blocked storage) has no account: the ride and the bests kept in the
 // browser still work, and a board's name entry says why the time cannot be sent (PlayerAccount.reasonOf).
@@ -165,6 +167,26 @@ class PlayerAccount {
     }
 
     // Why a run cannot go on the board, or '' when it can
+    // The address of the player's own Google picture, or ''. (An account linked from a guest's has it at the provider only)
+    picture() {
+        if (this.state !== PlayerAccount.STATES.google || !this.user) return '';
+        const google = (this.user.providerData || []).find(p => p && p.providerId === 'google.com');
+        return Avatar.url((google && google.photoURL) || this.user.photoURL);
+    }
+
+    // Whether the player's picture stands beside their rows on the boards: `show` true or false changes it, nothing
+    // reads it. {ok, shown} or {ok: false, reason}
+    async showPicture(show) {
+        if (!this.functions) return { ok: false, reason: this.blockedReason() || 'there is no online board' };
+        try {
+            const result = await this.functions.httpsCallable('myPicture')(show === undefined ? {} : { show });
+            if (show !== undefined && typeof Boards !== 'undefined') Boards.forget();
+            return { ok: true, shown: !!(result && result.data && result.data.shown) };
+        } catch (error) {
+            return { ok: false, reason: error && error.message ? error.message : 'the boards did not answer' };
+        }
+    }
+
     blockedReason() {
         if (this.user) return '';
         if (this.state === PlayerAccount.STATES.pending) return 'the game account is still being made';
@@ -372,13 +394,57 @@ class BestSync {
 // AccountPanel: the account in the game's own UI. The settings dialog's Account section (the state, Sign in with
 // Google, Sign out, Delete my data, what is kept), the line on the board's name entry, and the mark beside a verified
 // row's initials. No email or name is ever shown: the account has none the game reads.
+// A player's Google picture, small and round
+const Avatar = {
+    // Whether the boards' server can show pictures (getLeaderboard says so): kept, as the boards are not read each time
+    KEY: 'twistyBoardPictures',
+
+    // A picture's address when it is Google's, else '': nothing else is ever loaded as a picture
+    url(text) {
+        return typeof text === 'string' && /^https:\/\/lh\d+\.googleusercontent\.com\/[^\s"'<>]+$/.test(text) ? text : '';
+    },
+
+    // The picture as an element, or null for none; one that does not load leaves no gap
+    el(address, className = '') {
+        const url = Avatar.url(address);
+        if (!url) return null;
+        const img = document.createElement('img');
+        img.className = `avatar${className ? ` ${className}` : ''}`;
+        img.alt = '';
+        img.decoding = 'async';
+        // (Google's server refuses some pictures asked for with a page's address)
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => img.remove());
+        img.src = url;
+        return img;
+    },
+
+    // The player's own, or ''
+    mine() {
+        const account = typeof window !== 'undefined' ? window.playerAccount : null;
+        return account && typeof account.picture === 'function' ? account.picture() : '';
+    },
+
+    onBoards(can) {
+        try {
+            if (can === true) localStorage.setItem(Avatar.KEY, '1');
+            return localStorage.getItem(Avatar.KEY) === '1';
+        } catch (error) {
+            console.warn(`Account: whether the boards show pictures is not kept (${error.message})`);
+            return can === true;
+        }
+    }
+};
+
 const AccountPanel = {
     TEXT: Object.freeze({
         pending: 'Making your game account…',
         anonymous: 'You ride as a guest on this device. Your initials go on the boards; nothing else about you is shown.',
+        picture: 'Show my Google picture on the boards',
+        pictureNote: 'Everyone who opens the boards sees it. You can turn it off again.',
         google: 'Signed in with Google. Your rows on the boards carry a ✓, and your best of each stage and bike follows you to other devices.',
         none: 'This page has no sign-in. You can ride, and your bests stay on this device.',
-        privacy: 'What the game keeps: an account ID made for this game, and with Google sign-in the ID of your Google account. The game keeps no email and no name, and shows neither (Google\'s sign-in service, which the game uses, holds the email of a Google account). Your initials and times show on the boards. Delete my data removes your times, ghosts and bests, and the account.',
+        privacy: 'What the game keeps: an account ID made for this game, and with Google sign-in the ID of your Google account. The game keeps no email and no name, and shows neither (Google\'s sign-in service, which the game uses, holds the email of a Google account). Your initials and times show on the boards. Your Google picture shows on them only if you turn that on; on your own screen it shows while you are signed in. Delete my data removes your times, ghosts and bests, and the account.',
         confirm: 'Delete your times, ghosts and bests from the online boards, and this game account? This cannot be undone.',
         deleted: 'Your data is deleted. You now ride as a new guest.',
         googleShort: 'Signed in with Google',
@@ -420,13 +486,15 @@ const AccountPanel = {
         note.setAttribute('aria-live', 'polite');
         const google = AccountPanel.googleButton(account, note, { onError: () => note.classList.add('said') });
         const signed = AccountPanel.button('', 'home-signed', () => { if (typeof SettingsDialog !== 'undefined') SettingsDialog.open(); });
-        signed.append(AccountPanel.mark(), ' Signed in');
+        const face = document.createElement('span');
+        signed.append(face, ' Signed in');
         element.append(note, google, signed);
         const show = (status) => {
             element.hidden = status.state === 'none';
             google.hidden = status.state !== 'anonymous';
             google.disabled = !!status.busy;
             signed.hidden = status.state !== 'google';
+            if (!signed.hidden) face.replaceChildren(Avatar.el(account.picture && account.picture()) || AccountPanel.mark());
             if (status.busy) return;
             // (a phone shows an error alone: css/ui.css)
             note.classList.toggle('said', status.state === 'failed' || (!!note.textContent && note.textContent !== AccountPanel.TEXT.chip));
@@ -532,9 +600,13 @@ const AccountPanel = {
         const privacy = document.createElement('p');
         privacy.className = 'account-privacy settings-hint';
         privacy.textContent = AccountPanel.TEXT.privacy;
-        section.append(head, state, actions, note, privacy);
+        const pictures = AccountPanel.pictureSwitch(account);
+        section.append(head, state, pictures, actions, note, privacy);
         const show = (status) => {
             state.textContent = AccountPanel.stateText(status);
+            const own = status.state === 'google' && account.picture ? Avatar.el(account.picture(), 'avatar-large') : null;
+            if (own) state.prepend(own);
+            pictures.show(status);
             const has = status.state === 'anonymous' || status.state === 'google';
             google.hidden = status.state !== 'anonymous';
             out.hidden = status.state !== 'google';
@@ -562,12 +634,14 @@ const AccountPanel = {
             if (!result.ok) text.textContent = result.later ? AccountPanel.TEXT.later : `Google sign-in did not finish: ${result.reason}.`;
         });
         google.dataset.accountGoogle = '';
-        element.append(text, google);
+        const pictures = AccountPanel.pictureSwitch(account);
+        element.append(text, google, pictures);
         const show = (status) => {
             google.hidden = status.state !== 'anonymous';
             google.disabled = !!status.busy;
+            pictures.show(status);
             if (status.state === 'google') {
-                text.replaceChildren(AccountPanel.mark(), ` ${AccountPanel.TEXT.googleShort}`);
+                text.replaceChildren(Avatar.el(account.picture && account.picture()) || '', AccountPanel.mark(), ` ${AccountPanel.TEXT.googleShort}`);
             } else if (status.state === 'anonymous') {
                 text.textContent = `${AccountPanel.TEXT.guestShort} · optional: `;
             } else {
@@ -576,6 +650,37 @@ const AccountPanel = {
         };
         show(account.status());
         element.unwatch = account.watch(show);
+    },
+
+    // The player's switch for their picture on the boards: seen by a Google account with a picture, once the boards'
+    // server can show one. `show(status)` follows the account
+    pictureSwitch(account) {
+        const label = document.createElement('label'), box = document.createElement('input');
+        label.className = 'account-picture';
+        label.hidden = true;
+        box.type = 'checkbox';
+        box.dataset.accountPicture = '';
+        const words = document.createElement('span'), hint = document.createElement('small');
+        words.textContent = AccountPanel.TEXT.picture;
+        hint.textContent = AccountPanel.TEXT.pictureNote;
+        words.append(hint);
+        label.append(box, words);
+        const ask = async (show) => {
+            box.disabled = true;
+            const result = await account.showPicture(show);
+            box.disabled = false;
+            box.checked = result.ok ? result.shown : show === undefined ? false : !show;
+            hint.textContent = result.ok ? AccountPanel.TEXT.pictureNote : `This did not work: ${result.reason}.`;
+        };
+        box.addEventListener('change', () => ask(box.checked));
+        let known = false;
+        label.show = (status) => {
+            const can = status.state === 'google' && !!account && typeof account.picture === 'function' && !!account.picture() && Avatar.onBoards();
+            label.hidden = !can;
+            if (can && !known) ask(undefined);
+            known = can;
+        };
+        return label;
     },
 
     // The mark beside a verified row's initials
@@ -603,8 +708,9 @@ if (typeof window !== 'undefined' && window.firebaseAuth) {
 if (typeof window !== 'undefined') {
     window.PlayerAccount = PlayerAccount;
     window.AccountPanel = AccountPanel;
+    window.Avatar = Avatar;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { PlayerAccount, BestSync, AccountPanel };
+    module.exports = { PlayerAccount, BestSync, AccountPanel, Avatar };
 }

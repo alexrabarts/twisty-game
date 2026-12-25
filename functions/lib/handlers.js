@@ -16,12 +16,12 @@ const ROWS_MAX = 100;
 
 // deleteUser(uid): removes the Firebase Authentication account (functions/index.js wires firebase-admin/auth); the
 // tests wire a stand-in
-function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, HttpsError, table = boards.courses, hills = boards.hills, worlds = boards.worlds, courses, deleteUser = async () => {} }) {
+function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, HttpsError, table = boards.courses, hills = boards.hills, worlds = boards.worlds, courses, deleteUser = async () => {}, pictureOf = async () => null }) {
     const rule = boardId => boards.ruleFor(boardId, table, hills, worlds);
     const path = boardId => boards.storePath(boardId, table, hills, worlds);
     const isTable = boardId => boards.isTable(boardId, table, hills, worlds);
-    const ghosts = createGhosts({ db, HttpsError, worlds, ...(courses ? { courses } : {}) });
-    const accounts = createAccounts({ db, now, HttpsError, worlds, deleteUser });
+    const ghosts = createGhosts({ db, HttpsError, worlds, picturesOf: uids => accounts.picturesOf(uids), ...(courses ? { courses } : {}) });
+    const accounts = createAccounts({ db, now, HttpsError, worlds, deleteUser, pictureOf });
 
     async function checkRateLimit(deviceFingerprint, hourlyLimit = 500, dailyLimit = 5000) {
         const hourAgo = now() - (60 * 60 * 1000);
@@ -341,7 +341,9 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
 
         // A world board also lists its ghosts (the best runs and the best on each bike), each with its bike
         const ghostList = boards.isWorld(legId, worlds) ? { ghosts: await ghosts.list(legId) } : {};
-        if (!snapshot.exists()) return { entries: [], ...ghostList };
+        // (`pictures`: this server can show them, so the game offers the switch: myPicture)
+        if (!snapshot.exists()) return { entries: [], pictures: true, ...ghostList };
+        const pictures = await accounts.picturesOf(Object.values(snapshot.val()).filter(entry => entry.verified === true).map(entry => entry.uid));
 
         const entries = Object.entries(snapshot.val())
             .filter(([, entry]) => entry.validated)
@@ -357,12 +359,13 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
                 flagged: entry.flagged || false,
                 // Sent from a Google account: the board marks the initials. The uid is never sent
                 verified: entry.verified === true,
+                ...(entry.verified === true && pictures.has(entry.uid) ? { picture: pictures.get(entry.uid) } : {}),
                 ...(typeof entry.bike === 'string' ? { bike: entry.bike } : {}),
                 // A world board's row with its ghost kept: the game fetches it by the entry (getGhost)
                 ...(entry.ghost === true ? { ghost: true, entryId: id } : {})
             }));
 
-        return { entries, ...ghostList };
+        return { entries, pictures: true, ...ghostList };
     }
 
     async function cleanupExpiredSessions() {
@@ -403,6 +406,7 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
         submitRun,
         getLeaderboard,
         getGhost: ghosts.getGhost,
+        myPicture: accounts.myPicture,
         cleanupExpiredSessions,
         getMyBests: (data, context) => accounts.getMyBests(context),
         saveBests: (data, context) => accounts.saveBests(data, context),

@@ -14,7 +14,13 @@ const handlers = createHandlers({
     db: getDatabase(),
     HttpsError: functions.https.HttpsError,
     // deleteMyData removes the player's Firebase Authentication account last
-    deleteUser: uid => getAuth().deleteUser(uid)
+    deleteUser: uid => getAuth().deleteUser(uid),
+    // (the Google provider's own: an account linked from an anonymous one has none at its top level)
+    pictureOf: async (uid) => {
+        const user = await getAuth().getUser(uid);
+        const google = user.providerData.find(p => p.providerId === 'google.com');
+        return (google && google.photoURL) || user.photoURL || null;
+    }
 });
 
 exports.startRun = functions.https.onCall((data, context) => handlers.startRun(data, context));
@@ -31,6 +37,9 @@ exports.getGhost = functions.https.onCall((data, context) => handlers.getGhost(d
 exports.getMyBests = functions.https.onCall((data, context) => handlers.getMyBests(data, context));
 
 exports.saveBests = functions.https.onCall((data, context) => handlers.saveBests(data, context));
+
+// Whether the player's Google picture stands beside their rows on the boards (the player's own switch)
+exports.myPicture = functions.https.onCall((data, context) => handlers.myPicture(data, context));
 
 exports.deleteMyData = functions.https.onCall((data, context) => handlers.deleteMyData(data, context));
 

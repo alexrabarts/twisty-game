@@ -180,7 +180,7 @@ const GhostLineup = {
 
     // `bike`: the player's bike (BIKE_MODELS id), for the 'bike' choice
     async resolve(pick, { bike = '', own, board }) {
-        const ride = (role, read, name) => read ? { role, trace: read.trace, label: GhostLineup.label(role, read.playerName || name, read.trace.timeMs) } : null;
+        const ride = (role, read, name) => read ? { role, trace: read.trace, label: GhostLineup.label(role, read.playerName || name, read.trace.timeMs), ...(read.picture ? { picture: read.picture } : {}) } : null;
         const mine = async () => ride('pb', await own());
         let list = [];
         if (pick === 'record-own' || pick === 'record') {
@@ -220,7 +220,9 @@ class GhostRider {
     }
 
     // `trace` (GhostTrace), `label` the text over it (a name and a time), `role` its place in the lineup
-    constructor(scene, trace, { label = '', character = null, role = 'ghost' } = {}) {
+    constructor(scene, trace, { label = '', character = null, role = 'ghost', picture = '' } = {}) {
+        // (its rider's picture, for the HUD's strip)
+        this.picture = picture;
         this.scene = scene;
         this.trace = trace;
         this.role = role;
@@ -612,6 +614,7 @@ const GhostPicker = {
             const row = line(`${entry.rank}. ${entry.playerName}`, 'ghost-row');
             // A row sent from a Google account: a small mark after the initials (AccountPanel.mark)
             if (entry.verified === true && typeof AccountPanel !== 'undefined') row.firstChild.appendChild(AccountPanel.mark());
+            GhostPicker.face(row, entry.picture);
             row.firstChild.append(`  ${RaceTiming.formatTime(entry.totalTime)}${falls}${entry.bike ? `  ${name(entry.bike)}` : ''}`);
             list.appendChild(row);
         }
@@ -620,6 +623,7 @@ const GhostPicker = {
         ghosts.forEach((ghost, k) => {
             const row = line(`${ghost.playerName}`, 'ghost-row');
             if (ghost.verified === true && typeof AccountPanel !== 'undefined') row.firstChild.appendChild(AccountPanel.mark());
+            GhostPicker.face(row, (result.entries.find(e => e.entryId === ghost.entryId) || {}).picture);
             row.firstChild.append(`  ${RaceTiming.formatTime(ghost.totalTime)}  ${name(ghost.bike)}${ghost.bike === bike ? ' (your bike)' : ''}`);
             const on = pick && typeof pick === 'object' && pick.entryId === ghost.entryId;
             const button = GhostPicker.button(`GHOST <u>${k + 1}</u>`, `Digit${k + 1}`, on);
@@ -629,6 +633,12 @@ const GhostPicker = {
             list.appendChild(row);
         });
         board.replaceChildren(list);
+    },
+
+    // The rider's picture before a row's text, where they show it
+    face(row, picture) {
+        const face = picture && typeof Avatar !== 'undefined' ? Avatar.el(picture) : null;
+        if (face) row.firstChild.prepend(face);
     },
 
     button(html, key, on) {

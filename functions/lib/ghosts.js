@@ -30,7 +30,7 @@ const ENTRY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // A bike id as the game names its bikes (BIKE_MODELS keys)
 const BIKE_ID = /^[a-z0-9_-]{1,32}$/;
 
-function createGhosts({ db, HttpsError, worlds = boards.worlds, courses = gates, top = TOP }) {
+function createGhosts({ db, HttpsError, worlds = boards.worlds, courses = gates, top = TOP, picturesOf = async () => new Map() }) {
     const isWorld = boardId => boards.isWorld(boardId, worlds);
 
     // Whether `text` is the trace of this run: {state: 'valid', trace} when it is, {state, reason} when not
@@ -119,7 +119,8 @@ function createGhosts({ db, HttpsError, worlds = boards.worlds, courses = gates,
         const snapshot = await db.ref(`ghosts/${legId}/${id}`).once('value');
         if (!snapshot.exists()) throw new HttpsError('not-found', 'No ghost for this run');
         const ghost = snapshot.val();
-        return { entryId: id, trace: ghost.trace, totalTime: ghost.totalTime, playerName: ghost.playerName, bike: ghost.bike, verified: ghost.verified === true };
+        const picture = ghost.verified === true ? (await picturesOf([ghost.uid])).get(ghost.uid) : undefined;
+        return { ...(picture ? { picture } : {}), entryId: id, trace: ghost.trace, totalTime: ghost.totalTime, playerName: ghost.playerName, bike: ghost.bike, verified: ghost.verified === true };
     }
 
     // The ghosts of boards the server no longer has (a board's new version): removed whole

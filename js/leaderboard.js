@@ -534,6 +534,8 @@ class LeaderboardService {
                 limit
             });
 
+            if (typeof Avatar !== 'undefined') Avatar.onBoards(result.data.pictures === true);
+
             // (a board with no time has no ghost either: fetchGhost does not ask for one)
             const empty = this.emptyBoards || (this.emptyBoards = new Set());
             if (Array.isArray(result.data.entries) && !result.data.entries.length) empty.add(legId);
@@ -561,7 +563,7 @@ class LeaderboardService {
         try {
             const result = await this.functions.httpsCallable('getGhost')({ legId, ...which });
             const d = result.data;
-            return { success: true, trace: d.trace, playerName: d.playerName, totalTime: d.totalTime, bike: d.bike, entryId: d.entryId };
+            return { success: true, trace: d.trace, playerName: d.playerName, totalTime: d.totalTime, bike: d.bike, entryId: d.entryId, ...(d.picture ? { picture: d.picture } : {}) };
         } catch (error) {
             // (a board where nobody has left a ghost yet is as it should be)
             if (/no ghost/i.test(error.message || '')) console.log('No ghost on this board yet');

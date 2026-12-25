@@ -830,7 +830,7 @@ class Game {
                 if (!/no ghost/i.test(result.error || '')) console.warn(`Ghosts: no ghost on the board for ${JSON.stringify(which)} (${result.error})`);
                 return null;
             }
-            return { trace: GhostTrace.unpack(GhostTrace.fromBase64(result.trace)), text: result.trace, playerName: result.playerName };
+            return { trace: GhostTrace.unpack(GhostTrace.fromBase64(result.trace)), text: result.trace, playerName: result.playerName, picture: result.picture };
         };
         let lineup = [];
         try {
@@ -841,7 +841,7 @@ class Game {
         if (token !== this.ghostToken) return;
         this.ghosts = lineup
             .filter(g => g.trace.boardId === boardId)
-            .map(g => new GhostRider(this.scene, g.trace, { label: g.label, role: g.role }));
+            .map(g => new GhostRider(this.scene, g.trace, { label: g.label, role: g.role, picture: g.picture }));
     }
 
     // Every ghost off the road, and its marker off the progress bar
@@ -2732,6 +2732,8 @@ class Game {
         if (this.shownWorldStage !== k) {
             this.shownWorldStage = k;
             this.hud.showProgress();
+            // (the rider's own dot on the bar and the strip wears their Google picture, when they are signed in)
+            if (this.hud.setFace) this.hud.setFace(typeof Avatar !== 'undefined' ? Avatar.mine() : '');
         }
         if (this.hud.setGhostMarks) {
             const places = this.ghostPlaces();
@@ -2740,7 +2742,7 @@ class Game {
             if (this.hud.setGhostStrip) {
                 const raceMs = this.raceElapsed();
                 this.ghostStripHalf = HudRules.stripHalf(this.vehicle.speed, this.ghostStripHalf);
-                const ghosts = places.map(mark => ({ role: mark.role, s: mark.s, gapMs: this.ghostGap(mark.ghost, s, raceMs) }));
+                const ghosts = places.map(mark => ({ role: mark.role, s: mark.s, gapMs: this.ghostGap(mark.ghost, s, raceMs), picture: mark.ghost.picture }));
                 this.hud.setGhostStrip(HudRules.ghostStrip(s, this.ghostStripHalf, ghosts), this.ghostStripHalf);
             }
         }
