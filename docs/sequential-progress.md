@@ -3002,6 +3002,21 @@ The owner: "review the animation where the player puts their leg over the bike w
 - The leg-over test passes for all 27 bikes from both sides, luggage included. Beside a bike with wide panniers the rider stands up to 14 cm further out.
 - `world-pickup.test.js` checks the feet on the ground, and the ghost, up to the moment the rider leaves the ground. It read that from `seatFrom`; the two moments were the same (4.02 s) and are not now, so it reads `astride[0]` (4.0 s).
 
+## The graphics level changes without a pause (2026-12-25)
+
+The owner: "is there a way we can change quality level without any slowdown? it pauses when it changes". A level with other shadows or samples needs other shaders for every material, and the first frame of the level compiled them all. They are made ready over some frames now, with the old level still drawn, so a change shows one to two seconds after it is asked for.
+
+The slowest frame of a change on leg 4, on the Mac mini at 2880 x 1800:
+
+| Change | Before | Now |
+|---|---|---|
+| Rich to Full | 2 493 ms | 119 ms |
+| Medium to Low | 1 456 ms | 39 ms |
+| High to Medium | 425 ms | 48 ms |
+| Full to High | 385 ms | 39 ms |
+
+Turning the sun shadows off or on, and a fixed preset, take the same way: 48 to 65 ms at the slowest.
+
 ## The weather does not come and go with the detail (2026-12-25)
 
 The owner: "i don't want it on the first level as it means the view at the lookout will be obscured and it turns on/off frequently with performance, which is jarring. a weather effect should be sticky in terms of on/off".
