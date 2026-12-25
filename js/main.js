@@ -3257,7 +3257,7 @@ class Game {
         });
         stage.addEventListener('pointermove', (event) => {
             if (from === null) return;
-            this.showcaseTurn -= (event.clientX - from) * Game.SHOWCASE_DRAG;
+            this.showcaseTurn += (event.clientX - from) * Game.SHOWCASE_DRAG;
             from = event.clientX;
         });
         const end = () => { from = null; };
