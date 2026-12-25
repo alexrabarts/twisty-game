@@ -284,6 +284,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             else if (kind === 'attribute') node = attribute(g.name, g.type, object, crowded);
             // (one the fragments never read goes no further)
             else if (global.stage === 'vertex' && !g.count && !place.named.has(g.name)) node = T.property(g.type, g.name);
+            else if (kind === 'varying' && place.from.has(g.name)) node = place.from.get(g.name)(global('varying', { name: 'vViewPosition', type: 'vec3' }));
             else if (place.of.has(g.name)) { const { type, parts } = place.of.get(g.name); node = global.stage === 'vertex' ? T.property(type, g.name) : T[type](...parts.map(([at, part]) => T.varyingProperty('vec4', `vShared_${at}`)[part])); }
             else node = g.count ? Array.from({ length: g.count }, (_, i) => T.varyingProperty(g.type, `${g.name}_${i}`)) : T.varyingProperty(g.type, g.name);
             shared.set(key, node);
@@ -323,7 +324,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
 
             const first = GlslNodes.parse(vertex, d), second = GlslNodes.parse(fragment, e), { geometry } = object;
             const taken = first.globals.filter(g => g.k === 'declare' && g.quals.includes('attribute') && (geometry.attributes[g.name] || (object.isInstancedMesh && object[g.name]))).length;
-            const place = places(first, second);
+            const place = places(first, second, vertex);
             const global = globals({ material: source, scene, renderer, lights, object, crowded: taken > BUFFERS, place });
 
             builder.addStack();
@@ -375,12 +376,27 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
     // WebGPU passes at most 16 values from the vertices to the fragments and packs none itself, as WebGL does: the small
     // ones share four-part values, the widest first. Each name's place: which value, and which of its parts
     const SIZE = { float: 1, vec2: 2, vec3: 3 };
-    function places(first, second) {
+    // The haze's place and the fog's depth are the place the light reads, turned round: worked out from it among the
+    // fragments (the road, with its real textures, sent one value more than WebGPU passes). Only where the text sets
+    // the three as three.js does
+    const FROM_VIEW = {
+        vHazeView: ['vHazeView = mvPosition.xyz', view => view.negate()],
+        vFogDepth: ['vFogDepth = - mvPosition.z', view => view.z]
+    };
+    function places(first, second, vertex = '') {
         const crossing = tree => new Map(tree.globals.filter(g => g.k === 'declare' && !g.size && SIZE[g.type] && !g.quals.includes('flat') && (g.quals.includes('varying') || g.quals.includes('in') || g.quals.includes('out'))).map(g => [g.name, g.type]));
         // (only what the fragments' own functions name: the text declares more than it reads)
         const named = new Set();
         for (const list of second.functions.values()) for (const f of list) for (const n of GlslNodes.names(f.body)) named.add(n);
-        const sent = crossing(first), read = crossing(second), left = [], out = new Map();
+        const sent = crossing(first), read = crossing(second), left = [], out = new Map(), from = new Map();
+        if (sent.has('vViewPosition') && read.has('vViewPosition') && vertex.includes('vViewPosition = - mvPosition.xyz')) {
+            for (const [name, [text, make]] of Object.entries(FROM_VIEW)) {
+                if (!named.has(name) || !read.has(name) || !vertex.includes(text)) continue;
+                from.set(name, make);
+                named.delete(name);
+                named.add('vViewPosition');
+            }
+        }
         for (const [name, type] of [...sent].filter(([n]) => read.has(n) && named.has(n)).sort((a, b) => SIZE[b[1]] - SIZE[a[1]])) {
             // (whole in the first with the room, or its parts spread over what is left, or a new one)
             let size = SIZE[type];
@@ -393,7 +409,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             }
             out.set(name, { type, parts });
         }
-        return { of: out, count: left.length, named };
+        return { of: out, count: left.length, named, from };
     }
 
     // WebGPU takes at most 8 vertex buffers and the road's geometry has 15 attributes: those past the plain four are
@@ -474,6 +490,22 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
         return mesh;
     }
 
+    // An effect that reads a target's depth is built for that depth's samples, which the quality ladder changes
+    // (Graphics.setQuality): built again when they do. Unbuilt, the whole picture went black
+    const depthSamples = new WeakMap();
+    function followDepth(material) {
+        let count = '';
+        for (const { value } of Object.values(material.uniforms)) if (value && value.isDepthTexture) count += `${value.renderTarget ? value.renderTarget.samples : 0},`;
+        const was = depthSamples.get(material);
+        if (was === count || (was === undefined && !count)) return;
+        if (was === undefined) {
+            const { customProgramCacheKey } = material;
+            material.customProgramCacheKey = function () { return `${customProgramCacheKey.call(this)} depth ${depthSamples.get(this)}`; };
+        }
+        depthSamples.set(material, count);
+        material.needsUpdate = true;
+    }
+
     // Gives a WebGPU renderer the game's materials
     function install(renderer) {
         const GlslMaterial = makeClass();
@@ -482,6 +514,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
         renderer.renderObject = function (object, scene, camera, geometry, material, ...rest) {
             // (this renderer calls the object's own and leaves the material's out)
             material.onBeforeRender(renderer, scene, camera, geometry, object, rest[0]);
+            if (material.isShaderMaterial) followDepth(material);
             if (object.isPoints) {
                 object.onBeforeRender(renderer, scene, camera, geometry, material, rest[0]);
                 object = squares(object);

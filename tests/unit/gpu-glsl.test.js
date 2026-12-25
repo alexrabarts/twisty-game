@@ -85,6 +85,18 @@ describe('the materials', () => {
         expect(texts(new THREE.MeshLambertMaterial()).fragment).not.toMatch(/NUM_DIR_LIGHTS|unroll_loop/);
     });
 
+    test('the haze and the fog are worked out from the view, where the text sets all three as three.js does', () => {
+        const head = 'varying vec3 vViewPosition; varying vec3 vHazeView; varying float vFogDepth;';
+        const read = parse(`${head}\nvoid main() { gl_FragColor = vec4(vHazeView, vFogDepth); }`);
+        const body = 'vViewPosition = - mvPosition.xyz; vHazeView = mvPosition.xyz; vFogDepth = - mvPosition.z;';
+        const send = text => `${head}\nvoid main() { vec4 mvPosition = vec4(1.0); ${text} gl_Position = mvPosition; }`;
+        const packed = GlslMaterials.places(parse(send(body)), read, send(body));
+        expect([...packed.of.keys()]).toEqual(['vViewPosition']);
+        expect([...packed.from.keys()]).toEqual(['vHazeView', 'vFogDepth']);
+        const moved = body.replace('vHazeView = mvPosition.xyz', 'vHazeView = mvPosition.xyz * 2.0');
+        expect([...GlslMaterials.places(parse(send(moved)), read, send(moved)).of.keys()]).toContain('vHazeView');
+    });
+
     test('the small values between the stages share four-part ones, each part once, and none unread', () => {
         const list = ['vec3 a', 'vec3 b', 'vec3 c', 'vec2 d', 'vec2 e', 'float f', 'vec2 unread', 'vec4 whole'];
         const head = list.map(v => `varying ${v};`).join('\n');
