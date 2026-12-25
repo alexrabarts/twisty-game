@@ -220,7 +220,9 @@ class Scenery {
     // (77 000, what the windows spent while the tiles' build order chose the houses: chosen over the window, nearest
     // first, they fill the cap to the last house, and at 80 000 drew about 10 fewer far trees on the Tremola's first km)
     // (75 500 since the far conifers have four tiers: a far tree costs more, and the window drew 18 to 38 fewer of them)
-    static get HOUSE_TRIANGLES() { return 75500; }
+    // (75 500 before the houses on the bench beside a road were drawn: with them the houses came nearer to the whole
+    // share, 822 triangles more at the Gotthard leg's km 3, and 15 far trees went for it)
+    static get HOUSE_TRIANGLES() { return 74200; }
     // The whole window's triangles the scenery's caps keep under: 3% under LEG_BUDGET (tools/terrain-check.mjs,
     // 450 000), so the window holds it whatever the land, the roads and the riders draw. Game.budgetWindow measures
     // what all but the houses, boulders and trees draw (`rest`), and the room left (setWindowRoom) is shared by rule:
