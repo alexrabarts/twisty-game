@@ -39,6 +39,8 @@ class WorldRail {
     static get CELL_M() { return 8; }
     static get BATTER() { return 1 / 1.5; }
     static get BATTER_M() { return 16; }
+    // How far off a node's cells a track's middle may lie and its bed still take land from beside a road
+    static get GRIP_M() { return 1.5; }
     static get HUB_M() { return 40; }
     static get CROSSING_Y() { return -0.12; }
     // A track's end with another track within this is carried on by it
@@ -114,6 +116,7 @@ class WorldRail {
                 }
             }
         }
+        this.closeHills();
         // The ends no other track carries on from: a buffer stop stands there (RailMesh.buffer)
         this.openEnds = new Set();
         for (const pc of this.pieces) for (const end of [0, pc.n - 1]) {
@@ -123,6 +126,42 @@ class WorldRail {
         this.joinTunnels();
         this.stations = (rail.stations || []).map(st => this.station(st)).filter(Boolean);
         this.routes = (rail.routes || []).map(r => this.route(r)).filter(Boolean);
+    }
+
+    // Track the data calls open, or a bridge, with 11 to 200 m of hill over it, up to a tunnel's mouth: the map's tunnels
+    // begin late there. Cut open, the land stood in slots 8 m wide, the deepest 100 m, beside the ride at Wassen and
+    // over the Schoellenen. From one end's x and z to the other's, each at a sample of one piece
+    static get UNDER_HILL() {
+        return [
+            [1114.7, -8851.6, 1103.8, -8841.3], [798.0, -7514.1, 858.4, -7467.0], [467.5, -7020.3, 464.5, -7023.8], [428.7, -7366.8, 458.3, -7417.8],
+            [480.5, -8661.9, 474.7, -8696.2], [461.9, -8842.5, 447.5, -9073.9], [433.2, -8037.9, 432.4, -8052.7], [483.7, -8664.2, 475.6, -8713.3],
+            [465.3, -8845.9, 451.1, -9074.6], [451.9, -7414.1, 427.3, -7371.9], [464.7, -7018.0, 473.8, -7008.4], [1063.6, -8787.4, 1071.5, -8798.4],
+            [77.9, -1841.4, -21.2, -1972.3], [-17648.5, 8388.6, -17639.5, 8312.7], [-7893.9, 5363.6, -7903.8, 5362.4]
+        ];
+    }
+
+    // And track it calls open where the land lies 8 to 44 m under it, up to a bridge that begins late: a bank filled the
+    // gorge there and the bridge stood beside it over nothing, at Wassen on the hill itself
+    static get OVER_GORGE() {
+        return [
+            [465.3, -8792.6, 461.9, -8842.5], [469.3, -8787.2, 465.3, -8845.9], [1038.6, -8754.0, 1036.4, -8750.1], [758.9, -7545.0, 762.7, -7541.8],
+            [784.9, -7528.8, 766.6, -7543.2], [64.3, -4092.6, 73.4, -4126.3], [73.9, -4091.0, 78.8, -4110.2], [78.9, -4092.2, 81.9, -4106.7],
+            [84.3, -4148.7, 79.2, -4129.7], [104.2, -4153.3, 101.6, -4143.8], [22.0, -3701.6, 21.4, -3696.8], [-233.3, -3311.4, -221.8, -3332.9],
+            [-26234.2, -6082.3, -26171.1, -6091.4], [-8511.2, 5217.3, -8534.5, 5198.5], [-17653.4, 8432.1, -17651.8, 8417.4]
+        ];
+    }
+
+    // Lays those stretches in the tunnels and on the bridges they lead to
+    closeHills() {
+        const F = WorldRail.FLAG;
+        for (const [flag, [ax, az, bx, bz]] of [...WorldRail.UNDER_HILL.map(at => [F.tunnel, at]), ...WorldRail.OVER_GORGE.map(at => [F.bridge, at])]) {
+            const ends = [[ax, az], [bx, bz]].map(([x, z]) => new Map(this.near(x, z, 1).map(o => [o.pc, o.i + (o.t > 0.5 ? 1 : 0)])));
+            for (const [pc, i] of ends[0]) {
+                if (!ends[1].has(pc)) continue;
+                const j = ends[1].get(pc);
+                for (let k = Math.min(i, j); k < Math.max(i, j); k++) pc.f[k] = (pc.f[k] & ~(F.bridge | F.tunnel)) | flag;
+            }
+        }
     }
 
     // The tunnels' mouths where tracks lie side by side or a piece ends. A track that goes on from a tunnel's end beside a
@@ -252,6 +291,19 @@ class WorldRail {
         return false;
     }
     static get BED_MOST_M() { return 6; }
+    // How far out from the bed's edge a pit is cut (pitsNear), where a cutting's wall stands (RailMesh.cutting)
+    static get PIT_SIDE_M() { return 0.3; }
+    // Land this far over a gallery's roof line covers the roof's slab
+    static get BURIED_M() { return 0.6; }
+    // Whether the land lies over the whole of gallery segment i (`height(x, z)`: the land's, null where none is held)
+    static buried(pc, i, height) {
+        if (!(pc.f[i] & WorldRail.FLAG.gallery)) return false;
+        const half = WorldRail.tubeHalf(pc, i), up = pc.section.roof + WorldRail.BURIED_M;
+        return [0, 0.5, 1].every(t => {
+            const fr = RailMesh.frame(pc, i, t);
+            return [-half, 0, half].every(u => { const y = height(fr.x + fr.rx * u, fr.z + fr.rz * u); return y === null || y > fr.y + up; });
+        });
+    }
 
     // The half width of the bed at a sample (a double track carries two)
     static bedHalf(pc, i) {
@@ -274,7 +326,7 @@ class WorldRail {
         const best = new Float64Array(count).fill(Infinity), target = new Float64Array(count), held = new Uint8Array(count), cap = new Float64Array(count).fill(Infinity), reachOf = new Float64Array(count), deckNear = new Float64Array(count).fill(Infinity);
         const F = WorldRail.FLAG, heights = tile.heights;
         const owner = new Int32Array(count).fill(-1), heldD = new Float64Array(count);
-        const laidOver = new Uint8Array(count);
+        const laidOver = new Uint8Array(count), grip = new Float64Array(count).fill(Infinity);
         const seen = new Set();
         for (const { pc, i } of segs) {
             const key = pc.id * 1e6 + i;
@@ -306,8 +358,11 @@ class WorldRail {
                         if (d > far) continue;
                         // (the land over a tunnel behind its portal keeps its height: the headwall fronts it)
                         if (portals.some(o => (nx - o.x) * o.ux + (nz - o.z) * o.uz > 0 && Math.abs((nx - o.x) * o.uz - (nz - o.z) * o.ux) < o.half + WorldRail.BATTER_M)) continue;
-                        // (held: the node's cells reach into the bed; their square round the node, grown by the bed's half)
-                        const inside = Math.abs(nx - px) <= hold && Math.abs(nz - pz) <= hold && !(steep && d > half + cell * WorldRail.STEEP_CELLS);
+                        // (held: the node's cells, a square of two cells a side round it, reach within the bed's half. The bed read
+                        // as a square too, a node 17 m off by the corner was dug down against a road's wall above Airolo)
+                        const short = Math.hypot(Math.max(0, Math.abs(nx - px) - cell), Math.max(0, Math.abs(nz - pz) - cell));
+                        const inside = short <= half && !(steep && d > half + cell * WorldRail.STEEP_CELLS);
+                        if (inside && !bridge) grip[n] = Math.min(grip[n], short);
                         if (bridge) {
                             if (inside) { cap[n] = Math.min(cap[n], py - WorldRail.DECK_M - WorldRail.BRIDGE_UNDER_M); deckNear[n] = Math.min(deckNear[n], d); }
                             continue;
@@ -356,7 +411,8 @@ class WorldRail {
             if (zones && zones[n] !== 0 && zones[n] !== 2) continue;
             // (track laid by a road junction moves no land beside the road's band: the road lost its verge there, and by the
             // rack line's gallery 11 m of its side. The pits below clear the ballast)
-            if (laidOver[n] && protectedBeside(n)) continue;
+            // (nor does a bed that only just comes into a node's cells: by Airolo it dug 6 m from under the ride's wall)
+            if ((laidOver[n] || (held[n] && grip[n] > WorldRail.GRIP_M)) && protectedBeside(n)) continue;
             let h = heights[n];
             if (held[n]) { h = target[n]; beds[n] = 1; }
             else if (best[n] < Infinity) {
@@ -398,6 +454,9 @@ class WorldRail {
         };
         const pits = [];
         const segs = this.near(x0 + 256, z0 + 256, 256 * Math.SQRT2 + 10);
+        // (a gallery the hill lies over keeps it: its box is cut out of the land under the roof, and a pit dug from the top
+        // laid the roof bare in a trench, with the side road above Göschenen standing over it on nothing)
+        const buried = (pc, i) => WorldRail.buried(pc, i, height);
         const byPiece = new Map();
         for (const { pc, i } of segs) {
             if (pc.f[i] & (F.tunnel | F.crossing)) continue;
@@ -407,18 +466,18 @@ class WorldRail {
                 const fr = RailMesh.frame(pc, i, t);
                 return [-top, 0, top].some(u => { const y = height(fr.x + fr.rx * u, fr.z + fr.rz * u); return y !== null && y > fr.y + (deck ? -WorldRail.DECK_M : pc.section.ballastY - 0.05); });
             });
-            if (!over) continue;
+            if (!over || buried(pc, i)) continue;
             if (!byPiece.has(pc)) byPiece.set(pc, new Set());
             // (a deck's own segments only: padded, its cut took the foot of the road's bank beside it at Hospental)
             const pad = deck ? 0 : WorldRail.PIT_PAD;
-            for (let k = i - pad; k <= i + pad; k++) if (k >= 0 && k < pc.n - 1 && !(pc.f[k] & (F.tunnel | F.crossing)) && ((pc.f[k] & F.bridge) !== 0) === deck) byPiece.get(pc).add(k);
+            for (let k = i - pad; k <= i + pad; k++) if (k >= 0 && k < pc.n - 1 && !(pc.f[k] & (F.tunnel | F.crossing)) && ((pc.f[k] & F.bridge) !== 0) === deck && !buried(pc, k)) byPiece.get(pc).add(k);
         }
         for (const [pc, set] of byPiece) {
             const list = [...set].sort((a, b) => a - b);
             const quads = [];
             let lo = Infinity, hi = -Infinity, zlo = Infinity, zhi = -Infinity;
             list.forEach((i, k) => {
-                const half = WorldRail.bedHalf(pc, i) + 0.3;
+                const half = WorldRail.bedHalf(pc, i) + WorldRail.PIT_SIDE_M;
                 const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, i + 1);
                 const c = [[a.x - a.rx * half, a.z - a.rz * half], [b.x - b.rx * half, b.z - b.rz * half], [b.x + b.rx * half, b.z + b.rz * half], [a.x + a.rx * half, a.z + a.rz * half]];
                 const first = k === 0 || list[k - 1] !== i - 1, last = k === list.length - 1 || list[k + 1] !== i + 1;

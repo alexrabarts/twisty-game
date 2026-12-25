@@ -536,6 +536,9 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
     static get LAY_REACH() { return 8; }
     // A road's strip holds the free nodes within this many nodes of it up at the batter (its own fill)
     static get LAY_HOLD() { return 3; }
+    // How far a railway's bed gives where a step beside it asks for it: the bed's own bank covers that (RailMesh.bankDown),
+    // and held to its full height the land beside a road under a railway stood steeper than it is laid anywhere else
+    static get BED_GIVE_M() { return 1; }
     // The tiles whose laid land is kept (about 110 kB each)
     static get LAY_KEPT() { return 32; }
 
@@ -623,7 +626,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 for (let b = Math.max(0, j - K); b <= Math.min(span - 1, j + K); b++) {
                     const row = (b - j + K) * wide + K - i;
                     for (let a = Math.max(0, i - K), to = Math.min(span - 1, i + K); a <= to; a++) {
-                        const at = b * span + a, fall = bank[row + a], low = h - foot[row + a];
+                        const at = b * span + a, fall = bank[row + a], low = h - foot[row + a] - (bed ? TerrainMesh.BED_GIVE_M : 0);
                         if (!bed && h + fall < over[at]) over[at] = h + fall;
                         if (!bed && h - fall > under[at]) under[at] = h - fall;
                         if (low > fill[at]) fill[at] = low;

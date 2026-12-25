@@ -1750,15 +1750,19 @@ class RoadMesh {
             if (g && sides.owner >= 0) for (const [j, k] of [[0, 1], [n - 1, n - 2]]) {
                 if (n < 3 || !row[k] || row[j] || mouth[j] || mouth[k] || (end[j] && end[j].blocked) || ((sides[j].bits | sides[k].bits) & 7) || clear(Math.min(j, k))) continue;
                 const span = Math.hypot(sides[j][key][0] - end[k].at[0], sides[j][key][2] - end[k].at[2]);
-                let last = null;
+                let last = null, far = 0;
                 for (let d = 1; d < span; d++) {
                     const between = { ...sides[k] };
                     for (const c of ['l', 'r', 'lc', 'rc']) if (sides[k][c] && sides[j][c]) between[c] = sides[k][c].map((v, m) => v + (sides[j][c][m] - v) * d / span);
                     const e = RoadMesh.wallEnd(between, key, foot, guard, true);
                     if (!e || e.blocked) break;
                     last = e;
+                    far = d;
                 }
                 if (!last) continue;
+                // (a metre of wall that turns from its run is a splinter of its coping)
+                const px = last.at[0] - end[k].at[0], pz = last.at[2] - end[k].at[2];
+                if (far < 2 && Math.abs(px * last.out[0] + pz * last.out[1]) > 0.2 * Math.hypot(px, pz)) continue;
                 end[j] = last;
                 row[j] = true;
                 wingEnd[j] = j > k ? 1 : -1;
@@ -2305,11 +2309,15 @@ class RoadMesh {
                     // (none where a retaining wall stands at the open row beside it, or the two rows before that: the wall meets the
                     // structure, and the fill's side stood open beside the wall's end, a flap)
                     const n = sides[k - 1] && !(sides[k - 1].bits & 7) ? k - 1 : k + 1;
-                    // (but for one no higher than SILL_M: the land lies that near under the verge, and nothing filled the gap)
+                    // (but for one no higher than SILL_M down to its foot, at the open row too: the land lies that near under the verge, and nothing filled the gap)
                     const e = openEnd(side, k, key, outOf(side), true);
                     if (!(e && !e.blocked && e.kind === 'apron')) return null;
-                    if (plan && [0, 1, 2].some(i => plan.row[key][n + (n - k) * i]) && !(e.at[1] - e.y <= RoadMesh.SILL_M)) return null;
-                    return fillOut(e, true);
+                    const fill = fillOut(e, true);
+                    if (fill && plan && [0, 1, 2].some(i => plan.row[key][n + (n - k) * i])) {
+                        const next = openEnd(sides[n], n, key, outOf(sides[n]), true), on = next && !next.blocked && next.kind === 'apron' ? fillOut(next) : null;
+                        if (![[e, fill], ...(on ? [[next, on]] : [])].every(([from, to]) => from.at[1] - Math.min(from.y, to.y) <= RoadMesh.SILL_M)) return null;
+                    }
+                    return fill;
                 };
                 return { l: l || slope('l'), r: r || slope('r'), beside: { l: null, r: null } };
             }
@@ -3129,7 +3137,7 @@ class RoadMesh {
         const parts = [];
         for (const run of runs) {
             delete run.wallsOn;
-            parts.push(yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner ?? -1) : null));
+            parts.push(yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner ?? -1, true) : null));
         }
         // A side road's wall that reaches a node goes on in the side road that starts there, as a wall goes on from its
         // last row (wallPlan `went`): planned alone, the next road's first row stood 2 m over the land, under the
@@ -3152,7 +3160,7 @@ class RoadMesh {
             const on = { l: [reaches(0, 'l'), reaches(last, 'l')], r: [reaches(0, 'r'), reaches(last, 'r')] };
             if (!on.l.some(Boolean) && !on.r.some(Boolean)) continue;
             run.wallsOn = on;
-            parts[i] = yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner) : null);
+            parts[i] = yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner, true) : null);
         }
         // A road drawn in pieces (a side road's stub and the road on from it) cuts a wall that runs across the joint in
         // two: one piece's wall carried a parapet and stopped at the joint, the other's ran on as a bare coping. A wall
@@ -3164,7 +3172,7 @@ class RoadMesh {
             const meets = w => [w.points[0], w.points[w.points.length - 1]].some(p => others.some(q => Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.05));
             if (!others.length || !parts[i].walls.some(w => !w.rail.some(Boolean) && meets(w))) continue;
             run.railedEnds = others;
-            parts[i] = yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner ?? -1) : null);
+            parts[i] = yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner ?? -1, true) : null);
         }
         runs.forEach((run, i) => {
             const part = parts[i];
@@ -3974,17 +3982,18 @@ class Carriageways {
         }
     }
 
-    // The turn from one side edge into the next at a node they share, as the cosine of its angle (1 straight on), or null
-    // where either's samples have not arrived
-    turnAt(edge, next, node) {
-        const way = e => {
+    // The turn from one side edge at its node into the next at its own (one node, or the two ends of a piece too short to
+    // have a way: JOINT_M), as the cosine of its angle (1 straight on), or null where either's samples have not arrived
+    static get JOINT_M() { return 3; }
+    turnAt(edge, node, next, nextNode) {
+        const way = (e, node) => {
             const s = this.data.edgeSamples(e.id);
             if (!s) return null;
             const n = s.x.length, at = e.a === node ? k => k : k => n - 1 - k, k = Math.min(2, n - 1);
             const dx = s.x[at(k)] - s.x[at(0)], dz = s.z[at(k)] - s.z[at(0)], l = Math.hypot(dx, dz) || 1;
             return [dx / l, dz / l];
         };
-        const a = way(edge), b = way(next);
+        const a = way(edge, node), b = way(next, nextNode);
         return a && b ? -(a[0] * b[0] + a[1] * b[1]) : null;
     }
 
@@ -4004,16 +4013,16 @@ class Carriageways {
         let whole = true;
         if (edge && degree) {
             for (const start of [edge.a, edge.b]) {
-                let node = start, from = edge;
+                let node = start, from = edge, left = start;
                 while (degree[node] === 2) {
                     const next = (this.byNode.get(node) || []).find(e => !set.has(e.id));
                     if (!next || next.onRide) break;
-                    const turn = corners ? this.turnAt(from, next, node) : 1;
+                    const joint = next.length < Carriageways.JOINT_M, turn = corners && !joint && from.length >= Carriageways.JOINT_M ? this.turnAt(from, left, next, node) : 1;
                     if (turn === null) whole = false;
                     else if (turn < Carriageways.CORNER_COS) break;
-                    from = next;
                     set.add(next.id);
                     node = next.a === node ? next.b : next.a;
+                    if (!joint) { from = next; left = node; }
                 }
             }
         }
@@ -4077,9 +4086,10 @@ class Carriageways {
     // A guard for the structures of road `owner` (-1 the ride, else a side edge id): clear(x, z, y0, y1, margin) is true
     // where they stand in no other road's carriageway. A side road's own chain is its own; the ride's own carriageway
     // counts against the ride's structures, which never stand on it (only another leg of it, a hairpin's other side)
-    guard(owner) {
+    // (`walls`: a wall ends at a sharp corner of its own chain, where the next road is another's; a deck goes on round it)
+    guard(owner, walls = false) {
         this.sync();
-        const own = owner >= 0 ? this.chainOf(owner, true) : null;
+        const own = owner >= 0 ? this.chainOf(owner, walls) : null;
         // The ride's own works never move for the ride: its retaining walls between two legs are the physics' walls
         // (WorldGround.onRetainingWall), and where its verge meets another leg's the physics reads the verge as ground
         const skip = own ? road => road >= 0 && own.has(road) : road => road === -1;

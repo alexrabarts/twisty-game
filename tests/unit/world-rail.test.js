@@ -471,3 +471,26 @@ describe.each(Object.entries(FOLDERS))('the railways of %s', (base, id) => {
         expect({ counts, over }).toEqual({ counts, over: [] });
     });
 });
+
+describe('the stretches the data calls open under a hill or over a gorge', () => {
+    const F = WorldRail.FLAG;
+    const rails = ['susten', 'furka', 'haslital'].map(name => new WorldRail(WorldRail.decode(JSON.parse(fs.readFileSync(path.join(ROOT, `assets/rail/${name}.json`), 'utf8')))));
+    // The flags along the one piece both ends lie on, null where no folder has it
+    const flagsOf = ([ax, az, bx, bz]) => {
+        for (const rail of rails) for (const a of rail.near(ax, az, 1)) for (const b of rail.near(bx, bz, 1)) {
+            if (a.pc !== b.pc) continue;
+            const [i, j] = [a, b].map(o => o.i + (o.t > 0.5 ? 1 : 0)).sort((p, q) => p - q);
+            if (j > i) return Array.from(a.pc.f.slice(i, j));
+        }
+        return null;
+    };
+
+    test('each is found in the shipped lines and lies in a tunnel, or on a bridge', () => {
+        // (the last sample of the twin of a longer tunnel may be open with it: WorldRail.joinTunnels)
+        const missed = [...WorldRail.UNDER_HILL.map(at => [F.tunnel, at]), ...WorldRail.OVER_GORGE.map(at => [F.bridge, at])].filter(([flag, at]) => {
+            const flags = flagsOf(at);
+            return !flags || flags.filter(f => f & flag).length < flags.length * 0.8;
+        });
+        expect(missed).toEqual([]);
+    });
+});

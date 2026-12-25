@@ -242,7 +242,7 @@ class RailMesh {
             }
             if (f & F.crossing) this.rails(out, pc, i, true);
             else {
-                if (f & F.bridge) this.deck(out, pc, i, i + 1, true);
+                if (f & F.bridge) { this.deck(out, pc, i, i + 1, true); this.cutting(out, pc, i); }
                 else if (lv === 3) this.bed(out, pc, i, i + 1);
                 else if (spanEnd <= i) {
                     // (a straight run of one kind as one span, but where the bed's shoulder eases up to a crossing)
@@ -308,7 +308,39 @@ class RailMesh {
             RailMesh.quad(out, RailMesh.at(a, sgn * half, fa), RailMesh.at(b, sgn * half, fb), RailMesh.at(b, sgn * top, S.ballastY), RailMesh.at(a, sgn * top, S.ballastY), col);
         }
         this.underpass(out, pc, i, j, half);
+        for (let k = i; k < j; k++) this.cutting(out, pc, k);
         this.top(pc, i, j, a, b);
+    }
+
+    // The walls of a cutting: where the land by the bed may not be laid back (a road's band beside it), the pit's side is
+    // a step of bare earth (WorldRail.pitsNear), and a wall of stone holds it from CUT_MIN_M up. Along a gallery the pit
+    // lies open over the roof: there it stands on the roof's edge
+    static get CUT_MIN_M() { return 0.4; }
+    cutting(out, pc, i) {
+        const F = WorldRail.FLAG, S = pc.section, gallery = (pc.f[i] & F.gallery) !== 0;
+        if (gallery && WorldRail.buried(pc, i, this.landAt)) return;
+        const half = WorldRail.bedHalf(pc, i) + WorldRail.PIT_SIDE_M - 0.02;
+        const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, i + 1), stone = RailMesh.tint(RailMesh.COLOUR.stone, pc.x[i], pc.z[i], 0.05);
+        const foot = (fr, k) => (gallery ? S.roof + 0.7 : pc.f[i] & F.bridge ? -WorldRail.DECK_M - 0.15 : pc.formation[k]) - 0.1;
+        for (const sgn of [-1, 1]) {
+            const up = fr => { const y = this.landAt(fr.x + fr.rx * sgn * (half + 0.1), fr.z + fr.rz * sgn * (half + 0.1)); return y === null ? null : y - fr.y; };
+            const ua = up(a), ub = up(b), fa = foot(a, i), fb = foot(b, i + 1);
+            if (ua === null || ub === null || Math.max(ua - fa, ub - fb) < RailMesh.CUT_MIN_M) continue;
+            const ta = Math.max(fa, ua + 0.05), tb = Math.max(fb, ub + 0.05), u = sgn * half, back = sgn * (half + 0.3);
+            RailMesh.coursed(out, RailMesh.at(a, u, fa), RailMesh.at(b, u, fb), RailMesh.at(b, u, tb), RailMesh.at(a, u, ta), stone, 0.45);
+            RailMesh.quad(out, RailMesh.at(a, u, ta), RailMesh.at(b, u, tb), RailMesh.at(b, back, tb), RailMesh.at(a, back, ta), stone);
+        }
+        // (and across the gallery's roof where the hill closes over it)
+        if (!gallery) return;
+        for (const [fr, k, next] of [[a, i, i - 1], [b, i + 1, i + 1]]) {
+            if (next < 0 || next >= pc.n - 1 || !(pc.f[next] & F.gallery) || !WorldRail.buried(pc, next, this.landAt)) continue;
+            const way = next < i ? -0.1 : 0.1, low = foot(fr, k), n = 4;
+            const top = u => { const y = this.landAt(fr.x + fr.rx * u + Math.sin(fr.heading) * way, fr.z + fr.rz * u + Math.cos(fr.heading) * way); return Math.max(low, (y === null ? fr.y + low : y) - fr.y + 0.05); };
+            for (let m = 0; m < n; m++) {
+                const u0 = -half + (2 * half * m) / n, u1 = u0 + (2 * half) / n;
+                RailMesh.coursed(out, RailMesh.at(fr, u0, low), RailMesh.at(fr, u1, low), RailMesh.at(fr, u1, top(u1)), RailMesh.at(fr, u0, top(u0)), stone, 0.45);
+            }
+        }
     }
 
     // The bank from the bed's edge down to the land, `da` and `db` metres at its two ends, in the land's own colours. In a

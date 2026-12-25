@@ -3723,6 +3723,9 @@ class WorldEnvironment {
     endedRows(edgeId, rows) {
         const edge = this.data.edges[edgeId], nodes = this.data.nodes;
         if (!edge || edge.id !== edgeId || edge.onRide || !nodes || !nodes.degree || rows.length < 2) return rows;
+        // (a stub this short that WorldData.dropSpurs keeps paves the outside of a corner: rounded off, it left the lookout's
+        // edge above Airolo open)
+        if (edge.length < WorldData.SPUR_M / 2) return rows;
         const E = WorldEnvironment.ROAD_END, rideEnds = this.rideEnds();
         const tail = (row, next, node) => {
             if (nodes.degree[node] !== 1 || rideEnds.has(node) || row.bits & 5 || Math.hypot(row.x - nodes.x[node], row.z - nodes.z[node]) > 0.5) return [];
@@ -3730,6 +3733,12 @@ class WorldEnvironment {
             const reach = Math.min(E.mostM, row.width / 2);
             // (a bridge's end where it stands on land; one the map leaves in the air keeps its deck's end)
             if (row.bits & 2 && Math.abs(this.ground.landY(row.x + way * reach * Math.sin(row.heading), row.z + way * reach * Math.cos(row.heading), Infinity) - row.y) > E.deckM) return [];
+            // (where another road goes on from it, two ends the map does not join: a round end there laid its gravel across
+            // the carriageway by Airolo. It runs on straight, a little under the other, so no strip of land shows between)
+            const px = row.x + way * E.onM * Math.sin(row.heading), pz = row.z + way * E.onM * Math.cos(row.heading);
+            let goesOn = false;
+            if (this.carriageways) this.carriageways.each(px, pz, 0, r => { if (r.road !== edgeId && r.depth > 0 && Math.abs(r.y - row.y) < E.levelM) goesOn = true; });
+            if (goesOn) return [{ ...row, x: px, z: pz, y: row.y - E.underM, s: row.s === undefined ? undefined : row.s + way * E.onM, i: undefined, keep: true, unlined: true }];
             return E.shares.concat(1 + E.vergeM / reach).map(share => {
                 const d = share * reach, x = row.x + way * d * Math.sin(row.heading), z = row.z + way * d * Math.cos(row.heading);
                 const width = Math.max(0.1, row.width * Math.sqrt(Math.max(0, 1 - share * share))), fall = d * E.fall;
@@ -3749,8 +3758,9 @@ class WorldEnvironment {
     }
 
     // A finished road end: how far it reaches at most, where along that its rows lie, its verge past it, how steeply it
-    // follows the land down or up, how far over the land it is laid, and how near the land a deck's end must lie
-    static get ROAD_END() { return Object.freeze({ mostM: 2.6, shares: Object.freeze([0.3, 0.55, 0.75, 0.9, 0.99]), vergeM: 0.9, fall: 0.35, overM: 0.03, deckM: 1 }); }
+    // follows the land down or up, how far over the land it is laid, and how near the land a deck's end must lie. Where
+    // another road (level with it within levelM) lies onM past the end it goes on that far, underM lower
+    static get ROAD_END() { return Object.freeze({ mostM: 2.6, shares: Object.freeze([0.3, 0.55, 0.75, 0.9, 0.99]), vergeM: 0.9, fall: 0.35, overM: 0.03, deckM: 1, onM: 0.5, levelM: 0.5, underM: 0.04 }); }
 
     drawSideRibbons(k, group, near) {
         for (const mesh of group.userData.ribbonMeshes || []) {
