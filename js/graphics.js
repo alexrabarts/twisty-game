@@ -1104,6 +1104,14 @@ class Graphics {
             : null;
     }
 
+    // The camera's projection as GL has it, depth from -1 to 1: the passes that read the depth are written for that, and
+    // WebGPU's runs from 0 to 1
+    static glView(camera) {
+        const m = (Graphics.glMatrix || (Graphics.glMatrix = new THREE.Matrix4())).copy(camera.projectionMatrix);
+        if (camera.coordinateSystem === THREE.WebGPUCoordinateSystem) for (let c = 0; c < 16; c += 4) m.elements[c + 2] = 2 * m.elements[c + 2] - m.elements[c + 3];
+        return m;
+    }
+
     // How high the horizon's pale colour reaches up the sky before the mid colour takes over (the sine of the
     // elevation): a leg's sky keeps it low; a world's is wider (WorldLooks.horizonSpan)
     static get HORIZON_SPAN() { return 0.22; }
@@ -1666,7 +1674,7 @@ class Graphics {
         const now = this.gradeNow;
         c.uAO.value = 0;
         if (fx.ao && this.aoTargets && this.sceneTarget.depthTexture) {
-            const p = camera.projectionMatrix.elements;
+            const p = Graphics.glView(camera).elements;
             const depth = this.sceneTarget.depthTexture;
             const ao = this.aoMaterials[fx.ao];
             ao.uniforms.tDepth.value = depth;
@@ -1689,7 +1697,7 @@ class Graphics {
         if (c.uWet.value > 0.001) {
             camera.updateMatrixWorld();
             c.tDepth.value = this.sceneTarget.depthTexture;
-            c.uProjInv.value.copy(camera.projectionMatrixInverse);
+            c.uProjInv.value.copy(Graphics.glView(camera)).invert();
             c.uCamWorld.value.copy(camera.matrixWorld);
         }
         c.uStreak.value = fx.streaks && this.streakDrawn && now ? now.glare * Graphics.STREAK : 0;
@@ -1697,7 +1705,7 @@ class Graphics {
         c.uGradeDepth.value = c.uGrade.value && this.atmosphereSupported && this.sceneTarget.depthTexture ? 1 : 0;
         if (c.uGradeDepth.value) {
             c.tDepth.value = this.sceneTarget.depthTexture;
-            c.uProjInv.value.copy(camera.projectionMatrixInverse);
+            c.uProjInv.value.copy(Graphics.glView(camera)).invert();
         }
         if (c.uGrade.value) {
             c.uGradeShadow.value.fromArray(now.shadow);
@@ -1729,10 +1737,10 @@ class Graphics {
             }, { defines: { CLOUD_STEPS: sea.steps, CLOUD_GROW: sea.grow.toFixed(3) } });
             this.cloudMaterials.set(sea.steps, march);
         }
-        const u = march.uniforms, depth = this.sceneTarget.depthTexture, p = camera.projectionMatrix.elements;
+        const u = march.uniforms, depth = this.sceneTarget.depthTexture, p = Graphics.glView(camera).elements;
         camera.updateMatrixWorld();
         u.tDepth.value = depth;
-        u.uProjInv.value.copy(camera.projectionMatrixInverse);
+        u.uProjInv.value.copy(Graphics.glView(camera)).invert();
         u.uCamWorld.value.copy(camera.matrixWorld);
         u.uLayer.value.set(sea.base, sea.top, sea.sigma, sea.swell);
         u.uSun.value.copy(this.sunDirection);
@@ -1781,7 +1789,7 @@ class Graphics {
 
         camera.updateMatrixWorld();
         c.tDepth.value = this.sceneTarget.depthTexture;
-        c.uProjInv.value.copy(camera.projectionMatrixInverse);
+        c.uProjInv.value.copy(Graphics.glView(camera)).invert();
         c.uCamWorld.value.copy(camera.matrixWorld);
         if (scene.fog) c.uFogColor.value.copy(scene.fog.color);
         // Shafts with no height fog (a part over a deep drop) leave the fog off

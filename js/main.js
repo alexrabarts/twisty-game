@@ -1676,14 +1676,15 @@ class Game {
     init() {
         this.scene = new THREE.Scene();
         
-        this.renderer = new THREE.WebGLRenderer({ 
+        // (the WebGPU one is made before the game: it is not ready at once)
+        this.renderer = window.gpuRenderer || new THREE.WebGLRenderer({
             antialias: true,
             powerPreference: 'high-performance'
         });
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.type = window.gpuRenderer ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
         this.renderer.shadowMap.autoUpdate = true;
         this.renderer.toneMappingExposure = 0.8;
         document.body.appendChild(this.renderer.domElement);
@@ -5566,8 +5567,13 @@ document.addEventListener('keydown', (event) => {
 });
 
 // Start the game when page loads
-window.addEventListener('load', () => {
+window.addEventListener('load', async () => {
     try {
+        if (window.TWISTY_GPU) {
+            window.gpuRenderer = await GpuRenderer.create();
+            // (no WebGPU after all: the page again, on WebGL)
+            if (!window.gpuRenderer) { location.replace(location.href.replace(/([?&])gpu\b=?[^&#]*&?/, '$1')); return; }
+        }
         console.log('Window loaded, creating game...');
         window.game = new Game();
         console.log('Game created successfully');
