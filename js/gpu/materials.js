@@ -486,7 +486,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
         };
     }
 
-    return { install, program, texts, sorted };
+    return { install, program, texts, sorted, places, packed };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { GlslMaterials };
