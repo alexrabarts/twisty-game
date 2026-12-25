@@ -1,0 +1,64 @@
+/**
+ * @jest-environment node
+ */
+// The group does not sit behind slow cars (GROUP.pass.car): over the first minutes down from the lookout, where the
+// ride meets cars going its way alone and nose to tail, the riders go by, in file and past a whole row, none waits
+// behind for long, and none touches a car or rides out toward one that comes. The player here rides through the cars,
+// so that the riders alone meet them. Before, one rider sat behind two cars for the rest of the leg (759 s) and the
+// others behind that rider.
+import { describe, test, expect } from '@jest/globals';
+import { loadGame } from '../helpers/load-game.js';
+import { diskFetch } from '../helpers/world-fetch.js';
+import { groupRide } from '../helpers/world-group.js';
+
+const game = loadGame(undefined, []);
+const { THREE, Traffic, WorldEnvironment, CHARACTERS } = game;
+const SECONDS = 250;
+// A bike this close behind another, or behind a car, is in its queue (m)
+const QUEUE_M = 40;
+
+describe('the group behind slow cars', () => {
+    for (const seed of [7, 8]) {
+        test(`seed ${seed}: the riders go by, and no one waits long`, async () => {
+            const { fetchFn } = diskFetch();
+            const env = await WorldEnvironment.load(new THREE.Scene(), { id: 'lookout-andermatt', fetchFn, models: null, digest: async () => '0' });
+            env.scenery.buildTile = () => null;
+            const route = env.route, sOf = v => route.fromUnits(v.currentSegment + v.segmentProgress);
+            const waits = new Map(), targets = new Map(), touched = [], toward = [];
+            let behind = 0, rode = 0, longest = 0, passed = 0;
+            groupRide(game, env, {
+                rider: CHARACTERS[0], seed, cars: true, seconds: SECONDS,
+                player: { s: 130, through: true, drive: Traffic.LANE_DRIVE ? Traffic.LANE_DRIVE.bike : undefined, pace: () => 17 },
+                onFrame: ({ t, traffic, riders }) => {
+                    const group = traffic.group;
+                    for (const bike of riders) {
+                        const ride = bike.ride, out = ride.pass.phase === 'out' || ride.pass.phase === 'by';
+                        const target = ride.pass.phase && ride.pass.target && ride.pass.target.car ? ride.pass.target : null;
+                        if (target && targets.get(bike) !== target) passed += ride.pass.row.length;
+                        targets.set(bike, target);
+                        for (const car of traffic.cars) {
+                            const d = sOf(car) - ride.s;
+                            if (car.direction < 0) { if (out && Math.abs(d) < 30) toward.push([+t.toFixed(1), Math.round(d)]); continue; }
+                            const wide = (car.spec.width + Traffic.sizeOf('bike', bike.model).width) / 2;
+                            if (Math.abs(d) < car.half + 1 && Math.abs(group.sideOf(ride)) < wide) touched.push([+t.toFixed(1), +d.toFixed(1)]);
+                        }
+                        if (ride.state !== 'ride') { waits.delete(bike); continue; }
+                        rode++;
+                        let j = ride.index - 1, s = ride.s;
+                        while (j >= 0 && !group.line[j].car && group.line[j].s - s < QUEUE_M) s = group.line[j--].s;
+                        if (ride.pass.phase || j < 0 || !group.line[j].car || group.line[j].s - s >= QUEUE_M) { waits.delete(bike); continue; }
+                        behind++;
+                        waits.set(bike, (waits.get(bike) || 0) + 1);
+                        longest = Math.max(longest, waits.get(bike) / 60);
+                    }
+                }
+            });
+            console.log(`seed ${seed}: ${passed} cars passed, ${Math.round(100 * behind / rode)}% of the ride behind a car, the longest wait ${Math.round(longest)} s`);
+            expect(touched.slice(0, 5)).toEqual([]);
+            expect(toward.slice(0, 5)).toEqual([]);
+            expect(passed).toBeGreaterThanOrEqual(8);
+            expect(longest).toBeLessThan(120);
+            expect(behind / rode).toBeLessThan(0.5);
+        }, 600000);
+    }
+});
