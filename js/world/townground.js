@@ -706,6 +706,7 @@ class TownGround {
                 marks.push(part + k, u);
             }
         };
+        const drawn = new Set(segments);
         for (const code of segments) {
             const i = code >> 1, sign = code & 1 ? 1 : -1;
             const width = this.want[code];
@@ -735,6 +736,15 @@ class TownGround {
             quad(a.edgeHi, b.edgeHi, b.kerbOut, a.kerbOut, kerb, 0, a.s, b.s);
             quad(a.kerbOut, b.kerbOut, b.walkOut, a.walkOut, walk, 1, a.s, b.s);
             quad(a.walkOut, b.walkOut, b.footOut, a.footOut, walk, 3, a.s, b.s);
+            // (a run's end is closed down into the land: open, the slab hung over ground that falls away before it)
+            for (const [row, next, way] of [[rows[0], code - 2, -1], [rows[1], code + 2, 1]]) {
+                if (drawn.has(next)) continue;
+                const down = p => [p[0], row.footOut[1], p[2]], face = [row.edgeHi, row.walkOut, down(row.walkOut), down(row.edgeHi)];
+                if (sign * way < 0) face.reverse();
+                quad(face[0], face[1], face[2], face[3], walk, 3, row.s, row.s);
+                const tip = sign * way < 0 ? [row.footOut, row.walkOut] : [row.walkOut, row.footOut];
+                quad(tip[0], tip[1], down(row.walkOut), down(row.walkOut), walk, 3, row.s, row.s);
+            }
         }
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
