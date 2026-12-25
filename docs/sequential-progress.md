@@ -3063,3 +3063,13 @@ The owner rode leg 4 and sent a picture of each.
 - **Rocks on a path (km 5.2)** and **steps in the road (km 8.6)**: neither is placed there now.
 - **Headlamps.** The eight nearest vehicles light the road in front of them in the dark and in a tunnel (`js/carbeams.js`). It is one mesh that brightens what is under it, not a light each.
 - **Parked cars as boxes.** Between the full models and the boxes there is now a light model of each kind, about 1 000 triangles, for the nearest 56 (16 on a phone). At the end of a leg the nearest are counted from the bays where the group parks, not from the finish line.
+
+## The front page stands in the game's own world (2026-12-25)
+
+The owner: "make more/all of that background in-game generated rather than flat? it looks bad in places and will drift from the real game as we update it".
+
+- The flat backdrop picture, its phone copy, the drawn fence and the tool that made them are gone. The bike stands at the lookout over Airolo as the game builds it: the road, the car park, its cars, the hills, the light.
+- The place is built after the page can be used, in short steps, behind the plain stage, and fades in when it is whole and its shaders are warm. The longest pause while it loads went from 987 ms to 155 ms on the Mac mini, and it shows after about 9 s there. The page takes input all that time.
+- The bike is set on the ground of the place and tilts to its slope, so both tyres touch it.
+- A browser that asks to save data keeps the plain stage.
+- A ride may start at any moment of it: the place is dropped first. Tested while it loads, while it builds and once it shows.

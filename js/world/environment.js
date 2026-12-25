@@ -145,7 +145,7 @@ class WorldEnvironment {
     // Metres from the bike within which a landmark is drawn
     static get LANDMARK_REACH_M() { return 3000; }
 
-    static async load(scene, { id = 'all', search = '', fetchFn = null, models = undefined, digest = null } = {}) {
+    static async load(scene, { id = 'all', search = '', fetchFn = null, models = undefined, digest = null, wanted = null, breathe = null } = {}) {
         const resolved = WorldData.resolveBase(new URLSearchParams(search).get('worldData'), id);
         if (resolved.error) throw new Error(resolved.error);
         const data = new WorldData({ base: resolved.base, overridden: resolved.overridden, fetchFn, digest });
@@ -167,7 +167,7 @@ class WorldEnvironment {
         await Promise.all(Scenery.fixtureTiles(data).map(key => Promise.all([data.ensureTile(key), data.ensureCover(key)]))).catch(error => console.warn(`world fixture tiles: ${error.message}`));
         // (and round the stops' areas, whose banks take the land's colour: StopArea.tileKeys)
         if (typeof StopArea !== 'undefined') await Promise.all(StopArea.tileKeys(data.manifest.stops || []).map(key => Promise.all([data.ensureTile(key), data.ensureCover(key)]))).catch(error => console.warn(`world stop tiles: ${error.message}`));
-        const loaded = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadModels(SceneAssets.loadModel) : (models || null);
+        const loaded = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadModels(SceneAssets.loadModel, breathe) : (models || null);
         // The landmark models: loaded with the scenery's, or given with the models (a stand-in in node)
         const landmarks = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadLandmarks(data.manifest.landmarks || [], SceneAssets.loadModel) : (models && models.landmarks) || null;
         await Promise.all([data.ensureFar().catch(() => null), data.ensureBuildings().catch(() => null), data.ensureFarLand().catch((error) => { console.warn(`world far land unavailable (${error.message}); the horizon ends at far.bin`); return null; })]);
@@ -175,10 +175,22 @@ class WorldEnvironment {
         data.rail = typeof WorldRail !== 'undefined' ? await WorldRail.fetch(data) : null;
         // The streams beside the ride (js/world/streams.js), before anything is planted: nothing stands in the water
         data.streams = typeof Streams !== 'undefined' ? await Streams.fetch(data) : null;
-        return new WorldEnvironment(scene, data, { stage, models: loaded, landmarks });
+        // (a world loaded beside the menu that nobody waits for any more is not built: building it would put its air and
+        // its land's colours over those of the ride that took its place)
+        if (wanted && !wanted()) return null;
+        if (!breathe) return new WorldEnvironment(scene, data, { stage, models: loaded, landmarks });
+        // (`breathe`: a promise of the next frame. Unseen until it is whole, and built to its end before it is dropped)
+        await breathe();
+        const env = new WorldEnvironment(scene, data, { stage, models: loaded, landmarks, whole: false });
+        env.group.visible = false;
+        for (const step of env.fixtureSteps()) if (!wanted || wanted()) await breathe(step);
+        if (!wanted || wanted()) return env;
+        env.dispose();
+        return null;
     }
 
-    constructor(scene, data, { stage = null, models = null, landmarks = null } = {}) {
+    // `whole` false: the things built once are left to fixtureSteps
+    constructor(scene, data, { stage = null, models = null, landmarks = null, whole = true } = {}) {
         this.isWorld = true;
         this.scene = scene;
         this.data = data;
@@ -303,7 +315,7 @@ class WorldEnvironment {
         // (the land laid to the ways after the railway's bed is benched: the paths' cuts win over a bed's batter)
         if (this.access) this.access.shapeLand();
         this.buildStationsAndGates();
-        this.buildFixtures();
+        if (whole) this.buildFixtures();
         this.streamer = new WorldStreamer({
             data, route: this.route,
             // Simulated time, not frames and not the wall clock: the 3 s of grace is 3 s of riding at any frame rate,
@@ -363,11 +375,15 @@ class WorldEnvironment {
     }
 
     // The things built once: the horizon, the gate frames, the roadworks sites and the landmarks
-    buildFixtures() {
+    buildFixtures() { for (const step of this.fixtureSteps()) void step; }
+
+    // The same in steps, each a part of a frame long: a world built beside the menu leaves the frames between them to it
+    // (load's `breathe`)
+    *fixtureSteps() {
         if (this.data.far) {
             // The far grid and the mountains round it out to 40 km (the camera's far plane reaches them,
             // WorldEnvironment.FAR_PLANE_M), each grid closed onto the level round it (FarLand.join)
-            const far = FarLand.assemble(this.data.far, this.data.farCover, this.data.farSink, this.data.farLevels || []);
+            const far = yield* FarLand.assembleSteps(this.data.far, this.data.farCover, this.data.farSink, this.data.farLevels || []);
             this.horizon = far.horizon;
             this.farLand = far.levels;
             this.triangleCount += far.triangles;
@@ -381,7 +397,9 @@ class WorldEnvironment {
             // (a tile's skirt reaches under the far grid drawn under its edge, TerrainMesh.FAR_UNDER_M)
             this.farUnder = (x, z) => { const at = FarLand.sample(this.horizon, x, z); return at ? at.y : null; };
             this.horizonWhole = { positions: Float32Array.from(geometry.attributes.position.array), shades: linear, index: Uint32Array.from(geometry.index.array), normals: Float32Array.from(geometry.attributes.normal.array) };
+            yield;
             this.clipHorizon();
+            yield;
             // Where the drawn tiles end, a tile takes the far land's colour and normal (LandShade.EDGE_M)
             this.edgeFar = Horizon.edgeTextures(this.horizon);
             LandShade.setEdge(this.edgeFar, this.drawnTiles());
@@ -389,6 +407,7 @@ class WorldEnvironment {
         // The arch stands at the start only. Each checkpoint between is a roadworks site (Roadworks), and the finish has
         // no marker at all: the owner asked for no yellow finish gantry, the HUD shows the progress, and the line is timed
         // where it was. Crossing it starts the stop scene (StopScene), which flies the camera to the leg's end stop
+        yield;
         const stations = this.stationGates || [];
         const ends = stations.filter((st, i) => i === 0 && stations.length > 1);
         this.roadworks = new Roadworks(this, stations);
@@ -398,26 +417,34 @@ class WorldEnvironment {
         // The stops at the stages' ends: each area laid as hard standing on its surface (StopArea), with its kind's props
         // (StopScene)
         // The car parks on them (CarPark): their bays' paint, the asphalt's detail, the props and the parked vehicles
-        this.carPark = typeof CarPark !== 'undefined' ? new CarPark(this.stopAreas, this.group, (x, z, margin) => { let hit = false; this.carriageways.each(x, z, margin, r => { if (r.depth >= -margin) hit = true; }); return hit; }) : null;
+        const roads = (x, z, margin) => { let hit = false; this.carriageways.each(x, z, margin, r => { if (r.depth >= -margin) hit = true; }); return hit; }, lots = new Map();
+        if (typeof CarPark !== 'undefined') for (const area of this.stopAreas || []) { yield; lots.set(area, yield* CarPark.lotSteps(area, roads)); }
+        yield;
+        this.carPark = typeof CarPark !== 'undefined' ? new CarPark(this.stopAreas, this.group, roads, lots) : null;
+        yield;
         this.stopMeshes = [...(typeof StopScene !== 'undefined' ? StopScene.buildAll(this.stops).filter(mesh => mesh.name !== 'stop-area') : []), ...(typeof StopArea !== 'undefined' ? StopArea.meshes(this.stopAreas, this.carPark) : [])];
         for (const mesh of this.stopMeshes) {
             this.triangleCount += mesh.geometry.attributes.position.count / 3;
             this.group.add(mesh);
         }
+        yield;
         // What makes each open place read as a stop (its props), solid to the bike as a house's walls are
         this.placeMesh = new PlaceMesh(this.places, this.route);
         this.group.add(this.placeMesh.group);
         this.scenery.props = this.placeMesh;
         if (this.carPark) {
+            yield;
             this.carPark.build();
             const places = this.placeMesh;
             this.scenery.props = { at: (x, z, margin = 0) => this.carPark.at(x, z, margin) || places.at(x, z, margin) };
         }
+        yield;
         // The road signs (RoadSigns): placed by rule from the data, drawn near the bike, faded in and out with the scenery
         if (typeof RoadSigns !== 'undefined') {
             this.roadSigns = new RoadSigns(this);
             this.group.add(this.roadSigns.group);
         }
+        yield;
         const out = { positions: [], shades: [] };
         const post = [0.55, 0.55, 0.58];
         for (const st of ends) {
@@ -439,12 +466,14 @@ class WorldEnvironment {
             const at = (site.elements || []).map(e => e.s).concat(site.s0, site.s1).filter(Number.isFinite);
             return { s0: Math.min(...at), s1: Math.max(...at) };
         });
+        yield;
         this.landmarkGroup = this.scenery.landmarks(this.data.manifest.landmarks || [], this.route);
         this.group.add(this.landmarkGroup);
         if (this.dams && this.dams.dams.length) {
             this.damGroup = this.dams.group();
             this.group.add(this.damGroup);
         }
+        yield;
         // The marmots of the high pastures (js/world/marmots.js): placed from this world's own land and water
         this.marmots = typeof Marmots !== 'undefined' && typeof SceneAssets !== 'undefined' ? new Marmots(this) : null;
         if (this.marmots) this.group.add(this.marmots.group);
