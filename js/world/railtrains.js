@@ -148,7 +148,7 @@ class RailTrains {
         for (const train of this.rail.trainsAt(time)) {
             for (const car of train.cars) {
                 const d = Math.hypot(car.x - x, car.z - z);
-                if (d > RailTrains.VIEW_M) continue;
+                if (d > RailTrains.VIEW_M || (car.tunnel && this.rail.buried(train.route, train.dir, car.mid))) continue;
                 const near = !coarse && d <= RailTrains.NEAR_M, key = near ? car.kind : 'far';
                 const entry = near ? this.instanced(car.kind, this.geometryOf(car.kind)) : this.instanced('far', RailTrains.farGeometry(), true);
                 const n = counts.get(key) || 0;

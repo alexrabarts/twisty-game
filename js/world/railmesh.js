@@ -31,7 +31,7 @@ class RailMesh {
     // A bed's top runs on this far past a piece's end, and slopes down over as far again (RailMesh.bedEnd)
     static get END_M() { return 1.5; }
     // Metres of tunnel lining drawn in from each portal (a dark cap closes it), and the headwall's reach past the tube
-    static get LINING_M() { return 18; }
+    static get LINING_M() { return WorldRail.PORTAL_BOX_M; }
     static get HEADWALL_SIDE_M() { return 3.2; }
     static get HEADWALL_MAX_M() { return 12; }
     // A gallery's pillars on its valley side

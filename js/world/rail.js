@@ -50,9 +50,9 @@ class WorldRail {
     static get CROSSING_EASE_M() { return 15; }
     static get BRIDGE_UNDER_M() { return 1.2; }
     static get DECK_M() { return 1.6; }
-    // The tubes' boxes cut the land near a portal (within PORTAL_BOX_M of it along the tube), where the importer found
-    // the land within reach of the roof (`shallow`), along every gallery, and MOUTH_M in front of a portal
-    static get PORTAL_BOX_M() { return 24; }
+    // The tubes' boxes cut the land as far in from a portal as its lining is drawn (PORTAL_BOX_M along the tube), along
+    // every gallery, and MOUTH_M in front of a portal
+    static get PORTAL_BOX_M() { return 18; }
     static get MOUTH_M() { return 10; }
     // A bed's pit reaches this many segments past the last with land over the ballast
     static get PIT_PAD() { return 1; }
@@ -360,24 +360,26 @@ class WorldRail {
     }
 
     // The tubes' boxes ({la, ra, rb, lb, roof, mouth?, profile}: WorldEnvironment.setSideTubes), so the land is cut to
-    // them as to a road's tube (TerrainMesh.tubeClip): each segment of a gallery, each segment of a tunnel within
-    // PORTAL_BOX_M of a portal or where the importer found the land near its roof (`shallow`), and MOUTH_M of open track
-    // in front of each portal (a mouth: the land is cut, no roof stands)
+    // them as to a road's tube (TerrainMesh.tubeClip): each segment of a gallery, each segment of a tunnel that its
+    // portal lines (RailMesh.portal), and MOUTH_M of open track in front of each portal (a mouth: the land is cut, no
+    // roof stands). Past the lining a tunnel is not drawn and nothing sees in, so the land over it stays whole however
+    // near the roof it lies: cut there too, a shallow tunnel was an open trench along the hillside
     tubeSegments() {
         const F = WorldRail.FLAG, out = [];
         for (const pc of this.pieces) {
             // (segment i is a tube when its first sample says so)
             const tube = i => i >= 0 && i < pc.n - 1 && (pc.f[i] & (F.tunnel | F.gallery)) !== 0;
+            const deep = i => i >= 0 && i < pc.n - 1 && (pc.f[i] & F.tunnel) !== 0;
             const portals = [];
-            for (let i = 1; i + 1 < pc.n; i++) if (tube(i) !== tube(i - 1)) portals.push(pc.s[i]);
-            const nearPortal = s => portals.some(p => Math.abs(p - s) <= WorldRail.PORTAL_BOX_M);
+            for (let i = 1; i + 1 < pc.n; i++) if (deep(i) !== deep(i - 1)) portals.push(pc.s[i]);
+            const lined = i => portals.some(p => (p <= pc.s[i] && pc.s[i] - p < WorldRail.PORTAL_BOX_M) || (p >= pc.s[i + 1] && p - pc.s[i + 1] < WorldRail.PORTAL_BOX_M));
             const corners = (i, half) => {
                 const h = pc.heading[i], cx = Math.cos(h), sz = Math.sin(h);
                 return [[pc.x[i] - half * cx, pc.y[i] + pc.section.formationY, pc.z[i] + half * sz], [pc.x[i] + half * cx, pc.y[i] + pc.section.formationY, pc.z[i] - half * sz]];
             };
             for (let i = 0; i + 1 < pc.n; i++) {
                 const half = WorldRail.tubeHalf(pc, i);
-                if (tube(i) && ((pc.f[i] & F.gallery) || (pc.f[i] & F.shallow) || nearPortal(pc.s[i]) || nearPortal(pc.s[i + 1]))) {
+                if (tube(i) && ((pc.f[i] & F.gallery) || lined(i))) {
                     const [la, ra] = corners(i, half), [lb, rb] = corners(i + 1, half);
                     out.push({ la, ra, rb, lb, roof: pc.section.roof - pc.section.formationY, profile: 'box', rail: true });
                 }
@@ -544,6 +546,14 @@ class WorldRail {
         return out;
     }
 
+    // Whether the car whose middle is at `mid` metres along a route's way stands wholly past the lining of every portal:
+    // nothing shows it there, and where the land lies under the tunnel's roof the car came up through the grass
+    buried(id, dir, mid) {
+        const route = this.routes.find(r => r.id === id), car = WorldRail.CAR[route.gauge], reach = WorldRail.PORTAL_BOX_M + car.length / 2;
+        for (let d = -reach; d <= reach + 3; d += 6) if (!(WorldRail.pathAt(route.path, mid + Math.min(d, reach), dir).f & WorldRail.FLAG.tunnel)) return false;
+        return true;
+    }
+
     // The cars of a train whose head is at `head` metres along its way: each car on its two bogies
     carsOf(route, dir, head) {
         const car = WorldRail.CAR[route.gauge], out = [];
@@ -555,7 +565,7 @@ class WorldRail {
             out.push({
                 x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
                 heading: Math.atan2(a.x - b.x, a.z - b.z), pitch: Math.atan2(a.y - b.y, run),
-                kind, back: k === route.cars - 1 && route.cars > 1,
+                kind, back: k === route.cars - 1 && route.cars > 1, mid,
                 tunnel: (a.f & WorldRail.FLAG.tunnel) !== 0 && (b.f & WorldRail.FLAG.tunnel) !== 0
             });
         }

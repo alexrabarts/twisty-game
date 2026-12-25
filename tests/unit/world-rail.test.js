@@ -333,6 +333,27 @@ describe('the railways in the mini fixture world', () => {
         expect(tubeFaults(env)).toEqual([]);
     });
 
+    // Past its lining a tunnel is not drawn, so a box there cuts the land open over nothing: the sky showed through the
+    // hillside at Andermatt, where the line runs close under the grass (`shallow`)
+    test('the land is cut to a tunnel only where its portal draws a lining, however near the grass it runs', () => {
+        const F = WorldRail.FLAG, n = 40, zero = () => new Array(n).fill(0);
+        const f = zero().map((_, i) => (i >= 10 && i < 30 ? F.tunnel | F.shallow : 0));
+        const pc = { ...env.rail.rail.pieces[0], id: 'made', n, x: zero(), y: zero(), z: zero().map((_, i) => i * 6), s: zero().map((_, i) => i * 6), heading: zero(), formation: zero(), f };
+        const boxes = WorldRail.prototype.tubeSegments.call({ pieces: [pc] }).filter(b => !b.mouth).map(b => Math.round(b.la[2] / 6));
+        expect(boxes).toEqual([10, 11, 12, 27, 28, 29]);
+        expect(RailMesh.LINING_M).toBe(WorldRail.PORTAL_BOX_M);
+    });
+
+    test('a car past the lining of every portal is not drawn, and one in the mouth is', () => {
+        const F = WorldRail.FLAG, made = Object.create(WorldRail.prototype);
+        made.routes = [{ id: 'r', gauge: 'narrow', path: { length: 600 } }];
+        const at = WorldRail.pointAt;
+        WorldRail.pointAt = (path, s) => ({ f: s > 200 && s < 400 ? F.tunnel : 0, heading: 0 });
+        try {
+            expect([150, 205, 300, 395, 450].map(s => made.buried('r', 1, s))).toEqual([false, false, true, false, false]);
+        } finally { WorldRail.pointAt = at; }
+    });
+
     test('no track runs through a road, a house or a road\'s tube', () => {
         expect(clearFaults(env)).toEqual({ band: [], house: [], tube: [] });
     });
