@@ -677,7 +677,10 @@ reflectedLight.indirectDiffuse *= uIndirect;
                     R.grassColour(out.colour, x, z, 0.8 + 0.4 * h(44), tint);
                     // (low where the verge is mown and driven over, so the road has no hedge along it)
                     const lush = (0.45 + 1.1 * R.field(x, z, 6, 26)) * (0.5 + 0.5 * Math.min(1, Math.max(0, (out.clear - 0.3) / 3)));
-                    R.plant(into(`grass${job.shape % 3}`), x, out.y - 0.02, z, h(46) * 6.283, 0.8 + 0.35 * h(47), lush * (0.75 + 0.5 * h(48)) * (0.45 + 0.55 * green), out.gx, out.gz, tint);
+                    const tall = lush * (0.75 + 0.5 * h(48)) * (0.45 + 0.55 * green);
+                    // (on WebGPU the graphics card grows the blades from the places: GpuGrass)
+                    if (R.scatter.card) (job.cells || (job.cells = [])).push(x, out.y - 0.02, z, out.gx, out.gz, tall, ...tint);
+                    else R.plant(into(`grass${job.shape % 3}`), x, out.y - 0.02, z, h(46) * 6.283, 0.8 + 0.35 * h(47), tall, out.gx, out.gz, tint);
                 }
                 if (job.kind !== 'wide') continue;
                 // Flowers in drifts of one kind
@@ -692,6 +695,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             }
         }
         for (const list of Object.values(job.lists)) { list.matrices = new Float32Array(list.matrices); list.colours = new Float32Array(list.colours); }
+        if (R.scatter.card) job.cells = new Float32Array(job.cells || 0);
         return true;
     },
 
@@ -904,18 +908,21 @@ reflectedLight.indirectDiffuse *= uIndirect;
         return Roadside.lod((d > Roadside.SIMPLE_M && kit.geometry[`${name}far`]) || kit.geometry[name], Math.ceil(share * 16) / 16);
     },
 
-    open(env) {
+    open(env, renderer) {
         const group = new THREE.Group();
         // (the name the probes and the lakes' mirror leave out: an effect with its own measured cost, no load of the world's)
         group.name = 'ground-cover';
         env.group.add(group);
-        return { env, level: Roadside.level, group, kit: Roadside.kit(Roadside.level), chunks: new Map(), job: null };
+        const card = typeof GpuGrass !== 'undefined' && GpuGrass.on(renderer);
+        if (card) GpuGrass.state = GpuGrass.open(renderer, Roadside.level, group);
+        return { env, level: Roadside.level, group, kit: Roadside.kit(Roadside.level), chunks: new Map(), job: null, card };
     },
 
     drop() {
         const s = Roadside.scatter;
         Roadside.scatter = null;
         if (!s) return;
+        if (s.card) GpuGrass.drop();
         for (const chunk of s.chunks.values()) Roadside.free(chunk);
         if (s.group.parent) s.group.parent.remove(s.group);
     },
@@ -989,7 +996,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const R = Roadside, env = game.environment;
         if (!R.on || !env || !env.isWorld || !env.tileMeshes) return;
         if (R.scatter && R.scatter.env !== env) R.drop();
-        if (!R.scatter) R.scatter = R.open(env);
+        if (!R.scatter) R.scatter = R.open(env, game.renderer);
         R.hideTufts(true);
         const s = R.scatter, L = R.LEVELS[s.level], eye = game.camera.position, size = R.CHUNK_M, u = R.uniforms;
         const now = performance.now(), v = game.vehicle;
@@ -1007,7 +1014,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         if (moved > R.LIST_M) {
             list = s.list = { x: eye.x, z: eye.z, wanted: R.wanted(L, eye), keys: new Set() };
             for (const w of list.wanted) list.keys.add(w.key);
-            for (const [key, chunk] of s.chunks) if (!list.keys.has(key)) { R.free(chunk); s.chunks.delete(key); }
+            for (const [key, chunk] of s.chunks) if (!list.keys.has(key)) { if (chunk.cells) GpuGrass.lift(chunk, s.chunks); R.free(chunk); s.chunks.delete(key); }
             if (s.job && !list.keys.has(s.job.key)) s.job = null;
             s.whole = false;
         }
@@ -1035,6 +1042,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 R.dress(s, s.job);
                 if (!first && !held && w.rank < 0.9) s.job.from = now;
                 s.chunks.set(w.key, s.job);
+                if (s.job.cells) GpuGrass.lay(s.job, s.chunks);
                 s.job = null;
                 if (performance.now() > until) break;
             }
@@ -1062,6 +1070,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 if (mesh.geometry !== shape) mesh.geometry = shape;
             }
         }
+        if (s.card) GpuGrass.frame(game);
     }
 };
 
