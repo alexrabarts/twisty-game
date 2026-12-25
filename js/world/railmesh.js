@@ -47,7 +47,10 @@ class RailMesh {
     static get COLOUR() {
         return RailMesh.colours || (RailMesh.colours = Object.freeze({
             // (as dark as crushed stone with brake dust on it: paler, a line in the sun read as a concrete slab)
-            ballast: [0.4, 0.375, 0.34], ballastDark: [0.33, 0.305, 0.275], formation: [0.42, 0.39, 0.34],
+            ballast: [0.4, 0.375, 0.34], ballastDark: [0.33, 0.305, 0.275],
+            // (the painted track's mean, stones, sleepers and rails together (RailMesh.trackTexture), so the far strip does
+            // not change colour where the painted one takes over at NEAR_M)
+            trackFar: { standard: [0.49, 0.473, 0.45], metre: [0.43, 0.41, 0.383] }, formation: [0.42, 0.39, 0.34],
             sleeper: [0.54, 0.53, 0.5], sleeperOld: [0.33, 0.27, 0.22], railSide: [0.33, 0.27, 0.23], railHead: [0.66, 0.66, 0.67], rack: [0.3, 0.29, 0.28],
             mast: [0.56, 0.57, 0.58], wire: [0.2, 0.18, 0.16],
             concrete: [0.6, 0.59, 0.56], concreteDark: [0.42, 0.41, 0.39], stone: [0.55, 0.52, 0.47], lining: [0.2, 0.2, 0.2], void: [0.03, 0.03, 0.03],
@@ -218,7 +221,7 @@ class RailMesh {
         };
         const tube = k => k >= 0 && k < pc.n - 1 && (pc.f[k] & F.tunnel) !== 0;
         for (const end of pc.mouths || []) if (level(end) && !pc.shared.has(end)) this.portal(out, pc, end, end ? -1 : 1);
-        let spanEnd = -1;
+        let spanEnd = -1, farEnd = -1;
         for (let i = 0; i + 1 < pc.n; i++) {
             const lv = level(i);
             if (!lv) continue;
@@ -227,10 +230,14 @@ class RailMesh {
             if (i > 0 && tube(i) !== tube(i - 1) && !(pc.shared && pc.shared.has(i))) this.portal(out, pc, i, tube(i) ? 1 : -1);
             if (f & F.tunnel) continue;
             if (lv === 1) {
-                // the far strip: every FAR_STEP samples (the run of one kind), the bed's top and its slopes
-                if (i % RailMesh.FAR_STEP !== 0) continue;
+                // the far strip: the bed's top and its slopes in spans that end at every FAR_STEP samples, and wherever the
+                // kind of track changes or the near level begins. (Spans that started only at the steps left the rest of
+                // a step out after a bridge's end, a tunnel's mouth and the near level: decks ended in the air)
+                if (i < farEnd) continue;
+                const kind = F.bridge | F.gallery;
                 let j = i + 1;
-                while (j < pc.n - 1 && j < i + RailMesh.FAR_STEP && !(pc.f[j] & F.tunnel) && (pc.f[j] & F.bridge) === (f & F.bridge)) j++;
+                while (j < pc.n - 1 && j % RailMesh.FAR_STEP !== 0 && !(pc.f[j] & F.tunnel) && (pc.f[j] & kind) === (f & kind) && level(j) === 1) j++;
+                farEnd = j;
                 this.bedFar(out, pc, i, j);
                 if (pc.section.wired && !(f & F.siding)) {
                     const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, j), y = pc.section.wired.contactY, w = Math.max(0.05, Math.hypot(a.x - this.cx, a.z - this.cz) * 0.0009);
@@ -407,13 +414,16 @@ class RailMesh {
     // The bed's top from sample i to j into the textured list: each track its strip (the painted ballast, sleepers and
     // rails, u across the strip, v along the piece's metres by the tile's length), a double track's middle plain ballast
     top(pc, i, j, a, b) {
-        const S = pc.section, T = this.track;
+        const S = pc.section, T = this.track, ca = this.clip(pc, i), cb = this.clip(pc, j);
         const tile = S.sleeper[3] * 8, lo = pc.gauge === 'standard' ? 0 : 0.5;
         const va = pc.s[i] / tile, vb = pc.s[j] / tile;
         const col = RailMesh.tint([1, 1, 1], pc.x[i], pc.z[i], 0.04);
         const strip = (u0, u1, uv0, uv1) => {
-            const pts = [RailMesh.at(a, u0, S.ballastY), RailMesh.at(b, u0, S.ballastY), RailMesh.at(b, u1, S.ballastY), RailMesh.at(a, u1, S.ballastY)];
-            const uvs = [[uv0, va], [uv0, vb], [uv1, vb], [uv1, va]];
+            const cut = ([lo, hi]) => [Math.min(u1, Math.max(u0, lo)), Math.max(u0, Math.min(u1, Math.max(lo, hi)))];
+            const [a0, a1] = cut(ca), [b0, b1] = cut(cb), uv = u => uv0 + (uv1 - uv0) * (u - u0) / (u1 - u0);
+            if (a1 - a0 < 0.01 && b1 - b0 < 0.01) return;
+            const pts = [RailMesh.at(a, a0, S.ballastY), RailMesh.at(b, b0, S.ballastY), RailMesh.at(b, b1, S.ballastY), RailMesh.at(a, a1, S.ballastY)];
+            const uvs = [[uv(a0), va], [uv(b0), vb], [uv(b1), vb], [uv(a1), va]];
             for (const k of [0, 1, 2, 0, 2, 3]) { T.positions.push(...pts[k]); T.colours.push(...col); T.uvs.push(...uvs[k]); }
         };
         for (const u of RailMesh.tracks(pc, i)) strip(u - S.topHalf, u + S.topHalf, lo + 0.002, lo + 0.498);
@@ -421,6 +431,38 @@ class RailMesh {
     }
 
 
+
+    // How far the ballast's top at sample i reaches, [left, right] metres of the track's middle: to the edge of the top of
+    // a track that comes before it in the list and lies beside it at its height. Two tracks at a station or a switch
+    // lay their tops over one another in one plane, which flickered from afar (Wassen, km 3.8 of leg 4)
+    static get CLIP_LEVEL_M() { return 0.12; }
+    clip(pc, i) {
+        if (!this.clips) this.clips = new Map();
+        let kept = this.clips.get(pc);
+        if (!kept) this.clips.set(pc, kept = []);
+        if (kept[i]) return kept[i];
+        const F = WorldRail.FLAG, topOf = (q, k) => q.section.topHalf + (q.f[Math.min(k, q.n - 2)] & F.double ? q.section.trackGap / 2 : 0);
+        const fr = RailMesh.frame(pc, i), fx = Math.sin(fr.heading), fz = Math.cos(fr.heading), own = topOf(pc, i);
+        let lo = -own, hi = own;
+        for (const q of this.rail.pieces) {
+            if (q === pc) break;
+            const top = topOf(q, 0) + (q.section.trackGap || 0);
+            if (!q.box) q.box = [Math.min(...q.x), Math.min(...q.z), Math.max(...q.x), Math.max(...q.z)];
+            const pad = own + top;
+            if (fr.x < q.box[0] - pad || fr.x > q.box[2] + pad || fr.z < q.box[1] - pad || fr.z > q.box[3] + pad) continue;
+            for (let k = 0; k + 1 < q.n; k++) {
+                if (q.f[k] & (F.tunnel | F.crossing)) continue;
+                // (where the other track crosses the line square to this one at its sample)
+                const d0 = (q.x[k] - fr.x) * fx + (q.z[k] - fr.z) * fz, d1 = (q.x[k + 1] - fr.x) * fx + (q.z[k + 1] - fr.z) * fz;
+                if (d0 * d1 > 0 || d0 === d1) continue;
+                const t = d0 / (d0 - d1), c = (q.x[k] + (q.x[k + 1] - q.x[k]) * t - fr.x) * fr.rx + (q.z[k] + (q.z[k + 1] - q.z[k]) * t - fr.z) * fr.rz;
+                const half = topOf(q, k);
+                if (Math.abs(c) >= own + half || Math.abs(q.y[k] + (q.y[k + 1] - q.y[k]) * t + q.section.ballastY - fr.y - pc.section.ballastY) > RailMesh.CLIP_LEVEL_M) continue;
+                if (c >= 0) hi = Math.min(hi, c - half); else lo = Math.max(lo, c + half);
+            }
+        }
+        return kept[i] = [lo, Math.max(lo, hi)];
+    }
 
     // A bed's end at sample `end`, going on `way` (+1 past the last sample, -1 before the first): the top carried on
     // END_M and sloped down to the formation over as far again
@@ -456,7 +498,8 @@ class RailMesh {
         const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, j);
         const half = WorldRail.bedHalf(pc, i), top = S.topHalf + (pc.f[i] & WorldRail.FLAG.double ? S.trackGap / 2 : 0);
         for (const sgn of [-1, 1]) RailMesh.quad(out, RailMesh.at(a, sgn * half, pc.formation[i] - 0.6), RailMesh.at(b, sgn * half, pc.formation[j] - 0.6), RailMesh.at(b, sgn * top, S.ballastY), RailMesh.at(a, sgn * top, S.ballastY), C.ballast);
-        RailMesh.quad(out, RailMesh.at(a, -top, S.ballastY), RailMesh.at(b, -top, S.ballastY), RailMesh.at(b, top, S.ballastY), RailMesh.at(a, top, S.ballastY), C.ballastDark);
+        const [a0, a1] = this.clip(pc, i), [b0, b1] = this.clip(pc, j);
+        if (a1 - a0 > 0.01 || b1 - b0 > 0.01) RailMesh.quad(out, RailMesh.at(a, a0, S.ballastY), RailMesh.at(b, b0, S.ballastY), RailMesh.at(b, b1, S.ballastY), RailMesh.at(a, a1, S.ballastY), pc.gauge === 'standard' ? C.trackFar.standard : C.trackFar.metre);
     }
 
     // The sleepers of segment i, every `spacing` along it (their place by the piece's metres, so a rebuild keeps them)

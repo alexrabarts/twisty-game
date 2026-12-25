@@ -2956,3 +2956,12 @@ The owner: "put the google login on the front page. in fact, entirely redesign t
 - The NEW mark of a rider never showed after a world ride: it was kept for the page's life, and a ride returns on a fresh page. What a ride wins is now stored until the menu has shown it.
 - Unlocks do not follow a Google account. The server keeps best times alone; to keep unlocks there too needs a change of the functions and their deploy.
 - The owner on the first pictures: "make sure the front wheel connects with the ground and fix the odd perspective of that fence". The tyres were on the ground to 1 mm on all 22 bikes; what was missing was their shadow. The ride's shadow offset (6 cm) starts it away from the tyre, and the dark patch the game draws there is as wide as the tyre, hidden from the menu's side view. The fence leaned because it was in the flat picture; it is now built where it stands.
+
+## Bridges with no underside, and the flicker on the ballast (2026-12-25)
+
+The owner, with pictures from leg 4: "fix the missing parts from this bridge (and check other bridges)", "it's the underside of a train track with no concrete encasement?", "more bare road without the bridge under it", "there's a z-fighting issue on rail ballast".
+
+- The bare roads were the motorway's, not the railway's. Its two carriageways overlap by up to half a road at Wassen, and the rule that keeps a deck out of another road took the whole deck away from the higher one. Read from below under every raised side road: 85 of 532 places open on goeschenen-susten before, 3 of 544 after. The other eleven stages: none, but one place on guttannen-grimsel, where a ramp's edge reaches 1 m over the ride and a deck would stand in the ride's headroom.
+- The railway's far strip had gaps where a bridge began between two of its steps, and parts drawn twice. Both are gone.
+- The flicker was two tracks' ballast in one plane beside each other. The second track's top now stops at the first's edge.
+- The far ballast was darker than the painted track and changed colour 200 m from the bike. It has the painted track's mean colour now.
