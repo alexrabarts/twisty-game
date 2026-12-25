@@ -39,6 +39,17 @@ describe('the podium', () => {
     });
 });
 
+describe('a rider\'s picture', () => {
+    test('a row keeps the picture the server sends, and the rider has it on the podium', () => {
+        const { Boards } = make(), picture = 'https://lh3.googleusercontent.com/a/x=s96-c';
+        const kept = Boards.row({ playerName: 'AB', totalTime: 5, picture });
+        expect(kept.picture).toBe(picture);
+        expect('picture' in Boards.row({ playerName: 'CD', totalTime: 6 })).toBe(false);
+        const list = Boards.standings({ a: [kept, row('CD', 6)], b: [row('AB', 7)] });
+        expect(list.map(r => [r.name, r.picture])).toEqual([['AB', picture], ['CD', undefined]]);
+    });
+});
+
 describe('the rows', () => {
     test('every built leg is asked for on its own board, and not again until a time is sent', async () => {
         const { Boards } = make();

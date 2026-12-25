@@ -170,7 +170,7 @@ const HudRules = {
             const at = Math.round((50 + 50 * Math.max(-1, Math.min(1, metres / half))) * 10) / 10;
             const tag = g.role === 'lr' ? 'LR' : g.role === 'pb' ? 'PB' : 'GH';
             const gap = HudRules.gapText(g.gapMs) || `${metres < 0 ? '-' : '+'}${Math.round(Math.abs(metres))} m`;
-            return { role: g.role, tag, at, out, metres: Math.round(metres), gap, tone: HudRules.gapTone(g.gapMs) };
+            return { role: g.role, tag, at, out, metres: Math.round(metres), gap, tone: HudRules.gapTone(g.gapMs), ...(g.picture ? { picture: g.picture } : {}) };
         });
     },
 
@@ -468,7 +468,7 @@ class Hud {
         if (!on) return;
         const track = strip.querySelector('.hud-strip-track') || strip;
         const reads = strip.querySelector('.hud-strip-reads') || strip;
-        const roles = pins.map(p => p.role).join(' ');
+        const roles = pins.map(p => `${p.role}${p.picture || ''}`).join(' ');
         if (this.shown.stripRoles !== roles) {
             this.shown.stripRoles = roles;
             for (const old of this.stripEls || []) {
@@ -489,6 +489,8 @@ class Hud {
                 const gap = this.doc.createElement('b');
                 gap.appendChild(this.doc.createTextNode(''));
                 read.append(role, gap);
+                const face = p.picture && typeof Avatar !== 'undefined' ? Avatar.el(p.picture) : null;
+                if (face) read.prepend(face);
                 reads.appendChild(read);
                 return { pin, read, gap, shown: {} };
             });
@@ -526,6 +528,18 @@ class Hud {
                 gap.firstChild.nodeValue = p.gap;
             }
         });
+    }
+
+    // The player's picture in their dot on the progress bar and on the ghost strip; '' leaves the plain dots
+    setFace(picture) {
+        if (this.shown.face === picture) return;
+        this.shown.face = picture;
+        for (const [box, dot] of [[this.el.progress, '.hud-progress-at'], [this.el.ghostStrip, '.hud-strip-at']]) {
+            const at = box && box.querySelector ? box.querySelector(dot) : null;
+            if (!at) continue;
+            const face = picture && typeof Avatar !== 'undefined' ? Avatar.el(picture) : null;
+            at.replaceChildren(...(face ? [face] : []));
+        }
     }
 
     hideProgress() {

@@ -3,7 +3,8 @@
 //
 // Every run comes from a Firebase Authentication account (js/account.js): anonymous for every player, Google when the
 // player links it. The callable's context carries the uid and the ID token's claims. The game reads only the uid and
-// the sign-in provider; it never reads, stores or returns an email or a display name.
+// the sign-in provider, and the picture's address when the player asks to show it; it never reads, stores or returns an
+// email or a display name.
 //
 //   sessions/<id>.uid                     the account that started the run; submitRun takes it from that account only
 //   <board path>/<entry id>.uid           whose row it is (never sent); .verified true when it came from Google
@@ -11,6 +12,8 @@
 //   userRows/<uid>/<entry id>             the board path of each row the account sent: deleteMyData's list
 //   rateLimits/<uid>                      {hourStart, hourCount, dayStart, dayCount}: runs started per account
 //   personalBests/<uid>/<board id>/<bike> {timeMs, trace, at}: a Google account's best of each world stage and bike
+//   pictures/<uid>                        the address of a Google account's picture, only while its player shows it on the
+//                                         boards (myPicture)
 const GhostTrace = require('./ghosttrace');
 const boards = require('./boards');
 const { MAX_TEXT, BIKE_ID } = require('./ghosts');
@@ -27,7 +30,7 @@ const MAX_BESTS = 400;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-function createAccounts({ db, now = Date.now, HttpsError, worlds = boards.worlds, deleteUser = async () => {}, hourly = HOURLY, daily = DAILY }) {
+function createAccounts({ db, now = Date.now, HttpsError, worlds = boards.worlds, deleteUser = async () => {}, pictureOf = async () => null, hourly = HOURLY, daily = DAILY }) {
     // The caller's account: {uid, google}. A call without one is refused
     function player(context) {
         const auth = context && context.auth;
@@ -44,6 +47,41 @@ function createAccounts({ db, now = Date.now, HttpsError, worlds = boards.worlds
         const p = player(context);
         if (!p.google) throw new HttpsError('failed-precondition', 'Bests are kept on the server for a Google account only');
         return p;
+    }
+
+    // A picture's address as Google gives it, in one size, or null: the boards show no picture from anywhere else
+    function pictureUrl(text) {
+        const found = typeof text === 'string' && text.length <= 500 ? /^https:\/\/lh\d+\.googleusercontent\.com\/[A-Za-z0-9_\-./]+/.exec(text) : null;
+        return found ? `${found[0]}=s96-c` : null;
+    }
+
+    // myPicture({show}): whether the account's picture stands beside its rows on the boards, for every player to see.
+    // Off until the player turns it on (true), and off again takes the address away (false); without `show` it only
+    // says. The address comes from the account itself (pictureOf), never from the request. {shown}
+    async function myPicture(data, context) {
+        const { uid } = googlePlayer(context);
+        const ref = db.ref(`pictures/${uid}`);
+        const show = data ? data.show : undefined;
+        if (show === false) {
+            await ref.remove();
+            return { shown: false };
+        }
+        if (show !== true) return { shown: (await ref.once('value')).exists() };
+        const url = pictureUrl(await pictureOf(uid));
+        if (!url) throw new HttpsError('failed-precondition', 'This Google account has no picture');
+        await ref.set(url);
+        return { shown: true };
+    }
+
+    // The pictures shown of these accounts: a Map of uid to address
+    async function picturesOf(uids) {
+        const found = new Map();
+        await Promise.all([...new Set(uids)].filter(uid => typeof uid === 'string' && uid).map(async (uid) => {
+            const snapshot = await db.ref(`pictures/${uid}`).once('value');
+            const url = snapshot.exists() ? pictureUrl(snapshot.val()) : null;
+            if (url) found.set(uid, url);
+        }));
+        return found;
     }
 
     // Counts a run against the account's hour and day; refuses it past either limit
@@ -156,6 +194,7 @@ function createAccounts({ db, now = Date.now, HttpsError, worlds = boards.worlds
         const bests = await db.ref(`personalBests/${uid}`).once('value');
         const bestCount = Object.values(bests.exists() ? bests.val() : {}).reduce((n, byBike) => n + Object.keys(byBike || {}).length, 0);
         await db.ref(`personalBests/${uid}`).remove();
+        await db.ref(`pictures/${uid}`).remove();
         await db.ref(`userRows/${uid}`).remove();
         await db.ref(`rateLimits/${uid}`).remove();
         try {
@@ -166,7 +205,7 @@ function createAccounts({ db, now = Date.now, HttpsError, worlds = boards.worlds
         return { rows, bests: bestCount };
     }
 
-    return { player, checkRate, ownRow, saveBests, getMyBests, deleteMyData, judgeBest };
+    return { player, checkRate, ownRow, saveBests, getMyBests, deleteMyData, judgeBest, myPicture, picturesOf };
 }
 
 module.exports = { createAccounts, HOURLY, DAILY, BESTS_PER_CALL, MAX_BESTS };
