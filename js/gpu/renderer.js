@@ -12,6 +12,7 @@ const GpuRenderer = {
         if (!renderer.backend.isWebGPUBackend) return null;
         GpuRenderer.fit(renderer);
         GlslMaterials.install(renderer);
+        if (typeof GpuForest !== 'undefined') GpuForest.renderer = renderer;
         return renderer;
     },
 

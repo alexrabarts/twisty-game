@@ -291,6 +291,7 @@ const Effects = {
         if (typeof Water !== 'undefined') Water.frame(game);
         if (typeof Streams !== 'undefined') Streams.frame(game);
         if (typeof Scenery !== 'undefined') Scenery.blow(game);
+        if (typeof GpuForest !== 'undefined') GpuForest.frame(game);
         if (typeof CloudSea !== 'undefined') CloudSea.frame(game);
         const g = game.graphics;
         if (!g || !g.setGlare) return;

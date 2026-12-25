@@ -2450,6 +2450,9 @@ void main() {`)
         return this.clearOfRoad(x, z, radius, margin);
     }
 
+    // Whether the graphics card picks the trees drawn (js/gpu/forest.js) in place of rankTrees
+    static onCard() { return typeof GpuForest !== 'undefined' && GpuForest.on(); }
+
     // Tree sites of a tile: [{x, y, z, shape, scale, turn}] in cell order, capped
     treeSites(tile, cover) {
         return Scenery.drain(this.treeSitesSteps(tile, cover));
@@ -2494,7 +2497,7 @@ void main() {`)
                 // The whole crown keeps clear of every road band, not only the trunk
                 if (!this.clear(x, z, Scenery.planRadius(shape) * scale * Math.max(1, width), Scenery.CLEAR_M.tree)) continue;
                 sites.push({ x, y, z, shape, scale, width, turn: Scenery.hash(ix, iz, 7) * Math.PI * 2, tint: Scenery.treeTint(Scenery.hash(ix, iz, 9), Scenery.hash(ix, iz, 10)) });
-                if (sites.length >= Scenery.TREES_PER_TILE) return sites;
+                if (sites.length >= Scenery.TREES_PER_TILE && !Scenery.onCard()) return sites;
             }
         }
         return sites;
@@ -2805,6 +2808,8 @@ void main() {`)
             site.r = site.scale * Math.max(site.width * Math.max(box.max.x - box.min.x, box.max.z - box.min.z), box.max.y - box.min.y) / 2;
         }
         held.treeSites = taken;
+        // (on WebGPU a wood has all its trees)
+        if (Scenery.onCard()) held.wood = yield* GpuForest.grow(this, tile, cover);
         held.trees = taken.length;
 
         // The boulders on the rock and scree cells, each turned and sized its own way; the tile's are one of the
@@ -4061,6 +4066,10 @@ if ( vFadeCut != 0.0 ) {
     // Read again when the tiles change, for every TREE_RANK_M the bike moves and when a fade ends
     rankTrees(bike, force = false) {
         if (!bike) return;
+        if (Scenery.onCard()) {
+            if (force && GpuForest.state) GpuForest.state.stale = true;
+            return;
+        }
         // (from the middle of the bike's TREE_RANK_M square, so the trees drawn are the same whatever order the tiles
         // came in and wherever in the square the bike was when they did)
         bike = Scenery.snapped(bike);
