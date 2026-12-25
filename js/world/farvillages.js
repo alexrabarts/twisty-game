@@ -50,9 +50,10 @@ const FarVillages = {
             const quad = (p, q, r, t, k) => { push(p, k); push(q, k); push(r, k); push(p, k); push(r, k); push(t, k); };
             const k = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233)) % 1, q = (k * 7) % 1;
             const small = w * d < 12;
-            const plaster = [0.56 + 0.1 * q, 0.53 + 0.09 * q, 0.47 + 0.08 * q], timber = [0.25 + 0.07 * q, 0.16 + 0.05 * q, 0.1 + 0.03 * q];
+            // (linear, matched in pictures to the near houses' own: white plaster, dark timber, slate, brown or red tiles)
+            const plaster = [0.66 + 0.1 * q, 0.64 + 0.1 * q, 0.59 + 0.1 * q], timber = [0.07 + 0.03 * q, 0.032 + 0.016 * q, 0.017 + 0.009 * q];
             const upper = small || k > 0.45 ? timber : plaster, lower = small ? timber : plaster;
-            const roof = q > 0.6 ? [0.2, 0.12, 0.085] : [0.15, 0.145, 0.14];
+            const roof = q > 0.75 ? [0.15, 0.036, 0.024] : q > 0.4 ? [0.085, 0.048, 0.034] : [0.05, 0.052, 0.06];
             const ring = up => [at(-w, d, up), at(w, d, up), at(w, -d, up), at(-w, -d, up)];
             const split = y + Math.min(2.8, h * 0.45), bands = upper === lower ? [[y - FarVillages.FOOT_M, top, lower]] : [[y - FarVillages.FOOT_M, split, lower], [split, top, upper]];
             for (const [low, high, colour] of bands) {
