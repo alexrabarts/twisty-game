@@ -3073,3 +3073,9 @@ The owner: "make more/all of that background in-game generated rather than flat?
 - The bike is set on the ground of the place and tilts to its slope, so both tyres touch it.
 - A browser that asks to save data keeps the plain stage.
 - A ride may start at any moment of it: the place is dropped first. Tested while it loads, while it builds and once it shows.
+
+## The trees that were not there (2026-12-25)
+
+- Whole stretches had no tree at the graphics levels that hold a count. Two faults hid each other. `Game.budgetWindow` held room for every bike and car of the leg as if drawn: 135 000 to 189 000 triangles, for the 23 000 to 55 000 on show. And `Scenery`'s own count lost the far houses' share at every choice of trees, so it fell below nothing after a few kilometres and trees then came back with no limit at all.
+- The riders' share is now the most of them shown at once in the last minute (`Game.RIDER_SAMPLES`), `Game.RIDERS_LEAST` (60 000) at the least. The count keeps what it sets aside. No level's window moved.
+- Göschenen to the Susten, trees drawn at eight places from start to end, the count mended and the old share: level 3 805, 0, 0, 0, 0, 0, 220, 0; level 6 0, 0, 296, 640, 900, 900, 738, 698. With the new share: 900, 900, 0, 105, 468, 900, 737, 555 and 0, 900, 900, 900, 900, 900, 773, 698. The two places still at 0 stand at the 436 000 window, where the houses, the boulders and the land take the room first.

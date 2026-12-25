@@ -4144,7 +4144,8 @@ if ( vFadeCut != 0.0 ) {
         // (the houses further out are on top of the shares, HOUSE_OUT_TRIANGLES; not in a window larger than the base
         // one, whose spare the trees and the held things fill already: there the many trees give them their room)
         const larger = (this.caps || Scenery.capsOf()).scale > 1;
-        const others = this.triangles - this.treeTriangles - (larger ? 0 : this.outTriangles || 0);
+        const aside = larger ? 0 : this.outTriangles || 0;
+        const others = this.triangles - this.treeTriangles - aside;
         const shot = this.shot || {};
         // (and the stage's own share of it, WorldLooks.viewOf `sceneryScale`: a leg whose land is denser keeps LEG_BUDGET)
         let cap = (this.shot ? Scenery.TRIANGLE_CAP : (this.caps || Scenery.capsOf()).triangles) * (shot.triangleScale || 1) * (this.stageScale || 1);
@@ -4259,7 +4260,9 @@ if ( vFadeCut != 0.0 ) {
             if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         }
         this.treeCount = chosen.length;
-        this.triangles = others + spent;
+        // (what was set aside is drawn too: left out here, the count fell by it at every choice, below nothing after a few
+        // kilometres, and the window's room was then no limit at all)
+        this.triangles = others + aside + spent;
         this.treeTriangles = spent;
         this.treeLevelCounts = counts;
     }
