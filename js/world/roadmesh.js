@@ -908,13 +908,14 @@ class RoadMesh {
     // The earth on a tube's roof where the roof comes out of the hill, in the land's own colours and material. The land
     // lies about level with many roofs, and its 8 m grid ran in and out of the bare concrete in teeth along the whole
     // length of a gallery; the galleries of these valleys are covered over, and earth against earth shows no line.
-    // `segs` the tubes' segments ({la, ra, rb, lb, roof, profile}); one the land covers whole has none
+    // `segs` the tubes' segments ({la, ra, rb, lb, roof, profile, owner}: `owner` the side road's edge); one the land covers
+    // whole has none
     static roofTurf(segs, groundAt, colourAt) {
-        const out = { positions: [], shades: [] }, T = RoadMesh.TURF;
+        const out = { positions: [], shades: [], owners: [] }, T = RoadMesh.TURF;
         if (!groundAt) return out;
         const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
         const shade = p => (colourAt && colourAt(p[0], p[2])) || RoadMesh.APRON_LINEAR;
-        for (const { la, ra, rb, lb, roof, profile } of segs) {
+        for (const { la, ra, rb, lb, roof, profile, owner = -1 } of segs) {
             const [a, b] = [[la, ra], [lb, rb]].map(([l, r]) => [-1, 0, 1].map(side => {
                 const t = 0.5 + side * (0.5 + T.outM / (Math.hypot(r[0] - l[0], r[2] - l[2]) || 1));
                 const p = mix(l, r, t); return [p[0], p[1] + roof + T.overM, p[2]];
@@ -928,6 +929,7 @@ class RoadMesh {
             const low = p => [p[0], p[1] - deep, p[2]];
             RoadMesh.quad(out, b[0], a[0], low(a[0]), low(b[0]), [cb[0], ca[0], ca[0], cb[0]]);
             RoadMesh.quad(out, a[2], b[2], low(b[2]), low(a[2]), [ca[2], cb[2], cb[2], ca[2]]);
+            while (out.owners.length < out.positions.length / 9) out.owners.push(owner);
         }
         return out;
     }
@@ -943,6 +945,7 @@ class RoadMesh {
         const geometry = RoadMesh.geometry(turf.positions, turf.shades);
         // (the land's colours are linear already: decoded as the works' sRGB ones they came out black)
         geometry.userData.linearColors = true;
+        geometry.userData.owners = Int32Array.from(turf.owners);
         group.add(RoadMesh.mesh(geometry, 'tunnel-turf', RoadMesh.turfMaterial()));
         return turf.positions.length / 9;
     }

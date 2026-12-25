@@ -3645,7 +3645,7 @@ class WorldEnvironment {
         foot.joined = (x, y, z) => ends.some(end => { const d = Math.hypot(end.p[0] - x, end.p[2] - z); return d < WorldEnvironment.WALL_JOIN_M && d > 0.05 && Math.abs(end.p[1] - y) <= 1; });
         triangles += yield* RoadMesh.addEdgeWorksSteps(group, sides, foot, structures, this.carriageways, walls => this.wallJoins(walls, box, missing, k));
         triangles += TubeLining.addMeshes(group, lining);
-        triangles += RoadMesh.addRoofTurf(group, roads.flatMap(road => road.userData.tubes.filter(t => !t.mouth)), options.groundAt, foot.colour);
+        triangles += RoadMesh.addRoofTurf(group, roads.flatMap(road => road.userData.tubes.filter(t => !t.mouth).map(t => Object.assign({ owner: road.userData.edge }, t))), options.groundAt, foot.colour);
         yield;
         this.disposeSide(k);
         // The land is cut to their walls (setSideWalls) and to their tubes (setSideTubes)
