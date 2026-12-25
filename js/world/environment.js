@@ -3828,7 +3828,13 @@ class WorldEnvironment {
     // wide, the lower id), not the edges it goes on as. Within SIDE_YIELD_Y_M of the place's height
     static get SIDE_YIELD_Y_M() { return 1.5; }
     sideYields(edge) {
-        const graph = this.graph, roads = this.carriageways, own = roads.chainOf(edge);
+        // (nor where a slip road merges, among the slip road and the two halves of the road it joins: nobody stops
+        // there, and the halves drew give-way lines across each other's lanes)
+        const graph = this.graph, roads = this.carriageways, own = new Set(roads.chainOf(edge));
+        for (const e of this.data.edges) for (const slip of e.slips || []) {
+            if (e.id === edge) slip.roads.forEach(id => own.add(id));
+            else if (slip.roads.includes(edge)) [e.id, ...slip.roads].forEach(id => own.add(id));
+        }
         const rank = road => (road === -1 ? Infinity : graph.stubWidth(road) * 1000 - road / 1e6);
         const mine = rank(edge);
         // (the ride gives this road nothing to yield to at the end it goes on from: a give-way line lay across the road
