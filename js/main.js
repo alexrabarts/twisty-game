@@ -3251,6 +3251,7 @@ class Game {
         try {
             const env = await WorldEnvironment.load(this.scene, { id: Garage.PLACE, wanted });
             if (!env) return;
+            place.built = performance.now();
             env.group.visible = false;
             env.guide.dispose();
             if (typeof LegStart !== 'undefined') await LegStart.loadPrevious(env);
@@ -3295,7 +3296,14 @@ class Game {
         env.update(place.spot, place.s, null, place.shown ? Game.SECTION_BUDGET_MS : Garage.BUILD_MS, dt);
         const streamer = env.streamer;
         place.still = streamer.busy || streamer.loading.size || streamer.loads.size ? 0 : place.still + 1;
-        if (!place.shown && place.still > 3) this.showGaragePlace();
+        // (all of it stands: its programs are compiled in the background before it is first drawn)
+        if (!place.shown && place.still > 3 && !place.compiling) {
+            place.compiling = true;
+            place.stood = performance.now();
+            this.dressGaragePlace();
+            const compiled = this.renderer.compileAsync ? this.renderer.compileAsync(env.group, this.camera, this.scene) : Promise.resolve();
+            compiled.catch(error => console.warn('Garage: the place was not compiled ahead:', error)).then(() => { if (this.garagePlace === place) this.showGaragePlace(); });
+        }
         if (!place.shown) return;
         this.inGaragePlace(() => {
             // (the level's trees and window, when the ladder moved)
@@ -3304,6 +3312,15 @@ class Game {
             this.budgetWindow();
             if (this.effectLevels) Effects.frame(this);
         });
+    }
+
+    // The place's own evening light, air and distance
+    dressGaragePlace() {
+        const place = this.garagePlace, env = place.env;
+        this.camera.far = WorldEnvironment.FAR_PLANE_M;
+        this.camera.updateProjectionMatrix();
+        env.applyLandscapeConfig(env.config.look);
+        this.snapAtmosphere(AtmosphereTrack.forWorld(env.route.stages, env.route, WorldLooks.fixed(WorldLooks.pick(''), 'sunset', 'clear')), this.atmosphereUnit(place.s), { environment: env });
     }
 
     // The place takes the stage: the bikes move onto its ground, and the plain stage goes
@@ -3317,13 +3334,9 @@ class Game {
             v.group.position.copy(place.spot);
         });
         this.showcaseExtras.forEach(o => { o.visible = false; });
-        this.camera.far = WorldEnvironment.FAR_PLANE_M;
-        this.camera.updateProjectionMatrix();
-        env.applyLandscapeConfig(env.config.look);
-        this.snapAtmosphere(AtmosphereTrack.forWorld(env.route.stages, env.route, WorldLooks.fixed(WorldLooks.pick(''), 'sunset', 'clear')), this.atmosphereUnit(place.s), { environment: env });
         env.group.visible = true;
         this.showcaseSnap = true;
-        console.log(`Garage: the place stands after ${Math.round(performance.now() - place.began)} ms`);
+        console.log(`Garage: the place stands after ${Math.round(performance.now() - place.began)} ms (loaded ${Math.round(place.built - place.began)}, built ${Math.round(place.stood - place.began)})`);
     }
 
     endGaragePlace() {
