@@ -2813,3 +2813,24 @@ The first step of the owner's WebGPU move ("i think we just do the webgpu migrat
 - **What had to be put back** for the picture to stay the same (`Graphics` shader swaps, and four swaps in the bundle): the sky's light on standard materials only, each at its own strength; instanced meshes in view by the game's own bounds (grass laid anew as the bike moved went undrawn); the ambient lights without a reflection; a rough surface's reflection bent by roughness squared, with the fitted strength curve in place of the table; and no added gain on the sun's glint. Without the last three the Andermatt road was up to 15% too red at sunrise.
 - **How the match was measured**: 12 places on three legs in sun, sunrise, a gallery and rain, old against new, in 18 areas a leg: the mean colour of each area is within 4.1 of 255, most within 2.
 - **Unit tests**: seven files need the library's exports to be replaceable, which a bundle's are not; the bundle's footer copies them into a plain object. The cobbles' back face test reads the new place where three turns the tangent frame.
+
+## 25 December 2026: the game on WebGPU, behind `?gpu`
+
+`?gpu` draws the game with three's WebGPU renderer. Without it nothing changes: the live game stays on WebGL.
+
+- **One source for both renderers.** The game's shaders stay as GLSL. `js/gpu/glsl.js` reads them and builds three's shading nodes, and `js/gpu/materials.js` does the same for the patches the game makes to three's own materials. A shader is written once and works on both.
+- **Arrays.** The land drew black at first. The reader did not know GLSL arrays, which the ground's blend of textures uses. It reads constant, global and local arrays now.
+- **Grass** (`js/gpu/grass.js`): the card grows the blades from a map of the ground round the camera.
+- **Stones and plants** (`js/gpu/stock.js`): all the places lie on the card, and a compute pass picks the ones in view and their level of detail.
+- **Trees** (`js/gpu/forest.js`): the same for a window's trees. On WebGL at most 900 are drawn, ranked on the CPU. Here there is no cap, so a wood gets the trees that the land cover's one tree to a cell leaves out: denser in thickets, thinner in glades, broadleaf trees in stands, and none on a road, a house, a town's paving or above 2300 m. The window at gadmen-innertkirchen 5000 m holds 92 874 of them. They take 379 ms to place, in steps of at most 0.84 ms.
+
+Time for a frame in the Dawn harness on the laptop, 850 px wide, guttannen-grimsel at 6000 m, two runs each:
+
+| Trees | Median |
+| --- | --- |
+| The 900 of WebGL's cap, share 0.6 | 4.96, 4.94 ms |
+| The forest, share 0.4 | 5.30, 5.17 ms |
+| The forest, share 0.6 | 5.23, 5.42 ms |
+| The forest, share 1, near trees with shadows | 5.72, 5.58 ms |
+
+The harness is not a browser: it draws no bike and no traffic. The game itself is not timed on WebGPU yet, on a desktop or a phone.
