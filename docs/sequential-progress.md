@@ -2803,4 +2803,5 @@ From the owner's queue: houses near the roads that are on the map but not drawn.
 - **Near the road**: a house on that bench is drawn when its own footprint and steps stand clear of every road band. On four legs counted again: airolo-lookout 126 to 163 of 204, innertkirchen-guttannen 614 to 738 of 767, grimsel-furka 49 to 65 of 76, guttannen-grimsel 193 to 229 of 243.
 - **Far off**: `js/world/farvillages.js`; the rules and the cost are in `.agent/system/graphics.md`, "The distant villages".
 - **Found on the way**: the first far houses were black in the shade (their material had no floor of sky light), and 12 of the 654 house sightings near the bike on the Andermatt leg would have been seen far off and gone on coming near (`Scenery.leftOut`; none since).
+- **Colours**: the far houses' linear colours were decoded a second time, so white villages stood dark brown; once right, the timber and roofs were about four times too light, and were matched to the near houses in pictures.
 - **Left**: houses on land that rises more than 4.5 m, and paths to the houses added near the road (the access files record them as not drawn; no world folder is changed here).
