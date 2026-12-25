@@ -104,14 +104,52 @@ class WorldCableCars {
         if (env && env.group) env.group.add(this.group);
     }
 
+    // The mapped buildings that a line ends in on a road, each set clear of it (its valley station): `slide`
+    // metres up its line, there on the land (`floor`) in a hut of its own size (`w`, `d`); `gauge` the lanes' where the
+    // hall must be narrower, `nose` its canopy's reach; `back` cut from the hall's closed end
+    //   14AF3C30  the goods line above Wassen: its house lies across the ride
+    //   80C3E944  the tram at Innertkirchen: a side road goes round the hall in a tight bend
+    //   04EDACBC  the tram at the Grimsel: a corner of the hall stands on a side road
+    //   63B678AB  the tram at Airolo: a corner of the canopy hung over a side road
+    //   00EDF2AF  a tram whose mountain hall, as wide as its lanes, stood 0.4 m over a side road's edge
+    static get FITTED() {
+        return Object.freeze({
+            '14AF3C30': Object.freeze({ slide: 20, w: 7, d: 8, floor: 1275.4, foot: 1262 }),
+            '80C3E944': Object.freeze({ gauge: 6, nose: 1 }),
+            '04EDACBC': Object.freeze({ back: 4 }),
+            '63B678AB': Object.freeze({ nose: 0.4 }),
+            '00EDF2AF': Object.freeze({ gauge: 9 })
+        });
+    }
+
+    static fit(p, q, fitted) {
+        const l = Math.hypot(q.x - p.x, q.z - p.z) || 1, ux = (q.x - p.x) / l, uz = (q.z - p.z) / l, out = { ...p, box: { ...p.box } };
+        if (fitted.slide) {
+            out.x += ux * fitted.slide;
+            out.z += uz * fitted.slide;
+            out.y = fitted.floor + (p.y - p.floor);
+            out.floor = fitted.floor;
+            out.foot = fitted.foot;
+            out.box = { x: out.x, z: out.z, w: fitted.w, d: fitted.d };
+        }
+        if (fitted.back) {
+            out.box.d -= fitted.back;
+            out.box.x += ux * fitted.back / 2;
+            out.box.z += uz * fitted.back / 2;
+        }
+        return out;
+    }
+
     // A line ready to draw: its points, its lanes as paths, its cabins
     prepare(raw, index) {
-        const K = WorldCableCars.KINDS[raw.kind];
+        const fitted = WorldCableCars.FITTED[raw.id] || null;
+        const K = fitted && fitted.gauge ? { ...WorldCableCars.KINDS[raw.kind], gauge: fitted.gauge } : WorldCableCars.KINDS[raw.kind];
         const service = !!raw.service;
         const points = raw.points.map(p => ({ ...p, station: p.station || null }));
+        if (fitted) points.forEach((p, k) => { if (p.station === 'valley') points[k] = WorldCableCars.fit(p, points[k ? k - 1 : 1], fitted); });
         const sags = raw.sags || points.slice(1).map(() => 0);
         const hash = WorldCableCars.hash(raw.id);
-        const line = { id: raw.id, kind: raw.kind, K, closed: !!raw.closed, service, points, sags, hash, index };
+        const line = { id: raw.id, kind: raw.kind, K, closed: !!raw.closed, service, points, sags, hash, index, nose: fitted && fitted.nose !== undefined ? fitted.nose : 3 };
         // Each lane: the centre line's spans offset across by half the gauge (the mean of the spans' normals at a point)
         const normals = points.map((p, k) => {
             const a = points[Math.max(0, k - 1)], b = points[Math.min(points.length - 1, k + 1)];
@@ -734,7 +772,7 @@ if (vSurf > 1.5 && vSurf < 2.5) {
             const hw = box.w / 2, hd = box.d / 2;
             const platform = Math.max(floor, Math.min(p.y - K.hang * (line.service ? WorldCableCars.SERVICE.scale : 1) - 0.1, p.y - 2));
             const roof = Math.max(p.y + 2.2, platform + 3.5);
-            const nose = Math.min(3, hd * 0.4), eave = 0.6, slab = 0.45;
+            const nose = Math.min(line.nose, hd * 0.4), eave = 0.6, slab = 0.45;
             const base = timber ? C.plinth : C.concrete;
             // (the base storey, its foot to the platform, a door and two small windows on each long side)
             b.box(box.x, box.z, foot, platform, box.w, box.d, yaw, base, { top: false });
