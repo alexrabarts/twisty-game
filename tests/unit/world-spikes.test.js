@@ -319,7 +319,9 @@ const KNOWN = {
     'airolo-lookout': { bare: 1 },
     'lookout-andermatt': { beside: 41, bare: 6 },
     'andermatt-goeschenen': { beside: 99, setback: 135, flaps: 0, jogs: 2 },
-    'goeschenen-susten': { beside: 185, setback: 1458, bare: 12, flaps: 3, jogs: 2 },
+    // (setback 1458 to 1577 on 2026-12-25: the land under the railway in the gorge by Wassen keeps its height, where it
+    // was levelled and the line hung up to 19 m in the air; the owner accepted the trade)
+    'goeschenen-susten': { beside: 185, setback: 1577, bare: 12, flaps: 3, jogs: 2 },
     'susten-gadmen': { beside: 332, setback: 1081, bare: 8 },
     // worlds/haslital (legs 6 to 8, 2026-11-27): each kind over the Tremola's limits, as an exact count
     // (flaps 3 to 4 with low 1 to 0 on 2026-12-05, the side roads' depth by the graph: a flap 0.16 m at s 9016 against

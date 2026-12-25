@@ -2923,8 +2923,22 @@ three lets a shader go with the last mesh that draws with it. The houses' meshes
 | Slowest 5% of frames, from | 129 ms | 54.4 ms | 33.4 ms |
 | Frames that stall | 83 | 38 | 23 |
 
+At a desktop's size the same ride has 2 stalls, the longest frame 54 ms. With the slowed processor WebGPU's middle frame is still well behind WebGL's: the reason is not found yet (about 2800 small writes to the card a frame take only 2.4 ms of it). A slowed desktop processor is not a phone; nothing is measured on a real one.
+
+### A change of quality level in a ride
+
+The owner still saw stalls on a laptop under load. The test rides above drew one level throughout; a busy computer moves up and down the quality ladder. Each change of level on WebGPU built shaders again: 71 materials, or a hundred compute passes of the roadside, and the picture stood still for 0.5 to 2.6 s while the card's programs were made.
+
+On WebGPU the frame time now moves only the pixel ratio, the trees and the window in a ride. The settings that need new shaders (shadows, samples, bloom, effects, the far houses' atlas) drop once at most, to Medium's, when the level falls to Low (`Quality.dearLevel`). A rider's own choice in the settings and a new leg take the level whole. WebGL is unchanged.
+
+The same ride in Chrome on the Mac mini: Ultra to Medium and back up, six changes, longest frame after one 86 ms, and that one is the roadworks coming into view. The one drop at Low still stands still for about 1.5 s. Not measured on the owner's laptop.
+
 At a desktop's size the same ride has 2 stalls, the longest frame 54 ms. With the slowed processor WebGPU's middle frame is still well behind WebGL's: about 2800 small writes to the card a frame are the first thing to look at. A slowed desktop processor is not a phone; nothing is measured on a real one.
 
 ## 25 December 2026: the course walk, the last full run
 
 - **See-through verges at bridge ends are as many as on `main`** (153), not 11 fewer as the walk's first part says. The 11 were closed by banks of earth 3 to 8 m high down to their feet, which the second part took out as a fault. The table was measured with those banks in place; it holds `main`'s counts again for seven stages. The upright faces stay down, 174 to 81. The Tremola's `bands` where roads meet is 10 again, as on `main`, for the same change.
+
+### The last limits
+
+- `world-spikes`, goeschenen-susten: `setback` goes from 1458 to 1577, the one limit this walk raises, and the owner agreed to it on 25 December 2026. The land under the railway in the gorge by Wassen keeps its height now (levelled to the road's wall, the line hung up to 19 m in the air), so more of the slope behind the wall stands set back.
