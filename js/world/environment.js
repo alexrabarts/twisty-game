@@ -133,6 +133,8 @@ class WorldEnvironment {
     // A retaining wall's foot stands this far under the land in front of it
     static get WALL_UNDER_M() { return 0.3; }
     static get APRON_M() { return 3; }
+    // Two roads' surfaces this near in height are one place's (edgeFoot `lane`)
+    static get LANE_LEVEL_M() { return 0.5; }
     // The farthest an apron runs out from the edge before it must have met the land
     static get APRON_RUN_M() { return 6; }
     // How far under the coarsest land a far section's slope may stand over (landLowAt, which reads the nodes) its foot
@@ -2600,6 +2602,12 @@ class WorldEnvironment {
         // null (RoadMesh.edgeWorks)
         // (only where the land at full detail meets the edge: where it falls away there too, a face of ground under the
         // edge stood over it near the road, an overhang of `world-spikes`)
+        // The surface of the lowest side road's lane that (x, z) lies in at about the height y, or null
+        if (!aprons) foot.lane = (x, y, z) => {
+            let low = null;
+            this.carriageways.each(x, z, 0, r => { if (r.depth > 0 && Math.abs(r.y - y) < WorldEnvironment.LANE_LEVEL_M && (low === null || r.y < low)) low = r.y; }, true);
+            return low;
+        };
         if (!aprons) foot.coarse = (x, y, z, ox, oz) => {
             const near = landNear(x + ox * 0.5, z + oz * 0.5);
             if (near === null || near < y - WorldEnvironment.MEET_M - RoadMesh.APRON_UNDER_M) return null;

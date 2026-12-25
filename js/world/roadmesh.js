@@ -2655,7 +2655,10 @@ class RoadMesh {
                     const coarse = (j, p, o) => (side && foot.coarse && !sides[j].fill ? foot.coarse(p[0], p[1], p[2], o[0], o[1]) : null);
                     const la = side ? coarse(k, pa, oa) : low(fa), lb = side ? coarse(k + 1, pb, ob) : low(fb);
                     if (la !== null && lb !== null && !(side && kind)) {
-                        const ta = underAt(pa), tb = underAt(pb), ba = [pa[0], Math.min(la, ta[1]), pa[2]], bb = [pb[0], Math.min(lb, tb[1]), pb[2]];
+                        // (under the lane where the edge lies in one: a slip road's face stood 0.13 m up through the
+                        // motorway it merges with, a green strip along the lane)
+                        const sunk = p => { const at = underAt(p), y = side && foot.lane ? foot.lane(p[0], p[1], p[2]) : null; return y === null ? at : [at[0], Math.min(at[1], y - RoadMesh.APRON_UNDER_M), at[2]]; };
+                        const ta = sunk(pa), tb = sunk(pb), ba = [pa[0], Math.min(la, ta[1]), pa[2]], bb = [pb[0], Math.min(lb, tb[1]), pb[2]];
                         // (a side road's face in one piece along its segment: a far ribbon's segment is seen from 400 m and
                         // more, and in 2 m strips the faces of the side roads cost 70 000 to 90 000 triangles in a window)
                         const along = side ? 1 : Math.max(1, Math.ceil(Math.hypot(pb[0] - pa[0], pb[2] - pa[2]) / RoadMesh.APRON_STRIP_M));
