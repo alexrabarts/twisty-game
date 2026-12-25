@@ -28,6 +28,7 @@ const Effects = {
     // places: `node tools/terrain-check.mjs world-quality --world tremola --gpu --desk --measure --effects high` at
     // s 1319 by day, with --at 7900 in the rain and with --night (a 2880 x 1800 frame on an Apple M-series GPU; the
     // table and the method: .agent/system/graphics.md, "What the effects cost"). cpu: the draw submit it adds.
+    // weather: a part of the weather, which keeps its lightest level on every step of the ladder (`keep` 0).
     // needs: what the renderer must have ('post': float targets; 'depth': the depth texture of the scene target)
     LIST: [
         {
@@ -88,7 +89,7 @@ const Effects = {
             hint: 'Two cascades: sharp near the bike, soft far off; trees, walls and houses throw shadows',
             levels: ['off', 'on'], default: 'on', presets: { low: 'off', balanced: 'off', high: 'on' },
             cost: { on: 0.6 }, cpu: 0.2, needs: 'shadows',
-            switch: 'Cascades.set(game, on): the shadowless companion light casts the far cascade, the sun the near one; every material compiles again once',
+            switch: 'Cascades.set(game, on): the shadowless companion light casts the far cascade, the sun the near one; every material compiles again once, in a ride over some frames before the change shows (js/qualitywarm.js)',
             apply: (game, level) => Cascades.set(game, level === 'on')
         },
         {
@@ -132,10 +133,10 @@ const Effects = {
         {
             // (the costs: on against off at seven places of the first leg on the Mac mini, 24 December 2026: 0.5 to 1.7 ms High
             // at the desktop size, 0 to 0.8 ms Low at the phone size)
-            id: 'cloudSea', name: 'Sea of cloud', group: 4,
+            id: 'cloudSea', name: 'Sea of cloud', group: 4, weather: true,
             hint: 'Cloud that lies in the valley: ridden up through, and seen from above',
             levels: ['off', 'low', 'high'], default: 'high', presets: { low: 'low', balanced: 'low', high: 'high' },
-            cost: { low: 0.4, high: 1.2 }, cpu: 0.1, needs: null,
+            cost: { low: 0.4, high: 1.2 }, keep: { low: 0 }, cpu: 0.1, needs: null,
             switch: 'CloudSea.set(game, level): a pass over the depth at a half (High) or a third (Low) of the frame along each side, and its blur, laid on in the composite, or flat sheets where the depth cannot be read; drawn only on a stage with a sea (WorldLooks.seas)',
             apply: (game, level) => { if (typeof CloudSea !== 'undefined') CloudSea.set(game, level); }
         },
@@ -164,12 +165,12 @@ const Effects = {
             apply: (game, level) => game.graphics.setEffects({ streaks: level === 'on' })
         },
         {
-            id: 'visorRain', name: 'Rain on the visor', group: 6,
+            id: 'visorRain', name: 'Rain on the visor', group: 6, weather: true,
             hint: 'Drops of water on the glass in the rain, round the edges of the view',
-            levels: ['off', 'on'], default: 'on', presets: { low: 'off', balanced: 'on', high: 'on' },
-            cost: { on: 1.1 }, cpu: 0.1, needs: 'post',
-            switch: 'Graphics.setEffects({ visor }): one more full-screen pass (js/visor.js), drawn only while the visor is wet',
-            apply: (game, level) => game.graphics.setEffects({ visor: level === 'on' })
+            levels: ['off', 'low', 'on'], default: 'on', presets: { low: 'low', balanced: 'on', high: 'on' },
+            cost: { low: 0.7, on: 1.1 }, keep: { low: 0 }, cpu: 0.1, needs: 'post',
+            switch: 'Graphics.setEffects({ visor, visorFine }): one more full-screen pass (js/visor.js), drawn only while the visor is wet; Low leaves out the small drops and reads the scene once behind each drop, not four times',
+            apply: (game, level) => game.graphics.setEffects({ visor: level !== 'off', visorFine: level === 'on' })
         },
         {
             id: 'edgeBlur', name: 'Speed blur', group: 6,
@@ -231,6 +232,8 @@ const Effects = {
             if (k > 1 && Effects.keepOf(effect, level) < Effects.keepOf(effect, levels[k - 1])) out.push(`${effect.id}: ${level} is kept for less than the level under it`);
             if (effect.keep && effect.keep[level] !== undefined && effect.keep[level] > Effects.costOf(effect, level)) out.push(`${effect.id}: ${level} is kept for more than it costs`);
         }
+        // The detail decides how the weather is drawn, never whether it is there: it would come and go with the frame time
+        if (effect.weather && !(effect.keep && effect.keep[(levels || [])[1]] === 0)) out.push(`${effect.id}: a part of the weather must keep its lightest level at every step of the ladder`);
         if (typeof effect.apply !== 'function') out.push(`${effect.id}: no apply`);
         if (typeof effect.switch !== 'string' || !effect.switch) out.push(`${effect.id}: no text of how it is switched`);
         return out;
@@ -249,7 +252,7 @@ const Effects = {
     },
 
     // The level in force of each effect: the chosen level, or under Auto the highest level up to it that costs no more
-    // than `effectMs` (the ladder level's share), and 'off' where the renderer cannot draw it
+    // than `effectMs` (the ladder level's share), and 'off' where the renderer cannot draw it.
     resolve(chosen, effectMs = Infinity, supported = () => true) {
         const out = {};
         for (const effect of Effects.LIST) {

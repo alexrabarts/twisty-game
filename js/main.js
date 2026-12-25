@@ -1001,15 +1001,69 @@ class Game {
         const device = Quality.device(window);
         // Choose the land program before the first compile, including on WebGL 2 touch devices.
         if (typeof LandShade !== 'undefined') LandShade.compact = device.touch;
-        this.quality = new QualityLadder({ start: Quality.startLevel(device), now: performance.now(), apply: (level, index, reason) => this.applyQuality(level, index, reason) });
+        this.quality = new QualityLadder({ start: Quality.startLevel(device), now: performance.now(), apply: (level, index, reason) => this.changeQuality(level, index, reason) });
         this.quality.device = device;
         this.showQuality();
         this.startEffects();
     }
 
+    // A level asked for. In a ride, one that draws with other shadows or samples than now is made ready over some frames
+    // first (QualityWarm), and the old one is drawn until then; any other is in force at once
+    changeQuality(level, index, reason) {
+        this.dropWarm();
+        const next = this.shadeState(index);
+        if (reason === 'start' || !this.canWarm() || QualityWarm.same(this.shadeNow(), next)) return this.applyQuality(level, index, reason);
+        this.warmQuality(next, () => this.applyQuality(level, index, reason));
+    }
+
+    // Makes the shaders of `next` (shadeState) ready, then puts it in force with `apply`
+    warmQuality(next, apply) {
+        this.qualityWarm = new QualityWarm(this, next, () => {
+            this.qualityWarm = null;
+            this.warmed = next;
+            apply();
+            this.warmed = null;
+            // (what the change moves in the frame time says nothing about the level)
+            this.quality.hold(performance.now(), Quality.RULES.changeGraceMs);
+        });
+    }
+
+    // Whether a frame is being drawn that a pause would be seen in (WebGPU keeps such settings for the ride: Quality.dearLevel)
+    canWarm() {
+        const r = this.renderer;
+        return !!(typeof QualityWarm !== 'undefined' && this.quality && this.graphics && this.graphics.sceneTarget && this.environment && this.environment.isWorld && r && r.compile && r.properties && !(r.capabilities && r.capabilities.isWebGPU));
+    }
+
+    dropWarm() {
+        if (this.qualityWarm) this.qualityWarm.drop();
+        this.qualityWarm = null;
+    }
+
+    // A level still being made ready is in force at once: the scene it was made for goes (cleanupCurrentLeg)
+    endWarm() {
+        if (!this.qualityWarm) return;
+        this.dropWarm();
+        this.applyQuality(Quality.LEVELS[this.quality.level], this.quality.level, 'end');
+    }
+
+    // What the programs of a level are chosen by (QualityWarm.same)
+    shadeState(index) {
+        const level = Quality.LEVELS[index], sun = level.shadowMap > 0;
+        const far = this.effects && this.graphics && typeof Effects !== 'undefined' ? this.effects.inForce(level.effectMs, effect => Effects.supported(effect, this.graphics, this)).shadows === 'on' : false;
+        return { sun, far, msaa: level.msaa };
+    }
+
+    // The same as it is drawn now: the choice of effects may have changed since
+    shadeNow() {
+        const now = this.shadeState(this.shownLevel === undefined ? this.quality.level : this.shownLevel);
+        if (this.effectLevels && this.effectLevels.shadows) now.far = this.effectLevels.shadows === 'on';
+        return now;
+    }
+
     // Puts a level's settings in force. Each is read where it is drawn, so a change takes effect on the next frame
     applyQuality(level, index, reason) {
         const renderer = this.renderer;
+        this.shownLevel = index;
         // (on WebGPU a ride keeps the settings that need new shaders: Quality.dearLevel)
         if (renderer.capabilities && renderer.capabilities.isWebGPU) {
             this.dearLevel = Quality.dearLevel(this.dearLevel, index, reason);
@@ -1052,7 +1106,7 @@ class Game {
     }
 
     // The settings of the ladder's level as they are drawn (`dearLevel`: WebGPU's own, applyQuality)
-    levelInForce(index = this.quality.level) {
+    levelInForce(index = this.qualityWarm ? this.shownLevel : this.quality.level) {
         return this.dearLevel === undefined || this.dearLevel === index ? Quality.LEVELS[index] : Quality.withDear(index, this.dearLevel);
     }
 
@@ -1092,7 +1146,13 @@ class Game {
         if (!this.effects || !this.quality || !this.graphics || typeof Effects === 'undefined') return;
         // What the chosen levels need is made first (in the background), so the ladder never waits for it
         Effects.prepare(this, this.effects.chosen);
-        Effects.apply(this, this.effectsInForce());
+        const levels = this.effectsInForce(), drawn = this.effectLevels && this.effectLevels.shadows;
+        // (the second light's shadow changes every program, as a level's does: it waits until they are ready)
+        if (drawn && levels.shadows !== drawn && !(this.warmed && this.warmed.far === (levels.shadows === 'on')) && this.canWarm()) {
+            if (!this.qualityWarm) this.warmQuality(this.shadeState(this.quality.level), () => this.applyEffects());
+            levels.shadows = drawn;
+        }
+        Effects.apply(this, levels);
     }
 
     effectsInForce() {
@@ -1620,6 +1680,7 @@ class Game {
     }
 
     cleanupCurrentLeg() {
+        this.endWarm();
         // Stop game loop
         if (this.animationFrameId) {
             cancelAnimationFrame(this.animationFrameId);
@@ -3739,6 +3800,7 @@ class Game {
             if (this.hud) this.hud.setFps(this.fps);
         }
         // The graphics level reads every frame's time (Game.adaptResolution)
+        if (this.qualityWarm) this.qualityWarm.step(now);
         this.adaptResolution(now);
 
         // Get actual frame time and accumulate for fixed timestep
