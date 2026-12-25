@@ -330,11 +330,16 @@ const Roadside = {
     // A block of a crag, two units each way: the solid a set of planes leaves, whole faces and sharp corners. Three pairs
     // of joints near square to each other, then the edges and corners that have broken off.
     // `far`: the three pairs alone, a box
-    slabGeometry(seed, far = false) {
+    slabPlanes(seed, far = false) {
         const random = GroundCover.random(seed), planes = [], wild = (v, k) => v + (random() - 0.5) * k;
         const add = (x, y, z, d) => planes.push({ n: new THREE.Vector3(x, y, z).normalize(), d });
         for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) add(wild(x, 0.22), wild(y, x || z ? 0.2 : 0), wild(z, 0.22), 0.86 + random() * 0.12);
         for (let k = 0; k < (far ? 0 : 7); k++) { const a = (k + random()) / 7 * Math.PI * 2, up = random() * 1.5 - 0.45; add(Math.cos(a), up, Math.sin(a), 1.08 + random() * 0.24); }
+        return planes;
+    },
+
+    slabGeometry(seed, far = false) {
+        const planes = Roadside.slabPlanes(seed, far);
         const position = [], normal = [], u = new THREE.Vector3(), v = new THREE.Vector3();
         for (const face of planes) {
             // A square on the plane, cut by every other one
@@ -914,20 +919,23 @@ reflectedLight.indirectDiffuse *= uIndirect;
         group.name = 'ground-cover';
         env.group.add(group);
         const card = typeof GpuGrass !== 'undefined' && GpuGrass.on(renderer);
-        if (card) GpuGrass.state = GpuGrass.open(renderer, Roadside.level, group);
-        return { env, level: Roadside.level, group, kit: Roadside.kit(Roadside.level), chunks: new Map(), job: null, card };
+        const kit = Roadside.kit(Roadside.level);
+        if (card) { GpuGrass.state = GpuGrass.open(renderer, Roadside.level, group); GpuStock.state = GpuStock.open(renderer, kit, Roadside.level, group); }
+        return { env, level: Roadside.level, group, kit, chunks: new Map(), job: null, card };
     },
 
     drop() {
         const s = Roadside.scatter;
         Roadside.scatter = null;
         if (!s) return;
-        if (s.card) GpuGrass.drop();
         for (const chunk of s.chunks.values()) Roadside.free(chunk);
+        if (s.card) { GpuGrass.drop(); GpuStock.drop(); }
         if (s.group.parent) s.group.parent.remove(s.group);
     },
 
     free(chunk) {
+        for (const held of chunk.held || []) GpuStock.take(held);
+        chunk.held = null;
         for (const o of chunk.drawn || []) {
             if (o.parent) o.parent.remove(o);
             o.dispose();
@@ -946,9 +954,15 @@ reflectedLight.indirectDiffuse *= uIndirect;
     },
 
     // The meshes of a chunk whose places are made
-    dress(s, chunk) {
+    dress(s, chunk, late) {
         const R = Roadside, size = R.sizeOf(chunk.kind);
         chunk.drawn = [];
+        // (on WebGPU they join the lists the graphics card picks from)
+        if (s.card) {
+            chunk.held = Object.entries(chunk.lists).filter(([, list]) => list.colours.length).map(([name, list]) => GpuStock.put(name, list, late));
+            chunk.lists = null;
+            return;
+        }
         for (const [name, list] of Object.entries(chunk.lists)) {
             const count = list.colours.length / 3;
             if (!count) continue;
@@ -1039,8 +1053,9 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 met = true;
                 if (!(w.kind === 'crag' || w.kind === 'chip' ? R.crag : R.make)(env, s.job, until)) break;
                 if (held) R.free(held);
-                R.dress(s, s.job);
-                if (!first && !held && w.rank < 0.9) s.job.from = now;
+                const late = !first && !held && w.rank < 0.9;
+                R.dress(s, s.job, late);
+                if (late && !s.card) s.job.from = now;
                 s.chunks.set(w.key, s.job);
                 if (s.job.cells) GpuGrass.lay(s.job, s.chunks);
                 s.job = null;
@@ -1051,8 +1066,9 @@ reflectedLight.indirectDiffuse *= uIndirect;
             // Nothing left to make until the eye moves or a tile changes
             s.whole = !left;
         }
-        const frustum = R.frustum || (R.frustum = new THREE.Frustum()), view = R.view || (R.view = new THREE.Matrix4());
         game.camera.updateMatrixWorld();
+        if (s.card) { GpuGrass.frame(game); GpuStock.frame(game); return; }
+        const frustum = R.frustum || (R.frustum = new THREE.Frustum()), view = R.view || (R.view = new THREE.Matrix4());
         frustum.setFromProjectionMatrix(view.multiplyMatrices(game.camera.projectionMatrix, game.camera.matrixWorldInverse));
         for (const w of wanted) {
             const chunk = s.chunks.get(w.key);
@@ -1070,7 +1086,6 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 if (mesh.geometry !== shape) mesh.geometry = shape;
             }
         }
-        if (s.card) GpuGrass.frame(game);
     }
 };
 

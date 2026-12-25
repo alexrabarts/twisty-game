@@ -225,7 +225,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
     const TONES = () => ({ [THREE.LinearToneMapping]: 'LinearToneMapping', [THREE.ReinhardToneMapping]: 'ReinhardToneMapping', [THREE.ACESFilmicToneMapping]: 'ACESFilmicToneMapping', [THREE.AgXToneMapping]: 'AgXToneMapping', [THREE.NeutralToneMapping]: 'NeutralToneMapping' });
 
     // Each name the text declares, as a node
-    function globals({ material, scene, renderer, lights, geometry, crowded, place }) {
+    function globals({ material, scene, renderer, lights, object, crowded, place }) {
         const T = THREE.TSL, shared = new Map(), lightOf = lightNames(lights), hold = { c: new THREE.Color(), v: new THREE.Vector2() };
         const own = {
             modelMatrix: () => uniform('mat4', f => f.object.matrixWorld), modelViewMatrix: () => uniform('mat4', inView),
@@ -276,7 +276,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             if (shared.has(key)) return shared.get(key);
             let node;
             if (kind === 'uniform') node = make(g);
-            else if (kind === 'attribute') node = attribute(g.name, g.type, geometry, crowded);
+            else if (kind === 'attribute') node = attribute(g.name, g.type, object, crowded);
             // (one the fragments never read goes no further)
             else if (global.stage === 'vertex' && !g.count && !place.named.has(g.name)) node = T.property(g.type, g.name);
             else if (place.of.has(g.name)) { const { type, parts } = place.of.get(g.name); node = global.stage === 'vertex' ? T.property(type, g.name) : T[type](...parts.map(([at, part]) => T.varyingProperty('vec4', `vShared_${at}`)[part])); }
@@ -319,7 +319,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             const first = GlslNodes.parse(vertex, d), second = GlslNodes.parse(fragment, e), { geometry } = object;
             const taken = first.globals.filter(g => g.k === 'declare' && g.quals.includes('attribute') && (geometry.attributes[g.name] || (object.isInstancedMesh && object[g.name]))).length;
             const place = places(first, second);
-            const global = globals({ material: source, scene, renderer, lights, geometry, crowded: taken > BUFFERS, place });
+            const global = globals({ material: source, scene, renderer, lights, object, crowded: taken > BUFFERS, place });
 
             builder.addStack();
             const clip = T.vec4(0, 0, 0, 1).toVar('glPosition');
@@ -421,8 +421,10 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
     }
 
     // A vertex's own value by its name in the text: nothing where the geometry has none of that name, as in GL
-    function attribute(name, type, geometry, crowded) {
-        const T = THREE.TSL;
+    function attribute(name, type, object, crowded) {
+        const T = THREE.TSL, { geometry } = object;
+        // (a colour written by a compute pass has four parts: a list of three is not packed there)
+        if (name === 'instanceColor' && object.instanceColor.itemSize === 4) return T.referenceAttribute(name, 'vec4').xyz;
         if (/^instance(Matrix|Color)$/.test(name)) return T.referenceAttribute(name, type);
         const own = geometry.attributes[name];
         if (!own) return T[type](0);

@@ -13,7 +13,7 @@ const GpuGrass = {
     MAP: 512,
     CELL_M: 0.5,
     // A blade reads the map up to this far from itself (m), so the map's squares do not show in the colour or the height
-    BLUR_M: 0.5,
+    BLUR_M: 0.75,
     // Each ring: from and to (m), a blade every `cell` metres each way, its joints, and half its width at the foot (m)
     RINGS: {
         high: [
