@@ -380,8 +380,8 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
     // fragments (the road, with its real textures, sent one value more than WebGPU passes). Only where the text sets
     // the three as three.js does
     const FROM_VIEW = {
-        vHazeView: ['vHazeView = mvPosition.xyz', view => view.negate()],
-        vFogDepth: ['vFogDepth = - mvPosition.z', view => view.z]
+        vHazeView: ['vHazeView = mvPosition.xyz;', view => view.negate()],
+        vFogDepth: ['vFogDepth = - mvPosition.z;', view => view.z]
     };
     function places(first, second, vertex = '') {
         const crossing = tree => new Map(tree.globals.filter(g => g.k === 'declare' && !g.size && SIZE[g.type] && !g.quals.includes('flat') && (g.quals.includes('varying') || g.quals.includes('in') || g.quals.includes('out'))).map(g => [g.name, g.type]));
@@ -389,7 +389,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
         const named = new Set();
         for (const list of second.functions.values()) for (const f of list) for (const n of GlslNodes.names(f.body)) named.add(n);
         const sent = crossing(first), read = crossing(second), left = [], out = new Map(), from = new Map();
-        if (sent.has('vViewPosition') && read.has('vViewPosition') && vertex.includes('vViewPosition = - mvPosition.xyz')) {
+        if (sent.has('vViewPosition') && read.has('vViewPosition') && vertex.includes('vViewPosition = - mvPosition.xyz;')) {
             for (const [name, [text, make]] of Object.entries(FROM_VIEW)) {
                 if (!named.has(name) || !read.has(name) || !vertex.includes(text)) continue;
                 from.set(name, make);
