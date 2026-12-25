@@ -3006,3 +3006,11 @@ The slowest frame of a change on leg 4, on the Mac mini at 2880 x 1800:
 | Full to High | 385 ms | 39 ms |
 
 Turning the sun shadows off or on, and a fixed preset, take the same way: 48 to 65 ms at the slowest.
+
+## The weather does not come and go with the detail (2026-12-25)
+
+The owner: "i don't want it on the first level as it means the view at the lookout will be obscured and it turns on/off frequently with performance, which is jarring. a weather effect should be sticky in terms of on/off".
+
+- Leg 1 has no sea of cloud now, and no other stage has one.
+- The automatic quality can no longer turn a part of the weather off. It did that to the sea of cloud (its light version cost 0.4 ms, over the 0.2 to 0.25 ms allowed at the five lowest levels) and to the rain on the visor (1.1 ms, so on at the top level alone).
+- The rain on the visor has a light version for that. Measured on the Mac mini on the Tremola, the frame without, with the light and with the full version: 30.0, 30.3 and 30.5 ms at 2880 x 1800; 13.3, 13.6 and 13.7 ms at the lowest pixel ratio.
