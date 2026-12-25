@@ -3866,6 +3866,7 @@ class Carriageways {
     static get HEADROOM_M() { return 4.5; }
     // A road this far under another goes under it, and does not join it
     static get UNDER_M() { return 4; }
+    static get CORNER_COS() { return 0.5; }
 
     constructor(route, data) {
         this.route = route;
@@ -3906,7 +3907,22 @@ class Carriageways {
         }
     }
 
-    // The side edges a side road goes on as: `edgeId` and every edge joined to it through nodes of degree 2
+    // The turn from one side edge into the next at a node they share, as the cosine of its angle (1 straight on), or null
+    // where either's samples have not arrived
+    turnAt(edge, next, node) {
+        const way = e => {
+            const s = this.data.edgeSamples(e.id);
+            if (!s) return null;
+            const n = s.x.length, at = e.a === node ? k => k : k => n - 1 - k, k = Math.min(2, n - 1);
+            const dx = s.x[at(k)] - s.x[at(0)], dz = s.z[at(k)] - s.z[at(0)], l = Math.hypot(dx, dz) || 1;
+            return [dx / l, dz / l];
+        };
+        const a = way(edge), b = way(next);
+        return a && b ? -(a[0] * b[0] + a[1] * b[1]) : null;
+    }
+
+    // The side edges a side road goes on as: `edgeId` and every edge joined to it through nodes of degree 2. Not round a
+    // corner sharper than CORNER_COS: the two are two roads there, and a wall along the one stood across the other's lane
     chainOf(edgeId) {
         if (this.chains.has(edgeId)) return this.chains.get(edgeId);
         const data = this.data, set = new Set([edgeId]);
@@ -3916,18 +3932,24 @@ class Carriageways {
             for (const e of data.edges || []) if (!e.spur) for (const n of [e.a, e.b]) (this.byNode.get(n) || this.byNode.set(n, []).get(n)).push(e);
         }
         const edge = data.edges && data.edges[edgeId];
+        let whole = true;
         if (edge && degree) {
             for (const start of [edge.a, edge.b]) {
-                let node = start;
+                let node = start, from = edge;
                 while (degree[node] === 2) {
                     const next = (this.byNode.get(node) || []).find(e => !set.has(e.id));
                     if (!next || next.onRide) break;
+                    const turn = this.turnAt(from, next, node);
+                    if (turn === null) whole = false;
+                    else if (turn < Carriageways.CORNER_COS) break;
+                    from = next;
                     set.add(next.id);
                     node = next.a === node ? next.b : next.a;
                 }
             }
         }
-        this.chains.set(edgeId, set);
+        // (asked again while a neighbour's samples are still to come)
+        if (whole) this.chains.set(edgeId, set);
         return set;
     }
 
