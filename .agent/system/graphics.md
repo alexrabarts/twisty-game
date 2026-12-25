@@ -243,6 +243,8 @@ Two pairs, each taken one after the other on the same machine. So the defaults k
 
 A desktop starts at Ultra (`Quality.START`), a phone where it did before (Low, Medium or High), so a phone has only the near-free effects until its frame time shows headroom.
 
+**The weather stays.** A row marked `weather` (the sea of cloud, the rain on the visor) keeps its lightest level at every step of the ladder (`keep` 0), and `Effects.problems` refuses one that does not. The detail decides how the weather is drawn, never whether it is there. Only the player's own choice turns it off.
+
 The settings dialog (`js/settings.js`) sets the preset: Auto releases the ladder (`quality.release`), Low, Balanced and High fix it (`quality.fix`) at `low`, `high` and `ultra`.
 
 ## Rain on the visor
@@ -497,7 +499,7 @@ A dam (`js/world/dams.js`; `.agent/system/world.md`, "Dams") is one `THREE.LOD` 
 
 ## The sea of cloud
 
-A stage can have a sea of cloud in its valley (`js/world/cloudsea.js`, `CloudSea`). Leg 1 has one from 1,290 m to 1,480 m (`WorldLooks.seas`; heights are the world's y). The ride starts at 1,184 m under the cloud, goes through it, and comes out over it.
+A stage can have a sea of cloud in its valley (`js/world/cloudsea.js`, `CloudSea`), as `{ base, top }` in `WorldLooks.seas` (heights are the world's y). **No stage has one now.** Leg 1 had, from 1,290 m to 1,480 m, and the owner took it off on 2026-12-25: it hid the valley from the lookout. The code stays for a stage it suits.
 
 - **The pass.** `Graphics.renderCloudSea` steps a ray for each pixel through the layer, against the depth of the scene. Thus the land cuts the cloud softly. High draws at a half of the frame's side with 24 steps, Low at 0.34 with 14 steps. A 4 x 4 blur that reads the depth removes the pattern of the steps.
 - **The steps reach 6 km.** Each step is `grow` times the last. The first length comes from the length of the ray. With a fixed first length, a ray along the tops used all its steps early and drew a flat grey sheet.

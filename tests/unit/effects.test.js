@@ -130,6 +130,18 @@ describe('the ladder and the effects', () => {
         expect(inForce(full - 1).groundTex).toBe('off');
     });
 
+    // (the owner, 2026-12-25: the sea of cloud went on and off with the frame time)
+    test('no step of the ladder turns a part of the weather off, and one chosen off stays off', () => {
+        const weather = Effects.LIST.filter(e => e.weather);
+        expect(weather.map(e => e.id)).toEqual(['cloudSea', 'visorRain']);
+        for (const effect of weather) {
+            for (let level = 0; level <= top; level++) expect(inForce(level)[effect.id]).not.toBe('off');
+            for (const preset of Effects.PRESETS.filter(p => p.level)) expect(effect.presets[preset.id]).not.toBe('off');
+            expect(Effects.resolve({ [effect.id]: 'off' })[effect.id]).toBe('off');
+            expect(Effects.problems({ ...effect, keep: undefined }).join()).toMatch(/weather/);
+        }
+    });
+
     test('a step down never turns an effect on, and the top holds every effect at its highest', () => {
         for (let level = 1; level <= top; level++) {
             const lower = inForce(level - 1), higher = inForce(level);

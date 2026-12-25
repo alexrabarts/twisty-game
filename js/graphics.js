@@ -1515,7 +1515,7 @@ class Graphics {
             this.visorMaterial = pass(VisorRain.FRAGMENT, {
                 tSource: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpan: { value: new THREE.Vector2(1, 1) },
                 uClear: { value: new THREE.Vector2(clear, full) }, uAmount: { value: 0 }, uWind: { value: 0 },
-                uSlide: { value: 0 }, uStream: { value: 0 }, uTime: { value: 0 }
+                uSlide: { value: 0 }, uStream: { value: 0 }, uFine: { value: 1 }, uTime: { value: 0 }
             });
         }
     }
@@ -1524,10 +1524,10 @@ class Graphics {
     // high levels
     static get AO() { return { radius: 0.6, intensity: 1.2, fade: 90, samples: [8, 16] }; }
 
-    // Puts the effects of js/effects.js in force: ao 0, 1 or 2, and wet, trace, streaks, grade, smoothing, visor, edgeBlur true or
+    // Puts the effects of js/effects.js in force: ao 0, 1 or 2, and wet, trace, streaks, grade, smoothing, visor, visorFine, edgeBlur true or
     // false. Each is read where it is drawn, so a change shows on the next frame. Nothing here compiles a material
     setEffects(values) {
-        const fx = this.fx || (this.fx = { ao: 0, wet: false, trace: false, streaks: false, grade: false, smoothing: false, visor: false, edgeBlur: true });
+        const fx = this.fx || (this.fx = { ao: 0, wet: false, trace: false, streaks: false, grade: false, smoothing: false, visor: false, visorFine: true, edgeBlur: true });
         Object.assign(fx, values);
         if (!this.postEnabled) return;
         const options = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
@@ -1565,6 +1565,7 @@ class Graphics {
     renderVisor(width, height) {
         const u = this.visorMaterial.uniforms, v = this.visor, short = Math.min(width, height);
         u.tSource.value = this.visorTarget.texture;
+        u.uFine.value = this.fx.visorFine ? 1 : 0;
         u.uTexel.value.set(1 / width, 1 / height);
         u.uSpan.value.set(width / short, height / short);
         u.uAmount.value = v ? v.amount : 0;
