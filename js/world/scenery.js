@@ -1157,7 +1157,7 @@ class Scenery {
 
     // The far atlas at the side a graphics level draws it (Quality.LEVELS `farAtlas`; none: the side asked last, else
     // the whole one): the whole one, or each 2 x 2 texels as one (averaged linear) for a phone's levels. The texture
-    // keeps its place in every material; only its texels change (a new side is a new texture on the GPU: three r150
+    // keeps its place in every material; only its texels change (a new side is a new texture on the GPU: three
     // keeps a texture's first size)
     static setFarAtlasSize(side = null) {
         if (side) Scenery.farAtlasSide = side;

@@ -563,7 +563,7 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
         material.userData.landShade = true;
         material.userData.haze = true;
         const shared = LandShade.uniforms;
-        // Three r150 retains a failed program. Retry once without the optional layers if a driver rejects it.
+        // three retains a failed program. Retry once without the optional layers if a driver rejects it.
         // A distinct define keeps the replacement out of the failed program's cache entry.
         if (detail) material.onBeforeRender = renderer => {
             const program = renderer.properties.get(material).currentProgram;

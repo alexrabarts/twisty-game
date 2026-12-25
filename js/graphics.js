@@ -955,7 +955,7 @@ class Graphics {
 
         // The depth texture feeds height fog and light shafts. The mobile
         // multisampled-render-to-texture path is a different, unexamined
-        // branch in three r150, so there the atmosphere stays off.
+        // branch in three, so there the atmosphere stays off.
         this.atmosphereSupported = this.postEnabled && !renderer.extensions.has('WEBGL_multisampled_render_to_texture');
         this.atmosphere = null;
         this.shaftsActive = false;
@@ -1387,7 +1387,7 @@ class Graphics {
         // when the framebuffer is first set up, so it can never be added later.
         // DepthFormat only (no stencil), and only sampled in a pass that draws
         // to another target.
-        // Without a depth texture r150 allocates just 16 bits. At 1 km the horizon 8 m below a
+        // Without a depth texture three allocates just 16 bits. At 1 km the horizon 8 m below a
         // tile can then win the depth test. Packed depth/stencil keeps 24 bits on that path.
         const sceneOptions = { depthBuffer: true, stencilBuffer: !this.atmosphereSupported, samples: 4 };
         if (this.atmosphereSupported) sceneOptions.depthTexture = new THREE.DepthTexture(4, 4);

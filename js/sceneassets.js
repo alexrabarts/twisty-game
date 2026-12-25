@@ -4,7 +4,7 @@
 // hill ride's models all come through loadModel.
 //
 // The files are plain glTF binary with WebP textures, read by the small
-// reader below rather than three's GLTFLoader: in r150 that loader is an ES
+// reader below rather than three's GLTFLoader: that loader is an ES
 // module importing 'three' by bare name, which this script-tag page cannot
 // resolve without an import map and a second copy of three.
 const SceneAssets = (() => {

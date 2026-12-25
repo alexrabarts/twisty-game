@@ -2804,3 +2804,12 @@ The owner: "i think we just do the webgpu migration after this - we can use it t
 - **The same scene on WebGL 2** (`?gl=1`): 110 ms. It is the same page with nothing culled on the card, as WebGL 2 has no compute; a version tuned for it (chunks culled by the processor) would do better, and was not made.
 - **At phone size** (844 x 390 at 1.5, 72 000 blades), still on the Mac mini: 7.6 to 8.5 ms against 45 ms.
 - **Not known**: how a real phone does. The page shows its own times for that.
+
+## 25 December 2026: three.js 0.188 on the old renderer
+
+The first step of the owner's WebGPU move ("i think we just do the webgpu migration after this"). The game still draws with WebGL; only the library is new.
+
+- **How it is loaded**: three ships ES modules only now, and the game's scripts are classic ones. `tools/three-bundle.mjs` bundles the pinned version into `js/vendor/three.js`, which sets `THREE` as the old CDN script did. The game no longer asks a CDN for it.
+- **What had to be put back** for the picture to stay the same (`Graphics` shader swaps, and four swaps in the bundle): the sky's light on standard materials only, each at its own strength; instanced meshes in view by the game's own bounds (grass laid anew as the bike moved went undrawn); the ambient lights without a reflection; a rough surface's reflection bent by roughness squared, with the fitted strength curve in place of the table; and no added gain on the sun's glint. Without the last three the Andermatt road was up to 15% too red at sunrise.
+- **How the match was measured**: 12 places on three legs in sun, sunrise, a gallery and rain, old against new, in 18 areas a leg: the mean colour of each area is within 4.1 of 255, most within 2.
+- **Unit tests**: seven files need the library's exports to be replaceable, which a bundle's are not; the bundle's footer copies them into a plain object. The cobbles' back face test reads the new place where three turns the tangent frame.

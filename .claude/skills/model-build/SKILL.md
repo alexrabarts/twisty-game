@@ -5,7 +5,7 @@ description: Build or improve a Blender model for the game (a bike, the rider, a
 
 # Model build
 
-A model is done when it looks right **in the game**, at the distance the player sees it, inside its budget. Blender is where it is made; three.js r150 is where it is judged. Read `tools/blender/README.md` first: it holds the node and material contract for each kind of model, the budgets, and the tests that guard them.
+A model is done when it looks right **in the game**, at the distance the player sees it, inside its budget. Blender is where it is made; three.js r188 is where it is judged. Read `tools/blender/README.md` first: it holds the node and material contract for each kind of model, the budgets, and the tests that guard them.
 
 ## 0. Before the first change
 
