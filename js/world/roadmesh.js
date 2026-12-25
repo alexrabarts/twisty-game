@@ -3743,6 +3743,14 @@ class RoadMesh {
             const c = centre(sb), last = run[run.length - 1];
             run.push({ p: c, d: last.d + Math.hypot(c[0] - last.p[0], c[2] - last.p[2]) });
         }
+        // Where a run of the deck's parapet ends: [{p, o}], for the piece that joins it to the parapet of the wall the road
+        // goes on behind (WorldEnvironment.deckJoins)
+        const railEnds = [];
+        for (const key of ['l', 'r']) rails[key].forEach((seg, i) => {
+            const before = rails[key][i - 1], after = rails[key][i + 1];
+            if (!before || before.k !== seg.k - 1) railEnds.push({ p: seg.pa, o: seg.o });
+            if (!after || after.k !== seg.k + 1) railEnds.push({ p: seg.pb, o: seg.o });
+        });
         for (const style of new Set(segStyle.filter(Boolean))) {
             for (const key of ['l', 'r']) StructureBuild.parapet(out, rails[key].filter(seg => segStyle[seg.k] === style), RoadMesh.PARAPET_W_M, H, style, colors.concrete);
         }
@@ -3783,7 +3791,7 @@ class RoadMesh {
                 yield;
             }
         }
-        return { parts: out.positions.length ? [out] : [], lining, piers, tubes, sides: sides.map((side, k) => (decked[k] ? { ...side, bits: side.bits | 2 } : side)) };
+        return { parts: out.positions.length ? [out] : [], lining, piers, tubes, railEnds, sides: sides.map((side, k) => (decked[k] ? { ...side, bits: side.bits | 2 } : side)) };
     }
 
     static structureMesh(parts, name) {

@@ -113,6 +113,7 @@ class WorldData {
         // The ways to the buildings (js/world/access.js), where the folder has an access file
         this.access = typeof WorldAccess !== 'undefined' ? await WorldAccess.fetch(this) : null;
         this.dropSpurs();
+        this.joinSlips();
         // The side roads that are not plain asphalt (js/world/surfaces.js): their samples carry the class's flag
         this.surfaces = typeof WorldSurfaces !== 'undefined' ? new WorldSurfaces(this) : null;
         // What the files hold, which every stage's view is made from (useStage)
@@ -291,6 +292,97 @@ class WorldData {
         }
     }
 
+    // A motorway's slip road leaves its carriageway in the map by a short connector square across to it: drawn as mapped, the
+    // slip road ended in a blunt stub over the land, 7 to 12 m to the side of the road it joins (Göschenen, leg 4). The
+    // connector goes, and the slip road's last SLIP_M swing over to the node on the carriageway (edgeSamples), so it
+    // merges along it as it is built. Its end lies SLIP_UNDER_M under the carriageway, which is drawn over it
+    static get SLIP_M() { return 90; }
+    static get SLIP_UNDER_M() { return 0.05; }
+    static get SLIP_KINDS() { return WorldData.slipKinds || (WorldData.slipKinds = new Set(['Autobahn', 'Autostrasse', 'Einfahrt', 'Ausfahrt', 'Raststaette'])); }
+    joinSlips() {
+        const N = this.nodes, kinds = WorldData.SLIP_KINDS, at = new Map(), gone = new Set();
+        for (const e of this.edges) if (!e.spur) for (const n of [e.a, e.b]) (at.get(n) || at.set(n, []).get(n)).push(e);
+        for (const e of this.edges) {
+            if (e.cls !== 'Verbindung' || e.spur || e.onRide || e.length >= 2 * WorldData.SPUR_M) continue;
+            for (const [end, node] of [[e.a, e.b], [e.b, e.a]]) {
+                const slip = at.get(end).filter(q => q !== e), roads = at.get(node).filter(q => q !== e);
+                if (N.degree[end] !== 2 || slip.length !== 1 || roads.length !== 2 || [...slip, ...roads].some(q => q.onRide || q.a === q.b || !kinds.has(q.cls))) continue;
+                // (a piece of a few metres between the connector and the slip road itself goes with the connector)
+                const pieces = [e];
+                let road = slip[0], from = end;
+                while (road && road.length < 3 * WorldData.SPUR_M) {
+                    const far = road.a === from ? road.b : road.a, next = N.degree[far] === 2 ? at.get(far).find(q => q !== road) : null;
+                    if (!next || next.onRide || !kinds.has(next.cls) || pieces.includes(next)) { road = null; break; }
+                    pieces.push(road);
+                    from = far;
+                    road = next;
+                }
+                if (!road || road.a === road.b) continue;
+                const key = road.a === from ? 'a' : 'b';
+                (road.slips = road.slips || []).push({ key, dx: N.x[node] - N.x[from], dz: N.z[node] - N.z[from], dy: N.y[node] - N.y[from] - WorldData.SLIP_UNDER_M });
+                road[key] = node;
+                at.get(node).push(road);
+                for (const piece of pieces) { piece.spur = true; gone.add(piece.id); for (const n of [piece.a, piece.b]) if (n !== node) N.degree[n] = 0; }
+                break;
+            }
+        }
+        if (!gone.size) return;
+        for (const j of this.junctions) {
+            j.incident = j.incident.filter(i => !gone.has(i.edgeId));
+            for (const pass of j.passes || []) if (pass.barriers) pass.barriers = pass.barriers.filter(b => !gone.has(b.edgeId));
+        }
+    }
+
+    // Where a side road only goes on as another at a node (degree 2), the two rows there lie on one line across the road, the
+    // mean of the two ways: each square to its own way left a wedge open over the outside half of the road (a dark crack
+    // right across the motorway's deck at km 2.0 of leg 4). Not round a corner of more than MEET_MOST. Once the
+    // neighbour's samples are held
+    static get MEET_MOST() { return Math.PI / 4; }
+    meetEnds(edge, out) {
+        const N = this.nodes, n = out.x.length;
+        if (!N || !N.degree || edge.onRide || edge.spur || n < 2) return;
+        if (!this.endsAt) {
+            this.endsAt = new Map();
+            for (const e of this.edges) if (!e.spur) for (const node of [e.a, e.b]) (this.endsAt.get(node) || this.endsAt.set(node, []).get(node)).push(e);
+        }
+        const point = (e, i) => {
+            const k = this.chunkOf(e.first + i), chunk = this.chunks.get(k), at = e.first + i - this.manifest.chunks[k].first;
+            return chunk ? [chunk.x[at], chunk.z[at]] : null;
+        };
+        for (const [node, i, j] of [[edge.a, 0, 1], [edge.b, n - 1, n - 2]]) {
+            if (N.degree[node] !== 2) continue;
+            const next = (this.endsAt.get(node) || []).find(e => e !== edge);
+            if (!next || next.onRide || next.slips || next.a === next.b || next.count < 2) continue;
+            const p = point(next, next.a === node ? 0 : next.count - 1), q = point(next, next.a === node ? 1 : next.count - 2);
+            if (!p || !q || Math.hypot(p[0] - out.x[i], p[1] - out.z[i]) > 0.5) continue;
+            // (both as the way out of the node; the mean of the one and the other turned round)
+            const own = Math.atan2(out.x[j] - out.x[i], out.z[j] - out.z[i]), other = Math.atan2(p[0] - q[0], p[1] - q[1]);
+            const turn = Math.atan2(Math.sin(other - own), Math.cos(other - own));
+            if (Math.abs(turn) > WorldData.MEET_MOST) continue;
+            out.heading[i] = own + turn / 2 + (i ? Math.PI : 0);
+        }
+    }
+
+    // A slip road's samples swung over to the carriageway at the ends joinSlips moved
+    static swing(edge, out) {
+        const n = out.x.length, along = new Float64Array(n);
+        for (let i = 1; i < n; i++) along[i] = along[i - 1] + Math.hypot(out.x[i] - out.x[i - 1], out.z[i] - out.z[i - 1]);
+        const total = along[n - 1], reach = Math.min(WorldData.SLIP_M, total * (edge.slips.length > 1 ? 0.45 : 0.8));
+        for (const { key, dx, dz, dy } of edge.slips) for (let i = 0; i < n; i++) {
+            const t = 1 - (key === 'a' ? along[i] : total - along[i]) / reach;
+            if (t <= 0) continue;
+            const share = t * t * (3 - 2 * t);
+            out.x[i] += dx * share;
+            out.z[i] += dz * share;
+            out.y[i] += dy * share;
+        }
+        for (let i = 0; i < n; i++) {
+            const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+            out.heading[i] = Math.atan2(out.x[b] - out.x[a], out.z[b] - out.z[a]);
+        }
+        return out;
+    }
+
     // The chunk indexes the ride's edges live in
     rideChunks() {
         const wanted = new Set();
@@ -376,6 +468,8 @@ class WorldData {
             for (const key of Object.keys(out)) out[key].set(chunk[key].subarray(offset, offset + take), at);
             at += take;
         }
+        if (edge.slips) WorldData.swing(edge, out);
+        this.meetEnds(edge, out);
         return this.surfaces ? this.surfaces.mark(edgeId, out) : out;
     }
 

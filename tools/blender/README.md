@@ -149,6 +149,7 @@ done
 | `car_hatchback.py` | `cars/hatchback.glb` | A five-door hatchback, 4.3 m long and 1.5 m high. Its roof is the material `paint_roof`, for the game's two-tone cars. 4704 triangles as drawn. |
 | `car_van.py` | `cars/van.glb` | A compact panel van, 4.34 m long and 1.87 m high, with glass at the cab only. 4756 triangles as drawn. |
 | `car_coach.py` | `cars/coach.glb`, `cars/coach_far.glb` | A touring coach, 12.4 m long, 2.55 m wide and 3.73 m high (3.91 m over the roof's air-conditioning housing), on a front, a drive and a tag axle. See "The coach" below. |
+| `car_parked.py` | `cars/hatchback_far.glb`, `cars/van_far.glb` | The hatchback and the van reduced to about 1 150 triangles each for the parked cars' middle level (`js/world/carpark.js`), from the two shipped files. |
 | `car_sports.py` | `cars/sports.glb` | A two-door sports coupe of no real maker, 4.37 m long, 1.91 m wide and 1.25 m high: a long bonnet, a fastback cabin, an intake ahead of each rear wheel, slim lamps, a diffuser and two exhausts. Large alloys (0.245 m rims) with the discs in the wheel and red callipers on the body. See-through tinted glass over a cabin (two bucket seats, the dashboard, the wheel, door cards, a headliner). A far level in the file (`body_far`, `wheel_far`). 4968 triangles as drawn near, 1420 far; 136 KB. |
 | `car_camper.py` | `cars/camper.glb`, `cars/camper_far.glb` | A semi-integrated motorhome on a van's cab, 7.0 m long, 2.3 m wide and 2.9 m high. See "The camper" below. |
 

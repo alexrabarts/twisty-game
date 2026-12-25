@@ -290,14 +290,19 @@ vec2 streamRipple;
     float fall = smoothstep(0.86, 1.0, white), close = 1.0 - smoothstep(60.0, 220.0, vStream.y);
     // Slow eddies and a quick churn push the pattern about, and the middle runs faster than the banks: with two sheets
     // that slid down the bed as they were, the same light and dark patches rode the river from end to end
-    vec2 eddy = texture2D(tWaves, vStreamAt * 0.057 + uStreamTime * vec2(0.0125, -0.0075)).rg - 0.5;
+    vec4 swirl = texture2D(tWaves, vStreamAt * 0.057 + uStreamTime * vec2(0.0125, -0.0075));
+    vec2 eddy = swirl.rg - 0.5;
     vec2 churn = texture2D(tWaves, vStreamAt * 0.173 + uStreamTime * vec2(-0.0425, 0.0325)).rg - 0.5;
     float pace = (0.55 + 0.9 * broad) * (1.0 - 0.55 * min(1.0, across * across / (halfW * halfW))) + 0.35 * fall;
-    vec2 at = vec2(vFlow.x, vFlow.y) + (eddy * vec2(0.5, 0.6) + churn * vec2(0.12, 0.2)) * (1.0 - 0.7 * fall);
-    vec4 one = streamSheet(at, vec2(0.31, 0.21), pace, 0.65, broad * 1.1);
+    vec2 at = vec2(vFlow.x, vFlow.y) + (eddy * vec2(1.3, 1.1) + churn * vec2(0.2, 0.3)) * (1.0 - 0.7 * fall);
+    // (the place's own share, `own`, runs over many lives across the water, so each few metres of it shows another part of the pattern: with one
+    // part everywhere, the pattern's 3 m tiles lay down the whole river in rows)
+    vec4 one = streamSheet(at, vec2(0.31, 0.21), pace, 0.65, broad * 7.0 + swirl.b * 2.0);
     // (the finer sheet lies across the first and does not run: it boils up and goes where it is)
-    vec4 two = streamSheet(at.yx * vec2(0.62, 1.0) + churn * 0.08, vec2(0.67, 0.43), 0.0, 1.1, broad * 1.7 + 0.3);
+    vec4 two = streamSheet(at.yx * vec2(0.62, 1.0) + churn * 0.08, vec2(0.67, 0.43), 0.0, 1.1, stones * 5.0 + broad * 3.0 + 0.3);
     float run = clamp(one.b * 0.55 + two.b * 0.45, 0.0, 1.0);
+    // From afar the fine pattern is an even speckle: the eddies, ten times as wide, take over there
+    run = mix(run, run * 0.45 + swirl.b * 0.55, 0.75 * smoothstep(35.0, 150.0, vStream.y) * (1.0 - fall));
     // Stones stand in a slow stream and part it
     float edge = halfW * (0.80 + 0.7 * (stones - 0.5) + 0.35 * (broad - 0.5)) + 0.1;
     float soft = 0.10 + 0.07 * halfW;

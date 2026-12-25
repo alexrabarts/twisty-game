@@ -1001,6 +1001,7 @@ class Game {
         const device = Quality.device(window);
         // Choose the land program before the first compile, including on WebGL 2 touch devices.
         if (typeof LandShade !== 'undefined') LandShade.compact = device.touch;
+        if (typeof ParkedCars !== 'undefined') ParkedCars.lite = device.touch;
         this.quality = new QualityLadder({ start: Quality.startLevel(device), now: performance.now(), apply: (level, index, reason) => this.changeQuality(level, index, reason) });
         this.quality.device = device;
         this.showQuality();
@@ -1900,6 +1901,27 @@ class Game {
         this.headlight.castShadow = false;
         this.headlight.visible = false;
         this.scene.add(this.headlight);
+    }
+
+    // The other vehicles' headlamps on the road (CarBeams): in the dark, and in a tunnel
+    lightCarBeams() {
+        const env = this.environment;
+        if (typeof CarBeams === 'undefined' || !env || !env.isWorld || !env.ground || !this.camera) return;
+        const dark = CarBeams.gainAt(this.headlightStrength), list = this.beamList || (this.beamList = []);
+        list.length = 0;
+        const add = (key, group, waiting) => {
+            if (!group || waiting || !group.visible) return;
+            const gain = Math.max(dark, group.userData.inTube ? CarBeams.TUBE_GAIN : 0);
+            if (gain > 0) list.push({ key, x: group.position.x, y: group.position.y, z: group.position.z, yaw: group.rotation.y, gain });
+        };
+        if (this.traffic) {
+            for (const car of this.traffic.cars || []) add(car, car.carGroup, car.waiting);
+            for (const bike of this.traffic.motorcycles || []) add(bike, bike.bikeGroup, bike.waiting);
+        }
+        if (this.sideTraffic) for (const car of this.sideTraffic.cars || []) add(car, car.group, false);
+        if (!list.length && !this.carBeams) return;
+        if (!this.carBeams) this.carBeams = new CarBeams(this.scene);
+        this.carBeams.update(list, this.camera.position, (x, z) => env.ground.groundY(x, z, null));
     }
 
     // A time of day, in clear air, and nothing else: the road, the particles, the
@@ -4127,6 +4149,8 @@ class Game {
             }
         }
 
+        this.lightCarBeams();
+
         // Rim light: from behind and above the bike, aimed at it. (It used to
         // keep its default target at the world origin, so on a far leg it
         // shone almost level across the scene from an arbitrary side and
@@ -4293,6 +4317,10 @@ class Game {
         // (the riders that did not keep up arrive later, out of the shot)
         for (const r of this.stopScene.left) if (r.bike.bikeGroup) r.bike.bikeGroup.visible = false;
         if (this.stopScene.holdReady) this.showShotTown();
+        // (the parked cars' levels are chosen from the bays the group parks in: the bike itself stays by the finish line,
+        // and the cars beside the group stood as the boxes drawn from there)
+        const parked = env.carPark && env.carPark.parked, bay = stop.slots && stop.slots[0];
+        if (parked && bay) Object.assign(parked, { eye: { x: bay.x, z: bay.z }, last: null });
         this.stopScene.raiseShare = 0;
         this.raiseShot();
         this.stopScene.view = { bars: StopScene.showBars(document), puffs: [] };
@@ -4575,6 +4603,8 @@ class Game {
         const scene = this.stopScene;
         if (!scene) return;
         this.stopScene = null;
+        const parked = this.environment && this.environment.carPark && this.environment.carPark.parked;
+        if (parked) parked.eye = parked.last = null;
         window.removeEventListener('keydown', scene.view.skip, true);
         if (this.renderer) this.renderer.domElement.removeEventListener('pointerdown', scene.view.skip);
         StopScene.clearPuffs(this.scene, scene);
