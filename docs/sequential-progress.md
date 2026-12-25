@@ -2863,3 +2863,17 @@ Each bake of the sky's reflections lit the scene by a new texture, and three's W
 | Frames that stall | 5 | 2 | 2 |
 
 The two stalls left are on both renderers, at the same places: shaders built when something new comes into view (roadworks, a new car).
+
+### The scenery's shaders are kept
+
+three lets a shader go with the last mesh that draws with it. The houses' meshes are replaced as the window moves, the old ones let go before the new are drawn, so the same five shaders were built again each time. `GpuRenderer.keep` holds the last 500 shaders and pipelines.
+
+45 s of riding on the Tremola in Chrome on the Mac mini, at a phone's size with the processor slowed:
+
+| | WebGPU before | WebGPU now | WebGL |
+| --- | --- | --- | --- |
+| Middle frame | 38.5 ms | 36.6 ms | 20.7 ms |
+| Slowest 5% of frames, from | 129 ms | 54.4 ms | 33.4 ms |
+| Frames that stall | 83 | 38 | 23 |
+
+At a desktop's size the same ride has 2 stalls, the longest frame 54 ms. With the slowed processor WebGPU's middle frame is still well behind WebGL's: about 2800 small writes to the card a frame are the first thing to look at. A slowed desktop processor is not a phone; nothing is measured on a real one.
