@@ -2845,3 +2845,9 @@ The full test set after the walk showed what the walk's own fixes had left, and 
 - **Counts that fell** are lowered in the table: bare 24 to 6 (gotthard-north, lookout-andermatt), 4 to 1 (airolo-lookout, furka-hospental), 18 to 12, 13 to 8, 151 to 145 and 49 to 1; beside 127 to 99, 203 to 185 and 333 to 332; setback 143 to 135.
 - **One count rose**: `goeschenen-susten` setback, 1,458 to 1,577. 117 of the 119 are at Wassen (s 12 200) and are the gorge's own walls, which the wrong bank had buried: the land there is the survey's to the metre but for the bridge's own cut.
 - **Seen, not changed**: a thin dark slit in the hill above the new tunnel mouth at Wassen, 60 m under the ride.
+
+### The road past the end of the ride
+
+The ride's road stops at the last node of its path, about 150 m past the finish, and a side road of the map goes on from there. Past the finish above Gadmen that road lay folded over itself: a dark triangle and a wedge of grass on the carriageway. `buildSideSteps` turned the road's rows round so that they run away from the ride, but read the roads on either side of it the edge's own way, so it took its first row half way back to its far end. They are turned round with it now.
+
+At every such end a give-way line also lay across the road, because a side road gives way to the ride wherever the ride's carriageway lies. A road that goes on from the ride's end does not give way to it there. `world-ride-ends` checks both at the two ends of each world.

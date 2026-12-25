@@ -3552,10 +3552,14 @@ class WorldEnvironment {
                 }
             }
             if (far.length < 2) continue;
-            const before = this.sideOnward(edge, 'a'), after = this.sideOnward(edge, 'b');
             // (`far` runs from the ride's end when the road has one: fromRideEnd)
             const last = samples.x.length - 1, first = Math.hypot(far[0].x - samples.x[0], far[0].z - samples.z[0]) <= Math.hypot(far[0].x - samples.x[last], far[0].z - samples.z[last]);
             const ends = first ? [junction(edge.a), junction(edge.b)] : [junction(edge.b), junction(edge.a)];
+            // (what it goes on as is turned round with it: read the edge's own way, the road past the finish above Gadmen
+            // took its first row half way back to its far end, and lay folded over itself on the ride's end)
+            const turned = list => list.slice().reverse().map(row => ({ ...row, heading: row.heading + Math.PI }));
+            const before = first ? this.sideOnward(edge, 'a') : turned(this.sideOnward(edge, 'b'));
+            const after = first ? this.sideOnward(edge, 'b') : turned(this.sideOnward(edge, 'a'));
             plans.push([yield* this.holdSideSteps(far, before, after, ends), false, edge, guard, farS, before, after]);
         }
         // (and the land's cut under the chunk, which its works read: cutsNear)
@@ -3708,11 +3712,15 @@ class WorldEnvironment {
         const graph = this.graph, roads = this.carriageways, own = roads.chainOf(edge);
         const rank = road => (road === -1 ? Infinity : graph.stubWidth(road) * 1000 - road / 1e6);
         const mine = rank(edge);
+        // (the ride gives this road nothing to yield to at the end it goes on from: a give-way line lay across the road
+        // past the finish)
+        const { a, b } = this.data.edges[edge] || {}, ends = this.rideEnds(), end = ends.get(a) || ends.get(b);
+        const goesOn = (x, z) => !!end && Math.hypot(x - end.row.x, z - end.row.z) < WorldEnvironment.RIDE_TAPER_M;
         // (the depth of the place in the deepest such carriageway, null in none: RoadMesh.paintCuts reads the angle the
         // side road leaves it at from it)
         return (x, y, z) => {
             let found = null;
-            roads.each(x, z, 0, r => { if (r.depth >= 0 && Math.abs(r.y - y) <= WorldEnvironment.SIDE_YIELD_Y_M && !own.has(r.road) && rank(r.road) > mine && (found === null || r.depth > found)) found = r.depth; });
+            roads.each(x, z, 0, r => { if (r.depth >= 0 && Math.abs(r.y - y) <= WorldEnvironment.SIDE_YIELD_Y_M && !own.has(r.road) && rank(r.road) > mine && !(r.road === -1 && goesOn(x, z)) && (found === null || r.depth > found)) found = r.depth; });
             return found;
         };
     }
