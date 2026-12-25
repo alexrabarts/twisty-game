@@ -43,4 +43,16 @@ describe('distant villages', () => {
     test('no land known, no house', () => {
         expect(FarVillages.geometry([house(0, 0)], 0, 0, () => null)).toBeNull();
     });
+
+    test('marks its colours as linear, so the renderer does not darken a white village a second time', () => {
+        const blocks = new Map(), group = new THREE.Group();
+        const env = { ground: { tileHeight: () => 50 }, data: { farHeight: () => 50 }, scenery: { leftOut: null } };
+        // (its material is a shader patched on the land's, no part of this)
+        const own = FarVillages.material;
+        FarVillages.material = () => new THREE.MeshLambertMaterial();
+        FarVillages.build({ env, blocks, group }, { key: '1,0', list: [house(600, 100)], tx: 1, tz: 0, land: 'far' });
+        FarVillages.material = own;
+        expect(group.children).toHaveLength(1);
+        expect(group.children[0].geometry.userData.linearColors).toBe(true);
+    });
 });

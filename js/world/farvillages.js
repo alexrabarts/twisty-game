@@ -156,6 +156,8 @@ if (distance((modelMatrix * vec4(mid.x, 0.0, mid.y, 1.0)).xz, uFarHouseAt) <= uF
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(made.positions, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(made.colors, 3));
         geometry.setAttribute('mid', new THREE.Float32BufferAttribute(made.mids, 2));
+        // (the colours are linear already: decoded again as sRGB, Graphics.fixColorSpaces, a white village stood dark brown)
+        geometry.userData.linearColors = true;
         geometry.computeVertexNormals();
         geometry.computeBoundingSphere();
         const mesh = block.mesh = new THREE.Mesh(geometry, FarVillages.material());
