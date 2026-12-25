@@ -3073,3 +3073,9 @@ The owner: "make more/all of that background in-game generated rather than flat?
 - The bike is set on the ground of the place and tilts to its slope, so both tyres touch it.
 - A browser that asks to save data keeps the plain stage.
 - A ride may start at any moment of it: the place is dropped first. Tested while it loads, while it builds and once it shows.
+
+## The hairpin car park on the upper leg (2026-12-25)
+
+- The owner, of leg 5 km 3.9: "this car park is meant to be on the upper part of the hairpin, not the lower part". The row of `WorldPlaces.HAND` had said so since 2026-11-30, but `worlds/susten` was never imported again, so the game laid the row's `uncarved` stretch, the old place on the lower leg.
+- The row has no `uncarved` stretch now. The shipped land under the pad is benched to the lower leg, 6 to 8 m down, so the pad's edge stands on a retaining wall over it, as the ride's wall plan builds it (`RoadMesh.wallPlanSteps`). No data file changes, and a later import that carves the shelf needs no other change.
+- `world-hand-places` now holds the car park to the upper leg whether the folder is carved or not.

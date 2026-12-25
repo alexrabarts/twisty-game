@@ -41,12 +41,12 @@ class WorldPlaces {
     //   s 32 124 to 32 191 and out to 9 m past the carriageway's edge, with the slope down to the lower leg beyond.
     //   The pad is that shelf, from 32 122 to 32 176, 7 m past the verge (off the bend into the hairpin, and 20 m
     //   clear of the roadworks of the checkpoint at 31 963): hard standing with angled bays and a bench, its back the
-    //   coping of the retaining wall it stands on over the lower leg. Before the importer carved it, it stood on the
-    //   lower leg's left from 32 263, at the foot of the upper leg's wall, where the land was benched at that leg's
-    //   height, with a low stone course along its back
+    //   coping of the retaining wall it stands on over the lower leg. On a folder whose land the importer benched to the
+    //   lower leg before the row was carved, the pad stands on a taller wall over that leg (6 to 8 m) and needs no
+    //   `uncarved` stretch: until 2026-12-25 it had one on the lower leg, and the game drew the car park there
     static get HAND() {
         return Object.freeze([
-            Object.freeze({ id: 'hand-0', stage: 'susten-gadmen', kind: 'carpark', source: 'hand', s: 32122, side: 1, length: 54, depth: 7, taper: 6, surface: 'asphalt', name: null, bays: Object.freeze({ angleDeg: 60, widthM: 2.5, lengthM: 5 }), bench: true, egg: 'drone', uncarved: Object.freeze({ s: 32263, length: 42, depth: 9, edge: 'stone' }) })
+            Object.freeze({ id: 'hand-0', stage: 'susten-gadmen', kind: 'carpark', source: 'hand', s: 32122, side: 1, length: 54, depth: 7, taper: 6, surface: 'asphalt', name: null, bays: Object.freeze({ angleDeg: 60, widthM: 2.5, lengthM: 5 }), bench: true, egg: 'drone' })
         ]);
     }
 
