@@ -3062,7 +3062,7 @@ The owner rode leg 4 and sent a picture of each.
 - **Drives that meet the road at an angle** end along the road's edge and open a little there.
 - **Rocks on a path (km 5.2)** and **steps in the road (km 8.6)**: neither is placed there now.
 - **Headlamps.** The eight nearest vehicles light the road in front of them in the dark and in a tunnel (`js/carbeams.js`). It is one mesh that brightens what is under it, not a light each.
-- **Parked cars as boxes.** Between the full models and the boxes there is now a light model of each kind, about 1 000 triangles, for the nearest 56 (16 on a phone). At the end of a leg the nearest are counted from the bays where the group parks, not from the finish line.
+- **Parked cars as boxes.** Between the full models and the boxes there is now a light model of each kind, about 1 000 triangles, for the nearest 56 (16 on a phone). At the end of a leg the nearest are counted from the held camera, not from the finish line.
 
 ## The front page stands in the game's own world (2026-12-25)
 

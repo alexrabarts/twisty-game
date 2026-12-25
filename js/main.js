@@ -4470,11 +4470,11 @@ class Game {
         this.showBayLines(this.stopScene.plan.bays, (x, z) => groundY(x, z, stop.s));
         // (the riders that did not keep up arrive later, out of the shot)
         for (const r of this.stopScene.left) if (r.bike.bikeGroup) r.bike.bikeGroup.visible = false;
-        if (this.stopScene.holdReady) this.showShotTown();
         // (the parked cars' levels are chosen from the bays the group parks in: the bike itself stays by the finish line,
         // and the cars beside the group stood as the boxes drawn from there)
         const parked = env.carPark && env.carPark.parked, bay = stop.slots && stop.slots[0];
         if (parked && bay) Object.assign(parked, { eye: { x: bay.x, z: bay.z }, last: null });
+        if (this.stopScene.holdReady) this.showShotTown();
         this.stopScene.raiseShare = 0;
         this.raiseShot();
         this.stopScene.view = { bars: StopScene.showBars(document), puffs: [] };
@@ -4541,6 +4541,9 @@ class Game {
         if (!scene || scene.townShown) return;
         scene.townShown = true;
         const town = scene.hold.town;
+        // (and from just in front of the held camera once its place is known: the cars nearest the lens are its largest)
+        const parked = env.carPark && env.carPark.parked, { eye, yaw } = scene.hold;
+        if (parked && parked.eye && eye && Number.isFinite(yaw)) Object.assign(parked, { eye: { x: eye.x - 8 * Math.sin(yaw), z: eye.z - 8 * Math.cos(yaw) }, last: null });
         const bays = scene.riders.map(r => r.slot);
         const baysAt = { x: bays.reduce((n, b) => n + b.x, 0) / bays.length, z: bays.reduce((n, b) => n + b.z, 0) / bays.length };
         const seen = StopScene.viewHouses(env.data && env.data.buildings, { ...scene.hold, aspect: this.camera.aspect }, baysAt, this.shotViewM());
