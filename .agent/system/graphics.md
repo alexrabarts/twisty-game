@@ -384,6 +384,19 @@ The brooks, rivers and waterfalls beside a ride are drawn as running water (`js/
 
 Cost, on against off, Mac mini, 24 December 2026: 0 to 1.7 ms on 20 to 30 ms at the desktop size (31 views on five legs), 0 to 1 ms on 5 to 8 ms at the phone size (8 views, one leg; not a real phone). 22 000 to 52 000 triangles.
 
+## The distant villages
+
+The scenery draws houses within `BUILDING_REACH_M` (450 m). Past it `js/world/farvillages.js` draws each mapped house as plain walls and a gabled roof, out to `REACH_M` (4 km). The effect row is `farVillages` (`js/effects.js`). Nothing here is solid or casts a shadow.
+
+- **The blocks.** One mesh for each tile with houses, one made a frame, nearest first (1 ms on a desktop, about 4 ms with the CPU 4 times slower). Each is about its tile's corner, so the numbers stay small.
+- **The land under it.** The tile's height while the tile is held, else the far grid's. The block is made again when that changes. The walls go 3 m into the land, because the far land is drawn a little lower and flatter.
+- **The change at 450 m.** Every corner carries its house's middle. The vertex shader folds away a house within reach of the middle the scenery chose its houses by (`Scenery.capsBike`), 0.7 s after that choice, when the full house has faded in.
+- **No house may vanish on approach.** One on land too steep for a footing is left out from the start, by the import's record. One the scenery finds no room for (`Scenery.leftOut`) is taken out when its tile's scenery is built, while it is still far off.
+- **The colours** go through `LandShade.patch`, as the land's do. Without its floor of sky light, a wall in the shade was black.
+- **The end scene's own town** (`StopScene.townMesh`) leaves out the houses this draws.
+
+Cost, on against off, Mac mini, 24 December 2026: 0 to 0.5 ms on 19 to 28 ms at the desktop size (7 places on one leg), about 0.4 ms on 7 to 10 ms at the phone size (14 places on two legs; single readings differ by up to 2 ms, and it was not a real phone). 2 800 to 13 000 triangles in 11 to 37 meshes.
+
 ## What a world frame costs
 
 Measured with `node tools/terrain-check.mjs world-quality --world tremola --gpu --phone --measure --rounds 5` at s 1319 in the chase view. `--phone` is a 390 x 844 view at device pixel ratio 3, touch, and the CPU 4 times slower (Chrome's CPU throttle). Chrome has no GPU throttle, so the GPU was an Apple M-series. The probe turns one part off at a time against the full frame. The GPU time comes from a timer query. The numbers drift by about 0.5 ms from run to run, so read only the order.

@@ -2138,7 +2138,7 @@ void main() {`)
         const open = (x, z) => {
             if (this.wetAt(x, z)) return false;
             if (loose) return true;
-            if ((g.kindAt ? g.kindAt(x, z) : 'runoff') !== 'runoff') return false;
+            if (!this.openLand(x, z)) return false;
             return !plots.some(o => Scenery.inRect(o.rect, x, z, 0.1));
         };
         // Out from the wall until the ramp's top meets the highest land across it
@@ -2225,7 +2225,7 @@ void main() {`)
         const open = (x, z) => {
             if (this.wetAt(x, z)) return false;
             if (loose) return true;
-            if ((g.kindAt ? g.kindAt(x, z) : 'runoff') !== 'runoff') return false;
+            if (!this.openLand(x, z)) return false;
             return !plots.some(o => Scenery.inRect(o.rect, x, z, 0.1));
         };
         // The landing, open land under it
@@ -2435,6 +2435,14 @@ void main() {`)
     static inRect(r, x, z, margin = 0) {
         const dx = x - r.x, dz = z - r.z, s = Math.sin(r.heading), c = Math.cos(r.heading);
         return Math.abs(dx * s + dz * c) <= r.along / 2 + margin && Math.abs(dx * c - dz * s) <= r.across / 2 + margin;
+    }
+
+    // Whether a house's steps may stand at (x, z): open land, or the bench beside a road ('shoulder', known only on the 8 m
+    // grid) where the road's own band is STEPS_ROAD_M off
+    static get STEPS_ROAD_M() { return 0.5; }
+    openLand(x, z) {
+        const kind = this.ground.kindAt ? this.ground.kindAt(x, z) : 'runoff';
+        return kind === 'runoff' || (kind === 'shoulder' && !!this.roads && this.clearOfRoad(x, z, 0, Scenery.STEPS_ROAD_M));
     }
 
     // Whether open ground at (x, z) is clear of road, bench and wall, and dry, and a thing of plan radius `radius`
@@ -2717,9 +2725,14 @@ void main() {`)
             c.access = this.ground && this.ground.access ? b.access || null : undefined;
             return c;
         };
+        // The buildings this has found no room for, which the distant villages must not show either (FarVillages.build)
+        const drawn = new Set();
         for (const b of buildings) {
             yield;
-            if (this.ground.kindAt(b.x, b.z) !== 'runoff') continue;
+            // (the bench beside a road, 'shoulder', is known only on the 8 m grid, and took in houses that stand well clear of
+            // the road: whether a house there is clear is the footprint's own check, next)
+            const kind = this.ground.kindAt(b.x, b.z);
+            if (kind !== 'runoff' && !(kind === 'shoulder' && this.roads)) continue;
             // The mapped footprint (b.w across its heading, b.d along it) stays off every road band
             if (this.roads && !this.roads.clearOfRoadBox(b.x, b.z, b.heading, b.d, b.w, Scenery.CLEAR_M.house)) continue;
             // No house stands on drawn water (the mapped footprint, not only its middle)
@@ -2776,7 +2789,11 @@ void main() {`)
                 c.solids.push(...c.wagonSteps.rects);
             }
             houses.push(c);
+            drawn.add(b);
         }
+        // (written at once: a tile is made in steps, and one half made would read as houses with no room)
+        if (!this.leftOut) this.leftOut = new Set();
+        for (const b of buildings) this.leftOut[drawn.has(b) ? 'delete' : 'add'](b);
         // The doors of their cellar storeys (Scenery.doorOf; a big mapped wall's block has none), drawn with the footings,
         // clear of the front door and its steps
         const feet = houses.map(c => c.foot);

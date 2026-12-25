@@ -130,6 +130,14 @@ const Effects = {
             apply: (game, level) => { if (typeof Streams !== 'undefined') Streams.set(game, level); }
         },
         {
+            id: 'farVillages', name: 'Distant villages', group: 2,
+            hint: 'The houses of the villages further than 450 m off',
+            levels: ['off', 'on'], default: 'on', presets: { low: 'on', balanced: 'on', high: 'on' },
+            cost: { on: 0.2 }, cpu: 0.1, needs: null,
+            switch: 'FarVillages.set(game, level): one plain mesh for each tile with houses; hidden, not dropped, when off',
+            apply: (game, level) => { if (typeof FarVillages !== 'undefined') FarVillages.set(game, level); }
+        },
+        {
             // (the costs: on against off at seven places of the first leg on the Mac mini, 24 December 2026: 0.5 to 1.7 ms High
             // at the desktop size, 0 to 0.8 ms Low at the phone size)
             id: 'cloudSea', name: 'Sea of cloud', group: 4,
@@ -290,6 +298,7 @@ const Effects = {
         if (levels.roadside && levels.roadside !== 'off' && typeof Roadside !== 'undefined') Roadside.frame(game);
         if (typeof Water !== 'undefined') Water.frame(game);
         if (typeof Streams !== 'undefined') Streams.frame(game);
+        if (typeof FarVillages !== 'undefined') FarVillages.frame(game);
         if (typeof Scenery !== 'undefined') Scenery.blow(game);
         if (typeof CloudSea !== 'undefined') CloudSea.frame(game);
         const g = game.graphics;
