@@ -1341,6 +1341,8 @@ class WorldEnvironment {
             if (b[2] + 4 < x0 || b[0] - 4 > x0 + m || b[3] + 4 < z0 || b[1] - 4 > z0 + m) continue;
             all.push(area.pits());
         }
+        // (and the ways to the houses where a railway's bed holds the land over them: WorldAccess.pitsNear)
+        if (this.access) all.push(...this.access.access.pitsNear(tile));
         return this.rail ? all.concat(this.rail.rail.pitsNear(tile)) : all;
     }
 
@@ -3722,7 +3724,7 @@ class WorldEnvironment {
                 const land = this.ground.landY(x, z, row.y), fall = d * E.fall;
                 return {
                     ...row, bits: row.bits & ~2, x, z, y: Math.max(row.y - fall, Math.min(row.y + fall, land + E.overM)), s: row.s === undefined ? undefined : row.s + way * d, i: undefined, keep: true, unlined: true,
-                    width: Math.max(0.1, row.width * Math.sqrt(Math.max(0, 1 - share * share))), vergeShare: share > 1 ? 0.1 : 1
+                    width: Math.max(0.1, row.width * Math.sqrt(Math.max(0, 1 - share * share))), vergeShare: share > 1 ? 0.35 : 1
                 };
             });
         };

@@ -160,6 +160,63 @@ class WorldAccess {
         }
         return moves.k.length;
     }
+
+    // The land over a way cut down to it, on a tile where a railway's bed holds the land: the importer laid
+    // the ways before the tracks shaped the land, and a rack line's bed 5 m from a way lifted the land 0.4 m over it. In
+    // the form TerrainMesh.pitCuts reads, as WorldRail.pitsNear gives the ballast's
+    pitsNear(tile) {
+        const beds = tile.railBed, pits = [];
+        if (!beds) return pits;
+        const m = WorldData.TILE_M, side = WorldData.TILE_N, cells = side - 1, cell = m / cells, x0 = tile.tx * m, z0 = tile.tz * m;
+        const over = (x, z, y) => {
+            const u = (x - x0) / cell, v = (z - z0) / cell, a = Math.floor(u), b = Math.floor(v);
+            if (a < 0 || b < 0 || a >= cells || b >= cells) return false;
+            const fu = u - a, fv = v - b, at = b * side + a;
+            const of = fu + fv <= 1 ? [[at, 1 - fu - fv], [at + 1, fu], [at + side, fv]] : [[at + side + 1, fu + fv - 1], [at + side, 1 - fu], [at + 1, 1 - fv]];
+            // (a road's ground, a wall's, a drop's and water's are not the way's to cut)
+            return !of.some(([k]) => tile.zones && tile.zones[k] !== 0 && tile.zones[k] !== 2) && of.reduce((h, [k, w]) => h + tile.heights[k] * w, 0) > y;
+        };
+        for (const p of this.paths) {
+            const cut = new Set();
+            for (let i = 0; i + 1 < p.n; i++) {
+                const dx = p.x[i + 1] - p.x[i], dz = p.z[i + 1] - p.z[i], run = Math.hypot(dx, dz);
+                if (!(run > 0) || Math.max(p.x[i], p.x[i + 1]) < x0 - 2 || Math.min(p.x[i], p.x[i + 1]) > x0 + m + 2 || Math.max(p.z[i], p.z[i + 1]) < z0 - 2 || Math.min(p.z[i], p.z[i + 1]) > z0 + m + 2) continue;
+                const steps = Math.ceil(run * 2);
+                for (let q = 0; q <= steps && !cut.has(i); q++) for (const w of [-1, -0.5, 0, 0.5, 1]) {
+                    const t = q / steps;
+                    if (over(p.x[i] + dx * t + w * p.half * dz / run, p.z[i] + dz * t - w * p.half * dx / run, p.y[i] + (p.y[i + 1] - p.y[i]) * t - 0.02)) { cut.add(i); break; }
+                }
+            }
+            if (!cut.size) continue;
+            const list = [...cut].flatMap(i => [i - 1, i, i + 1]).filter((i, k, all) => i >= 0 && i + 1 < p.n && all.indexOf(i) === k).sort((a, b) => a - b);
+            const half = p.half + 0.3, box = [Infinity, Infinity, -Infinity, -Infinity];
+            // (across the way at its point i, square to its run there, so that two pieces share an edge; on the inside of a
+            // sharp bend no farther out than the bend's own centre, where the pieces would cross)
+            const across = i => {
+                const a = Math.max(0, i - 1), b = Math.min(p.n - 1, i + 1), dx = p.x[b] - p.x[a], dz = p.z[b] - p.z[a], l = Math.hypot(dx, dz) || 1;
+                const turn = (p.x[i] - p.x[a]) * (p.z[b] - p.z[i]) - (p.z[i] - p.z[a]) * (p.x[b] - p.x[i]);
+                const sides = Math.hypot(p.x[i] - p.x[a], p.z[i] - p.z[a]) * Math.hypot(p.x[b] - p.x[i], p.z[b] - p.z[i]) * l;
+                const inside = sides > 0 && turn !== 0 ? 0.8 * sides / (2 * Math.abs(turn)) : Infinity;
+                return [-1, 1].map(w => { const out = w * (w * turn < 0 ? Math.min(half, inside) : half); return [p.x[i] + out * dz / l, p.z[i] - out * dx / l]; });
+            };
+            // (a piece whose inside edge a sharp bend leaves no length, or that has a corner turned in, is one with the next:
+            // the land is clipped to convex pieces)
+            const turned = c => c.some((q, k) => { const a = c[(k + 3) % 4], b = c[(k + 1) % 4]; return (q[0] - a[0]) * (b[1] - q[1]) - (q[1] - a[1]) * (b[0] - q[0]) > 0; });
+            const quads = [], last = p.n - 1;
+            for (let k = 0; k < list.length; k++) {
+                const i = list[k], [al, ar] = across(i);
+                let e = i + 1, [bl, br] = across(e);
+                const short = (a, b) => (b[0] - a[0]) * (p.x[e] - p.x[i]) + (b[1] - a[1]) * (p.z[e] - p.z[i]) < 0.15 * Math.hypot(p.x[e] - p.x[i], p.z[e] - p.z[i]);
+                while (e < last && (short(al, bl) || short(ar, br) || turned([al, bl, br, ar]))) [bl, br] = across(++e);
+                while (list[k + 1] < e) k++;
+                const c = [al, bl, br, ar], before = quads[quads.length - 1];
+                for (const [x, z] of c) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z); }
+                quads.push({ c, f: [i, e].map(q => Math.min(p.y[q], ...p.y.slice(i + 1, e)) - 0.05), outer: [true, list[k + 1] !== e, true, !before || before.outer[1]] });
+            }
+            pits.push({ quads, box: [box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1] });
+        }
+        return pits;
+    }
 }
 
 class AccessWorld {

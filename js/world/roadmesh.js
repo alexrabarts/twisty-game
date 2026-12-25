@@ -922,6 +922,8 @@ class RoadMesh {
             }));
             const bare = p => { const g = groundAt(p[0], p[2]); return Number.isFinite(g) && g < p[1] + T.coverM; };
             if (!a.some(bare) && !b.some(bare)) continue;
+            // (a roof that stands free of the hill all round has none)
+            if (![...a, ...b].some(p => { const g = groundAt(p[0], p[2]); return Number.isFinite(g) && g > p[1] - T.freeM; })) continue;
             const ca = a.map(shade), cb = b.map(shade);
             for (let k = 0; k < 2; k++) RoadMesh.quad(out, a[k], b[k], b[k + 1], a[k + 1], [ca[k], cb[k], cb[k + 1], ca[k + 1]]);
             // (its edge: a hand of soil on a box's wall, down over the curve of a rounded one)
@@ -934,9 +936,9 @@ class RoadMesh {
         return out;
     }
     // Metres: how far the earth lies over the roof's plane (over TerrainMesh.TUBE_OVER_M, where the land is cut), how
-    // much land over a roof hides it, and how deep its edge is
+    // much land over a roof hides it, how deep its edge is, and how far under a roof the land lies where it stands free
     // (`outM`: how far out from the wall under it the edge stands: in the wall's own plane the two flicker)
-    static get TURF() { return { overM: 0.06, outM: 0.04, coverM: 0.5, edgeM: 0.35 }; }
+    static get TURF() { return { overM: 0.06, outM: 0.04, coverM: 0.5, edgeM: 0.35, freeM: 8 }; }
 
     // Hangs that earth in `group`; returns its triangles
     static addRoofTurf(group, segs, groundAt, colourAt) {
@@ -3906,6 +3908,7 @@ class Carriageways {
         this.indexed = new Set();
         this.chunksSeen = new Set();
         this.chains = new Map();
+        this.wallChains = new Map();
         this.near = {};
     }
 
@@ -3951,10 +3954,12 @@ class Carriageways {
         return a && b ? -(a[0] * b[0] + a[1] * b[1]) : null;
     }
 
-    // The side edges a side road goes on as: `edgeId` and every edge joined to it through nodes of degree 2. Not round a
-    // corner sharper than CORNER_COS: the two are two roads there, and a wall along the one stood across the other's lane
-    chainOf(edgeId) {
-        if (this.chains.has(edgeId)) return this.chains.get(edgeId);
+    // The side edges a side road goes on as: `edgeId` and every edge joined to it through nodes of degree 2. `corners`: not
+    // round a corner sharper than CORNER_COS, for its walls: the two are two roads to those, and a wall along the one stood
+    // across the other's lane
+    chainOf(edgeId, corners = false) {
+        const kept = corners ? this.wallChains : this.chains;
+        if (kept.has(edgeId)) return kept.get(edgeId);
         const data = this.data, set = new Set([edgeId]);
         const degree = data.nodes && data.nodes.degree;
         if (!this.byNode) {
@@ -3969,7 +3974,7 @@ class Carriageways {
                 while (degree[node] === 2) {
                     const next = (this.byNode.get(node) || []).find(e => !set.has(e.id));
                     if (!next || next.onRide) break;
-                    const turn = this.turnAt(from, next, node);
+                    const turn = corners ? this.turnAt(from, next, node) : 1;
                     if (turn === null) whole = false;
                     else if (turn < Carriageways.CORNER_COS) break;
                     from = next;
@@ -3979,7 +3984,7 @@ class Carriageways {
             }
         }
         // (asked again while a neighbour's samples are still to come)
-        if (whole) this.chains.set(edgeId, set);
+        if (whole) kept.set(edgeId, set);
         return set;
     }
 
@@ -4040,7 +4045,7 @@ class Carriageways {
     // counts against the ride's structures, which never stand on it (only another leg of it, a hairpin's other side)
     guard(owner) {
         this.sync();
-        const own = owner >= 0 ? this.chainOf(owner) : null;
+        const own = owner >= 0 ? this.chainOf(owner, true) : null;
         // The ride's own works never move for the ride: its retaining walls between two legs are the physics' walls
         // (WorldGround.onRetainingWall), and where its verge meets another leg's the physics reads the verge as ground
         const skip = own ? road => road >= 0 && own.has(road) : road => road === -1;

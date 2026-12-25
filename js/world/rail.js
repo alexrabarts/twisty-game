@@ -47,6 +47,8 @@ class WorldRail {
     static get STEEP() { return 0.08; }
     // How far under the formation: between two nodes 8 m apart a line that bends downward falls under the land's plane
     static get STEEP_UNDER_M() { return 0.2; }
+    // and how far out from its bed, in cells: the hillside past it keeps its own shape
+    static get STEEP_CELLS() { return 1.2; }
     static get CROSSING_EASE_M() { return 15; }
     static get BRIDGE_UNDER_M() { return 1.2; }
     static get DECK_M() { return 1.6; }
@@ -272,6 +274,7 @@ class WorldRail {
         const best = new Float64Array(count).fill(Infinity), target = new Float64Array(count), held = new Uint8Array(count), cap = new Float64Array(count).fill(Infinity), reachOf = new Float64Array(count), deckNear = new Float64Array(count).fill(Infinity);
         const F = WorldRail.FLAG, heights = tile.heights;
         const owner = new Int32Array(count).fill(-1), heldD = new Float64Array(count);
+        const laidOver = new Uint8Array(count);
         const seen = new Set();
         for (const { pc, i } of segs) {
             const key = pc.id * 1e6 + i;
@@ -304,7 +307,7 @@ class WorldRail {
                         // (the land over a tunnel behind its portal keeps its height: the headwall fronts it)
                         if (portals.some(o => (nx - o.x) * o.ux + (nz - o.z) * o.uz > 0 && Math.abs((nx - o.x) * o.uz - (nz - o.z) * o.ux) < o.half + WorldRail.BATTER_M)) continue;
                         // (held: the node's cells reach into the bed; their square round the node, grown by the bed's half)
-                        const inside = Math.abs(nx - px) <= hold && Math.abs(nz - pz) <= hold;
+                        const inside = Math.abs(nx - px) <= hold && Math.abs(nz - pz) <= hold && !(steep && d > half + cell * WorldRail.STEEP_CELLS);
                         if (bridge) {
                             if (inside) { cap[n] = Math.min(cap[n], py - WorldRail.DECK_M - WorldRail.BRIDGE_UNDER_M); deckNear[n] = Math.min(deckNear[n], d); }
                             continue;
@@ -315,7 +318,7 @@ class WorldRail {
                         // (on a steep track its own nearest point: the lowest within a cell dug the land up to 11 m from under
                         // a funicular)
                         const own = steep && held[n] && owner[n] === pc.id;
-                        if (inside && (!held[n] || (own ? d < heldD[n] : form < target[n]))) { held[n] = 1; best[n] = Math.min(best[n], d); target[n] = steep ? form - WorldRail.STEEP_UNDER_M : form; reachOf[n] = hold; owner[n] = pc.id; heldD[n] = d; }
+                        if (inside && (!held[n] || (own ? d < heldD[n] : form < target[n]))) { held[n] = 1; laidOver[n] = laid ? 1 : 0; best[n] = Math.min(best[n], d); target[n] = steep ? form - WorldRail.STEEP_UNDER_M : form; reachOf[n] = hold; owner[n] = pc.id; heldD[n] = d; }
                         else if (!held[n] && d < best[n]) { best[n] = d; target[n] = form; reachOf[n] = hold; }
                     }
                 }
@@ -351,6 +354,9 @@ class WorldRail {
             // (a road's batter, zone 2, is earthwork the bed may cut or fill; the road's band, a wall, a drop and water
             // keep theirs)
             if (zones && zones[n] !== 0 && zones[n] !== 2) continue;
+            // (track laid by a road junction moves no land beside the road's band: the road lost its verge there, and by the
+            // rack line's gallery 11 m of its side. The pits below clear the ballast)
+            if (laidOver[n] && protectedBeside(n)) continue;
             let h = heights[n];
             if (held[n]) { h = target[n]; beds[n] = 1; }
             else if (best[n] < Infinity) {
@@ -359,7 +365,9 @@ class WorldRail {
                 h = Math.max(target[n] - run, Math.min(target[n] + run, h));
             }
             // (under a deck the land stays under its soffit, unless open track is nearer: an abutment meets that)
-            if (cap[n] < Infinity && (!held[n] || deckNear[n] < best[n]) && h > cap[n]) h = cap[n];
+            // (but not beside a road's band: it cut a step into the end of the road's own bridge at Hospental, and the pits below
+            // clear what lies under the deck there)
+            if (cap[n] < Infinity && (!held[n] || deckNear[n] < best[n]) && h > cap[n] && !protectedBeside(n)) h = cap[n];
             // (a node beside the road band never rises: the drawn triangle between them would lift the land over the
             // road's band, and the pits below close what the bed leaves of the land over the ballast. Nor does a node
             // within HUB_M of a junction: a mouth's paving carries no zone, and the bed's fill lifted land into it, which
@@ -392,12 +400,16 @@ class WorldRail {
         const segs = this.near(x0 + 256, z0 + 256, 256 * Math.SQRT2 + 10);
         const byPiece = new Map();
         for (const { pc, i } of segs) {
-            if (pc.f[i] & (F.tunnel | F.bridge | F.crossing)) continue;
-            const fr = RailMesh.frame(pc, i, 0.5), top = pc.section.topHalf + (pc.f[i] & F.double ? pc.section.trackGap / 2 : 0);
-            const over = [-top, 0, top].some(u => { const y = height(fr.x + fr.rx * u, fr.z + fr.rz * u); return y !== null && y > fr.y + pc.section.ballastY - 0.05; });
+            if (pc.f[i] & (F.tunnel | F.crossing)) continue;
+            const deck = (pc.f[i] & F.bridge) !== 0, top = pc.section.topHalf + (pc.f[i] & F.double ? pc.section.trackGap / 2 : 0);
+            // (along the segment too: land came through the ballast between two middles)
+            const over = [0.1, 0.5, 0.9].some(t => {
+                const fr = RailMesh.frame(pc, i, t);
+                return [-top, 0, top].some(u => { const y = height(fr.x + fr.rx * u, fr.z + fr.rz * u); return y !== null && y > fr.y + (deck ? -WorldRail.DECK_M : pc.section.ballastY - 0.05); });
+            });
             if (!over) continue;
             if (!byPiece.has(pc)) byPiece.set(pc, new Set());
-            for (let k = i - WorldRail.PIT_PAD; k <= i + WorldRail.PIT_PAD; k++) if (k >= 0 && k < pc.n - 1 && !(pc.f[k] & (F.tunnel | F.bridge | F.crossing))) byPiece.get(pc).add(k);
+            for (let k = i - WorldRail.PIT_PAD; k <= i + WorldRail.PIT_PAD; k++) if (k >= 0 && k < pc.n - 1 && !(pc.f[k] & (F.tunnel | F.crossing)) && ((pc.f[k] & F.bridge) !== 0) === deck) byPiece.get(pc).add(k);
         }
         for (const [pc, set] of byPiece) {
             const list = [...set].sort((a, b) => a - b);
@@ -408,7 +420,7 @@ class WorldRail {
                 const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, i + 1);
                 const c = [[a.x - a.rx * half, a.z - a.rz * half], [b.x - b.rx * half, b.z - b.rz * half], [b.x + b.rx * half, b.z + b.rz * half], [a.x + a.rx * half, a.z + a.rz * half]];
                 const first = k === 0 || list[k - 1] !== i - 1, last = k === list.length - 1 || list[k + 1] !== i + 1;
-                quads.push({ c, f: [a.y + pc.formation[i] - 0.05, b.y + pc.formation[i + 1] - 0.05], outer: [true, last, true, first] });
+                quads.push({ c, f: pc.f[i] & F.bridge ? [a.y - WorldRail.DECK_M - 0.2, b.y - WorldRail.DECK_M - 0.2] : [a.y + pc.formation[i] - 0.05, b.y + pc.formation[i + 1] - 0.05], outer: [true, last, true, first] });
                 for (const [x, z] of c) { lo = Math.min(lo, x); hi = Math.max(hi, x); zlo = Math.min(zlo, z); zhi = Math.max(zhi, z); }
             });
             if (quads.length) pits.push({ quads, box: [lo - 1, zlo - 1, hi + 1, zhi + 1], rail: true });

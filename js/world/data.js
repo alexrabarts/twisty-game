@@ -27,6 +27,8 @@ class WorldData {
     static get SPUR_M() { return 12; }
     static get LONE_M() { return 40; }
     static get SPUR_PATH_M() { return 6; }
+    // Two roads that turn by more than this (its cosine) at a stub's mouth meet at a corner
+    static get SPUR_BEND_COS() { return 0.8; }
     static get BUILDING_BYTES() { return 16; }
     static get FORMAT() { return 1; }
     static get SHIPPED_BASE() { return 'world/'; }
@@ -260,12 +262,23 @@ class WorldData {
         for (const e of this.edges) if (e.onRide) { rideNodes.add(e.a); rideNodes.add(e.b); }
         const ways = (this.access && this.access.paths) || [];
         const leads = node => ways.some(p => [0, p.x.length - 1].some(k => Math.hypot(p.x[k] - N.x[node], p.z[k] - N.z[node]) < WorldData.SPUR_PATH_M));
+        // Whether the two edges `e` leaves at `node` meet at a corner there, as the crow flies: the stub's mouth paves its
+        // outside, and without it a wedge of the corner had no road
+        const corner = (e, node) => {
+            if (N.degree[node] !== 3) return false;
+            const ways = this.edges.filter(q => q !== e && !spurs.has(q.id) && (q.a === node || q.b === node)).map(q => {
+                const far = q.a === node ? q.b : q.a, dx = N.x[far] - N.x[node], dz = N.z[far] - N.z[node], l = Math.hypot(dx, dz) || 1;
+                return [dx / l, dz / l];
+            });
+            return ways.length === 2 && -(ways[0][0] * ways[1][0] + ways[0][1] * ways[1][1]) < WorldData.SPUR_BEND_COS;
+        };
         const spurs = new Set();
         for (const e of this.edges) {
             if (e.onRide) continue;
             const ends = [e.a, e.b].filter(n => N.degree[n] === 1 && !rideNodes.has(n));
             if (!ends.length || e.length >= (ends.length === 2 ? WorldData.LONE_M : WorldData.SPUR_M)) continue;
             if (!rideNodes.has(e.a) && !rideNodes.has(e.b) && ends.some(leads)) continue;
+            if (ends.length === 1 && !rideNodes.has(e.a) && !rideNodes.has(e.b) && corner(e, ends[0] === e.a ? e.b : e.a)) continue;
             e.spur = true;
             spurs.add(e.id);
             N.degree[e.a] -= 1;
