@@ -2991,3 +2991,18 @@ The owner: "i see lots of detail popping in late. can we pre-cache it or somthin
 - A stopping place's wall is drawn from 1 200 m as plain blocks, driveways from 600 m, road signs from 700 m.
 - Frame time on that ride: 3.9 ms at the middle and 13.1 ms at the slowest twentieth, 3.8 and 13.0 before.
 - What still changes in view: the road's texture and the motorway's lines come in at 400 m.
+
+## The graphics level changes without a pause (2026-12-25)
+
+The owner: "is there a way we can change quality level without any slowdown? it pauses when it changes". A level with other shadows or samples needs other shaders for every material, and the first frame of the level compiled them all. They are made ready over some frames now, with the old level still drawn, so a change shows one to two seconds after it is asked for.
+
+The slowest frame of a change on leg 4, on the Mac mini at 2880 x 1800:
+
+| Change | Before | Now |
+|---|---|---|
+| Rich to Full | 2 493 ms | 119 ms |
+| Medium to Low | 1 456 ms | 39 ms |
+| High to Medium | 425 ms | 48 ms |
+| Full to High | 385 ms | 39 ms |
+
+Turning the sun shadows off or on, and a fixed preset, take the same way: 48 to 65 ms at the slowest.

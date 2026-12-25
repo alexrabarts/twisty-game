@@ -88,7 +88,7 @@ const Effects = {
             hint: 'Two cascades: sharp near the bike, soft far off; trees, walls and houses throw shadows',
             levels: ['off', 'on'], default: 'on', presets: { low: 'off', balanced: 'off', high: 'on' },
             cost: { on: 0.6 }, cpu: 0.2, needs: 'shadows',
-            switch: 'Cascades.set(game, on): the shadowless companion light casts the far cascade, the sun the near one; every material compiles again once',
+            switch: 'Cascades.set(game, on): the shadowless companion light casts the far cascade, the sun the near one; every material compiles again once, in a ride over some frames before the change shows (js/qualitywarm.js)',
             apply: (game, level) => Cascades.set(game, level === 'on')
         },
         {
