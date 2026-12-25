@@ -213,6 +213,16 @@ async function run(browser, port, name) {
         };
         Object.defineProperty(window, 'playerAccount', { get: () => account, set() {} });
     });
+    // (nor the online boards: rows of a stand-in service, one leg still empty)
+    await page.evaluateOnNewDocument(() => {
+        let service = null;
+        const names = ['ALP', 'BEX', 'CORSO', 'DOT', 'EMBER', 'FLINT'], bikes = ['bike18_ybr125', 'bike02_speed_triple'];
+        const stand = { fetchLeaderboard: async (id, limit) => ({
+            success: true, ghosts: [],
+            entries: id.includes('furka-hospental') ? [] : Array.from({ length: Math.min(limit, 34) }, (_, i) => ({ rank: i + 1, playerName: names[(i * 5 + id.length) % (3 + id.length % 4)], totalTime: 412345 + id.length * 9000 + i * 3217, bike: bikes[i % 2], verified: i % 3 === 0, restarts: 0 }))
+        }) };
+        window.addEventListener('DOMContentLoaded', () => { service = Boards.mount; Boards.mount = box => service(box, stand); Boards.stand = stand; });
+    });
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction('window.game && window.game.showcaseBikes && document.querySelector(".tour-selector-overlay")', { timeout: 120000, polling: 250 });
     if (!gpu) await page.evaluate(() => { window.game.renderer.setPixelRatio(0.5); });
@@ -230,10 +240,10 @@ async function run(browser, port, name) {
         return page.evaluate((d) => { const tiles = [...document.querySelectorAll('.rider-tile')]; tiles[tiles.findIndex(t => t.classList.contains('on')) + d].click(); }, by);
     };
     await settle();
-    const panelItems = ['.home .tour-title', '#homeAccount', '.home-roster', '.home .showcase-info', '#gameModeRow', '#riderModeRow', '.home .home-go'];
+    const panelItems = ['.home .tour-title', '#homeAccount', '#homePodium', '.home-roster', '.home .showcase-info', '#gameModeRow', '#riderModeRow', '.home .home-go'];
     // (a phone's choices scroll, its buttons at their foot: read at the end of the scroll, its parts must not meet)
     if (!flat) await page.evaluate(() => { const panel = document.querySelector('.home .character-select-screen'); panel.scrollTop = panel.scrollHeight; });
-    check('home panel', await page.evaluate(layout, { items: flat ? panelItems : [], many: flat ? [] : panelItems.slice(2), noScroll: flat ? '.home .character-select-screen' : null }));
+    check('home panel', await page.evaluate(layout, { items: flat ? panelItems : [], many: flat ? [] : panelItems.slice(3), noScroll: flat ? '.home .character-select-screen' : null }));
     if (!flat) {
         await shot('home-foot');
         await page.evaluate(() => { document.querySelector('.home .character-select-screen').scrollTop = 0; });
@@ -241,6 +251,24 @@ async function run(browser, port, name) {
     check('home rider', await page.evaluate(riderCheck));
     await shot('home');
     await shot('rider-1');
+
+    // The podium, and every leg's board behind its button
+    await page.waitForFunction(() => document.querySelector('#homePodium').dataset.state === 'ready', { timeout: 10000 }).catch(() => failures.push('podium: it never filled'));
+    const podium = await page.evaluate(() => [...document.querySelectorAll('.podium-name')].map(el => el.textContent));
+    const want = await page.evaluate(async () => Boards.standings((await Boards.load(Boards.stand)).rows).slice(0, 3).map(r => r.name));
+    if (podium.join() !== want.join()) failures.push(`podium: it shows ${podium}, the points say ${want}`);
+    await page.click('#boardsBtn');
+    await page.waitForSelector('#leaderboards .boards-table', { timeout: 10000 });
+    check('boards', await page.evaluate(layout, { items: ['.boards-tabs', '.boards-name', '.boards-note', '.boards-list', '.boards .finish-buttons'] }));
+    await pause(500);
+    await shot('boards-all');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelectorAll('#leaderboards tbody tr').length === 34, { timeout: 10000 }).catch(() => failures.push('boards: leg 1 does not show its 34 rows'));
+    await shot('boards-leg');
+    await page.evaluate(() => document.querySelector('.boards-tab:last-child').click());
+    await page.waitForFunction(() => /record is free/.test(document.querySelector('.boards-list').textContent), { timeout: 10000 }).catch(() => failures.push('boards: an empty leg does not say so'));
+    await page.keyboard.press('Escape');
+    if (await page.evaluate(() => !!document.getElementById('leaderboards'))) failures.push('boards: Escape left them open');
 
     // Every rider in turn, locked ones included (dimmed or a silhouette, still the detailed model)
     const riders = await page.evaluate(() => window.game.tourSystem.riderDisplayOrder().length);

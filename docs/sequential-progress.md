@@ -2956,3 +2956,9 @@ The owner: "put the google login on the front page. in fact, entirely redesign t
 - The NEW mark of a rider never showed after a world ride: it was kept for the page's life, and a ride returns on a fresh page. What a ride wins is now stored until the menu has shown it.
 - Unlocks do not follow a Google account. The server keeps best times alone; to keep unlocks there too needs a change of the functions and their deploy.
 - The owner on the first pictures: "make sure the front wheel connects with the ground and fix the odd perspective of that fence". The tyres were on the ground to 1 mm on all 22 bikes; what was missing was their shadow. The ride's shadow offset (6 cm) starts it away from the tyre, and the dark patch the game draws there is as wide as the tyre, hidden from the menu's side view. The fence leaned because it was in the flat picture; it is now built where it stands.
+
+## 2026-12-25: leaderboards on the front page
+
+- The owner: "add a button to the home page to view the full leaderboards for each leg and add some sort of summary top-top podium sort of thing to the home page". Points over all legs, not a sum of times: a sum leaves out everyone who has not ridden all ten.
+- No server change: the podium is counted in the page from `getLeaderboard`.
+- Found on the way, from the front page's own release: at either end of the riders' row the arrow in use went off and took the keyboard focus with it. RIDE has it now.
