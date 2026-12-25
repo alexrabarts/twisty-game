@@ -2971,3 +2971,14 @@ The owner, with pictures from leg 4: "fix the missing parts from this bridge (an
 - The railway's far strip had gaps where a bridge began between two of its steps, and parts drawn twice. Both are gone.
 - The flicker was two tracks' ballast in one plane beside each other. The second track's top now stops at the first's edge.
 - The far ballast was darker than the painted track and changed colour 200 m from the bike. It has the painted track's mean colour now.
+
+## The riders go by slow cars (2026-12-25)
+
+The owner: "improve the ai riding so it doesn't get stuck behind traffic". Measured with a player that rides through the cars, so that the riders alone meet them (seeds 7 and 8, whole legs):
+
+| Leg | Of the ride behind a car, before | After | Longest wait, before | After |
+|---|---|---|---|---|
+| lookout-andermatt | 85 to 89% | 20 to 33% | 759 s | 96 s |
+| airolo-lookout (the first 420 s after) | 68 to 79% | 29 to 36% | 352 s | 134 s |
+
+Three causes: cars nose to tail left no room to come back in between; one rider of the group passed at a time, and the rest sat behind the one behind the car; and a pass asked for a road as straight as one past a rider does. A row of cars is one pass now, the riders go by in file, and the bend may be a little sharper. No rider touched a car, and none was out within 30 m of a car coming. What is left is single lanes, bends and traffic the other way.
