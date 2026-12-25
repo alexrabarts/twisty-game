@@ -8,7 +8,7 @@ import { describe, test, expect } from '@jest/globals';
 import { loadGame } from '../helpers/load-game.js';
 import { diskFetch } from '../helpers/world-fetch.js';
 
-const { WorldData, WorldEnvironment, RoadMesh } = loadGame(undefined, []);
+const { THREE, WorldData, WorldEnvironment, RoadMesh } = loadGame(undefined, []);
 const FOLDERS = ['world/', 'worlds/airolo/', 'worlds/gotthard/', 'worlds/susten/', 'worlds/haslital/', 'worlds/furka/'];
 
 describe.each(FOLDERS)('the short stubs of %s', base => {
@@ -90,6 +90,13 @@ describe('the earth on a tunnel\'s roof', () => {
         expect(RoadMesh.roofTurf([seg], () => 30, null).positions).toHaveLength(0);
     });
 
+    test('is drawn in the land\'s linear colours, and not pushed back behind the roof it lies on', () => {
+        const group = new THREE.Group();
+        expect(RoadMesh.addRoofTurf(group, [seg], () => 12, null)).toBeGreaterThan(0);
+        expect(group.children[0].geometry.userData.linearColors).toBe(true);
+        expect(group.children[0].material.polygonOffset).toBe(false);
+    });
+
     test('its top faces up and its edges face out, and nothing hangs under the roof into the road', () => {
         const { positions: p } = RoadMesh.roofTurf([seg], () => 12, null);
         for (let i = 0; i < p.length; i += 9) {
@@ -102,4 +109,10 @@ describe('the earth on a tunnel\'s roof', () => {
             for (const q of [a, b, c]) if (q[1] < 16) expect(Math.abs(q[0])).toBeCloseTo(4, 6);
         }
     });
+});
+
+test('a road\'s bank in a village takes the village\'s paving, as the land beside it does', () => {
+    const material = RoadMesh.apronMaterial(), shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>\n#include <worldpos_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <normal_fragment_begin>\n#include <lights_fragment_end>\n#include <fog_fragment>' };
+    material.onBeforeCompile(shader, null);
+    expect(Object.keys(shader.uniforms).some(k => /town/i.test(k))).toBe(true);
 });

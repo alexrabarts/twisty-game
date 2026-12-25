@@ -229,12 +229,19 @@ class RoadMesh {
     static get PAVING_STEP_M() { return 0.5; }
     static get APRON_LINEAR() { return RoadMesh.COLORS.apron.map(v => Math.pow(v, 2.2)); }
 
-    // The apron is land: lit as the land is, and pushed back in depth so the land wins where the two lie together
+    // The apron is land: lit as the land is, and pushed back in depth so the land wins where the two lie together. In a
+    // village it takes the paving as the land beside it does (TownGround): without it a strip of grass ran along the
+    // paved ground a hand's width to a metre wide, 2 m from the road
     static apronMaterial() {
         if (!RoadMesh.sharedApron) {
-            RoadMesh.sharedApron = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }), { detail: true });
+            RoadMesh.sharedApron = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }), { detail: true, town: true });
         }
         return RoadMesh.sharedApron;
+    }
+
+    // The earth on a tube's roof: the apron's, with no push back in depth, which put it behind the roof it lies on
+    static turfMaterial() {
+        return RoadMesh.sharedTurf || (RoadMesh.sharedTurf = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { detail: true }));
     }
 
     // A retaining wall and its parapet: the land's lighting with dry-stone courses drawn in the shader (LandShade
@@ -922,7 +929,10 @@ class RoadMesh {
     static addRoofTurf(group, segs, groundAt, colourAt) {
         const turf = RoadMesh.roofTurf(segs, groundAt, colourAt);
         if (!turf.positions.length) return 0;
-        group.add(RoadMesh.mesh(RoadMesh.geometry(turf.positions, turf.shades), 'tunnel-turf', RoadMesh.apronMaterial()));
+        const geometry = RoadMesh.geometry(turf.positions, turf.shades);
+        // (the land's colours are linear already: decoded as the works' sRGB ones they came out black)
+        geometry.userData.linearColors = true;
+        group.add(RoadMesh.mesh(geometry, 'tunnel-turf', RoadMesh.turfMaterial()));
         return turf.positions.length / 9;
     }
 
