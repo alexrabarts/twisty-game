@@ -82,7 +82,7 @@ const rear = (cam, lay) => {
 };
 const lay = v.pickup ? v.pickup.lay : 1;
 // (the leg-over: Vehicle.MOUNT.knots)
-const moments = opts.moments || [0.45, 1.1, 1.7, 2.2, 2.6, 3.0, 3.4, 3.6, 3.8, 3.95, 4.05, 4.15, 4.25, 4.35, 4.45, 4.55];
+const moments = opts.moments || [0.45, 1.1, 1.7, 2.2, 2.6, 3.0, 3.4, 3.6, 3.8, 3.95, 4.05, 4.15, 4.25, 4.35, 4.45, 4.6, 4.75, 4.88];
 const chase = opts.chase || [0.6, 2.4, 2.9, 3.6, 3.95, 4.15, 4.35];
 let t = 0;
 const marks = [...new Set([...moments, ...chase])].sort((a, b) => a - b);

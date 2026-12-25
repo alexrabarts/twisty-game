@@ -18,6 +18,7 @@ The lowest level is index 0. Full is the game as it was drawn before the ladder.
 
 - `pixelRatio` is a cap. The game never draws more device pixels than the screen has.
 - `shadowMap` is the size of the sun's shadow map. 0 turns the shadows off. Every material compiles again once at that change.
+- **A change with no pause** (`js/qualitywarm.js`, `Game.changeQuality`). A level with other shadows or samples than the one drawn is made ready first, and the old level is drawn until then. `QualityWarm` compiles every material with the new level's lights, 6 a frame, waits for the driver, then draws each once into a 4 x 4 target with the new samples, 4 a frame. It takes one to two seconds. It has a scene of its own, so the world's lights and materials do not change. The sun keeps its `castShadow` flag at a level with no shadow map, as in the game: a program counts that flag. The Sun shadows effect goes the same way (`Game.applyEffects`). The end of a leg puts a waiting level in force at once (`Game.endWarm`). WebGPU does not use it: there a ride keeps those settings (`Quality.dearLevel`).
 - `msaa` is the sample count of `Graphics.sceneTarget`. A change makes the target again on the next frame (`Graphics.setQuality`).
 - `bloom` off skips the five bloom passes. The composite then adds no bloom.
 - `treeShare` is the share of a world window's trees that the game draws. `Scenery.rankTrees` puts the trees in order from the bike, so the far trees go first. `Game.thinTrees` gives the share to the scenery (`Scenery.setTrees`). A tree is never solid. A classic leg has its own trees and does not use it.
@@ -242,6 +243,8 @@ With the ground texture at Medium (the default since it came in) the 2880 x 1800
 Two pairs, each taken one after the other on the same machine. So the defaults keep the owner's size of frame inside the 16.7 ms budget on that GPU, and Auto takes the dearer ones off first where it is slower. No effect adds a triangle to the scene: `world-budget` counted 457,633 before and 457,722 with the defaults at s 2000 (the window was over 450,000 there before the effects too; a third run from another folder counted 532,892 with the game before the effects, so the count moves with the order the models load in). `tests/unit/effects.test.js` holds that no effect in force costs more than its level's share, that a step down never turns an effect on, and that the three dearest effects are off at every level under the full pixel ratio.
 
 A desktop starts at Ultra (`Quality.START`), a phone where it did before (Low, Medium or High), so a phone has only the near-free effects until its frame time shows headroom.
+
+**The weather stays.** A row marked `weather` (the sea of cloud, the rain on the visor) keeps its lightest level at every step of the ladder (`keep` 0), and `Effects.problems` refuses one that does not. The detail decides how the weather is drawn, never whether it is there. Only the player's own choice turns it off.
 
 The settings dialog (`js/settings.js`) sets the preset: Auto releases the ladder (`quality.release`), Low, Balanced and High fix it (`quality.fix`) at `low`, `high` and `ultra`.
 
@@ -497,7 +500,7 @@ A dam (`js/world/dams.js`; `.agent/system/world.md`, "Dams") is one `THREE.LOD` 
 
 ## The sea of cloud
 
-A stage can have a sea of cloud in its valley (`js/world/cloudsea.js`, `CloudSea`). Leg 1 has one from 1,290 m to 1,480 m (`WorldLooks.seas`; heights are the world's y). The ride starts at 1,184 m under the cloud, goes through it, and comes out over it.
+A stage can have a sea of cloud in its valley (`js/world/cloudsea.js`, `CloudSea`), as `{ base, top }` in `WorldLooks.seas` (heights are the world's y). **No stage has one now.** Leg 1 had, from 1,290 m to 1,480 m, and the owner took it off on 2026-12-25: it hid the valley from the lookout. The code stays for a stage it suits.
 
 - **The pass.** `Graphics.renderCloudSea` steps a ray for each pixel through the layer, against the depth of the scene. Thus the land cuts the cloud softly. High draws at a half of the frame's side with 24 steps, Low at 0.34 with 14 steps. A 4 x 4 blur that reads the depth removes the pattern of the steps.
 - **The steps reach 6 km.** Each step is `grow` times the last. The first length comes from the length of the ray. With a fixed first length, a ray along the tops used all its steps early and drew a flat grey sheet.

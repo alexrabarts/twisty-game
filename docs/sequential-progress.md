@@ -3001,3 +3001,36 @@ The owner, with pictures from leg 4: "there shouldn't be waterfalls coming from 
 - The railway's bank was black on one side of every track. Its faces pointed down.
 - The broken rock's blocks are larger, stand out by more and lie over each other. Of a steep face they cover all, 87 to 92% before; of a slope of 0.85, 86%, 72% before.
 - The water's pattern no longer slides down the river as one piece. Foam forms, breaks up and goes, eddies turn it, and white water stands at the boulders. The frame took the same time before and after, inside the spread of the measurement.
+
+## Getting on the bike looks like a person (2026-12-25)
+
+The owner: "review the animation where the player puts their leg over the bike when getting on. it looks unnatural." In a film strip of the old one the back stayed upright, the knee folded up behind it at the height of the shoulders, and the foot hung in the air while the hips slid across.
+
+- The rider bows over the bars now, tips a little away from the bike, and swings the leg back and over, long, from the hip. The standing foot stays on the ground until the rider goes up over the seat.
+- The leg comes down on the far side as the hips cross, and does not wait in the air.
+- It takes 4.9 s in all, 0.3 s more than before.
+- The leg-over test passes for all 27 bikes from both sides, luggage included. Beside a bike with wide panniers the rider stands up to 14 cm further out.
+- `world-pickup.test.js` checks the feet on the ground, and the ghost, up to the moment the rider leaves the ground. It read that from `seatFrom`; the two moments were the same (4.02 s) and are not now, so it reads `astride[0]` (4.0 s).
+
+## The graphics level changes without a pause (2026-12-25)
+
+The owner: "is there a way we can change quality level without any slowdown? it pauses when it changes". A level with other shadows or samples needs other shaders for every material, and the first frame of the level compiled them all. They are made ready over some frames now, with the old level still drawn, so a change shows one to two seconds after it is asked for.
+
+The slowest frame of a change on leg 4, on the Mac mini at 2880 x 1800:
+
+| Change | Before | Now |
+|---|---|---|
+| Rich to Full | 2 493 ms | 119 ms |
+| Medium to Low | 1 456 ms | 39 ms |
+| High to Medium | 425 ms | 48 ms |
+| Full to High | 385 ms | 39 ms |
+
+Turning the sun shadows off or on, and a fixed preset, take the same way: 48 to 65 ms at the slowest.
+
+## The weather does not come and go with the detail (2026-12-25)
+
+The owner: "i don't want it on the first level as it means the view at the lookout will be obscured and it turns on/off frequently with performance, which is jarring. a weather effect should be sticky in terms of on/off".
+
+- Leg 1 has no sea of cloud now, and no other stage has one.
+- The automatic quality can no longer turn a part of the weather off. It did that to the sea of cloud (its light version cost 0.4 ms, over the 0.2 to 0.25 ms allowed at the five lowest levels) and to the rain on the visor (1.1 ms, so on at the top level alone).
+- The rain on the visor has a light version for that. Measured on the Mac mini on the Tremola, the frame without, with the light and with the full version: 30.0, 30.3 and 30.5 ms at 2880 x 1800; 13.3, 13.6 and 13.7 ms at the lowest pixel ratio.
