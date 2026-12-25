@@ -355,6 +355,12 @@ class Scenery {
     // Metres along the ride a gate frame may be drawn from its gate, to keep its posts off a side road
     static get GATE_SHIFT_M() { return 15; }
     static get BUILDING_REACH_M() { return 450; }
+    // Past it the houses go on at their far level out to HOUSE_OUT_M, up to HOUSE_OUT_TRIANGLES of them, those in view
+    // first, then the nearest. A house is about 14 px high at 450 m, and a village came in house by house on the way to
+    // it; at 1 200 m one is 5 px high. Their triangles are on top of the houses' and the trees' shares (out of the 3%
+    // WINDOW_TRIANGLES keeps under LEG_BUDGET): out of the shares they took 27 to 52 trees from two stations
+    static get HOUSE_OUT_M() { return 1200; }
+    static get HOUSE_OUT_TRIANGLES() { return 8000; }
     // The most houses drawn at their far level (houseLevels), and how near a house must be to be drawn at its near level
     static get HOUSE_FAR_CAP() { return 400; }
     static get HOUSE_NEAR_M() { return 300; }
@@ -3710,7 +3716,7 @@ if ( vFadeCut != 0.0 ) {
         };
         yield;
         houses.sort(order);
-        yield* look(houses, 'house', Scenery.BUILDING_REACH_M, c => c.matrix.elements[13] + 5, 12);
+        yield* look(houses, 'house', Scenery.HOUSE_OUT_M, c => c.matrix.elements[13] + 5, 12);
         // Every house within BUILDING_REACH_M is drawn (HOUSE_FAR_CAP of them at the most, the held ones first), at its
         // far level (houseLevels); then the nearest at the near level, the held ones at it first, while the houses'
         // share (houseCap) and the parts' cap have room. While the view holds still a held house keeps its level
@@ -3718,7 +3724,7 @@ if ( vFadeCut != 0.0 ) {
         const levelOf = e => (fades.get(e.fk) || {}).level;
         const farCost = e => e.c.farCost ?? (e.c.farCost = Scenery.trianglesOf(Scenery.houseLevels(e.c.home).far) + Scenery.FOOTING_TRIANGLES + (e.c.door ? Scenery.doorTriangles(e.c.door, 'far') : 0) + (e.c.steps && e.c.steps.flight ? Scenery.stepsTriangles(e.c.steps, 'far') : 0) + (e.c.ramp && e.c.ramp.ramp ? Scenery.RAMP_TRIANGLES : 0) + (e.c.wagonSteps && e.c.wagonSteps.flight ? Scenery.stepsTriangles(e.c.wagonSteps, 'far') : 0));
         for (const e of houses) {
-            if (!e.keep) continue;
+            if (!e.keep || e.d > Scenery.BUILDING_REACH_M * Scenery.HOLD_REACH) continue;
             e.take = true;
             e.level = 'far';
             houseCount++;
@@ -3746,6 +3752,24 @@ if ( vFadeCut != 0.0 ) {
                 spend += e.c.cost;
             }
             spend = Math.max(spend, triangles);
+        }
+        // The houses further out (HOUSE_OUT_M), over that: the held ones first, then those in view, then the nearest (the
+        // village ahead was short of the room that houses behind the bike had taken)
+        {
+            const room = Scenery.HOUSE_OUT_TRIANGLES * Math.min(1, (this.caps || Scenery.capsOf()).scale);
+            let out = 0;
+            for (const turn of ['held', 'seen', 'rest']) for (const e of houses) {
+                const held = turn === 'held';
+                if (e.take || (held ? !e.keep : e.shut || e.d > Scenery.HOUSE_OUT_M || (turn === 'seen' && !e.seen))) continue;
+                if (houseCount >= Scenery.HOUSE_FAR_CAP || out + farCost(e) > room) { if (held) continue; break; }
+                e.take = true;
+                e.level = 'far';
+                houseCount++;
+                out += farCost(e);
+            }
+            triangles += out;
+            spend += out;
+            this.outTriangles = out;
         }
         // (a model no dearer than its far level is drawn near whatever the room)
         const extra = e => Math.max(0, e.c.cost - farCost(e));
@@ -4113,7 +4137,10 @@ if ( vFadeCut != 0.0 ) {
             // and the far trees past it went in view, 141 at 2 km on a stand of leg 2)
             site.keep = site.seen && (still || site.d <= holdM) && Scenery.shown(fades.get(site.key));
         }
-        const others = this.triangles - this.treeTriangles;
+        // (the houses further out are on top of the shares, HOUSE_OUT_TRIANGLES; not in a window larger than the base
+        // one, whose spare the trees and the held things fill already: there the many trees give them their room)
+        const larger = (this.caps || Scenery.capsOf()).scale > 1;
+        const others = this.triangles - this.treeTriangles - (larger ? 0 : this.outTriangles || 0);
         const shot = this.shot || {};
         // (and the stage's own share of it, WorldLooks.viewOf `sceneryScale`: a leg whose land is denser keeps LEG_BUDGET)
         let cap = (this.shot ? Scenery.TRIANGLE_CAP : (this.caps || Scenery.capsOf()).triangles) * (shot.triangleScale || 1) * (this.stageScale || 1);

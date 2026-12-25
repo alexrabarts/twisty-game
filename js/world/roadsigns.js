@@ -33,7 +33,7 @@
 class RoadSigns {
     static get RULE() {
         return {
-            reachM: 450, rankM: 12,
+            reachM: 700, rankM: 12,
             // How far before the thing it warns of a sign stands, in the way its traffic comes
             approachM: { curve: 70, tunnel: 60, town: 0, limit: 0, pass: 25 },
             // How far a sign may slide back along its traffic's way to find a place (a pass's board: to the summit's

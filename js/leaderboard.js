@@ -534,6 +534,11 @@ class LeaderboardService {
                 limit
             });
 
+            // (a board with no time has no ghost either: fetchGhost does not ask for one)
+            const empty = this.emptyBoards || (this.emptyBoards = new Set());
+            if (Array.isArray(result.data.entries) && !result.data.entries.length) empty.add(legId);
+            else empty.delete(legId);
+
             return {
                 success: true,
                 entries: result.data.entries,
@@ -552,12 +557,15 @@ class LeaderboardService {
     // `which`: {entryId} for one row's ghost, {bike} for the fastest ghost on that bike, or {record: true} for the leg
     // record (the board's fastest ghost on any bike)
     async fetchGhost(legId, which) {
+        if (this.emptyBoards && this.emptyBoards.has(legId)) return { success: false, error: 'No ghost on this board' };
         try {
             const result = await this.functions.httpsCallable('getGhost')({ legId, ...which });
             const d = result.data;
             return { success: true, trace: d.trace, playerName: d.playerName, totalTime: d.totalTime, bike: d.bike, entryId: d.entryId };
         } catch (error) {
-            console.error('Failed to fetch the ghost:', error);
+            // (a board where nobody has left a ghost yet is as it should be)
+            if (/no ghost/i.test(error.message || '')) console.log('No ghost on this board yet');
+            else console.error('Failed to fetch the ghost:', error);
             return { success: false, error: error.message };
         }
     }

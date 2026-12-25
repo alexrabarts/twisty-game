@@ -1,3 +1,16 @@
+// The seconds since the last frame that asked (three's own Clock is deprecated, and its Timer is advanced by hand)
+class FrameClock {
+    constructor() {
+        this.last = performance.now();
+    }
+
+    getDelta() {
+        const now = performance.now(), delta = (now - this.last) / 1000;
+        this.last = now;
+        return delta;
+    }
+}
+
 class Game {
     constructor() {
         console.log('Starting game initialization...');
@@ -170,7 +183,7 @@ class Game {
         this.setupCamera();
 
         // Initialize game state variables
-        this.clock = new THREE.Clock();
+        this.clock = new FrameClock();
         this.fps = 0;
         this.frameCount = 0;
         this.lastTime = performance.now();
@@ -814,7 +827,7 @@ class Game {
                 if (first) result = await fetch({ entryId: first.entryId });
             }
             if (!result.success) {
-                console.warn(`Ghosts: no ghost on the board for ${JSON.stringify(which)} (${result.error})`);
+                if (!/no ghost/i.test(result.error || '')) console.warn(`Ghosts: no ghost on the board for ${JSON.stringify(which)} (${result.error})`);
                 return null;
             }
             return { trace: GhostTrace.unpack(GhostTrace.fromBase64(result.trace)), text: result.trace, playerName: result.playerName };
@@ -1703,7 +1716,7 @@ class Game {
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = window.gpuRenderer ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.shadowMap.autoUpdate = true;
         this.renderer.toneMappingExposure = 0.8;
         document.body.appendChild(this.renderer.domElement);
