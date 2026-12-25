@@ -418,7 +418,7 @@ class WorldEnvironment {
         // (StopScene)
         // The car parks on them (CarPark): their bays' paint, the asphalt's detail, the props and the parked vehicles
         const roads = (x, z, margin) => { let hit = false; this.carriageways.each(x, z, margin, r => { if (r.depth >= -margin) hit = true; }); return hit; }, lots = new Map();
-        if (typeof CarPark !== 'undefined') for (const area of this.stopAreas || []) { yield; lots.set(area, CarPark.lotOf(area, roads)); }
+        if (typeof CarPark !== 'undefined') for (const area of this.stopAreas || []) { yield; lots.set(area, yield* CarPark.lotSteps(area, roads)); }
         yield;
         this.carPark = typeof CarPark !== 'undefined' ? new CarPark(this.stopAreas, this.group, roads, lots) : null;
         yield;

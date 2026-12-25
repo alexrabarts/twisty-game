@@ -98,6 +98,20 @@ canvas {
     display: block;
 }
 
+/* The menu's stage as it was, fading out over the place that takes over from it (Game.fadeStage) */
+.stage-fade {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    animation: stage-fade 900ms ease-out forwards;
+}
+
+@keyframes stage-fade {
+    to { opacity: 0; }
+}
+
 .display-num {
     font-family: var(--font-display);
     font-variant-numeric: tabular-nums;

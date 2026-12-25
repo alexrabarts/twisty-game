@@ -11,6 +11,9 @@ class QualityWarm {
     static get COMPILES() { return 6; }
     static get DRAWS() { return 4; }
 
+    // The most a frame draws of the meshes whose materials have been drawn already: only their geometry goes to the card
+    static get MORE() { return 40; }
+
     // The time a frame gives it (ms), and the longest it waits for the driver before the level goes in force anyway (ms)
     static get FRAME_MS() { return 3; }
     static get WAIT_MS() { return 6000; }
@@ -19,14 +22,15 @@ class QualityWarm {
     // light throws one, and the samples of the scene's target (`msaa`)
     static same(a, b) { return a.sun === b.sun && a.far === b.far && a.msaa === b.msaa; }
 
-    // `list`: the meshes to make ready, those of `materials` for a level (the menu's place gives all of its own, so that
-    // their geometry and textures are on the card too: Game.stepGaragePlace)
-    constructor(game, state, done, now = performance.now(), list = QualityWarm.materials(game.scene)) {
+    // `list`: one mesh for each material to make ready. `more`: others of the same materials, drawn once too so that their
+    // geometry is on the card (the menu's place, which has never been drawn: Game.stepGaragePlace)
+    constructor(game, state, done, now = performance.now(), list = QualityWarm.materials(game.scene), more = []) {
         this.game = game;
         this.state = state;
         this.done = done;
         this.began = now;
         this.list = list;
+        this.more = more;
         this.at = 0;
         this.programs = new Set();
         this.phase = 'compile';
@@ -128,17 +132,23 @@ class QualityWarm {
             this.at = 0;
             return false;
         }
+        const list = this.phase === 'draw' ? this.list : this.more, most = this.phase === 'draw' ? QualityWarm.DRAWS : QualityWarm.MORE;
         this.as(r => {
             const until = now + QualityWarm.FRAME_MS;
-            for (let n = 0; n < QualityWarm.DRAWS && this.at < this.list.length && performance.now() < until; n++) {
-                const o = this.list[this.at++];
+            for (let n = 0; n < most && this.at < list.length && performance.now() < until; n++) {
+                const o = list[this.at++];
                 if (!o.parent) continue;
                 this.holder.clear();
                 this.holder.add(QualityWarm.double(o));
                 r.render(this.scene, this.game.camera);
             }
         });
-        if (this.at < this.list.length) return false;
+        if (this.at < list.length) return false;
+        if (this.phase === 'draw' && this.more.length) {
+            this.phase = 'more';
+            this.at = 0;
+            return false;
+        }
         this.drop();
         this.done();
         return true;

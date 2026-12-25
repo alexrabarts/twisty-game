@@ -3307,10 +3307,15 @@ class Game {
     // starts is dropped (`wanted`)
     async raiseGaragePlace() {
         if (this.garagePlace || this.environment || typeof WorldEnvironment === 'undefined') return;
+        // (a few MB, for looks alone: not on a connection that asks to save data)
+        if (navigator.connection && navigator.connection.saveData) return;
         const place = this.garagePlace = { env: null, shown: false, still: 0, began: performance.now() };
         const wanted = () => this.garagePlace === place && !this.environment;
+        // (the build goes on until it has had its part of the frame)
+        let since = performance.now();
+        const breathe = () => (performance.now() - since < Garage.BUILD_MS ? null : new Promise(resolve => requestAnimationFrame(() => { since = performance.now(); resolve(); })));
         try {
-            const env = await WorldEnvironment.load(this.scene, { id: Garage.PLACE, wanted, breathe: () => new Promise(resolve => requestAnimationFrame(resolve)) });
+            const env = await WorldEnvironment.load(this.scene, { id: Garage.PLACE, wanted, breathe });
             if (!env) return;
             place.built = performance.now();
             env.group.visible = false;
@@ -3364,9 +3369,13 @@ class Game {
         env.update(place.spot, place.s, null, place.shown ? Game.SECTION_BUDGET_MS : Garage.BUILD_MS, dt);
         const streamer = env.streamer;
         const streamed = !(streamer.busy || streamer.loading.size || streamer.loads.size);
-        // (the plants and stones beside the road once the land they stand on is there)
-        const planting = typeof Roadside !== 'undefined' && Roadside.on;
-        if (!place.shown && streamed && planting && this.effectLevels) this.inGaragePlace(() => Roadside.frame(this));
+        // (the plants and stones beside the road once the land they stand on is there: the nearest, and the rest come in view)
+        if (streamed && !place.streamed) place.streamed = performance.now();
+        const planting = typeof Roadside !== 'undefined' && Roadside.on && !(place.streamed && performance.now() - place.streamed > Garage.PLANT_MS);
+        if (!place.shown && streamed && this.effectLevels) this.inGaragePlace(() => {
+            if (planting) Roadside.frame(this);
+            if (typeof Streams !== 'undefined') Streams.frame(this);
+        });
         place.still = !streamed || (planting && !(Roadside.scatter && Roadside.scatter.whole)) ? 0 : place.still + 1;
         // (all of it stands: its programs are compiled in the background before it is first drawn)
         if (!place.shown && place.still > 3 && !place.compiling) {
@@ -3375,7 +3384,7 @@ class Game {
             this.dressGaragePlace();
             const meshes = [];
             env.group.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine) && o.material && o.geometry && o.geometry.attributes.position) meshes.push(o); });
-            if (typeof QualityWarm !== 'undefined' && !(this.renderer.capabilities && this.renderer.capabilities.isWebGPU) && this.graphics.sceneTarget) place.warm = new QualityWarm(this, this.shadeNow(), () => { place.warm = null; this.showGaragePlace(); }, performance.now(), meshes);
+            if (typeof QualityWarm !== 'undefined' && !(this.renderer.capabilities && this.renderer.capabilities.isWebGPU) && this.graphics.sceneTarget) place.warm = new QualityWarm(this, this.shadeNow(), () => { place.warm = null; this.showGaragePlace(); }, performance.now(), QualityWarm.materials(env.group), meshes);
             else this.showGaragePlace();
         }
         if (place.warm) place.warm.step(performance.now());
@@ -3401,12 +3410,14 @@ class Game {
     // The place takes the stage: the bikes move onto its ground, and the plain stage goes
     showGaragePlace() {
         const place = this.garagePlace, env = place.env;
+        this.fadeStage();
         place.shown = true;
         place.spot.y = env.ground.groundY(place.spot.x, place.spot.z, null) ?? place.spot.y;
         this.showcaseSpot.copy(place.spot);
         Object.values(this.showcaseBikes || {}).forEach((v) => {
             v.position.copy(place.spot);
             v.group.position.copy(place.spot);
+            this.seatShowcaseBike(v);
         });
         this.showcaseExtras.forEach(o => { o.visible = false; });
         env.group.visible = true;
@@ -3414,12 +3425,45 @@ class Game {
         console.log(`Garage: the place stands after ${Math.round(performance.now() - place.began)} ms (loaded ${Math.round(place.built - place.began)}, built ${Math.round(place.stood - place.began)})`);
     }
 
+    // Both tyres on the place's ground, which falls to its drains: the bike takes the slope along its length
+    seatShowcaseBike(v) {
+        const place = this.garagePlace;
+        if (!place || !place.shown) return;
+        const level = v.showcaseLevel = v.showcaseLevel || v.group.quaternion.clone();
+        const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(level), axles = v.axles || { front: [0, 0.7, 0.3], rear: [0, -0.7, 0.3] };
+        const at = z => place.env.ground.groundY(place.spot.x + ahead.x * z, place.spot.z + ahead.z * z, null) ?? place.spot.y;
+        const front = axles.front[1], rear = axles.rear[1], rise = (at(front) - at(rear)) / (front - rear);
+        v.group.position.y = at(rear) - rise * rear;
+        v.group.quaternion.copy(level).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.atan(rise)));
+    }
+
+    // The stage as it stands now, over the canvas and fading out, so that what changes behind the bike comes in softly
+    fadeStage() {
+        const canvas = this.renderer.domElement, still = document.createElement('canvas'), pen = still.getContext('2d');
+        if (!pen || !canvas.parentNode) return;
+        // (read in the same task as it is drawn: the canvas does not keep its picture)
+        this.graphics.render(this.scene, this.camera);
+        still.width = canvas.width;
+        still.height = canvas.height;
+        pen.drawImage(canvas, 0, 0);
+        still.className = 'stage-fade';
+        still.setAttribute('aria-hidden', 'true');
+        still.addEventListener('animationend', () => still.remove());
+        canvas.after(still);
+        this.stageFade = still;
+    }
+
     endGaragePlace() {
+        if (this.stageFade) this.stageFade.remove();
+        this.stageFade = null;
         const place = this.garagePlace;
         this.garagePlace = null;
         if (!place || !place.env) return;
         if (place.warm) place.warm.drop();
         this.graphics.onAdded = null;
+        // (nothing keeps the world once it is freed)
+        if (typeof Roadside !== 'undefined' && Roadside.bare === place.env) Roadside.bare = null;
+        if (typeof Streams !== 'undefined') Streams.clear(this);
         place.env.dispose();
         this.camera.far = 5000;
         this.camera.updateProjectionMatrix();
@@ -3527,6 +3571,7 @@ class Game {
         v.position.copy(this.showcaseSpot);
         v.yawAngle = typeof Garage !== 'undefined' ? Garage.YAW : 0;
         v.updateMesh();
+        this.seatShowcaseBike(v);
         v.group.visible = false;
         if (typeof Garage !== 'undefined') Garage.footing(v);
 
@@ -3677,11 +3722,12 @@ class Game {
     // its shape; the rim comes from behind the bike, against the camera, and draws its outline off the dark floor.
     // One flat key showed no shape (the critic panel, bike15). The ride sets the fill and the rim again (setTimeOfDay)
     lightShowcase(target, eye) {
-        const lights = Game.SHOWCASE_LIGHT;
+        const placed = !!(this.garagePlace && this.garagePlace.shown);
+        const lights = placed ? Game.PLACE_LIGHT : Game.SHOWCASE_LIGHT;
         const sunAt = Game.SHOWCASE_SUN;
         // The sun's shadow box closes round the bike: at the ride's size a texel is a hand wide, and with the ride's offset
         // the shadow starts away from the tyre
-        const shadow = this.directionalLight.shadow, near = Game.SHOWCASE_SHADOW;
+        const shadow = this.directionalLight.shadow, near = placed ? Game.PLACE_SHADOW : Game.SHOWCASE_SHADOW;
         if (shadow.camera.right !== near.half) {
             Object.assign(shadow.camera, { left: -near.half, right: near.half, top: near.half, bottom: -near.half });
             shadow.camera.updateProjectionMatrix();
@@ -5832,6 +5878,10 @@ Game.ROAM_TEXT = { edge: 'Edge of the map: turn back', key: 'Back on the road', 
 // (a box this far to each side of the bike, m: its long shadow under the low sun fits)
 Game.SHOWCASE_SHADOW = Object.freeze({ half: 5, bias: -0.0002, normalBias: 0.008 });
 Game.SHOWCASE_LIGHT = { fill: 2.4, sky: 0xffeede, rim: 0.6 };
+// and in the place itself, where the same lamps fall on the car park and the cars in it: the evening's light does most of
+// it, and the shadows reach what stands round the bike
+Game.PLACE_LIGHT = { fill: 1.1, sky: 0xffeede, rim: 0.3 };
+Game.PLACE_SHADOW = Object.freeze({ half: 16, bias: -0.0003, normalBias: 0.02 });
 // Where the sun is over the lookout (js/garage.js)
 Game.SHOWCASE_SUN = Object.freeze({ x: 48, y: 15, z: -28 });
 // The menu's rider: the camera's field of view (degrees)

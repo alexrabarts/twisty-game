@@ -8,6 +8,8 @@ const Garage = {
     PLACE: 'lookout-andermatt',
     STEP: [0, 0],
     BUILD_MS: 8,
+    // and once its land stands, the longest it waits for the plants and stones beside the road (ms)
+    PLANT_MS: 2500,
     // Where the camera stands round the bike at rest (radians, from the world's x), so that the sun and the valley are
     // behind it, and how far it sways to each side
     ANGLE: 3.0,

@@ -126,7 +126,15 @@ class CarPark {
 
     // The bays of an area: {frame, bays [{x, z, heading, widthM, lengthM, kind 'car'|'coach', u, n}], lanes [{ax, az,
     // bx, bz}] (the middle of each aisle where bays open onto it), lines [{x, z, heading, lengthM, wear}]}
-    static layout(area, roads = null) {
+    static layout(area, roads = null) { return CarPark.whole(CarPark.layoutSteps(area, roads)); }
+
+    // Runs a build in steps to its end at once
+    static whole(steps) {
+        for (;;) { const { done, value } = steps.next(); if (done) return value; }
+    }
+
+    // (in steps, for a world built beside the menu: a large car park tries some hundred plans)
+    static *layoutSteps(area, roads = null) {
         const B = CarPark.BAY, C = CarPark.COACH;
         const ring = area.ring;
         const clear = CarPark.keepClear(area, roads);
@@ -147,6 +155,7 @@ class CarPark {
                     const plan = CarPark.plan(area, f, clear, { u0, u1, n0, n1, off, shift, coaches });
                     if (!best || plan.score > best.score) best = plan;
                 }
+                yield;
             }
         }
         return best || { frame: null, bays: [], lanes: [], lines: [], score: 0 };
@@ -553,8 +562,11 @@ float cpNoise(vec2 p) {
         if (this.parked) this.solids.push(...this.parked.solids);
     }
 
-    static lotOf(area, roads) {
-        const plan = CarPark.layout(area, roads);
+    static lotOf(area, roads) { return CarPark.whole(CarPark.lotSteps(area, roads)); }
+
+    static *lotSteps(area, roads) {
+        const plan = yield* CarPark.layoutSteps(area, roads);
+        yield;
         return { area, plan, detail: CarPark.detail(area, plan) };
     }
 
