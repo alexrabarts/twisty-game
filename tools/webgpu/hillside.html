@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Twisty: WebGPU hillside test</title>
+<style>
+body { margin: 0; overflow: hidden; background: #9fb6c8; font: 14px/1.4 system-ui, sans-serif; }
+canvas { display: block; }
+#panel { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); padding: 8px 12px; background: rgba(12, 18, 24, 0.72); color: #fff; border-radius: 6px; white-space: pre-line; }
+#panel a { color: #ffd27a; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js", "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js", "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.tsl.js" } }</script>
+</head>
+<body>
+<div id="panel">Starting…</div>
+<script type="module" src="hillside.js"></script>
+</body>
+</html>
