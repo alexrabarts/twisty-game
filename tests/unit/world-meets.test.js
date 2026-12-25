@@ -34,9 +34,9 @@ const SIDE_NODE_M = 250;
 // with its loose 6 to 5 and landIn 4 to 3, the owner accepting the trade; and with it airolo-lookout's overlaps 13 to 12
 // and furka-hospental's see 5 to 4; and on 2026-12-17 `see` 3 fewer to 1 fewer on eight stages: each ray to the side of a place aimed
 // under the top at its own place, world-meets.js;
-// on 2026-12-25 sixteen fewer over eight stages, after the walk of the whole course)
+// on 2026-12-25 fifteen fewer over eight stages, after the walk of the whole course)
 export const KNOWN = Object.freeze({
-    'tremola': { bands: 9, ledges: 10, see: 4, steps: 14, holes: 1, overlaps: 18, loose: 10, markings: 11, landIn: 5 },
+    'tremola': { bands: 10, ledges: 10, see: 4, steps: 14, holes: 1, overlaps: 18, loose: 10, markings: 11, landIn: 5 },
     'gotthard-north': { bands: 5, ledges: 7, see: 5, steps: 9, overlaps: 7, loose: 12, markings: 1, landIn: 12 },
     'airolo-lookout': { bands: 5, ledges: 7, see: 2, steps: 9, holes: 1, overlaps: 12, loose: 3, markings: 5, landIn: 5 },
     'lookout-andermatt': { bands: 7, ledges: 6, see: 3, proud: 1, steps: 11, overlaps: 8, loose: 12, markings: 1, landIn: 14 },

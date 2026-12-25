@@ -2924,3 +2924,7 @@ three lets a shader go with the last mesh that draws with it. The houses' meshes
 | Frames that stall | 83 | 38 | 23 |
 
 At a desktop's size the same ride has 2 stalls, the longest frame 54 ms. With the slowed processor WebGPU's middle frame is still well behind WebGL's: about 2800 small writes to the card a frame are the first thing to look at. A slowed desktop processor is not a phone; nothing is measured on a real one.
+
+## 25 December 2026: the course walk, the last full run
+
+- **See-through verges at bridge ends are as many as on `main`** (153), not 11 fewer as the walk's first part says. The 11 were closed by banks of earth 3 to 8 m high down to their feet, which the second part took out as a fault. The table was measured with those banks in place; it holds `main`'s counts again for seven stages. The upright faces stay down, 174 to 81. The Tremola's `bands` where roads meet is 10 again, as on `main`, for the same change.
