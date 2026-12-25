@@ -540,20 +540,22 @@ float cpNoise(vec2 p) {
     // The car parks of a world's stop areas: their layouts, the area materials, the paint and props meshes (added to
     // `group`), the parked vehicles (ParkedCars) and the solids the bike can ride into (`at`)
     // `roads(x, z, margin)`: whether a road's carriageway lies within `margin` of (x, z) (the world's carriageways)
-    constructor(areas, group, roads = null) {
+    // `planned`: the lots already laid out, by area (lotOf)
+    constructor(areas, group, roads = null, planned = new Map()) {
         this.areas = areas || [];
         this.group = group;
         this.roads = roads;
         this.lots = [];
         this.solids = [];
         this.triangles = 0;
-        for (const area of this.areas) {
-            const plan = CarPark.layout(area, roads);
-            const detail = CarPark.detail(area, plan);
-            this.lots.push({ area, plan, detail });
-        }
+        for (const area of this.areas) this.lots.push(planned.get(area) || CarPark.lotOf(area, roads));
         this.parked = typeof ParkedCars !== 'undefined' ? new ParkedCars(this.lots) : null;
         if (this.parked) this.solids.push(...this.parked.solids);
+    }
+
+    static lotOf(area, roads) {
+        const plan = CarPark.layout(area, roads);
+        return { area, plan, detail: CarPark.detail(area, plan) };
     }
 
     // The area's material for one area (StopArea.meshes asks here)

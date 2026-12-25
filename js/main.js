@@ -3310,7 +3310,7 @@ class Game {
         const place = this.garagePlace = { env: null, shown: false, still: 0, began: performance.now() };
         const wanted = () => this.garagePlace === place && !this.environment;
         try {
-            const env = await WorldEnvironment.load(this.scene, { id: Garage.PLACE, wanted });
+            const env = await WorldEnvironment.load(this.scene, { id: Garage.PLACE, wanted, breathe: () => new Promise(resolve => requestAnimationFrame(resolve)) });
             if (!env) return;
             place.built = performance.now();
             env.group.visible = false;
@@ -3320,6 +3320,11 @@ class Game {
             const start = env.startPosition(), [dx, dz] = Garage.STEP;
             place.spot = new THREE.Vector3(start.x + dx, start.y, start.z + dz);
             place.s = env.startS;
+            // (the eye it is built round until the menu's camera stands in it)
+            place.eye = this.camera.clone();
+            place.eye.position.copy(place.spot).add(new THREE.Vector3(0, 1.5, 0));
+            // (its plants and stones a few ms a frame, not the first of them at once)
+            if (typeof Roadside !== 'undefined') Roadside.bare = env;
             env.onMeshBuilt = root => this.inGaragePlace(() => {
                 this.graphics.fixColorSpaces(root);
                 this.thinTrees(root);
@@ -3337,14 +3342,16 @@ class Game {
     // Runs `run` with the menu's place as the world and the bike on the stage as the bike, for the parts of a frame that
     // read them from the game (the effects, the window's budget). The menu itself has no world: a page with one is a ride
     inGaragePlace(run) {
-        const { environment, vehicle } = this, place = this.garagePlace;
+        const { environment, vehicle, camera } = this, place = this.garagePlace;
         this.environment = place ? place.env : environment;
+        if (place && place.eye && !place.shown) this.camera = place.eye;
         this.vehicle = (this.showcaseBikes && this.showcaseBikes[this.showcaseFocusId]) || vehicle;
         try {
             return run();
         } finally {
             this.environment = environment;
             this.vehicle = vehicle;
+            this.camera = camera;
         }
     }
 
@@ -3356,15 +3363,22 @@ class Game {
         env.scenery.stepFades(dt);
         env.update(place.spot, place.s, null, place.shown ? Game.SECTION_BUDGET_MS : Garage.BUILD_MS, dt);
         const streamer = env.streamer;
-        place.still = streamer.busy || streamer.loading.size || streamer.loads.size ? 0 : place.still + 1;
+        const streamed = !(streamer.busy || streamer.loading.size || streamer.loads.size);
+        // (the plants and stones beside the road once the land they stand on is there)
+        const planting = typeof Roadside !== 'undefined' && Roadside.on;
+        if (!place.shown && streamed && planting && this.effectLevels) this.inGaragePlace(() => Roadside.frame(this));
+        place.still = !streamed || (planting && !(Roadside.scatter && Roadside.scatter.whole)) ? 0 : place.still + 1;
         // (all of it stands: its programs are compiled in the background before it is first drawn)
         if (!place.shown && place.still > 3 && !place.compiling) {
             place.compiling = true;
             place.stood = performance.now();
             this.dressGaragePlace();
-            const compiled = this.renderer.compileAsync ? this.renderer.compileAsync(env.group, this.camera, this.scene) : Promise.resolve();
-            compiled.catch(error => console.warn('Garage: the place was not compiled ahead:', error)).then(() => { if (this.garagePlace === place) this.showGaragePlace(); });
+            const meshes = [];
+            env.group.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine) && o.material && o.geometry && o.geometry.attributes.position) meshes.push(o); });
+            if (typeof QualityWarm !== 'undefined' && !(this.renderer.capabilities && this.renderer.capabilities.isWebGPU) && this.graphics.sceneTarget) place.warm = new QualityWarm(this, this.shadeNow(), () => { place.warm = null; this.showGaragePlace(); }, performance.now(), meshes);
+            else this.showGaragePlace();
         }
+        if (place.warm) place.warm.step(performance.now());
         if (!place.shown) return;
         this.inGaragePlace(() => {
             // (the level's trees and window, when the ladder moved)
@@ -3404,6 +3418,7 @@ class Game {
         const place = this.garagePlace;
         this.garagePlace = null;
         if (!place || !place.env) return;
+        if (place.warm) place.warm.drop();
         this.graphics.onAdded = null;
         place.env.dispose();
         this.camera.far = 5000;

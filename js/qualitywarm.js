@@ -19,12 +19,14 @@ class QualityWarm {
     // light throws one, and the samples of the scene's target (`msaa`)
     static same(a, b) { return a.sun === b.sun && a.far === b.far && a.msaa === b.msaa; }
 
-    constructor(game, state, done, now = performance.now()) {
+    // `list`: the meshes to make ready, those of `materials` for a level (the menu's place gives all of its own, so that
+    // their geometry and textures are on the card too: Game.stepGaragePlace)
+    constructor(game, state, done, now = performance.now(), list = QualityWarm.materials(game.scene)) {
         this.game = game;
         this.state = state;
         this.done = done;
         this.began = now;
-        this.list = QualityWarm.materials(game.scene);
+        this.list = list;
         this.at = 0;
         this.programs = new Set();
         this.phase = 'compile';

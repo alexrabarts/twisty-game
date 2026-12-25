@@ -175,10 +175,17 @@ class FarLand {
     // [{mesh, triangles}] for the levels [{x0, z0, nx, nz, cell, heights, shares}], each inside-out of `inner`
     // (far.bin's grid as drawn at its stride, Horizon.drawnBox, then each level in turn). With `horizon` (far.bin's
     // mesh as drawn) each level is tucked under the grid within it (FarLand.tuck)
-    static build(levels, inner, horizon = null) {
+    static build(levels, inner, horizon = null) { return FarLand.whole(FarLand.buildSteps(levels, inner, horizon)); }
+
+    // Runs a build in steps to its end at once
+    static whole(steps) {
+        for (;;) { const { done, value } = steps.next(); if (done) return value; }
+    }
+
+    static *buildSteps(levels, inner, horizon = null) {
         const out = [];
         let within = Horizon.drawnBox(inner), mesh = horizon;
-        levels.forEach((level, k) => {
+        for (const [k, level] of levels.entries()) {
             const [bx0, bz0, bx1, bz1] = within;
             const inside = (x, z) => x > bx0 && x < bx1 && z > bz0 && z < bz1;
             const sink = FarLand.SINK_M[Math.min(k, FarLand.SINK_M.length - 1)];
@@ -189,12 +196,14 @@ class FarLand {
                 skipCell: (x0, z0, x1, z1) => x0 >= bx0 && x1 <= bx1 && z0 >= bz0 && z1 <= bz1,
                 name: `world-farland-${k + 1}`
             });
+            yield;
             if (mesh) FarLand.tuck(built.mesh, mesh, within);
+            yield;
             built.mesh.userData.world = 'farland';
             out.push(built);
             within = FarLand.box(level);
             mesh = built.mesh;
-        });
+        }
         return out;
     }
 
@@ -250,12 +259,16 @@ class FarLand {
 
     // The far land of a world's data as drawn: far.bin's grid (Horizon.build, with its cover shares and sinks) and the
     // levels round it (FarLand.build), each closed onto the next (FarLand.join). {horizon, levels, triangles}
-    static assemble(far, cover, sinks, levels) {
+    // In steps, for a world built beside the menu (WorldEnvironment.fixtureSteps)
+    static assemble(far, cover, sinks, levels) { return FarLand.whole(FarLand.assembleSteps(far, cover, sinks, levels)); }
+
+    static *assembleSteps(far, cover, sinks, levels) {
         const horizon = Horizon.build(far, cover, sinks);
-        const outer = FarLand.build(levels || [], far, horizon.mesh);
+        yield;
+        const outer = yield* FarLand.buildSteps(levels || [], far, horizon.mesh);
         let triangles = horizon.triangles + outer.reduce((n, o) => n + o.triangles, 0);
         const meshes = [horizon.mesh, ...outer.map(o => o.mesh)];
-        meshes.forEach((mesh, k) => { triangles += FarLand.join(mesh, meshes[k + 1]); });
+        for (const [k, mesh] of meshes.entries()) { triangles += FarLand.join(mesh, meshes[k + 1]); yield; }
         return { horizon: horizon.mesh, levels: outer.map(o => o.mesh), triangles };
     }
 
