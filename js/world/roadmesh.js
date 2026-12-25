@@ -641,6 +641,8 @@ class RoadMesh {
                     // (a column that runs inside the carriageway to its other end, or to the reach, never leaves it: its
                     // lines stop there, and no give-way line is drawn at an edge it does not cross)
                     if (read.length && read[read.length - 1][1] !== null) continue;
+                    // (nor where a slip road merges: `yields.merges`)
+                    if (yields.merges && yields.merges(at(end, 0), at(end, 2))) continue;
                     // The sine of the angle the column leaves the carriageway at: the depth it loses over the last metre
                     // in to the cut (1 where it cannot be read: an end that lies on the edge)
                     let sin = 1;

@@ -3827,14 +3827,9 @@ class WorldEnvironment {
     // `yields`): the ride over every side road, a wider side road over a narrower one (by its stub's width; of two as
     // wide, the lower id), not the edges it goes on as. Within SIDE_YIELD_Y_M of the place's height
     static get SIDE_YIELD_Y_M() { return 1.5; }
+    static get MERGE_NODE_M() { return 10; }
     sideYields(edge) {
-        // (nor where a slip road merges, among the slip road and the two halves of the road it joins: nobody stops
-        // there, and the halves drew give-way lines across each other's lanes)
-        const graph = this.graph, roads = this.carriageways, own = new Set(roads.chainOf(edge));
-        for (const e of this.data.edges) for (const slip of e.slips || []) {
-            if (e.id === edge) slip.roads.forEach(id => own.add(id));
-            else if (slip.roads.includes(edge)) [e.id, ...slip.roads].forEach(id => own.add(id));
-        }
+        const graph = this.graph, roads = this.carriageways, own = roads.chainOf(edge);
         const rank = road => (road === -1 ? Infinity : graph.stubWidth(road) * 1000 - road / 1e6);
         const mine = rank(edge);
         // (the ride gives this road nothing to yield to at the end it goes on from: a give-way line lay across the road
@@ -3843,11 +3838,17 @@ class WorldEnvironment {
         const goesOn = (x, z) => !!end && Math.hypot(x - end.row.x, z - end.row.z) < WorldEnvironment.RIDE_TAPER_M;
         // (the depth of the place in the deepest such carriageway, null in none: RoadMesh.paintCuts reads the angle the
         // side road leaves it at from it)
-        return (x, y, z) => {
+        const yields = (x, y, z) => {
             let found = null;
             roads.each(x, z, 0, r => { if (r.depth >= 0 && Math.abs(r.y - y) <= WorldEnvironment.SIDE_YIELD_Y_M && !own.has(r.road) && rank(r.road) > mine && !(r.road === -1 && goesOn(x, z)) && (found === null || r.depth > found)) found = r.depth; });
             return found;
         };
+        // (nobody stops where a slip road merges: the lines of the slip road and of the two halves of the road it joins stop
+        // there as at any node, with no give-way line, which each half drew across the other's lanes)
+        const N = this.data.nodes, merging = [];
+        for (const e of this.data.edges) for (const slip of e.slips || []) if (e.id === edge || slip.roads.includes(edge)) merging.push(e[slip.key]);
+        yields.merges = (x, z) => merging.some(node => Math.hypot(x - N.x[node], z - N.z[node]) < WorldEnvironment.MERGE_NODE_M);
+        return yields;
     }
 
     // A side road's rows with its dead ends finished: past an end no road goes on from, the carriageway narrows to
