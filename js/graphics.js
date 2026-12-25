@@ -1299,10 +1299,13 @@ class Graphics {
 
         const previous = this.environmentTarget;
         const savedTarget = this.renderer.getRenderTarget();
-        this.environmentTarget = this.pmrem.fromScene(this.envScene, 0.035);
+        // (WebGPU's renderer builds every material again for a scene lit by another texture, half a second each time the sky
+        // was baked: there it is baked into the same one)
+        const kept = this.renderer.capabilities.isWebGPU ? previous : null;
+        this.environmentTarget = this.pmrem.fromScene(this.envScene, 0.035, undefined, undefined, kept ? { renderTarget: kept } : undefined);
         this.renderer.setRenderTarget(savedTarget);
         this.scene.environment = this.environmentTarget.texture;
-        if (previous) previous.dispose();
+        if (previous && previous !== this.environmentTarget) previous.dispose();
         this.environmentDirty = false;
         this.stats.envBakes++;
         this.stats.lastBakeFrame = this.frames;
