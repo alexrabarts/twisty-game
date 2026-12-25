@@ -1,6 +1,6 @@
 // The player's game account in the real page (js/account.js), against the Firebase Authentication emulator.
 //
-//   node tools/account-check.mjs [--out <dir>] [--chrome <path>]
+//   node tools/account-check.mjs [--gpu] [--out <dir>] [--chrome <path>]
 //
 // Starts the auth emulator (`firebase emulators:start --only auth --project demo-twisty`, port 9099; it needs no Java)
 // unless one answers already, serves the repo, and loads the game with `?emulator`. The page's js/firebase-config.js is
@@ -161,7 +161,10 @@ try {
     process.exit(2);
 }
 
-const browser = await puppeteer.launch({ protocolTimeout: 300000, executablePath: chromePath(), headless: 'new', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+// (--gpu draws on this machine's graphics card: the front page's stage drawn in software on a busy machine holds the
+// page for longer than the sign-in may take, PlayerAccount.READY_MS, and the sign-in read as failed)
+const renderer = argv.includes('--gpu') ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+const browser = await puppeteer.launch({ protocolTimeout: 300000, executablePath: chromePath(), headless: 'new', args: ['--no-sandbox', ...renderer] });
 const blocked = [];
 
 async function openGame(viewport, { authDown = false } = {}) {
