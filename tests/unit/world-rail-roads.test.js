@@ -96,3 +96,12 @@ describe('one track in a road', () => {
         expect(Math.min(...heights)).toBeLessThan(101.1);
     });
 });
+
+// (the bank left of every track was black: its faces pointed down, and it is lit by them)
+test('every face of a bank points up, with its own colours', () => {
+    const bank = { positions: [0, 0, 0, 4, 0, 0, 4, -2, 4, 0, 0, 0, 4, -2, 4, 4, 0, 0], shades: [1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0] };
+    RailMesh.faceUp(bank);
+    const { positions: p, shades: c } = bank;
+    for (let k = 0; k < p.length; k += 9) expect((p[k + 5] - p[k + 2]) * (p[k + 6] - p[k]) - (p[k + 3] - p[k]) * (p[k + 8] - p[k + 2])).toBeGreaterThan(0);
+    for (let k = 0; k < p.length; k += 3) if (p[k + 1] < 0) expect(c.slice(k, k + 3)).toEqual([0, 0, 1]);
+});

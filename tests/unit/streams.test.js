@@ -83,10 +83,39 @@ describe('the shipped files', () => {
     });
 });
 
+// (two sheets that slid down the bed as they were carried the same light and dark patches from end to end)
+test('no patch of the water\'s pattern rides the river: each lives a short time, every place at its own moment, faster in the middle', () => {
+    const { fragment, colour } = Streams.SHADER;
+    const lives = [...colour.matchAll(/streamSheet\(.*, ([\d.]+), (broad.*)\);/g)];
+    expect(lives).toHaveLength(2);
+    for (const [, rate, own] of lives) {
+        // (a whole number of lives over the clock's 400 s, or the pattern jumps when it starts again)
+        expect(Math.abs(rate * 400 - Math.round(rate * 400))).toBeLessThan(1e-9);
+        expect(1 / rate).toBeLessThan(2);
+        expect(own).toMatch(/broad|stones/);
+    }
+    for (const [, u, v] of colour.matchAll(/uStreamTime \* vec2\((-?[\d.]+), (-?[\d.]+)\)/g)) for (const n of [u, v]) expect(Math.abs(n * 400 - Math.round(n * 400))).toBeLessThan(1e-9);
+    expect(fragment).toContain('1.0 - abs(1.0 - 2.0 * a)');
+    expect(colour).not.toMatch(/vFlow\.x - uStreamTime/);
+    expect(colour).toMatch(/float pace = .*across \* across/);
+});
+
 describe('a stream as drawn', () => {
     const line = [[100, 100, 60], [300, 100, 58], [500, 100, 40], [530, 100, 10], [900, 100, 8]];
     const runs = Streams.decode({ runs: [run(line, [4, 4], [[2, 3]])] });
     const tiles = Streams.byTile(runs), all = () => 1, land = () => 5;
+
+    // (the height on a railway bridge is its deck's: the Reuss climbed 70 m to the track at Wassen and fell off it again)
+    test('the water runs on under a railway bridge, and does not climb to its deck', () => {
+        const Rail = { FLAG: { tunnel: 1, bridge: 2 }, DECK_M: 1, BRIDGE_UNDER_M: 0.5, bedHalf: () => 3 };
+        const Under = new Function('THREE', 'WorldData', 'WorldRail', `${loadScript('world/streams.js')}\nreturn Streams;`)(THREE, WorldData, Rail);
+        Under.material = () => new THREE.MeshBasicMaterial();
+        const bed = x => 60 - x * 0.02, deck = 130, on = x => x > 200 && x < 212;
+        const ground = { tileHeight: (x, z, cut = true, under = false) => (on(x) && !under ? deck : bed(x)) };
+        const rail = { near: x => (x > 185 && x < 227 ? [{ pc: { f: [Rail.FLAG.bridge] }, i: 0, y: deck, d: Math.abs(x - 206) }] : []) };
+        const mesh = Under.buildMesh({ ground, rail: { rail } }, { runs, tiles }, '0,0'), p = mesh.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++) expect(Math.abs(p.getY(i) - bed(p.getX(i)))).toBeLessThan(1);
+    });
 
     test('each pair of rows is one tile\'s', () => {
         const pairs = [...tiles.values()].flat().map(([, a, b]) => b - a).reduce((x, y) => x + y, 0);

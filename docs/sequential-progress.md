@@ -2991,3 +2991,13 @@ The owner: "i see lots of detail popping in late. can we pre-cache it or somthin
 - A stopping place's wall is drawn from 1 200 m as plain blocks, driveways from 600 m, road signs from 700 m.
 - Frame time on that ride: 3.9 ms at the middle and 13.1 ms at the slowest twentieth, 3.8 and 13.0 before.
 - What still changes in view: the road's texture and the motorway's lines come in at 400 m.
+
+## The gorge at Wassen: water, path, bank and rocks (2026-12-25)
+
+The owner, with pictures from leg 4: "there shouldn't be waterfalls coming from bridges", "side path is sort of floating", "make the rocks larger so we have far fewer gaps between them", "the water sort of runs down the stream with dark and light patches moving with the water - make it more chaotic and random".
+
+- The waterfall was the river itself, drawn up to the deck of the railway bridge at km 4.45 and down again. It stays on its bed now.
+- The path had a trench along it: its bank began half a metre past the path's edge. The bank begins under the edge now, and the verge lies on it.
+- The railway's bank was black on one side of every track. Its faces pointed down.
+- The broken rock's blocks are larger, stand out by more and lie over each other. Of a steep face they cover all, 87 to 92% before; of a slope of 0.85, 86%, 72% before.
+- The water's pattern no longer slides down the river as one piece. Foam forms, breaks up and goes, eddies turn it, and white water stands at the boulders. The frame took the same time before and after, inside the spread of the measurement.

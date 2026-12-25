@@ -267,7 +267,19 @@ uniform vec2 uStreamFade;
 varying vec4 vFlow;
 varying vec4 vStream;
 varying vec2 vStreamAt;
-float streamFoam;`,
+float streamFoam;
+// The water's pattern at \`at\` (seconds of travel, metres across), torn up as it runs: each patch lives a short time,
+// runs down only for that long and is made again elsewhere in the pattern. Two such lives half a life apart, each
+// unseen when it is made again; \`own\` puts every place at its own moment of it, so the river does not pulse.
+// \`lives\` is lives a second, whole over the 400 s the clock runs
+vec4 streamSheet(vec2 at, vec2 scale, float pace, float lives, float own) {
+    float life = uStreamTime * lives + own, a = fract(life), b = fract(life + 0.5);
+    float na = mod(floor(life), 400.0 * lives), nb = mod(floor(life + 0.5), 400.0 * lives) + 0.5, share = 1.0 - abs(1.0 - 2.0 * a);
+    vec4 one = texture2D(tWaves, (at - vec2(pace * (a - 0.5) / lives, 0.0)) * scale + fract(vec2(na * 0.618, na * 0.383)));
+    vec4 two = texture2D(tWaves, (at - vec2(pace * (b - 0.5) / lives, 0.0)) * scale + fract(vec2(nb * 0.618, nb * 0.383)));
+    // (two patterns laid over each other are flatter than one: the contrast is put back)
+    return 0.5 + (mix(two, one, share) - 0.5) / sqrt(share * share + (1.0 - share) * (1.0 - share));
+}`,
             colour: `
 float streamAlpha;
 vec2 streamRipple;
@@ -275,32 +287,39 @@ vec2 streamRipple;
     float across = abs(vFlow.y), halfW = vFlow.z, white = vFlow.w;
     float stones = texture2D(tWaves, vStreamAt * 0.23).b;
     float broad = texture2D(tWaves, vStreamAt * 0.031).b;
-    float t = vFlow.x - uStreamTime;
-    // Two sheets of water, one a little faster, so the pattern changes as it runs
-    vec4 one = texture2D(tWaves, vec2(t * 0.31, vFlow.y * 0.21 + 0.13));
-    vec4 two = texture2D(tWaves, vec2((vFlow.x - uStreamTime * 1.25) * 0.67, vFlow.y * 0.43 + 0.57));
-    float run = one.b * 0.6 + two.b * 0.4;
+    float fall = smoothstep(0.86, 1.0, white), close = 1.0 - smoothstep(60.0, 220.0, vStream.y);
+    // Slow eddies and a quick churn push the pattern about, and the middle runs faster than the banks: with two sheets
+    // that slid down the bed as they were, the same light and dark patches rode the river from end to end
+    vec2 eddy = texture2D(tWaves, vStreamAt * 0.057 + uStreamTime * vec2(0.0125, -0.0075)).rg - 0.5;
+    vec2 churn = texture2D(tWaves, vStreamAt * 0.173 + uStreamTime * vec2(-0.0425, 0.0325)).rg - 0.5;
+    float pace = (0.55 + 0.9 * broad) * (1.0 - 0.55 * min(1.0, across * across / (halfW * halfW))) + 0.35 * fall;
+    vec2 at = vec2(vFlow.x, vFlow.y) + (eddy * vec2(0.5, 0.6) + churn * vec2(0.12, 0.2)) * (1.0 - 0.7 * fall);
+    vec4 one = streamSheet(at, vec2(0.31, 0.21), pace, 0.65, broad * 1.1);
+    // (the finer sheet lies across the first and does not run: it boils up and goes where it is)
+    vec4 two = streamSheet(at.yx * vec2(0.62, 1.0) + churn * 0.08, vec2(0.67, 0.43), 0.0, 1.1, broad * 1.7 + 0.3);
+    float run = clamp(one.b * 0.55 + two.b * 0.45, 0.0, 1.0);
     // Stones stand in a slow stream and part it
     float edge = halfW * (0.80 + 0.7 * (stones - 0.5) + 0.35 * (broad - 0.5)) + 0.1;
     float soft = 0.10 + 0.07 * halfW;
     float water = 1.0 - smoothstep(edge - soft, edge + soft, across);
     float bank = (1.0 - smoothstep(halfW * 0.9, vStream.w, across + (stones - 0.5) * 0.7)) * 0.75;
-    float fall = smoothstep(0.86, 1.0, white), close = 1.0 - smoothstep(60.0, 220.0, vStream.y);
     // White where it breaks: in patches down a slow river, in most of a hillside's brook, in all of a fall
-    float low = mix(0.80, 0.30, white) + (broad - 0.5) * 0.30 * (1.0 - fall);
+    // (and always against a boulder, where it stands and flickers while the river runs past)
+    float boulder = texture2D(tWaves, vStreamAt * 0.41 + 0.37).b, shallow = smoothstep(0.03, 0.2, white) * (1.0 - fall) * close;
+    float low = mix(0.80, 0.30, white) + ((broad - 0.5) * 0.30 + eddy.x * 0.35) * (1.0 - fall) - 0.42 * smoothstep(0.52, 0.68, boulder) * shallow * (0.6 + churn.y);
     streamFoam = smoothstep(low, low + 0.26, run + 0.12 * (1.0 - smoothstep(0.0, soft * 2.0, abs(across - edge))));
     streamFoam = mix(streamFoam * (0.75 + 0.25 * white), 0.55 + 0.45 * smoothstep(0.25, 0.62, run), fall);
     vec3 body = mix(uStreamShallow, uStreamDeep, smoothstep(0.4, 5.0, halfW - across));
     vec3 wet = mix(body, uStreamFoam, streamFoam);
     // Boulders in the bed, dark and wet, the water white against them (seen near; far off they are the stream's own grey)
-    float rock = smoothstep(0.66, 0.74, texture2D(tWaves, vStreamAt * 0.41 + 0.37).b) * (1.0 - fall) * smoothstep(0.03, 0.2, white) * close;
+    float rock = smoothstep(0.66, 0.74, boulder) * shallow;
     vec3 shore = uStreamBank * (0.40 + 0.9 * stones);
     diffuseColor.rgb = mix(shore, wet, water * (1.0 - rock));
     streamFoam *= water * (1.0 - rock);
     // (a strip held to a pixel lets the land through by as much as it was widened)
     streamAlpha = max(bank, water * mix(0.80, 0.97, max(streamFoam, smoothstep(0.5, 3.0, halfW)))) * vStream.z;
     streamAlpha *= mix(1.0, 1.0 / vStream.x, 0.8) * (1.0 - smoothstep(uStreamFade.x, uStreamFade.y, vStream.y));
-    streamRipple = ((one.rg - 0.5) * 0.7 + (two.rg - 0.5) * 0.5) * water * (1.0 - smoothstep(60.0, 260.0, vStream.y));
+    streamRipple = ((one.rg - 0.5) * 0.7 + (two.gr - 0.5) * 0.5) * water * (1.0 - smoothstep(60.0, 260.0, vStream.y));
     diffuseColor.a = streamAlpha;
     if (streamAlpha < 0.01) discard;
 }`,
@@ -425,9 +444,10 @@ void main() {
         // over the low bridges at Göschenen)
         const land = (x, z) => {
             let y = ground.tileHeight(x, z);
-            if (y !== null && rail) for (const o of rail.near(x, z, r1 + 6)) {
-                if (o.pc.f[o.i] & WorldRail.FLAG.bridge) y = Math.min(y, Math.max(y - 4, o.y - WorldRail.DECK_M - WorldRail.BRIDGE_UNDER_M));
-            }
+            const bridges = y !== null && rail ? rail.near(x, z, r1 + 6).filter(o => o.pc.f[o.i] & WorldRail.FLAG.bridge) : [];
+            // (the height on a bridge is its deck's: the Reuss climbed 70 m to the track at Wassen and fell off it again)
+            if (bridges.length) y = ground.tileHeight(x, z, true, true);
+            for (const o of bridges) y = Math.min(y, Math.max(y - 4, o.y - WorldRail.DECK_M - WorldRail.BRIDGE_UNDER_M));
             return y;
         };
         const made = Streams.strip(tx, tz, state.tiles.get(key), state.runs, land, open);

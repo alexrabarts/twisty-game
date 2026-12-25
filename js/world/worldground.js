@@ -129,12 +129,15 @@ class WorldGround extends Ground {
     // Tile height at (x, z) on the drawn triangles (cut to the retaining walls where `cutsOf(key)` gives a tile's cuts,
     // WorldEnvironment.cutsOf), or null while the tile is not resident
     // `cut: false` reads the nodes' own triangles (and no dam)
-    tileHeight(x, z, cut = true) {
+    // `under`: the land alone, with no dam, railway or way on it (a railway bridge's bed is its deck: what runs under the
+    // bridge asks for the land)
+    tileHeight(x, z, cut = true, under = false) {
         const m = WorldData.TILE_M;
         const key = `${Math.floor(x / m)},${Math.floor(z / m)}`;
         const tile = this.data.tile(key);
         if (!tile) return null;
         const land = TerrainMesh.heightAt(tile, x, z, cut && this.cutsOf ? this.cutsOf(key) : null);
+        if (under) return land;
         // (on a dam its top, as drawn: the land under it is cut, WorldDams)
         const dam = cut && this.dams ? this.dams.heightAt(x, z) : null;
         // (and on a railway's bed its ballast, as drawn: WorldRail.bedAt)
