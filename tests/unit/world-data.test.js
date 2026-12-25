@@ -47,7 +47,11 @@ describe('the decode matches the importer', () => {
         expect(data.edges.length).toBe(truth.edges.length);
         expect(data.nodes.count).toBe(truth.nodes.length);
         truth.edges.forEach((edge, i) => {
-            expect(data.edges[i]).toMatchObject({ id: edge.id, a: edge.a, b: edge.b, onRide: edge.onRide, cls: edge.cls });
+            // (a slip road joined to its carriageway keeps the node the file gives it: WorldData.joinSlips)
+            const ends = { a: data.edges[i].a, b: data.edges[i].b };
+            for (const slip of data.edges[i].slips || []) ends[slip.key] = slip.node;
+            expect(ends).toEqual({ a: edge.a, b: edge.b });
+            expect(data.edges[i]).toMatchObject({ id: edge.id, onRide: edge.onRide, cls: edge.cls });
             expect(data.edges[i].length).toBeCloseTo(edge.length, 6);
         });
         // The ride's edges are resident after load(); a side edge is not

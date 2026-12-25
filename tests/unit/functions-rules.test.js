@@ -75,7 +75,7 @@ async function submitLong(overrides = {}, finish = { finishTime: 300000, restart
 const rejects = (promise, code, text) => expect(promise).rejects.toMatchObject({ code, message: expect.stringContaining(text) });
 
 describe('the handlers module', () => {
-    test('functions/index.js exports exactly the eight functions (getGhost gives a world board its ghosts; the account adds three), with the schedule it had', () => {
+    test('functions/index.js exports exactly the nine functions (getGhost gives a world board its ghosts; the account adds three, the picture on the boards one), with the schedule it had', () => {
         // Only the 1st gen path: the root of firebase-functions 6+ is the 2nd gen API, and a
         // move to it would change the deployed functions, so any other import fails here
         const stubs = {
@@ -96,8 +96,8 @@ describe('the handlers module', () => {
         const source = readFileSync(new URL('../../functions/index.js', import.meta.url), 'utf8');
         const exported = {};
         new Function('require', 'exports', source)(stubbed, exported);
-        expect(Object.keys(exported).sort()).toEqual(['cleanupExpiredSessions', 'deleteMyData', 'getGhost', 'getLeaderboard', 'getMyBests', 'saveBests', 'startRun', 'submitRun']);
-        for (const name of ['getMyBests', 'saveBests', 'deleteMyData']) expect(exported[name].trigger).toBe('onCall');
+        expect(Object.keys(exported).sort()).toEqual(['cleanupExpiredSessions', 'deleteMyData', 'getGhost', 'getLeaderboard', 'getMyBests', 'myPicture', 'saveBests', 'startRun', 'submitRun']);
+        for (const name of ['getMyBests', 'saveBests', 'deleteMyData', 'myPicture']) expect(exported[name].trigger).toBe('onCall');
         expect(exported.startRun.trigger).toBe('onCall');
         expect(exported.submitRun.trigger).toBe('onCall');
         expect(exported.getLeaderboard.trigger).toBe('onCall');

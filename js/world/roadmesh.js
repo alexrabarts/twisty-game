@@ -641,6 +641,8 @@ class RoadMesh {
                     // (a column that runs inside the carriageway to its other end, or to the reach, never leaves it: its
                     // lines stop there, and no give-way line is drawn at an edge it does not cross)
                     if (read.length && read[read.length - 1][1] !== null) continue;
+                    // (nor where a slip road merges: `yields.merges`)
+                    if (yields.merges && yields.merges(at(end, 0), at(end, 2))) continue;
                     // The sine of the angle the column leaves the carriageway at: the depth it loses over the last metre
                     // in to the cut (1 where it cannot be read: an end that lies on the edge)
                     let sin = 1;
@@ -2655,7 +2657,10 @@ class RoadMesh {
                     const coarse = (j, p, o) => (side && foot.coarse && !sides[j].fill ? foot.coarse(p[0], p[1], p[2], o[0], o[1]) : null);
                     const la = side ? coarse(k, pa, oa) : low(fa), lb = side ? coarse(k + 1, pb, ob) : low(fb);
                     if (la !== null && lb !== null && !(side && kind)) {
-                        const ta = underAt(pa), tb = underAt(pb), ba = [pa[0], Math.min(la, ta[1]), pa[2]], bb = [pb[0], Math.min(lb, tb[1]), pb[2]];
+                        // (under the lane where the edge lies in one: a slip road's face stood 0.13 m up through the
+                        // motorway it merges with, a green strip along the lane)
+                        const sunk = p => { const at = underAt(p), y = side && foot.lane ? foot.lane(p[0], p[1], p[2]) : null; return y === null ? at : [at[0], Math.min(at[1], y - RoadMesh.APRON_UNDER_M), at[2]]; };
+                        const ta = sunk(pa), tb = sunk(pb), ba = [pa[0], Math.min(la, ta[1]), pa[2]], bb = [pb[0], Math.min(lb, tb[1]), pb[2]];
                         // (a side road's face in one piece along its segment: a far ribbon's segment is seen from 400 m and
                         // more, and in 2 m strips the faces of the side roads cost 70 000 to 90 000 triangles in a window)
                         const along = side ? 1 : Math.max(1, Math.ceil(Math.hypot(pb[0] - pa[0], pb[2] - pa[2]) / RoadMesh.APRON_STRIP_M));
@@ -3743,6 +3748,14 @@ class RoadMesh {
             const c = centre(sb), last = run[run.length - 1];
             run.push({ p: c, d: last.d + Math.hypot(c[0] - last.p[0], c[2] - last.p[2]) });
         }
+        // Where a run of the deck's parapet ends: [{p, o}], for the piece that joins it to the parapet of the wall the road
+        // goes on behind (WorldEnvironment.deckJoins)
+        const railEnds = [];
+        for (const key of ['l', 'r']) rails[key].forEach((seg, i) => {
+            const before = rails[key][i - 1], after = rails[key][i + 1];
+            if (!before || before.k !== seg.k - 1) railEnds.push({ p: seg.pa, o: seg.o });
+            if (!after || after.k !== seg.k + 1) railEnds.push({ p: seg.pb, o: seg.o });
+        });
         for (const style of new Set(segStyle.filter(Boolean))) {
             for (const key of ['l', 'r']) StructureBuild.parapet(out, rails[key].filter(seg => segStyle[seg.k] === style), RoadMesh.PARAPET_W_M, H, style, colors.concrete);
         }
@@ -3783,7 +3796,7 @@ class RoadMesh {
                 yield;
             }
         }
-        return { parts: out.positions.length ? [out] : [], lining, piers, tubes, sides: sides.map((side, k) => (decked[k] ? { ...side, bits: side.bits | 2 } : side)) };
+        return { parts: out.positions.length ? [out] : [], lining, piers, tubes, railEnds, sides: sides.map((side, k) => (decked[k] ? { ...side, bits: side.bits | 2 } : side)) };
     }
 
     static structureMesh(parts, name) {
@@ -4152,11 +4165,15 @@ class Carriageways {
         // Whether a side road's deck, its road's surface at y, may stand at (x, z): as `clear`, but over another side road
         // no more than DECK_LEVEL_M under it the one with the lower id keeps its deck (its own ribbon lies over the
         // other there already), so of two roads side by side about level never both give theirs up
+        // (but a slip road swung over to its carriageway, WorldData.joinSlips, gives way to it whichever id is the lower: its
+        // deck stood a hand high in the lane it joins)
+        const slip = id => !!(this.data.edges[id] || {}).slips;
+        const keeps = road => (slip(owner) !== slip(road) ? slip(road) : road > owner);
         if (owner >= 0) out.slab = (x, z, y, margin = 0) => {
             let ok = true;
             this.each(x, z, margin, r => {
                 if (!ok || skip(r.road) || y - 0.02 <= r.y + Carriageways.LOW_M || y - RoadMesh.DECK_M >= r.y + Carriageways.HEADROOM_M) return;
-                if (r.road > owner && y - r.y <= Carriageways.DECK_LEVEL_M) return;
+                if (keeps(r.road) && y - r.y <= Carriageways.DECK_LEVEL_M) return;
                 ok = false;
             });
             return ok;

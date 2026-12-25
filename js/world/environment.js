@@ -73,6 +73,7 @@ class WorldEnvironment {
     static get SIDE_GORE_M() { return 4.5; }
     static get SIDE_GORE_REACH_M() { return 16; }
     // A side road's end row is turned to meet the next edge's where their widths differ by this much (buildSide `meet`)
+    static get MEET_TURN() { return 0.035; }
     static get MEET_WIDTH_M() { return 1; }
     // How far under a side road the paving comes up to it where it first meets it (edgeFoot `gore`'s `near`): just
     // under its ribbon there, so the paving between the two roads is no more than a hand under the line between them
@@ -132,6 +133,8 @@ class WorldEnvironment {
     // A retaining wall's foot stands this far under the land in front of it
     static get WALL_UNDER_M() { return 0.3; }
     static get APRON_M() { return 3; }
+    // Two roads' surfaces this near in height are one place's (edgeFoot `lane`)
+    static get LANE_LEVEL_M() { return 0.5; }
     // The farthest an apron runs out from the edge before it must have met the land
     static get APRON_RUN_M() { return 6; }
     // How far under the coarsest land a far section's slope may stand over (landLowAt, which reads the nodes) its foot
@@ -2599,6 +2602,12 @@ class WorldEnvironment {
         // null (RoadMesh.edgeWorks)
         // (only where the land at full detail meets the edge: where it falls away there too, a face of ground under the
         // edge stood over it near the road, an overhang of `world-spikes`)
+        // The surface of the lowest side road's lane that (x, z) lies in at about the height y, or null
+        if (!aprons) foot.lane = (x, y, z) => {
+            let low = null;
+            this.carriageways.each(x, z, 0, r => { if (r.depth > 0 && Math.abs(r.y - y) < WorldEnvironment.LANE_LEVEL_M && (low === null || r.y < low)) low = r.y; }, true);
+            return low;
+        };
         if (!aprons) foot.coarse = (x, y, z, ox, oz) => {
             const near = landNear(x + ox * 0.5, z + oz * 0.5);
             if (near === null || near < y - WorldEnvironment.MEET_M - RoadMesh.APRON_UNDER_M) return null;
@@ -2834,6 +2843,45 @@ class WorldEnvironment {
             }
         }
         return [...ends.values()].filter(Boolean);
+    }
+
+    // The parapet between the end of a side road's wall, where it carries one, and the end of a deck's beside it (RoadMesh
+    // `railEnds`): the deck's stands at the carriageway's edge and the wall's a little farther out, and the two stood a
+    // step apart with a gap between them (km 2.0 of leg 4, the motorway over the ride). A parapet alone: the deck's own end
+    // closes what is under it. [{pa, pb, o}]
+    // (and between the parapets of two decks that go on one from the other, their edges up to DECK_STEP_M apart at the node:
+    // [{pa, pb, o}])
+    static get DECK_STEP_M() { return 1.6; }
+    static deckSteps(ends, others = []) {
+        const out = [], used = new Set();
+        for (const end of ends) {
+            if (used.has(end)) continue;
+            let best = null, bestD = WorldEnvironment.DECK_STEP_M;
+            for (const other of ends.concat(others)) {
+                if (other === end || used.has(other) || other.owner === end.owner) continue;
+                const d = Math.hypot(other.p[0] - end.p[0], other.p[2] - end.p[2]);
+                if (d < bestD && d > 0.05 && Math.abs(other.p[1] - end.p[1]) < 0.4 && other.o[0] * end.o[0] + other.o[1] * end.o[1] > 0.7) { best = other; bestD = d; }
+            }
+            if (!best) continue;
+            used.add(end).add(best);
+            // (square to the piece, on the side both parapets face: along the piece it had no thickness)
+            const dx = (best.p[0] - end.p[0]) / bestD, dz = (best.p[2] - end.p[2]) / bestD, side = -dz * end.o[0] + dx * end.o[1] >= 0 ? 1 : -1;
+            const key = [end, best].map(q => `${q.owner}:${q.p.map(v => Math.round(v * 10))}`).sort().join('|');
+            out.push({ k: 0, owner: Number.isInteger(best.owner) ? best.owner : end.owner, mixed: !!end.wall !== !!best.wall, pa: end.p, pb: best.p, o: [-dz * side, dx * side], key, ...(best.chunk !== undefined && best.owner > end.owner ? { elsewhere: best.chunk } : {}) });
+        }
+        return out;
+    }
+
+    deckJoins(walls, ends, taken = []) {
+        const rails = [];
+        for (const run of walls) {
+            if (!(run.owner >= 0) || run.points.length < 2 || !ends.length || !WorldData.SLIP_KINDS.has(this.data.edges[run.owner].cls)) continue;
+            for (const i of [0, run.points.length - 1]) {
+                const a = run.points[i];
+                if (this.runParapet(run, i ? i - 1 : 0) && !taken.some(t => t.a === a || t.b === a)) rails.push({ owner: `wall ${run.owner}`, p: a, o: run.out[i], wall: true });
+            }
+        }
+        return WorldEnvironment.deckSteps(rails, ends.map(end => ({ ...end, chunk: undefined }))).filter(step => step.mixed);
     }
 
     // Where a side road's wall ends within WALL_JOIN_M of the end of one of the ride's walls, at about its height, a
@@ -3311,7 +3359,15 @@ class WorldEnvironment {
                 const leaves = other.a === node ? samples.heading[0] : samples.heading[n - 1] + Math.PI;
                 // Positive to the right of this road (a heading of 0 is +z; right is (cos h, -sin h))
                 const lean = Math.sin(leaves - at.heading);
-                if (Math.abs(lean) < 0.5) continue;
+                if (Math.abs(lean) < 0.5) {
+                    // (a slip road that merges here makes no mouth, but the first rows stay at every level of detail, as
+                    // at the connector it had in the map: without them every row kept further on moved, and at Airolo a
+                    // wall began 8 m sooner, beside the end of the next road's. The lines stop at the node, as at a mouth)
+                    if ((other.slips || []).some(s => other[s.key] === node)) {
+                        for (let k = 0; k < 3 && rows[first + k * step]; k++) out[first + k * step] = { ...out[first + k * step], keep: true, ...(k === 0 ? { unlined: true } : {}) };
+                    }
+                    continue;
+                }
                 const width = Math.max(3, RoadSurface.realWidth(other.cls));
                 const reach = Math.min(16, (width / 2 + 2.5) / Math.max(0.4, Math.abs(lean)));
                 const key = lean > 0 ? 'mouthR' : 'mouthL';
@@ -3386,6 +3442,10 @@ class WorldEnvironment {
             // the ride's height, sideOnward, and held to the wider one's own height the narrower stood 0.27 m over the
             // held road, leg 3's j17 at node 722)
             if (this.heldStubAt(edge.id, node)) continue;
+            // (nor a slip road where it merges: it lies at the lane's height along the whole of it already, WorldData.swing,
+            // and held to the lane's first few samples its row past them stood 0.3 m too high)
+            const self = this.data.edges[edge.id];
+            if (self && (self.slips || []).some(slip => self[slip.key] === node)) continue;
             for (const other of this.graph.edgesAt(node)) {
                 if (other.id === edge.id || other.onRide) continue;
                 const samples = this.graph.samples(other.id);
@@ -3549,6 +3609,7 @@ class WorldEnvironment {
             const samples = this.graph.samples(edge.id);
             if (!samples) continue;
             let plain = WorldEnvironment.unwrap(Array.from(samples.x, (_, i) => ({ x: samples.x[i], y: samples.y[i], z: samples.z[i], heading: samples.heading[i], width: samples.width[i], bits: samples.flags[i] | (this.town ? this.town.laneBits(samples.x[i], samples.z[i], edge.cls) : 0), cls: edge.cls, i })));
+            if (samples.unlined) plain = plain.map(row => (samples.unlined[row.i] ? { ...row, unlined: true } : row));
             if (plain.length < 2) continue;
             plain = this.sideMouths(edge, plain);
             const { rows, s0 } = this.fromRideEnd(edge, plain);
@@ -3597,7 +3658,7 @@ class WorldEnvironment {
         yield* this.cutsNear(chunkBox);
         const group = new THREE.Group();
         group.name = `world-side-${k}`;
-        const edgesHere = [];
+        const edgesHere = [], railEnds = [];
         let triangles = 0;
         const missing = new Set();
         const sides = [], structures = [];
@@ -3642,9 +3703,13 @@ class WorldEnvironment {
             // (only where the road narrows or widens there by MEET_WIDTH_M or more: the narrower ribbon's end left the
             // wedge; where the two are one width their walls run on across the node, and a bent end row split a wall
             // into a block at Airolo)
+            // (and on a motorway's deck where the two turn by MEET_TURN or more: with no land under it the wedge was a dark
+            // crack across the lanes, at km 2.0 of leg 4)
+            const lanes = WorldData.SLIP_KINDS.has((this.data.edges[edge.id] || {}).cls);
             const meet = (row, other) => {
-                if (Math.abs(row.width - other.width) < WorldEnvironment.MEET_WIDTH_M) return row;
                 const turn = Math.atan2(Math.sin(other.heading - row.heading), Math.cos(other.heading - row.heading));
+                const deck = lanes && ((row.bits | other.bits) & 2) && Math.abs(turn) >= WorldEnvironment.MEET_TURN && Math.abs(turn) < Math.PI / 4;
+                if (!deck && Math.abs(row.width - other.width) < WorldEnvironment.MEET_WIDTH_M) return row;
                 return { ...row, heading: row.heading + turn / 2 };
             };
             rows = this.sideNodeHold(edge, WorldEnvironment.sideTurns(rows));
@@ -3659,6 +3724,7 @@ class WorldEnvironment {
             const built = yield* RoadMesh.sideStructuresSteps(RoadMesh.vergeSides(rows, this.sideHold(edge.id)), options.groundAt, options.roof, options.footAt, guard, through, options.faceAt, options.inRide);
             Object.assign(road.userData, { sides: built.sides, structures: built.parts, piers: built.piers, tubes: built.tubes, through, rows, stub, edge: edge.id, s0 });
             // The physics rides the road as it is drawn (held at the ride's height in a junction, on its ramp past it)
+            railEnds.push(...(built.railEnds || []).map(end => Object.assign(end, { owner: edge.id })));
             edgesHere.push({ x: rows.map(row => row.x), z: rows.map(row => row.z), y: rows.map(row => row.y), width: rows.map(row => row.width) });
             sides.push(Object.assign(built.sides, { owner: edge.id }));
             structures.push(...built.parts.map(part => Object.assign(part, { owner: edge.id })));
@@ -3681,6 +3747,30 @@ class WorldEnvironment {
         // from afar at LOD1, and aprons for every one cost the window's meshes and the queue's time); built again when
         // a tile under them arrives
         // (and where one of their walls ends beside the end of one of the ride's, the two are joined: wallJoins)
+        // (with the decks of the chunks drawn round this one: the piece between two chunks is drawn with the road of the
+        // higher id, whose chunk is built again when it was built before the other: `stepsDrawn`)
+        const wide = owner => WorldData.SLIP_KINDS.has((this.data.edges[owner] || {}).cls);
+        const deckEnds = railEnds.filter(end => wide(end.owner));
+        this.sideRails = this.sideRails || new Map();
+        this.stepsDrawn = this.stepsDrawn || new Map();
+        this.sideRails.set(k, deckEnds);
+        const others = [...this.sideRails].filter(([key]) => key !== k && this.sideMeshes.has(key)).flatMap(([key, ends]) => ends.map(end => ({ ...end, chunk: key })));
+        const parapet = step => {
+            const part = { positions: [], shades: [] };
+            StructureBuild.parapet(part, [step], RoadMesh.PARAPET_W_M, RoadMesh.PARAPET_H_M, StructureStyles.overpass({ x: step.pa[0], z: step.pa[2], length: 100, height: 8, piers: true }), RoadMesh.COLORS.concrete);
+            structures.push(Object.assign(part, { owner: step.owner }));
+        };
+        const drawnHere = new Set();
+        this.stepsDrawn.set(k, drawnHere);
+        for (const step of WorldEnvironment.deckSteps(deckEnds, others)) {
+            if (step.elsewhere !== undefined) {
+                const held = this.streamer && this.streamer.sides.get(step.elsewhere), drawn = this.stepsDrawn.get(step.elsewhere);
+                if (held && drawn && !drawn.has(step.key)) this.streamer.enqueue(`works:side:${step.elsewhere}`, 0, () => (this.sideMeshes.has(step.elsewhere) ? this.buildSideSteps(step.elsewhere, held.near, true) : null));
+                continue;
+            }
+            drawnHere.add(step.key);
+            parapet(step);
+        }
         const box = this.data.manifest.chunks[k] && this.data.manifest.chunks[k].bbox;
         // (a wall's end that wallJoins joins to one of the ride's goes on in that piece: no face past it and no return,
         // `foot.joined` as the ride's own; a face past it stood beside the piece, two walls a hand apart)
@@ -3689,7 +3779,7 @@ class WorldEnvironment {
         foot.inRideTube = (x, y, z) => TerrainMesh.inTube(rideBoxes, x, y, z);
         const ends = box ? this.rideWallEnds(box, WorldEnvironment.WALL_JOIN_M + 60, missing) : [];
         foot.joined = (x, y, z) => ends.some(end => { const d = Math.hypot(end.p[0] - x, end.p[2] - z); return d < WorldEnvironment.WALL_JOIN_M && d > 0.05 && Math.abs(end.p[1] - y) <= 1; });
-        triangles += yield* RoadMesh.addEdgeWorksSteps(group, sides, foot, structures, this.carriageways, walls => this.wallJoins(walls, box, missing, k));
+        triangles += yield* RoadMesh.addEdgeWorksSteps(group, sides, foot, structures, this.carriageways, walls => { const pieces = this.wallJoins(walls, box, missing, k); this.deckJoins(walls, deckEnds, pieces).forEach(parapet); return pieces; });
         triangles += TubeLining.addMeshes(group, lining);
         triangles += RoadMesh.addRoofTurf(group, roads.flatMap(road => road.userData.tubes.filter(t => !t.mouth).map(t => Object.assign({ owner: road.userData.edge }, t))), options.groundAt, foot.colour);
         yield;
@@ -3737,6 +3827,7 @@ class WorldEnvironment {
     // `yields`): the ride over every side road, a wider side road over a narrower one (by its stub's width; of two as
     // wide, the lower id), not the edges it goes on as. Within SIDE_YIELD_Y_M of the place's height
     static get SIDE_YIELD_Y_M() { return 1.5; }
+    static get MERGE_NODE_M() { return 10; }
     sideYields(edge) {
         const graph = this.graph, roads = this.carriageways, own = roads.chainOf(edge);
         const rank = road => (road === -1 ? Infinity : graph.stubWidth(road) * 1000 - road / 1e6);
@@ -3747,11 +3838,17 @@ class WorldEnvironment {
         const goesOn = (x, z) => !!end && Math.hypot(x - end.row.x, z - end.row.z) < WorldEnvironment.RIDE_TAPER_M;
         // (the depth of the place in the deepest such carriageway, null in none: RoadMesh.paintCuts reads the angle the
         // side road leaves it at from it)
-        return (x, y, z) => {
+        const yields = (x, y, z) => {
             let found = null;
             roads.each(x, z, 0, r => { if (r.depth >= 0 && Math.abs(r.y - y) <= WorldEnvironment.SIDE_YIELD_Y_M && !own.has(r.road) && rank(r.road) > mine && !(r.road === -1 && goesOn(x, z)) && (found === null || r.depth > found)) found = r.depth; });
             return found;
         };
+        // (nobody stops where a slip road merges: the lines of the slip road and of the two halves of the road it joins stop
+        // there as at any node, with no give-way line, which each half drew across the other's lanes)
+        const N = this.data.nodes, merging = [];
+        for (const e of this.data.edges) for (const slip of e.slips || []) if (e.id === edge || slip.roads.includes(edge)) merging.push(e[slip.key]);
+        yields.merges = (x, z) => merging.some(node => Math.hypot(x - N.x[node], z - N.z[node]) < WorldEnvironment.MERGE_NODE_M);
+        return yields;
     }
 
     // A side road's rows with its dead ends finished: past an end no road goes on from, the carriageway narrows to

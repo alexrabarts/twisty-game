@@ -322,12 +322,52 @@ class AccessWorld {
         return RoadMesh.decimate(rows, AccessWorld.ROW_M, AccessWorld.ROW_TURN);
     }
 
+    // The way (heading) the road runs that a path ends at, and what it climbs a metre along it (`rise`), or null: a path to a path, or a road not here yet
+    roadWay(p) {
+        const data = this.env.data, id = p.to ? p.to.edge : undefined;
+        if (id === undefined || !data || !data.edges || !data.edges[id] || !data.edgeSamples) return null;
+        if (!this.ways) this.ways = new Map();
+        if (this.ways.has(p.id)) return this.ways.get(p.id);
+        const e = data.edgeSamples(id), x = p.x[p.n - 1], z = p.z[p.n - 1];
+        if (!e) return null;
+        let best = Infinity, way = null;
+        for (let i = 0; i + 1 < e.x.length; i++) {
+            const d = Math.hypot((e.x[i] + e.x[i + 1]) / 2 - x, (e.z[i] + e.z[i + 1]) / 2 - z);
+            if (d >= best) continue;
+            const dx = e.x[i + 1] - e.x[i], dz = e.z[i + 1] - e.z[i];
+            best = d;
+            way = { way: Math.atan2(dx, dz), rise: (e.y[i + 1] - e.y[i]) / Math.max(0.1, Math.hypot(dx, dz)) };
+        }
+        this.ways.set(p.id, way);
+        return way;
+    }
+
+    // A path's rows with its last one laid along the edge of the road it meets, which runs `way`, and opened a little
+    // there: cut square to the path, a drive that came at an angle left a corner of grass on one side and lay over the
+    // road with the other. It climbs as the road does (`tilt`, a metre to its right): level, its two corners stood over a
+    // steep road's verge and under it
+    static get MOUTH_OPEN_M() { return 1; }
+    static mouth(rows, way, rise = 0) {
+        const last = rows[rows.length - 1];
+        if (way === null || rows.length < 2 || !last) return rows;
+        // (a row lies square to its heading: the road's normal, on the side the path heads to)
+        let heading = way + Math.PI / 2;
+        if (Math.cos(heading - last.heading) < 0) heading += Math.PI;
+        const lean = Math.cos(heading - last.heading);
+        // (a path that runs along the road has no mouth to speak of)
+        if (lean < 0.35) return rows;
+        const width = last.width / lean + AccessWorld.MOUTH_OPEN_M, back = width / 2 * Math.sqrt(1 - lean * lean) + 1.2;
+        const kept = rows.slice(0, -1).filter((row, k) => k === 0 || last.s - row.s > back);
+        return [...kept, { ...last, heading, width, tilt: rise * Math.sin(way - heading) }];
+    }
+
     // The height a point of a ribbon is drawn at: the bed, and past the carriageway's edge the verge lies on the bank, or
     // on the land where that is the higher (level over a slope, its ragged edge hung in the air)
     static drape(landAt) {
         const B = WorldAccess;
         return (x, y, z, row) => {
             const past = Math.hypot(x - row.x, z - row.z) - row.width / 2;
+            if (row.tilt) y += ((x - row.x) * Math.cos(row.heading) - (z - row.z) * Math.sin(row.heading)) * row.tilt;
             if (past < 0.01) return y;
             const bank = y - (past - B.BANK_IN_M) + 0.02, land = landAt ? landAt(x, z) : null;
             return Math.min(y, land === null ? bank : Math.max(bank, land + 0.02));
@@ -342,18 +382,19 @@ class AccessWorld {
             let near = false;
             for (let i = 0; i < p.n && !near; i += 4) near = Math.hypot(p.x[i] - x, p.z[i] - z) <= reach;
             if (!near) continue;
-            const rows = AccessWorld.rowsOf(p);
+            const road = this.roadWay(p);
+            const rows = AccessWorld.mouth(AccessWorld.rowsOf(p), road && road.way, road ? road.rise : 0);
             if (rows.length < 2) continue;
             parts.push(AccessWorld.mark(RoadMesh.nearRibbon(rows, AccessWorld.drape(this.landAt), true).geometry));
             const closed = AccessWorld.bank(rows, this.landAt);
             banks.push(closed.bank);
-            walls.push(closed.wall);
+            walls.push(closed);
             downs.push(closed.bankDown);
             yield;
         }
         const built = AccessWorld.merge(parts);
         built.bank = AccessWorld.bankGeometry(banks, downs, this.shade);
-        built.wall = AccessWorld.wallGeometry(walls, this.shade);
+        built.wall = AccessWorld.wallGeometry(walls);
         return built;
     }
 
@@ -363,7 +404,7 @@ class AccessWorld {
     // edge down to BANK_INTO_M under the land there, as a road's retaining wall stands: {top, foot, kind}
     static closure(row, sign, landAt) {
         const B = WorldAccess, lift = WorldAccess.LIFT_M - RoadMesh.LIFT_M;
-        const y0 = row.y - lift - B.BANK_UNDER_M;
+        const y0 = row.y - lift - B.BANK_UNDER_M + sign * row.width / 2 * (row.tilt || 0);
         const point = (out, down) => { const p = RoadMesh.place(row, sign * (row.width / 2 + B.BANK_IN_M + out)); return [p.x, y0 - down, p.z]; };
         const top = point(0, 0);
         if (!landAt) return { top, foot: point(B.BANK_M, B.BANK_M), kind: 'bank' };
@@ -383,38 +424,48 @@ class AccessWorld {
 
     // The banks and the faces of a way's rows, both sides: {bank, wall} positions of their triangles
     static bank(rows, landAt = null) {
-        const bank = [], wall = [], bankDown = [];
+        const bank = [], wall = [], bankDown = [], wallFace = [];
         for (const sign of [-1, 1]) {
             const ends = rows.map(row => AccessWorld.closure(row, sign, landAt));
+            const along = [0];
+            for (let k = 1; k < rows.length; k++) along.push(along[k - 1] + Math.hypot(ends[k].top[0] - ends[k - 1].top[0], ends[k].top[2] - ends[k - 1].top[2]));
             for (let k = 0; k + 1 < rows.length; k++) {
                 const p = ends[k], q = ends[k + 1];
                 // (a face where either end needs one: a bank's foot beside a face's would leave a hole)
                 const out = p.kind === 'wall' || q.kind === 'wall' ? wall : bank;
                 const pf = out === wall && p.kind !== 'wall' ? [p.top[0], Math.min(p.foot[1], q.foot[1]), p.top[2]] : p.foot;
                 const qf = out === wall && q.kind !== 'wall' ? [q.top[0], Math.min(p.foot[1], q.foot[1]), q.top[2]] : q.foot;
-                out.push(...p.top, ...q.top, ...qf, ...p.top, ...qf, ...pf);
-                if (out === bank) bankDown.push(0, 0, 1, 0, 1, 1);
+                if (out === bank) {
+                    out.push(...p.top, ...q.top, ...qf, ...p.top, ...qf, ...pf);
+                    bankDown.push(0, 0, 1, 0, 1, 1);
+                    continue;
+                }
+                // (wound to face out of the way, or the stone is lit from its back)
+                const a = { at: p.top, u: along[k], h: rows[k].heading }, b = { at: q.top, u: along[k + 1], h: rows[k + 1].heading }, c = { ...b, at: qf }, d = { ...a, at: pf };
+                for (const v of sign > 0 ? [a, c, b, a, d, c] : [a, b, c, a, c, d]) {
+                    out.push(...v.at);
+                    wallFace.push(v.u, sign * Math.cos(v.h), -sign * Math.sin(v.h));
+                }
             }
         }
-        return { bank, wall, bankDown };
+        return { bank, wall, bankDown, wallFace };
     }
 
-    // (the faces in the land's material in the retaining walls' stone colour: the stone material's courses need
-    // the road works' attributes, and without them a face was drawn black)
-    // (a face is the land's earth darkened toward the walls' stone: in the walls' pale stone colour, lit by its up normal
-    // as the land is, it read as a white box under the way. Its normal stays up: wound either way along a row, a true
-    // one faced into the hill on one side and was drawn black)
-    static wallGeometry(walls, shade = null) {
-        const geometry = AccessWorld.bankGeometry(walls);
+    // The faces of the ways (`walls`: what bank gives of each) as dry-stone walls, in the road works' stone
+    // (RoadMesh.stoneMaterial): its courses run along the face's own metres (`wallFace`) and its light is the face's. In the
+    // land's material a face 8 m high was a bare upright strip of streaks (km 2.7 of leg 4)
+    static wallGeometry(walls) {
+        const geometry = AccessWorld.bankGeometry(walls.map(w => w.wall));
         if (!geometry) return null;
-        const stone = RoadMesh.COLORS.wall.map(v => Math.pow(v, 2.2)), colours = geometry.attributes.color.array, at = geometry.attributes.position.array;
-        for (let k = 0; k < colours.length; k += 3) {
-            const earth = shade ? shade(at[k], at[k + 2], 1) : stone;
-            colours.set(earth.map((v, q) => (v * 0.6 + stone[q] * 0.4) * 0.7), k);
+        const stone = RoadMesh.COLORS.stone.map(v => Math.pow(v, 2.2)), colours = geometry.attributes.color.array, normals = geometry.attributes.normal.array;
+        const face = new Float32Array(colours.length / 3 * 2);
+        let v = 0;
+        for (const { wallFace } of walls) for (let k = 0; k < wallFace.length; k += 3, v++) {
+            face.set([wallFace[k], 1], v * 2);
+            normals.set([wallFace[k + 1], 0, wallFace[k + 2]], v * 3);
+            colours.set(stone, v * 3);
         }
-        // (its detail read along the face and down it: read from x and z, an upright face drew it in streaks)
-        const uvs = geometry.attributes.uv.array, m = RoadSurface.ASPHALT_M;
-        for (let k = 0, v = 0; k < at.length; k += 3, v += 2) { uvs[v] = (at[k] + at[k + 2]) / m; uvs[v + 1] = at[k + 1] / m; }
+        geometry.setAttribute('wallFace', new THREE.BufferAttribute(face, 2));
         return geometry;
     }
 
@@ -515,7 +566,7 @@ class AccessWorld {
         this.builtAt = at;
         this.meshTriangles = built.triangles + (built.bank ? built.bank.attributes.position.count / 3 : 0) + (built.wall ? built.wall.attributes.position.count / 3 : 0);
         if (built.wall) {
-            this.wallMesh = RoadMesh.mesh(built.wall, 'access-walls', AccessWorld.sideMaterial());
+            this.wallMesh = RoadMesh.mesh(built.wall, 'access-walls', RoadMesh.stoneMaterial());
             this.wallMesh.userData.world = 'access';
             this.group.add(this.wallMesh);
         }

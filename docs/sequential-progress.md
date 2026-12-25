@@ -3051,6 +3051,19 @@ The owner: "use Google avatars where it makes sense - leaderboards, HUD, etc".
 - One switch acts on every row of the rider, old rows too. Turning it off removes the address from the server, as does Delete my data.
 - The boards' part needs the new `myPicture` function and the new `getLeaderboard` and `getGhost`. Until the functions are deployed the switch is hidden and the boards look as before.
 
+## Ten faults on the way to the Susten (2026-12-25)
+
+The owner rode leg 4 and sent a picture of each.
+
+- **Göschenen, the slip road that ended in the air.** The connector between a slip road and its carriageway is not drawn where it is under a few metres. The slip road's own last samples now swing over to the carriageway (`WorldData.joinSlips`), in every folder with a motorway. Where it runs in the lane it joins it takes that lane's height and has no lines of its own, the difference goes back over the next 70 m, and the land under its new way is cut to it. The junction faults of the three stages that hold one went down (`tests/unit/world-meets.test.js`: steps 14 to 12, 9 to 7 and 9 to 5). The samples these roads need, 40 to 70 kB a folder, are read as the world loads. The closing face under a side road's edge starts under any lane the edge lies in: structures in a carriageway on the Tremola slice went from 27 to 12 (`tests/unit/world-structures.test.js`, limit 24).
+- **The river's pattern in rows.** Each place in the water shows its own part of the pattern, bent more by the eddies, and from 35 m on the eddies take over from the fine pattern.
+- **The gap in the parapet at km 2.0.** Two decks met there with their edges 0.7 m apart, and a dark wedge lay open across the road between their two end rows. A short piece closes the parapet (`WorldEnvironment.deckSteps`, `deckJoins` for a deck and a wall), and the two decks now share one line across the road (the `meet` of `WorldEnvironment.buildSideSteps`).
+- **The bare face at km 2.7** was the retaining wall of a private way, drawn in the land's own picture. It is dry stone now.
+- **Drives that meet the road at an angle** end along the road's edge, climb with it and open a little there.
+- **Rocks on a path (km 5.2)** and **steps in the road (km 8.6)**: neither is placed there now.
+- **Headlamps.** The eight nearest vehicles light the road in front of them in the dark and in a tunnel (`js/carbeams.js`). It is one mesh that brightens what is under it, not a light each.
+- **Parked cars as boxes.** Between the full models and the boxes there is now a light model of each kind, about 1 000 triangles, for the nearest 56 (16 on a phone). At the end of a leg the nearest are counted from the held camera, not from the finish line.
+
 ## The front page stands in the game's own world (2026-12-25)
 
 The owner: "make more/all of that background in-game generated rather than flat? it looks bad in places and will drift from the real game as we update it".

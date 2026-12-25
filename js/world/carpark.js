@@ -636,17 +636,19 @@ float cpNoise(vec2 p) {
 
 // ParkedCars: the vehicles parked in a share of a car park's bays, the same on every ride (each area's id seeds them).
 // Static, instanced, by level of detail: within NEAR_M of the bike the nearest NEAR_MOST of them drawn as the
-// traffic's own models (CarModels' files, merged by material: their paint takes each car's colour), the rest out to
-// FAR_M as a low model of a few dozen faces (`proxy`), none past it. A kind with no file of its own is drawn as the
-// nearest kind that has one (FALLBACK: a camper van as the van).
+// traffic's own models (CarModels' files, merged by material: their paint takes each car's colour), the next MID_MOST
+// out to MID_M as each kind's light model (about 1 000 triangles, two draws a kind), the rest out to FAR_M as a low
+// model of a few dozen faces (`proxy`), none past it. Boxes from the fifth car on stood beside the riders in the
+// picture that ends a leg.
 class ParkedCars {
     // The share of the car bays taken, by a hash of the area, and of the coach bays
     static get SHARE() { return { carMin: 0.62, carMost: 0.88, coachMin: 0.5, coachMost: 1 }; }
     // The kinds and their shares of the cars; a camper van and a van stand in a car bay
     static get MIX() { return [['hatchback', 0.56], ['sports', 0.08], ['van', 0.18], ['camper', 0.18]]; }
-    // Each kind's file, where one exists in the repository (assets/cars), and the kind drawn while it has none
-    static get FILES() { return { hatchback: 'assets/cars/hatchback.glb', van: 'assets/cars/van.glb', sports: 'assets/cars/sports.glb', coach: 'assets/cars/coach.glb' }; }
-    static get FALLBACK() { return { camper: 'van' }; }
+    // Each kind's file (assets/cars)
+    static get FILES() { return { hatchback: 'assets/cars/hatchback.glb', van: 'assets/cars/van.glb', sports: 'assets/cars/sports.glb', coach: 'assets/cars/coach.glb', camper: 'assets/cars/camper.glb' }; }
+    // Each kind's light model (the sports car's is in its own file: body_far, wheel_far)
+    static get LIGHT_FILES() { return { hatchback: 'assets/cars/hatchback_far.glb', van: 'assets/cars/van_far.glb', sports: 'assets/cars/sports.glb', coach: 'assets/cars/coach_far.glb', camper: 'assets/cars/camper_far.glb' }; }
     // Body colours, sRGB (the traffic's colours and a few more of the parked kind: silver, white, black, dark blue)
     static get COLORS() { return [0xf5f5f5, 0xc0c4c8, 0x1c1c1e, 0x2a3f6b, 0x8e1b1b, 0x606060, 0x2f5d3a, 0xb7b9b4, 0xd8d0c0, 0x7a2e2e, 0x3d4b57, 0xe8e6e0]; }
     // A camper van's white body and a coach's
@@ -654,6 +656,9 @@ class ParkedCars {
     static get COACH_COLORS() { return [0xf4f4f2, 0x23406e, 0xb8bcc0, 0x7d1f24]; }
     static get NEAR_M() { return 45; }
     static get NEAR_MOST() { return 4; }
+    // (`lite`, set by the graphics level: fewer light models on a phone's)
+    static get MID_M() { return 140; }
+    static get MID_MOST() { return ParkedCars.lite ? 16 : 56; }
     static get FAR_M() { return 900; }
     // The bike moves this far before the levels are chosen again
     static get STEP_M() { return 8; }
@@ -667,6 +672,7 @@ class ParkedCars {
         for (const { area, plan } of lots) this.fill(area, plan);
         this.last = null;
         this.near = new Map();
+        this.mid = new Map();
         this.far = new Map();
         if (this.group) this.build();
     }
@@ -787,25 +793,24 @@ class ParkedCars {
         }
         // The near models, once their files are in (CarModels' downloads; nothing waits on them)
         if (typeof SceneAssets === 'undefined' || !ParkedCars.NEAR_MOST) return;
-        const files = ParkedCars.FILES;
         for (const kind of kinds) {
-            const own = files[kind] ? kind : ParkedCars.FALLBACK[kind], file = files[own];
-            if (!file) continue;
             const n = this.vehicles.filter(v => v.kind === kind).length;
-            SceneAssets.loadModel(file).then(model => {
-                const merged = ParkedCars.merge(model, kind, own);
-                const near = merged.map(({ geometry, material, paint }) => ParkedCars.instanced(geometry, material, Math.min(n, ParkedCars.NEAR_MOST), paint, `parked-near-${kind}${paint ? '-paint' : ''}`));
-                for (const mesh of near) { mesh.userData.triangles = (mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.attributes.position.count) / 3; this.group.add(mesh); }
-                this.near.set(kind, near);
-                this.last = null;
-            }).catch(error => console.warn(`ParkedCars: ${file} did not load; its ${kind}s stay at their low model`, error));
+            for (const [level, file, most] of [['near', ParkedCars.FILES[kind], ParkedCars.NEAR_MOST], ['mid', ParkedCars.LIGHT_FILES[kind], ParkedCars.MID_MOST]]) {
+                if (!file) continue;
+                SceneAssets.loadModel(file).then(model => {
+                    const meshes = ParkedCars.merge(model, kind, level === 'mid').map(({ geometry, material, paint }) => ParkedCars.instanced(geometry, material, Math.min(n, most), paint, `parked-${level}-${kind}${paint ? '-paint' : ''}`));
+                    for (const mesh of meshes) { mesh.userData.triangles = mesh.geometry.index.count / 3; this.group.add(mesh); }
+                    this[level].set(kind, meshes);
+                    this.last = null;
+                }).catch(error => console.warn(`ParkedCars: ${file} did not load; its ${kind}s stay at a lower model`, error));
+            }
         }
     }
 
     // A model's parts merged by material, each part at its place and the wheels at the hubs: [{geometry, material,
-    // paint}] (paint: the body's paint, tinted per car). `own` is the kind whose file it is: a camper van is drawn from
-    // the van's
-    static merge(model, kind, own = kind) {
+    // paint}] (paint: the body's paint, tinted per car). `light`: its light level, every material but the paint in one
+    // (their colours in the vertices, the low models' material), so a kind is two draws
+    static merge(model, kind, light = false) {
         const byMaterial = new Map();
         const add = (name, offset, turn) => {
             for (const { geometry, material } of model.meshes.get(name) || []) {
@@ -815,16 +820,20 @@ class ParkedCars {
             }
         };
         const place = name => model.places.get(name) || new THREE.Vector3();
-        for (const name of ['body', 'headlights', 'taillights', 'indicator_fl', 'indicator_fr', 'indicator_rl', 'indicator_rr']) add(name, place(name), false);
+        const far = light && model.meshes.has('far'), level = light && model.meshes.has('body_far') ? '_far' : '';
+        if (far) add('far', place('far'), false);
+        else for (const name of [`body${level}`, 'headlights', 'taillights', 'indicator_fl', 'indicator_fr', 'indicator_rl', 'indicator_rr']) add(name, place(name), false);
         // (the hubs from the traffic's own layout of the file's kind: a coach has three axles; else the file's wheel,
         // mirrored to four)
-        const layout = typeof CarModels !== 'undefined' && CarModels.LAYOUT ? CarModels.LAYOUT[own] : null;
-        if (layout) for (const z of layout.axles) for (const sx of [1, -1]) add('wheel', new THREE.Vector3(layout.track * sx, layout.tyre, z), sx < 0);
+        const layout = typeof CarModels !== 'undefined' && CarModels.LAYOUT ? CarModels.LAYOUT[kind] : null;
+        if (far) { /* its wheels are in it */ }
+        else if (layout) for (const z of layout.axles) for (const sx of [1, -1]) add(`wheel${level}`, new THREE.Vector3(layout.track * sx, layout.tyre, z), sx < 0);
         else {
             const hub = place('wheel');
-            for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) add('wheel', new THREE.Vector3(hub.x * sx, hub.y, hub.z * sz), sx < 0);
+            for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) add(`wheel${level}`, new THREE.Vector3(hub.x * sx, hub.y, hub.z * sz), sx < 0);
         }
-        const scaleY = 1;
+        // (the camper's file is a longer one than the bay's plan holds)
+        const scale = layout && kind === 'camper' ? ParkedCars.size(kind)[2] / layout.length : 1;
         // Two meshes a kind: the paint, coloured per car, and every other material as groups of one geometry
         const sets = [{ paint: true, entries: [] }, { paint: false, entries: [] }];
         for (const entry of byMaterial.values()) sets[entry.material.name === 'paint' || entry.material.name === 'paint_roof' ? 0 : 1].entries.push(entry);
@@ -843,15 +852,17 @@ class ParkedCars {
                     for (let i = 0; i < P.count; i++) {
                         let x = P.getX(i), nx = N ? N.getX(i) : 0, z = P.getZ(i), nz = N ? N.getZ(i) : 0;
                         if (p.turn) { x = -x; z = -z; nx = -nx; nz = -nz; }
-                        pos.set([x + p.offset.x, (P.getY(i) + p.offset.y) * scaleY, z + p.offset.z], (base + i) * 3);
+                        pos.set([(x + p.offset.x) * scale, (P.getY(i) + p.offset.y) * scale, (z + p.offset.z) * scale], (base + i) * 3);
                         nor.set([nx, N ? N.getY(i) : 1, nz], (base + i) * 3);
-                        if (C) col.set([C.getX(i), C.getY(i), C.getZ(i)], (base + i) * 3);
+                        const tint = light && !set.paint && material.color ? [material.color.r, material.color.g, material.color.b] : [1, 1, 1];
+                        col.set([C ? C.getX(i) : 1, C ? C.getY(i) : 1, C ? C.getZ(i) : 1].map((c, q) => c * tint[q]), (base + i) * 3);
                         if (U) uv.set([U.getX(i), U.getY(i)], (base + i) * 2);
                     }
                     if (g.index) for (let i = 0; i < g.index.count; i++) index.push(base + g.index.getX(i));
                     else for (let i = 0; i < P.count; i++) index.push(base + i);
                     base += P.count;
                 }
+                if (light) continue;
                 const m = material.clone();
                 m.vertexColors = true;
                 if (set.paint) m.color.setRGB(1, 1, 1);
@@ -866,13 +877,13 @@ class ParkedCars {
             geometry.setIndex(index);
             for (const [start, n, k] of groups) geometry.addGroup(start, n, k);
             geometry.computeBoundingSphere();
-            out.push({ geometry, material: materials.length === 1 ? materials[0] : materials, paint: set.paint });
+            out.push({ geometry, material: light ? ParkedCars.proxyMaterial : materials.length === 1 ? materials[0] : materials, paint: set.paint });
         }
         return out;
     }
 
-    // The levels of detail round the bike: the nearest NEAR_MOST of each kind within NEAR_M drawn as its model (once
-    // its file is in), the rest within FAR_M as its low model
+    // The levels of detail round the bike: the nearest NEAR_MOST of all kinds within NEAR_M drawn as their models (once
+    // their files are in), the next MID_MOST within MID_M as their light models, the rest within FAR_M as low ones
     update(position) {
         // (`eye`, where a picture tool sets it, stands in for the bike: tools/carpark-look.js)
         if (this.eye) position = this.eye;
@@ -892,11 +903,12 @@ class ParkedCars {
         const close = [];
         for (const [kind, list] of byKind) if (this.near.has(kind)) close.push(...list.filter(e => e.d <= ParkedCars.NEAR_M));
         const nearSet = new Set(close.sort((a, b) => a.d - b.d).slice(0, ParkedCars.NEAR_MOST));
+        const next = [];
+        for (const [kind, list] of byKind) if (this.mid.has(kind)) next.push(...list.filter(e => e.d <= ParkedCars.MID_M && !nearSet.has(e)));
+        const midSet = new Set(next.sort((a, b) => a.d - b.d).slice(0, ParkedCars.MID_MOST));
         for (const [kind, mesh] of this.far) {
             const list = (byKind.get(kind) || []).sort((a, b) => a.d - b.d);
-            const near = this.near.get(kind);
-            const nearList = list.filter(e => nearSet.has(e));
-            const farList = list.filter(e => !nearList.includes(e));
+            const farList = list.filter(e => !nearSet.has(e) && !midSet.has(e));
             const put = (target, k, v) => {
                 q.setFromAxisAngle(up, v.heading);
                 m.compose(at.set(v.x, v.y, v.z), q, one);
@@ -908,9 +920,10 @@ class ParkedCars {
             mesh.instanceMatrix.needsUpdate = true;
             if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
             this.triangles += mesh.count * mesh.userData.triangles;
-            for (const part of near || []) {
-                nearList.forEach((e, k) => put(part, k, e.v));
-                part.count = nearList.length;
+            for (const [parts, set] of [[this.near.get(kind), nearSet], [this.mid.get(kind), midSet]]) for (const part of parts || []) {
+                const drawn = list.filter(e => set.has(e));
+                drawn.forEach((e, k) => put(part, k, e.v));
+                part.count = drawn.length;
                 part.instanceMatrix.needsUpdate = true;
                 if (part.instanceColor) part.instanceColor.needsUpdate = true;
                 this.triangles += part.count * part.userData.triangles;

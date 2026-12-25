@@ -36,12 +36,12 @@ const SIDE_NODE_M = 250;
 // under the top at its own place, world-meets.js;
 // on 2026-12-25 fifteen fewer over eight stages, after the walk of the whole course)
 export const KNOWN = Object.freeze({
-    'tremola': { bands: 10, ledges: 10, see: 4, steps: 14, holes: 1, overlaps: 18, loose: 10, markings: 11, landIn: 5 },
+    'tremola': { bands: 10, ledges: 10, see: 4, steps: 12, holes: 1, overlaps: 16, loose: 10, markings: 10, landIn: 5 },
     'gotthard-north': { bands: 5, ledges: 7, see: 5, steps: 9, overlaps: 7, loose: 12, markings: 1, landIn: 12 },
-    'airolo-lookout': { bands: 5, ledges: 7, see: 2, steps: 9, holes: 1, overlaps: 12, loose: 3, markings: 5, landIn: 5 },
+    'airolo-lookout': { bands: 4, ledges: 7, see: 2, steps: 7, holes: 1, overlaps: 12, loose: 3, markings: 4, landIn: 5 },
     'lookout-andermatt': { bands: 7, ledges: 6, see: 3, proud: 1, steps: 11, overlaps: 8, loose: 12, markings: 1, landIn: 14 },
     'andermatt-goeschenen': { bands: 10, ledges: 3, see: 5, proud: 1, steps: 10, holes: 3, overlaps: 15, loose: 2, markings: 5, landIn: 3 },
-    'goeschenen-susten': { bands: 10, ledges: 11, see: 4, steps: 9, overlaps: 18, loose: 2, markings: 28, landIn: 1 },
+    'goeschenen-susten': { bands: 9, ledges: 8, see: 4, steps: 5, overlaps: 18, loose: 2, markings: 28, landIn: 1 },
     'susten-gadmen': { bands: 1, ledges: 2, see: 1, loose: 2 },
     'gadmen-innertkirchen': { bands: 5, ledges: 3, see: 7, steps: 4, overlaps: 2, loose: 5, landIn: 3 },
     'innertkirchen-guttannen': { bands: 1, ledges: 2, loose: 6, landIn: 1 },

@@ -2197,7 +2197,7 @@ void main() {`)
     // land. A flight that would fall more than `most` m is on the wrong face (Scenery.buildTileSteps turns the house),
     // and one of more than `cap` m is not built, nor one whose land falls more than `spread` m across a tread
     static get STEPS() {
-        return { rise: 0.18, run: 0.29, landing: 1.2, margin: 0.4, wide: 1.3, railFrom: 4, level: 0.1, most: 2.5, cap: 4.5, rail: 0.9, spread: 0.5 };
+        return { rise: 0.18, run: 0.29, landing: 1.2, margin: 0.4, wide: 1.3, railFrom: 4, level: 0.1, most: 2.5, cap: 4.5, rail: 0.9, spread: 0.5, road: 0.6 };
     }
 
     // The steps from a front door (Scenery.frontDoor) down to the land: {flight: false} where the land in front is
@@ -2230,6 +2230,9 @@ void main() {`)
         if (front.y - near <= S.level) return { flight: false };
         const open = (x, z) => {
             if (this.wetAt(x, z)) return false;
+            // (no flight comes down on a carriageway or its edge, whoever chose the door's side: at km 8.6 of leg 4 one stood
+            // in the lane)
+            if (this.roads && this.roads.clearance && this.roads.clearance(x, z, S.road + 0.1) < S.road) return false;
             if (loose) return true;
             if ((g.kindAt ? g.kindAt(x, z) : 'runoff') !== 'runoff') return false;
             return !plots.some(o => Scenery.inRect(o.rect, x, z, 0.1));

@@ -831,6 +831,18 @@ reflectedLight.indirectDiffuse *= uIndirect;
         }
     },
 
+    // Whether a block lies over a way to a building: a path is narrower than a block is long, and ran between its corners.
+    // The block at (x, z) reaches (ax, az) to each side and (dx, dz) down the bank and into it
+    overWay(env, x, z, ax, az, dx, dz) {
+        const ways = env.access && env.access.access;
+        if (!ways || !ways.pathAt) return false;
+        const steps = Math.max(1, Math.ceil(Math.hypot(ax, az) / 0.9)), deep = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.9));
+        for (let e = -steps; e <= steps; e++) for (let f = -deep; f <= deep; f++) {
+            if (ways.pathAt(x + ax * e / steps + dx * f / deep, z + az * e / steps + dz * f / deep, 0.5)) return true;
+        }
+        return false;
+    },
+
     // One block near (x, z), if the land there is steep enough to be rock. The whole hill is laid in beds (BED_M apart,
     // BED_DIP off level) and jointed one way, and every block lies nearly along them, so together they are one rock and no
     // heap of boulders. But a block goes only part of the way to its bed (BREAK), stands out of the land by an amount of
@@ -874,7 +886,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // Room for the whole of it: clear of the road, and no wall, water or paving under either end
         const room = Math.hypot(long, deep), most = out.clear - R.SLAB_CLEAR_M;
         if (most < 0.5) return;
-        const free = size => [-1, 1].every(e => [0, 1].every(f => site(x + (cx * long * e - ux * deep * f) * size, z + (cz * long * e - uz * deep * f) * size, 0.4)));
+        const free = size => [-1, 1].every(e => [0, 1].every(f => site(x + (cx * long * e - ux * deep * f) * size, z + (cz * long * e - uz * deep * f) * size, 0.4)))
+            && !R.overWay(env, x, z, cx * long * size, cz * long * size, ux * deep * size, uz * deep * size);
         // (as big as there is room for: where the great size does not fit, one that fills its own place in the lattice)
         let fit = Math.min(B.big[job.chips ? 1 : 0], most / room);
         if (!free(fit)) { fit = Math.min(1, fit); if (!free(fit)) return; }
