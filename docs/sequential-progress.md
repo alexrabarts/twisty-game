@@ -2794,3 +2794,15 @@ From the owner's queue of shader work. Until now the game drew lakes only: the A
 - **What it is**: `js/world/streams.js` and `tools/streams/extract.mjs`; the rules and the cost are in `.agent/system/graphics.md`, "The streams and the falls". No world folder is changed.
 - **Found on the way**: the first strips were level across and cut the banks in a saw-tooth (now laid on the land, and the line moved to the low ground); full reflection made the water as blue as a pool; every steep brook was as white as a painted line; and the strips faced down, so they were lit from below, which `tests/unit/streams.test.js` found.
 - **Seen, not changed**: blocks of the crag come through the wall of the gallery at Handegg (guttannen-grimsel about s 26 220), with the streams off too.
+
+## 25 December 2026: a walk of the whole course for faults in the map
+
+The owner: "do a walk of the whole course looking for map defects like collisions, things in the road, roads that end in nothing, incomplete bridges, railway lines that dont cross junctions properly, patchy/missing ground cover, etc and fix any class of issues that you find".
+
+- **How it was walked**: a picture from above the road every 170 m or so on all 11 legs, read one by one, then close pictures of each fault, and checks over the shipped data for each class.
+- **Railways**: the tracks ran in pieces through the road junctions, and steep lines hung over or lay under the land. The tracks now run whole through a junction and the land is held under them.
+- **Roads that ended in nothing**: a road that ends is finished with a rounded end and its own edge; a stub of a few metres that led nowhere is not drawn.
+- **Things in each other's way**: blocks of the crags stood inside galleries and tunnels, plants stood on the railway beds, and station platforms lay over roads. Each is now kept out.
+- **Gallery roofs**: the land lies about level with the roofs, and its 8 m grid crossed the bare concrete in teeth along the whole length. The roofs now carry earth in the land's own colours. Two faults on the way, found in pictures: the colours were decoded twice, and past about 80 m the concrete won over earth 6 cm above it, as the tube's lining is pulled forward in depth.
+- **Villages**: a strip of grass ran beside the road through paved ground, as the road's banks did not take the paving; and a raised pavement's last slab was open and hung in the air where the ground fell away.
+- **Looked at and not changed**: crag blocks look like shards for about 3 s after a jump, as they are still rising; the one level crossing of two side roads with no junction (E384 with E387, Gotthard North) is level to 6 cm; streams that start or stop a few metres short; the square ends of the footpaths.
