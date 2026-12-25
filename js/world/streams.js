@@ -421,7 +421,16 @@ void main() {
             const t = Math.min(1, Math.max(0, (clear - r0) / (r1 - r0)));
             return t * t * (3 - 2 * t);
         };
-        const made = Streams.strip(tx, tz, state.tiles.get(key), state.runs, (x, z) => ground.tileHeight(x, z), open);
+        // (under a railway bridge the water keeps below the deck: the strip is wider between its points than a deck, and lay
+        // over the low bridges at Göschenen)
+        const land = (x, z) => {
+            let y = ground.tileHeight(x, z);
+            if (y !== null && rail) for (const o of rail.near(x, z, r1 + 6)) {
+                if (o.pc.f[o.i] & WorldRail.FLAG.bridge) y = Math.min(y, Math.max(y - 4, o.y - WorldRail.DECK_M - WorldRail.BRIDGE_UNDER_M));
+            }
+            return y;
+        };
+        const made = Streams.strip(tx, tz, state.tiles.get(key), state.runs, land, open);
         if (!made) return null;
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(made.positions, 3));
