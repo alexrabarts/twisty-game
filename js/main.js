@@ -147,6 +147,7 @@ class Game {
         this.tourSystem.onRiderShowcase = (id) => this.showcaseBikes ? this.focusRiderShowcase(id) : this.startRiderShowcase(id);
         this.tourSystem.onRiderShowcaseStart = (id) => this.startRiderShowcase(id);
         this.tourSystem.onBikeShowcase = (id) => this.changeShowcaseBike(id);
+        this.tourSystem.onReveal = (id) => this.revealShowcase(id);
         this.tourSystem.riderTier = (id) => this.riderTier(id);
 
         // Initialize leaderboard service
@@ -2768,9 +2769,11 @@ class Game {
                 <div class="finish-time">${RaceTiming.formatTime(this.finishTime)}</div>
                 <div class="finish-deltas">${restarts}${this.ghostFinishLine()}</div>
                 <div class="finish-meta">${HudRules.number(this.worldRouteDistance())} m</div>
+                <div class="finish-post"></div>
                 ${this.worldUnlockBlock()}
                 <div class="finish-buttons">
-                    <button id="restartLegBtn" class="finish-btn primary" data-key="KeyR"><u>R</u>ESTART</button>
+                    ${this.garageButton()}
+                    <button id="restartLegBtn" class="finish-btn ${this.wonBike() ? 'secondary' : 'primary'}" data-key="KeyR"><u>R</u>ESTART</button>
                     ${this.ghostButton()}
                     <button id="returnToMenuBtn" class="finish-btn secondary" data-key="KeyM" data-menu><u>M</u>ENU</button>
                 </div>
@@ -2782,10 +2785,86 @@ class Game {
         banner.querySelector('#restartLegBtn').addEventListener('click', () => this.restartLeg());
         banner.querySelector('#returnToMenuBtn').addEventListener('click', () => this.returnToMenu());
         this.wireGhostButton(banner);
+        this.wireGarageButton(banner, () => this.returnToMenu());
+        this.offerPost(banner).catch(error => console.warn('The board was not read', error));
     }
 
     showFinishScreen() {
         this.showWorldFinish();
+    }
+
+    // A ride that won a rider or a bike goes back to the garage, where it is shown (Garage.reveal): the card's first
+    // button, in the place of the next leg, which the garage's RIDE IT NOW leads to
+    wonBike() {
+        const won = this.worldUnlocks;
+        return !!won && ((won.characters || []).length > 0 || (won.bikes || []).length > 0);
+    }
+
+    garageButton() {
+        if (!this.wonBike()) return '';
+        const many = (this.worldUnlocks.characters || []).length + (this.worldUnlocks.bikes || []).length > 1;
+        return `<button id="finishGarageBtn" class="finish-btn primary" data-key="KeyN"><span class="garage-count" aria-hidden="true"></span>SEE YOUR <u>N</u>EW BIKE${many ? 'S' : ''}</button>`;
+    }
+
+    // The garage button, and the way there by itself after Game.GARAGE_AFTER_S: any key, touch or button of the player's,
+    // a dialog on the card, or a leg record not sent yet (offerPost) stops the count, and the card stays
+    wireGarageButton(banner, leave) {
+        const button = banner.querySelector('#finishGarageBtn');
+        if (!button) return;
+        button.addEventListener('click', leave);
+        const bar = button.querySelector('.garage-count');
+        // (a controller's stick moves the focus, and sends no key)
+        const moves = ['pointerdown', 'keydown', 'focusin'];
+        const stop = () => {
+            clearTimeout(this.garageTimer);
+            this.garageTimer = null;
+            bar.remove();
+            for (const type of moves) window.removeEventListener(type, stop, true);
+        };
+        for (const type of moves) window.addEventListener(type, stop, true);
+        this.stopGarageCount = stop;
+        bar.style.animationDuration = `${Game.GARAGE_AFTER_S}s`;
+        this.garageTimer = setTimeout(() => {
+            const go = banner.isConnected && Modals.isTop(banner);
+            stop();
+            if (go) leave();
+        }, Game.GARAGE_AFTER_S * 1000);
+    }
+
+    // Whether this ride's time can go on the board: its session is open, or still opening, with a finish in it
+    canPost() {
+        const session = this.worldSession;
+        return !!session && !session.unsupported && (session.isActive() || session.starting) && session.pendingFinish !== null;
+    }
+
+    // POST MY TIME on the finish card, and whether the time is the leg record: the board's best is read for it. A record is
+    // named on the card, and the count to the garage stops so that it is not left unsent
+    async offerPost(banner) {
+        this.finishRecord = false;
+        const slot = banner.querySelector('.finish-post');
+        if (!slot || !this.canPost()) return;
+        const button = document.createElement('button');
+        button.id = 'finishPostBtn';
+        button.className = 'finish-btn secondary';
+        button.dataset.key = 'KeyT';
+        button.innerHTML = 'POST MY <u>T</u>IME';
+        button.addEventListener('click', () => this.showLeaderboardEntryUI(() => { if (!this.canPost()) button.remove(); }));
+        slot.appendChild(button);
+        const service = this.leaderboardService, boardId = this.worldBoardId();
+        if (!service || !service.fetchLeaderboard || !boardId) return;
+        const board = await service.fetchLeaderboard(boardId, 1);
+        if (!board.success || !banner.isConnected) return;
+        const best = board.entries[0];
+        this.finishRecord = !best || Math.round(this.finishTime) < best.totalTime;
+        if (!this.finishRecord) return;
+        if (this.stopGarageCount) this.stopGarageCount();
+        const line = document.createElement('div');
+        line.className = 'finish-record';
+        line.setAttribute('role', 'status');
+        line.innerHTML = `${UiIcons.svg('trophy')} NEW LEG RECORD`;
+        slot.before(line);
+        button.innerHTML = 'POST THE RECORD (<u>T</u>)';
+        button.classList.add('record');
     }
 
     // The unlock moment on the finish screen: one card per unlocked leg or
@@ -2797,22 +2876,16 @@ class Game {
         if (legs.length === 0 && characters.length === 0 && bikes.length === 0) return '';
         // A new rider comes with their first bike; a rider's next bike is a card of the same kind
         const riderCards = [
-            ...characters.map(c => ({ paint: parseInt(c.bikeColor), name: c.name, sub: c.bikeLabel })),
-            ...bikes.map(b => ({ paint: b.paint, name: b.title, sub: `${b.rider}'s next bike` }))
+            ...characters.map(c => ({ kind: 'NEW RIDER', rider: c.id, bike: (c.bikes || [])[0], paint: parseInt(c.bikeColor), name: c.name, sub: c.bikeLabel })),
+            ...bikes.map(b => ({ kind: 'NEW BIKE', rider: b.riderId, bike: b.id, paint: b.paint, name: b.title, sub: `${b.rider}'s next bike` }))
         ];
-        const bikeCards = riderCards.map(c => {
+        const bikeCards = riderCards.map((c) => {
             const colour = '#' + c.paint.toString(16).padStart(6, '0');
+            const art = typeof Garage !== 'undefined' && c.rider ? `<img class="unlock-bike-art" src="${Garage.picture(c.rider, c.bike)}" alt="">` : '';
             return `
                 <div class="unlock-card unlock-bike" style="--bike: ${colour};">
-                    <svg class="unlock-bike-art" viewBox="0 0 120 64" aria-hidden="true">
-                        <circle cx="26" cy="46" r="14" fill="none" stroke="#e8edf5" stroke-width="5"/>
-                        <circle cx="94" cy="46" r="14" fill="none" stroke="#e8edf5" stroke-width="5"/>
-                        <path d="M26 46 L48 24 L78 24 L94 46" fill="none" stroke="#aab4c4" stroke-width="4" stroke-linejoin="round"/>
-                        <path d="M40 30 Q52 12 74 16 L86 26 Q70 34 50 34 Z" fill="var(--bike)"/>
-                        <path d="M78 14 L88 8" stroke="#e8edf5" stroke-width="4" stroke-linecap="round"/>
-                        <circle cx="56" cy="38" r="6" fill="var(--bike)"/>
-                    </svg>
-                    <div class="unlock-kind">NEW BIKE</div>
+                    ${art}
+                    <div class="unlock-kind">${c.kind}</div>
                     <div class="unlock-name">${c.name}</div>
                     <div class="unlock-sub">${c.sub}</div>
                 </div>`;
@@ -2934,7 +3007,16 @@ class Game {
         submitBtn.disabled = true;
         // The account line: a guest may sign in with Google here (optional), which marks the row as verified
         const accountLine = document.getElementById('leaderboardAccount');
-        if (accountLine && typeof AccountPanel !== 'undefined') AccountPanel.line(accountLine, this.leaderboardService.account);
+        const account = this.leaderboardService.account;
+        const record = !!this.finishRecord;
+        overlay.querySelector('.leaderboard-entry-title').textContent = record ? 'LEG RECORD' : 'LEADERBOARD';
+        // A guest with a leg record is asked to sign in before it goes: the server marks the row by the account that sends it
+        const offerBefore = document.getElementById('leaderboardRecordOffer'), offerAfter = document.getElementById('leaderboardOffer');
+        const offers = typeof AccountPanel !== 'undefined' && !!AccountPanel.offer;
+        if (offers) AccountPanel.offer(offerAfter, null);
+        const asked = offers && AccountPanel.offer(offerBefore, record ? account : null, AccountPanel.TEXT.record, { keepRun: true });
+        if (accountLine) accountLine.hidden = !!asked;
+        if (accountLine && typeof AccountPanel !== 'undefined') AccountPanel.line(accountLine, account);
 
         // A run that could not start for want of a game account: say why at once (the time stays on the device)
         const blocked = this.leaderboardService.noAccount;
@@ -2982,6 +3064,9 @@ class Game {
                             document.getElementById('leaderboardRankDisplay').insertAdjacentHTML('beforeend',
                                 '<div class="leaderboard-result-verified"><span class="lb-verified" aria-hidden="true">✓</span> Signed in with Google</div>');
                         }
+
+                        // And a guest who posted is asked now, when a sign-in can no longer lose the ride
+                        if (offers) AccountPanel.offer(offerAfter, account, result.rank === 1 ? AccountPanel.TEXT.postedRecord : AccountPanel.TEXT.posted);
 
                         if (result.flagged) {
                             document.getElementById('leaderboardFlaggedDisplay').innerHTML =
@@ -3075,12 +3160,11 @@ class Game {
     startRiderShowcase(focusId) {
 
         if (!this.showcaseBikes) {
-            // Always present the riders in clear daylight, whatever leg was
-            // ridden or previewed last
+            // Always the evening light of the place they stand in (Garage.backdrop), whatever leg was ridden last
             this.snapAtmosphere(AtmosphereTrack.oneLook({
-                timeOfDay: 'golden', weather: 'clear', weatherIntensity: 0, heightFog: null, shafts: 0, ring: 1
+                timeOfDay: 'sunset', weather: 'clear', weatherIntensity: 0, heightFog: null, shafts: 0, ring: 1
             }), 0);
-            this.scene.fog.color.setHex(this.timeConfigs.golden.fogColor);
+            this.scene.fog.color.setHex(this.timeConfigs.sunset.fogColor);
             this.scene.fog.density = 0.0018;
             // Start on the bike instead of flying in from the last camera position
             this.showcaseSnap = true;
@@ -3128,14 +3212,96 @@ class Game {
             floor.receiveShadow = true;
             this.scene.add(floor);
             this.showcaseExtras.push(floor);
+
+            // The lookout over Airolo all round, its ground under the wheels: the stand and the plain floor go once it is
+            // in, and a shadow catcher takes the floor's place
+            if (typeof Garage !== 'undefined') {
+                const small = Math.min(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1) < 1300 && window.innerWidth < 900;
+                const shade = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.5 }));
+                shade.rotation.x = -Math.PI / 2;
+                shade.position.set(this.showcaseSpot.x, this.showcaseSpot.y + 0.004, this.showcaseSpot.z);
+                shade.receiveShadow = true;
+                shade.visible = false;
+                const place = Garage.backdrop(this.showcaseSpot, small, () => {
+                    platform.visible = floor.visible = false;
+                    shade.visible = true;
+                });
+                this.scene.add(place, shade);
+                this.showcaseExtras.push(place, shade);
+            }
         }
 
         this.graphics.fixColorSpaces();
 
         this.showcaseMode = 'rider';
         this.focusRiderShowcase(focusId);
-        this.showcaseOrbitAngle = this.showcaseOrbitAngle || 0;
+        this.showcaseTurn = this.showcaseTurn || 0;
+        this.showcaseT = 0;
+        this.turnShowcaseByHand();
         this.startMenuShowcaseLoop();
+    }
+
+    // A drag on the stage turns the bike, from any side; let go, it stays there and sways on
+    turnShowcaseByHand() {
+        const stage = document.querySelector('.home-stage');
+        if (!stage || stage.dataset.turns) return;
+        stage.dataset.turns = 'on';
+        let from = null;
+        stage.addEventListener('pointerdown', (event) => {
+            from = event.clientX;
+            if (stage.setPointerCapture) stage.setPointerCapture(event.pointerId);
+        });
+        stage.addEventListener('pointermove', (event) => {
+            if (from === null) return;
+            this.showcaseTurn -= (event.clientX - from) * Game.SHOWCASE_DRAG;
+            from = event.clientX;
+        });
+        const end = () => { from = null; };
+        stage.addEventListener('pointerup', end);
+        stage.addEventListener('pointercancel', end);
+    }
+
+    // The angle the camera stands at round the bike: a slow sway about the view with the valley behind, and the drag's
+    // turn; a reveal swings in from the side
+    showcaseAngle() {
+        const rest = typeof Garage !== 'undefined' ? Garage : { ANGLE: 0, SWAY: 0.5, SWAY_S: 26 };
+        const swing = this.showcaseLitAt ? Math.exp(-Math.max(0, performance.now() - this.showcaseLitAt) / 700) * 1.5 : 0;
+        return rest.ANGLE + this.showcaseTurn + Math.sin((this.showcaseT || 0) * 2 * Math.PI / rest.SWAY_S) * rest.SWAY - swing;
+    }
+
+    // A bike just won (Garage.reveal): a dark shape on the stage first, then lit as the camera swings round it. Its files
+    // may still be on their way: the dark starts when they are in
+    revealShowcase(id) {
+        this.focusRiderShowcase(id);
+        this.changeShowcaseBike(id);
+        const v = this.showcaseBikes && this.showcaseBikes[id];
+        if (!v) return;
+        const begin = () => {
+            if (!this.showcaseBikes || this.showcaseBikes[id] !== v) return;
+            const lit = new Map();
+            v.group.traverse((o) => {
+                if (!o.isMesh) return;
+                lit.set(o, o.material);
+                o.material = this.showcaseSilhouette;
+            });
+            document.body.classList.remove('reveal-lit');
+            this.showcaseLitAt = performance.now() + Garage.DARK_MS;
+            setTimeout(() => {
+                lit.forEach((material, o) => { o.material = material; });
+                // (a player quicker than the light is on the next bike, or in the garage, already)
+                if (this.showcaseBikes && this.showcaseBikes[id] === v && this.showcaseFocusId === id && document.body.classList.contains('home-reveal')) document.body.classList.add('reveal-lit');
+            }, Garage.DARK_MS);
+        };
+        if (v.modelled) {
+            begin();
+            return;
+        }
+        const onModel = v.onModel;
+        v.onModel = () => {
+            if (onModel) onModel();
+            v.onModel = onModel;
+            begin();
+        };
     }
 
     // Shows one rider on the stand: builds their bike the first time, and hides every other rider's
@@ -3175,7 +3341,7 @@ class Game {
         const outfit = this.tourSystem.getSelectedOutfit ? this.tourSystem.getSelectedOutfit(c.id) : null;
         const v = new Vehicle(this.scene, null, c, bikeId, { model: false, outfit });
         v.position.copy(this.showcaseSpot);
-        v.yawAngle = 0;
+        v.yawAngle = typeof Garage !== 'undefined' ? Garage.YAW : 0;
         v.updateMesh();
         v.group.visible = false;
 
@@ -3293,13 +3459,14 @@ class Game {
             if (!view) return;
             if (this.showcaseMode === 'rider' && this.showcaseBikes) {
                 // A slow turn round the focused bike, as far off as the box needs for the whole bike
-                this.showcaseOrbitAngle += dt * Game.SHOWCASE_TURN;
+                this.showcaseT += dt;
+                const angle = this.showcaseAngle();
                 const target = this.showcaseSpot;
                 const r = view.distance;
-                const camX = target.x + Math.cos(this.showcaseOrbitAngle) * r;
-                const camZ = target.z + Math.sin(this.showcaseOrbitAngle) * r;
+                const camX = target.x + Math.cos(angle) * r;
+                const camZ = target.z + Math.sin(angle) * r;
                 // Ease toward the orbit point so focus changes glide across
-                this.camera.position.lerp(new THREE.Vector3(camX, target.y + 0.9 + r * 0.3, camZ), this.showcaseSnap ? 1 : Math.min(1, dt * 4));
+                this.camera.position.lerp(new THREE.Vector3(camX, target.y + 0.55 + r * 0.14, camZ), this.showcaseSnap ? 1 : Math.min(1, dt * 4));
                 this.showcaseSnap = false;
                 this.lightShowcase(target, this.camera.position);
                 this.camera.up.set(0, 1, 0);
@@ -3318,14 +3485,15 @@ class Game {
     // One flat key showed no shape (the critic panel, bike15). The ride sets the fill and the rim again (setTimeOfDay)
     lightShowcase(target, eye) {
         const lights = Game.SHOWCASE_LIGHT;
-        this.directionalLight.position.set(target.x + 30, target.y + 45, target.z + 22);
+        const sunAt = Game.SHOWCASE_SUN;
+        this.directionalLight.position.set(target.x + sunAt.x, target.y + sunAt.y, target.z + sunAt.z);
         this.directionalLight.target.position.copy(target);
         this.directionalLight.target.updateMatrixWorld();
         const back = new THREE.Vector3(target.x - eye.x, 0, target.z - eye.z);
         if (back.lengthSq() < 1e-6) back.set(0, 0, 1);
         back.normalize();
         // (the camera's side, turned a quarter away from the sun's)
-        const sun = new THREE.Vector3(30, 0, 22).normalize();
+        const sun = new THREE.Vector3(sunAt.x, 0, sunAt.z).normalize();
         const turn = back.x * sun.z - back.z * sun.x > 0 ? 1 : -1;
         const fill = new THREE.Vector3(-back.x, 0, -back.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn * Math.PI / 4);
         const aim = (light, at, intensity) => {
@@ -3335,6 +3503,8 @@ class Game {
             light.target.updateMatrixWorld();
             light.intensity = intensity;
         };
+        // (its colour is the evening's own while a ride shows it: the sky away from the sun, near white)
+        if (this.fillLight) this.fillLight.color.setHex(lights.sky);
         aim(this.fillLight, new THREE.Vector3(target.x + fill.x * 30, target.y + 20, target.z + fill.z * 30), lights.fill);
         aim(this.rimLight, new THREE.Vector3(target.x + back.x * 22, target.y + 40, target.z + back.z * 22), lights.rim);
     }
@@ -4248,7 +4418,8 @@ class Game {
     showStopCard(scene) {
         // (the next leg only once it is open: a finish that did not count opened none, Game.progressCounts)
         const after = typeof WorldLegs !== 'undefined' ? WorldLegs.LIST.find(leg => leg.opensAfter === this.environment.stage.id) : null;
-        const next = after && WorldLegs.isOpen(after.id, { unlockAll: !!(this.tourSystem && this.tourSystem.unlockAll) }) ? after : null;
+        // (a new bike is seen in the garage first, and its RIDE IT NOW goes on to the map with the next leg chosen)
+        const next = after && !this.wonBike() && WorldLegs.isOpen(after.id, { unlockAll: !!(this.tourSystem && this.tourSystem.unlockAll) }) ? after : null;
         const actions = (StopScene.KINDS[scene.stop.kind] || {}).actions || [];
         const restarts = this.restartsLine();
         const banner = document.createElement('div');
@@ -4261,11 +4432,13 @@ class Game {
                 <div class="finish-title">STAGE COMPLETE</div>
                 <div class="finish-time">${RaceTiming.formatTime(this.finishTime)}</div>
                 <div class="finish-deltas">${restarts}${this.ghostFinishLine()}</div>
+                <div class="finish-post"></div>
                 ${this.worldUnlockBlock()}
                 <div class="finish-buttons">
+                    ${this.garageButton()}
                     ${next ? `<button id="stopNextBtn" class="finish-btn primary" data-key="KeyN"><u>N</u>EXT LEG</button>` : ''}
                     ${actions.includes('photo') && typeof PhotoMode !== 'undefined' ? '<button id="stopPhotoBtn" class="finish-btn secondary" data-key="KeyV">PHOTO (<u>V</u>)</button>' : ''}
-                    <button id="restartLegBtn" class="finish-btn ${next ? 'secondary' : 'primary'}" data-key="KeyR"><u>R</u>ESTART</button>
+                    <button id="restartLegBtn" class="finish-btn ${next || this.wonBike() ? 'secondary' : 'primary'}" data-key="KeyR"><u>R</u>ESTART</button>
                     ${this.ghostButton()}
                     <button id="returnToMenuBtn" class="finish-btn secondary" data-key="KeyM" data-menu><u>M</u>ENU</button>
                 </div>
@@ -4277,6 +4450,8 @@ class Game {
         banner.querySelector('#restartLegBtn').addEventListener('click', () => { this.endStopScene(); this.restartLeg(); });
         banner.querySelector('#returnToMenuBtn').addEventListener('click', () => { this.endStopScene(); this.returnToMenu(); });
         this.wireGhostButton(banner);
+        this.wireGarageButton(banner, () => { this.endStopScene(); this.returnToMenu(); });
+        this.offerPost(banner).catch(error => console.warn('The board was not read', error));
         const nextButton = banner.querySelector('#stopNextBtn');
         if (nextButton) nextButton.addEventListener('click', () => window.location.assign(RideMode.worldUrl(window.location, next.id)));
         const photo = banner.querySelector('#stopPhotoBtn');
@@ -5448,12 +5623,17 @@ Game.DEBUG_SKIP_BEFORE_M = 40;
 Game.SIDE_CAR_COLORS = [0xf2f2f0, 0x2b2f36, 0x8a9199, 0x7a1d1d, 0x1f3f6b, 0x3d5a3a];
 Game.ROAM_TEXT = { edge: 'Edge of the map: turn back', key: 'Back on the road', 'edge-back': 'Turned back at the edge of the map' };
 
-// The menu's rider: the camera's field of view (degrees) and how fast it turns round the bike (rad/s)
 // The rider stage's fill and rim (Game.lightShowcase), against the sun's own intensity. The rim is off: from behind it
 // flared on the glossy paint of a mudguard's tip under the bloom, a fault all six critics named (bike15, final3)
-Game.SHOWCASE_LIGHT = { fill: 0.35, rim: 0 };
+Game.SHOWCASE_LIGHT = { fill: 2.4, sky: 0xffeede, rim: 0.6 };
+// Where the sun is over the lookout (js/garage.js)
+Game.SHOWCASE_SUN = Object.freeze({ x: 48, y: 15, z: -28 });
+// The menu's rider: the camera's field of view (degrees)
 Game.SHOWCASE_FOV = 38;
-Game.SHOWCASE_TURN = 0.22;
+// How long a finish card that won a bike waits before it goes to the garage by itself (s)
+Game.GARAGE_AFTER_S = 15;
+// How far a drag of one pixel on the stage turns the bike (radians)
+Game.SHOWCASE_DRAG = 0.008;
 
 // The sky of a new leg's card on the finish screen (Game.buildUnlockPanel), top and bottom
 Game.UNLOCK_LEG_SKY = ['#4a9eff', '#1a2a4a'];

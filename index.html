@@ -110,6 +110,8 @@
                 />
                 <!-- The player's account (AccountPanel.line, js/account.js): a guest may sign in with Google here -->
                 <p id="leaderboardAccount" class="leaderboard-account"></p>
+                <!-- In its place when the time is a leg record: the offer to sign in first (AccountPanel.offer) -->
+                <div id="leaderboardRecordOffer" class="account-offer" hidden></div>
                 <div class="leaderboard-buttons">
                     <button id="leaderboardSubmitBtn" class="leaderboard-submit-btn" disabled>Submit</button>
                     <button id="leaderboardCancelBtn" class="leaderboard-cancel-btn" data-key="Escape">Cancel</button>
@@ -121,6 +123,7 @@
                 <p class="leaderboard-result-message">Submitted!</p>
                 <div id="leaderboardRankDisplay"></div>
                 <div id="leaderboardFlaggedDisplay"></div>
+                <div id="leaderboardOffer" class="account-offer" hidden></div>
                 <div class="leaderboard-buttons" style="margin-top: 30px;">
                     <button id="leaderboardCloseBtn" class="leaderboard-submit-btn" data-key="Escape,Enter">Close</button>
                 </div>
@@ -185,6 +188,7 @@
     <!-- What the page rides (a world or the hill ride): the one reader of ?world -->
     <script src="js/ridemode.js"></script>
     <script src="js/gamemodes.js"></script>
+    <script src="js/garage.js"></script>
     <script src="js/tours.js"></script>
     <!-- Where the menu's rider stands on screen (the showcase frames it in the menu's stage box) -->
     <script src="js/home.js"></script>

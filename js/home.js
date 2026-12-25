@@ -7,7 +7,7 @@ const HomeStage = {
     // The bike and rider as the camera sees them from any side: the tallest and the longest they get (m)
     SIZE: Object.freeze({ height: 1.7, length: 2.5 }),
     // The share of the box the bike may take
-    FILL: Object.freeze({ height: 0.5, width: 0.66 }),
+    FILL: Object.freeze({ height: 0.72, width: 0.86 }),
     // The nearest and farthest the camera stands (m)
     NEAR_M: 2.6,
     FAR_M: 16,

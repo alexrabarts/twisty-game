@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Browser proof for the home screen (.agent/system/ui.md, "The home screen"): the menu at 1024x640, 1440x900 and a
-// phone (390x844, touch), on the plain page as a player opens it.
+// phone, upright (390x844, touch) and on its side (844x390), on the plain page as a player opens it.
 //   - the rider's panel: its parts (the title, the card, the modes, the buttons) meet nowhere, stay on screen, and on
 //     a wide window the panel needs no scrolling;
 //   - the rider: the chosen bike is drawn inside the stage box, beside the panel, never under it; it follows the
@@ -11,7 +11,7 @@
 // A ride goes back to the menu on a fresh page (Game.returnToMenu), so no menu holds what a ride left behind.
 // With --out <dir> it saves a picture of each screen, the map with a leg hovered among them.
 //
-//   node tools/home-check.mjs [--out <dir>] [--only 1024x640,1440x900,phone] [--chrome <path>] [--gpu]
+//   node tools/home-check.mjs [--out <dir>] [--only 1024x640,1440x900,side,phone] [--chrome <path>] [--gpu]
 //
 // Chrome: --chrome <path>, else TWISTY_CHROME, else puppeteer's own. Never lets a page reach production.
 // Exit: 0 every check held, 1 a check failed, 2 no Chrome.
@@ -28,6 +28,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'applica
 const SIZES = {
     '1024x640': { width: 1024, height: 640, deviceScaleFactor: 1 },
     '1440x900': { width: 1440, height: 900, deviceScaleFactor: 1 },
+    side: { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true, isLandscape: true },
     phone: { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 };
 
@@ -122,8 +123,10 @@ function riderCheck() {
     const drawn = Object.entries(g.showcaseBikes).filter(([, v]) => v.group.visible && v.group.parent);
     if (drawn.length !== 1 || drawn[0][0] !== rider.id) problems.push(`the stage draws ${drawn.map(([id]) => id).join(', ') || 'nothing'}, not ${rider.id} alone`);
     drawn.forEach(([id, v]) => { if (!v.modelled || v.far) problems.push(`${id} is drawn as a ${v.far ? 'light' : 'procedural'} model`); });
-    const stands = g.showcaseExtras.filter(o => o.geometry && o.geometry.type === 'CylinderGeometry');
-    if (stands.length !== 1) problems.push(`the stage has ${stands.length} stands`);
+    // The place they stand in (js/garage.js) is in, and the plain stand it replaces is not drawn
+    const place = g.showcaseExtras.find(o => o.name === 'garage-backdrop');
+    if (!place || !place.visible) problems.push('the lookout is not drawn round the rider');
+    if (g.showcaseExtras.some(o => o.visible && o.geometry && o.geometry.type === 'CylinderGeometry')) problems.push('the plain stand is drawn at the lookout');
     if (tour.riderTierFor(rider.id) === 'lit') {
         if (bike.model !== tour.getSelectedBike(rider.id)) problems.push(`the stage's bike is ${bike.model}, the chosen ${tour.getSelectedBike(rider.id)}`);
         const outfit = tour.getSelectedOutfit(rider.id);
@@ -185,6 +188,16 @@ async function run(browser, port, name) {
         else request.continue();
     });
     page.on('pageerror', error => errors.push(error.message));
+    // (this page has no sign-in: a stand-in account shows the corner a guest sees)
+    await page.evaluateOnNewDocument(() => {
+        const watchers = new Set(), status = { state: 'anonymous', reason: '', google: false, busy: false };
+        const account = {
+            status: () => status, blockedReason: () => '', ready: async () => null,
+            watch(fn) { watchers.add(fn); return () => watchers.delete(fn); },
+            async signInWithGoogle() { status.state = 'google'; status.google = true; watchers.forEach(fn => fn(status)); return { ok: true }; }
+        };
+        Object.defineProperty(window, 'playerAccount', { get: () => account, set() {} });
+    });
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction('window.game && window.game.showcaseBikes && document.querySelector(".tour-selector-overlay")', { timeout: 120000, polling: 250 });
     if (!gpu) await page.evaluate(() => { window.game.renderer.setPixelRatio(0.5); });
@@ -192,16 +205,24 @@ async function run(browser, port, name) {
     const shot = async (label) => { if (outDir) await page.screenshot({ path: join(outDir, `${name}-${label}.png`) }); };
     const check = (label, problems) => problems.forEach(p => failures.push(`${label}: ${p}`));
     const wide = !viewport.hasTouch;
+    // A phone on its side has the wide layout: its choices all in view, no scrolling
+    const flat = viewport.width > viewport.height;
     // The modelled bike is fetched on focus: give it time, then let the camera settle
     const settle = async () => { await page.waitForFunction(() => { const g = window.game; const v = g.showcaseBikes && g.showcaseBikes[g.showcaseFocusId]; return !!v && !!v.modelled; }, { timeout: 60000, polling: 200 }).catch(() => null); await pause(1500); };
+    // The arrows, or on a phone, which has none, the riders' own tiles
+    const step = async (by) => {
+        if (wide) return page.click(by > 0 ? '#riderNextBtn' : '#riderPrevBtn');
+        return page.evaluate((d) => { const tiles = [...document.querySelectorAll('.rider-tile')]; tiles[tiles.findIndex(t => t.classList.contains('on')) + d].click(); }, by);
+    };
     await settle();
-    const homeItems = ['.home-stage', '.home-panel'];
-    const panelItems = ['.home .tour-title', '.home .character-select-screen .showcase-label', '.home .showcase-info', '#gameModeRow', '#riderModeRow', '.home .character-select-screen .showcase-actions'];
-    check('home', await page.evaluate(layout, { items: homeItems }));
-    // (a phone's panel scrolls, its buttons at its foot: read at the end of the scroll, its parts must not meet)
-    if (!wide) await page.evaluate(() => { const panel = document.querySelector('.home-panel'); panel.scrollTop = panel.scrollHeight; });
-    check('home panel', await page.evaluate(layout, { items: wide ? panelItems : [], many: wide ? [] : panelItems, noScroll: wide ? '.home-panel' : null }));
-    if (!wide) await page.evaluate(() => { document.querySelector('.home-panel').scrollTop = 0; });
+    const panelItems = ['.home .tour-title', '#homeAccount', '.home-roster', '.home .showcase-info', '#gameModeRow', '#riderModeRow', '.home .home-go'];
+    // (a phone's choices scroll, its buttons at their foot: read at the end of the scroll, its parts must not meet)
+    if (!flat) await page.evaluate(() => { const panel = document.querySelector('.home .character-select-screen'); panel.scrollTop = panel.scrollHeight; });
+    check('home panel', await page.evaluate(layout, { items: flat ? panelItems : [], many: flat ? [] : panelItems.slice(2), noScroll: flat ? '.home .character-select-screen' : null }));
+    if (!flat) {
+        await shot('home-foot');
+        await page.evaluate(() => { document.querySelector('.home .character-select-screen').scrollTop = 0; });
+    }
     check('home rider', await page.evaluate(riderCheck));
     await shot('home');
     await shot('rider-1');
@@ -209,23 +230,25 @@ async function run(browser, port, name) {
     // Every rider in turn, locked ones included (dimmed or a silhouette, still the detailed model)
     const riders = await page.evaluate(() => window.game.tourSystem.riderDisplayOrder().length);
     for (let k = 1; k < riders; k++) {
-        await page.click('#riderNextBtn');
+        await step(1);
         await settle();
         check(`rider ${k + 1}`, await page.evaluate(riderCheck));
         await shot(`rider-${k + 1}`);
     }
-    for (let k = 1; k < riders; k++) await page.click('#riderPrevBtn');
+    for (let k = 1; k < riders; k++) await step(-1);
     await settle();
     check('rider 1 again', await page.evaluate(riderCheck));
 
     // The rider follows each choice: the next rider, a bike up and down, an outfit
-    await page.click('#riderNextBtn');
+    await step(1);
     await settle();
     check('next rider', await page.evaluate(riderCheck));
-    await page.click('#riderPrevBtn');
+    await step(-1);
     await settle();
     const steps = await page.evaluate(() => ({ bike: !!document.querySelector('#bikeNextBtn:not([disabled])'), outfit: !!document.querySelector('#outfitNextBtn:not([disabled])') }));
     if (steps.outfit) {
+        // (clear of the buttons that stay at a phone's foot)
+        await page.evaluate(() => document.querySelector('#outfitNextBtn').scrollIntoView({ block: 'center' }));
         await page.click('#outfitNextBtn');
         await settle();
         check('next outfit', await page.evaluate(riderCheck));
@@ -300,6 +323,47 @@ async function run(browser, port, name) {
     await page.click('#world-legs .map-back');
     await pause(400);
     if (await page.evaluate(() => !!document.getElementById('world-legs'))) failures.push('map: Back left the map open');
+
+    // The Google button signs in from the page itself
+    const corner = () => page.evaluate(() => { const box = document.querySelector('#homeAccount'); return [...box.querySelectorAll('button')].filter(el => el.offsetWidth).map(el => el.textContent.trim()).join('|'); });
+    if (await corner() !== 'Sign in with Google') failures.push(`account: a guest sees "${await corner()}"`);
+    await page.click('#homeAccount .google-btn');
+    if (await corner() !== '✓ Signed in') failures.push(`account: signed in, it says "${await corner()}"`);
+    await shot('home-signed');
+
+    // A ride that won a rider and a bike: the page opens on the reveal, the rider first, then the bike, and RIDE IT NOW
+    // goes on to the map with that bike in hand
+    await page.evaluate(() => {
+        const tour = window.game.tourSystem;
+        tour.markWorldLegFinished('airolo-lookout');
+        tour.markRideFinished('alex', tour.getSelectedBike('alex'));
+    });
+    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load', timeout: 120000 });
+    await page.waitForFunction('window.game && window.game.showcaseBikes && document.getElementById("unlockReveal")', { timeout: 120000, polling: 100 });
+    const lit = async () => {
+        await page.waitForFunction(() => { const v = window.game.showcaseBikes[window.game.showcaseFocusId]; return v && v.modelled && v.group.visible; }, { timeout: 60000, polling: 50 });
+        await shot(`reveal-dark-${await page.evaluate(() => window.game.showcaseFocusId)}`);
+        await page.waitForFunction(() => document.body.classList.contains('reveal-lit'), { timeout: 60000, polling: 50 });
+        await pause(2600);
+        return page.evaluate(() => ({ rider: window.game.showcaseFocusId, name: document.querySelector('.reveal-name').textContent, kind: document.querySelector('.reveal-kind').textContent, bike: window.game.showcaseBikes[window.game.showcaseFocusId].model }));
+    };
+    const one = await lit();
+    if (one.rider !== 'tim' || one.kind !== 'NEW RIDER UNLOCKED') failures.push(`reveal: first ${JSON.stringify(one)}`);
+    check('reveal', await page.evaluate(layout, { items: ['.reveal-head', '.reveal-foot'] }));
+    await shot('reveal-1');
+    await page.click('[data-reveal-go]');
+    await page.waitForFunction(() => window.game.showcaseFocusId === 'alex', { timeout: 10000 });
+    await page.waitForFunction(() => !document.body.classList.contains('reveal-lit'), { timeout: 60000, polling: 50 });
+    const two = await lit();
+    const second = await page.evaluate(() => CHARACTERS.find(c => c.id === 'alex').bikes[1]);
+    if (two.rider !== 'alex' || two.bike !== second || two.kind !== 'NEW BIKE UNLOCKED') failures.push(`reveal: then ${JSON.stringify(two)}`);
+    check('reveal rider', await page.evaluate(riderCheck));
+    await shot('reveal-2');
+    await page.click('[data-reveal-later]');
+    await settle();
+    check('after the reveal', await page.evaluate(riderCheck));
+    await shot('home-won');
+    if (await page.evaluate(() => localStorage.getItem('twistyReveals'))) failures.push('reveal: it would be shown again');
 
     return [...failures, ...errors.map(e => `page error: ${e}`)];
 }

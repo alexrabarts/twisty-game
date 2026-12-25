@@ -22,6 +22,11 @@ class PlayerAccount {
         return Object.freeze({ pending: 'pending', anonymous: 'anonymous', google: 'google', failed: 'failed', none: 'none' });
     }
 
+    // The errors whose way on changes the account or reloads the page (onGoogleError)
+    static get LATER() {
+        return Object.freeze(['auth/credential-already-in-use', 'auth/email-already-in-use', 'auth/popup-blocked', 'auth/operation-not-supported-in-this-environment']);
+    }
+
     // auth: a Firebase compat Auth (firebase.auth()); options.functions: the compat Functions (for the bests and the
     // deletion); options.googleProvider: makes the Google provider (firebase.auth.GoogleAuthProvider)
     constructor(auth, options = {}) {
@@ -197,8 +202,10 @@ class PlayerAccount {
         return new firebase.auth.GoogleAuthProvider();
     }
 
-    // Links Google to this account (the id stays the same). {ok: true} or {ok: false, reason}
-    signInWithGoogle() {
+    // Links Google to this account (the id stays the same). {ok: true} or {ok: false, reason}. `keepRun` while a time
+    // waits to be sent: the server takes it from the account that started the run alone, and a redirect reloads the page,
+    // so a sign-in that would do either is not made, and `later` is true
+    signInWithGoogle({ keepRun = false } = {}) {
         return this.withBusy(async () => {
             if (!this.auth) return { ok: false, reason: this.reason };
             const user = this.auth.currentUser || await this.ready();
@@ -206,6 +213,8 @@ class PlayerAccount {
                 if (user && user.isAnonymous) await user.linkWithPopup(this.provider());
                 else await this.auth.signInWithPopup(this.provider());
             } catch (error) {
+                const code = error && error.code;
+                if (keepRun && PlayerAccount.LATER.includes(code)) return { ok: false, later: true, reason: PlayerAccount.reasonOf(error) };
                 return this.onGoogleError(error);
             }
             return this.afterGoogle();
@@ -374,8 +383,87 @@ const AccountPanel = {
         deleted: 'Your data is deleted. You now ride as a new guest.',
         googleShort: 'Signed in with Google',
         guestShort: 'Guest',
-        verified: 'Signed in with Google'
+        verified: 'Signed in with Google',
+        chip: 'Keep your best times on every device, with a ✓ on the boards',
+        record: 'You ride as a guest. Sign in before you send it, and the record carries your ✓.',
+        later: 'Send your time first, then sign in: this sign-in would lose the ride.',
+        posted: 'Sign in with Google and your next times carry a ✓, and your bests follow you to every device.',
+        postedRecord: 'You hold the leg record as a guest. Sign in with Google to keep your bests on every device and ride with a ✓.'
     }),
+
+    // Google's own mark, as its sign-in button rules ask
+    G: '<svg class="google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
+
+    // The Google button, with what went wrong said in `note`. options: keepRun (PlayerAccount.signInWithGoogle)
+    googleButton(account, note, options = {}) {
+        const button = AccountPanel.button('Sign in with Google', 'google-btn', async () => {
+            note.textContent = '';
+            const result = await account.signInWithGoogle(options);
+            if (result.ok) return;
+            note.textContent = result.later ? AccountPanel.TEXT.later : `Google sign-in did not finish: ${result.reason}.`;
+            if (options.onError) options.onError();
+        });
+        button.dataset.accountGoogle = '';
+        button.insertAdjacentHTML('afterbegin', AccountPanel.G);
+        return button;
+    },
+
+    // The front page's corner: a guest's Google button and what it gives, or that they are signed in (which opens the
+    // settings, where the sign-out is). A page with no sign-in shows nothing
+    chip(element, account) {
+        if (!element) return;
+        if (element.unwatch) element.unwatch();
+        element.replaceChildren();
+        if (!account) return;
+        const note = document.createElement('span');
+        note.className = 'home-account-note';
+        note.setAttribute('aria-live', 'polite');
+        const google = AccountPanel.googleButton(account, note, { onError: () => note.classList.add('said') });
+        const signed = AccountPanel.button('', 'home-signed', () => { if (typeof SettingsDialog !== 'undefined') SettingsDialog.open(); });
+        signed.append(AccountPanel.mark(), ' Signed in');
+        element.append(note, google, signed);
+        const show = (status) => {
+            element.hidden = status.state === 'none';
+            google.hidden = status.state !== 'anonymous';
+            google.disabled = !!status.busy;
+            signed.hidden = status.state !== 'google';
+            if (status.busy) return;
+            // (a phone shows an error alone: css/ui.css)
+            note.classList.toggle('said', status.state === 'failed' || (!!note.textContent && note.textContent !== AccountPanel.TEXT.chip));
+            if (status.state === 'failed') note.textContent = `No online boards: ${status.reason}.`;
+            else if (status.state === 'pending') note.textContent = '';
+            else if (status.state === 'google') note.textContent = '';
+            else if (!note.textContent) note.textContent = AccountPanel.TEXT.chip;
+        };
+        show(account.status());
+        element.unwatch = account.watch(show);
+    },
+
+    // The offer to a guest around a posted time (Game.showLeaderboardEntryUI): `text` and the Google button, gone once
+    // they are signed in. Returns whether it is offered
+    offer(element, account, text, options = {}) {
+        if (!element) return false;
+        if (element.unwatch) element.unwatch();
+        element.unwatch = null;
+        element.replaceChildren();
+        element.hidden = true;
+        if (!account || account.status().state !== 'anonymous') return false;
+        const says = document.createElement('p');
+        says.textContent = text;
+        const note = document.createElement('p');
+        note.className = 'account-note';
+        note.setAttribute('aria-live', 'polite');
+        const google = AccountPanel.googleButton(account, note, options);
+        element.append(says, google, note);
+        element.hidden = false;
+        element.unwatch = account.watch((status) => {
+            google.disabled = !!status.busy;
+            if (status.state !== 'google') return;
+            google.hidden = true;
+            says.replaceChildren(AccountPanel.mark(), ` ${AccountPanel.TEXT.googleShort}`);
+        });
+        return true;
+    },
 
     stateText(status) {
         const text = AccountPanel.TEXT;
@@ -470,8 +558,8 @@ const AccountPanel = {
         if (!account) return;
         const text = document.createElement('span');
         const google = AccountPanel.button('Sign in with Google', 'leaderboard-google-btn', async () => {
-            const result = await account.signInWithGoogle();
-            if (!result.ok) text.textContent = `Google sign-in did not finish: ${result.reason}.`;
+            const result = await account.signInWithGoogle({ keepRun: true });
+            if (!result.ok) text.textContent = result.later ? AccountPanel.TEXT.later : `Google sign-in did not finish: ${result.reason}.`;
         });
         google.dataset.accountGoogle = '';
         element.append(text, google);

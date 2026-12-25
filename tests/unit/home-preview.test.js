@@ -10,12 +10,12 @@ const game = loadGame();
 const { THREE, Vehicle, CHARACTERS, AtmosphereTrack } = game;
 const { HomeStage } = new Function(`${loadScript('home.js')}\nreturn { HomeStage };`)();
 const source = readFileSync(new URL('../../js/main.js', import.meta.url), 'utf8');
-const classSource = source.slice(0, source.indexOf('Game.SHOWCASE_TURN = 0.22;') + 'Game.SHOWCASE_TURN = 0.22;'.length);
+const classSource = source.slice(0, source.indexOf('Game.SHOWCASE_DRAG = 0.008;') + 'Game.SHOWCASE_DRAG = 0.008;'.length);
 
 // The stage box the page's layout gives the rider: the left 600 px of a 1000 x 600 window
 const stageBox = { left: 0, top: 0, width: 600, height: 600 };
 const page = {
-    querySelector: sel => (sel === '.home-stage' ? { getBoundingClientRect: () => stageBox } : null),
+    querySelector: sel => (sel === '.home-stage' ? { dataset: {}, addEventListener() {}, getBoundingClientRect: () => stageBox } : null),
     createElement: tag => canvasStub().createElement(tag)
 };
 const frames = [];
@@ -38,7 +38,7 @@ function menuGame() {
         camera: new THREE.PerspectiveCamera(50, 1000 / 600, 0.1, 1000),
         directionalLight: new THREE.DirectionalLight(),
         tourSystem: tourSystem(),
-        timeConfigs: { golden: { fogColor: 0x888888 } },
+        timeConfigs: { sunset: { fogColor: 0x888888 } },
         graphics: { fixColorSpaces() {}, update() {}, render() { g.rendered = (g.rendered || 0) + 1; } },
         snapAtmosphere() {}
     });

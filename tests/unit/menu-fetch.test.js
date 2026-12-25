@@ -12,7 +12,7 @@ import { canvasStub, loadScript, realThree } from '../helpers/load-game.js';
 
 const root = new URL('../../', import.meta.url);
 const main = readFileSync(new URL('js/main.js', root), 'utf8');
-const classSource = main.slice(0, main.indexOf('Game.SHOWCASE_TURN = 0.22;') + 'Game.SHOWCASE_TURN = 0.22;'.length);
+const classSource = main.slice(0, main.indexOf('Game.SHOWCASE_DRAG = 0.008;') + 'Game.SHOWCASE_DRAG = 0.008;'.length);
 
 function menu() {
     const THREE = realThree();
@@ -37,7 +37,7 @@ function menu() {
         camera: new THREE.PerspectiveCamera(50, 1, 0.1, 1000),
         directionalLight: new THREE.DirectionalLight(),
         tourSystem: tour,
-        timeConfigs: { golden: { fogColor: 0x888888 } },
+        timeConfigs: { sunset: { fogColor: 0x888888 } },
         graphics: { fixColorSpaces() {}, update() {}, render() {} },
         snapAtmosphere() {}
     });
