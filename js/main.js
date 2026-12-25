@@ -544,6 +544,7 @@ class Game {
         if (this.clock) this.clock.getDelta();
         this.lastTime = performance.now();
         this.frameCount = 0;
+        this.settleQuality();
         this.adaptGraceUntil = performance.now() + 4000;
         this.animationFrameId = requestAnimationFrame(() => this.animate());
     }
@@ -993,6 +994,11 @@ class Game {
     // Puts a level's settings in force. Each is read where it is drawn, so a change takes effect on the next frame
     applyQuality(level, index, reason) {
         const renderer = this.renderer;
+        // (on WebGPU a ride keeps the settings that need new shaders: Quality.dearLevel)
+        if (renderer.capabilities && renderer.capabilities.isWebGPU) {
+            this.dearLevel = Quality.dearLevel(this.dearLevel, index, reason);
+            level = this.levelInForce(index);
+        }
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, level.pixelRatio));
         const shadows = level.shadowMap > 0;
         if (renderer.shadowMap.enabled !== shadows) {
@@ -1027,6 +1033,16 @@ class Game {
         this.applyEffects();
         // (a level fixed in the stop scene keeps the held shot's raise over it)
         if (this.stopScene && this.stopScene.raised) this.raiseShot();
+    }
+
+    // The settings of the ladder's level as they are drawn (`dearLevel`: WebGPU's own, applyQuality)
+    levelInForce(index = this.quality.level) {
+        return this.dearLevel === undefined || this.dearLevel === index ? Quality.LEVELS[index] : Quality.withDear(index, this.dearLevel);
+    }
+
+    // A new ride, behind its loading screen, takes the ladder's level whole again
+    settleQuality() {
+        if (this.quality && this.dearLevel !== undefined && this.dearLevel !== this.quality.level) this.applyQuality(Quality.LEVELS[this.quality.level], this.quality.level, 'start');
     }
 
     // The effects (js/effects.js) and the settings dialog (js/settings.js): the player's choice is read once, and a
@@ -1064,7 +1080,7 @@ class Game {
     }
 
     effectsInForce() {
-        const level = Quality.LEVELS[this.quality.level];
+        const level = this.levelInForce();
         return this.effects.inForce(level.effectMs, effect => Effects.supported(effect, this.graphics, this));
     }
 
@@ -4310,7 +4326,7 @@ class Game {
     raiseShot() {
         const scene = this.stopScene, env = this.environment;
         if (!scene || !this.quality || typeof StopScene === 'undefined') return;
-        const level = Quality.LEVELS[this.quality.level];
+        const level = this.levelInForce();
         // (a stop's hold may cap the land's raise, as its own data: a view over a whole valley, the lookout over Airolo,
         // drew the land at full detail out to 2.5 km and went over LEG_BUDGET's triangles; never raised past the level's)
         const cap = (scene.stop && scene.stop.raise) || {};
@@ -4370,7 +4386,7 @@ class Game {
     // How far the held view's own land, ride and houses reach at the level in force (StopScene.RAISE `viewM`), or 0
     shotViewM() {
         if (!this.quality || typeof StopScene === 'undefined' || typeof Quality === 'undefined') return 0;
-        const level = Quality.LEVELS[this.quality.level];
+        const level = this.levelInForce();
         const own = (level && StopScene.RAISE[level.id]) || {};
         const cap = (this.stopScene && this.stopScene.stop && this.stopScene.stop.raise) || {};
         return Math.min(own.viewM || 0, Number.isFinite(cap.viewM) ? cap.viewM : Infinity);

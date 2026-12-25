@@ -171,6 +171,28 @@ const Quality = {
         return out;
     },
 
+    // The settings of a level that WebGPU builds shaders for: a change of one stood the picture still for 0.5 to 2.6 s
+    // (71 materials, or a hundred compute passes of the roadside). WebGL changes them in a frame or two
+    DEAR: ['shadowMap', 'msaa', 'bloom', 'effectMs', 'farAtlas'],
+    // On WebGPU the frame time moves the rest alone in a ride, but for one drop of the dear ones, to DEAR_TO's, when the
+    // level falls to DEAR_UNDER or lower: the pixels alone were not enough then
+    DEAR_UNDER: 1,
+    DEAR_TO: 2,
+
+    // The level whose dear settings are in force after a change to `index`, from `held` (undefined: none yet). A rider's
+    // own choice and a new ride take the level whole
+    dearLevel(held, index, reason) {
+        if (held === undefined || reason === 'start' || reason === 'fixed') return index;
+        return index <= Quality.DEAR_UNDER ? Math.min(held, Quality.DEAR_TO) : held;
+    },
+
+    // A level's settings with the dear ones of another
+    withDear(index, held) {
+        const level = { ...Quality.LEVELS[index] };
+        for (const key of Quality.DEAR) level[key] = Quality.LEVELS[held][key];
+        return level;
+    },
+
     // A short text of a level for the HUD of debug mode: its number, its label and who chose it
     describe(index, fixed) {
         const level = Quality.LEVELS[index];
