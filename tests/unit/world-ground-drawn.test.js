@@ -16,7 +16,7 @@ import { groundDrawnWindow, groundDrawnReport } from '../helpers/world-ground-dr
 import { stagesFor } from '../helpers/world-stages.js';
 
 const KNOWN = {
-    tremola: 6,
+    tremola: 5,
     'gotthard-north': 7,
     'airolo-lookout': 9,
     'lookout-andermatt': 8,

@@ -212,6 +212,7 @@ class WorldEnvironment {
         this.ground.walledAt = (index, sign) => this.walledAt(index, sign);
         this.ground.taperAt = (index, sign, t) => this.taperAt(index, sign, t);
         this.ground.copingAt = (index, sign) => this.copingAt(index, sign);
+        this.ground.stoneAt = (index, sign, t) => this.stoneAt(index, sign, t);
         this.ground.slopeAt = (index, sign) => this.slopeAt(index, sign);
         this.ground.bridgedAt = (index, sign) => this.bridgedAt(index, sign);
         this.ground.wallTop = (index, sign) => this.wallTop(index, sign);
@@ -1435,6 +1436,16 @@ class WorldEnvironment {
         const walls = this.rideWalls(this.rowSection[Math.max(0, Math.min(this.rowSection.length - 1, index))]);
         const band = walls.plan.band && walls.plan.band[sign > 0 ? 'r' : 'l'][index - walls.plan.base];
         return band;
+    }
+
+    // Whether RoadMesh.edgeWorks laid the stone a wall goes on as past its end `t` of the way from row `index` to the next,
+    // at full detail (`plan.stone`, a strip at a time); undefined where no full-detail build has drawn a slope there.
+    // Judged from the physics' own land, the coping was solid for a metre and a half past its drawn end
+    stoneAt(index, sign, t = 0) {
+        if (!this.streamer || !this.rowSection) return undefined;
+        const walls = this.rideWalls(this.rowSection[Math.max(0, Math.min(this.rowSection.length - 1, index))]);
+        const strips = walls.plan.stone && walls.plan.stone[sign > 0 ? 'r' : 'l'][index - walls.plan.base];
+        return strips && strips.length ? strips[Math.min(strips.length - 1, Math.floor(Math.max(0, Math.min(1, t || 0)) * strips.length))] : undefined;
     }
 
     // Whether the wall past a wall's end goes on from row `index` to the next, on the right (sign > 0) or the left, to the
@@ -3721,10 +3732,12 @@ class WorldEnvironment {
             if (row.bits & 2 && Math.abs(this.ground.landY(row.x + way * reach * Math.sin(row.heading), row.z + way * reach * Math.cos(row.heading), Infinity) - row.y) > E.deckM) return [];
             return E.shares.concat(1 + E.vergeM / reach).map(share => {
                 const d = share * reach, x = row.x + way * d * Math.sin(row.heading), z = row.z + way * d * Math.cos(row.heading);
-                const land = this.ground.landY(x, z, row.y), fall = d * E.fall;
+                const width = Math.max(0.1, row.width * Math.sqrt(Math.max(0, 1 - share * share))), fall = d * E.fall;
+                // (the highest land over its width: laid by its middle, the land stood 0.1 m over one side of an end at Andermatt)
+                const land = Math.max(...[-0.5, -0.25, 0, 0.25, 0.5].map(u => this.ground.landY(x + u * width * Math.cos(row.heading), z - u * width * Math.sin(row.heading), row.y)));
                 return {
                     ...row, bits: row.bits & ~2, x, z, y: Math.max(row.y - fall, Math.min(row.y + fall, land + E.overM)), s: row.s === undefined ? undefined : row.s + way * d, i: undefined, keep: true, unlined: true,
-                    width: Math.max(0.1, row.width * Math.sqrt(Math.max(0, 1 - share * share))), vergeShare: share > 1 ? 0.35 : 1
+                    width, vergeShare: share > 1 ? 0.35 : 1
                 };
             });
         };

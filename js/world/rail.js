@@ -409,7 +409,9 @@ class WorldRail {
             });
             if (!over) continue;
             if (!byPiece.has(pc)) byPiece.set(pc, new Set());
-            for (let k = i - WorldRail.PIT_PAD; k <= i + WorldRail.PIT_PAD; k++) if (k >= 0 && k < pc.n - 1 && !(pc.f[k] & (F.tunnel | F.crossing)) && ((pc.f[k] & F.bridge) !== 0) === deck) byPiece.get(pc).add(k);
+            // (a deck's own segments only: padded, its cut took the foot of the road's bank beside it at Hospental)
+            const pad = deck ? 0 : WorldRail.PIT_PAD;
+            for (let k = i - pad; k <= i + pad; k++) if (k >= 0 && k < pc.n - 1 && !(pc.f[k] & (F.tunnel | F.crossing)) && ((pc.f[k] & F.bridge) !== 0) === deck) byPiece.get(pc).add(k);
         }
         for (const [pc, set] of byPiece) {
             const list = [...set].sort((a, b) => a - b);

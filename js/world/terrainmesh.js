@@ -1277,7 +1277,26 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                     const step = 0.02 / nl, ap = across(p.x + (q.x - p.x) * 0.01, p.z + (q.z - p.z) * 0.01, -nx * step, -nz * step), aq = across(q.x + (p.x - q.x) * 0.01, q.z + (p.z - q.z) * 0.01, -nx * step, -nz * step);
                     if (ap && aq) { open = across(p.x, p.z, -nx * step + (q.x - p.x) * 0.01, -nz * step + (q.z - p.z) * 0.01) || ap; shut = across(q.x, q.z, -nx * step + (p.x - q.x) * 0.01, -nz * step + (p.z - q.z) * 0.01) || aq; }
                 }
-                faces.push({ a: open, b: shut, la: verts[k], lb: verts[(k + 1) % verts.length], nx, nz });
+                // (where another pit lies across the edge, two railways side by side, the face stands between their two grounds:
+                // from the land it was a fin of earth between them, and the step from the one ground to the lower had none)
+                const ts = [0, 1];
+                for (const quad of near) if (quad !== piece.quad) for (let m = 0; m < 4; m++) {
+                    const a = quad.c[m], b = quad.c[(m + 1) % 4], d = v => (b[0] - a[0]) * (v.z - a[1]) - (b[1] - a[1]) * (v.x - a[0]), d1 = d(p), d2 = d(q);
+                    if ((d1 > 0) !== (d2 > 0)) ts.push(d1 / (d1 - d2));
+                }
+                ts.sort((u, v) => u - v);
+                const la = verts[k], lb = verts[(k + 1) % verts.length];
+                const spans = [];
+                for (let m = 0; m + 1 < ts.length; m++) {
+                    if (ts[m + 1] - ts[m] < 1e-6) continue;
+                    const t = (ts[m] + ts[m + 1]) / 2, x = p.x + (q.x - p.x) * t - nx / nl * 0.02, z = p.z + (q.z - p.z) * t - nz / nl * 0.02;
+                    const other = near.find(quad => quad !== piece.quad && TerrainMesh.pitInside(quad, x, z, 0)) || null;
+                    if (spans.length && spans[spans.length - 1].other === other) spans[spans.length - 1].to = ts[m + 1];
+                    else spans.push({ from: ts[m], to: ts[m + 1], other });
+                }
+                if (spans.every(span => !span.other)) { faces.push({ a: open, b: shut, la, lb, nx, nz }); continue; }
+                const at = (A, B, t, quad) => { const v = { x: A.x + (B.x - A.x) * t, z: A.z + (B.z - A.z) * t, mix: [[A, 1 - t], [B, t]] }; if (quad) v.cap = TerrainMesh.pitFloor(quad, v.x, v.z); return v; };
+                for (const { from, to, other } of spans) faces.push({ a: at(open, shut, from, other), b: at(open, shut, to, other), la: at(la, lb, from, piece.quad), lb: at(la, lb, to, piece.quad), nx, nz });
             }
         }
         // A wall's closing faces cut to the pits too: on a pit's edge (a centimetre either way: the wall's line and the
