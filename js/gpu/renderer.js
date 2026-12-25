@@ -21,6 +21,16 @@ const GpuRenderer = {
         renderer.extensions = { has: name => name === 'EXT_color_buffer_float', get: () => null };
         renderer.properties = { get: () => ({}) };
         renderer.compile = () => {};
+        // The number of the draw the game asked for, held through the draws inside it (a shadow's, a mirror's), as WebGL's
+        // own count is read
+        const { render } = renderer, { info } = renderer;
+        let depth = 0;
+        info.render.frame = 0;
+        renderer.render = function (scene, camera) {
+            if (depth === 0) info.render.frame++;
+            depth++;
+            try { return render.call(this, scene, camera); } finally { depth--; }
+        };
         // The text of each material tone maps and writes the screen's colours (GlslMaterials), as on WebGL: the
         // renderer's own pass over the whole picture stays off
         renderer.gameToneMapping = THREE.NoToneMapping;

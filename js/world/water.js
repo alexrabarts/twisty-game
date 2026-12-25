@@ -889,6 +889,9 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
         mirror.near = camera.near;
         mirror.layers.mask = camera.layers.mask;
         mirror.updateMatrixWorld();
+        // (WebGPU's depth runs from 0 and not from -1; without this the renderer makes its own projection again)
+        mirror.coordinateSystem = camera.coordinateSystem;
+        const flat = camera.coordinateSystem === THREE.WebGPUCoordinateSystem;
         mirror.projectionMatrix.copy(camera.projectionMatrix);
         mirror.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
         u.uReflectMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
@@ -898,8 +901,8 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
         v.clip.set(v.plane.normal.x, v.plane.normal.y, v.plane.normal.z, v.plane.constant);
         const p = mirror.projectionMatrix.elements;
         v.q.set((Math.sign(v.clip.x) + p[8]) / p[0], (Math.sign(v.clip.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]);
-        v.clip.multiplyScalar(2 / v.clip.dot(v.q));
-        p[2] = v.clip.x; p[6] = v.clip.y; p[10] = v.clip.z + 1; p[14] = v.clip.w;
+        v.clip.multiplyScalar((flat ? 1 : 2) / v.clip.dot(v.q));
+        p[2] = v.clip.x; p[6] = v.clip.y; p[10] = v.clip.z + (flat ? 0 : 1); p[14] = v.clip.w;
         mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
 
         const target = renderer.getRenderTarget();

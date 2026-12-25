@@ -237,7 +237,8 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             fogColor: () => uniform('vec3', f => f.scene.fog.color, false), fogDensity: () => uniform('float', f => f.scene.fog.density, false),
             fogNear: () => uniform('float', f => f.scene.fog.near, false), fogFar: () => uniform('float', f => f.scene.fog.far, false),
             toneMappingExposure: () => uniform('float', () => renderer.toneMappingExposure, false),
-            envMap: () => T.cubeTexture(environment(material, scene)).onObjectUpdate(f => environment(f.material, f.scene) || undefined),
+            // (a direction of its own: without one three works out its own reflection, from nodes this material does not have)
+            envMap: () => T.cubeTexture(environment(material, scene), T.vec3(0, 1, 0)).onObjectUpdate(f => environment(f.material, f.scene) || undefined),
             // (three's cube nodes mirror x themselves)
             envMapRotation: () => uniform('mat3', f => _turn.setFromMatrix4(_m4.makeRotationFromEuler(f.material.envMap ? f.material.envMapRotation : f.scene.environmentRotation)).transpose()),
             envMapIntensity: () => uniform('float', f => f.material.envMapIntensity * (f.material.envMap ? 1 : f.scene.environmentIntensity)),
