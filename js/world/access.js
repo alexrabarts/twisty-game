@@ -226,7 +226,7 @@ class AccessWorld {
     static get EARTH_LINEAR() { return [0.40, 0.33, 0.24].map(v => Math.pow(v, 2.2)); }
     // Ribbons are drawn whole for every path with a point within DRAW_M of the bike, made again once it has moved
     // REBUILD_M; rows every ROW_M or at a turn of ROW_TURN radians
-    static get DRAW_M() { return 320; }
+    static get DRAW_M() { return 600; }
     static get REBUILD_M() { return 60; }
     static get ROW_M() { return 3; }
     static get ROW_TURN() { return 0.12; }

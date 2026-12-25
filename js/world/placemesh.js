@@ -21,6 +21,9 @@ class PlaceMesh {
         return {
             // (600 until the props had round parts, slats and chamfers: a prop is a few pixels from 400 m)
             reachM: 400,
+            // Past it, out to farM, a place is its stone course alone, plain boxes of farPieceM: a pale line along the road
+            // that is seen from far off and came in at once at 400 m
+            farM: 1200, farPieceM: 6,
             colors: { stone: [0.56, 0.55, 0.52], cap: [0.62, 0.61, 0.58], wood: [0.36, 0.3, 0.24], timber: [0.3, 0.26, 0.21], metal: [0.24, 0.26, 0.27], white: [0.9, 0.9, 0.87], band: [0.12, 0.12, 0.12], bin: [0.2, 0.31, 0.23], paint: [0.88, 0.88, 0.84], reflector: [0.95, 0.62, 0.12], frame: [0.27, 0.22, 0.16], panel: [0.72, 0.7, 0.6] },
             // The stone course: insetM in from the pad's outer edge, widthM across, heightM high, laid in pieces of
             // pieceM. The rail stands on it: posts every everyM, bars at `bars` over the stone
@@ -176,6 +179,17 @@ class PlaceMesh {
             const lateral = side * (this.edgeOf(place, s) - E.insetM - E.widthM / 2);
             this.chamfered(out, s, lateral, 0, E.widthM, E.heightM, piece - 0.04, 0.05, k % 2 ? C.stone : C.cap, C.cap, 'stone edge');
         }
+    }
+
+    // The same course from far off: boxes of KIT.farPieceM with no chamfer, in the stone's mean colour
+    farCourse(place, a, b) {
+        const K = PlaceMesh.KIT, E = K.viewpoint.edge, out = { positions: [], shades: [] }, colour = K.colors.stone.map((v, i) => (v + K.colors.cap[i]) / 2);
+        const pieces = Math.max(1, Math.round((b - a) / K.farPieceM)), piece = (b - a) / pieces;
+        for (let k = 0; k < pieces; k++) {
+            const s = a + (k + 0.5) * piece;
+            this.box(out, s, place.side * (this.edgeOf(place, s) - E.insetM - E.widthM / 2), 0, E.widthM, E.heightM, piece, colour);
+        }
+        return out;
     }
 
     // The bench at s by the pad's outer edge, facing out over it: its back toward the road. Slats of timber on two
@@ -347,15 +361,19 @@ class PlaceMesh {
         } else return null;
         if (!out.positions.length) return null;
         const f = this.frame((a + b) / 2, side * this.edgeOf(place, (a + b) / 2));
-        return { place: place.id, kind: place.kind, at: { x: f.x, z: f.z }, positions: out.positions, shades: out.shades, triangles: out.positions.length / 9 };
+        return { place: place.id, kind: place.kind, at: { x: f.x, z: f.z }, positions: out.positions, shades: out.shades, triangles: out.positions.length / 9, far: place.kind === 'viewpoint' || place.edge === 'stone' ? this.farCourse(place, a, b) : null };
     }
 
     // The props of the places within KIT.reachM of the bike, as one mesh, built again when that set changes
     update(position) {
         if (!position) return;
         const reach = PlaceMesh.KIT.reachM;
-        const near = this.parts.filter(part => Math.hypot(part.at.x - position.x, part.at.z - position.z) < reach);
-        const key = near.map(part => part.place).join(',');
+        const near = [], far = [];
+        for (const part of this.parts) {
+            const d = Math.hypot(part.at.x - position.x, part.at.z - position.z);
+            if (d < reach) near.push(part); else if (part.far && d < PlaceMesh.KIT.farM) far.push(part);
+        }
+        const key = `${near.map(part => part.place).join(',')}|${far.map(part => part.place).join(',')}`;
         if (key === this.key) return;
         this.key = key;
         if (this.mesh) {
@@ -364,12 +382,17 @@ class PlaceMesh {
             this.mesh = null;
         }
         this.triangles = 0;
-        if (!near.length) return;
+        if (!near.length && !far.length) return;
         const positions = [], shades = [];
         for (const part of near) {
             for (const v of part.positions) positions.push(v);
             for (const v of part.shades) shades.push(v);
             this.triangles += part.triangles;
+        }
+        for (const part of far) {
+            for (const v of part.far.positions) positions.push(v);
+            for (const v of part.far.shades) shades.push(v);
+            this.triangles += part.far.positions.length / 9;
         }
         this.mesh = RoadMesh.mesh(RoadMesh.geometry(positions, shades), 'world-places');
         this.mesh.userData.world = 'place';
