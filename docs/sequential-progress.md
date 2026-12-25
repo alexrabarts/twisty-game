@@ -2991,3 +2991,11 @@ The owner: "i see lots of detail popping in late. can we pre-cache it or somthin
 - A stopping place's wall is drawn from 1 200 m as plain blocks, driveways from 600 m, road signs from 700 m.
 - Frame time on that ride: 3.9 ms at the middle and 13.1 ms at the slowest twentieth, 3.8 and 13.0 before.
 - What still changes in view: the road's texture and the motorway's lines come in at 400 m.
+
+## The weather does not come and go with the detail (2026-12-25)
+
+The owner: "i don't want it on the first level as it means the view at the lookout will be obscured and it turns on/off frequently with performance, which is jarring. a weather effect should be sticky in terms of on/off".
+
+- Leg 1 has no sea of cloud now, and no other stage has one.
+- The automatic quality can no longer turn a part of the weather off. It did that to the sea of cloud (its light version cost 0.4 ms, over the 0.2 to 0.25 ms allowed at the five lowest levels) and to the rain on the visor (1.1 ms, so on at the top level alone).
+- The rain on the visor has a light version for that. Measured on the Mac mini on the Tremola, the frame without, with the light and with the full version: 30.0, 30.3 and 30.5 ms at 2880 x 1800; 13.3, 13.6 and 13.7 ms at the lowest pixel ratio.

@@ -56,6 +56,8 @@ const VisorRain = {
     uniform float uWind;
     uniform float uSlide;
     uniform float uStream;
+    // 1 for the whole drawing, 0 for the light one: the large drops alone, each read from one point of the scene
+    uniform float uFine;
     uniform float uTime;
     varying vec2 vUv;
 
@@ -112,7 +114,8 @@ const VisorRain = {
         float share = uAmount * smoothstep(uClear.x, uClear.y, radius);
         vec3 best = vec3(0.0);
         if (share > 0.001) {
-            best = over(beads(p, 0.1, share * 0.55), beads(p + 5.3, 0.036, share * 0.45));
+            best = beads(p, 0.1, share * 0.55);
+            if (uFine > 0.5) best = over(best, beads(p + 5.3, 0.036, share * 0.45));
             if (uWind < 0.99) best = over(best, travel(vec2(p.x / 0.08, -p.y / 0.26) + 40.0, 3.25, 512.0, uSlide / 0.26, share * 0.5 * (1.0 - uWind)));
             // Angle against the log of the distance: a square cell stays square, and a drop grows as it goes out
             if (uWind > 0.01) {
@@ -125,7 +128,7 @@ const VisorRain = {
             float bulge = dot(best.xy, best.xy);
             vec2 at = vUv - best.xy * (0.16 + 0.2 * bulge) / uSpan;
             vec2 wide = uTexel * 3.0;
-            vec3 seen = 0.25 * (texture2D(tSource, clamp(at + wide, 0.002, 0.998)).rgb + texture2D(tSource, clamp(at - wide, 0.002, 0.998)).rgb
+            vec3 seen = uFine < 0.5 ? texture2D(tSource, clamp(at, 0.002, 0.998)).rgb : 0.25 * (texture2D(tSource, clamp(at + wide, 0.002, 0.998)).rgb + texture2D(tSource, clamp(at - wide, 0.002, 0.998)).rgb
                 + texture2D(tSource, clamp(at + vec2(wide.x, -wide.y), 0.002, 0.998)).rgb + texture2D(tSource, clamp(at + vec2(-wide.x, wide.y), 0.002, 0.998)).rgb);
             // Dark where the water turns the light away at its upper edge, light where it gathers it at the lower
             float edge = smoothstep(0.45, 1.0, bulge);
