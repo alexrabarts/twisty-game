@@ -436,6 +436,7 @@ class RailMesh {
     // a track that comes before it in the list and lies beside it at its height. Two tracks at a station or a switch
     // lay their tops over one another in one plane, which flickered from afar (Wassen, km 3.8 of leg 4)
     static get CLIP_LEVEL_M() { return 0.12; }
+    static get CLIP_IN_M() { return 0.5; }
     clip(pc, i) {
         if (!this.clips) this.clips = new Map();
         let kept = this.clips.get(pc);
@@ -443,6 +444,11 @@ class RailMesh {
         if (kept[i]) return kept[i];
         const F = WorldRail.FLAG, topOf = (q, k) => q.section.topHalf + (q.f[Math.min(k, q.n - 2)] & F.double ? q.section.trackGap / 2 : 0);
         const fr = RailMesh.frame(pc, i), fx = Math.sin(fr.heading), fz = Math.cos(fr.heading), own = topOf(pc, i);
+        // (at the piece's own end, read CLIP_IN_M inside it: a track that only leads on to this one ends there and lies
+        // beside none of it, and read at the shared sample it cut a hole in the ballast at the joint)
+        const into = i === 0 ? RailMesh.CLIP_IN_M : i === pc.n - 1 ? -RailMesh.CLIP_IN_M : 0;
+        fr.x += fx * into;
+        fr.z += fz * into;
         let lo = -own, hi = own;
         for (const q of this.rail.pieces) {
             if (q === pc) break;
