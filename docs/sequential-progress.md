@@ -2962,3 +2962,12 @@ The owner: "put the google login on the front page. in fact, entirely redesign t
 - The owner: "add a button to the home page to view the full leaderboards for each leg and add some sort of summary top-top podium sort of thing to the home page". Points over all legs, not a sum of times: a sum leaves out everyone who has not ridden all ten.
 - No server change: the podium is counted in the page from `getLeaderboard`.
 - Found on the way, from the front page's own release: at either end of the riders' row the arrow in use went off and took the keyboard focus with it. RIDE has it now.
+
+## Bridges with no underside, and the flicker on the ballast (2026-12-25)
+
+The owner, with pictures from leg 4: "fix the missing parts from this bridge (and check other bridges)", "it's the underside of a train track with no concrete encasement?", "more bare road without the bridge under it", "there's a z-fighting issue on rail ballast".
+
+- The bare roads were the motorway's, not the railway's. Its two carriageways overlap by up to half a road at Wassen, and the rule that keeps a deck out of another road took the whole deck away from the higher one. Read from below under every raised side road: 85 of 532 places open on goeschenen-susten before, 3 of 544 after. The other eleven stages: none, but one place on guttannen-grimsel, where a ramp's edge reaches 1 m over the ride and a deck would stand in the ride's headroom.
+- The railway's far strip had gaps where a bridge began between two of its steps, and parts drawn twice. Both are gone.
+- The flicker was two tracks' ballast in one plane beside each other. The second track's top now stops at the first's edge.
+- The far ballast was darker than the painted track and changed colour 200 m from the bike. It has the painted track's mean colour now.

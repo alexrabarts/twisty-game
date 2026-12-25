@@ -3515,6 +3515,11 @@ class RoadMesh {
         return low;
     }
 
+    // A side deck drawn in to a neighbour's edge is at least this wide; under SLIM_PIER_SHARE of its road's width it rests
+    // on the neighbour's, with no piers of its own beside theirs
+    static get SLIM_DECK_M() { return 1.2; }
+    static get SLIM_PIER_SHARE() { return 0.6; }
+
     // The same in steps: SIDE_STRUCTURE_STEP segments at a time, a tube's segment and its portals each one, then the
     // parapets, the piers and each tube's lining (a long side road's structures took up to 16 ms in one)
     static get SIDE_STRUCTURE_STEP() { return 12; }
@@ -3547,10 +3552,35 @@ class RoadMesh {
         // A deck cross-section (soffit to its top, under the road) clear of every other carriageway: at a junction the
         // deck runs on under the road it meets, and only its parapets stop (clearRail)
         const clearRow = side => !guard || [side.l, centre(side), side.r].every(p => guard.clear(p[0], p[2], p[1] - D, p[1] - 0.02));
+        // The same row with an edge that stands in another carriageway drawn in to that road's own deck, or null where
+        // both edges do or too little is left. The motorway's two carriageways lie side by side and overlap by up to
+        // half a road, one a little higher: the higher one's edge stood in the other, and it had no deck at all, bare
+        // asphalt seen from below for 160 m at Wassen. (Only the higher of two is ever drawn in: the lower one's deck
+        // stands under the other's surface, clear of it, so between them the two close the whole width. Where the two
+        // lie about level, each a little the higher in places, the first of them keeps its deck: Carriageways.guard)
+        const span = side => Math.hypot(side.r[0] - side.l[0], side.r[2] - side.l[2]);
+        const slim = side => {
+            if (clearRow(side)) return side;
+            const slab = guard.slab || ((x, z, y, m) => guard.clear(x, z, y - D, y - 0.02, m));
+            const free = p => slab(p[0], p[2], p[1]), apart = p => slab(p[0], p[2], p[1], RoadMesh.BRIDGE_VERGE_M - 0.1);
+            const l = free(side.l), r = free(side.r);
+            if (l && r) return [0.25, 0.5, 0.75].every(t => free([0, 1, 2].map(k => side.l[k] + (side.r[k] - side.l[k]) * t))) ? side : null;
+            if (!l && !r) return null;
+            const [from, to] = l ? [side.l, side.r] : [side.r, side.l];
+            let lo = 0, hi = 1;
+            for (let n = 0; n < 7; n++) {
+                const t = (lo + hi) / 2;
+                if (apart([0, 1, 2].map(k => from[k] + (to[k] - from[k]) * t))) lo = t; else hi = t;
+            }
+            if (lo * span(side) < RoadMesh.SLIM_DECK_M) return null;
+            const drawn = [0, 1, 2].map(k => from[k] + (to[k] - from[k]) * lo);
+            return l ? { l: side.l, r: drawn, slim: lo } : { l: drawn, r: side.r, slim: lo };
+        };
         const W = RoadMesh.PARAPET_W_M;
         const clearRail = (pa, pb, o) => !guard || [pa, pb].every(p => guard.clear(p[0], p[2], p[1], p[1] + H) && guard.clear(p[0] - o[0] * W, p[2] - o[1] * W, p[1], p[1] + H));
         // The deck reaches one row past each raised run, onto the abutment
-        const decked = raised.map((on, k) => (on || (raised[k - 1] && !(sides[k].bits & 5)) || (raised[k + 1] && !(sides[k].bits & 5))) && clearRow(sides[k]));
+        const slab = raised.map((on, k) => (on || (raised[k - 1] && !(sides[k].bits & 5)) || (raised[k + 1] && !(sides[k].bits & 5)) ? slim(sides[k]) : null));
+        const decked = slab.map(Boolean);
         const down = (p, m) => [p[0], p[1] - m, p[2]];
         // The style of each decked segment (StructureStyles.overpass): one per run of decked segments, by the place its
         // first row stands, its length and the most it stands over the land
@@ -3588,6 +3618,16 @@ class RoadMesh {
                 segStyle[k] = concrete.get(style);
             }
         }
+        // (a girder's webs the same metres in along a run whose edge is drawn in, from its narrowest row: by each
+        // segment's own width they stepped at every row; null, the segment's own, on every other run)
+        const webs = new Map();
+        const slimIn = style => {
+            if (!webs.has(style)) {
+                const rows = slab.filter((row, k) => row && (segStyle[k] === style || segStyle[k - 1] === style));
+                webs.set(style, rows.some(row => row.slim) ? Math.min(...rows.map(span)) * 0.26 + 0.6 : null);
+            }
+            return webs.get(style);
+        };
         const runStyles = [];
         // The style of the tube segment k is in (StructureStyles.tube): by the place of its tube's first row, a box
         // where any of the tube is a gallery
@@ -3654,7 +3694,8 @@ class RoadMesh {
             }
             if (!(decked[k] && decked[k + 1])) { run = null; continue; }
             // Faces from the edges down, sharing each row's edge points with the segments either side: one swept deck
-            StructureBuild.deck(out, a.l, b.l, a.r, b.r, segStyle[k], D, StructureStyles.deckColor(segStyle[k]));
+            const sa = slab[k], sb = slab[k + 1];
+            StructureBuild.deck(out, sa.l, sb.l, sa.r, sb.r, segStyle[k], D, StructureStyles.deckColor(segStyle[k]), slimIn(segStyle[k]));
             // An abutment under a deck's end row that is not raised (the row the deck reaches onto: `decked`): its
             // sides from the road down to the land, over the deck's first or last segment. With the
             // deck's sides alone, the road's edge stood 1.6 m open over the land in a mouth, leg 8's j175
@@ -3689,16 +3730,17 @@ class RoadMesh {
                 const acr = [a.r[0] - a.l[0], a.r[2] - a.l[2]], cl = Math.hypot(acr[0], acr[1]) || 1;
                 const toR = [acr[0] / cl, acr[1] / cl], toL = [-toR[0], -toR[1]], inset = RoadMesh.ABUTMENT_IN_M;
                 // (the sides once a segment, also where the deck is one segment long and both its rows are ends)
-                face(a.l, b.l, inset, RoadMesh.ABUTMENT_BATTER, toR, toL);
-                face(a.r, b.r, inset, RoadMesh.ABUTMENT_BATTER, toL, toR);
+                face(sa.l, sb.l, inset, RoadMesh.ABUTMENT_BATTER, toR, toL);
+                face(sa.r, sb.r, inset, RoadMesh.ABUTMENT_BATTER, toL, toR);
             }
             const across = [a.r[0] - a.l[0], a.r[2] - a.l[2]];
             const len = Math.hypot(across[0], across[1]) || 1;
             const ol = [-across[0] / len, -across[1] / len];
             if (clearRail(a.l, b.l, ol)) rails.l.push({ k, pa: a.l, pb: b.l, o: ol });
             if (clearRail(a.r, b.r, [-ol[0], -ol[1]])) rails.r.push({ k, pa: a.r, pb: b.r, o: [-ol[0], -ol[1]] });
-            if (!run) { runs.push(run = [{ p: centre(a), d: 0 }]); runStyles.push(segStyle[k]); }
-            const c = centre(b), last = run[run.length - 1];
+            if (Math.min(sa.slim || 1, sb.slim || 1) < RoadMesh.SLIM_PIER_SHARE) { run = null; continue; }
+            if (!run) { runs.push(run = [{ p: centre(sa), d: 0 }]); runStyles.push(segStyle[k]); }
+            const c = centre(sb), last = run[run.length - 1];
             run.push({ p: c, d: last.d + Math.hypot(c[0] - last.p[0], c[2] - last.p[2]) });
         }
         for (const style of new Set(segStyle.filter(Boolean))) {
@@ -3937,6 +3979,7 @@ class Carriageways {
     // A structure stands in a road when it rises over that road's surface by more than LOW_M and starts under
     // HEADROOM_M over it: a deck whose soffit is HEADROOM_M or more over a road passes over it
     static get LOW_M() { return 0.05; }
+    static get DECK_LEVEL_M() { return 0.35; }
     static get HEADROOM_M() { return 4.5; }
     // A road this far under another goes under it, and does not join it
     static get UNDER_M() { return 4; }
@@ -4106,6 +4149,18 @@ class Carriageways {
         };
         // `any`: how deep in any carriageway at all, the owner's own legs too
         const out = { owner, clear: (x, z, y0, y1, margin = 0) => this.standsIn(x, z, y0, y1, skip, margin) === null, depth: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, skip, 0), any: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, null, 0), ceiling };
+        // Whether a side road's deck, its road's surface at y, may stand at (x, z): as `clear`, but over another side road
+        // no more than DECK_LEVEL_M under it the one with the lower id keeps its deck (its own ribbon lies over the
+        // other there already), so of two roads side by side about level never both give theirs up
+        if (owner >= 0) out.slab = (x, z, y, margin = 0) => {
+            let ok = true;
+            this.each(x, z, margin, r => {
+                if (!ok || skip(r.road) || y - 0.02 <= r.y + Carriageways.LOW_M || y - RoadMesh.DECK_M >= r.y + Carriageways.HEADROOM_M) return;
+                if (r.road > owner && y - r.y <= Carriageways.DECK_LEVEL_M) return;
+                ok = false;
+            });
+            return ok;
+        };
         // Whether another road lies at about (x, y, z), within a metre of its height: one that joins there
         out.joins = (x, y, z) => {
             let found = false;
