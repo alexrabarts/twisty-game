@@ -1839,6 +1839,7 @@ class WorldEnvironment {
                     if (bridge) {
                         // (a viaduct's faces and the sides of its arches, RoadMesh.viaduct)
                         if (a.viaduct && a.viaduct === b.viaduct) { if (sign > 0) this.viaductFaces(a.viaduct, i, face); continue; }
+                        if (this.ground.parapetOpen(i, sign)) continue;
                         const p = WorldGround.pointAt(a, sign * (a.width / 2 + WorldGround.PARAPET_M), edge[0]), q = WorldGround.pointAt(b, sign * (b.width / 2 + WorldGround.PARAPET_M), edge[1]);
                         face(p.x, p.z, q.x, q.z, a.y + H, b.y + H, a.y - RoadMesh.DECK_M, b.y - RoadMesh.DECK_M, ox, oz, 1);
                         continue;

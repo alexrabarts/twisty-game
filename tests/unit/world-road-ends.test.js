@@ -109,7 +109,7 @@ describe('the earth on a tunnel\'s roof', () => {
             const x = (a[0] + b[0] + c[0]) / 3;
             if (Math.abs(n[1]) > 1e-6) expect(n[1]).toBeGreaterThan(0);
             else expect(n[0] * x).toBeGreaterThan(0);
-            for (const q of [a, b, c]) if (q[1] < 16) expect(Math.abs(q[0])).toBeCloseTo(4, 6);
+            for (const q of [a, b, c]) if (q[1] < 16) expect(Math.abs(q[0])).toBeCloseTo(4 + RoadMesh.TURF.outM, 6);
         }
     });
 });
@@ -118,4 +118,43 @@ test('a road\'s bank in a village takes the village\'s paving, as the land besid
     const material = RoadMesh.apronMaterial(), shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>\n#include <worldpos_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <normal_fragment_begin>\n#include <lights_fragment_end>\n#include <fog_fragment>' };
     material.onBeforeCompile(shader, null);
     expect(Object.keys(shader.uniforms).some(k => /town/i.test(k))).toBe(true);
+});
+
+// The ride's own walls and parapets stood across the lanes of a side road: its retaining wall came down through the
+// underpass at Airolo and beside the bridge at Andermatt, and the parapet of the bridge at Gadmen closed a lane
+describe.each([
+    ['airolo-lookout', 10070, -1391, 10817, 'under'],
+    ['gotthard-north', 2080, -1180, 1066, 'under'],
+    ['gadmen-innertkirchen', 7350, -23958, -9159, 'beside']
+])('the works of the ride on %s at %i', (id, at, x, z, how) => {
+    test('leave the side road there open', async () => {
+        const env = await WorldEnvironment.load(new THREE.Scene(), { id, fetchFn: diskFetch().fetchFn, models: null, digest: async () => '0' });
+        env.scenery.buildTile = () => null;
+        const s = env.startS + at, p = env.route.sample(s, {});
+        env.update(p, s, null, Infinity);
+        await env.streamer.settle(p, s);
+        const lanes = [];
+        for (const list of env.sideEdges.values()) for (const e of list) for (let i = 0; i + 1 < e.x.length; i++) if (Math.hypot(e.x[i] - x, e.z[i] - z) < 25) lanes.push([e, i]);
+        expect(lanes.length).toBeGreaterThan(2);
+        // Each ride section's works, cut by a level line a metre over every lane, half its width to either side
+        const boxes = [], ray = new THREE.Raycaster(), side = new THREE.Vector3(), from = new THREE.Vector3();
+        for (const object of env.roadMeshes.values()) object.traverse(o => { if (o.isMesh && /works|structure|bridge/.test(o.name)) { o.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); boxes.push(o); } });
+        expect(boxes.length).toBeGreaterThan(0);
+        const found = [];
+        for (const [e, i] of lanes) for (const t of [0, 0.25, 0.5, 0.75]) {
+            const dx = e.x[i + 1] - e.x[i], dz = e.z[i + 1] - e.z[i], l = Math.hypot(dx, dz), reach = e.width[i] / 2 - 0.2;
+            const q = [e.x[i] + dx * t, e.y[i] + (e.y[i + 1] - e.y[i]) * t + 0.9, e.z[i] + dz * t];
+            // (on the ride itself the lane is the ride's)
+            const near = env.route.project(q[0], q[2], null, {});
+            if (how === 'beside' && Math.abs(near.lateral) + reach < near.width / 2) continue;
+            for (const sign of [-1, 1]) {
+                side.set((sign * dz) / l, 0, (-sign * dx) / l);
+                ray.set(from.fromArray(q), side);
+                ray.far = reach;
+                const hit = ray.intersectObjects(boxes, false)[0];
+                if (hit) found.push({ edge: e.edge ?? e.id, i, t, sign, m: +hit.distance.toFixed(2), of: hit.object.name });
+            }
+        }
+        expect(found).toEqual([]);
+    }, 240000);
 });

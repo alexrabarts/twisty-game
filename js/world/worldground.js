@@ -56,6 +56,16 @@ class WorldGround extends Ground {
         this.openSide = Object.freeze({ flat: WorldGround.BENCH_M, runoff: WorldGround.RUNOFF, lipDepth: 8 });
     }
 
+    // Whether the ride's bridge has no parapet between its rows i and i + 1 on the side `sign`: a side road leaves over the
+    // deck's edge there (RoadMesh.parapetOpen, the same as it is drawn)
+    parapetOpen(i, sign) {
+        const a = this.route.points[i], b = this.route.points[i + 1];
+        if (!a || !b || a.viaduct || b.viaduct) return false;
+        const edge = p => { const q = WorldGround.pointAt(p, sign * (p.width / 2 + RoadMesh.BRIDGE_DECK_M), {}); return [q.x, p.y, q.z]; };
+        const level = (x, y, z) => { const at = this.sideSegmentY(x, z, RoadMesh.MOUTH_CLEAR_M); return at !== null && Math.abs(at - y) < 1; };
+        return RoadMesh.parapetOpen(level, edge(a), edge(b));
+    }
+
     // Side roads in residence: [{x, z, y, width}] typed arrays per edge. They give the height and the road zone inside their band.
     setSideEdges(edges) {
         this.sideHash = new Map();
@@ -474,7 +484,7 @@ class WorldGround extends Ground {
             const under = this.sideRoadY(at.x, at.z);
             if (under !== null && under < point.y - WorldEnvironment.SIDE_PASS_M) return { kind: 'road', side: this.roadSide, sign, start: halfRoad };
         }
-        if (works && point.bits & WorldRoute.FLAG.bridge) return { kind: 'wall', side: this.wallSide, sign, start: halfRoad + (point.viaduct ? WorldGround.viaductParapet() : WorldGround.PARAPET_M), line: true, height: RoadMesh.PARAPET_H_M };
+        if (works && point.bits & WorldRoute.FLAG.bridge && !this.parapetOpen(loc.index, sign)) return { kind: 'wall', side: this.wallSide, sign, start: halfRoad + (point.viaduct ? WorldGround.viaductParapet() : WorldGround.PARAPET_M), line: true, height: RoadMesh.PARAPET_H_M };
         // Where the road's edge stands on a retaining wall (the importer's drop node just past the verge, where RoadMesh
         // draws the wall and its parapet instead of the fill): the verge is drawn at the road's height up to the
         // parapet, and the parapet is solid, a wall at its inner face. A drop past a bench or open ground stays a fall
