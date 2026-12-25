@@ -85,7 +85,13 @@ class RailWorld {
     reads() {
         const env = this.env, roads = env.carriageways, foot = env.edgeFoot ? env.wallFoot || (env.wallFoot = env.edgeFoot()) : null;
         if (roads) roads.sync();
-        return { landAt: (x, z) => this.landAt(x, z), colourAt: foot && foot.colour, roads: roads ? (x, z, margin, fn) => roads.each(x, z, margin, fn) : null, sheds: this.sheds, crossings: this.crossings };
+        // (the tiles it found not here yet: update builds the mesh again when one comes. Built once before the land, a
+        // tunnel's earth and the banks were missing until the bike was REBUILD_M on)
+        const waits = this.waits = new Set(), size = WorldData.TILE_M;
+        const landAt = (x, z) => { const y = this.landAt(x, z); if (y === null) waits.add(`${Math.floor(x / size)},${Math.floor(z / size)}`); return y; };
+        return { landAt, colourAt: foot && foot.colour, roads: roads ? (x, z, margin, fn) => roads.each(x, z, margin, fn) : null,
+            surfaceAt: (x, z, y) => { const side = env.sideDrawnY ? env.sideDrawnY(x, z, y) : null, ride = env.rideSurfaceAt ? env.rideSurfaceAt(x, z, y) : null; return side === null ? ride : ride === null ? side : Math.max(side, ride); },
+            sheds: this.sheds, crossings: this.crossings };
     }
 
     // The mapped buildings any track's bed runs through (a station's hall, a depot, a canopy) leave the houses and are
@@ -136,7 +142,8 @@ class RailWorld {
         // (a frame moves the ring toward the one chosen; a step with no time, a probe's or a test's, puts it there)
         this.rampLand(dtSec > 0 ? RailWorld.LAND_RAMP_MPS * dtSec : Infinity);
         const moved = !this.builtAt || coarse !== this.coarse || Math.hypot(position.x - this.builtAt.x, position.z - this.builtAt.z) > RailMesh.REBUILD_M;
-        if (moved && !this.building) {
+        const come = !moved && !this.building && !!this.waits && [...this.waits].some(key => this.env.data.tile && this.env.data.tile(key));
+        if ((moved || come) && !this.building) {
             this.coarse = coarse;
             const draw = new RailMesh(this.rail, { ...this.reads(), coarse });
             this.building = { at: { x: position.x, z: position.z }, steps: draw.buildSteps(position.x, position.z) };

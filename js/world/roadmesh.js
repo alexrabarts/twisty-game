@@ -1717,6 +1717,25 @@ class RoadMesh {
                 }
                 return true;
             };
+            // Where the wall's last piece before a side road's end would run into the road it meets there, it goes on to the
+            // last clear metre and stops: the whole piece was left out, up to 14 m of edge open over the land
+            if (g && sides.owner >= 0) for (const [j, k] of [[0, 1], [n - 1, n - 2]]) {
+                if (n < 3 || !row[k] || row[j] || mouth[j] || mouth[k] || (end[j] && end[j].blocked) || ((sides[j].bits | sides[k].bits) & 7) || clear(Math.min(j, k))) continue;
+                const span = Math.hypot(sides[j][key][0] - end[k].at[0], sides[j][key][2] - end[k].at[2]);
+                let last = null;
+                for (let d = 1; d < span; d++) {
+                    const between = { ...sides[k] };
+                    for (const c of ['l', 'r', 'lc', 'rc']) if (sides[k][c] && sides[j][c]) between[c] = sides[k][c].map((v, m) => v + (sides[j][c][m] - v) * d / span);
+                    const e = RoadMesh.wallEnd(between, key, foot, guard, true);
+                    if (!e || e.blocked) break;
+                    last = e;
+                }
+                if (!last) continue;
+                end[j] = last;
+                row[j] = true;
+                wingEnd[j] = j > k ? 1 : -1;
+                yield;
+            }
             const segs = function* () { const seg = []; for (let k = 0; k + 1 < n; k++) { seg.push((row[k] || row[k + 1]) && clear(k) && !(wingEnd[k] === 1 && !row[k + 1]) && !(wingEnd[k + 1] === -1 && !row[k])); yield; } return seg; };
             const runsOf = seg => {
                 const out = [];
@@ -2448,7 +2467,7 @@ class RoadMesh {
             if (!ea || !eb) continue;
             const drawn = k >= drawFrom && k < drawTo;
             const apronOut = drawn ? apron : junk, wallOut = drawn ? wall : junk, stoneOut = drawn ? stone : junk, pavingOut = drawn ? paving : junk;
-            let soffit = false;
+            let soffit = false, under = false;
             for (const key of ['l', 'r']) {
                 // The paving is laid between the rows, not row by row: the edge between two rows is read every
                 // PAVING_STEP_M for the side road beside it (`foot.gore`), and each step paved out to it. The ride's rows
@@ -2998,6 +3017,14 @@ class RoadMesh {
                 };
                 if (kind === 'deck' || parapetOn(k, key)) rails[kind === 'deck' ? 'wall' : 'stone'][key].push({ k, pa: seat(pa, k), pb: seat(pb, k + 1), o, drawn, oa: kind === 'wall' ? faceOut(k, key) : RoadMesh.outward(sides[k])[key], ob: kind === 'wall' ? faceOut(k + 1, key) : RoadMesh.outward(sides[k + 1])[key], ua: kind === 'wall' ? alongOf(k, key) : NaN, ub: kind === 'wall' ? alongOf(k + 1, key) : NaN });
                 if (kind === 'deck') soffit = true;
+                else if (lintel) under = true;
+            }
+            // Under a lintel the road is a deck over the road below: its underside, and its edge on a side with no wall
+            // (the ribbon alone was there, seen from below with its lines through it)
+            if (under && !soffit) {
+                const low = p => [p[0], p[1] - RoadMesh.DECK_M, p[2]], a = sides[k], b = sides[k + 1];
+                RoadMesh.quad(wallOut, low(a.l), low(b.l), low(b.r), low(a.r), colors.deck);
+                for (const key of ['l', 'r']) if (!kindOf(k, key)) RoadMesh.quad(wallOut, a[key], b[key], low(b[key]), low(a[key]), colors.deck);
             }
             // Under an overhanging edge: the soffit, from one edge to the other at the deck's depth
             if (soffit) {

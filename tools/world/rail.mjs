@@ -55,6 +55,7 @@ export const RAIL_FLAG = Object.freeze({ tunnel: 1, bridge: 2, gallery: 4, roofe
 //   separateM      a track this far over or under a road is grade separated from it (a bridge or a tunnel);
 //                  overTubeM over a road's tube, underDeckM under a road's bridge (or a track's bridge over a road)
 //   laidDeckM      a track laid by a junction this far over the land stands on a deck (the lines whole)
+//   sidingClearM   a siding's laid dead end keeps this far from another line's tunnel (the lines whole)
 //   crossingDyM    a track that crosses a road within this of its height crosses it on a level crossing
 //   crossingEaseM  past a level crossing's band the track eases back to its own height over this length
 //   pushMaxM       a track moves at most this far square off a road's band
@@ -77,7 +78,7 @@ export const RAIL = Object.freeze({
   stepM: 5, minRunM: 40, smoothM: 30,
   bedHalfM: Object.freeze({ standard: 3.0, narrow: 2.4, funicular: 1.6 }),
   trackGapM: Object.freeze({ standard: 4.5, narrow: 3.8, funicular: 3.0 }),
-  laidDeckM: 5, roadClearM: 0.5, vergeM: 1.1, tubeWallM: 2.2, overTubeM: 4, underDeckM: 4.5, separateM: 6, crossingDyM: 2, crossingEaseM: 25,
+  laidDeckM: 5, sidingClearM: 22, roadClearM: 0.5, vergeM: 1.1, tubeWallM: 2.2, overTubeM: 4, underDeckM: 4.5, separateM: 6, crossingDyM: 2, crossingEaseM: 25,
   pushMaxM: 6, pushEaseM: 40,
   stationSnapM: 40, serviceMinM: 400,
   platformM: Object.freeze({ standard: 160, narrow: 90, funicular: 20 }),
@@ -601,6 +602,7 @@ export function buildRail({ world, rows, stationRows, whole = false }) {
     for (const pc of pieces) for (const p of pc.samples) {
       if (p.f & RAIL_FLAG.laid && !(p.f & RAIL_FLAG.bridge) && hubs.some(n => Math.hypot(n.x - p.x, n.z - p.z) < n.half + 2 && Math.abs(n.y - p.y) < RAIL.crossingDyM)) p.f |= RAIL_FLAG.crossing;
     }
+    trimSidings(pieces);
   } else pieces = cutAtJunctions(pieces, world, roads);
   report.pieces = pieces.length;
   // a tunnel's samples where the land comes within shallowM of its roof
@@ -642,6 +644,20 @@ export function buildRail({ world, rows, stationRows, whole = false }) {
   for (const st of stations) Object.assign(st, platformOf(st, pieceAt.get(st.piece), pieces, roads, world.buildings || []));
   report.stations = stations.map(st => ({ name: st.name, platformM: st.platformM, building: !!st.building }));
   return { rail: encodeRail({ pieces, routes, stations, crossings: crossingList }), report };
+}
+
+// A siding's laid end that no other track carries on from, taken back while it lies beside another line's tunnel: its bed
+// cut the earth off the tunnel's roof, as at Airolo, where the line goes in under a roundabout
+export function trimSidings(pieces) {
+  const F = RAIL_FLAG, tunnels = pieces.flatMap(pc => pc.samples.filter(p => p.f & F.tunnel).map(p => ({ id: pc.id, x: p.x, z: p.z })));
+  for (const pc of pieces) for (const end of [0, 1]) {
+    const at = () => pc.samples[end ? pc.samples.length - 1 : 0];
+    if (pieces.some(o => o !== pc && o.samples.some(p => Math.hypot(p.x - at().x, p.z - at().z) < 2))) continue;
+    let cut = false;
+    while (pc.samples.length > 3 && at().f & F.siding && at().f & F.laid && tunnels.some(t => t.id !== pc.id && Math.hypot(t.x - at().x, t.z - at().z) < RAIL.sidingClearM)) { end ? pc.samples.pop() : pc.samples.shift(); cut = true; }
+    if (!cut) continue;
+    if (!end) { const s0 = pc.samples[0].s; for (const p of pc.samples) p.s -= s0; pc.a = `${at().x.toFixed(1)},${at().z.toFixed(1)}`; } else pc.b = `${at().x.toFixed(1)},${at().z.toFixed(1)}`;
+  }
 }
 
 // The pieces without the samples in a road junction's disc (clearances), each remaining run of minRunM or more a piece

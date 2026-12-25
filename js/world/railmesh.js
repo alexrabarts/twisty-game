@@ -36,6 +36,8 @@ class RailMesh {
     static get HEADROOM_UNDER_M() { return 3; }
     static get LINTEL_M() { return 0.7; }
     // Metres of tunnel lining drawn in from each portal (a dark cap closes it), and the headwall's reach past the tube
+    // How far a level crossing's panels stand over the road's surface: under this they flickered with it from afar
+    static get PANEL_UP_M() { return 0.02; }
     static get LINING_M() { return WorldRail.PORTAL_BOX_M; }
     static get HEADWALL_SIDE_M() { return 3.2; }
     static get HEADWALL_MAX_M() { return 12; }
@@ -54,7 +56,7 @@ class RailMesh {
         }));
     }
 
-    constructor(rail, { landAt = () => null, colourAt = null, roads = null, sheds = [], crossings = [], coarse = false } = {}) {
+    constructor(rail, { landAt = () => null, colourAt = null, roads = null, surfaceAt = null, sheds = [], crossings = [], coarse = false } = {}) {
         this.rail = rail;
         // (coarse: every track at the far level, its structures as far; a stop's held shot, whose window has no room)
         this.coarse = coarse;
@@ -68,6 +70,8 @@ class RailMesh {
         this.bank = { positions: [], shades: [] };
         this.sheds = sheds;
         this.crossings = crossings;
+        // (the road's surface as it is drawn, where it is drawn: its camber and its ramps in a junction)
+        this.surfaceAt = surfaceAt;
         this.galleryMemo = new Map();
         // triangles by part, for the budget's report (RailMesh.tallied wraps each part's builder)
         this.tally = {};
@@ -213,6 +217,7 @@ class RailMesh {
             return d < RailMesh.DETAIL_M ? 3 : d < RailMesh.NEAR_M ? 2 : d < RailMesh.FAR_M ? 1 : 0;
         };
         const tube = k => k >= 0 && k < pc.n - 1 && (pc.f[k] & F.tunnel) !== 0;
+        for (const end of pc.mouths || []) if (level(end)) this.portal(out, pc, end, end ? -1 : 1);
         let spanEnd = -1;
         for (let i = 0; i + 1 < pc.n; i++) {
             const lv = level(i);
@@ -442,14 +447,35 @@ class RailMesh {
         }
     }
 
+    // The height a level crossing lies at over (x, z): the road's own there, or the track's (`y`) where no road is
+    crossingY(x, z, y) {
+        let on = this.surfaceAt ? this.surfaceAt(x, z, y) : null, depth = -Infinity;
+        if (on === null && this.roads) this.roads(x, z, 0.3, r => { if (Math.abs(r.y - y) < 2 && r.depth > depth) { on = r.y; depth = r.depth; } });
+        return on === null ? y : on;
+    }
+
+    // The rails in a road, a metre at a time on its surface, between the crossing's panels. Laid straight at the track's
+    // own height they went down through the road's camber and ended in the middle of it
+    flushRails(out, pc, i) {
+        const C = RailMesh.COLOUR, g = pc.section.gauge / 2, n = Math.max(1, Math.ceil(pc.s[i + 1] - pc.s[i]));
+        const on = (fr, u, up) => { const p = RailMesh.at(fr, u, 0); return [p[0], this.crossingY(p[0], p[2], p[1]) + up, p[2]]; };
+        for (let m = 0; m < n; m++) {
+            const a = RailMesh.frame(pc, i, m / n), b = RailMesh.frame(pc, i, (m + 1) / n);
+            const strip = (u0, u1, up, colour) => RailMesh.quad(out, on(a, u0, up), on(b, u0, up), on(b, u1, up), on(a, u1, up), colour);
+            for (const u of RailMesh.tracks(pc, i)) {
+                for (const [u0, u1] of [[-g - 0.6, -g], [-g, 0], [0, g], [g, g + 0.6]]) strip(u + u0, u + u1, RailMesh.PANEL_UP_M, C.panel);
+                for (const sgn of [-1, 1]) strip(u + sgn * g - 0.035, u + sgn * g + 0.035, RailMesh.PANEL_UP_M + 0.012, C.railHead);
+            }
+        }
+    }
+
     // The two rails of each track of segment i: a head and two sides. `flush`: in a road (a level crossing), the head
     // just over the road's surface and no sides
     rails(out, pc, i, flush, sides = true) {
         const C = RailMesh.COLOUR;
+        if (flush) return this.flushRails(out, pc, i);
         const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, i + 1);
-        const head = 0.07, high = flush ? 0.012 : 0.16, top = flush ? 0.012 : 0;
-        // (in a road: the crossing's panels between and beside the rails, flush with its surface)
-        if (flush) for (const u of RailMesh.tracks(pc, i)) RailMesh.quad(out, RailMesh.at(a, u - pc.section.gauge / 2 - 0.6, 0.008), RailMesh.at(b, u - pc.section.gauge / 2 - 0.6, 0.008), RailMesh.at(b, u + pc.section.gauge / 2 + 0.6, 0.008), RailMesh.at(a, u + pc.section.gauge / 2 + 0.6, 0.008), C.panel);
+        const head = 0.07, high = 0.16, top = 0;
         for (const u of RailMesh.tracks(pc, i)) {
             for (const sgn of [-1, 1]) {
                 const r = u + sgn * pc.section.gauge / 2;
@@ -612,8 +638,50 @@ class RailMesh {
             walked += Math.abs(pc.s[j + into] - pc.s[j]);
             j += into;
         }
+        this.cover(pc, i, into, half, roof);
         const end = RailMesh.frame(pc, j);
         RailMesh.quad(out, RailMesh.at(end, -half, floor), RailMesh.at(end, half, floor), RailMesh.at(end, half, roof), RailMesh.at(end, -half, roof), C.void);
+    }
+
+    // The earth over a tunnel's first metres where the land lies lower than its roof: a bank over it in the land's colours,
+    // 1:1.5 down to the land at its sides and past its lining. With none the dark lining lay in the open as a black box
+    cover(pc, i, into, half, roof) {
+        const rows = [], side = half + 0.3, colour = p => (this.colourAt && this.colourAt(p[0], p[2])) || RoadMesh.APRON_LINEAR;
+        const land = p => { const y = this.landAt(p[0], p[2]); return y === null ? Infinity : y; };
+        // From `p` down along (dx, dz) at 1:1.5 to the land, or to the edge of a road
+        const down = (p, dx, dz) => {
+            let q = p;
+            for (let u = 0; u <= 15 && land(q) < q[1]; u += 0.5) {
+                const next = [p[0] + dx * u, p[1] - u / 1.5, p[2] + dz * u];
+                if (this.roadIn(next[0], next[2], next[1], next[1]) !== null) break;
+                q = next;
+            }
+            return q;
+        };
+        for (let j = i, walked = 0; j >= 0 && j < pc.n; j += into) {
+            const fr = RailMesh.frame(pc, j);
+            let up = roof + 0.3;
+            if (this.roads) for (const u of [-side, 0, side]) { const p = RailMesh.at(fr, u, 0); this.roads(p[0], p[2], 0.5, r => { if (r.y - fr.y > roof - 0.5) up = Math.min(up, r.y - fr.y - 0.4); }); }
+            const l = RailMesh.at(fr, -side, up), r = RailMesh.at(fr, side, up);
+            rows.push({ fr, l, r, left: down(l, -fr.rx, -fr.rz), right: down(r, fr.rx, fr.rz), bare: [l, r, RailMesh.at(fr, 0, up)].some(p => land(p) < p[1]) });
+            if (walked >= RailMesh.LINING_M || j + into < 0 || j + into >= pc.n) break;
+            walked += Math.abs(pc.s[j + into] - pc.s[j]);
+        }
+        const quad = (a, b, c, d) => RoadMesh.quad(this.bank, a, b, c, d, [colour(a), colour(b), colour(c), colour(d)]);
+        const face = (a, b, c, d) => (into > 0 ? quad(a, b, c, d) : quad(b, a, d, c));
+        for (let k = 0; k + 1 < rows.length; k++) {
+            const a = rows[k], b = rows[k + 1];
+            if (!a.bare && !b.bare) continue;
+            face(a.l, b.l, b.r, a.r);
+            face(a.left, b.left, b.l, a.l);
+            face(a.r, b.r, b.right, a.right);
+        }
+        const last = rows[rows.length - 1];
+        if (!last.bare) return;
+        const dx = Math.sin(last.fr.heading) * into, dz = Math.cos(last.fr.heading) * into, el = down(last.l, dx, dz), er = down(last.r, dx, dz);
+        face(last.l, el, er, last.r);
+        face(last.left, el, el, last.l);
+        face(last.r, er, er, last.right);
     }
 
     // A gallery from sample i to j: the roof, the solid wall on the mountain side, pillars and a parapet on the valley
@@ -732,7 +800,13 @@ class RailMesh {
         const rx = c.rz, rz = -c.rx;
         for (const sgn of [-1, 1]) {
             // (on the road's right as it meets the track, beside its band, back from the track's bed)
-            const px = c.x + c.rx * sgn * (c.trackHalf + 2) + rx * sgn * (c.half + 0.6), pz = c.z + c.rz * sgn * (c.trackHalf + 2) + rz * sgn * (c.half + 0.6);
+            let px = 0, pz = 0, aside = 0.6;
+            // (and further out where another road joins there: one stood in a side road's mouth near Hospental)
+            for (; aside <= 6; aside += 0.5) {
+                px = c.x + c.rx * sgn * (c.trackHalf + 2) + rx * sgn * (c.half + aside); pz = c.z + c.rz * sgn * (c.trackHalf + 2) + rz * sgn * (c.half + aside);
+                if (this.roadIn(px, pz, c.y, c.y + 1, 0.3) === null) break;
+            }
+            if (aside > 6) continue;
             const heading = Math.atan2(c.rx, c.rz) + (sgn > 0 ? 0 : Math.PI);
             RailMesh.box(out, px, c.y + 1.25, pz, 0.1, 2.5, 0.1, heading, C.post);
             for (const tilt of [0.6, -0.6]) {

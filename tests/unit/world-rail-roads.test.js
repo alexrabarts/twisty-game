@@ -72,3 +72,27 @@ describe.each(FOLDERS)('the railway of %s', dir => {
         expect([...faults]).toEqual([]);
     }, 120000);
 });
+
+describe('one track in a road', () => {
+    const track = f => new WorldRail({ pieces: [{ id: 0, gauge: 'standard', x: Float64Array.from([0, 0, 0, 0, 0]), z: Float64Array.from([0, 5, 10, 15, 20]), y: new Float64Array(5).fill(100), f: Int32Array.from(f), piers: [] }], routes: [], stations: [] });
+    const F = WorldRail.FLAG;
+
+    test('a level crossing lies on the road, over its camber', () => {
+        const road = x => 100.3 - Math.abs(x) * 0.03;
+        const mesh = new RailMesh(track(new Array(5).fill(F.crossing)), { surfaceAt: road }), out = mesh.build(0, 10);
+        const low = [];
+        // (the overhead wires left out)
+        out.positions.forEach((v, k) => { if (k % 3 === 0 && out.positions[k + 1] < 103) low.push(out.positions[k + 1] - road(v)); });
+        expect(low.length).toBeGreaterThan(100);
+        expect(Math.min(...low)).toBeGreaterThan(0.01);
+        expect(Math.max(...low)).toBeLessThan(0.06);
+    });
+
+    test('a tunnel whose roof stands over the land is covered with earth down to it, and one deep in the hill is not', () => {
+        const bank = land => { const mesh = new RailMesh(track([0, 0, F.tunnel, F.tunnel, F.tunnel]), { landAt: () => land }); mesh.build(0, 10); return mesh.bank.positions; };
+        expect(bank(130)).toHaveLength(0);
+        const heights = bank(101).filter((_, k) => k % 3 === 1);
+        expect(Math.max(...heights)).toBeGreaterThan(104);
+        expect(Math.min(...heights)).toBeLessThan(101.1);
+    });
+});

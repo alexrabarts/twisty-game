@@ -116,6 +116,18 @@ class WorldRail {
             if (pc.f[end === 0 ? 0 : pc.n - 2] & (WorldRail.FLAG.tunnel | WorldRail.FLAG.bridge)) continue;
             if (!this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc)) this.openEnds.add(`${pc.id}:${end}`);
         }
+        // The tunnels that end where a piece ends and open track carries on from it (`pc.mouths`: those end samples): a
+        // portal stands there as inside a piece, one for tracks that come out together, the widest's. With none the rails
+        // at Airolo ran into the grass under a roundabout
+        const taken = [], tunnel = WorldRail.FLAG.tunnel;
+        for (const pc of this.pieces) pc.mouths = [];
+        for (const { pc, end } of this.pieces.flatMap(pc => [0, pc.n - 1].map(end => ({ pc, end }))).sort((a, b) => WorldRail.tubeHalf(b.pc, b.end) - WorldRail.tubeHalf(a.pc, a.end))) {
+            if (!(pc.f[end ? pc.n - 2 : 0] & tunnel)) continue;
+            if (!this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc && !(o.pc.f[o.i] & tunnel))) continue;
+            if (taken.some(t => Math.hypot(t.x - pc.x[end], t.z - pc.z[end]) < WorldRail.END_NEAR_M)) continue;
+            taken.push({ x: pc.x[end], z: pc.z[end] });
+            pc.mouths.push(end);
+        }
         this.stations = (rail.stations || []).map(st => this.station(st)).filter(Boolean);
         this.routes = (rail.routes || []).map(r => this.route(r)).filter(Boolean);
     }
@@ -372,11 +384,17 @@ class WorldRail {
             const deep = i => i >= 0 && i < pc.n - 1 && (pc.f[i] & F.tunnel) !== 0;
             const portals = [];
             for (let i = 1; i + 1 < pc.n; i++) if (deep(i) !== deep(i - 1)) portals.push(pc.s[i]);
+            for (const end of pc.mouths || []) portals.push(pc.s[end]);
             const lined = i => portals.some(p => (p <= pc.s[i] && pc.s[i] - p < WorldRail.PORTAL_BOX_M) || (p >= pc.s[i + 1] && p - pc.s[i + 1] < WorldRail.PORTAL_BOX_M));
             const corners = (i, half) => {
                 const h = pc.heading[i], cx = Math.cos(h), sz = Math.sin(h);
                 return [[pc.x[i] - half * cx, pc.y[i] + pc.section.formationY, pc.z[i] + half * sz], [pc.x[i] + half * cx, pc.y[i] + pc.section.formationY, pc.z[i] - half * sz]];
             };
+            // (at a piece's end the mouth is laid straight on: the open track there is another piece's)
+            for (const end of pc.mouths || []) {
+                const [la, ra] = corners(end, WorldRail.tubeHalf(pc, end)), h = pc.heading[end], d = (end ? 1 : -1) * WorldRail.MOUTH_M, on = p => [p[0] + Math.sin(h) * d, p[1], p[2] + Math.cos(h) * d];
+                out.push({ la, ra, lb: on(la), rb: on(ra), roof: pc.section.roof - pc.section.formationY, mouth: true, rail: true });
+            }
             for (let i = 0; i + 1 < pc.n; i++) {
                 const half = WorldRail.tubeHalf(pc, i);
                 if (tube(i) && ((pc.f[i] & F.gallery) || lined(i))) {
@@ -413,6 +431,7 @@ class WorldRail {
             const h = pc.heading[k];
             out.push({ x: pc.x[k], z: pc.z[k], ux: Math.sin(h) * into, uz: Math.cos(h) * into, half: WorldRail.tubeHalf(pc, k) });
         }
+        for (const k of pc.mouths || []) if (Math.abs(pc.s[k] - pc.s[i]) <= reach + 10) out.push({ x: pc.x[k], z: pc.z[k], ux: Math.sin(pc.heading[k]) * (k ? -1 : 1), uz: Math.cos(pc.heading[k]) * (k ? -1 : 1), half: WorldRail.tubeHalf(pc, k) });
         return out;
     }
 
