@@ -3,7 +3,7 @@
 // a car's procedural model for the modelled one keeps the wheels on their
 // hubs, the car's footprint, its colours and the parts Car.update drives. It
 // draws no random number, and a file that fails leaves the procedural car.
-// Real modules on real three r150; fetch reads the files from disk.
+// Real modules on real three.js; fetch reads the files from disk.
 import { readFileSync, statSync } from 'node:fs';
 import { Blob } from 'node:buffer';
 import { TextDecoder } from 'node:util';
@@ -78,7 +78,7 @@ const settle = () => new Promise(done => setTimeout(done, 0));
 // The far side's pane seen from inside through the near one is an opaque wall in the cabin's colour, matt; the near pane
 // stays see-through (js/carmodels.js seeThrough)
 function expectSolidFromInside(material) {
-    const shader = { fragmentShader: '#include <color_fragment>\n#include <metalnessmap_fragment>\n#include <output_fragment>' };
+    const shader = { fragmentShader: '#include <color_fragment>\n#include <metalnessmap_fragment>\n#include <opaque_fragment>' };
     material.onBeforeCompile(shader);
     expect(shader.fragmentShader).toContain('if ( paneInside ) diffuseColor.rgb');
     expect(shader.fragmentShader).toContain('diffuseColor.a = paneInside ? 1.000 :');

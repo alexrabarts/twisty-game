@@ -599,8 +599,8 @@ float waterDepth = vWater.x;
 diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
             output: `
 {
-    vec3 V = geometry.viewDir;
-    vec3 N = geometry.normal;
+    vec3 V = geometryViewDir;
+    vec3 N = geometryNormal;
     float NdV = saturate(dot(N, V));
     float F = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
     vec3 refl = vec3(0.0);
@@ -631,7 +631,7 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
     alpha *= 1.0 - smoothstep(uFade.x, uFade.y, waterDist);
     diffuseColor.a = alpha;
 }
-#include <output_fragment>`
+#include <opaque_fragment>`
         };
     }
 
@@ -653,7 +653,7 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
                 .replace('#include <common>', `#include <common>${F.common}`)
                 .replace('#include <color_fragment>', `#include <color_fragment>${F.colour}`)
                 .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${F.normal}`)
-                .replace('#include <output_fragment>', F.output);
+                .replace('#include <opaque_fragment>', F.output);
         };
         material.customProgramCacheKey = () => 'world-water';
         material.userData.water = true;

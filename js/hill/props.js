@@ -563,7 +563,7 @@ class HillProps {
         ctx.lineWidth = 3;
         for (let y = 104; y < 156; y += 8) { ctx.beginPath(); ctx.moveTo(248, y); ctx.lineTo(264, y + 4); ctx.stroke(); }
         const texture = new THREE.CanvasTexture(canvas);
-        texture.encoding = THREE.sRGBEncoding;
+        texture.colorSpace = THREE.SRGBColorSpace;
         return texture;
     }
 

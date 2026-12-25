@@ -1,5 +1,5 @@
 // Loads the real game scripts (classic browser scripts, no exports) against the
-// real three r150 instead of the mock in tests/setup.js. Plain ESM with no jest
+// real three.js instead of the mock in tests/setup.js. Plain ESM with no jest
 // dependency, so a tool can load the game the same way.
 //
 // three and the browser globals are passed to the scripts as function
@@ -8,12 +8,18 @@
 import { webcrypto } from 'node:crypto';
 import { TextDecoder as NodeTextDecoder } from 'node:util';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 
 const root = new URL('../../', import.meta.url);
 
+// The page's own file (js/vendor/three.js, tools/three-bundle.mjs)
+let three = null;
 export function realThree() {
-    return createRequire(import.meta.url)('three');
+    if (!three) {
+        three = new Function(`${loadScript('vendor/three.js')}\nreturn THREE;`)();
+        // (the tests read a colour's hex as the plain number the scripts wrote; js/graphics.js turns this on in the game)
+        three.ColorManagement.enabled = false;
+    }
+    return three;
 }
 
 export function loadScript(name) {

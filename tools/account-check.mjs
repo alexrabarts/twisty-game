@@ -176,7 +176,6 @@ async function openGame(viewport, { authDown = false } = {}) {
         if ((url.host === AUTH_HOST || url.host === 'localhost:9099') && authDown) return request.abort('internetdisconnected');
         if (url.host === AUTH_HOST || url.host === 'localhost:9099') return request.continue();
         if (url.pathname === '/js/firebase-config.js' && url.host === `127.0.0.1:${port}`) return request.respond({ status: 200, contentType: 'text/javascript', body: configSource });
-        if (/three@0\.150\.0\/build\/three\.min\.js/.test(request.url())) return request.respond({ status: 200, contentType: 'text/javascript', body: readFileSync(join(root, 'node_modules/three/build/three.min.js')) });
         if (BLOCKED_HOSTS.some(host => url.hostname.endsWith(host)) && !ALLOWED_GOOGLE.includes(url.hostname)) {
             blocked.push(request.url());
             return request.abort();

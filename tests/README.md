@@ -8,7 +8,7 @@ Jest runs the unit tests under jsdom. Chrome-driven tools (`tools/terrain-check.
 tests/
 ├── setup.js          Global THREE mock and browser stubs for the jest suites
 ├── helpers/
-│   └── load-game.js  Loads the real game scripts against real three r150
+│   └── load-game.js  Loads the real game scripts against real three.js
 ├── fixtures/world/   World data folders the suites ride (a small synthetic world and others)
 ├── unit/             Jest unit tests
 └── integration/      gameloop test, leaderboard flow (needs the Firebase emulator, skipped by default)
@@ -19,7 +19,7 @@ tests/
 Some unit tests exercise a replica: they restate a formula inline or run against the mock in `setup.js`, so they cannot notice drift in `js/`. Most load real game files:
 
 - `tests/unit/leaderboard.test.js` evaluates `js/leaderboard.js` (a plain script, no exports) and tests the real `LeaderboardService`.
-- `tests/helpers/load-game.js` loads `js/world/*.js`, `vehicle.js`, `traffic.js`, `tours.js` and the rest and passes the real three r150 (devDependency `three`) in as a function parameter, with a stub 2D canvas. The mock in `setup.js` is neither used nor replaced. It loads the old procedural legs' scripts too (`terrain.js`, `environment.js`, `course.js`, `world/legroute.js`), which the page no longer loads: `tests/unit/world-route.test.js`, `world-projection.test.js` and `world-verge.test.js` still build an old leg with `buildEnvironment(game, legIndex)`.
+- `tests/helpers/load-game.js` loads `js/world/*.js`, `vehicle.js`, `traffic.js`, `tours.js` and the rest and passes the real three.js (devDependency `three`) in as a function parameter, with a stub 2D canvas. The mock in `setup.js` is neither used nor replaced. It loads the old procedural legs' scripts too (`terrain.js`, `environment.js`, `course.js`, `world/legroute.js`), which the page no longer loads: `tests/unit/world-route.test.js`, `world-projection.test.js` and `world-verge.test.js` still build an old leg with `buildEnvironment(game, legIndex)`.
 
 ## Running
 

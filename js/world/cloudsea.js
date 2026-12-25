@@ -148,7 +148,7 @@ const CloudSea = {
         float alpha = uThin * mix(0.45, 0.85, smoothstep(0.2, 0.7, n)) * (1.0 - smoothstep(3800.0, 4450.0, far));
         gl_FragColor = vec4(colour, alpha);
         #include <tonemapping_fragment>
-        #include <encodings_fragment>
+        #include <colorspace_fragment>
     }`,
 
     // The sun through the share of the layer that is over the rider

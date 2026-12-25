@@ -385,7 +385,10 @@ float roadsideKeep(float d) { return min(1.0, pow(${f(Roadside.FULL_M)} / max(d,
             .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
 #if defined(DOUBLE_SIDED) && !defined(FLAT_SHADED)
 normal = normal * faceDirection;
-geometryNormal = normal;
+nonPerturbedNormal = normal;
+#ifdef USE_NORMALMAP_TANGENTSPACE
+tbn = mat3(tbn[0] * faceDirection, tbn[1] * faceDirection, normal);
+#endif
 #endif`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0

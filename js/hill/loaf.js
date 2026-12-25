@@ -269,7 +269,7 @@ class HillLoaf {
     // A canvas texture
     static texture(canvas, srgb, anisotropy) {
         const t = new THREE.CanvasTexture(canvas);
-        if (srgb) t.encoding = THREE.sRGBEncoding;
+        if (srgb) t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = anisotropy;
         return t;
     }

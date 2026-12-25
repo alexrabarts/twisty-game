@@ -600,14 +600,14 @@ describe('TerrainMesh', () => {
             });
         }
         // Three flips a two-sided material's normal on a back face; the land's materials take that back
-        expect(THREE.ShaderChunk.normal_fragment_begin).toContain('normal = normal * faceDirection');
+        expect(THREE.ShaderChunk.normal_fragment_begin).toContain('normal *= faceDirection');
         for (const material of [TerrainMesh.material(), Horizon.material()]) {
             expect(material.side).toBe(THREE.DoubleSide);
             const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
             material.onBeforeCompile(shader, null);
             const after = shader.fragmentShader.split('#include <normal_fragment_begin>')[1];
             expect(after).toBeDefined();
-            expect(after.trimStart()).toMatch(/^#if defined\(DOUBLE_SIDED\) && !defined\(FLAT_SHADED\)\s+normal = normal \* faceDirection;\s+geometryNormal = normal;\s+#endif/);
+            expect(after.trimStart()).toMatch(/^#if defined\(DOUBLE_SIDED\) && !defined\(FLAT_SHADED\)\s+normal = normal \* faceDirection;\s+nonPerturbedNormal = normal;\s+#ifdef USE_NORMALMAP_TANGENTSPACE\s+tbn = mat3\(tbn\[0\] \* faceDirection, tbn\[1\] \* faceDirection, normal\);\s+#endif\s+#endif/);
         }
     });
 
@@ -643,7 +643,7 @@ describe('TerrainMesh', () => {
         // The colour is mixed before the grain both take, the normal after the two-sided flip is taken back
         const f = tile.fragmentShader;
         expect(f.indexOf('edgeShare(vLandPos.xz)')).toBeLessThan(f.indexOf('float tuft'));
-        expect(f.indexOf('normal = normal * faceDirection;\ngeometryNormal')).toBeLessThan(f.indexOf('texture2D(tEdgeNormal'));
+        expect(f.indexOf('normal = normal * faceDirection;\nnonPerturbedNormal')).toBeLessThan(f.indexOf('texture2D(tEdgeNormal'));
         // Off without a far grid; on, at EDGE_M, with one
         LandShade.setEdge(null, null);
         expect(LandShade.edgeUniforms.uEdgeM.value).toBe(0);
@@ -1511,8 +1511,8 @@ describe('RoadSurface', () => {
                 expect(texture.anisotropy).toBeGreaterThanOrEqual(8);
                 expect(texture.wrapS).toBe(THREE.RepeatWrapping);
             }
-            expect(surface.map.encoding).toBe(THREE.sRGBEncoding);
-            expect(surface.normal.encoding).not.toBe(THREE.sRGBEncoding);
+            expect(surface.map.colorSpace).toBe(THREE.SRGBColorSpace);
+            expect(surface.normal.colorSpace).not.toBe(THREE.SRGBColorSpace);
             // A normal map points out of the surface on average, and is not flat
             const d = surface.normal.image.data;
             let z = 0, spread = 0;

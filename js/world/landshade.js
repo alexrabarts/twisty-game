@@ -476,7 +476,7 @@ if (edgeAt > 0.0) {
 if (edgeAt > 0.0) {
     vec3 farN = texture2D(tEdgeNormal, edgeAtUv).xyz * 2.0 - 1.0;
     normal = normalize(mix(normal, normalize((viewMatrix * vec4(farN, 0.0)).xyz), edgeAt));
-    geometryNormal = normal;
+    nonPerturbedNormal = normal;
 }`;
     }
 
@@ -676,7 +676,10 @@ float landNoise(vec2 p) {
                 .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>${detail ? `
 #if defined(DOUBLE_SIDED) && !defined(FLAT_SHADED)
 normal = normal * faceDirection;
-geometryNormal = normal;
+nonPerturbedNormal = normal;
+#ifdef USE_NORMALMAP_TANGENTSPACE
+tbn = mat3(tbn[0] * faceDirection, tbn[1] * faceDirection, normal);
+#endif
 #endif` : ''}${edge ? LandShade.EDGE_NORMAL : ''}`)
                 .replace('#include <color_fragment>', edge ? `#include <color_fragment>${LandShade.EDGE_COLOUR}` : '#include <color_fragment>')
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>

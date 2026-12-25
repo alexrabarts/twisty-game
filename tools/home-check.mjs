@@ -182,7 +182,6 @@ async function run(browser, port, name) {
     page.on('request', request => {
         const target = new URL(request.url());
         if (BLOCKED_HOSTS.some(host => target.hostname.endsWith(host))) request.abort();
-        else if (/jsdelivr\.net\/npm\/three@0\.150\.0\/build\/three\.min\.js/.test(request.url())) request.respond({ status: 200, contentType: 'text/javascript', body: readFileSync(join(root, 'node_modules/three/build/three.min.js')) });
         else request.continue();
     });
     page.on('pageerror', error => errors.push(error.message));

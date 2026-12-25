@@ -4,7 +4,7 @@
 // A rider of the touring crew rides at the pace of its own traits (CHARACTERS `traits`, Traffic.PACES): in a world its
 // trait for the kind of road it is on (WorldRoute.kindAt: hairpin, mountain, country), which blends along the road. Every rule reads CHARACTERS and the route, so a new
 // character with traits and a new world are held with no line added here.
-// Real classes on real three r150 and the real Tremola slice, read from disk.
+// Real classes on real three.js and the real Tremola slice, read from disk.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, test, expect, beforeAll } from '@jest/globals';

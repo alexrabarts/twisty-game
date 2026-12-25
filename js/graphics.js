@@ -8,19 +8,23 @@ if (typeof THREE !== 'undefined' && THREE.ColorManagement) {
     THREE.ColorManagement.enabled = true;
 }
 
-// Three r150 includes its bicubic filter in every shader, even the ones which never call it.
-// WebGL 1 rejects the whole program on textureSize and textureLod before it can draw a single pixel.
-if (typeof THREE !== 'undefined' && THREE.REVISION === '150' && THREE.ShaderChunk) {
-    const common = THREE.ShaderChunk.common;
-    const start = common.indexOf('vec4 bicubic(');
-    // Road and building shaders can let WebGL 1 choose a mip level from the UVs.
-    if (start >= 0) THREE.ShaderChunk.common = `${common.slice(0, start)}
-#if __VERSION__ >= 300
-${common.slice(start)}
-#else
-#define textureGrad(t, uv, gx, gy) texture2D(t, uv)
-#endif
-`;
+// The game's lights, materials and sky were tuned on a three.js that lit differently. These keep that look:
+//   - a light's intensity was scaled by pi before the surface's own 1 / pi, and now is not;
+//   - a spot light's reach fell off straight to its distance, not by the inverse square;
+//   - the ambient and hemisphere lights gave no reflection, and now light the reflection of a smooth surface too
+if (typeof THREE !== 'undefined' && THREE.ShaderChunk && THREE.ShaderChunk.lights_pars_begin) {
+    const swap = (chunk, from, to) => {
+        const text = THREE.ShaderChunk[chunk];
+        if (!text.includes(from)) throw new Error(`Graphics: three's ${chunk} is not the one the lights were matched for: ${from.slice(0, 60)}`);
+        THREE.ShaderChunk[chunk] = text.replace(from, to);
+    };
+    swap('lights_pars_begin', 'vec3 irradiance = ambientLightColor;', 'vec3 irradiance = ambientLightColor * PI;');
+    swap('lights_pars_begin', 'light.color = directionalLight.color;', 'light.color = directionalLight.color * PI;');
+    swap('lights_pars_begin', 'light.color = pointLight.color;', 'light.color = pointLight.color * PI;');
+    swap('lights_pars_begin', 'light.color = spotLight.color * spotAttenuation;', 'light.color = spotLight.color * spotAttenuation * PI;');
+    swap('lights_pars_begin', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight );', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight ) * PI;');
+    swap('lights_pars_begin', 'float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );', 'if ( cutoffDistance > 0.0 && decayExponent > 0.0 ) return pow( saturate( - lightDistance / cutoffDistance + 1.0 ), decayExponent );\n\tfloat distanceFalloff = 1.0;');
+    swap('lights_fragment_begin', 'vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness );', 'vec3 radiance = vec3( 0.0 );');
 }
 
 // Sky look per time of day. The horizon colour is not listed here: it always
@@ -319,7 +323,7 @@ const GFX_SKY_FRAGMENT = `
         // No-ops inside the HDR pipeline (the composite pass does both).
         // Without it the renderer tone-maps and encodes in each material.
         #include <tonemapping_fragment>
-        #include <encodings_fragment>
+        #include <colorspace_fragment>
     }
 `;
 
@@ -960,11 +964,11 @@ class Graphics {
 
         if (this.postEnabled) {
             renderer.toneMapping = THREE.NoToneMapping;
-            renderer.outputEncoding = THREE.LinearEncoding;
+            renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
             this.setupPost();
         } else {
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.outputColorSpace = THREE.SRGBColorSpace;
         }
 
         this.createSky();
@@ -1329,8 +1333,8 @@ class Graphics {
                     const texture = material[slot];
                     if (texture && texture.isTexture && !this.seenTextures.has(texture)) {
                         this.seenTextures.add(texture);
-                        if (texture.encoding !== THREE.sRGBEncoding) {
-                            texture.encoding = THREE.sRGBEncoding;
+                        if (texture.colorSpace !== THREE.SRGBColorSpace) {
+                            texture.colorSpace = THREE.SRGBColorSpace;
                             texture.needsUpdate = true;
                         }
                     }

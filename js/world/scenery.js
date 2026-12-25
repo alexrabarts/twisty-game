@@ -1119,7 +1119,7 @@ class Scenery {
             const fill = A.fill.map(Scenery.srgbByte);
             for (let i = 0; i < size * size; i++) { data[i * 4] = fill[0]; data[i * 4 + 1] = fill[1]; data[i * 4 + 2] = fill[2]; data[i * 4 + 3] = 255; }
             const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
-            texture.encoding = THREE.sRGBEncoding;
+            texture.colorSpace = THREE.SRGBColorSpace;
             texture.flipY = false;
             texture.generateMipmaps = true;
             texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -1632,7 +1632,7 @@ class Scenery {
                 const texture = new THREE.Texture(await loadImage(`assets/village/surface/${map}.webp`));
                 texture.flipY = false;
                 texture.anisotropy = 4;
-                if (map === 'colour') texture.encoding = THREE.sRGBEncoding;
+                if (map === 'colour') texture.colorSpace = THREE.SRGBColorSpace;
                 texture.needsUpdate = true;
                 out[map] = texture;
             }));
@@ -1665,8 +1665,6 @@ class Scenery {
         }
         const attribute = new THREE.BufferAttribute(uv, 2);
         geometry.setAttribute('uv', attribute);
-        // (three r150 reads the occlusion map through a second set)
-        geometry.setAttribute('uv2', attribute);
     }
 
     // Parts as one geometry: their positions, normals, colours and indices, and the attributes `extra` gives each
@@ -1696,7 +1694,6 @@ class Scenery {
         if (out.uv.length) {
             const uv = new THREE.Float32BufferAttribute(out.uv, 2);
             geometry.setAttribute('uv', uv);
-            geometry.setAttribute('uv2', uv);
         }
         if (out.surfaceKind.length) geometry.setAttribute('surfaceKind', new THREE.Float32BufferAttribute(out.surfaceKind, 1));
         geometry.setIndex(out.index);
@@ -1711,13 +1708,15 @@ class Scenery {
     static atlasMaterial(material) {
         if (material.userData.atlas) return material;
         material.userData.atlas = true;
+        // (the face's own place, `vUv`, whatever maps the material has)
+        material.defines = { ...material.defines, USE_UV: '' };
         const before = material.onBeforeCompile;
         const key = `${material.customProgramCacheKey()}|atlas`;
         const cell = (Scenery.ATLAS_TILE + 2 * Scenery.ATLAS_PAD), size = 2 * cell;
         const inner = (Scenery.ATLAS_TILE / size).toFixed(6), pad = (Scenery.ATLAS_PAD / size).toFixed(6), step = (cell / size).toFixed(6);
         const sample = (chunk, names) => {
             let text = THREE.ShaderChunk[chunk];
-            for (const n of names) text = text.split(`texture2D( ${n}, vUv )`).join(`surfaceSample( ${n} )`).split(`texture2D( ${n}, vUv2 )`).join(`surfaceSample( ${n} )`);
+            for (const n of names) text = text.replace(new RegExp(`texture2D\\( ${n}, v\\w+Uv \\)`, 'g'), `surfaceSample( ${n} )`);
             return text;
         };
         material.onBeforeCompile = (shader, renderer) => {

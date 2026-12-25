@@ -114,7 +114,7 @@ const SceneAssets = (() => {
       map.flipY = false;
       map.wrapS = map.wrapT = THREE.RepeatWrapping;
       map.anisotropy = 2;
-      if (srgb) map.encoding = THREE.sRGBEncoding;
+      if (srgb) map.colorSpace = THREE.SRGBColorSpace;
       map.needsUpdate = true;
       return map;
     };
@@ -174,8 +174,6 @@ const SceneAssets = (() => {
         if (primitive.attributes.NORMAL !== undefined) geometry.setAttribute("normal", accessor(primitive.attributes.NORMAL));
         if (primitive.attributes.TEXCOORD_0 !== undefined) {
           geometry.setAttribute("uv", accessor(primitive.attributes.TEXCOORD_0));
-          // three r150 reads the occlusion map through a second UV set
-          geometry.setAttribute("uv2", geometry.attributes.uv);
         }
         if (primitive.attributes.COLOR_0 !== undefined) {
           geometry.setAttribute("color", accessor(primitive.attributes.COLOR_0));
