@@ -3050,3 +3050,13 @@ The owner: "use Google avatars where it makes sense - leaderboards, HUD, etc".
 - On the boards, the podium, the ghost list and beside a ghost's gap in the HUD, a rider's picture shows to everyone only when that rider turns it on (Settings, or the name entry). It is off at first: the boards are public, and the game had said that only initials show there.
 - One switch acts on every row of the rider, old rows too. Turning it off removes the address from the server, as does Delete my data.
 - The boards' part needs the new `myPicture` function and the new `getLeaderboard` and `getGhost`. Until the functions are deployed the switch is hidden and the boards look as before.
+
+## The front page stands in the game's own world (2026-12-25)
+
+The owner: "make more/all of that background in-game generated rather than flat? it looks bad in places and will drift from the real game as we update it".
+
+- The flat backdrop picture, its phone copy, the drawn fence and the tool that made them are gone. The bike stands at the lookout over Airolo as the game builds it: the road, the car park, its cars, the hills, the light.
+- The place is built after the page can be used, in short steps, behind the plain stage, and fades in when it is whole and its shaders are warm. The longest pause while it loads went from 987 ms to 155 ms on the Mac mini, and it shows after about 9 s there. The page takes input all that time.
+- The bike is set on the ground of the place and tilts to its slope, so both tyres touch it.
+- A browser that asks to save data keeps the plain stage.
+- A ride may start at any moment of it: the place is dropped first. Tested while it loads, while it builds and once it shows.
