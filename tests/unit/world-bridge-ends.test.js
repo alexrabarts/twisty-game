@@ -19,20 +19,21 @@ import { stagesFor } from '../helpers/world-stages.js';
 
 // (measured 2026-12-18 with the fill and the wings at the bridge ends; origin/main reads 20 to 156 voids, 8 to 77 faces and
 // 12 to 114 seams a stage on the same read. The table did not exist before this change.
-// 2026-12-22: 10 faces and 7 seams fewer, as the fills keep out of the ride's own other legs)
+// 2026-12-22: 10 faces and 7 seams fewer, as the fills keep out of the ride's own other legs.
+// 2026-12-25: 91 faces and 11 voids fewer: a bank's end that stands on the land keeps its place, and a low one goes on past a wall's end)
 const KNOWN = {
-    'gotthard-north': { voids: 15, faces: 21 },
-    tremola: { voids: 4, faces: 8 },
-    'airolo-lookout': { voids: 7, faces: 21 },
-    'lookout-andermatt': { voids: 25, faces: 21 },
-    'andermatt-goeschenen': { voids: 8, faces: 6 },
-    'goeschenen-susten': { voids: 17, faces: 40, seams: 2 },
-    'susten-gadmen': { voids: 34, faces: 14 },
-    'gadmen-innertkirchen': { voids: 8, faces: 12 },
-    'innertkirchen-guttannen': { voids: 12, faces: 3 },
-    'guttannen-grimsel': { voids: 17, faces: 12, seams: 2 },
-    'grimsel-furka': { voids: 4, faces: 10 },
-    'furka-hospental': { voids: 2, faces: 6, seams: 1 }
+    'gotthard-north': { voids: 14, faces: 9 },
+    tremola: { voids: 4, faces: 5 },
+    'airolo-lookout': { voids: 7, faces: 14 },
+    'lookout-andermatt': { voids: 22, faces: 11 },
+    'andermatt-goeschenen': { voids: 7, faces: 4 },
+    'goeschenen-susten': { voids: 15, faces: 15, seams: 1 },
+    'susten-gadmen': { voids: 34, faces: 6 },
+    'gadmen-innertkirchen': { voids: 8, faces: 4 },
+    'innertkirchen-guttannen': { voids: 12, faces: 1 },
+    'guttannen-grimsel': { voids: 16, faces: 6, seams: 2 },
+    'grimsel-furka': { voids: 2, faces: 7 },
+    'furka-hospental': { voids: 1, faces: 1, seams: 1 }
 };
 
 const game = loadGame(undefined, []);
