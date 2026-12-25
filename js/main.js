@@ -3214,25 +3214,6 @@ class Game {
             floor.receiveShadow = true;
             this.scene.add(floor);
             this.showcaseExtras.push(floor);
-
-            // The lookout over Airolo all round, its ground under the wheels: the stand and the plain floor go once it is
-            // in, and a shadow catcher takes the floor's place
-            if (typeof Garage !== 'undefined') {
-                const small = Math.min(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1) < 1300 && window.innerWidth < 900;
-                const shade = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.6 }));
-                shade.rotation.x = -Math.PI / 2;
-                shade.position.set(this.showcaseSpot.x, this.showcaseSpot.y + 0.004, this.showcaseSpot.z);
-                shade.receiveShadow = true;
-                shade.visible = false;
-                const place = Garage.backdrop(this.showcaseSpot, small, () => {
-                    platform.visible = floor.visible = false;
-                    shade.visible = fence.visible = true;
-                });
-                const fence = Garage.fence(this.showcaseSpot);
-                fence.visible = false;
-                this.scene.add(place, shade, fence);
-                this.showcaseExtras.push(place, shade, fence);
-            }
         }
 
         this.graphics.fixColorSpaces();
@@ -3243,6 +3224,103 @@ class Game {
         this.showcaseT = 0;
         this.turnShowcaseByHand();
         this.startMenuShowcaseLoop();
+        this.raiseGaragePlace();
+    }
+
+    // The place the riders stand in on the menu: the ride's own world at Garage.PLACE's start bay (WorldEnvironment), so
+    // the menu shows the game as it is now. It loads beside the menu, over the plain stage, and is built a few ms a
+    // frame (stepGaragePlace); a place that does not come leaves the plain stage. One that is still loading when a ride
+    // starts is dropped (`wanted`)
+    async raiseGaragePlace() {
+        if (this.garagePlace || this.environment || typeof WorldEnvironment === 'undefined') return;
+        const place = this.garagePlace = { env: null, shown: false, still: 0, began: performance.now() };
+        const wanted = () => this.garagePlace === place && !this.environment;
+        try {
+            const env = await WorldEnvironment.load(this.scene, { id: Garage.PLACE, wanted });
+            if (!env) return;
+            env.group.visible = false;
+            env.guide.dispose();
+            if (typeof LegStart !== 'undefined') await LegStart.loadPrevious(env);
+            if (!wanted()) return void env.dispose();
+            const start = env.startPosition(), [dx, dz] = Garage.STEP;
+            place.spot = new THREE.Vector3(start.x + dx, start.y, start.z + dz);
+            place.s = env.startS;
+            env.onMeshBuilt = root => this.inGaragePlace(() => {
+                this.graphics.fixColorSpaces(root);
+                this.thinTrees(root);
+                if (typeof Effects !== 'undefined') Effects.dress(this, root);
+            });
+            this.graphics.onAdded = (root) => {
+                for (let o = root; o; o = o.parent) if (o === env.group) return env.onMeshBuilt(root);
+            };
+            place.env = env;
+        } catch (error) {
+            console.warn('Garage: the place did not load; the plain stage stands:', error);
+        }
+    }
+
+    // Runs `run` with the menu's place as the world and the bike on the stage as the bike, for the parts of a frame that
+    // read them from the game (the effects, the window's budget). The menu itself has no world: a page with one is a ride
+    inGaragePlace(run) {
+        const { environment, vehicle } = this, place = this.garagePlace;
+        this.environment = place ? place.env : environment;
+        this.vehicle = (this.showcaseBikes && this.showcaseBikes[this.showcaseFocusId]) || vehicle;
+        try {
+            return run();
+        } finally {
+            this.environment = environment;
+            this.vehicle = vehicle;
+        }
+    }
+
+    // One menu frame of the place: streamed and built round the bike, shown once all of it stands
+    stepGaragePlace(dt) {
+        const place = this.garagePlace, env = place && place.env;
+        if (!env) return;
+        env.scenery.setView(place.shown ? this.camera : null);
+        env.scenery.stepFades(dt);
+        env.update(place.spot, place.s, null, place.shown ? Game.SECTION_BUDGET_MS : Garage.BUILD_MS, dt);
+        const streamer = env.streamer;
+        place.still = streamer.busy || streamer.loading.size || streamer.loads.size ? 0 : place.still + 1;
+        if (!place.shown && place.still > 3) this.showGaragePlace();
+        if (!place.shown) return;
+        this.inGaragePlace(() => {
+            // (the level's trees and window, when the ladder moved)
+            if (place.window !== this.windowTriangles) this.thinTrees(env.sceneryGroup);
+            place.window = this.windowTriangles;
+            this.budgetWindow();
+            if (this.effectLevels) Effects.frame(this);
+        });
+    }
+
+    // The place takes the stage: the bikes move onto its ground, and the plain stage goes
+    showGaragePlace() {
+        const place = this.garagePlace, env = place.env;
+        place.shown = true;
+        place.spot.y = env.ground.groundY(place.spot.x, place.spot.z, null) ?? place.spot.y;
+        this.showcaseSpot.copy(place.spot);
+        Object.values(this.showcaseBikes || {}).forEach((v) => {
+            v.position.copy(place.spot);
+            v.group.position.copy(place.spot);
+        });
+        this.showcaseExtras.forEach(o => { o.visible = false; });
+        this.camera.far = WorldEnvironment.FAR_PLANE_M;
+        this.camera.updateProjectionMatrix();
+        env.applyLandscapeConfig(env.config.look);
+        this.snapAtmosphere(AtmosphereTrack.forWorld(env.route.stages, env.route, WorldLooks.fixed(WorldLooks.pick(''), 'sunset', 'clear')), this.atmosphereUnit(place.s), { environment: env });
+        env.group.visible = true;
+        this.showcaseSnap = true;
+        console.log(`Garage: the place stands after ${Math.round(performance.now() - place.began)} ms`);
+    }
+
+    endGaragePlace() {
+        const place = this.garagePlace;
+        this.garagePlace = null;
+        if (!place || !place.env) return;
+        this.graphics.onAdded = null;
+        place.env.dispose();
+        this.camera.far = 5000;
+        this.camera.updateProjectionMatrix();
     }
 
     // A drag on the stage turns the bike, from any side; let go, it stays there and sways on
@@ -3446,6 +3524,7 @@ class Game {
         // The ride's camera draws the whole window again
         if (this.camera) this.camera.clearViewOffset();
         this.homeView = null;
+        this.endGaragePlace();
         if (this.menuShowcaseRAF) {
             cancelAnimationFrame(this.menuShowcaseRAF);
             this.menuShowcaseRAF = null;
@@ -3468,6 +3547,7 @@ class Game {
             const fov = Game.SHOWCASE_FOV;
             const view = this.frameHomeStage(dt, fov);
             if (!view) return;
+            this.stepGaragePlace(dt);
             if (this.showcaseMode === 'rider' && this.showcaseBikes) {
                 // A slow turn round the focused bike, as far off as the box needs for the whole bike
                 this.showcaseT += dt;

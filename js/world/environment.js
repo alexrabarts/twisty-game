@@ -145,7 +145,7 @@ class WorldEnvironment {
     // Metres from the bike within which a landmark is drawn
     static get LANDMARK_REACH_M() { return 3000; }
 
-    static async load(scene, { id = 'all', search = '', fetchFn = null, models = undefined, digest = null } = {}) {
+    static async load(scene, { id = 'all', search = '', fetchFn = null, models = undefined, digest = null, wanted = null } = {}) {
         const resolved = WorldData.resolveBase(new URLSearchParams(search).get('worldData'), id);
         if (resolved.error) throw new Error(resolved.error);
         const data = new WorldData({ base: resolved.base, overridden: resolved.overridden, fetchFn, digest });
@@ -175,6 +175,9 @@ class WorldEnvironment {
         data.rail = typeof WorldRail !== 'undefined' ? await WorldRail.fetch(data) : null;
         // The streams beside the ride (js/world/streams.js), before anything is planted: nothing stands in the water
         data.streams = typeof Streams !== 'undefined' ? await Streams.fetch(data) : null;
+        // (a world loaded beside the menu that nobody waits for any more is not built: building it would put its air and
+        // its land's colours over those of the ride that took its place)
+        if (wanted && !wanted()) return null;
         return new WorldEnvironment(scene, data, { stage, models: loaded, landmarks });
     }
 
