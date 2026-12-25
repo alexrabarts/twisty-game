@@ -103,8 +103,8 @@ describe('the pick-up on the real bike', () => {
             while (v.pickup) {
                 const t = v.pickup.t;
                 const p = riderPoints(v);
-                if (t > 0.05 && t < K.seatFrom) {
-                    // On his feet: his lowest sole on the ground, never in it
+                if (t > 0.05 && t < K.astride[0]) {
+                    // On his feet, until he goes up over the seat: his lowest sole on the ground, never in it
                     lowest = Math.min(lowest, p.sole - 10);
                     highest = Math.max(highest, p.sole - 10);
                 }
@@ -198,7 +198,7 @@ describe('a ghost replays the pick-up', () => {
         ghost.rig = Vehicle.pickupRig(stand);
         let worst = 0;
         for (const at of seen) {
-            if (at.ms - putAt < 0.15 * 1000 || at.ms - putAt > (K.seatFrom - 0.1) * 1000) continue;
+            if (at.ms - putAt < 0.15 * 1000 || at.ms - putAt > (K.astride[0] - 0.1) * 1000) continue;
             ghost.update(at.ms, null);
             ghost.group.updateMatrixWorld(true);
             const g = riderPoints(stand);

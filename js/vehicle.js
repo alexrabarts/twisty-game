@@ -6635,9 +6635,9 @@ Vehicle.riderFallState = () => ({
 // from the seat: riderBasePos.z). `steps` is his paces a second. With the dip to black before it (Game.WORLD_PICKUP) it
 // is about the 5 s a restart used to add unseen
 Vehicle.PICKUP = Object.freeze({
-    T: 4.6, rise: 0.55, walk: 1.35, reach: 1.55, raise: 3.1, turn: 3.45, legFrom: 3.4, over: 4.0, seatFrom: 4.02,
-    astride: Object.freeze([4.02, 4.36]),
-    from: Object.freeze([2.3, -1.4]), lift: Object.freeze([1.25, 0.12]), up: Object.freeze([0.62, 0.12]), on: Object.freeze([0.56, 0.06]),
+    T: 4.9, rise: 0.55, walk: 1.35, reach: 1.55, raise: 3.1, turn: 3.45, legFrom: 3.42, over: 4.08, seatFrom: 4.3,
+    astride: Object.freeze([4.0, 4.5]), bow: 38, tip: 16, open: 14,
+    from: Object.freeze([2.3, -1.4]), lift: Object.freeze([1.25, 0.12]), up: Object.freeze([0.62, 0.12]), on: Object.freeze([0.62, 0.06]),
     steps: 1.8, stride: 18, squat: 38, squatBend: 1, early: 0.1, layM: 0.3, standRoll: 0.25
 });
 
@@ -6649,9 +6649,9 @@ Vehicle.PICKUP = Object.freeze({
 // hip (`backM` the furthest), so a bike with a low tail gets a long leg swung back over it and one with a top box a
 // bent leg lifted over the seat in front of the box. `cellM` is the bike's height field's cell (Vehicle.mountField)
 Vehicle.MOUNT = Object.freeze({
-    knots: Object.freeze([3.4, 3.72, 3.88, 4.0, 4.12, 4.42, 4.6]),
-    reachShare: 0.78, clearM: 0.08, limbM: 0.08, marginM: 0.05, heelM: 0.08, toeM: 0.24, highM: 0.3, backM: 0.6, cellM: 0.04,
-    nearM: 0.85, farM: 0.3, kneeUp: Object.freeze([3.4, 3.6, 4.18, 4.44])
+    knots: Object.freeze([3.42, 3.8, 3.96, 4.1, 4.28, 4.68, 4.9]),
+    reachShare: 0.95, clearM: 0.08, limbM: 0.08, marginM: 0.05, heelM: 0.08, toeM: 0.24, highM: 0.42, backM: 0.8, cellM: 0.04,
+    nearM: 0.85, farM: 0.3, kneeUp: Object.freeze([3.7, 3.86, 4.2, 4.6])
 });
 
 // The pick-up as it stands `t` s after the put-down, into `out`: `lift` the share of the way the bike is upright (0
@@ -6690,7 +6690,12 @@ Vehicle.pickupFrame = (t, out = { arms: [[0, 0, 0], [0, 0, 0]], legs: [[0, 0, 0]
     // Up from a crouch, a straight back on the walk, down into the squat, up with the bike, and a lean toward the
     // bars as the leg swings over (his weight forward on the standing leg and the hands)
     const crouch = 1 - share(0, k.rise), squat = share(k.walk, k.reach) * (1 - raised);
-    out.pitch = 8 + 30 * crouch + (k.squat - 8) * squat + 8 * share(k.raise, k.legFrom) + 16 * share(k.legFrom - 0.1, k.over - 0.05);
+    // (he bows over the bars as the leg goes back, tips away from the bike and opens his hips to it: the leg swings
+    // back and over long, from the hip, and not folded up behind an upright back; all three go as he settles)
+    const swung = share(k.legFrom - 0.15, k.over - 0.2) * (1 - share(k.over, k.astride[1]));
+    out.pitch = 8 + 30 * crouch + (k.squat - 8) * squat + 6 * share(k.raise, k.legFrom) + k.bow * swung;
+    out.tip = k.tip * swung;
+    out.open = k.open * swung;
     const bend = 0.05 + 0.75 * crouch + (k.squatBend - 0.05) * squat;
     // The legs hang from the spine: as it tips forward they swing forward with it, so the thighs stay under him and
     // the knees come forward in a crouch or a squat (a leg left on the spine trails out behind: a plank, not a squat)
@@ -6701,7 +6706,7 @@ Vehicle.pickupFrame = (t, out = { arms: [[0, 0, 0], [0, 0, 0]], legs: [[0, 0, 0]
     // (both knees give a little as he gathers for the swing, and the standing leg keeps it while the weight is on it:
     // the other leaves the ground from the same height)
     const give = 0.06 * share(k.legFrom - 0.25, k.legFrom) * (1 - share(k.over, k.astride[1]));
-    set(out.legs[0], 5 + under + swing, 6, bend + give + 0.25 * pace * Math.max(0, Math.sin(phase)));
+    set(out.legs[0], 5 + under + swing, 6 + out.tip, bend + give + 0.25 * pace * Math.max(0, Math.sin(phase)));
     // (the bike-side foot comes in under him as he stands beside the seat, clear of the pegs)
     set(out.legs[1], 5 + under - swing, 6 - 6 * over, bend + give + 0.25 * pace * Math.max(0, -Math.sin(phase)));
     // (the arms swing loose and close to the body on the walk: held out they read as a pose, a hand on a hip)
@@ -6814,6 +6819,16 @@ Vehicle.mountField = (group, skip) => {
     return { under, over, wide, solid };
 };
 
+// The rider's turn in the pick-up's frame `f` about `heading`, on the side `low`, into `q`: his facing (and his hips
+// opened toward the bike), tipped away from the bike, bowed, and the build's own lean taken out
+Vehicle.pickupTurn = (f, low, heading, lean, q, turn, euler) => {
+    const d = Math.PI / 180;
+    q.setFromEuler(euler.set(0, heading + low * (f.face - f.open * d), 0));
+    q.multiply(turn.setFromEuler(euler.set(0, 0, -low * f.tip * d)));
+    q.multiply(turn.setFromEuler(euler.set(f.pitch * d, 0, 0)));
+    return q.multiply(turn.setFromEuler(euler.set(-lean, 0, 0)));
+};
+
 // The leg-over's path for a rig whose rider stands on the bike's side `low` (the limbs' x sign there), in the bike's
 // axes: the knots (MOUNT.knots) of the swing leg's ankle after the one it starts from, the tank's top for the other
 // hand, and the crossing it chose. Worked out once a side from the bike's own height field (Vehicle.mountField) and
@@ -6823,21 +6838,25 @@ Vehicle.pickupMount = (rig, low) => {
     const leg = rig.legs[-low], stand = rig.legs[low], bend = Vehicle.RIDER_FALL.bend;
     // His hip as he stands for the leg-over, from the frame mid-swing: the standing leg's sole on the ground, the
     // bike leaning onto its foot (Vehicle.FOOT_LEAN) about its line
-    const f = Vehicle.pickupFrame(K.over);
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(f.pitch * d, 0, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-rig.lean, 0, 0)));
+    const f = Vehicle.pickupFrame(M.knots[2]);
+    const q = Vehicle.pickupTurn(f, low, 0, rig.lean, new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Euler());
     const ls = Math.sin(rig.lean), lc = Math.cos(rig.lean);
     const key = f.legs[0], swing = key[0] * d, spread = key[1] * d, reach = stand.reach * (1 - bend * key[2]);
     const sole = new THREE.Vector3(stand.root.x + low * Math.sin(spread) * reach,
         stand.root.y + (-Math.cos(spread) * Math.cos(swing) * lc - Math.cos(spread) * Math.sin(swing) * ls) * reach,
         stand.root.z + (-Math.cos(spread) * Math.cos(swing) * ls + Math.cos(spread) * Math.sin(swing) * lc) * reach).applyQuaternion(q);
-    const origin = new THREE.Vector3(low * (K.on[0] + Vehicle.pickupLeanStep(low)), (stand.drop || 0) - sole.y, K.on[1] + rig.basePos.z);
+    // (a bike wide behind the seat, panniers: he stands further out, so the foot goes up past them)
+    const by = K.on[1] + rig.basePos.z, aside = Math.min(0.14, Math.max(0, field.wide(low, by - 0.7, by + 0.05, 0.2) - 0.42));
+    const origin = new THREE.Vector3(low * (K.on[0] + aside + Vehicle.pickupLeanStep(low)), (stand.drop || 0) - sole.y, K.on[1] + rig.basePos.z);
     const hip = leg.root.clone().applyQuaternion(q).add(origin);
     const roll = -(typeof Vehicle.LEFT === 'number' ? Vehicle.LEFT : 1) * Vehicle.FOOT_LEAN;
     hip.applyAxisAngle(new THREE.Vector3(0, 0, 1), -roll);
     // The rest ankle (on the peg) and its sole's drop, in the bike's axes
     const rest = leg.end.clone().applyQuaternion(rig.baseQ).add(rig.basePos);
-    const drop = leg.drop || 0.1, most = leg.reach * M.reachShare;
-    const foot = (x, y, z) => field.over(x - 0.06, x + 0.06, z - M.heelM, z + M.toeM) <= y - drop - M.marginM;
+    // (the boot as he swings it, turned with his bowed body: its toe hangs lower than when he stands)
+    const swung = rig.boots[-low].clone().applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -roll).multiply(q)));
+    const drop = Math.max(leg.drop || 0.1, -swung.min.y), most = leg.reach * M.reachShare;
+    const foot = (x, y, z) => field.over(x + swung.min.x, x + swung.max.x, z + swung.min.z, z + swung.max.z) <= y - drop - M.marginM;
     const line = (to) => {
         for (let i = 1; i <= 12; i++) {
             const s = i / 12, x = hip.x + (to.x - hip.x) * s, y = hip.y + (to.y - hip.y) * s, z = hip.z + (to.z - hip.z) * s;
@@ -6864,7 +6883,7 @@ Vehicle.pickupMount = (rig, low) => {
     let chosen = null, lowest = null;
     for (let back = M.backM; back >= 0; back -= 0.025) {
         const zc = hip.z - back;
-        const top = field.over(-0.4, 0.4, zc - 0.08 - M.heelM - 0.02, zc + 0.12 + M.toeM + 0.02);
+        const top = field.over(-0.4, 0.4, zc - 0.08 + swung.min.z - 0.02, zc + 0.12 + swung.max.z + 0.02);
         const ya = Math.max(top + drop + M.clearM, hip.y - 0.25);
         // (back behind the hip on the near side, over the middle, over the far side coming forward: an arc about
         // the hip, the leg long)
@@ -6905,9 +6924,14 @@ Vehicle.pickupMount = (rig, low) => {
     };
     // (and the way to it from over the far side, where the foot is held: out beside the seat between the crossing
     // and the footrest, or over the footrest itself; or, round a scooter's seat, low out beside it behind the footrest)
-    const helds = [(chosen.zc + rest.z) / 2, rest.z - 0.1, rest.z].flatMap(z => [M.farM + 0.12, M.farM].map(x => new THREE.Vector3(-low * x, chosen.ya - 0.04, z)));
+    // (lower the better: the leg goes on down as the hip comes over, and does not wait in the air for it)
+    const mids = [(chosen.zc + rest.z) / 2, rest.z - 0.1, rest.z].flatMap(z => [M.farM + 0.12, M.farM].map(x => [x, z]));
+    const helds = [0.35, 0.25, 0.15].flatMap(less => mids.map(([x, z]) => new THREE.Vector3(-low * (x + 0.04), chosen.ya - less, z)));
+    const high = helds.length;
+    for (const [x, z] of mids) helds.push(new THREE.Vector3(-low * x, chosen.ya - 0.04, z));
+    const beside = helds.length;
     for (const z of [rest.z - 0.12, rest.z - 0.2, rest.z - 0.28]) for (const x of [0.45, 0.55, 0.65]) for (const up of [0.1, 0.2, 0.3]) helds.push(new THREE.Vector3(-low * x, rest.y + up, z));
-    let held = helds[0];
+    let held = helds[high];
     const over = chosen.points[2];
     const clear = (from) => {
         if (!path(from, rest)) return false;
@@ -6923,16 +6947,16 @@ Vehicle.pickupMount = (rig, low) => {
     // (down and forward onto it from over the floor behind it, through a scooter's step-through)
     for (const back of [0.06, 0.12, 0.18]) for (const dx of [0.07, 0.05, 0.03, 0]) for (let up = 0.02; up <= 0.28; up += 0.03) ways.push(new THREE.Vector3(rest.x - low * dx, rest.y + up, rest.z - back));
     const down = ways.find(clear) || ways[0];
-    // The lowest the rider's middle may pass over the seat while the hip goes over it: the thigh clear of the seat's
+    // The lowest the swing leg's hip may pass over the seat while the hip goes over it: the thigh clear of the seat's
     // top between where he stood and where he sits
     const seatHip = rig.basePos.clone().add(leg.root.clone().applyQuaternion(rig.baseQ));
     const seatTop = field.over(hip.x, -low * 0.05, seatHip.z - 0.2, seatHip.z + 0.15);
-    const overSeat = seatTop + M.limbM + M.marginM + 0.02 + (rig.basePos.y - seatHip.y);
+    const overSeat = seatTop + M.limbM + M.marginM + 0.02;
     const tankZ = rig.basePos.z + 0.32;
     const tank = new THREE.Vector3(low * 0.05, Math.max(field.under(0, tankZ, 0.06), rig.basePos.y - 0.3) + 0.04, tankZ);
     // (a foot held low beside a scooter's seat has further to go from over the far side: it leaves sooner)
-    const times = helds.indexOf(held) >= 6 ? [3.4, 3.75, 3.88, 3.96, 4.25, 4.45, 4.6] : M.knots;
-    return { knots: [...chosen.points, held, down, rest], times, way: ways.indexOf(down), tank, zc: chosen.zc, ya: chosen.ya, hip, overSeat, scratch: [0, 1, 2, 3, 4, 5, 6].map(() => new THREE.Vector3()) };
+    const times = helds.indexOf(held) >= beside ? [3.42, 3.8, 3.94, 4.04, 4.4, 4.7, 4.9] : M.knots;
+    return { knots: [...chosen.points, held, down, rest], times, way: ways.indexOf(down), tank, zc: chosen.zc, ya: chosen.ya, hip, aside, overSeat, scratch: [0, 1, 2, 3, 4, 5, 6].map(() => new THREE.Vector3()) };
 };
 
 // How much further out than `on` the rider stands for the leg-over on the side `low`: a stopped bike leans onto its
@@ -6974,7 +6998,7 @@ Vehicle.pickupRig = (owner) => {
         lean: (owner.riderSpec && owner.riderSpec.torsoLean || 0) + rotX,
         frame: Vehicle.pickupFrame(0), q: new THREE.Quaternion(), turn: new THREE.Quaternion(), parentQ: new THREE.Quaternion(),
         euler: new THREE.Euler(), p: new THREE.Vector3(), v: new THREE.Vector3(), w: new THREE.Vector3(), inverse: new THREE.Matrix4(),
-        ends: [0, 1, 2, 3].map(() => new THREE.Vector3()), seated: new THREE.Vector3(), foot: new THREE.Vector3(), toward: new THREE.Vector3(),
+        ends: [0, 1, 2, 3].map(() => new THREE.Vector3()), seated: new THREE.Vector3(), plant: new THREE.Vector3(), foot: new THREE.Vector3(), toward: new THREE.Vector3(),
         field: rider.parent ? Vehicle.mountField(rider.parent, rider) : null, mounts: {}, boots: {}
     };
     // Each boot's box about its ankle in the rider's axes (it keeps its turn there through the pick-up)
@@ -7017,9 +7041,7 @@ Vehicle.drawPickup = (rig, t, lay, at) => {
     const swinging = t > K.legFrom && !!rig.field;
     const mount = rig.field ? (rig.mounts[low] || (rig.mounts[low] = Vehicle.pickupMount(rig, low))) : null;
     const sin = Math.sin(at.heading), cos = Math.cos(at.heading);
-    rig.q.setFromEuler(rig.euler.set(0, at.heading + low * f.face, 0));
-    rig.q.multiply(rig.turn.setFromEuler(rig.euler.set(f.pitch * d, 0, 0)));
-    rig.q.multiply(rig.turn.setFromEuler(rig.euler.set(-rig.lean, 0, 0)));
+    Vehicle.pickupTurn(f, low, at.heading, rig.lean, rig.q, rig.turn, rig.euler);
     const ls = Math.sin(rig.lean), lc = Math.cos(rig.lean), bend = Vehicle.RIDER_FALL.bend;
     const posed = (limb, side, key, out) => {
         const swing = key[0] * d, spread = key[1] * d, reach = limb.reach * (1 - bend * key[2]);
@@ -7034,9 +7056,11 @@ Vehicle.drawPickup = (rig, t, lay, at) => {
         lowest = Math.min(lowest, rig.v.copy(end).applyQuaternion(rig.q).y - (leg.drop || 0));
     }
     const lowX = cos * low, lowZ = -sin * low;
-    const along = f.along + rig.basePos.z * f.over, across = f.across + Vehicle.pickupLeanStep(low) * f.over;
+    const along = f.along + rig.basePos.z * f.over, across = f.across + (Vehicle.pickupLeanStep(low) + (mount ? mount.aside : 0)) * f.over;
     rig.p.set(at.x + lowX * across + sin * along, at.y - lowest, at.z + lowZ * across + cos * along);
     parent.getWorldQuaternion(rig.parentQ);
+    // (where the standing foot is: it keeps the ground under him until he sits)
+    rig.plant.copy(rig.ends[2]).applyQuaternion(rig.q).add(rig.p);
     // Over the seat: across and along as the hip goes over it, down onto it as he sits
     if (f.astride > 0 || f.seat > 0) {
         const seated = parent.localToWorld(rig.seated.copy(rig.basePos));
@@ -7046,10 +7070,12 @@ Vehicle.drawPickup = (rig, t, lay, at) => {
         rig.p.y += (seated.y - rig.p.y) * Math.max(f.seat, f.astride);
         rig.q.slerp(rig.turn.copy(rig.parentQ).multiply(rig.baseQ), f.seat);
         // (and no lower than the seat's top lets the thigh pass while the hip is over it, until he sits down)
-        const hold = Math.min(1, 3 * f.astride) * (1 - f.seat);
+        const hold = Math.min(1, 2 * f.astride) * (1 - f.seat);
         if (mount && hold > 0) {
             parent.worldToLocal(rig.p);
-            rig.p.y += Math.max(0, mount.overSeat - rig.p.y) * hold;
+            // (the hip as he is turned now: bowed and tipped it stands elsewhere under his middle than when he rides)
+            rig.v.copy(rig.legs[-low].root).applyQuaternion(rig.q).applyQuaternion(rig.turn.copy(rig.parentQ).invert());
+            rig.p.y += Math.max(0, mount.overSeat - rig.p.y - rig.v.y) * hold;
             parent.localToWorld(rig.p);
         }
     }
@@ -7095,13 +7121,20 @@ Vehicle.drawPickup = (rig, t, lay, at) => {
             // (the knee never toward the bike: its own outward lean is the bike's side while he stands beside it)
             const away = 1 - pickupEase((t - ku[2]) / (ku[3] - ku[2]));
             rig.toward.copy(leg.toward);
-            rig.toward.x += (low * 0.25 - rig.toward.x) * away;
-            rig.toward.normalize().lerp(rig.v.set(low * 0.6, 1, -0.15).normalize(), up);
+            rig.toward.x += (low * 0.5 - rig.toward.x) * away;
+            rig.toward.normalize().lerp(rig.v.set(-low * 0.2, 1, 0.2).normalize(), up);
             // (coming down on the far side the knee goes wide of the tank and the seat, and tucks in under them last)
             const wide = pickupEase((t - ku[2]) / 0.08) * (1 - pickupEase((t - ku[3] + 0.05) / (K.T - ku[3] + 0.05)));
             rig.toward.lerp(rig.v.set(-low * 1.2, 0.3, 0.15).normalize(), wide);
             leg.place(end, null, 0, null, rig.toward);
             continue;
+        }
+        if (side === low && (f.astride > 0 || f.seat > 0)) {
+            end.copy(rig.plant).applyMatrix4(rig.inverse);
+            // (no further than the leg reaches)
+            rig.v.subVectors(end, leg.root);
+            const most = leg.reach * 0.99;
+            if (rig.v.length() > most) end.copy(leg.root).addScaledVector(rig.v, most / rig.v.length());
         }
         if (f.seat > 0) end.lerp(leg.end, f.seat);
         leg.place(end, null);
