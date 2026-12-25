@@ -43,7 +43,7 @@ describe('the far houses\' atlas', () => {
     test('is one sRGB texture the far houses\' one material reads, and a far level\'s parts all point into it', () => {
         expect(far.material).toBe(Scenery.farHouseMaterial());
         expect(far.material.map).toBe(atlas.texture);
-        expect(atlas.texture.encoding).toBe(THREE.sRGBEncoding);
+        expect(atlas.texture.colorSpace).toBe(THREE.SRGBColorSpace);
         expect(atlas.charts).toBeGreaterThan(5);
         const uv = far.geometry.attributes.uv;
         expect(uv.count).toBe(far.geometry.attributes.position.count);

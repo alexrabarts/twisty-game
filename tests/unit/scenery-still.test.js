@@ -193,7 +193,7 @@ describe('every house within reach is drawn, the far ones at their far level', (
         // (each face's colours are its chart's in the far atlas, sRGB bytes the GPU decodes, times its white vertices)
         const atlas = far.material.map;
         expect(atlas).toBe(Scenery.farAtlas().texture);
-        expect(atlas.encoding).toBe(THREE.sRGBEncoding);
+        expect(atlas.colorSpace).toBe(THREE.SRGBColorSpace);
         const { data, width } = atlas.image;
         const linear = b => { const v = b / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
         const uv = far.geometry.attributes.uv, c = far.geometry.attributes.color, colours = [];

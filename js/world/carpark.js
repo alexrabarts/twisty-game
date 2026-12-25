@@ -849,7 +849,6 @@ class ParkedCars {
             geometry.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
             geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
             geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-            geometry.setAttribute('uv2', geometry.attributes.uv);
             geometry.setIndex(index);
             for (const [start, n, k] of groups) geometry.addGroup(start, n, k);
             geometry.computeBoundingSphere();

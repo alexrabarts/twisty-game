@@ -73,7 +73,7 @@ export function triangles(THREE, parts, matrix = null) {
 const SRGB = Array.from({ length: 256 }, (unused, i) => decode(i / 255));
 function texels(texture) {
     const { data, width, height } = texture.image;
-    const srgb = texture.encoding === 3001 || texture.colorSpace === 'srgb';
+    const srgb = texture.colorSpace === 'srgb';
     const out = new Float32Array(width * height * 3);
     for (let i = 0; i < width * height; i++) for (let ch = 0; ch < 3; ch++) out[i * 3 + ch] = srgb ? SRGB[data[i * 4 + ch]] : data[i * 4 + ch] / 255;
     return { width, height, rgb: out, flipY: !!texture.flipY };

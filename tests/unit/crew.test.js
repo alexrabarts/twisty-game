@@ -6,7 +6,7 @@
 // that is not looked at is drawn from its own file once that is in memory (js/bikemodels.js, js/traffic.js). Every
 // rule is read from CHARACTERS, BIKE_MODELS, OUTFITS and the files, so a new character, bike or outfit is held with
 // no line added here.
-// Real modules on real three r150; fetch reads the files from disk.
+// Real modules on real three.js; fetch reads the files from disk.
 import { describe, test, expect, beforeAll } from '@jest/globals';
 import { readdirSync, statSync } from 'node:fs';
 import { loadBikes } from '../helpers/bike-rig.js';

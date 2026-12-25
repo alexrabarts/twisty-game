@@ -54,7 +54,7 @@ class HillBoyMaps {
         t.generateMipmaps = true;
         t.anisotropy = 4;
         t.flipY = false;
-        if (srgb) t.encoding = THREE.sRGBEncoding;
+        if (srgb) t.colorSpace = THREE.SRGBColorSpace;
         t.repeat.set(repeat, repeat);
         t.needsUpdate = true;
         return t;

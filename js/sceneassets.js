@@ -4,7 +4,7 @@
 // hill ride's models all come through loadModel.
 //
 // The files are plain glTF binary with WebP textures, read by the small
-// reader below rather than three's GLTFLoader: in r150 that loader is an ES
+// reader below rather than three's GLTFLoader: that loader is an ES
 // module importing 'three' by bare name, which this script-tag page cannot
 // resolve without an import map and a second copy of three.
 const SceneAssets = (() => {
@@ -114,7 +114,7 @@ const SceneAssets = (() => {
       map.flipY = false;
       map.wrapS = map.wrapT = THREE.RepeatWrapping;
       map.anisotropy = 2;
-      if (srgb) map.encoding = THREE.sRGBEncoding;
+      if (srgb) map.colorSpace = THREE.SRGBColorSpace;
       map.needsUpdate = true;
       return map;
     };
@@ -174,8 +174,6 @@ const SceneAssets = (() => {
         if (primitive.attributes.NORMAL !== undefined) geometry.setAttribute("normal", accessor(primitive.attributes.NORMAL));
         if (primitive.attributes.TEXCOORD_0 !== undefined) {
           geometry.setAttribute("uv", accessor(primitive.attributes.TEXCOORD_0));
-          // three r150 reads the occlusion map through a second UV set
-          geometry.setAttribute("uv2", geometry.attributes.uv);
         }
         if (primitive.attributes.COLOR_0 !== undefined) {
           geometry.setAttribute("color", accessor(primitive.attributes.COLOR_0));

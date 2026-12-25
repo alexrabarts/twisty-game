@@ -8,19 +8,36 @@ if (typeof THREE !== 'undefined' && THREE.ColorManagement) {
     THREE.ColorManagement.enabled = true;
 }
 
-// Three r150 includes its bicubic filter in every shader, even the ones which never call it.
-// WebGL 1 rejects the whole program on textureSize and textureLod before it can draw a single pixel.
-if (typeof THREE !== 'undefined' && THREE.REVISION === '150' && THREE.ShaderChunk) {
-    const common = THREE.ShaderChunk.common;
-    const start = common.indexOf('vec4 bicubic(');
-    // Road and building shaders can let WebGL 1 choose a mip level from the UVs.
-    if (start >= 0) THREE.ShaderChunk.common = `${common.slice(0, start)}
-#if __VERSION__ >= 300
-${common.slice(start)}
-#else
-#define textureGrad(t, uv, gx, gy) texture2D(t, uv)
-#endif
-`;
+// The game's lights, materials and sky were tuned on a three.js that lit differently. These keep that look:
+//   - a light's intensity was scaled by pi before the surface's own 1 / pi, and now is not;
+//   - a spot light's reach fell off straight to its distance, not by the inverse square;
+//   - the ambient and hemisphere lights gave no reflection, and now light the reflection of a smooth surface too;
+//   - a rough surface's reflection was bent further to its normal, and its strength came from a fitted curve and not a
+//     table: at sunrise the road took the horizon's red. The sun's glint had no gain, and took no light from the colour under it
+if (typeof THREE !== 'undefined' && THREE.ShaderChunk && THREE.ShaderChunk.lights_pars_begin) {
+    const swap = (chunk, from, to) => {
+        const text = THREE.ShaderChunk[chunk];
+        if (!text.includes(from)) throw new Error(`Graphics: three's ${chunk} is not the one the lights were matched for: ${from.slice(0, 60)}`);
+        THREE.ShaderChunk[chunk] = text.replace(from, to);
+    };
+    swap('lights_pars_begin', 'vec3 irradiance = ambientLightColor;', 'vec3 irradiance = ambientLightColor * PI;');
+    swap('lights_pars_begin', 'light.color = directionalLight.color;', 'light.color = directionalLight.color * PI;');
+    swap('lights_pars_begin', 'light.color = pointLight.color;', 'light.color = pointLight.color * PI;');
+    swap('lights_pars_begin', 'light.color = spotLight.color * spotAttenuation;', 'light.color = spotLight.color * spotAttenuation * PI;');
+    swap('lights_pars_begin', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight );', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight ) * PI;');
+    swap('lights_pars_begin', 'float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );', 'if ( cutoffDistance > 0.0 && decayExponent > 0.0 ) return pow( saturate( - lightDistance / cutoffDistance + 1.0 ), decayExponent );\n\tfloat distanceFalloff = 1.0;');
+    swap('lights_fragment_begin', 'vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness );', 'vec3 radiance = vec3( 0.0 );');
+    swap('envmap_physical_pars_fragment', 'reflectVec = normalize( mix( reflectVec, normal, pow4( roughness ) ) );', 'reflectVec = normalize( mix( reflectVec, normal, roughness * roughness ) );');
+    swap('lights_physical_pars_fragment', 'vec3 EnvironmentBRDF(', `vec2 fittedDFG( const in float roughness, const in float dotNV ) {
+	vec4 r = roughness * vec4( - 1.0, - 0.0275, - 0.572, 0.022 ) + vec4( 1.0, 0.0425, 1.04, - 0.04 );
+	float a004 = min( r.x * r.x, exp2( - 9.28 * dotNV ) ) * r.x + r.y;
+	return vec2( - 1.04, 1.04 ) * a004 + r.zw;
+}
+vec3 EnvironmentBRDF(`);
+    swap('lights_physical_pars_fragment', 'textureLod( dfgLUT, vec2( roughness, dotNV ), 0.0 ).rg', 'fittedDFG( roughness, dotNV )');
+    swap('lights_fragment_begin', 'textureLod( dfgLUT, vec2( material.roughness, dotNVms ), 0.0 ).rg', 'fittedDFG( material.roughness, dotNVms )');
+    swap('lights_physical_pars_fragment', 'irradiance * specularBRDF * material.multiScatteringCompensation;', 'irradiance * specularBRDF;');
+    swap('lights_physical_pars_fragment', 'irradiance * diffuseBRDF * ( 1.0 - F );', 'irradiance * diffuseBRDF;');
 }
 
 // Sky look per time of day. The horizon colour is not listed here: it always
@@ -319,7 +336,7 @@ const GFX_SKY_FRAGMENT = `
         // No-ops inside the HDR pipeline (the composite pass does both).
         // Without it the renderer tone-maps and encodes in each material.
         #include <tonemapping_fragment>
-        #include <encodings_fragment>
+        #include <colorspace_fragment>
     }
 `;
 
@@ -938,7 +955,7 @@ class Graphics {
 
         // The depth texture feeds height fog and light shafts. The mobile
         // multisampled-render-to-texture path is a different, unexamined
-        // branch in three r150, so there the atmosphere stays off.
+        // branch in three, so there the atmosphere stays off.
         this.atmosphereSupported = this.postEnabled && !renderer.extensions.has('WEBGL_multisampled_render_to_texture');
         this.atmosphere = null;
         this.shaftsActive = false;
@@ -960,11 +977,11 @@ class Graphics {
 
         if (this.postEnabled) {
             renderer.toneMapping = THREE.NoToneMapping;
-            renderer.outputEncoding = THREE.LinearEncoding;
+            renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
             this.setupPost();
         } else {
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.outputColorSpace = THREE.SRGBColorSpace;
         }
 
         this.createSky();
@@ -1085,6 +1102,14 @@ class Graphics {
         this.atmosphere = atmosphere && this.atmosphereSupported
             ? { heightFog: atmosphere.heightFog, shafts: atmosphere.shafts || 0, baseY }
             : null;
+    }
+
+    // The camera's projection as GL has it, depth from -1 to 1: the passes that read the depth are written for that, and
+    // WebGPU's runs from 0 to 1
+    static glView(camera) {
+        const m = (Graphics.glMatrix || (Graphics.glMatrix = new THREE.Matrix4())).copy(camera.projectionMatrix);
+        if (camera.coordinateSystem === THREE.WebGPUCoordinateSystem) for (let c = 0; c < 16; c += 4) m.elements[c + 2] = 2 * m.elements[c + 2] - m.elements[c + 3];
+        return m;
     }
 
     // How high the horizon's pale colour reaches up the sky before the mid colour takes over (the sine of the
@@ -1329,8 +1354,8 @@ class Graphics {
                     const texture = material[slot];
                     if (texture && texture.isTexture && !this.seenTextures.has(texture)) {
                         this.seenTextures.add(texture);
-                        if (texture.encoding !== THREE.sRGBEncoding) {
-                            texture.encoding = THREE.sRGBEncoding;
+                        if (texture.colorSpace !== THREE.SRGBColorSpace) {
+                            texture.colorSpace = THREE.SRGBColorSpace;
                             texture.needsUpdate = true;
                         }
                     }
@@ -1370,7 +1395,7 @@ class Graphics {
         // when the framebuffer is first set up, so it can never be added later.
         // DepthFormat only (no stencil), and only sampled in a pass that draws
         // to another target.
-        // Without a depth texture r150 allocates just 16 bits. At 1 km the horizon 8 m below a
+        // Without a depth texture three allocates just 16 bits. At 1 km the horizon 8 m below a
         // tile can then win the depth test. Packed depth/stencil keeps 24 bits on that path.
         const sceneOptions = { depthBuffer: true, stencilBuffer: !this.atmosphereSupported, samples: 4 };
         if (this.atmosphereSupported) sceneOptions.depthTexture = new THREE.DepthTexture(4, 4);
@@ -1649,7 +1674,7 @@ class Graphics {
         const now = this.gradeNow;
         c.uAO.value = 0;
         if (fx.ao && this.aoTargets && this.sceneTarget.depthTexture) {
-            const p = camera.projectionMatrix.elements;
+            const p = Graphics.glView(camera).elements;
             const depth = this.sceneTarget.depthTexture;
             const ao = this.aoMaterials[fx.ao];
             ao.uniforms.tDepth.value = depth;
@@ -1672,7 +1697,7 @@ class Graphics {
         if (c.uWet.value > 0.001) {
             camera.updateMatrixWorld();
             c.tDepth.value = this.sceneTarget.depthTexture;
-            c.uProjInv.value.copy(camera.projectionMatrixInverse);
+            c.uProjInv.value.copy(Graphics.glView(camera)).invert();
             c.uCamWorld.value.copy(camera.matrixWorld);
         }
         c.uStreak.value = fx.streaks && this.streakDrawn && now ? now.glare * Graphics.STREAK : 0;
@@ -1680,7 +1705,7 @@ class Graphics {
         c.uGradeDepth.value = c.uGrade.value && this.atmosphereSupported && this.sceneTarget.depthTexture ? 1 : 0;
         if (c.uGradeDepth.value) {
             c.tDepth.value = this.sceneTarget.depthTexture;
-            c.uProjInv.value.copy(camera.projectionMatrixInverse);
+            c.uProjInv.value.copy(Graphics.glView(camera)).invert();
         }
         if (c.uGrade.value) {
             c.uGradeShadow.value.fromArray(now.shadow);
@@ -1712,10 +1737,10 @@ class Graphics {
             }, { defines: { CLOUD_STEPS: sea.steps, CLOUD_GROW: sea.grow.toFixed(3) } });
             this.cloudMaterials.set(sea.steps, march);
         }
-        const u = march.uniforms, depth = this.sceneTarget.depthTexture, p = camera.projectionMatrix.elements;
+        const u = march.uniforms, depth = this.sceneTarget.depthTexture, p = Graphics.glView(camera).elements;
         camera.updateMatrixWorld();
         u.tDepth.value = depth;
-        u.uProjInv.value.copy(camera.projectionMatrixInverse);
+        u.uProjInv.value.copy(Graphics.glView(camera)).invert();
         u.uCamWorld.value.copy(camera.matrixWorld);
         u.uLayer.value.set(sea.base, sea.top, sea.sigma, sea.swell);
         u.uSun.value.copy(this.sunDirection);
@@ -1764,7 +1789,7 @@ class Graphics {
 
         camera.updateMatrixWorld();
         c.tDepth.value = this.sceneTarget.depthTexture;
-        c.uProjInv.value.copy(camera.projectionMatrixInverse);
+        c.uProjInv.value.copy(Graphics.glView(camera)).invert();
         c.uCamWorld.value.copy(camera.matrixWorld);
         if (scene.fog) c.uFogColor.value.copy(scene.fog.color);
         // Shafts with no height fog (a part over a deep drop) leave the fog off

@@ -788,7 +788,7 @@ class Roadworks {
         g.fillText('Bei Rot', 64, 157);
         g.fillText('hier halten', 64, 179);
         const texture = new THREE.CanvasTexture(canvas);
-        texture.encoding = THREE.sRGBEncoding;
+        texture.colorSpace = THREE.SRGBColorSpace;
         texture.anisotropy = 4;
         texture.name = 'roadworks-atlas';
         Roadworks.atlasTexture = texture;
@@ -1595,9 +1595,9 @@ class Roadworks {
             envMapIntensity: env, transparent: true, opacity: face, depthWrite: false, side: THREE.FrontSide
         });
         glass.onBeforeCompile = (shader) => {
-            shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', `float glassFacing = clamp( dot( normalize( vViewPosition ), normal ), 0.0, 1.0 );
+            shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `float glassFacing = clamp( dot( normalize( vViewPosition ), normal ), 0.0, 1.0 );
 diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
-#include <output_fragment>`);
+#include <opaque_fragment>`);
         };
         glass.customProgramCacheKey = () => cacheKey;
         Roadworks.glasses[cacheKey] = glass;

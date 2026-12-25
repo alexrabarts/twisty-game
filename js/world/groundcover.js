@@ -349,7 +349,10 @@ if (coverNear > 0.0) {
                 .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
 #if defined(DOUBLE_SIDED) && !defined(FLAT_SHADED)
 normal = normal * faceDirection;
-geometryNormal = normal;
+nonPerturbedNormal = normal;
+#ifdef USE_NORMALMAP_TANGENTSPACE
+tbn = mat3(tbn[0] * faceDirection, tbn[1] * faceDirection, normal);
+#endif
 #endif`)
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= uIndirect;

@@ -1,7 +1,7 @@
 // The bikes as Vehicle draws them, for the checks on their moving parts
 // (tests/unit/bike-wheels.test.js, bike-footing.test.js, bike-stand.test.js,
 // brake-discs.test.js): the real vehicle.js, sceneassets.js and bikemodels.js
-// on real three r150, the model files read from disk, and every bike the game
+// on real three.js, the model files read from disk, and every bike the game
 // draws: each detailed bike, each procedural kind's file, and each procedural
 // kind built from primitives (the stand-in while a file loads).
 import { readFileSync } from 'node:fs';

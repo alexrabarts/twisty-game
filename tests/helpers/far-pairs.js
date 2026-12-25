@@ -1,5 +1,5 @@
 // Every model the game swaps for a far level, as pairs for tests/helpers/far-match.js: the detailed level and the far
-// one, each as the game draws it, and the distance where it swaps. Read on real three r150 with the files from disk.
+// one, each as the game draws it, and the distance where it swaps. Read on real three.js with the files from disk.
 import { readFileSync } from 'node:fs';
 import { Blob } from 'node:buffer';
 import { TextDecoder } from 'node:util';

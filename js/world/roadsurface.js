@@ -453,7 +453,7 @@ class RoadSurface {
         texture.generateMipmaps = true;
         texture.anisotropy = RoadSurface.ANISOTROPY;
         texture.flipY = false;
-        if (srgb) texture.encoding = THREE.sRGBEncoding;
+        if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
         texture.needsUpdate = true;
         return texture;
     }
@@ -534,6 +534,8 @@ class RoadSurface {
             polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4, alphaToCoverage: true
         });
         material.name = 'world-road-near';
+        // (the place across the road is the UV's own: `vUv`)
+        material.defines = { ...material.defines, USE_UV: '' };
         LandShade.patch(material);
         const land = material.onBeforeCompile;
         const m = RoadSurface.MARKINGS;
@@ -1152,13 +1154,13 @@ if (vRoadTube.y > -59.0) {
     reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - tubeShare) + tubeLight * (0.05 + 0.25 * tubeGraze) * (1.15 - roughnessFactor) * tubeShare;
 }`);
         // An opaque material writes alpha 1; the verge needs its alpha for alpha-to-coverage
-        shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <output_fragment>', 'gl_FragColor = vec4(outgoingLight, roadAlpha);');
+        shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, roadAlpha);');
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <roughnessmap_fragment>', `float roughnessFactor = clamp(roadRough, mix(0.2, ${f(W.floor)}, roadWater), 1.0);`);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <normal_fragment_maps>', `
 vec3 mapN = roadN.xyz * 2.0 - 1.0;
 // Seen edge-on, the relief's light is all in the pixels' few last rows and flickers: it weakens as the road turns away
 float roadFacing = smoothstep(0.03, 0.3, abs(dot(normal, normalize(vViewPosition))));
 mapN.xy *= normalScale * mix(0.25, 1.0, roadNear) * roadFacing * (1.0 - roadPaintCover * 0.6) * (1.0 - roadVerge * 0.5);
-normal = perturbNormal2Arb(-vViewPosition, normal, mapN, faceDirection);`);
+normal = normalize(tbn * mapN);`);
     }
 }

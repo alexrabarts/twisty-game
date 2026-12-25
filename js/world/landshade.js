@@ -476,7 +476,7 @@ if (edgeAt > 0.0) {
 if (edgeAt > 0.0) {
     vec3 farN = texture2D(tEdgeNormal, edgeAtUv).xyz * 2.0 - 1.0;
     normal = normalize(mix(normal, normalize((viewMatrix * vec4(farN, 0.0)).xyz), edgeAt));
-    geometryNormal = normal;
+    nonPerturbedNormal = normal;
 }`;
     }
 
@@ -563,7 +563,7 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
         material.userData.landShade = true;
         material.userData.haze = true;
         const shared = LandShade.uniforms;
-        // Three r150 retains a failed program. Retry once without the optional layers if a driver rejects it.
+        // three retains a failed program. Retry once without the optional layers if a driver rejects it.
         // A distinct define keeps the replacement out of the failed program's cache entry.
         if (detail) material.onBeforeRender = renderer => {
             const program = renderer.properties.get(material).currentProgram;
@@ -676,7 +676,10 @@ float landNoise(vec2 p) {
                 .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>${detail ? `
 #if defined(DOUBLE_SIDED) && !defined(FLAT_SHADED)
 normal = normal * faceDirection;
-geometryNormal = normal;
+nonPerturbedNormal = normal;
+#ifdef USE_NORMALMAP_TANGENTSPACE
+tbn = mat3(tbn[0] * faceDirection, tbn[1] * faceDirection, normal);
+#endif
 #endif` : ''}${edge ? LandShade.EDGE_NORMAL : ''}`)
                 .replace('#include <color_fragment>', edge ? `#include <color_fragment>${LandShade.EDGE_COLOUR}` : '#include <color_fragment>')
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>

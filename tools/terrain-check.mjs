@@ -129,9 +129,6 @@ async function openPage(browser, port, url = '/', seed = 1, prepare = null) {
         if (BLOCKED_HOSTS.some(host => target.hostname.endsWith(host))) {
             state.blocked.push(request.url());
             request.abort();
-        } else if (/jsdelivr\.net\/npm\/three@0\.150\.0\/build\/three\.min\.js/.test(request.url())) {
-            // The pinned devDependency is the same file the page asks the CDN for
-            request.respond({ status: 200, contentType: 'text/javascript', body: readFileSync(join(root, 'node_modules/three/build/three.min.js')) });
         } else {
             request.continue();
         }
@@ -9113,9 +9110,9 @@ async function farSeamView(placeSource, s, mode, turnDeg, place, keep, rule) {
     skyThings.forEach(c => { c.visible = true; });
     skyQuiet.forEach(o => { o.visible = true; });
     game.scene.children.forEach(c => { if (c !== env.group && c !== bike && c.visible && !c.isLight) { hidden.push(c); c.visible = false; } });
-    const toneMapping = renderer.toneMapping, encoding = renderer.outputEncoding;
+    const toneMapping = renderer.toneMapping, encoding = renderer.outputColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
-    renderer.outputEncoding = THREE.LinearEncoding;
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     const inside = (o, group) => { for (let n = o; n; n = n.parent) if (n === group) return true; return false; };
     const quiet = [];
     game.scene.traverse(o => {
@@ -9151,7 +9148,7 @@ async function farSeamView(placeSource, s, mode, turnDeg, place, keep, rule) {
     game.scene.background = background;
     game.scene.fog = fog;
     renderer.toneMapping = toneMapping;
-    renderer.outputEncoding = encoding;
+    renderer.outputColorSpace = encoding;
     target.dispose();
     tileMat.dispose(); other.dispose();
     farMats.forEach(m => m.dispose());

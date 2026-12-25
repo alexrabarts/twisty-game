@@ -5,7 +5,7 @@
 // Vehicle.updateMesh animates. A file that fails leaves the procedural bike.
 // The detailed bikes (assets/bikes/detail) sit on their own axles, keep their
 // own colours, seat the rider from their own marks and load only when shown.
-// Real modules on real three r150; fetch reads the files from disk.
+// Real modules on real three.js; fetch reads the files from disk.
 import { readFileSync, statSync } from 'node:fs';
 import { Blob } from 'node:buffer';
 import { TextDecoder } from 'node:util';
@@ -110,6 +110,11 @@ const named = (object, name) => {
     object.traverse(o => { if (o.name === name) found.push(o); });
     return found;
 };
+
+// (the reader cuts a channel to its step of 255 and three rounds it: one step apart at most)
+function expectPaint(vehicle, paint) {
+    for (const got of [vehicle.frame.material.color.getHex(), parseInt(vehicle.bikeColor)]) for (const shift of [16, 8, 0]) expect(Math.abs(((got >> shift) & 255) - ((paint >> shift) & 255))).toBeLessThanOrEqual(1);
+}
 
 describe('the bike and rider files', () => {
     const game = load();
@@ -297,7 +302,7 @@ describe.each(IDS)('swapping the model of %s', id => {
         const paint = parseInt(character(game, id).bikeColor);
         expect(vehicle.frame.material).toBe(vehicle.palette.paint);
         expect(vehicle.fuelTank.material).toBe(vehicle.palette.paint);
-        expect(vehicle.frame.material.color.getHex()).toBe(paint);
+        expectPaint(vehicle, paint);
         const colours = new Map();
         vehicle.rider.traverse(o => { if (o.isMesh) colours.set(o.material.color.getHex(), true); });
         expect(colours.has(vehicle.riderSpec.suitColor)).toBe(true);
@@ -485,8 +490,7 @@ describe.each(Object.keys(load().BIKE_MODELS))('the detailed bike %s', id => {
     test('keeps its file\'s colours, its paint taking the crash tint and coming back on a reset', () => {
         const paint = game.BIKE_MODELS[id].paint;
         expect(vehicle.frame.material.name).toBe('paint');
-        expect(vehicle.frame.material.color.getHex()).toBe(paint);
-        expect(parseInt(vehicle.bikeColor)).toBe(paint);
+        expectPaint(vehicle, paint);
         const source = new Map();
         for (const primitives of near.meshes.values()) for (const { material } of primitives) source.set(material.name, material.color.getHex());
         const drawn = [vehicle.rearWheel, vehicle.frontWheel, vehicle.handlebar, vehicle.leftFork];
@@ -495,7 +499,7 @@ describe.each(Object.keys(load().BIKE_MODELS))('the detailed bike %s', id => {
         }));
         vehicle.frame.material.color.setHex(0xff0000);
         vehicle.reset();
-        expect(vehicle.frame.material.color.getHex()).toBe(paint);
+        expectPaint(vehicle, paint);
         // Two of one bike share geometry and keep their own paint
         const other = rideBike(game, id);
         expect(other.frame.geometry).toBe(vehicle.frame.geometry);
