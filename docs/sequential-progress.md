@@ -3074,6 +3074,13 @@ The owner: "make more/all of that background in-game generated rather than flat?
 - A browser that asks to save data keeps the plain stage.
 - A ride may start at any moment of it: the place is dropped first. Tested while it loads, while it builds and once it shows.
 
+## Joy-Cons and other Nintendo controllers (2026-12-25)
+
+- The owner: "could we use nintendo switch joy cons on macos or ipados?". Chrome's driver (`device/gamepad/nintendo_controller.cc`) joins a left and a right Joy-Con into one pad, "Joy-Con L+R", numbers its face buttons by where they lie (B at the bottom, where another pad has A), and gives ZL and ZR as 0 or 1 only.
+- So the triggers of a pad with a Nintendo id open over a moment: 0.3 at once, full 0.45 s later, shut in 0.15 s (`GamepadInput.SWITCH_TRIGGER`). Another maker's pad answers as before.
+- The hint names the buttons as they are printed (ZR, ZL, B, Y, X, +). SL and SR on a Joy-Con's rail are brake and throttle, for one held sideways.
+- Not tried on real Joy-Cons, nor in Safari, whose numbering of a Nintendo pad's face buttons was not read. One Joy-Con held sideways prints other letters than the hint.
+
 ## The hairpin car park on the upper leg (2026-12-25)
 
 - The owner, of leg 5 km 3.9: "this car park is meant to be on the upper part of the hairpin, not the lower part". The row of `WorldPlaces.HAND` had said so since 2026-11-30, but `worlds/susten` was never imported again, so the game laid the row's `uncarved` stretch, the old place on the lower leg.

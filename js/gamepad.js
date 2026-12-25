@@ -5,6 +5,10 @@
 // on the hill ride (Q, E), and the menu button pauses. In a dialog the stick or the d-pad moves the focus, A presses,
 // B goes back; in the name entry up and down turn the last letter, right adds one, left takes one off.
 //
+// A Nintendo controller (a pair of Joy-Cons, one held sideways, a Pro Controller) has triggers that are only on or off:
+// they open over a moment, so a tap is a little throttle and a hold is all of it. Its face buttons lie where the others'
+// do under other letters (B is at the bottom), so the hints name them as they are printed.
+//
 // The one-shot buttons are sent as the keys they stand for, so each reaches whatever reads that key and the dialog
 // stack (js/modals.js) needs no second path. The drone and the free camera read the pad themselves (dataset.pad).
 class GamepadInput {
@@ -24,6 +28,24 @@ class GamepadInput {
         return Object.freeze({ [b.x]: 'KeyC', [b.y]: 'KeyZ', [b.lb]: 'KeyQ', [b.rb]: 'KeyE', [b.menu]: 'Escape' });
     }
 
+    // The buttons on a Joy-Con's rail, past the standard ones as Chrome numbers them: a Joy-Con held sideways has them
+    // under the fingers, and its own ZL or ZR out of reach
+    static get RAIL() { return Object.freeze({ lt: [18, 20], rt: [19, 21] }); }
+    // An on/off trigger goes to `from` at once, to full in riseS more, and back to nothing in fallS
+    static get SWITCH_TRIGGER() { return Object.freeze({ from: 0.3, riseS: 0.45, fallS: 0.15 }); }
+
+    // Whether a pad is one of Nintendo's, by the name or the maker's number a browser gives
+    static nintendo(pad) {
+        return /joy-?con|nintendo|pro controller|057e/i.test((pad && pad.id) || '');
+    }
+
+    // An on/off trigger's next value from `value`, `dt` seconds on
+    static opened(value, down, dt) {
+        const T = GamepadInput.SWITCH_TRIGGER;
+        if (!down) return Math.max(0, value - dt / T.fallS);
+        return Math.min(1, Math.max(T.from, value + dt * (1 - T.from) / T.riseS));
+    }
+
     constructor(options = {}) {
         this.nav = options.navigator || (typeof navigator !== 'undefined' ? navigator : null);
         this.held = new Set();
@@ -33,6 +55,7 @@ class GamepadInput {
         this.move = { dir: null, next: 0 };
         this.was = { crashed: false, jumping: false };
         this.rumbleUntil = 0;
+        this.polledAt = null;
         this.zero();
     }
 
@@ -125,6 +148,7 @@ class GamepadInput {
     // Whether the pad was the last thing used: the hints then name its buttons, and the focus is always outlined
     use(on) {
         document.body.classList.toggle('pad', on);
+        document.body.classList.toggle('pad-nintendo', on && GamepadInput.nintendo(this.pad()));
     }
 
     used() {
@@ -152,6 +176,8 @@ class GamepadInput {
             return this;
         }
         const b = GamepadInput.BUTTON;
+        const dt = this.polledAt === null ? 0 : Math.max(0, Math.min(0.1, (now - this.polledAt) / 1000));
+        this.polledAt = now;
         const dialog = this.dialog();
         if (!!dialog !== this.inDialog) {
             this.inDialog = !!dialog;
@@ -188,8 +214,15 @@ class GamepadInput {
 
         // (left is positive to the bike, as the A key is)
         this.steer = live(b.left) ? 1 : live(b.right) ? -1 : x ? -x : 0;
-        this.throttle = live(b.rt) ? GamepadInput.trigger(pad.buttons[b.rt]) : 0;
-        this.brake = live(b.lt) ? GamepadInput.trigger(pad.buttons[b.lt]) : 0;
+        const pull = index => (live(index) ? GamepadInput.trigger(pad.buttons[index]) : 0);
+        if (GamepadInput.nintendo(pad)) {
+            const rail = GamepadInput.RAIL;
+            this.throttle = GamepadInput.opened(this.throttle, pull(b.rt) > 0 || rail.rt.some(live), dt);
+            this.brake = GamepadInput.opened(this.brake, pull(b.lt) > 0 || rail.lt.some(live), dt);
+        } else {
+            this.throttle = pull(b.rt);
+            this.brake = pull(b.lt);
+        }
         this.wheelie = live(b.a) ? 1 : 0;
         const keys = GamepadInput.RIDE_KEYS;
         for (const index of fresh) if (keys[index]) this.press(keys[index]);
