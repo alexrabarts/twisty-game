@@ -2992,6 +2992,16 @@ The owner: "i see lots of detail popping in late. can we pre-cache it or somthin
 - Frame time on that ride: 3.9 ms at the middle and 13.1 ms at the slowest twentieth, 3.8 and 13.0 before.
 - What still changes in view: the road's texture and the motorway's lines come in at 400 m.
 
+## Getting on the bike looks like a person (2026-12-25)
+
+The owner: "review the animation where the player puts their leg over the bike when getting on. it looks unnatural." In a film strip of the old one the back stayed upright, the knee folded up behind it at the height of the shoulders, and the foot hung in the air while the hips slid across.
+
+- The rider bows over the bars now, tips a little away from the bike, and swings the leg back and over, long, from the hip. The standing foot stays on the ground until the rider goes up over the seat.
+- The leg comes down on the far side as the hips cross, and does not wait in the air.
+- It takes 4.9 s in all, 0.3 s more than before.
+- The leg-over test passes for all 27 bikes from both sides, luggage included. Beside a bike with wide panniers the rider stands up to 14 cm further out.
+- `world-pickup.test.js` checks the feet on the ground, and the ghost, up to the moment the rider leaves the ground. It read that from `seatFrom`; the two moments were the same (4.02 s) and are not now, so it reads `astride[0]` (4.0 s).
+
 ## The graphics level changes without a pause (2026-12-25)
 
 The owner: "is there a way we can change quality level without any slowdown? it pauses when it changes". A level with other shadows or samples needs other shaders for every material, and the first frame of the level compiled them all. They are made ready over some frames now, with the old level still drawn, so a change shows one to two seconds after it is asked for.
