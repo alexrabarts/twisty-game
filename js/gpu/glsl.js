@@ -127,14 +127,22 @@ const GlslNodes = (() => {
             if (t.text === '(') { const e = expression(); take(')'); return e; }
             if (t.kind !== 'name') fail('a value expected', t);
             if (t.text === 'true' || t.text === 'false') return { k: 'bool', value: t.text === 'true' };
-            if (is('(')) {
-                take('(');
+            const list = () => {
                 const args = [];
+                take('(');
                 if (is('void') && is(')', 1)) take();
                 while (!is(')')) { args.push(assignment()); if (!maybe(',')) break; }
                 take(')');
-                return { k: 'call', name: t.text, args, line: t.line };
+                return args;
+            };
+            // (an array written out: `vec3[2](a, b)`)
+            if (known(t.text) && is('[')) {
+                take('[');
+                if (!is(']')) expression();
+                take(']');
+                return { k: 'array', type: t.text, list: list(), line: t.line };
             }
+            if (is('(')) return { k: 'call', name: t.text, args: list(), line: t.line };
             return { k: 'name', name: t.text, line: t.line };
         };
         const postfix = () => {
@@ -284,7 +292,7 @@ const GlslNodes = (() => {
             this.parent = parent;
             this.root = parent ? parent.root : this;
             if (parent) return;
-            Object.assign(this, { calls, global, functions: new Map(), structs: new Map(), built: new Map(), loops: 0 });
+            Object.assign(this, { calls, global, functions: new Map(), structs: new Map(), built: new Map(), loops: 0, arrays: [] });
         }
 
         inner() { const s = new Scope({ parent: this }); s.step = this.step; return s; }
@@ -309,11 +317,14 @@ const GlslNodes = (() => {
             for (const g of tree.globals) {
                 if (g.k !== 'declare') continue;
                 const kind = ['uniform', 'varying', 'attribute'].find(q => g.quals.includes(q)) || (g.quals.includes('in') || g.quals.includes('out') ? 'varying' : null);
-                this.types.set(g.name, g.type);
+                this.types.set(g.name, g.size ? `${g.type}[]` : g.type);
                 if (this.names.has(g.name)) continue;
                 const count = g.size ? this.count(g.size) : 0;
                 if (kind) this.names.set(g.name, () => this.global(kind, { ...g, count }));
                 else if (g.quals.includes('const') && !count) this.names.set(g.name, () => this.convert(g.type, this.value(g.value)));
+                // (a constant array is its values, one by one: `index` makes a variable of it where a loop reads it)
+                else if (g.quals.includes('const')) this.names.set(g.name, () => this.value(g.value));
+                else if (count) { this.names.set(g.name, () => blank(g.type, count).toVar()); this.arrays.push(g.name); }
                 else this.names.set(g.name, () => THREE.TSL.property(g.type, g.name));
             }
             return this;
@@ -332,7 +343,8 @@ const GlslNodes = (() => {
                     if (fields) return (fields.find(f => f.name === e.name) || {}).type;
                     return e.name.length === 1 ? (/^i/.test(of) ? 'int' : 'float') : `${/^i/.test(of) ? 'i' : ''}vec${e.name.length}`;
                 }
-                case 'index': { const of = this.typeOf(e.of); return /^mat/.test(of) ? `vec${of[3]}` : /^i?vec/.test(of) ? 'float' : of; }
+                case 'array': return `${e.type}[]`;
+                case 'index': { const of = this.typeOf(e.of); if (of.endsWith('[]')) return of.slice(0, -2); return /^mat/.test(of) ? `vec${of[3]}` : /^i?vec/.test(of) ? 'float' : of; }
                 case 'unary': return e.op === '!' ? 'bool' : this.typeOf(e.of);
                 case 'binary': {
                     if (['==', '!=', '<', '>', '<=', '>=', '&&', '||', '^^'].includes(e.op)) return 'bool';
@@ -381,6 +393,7 @@ const GlslNodes = (() => {
                 case 'index': {
                     const of = this.value(e.of), n = this.count(e.index);
                     if (!Array.isArray(of)) return of.element(Number.isFinite(n) ? T.int(n) : this.value(e.index));
+                    if (!Number.isFinite(n) && of.length && of.every(x => x && x.isNode)) return T.array(of).toVar().element(this.value(e.index));
                     if (!Number.isFinite(n)) fail('an index that is not a constant');
                     return of[n];
                 }
@@ -399,6 +412,7 @@ const GlslNodes = (() => {
                 case 'ternary': return T.select(this.value(e.c), this.value(e.a), this.value(e.b));
                 case 'call': return this.call(e);
                 case 'assign': case 'step': return this.set(e);
+                case 'array': return e.list.map(x => this.convert(e.type, this.value(x)));
                 case 'list': return e.list.map(x => this.value(x)).pop();
                 default: return fail(`an expression it does not know: ${e.k}`);
             }
@@ -429,6 +443,11 @@ const GlslNodes = (() => {
             if (calls[name]) return calls[name](...args());
             if (functions.has(name)) return this.own(this.pick(e), e.args);
             if (structs.has(name)) { const list = args(); return Object.fromEntries(structs.get(name).map((f, i) => [f.name, this.convert(f.type, list[i])])); }
+            // (a matrix of one number: that number down its diagonal)
+            if (/^mat[234]$/.test(name) && e.args.length === 1 && /^(float|int)$/.test(this.typeOf(e.args[0]))) {
+                const n = Number(name[3]), x = T.float(this.value(e.args[0]));
+                return T[name](...Array.from({ length: n * n }, (_, i) => (i % (n + 1) ? T.float(0) : x)));
+            }
             if (TYPES.has(name)) return T[name](...args());
             if (SAME.includes(name)) return T[name](...args());
             if (COMPARE[name]) { const [a, b] = args(); return a[COMPARE[name]](b); }
@@ -514,6 +533,8 @@ const GlslNodes = (() => {
         // nodes have no return of their own
         run(list, out = null) {
             const T = THREE.TSL;
+            // (the text's own arrays first: a variable is filled where it is first read, and inside a block that would empty it again)
+            if (this === this.root) for (const name of this.arrays.splice(0)) this.find(name);
             for (let i = 0; i < list.length; i++) {
                 const s = list[i], rest = list.slice(i + 1);
                 switch (s.k) {
@@ -560,7 +581,12 @@ const GlslNodes = (() => {
         local(s) {
             const T = THREE.TSL;
             if (this.root.structs.has(s.type)) { this.put(s.name, s.type, this.record(s.type, s.value ? this.value(s.value) : null)); return; }
-            if (s.size) { this.put(s.name, s.type, T.array(s.type, this.count(s.size)).toVar()); return; }
+            if (s.size || (s.value && this.typeOf(s.value).endsWith('[]'))) {
+                const given = s.value ? this.value(s.value) : null, count = s.size ? this.count(s.size) : given.length;
+                if (given && (!Array.isArray(given) || given.length !== count)) fail('an array it cannot copy', { line: s.line, text: s.name });
+                this.put(s.name, `${s.type}[]`, (given ? T.array(given) : blank(s.type, count)).toVar());
+                return;
+            }
             this.put(s.name, s.type, (s.value ? this.convert(s.type, this.value(s.value)) : T[s.type]()).toVar());
         }
 
@@ -590,6 +616,11 @@ const GlslNodes = (() => {
         }
     }
 
+    // An array with nothing in it yet (three writes no empty matrix)
+    const blank = (type, count) => {
+        const T = THREE.TSL, zero = () => (/^mat/.test(type) ? T[type](...Array(type[3] ** 2).fill(0).map(x => T.float(x))) : T[type](/^(int|uint|float|bool)$/.test(type) ? 0 : T.float(0)));
+        return T.array(Array.from({ length: count }, zero));
+    };
     // Whether a branch always ends in a return
     const ends = list => { const last = list[list.length - 1]; return !!last && (last.k === 'return' || (last.k === 'if' && last.no.length > 0 && ends(last.yes) && ends(last.no)) || (last.k === 'block' && ends(last.body))); };
     // The names a body writes to, by an assignment or by a call that may write back

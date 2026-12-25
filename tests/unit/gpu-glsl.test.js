@@ -38,6 +38,33 @@ describe('the GLSL reader', () => {
         expect(() => parse('void main() {\n  float x = ;\n}')).toThrow(/GLSL: .*line 2/);
     });
 
+    test('reads arrays: written out, copied, and the text\'s own, which are made once before the first statement', () => {
+        const text = `const vec3 means[2] = vec3[2](vec3(1.0), vec3(2.0));
+mat2 turns[3];
+void set(int n) { turns[n] = mat2(1.0); }
+void main() {
+    vec3 own[2] = means;
+    for (int i = 0; i < 3; i++) set(i);
+    if (own[1].x > 1.0) own[0] = means[1];
+    vec2 at = turns[2] * own[0].xy;
+}`;
+        const tree = parse(text), body = tree.functions.get('main')[0].body;
+        expect(tree.globals[0]).toMatchObject({ name: 'means', size: { value: 2 }, value: { k: 'array', type: 'vec3' } });
+        const scope = new GlslNodes.Scope({}).declare(tree);
+        expect(scope.arrays).toEqual(['turns']);
+        // (with a stack in force, as in a material's setup)
+        const { TSL } = THREE, stack = TSL.stack(), before = TSL.getCurrentStack();
+        TSL.setCurrentStack(stack);
+        try { scope.run(body); } finally { TSL.setCurrentStack(before); }
+        expect(scope.names.get('turns').node.count).toBe(3);
+        expect(scope.names.get('own').node.count).toBe(2);
+        const place = name => stack.nodes.indexOf(scope.names.get(name));
+        expect(place('turns')).toBeGreaterThan(-1);
+        expect(place('turns')).toBeLessThan(place('own'));
+        expect(scope.typeOf({ k: 'index', of: { k: 'name', name: 'own' }, index: { k: 'number', value: 0 } })).toBe('vec3');
+        expect(scope.arrays).toEqual([]);
+    });
+
     test.each(['MeshBasicMaterial', 'MeshLambertMaterial', 'MeshPhongMaterial', 'MeshStandardMaterial', 'MeshPhysicalMaterial', 'MeshDepthMaterial', 'LineBasicMaterial', 'PointsMaterial', 'SpriteMaterial'])('reads the whole of three\'s %s', type => {
         const { vertex, fragment, d, e } = texts(new THREE[type]());
         expect(parse(vertex, d).functions.has('main')).toBe(true);

@@ -16,7 +16,7 @@ const GlslMaterials = (() => {
     const FULL = 2;
     const _size = new THREE.Vector2();
     const programs = new WeakMap(), shadows = new WeakMap(), depths = new WeakMap();
-    let blank = null;
+    let blank = null, blankArray = null;
 
     // The text of a material and the values it is given: three's own shader for its type, put through the material's
     // onBeforeCompile, once a version (as WebGL compiles it)
@@ -132,9 +132,14 @@ const GlslMaterials = (() => {
         return type === 'bool' ? node.greaterThan(0.5) : node;
     }
 
-    function blankTexture() {
-        if (!blank) { blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.needsUpdate = true; }
-        return blank;
+    // (an array of pictures has its own: the kind a shader reads is fixed when it is made)
+    function blankTexture(type) {
+        if (!blank) {
+            blank = new THREE.DataTexture(new Uint8Array(4).fill(255), 1, 1);
+            blankArray = new THREE.DataArrayTexture(new Uint8Array(8).fill(255), 1, 1, 2);
+            blank.needsUpdate = blankArray.needsUpdate = true;
+        }
+        return type === 'sampler2DArray' ? blankArray : blank;
     }
 
     // What a light's shadow gives a point: three's own shadow node (it draws the map too), read at the place the text
@@ -258,7 +263,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             const given = program(material, renderer).shader.uniforms[name];
             const built = !material.isShaderMaterial;
             if (samplers.has(type)) {
-                const read = m => (built && MAPS.includes(name) ? m[name] : (program(m, renderer).shader.uniforms[name] || {}).value) || blankTexture();
+                const read = m => (built && MAPS.includes(name) ? m[name] : (program(m, renderer).shader.uniforms[name] || {}).value) || blankTexture(type);
                 return T.texture(read(material)).onObjectUpdate(f => read(f.material));
             }
             if (built && FROM[name]) return uniform(type, f => FROM[name](f.material, name === 'normalScale' ? hold : hold.c));
