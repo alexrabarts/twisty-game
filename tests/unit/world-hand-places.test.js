@@ -90,11 +90,13 @@ describe.each(stages)('the hand-laid places of %s', (stage) => {
             const from = env.route.indexAt(place.s) - 1, to = env.route.indexAt(place.s + place.length) + 2;
             const rows = env.rowsOf(from, to);
             const ribbon = RoadMesh.nearRibbon(rows);
+            // (the ribbon covers the whole strip, as an importer's place: the hard standing lies inside it)
+            const strip = place.carved || place;
             const key = place.side > 0 ? 'r' : 'l', inner = place.side > 0 ? 'rc' : 'lc';
             let deepest = 0, worst = -Infinity;
             const hint = { start: env.route.indexAt(place.s - 30), end: env.route.indexAt(place.s + place.length + 30) };
             rows.forEach((row, k) => {
-                const pad = WorldPlaces.padOf(place, row.s);
+                const pad = WorldPlaces.padOf(strip, row.s);
                 const side = ribbon.sides[k];
                 // (a row past the place may have a verge of its own: the one before a portal is narrower)
                 if (pad <= 0) return;
@@ -125,7 +127,7 @@ describe.each(stages)('the hand-laid places of %s', (stage) => {
                 }
             });
             expect(worst).toBeLessThan(0.02);
-            expect(deepest).toBeCloseTo(V + place.depth, 2);
+            expect(deepest).toBeCloseTo(V + strip.depth, 2);
             expect(RoadMesh.nearRibbon(rows.map(r => ({ ...r, padN: 0, padP: 0 }))).triangles).toBe(ribbon.triangles);
         }
     }, 120000);
