@@ -1804,6 +1804,83 @@ body.in-menu .virtual-button-camera {
     color: var(--c-accent);
 }
 
+/* A leg record, the way to post a time, and the way to the garage with a bike just won */
+.finish-record {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: var(--sp-3);
+    font: italic 800 clamp(24px, 2vw + 12px, 38px) / 1 var(--font-display);
+    letter-spacing: 0.03em;
+    color: var(--c-gold);
+}
+
+.finish-post {
+    display: flex;
+    justify-content: center;
+    margin-top: var(--sp-3);
+}
+
+.finish-post:empty {
+    display: none;
+}
+
+.finish-btn.record {
+    border-color: var(--c-gold);
+    color: var(--c-gold);
+}
+
+#finishGarageBtn {
+    position: relative;
+    overflow: hidden;
+}
+
+.garage-count {
+    position: absolute;
+    inset: auto 0 0;
+    height: 5px;
+    background: #0b1020;
+    opacity: 0.55;
+    transform-origin: left;
+    animation: garage-count linear both;
+}
+
+@keyframes garage-count {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
+/* The offer to sign in around a posted time */
+.account-offer {
+    margin: var(--sp-4) 0;
+    padding: var(--sp-4);
+    border-radius: var(--r-md);
+    background: rgba(255, 255, 255, 0.08);
+    text-align: center;
+}
+
+.account-offer[hidden],
+.leaderboard-account[hidden],
+.account-offer .google-btn[hidden] {
+    display: none;
+}
+
+.account-offer p {
+    margin: 0 0 var(--sp-3);
+    font: 500 var(--fs-md) / 1.4 var(--font-ui);
+}
+
+.account-offer .account-note {
+    margin: var(--sp-2) 0 0;
+    font-size: var(--fs-sm);
+    color: var(--c-warn);
+}
+
+.account-offer .account-note:empty {
+    display: none;
+}
+
 /* The unlock moment */
 .unlock-panel {
     margin-top: var(--sp-4);
@@ -1843,8 +1920,10 @@ body.in-menu .virtual-button-camera {
 }
 
 .unlock-bike-art {
-    width: 104px;
-    height: 54px;
+    display: block;
+    width: 100%;
+    height: 96px;
+    object-fit: contain;
 }
 
 .unlock-leg-art {
@@ -1871,6 +1950,40 @@ body.in-menu .virtual-button-camera {
 .unlock-sub {
     font-size: var(--fs-xs);
     color: var(--c-text-dim);
+}
+
+/* The bikes stand side by side at any width, and a leg opened with them is one low row under them: the way to the
+   garage stays in view under the panel */
+.unlock-cards:has(.unlock-bike) .unlock-bike {
+    flex-basis: 40%;
+    max-width: none;
+}
+
+.unlock-cards:has(.unlock-bike) .unlock-leg {
+    flex: 1 1 100%;
+    max-width: none;
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    column-gap: var(--sp-3);
+    align-items: center;
+    text-align: left;
+}
+
+.unlock-cards:has(.unlock-bike) .unlock-leg-art {
+    grid-row: span 2;
+    height: 40px;
+}
+
+.unlock-cards:has(.unlock-bike) .unlock-leg .unlock-kind {
+    margin-top: 0;
+}
+
+.unlock-cards:has(.unlock-bike) .unlock-leg .unlock-name {
+    font-size: var(--fs-md);
+}
+
+.unlock-cards:has(.unlock-bike) .unlock-leg .unlock-sub {
+    display: none;
 }
 
 @keyframes unlock-pop {
@@ -1902,6 +2015,8 @@ body.in-menu .virtual-button-camera {
 }
 
 .tour-selector-overlay.showcase-mode {
+    /* (the mode rows of the panel share the class, and stand apart) */
+    margin: 0;
     background: linear-gradient(180deg, rgba(4, 8, 16, 0.55) 0%, rgba(4, 8, 16, 0) 22%, rgba(4, 8, 16, 0) 62%, rgba(4, 8, 16, 0.55) 100%);
     pointer-events: none;
 }
@@ -2217,106 +2332,304 @@ body.in-menu .virtual-button-camera {
     border-color: var(--c-gold);
 }
 
-/* The home screen (.agent/system/ui.md, "The home screen"): the stage, where the game draws the chosen rider on the
-   chosen bike (js/home.js frames it), and beside it one panel with the choices. The map of the tour (js/world/tourmap.js)
-   takes the panel's place, wider, and the stage gives it the room. A phone stands the stage over the panel, and its
-   map takes the whole screen */
+/* The home screen (.agent/system/ui.md, "The home screen"): the stage fills the window, where the game draws the chosen
+   rider at the lookout (js/home.js frames them in `.home-stage`), and the choices stand on it: the name and the bikes on
+   the left, the modes and RIDE on the right, every rider along the foot, the account at the top. The map of the tour
+   (js/world/tourmap.js) opens beside the rider. A phone stands the stage over a panel that scrolls, and its map takes
+   the whole screen */
 :root {
-    --home-panel-w: clamp(380px, 34vw, 500px);
+    --home-side-w: clamp(280px, 26vw, 400px);
+    --home-go-w: clamp(236px, 20vw, 300px);
     --home-map-w: clamp(620px, 64vw, 1100px);
     --home-pad: var(--sp-5);
+    --home-top-h: 64px;
+    --home-roster-h: 150px;
+    --home-ink: #0b1020;
 }
 
 .tour-selector-overlay.home {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--home-panel-w);
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-    justify-content: stretch;
-    background: radial-gradient(ellipse at 30% 55%, rgba(4, 8, 16, 0) 40%, rgba(4, 8, 16, 0.45) 100%);
-}
-
-body.home-map-on .tour-selector-overlay.home {
-    grid-template-columns: minmax(0, 1fr) var(--home-map-w);
+    display: block;
+    background:
+        linear-gradient(90deg, rgba(11, 16, 32, 0.86) 0%, rgba(11, 16, 32, 0.6) 22%, rgba(11, 16, 32, 0) 46%),
+        linear-gradient(0deg, rgba(11, 16, 32, 0.9) 0%, rgba(11, 16, 32, 0.62) 16%, rgba(11, 16, 32, 0) 36%),
+        linear-gradient(180deg, rgba(11, 16, 32, 0.6) 0%, rgba(11, 16, 32, 0) 16%);
 }
 
 .home-stage {
-    min-width: 0;
-    min-height: 0;
+    position: absolute;
+    top: var(--home-top-h);
+    bottom: var(--home-roster-h);
+    left: calc(var(--home-side-w) + var(--home-pad));
+    right: calc(var(--home-go-w) * 0.6);
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none;
+}
+
+.home-stage:active {
+    cursor: grabbing;
+}
+
+body.home-map-on .home-stage {
+    inset: 0 var(--home-map-w) 0 0;
 }
 
 .tour-selector-panel.showcase-panel.home-panel {
-    width: auto;
-    height: 100%;
-    max-height: 100vh;
-    max-height: 100dvh;
-    overflow-x: hidden;
-    overflow-y: auto;
-    justify-content: flex-start;
-    gap: var(--sp-3);
-    padding: calc(var(--home-pad) + env(safe-area-inset-top, 0px)) calc(var(--home-pad) + env(safe-area-inset-right, 0px)) calc(var(--home-pad) + env(safe-area-inset-bottom, 0px)) var(--home-pad);
-    background: var(--panel-bg-strong);
-    border-left: 1px solid var(--panel-border);
-    box-shadow: -24px 0 64px rgba(0, 0, 0, 0.45), var(--panel-highlight);
-    pointer-events: auto;
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: 0;
+    padding: calc(var(--sp-4) + env(safe-area-inset-top, 0px)) calc(var(--home-pad) + env(safe-area-inset-right, 0px)) calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)) calc(var(--home-pad) + env(safe-area-inset-left, 0px));
+    pointer-events: none;
 }
 
-/* The map is the choice while it is open: the rider's panel is under it */
-body.home-map-on .home-panel {
+/* The map is the choice while it is open: the rider's panel is under it. A reveal has the stage to itself */
+body.home-map-on .home-panel,
+body.home-reveal .home-panel {
     visibility: hidden;
+}
+
+.home-top {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    min-height: 44px;
 }
 
 .home .tour-title {
     margin: 0;
-    font-size: clamp(26px, 1.4vw + 14px, 40px);
+    font-size: 46px;
+    letter-spacing: 0.02em;
     text-align: left;
+    text-shadow: var(--text-shadow);
+}
+
+.home-account {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--sp-3);
+    pointer-events: auto;
+}
+
+.home-account[hidden],
+.home-account [hidden] {
+    display: none;
+}
+
+.home-account-note {
+    max-width: 260px;
+    font: 500 var(--fs-sm) / 1.35 var(--font-ui);
+    text-align: right;
+    color: var(--c-text);
+    text-shadow: var(--text-shadow);
+}
+
+/* Google's own button, white with its mark */
+.google-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 16px 0 14px;
+    border: 1px solid #747775;
+    border-radius: var(--r-pill);
+    background: #fff;
+    color: #1f1f1f;
+    font: 600 var(--fs-md) / 1 var(--font-ui);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.google-btn:hover {
+    background: #f1f5fd;
+}
+
+.google-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.google-btn:focus-visible,
+.home-signed:focus-visible,
+.rider-tile:focus-visible,
+.bike-tile:focus-visible {
+    outline: 3px solid var(--c-gold);
+    outline-offset: 2px;
+}
+
+.google-g {
+    width: 18px;
+    height: 18px;
+}
+
+.home-signed {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid var(--panel-border);
+    border-radius: var(--r-pill);
+    background: var(--panel-bg);
+    color: var(--c-text);
+    font: 600 var(--fs-md) / 1 var(--font-ui);
+    cursor: pointer;
 }
 
 .home .character-select-screen {
-    gap: var(--sp-3);
+    display: grid;
+    grid-template-columns: var(--home-side-w) minmax(0, 1fr) var(--home-go-w);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+        "info . ."
+        "info . modes"
+        "roster roster go";
+    column-gap: var(--sp-4);
+    row-gap: var(--sp-3);
+    flex: 1;
+    min-height: 0;
 }
 
-.home .showcase-label {
-    justify-content: flex-start;
-    margin: 0;
+/* The rider: the name large on the view, the bikes under it */
+.home .showcase-info {
+    grid-area: info;
+    align-self: end;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    animation: none;
     text-align: left;
 }
 
-/* The rider's card fills the panel; the arrows that step the riders stand in its top corners, beside the name */
-.home .showcase-controls {
-    position: relative;
-    display: block;
-}
-
-.home .showcase-controls .carousel-arrow {
-    position: absolute;
-    top: var(--sp-3);
-    z-index: 1;
-    width: 40px;
-    height: 40px;
-    font-size: 24px;
-    box-shadow: none;
-}
-
-.home .showcase-controls .carousel-arrow:first-child {
-    left: var(--sp-3);
-}
-
-.home .showcase-controls .carousel-arrow:last-child {
-    right: var(--sp-3);
-}
-
-.home .showcase-info {
-    width: 100%;
-    padding: var(--sp-3) var(--sp-4) var(--sp-4);
-    background: rgba(255, 255, 255, 0.04);
-    box-shadow: var(--panel-highlight);
-}
-
 .home .showcase-name {
-    min-height: 40px;
-    padding: 0 48px;
-    line-height: 40px;
+    font: italic 800 clamp(64px, 7.4vw, 116px) / 0.86 var(--font-display);
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    text-shadow: 0 4px 30px rgba(11, 16, 32, 0.5);
+}
+
+.home .bike-name {
+    font-size: var(--fs-md);
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.home .bike-count {
+    margin-top: 2px;
+    font-weight: 500;
+}
+
+.home .bike-picker {
+    justify-content: flex-start;
+    margin-top: var(--sp-3);
+}
+
+.home .bike-arrow {
+    width: 40px;
+}
+
+.bike-shelf {
+    display: flex;
+    gap: 6px;
+    margin-top: var(--sp-2);
+}
+
+.bike-tile {
+    pointer-events: auto;
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 92px;
+    aspect-ratio: 3 / 2;
+    padding: 2px;
+    border: 2px solid transparent;
+    border-radius: var(--r-sm);
+    background: rgba(255, 255, 255, 0.14);
+    color: var(--c-text);
+    cursor: pointer;
+}
+
+.bike-tile img,
+.rider-tile img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+}
+
+.bike-tile.on {
+    border-color: var(--c-gold);
+    background: rgba(255, 255, 255, 0.24);
+}
+
+.bike-tile:not(:disabled):hover {
+    background: rgba(255, 255, 255, 0.3);
+}
+
+.bike-tile:disabled {
+    cursor: default;
+}
+
+.bike-tile:disabled img,
+.rider-tile.locked img {
+    filter: brightness(0);
+    opacity: 0.55;
+}
+
+.bike-tile .icon {
+    position: absolute;
+    right: 5px;
+    bottom: 4px;
+    width: 14px;
+    height: 14px;
+}
+
+.home .bike-locked {
+    margin-top: var(--sp-2);
+    font-size: var(--fs-sm);
+    letter-spacing: 0;
+    color: var(--c-text);
+}
+
+.home .showcase-stats {
+    justify-content: start;
+}
+
+.home .showcase-hint {
+    margin-top: var(--sp-3);
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--c-gold);
+}
+
+.legs-bar {
+    display: flex;
+    gap: 4px;
+    margin-top: var(--sp-2);
+    max-width: 240px;
+}
+
+.legs-bar i {
+    flex: 1;
+    height: 8px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.24);
+}
+
+.legs-bar i.on {
+    background: var(--c-gold);
+}
+
+.home-modes {
+    grid-area: modes;
+    display: grid;
+    gap: var(--sp-3);
 }
 
 .home .showcase-mode {
@@ -2328,35 +2641,258 @@ body.home-map-on .home-panel {
     width: 100%;
 }
 
-.home .mode-picker-label {
-    text-align: left;
-}
-
+.home .mode-picker-label,
 .home .mode-picker-hint,
 .home .mode-picker-note {
     text-align: left;
+    text-shadow: var(--text-shadow);
+    color: var(--c-text);
 }
 
-/* RIDE takes the whole row; the other ways on share the row under it */
-.home .showcase-actions {
-    margin-top: auto;
-    padding-top: var(--sp-2);
-    justify-content: stretch;
+.home .mode-btn {
+    letter-spacing: 0.02em;
 }
 
-.home .showcase-actions .showcase-continue {
-    flex: 1 1 100%;
+/* RIDE, and the other ways on under it */
+.home .home-go {
+    grid-area: go;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+    margin: 0;
+}
+
+.home .showcase-continue {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
     min-width: 0;
+    min-height: 74px;
+    font: italic 800 36px / 1 var(--font-display);
+    letter-spacing: 0.04em;
 }
 
-.home .showcase-actions .showcase-secondary {
+.home-ways {
+    display: flex;
+    gap: var(--sp-2);
+}
+
+.home .showcase-secondary {
     flex: 1 1 0;
     min-width: 0;
     min-height: 44px;
     justify-content: center;
     padding: 10px 8px;
+    border-color: var(--panel-border);
+    color: var(--c-text);
     font-size: var(--fs-xs);
     white-space: nowrap;
+}
+
+/* Every rider along the foot */
+.home-roster {
+    grid-area: roster;
+    align-self: end;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+}
+
+.home-roster .carousel-arrow {
+    width: 40px;
+    height: 40px;
+    box-shadow: none;
+    font-size: 20px;
+}
+
+.home-roster .carousel-arrow:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.roster-row {
+    position: relative;
+    display: flex;
+    flex: 1;
+    gap: var(--sp-2);
+    min-width: 0;
+    max-width: 1080px;
+    padding-top: 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+}
+
+.rider-tile {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 84px;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    height: 118px;
+    padding: 4px 8px 8px;
+    border: 2px solid transparent;
+    border-radius: var(--r-md);
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--c-text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.rider-tile:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.rider-tile.on {
+    border-color: var(--c-gold);
+    background: rgba(255, 255, 255, 0.24);
+}
+
+.rider-tile img {
+    min-height: 0;
+}
+
+.rider-tile-name {
+    font: 700 20px / 1 var(--font-display);
+}
+
+.rider-tile-state {
+    margin-top: 3px;
+    font: 500 12px / 1.2 var(--font-ui);
+    color: var(--c-text);
+    white-space: nowrap;
+}
+
+.rider-tile.locked .rider-tile-state {
+    color: var(--c-gold);
+}
+
+.rider-tile .new-badge {
+    position: absolute;
+    top: -9px;
+    left: 8px;
+    z-index: 1;
+    margin: 0;
+}
+
+/* A bike just won, on the stage (Garage.reveal): dark, then lit */
+.unlock-reveal {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    padding: calc(var(--sp-6) + env(safe-area-inset-top, 0px)) var(--sp-4) calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
+    background:
+        linear-gradient(0deg, rgba(11, 16, 32, 0.92) 0%, rgba(11, 16, 32, 0.5) 30%, rgba(11, 16, 32, 0) 50%),
+        linear-gradient(180deg, rgba(11, 16, 32, 0.7) 0%, rgba(11, 16, 32, 0) 24%);
+    text-align: center;
+    color: var(--c-text);
+}
+
+body.home-reveal .home-stage {
+    inset: 11% 4% 30%;
+}
+
+.reveal-flash {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 42%, #fff 0%, rgba(255, 225, 150, 0.85) 30%, rgba(255, 173, 51, 0) 75%);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.reveal-head {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.reveal-kind {
+    font: italic 800 clamp(30px, 4vw, 56px) / 1 var(--font-display);
+    letter-spacing: 0.02em;
+    color: var(--c-gold);
+}
+
+.reveal-count {
+    font: 600 var(--fs-md) / 1 var(--font-ui);
+}
+
+.reveal-foot {
+    position: relative;
+    width: min(860px, 100%);
+}
+
+.reveal-name {
+    font: italic 800 clamp(44px, 7vw, 104px) / 0.92 var(--font-display);
+    text-transform: uppercase;
+    text-wrap: balance;
+}
+
+.reveal-sub {
+    margin-top: var(--sp-2);
+    font: 600 var(--fs-lg) / 1.3 var(--font-ui);
+}
+
+.reveal-buttons {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+    margin-top: var(--sp-5);
+}
+
+.reveal-buttons .showcase-continue {
+    min-width: 260px;
+    min-height: 64px;
+    font: italic 800 28px / 1 var(--font-display);
+    letter-spacing: 0.04em;
+}
+
+.reveal-buttons .showcase-secondary {
+    min-height: 64px;
+    justify-content: center;
+    text-align: center;
+    border-color: var(--panel-border);
+    color: var(--c-text);
+}
+
+/* The name waits for the light, which comes once the bike's files are in */
+.unlock-reveal .reveal-name,
+.unlock-reveal .reveal-sub {
+    opacity: 0;
+}
+
+body.reveal-lit .unlock-reveal .reveal-name,
+body.reveal-lit .unlock-reveal .reveal-sub {
+    opacity: 1;
+    animation: reveal-rise 0.5s var(--ease-out) both;
+}
+
+body.reveal-lit .unlock-reveal .reveal-flash {
+    animation: reveal-flash 0.9s ease-out both;
+}
+
+@keyframes reveal-rise {
+    from { opacity: 0; transform: translateY(40px); }
+}
+
+@keyframes reveal-flash {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.reveal-lit .unlock-reveal .reveal-name,
+    body.reveal-lit .unlock-reveal .reveal-sub,
+    body.reveal-lit .unlock-reveal .reveal-flash {
+        animation: none;
+    }
 }
 
 /* The map of the tour */
@@ -2749,24 +3285,24 @@ body.touch .map-pin {
 @media (min-width: 700px) and (max-height: 760px) {
     :root {
         --home-pad: var(--sp-4);
+        --home-top-h: 56px;
+        --home-roster-h: 124px;
     }
 
     .home .tour-title {
-        font-size: 26px;
+        font-size: 36px;
     }
 
-    .home .character-select-screen {
-        gap: var(--sp-2);
+    .home .showcase-name {
+        font-size: 64px;
     }
 
-    .home .rider-select-label {
-        display: none;
+    .home .bike-picker {
+        margin-top: var(--sp-2);
     }
 
     .home .showcase-stats {
-        grid-template-columns: auto auto auto auto;
-        column-gap: var(--sp-2);
-        row-gap: 5px;
+        margin-top: var(--sp-2);
     }
 
     .home .mode-picker-hint {
@@ -2774,7 +3310,12 @@ body.touch .map-pin {
     }
 
     .home .showcase-continue {
-        min-height: 46px;
+        min-height: 56px;
+        font-size: 30px;
+    }
+
+    .rider-tile {
+        height: 100px;
     }
 
     .map-note {
@@ -2792,51 +3333,12 @@ body.touch .map-pin {
 @media (max-width: 699px) {
     :root {
         --home-pad: var(--sp-4);
-    }
-
-    .tour-selector-overlay.home,
-    body.home-map-on .tour-selector-overlay.home {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: clamp(170px, 30vh, 320px) minmax(0, 1fr);
+        --home-stage-h: clamp(220px, 40vh, 380px);
     }
 
     /* No rider behind the map: nothing would show it, and the frame is not drawn (HomeStage.MIN_PX) */
     body.home-map-on .home-stage {
         display: none;
-    }
-
-    .tour-selector-panel.showcase-panel.home-panel {
-        border-left: 0;
-        border-top: 1px solid var(--panel-border);
-        border-radius: var(--r-lg) var(--r-lg) 0 0;
-        padding-top: var(--sp-4);
-        /* (a control scrolled into view stops above the buttons that stay at the foot) */
-        scroll-padding-bottom: 150px;
-        box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.45), var(--panel-highlight);
-    }
-
-    .home .tour-title {
-        font-size: 26px;
-        text-align: center;
-    }
-
-    .home .rider-select-label {
-        display: none;
-    }
-
-    /* The panel scrolls; RIDE and the ways on stay at its foot */
-    .home .character-select-screen .showcase-actions {
-        position: sticky;
-        bottom: calc(-1 * (var(--home-pad) + env(safe-area-inset-bottom, 0px)));
-        z-index: 1;
-        margin: auto calc(-1 * var(--home-pad)) calc(-1 * (var(--home-pad) + env(safe-area-inset-bottom, 0px)));
-        padding: var(--sp-3) var(--home-pad) calc(var(--sp-3) + env(safe-area-inset-bottom, 0px));
-        background: var(--panel-bg-strong);
-        border-top: 1px solid var(--panel-border);
-    }
-
-    .home .showcase-label {
-        justify-content: center;
     }
 
     .world-legs.home-map {
@@ -4087,4 +4589,338 @@ body.drone-out .virtual-button-camera {
     pointer-events: none;
     opacity: 0;
     transition: none;
+}
+
+/* The home screen of a phone held upright: the stage over a panel that scrolls */
+@media (max-width: 699px) and (min-height: 501px), (max-width: 559px) {
+    .tour-selector-overlay.home {
+        background: linear-gradient(180deg, rgba(11, 16, 32, 0.55) 0, rgba(11, 16, 32, 0) 90px);
+    }
+
+    .home-stage {
+        inset: 56px 0 auto;
+        height: calc(var(--home-stage-h) - 56px);
+    }
+
+    .tour-selector-panel.showcase-panel.home-panel {
+        padding: 0;
+        overflow: hidden;
+    }
+
+    .home-top {
+        height: calc(56px + env(safe-area-inset-top, 0px));
+        padding: env(safe-area-inset-top, 0px) var(--home-pad) 0;
+    }
+
+    .home .tour-title {
+        font-size: 34px;
+    }
+
+    /* (the button alone: what it gives is said in the settings, and an error still shows) */
+    .home-account-note:not(.said) {
+        display: none;
+    }
+
+    .home-account-note {
+        max-width: 150px;
+        font-size: 12px;
+    }
+
+    .home .character-select-screen {
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-4);
+        margin-top: calc(var(--home-stage-h) - 56px);
+        padding: var(--sp-3) var(--home-pad) 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        /* (a control scrolled into view stops above the buttons that stay at the foot) */
+        scroll-padding-bottom: 150px;
+        border-radius: var(--r-lg) var(--r-lg) 0 0;
+        background: var(--home-ink);
+        pointer-events: auto;
+    }
+
+    .home .character-select-screen > * {
+        flex: none;
+    }
+
+    .home-roster {
+        align-self: stretch;
+        margin: 0 calc(-1 * var(--home-pad));
+    }
+
+    .home-roster .carousel-arrow {
+        display: none;
+    }
+
+    .roster-row {
+        padding: 10px var(--home-pad) 0;
+        scroll-padding: 0 var(--home-pad);
+    }
+
+    .rider-tile {
+        flex: none;
+        width: 112px;
+        height: 112px;
+    }
+
+    .home .showcase-info {
+        align-self: stretch;
+    }
+
+    .home .showcase-name {
+        font-size: 60px;
+    }
+
+    .bike-tile {
+        max-width: none;
+    }
+
+    .home .bike-arrow {
+        width: 44px;
+        height: 34px;
+    }
+
+    .home .showcase-stats {
+        column-gap: var(--sp-4);
+    }
+
+    .stat-bar i {
+        width: 28px;
+    }
+
+    /* The panel scrolls; RIDE and the ways on stay at its foot */
+    .home .home-go {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        margin: auto calc(-1 * var(--home-pad)) 0;
+        padding: var(--sp-3) var(--home-pad) calc(var(--sp-3) + env(safe-area-inset-bottom, 0px));
+        background: var(--home-ink);
+        box-shadow: 0 -12px 24px rgba(11, 16, 32, 0.8);
+    }
+
+    .home .showcase-continue {
+        min-height: 60px;
+        font-size: 32px;
+    }
+
+    body.home-reveal .home-stage {
+        inset: 14% 0 40%;
+        height: auto;
+    }
+
+    .reveal-buttons > * {
+        flex: 1 1 100%;
+    }
+}
+
+/* A phone on its side, or any window as low: the wide layout with every row at its lowest. The tiles are the choice of
+   the bike, and the bars and the notes under the modes give way */
+@media (max-height: 500px) and (min-width: 560px) {
+    :root {
+        --home-side-w: clamp(210px, 30vw, 300px);
+        --home-go-w: clamp(196px, 26vw, 260px);
+        --home-pad: var(--sp-4);
+        --home-top-h: 40px;
+        --home-roster-h: 84px;
+    }
+
+    .home-stage {
+        right: calc(var(--home-go-w) * 0.8);
+    }
+
+    .tour-selector-panel.showcase-panel.home-panel {
+        padding-top: calc(var(--sp-2) + env(safe-area-inset-top, 0px));
+        padding-bottom: calc(var(--sp-2) + env(safe-area-inset-bottom, 0px));
+    }
+
+    .home .tour-title {
+        font-size: 30px;
+    }
+
+    .home-account-note:not(.said),
+    .home .bike-picker .bike-arrows,
+    .home .showcase-stats,
+    .home .mode-picker-hint,
+    .home .mode-picker-note,
+    .home .bike-count,
+    .home-roster .carousel-arrow {
+        display: none;
+    }
+
+    .home .outfit-picker .bike-arrows {
+        display: flex;
+    }
+
+    .google-btn {
+        min-height: 40px;
+        font-size: var(--fs-sm);
+    }
+
+    .home .character-select-screen {
+        row-gap: var(--sp-2);
+    }
+
+    .home .showcase-name {
+        font-size: 44px;
+    }
+
+    .home .bike-picker {
+        margin-top: 2px;
+    }
+
+    .home .bike-name {
+        font-size: var(--fs-sm);
+    }
+
+    .bike-shelf {
+        margin-top: 4px;
+    }
+
+    .bike-tile {
+        max-width: 66px;
+    }
+
+    .home-modes {
+        gap: 6px;
+    }
+
+    .home .mode-btn {
+        padding-left: 2px;
+        padding-right: 2px;
+        font-size: 11px;
+        letter-spacing: 0;
+        white-space: nowrap;
+    }
+
+    .home .showcase-continue {
+        min-height: 48px;
+        padding: 6px 12px;
+        font-size: 26px;
+    }
+
+    .home .showcase-secondary {
+        min-height: 36px;
+        padding: 4px 6px;
+    }
+
+    .rider-tile {
+        min-width: 80px;
+        height: 74px;
+        padding: 2px 6px 5px;
+    }
+
+    .rider-tile-name {
+        font-size: 16px;
+    }
+
+    .rider-tile-state {
+        margin-top: 1px;
+        font-size: 11px;
+    }
+
+    .rider-tile-state .icon {
+        display: none;
+    }
+
+    /* The map has the whole window, the leg's card beside it */
+    body.home-map-on .home-stage {
+        display: none;
+    }
+
+    .world-legs.home-map {
+        width: 100%;
+        gap: var(--sp-2);
+        padding-top: calc(var(--sp-2) + env(safe-area-inset-top, 0px));
+        padding-bottom: calc(var(--sp-2) + env(safe-area-inset-bottom, 0px));
+        padding-left: calc(var(--sp-4) + env(safe-area-inset-left, 0px));
+        border-left: 0;
+    }
+
+    .map-area {
+        flex-direction: row;
+    }
+
+    .map-side {
+        flex: 0 0 clamp(200px, 30vw, 270px);
+        flex-direction: column;
+        gap: var(--sp-2);
+    }
+
+    .map-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+    }
+
+    .map-stat {
+        padding: 4px var(--sp-2);
+    }
+
+    .map-go {
+        flex: none;
+    }
+
+    body.home-reveal .home-stage {
+        inset: 0 0 0 40%;
+    }
+
+    /* The bike on the right, what it is on the left */
+    .unlock-reveal {
+        align-items: flex-start;
+        padding: var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-left, 0px));
+        background: linear-gradient(90deg, rgba(11, 16, 32, 0.92) 0%, rgba(11, 16, 32, 0.6) 34%, rgba(11, 16, 32, 0) 62%);
+        text-align: left;
+    }
+
+    .reveal-foot {
+        width: 48%;
+    }
+
+    .reveal-name {
+        font-size: 44px;
+    }
+
+    .reveal-buttons {
+        justify-content: flex-start;
+        flex-wrap: nowrap;
+        margin-top: var(--sp-3);
+    }
+
+    .reveal-buttons .showcase-continue {
+        min-width: 170px;
+        min-height: 48px;
+        font-size: 22px;
+    }
+
+    .reveal-buttons .showcase-secondary {
+        min-height: 48px;
+        white-space: nowrap;
+    }
+}
+
+/* A low window scrolls the finish card, and its buttons stay at its foot */
+@media (max-height: 760px) {
+    .finish-buttons {
+        position: sticky;
+        bottom: calc(-1 * clamp(16px, 4vw, 28px));
+        z-index: 1;
+        padding: var(--sp-2) 0 clamp(16px, 4vw, 28px);
+        margin-bottom: calc(-1 * clamp(16px, 4vw, 28px));
+        background: var(--home-ink);
+    }
+}
+
+@media (max-height: 500px) {
+    .finish-buttons {
+        bottom: calc(-1 * var(--sp-3));
+        padding-bottom: var(--sp-3);
+        margin-bottom: calc(-1 * var(--sp-3));
+    }
+
+    .finish-buttons #finishGarageBtn {
+        flex: 2 1 0;
+        width: auto;
+    }
 }

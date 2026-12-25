@@ -655,8 +655,10 @@ const WorldMap = {
             if (size === fitted) return;
             fitted = size;
             // A phone's map is drawn larger than its box and pans under a finger: whole, its pins would meet
-            const zoom = space.width < WorldMap.PAN_BELOW_PX ? WorldMap.PAN_ZOOM : 1;
-            const scale = zoom > 1 ? (space.width * zoom) / W : Math.min(space.width / W, space.height / H);
+            // (on its side the box is wide enough and too low: there the map is as wide as the box)
+            const whole = Math.min(space.width / W, space.height / H);
+            const zoom = space.width < WorldMap.PAN_BELOW_PX ? WorldMap.PAN_ZOOM : W * whole < WorldMap.PAN_BELOW_PX ? Math.max(1.01, WorldMap.PAN_BELOW_PX * 1.2 / space.width) : 1;
+            const scale = zoom > 1 ? (space.width * zoom) / W : whole;
             room.classList.toggle('pans', zoom > 1);
             frame.style.width = `${Math.floor(W * scale)}px`;
             frame.style.height = `${Math.floor(H * scale)}px`;

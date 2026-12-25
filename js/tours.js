@@ -22,6 +22,9 @@ class TourSystem {
             : Object.keys(TourSystem.LEGACY_UNLOCKS).filter(id => this.completedLegs.length > 0 && this.completedLegs.length >= TourSystem.LEGACY_UNLOCKS[id]);
         // Riders unlocked this session and not yet looked at: badged NEW
         this.freshRiders = new Set();
+        // What finishes opened and the garage has not shown yet (Garage.reveal): [{ rider, bike }], kept across the page
+        // load between a ride and the menu, and until the player has seen them
+        this.reveals = TourSystem.storedReveals();
 
         // How many of each rider's bikes are open, by character id (a rider with none saved has their first only):
         // a rider's bikes open one by one, least powerful first (TourSystem.markRideFinished)
@@ -148,8 +151,9 @@ class TourSystem {
             console.warn('TourSystem: the bike unlock could not be saved:', e);
         }
         const id = character.bikes[open.length];
+        this.addReveal(characterId, id);
         const model = typeof BIKE_MODELS !== 'undefined' ? BIKE_MODELS[id] : null;
-        return { id, title: TourSystem.bikeTitle(id), paint: model ? model.paint : parseInt(character.bikeColor), rider: character.name };
+        return { id, title: TourSystem.bikeTitle(id), paint: model ? model.paint : parseInt(character.bikeColor), riderId: character.id, rider: character.name };
     }
 
     // The bike a rider rides: the one chosen for them if they have it open, else their first
@@ -257,6 +261,7 @@ class TourSystem {
         for (const c of characters) {
             if (!this.earnedRiders.includes(c.id)) this.earnedRiders.push(c.id);
             this.freshRiders.add(c.id);
+            if (Array.isArray(c.bikes) && c.bikes.length) this.addReveal(c.id, c.bikes[0]);
         }
         this.saveProgress();
         return characters;
@@ -298,6 +303,40 @@ class TourSystem {
         return `${next.remaining} more ${legs} to unlock ${next.character.name}'s ${next.character.bikeLabel}`;
     }
 
+    static storedReveals() {
+        try {
+            const kept = JSON.parse(localStorage.getItem('twistyReveals') || '[]');
+            return Array.isArray(kept) ? kept.filter(r => r && typeof r.rider === 'string' && typeof r.bike === 'string') : [];
+        } catch (e) {
+            console.warn('TourSystem: the new bikes to show could not be read:', e);
+            return [];
+        }
+    }
+
+    addReveal(rider, bike) {
+        this.reveals.push({ rider, bike });
+        this.saveReveals();
+    }
+
+    saveReveals() {
+        try {
+            if (this.reveals.length) localStorage.setItem('twistyReveals', JSON.stringify(this.reveals));
+            else localStorage.removeItem('twistyReveals');
+        } catch (e) {
+            console.warn('TourSystem: the new bikes to show could not be saved:', e);
+        }
+    }
+
+    // What the garage shows now: the bikes still open to the player, a new rider before a rider's next bike, so the bike
+    // just won is the last seen and the one in hand. Asked once: they are shown once
+    takeReveals() {
+        const first = r => CHARACTERS.find(c => c.id === r.rider).bikes[0] === r.bike ? 0 : 1;
+        const known = this.reveals.filter(r => this.isCharacterUnlocked(r.rider) && this.isBikeUnlocked(r.rider, r.bike));
+        this.reveals = [];
+        this.saveReveals();
+        return known.sort((a, b) => first(a) - first(b));
+    }
+
     isRiderFresh(characterId) {
         return this.freshRiders.has(characterId);
     }
@@ -315,9 +354,6 @@ class TourSystem {
         } catch (error) {
             console.warn('TourSystem: rider kept for this page only', error);
         }
-        document.querySelectorAll('.rider-card').forEach(card => {
-            card.classList.toggle('selected', card.dataset.characterId === characterId);
-        });
     }
 
     // The menu: the rider, the bike and the outfit, the modes, and RIDE. `onRide` is what RIDE does (Game.chooseWorld)
@@ -333,23 +369,28 @@ class TourSystem {
         const icon = name => (typeof UiIcons !== 'undefined' ? UiIcons.svg(name) : '');
         const selectorHTML = `
             <div class="tour-selector-overlay showcase-mode home" aria-label="Choose your rider">
-                <!-- The stage: the game draws the rider in this box (js/home.js) -->
+                <!-- The stage: the game draws the rider in this box (js/home.js); a drag turns the bike -->
                 <div class="home-stage" aria-hidden="true"></div>
                 <div class="tour-selector-panel showcase-panel home-panel">
-                    <h1 class="tour-title">TWISTY CHALLENGE TOUR</h1>
-
-                    <!-- The rider, the bike and the outfit, the modes, and the way on -->
+                    <header class="home-top">
+                        <h1 class="tour-title">TWISTY</h1>
+                        <div class="home-account" id="homeAccount"></div>
+                    </header>
                     <div class="character-select-screen">
-                        <div class="rider-select-label showcase-label">CHOOSE YOUR RIDER</div>
-                        <div class="showcase-controls">
-                            <button class="carousel-arrow" id="riderPrevBtn" aria-label="Previous rider">‹</button>
-                            <div class="showcase-info" id="riderInfoCard"></div>
-                            <button class="carousel-arrow" id="riderNextBtn" aria-label="Next rider">›</button>
+                        <!-- Every rider, open or not, with what opens them -->
+                        <div class="home-roster" role="group" aria-label="Riders">
+                            <button class="carousel-arrow" id="riderPrevBtn" aria-label="Previous rider">${icon('left')}</button>
+                            <div class="roster-row" id="riderRoster"></div>
+                            <button class="carousel-arrow" id="riderNextBtn" aria-label="Next rider">${icon('right')}</button>
                         </div>
-                        <div class="showcase-mode" id="gameModeRow"></div>
-                        <div class="showcase-mode" id="riderModeRow"></div>
-                        <div class="showcase-actions">
-                            <button id="riderContinueBtn" class="showcase-continue">RIDE →</button>
+                        <div class="showcase-info" id="riderInfoCard"></div>
+                        <div class="home-modes">
+                            <div class="showcase-mode" id="gameModeRow"></div>
+                            <div class="showcase-mode" id="riderModeRow"></div>
+                        </div>
+                        <div class="showcase-actions home-go">
+                            <button id="riderContinueBtn" class="showcase-continue">RIDE ${icon('right')}</button>
+                            <div class="home-ways"></div>
                         </div>
                     </div>
                 </div>
@@ -359,9 +400,11 @@ class TourSystem {
         container.insertAdjacentHTML('beforeend', selectorHTML);
         document.body.classList.add('in-menu');
         // The data credit of the real-map world lives in a Credits panel, not on screen (js/world/credits.js)
-        if (typeof WorldCredits !== 'undefined') container.querySelector('.character-select-screen .showcase-actions').appendChild(WorldCredits.button('showcase-secondary'));
+        if (typeof WorldCredits !== 'undefined') container.querySelector('.home-ways').appendChild(WorldCredits.button('showcase-secondary'));
         // The settings (graphics and sound) open over the menu through the dialog stack (js/settings.js)
-        if (typeof SettingsDialog !== 'undefined') container.querySelector('.character-select-screen .showcase-actions').appendChild(SettingsDialog.button('showcase-secondary'));
+        if (typeof SettingsDialog !== 'undefined') container.querySelector('.home-ways').appendChild(SettingsDialog.button('showcase-secondary'));
+        // The account: a guest signs in with Google from here (js/account.js)
+        if (typeof AccountPanel !== 'undefined' && AccountPanel.chip) AccountPanel.chip(container.querySelector('#homeAccount'), typeof window !== 'undefined' ? window.playerAccount : null);
 
         // The game mode (js/gamemodes.js), for the world ride: Time trial, and Free roam with its lock (open in debug mode)
         const gameRow = container.querySelector('#gameModeRow');
@@ -388,6 +431,38 @@ class TourSystem {
         this.riderFocusIndex = Math.max(0, riderOrder.findIndex(c => c.id === this.selectedCharacterId));
         this.menuActive = true;
 
+        const picture = (rider, bike) => (typeof Garage !== 'undefined' ? `<img src="${Garage.picture(rider, bike)}" alt="" draggable="false">` : '');
+        const legsLeft = c => Math.max(0, (this.characterUnlocks[c.id] || 0) - this.legsFinished());
+
+        // The riders' row: a picture of each on their bike, dark until they open, and how far off that is
+        const roster = container.querySelector('#riderRoster');
+        const renderRoster = () => {
+            const focused = roster.contains(document.activeElement) ? document.activeElement.id : null;
+            roster.innerHTML = riderOrder.map((c, i) => {
+                const open = this.isCharacterUnlocked(c.id), left = legsLeft(c), on = i === this.riderFocusIndex;
+                const bikes = Array.isArray(c.bikes) ? c.bikes.length : 1;
+                const state = open ? (bikes > 1 ? `${this.openBikes(c.id).length} of ${bikes} bikes` : '1 bike') : `${icon('lock')} ${left} more leg${left === 1 ? '' : 's'}`;
+                return `
+                    <button type="button" class="rider-tile${on ? ' on' : ''}${open ? '' : ' locked'}" id="riderTile-${c.id}" data-character-id="${c.id}" aria-pressed="${on}">
+                        ${this.isRiderFresh(c.id) ? '<span class="new-badge">NEW</span>' : ''}
+                        ${picture(c.id, this.getSelectedBike(c.id))}
+                        <span class="rider-tile-name">${c.name}</span>
+                        <span class="rider-tile-state">${state}</span>
+                    </button>`;
+            }).join('');
+            roster.querySelectorAll('.rider-tile').forEach((tile, i) => tile.addEventListener('click', () => {
+                this.riderFocusIndex = i;
+                renderRiderCard();
+                focusPrimary('riderContinueBtn');
+            }));
+            if (focused) document.getElementById(focused).focus({ preventScroll: true });
+            const on = roster.querySelector('.on');
+            // (its own row alone scrolls: scrollIntoView would move the whole panel on a phone)
+            if (on) roster.scrollLeft = on.offsetLeft - (roster.clientWidth - on.offsetWidth) / 2;
+            document.getElementById('riderPrevBtn').disabled = this.riderFocusIndex === 0;
+            document.getElementById('riderNextBtn').disabled = this.riderFocusIndex === riderOrder.length - 1;
+        };
+
         const renderRiderCard = () => {
             const c = riderOrder[this.riderFocusIndex];
             const tier = this.riderTierFor(c.id);
@@ -396,18 +471,15 @@ class TourSystem {
             const card = document.getElementById('riderInfoCard');
             const focused = card.contains(document.activeElement) ? document.activeElement.id : null;
             card.classList.remove('fresh');
-            if (tier === 'silhouette') {
-                card.innerHTML = `
-                    <div class="showcase-name">${icon('lock')} ???</div>
-                    <div class="showcase-sub">LOCKED</div>`;
-            } else if (tier === 'dimmed') {
+            if (tier !== 'lit') {
                 const required = this.characterUnlocks[c.id] || 0;
-                const done = this.legsFinished();
-                const remaining = Math.max(0, required - done);
+                const done = Math.min(required, this.legsFinished());
+                const remaining = legsLeft(c);
                 card.innerHTML = `
-                    <div class="showcase-name">${icon('lock')} ${c.name}</div>
-                    <div class="showcase-sub">${c.bikeLabel}</div>
-                    <div class="showcase-hint">Finish ${remaining} more leg${remaining === 1 ? '' : 's'} to unlock (${done}/${required} legs finished)</div>`;
+                    <div class="showcase-name">${c.name}</div>
+                    <div class="bike-name">${c.bikeLabel}</div>
+                    <div class="showcase-hint">${icon('lock')} Finish ${remaining} more leg${remaining === 1 ? '' : 's'} to unlock (${done}/${required} legs finished)</div>
+                    <div class="legs-bar" aria-hidden="true">${Array.from({ length: required }, (_, i) => `<i${i < done ? ' class="on"' : ''}></i>`).join('')}</div>`;
             } else {
                 const fresh = this.isRiderFresh(c.id);
                 card.classList.toggle('fresh', fresh);
@@ -417,15 +489,20 @@ class TourSystem {
                 const at = Math.max(0, bikes.indexOf(bike));
                 // The next bike opens with a ride finished on the best one open
                 const locked = open.length < bikes.length;
-                const hint = !locked ? '' : `<span class="bike-count bike-locked" id="bikeLockHint">${icon('lock')} ${at === open.length - 1 ? 'Finish a ride on this bike to open the next' : 'Finish a ride on the last open bike to open the next'}</span>`;
+                const hint = !locked ? '' : `<div class="bike-count bike-locked" id="bikeLockHint">${icon('lock')} ${at === open.length - 1 ? 'Finish a ride on this bike to open the next' : 'Finish a ride on the last open bike to open the next'}</div>`;
+                // Every bike of theirs as a picture: a locked one is a dark shape, and cannot be chosen
+                const shelf = `<div class="bike-shelf">${bikes.map((id, i) => `
+                        <button type="button" class="bike-tile${i === at ? ' on' : ''}" id="bikeTile-${i}" data-bike="${id}" aria-label="${i < open.length ? TourSystem.bikeTitle(id) : 'Locked bike'}" aria-pressed="${i === at}"${i < open.length ? '' : ' disabled'}>${picture(c.id, id)}${i < open.length ? '' : icon('lock')}</button>`).join('')}</div>`;
                 const picker = bikes.length > 1 ? `
                     <div class="bike-picker" role="group" aria-label="Bike">
-                        <div class="bike-name" id="bikeName">${TourSystem.bikeTitle(bike)}<span class="bike-count">${at + 1} / ${bikes.length}</span>${hint}</div>
+                        <div class="bike-name" id="bikeName">${TourSystem.bikeTitle(bike)}<span class="bike-count">BIKE ${at + 1} / ${bikes.length}</span></div>
                         <div class="bike-arrows">
                             <button class="bike-arrow" id="bikePrevBtn" aria-label="Previous bike"${at === 0 ? ' disabled' : ''}>▲</button>
                             <button class="bike-arrow" id="bikeNextBtn" aria-label="Next bike"${at >= open.length - 1 ? ' disabled' : ''}>▼</button>
                         </div>
-                    </div>` : `<div class="showcase-sub bike-name" id="bikeName">${TourSystem.bikeTitle(bike)}</div>`;
+                    </div>
+                    ${shelf}
+                    ${hint}` : `<div class="showcase-sub bike-name" id="bikeName">${TourSystem.bikeTitle(bike)}</div>`;
                 // The outfit row, under the bike row: the rider's own outfits, the first their usual one
                 const outfits = Array.isArray(c.outfits) ? c.outfits : [];
                 const worn = Math.max(0, outfits.findIndex(outfit => outfit.id === this.getSelectedOutfit(c.id)));
@@ -440,7 +517,7 @@ class TourSystem {
                 // The stars are the rider on the bike in the row above, so they change as the row steps
                 const stats = TourSystem.statsOf(c, bike);
                 card.innerHTML = `
-                    ${fresh ? '<div class="new-badge">NEW BIKE UNLOCKED</div>' : ''}
+                    ${fresh ? '<div class="new-badge">NEW RIDER</div>' : ''}
                     <div class="showcase-name">${c.name}</div>
                     ${picker}
                     ${wardrobe}
@@ -452,6 +529,7 @@ class TourSystem {
                         <span>COMFORT</span>${statBar(stats.comfort)}
                     </div>`;
             }
+            renderRoster();
             document.getElementById('riderContinueBtn').disabled = tier !== 'lit';
             const prev = document.getElementById('bikePrevBtn');
             const next = document.getElementById('bikeNextBtn');
@@ -460,8 +538,13 @@ class TourSystem {
             const before = document.getElementById('outfitPrevBtn'), after = document.getElementById('outfitNextBtn');
             if (before) before.addEventListener('click', () => moveOutfitFocus(-1));
             if (after) after.addEventListener('click', () => moveOutfitFocus(1));
-            // Replacing the picker detaches its focused arrow. At the end of a list keep the way back in reach.
-            if (focused) {
+            card.querySelectorAll('.bike-tile:not([disabled])').forEach(tile => tile.addEventListener('click', () => {
+                moveBikeFocus(c.bikes.indexOf(tile.dataset.bike) - c.bikes.indexOf(this.getSelectedBike(c.id)));
+            }));
+            // Replacing the picker detaches its focused button. At the end of a list keep the way back in reach.
+            if (focused && focused.startsWith('bikeTile') && document.getElementById(focused)) {
+                document.getElementById(focused).focus({ preventScroll: true });
+            } else if (focused) {
                 const arrows = focused.startsWith('outfit') ? [before, after] : [prev, next];
                 const target = arrows.find(b => b && b.id === focused && !b.disabled) || arrows.find(b => b && !b.disabled);
                 if (target) target.focus({ preventScroll: true });
@@ -564,10 +647,33 @@ class TourSystem {
             onKey: event => this.keyboardHandler(event)
         });
 
+        const focusRider = (id) => {
+            this.riderFocusIndex = Math.max(0, riderOrder.findIndex(c => c.id === id));
+            renderRiderCard();
+        };
+        // The bikes the last ride won, shown before anything else (Garage.reveal): each is put in its rider's hands
+        const reveals = typeof Garage !== 'undefined' ? this.takeReveals() : [];
+        const show = (reveal) => {
+            const c = CHARACTERS.find(character => character.id === reveal.rider);
+            const rider = c.bikes[0] === reveal.bike;
+            if (rider) this.freshRiders.add(c.id);
+            this.selectBike(c.id, reveal.bike);
+            focusRider(c.id);
+            if (this.onReveal) this.onReveal(c.id);
+        };
+        if (reveals.length) this.riderFocusIndex = Math.max(0, riderOrder.findIndex(c => c.id === reveals[0].rider));
+
         // Kick off the 3D rider showcase
+        if (reveals.length) this.selectBike(reveals[0].rider, reveals[0].bike);
         if (this.onRiderShowcaseStart) this.onRiderShowcaseStart(riderOrder[this.riderFocusIndex].id);
         renderRiderCard();
         focusPrimary('riderContinueBtn');
+        if (reveals.length) {
+            Garage.reveal(document, reveals.map(r => ({ ...r, character: CHARACTERS.find(c => c.id === r.rider), title: TourSystem.bikeTitle(r.bike) })), {
+                onShow: show,
+                onRide: () => document.getElementById('riderContinueBtn').click()
+            });
+        }
     }
 
     hideMenu() {

@@ -374,9 +374,9 @@ describe('a rider\'s bikes open one by one, and the outfit row', () => {
         expect(shown.every(([id]) => id === 'guy')).toBe(true);
         expect(tour.getSelectedBike('guy')).toBe(guy.bikes[0]);
         expect(new TourSystem().getSelectedOutfit('guy')).toBe(guy.outfits[guy.outfits.length - 1].id);
-        // Its arrows stand side by side, in a row of their own under the bike row
+        // Its arrows stand side by side, in a row of their own under the bikes
         expect(before().parentElement.className).toBe('bike-arrows outfit-arrows');
-        expect(document.querySelector('.outfit-picker').previousElementSibling.className).toBe('bike-picker');
+        expect(document.querySelector('.bike-shelf').compareDocumentPosition(document.querySelector('.outfit-picker')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         // Every rider has the row: each has two outfits or more
         for (const c of CHARACTERS) expect(c.outfits.length).toBeGreaterThanOrEqual(2);
     });

@@ -10,12 +10,12 @@ const game = loadGame();
 const { THREE, Vehicle, CHARACTERS, AtmosphereTrack } = game;
 const { HomeStage } = new Function(`${loadScript('home.js')}\nreturn { HomeStage };`)();
 const source = readFileSync(new URL('../../js/main.js', import.meta.url), 'utf8');
-const classSource = source.slice(0, source.indexOf('Game.SHOWCASE_TURN = 0.22;') + 'Game.SHOWCASE_TURN = 0.22;'.length);
+const classSource = source.slice(0, source.indexOf('Game.SHOWCASE_DRAG = 0.008;') + 'Game.SHOWCASE_DRAG = 0.008;'.length);
 
 // The stage box the page's layout gives the rider: the left 600 px of a 1000 x 600 window
 const stageBox = { left: 0, top: 0, width: 600, height: 600 };
 const page = {
-    querySelector: sel => (sel === '.home-stage' ? { getBoundingClientRect: () => stageBox } : null),
+    querySelector: sel => (sel === '.home-stage' ? { dataset: {}, addEventListener() {}, getBoundingClientRect: () => stageBox } : null),
     createElement: tag => canvasStub().createElement(tag)
 };
 const frames = [];
@@ -38,7 +38,7 @@ function menuGame() {
         camera: new THREE.PerspectiveCamera(50, 1000 / 600, 0.1, 1000),
         directionalLight: new THREE.DirectionalLight(),
         tourSystem: tourSystem(),
-        timeConfigs: { golden: { fogColor: 0x888888 } },
+        timeConfigs: { sunset: { fogColor: 0x888888 } },
         graphics: { fixColorSpaces() {}, update() {}, render() { g.rendered = (g.rendered || 0) + 1; } },
         snapAtmosphere() {}
     });
@@ -157,3 +157,50 @@ function isUsed(group, item) {
     });
     return used;
 }
+
+// The place on the front page (js/garage.js)
+describe('the lookout round the rider', () => {
+    const Garage = new Function('THREE', 'document', `${loadScript('garage.js')}\nreturn Garage;`)(THREE, { createElement: tag => canvasStub().createElement(tag) });
+
+    test('the ground of the picture is flat under the bike and runs to the horizon without an edge', () => {
+        const at = Garage.domeGeometry().getAttribute('position');
+        let flat = 0;
+        for (let i = 0; i < at.count; i++) {
+            const far = Math.hypot(at.getX(i), at.getZ(i));
+            if (at.getY(i) < 0 && far < 20) {
+                flat++;
+                expect(at.getY(i)).toBeCloseTo(-Garage.EYE_M, 3);
+            }
+            expect(far).toBeLessThan(Garage.REACH_M + 0.01);
+        }
+        expect(flat).toBeGreaterThan(1000);
+    });
+
+    test('the fence stands: posts upright, two rails from corner to corner, clear of the bike', () => {
+        const fence = Garage.fence(new THREE.Vector3(0, -400, 0));
+        const m = new THREE.Matrix4(), up = new THREE.Vector3(), size = new THREE.Vector3();
+        let rails = 0, posts = 0;
+        for (let i = 0; i < fence.count; i++) {
+            fence.getMatrixAt(i, m);
+            size.setFromMatrixScale(m);
+            up.setFromMatrixColumn(m, 1).normalize();
+            expect(up.y).toBeGreaterThan(0.98);
+            if (Math.abs(size.y - 1.05) < 1e-4) {
+                posts++;
+                expect(up.y).toBeCloseTo(1, 5);
+            } else {
+                rails++;
+            }
+        }
+        expect(rails).toBe((Garage.RAIL.length - 1) * 2);
+        expect(posts).toBeGreaterThan(30);
+        for (const [x, z] of Garage.RAIL) expect(Math.hypot(x, z)).toBeGreaterThan(8);
+    });
+
+    test('dark patches lie under both tyres and count as shadow, not as bike', () => {
+        const v = { group: new THREE.Group(), axles: { front: [0.3, 0.7, 0.3], rear: [0.3, -0.7, 0.3] } };
+        Garage.footing(v);
+        expect(v.group.children.map(o => o.position.z)).toEqual([0.7, -0.7, 0]);
+        expect(v.group.children.every(o => o.userData.contactShadow && !o.castShadow)).toBe(true);
+    });
+});

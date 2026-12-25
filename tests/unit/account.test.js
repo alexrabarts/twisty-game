@@ -263,3 +263,50 @@ describe('AccountPanel', () => {
         expect(line.querySelector('.lb-verified').textContent).toBe('✓');
     });
 });
+
+describe('the sign-in where the player is', () => {
+    const code = name => Object.assign(new Error('x'), { code: name });
+
+    test.each(['auth/credential-already-in-use', 'auth/popup-blocked'])('with a time still to send, %s changes no account and loads no page', async (name) => {
+        const auth = fakeAuth({ linkError: Object.assign(code(name), { credential: 'c' }) });
+        const account = make(auth).start();
+        await account.ready();
+        const result = await account.signInWithGoogle({ keepRun: true });
+        expect(result).toMatchObject({ ok: false, later: true });
+        expect(auth.currentUser.uid).toBe('anon-1');
+        expect(auth.calls.some(call => call[0] === 'credential')).toBe(false);
+    });
+
+    test('the front page offers a guest the Google button, then says they are signed in', async () => {
+        const account = make(fakeAuth()).start();
+        const box = document.createElement('div');
+        AccountPanel.chip(box, account);
+        const shown = () => [...box.querySelectorAll('button')].filter(b => !b.hidden).map(b => b.textContent.trim());
+        expect(shown()).toEqual([]);
+        await account.ready();
+        expect(shown()).toEqual(['Sign in with Google']);
+        box.querySelector('.google-btn').click();
+        await flush();
+        await flush();
+        expect(shown()).toEqual(['✓ Signed in']);
+        AccountPanel.chip(box, null);
+        expect(box.childNodes).toHaveLength(0);
+    });
+
+    test('a guest who posts a time is offered the sign-in; a signed-in player and a page with no account are not', async () => {
+        const account = make(fakeAuth()).start();
+        await account.ready();
+        const box = document.createElement('div');
+        expect(AccountPanel.offer(box, account, 'Keep it')).toBe(true);
+        expect(box.hidden).toBe(false);
+        expect(box.textContent).toContain('Keep it');
+        box.querySelector('.google-btn').click();
+        await flush();
+        await flush();
+        expect(box.querySelector('.google-btn').hidden).toBe(true);
+        expect(box.textContent).toContain('✓ Signed in with Google');
+        expect(AccountPanel.offer(box, account, 'Keep it')).toBe(false);
+        expect(box.hidden).toBe(true);
+        expect(AccountPanel.offer(box, null, 'Keep it')).toBe(false);
+    });
+});

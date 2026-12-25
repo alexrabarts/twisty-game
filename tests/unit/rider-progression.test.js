@@ -6,7 +6,7 @@
  */
 
 import { jest } from '@jest/globals';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 
 const read = name => readFileSync(new URL(`../../js/${name}`, import.meta.url), 'utf8');
 
@@ -14,7 +14,7 @@ const vehicleSource = read('vehicle.js');
 const end = 'keepFileColours: true }));';
 const charactersSource = vehicleSource.slice(0, vehicleSource.indexOf(end) + end.length);
 const rulesSource = `class Vehicle {}\nVehicle.BIKES = {};\n${vehicleSource.slice(vehicleSource.indexOf('const knownBike ='))}`;
-(0, eval)(`${read('modals.js')}\n${charactersSource}\n${rulesSource}\n${read('tours.js')}\n${read('world/tour.js')}\n${read('world/legs.js')}\nglobalThis.TourSystem = TourSystem; globalThis.CHARACTERS = CHARACTERS; globalThis.BIKE_MODELS = BIKE_MODELS; globalThis.WorldLegs = WorldLegs; globalThis.WorldTour = WorldTour;`);
+(0, eval)(`${read('modals.js')}\n${charactersSource}\n${rulesSource}\n${read('garage.js')}\n${read('tours.js')}\n${read('world/tour.js')}\n${read('world/legs.js')}\nglobalThis.TourSystem = TourSystem; globalThis.CHARACTERS = CHARACTERS; globalThis.BIKE_MODELS = BIKE_MODELS; globalThis.WorldLegs = WorldLegs; globalThis.WorldTour = WorldTour;`);
 
 // Game's own finish methods, run against a plain object (as tests/unit/restart.test.js does)
 const main = read('main.js');
@@ -353,13 +353,75 @@ describe('a world finish records the leg and the bike, and its card shows them',
         expect(banner.querySelector('.finish-title').textContent).toBe('STAGE COMPLETE');
         const panel = banner.querySelector('.unlock-panel');
         expect(panel).not.toBeNull();
-        expect([...panel.querySelectorAll('.unlock-kind')].map(k => k.textContent)).toEqual(['NEW BIKE', 'NEW BIKE', 'NEW LEG']);
+        expect([...panel.querySelectorAll('.unlock-kind')].map(k => k.textContent)).toEqual(['NEW RIDER', 'NEW BIKE', 'NEW LEG']);
         expect(panel.textContent).toContain('Tim');
         expect(panel.textContent).toContain(leg2.name);
         // A new rider is in hand, so no line says how far the next one is
         expect(banner.querySelector('.finish-progress')).toBeNull();
-        // Its own buttons, as before
-        expect([...banner.querySelectorAll('.finish-btn')].map(b => b.id)).toEqual(['restartLegBtn', 'returnToMenuBtn']);
+        // The way to the garage first, where what was won is shown
+        expect([...banner.querySelectorAll('.finish-btn')].map(b => b.id)).toEqual(['finishGarageBtn', 'restartLegBtn', 'returnToMenuBtn']);
+        expect(document.activeElement.id).toBe('finishGarageBtn');
+        expect(new TourSystem().reveals).toEqual([{ rider: 'tim', bike: 'bike14_forza' }, { rider: 'alex', bike: 'bike19_hornet600' }]);
+        game.stopGarageCount();
+    });
+
+    const wonGame = () => {
+        const game = worldGame(fresh());
+        game.worldUnlocks = game.recordWorldFinish();
+        game.returnToMenu = jest.fn();
+        return game;
+    };
+
+    test('a finish that won a bike goes to the garage by itself, and any move of the player\'s stops that', () => {
+        jest.useFakeTimers();
+        try {
+            const left = wonGame();
+            left.showWorldFinish();
+            jest.advanceTimersByTime(Game.GARAGE_AFTER_S * 1000 - 1);
+            expect(left.returnToMenu).not.toHaveBeenCalled();
+            jest.advanceTimersByTime(1);
+            expect(left.returnToMenu).toHaveBeenCalledTimes(1);
+            Modals.reset();
+
+            const stays = wonGame();
+            stays.showWorldFinish();
+            document.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft', bubbles: true }));
+            expect(document.querySelector('.garage-count')).toBeNull();
+            jest.advanceTimersByTime(60000);
+            expect(stays.returnToMenu).not.toHaveBeenCalled();
+            document.getElementById('finishGarageBtn').click();
+            expect(stays.returnToMenu).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test('a time that beats the board is called the leg record, can be posted from the card, and holds the count', async () => {
+        const board = entries => ({ fetchLeaderboard: jest.fn(async () => ({ success: true, entries })) });
+        const session = { isActive: () => true, pendingFinish: 600000 };
+        const post = async (entries, extra = {}) => {
+            Modals.reset();
+            const game = Object.assign(wonGame(), { leaderboardService: board(entries), worldSession: session, worldBoardId: () => 'world-x-v1', ghostButton: () => '', ...extra });
+            game.showLeaderboardEntryUI = jest.fn();
+            game.showWorldFinish();
+            await new Promise(done => setTimeout(done, 0));
+            return game;
+        };
+        const slower = await post([{ totalTime: 500000 }]);
+        expect(document.querySelector('.finish-record')).toBeNull();
+        expect(document.querySelector('.garage-count')).not.toBeNull();
+        document.getElementById('finishPostBtn').click();
+        expect(slower.showLeaderboardEntryUI).toHaveBeenCalledTimes(1);
+        expect(slower.finishRecord).toBe(false);
+        slower.stopGarageCount();
+        for (const entries of [[], [{ totalTime: 600001 }]]) {
+            const record = await post(entries);
+            expect(record.finishRecord).toBe(true);
+            expect(document.querySelector('.finish-record').textContent).toContain('NEW LEG RECORD');
+            expect(document.querySelector('.garage-count')).toBeNull();
+        }
+        await post([], { worldSession: { ...session, isActive: () => false } });
+        expect(document.getElementById('finishPostBtn')).toBeNull();
     });
 
     test('a finish that opens no rider says how far the next one is', () => {
@@ -404,5 +466,62 @@ describe('a world finish records the leg and the bike, and its card shows them',
         expect(WorldLegs.finished()).toEqual([leg1.id]);
         expect(game.worldUnlocks.characters.map(c => c.id)).toEqual(['tim']);
         expect(game.showFinishScreen).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('the reveal of what a ride won', () => {
+    test('the menu opens on it once: the new rider, then the bike, each put in its rider\'s hands; RIDE IT NOW rides the last', () => {
+        const won = fresh();
+        won.markWorldLegFinished(leg1.id);
+        won.markRideFinished('alex', 'bike18_ybr125');
+        const tour = new TourSystem(), shown = [], ride = jest.fn();
+        tour.onReveal = id => shown.push([id, tour.getSelectedBike(id)]);
+        tour.createMenu(document.body, ride);
+        const text = () => ['kind', 'name', 'sub'].map(name => document.querySelector(`.reveal-${name}`).textContent);
+        expect(text()).toEqual(['NEW RIDER UNLOCKED', 'Tim', `rides the ${TourSystem.bikeTitle('bike14_forza')}`]);
+        const go = document.querySelector('[data-reveal-go]');
+        expect(document.activeElement).toBe(go);
+        go.click();
+        expect(text()).toEqual(['NEW BIKE UNLOCKED', TourSystem.bikeTitle('bike19_hornet600'), 'for Alex']);
+        expect(shown).toEqual([['tim', 'bike14_forza'], ['alex', 'bike19_hornet600']]);
+        go.click();
+        expect(document.getElementById('unlockReveal')).toBeNull();
+        expect(ride).toHaveBeenCalledTimes(1);
+        expect(tour.selectedCharacterId).toBe('alex');
+        expect(tour.getSelectedBike('alex')).toBe('bike19_hornet600');
+        // Shown once
+        expect(new TourSystem().reveals).toEqual([]);
+    });
+
+    test('left early, the garage has the rest, the new rider marked NEW', () => {
+        const won = fresh();
+        won.markWorldLegFinished(leg1.id);
+        won.markRideFinished('alex', 'bike18_ybr125');
+        const tour = new TourSystem(), ride = jest.fn();
+        tour.createMenu(document.body, ride);
+        document.querySelector('[data-reveal-later]').click();
+        expect(ride).not.toHaveBeenCalled();
+        expect(document.body.classList.contains('home-reveal')).toBe(false);
+        expect(tour.getSelectedBike('alex')).toBe('bike19_hornet600');
+        expect(document.querySelector('#riderTile-tim .new-badge')).not.toBeNull();
+        expect(document.querySelector('.rider-tile.on').dataset.characterId).toBe('alex');
+    });
+
+    test('every rider has a tile that says what opens them, and a tap on one shows them', () => {
+        const tour = fresh();
+        tour.createMenu(document.body, () => {});
+        const tiles = [...document.querySelectorAll('.rider-tile')];
+        expect(tiles.map(t => t.dataset.characterId)).toEqual(['alex', 'tim', 'lucy', 'shane', 'guy', 'steve']);
+        expect(tiles.map(t => t.querySelector('.rider-tile-state').textContent.trim())).toEqual(['1 of 4 bikes', '1 more leg', '2 more legs', '3 more legs', '5 more legs', '7 more legs']);
+        document.getElementById('riderTile-steve').click();
+        expect(document.getElementById('riderInfoCard').textContent).toContain('Steve');
+        expect(document.getElementById('riderContinueBtn').disabled).toBe(true);
+        expect(document.querySelectorAll('.bike-tile')).toHaveLength(0);
+        document.getElementById('riderTile-alex').click();
+        expect([...document.querySelectorAll('.bike-tile')].map(t => t.disabled)).toEqual([false, true, true, true]);
+    });
+
+    test('every bike of every rider has its picture', () => {
+        for (const c of CHARACTERS) for (const bike of c.bikes) expect(existsSync(new URL(`../../${Garage.picture(c.id, bike)}`, import.meta.url))).toBe(true);
     });
 });
