@@ -81,6 +81,13 @@ class RailWorld {
         return Number.isFinite(y) ? y : null;
     }
 
+    // What the mesh reads of the world round it
+    reads() {
+        const env = this.env, roads = env.carriageways, foot = env.edgeFoot ? env.wallFoot || (env.wallFoot = env.edgeFoot()) : null;
+        if (roads) roads.sync();
+        return { landAt: (x, z) => this.landAt(x, z), colourAt: foot && foot.colour, roads: roads ? (x, z, margin, fn) => roads.each(x, z, margin, fn) : null, sheds: this.sheds, crossings: this.crossings };
+    }
+
     // The mapped buildings any track's bed runs through (a station's hall, a depot, a canopy) leave the houses and are
     // drawn as sheds over the tracks: a house there stood across the line
     takeSheds() {
@@ -131,7 +138,7 @@ class RailWorld {
         const moved = !this.builtAt || coarse !== this.coarse || Math.hypot(position.x - this.builtAt.x, position.z - this.builtAt.z) > RailMesh.REBUILD_M;
         if (moved && !this.building) {
             this.coarse = coarse;
-            const draw = new RailMesh(this.rail, { landAt: (x, z) => this.landAt(x, z), sheds: this.sheds, crossings: this.crossings, coarse });
+            const draw = new RailMesh(this.rail, { ...this.reads(), coarse });
             this.building = { at: { x: position.x, z: position.z }, steps: draw.buildSteps(position.x, position.z) };
         }
         if (this.building) {
@@ -146,7 +153,7 @@ class RailWorld {
 
     // Builds the mesh round (x, z) at once (a probe, a test, the first frame)
     settle(position) {
-        const draw = new RailMesh(this.rail, { landAt: (x, z) => this.landAt(x, z), sheds: this.sheds, crossings: this.crossings });
+        const draw = new RailMesh(this.rail, this.reads());
         this.swap(draw.build(position.x, position.z), { x: position.x, z: position.z });
         this.building = null;
         this.trains.update(this.clock, position.x, position.z);
@@ -157,8 +164,8 @@ class RailWorld {
 
     // The new mesh in, the old one out (an empty build draws nothing and costs no mesh)
     swap(built, at) {
-        for (const m of [this.mesh, this.trackMesh]) if (m) { this.group.remove(m); m.geometry.dispose(); }
-        this.mesh = this.trackMesh = null;
+        for (const m of [this.mesh, this.trackMesh, this.bankMesh]) if (m) { this.group.remove(m); m.geometry.dispose(); }
+        this.mesh = this.trackMesh = this.bankMesh = null;
         this.builtAt = at;
         const signs = RailMesh.signLists(built.stations, this.rail);
         if (built.positions.length || (signs && signs.positions.length)) {
@@ -168,7 +175,9 @@ class RailWorld {
         }
         this.trackMesh = RailMesh.trackMesh(built.track);
         if (this.trackMesh) { this.trackMesh.userData.skipCulling = true; this.group.add(this.trackMesh); }
-        this.meshTriangles = (this.mesh ? this.mesh.geometry.attributes.position.count / 3 : 0) + (this.trackMesh ? this.trackMesh.geometry.attributes.position.count / 3 : 0);
+        this.bankMesh = RailMesh.bankMesh(built.bank);
+        if (this.bankMesh) { this.bankMesh.userData.skipCulling = true; this.group.add(this.bankMesh); }
+        this.meshTriangles = (this.bankMesh ? this.bankMesh.geometry.attributes.position.count / 3 : 0) + (this.mesh ? this.mesh.geometry.attributes.position.count / 3 : 0) + (this.trackMesh ? this.trackMesh.geometry.attributes.position.count / 3 : 0);
         this.payLand();
     }
 
