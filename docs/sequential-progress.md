@@ -2833,4 +2833,17 @@ Time for a frame in the Dawn harness on the laptop, 850 px wide, guttannen-grims
 | The forest, share 0.6 | 5.23, 5.42 ms |
 | The forest, share 1, near trees with shadows | 5.72, 5.58 ms |
 
-The harness is not a browser: it draws no bike and no traffic. The game itself is not timed on WebGPU yet, on a desktop or a phone.
+The harness is not a browser: it draws no bike and no traffic, and it missed two faults that made every frame black in Chrome.
+
+- **The road** passed 17 values to its pixels with its real textures; WebGPU allows 16. The haze and the fog are worked out from the view there now.
+- **The effects that read the depth** stayed built for the old number of samples when the quality ladder changed it. They are built again.
+
+In Chrome on the Mac mini, 2880 x 1800, guttannen-grimsel at three places, with no graphics errors:
+
+| Place along the leg | WebGL | WebGPU, with the forest and every blade |
+| --- | --- | --- |
+| 5% | 50.7 ms | 49.2 ms |
+| 35% | 45.4 ms | 41.7 ms |
+| 70% | 45.4 ms | 40.5 ms |
+
+The Tremola was compared by day, by night and in rain: the light, the road, the walls, the headlamp and the drops on the visor match. Not timed on a phone yet.
