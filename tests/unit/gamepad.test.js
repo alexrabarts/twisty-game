@@ -170,3 +170,50 @@ test('a crash is felt once, and only by a rider who is on the pad', () => {
     expect(game.feel({ crashed: true }, 30)).toBeNull();
     expect(pad.vibrationActuator.playEffect).toHaveBeenCalledTimes(1);
 });
+
+test('a Nintendo pad\'s on/off triggers open over a moment, and shut sooner', () => {
+    pad.id = 'Joy-Con L+R (STANDARD GAMEPAD Vendor: 057e Product: 200e)';
+    game.poll(0);
+    set(B.rt, 1);
+    const at = [16, 100, 200, 300, 400, 500, 600].map(ms => game.poll(ms).throttle);
+    expect(at[0]).toBeCloseTo(0.3, 6);
+    for (let i = 1; i < at.length; i++) expect(at[i]).toBeGreaterThanOrEqual(at[i - 1]);
+    expect(at[2]).toBeLessThan(0.7);
+    expect(at[6]).toBe(1);
+    set(B.rt, 0);
+    expect(game.poll(650).throttle).toBeCloseTo(1 - 0.05 / 0.15, 6);
+    expect(game.poll(750).throttle).toBeCloseTo(0, 6);
+    expect(game.poll(850).throttle).toBe(0);
+    // (another maker's pad answers by how far it is pulled, at once)
+    pad.id = 'Xbox Wireless Controller';
+    set(B.rt, 1);
+    expect(game.poll(860).throttle).toBe(1);
+});
+
+test('one Joy-Con held sideways rides by the buttons on its rail', () => {
+    pad.id = 'Joy-Con (R) (STANDARD GAMEPAD Vendor: 057e Product: 2007)';
+    while (pad.buttons.length < 22) pad.buttons.push({ pressed: false, value: 0 });
+    set(21, 1);
+    game.poll(0);
+    expect(game.poll(100).throttle).toBeGreaterThan(0.3);
+    expect(game.brake).toBe(0);
+    set(21, 0);
+    set(20, 1);
+    for (let ms = 200; ms <= 900; ms += 100) game.poll(ms);
+    expect(game.throttle).toBe(0);
+    expect(game.brake).toBe(1);
+});
+
+test('the hints name a Nintendo pad\'s buttons as they are printed', () => {
+    tap(B.x);
+    expect([...document.body.classList]).toEqual(['pad']);
+    pad.id = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
+    tap(B.x);
+    expect([...document.body.classList]).toEqual(['pad', 'pad-nintendo']);
+    game.use(false);
+    expect([...document.body.classList]).toEqual([]);
+    const page = fs.readFileSync('index.html', 'utf8');
+    const caps = name => [...page.match(new RegExp(`class="${name}">.*`))[0].matchAll(/class="kbd">([^<]+)</g)].map(m => m[1]);
+    const printed = { A: 'B', B: 'A', X: 'Y', Y: 'X', LT: 'ZL', RT: 'ZR', LB: 'L', RB: 'R', Menu: '+' };
+    expect(caps('hint-pad-nintendo')).toEqual(caps('hint-pad').map(cap => printed[cap] || cap));
+});

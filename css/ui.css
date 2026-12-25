@@ -928,12 +928,14 @@ body.world-ride .hud-guide {
 
 .hud-hint .hint-touch,
 .hud-hint .hint-pad,
+.hud-hint .hint-pad-nintendo,
 body.pad .hud-hint .hint-keys {
     display: none;
 }
 
 /* A game controller was the last thing used (js/gamepad.js) */
-body.pad .hud-hint .hint-pad {
+body.pad:not(.pad-nintendo) .hud-hint .hint-pad,
+body.pad-nintendo .hud-hint .hint-pad-nintendo {
     display: inline;
 }
 
