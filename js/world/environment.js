@@ -173,8 +173,6 @@ class WorldEnvironment {
         await Promise.all([data.ensureFar().catch(() => null), data.ensureBuildings().catch(() => null), data.ensureFarLand().catch((error) => { console.warn(`world far land unavailable (${error.message}); the horizon ends at far.bin`); return null; })]);
         // The railways (js/world/rail.js), where the folder has a rail file: none, and nothing of them runs
         data.rail = typeof WorldRail !== 'undefined' ? await WorldRail.fetch(data) : null;
-        // The ways to the buildings (js/world/access.js), where the folder has an access file
-        data.access = typeof WorldAccess !== 'undefined' ? await WorldAccess.fetch(data) : null;
         // The streams beside the ride (js/world/streams.js), before anything is planted: nothing stands in the water
         data.streams = typeof Streams !== 'undefined' ? await Streams.fetch(data) : null;
         return new WorldEnvironment(scene, data, { stage, models: loaded, landmarks });
@@ -214,6 +212,7 @@ class WorldEnvironment {
         this.ground.walledAt = (index, sign) => this.walledAt(index, sign);
         this.ground.taperAt = (index, sign, t) => this.taperAt(index, sign, t);
         this.ground.copingAt = (index, sign) => this.copingAt(index, sign);
+        this.ground.stoneAt = (index, sign, t) => this.stoneAt(index, sign, t);
         this.ground.slopeAt = (index, sign) => this.slopeAt(index, sign);
         this.ground.bridgedAt = (index, sign) => this.bridgedAt(index, sign);
         this.ground.wallTop = (index, sign) => this.wallTop(index, sign);
@@ -1343,6 +1342,8 @@ class WorldEnvironment {
             if (b[2] + 4 < x0 || b[0] - 4 > x0 + m || b[3] + 4 < z0 || b[1] - 4 > z0 + m) continue;
             all.push(area.pits());
         }
+        // (and the ways to the houses where a railway's bed holds the land over them: WorldAccess.pitsNear)
+        if (this.access) all.push(...this.access.access.pitsNear(tile));
         return this.rail ? all.concat(this.rail.rail.pitsNear(tile)) : all;
     }
 
@@ -1435,6 +1436,16 @@ class WorldEnvironment {
         const walls = this.rideWalls(this.rowSection[Math.max(0, Math.min(this.rowSection.length - 1, index))]);
         const band = walls.plan.band && walls.plan.band[sign > 0 ? 'r' : 'l'][index - walls.plan.base];
         return band;
+    }
+
+    // Whether RoadMesh.edgeWorks laid the stone a wall goes on as past its end `t` of the way from row `index` to the next,
+    // at full detail (`plan.stone`, a strip at a time); undefined where no full-detail build has drawn a slope there.
+    // Judged from the physics' own land, the coping was solid for a metre and a half past its drawn end
+    stoneAt(index, sign, t = 0) {
+        if (!this.streamer || !this.rowSection) return undefined;
+        const walls = this.rideWalls(this.rowSection[Math.max(0, Math.min(this.rowSection.length - 1, index))]);
+        const strips = walls.plan.stone && walls.plan.stone[sign > 0 ? 'r' : 'l'][index - walls.plan.base];
+        return strips && strips.length ? strips[Math.min(strips.length - 1, Math.floor(Math.max(0, Math.min(1, t || 0)) * strips.length))] : undefined;
     }
 
     // Whether the wall past a wall's end goes on from row `index` to the next, on the right (sign > 0) or the left, to the
@@ -1841,6 +1852,7 @@ class WorldEnvironment {
                     if (bridge) {
                         // (a viaduct's faces and the sides of its arches, RoadMesh.viaduct)
                         if (a.viaduct && a.viaduct === b.viaduct) { if (sign > 0) this.viaductFaces(a.viaduct, i, face); continue; }
+                        if (this.ground.parapetOpen(i, sign)) continue;
                         const p = WorldGround.pointAt(a, sign * (a.width / 2 + WorldGround.PARAPET_M), edge[0]), q = WorldGround.pointAt(b, sign * (b.width / 2 + WorldGround.PARAPET_M), edge[1]);
                         face(p.x, p.z, q.x, q.z, a.y + H, b.y + H, a.y - RoadMesh.DECK_M, b.y - RoadMesh.DECK_M, ox, oz, 1);
                         continue;
@@ -2527,6 +2539,7 @@ class WorldEnvironment {
         // section's deep slope, the lowest it is drawn there at any level, less COARSE_UNDER_M (the strip's foot is set
         // 0.2 m under what this gives)
         foot.land = landDrawn;
+        foot.colour = landColor;
         if (far) foot.landLow = (x, z) => { const low = this.landLowAt(x, z, missing); return low === null ? null : low - WorldEnvironment.COARSE_UNDER_M + 0.2; };
         // The lowest side road surface as drawn (WorldGround.sideRoadY: its carriageway, and `more` past its edges) within
         // `r` of (x, z), at about the ride's height y there, or null: the ground the ride lays under its verge stays
@@ -3539,10 +3552,14 @@ class WorldEnvironment {
                 }
             }
             if (far.length < 2) continue;
-            const before = this.sideOnward(edge, 'a'), after = this.sideOnward(edge, 'b');
             // (`far` runs from the ride's end when the road has one: fromRideEnd)
             const last = samples.x.length - 1, first = Math.hypot(far[0].x - samples.x[0], far[0].z - samples.z[0]) <= Math.hypot(far[0].x - samples.x[last], far[0].z - samples.z[last]);
             const ends = first ? [junction(edge.a), junction(edge.b)] : [junction(edge.b), junction(edge.a)];
+            // (what it goes on as is turned round with it: read the edge's own way, the road past the finish above Gadmen
+            // took its first row half way back to its far end, and lay folded over itself on the ride's end)
+            const turned = list => list.slice().reverse().map(row => ({ ...row, heading: row.heading + Math.PI }));
+            const before = first ? this.sideOnward(edge, 'a') : turned(this.sideOnward(edge, 'b'));
+            const after = first ? this.sideOnward(edge, 'b') : turned(this.sideOnward(edge, 'a'));
             plans.push([yield* this.holdSideSteps(far, before, after, ends), false, edge, guard, farS, before, after]);
         }
         // (and the land's cut under the chunk, which its works read: cutsNear)
@@ -3645,6 +3662,7 @@ class WorldEnvironment {
         foot.joined = (x, y, z) => ends.some(end => { const d = Math.hypot(end.p[0] - x, end.p[2] - z); return d < WorldEnvironment.WALL_JOIN_M && d > 0.05 && Math.abs(end.p[1] - y) <= 1; });
         triangles += yield* RoadMesh.addEdgeWorksSteps(group, sides, foot, structures, this.carriageways, walls => this.wallJoins(walls, box, missing, k));
         triangles += TubeLining.addMeshes(group, lining);
+        triangles += RoadMesh.addRoofTurf(group, roads.flatMap(road => road.userData.tubes.filter(t => !t.mouth).map(t => Object.assign({ owner: road.userData.edge }, t))), options.groundAt, foot.colour);
         yield;
         this.disposeSide(k);
         // The land is cut to their walls (setSideWalls) and to their tubes (setSideTubes)
@@ -3694,14 +3712,63 @@ class WorldEnvironment {
         const graph = this.graph, roads = this.carriageways, own = roads.chainOf(edge);
         const rank = road => (road === -1 ? Infinity : graph.stubWidth(road) * 1000 - road / 1e6);
         const mine = rank(edge);
+        // (the ride gives this road nothing to yield to at the end it goes on from: a give-way line lay across the road
+        // past the finish)
+        const { a, b } = this.data.edges[edge] || {}, ends = this.rideEnds(), end = ends.get(a) || ends.get(b);
+        const goesOn = (x, z) => !!end && Math.hypot(x - end.row.x, z - end.row.z) < WorldEnvironment.RIDE_TAPER_M;
         // (the depth of the place in the deepest such carriageway, null in none: RoadMesh.paintCuts reads the angle the
         // side road leaves it at from it)
         return (x, y, z) => {
             let found = null;
-            roads.each(x, z, 0, r => { if (r.depth >= 0 && Math.abs(r.y - y) <= WorldEnvironment.SIDE_YIELD_Y_M && !own.has(r.road) && rank(r.road) > mine && (found === null || r.depth > found)) found = r.depth; });
+            roads.each(x, z, 0, r => { if (r.depth >= 0 && Math.abs(r.y - y) <= WorldEnvironment.SIDE_YIELD_Y_M && !own.has(r.road) && rank(r.road) > mine && !(r.road === -1 && goesOn(x, z)) && (found === null || r.depth > found)) found = r.depth; });
             return found;
         };
     }
+
+    // A side road's rows with its dead ends finished: past an end no road goes on from, the carriageway narrows to
+    // nothing over a half circle and its verge closes round it. The map's roads stop where a track goes on as a path or
+    // at the edge of the land the folder holds, and each ended in a square cut across the grass. Not in a tube
+    endedRows(edgeId, rows) {
+        const edge = this.data.edges[edgeId], nodes = this.data.nodes;
+        if (!edge || edge.id !== edgeId || edge.onRide || !nodes || !nodes.degree || rows.length < 2) return rows;
+        // (a stub this short that WorldData.dropSpurs keeps paves the outside of a corner: rounded off, it left the lookout's
+        // edge above Airolo open)
+        if (edge.length < WorldData.SPUR_M / 2) return rows;
+        const E = WorldEnvironment.ROAD_END, rideEnds = this.rideEnds();
+        const tail = (row, next, node) => {
+            if (nodes.degree[node] !== 1 || rideEnds.has(node) || row.bits & 5 || Math.hypot(row.x - nodes.x[node], row.z - nodes.z[node]) > 0.5) return [];
+            const way = (row.x - next.x) * Math.sin(row.heading) + (row.z - next.z) * Math.cos(row.heading) >= 0 ? 1 : -1;
+            const reach = Math.min(E.mostM, row.width / 2);
+            // (a bridge's end where it stands on land; one the map leaves in the air keeps its deck's end)
+            if (row.bits & 2 && Math.abs(this.ground.landY(row.x + way * reach * Math.sin(row.heading), row.z + way * reach * Math.cos(row.heading), Infinity) - row.y) > E.deckM) return [];
+            // (where another road goes on from it, two ends the map does not join: a round end there laid its gravel across
+            // the carriageway by Airolo. It runs on straight, a little under the other, so no strip of land shows between)
+            const px = row.x + way * E.onM * Math.sin(row.heading), pz = row.z + way * E.onM * Math.cos(row.heading);
+            let goesOn = false;
+            if (this.carriageways) this.carriageways.each(px, pz, 0, r => { if (r.road !== edgeId && r.depth > 0 && Math.abs(r.y - row.y) < E.levelM) goesOn = true; });
+            if (goesOn) return [{ ...row, x: px, z: pz, y: row.y - E.underM, s: row.s === undefined ? undefined : row.s + way * E.onM, i: undefined, keep: true, unlined: true }];
+            return E.shares.concat(1 + E.vergeM / reach).map(share => {
+                const d = share * reach, x = row.x + way * d * Math.sin(row.heading), z = row.z + way * d * Math.cos(row.heading);
+                const width = Math.max(0.1, row.width * Math.sqrt(Math.max(0, 1 - share * share))), fall = d * E.fall;
+                // (the highest land over its width: laid by its middle, the land stood 0.1 m over one side of an end at Andermatt)
+                const land = Math.max(...[-0.5, -0.25, 0, 0.25, 0.5].map(u => this.ground.landY(x + u * width * Math.cos(row.heading), z - u * width * Math.sin(row.heading), row.y)));
+                return {
+                    ...row, bits: row.bits & ~2, x, z, y: Math.max(row.y - fall, Math.min(row.y + fall, land + E.overM)), s: row.s === undefined ? undefined : row.s + way * d, i: undefined, keep: true, unlined: true,
+                    width, vergeShare: share > 1 ? 0.35 : 1
+                };
+            });
+        };
+        const last = rows.length - 1, from = rows[0], to = rows[last];
+        const at = (row, node) => Math.hypot(row.x - nodes.x[node], row.z - nodes.z[node]);
+        const [a, b] = at(from, edge.a) + at(to, edge.b) <= at(from, edge.b) + at(to, edge.a) ? [edge.a, edge.b] : [edge.b, edge.a];
+        const head = tail(from, rows[1], a).reverse(), foot = tail(to, rows[last - 1], b);
+        return head.length || foot.length ? [...head, ...rows, ...foot] : rows;
+    }
+
+    // A finished road end: how far it reaches at most, where along that its rows lie, its verge past it, how steeply it
+    // follows the land down or up, how far over the land it is laid, and how near the land a deck's end must lie. Where
+    // another road (level with it within levelM) lies onM past the end it goes on that far, underM lower
+    static get ROAD_END() { return Object.freeze({ mostM: 2.6, shares: Object.freeze([0.3, 0.55, 0.75, 0.9, 0.99]), vergeM: 0.9, fall: 0.35, overM: 0.03, deckM: 1, onM: 0.5, levelM: 0.5, underM: 0.04 }); }
 
     drawSideRibbons(k, group, near) {
         for (const mesh of group.userData.ribbonMeshes || []) {
@@ -3731,7 +3798,7 @@ class WorldEnvironment {
                     // (a row on a dam's crest has a hard verge, as a deck's: its grass and ragged edge stood on the concrete)
                     const dams = this.dams && this.dams.dams;
                     if (dams && dams.length) for (const row of run.rows) if (row.damVerge === undefined) row.damVerge = WorldDams.onDam(dams, row.x, row.z);
-                    ribbon = RoadMesh.ribbon(run.rows, run.near ? 0 : 1, this.sideHold(edge), true, null, this.sideYields(edge));
+                    ribbon = RoadMesh.ribbon(this.endedRows(edge, run.rows), run.near ? 0 : 1, this.sideHold(edge), true, null, this.sideYields(edge));
                     kept.set(key, ribbon);
                 }
                 const material = ribbon.near ? RoadSurface.nearMaterial() : RoadSurface.farMaterial();

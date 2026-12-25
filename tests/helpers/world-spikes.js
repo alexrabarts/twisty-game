@@ -217,6 +217,41 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
         return false;
     };
 
+    // The railway's own upright stone (RailMesh.cutting holds the sides of its cuttings with it): every upright quad a
+    // metre or longer of its mesh, so a post or a mast hides nothing. A tile is read once, from up to nearM away, and the
+    // railway draws its walls within RailMesh.NEAR_M: the mesh is built round the place asked about, as a rider there has it
+    const railRound = (x, z) => {
+        const cx = Math.floor(x / 128), cz = Math.floor(z / 128), key = `${cx},${cz}`;
+        store.rails = store.rails || new Map();
+        if (store.rails.has(key)) return store.rails.get(key);
+        const list = { walls: [], tops: [] }, built = new game.RailMesh(env.rail.rail, env.rail.reads()).build(cx * 128 + 64, cz * 128 + 64), pos = built.positions;
+        for (const from of [pos, built.track.positions]) for (let i = 0; i + 8 < from.length; i += 9) {
+            const t = from.slice(i, i + 9);
+            if (Math.abs((t[3] - t[0]) * (t[8] - t[2]) - (t[6] - t[0]) * (t[5] - t[2])) > 0.05) list.tops.push(t);
+        }
+        for (let i = 0; i + 17 < pos.length; i += 18) {
+            const q = [0, 1, 2, 5].map(k => [pos[i + k * 3], pos[i + k * 3 + 1], pos[i + k * 3 + 2]]);
+            if (Math.hypot(q[0][0] - q[3][0], q[0][2] - q[3][2]) > 1e-3 || Math.hypot(q[1][0] - q[2][0], q[1][2] - q[2][2]) > 1e-3 || Math.hypot(q[1][0] - q[0][0], q[1][2] - q[0][2]) < 1) continue;
+            list.walls.push(q);
+        }
+        store.rails.set(key, list);
+        return list;
+    };
+    const railAt = (x, y, z, reach = 0.7) => !!env.rail && railRound(x, z).walls.some(([a, b, c, d]) => {
+        const dx = b[0] - a[0], dz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz)));
+        if (Math.hypot(a[0] + dx * t - x, a[2] + dz * t - z) > reach) return false;
+        const y0 = a[1] + (b[1] - a[1]) * t, y1 = d[1] + (c[1] - d[1]) * t;
+        return y <= Math.max(y0, y1) + 0.3 && y >= Math.min(y0, y1) - 0.5;
+    });
+
+    // The highest of the railway's bed, decks and roofs over (x, z), -Infinity with none: a face behind it is seen from
+    // there up
+    const railTop = (x, z) => !env.rail ? -Infinity : railRound(x, z).tops.reduce((best, t) => {
+        const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]);
+        const a = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, b = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d;
+        return a >= 0 && b >= 0 && a + b <= 1 ? Math.max(best, a * t[1] + b * t[4] + (1 - a - b) * t[7]) : best;
+    }, -Infinity);
+
     // A viaduct's upright stone (its faces: group 4; its arches' sides and a blind face's back: group 5) hides the land
     // behind it as a wall's does
     const archQuads = [];
@@ -269,6 +304,12 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
             const t = tri(i);
             const span = Math.max(t[0][1], t[1][1], t[2][1]) - Math.min(t[0][1], t[1][1], t[2][1]);
             if (span <= 0.5) continue;
+            // (its height, the upright chord through its middle corner: the face of a step of 6 cm along 3.4 m of a slope
+            // rises 0.7 m from end to end and is no higher for it)
+            const along = t.slice().sort((a, b) => a[0] - b[0] || a[2] - b[2]), [low, mid, high] = along;
+            const run = Math.hypot(high[0] - low[0], high[2] - low[2]), share = run > 0 ? Math.hypot(mid[0] - low[0], mid[2] - low[2]) / run : 0;
+            const upright = Math.min(share, 1 - share) < 1e-3 ? Math.abs(mid[1] - (share < 0.5 ? low : high)[1]) : Math.abs(mid[1] - low[1] - (high[1] - low[1]) * share);
+            if (upright <= 0.5) continue;
             const cx = (t[0][0] + t[1][0] + t[2][0]) / 3, cy = (t[0][1] + t[1][1] + t[2][1]) / 3, cz = (t[0][2] + t[1][2] + t[2][2]) / 3;
             if (!nearRide(cx, cz)) continue;
             // (a cut that ends on the tile's edge hangs a skirt there: no closing face)
@@ -277,6 +318,7 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
             // (a skirt on the tile's own edge hangs under the land: it is no closing face)
             const lt = landTop(cx, cz);
             if (lt !== null && lt >= cy + span / 2 - 0.05 && Math.abs(lt - (cy + span / 2)) > 0.3) continue;
+            if (railAt(cx, cy, cz) || Math.max(t[0][1], t[1][1], t[2][1]) - railTop(cx, cz) <= 0.5) continue;
             record.bare.push({ s: rideS(cx, cz), x: r2(cx), y: r2(cy), z: r2(cz), spanM: r2(span) });
         }
     }

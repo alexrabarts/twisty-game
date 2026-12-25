@@ -352,6 +352,32 @@ describe.each(FOLDERS.length ? FOLDERS : ['(none)'])('the shipped cable cars of 
         for (const [id, count] of Object.entries(found)) expect({ id, count, within: count <= (KNOWN[id] || 0) }).toEqual({ id, count, within: true });
     });
 
+    // (a mapped building that a line ends in may lie on a road: a goods line's house lay across the ride above Wassen)
+    test('no station, as drawn, stands on a road, and a rope set over keeps off the land', () => {
+        const faults = [];
+        for (const line of new WorldCableCars(null, file, null).lines) {
+            line.points.forEach((p, k) => {
+                if (!p.station) return;
+                const c = Math.cos(p.heading), s = Math.sin(p.heading), off = (p.box.x - p.x) * c - (p.box.z - p.z) * s;
+                const w = Math.max(p.box.w, line.kind === 'chair' ? p.box.w : line.K.gauge + 3) / 2, d = p.box.d / 2, nose = Math.min(line.nose, d * 0.4);
+                const j0 = k > 0 ? -d - nose : -d, j1 = k < line.points.length - 1 ? d + nose : d;
+                let worst = Infinity;
+                const read = (i, j) => {
+                    const r = road(p.box.x - c * off + i * c + j * s, p.box.z + s * off - i * s + j * c);
+                    // (a canopy may reach over a road that runs far enough below it)
+                    if (Math.abs(j) > d && r.y < p.floor - CLEAR.roadOverM) return;
+                    worst = Math.min(worst, r.d + CLEAR.vergeM);
+                };
+                for (let i = -w; i <= w; i += 1) { read(i, j0); read(i, j1); }
+                for (let j = j0; j <= j1; j += 1) { read(-w, j); read(w, j); }
+                if (worst < 0) faults.push({ id: line.id, station: p.station, over: -worst });
+            });
+            if (!WorldCableCars.FITTED[line.id]) continue;
+            for (const [x, y, z] of line.right) { const g = land(x, z); if (g !== null && y < g + CLEAR.ropeClearM) faults.push({ id: line.id, rope: y - g, at: [x, z] }); }
+        }
+        expect(faults).toEqual([]);
+    });
+
     test('the runtime builds every line, with its cabins on their ropes', () => {
         const cars = new WorldCableCars(null, file, null);
         expect(cars.lines.length).toBe(file.lines.length);

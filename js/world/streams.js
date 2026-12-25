@@ -185,7 +185,7 @@ class Streams {
                 const x = run.x[i], z = run.z[i], half = run.width[i] / 2, wide = half * 1.35 + 0.5, sx = run.sx[i], sz = run.sz[i];
                 const slope = run.slope[i], white = Streams.whiteOf(slope), at = land(x, z), y = at === null ? run.y[i] : at;
                 // The stream's two ends taper: it rises out of the ground, and runs into a lake or a bigger water
-                const cover = open(x, z, y) * Math.min(1, (i + 0.35) / 2);
+                const taper = Math.min(1, (i + 0.35) / 2);
                 // Over the land, and over the rise of the land between this row and the next: a chord cuts a hump
                 let hump = 0;
                 for (const j of [i - 1, i + 1]) {
@@ -195,18 +195,22 @@ class Streams {
                 }
                 const lift = Streams.LIFT_M + Math.min(1, hump) + Streams.FALL_LIFT_M * Math.max(0, white - 0.7) / 0.3;
                 const nl = Math.hypot(1, slope), fx = sz, fz = -sx, base = positions.length / 3;
+                // (read at each point across the water: a river beside a road, its middle well clear, lay over the tarmac)
+                let row = 0;
                 for (let c = 0; c <= parts; c++) {
                     const side = c * 2 / parts - 1, px = x + sx * wide * side, pz = z + sz * wide * side;
-                    const h = side === 0 ? y : land(px, pz);
-                    positions.push(px - ox, (h === null ? y : h) + lift, pz - oz);
+                    const found = side === 0 ? y : land(px, pz), h = found === null ? y : found;
+                    const cover = open(px, pz, h) * taper;
+                    row = Math.max(row, cover);
+                    positions.push(px - ox, h + lift, pz - oz);
                     normals.push(fx * slope / nl, 1 / nl, fz * slope / nl);
                     flow.push(run.travel[i], wide * side, half, white);
                     strip.push(sx * side, sz * side, wide, cover);
                 }
-                if (before >= 0 && (cover > 0 || shown > 0)) {
+                if (before >= 0 && (row > 0 || shown > 0)) {
                     for (let c = 0; c < parts; c++) index.push(before + c, before + c + 1, base + c, before + c + 1, base + c + 1, base + c);
                 }
-                before = base; shown = cover;
+                before = base; shown = row;
             }
         }
         if (!index.length) return null;
@@ -405,14 +409,28 @@ void main() {
     }
 
     static buildMesh(env, state, key) {
-        const [tx, tz] = key.split(',').map(Number), ground = env.ground, roads = env.scenery && env.scenery.roads;
+        const [tx, tz] = key.split(',').map(Number), ground = env.ground, roads = env.scenery && env.scenery.roads, rail = env.rail && env.rail.rail;
         const [r0, r1] = Streams.ROAD_M;
         const open = (x, z, y) => {
-            const clear = roads ? roads.clearance(x, z, r1 + 1, null, false, null, y + Streams.DECK_M) : r1;
+            let clear = roads ? roads.clearance(x, z, r1 + 1, null, false, null, y + Streams.DECK_M) : r1;
+            // (and a railway's bed as a road: the Reuss lay over the track's edge at Wassen. Not under its bridges)
+            if (rail) for (const o of rail.near(x, z, r1 + 6)) {
+                if (o.pc.f[o.i] & (WorldRail.FLAG.tunnel | WorldRail.FLAG.bridge) || o.y > y + Streams.DECK_M + 1) continue;
+                clear = Math.min(clear, o.d - WorldRail.bedHalf(o.pc, o.i));
+            }
             const t = Math.min(1, Math.max(0, (clear - r0) / (r1 - r0)));
             return t * t * (3 - 2 * t);
         };
-        const made = Streams.strip(tx, tz, state.tiles.get(key), state.runs, (x, z) => ground.tileHeight(x, z), open);
+        // (under a railway bridge the water keeps below the deck: the strip is wider between its points than a deck, and lay
+        // over the low bridges at Göschenen)
+        const land = (x, z) => {
+            let y = ground.tileHeight(x, z);
+            if (y !== null && rail) for (const o of rail.near(x, z, r1 + 6)) {
+                if (o.pc.f[o.i] & WorldRail.FLAG.bridge) y = Math.min(y, Math.max(y - 4, o.y - WorldRail.DECK_M - WorldRail.BRIDGE_UNDER_M));
+            }
+            return y;
+        };
+        const made = Streams.strip(tx, tz, state.tiles.get(key), state.runs, land, open);
         if (!made) return null;
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(made.positions, 3));

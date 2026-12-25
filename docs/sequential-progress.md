@@ -2805,6 +2805,53 @@ The owner: "i think we just do the webgpu migration after this - we can use it t
 - **At phone size** (844 x 390 at 1.5, 72 000 blades), still on the Mac mini: 7.6 to 8.5 ms against 45 ms.
 - **Not known**: how a real phone does. The page shows its own times for that.
 
+## 25 December 2026: a walk of the whole course for faults in the map
+
+The owner: "do a walk of the whole course looking for map defects like collisions, things in the road, roads that end in nothing, incomplete bridges, railway lines that dont cross junctions properly, patchy/missing ground cover, etc and fix any class of issues that you find".
+
+- **How it was walked**: a picture from above the road every 170 m or so on all 11 legs, read one by one, then close pictures of each fault, and checks over the shipped data for each class.
+- **Railways**: the tracks ran in pieces through the road junctions, and steep lines hung over or lay under the land. The tracks now run whole through a junction and the land is held under them.
+- **Roads that ended in nothing**: a road that ends is finished with a rounded end and its own edge; a stub of a few metres that led nowhere is not drawn.
+- **Things in each other's way**: blocks of the crags stood inside galleries and tunnels, plants stood on the railway beds, and station platforms lay over roads. Each is now kept out.
+- **Gallery roofs**: the land lies about level with the roofs, and its 8 m grid crossed the bare concrete in teeth along the whole length. The roofs now carry earth in the land's own colours. Two faults on the way, found in pictures: the colours were decoded twice, and past about 80 m the concrete won over earth 6 cm above it, as the tube's lining is pulled forward in depth.
+- **Villages**: a strip of grass ran beside the road through paved ground, as the road's banks did not take the paving; and a raised pavement's last slab was open and hung in the air where the ground fell away.
+- **Walls across lanes**: the ride's retaining wall went down through the roads that pass under it at Airolo and Andermatt, a parapet closed a side road's mouth at Gadmen, and two walls near Göschenen ran on past a sharp corner over the other lane. A wall over a road is now a lintel, a parapet is open at a joining road, and a wall ends at the corner.
+- **The railway in the road**: a bank covered half the ride below the Schöllenen gallery, by up to 3.7 m, and a tunnel's headwall stood up through the asphalt at Wassen. Banks now stop on a wall at the road's edge, headwalls end under it, and a road under a track has its opening. The banks were bare brown and read as missing ground: they take the land's colours.
+- **A trench over a railway tunnel**: the land was cut open along the whole of a shallow tunnel, but its lining is drawn only by the portals, so the sky showed through the hill at Andermatt.
+- **Level crossings**: the rails were laid straight at the track's own height, so they sank into the road's camber (Hospental, Andermatt). They now lie on the road's drawn surface. Panels between them were tried first: they went in and out of the asphalt where a junction ramps, so there are none, only a slab between the asphalt's edge and the ballast.
+- **Tunnels with no mouth**: a portal was drawn only inside one piece of track, so where a tunnel ended at a joint the rails ran into the grass (Airolo, and two places on the Susten legs). The first fix put a portal at each such end, and one stood on the hill at Airolo: the map ends the four tracks' tunnel there up to 17 m apart. Now a track beside a tunnel stays in it as far as that one goes, and tracks that come out together share the widest one's portal. A tunnel's first metres get earth over them where the land is lower than the roof (above Göschenen the lining lay in the open). A siding at Airolo was laid through that earth and is taken back to 22 m from the tunnel.
+- **The railway's mesh was built once before the land arrived** and kept its bare tunnels and missing banks until the bike had gone some way. It is built again when a tile it asked for comes.
+- **A road seen from under a lintel** showed no underside on Gotthard North: it has a slab and an edge there.
+- **Walls that stopped short of a corner**: a wall whose last piece would run into the road it meets was left out whole, up to 14 m. It now goes on to the last clear metre. Open wall ends on the Tremola slice went from 13 on `main` to 11 (the limit stays at 13).
+- **The river on the road** at Guttannen: a wide river's outer strip lay on the tarmac, as its fade was read from the river's middle. The Reuss lay over the railway's edge at Wassen: water now stops at a track's bed as at a road, and keeps under the decks of the low railway bridges at Göschenen.
+- **Cable car stations** stood across a road in five places, one of them the ride above Wassen.
+- **How the lanes were checked**: a scan of every carriageway for anything drawn at a rider's height, then a picture of each find. Most finds were a motorway's verge, a gallery beside the ride or the camera inside a rock.
+- **Limits in the new railway test** (`world-rail.test.js`, faults left where the land cannot move): gotthard 1 bed over the land and 2 short bands, susten 1 over, 2 gaps, 4 decks and 2 bands. On `main` the same count gave gotthard 2 over, susten 3 over and 85 gaps, haslital 173 gaps, furka 1 over.
+- **Looked at and not changed**: crag blocks look like shards for about 3 s after a jump, as they are still rising; the one level crossing of two side roads with no junction (E384 with E387, Gotthard North) is level to 6 cm; streams that start or stop a few metres short; the square ends of the footpaths.
+- **What the whole test set found in these fixes**, and what was done: a far section opened an 8 m bay where a wall is a lintel (whole there now); the physics judged a wall's tail from its own land and met a coping 1.5 m past the drawn end (it reads the strips that were laid, `WorldEnvironment.stoneAt`); an open parapet had no deck to ride on; two railway cuts side by side at Andermatt left a hole between their floors (`TerrainMesh.pitTriangle` lays the face from the one floor to the other).
+- **Bridge ends**: a bank's end that stood on the land already was set 5 cm lower and left an upright sliver of ground; and no bank was laid at a bridge or a tunnel where a wall ended just before it. Upright faces 174 to 83 and see-through verges 153 to 142 over the course (`world-bridge-ends.test.js`); faults where two roads meet 506 to 490 (`world-meets.test.js`).
+
+## 25 December 2026: the course walk, second part
+
+The full test set after the walk showed what the walk's own fixes had left, and two more classes of fault that `main` has too.
+
+- **Slots through the mountain**: the map data call fifteen stretches of railway open track, or a bridge, under 11 to 200 m of hill beside a tunnel's mouth. The game cut each one open from the top, 100 m deep at Wassen. They are tunnels now (`WorldRail.UNDER_HILL`).
+- **Bridges that start late**: at fifteen places the land lies 8 to 44 m under track the data call open, next to a bridge. A bank filled the gorge there. They are bridges now (`WorldRail.OVER_GORGE`). Both tables hold for the shipped lines; new line data needs them measured again.
+- **Railway cuttings** stood as bare steps of earth. A stone wall holds each side from 0.4 m up, and a gallery the hill covers whole is no longer dug out from above: the side road over Göschenen stood on nothing.
+- **A round road end laid gravel across a road** near Airolo, where two ends of the map do not join. An end with another road past it goes straight on. A stub under 6 m keeps its square end.
+- **The corner rule for walls also took decks away** (a slip road's bridge at Göschenen), and read a 1.1 m connecting piece as two corners. It holds for walls alone, and a piece under 3 m has no direction.
+- **A low bank past a wall's end** was measured at the verge and not at its foot, so some were 4 m high.
+- **What the spike test reads now** (`tests/helpers/world-spikes.js`): the railway's own mesh, as it already read the roads' stone and roofs. A closing face behind a railway wall, or under 0.5 m above the bed, is covered. A face's height is its upright height at its middle corner: a 6 cm step along 3.4 m of slope counted as 0.7 m. The 0.5 m limit is the same. On `main`'s own code the new reading takes gotthard-north from 24 bare faces to 18, goeschenen-susten from 18 to 15 and grimsel-furka from 49 to 43; the rest of the fall is the game's.
+- **Counts that fell** are lowered in the table: bare 24 to 6 (gotthard-north, lookout-andermatt), 4 to 1 (airolo-lookout, furka-hospental), 18 to 12, 13 to 8, 151 to 145 and 49 to 1; beside 127 to 99, 203 to 185 and 333 to 332; setback 143 to 135.
+- **One count rose**: `goeschenen-susten` setback, 1,458 to 1,577. 117 of the 119 are at Wassen (s 12 200) and are the gorge's own walls, which the wrong bank had buried: the land there is the survey's to the metre but for the bridge's own cut.
+- **Seen, not changed**: a thin dark slit in the hill above the new tunnel mouth at Wassen, 60 m under the ride.
+
+### The road past the end of the ride
+
+The ride's road stops at the last node of its path, about 150 m past the finish, and a side road of the map goes on from there. Past the finish above Gadmen that road lay folded over itself: a dark triangle and a wedge of grass on the carriageway. `buildSideSteps` turned the road's rows round so that they run away from the ride, but read the roads on either side of it the edge's own way, so it took its first row half way back to its far end. They are turned round with it now.
+
+At every such end a give-way line also lay across the road, because a side road gives way to the ride wherever the ride's carriageway lies. A road that goes on from the ride's end does not give way to it there. `world-ride-ends` checks both at the two ends of each world.
+
 ## 25 December 2026: three.js 0.188 on the old renderer
 
 The first step of the owner's WebGPU move ("i think we just do the webgpu migration after this"). The game still draws with WebGL; only the library is new.
@@ -2885,3 +2932,16 @@ The owner still saw stalls on a laptop under load. The test rides above drew one
 On WebGPU the frame time now moves only the pixel ratio, the trees and the window in a ride. The settings that need new shaders (shadows, samples, bloom, effects, the far houses' atlas) drop once at most, to Medium's, when the level falls to Low (`Quality.dearLevel`). A rider's own choice in the settings and a new leg take the level whole. WebGL is unchanged.
 
 The same ride in Chrome on the Mac mini: Ultra to Medium and back up, six changes, longest frame after one 86 ms, and that one is the roadworks coming into view. The one drop at Low still stands still for about 1.5 s. Not measured on the owner's laptop.
+
+At a desktop's size the same ride has 2 stalls, the longest frame 54 ms. With the slowed processor WebGPU's middle frame is still well behind WebGL's: about 2800 small writes to the card a frame are the first thing to look at. A slowed desktop processor is not a phone; nothing is measured on a real one.
+
+## 25 December 2026: the course walk, the last full run
+
+- **See-through verges at bridge ends are as many as on `main`** (153), not 11 fewer as the walk's first part says. The 11 were closed by banks of earth 3 to 8 m high down to their feet, which the second part took out as a fault. The table was measured with those banks in place; it holds `main`'s counts again for seven stages. The upright faces stay down, 174 to 81. The Tremola's `bands` where roads meet is 10 again, as on `main`, for the same change.
+
+### The last limits
+
+- `world-spikes`, goeschenen-susten: `setback` goes from 1458 to 1577, the one limit this walk raises, and the owner agreed to it on 25 December 2026. The land under the railway in the gorge by Wassen keeps its height now (levelled to the road's wall, the line hung up to 19 m in the air), so more of the slope behind the wall stands set back.
+- `world-land-seams`: goeschenen-susten 495 to 496 and innertkirchen-guttannen 510 to 511, the owner's agreement again. The first stood at 508 on `main`. The second is the edge of a natural bank some 200 m from the road, which shows since the land by the Handeck funicular is held to its track.
+
+The whole run (404 parts on the Mac mini): 383 pass, and with the limits above every part that fails is one that fails on `main` too. Ten browser probes on both trees give the same answers, but for `world-watertight` on goeschenen-susten: 142 wall and apron edges over the drawn land against 135. Pictures of that part of the gorge show no new gap. A 45 s ride there on WebGPU: middle frame 24 ms, longest 46 ms, no stall.

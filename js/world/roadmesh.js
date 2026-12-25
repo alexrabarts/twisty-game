@@ -229,12 +229,20 @@ class RoadMesh {
     static get PAVING_STEP_M() { return 0.5; }
     static get APRON_LINEAR() { return RoadMesh.COLORS.apron.map(v => Math.pow(v, 2.2)); }
 
-    // The apron is land: lit as the land is, and pushed back in depth so the land wins where the two lie together
+    // The apron is land: lit as the land is, and pushed back in depth so the land wins where the two lie together. In a
+    // village it takes the paving as the land beside it does (TownGround): without it a strip of grass ran along the
+    // paved ground a hand's width to a metre wide, 2 m from the road
     static apronMaterial() {
         if (!RoadMesh.sharedApron) {
-            RoadMesh.sharedApron = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }), { detail: true });
+            RoadMesh.sharedApron = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }), { detail: true, town: true });
         }
         return RoadMesh.sharedApron;
+    }
+
+    // The earth on a tube's roof: the apron's, but pulled forward in depth as the tube's lining is (TubeShade), and a
+    // little more. Pushed back it lay behind its roof; with no offset the lining's own pull won from 80 m on
+    static turfMaterial() {
+        return RoadMesh.sharedTurf || (RoadMesh.sharedTurf = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }), { detail: true }));
     }
 
     // A retaining wall and its parapet: the land's lighting with dry-stone courses drawn in the shader (LandShade
@@ -278,6 +286,13 @@ class RoadMesh {
     static get BRIDGE_VERGE_M() { return 0.4; }
     // How far past the carriageway a ride bridge's deck reaches: to its parapet's outer face
     static get BRIDGE_DECK_M() { return 0.5; }
+    // Whether a bridge's parapet from edge point a to b ([x, y, z]) stands in a side road at its level: `side(x, y, z)`
+    // says so of a point, MOUTH_CLEAR_M past the carriageway's edge counted in. One rule for the drawn parapet (bridge)
+    // and the solid one (WorldGround.parapetOpen)
+    static get MOUTH_CLEAR_M() { return 0.3; }
+    static parapetOpen(side, a, b) {
+        return [0, 0.25, 0.5, 0.75, 1].some(t => side(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t));
+    }
     static get TUNNEL_VERGE_M() { return 0.7; }
 
     // One material for every tunnel, bridge, gate and stub structure: the land's light with the concrete and stone
@@ -359,7 +374,9 @@ class RoadMesh {
         // (a viaduct's ribbon keeps the road's verge, out to its faces and under its parapets: RoadMesh.viaduct)
         const bridge = (row.bits & 2) !== 0 && !row.viaduct, tunnel = (row.bits & 5) !== 0;
         const verge = bridge ? RoadMesh.BRIDGE_VERGE_M : tunnel ? RoadMesh.TUNNEL_VERGE_M : RoadSurface.VERGE_M;
-        return [verge + (row.padN || 0), verge + (row.padP || 0)];
+        // (`vergeShare`: a finished end's last row, WorldEnvironment.endedRows)
+        const share = row.vergeShare ?? 1;
+        return [(verge + (row.padN || 0)) * share, (verge + (row.padP || 0)) * share];
     }
 
     // The lateral offsets of a row, the inside ones held within the bend's radius: {offsets, clamped}
@@ -429,6 +446,8 @@ class RoadMesh {
         rows.forEach((row, i) => along.push(row.s !== undefined ? row.s : i === 0 ? 0 : along[i - 1] + Math.hypot(row.x - rows[i - 1].x, row.z - rows[i - 1].z)));
         // A side road's markings by its class (RoadSurface.styles), read along the same metres
         const styled = rows.length && rows[0].centre !== undefined ? rows : RoadSurface.styles(rows.map((row, i) => ({ ...row, s: along[i] }))).map((style, i) => ({ ...rows[i], ...style }));
+        // (no markings round a finished end)
+        rows.forEach((row, i) => { if (row.unlined) styled[i] = { ...styled[i], centre: C.none, left: RoadSurface.EDGE.none, right: RoadSurface.EDGE.none }; });
         const period = RoadSurface.PERIOD_M;
         const base = rows.length ? Math.floor(along[0] / period) : 0;
         const n = rows.length;
@@ -886,6 +905,76 @@ class RoadMesh {
         }
     }
 
+    // The earth on a tube's roof where the roof comes out of the hill, in the land's own colours and material. The land
+    // lies about level with many roofs, and its 8 m grid ran in and out of the bare concrete in teeth along the whole
+    // length of a gallery; the galleries of these valleys are covered over, and earth against earth shows no line.
+    // `segs` the tubes' segments ({la, ra, rb, lb, roof, profile, owner}: `owner` the side road's edge); one the land covers
+    // whole has none
+    static roofTurf(segs, groundAt, colourAt) {
+        const out = { positions: [], shades: [], owners: [] }, T = RoadMesh.TURF;
+        if (!groundAt) return out;
+        const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        const shade = p => (colourAt && colourAt(p[0], p[2])) || RoadMesh.APRON_LINEAR;
+        for (const { la, ra, rb, lb, roof, profile, owner = -1 } of segs) {
+            const [a, b] = [[la, ra], [lb, rb]].map(([l, r]) => [-1, 0, 1].map(side => {
+                const t = 0.5 + side * (0.5 + T.outM / (Math.hypot(r[0] - l[0], r[2] - l[2]) || 1));
+                const p = mix(l, r, t); return [p[0], p[1] + roof + T.overM, p[2]];
+            }));
+            const bare = p => { const g = groundAt(p[0], p[2]); return Number.isFinite(g) && g < p[1] + T.coverM; };
+            if (!a.some(bare) && !b.some(bare)) continue;
+            // (a roof that stands free of the hill all round has none)
+            if (![...a, ...b].some(p => { const g = groundAt(p[0], p[2]); return Number.isFinite(g) && g > p[1] - T.freeM; })) continue;
+            const ca = a.map(shade), cb = b.map(shade);
+            for (let k = 0; k < 2; k++) RoadMesh.quad(out, a[k], b[k], b[k + 1], a[k + 1], [ca[k], cb[k], cb[k + 1], ca[k + 1]]);
+            // (its edge: a hand of soil on a box's wall, down over the curve of a rounded one)
+            const deep = profile === 'round' ? StructureStyles.ROUND.riseM : T.edgeM;
+            const low = p => [p[0], p[1] - deep, p[2]];
+            RoadMesh.quad(out, b[0], a[0], low(a[0]), low(b[0]), [cb[0], ca[0], ca[0], cb[0]]);
+            RoadMesh.quad(out, a[2], b[2], low(b[2]), low(a[2]), [ca[2], cb[2], cb[2], ca[2]]);
+            while (out.owners.length < out.positions.length / 9) out.owners.push(owner);
+        }
+        return out;
+    }
+    // Metres: how far the earth lies over the roof's plane (over TerrainMesh.TUBE_OVER_M, where the land is cut), how
+    // much land over a roof hides it, how deep its edge is, and how far under a roof the land lies where it stands free
+    // (`outM`: how far out from the wall under it the edge stands: in the wall's own plane the two flicker)
+    static get TURF() { return { overM: 0.06, outM: 0.04, coverM: 0.5, edgeM: 0.35, freeM: 8 }; }
+
+    // Hangs that earth in `group`; returns its triangles
+    static addRoofTurf(group, segs, groundAt, colourAt) {
+        const turf = RoadMesh.roofTurf(segs, groundAt, colourAt);
+        if (!turf.positions.length) return 0;
+        const geometry = RoadMesh.geometry(turf.positions, turf.shades);
+        // (the land's colours are linear already: decoded as the works' sRGB ones they came out black)
+        geometry.userData.linearColors = true;
+        geometry.userData.owners = Int32Array.from(turf.owners);
+        const works = group.children.find(child => child.name === 'road-works');
+        // (a chunk's edge works take it in as one more part of their mesh)
+        if (works) RoadMesh.joinTurf(works, geometry);
+        else group.add(RoadMesh.mesh(geometry, 'tunnel-turf', RoadMesh.turfMaterial()));
+        return turf.positions.length / 9;
+    }
+
+    // Lays a roof's earth into an edge works mesh, as its group 6 (addEdgeWorks)
+    static joinTurf(works, turf) {
+        const { geometry } = works, count = geometry.attributes.position.count, more = turf.attributes.position.count;
+        for (const [name, held] of Object.entries(geometry.attributes)) {
+            const array = new held.array.constructor((count + more) * held.itemSize);
+            array.set(held.array);
+            if (turf.attributes[name]) array.set(turf.attributes[name].array, count * held.itemSize);
+            geometry.setAttribute(name, new THREE.BufferAttribute(array, held.itemSize, held.normalized));
+        }
+        const owners = new Int32Array((count + more) / 3);
+        owners.set(geometry.userData.owners);
+        owners.set(turf.userData.owners, count / 3);
+        geometry.userData.owners = owners;
+        geometry.addGroup(count, more, 6);
+        works.material[6] = RoadMesh.turfMaterial();
+        geometry.computeBoundingSphere();
+        if (geometry.boundingBox) geometry.computeBoundingBox();
+        turf.dispose();
+    }
+
     // The wing walls in front of a portal: along each wall's line from the portal out TUBE_MOUTH_M (`lines`: the wall
     // feet [l, r] of each row outward, the portal's first), from the road up to the land outside the line where it
     // stands over the road. The land between the lines is cut there as in the tube (TerrainMesh.tubeClip): the faces
@@ -1068,7 +1157,15 @@ class RoadMesh {
             const points = span.map(row => at(row, sign * (row.width / 2 + RoadMesh.BRIDGE_DECK_M), 0));
             const outward = span.map(row => [sign * Math.cos(row.heading), -sign * Math.sin(row.heading)]);
             const start = StructureShade.begin(out);
-            RoadMesh.rail(out, points, outward, 0.3, 1.1, colors.concrete, ends);
+            // (broken where a side road leaves over the deck's edge: a parapet stood across a lane at two bridge ends)
+            const shut = points.slice(1).map((q, k) => !guard || !guard.joins || !RoadMesh.parapetOpen(guard.joins, points[k], q));
+            for (let k = 0; k < shut.length; k++) {
+                if (!shut[k]) continue;
+                let last = k;
+                while (shut[last + 1]) last++;
+                RoadMesh.rail(out, points.slice(k, last + 2), outward.slice(k, last + 2), 0.3, 1.1, colors.concrete, [k > 0 || ends[0], last + 1 < shut.length || ends[1]]);
+                k = last;
+            }
             StructureShade.end(out, start, 'parapet', style.parapet === 'stone' ? 'stone' : style.look, (x, y, z) => {
                 let best = Infinity, top = y;
                 for (const p of points) { const d = Math.hypot(p[0] - x, p[2] - z); if (d < best) { best = d; top = p[1] + 1.1; } }
@@ -1447,9 +1544,13 @@ class RoadMesh {
     // A retaining wall is one piece: two runs of one edge closer than WALL_GAP_M are one run (the rows between them are
     // walled too), and a run shorter than WALL_RUN_M is no wall (its rows take the slope the land gives them)
     static get WALL_GAP_M() { return 12; }
+    // The highest bank laid at a structure's end where a retaining wall ends beside it (edgeWorks `slope`)
+    static get SILL_M() { return 0.8; }
     // A far ribbon draws a wall no farther than this past the row its run ends on (RoadMesh.section)
     static get WALL_PAST_M() { return 8; }
     static get WALL_RUN_M() { return 10; }
+    // How far along the edge a wall looks for a road that goes under it (wallEnd): past the next row, 4 m off
+    static get UNDER_M() { return 4.5; }
     // A track's edge (WorldSurfaces' class bits in a row's bits) stands on a wall no deeper than this
     static get TRACK_WALL_M() { return 1.5; }
     static get TRACK_BITS() { return typeof WorldSurfaces === 'undefined' ? 0 : WorldSurfaces.MASK; }
@@ -1496,8 +1597,16 @@ class RoadMesh {
         // deep: the lane to leg 3's forts stood on retaining walls 13 to 63 m high down every bank and cliff it runs by,
         // as a pass road's would. The land past its foot is drawn as it falls
         const deepest = side.bits & RoadMesh.TRACK_BITS ? RoadMesh.TRACK_WALL_M : RoadMesh.DROP_MAX_M;
-        const y = Math.max(p[1] - deepest, Math.min(p[1] - 0.05, f.y));
-        const end = { kind: 'wall', y, out: o, color: null, top: null, at: p, run: null };
+        let y = Math.max(p[1] - deepest, Math.min(p[1] - 0.05, f.y));
+        let lintel = false;
+        // (over a road that goes under this one the wall is a lintel: down to that road's headroom, not across its lanes.
+        // Read a row to each side, so the wall slopes up to it before the carriageway and not over it)
+        const full = y;
+        if (guard && guard.walls && guard.walls.under) for (let t = -RoadMesh.UNDER_M; t <= RoadMesh.UNDER_M; t += 0.5) {
+            const low = guard.walls.under(p[0] - o[1] * t, p[2] + o[0] * t, p[1]);
+            if (low !== null && low + Carriageways.HEADROOM_M > y) { y = Math.min(p[1] - 0.05, low + Carriageways.HEADROOM_M); lintel = true; }
+        }
+        const end = { kind: 'wall', y, out: o, color: null, top: null, at: p, run: null, lintel, full };
         if (!guard) return end;
         const g = guard.walls || guard;
         const W = RoadMesh.PARAPET_W_M, top = p[1] + RoadMesh.PARAPET_H_M;
@@ -1636,6 +1745,29 @@ class RoadMesh {
                 }
                 return true;
             };
+            // Where the wall's last piece before a side road's end would run into the road it meets there, it goes on to the
+            // last clear metre and stops: the whole piece was left out, up to 14 m of edge open over the land
+            if (g && sides.owner >= 0) for (const [j, k] of [[0, 1], [n - 1, n - 2]]) {
+                if (n < 3 || !row[k] || row[j] || mouth[j] || mouth[k] || (end[j] && end[j].blocked) || ((sides[j].bits | sides[k].bits) & 7) || clear(Math.min(j, k))) continue;
+                const span = Math.hypot(sides[j][key][0] - end[k].at[0], sides[j][key][2] - end[k].at[2]);
+                let last = null, far = 0;
+                for (let d = 1; d < span; d++) {
+                    const between = { ...sides[k] };
+                    for (const c of ['l', 'r', 'lc', 'rc']) if (sides[k][c] && sides[j][c]) between[c] = sides[k][c].map((v, m) => v + (sides[j][c][m] - v) * d / span);
+                    const e = RoadMesh.wallEnd(between, key, foot, guard, true);
+                    if (!e || e.blocked) break;
+                    last = e;
+                    far = d;
+                }
+                if (!last) continue;
+                // (a metre of wall that turns from its run is a splinter of its coping)
+                const px = last.at[0] - end[k].at[0], pz = last.at[2] - end[k].at[2];
+                if (far < 2 && Math.abs(px * last.out[0] + pz * last.out[1]) > 0.2 * Math.hypot(px, pz)) continue;
+                end[j] = last;
+                row[j] = true;
+                wingEnd[j] = j > k ? 1 : -1;
+                yield;
+            }
             const segs = function* () { const seg = []; for (let k = 0; k + 1 < n; k++) { seg.push((row[k] || row[k + 1]) && clear(k) && !(wingEnd[k] === 1 && !row[k + 1]) && !(wingEnd[k + 1] === -1 && !row[k])); yield; } return seg; };
             const runsOf = seg => {
                 const out = [];
@@ -1923,8 +2055,9 @@ class RoadMesh {
         if (fine) {
             fine.drawn = fine.drawn || { l: [], r: [] };
             fine.band = fine.band || { l: [], r: [] };
+            fine.stone = fine.stone || { l: [], r: [] };
             fine.kind = fine.kind || { l: [], r: [] };
-            for (let k = 0; k + 1 < sides.length; k++) for (const key of ['l', 'r']) { fine.drawn[key][sides[k].i - fine.base] = null; fine.band[key][sides[k].i - fine.base] = null; }
+            for (let k = 0; k + 1 < sides.length; k++) for (const key of ['l', 'r']) { fine.drawn[key][sides[k].i - fine.base] = null; fine.band[key][sides[k].i - fine.base] = null; fine.stone[key][sides[k].i - fine.base] = null; }
         }
         // and the coping it lays on each such segment, as reaches from the ride's centre line (`band`: the face's and the
         // inner edge's at each row, null where none), so the physics stands on the coping where it is drawn
@@ -2089,7 +2222,8 @@ class RoadMesh {
                 for (let t = 0; t <= RoadMesh.ABUTMENT_REACH_M; t += 0.25) {
                     const x = q[0] + d[0] * t, z = q[2] + d[1] * t, land = landAt(x, z);
                     if (land === null || (t > 0 && byRoad(x, q[1] - t * RoadMesh.BATTER, z))) break;
-                    if (q[1] - t * RoadMesh.BATTER <= land + 0.05) { at = [x, Math.min(q[1], land - 0.05), z]; break; }
+                    // (a point that stands on the land already stays: set lower, it left an upright sliver of ground)
+                    if (q[1] - t * RoadMesh.BATTER <= land + 0.05) { at = [x, t > 0 ? Math.min(q[1], land - 0.05) : q[1], z]; break; }
                 }
                 if (!at) return upright();
                 // (read every metre down the spill, against the ride's own other legs too: a leg below is narrower than a long spill)
@@ -2154,7 +2288,7 @@ class RoadMesh {
                     // viaduct it goes on as its face, at the verge's edge
                     const c = side[key + 'c'];
                     const at = !(sides.owner >= 0) && (side.bits & 2) && !side.viaduct && c ? [c[0] + out[key][0] * RoadMesh.BRIDGE_DECK_M, c[1], c[2] + out[key][1] * RoadMesh.BRIDGE_DECK_M] : side[key];
-                    return { kind: 'wall', y: from.y, out: out[key], color: null, top: null, at, run: null };
+                    return { kind: 'wall', y: from.y, out: out[key], color: null, top: null, at, run: null, lintel: from.lintel, full: from.full };
                 };
                 const l = borrowed('l'), r = borrowed('r');
                 // The ride's own bridge stands on its fill: at its first and its last row the slope of the open row
@@ -2175,10 +2309,15 @@ class RoadMesh {
                     // (none where a retaining wall stands at the open row beside it, or the two rows before that: the wall meets the
                     // structure, and the fill's side stood open beside the wall's end, a flap)
                     const n = sides[k - 1] && !(sides[k - 1].bits & 7) ? k - 1 : k + 1;
-                    if (plan && [0, 1, 2].some(i => plan.row[key][n + (n - k) * i])) return null;
+                    // (but for one no higher than SILL_M down to its foot, at the open row too: the land lies that near under the verge, and nothing filled the gap)
                     const e = openEnd(side, k, key, outOf(side), true);
                     if (!(e && !e.blocked && e.kind === 'apron')) return null;
-                    return fillOut(e, true);
+                    const fill = fillOut(e, true);
+                    if (fill && plan && [0, 1, 2].some(i => plan.row[key][n + (n - k) * i])) {
+                        const next = openEnd(sides[n], n, key, outOf(sides[n]), true), on = next && !next.blocked && next.kind === 'apron' ? fillOut(next) : null;
+                        if (![[e, fill], ...(on ? [[next, on]] : [])].every(([from, to]) => from.at[1] - Math.min(from.y, to.y) <= RoadMesh.SILL_M)) return null;
+                    }
+                    return fill;
                 };
                 return { l: l || slope('l'), r: r || slope('r'), beside: { l: null, r: null } };
             }
@@ -2367,7 +2506,7 @@ class RoadMesh {
             if (!ea || !eb) continue;
             const drawn = k >= drawFrom && k < drawTo;
             const apronOut = drawn ? apron : junk, wallOut = drawn ? wall : junk, stoneOut = drawn ? stone : junk, pavingOut = drawn ? paving : junk;
-            let soffit = false;
+            let soffit = false, under = false;
             for (const key of ['l', 'r']) {
                 // The paving is laid between the rows, not row by row: the edge between two rows is read every
                 // PAVING_STEP_M for the side road beside it (`foot.gore`), and each step paved out to it. The ride's rows
@@ -2753,9 +2892,12 @@ class RoadMesh {
                     const railOn = t => (bridged && (railed[0] || railed[1])) || (railed[0] && part(0, t) > 0) || (railed[1] && part(1, t) > 0);
                     // (on the stone's own line: its face less STONE_PROUD_M, the way it faces made unit)
                     const seatOf = e => { const len = Math.hypot(e.n[0], e.n[1]) || 1, n = [e.n[0] / len, e.n[1] / len], P = RoadMesh.STONE_PROUD_M; return { p: [e.face[0] - e.n[0] * P, e.face[1], e.face[2] - e.n[1] * P], n }; };
+                    // (which strips have stone, for the physics: WorldEnvironment.stoneAt)
+                    const laid = fine ? (fine.stone[key][sides[k].i - fine.base] = []) : null;
                     for (let n = 0; n < strips; n++) {
                         const t0 = n / strips, t1 = (n + 1) / strips;
                         const b = at(t1);
+                        if (laid) laid.push(!!(a.stone || b.stone));
                         const top0 = a.top, top1 = b.top, foot0 = a.foot, foot1 = b.foot;
                         const c0 = lerp(topColor(fa), topColor(fb), t0), c1 = lerp(topColor(fa), topColor(fb), t1), d0 = lerp(footColor(fa), footColor(fb), t0), d1 = lerp(footColor(fa), footColor(fb), t1);
                         // (no slope where the stone holds all of it at both ends of the strip)
@@ -2860,7 +3002,12 @@ class RoadMesh {
                 // rows and between them
                 const reach = p => (kind === 'wall' && foot && foot.under ? foot.under(p[0], p[1], p[2], o[0], o[1]) : Infinity);
                 const between = reach([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2]);
-                const depth = (f, p) => (kind === 'deck' ? p[1] - RoadMesh.DECK_M : RoadMesh.wallDepth(f && f.kind === kind ? f : null, p, runFoot, reach(p), between));
+                // (but a lintel over a road that goes under this one, wallEnd, and on to a deck's first row, which has no foot
+                // of its own)
+                // (a far section's rows stand so far apart that a lintel left the land open beside the lanes: whole there)
+                const lintel = !(foot && foot.landLow) && [fa, fb].find(f => f && f.kind === kind && f.lintel);
+                const whole = f => (f && f.kind === kind ? (f.lintel && !lintel ? { ...f, y: f.full } : f) : null);
+                const depth = (f, p) => (kind === 'deck' ? p[1] - RoadMesh.DECK_M : lintel && (!f || f.kind !== kind || f.lintel) ? (f && f.lintel ? f : lintel).y : RoadMesh.wallDepth(whole(f), p, runFoot, reach(p), between));
                 // The wall's face follows the road's grade at the top and the land (or the lower road) at the foot
                 const out = kind === 'deck' ? wallOut : stoneOut;
                 if (kind === 'wall') {
@@ -2914,6 +3061,14 @@ class RoadMesh {
                 };
                 if (kind === 'deck' || parapetOn(k, key)) rails[kind === 'deck' ? 'wall' : 'stone'][key].push({ k, pa: seat(pa, k), pb: seat(pb, k + 1), o, drawn, oa: kind === 'wall' ? faceOut(k, key) : RoadMesh.outward(sides[k])[key], ob: kind === 'wall' ? faceOut(k + 1, key) : RoadMesh.outward(sides[k + 1])[key], ua: kind === 'wall' ? alongOf(k, key) : NaN, ub: kind === 'wall' ? alongOf(k + 1, key) : NaN });
                 if (kind === 'deck') soffit = true;
+                else if (lintel) under = true;
+            }
+            // Under a lintel the road is a deck over the road below: its underside, and its edge on a side with no wall
+            // (the ribbon alone was there, seen from below with its lines through it)
+            if (under && !soffit) {
+                const low = p => [p[0], p[1] - RoadMesh.DECK_M, p[2]], a = sides[k], b = sides[k + 1];
+                RoadMesh.quad(wallOut, low(a.l), low(b.l), low(b.r), low(a.r), colors.deck);
+                for (const key of ['l', 'r']) if (!kindOf(k, key)) RoadMesh.quad(wallOut, a[key], b[key], low(b[key]), low(a[key]), colors.deck);
             }
             // Under an overhanging edge: the soffit, from one edge to the other at the deck's depth
             if (soffit) {
@@ -2954,8 +3109,8 @@ class RoadMesh {
     // The edge works of a ribbon as one mesh, added to `group` ('road-works': the apron in the land's material
     // (group 0), decks and the extra structures in the structures' (1), retaining walls and their parapets in stone
     // (2), a junction's paving in the road's (3), a viaduct's stone (4, RoadMesh.viaduct, the walls' own) and the
-    // stone under its deck (5, the same)): the triangles they cost. Groups 0 and 3 are ground, 1, 2, 4 and 5
-    // structures. `userData.viaduct` holds the vertex ranges ([start, count]) of the arches' undersides (`soffits`, group
+    // stone under its deck (5, the same), the earth on its tubes' roofs (6, addRoofTurf)): the triangles they cost. Groups 0 and 3 are ground,
+    // 1, 2, 4 and 5 structures. `userData.viaduct` holds the vertex ranges ([start, count]) of the arches' undersides (`soffits`, group
     // 5) and of the stone that stands on the land (`feet`, group 4), for the checks
     // `sides` may be a list of rows' sides, or a list of such lists (several roads in one mesh: the side roads of a chunk)
     // `extra` are structure parts ({positions, shades}, sRGB) drawn in the same mesh when it is made at all.
@@ -2982,7 +3137,7 @@ class RoadMesh {
         const parts = [];
         for (const run of runs) {
             delete run.wallsOn;
-            parts.push(yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner ?? -1) : null));
+            parts.push(yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner ?? -1, true) : null));
         }
         // A side road's wall that reaches a node goes on in the side road that starts there, as a wall goes on from its
         // last row (wallPlan `went`): planned alone, the next road's first row stood 2 m over the land, under the
@@ -3005,7 +3160,7 @@ class RoadMesh {
             const on = { l: [reaches(0, 'l'), reaches(last, 'l')], r: [reaches(0, 'r'), reaches(last, 'r')] };
             if (!on.l.some(Boolean) && !on.r.some(Boolean)) continue;
             run.wallsOn = on;
-            parts[i] = yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner) : null);
+            parts[i] = yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner, true) : null);
         }
         // A road drawn in pieces (a side road's stub and the road on from it) cuts a wall that runs across the joint in
         // two: one piece's wall carried a parapet and stopped at the joint, the other's ran on as a bare coping. A wall
@@ -3017,7 +3172,7 @@ class RoadMesh {
             const meets = w => [w.points[0], w.points[w.points.length - 1]].some(p => others.some(q => Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.05));
             if (!others.length || !parts[i].walls.some(w => !w.rail.some(Boolean) && meets(w))) continue;
             run.railedEnds = others;
-            parts[i] = yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner ?? -1) : null);
+            parts[i] = yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner ?? -1, true) : null);
         }
         runs.forEach((run, i) => {
             const part = parts[i];
@@ -3669,6 +3824,12 @@ class RoadMesh {
             yield;
         }
         triangles += TubeLining.addMeshes(group, lining);
+        const roofs = [];
+        for (const [from, to] of clip(1 | 4)) {
+            const wall = (row, sign) => { const o = sign * (row.width / 2 + RoadMesh.TUBE_WALL_M); return [row.x + o * Math.cos(row.heading), row.y, row.z - o * Math.sin(row.heading)]; };
+            for (let i = from; i < to; i++) roofs.push({ la: wall(rows[i], -1), ra: wall(rows[i], 1), lb: wall(rows[i + 1], -1), rb: wall(rows[i + 1], 1), roof, profile: rows[i].tubeRun ? rows[i].tubeRun.profile : 'box' });
+        }
+        triangles += RoadMesh.addRoofTurf(group, roofs, groundAt, foot && foot.colour);
         // (a viaduct's rows carry its layout, WorldEnvironment.viaducts: its stone in place of a bridge's concrete)
         for (const [from, to, ends] of clip(2)) {
             structures.push(rows[from].viaduct ? [RoadMesh.viaduct(rows, from, to, rows[from].viaduct, { lod, land: foot && foot.land ? foot.land : null, ends }), 'viaduct'] : [RoadMesh.bridge(rows, from, to, groundAt, guard, ends), 'bridge']);
@@ -3777,6 +3938,9 @@ class Carriageways {
     // HEADROOM_M over it: a deck whose soffit is HEADROOM_M or more over a road passes over it
     static get LOW_M() { return 0.05; }
     static get HEADROOM_M() { return 4.5; }
+    // A road this far under another goes under it, and does not join it
+    static get UNDER_M() { return 4; }
+    static get CORNER_COS() { return 0.5; }
 
     constructor(route, data) {
         this.route = route;
@@ -3786,6 +3950,7 @@ class Carriageways {
         this.indexed = new Set();
         this.chunksSeen = new Set();
         this.chains = new Map();
+        this.wallChains = new Map();
         this.near = {};
     }
 
@@ -3817,9 +3982,27 @@ class Carriageways {
         }
     }
 
-    // The side edges a side road goes on as: `edgeId` and every edge joined to it through nodes of degree 2
-    chainOf(edgeId) {
-        if (this.chains.has(edgeId)) return this.chains.get(edgeId);
+    // The turn from one side edge at its node into the next at its own (one node, or the two ends of a piece too short to
+    // have a way: JOINT_M), as the cosine of its angle (1 straight on), or null where either's samples have not arrived
+    static get JOINT_M() { return 3; }
+    turnAt(edge, node, next, nextNode) {
+        const way = (e, node) => {
+            const s = this.data.edgeSamples(e.id);
+            if (!s) return null;
+            const n = s.x.length, at = e.a === node ? k => k : k => n - 1 - k, k = Math.min(2, n - 1);
+            const dx = s.x[at(k)] - s.x[at(0)], dz = s.z[at(k)] - s.z[at(0)], l = Math.hypot(dx, dz) || 1;
+            return [dx / l, dz / l];
+        };
+        const a = way(edge, node), b = way(next, nextNode);
+        return a && b ? -(a[0] * b[0] + a[1] * b[1]) : null;
+    }
+
+    // The side edges a side road goes on as: `edgeId` and every edge joined to it through nodes of degree 2. `corners`: not
+    // round a corner sharper than CORNER_COS, for its walls: the two are two roads to those, and a wall along the one stood
+    // across the other's lane
+    chainOf(edgeId, corners = false) {
+        const kept = corners ? this.wallChains : this.chains;
+        if (kept.has(edgeId)) return kept.get(edgeId);
         const data = this.data, set = new Set([edgeId]);
         const degree = data.nodes && data.nodes.degree;
         if (!this.byNode) {
@@ -3827,18 +4010,24 @@ class Carriageways {
             for (const e of data.edges || []) if (!e.spur) for (const n of [e.a, e.b]) (this.byNode.get(n) || this.byNode.set(n, []).get(n)).push(e);
         }
         const edge = data.edges && data.edges[edgeId];
+        let whole = true;
         if (edge && degree) {
             for (const start of [edge.a, edge.b]) {
-                let node = start;
+                let node = start, from = edge, left = start;
                 while (degree[node] === 2) {
                     const next = (this.byNode.get(node) || []).find(e => !set.has(e.id));
                     if (!next || next.onRide) break;
+                    const joint = next.length < Carriageways.JOINT_M, turn = corners && !joint && from.length >= Carriageways.JOINT_M ? this.turnAt(from, left, next, node) : 1;
+                    if (turn === null) whole = false;
+                    else if (turn < Carriageways.CORNER_COS) break;
                     set.add(next.id);
                     node = next.a === node ? next.b : next.a;
+                    if (!joint) { from = next; left = node; }
                 }
             }
         }
-        this.chains.set(edgeId, set);
+        // (asked again while a neighbour's samples are still to come)
+        if (whole) kept.set(edgeId, set);
         return set;
     }
 
@@ -3897,9 +4086,10 @@ class Carriageways {
     // A guard for the structures of road `owner` (-1 the ride, else a side edge id): clear(x, z, y0, y1, margin) is true
     // where they stand in no other road's carriageway. A side road's own chain is its own; the ride's own carriageway
     // counts against the ride's structures, which never stand on it (only another leg of it, a hairpin's other side)
-    guard(owner) {
+    // (`walls`: a wall ends at a sharp corner of its own chain, where the next road is another's; a deck goes on round it)
+    guard(owner, walls = false) {
         this.sync();
-        const own = owner >= 0 ? this.chainOf(owner) : null;
+        const own = owner >= 0 ? this.chainOf(owner, walls) : null;
         // The ride's own works never move for the ride: its retaining walls between two legs are the physics' walls
         // (WorldGround.onRetainingWall), and where its verge meets another leg's the physics reads the verge as ground
         const skip = own ? road => road >= 0 && own.has(road) : road => road === -1;
@@ -3916,10 +4106,25 @@ class Carriageways {
         };
         // `any`: how deep in any carriageway at all, the owner's own legs too
         const out = { owner, clear: (x, z, y0, y1, margin = 0) => this.standsIn(x, z, y0, y1, skip, margin) === null, depth: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, skip, 0), any: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, null, 0), ceiling };
+        // Whether another road lies at about (x, y, z), within a metre of its height: one that joins there
+        out.joins = (x, y, z) => {
+            let found = false;
+            this.each(x, z, RoadMesh.MOUTH_CLEAR_M, r => { if (!(skip && skip(r.road)) && Math.abs(r.y - y) < 1) found = true; });
+            return found;
+        };
         // The ride's retaining walls are solid where the physics says so (WorldGround.onRetainingWall reads the same
         // drop zone as edgeFoot), whatever is drawn: across a side road's mouth one stays drawn, or the rider would stop
         // at nothing
-        if (owner < 0) out.walls = { depth: () => null };
+        // (a road that goes under the ride is no mouth: `under` is the highest such road's surface at (x, z), UNDER_M or
+        // more below y and half a metre round it, or null)
+        if (owner < 0) out.walls = {
+            depth: () => null,
+            under: (x, z, y) => {
+                let high = null;
+                this.each(x, z, 0.5, r => { if (y - r.y >= Carriageways.UNDER_M && (high === null || r.y > high)) high = r.y; }, true);
+                return high;
+            }
+        };
         return out;
     }
 }

@@ -73,6 +73,8 @@ const Roadside = {
     // A chunk that comes late, inside its kind's reach, rises out of the ground over this (ms), from this deep (m)
     RISE_MS: 900,
     RISE_M: { slab: 2.6, chip: 1.4, rock: 0.9, shrub: 0.8, plant: 0.4 },
+    // The room a crag's block keeps from a tunnel's or a gallery's box (m)
+    TUBE_CLEAR_M: 0.4,
     // A crag has at least this many great blocks, or smaller ones, each within a chain of LINK_M of the next: fewer on a
     // green hill are slabs somebody left there
     CRAG_LEAST: { crag: 14, chip: 24 },
@@ -861,6 +863,12 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // Its face stands out of the land, one more than the next, and its back is in it
         const into = deep * back, px = x + ux * into, pz = z + uz * into;
         p.set(px, top - dip * (0.55 * pz - 0.835 * px) - high * 0.88, pz);
+        // (nor through the wall or the roof of a tunnel or a gallery: its foot clear of the box, a block above Handegg stood
+        // 2 m inside the gallery)
+        const tubes = env.tubesNear ? env.tubesNear(`${Math.floor(px / WorldData.TILE_M)},${Math.floor(pz / WorldData.TILE_M)}`) : [];
+        if (tubes.length) for (const e of [-1, 0, 1]) for (const f of [-1, 0, 1]) for (let v = -0.88; v <= 1; v += 0.47) {
+            if (TerrainMesh.inTube(tubes, px + cx * long * e + ux * deep * f, p.y + v * high, pz + cz * long * e + uz * deep * f, R.TUBE_CLEAR_M)) return;
+        }
         m.compose(p, q, k.set(long, high, deep));
         const name = `${job.chips ? 'chip' : 'slab'}${(job.shape + (h(11) < 0.5 ? 1 : 0)) % 4}`, list = job.lists[name] || (job.lists[name] = R.list());
         for (let e = 0; e < 16; e++) list.matrices.push(m.elements[e]);

@@ -81,6 +81,19 @@ class RailWorld {
         return Number.isFinite(y) ? y : null;
     }
 
+    // What the mesh reads of the world round it
+    reads() {
+        const env = this.env, roads = env.carriageways, foot = env.edgeFoot ? env.wallFoot || (env.wallFoot = env.edgeFoot()) : null;
+        if (roads) roads.sync();
+        // (the tiles it found not here yet: update builds the mesh again when one comes. Built once before the land, a
+        // tunnel's earth and the banks were missing until the bike was REBUILD_M on)
+        const waits = this.waits = new Set(), size = WorldData.TILE_M;
+        const landAt = (x, z) => { const y = this.landAt(x, z); if (y === null) waits.add(`${Math.floor(x / size)},${Math.floor(z / size)}`); return y; };
+        return { landAt, colourAt: foot && foot.colour, roads: roads ? (x, z, margin, fn) => roads.each(x, z, margin, fn) : null,
+            surfaceAt: (x, z, y) => { const side = env.sideDrawnY ? env.sideDrawnY(x, z, y) : null, ride = env.rideSurfaceAt ? env.rideSurfaceAt(x, z, y) : null; return side === null ? ride : ride === null ? side : Math.max(side, ride); },
+            sheds: this.sheds, crossings: this.crossings };
+    }
+
     // The mapped buildings any track's bed runs through (a station's hall, a depot, a canopy) leave the houses and are
     // drawn as sheds over the tracks: a house there stood across the line
     takeSheds() {
@@ -129,9 +142,10 @@ class RailWorld {
         // (a frame moves the ring toward the one chosen; a step with no time, a probe's or a test's, puts it there)
         this.rampLand(dtSec > 0 ? RailWorld.LAND_RAMP_MPS * dtSec : Infinity);
         const moved = !this.builtAt || coarse !== this.coarse || Math.hypot(position.x - this.builtAt.x, position.z - this.builtAt.z) > RailMesh.REBUILD_M;
-        if (moved && !this.building) {
+        const come = !moved && !this.building && !!this.waits && [...this.waits].some(key => this.env.data.tile && this.env.data.tile(key));
+        if ((moved || come) && !this.building) {
             this.coarse = coarse;
-            const draw = new RailMesh(this.rail, { landAt: (x, z) => this.landAt(x, z), sheds: this.sheds, crossings: this.crossings, coarse });
+            const draw = new RailMesh(this.rail, { ...this.reads(), coarse });
             this.building = { at: { x: position.x, z: position.z }, steps: draw.buildSteps(position.x, position.z) };
         }
         if (this.building) {
@@ -146,7 +160,7 @@ class RailWorld {
 
     // Builds the mesh round (x, z) at once (a probe, a test, the first frame)
     settle(position) {
-        const draw = new RailMesh(this.rail, { landAt: (x, z) => this.landAt(x, z), sheds: this.sheds, crossings: this.crossings });
+        const draw = new RailMesh(this.rail, this.reads());
         this.swap(draw.build(position.x, position.z), { x: position.x, z: position.z });
         this.building = null;
         this.trains.update(this.clock, position.x, position.z);
@@ -157,8 +171,8 @@ class RailWorld {
 
     // The new mesh in, the old one out (an empty build draws nothing and costs no mesh)
     swap(built, at) {
-        for (const m of [this.mesh, this.trackMesh]) if (m) { this.group.remove(m); m.geometry.dispose(); }
-        this.mesh = this.trackMesh = null;
+        for (const m of [this.mesh, this.trackMesh, this.bankMesh]) if (m) { this.group.remove(m); m.geometry.dispose(); }
+        this.mesh = this.trackMesh = this.bankMesh = null;
         this.builtAt = at;
         const signs = RailMesh.signLists(built.stations, this.rail);
         if (built.positions.length || (signs && signs.positions.length)) {
@@ -168,7 +182,9 @@ class RailWorld {
         }
         this.trackMesh = RailMesh.trackMesh(built.track);
         if (this.trackMesh) { this.trackMesh.userData.skipCulling = true; this.group.add(this.trackMesh); }
-        this.meshTriangles = (this.mesh ? this.mesh.geometry.attributes.position.count / 3 : 0) + (this.trackMesh ? this.trackMesh.geometry.attributes.position.count / 3 : 0);
+        this.bankMesh = RailMesh.bankMesh(built.bank);
+        if (this.bankMesh) { this.bankMesh.userData.skipCulling = true; this.group.add(this.bankMesh); }
+        this.meshTriangles = (this.bankMesh ? this.bankMesh.geometry.attributes.position.count / 3 : 0) + (this.mesh ? this.mesh.geometry.attributes.position.count / 3 : 0) + (this.trackMesh ? this.trackMesh.geometry.attributes.position.count / 3 : 0);
         this.payLand();
     }
 

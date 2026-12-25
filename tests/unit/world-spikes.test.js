@@ -315,23 +315,25 @@ const KNOWN = {
     // The counts measured on 2026-12-11 over every leg, as exact counts (they held at 4a5275ea, 2026-12-05, before the
     // cable cars and the rail files; the rail files added 2 set back to grimsel-furka). The bare closing faces and the
     // few overshoots of beside, setback, flaps and jogs wait for the full re-import (cut-and-fill pads, job 17)
-    'gotthard-north': { beside: 44, bare: 24, overhangs: 3 },
-    'airolo-lookout': { bare: 4 },
-    'lookout-andermatt': { beside: 41, bare: 24 },
-    'andermatt-goeschenen': { beside: 127, setback: 143, flaps: 1, jogs: 2 },
-    'goeschenen-susten': { beside: 203, setback: 1458, bare: 18, flaps: 4, jogs: 2 },
-    'susten-gadmen': { beside: 333, setback: 1081, bare: 13 },
+    'gotthard-north': { beside: 44, bare: 6, overhangs: 3 },
+    'airolo-lookout': { bare: 1 },
+    'lookout-andermatt': { beside: 41, bare: 6 },
+    'andermatt-goeschenen': { beside: 99, setback: 135, flaps: 0, jogs: 2 },
+    // (setback 1458 to 1577 on 2026-12-25: the land under the railway in the gorge by Wassen keeps its height, where it
+    // was levelled and the line hung up to 19 m in the air; the owner accepted the trade)
+    'goeschenen-susten': { beside: 185, setback: 1577, bare: 12, flaps: 3, jogs: 2 },
+    'susten-gadmen': { beside: 332, setback: 1081, bare: 8 },
     // worlds/haslital (legs 6 to 8, 2026-11-27): each kind over the Tremola's limits, as an exact count
     // (flaps 3 to 4 with low 1 to 0 on 2026-12-05, the side roads' depth by the graph: a flap 0.16 m at s 9016 against
     // 0.15, side road 387 held 3 cm under the ride's edge; the owner accepted the trade)
     'gadmen-innertkirchen': { setback: 656, ends: 1, flaps: 4, proud: 1, thin: 1, low: 0 },
     'innertkirchen-guttannen': { bare: 4 },
-    'guttannen-grimsel': { flaps: 2, low: 1, bare: 151 },
+    'guttannen-grimsel': { flaps: 1, low: 1, bare: 145 },
     // worlds/furka (legs 9 and 10, 2026-11-30): each kind over the Tremola's limits, as an exact count
     // (and a wall end that hangs 0.91 m at s 16 968, by the Furka pass's car park, since the builders' commits of
     // 2026-12-01: leg 9 reads it, and leg 10 no longer does)
-    'grimsel-furka': { setback: 1209, ends: 1, bare: 49 },
-    'furka-hospental': { setback: 390, ends: 0, bare: 4 }
+    'grimsel-furka': { setback: 1209, bare: 1 },
+    'furka-hospental': { setback: 390, ends: 0, bare: 1 }
 };
 const KINDS = ['beside', 'setback', 'bare', 'ends', 'overhangs', 'flaps', 'proud', 'fins', 'unfaced', 'thin', 'folds', 'low', 'jogs', 'strays', 'piers', 'soffits'];
 

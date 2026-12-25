@@ -6,7 +6,7 @@
 // A folder with no rail file has no WorldRail: nothing here runs and nothing changes.
 class WorldRail {
     // The facts of a sample (tools/world/rail.mjs RAIL_FLAG)
-    static get FLAG() { return Object.freeze({ tunnel: 1, bridge: 2, gallery: 4, roofed: 8, rack: 16, crossing: 32, double: 64, siding: 128, shallow: 256 }); }
+    static get FLAG() { return Object.freeze({ tunnel: 1, bridge: 2, gallery: 4, roofed: 8, rack: 16, crossing: 32, double: 64, siding: 128, shallow: 256, laid: 512 }); }
 
     // The track's cross section, by gauge (metres; y from the rail's top, which is the data's height):
     //   gauge       between the rails' centres
@@ -39,14 +39,26 @@ class WorldRail {
     static get CELL_M() { return 8; }
     static get BATTER() { return 1 / 1.5; }
     static get BATTER_M() { return 16; }
+    // How far off a node's cells a track's middle may lie and its bed still take land from beside a road
+    static get GRIP_M() { return 1.5; }
     static get HUB_M() { return 40; }
     static get CROSSING_Y() { return -0.12; }
+    // A track's end with another track within this is carried on by it
+    static get END_NEAR_M() { return 2.6; }
+    // A track over this grade (a rack, a funicular) holds the land at its nearest point (shapeTile)
+    static get STEEP() { return 0.08; }
+    // How far under the formation: between two nodes 8 m apart a line that bends downward falls under the land's plane
+    static get STEEP_UNDER_M() { return 0.2; }
+    // and how far out from its bed, in cells: the hillside past it keeps its own shape
+    static get STEEP_CELLS() { return 1.2; }
     static get CROSSING_EASE_M() { return 15; }
     static get BRIDGE_UNDER_M() { return 1.2; }
     static get DECK_M() { return 1.6; }
-    // The tubes' boxes cut the land near a portal (within PORTAL_BOX_M of it along the tube), where the importer found
-    // the land within reach of the roof (`shallow`), along every gallery, and MOUTH_M in front of a portal
-    static get PORTAL_BOX_M() { return 24; }
+    // The tubes' boxes cut the land as far in from a portal as its lining is drawn (PORTAL_BOX_M along the tube), along
+    // every gallery, and MOUTH_M in front of a portal
+    static get PORTAL_BOX_M() { return 18; }
+    // How far from a tunnel's track one beside it is in the same tunnel, metres
+    static get BESIDE_M() { return 5; }
     static get MOUTH_M() { return 10; }
     // A bed's pit reaches this many segments past the last with land over the ballast
     static get PIT_PAD() { return 1; }
@@ -57,13 +69,25 @@ class WorldRail {
     static async fetch(data) {
         const pointer = data.manifest && data.manifest.rail;
         if (!pointer || !pointer.file) return null;
+        // The lines whole (tools/world/rail.mjs --whole), for a shipped folder: the folder's own file has no track near a
+        // road junction, so a line stopped 30 m short of most level crossings, and three stations were left out
+        const read = async (file, base) => WorldRail.decode(JSON.parse(new TextDecoder().decode(await data.fetchBuffer(file, base))));
+        const whole = WorldRail.wholeOf(data.base);
+        if (whole) {
+            try { return await read(whole, ''); } catch (error) { console.warn(`whole rail lines unavailable (${error.message}); the folder's own are used`); }
+        }
         try {
-            const buffer = await data.fetchBuffer(pointer.file);
-            return WorldRail.decode(JSON.parse(new TextDecoder().decode(buffer)));
+            return await read(pointer.file);
         } catch (error) {
             console.warn(`world rail unavailable (${error.message}); the world has no railways`);
             return null;
         }
+    }
+
+    static get WHOLE() { return Object.freeze(['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka']); }
+    static wholeOf(base) {
+        const name = /^(?:worlds\/)?([a-z]+)\/$/.exec(base || '');
+        return name && WorldRail.WHOLE.includes(name[1]) && (name[1] === 'world') === (base === 'world/') ? `assets/rail/${name[1]}.json` : null;
     }
 
     // The file's form read into metres (tools/world/rail.mjs decodeRail is the same)
@@ -92,8 +116,106 @@ class WorldRail {
                 }
             }
         }
+        this.closeHills();
+        // The ends no other track carries on from: a buffer stop stands there (RailMesh.buffer)
+        this.openEnds = new Set();
+        for (const pc of this.pieces) for (const end of [0, pc.n - 1]) {
+            if (pc.f[end === 0 ? 0 : pc.n - 2] & (WorldRail.FLAG.tunnel | WorldRail.FLAG.bridge)) continue;
+            if (!this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc)) this.openEnds.add(`${pc.id}:${end}`);
+        }
+        this.joinTunnels();
         this.stations = (rail.stations || []).map(st => this.station(st)).filter(Boolean);
         this.routes = (rail.routes || []).map(r => this.route(r)).filter(Boolean);
+    }
+
+    // Track the data calls open, or a bridge, with 11 to 200 m of hill over it, up to a tunnel's mouth: the map's tunnels
+    // begin late there. Cut open, the land stood in slots 8 m wide, the deepest 100 m, beside the ride at Wassen and
+    // over the Schoellenen. From one end's x and z to the other's, each at a sample of one piece
+    static get UNDER_HILL() {
+        return [
+            [1114.7, -8851.6, 1103.8, -8841.3], [798.0, -7514.1, 858.4, -7467.0], [467.5, -7020.3, 464.5, -7023.8], [428.7, -7366.8, 458.3, -7417.8],
+            [480.5, -8661.9, 474.7, -8696.2], [461.9, -8842.5, 447.5, -9073.9], [433.2, -8037.9, 432.4, -8052.7], [483.7, -8664.2, 475.6, -8713.3],
+            [465.3, -8845.9, 451.1, -9074.6], [451.9, -7414.1, 427.3, -7371.9], [464.7, -7018.0, 473.8, -7008.4], [1063.6, -8787.4, 1071.5, -8798.4],
+            [77.9, -1841.4, -21.2, -1972.3], [-17648.5, 8388.6, -17639.5, 8312.7], [-7893.9, 5363.6, -7903.8, 5362.4]
+        ];
+    }
+
+    // And track it calls open where the land lies 8 to 44 m under it, up to a bridge that begins late: a bank filled the
+    // gorge there and the bridge stood beside it over nothing, at Wassen on the hill itself
+    static get OVER_GORGE() {
+        return [
+            [465.3, -8792.6, 461.9, -8842.5], [469.3, -8787.2, 465.3, -8845.9], [1038.6, -8754.0, 1036.4, -8750.1], [758.9, -7545.0, 762.7, -7541.8],
+            [784.9, -7528.8, 766.6, -7543.2], [64.3, -4092.6, 73.4, -4126.3], [73.9, -4091.0, 78.8, -4110.2], [78.9, -4092.2, 81.9, -4106.7],
+            [84.3, -4148.7, 79.2, -4129.7], [104.2, -4153.3, 101.6, -4143.8], [22.0, -3701.6, 21.4, -3696.8], [-233.3, -3311.4, -221.8, -3332.9],
+            [-26234.2, -6082.3, -26171.1, -6091.4], [-8511.2, 5217.3, -8534.5, 5198.5], [-17653.4, 8432.1, -17651.8, 8417.4]
+        ];
+    }
+
+    // Lays those stretches in the tunnels and on the bridges they lead to
+    closeHills() {
+        const F = WorldRail.FLAG;
+        for (const [flag, [ax, az, bx, bz]] of [...WorldRail.UNDER_HILL.map(at => [F.tunnel, at]), ...WorldRail.OVER_GORGE.map(at => [F.bridge, at])]) {
+            const ends = [[ax, az], [bx, bz]].map(([x, z]) => new Map(this.near(x, z, 1).map(o => [o.pc, o.i + (o.t > 0.5 ? 1 : 0)])));
+            for (const [pc, i] of ends[0]) {
+                if (!ends[1].has(pc)) continue;
+                const j = ends[1].get(pc);
+                for (let k = Math.min(i, j); k < Math.max(i, j); k++) pc.f[k] = (pc.f[k] & ~(F.bridge | F.tunnel)) | flag;
+            }
+        }
+    }
+
+    // The tunnels' mouths where tracks lie side by side or a piece ends. A track that goes on from a tunnel's end beside a
+    // tunnel is in it as far as that one goes: the map ends four tracks' tunnel at Airolo 17 m apart, and a portal stood
+    // on the hill between. `pc.mouths`: the end samples a portal stands at, where a tunnel ends with its piece and open
+    // track goes on from it (with none the rails ran into the grass). `pc.shared`: the samples whose portal is not drawn,
+    // as a wider one's opening takes that track too
+    joinTunnels() {
+        const tunnel = WorldRail.FLAG.tunnel, isTunnel = (pc, i) => (pc.f[i] & tunnel) !== 0, last = (pc, end) => (end ? pc.n - 2 : 0);
+        for (const pc of this.pieces) { pc.mouths = []; pc.shared = new Set(); }
+        const ends = this.pieces.flatMap(pc => [0, pc.n - 1].map(end => ({ pc, end })));
+        for (const { pc, end } of ends) {
+            if (isTunnel(pc, last(pc, end))) continue;
+            if (!this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc && isTunnel(o.pc, o.i))) continue;
+            const way = end ? -1 : 1;
+            for (let i = last(pc, end); i >= 0 && i + 1 < pc.n; i += way) {
+                const x = (pc.x[i] + pc.x[i + 1]) / 2, z = (pc.z[i] + pc.z[i + 1]) / 2, y = (pc.y[i] + pc.y[i + 1]) / 2;
+                // (beside it, not past its end: the nearest point of that tunnel is within its piece)
+                const by = this.near(x, z, WorldRail.BESIDE_M).find(o => o.pc !== pc && isTunnel(o.pc, o.i) && Math.abs(o.y - y) < 1.5 && !((o.i === 0 && o.t === 0) || (o.i === o.pc.n - 2 && o.t === 1)));
+                if (!by) break;
+                pc.f[i] |= tunnel | (by.pc.f[by.i] & WorldRail.FLAG.shallow);
+            }
+        }
+        // (and one that ends while another track lies open beside it is as open as that one: near Wassen a mouth stood out
+        // on the flat, 60 m before the hill)
+        for (const { pc, end } of ends) {
+            if (!isTunnel(pc, last(pc, end))) continue;
+            const way = end ? -1 : 1, open = i => {
+                const x = (pc.x[i] + pc.x[i + 1]) / 2, z = (pc.z[i] + pc.z[i + 1]) / 2, y = (pc.y[i] + pc.y[i + 1]) / 2;
+                return this.near(x, z, WorldRail.BESIDE_M).some(o => o.pc !== pc && !isTunnel(o.pc, o.i) && Math.abs(o.y - y) < 1.5 && !((o.i === 0 && o.t === 0) || (o.i === o.pc.n - 2 && o.t === 1)));
+            };
+            if (!this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc && !isTunnel(o.pc, o.i))) continue;
+            for (let i = last(pc, end); i >= 0 && i + 1 < pc.n && isTunnel(pc, i) && open(i); i += way) pc.f[i] &= ~(tunnel | WorldRail.FLAG.shallow);
+        }
+        for (const { pc, end } of ends) {
+            if (isTunnel(pc, last(pc, end)) && this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc && !isTunnel(o.pc, o.i))) pc.mouths.push(end);
+        }
+        // Every portal, the widest first
+        const portals = [];
+        for (const pc of this.pieces) {
+            const add = (i, into) => portals.push({ pc, i, half: WorldRail.tubeHalf(pc, i), x: pc.x[i], y: pc.y[i], z: pc.z[i], ux: Math.sin(pc.heading[i]) * into, uz: Math.cos(pc.heading[i]) * into });
+            for (const end of pc.mouths) add(end, end ? -1 : 1);
+            for (let i = 1; i + 1 < pc.n; i++) if (isTunnel(pc, i) !== isTunnel(pc, i - 1)) add(i, isTunnel(pc, i) ? 1 : -1);
+        }
+        portals.sort((a, b) => b.half - a.half);
+        const stands = [];
+        for (const p of portals) {
+            const by = stands.some(o => {
+                const dx = p.x - o.x, dz = p.z - o.z;
+                return o.pc !== p.pc && Math.abs(p.y - o.y) < 1.5 && p.ux * o.ux + p.uz * o.uz > 0.9 && Math.abs(dx * o.ux + dz * o.uz) < 6 && Math.abs(dx * o.uz - dz * o.ux) < o.half - 1;
+            });
+            if (by) p.pc.shared.add(p.i);
+            else stands.push(p);
+        }
     }
 
     // A piece with its lengths, headings and the depth of the formation at each sample (eased at a level crossing)
@@ -150,6 +272,39 @@ class WorldRail {
         return out.sort((a, b) => a.d - b.d || a.pc.id - b.pc.id || a.i - b.i);
     }
 
+    // Whether open track's bed lies over (x, z), or within `room` of it: not a tunnel's, nor a bridge's over the land
+    // (asked for every tuft and stone near the bike, so it makes no list)
+    bedOver(x, z, room = 0) {
+        const m = WorldRail.HASH_M, reach = WorldRail.BED_MOST_M + room, F = WorldRail.FLAG;
+        for (let cx = Math.floor((x - reach) / m); cx <= Math.floor((x + reach) / m); cx++) {
+            for (let cz = Math.floor((z - reach) / m); cz <= Math.floor((z + reach) / m); cz++) {
+                const held = this.hash.get(`${cx},${cz}`);
+                if (held) for (const [id, i] of held) {
+                    const pc = this.byId.get(id);
+                    if (pc.f[i] & (F.tunnel | F.bridge)) continue;
+                    const dx = pc.x[i + 1] - pc.x[i], dz = pc.z[i + 1] - pc.z[i], l2 = dx * dx + dz * dz;
+                    const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - pc.x[i]) * dx + (z - pc.z[i]) * dz) / l2)) : 0;
+                    if (Math.hypot(x - pc.x[i] - dx * t, z - pc.z[i] - dz * t) < WorldRail.bedHalf(pc, i) + room) return true;
+                }
+            }
+        }
+        return false;
+    }
+    static get BED_MOST_M() { return 6; }
+    // How far out from the bed's edge a pit is cut (pitsNear), where a cutting's wall stands (RailMesh.cutting)
+    static get PIT_SIDE_M() { return 0.3; }
+    // Land this far over a gallery's roof line covers the roof's slab
+    static get BURIED_M() { return 0.6; }
+    // Whether the land lies over the whole of gallery segment i (`height(x, z)`: the land's, null where none is held)
+    static buried(pc, i, height) {
+        if (!(pc.f[i] & WorldRail.FLAG.gallery)) return false;
+        const half = WorldRail.tubeHalf(pc, i), up = pc.section.roof + WorldRail.BURIED_M;
+        return [0, 0.5, 1].every(t => {
+            const fr = RailMesh.frame(pc, i, t);
+            return [-half, 0, half].every(u => { const y = height(fr.x + fr.rx * u, fr.z + fr.rz * u); return y === null || y > fr.y + up; });
+        });
+    }
+
     // The half width of the bed at a sample (a double track carries two)
     static bedHalf(pc, i) {
         return pc.section.bedHalf + (pc.f[i] & WorldRail.FLAG.double ? pc.section.trackGap / 2 : 0);
@@ -169,7 +324,9 @@ class WorldRail {
         const count = N * N;
         // per node: the nearest point of open track (d, formation y, held), and the lowest soffit of a bridge over it
         const best = new Float64Array(count).fill(Infinity), target = new Float64Array(count), held = new Uint8Array(count), cap = new Float64Array(count).fill(Infinity), reachOf = new Float64Array(count), deckNear = new Float64Array(count).fill(Infinity);
-        const F = WorldRail.FLAG;
+        const F = WorldRail.FLAG, heights = tile.heights;
+        const owner = new Int32Array(count).fill(-1), heldD = new Float64Array(count);
+        const laidOver = new Uint8Array(count), grip = new Float64Array(count).fill(Infinity);
         const seen = new Set();
         for (const { pc, i } of segs) {
             const key = pc.id * 1e6 + i;
@@ -177,10 +334,14 @@ class WorldRail {
             seen.add(key);
             // (a segment's facts are its first sample's: segment i runs from sample i to i + 1)
             if (pc.f[i] & F.tunnel) continue;
+            // (track `laid` by a road junction cuts the land under its own bed and no more: a batter reaches into the
+            // mouth's paving, and a fill lifts land into it)
+            const laid = (pc.f[i] & F.laid) !== 0;
             const bridge = (pc.f[i] & F.bridge) !== 0;
             const half = WorldRail.bedHalf(pc, i);
             const portals = WorldRail.portalsNear(pc, i);
             const len = Math.hypot(pc.x[i + 1] - pc.x[i], pc.z[i + 1] - pc.z[i]);
+            const steep = Math.abs(pc.y[i + 1] - pc.y[i]) > WorldRail.STEEP * len;
             const steps = Math.max(1, Math.ceil(len));
             for (let k = 0; k <= steps; k++) {
                 const t = k / steps;
@@ -197,22 +358,32 @@ class WorldRail {
                         if (d > far) continue;
                         // (the land over a tunnel behind its portal keeps its height: the headwall fronts it)
                         if (portals.some(o => (nx - o.x) * o.ux + (nz - o.z) * o.uz > 0 && Math.abs((nx - o.x) * o.uz - (nz - o.z) * o.ux) < o.half + WorldRail.BATTER_M)) continue;
-                        // (held: the node's cells reach into the bed; their square round the node, grown by the bed's half)
-                        const inside = Math.abs(nx - px) <= hold && Math.abs(nz - pz) <= hold;
+                        // (held: the node's cells, a square of two cells a side round it, reach within the bed's half. The bed read
+                        // as a square too, a node 17 m off by the corner was dug down against a road's wall above Airolo)
+                        const short = Math.hypot(Math.max(0, Math.abs(nx - px) - cell), Math.max(0, Math.abs(nz - pz) - cell));
+                        const inside = short <= half && !(steep && d > half + cell * WorldRail.STEEP_CELLS);
+                        if (inside && !bridge) grip[n] = Math.min(grip[n], short);
                         if (bridge) {
                             if (inside) { cap[n] = Math.min(cap[n], py - WorldRail.DECK_M - WorldRail.BRIDGE_UNDER_M); deckNear[n] = Math.min(deckNear[n], d); }
                             continue;
                         }
                         // (a node two beds hold keeps the lower: no bed has land over it; a node held by none takes the
                         // batter of the nearest)
-                        if (inside && (!held[n] || form < target[n])) { held[n] = 1; best[n] = Math.min(best[n], d); target[n] = form; reachOf[n] = hold; }
+                        if (laid && !(inside && form < heights[n])) continue;
+                        // (on a steep track its own nearest point: the lowest within a cell dug the land up to 11 m from under
+                        // a funicular)
+                        const own = steep && held[n] && owner[n] === pc.id;
+                        if (inside && (!held[n] || (own ? d < heldD[n] : form < target[n]))) { held[n] = 1; laidOver[n] = laid ? 1 : 0; best[n] = Math.min(best[n], d); target[n] = steep ? form - WorldRail.STEEP_UNDER_M : form; reachOf[n] = hold; owner[n] = pc.id; heldD[n] = d; }
                         else if (!held[n] && d < best[n]) { best[n] = d; target[n] = form; reachOf[n] = hold; }
                     }
                 }
             }
         }
         let moved = 0;
-        const zones = tile.zones, heights = tile.heights;
+        const zones = tile.zones;
+        // The nodes of a bed held on a fill: the pass that lays steep land back (TerrainMesh.laidBackSteps) keeps them, as
+        // it keeps a road's own fill. It dug the land up to 13 m from under the steep lines
+        const beds = new Uint8Array(count);
         // (the junctions of the roads near the tile: a mouth's paving reaches past its band and carries no zone of its own,
         // so a bed's fill there lifts land into it, world-meets' landIn)
         const hubs = (this.hubs || []).filter(h => h.x > x0 - WorldRail.HUB_M && h.x < x0 + 512 + WorldRail.HUB_M && h.z > z0 - WorldRail.HUB_M && h.z < z0 + 512 + WorldRail.HUB_M);
@@ -238,15 +409,21 @@ class WorldRail {
             // (a road's batter, zone 2, is earthwork the bed may cut or fill; the road's band, a wall, a drop and water
             // keep theirs)
             if (zones && zones[n] !== 0 && zones[n] !== 2) continue;
+            // (track laid by a road junction moves no land beside the road's band: the road lost its verge there, and by the
+            // rack line's gallery 11 m of its side. The pits below clear the ballast)
+            // (nor does a bed that only just comes into a node's cells: by Airolo it dug 6 m from under the ride's wall)
+            if ((laidOver[n] || (held[n] && grip[n] > WorldRail.GRIP_M)) && protectedBeside(n)) continue;
             let h = heights[n];
-            if (held[n]) h = target[n];
+            if (held[n]) { h = target[n]; beds[n] = 1; }
             else if (best[n] < Infinity) {
                 // (the run from the held nodes: the node's distance less the held square's half)
                 const run = Math.max(0, best[n] - reachOf[n]) * WorldRail.BATTER;
                 h = Math.max(target[n] - run, Math.min(target[n] + run, h));
             }
             // (under a deck the land stays under its soffit, unless open track is nearer: an abutment meets that)
-            if (cap[n] < Infinity && (!held[n] || deckNear[n] < best[n]) && h > cap[n]) h = cap[n];
+            // (but not beside a road's band: it cut a step into the end of the road's own bridge at Hospental, and the pits below
+            // clear what lies under the deck there)
+            if (cap[n] < Infinity && (!held[n] || deckNear[n] < best[n]) && h > cap[n] && !protectedBeside(n)) h = cap[n];
             // (a node beside the road band never rises: the drawn triangle between them would lift the land over the
             // road's band, and the pits below close what the bed leaves of the land over the ballast. Nor does a node
             // within HUB_M of a junction: a mouth's paving carries no zone, and the bed's fill lifted land into it, which
@@ -257,6 +434,7 @@ class WorldRail {
                 moved++;
             }
         }
+        if (beds.some(Boolean)) tile.railBed = beds;
         return moved;
     }
 
@@ -276,25 +454,34 @@ class WorldRail {
         };
         const pits = [];
         const segs = this.near(x0 + 256, z0 + 256, 256 * Math.SQRT2 + 10);
+        // (a gallery the hill lies over keeps it: its box is cut out of the land under the roof, and a pit dug from the top
+        // laid the roof bare in a trench, with the side road above Göschenen standing over it on nothing)
+        const buried = (pc, i) => WorldRail.buried(pc, i, height);
         const byPiece = new Map();
         for (const { pc, i } of segs) {
-            if (pc.f[i] & (F.tunnel | F.bridge | F.crossing)) continue;
-            const fr = RailMesh.frame(pc, i, 0.5), top = pc.section.topHalf + (pc.f[i] & F.double ? pc.section.trackGap / 2 : 0);
-            const over = [-top, 0, top].some(u => { const y = height(fr.x + fr.rx * u, fr.z + fr.rz * u); return y !== null && y > fr.y + pc.section.ballastY - 0.05; });
-            if (!over) continue;
+            if (pc.f[i] & (F.tunnel | F.crossing)) continue;
+            const deck = (pc.f[i] & F.bridge) !== 0, top = pc.section.topHalf + (pc.f[i] & F.double ? pc.section.trackGap / 2 : 0);
+            // (along the segment too: land came through the ballast between two middles)
+            const over = [0.1, 0.5, 0.9].some(t => {
+                const fr = RailMesh.frame(pc, i, t);
+                return [-top, 0, top].some(u => { const y = height(fr.x + fr.rx * u, fr.z + fr.rz * u); return y !== null && y > fr.y + (deck ? -WorldRail.DECK_M : pc.section.ballastY - 0.05); });
+            });
+            if (!over || buried(pc, i)) continue;
             if (!byPiece.has(pc)) byPiece.set(pc, new Set());
-            for (let k = i - WorldRail.PIT_PAD; k <= i + WorldRail.PIT_PAD; k++) if (k >= 0 && k < pc.n - 1 && !(pc.f[k] & (F.tunnel | F.bridge | F.crossing))) byPiece.get(pc).add(k);
+            // (a deck's own segments only: padded, its cut took the foot of the road's bank beside it at Hospental)
+            const pad = deck ? 0 : WorldRail.PIT_PAD;
+            for (let k = i - pad; k <= i + pad; k++) if (k >= 0 && k < pc.n - 1 && !(pc.f[k] & (F.tunnel | F.crossing)) && ((pc.f[k] & F.bridge) !== 0) === deck && !buried(pc, k)) byPiece.get(pc).add(k);
         }
         for (const [pc, set] of byPiece) {
             const list = [...set].sort((a, b) => a - b);
             const quads = [];
             let lo = Infinity, hi = -Infinity, zlo = Infinity, zhi = -Infinity;
             list.forEach((i, k) => {
-                const half = WorldRail.bedHalf(pc, i) + 0.3;
+                const half = WorldRail.bedHalf(pc, i) + WorldRail.PIT_SIDE_M;
                 const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, i + 1);
                 const c = [[a.x - a.rx * half, a.z - a.rz * half], [b.x - b.rx * half, b.z - b.rz * half], [b.x + b.rx * half, b.z + b.rz * half], [a.x + a.rx * half, a.z + a.rz * half]];
                 const first = k === 0 || list[k - 1] !== i - 1, last = k === list.length - 1 || list[k + 1] !== i + 1;
-                quads.push({ c, f: [a.y + pc.formation[i] - 0.05, b.y + pc.formation[i + 1] - 0.05], outer: [true, last, true, first] });
+                quads.push({ c, f: pc.f[i] & F.bridge ? [a.y - WorldRail.DECK_M - 0.2, b.y - WorldRail.DECK_M - 0.2] : [a.y + pc.formation[i] - 0.05, b.y + pc.formation[i + 1] - 0.05], outer: [true, last, true, first] });
                 for (const [x, z] of c) { lo = Math.min(lo, x); hi = Math.max(hi, x); zlo = Math.min(zlo, z); zhi = Math.max(zhi, z); }
             });
             if (quads.length) pits.push({ quads, box: [lo - 1, zlo - 1, hi + 1, zhi + 1], rail: true });
@@ -303,24 +490,32 @@ class WorldRail {
     }
 
     // The tubes' boxes ({la, ra, rb, lb, roof, mouth?, profile}: WorldEnvironment.setSideTubes), so the land is cut to
-    // them as to a road's tube (TerrainMesh.tubeClip): each segment of a gallery, each segment of a tunnel within
-    // PORTAL_BOX_M of a portal or where the importer found the land near its roof (`shallow`), and MOUTH_M of open track
-    // in front of each portal (a mouth: the land is cut, no roof stands)
+    // them as to a road's tube (TerrainMesh.tubeClip): each segment of a gallery, each segment of a tunnel that its
+    // portal lines (RailMesh.portal), and MOUTH_M of open track in front of each portal (a mouth: the land is cut, no
+    // roof stands). Past the lining a tunnel is not drawn and nothing sees in, so the land over it stays whole however
+    // near the roof it lies: cut there too, a shallow tunnel was an open trench along the hillside
     tubeSegments() {
         const F = WorldRail.FLAG, out = [];
         for (const pc of this.pieces) {
             // (segment i is a tube when its first sample says so)
             const tube = i => i >= 0 && i < pc.n - 1 && (pc.f[i] & (F.tunnel | F.gallery)) !== 0;
+            const deep = i => i >= 0 && i < pc.n - 1 && (pc.f[i] & F.tunnel) !== 0;
             const portals = [];
-            for (let i = 1; i + 1 < pc.n; i++) if (tube(i) !== tube(i - 1)) portals.push(pc.s[i]);
-            const nearPortal = s => portals.some(p => Math.abs(p - s) <= WorldRail.PORTAL_BOX_M);
+            for (let i = 1; i + 1 < pc.n; i++) if (deep(i) !== deep(i - 1)) portals.push(pc.s[i]);
+            for (const end of pc.mouths || []) portals.push(pc.s[end]);
+            const lined = i => portals.some(p => (p <= pc.s[i] && pc.s[i] - p < WorldRail.PORTAL_BOX_M) || (p >= pc.s[i + 1] && p - pc.s[i + 1] < WorldRail.PORTAL_BOX_M));
             const corners = (i, half) => {
                 const h = pc.heading[i], cx = Math.cos(h), sz = Math.sin(h);
                 return [[pc.x[i] - half * cx, pc.y[i] + pc.section.formationY, pc.z[i] + half * sz], [pc.x[i] + half * cx, pc.y[i] + pc.section.formationY, pc.z[i] - half * sz]];
             };
+            // (at a piece's end the mouth is laid straight on: the open track there is another piece's)
+            for (const end of pc.mouths || []) {
+                const [la, ra] = corners(end, WorldRail.tubeHalf(pc, end)), h = pc.heading[end], d = (end ? 1 : -1) * WorldRail.MOUTH_M, on = p => [p[0] + Math.sin(h) * d, p[1], p[2] + Math.cos(h) * d];
+                out.push({ la, ra, lb: on(la), rb: on(ra), roof: pc.section.roof - pc.section.formationY, mouth: true, rail: true });
+            }
             for (let i = 0; i + 1 < pc.n; i++) {
                 const half = WorldRail.tubeHalf(pc, i);
-                if (tube(i) && ((pc.f[i] & F.gallery) || (pc.f[i] & F.shallow) || nearPortal(pc.s[i]) || nearPortal(pc.s[i + 1]))) {
+                if (tube(i) && ((pc.f[i] & F.gallery) || lined(i))) {
                     const [la, ra] = corners(i, half), [lb, rb] = corners(i + 1, half);
                     out.push({ la, ra, rb, lb, roof: pc.section.roof - pc.section.formationY, profile: 'box', rail: true });
                 }
@@ -354,6 +549,7 @@ class WorldRail {
             const h = pc.heading[k];
             out.push({ x: pc.x[k], z: pc.z[k], ux: Math.sin(h) * into, uz: Math.cos(h) * into, half: WorldRail.tubeHalf(pc, k) });
         }
+        for (const k of pc.mouths || []) if (Math.abs(pc.s[k] - pc.s[i]) <= reach + 10) out.push({ x: pc.x[k], z: pc.z[k], ux: Math.sin(pc.heading[k]) * (k ? -1 : 1), uz: Math.cos(pc.heading[k]) * (k ? -1 : 1), half: WorldRail.tubeHalf(pc, k) });
         return out;
     }
 
@@ -367,11 +563,13 @@ class WorldRail {
         const pc = this.byId.get(st.piece);
         if (!pc) return null;
         const s = pc.s[Math.min(st.i, pc.n - 1)];
-        const half = (st.platformM || 100) / 2;
+        // (cut to the length that stands clear of the roads and houses, and laid where it does: centred on the station's
+        // point, a shortened platform lay across the road at Innertkirchen Grimseltor. 0: no room for one)
+        const half = (st.platformM ?? 100) / 2, mid = st.platformM && Number.isFinite(st.platformS) ? st.platformS : s;
         const p = WorldRail.pointAt(pc, s);
-        const top = pc.gauge === 'standard' ? 0.55 : 0.35;
+        const top = half === 0 ? 0 : pc.gauge === 'standard' ? 0.55 : 0.35;
         const edge = pc.section.gauge / 2 + (pc.gauge === 'standard' ? 0.95 : 0.8) + (pc.f[st.i] & WorldRail.FLAG.double ? pc.section.trackGap / 2 : 0);
-        return { name: st.name, piece: pc.id, gauge: pc.gauge, s, x: p.x, y: p.y, z: p.z, heading: p.heading, side: st.side || 1, platform: { s0: Math.max(0, s - half), s1: Math.min(pc.length, s + half), edge, width: st.platformW || 3.5, top }, building: st.building || null };
+        return { name: st.name, piece: pc.id, gauge: pc.gauge, s, x: p.x, y: p.y, z: p.z, heading: p.heading, side: st.side || 1, platform: { s0: Math.max(0, mid - half), s1: Math.min(pc.length, mid + half), edge, width: st.platformW || 3.5, top }, building: st.building || null };
     }
 
     // A service as the trains ride it: its path's samples end to end, with the speed each allows and the stops
@@ -485,6 +683,14 @@ class WorldRail {
         return out;
     }
 
+    // Whether the car whose middle is at `mid` metres along a route's way stands wholly past the lining of every portal:
+    // nothing shows it there, and where the land lies under the tunnel's roof the car came up through the grass
+    buried(id, dir, mid) {
+        const route = this.routes.find(r => r.id === id), car = WorldRail.CAR[route.gauge], reach = WorldRail.PORTAL_BOX_M + car.length / 2;
+        for (let d = -reach; d <= reach + 3; d += 6) if (!(WorldRail.pathAt(route.path, mid + Math.min(d, reach), dir).f & WorldRail.FLAG.tunnel)) return false;
+        return true;
+    }
+
     // The cars of a train whose head is at `head` metres along its way: each car on its two bogies
     carsOf(route, dir, head) {
         const car = WorldRail.CAR[route.gauge], out = [];
@@ -496,7 +702,7 @@ class WorldRail {
             out.push({
                 x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
                 heading: Math.atan2(a.x - b.x, a.z - b.z), pitch: Math.atan2(a.y - b.y, run),
-                kind, back: k === route.cars - 1 && route.cars > 1,
+                kind, back: k === route.cars - 1 && route.cars > 1, mid,
                 tunnel: (a.f & WorldRail.FLAG.tunnel) !== 0 && (b.f & WorldRail.FLAG.tunnel) !== 0
             });
         }

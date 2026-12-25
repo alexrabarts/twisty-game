@@ -56,6 +56,16 @@ class WorldGround extends Ground {
         this.openSide = Object.freeze({ flat: WorldGround.BENCH_M, runoff: WorldGround.RUNOFF, lipDepth: 8 });
     }
 
+    // Whether the ride's bridge has no parapet between its rows i and i + 1 on the side `sign`: a side road leaves over the
+    // deck's edge there (RoadMesh.parapetOpen, the same as it is drawn)
+    parapetOpen(i, sign) {
+        const a = this.route.points[i], b = this.route.points[i + 1];
+        if (!a || !b || a.viaduct || b.viaduct) return false;
+        const edge = p => { const q = WorldGround.pointAt(p, sign * (p.width / 2 + RoadMesh.BRIDGE_DECK_M), {}); return [q.x, p.y, q.z]; };
+        const level = (x, y, z) => { const at = this.sideSegmentY(x, z, RoadMesh.MOUTH_CLEAR_M); return at !== null && Math.abs(at - y) < 1; };
+        return RoadMesh.parapetOpen(level, edge(a), edge(b));
+    }
+
     // Side roads in residence: [{x, z, y, width}] typed arrays per edge. They give the height and the road zone inside their band.
     setSideEdges(edges) {
         this.sideHash = new Map();
@@ -285,7 +295,9 @@ class WorldGround extends Ground {
         // parapet stands on the last PARAPET_W_M of the verge); on a viaduct out to its parapet
         const point = this.route.points[Math.max(0, Math.min(this.route.points.length - 1, loc.index))];
         if (point.viaduct) return reach < half + WorldGround.viaductParapet() ? loc.roadY + lift : land;
-        return !(loc.flags && loc.flags.bridge) && reach < half + this.vergeAt(loc.index, loc.lateral, loc.t) - RoadMesh.PARAPET_W_M ? loc.roadY + lift : land;
+        // (and where a bridge's parapet is open, on the deck out to its edge)
+        if (loc.flags && loc.flags.bridge) return reach <= half + RoadMesh.BRIDGE_DECK_M && this.parapetOpen(loc.index, Math.sign(loc.lateral || 1)) ? loc.roadY + lift : land;
+        return reach < half + this.vergeAt(loc.index, loc.lateral, loc.t) - RoadMesh.PARAPET_W_M ? loc.roadY + lift : land;
     }
 
     // The ground at a located point as it is drawn: the ribbon and the verge RoadMesh.LIFT_M over the road's height,
@@ -312,7 +324,10 @@ class WorldGround extends Ground {
             const share = this.taperAt ? this.taperAt(loc.index, sign, loc.t) : 0;
             // (and wherever its parapet is drawn, WorldEnvironment.parapetAt: the stone under it is)
             const railed = this.parapetAt && this.parapetAt(loc.index, sign, loc.t ?? 0);
-            if (!railed && !(this.bridgedAt && this.bridgedAt(loc.index, sign))) {
+            // (as it is laid at full detail, WorldEnvironment.stoneAt, where it is drawn)
+            const laid = this.stoneAt ? this.stoneAt(loc.index, sign, loc.t ?? 0) : undefined;
+            if (laid === false) return null;
+            if (laid === undefined && !railed && !(this.bridgedAt && this.bridgedAt(loc.index, sign))) {
                 if (!(share > 0)) return null;
                 const point = this.route.points[Math.max(0, Math.min(this.route.points.length - 1, loc.index))];
                 const at = WorldGround.pointAt(point, sign * (face - RoadMesh.STONE_PROUD_M), this.scratchBand || (this.scratchBand = {}));
@@ -474,7 +489,9 @@ class WorldGround extends Ground {
             const under = this.sideRoadY(at.x, at.z);
             if (under !== null && under < point.y - WorldEnvironment.SIDE_PASS_M) return { kind: 'road', side: this.roadSide, sign, start: halfRoad };
         }
-        if (works && point.bits & WorldRoute.FLAG.bridge) return { kind: 'wall', side: this.wallSide, sign, start: halfRoad + (point.viaduct ? WorldGround.viaductParapet() : WorldGround.PARAPET_M), line: true, height: RoadMesh.PARAPET_H_M };
+        if (works && point.bits & WorldRoute.FLAG.bridge && !this.parapetOpen(loc.index, sign)) return { kind: 'wall', side: this.wallSide, sign, start: halfRoad + (point.viaduct ? WorldGround.viaductParapet() : WorldGround.PARAPET_M), line: true, height: RoadMesh.PARAPET_H_M };
+        // (where the parapet is open the deck runs on to its edge, and the side road that leaves there from it)
+        if (works && point.bits & WorldRoute.FLAG.bridge && (reach <= halfRoad + RoadMesh.BRIDGE_DECK_M || this.sideRoadY(at.x, at.z) !== null)) return { kind: 'road', side: this.roadSide, sign, start: halfRoad };
         // Where the road's edge stands on a retaining wall (the importer's drop node just past the verge, where RoadMesh
         // draws the wall and its parapet instead of the fill): the verge is drawn at the road's height up to the
         // parapet, and the parapet is solid, a wall at its inner face. A drop past a bench or open ground stays a fall

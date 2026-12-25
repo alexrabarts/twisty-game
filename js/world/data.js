@@ -22,8 +22,13 @@ class WorldData {
     static get SAMPLE_BYTES() { return 16; }
     static get NODE_BYTES() { return 16; }
     static get EDGE_BYTES() { return 24; }
-    // A side edge shorter than this from a ride node to a dead end is not a road (dropSpurs)
+    // A side edge shorter than this from a road to a dead end is not a road, nor is a piece shorter than LONE_M that joins
+    // no other (dropSpurs); one a path to a house starts from, within SPUR_PATH_M of its end, is kept
     static get SPUR_M() { return 12; }
+    static get LONE_M() { return 40; }
+    static get SPUR_PATH_M() { return 6; }
+    // Two roads that turn by more than this (its cosine) at a stub's mouth meet at a corner
+    static get SPUR_BEND_COS() { return 0.8; }
     static get BUILDING_BYTES() { return 16; }
     static get FORMAT() { return 1; }
     static get SHIPPED_BASE() { return 'world/'; }
@@ -105,6 +110,8 @@ class WorldData {
         this.junctions = junctions;
         this.decodeNodes(nodes);
         this.decodeEdges(edges);
+        // The ways to the buildings (js/world/access.js), where the folder has an access file
+        this.access = typeof WorldAccess !== 'undefined' ? await WorldAccess.fetch(this) : null;
         this.dropSpurs();
         // The side roads that are not plain asphalt (js/world/surfaces.js): their samples carry the class's flag
         this.surfaces = typeof WorldSurfaces !== 'undefined' ? new WorldSurfaces(this) : null;
@@ -244,23 +251,38 @@ class WorldData {
         }
     }
 
-    // A short dead-end spur off the ride (not a ride edge, one end on a ride node, the other on a node with no other
-    // edge, under SPUR_M) is the stub of a track or a yard the map cut short: a few metres of asphalt that end at a bank
-    // or a shore, which a rider who turns into it can only fall off (world-side-roads: Räterichsboden's crest road
-    // bank, j210). It is marked `spur`: no junction lists it, nothing draws or indexes it, and its nodes no longer
-    // count it in their degree
+    // A short dead-end spur (not a ride edge, one end on a road, the other on a node with no other edge, under SPUR_M) is
+    // the stub of a track or a yard the map cut short: a few metres of asphalt that end at a bank or a shore, which a
+    // rider who turns into it can only fall off (world-side-roads: Räterichsboden's crest road bank, j210). A piece of road
+    // under LONE_M with no road at either end is the same: Innertkirchen had 5 m of asphalt in the middle of a field. Each
+    // is marked `spur`: no junction lists it, nothing draws or indexes it, and its nodes no longer count it in their
+    // degree. One that leads to a path (js/world/access.js) is a drive's mouth and stays, but at the ride, where none do
     dropSpurs() {
-        const rideNodes = new Set();
+        const rideNodes = new Set(), N = this.nodes;
         for (const e of this.edges) if (e.onRide) { rideNodes.add(e.a); rideNodes.add(e.b); }
+        const ways = (this.access && this.access.paths) || [];
+        const leads = node => ways.some(p => [0, p.x.length - 1].some(k => Math.hypot(p.x[k] - N.x[node], p.z[k] - N.z[node]) < WorldData.SPUR_PATH_M));
+        // Whether the two edges `e` leaves at `node` meet at a corner there, as the crow flies: the stub's mouth paves its
+        // outside, and without it a wedge of the corner had no road
+        const corner = (e, node) => {
+            if (N.degree[node] !== 3) return false;
+            const ways = this.edges.filter(q => q !== e && !spurs.has(q.id) && (q.a === node || q.b === node)).map(q => {
+                const far = q.a === node ? q.b : q.a, dx = N.x[far] - N.x[node], dz = N.z[far] - N.z[node], l = Math.hypot(dx, dz) || 1;
+                return [dx / l, dz / l];
+            });
+            return ways.length === 2 && -(ways[0][0] * ways[1][0] + ways[0][1] * ways[1][1]) < WorldData.SPUR_BEND_COS;
+        };
         const spurs = new Set();
         for (const e of this.edges) {
-            if (e.onRide || e.length >= WorldData.SPUR_M) continue;
-            const end = rideNodes.has(e.a) && this.nodes.degree[e.b] === 1 ? e.b : rideNodes.has(e.b) && this.nodes.degree[e.a] === 1 ? e.a : null;
-            if (end === null) continue;
+            if (e.onRide) continue;
+            const ends = [e.a, e.b].filter(n => N.degree[n] === 1 && !rideNodes.has(n));
+            if (!ends.length || e.length >= (ends.length === 2 ? WorldData.LONE_M : WorldData.SPUR_M)) continue;
+            if (!rideNodes.has(e.a) && !rideNodes.has(e.b) && ends.some(leads)) continue;
+            if (ends.length === 1 && !rideNodes.has(e.a) && !rideNodes.has(e.b) && corner(e, ends[0] === e.a ? e.b : e.a)) continue;
             e.spur = true;
             spurs.add(e.id);
-            this.nodes.degree[end] = 0;
-            this.nodes.degree[end === e.a ? e.b : e.a] -= 1;
+            N.degree[e.a] -= 1;
+            N.degree[e.b] -= 1;
         }
         if (!spurs.size) return;
         for (const j of this.junctions) {
