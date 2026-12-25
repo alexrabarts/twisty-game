@@ -2978,7 +2978,7 @@ The owner: "improve the ai riding so it doesn't get stuck behind traffic". Measu
 
 | Leg | Of the ride behind a car, before | After | Longest wait, before | After |
 |---|---|---|---|---|
-| lookout-andermatt | 85 to 89% | 25 to 33% | 759 s | 96 s |
+| lookout-andermatt | 85 to 89% | 20 to 33% | 759 s | 96 s |
 | airolo-lookout (the first 420 s after) | 68 to 79% | 29 to 36% | 352 s | 134 s |
 
 Three causes: cars nose to tail left no room to come back in between; one rider of the group passed at a time, and the rest sat behind the one behind the car; and a pass asked for a road as straight as one past a rider does. A row of cars is one pass now, the riders go by in file, and the bend may be a little sharper. No rider touched a car, and none was out within 30 m of a car coming. What is left is single lanes, bends and traffic the other way.
