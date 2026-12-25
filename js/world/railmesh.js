@@ -36,8 +36,8 @@ class RailMesh {
     static get HEADROOM_UNDER_M() { return 3; }
     static get LINTEL_M() { return 0.7; }
     // Metres of tunnel lining drawn in from each portal (a dark cap closes it), and the headwall's reach past the tube
-    // How far a level crossing's panels stand over the road's surface: under this they flickered with it from afar
-    static get PANEL_UP_M() { return 0.02; }
+    // How far the rails in a road stand over its surface: under this they flickered with it from afar
+    static get FLUSH_UP_M() { return 0.032; }
     static get LINING_M() { return WorldRail.PORTAL_BOX_M; }
     static get HEADWALL_SIDE_M() { return 3.2; }
     static get HEADWALL_MAX_M() { return 12; }
@@ -52,7 +52,7 @@ class RailMesh {
             mast: [0.56, 0.57, 0.58], wire: [0.2, 0.18, 0.16],
             concrete: [0.6, 0.59, 0.56], concreteDark: [0.42, 0.41, 0.39], stone: [0.55, 0.52, 0.47], lining: [0.2, 0.2, 0.2], void: [0.03, 0.03, 0.03],
             platform: [0.44, 0.44, 0.43], platformEdge: [0.78, 0.77, 0.72], plaster: [0.86, 0.82, 0.72], timber: [0.45, 0.32, 0.21], roof: [0.3, 0.3, 0.32],
-            window: [0.12, 0.13, 0.15], door: [0.32, 0.22, 0.15], post: [0.35, 0.36, 0.37], signWhite: [0.92, 0.92, 0.9], panel: [0.26, 0.26, 0.25], soffit: [0.72, 0.71, 0.68], frame: [0.88, 0.86, 0.8], signRed: [0.75, 0.1, 0.08]
+            window: [0.12, 0.13, 0.15], door: [0.32, 0.22, 0.15], post: [0.35, 0.36, 0.37], signWhite: [0.92, 0.92, 0.9], soffit: [0.72, 0.71, 0.68], frame: [0.88, 0.86, 0.8], signRed: [0.75, 0.1, 0.08]
         }));
     }
 
@@ -217,14 +217,14 @@ class RailMesh {
             return d < RailMesh.DETAIL_M ? 3 : d < RailMesh.NEAR_M ? 2 : d < RailMesh.FAR_M ? 1 : 0;
         };
         const tube = k => k >= 0 && k < pc.n - 1 && (pc.f[k] & F.tunnel) !== 0;
-        for (const end of pc.mouths || []) if (level(end)) this.portal(out, pc, end, end ? -1 : 1);
+        for (const end of pc.mouths || []) if (level(end) && !pc.shared.has(end)) this.portal(out, pc, end, end ? -1 : 1);
         let spanEnd = -1;
         for (let i = 0; i + 1 < pc.n; i++) {
             const lv = level(i);
             if (!lv) continue;
             const f = pc.f[i];
             // a portal at sample i (a tunnel starts or ends there)
-            if (i > 0 && tube(i) !== tube(i - 1)) this.portal(out, pc, i, tube(i) ? 1 : -1);
+            if (i > 0 && tube(i) !== tube(i - 1) && !(pc.shared && pc.shared.has(i))) this.portal(out, pc, i, tube(i) ? 1 : -1);
             if (f & F.tunnel) continue;
             if (lv === 1) {
                 // the far strip: every FAR_STEP samples (the run of one kind), the bed's top and its slopes
@@ -454,17 +454,17 @@ class RailMesh {
         return on === null ? y : on;
     }
 
-    // The rails in a road, a metre at a time on its surface, between the crossing's panels. Laid straight at the track's
+    // The rails in a road, a metre at a time on its surface, the asphalt between them the road's own (panels over it went
+    // in and out of it where a junction ramps). Laid straight at the track's
     // own height they went down through the road's camber and ended in the middle of it
     flushRails(out, pc, i) {
         const C = RailMesh.COLOUR, g = pc.section.gauge / 2, n = Math.max(1, Math.ceil(pc.s[i + 1] - pc.s[i]));
-        const on = (fr, u, up) => { const p = RailMesh.at(fr, u, 0); return [p[0], this.crossingY(p[0], p[2], p[1]) + up, p[2]]; };
+        const on = (fr, u) => { const p = RailMesh.at(fr, u, 0); return [p[0], this.crossingY(p[0], p[2], p[1]) + RailMesh.FLUSH_UP_M, p[2]]; };
         for (let m = 0; m < n; m++) {
             const a = RailMesh.frame(pc, i, m / n), b = RailMesh.frame(pc, i, (m + 1) / n);
-            const strip = (u0, u1, up, colour) => RailMesh.quad(out, on(a, u0, up), on(b, u0, up), on(b, u1, up), on(a, u1, up), colour);
-            for (const u of RailMesh.tracks(pc, i)) {
-                for (const [u0, u1] of [[-g - 0.6, -g], [-g, 0], [0, g], [g, g + 0.6]]) strip(u + u0, u + u1, RailMesh.PANEL_UP_M, C.panel);
-                for (const sgn of [-1, 1]) strip(u + sgn * g - 0.035, u + sgn * g + 0.035, RailMesh.PANEL_UP_M + 0.012, C.railHead);
+            for (const u of RailMesh.tracks(pc, i)) for (const sgn of [-1, 1]) {
+                const u0 = u + sgn * g - 0.035, u1 = u0 + 0.07;
+                RailMesh.quad(out, on(a, u0), on(b, u0), on(b, u1), on(a, u1), C.railHead);
             }
         }
     }

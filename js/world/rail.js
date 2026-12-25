@@ -53,6 +53,8 @@ class WorldRail {
     // The tubes' boxes cut the land as far in from a portal as its lining is drawn (PORTAL_BOX_M along the tube), along
     // every gallery, and MOUTH_M in front of a portal
     static get PORTAL_BOX_M() { return 18; }
+    // How far from a tunnel's track one beside it is in the same tunnel, metres
+    static get BESIDE_M() { return 5; }
     static get MOUTH_M() { return 10; }
     // A bed's pit reaches this many segments past the last with land over the ballast
     static get PIT_PAD() { return 1; }
@@ -116,20 +118,52 @@ class WorldRail {
             if (pc.f[end === 0 ? 0 : pc.n - 2] & (WorldRail.FLAG.tunnel | WorldRail.FLAG.bridge)) continue;
             if (!this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc)) this.openEnds.add(`${pc.id}:${end}`);
         }
-        // The tunnels that end where a piece ends and open track carries on from it (`pc.mouths`: those end samples): a
-        // portal stands there as inside a piece, one for tracks that come out together, the widest's. With none the rails
-        // at Airolo ran into the grass under a roundabout
-        const taken = [], tunnel = WorldRail.FLAG.tunnel;
-        for (const pc of this.pieces) pc.mouths = [];
-        for (const { pc, end } of this.pieces.flatMap(pc => [0, pc.n - 1].map(end => ({ pc, end }))).sort((a, b) => WorldRail.tubeHalf(b.pc, b.end) - WorldRail.tubeHalf(a.pc, a.end))) {
-            if (!(pc.f[end ? pc.n - 2 : 0] & tunnel)) continue;
-            if (!this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc && !(o.pc.f[o.i] & tunnel))) continue;
-            if (taken.some(t => Math.hypot(t.x - pc.x[end], t.z - pc.z[end]) < WorldRail.END_NEAR_M)) continue;
-            taken.push({ x: pc.x[end], z: pc.z[end] });
-            pc.mouths.push(end);
-        }
+        this.joinTunnels();
         this.stations = (rail.stations || []).map(st => this.station(st)).filter(Boolean);
         this.routes = (rail.routes || []).map(r => this.route(r)).filter(Boolean);
+    }
+
+    // The tunnels' mouths where tracks lie side by side or a piece ends. A track that goes on from a tunnel's end beside a
+    // tunnel is in it as far as that one goes: the map ends four tracks' tunnel at Airolo 17 m apart, and a portal stood
+    // on the hill between. `pc.mouths`: the end samples a portal stands at, where a tunnel ends with its piece and open
+    // track goes on from it (with none the rails ran into the grass). `pc.shared`: the samples whose portal is not drawn,
+    // as a wider one's opening takes that track too
+    joinTunnels() {
+        const tunnel = WorldRail.FLAG.tunnel, isTunnel = (pc, i) => (pc.f[i] & tunnel) !== 0, last = (pc, end) => (end ? pc.n - 2 : 0);
+        for (const pc of this.pieces) { pc.mouths = []; pc.shared = new Set(); }
+        const ends = this.pieces.flatMap(pc => [0, pc.n - 1].map(end => ({ pc, end })));
+        for (const { pc, end } of ends) {
+            if (isTunnel(pc, last(pc, end))) continue;
+            if (!this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc && isTunnel(o.pc, o.i))) continue;
+            const way = end ? -1 : 1;
+            for (let i = last(pc, end); i >= 0 && i + 1 < pc.n; i += way) {
+                const x = (pc.x[i] + pc.x[i + 1]) / 2, z = (pc.z[i] + pc.z[i + 1]) / 2, y = (pc.y[i] + pc.y[i + 1]) / 2;
+                // (beside it, not past its end: the nearest point of that tunnel is within its piece)
+                const by = this.near(x, z, WorldRail.BESIDE_M).find(o => o.pc !== pc && isTunnel(o.pc, o.i) && Math.abs(o.y - y) < 1.5 && !((o.i === 0 && o.t === 0) || (o.i === o.pc.n - 2 && o.t === 1)));
+                if (!by) break;
+                pc.f[i] |= tunnel | (by.pc.f[by.i] & WorldRail.FLAG.shallow);
+            }
+        }
+        for (const { pc, end } of ends) {
+            if (isTunnel(pc, last(pc, end)) && this.near(pc.x[end], pc.z[end], WorldRail.END_NEAR_M).some(o => o.pc !== pc && !isTunnel(o.pc, o.i))) pc.mouths.push(end);
+        }
+        // Every portal, the widest first
+        const portals = [];
+        for (const pc of this.pieces) {
+            const add = (i, into) => portals.push({ pc, i, half: WorldRail.tubeHalf(pc, i), x: pc.x[i], y: pc.y[i], z: pc.z[i], ux: Math.sin(pc.heading[i]) * into, uz: Math.cos(pc.heading[i]) * into });
+            for (const end of pc.mouths) add(end, end ? -1 : 1);
+            for (let i = 1; i + 1 < pc.n; i++) if (isTunnel(pc, i) !== isTunnel(pc, i - 1)) add(i, isTunnel(pc, i) ? 1 : -1);
+        }
+        portals.sort((a, b) => b.half - a.half);
+        const stands = [];
+        for (const p of portals) {
+            const by = stands.some(o => {
+                const dx = p.x - o.x, dz = p.z - o.z;
+                return o.pc !== p.pc && Math.abs(p.y - o.y) < 1.5 && p.ux * o.ux + p.uz * o.uz > 0.9 && Math.abs(dx * o.ux + dz * o.uz) < 6 && Math.abs(dx * o.uz - dz * o.ux) < o.half - 1;
+            });
+            if (by) p.pc.shared.add(p.i);
+            else stands.push(p);
+        }
     }
 
     // A piece with its lengths, headings and the depth of the formation at each sample (eased at a level crossing)
