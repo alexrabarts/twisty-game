@@ -3034,3 +3034,19 @@ The owner: "i don't want it on the first level as it means the view at the looko
 - Leg 1 has no sea of cloud now, and no other stage has one.
 - The automatic quality can no longer turn a part of the weather off. It did that to the sea of cloud (its light version cost 0.4 ms, over the 0.2 to 0.25 ms allowed at the five lowest levels) and to the rain on the visor (1.1 ms, so on at the top level alone).
 - The rain on the visor has a light version for that. Measured on the Mac mini on the Tremola, the frame without, with the light and with the full version: 30.0, 30.3 and 30.5 ms at 2880 x 1800; 13.3, 13.6 and 13.7 ms at the lowest pixel ratio.
+
+## The way to a new bike is whole on the finish card (2026-12-25)
+
+The owner, with a picture: "see your... is truncated". The buttons of the card beside the held view shared one row in equal parts, and SEE YOUR NEW BIKE is twice as long as the others.
+
+- It has a row of its own now, and no button there is narrower than its label. Checked at nine window sizes from 360 x 640 to 1440 x 900, with one new bike and with two.
+- The new bike's picture stands beside its name where the window is 900 x 760 or larger. It was hidden there.
+
+## Google pictures (2026-12-25)
+
+The owner: "use Google avatars where it makes sense - leaderboards, HUD, etc".
+
+- A player who is signed in with Google sees their own picture on the front page, in Settings, on the name entry, and in their dot on the HUD's progress bar and ghost strip.
+- On the boards, the podium, the ghost list and beside a ghost's gap in the HUD, a rider's picture shows to everyone only when that rider turns it on (Settings, or the name entry). It is off at first: the boards are public, and the game had said that only initials show there.
+- One switch acts on every row of the rider, old rows too. Turning it off removes the address from the server, as does Delete my data.
+- The boards' part needs the new `myPicture` function and the new `getLeaderboard` and `getGhost`. Until the functions are deployed the switch is hidden and the boards look as before.

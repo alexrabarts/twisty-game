@@ -2720,7 +2720,8 @@ body.home-reveal .home-panel {
 }
 
 .place-1 .podium-name {
-    font-size: 30px;
+    font-size: 27px;
+    letter-spacing: 0;
 }
 
 .podium-points {
@@ -5309,5 +5310,155 @@ body.drone-out .virtual-button-camera {
     .finish-buttons #finishGarageBtn {
         flex: 2 1 0;
         width: auto;
+    }
+}
+
+/* The way to a new bike is a long label: a row of its own on the finish card */
+.finish-banner.stop-card .finish-buttons:has(#finishGarageBtn) {
+    flex-wrap: wrap;
+}
+
+.finish-banner.stop-card #finishGarageBtn {
+    flex: 1 0 100%;
+}
+
+/* (a button is never narrower than its label: the row breaks first) */
+.finish-banner.stop-card .finish-buttons {
+    flex-wrap: wrap;
+}
+
+.finish-banner.stop-card .finish-btn {
+    min-width: max-content;
+}
+
+@media (max-height: 640px) {
+    .finish-banner.stop-card .finish-btn,
+    .finish-banner.stop-card .finish-btn.primary {
+        min-height: 40px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        letter-spacing: 0.02em;
+    }
+}
+
+@media (min-width: 900px) {
+    .finish-banner.stop-card.stop-card-left,
+    .finish-banner.stop-card.stop-card-right {
+        max-height: 62vh;
+    }
+}
+
+/* Beside the held view there is room for the new bike's picture, next to its name */
+@media (min-width: 900px) and (min-height: 760px) {
+    .finish-banner.stop-card .unlock-bike {
+        display: grid;
+        grid-template-columns: 112px 1fr;
+        align-content: center;
+        column-gap: var(--sp-2);
+        text-align: left;
+    }
+
+    .finish-banner.stop-card .unlock-bike .unlock-bike-art {
+        display: block;
+        grid-row: 1 / 3;
+        height: 68px;
+    }
+
+    .finish-banner.stop-card .unlock-bike .unlock-kind {
+        align-self: end;
+    }
+}
+
+/* A player's Google picture (Avatar, js/account.js) */
+.avatar {
+    width: 24px;
+    height: 24px;
+    margin-right: 8px;
+    border-radius: 50%;
+    object-fit: cover;
+    vertical-align: middle;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.avatar-large {
+    width: 40px;
+    height: 40px;
+    margin-right: 10px;
+}
+
+.home-signed .avatar {
+    width: 28px;
+    height: 28px;
+    margin: 0 4px 0 -8px;
+}
+
+.podium-step .avatar {
+    width: 40px;
+    height: 40px;
+    margin: 0 auto 2px;
+    border: 2px solid var(--metal);
+    box-sizing: border-box;
+}
+
+.podium-step.place-1 .avatar {
+    width: 52px;
+    height: 52px;
+}
+
+.hud-strip-read .avatar {
+    align-self: center;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+}
+
+/* (the dot grows to hold a face: at its own 10 px it would be a smudge) */
+.hud-progress-at:has(.avatar),
+.hud-strip-at:has(.avatar) {
+    z-index: 1;
+    width: 18px;
+    height: 18px;
+    margin: -9px 0 0 -9px;
+}
+
+.hud-progress-at .avatar,
+.hud-strip-at .avatar {
+    display: block;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+}
+
+.account-picture {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 10px 0;
+    text-align: left;
+    cursor: pointer;
+}
+
+.account-picture[hidden] {
+    display: none;
+}
+
+.account-picture input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--c-accent, #4aa8ff);
+}
+
+.account-picture small {
+    display: block;
+    margin-top: 2px;
+    color: var(--c-text-dim);
+}
+
+/* (the narrow podium is one line: the names need all of it) */
+@media (max-width: 699px) and (min-height: 501px), (max-width: 559px) {
+    .podium-step .avatar {
+        display: none;
     }
 }

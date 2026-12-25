@@ -23,7 +23,8 @@ const Boards = {
     row(entry) {
         return {
             name: String(entry.playerName), time: entry.totalTime, bike: typeof entry.bike === 'string' ? entry.bike : '',
-            verified: entry.verified === true, restarts: entry.restarts > 0 ? entry.restarts : 0
+            verified: entry.verified === true, restarts: entry.restarts > 0 ? entry.restarts : 0,
+            ...(typeof entry.picture === 'string' ? { picture: entry.picture } : {})
         };
     },
 
@@ -79,12 +80,13 @@ const Boards = {
         const riders = new Map();
         for (const board of Object.values(rows)) {
             const seen = new Set();
-            for (const { name } of board.slice().sort((a, b) => a.time - b.time)) {
+            for (const { name, picture } of board.slice().sort((a, b) => a.time - b.time)) {
                 if (seen.has(name)) continue;
                 const rider = riders.get(name) || { name, points: 0, records: 0, legs: 0 };
                 rider.points += Boards.POINTS[seen.size] || 0;
                 if (seen.size === 0) rider.records++;
                 rider.legs++;
+                if (picture && !rider.picture) rider.picture = picture;
                 riders.set(name, rider);
                 seen.add(name);
             }
@@ -111,6 +113,8 @@ const Boards = {
         const draw = (top) => {
             steps.replaceChildren(...[0, 1, 2].map((k) => {
                 const rider = top[k], step = Boards.el('li', `podium-step place-${k + 1}${rider ? '' : ' empty'}`);
+                const face = rider && Boards.face(rider.picture);
+                if (face) step.append(face);
                 step.append(Boards.el('span', 'podium-name', rider ? rider.name : '–'), Boards.el('span', 'podium-points', rider ? `${rider.points} pts` : ''), Boards.el('span', 'podium-block', String(k + 1)));
                 return step;
             }));
@@ -190,6 +194,20 @@ const Boards = {
         return box;
     },
 
+    // A rider's picture, where they show it (Avatar), or null
+    face(picture) {
+        return picture && typeof Avatar !== 'undefined' ? Avatar.el(picture) : null;
+    },
+
+    // The rider's cell: the picture, the name and the ✓
+    who({ name, picture, verified }) {
+        const who = document.createDocumentFragment(), face = Boards.face(picture);
+        if (face) who.append(face);
+        who.append(name);
+        if (verified && typeof AccountPanel !== 'undefined') who.append(AccountPanel.mark());
+        return who;
+    },
+
     time(ms) {
         return RaceTiming.formatTime(ms);
     },
@@ -224,10 +242,7 @@ const Boards = {
         if (!rows.length) return 'No times on this leg yet. The record is free.';
         const bike = id => (id && typeof TourSystem !== 'undefined' ? TourSystem.bikeTitle(id) : '') || '';
         return Boards.table([['', 'at'], ['Rider', 'who'], ['Bike', 'bike'], ['Time', 'time']], rows.map((row, i) => {
-            const who = document.createDocumentFragment();
-            who.append(row.name);
-            if (row.verified && typeof AccountPanel !== 'undefined') who.append(AccountPanel.mark());
-            return [String(i + 1), who, bike(row.bike), Boards.time(row.time)];
+            return [String(i + 1), Boards.who(row), bike(row.bike), Boards.time(row.time)];
         }));
     },
 
@@ -236,6 +251,6 @@ const Boards = {
         if (missing) return 'The online boards are not reachable now.';
         const riders = Boards.standings(rows);
         if (!riders.length) return 'No times yet. The top step is free.';
-        return Boards.table([['', 'at'], ['Rider', 'who'], ['Records', 'num'], ['Legs', 'num'], ['Points', 'time']], riders.map((r, i) => [String(i + 1), r.name, String(r.records), String(r.legs), String(r.points)]));
+        return Boards.table([['', 'at'], ['Rider', 'who'], ['Records', 'num'], ['Legs', 'num'], ['Points', 'time']], riders.map((r, i) => [String(i + 1), Boards.who(r), String(r.records), String(r.legs), String(r.points)]));
     }
 };

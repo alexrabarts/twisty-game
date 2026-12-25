@@ -7,7 +7,7 @@ import { jest } from '@jest/globals';
 import { readFileSync } from 'fs';
 
 const source = readFileSync(new URL('../../js/account.js', import.meta.url), 'utf8');
-(0, eval)(`${source}\nglobalThis.PlayerAccount = PlayerAccount; globalThis.BestSync = BestSync; globalThis.AccountPanel = AccountPanel;`);
+(0, eval)(`${source}\nglobalThis.PlayerAccount = PlayerAccount; globalThis.BestSync = BestSync; globalThis.AccountPanel = AccountPanel; globalThis.Avatar = Avatar;`);
 
 // The trace codec BestSync uses (js/world/ghosttrace.js): bytes as base64
 globalThis.GhostTrace = {
@@ -308,5 +308,40 @@ describe('the sign-in where the player is', () => {
         expect(AccountPanel.offer(box, account, 'Keep it')).toBe(false);
         expect(box.hidden).toBe(true);
         expect(AccountPanel.offer(box, null, 'Keep it')).toBe(false);
+    });
+});
+
+describe('the Google picture', () => {
+    const photo = 'https://lh3.googleusercontent.com/a/x=s96-c';
+    const google = { uid: 'g', isAnonymous: false, photoURL: null, providerData: [{ providerId: 'google.com', photoURL: photo }] };
+
+    test('only an address of Google\'s picture server is ever a picture', () => {
+        expect(Avatar.url(photo)).toBe(photo);
+        for (const bad of [null, '', 'http://lh3.googleusercontent.com/a/x', 'https://lh3.googleusercontent.com.evil.example/a', 'https://evil.example/a.png', 'javascript:1', 'https://lh3.googleusercontent.com/a" onerror="x']) expect(Avatar.url(bad)).toBe('');
+    });
+
+    test('the account has its provider\'s picture when it is a Google account, a guest has none', () => {
+        const account = new PlayerAccount(fakeAuth());
+        expect(account.picture()).toBe('');
+        account.onUser({ uid: 'a', isAnonymous: true, photoURL: photo, providerData: [] });
+        expect(account.picture()).toBe('');
+        account.onUser(google);
+        expect(account.picture()).toBe(photo);
+    });
+
+    test('the switch asks the server, and a failure says why and changes nothing', async () => {
+        const sent = [];
+        let fail = false;
+        const functions = { httpsCallable: name => async (data) => {
+            sent.push([name, data]);
+            if (fail) throw new Error('no answer');
+            return { data: { shown: data.show === true } };
+        } };
+        const account = new PlayerAccount(fakeAuth(), { functions });
+        expect(await account.showPicture(true)).toEqual({ ok: true, shown: true });
+        expect(await account.showPicture()).toEqual({ ok: true, shown: false });
+        expect(sent).toEqual([['myPicture', { show: true }], ['myPicture', {}]]);
+        fail = true;
+        expect(await account.showPicture(true)).toEqual({ ok: false, reason: 'no answer' });
     });
 });
