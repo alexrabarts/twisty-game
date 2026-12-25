@@ -467,7 +467,7 @@ class TourSystem {
             for (const [id, end] of [['riderPrevBtn', 0], ['riderNextBtn', riderOrder.length - 1]]) {
                 const arrow = document.getElementById(id), held = document.activeElement === arrow;
                 arrow.disabled = this.riderFocusIndex === end;
-                if (held && arrow.disabled) focusPrimary('riderContinueBtn');
+                if (held && arrow.disabled) focusPrimary(document.getElementById('riderContinueBtn').disabled ? (end ? 'riderPrevBtn' : 'riderNextBtn') : 'riderContinueBtn');
             }
         };
 
@@ -537,8 +537,9 @@ class TourSystem {
                         <span>COMFORT</span>${statBar(stats.comfort)}
                     </div>`;
             }
-            renderRoster();
+            // (before the row: an arrow that goes off there hands its focus to this button)
             document.getElementById('riderContinueBtn').disabled = tier !== 'lit';
+            renderRoster();
             const prev = document.getElementById('bikePrevBtn');
             const next = document.getElementById('bikeNextBtn');
             if (prev) prev.addEventListener('click', () => moveBikeFocus(-1));

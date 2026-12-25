@@ -228,7 +228,7 @@ const SEQUENCES = [
     { name: 'world-finish-key', page: 'world', steps: [
         finish,
         { key: 'KeyM', top: 'unlockReveal', nav: true },
-        { key: 'Escape', tap: '[data-reveal-later]', top: MENU }
+        { key: 'Escape', top: MENU }
     ] },
     // The ghosts over the finish card (js/world/ghost.js, GhostPicker): G opens it, a choice or Escape closes it
     { name: 'world-finish-ghosts', page: 'world', steps: [
@@ -346,8 +346,9 @@ const SEQUENCES = [
     // The plain page: a rider chosen with real clicks rides the world, as ?world=tremola does, to its finish card
     { name: 'menu-world-ride', page: 'menu', steps: [
         { top: MENU },
-        { click: '#riderNextBtn', top: MENU },
-        { click: '#riderPrevBtn', top: MENU },
+        // (a phone shows the row of riders alone, no arrows)
+        { click: '#riderNextBtn', optional: true, top: MENU },
+        { click: '#riderPrevBtn', optional: true, top: MENU },
         { click: '#riderContinueBtn', top: 'world-legs', check: legsListed },
         // (leg 1 is chosen: a click on its pin rides it)
         { click: '#world-legs .map-pin[data-leg="airolo-lookout"]', watch: "/swisstopo/.test((document.querySelector('.world-loading-credit') || {}).textContent || '')", ready: WORLD_READY, top: 'none', check: worldFromMenu },
