@@ -2942,3 +2942,6 @@ At a desktop's size the same ride has 2 stalls, the longest frame 54 ms. With th
 ### The last limits
 
 - `world-spikes`, goeschenen-susten: `setback` goes from 1458 to 1577, the one limit this walk raises, and the owner agreed to it on 25 December 2026. The land under the railway in the gorge by Wassen keeps its height now (levelled to the road's wall, the line hung up to 19 m in the air), so more of the slope behind the wall stands set back.
+- `world-land-seams`: goeschenen-susten 495 to 496 and innertkirchen-guttannen 510 to 511, the owner's agreement again. The first stood at 508 on `main`. The second is the edge of a natural bank some 200 m from the road, which shows since the land by the Handeck funicular is held to its track.
+
+The whole run (404 parts on the Mac mini): 383 pass, and with the limits above every part that fails is one that fails on `main` too. Ten browser probes on both trees give the same answers, but for `world-watertight` on goeschenen-susten: 142 wall and apron edges over the drawn land against 135. Pictures of that part of the gorge show no new gap. A 45 s ride there on WebGPU: middle frame 24 ms, longest 46 ms, no stall.
