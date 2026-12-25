@@ -73,9 +73,25 @@ describe('the roadside', () => {
             }
             const vertex = Roadside.kit(level).material.slab, shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '' };
             vertex.onBeforeCompile(shader);
-            expect(shader.vertexShader).toContain(`pow(max(size.x, size.z), 0.25) * ${GroundCover.float(L.seen)}) * (0.75 + 0.25 * mine)`);
+            expect(shader.vertexShader).toContain('min(uRockReach.x, pow(max(size.x, size.z), 0.25) * uRockReach.y) * (0.75 + 0.25 * mine)');
+            expect(shader.uniforms.uRockReach.value.toArray()).toEqual([L.crag, L.seen, L.crag]);
             expect(shader.vertexShader).toContain('smoothstep(ends * 0.5, ends,');
         }
+    });
+
+    test('another level keeps every chunk, and draws it with the new level\'s materials, which are the same programs', () => {
+        const low = Roadside.kit('low'), high = Roadside.kit('high');
+        for (const name of Object.keys(high.material)) expect(low.material[name].customProgramCacheKey()).toBe(high.material[name].customProgramCacheKey());
+        const mesh = (kind, material) => ({ userData: { kind }, material });
+        const wide = { kind: 'wide', drawn: [mesh('grass1', high.material.wide), mesh('shrub0', high.material.shrub), mesh('flower', high.material.flower)] };
+        const rest = { kind: 'crag', drawn: [mesh('slab2', high.material.slab)] }, chunks = new Map([['wide:0,0', wide], ['crag:0,0', rest]]);
+        const scatter = { level: 'high', kit: high, chunks, list: { x: 0, z: 0 } };
+        Roadside.relevel(scatter, 'low');
+        expect(scatter.level).toBe('low');
+        expect(scatter.chunks.size).toBe(2);
+        expect(scatter.list.old).toBe(true);
+        expect(wide.drawn.map(m => m.material)).toEqual([low.material.wide, low.material.shrub, low.material.flower]);
+        expect(rest.drawn[0].material).toBe(low.material.slab);
     });
 
     test('a block of a crag is a closed solid of its own size', () => {

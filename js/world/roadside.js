@@ -106,11 +106,30 @@ const Roadside = {
     set(game, level) {
         const on = level !== 'off';
         Roadside.level = level;
-        if (!on || (Roadside.scatter && Roadside.scatter.level !== level)) Roadside.drop();
+        const s = Roadside.scatter;
+        if (!on || (s && s.level !== level && s.card)) Roadside.drop();
+        else if (s && s.level !== level) Roadside.relevel(s, level);
+        // (turned on in a world already drawn without it, it grows in its share of the frame, as no first set)
+        if (on && !Roadside.on) Roadside.bare = game && game.environment ? game.environment : null;
         Roadside.on = on;
         Roadside.hideTufts(on);
         GroundCover.uniforms.uCoverClumps.value = on ? 0.25 : 1;
         if (on) Roadside.loadRock(game);
+    },
+
+    // Another level for what stands: where each plant and stone is does not depend on it, so every chunk is kept and drawn
+    // with the new level's shapes and reach; `frame` drops those past it, and makes the missing ones in its share of the
+    // frame. Made anew, the first of them held one frame for FIRST_MS
+    relevel(s, level) {
+        s.level = level;
+        s.kit = Roadside.kit(level);
+        s.list = s.list && { ...s.list, old: true };
+        for (const chunk of s.chunks.values()) for (const mesh of chunk.drawn || []) mesh.material = Roadside.materialOf(s.kit, mesh.userData.kind, chunk.kind);
+    },
+
+    materialOf(kit, name, kind) {
+        if (/^(rock|slab|chip)/.test(name)) return kit.material[name.slice(0, 4)];
+        return name.startsWith('grass') ? kit.material[kind === 'fine' ? 'fine' : 'wide'] : kit.material[name.startsWith('shrub') ? 'shrub' : 'flower'];
     },
 
     // The few leaf plants the scenery stands along the road give way to these (the material is made with the first of them)
@@ -413,24 +432,25 @@ reflectedLight.indirectDiffuse *= uIndirect;
 
     // `reach`: where the kind ends; `from`, for a fine lattice, where it starts to go; `most`: the widest a part grows
     plantMaterial(name, { reach, from, most }) {
-        const f = GroundCover.float;
+        // (uniforms, so both levels' plants share one program and a change of level compiles none)
+        const uPlantReach = { value: new THREE.Vector3(from, reach, most) };
         const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
         material.name = name;
         material.onBeforeCompile = shader => {
-            Object.assign(shader.uniforms, { uRoadsideTime: Roadside.uniforms.uRoadsideTime, uRoadsideWind: Roadside.uniforms.uRoadsideWind, uRoadsideRider: Roadside.uniforms.uRoadsideRider });
+            Object.assign(shader.uniforms, { uRoadsideTime: Roadside.uniforms.uRoadsideTime, uRoadsideWind: Roadside.uniforms.uRoadsideWind, uRoadsideRider: Roadside.uniforms.uRoadsideRider, uPlantReach });
             shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', `#include <common>${Roadside.KEEP_GLSL}`)
+                .replace('#include <common>', `#include <common>${Roadside.KEEP_GLSL}\nuniform vec3 uPlantReach;`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
     vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     vec3 eye = -(viewMatrix[3].xyz * mat3(viewMatrix));
     float d = distance(root, eye);
-    float gone = smoothstep(${f(from)}, ${f(reach)}, d);
+    float gone = smoothstep(uPlantReach.x, uPlantReach.y, d);
     float mine = roadsideHash(root.xz * 7.3);
     // The parts go one by one with distance, and the last of a kind's reach clump by clump
     float keep = roadsideKeep(d);
     float stands = clamp((keep * 1.12 - part.x) / max(0.12 * keep, 0.001), 0.0, 1.0) * clamp((1.0 - gone) * 1.25 - mine * 0.25, 0.0, 1.0);
-    vec3 wide = side * min(${f(most)}, 1.0 / sqrt(keep));
+    vec3 wide = side * min(uPlantReach.z, 1.0 / sqrt(keep));
     // The heads of the flowers keep their size
     vRoadsideHead = step(1.5, part.y);
     transformed = (transformed + wide) * stands;
@@ -446,7 +466,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
 }`);
             Roadside.lightPlant(shader);
         };
-        material.customProgramCacheKey = () => `roadside-plant-${reach}-${from}-${most}`;
+        material.customProgramCacheKey = () => 'roadside-plant';
         return LandShade.haze(material);
     },
 
@@ -455,17 +475,18 @@ reflectedLight.indirectDiffuse *= uIndirect;
     // `crag`: a crag's block and not a loose stone. `reach`: the furthest the kind goes; `seen`: LEVELS; `whole`: the
     // reach of the level's crags, over which every stone goes from the land's look to its own
     rockMaterial({ reach, seen, whole }, crag = false) {
-        const f = GroundCover.float, u = Roadside.uniforms;
+        const u = Roadside.uniforms;
         if (!u.tRockNormal.value) u.tRockNormal.value = Roadside.flat(128, 128, 255);
         if (!u.tRockGrain.value) u.tRockGrain.value = Roadside.flat(188, 188, 188);
+        const uRockReach = { value: new THREE.Vector3(reach, seen, whole) };
         const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
         material.name = crag ? 'roadside-crag' : 'roadside-rock';
         if (crag) material.defines = { CRAG: 1 };
         material.extensions = { derivatives: true };
         material.onBeforeCompile = shader => {
-            Object.assign(shader.uniforms, { tRockNormal: u.tRockNormal, tRockGrain: u.tRockGrain, uRoadsideWet: u.uRoadsideWet, uIndirect: LandShade.uniforms.uIndirect, uLandFloor: LandShade.uniforms.uLandFloor });
+            Object.assign(shader.uniforms, { uRockReach, tRockNormal: u.tRockNormal, tRockGrain: u.tRockGrain, uRoadsideWet: u.uRoadsideWet, uIndirect: LandShade.uniforms.uIndirect, uLandFloor: LandShade.uniforms.uLandFloor });
             shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', '#include <common>\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying vec3 vRockLand;\nvarying float vRockFoot;')
+                .replace('#include <common>', '#include <common>\nuniform vec3 uRockReach;\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying vec3 vRockLand;\nvarying float vRockFoot;')
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
     vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -474,7 +495,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     vec3 size = vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2]));
     // Sinks into the ground at the end of its own reach: the small ones first, and no two like ones together
     float mine = fract(dot(root.xz, vec2(0.7548, 0.5698)));
-    float ends = min(${f(reach)}, pow(max(size.x, size.z), 0.25) * ${f(seen)}) * (0.75 + 0.25 * mine);
+    float ends = min(uRockReach.x, pow(max(size.x, size.z), 0.25) * uRockReach.y) * (0.75 + 0.25 * mine);
     transformed *= 1.0 - smoothstep(ends * 0.5, ends, distance(root, eye));
     vRockPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
 #ifdef CRAG
@@ -495,6 +516,7 @@ uniform sampler2D tRockGrain;
 uniform float uIndirect;
 uniform float uLandFloor;
 uniform float uRoadsideWet;
+uniform vec3 uRockReach;
 varying vec3 vRockPos;
 varying vec3 vRockNormal;
 varying vec3 vRockLand;
@@ -514,7 +536,7 @@ rockW /= rockW.x + rockW.y + rockW.z;
 vec3 rockP = vRockPos * 0.42;
 // Far off a stone has the colour and the light of the land it stands in, and comes to its own as the eye nears: so it is
 // not there of a sudden
-float rockFar = 0.85 * smoothstep(${f(whole * 0.2)}, ${f(whole * 0.65)}, length(vViewPosition));
+float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, length(vViewPosition));
 {
     vec3 land = vec3(1.0);
 #ifdef USE_COLOR
@@ -576,7 +598,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
 }`);
         };
-        material.customProgramCacheKey = () => `roadside-rock-${reach}-${seen}-${whole}-${crag ? 1 : 0}`;
+        material.customProgramCacheKey = () => `roadside-rock-${crag ? 1 : 0}`;
         return LandShade.haze(material);
     },
 
@@ -974,9 +996,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         for (const [name, list] of Object.entries(chunk.lists)) {
             const count = list.colours.length / 3;
             if (!count) continue;
-            const solid = /^(rock|slab|chip)/.test(name);
-            const material = solid ? s.kit.material[name.slice(0, 4)] : name.startsWith('grass') ? s.kit.material[chunk.kind === 'fine' ? 'fine' : 'wide'] : s.kit.material[name.startsWith('shrub') ? 'shrub' : 'flower'];
-            const mesh = new THREE.InstancedMesh(R.shapeOf(s.kit, name, chunk.d), material, count);
+            const mesh = new THREE.InstancedMesh(R.shapeOf(s.kit, name, chunk.d), R.materialOf(s.kit, name, chunk.kind), count);
             mesh.instanceMatrix = new THREE.InstancedBufferAttribute(list.matrices, 16);
             mesh.instanceColor = new THREE.InstancedBufferAttribute(list.colours, 3);
             mesh.name = `roadside-${name}`;
@@ -1033,7 +1053,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // The list of chunks wanted is made again as the eye moves LIST_M
         let list = s.list;
         const moved = list ? Math.hypot(eye.x - list.x, eye.z - list.z) : Infinity;
-        if (moved > R.LIST_M) {
+        if (moved > R.LIST_M || list.old) {
             list = s.list = { x: eye.x, z: eye.z, wanted: R.wanted(L, eye), keys: new Set() };
             for (const w of list.wanted) list.keys.add(w.key);
             for (const [key, chunk] of s.chunks) if (!list.keys.has(key)) { if (chunk.cells) GpuGrass.lift(chunk, s.chunks); R.free(chunk); s.chunks.delete(key); }
@@ -1048,7 +1068,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const wanted = list.wanted;
         if (!s.whole) {
             // A ride's start or a jump gets its nearest ground at once and the rest over the next second or two
-            const first = !s.chunks.size || moved > R.JUMP_M;
+            const first = R.bare === env ? moved > R.JUMP_M && !!s.chunks.size : !s.chunks.size || moved > R.JUMP_M;
             let until = now + (first ? R.FIRST_MS : L.budgetMs), left = false, met = false;
             for (const w of wanted) {
                 const held = s.chunks.get(w.key);
