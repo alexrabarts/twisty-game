@@ -403,7 +403,8 @@ class Scenery {
 
     // The shapes and houses of the modelled assets, or null when they cannot be had.
     // loadModel: SceneAssets.loadModel (a path to a promise of {meshes, places})
-    static async loadModels(loadModel) {
+    // `breathe`: a promise of the next frame, for a load beside the menu
+    static async loadModels(loadModel, breathe = null) {
         try {
             const [alpine, bush, houses, shrubs] = await Promise.all([
                 loadModel('assets/trees/alpine.glb'), loadModel('assets/trees/bush.glb'), loadModel('assets/village/houses.glb'),
@@ -445,7 +446,7 @@ class Scenery {
             // (each model's far level made now, at the load: 20 to 60 ms each, a hitch in the ride when first asked for)
             Scenery.farPacking = true;
             try {
-                for (const home of [...homes, ...sheds]) Scenery.houseLevels(home);
+                for (const home of [...homes, ...sheds]) { Scenery.houseLevels(home); if (breathe) await breathe(); }
             } finally {
                 Scenery.farPacking = false;
             }

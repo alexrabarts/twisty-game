@@ -159,43 +159,8 @@ function isUsed(group, item) {
 }
 
 // The place on the front page (js/garage.js)
-describe('the lookout round the rider', () => {
+describe('the place round the rider', () => {
     const Garage = new Function('THREE', 'document', `${loadScript('garage.js')}\nreturn Garage;`)(THREE, { createElement: tag => canvasStub().createElement(tag) });
-
-    test('the ground of the picture is flat under the bike and runs to the horizon without an edge', () => {
-        const at = Garage.domeGeometry().getAttribute('position');
-        let flat = 0;
-        for (let i = 0; i < at.count; i++) {
-            const far = Math.hypot(at.getX(i), at.getZ(i));
-            if (at.getY(i) < 0 && far < 20) {
-                flat++;
-                expect(at.getY(i)).toBeCloseTo(-Garage.EYE_M, 3);
-            }
-            expect(far).toBeLessThan(Garage.REACH_M + 0.01);
-        }
-        expect(flat).toBeGreaterThan(1000);
-    });
-
-    test('the fence stands: posts upright, two rails from corner to corner, clear of the bike', () => {
-        const fence = Garage.fence(new THREE.Vector3(0, -400, 0));
-        const m = new THREE.Matrix4(), up = new THREE.Vector3(), size = new THREE.Vector3();
-        let rails = 0, posts = 0;
-        for (let i = 0; i < fence.count; i++) {
-            fence.getMatrixAt(i, m);
-            size.setFromMatrixScale(m);
-            up.setFromMatrixColumn(m, 1).normalize();
-            expect(up.y).toBeGreaterThan(0.98);
-            if (Math.abs(size.y - 1.05) < 1e-4) {
-                posts++;
-                expect(up.y).toBeCloseTo(1, 5);
-            } else {
-                rails++;
-            }
-        }
-        expect(rails).toBe((Garage.RAIL.length - 1) * 2);
-        expect(posts).toBeGreaterThan(30);
-        for (const [x, z] of Garage.RAIL) expect(Math.hypot(x, z)).toBeGreaterThan(8);
-    });
 
     test('dark patches lie under both tyres and count as shadow, not as bike', () => {
         const v = { group: new THREE.Group(), axles: { front: [0.3, 0.7, 0.3], rear: [0.3, -0.7, 0.3] } };

@@ -11,7 +11,10 @@
 // A ride goes back to the menu on a fresh page (Game.returnToMenu), so no menu holds what a ride left behind.
 // With --out <dir> it saves a picture of each screen, the map with a leg hovered among them.
 //
-//   node tools/home-check.mjs [--out <dir>] [--only 1024x640,1440x900,side,phone] [--chrome <path>] [--gpu]
+//   node tools/home-check.mjs [--out <dir>] [--only 1024x640,1440x900,side,phone] [--chrome <path>] [--software]
+//
+// Drawn by the graphics card: the riders stand in a ride's own world, which a software renderer (--software) takes
+// minutes over.
 //
 // Chrome: --chrome <path>, else TWISTY_CHROME, else puppeteer's own. Never lets a page reach production.
 // Exit: 0 every check held, 1 a check failed, 2 no Chrome.
@@ -39,7 +42,7 @@ const option = name => {
 };
 const outDir = option('out');
 const only = option('only') ? option('only').split(',') : Object.keys(SIZES);
-const gpu = argv.includes('--gpu');
+const gpu = !argv.includes('--software');
 if (outDir) mkdirSync(outDir, { recursive: true });
 
 function chromePath() {
@@ -124,9 +127,9 @@ function riderCheck() {
     if (drawn.length !== 1 || drawn[0][0] !== rider.id) problems.push(`the stage draws ${drawn.map(([id]) => id).join(', ') || 'nothing'}, not ${rider.id} alone`);
     drawn.forEach(([id, v]) => { if (!v.modelled || v.far) problems.push(`${id} is drawn as a ${v.far ? 'light' : 'procedural'} model`); });
     // The place they stand in (js/garage.js) is in, and the plain stand it replaces is not drawn
-    const place = g.showcaseExtras.find(o => o.name === 'garage-backdrop');
-    if (!place || !place.visible) problems.push('the lookout is not drawn round the rider');
-    if (g.showcaseExtras.some(o => o.visible && o.geometry && o.geometry.type === 'CylinderGeometry')) problems.push('the plain stand is drawn at the lookout');
+    const place = g.garagePlace;
+    if (!place || !place.shown || !place.env.group.visible) problems.push('the place is not drawn round the rider');
+    if (g.showcaseExtras.some(o => o.visible)) problems.push('the plain stand is drawn in the place');
     if (tour.riderTierFor(rider.id) === 'lit') {
         if (bike.model !== tour.getSelectedBike(rider.id)) problems.push(`the stage's bike is ${bike.model}, the chosen ${tour.getSelectedBike(rider.id)}`);
         const outfit = tour.getSelectedOutfit(rider.id);
@@ -135,7 +138,7 @@ function riderCheck() {
     const stage = document.querySelector('.home-stage').getBoundingClientRect();
     if (stage.width < 48 || stage.height < 48) return [...problems, `the stage box is ${Math.round(stage.width)}x${Math.round(stage.height)}`];
     // (the bike itself, without the dark patches under it)
-    const box = new THREE.Box3(), tyres = { front: Infinity, rear: Infinity }, part = new THREE.Box3();
+    const box = new THREE.Box3(), tyres = { front: null, rear: null }, low = new THREE.Vector3(), part = new THREE.Box3();
     bike.group.updateMatrixWorld(true);
     bike.group.traverse((o) => {
         if (!o.isMesh || o.userData.contactShadow) return;
@@ -143,13 +146,14 @@ function riderCheck() {
         part.setFromObject(o, true);
         box.union(part);
         for (let up = o; up; up = up.parent) {
-            if (up === bike.frontWheel) tyres.front = Math.min(tyres.front, part.min.y);
-            if (up === bike.rearWheel) tyres.rear = Math.min(tyres.rear, part.min.y);
+            const end = up === bike.frontWheel ? 'front' : up === bike.rearWheel ? 'rear' : null;
+            if (end && (!tyres[end] || part.min.y < tyres[end].y)) tyres[end] = part.getCenter(low).clone().setY(part.min.y);
         }
     });
-    for (const [end, y] of Object.entries(tyres)) if (!(Math.abs(y - g.showcaseSpot.y) < 0.01)) problems.push(`the ${end} tyre is ${(y - g.showcaseSpot.y).toFixed(3)} m off the ground`);
-    const fence = g.showcaseExtras.find(o => o.name === 'garage-fence');
-    if (!fence || !fence.visible) problems.push('the fence is not drawn');
+    for (const [end, at] of Object.entries(tyres)) {
+        const off = at && place && place.env ? at.y - place.env.ground.groundY(at.x, at.z, null) : NaN;
+        if (!(Math.abs(off) < 0.01)) problems.push(`the ${end} tyre is ${off.toFixed(3)} m off the ground`);
+    }
     g.camera.updateMatrixWorld();
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const cx of [box.min.x, box.max.x]) for (const cy of [box.min.y, box.max.y]) for (const cz of [box.min.z, box.max.z]) {
@@ -233,7 +237,7 @@ async function run(browser, port, name) {
     // A phone on its side has the wide layout: its choices all in view, no scrolling
     const flat = viewport.width > viewport.height;
     // The modelled bike is fetched on focus: give it time, then let the camera settle
-    const settle = async () => { await page.waitForFunction(() => { const g = window.game; const v = g.showcaseBikes && g.showcaseBikes[g.showcaseFocusId]; return !!v && !!v.modelled; }, { timeout: 60000, polling: 200 }).catch(() => null); await pause(1500); };
+    const settle = async () => { await page.waitForFunction(() => { const g = window.game; const v = g.showcaseBikes && g.showcaseBikes[g.showcaseFocusId]; return !!v && !!v.modelled && !!g.garagePlace && g.garagePlace.shown; }, { timeout: 60000, polling: 200 }).catch(() => null); await pause(1500); };
     // The arrows, or on a phone, which has none, the riders' own tiles
     const step = async (by) => {
         if (wide) return page.click(by > 0 ? '#riderNextBtn' : '#riderPrevBtn');
@@ -400,6 +404,7 @@ async function run(browser, port, name) {
     const two = await lit();
     const second = await page.evaluate(() => CHARACTERS.find(c => c.id === 'alex').bikes[1]);
     if (two.rider !== 'alex' || two.bike !== second || two.kind !== 'NEW BIKE UNLOCKED') failures.push(`reveal: then ${JSON.stringify(two)}`);
+    await page.waitForFunction(() => window.game.garagePlace && window.game.garagePlace.shown, { timeout: 60000, polling: 100 });
     check('reveal rider', await page.evaluate(riderCheck));
     await shot('reveal-2');
     await page.click('[data-reveal-later]');
