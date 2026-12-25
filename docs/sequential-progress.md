@@ -3080,3 +3080,11 @@ The owner: "make more/all of that background in-game generated rather than flat?
 - So the triggers of a pad with a Nintendo id open over a moment: 0.3 at once, full 0.45 s later, shut in 0.15 s (`GamepadInput.SWITCH_TRIGGER`). Another maker's pad answers as before.
 - The hint names the buttons as they are printed (ZR, ZL, B, Y, X, +). SL and SR on a Joy-Con's rail are brake and throttle, for one held sideways.
 - Not tried on real Joy-Cons, nor in Safari, whose numbering of a Nintendo pad's face buttons was not read. One Joy-Con held sideways prints other letters than the hint.
+
+## The hairpin car park on the upper leg (2026-12-25)
+
+- The owner, of leg 5 km 3.9: "this car park is meant to be on the upper part of the hairpin, not the lower part". The row of `WorldPlaces.HAND` had said so since 2026-11-30, but `worlds/susten` was never imported again, so the game laid the row's `uncarved` stretch, the old place on the lower leg.
+- The row has no `uncarved` stretch now. The shipped land under the pad is benched to the lower leg, 6 to 8 m down, so the pad's edge stands on a retaining wall over it, as the ride's wall plan builds it (`RoadMesh.wallPlanSteps`). No data file changes, and a later import that carves the shelf needs no other change.
+- `world-hand-places` now holds the car park to the upper leg whether the folder is carved or not.
+- The wall stands in a strip of its own (`strip`, 7.6 m, and `WorldPlaces.STRIP_END_M` longer at each end), so its coping keeps off the 7 m of bays: with no strip it stood on them at 5 rows by the tapers.
+- `tests/helpers/world-place-clean.js` read an upright face by its box, which holds ground metres off a long face askew to the axes: 33 rows of this wall, 0.9 m clear of the bays, read as standing on them. It reads the face itself now, within 0.15 m. Checked the other way: a strip of 6 m, the wall on the bays, reads 43.
