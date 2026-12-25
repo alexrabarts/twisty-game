@@ -8,7 +8,7 @@ import { describe, test, expect } from '@jest/globals';
 import { loadGame } from '../helpers/load-game.js';
 import { diskFetch } from '../helpers/world-fetch.js';
 
-const { THREE, WorldData, WorldEnvironment, RoadMesh } = loadGame(undefined, []);
+const { THREE, TubeShade, WorldData, WorldEnvironment, RoadMesh } = loadGame(undefined, []);
 const FOLDERS = ['world/', 'worlds/airolo/', 'worlds/gotthard/', 'worlds/susten/', 'worlds/haslital/', 'worlds/furka/'];
 
 describe.each(FOLDERS)('the short stubs of %s', base => {
@@ -94,7 +94,10 @@ describe('the earth on a tunnel\'s roof', () => {
         const group = new THREE.Group();
         expect(RoadMesh.addRoofTurf(group, [seg], () => 12, null)).toBeGreaterThan(0);
         expect(group.children[0].geometry.userData.linearColors).toBe(true);
-        expect(group.children[0].material.polygonOffset).toBe(false);
+        // (at the lining's own slope in depth, so the earth keeps its place over the roof at every distance)
+        const lining = TubeShade.material(), earth = group.children[0].material;
+        expect(earth.polygonOffsetFactor).toBe(lining.polygonOffsetFactor);
+        expect(earth.polygonOffsetUnits).toBeLessThan(lining.polygonOffsetUnits);
     });
 
     test('its top faces up and its edges face out, and nothing hangs under the roof into the road', () => {

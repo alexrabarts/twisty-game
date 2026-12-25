@@ -239,9 +239,10 @@ class RoadMesh {
         return RoadMesh.sharedApron;
     }
 
-    // The earth on a tube's roof: the apron's, with no push back in depth, which put it behind the roof it lies on
+    // The earth on a tube's roof: the apron's, but pulled forward in depth as the tube's lining is (TubeShade), and a
+    // little more. Pushed back it lay behind its roof; with no offset the lining's own pull won from 80 m on
     static turfMaterial() {
-        return RoadMesh.sharedTurf || (RoadMesh.sharedTurf = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { detail: true }));
+        return RoadMesh.sharedTurf || (RoadMesh.sharedTurf = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }), { detail: true }));
     }
 
     // A retaining wall and its parapet: the land's lighting with dry-stone courses drawn in the shader (LandShade
