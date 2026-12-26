@@ -3139,3 +3139,10 @@ With the pace out of the way the crashes that were left on the roads themselves,
 | furka (legs 9 and 10) | 7 allowed, 2 | 0, 0 |
 
 Left: a bike on the land over a tunnel, off any road, is still read at the tunnel's floor within the tube's width.
+
+## 26 December 2026: a loading bar that measures, and the home screen
+
+- **Loading bar.** The bar was a loop that ran the same however far the load was, and it stood still while the land was built. `js/world/loadbar.js` holds the steps of a load and their shares of the bar; `WorldEnvironment.load` (`show`), `WorldStreamer.settleShown` and `Game.initializeGameWithWorld` say how far each is. The world is built in slices of 100 ms with a frame drawn between, and only once every load in hand is in.
+- Measured on the Tremola, on a laptop: the longest freeze 2.5 to 3.2 s before, 0.3 to 0.4 s after; with the processor slowed four times 10.6 s before, 0.76 s after. The time of the whole load is the same (old 5.1 and 6.1 s, new 5.0, 6.3 and 4.4 s; slowed, 20.5 and 19.7 s).
+- The mini map's empty square is hidden while the road loads.
+- **Home screen.** `app.webmanifest`, the `apple-` lines in `index.html` and the icons in `assets/icons/`, which `tools/app-icons.mjs` draws from `app.svg`. iOS keeps a home screen game's storage apart from Safari's: a rider signs in again there, and a best kept in Safari alone does not come across.

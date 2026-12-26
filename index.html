@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Twisty Challenge Tour</title>
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+    <!-- The game on a phone's home screen: its icon and name, and the whole screen without the browser's bars (iOS reads the
+         apple- lines, Android the manifest). The icons are drawn by tools/app-icons.mjs -->
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/app-180.png">
+    <link rel="manifest" href="app.webmanifest">
+    <meta name="apple-mobile-web-app-title" content="Twisty">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0c111b">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700;1,800&family=Inter:wght@500;600;700;800&display=swap">
@@ -254,6 +263,7 @@
     <script src="js/world/freefly.js"></script>
     <script src="js/world/endshot.js"></script>
     <script src="js/world/lanepilot.js"></script>
+    <script src="js/world/loadbar.js"></script>
     <script src="js/world/riderguard.js"></script>
     <script src="js/world/stuck.js"></script>
     <script src="js/world/stopscene.js"></script>

@@ -327,9 +327,9 @@ class Game {
         const title = document.createElement('div');
         title.className = 'world-loading-title';
         title.textContent = 'Loading the road...';
-        const bar = document.createElement('div');
-        bar.className = 'world-loading-bar';
-        note.append(title, bar);
+        const bar = typeof LoadBar !== 'undefined' ? new LoadBar() : null;
+        note.append(title);
+        if (bar) note.append(bar.bar, bar.line);
         screen.appendChild(note);
         document.body.appendChild(screen);
         // No HUD over the loading screen: its clock, gates and keys are a ride's, and there is none yet
@@ -342,10 +342,12 @@ class Game {
             WorldCredits.text().then(({ credit: line }) => { credit.textContent = line; });
         }
         try {
-            const environment = await WorldEnvironment.load(this.scene, { id, search: window.location.search });
+            const environment = await WorldEnvironment.load(this.scene, { id, search: window.location.search, ...(bar ? { show: (step, share) => bar.at(step, share), breathe: LoadBar.breather() } : {}) });
+            // (a load that breathes hides its world until it is whole)
+            if (environment.group) environment.group.visible = true;
             // The crew's own bikes and the light rider, behind the loading screen (BikeModels.preloadCrew)
             if (typeof BikeModels !== 'undefined' && BikeModels.preloadCrew) await BikeModels.preloadCrew();
-            await this.initializeGameWithWorld(environment);
+            await this.initializeGameWithWorld(environment, ...(bar ? [bar] : []));
         } catch (error) {
             this.showLoadError(error, RideMode.LOAD_FAIL_NOTE, () => this.startWorld(id));
             return;
@@ -452,8 +454,8 @@ class Game {
     }
 
     // The game on a world: traffic rides the route, and the atmosphere track runs along the whole ride in 100 m
-    // units (R5).
-    async initializeGameWithWorld(environment) {
+    // units (R5). `bar`: the loading screen's (LoadBar)
+    async initializeGameWithWorld(environment, bar = null) {
         this.beginTunedRide();
         this.selectedCharacter = this.tourSystem.getSelectedCharacter ? this.tourSystem.getSelectedCharacter() : null;
         this.environment = environment;
@@ -515,7 +517,10 @@ class Game {
         if (start.inBay) this.vehicle.speed = 0;
         this.vehicle.findNearestRoadSegment();
         // The ground under the first frame is here before the bike is
-        await this.environment.streamer.settle(start, this.environment.startS);
+        if (bar) await this.environment.streamer.settleShown(start, this.environment.startS, (step, share) => bar.at(step, share), LoadBar.frame, LoadBar.SLICE_MS);
+        else await this.environment.streamer.settle(start, this.environment.startS);
+        const finish = async (share) => { if (bar) { bar.at('finish', share); await LoadBar.frame(); } };
+        await finish(0);
         // (and a bay is chosen again on the land now in: the way the end of the leg before faces its bays is read on it,
         // EndShot.views, so the player starts in the bay that end parks it in)
         if (start.inBay) {
@@ -532,8 +537,11 @@ class Game {
             environment: this.environment,
             weatherSystem: this.weatherSystem || null
         });
+        await finish(0.2);
         this.prewarmWorldWeather();
+        await finish(0.5);
         this.prewarmWorldScenery();
+        await finish(1);
 
         this.worldRun = new WorldRun(this.environment.route, this.environment.stationGates, this.environment.physics);
         // (a road overhead, and the roof of a tunnel or gallery: WorldEnvironment.tubeRoofY)
