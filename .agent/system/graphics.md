@@ -432,13 +432,26 @@ Frame time at each level, same place and page (`world-quality --phone`, no `--me
 
 `QualityLadder.sample` reads the frames in windows of 1 s (`Quality.RULES.windowMs`), by the median frame:
 
-- **Down**: the median is over 20.8 ms (48 fps) in 2 windows in sequence. The ladder goes one level down.
-- **Up**: the median is at the budget (16.7 ms, plus 10%) and the median work is under 60% of the budget, in 8 windows in sequence. The ladder goes one level up. Up is slow and down is quick, because a dropped frame costs more than a sharper frame gains.
+- **Down**: the median is over 20.8 ms (48 fps) in 2 windows in sequence, and the sharpness (below) has no more to give. The ladder goes one level down.
+- **Up**: the median is at the budget (16.7 ms, plus 10%) and the median work is under 60% of the budget, in 5 windows in sequence, with the sharpness at its most. The ladder goes one level up. Up is slow and down is quick, because a dropped frame costs more than a sharper frame gains.
 - **Hold**: a median between the two holds the level.
-- **Grace**: the ladder reads nothing for 3 s after a level change. It reads nothing for 2 s after a frame over 100 ms, after a frame in which the streamer built for more than 6 ms (`streamer.stats.frameBuildMs`), after a pause, and in the first 4 s of a ride (`adaptGraceUntil`). Thus a tile-load spike or a shader compile never counts as a slow window.
+- **Grace**: the ladder reads nothing for 1.5 s after a level change. It reads nothing for 2 s after a frame over 100 ms, after a frame in which the streamer built for more than 6 ms (`streamer.stats.frameBuildMs`), after a pause, and in the first 4 s of a ride (`adaptGraceUntil`). Thus a tile-load spike or a shader compile never counts as a slow window.
 - **Retry**: a level that fails within 10 s of a step up to it is blocked for 60 s. Each failure doubles the block, to a maximum of 8 min. Thus a level that is just too slow is not tried again and again.
 
 The rules are data in `Quality.RULES`.
+
+### The sharpness between two levels
+
+A level is a large step, and it was seen as one. `Sharpness` (`js/quality.js`, rules in `Quality.SHARPNESS`) takes small ones first: the frame is drawn at a share of the canvas's pixels a side (`Graphics.sharpness`), and the last pass spreads it over the canvas.
+
+- **Down**: a quarter of the frames of a 250 ms window are late. The share drops by 6%, or by 15% where the median frame is over 30 ms.
+- **Up**: 4 windows with no late frame. The share grows by 3%. A step up that fails within 1.5 s is taken back and blocked for 5 s, doubled at each failure to a maximum of 40 s.
+- **Of no use**: where the work of the processor fills the frame, or 14% fewer pixels gain less than 1 ms, the share goes back and rests for 20 s. The ladder answers alone.
+- **Least**: 0.7 of the level's own ratio, and never under a ratio of 0.75.
+
+The canvas keeps its size, so a change of share costs one resize of the render targets and no blank canvas. A level down keeps the canvas and starts at the share it had. A level a rider fixes, a start and a held picture are drawn whole. A size in pixels must go through the share: `Graphics.holdPoints` and `Graphics.drawnShare` (points, rain, snow, a brook's spray).
+
+Shadows and bloom come in over 0.5 s (`Quality.FADE_S`, `Game.stepFade`) with a level that brings them, and go over 0.5 s before a level that takes them away is put in force.
 
 ## The start level
 

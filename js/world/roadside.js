@@ -62,6 +62,12 @@ const Roadside = {
     // much longer and deeper than its room in the lattice a great block and a smaller one is, so the land under a crag
     // is not seen between them
     BREAK: { snap: 0.3, rise: [0.35, 1.2], high: [0.5, 0.85], tilt: 0.24, turn: 0.55, out: [0.35, 0.8], big: [1.6, 1.4] },
+    // How far one block's size lies from the next (the owner, 2026-12-26: "give the rocks more variation in size"; the
+    // lattice alone gave every block about its own room, one size over a whole face). `few`: the share of great ones, and
+    // how many times the usual size they are, the least and the most; `rest`: the same for all the others; `part`: how much
+    // larger the blocks of one part of a face are than those of another. `longM`: no block's half length is over this,
+    // which is the longest that grows into view slowly enough on the low level (tests/unit/roadside.test.js)
+    SIZES: { few: 0.12, great: [1.3, 1.8], rest: [0.4, 1.1], part: 0.3, longM: [4.6, 1.5] },
     // No block stands nearer a road's band than this (m)
     SLAB_CLEAR_M: 0.6,
     // Plants leave a face steeper than this bare: on one near upright they are flecks stuck to a wall
@@ -880,19 +886,23 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // (shorter toward the edge of the crag, where it runs out into the grass, and now and then one twice as long)
         const grown = (0.7 + 0.3 * share) * (0.75 + 0.4 * h(3) * h(3) + 0.2 * h(4));
         let long = step * grown * (0.5 + 0.4 * h(5) + 0.6 * Math.pow(h(12), 4)), deep = Math.max(step * 0.5 * grown, 0.62 * bed / tan);
+        const S = R.SIZES, size = (h(16) < S.few ? between(S.great, h(17)) : between(S.rest, h(17))) * (1 + S.part * 2 * (R.field(x, z, 17, 201) - 0.5));
         // Along the bank, but turned a little toward the rock's own joints, which run one way through the whole hill
         const joint = 0.6, quarter = Math.PI / 2, along = Math.atan2(-ux, uz), off = along - joint, near = joint + Math.round(off / quarter) * quarter;
         const turn = along + (near - along) * 0.25 + (h(6) - 0.5) * B.turn, cx = Math.cos(turn), cz = Math.sin(turn);
         // Room for the whole of it: clear of the road, and no wall, water or paving under either end
         const room = Math.hypot(long, deep), most = out.clear - R.SLAB_CLEAR_M;
         if (most < 0.5) return;
-        const free = size => [-1, 1].every(e => [0, 1].every(f => site(x + (cx * long * e - ux * deep * f) * size, z + (cz * long * e - uz * deep * f) * size, 0.4)))
-            && !R.overWay(env, x, z, cx * long * size, cz * long * size, ux * deep * size, uz * deep * size);
+        const free = by => [-1, 0, 1].every(e => [0, 1].every(f => site(x + (cx * long * e - ux * deep * f) * by, z + (cz * long * e - uz * deep * f) * by, 0.4)))
+            && !R.overWay(env, x, z, cx * long * by, cz * long * by, ux * deep * by, uz * deep * by);
         // (as big as there is room for: where the great size does not fit, one that fills its own place in the lattice)
-        let fit = Math.min(B.big[job.chips ? 1 : 0], most / room);
-        if (!free(fit)) { fit = Math.min(1, fit); if (!free(fit)) return; }
+        const usual = B.big[job.chips ? 1 : 0], fits = [usual * size, usual, 1].map(by => Math.min(by, most / room, S.longM[job.chips ? 1 : 0] / long));
+        let fit = fits.find((by, n) => (n === 0 || by < fits[n - 1]) && free(by));
+        if (fit === undefined) return;
         long *= fit; deep *= fit;
-        fit = Math.min(1, fit);
+        // (its height goes with its size, less than its length does)
+        const tall = Math.sqrt(Math.max(0.6, Math.min(2, fit / usual)));
+        fit = Math.min(1, fit) * tall;
         const back = between(B.out, h(15)), rise = between(B.rise, h(13)) * bed * (0.6 + 0.4 * fit), top = over(x, z) + rise;
         // (as high as it likes, but at least from its top to well under the land at its face: none hangs in the air)
         const high = Math.max(between(B.high, h(14)) * bed * (0.6 + 0.4 * fit), (rise + deep * (1 - back) * tan + 0.3 * bed) / 1.76);

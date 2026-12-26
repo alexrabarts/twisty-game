@@ -11,7 +11,7 @@
 import { describe, test, expect } from '@jest/globals';
 import { gameMethods, loadScript } from '../helpers/load-game.js';
 
-const { Quality, QualityLadder } = new Function(`${loadScript('quality.js')}\nreturn { Quality, QualityLadder };`)();
+const { Quality, QualityLadder, Sharpness } = new Function(`${loadScript('quality.js')}\nreturn { Quality, QualityLadder, Sharpness };`)();
 const R = Quality.RULES;
 const TOP = Quality.LEVELS.length - 1;
 
@@ -209,7 +209,7 @@ describe('the stepping', () => {
         const { ladder, applied } = make(Quality.index('medium'));
         const stats = { frameBuildMs: 0 };
         const game = { quality: ladder, renderer: {}, environment: { streamer: { stats } },
-            graphics: {}, adaptGraceUntil: 4000, showQuality() {} };
+            graphics: {}, adaptGraceUntil: 4000, showQuality() {}, stepFade() {} };
         const { adaptResolution } = gameMethods(['adaptResolution'], game, { Quality });
         for (let i = 0, t = 0; t < 18000; i++) {
             game.graphics.renderedAt = t + 22;
@@ -295,5 +295,153 @@ describe('what a ride on WebGPU changes', () => {
     test('a ride that starts under the drop is never raised', () => {
         expect(Quality.dearLevel(0, 3, 'up')).toBe(0);
         expect(Quality.dearLevel(1, 0, 'down')).toBe(1);
+    });
+});
+
+// The share of the pixels a frame is drawn at (Sharpness), on devices made of numbers: a frame takes the longer of the
+// processor's work and the card's (`gpuMs` at a share of 1, by the pixels), and the screen shows it at the next 60th
+describe('the sharpness', () => {
+    const S = Quality.SHARPNESS;
+
+    function device({ cpuMs = 5, gpuMs, noise = 0, floor = S.floorShare, level = 'medium', seconds = 60 }) {
+        const sharp = new Sharpness(), random = seeded(3), shares = [], applied = [];
+        const ladder = new QualityLadder({ start: Quality.index(level), apply: (l, index) => applied.push(index), now: 0 });
+        sharp.setRange(floor, 1);
+        let t = 0, late = 0, frames = 0;
+        while (t < seconds * 1000) {
+            const gpu = (typeof gpuMs === 'function' ? gpuMs(t, ladder.level) : gpuMs) * (0.25 + 0.75 * sharp.share ** 2) * (1 + noise * (random() - 0.5));
+            const cpu = typeof cpuMs === 'function' ? cpuMs(ladder.level) : cpuMs;
+            const frame = Math.max(1, Math.ceil(Math.max(cpu, gpu) / R.budgetMs - 1e-6)) * R.budgetMs;
+            t += frame;
+            if (sharp.sample(frame, cpu, t)) shares.push({ t, share: sharp.share });
+            ladder.sample(frame, cpu, t, 0, sharp);
+            if (t > seconds * 500) { frames++; late += frame > R.downMs; }
+        }
+        return { sharp, ladder, shares, applied, late: late / frames };
+    }
+
+    test('a card a little too slow gives up sharpness within two seconds, and no level', () => {
+        const { sharp, ladder, shares, late } = device({ gpuMs: 21 });
+        expect(shares[0].t).toBeLessThan(600);
+        expect(sharp.share).toBeLessThan(0.9);
+        expect(sharp.share).toBeGreaterThan(S.floorShare);
+        expect(ladder.changes).toEqual([]);
+        expect(late).toBeLessThan(0.05);
+    });
+
+    test('a heavy stretch of a ride is over: the sharpness comes back in small steps', () => {
+        const { sharp, ladder, shares } = device({ gpuMs: t => (t > 5000 && t < 15000 ? 21 : 12), seconds: 60 });
+        expect(Math.min(...shares.map(s => s.share))).toBeLessThan(0.9);
+        expect(sharp.share).toBe(1);
+        expect(ladder.level).toBeGreaterThanOrEqual(Quality.index('medium'));
+        for (let i = 1; i < shares.length; i++) expect(shares[i].share / shares[i - 1].share).toBeLessThanOrEqual(S.up + 1e-9);
+    });
+
+    test('it settles: a share that failed is tried again more and more seldom', () => {
+        const { shares } = device({ gpuMs: 21, noise: 0.05, seconds: 240 });
+        const at = (from, to) => shares.filter(s => s.t >= from && s.t < to).length;
+        expect(at(120000, 240000)).toBeLessThanOrEqual(16);
+    });
+
+    test('a slow processor keeps its sharpness and goes down the ladder instead', () => {
+        const { sharp, ladder } = device({ cpuMs: level => 12 + level * 4, gpuMs: 8 });
+        expect(sharp.share).toBe(1);
+        expect(ladder.level).toBeLessThan(Quality.index('medium'));
+    });
+
+    test('a frame slow for a cause that is not the pixels gets its sharpness back', () => {
+        // (a screen held at 30 Hz, a card slow on its triangles: the work is small and fewer pixels do not help)
+        const sharp = new Sharpness();
+        sharp.setRange(S.floorShare, 1);
+        let t = 0, least = 1;
+        while (t < 8000) {
+            t += 100 / 3;
+            sharp.sample(100 / 3, 6, t);
+            least = Math.min(least, sharp.share);
+        }
+        expect(least).toBeLessThan(0.9);
+        expect(sharp.share).toBe(1);
+        expect(sharp.spent(t)).toBe(true);
+    });
+
+    test('a card far too slow gives up the sharpness first and then the levels', () => {
+        const { sharp, ladder } = device({ gpuMs: (t, level) => 26 + level * 10, level: 'high' });
+        expect(sharp.share).toBeLessThan(0.9);
+        expect(ladder.level).toBeLessThan(Quality.index('high'));
+    });
+
+    test('frames of 120 ms, one after the other, still take it to its end', () => {
+        const sharp = new Sharpness();
+        sharp.setRange(S.floorShare, 1);
+        let t = 0;
+        while (t < 6000) sharp.sample(120, 20, t += 120);
+        expect(sharp.spent(t)).toBe(true);
+    });
+
+    test('one hitch takes nothing off', () => {
+        const sharp = new Sharpness();
+        sharp.setRange(S.floorShare, 1);
+        let t = 0, k = 0;
+        while (t < 60000) {
+            const frame = k++ % 120 === 0 ? 150 : R.budgetMs;
+            sharp.sample(frame, 6, t += frame);
+        }
+        expect(sharp.share).toBe(1);
+    });
+});
+
+// Game.setSharpness and the fades: what a change of level does to the picture
+describe('a change of level', () => {
+    function game(ratio = 1.5) {
+        let canvas = ratio;
+        const self = { quality: { isFixed: false }, graphics: { bloomOn: true }, directionalLight: { shadow: { intensity: 1 } }, distantLight: { shadow: { intensity: 1 } },
+            renderer: { shadowMap: { enabled: true }, getPixelRatio: () => canvas, setPixelRatio: v => { canvas = v; } } };
+        const methods = gameMethods(['setSharpness', 'fadeLook', 'fadeOut', 'stepFade', 'writeFade'], self, { Quality, Sharpness, window: { devicePixelRatio: 3 } });
+        return Object.assign(self, methods, { drawn: () => canvas * self.graphics.sharpness });
+    }
+    const level = id => Quality.LEVELS[Quality.index(id)];
+
+    test('a level down goes on at the pixels there were, on the same canvas', () => {
+        const g = game();
+        g.setSharpness(level('high'), 'start');
+        g.sharp.share = 0.75;
+        g.setSharpness(level('medium'), 'down');
+        expect(g.renderer.getPixelRatio()).toBe(1.5);
+        expect(g.drawn()).toBeCloseTo(1.125, 6);
+        expect(g.sharp.ceiling * 1.5).toBeCloseTo(1.25, 6);
+    });
+
+    test('a level up that is sharper than the canvas makes it larger, and the picture climbs from where it was', () => {
+        const g = game(1.25);
+        g.setSharpness(level('medium'), 'start');
+        g.setSharpness(level('high'), 'up');
+        expect(g.renderer.getPixelRatio()).toBe(1.5);
+        expect(g.drawn()).toBeCloseTo(1.25, 6);
+        expect(g.sharp.full).toBe(false);
+    });
+
+    test('a level a rider fixes is drawn whole', () => {
+        const g = game();
+        g.setSharpness(level('high'), 'start');
+        g.sharp.share = 0.7;
+        g.quality.isFixed = true;
+        g.setSharpness(level('full'), 'fixed');
+        expect(g.drawn()).toBe(2);
+    });
+
+    test('the shadows go over half a second before the level without them is in force, and come in over one with them', () => {
+        const g = game();
+        let put = 0;
+        g.fadeOut(level('low'), () => put++);
+        const seen = [];
+        for (let i = 0; i < 40 && !put; i++) { g.stepFade(1 / 60); seen.push(g.directionalLight.shadow.intensity); }
+        expect(put).toBe(1);
+        expect(seen.length).toBeGreaterThanOrEqual(29);
+        expect(seen[seen.length - 1]).toBe(0);
+        for (let i = 1; i < seen.length; i++) expect(seen[i - 1] - seen[i]).toBeLessThan(0.05);
+        g.fadeLook(true, false);
+        expect(g.distantLight.shadow.intensity).toBe(0);
+        for (let i = 0; i < 40; i++) g.stepFade(1 / 60);
+        expect(g.directionalLight.shadow.intensity).toBe(1);
     });
 });

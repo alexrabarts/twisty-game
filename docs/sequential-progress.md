@@ -3112,6 +3112,14 @@ A full run of the live version (99c4856b) had 17 failing suites that were not th
 - **`world-build-steps` at 0.3 and 0.55 of the Tremola**: not the building in steps. A side road's chunk kept from an earlier window keeps the end of a wall as it was planned then (chunks 43, 56 and 70), and one more build of it settles. The data it reads was all there both times; what it does read that changed is not found.
 - **`world-structures`, `world-walls`, `world-wall-brush`**: already failing at 53170805 (2026-12-12), and better now than then (coplanar pairs 582 to 416). Most of the coplanar pairs are side roads that share a junction's ground.
 
+## 26 December 2026: smooth changes of graphics level
+
+- The owner asked what moves the graphics levels and whether they could blend, so that they can switch sooner. `Sharpness` (`js/quality.js`) now answers a slow quarter second with a 6 to 15% less sharp frame and gives it back in steps of 3%. The ladder steps only when that is spent, or of no use. With small steps in front of it, the ladder waits less: the grace after a change goes from 3 s to 1.5 s, and a step up needs 5 good seconds in place of 8.
+- Shadows and bloom fade over 0.5 s at a change of level.
+- Measured on a laptop at a phone's size: a frame in which the sharpness changes costs the same as the frame before it, on WebGL and WebGPU. 60 to 80% of the sharpness gave little time back there, because the processor filled the frame. That is the case the "of no use" rule is for.
+- Points, rain and snow have sizes in pixels, and take the share too (`Graphics.drawnShare`).
+- **The rocks' sizes** (the owner: "give the rocks more variation in size"). `Roadside.SIZES`: one block in eight is 1.3 to 1.8 times the usual size, the others 0.4 to 1.1 times, and one part of a face has larger blocks than another. Half lengths at the tenth, the middle and the ninetieth of a hundred: 2.0, 2.9 and 4.3 m before, 1.3, 2.2 and 4.1 m after. A first try with great blocks of 1.7 to 2.6 times read as flat concrete and left a black gap under one.
+
 ## 26 December 2026: late-summer brooks, the easy mode and the stuck bike
 
 - **Brooks** (the owner: "the small water streams look 'stuck on' and there are too many for a late-summer setting"). A brook is drawn only from where 3 km of stream drain into it, 1.5 km with a mapped fall: 296 runs to 56 in the Haslital. The shader sinks the water under the land by the eye's ray, so the near bank hides part of it and the far bank shows. A brook ends at the water it joins, and stops within 0.75 m at a road where it faded over 6 m. Trees and boulders stand where they did.

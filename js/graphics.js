@@ -1580,6 +1580,15 @@ class Graphics {
         this.renderPass(this.visorMaterial, null);
     }
 
+    // A material of points keeps its size on the screen at any sharpness: three sizes a point in the canvas's pixels, and
+    // the frame is drawn at a share of them
+    // (a WebGL draw reads the size set here; WebGPU reads the share itself, js/gpu/materials.js)
+    static holdPoints(material) {
+        const size = material.size;
+        material.onBeforeRender = () => { material.size = size * Graphics.drawnShare.value; };
+        return material;
+    }
+
     // The quality ladder's share of the drawing (js/quality.js, Game.applyQuality): the samples of the HDR scene
     // target and whether the bloom passes run. Without post-processing neither exists, so there is nothing to set
     setQuality({ msaa = 4, bloom = true } = {}) {
@@ -1592,8 +1601,12 @@ class Graphics {
 
     resizeTargets() {
         this.renderer.getDrawingBufferSize(this.bufferSize);
-        const width = Math.max(2, Math.floor(this.bufferSize.x));
-        const height = Math.max(2, Math.floor(this.bufferSize.y));
+        // (the share of the canvas's pixels a side the frame is drawn at: Sharpness. The canvas keeps its size, which a
+        // change of the renderer's pixel ratio does not)
+        const share = this.sharpness === undefined ? 1 : this.sharpness;
+        Graphics.drawnShare.value = share;
+        const width = Math.max(2, Math.round(this.bufferSize.x * share));
+        const height = Math.max(2, Math.round(this.bufferSize.y * share));
         if (this.sceneTarget.width === width && this.sceneTarget.height === height && this.targetsSized) return;
         this.targetsSized = true;
         const half = v => Math.max(2, Math.floor(v / 2)), quarter = v => Math.max(2, Math.floor(v / 4));
@@ -1885,7 +1898,7 @@ class Graphics {
         c.tBloom.value = targets[0].texture;
         // (and the eye's adaptation to a tunnel: Game.updateTubeAdaptation)
         c.uExposure.value = renderer.toneMappingExposure * (Number.isFinite(this.adaptation) ? this.adaptation : 1);
-        c.uBloom.value = this.bloomOn === false ? 0 : this.grade.bloom / this.bloomLevels * 1.6;
+        c.uBloom.value = this.bloomOn === false ? 0 : this.grade.bloom / this.bloomLevels * 1.6 * (this.bloomShare === undefined ? 1 : this.bloomShare);
         c.uSaturation.value = this.grade.saturation;
         c.uContrast.value = this.grade.contrast;
         c.uTint.value.copy(this.grade.tint);
@@ -1943,6 +1956,9 @@ class Graphics {
         renderer.autoClear = autoClear;
     }
 }
+
+// The share of the canvas's pixels a side the frame is drawn at (Graphics.resizeTargets), as a uniform a shader can hold
+Graphics.drawnShare = { value: 1 };
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = { Graphics, SKY_PRESETS, SKY_WEATHER, GFX_GRADES, GFX_GRADE_WEATHER };

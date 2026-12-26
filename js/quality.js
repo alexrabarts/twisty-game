@@ -83,8 +83,8 @@ const Quality = {
         upWorkShare: 0.6,
         windowMs: 1000,
         downWindows: 2,
-        upWindows: 8,
-        changeGraceMs: 3000,
+        upWindows: 5,
+        changeGraceMs: 1500,
         spikeMs: 100,
         pauseMs: 1000,
         spikeGraceMs: 2000,
@@ -93,6 +93,24 @@ const Quality = {
         blockMs: 60000,
         blockMaxMs: 480000
     },
+
+    // The sharpness (class Sharpness): the share of the canvas's pixels a side the frame is drawn at. It moves many times
+    // for each step of the ladder, as a change of it needs no shader and costs no frame (measured on both renderers,
+    // 26 December 2026), and a step of it is too small to see. In windows of windowMs of steady frames:
+    //   down    lateShare of the frames over the ladder's downMs: `down` times the share; a median over hardMs: `hard`
+    //   up      cleanWindows windows running with no late frame: `up` times the share. An up that is late again within
+    //           failMs goes back, and that share is not tried again for retryMs, twice as long each time to retryMaxMs
+    //   floor   the least it goes to: floorShare of the level's own pixel ratio, and never under leastRatio
+    //   stuck   it helps only where the graphics card is what is slow. With the frame's own work over workShare of it,
+    //           or a fall to helpShare that did not take helpMs off the median, the share goes back to what it was and
+    //           rests for restMs: the ladder takes over, whose trees and draws are the processor's
+    SHARPNESS: {
+        windowMs: 250, leastFrames: 6, lateShare: 0.25, down: 0.94, hard: 0.85, hardMs: 30,
+        cleanWindows: 4, up: 1.03, failMs: 1500, retryMs: 5000, retryMaxMs: 40000,
+        floorShare: 0.7, leastRatio: 0.75, workShare: 0.8, helpShare: 0.86, helpMs: 1, restMs: 20000
+    },
+    // How long the sun's shadows and the bloom take to go before a level without them, and to come with one (s)
+    FADE_S: 0.5,
 
     // The level a ride starts at, by the device: the first row whose every condition holds. A phone does not start at
     // the top: it is touch with a short screen side and many device pixels, and its GPU is a share of a computer's.
@@ -261,8 +279,10 @@ class QualityLadder {
     }
 
     // One frame: `frameMs` since the last frame, `workMs` its CPU work (null when not known), at `now`. Returns
-    // 'down' or 'up' when the level changed, else null. `buildMs` is the time the frame spent building the world
-    sample(frameMs, workMs, now, buildMs = 0) {
+    // 'down' or 'up' when the level changed, else null. `buildMs` is the time the frame spent building the world.
+    // `sharp` is the sharpness (Sharpness): the level goes down only where that has no more to give, and up only from
+    // its top
+    sample(frameMs, workMs, now, buildMs = 0, sharp = null) {
         const r = this.rules;
         if (!(frameMs > 0)) return null;
         if (frameMs > r.pauseMs) {
@@ -289,12 +309,16 @@ class QualityLadder {
         const odd = w.odd;
         this.clearWindow(now);
         if (frame > r.downMs) {
-            this.over++;
             this.good = 0;
+            if (sharp && !sharp.spent(now)) {
+                this.over = 0;
+                return null;
+            }
+            this.over++;
             if (this.over >= r.downWindows && this.auto > 0) return this.step(-1, now);
         } else if (odd) {
             // A window with a hitch or a build says little about the steady frame: it neither counts up nor resets
-        } else if (frame <= r.budgetMs * r.upSlack && (work === null || work <= r.budgetMs * r.upWorkShare)) {
+        } else if ((!sharp || sharp.full) && frame <= r.budgetMs * r.upSlack && (work === null || work <= r.budgetMs * r.upWorkShare)) {
             this.good++;
             this.over = 0;
             const blocked = this.blocks.get(this.auto + 1);
@@ -327,6 +351,112 @@ class QualityLadder {
     }
 }
 
+// The share of the canvas's pixels a side a frame is drawn at, by the frame time (Quality.SHARPNESS)
+class Sharpness {
+    constructor({ rules = Quality.SHARPNESS, lateMs = Quality.RULES.downMs } = {}) {
+        this.rules = rules;
+        this.lateMs = lateMs;
+        this.share = 1;
+        this.setRange(1, 1);
+        this.reset();
+    }
+
+    // The least and the most share of the level in force. The share is held to the most at once; under the least it
+    // climbs from where it is, so a change of level never jumps the picture up
+    setRange(floor, ceiling) {
+        this.floor = Math.min(floor, ceiling);
+        this.ceiling = ceiling;
+        this.share = Math.min(this.share, ceiling);
+    }
+
+    reset() {
+        this.clearWindow();
+        this.clean = 0;
+        this.fall = null;
+        this.raised = null;
+        this.block = null;
+        this.restUntil = -Infinity;
+    }
+
+    clearWindow(at = null) {
+        this.window = { start: at, frames: [], work: [] };
+    }
+
+    // Whether a slower frame is the ladder's to answer: no share left to give, or none that helps
+    spent(now) {
+        return this.share <= this.floor * 1.001 || now < this.restUntil;
+    }
+
+    get full() {
+        return this.share >= this.ceiling * 0.999;
+    }
+
+    // A pause, a cut or a change of level: what was being read says nothing about what comes
+    hold() {
+        this.clearWindow();
+        this.clean = 0;
+        this.fall = null;
+        this.raised = null;
+    }
+
+    // One frame, as QualityLadder.sample reads it. Returns whether the share changed
+    sample(frameMs, workMs, now, buildMs = 0) {
+        const r = this.rules, w = this.window;
+        if (!(frameMs > 0) || frameMs > Quality.RULES.pauseMs || buildMs > Quality.RULES.buildMs) return false;
+        if (w.start === null) w.start = now;
+        w.frames.push(frameMs);
+        if (Number.isFinite(workMs)) w.work.push(workMs);
+        if (now - w.start < r.windowMs || w.frames.length < r.leastFrames) return false;
+        const middle = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+        const frame = middle(w.frames), work = w.work.length ? middle(w.work) : null;
+        const late = w.frames.filter(ms => ms > this.lateMs).length;
+        this.clearWindow(now);
+        if (now < this.restUntil) return false;
+        const before = this.share;
+        if (late >= w.frames.length * r.lateShare) this.down(frame, work, now);
+        else if (late === 0) this.up(now);
+        else this.clean = 0;
+        return this.share !== before;
+    }
+
+    down(frame, work, now) {
+        const r = this.rules;
+        this.clean = 0;
+        if (this.raised && now - this.raised.at < r.failMs) {
+            const waits = this.block && this.block.share <= this.raised.to * 1.001 ? Math.min(r.retryMaxMs, this.block.ms * 2) : r.retryMs;
+            this.block = { share: this.raised.to, ms: waits, until: now + waits };
+            this.share = this.raised.from;
+            this.raised = null;
+            return;
+        }
+        this.raised = null;
+        if (!this.fall) this.fall = { share: this.share, frame };
+        const helpless = this.share <= this.fall.share * r.helpShare && frame > this.fall.frame - r.helpMs;
+        if (helpless || (work !== null && work > frame * r.workShare)) {
+            this.share = this.fall.share;
+            this.fall = null;
+            this.restUntil = now + r.restMs;
+            return;
+        }
+        this.share = Math.max(Math.min(this.floor, this.share), this.share * (frame > r.hardMs ? r.hard : r.down));
+    }
+
+    up(now) {
+        const r = this.rules;
+        this.fall = null;
+        if (this.raised && now - this.raised.at >= r.failMs) {
+            if (this.block && this.raised.to >= this.block.share) this.block = null;
+            this.raised = null;
+        }
+        if (this.full || ++this.clean < r.cleanWindows) return;
+        const to = Math.min(this.ceiling, this.share * r.up);
+        this.clean = 0;
+        if (this.block && now < this.block.until && to >= this.block.share * 0.999) return;
+        this.raised = { from: this.share, to, at: now };
+        this.share = to;
+    }
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { Quality, QualityLadder };
+    module.exports = { Quality, QualityLadder, Sharpness };
 }

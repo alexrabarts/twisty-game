@@ -1020,9 +1020,13 @@ class Game {
     // first (QualityWarm), and the old one is drawn until then; any other is in force at once
     changeQuality(level, index, reason) {
         this.dropWarm();
-        const next = this.shadeState(index);
-        if (reason === 'start' || !this.canWarm() || QualityWarm.same(this.shadeNow(), next)) return this.applyQuality(level, index, reason);
-        this.warmQuality(next, () => this.applyQuality(level, index, reason));
+        this.lookFade = null;
+        const next = this.shadeState(index), ride = reason === 'up' || reason === 'down';
+        const put = () => this.applyQuality(level, index, reason);
+        const apply = (then = put) => (ride ? this.fadeOut(this.levelToDraw(index, reason), then) : then());
+        if (reason === 'start' || !this.canWarm() || QualityWarm.same(this.shadeNow(), next)) return apply();
+        // (made ready, and still so when the fade is over: applyEffects)
+        this.warmQuality(next, () => apply(() => { this.warmed = next; put(); this.warmed = null; }));
     }
 
     // Makes the shaders of `next` (shadeState) ready, then puts it in force with `apply`
@@ -1078,8 +1082,9 @@ class Game {
             this.dearLevel = Quality.dearLevel(this.dearLevel, index, reason);
             level = this.levelInForce(index);
         }
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, level.pixelRatio));
+        this.setSharpness(level, reason);
         const shadows = level.shadowMap > 0;
+        this.fadeLook(shadows && !renderer.shadowMap.enabled && reason !== 'start', level.bloom && this.graphics && this.graphics.bloomOn === false && reason !== 'start');
         if (renderer.shadowMap.enabled !== shadows) {
             renderer.shadowMap.enabled = shadows;
             // A program has the shadow chunks or not: every material compiles again, once for each change
@@ -1112,6 +1117,56 @@ class Game {
         this.applyEffects();
         // (a level fixed in the stop scene keeps the held shot's raise over it)
         if (this.stopScene && this.stopScene.raised) this.raiseShot();
+    }
+
+    // The canvas's pixels and the share of them the frame is drawn at (Sharpness), for a level. The canvas grows for a
+    // level that is sharper than it, and shrinks for one a good deal less sharp; between them it stays, and the picture
+    // goes on at the pixels it had. A level a rider fixed is drawn whole
+    setSharpness(level, reason) {
+        const renderer = this.renderer, sharp = this.sharp || (this.sharp = new Sharpness());
+        const most = Math.min(window.devicePixelRatio || 1, level.pixelRatio), was = renderer.getPixelRatio();
+        const whole = reason === 'start' || reason === 'fixed' || (this.quality && this.quality.isFixed);
+        const drawn = whole ? most : Math.min(most, was * sharp.share);
+        const canvas = whole || most > was || most < was * Quality.SHARPNESS.floorShare ? most : was;
+        if (canvas !== was) renderer.setPixelRatio(canvas);
+        sharp.share = drawn / canvas;
+        sharp.setRange(whole && reason !== 'start' ? 1 : Math.max(Quality.SHARPNESS.floorShare * most, Math.min(most, Quality.SHARPNESS.leastRatio)) / canvas, most / canvas);
+        sharp.hold();
+        if (whole) sharp.reset();
+        if (this.graphics) this.graphics.sharpness = sharp.share;
+    }
+
+    // The shadows and the bloom come in over FADE_S with a level that brings them
+    fadeLook(shadows, bloom) {
+        this.lookFade = null;
+        this.shadeShare = shadows ? 0 : 1;
+        this.glowShare = bloom ? 0 : 1;
+        this.writeFade();
+    }
+
+    // ...and go over FADE_S before one that takes them away is put in force
+    fadeOut(level, then) {
+        const shadows = this.renderer.shadowMap.enabled && !(level.shadowMap > 0), bloom = !!this.graphics && this.graphics.bloomOn !== false && !level.bloom;
+        if (!shadows && !bloom) return then();
+        this.lookFade = { shadows, bloom, then };
+    }
+
+    stepFade(dt) {
+        const step = dt / Quality.FADE_S, out = this.lookFade;
+        if (!out && !(this.shadeShare < 1) && !(this.glowShare < 1)) return;
+        const to = (share, away) => Math.max(0, Math.min(1, (share === undefined ? 1 : share) + (away ? -step : step)));
+        this.shadeShare = to(this.shadeShare, out && out.shadows);
+        this.glowShare = to(this.glowShare, out && out.bloom);
+        this.writeFade();
+        if (out && !(out.shadows && this.shadeShare > 0) && !(out.bloom && this.glowShare > 0)) {
+            this.lookFade = null;
+            out.then();
+        }
+    }
+
+    writeFade() {
+        for (const light of [this.directionalLight, this.distantLight]) if (light && light.shadow) light.shadow.intensity = this.shadeShare;
+        if (this.graphics) this.graphics.bloomShare = this.glowShare;
     }
 
     // The settings of the ladder's level as they are drawn (`dearLevel`: WebGPU's own, applyQuality)
@@ -1215,6 +1270,12 @@ class Game {
         if (this.quality) this.quality.hold(performance.now(), ms);
     }
 
+    // The settings a level will be drawn with (on WebGPU a ride keeps the dear ones: Quality.dearLevel)
+    levelToDraw(index, reason) {
+        const gpu = this.renderer.capabilities && this.renderer.capabilities.isWebGPU;
+        return gpu ? Quality.withDear(index, Quality.dearLevel(this.dearLevel, index, reason)) : Quality.LEVELS[index];
+    }
+
     // Every frame: the time since the last frame and the work of the last one (from its start to the end of its draw)
     // go to the ladder, with the time the frame spent building the world (the ladder leaves such a frame out of its
     // median). Not while paused, nor in the grace after a scene build
@@ -1231,7 +1292,11 @@ class Game {
         const built = streamer ? streamer.stats.frameBuildMs : 0;
         const drawn = this.graphics ? this.graphics.renderedAt : undefined;
         const work = drawn !== undefined && drawn >= last ? drawn - last : null;
-        if (quality.sample(now - last, work, now, built)) this.showQuality();
+        const sharp = this.sharp && !quality.isFixed ? this.sharp : null;
+        this.stepFade(Math.min(0.1, (now - last) / 1000));
+        if (sharp && now - last > Quality.RULES.pauseMs) sharp.hold();
+        if (sharp && now >= quality.graceUntil && sharp.sample(now - last, work, now, built) && this.graphics) this.graphics.sharpness = sharp.share;
+        if (quality.sample(now - last, work, now, built, sharp)) this.showQuality();
     }
 
     // The weather down the ride changes programs when it comes: its particles are new ones, and the headlight it
@@ -4842,6 +4907,7 @@ class Game {
         if (!draw) return;
         const ratio = Math.min(window.devicePixelRatio || 1, Math.max(level.pixelRatio, raise.pixelRatio || 0));
         if (renderer && renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+        if (this.graphics) this.graphics.sharpness = 1;
         const light = this.directionalLight;
         const most = renderer ? renderer.capabilities.maxTextureSize : 0;
         const map = Math.min(most, Math.max(level.shadowMap, raise.shadowMap || 0));

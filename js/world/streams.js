@@ -644,7 +644,7 @@ void main() {
         // (held small over a tour of hours; both sheets of the pattern are the same again after 400 s)
         u.uStreamTime.value = (Number.isFinite(game.waterTime) ? game.waterTime : now) % 400;
         if (camera && camera.isPerspectiveCamera) {
-            const height = game.graphics && game.graphics.renderer ? game.graphics.renderer.domElement.height : 900;
+            const height = game.graphics && game.graphics.renderer ? game.graphics.renderer.domElement.height * (game.graphics.sharpness || 1) : 900;
             u.uStreamPixel.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, height);
         }
         if (Streams.sharedMist) {
