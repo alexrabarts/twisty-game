@@ -1595,7 +1595,7 @@ class Game {
         // The pause panel holds Resume, Menu and the data credits (js/world/credits.js); it is the way to the menu
         // in the middle of a ride
         if (panel && this.hud) this.hud.recallHint(true);
-        if (panel && this.environment && typeof WorldCredits !== 'undefined') WorldCredits.showPause(this.environment, () => this.resumeRace(), () => this.leaveToMenu(), () => this.restartFromPause(), this.vehicle ? this.vehicle.speed : 0, this.freeRoam && typeof FastTravel !== 'undefined' ? () => this.openTravel() : null, this.freeRoam && typeof PhotoMode !== 'undefined' ? () => this.openPhoto() : null);
+        if (panel && this.environment && typeof WorldCredits !== 'undefined') WorldCredits.showPause(this.environment, () => this.resumeRace(), () => this.leaveToMenu(), () => this.restartFromPause(), this.vehicle ? this.vehicle.speed : 0, this.freeRoam && typeof FastTravel !== 'undefined' ? () => this.openTravel() : null, this.freeRoam && typeof PhotoMode !== 'undefined' ? () => this.openPhoto() : null, () => this.roadFromPause());
     }
 
     // Restart leg from the pause panel of a world ride (a world crash opens no card to offer it): it asks first, and
@@ -4001,7 +4001,11 @@ class Game {
         const held = this.landHeld ? (this.landHoldAt || (this.landHoldAt = new THREE.Vector3())).copy(this.vehicle.position) : null;
          // (the drone out: the bike stands with its brake on while the rider flies, Game.stepDrone)
          const parked = held || this.drone;
-         this.vehicle.update(deltaTime, parked ? 0 : steeringInput, parked ? 0 : throttleInput, parked ? 1 : brakeInput, parked ? 0 : wheelieInput);
+         const told = { steer: parked ? 0 : steeringInput, throttle: parked ? 0 : throttleInput, brake: parked ? 1 : brakeInput, wheelie: parked ? 0 : wheelieInput };
+         // (the easy rider mode)
+         if (!parked && typeof RiderGuard !== 'undefined') (this.riderGuard || (this.riderGuard = new RiderGuard())).step(this.vehicle, told, deltaTime);
+         this.vehicle.update(deltaTime, told.steer, told.throttle, told.brake, told.wheelie);
+         this.watchStuck(deltaTime, throttleInput, brakeInput, !parked);
         if (held) {
             this.vehicle.position.copy(held);
             this.vehicle.speed = 0;
@@ -5867,6 +5871,27 @@ class Game {
     // A restart for `reason`: 'key', 'crash', 'off-route', 'cut' (WorldRun's cut rule), 'wrong-way' or 'resume'. None
     // adds time: the rider goes on where the bike was (restartInPlace), so its cost is the ride back and, after a crash,
     // the pick-up. A fallen rider gets up by himself: no other restart cuts a fall or a pick-up short
+    // A stuck bike goes back on the road by itself (StuckWatch). Stuck again where it was put back, it goes back further
+    // along the road, as a crash does (worldCrashStreak)
+    watchStuck(dt, throttle, brake, free) {
+        const { vehicle } = this;
+        if (typeof StuckWatch === 'undefined' || !vehicle || !this.environment || !this.environment.isWorld) return;
+        const watch = this.stuckWatch || (this.stuckWatch = new StuckWatch());
+        const rides = free && !this.finished && !this.worldCrash && !vehicle.crashed && !vehicle.pickup && !vehicle.isJumping;
+        if (!watch.step(vehicle.position, throttle, brake, rides, dt)) return;
+        const at = vehicle.position, last = this.stuckAt, again = last && Math.hypot(at.x - last.x, at.z - last.z) < 30;
+        this.stuckAt = { x: at.x, z: at.z };
+        if (again) this.worldCrashStreak = Math.max(2, (this.worldCrashStreak || 0) + 1);
+        this.restartFromCheckpoint('stuck');
+        showCallout('Back on the road', 'info', 1800);
+    }
+
+    // The pause panel's button (a touch screen has no C key)
+    roadFromPause() {
+        this.resumeRace();
+        this.restartFromCheckpoint();
+    }
+
     restartFromCheckpoint(reason = 'key') {
         this.closeDrone(false);
         this.closeWorldConfirm();
