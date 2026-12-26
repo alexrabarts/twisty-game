@@ -24,7 +24,7 @@ const RiderModes = {
     MODES: [
         {
             id: 'easy', name: 'Easy', tone: 'info', assist: 'normal', guard: true,
-            hint: 'For kids and first rides: full speed, with a nudge back from the edge and help with the brakes for the bends',
+            hint: 'For kids and first rides: full speed, with a nudge only at the edge of the road and the brakes only for a bend too fast',
             tune: { wheeliePop: 0.6, wheelieLift: 0.6, lowside: 1.1 }
         },
         {
