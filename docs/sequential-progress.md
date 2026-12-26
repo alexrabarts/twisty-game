@@ -3074,6 +3074,13 @@ The owner: "make more/all of that background in-game generated rather than flat?
 - A browser that asks to save data keeps the plain stage.
 - A ride may start at any moment of it: the place is dropped first. Tested while it loads, while it builds and once it shows.
 
+## The trees that were not there (2026-12-26)
+
+- At the start of a ride there were few trees or none, and hundreds a few kilometres on. Three things made it. `Game.budgetWindow` held room for every bike and car of the leg as if drawn: 135 000 to 189 000 triangles, for the 23 000 to 55 000 on show. `Scenery`'s own count lost the far houses' share at every choice of trees, so it fell below nothing after a few kilometres, and the trees then had no limit. And the land, the roads and the houses fill the base window (436 000) alone on most of the Tremola and of the leg from Andermatt.
+- The riders' share is now the most of them shown at once in the last minute (`Game.RIDER_SAMPLES`), `Game.RIDERS_LEAST` (60 000) at the least. The count keeps what it sets aside.
+- With the count right and nothing else, those two legs lost the trees they had live: 0 trees at 6 of 8 places on each at level 3. So the trees have their own room, `Scenery.TREES_LEAST` (100 000 triangles), over the window where need be. The owner chose it on 2026-12-26 over leaving the fault and over the strict window. The live game already stood up to 145 000 over the window there, and 900 trees took 0.2 ms of a frame on the test machine. No phone was measured.
+- A probe's budget gives a row what the trees' own room stands over the window (`Scenery.treesOver`), so everything else is held as before. No level's window moved. The rules of the window's room keep their tests, run with the trees' own room at 0.
+
 ## Joy-Cons and other Nintendo controllers (2026-12-25)
 
 - The owner: "could we use nintendo switch joy cons on macos or ipados?". Chrome's driver (`device/gamepad/nintendo_controller.cc`) joins a left and a right Joy-Con into one pad, "Joy-Con L+R", numbers its face buttons by where they lie (B at the bottom, where another pad has A), and gives ZL and ZR as 0 or 1 only.

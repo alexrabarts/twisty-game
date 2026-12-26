@@ -896,7 +896,36 @@ describe('Scenery', () => {
         expect(counts.near + counts.mid + counts.far).toBe(Math.ceil(all * 0.4));
     });
 
-    test('a tree is moved up a level only while the triangle cap has room', () => {
+    // The rules of the window's room, with the trees' own room (Scenery.TREES_LEAST) put aside
+    const withLeast = (least, run) => {
+        const was = Object.getOwnPropertyDescriptor(Scenery, 'TREES_LEAST');
+        Object.defineProperty(Scenery, 'TREES_LEAST', { configurable: true, get: () => least });
+        try { run(); } finally { Object.defineProperty(Scenery, 'TREES_LEAST', was); }
+    };
+
+    test('the trees have their own room where the window has none left, and no more than that', () => {
+        const scenery = new Scenery(ground, data, levelled());
+        scenery.buildTile(tile, forest, [], { x: 100, z: 100 });
+        const all = scenery.treeCount;
+        expect(Scenery.TREES_LEAST).toBe(100000);
+        scenery.setWindowRoom(0);
+        scenery.rankTrees({ x: 100, z: 100 }, true);
+        expect(scenery.treeCount).toBe(all);
+        expect(scenery.treesOver).toBe(scenery.treeTriangles);
+        // (short of all of them: 16 near trees' worth is kept for the levels, TREE_NEAR_KEPT)
+        withLeast(6600, () => {
+            scenery.rankTrees({ x: 100, z: 100 }, true);
+            expect(scenery.treeCount).toBeGreaterThan(0);
+            expect(scenery.treeCount).toBeLessThan(all);
+            expect(scenery.treeTriangles).toBeLessThanOrEqual(6600);
+            expect(scenery.treesOver).toBe(scenery.treeTriangles);
+        });
+        scenery.setWindowRoom(null);
+        scenery.rankTrees({ x: 100, z: 100 }, true);
+        expect(scenery.treesOver).toBe(0);
+    });
+
+    test('a tree is moved up a level only while the triangle cap has room', () => withLeast(0, () => {
         const scenery = new Scenery(ground, data, levelled());
         scenery.buildTile(tile, forest, [], { x: 100, z: 100 });
         const all = scenery.treeCount;
@@ -908,9 +937,9 @@ describe('Scenery', () => {
         expect(scenery.treeTriangles).toBe(counts.near * 300 + counts.mid * 60 + counts.far * 12);
         expect(scenery.treeTriangles).toBeLessThanOrEqual(3000);
         expect(scenery.treeCount).toBeLessThan(all);
-    });
+    }));
 
-    test('the window\'s room takes the houses\' share first, down to its floor, then the trees\'; the held shot keeps its own', () => {
+    test('the window\'s room takes the houses\' share first, down to its floor, then the trees\'; the held shot keeps its own', () => withLeast(0, () => {
         const scenery = new Scenery(ground, data, levelled());
         scenery.buildTile(tile, forest, [], { x: 100, z: 100 });
         const all = scenery.treeCount;
@@ -934,7 +963,7 @@ describe('Scenery', () => {
         scenery.setShot(null);
         scenery.setWindowRoom(null);
         expect(scenery.houseCap()).toBe(Scenery.HOUSE_TRIANGLES);
-    });
+    }));
 
     test('a level\'s window scales the scenery\'s caps, their shares kept, and the room is read against it', () => {
         const base = Scenery.capsOf();
@@ -975,7 +1004,7 @@ describe('Scenery', () => {
         return out;
     };
 
-    test('a tree drawn in view is held when the room falls; out of view the room is taken at once', () => {
+    test('a tree drawn in view is held when the room falls; out of view the room is taken at once', () => withLeast(0, () => {
         const held = new Scenery(ground, data, levelled());
         held.setView(cameraOver());
         held.buildTile(tile, forest, [], { x: 100, z: 100 });
@@ -995,7 +1024,7 @@ describe('Scenery', () => {
         away.rankTrees({ x: 100, z: 100 }, true);
         expect(away.treeCount).toBeLessThan(all);
         for (const share of treeShares(away).values()) expect(share).toBe(0);
-    });
+    }));
 
     test('a tree that comes into the window in view fades in over FADE_S; one that goes in view fades out', () => {
         const scenery = new Scenery(ground, data, levelled());

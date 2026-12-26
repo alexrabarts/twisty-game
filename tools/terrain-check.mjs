@@ -1658,7 +1658,7 @@ const WORLD = {
     },
     // The drawn window against the budgets, every `--every` metres of ride; the resident ride and tile counts too. Each
     // row at the level in force, or with --levels <i,j|all> at each of those levels in turn: each level against its own
-    // budget (Quality.budgetOf, from its window)
+    // budget (Quality.budgetOf, from its window, and what the trees' own room stands over it: Scenery.TREES_LEAST)
     'world-window': async page => {
         const every = Number(option('every') || 1000);
         const rows = await page.evaluate(async (step, bikeTileM, countSource, placeSource, meshCap, chosen) => {
@@ -1685,7 +1685,7 @@ const WORLD = {
                     const bike = [...env.streamer.tilesNear(p.x, p.z, bikeTileM)];
                     const L = lvl === null ? null : Quality.LEVELS[lvl];
                     const counted = countScene();
-                    out.push({ s: Math.round(s), level: lvl, window: env.scenery.windowTriangles, budget: L ? Quality.budgetOf(L) : null, instancesBudget: L ? L.instances : null, shot: !!game.stopScene, ...counted, meshMargin: meshCap - counted.meshes, tiles: m.size, refTiles: near, strayTiles: [...m.keys()].filter(key => !env.streamer.tiles.has(key)).length, unheldTiles: [...env.streamer.tiles.keys()].filter(key => !env.streamer.refs.has(key)).length, clock: Math.round(env.streamClockMs), bikeTilesMissing: bike.filter(key => !env.streamer.refs.has(key) || !m.has(key)).length, sections: env.roadMeshes.size, sides: env.sideMeshes.size, trees: env.scenery.treeCount, windowRoom: env.scenery.windowRoom, houseCap: env.scenery.houseCap ? env.scenery.houseCap() : null, loopAt: game.windowBudgetAt ? Math.round(performance.now() - game.windowBudgetAt) : null, byKind: { ...env.streamer.stats.maxStepByKind }, maxStepMs: Math.round(env.streamer.stats.maxStepMs * 100) / 100 });
+                    out.push({ s: Math.round(s), level: lvl, window: env.scenery.windowTriangles, budget: L ? Quality.budgetOf(L) + Math.round(env.scenery.treesOver || 0) : null, instancesBudget: L ? L.instances : null, shot: !!game.stopScene, ...counted, meshMargin: meshCap - counted.meshes, tiles: m.size, refTiles: near, strayTiles: [...m.keys()].filter(key => !env.streamer.tiles.has(key)).length, unheldTiles: [...env.streamer.tiles.keys()].filter(key => !env.streamer.refs.has(key)).length, clock: Math.round(env.streamClockMs), bikeTilesMissing: bike.filter(key => !env.streamer.refs.has(key) || !m.has(key)).length, sections: env.roadMeshes.size, sides: env.sideMeshes.size, trees: env.scenery.treeCount, windowRoom: env.scenery.windowRoom, houseCap: env.scenery.houseCap ? env.scenery.houseCap() : null, loopAt: game.windowBudgetAt ? Math.round(performance.now() - game.windowBudgetAt) : null, byKind: { ...env.streamer.stats.maxStepByKind }, maxStepMs: Math.round(env.streamer.stats.maxStepMs * 100) / 100 });
                 }
             }
             if (levels) game.quality.release();
@@ -6478,7 +6478,7 @@ WORLD['world-quality'] = async (page) => {
             const L = Quality.LEVELS[lvl];
             game.applyEffects();
             const counted = new Function(`return (${countSource})`)()();
-            return { id: L.id, window: env.scenery.windowTriangles, budget: Quality.budgetOf(L), windowRoom: env.scenery.windowRoom, sceneTriangles: counted.triangles, meshes: counted.meshes, instances: counted.instances, trees: env.scenery.treeCount, houseCap: env.scenery.houseCap(), groundTex: (game.effectLevels || {}).groundTex, buffer: [game.renderer.domElement.width, game.renderer.domElement.height], shadow: game.renderer.shadowMap.enabled ? game.directionalLight.shadow.mapSize.x : 0, samples: game.graphics.sceneTarget ? game.graphics.sceneTarget.samples : null };
+            return { id: L.id, window: env.scenery.windowTriangles, budget: Quality.budgetOf(L) + Math.round(env.scenery.treesOver || 0), windowRoom: env.scenery.windowRoom, sceneTriangles: counted.triangles, meshes: counted.meshes, instances: counted.instances, trees: env.scenery.treeCount, houseCap: env.scenery.houseCap(), groundTex: (game.effectLevels || {}).groundTex, buffer: [game.renderer.domElement.width, game.renderer.domElement.height], shadow: game.renderer.shadowMap.enabled ? game.directionalLight.shadow.mapSize.x : 0, samples: game.graphics.sceneTarget ? game.graphics.sceneTarget.samples : null };
         }, level, countScene.toString());
         await slow(throttle);
         const timing = await time();

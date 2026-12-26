@@ -1236,9 +1236,11 @@ class Game {
     // leaves them under the level's window (Quality.LEVELS `window`, Scenery.setWindow; Scenery.setWindowRoom). As LEG_BUDGET counts: every mesh drawn in
     // the scene, the ground cover apart (tools/terrain-check.mjs countScene).
     // The riders are not measured: the player's bike and rider, the crew's and the cars' take a fixed share
-    // (riderRoom), every one of them counted as drawn, the most seen in the ride. They move in and out of the window
-    // every few seconds, and measured they moved the scenery with them; they are not scenery, and a fixed share always
-    // holds them. The rest is the median of the last WINDOW_SAMPLES measures, so what stands for a moment (a section's
+    // (riderRoom), the most of them shown at once in the last RIDER_SAMPLES measures and RIDERS_LEAST at the least (not
+    // in the whole ride: all 20 cars of a leg stand shown for a moment as it loads). They move in and
+    // out of the window every few seconds, and measured they moved the scenery with them; they are not scenery, and a
+    // fixed share holds them. Every one of the leg's was held before, as if drawn: 135 000 triangles for the 23 000 to
+    // 55 000 on show once the bikes and the cars were modelled in full, and whole legs had no room for a tree. The rest is the median of the last WINDOW_SAMPLES measures, so what stands for a moment (a section's
     // old mesh beside its new one, a tile's two levels) moves nothing; Scenery.setWindowRoom adds its own hysteresis.
     // `force` measures now, as it stands (a check that puts the bike down: tools/terrain-check.mjs placeAt)
     budgetWindow(force = false) {
@@ -1247,8 +1249,7 @@ class Game {
         const now = performance.now();
         if (!force && this.windowBudgetAt && now - this.windowBudgetAt < Game.WINDOW_BUDGET_MS) return;
         this.windowBudgetAt = now;
-        // (the ghost riders too, js/world/ghost.js: each counted as drawn, with its bike and its rider, whether shown now
-        // or not; GhostLineup.MAX bounds them)
+        // (the ghost riders too, js/world/ghost.js: each with its bike and its rider; GhostLineup.MAX bounds them)
         const riders = new Set([this.vehicle && this.vehicle.group, ...(this.ghosts || []).map(g => g.group)]);
         if (this.traffic) {
             for (const bike of this.traffic.motorcycles || []) riders.add(bike.bikeGroup);
@@ -1266,22 +1267,23 @@ class Game {
             for (const child of o.children) walk(child);
         };
         walk(this.scene);
-        // (a rider is counted as drawn whether its group is shown now or not; what in it is hidden, a level of detail
-        // not drawn, is not)
-        const ride = (o, top) => {
-            if (!top && !o.visible && !o.isMesh) return;
+        // (what in a rider is hidden, a level of detail not drawn, is not counted)
+        const ride = (o) => {
+            if (!o.visible && !o.isMesh) return;
             if (o.isMesh && o.geometry && o.geometry.attributes.position) ridden += count(o.geometry, o);
-            for (const child of o.children) ride(child, false);
+            for (const child of o.children) ride(child);
         };
-        for (const root of riders) ride(root, true);
+        for (const root of riders) ride(root);
         if (this.riderRoomOf !== this.environment) {
             this.riderRoomOf = this.environment;
-            this.riderRoom = 0;
+            this.riderSeen = [];
             this.windowRests = [];
         }
-        this.riderRoom = Math.max(this.riderRoom, Math.round(ridden));
-        const rests = this.windowRests;
-        if (force) rests.length = 0;
+        const rests = this.windowRests, seen = this.riderSeen;
+        if (force) rests.length = seen.length = 0;
+        seen.push(Math.round(ridden));
+        if (seen.length > Game.RIDER_SAMPLES) seen.shift();
+        this.riderRoom = Math.max(Game.RIDERS_LEAST, ...seen);
         rests.push(rest);
         if (rests.length > Game.WINDOW_SAMPLES) rests.shift();
         const sorted = [...rests].sort((a, b) => a - b);
@@ -1290,6 +1292,8 @@ class Game {
         scenery.setWindowRoom(Math.max(0, Math.round(window - steady - this.riderRoom)));
     }
 
+    static get RIDERS_LEAST() { return 60000; }
+    static get RIDER_SAMPLES() { return 60; }
     static get WINDOW_BUDGET_MS() { return 1000; }
     static get WINDOW_SAMPLES() { return 3; }
 
