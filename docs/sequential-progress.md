@@ -3221,3 +3221,16 @@ The owner, on WebGPU: "it looks like the draw distance on the grass on webgpu ha
 - **Colour.** Each blade takes the colour of the ground at its foot (`GroundTex.tone`), with the numbers the land's own shaders use; a test holds the two together. It is worked out once for a blade in the pass that chooses the blades (`GpuGrass.colour`): at each point of each blade it took 3 to 5 ms of a frame. A blade's own shade fades out from 12 to 70 m. Before, the grass had one colour for each chunk's cell and the land's patches ended at it.
 - **Movement.** A blade under 0.24 m does not move, one of 0.7 m moves in full, for the wind and for a passing bike. The gust's light follows the same rule. WebGL's tufts have it by their size.
 - **Cost** at Full on the Mac mini (2880 x 1800, three places on leg 9): 23.9, 24.3 and 23.4 ms before, 23.7, 25.0 and 23.6 ms now.
+
+## 26 December 2026: no loose triangles at the junctions
+
+The owner, with pictures: "we still have lots of odd triangles at junctions. do another sweep to fix them". The paving between the ride and a side road was laid out line by line to wherever a line met the side road, which left flaps and islands of asphalt on the grass at nearly every junction.
+
+- **One shape for a corner** (`WorldEnvironment.edgeFoot` `corner`, `RoadMesh.edgeWorks`): the ride and the side roads joined by a curve of `CORNER_M`, laid on a grid of 0.5 m and cut to that curve. The ground lies under it, held below the asphalt and below the side road.
+- **Its edges are closed.** The asphalt comes up to 2 cm under the ride's edge (a black line ran along the ride through the mouth), and its rim goes down to the land, also at the ends of the grid.
+- **Its height** is that of the ride's nearest edge and of the side road as drawn: in a steep bend it lay up to 0.4 m under the grass (Lookout to Andermatt, km 11.98).
+- **The bank beside a corner is ground.** Where it went under a side road it was drawn as that road's bed, in asphalt. A bank is left out down a face higher than 4 m.
+- **A side road that goes on as a narrower one narrows to it** before the node (`WorldData.layTapers`).
+- **What it did to the counts**: the tables of `world-meets`, `world-far-edges` and `world-spikes` came down by 34 on eleven stages; none went up.
+- **Still ugly**: the island and the wall's end at Hospental (Gotthard north km 2.65), the wall's end at Goeschenen to Susten km 9.77 and the notch at Gotthard north km 11.02.
+- **`world-structures` reads 13 or 21 by chance** (12 or 20 before): a side road over 1 km from the bike is read just after a chunk of the road under it came and before it is built again (Tremola s 7698, edges 180 and 167). A road whose samples lie in two chunks is also not always waited for. Waiting for both, from before the build starts, mended that but opened one more hole in `world-meets` `see` on the Tremola, so it is left for later.

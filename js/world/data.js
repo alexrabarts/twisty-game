@@ -120,7 +120,7 @@ class WorldData {
         const m = this.manifest;
         this.file = { ride, junctions, places: [...(m.places || []), ...WorldData.handPlaces(m)], structures: m.structures || [], landmarks: m.landmarks || [], stops: m.stops || [], junctionS: m.junctions || [], limits: m.limits || null, towns: m.towns || [], passes: m.passes || [] };
         this.useStage(null);
-        await Promise.all([this.ensureChunks(this.rideChunks()), this.laySlips()]);
+        await Promise.all([this.ensureChunks(this.rideChunks()), this.laySlips(), this.layTapers()]);
         this.trusted = await this.checkTrust(manifestBuffer);
         return this;
     }
@@ -357,6 +357,56 @@ class WorldData {
         this.reshape(tile => WorldData.cutSlips(tile, moved));
     }
 
+    // A side road at a junction of the ride that goes on as a wider or a narrower one a few metres on: the wider narrows to
+    // the other's width at the node, over TAPER_RUN metres for each metre (edgeSamples). It ended square there, a step in
+    // the edge of the carriageway beside the ride (the Grimsel, leg 9's j2). `edge.tapers`: [{key, width}], the end of the
+    // edge and its width there. Read once, as the slip roads' are: the roads are indexed as each arrives
+    static get TAPER_RUN() { return 3; }
+    static get TAPER_REACH_M() { return 80; }
+    static get TAPER_TURN() { return Math.PI / 6; }
+    async layTapers() {
+        const at = new Map(), pairs = [];
+        for (const e of this.edges) if (!e.spur) for (const n of [e.a, e.b]) (at.get(n) || at.set(n, []).get(n)).push(e);
+        for (const e of this.edges) {
+            if (e.onRide || e.spur || e.slips || e.a === e.b || e.length > WorldData.TAPER_REACH_M) continue;
+            for (const [n, far] of [[e.a, e.b], [e.b, e.a]]) {
+                const roads = at.get(far) || [];
+                if (!(at.get(n) || []).some(q => q.onRide) || roads.some(q => q.onRide || q.slips || q.a === q.b) || !roads.some(q => q.cls !== e.cls)) continue;
+                pairs.push([e, far, roads]);
+            }
+        }
+        const wanted = new Set();
+        for (const [, , roads] of pairs) for (const e of roads) for (let k = this.chunkOf(e.first); k <= this.chunkOf(e.first + e.count - 1); k++) wanted.add(k);
+        const chunks = new Map(await Promise.all([...wanted].map(async k => [k, this.chunks.get(k) || await this.readChunk(k)])));
+        for (const [e, node, roads] of pairs) {
+            const ends = roads.map(q => {
+                const s = this.rawSamples(q, chunks), k = q.a === node ? 0 : q.count - 1;
+                return { edge: q, key: q.a === node ? 'a' : 'b', width: s.width[k], bits: s.flags[k], way: s.heading[k] + (q.a === node ? 0 : Math.PI) };
+            });
+            const off = (p, q) => { const t = p.way + Math.PI - q.way; return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); };
+            const best = p => ends.filter(q => q !== p).sort((q, r) => off(p, q) - off(p, r))[0];
+            const self = ends.find(p => p.edge === e), other = best(self);
+            if (!other || best(other) !== self || off(self, other) >= WorldData.TAPER_TURN || (self.bits | other.bits) & 7 || Math.abs(self.width - other.width) < 0.5) continue;
+            const [wide, slim] = self.width > other.width ? [self, other] : [other, self];
+            (wide.edge.tapers = wide.edge.tapers || []).push({ key: wide.key, width: slim.width });
+        }
+    }
+
+    // An edge's samples narrowed toward its tapered ends, in place
+    static taper(edge, out) {
+        const n = out.x.length, along = new Float64Array(n);
+        for (let i = 1; i < n; i++) along[i] = along[i - 1] + Math.hypot(out.x[i] - out.x[i - 1], out.z[i] - out.z[i - 1]);
+        for (const { key, width } of edge.tapers) {
+            const reach = Math.min((out.width[key === 'a' ? 0 : n - 1] - width) * WorldData.TAPER_RUN, along[n - 1] * 0.8);
+            if (!(reach > 0)) continue;
+            for (let i = 0; i < n; i++) {
+                const t = (key === 'a' ? along[i] : along[n - 1] - along[i]) / reach;
+                if (t < 1 && !(out.flags[i] & 7)) out.width[i] = width + (out.width[i] - width) * t;
+            }
+        }
+        return out;
+    }
+
     static cutSlips(tile, moved) {
         const m = WorldData.TILE_M, side = WorldData.TILE_N, cell = m / (side - 1), x0 = tile.tx * m, z0 = tile.tz * m;
         // (a triangle that reaches under the road has its corners up to a cell's diagonal outside it; each corner by the
@@ -512,6 +562,7 @@ class WorldData {
     edgeSamples(edgeId) {
         const edge = this.edges[edgeId];
         const out = edge.swung ? Object.fromEntries(Object.entries(edge.swung).map(([key, list]) => [key, list.slice()])) : this.rawSamples(edge);
+        if (out && edge.tapers) WorldData.taper(edge, out);
         return out && this.surfaces ? this.surfaces.mark(edgeId, out) : out;
     }
 
