@@ -61,6 +61,16 @@ describe('the roadside', () => {
         expect(Roadside.wanted(Roadside.LEVELS.low, { x: 0, y: 0, z: 0 }).some(w => w.kind === 'fine')).toBe(false);
     });
 
+    // (on WebGPU: at a ride's pace the far grass came after everything else and was never made)
+    test('coarse grass to the whole reach comes before the closer look at the same ground, and the ground behind waits', () => {
+        const L = Roadside.LEVELS.high, wanted = Roadside.wanted(L, { x: 8, y: 0, z: 8 }, 220, { x: 1, z: 0 }), at = key => wanted.findIndex(w => w.key === key);
+        expect(Math.max(...wanted.filter(w => w.kind === 'far').map(w => w.d))).toBeGreaterThan(200);
+        expect(Math.max(...wanted.filter(w => w.kind === 'wide').map(w => w.d))).toBeLessThanOrEqual(Math.max(L.grass, L.shrub));
+        for (const cx of [0, 3, 6]) expect(at(`far:${cx},0`)).toBeLessThan(at(`wide:${cx},0`));
+        expect(at('far:-8,0')).toBeGreaterThan(at('far:12,0'));
+        expect(at('wide:1,0')).toBeLessThan(at('crag:-4,0'));
+    });
+
     test('a stone grows slowly as the eye nears it, whatever its size', () => {
         // The shader's rule (rockMaterial), read at 22 m/s on a screen 1080 px high with a lens of 60 degrees. With one
         // reach of 40 to 120 m for all, grown to over its last fifth, this read 75 px a second on High and 300 on Low

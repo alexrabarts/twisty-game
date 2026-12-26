@@ -3201,3 +3201,11 @@ The owner: "can we do proper leaves on trees similar to how we have done grass?"
 - **Distance.** The leaves lie in a shuffled order. All are drawn close by, 36% at 30 m and 16% at 95 m, each wider for those left out, so none jumps. Past 95 m a tree is as before. The two distances shrink with the level's near trees; Low and Lowest draw no leaves.
 - **Cost** at Full on the Mac mini (2880 x 1800, three places on leg 7): 26.6, 45.3 and 63.8 ms before, 28.1, 47.0 and 68.9 ms now. Each species takes 4 to 40 ms to make, once, as the leg loads.
 - The first leaves drew black: `Graphics.fixColorSpaces` decodes any colours not marked `linearColors`.
+
+## 26 December 2026: grass that loads in time, matches its ground and stands still when short
+
+The owner, on WebGPU: "it looks like the draw distance on the grass on webgpu has come down a lot", then "can we make sure the grass is always colour matched to whatever ground texture we're applying to?", then "it does just look like it loading in too slowly at speed", and "the grass moves too much. shorter grass should effectively not move at all."
+
+- **Loading.** A chunk of far grass took a look at the land every metre, so at speed the edge of the grass came toward the rider. Far ground now gets one look every 4 m first (`far` chunks, `Roadside.farCells`), and the closer looks later. Ground more than 40 m behind the ride waits. Carried 200 m at 35 m/s on leg 9, no chunk in reach is without grass, at Full (220 m) and at High (112 m).
+- **Colour.** Each blade works out the colour of the ground at its foot in the shader (`GroundTex.tone`), with the numbers the land's own shaders use; a test holds the two together. A blade's own shade fades out from 12 to 70 m. Before, the grass had one colour for each chunk's cell and the land's patches ended at it.
+- **Movement.** A blade under 0.24 m does not move, one of 0.7 m moves in full, for the wind and for a passing bike. The gust's light follows the same rule. WebGL's tufts have it by their size.
