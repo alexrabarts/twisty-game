@@ -4,7 +4,7 @@ import { loadGame, loadScript } from '../helpers/load-game.js';
 const cut = f => loadScript(f).replace(/if \(typeof module[\s\S]*$/, '');
 const { THREE } = new Function('self', `${loadScript('vendor/three-gpu.js')}\nreturn { THREE };`)(globalThis);
 const { Scenery, WorldData } = loadGame(undefined, []);
-const { GpuForest } = new Function('THREE', 'Scenery', 'WorldData', `const Roadside = {};\n${cut('gpu/stock.js')}\n${cut('gpu/forest.js')}\nreturn { GpuForest };`)(THREE, Scenery, WorldData);
+const { GpuForest } = new Function('THREE', 'Scenery', 'WorldData', `const Roadside = {};\n${cut('gpu/stock.js')}\n${cut('gpu/leaves.js')}\n${cut('gpu/forest.js')}\nreturn { GpuForest };`)(THREE, Scenery, WorldData);
 
 const F = GpuForest.FLOATS;
 const shape = (kind, name) => ({ kind, name, share: 1, high: 1 });
