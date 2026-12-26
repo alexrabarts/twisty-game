@@ -2,8 +2,8 @@
 // its name, a line for the menu, the hairpin assist level it rides with (a key of WorldPhysics.assistLevels) and its
 // multipliers over the tuning's ids (js/tuning.js, Tuning.PARAMS). A new mode is one row: no code names a mode.
 //
-// The mode in force reaches the physics two ways and no other: Tuning.setMode(row.tune), which every tuned number
-// reads, and WorldAssist.setLevel(row.assist). The mode whose multipliers are all 1 (DEFAULT) is the bike as it is
+// The mode in force reaches the ride three ways and no other: Tuning.setMode(row.tune), which every tuned number
+// reads, WorldAssist.setLevel(row.assist), and RiderGuard.setOn(row.guard), the easy mode's help with the inputs. The mode whose multipliers are all 1 (DEFAULT) is the bike as it is
 // with no mode at all, to the last bit. A mode never flags the ride: every mode rides for the one board.
 //
 // The choice is free on the menu. In a ride it changes only while the bike stands (canChange): the key (STEP_KEY)
@@ -20,7 +20,13 @@ const RiderModes = {
     LOCKED_TEXT: 'Stop the bike to change the rider mode',
 
     // `tone` colours the HUD's tag (css/ui.css .hud-mode[data-tone]); `tune` holds only what is off 1
+    // `guard` is the help of RiderGuard (js/world/riderguard.js)
     MODES: [
+        {
+            id: 'easy', name: 'Easy', tone: 'info', assist: 'normal', guard: true,
+            hint: 'For kids and first rides: full speed, with a nudge back from the edge and help with the brakes for the bends',
+            tune: { wheeliePop: 0.6, wheelieLift: 0.6, lowside: 1.1 }
+        },
         {
             id: 'rain', name: 'Rain', tone: 'info', assist: 'normal',
             hint: 'The gentlest bike: less power, a soft throttle, slower steering, full hairpin assist',
@@ -127,6 +133,7 @@ const RiderModes = {
         const mode = RiderModes.get();
         if (typeof Tuning !== 'undefined') Tuning.setMode(mode.tune);
         if (typeof WorldAssist !== 'undefined') WorldAssist.setLevel(mode.assist);
+        if (typeof RiderGuard !== 'undefined') RiderGuard.setOn(mode.guard);
     },
 
     // The one rule of a change in a ride: the bike stands

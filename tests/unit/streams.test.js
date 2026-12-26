@@ -8,12 +8,13 @@
 //   - every level of the effect row is a level of the streams
 import { describe, test, expect } from '@jest/globals';
 import fs from 'node:fs';
+import { TextDecoder } from 'node:util';
 import { loadScript, realThree } from '../helpers/load-game.js';
 import { upstream, chain, thin, settle, fileOf, FOLDERS } from '../../tools/streams/extract.mjs';
 
 const THREE = realThree();
 const { WorldData } = new Function(`${loadScript('world/data.js')}\nreturn { WorldData };`)();
-const Streams = new Function('THREE', 'WorldData', `${loadScript('world/streams.js')}\nreturn Streams;`)(THREE, WorldData);
+const Streams = new Function('THREE', 'WorldData', 'TextDecoder', `${loadScript('world/streams.js')}\nreturn Streams;`)(THREE, WorldData, TextDecoder);
 const { Effects } = new Function('THREE', `${loadScript('effects.js')}\nreturn { Effects };`)({ ShaderChunk: { lights_fragment_begin: THREE.ShaderChunk.lights_fragment_begin }, Vector2: THREE.Vector2, Color: THREE.Color });
 
 // A run in the file's form from points in metres
@@ -187,6 +188,59 @@ describe('a stream as drawn', () => {
         const warn = console.warn;
         console.warn = () => {};
         try { expect(await Streams.fetch({ base: 'tests/x/', fetchBuffer: async () => { throw new Error('404'); } })).toBeNull(); } finally { console.warn = warn; }
+    });
+});
+
+// (the owner, 26 December 2026: "too many for a late-summer setting", and "stuck on")
+describe('late summer', () => {
+    const decode = runs => Streams.decode({ runs });
+    const flat = (z, from = 0, to = 200) => [[from, z, 10], [to, z, 9]];
+
+    test('a brook with little stream above it is dry; one that gathers starts where there is enough', () => {
+        expect(Streams.lateSummer(decode([run(flat(0), [0.4, 2.5])]))).toHaveLength(0);
+        const [kept] = Streams.lateSummer(decode([run(flat(0), [1, 5])]));
+        expect(kept.km[0]).toBeGreaterThanOrEqual(Streams.LATE_KM[0]);
+        expect(kept.x[0]).toBeGreaterThan(90);
+        expect(kept.x[kept.n - 1]).toBeCloseTo(200, 3);
+        for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km']) expect(kept[key]).toHaveLength(kept.n);
+    });
+
+    test('a mapped fall keeps its water with less above it', () => {
+        expect(Streams.lateSummer(decode([run([[0, 0, 60], [40, 0, 58], [50, 0, 20], [90, 0, 18]], [2, 2.2], [[1, 2]])]))).toHaveLength(1);
+        expect(Streams.lateSummer(decode([run([[0, 0, 60], [40, 0, 58], [50, 0, 20], [90, 0, 18]], [2, 2.2])]))).toHaveLength(0);
+    });
+
+    test('every world keeps its rivers and loses most of its brooks', () => {
+        for (const folder of FOLDERS) {
+            const all = decode(JSON.parse(fs.readFileSync(new URL(`../../${fileOf(folder)}`, import.meta.url), 'utf8')).runs), kept = Streams.lateSummer(all);
+            expect(kept.length).toBeGreaterThan(8);
+            expect(kept.length).toBeLessThan(all.length * 0.45);
+            expect(Math.max(...kept.map(r => Math.max(...r.width)))).toBeCloseTo(Math.max(...all.map(r => Math.max(...r.width))), 5);
+        }
+    });
+
+    test('a brook ends where the water of the river it runs into begins', () => {
+        const river = run([[0, -200, 5], [0, 200, 4]], [100, 100]), brook = run([[90, 0, 12], [0, 0, 5]], [5, 5]);
+        const [wide, small] = Streams.lateSummer(decode([river, brook]));
+        const end = small.x[small.n - 1];
+        expect(end).toBeGreaterThan(wide.width[0] * 0.3);
+        expect(end).toBeLessThan(wide.width[0] / 2);
+    });
+
+    test('a tree keeps out of a dry brook\'s bed, and grass grows in it', async () => {
+        const text = JSON.stringify({ runs: [run(flat(0), [0.4, 0.6]), run(flat(100), [9, 9])] });
+        const held = await Streams.fetch({ base: 'tests/x/', fetchBuffer: async () => Buffer.from(text) });
+        expect(Streams.wet(held, 100, 0)).toBe(false);
+        expect(Streams.wet(held.beds, 100, 0)).toBe(true);
+        expect(Streams.wet(held, 100, 100)).toBe(true);
+    });
+
+    test('the water stops within a metre or two at a road, not over a whole row', () => {
+        const runs = decode([run(flat(100, 100, 300), [9, 9])]), tiles = Streams.byTile(runs), road = x => Math.max(0, Math.min(1, (Math.abs(x - 210) - 4) / 1.5));
+        const a = Streams.strip(0, 0, tiles.get('0,0'), runs, () => 5, road), seen = [];
+        for (let v = 0; v < a.positions.length / 3; v++) if (a.positions[v * 3] > 200 && a.positions[v * 3] < 220) seen.push(a.positions[v * 3]);
+        const xs = [...new Set(seen.map(x => Math.round(x * 100) / 100))].sort((p, q) => p - q);
+        for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeLessThanOrEqual(Streams.EDGE_ROW_M + 0.05);
     });
 });
 

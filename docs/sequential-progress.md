@@ -3119,3 +3119,39 @@ A full run of the live version (99c4856b) had 17 failing suites that were not th
 - Measured on a laptop at a phone's size: a frame in which the sharpness changes costs the same as the frame before it, on WebGL and WebGPU. 60 to 80% of the sharpness gave little time back there, because the processor filled the frame. That is the case the "of no use" rule is for.
 - Points, rain and snow have sizes in pixels, and take the share too (`Graphics.drawnShare`).
 - **The rocks' sizes** (the owner: "give the rocks more variation in size"). `Roadside.SIZES`: one block in eight is 1.3 to 1.8 times the usual size, the others 0.4 to 1.1 times, and one part of a face has larger blocks than another. Half lengths at the tenth, the middle and the ninetieth of a hundred: 2.0, 2.9 and 4.3 m before, 1.3, 2.2 and 4.1 m after. A first try with great blocks of 1.7 to 2.6 times read as flat concrete and left a black gap under one.
+
+## 26 December 2026: late-summer brooks, the easy mode and the stuck bike
+
+- **Brooks** (the owner: "the small water streams look 'stuck on' and there are too many for a late-summer setting"). A brook is drawn only from where 3 km of stream drain into it, 1.5 km with a mapped fall: 296 runs to 56 in the Haslital. The shader sinks the water under the land by the eye's ray, so the near bank hides part of it and the far bank shows. A brook ends at the water it joins, and stops within 0.75 m at a road where it faded over 6 m. Trees and boulders stand where they did.
+- **Easy mode** (`RiderGuard`). Four kinds of child on three spans of 2.6 km of the Tremola. A first set of numbers with the speed held at 25 m/s had no crash, and the owner found it "too slow and no fun". At full speed, with 0.75 of the lean and never more than 0.85 of the steer, five of the twelve rides crashed. With 0.7, and all of the steer at the very edge, one ride in fifteen crashed (at walking pace), at up to 54 m/s. On the bike alone all twelve crash.
+- **Stuck** (`StuckWatch`). 3 s of throttle and no way made puts the bike back on the road. The pause panel has a button for it.
+
+## 26 December 2026: side roads, the rider who slows and the walls that were not there
+
+The owner's word on the red side-road tests: the test's rider slows for a tight turn, as a person would. It brakes to a 30 degree lean (3 m/s at the least), turns with the handlebar at walking pace as `LanePilot` does, and keeps the throttle shut until the bike points within 0.25 rad of the road. At a steady 10 m/s the falls counted the pace. Tried and dropped: a look further ahead through the turn (more falls).
+
+With the pace out of the way the crashes that were left on the roads themselves, ten rides, were faults of the physics, each on a clear road:
+
+- Beside a bridge everything out to 20 m past the parapet was that parapet, also a side road at the same height 5 to 9 m from it (seven rides). A side road past the parapet is now that road.
+- A side road over a tunnel, or under a stretch of the ride with no bridge in the data, was read at the ride's height once within its verge: the bike went 7 m down into the tunnel, or 5 m up into the parapet. `WorldGround.passRideY` holds a rider at a side road's height on it, over the ride and under it.
+- The land beside a bridge or a retaining wall was the parapet too, at the ride's height. A parapet is now solid over its own thickness (`PARAPET_DEEP_M`).
+
+| Folder | Off the road, before and after | On the road, before and after |
+| --- | --- | --- |
+| tremola | 5, 0 | 0, 0 |
+| gotthard-north | 5, 2 | 5 allowed, 0 |
+| airolo | 3, 1 | 2 allowed, 0 |
+| lookout-andermatt | 7 allowed, 2 | 5 allowed, 0 |
+| susten (legs 3 to 5) | 14, 4 | 4 allowed, 0 |
+| haslital (legs 6 to 8) | 21, 6 | 3 allowed, 0 |
+| furka (legs 9 and 10) | 7 allowed, 2 | 0, 0 |
+
+Left: a bike on the land over a tunnel, off any road, is still read at the tunnel's floor within the tube's width.
+
+## 26 December 2026: a loading bar that measures, and the home screen
+
+- **Loading bar.** The bar was a loop that ran the same however far the load was, and it stood still while the land was built. `js/world/loadbar.js` holds the steps of a load and their shares of the bar; `WorldEnvironment.load` (`show`), `WorldStreamer.settleShown` and `Game.initializeGameWithWorld` say how far each is. The world is built in slices of 100 ms with a frame drawn between, and only once every load in hand is in.
+- Measured on the Tremola, on a laptop: the longest freeze 2.5 to 3.2 s before, 0.3 to 0.4 s after; with the processor slowed four times 10.6 s before, 0.76 s after. The time of the whole load is the same (old 5.1 and 6.1 s, new 5.0, 6.3 and 4.4 s; slowed, 20.5 and 19.7 s).
+- The mini map's empty square is hidden while the road loads.
+- **Home screen.** `app.webmanifest`, the `apple-` lines in `index.html` and the icons in `assets/icons/`, which `tools/app-icons.mjs` draws from `app.svg`. iOS keeps a home screen game's storage apart from Safari's: a rider signs in again there, and a best kept in Safari alone does not come across.
+- **A bike that slides to the foot of a wall** under another road now lies there. It was thrown up to 9 m onto the hairpin above, on `main` too. `world-rider-fall` allowed 31 such falls of 416 and now allows 13. The side roads' fix had moved one of them to where a point of the rider lay in a wall, which is how it was found.

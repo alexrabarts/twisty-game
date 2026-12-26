@@ -79,11 +79,11 @@ const WorldCredits = {
         if (old) Modals.close(old);
     },
 
-    // The pause panel of a ride: Resume, Restart leg (when `restart` is given: a world ride, whose crash opens no card
+    // The pause panel of a ride: Resume, Back to the road (with `road`), Restart leg (when `restart` is given: a world ride, whose crash opens no card
     // to offer it), Menu (when `menu` is given), Credits, Settings and the rider mode. P and Escape resume, R is
     // Restart leg, M is Menu, O is Settings. `speed` is the bike's as the pause began: the mode changes only while the
     // bike stands (RiderModes.canChange), so with the bike moving its control is shown locked.
-    showPause(environment, resume, menu = null, restart = null, speed = 0, travel = null, photo = null) {
+    showPause(environment, resume, menu = null, restart = null, speed = 0, travel = null, photo = null, road = null) {
         WorldCredits.hidePause();
         const panel = document.createElement('div');
         panel.id = 'world-pause';
@@ -98,6 +98,16 @@ const WorldCredits = {
         go.textContent = 'Resume (P)';
         go.addEventListener('click', (event) => { event.stopPropagation(); resume(); });
         panel.append(title, go);
+        // (a bike that is stuck: the C key's restart in place, which a touch screen has no key for)
+        if (road) {
+            const back = document.createElement('button');
+            back.className = 'btn';
+            back.dataset.road = '';
+            back.dataset.key = 'KeyC';
+            back.innerHTML = 'Ba<u>c</u>k to the road';
+            back.addEventListener('click', (event) => { event.stopPropagation(); road(); });
+            panel.appendChild(back);
+        }
         if (restart) {
             const again = document.createElement('button');
             again.className = 'btn';

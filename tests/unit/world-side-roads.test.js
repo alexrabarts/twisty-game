@@ -8,14 +8,14 @@
 // warning the rider is put back where the bike left the road, with the ride back as its cost ("Off route, back on the road").
 //
 // The Tremola slice is streamed in node and a real Vehicle is ridden into every side road that leaves a ride junction
-// at 10 m/s, from 40 m before the junction, along the side road and on through the roads it meets (the straightest
+// at 10 m/s, slower where it turns, from 40 m before the junction, along the side road and on through the roads it meets (the straightest
 // one at each node), straight on over the land where they end. Held here:
 //   - nothing of a barrier is in the scene once the bike has been at every junction
 //   - a rider who keeps to the roads is put back by the rule, 10 s after the first warning and within RESTART_M of
 //     the junction (the most: a side road at km 6.1 runs toward the next leg of the ride, within 40 m of it for 120 m)
 //   - the bike stays on the land the world has in detail (WorldGround.mapped) until then, so it never rides off the
 //     end of a drawn road into nothing, and nothing stops it on a road: a crash is on the land, by a drawn cause (a
-//     turn too sharp for 10 m/s onto a steep bank)
+//     steep bank)
 // Before the barriers went, a rider on four of these roads met a wall or a drop that nothing drew, within the stub:
 // the physics read the zone 2 to 7 m from the bike (WorldGround.framePoint, Vehicle.checkWallCollision), took a side
 // road that runs down behind the ride's wall for that wall, and read the ride's wall 88 m out (WORKS_REACH_M).
@@ -25,6 +25,10 @@ import { stagesFor } from '../helpers/world-stages.js';
 import { diskFetch } from '../helpers/world-fetch.js';
 
 const DT = 1 / 60, G = 9.81, SPEED = 10;
+// The rider slows for a turn as a person would (the owner's word, 2026-12-26): to a lean of TURN_LEAN, read over TURN_M
+// either way, and to WALK_MS at least, braking at BRAKE. At a steady 10 m/s a road that leaves at a hairpin's angle threw
+// the rider off it, and the crashes counted the pace and not the road
+const TURN_LEAN = 30 * Math.PI / 180, TURN_M = 4, WALK_MS = 3, BRAKE = 4, TURNED = 0.25;
 // Metres along the way from the junction by which the rule has put the rider back (the most measured: 216)
 const RESTART_M = 250;
 
@@ -78,12 +82,24 @@ function wayFrom(env, junction, pass, edgeId) {
     return way;
 }
 
-// Rides `way` at SPEED with the guide's rule running, as Game runs it: {warnedM, warnedT, cause, restartM, restartT,
+// The pace at each point of `way`: SPEED, less where it turns, and slowed for that before it
+function paceOf(way) {
+    const at = m => { let i = 0; while (i < way.length - 2 && way[i + 1].m < m) i++; const a = way[i], b = way[i + 1], t = Math.max(0, Math.min(1, (m - a.m) / ((b.m - a.m) || 1))); return [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t]; };
+    const pace = way.map(({ m }) => {
+        const [ax, az] = at(m - TURN_M), [bx, bz] = at(m), [cx, cz] = at(m + TURN_M);
+        const turn = Math.abs(wrap(Math.atan2(cx - bx, cz - bz) - Math.atan2(bx - ax, bz - az)));
+        return Math.max(WALK_MS, Math.min(SPEED, Math.sqrt(G * Math.tan(TURN_LEAN) * TURN_M / Math.max(1e-6, turn))));
+    });
+    for (let i = way.length - 2; i >= 0; i--) pace[i] = Math.min(pace[i], Math.sqrt(pace[i + 1] ** 2 + 2 * BRAKE * (way[i + 1].m - way[i].m)));
+    return pace;
+}
+
+// Rides `way` at paceOf's pace with the guide's rule running, as Game runs it: {warnedM, warnedT, cause, restartM, restartT,
 // crash, crashM, onRoad, unmapped, sideM}: where along the way and when the first warning came and the restart fired,
 // the first crash line, where and whether it was on a road, the first place off the mapped land, and the last metre
 // ridden on a side road
 async function rideWay(env, way) {
-    const route = env.route;
+    const route = env.route, paces = paceOf(way);
     const v = new Vehicle(new THREE.Scene(), null);
     v.environment = env;
     const a = way[0], b = way[1];
@@ -113,12 +129,25 @@ async function rideWay(env, way) {
         while (t < way.length - 1 && way[t].m - m < reach) t++;
         const err = wrap(Math.atan2(way[t].x - here.x, way[t].z - here.z) - v.yawAngle);
         const capTan = Math.tan(v.worldPhysics.leanCapDeg * Math.PI / 180) * Math.max(0.01, v.worldMultipliers().lateralFriction);
-        const most = Math.min(1 / v.worldPhysics.radiusFloor, G * capTan / Math.max(1, v.speed * v.speed));
-        const wanted = Math.max(-most, Math.min(most, 2 * Math.sin(err) / reach));
+        // (at a walking pace the handlebar turns the bike, tighter than its lean can: WorldPhysics turnBlendSpeed)
+        const world = v.worldPhysics, share = v.lowSpeedShare(v.speed);
+        const floor = world.lockRadius + (world.radiusFloor - world.lockRadius) * (1 - share);
+        const most = Math.min(1 / floor, G * capTan / Math.max(1, v.speed * v.speed));
+        const aim = Math.abs(err) > Math.PI / 2 ? Math.sign(err) : Math.sin(err);
+        const wanted = Math.max(-most, Math.min(most, 2 * aim / reach));
         const lean = -Math.sign(wanted) * Math.atan(v.speed * v.speed * Math.abs(wanted) / G);
-        const input = Math.max(-1, Math.min(1, (v.leanAngle - lean) * 8));
+        let steer = (v.leanAngle - lean) * 8;
+        if (share > 0) {
+            // As LanePilot steers there: the handlebar takes what the lean does not give, all of it from half the share up
+            const leanTurn = -Math.sign(v.leanAngle) * Math.min(1 / floor, G * Math.tan(Math.abs(v.leanAngle)) / Math.max(1, v.speed * v.speed));
+            const bar = Math.atan(v.wheelbase * (wanted - (1 - share) * leanTurn) / share), w = Math.min(1, share / 0.5);
+            steer = (1 - w) * steer + w * bar / Math.atan(v.wheelbase / world.lockRadius);
+        }
+        const input = Math.max(-1, Math.min(1, steer));
         const before = { x: v.position.x, z: v.position.z, y: v.position.y };
-        v.update(DT, input, v.speed < SPEED ? 1 : 0, v.speed > SPEED + 1 ? 1 : 0, 0);
+        // (and no throttle out of a turn until the bike points along the road)
+        const pace = Math.abs(err) > TURNED ? Math.min(paces[k], WALK_MS) : paces[k];
+        v.update(DT, input, v.speed < pace ? 1 : 0, v.speed > pace + (pace < SPEED ? 0 : 1) ? Math.min(1, (v.speed - pace) / 2) : 0, 0);
         if (out.unmapped === null && !env.ground.mapped(v.position.x, v.position.z)) out.unmapped = Math.round(m);
         if (env.ground.sideRoadY(v.position.x, v.position.z) !== null && m > 0) out.sideM = Math.round(m);
         if (v.crashed) {
@@ -139,31 +168,29 @@ async function rideWay(env, way) {
     return out;
 }
 
-// What each stage may still have, measured, and may only fall: `steep` side roads that leave at a hairpin's angle,
-// which a rider at 10 m/s cannot turn into (a crash off the road by its drawn cause); `unrestarted` rides the rule
+// What each stage may still have, measured, and may only fall (all measured again on 2026-12-26, when the rider learned
+// to slow for a turn: 21 `steep` in worlds/haslital became 6): `steep` crashes off the road by their drawn cause; `unrestarted` rides the rule
 // did not bring back within RESTART_M, at all, or 10 s after its first warning (a side road that runs near the ride or
 // back onto it, or a wrong way that becomes off route); `onRoad`
-// crashes on a side road's own carriageway. The Tremola has none of the last two. The Gotthard folder's (the
-// Gotthard leg and the two tour legs made from it) and the airolo folder's `onRoad` are walls of side roads the
-// rider meets at 10 m/s, found when this test first rode them (2026-11-26), not made by riding the other way: the
-// Gotthard leg itself has the same 5
+// crashes on a side road's own carriageway: none on any stage. The ten there were had nothing drawn in
+// the rider's way: the ride's parapet read 20 m deep, or a road over or under the ride read at the ride's height
+// (WorldGround.passRideY, PARAPET_DEEP_M)
 const DEBT = {
-    tremola: { steep: 2, unrestarted: 0, onRoad: 0 },
-    'gotthard-north': { steep: 3, unrestarted: 2, onRoad: 5 },
-    'airolo-lookout': { steep: 2, unrestarted: 4, onRoad: 2 },
-    'lookout-andermatt': { steep: 7, unrestarted: 1, onRoad: 5 },
-    // Legs 3 to 5 (worlds/susten) ride every side road of their folder too: failing since they were built (fd8a262),
-    // held at the counts measured on 2026-11-27
-    'andermatt-goeschenen': { steep: 12, unrestarted: 5, onRoad: 4 },
-    'goeschenen-susten': { steep: 12, unrestarted: 5, onRoad: 4 },
-    'susten-gadmen': { steep: 12, unrestarted: 5, onRoad: 4 },
-    // Legs 6 to 8 (worlds/haslital) ride every side road of their folder, so each reads the folder's count (2026-11-27)
-    'gadmen-innertkirchen': { steep: 13, unrestarted: 12, onRoad: 3 },
-    'innertkirchen-guttannen': { steep: 13, unrestarted: 12, onRoad: 3 },
-    'guttannen-grimsel': { steep: 13, unrestarted: 12, onRoad: 3 },
-    // Legs 9 and 10 (worlds/furka) ride every side road of their folder too (2026-11-30)
-    'grimsel-furka': { steep: 7, unrestarted: 2, onRoad: 0 },
-    'furka-hospental': { steep: 7, unrestarted: 2, onRoad: 0 }
+    tremola: { steep: 0, unrestarted: 0, onRoad: 0 },
+    'gotthard-north': { steep: 2, unrestarted: 0, onRoad: 0 },
+    'airolo-lookout': { steep: 1, unrestarted: 0, onRoad: 0 },
+    'lookout-andermatt': { steep: 2, unrestarted: 0, onRoad: 0 },
+    // Legs 3 to 5 (worlds/susten) ride every side road of their folder too
+    'andermatt-goeschenen': { steep: 4, unrestarted: 2, onRoad: 0 },
+    'goeschenen-susten': { steep: 4, unrestarted: 2, onRoad: 0 },
+    'susten-gadmen': { steep: 4, unrestarted: 2, onRoad: 0 },
+    // Legs 6 to 8 (worlds/haslital) ride every side road of their folder, so each reads the folder's count
+    'gadmen-innertkirchen': { steep: 6, unrestarted: 3, onRoad: 0 },
+    'innertkirchen-guttannen': { steep: 6, unrestarted: 3, onRoad: 0 },
+    'guttannen-grimsel': { steep: 6, unrestarted: 3, onRoad: 0 },
+    // Legs 9 and 10 (worlds/furka) ride every side road of their folder too
+    'grimsel-furka': { steep: 2, unrestarted: 1, onRoad: 0 },
+    'furka-hospental': { steep: 2, unrestarted: 1, onRoad: 0 }
 };
 
 describe.each(stagesFor())('the %s stage: a side road is open, and the off-route rule brings back a rider who takes one', (stage) => {
@@ -205,7 +232,6 @@ describe.each(stagesFor())('the %s stage: a side road is open, and the off-route
         const debt = DEBT[stage] || { steep: 2, unrestarted: 0, onRoad: 0 };
         const bad = kept.filter(r => r.restartM === null || r.restartM > RESTART_M || Math.abs(r.restartT - r.warnedT - WorldGuide.RESTART_AFTER_S) > 2 * DT);
         if (bad.length > debt.unrestarted) throw new Error(`${bad.length} rides not brought back within ${RESTART_M} m (at most ${debt.unrestarted}):\n${bad.map(r => JSON.stringify(r)).join('\n')}`);
-        // The roads that leave at a hairpin's angle are the only ones a rider at 10 m/s cannot turn into
         expect(rides.filter(r => r.crash && !r.onRoad).length).toBeLessThanOrEqual(debt.steep);
     });
 

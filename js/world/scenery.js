@@ -2460,7 +2460,7 @@ void main() {`)
             if (g.kindAt(x + dx, z + dz) !== 'runoff' || g.tileZone(x + dx, z + dz) === WorldData.ZONE.water) return false;
         }
         // (nor in a stream: its foot, not its crown, which may hang over the water)
-        if (this.data && this.data.streams && Streams.wet(this.data.streams, x, z, Math.min(radius, 0.8))) return false;
+        if (this.data && this.data.streams && Streams.wet(this.data.streams.beds || this.data.streams, x, z, Math.min(radius, 0.8))) return false;
         return this.clearOfRoad(x, z, radius, margin);
     }
 

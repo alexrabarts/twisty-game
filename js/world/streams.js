@@ -9,13 +9,19 @@
 //   foam      white grows with the slope: a clear brook on the flat, a white one on a hillside, a curtain at a fall
 //   far off   a strip thinner than a pixel is widened to one and let through by as much, so a stream across the
 //             valley is a steady thin line and does not flicker
+//   season    late summer: a brook with little stream above it is dry and is not drawn (lateSummer), its bed kept clear
+//   sunk      the land has no bed for a brook (a node every 8 m), so the shader looks one up: the eye's ray goes on below
+//             the land to the water, and meets the far bank's earth where it leaves the bed (sunk)
 //   mist      soft puffs at the foot of the falls (High)
 //
 // The effect row 'streams' (js/effects.js) chooses the level. The physics never reads any of it.
 class Streams {
     // Metres of water across for the kilometres of stream above (a brook of 1 km is 1 m, the Aare below Guttannen 15 m)
     static widthOf(km) { return Math.min(16, Math.max(0.7, 0.95 * Math.sqrt(Math.max(0, km)))); }
-    // The rows' spacing along the water (m)
+    // Late summer: the kilometres of stream above a point that keep water in it, and in a stream with a mapped fall
+    static get LATE_KM() { return [3, 1.5]; }
+    // The rows' spacing along the water (m), and where it goes under a road
+    static get EDGE_ROW_M() { return 0.75; }
     static get ROW_M() { return 6; }
     // The slope is read over this much of the stream (m), so one mapped point off its place makes no fall
     static get SLOPE_M() { return 9; }
@@ -34,7 +40,9 @@ class Streams {
     static get LOOK() {
         return {
             // clear mountain water over stones, its depths, foam, and the wet stones of the bank (sRGB)
-            shallow: [0.235, 0.29, 0.26], deep: [0.13, 0.24, 0.23], foam: [0.76, 0.80, 0.80], bank: [0.29, 0.28, 0.26]
+            shallow: [0.235, 0.29, 0.26], deep: [0.13, 0.24, 0.23], foam: [0.76, 0.80, 0.80], bank: [0.29, 0.28, 0.26],
+            // a cut bank: the turf at its lip and the earth under it
+            turf: [0.25, 0.25, 0.12], earth: [0.27, 0.22, 0.16]
         };
     }
 
@@ -78,7 +86,7 @@ class Streams {
                 const was = line.slice();
                 for (let i = 1; i + 1 < line.length; i++) line[i] = (was[i - 1] + 2 * was[i] + was[i + 1]) / 4;
             }
-            const n = rows.x.length, out = { id, n, x: rows.x, z: rows.z, y: rows.y, fall: rows.fall, sx: new Float32Array(n), sz: new Float32Array(n), width: new Float32Array(n), slope: new Float32Array(n), travel: new Float32Array(n) };
+            const n = rows.x.length, out = { id, n, x: rows.x, z: rows.z, y: rows.y, fall: rows.fall, sx: new Float32Array(n), sz: new Float32Array(n), width: new Float32Array(n), slope: new Float32Array(n), travel: new Float32Array(n), km: new Float32Array(n) };
             for (let i = 0; i < n; i++) {
                 const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
                 const dx = rows.x[b] - rows.x[a], dz = rows.z[b] - rows.z[a], l = Math.hypot(dx, dz) || 1;
@@ -90,11 +98,61 @@ class Streams {
                 for (let k = lo; k < hi; k++) flat += Math.hypot(rows.x[k + 1] - rows.x[k], rows.z[k + 1] - rows.z[k]);
                 out.slope[i] = Math.max(0, rows.y[lo] - rows.y[hi]) / Math.max(1, flat);
                 if (rows.fall[i]) out.slope[i] = Math.max(1.8, out.slope[i]);
-                out.width[i] = Streams.widthOf(run.up[0] + (run.up[1] - run.up[0]) * (along ? rows.along[i] / along : 0));
+                out.km[i] = run.up[0] + (run.up[1] - run.up[0]) * (along ? rows.along[i] / along : 0);
+                out.width[i] = Streams.widthOf(out.km[i]);
                 if (i) out.travel[i] = out.travel[i - 1] + (rows.along[i] - rows.along[i - 1]) * 2 / (Streams.speedOf(out.slope[i - 1], out.width[i - 1]) + Streams.speedOf(out.slope[i], out.width[i]));
             }
             return out;
         });
+    }
+
+    // The runs that hold water in late summer, each from where enough stream has come together
+    static lateSummer(runs) {
+        const out = [];
+        for (const run of runs) {
+            const least = Streams.LATE_KM[run.fall.some(f => f) ? 1 : 0];
+            let from = 0;
+            while (from < run.n && run.km[from] < least) from++;
+            if (run.n - from < 3) continue;
+            const kept = { ...run, id: out.length, n: run.n - from };
+            for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km']) kept[key] = run[key].slice(from);
+            out.push(kept);
+        }
+        return Streams.join(out);
+    }
+
+    // A brook ends in the water of the wider one it runs into: its banks lay across the river to the river's middle.
+    // Its last rows go, and the last left is moved to where the river's water begins
+    static join(runs) {
+        const held = { runs, hash: Streams.hashOf(runs) };
+        for (const run of runs) {
+            const inside = (i, place) => Streams.wider(held, run, i, place);
+            let last = run.n - 1;
+            if (!inside(last)) continue;
+            while (last > 2 && inside(last - 1)) last--;
+            if (last <= 2) continue;
+            let lo = 0, hi = 1;
+            const a = last - 1, at = t => ({ x: run.x[a] + (run.x[last] - run.x[a]) * t, z: run.z[a] + (run.z[last] - run.z[a]) * t });
+            for (let k = 0; k < 6; k++) { const t = (lo + hi) / 2; if (inside(a, at(t))) hi = t; else lo = t; }
+            const end = at(hi), y = run.y[a] + (run.y[last] - run.y[a]) * hi, travel = run.travel[a] + (run.travel[last] - run.travel[a]) * hi;
+            run.x[last] = end.x; run.z[last] = end.z; run.y[last] = y; run.travel[last] = travel;
+            run.n = last + 1;
+            for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km']) run[key] = run[key].slice(0, run.n);
+        }
+        return runs;
+    }
+
+    // Whether row `i` of a run (or `place` on it) is in the water of another run wider than it there
+    static wider({ runs, hash }, run, i, place = { x: run.x[i], z: run.z[i] }) {
+        const cell = Streams.HASH_M, list = hash.get(Math.floor(place.x / cell) * 65536 + Math.floor(place.z / cell)) || [];
+        for (let k = 0; k < list.length; k += 2) {
+            const other = runs[list[k]], j = list[k + 1];
+            if (other === run || j + 1 >= other.n || other.width[j] <= run.width[i]) continue;
+            const dx = other.x[j + 1] - other.x[j], dz = other.z[j + 1] - other.z[j], l = dx * dx + dz * dz;
+            const t = l ? Math.max(0, Math.min(1, ((place.x - other.x[j]) * dx + (place.z - other.z[j]) * dz) / l)) : 0;
+            if (Math.hypot(other.x[j] + dx * t - place.x, other.z[j] + dz * t - place.z) < other.width[j] * 0.33) return true;
+        }
+        return false;
     }
 
     // The spans of rows each tile holds, by its key: [run, first row, last row] (a pair of rows is the tile's that holds
@@ -113,6 +171,8 @@ class Streams {
                 } else span[2] = i + 1;
             }
         });
+        // (the wider first: a brook's mouth is open through the river's bank)
+        for (const spans of tiles.values()) spans.sort((a, b) => runs[b[0]].width[b[1]] - runs[a[0]].width[a[1]]);
         return tiles;
     }
 
@@ -171,7 +231,7 @@ class Streams {
 
     // One tile's strip as plain arrays (no THREE), or null. `land(x, z)` is the drawn land's height there (or null) and
     // `open(x, z, y)` how much of the water shows beside a road (0 to 1). Positions are the tile's own metres.
-    // `flow` is [travel, metres across, half the water's width, white], `strip` [across x, across z, half the strip, cover]
+    // `flow` is [travel, metres across, half the water's width, white], `strip` [across x, across z (a unit long), half the strip, cover]
     static strip(tx, tz, spans, runs, land, open) {
         const positions = [], normals = [], flow = [], strip = [], index = [], m = WorldData.TILE_M, ox = tx * m, oz = tz * m;
         for (const [r, first, last] of spans) {
@@ -181,14 +241,26 @@ class Streams {
             for (let i = first; i <= last; i++) most = Math.max(most, run.width[i]);
             const parts = most > 4 ? 4 : 2;
             let before = -1, shown = 0;
+            // (a row every few metres faded the water out over the whole of one beside a road: there the rows are close)
+            const places = [], shows = i => open(run.x[i], run.z[i], run.y[i]);
             for (let i = first; i <= last; i++) {
-                const x = run.x[i], z = run.z[i], half = run.width[i] / 2, wide = half * 1.35 + 0.5, sx = run.sx[i], sz = run.sz[i];
-                const slope = run.slope[i], white = Streams.whiteOf(slope), at = land(x, z), y = at === null ? run.y[i] : at;
+                places.push(i);
+                if (i === last) break;
+                const long = Math.hypot(run.x[i + 1] - run.x[i], run.z[i + 1] - run.z[i]), a = shows(i), b = shows(i + 1);
+                if (a === b && (a === 0 || open((run.x[i] + run.x[i + 1]) / 2, (run.z[i] + run.z[i + 1]) / 2, (run.y[i] + run.y[i + 1]) / 2) === a)) continue;
+                const count = Math.ceil(long / Streams.EDGE_ROW_M);
+                for (let q = 1; q < count; q++) places.push(i + q / count);
+            }
+            for (const place of places) {
+                const i = Math.min(run.n - 1, Math.floor(place)), part = place - i, whole = part === 0;
+                const of = line => (whole ? line[i] : line[i] + (line[i + 1] - line[i]) * part);
+                const x = of(run.x), z = of(run.z), half = of(run.width) / 2, wide = half * 1.35 + 0.5, sx = of(run.sx), sz = of(run.sz);
+                const slope = of(run.slope), white = Streams.whiteOf(slope), at = land(x, z), y = at === null ? of(run.y) : at;
                 // The stream's two ends taper: it rises out of the ground, and runs into a lake or a bigger water
-                const taper = Math.min(1, (i + 0.35) / 2);
+                const taper = Math.min(1, (place + 0.35) / 2);
                 // Over the land, and over the rise of the land between this row and the next: a chord cuts a hump
                 let hump = 0;
-                for (const j of [i - 1, i + 1]) {
+                for (const j of whole ? [i - 1, i + 1] : [i, i + 1]) {
                     if (at === null || j < 0 || j >= run.n) continue;
                     const there = land(run.x[j], run.z[j]), mid = land((x + run.x[j]) / 2, (z + run.z[j]) / 2);
                     if (there !== null && mid !== null) hump = Math.max(hump, mid - (at + there) / 2);
@@ -204,8 +276,8 @@ class Streams {
                     row = Math.max(row, cover);
                     positions.push(px - ox, h + lift, pz - oz);
                     normals.push(fx * slope / nl, 1 / nl, fz * slope / nl);
-                    flow.push(run.travel[i], wide * side, half, white);
-                    strip.push(sx * side, sz * side, wide, cover);
+                    flow.push(of(run.travel), wide * side, half, white);
+                    strip.push(sx, sz, wide, cover);
                 }
                 if (before >= 0 && (row > 0 || shown > 0)) {
                     for (let c = 0; c < parts; c++) index.push(before + c, before + c + 1, base + c, before + c + 1, base + c + 1, base + c);
@@ -222,7 +294,7 @@ class Streams {
             const colour = c => new THREE.Color().setRGB(...c).convertSRGBToLinear(), L = Streams.LOOK;
             Streams.shared = {
                 tWaves: { value: null }, uStreamTime: { value: 0 }, uStreamPixel: { value: 0.001 },
-                uStreamShallow: { value: colour(L.shallow) }, uStreamDeep: { value: colour(L.deep) }, uStreamFoam: { value: colour(L.foam) }, uStreamBank: { value: colour(L.bank) },
+                uStreamShallow: { value: colour(L.shallow) }, uStreamDeep: { value: colour(L.deep) }, uStreamFoam: { value: colour(L.foam) }, uStreamBank: { value: colour(L.bank) }, uStreamTurf: { value: colour(L.turf) }, uStreamEarth: { value: colour(L.earth) },
                 uStreamFade: { value: new THREE.Vector2(1900, 2700) }
             };
         }
@@ -237,16 +309,19 @@ attribute vec4 aStrip;
 uniform float uStreamPixel;
 varying vec4 vFlow;
 varying vec4 vStream;
-varying vec2 vStreamAt;`,
-            // Widened to a pixel and a half across; vStream: the strip's half width as drawn, the share let through, the cover
+varying vec2 vStreamAt;
+varying vec2 vStreamEye;`,
+            // vStreamEye: the eye from here, across the water and off the land. Widened to a pixel and a half across; vStream: the strip's half width as drawn, the share let through, the cover
             begin: `
 {
     float streamFar = distance((modelMatrix * vec4(position, 1.0)).xyz, cameraPosition);
     float streamHalf = max(aStrip.z, streamFar * uStreamPixel * 0.75);
-    transformed.xz += aStrip.xy * (streamHalf - aStrip.z);
+    transformed.xz += aStrip.xy * (aFlow.y / aStrip.z) * (streamHalf - aStrip.z);
     vStream = vec4(streamHalf / aStrip.z, streamFar, aStrip.w, aStrip.z);
     vFlow = aFlow;
-    vStreamAt = (modelMatrix * vec4(position, 1.0)).xz;
+    vec3 streamPlace = (modelMatrix * vec4(position, 1.0)).xyz;
+    vStreamAt = streamPlace.xz;
+    vStreamEye = vec2(dot(cameraPosition.xz - streamPlace.xz, aStrip.xy), dot(cameraPosition - streamPlace, normal));
 }`,
             // Drawn a little nearer the eye along its own line of sight: its place on the screen is the same, and the far
             // land, drawn in larger triangles, does not cut it
@@ -263,10 +338,13 @@ uniform vec3 uStreamShallow;
 uniform vec3 uStreamDeep;
 uniform vec3 uStreamFoam;
 uniform vec3 uStreamBank;
+uniform vec3 uStreamTurf;
+uniform vec3 uStreamEarth;
 uniform vec2 uStreamFade;
 varying vec4 vFlow;
 varying vec4 vStream;
 varying vec2 vStreamAt;
+varying vec2 vStreamEye;
 float streamFoam;
 // The water's pattern at \`at\` (seconds of travel, metres across), torn up as it runs: each patch lives a short time,
 // runs down only for that long and is made again elsewhere in the pattern. Two such lives half a life apart, each
@@ -282,19 +360,28 @@ vec4 streamSheet(vec2 at, vec2 scale, float pace, float lives, float own) {
 }`,
             colour: `
 float streamAlpha;
+float streamWater;
 vec2 streamRipple;
 {
-    float across = abs(vFlow.y), halfW = vFlow.z, white = vFlow.w;
+    float halfW = vFlow.z, white = vFlow.w;
     float stones = texture2D(tWaves, vStreamAt * 0.23).b;
     float broad = texture2D(tWaves, vStreamAt * 0.031).b;
     float fall = smoothstep(0.86, 1.0, white), close = 1.0 - smoothstep(60.0, 220.0, vStream.y);
+    // Sunk: the water lies this far below the land, and the eye's ray goes on to it across the bed. \`reach\` is where it
+    // meets the water's level; past the bed's side it has met the far bank on its way down, \`down\` of the way
+    float small = 1.0 - smoothstep(1.4, 3.5, halfW);
+    float deep = min(0.6, 0.20 + 0.15 * halfW) * (0.75 + 0.6 * broad) * (1.0 - fall) * (1.0 - smoothstep(50.0, 160.0, vStream.y));
+    float lip = halfW * (0.92 + 0.35 * (broad - 0.5)) + 0.22 + 0.24 * (stones - 0.5);
+    float reach = vFlow.y - clamp(vStreamEye.x / max(vStreamEye.y, 0.05), -6.0, 6.0) * deep;
+    float across = abs(reach), into = 1.0 - smoothstep(lip - 0.10, lip + 0.04, abs(vFlow.y));
+    float down = clamp((lip - abs(vFlow.y)) / max(0.02, across - abs(vFlow.y)), 0.0, 1.0);
     // Slow eddies and a quick churn push the pattern about, and the middle runs faster than the banks: with two sheets
     // that slid down the bed as they were, the same light and dark patches rode the river from end to end
     vec4 swirl = texture2D(tWaves, vStreamAt * 0.057 + uStreamTime * vec2(0.0125, -0.0075));
     vec2 eddy = swirl.rg - 0.5;
     vec2 churn = texture2D(tWaves, vStreamAt * 0.173 + uStreamTime * vec2(-0.0425, 0.0325)).rg - 0.5;
     float pace = (0.55 + 0.9 * broad) * (1.0 - 0.55 * min(1.0, across * across / (halfW * halfW))) + 0.35 * fall;
-    vec2 at = vec2(vFlow.x, vFlow.y) + (eddy * vec2(1.3, 1.1) + churn * vec2(0.2, 0.3)) * (1.0 - 0.7 * fall);
+    vec2 at = vec2(vFlow.x, reach) + (eddy * vec2(1.3, 1.1) + churn * vec2(0.2, 0.3)) * (1.0 - 0.7 * fall);
     // (the place's own share runs over many lives across the water, so each few metres of it shows another part of the pattern: with one
     // part everywhere, the pattern's 3 m tiles lay down the whole river in rows)
     vec4 one = streamSheet(at, vec2(0.31, 0.21), pace, 0.65, broad * 7.0 + swirl.b * 2.0);
@@ -304,32 +391,43 @@ vec2 streamRipple;
     // From afar the fine pattern is an even speckle: the eddies, ten times as wide, take over there
     run = mix(run, run * 0.45 + swirl.b * 0.55, 0.75 * smoothstep(35.0, 150.0, vStream.y) * (1.0 - fall));
     // Stones stand in a slow stream and part it
-    float edge = halfW * (0.80 + 0.7 * (stones - 0.5) + 0.35 * (broad - 0.5)) + 0.1;
+    float edge = halfW * (0.76 + 0.6 * (stones - 0.5) + 0.35 * (broad - 0.5)) + 0.06;
     float soft = 0.10 + 0.07 * halfW;
     float water = 1.0 - smoothstep(edge - soft, edge + soft, across);
-    float bank = (1.0 - smoothstep(halfW * 0.9, vStream.w, across + (stones - 0.5) * 0.7)) * 0.75;
+    float bank = (1.0 - smoothstep(halfW * 0.9, vStream.w, abs(vFlow.y) + (stones - 0.5) * 0.7)) * mix(0.75, 0.45, small * close);
     // White where it breaks: in patches down a slow river, in most of a hillside's brook, in all of a fall
     // (and always against a boulder, where it stands and flickers while the river runs past)
     float boulder = texture2D(tWaves, vStreamAt * 0.41 + 0.37).b, shallow = smoothstep(0.03, 0.2, white) * (1.0 - fall) * close;
-    float low = mix(0.80, 0.30, white) + ((broad - 0.5) * 0.30 + eddy.x * 0.35) * (1.0 - fall) - 0.42 * smoothstep(0.52, 0.68, boulder) * shallow * (0.6 + churn.y);
+    // (little water runs in a brook now: less of it breaks)
+    float low = mix(0.80, 0.30, white) + 0.14 * small * (1.0 - fall) + ((broad - 0.5) * 0.30 + eddy.x * 0.35) * (1.0 - fall) - 0.42 * smoothstep(0.52, 0.68, boulder) * shallow * (0.6 + churn.y);
     streamFoam = smoothstep(low, low + 0.26, run + 0.12 * (1.0 - smoothstep(0.0, soft * 2.0, abs(across - edge))));
     streamFoam = mix(streamFoam * (0.75 + 0.25 * white), 0.55 + 0.45 * smoothstep(0.25, 0.62, run), fall);
     vec3 body = mix(uStreamShallow, uStreamDeep, smoothstep(0.4, 5.0, halfW - across));
+    // (a brook is a hand deep: its bed shows through)
+    body = mix(body, uStreamBank * (0.45 + 0.6 * stones), 0.5 * small);
     vec3 wet = mix(body, uStreamFoam, streamFoam);
     // Boulders in the bed, dark and wet, the water white against them (seen near; far off they are the stream's own grey)
     float rock = smoothstep(0.66, 0.74, boulder) * shallow;
     vec3 shore = uStreamBank * (0.40 + 0.9 * stones);
-    diffuseColor.rgb = mix(shore, wet, water * (1.0 - rock));
+    // The bank's cut face: turf at the lip, earth below it, wet and in shade at the water
+    vec3 face = mix(uStreamTurf * (0.7 + 0.5 * broad), uStreamEarth * (0.55 + 1.0 * stones), smoothstep(0.10, 0.55, down + 0.7 * (stones - 0.5))) * (1.0 - 0.35 * down);
+    vec3 stone = shore;
+    shore = mix(shore, face, into * smoothstep(0.02, 0.12, deep));
+    // (and the water dark under the near bank and along the far one)
+    float shade = 1.0 - 0.45 * smoothstep(0.55, 1.0, across / max(edge, 0.05)) * smoothstep(0.02, 0.2, deep);
+    diffuseColor.rgb = mix(shore, mix(wet * shade, stone, rock), water);
+    water *= into;
     streamFoam *= water * (1.0 - rock);
+    streamWater = water * (1.0 - rock);
     // (a strip held to a pixel lets the land through by as much as it was widened)
-    streamAlpha = max(bank, water * mix(0.80, 0.97, max(streamFoam, smoothstep(0.5, 3.0, halfW)))) * vStream.z;
+    streamAlpha = max(max(bank, into * smoothstep(0.02, 0.2, deep)), water * mix(0.80, 0.97, max(streamFoam, smoothstep(0.5, 3.0, halfW)))) * vStream.z;
     streamAlpha *= mix(1.0, 1.0 / vStream.x, 0.8) * (1.0 - smoothstep(uStreamFade.x, uStreamFade.y, vStream.y));
     streamRipple = ((one.rg - 0.5) * 0.7 + (two.gr - 0.5) * 0.5) * water * (1.0 - smoothstep(60.0, 260.0, vStream.y));
     diffuseColor.a = streamAlpha;
     if (streamAlpha < 0.01) discard;
 }`,
             rough: `
-roughnessFactor = mix(0.55, mix(0.22, 0.85, streamFoam), step(0.001, vStream.z));`,
+roughnessFactor = mix(0.95, mix(0.26, 0.85, streamFoam), streamWater);`,
             normal: `
 normal = normalize(normal + (viewMatrix * vec4(streamRipple.x, 0.0, streamRipple.y, 0.0)).xyz);`,
             // Broken water shows the whole sky at once and the banks with it, not the deep blue overhead: the sky's
@@ -337,7 +435,7 @@ normal = normalize(normal + (viewMatrix * vec4(streamRipple.x, 0.0, streamRipple
             lights: `
 {
     float streamSky = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722));
-    reflectedLight.indirectSpecular = mix(vec3(streamSky), reflectedLight.indirectSpecular, 0.28) * 0.45 * (1.0 - streamFoam);
+    reflectedLight.indirectSpecular = mix(vec3(streamSky), reflectedLight.indirectSpecular, 0.28) * 0.45 * (1.0 - streamFoam) * mix(0.15, 1.0, streamWater);
 }`
         };
     }
@@ -498,8 +596,10 @@ void main() {
     // file (a test's, or one the tool has not read) rides without
     static async fetch(data) {
         try {
-            const runs = Streams.decode(JSON.parse(new TextDecoder().decode(await data.fetchBuffer(Streams.fileOf(data.base), ''))));
-            return { runs, tiles: Streams.byTile(runs), hash: Streams.hashOf(runs), feet: Streams.feet(runs) };
+            const all = Streams.decode(JSON.parse(new TextDecoder().decode(await data.fetchBuffer(Streams.fileOf(data.base), ''))));
+            const runs = Streams.lateSummer(all);
+            // (`beds`: a dry brook's bed too, where no tree or boulder stands)
+            return { runs, tiles: Streams.byTile(runs), hash: Streams.hashOf(runs), feet: Streams.feet(runs), beds: { runs: all, hash: Streams.hashOf(all) } };
         } catch (error) {
             console.warn(`streams unavailable (${error.message}); the world has no running water`);
             return null;

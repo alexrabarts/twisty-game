@@ -1,0 +1,129 @@
+/**
+ * @jest-environment node
+ */
+// The easy rider mode's help (js/world/riderguard.js). The owner, 26 December 2026: "a kids/assisted rider mode that
+// guides the player back to the middle of the track if they drift to the edge and automatically brakes if they are going
+// too fast into a corner". Held here, on the shipped Tremola with its hairpins:
+//   - a child who holds the throttle and never steers, one who holds a steer key all the way, and one who hits keys at
+//     random, get many times as far as on the bike alone, and the last of them never crashes
+//   - in the middle of the lane the rider's inputs reach the bike as they are
+//   - the brake comes before a bend by itself, and the guard never opens the throttle
+//   - with the mode off nothing is changed
+import { describe, test, expect, beforeAll, afterEach } from '@jest/globals';
+import { loadGame, loadScript } from '../helpers/load-game.js';
+import { diskFetch } from '../helpers/world-fetch.js';
+
+const DT = 1 / 60;
+const game = loadGame();
+const { THREE, WorldEnvironment, Vehicle, RiderGuard, Tuning, WorldAssist, CHARACTERS } = game;
+const RiderModes = new Function('Tuning', 'WorldAssist', 'RiderGuard', 'console', `${loadScript('ridermodes.js')}\nreturn RiderModes;`)(Tuning, WorldAssist, RiderGuard, console);
+const guarded = () => RiderModes.MODES.find(mode => mode.guard);
+const seeded = (s) => () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+
+let env;
+beforeAll(async () => {
+    const { fetchFn } = diskFetch();
+    env = await WorldEnvironment.load(new THREE.Scene(), { id: 'tremola', fetchFn, models: null, digest: async () => '0' });
+}, 300000);
+afterEach(() => RiderModes.set(RiderModes.DEFAULT));
+
+// A ride from s0 for `metres`, the inputs of `child(tick)`; what the bike did
+async function ride(child, { s0, metres, character = CHARACTERS[0], bike = null, start = 0 }) {
+    const v = new Vehicle(new THREE.Scene(), null, character, bike, { model: false }), route = env.route;
+    v.environment = env;
+    const at = route.sample(s0, {}), lane = route.laneOffset(s0) * (at.x === undefined ? 0 : 1);
+    v.position.set(at.x + Math.cos(at.heading) * lane, at.y, at.z - Math.sin(at.heading) * lane);
+    v.yawAngle = at.heading;
+    v.findNearestRoadSegment();
+    v.speed = start;
+    await env.streamer.settle({ x: at.x, z: at.z }, s0);
+    const guard = new RiderGuard(), out = { crashed: false, off: -Infinity, braked: 0, top: 0, helped: 0, ticks: 0, s: s0 };
+    let settled = s0;
+    for (let tick = 0; tick < 60 * 600 && out.s < s0 + metres; tick++) {
+        const s = v.projection.index >= 0 ? v.projection.s : s0;
+        if (Math.abs(s - settled) > 100) { await env.streamer.settle({ x: v.position.x, z: v.position.z }, s); settled = s; }
+        const input = guard.step(v, { steer: 0, throttle: 0, brake: 0, wheelie: 0, ...child(tick, v) }, DT);
+        v.update(DT, input.steer, input.throttle, input.brake, input.wheelie);
+        const p = v.projection;
+        out.s = p.s; out.ticks = tick + 1; out.top = Math.max(out.top, v.speed);
+        out.off = Math.max(out.off, Math.abs(p.lateral) - p.width / 2);
+        if (out.off === Math.abs(p.lateral) - p.width / 2) out.offAt = Math.round(p.s);
+        if (guard.braked) out.braked++;
+        if (guard.share > 0.5) out.helped++;
+        if (v.crashed) { out.crashed = v.crashCause || v.crashWhy || true; break; }
+    }
+    return out;
+}
+
+const random = seeded(7);
+let mash = {};
+const CHILDREN = {
+    'holds the throttle and never steers': () => ({ throttle: 1 }),
+    'holds the throttle and the left key': () => ({ throttle: 1, steer: 1 }),
+    'holds the throttle and the right key': () => ({ throttle: 1, steer: -1 }),
+    'hits keys at random': (tick) => {
+        if (tick % 20 === 0) mash = { throttle: random() < 0.8 ? 1 : 0, steer: Math.floor(random() * 3) - 1, brake: random() < 0.05 ? 1 : 0, wheelie: random() < 0.2 ? 1 : 0 };
+        return mash;
+    }
+};
+const SPANS = [[200, 2600], [4300, 2600], [8600, 2600]];
+
+// (the owner, the same day: "don't limit to 56mph - that's too slow and no fun. we can allow some crashes, just use the
+// edge nudging and auto-braking to reduce the number of crashes")
+describe('a child on the Tremola', () => {
+    // How far each gets on the three spans, and how many of them it crashes on
+    const total = async (child, mode) => {
+        const sum = { metres: 0, crashes: 0, top: 0, braked: 0 };
+        for (const [s0, metres] of SPANS) {
+            RiderModes.set(mode);
+            const out = await ride(child, { s0, metres });
+            if (process.env.SHOW) process.stdout.write(`${mode} ${s0}: ${JSON.stringify(out)}\n`);
+            sum.metres += Math.min(metres, out.s - s0); sum.crashes += out.crashed ? 1 : 0; sum.top = Math.max(sum.top, out.top); sum.braked += out.braked;
+        }
+        return sum;
+    };
+
+    test('who hits keys at random rides 7.8 km with no crash, and fast', async () => {
+        const out = await total(CHILDREN['hits keys at random'], guarded().id);
+        expect(out.crashes).toBe(0);
+        expect(out.metres).toBeGreaterThan(7790);
+        expect(out.top).toBeGreaterThan(35);
+        expect(out.braked).toBeGreaterThan(300);
+    }, 300000);
+
+    for (const name of Object.keys(CHILDREN)) test(`who ${name} gets five times as far as without the mode`, async () => {
+        const helped = await total(CHILDREN[name], guarded().id), alone = await total(CHILDREN[name], RiderModes.DEFAULT);
+        expect(alone.crashes).toBe(SPANS.length);
+        expect(helped.crashes).toBeLessThan(SPANS.length);
+        expect(helped.metres).toBeGreaterThan(5 * alone.metres);
+    }, 300000);
+});
+
+describe('what it leaves to the rider', () => {
+    const middle = (speed) => {
+        const v = new Vehicle(new THREE.Scene(), null, CHARACTERS[0], null, { model: false }), s = 2700;
+        v.environment = env;
+        const at = env.route.sample(s, {}), lane = env.route.laneCurve(env.route.toUnits(s), 1, 0, 0, {});
+        v.position.set(lane.x, at.y, lane.z);
+        v.yawAngle = lane.heading;
+        v.findNearestRoadSegment();
+        v.speed = speed;
+        return v;
+    };
+
+    test('in the middle of the lane, slowly, the inputs pass; the throttle is never opened for the rider', () => {
+        RiderModes.set(guarded().id);
+        const guard = new RiderGuard(), v = middle(4);
+        expect(guard.step(v, { steer: 0.1, throttle: 0.4, brake: 0, wheelie: 0 }, DT)).toMatchObject({ throttle: 0.4, brake: 0, wheelie: 0 });
+        expect(guard.share).toBe(0);
+        expect(guard.step(v, { steer: 0, throttle: 0, brake: 0.3, wheelie: 0 }, DT)).toMatchObject({ throttle: 0, brake: 0.3 });
+    });
+
+    test('with any other mode nothing is changed', () => {
+        for (const mode of RiderModes.MODES.filter(m => !m.guard)) {
+            RiderModes.set(mode.id);
+            const input = { steer: 1, throttle: 1, brake: 0, wheelie: 1 };
+            expect(new RiderGuard().step(middle(40), input, DT)).toEqual({ steer: 1, throttle: 1, brake: 0, wheelie: 1 });
+        }
+    });
+});
