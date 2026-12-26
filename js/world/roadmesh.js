@@ -235,6 +235,9 @@ class RoadMesh {
     // At the ride's edge it comes up to this far under the ride's surface, over a step no higher than this
     static get CORNER_LIP_UNDER_M() { return 0.02; }
     static get CORNER_LIP_M() { return 0.4; }
+    // ... and over land that lies no more than this higher
+    static get CORNER_LAND_M() { return 0.2; }
+    static get BED_OUT_M() { return 0.03; }
     // and on a side road no more than this over it (world-structures counts asphalt 2 cm over a road as in it)
     static get CORNER_LIP_SIDE_M() { return 0.015; }
     // The ground in a corner slopes down to the land over this many metres at most
@@ -2653,6 +2656,13 @@ class RoadMesh {
                         const ol = Math.hypot(ox, oz) || 1;
                         ox /= ol; oz /= ol;
                         grid.push(Array.from({ length: across + 1 }, (_, v) => foot.corner(p[0] + ox * v * RoadMesh.CORNER_STEP_M, p[1], p[2] + oz * v * RoadMesh.CORNER_STEP_M, v * RoadMesh.CORNER_STEP_M)));
+                        // (and over the land where that lies a few centimetres higher with no road over it: the grass came up
+                        // through the asphalt's edge there, the Tremola's j33)
+                        if (landAt && !foot.far) for (const e of grid[j].slice(1)) {
+                            const y = e.f < RoadMesh.CORNER_STEP_M ? landAt(e.p[0], e.p[2]) : null;
+                            if (y === null || y < e.p[1] - RoadMesh.CORNER_LIP_UNDER_M || y > e.p[1] + RoadMesh.CORNER_LAND_M) continue;
+                            if (!foot.sideDrawn || foot.sideDrawn(...e.p) === null) e.p[1] = y + RoadMesh.CORNER_LIP_UNDER_M;
+                        }
                         // (up to the ride's surface at its edge: PAVING_UNDER_M under it, and under a side road held lower
                         // still, the edge of the ride's ribbon stood 7 to 17 cm over the asphalt with its shadow on it, a black
                         // line along the ride through the whole mouth)
@@ -2677,13 +2687,25 @@ class RoadMesh {
                 const asphalt = [RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR];
                 // (never over the side road, which bends back past the corner: laid as land there it was a bank of grass up to
                 // 0.8 m high across it)
-                const low = p => { const road = foot.sideBelow ? foot.sideBelow(p[0], p[1], p[2]) : null; return road === null ? p : [p[0], Math.min(p[1], road - RoadMesh.PAVING_GROUND_M), p[2]]; };
+                const low = p => {
+                    const road = foot.sideBelow ? foot.sideBelow(p[0], p[1], p[2]) : null, y = road === null ? p[1] : Math.min(p[1], road - RoadMesh.PAVING_GROUND_M);
+                    const mapped = foot.sideMapped ? foot.sideMapped(p[0], y, p[2]) : null;
+                    return road === null && mapped === null ? p : [p[0], mapped === null ? y : mapped, p[2]];
+                };
                 const lay = foot.corner
                     ? (p, q, r, s, bank = false) => {
                         // (what lies under the side road is that road's bed, not land; a bank down to the land is land)
-                        const c = [p, q, r, s].map(low), bed = !bank && foot.underSide && c.some(e => foot.underSide(e[0], e[1], e[2], RoadMesh.SIDE_UNDER_REACH_M)) && c.every(e => foot.underSide(e[0], e[1], e[2], RoadSurface.VERGE_M));
-                        // (a bed wholly under the land is seen by nobody)
-                        if (bed && landAt && c.every(e => { const y = landAt(e[0], e[2]); return y !== null && y > e[1] + 0.02; })) return;
+                        const c = [p, q, r, s].map(low);
+                        let bed = !bank && foot.underSide && c.some(e => foot.underSide(e[0], e[1], e[2], RoadMesh.SIDE_UNDER_REACH_M)) && c.every(e => foot.underSide(e[0], e[1], e[2], RoadSurface.VERGE_M));
+                        // (a bed under the land is seen by nobody: no corner more than BED_OUT_M over it, and as a whole under it. The
+                        // land goes on there, so what is left out opens no gap. Where a corner lies under the road and has no land, and
+                        // the rest is under the land, it closes the land to the road and is ground: the verge, not asphalt)
+                        if (bed && landAt) {
+                            const over = c.map(e => { const y = landAt(e[0], e[2]); return y === null ? null : e[1] - y; }), known = over.filter(v => v !== null);
+                            const under = known.length > 1 && Math.max(...known) < RoadMesh.BED_OUT_M && known.reduce((sum, v) => sum + v, 0) / known.length < -0.02;
+                            if (under && known.length === 4) return;
+                            if (under) bed = false;
+                        }
                         RoadMesh.quad(bed ? pavingOut : groundOut, ...c, bed ? asphalt : land(...c));
                     }
                     : (p, q, r, s) => RoadMesh.quad(groundOut, p, q, r, s, asphalt);

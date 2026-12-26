@@ -78,6 +78,7 @@ class WorldEnvironment {
     static get MEET_BEND() { return Math.PI / 6; }
     // and only within this far of the ride, between roads at least this long
     static get MEET_REACH_M() { return 40; }
+    static get SIDE_MAPPED_M() { return 0.3; }
     static get MEET_LEAST_M() { return 6; }
     static get MEET_RISE_M() { return 4; }
     static get MEET_WIDTH_M() { return 1; }
@@ -2766,6 +2767,18 @@ class WorldEnvironment {
             foot.sideBelow = (x, y, z) => {
                 const side = this.ground.sideRoadY(x, z, RoadMesh.SIDE_UNDER_REACH_M);
                 return side !== null && y > side - 0.1 && y < side + 3 ? side : null;
+            };
+            // The map's height of a side road's carriageway under a place that lies under that road as drawn, or null: a junction
+            // holds the road up to SIDE_MAPPED_M over it, and the ground under it keeps under both (what reads the map's height,
+            // another road's structures and the check on them, found that ground standing in the road)
+            // (not on a far section: its edge, brought down so, hung open over the land)
+            foot.far = far;
+            if (!far) foot.sideMapped = (x, y, z) => {
+                const side = this.ground.sideRoadY(x, z);
+                if (side === null || y >= side) return null;
+                let low = null;
+                this.carriageways.each(x, z, 0, r => { if (r.y < y && y - r.y < WorldEnvironment.SIDE_MAPPED_M && (low === null || r.y < low)) low = r.y; }, true);
+                return low;
             };
             // Whether a place lies under a side road, up to `reach` past its carriageway, or under the ride
             foot.underSide = (x, y, z, reach) => {

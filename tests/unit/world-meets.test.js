@@ -34,21 +34,22 @@ const SIDE_NODE_M = 250;
 // with its loose 6 to 5 and landIn 4 to 3, the owner accepting the trade; and with it airolo-lookout's overlaps 13 to 12
 // and furka-hospental's see 5 to 4; and on 2026-12-17 `see` 3 fewer to 1 fewer on eight stages: each ray to the side of a place aimed
 // under the top at its own place, world-meets.js;
-// on 2026-12-25 fifteen fewer over eight stages, after the walk of the whole course)
+// on 2026-12-25 fifteen fewer over eight stages, after the walk of the whole course; on 2026-12-26 forty or so fewer over
+// eleven, a corner's asphalt cut as one shape and closed at its edges)
 export const KNOWN = Object.freeze({
-    'tremola': { bands: 10, ledges: 10, see: 4, steps: 12, holes: 1, overlaps: 16, loose: 10, markings: 10, landIn: 5 },
-    'gotthard-north': { bands: 5, ledges: 7, see: 5, steps: 9, overlaps: 7, loose: 12, markings: 1, landIn: 12 },
-    'airolo-lookout': { bands: 4, ledges: 7, see: 2, steps: 7, holes: 1, overlaps: 12, loose: 3, markings: 4, landIn: 5 },
-    'lookout-andermatt': { bands: 7, ledges: 6, see: 3, proud: 1, steps: 11, overlaps: 8, loose: 12, markings: 1, landIn: 14 },
+    'tremola': { bands: 10, ledges: 10, see: 4, steps: 12, holes: 1, overlaps: 15, loose: 4, markings: 10, landIn: 5 },
+    'gotthard-north': { bands: 5, ledges: 7, see: 5, steps: 9, overlaps: 7, loose: 7, markings: 1, landIn: 3 },
+    'airolo-lookout': { bands: 4, ledges: 7, see: 2, steps: 7, holes: 1, overlaps: 12, loose: 3, markings: 4, landIn: 3 },
+    'lookout-andermatt': { bands: 7, ledges: 6, see: 3, proud: 1, steps: 11, overlaps: 8, loose: 7, markings: 1, landIn: 5 },
     'andermatt-goeschenen': { bands: 10, ledges: 3, see: 5, proud: 1, steps: 10, holes: 3, overlaps: 15, loose: 2, markings: 5, landIn: 3 },
-    'goeschenen-susten': { bands: 9, ledges: 8, see: 4, steps: 5, overlaps: 18, loose: 2, markings: 28, landIn: 1 },
-    'susten-gadmen': { bands: 1, ledges: 2, see: 1, loose: 2 },
-    'gadmen-innertkirchen': { bands: 5, ledges: 3, see: 7, steps: 4, overlaps: 2, loose: 5, landIn: 3 },
+    'goeschenen-susten': { bands: 9, ledges: 8, see: 4, steps: 5, overlaps: 18, loose: 1, markings: 28, landIn: 1 },
+    'susten-gadmen': { bands: 1, ledges: 2, see: 1, loose: 1 },
+    'gadmen-innertkirchen': { bands: 5, ledges: 2, see: 7, steps: 4, overlaps: 2, loose: 2 },
     'innertkirchen-guttannen': { bands: 1, ledges: 2, loose: 6, landIn: 1 },
-    'guttannen-grimsel': { bands: 4, ledges: 1, see: 5, steps: 4, overlaps: 2, loose: 6, landIn: 5 },
+    'guttannen-grimsel': { bands: 4, ledges: 1, see: 5, steps: 4, overlaps: 2, loose: 5, landIn: 3 },
     // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
-    'grimsel-furka': { ledges: 1, see: 1, steps: 1, loose: 3 },
-    'furka-hospental': { bands: 2, ledges: 7, see: 4, steps: 2, holes: 1, loose: 4 }
+    'grimsel-furka': { ledges: 1, see: 1, steps: 1, loose: 2 },
+    'furka-hospental': { bands: 2, ledges: 7, see: 4, steps: 2, loose: 3 }
 });
 
 const list = (items, n = 12) => items.slice(0, n).map(i => JSON.stringify(i)).join('\n');
