@@ -272,7 +272,7 @@ export async function rideHairpin(game, env, hairpin, plan, { speed, assist = 'n
             landHeld = 0; landPeak = 0; landFrom = null;
         }
         // (where a crash was, and whether a barrier is drawn there: drawnBarrierNear)
-        if (end) return done({ time: Math.round(time * 100) / 100, end, cause: end === 'crash' ? crashCause(v, log) : end, hit: end === 'crash' ? { s: Math.round(v.projection.s), lateral: Math.round(v.projection.lateral * 100) / 100, parapet: parapetAt(env, v), drawn: drawnBarrierNear(game, env, v.position.x, v.position.z, v.projection.y) } : null });
+        if (end) return done({ time: Math.round(time * 100) / 100, end, cause: end === 'crash' ? crashCause(v, log) : end, hit: end === 'crash' ? { s: Math.round(v.projection.s), lateral: Math.round(v.projection.lateral * 100) / 100, parapet: parapetAt(env, v), drawn: barrierHit(game, env, v) } : null });
     }
     return done({ time: null, end: 'timeout', cause: null });
 }
@@ -282,11 +282,20 @@ export const CUTS = [6, 9, 12, 15, 20, 30, Infinity];
 // Whether something is drawn that a bike at (x, z) on a road at height y can hit: a triangle of a road's works (a
 // retaining wall and its parapet, a deck and its parapet, a viaduct's stone) within `reachM` in plan that stands
 // between 0.2 m and 1.5 m over y, as world-fairness reads it. A crash into a wall names a barrier the rider can see
-// `parapetAt(env, v)`: whether the wall where the bike is is a retaining wall's parapet (WorldGround.zoneAt `parapet`)
+// `parapetAt(env, v)`: whether the wall where the bike is is a retaining wall's parapet (WorldGround.zoneAt `parapet`), as
+// the bike reads it (Vehicle.worldZone): the band past the wall is the land it stands over
 export function parapetAt(env, v) {
     const q = v.projection;
     if (!(q.index >= 0)) return false;
-    return !!env.ground.zoneAt({ index: q.index, lateral: q.lateral, t: q.along }, q.width / 2).parapet;
+    const loc = { index: q.index, lateral: q.lateral, t: q.along }, zone = env.ground.zoneAt(loc, q.width / 2);
+    return !!(zone.parapet && v.worldZone(zone, loc, q.y, v.position.y).parapet);
+}
+
+// Whether a barrier is drawn where the bike lies, or where it was when it hit: from under the road it is put back from the
+// wall in the same step
+function barrierHit(game, env, v) {
+    const q = v.projection, at = q.index >= 0 ? env.ground.position({ index: q.index, lateral: q.lateral, t: q.along }) : v.position;
+    return drawnBarrierNear(game, env, v.position.x, v.position.z, q.y) || drawnBarrierNear(game, env, at.x, at.z, q.y);
 }
 
 export function drawnBarrierNear(game, env, x, z, y, reachM = 0.5) {
