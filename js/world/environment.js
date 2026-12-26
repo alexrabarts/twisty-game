@@ -148,7 +148,7 @@ class WorldEnvironment {
     // Metres from the bike within which a landmark is drawn
     static get LANDMARK_REACH_M() { return 3000; }
 
-    static async load(scene, { id = 'all', search = '', fetchFn = null, models = undefined, digest = null, wanted = null, breathe = null } = {}) {
+    static async load(scene, { id = 'all', search = '', fetchFn = null, models = undefined, digest = null, wanted = null, breathe = null, show = null } = {}) {
         const resolved = WorldData.resolveBase(new URLSearchParams(search).get('worldData'), id);
         if (resolved.error) throw new Error(resolved.error);
         const data = new WorldData({ base: resolved.base, overridden: resolved.overridden, fetchFn, digest });
@@ -166,11 +166,14 @@ class WorldEnvironment {
             // and the land under them, whose feet meet it
             await Promise.all(WorldDams.tilesOf(data).map(key => data.ensureTile(key))).catch(error => console.warn(`world dam tiles: ${error.message}`));
         }
+        if (show) show('files', 0.5);
         // The land and cover round the landmarks, which a landmark stands on dry and seated
         await Promise.all(Scenery.fixtureTiles(data).map(key => Promise.all([data.ensureTile(key), data.ensureCover(key)]))).catch(error => console.warn(`world fixture tiles: ${error.message}`));
         // (and round the stops' areas, whose banks take the land's colour: StopArea.tileKeys)
         if (typeof StopArea !== 'undefined') await Promise.all(StopArea.tileKeys(data.manifest.stops || []).map(key => Promise.all([data.ensureTile(key), data.ensureCover(key)]))).catch(error => console.warn(`world stop tiles: ${error.message}`));
+        if (show) show('models', 0);
         const loaded = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadModels(SceneAssets.loadModel, breathe) : (models || null);
+        if (show) show('models', 0.8);
         // The landmark models: loaded with the scenery's, or given with the models (a stand-in in node)
         const landmarks = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadLandmarks(data.manifest.landmarks || [], SceneAssets.loadModel) : (models && models.landmarks) || null;
         await Promise.all([data.ensureFar().catch(() => null), data.ensureBuildings().catch(() => null), data.ensureFarLand().catch((error) => { console.warn(`world far land unavailable (${error.message}); the horizon ends at far.bin`); return null; })]);
@@ -178,6 +181,7 @@ class WorldEnvironment {
         data.rail = typeof WorldRail !== 'undefined' ? await WorldRail.fetch(data) : null;
         // The streams beside the ride (js/world/streams.js), before anything is planted: nothing stands in the water
         data.streams = typeof Streams !== 'undefined' ? await Streams.fetch(data) : null;
+        if (show) show('world', 0);
         // (a world loaded beside the menu that nobody waits for any more is not built: building it would put its air and
         // its land's colours over those of the ride that took its place)
         if (wanted && !wanted()) return null;
@@ -186,7 +190,12 @@ class WorldEnvironment {
         await breathe();
         const env = new WorldEnvironment(scene, data, { stage, models: loaded, landmarks, whole: false });
         env.group.visible = false;
-        for (const step of env.fixtureSteps()) if (!wanted || wanted()) await breathe(step);
+        let steps = 0;
+        for (const step of env.fixtureSteps()) {
+            // (the count of the steps is not known before they are taken: each takes a tenth of what is left)
+            if (show) show('world', 1 - 0.6 * Math.pow(0.9, ++steps));
+            if (!wanted || wanted()) await breathe(step);
+        }
         if (!wanted || wanted()) return env;
         env.dispose();
         return null;

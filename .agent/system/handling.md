@@ -271,10 +271,12 @@ Measured on the bike with the most power to spare, on the flat (`tests/unit/ride
 
 Before the owner's tuning of 2026-11-21 ("The defaults") the stops were 10.0, 9.0, 8.4 and 7.9 m, the lean-in 0.58, 0.52, 0.48 and 0.43 s and the rock 5.3, 6.3, 6.9 and 7.4 degrees. With no key ease the rock is 6.9, 7.6, 8.4 and 9.1 degrees now. Two things to know: in Rain the ease does not lower the rock at this tap (it did not before either), and Track's shorter taps rock the lean more than Road's (1.5 to 2.7 degrees against 0.6 to 1.7 at 0.08 s on, 0.08 s off), because its key ease is 0.8 of Road's on a lean rate of 1.2.
 
+**Easy**, first in the control, is Road's bike at its full speed, with Rain's wheelie and lowside, and a helper (`guard: true`, "The easy mode's help").
+
 Rules:
 
 - **Road is the bike as it is.** Its `tune` is empty and its assist is the assist's own default, so a ride in Road is the ride with no mode and no tuning loaded, to the last bit. The test rides the same script both ways. Do not give Road a multiplier.
-- **Two doors to the physics.** `RiderModes.apply` calls `Tuning.setMode(row.tune)` and `WorldAssist.setLevel(row.assist)`. No code names a mode, and the physics knows nothing of modes.
+- **Two doors to the physics.** `RiderModes.apply` calls `Tuning.setMode(row.tune)` and `WorldAssist.setLevel(row.assist)`. A third, `RiderGuard.setOn(row.guard)`, acts on the inputs before the physics. No code names a mode, and the physics knows nothing of modes.
 - **How it stacks.** A number the physics reads is: the rider's own multiplier x the bike's class (`Vehicle.physicsOf`) x the mass of the bike and its rider (`Vehicle.pairOf`, "The rider's weight") x the mode's multiplier x the debug panel's multiplier (`Tuning.of`). The lean limit has the rider's daring in it the same way ("The lean limit by the rider"), and is then held to the bike's own ("The bike's own lean limit"). The mode does not change the stars on the rider card.
 - **One board.** A mode never flags the ride (`Tuning.ride.tuned` rises only with a debug multiplier), and a board is not told the mode. For that reason no mode has `topSpeed` or `accel` over 1: the server's time floor is a speed (`functions/lib/boards.js` `FLOOR_SPEED`), and the fastest bike is close under it.
 - **Classic legs.** The mode is in force on a classic leg too. A leg reads the rows marked "both" in the table above (`topSpeed`, `accel`, `brake`, `steerRate`, `leanMax`, the wheelie rows). The rows marked "world" and the hairpin assist do nothing there.
@@ -284,6 +286,17 @@ Rules:
 - **The group's riders** have their own pace (`Traffic.PACES`) and read no mode.
 
 To add a mode: add one row to `RiderModes.MODES`. Use only ids of `Tuning.PARAMS`, each in its row's range, and a key of `WorldPhysics.assistLevels`. For a new `tone`, add its colour to `.hud-mode[data-tone]` and `.mode-btn.on[data-tone]` in `css/ui.css`. The control, the key, the tag and the storage need no change. If a mode needs a number that has no row, add the row to `Tuning.PARAMS` with its measure (above), not a special case.
+
+## The easy mode's help
+
+The owner (26 December 2026): "a kids/assisted rider mode that guides the player back to the middle of the track if they drift to the edge and automatically brakes if they are going too fast into a corner". The code is `RiderGuard` (`js/world/riderguard.js`), called by the game's physics step between the inputs and `Vehicle.update`. Its numbers are in `RiderGuard.RULE`.
+
+- **Steer.** In the middle of the lane the steer is the rider's. The bike is read 0.8 s ahead, by its heading and its turn against the road's. When that place is within 1.5 m of the road's edge or 0.2 m of the centre line, up to 0.85 of the steer goes to `LanePilot` (all of it 0.8 m further out), and comes back when the bike is in the lane's middle and heads along it.
+- **Bends.** `LanePilot` gives the speed for the bends and crests ahead, at 0.7 of the lean and of the brake it takes for the group's riders. Over that speed the throttle is shut and the bike is braked. It never opens the throttle. A wheelie is off. There is no limit on the speed: the owner found 56 mph "too slow and no fun", and allows some crashes.
+- **Where.** On the ride's road and to 4 m past its edge, either way along it, and in the open lane of roadworks. On a side road or the open land the inputs are the rider's.
+- **Not covered.** Cars and the other riders: it does not brake for them.
+
+`tests/unit/rider-guard.test.js` rides three spans of 2.6 km on the Tremola as a child who holds the throttle and never steers, one who holds the left key, one who holds the right key and one who hits keys at random. They ride 31 km at up to 54 m/s with no crash or one between them; on the bike alone each crashes on every span, most within 10 m. The test asks for five times the distance, and no crash for the random keys.
 
 ## The edge lean
 

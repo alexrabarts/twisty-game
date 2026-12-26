@@ -67,7 +67,9 @@ export function groundAt(v, x, z, index) {
     const ground = environment.ground;
     const loc = locateOn(v, x, z, index);
     let zone = ground.zoneAt(loc, ground.halfRoad(loc));
-    if (v.worldPhysics) zone = v.worldZone(zone, loc);
+    if (v.worldPhysics) zone = v.worldZone(zone, loc, loc.roadY, v.riderFall && v.riderFall.on ? v.riderFall.p.y : null);
+    // (at the foot of a wall that holds a road over him, the land in front of the wall)
+    if (zone.foot) return ground.heightAt({ ...loc, lateral: Math.sign(loc.lateral) * (zone.foot + 0.1) }, false);
     if (zone.kind === 'runoff') return ground.heightAt(loc, false);
     if (zone.kind === 'fall') return Math.max(ground.heightAt(loc, false), ground.restY(loc));
     return loc.roadY;
@@ -94,7 +96,7 @@ export function wallDepth(v, x, z, index, y = null) {
             // (between the rows as the physics reads it: WorldGround.framePoint)
             const located = { index: loc.index, t: loc.t, lateral };
             const zone = ground.zoneAt(located, ground.halfRoad(loc));
-            return v.worldPhysics ? v.worldZone(zone, located, loc.roadY) : zone;
+            return v.worldPhysics ? v.worldZone(zone, located, loc.roadY, y) : zone;
         };
         const wallAt = (lateral) => zoneAt(lateral).kind === 'wall';
         const zone = zoneAt(loc.lateral);

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The home screen's icon, whole to its corners: a phone rounds them itself. tools/app-icons.mjs draws the PNGs from it -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f7fd0"/><stop offset="0.5" stop-color="#bfe3f7"/>
+    </linearGradient>
+    <linearGradient id="land" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f7350"/><stop offset="1" stop-color="#18352b"/>
+    </linearGradient>
+    <clipPath id="ground"><path d="M0 262 C120 214 220 246 300 232 C400 216 460 236 512 252 L512 512 L0 512 Z"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <path d="M-10 262 L86 142 L150 208 L262 66 L372 206 L428 150 L522 262 Z" fill="#33466b"/>
+  <path d="M262 66 L372 206 L330 192 L300 214 L268 178 L238 200 L208 134 Z" fill="#f4f7fb"/>
+  <path d="M86 142 L118 175 L98 184 L82 172 L60 175 Z M428 150 L460 187 L434 181 L414 194 L398 180 Z" fill="#f4f7fb"/>
+  <path d="M0 262 C120 214 220 246 300 232 C400 216 460 236 512 252 L512 512 L0 512 Z" fill="url(#land)"/>
+  <!-- (cut at the crest, which the road goes over) -->
+  <g fill="none" stroke-linecap="round" clip-path="url(#ground)">
+    <path d="M128 540 C128 424 392 442 392 366 C392 300 150 350 150 290 C150 250 262 268 300 190" stroke="#10151f" stroke-opacity="0.45" stroke-width="86"/>
+    <path d="M128 540 C128 424 392 442 392 366 C392 300 150 350 150 290 C150 250 262 268 300 190" stroke="#2b3242" stroke-width="66"/>
+    <path d="M128 540 C128 424 392 442 392 366 C392 300 150 350 150 290 C150 250 262 268 300 190" stroke="#ffd75e" stroke-width="11" stroke-dasharray="34 26" stroke-linecap="butt"/>
+  </g>
+</svg>

@@ -195,6 +195,12 @@ class WorldStreamer {
         this.updateSides(bike, time);
     }
 
+    // What a build of each kind takes beside the others (the bar of the loading screen, settleShown): about its
+    // milliseconds on a laptop, the mean of a leg's start
+    static get BUILD_COST() { return { tile: 9, scenery: 60, road: 28, side: 27, works: 21, tube: 10, cut: 4 }; }
+    // Loads settleShown waits for one by one before it leaves the rest to settle
+    static get SHOWN_WAITS() { return 400; }
+
     // The held shot's view: {x, z (the eye), yaw (the way it looks: a camera looking down -z turned yaw), hfov
     // (degrees across), reachM}, or null. Its tiles and the ride's sections in it are held while it is set (VIEW_PAD_DEG
     // wider than the picture each side), built nearest the bike first as every tile is
@@ -537,6 +543,34 @@ class WorldStreamer {
     // turns, on a busy host the data came after the last round on one ride and not on another, and a settled window
     // held what the other had not built (tests/unit/world-build-steps.test.js)
     static get SETTLE_WAIT_MS() { return 30000; }
+
+    // The same behind a loading screen (LoadBar): built a slice at a time with a frame drawn between, and `show(step,
+    // share)` told how far it is. Nothing is built before every load in hand is in, so what comes out does not hang on
+    // when a load lands between two slices. settle ends it: what a build starts itself, and a load that never comes
+    async settleShown(bike, s, show, frame, sliceMs) {
+        this.update(bike, s);
+        const most = this.loads.size;
+        for (let wait = 0; this.loads.size && wait < WorldStreamer.SHOWN_WAITS; wait++) {
+            show('land', 1 - this.loads.size / most);
+            let timer = null;
+            await Promise.race([...this.loads, new Promise(resolve => { timer = setTimeout(resolve, WorldStreamer.SETTLE_WAIT_MS); })]);
+            clearTimeout(timer);
+        }
+        this.update(bike, s);
+        const cost = id => WorldStreamer.BUILD_COST[id.slice(0, id.indexOf(':'))] || 1;
+        const left = () => this.queue.reduce((sum, task) => sum + cost(task.id), this.active ? cost(this.active.id) / 2 : 0);
+        // (what a build puts in the queue behind it makes the whole larger, so the whole is read again at each slice)
+        let done = 0, before = left();
+        while (this.busy) {
+            this.pump(sliceMs);
+            const now = left();
+            done += Math.max(0, before - now);
+            before = now;
+            show('build', done / (done + now));
+            await frame();
+        }
+        return this.settle(bike, s);
+    }
 
     async settle(bike, s, maxRounds = 200) {
         for (let round = 0; round < maxRounds; round++) {

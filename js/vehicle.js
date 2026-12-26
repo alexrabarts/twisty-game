@@ -2638,6 +2638,7 @@ class Vehicle {
                 // upward kick, so gravity must pull the bike back down and the
                 // road must catch it (it used to float away on the impulse)
                 this.velocity.y -= 20 * deltaTime;
+                const slidX = this.position.x, slidY = this.position.y, slidZ = this.position.z;
                 this.position.add(this.velocity.clone().multiplyScalar(deltaTime));
                 this.velocity.x *= 0.98; // Friction slows the slide
                 this.velocity.z *= 0.98;
@@ -2646,7 +2647,14 @@ class Vehicle {
                 const crashRoadY = this.environment && this.environment.route
                     ? this.surfaceAt(this.position.x, this.position.z)
                     : this.position.y;
-                if (this.position.y <= crashRoadY && this.velocity.y < 0) {
+                if (this.worldPhysics && (this.atFoot || crashRoadY - slidY > Vehicle.SLIDE_CLIMB_M)) {
+                    // The foot of a wall that holds a road over this one: the bike lies against it. Put on the ground of
+                    // that place, it was thrown 9 m up onto the hairpin above
+                    const over = this.locateNear(this.position.x, this.position.z);
+                    this.position.set(slidX, slidY, slidZ);
+                    if (over) this.backFromWall(this.velocity, over.index);
+                    this.velocity.set(0, 0, 0);
+                } else if (this.position.y <= crashRoadY && this.velocity.y < 0) {
                     this.position.y = crashRoadY;
                     this.velocity.y = 0;
                 }
@@ -4421,6 +4429,27 @@ class Vehicle {
         return out;
     }
 
+    // A sliding bike climbs no more than this in one step (m): higher ground is a wall it lies against
+    static get SLIDE_CLIMB_M() { return 2; }
+
+    // A bike that slid to the foot of a wall under another road, back the way it came until it is clear of it: the road it
+    // slid off reads as open land up to where the other is nearer, which is past the wall's face. `over`: the other's row
+    backFromWall(way, over) {
+        const pace = Math.hypot(way.x, way.z), ground = this.environment.ground;
+        if (!(pace > 1e-6)) return;
+        const rows = { start: Math.max(0, over - 8), end: Math.min(this.environment.route.unitCount - 1, over + 8) };
+        for (let d = 0; d <= Vehicle.WALL_BACK.mostM; d += 0.2) {
+            const x = this.position.x - way.x / pace * d, z = this.position.z - way.z / pace * d, loc = ground.locate(x, z, rows, {});
+            if (Math.abs(loc.lateral) < ground.halfRoad(loc) + Vehicle.WALL_BACK.clearM) continue;
+            this.position.x = x;
+            this.position.z = z;
+            return;
+        }
+    }
+
+    // How far from the edge of the road over it the wall and the length of a bike beside it reach, and the most it is moved (m)
+    static get WALL_BACK() { return { clearM: 2, mostM: 4 }; }
+
     // The rider comes off the bike. The kind of the fall is the cause's (Vehicle.CRASH_CAUSES by this.crashWhy), and
     // its row the first variant of that kind that the crash's numbers fit (Vehicle.riderFallRow by riderCrash). The
     // row's numbers are blended with its calm row's (the tip-over) by the speed (Vehicle.riderFallNumbers). He starts
@@ -4525,7 +4554,14 @@ class Vehicle {
         p.z += v.z * deltaTime + rf.lowZ * topple;
         this.holdRiderOut(fromX, fromZ, deltaTime);
         p.y += v.y * deltaTime;
-        const ground = this.riderGroundY(p.x, p.z);
+        let ground = this.riderGroundY(p.x, p.z);
+        if (this.worldPhysics && ground - p.y > Vehicle.SLIDE_CLIMB_M) {
+            // (as the sliding bike: he lies against the foot of the wall)
+            p.x = fromX;
+            p.z = fromZ;
+            v.set(0, 0, 0);
+            ground = Math.min(p.y, rf.ground);
+        }
         rf.ground = ground;
         if (p.y <= ground) {
             p.y = ground;
@@ -4576,7 +4612,8 @@ class Vehicle {
         located.t = projection.along;
         located.lateral = projection.lateral + sign * rule.bodyM;
         let zone = environment.ground.zoneAt(located, projection.width / 2);
-        if (this.worldPhysics) zone = this.worldZone(zone, located, projection.y);
+        // (at his own height: the bike that slid under the road he lies on is on another, and the wall was not there for it)
+        if (this.worldPhysics) zone = this.worldZone(zone, located, projection.y, p.y);
         if (zone.kind !== 'wall') {
             // His middle in a wall where bodyM out is not, or bodyM along the road from it: he came into it end on (a
             // parapet that starts part of the way along a piece) or through it (a parapet is solid only near its
@@ -4590,7 +4627,7 @@ class Vehicle {
                 located.lateral = projection.lateral;
                 located.t = Math.max(0, Math.min(1, (projection.along || 0) + shift));
                 zone = environment.ground.zoneAt(located, projection.width / 2);
-                if (this.worldPhysics) zone = this.worldZone(zone, located, projection.y);
+                if (this.worldPhysics) zone = this.worldZone(zone, located, projection.y, p.y);
                 if (zone.kind === 'wall') { solid = true; break; }
             }
             if (!solid) return;
@@ -4652,7 +4689,9 @@ class Vehicle {
         const loc = ground.locate(x, z, rf.range, rf.loc);
         if (!loc) return this.position.y;
         let zone = ground.zoneAt(loc, ground.halfRoad(loc));
-        if (this.worldPhysics) zone = this.worldZone(zone, loc);
+        if (this.worldPhysics) zone = this.worldZone(zone, loc, loc.roadY, rf.p.y);
+        // (at the foot of a wall, the land he is on: surfaceAt)
+        if (zone.foot) return Math.min(rf.p.y, rf.ground);
         if (zone.kind === 'runoff') return ground.heightAt(loc, false);
         if (zone.kind === 'fall') return Math.max(ground.heightAt(loc, false), ground.restY(loc));
         return loc.roadY;
@@ -4808,7 +4847,9 @@ class Vehicle {
         scratch.hint.end = Math.min(last, this.currentRoadSegment + reach);
         const ground = this.environment.ground;
         ground.locate(x, z, scratch.hint, scratch.loc);
-        const y = ground.drawnY(scratch.loc);
+        // (on a side road over or under the ride, that road as it is drawn)
+        const pass = typeof ground.passRideY === 'function' ? ground.passRideY(scratch.loc, this.position.y) : null;
+        const y = pass === null ? ground.drawnY(scratch.loc) : pass + RoadMesh.LIFT_M;
         return Number.isFinite(y) ? y : this.position.y;
     }
 
@@ -5152,20 +5193,23 @@ class Vehicle {
     }
 
     surfaceAt(x, z, radius = 10) {
+        this.atFoot = false;
         const loc = this.locateNear(x, z, radius);
         if (!loc) return this.position.y;
         const ground = this.environment.ground;
+        // (on a side road that passes over or under the ride, that road: WorldGround.passRideY)
+        const pass = this.worldPhysics && typeof ground.passRideY === 'function' ? ground.passRideY(loc, this.position.y) : null;
+        if (pass !== null) return pass;
         let zone = ground.zoneAt(loc, ground.halfRoad(loc));
         if (this.worldPhysics) zone = this.worldZone(zone, loc);
         // A side road past the ride's carriageway is its own surface (WorldGround.heightAt reads WorldGround.sideRoadY),
         // not the ride's height beside it: near a junction the two are the same, a side road far from the ride is not
         // (a bike 200 m down one rode at the ride's height, 17 m over the road)
         if (zone.kind === 'road' && this.worldPhysics && Math.abs(loc.lateral) > ground.halfRoad(loc)) return ground.heightAt(loc, false);
-        // (under the ride's deck on a side road that passes under it, that road: WorldGround.underRideY)
-        if (zone.kind === 'road' && this.worldPhysics && typeof ground.underRideY === 'function') {
-            const under = ground.underRideY(loc, this.position.y);
-            if (under !== null) return under;
-        }
+        // (at the foot of a wall that holds a road over the bike, the land it is on: put on that road, a bike under a
+        // hairpin's upper leg was lifted 12 m and crashed on it)
+        this.atFoot = !!zone.foot;
+        if (this.atFoot) return this.position.y;
         if (zone.kind !== 'runoff') return loc.roadY;
         return ground.heightAt(loc, false);
     }
@@ -5643,7 +5687,7 @@ class Vehicle {
 
         // A world's wall touched by the tyres alone, at a glance, is a brush (wallTouch): the bike is held at the face
         if (world && !this.crashed) this.brushStep(deltaTime);
-        const brushed = world && !this.crashed && this.brushWall(zone, projection, halfRoadWidth, deltaTime);
+        const brushed = world && !this.crashed && !zone.foot && this.brushWall(zone, projection, halfRoadWidth, deltaTime);
 
         // At walking pace (wallBrush.slowMs) a wall is no crash, wherever the bike met it: it is put back the step it
         // came and stands against the wall (a wall met where the brush finds no face of its own, the inside of leg 3's
@@ -5660,23 +5704,26 @@ class Vehicle {
             this.crashed = true;
             this.crashWhy = 'wall';
             // The wall's face, out of it toward the road, for how the rider meets it (Vehicle.riderCrash)
-            this.hitFrom(-sign * perpX, -sign * perpZ);
+            // (from under the road, its outer face, and out of it away from the road)
+            const out = zone.foot ? sign : -sign;
+            this.hitFrom(out * perpX, out * perpZ);
             this.fallingOffCliff = false; // Not falling, we hit a wall
-            this.crashAngle = sign * Math.PI / 6; // Crash leaning into the wall
+            this.crashAngle = -out * Math.PI / 6; // Crash leaning into the wall
             // A world's crash says what it was (a leg's crash card has its own words)
             if (world) this.crashCause = 'Hit the wall';
             console.log(`CRASHED! Hit the ${sideName} wall at`, (this.speed * 2.237).toFixed(1) + ' mph');
 
             // Move bike back to the wall face and apply bounce
-            const adjustment = sign * zone.start - perpDistance;
+            const adjustment = sign * (zone.foot ? zone.foot + 0.1 : zone.start) - perpDistance;
             this.position.x += perpX * adjustment;
             this.position.z += perpZ * adjustment;
 
-            // Bounce off the wall - toward road center
-            const bounceDir = new THREE.Vector3(-sign * perpX, 0, -sign * perpZ);
+            // Bounce off the wall, back the way it came
+            const bounceDir = new THREE.Vector3(out * perpX, 0, out * perpZ);
             this.velocity = bounceDir.multiplyScalar(this.speed * 0.2);
             this.velocity.y = 0.5; // Small upward bounce
-        } else if (zone.kind === 'wall' && this.crashed && !this.fallingOffCliff) {
+        } else if (zone.kind === 'wall' && this.crashed && !this.fallingOffCliff && !(world && this.position.y < projection.y - Vehicle.SLIDE_CLIMB_M)) {
+            // (not one at the foot of the wall, under the road it holds: update stops that one)
             // A bike already sliding on its side (it hit a trunk or a rock
             // first) stops at the wall instead of sliding through it into
             // ground it can no longer be placed on
@@ -5995,17 +6042,29 @@ class Vehicle {
     // The layer is an 8 m grid read at the nearest node, so a face between stacked strands reaches up to 4 m
     // toward the road, onto flat verge. Tunnel and gallery rock, bridge parapets and the parapets of
     // retaining walls stay solid.
-    worldZone(zone, loc, roadY = loc.roadY) {
+    // `body`: the height of a rider who came off, or of a point of him, in place of the bike's. Under the road it is at
+    // the foot of the wall that holds it, which is as thick there as it is drawn: `foot` is its outer face (m from the
+    // ride's line). A bike that slides on its side stops 2 * WALL_BACK_M before it: its rider lies up to that far ahead of it
+    worldZone(zone, loc, roadY = loc.roadY, body = null) {
+        const y = body === null ? this.position.y : body, foot = y < roadY - Vehicle.SLIDE_CLIMB_M;
+        // On a side road that passes over or under the ride, nothing of the ride's stands in the way
+        const over = this.environment.ground;
+        if (zone.kind !== 'road' && typeof over.passRideY === 'function' && over.passRideY(loc, y, roadY) !== null) return { kind: 'road', side: over.roadSide, sign: zone.sign, start: Math.abs(loc.lateral) };
         if (zone.kind !== 'wall' && zone.kind !== 'fall') return this.worldSurface(zone, loc);
         // A retaining wall's parapet (WorldGround.zoneAt) stands where it is drawn, whatever the land beyond it
-        if (zone.parapet) return zone;
+        // (over its own thickness: past that is the land it stands over. Read as the parapet out to WORKS_REACH_M, a
+        // bike on the land 22 m from a bridge or a retaining wall was put up at the ride's height, 9 m over the land, and
+        // crashed into a wall that is not there)
+        const face = zone.start + WorldGround.PARAPET_DEEP_M - (foot && !(body === null && this.crashed) ? 2 * WorldGround.WALL_BACK_M : 0);
+        const past = !!zone.line && Math.abs(loc.lateral) > face;
+        if (zone.parapet && !past) return foot ? { ...zone, foot: face } : zone;
         const world = this.worldPhysics;
         const ground = this.environment.ground;
         const route = this.environment.route;
         if (typeof ground.heightAt !== 'function' || typeof ground.position !== 'function' || !Number.isFinite(roadY)) return zone;
         const point = route.points && route.points[Math.max(0, Math.min(route.points.length - 1, loc.index))];
         const flags = point && point.flags;
-        if (flags && (flags.tunnel || flags.gallery || flags.bridge)) return zone;
+        if (flags && (flags.tunnel || flags.gallery || (flags.bridge && !past))) return zone;
         const scratch = this.worldZoneLoc || (this.worldZoneLoc = {});
         scratch.index = loc.index;
         scratch.lateral = loc.lateral;

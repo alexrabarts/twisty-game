@@ -143,8 +143,8 @@ describe('the table', () => {
         }
     });
 
-    test('the four modes are Rain, Road, Sport and Track, and the default is the one with every multiplier at 1', () => {
-        expect(RiderModes.MODES.map(mode => mode.name)).toEqual(['Rain', 'Road', 'Sport', 'Track']);
+    test('the modes are Easy, Rain, Road, Sport and Track, and the default is the one with every multiplier at 1', () => {
+        expect(RiderModes.MODES.map(mode => mode.name)).toEqual(['Easy', 'Rain', 'Road', 'Sport', 'Track']);
         const plain = RiderModes.MODES.filter(mode => Object.keys(mode.tune).length === 0);
         expect(plain.map(mode => mode.id)).toEqual([RiderModes.DEFAULT]);
         // Its assist is the assist's own default: the level of a ride with no mode
@@ -164,7 +164,7 @@ describe('the table', () => {
         }
     });
 
-    test('a made-up fifth row works through the same code', () => {
+    test('a made-up row works through the same code', () => {
         const brake = () => { const v = onPlane(); return v.worldBrakeDecel(v.worldMultipliers()); };
         const one = brake();
         RiderModes.MODES.push({ id: 'made-up', name: 'Made up', tone: '', assist: 'low', hint: 'A row no code knows', tune: { brake: 1.3 } });
@@ -174,11 +174,11 @@ describe('the table', () => {
         expect(storage.kept[RiderModes.KEY]).toBe('made-up');
         expect(brake()).toBeCloseTo(one * 1.3, 9);
         expect(onRoad().assistShare()).toBe(WorldPhysics.assistLevels.low);
-        // It is stored and read back, and the step goes round five
+        // It is stored and read back, and the step goes round them all
         expect(RiderModes.start({ storage }).id).toBe('made-up');
         const round = [];
-        for (let i = 0; i < 5; i++) round.push(RiderModes.step(0).mode.id);
-        expect(round).toEqual([...RiderModes.MODES.slice(0, 4).map(mode => mode.id), 'made-up']);
+        for (let i = 0; i < RiderModes.MODES.length; i++) round.push(RiderModes.step(0).mode.id);
+        expect(round).toEqual([...RiderModes.MODES.slice(0, -1).map(mode => mode.id), 'made-up']);
     });
 
     test('a row with an id the tuning does not know is refused aloud', () => {
@@ -331,8 +331,8 @@ describe('the hairpin assist follows the mode', () => {
             expect(leg.assistShare()).toBe(0);
         }
         const shares = RiderModes.MODES.map(mode => WorldPhysics.assistLevels[mode.assist]);
-        // Rain and Road the whole assist, Sport less, Track none
-        expect(shares).toEqual([1, 1, 0.5, 0]);
+        // Easy, Rain and Road the whole assist, Sport less, Track none
+        expect(shares).toEqual([1, 1, 1, 0.5, 0]);
     });
 
     test('an old assist setting is moved to the default mode once, and its key is not read again', () => {

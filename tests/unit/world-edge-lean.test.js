@@ -139,7 +139,7 @@ describe('the lean limit by the distance to the outside edge', () => {
             rows.push(`${mode.id} ${ratio.toFixed(4)}`);
             expect(ratio).toBeCloseTo(1 + rule.extra * share, 3);
         }
-        expect(RiderModes.MODES.map(mode => WorldAssist.share(WorldPhysics, mode.assist)).sort()).toEqual([0, 0.5, 1, 1]);
+        expect(RiderModes.MODES.map(mode => WorldAssist.share(WorldPhysics, mode.assist)).sort()).toEqual([0, 0.5, 1, 1, 1]);
         console.log(`the grip of the lean at the edge over the plain one, by mode: ${rows.join(', ')}`);
     });
 
