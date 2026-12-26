@@ -477,6 +477,64 @@ const GroundTex = {
         return c.map(v => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
     },
 
+    // The colour the ground is drawn in, by its fields and not its fine texture, for what grows on it: `groundTone(land, xz,
+    // rise, dist)`, from the land's own colour, the place, how steep it is (0 flat, 1 upright) and how far off. It is the
+    // same sum as the three that draw the land (GroundCover.inject's fields, inject below, LandShade.patch's detail), read
+    // from above. What they change, this changes with them: tests/unit/gpu-grass.test.js holds the numbers the same
+    tone(shader) {
+        const G = GroundTex, C = GroundCover;
+        const f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
+        const v3 = c => `vec3(${c.map(v => f(Math.round(v * 100000) / 100000)).join(', ')})`;
+        const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        const p = LandShade.PALETTE, means = [p.grass, p.dry, G.SOIL, p.scree, p.rock].map(G.linear), pm = G.PATCH_MEAN;
+        const { uGround, tGroundPatch } = G.uniforms, { uGroundCover } = C.uniforms, { uDetail } = LandShade.uniforms;
+        Object.assign(shader.uniforms, { uGround, tGroundPatch, uGroundCover, uDetail });
+        return `
+uniform float uGround;
+uniform float uGroundCover;
+uniform float uDetail;
+uniform sampler2D tGroundPatch;
+float toneHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float toneNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(toneHash(i), toneHash(i + vec2(1.0, 0.0)), u.x), mix(toneHash(i + vec2(0.0, 1.0)), toneHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+vec3 groundTone(vec3 land, vec2 xz, float rise, float dist) {
+    vec3 base = land;
+    float macroAt = uGroundCover * (1.0 - smoothstep(${f(C.NEAR_M)}, ${f(C.MACRO_M)}, dist)) * (1.0 - smoothstep(0.42, 0.56, rise));
+    if (macroAt > 0.0) {
+        float flat1 = 1.0 - smoothstep(0.2, 0.42, rise);
+        float m1 = toneNoise(xz * 0.23 + 5.0), m2 = toneNoise(xz * 0.071 + 11.0), m3 = toneNoise(xz * 0.61 + 3.0);
+        float light = dot(base, vec3(0.2126, 0.7152, 0.0722));
+        vec3 macro = mix(base, ${v3(C.STRAW)} * light / ${f(+lum(C.STRAW).toFixed(5))}, smoothstep(0.4, 0.78, m1 * 0.55 + m2 * 0.45) * 0.3 * flat1);
+        macro = mix(macro, ${v3(C.SOIL)} * light * 0.85 / ${f(+lum(C.SOIL).toFixed(5))}, smoothstep(0.5, 0.8, m2 * 0.6 + m3 * 0.4) * 0.25 * flat1);
+        base = mix(base, macro * (0.9 + 0.2 * m3), macroAt);
+    }
+    float fields = 1.0 - smoothstep(${f(G.FIELDS_NEAR_M)}, ${f(G.FIELDS_FAR_M)}, dist);
+    if (uGround > 0.0 && fields > 0.0) {
+        vec3 grassMean = ${v3(means[0])}, dryMean = ${v3(means[1])}, soilMean = ${v3(means[2])}, screeMean = ${v3(means[3])}, rockMean = ${v3(means[4])};
+        base = mix(base, rockMean, smoothstep(0.42, 0.56, rise) * 0.85 * fields);
+        vec4 field = textureLod(tGroundPatch, xz / ${f(G.PATCH_M)}, 1.0) * 0.6 + textureLod(tGroundPatch, mat2(0.8, -0.6, 0.6, 0.8) * (xz / ${f(G.PATCH2_M)}) + 0.37, 1.0) * 0.4;
+        const vec4 mean = vec4(${pm.map(v => f(v)).join(', ')});
+        float steep = smoothstep(0.234, 0.427, rise), veg = 1.0 - steep;
+        vec3 dg = dryMean - grassMean;
+        float dry = clamp(dot(base - grassMean, dg) / dot(dg, dg), 0.0, 1.0);
+        float dryHere = clamp(dry + (field.b - mean.b) * 1.3, 0.0, 1.0);
+        float lumRock = dot(rockMean, vec3(0.2126, 0.7152, 0.0722)), lumScree = dot(screeMean, vec3(0.2126, 0.7152, 0.0722));
+        vec3 face = mix(rockMean, screeMean, clamp((dot(base, vec3(0.2126, 0.7152, 0.0722)) - lumRock) / (lumScree - lumRock), 0.0, 1.0));
+        vec3 stones = screeMean * mix(${f(G.STONE_IN_GRASS)}, 1.0, steep);
+        float soil = field.r * 0.75, stone = field.g * 0.35, bare = min(1.0, soil + stone);
+        float soilE = mean.r * 0.75, stoneE = mean.g * 0.35, bareE = min(1.0, soilE + stoneE);
+        vec3 here = veg * ((1.0 - bare) * mix(grassMean, dryMean, dryHere) + soil * soilMean + stone * stones) + steep * face;
+        vec3 whole = veg * ((1.0 - bareE) * mix(grassMean, dryMean, dry) + soilE * soilMean + stoneE * stones) + steep * face;
+        base = mix(base, base * here / max(whole, vec3(1e-4)) * (1.0 + (field.a - mean.a) * 0.35 * veg), fields);
+    }
+    float fine = toneNoise(xz * 0.45) * 0.4 + toneNoise(xz * 0.11) * 0.35 + toneNoise(xz * 0.029) * 0.25;
+    return base * mix(1.0, 0.5 + 1.0 * fine, (1.0 - smoothstep(120.0, 1400.0, dist)) * uDetail) * (0.86 + 0.28 * toneNoise(xz * 0.006));
+}`;
+    },
+
     // Adds the ground to a land tile's compiling shader (LandShade.patch with detail: it has vLandPos).
     // The fields' means must be known: patch() sets them, and the values below are what it makes
     inject(shader) {
