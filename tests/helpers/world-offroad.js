@@ -137,7 +137,7 @@ export async function leaveRoad(game, env, place, { speed, mode = 'exit', assist
     if (log) log.length = 0;
     const side = place.side;
     const { v, step } = makeRider(game, env, place.s, side * (p0.width / 2 - 1), side * (mode === 'exit' ? 20 : 8) * Math.PI / 180, speed, assist, rider);
-    const out = { end: 'ride', endS: null, entry: null, at2: null, at5: null, offM: 0, offS: 0, cause: null };
+    const out = { end: 'ride', endS: null, entry: null, at2: null, at5: null, steep5: 0, offM: 0, offS: 0, cause: null };
     let left = null, time = 0, settled = place.s;
     const aim = {};
     for (let tick = 0; tick < seconds * 60; tick++) {
@@ -160,6 +160,8 @@ export async function leaveRoad(game, env, place, { speed, mode = 'exit', assist
         if (left !== null) {
             if (off) { out.offS += DT; out.offM += Math.hypot(v.position.x - x0, v.position.z - z0); }
             const since = time - left;
+            // (the steepest land it was on in its first 5 s off the road)
+            if (since <= 5) out.steep5 = Math.max(out.steep5, v.landSteep || 0);
             if (out.at2 === null && since >= 2) out.at2 = Math.round(v.speed * 100) / 100;
             if (out.at5 === null && since >= 5) out.at5 = Math.round(v.speed * 100) / 100;
         }
