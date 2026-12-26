@@ -2716,19 +2716,27 @@ class WorldEnvironment {
         // and left flaps and islands of asphalt on the grass at nearly every junction
         {
             const R = WorldEnvironment.CORNER_M;
-            const corner = (x, y, z, a) => {
+            // (a side road's height is the one it is ridden and drawn at, or `own` where its own works ask before it is drawn: the
+            // map's, which the junction holds it away from, lay up to 0.9 m over it, and the asphalt with it)
+            const corner = (x, y, z, a, own = null) => {
                 let b = Infinity, at = null;
-                this.carriageways.each(x, z, R, r => { if (-r.depth < b && Math.abs(r.y - y) <= WorldEnvironment.SIDE_GORE_RISE_M + 0.1 * a) { b = -r.depth; at = r; } }, true);
-                if (!at) { const own = y - RoadMesh.PAVING_UNDER_M, under = foot.sideBelow(x, own, z); return { p: [x, under === null ? own : Math.min(own, under - WorldEnvironment.SIDE_GORE_NEAR_M), z], f: a + 0.01 }; }
-                const far = Math.hypot(at.x - x, at.z - z) || 1, on = Math.min(1, (Math.max(b, 0) + 0.2) / far);
-                const drawn = this.sideDrawnY(x + (at.x - x) * on, z + (at.z - z) * on, at.y), side = drawn === null ? at.y : Math.min(at.y + 0.3, drawn);
+                this.carriageways.each(x, z, R, r => {
+                    if (-r.depth >= b) return;
+                    const far = Math.hypot(r.x - x, r.z - z) || 1, on = Math.min(1, (Math.max(-r.depth, 0) + 0.2) / far), px = x + (r.x - x) * on, pz = z + (r.z - z) * on;
+                    const rides = own === null ? this.ground.sideRoadY(px, pz, 0.3) : own;
+                    if (rides === null || Math.abs(rides - y) > WorldEnvironment.SIDE_GORE_RISE_M + 0.1 * a) return;
+                    b = -r.depth;
+                    at = { x: px, z: pz, y: rides };
+                }, true);
+                if (!at) { const mid = y - RoadMesh.PAVING_UNDER_M, under = foot.sideBelow(x, mid, z); return { p: [x, under === null ? mid : Math.min(mid, under - WorldEnvironment.SIDE_GORE_NEAR_M), z], f: a + 0.01 }; }
+                const drawn = own === null ? this.sideDrawnY(at.x, at.z, at.y) : null, side = drawn === null ? at.y : Math.min(at.y, drawn);
                 const round = WorldEnvironment.cornerOut(a, b);
                 const share = b <= 0 ? 1 : a / (a + b);
-                const own = (y - RoadMesh.PAVING_UNDER_M) * (1 - share) + (side - WorldEnvironment.SIDE_GORE_NEAR_M) * share, under = foot.sideBelow(x, own, z);
+                const mid = (y - RoadMesh.PAVING_UNDER_M) * (1 - share) + (side - WorldEnvironment.SIDE_GORE_NEAR_M) * share, under = foot.sideBelow(x, mid, z);
                 return {
                     // (never over a side road that lies lower there: one that falls away beside the ride had the corner's asphalt
                     // across it, up to 0.9 m up)
-                    p: [x, under === null ? own : Math.min(own, under - WorldEnvironment.SIDE_GORE_NEAR_M), z],
+                    p: [x, under === null ? mid : Math.min(mid, under - WorldEnvironment.SIDE_GORE_NEAR_M), z],
                     // (on under the side road as far as the grid reaches: a road's end is square as drawn and round as it is
                     // measured, and between the two lay a hole in the asphalt, leg 9's j4)
                     f: round + 0.01
@@ -2738,14 +2746,12 @@ class WorldEnvironment {
             if (aprons) foot.corner = corner;
             // Whether ground at this height would lie on a side road or its verge
             foot.sideBelow = (x, y, z) => {
-                let low = null;
-                this.carriageways.each(x, z, RoadMesh.SIDE_UNDER_REACH_M, r => { if (y > r.y - 0.1 && y < r.y + 3 && (low === null || r.y < low)) low = r.y; }, true);
-                return low;
+                const side = this.ground.sideRoadY(x, z, RoadMesh.SIDE_UNDER_REACH_M);
+                return side !== null && y > side - 0.1 && y < side + 3 ? side : null;
             };
             foot.sideOver = (x, y, z) => {
-                let over = false;
-                this.carriageways.each(x, z, RoadSurface.VERGE_M, r => { if (y > r.y - 0.15 && y < r.y + 3) over = true; }, true);
-                return over;
+                const side = this.ground.sideRoadY(x, z, RoadSurface.VERGE_M);
+                return side !== null && y > side - 0.15 && y < side + 3;
             };
             // The height of that asphalt over a place of a side road's own works near height `y`, or null where none lies:
             // the ground under its verge keeps under it too
@@ -2753,7 +2759,7 @@ class WorldEnvironment {
                 let a = Infinity, edge = null, i = -1;
                 this.carriageways.each(x, z, R, r => { if (r.road === -1 && -r.depth < a && Math.abs(r.y - y) <= 1) { a = -r.depth; edge = r.y; i = r.i; } });
                 if (edge === null || (this.route.points[i].bits | this.route.points[i + 1].bits) & 7) return null;
-                const at = corner(x, edge, z, Math.max(0, a));
+                const at = corner(x, edge, z, Math.max(0, a), y);
                 return at.f < RoadMesh.CORNER_STEP_M / 2 ? at.p[1] : null;
             };
         }
