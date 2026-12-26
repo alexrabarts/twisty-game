@@ -3663,9 +3663,10 @@ class Vehicle {
         }
 
         // Under fallSpeed the bike holds itself up only near upright: leaned past tipLeanDeg for tipS it falls over to
-        // that side; nearer upright the rider has a foot down (updateWorldSpeed) and the lean eases out
+        // that side; nearer upright the rider has a foot down (updateWorldSpeed) and the lean eases out. In the easy mode
+        // (RiderGuard) it never falls over at walking pace: most of the rides of a child who hits keys ended there
         const tip = world.tipLeanDeg * Math.PI / 180;
-        if (v < world.fallSpeed && Math.abs(this.leanAngle) > tip) {
+        if (v < world.fallSpeed && Math.abs(this.leanAngle) > tip && !(typeof RiderGuard !== 'undefined' && RiderGuard.on)) {
             this.tipTimerS += deltaTime;
             if (this.tipTimerS >= world.tipS) this.worldCrash('Fell over at walking pace: too much lean to put a foot down', 'tip', 'stall');
         } else {
