@@ -3172,3 +3172,11 @@ Left: a bike on the land over a tunnel, off any road, is still read at the tunne
 
 - The owner, on that: "it should still respond to user input unless we're at the edge of the road". The guard still took hold in mid-road when it read a run off ahead, held on until 1 m further in, shut the throttle early for bends and took the wheelie away. The steer is now the rider's own beyond 1.8 m and 0.9 s of an edge (new test). The bike no longer falls over at walking pace in this mode, where most rides with random keys ended.
 - The children over 2.6 km on each of three spans: the one who never steers crashes on none, the left key on two, the right key on one, random keys on two. The test counts the metres ridden now and not the place reached, because a child can turn round by its own steer.
+
+## 26 December 2026: grass further out on WebGPU
+
+- The owner: "now we have webgpu can we increase the draw distance of the grass and trees? doesn't it make that much cheaper?". The trees already stand on all the land that is loaded on WebGPU, with no cap (WebGL draws 900 at the most). The grass ended at 112 m on both, and at 42 m on High.
+- **High**: grass to 112 m, 42 before. This is the change to see: the hillsides were bare past the verge. Three places on leg 7, Mac mini, 2880 x 1800: 15.5, 16.8 and 24.5 ms before, 16.2, 18.0 and 26.2 ms now.
+- **Full and above**: grass to 220 m, 112 before. 17.6, 34.0 and 47.2 ms before, 19.0, 36.9 and 51.5 ms now.
+- **Medium and below**, where a phone starts: 46 m, as good as before.
+- It is not free. The cost is the pixels the blades cover, and WebGPU does not take that away: a blade every 0.5 m or every 0.85 m in the far ring cost the same to 0.9 ms. On Auto a slow frame drops the far ring first.
