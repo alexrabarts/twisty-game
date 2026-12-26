@@ -208,6 +208,26 @@ describe('the landing rules', () => {
         expect(Vehicle.CRASH_CAUSES[side.why]).toBe('lowside');
     });
 
+    test('a skip off a small edge is no fall for a leaned bike, however far it leans; a drop is', () => {
+        // The road's level, then `down` m lower: as off a road's edge onto its verge
+        const edge = down => world(z => (z < 100 ? 0 : z < 100 + down ? -(z - 100) : -down));
+        const leaned = { to: 130, each: v => { if (v.isJumping) v.leanAngle = 60 * Math.PI / 180; } };
+        const skip = ride(edge(0.35), 10, leaned);
+        expect(skip.flights.length).toBeGreaterThan(0);
+        expect(skip.flights[0].landing.airS).toBeLessThan(AIR.shortS);
+        expect([skip.crashed, skip.cause]).toEqual([false, null]);
+        const drop = ride(edge(2), 10, leaned);
+        expect(drop.cause).toMatch(/^Landed/);
+    });
+
+    test('a short bank does not set the bike turning at the whole of rateMost: the suspension takes part of the jolt', () => {
+        // (half a metre up at 0.6, then level: old and new both leave it nose up, the old at the whole 1.5 rad/s)
+        let rate = null;
+        ride(world(z => (z < 100 ? 0 : Math.min(0.5, 0.6 * (z - 100)))), 10, { to: 125, each: v => { if (v.isJumping && rate === null) rate = v.jumpAngularVel; } });
+        expect(rate).toBeLessThan(0);
+        expect(Math.abs(rate)).toBeLessThan(0.75 * AIR.rateMost);
+    });
+
     test('a little off: a rough landing, ridden on with some speed lost', () => {
         const r = ride(env, 20, { to: 200, each: v => { if (v.isJumping) v.jumpRotation = (AIR.noseDeg + 5) * Math.PI / 180 - Math.atan(-0.3); } });
         const landing = r.flights[0].landing;
