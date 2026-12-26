@@ -2747,10 +2747,19 @@ class WorldEnvironment {
             };
             corner.radius = R;
             if (aprons) foot.corner = corner;
+            // (a side road's surface as drawn, on its carriageway and one step of the asphalt's grid past it)
+            foot.sideDrawn = (x, y, z) => (this.ground.sideRoadY(x, z, RoadMesh.CORNER_STEP_M) === null ? null : this.sideDrawnY(x, z, y));
             // Whether ground at this height would lie on a side road or its verge
             foot.sideBelow = (x, y, z) => {
                 const side = this.ground.sideRoadY(x, z, RoadMesh.SIDE_UNDER_REACH_M);
                 return side !== null && y > side - 0.1 && y < side + 3 ? side : null;
+            };
+            // Whether a place lies under a side road, up to `reach` past its carriageway, or under the ride
+            foot.underSide = (x, y, z, reach) => {
+                const side = this.ground.sideRoadY(x, z, reach);
+                if (side !== null && y < side && y > side - 1.5) return true;
+                const ride = this.rideSurfaceAt(x, z, y);
+                return ride !== null && y < ride;
             };
             foot.sideOver = (x, y, z) => {
                 const side = this.ground.sideRoadY(x, z, RoadSurface.VERGE_M);
