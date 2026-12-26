@@ -266,7 +266,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
         const make = (g) => {
             const { name, type, count } = g;
             if (own[name]) return own[name]();
-            if (material.isPointsMaterial && name === 'size') return uniform('float', f => f.material.size * renderer.getPixelRatio());
+            if (material.isPointsMaterial && name === 'size') return uniform('float', f => f.material.size * renderer.getPixelRatio() * (typeof Graphics !== 'undefined' ? Graphics.drawnShare.value : 1));
             if (material.isPointsMaterial && name === 'scale') return uniform('float', () => renderer.getSize(_size).y / 2);
             if (material.isSpriteMaterial && name === 'center') return uniform('vec2', f => f.object.center);
             const value = frame => program(frame.material, renderer).shader.uniforms[name];

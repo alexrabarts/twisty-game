@@ -206,7 +206,9 @@ class WeatherSystem {
             uTravel: { value: new THREE.Vector3() },
             uFall: { value: 0 },
             uSpan: { value: new THREE.Vector3(span, 130, span) },
-            uCap: { value: cap }
+            uCap: { value: cap },
+            // (the cap is in the canvas's pixels: Graphics.holdPoints)
+            uDrawnShare: WeatherSystem.drawnShare
         };
         material.customProgramCacheKey = () => 'rain-streaks';
         material.onBeforeCompile = shader => {
@@ -214,7 +216,7 @@ class WeatherSystem {
             shader.vertexShader = `
                 attribute float velocity;
                 uniform vec3 uShift, uTravel, uSpan;
-                uniform float uFall, uCap;
+                uniform float uFall, uCap, uDrawnShare;
                 varying vec3 vStreak;
             ` + shader.vertexShader.replace('#include <begin_vertex>', `
                 vec3 lower = vec3(-0.5 * uSpan.x, -40.0, -0.5 * uSpan.z);
@@ -233,7 +235,7 @@ class WeatherSystem {
                 vec2 axis = speed > 0.01 ? flow / speed : vec2(0.0, -1.0);
                 float fade = smoothstep(0.8, 4.0, depth) * (1.0 - smoothstep(0.4, 0.5, max(abs(transformed.x), abs(transformed.z)) / uSpan.x));
                 vStreak = vec3(axis, fade * mix(0.34, 0.84, smoothstep(4.0, 22.0, depth)));
-                gl_PointSize = min(uCap * 0.8, gl_PointSize * clamp(speed / 44.0, 0.45, 1.16));
+                gl_PointSize = min(uCap * uDrawnShare * 0.8, gl_PointSize * clamp(speed / 44.0, 0.45, 1.16));
             `);
             shader.fragmentShader = 'varying vec3 vStreak;\n' + shader.fragmentShader.replace('#include <map_particle_fragment>', `
                 #ifdef USE_MAP
@@ -283,6 +285,7 @@ class WeatherSystem {
     // The points stay out of sight until setMix gives their weather a share
     addSystem(type, geometry, material, count, extent = 100) {
         const points = new THREE.Points(geometry, material);
+        if (typeof Graphics !== 'undefined') Graphics.holdPoints(material);
         points.frustumCulled = false; // Volume always surrounds the camera
         points.visible = false;
         geometry.setDrawRange(0, 0);
@@ -293,13 +296,16 @@ class WeatherSystem {
         this.systems[type] = { points, count, extent, parked: false };
     }
 
+    static get drawnShare() { return typeof Graphics !== 'undefined' ? Graphics.drawnShare : { value: 1 }; }
+
     // Point sprites grow without limit as they near the camera: a drop
     // passing the lens covered a quarter of the screen. Cap the size.
     capPointSize(material, maxPixels) {
         material.onBeforeCompile = (shader) => {
-            shader.vertexShader = shader.vertexShader.replace(
+            shader.uniforms.uDrawnShare = WeatherSystem.drawnShare;
+            shader.vertexShader = 'uniform float uDrawnShare;\n' + shader.vertexShader.replace(
                 '#include <fog_vertex>',
-                `#include <fog_vertex>\n\tgl_PointSize = min(gl_PointSize, ${maxPixels.toFixed(1)});`
+                `#include <fog_vertex>\n\tgl_PointSize = min(gl_PointSize, ${maxPixels.toFixed(1)} * uDrawnShare);`
             );
         };
         // Distinct cap -> distinct program

@@ -24,6 +24,7 @@ class ParticleSystem {
     }
 
     trackGroup(particles) {
+        if (typeof Graphics !== 'undefined') particles.traverse(o => { if (o.isPoints) Graphics.holdPoints(o.material); });
         // Enforce the cap by retiring the oldest group
         if (this.particleGroups.length >= this.maxGroups) {
             const oldest = this.particleGroups.shift();

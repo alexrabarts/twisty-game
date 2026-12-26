@@ -3111,3 +3111,10 @@ A full run of the live version (99c4856b) had 17 failing suites that were not th
 - **What the side roads still have.** The crashes left in `world-side-roads` are real: a bike at 10 m/s and full lean leaves the mouth of a road at a hairpin's angle and drops 0.1 to 10 m. The recorded counts were measured before a bike could leave the ground.
 - **`world-build-steps` at 0.3 and 0.55 of the Tremola**: not the building in steps. A side road's chunk kept from an earlier window keeps the end of a wall as it was planned then (chunks 43, 56 and 70), and one more build of it settles. The data it reads was all there both times; what it does read that changed is not found.
 - **`world-structures`, `world-walls`, `world-wall-brush`**: already failing at 53170805 (2026-12-12), and better now than then (coplanar pairs 582 to 416). Most of the coplanar pairs are side roads that share a junction's ground.
+
+## 26 December 2026: smooth changes of graphics level
+
+- The owner asked what moves the graphics levels and whether they could blend, so that they can switch sooner. `Sharpness` (`js/quality.js`) now answers a slow quarter second with a 6 to 15% less sharp frame and gives it back in steps of 3%. The ladder steps only when that is spent, or of no use. With small steps in front of it, the ladder waits less: the grace after a change goes from 3 s to 1.5 s, and a step up needs 5 good seconds in place of 8.
+- Shadows and bloom fade over 0.5 s at a change of level.
+- Measured on a laptop at a phone's size: a frame in which the sharpness changes costs the same as the frame before it, on WebGL and WebGPU. 60 to 80% of the sharpness gave little time back there, because the processor filled the frame. That is the case the "of no use" rule is for.
+- Points, rain and snow have sizes in pixels, and take the share too (`Graphics.drawnShare`).
