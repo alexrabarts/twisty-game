@@ -2176,7 +2176,7 @@ class RoadMesh {
             const clear = (p, edge, away) => {
                 const q = underAt(p), at = foot && foot.corner ? foot.corner(p[0], edge, p[2], away) : null;
                 if (foot && !foot.corner && foot.cornerOver) { const y = foot.cornerOver(p[0], p[1], p[2]); return y === null ? q : [q[0], Math.min(q[1], y - 2.5 * RoadMesh.PAVING_GROUND_M), q[2]]; }
-                return at && at.f < RoadMesh.CORNER_STEP_M ? [q[0], Math.min(q[1], at.p[1] - RoadMesh.PAVING_GROUND_M), q[2]] : q;
+                return at && at.f < RoadMesh.CORNER_STEP_M / 2 ? [q[0], Math.min(q[1], at.p[1] - RoadMesh.PAVING_GROUND_M), q[2]] : q;
             };
             const wide = Math.hypot(pa[0] - ca[0], pa[2] - ca[2]);
             const near = !!sideUnder && [ca, cb, pa, pb].some(p => sideUnder(p[0], p[1], p[2], 2 * RoadMesh.SIDE_UNDER_PIECE_M, RoadSurface.VERGE_M) !== null)
@@ -2635,7 +2635,7 @@ class RoadMesh {
                 const land = (...ps) => ps.map(p => (foot.colour && foot.colour(p[0], p[2])) || RoadMesh.APRON_LINEAR);
                 const groundOut = foot.corner ? apronOut : pavingOut;
                 const lay = foot.corner
-                    ? (p, q, r, s) => RoadMesh.quad(groundOut, ...[p, q, r, s].map(e => [e[0], e[1] - RoadMesh.PAVING_GROUND_M, e[2]]), land(p, q, r, s))
+                    ? (p, q, r, s) => RoadMesh.quad(groundOut, p, q, r, s, land(p, q, r, s))
                     : (p, q, r, s) => RoadMesh.quad(groundOut, p, q, r, s, [RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR]);
                 // (from the ride's edge, PAVING_UNDER_M under it, sloping to the side road's near edge where that lies
                 // lower: laid level with the lower, the paving lay a side road's fall under the ride's edge)
@@ -2649,7 +2649,7 @@ class RoadMesh {
                 const under = (p, q) => {
                     if (!foot.corner) return p;
                     const at = foot.corner(p[0], q.c[1], p[2], Math.hypot(p[0] - q.c[0], p[2] - q.c[2]));
-                    return at.f < RoadMesh.CORNER_STEP_M ? [p[0], Math.min(p[1], at.p[1]), p[2]] : p;
+                    return at.f < RoadMesh.CORNER_STEP_M / 2 ? [p[0], Math.min(p[1], at.p[1] - RoadMesh.PAVING_GROUND_M), p[2]] : p;
                 };
                 const strip = (a0, b0, a1, b1, qa = null, qb = null) => {
                     // In pieces no longer than PAVING_PIECE_M out from the edge: no large flat face
@@ -2690,7 +2690,11 @@ class RoadMesh {
                             return y === null ? null : [e[0] + nx * run, Math.min(e[1], y - 0.1), e[2] + nz * run];
                         };
                         const fp = down(p), fq = down(q);
-                        if (nl > 0.01 && fp && fq && (fp[1] < p[1] - 0.2 || fq[1] < q[1] - 0.2)) lay(p, q, fq, fp);
+                        // (not where it does not reach the land, nor over a side road or its verge: it stood in the air at its foot
+                        // over a steep slope, and across the side road where that turns back past the corner)
+                        const reaches = (e, foot) => Math.hypot(foot[0] - e[0], foot[2] - e[2]) < RoadMesh.CORNER_SLOPE_M - 0.01;
+                        const clear = () => [0, 0.5, 1].every(u => [0.34, 0.67, 1].every(v => { const g = mix(mix(p, q, u), mix(fp, fq, u), v); return !foot.sideOver(g[0], g[1], g[2]); }));
+                        if (nl > 0.01 && fp && fq && (fp[1] < p[1] - 0.2 || fq[1] < q[1] - 0.2) && reaches(p, fp) && reaches(q, fq) && clear()) lay(p, q, fq, fp);
                     }
                     // (then on under the side road's edge at its own height, PAVING_TUCK_M: the ribbon closes the rest. Laid
                     // on under the whole road to its far edge, flat or along the road, it stood over the ribbon where the
@@ -4231,7 +4235,7 @@ class Carriageways {
                     if (Math.hypot(a.x + dx * t - x, a.z + dz * t - z) > Math.max(a.width, b.width) / 2 + margin + 1) continue;
                     route.nearestSegment(x, z, i, i, near);
                     const depth = near.width / 2 - near.distance;
-                    if (depth >= -margin) fn({ road: -1, depth, y: near.y, bits: a.bits | b.bits });
+                    if (depth >= -margin) fn({ road: -1, depth, y: near.y, i });
                 }
             }
         }
