@@ -3079,3 +3079,18 @@ The owner: "make more/all of that background in-game generated rather than flat?
 - Whole stretches had no tree at the graphics levels that hold a count. Two faults hid each other. `Game.budgetWindow` held room for every bike and car of the leg as if drawn: 135 000 to 189 000 triangles, for the 23 000 to 55 000 on show. And `Scenery`'s own count lost the far houses' share at every choice of trees, so it fell below nothing after a few kilometres and trees then came back with no limit at all.
 - The riders' share is now the most of them shown at once in the last minute (`Game.RIDER_SAMPLES`), `Game.RIDERS_LEAST` (60 000) at the least. The count keeps what it sets aside. No level's window moved.
 - Göschenen to the Susten, trees drawn at eight places from start to end, the count mended and the old share: level 3 805, 0, 0, 0, 0, 0, 220, 0; level 6 0, 0, 296, 640, 900, 900, 738, 698. With the new share: 900, 900, 0, 105, 468, 900, 737, 555 and 0, 900, 900, 900, 900, 900, 773, 698. The two places still at 0 stand at the 436 000 window, where the houses, the boulders and the land take the room first.
+
+## Joy-Cons and other Nintendo controllers (2026-12-25)
+
+- The owner: "could we use nintendo switch joy cons on macos or ipados?". Chrome's driver (`device/gamepad/nintendo_controller.cc`) joins a left and a right Joy-Con into one pad, "Joy-Con L+R", numbers its face buttons by where they lie (B at the bottom, where another pad has A), and gives ZL and ZR as 0 or 1 only.
+- So the triggers of a pad with a Nintendo id open over a moment: 0.3 at once, full 0.45 s later, shut in 0.15 s (`GamepadInput.SWITCH_TRIGGER`). Another maker's pad answers as before.
+- The hint names the buttons as they are printed (ZR, ZL, B, Y, X, +). SL and SR on a Joy-Con's rail are brake and throttle, for one held sideways.
+- Not tried on real Joy-Cons, nor in Safari, whose numbering of a Nintendo pad's face buttons was not read. One Joy-Con held sideways prints other letters than the hint.
+
+## The hairpin car park on the upper leg (2026-12-25)
+
+- The owner, of leg 5 km 3.9: "this car park is meant to be on the upper part of the hairpin, not the lower part". The row of `WorldPlaces.HAND` had said so since 2026-11-30, but `worlds/susten` was never imported again, so the game laid the row's `uncarved` stretch, the old place on the lower leg.
+- The row has no `uncarved` stretch now. The shipped land under the pad is benched to the lower leg, 6 to 8 m down, so the pad's edge stands on a retaining wall over it, as the ride's wall plan builds it (`RoadMesh.wallPlanSteps`). No data file changes, and a later import that carves the shelf needs no other change.
+- `world-hand-places` now holds the car park to the upper leg whether the folder is carved or not.
+- The wall stands in a strip of its own (`strip`, 7.6 m, and `WorldPlaces.STRIP_END_M` longer at each end), so its coping keeps off the 7 m of bays: with no strip it stood on them at 5 rows by the tapers.
+- `tests/helpers/world-place-clean.js` read an upright face by its box, which holds ground metres off a long face askew to the axes: 33 rows of this wall, 0.9 m clear of the bays, read as standing on them. It reads the face itself now, within 0.15 m. Checked the other way: a strip of 6 m, the wall on the bays, reads 43.
