@@ -5380,7 +5380,9 @@ class Vehicle {
         const next = c.pitch + (c.rate + tip) * dt;
         if (next >= pitch) {
             c.pitch = pitch;
-            c.rate = groundRate;
+            // (eased over loadS as the load is: the jolt of one step at a road's edge set the whole of rateMost, and the
+            // bike left the step turning over backwards, 55 to 99 degrees nose up)
+            c.rate += (groundRate - c.rate) * ease;
         } else {
             c.rate += tip;
             c.pitch = next;
@@ -5433,9 +5435,12 @@ class Vehicle {
         // (a crash keeps the speed it landed with: the fall takes it from there)
         const down = () => { this.speed = v; };
         // Leaned over, the tyres must hold the lean against the landing: past the grip's own lean limit always, past
-        // sideDeg in a landing over roughShare of the hard limit
+        // sideDeg in a landing over roughShare of the hard limit. A skip (under shortS) that comes down no harder than
+        // that is no landing to fall in: the tyres slide as they would had they never left the ground, and the grip's
+        // own rule there says whether they let go (a rider wide on a verge fell over a skip of 2 cm)
         const grip = Math.max(0.01, this.worldMultipliers().lateralFriction);
-        const side = Math.min(Math.atan(Math.tan(this.worldPhysics.leanCapDeg * deg) * grip), into > air.roughShare * hard ? air.sideDeg * deg : Infinity);
+        const skip = (this.airTime || 0) < air.shortS && into <= air.roughShare * hard;
+        const side = skip ? Infinity : Math.min(Math.atan(Math.tan(this.worldPhysics.leanCapDeg * deg) * grip), into > air.roughShare * hard ? air.sideDeg * deg : Infinity);
         if (rotation > air.roughNoseDeg * deg) {
             down();
             this.worldCrash(`Bad landing angle: front wheel first, ${Math.round(rotation / deg)}° nose down`, null, 'nose');
@@ -7425,7 +7430,8 @@ Vehicle.GROUND = Object.freeze({ acrossM: 0.4, segments: 10, footM: 0.15, steepM
 //   limit; rough (roughLoss of the speed, a wobble) up to roughNoseDeg, roughTailDeg and the hard limit; past any of
 //   them a crash. The hard limit is hardMs + hardPerPower x (jump power - 0.5) m/s. A lean past the grip's own limit
 //   there (WorldPhysics leanCapDeg by the surface's grip) is a crash, and past sideDeg in a landing over roughShare.
-// - A flight under shortS s is a skip: it lands by the same rules, but the game does not score it as a jump.
+// - A flight under shortS s is a skip: it lands by the same rules, but the game does not score it as a jump, and its
+//   lean is no crash in a landing under roughShare: the tyres slide on by the ground's own rule.
 Vehicle.AIR = Object.freeze({
     gravity: 9.81, travelM: 0.1, travelLeast: 0.07, travelMost: 0.15, pitchFall: 7, rateMost: 1.5, loadS: 0.1,
     spinUpS: 0.3, stopS: 0.25, pitchUp: 0.4, pitchDown: 1, wheelMs: 25,
