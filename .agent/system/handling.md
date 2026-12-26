@@ -271,7 +271,7 @@ Measured on the bike with the most power to spare, on the flat (`tests/unit/ride
 
 Before the owner's tuning of 2026-11-21 ("The defaults") the stops were 10.0, 9.0, 8.4 and 7.9 m, the lean-in 0.58, 0.52, 0.48 and 0.43 s and the rock 5.3, 6.3, 6.9 and 7.4 degrees. With no key ease the rock is 6.9, 7.6, 8.4 and 9.1 degrees now. Two things to know: in Rain the ease does not lower the rock at this tap (it did not before either), and Track's shorter taps rock the lean more than Road's (1.5 to 2.7 degrees against 0.6 to 1.7 at 0.08 s on, 0.08 s off), because its key ease is 0.8 of Road's on a lean rate of 1.2.
 
-**Easy**, first in the table, is Rain's bike with a top speed of 0.7 and a helper (`guard: true`, "The easy mode's help").
+**Easy**, first in the control, is Road's bike at its full speed, with Rain's wheelie and lowside, and a helper (`guard: true`, "The easy mode's help").
 
 Rules:
 
@@ -291,12 +291,12 @@ To add a mode: add one row to `RiderModes.MODES`. Use only ids of `Tuning.PARAMS
 
 The owner (26 December 2026): "a kids/assisted rider mode that guides the player back to the middle of the track if they drift to the edge and automatically brakes if they are going too fast into a corner". The code is `RiderGuard` (`js/world/riderguard.js`), called by the game's physics step between the inputs and `Vehicle.update`. Its numbers are in `RiderGuard.RULE`.
 
-- **Steer.** In the middle of the lane the steer is the rider's. The bike is read 0.8 s ahead, by its heading and its turn against the road's. When that place is within 1.5 m of the road's edge or 0.5 m of the centre line, the steer goes over to `LanePilot` and back when the bike is in the lane's middle and heads along it.
-- **Bends.** `LanePilot` gives the speed for the bends and crests ahead, at 0.55 of the lean and 0.6 of the brake it takes for the group's riders. Over that speed the throttle is shut and the bike is braked. It never opens the throttle, and holds 25 m/s (56 mph) at the most. A wheelie is off.
+- **Steer.** In the middle of the lane the steer is the rider's. The bike is read 0.8 s ahead, by its heading and its turn against the road's. When that place is within 1.5 m of the road's edge or 0.2 m of the centre line, up to 0.85 of the steer goes to `LanePilot` (all of it 0.8 m further out), and comes back when the bike is in the lane's middle and heads along it.
+- **Bends.** `LanePilot` gives the speed for the bends and crests ahead, at 0.7 of the lean and of the brake it takes for the group's riders. Over that speed the throttle is shut and the bike is braked. It never opens the throttle. A wheelie is off. There is no limit on the speed: the owner found 56 mph "too slow and no fun", and allows some crashes.
 - **Where.** On the ride's road and to 4 m past its edge, either way along it, and in the open lane of roadworks. On a side road or the open land the inputs are the rider's.
 - **Not covered.** Cars and the other riders: it does not brake for them.
 
-`tests/unit/rider-guard.test.js` rides three spans of 2.6 km on the Tremola as a child who holds the throttle and never steers, one who holds the left key, one who holds the right key and one who hits keys at random. None crashes, and none comes within 0.8 m of the road's edge.
+`tests/unit/rider-guard.test.js` rides three spans of 2.6 km on the Tremola as a child who holds the throttle and never steers, one who holds the left key, one who holds the right key and one who hits keys at random. They ride 31 km at up to 54 m/s with no crash or one between them; on the bike alone each crashes on every span, most within 10 m. The test asks for five times the distance, and no crash for the random keys.
 
 ## The edge lean
 

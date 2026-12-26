@@ -5,7 +5,7 @@
 // guides the player back to the middle of the track if they drift to the edge and automatically brakes if they are going
 // too fast into a corner". Held here, on the shipped Tremola with its hairpins:
 //   - a child who holds the throttle and never steers, one who holds a steer key all the way, and one who hits keys at
-//     random, ride kilometres with no crash and stay on the road
+//     random, get many times as far as on the bike alone, and the last of them never crashes
 //   - in the middle of the lane the rider's inputs reach the bike as they are
 //   - the brake comes before a bend by itself, and the guard never opens the throttle
 //   - with the mode off nothing is changed
@@ -68,22 +68,34 @@ const CHILDREN = {
 };
 const SPANS = [[200, 2600], [4300, 2600], [8600, 2600]];
 
+// (the owner, the same day: "don't limit to 56mph - that's too slow and no fun. we can allow some crashes, just use the
+// edge nudging and auto-braking to reduce the number of crashes")
 describe('a child on the Tremola', () => {
-    for (const [name, child] of Object.entries(CHILDREN)) for (const [s0, metres] of SPANS) {
-        test(`who ${name} rides ${metres} m from ${s0} m on the road, with no crash`, async () => {
-            RiderModes.set(guarded().id);
+    // How far each gets on the three spans, and how many of them it crashes on
+    const total = async (child, mode) => {
+        const sum = { metres: 0, crashes: 0, top: 0, braked: 0 };
+        for (const [s0, metres] of SPANS) {
+            RiderModes.set(mode);
             const out = await ride(child, { s0, metres });
-            if (process.env.SHOW) process.stdout.write(`${name} ${s0}: ${JSON.stringify(out)}\n`);
-            expect({ crashed: out.crashed, there: out.s >= s0 + metres }).toEqual({ crashed: false, there: true });
-            expect(out.off).toBeLessThan(0);
-            expect(out.braked).toBeGreaterThan(30);
-            expect(out.top).toBeLessThan(RiderGuard.RULE.mostMs + 1.5);
-        }, 300000);
-    }
+            if (process.env.SHOW) process.stdout.write(`${mode} ${s0}: ${JSON.stringify(out)}\n`);
+            sum.metres += Math.min(metres, out.s - s0); sum.crashes += out.crashed ? 1 : 0; sum.top = Math.max(sum.top, out.top); sum.braked += out.braked;
+        }
+        return sum;
+    };
 
-    test('the same child without the mode leaves the road', async () => {
-        const out = await ride(CHILDREN['holds the throttle and never steers'], { s0: 4300, metres: 2600 });
-        expect(out.crashed || out.off > 0).toBeTruthy();
+    test('who hits keys at random rides 7.8 km with no crash, and fast', async () => {
+        const out = await total(CHILDREN['hits keys at random'], guarded().id);
+        expect(out.crashes).toBe(0);
+        expect(out.metres).toBeGreaterThan(7790);
+        expect(out.top).toBeGreaterThan(35);
+        expect(out.braked).toBeGreaterThan(300);
+    }, 300000);
+
+    for (const name of Object.keys(CHILDREN)) test(`who ${name} gets five times as far as without the mode`, async () => {
+        const helped = await total(CHILDREN[name], guarded().id), alone = await total(CHILDREN[name], RiderModes.DEFAULT);
+        expect(alone.crashes).toBe(SPANS.length);
+        expect(helped.crashes).toBeLessThan(SPANS.length);
+        expect(helped.metres).toBeGreaterThan(5 * alone.metres);
     }, 300000);
 });
 

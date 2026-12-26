@@ -11,14 +11,14 @@ class RiderGuard {
         return Object.freeze({
             // The bike is read this far ahead (s); the lane's middle is the rider's to edgeM from the road's edge on one
             // side and to centreM from the centre line on the other, and never less than leastM each way
-            aheadS: 0.8, edgeM: 1.5, centreM: 0.5, leastM: 0.3,
+            aheadS: 0.8, edgeM: 1.5, centreM: 0.2, leastM: 0.3,
             // The steer goes over to the pilot across this much more (m), at riseS, and back to the rider at fallS. Once
             // begun it holds until the bike is within homeM of the lane's middle and heads along it within homeRad
-            blendM: 0.3, riseS: 0.08, fallS: 0.45, homeM: 0.3, homeRad: 0.06,
+            // It takes mostShare of the steer, a nudge which a rider who means it can lean against, and all of it firmM
+            // further out, where the road ends
+            blendM: 0.4, mostShare: 0.85, firmM: 0.8, riseS: 0.1, fallS: 0.45, homeM: 0.3, homeRad: 0.06,
             // The share of the lean and of the brake a bend is planned at, of what LanePilot takes
-            bendShare: 0.55, brakeShare: 0.6,
-            // The most speed (m/s, 56 mph): the mode's tuning takes a share of the bike's own, and that is still fast
-            mostMs: 25,
+            bendShare: 0.7, brakeShare: 0.7,
             // Past this from the road's edge (m) there is no help, and under this speed (m/s) no steer
             reachM: 4, walkMs: 1.5
         });
@@ -65,7 +65,7 @@ class RiderGuard {
         // (through roadworks the open lane)
         const side = Route.keepRight(1) * lane, offset = this.direction === 1 && env.roadworks ? env.roadworks.pilotLane(at.s, side) - side : 0;
         const order = this.order || (this.order = { bends: true });
-        order.speed = Math.min(rule.mostMs, vehicle.speed + 10);
+        order.speed = vehicle.speed + 10;
         order.offset = offset;
         order.dt = dt;
         const told = pilot.drive(vehicle, order, this.told || (this.told = {}));
@@ -80,7 +80,7 @@ class RiderGuard {
         const over = Math.max(off - (edgeLeft ? toEdge : toCentre), -off - (edgeLeft ? toCentre : toEdge));
         if (over > 0) this.held = true;
         else if (Math.abs(pilot.offM) < rule.homeM && Math.abs(pilot.headErr) < rule.homeRad) this.held = false;
-        const want = v < rule.walkMs ? 0 : Math.max(this.held ? 0.6 : 0, Math.min(1, over / rule.blendM));
+        const want = v < rule.walkMs ? 0 : Math.max(this.held ? 0.5 : 0, over > rule.firmM ? 1 : Math.min(rule.mostShare, over / rule.blendM));
         this.share += (want - this.share) * (1 - Math.exp(-dt / (want > this.share ? rule.riseS : rule.fallS)));
         input.steer += (told.steer - input.steer) * this.share;
 

@@ -24,8 +24,8 @@ const RiderModes = {
     MODES: [
         {
             id: 'easy', name: 'Easy', tone: 'info', assist: 'normal', guard: true,
-            hint: 'For kids and first rides: steers back to the middle of the lane, and brakes for the bends by itself',
-            tune: { topSpeed: 0.7, accel: 0.8, throttle: 0.7, brake: 0.9, steerRate: 0.9, steerKey: 1.15, wheeliePop: 0.6, wheelieLift: 0.6, lowside: 1.1 }
+            hint: 'For kids and first rides: full speed, with a nudge back from the edge and help with the brakes for the bends',
+            tune: { wheeliePop: 0.6, wheelieLift: 0.6, lowside: 1.1 }
         },
         {
             id: 'rain', name: 'Rain', tone: 'info', assist: 'normal',

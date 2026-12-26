@@ -3115,7 +3115,7 @@ A full run of the live version (99c4856b) had 17 failing suites that were not th
 ## 26 December 2026: late-summer brooks, the easy mode and the stuck bike
 
 - **Brooks** (the owner: "the small water streams look 'stuck on' and there are too many for a late-summer setting"). A brook is drawn only from where 3 km of stream drain into it, 1.5 km with a mapped fall: 296 runs to 56 in the Haslital. The shader sinks the water under the land by the eye's ray, so the near bank hides part of it and the far bank shows. A brook ends at the water it joins, and stops within 0.75 m at a road where it faded over 6 m. Trees and boulders stand where they did.
-- **Easy mode** (`RiderGuard`). Four kinds of child on three spans of the Tremola: no crash, and never nearer the road's edge than 0.8 m. With the first numbers (help from 1.1 m, blended over 0.5 m) a held outside key took the wheels 0.3 m past the edge in a hairpin, and the throttle held gave 48 m/s on the straight: the help now begins at 1.5 m and the speed is held at 25 m/s.
+- **Easy mode** (`RiderGuard`). Four kinds of child on three spans of 2.6 km of the Tremola. A first set of numbers with the speed held at 25 m/s had no crash, and the owner found it "too slow and no fun". At full speed, with 0.75 of the lean and never more than 0.85 of the steer, five of the twelve rides crashed. With 0.7, and all of the steer at the very edge, one ride in fifteen crashed (at walking pace), at up to 54 m/s. On the bike alone all twelve crash.
 - **Stuck** (`StuckWatch`). 3 s of throttle and no way made puts the bike back on the road. The pause panel has a button for it.
 
 ## 26 December 2026: side roads, the rider who slows and the walls that were not there
