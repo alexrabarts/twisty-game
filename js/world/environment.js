@@ -2719,13 +2719,16 @@ class WorldEnvironment {
             const corner = (x, y, z, a) => {
                 let b = Infinity, at = null;
                 this.carriageways.each(x, z, R, r => { if (-r.depth < b && Math.abs(r.y - y) <= WorldEnvironment.SIDE_GORE_RISE_M + 0.1 * a) { b = -r.depth; at = r; } }, true);
-                if (!at) return { p: [x, y - RoadMesh.PAVING_UNDER_M, z], f: a + 0.01 };
+                if (!at) { const own = y - RoadMesh.PAVING_UNDER_M, under = foot.sideBelow(x, own, z); return { p: [x, under === null ? own : Math.min(own, under - WorldEnvironment.SIDE_GORE_NEAR_M), z], f: a + 0.01 }; }
                 const far = Math.hypot(at.x - x, at.z - z) || 1, on = Math.min(1, (Math.max(b, 0) + 0.2) / far);
                 const drawn = this.sideDrawnY(x + (at.x - x) * on, z + (at.z - z) * on, at.y), side = drawn === null ? at.y : Math.min(at.y + 0.3, drawn);
                 const round = WorldEnvironment.cornerOut(a, b);
                 const share = b <= 0 ? 1 : a / (a + b);
+                const own = (y - RoadMesh.PAVING_UNDER_M) * (1 - share) + (side - WorldEnvironment.SIDE_GORE_NEAR_M) * share, under = foot.sideBelow(x, own, z);
                 return {
-                    p: [x, (y - RoadMesh.PAVING_UNDER_M) * (1 - share) + (side - WorldEnvironment.SIDE_GORE_NEAR_M) * share, z],
+                    // (never over a side road that lies lower there: one that falls away beside the ride had the corner's asphalt
+                    // across it, up to 0.9 m up)
+                    p: [x, under === null ? own : Math.min(own, under - WorldEnvironment.SIDE_GORE_NEAR_M), z],
                     // (on under the side road as far as the grid reaches: a road's end is square as drawn and round as it is
                     // measured, and between the two lay a hole in the asphalt, leg 9's j4)
                     f: round + 0.01
@@ -2734,6 +2737,11 @@ class WorldEnvironment {
             corner.radius = R;
             if (aprons) foot.corner = corner;
             // Whether ground at this height would lie on a side road or its verge
+            foot.sideBelow = (x, y, z) => {
+                let low = null;
+                this.carriageways.each(x, z, RoadMesh.SIDE_UNDER_REACH_M, r => { if (y > r.y - 0.1 && y < r.y + 3 && (low === null || r.y < low)) low = r.y; }, true);
+                return low;
+            };
             foot.sideOver = (x, y, z) => {
                 let over = false;
                 this.carriageways.each(x, z, RoadSurface.VERGE_M, r => { if (y > r.y - 0.15 && y < r.y + 3) over = true; }, true);

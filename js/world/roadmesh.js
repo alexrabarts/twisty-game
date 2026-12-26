@@ -233,6 +233,7 @@ class RoadMesh {
     static get CORNER_RIM_M() { return 0.2; }
     // The ground in a corner slopes down to the land over this many metres at most
     static get CORNER_SLOPE_M() { return 5; }
+    static get CORNER_BANK() { return 2.5; }
     // How often the edge between two of the ride's rows is read for the side road a junction's paving reaches out to
     static get PAVING_STEP_M() { return 0.5; }
     static get APRON_LINEAR() { return RoadMesh.COLORS.apron.map(v => Math.pow(v, 2.2)); }
@@ -2637,7 +2638,7 @@ class RoadMesh {
                 const asphalt = [RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR];
                 // (never over the side road, which bends back past the corner: laid as land there it was a bank of grass up to
                 // 0.8 m high across it)
-                const low = p => { const road = sideUnder ? sideUnder(p[0], p[1], p[2], RoadMesh.SIDE_UNDER_REACH_M) : null; return road === null ? p : [p[0], Math.min(p[1], road - RoadMesh.PAVING_GROUND_M), p[2]]; };
+                const low = p => { const road = foot.sideBelow ? foot.sideBelow(p[0], p[1], p[2]) : null; return road === null ? p : [p[0], Math.min(p[1], road - RoadMesh.PAVING_GROUND_M), p[2]]; };
                 const lay = foot.corner
                     ? (p, q, r, s) => { const c = [p, q, r, s].map(low); RoadMesh.quad(groundOut, ...c, land(...c)); }
                     : (p, q, r, s) => RoadMesh.quad(groundOut, p, q, r, s, asphalt);
@@ -2687,20 +2688,26 @@ class RoadMesh {
                         const nl = Math.hypot(nx, nz), turn = Math.sign(nx * (qb.c[0] - qa.c[0]) + nz * (qb.c[2] - qa.c[2])) * way;
                         nx *= turn / (nl || 1);
                         nz *= turn / (nl || 1);
-                        const down = e => {
+                        const down = (e, batter) => {
                             let run = 0, y = landAt(e[0], e[2]);
                             for (let i = 0; i < 3 && y !== null; i++) {
-                                run = Math.min(RoadMesh.CORNER_SLOPE_M, Math.max(0, e[1] - y) / RoadMesh.BATTER);
+                                run = Math.min(RoadMesh.CORNER_SLOPE_M, Math.max(0, e[1] - y) / batter);
                                 y = landAt(e[0] + nx * run, e[2] + nz * run);
                             }
                             return y === null ? null : [e[0] + nx * run, Math.min(e[1], y - 0.1), e[2] + nz * run];
                         };
-                        const fp = down(p), fq = down(q);
                         // (not where it does not reach the land, nor over a side road or its verge: it stood in the air at its foot
                         // over a steep slope, and across the side road where that turns back past the corner)
                         const reaches = (e, foot) => Math.hypot(foot[0] - e[0], foot[2] - e[2]) < RoadMesh.CORNER_SLOPE_M - 0.01;
-                        const clear = () => [0, 0.5, 1].every(u => [0.34, 0.67, 1].every(v => { const g = mix(mix(p, q, u), mix(fp, fq, u), v); return !foot.sideOver(g[0], g[1], g[2]); }));
-                        if (nl > 0.01 && fp && fq && (fp[1] < p[1] - 0.2 || fq[1] < q[1] - 0.2) && reaches(p, fp) && reaches(q, fq) && clear()) lay(p, q, fq, fp);
+                        // (as steep as a bank of earth stands where the land falls away faster than the batter)
+                        const clear = (fp, fq) => [0, 0.5, 1].every(u => [0.34, 0.67, 1].every(v => { const g = mix(mix(p, q, u), mix(fp, fq, u), v); return !foot.sideOver(g[0], g[1], g[2]); }));
+                        if (nl > 0.01) for (const batter of [RoadMesh.BATTER, RoadMesh.CORNER_BANK]) {
+                            const fp = down(p, batter), fq = down(q, batter);
+                            if (!fp || !fq || (fp[1] >= p[1] - 0.2 && fq[1] >= q[1] - 0.2)) break;
+                            if (!reaches(p, fp) || !reaches(q, fq) || !clear(fp, fq) || low(fp) !== fp || low(fq) !== fq) continue;
+                            lay(p, q, fq, fp);
+                            break;
+                        }
                     }
                     // (then on under the side road's edge at its own height, PAVING_TUCK_M: the ribbon closes the rest. Laid
                     // on under the whole road to its far edge, flat or along the road, it stood over the ribbon where the
