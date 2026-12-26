@@ -3101,3 +3101,13 @@ The owner: "make more/all of that background in-game generated rather than flat?
 At the phone's size the Tremola at 1.5 km sent 4 247 small writes to the card a frame. 3 300 of them were the eye's place and its view, held by each object in a buffer of its own. What is one for the whole render (the eye, the lights, the fog) is now in the buffer three shares between objects, and the values of one buffer go in one write: 971 a frame. The pictures at three places are the same (the mean difference is that of two runs of one version).
 
 It takes 1 to 2 ms off a draw of 15 to 19 ms on the owner's laptop; WebGL's draw there takes 7 to 8. The rest of the difference is not one fault: a processor profile spreads it over every one of the 585 draws a frame, about twice WebGL's cost each. Tried and dropped: the updates of a shader's values gathered into three steps (no gain). What would help is fewer draws, the bike's parts and the shadows' first; that helps WebGL as much.
+
+## 2026-12-26: the old failing tests, part 1
+
+A full run of the live version (99c4856b) had 17 failing suites that were not the test machine's fault. All are older than this week.
+
+- **Two faults of the flight rules, fixed.** They came with the bike leaving the ground (2026-12-02, 2c915990). A leaned bike that skipped off a road's edge by 2 cm for 0.07 s fell for its lean, on ground where the same lean only slides: `world-ghost-ride` could not finish the Tremola on the main road. A skip under `shortS` that comes down under `roughShare` is no longer judged by its lean. And one step of the ground set the whole of `rateMost` in one tick, so a bike left a road's edge turning over backwards (55 to 99 degrees); the rate now eases over `loadS`, as the load does.
+- **`world-checkpoints`**: its list of files added since did not have `rail.json` (the railway) and `world/access/` (the ways to the houses).
+- **What the side roads still have.** The crashes left in `world-side-roads` are real: a bike at 10 m/s and full lean leaves the mouth of a road at a hairpin's angle and drops 0.1 to 10 m. The recorded counts were measured before a bike could leave the ground.
+- **`world-build-steps` at 0.3 and 0.55 of the Tremola**: not the building in steps. A side road's chunk kept from an earlier window keeps the end of a wall as it was planned then (chunks 43, 56 and 70), and one more build of it settles. The data it reads was all there both times; what it does read that changed is not found.
+- **`world-structures`, `world-walls`, `world-wall-brush`**: already failing at 53170805 (2026-12-12), and better now than then (coplanar pairs 582 to 416). Most of the coplanar pairs are side roads that share a junction's ground.

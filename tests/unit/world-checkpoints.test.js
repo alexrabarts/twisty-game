@@ -78,7 +78,8 @@ describe('the shipped stage', () => {
         const before = sums(execFileSync('git', ['show', `${BEFORE}:world/SHA256SUMS`], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26 }));
         const now = sums(readFileSync(path.join(REPO, 'world', 'SHA256SUMS'), 'utf8'));
         // (the cable cars came after it as a file of their own: tools/world/cablecars.mjs)
-        const added = ['cablecars.json'];
+        // (and the railway, 2026-12-09, and the ways to the houses, a folder of their own: world/access/, 2026-12-23)
+        const added = ['cablecars.json', 'rail.json', ...[...now.keys()].filter(file => file.startsWith('access/'))];
         expect([...now.keys()].filter(file => !added.includes(file) || before.has(file)).sort()).toEqual([...before.keys()].sort());
         const changed = [...now.keys()].filter(file => now.get(file) !== before.get(file)).sort();
         // (the found places are carved since: the height tiles their pads and its earthwork reach may differ)
