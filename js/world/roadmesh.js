@@ -236,8 +236,6 @@ class RoadMesh {
     static get CORNER_LIP_M() { return 0.4; }
     // and on a side road no more than this over it (world-structures counts asphalt 2 cm over a road as in it)
     static get CORNER_LIP_SIDE_M() { return 0.015; }
-    // A corner's open edge that no bank closes comes down in a face this far out
-    static get CORNER_FACE_M() { return 0.15; }
     // The ground in a corner slopes down to the land over this many metres at most
     static get CORNER_SLOPE_M() { return 5; }
     static get CORNER_BANK() { return 2.5; }
@@ -2721,21 +2719,12 @@ class RoadMesh {
                         const reaches = (e, foot) => Math.hypot(foot[0] - e[0], foot[2] - e[2]) < RoadMesh.CORNER_SLOPE_M - 0.01;
                         // (as steep as a bank of earth stands where the land falls away faster than the batter)
                         const clear = (fp, fq) => [0, 0.5, 1].every(u => [0.34, 0.67, 1].every(v => { const g = mix(mix(p, q, u), mix(fp, fq, u), v); return !foot.sideOver(g[0], g[1], g[2]); }));
-                        let closed = false;
                         if (nl > 0.01) for (const batter of [RoadMesh.BATTER, RoadMesh.CORNER_BANK]) {
                             const fp = down(p, batter), fq = down(q, batter);
                             if (!fp || !fq || (fp[1] >= p[1] - 0.2 && fq[1] >= q[1] - 0.2)) break;
                             if (!reaches(p, fp) || !reaches(q, fq) || !clear(fp, fq) || low(fp) !== fp || low(fq) !== fq) continue;
                             lay(p, q, fq, fp);
-                            closed = true;
                             break;
-                        }
-                        // (where no bank reaches the land clear of the roads, a face closes the edge: left open it stood
-                        // up to 1.3 m over the land beside a wall's end, legs 1, 2 and 4)
-                        if (nl > 0.01 && !closed) {
-                            const downTo = e => { const x = e[0] + nx * RoadMesh.CORNER_FACE_M, z = e[2] + nz * RoadMesh.CORNER_FACE_M, y = landAt(x, z); return y === null ? null : [x, Math.min(e[1], y - 0.2), z]; };
-                            const fp = downTo(p), fq = downTo(q);
-                            if (fp && fq && Math.max(p[1] - fp[1], q[1] - fq[1]) > 0.35 && clear(fp, fq)) RoadMesh.quad(groundOut, p, q, fq, fp, land(p, q, fq, fp));
                         }
                     }
                     // (then on under the side road's edge at its own height, PAVING_TUCK_M: the ribbon closes the rest. Laid
