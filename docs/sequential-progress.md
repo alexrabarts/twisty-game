@@ -3201,3 +3201,23 @@ The owner: "can we do proper leaves on trees similar to how we have done grass?"
 - **Distance.** The leaves lie in a shuffled order. All are drawn close by, 36% at 30 m and 16% at 95 m, each wider for those left out, so none jumps. Past 95 m a tree is as before. The two distances shrink with the level's near trees; Low and Lowest draw no leaves.
 - **Cost** at Full on the Mac mini (2880 x 1800, three places on leg 7): 26.6, 45.3 and 63.8 ms before, 28.1, 47.0 and 68.9 ms now. Each species takes 4 to 40 ms to make, once, as the leg loads.
 - The first leaves drew black: `Graphics.fixColorSpaces` decodes any colours not marked `linearColors`.
+
+## 26 December 2026: detail on the mountains far off
+
+The owner: "can we give the mountains that are further away more detailed textures so they look less blurry?" Past the near noise the land had one pattern 170 m wide.
+
+- **The pattern grows with the distance** (`LandShade.FAR`): its smallest part is 0.8% of the distance, about 8 pixels, so there is something to see at 1 km and at 10 km and it does not shimmer. It starts at 250 m and is whole at 1 100 m.
+- **Steep slopes break out in rock** in patches, and the pattern tilts the light, more on a steep slope.
+- **Three readings of noise and not four or more**: a step of size is three times the last, so the larger part of one step is the smaller of the next.
+- **Read from above only.** With the height in it as well, the pattern stood still down some slopes and showed there as pale streaks from ridge to foot.
+- WebGPU drew all the land black at first: WGSL compares two vectors part by part, and the `if` takes one answer (`landTilt != vec2(0.0)`). A test now looks for such an `if`.
+- Cost at Full on the Mac mini (2880 x 1800, WebGL, four places on leg 9 and four on leg 6): 21.2 to 30 ms before, 22.1 to 30.2 ms now, 0.2 to 3.1 ms more at a place, 1.2 ms on average.
+
+## 26 December 2026: grass that loads in time, matches its ground and stands still when short
+
+The owner, on WebGPU: "it looks like the draw distance on the grass on webgpu has come down a lot", then "can we make sure the grass is always colour matched to whatever ground texture we're applying to?", then "it does just look like it loading in too slowly at speed", and "the grass moves too much. shorter grass should effectively not move at all."
+
+- **Loading.** The far grass waited behind the close looks at the ground (1 to 2 ms a chunk, of 2 ms a frame). Carried 500 m at 55 m/s with 25 looks a second on leg 9, 99.6% of the ground ahead within 220 m was bare on the live game. Far ground now gets a coarse look first, a place every 4 m (`far` chunks, `Roadside.farCells`, about 0.15 ms each), with a share of the frame of its own (`FAR_MS`): 0% bare in the same test. Its share is timed from when its own work starts: timed from the frame's start, the list of chunks ate it and 85% stayed bare. Ground more than 40 m behind the ride waits.
+- **Colour.** Each blade takes the colour of the ground at its foot (`GroundTex.tone`), with the numbers the land's own shaders use; a test holds the two together. It is worked out once for a blade in the pass that chooses the blades (`GpuGrass.colour`): at each point of each blade it took 3 to 5 ms of a frame. A blade's own shade fades out from 12 to 70 m. Before, the grass had one colour for each chunk's cell and the land's patches ended at it.
+- **Movement.** A blade under 0.24 m does not move, one of 0.7 m moves in full, for the wind and for a passing bike. The gust's light follows the same rule. WebGL's tufts have it by their size.
+- **Cost** at Full on the Mac mini (2880 x 1800, three places on leg 9): 23.9, 24.3 and 23.4 ms before, 23.7, 25.0 and 23.6 ms now.

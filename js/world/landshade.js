@@ -480,6 +480,33 @@ if (edgeAt > 0.0) {
 }`;
     }
 
+    // The detail of land far off: rock, scree and hummocks whose size grows with the distance, so a hill has something to
+    // see at 1 km and at 10 km and none of it shimmers. Past the near noise the land had one pattern 170 m wide, and every
+    // mountain read as a blur. From `fromM` metres off, whole at `fullM`; the smallest pattern is `share` of the distance
+    // (about 8 pixels of a screen 900 high), and it tilts the light by `tilt`, more on a steep slope
+    static get FAR() { return { fromM: 250, fullM: 1100, share: 0.008, leastM: 4, tilt: 0.16, tiltSteep: 0.42 }; }
+    static get FAR_GLSL() {
+        const F = LandShade.FAR, f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
+        return `
+// The noise with its slope: (value, d/dx, d/dy)
+vec3 landNoiseSlope(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+    float a = landHash(i), b = landHash(i + vec2(1.0, 0.0)), c = landHash(i + vec2(0.0, 1.0)), d = landHash(i + vec2(1.0, 1.0));
+    return vec3(mix(mix(a, b, u.x), mix(c, d, u.x), u.y), du * vec2(mix(b - a, d - c, u.y), mix(c - a, d - b, u.x)));
+}
+// Two sizes of pattern, each a blend of the two steps of size round the one this distance asks for: (small, large, tilt).
+// A step is three times the size of the last, so the larger of one step is the smaller of the next and three readings do.
+// Read from above alone: with the height in it as well the pattern stood still down some slopes, which it ran down as streaks
+vec4 landFar(vec3 at, float dist) {
+    float step3 = log2(max(1.0, dist * ${f(F.share)} / ${f(F.leastM)})) / 1.58496;
+    float size = ${f(F.leastM)} * pow(3.0, floor(step3)), way = fract(step3);
+    vec3 a = landNoiseSlope(at.xz / size), b = landNoiseSlope(at.xz / (size * 3.0)), c = landNoiseSlope(at.xz / (size * 9.0));
+    vec3 small = mix(a, b, way), large = mix(b, c, way);
+    return vec4(small.x, large.x, small.yz + large.yz);
+}`;
+    }
+
     // Patches a built-in material (Lambert or Standard) in place; `curvature` for far meshes, `detail` for the tiles,
     // `floor` scales the sky's floor (a structure's underside sees the light the land and the sky throw back)
     // `edge` for the tiles: where a tile meets the far land at the window's edge it takes the far land's colour and
@@ -593,8 +620,9 @@ float landNoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(landHash(i), landHash(i + vec2(1.0, 0.0)), u.x), mix(landHash(i + vec2(0.0, 1.0)), landHash(i + vec2(1.0, 1.0)), u.x), u.y);
-}${edge ? LandShade.EDGE_COMMON : ''}${stone ? LandShade.WALL_GLSL : ''}`)
+}${detail ? LandShade.FAR_GLSL : ''}${edge ? LandShade.EDGE_COMMON : ''}${stone ? LandShade.WALL_GLSL : ''}`)
                 .replace('#include <color_fragment>', detail ? `#include <color_fragment>
+vec2 landTilt = vec2(0.0);
 {
     float dist = length(vViewPosition);
     // Tufts and stones close by, then patches, then the lie of the land; each fades before it would shimmer
@@ -603,6 +631,19 @@ float landNoise(vec2 p) {
     float broad = landNoise(vLandPos.xz * 0.006);
     float near = 1.0 - smoothstep(120.0, 1400.0, dist);
     diffuseColor.rgb *= mix(1.0, 0.5 + 1.0 * fine, near * uDetail) * (0.86 + 0.28 * broad) * (1.0 + (tuft - 0.5) * 0.5 * uDetail);
+    float farShare = smoothstep(${f(LandShade.FAR.fromM)}, ${f(LandShade.FAR.fullM)}, dist) * uDetail;
+    if (farShare > 0.0) {
+        vec3 up = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
+        vec4 rough = landFar(vLandPos, dist);
+        float steep = smoothstep(0.12, 0.42, 1.0 - abs(up.y));
+        // Bare rock breaks out of a steep slope in patches; between them the slope's own colour, lighter and darker
+        float bare = steep * smoothstep(0.46, 0.62, rough.x * 0.55 + rough.y * 0.45);
+        float tone = dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2));
+        vec3 rock = vec3(1.04, 1.0, 0.95) * (tone * 0.55 + 0.085) * (0.72 + 0.6 * rough.x);
+        vec3 land = diffuseColor.rgb * (0.6 + 0.5 * rough.x + 0.3 * rough.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(land, rock, bare * 0.75), farShare);
+        landTilt = rough.zw * mix(${f(LandShade.FAR.tilt)}, ${f(LandShade.FAR.tiltSteep)}, steep) * farShare;
+    }
 }` : stone ? `#include <color_fragment>
 {
     // Dry-stone granite (LandShade.STONE): courses of their own height that wander up and down, blocks of mixed length
@@ -680,7 +721,11 @@ nonPerturbedNormal = normal;
 #ifdef USE_NORMALMAP_TANGENTSPACE
 tbn = mat3(tbn[0] * faceDirection, tbn[1] * faceDirection, normal);
 #endif
-#endif` : ''}${edge ? LandShade.EDGE_NORMAL : ''}`)
+#endif
+if (dot(landTilt, landTilt) > 0.0) {
+    normal = normalize(normal - (viewMatrix * vec4(landTilt.x, 0.0, landTilt.y, 0.0)).xyz);
+    nonPerturbedNormal = normal;
+}` : ''}${edge ? LandShade.EDGE_NORMAL : ''}`)
                 .replace('#include <color_fragment>', edge ? `#include <color_fragment>${LandShade.EDGE_COLOUR}` : '#include <color_fragment>')
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= uIndirect;
