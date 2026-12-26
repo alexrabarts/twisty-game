@@ -84,6 +84,22 @@ describe('the shipped files', () => {
     });
 });
 
+// (the owner, 26 December 2026: "the water still looks tiled. add a noise map to it to smooth it out?")
+test('the river reads the wave picture by a noise map that does not repeat, so its tiles do not show', () => {
+    const { fragment, colour } = Streams.SHADER, n = 128, noise = Streams.noiseField(n);
+    expect(noise).toHaveLength(n * n * 4);
+    expect(Buffer.from(Streams.noiseField(n)).equals(Buffer.from(noise))).toBe(true);
+    // No shift of the map up to half its side matches itself, along it or across
+    for (let shift = 1; shift <= n / 2; shift++) for (const step of [shift, shift * n]) {
+        let sum = 0;
+        for (let k = 0; k < n * n; k++) sum += (noise[k * 4] - 127.5) * (noise[(k + step) % (n * n) * 4] - 127.5);
+        expect(Math.abs(sum / (n * n) / (255 * 255 / 12))).toBeLessThan(0.1);
+    }
+    // Every close pattern goes through it: the two sheets, the stones and the boulders
+    expect(fragment.match(/streamAny\(/g).length + colour.match(/streamAny\(/g).length).toBe(5);
+    expect(colour).not.toMatch(/texture2D\(tWaves, vStreamAt \* 0\.(23|41)/);
+});
+
 // (two sheets that slid down the bed as they were carried the same light and dark patches from end to end)
 test('no patch of the water\'s pattern rides the river: each lives a short time, every place at its own moment, faster in the middle', () => {
     const { fragment, colour } = Streams.SHADER;

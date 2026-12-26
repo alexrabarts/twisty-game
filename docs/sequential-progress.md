@@ -3163,3 +3163,9 @@ Left: a bike on the land over a tunnel, off any road, is still read at the tunne
 - A look 0.8 s ahead left a pass free and came too late at the walls (most rides crashed); 1.1 s saved the bike and took hold in a pass. The guard now asks whether the bike can still be turned back before the edge, and reads the rider's lean only near an edge.
 - Four children, three spans of 1.3 km each: no crash in 15.6 km. Over 2.6 km each a crash is left now and then (the lane's guard had none for the random keys), and the test allows one. A pass and back on five straights, both ways, at 14 and 25 m/s: no share of the steer taken.
 - The brake for a bend comes later: planned at 0.85 of the lean and 0.8 of the brake, from 0.7 of both, with the same crashes.
+
+## 26 December 2026: the river no longer looks tiled
+
+- The owner, with a picture of leg 7 at km 4.0: "the water still looks tiled. add a noise map to it to smooth it out?". The wave picture came round again every 3 to 5 m, and the boulders every 2.4 m.
+- A noise map (`Streams.noiseTexture`, one value every 3 m, no repeat within 380 m) now says for each patch which part of the picture is read there, and which way round. Neighbours blend where they are most alike.
+- The same map makes calm stretches and broken ones of 8 to 30 m. Without that the flecks still covered the river as evenly as a printed pattern.

@@ -293,12 +293,37 @@ class Streams {
         if (!Streams.shared) {
             const colour = c => new THREE.Color().setRGB(...c).convertSRGBToLinear(), L = Streams.LOOK;
             Streams.shared = {
-                tWaves: { value: null }, uStreamTime: { value: 0 }, uStreamPixel: { value: 0.001 },
+                tWaves: { value: null }, tStreamNoise: { value: null }, uStreamTime: { value: 0 }, uStreamPixel: { value: 0.001 },
                 uStreamShallow: { value: colour(L.shallow) }, uStreamDeep: { value: colour(L.deep) }, uStreamFoam: { value: colour(L.foam) }, uStreamBank: { value: colour(L.bank) }, uStreamTurf: { value: colour(L.turf) }, uStreamEarth: { value: colour(L.earth) },
                 uStreamFade: { value: new THREE.Vector2(1900, 2700) }
             };
         }
         return Streams.shared;
+    }
+
+    // The noise map: four fields of plain random values, one a texel, smooth between them. The same on every page
+    static noiseField(n = 128, seed = 11) {
+        let s = seed >>> 0;
+        const out = new Uint8Array(n * n * 4);
+        for (let k = 0; k < out.length; k++) {
+            s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+            out[k] = s >>> 24;
+        }
+        return out;
+    }
+
+    static noiseTexture() {
+        if (!Streams.sharedNoise) {
+            const n = 128, texture = new THREE.DataTexture(Streams.noiseField(n), n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+            texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+            texture.magFilter = THREE.LinearFilter;
+            // (no smaller sizes: they average to one value, and the far water would be one repeated part again)
+            texture.minFilter = THREE.LinearFilter;
+            texture.generateMipmaps = false;
+            texture.needsUpdate = true;
+            Streams.sharedNoise = texture;
+        }
+        return Streams.sharedNoise;
     }
 
     static get SHADER() {
@@ -333,6 +358,7 @@ varying vec2 vStreamEye;`,
 }`,
             fragment: `
 uniform sampler2D tWaves;
+uniform sampler2D tStreamNoise;
 uniform float uStreamTime;
 uniform vec3 uStreamShallow;
 uniform vec3 uStreamDeep;
@@ -346,15 +372,26 @@ varying vec4 vStream;
 varying vec2 vStreamAt;
 varying vec2 vStreamEye;
 float streamFoam;
+// The wave picture repeats every few metres, and laid side by side its repeats showed as tiles. So the noise map, which
+// does not repeat within a leg's stretch of river, says for each patch which part of the picture is read there:
+// \`pick\` is that number, and a patch goes over to the next one's part where the two are most alike
+vec4 streamAny(vec2 p, vec2 drift, float pick) {
+    float n = floor(pick), f = fract(pick);
+    vec4 one = texture2D(tWaves, p * (1.0 - 2.0 * mod(n, 2.0)) + drift * (1.0 - 2.0 * mod(n, 2.0)) + fract(vec2(n * 0.618, n * 0.383)));
+    vec4 two = texture2D(tWaves, p * (2.0 * mod(n, 2.0) - 1.0) + drift * (2.0 * mod(n, 2.0) - 1.0) + fract(vec2(n * 0.618 + 0.618, n * 0.383 + 0.383)));
+    // (a part read turned about has its slopes the other way round)
+    if (mod(n, 2.0) > 0.5) one.rg = 1.0 - one.rg; else two.rg = 1.0 - two.rg;
+    return mix(one, two, smoothstep(0.25, 0.75, f - 0.25 * (one.b - two.b)));
+}
 // The water's pattern at \`at\` (seconds of travel, metres across), torn up as it runs: each patch lives a short time,
 // runs down only for that long and is made again elsewhere in the pattern. Two such lives half a life apart, each
 // unseen when it is made again; \`own\` puts every place at its own moment of it, so the river does not pulse.
 // \`lives\` is lives a second, whole over the 400 s the clock runs
-vec4 streamSheet(vec2 at, vec2 scale, float pace, float lives, float own) {
+vec4 streamSheet(vec2 at, vec2 scale, float pace, float lives, float own, float pick) {
     float life = uStreamTime * lives + own, a = fract(life), b = fract(life + 0.5);
     float na = mod(floor(life), 400.0 * lives), nb = mod(floor(life + 0.5), 400.0 * lives) + 0.5, share = 1.0 - abs(1.0 - 2.0 * a);
-    vec4 one = texture2D(tWaves, (at - vec2(pace * (a - 0.5) / lives, 0.0)) * scale + fract(vec2(na * 0.618, na * 0.383)));
-    vec4 two = texture2D(tWaves, (at - vec2(pace * (b - 0.5) / lives, 0.0)) * scale + fract(vec2(nb * 0.618, nb * 0.383)));
+    vec4 one = streamAny((at - vec2(pace * (a - 0.5) / lives, 0.0)) * scale, fract(vec2(na * 0.618, na * 0.383)), pick);
+    vec4 two = streamAny((at - vec2(pace * (b - 0.5) / lives, 0.0)) * scale, fract(vec2(nb * 0.618, nb * 0.383)), pick + 3.0);
     // (two patterns laid over each other are flatter than one: the contrast is put back)
     return 0.5 + (mix(two, one, share) - 0.5) / sqrt(share * share + (1.0 - share) * (1.0 - share));
 }`,
@@ -364,7 +401,9 @@ float streamWater;
 vec2 streamRipple;
 {
     float halfW = vFlow.z, white = vFlow.w;
-    float stones = texture2D(tWaves, vStreamAt * 0.23).b;
+    // (patches of about 3 m; the map comes round again after 380 m)
+    vec4 noise = texture2D(tStreamNoise, vStreamAt / 380.0);
+    float stones = streamAny(vStreamAt * 0.23, vec2(0.0), noise.r * 9.0).b;
     float broad = texture2D(tWaves, vStreamAt * 0.031).b;
     float fall = smoothstep(0.86, 1.0, white), close = 1.0 - smoothstep(60.0, 220.0, vStream.y);
     // Sunk: the water lies this far below the land, and the eye's ray goes on to it across the bed. \`reach\` is where it
@@ -384,12 +423,16 @@ vec2 streamRipple;
     vec2 at = vec2(vFlow.x, reach) + (eddy * vec2(1.3, 1.1) + churn * vec2(0.2, 0.3)) * (1.0 - 0.7 * fall);
     // (the place's own share runs over many lives across the water, so each few metres of it shows another part of the pattern: with one
     // part everywhere, the pattern's 3 m tiles lay down the whole river in rows)
-    vec4 one = streamSheet(at, vec2(0.31, 0.21), pace, 0.65, broad * 7.0 + swirl.b * 2.0);
+    vec4 one = streamSheet(at, vec2(0.31, 0.21), pace, 0.65, broad * 7.0 + swirl.b * 2.0, noise.g * 9.0);
     // (the finer sheet lies across the first and does not run: it boils up and goes where it is)
-    vec4 two = streamSheet(at.yx * vec2(0.62, 1.0) + churn * 0.08, vec2(0.67, 0.43), 0.0, 1.1, broad * 3.0 + stones * 5.0 + 0.3);
+    vec4 two = streamSheet(at.yx * vec2(0.62, 1.0) + churn * 0.08, vec2(0.67, 0.43), 0.0, 1.1, broad * 3.0 + stones * 5.0 + 0.3, noise.b * 9.0);
     float run = clamp(one.b * 0.55 + two.b * 0.45, 0.0, 1.0);
     // From afar the fine pattern is an even speckle: the eddies, ten times as wide, take over there
     run = mix(run, run * 0.45 + swirl.b * 0.55, 0.75 * smoothstep(35.0, 150.0, vStream.y) * (1.0 - fall));
+    // Calm stretches and broken ones, 8 to 30 m long, from the noise map: with one amount of it everywhere the flecks
+    // covered the whole river as evenly as a printed pattern. A calm one is smooth: few flecks, a flat face, darker
+    float calm = texture2D(tStreamNoise, (vStreamAt + eddy * 9.0) / 1150.0).r * 0.45 + texture2D(tStreamNoise, (vStreamAt + eddy * 9.0) / 3300.0 + 0.31).g * 0.55;
+    calm = smoothstep(0.34, 0.62, calm + 0.25 * eddy.y) * (1.0 - smoothstep(0.35, 0.8, white));
     // Stones stand in a slow stream and part it
     float edge = halfW * (0.76 + 0.6 * (stones - 0.5) + 0.35 * (broad - 0.5)) + 0.06;
     float soft = 0.10 + 0.07 * halfW;
@@ -397,9 +440,10 @@ vec2 streamRipple;
     float bank = (1.0 - smoothstep(halfW * 0.9, vStream.w, abs(vFlow.y) + (stones - 0.5) * 0.7)) * mix(0.75, 0.45, small * close);
     // White where it breaks: in patches down a slow river, in most of a hillside's brook, in all of a fall
     // (and always against a boulder, where it stands and flickers while the river runs past)
-    float boulder = texture2D(tWaves, vStreamAt * 0.41 + 0.37).b, shallow = smoothstep(0.03, 0.2, white) * (1.0 - fall) * close;
+    float boulder = streamAny(vStreamAt * 0.41 + 0.37, vec2(0.0), noise.a * 9.0).b, shallow = smoothstep(0.03, 0.2, white) * (1.0 - fall) * close;
     // (little water runs in a brook now: less of it breaks)
     float low = mix(0.80, 0.30, white) + 0.14 * small * (1.0 - fall) + ((broad - 0.5) * 0.30 + eddy.x * 0.35) * (1.0 - fall) - 0.42 * smoothstep(0.52, 0.68, boulder) * shallow * (0.6 + churn.y);
+    low += 0.17 * calm;
     streamFoam = smoothstep(low, low + 0.26, run + 0.12 * (1.0 - smoothstep(0.0, soft * 2.0, abs(across - edge))));
     streamFoam = mix(streamFoam * (0.75 + 0.25 * white), 0.55 + 0.45 * smoothstep(0.25, 0.62, run), fall);
     vec3 body = mix(uStreamShallow, uStreamDeep, smoothstep(0.4, 5.0, halfW - across));
@@ -422,7 +466,7 @@ vec2 streamRipple;
     // (a strip held to a pixel lets the land through by as much as it was widened)
     streamAlpha = max(max(bank, into * smoothstep(0.02, 0.2, deep)), water * mix(0.80, 0.97, max(streamFoam, smoothstep(0.5, 3.0, halfW)))) * vStream.z;
     streamAlpha *= mix(1.0, 1.0 / vStream.x, 0.8) * (1.0 - smoothstep(uStreamFade.x, uStreamFade.y, vStream.y));
-    streamRipple = ((one.rg - 0.5) * 0.7 + (two.gr - 0.5) * 0.5) * water * (1.0 - smoothstep(60.0, 260.0, vStream.y));
+    streamRipple = ((one.rg - 0.5) * 0.7 + (two.gr - 0.5) * 0.5 * (1.0 - 0.6 * calm)) * (1.0 - 0.6 * calm) * water * (1.0 - smoothstep(60.0, 260.0, vStream.y));
     diffuseColor.a = streamAlpha;
     if (streamAlpha < 0.01) discard;
 }`,
@@ -448,6 +492,7 @@ normal = normalize(normal + (viewMatrix * vec4(streamRipple.x, 0.0, streamRipple
         material.polygonOffsetUnits = -6;
         const u = Streams.uniforms, S = Streams.SHADER;
         u.tWaves.value = Water.waveTexture();
+        u.tStreamNoise.value = Streams.noiseTexture();
         material.onBeforeCompile = (shader) => {
             Object.assign(shader.uniforms, u);
             const swap = (source, chunk, text) => {
