@@ -229,6 +229,10 @@ class Scenery {
     // (with the models pass's cap of 127 000 the Tremola stood at 459 000 at km 2 and the Gotthard leg at 451 000)
     static get WINDOW_TRIANGLES() { return 436000; }
     static get TREE_ROOM() { return 50000; }
+    // The room the trees have whatever is left of the window's, over it if need be (the owner, 2026-12-26). The land,
+    // the roads and the houses fill the base window alone on most of the Tremola and of the leg from Andermatt, and no
+    // tree stood there. 900 trees took 0.2 ms of a frame on an M-series Mac; they are not measured on a phone
+    static get TREES_LEAST() { return 100000; }
     static get HOUSE_FLOOR() { return 32000; }
     // The caps above are a window of WINDOW_TRIANGLES. A quality level carries its own window (Quality.LEVELS `window`,
     // measured for its frame time: .agent/system/graphics.md, "The window of each level"); what the land, the roads
@@ -4090,7 +4094,8 @@ if ( vFadeCut != 0.0 ) {
     // trees out of view, the furthest first. Then, out of the room left and nearest first, the trees within TREE_NEAR_M
     // at the near level (treeNear of them at the most) and the next within TREE_MID_M at the mid level (TREE_MID_CAP
     // times the share), the rest far. A tree that comes, goes or changes its level in view fades. So the nearest trees
-    // are always drawn, and the window holds no more than the cap, and HOLD_OVER over it at the most while it holds.
+    // are always drawn, and the window holds no more than the cap, or what TREES_LEAST takes over it, and HOLD_OVER over
+    // that at the most while it holds.
     // Read again when the tiles change, for every TREE_RANK_M the bike moves and when a fade ends
     rankTrees(bike, force = false) {
         if (!bike) return;
@@ -4152,7 +4157,9 @@ if ( vFadeCut != 0.0 ) {
         // (and no more than the window's room: setWindowRoom; the held shot keeps its own raise)
         if (!this.shot && this.windowRoom !== null && this.windowRoom !== undefined) cap = Math.min(cap, this.windowRoom);
         const kept = Scenery.TREE_NEAR_KEPT * this.nearExtra();
-        let room = cap - others - kept;
+        // (what the trees may take: the room left, or TREES_LEAST where it is less)
+        const open = Math.max(cap - others, Scenery.TREES_LEAST);
+        let room = open - kept;
         const total = this.perTile.size ? [...this.perTile.values()].reduce((n, held) => n + (held.trees || 0), 0) : 0;
         const want = Math.min(Scenery.TREE_CAP, Math.ceil(total * this.treeShare));
         // The held trees first; over the room by more than HOLD_OVER, or over the share, the furthest of them go, with a
@@ -4187,7 +4194,7 @@ if ( vFadeCut != 0.0 ) {
         if (reachM > 0) this.treeReachM = reachM;
         chosen.sort((a, b) => a.d - b.d);
         room += kept;
-        room = Math.min(room, cap - others - spent);
+        room = Math.min(room, open - spent);
         const most = { near: this.treeNear, mid: Math.round(Scenery.TREE_MID_CAP * this.treeShare) };
         const reach = { near: shot.treeNearM || Scenery.TREE_NEAR_M, mid: shot.treeMidM || Scenery.TREE_MID_M };
         const counts = { near: 0, mid: 0, far: 0 };
@@ -4264,6 +4271,8 @@ if ( vFadeCut != 0.0 ) {
         // kilometres, and the window's room was then no limit at all)
         this.triangles = others + aside + spent;
         this.treeTriangles = spent;
+        // (what of their own room stands over the window's: a probe's budget gives it, tools/terrain-check.mjs)
+        this.treesOver = Math.min(spent, Scenery.TREES_LEAST, Math.max(0, others + spent - cap));
         this.treeLevelCounts = counts;
     }
 
