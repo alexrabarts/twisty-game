@@ -67,7 +67,7 @@ describe('the roadside', () => {
         const px = 1080 / 2 / Math.tan(Math.PI / 6), smooth = t => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
         for (const level of ['low', 'high']) {
             const L = Roadside.LEVELS[level];
-            for (const [reach, sizes] of [[L.crag, [1.2, 1.7, 2.4, 3.5, 4.6]], [L.chip, [0.4, 0.6, 1, 1.4, 2.5]], [L.stone, [0.12, 0.3, 0.6, 0.87]]]) for (const half of sizes) for (const mine of [0.75, 1]) {
+            for (const [reach, sizes] of [[L.crag, [1.2, 1.7, 2.4, 3.5, 4.6]], [L.chip, [0.4, 0.6, 1, 1.4, 1.5]], [L.stone, [0.12, 0.3, 0.6, 0.87]]]) for (const half of sizes) for (const mine of [0.75, 1]) {
                 const ends = Math.min(reach, Math.sqrt(half) * L.seen) * mine, long = d => 2 * half * (1 - smooth((d - ends * 0.5) / (ends * 0.5)));
                 for (let d = ends; d > ends * 0.4; d -= 0.5) expect((long(d - 0.5) - long(d)) * 2 / d * px * 22).toBeLessThan(level === 'high' ? 15 : 27);
             }

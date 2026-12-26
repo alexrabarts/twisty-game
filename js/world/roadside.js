@@ -67,7 +67,7 @@ const Roadside = {
     // how many times the usual size they are, the least and the most; `rest`: the same for all the others; `part`: how much
     // larger the blocks of one part of a face are than those of another. `longM`: no block's half length is over this,
     // which is the longest that grows into view slowly enough on the low level (tests/unit/roadside.test.js)
-    SIZES: { few: 0.12, great: [1.3, 1.8], rest: [0.4, 1.1], part: 0.3, longM: [4.6, 2.5] },
+    SIZES: { few: 0.12, great: [1.3, 1.8], rest: [0.4, 1.1], part: 0.3, longM: [4.6, 1.5] },
     // No block stands nearer a road's band than this (m)
     SLAB_CLEAR_M: 0.6,
     // Plants leave a face steeper than this bare: on one near upright they are flecks stuck to a wall
