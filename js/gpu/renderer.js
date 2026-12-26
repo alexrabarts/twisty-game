@@ -82,6 +82,18 @@ const GpuRenderer = {
             depth++;
             try { return render.call(this, scene, camera); } finally { depth--; }
         };
+        // One write for the values of a buffer that changed, from the first to the last: three sends each on its own
+        // (a vector's fourth number is a gap between it and the next), 5 to a buffer of the lights
+        const { bindingUtils } = renderer.backend, { updateBinding } = bindingUtils;
+        bindingUtils.updateBinding = function (binding) {
+            const ranges = binding.updateRanges;
+            if (ranges.length > 1) {
+                const { start } = ranges[0], last = ranges[ranges.length - 1];
+                ranges.length = 0;
+                ranges.push({ start, count: last.start + last.count - start });
+            }
+            return updateBinding.call(this, binding);
+        };
         // The text of each material tone maps and writes the screen's colours (GlslMaterials), as on WebGL: the
         // renderer's own pass over the whole picture stays off
         renderer.gameToneMapping = THREE.NoToneMapping;

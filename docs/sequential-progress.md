@@ -3096,6 +3096,12 @@ The owner: "make more/all of that background in-game generated rather than flat?
 - The wall stands in a strip of its own (`strip`, 7.6 m, and `WorldPlaces.STRIP_END_M` longer at each end), so its coping keeps off the 7 m of bays: with no strip it stood on them at 5 rows by the tapers.
 - `tests/helpers/world-place-clean.js` read an upright face by its box, which holds ground metres off a long face askew to the axes: 33 rows of this wall, 0.9 m clear of the bays, read as standing on them. It reads the face itself now, within 0.15 m. Checked the other way: a strip of 6 m, the wall on the bays, reads 43.
 
+## 26 December 2026: fewer writes to the card on WebGPU
+
+At the phone's size the Tremola at 1.5 km sent 4 247 small writes to the card a frame. 3 300 of them were the eye's place and its view, held by each object in a buffer of its own. What is one for the whole render (the eye, the lights, the fog) is now in the buffer three shares between objects, and the values of one buffer go in one write: 971 a frame. The pictures at three places are the same (the mean difference is that of two runs of one version).
+
+It takes 1 to 2 ms off a draw of 15 to 19 ms on the owner's laptop; WebGL's draw there takes 7 to 8. The rest of the difference is not one fault: a processor profile spreads it over every one of the 585 draws a frame, about twice WebGL's cost each. Tried and dropped: the updates of a shader's values gathered into three steps (no gain). What would help is fewer draws, the bike's parts and the shadows' first; that helps WebGL as much.
+
 ## 2026-12-26: the old failing tests, part 1
 
 A full run of the live version (99c4856b) had 17 failing suites that were not the test machine's fault. All are older than this week.

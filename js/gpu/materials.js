@@ -128,7 +128,9 @@ const GlslMaterials = (() => {
         const T = THREE.TSL, hold = HOLD[type] ? HOLD[type]() : 0;
         const node = T.uniform(hold, type === 'bool' ? 'float' : type);
         const update = frame => { node.value = shaped(hold, read(frame)); };
-        if (each) node.onObjectUpdate(update); else node.onRenderUpdate(update);
+        // (what is one for the whole render, the eye and the lights, goes in the buffer three shares between the objects:
+        // in each object's own it was sent again for every object, most of 4200 writes a frame)
+        if (each) node.onObjectUpdate(update); else node.setGroup(T.renderGroup).onRenderUpdate(update);
         return type === 'bool' ? node.greaterThan(0.5) : node;
     }
 
@@ -229,13 +231,21 @@ float luminance( const in vec3 rgb ) { return dot( vec3( 0.2126729, 0.7151522, 0
 ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneMapping( vec3 color ) { return ${tone}( color ); }\n` : ''}`;
     const TONES = () => ({ [THREE.LinearToneMapping]: 'LinearToneMapping', [THREE.ReinhardToneMapping]: 'ReinhardToneMapping', [THREE.ACESFilmicToneMapping]: 'ACESFilmicToneMapping', [THREE.AgXToneMapping]: 'AgXToneMapping', [THREE.NeutralToneMapping]: 'NeutralToneMapping' });
 
+    // The eye, one node of each for every material: two that read the same of it then share one buffer
+    const _camera = _v(), once = make => { let node = null; return () => node || (node = make()); };
+    const eyes = {
+        projectionMatrix: once(() => uniform('mat4', f => f.camera.projectionMatrix, false)),
+        viewMatrix: once(() => uniform('mat4', f => f.camera.matrixWorldInverse, false)),
+        cameraPosition: once(() => uniform('vec3', f => _camera.setFromMatrixPosition(f.camera.matrixWorld), false))
+    };
+
     // Each name the text declares, as a node
     function globals({ material, scene, renderer, lights, object, crowded, place }) {
         const T = THREE.TSL, shared = new Map(), lightOf = lightNames(lights), hold = { c: new THREE.Color(), v: new THREE.Vector2() };
         const own = {
             modelMatrix: () => uniform('mat4', f => f.object.matrixWorld), modelViewMatrix: () => uniform('mat4', inView),
-            normalMatrix: () => uniform('mat3', f => _turn.getNormalMatrix(inView(f))), projectionMatrix: () => uniform('mat4', f => f.camera.projectionMatrix, false),
-            viewMatrix: () => uniform('mat4', f => f.camera.matrixWorldInverse, false), cameraPosition: () => uniform('vec3', f => _camera.setFromMatrixPosition(f.camera.matrixWorld), false),
+            normalMatrix: () => uniform('mat3', f => _turn.getNormalMatrix(inView(f))), projectionMatrix: eyes.projectionMatrix,
+            viewMatrix: eyes.viewMatrix, cameraPosition: eyes.cameraPosition,
             // (the table three's WebGL renderer gives its standard material: how much light a rough surface throws back)
             dfgLUT: () => T.texture(THREE.getDFGLUT()),
             isOrthographic: () => T.bool(false), receiveShadow: () => uniform('bool', f => f.object.receiveShadow === true),
@@ -251,7 +261,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
         };
         // (this renderer leaves the object's own matrix in the view as it was)
         const inView = f => _m4.multiplyMatrices(f.camera.matrixWorldInverse, f.object.matrixWorld);
-        const _camera = _v(), _turn = new THREE.Matrix3(), _m4 = new THREE.Matrix4();
+        const _turn = new THREE.Matrix3(), _m4 = new THREE.Matrix4();
         const samplers = GlslNodes.SAMPLERS;
         const make = (g) => {
             const { name, type, count } = g;
