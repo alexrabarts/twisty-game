@@ -2,8 +2,8 @@
 import { loadScript } from '../helpers/load-game.js';
 
 const GpuGrass = new Function('Roadside', `${loadScript('gpu/grass.js').replace(/if \(typeof module[\s\S]*$/, '')}\nreturn GpuGrass;`)({ CHUNK_M: 16 });
-const N = GpuGrass.MAP, wrap = v => ((v % N) + N) % N;
-const fresh = () => (GpuGrass.state = { map: { array: new Float32Array(N * N * 8) } });
+const N = GpuGrass.MAP.low, wrap = v => ((v % N) + N) % N;
+const fresh = () => (GpuGrass.state = { side: N, map: { array: new Float32Array(N * N * 8) } });
 const cell = (s, x, z) => Array.from(s.map.array.subarray((wrap(Math.floor(z * 2)) * N + wrap(Math.floor(x * 2))) * 8).slice(0, 8));
 const chunk = (kind, cx, cz, ...places) => ({ kind, cx, cz, cells: new Float32Array(places.flat()) });
 const held = (...chunks) => new Map(chunks.map(c => [`${c.kind}:${c.cx},${c.cz}`, c]));
@@ -43,6 +43,15 @@ describe('the grass map', () => {
     });
 
     test('the map holds the reach of the grass and a chunk on every side', () => {
-        for (const rings of Object.values(GpuGrass.RINGS)) expect(N * GpuGrass.CELL_M).toBeGreaterThanOrEqual(2 * (Math.max(...rings.map(r => r.far)) + 16) - 0.5);
+        for (const level of Object.keys(GpuGrass.RINGS)) expect(GpuGrass.MAP[level] * GpuGrass.CELL_M).toBeGreaterThanOrEqual(2 * (GpuGrass.reach(level) + 16) - 0.5);
+    });
+
+    // (the furthest ring is 6 to 8% of a frame on a Mac mini)
+    test('the furthest ring is drawn from its graphics level up, and no ground is read for it below', () => {
+        const Quality = { index: id => ['lowest', 'low', 'medium', 'high', 'full'].indexOf(id) };
+        const own = new Function('Roadside', 'Quality', `${loadScript('gpu/grass.js').replace(/if \(typeof module[\s\S]*$/, '')}\nreturn GpuGrass;`)({ CHUNK_M: 16 }, Quality);
+        const reach = kind => [0, 1, 2, 3, 4].map(level => own.reach(kind, { level }));
+        expect(reach('high')).toEqual([122, 122, 122, 122, 220]);
+        expect(reach('low')).toEqual([46, 46, 46, 112, 112]);
     });
 });

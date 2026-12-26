@@ -9,27 +9,36 @@
 // Positions are kept from a base near the camera: a leg is kilometres from its map's corner, where a 32 bit number no
 // longer tells the two sides of a blade apart.
 const GpuGrass = {
-    // The map: MAP cells of CELL_M each way (it must hold the reach and a chunk on both sides)
-    MAP: 512,
+    // The map: MAP cells of CELL_M each way (it must hold the reach and a chunk on both sides), by the level
+    MAP: { high: 1024, low: 512 },
     CELL_M: 0.5,
     // A blade reads the map up to this far from itself (m), so the map's squares do not show in the colour or the height
     BLUR_M: 0.75,
-    // Each ring: from and to (m), a blade every `cell` metres each way, its joints, and half its width at the foot (m)
+    // Each ring: from and to (m), a blade every `cell` metres each way, its joints, and half its width at the foot (m).
+    // `from`: the least graphics level that draws it. The furthest costs 6 to 8% of a frame, so it goes first
     RINGS: {
         high: [
             { near: 0, far: 10, cell: 0.03, joints: 3, half: 0.0085 },
             { near: 9, far: 28, cell: 0.05, joints: 2, half: 0.014 },
             { near: 25, far: 70, cell: 0.1, joints: 1, half: 0.03 },
-            { near: 62, far: 112, cell: 0.24, joints: 1, half: 0.07 }
+            { near: 62, far: 122, cell: 0.24, joints: 1, half: 0.07 },
+            { near: 108, far: 220, cell: 0.85, joints: 1, half: 0.24, from: 'full' }
         ],
         low: [
             { near: 0, far: 7, cell: 0.055, joints: 2, half: 0.013 },
             { near: 6, far: 18, cell: 0.105, joints: 1, half: 0.024 },
-            { near: 16, far: 42, cell: 0.25, joints: 1, half: 0.055 }
+            { near: 16, far: 46, cell: 0.25, joints: 1, half: 0.055 },
+            { near: 40, far: 112, cell: 0.42, joints: 1, half: 0.11, from: 'high' }
         ]
     },
     // The share of a ring's cells the card has room for in view at once: a level camera sees about a fifth
     ROOM: 0.42,
+
+    // Whether the graphics level in force draws a ring
+    draws: (ring, quality) => !ring.from || !quality || quality.level >= Quality.index(ring.from),
+
+    // How far the grass goes (m): no ground is read for a ring that is not drawn
+    reach: (level, quality) => Math.max(...GpuGrass.RINGS[level].filter(ring => GpuGrass.draws(ring, quality)).map(ring => ring.far)),
 
     on: renderer => !!(renderer && renderer.capabilities && renderer.capabilities.isWebGPU),
 
@@ -102,11 +111,11 @@ vRoadsideHead = 0.0;`);
     },
 
     open(renderer, level, group) {
-        const T = THREE.TSL, G = GpuGrass, n = G.MAP, rings = G.RINGS[level];
+        const T = THREE.TSL, G = GpuGrass, n = G.MAP[level], rings = G.RINGS[level];
         const map = new THREE.StorageBufferAttribute(new Float32Array(n * n * 8), 4);
         const cells = T.storage(map, 'vec4', n * n * 2).toReadOnly();
         const view = T.uniform(new THREE.Matrix4()), eye = T.uniform(new THREE.Vector3()), base = T.uniform(new THREE.Vector3()), corner = T.uniform(new THREE.Vector2());
-        const s = { renderer, map, view, eye, base, corner, passes: [], rings: [], meshes: [], origin: new THREE.Vector3(NaN, 0, 0) };
+        const s = { renderer, side: n, map, view, eye, base, corner, passes: [], rings: [], meshes: [], origin: new THREE.Vector3(NaN, 0, 0) };
         for (const ring of rings) {
             const side = Math.ceil(ring.far * 2 / ring.cell), count = side * side, room = Math.ceil(count * G.ROOM);
             // (the ring's first cell: which it is of all the world's, so a place always has the same blade, and where)
@@ -116,7 +125,7 @@ vRoadsideHead = 0.0;`);
             const geometry = G.bladeGeometry(ring.joints);
             const call = new THREE.IndirectStorageBufferAttribute(new Uint32Array([geometry.index.count, 0, 0, 0, 0]), 1);
             const calls = T.storage(call, 'uint', 5), seen = T.instancedArray(1, 'uint').toAtomic();
-            const soft = ring.near ? Math.min(4, ring.near * 0.12) : 1, end = ring === rings[rings.length - 1] ? ring.far * 0.4 : Math.min(4, ring.far * 0.12);
+            const soft = ring.near ? Math.min(4, ring.near * 0.12) : 1, end = T.uniform(0);
             const clear = T.Fn(() => { T.atomicStore(seen.element(T.uint(0)), T.uint(0)); })().compute(1);
             const pick = T.Fn(() => {
                 const i = T.vec2(T.float(T.instanceIndex.mod(T.uint(side))), T.float(T.instanceIndex.div(T.uint(side))));
@@ -151,7 +160,6 @@ vRoadsideHead = 0.0;`);
                 });
             })().compute(count);
             const send = T.Fn(() => { calls.element(T.uint(1)).assign(T.min(T.atomicLoad(seen.element(T.uint(0))), T.uint(room))); })().compute(1);
-            s.passes.push(clear, pick, send);
             geometry.setAttribute('blade', blades);
             geometry.setAttribute('tint', tints);
             geometry.instanceCount = room;
@@ -164,7 +172,8 @@ vRoadsideHead = 0.0;`);
             mesh.matrixAutoUpdate = false;
             group.add(mesh);
             s.meshes.push(mesh);
-            s.rings.push({ ...ring, side, first, start, seen });
+            s.passes.push(clear, pick, send);
+            s.rings.push({ ...ring, side, first, start, seen, end, mesh, passes: [clear, pick, send] });
         }
         return s;
     },
@@ -191,7 +200,7 @@ vRoadsideHead = 0.0;`);
     },
 
     write(s, chunk, over) {
-        const { MAP: n, CELL_M: cell } = GpuGrass, { array } = s.map, wide = chunk.kind === 'wide', per = Math.round(Roadside.CHUNK_M / cell);
+        const { CELL_M: cell } = GpuGrass, n = s.side, { array } = s.map, wide = chunk.kind === 'wide', per = Math.round(Roadside.CHUNK_M / cell);
         const x0 = chunk.cx * per, z0 = chunk.cz * per;
         const at = (a, b) => ((((z0 + b) % n + n) % n) * n + ((x0 + a) % n + n) % n) * 8;
         const own = (a, b) => wide === !((x0 + a) & 1 || (z0 + b) & 1);
@@ -241,7 +250,13 @@ vRoadsideHead = 0.0;`);
             ring.first.value.set(Math.floor(x), Math.floor(z));
             ring.start.value.set(Math.floor(x) * ring.cell - base.x, Math.floor(z) * ring.cell - base.z);
         }
-        s.renderer.compute(s.passes);
+        const drawn = s.rings.filter(ring => G.draws(ring, game.quality));
+        // (the last ring drawn thins out over its far part; one with another beyond it hands over in a few metres)
+        for (const ring of s.rings) {
+            ring.mesh.visible = drawn.includes(ring);
+            ring.end.value = ring === drawn[drawn.length - 1] ? ring.far * 0.4 : Math.min(4, ring.far * 0.12);
+        }
+        s.renderer.compute(drawn.flatMap(ring => ring.passes));
     }
 };
 

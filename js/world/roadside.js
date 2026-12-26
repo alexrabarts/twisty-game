@@ -1044,16 +1044,17 @@ reflectedLight.indirectDiffuse *= uIndirect;
     },
 
     // The chunks within the level's reach of the eye, first those furthest inside their own kind's reach: a crag 200 m off
-    // is made before the last of the grass at 100
-    wanted(L, eye) {
+    // is made before the last of the grass at 100. `grass`: how far the grass goes (further on WebGPU: GpuGrass.reach; what
+    // is past the level's own comes after all the rest)
+    wanted(L, eye, grass = L.grass) {
         const out = [];
-        for (const [kind, reach] of [['wide', L.grass], ['fine', L.fine], ['rock', L.stone], ['chip', L.chip], ['crag', L.crag]]) {
+        for (const [kind, reach] of [['wide', grass], ['fine', L.fine], ['rock', L.stone], ['chip', L.chip], ['crag', L.crag]]) {
             if (!reach) continue;
             const size = Roadside.sizeOf(kind);
             for (let cz = Math.floor((eye.z - reach) / size); cz <= Math.floor((eye.z + reach) / size); cz++) {
                 for (let cx = Math.floor((eye.x - reach) / size); cx <= Math.floor((eye.x + reach) / size); cx++) {
                     const d = Math.hypot(Math.max(cx * size - eye.x, 0, eye.x - (cx + 1) * size), Math.max(cz * size - eye.z, 0, eye.z - (cz + 1) * size));
-                    if (d <= reach) out.push({ key: `${kind}:${cx},${cz}`, kind, cx, cz, d, rank: d / reach });
+                    if (d <= reach) out.push({ key: `${kind}:${cx},${cz}`, kind, cx, cz, d, rank: d / (kind === 'wide' ? L.grass : reach) });
                 }
             }
         }
@@ -1082,7 +1083,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         let list = s.list;
         const moved = list ? Math.hypot(eye.x - list.x, eye.z - list.z) : Infinity;
         if (moved > R.LIST_M || list.old) {
-            list = s.list = { x: eye.x, z: eye.z, wanted: R.wanted(L, eye), keys: new Set() };
+            list = s.list = { x: eye.x, z: eye.z, wanted: R.wanted(L, eye, s.card ? GpuGrass.reach(s.level, game.quality) : L.grass), keys: new Set() };
             for (const w of list.wanted) list.keys.add(w.key);
             for (const [key, chunk] of s.chunks) if (!list.keys.has(key)) { if (chunk.cells) GpuGrass.lift(chunk, s.chunks); R.free(chunk); s.chunks.delete(key); }
             if (s.job && !list.keys.has(s.job.key)) s.job = null;
