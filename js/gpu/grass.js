@@ -82,30 +82,26 @@ uniform float uRoadsideWind;
 uniform vec4 uRoadsideRider;
 attribute vec4 blade;
 attribute vec4 tint;
-varying float vRoadsideHead;${GroundTex.tone(shader)}`)
+varying float vRoadsideHead;`)
                 .replace('#include <color_vertex>', `
 float way = position.y;
 float own = blade.w;
 float tone = fract(own * 57.31);
 float stalk = step(0.982, fract(own * 733.1));
-// (the land's steepness, the tall share and the clump's way are held in one number)
-float held = floor(tint.a), clump = fract(tint.a);
-float rise = floor(held / 1024.0) / 14.0;
-float tallness = mod(held, 1024.0) / 200.0;
+// (the tall share and the clump's way are held in one number)
+float clump = fract(tint.a), tallness = floor(tint.a) / 200.0;
 float turn = clump * 6.2832 + (fract(own * 419.3) - 0.5) * ${f(G.SPREAD)};
 vec2 out2 = vec2(cos(turn), sin(turn));
 vec2 across = vec2(-out2.y, out2.x);
 vec2 bladeAt = (modelMatrix * vec4(blade.xyz, 1.0)).xz;
 // A blade seen on its edge is less than a pixel wide and flickers: it is turned part of the way to the eye
 float bladeOff = length(cameraPosition.xz - bladeAt);
-// The colour of the ground it stands on, as that is drawn. Close by each tuft and each clump has its own shade of it; by
-// OWN_M[1] none has, and the blade is as light as the ground, so the grass ends in no line (the owner, 26 December 2026)
+// Its colour is its ground's with its tuft's own shade (GpuGrass.colour); from there it is lighter to its head. By OWN_M[1] the
+// blade is as light as the ground, so the grass ends in no line (the owner, 26 December 2026)
 float ownShare = 1.0 - smoothstep(${f(G.OWN_M[0])}, ${f(G.OWN_M[1])}, bladeOff);
-float sortHere = toneNoise(bladeAt * 0.8 + 37.0), tuftHere = smoothstep(0.3, 0.75, toneNoise(bladeAt * 1.9));
-vec3 sorts = mix(vec3(0.84, 1.0, 0.74), vec3(1.16, 1.05, 0.94), sortHere * 0.6 + tuftHere * 0.4) * (0.89 + 0.22 * fract(clump * 61.7)) * (0.72 + 0.56 * fract(own * 91.7));
-vec3 ownTone = mix(vec3(1.0), sorts * vec3(0.94 + 0.12 * way, 1.0, 1.0 - 0.16 * way), 0.25 + 0.75 * ownShare);
+vec3 ownTone = mix(vec3(1.0), vec3(0.94 + 0.12 * way, 1.0, 1.0 - 0.16 * way), 0.25 + 0.75 * ownShare);
 float shade = mix(1.0, (0.34 + 0.86 * pow(way, 0.8)) * ${f(G.LIGHT)}, 0.35 + 0.65 * ownShare);
-vColor.rgb = mix(groundTone(tint.rgb, bladeAt, rise, bladeOff) * ownTone, vec3(0.4, 0.31, 0.15), stalk * way * ownShare) * shade;
+vColor.rgb = mix(tint.rgb * ownTone, vec3(0.4, 0.31, 0.15), stalk * way * ownShare) * shade;
 vec2 bladeEye = normalize(cameraPosition.xz - bladeAt + vec2(0.001));
 vec2 facing = vec2(-bladeEye.y, bladeEye.x) * (dot(across, vec2(-bladeEye.y, bladeEye.x)) < 0.0 ? -1.0 : 1.0);
 vec2 spread = normalize(mix(across, facing, 0.45));
@@ -145,12 +141,39 @@ vRoadsideHead = 0.0;`);
         return LandShade.haze(material);
     },
 
+    // The colour of a blade once for all its points, in the pass that chooses it: the colour of the ground it stands on, as
+    // that is drawn, and close by a shade of it for each tuft and clump. (Worked out at each point of each blade it took 3
+    // to 5 ms of a frame)
+    COLOUR: () => `
+void main() {
+    float ownShare = 1.0 - smoothstep(${GroundCover.float(GpuGrass.OWN_M[0])}, ${GroundCover.float(GpuGrass.OWN_M[1])}, offIn);
+    float sortHere = toneNoise(atIn * 0.8 + 37.0), tuftHere = smoothstep(0.3, 0.75, toneNoise(atIn * 1.9));
+    vec3 sorts = mix(vec3(0.84, 1.0, 0.74), vec3(1.16, 1.05, 0.94), sortHere * 0.6 + tuftHere * 0.4) * (0.89 + 0.22 * fract(clumpIn * 61.7)) * (0.72 + 0.56 * fract(ownIn * 91.7));
+    toned = groundTone(landIn, atIn, riseIn, offIn) * mix(vec3(1.0), sorts, 0.25 + 0.75 * ownShare);
+}`,
+    colour() {
+        const T = THREE.TSL, shader = { uniforms: {} }, tree = GlslNodes.parse(GroundTex.tone(shader) + GpuGrass.COLOUR()), nodes = {};
+        const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1);
+        blank.needsUpdate = true;
+        for (const [name, u] of Object.entries(shader.uniforms)) nodes[name] = name[0] === 't' ? T.texture(u.value || blank) : T.uniform(u.value);
+        return {
+            // (the numbers the land is drawn with this frame)
+            update() { for (const [name, u] of Object.entries(shader.uniforms)) if (u.value !== null && nodes[name].value !== u.value) nodes[name].value = u.value; },
+            of(names) {
+                const toned = T.vec3(0).toVar(), scope = new GlslNodes.Scope({ names: { ...names, toned }, global: (kind, g) => nodes[g.name] }).declare(tree);
+                for (const [name, type] of Object.entries({ landIn: 'vec3', atIn: 'vec2', toned: 'vec3' })) scope.types.set(name, type);
+                scope.run(tree.functions.get('main')[0].body);
+                return toned;
+            }
+        };
+    },
+
     open(renderer, level, group) {
-        const T = THREE.TSL, G = GpuGrass, n = G.MAP[level], rings = G.RINGS[level];
+        const T = THREE.TSL, G = GpuGrass, n = G.MAP[level], rings = G.RINGS[level], colour = G.colour();
         const map = new THREE.StorageBufferAttribute(new Float32Array(n * n * 8), 4);
         const cells = T.storage(map, 'vec4', n * n * 2).toReadOnly();
         const view = T.uniform(new THREE.Matrix4()), eye = T.uniform(new THREE.Vector3()), base = T.uniform(new THREE.Vector3()), corner = T.uniform(new THREE.Vector2());
-        const s = { renderer, side: n, map, view, eye, base, corner, passes: [], rings: [], meshes: [], origin: new THREE.Vector3(NaN, 0, 0) };
+        const s = { renderer, colour, side: n, map, view, eye, base, corner, passes: [], rings: [], meshes: [], origin: new THREE.Vector3(NaN, 0, 0) };
         for (const ring of rings) {
             const side = Math.ceil(ring.far * 2 / ring.cell), count = side * side, room = Math.ceil(count * G.ROOM);
             // (the ring's first cell: which it is of all the world's, so a place always has the same blade, and where)
@@ -187,7 +210,7 @@ vRoadsideHead = 0.0;`);
                                 // green between
                                 const at2 = p.add(base.xz), tuft = T.smoothstep(-0.35, 0.55, T.mx_noise_float(at2.mul(1.9))).toVar();
                                 const own3 = cells.element(cell.add(T.uint(1))).xyz;
-                                const rise = T.float(1).sub(T.float(1).div(T.sqrt(lie.yz.dot(lie.yz).add(1))));
+                                const rise = T.float(1).sub(T.float(1).div(T.sqrt(lie.yz.dot(lie.yz).add(1)))).toVar();
                                 // The clump it is of: the nearest of the points strewn one to a square, and how much taller that one grows
                                 const c2 = at2.div(G.CLUMP_M).toVar(), sq = T.floor(c2).toVar(), least = T.float(9).toVar(), mine = T.float(0).toVar();
                                 for (let b2 = -1; b2 <= 1; b2++) for (let a2 = -1; a2 <= 1; a2++) {
@@ -197,7 +220,9 @@ vRoadsideHead = 0.0;`);
                                     T.If(away.lessThan(least), () => { least.assign(away); mine.assign(h); });
                                 }
                                 const tall = lie.w.mul(T.mix(0.85, 1.85, tuft)).mul(T.fract(mine.mul(311.1)).mul(0.5).add(0.78));
-                                tintsOut.element(place).assign(T.vec4(own3, T.floor(rise.mul(14)).mul(1024).add(T.floor(T.min(tall.mul(200), 1023))).add(T.fract(mine.mul(13.7)).mul(0.998))));
+                                const clump = T.fract(mine.mul(13.7)).mul(0.998).toVar();
+                                const toned = colour.of({ landIn: own3.toVar(), atIn: at2.toVar(), riseIn: rise, offIn: d, clumpIn: clump, ownIn: own });
+                                tintsOut.element(place).assign(T.vec4(toned, T.floor(T.min(tall.mul(200), 1023)).add(clump)));
                             });
                         });
                     });
@@ -297,6 +322,7 @@ vRoadsideHead = 0.0;`);
             ring.first.value.set(Math.floor(x), Math.floor(z));
             ring.start.value.set(Math.floor(x) * ring.cell - base.x, Math.floor(z) * ring.cell - base.z);
         }
+        s.colour.update();
         const drawn = s.rings.filter(ring => G.draws(ring, game.quality));
         // (the last ring drawn thins out over its far part; one with another beyond it hands over in a few metres)
         for (const ring of s.rings) {

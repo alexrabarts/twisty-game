@@ -243,6 +243,40 @@ describe('the roadside', () => {
             expect(s.job).toBe(null);
             expect(s.list.wanted.every(w => s.chunks.has(w.key))).toBe(true);
         });
+
+        // On WebGPU: behind the close looks, and with its time counted from the frame's start, 85 to 99.6% of the ground
+        // ahead was bare at 55 m/s
+        test('the coarse grass far out is made while the close looks still wait, however long the list took', () => {
+            const camera = new THREE.PerspectiveCamera(), was = { make: Roadside.make, crag: Roadside.crag, wanted: Roadside.wanted };
+            const world = { camera, environment: { isWorld: true, group: new THREE.Group(), tileMeshes: new Map() }, vehicle: null, weatherSystem: null };
+            const wait = ms => { const end = performance.now() + ms; while (performance.now() < end); };
+            globalThis.GpuGrass = { on: () => false, reach: () => 220, lay() {}, lift() {}, frame() {} };
+            globalThis.GpuStock = { on: () => false, frame() {} };
+            try {
+                Roadside.level = 'high';
+                Roadside.on = true;
+                Roadside.frame(world);
+                const s = Roadside.scatter;
+                s.card = true;
+                s.whole = false;
+                s.job = null;
+                s.chunks.clear();
+                s.list.old = true;
+                Roadside.bare = world.environment;
+                Roadside.wanted = (...a) => { const list = was.wanted.apply(Roadside, a); wait(Roadside.FAR_MS * 2); return list; };
+                Roadside.crag = () => false;
+                Roadside.make = (env, job, until) => { if (job.kind !== 'far') { while (performance.now() < until); return false; } Object.assign(job, { lists: {}, meshes: new Set(), cells: new Float32Array(0) }); return true; };
+                for (let k = 0; k < 40; k++) { s.list.old = true; Roadside.frame(world); }
+                const far = s.list.wanted.filter(w => w.kind === 'far');
+                expect(far.length).toBeGreaterThan(500);
+                expect(far.filter(w => !s.chunks.has(w.key))).toEqual([]);
+                expect(s.list.wanted.some(w => w.kind === 'wide' && !s.chunks.has(w.key))).toBe(true);
+            } finally {
+                Object.assign(Roadside, was);
+                delete globalThis.GpuGrass;
+                delete globalThis.GpuStock;
+            }
+        });
     });
 
     test('its row: off in Low, low at a phone\'s levels but the lowest, high from Full up', () => {

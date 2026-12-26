@@ -81,6 +81,9 @@ const Roadside = {
     JUMP_M: 60,
     FIRST_MS: 500,
     NEAR_MS: 4,
+    // (the coarse grass far out has its own share: a chunk takes about 0.12 ms, and behind the close looks of 1 to 2 ms each
+    // nearly all the ground ahead was bare at 55 m/s and 25 frames a second)
+    FAR_MS: 1.5,
     // A chunk that comes late, inside its kind's reach, rises out of the ground over this (ms), from this deep (m)
     RISE_MS: 900,
     RISE_M: { slab: 2.6, chip: 1.4, rock: 0.9, shrub: 0.8, plant: 0.4 },
@@ -1128,12 +1131,30 @@ reflectedLight.indirectDiffuse *= uIndirect;
         if (!s.whole) {
             // A ride's start or a jump gets its nearest ground at once and the rest over the next second or two
             const first = R.bare === env ? moved > R.JUMP_M && !!s.chunks.size : !s.chunks.size || moved > R.JUMP_M;
-            let until = now + (first ? R.FIRST_MS : L.budgetMs), left = false, met = false;
+            let left = false, met = false;
+            if (s.card) {
+                const end = performance.now() + (first ? R.FIRST_MS : R.FAR_MS);
+                for (const w of wanted) {
+                    if (w.kind !== 'far') continue;
+                    const held = s.chunks.get(w.key);
+                    if (held && !held.stale) continue;
+                    const job = { ...w };
+                    left = true;
+                    if (performance.now() > end) break;
+                    if (!R.make(env, job, Infinity)) continue;
+                    if (held) R.free(held);
+                    R.dress(s, job, false);
+                    s.chunks.set(w.key, job);
+                    GpuGrass.lay(job, s.chunks);
+                }
+            }
+            let until = performance.now() + (first ? R.FIRST_MS : L.budgetMs);
             for (const w of wanted) {
+                if (w.kind === 'far') continue;
                 const held = s.chunks.get(w.key);
                 if (held && !held.stale) continue;
                 // The ground right by the camera may not wait
-                if (!held && (w.d < 24 || (w.rank < 0.5 && w.kind !== 'far'))) until = Math.max(until, now + R.NEAR_MS);
+                if (!held && (w.d < 24 || w.rank < 0.5)) until = Math.max(until, now + R.NEAR_MS + (s.card ? R.FAR_MS : 0));
                 left = true;
                 if (!s.job) s.job = { ...w };
                 if (s.job.key !== w.key) continue;
