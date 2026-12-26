@@ -3180,3 +3180,14 @@ Left: a bike on the land over a tunnel, off any road, is still read at the tunne
 - **Full and above**: grass to 220 m, 112 before. 17.6, 34.0 and 47.2 ms before, 19.0, 36.9 and 51.5 ms now.
 - **Medium and below**, where a phone starts: 46 m, as good as before.
 - It is not free. The cost is the pixels the blades cover, and WebGPU does not take that away: a blade every 0.5 m or every 0.85 m in the far ring cost the same to 0.9 ms. On Auto a slow frame drops the far ring first.
+
+## 26 December 2026: grass in clumps on WebGPU
+
+The owner: "look at how grassworks does grass for inspiration as well". It is a paid product, so only its public notes were read, and an article on a WebGPU field of grass. Rings of detail, blades placed on the card and a hand-over blade by blade are here already. New (`js/gpu/grass.js`):
+
+- **Clumps** of about 0.42 m: the blades of one lean much the same way, are much as tall and share a tone. Each leaned its own way before, and the grass was an even felt.
+- **Gusts** cross the land as fronts about 45 m apart, and the grass shows its shining side under one.
+- **Sheen** on the upper half of a blade.
+- **A blade on its edge** is turned part of the way to the eye, so that it does not flicker.
+- Mac mini, three places on leg 7: 26.2, 46.4 and 63.4 ms before, 26.3, 45.7 and 63.1 ms now.
+- Not done yet: grass that stays flat where a bike has ridden and gets up slowly, and blades hidden behind a hill left out.

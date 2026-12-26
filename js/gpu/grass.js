@@ -31,6 +31,10 @@ const GpuGrass = {
             { near: 40, far: 112, cell: 0.42, joints: 1, half: 0.11, from: 'high' }
         ]
     },
+    // Grass grows in clumps about CLUMP_M across: the blades of one lean much the same way, to within SPREAD (radians), and
+    // stand much as tall. Leaning each its own way they made an even felt
+    CLUMP_M: 0.42,
+    SPREAD: 2.4,
     // The share of a ring's cells the card has room for in view at once: a level camera sees about a fifth
     ROOM: 0.42,
 
@@ -58,7 +62,7 @@ const GpuGrass = {
     // Drawn as Roadside's clumps are (their light, wind and the air a bike pushes aside), from `blade` (its foot and a
     // number of its own) and `tint` (its colour and how tall grass stands there)
     material(ring) {
-        const f = GroundCover.float;
+        const f = GroundCover.float, G = GpuGrass;
         const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
         material.name = 'gpu-grass';
         material.onBeforeCompile = shader => {
@@ -79,25 +83,37 @@ float tone = fract(own * 57.31);
 float shade = (0.72 + 0.56 * fract(own * 91.7)) * (0.34 + 0.86 * pow(way, 0.8));
 float stalk = step(0.982, fract(own * 733.1));
 vColor.rgb = mix(tint.rgb, vec3(0.4, 0.31, 0.15), stalk * way) * shade * vec3(0.94 + 0.12 * way, 1.0, 1.0 - 0.16 * way);
-float turn = own * 6.2832;
+// (the tall share and the clump's way are held in one number)
+float tallness = floor(tint.a) / 200.0;
+float turn = fract(tint.a) * 6.2832 + (fract(own * 419.3) - 0.5) * ${f(G.SPREAD)};
 vec2 out2 = vec2(cos(turn), sin(turn));
-vec2 across = vec2(-out2.y, out2.x);`)
+vec2 across = vec2(-out2.y, out2.x);
+vec2 bladeAt = (modelMatrix * vec4(blade.xyz, 1.0)).xz;
+// A blade seen on its edge is less than a pixel wide and flickers: it is turned part of the way to the eye
+vec2 bladeEye = normalize(cameraPosition.xz - bladeAt + vec2(0.001));
+vec2 facing = vec2(-bladeEye.y, bladeEye.x) * (dot(across, vec2(-bladeEye.y, bladeEye.x)) < 0.0 ? -1.0 : 1.0);
+vec2 spread = normalize(mix(across, facing, 0.45));
+// Gusts that cross the land as fronts, some 45 m apart, bent and broken so no two are alike. The grass bows under one and
+// shows its shining side
+float front = dot(bladeAt, vec2(0.112, 0.084)) - uRoadsideTime * 1.5 + 1.7 * sin(dot(bladeAt, vec2(-0.031, 0.043)) + uRoadsideTime * 0.17);
+float gust = pow(0.5 + 0.5 * sin(front), 3.0) * (0.55 + 0.45 * sin(dot(bladeAt, vec2(0.021, -0.034)) - uRoadsideTime * 0.23));
+vColor.rgb += (vColor.rgb * 0.5 + vec3(0.012, 0.014, 0.01)) * way * way * (0.25 + 1.1 * gust * min(1.0, uRoadsideWind));`)
                 .replace('#include <beginnormal_vertex>', `
 vec2 level = -out2 * 0.3 + across * position.x * 0.45;
 vec3 objectNormal = normalize(vec3(level.x, 1.0, level.y));`)
                 .replace('#include <begin_vertex>', `
-float tall = (0.13 + 0.2 * tone * tone + 0.08 * fract(own * 131.3)) * tint.a * (1.0 + 0.9 * stalk);
+float tall = (0.13 + 0.2 * tone * tone + 0.08 * fract(own * 131.3)) * tallness * (1.0 + 0.9 * stalk);
 float lean = tall * (0.25 + 0.75 * fract(own * 23.7));
 lean *= 1.0 - 0.6 * stalk;
 float narrow = way < 0.35 ? 0.8 + 0.57 * way : 1.0 - pow((way - 0.35) / 0.65, 1.6);
 vec3 transformed = blade.xyz;
 transformed.y += tall * way - 0.18 * lean * way * way;
-transformed.xz += out2 * lean * way * way + across * position.x * ${f(ring.half)} * narrow;
+transformed.xz += out2 * lean * way * way + spread * position.x * ${f(ring.half)} * narrow;
 {
-    vec2 at = (modelMatrix * vec4(blade.xyz, 1.0)).xz;
-    float gust = sin(dot(at, vec2(0.11, 0.17)) - uRoadsideTime * 1.3) * 0.6 + sin(dot(at, vec2(-0.31, 0.23)) - uRoadsideTime * 2.1) * 0.4;
+    vec2 at = bladeAt;
+    float sway = sin(dot(at, vec2(-0.31, 0.23)) - uRoadsideTime * 2.1);
     float shiver = sin(uRoadsideTime * 7.0 + own * 400.0);
-    vec2 push = vec2(0.8, 0.6) * (0.35 + 0.65 * gust) * 0.12 + vec2(shiver, -shiver) * 0.012;
+    vec2 push = vec2(0.8, 0.6) * (0.25 + 0.2 * sway + 1.5 * gust) * 0.12 + vec2(shiver, -shiver) * 0.012;
     vec2 away = at - uRoadsideRider.xz;
     float past = uRoadsideRider.w * exp(-dot(away, away) * 0.16);
     push = push * uRoadsideWind + normalize(away + vec2(0.001)) * past * 0.22;
@@ -153,7 +169,16 @@ vRoadsideHead = 0.0;`);
                                 const at2 = p.add(base.xz), tuft = T.smoothstep(-0.35, 0.55, T.mx_noise_float(at2.mul(1.9))).toVar(), sort = T.mx_noise_float(at2.mul(0.8).add(37)).mul(0.5).add(0.5);
                                 const own3 = cells.element(cell.add(T.uint(1))).xyz;
                                 const hue = T.mix(T.vec3(0.82, 0.98, 0.72), T.vec3(1.14, 1.04, 0.92), sort.mul(0.6).add(tuft.mul(0.4)));
-                                tintsOut.element(place).assign(T.vec4(own3.mul(hue), lie.w.mul(T.mix(0.85, 1.85, tuft))));
+                                // The clump it is of: the nearest of the points strewn one to a square, and how much taller that one grows
+                                const c2 = at2.div(G.CLUMP_M).toVar(), sq = T.floor(c2).toVar(), least = T.float(9).toVar(), mine = T.float(0).toVar();
+                                for (let b2 = -1; b2 <= 1; b2++) for (let a2 = -1; a2 <= 1; a2++) {
+                                    const o = sq.add(T.vec2(a2, b2)), io = T.ivec2(o);
+                                    const h = T.hash(T.uint(io.x).mul(T.uint(73856093)).bitXor(T.uint(io.y).mul(T.uint(83492791)))).toVar();
+                                    const away = o.add(T.vec2(h, T.fract(h.mul(57.3)))).sub(c2).length().toVar();
+                                    T.If(away.lessThan(least), () => { least.assign(away); mine.assign(h); });
+                                }
+                                const tall = lie.w.mul(T.mix(0.85, 1.85, tuft)).mul(T.fract(mine.mul(311.1)).mul(0.5).add(0.78));
+                                tintsOut.element(place).assign(T.vec4(own3.mul(hue).mul(T.fract(mine.mul(97.7)).mul(0.22).add(0.89)), T.floor(tall.mul(200)).add(T.fract(mine.mul(13.7)).mul(0.998))));
                             });
                         });
                     });

@@ -54,4 +54,14 @@ describe('the grass map', () => {
         expect(reach('high')).toEqual([122, 122, 122, 122, 220]);
         expect(reach('low')).toEqual([46, 46, 46, 112, 112]);
     });
+
+    // (the card writes both in one number: js/gpu/grass.js, the clump's way in the part after the point)
+    test('a blade\'s height and its clump\'s way are read back from the one number they are held in', () => {
+        for (const tall of [0.1, 0.8, 1.85]) for (const way of [0, 0.25, 0.999]) {
+            const held = Math.fround(Math.floor(tall * 200) + way * 0.998);
+            expect(Math.abs(Math.floor(held) / 200 - tall)).toBeLessThan(0.0051);
+            expect(Math.abs(held - Math.floor(held) - way)).toBeLessThan(0.003);
+        }
+        expect(loadScript('gpu/grass.js')).toMatch(/float tallness = floor\(tint\.a\) \/ 200\.0;\nfloat turn = fract\(tint\.a\)/);
+    });
 });
