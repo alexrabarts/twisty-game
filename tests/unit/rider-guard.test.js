@@ -5,8 +5,10 @@
 // guides the player back to the middle of the track if they drift to the edge and automatically brakes if they are going
 // too fast into a corner". Held here, on the shipped Tremola with its hairpins:
 //   - a child who holds the throttle and never steers, one who holds a steer key all the way, and one who hits keys at
-//     random, get many times as far as on the bike alone, and the last of them never crashes
-//   - in the middle of the lane the rider's inputs reach the bike as they are
+//     random, get many times as far as on the bike alone
+//   - the road is the rider's: a pass by the other lane and back has no help at all, on every straight, either way (the
+//     owner, the same day: "easy mode is too restrictive. it should only take effect when near the edges. i can't even
+//     overtake a car"; until then the guard held the bike in its lane)
 //   - the brake comes before a bend by itself, and the guard never opens the throttle
 //   - with the mode off nothing is changed
 import { describe, test, expect, beforeAll, afterEach } from '@jest/globals';
@@ -15,7 +17,7 @@ import { diskFetch } from '../helpers/world-fetch.js';
 
 const DT = 1 / 60;
 const game = loadGame();
-const { THREE, WorldEnvironment, Vehicle, RiderGuard, Tuning, WorldAssist, CHARACTERS } = game;
+const { THREE, WorldEnvironment, Vehicle, RiderGuard, LanePilot, Route, Tuning, WorldAssist, CHARACTERS } = game;
 const RiderModes = new Function('Tuning', 'WorldAssist', 'RiderGuard', 'console', `${loadScript('ridermodes.js')}\nreturn RiderModes;`)(Tuning, WorldAssist, RiderGuard, console);
 const guarded = () => RiderModes.MODES.find(mode => mode.guard);
 const seeded = (s) => () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
@@ -83,10 +85,11 @@ describe('a child on the Tremola', () => {
         return sum;
     };
 
-    test('who hits keys at random rides 7.8 km with no crash, and fast', async () => {
+    // (with the road the rider's own to its edges a crash is left in it: one in 7.8 km, where the lane's guard had none)
+    test('who hits keys at random rides 7.8 km with one crash at most, and fast', async () => {
         const out = await total(CHILDREN['hits keys at random'], guarded().id);
-        expect(out.crashes).toBe(0);
-        expect(out.metres).toBeGreaterThan(7790);
+        expect(out.crashes).toBeLessThanOrEqual(1);
+        expect(out.metres).toBeGreaterThan(6000);
         expect(out.top).toBeGreaterThan(35);
         expect(out.braked).toBeGreaterThan(300);
     }, 300000);
@@ -118,6 +121,41 @@ describe('what it leaves to the rider', () => {
         expect(guard.share).toBe(0);
         expect(guard.step(v, { steer: 0, throttle: 0, brake: 0.3, wheelie: 0 }, DT)).toMatchObject({ throttle: 0, brake: 0.3 });
     });
+
+    test('a pass by the other lane and back is the rider\'s own, on every straight, either way', async () => {
+        const route = env.route, straights = [];
+        for (let s = env.startS + 200; s < env.endS - 400; s += 50) {
+            let most = 0;
+            for (let a = -20; a <= 160; a += 5) most = Math.max(most, Math.abs(route.curvatureAt(s + a, 8)));
+            if (most < 1 / 200 && (!straights.length || s - straights[straights.length - 1] > 700)) straights.push(s);
+        }
+        expect(straights.length).toBeGreaterThan(3);
+        RiderModes.set(guarded().id);
+        const helped = [];
+        for (const s0 of straights) for (const direction of [1, -1]) for (const speed of [14, 25]) {
+            const s = direction === 1 ? s0 : s0 + 140, at = route.sample(s, {}), lane = LanePilot.lane(route, direction).at(route.toUnits(s) * direction, {});
+            await env.streamer.settle({ x: at.x, z: at.z }, s);
+            const v = new Vehicle(new THREE.Scene(), null, CHARACTERS[0], null, { model: false });
+            v.environment = env;
+            v.position.set(lane.x, at.y, lane.z);
+            v.yawAngle = lane.heading;
+            v.findNearestRoadSegment();
+            v.speed = speed;
+            const guard = new RiderGuard(), rider = new LanePilot(LanePilot.lane(route, direction)), out = -Route.keepRight(1) * 2 * route.laneOffset(s);
+            let share = 0, far = 0;
+            // (out for the other lane's middle, along it, and back, in 140 m)
+            for (let gone = 0; gone < 140; gone += v.speed * DT) {
+                const told = rider.drive(v, { speed, offset: gone > 10 && gone < 80 ? out : 0, dt: DT }, {});
+                const input = guard.step(v, { steer: told.steer, throttle: told.throttle, brake: told.brake, wheelie: 0 }, DT);
+                v.update(DT, input.steer, input.throttle, input.brake, 0);
+                share = Math.max(share, guard.share);
+                far = Math.max(far, Math.abs(v.projection.lateral - Route.keepRight(1) * direction * route.laneOffset(s)));
+            }
+            if (process.env.SHOW) process.stdout.write(`pass ${s} ${direction} ${speed}: share ${share.toFixed(2)}, ${far.toFixed(1)} m across of ${Math.abs(out).toFixed(1)}, width ${at.width.toFixed(1)}\n`);
+            if (share > 0.01 || v.crashed || far < 0.8 * Math.abs(out)) helped.push(`${s} ${direction} at ${speed} m/s: ${share.toFixed(2)} of the steer, ${far.toFixed(1)} m of ${Math.abs(out).toFixed(1)}`);
+        }
+        expect(helped).toEqual([]);
+    }, 300000);
 
     test('with any other mode nothing is changed', () => {
         for (const mode of RiderModes.MODES.filter(m => !m.guard)) {
