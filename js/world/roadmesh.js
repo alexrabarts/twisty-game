@@ -231,6 +231,9 @@ class RoadMesh {
     // The corner's asphalt is cut to its curve on a grid of this many metres, and its edge goes this far down
     static get CORNER_STEP_M() { return 0.5; }
     static get CORNER_RIM_M() { return 0.2; }
+    // At the ride's edge it comes up to this far under the ride's surface, over a step no higher than this
+    static get CORNER_LIP_UNDER_M() { return 0.02; }
+    static get CORNER_LIP_M() { return 0.4; }
     // The ground in a corner slopes down to the land over this many metres at most
     static get CORNER_SLOPE_M() { return 5; }
     static get CORNER_BANK() { return 2.5; }
@@ -2630,6 +2633,11 @@ class RoadMesh {
                         const ol = Math.hypot(ox, oz) || 1;
                         ox /= ol; oz /= ol;
                         grid.push(Array.from({ length: across + 1 }, (_, v) => foot.corner(p[0] + ox * v * RoadMesh.CORNER_STEP_M, p[1], p[2] + oz * v * RoadMesh.CORNER_STEP_M, v * RoadMesh.CORNER_STEP_M)));
+                        // (up to the ride's surface at its edge: PAVING_UNDER_M under it, and under a side road held lower
+                        // still, the edge of the ride's ribbon stood 7 to 17 cm over the asphalt with its shadow on it, a black
+                        // line along the ride through the whole mouth)
+                        const edge = grid[j][0];
+                        if (p[1] - edge.p[1] < RoadMesh.CORNER_LIP_M) edge.p[1] = p[1] - RoadMesh.CORNER_LIP_UNDER_M;
                     }
                     for (let j = 0; j < steps; j++) for (let v = 0; v < across; v++) RoadMesh.cutQuad(pavingOut, grid[j][v], grid[j + 1][v], grid[j + 1][v + 1], grid[j][v + 1], RoadMesh.PAVING_LINEAR);
                 }

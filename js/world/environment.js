@@ -2718,6 +2718,9 @@ class WorldEnvironment {
             const R = WorldEnvironment.CORNER_M;
             // (a side road's height is the one it is ridden and drawn at, or `own` where its own works ask before it is drawn: the
             // map's, which the junction holds it away from, lay up to 0.9 m over it, and the asphalt with it)
+            // (only at a place on the side road itself: read round it too, the asphalt came down at the ride's edge beside a lower
+            // side road, and a dark crack ran along the ride)
+            const beneath = (x, y, z) => { const side = this.ground.sideRoadY(x, z); return side !== null && y > side - 0.1 && y < side + 3 ? side : null; };
             const corner = (x, y, z, a, own = null) => {
                 let b = Infinity, at = null;
                 this.carriageways.each(x, z, R, r => {
@@ -2728,11 +2731,11 @@ class WorldEnvironment {
                     b = -r.depth;
                     at = { x: px, z: pz, y: rides };
                 }, true);
-                if (!at) { const mid = y - RoadMesh.PAVING_UNDER_M, under = foot.sideBelow(x, mid, z); return { p: [x, under === null ? mid : Math.min(mid, under - WorldEnvironment.SIDE_GORE_NEAR_M), z], f: a + 0.01 }; }
+                if (!at) { const mid = y - RoadMesh.PAVING_UNDER_M, under = beneath(x, mid, z); return { p: [x, under === null ? mid : Math.min(mid, under - WorldEnvironment.SIDE_GORE_NEAR_M), z], f: a + 0.01 }; }
                 const drawn = own === null ? this.sideDrawnY(at.x, at.z, at.y) : null, side = drawn === null ? at.y : Math.min(at.y, drawn);
                 const round = WorldEnvironment.cornerOut(a, b);
                 const share = b <= 0 ? 1 : a / (a + b);
-                const mid = (y - RoadMesh.PAVING_UNDER_M) * (1 - share) + (side - WorldEnvironment.SIDE_GORE_NEAR_M) * share, under = foot.sideBelow(x, mid, z);
+                const mid = (y - RoadMesh.PAVING_UNDER_M) * (1 - share) + (side - WorldEnvironment.SIDE_GORE_NEAR_M) * share, under = beneath(x, mid, z);
                 return {
                     // (never over a side road that lies lower there: one that falls away beside the ride had the corner's asphalt
                     // across it, up to 0.9 m up)
