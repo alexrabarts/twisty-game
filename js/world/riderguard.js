@@ -1,7 +1,7 @@
 // RiderGuard: the help of the easy rider mode (js/ridermodes.js, a row with `guard`), for a child or a first ride. No
 // THREE and no DOM, so the node harness runs it. It stands between the player's inputs and the bike (Game's physics step):
-//   - the road is the rider's own, both lanes of it, to pass a car as anyone would: the inputs go through as they are
-//   - a bike about to leave it is nudged off that edge, and let go as soon as it no longer heads over it
+//   - the road is the rider's own, both lanes of it, to pass a car as anyone would: the steer goes through as it is
+//   - at an edge the bike is steered back in, and let go as soon as it heads in. A rider who steers in harder is not held
 //   - a bike too fast to make the bend ahead has its throttle shut and is braked; else the throttle is the rider's
 // The steering back and the bends' speed are LanePilot's, which rides the game's own riders. It never opens the throttle:
 // a rider who lets go of everything rolls to a stop on the road. It acts on the ride's road only: a side road, the
@@ -9,20 +9,14 @@
 class RiderGuard {
     static get RULE() {
         return Object.freeze({
-            // The road is the rider's to edgeM from either edge, and on a narrow road to passM past the middle of either lane.
-            // Through roadworks the open lane is, to laneM short of its sides, and never less than leastM each way
-            edgeM: 1.5, passM: 0.7, laneM: 0.7, leastM: 0.3,
-            // The bike is read this far ahead (s), and then to where a turn of catchMs2 stops its drift. The rider's own
-            // lean is read only within nearM of an edge or turned acrossRad across the road
-            aheadS: 0.6, catchMs2: 5, nearM: 2.2, acrossRad: 0.3,
-            // The steer goes over to the pilot across this much more (m), at riseS, and back to the rider at fallS. Once
-            // begun it holds holdShare of it until the bike is homeM inside and heads no more for the edge. The pilot
-            // steers for a line homeM inside that edge, not for the lane
-            blendM: 0.2, riseS: 0.03, fallS: 0.2, holdShare: 0.8, homeM: 1,
-            // A bike that would go firmM further out all the same is braked by edgeBrake too, over slowMs
-            firmM: 0.8, edgeBrake: 0.3, slowMs: 6,
+            // At the edge is within edgeM of it, on a narrow road less, to passM past the middle of a lane, or under lineS
+            // (s) from it as the bike heads. A bike heading back in at backMs is past it
+            edgeM: 1.8, passM: 0.5, lineS: 0.9, backMs: 0.8,
+            // The steer goes over to the pilot at riseS, and back to the rider at fallS. The pilot steers for a line homeM
+            // inside the band. A bike that drifts out at slowDriftMs or more, over slowMs, is braked by edgeBrake too
+            riseS: 0.03, fallS: 0.1, homeM: 0.8, slowDriftMs: 1, slowMs: 4, edgeBrake: 0.8,
             // The share of the lean and of the brake a bend is planned at, of what LanePilot takes
-            bendShare: 0.85, brakeShare: 0.8,
+            bendShare: 0.95, brakeShare: 0.9,
             // Past this from the road's edge (m) there is no help, and under this speed (m/s) no steer
             reachM: 4, walkMs: 1.5
         });
@@ -40,7 +34,6 @@ class RiderGuard {
         this.share = 0;
         // The line across the road the pilot steers for (m, + to the rider's left of the road's middle)
         this.aim = null;
-        this.held = false;
         // What the last step did, for a test or the HUD: the share of the steer, and whether it braked
         this.braked = false;
     }
@@ -52,8 +45,6 @@ class RiderGuard {
         const rides = RiderGuard.on && vehicle.worldPhysics && route && typeof route.laneCurve === 'function' && at && at.index >= 0
             && !vehicle.crashed && !vehicle.isJumping && Math.abs(at.lateral) <= at.width / 2 + rule.reachM && at.distance <= at.width / 2 + rule.reachM;
         if (!rides) { this.clear(); return input; }
-        // (a wheelie takes the steer and the brake away)
-        input.wheelie = 0;
         const along = Math.cos(vehicle.yawAngle - at.heading);
         if (this.route !== route || along * this.direction < -0.5) {
             this.clear();
@@ -72,33 +63,29 @@ class RiderGuard {
         // the rider's and half its width. Through roadworks that is the open lane
         const side = Route.keepRight(1) * lane, works = this.direction === 1 && env.roadworks ? env.roadworks.pilotLane(at.s, side) - side : 0;
         const line0 = Route.keepRight(1) > 0 ? lane : -lane, middle = works ? line0 + works : 0;
-        const free = Math.max(rule.leastM, works ? lane - rule.laneM : Math.max(at.width / 2 - rule.edgeM, lane + rule.passM));
         const order = this.order || (this.order = { bends: true });
         order.speed = vehicle.speed + 10;
         order.offset = (this.aim === null ? 0 : this.aim - line0);
         order.dt = dt;
         const told = pilot.drive(vehicle, order, this.told || (this.told = {}));
 
-        // How far across the road the bike will get before it can be turned back: where its heading and its turn against
-        // the road take it in aheadS, and the metres to stop what it then drifts at catchMs2
-        const v = vehicle.speed, T = rule.aheadS, now = line0 + order.offset + pilot.offM;
-        const across = v * Math.sin(pilot.headErr), bend = -v * v * pilot.line.curvature;
-        const reaches = (turn) => { const drift = across + turn * T; return now + across * T + 0.5 * turn * T * T + drift * Math.abs(drift) / (2 * rule.catchMs2); };
-        // The rider's own lean counts only near an edge, or turned across the road: a quick change of lane, to pass a car,
-        // leans for the far edge too, and comes upright again. Elsewhere it is the bend he does not turn for
-        const own = bend - 9.81 * Math.tan(vehicle.leanAngle), near = !!works || at.width / 2 - Math.abs(now) < Math.min(rule.nearM, at.width / 2 - lane - rule.leastM) || Math.abs(pilot.headErr) > rule.acrossRad;
-        const then = reaches(near ? own : bend > 0 ? Math.max(0, Math.min(bend, own)) : Math.min(0, Math.max(bend, own)));
-        const out = Math.abs(then - middle) > Math.abs(now - middle) ? then : now, over = Math.abs(out - middle) - free;
-        this.aim = middle + Math.sign(out - middle) * Math.max(0, free - rule.homeM);
-        // (it holds until the bike is back inside by homeM and heads no more for the edge)
-        if (over > 0) this.held = true;
-        else if (Math.abs(then - middle) < free - rule.homeM && Math.abs(now - middle) < free - rule.homeM / 2) this.held = false;
-        const want = v < rule.walkMs ? 0 : Math.max(this.held ? rule.holdShare : 0, Math.min(1, over / rule.blendM));
-        this.share += (want - this.share) * (1 - Math.exp(-dt / (want > this.share ? rule.riseS : rule.fallS)));
-        input.steer += (told.steer - input.steer) * this.share;
+        // At the edge: within edgeM of it, or lineS from it as the bike heads. Anywhere else the steer is the rider's,
+        // whatever he does with it
+        const v = vehicle.speed, now = at.lateral * this.direction, across = v * this.direction * Math.sin(vehicle.yawAngle - at.heading);
+        // (and as the road bends away under a rider who does not turn for it)
+        const turned = -v * v * pilot.line.curvature, bend = turned > 0 ? Math.max(0, Math.min(turned, turned - 9.81 * Math.tan(vehicle.leanAngle))) : Math.min(0, Math.max(turned, turned - 9.81 * Math.tan(vehicle.leanAngle)));
+        const goes = across * rule.lineS + 0.5 * bend * rule.lineS * rule.lineS;
+        const half = works ? lane : at.width / 2, place = now - middle, band = Math.min(rule.edgeM, half - (works ? 0 : lane) - rule.passM);
+        const out = goes > 0 && half - place < goes ? 1 : goes < 0 && half + place < -goes ? -1 : Math.abs(place) > half - band ? Math.sign(place) : 0;
+        this.aim = middle + out * Math.max(0, half - band - rule.homeM);
+        // (a bike there that already heads back in at backMs or more is let go)
+        const want = out && v >= rule.walkMs && goes * out > -rule.backMs * rule.lineS ? 1 : 0;
+        this.share = out ? this.share + (want - this.share) * (1 - Math.exp(-dt / (want > this.share ? rule.riseS : rule.fallS))) : 0;
+        // The help only ever adds steer away from the edge: a rider who steers in harder than the pilot is not held back
+        if (out && (told.steer - input.steer) * out < 0) input.steer += (told.steer - input.steer) * this.share;
 
-        // (a bike the nudge alone does not hold is slowed too: it turns the tighter for it)
-        if (v > rule.slowMs && over > rule.firmM) {
+        // (a bike about to go over the edge all the same is slowed too: it turns the tighter for it)
+        if (want && v > rule.slowMs && goes * out > rule.slowDriftMs * rule.lineS) {
             this.braked = true;
             input.throttle = 0;
             input.brake = Math.max(input.brake, rule.edgeBrake);
