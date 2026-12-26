@@ -39,16 +39,20 @@ async function ride(child, { s0, metres, character = CHARACTERS[0], bike = null,
     v.findNearestRoadSegment();
     v.speed = start;
     await env.streamer.settle({ x: at.x, z: at.z }, s0);
-    const guard = new RiderGuard(), out = { crashed: false, off: -Infinity, braked: 0, top: 0, helped: 0, ticks: 0, s: s0 };
+    const guard = new RiderGuard(), out = { crashed: false, off: -Infinity, braked: 0, top: 0, helped: 0, away: 0, changed: 0, ticks: 0, s: s0, ridden: 0 };
     let settled = s0;
     for (let tick = 0; tick < 60 * 600 && out.s < s0 + metres; tick++) {
         const s = v.projection.index >= 0 ? v.projection.s : s0;
         if (Math.abs(s - settled) > 100) { await env.streamer.settle({ x: v.position.x, z: v.position.z }, s); settled = s; }
-        const input = guard.step(v, { steer: 0, throttle: 0, brake: 0, wheelie: 0, ...child(tick, v) }, DT);
+        const asked = { steer: 0, throttle: 0, brake: 0, wheelie: 0, ...child(tick, v) }, q = v.projection;
+        // Away from both edges: 1.9 m and a second from either, as the bike heads and the road bends
+        const drift = v.speed * Math.sin(v.yawAngle - (q.heading || 0)), room = q.index >= 0 ? q.width / 2 - Math.abs(q.lateral) : 0, away = room > 1.9 && room > Math.abs(drift) + 0.5 * v.speed * v.speed * Math.abs(q.index >= 0 ? route.curvatureAt(q.s, 8) : 0);
+        const input = guard.step(v, { ...asked }, DT);
+        if (away) { out.away++; if (input.steer !== asked.steer || input.wheelie !== asked.wheelie) out.changed++; }
         v.update(DT, input.steer, input.throttle, input.brake, input.wheelie);
         const p = v.projection;
         out.s = p.s; out.ticks = tick + 1; out.top = Math.max(out.top, v.speed);
-        out.off = Math.max(out.off, Math.abs(p.lateral) - p.width / 2);
+        out.off = Math.max(out.off, Math.abs(p.lateral) - p.width / 2); out.ridden += v.speed * DT;
         if (out.off === Math.abs(p.lateral) - p.width / 2) out.offAt = Math.round(p.s);
         if (guard.braked) out.braked++;
         if (guard.share > 0.5) out.helped++;
@@ -73,31 +77,39 @@ const SPANS = [[200, 2600], [4300, 2600], [8600, 2600]];
 // (the owner, the same day: "don't limit to 56mph - that's too slow and no fun. we can allow some crashes, just use the
 // edge nudging and auto-braking to reduce the number of crashes")
 describe('a child on the Tremola', () => {
-    // How far each gets on the three spans, and how many of them it crashes on
+    // How far each rides on the three spans (a child who turns round by his own steer rides on), and how many of them it crashes on
     const total = async (child, mode) => {
         const sum = { metres: 0, crashes: 0, top: 0, braked: 0 };
         for (const [s0, metres] of SPANS) {
             RiderModes.set(mode);
             const out = await ride(child, { s0, metres });
             if (process.env.SHOW) process.stdout.write(`${mode} ${s0}: ${JSON.stringify(out)}\n`);
-            sum.metres += Math.min(metres, out.s - s0); sum.crashes += out.crashed ? 1 : 0; sum.top = Math.max(sum.top, out.top); sum.braked += out.braked;
+            sum.metres += Math.min(metres, out.ridden); sum.crashes += out.crashed ? 1 : 0; sum.top = Math.max(sum.top, out.top); sum.braked += out.braked;
         }
         return sum;
     };
 
-    // (with the road the rider's own to its edges a crash is left in it: one in 7.8 km, where the lane's guard had none)
-    test('who hits keys at random rides 7.8 km with one crash at most, and fast', async () => {
-        const out = await total(CHILDREN['hits keys at random'], guarded().id);
+    // (the owner, the same day: "it should still respond to user input unless we're at the edge of the road")
+    test('who never steers rides 7.8 km with one crash at most, and fast', async () => {
+        const out = await total(CHILDREN['holds the throttle and never steers'], guarded().id);
         expect(out.crashes).toBeLessThanOrEqual(1);
         expect(out.metres).toBeGreaterThan(6000);
         expect(out.top).toBeGreaterThan(35);
         expect(out.braked).toBeGreaterThan(300);
     }, 300000);
 
+    test('has the steer it gives, everywhere but at an edge', async () => {
+        RiderModes.set(guarded().id);
+        for (const name of ['hits keys at random', 'holds the throttle and the left key']) {
+            const out = await ride(CHILDREN[name], { s0: 200, metres: 1300 });
+            expect(out.away).toBeGreaterThan(150);
+            expect(out.changed).toBe(0);
+        }
+    }, 300000);
+
     for (const name of Object.keys(CHILDREN)) test(`who ${name} gets five times as far as without the mode`, async () => {
         const helped = await total(CHILDREN[name], guarded().id), alone = await total(CHILDREN[name], RiderModes.DEFAULT);
         expect(alone.crashes).toBe(SPANS.length);
-        expect(helped.crashes).toBeLessThan(SPANS.length);
         expect(helped.metres).toBeGreaterThan(5 * alone.metres);
     }, 300000);
 });

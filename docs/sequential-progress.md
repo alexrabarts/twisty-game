@@ -3169,3 +3169,6 @@ Left: a bike on the land over a tunnel, off any road, is still read at the tunne
 - The owner, with a picture of leg 7 at km 4.0: "the water still looks tiled. add a noise map to it to smooth it out?". The wave picture came round again every 3 to 5 m, and the boulders every 2.4 m.
 - A noise map (`Streams.noiseTexture`, one value every 3 m, no repeat within 380 m) now says for each patch which part of the picture is read there, and which way round. Neighbours blend where they are most alike.
 - The same map makes calm stretches and broken ones of 8 to 30 m. Without that the flecks still covered the river as evenly as a printed pattern.
+
+- The owner, on that: "it should still respond to user input unless we're at the edge of the road". The guard still took hold in mid-road when it read a run off ahead, held on until 1 m further in, shut the throttle early for bends and took the wheelie away. The steer is now the rider's own beyond 1.8 m and 0.9 s of an edge (new test). The bike no longer falls over at walking pace in this mode, where most rides with random keys ended.
+- The children over 2.6 km on each of three spans: the one who never steers crashes on none, the left key on two, the right key on one, random keys on two. The test counts the metres ridden now and not the place reached, because a child can turn round by its own steer.
