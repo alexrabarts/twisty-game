@@ -3117,3 +3117,25 @@ A full run of the live version (99c4856b) had 17 failing suites that were not th
 - **Brooks** (the owner: "the small water streams look 'stuck on' and there are too many for a late-summer setting"). A brook is drawn only from where 3 km of stream drain into it, 1.5 km with a mapped fall: 296 runs to 56 in the Haslital. The shader sinks the water under the land by the eye's ray, so the near bank hides part of it and the far bank shows. A brook ends at the water it joins, and stops within 0.75 m at a road where it faded over 6 m. Trees and boulders stand where they did.
 - **Easy mode** (`RiderGuard`). Four kinds of child on three spans of the Tremola: no crash, and never nearer the road's edge than 0.8 m. With the first numbers (help from 1.1 m, blended over 0.5 m) a held outside key took the wheels 0.3 m past the edge in a hairpin, and the throttle held gave 48 m/s on the straight: the help now begins at 1.5 m and the speed is held at 25 m/s.
 - **Stuck** (`StuckWatch`). 3 s of throttle and no way made puts the bike back on the road. The pause panel has a button for it.
+
+## 26 December 2026: side roads, the rider who slows and the walls that were not there
+
+The owner's word on the red side-road tests: the test's rider slows for a tight turn, as a person would. It brakes to a 30 degree lean (3 m/s at the least), turns with the handlebar at walking pace as `LanePilot` does, and keeps the throttle shut until the bike points within 0.25 rad of the road. At a steady 10 m/s the falls counted the pace. Tried and dropped: a look further ahead through the turn (more falls).
+
+With the pace out of the way the crashes that were left on the roads themselves, ten rides, were faults of the physics, each on a clear road:
+
+- Beside a bridge everything out to 20 m past the parapet was that parapet, also a side road at the same height 5 to 9 m from it (seven rides). A side road past the parapet is now that road.
+- A side road over a tunnel, or under a stretch of the ride with no bridge in the data, was read at the ride's height once within its verge: the bike went 7 m down into the tunnel, or 5 m up into the parapet. `WorldGround.passRideY` holds a rider at a side road's height on it, over the ride and under it.
+- The land beside a bridge or a retaining wall was the parapet too, at the ride's height. A parapet is now solid over its own thickness (`PARAPET_DEEP_M`).
+
+| Folder | Off the road, before and after | On the road, before and after |
+| --- | --- | --- |
+| tremola | 5, 0 | 0, 0 |
+| gotthard-north | 5, 2 | 5 allowed, 0 |
+| airolo | 3, 1 | 2 allowed, 0 |
+| lookout-andermatt | 7 allowed, 2 | 5 allowed, 0 |
+| susten (legs 3 to 5) | 14, 4 | 4 allowed, 0 |
+| haslital (legs 6 to 8) | 21, 6 | 3 allowed, 0 |
+| furka (legs 9 and 10) | 7 allowed, 2 | 0, 0 |
+
+Left: a bike on the land over a tunnel, off any road, is still read at the tunnel's floor within the tube's width.

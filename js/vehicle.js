@@ -4808,7 +4808,9 @@ class Vehicle {
         scratch.hint.end = Math.min(last, this.currentRoadSegment + reach);
         const ground = this.environment.ground;
         ground.locate(x, z, scratch.hint, scratch.loc);
-        const y = ground.drawnY(scratch.loc);
+        // (on a side road over or under the ride, that road as it is drawn)
+        const pass = typeof ground.passRideY === 'function' ? ground.passRideY(scratch.loc, this.position.y) : null;
+        const y = pass === null ? ground.drawnY(scratch.loc) : pass + RoadMesh.LIFT_M;
         return Number.isFinite(y) ? y : this.position.y;
     }
 
@@ -5155,17 +5157,15 @@ class Vehicle {
         const loc = this.locateNear(x, z, radius);
         if (!loc) return this.position.y;
         const ground = this.environment.ground;
+        // (on a side road that passes over or under the ride, that road: WorldGround.passRideY)
+        const pass = this.worldPhysics && typeof ground.passRideY === 'function' ? ground.passRideY(loc, this.position.y) : null;
+        if (pass !== null) return pass;
         let zone = ground.zoneAt(loc, ground.halfRoad(loc));
         if (this.worldPhysics) zone = this.worldZone(zone, loc);
         // A side road past the ride's carriageway is its own surface (WorldGround.heightAt reads WorldGround.sideRoadY),
         // not the ride's height beside it: near a junction the two are the same, a side road far from the ride is not
         // (a bike 200 m down one rode at the ride's height, 17 m over the road)
         if (zone.kind === 'road' && this.worldPhysics && Math.abs(loc.lateral) > ground.halfRoad(loc)) return ground.heightAt(loc, false);
-        // (under the ride's deck on a side road that passes under it, that road: WorldGround.underRideY)
-        if (zone.kind === 'road' && this.worldPhysics && typeof ground.underRideY === 'function') {
-            const under = ground.underRideY(loc, this.position.y);
-            if (under !== null) return under;
-        }
         if (zone.kind !== 'runoff') return loc.roadY;
         return ground.heightAt(loc, false);
     }
@@ -5996,16 +5996,23 @@ class Vehicle {
     // toward the road, onto flat verge. Tunnel and gallery rock, bridge parapets and the parapets of
     // retaining walls stay solid.
     worldZone(zone, loc, roadY = loc.roadY) {
+        // On a side road that passes over or under the ride, nothing of the ride's stands in the way
+        const over = this.environment.ground;
+        if (zone.kind !== 'road' && typeof over.passRideY === 'function' && over.passRideY(loc, this.position.y, roadY) !== null) return { kind: 'road', side: over.roadSide, sign: zone.sign, start: Math.abs(loc.lateral) };
         if (zone.kind !== 'wall' && zone.kind !== 'fall') return this.worldSurface(zone, loc);
         // A retaining wall's parapet (WorldGround.zoneAt) stands where it is drawn, whatever the land beyond it
-        if (zone.parapet) return zone;
+        // (over its own thickness: past that is the land it stands over. Read as the parapet out to WORKS_REACH_M, a
+        // bike on the land 22 m from a bridge or a retaining wall was put up at the ride's height, 9 m over the land, and
+        // crashed into a wall that is not there)
+        const past = !!zone.line && Math.abs(loc.lateral) > zone.start + WorldGround.PARAPET_DEEP_M;
+        if (zone.parapet && !past) return zone;
         const world = this.worldPhysics;
         const ground = this.environment.ground;
         const route = this.environment.route;
         if (typeof ground.heightAt !== 'function' || typeof ground.position !== 'function' || !Number.isFinite(roadY)) return zone;
         const point = route.points && route.points[Math.max(0, Math.min(route.points.length - 1, loc.index))];
         const flags = point && point.flags;
-        if (flags && (flags.tunnel || flags.gallery || flags.bridge)) return zone;
+        if (flags && (flags.tunnel || flags.gallery || (flags.bridge && !past))) return zone;
         const scratch = this.worldZoneLoc || (this.worldZoneLoc = {});
         scratch.index = loc.index;
         scratch.lateral = loc.lateral;
