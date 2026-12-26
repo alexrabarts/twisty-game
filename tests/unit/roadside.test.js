@@ -61,6 +61,16 @@ describe('the roadside', () => {
         expect(Roadside.wanted(Roadside.LEVELS.low, { x: 0, y: 0, z: 0 }).some(w => w.kind === 'fine')).toBe(false);
     });
 
+    // (on WebGPU: at a ride's pace the far grass came after everything else and was never made)
+    test('coarse grass to the whole reach comes before the closer look at the same ground, and the ground behind waits', () => {
+        const L = Roadside.LEVELS.high, wanted = Roadside.wanted(L, { x: 8, y: 0, z: 8 }, 220, { x: 1, z: 0 }), at = key => wanted.findIndex(w => w.key === key);
+        expect(Math.max(...wanted.filter(w => w.kind === 'far').map(w => w.d))).toBeGreaterThan(200);
+        expect(Math.max(...wanted.filter(w => w.kind === 'wide').map(w => w.d))).toBeLessThanOrEqual(Math.max(L.grass, L.shrub));
+        for (const cx of [0, 3, 6]) expect(at(`far:${cx},0`)).toBeLessThan(at(`wide:${cx},0`));
+        expect(at('far:-8,0')).toBeGreaterThan(at('far:12,0'));
+        expect(at('wide:1,0')).toBeLessThan(at('crag:-4,0'));
+    });
+
     test('a stone grows slowly as the eye nears it, whatever its size', () => {
         // The shader's rule (rockMaterial), read at 22 m/s on a screen 1080 px high with a lens of 60 degrees. With one
         // reach of 40 to 120 m for all, grown to over its last fifth, this read 75 px a second on High and 300 on Low
@@ -232,6 +242,40 @@ describe('the roadside', () => {
             expect(s.whole).toBe(true);
             expect(s.job).toBe(null);
             expect(s.list.wanted.every(w => s.chunks.has(w.key))).toBe(true);
+        });
+
+        // On WebGPU: behind the close looks, and with its time counted from the frame's start, 85 to 99.6% of the ground
+        // ahead was bare at 55 m/s
+        test('the coarse grass far out is made while the close looks still wait, however long the list took', () => {
+            const camera = new THREE.PerspectiveCamera(), was = { make: Roadside.make, crag: Roadside.crag, wanted: Roadside.wanted };
+            const world = { camera, environment: { isWorld: true, group: new THREE.Group(), tileMeshes: new Map() }, vehicle: null, weatherSystem: null };
+            const wait = ms => { const end = performance.now() + ms; while (performance.now() < end); };
+            globalThis.GpuGrass = { on: () => false, reach: () => 220, lay() {}, lift() {}, frame() {} };
+            globalThis.GpuStock = { on: () => false, frame() {} };
+            try {
+                Roadside.level = 'high';
+                Roadside.on = true;
+                Roadside.frame(world);
+                const s = Roadside.scatter;
+                s.card = true;
+                s.whole = false;
+                s.job = null;
+                s.chunks.clear();
+                s.list.old = true;
+                Roadside.bare = world.environment;
+                Roadside.wanted = (...a) => { const list = was.wanted.apply(Roadside, a); wait(Roadside.FAR_MS * 2); return list; };
+                Roadside.crag = () => false;
+                Roadside.make = (env, job, until) => { if (job.kind !== 'far') { while (performance.now() < until); return false; } Object.assign(job, { lists: {}, meshes: new Set(), cells: new Float32Array(0) }); return true; };
+                for (let k = 0; k < 40; k++) { s.list.old = true; Roadside.frame(world); }
+                const far = s.list.wanted.filter(w => w.kind === 'far');
+                expect(far.length).toBeGreaterThan(500);
+                expect(far.filter(w => !s.chunks.has(w.key))).toEqual([]);
+                expect(s.list.wanted.some(w => w.kind === 'wide' && !s.chunks.has(w.key))).toBe(true);
+            } finally {
+                Object.assign(Roadside, was);
+                delete globalThis.GpuGrass;
+                delete globalThis.GpuStock;
+            }
         });
     });
 

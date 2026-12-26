@@ -36,6 +36,9 @@ const Roadside = {
     },
     GRASS_M: 1,
     CRAG_M: 2,
+    // The metres between the places of the coarse grass (farCells), and those behind the eye that are made in their turn
+    FAR_STEP_M: 4,
+    BACK_M: 40,
     // A part is whole within FULL_M; past it the share kept falls as (FULL_M / distance) ^ FALL
     FULL_M: 12,
     FALL: 1.15,
@@ -78,6 +81,9 @@ const Roadside = {
     JUMP_M: 60,
     FIRST_MS: 500,
     NEAR_MS: 4,
+    // (the coarse grass far out has its own share: a chunk takes about 0.12 ms, and behind the close looks of 1 to 2 ms each
+    // nearly all the ground ahead was bare at 55 m/s and 25 frames a second)
+    FAR_MS: 1.5,
     // A chunk that comes late, inside its kind's reach, rises out of the ground over this (ms), from this deep (m)
     RISE_MS: 900,
     RISE_M: { slab: 2.6, chip: 1.4, rock: 0.9, shrub: 0.8, plant: 0.4 },
@@ -470,7 +476,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
     vec2 away = at - uRoadsideRider.xz;
     float past = uRoadsideRider.w * exp(-dot(away, away) * 0.16);
     push = push * uRoadsideWind + normalize(away + vec2(0.001)) * past * 0.22;
-    transformed.xz += push * part.z * stands;
+    // (short grass stands still, and the taller a plant the more it gives)
+    transformed.xz += push * part.z * stands * smoothstep(0.45, 1.4, length(instanceMatrix[1].xyz));
 }`);
             Roadside.lightPlant(shader);
         };
@@ -631,11 +638,12 @@ reflectedLight.indirectDiffuse *= uIndirect;
 
     grassColour(c, x, z, shade, out) {
         const R = Roadside, dry = Math.min(1, Math.max(0, (R.field(x, z, 9, 21) * 0.6 + R.field(x, z, 2.3, 22) * 0.4 - 0.42) * 2.2)), wet = R.field(x, z, 23, 23);
-        for (let k = 0; k < 3; k++) {
-            const live = R.OLIVE[k] + (R.FRESH[k] - R.OLIVE[k]) * wet, own = live + (R.STRAW[k] - live) * dry * 0.7;
-            // Half the land's own colour, so the cover runs on into the ground past its reach
-            out[k] = (own * 0.55 + c[k] * 1.25 * 0.45) * shade;
-        }
+        const light = v => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+        for (let k = 0; k < 3; k++) { const live = R.OLIVE[k] + (R.FRESH[k] - R.OLIVE[k]) * wet; out[k] = live + (R.STRAW[k] - live) * dry * 0.7; }
+        // The land's colour for the most part, and the rest at the land's own light: grass of its own colour and light ended
+        // in a line where the bare ground went on (the owner, 26 December 2026)
+        const lift = light(c) / Math.max(light(out), 1e-4);
+        for (let k = 0; k < 3; k++) out[k] = (out[k] * lift * 0.35 + c[k] * 0.65) * 1.2 * shade;
         return out;
     },
 
@@ -698,6 +706,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         if (!job.lists) Object.assign(job, { row: 0, meshes: new Set(), lists: {}, bank: R.bank(env, job), shape: Math.floor(G.hash(job.cx, job.cz, 40) * 12) });
         const into = name => job.lists[name] || (job.lists[name] = R.list());
         R.paved(env, job);
+        if (job.kind === 'far') return R.farCells(env, job, out, until);
         for (; job.row < per; job.row++) {
             if (performance.now() > until) return false;
             for (let a = 0; a < per; a++) {
@@ -716,7 +725,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                     const lush = (0.45 + 1.1 * R.field(x, z, 6, 26)) * (0.5 + 0.5 * Math.min(1, Math.max(0, (out.clear - 0.3) / 3)));
                     const tall = lush * (0.75 + 0.5 * h(48)) * (0.45 + 0.55 * green);
                     // (on WebGPU the graphics card grows the blades from the places: GpuGrass)
-                    if (R.scatter.card) (job.cells || (job.cells = [])).push(x, out.y - 0.02, z, out.gx, out.gz, tall, ...tint);
+                    if (R.scatter.card) (job.cells || (job.cells = [])).push(x, out.y - 0.02, z, out.gx, out.gz, tall, ...out.colour);
                     else R.plant(into(`grass${job.shape % 3}`), x, out.y - 0.02, z, h(46) * 6.283, 0.8 + 0.35 * h(47), tall, out.gx, out.gz, tint);
                 }
                 if (job.kind !== 'wide') continue;
@@ -733,6 +742,27 @@ reflectedLight.indirectDiffuse *= uIndirect;
         }
         for (const list of Object.values(job.lists)) { list.matrices = new Float32Array(list.matrices); list.colours = new Float32Array(list.colours); }
         if (R.scatter.card) job.cells = new Float32Array(job.cells || 0);
+        return true;
+    },
+
+    // The grass of a whole chunk from a place every FAR_STEP_M, for GpuGrass: a sixteenth of the looks the lattice of a metre
+    // takes, so a ride at speed has grass to the end of its reach before the closer looks are done
+    farCells(env, job, out, until) {
+        const R = Roadside, step = R.FAR_STEP_M, per = Math.round(R.CHUNK_M / step);
+        job.cells = job.cells || [];
+        for (; job.row < per; job.row++) {
+            if (performance.now() > until) return false;
+            for (let a = 0; a < per; a++) {
+                const x = job.cx * R.CHUNK_M + (a + 0.5) * step, z = job.cz * R.CHUNK_M + (job.row + 0.5) * step;
+                // (clear of a road by the whole of its square)
+                if (!R.site(env, x, z, step / 2, out, job.bank) || out.slope > R.PLANT_STEEP) continue;
+                job.meshes.add(out.mesh);
+                const green = R.green(out.colour), steep = Math.min(1, Math.max(0, (out.slope - 0.2) / 0.24));
+                if (0.85 * (1 - steep * 0.5) * Math.min(1, 0.35 + green) < 0.35) continue;
+                job.cells.push(x, out.y - 0.02, z, out.gx, out.gz, (0.45 + 1.1 * R.field(x, z, 6, 26)) * (0.45 + 0.55 * green), ...out.colour);
+            }
+        }
+        job.cells = new Float32Array(job.cells);
         return true;
     },
 
@@ -1044,17 +1074,20 @@ reflectedLight.indirectDiffuse *= uIndirect;
     },
 
     // The chunks within the level's reach of the eye, first those furthest inside their own kind's reach: a crag 200 m off
-    // is made before the last of the grass at 100. `grass`: how far the grass goes (further on WebGPU: GpuGrass.reach; what
-    // is past the level's own comes after all the rest)
-    wanted(L, eye, grass = L.grass) {
-        const out = [];
-        for (const [kind, reach] of [['wide', grass], ['fine', L.fine], ['rock', L.stone], ['chip', L.chip], ['crag', L.crag]]) {
+    // is made before the last of the grass at 100. `far`: how far the grass goes on WebGPU (GpuGrass.reach), whose coarse
+    // chunks come before the close looks at the same ground. `way`: the way the eye moves (a unit x and z), if it does: what
+    // lies behind it waits
+    wanted(L, eye, far = 0, way = null) {
+        const out = [], wide = far ? Math.max(L.shrub, Math.min(L.grass, far)) : L.grass;
+        for (const [kind, reach] of [['far', far && Math.max(far, wide)], ['wide', wide], ['fine', L.fine], ['rock', L.stone], ['chip', L.chip], ['crag', L.crag]]) {
             if (!reach) continue;
             const size = Roadside.sizeOf(kind);
             for (let cz = Math.floor((eye.z - reach) / size); cz <= Math.floor((eye.z + reach) / size); cz++) {
                 for (let cx = Math.floor((eye.x - reach) / size); cx <= Math.floor((eye.x + reach) / size); cx++) {
                     const d = Math.hypot(Math.max(cx * size - eye.x, 0, eye.x - (cx + 1) * size), Math.max(cz * size - eye.z, 0, eye.z - (cz + 1) * size));
-                    if (d <= reach) out.push({ key: `${kind}:${cx},${cz}`, kind, cx, cz, d, rank: d / (kind === 'wide' ? L.grass : reach) });
+                    if (d > reach) continue;
+                    const back = way && d > Roadside.BACK_M && ((cx + 0.5) * size - eye.x) * way.x + ((cz + 0.5) * size - eye.z) * way.z < 0;
+                    out.push({ key: `${kind}:${cx},${cz}`, kind, cx, cz, d, rank: (d / reach) * (kind === 'far' ? 0.5 : 1) + (back ? 1 : 0) });
                 }
             }
         }
@@ -1083,7 +1116,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         let list = s.list;
         const moved = list ? Math.hypot(eye.x - list.x, eye.z - list.z) : Infinity;
         if (moved > R.LIST_M || list.old) {
-            list = s.list = { x: eye.x, z: eye.z, wanted: R.wanted(L, eye, s.card ? GpuGrass.reach(s.level, game.quality) : L.grass), keys: new Set() };
+            list = s.list = { x: eye.x, z: eye.z, wanted: R.wanted(L, eye, s.card ? GpuGrass.reach(s.level, game.quality) : 0, moved > 0 && moved < R.JUMP_M ? { x: (eye.x - list.x) / moved, z: (eye.z - list.z) / moved } : null), keys: new Set() };
             for (const w of list.wanted) list.keys.add(w.key);
             for (const [key, chunk] of s.chunks) if (!list.keys.has(key)) { if (chunk.cells) GpuGrass.lift(chunk, s.chunks); R.free(chunk); s.chunks.delete(key); }
             if (s.job && !list.keys.has(s.job.key)) s.job = null;
@@ -1098,12 +1131,30 @@ reflectedLight.indirectDiffuse *= uIndirect;
         if (!s.whole) {
             // A ride's start or a jump gets its nearest ground at once and the rest over the next second or two
             const first = R.bare === env ? moved > R.JUMP_M && !!s.chunks.size : !s.chunks.size || moved > R.JUMP_M;
-            let until = now + (first ? R.FIRST_MS : L.budgetMs), left = false, met = false;
+            let left = false, met = false;
+            if (s.card) {
+                const end = performance.now() + (first ? R.FIRST_MS : R.FAR_MS);
+                for (const w of wanted) {
+                    if (w.kind !== 'far') continue;
+                    const held = s.chunks.get(w.key);
+                    if (held && !held.stale) continue;
+                    const job = { ...w };
+                    left = true;
+                    if (performance.now() > end) break;
+                    if (!R.make(env, job, Infinity)) continue;
+                    if (held) R.free(held);
+                    R.dress(s, job, false);
+                    s.chunks.set(w.key, job);
+                    GpuGrass.lay(job, s.chunks);
+                }
+            }
+            let until = performance.now() + (first ? R.FIRST_MS : L.budgetMs);
             for (const w of wanted) {
+                if (w.kind === 'far') continue;
                 const held = s.chunks.get(w.key);
                 if (held && !held.stale) continue;
                 // The ground right by the camera may not wait
-                if (!held && (w.d < 24 || w.rank < 0.5)) until = Math.max(until, now + R.NEAR_MS);
+                if (!held && (w.d < 24 || w.rank < 0.5)) until = Math.max(until, now + R.NEAR_MS + (s.card ? R.FAR_MS : 0));
                 left = true;
                 if (!s.job) s.job = { ...w };
                 if (s.job.key !== w.key) continue;
