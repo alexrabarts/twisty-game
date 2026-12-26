@@ -33,7 +33,7 @@ const FACE_M = 0.25, FACE_S = 0.3;
 const STRAND_M = 5;
 // How many of the sweep's falls end so today: all at 16 or 28 m/s straight on at the apex of a stacked hairpin. It is
 // the sliding bike's own projection, as it was before the rider had a fall of his own; held so it can only shrink
-const STRAND_LIMIT = 13;
+const STRAND_LIMIT = 12;
 // A cause class for each kind, as the game raises it
 const CLASS = { lowside: 'grip', highside: 'rear', front: 'wall', drop: 'drop', tip: 'stall' };
 const SPEEDS = [8, 16, 28];

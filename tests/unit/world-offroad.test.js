@@ -47,7 +47,7 @@ async function slice(game) {
 const fmt = (place, mode, speed, r) => `${place.kind} ${place.s}${place.side > 0 ? 'R' : 'L'} ${mode} ${speed}: ${r.end} after ${r.endS} s, entry ${r.entry}, 2 s ${r.at2}, 5 s ${r.at5}, ${r.offM} m off${r.cause && r.end === 'crash' ? ` (${r.cause})` : ''}`;
 
 // The off-road rules, as failures: [] when every ride is costly
-function judge(rides) {
+function judge(rides, steepSlope) {
     const bad = [];
     for (const { place, mode, speed, r } of rides) {
         const line = fmt(place, mode, speed, r);
@@ -63,7 +63,10 @@ function judge(rides) {
         if (speed === 30 && !crashedBy(3) && !(r.at5 !== null && r.at5 <= 1) && !crawled) bad.push(`30 m/s held off the road ends within 3 s, or the bike has stopped or crawls in 5 s: ${line}`);
         if (r.at5 !== null && r.at5 > 10) bad.push(`at most 10 m/s 5 s off the road: ${line}`);
         // Up a hillside the bike may stall before the steepest of it: stopped there, it goes nowhere either
-        if (place.kind === 'steep' && !crashedBy(5) && !(r.at5 !== null && r.at5 <= 1)) bad.push(`a steep hillside crashes or stalls the bike within 5 s: ${line}`);
+        // (a ride that keeps to the flat strip at the foot of the hillside is never on it: there it may crawl. The owner's
+        // decision of 2026-12-26: until then a wall that is not drawn stopped it, 20 m from the one that is)
+        const level = r.steep5 <= steepSlope && r.at5 !== null && r.at5 <= 5;
+        if (place.kind === 'steep' && !level && !crashedBy(5) && !(r.at5 !== null && r.at5 <= 1)) bad.push(`a steep hillside crashes or stalls the bike within 5 s: ${line}`);
     }
     return bad;
 }
@@ -99,7 +102,7 @@ describe('the Tremola slice off the road', () => {
 
     test('before: the land cost nothing (the check fails on aaa6f8c)', async () => {
         const rides = await leave('before', ['grass', 'steep']);
-        const bad = judge(rides);
+        const bad = judge(rides, games.after.WorldPhysics.landSteepSlope);
         console.log(`before (${BEFORE}):\n${rides.map(x => fmt(x.place, x.mode, x.speed, x.r)).join('\n')}`);
         expect(bad.length).toBeGreaterThan(0);
     }, 600000);
@@ -107,7 +110,7 @@ describe('the Tremola slice off the road', () => {
     test('now: off the road the bike slows hard, held fast it crashes, and a steep hillside crashes it', async () => {
         const rides = await leave('after', ['grass', 'steep', 'outside']);
         console.log(`now:\n${rides.map(x => fmt(x.place, x.mode, x.speed, x.r)).join('\n')}`);
-        const bad = judge(rides);
+        const bad = judge(rides, games.after.WorldPhysics.landSteepSlope);
         if (bad.length) throw new Error(`${bad.length} rides:\n${bad.join('\n')}`);
     }, 600000);
 
