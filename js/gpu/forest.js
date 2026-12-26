@@ -12,7 +12,7 @@ const GpuForest = {
     FLOATS: 20,
     ROOM: 4096,
     // The most trees of a species drawn at each level
-    MOST: { near: 1024, mid: 6144, far: 32768 },
+    MOST: { near: 1024, mid: 6144, far: 32768, leaves: 256, leavesFar: 1024 },
     // How far the near and the mid level reach (m) at the full share, and the share of that a change of level takes
     NEAR_M: 95,
     MID_M: 330,
@@ -93,7 +93,7 @@ const GpuForest = {
         const group = new THREE.Group();
         group.name = 'gpu-forest';
         scenery.forest.add(group);
-        return { scenery, group, lists: new Map(), tiles: new Map(), shapes: new Map(), began: performance.now(), stale: true, view: u(new THREE.Matrix4()), eye: u(new THREE.Vector3()), now: u(0), near: u(1), mid: u(1), share: u(1) };
+        return { scenery, group, lists: new Map(), tiles: new Map(), shapes: new Map(), began: performance.now(), stale: true, view: u(new THREE.Matrix4()), eye: u(new THREE.Vector3()), now: u(0), near: u(1), mid: u(1), share: u(1), leaves: u(0), leavesFar: u(0) };
     },
 
     drop() {
@@ -118,6 +118,15 @@ const GpuForest = {
         const lods = Scenery.levelsOf(shape), box = Scenery.boxOf(shape), tall = box.max.y - box.min.y, wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
         // (a species made at one level is drawn at that one, at every distance)
         const levels = lods.near === lods.far ? [{ name: 'far', first: true, last: true }] : [{ name: 'near', first: true }, { name: 'mid' }, { name: 'far', last: true }];
+        // Leaves over the near level (js/gpu/leaves.js), which stays: all of them close by, the first of them further off
+        const leafy = levels.length > 1 && GpuLeaves.geometry(shape);
+        if (leafy && leafy.index.count) {
+            lods.near = lods.near.map(part => GpuLeaves.inner(part, shape.kind));
+            for (const name of ['leaves', 'leavesFar']) {
+                lods[name] = [{ geometry: leafy, material: GpuLeaves.material(shape.kind), count: GpuLeaves.count(leafy, name === 'leavesFar') }];
+                levels.push({ name, leaf: true });
+            }
+        }
         const parts = levels.flatMap((l, k) => lods[l.name].map(part => ({ part, level: k })));
         const call = new THREE.IndirectStorageBufferAttribute(new Uint32Array(parts.length * 5), 1), calls = T.storage(call, 'uint', parts.length * 5);
         const seen = T.instancedArray(levels.length, 'uint').toAtomic();
@@ -125,12 +134,13 @@ const GpuForest = {
         levels.forEach((l, k) => {
             const top = Math.min(G.MOST[l.name], room), mats = new THREE.StorageInstancedBufferAttribute(top, 16), hues = new THREE.StorageInstancedBufferAttribute(top, 4);
             const matsOut = T.storage(mats, 'mat4', top), huesOut = T.storage(hues, 'vec4', top), cast = l.name === 'near';
-            const from0 = l.first ? T.float(0) : l.name === 'mid' ? s.near : s.mid, to = l.last ? T.float(1e6) : l.name === 'near' ? s.near : s.mid;
+            const from0 = l.first || l.name === 'leaves' ? T.float(0) : l.leaf ? s.leaves : l.name === 'mid' ? s.near : s.mid;
+            const to = l.last ? T.float(1e6) : l.leaf ? (l.name === 'leaves' ? s.leaves : s.leavesFar) : l.name === 'near' ? s.near : s.mid;
             const pick = T.Fn(() => {
                 const at = T.instanceIndex.mul(T.uint(F)).toVar(), foot = from.element(at.add(T.uint(3))).toVar(), a = from.element(at).toVar();
                 const d = foot.xyz.distance(s.eye).toVar();
                 // (each level is drawn from the start of the band at its near end to the end of the band at its far one)
-                T.If(foot.w.greaterThan(0.5).and(a.w.lessThanEqual(s.share)).and(d.greaterThanEqual(from0.mul(1 - G.BAND))).and(d.lessThan(to)), () => {
+                T.If(foot.w.greaterThan(0.5).and(a.w.lessThanEqual(s.share)).and(d.greaterThanEqual(from0.mul(l.leaf ? 1 : 1 - G.BAND))).and(d.lessThan(to)), () => {
                     const b = from.element(at.add(T.uint(1))).toVar(), c = from.element(at.add(T.uint(2))).toVar();
                     const size = T.max(a.xyz.length().mul(wide * 0.6), b.y.mul(tall * 0.6)).add(0.5).toVar();
                     const shown = s.view.mul(T.vec4(foot.x, foot.y.add(b.y.mul(tall * 0.5)), foot.z, 1)).toVar(), edge = shown.w.add(size.mul(1.7));
@@ -141,8 +151,8 @@ const GpuForest = {
                             const hue = from.element(at.add(T.uint(4))).toVar();
                             // The cut of Scenery.injectFade: under 0 as it leaves for the next level, over 0 as it comes
                             const cut = T.float(0).toVar();
-                            if (!l.last) cut.assign(T.clamp(d.div(to).sub(1 - G.BAND).div(G.BAND), 0, 1).negate());
-                            if (!l.first) T.If(d.lessThan(from0), () => { cut.assign(T.max(T.float(1).sub(d.div(from0).sub(1 - G.BAND).div(G.BAND)), 1e-4)); });
+                            if (!l.last && !l.leaf) cut.assign(T.clamp(d.div(to).sub(1 - G.BAND).div(G.BAND), 0, 1).negate());
+                            if (!l.first && !l.leaf) T.If(d.lessThan(from0), () => { cut.assign(T.max(T.float(1).sub(d.div(from0).sub(1 - G.BAND).div(G.BAND)), 1e-4)); });
                             T.If(cut.equal(0), () => { cut.assign(T.clamp(T.float(1).sub(s.now.sub(hue.w).div(G.FADE_MS)), 0, 1)); });
                             matsOut.element(place).assign(T.mat4(T.vec4(a.xyz, cut), T.vec4(b.xyz, 0), T.vec4(c.xyz, 0), T.vec4(foot.xyz, 1)));
                             huesOut.element(place).assign(T.vec4(hue.xyz, 1));
@@ -157,15 +167,16 @@ const GpuForest = {
                 const geometry = new THREE.BufferGeometry();
                 for (const key of Object.keys(part.geometry.attributes)) geometry.setAttribute(key, part.geometry.attributes[key]);
                 geometry.setIndex(part.geometry.index);
-                call.array[n * 5] = part.geometry.index ? part.geometry.index.count : part.geometry.attributes.position.count;
+                geometry.userData = part.geometry.userData;
+                call.array[n * 5] = part.count || (part.geometry.index ? part.geometry.index.count : part.geometry.attributes.position.count);
                 geometry.setIndirect(call, n * 20);
                 const mesh = Scenery.fading(new THREE.InstancedMesh(geometry, part.material, 1));
                 mesh.count = top;
                 mesh.instanceMatrix = mats;
                 mesh.instanceColor = hues;
-                mesh.name = `trees:${shape.name}:${l.name}`;
+                mesh.name = `${l.leaf ? 'leaves' : 'trees'}:${shape.name}:${l.name}`;
                 mesh.castShadow = cast;
-                mesh.receiveShadow = cast;
+                mesh.receiveShadow = cast || !!l.leaf;
                 mesh.frustumCulled = false;
                 mesh.userData.world = 'scenery';
                 mesh.userData.skipCulling = true;
@@ -236,6 +247,8 @@ const GpuForest = {
         s.near.value = G.NEAR_M * (0.3 + 0.7 * near);
         s.mid.value = G.MID_M * (0.35 + 0.65 * share);
         s.share.value = share;
+        s.leaves.value = GpuLeaves.reach.value.x = GpuLeaves.NEAR_M * near;
+        s.leavesFar.value = GpuLeaves.reach.value.y = GpuLeaves.FAR_M * near;
         s.eye.value.copy(camera.position);
         s.now.value = performance.now() - s.began;
         s.view.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

@@ -39,6 +39,7 @@ A world draws each species of tree (`Scenery.SPECIES`: spruce, larch, pine, fir,
 | mid | 174 to 212 | skirts of boughs, one leaf clump to a lobe at its near clumps' reach, or each of a pine's pads melted into one | the next 200 times the share within 420 m (`TREE_MID_CAP`, `TREE_MID_M`) |
 | far | 54 to 64 | three notched skirts; a broadleaf's lobes, or a pine's pads, melted into one crown | the rest |
 
+- On WebGPU the trees within 95 m wear leaves or needles over the near level (`js/gpu/leaves.js`): fewer and wider ones with distance, none at Low and Lowest. The near level's own foliage is drawn in and darkened under them.
 - The shrubs (`Scenery.SHRUBS`: the alpine rose, from `assets/trees/shrubs.glb`) take the same three levels and the same rank: near 740 triangles, mid 112, far 20. Low and Lowest draw them at the mid level at the nearest, as the trees.
 - One instanced mesh for each part of each shape at each level holds the window's trees (`Scenery.forest`, `trees:<shape>:<level>`). Before, each tile had a mesh for each shape. The window thus has fewer meshes and draw calls.
 - `Scenery.rankTrees` chooses again when a tile comes or goes and for every 8 m the bike moves. It draws the nearest trees first. At their far level they share the triangle cap (`TRIANGLE_CAP`) with the houses and the boulders, after room for 16 near trees (`TREE_NEAR_KEPT`). A tree moves up a level only while the cap has room for it. So the window never holds more than the cap.

@@ -3191,3 +3191,13 @@ The owner: "look at how grassworks does grass for inspiration as well". It is a 
 - **A blade on its edge** is turned part of the way to the eye, so that it does not flicker.
 - Mac mini, three places on leg 7: 26.2, 46.4 and 63.4 ms before, 26.3, 45.7 and 63.1 ms now.
 - Not done yet: grass that stays flat where a bike has ridden and gets up slowly, and blades hidden behind a hill left out.
+
+## 26 December 2026: leaves and needles on WebGPU
+
+The owner: "can we do proper leaves on trees similar to how we have done grass?" (`js/gpu/leaves.js`, drawn by `js/gpu/forest.js`)
+
+- **The leaves.** The foliage faces of a species' near shape are strewn once with leaves: 11 000 folded ones on a broadleaf, 15 000 pairs of needles on a conifer, 2 600 on the alpine rose. Each has its own turn, size and tone. They flutter, and glow with the sun behind them.
+- **The old crown is the inside.** Its faces are drawn in toward the trunk and darkened under the leaves.
+- **Distance.** The leaves lie in a shuffled order. All are drawn close by, 36% at 30 m and 16% at 95 m, each wider for those left out, so none jumps. Past 95 m a tree is as before. The two distances shrink with the level's near trees; Low and Lowest draw no leaves.
+- **Cost** at Full on the Mac mini (2880 x 1800, three places on leg 7): 26.6, 45.3 and 63.8 ms before, 28.1, 47.0 and 68.9 ms now. Each species takes 4 to 40 ms to make, once, as the leg loads.
+- The first leaves drew black: `Graphics.fixColorSpaces` decodes any colours not marked `linearColors`.
