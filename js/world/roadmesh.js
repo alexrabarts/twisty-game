@@ -231,6 +231,7 @@ class RoadMesh {
     // The corner's asphalt is cut to its curve on a grid of this many metres, and its edge goes this far down
     static get CORNER_STEP_M() { return 0.5; }
     static get CORNER_RIM_M() { return 0.2; }
+    static get CORNER_RIM_MAX_M() { return 3; }
     // At the ride's edge it comes up to this far under the ride's surface, over a step no higher than this
     static get CORNER_LIP_UNDER_M() { return 0.02; }
     static get CORNER_LIP_M() { return 0.4; }
@@ -239,6 +240,7 @@ class RoadMesh {
     // The ground in a corner slopes down to the land over this many metres at most
     static get CORNER_SLOPE_M() { return 5; }
     static get CORNER_BANK() { return 2.5; }
+    static get CORNER_BANK_MAX_M() { return 4; }
     // How often the edge between two of the ride's rows is read for the side road a junction's paving reaches out to
     static get PAVING_STEP_M() { return 0.5; }
     static get APRON_LINEAR() { return RoadMesh.COLORS.apron.map(v => Math.pow(v, 2.2)); }
@@ -835,7 +837,7 @@ class RoadMesh {
     // `color` is one colour, or four (one for each corner a, b, c, d)
     // The part of a quad that lies inside a shape, with a rim down from the cut. Each corner is {p, f}, `f` how far it lies
     // outside the shape (under 0 inside), taken as straight between two corners
-    static cutQuad(out, a, b, c, d, color) {
+    static cutQuad(out, a, b, c, d, color, rim = e => e[1] - RoadMesh.CORNER_RIM_M) {
         if (a.f > 0 && b.f > 0 && c.f > 0 && d.f > 0) return;
         for (const tri of [[a, b, c], [a, c, d]]) {
             const kept = [], cut = [];
@@ -849,10 +851,18 @@ class RoadMesh {
             });
             for (let i = 1; i + 1 < kept.length; i++) for (const p of [kept[0], kept[i], kept[i + 1]]) { out.positions.push(...p); out.shades.push(...color); }
             if (cut.length === 2) {
-                const down = p => [p[0], p[1] - RoadMesh.CORNER_RIM_M, p[2]];
+                const down = p => [p[0], rim(p), p[2]];
                 RoadMesh.quad(out, cut[0], cut[1], down(cut[1]), down(cut[0]), color);
             }
         }
+    }
+
+    // The upright rim of one edge of that sheet, as far as it lies inside
+    static cutRim(out, a, b, color, rim) {
+        if (a.f > 0 && b.f > 0) return;
+        const at = (u, v) => { const t = u.f / (u.f - v.f); return u.p.map((e, k) => e + (v.p[k] - e) * t); };
+        const p = a.f <= 0 ? a.p : at(b, a), q = b.f <= 0 ? b.p : at(a, b);
+        RoadMesh.quad(out, p, q, [q[0], rim(q), q[2]], [p[0], rim(p), p[2]], color);
     }
 
     static quad(out, a, b, c, d, color) {
@@ -2589,6 +2599,12 @@ class RoadMesh {
             }
             return false;
         };
+        // Whether a junction's paving is laid between row k and the next
+        const pavedBetween = (k, key) => {
+            if (k < 0 || k + 1 >= sides.length || !ends[k] || !ends[k + 1] || !sides[k].lc || !sides[k + 1].lc || !foot || !foot.gore) return false;
+            const open = j => !(sides[j].bits & 7), bridged = j => !(sides.owner >= 0) && (sides[j].bits & 7) === 2 && !sides[j].viaduct;
+            return [k - 1, k, k + 1, k + 2].some(j => paved[j] && paved[j][key]) && ((open(k) && (open(k + 1) || bridged(k + 1))) || (bridged(k) && open(k + 1)));
+        };
         for (let k = 0; k + 1 < sides.length; k++) {
             yield;
             const ea = ends[k], eb = ends[k + 1];
@@ -2628,6 +2644,8 @@ class RoadMesh {
                 }
                 // The corner's asphalt, then the ground under and round it
                 if (foot.corner) {
+                    // (the asphalt's edge comes down to the land where that lies lower: it stood over the land up to 1.3 m down)
+                    const rim = e => { const y = landAt ? landAt(e[0], e[2]) : null; return y === null || y > e[1] || y < e[1] - RoadMesh.CORNER_RIM_MAX_M ? e[1] - RoadMesh.CORNER_RIM_M : Math.min(e[1] - RoadMesh.CORNER_RIM_M, y - 0.1); };
                     const reach = foot.corner.radius + RoadMesh.CORNER_STEP_M, across = Math.ceil(reach / RoadMesh.CORNER_STEP_M), grid = [];
                     for (let j = 0; j <= steps; j++) {
                         const u = j / steps, p = [0, 1, 2].map(e => ca[e] + (cb[e] - ca[e]) * u);
@@ -2645,7 +2663,14 @@ class RoadMesh {
                             edge.p[1] = Math.max(edge.p[1], Math.min(p[1] - RoadMesh.CORNER_LIP_UNDER_M, side === null ? Infinity : side + RoadMesh.CORNER_LIP_SIDE_M));
                         }
                     }
-                    for (let j = 0; j < steps; j++) for (let v = 0; v < across; v++) RoadMesh.cutQuad(pavingOut, grid[j][v], grid[j + 1][v], grid[j + 1][v + 1], grid[j][v + 1], RoadMesh.PAVING_LINEAR);
+                    for (let j = 0; j < steps; j++) for (let v = 0; v < across; v++) RoadMesh.cutQuad(pavingOut, grid[j][v], grid[j + 1][v], grid[j + 1][v + 1], grid[j][v + 1], RoadMesh.PAVING_LINEAR, rim);
+                    // (and along its outer side, where it goes on under a side road)
+                    for (let j = 0; j < steps; j++) RoadMesh.cutRim(pavingOut, grid[j][across], grid[j + 1][across], RoadMesh.PAVING_LINEAR, rim);
+                    // (and at the ends of the grid, where no more is laid along the ride)
+                    for (const [end, row] of [[k - 1, grid[0]], [k + 1, grid[steps]]]) {
+                        if (pavedBetween(end, key)) continue;
+                        for (let v = 0; v < across; v++) RoadMesh.cutRim(pavingOut, row[v], row[v + 1], RoadMesh.PAVING_LINEAR, rim);
+                    }
                 }
                 const land = (...ps) => ps.map(p => (foot.colour && foot.colour(p[0], p[2])) || RoadMesh.APRON_LINEAR);
                 const groundOut = foot.corner ? apronOut : pavingOut;
@@ -2654,9 +2679,11 @@ class RoadMesh {
                 // 0.8 m high across it)
                 const low = p => { const road = foot.sideBelow ? foot.sideBelow(p[0], p[1], p[2]) : null; return road === null ? p : [p[0], Math.min(p[1], road - RoadMesh.PAVING_GROUND_M), p[2]]; };
                 const lay = foot.corner
-                    ? (p, q, r, s) => {
-                        // (what lies under the side road is that road's bed, not land)
-                        const c = [p, q, r, s].map(low), bed = foot.underSide && c.some(e => foot.underSide(e[0], e[1], e[2], RoadMesh.SIDE_UNDER_REACH_M)) && c.every(e => foot.underSide(e[0], e[1], e[2], RoadSurface.VERGE_M));
+                    ? (p, q, r, s, bank = false) => {
+                        // (what lies under the side road is that road's bed, not land; a bank down to the land is land)
+                        const c = [p, q, r, s].map(low), bed = !bank && foot.underSide && c.some(e => foot.underSide(e[0], e[1], e[2], RoadMesh.SIDE_UNDER_REACH_M)) && c.every(e => foot.underSide(e[0], e[1], e[2], RoadSurface.VERGE_M));
+                        // (a bed wholly under the land is seen by nobody)
+                        if (bed && landAt && c.every(e => { const y = landAt(e[0], e[2]); return y !== null && y > e[1] + 0.02; })) return;
                         RoadMesh.quad(bed ? pavingOut : groundOut, ...c, bed ? asphalt : land(...c));
                     }
                     : (p, q, r, s) => RoadMesh.quad(groundOut, p, q, r, s, asphalt);
@@ -2693,15 +2720,18 @@ class RoadMesh {
                     // (on the segment to a bridge's first row, where it closes to the edge, the side from the edge out to the
                     // side road comes down to the land: it ended over the land under the abutment, 1.2 to 2 m down, leg 3's
                     // j35)
+                    // (from the ground's own edge, held under the asphalt and the side road as it is: from the line it is read
+                    // on, the face started up to 0.15 m over the edge it closes)
+                    const laid = (e, from) => low(under(e, from));
                     if (bridging && !qa.g !== !qb.g && landAt) {
-                        const [p, q] = qa.g ? [b0, an] : [a0, bn];
+                        const [p, q] = qa.g ? [laid(b0, qb), laid(an, qa)] : [laid(a0, qa), laid(bn, qb)];
                         const lp = landAt(p[0], p[2]), lq = landAt(q[0], q[2]);
                         if (lp !== null && lq !== null && (lp < p[1] - 0.05 || lq < q[1] - 0.05)) face(p, q, [q[0], Math.min(q[1], lq - 0.2), q[2]], [p[0], Math.min(p[1], lp - 0.2), p[2]]);
                     }
                     // (elsewhere that side slopes down to the land, away from the corner, as steep as an apron: its open side
                     // stood over the land up to 1.4 m down, a dark pit beside the corner)
                     if (!bridging && foot.corner && !qa.g !== !qb.g && landAt) {
-                        const [p, q] = qa.g ? [b0, an] : [a0, bn], way = qa.g ? 1 : -1;
+                        const [p, q] = qa.g ? [laid(b0, qb), laid(an, qa)] : [laid(a0, qa), laid(bn, qb)], way = qa.g ? 1 : -1;
                         let nx = -(q[2] - p[2]), nz = q[0] - p[0];
                         const nl = Math.hypot(nx, nz), turn = Math.sign(nx * (qb.c[0] - qa.c[0]) + nz * (qb.c[2] - qa.c[2])) * way;
                         nx *= turn / (nl || 1);
@@ -2722,8 +2752,10 @@ class RoadMesh {
                         if (nl > 0.01) for (const batter of [RoadMesh.BATTER, RoadMesh.CORNER_BANK]) {
                             const fp = down(p, batter), fq = down(q, batter);
                             if (!fp || !fq || (fp[1] >= p[1] - 0.2 && fq[1] >= q[1] - 0.2)) break;
+                            // (nor down a high face: its sides stood open over the land, 7.5 m at airolo-lookout km 1.26)
+                            if (Math.max(p[1] - fp[1], q[1] - fq[1]) > RoadMesh.CORNER_BANK_MAX_M) break;
                             if (!reaches(p, fp) || !reaches(q, fq) || !clear(fp, fq) || low(fp) !== fp || low(fq) !== fq) continue;
-                            lay(p, q, fq, fp);
+                            lay(p, q, fq, fp, true);
                             break;
                         }
                     }
@@ -2742,11 +2774,11 @@ class RoadMesh {
                     };
                     // (and there not where the paving closes to the edge: closed to the edge too, the piece under the road
                     // stood as a sliver from under the side road back to the ride's edge, open over the land, leg 3's j35)
-                    if (m < 2 && qa.g && qb.g) drop(an, bn);
+                    if (m < 2 && qa.g && qb.g) drop(laid(an, qa), laid(bn, qb));
                     if (m < 2 || (bridging && (!qa.g || !qb.g))) continue;
                     const at = (list, i) => { const f = (i * (list.length - 1)) / (m - 1), lo = Math.floor(f), hi = Math.min(list.length - 1, lo + 1); return mix(list[lo], list[hi], f - lo); };
                     for (let i = 0; i + 1 < m; i++) strip(at(pa, i), at(pb, i), at(pa, i + 1), at(pb, i + 1));
-                    drop(at(pa, m - 1), at(pb, m - 1));
+                    drop(low(at(pa, m - 1)), low(at(pb, m - 1)));
                 }
             }
             // The ground that closes a narrow gap between the ride and a side road beside it (WorldEnvironment.cleftAt),

@@ -76,6 +76,10 @@ class WorldEnvironment {
     static get MEET_TURN() { return 0.035; }
     // ... and less than this: a sharper turn is a corner, not one road that goes on
     static get MEET_BEND() { return Math.PI / 6; }
+    // and only within this far of the ride, between roads at least this long
+    static get MEET_REACH_M() { return 40; }
+    static get MEET_LEAST_M() { return 6; }
+    static get MEET_RISE_M() { return 4; }
     static get MEET_WIDTH_M() { return 1; }
     // How far under a side road the paving comes up to it where it first meets it (edgeFoot `gore`'s `near`): just
     // under its ribbon there, so the paving between the two roads is no more than a hand under the line between them
@@ -2722,6 +2726,13 @@ class WorldEnvironment {
             // side road, and a dark crack ran along the ride)
             const beneath = (x, y, z) => { const side = this.ground.sideRoadY(x, z); return side !== null && y > side - 0.1 && y < side + 3 ? side : null; };
             const corner = (x, y, z, a, own = null) => {
+                // (at the height of the ride's nearest edge: in a steep bend that is not the one the place is read from, and the
+                // asphalt lay up to 0.2 m too deep, under the grass, lookout-andermatt km 11.98)
+                if (own === null && a > 0) {
+                    let edge = a + 0.3, high = null;
+                    this.carriageways.each(x, z, edge, r => { if (r.road === -1 && -r.depth < edge && Math.abs(r.y - y) <= WorldEnvironment.SIDE_GORE_RISE_M) { edge = -r.depth; high = r.y; } });
+                    if (high !== null) { a = Math.max(0, edge); y = high; }
+                }
                 let b = Infinity, at = null;
                 this.carriageways.each(x, z, R, r => {
                     if (-r.depth >= b) return;
@@ -2732,7 +2743,9 @@ class WorldEnvironment {
                     at = { x: px, z: pz, y: rides };
                 }, true);
                 if (!at) { const mid = y - RoadMesh.PAVING_UNDER_M, under = beneath(x, mid, z); return { p: [x, under === null ? mid : Math.min(mid, under - WorldEnvironment.SIDE_GORE_NEAR_M), z], f: a + 0.01 }; }
-                const drawn = own === null ? this.sideDrawnY(at.x, at.z, at.y) : null, side = drawn === null ? at.y : Math.min(at.y, drawn);
+                const drawn = own === null ? this.sideDrawnY(at.x, at.z, at.y) : null, side = drawn === null || (drawn > at.y && drawn < at.y + 0.15) ? at.y : drawn;
+                // (as drawn: between the arms of a hairpin the ridden height is the lower arm's, and the asphalt lay under the
+                // grass there, lookout-andermatt km 11.98)
                 const round = WorldEnvironment.cornerOut(a, b);
                 const share = b <= 0 ? 1 : a / (a + b);
                 const mid = (y - RoadMesh.PAVING_UNDER_M) * (1 - share) + (side - WorldEnvironment.SIDE_GORE_NEAR_M) * share, under = beneath(x, mid, z);
@@ -2772,7 +2785,13 @@ class WorldEnvironment {
                 this.carriageways.each(x, z, R, r => { if (r.road === -1 && -r.depth < a && Math.abs(r.y - y) <= 1) { a = -r.depth; edge = r.y; i = r.i; } });
                 if (edge === null || (this.route.points[i].bits | this.route.points[i + 1].bits) & 7) return null;
                 const at = corner(x, edge, z, Math.max(0, a), y);
-                return at.f < RoadMesh.CORNER_STEP_M / 2 ? at.p[1] : null;
+                if (at.f >= RoadMesh.CORNER_STEP_M / 2) return null;
+                // (and under another side road there: this one's bank stood 0.2 m over it at a wall's end, goeschenen-susten
+                // km 16.19)
+                // (by the map: this is laid before that road is, which the junction then holds at the ride's height)
+                let on = false;
+                this.carriageways.each(x, z, 0, r => { on = on || (r.road !== -1 && r.depth > 0.1 && Math.abs(r.y - y) <= WorldEnvironment.SIDE_GORE_RISE_M); });
+                return on ? Math.min(at.p[1], edge - RoadMesh.PAVING_UNDER_M) : at.p[1];
             };
         }
         const scan = (x, y, z, ox, oz) => {
@@ -3365,13 +3384,20 @@ class WorldEnvironment {
         const edge = this.data.edges[edgeId];
         const node = [edge.a, edge.b].find(n => Math.hypot(this.data.nodes.x[n] - row.x, this.data.nodes.z[n] - row.z) < 0.5);
         if (node === undefined) return null;
+        // (by the ride only, where it is seen, and between roads long enough to turn: elsewhere it moved the edges of two
+        // side roads apart by the few centimetres that world-meets holds them to)
+        const by = this.route.project(this.data.nodes.x[node], this.data.nodes.z[node], null, {}), at = this.route.sample(by.s, {});
+        if (Math.hypot(at.x - this.data.nodes.x[node], at.z - this.data.nodes.z[node]) > WorldEnvironment.MEET_REACH_M || Math.abs(at.y - row.y) > WorldEnvironment.MEET_RISE_M) return null;
         const leaves = [];
         for (const e of this.graph.edgesAt(node)) {
             if (e.spur || e.a === e.b) continue;
             const q = this.graph.samples(e.id);
             if (!q || e.onRide) return null;
-            leaves.push({ id: e.id, h: e.a === node ? q.heading[0] : q.heading[q.x.length - 1] + Math.PI });
+            if (e.length < WorldEnvironment.MEET_LEAST_M) continue;
+            leaves.push({ id: e.id, width: q.width[e.a === node ? 0 : q.x.length - 1], h: e.a === node ? q.heading[0] : q.heading[q.x.length - 1] + Math.PI });
         }
+        // (and between roads of one width: turned to a wider or a narrower one's line, its edge line ended in that one's lanes)
+        if (leaves.some(e => Math.abs(e.width - leaves[0].width) > 0.5)) return null;
         const off = (a, b) => { const t = a.h + Math.PI - b.h; return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); };
         const best = a => leaves.filter(b => b !== a).sort((b, c) => off(a, b) - off(a, c))[0];
         const self = leaves.find(e => e.id === edgeId), other = self && best(self);
