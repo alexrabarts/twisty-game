@@ -74,6 +74,8 @@ class WorldEnvironment {
     static get SIDE_GORE_REACH_M() { return 16; }
     // A side road's end row is turned to meet the next edge's where their widths differ by this much (buildSide `meet`)
     static get MEET_TURN() { return 0.035; }
+    // ... and less than this: a sharper turn is a corner, not one road that goes on
+    static get MEET_BEND() { return Math.PI / 6; }
     static get MEET_WIDTH_M() { return 1; }
     // How far under a side road the paving comes up to it where it first meets it (edgeFoot `gore`'s `near`): just
     // under its ribbon there, so the paving between the two roads is no more than a hand under the line between them
@@ -99,6 +101,16 @@ class WorldEnvironment {
     static get CLEFT_STEP_M() { return 3; }
     // The paving lies this far under the roads' surfaces: under the deepest side ribbon in the band (sideHold)
     static get SIDE_GORE_UNDER_M() { return 0.13; }
+    // The curve that joins the ride's edge to a side road's in a junction (edgeFoot `corner`)
+    static get CORNER_M() { return 3.5; }
+    // How far a place lies outside two roads joined by that curve, `a` metres out from the one and `b` from the other (0 or
+    // less: inside)
+    static cornerOut(a, b) {
+        const R = WorldEnvironment.CORNER_M;
+        return Math.max(R, Math.min(a, b)) - Math.hypot(Math.max(0, R - a), Math.max(0, R - b));
+    }
+    // How far from a side road the ride's verge stops beside its carriageway: where the curve is this far (0.15 m) out
+    static get CORNER_CUT_OUT_M() { return 2.5; }
     // A road within this of a dam's top under it stands on the dam: no wall of its own there (edge foot, onCrest)
     static get CREST_CARRY_M() { return 1.5; }
     // A side road within this of the ride's height under the ride's verge keeps the ground the ride lays there under it
@@ -899,7 +911,7 @@ class WorldEnvironment {
     // The same in steps, a few metres of the ride at a time
     *mouthCutSteps(i, sign) {
         const s = this.route.sArray[i], step = WorldEnvironment.MOUTH_CUT_STEP_M, pad = WorldEnvironment.MOUTH_CUT_PAD_M, reach = WorldEnvironment.MOUTH_CUT_REACH_M;
-        const at = {};
+        const at = {}, open = !(this.route.points[i].bits & 7);
         // The runs of metres along the ride where a side road lies `out` past the carriageway's edge (its carriageway,
         // and `more` past its edges), the union of those within `pad` of the row
         const runs = function* (out, more) {
@@ -923,7 +935,9 @@ class WorldEnvironment {
             return kept.length ? [Math.min(...kept.map(r => r[0])) - step / 2, Math.max(...kept.map(r => r[1])) + step / 2] : null;
         };
         const V = RoadSurface.VERGE_M;
-        const inner = yield* runs.call(this, 0.02, 0), outer = yield* runs.call(this, V - 0.02, V);
+        // (in the open as far as the corner's asphalt lies beside the edge: drawn up to the side road itself, the verge
+        // lay over the corner and left loose pieces of asphalt past it)
+        const inner = yield* runs.call(this, 0.02, open ? WorldEnvironment.CORNER_CUT_OUT_M : 0), outer = yield* runs.call(this, V - 0.02, V);
         if (!inner && !outer) return null;
         const a = inner || outer, b = outer || inner;
         return [a[0], b[0], a[1], b[1]];
@@ -2671,6 +2685,40 @@ class WorldEnvironment {
             }
             return best;
         };
+        // A place `a` metres out from the ride's edge beside a junction, for the corner's asphalt: {p, f}. `f` is how far the
+        // place lies outside the ride and the side roads joined by a curve of CORNER_M (under 0: inside; the joined shape of
+        // two distances, whatever the angle between the roads), and `p` lies at the height between the two edges. `y`: the
+        // ride's edge. One shape for the whole corner: the paving was laid out line by line to wherever a side road was met,
+        // and left flaps and islands of asphalt on the grass at nearly every junction
+        {
+            const R = WorldEnvironment.CORNER_M;
+            const corner = (x, y, z, a) => {
+                let b = Infinity, at = null;
+                this.carriageways.each(x, z, R, r => { if (-r.depth < b && Math.abs(r.y - y) <= WorldEnvironment.SIDE_GORE_RISE_M + 0.1 * a) { b = -r.depth; at = r; } }, true);
+                if (!at) return { p: [x, y - RoadMesh.PAVING_UNDER_M, z], f: a + 0.01 };
+                const far = Math.hypot(at.x - x, at.z - z) || 1, on = Math.min(1, (Math.max(b, 0) + 0.2) / far);
+                const drawn = this.sideDrawnY(x + (at.x - x) * on, z + (at.z - z) * on, at.y), side = drawn === null ? at.y : Math.min(at.y + 0.3, drawn);
+                const round = WorldEnvironment.cornerOut(a, b);
+                const share = b <= 0 ? 1 : a / (a + b);
+                return {
+                    p: [x, (y - RoadMesh.PAVING_UNDER_M) * (1 - share) + (side - WorldEnvironment.SIDE_GORE_NEAR_M) * share, z],
+                    // (on under the side road as far as the grid reaches: a road's end is square as drawn and round as it is
+                    // measured, and between the two lay a hole in the asphalt, leg 9's j4)
+                    f: round + 0.01
+                };
+            };
+            corner.radius = R;
+            if (aprons) foot.corner = corner;
+            // The height of that asphalt over a place of a side road's own works near height `y`, or null where none lies:
+            // the ground under its verge keeps under it too
+            foot.cornerOver = (x, y, z) => {
+                let a = Infinity, edge = null;
+                this.carriageways.each(x, z, R, r => { if (r.road === -1 && -r.depth < a && Math.abs(r.y - y) <= 1) { a = -r.depth; edge = r.y; } });
+                if (edge === null) return null;
+                const at = corner(x, edge, z, Math.max(0, a));
+                return at.f < RoadMesh.CORNER_STEP_M / 2 ? at.p[1] : null;
+            };
+        }
         const scan = (x, y, z, ox, oz) => {
             let last = 0, lastY = null, near = null, nearD = 0;
             const under = [];
@@ -3256,6 +3304,26 @@ class WorldEnvironment {
         return end === 'b' ? out : out.reverse().map(row => ({ ...row, heading: row.heading + Math.PI }));
     }
 
+    // The heading, the way `row` runs, of the road that side edge `edgeId` goes on as past its end row at a node: the one straightest on, within MEET_BEND, and each the other's straightest. Null where none is
+    goesOnAs(edgeId, row, atStart) {
+        const edge = this.data.edges[edgeId];
+        const node = [edge.a, edge.b].find(n => Math.hypot(this.data.nodes.x[n] - row.x, this.data.nodes.z[n] - row.z) < 0.5);
+        if (node === undefined) return null;
+        const leaves = [];
+        for (const e of this.graph.edgesAt(node)) {
+            if (e.spur || e.a === e.b) continue;
+            const q = this.graph.samples(e.id);
+            if (!q || e.onRide) return null;
+            leaves.push({ id: e.id, h: e.a === node ? q.heading[0] : q.heading[q.x.length - 1] + Math.PI });
+        }
+        const off = (a, b) => { const t = a.h + Math.PI - b.h; return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); };
+        const best = a => leaves.filter(b => b !== a).sort((b, c) => off(a, b) - off(a, c))[0];
+        const self = leaves.find(e => e.id === edgeId), other = self && best(self);
+        if (!other || best(other) !== self || off(self, other) >= WorldEnvironment.MEET_BEND) return null;
+        // (the other road runs away from the node: as the row runs where the row is this road's last)
+        return atStart ? other.h + Math.PI : other.h;
+    }
+
     // A ride junction's side road no longer than SIDE_FILL_M that ends at `node`, a node of three roads or more, other
     // than edge `edgeId`, itself not a ride junction's side road (sideOnward); null where none does
     heldStubAt(edgeId, node) {
@@ -3608,7 +3676,12 @@ class WorldEnvironment {
             return;
         }
         const stubEdges = this.graph.sideStubs();
-        const rideEnds = this.rideEnds(), junction = node => (this.graph.nodes.degree[node] >= 3 && !rideEnds.has(node) ? WorldEnvironment.SIDE_NODE_END_UNDER_M : false);
+        const rideEnds = this.rideEnds(), junction = (node, id) => {
+            if (!(this.graph.nodes.degree[node] >= 3) || rideEnds.has(node)) return false;
+            // (at its own height where it goes on as another road: only what joins the two ends under them. Each end of the
+            // two sunk by itself left a step of 4 cm across the road, leg 8's node 390)
+            return this.goesOnAs(id, { x: this.data.nodes.x[node], z: this.data.nodes.z[node] }, false) === null ? WorldEnvironment.SIDE_NODE_END_UNDER_M : 0;
+        };
         // The rows of every road here, a road at a time (read before the chunk's old roads are let go: a chunk built
         // again stays drawn until its new roads are ready)
         const plans = [];
@@ -3638,7 +3711,7 @@ class WorldEnvironment {
                     const rest = away ? far.slice(1) : flip(far).slice(1);
                     const onward = away ? this.sideOnward(edge, 'b') : flip(this.sideOnward(edge, 'a'));
                     const stubPlain = this.sideMouths({ ...edge, a: node, b: -1 }, WorldEnvironment.unwrap(stub.map(p => ({ ...p, bits: p.flags, cls: edge.cls }))), true, false);
-                    const stubRows = yield* this.holdSideSteps(stubPlain, [], [...rest, ...onward], [false, junction(edge.a === node ? edge.b : edge.a)]);
+                    const stubRows = yield* this.holdSideSteps(stubPlain, [], [...rest, ...onward], [false, junction(edge.a === node ? edge.b : edge.a, edge.id)]);
                     let length = 0;
                     for (let i = 1; i < stubRows.length; i++) length += Math.hypot(stubRows[i].x - stubRows[i - 1].x, stubRows[i].z - stubRows[i - 1].z);
                     // The rest goes on from the stub's end, run away from the junction and measured from it
@@ -3646,14 +3719,14 @@ class WorldEnvironment {
                     farS = length;
                     plans.push([stubRows, true, edge, guard, 0, [], [...rest, ...onward]]);
                     if (far.length < 2) continue;
-                    plans.push([yield* this.holdSideSteps(far, stubPlain.slice(0, -1), onward, [false, junction(edge.a === node ? edge.b : edge.a)]), false, edge, guard, farS, stubPlain.slice(0, -1), onward]);
+                    plans.push([yield* this.holdSideSteps(far, stubPlain.slice(0, -1), onward, [false, junction(edge.a === node ? edge.b : edge.a, edge.id)]), false, edge, guard, farS, stubPlain.slice(0, -1), onward]);
                     continue;
                 }
             }
             if (far.length < 2) continue;
             // (`far` runs from the ride's end when the road has one: fromRideEnd)
             const last = samples.x.length - 1, first = Math.hypot(far[0].x - samples.x[0], far[0].z - samples.z[0]) <= Math.hypot(far[0].x - samples.x[last], far[0].z - samples.z[last]);
-            const ends = first ? [junction(edge.a), junction(edge.b)] : [junction(edge.b), junction(edge.a)];
+            const ends = first ? [junction(edge.a, edge.id), junction(edge.b, edge.id)] : [junction(edge.b, edge.id), junction(edge.a, edge.id)];
             // (what it goes on as is turned round with it: read the edge's own way, the road past the finish above Gadmen
             // took its first row half way back to its far end, and lay folded over itself on the ride's end)
             const turned = list => list.slice().reverse().map(row => ({ ...row, heading: row.heading + Math.PI }));
@@ -3718,14 +3791,19 @@ class WorldEnvironment {
             const meet = (row, other) => {
                 const turn = Math.atan2(Math.sin(other.heading - row.heading), Math.cos(other.heading - row.heading));
                 const deck = lanes && ((row.bits | other.bits) & 2) && Math.abs(turn) >= WorldEnvironment.MEET_TURN && Math.abs(turn) < Math.PI / 4;
-                if (!deck && Math.abs(row.width - other.width) < WorldEnvironment.MEET_WIDTH_M) return row;
+                // (and by any turn at all on every road, `exact`, its heading at the node itself: two ends of one width that turned by 3 or 4 degrees left a crack of
+                // 0.15 to 0.3 m open at the outside of the turn, a dark line across the road's edge and its verge)
+                if (!deck && !other.exact && Math.abs(row.width - other.width) < WorldEnvironment.MEET_WIDTH_M) return row;
                 return { ...row, heading: row.heading + turn / 2 };
             };
             rows = this.sideNodeHold(edge, WorldEnvironment.sideTurns(rows));
             if (rows.length > 1) {
                 rows = rows.slice();
-                if (before.length) rows[0] = meet(rows[0], before[before.length - 1]);
-                if (after.length) rows[rows.length - 1] = meet(rows[rows.length - 1], after[0]);
+                for (const [i, known] of [[0, before[before.length - 1]], [rows.length - 1, after[0]]]) {
+                    const on = this.goesOnAs(edge.id, rows[i], i === 0);
+                    if (on !== null) rows[i] = meet(rows[i], { ...rows[i], heading: on, exact: true });
+                    else if (known) rows[i] = meet(rows[i], known);
+                }
             }
             const road = new THREE.Group();
             road.name = stub ? 'world-road-stub' : 'world-road-side';
@@ -3857,6 +3935,18 @@ class WorldEnvironment {
         const N = this.data.nodes, merging = [];
         for (const e of this.data.edges) for (const slip of e.slips || []) if (e.id === edge || slip.roads.includes(edge)) merging.push(e[slip.key]);
         yields.merges = (x, z) => merging.some(node => Math.hypot(x - N.x[node], z - N.z[node]) < WorldEnvironment.MERGE_NODE_M);
+        // (whether a place beside this road lies in a junction's corner, whose asphalt lies there: its verge stops, RoadMesh
+        // `cornerCuts`)
+        yields.corner = (x, y, z) => {
+            const R = WorldEnvironment.CORNER_M;
+            let a = Infinity, b = Infinity, shut = false;
+            roads.each(x, z, R, r => {
+                if (Math.abs(r.y - y) > 1) return;
+                if (r.road !== -1) b = Math.min(b, -r.depth);
+                else if (-r.depth < a) { a = -r.depth; shut = (r.bits & 7) !== 0; }
+            });
+            return !shut && (a <= 0 || (a < Infinity && b < Infinity && WorldEnvironment.cornerOut(a, b) <= 0));
+        };
         return yields;
     }
 
