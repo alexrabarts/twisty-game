@@ -3111,3 +3111,25 @@ A full run of the live version (99c4856b) had 17 failing suites that were not th
 - **What the side roads still have.** The crashes left in `world-side-roads` are real: a bike at 10 m/s and full lean leaves the mouth of a road at a hairpin's angle and drops 0.1 to 10 m. The recorded counts were measured before a bike could leave the ground.
 - **`world-build-steps` at 0.3 and 0.55 of the Tremola**: not the building in steps. A side road's chunk kept from an earlier window keeps the end of a wall as it was planned then (chunks 43, 56 and 70), and one more build of it settles. The data it reads was all there both times; what it does read that changed is not found.
 - **`world-structures`, `world-walls`, `world-wall-brush`**: already failing at 53170805 (2026-12-12), and better now than then (coplanar pairs 582 to 416). Most of the coplanar pairs are side roads that share a junction's ground.
+
+## 26 December 2026: side roads, the rider who slows and the walls that were not there
+
+The owner's word on the red side-road tests: the test's rider slows for a tight turn, as a person would. It brakes to a 30 degree lean (3 m/s at the least), turns with the handlebar at walking pace as `LanePilot` does, and keeps the throttle shut until the bike points within 0.25 rad of the road. At a steady 10 m/s the falls counted the pace. Tried and dropped: a look further ahead through the turn (more falls).
+
+With the pace out of the way the crashes that were left on the roads themselves, ten rides, were faults of the physics, each on a clear road:
+
+- Beside a bridge everything out to 20 m past the parapet was that parapet, also a side road at the same height 5 to 9 m from it (seven rides). A side road past the parapet is now that road.
+- A side road over a tunnel, or under a stretch of the ride with no bridge in the data, was read at the ride's height once within its verge: the bike went 7 m down into the tunnel, or 5 m up into the parapet. `WorldGround.passRideY` holds a rider at a side road's height on it, over the ride and under it.
+- The land beside a bridge or a retaining wall was the parapet too, at the ride's height. A parapet is now solid over its own thickness (`PARAPET_DEEP_M`).
+
+| Folder | Off the road, before and after | On the road, before and after |
+| --- | --- | --- |
+| tremola | 5, 0 | 0, 0 |
+| gotthard-north | 5, 2 | 5 allowed, 0 |
+| airolo | 3, 1 | 2 allowed, 0 |
+| lookout-andermatt | 7 allowed, 2 | 5 allowed, 0 |
+| susten (legs 3 to 5) | 14, 4 | 4 allowed, 0 |
+| haslital (legs 6 to 8) | 21, 6 | 3 allowed, 0 |
+| furka (legs 9 and 10) | 7 allowed, 2 | 0, 0 |
+
+Left: a bike on the land over a tunnel, off any road, is still read at the tunnel's floor within the tube's width.

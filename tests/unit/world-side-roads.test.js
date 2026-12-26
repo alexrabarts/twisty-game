@@ -169,24 +169,25 @@ async function rideWay(env, way) {
 }
 
 // What each stage may still have, measured, and may only fall (all measured again on 2026-12-26, when the rider learned
-// to slow for a turn: 21 `steep` in worlds/haslital became 5): `steep` crashes off the road by their drawn cause; `unrestarted` rides the rule
+// to slow for a turn: 21 `steep` in worlds/haslital became 6): `steep` crashes off the road by their drawn cause; `unrestarted` rides the rule
 // did not bring back within RESTART_M, at all, or 10 s after its first warning (a side road that runs near the ride or
 // back onto it, or a wrong way that becomes off route); `onRoad`
-// crashes on a side road's own carriageway: walls of side roads that stand in the rider's way, found when this test first
-// rode them (2026-11-26)
+// crashes on a side road's own carriageway: none on any stage. The ten there were had nothing drawn in
+// the rider's way: the ride's parapet read 20 m deep, or a road over or under the ride read at the ride's height
+// (WorldGround.passRideY, PARAPET_DEEP_M)
 const DEBT = {
     tremola: { steep: 0, unrestarted: 0, onRoad: 0 },
-    'gotthard-north': { steep: 2, unrestarted: 0, onRoad: 2 },
+    'gotthard-north': { steep: 2, unrestarted: 0, onRoad: 0 },
     'airolo-lookout': { steep: 1, unrestarted: 0, onRoad: 0 },
-    'lookout-andermatt': { steep: 2, unrestarted: 0, onRoad: 2 },
+    'lookout-andermatt': { steep: 2, unrestarted: 0, onRoad: 0 },
     // Legs 3 to 5 (worlds/susten) ride every side road of their folder too
-    'andermatt-goeschenen': { steep: 5, unrestarted: 2, onRoad: 3 },
-    'goeschenen-susten': { steep: 5, unrestarted: 2, onRoad: 3 },
-    'susten-gadmen': { steep: 5, unrestarted: 2, onRoad: 3 },
+    'andermatt-goeschenen': { steep: 4, unrestarted: 2, onRoad: 0 },
+    'goeschenen-susten': { steep: 4, unrestarted: 2, onRoad: 0 },
+    'susten-gadmen': { steep: 4, unrestarted: 2, onRoad: 0 },
     // Legs 6 to 8 (worlds/haslital) ride every side road of their folder, so each reads the folder's count
-    'gadmen-innertkirchen': { steep: 5, unrestarted: 3, onRoad: 3 },
-    'innertkirchen-guttannen': { steep: 5, unrestarted: 3, onRoad: 3 },
-    'guttannen-grimsel': { steep: 5, unrestarted: 3, onRoad: 3 },
+    'gadmen-innertkirchen': { steep: 6, unrestarted: 3, onRoad: 0 },
+    'innertkirchen-guttannen': { steep: 6, unrestarted: 3, onRoad: 0 },
+    'guttannen-grimsel': { steep: 6, unrestarted: 3, onRoad: 0 },
     // Legs 9 and 10 (worlds/furka) ride every side road of their folder too
     'grimsel-furka': { steep: 2, unrestarted: 1, onRoad: 0 },
     'furka-hospental': { steep: 2, unrestarted: 1, onRoad: 0 }
