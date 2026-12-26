@@ -2634,9 +2634,15 @@ class RoadMesh {
                 }
                 const land = (...ps) => ps.map(p => (foot.colour && foot.colour(p[0], p[2])) || RoadMesh.APRON_LINEAR);
                 const groundOut = foot.corner ? apronOut : pavingOut;
+                const asphalt = [RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR];
+                // (never over the side road, which bends back past the corner: laid as land there it was a bank of grass up to
+                // 0.8 m high across it)
+                const low = p => { const road = sideUnder ? sideUnder(p[0], p[1], p[2], RoadMesh.SIDE_UNDER_REACH_M) : null; return road === null ? p : [p[0], Math.min(p[1], road - RoadMesh.PAVING_GROUND_M), p[2]]; };
                 const lay = foot.corner
-                    ? (p, q, r, s) => RoadMesh.quad(groundOut, p, q, r, s, land(p, q, r, s))
-                    : (p, q, r, s) => RoadMesh.quad(groundOut, p, q, r, s, [RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR]);
+                    ? (p, q, r, s) => { const c = [p, q, r, s].map(low); RoadMesh.quad(groundOut, ...c, land(...c)); }
+                    : (p, q, r, s) => RoadMesh.quad(groundOut, p, q, r, s, asphalt);
+                // (an upright face that closes an edge over a drop is no slope of land)
+                const face = (p, q, r, s) => RoadMesh.quad(pavingOut, p, q, r, s, asphalt);
                 // (from the ride's edge, PAVING_UNDER_M under it, sloping to the side road's near edge where that lies
                 // lower: laid level with the lower, the paving lay a side road's fall under the ride's edge)
                 // (from the edge up to where it meets the side road, at that road's height there, then on under the road
@@ -2653,7 +2659,7 @@ class RoadMesh {
                 };
                 const strip = (a0, b0, a1, b1, qa = null, qb = null) => {
                     // In pieces no longer than PAVING_PIECE_M out from the edge: no large flat face
-                    const nv = Math.max(1, Math.ceil(Math.max(Math.hypot(a1[0] - a0[0], a1[2] - a0[2]), Math.hypot(b1[0] - b0[0], b1[2] - b0[2])) / (foot.corner && qa ? 2 * RoadMesh.CORNER_STEP_M : RoadMesh.PAVING_PIECE_M)));
+                    const nv = Math.max(1, Math.ceil(Math.max(Math.hypot(a1[0] - a0[0], a1[2] - a0[2]), Math.hypot(b1[0] - b0[0], b1[2] - b0[2])) / (foot.corner ? 2 * RoadMesh.CORNER_STEP_M : RoadMesh.PAVING_PIECE_M)));
                     if (qa) for (let v = 0; v < nv; v++) lay(under(mix(a0, a1, v / nv), qa), under(mix(b0, b1, v / nv), qb), under(mix(b0, b1, (v + 1) / nv), qb), under(mix(a0, a1, (v + 1) / nv), qa));
                     else for (let v = 0; v < nv; v++) lay(mix(a0, a1, v / nv), mix(b0, b1, v / nv), mix(b0, b1, (v + 1) / nv), mix(a0, a1, (v + 1) / nv));
                 };
@@ -2671,7 +2677,7 @@ class RoadMesh {
                     if (bridging && !qa.g !== !qb.g && landAt) {
                         const [p, q] = qa.g ? [b0, an] : [a0, bn];
                         const lp = landAt(p[0], p[2]), lq = landAt(q[0], q[2]);
-                        if (lp !== null && lq !== null && (lp < p[1] - 0.05 || lq < q[1] - 0.05)) lay(p, q, [q[0], Math.min(q[1], lq - 0.2), q[2]], [p[0], Math.min(p[1], lp - 0.2), p[2]]);
+                        if (lp !== null && lq !== null && (lp < p[1] - 0.05 || lq < q[1] - 0.05)) face(p, q, [q[0], Math.min(q[1], lq - 0.2), q[2]], [p[0], Math.min(p[1], lp - 0.2), p[2]]);
                     }
                     // (elsewhere that side slopes down to the land, away from the corner, as steep as an apron: its open side
                     // stood over the land up to 1.4 m down, a dark pit beside the corner)
@@ -2707,7 +2713,7 @@ class RoadMesh {
                     const drop = (ea, eb) => {
                         if (!landAt) return;
                         const la = landAt(ea[0], ea[2]), lb = landAt(eb[0], eb[2]);
-                        if (la !== null && lb !== null && (la < ea[1] - 0.25 || lb < eb[1] - 0.25)) lay(ea, eb, [eb[0], Math.min(eb[1], lb - 0.2), eb[2]], [ea[0], Math.min(ea[1], la - 0.2), ea[2]]);
+                        if (la !== null && lb !== null && (la < ea[1] - 0.25 || lb < eb[1] - 0.25)) face(ea, eb, [eb[0], Math.min(eb[1], lb - 0.2), eb[2]], [ea[0], Math.min(ea[1], la - 0.2), ea[2]]);
                     };
                     // (and there not where the paving closes to the edge: closed to the edge too, the piece under the road
                     // stood as a sliver from under the side road back to the ride's edge, open over the land, leg 3's j35)
