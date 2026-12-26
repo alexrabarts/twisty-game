@@ -3095,3 +3095,13 @@ The owner: "make more/all of that background in-game generated rather than flat?
 - `world-hand-places` now holds the car park to the upper leg whether the folder is carved or not.
 - The wall stands in a strip of its own (`strip`, 7.6 m, and `WorldPlaces.STRIP_END_M` longer at each end), so its coping keeps off the 7 m of bays: with no strip it stood on them at 5 rows by the tapers.
 - `tests/helpers/world-place-clean.js` read an upright face by its box, which holds ground metres off a long face askew to the axes: 33 rows of this wall, 0.9 m clear of the bays, read as standing on them. It reads the face itself now, within 0.15 m. Checked the other way: a strip of 6 m, the wall on the bays, reads 43.
+
+## 2026-12-26: the old failing tests, part 1
+
+A full run of the live version (99c4856b) had 17 failing suites that were not the test machine's fault. All are older than this week.
+
+- **Two faults of the flight rules, fixed.** They came with the bike leaving the ground (2026-12-02, 2c915990). A leaned bike that skipped off a road's edge by 2 cm for 0.07 s fell for its lean, on ground where the same lean only slides: `world-ghost-ride` could not finish the Tremola on the main road. A skip under `shortS` that comes down under `roughShare` is no longer judged by its lean. And one step of the ground set the whole of `rateMost` in one tick, so a bike left a road's edge turning over backwards (55 to 99 degrees); the rate now eases over `loadS`, as the load does.
+- **`world-checkpoints`**: its list of files added since did not have `rail.json` (the railway) and `world/access/` (the ways to the houses).
+- **What the side roads still have.** The crashes left in `world-side-roads` are real: a bike at 10 m/s and full lean leaves the mouth of a road at a hairpin's angle and drops 0.1 to 10 m. The recorded counts were measured before a bike could leave the ground.
+- **`world-build-steps` at 0.3 and 0.55 of the Tremola**: not the building in steps. A side road's chunk kept from an earlier window keeps the end of a wall as it was planned then (chunks 43, 56 and 70), and one more build of it settles. The data it reads was all there both times; what it does read that changed is not found.
+- **`world-structures`, `world-walls`, `world-wall-brush`**: already failing at 53170805 (2026-12-12), and better now than then (coplanar pairs 582 to 416). Most of the coplanar pairs are side roads that share a junction's ground.
