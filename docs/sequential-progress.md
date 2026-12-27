@@ -3340,3 +3340,13 @@ The owner, on the leg from Airolo to the lookout: "fix z-fighting on the steps w
 - **Machinery through the wall.** A tram's berths were wider than the hall. They end 0.4 m inside it.
 - **Barn steps.** The front door's flight and the wagon door's were each laid with no word of the other's, and along the wall one ran into the other, 1.2 m deep both, their outer faces in one plane. The front door's go another way, else the wagon door's; on 13 barns neither can, and the front door's stand 0.25 m less far out. `house-footing` counts the kind (`stepsClash`, 0 on every stage).
 - **Side roads that change width.** `WorldData.layTapers` tapered only the short ways beside a junction of the ride. It now tapers every place where one side road goes on as another: 168 steps of 0.5 m or more in the six folders before, 9 after (slip roads and two bridges' ends). A taper runs 10 m for each metre. It reads 9 to 36 more road chunks (3 kB each) before the ride.
+
+## The rider keeps the bike up to the last corner, and the horizon at the lookout (27 December 2026)
+
+The owner: "take over the ride later...as we enter that corner", and of the stage's end picture at the lookout: "make sure this scene also shows the horizon. go further back?".
+
+- **The handover.** The clock still stops at the line, 60 m before the turn-in. The player now rides on (`Game.beginRunIn`, `stepRunIn`) until what is left to the turn-in is what brakes the bike to 10 m/s at 5 m/s2 (`EndShot.handoverM`): 30 m at 20 m/s, 12 m at least, 60 m at most. A bike that falls, leaves the road, stands or takes more than 10 s is taken over where it is. The Tremola's line lies past its turn-in, so the game still takes over at the line there.
+- `worldStreamS` stops at the leg's end, so the place on the last metres is read from the bike's own projection (`Game.rideS`).
+- **The horizon.** The search for the held view read the skyline on one line straight ahead, where the valley is lowest; the hills at both sides filled the picture to its bar. It now reads five lines (`EndShot.skyMean`), and a valley view with the sky open ranks next after one with the town. The eye may stand 75 or 95 m back. At the lookout it looks down by 14 degrees where it was 24, and holds the town, the bikes and 982 m of the road.
+- Level views keep their old choice: ranked for the sky too, Innertkirchen's view lost 30 m of the road the leg came by, which `world-end-shot` does not allow.
+- The search takes about 1.5 to 3 times as long, 0.9 to 2.4 s in 2 ms slices over the last 2 km.
