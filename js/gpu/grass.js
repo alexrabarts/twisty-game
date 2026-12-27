@@ -19,9 +19,9 @@ const GpuGrass = {
     RINGS: {
         high: [
             { near: 0, far: 10, cell: 0.03, joints: 3, half: 0.0085 },
-            { near: 9, far: 28, cell: 0.05, joints: 2, half: 0.014 },
-            { near: 25, far: 70, cell: 0.1, joints: 1, half: 0.03 },
-            { near: 62, far: 122, cell: 0.24, joints: 1, half: 0.07 },
+            { near: 9, far: 28, cell: 0.055, joints: 2, half: 0.0154 },
+            { near: 25, far: 70, cell: 0.12, joints: 1, half: 0.036 },
+            { near: 62, far: 122, cell: 0.28, joints: 1, half: 0.082 },
             { near: 108, far: 220, cell: 0.85, joints: 1, half: 0.24, from: 'full' }
         ],
         low: [

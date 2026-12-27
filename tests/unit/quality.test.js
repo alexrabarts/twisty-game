@@ -209,7 +209,7 @@ describe('the stepping', () => {
         const { ladder, applied } = make(Quality.index('medium'));
         const stats = { frameBuildMs: 0 };
         const game = { quality: ladder, renderer: {}, environment: { streamer: { stats } },
-            graphics: {}, adaptGraceUntil: 4000, showQuality() {}, stepFade() {} };
+            graphics: {}, adaptGraceUntil: 4000, showQuality() {}, stepFade() {}, keepLevel() {} };
         const { adaptResolution } = gameMethods(['adaptResolution'], game, { Quality });
         for (let i = 0, t = 0; t < 18000; i++) {
             game.graphics.renderedAt = t + 22;
@@ -267,7 +267,7 @@ describe('the stepping', () => {
 });
 
 describe('what a ride on WebGPU changes', () => {
-    const pixels = level => { const rest = { ...level }; for (const key of [...Quality.DEAR, 'id', 'label']) delete rest[key]; return rest; };
+    const pixels = level => { const rest = { ...level }; for (const key of [...Quality.DEAR, 'id', 'label']) delete rest[key]; delete rest.dearMs; return rest; };
 
     test('a step by the frame time keeps every setting that needs new shaders, but for one drop at the bottom', () => {
         let held = Quality.dearLevel(undefined, TOP, 'start');
@@ -282,8 +282,11 @@ describe('what a ride on WebGPU changes', () => {
             last = index;
             const drawn = Quality.withDear(index, held);
             for (const key of Quality.DEAR) expect(drawn[key]).toBe(Quality.LEVELS[held][key]);
+            expect(drawn.dearMs).toBe(Quality.LEVELS[held].effectMs);
+            expect(drawn.effectMs).toBe(Quality.LEVELS[index].effectMs);
             expect(pixels(drawn)).toEqual(pixels(Quality.LEVELS[index]));
-            expect(Quality.problems(drawn)).toEqual([]);
+            const { dearMs, ...settings } = drawn;
+            expect(Quality.problems(settings)).toEqual([]);
         }
         expect(drops).toEqual([[TOP, Quality.DEAR_TO, Quality.DEAR_UNDER]]);
     });
@@ -443,5 +446,30 @@ describe('a change of level', () => {
         expect(g.distantLight.shadow.intensity).toBe(0);
         for (let i = 0; i < 40; i++) g.stepFade(1 / 60);
         expect(g.directionalLight.shadow.intensity).toBe(1);
+    });
+});
+
+describe('the level kept for the next page', () => {
+    const store = () => { const kept = new Map(); return { getItem: k => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => kept.set(k, v) }; };
+    test('is where that renderer starts again, on a screen of about the same pixels', () => {
+        const s = store(), high = Quality.index('high'), top = Quality.LEVELS.length - 1;
+        expect(Quality.recall(s, 'gpu', 5e6, top)).toBe(top);
+        Quality.keep(s, 'gpu', 5e6, high);
+        expect(Quality.recall(s, 'gpu', 5e6, top)).toBe(high);
+        expect(Quality.recall(s, 'gpu', 4e6, top)).toBe(high);
+        expect(Quality.recall(s, 'gpu', 2e6, top)).toBe(top);
+        expect(Quality.recall(s, 'gl', 5e6, top)).toBe(top);
+        Quality.keep(s, 'gl', 5e6, 2);
+        expect(Quality.recall(s, 'gpu', 5e6, top)).toBe(high);
+        expect(Quality.recall(s, 'gl', 5e6, top)).toBe(2);
+    });
+    test('a store that is broken or missing gives the device its own start level', () => {
+        const quiet = console.warn; console.warn = () => {};
+        try {
+            expect(Quality.recall({ getItem: () => '{' }, 'gl', 5e6, 3)).toBe(3);
+            expect(Quality.recall({ getItem: () => 'null' }, 'gl', 5e6, 3)).toBe(3);
+            expect(Quality.recall(null, 'gl', 5e6, 3)).toBe(3);
+            expect(() => Quality.keep(null, 'gl', 5e6, 3)).not.toThrow();
+        } finally { console.warn = quiet; }
     });
 });

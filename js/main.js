@@ -1010,10 +1010,33 @@ class Game {
         // Choose the land program before the first compile, including on WebGL 2 touch devices.
         if (typeof LandShade !== 'undefined') LandShade.compact = device.touch;
         if (typeof ParkedCars !== 'undefined') ParkedCars.lite = device.touch;
-        this.quality = new QualityLadder({ start: Quality.startLevel(device), now: performance.now(), apply: (level, index, reason) => this.changeQuality(level, index, reason) });
+        // (and the level that suited this machine the last time, where one is kept)
+        this.levelStore = null;
+        try { this.levelStore = window.localStorage; } catch (error) { console.warn('Quality: no storage, the level is not kept:', error); }
+        this.quality = new QualityLadder({ start: Quality.recall(this.levelStore, ...this.levelKey(), Quality.startLevel(device)), now: performance.now(), apply: (level, index, reason) => this.changeQuality(level, index, reason) });
         this.quality.device = device;
         this.showQuality();
         this.startEffects();
+    }
+
+    // What the kept level is of: the renderer, and the pixels of the window
+    levelKey() {
+        const r = this.renderer, d = Math.min(window.devicePixelRatio || 1, 2);
+        return [r && r.capabilities && r.capabilities.isWebGPU ? 'gpu' : 'gl', Math.round(window.innerWidth * window.innerHeight * d * d)];
+    }
+
+    // The level Auto has held for a while is kept for the next page (Quality.keep)
+    keepLevel(now) {
+        const q = this.quality;
+        if (q.isFixed || !this.levelStore) return;
+        if (this.heldLevel !== q.level) {
+            this.heldLevel = q.level;
+            this.heldSince = now;
+            this.levelKept = false;
+        }
+        if (this.levelKept || now - this.heldSince < Quality.KEEP_MS) return;
+        this.levelKept = true;
+        Quality.keep(this.levelStore, ...this.levelKey(), q.level);
     }
 
     // A level asked for. In a ride, one that draws with other shadows or samples than now is made ready over some frames
@@ -1200,7 +1223,11 @@ class Game {
         const fixed = this.effects.fixedLevel();
         const now = performance.now();
         if (fixed) this.quality.fix(fixed, now);
-        else if (this.quality.isFixed) this.quality.release(now);
+        else if (this.quality.isFixed) {
+            this.quality.release(now);
+            // (the sharpness may move again: a fixed level holds it whole)
+            this.setSharpness(this.levelInForce(), 'release');
+        }
         this.applyEffects();
         this.showQuality();
     }
@@ -1221,7 +1248,12 @@ class Game {
 
     effectsInForce() {
         const level = this.levelInForce();
-        return this.effects.inForce(level.effectMs, effect => Effects.supported(effect, this.graphics, this));
+        const at = ms => this.effects.inForce(ms, effect => Effects.supported(effect, this.graphics, this)), levels = at(level.effectMs);
+        if (level.dearMs !== undefined) {
+            const held = at(level.dearMs);
+            for (const id of Quality.DEAR_EFFECTS) levels[id] = held[id];
+        }
+        return levels;
     }
 
     settingsControl() {
@@ -1297,6 +1329,7 @@ class Game {
         if (sharp && now - last > Quality.RULES.pauseMs) sharp.hold();
         if (sharp && now >= quality.graceUntil && sharp.sample(now - last, work, now, built) && this.graphics) this.graphics.sharpness = sharp.share;
         if (quality.sample(now - last, work, now, built, sharp)) this.showQuality();
+        this.keepLevel(now);
     }
 
     // The weather down the ride changes programs when it comes: its particles are new ones, and the headlight it
@@ -1848,8 +1881,12 @@ class Game {
         this.scene = new THREE.Scene();
         
         // (the WebGPU one is made before the game: it is not ready at once)
+        // (only a finished picture is drawn to the canvas where the scene has a target of its own, whose samples smooth its
+        // edges: four samples of the canvas as well took 6 ms of a frame at 2880 x 1800)
+        const direct = !window.gpuRenderer && !Graphics.floatTargets();
         this.renderer = window.gpuRenderer || new THREE.WebGLRenderer({
-            antialias: true,
+            antialias: direct,
+            depth: direct,
             powerPreference: 'high-performance'
         });
         this.renderer.setSize(window.innerWidth, window.innerHeight);

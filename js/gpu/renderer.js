@@ -7,7 +7,8 @@ const GpuRenderer = {
     // The renderer, ready to draw, or null where this machine has no WebGPU
     async create() {
         if (!navigator.gpu || !(await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))) return null;
-        const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance', trackTimestamp: /[?&]gputime\b/.test(location.search) });
+        // (no samples for the canvas: the scene's own target has them, and only a finished picture comes here)
+        const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', trackTimestamp: /[?&]gputime\b/.test(location.search) });
         await renderer.init();
         if (!renderer.backend.isWebGPUBackend) return null;
         GpuRenderer.fit(renderer);
