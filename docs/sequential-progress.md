@@ -3270,3 +3270,11 @@ The owner: "do a round of performance optimisations". Timed on leg 7 on the Mac 
 - The pass that chooses the blades now reads the maps once for each blade past the first ring (9 m): four texels about its foot, moved a little for each blade so the edge stays soft. The light is held in quarters in the whole part of the blade's own number. It mixes the near and the far map as `Cascades` does. `GpuGrass.shade`.
 - The pass runs before the frame's own shadow maps are drawn, so it sees the last frame's, with the numbers they were drawn with. The first ring keeps the read at each pixel: a bike's own shadow falls there.
 - A frame with the choosing pass in it: Full 24.4 to 23.3 and 24.2 to 22.5 ms, High 14.7 to 14.6, Medium 11.3 to 11.0. Pictures at Low, Medium, High, Full and Ultra, by day, and at Full in the evening: the same shadows on the grass.
+
+## Fewer draws for the bikes and riders (27 December 2026)
+
+- The player's bike and rider were 84 meshes in view, 82 of them drawn again in the shadow map, and each of the crew 44 to 50: 322 in all. They are 143 now. The parts that move stay apart; only the meshes inside one part are joined.
+- `BikeModels.merge` joined meshes of one finish alone. Roughness, metalness, the share of the sky's light and the glow are in the vertices now (`finish`, `glow`), so all the plain materials of a part are one mesh on one material. Materials with textures join where the textures are the same: the two YBR 125s have one set.
+- The player's own bike is joined too (`joined: true` where `Game` makes it). The bikes of the rider select are not: a locked one is shaded material by material.
+- A frame on the Mac mini at 2880 x 1800, leg 7: WebGPU 24.3 to 23.3 ms at Full and 16.7 to 13.8 at High; WebGL 18.4 to 18.1 and 10.2 to 9.9. The processor's share on WebGPU is 0.5 to 1 ms less.
+- **What the pictures caught**: `Effects.coat` lacquers the helmet's materials, and with one material for the whole rider the clothes shone. The helmet is joined first, on a material of its own, and `crew.test.js` holds that nothing else on the rider wears a lacquered one.

@@ -45,6 +45,7 @@ const colours = object => {
 
 const game = loadBikes();
 const { CHARACTERS, BIKE_MODELS, BikeModels, SceneAssets, Vehicle, AIMotorcycle, Traffic, THREE } = game;
+const DRAWS_MOST = 40;
 const crewRider = character => new AIMotorcycle(new THREE.Scene(), null, { character, model: BikeModels.crewBike(character), color: 0x0000ff, style: 'sport' });
 
 describe('the far files', () => {
@@ -250,12 +251,18 @@ describe('the touring crew', () => {
         bike.bikeGroup.traverse(o => {
             if (!o.isMesh || !o.userData.joined) return;
             joined++;
-            const { geometries: from, colours: tints } = o.userData.joined;
-            const g = o.geometry, position = g.attributes.position, colour = g.attributes.color;
+            const { geometries: from, colours: tints, looks } = o.userData.joined;
+            const g = o.geometry, position = g.attributes.position, colour = g.attributes.color, { finish, glow } = g.attributes;
             let at = 0;
             from.forEach((source, k) => {
                 const p = source.attributes.position, c = source.attributes.color;
-                const tint = new THREE.Color(tints.length ? tints[k] : 0xffffff);
+                const look = looks[k], tint = look ? look.color : new THREE.Color(0xffffff);
+                if (look) {
+                    expect(look.color.getHex()).toBe(tints[k]);
+                    // (its finish and its glow are in the vertices too)
+                    expect([finish.getX(at), finish.getY(at), finish.getZ(at)].map(v => +v.toFixed(5))).toEqual([look.roughness, look.metalness, look.envMapIntensity].map(v => +v.toFixed(5)));
+                    expect(glow.getX(at + p.count - 1)).toBeCloseTo(look.emissive.r * look.emissiveIntensity, 5);
+                }
                 for (let i = 0; i < p.count; i += 7) {
                     expect(position.getX(at + i)).toBeCloseTo(p.getX(i), 5);
                     expect(position.getZ(at + i)).toBeCloseTo(p.getZ(i), 5);
@@ -273,7 +280,28 @@ describe('the touring crew', () => {
             const looks = o.children.filter(m => m.isMesh).map(m => m.material.uuid);
             expect(new Set(looks).size).toBe(looks.length);
         });
+        // A rider and bike were 44 to 50 draws with a mesh for each finish
+        let draws = 0;
+        bike.bikeGroup.traverse(o => { if (o.isMesh) draws++; });
+        expect(draws).toBeLessThanOrEqual(DRAWS_MOST);
         bike.remove();
+    });
+
+    test.each(CHARACTERS.map(c => c.id))('%s: the player\'s bike in a ride is joined, with its paint, its lens and every triangle', async (id) => {
+        const character = CHARACTERS.find(c => c.id === id), count = v => { let n = 0, meshes = 0; v.group.traverse(o => { if (o.isMesh) { meshes++; n += (o.geometry.index || o.geometry.attributes.position).count; } }); return [n, meshes]; };
+        const make = async joined => { const v = new Vehicle(new THREE.Scene(), null, character, undefined, { joined }); for (let i = 0; i < 200 && !v.modelled; i++) await new Promise(r => setTimeout(r, 5)); expect(v.modelled).toBe(true); return v; };
+        const apart = await make(false), joined = await make(true), [a, m] = count(apart), [b, n] = count(joined);
+        expect(b).toBe(a);
+        // (both levels of detail: they were 111 to 140)
+        expect(n).toBeLessThanOrEqual(60);
+        for (const part of [joined.frame, joined.fuelTank, joined.brakeLight, joined.visor].filter(Boolean)) { let top = part; while (top.parent) top = top.parent; expect(top).toBe(joined.group.parent); }
+        // Effects.coat lacquers the paint, the helmet and the visor: nothing else may wear their materials
+        const lacquered = v => { const held = new Set([v.frame.material]), found = []; v.helmet.traverse(o => { if (o.isMesh) held.add(o.material); }); v.rider.traverse(o => { if (!o.isMesh || !held.has(o.material)) return; let p = o; while (p && p !== v.helmet) p = p.parent; if (!p) found.push(o.parent.name || o.name); }); return found; };
+        expect(lacquered(joined)).toEqual([]);
+        const crew = crewRider(character);
+        expect(lacquered(crew)).toEqual([]);
+        crew.remove();
+        expect(joined.frame.material.color.getHex()).toBe(apart.frame.material.color.getHex());
     });
 
     test('keeps the parts AIMotorcycle drives', () => {
