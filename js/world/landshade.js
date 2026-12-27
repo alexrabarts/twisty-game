@@ -436,20 +436,21 @@ float edgeDrawn(vec2 t) {
     if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
     return texture2D(tEdgeTiles, uv).r;
 }
-// 1 at a tile edge with no drawn tile past it, 0 from EDGE_M in
+// 1 at a tile edge with no drawn tile past it, 0 from EDGE_M in. A neighbour is looked up only within EDGE_M of its
+// edge: further in it changes nothing, and most of a tile is further in than that from most of its eight
 float edgeShare(vec2 xz) {
     if (uEdgeM <= 0.0) return 0.0;
     vec2 t = floor(xz / ${f(m)});
     vec2 a = xz - t * ${f(m)}, b = ${f(m)} - a;
     float d = 1e9;
-    if (edgeDrawn(t + vec2(-1.0, 0.0)) < 0.5) d = min(d, a.x);
-    if (edgeDrawn(t + vec2(1.0, 0.0)) < 0.5) d = min(d, b.x);
-    if (edgeDrawn(t + vec2(0.0, -1.0)) < 0.5) d = min(d, a.y);
-    if (edgeDrawn(t + vec2(0.0, 1.0)) < 0.5) d = min(d, b.y);
-    if (edgeDrawn(t + vec2(-1.0, -1.0)) < 0.5) d = min(d, length(a));
-    if (edgeDrawn(t + vec2(1.0, -1.0)) < 0.5) d = min(d, length(vec2(b.x, a.y)));
-    if (edgeDrawn(t + vec2(-1.0, 1.0)) < 0.5) d = min(d, length(vec2(a.x, b.y)));
-    if (edgeDrawn(t + vec2(1.0, 1.0)) < 0.5) d = min(d, length(b));
+    if (a.x < uEdgeM && edgeDrawn(t + vec2(-1.0, 0.0)) < 0.5) d = min(d, a.x);
+    if (b.x < uEdgeM && edgeDrawn(t + vec2(1.0, 0.0)) < 0.5) d = min(d, b.x);
+    if (a.y < uEdgeM && edgeDrawn(t + vec2(0.0, -1.0)) < 0.5) d = min(d, a.y);
+    if (b.y < uEdgeM && edgeDrawn(t + vec2(0.0, 1.0)) < 0.5) d = min(d, b.y);
+    if (a.x < uEdgeM && a.y < uEdgeM && edgeDrawn(t + vec2(-1.0, -1.0)) < 0.5) d = min(d, length(a));
+    if (b.x < uEdgeM && a.y < uEdgeM && edgeDrawn(t + vec2(1.0, -1.0)) < 0.5) d = min(d, length(vec2(b.x, a.y)));
+    if (a.x < uEdgeM && b.y < uEdgeM && edgeDrawn(t + vec2(-1.0, 1.0)) < 0.5) d = min(d, length(vec2(a.x, b.y)));
+    if (b.x < uEdgeM && b.y < uEdgeM && edgeDrawn(t + vec2(1.0, 1.0)) < 0.5) d = min(d, length(b));
     return 1.0 - smoothstep(0.0, uEdgeM, d);
 }
 vec2 edgeUv(vec2 xz) {
@@ -626,8 +627,9 @@ vec2 landTilt = vec2(0.0);
 {
     float dist = length(vViewPosition);
     // Tufts and stones close by, then patches, then the lie of the land; each fades before it would shimmer
-    float tuft = landNoise(vLandPos.xz * 1.3) * (1.0 - smoothstep(15.0, 90.0, dist));
-    float fine = landNoise(vLandPos.xz * 0.45) * 0.4 + landNoise(vLandPos.xz * 0.11) * 0.35 + landNoise(vLandPos.xz * 0.029) * 0.25;
+    // (and is read only where it has not faded: noise is most of the work here)
+    float tuft = dist < 90.0 ? landNoise(vLandPos.xz * 1.3) * (1.0 - smoothstep(15.0, 90.0, dist)) : 0.0;
+    float fine = dist < 1400.0 ? landNoise(vLandPos.xz * 0.45) * 0.4 + landNoise(vLandPos.xz * 0.11) * 0.35 + landNoise(vLandPos.xz * 0.029) * 0.25 : 0.0;
     float broad = landNoise(vLandPos.xz * 0.006);
     float near = 1.0 - smoothstep(120.0, 1400.0, dist);
     diffuseColor.rgb *= mix(1.0, 0.5 + 1.0 * fine, near * uDetail) * (0.86 + 0.28 * broad) * (1.0 + (tuft - 0.5) * 0.5 * uDetail);

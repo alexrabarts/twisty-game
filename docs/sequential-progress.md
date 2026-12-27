@@ -3434,3 +3434,13 @@ The old and the new shader drawn from the same frozen frame, 1 run each, High, M
 | tremola 0.15, 0.7, 5.2, 9.0 (setts, rain) | WebGL | 0.24, 0.22, 0.16, 0.12 ms | 2, 19, 4, 1 |
 
 Of what is left, alpha-to-coverage (the verge's soft edge) is 0.2 to 0.3 ms.
+
+## The land's shader looks up only what can show (2026-12-27)
+
+`LandShade.edgeShare` looked up all eight neighbours of a tile at every pixel of the near land, though a neighbour more
+than `EDGE_M` (192 m of a 512 m tile) away changes nothing. Each is now looked up only within that distance. The tuft
+noise is read only within 90 m and the three noises of the fine pattern within 1,400 m, where they fade to nothing.
+
+Old and new drawn from the same frozen frame, High, Mac mini: on WebGL airolo-lookout km 0.7, 2.3, 5.2 and 9.0 save 0.16,
+0.07, 0.15 and 0.18 ms, with 4, 1, 0 and 0 of 2.9 million pixels different. On WebGPU andermatt-goeschenen the change is
+within the noise (-0.05 to 0.03 ms), with at most 58 pixels different by one step.
