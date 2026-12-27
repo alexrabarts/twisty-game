@@ -3414,3 +3414,23 @@ On WebGPU the graphics card picks the stones, crags, shrubs and flowers in view,
 - `GpuStock.show` now hides a level when no chunk of its list is in range and in view, and leaves the picking out for a list with none. A new list draws all its levels for its first eight frames, so that each has its pipeline before the first stone comes near.
 - A whole frame at High, live against new, on the Mac mini: airolo-lookout km 0.7 7.71 to 6.45 ms, km 5.2 7.60 to 5.04; andermatt-goeschenen km 0.7 7.52 to 5.84, km 5.2 7.38 to 6.32. One run each; the live version read 6.7 to 7.6 at km 5.2 of the first leg over the day. The pictures are the same.
 - Tried and left out: one picture for the lean and the grain of the rock, and no reads of planes that hardly count (twelve reads a pixel down to two to six). It gained nothing at the two places of the first leg.
+
+## The road's shader reads noise only where it shows (2026-12-27)
+
+The near road ribbon was the dearest single material on WebGL at High (0.8 to 1.2 ms of a 6 to 7 ms frame). Most of its
+work was value noise that was then multiplied by nothing: the wear of paint where there is no paint, the wobble of a
+patch metres away from it, the paving joint outside the middle of the road, the rag of the edge in the middle of a lane.
+Each is now read only within reach of the place where it can show, with the reach taken from the noise's own largest
+amplitude. `TownGround.injectVerge` read the paving mask on the whole carriageway, four times a pixel or more in a
+village, though it changes only the edge's last metre, the verge and the ways: it is now read there only.
+
+The old and the new shader drawn from the same frozen frame, 1 run each, High, Mac mini, 2.9 million pixels:
+
+| Leg, km | Renderer | Saved | Pixels that differ |
+|---|---|---|---|
+| airolo-lookout 0.15, 0.7, 5.2, 9.0 | WebGL | 0.26, 0.18, 0.18, 0.34 ms | 15, 19, 0, 0 |
+| andermatt-goeschenen 0.15, 0.7, 5.2, 9.0 | WebGL | 0.73, 0.73, 0.17, 0.52 ms | 2, 117, 1, 6 |
+| andermatt-goeschenen 0.15, 0.7, 5.2, 9.0 | WebGPU | 0.77, 0.80, 0.16, 0.36 ms | 74, 603, 0, 0 |
+| tremola 0.15, 0.7, 5.2, 9.0 (setts, rain) | WebGL | 0.24, 0.22, 0.16, 0.12 ms | 2, 19, 4, 1 |
+
+Of what is left, alpha-to-coverage (the verge's soft edge) is 0.2 to 0.3 ms.

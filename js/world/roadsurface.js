@@ -565,7 +565,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-8${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-9${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         return material;
@@ -742,13 +742,14 @@ float roadPatch(float cell, float halfW, out vec4 shape, out vec4 more) {
     more = vec4(radius, angle, side, tone);
     return kind;
 }
-// RoadSurface.patchDistance: signed metres from the outline, negative inside
-float roadPatchDistance(float kind, vec4 shape, vec4 more, float cell, float at, float lat, float s) {
+// RoadSurface.patchDistance: signed metres from the outline, negative inside (further off than reach, without its wobble)
+float roadPatchDistance(float kind, vec4 shape, vec4 more, float cell, float at, float lat, float s, float reach) {
     float centre = shape.y + (kind < 0.5 ? (landNoise(vec2(s * 0.05, more.z * 5.0)) - 0.5) * 0.5 : 0.0);
     vec2 d = vec2(at - shape.x, lat - centre);
     float c = cos(more.y), sn = sin(more.y);
     vec2 q = abs(vec2(c * d.x + sn * d.y, -sn * d.x + c * d.y)) - (shape.zw - more.x);
     float box = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - more.x;
+    if (abs(box) > reach) return box;
     float wobble = (landNoise(vec2(s * 1.9, lat * 1.9 + cell)) - 0.5) * 2.0 + (landNoise(vec2(s * 5.1, lat * 5.1 + cell * 1.7)) - 0.5) * 0.66;
     return box + wobble * ${f(P.wobbleM)};
 }`);
@@ -852,35 +853,47 @@ if (roadSett < 0.999) {
     float cell = floor(roadAlong / ${f(P.cellM)}) + vRoadBase * ${f(RoadSurface.PERIOD_M / P.cellM)};
     vec4 shape, more;
     float kind = roadPatch(cell, roadHalf, shape, more);
-    if (kind >= 0.0) {
-        float d = roadPatchDistance(kind, shape, more, cell, mod(roadAlong, ${f(P.cellM)}), roadLat, roadS);
-        float aa = max(0.012, roadPatchFp);
+    float aa = max(0.012, roadPatchFp);
+    // Noise is most of this shader's work, so it is read only where its result can show: here within reach of the
+    // patch (its edge wanders ${f(P.wobbleM * 1.33)} m at the most, and its seam is ${f(P.seamM * 1.7)} m wide at the most)
+    float patchReach = aa + ${f(P.wobbleM * 1.33 + P.seamM + 0.01)};
+    float patchAt = mod(roadAlong, ${f(P.cellM)});
+    if (kind >= 0.0 && abs(patchAt - shape.x) < shape.z + shape.w + patchReach) {
+        float d = roadPatchDistance(kind, shape, more, cell, patchAt, roadLat, roadS, patchReach);
         float cover = 1.0 - smoothstep(-aa, aa, d);
         float keep = mix(1.0, ${f(P.farKeep)}, smoothstep(${f(P.far[0])}, ${f(P.far[1])}, roadPatchFp));
-        float fill = more.w * (1.0 + ${f(P.mottle * 2)} * (landNoise(vec2(roadS * 2.3, roadLat * 2.3 + cell)) - 0.5));
+        float fill = cover > 0.0 ? more.w * (1.0 + ${f(P.mottle * 2)} * (landNoise(vec2(roadS * 2.3, roadLat * 2.3 + cell)) - 0.5)) : 0.0;
         // Newer binder: the chips a little less proud, so the grain a little nearer its mean
         roadAlbedo = mix(roadAlbedo, roadAsphaltMean * (0.82 + 0.22 * roadBroad) * 0.92, ${f(P.smooth)} * cover * keep);
         roadAlbedo *= 1.0 + fill * cover * keep;
         roadRough += cover * keep * (more.w < 0.0 ? -0.04 : 0.03);
         // The seam, sealed with bitumen over the cut: uneven in width and missing in places
-        float w = ${f(P.seamM)} * (0.3 + 1.4 * landNoise(vec2(roadS * 4.3, roadLat * 4.3 + 5.0)));
-        float seam = roadLine(d, 0.0, w, 2.0 * aa) * smoothstep(0.3, 0.55, landNoise(vec2(roadS * 1.1, roadLat * 1.1 + 11.0))) * (0.55 + 0.45 * landNoise(vec2(roadS * 7.3, roadLat * 7.3 + 3.0)));
-        roadAlbedo *= 1.0 - ${f(P.seamDark)} * seam * keep;
-        roadRough -= seam * keep * 0.2;
+        if (abs(d) < aa + ${f(P.seamM)}) {
+            float w = ${f(P.seamM)} * (0.3 + 1.4 * landNoise(vec2(roadS * 4.3, roadLat * 4.3 + 5.0)));
+            float seam = roadLine(d, 0.0, w, 2.0 * aa) * smoothstep(0.3, 0.55, landNoise(vec2(roadS * 1.1, roadLat * 1.1 + 11.0))) * (0.55 + 0.45 * landNoise(vec2(roadS * 7.3, roadLat * 7.3 + 3.0)));
+            roadAlbedo *= 1.0 - ${f(P.seamDark)} * seam * keep;
+            roadRough -= seam * keep * 0.2;
+        }
     }
     // Transverse cracks, one in some 8 m cells: a jagged run part way across the road; a longitudinal joint along some stretches
     float crackCell = floor(roadAlong / 8.0) + vRoadBase * 9.0;
     float crackPick = landHash(vec2(crackCell, 21.0));
-    float crackFrom = (landHash(vec2(crackCell, 23.0)) * 2.0 - 1.0) * roadHalf;
-    float crackLen = 1.2 + landHash(vec2(crackCell, 24.0)) * 3.5;
-    float crackAt = mod(roadAlong, 8.0) - 1.0 - landHash(vec2(crackCell, 22.0)) * 6.0 - 0.3 * (landNoise(vec2(roadLat * 1.1, crackCell)) - 0.5) - 0.07 * (landNoise(vec2(roadLat * 7.0, crackCell + 3.0)) - 0.5);
-    float crackSpan = smoothstep(0.0, 0.3, roadLat - crackFrom) * smoothstep(0.0, 0.3, crackFrom + crackLen - roadLat);
-    float crack = roadLine(crackAt, 0.0, 0.012 + 0.012 * crackPick, roadFwAlong) * step(crackPick, 0.3) * crackSpan * step(abs(roadLat), roadHalf - 0.1);
+    float crack = 0.0;
+    if (crackPick <= 0.3) {
+        float crackFrom = (landHash(vec2(crackCell, 23.0)) * 2.0 - 1.0) * roadHalf;
+        float crackLen = 1.2 + landHash(vec2(crackCell, 24.0)) * 3.5;
+        float crackAt = mod(roadAlong, 8.0) - 1.0 - landHash(vec2(crackCell, 22.0)) * 6.0 - 0.3 * (landNoise(vec2(roadLat * 1.1, crackCell)) - 0.5) - 0.07 * (landNoise(vec2(roadLat * 7.0, crackCell + 3.0)) - 0.5);
+        float crackSpan = smoothstep(0.0, 0.3, roadLat - crackFrom) * smoothstep(0.0, 0.3, crackFrom + crackLen - roadLat);
+        crack = roadLine(crackAt, 0.0, 0.012 + 0.012 * crackPick, roadFwAlong) * crackSpan * step(abs(roadLat), roadHalf - 0.1);
+    }
     // The longitudinal joint is one line where the two paving lanes met, a little off the centre to one side for the
     // whole stretch (it was mirrored by the side, and drew a pair of dark lines down the road), sealed and worn: a
     // tone, not a crack
-    float jointAt = (landHash(vec2(floor(roadS / 240.0), 5.0)) > 0.5 ? 0.12 : -0.12) + (landNoise(vec2(roadS * 0.4, 1.0)) - 0.5) * 0.18;
-    float joint = roadLine(roadLat, jointAt, 0.03, roadFwLat) * smoothstep(0.55, 0.62, landNoise(vec2(roadS * 0.012, 4.0))) * (0.5 + 0.5 * landNoise(vec2(roadS * 2.1, 9.0)));
+    float joint = 0.0;
+    if (abs(roadLat) < 0.24 + 0.5 * roadFwLat) {
+        float jointAt = (landHash(vec2(floor(roadS / 240.0), 5.0)) > 0.5 ? 0.12 : -0.12) + (landNoise(vec2(roadS * 0.4, 1.0)) - 0.5) * 0.18;
+        joint = roadLine(roadLat, jointAt, 0.03, roadFwLat) * smoothstep(0.55, 0.62, landNoise(vec2(roadS * 0.012, 4.0))) * (0.5 + 0.5 * landNoise(vec2(roadS * 2.1, 9.0)));
+    }
     roadAlbedo *= 1.0 - 0.18 * joint;
     roadAlbedo = mix(roadAlbedo, vec3(0.025), crack * 0.85);
     roadRough -= crack * 0.45;
@@ -953,10 +966,9 @@ if (roadWorks > 0.0) {
 // Markings: white, worn through where the surface is low, with a slightly uneven edge
 float roadPaintCover = 0.0;
 if (roadSett < 0.999) {
-    float wear = smoothstep(0.15, 0.55, landNoise(vec2(roadS * 1.7, roadLat * 6.0)) * 0.55 + roadN.a * 0.7);
     float edgeKind = floor((roadSide < 0.0 ? vEdge.x : vEdge.y) + 0.5);
     float lineC = roadSide * (roadHalf - ${f(m.edge.insetM)});
-    float uneven = (landNoise(vec2(roadS * 3.0, roadSide * 9.0)) - 0.5) * 0.02;
+    float uneven = min(abs(roadLat - lineC), abs(roadLat)) < ${f(m.lineWidthM / 2 + 0.012)} + 0.5 * roadFwLat ? (landNoise(vec2(roadS * 3.0, roadSide * 9.0)) - 0.5) * 0.02 : 0.0;
     float across = roadLine(roadLat + uneven, lineC, ${f(m.lineWidthM)}, roadFwLat);
     // A broken edge line is spaced along the edge itself (its metres are 1 - lineC * curvature of the centre's)
     float edgeLine = edgeKind > 1.5 ? across * roadDash(roadS - lineC * roadTurn, ${f(m.mouth.dashM)}, ${f(m.mouth.dashM + m.mouth.gapM)}, roadFwAlong) : edgeKind > 0.5 ? across : 0.0;
@@ -988,9 +1000,13 @@ if (roadSett < 0.999) {
         * roadDash((roadLat + roadHalf) * gwB, ${f(m.giveWay.dashM)}, ${f(m.giveWay.dashM + m.giveWay.gapM)}, roadFwLat * gwB));
     float marked = step(0.5, max(floor(vEdge.x + 0.5), max(floor(vEdge.y + 0.5), centreKind)));
     giveWay *= marked * (1.0 - smoothstep(roadHalf - ${f(m.edge.insetM)}, roadHalf - ${f(m.edge.insetM)} + roadFwLat, abs(roadLat)));
-    roadPaintCover = max(max(edgeLine, centre) * paintOn, giveWay) * mix(0.45, 0.95, wear) * (1.0 - roadSett) * (1.0 - roadWorks) * (1.0 - roadGravelK);
-    roadAlbedo = mix(roadAlbedo, roadPaint * (0.92 + 0.08 * roadN.a), roadPaintCover);
-    roadRough = mix(roadRough, 0.55, roadPaintCover);
+    roadPaintCover = max(max(edgeLine, centre) * paintOn, giveWay) * (1.0 - roadSett) * (1.0 - roadWorks) * (1.0 - roadGravelK);
+    if (roadPaintCover > 0.0) {
+        float wear = smoothstep(0.15, 0.55, landNoise(vec2(roadS * 1.7, roadLat * 6.0)) * 0.55 + roadN.a * 0.7);
+        roadPaintCover *= mix(0.45, 0.95, wear);
+        roadAlbedo = mix(roadAlbedo, roadPaint * (0.92 + 0.08 * roadN.a), roadPaintCover);
+        roadRough = mix(roadRough, 0.55, roadPaintCover);
+    }
 }
 
 // Rain (RoadSurface.WET): water darkens the surface and a film of it smooths it to a sheen, first in the wheel tracks
@@ -1017,7 +1033,8 @@ float roadCutLo = mix(roadCut.x, roadCut.y, roadCutT), roadCutHi = mix(roadCut.z
 float roadCutFw = max(roadFwAlong, 0.001);
 float roadCutIn = step(roadCutLo, roadCutHi - 0.001) * smoothstep(roadCutLo - roadCutFw, roadCutLo + roadCutFw, roadAlong) * (1.0 - smoothstep(roadCutHi - roadCutFw, roadCutHi + roadCutFw, roadAlong));
 roadMouth = max(roadMouth, roadCutIn);
-float roadRag = ((landNoise(vec2(roadS * 1.3, roadSide * 13.0)) - 0.5) * mix(0.22, 0.5, roadWay) + (landNoise(vec2(roadS * 7.0, roadSide * 7.0)) - 0.5) * mix(0.08, 0.2, roadWay)) * (1.0 - roadCutIn);
+// (more than a metre inside the edge the rag, 0.35 m at the most, changes nothing)
+float roadRag = abs(roadLat) < roadHalf - 1.0 ? 0.0 : ((landNoise(vec2(roadS * 1.3, roadSide * 13.0)) - 0.5) * mix(0.22, 0.5, roadWay) + (landNoise(vec2(roadS * 7.0, roadSide * 7.0)) - 0.5) * mix(0.08, 0.2, roadWay)) * (1.0 - roadCutIn);
 float roadOut = abs(roadLat) - roadHalf - roadRag * (1.0 - vRoad.w);
 float roadWorn = smoothstep(-0.5, 0.0, roadOut) * (1.0 - step(0.0, roadOut)) * (1.0 - roadWay);
 roadAlbedo = mix(roadAlbedo, roadAlbedo * 1.12 + roadGravel * 0.08, roadWorn * (1.0 - roadSett) * 0.7);
@@ -1094,7 +1111,7 @@ if (roadVerge > 0.0) {
     float grit = clamp(1.0 + (stones / max(roadAsphaltMean.g, 0.01) - 1.0) * 1.8, 0.35, 1.9);
     float bald = landNoise(vec2(roadS * 0.45, roadSide * 7.0));
     vec3 gravel = roadGravel * vec3(0.84, 0.79, 0.71) * grit * (0.9 + 0.2 * tuft);
-    float clump = 0.5 + (landNoise(vec2(roadS * 1.6, roadLat * 1.6 + 3.0)) - 0.5) * 0.45 * vergeSeen.x + (landNoise(vec2(roadS * 6.5, roadLat * 6.5)) - 0.5) * 0.5 * vergeSeen.y + (landNoise(vec2(roadS * 17.0 + 5.0, roadLat * 17.0)) - 0.5) * 0.4 * vergeSeen.z;
+    float clump = 0.5 + (landNoise(vec2(roadS * 1.6, roadLat * 1.6 + 3.0)) - 0.5) * 0.45 * vergeSeen.x + (vergeSeen.y > 0.0 ? (landNoise(vec2(roadS * 6.5, roadLat * 6.5)) - 0.5) * 0.5 * vergeSeen.y : 0.0) + (vergeSeen.z > 0.0 ? (landNoise(vec2(roadS * 17.0 + 5.0, roadLat * 17.0)) - 0.5) * 0.4 * vergeSeen.z : 0.0);
     float turf = roadOut + (clump - 0.5) * 1.1 + (0.5 - bald) * 0.4;
     // (the turf's edge is as hard as the finest clump still seen)
     float vergeSoft = 0.09 + 0.2 * (1.0 - vergeSeen.y);

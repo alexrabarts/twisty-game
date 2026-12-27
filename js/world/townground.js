@@ -1123,7 +1123,8 @@ vec3 townPaving(vec2 p, vec4 t, vec4 r, vec4 gx, vec4 gz, vec4 x, vec4 dp) {
         const C = TownGround.COLORS, S = TownGround.RULE.sidewalk, f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
         const kerb = `vec3(${C.kerb.map(v => f(Math.round((v * 0.9 <= 0.04045 ? v * 0.9 / 12.92 : Math.pow((v * 0.9 + 0.055) / 1.055, 2.4)) * 10000) / 10000)).join(', ')})`;
         const slab = `vec3(${C.slab.map(v => f(Math.round((v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)) * 10000) / 10000)).join(', ')})`;
-        shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'float roadOut = abs(roadLat) - roadHalf - roadRag * (1.0 - vRoad.w);', `vec4 roadTownR = townRead(vLandPos.xz);
+        shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'float roadOut = abs(roadLat) - roadHalf - roadRag * (1.0 - vRoad.w);', `// (it shows only in the edge's last metre: the rag, the worn rim and the gutter)
+vec4 roadTownR = abs(roadLat) < roadHalf - 1.0 ? vec4(0.0) : townRead(vLandPos.xz);
 float roadTown = max(smoothstep(0.4, 0.6, roadTownR.x), roadTownR.w);
 float roadOut = abs(roadLat) - roadHalf - roadRag * (1.0 - vRoad.w) * (1.0 - roadTown);`);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'roadAlbedo = mix(roadAlbedo, roadAlbedo * 1.12 + roadGravel * 0.08, roadWorn * (1.0 - roadSett) * 0.7);', `roadAlbedo = mix(roadAlbedo, roadAlbedo * 1.12 + roadGravel * 0.08, roadWorn * (1.0 - roadSett) * 0.7 * (1.0 - roadTown));
@@ -1135,7 +1136,8 @@ if (roadTown > 0.0) {
     roadAlbedo = mix(roadAlbedo, townG, townGutter * roadTown * (1.0 - roadWay));
 }`);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'diffuseColor.rgb *= roadAlbedo;', `{
-    vec4 townT = townAt(vLandPos.xz);
+    // (never on the carriageway, only on its verge and on a way)
+    vec4 townT = roadVerge > 0.0 || roadWay > 0.0 ? townAt(vLandPos.xz) : vec4(0.0);
     vec2 townW = fwidth(vLandPos.xz);
     vec4 townD = vec4(dFdx(vLandPos.xz), dFdy(vLandPos.xz));
     if (townT.x > 0.0) {
