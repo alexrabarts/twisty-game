@@ -103,3 +103,25 @@ describe('the group behind a player who follows a car', () => {
         expect(one.capMs).toBeGreaterThan(1);
     }, 600000);
 });
+
+// Two riders held to one speed by what is in front of them: the one that had swung out to pass rode beside the other for
+// 15 s and into the bend at the end of the straight
+test('a rider that gains nothing on the one it passes is back in its lane before the bend', async () => {
+    const { fetchFn } = diskFetch();
+    const env = await WorldEnvironment.load(new THREE.Scene(), { id: 'gotthard-north', fetchFn, models: null, digest: async () => '0' });
+    env.scenery.buildTile = () => null;
+    const route = env.route, inBend = [];
+    let out = 0;
+    groupRide(game, env, {
+        rider: CHARACTERS[0], seed: 7, cars: true, seconds: 45, player: { s: 130, through: true, pace: () => 17 },
+        onFrame: ({ t, riders }) => {
+            for (const { ride } of riders) {
+                if (-game.Route.keepRight(1) * ride.off < 0.5) continue;
+                out++;
+                if (Math.abs(route.laneCurve(route.toUnits(ride.s), 1, 0, 0, {}).curvature) > 0.036) inBend.push([t, Math.round(ride.s)]);
+            }
+        }
+    });
+    expect(out).toBeGreaterThan(100);
+    expect(inBend).toEqual([]);
+}, 300000);
