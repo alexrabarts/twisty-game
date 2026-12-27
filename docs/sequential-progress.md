@@ -3247,3 +3247,12 @@ The owner: "do a round of performance optimisations". Timed on leg 7 on the Mac 
 - **What a frame at Full is made of on WebGPU** (25 ms): land 4.6, grass 4 to 8, the roads 2, trees and leaves 3 to 4, rocks 1.5 to 3, bikes and cars 2, the passes after the scene 2. Shadows are 4 of it, most of that where they are read and not where the maps are drawn. The table in `.agent/system/graphics.md` gives the ground's texture as 1.7 and 2.3 ms: with three 0.188 it is 5 to 7 and 6 to 8.
 - **Left**: the ground's close reads (3.5 to 4 ms at Medium and over), a shadow for each blade and not for each pixel (1 to 3 ms), the 345 to 407 draws of the bikes and cars (1.5 ms of the processor).
 - `world-look` turns Auto off for its page: a script that tests it deletes `game.adaptResolution` first.
+
+### The full tests after that release, and the ground's texture
+
+- The full run (426 parts) had 15 red parts, none from the round for speed: six old ones of `main`, and nine from the junction work released the day before. That release had run the junction parts alone, and `world-bridge-ends` reads the verge beside a junction too.
+- **What they are**: at 15 places the ground lies 15 to 23 cm under the thin edge of the ride's verge (0.15 m allowed), where the old paving ran on under the verge and the corner's curve now stops short of it.
+- **Fixed**: the ground sinks by `RoadMesh.cornerSink`, in full under the asphalt and less past its edge. Gadmen-Innertkirchen and the Tremola are green again; Susten-Gadmen is one gap under its table, which comes down to 33.
+- **Still red in `world-bridge-ends`**: gotthard-north 22 gaps (table 15), lookout-andermatt 28 (25), grimsel-furka 7 (4), furka-hospental 3 (2), andermatt-goeschenen 1 seam (0). And `world-meets` for the Tremola, `landIn` 6 (5), the bed at j33.
+- **Tried and taken out**: ground laid beside the ride where it lies under the map's land (new seams on three legs, two gaps closed), and the corner's ground carried out to the verge's width where the side road comes into reach (three gaps closed, two seams and two faces more). At four of the Gotthard places the ground is there when it is read alone, and the test reads the land under it: the cause is not found.
+- **The ground's close texture** reads fewer cells: weights to the eighth power, none under 5%, the second layer from a share of 0.2 (`SECOND_MIN`). 1.0 ms less on WebGL and 0.8 ms on WebGPU at Full, the same to look at. Fewer cells alone gave half of that.

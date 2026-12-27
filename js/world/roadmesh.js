@@ -228,6 +228,9 @@ class RoadMesh {
     // The ground between two roads in a junction lies this much lower than the paving did that was laid there: under the
     // corner's asphalt (`corner` in edgeWorks)
     static get PAVING_GROUND_M() { return 0.05; }
+    // ... in full where the asphalt lies, and less over half a step past its edge (`f` metres outside the curve): the ride's
+    // verge fades out there, and with the ground as deep as under the asphalt its thin edge showed a gap (world-bridge-ends)
+    static cornerSink(f) { return RoadMesh.PAVING_GROUND_M * Math.min(1, Math.max(0, 1 - 2 * f / RoadMesh.CORNER_STEP_M)); }
     // The corner's asphalt is cut to its curve on a grid of this many metres, and its edge goes this far down
     static get CORNER_STEP_M() { return 0.5; }
     static get CORNER_RIM_M() { return 0.2; }
@@ -2195,7 +2198,7 @@ class RoadMesh {
             const clear = (p, edge, away) => {
                 const q = underAt(p), at = foot && foot.corner ? foot.corner(p[0], edge, p[2], away) : null;
                 if (foot && !foot.corner && foot.cornerOver) { const y = foot.cornerOver(p[0], p[1], p[2]); return y === null ? q : [q[0], Math.min(q[1], y - 2.5 * RoadMesh.PAVING_GROUND_M), q[2]]; }
-                return at && at.f < RoadMesh.CORNER_STEP_M / 2 ? [q[0], Math.min(q[1], at.p[1] - RoadMesh.PAVING_GROUND_M), q[2]] : q;
+                return at && at.f < RoadMesh.CORNER_STEP_M / 2 ? [q[0], Math.min(q[1], at.p[1] - RoadMesh.cornerSink(at.f)), q[2]] : q;
             };
             const wide = Math.hypot(pa[0] - ca[0], pa[2] - ca[2]);
             const near = !!sideUnder && [ca, cb, pa, pb].some(p => sideUnder(p[0], p[1], p[2], 2 * RoadMesh.SIDE_UNDER_PIECE_M, RoadSurface.VERGE_M) !== null)
@@ -2723,7 +2726,7 @@ class RoadMesh {
                 const under = (p, q) => {
                     if (!foot.corner) return p;
                     const at = foot.corner(p[0], q.c[1], p[2], Math.hypot(p[0] - q.c[0], p[2] - q.c[2]));
-                    return at.f < RoadMesh.CORNER_STEP_M / 2 ? [p[0], Math.min(p[1], at.p[1] - RoadMesh.PAVING_GROUND_M), p[2]] : p;
+                    return at.f < RoadMesh.CORNER_STEP_M / 2 ? [p[0], Math.min(p[1], at.p[1] - RoadMesh.cornerSink(at.f)), p[2]] : p;
                 };
                 const strip = (a0, b0, a1, b1, qa = null, qb = null) => {
                     // In pieces no longer than PAVING_PIECE_M out from the edge: no large flat face

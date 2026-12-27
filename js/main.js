@@ -1882,7 +1882,7 @@ class Game {
         
         // (the WebGPU one is made before the game: it is not ready at once)
         // (only a finished picture is drawn to the canvas where the scene has a target of its own, whose samples smooth its
-        // edges: four samples of the canvas as well took 6 ms of a frame at 2880 x 1800)
+        // edges: four samples of the canvas as well took up to 2 ms of a frame at 2880 x 1800)
         const direct = !window.gpuRenderer && !Graphics.floatTargets();
         this.renderer = window.gpuRenderer || new THREE.WebGLRenderer({
             antialias: direct,

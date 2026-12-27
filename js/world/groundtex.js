@@ -61,7 +61,7 @@ const GroundTex = {
     RELIEF_FAR_M: 28,
     RELIEF_STEPS: 10,
     // The least share of the second layer that is read from its texture
-    SECOND_MIN: 0.12,
+    SECOND_MIN: 0.2,
     // How far each layer's height bends the normal (metres of height at full value)
     RELIEF: [0.06, 0.05, 0.02, 0.05, 0.12],
     // The layers: their order in the arrays and their mean colours (sRGB, LandShade.PALETTE's where it has one)
@@ -580,8 +580,8 @@ void groundFrame(vec2 uv) {
         groundR[i] = mat2(cs, sn, -sn, cs);
         groundO[i] = vec2(groundHash(c[i] + 3.0), groundHash(c[i] + 41.0));
     }
-    // Sharpened, so a pixel mostly reads one cell; a cell that adds under 2% is not read
-    groundW = pow(groundW, vec3(4.0));
+    // Sharpened, so a pixel mostly reads one cell; a cell that adds under 5% is not read
+    groundW = pow(groundW, vec3(8.0));
     groundW /= groundW.x + groundW.y + groundW.z;
 }
 // A layer read by hex tiling at uv (tile units) with the gradients of the unmoved uv: the albedo ratio and height, and
@@ -592,7 +592,7 @@ void groundRead(float layer, vec2 uv, vec2 dx, vec2 dy, out vec4 albedo, out vec
     float total = 0.0;
     for (int i = 0; i < 3; i++) {
         float w = groundW[i];
-        if (w < 0.02) continue;
+        if (w < 0.05) continue;
         mat2 r = groundR[i];
         vec3 at = vec3(r * uv + groundO[i], layer);
         vec4 a = textureGrad(tGroundAlbedo, at, r * dx, r * dy);
