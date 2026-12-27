@@ -357,47 +357,52 @@ class WorldData {
         this.reshape(tile => WorldData.cutSlips(tile, moved));
     }
 
-    // A side road at a junction of the ride that goes on as a wider or a narrower one a few metres on: the wider narrows to
-    // the other's width at the node, over TAPER_RUN metres for each metre (edgeSamples). It ended square there, a step in
-    // the edge of the carriageway beside the ride (the Grimsel, leg 9's j2). `edge.tapers`: [{key, width}], the end of the
-    // edge and its width there. Read once, as the slip roads' are: the roads are indexed as each arrives
-    static get TAPER_RUN() { return 3; }
+    // Where a side road goes on as a wider or a narrower one, the wider narrows to the other's width at the node: over
+    // TAPER_RUN metres for each metre, or TAPER_SHORT on a short way between a junction of the ride and the next (the
+    // Grimsel, leg 9's j2). Each road was drawn at its own width to its last row, so the edge of the carriageway and its
+    // lines stepped by up to 2 m across the node (Airolo, under the ride's bridge at km 5.2). A wide end on a bridge or in
+    // a tunnel keeps its width, and the narrow road widens to it. `edge.tapers`: [{key, width, run}], the end of the edge
+    // and its width there. Read once, as the slip roads' are: the roads are indexed as each arrives
+    static get TAPER_RUN() { return 10; }
+    static get TAPER_SHORT() { return 3; }
     static get TAPER_REACH_M() { return 80; }
     static get TAPER_TURN() { return Math.PI / 6; }
     async layTapers() {
-        const at = new Map(), pairs = [];
+        const at = new Map(), nodes = [];
         for (const e of this.edges) if (!e.spur) for (const n of [e.a, e.b]) (at.get(n) || at.set(n, []).get(n)).push(e);
-        for (const e of this.edges) {
-            if (e.onRide || e.spur || e.slips || e.a === e.b || e.length > WorldData.TAPER_REACH_M) continue;
-            for (const [n, far] of [[e.a, e.b], [e.b, e.a]]) {
-                const roads = at.get(far) || [];
-                if (!(at.get(n) || []).some(q => q.onRide) || roads.some(q => q.onRide || q.slips || q.a === q.b) || !roads.some(q => q.cls !== e.cls)) continue;
-                pairs.push([e, far, roads]);
-            }
+        for (const [node, roads] of at) {
+            if (roads.length < 2 || roads.some(q => q.onRide || q.slips || q.a === q.b) || !roads.some(q => q.cls !== roads[0].cls)) continue;
+            nodes.push([node, roads]);
         }
         const wanted = new Set();
-        for (const [, , roads] of pairs) for (const e of roads) for (let k = this.chunkOf(e.first); k <= this.chunkOf(e.first + e.count - 1); k++) wanted.add(k);
+        for (const [, roads] of nodes) for (const e of roads) for (const i of [e.first, e.first + e.count - 1]) wanted.add(this.chunkOf(i));
         const chunks = new Map(await Promise.all([...wanted].map(async k => [k, this.chunks.get(k) || await this.readChunk(k)])));
-        for (const [e, node, roads] of pairs) {
+        for (const [node, roads] of nodes) {
             const ends = roads.map(q => {
-                const s = this.rawSamples(q, chunks), k = q.a === node ? 0 : q.count - 1;
-                return { edge: q, key: q.a === node ? 'a' : 'b', width: s.width[k], bits: s.flags[k], way: s.heading[k] + (q.a === node ? 0 : Math.PI) };
+                const first = q.a === node, i = first ? q.first : q.first + q.count - 1, k = this.chunkOf(i);
+                const s = chunks.get(k), j = i - this.manifest.chunks[k].first;
+                return { edge: q, key: first ? 'a' : 'b', width: s.width[j], bits: s.flags[j], way: s.heading[j] + (first ? 0 : Math.PI) };
             });
             const off = (p, q) => { const t = p.way + Math.PI - q.way; return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); };
             const best = p => ends.filter(q => q !== p).sort((q, r) => off(p, q) - off(p, r))[0];
-            const self = ends.find(p => p.edge === e), other = best(self);
-            if (!other || best(other) !== self || off(self, other) >= WorldData.TAPER_TURN || (self.bits | other.bits) & 7 || Math.abs(self.width - other.width) < 0.5) continue;
-            const [wide, slim] = self.width > other.width ? [self, other] : [other, self];
-            (wide.edge.tapers = wide.edge.tapers || []).push({ key: wide.key, width: slim.width });
+            for (const self of ends) {
+                const other = best(self);
+                if (best(other) !== self || off(self, other) >= WorldData.TAPER_TURN || self.width - other.width < 0.5) continue;
+                const [moves, stays] = self.bits & 7 ? [other, self] : [self, other], e = moves.edge;
+                if (moves.bits & 7) continue;
+                const mouth = e.length <= WorldData.TAPER_REACH_M && at.get(moves.key === 'a' ? e.b : e.a).some(q => q.onRide);
+                (e.tapers = e.tapers || []).push({ key: moves.key, width: stays.width, run: mouth ? WorldData.TAPER_SHORT : WorldData.TAPER_RUN });
+            }
         }
     }
 
-    // An edge's samples narrowed toward its tapered ends, in place
+    // An edge's samples brought to the width its tapered ends meet, in place
     static taper(edge, out) {
         const n = out.x.length, along = new Float64Array(n);
         for (let i = 1; i < n; i++) along[i] = along[i - 1] + Math.hypot(out.x[i] - out.x[i - 1], out.z[i] - out.z[i - 1]);
-        for (const { key, width } of edge.tapers) {
-            const reach = Math.min((out.width[key === 'a' ? 0 : n - 1] - width) * WorldData.TAPER_RUN, along[n - 1] * 0.8);
+        const share = edge.tapers.length > 1 ? 0.45 : 0.8;
+        for (const { key, width, run } of edge.tapers) {
+            const reach = Math.min(Math.abs(out.width[key === 'a' ? 0 : n - 1] - width) * run, along[n - 1] * share);
             if (!(reach > 0)) continue;
             for (let i = 0; i < n; i++) {
                 const t = (key === 'a' ? along[i] : along[n - 1] - along[i]) / reach;

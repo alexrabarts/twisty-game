@@ -246,7 +246,10 @@ async function readStage(id) {
         const r = v => Math.round(v * 100) / 100;
         const s = Math.round(env.route.project(c.x, c.z, null, {}).s);
         // (`footM`: how much footing shows, the plinth's foot over the lowest land under the walls)
-        rows.push({ wagon, wagonSunkM: r(wagonSunk), wagonFloatM: r(wagonFloats), name: home.name, x: r(c.x), z: r(c.z), s, known, sunkM: r(sunk), floatM: r(floats), bare, ringM: r(ring), footM: r(Number.isFinite(low) ? Math.max(0, plinthFoot - low) : 0), door: door ? door.kind : null, window: !!(door && door.window), doorSunkM: r(doorSunk), doorFloatM: r(doorFloats), doorWet, front, frontSunkM: r(frontSunk), frontFloatM: r(frontFloats), steps: c.steps && c.steps.flight ? c.steps.n : 0 });
+        // (the front door's steps in the wagon door's, as far out from the wall as they: their faces in one plane)
+        const clash = !!(c.steps && c.steps.flight && c.wagonSteps && c.wagonSteps.flight) && Math.abs(c.steps.landing - c.wagonSteps.landing) < 0.1
+            && c.steps.rects.some(p => c.wagonSteps.rects.some(q => game.Scenery.rectsMeet(p, q)));
+        rows.push({ clash, wagon, wagonSunkM: r(wagonSunk), wagonFloatM: r(wagonFloats), name: home.name, x: r(c.x), z: r(c.z), s, known, sunkM: r(sunk), floatM: r(floats), bare, ringM: r(ring), footM: r(Number.isFinite(low) ? Math.max(0, plinthFoot - low) : 0), door: door ? door.kind : null, window: !!(door && door.window), doorSunkM: r(doorSunk), doorFloatM: r(doorFloats), doorWet, front, frontSunkM: r(frontSunk), frontFloatM: r(frontFloats), steps: c.steps && c.steps.flight ? c.steps.n : 0 });
     };
     for (let s = env.startS; s <= env.endS + STEP_M / 2; s += STEP_M) {
         const p = env.route.sample(Math.min(s, env.endS), {});
@@ -281,6 +284,7 @@ function faults(rows) {
         frontSunk: rows.filter(r => r.front && r.frontSunkM > TOL_M),
         frontFloats: rows.filter(r => r.front && r.frontFloatM > TOL_M),
         frontNone: rows.filter(r => r.front === 'none'),
+        stepsClash: rows.filter(r => r.clash),
         wagonSunk: rows.filter(r => r.wagon && r.wagonSunkM > TOL_M),
         wagonFloats: rows.filter(r => r.wagon && r.wagonFloatM > TOL_M)
     };
@@ -343,7 +347,7 @@ if (worker) {
             expect(rows.every(r => r.known > 0)).toBe(true);
         });
 
-        test.each(['sunk', 'floats', 'bare', 'ring', 'doorSunk', 'doorFloats', 'doorWet', 'frontSunk', 'frontFloats', 'frontNone', 'wagonSunk', 'wagonFloats'])('no house %s (the table may only shrink)', (kind) => {
+        test.each(['sunk', 'floats', 'bare', 'ring', 'doorSunk', 'doorFloats', 'doorWet', 'frontSunk', 'frontFloats', 'frontNone', 'stepsClash', 'wagonSunk', 'wagonFloats'])('no house %s (the table may only shrink)', (kind) => {
             const allowed = (KNOWN[stage] || {})[kind] || 0;
             if (found[kind].length !== allowed) {
                 throw new Error(`${stage}: ${found[kind].length} houses ${kind} (the table holds ${allowed}; it may only shrink, so bring it down to what is left)\n${list(stage, kind, found[kind])}`);

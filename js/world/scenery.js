@@ -2201,7 +2201,7 @@ void main() {`)
     // land. A flight that would fall more than `most` m is on the wrong face (Scenery.buildTileSteps turns the house),
     // and one of more than `cap` m is not built, nor one whose land falls more than `spread` m across a tread
     static get STEPS() {
-        return { rise: 0.18, run: 0.29, landing: 1.2, margin: 0.4, wide: 1.3, railFrom: 4, level: 0.1, most: 2.5, cap: 4.5, rail: 0.9, spread: 0.5, road: 0.6 };
+        return { rise: 0.18, run: 0.29, landing: 1.2, margin: 0.4, wide: 1.3, railFrom: 4, level: 0.1, most: 2.5, cap: 4.5, rail: 0.9, spread: 0.5, road: 0.6, shy: 0.25 };
     }
 
     // The steps from a front door (Scenery.frontDoor) down to the land: {flight: false} where the land in front is
@@ -2212,8 +2212,9 @@ void main() {`)
     // drop is past STEPS.most. {blocked: true} where no flight of at most STEPS.cap has room: each would stand on water,
     // a road, a wall's or a fall's zone or another mapped building (`plots` [{rect}]), or under land that rises over a
     // tread. `rects` (the landing's and the flight's plan) are solid to the bike. `loose`: only water stops a flight (a
-    // door whose side the import chose)
-    stepsOf(front, plots = [], loose = false) {
+    // door whose side the import chose). `taken`: the plans of the house's other door's steps, which no flight enters;
+    // `landing`: the depth of its landing, and of a flight along the wall
+    stepsOf(front, plots = [], loose = false, taken = [], landing = Scenery.STEPS.landing) {
         const S = Scenery.STEPS, g = this.ground;
         const [nx, nz] = front.facing, ux = -nz, uz = nx;
         const width = Math.max(S.wide, front.width + 2 * S.margin);
@@ -2237,12 +2238,13 @@ void main() {`)
             // (no flight comes down on a carriageway or its edge, whoever chose the door's side: at km 8.6 of leg 4 one stood
             // in the lane)
             if (this.roads && this.roads.clearance && this.roads.clearance(x, z, S.road + 0.1) < S.road) return false;
+            if (taken.some(r => Scenery.inRect(r, x, z, 0.1))) return false;
             if (loose) return true;
             if ((g.kindAt ? g.kindAt(x, z) : 'runoff') !== 'runoff') return false;
             return !plots.some(o => Scenery.inRect(o.rect, x, z, 0.1));
         };
         // The landing, open land under it
-        for (let d = 0.1; d <= S.landing + 0.2 + 1e-6; d += 0.3) for (let k = -width / 2; k <= width / 2 + 1e-6; k += width / 4) if (!open(...door(d, k))) return { blocked: true };
+        for (let d = 0.1; d <= landing + 0.2 + 1e-6; d += 0.3) for (let k = -width / 2; k <= width / 2 + 1e-6; k += width / 4) if (!open(...door(d, k))) return { blocked: true };
         // A flight from `origin` along the unit `t`, `w` wide about it (`s` the unit across): its treads, or null
         const flightOf = (way, origin, t, w) => {
             const s = [-t[1], t[0]];
@@ -2281,10 +2283,10 @@ void main() {`)
             return { way, n, rise, drop, origin, t, w, lows, rect };
         };
         const ways = [
-            flightOf('out', door(S.landing, 0), [nx, nz], width),
+            flightOf('out', door(landing, 0), [nx, nz], width),
             // (along the wall: the landing's depth wide, from its side)
-            flightOf('right', door(S.landing / 2, width / 2), [ux, uz], S.landing),
-            flightOf('left', door(S.landing / 2, -width / 2), [-ux, -uz], S.landing)
+            flightOf('right', door(landing / 2, width / 2), [ux, uz], landing),
+            flightOf('left', door(landing / 2, -width / 2), [-ux, -uz], landing)
         ].filter(Boolean);
         if (!ways.length) return { blocked: true };
         // (straight out unless along the wall saves three steps)
@@ -2292,10 +2294,10 @@ void main() {`)
         const fl = ways[0];
         // The landing's land, for its foot
         let landingLow = Infinity;
-        for (let d = 0.05; d <= S.landing + 1e-6; d += S.landing / 3) for (let k = -width / 2; k <= width / 2 + 1e-6; k += width / 4) landingLow = Math.min(landingLow, land(...door(d, k)));
-        const landingRect = { x: front.x + nx * S.landing / 2, z: front.z + nz * S.landing / 2, heading: Math.atan2(nx, nz), along: S.landing, across: width };
+        for (let d = 0.05; d <= landing + 1e-6; d += landing / 3) for (let k = -width / 2; k <= width / 2 + 1e-6; k += width / 4) landingLow = Math.min(landingLow, land(...door(d, k)));
+        const landingRect = { x: front.x + nx * landing / 2, z: front.z + nz * landing / 2, heading: Math.atan2(nx, nz), along: landing, across: width };
         return {
-            flight: true, way: fl.way, n: fl.n, rise: fl.rise, run: S.run, landing: S.landing, width, drop: fl.drop, high: fl.drop > S.most,
+            flight: true, way: fl.way, n: fl.n, rise: fl.rise, run: S.run, landing, width, drop: fl.drop, high: fl.drop > S.most,
             flightFrame: { origin: fl.origin, t: fl.t, w: fl.w }, lows: [landingLow, ...fl.lows], rects: [landingRect, fl.rect], front, rail: fl.n >= S.railFrom
         };
     }
@@ -2442,6 +2444,16 @@ void main() {`)
             if (y !== null && Number.isFinite(y)) return Math.abs(y - sill) <= D.level;
         }
         return false;
+    }
+
+    // Whether two plans {x, z, heading, along, across} meet, by the separating axes (`gap` m apart is meeting)
+    static rectsMeet(p, q, gap = 0.05) {
+        const axes = r => [[Math.sin(r.heading), Math.cos(r.heading), r.along / 2], [Math.cos(r.heading), -Math.sin(r.heading), r.across / 2]];
+        const P = axes(p), Q = axes(q);
+        return [...P, ...Q].every(([x, z]) => {
+            const half = R => R.reduce((n, [u, v, h]) => n + Math.abs(u * x + v * z) * h, 0);
+            return Math.abs((p.x - q.x) * x + (p.z - q.z) * z) < half(P) + half(Q) + gap;
+        });
     }
 
     // Whether (x, z) is in a rectangle {x, z, heading, along, across}, `margin` metres to spare
@@ -2737,6 +2749,27 @@ void main() {`)
                     c.wagonSteps = self.stepsOf(c.wagon, [], true);
                     yield;
                     if (c.wagonSteps.blocked) c.wagonNone = true;
+                }
+                // (each door's steps chose their way with no word of the other's: a front door's flight along the wall ran
+                // into the wagon door's, their outer faces in one plane. The front door's go another way, else the wagon's)
+                const wagon = c.wagonSteps && c.wagonSteps.flight ? c.wagonSteps.rects : c.ramp && c.ramp.ramp ? [c.ramp.rect] : null;
+                if (wagon && c.steps && c.steps.flight && c.steps.rects.some(p => wagon.some(q => Scenery.rectsMeet(p, q)))) {
+                    yield;
+                    const front = self.stepsOf(c.front, [], true, wagon);
+                    let other = null;
+                    if (front.flight && !front.high) c.steps = front;
+                    else if (c.wagonSteps && c.wagonSteps.flight) {
+                        yield;
+                        other = self.stepsOf(c.wagon, [], true, c.steps.rects);
+                        if (other.flight) c.wagonSteps = other;
+                    }
+                    if (c.steps !== front && !(other && other.flight)) {
+                        // (no other way for either: the front door's stand STEPS.shy less far out, so one runs into the other with
+                        // no two faces in one plane)
+                        yield;
+                        const shy = self.stepsOf(c.front, [], true, [], Scenery.STEPS.landing - Scenery.STEPS.shy);
+                        if (shy.flight) c.steps = shy;
+                    }
                 }
             }
             // (the import's record of its access, where the folder has one: Scenery.driveReaches)
