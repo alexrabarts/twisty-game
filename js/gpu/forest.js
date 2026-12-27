@@ -12,10 +12,12 @@ const GpuForest = {
     FLOATS: 20,
     ROOM: 4096,
     // The most trees of a species drawn at each level
-    MOST: { near: 1024, mid: 6144, far: 32768, leaves: 256, leavesFar: 1024 },
-    // How far the near and the mid level reach (m) at the full share, and the share of that a change of level takes
+    MOST: { near: 1024, mid: 6144, far: 12288, speck: 32768, leaves: 256, leavesFar: 1024 },
+    // How far the near, the mid and the far level reach (m) at the full share, and the share of that a change of level
+    // takes. Past the far one a tree is under 20 pixels tall, and most of a valley's stand there
     NEAR_M: 95,
     MID_M: 330,
+    FAR_M: 900,
     BAND: 0.04,
     // How far behind the camera a near tree is still drawn, for its shadow (m)
     BEHIND_M: 45,
@@ -88,12 +90,94 @@ const GpuForest = {
         return out;
     },
 
+    // A tree's crown as a few plain faces, for the ones too far off to show more: it covers as much of the view as the shape it
+    // stands in for (the mean of its outlines from all round), and of the colours it has there
+    speck(shape, geometry) {
+        const { position, color } = geometry.attributes, index = geometry.index, count = index ? index.count : position.count;
+        const at = i => (index ? index.getX(i) : i), P = i => [position.getX(i), position.getY(i), position.getZ(i)], C = i => [color.getX(i), color.getY(i), color.getZ(i)];
+        const faces = [];
+        for (let i = 0; i < count; i += 3) {
+            const v = [at(i), at(i + 1), at(i + 2)], c = v.map(C);
+            // (the bark is redder than it is green: a trunk is less than a pixel wide)
+            if (c.every(q => q[1] > q[0])) faces.push({ p: v.map(P), c });
+        }
+        if (!faces.length) return null;
+        let low = Infinity, top = -Infinity;
+        for (const f of faces) for (const q of f.p) { low = Math.min(low, q[1]); top = Math.max(top, q[1]); }
+        const TURNS = 12;
+        const width = y => {
+            const half = new Float64Array(TURNS);
+            for (const { p } of faces) for (let k = 0; k < 3; k++) {
+                const a = p[k], b = p[(k + 1) % 3];
+                if ((a[1] - y) * (b[1] - y) > 0 || a[1] === b[1]) continue;
+                const t = (y - a[1]) / (b[1] - a[1]), x = a[0] + (b[0] - a[0]) * t, z = a[2] + (b[2] - a[2]) * t;
+                for (let n = 0; n < TURNS; n++) half[n] = Math.max(half[n], Math.abs(x * Math.cos(n / TURNS * Math.PI) + z * Math.sin(n / TURNS * Math.PI)));
+            }
+            return half.reduce((a, b) => a + b, 0) / TURNS;
+        };
+        // (the mean over a band: a spruce's outline is all teeth)
+        const mean = (a, b) => { let sum = 0; for (let k = 0; k < 9; k++) sum += width(a + (b - a) * (k + 0.5) / 9); return sum / 9; };
+        const hue = y => {
+            const sum = [0, 0, 0];
+            let all = 0;
+            for (const { p, c } of faces) {
+                const [a, b, d] = p, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+                const area = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]), mid = (a[1] + b[1] + d[1]) / 3;
+                const w = area * Math.exp(-Math.pow((mid - y) / (0.25 * (top - low)), 2));
+                all += w;
+                for (const q of c) for (let k = 0; k < 3; k++) sum[k] += w * q[k] / 3;
+            }
+            return sum.map(q => q / all);
+        };
+        const tall = top - low, pos = [], normal = [], hues = [], order = [], SIDES = 4;
+        // (a square seen from all round is 0.9 of its corner's reach wide)
+        const ring = (y, half, up) => {
+            const first = pos.length / 3, h = hue(y), out = Math.sqrt(1 - up * up);
+            for (let k = 0; k < SIDES; k++) {
+                const a = k / SIDES * Math.PI * 2;
+                pos.push(Math.cos(a) * half / 0.9, y, Math.sin(a) * half / 0.9);
+                normal.push(Math.cos(a) * out, up, Math.sin(a) * out);
+                hues.push(...h);
+            }
+            return first;
+        };
+        const tip = (y, up) => { pos.push(0, y, 0); normal.push(0, up, 0); hues.push(...hue(y)); return pos.length / 3 - 1; };
+        const wall = (a, b) => { for (let k = 0; k < SIDES; k++) { const n = (k + 1) % SIDES; order.push(a + k, b + k, a + n, a + n, b + k, b + n); } };
+        const cap = (a, t, turned) => { for (let k = 0; k < SIDES; k++) { const n = (k + 1) % SIDES; order.push(...(turned ? [a + k, a + n, t] : [a + k, t, a + n])); } };
+        // (straight lines between a few rings cut the corners of a round crown: both are widened to cover what it covers)
+        const whole = mean(low, top);
+        if (shape.kind === 'conifer') {
+            // A cone in two parts: the lines through the mean widths of its lower and its upper half
+            const lower = mean(low, low + tall * 0.5), upper = mean(low + tall * 0.5, top), middle = Math.min(lower, upper * 2), foot = Math.max(middle, lower * 2 - middle);
+            const more = whole / (0.25 * foot + 0.5 * middle), a = ring(low, foot * more, 0.35), b = ring(low + tall * 0.5, middle * more, 0.45);
+            wall(a, b);
+            cap(b, tip(top, 1), false);
+        } else {
+            const under = mean(low + tall * 0.15, low + tall * 0.45), over = mean(low + tall * 0.55, low + tall * 0.85), more = whole / (0.35 * (under + over));
+            const a = ring(low + tall * 0.3, under * more, 0), b = ring(low + tall * 0.7, over * more, 0.6);
+            wall(a, b);
+            cap(a, tip(low, -1), true);
+            cap(b, tip(top, 1), false);
+        }
+        const out = new THREE.BufferGeometry();
+        out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        out.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+        // (kept as the shape's own is, for one shader and one pipeline between them)
+        const made = new color.array.constructor(hues.length);
+        const attribute = new THREE.BufferAttribute(made, 3, color.normalized);
+        for (let i = 0; i < hues.length / 3; i++) attribute.setXYZ(i, hues[i * 3], hues[i * 3 + 1], hues[i * 3 + 2]);
+        out.setAttribute('color', attribute);
+        out.setIndex(order);
+        out.userData = geometry.userData;
+        return out;
+    },
+
     open(scenery) {
         const T = THREE.TSL, u = value => T.uniform(value);
         const group = new THREE.Group();
         group.name = 'gpu-forest';
         scenery.forest.add(group);
-        return { scenery, group, lists: new Map(), tiles: new Map(), shapes: new Map(), began: performance.now(), stale: true, view: u(new THREE.Matrix4()), eye: u(new THREE.Vector3()), now: u(0), near: u(1), mid: u(1), share: u(1), leaves: u(0), leavesFar: u(0) };
+        return { scenery, group, lists: new Map(), tiles: new Map(), shapes: new Map(), began: performance.now(), stale: true, view: u(new THREE.Matrix4()), eye: u(new THREE.Vector3()), now: u(0), near: u(1), mid: u(1), far: u(1), share: u(1), leaves: u(0), leavesFar: u(0) };
     },
 
     drop() {
@@ -118,6 +202,12 @@ const GpuForest = {
         const lods = Scenery.levelsOf(shape), box = Scenery.boxOf(shape), tall = box.max.y - box.min.y, wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
         // (a species made at one level is drawn at that one, at every distance)
         const levels = lods.near === lods.far ? [{ name: 'far', first: true, last: true }] : [{ name: 'near', first: true }, { name: 'mid' }, { name: 'far', last: true }];
+        const plain = levels.length > 1 && shape.kind !== 'bush' && lods.far.length === 1 && lods.far[0].geometry.attributes.color ? G.speck(shape, lods.far[0].geometry) : null;
+        if (plain) {
+            levels[2].last = false;
+            levels.push({ name: 'speck', last: true });
+            lods.speck = [{ geometry: plain, material: lods.far[0].material }];
+        }
         // Leaves over the near level (js/gpu/leaves.js), which stays: all of them close by, the first of them further off
         const leafy = levels.length > 1 && GpuLeaves.geometry(shape);
         if (leafy && leafy.index.count) {
@@ -134,8 +224,8 @@ const GpuForest = {
         levels.forEach((l, k) => {
             const top = Math.min(G.MOST[l.name], room), mats = new THREE.StorageInstancedBufferAttribute(top, 16), hues = new THREE.StorageInstancedBufferAttribute(top, 4);
             const matsOut = T.storage(mats, 'mat4', top), huesOut = T.storage(hues, 'vec4', top), cast = l.name === 'near';
-            const from0 = l.first || l.name === 'leaves' ? T.float(0) : l.leaf ? s.leaves : l.name === 'mid' ? s.near : s.mid;
-            const to = l.last ? T.float(1e6) : l.leaf ? (l.name === 'leaves' ? s.leaves : s.leavesFar) : l.name === 'near' ? s.near : s.mid;
+            const from0 = l.first || l.name === 'leaves' ? T.float(0) : l.leaf ? s.leaves : l.name === 'mid' ? s.near : l.name === 'far' ? s.mid : s.far;
+            const to = l.last ? T.float(1e6) : l.leaf ? (l.name === 'leaves' ? s.leaves : s.leavesFar) : l.name === 'near' ? s.near : l.name === 'mid' ? s.mid : s.far;
             const pick = T.Fn(() => {
                 const at = T.instanceIndex.mul(T.uint(F)).toVar(), foot = from.element(at.add(T.uint(3))).toVar(), a = from.element(at).toVar();
                 const d = foot.xyz.distance(s.eye).toVar();
@@ -246,6 +336,7 @@ const GpuForest = {
         const near = Math.min(1, scenery.treeNear / Scenery.TREE_NEAR_CAP), share = scenery.treeShare;
         s.near.value = G.NEAR_M * (0.3 + 0.7 * near);
         s.mid.value = G.MID_M * (0.35 + 0.65 * share);
+        s.far.value = G.FAR_M * (0.35 + 0.65 * share);
         s.share.value = share;
         s.leaves.value = GpuLeaves.reach.value.x = GpuLeaves.NEAR_M * near;
         s.leavesFar.value = GpuLeaves.reach.value.y = GpuLeaves.FAR_M * near;
