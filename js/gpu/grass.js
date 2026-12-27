@@ -45,6 +45,11 @@ const GpuGrass = {
     // The share of a ring's cells the card has room for in view at once: a level camera sees about a fifth
     ROOM: 0.42,
 
+    // The light a blade past the first ring stands in is read once for it, this far up from its foot (m), in the pass that
+    // chooses it. (Read at each pixel of each blade it took 1 to 2 ms of a frame at Full.) The first ring keeps the read at
+    // each pixel: a bike's own shadow falls there, and the maps this pass sees are the last frame's
+    SHADE_UP_M: 0.12,
+
     // Whether the graphics level in force draws a ring
     draws: (ring, quality) => !ring.from || !quality || quality.level >= Quality.index(ring.from),
 
@@ -75,6 +80,14 @@ const GpuGrass = {
         material.onBeforeCompile = shader => {
             const { uRoadsideTime, uRoadsideWind, uRoadsideRider } = Roadside.uniforms;
             Object.assign(shader.uniforms, { uRoadsideTime, uRoadsideWind, uRoadsideRider });
+            if (ring.near) {
+                shader.uniforms.uBladeCasts = G.casts;
+                const lit = 'getDirectionalLightInfo( directionalLight, directLight );', chunk = THREE.ShaderChunk.lights_fragment_begin;
+                if (!chunk.includes(lit)) throw new Error('GpuGrass: three\'s lights_fragment_begin is not the one the shade was written for');
+                shader.fragmentShader = shader.fragmentShader
+                    .replace('#include <common>', '#include <common>\nuniform float uBladeCasts;\nvarying float vBladeLit;')
+                    .replace('#include <lights_fragment_begin>', chunk.replace(lit, `${lit}\nif (float(UNROLLED_LOOP_INDEX) < uBladeCasts) directLight.color *= vBladeLit;`));
+            }
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', `#include <common>
 uniform float uRoadsideTime;
@@ -82,10 +95,13 @@ uniform float uRoadsideWind;
 uniform vec4 uRoadsideRider;
 attribute vec4 blade;
 attribute vec4 tint;
+varying float vBladeLit;
 varying float vRoadsideHead;`)
                 .replace('#include <color_vertex>', `
 float way = position.y;
-float own = blade.w;
+// (past the first ring its light, in quarters, is held in the whole part)
+float own = fract(blade.w);
+vBladeLit = floor(blade.w) * 0.25;
 float tone = fract(own * 57.31);
 float stalk = step(0.982, fract(own * 733.1));
 // (the tall share and the clump's way are held in one number)
@@ -137,7 +153,7 @@ transformed.xz += out2 * lean * way * way + spread * position.x * ${f(ring.half)
 vRoadsideHead = 0.0;`);
             Roadside.lightPlant(shader);
         };
-        material.customProgramCacheKey = () => `gpu-grass-${ring.half}`;
+        material.customProgramCacheKey = () => `gpu-grass-${ring.half}${ring.near ? '-lit' : ''}`;
         return LandShade.haze(material);
     },
 
@@ -168,12 +184,56 @@ void main() {
         };
     },
 
+    // How many of the sun's lights cast (the shadow maps in force): the sun alone, or the far cascade's too
+    casts: { value: 0 },
+
+    // The sun's light at a place, in quarters, from the shadow maps as they were last drawn, each with the numbers it was
+    // drawn with: the near map in its box and the far one past it, as Cascades mixes them
+    shade() {
+        const T = THREE.TSL, blank = new THREE.DepthTexture(1, 1), move = new THREE.Matrix4();
+        const maps = [0, 1].map(() => ({ map: T.texture(blank), into: T.uniform(new THREE.Matrix4()), size: T.uniform(1), bias: T.uniform(0), dark: T.uniform(0) }));
+        const at = (m, p, own) => {
+            const c = m.into.mul(T.vec4(p, 1)).xyz.toVar(), lit = T.float(1).toVar();
+            const inside = T.min(T.min(c.x, c.x.oneMinus()), T.min(c.y, c.y.oneMinus())).toVar();
+            T.If(m.dark.greaterThan(0).and(inside.greaterThan(0)).and(c.z.lessThan(1)), () => {
+                // Four texels about a place a little to one side, another for each blade: the edge is as soft as the pixels' own
+                const q = T.vec2(c.x, c.y.oneMinus()).mul(m.size).add(T.vec2(T.fract(own.mul(613.1)), T.fract(own.mul(271.9)))).sub(1).toVar();
+                const sum = T.float(0).toVar();
+                for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+                    const texel = T.ivec2(T.clamp(q.add(T.vec2(x, y)), T.vec2(0), T.vec2(m.size.sub(1))));
+                    sum.addAssign(T.select(c.z.add(m.bias).lessThanEqual(m.map.load(texel).r), T.float(0.25), T.float(0)));
+                }
+                lit.assign(T.mix(T.float(1), sum, m.dark));
+            });
+            return { lit, inside: T.smoothstep(0, 0.12, inside).mul(T.step(c.z, 1)) };
+        };
+        return {
+            of(p, own) {
+                const near = at(maps[0], p, own), far = at(maps[1], p, own);
+                return T.floor(T.mix(far.lit, near.lit, near.inside).mul(4).add(0.5));
+            },
+            update(game, base) {
+                const on = game.renderer.shadowMap.enabled, lights = [game.directionalLight, game.distantLight].map(l => (on && l && l.visible && l.castShadow ? l : null));
+                GpuGrass.casts.value = lights[0] ? (lights[1] ? 2 : 1) : 0;
+                lights.forEach((light, i) => {
+                    const m = maps[i], shadow = light && light.shadow, depth = shadow && shadow.map && shadow.map.depthTexture;
+                    if (m.map.value !== (depth || blank)) m.map.value = depth || blank;
+                    m.dark.value = depth ? shadow.intensity : 0;
+                    if (!depth) return;
+                    m.size.value = depth.image.width;
+                    m.bias.value = shadow.bias;
+                    m.into.value.copy(shadow.matrix).multiply(move.makeTranslation(base.x, base.y + GpuGrass.SHADE_UP_M, base.z));
+                });
+            }
+        };
+    },
+
     open(renderer, level, group) {
-        const T = THREE.TSL, G = GpuGrass, n = G.MAP[level], rings = G.RINGS[level], colour = G.colour();
+        const T = THREE.TSL, G = GpuGrass, n = G.MAP[level], rings = G.RINGS[level], colour = G.colour(), shade = G.shade();
         const map = new THREE.StorageBufferAttribute(new Float32Array(n * n * 8), 4);
         const cells = T.storage(map, 'vec4', n * n * 2).toReadOnly();
         const view = T.uniform(new THREE.Matrix4()), eye = T.uniform(new THREE.Vector3()), base = T.uniform(new THREE.Vector3()), corner = T.uniform(new THREE.Vector2());
-        const s = { renderer, colour, side: n, map, view, eye, base, corner, passes: [], rings: [], meshes: [], origin: new THREE.Vector3(NaN, 0, 0) };
+        const s = { renderer, colour, shade, side: n, map, view, eye, base, corner, passes: [], rings: [], meshes: [], origin: new THREE.Vector3(NaN, 0, 0) };
         for (const ring of rings) {
             const side = Math.ceil(ring.far * 2 / ring.cell), count = side * side, room = Math.ceil(count * G.ROOM);
             // (the ring's first cell: which it is of all the world's, so a place always has the same blade, and where)
@@ -205,7 +265,7 @@ void main() {
                         T.If(T.abs(shown.x).lessThan(edge).and(T.abs(shown.y).lessThan(edge)).and(shown.w.greaterThan(-0.7)), () => {
                             const place = T.atomicAdd(seen.element(T.uint(0)), T.uint(1)).toVar();
                             T.If(place.lessThan(T.uint(room)), () => {
-                                bladesOut.element(place).assign(T.vec4(foot, own));
+                                bladesOut.element(place).assign(T.vec4(foot, ring.near ? T.min(own, 0.9999).add(shade.of(foot, own)) : own));
                                 // Tussocks some half a metre across: long grass, lighter and drier at its head, with short dark
                                 // green between
                                 const at2 = p.add(base.xz), tuft = T.smoothstep(-0.35, 0.55, T.mx_noise_float(at2.mul(1.9))).toVar();
@@ -237,7 +297,7 @@ void main() {
             mesh.name = 'gpu-grass';
             mesh.frustumCulled = false;
             mesh.userData.skipCulling = true;
-            mesh.receiveShadow = true;
+            mesh.receiveShadow = !ring.near;
             mesh.matrixAutoUpdate = false;
             group.add(mesh);
             s.meshes.push(mesh);
@@ -323,6 +383,7 @@ void main() {
             ring.start.value.set(Math.floor(x) * ring.cell - base.x, Math.floor(z) * ring.cell - base.z);
         }
         s.colour.update();
+        s.shade.update(game, base);
         const drawn = s.rings.filter(ring => G.draws(ring, game.quality));
         // (the last ring drawn thins out over its far part; one with another beyond it hands over in a few metres)
         for (const ring of s.rings) {
