@@ -3263,3 +3263,10 @@ The owner: "do a round of performance optimisations". Timed on leg 7 on the Mac 
 - `Graphics.sceneTarget` is 11-11-10 bit floats there now, not 16 bits in four channels: 4.4 ms empty, and 18.4 ms against 20.2 for the whole frame at leg 7, s 1200. About 80 MB less memory of the card at that size.
 - By day, in the golden evening and at night the picture is on average half a step of 255 darker and has no more steps down the sky. 51 dots of 5 million pixels differ by more than 20: specks of pure yellow or black in the old format, from colours under 0.
 - **Tried**: the samples dropped by hand after the merge (1 to 1.5 ms slower), the depth's samples not merged (1 ms less, but the passes that read the depth need it), two samples (1.4 ms less, rougher edges).
+
+## A shadow for each blade of grass, and not for each pixel (WebGPU, 27 December 2026)
+
+- Every pixel of every blade read the sun's shadow map. Without that read, a frame at Full was 1.2 to 1.7 ms shorter (2880 x 1800, Mac mini, leg 7 at 1.2 and 4.3 km); with it kept for the first ring alone, 1.0 to 1.8 ms. At High it is 0.3 ms at the most.
+- The pass that chooses the blades now reads the maps once for each blade past the first ring (9 m): four texels about its foot, moved a little for each blade so the edge stays soft. The light is held in quarters in the whole part of the blade's own number. It mixes the near and the far map as `Cascades` does. `GpuGrass.shade`.
+- The pass runs before the frame's own shadow maps are drawn, so it sees the last frame's, with the numbers they were drawn with. The first ring keeps the read at each pixel: a bike's own shadow falls there.
+- A frame with the choosing pass in it: Full 24.4 to 23.3 and 24.2 to 22.5 ms, High 14.7 to 14.6, Medium 11.3 to 11.0. Pictures at Low, Medium, High, Full and Ultra, by day, and at Full in the evening: the same shadows on the grass.
