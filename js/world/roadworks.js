@@ -31,8 +31,9 @@
 // crashes goes on from where they crashed (Game.restartInPlace), in the open lane when that is inside a site.
 //
 // Contact (Roadworks.ride, from Vehicle.update; the player's bike alone): the markers (beacons, cones, barrier planks,
-// the entry boards: FALLS) fall over away from the bike, to rest on the ground or against a wall, and crash it; they
-// lie there for the rest of the ride (Roadworks.knock, tipRest, rejoin, reset). The other heavy things (the lights,
+// the entry boards: FALLS) fall over away from the bike, to rest on the ground or against a wall, and lie there for the
+// rest of the ride (Roadworks.knock, tipRest, rejoin, reset). The light ones (KNOCK_KEEP) are ridden through: the bike
+// loses a little speed and wobbles. The entry boards, on posts, crash it. The other heavy things (the lights,
 // the fence, the pallets, the roller, the digger, the sign and the rest of the plant and stores: ROLE) are solid
 // exactly as drawn, their geometry's own box; the heaps, ramps and plates are ridden:
 // the bike stands on the drawn surface, and leaves it where following it would need more than the game's jump gravity
@@ -951,9 +952,14 @@ class Roadworks {
         };
     }
 
-    // What falls over when the bike hits it (and crashes the bike, as a heavy thing does): the markers. The rest of the
-    // heavy things stand and the bike crashes into them
+    // What falls over when the bike hits it: the markers. The rest of the heavy things stand and the bike crashes into them
     static get FALLS() { return { beacon: true, cone: true, planks: true, gate: true, gate1: true }; }
+
+    // The markers ridden through, and the share of its speed a bike keeps as it knocks one over
+    static get KNOCK_KEEP() { return { beacon: 0.88, cone: 0.94, planks: 0.75 }; }
+
+    // The lean a knock leaves in the bike (rad), and how fast it goes (a second)
+    static get WOBBLE() { return { rad: 0.12, most: 0.2, ease: 4 }; }
 
     // Each kind's geometry, in its own frame
     static geometries() {
@@ -1888,6 +1894,8 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
     // the heavy ones it hits, and the red light it runs
     ride(vehicle, dt) {
         if (!this.elements || vehicle.crashed || !(dt > 0)) return;
+        // (eased here, before a bike clear of the site goes no further)
+        if (vehicle.roadworksWobble) vehicle.roadworksWobble *= Math.exp(-Roadworks.WOBBLE.ease * dt);
         const pos = vehicle.position;
         const list = this.nearElements(pos.x, pos.z);
         this.redLight(vehicle);
@@ -1900,10 +1908,19 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             if (e.knock || e.hidden) continue;
             if (pos.y >= Roadworks.baseY(e, pos.x, pos.z) + e.box.y1 - 0.05) continue;
             if (Roadworks.gap(e, pos.x, pos.z) > r) continue;
-            const names = Roadworks.NAMES;
+            const names = Roadworks.NAMES, keep = Roadworks.KNOCK_KEEP[e.kind];
+            if (keep) {
+                // A light marker falls over and the bike goes on, leaning for a moment away from the side it was hit on
+                const { rad, most } = Roadworks.WOBBLE;
+                const side = (e.x - pos.x) * Math.cos(vehicle.yawAngle) - (e.z - pos.z) * Math.sin(vehicle.yawAngle) < 0 ? -1 : 1;
+                this.knock(e, vehicle);
+                vehicle.speed *= keep;
+                vehicle.roadworksWobble = Math.max(-most, Math.min(most, (vehicle.roadworksWobble || 0) + side * rad));
+                continue;
+            }
             if (Roadworks.FALLS[e.kind]) {
-                // A marker (a beacon, a cone, the planks, an entry board) falls over, away from the bike, and the bike
-                // crashes: it lies where it fell for the rest of the ride (Roadworks.reset stands it again)
+                // An entry board falls over, away from the bike, and the bike crashes: it lies where it fell for the
+                // rest of the ride (Roadworks.reset stands it again)
                 this.knock(e, vehicle);
                 vehicle.isJumping = false;
                 vehicle.worldCrash(`Hit the ${names[e.kind]}`, null, 'obstacle');
