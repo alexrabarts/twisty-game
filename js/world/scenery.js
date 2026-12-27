@@ -11,7 +11,8 @@ class RoadClearance {
         this.segments = [];
         this.hash = new Map();
         this.indexed = new Set();
-        this.chunksSeen = -1;
+        this.chunksSeen = new Set();
+        this.laid = new Map();
         const verge = RoadClearance.verge();
         const points = route.points;
         for (let i = 0; i + 1 < points.length; i++) {
@@ -59,21 +60,55 @@ class RoadClearance {
         }
     }
 
-    // Adds the side edges whose chunks have arrived since the last call
+    // Adds the side edges, or the parts of them, whose chunks have arrived since the last call. The chunks are an LRU map
+    // whose size stops growing once it is full, so it is the keys that tell a new chunk, not the count. An edge that runs
+    // on into a chunk further off counts for the part that is here: a tile waits for the chunks near it alone
+    // (WorldEnvironment.buildScenerySteps), and a tree stood on the near part of such a road
     sync() {
         const data = this.data;
-        if (!data || !data.edges || !data.chunks || data.chunks.size === this.chunksSeen) return;
-        this.chunksSeen = data.chunks.size;
-        const verge = RoadClearance.verge();
+        if (!data || !data.edges || !data.chunks) return;
+        let fresh = false;
+        for (const k of data.chunks.keys()) if (!this.chunksSeen.has(k)) { this.chunksSeen.add(k); fresh = true; }
+        if (!fresh) return;
         for (const edge of data.edges) {
             if (edge.onRide || edge.spur || this.indexed.has(edge.id)) continue;
-            let resident = true;
-            for (let k = data.chunkOf(edge.first); k <= data.chunkOf(edge.first + edge.count - 1); k++) if (!data.chunks.has(k)) { resident = false; break; }
-            if (!resident) continue;
-            const e = data.edgeSamples(edge.id);
-            if (!e) continue;
-            this.indexed.add(edge.id);
-            for (let i = 0; i + 1 < e.x.length; i++) this.add({ edgeId: edge.id, x0: e.x[i], z0: e.z[i], x1: e.x[i + 1], z1: e.z[i + 1], h0: e.width[i] / 2 + verge, h1: e.width[i + 1] / 2 + verge, over: RoadClearance.over(e.flags, e.y, i) });
+            const first = data.chunkOf(edge.first), last = data.chunkOf(edge.first + edge.count - 1);
+            let here = 0;
+            for (let k = first; k <= last; k++) if (data.chunks.has(k)) here++;
+            if (!here) continue;
+            // (a road moved to make room for a slip road keeps its own samples, whichever chunks are here)
+            const e = edge.swung || here > last - first ? data.edgeSamples(edge.id) : null;
+            if (e) this.indexed.add(edge.id);
+            this.lay(edge, e || this.partOf(edge, first, last));
+            if (e) this.laid.delete(edge.id);
+        }
+    }
+
+    // The samples of an edge whose chunks are here (`has`), at the file's widths
+    partOf(edge, first, last) {
+        const data = this.data, n = edge.count;
+        const e = { x: new Float64Array(n), z: new Float64Array(n), y: new Float64Array(n), width: new Float32Array(n), flags: new Uint8Array(n), has: new Uint8Array(n) };
+        for (let k = first; k <= last; k++) {
+            const chunk = data.chunks.get(k), from = data.manifest.chunks[k].first;
+            if (!chunk) continue;
+            for (let i = Math.max(0, from - edge.first); i < Math.min(n, from + data.manifest.chunks[k].count - edge.first); i++) {
+                const j = edge.first + i - from;
+                for (const key of ['x', 'z', 'y', 'width', 'flags']) e[key][i] = chunk[key][j];
+                e.has[i] = 1;
+            }
+        }
+        return e;
+    }
+
+    // Adds the bands of an edge between the samples given, each once
+    lay(edge, e) {
+        const verge = RoadClearance.verge();
+        let laid = this.laid.get(edge.id);
+        if (!laid) this.laid.set(edge.id, (laid = new Uint8Array(edge.count)));
+        for (let i = 0; i + 1 < e.x.length; i++) {
+            if (laid[i] || (e.has && !(e.has[i] && e.has[i + 1]))) continue;
+            laid[i] = 1;
+            this.add({ edgeId: edge.id, x0: e.x[i], z0: e.z[i], x1: e.x[i + 1], z1: e.z[i + 1], h0: e.width[i] / 2 + verge, h1: e.width[i + 1] / 2 + verge, over: RoadClearance.over(e.flags, e.y, i) });
         }
     }
 

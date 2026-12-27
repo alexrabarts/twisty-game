@@ -3482,3 +3482,13 @@ The owner: "the climbing on the bike animation still looks unnatural - have anot
 - Ruled out: one path for all bikes (it went through the bike on most of them), and a search in the game (up to 0.9 s on the Mac mini).
 
 The full run on release 115: 404 of 426 pass, and the 22 that fail are the old ones.
+
+## Trees keep off every side road that is here (2026-12-27)
+
+`world-build-steps` on gotthard-north failed on some runs and not on others: a ride built in steps held another window than one built whole. Four rides side by side found two causes.
+
+- `RoadClearance.sync` counted a side road only once every chunk it runs through was here. A tile waits for the chunks near it alone, so on the near part of a road that runs on into a further chunk a tree could stand, and whether it did hung on what had loaded by then. The part that is here counts now. (Waiting for whole roads instead was ruled out: up to 27 more files for one tile.)
+- It also told new chunks by their count, which stops growing once the store of 96 is full: later in a ride no new side road was counted at all. It goes by the keys now, as `Carriageways` does.
+- The test gave the railway 2 ms of the wall clock a frame, and what the railway has drawn sets how far out the land keeps its detail. Both rides of the test build it whole now. In the game this only changes the detail of tiles about 2 km off for a moment.
+
+The four rides then agreed in every tile and tree. The full run on release 117: 404 of 426 pass, and the 22 that fail are the old ones.
