@@ -3463,3 +3463,11 @@ On WebGPU the closest ring of grass (0 to 10 m from the camera) is often empty: 
 An update with no limit now builds the railway whole, as it does the paths (`access.update`). Twelve runs side by side then held the same tiles, sections and side roads, built in the same order, and read 99 each time. A frame of a ride still gives the railway 2 ms.
 
 Ruled out on the way: files that come late (99 on six runs), and a file that fails once (never more than the plain count).
+
+## The track near the bike has its ballast (2026-12-27)
+
+The owner, with a picture near Andermatt: "still having issues with the track LOD and loading in". A black strip of track lay ahead of the bike, between good ballast on both sides.
+
+- The solid sleepers stood exactly between the painted ones, so the two together hid the ballast. They lie on the painted ones now, 3 cm out of the ballast (they stood 11 cm out).
+- They were in the railway's big mesh, which is made again every 80 m, but reached only 25 m: the strip stood up to 80 m from the bike. They have a small mesh of their own now, out to 90 m, made again every 10 m in 0.4 to 0.5 ms on the Mac mini (about 1 400 triangles).
+- The track on a bridge near the bike has its painted sleepers too: it had plain ballast from 25 m on.

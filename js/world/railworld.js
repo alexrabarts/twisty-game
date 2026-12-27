@@ -148,6 +148,7 @@ class RailWorld {
             const draw = new RailMesh(this.rail, { ...this.reads(), coarse });
             this.building = { at: { x: position.x, z: position.z }, steps: draw.buildSteps(position.x, position.z) };
         }
+        this.updateDetail(position, coarse);
         if (this.building) {
             const until = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + budgetMs;
             for (;;) {
@@ -158,11 +159,29 @@ class RailWorld {
         }
     }
 
+    // The track in relief round the bike (RailMesh.detail), made again whole as the bike moves DETAIL_STEP_M: a few hundred
+    // triangles. None while a stop's held shot draws the far level
+    updateDetail(position, coarse = false) {
+        const at = this.detailAt;
+        if (at && at.coarse === coarse && Math.hypot(position.x - at.x, position.z - at.z) < RailMesh.DETAIL_STEP_M) return;
+        this.detailAt = { x: position.x, z: position.z, coarse };
+        const built = coarse ? null : new RailMesh(this.rail).detail(position.x, position.z);
+        if (this.detailMesh) { this.group.remove(this.detailMesh); this.detailMesh.geometry.dispose(); }
+        this.detailMesh = null;
+        if (!built || !built.positions.length) return;
+        this.detailMesh = RailMesh.mesh(built, null, 'rail-detail');
+        // (the sleepers' own shadows would be thinner than the shadow map's cells: they speckle)
+        this.detailMesh.castShadow = false;
+        this.detailMesh.userData.skipCulling = true;
+        this.group.add(this.detailMesh);
+    }
+
     // Builds the mesh round (x, z) at once (a probe, a test, the first frame)
     settle(position) {
         const draw = new RailMesh(this.rail, this.reads());
         this.swap(draw.build(position.x, position.z), { x: position.x, z: position.z });
         this.building = null;
+        this.updateDetail(position);
         this.trains.update(this.clock, position.x, position.z);
         this.at = { x: position.x, z: position.z };
         this.payLand();
@@ -282,7 +301,7 @@ class RailWorld {
 
     // The triangles drawn now (the window's count)
     get triangles() {
-        return (this.mesh ? this.meshTriangles : 0) + this.trains.triangles;
+        return (this.mesh ? this.meshTriangles : 0) + (this.detailMesh ? this.detailMesh.geometry.attributes.position.count / 3 : 0) + this.trains.triangles;
     }
 
     // Puts the clock where a train of `route` going `dir` has its head at `s` metres along its way (a probe's picture
@@ -305,6 +324,7 @@ class RailWorld {
         this.trains.dispose();
         if (this.mesh) this.mesh.geometry.dispose();
         if (this.trackMesh) this.trackMesh.geometry.dispose();
+        if (this.detailMesh) this.detailMesh.geometry.dispose();
         if (this.env.group) this.env.group.remove(this.group);
     }
 }

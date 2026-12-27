@@ -5,11 +5,16 @@
 // one draw call; the station signs, whose names are a texture, are one more while a station is within SIGN_M.
 // The rules: .agent/system/world.md, "The railways".
 class RailMesh {
-    // The levels by distance from the camera: within DETAIL_M the sleepers, the rails' sides and the rack; within NEAR_M
+    // The levels by distance from the camera: within DETAIL_M the sleepers, the rails' sides and the rack, in a small
+    // mesh of its own made again every DETAIL_STEP_M (`detail`: in the big mesh, made again every REBUILD_M, they stood
+    // up to 80 m behind the bike or ahead of it); within NEAR_M
     // the bed's shoulders and skirt, the rails' heads, the overhead line and its masts, the parapets and the crossings'
     // signs; out to FAR_M the bed as a strip
     // every FAR_STEP samples, and every structure, platform and building
-    static get DETAIL_M() { return 25; }
+    static get DETAIL_M() { return 90; }
+    static get DETAIL_STEP_M() { return 10; }
+    // The sleepers' long faces, 3 cm high, only this near
+    static get SLEEPER_SIDES_M() { return 30; }
     static get NEAR_M() { return 200; }
     static get FAR_M() { return 1200; }
     static get FAR_STEP() { return 6; }
@@ -22,6 +27,8 @@ class RailMesh {
     static get STRAIGHT_TURN() { return 0.012; }
     static get STRAIGHT_GRADE() { return 0.004; }
     static get SIGN_M() { return 450; }
+    // How far a sleeper's top stands out of the ballast
+    static get SLEEPER_UP_M() { return 0.03; }
     // The deepest fill the bed's embankment reaches down to the land (its slope 1:1.5)
     static get EMBANK_M() { return 8; }
     // A bridge's abutment runs this far along the track, half of it under the deck
@@ -211,13 +218,28 @@ class RailMesh {
         for (;;) { const r = it.next(); if (r.done) return r.value; }
     }
 
+    // The track in relief within DETAIL_M of (cx, cz): the sleepers and the rails over the painted ones, and a rack's bar.
+    // It lies on the bed the big mesh draws, sleeper on painted sleeper, so where it ends only the relief ends
+    detail(cx, cz) {
+        const F = WorldRail.FLAG, out = { positions: [], colours: [] }, done = new Set();
+        for (const { pc, i, d } of this.rail.near(cx, cz, RailMesh.DETAIL_M)) {
+            const key = `${pc.id}:${i}`;
+            if (done.has(key) || pc.f[i] & (F.tunnel | F.crossing)) continue;
+            done.add(key);
+            this.sleepers(out, pc, i, d < RailMesh.SLEEPER_SIDES_M);
+            this.rails(out, pc, i, false, true);
+            if (pc.f[i] & F.rack) this.rack(out, pc, i);
+        }
+        return out;
+    }
+
     // One piece's track and structures round (cx, cz)
     piece(out, pc, cx, cz) {
         const F = WorldRail.FLAG;
         const level = i => {
             const d = Math.hypot((pc.x[i] + pc.x[Math.min(pc.n - 1, i + 1)]) / 2 - cx, (pc.z[i] + pc.z[Math.min(pc.n - 1, i + 1)]) / 2 - cz);
             if (this.coarse) return d < RailMesh.COARSE_M ? 1 : 0;
-            return d < RailMesh.DETAIL_M ? 3 : d < RailMesh.NEAR_M ? 2 : d < RailMesh.FAR_M ? 1 : 0;
+            return d < RailMesh.NEAR_M ? 2 : d < RailMesh.FAR_M ? 1 : 0;
         };
         const tube = k => k >= 0 && k < pc.n - 1 && (pc.f[k] & F.tunnel) !== 0;
         for (const end of pc.mouths || []) if (level(end) && !pc.shared.has(end)) this.portal(out, pc, end, end ? -1 : 1);
@@ -250,7 +272,6 @@ class RailMesh {
             if (f & F.crossing) this.rails(out, pc, i, true);
             else {
                 if (f & F.bridge) { this.deck(out, pc, i, i + 1, true); this.cutting(out, pc, i); }
-                else if (lv === 3) this.bed(out, pc, i, i + 1);
                 else if (spanEnd <= i) {
                     // (a straight run of one kind as one span, but where the bed's shoulder eases up to a crossing)
                     let j = i + 1;
@@ -259,8 +280,6 @@ class RailMesh {
                     this.bed(out, pc, i, j);
                     spanEnd = j;
                 }
-                if (lv === 3) { this.sleepers(out, pc, i); this.rails(out, pc, i, false, true); }
-                if (f & F.rack && lv === 3) this.rack(out, pc, i);
             }
             if (f & F.gallery) this.gallery(out, pc, i, i + 1, true);
             if (pc.section.wired) this.wires(out, pc, i);
@@ -508,22 +527,24 @@ class RailMesh {
         if (a1 - a0 > 0.01 || b1 - b0 > 0.01) RailMesh.quad(out, RailMesh.at(a, a0, S.ballastY), RailMesh.at(b, b0, S.ballastY), RailMesh.at(b, b1, S.ballastY), RailMesh.at(a, a1, S.ballastY), pc.gauge === 'standard' ? C.trackFar.standard : C.trackFar.metre);
     }
 
-    // The sleepers of segment i, every `spacing` along it (their place by the piece's metres, so a rebuild keeps them)
-    sleepers(out, pc, i) {
-        const C = RailMesh.COLOUR, [len, wide, deep, spacing] = pc.section.sleeper;
+    // The sleepers of segment i, every `spacing` along it: on the painted ones (trackTexture: the middle of each eighth of
+    // the tile), never between them. Half a spacing off, they hid the ballast between the
+    // painted sleepers, and the track near the bike was a black strip
+    sleepers(out, pc, i, sides = true) {
+        const C = RailMesh.COLOUR, [len, wide, , spacing] = pc.section.sleeper;
         const s0 = pc.s[i], s1 = pc.s[i + 1];
         const colour = pc.gauge === 'standard' ? C.sleeper : C.sleeperOld;
-        for (let s = Math.ceil(s0 / spacing) * spacing; s < s1; s += spacing) {
+        for (let s = (Math.ceil(s0 / spacing - 0.5) + 0.5) * spacing; s < s1; s += spacing) {
             const t = (s - s0) / (s1 - s0);
             const fr = RailMesh.frame(pc, i, t);
             for (const u of RailMesh.tracks(pc, i)) {
                 // (the top and the two long faces: the ends and the underside lie in the ballast)
-                const col = RailMesh.tint(colour, fr.x + u, fr.z, 0.07), y0 = pc.section.ballastY - 0.04, y1 = y0 + deep;
+                const col = RailMesh.tint(colour, fr.x + u, fr.z, 0.07), y0 = pc.section.ballastY - 0.04, y1 = y0 + 0.04 + RailMesh.SLEEPER_UP_M;
                 const fx = Math.sin(fr.heading) * wide / 2, fz = Math.cos(fr.heading) * wide / 2;
                 const l = RailMesh.at(fr, u - len / 2, 0), r = RailMesh.at(fr, u + len / 2, 0);
                 const P = (p, sgn, y) => [p[0] + fx * sgn, fr.y + y, p[2] + fz * sgn];
                 RailMesh.quad(out, P(l, -1, y1), P(r, -1, y1), P(r, 1, y1), P(l, 1, y1), col);
-                for (const sgn of [-1, 1]) RailMesh.quad(out, P(l, sgn, y0), P(r, sgn, y0), P(r, sgn, y1), P(l, sgn, y1), col);
+                if (sides) for (const sgn of [-1, 1]) RailMesh.quad(out, P(l, sgn, y0), P(r, sgn, y0), P(r, sgn, y1), P(l, sgn, y1), col);
             }
         }
     }
@@ -642,7 +663,7 @@ class RailMesh {
         const half = WorldRail.bedHalf(pc, i) - 0.4, low = -WorldRail.DECK_M;
         const top = S.topHalf + (pc.f[i] & WorldRail.FLAG.double ? S.trackGap / 2 : 0);
         RailMesh.quad(out, RailMesh.at(a, -half, S.ballastY - 0.05), RailMesh.at(b, -half, S.ballastY - 0.05), RailMesh.at(b, half, S.ballastY - 0.05), RailMesh.at(a, half, S.ballastY - 0.05), C.ballastDark);
-        if (near) RailMesh.quad(out, RailMesh.at(a, -top, S.ballastY), RailMesh.at(b, -top, S.ballastY), RailMesh.at(b, top, S.ballastY), RailMesh.at(a, top, S.ballastY), C.ballast);
+        if (near) this.top(pc, i, j, a, b);
         RailMesh.quad(out, RailMesh.at(a, -half, low), RailMesh.at(b, -half, low), RailMesh.at(b, half, low), RailMesh.at(a, half, low), C.concreteDark);
         for (const sgn of [-1, 1]) {
             RailMesh.quad(out, RailMesh.at(a, sgn * half, low), RailMesh.at(b, sgn * half, low), RailMesh.at(b, sgn * half, near ? 0.9 : S.ballastY), RailMesh.at(a, sgn * half, near ? 0.9 : S.ballastY), RailMesh.tint(C.concrete, pc.x[i], pc.z[i], 0.03));

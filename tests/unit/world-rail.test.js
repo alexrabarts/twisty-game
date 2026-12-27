@@ -361,16 +361,41 @@ describe('the railways in the mini fixture world', () => {
     test('the track, its structures and its stations are drawn, and the window counts them', () => {
         const st = env.rail.rail.stations[0];
         const draw = new RailMesh(env.rail.rail, { landAt: (x, z) => env.rail.landAt(x, z), sheds: env.rail.sheds, crossings: env.rail.crossings });
-        const built = draw.build(st.x, st.z);
+        const built = draw.build(st.x, st.z), detail = draw.detail(st.x, st.z);
         for (const part of ['bed', 'sleepers', 'rails', 'wires', 'platform', 'building']) expect(draw.tally[part]).toBeGreaterThan(0);
         env.rail.settle({ x: st.x, z: st.z });
-        expect(env.rail.triangles).toBeGreaterThanOrEqual(built.triangles);
+        expect(env.rail.triangles).toBeGreaterThanOrEqual(built.triangles + detail.positions.length / 9);
         const counted = env.counts().triangles;
         expect(counted).toBeGreaterThan(0);
         // the railway pays from the land's outer ring, never from the trees and the houses (RailWorld.payLand: owed its
         // mesh, its trains and its work on the land; the rule on every row of a ride is world-rail-window.test.js)
         expect(env.rail.landOwed).toBeGreaterThanOrEqual(env.rail.meshTriangles);
         expect(plain.streamer.tileLodM).toBeNull();
+    });
+
+    // The owner, 2026-12-27: a black strip of track ahead of the bike. The sleepers in relief stood between the painted
+    // ones and hid the ballast, and they stayed where the big mesh was last made
+    test('the sleepers in relief lie on the painted ones, and go with the bike', () => {
+        const rail = env.rail.rail, st = rail.stations[0];
+        const o = rail.near(st.x, st.z, 200).find(n => !(n.pc.f[n.i] & (WorldRail.FLAG.tunnel | WorldRail.FLAG.crossing)) && n.pc.s[n.i + 1] - n.pc.s[n.i] > 2);
+        const { pc, i } = o, spacing = pc.section.sleeper[3], out = { positions: [], colours: [] };
+        new RailMesh(rail).sleepers(out, pc, i, false);
+        const a = RailMesh.frame(pc, i), p = out.positions;
+        expect(p.length).toBeGreaterThan(0);
+        for (let k = 0; k < p.length; k += 18) {
+            // (the middle of a top's two opposite corners, along the segment; painted at the middle of each spacing)
+            const x = (p[k] + p[k + 6]) / 2 - a.x, z = (p[k + 2] + p[k + 8]) / 2 - a.z;
+            const s = pc.s[i] + x * Math.sin(a.heading) + z * Math.cos(a.heading), off = s / spacing - Math.floor(s / spacing);
+            expect(Math.abs(off - 0.5) * spacing).toBeLessThan(0.05);
+        }
+        env.rail.settle({ x: st.x, z: st.z });
+        const first = env.rail.detailMesh;
+        expect(first).toBeTruthy();
+        env.rail.updateDetail({ x: st.x + RailMesh.DETAIL_STEP_M - 1, z: st.z });
+        expect(env.rail.detailMesh).toBe(first);
+        env.rail.updateDetail({ x: st.x + RailMesh.DETAIL_STEP_M + 1, z: st.z });
+        expect(env.rail.detailMesh).not.toBe(first);
+        expect(env.rail.detailAt.x).toBeCloseTo(st.x + RailMesh.DETAIL_STEP_M + 1, 6);
     });
 
     test('the trains follow their line, stand at the stations and keep to the rack\'s speed', () => {
