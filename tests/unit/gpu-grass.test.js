@@ -1,9 +1,10 @@
 // The map GpuGrass lays for the graphics card (js/gpu/grass.js): a cell for each half metre round the camera
+import * as THREE from 'three';
 import { loadScript } from '../helpers/load-game.js';
 
-const GpuGrass = new Function('Roadside', `${loadScript('gpu/grass.js').replace(/if \(typeof module[\s\S]*$/, '')}\nreturn GpuGrass;`)({ CHUNK_M: 16, FAR_STEP_M: 4 });
+const GpuGrass = new Function('Roadside', 'THREE', `${loadScript('gpu/grass.js').replace(/if \(typeof module[\s\S]*$/, '')}\nreturn GpuGrass;`)({ CHUNK_M: 16, FAR_STEP_M: 4 }, THREE);
 const N = GpuGrass.MAP.low, wrap = v => ((v % N) + N) % N;
-const fresh = () => (GpuGrass.state = { side: N, map: { array: new Float32Array(N * N * 8) } });
+const fresh = () => (GpuGrass.state = { side: N, map: { array: new Float32Array(N * N * 8) }, stands: new Map() });
 const cell = (s, x, z) => Array.from(s.map.array.subarray((wrap(Math.floor(z * 2)) * N + wrap(Math.floor(x * 2))) * 8).slice(0, 8));
 const chunk = (kind, cx, cz, ...places) => ({ kind, cx, cz, cells: new Float32Array(places.flat()) });
 const held = (...chunks) => new Map(chunks.map(c => [`${c.kind}:${c.cx},${c.cz}`, c]));
@@ -104,5 +105,27 @@ describe('the grass map', () => {
             ['land', '* 0.45) * 0.4 +'], ['land', '* 0.11) * 0.35 +'], ['land', '* 0.029) * 0.25'], ['land', 'mix(1.0, 0.5 + 1.0 * fine,'], ['land', '0.86 + 0.28 *'], ['land', 'smoothstep(120.0, 1400.0, dist)']
         ];
         expect(both.filter(([where, text]) => !tone.includes(text) || !draws[where].includes(text))).toEqual([]);
+    });
+
+    test('a ring is drawn only where a blade of it may be in view', () => {
+        const s = fresh(), wide = chunk('wide', 1, 0, [30.1, 0, 2.1, 0, 0, 1, 0, 0, 0]);
+        const looking = x => {
+            const camera = new THREE.PerspectiveCamera(60, 1.6, 0.1, 1000);
+            camera.position.set(0, 2, 2);
+            camera.lookAt(x, 0, 2);
+            camera.updateMatrixWorld();
+            return GpuGrass.planes(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        };
+        const eye = new THREE.Vector3(0, 2, 2), ask = (near, far, x = 30) => GpuGrass.wanted({ near, far }, s.stands, eye, looking(x));
+        GpuGrass.lay(wide, held(wide));
+        expect(ask(25, 70)).toBe(true);
+        expect(ask(0, 28)).toBe(false);
+        expect(ask(33, 70)).toBe(false);
+        expect(ask(25, 70, -30)).toBe(false);
+        // (a blade reads the map to one side of itself, so one just past the ground's edge counts too)
+        expect(ask(0, 29.5)).toBe(true);
+        GpuGrass.lift(wide, held());
+        expect(s.stands.size).toBe(0);
+        expect(ask(25, 70)).toBe(false);
     });
 });
