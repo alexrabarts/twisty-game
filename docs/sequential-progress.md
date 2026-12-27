@@ -3455,3 +3455,11 @@ On WebGPU the closest ring of grass (0 to 10 m from the camera) is often empty: 
 - Time at High, mini, nine pairs at each place: 0, 0.64 and 0.18 ms less of 5.6 to 6.5. The question itself takes 0.004 to 0.03 ms.
 - A box round 4 m patches tested by `Frustum.intersectsBox` never said no (nothing saved); 2 m patches tested a plane at a time said no in 13 of 24.
 - andermatt-goeschenen km 0.7, 2.6 and 5.2: 0.03, 0.39 and 0.14 ms less, and again no ring left out had a blade.
+
+## A window built whole has its railway whole (2026-12-27)
+
+`world-spikes` on andermatt-goeschenen read 99 on most runs and 102 on some, with the same code. `WorldEnvironment.update` with no limit of time still built the railway's mesh 2 ms of the wall clock at a time. What the railway draws sets how far out the land keeps its detail (`RailWorld.payLand`), so six runs side by side held tiles about 2 km off at other levels (1 on some, 2 on others) from the third window on.
+
+An update with no limit now builds the railway whole, as it does the paths (`access.update`). Twelve runs side by side then held the same tiles, sections and side roads, built in the same order, and read 99 each time. A frame of a ride still gives the railway 2 ms.
+
+Ruled out on the way: files that come late (99 on six runs), and a file that fails once (never more than the plain count).
