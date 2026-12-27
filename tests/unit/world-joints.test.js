@@ -66,3 +66,25 @@ describe('joints', () => {
         expect(AccessWorld.mouth(rows, 0.1)).toBe(rows);
     });
 });
+
+// A side road that goes on as a wider or a narrower one was drawn at its own width up to the node, so its edge and its
+// lines stepped by up to 2 m (the owner, 2026-12-27: "improve the transition from the wide road to a narrow road")
+describe('a side road that changes width', () => {
+    test.each(['world/', 'worlds/airolo/', 'worlds/furka/', 'worlds/haslital/', 'worlds/susten/', 'worlds/gotthard/'])('%s: the two roads have one width where they meet, and come to it over some metres', async (base) => {
+        const data = new WorldData({ base, fetchFn: diskFetch().fetchFn, digest: async () => '0' });
+        await data.load();
+        const tapered = data.edges.filter(e => e.tapers);
+        expect(tapered.length).toBeGreaterThan(0);
+        for (const e of tapered) {
+            for (let k = data.chunkOf(e.first); k <= data.chunkOf(e.first + e.count - 1); k++) if (!data.chunks.has(k)) data.chunks.set(k, await data.readChunk(k));
+            const own = data.rawSamples(e), drawn = data.edgeSamples(e.id), last = own.x.length - 1;
+            for (const { key, width } of e.tapers) {
+                expect(drawn.width[key === 'a' ? 0 : last]).toBeCloseTo(width, 5);
+                expect(Math.abs(own.width[key === 'a' ? 0 : last] - width)).toBeGreaterThanOrEqual(0.49);
+            }
+            // (no wider or narrower than the two roads it joins)
+            const widths = [...own.width, ...e.tapers.map(t => t.width)];
+            drawn.width.forEach(w => { expect(w).toBeGreaterThanOrEqual(Math.min(...widths) - 1e-6); expect(w).toBeLessThanOrEqual(Math.max(...widths) + 1e-6); });
+        }
+    });
+});

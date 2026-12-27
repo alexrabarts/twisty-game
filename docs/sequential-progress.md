@@ -3329,3 +3329,14 @@ Since `38a4d6b7` (2 December) every marker hit crashed the bike. The owner rode 
 ## The sun jumped where one time of day blends into the next (27 December 2026)
 
 The owner saw the light change at once at km 3.55 of the leg from Airolo to the lookout. `Game.blendTime` blended the x and the y of the sun's place and left out the z. So as a blend began the sun turned by 16 to 35 degrees in one frame, with every shadow and the shine on the road, and turned back in one frame as the blend ended. The sky's own blend (`Graphics.blendSky`) had the z. `blendTime` has it too now, and a test follows the sun through every pair of times.
+
+## Cable car stations, barn steps and side roads that change width (27 December 2026)
+
+The owner, on the leg from Airolo to the lookout: "fix z-fighting on the steps wall on that house on the right and also on the bottom ledge of this building. add more textures to the cable car buildings" and "improve the transition from the wide road to a narrow road".
+
+- **No station ever had its surfaces.** `WorldCableCars.builder` looks a face's surface up by its colour's own array, and `COLOURS` made new arrays on every call, so each lookup failed: no joints on the concrete, no sky in the glass. The table is one object now. The surfaces are cast concrete (boards, panels, tie holes), render, a seamed metal roof and boards, with stains and streaks on all. The windows have frames and sills, the machine room louvres, the long sides rain pipes.
+- **The ledge.** The platform's slab was as wide as the walls, so its edge fought with theirs. It stands 0.14 m out now, all round and under the canopy. The canopy's piers shared a plane with the side walls too.
+- **Stripes on the walls** were their own shadow: the shadow pass drew both sides of every face. All faces are wound inward, and `shadowSide` draws the sides away from the sun only.
+- **Machinery through the wall.** A tram's berths were wider than the hall. They end 0.4 m inside it.
+- **Barn steps.** The front door's flight and the wagon door's were each laid with no word of the other's, and along the wall one ran into the other, 1.2 m deep both, their outer faces in one plane. The front door's go another way, else the wagon door's; on 13 barns neither can, and the front door's stand 0.25 m less far out. `house-footing` counts the kind (`stepsClash`, 0 on every stage).
+- **Side roads that change width.** `WorldData.layTapers` tapered only the short ways beside a junction of the ride. It now tapers every place where one side road goes on as another: 168 steps of 0.5 m or more in the six folders before, 9 after (slip roads and two bridges' ends). A taper runs 10 m for each metre. It reads 9 to 36 more road chunks (3 kB each) before the ride.

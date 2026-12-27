@@ -52,12 +52,14 @@ class WorldCableCars {
 
     // The colours (sRGB): galvanised steel, a rope, concrete, a station's rendered walls, a timber hut, a metal roof,
     // the dark of an opening, glass, and the cabins' paint (by a hash of the line)
+    // (one object for good: a face's surface is looked up by its colour's own array, WorldCableCars.builder, and a new
+    // table on each call left every face with no surface)
     static get COLOURS() {
-        return Object.freeze({
+        return WorldCableCars.colours || (WorldCableCars.colours = Object.freeze({
             steel: [0.5, 0.5, 0.47], steelDark: [0.33, 0.33, 0.32], rope: [0.3, 0.3, 0.31], concrete: [0.62, 0.61, 0.58], plinth: [0.47, 0.46, 0.43],
             wall: [0.68, 0.67, 0.64], inside: [0.36, 0.36, 0.35], machine: [0.3, 0.36, 0.33], timber: [0.37, 0.28, 0.2], roof: [0.46, 0.47, 0.48], dark: [0.1, 0.1, 0.11], glass: [0.3, 0.34, 0.37], sky: [0.62, 0.66, 0.7],
             seat: [0.17, 0.19, 0.22], paint: [[0.63, 0.13, 0.11], [0.74, 0.75, 0.74], [0.2, 0.33, 0.24], [0.17, 0.25, 0.42]]
-        });
+        }));
     }
 
     // The cable cars of `env`'s folder, or null where it has none (no `cableCars` in its manifest)
@@ -91,6 +93,9 @@ class WorldCableCars {
         this.group = new THREE.Group();
         this.group.name = 'world-cablecars';
         this.meshMaterial = this.material(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), false);
+        // (every face is wound inward, WorldCableCars.builder: the shadow pass draws the sides away from the sun. Drawn from both
+        // sides, the lit walls stood in their own shadow, in stripes)
+        this.meshMaterial.shadowSide = THREE.FrontSide;
         this.lineMaterial = this.material(new THREE.LineBasicMaterial({ vertexColors: true, transparent: true }), true);
         this.ropes = this.lineObject(this.ropeGeometry(), 'cablecar-ropes');
         this.group.add(this.ropes);
@@ -376,7 +381,7 @@ vec3 cableTurn(vec3 v) { return vec3(v.x * cableC + v.z * cableS, v.y, -v.x * ca
                 shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCableA;\nuniform float uCableMinA;')
                     .replace('#include <color_fragment>', '#include <color_fragment>\n// (a thread under a pixel is seen by the sky\'s light on it: it greys as it thins, so it shows on a dark hill)\ndiffuseColor.rgb = mix(vec3(0.15), diffuseColor.rgb, smoothstep(uCableMinA, 1.0, vCableA));\ndiffuseColor.a *= vCableA;');
             } else {
-                // (the surfaces: concrete and render in formwork lifts with joints and grime toward the foot, glass
+                // (the surfaces: concrete, render, a roof's sheets and boards, WorldCableCars.builder; glass
                 // that holds the sky by the angle it is seen at, a lit inside; read in the world's metres)
                 vs = vs.replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vCableWorld;\nvarying vec3 vCableNormal;')
                     .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSurf = aSurf;\nvCableWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvCableNormal = normalize(mat3(modelMatrix) * objectNormal);');
@@ -386,15 +391,42 @@ varying float vSurf;
 varying vec3 vCableWorld;
 varying vec3 vCableNormal;
 float cableHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float cableNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cableHash(i), cableHash(i + vec2(1.0, 0.0)), f.x), mix(cableHash(i + vec2(0.0, 1.0)), cableHash(i + vec2(1.0, 1.0)), f.x), f.y); }
 float cableLine(float v, float every, float width) { float f = abs(fract(v / every + 0.5) - 0.5) * every; float w = max(width, fwidth(v) * 0.75); return 1.0 - smoothstep(w * 0.5, w, f); }`)
                     .replace('#include <color_fragment>', `#include <color_fragment>
-if (vSurf > 0.5 && vSurf < 1.5) {
+if (vSurf > 0.5 && (vSurf < 1.5 || vSurf > 3.5)) {
     vec3 n = normalize(vCableNormal);
-    vec2 t = normalize(abs(n.y) > 0.9 ? vec2(1.0, 0.0) : vec2(-n.z, n.x));
-    float u = dot(vCableWorld.xz, t), fade = 1.0 - smoothstep(60.0, 250.0, length(vViewPosition));
-    float joints = max(cableLine(vCableWorld.y, 1.25, 0.03), cableLine(u, 2.5, 0.025)) * (abs(n.y) > 0.9 ? 0.0 : 1.0);
-    float streak = cableHash(vec2(floor(u * 1.7), 7.0)) * 0.08 + cableHash(floor(vCableWorld.xz * 0.9) + floor(vCableWorld.y * 0.6)) * 0.05;
-    diffuseColor.rgb *= 1.0 - fade * (joints * 0.22 + streak);
+    float level = step(0.9, abs(n.y)), away = length(vViewPosition);
+    vec2 t = level > 0.5 ? vec2(1.0, 0.0) : normalize(vec2(-n.z, n.x) + vec2(1e-5, 0.0));
+    float u = dot(vCableWorld.xz, t), y = level > 0.5 ? vCableWorld.z : vCableWorld.y;
+    float near = 1.0 - smoothstep(25.0, 90.0, away), fade = 1.0 - smoothstep(60.0, 300.0, away);
+    // (what every wall has: tones a few metres across, and the rain's streaks down it)
+    float blotch = cableNoise(vec2(u, y) * 0.45) * 0.6 + cableNoise(vec2(u, y) * 1.7) * 0.4 - 0.5;
+    float streak = smoothstep(0.55, 0.95, cableNoise(vec2(u * 2.6, y * 0.18 + 3.0))) * (1.0 - level);
+    float dark = 0.0;
+    if (vSurf < 1.5) {
+        // (concrete: the grain of its boards, 0.12 m each, its lifts and panels, the four tie holes of a panel)
+        float board = cableHash(vec2(floor(y / 0.12), floor(u / 2.5))) - 0.5;
+        vec2 q = abs(fract(vec2(u / 1.25, y / 1.25)) - 0.5) * 1.25;
+        float hole = 1.0 - smoothstep(0.03, 0.045, length(q - vec2(0.3)));
+        dark = max(cableLine(y, 1.25, 0.03), cableLine(u, 2.5, 0.025)) * 0.24 + streak * 0.2 - blotch * 0.22;
+        dark += near * (board * 0.1 + cableLine(y, 0.12, 0.012) * 0.12 + hole * 0.45) * (1.0 - level);
+    } else if (vSurf < 4.5) {
+        // (render: its grain, a day's work ending in a faint line)
+        dark = streak * 0.16 - blotch * 0.16 + cableLine(y, 2.9, 0.02) * 0.12 + near * (cableNoise(vec2(u, y) * 24.0) - 0.5) * 0.16;
+    } else if (vSurf < 5.99) {
+        // (the roof's sheets: a raised seam every 0.6 m along the building, each sheet a tone of its own)
+        float turn = (vSurf - 5.05) / 0.9 * 3.14159265;
+        float across = level > 0.5 ? dot(vCableWorld.xz, vec2(cos(turn), -sin(turn))) : u;
+        float seam = cableLine(across, 0.6, 0.05);
+        dark = seam * 0.34 - cableLine(across + 0.05, 0.6, 0.03) * 0.16 * near + (cableHash(vec2(floor(across / 0.6 + 0.5), 3.0)) - 0.5) * 0.12 - blotch * 0.2;
+    } else {
+        // (boards up the wall, 0.17 m each: each its own tone, its grain, the gap between two)
+        float board = floor(u / 0.17 + 0.5);
+        dark = cableLine(u, 0.17, 0.018) * 0.5 * fade + (cableHash(vec2(board, 5.0)) - 0.5) * 0.34 - blotch * 0.2;
+        dark += near * (cableNoise(vec2(u * 45.0, y * 1.6 + board * 7.0)) - 0.5) * 0.3;
+    }
+    diffuseColor.rgb *= 1.0 - fade * clamp(dark, -0.25, 0.7);
 }`)
                     .replace('#include <opaque_fragment>', `#include <opaque_fragment>
 if (vSurf > 1.5 && vSurf < 2.5) {
@@ -403,7 +435,7 @@ if (vSurf > 1.5 && vSurf < 2.5) {
     float fresnel = 0.45 + 0.5 * pow(1.0 - facing, 2.0);
     vec3 sky = mix(vec3(0.07, 0.08, 0.09), uHazeColor * 1.3, clamp(0.35 + 0.5 * normalize(vCableNormal).y + 0.3 * (1.0 - facing), 0.0, 1.0));
     gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.6, sky, fresnel);
-} else if (vSurf > 2.5) {
+} else if (vSurf > 2.5 && vSurf < 3.5) {
     gl_FragColor.rgb += diffuseColor.rgb * 0.35;
 }`);
                 vs = vs.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\ncableSetup();\nif (aPath.w > 0.5) objectNormal = cableTurn(objectNormal);')
@@ -412,7 +444,7 @@ if (vSurf > 1.5 && vSurf < 2.5) {
             }
             shader.vertexShader = vs;
         };
-        material.customProgramCacheKey = () => `cablecars2|${lines ? 'lines' : 'mesh'}`;
+        material.customProgramCacheKey = () => `cablecars3|${lines ? 'lines' : 'mesh'}`;
         material.needsUpdate = true;
         return typeof LandShade !== 'undefined' && LandShade.haze ? LandShade.haze(material) : material;
     }
@@ -436,13 +468,16 @@ if (vSurf > 1.5 && vSurf < 2.5) {
     // A buffer of triangles (or segments) with the motion attributes; colours in sRGB, kept linear
     static builder(lines = false) {
         const pos = [], nor = [], col = [], path = [], move = [], width = [], surf = [];
-        // (each colour's surface in the shader: 1 concrete or render, its joints and grime; 2 glass, the sky in it;
-        // 3 a lit inside)
-        const C = WorldCableCars.COLOURS, kinds = new Map([[C.wall, 1], [C.concrete, 1], [C.glass, 2], [C.sky, 2], [C.inside, 3]]);
+        // (each colour's surface in the shader: 1 concrete cast in boards, its joints, tie holes and stains; 2 glass, the
+        // sky in it; 3 a lit inside; 4 render; 5 a metal roof, its seams along the building, whose turn is the fraction;
+        // 6 boards)
+        const C = WorldCableCars.COLOURS, kinds = new Map([[C.wall, 4], [C.concrete, 1], [C.plinth, 1], [C.glass, 2], [C.sky, 2], [C.inside, 3], [C.roof, 5], [C.timber, 6]]);
+        let turned = 0;
+        const surface = c => { const kind = kinds.get(c) || 0; return kind === 5 ? 5.05 + 0.9 * turned : kind; };
         let anim = [0, 0, 0, 0], motion = [0, 0, 0, 0], w = 0;
         const lin = new Map();
         const colour = c => { const key = c.join(','); if (!lin.has(key)) lin.set(key, WorldCableCars.linear(c)); return lin.get(key); };
-        const vertex = (p, n, c) => { pos.push(p[0], p[1], p[2]); nor.push(n[0], n[1], n[2]); const l = colour(c); col.push(l[0], l[1], l[2]); path.push(...anim); move.push(...motion); width.push(w); surf.push(kinds.get(c) || 0); };
+        const vertex = (p, n, c) => { pos.push(p[0], p[1], p[2]); nor.push(n[0], n[1], n[2]); const l = colour(c); col.push(l[0], l[1], l[2]); path.push(...anim); move.push(...motion); width.push(w); surf.push(surface(c)); };
         const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
         const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
         const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -452,6 +487,8 @@ if (vSurf > 1.5 && vSurf < 2.5) {
             moving(a, m) { anim = a; motion = m; return b; },
             still() { anim = [0, 0, 0, 0]; motion = [0, 0, 0, 0]; return b; },
             width(v) { w = v; return b; },
+            // The building's heading, for what runs along it (a roof's seams)
+            turn(yaw) { turned = (((yaw / Math.PI) % 1) + 1) % 1; return b; },
             tri(p, q, r, c) { const n = unit(cross(sub(q, p), sub(r, p))); vertex(p, n, c); vertex(q, n, c); vertex(r, n, c); return b; },
             quad(p, q, r, s, c) { b.tri(p, q, r, c); b.tri(p, r, s, c); return b; },
             // A quad shaded from `low` at its first edge (p, q) to `high` at its second (r, s): glass that takes the sky
@@ -484,7 +521,7 @@ if (vSurf > 1.5 && vSurf < 2.5) {
                 const u = unit(cross(d, up)), v = cross(d, u);
                 const ring = (o) => Array.from({ length: sides }, (_, k) => { const a = (2 * Math.PI * (k + 0.5)) / sides; return [o[0] + (u[0] * Math.cos(a) + v[0] * Math.sin(a)) * r, o[1] + (u[1] * Math.cos(a) + v[1] * Math.sin(a)) * r, o[2] + (u[2] * Math.cos(a) + v[2] * Math.sin(a)) * r]; });
                 const A = ring(p), B = ring(q);
-                for (let k = 0; k < sides; k++) b.quad(A[k], A[(k + 1) % sides], B[(k + 1) % sides], B[k], c);
+                for (let k = 0; k < sides; k++) b.quad(A[(k + 1) % sides], A[k], B[k], B[(k + 1) % sides], c);
                 return b;
             },
             // A tapered upright: radius r0 at y0, r1 at y1, `sides` faces, a cap on top
@@ -492,8 +529,8 @@ if (vSurf > 1.5 && vSurf < 2.5) {
                 for (let k = 0; k < sides; k++) {
                     const a0 = (2 * Math.PI * k) / sides, a1 = (2 * Math.PI * (k + 1)) / sides;
                     const p = (a, r, y) => [x + Math.sin(a) * r, y, z + Math.cos(a) * r];
-                    b.quad(p(a0, r0, y0), p(a1, r0, y0), p(a1, r1, y1), p(a0, r1, y1), c);
-                    b.tri(p(a0, r1, y1), p(a1, r1, y1), [x, y1, z], c);
+                    b.quad(p(a1, r0, y0), p(a0, r0, y0), p(a0, r1, y1), p(a1, r1, y1), c);
+                    b.tri(p(a1, r1, y1), p(a0, r1, y1), [x, y1, z], c);
                 }
                 return b;
             },
@@ -570,7 +607,7 @@ if (vSurf > 1.5 && vSurf < 2.5) {
                 const a = at(k), b = at(k + 1), d = at(k + 2);
                 const mean = [0, 1, 2].map(i => toSrgb((a.c[i] + b.c[i] + d.c[i]) / 3));
                 const G = WorldCableCars.GLASS;
-                tris.push([a.p, b.p, d.p, mean.every((v, i) => Math.abs(v - P[i]) < 0.02) ? 'paint' : mean.every((v, i) => Math.abs(v - G[i]) < 0.02) ? 'glass' : mean]);
+                tris.push([a.p, d.p, b.p, mean.every((v, i) => Math.abs(v - P[i]) < 0.02) ? 'paint' : mean.every((v, i) => Math.abs(v - G[i]) < 0.02) ? 'glass' : mean]);
             }
         }
         return tris;
@@ -739,6 +776,7 @@ if (vSurf > 1.5 && vSurf < 2.5) {
             box.z -= nz * off;
         }
         const yaw = p.heading, floor = p.floor, foot = p.foot;
+        b.turn(yaw);
         // (a raised station's rope stands higher over its floor: its walls rise with it)
         const H = Math.max(p.y - floor + 2.5, line.service ? K.height * 0.75 : Math.max(K.height, Math.min(K.height * 1.6, Math.sqrt(box.w * box.d) * 0.45)));
         const timber = line.kind === 'drag' || line.kind === 'goods';
@@ -777,10 +815,14 @@ if (vSurf > 1.5 && vSurf < 2.5) {
             // (the base storey, its foot to the platform, a door and two small windows on each long side)
             b.box(box.x, box.z, foot, platform, box.w, box.d, yaw, base, { top: false });
             if (platform - floor > 2.6) for (const side of [-1, 1]) {
-                const i = side * (hw + 0.02);
+                const i = side * (hw + 0.06);
                 b.quad(at(i, -1, floor), at(i, 1, floor), at(i, 1, floor + 2.2), at(i, -1, floor + 2.2), C.dark);
             }
-            b.box(box.x, box.z, platform - 0.05, platform + 0.25, box.w, box.d + (ends.length ? nose : 0), yaw, C.plinth, { bottom: false });
+            // (the platform's slab, a ledge out past the walls all round and under the canopy: as wide as the walls, its
+            // edge fought with theirs)
+            const j0 = ends.includes(-1) ? -hd - nose : -hd, j1 = ends.includes(1) ? hd + nose : hd, ledge = 0.14;
+            const [lx, , lz] = at(0, (j0 + j1) / 2, 0);
+            b.box(lx, lz, platform - 0.05, platform + 0.25, box.w + 2 * ledge, j1 - j0 + 2 * ledge, yaw, C.plinth, { bottom: true });
             // (the hall's walls: the sides in courses with windows; the closed end with a door; each rope end open)
             const win = [platform + 1.1, Math.max(platform + 1.8, roof - 0.9)];
             const bands = timber ? [[platform, roof, walls]] : [[platform, win[0], walls], [win[0], win[1], C.glass], [win[1], roof, walls]];
@@ -794,21 +836,27 @@ if (vSurf > 1.5 && vSurf < 2.5) {
                         u += dir * pier;
                         if (k === n) break;
                         b.shade(point(u, y0), point(u + dir * 2.6, y0), point(u + dir * 2.6, y1), point(u, y1), C.glass, C.sky);
+                        // (its frame, two uprights and a rail, and the sill under it, 0.06 m out)
+                        const bar = (a0, a1, v0, v1, c) => b.quad(point(u + dir * a0, v0, 0.06), point(u + dir * a1, v0, 0.06), point(u + dir * a1, v1, 0.06), point(u + dir * a0, v1, 0.06), c);
+                        for (const a of [0, 0.83, 1.69, 2.52]) bar(a, a + 0.08, y0, y1, C.steelDark);
+                        for (const v of [y0, y1 - 0.08, ...(y1 - y0 > 2 ? [y0 + (y1 - y0) * 0.62] : [])]) bar(0.08, 2.52, v, v + 0.08, C.steelDark);
+                        bar(-0.12, 2.72, y0 - 0.14, y0, C.plinth);
                         u += dir * 2.6;
                     }
                 }
             };
             // (the side walls run out past an open end as the canopy's cheeks)
-            const j0 = ends.includes(-1) ? -hd - nose : -hd, j1 = ends.includes(1) ? hd + nose : hd;
             for (const side of [-1, 1]) {
-                wall((u, y) => at(side * hw, u, y), side < 0 ? j1 : j0, side < 0 ? j0 : j1);
+                wall((u, y, out = 0) => at(side * (hw + out), u, y), side < 0 ? j1 : j0, side < 0 ? j0 : j1);
             }
             for (const j of [-1, 1]) {
                 const y = j * hd;
                 if (!ends.includes(j)) {
-                    wall((u, yy) => at(u, y, yy), j * hw, -j * hw);
-                    // (a door for the crew)
-                    b.quad(at(-j * 0.6, y + j * 0.02, platform + 0.25), at(j * 0.6, y + j * 0.02, platform + 0.25), at(j * 0.6, y + j * 0.02, platform + 2.3), at(-j * 0.6, y + j * 0.02, platform + 2.3), C.dark);
+                    wall((u, yy, out = 0) => at(u, y + j * out, yy), j * hw, -j * hw);
+                    // (a door for the crew, in the wall between two windows)
+                    const n = timber ? 0 : Math.max(1, Math.floor((box.w - 1) / 3.2)), pier = (box.w - n * 2.6) / (n + 1), wide = Math.min(1.1, n ? pier - 0.2 : 1.1) / 2;
+                    const u = n ? j * hw - j * (Math.floor((n + 1) / 2) * (2.6 + pier) + pier / 2) : 0, out = y + j * 0.08;
+                    b.quad(at(u + j * wide, out, platform + 0.25), at(u - j * wide, out, platform + 0.25), at(u - j * wide, out, platform + 2.3), at(u + j * wide, out, platform + 2.3), C.dark);
                     continue;
                 }
                 // (the rope end: the end wall closed round a mouth wide enough for both lanes, from the platform to
@@ -817,7 +865,9 @@ if (vSurf > 1.5 && vSurf < 2.5) {
                 // (one mouth for a loop's two lanes, which run close; one for each track of a tram, a pier between)
                 const mTop = Math.min(roof - slab - 0.3, p.y + 1.6);
                 const half = K.gauge / 2;
-                const mouths = line.kind === 'tram' ? [[-half - 2.2, -half + 2.2], [half - 2.2, half + 2.2]] : [[-Math.min(hw - 0.6, half + 1.6), Math.min(hw - 0.6, half + 1.6)]];
+                // (none wider than the hall: a tram's lanes stand near its side walls, and what stands in a berth came out
+                // through them)
+                const most = hw - 0.4, mouths = line.kind === 'tram' ? [[Math.max(-most, -half - 2.2), -half + 2.2], [half - 2.2, Math.min(most, half + 2.2)]] : [[-Math.min(hw - 0.6, half + 1.6), Math.min(hw - 0.6, half + 1.6)]];
                 // (how deep the mouth runs: past a loop's wheel at the rope's end, or a tram's berth, inside the walls)
                 const pj = (p.x - box.x) * sn + (p.z - box.z) * cs;
                 const reach = line.K.motion === 'loop' || line.K.motion === 'still' ? Math.abs(y - pj) + K.gauge / 2 + 1.5 : Math.min(hd * 1.2, 9);
@@ -826,9 +876,9 @@ if (vSurf > 1.5 && vSurf < 2.5) {
                 const edges = [-hw, ...mouths.flat().map(v => Math.max(-hw + 0.4, Math.min(hw - 0.4, v))), hw];
                 for (let k = 0; k + 1 < edges.length; k++) {
                     const u0 = edges[k], u1 = edges[k + 1], inMouth = k % 2 === 1;
-                    b.quad(at(j * u0, y, inMouth ? mTop : platform), at(j * u1, y, inMouth ? mTop : platform), at(j * u1, y, roof - slab), at(j * u0, y, roof - slab), walls);
+                    b.quad(at(j * u1, y, inMouth ? mTop : platform), at(j * u0, y, inMouth ? mTop : platform), at(j * u0, y, roof - slab), at(j * u1, y, roof - slab), walls);
                     if (!inMouth) continue;
-                    b.quad(at(-j * -u0, deep, platform), at(-j * -u1, deep, platform), at(-j * -u1, deep, mTop), at(-j * -u0, deep, mTop), C.inside);
+                    b.quad(at(j * u1, deep, platform), at(j * u0, deep, platform), at(j * u0, deep, mTop), at(j * u1, deep, mTop), C.inside);
                     for (const u of [u0, u1]) b.quad(at(j * u, y, platform), at(j * u, deep, platform), at(j * u, deep, mTop), at(j * u, y, mTop), C.inside);
                     b.quad(at(j * u0, deep, mTop), at(j * u1, deep, mTop), at(j * u1, y, mTop), at(j * u0, y, mTop), C.inside);
                 }
@@ -846,17 +896,29 @@ if (vSurf > 1.5 && vSurf < 2.5) {
                     b.box(ex, ez, platform + 0.25, platform + 0.32, u1 - u0, 0.5, yaw, C.concrete);
                 }
                 const mouth = y + j * nose;
-                for (const side of [-1, 1]) b.box(box.x + (side * (hw - 0.25)) * cs + mouth * sn, box.z - (side * (hw - 0.25)) * sn + mouth * cs, platform, roof - slab, 0.5, 0.5, yaw, walls);
+                for (const side of [-1, 1]) b.box(box.x + (side * (hw - 0.31)) * cs + mouth * sn, box.z - (side * (hw - 0.31)) * sn + mouth * cs, platform, roof - slab, 0.5, 0.5, yaw, walls);
                 const [sx, , sz] = at(0, y + j * 0.6, 0);
                 b.box(sx, sz, p.y - 0.75, p.y - 0.15, mw * 2 + 0.4, 0.6, yaw, C.steelDark);
                 b.box(sx, sz, platform, p.y - 0.75, 0.4, 0.4, yaw, C.steelDark);
             }
             // (the flat roof: a slab with eaves past the walls and the canopy, its fascia the slab's own grey)
             b.box(box.x + ((j0 + j1) / 2) * sn, box.z + ((j0 + j1) / 2) * cs, roof - slab, roof, box.w + 2 * eave, j1 - j0 + 2 * eave, yaw, C.roof, { bottom: true });
+            // (the gutters' pipes down the ends of the long sides)
+            if (!timber) for (const i of [-1, 1]) for (const j of [j0 + 0.25, j1 - 0.25]) {
+                const top = at(i * (hw + 0.24), j, roof - slab), low = at(i * (hw + 0.24), j, foot);
+                b.member(low, top, 0.07, C.steelDark, 5);
+            }
             // (the machine room over the closed end, or the middle of a middle station)
             if (!timber && box.d > 8) {
                 const mj = ends.length === 1 ? -ends[0] * hd * 0.55 : 0, md = Math.min(box.d * 0.35, 9);
                 b.box(box.x + mj * sn, box.z + mj * cs, roof, roof + 2.6, box.w * 0.55, md, yaw, walls, { topColour: C.roof });
+                // (its louvres, and a vent's cowl on the roof beside it)
+                for (const side of [-1, 1]) for (let k = 0; k < 4; k++) {
+                    const i = side * (box.w * 0.275 + 0.06), y = roof + 0.8 + k * 0.32;
+                    b.quad(at(i, mj - 0.9, y), at(i, mj + 0.9, y), at(i, mj + 0.9, y + 0.2), at(i, mj - 0.9, y + 0.2), C.steelDark);
+                }
+                const [vx, , vz] = at(hw * 0.75, mj, 0);
+                b.box(vx, vz, roof, roof + 0.9, 0.9, 0.9, yaw, C.steelDark);
             }
         }
         // (a loop's wheel at the rope's height, the cabins turn round it)
