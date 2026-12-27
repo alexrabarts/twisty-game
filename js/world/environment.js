@@ -78,8 +78,10 @@ class WorldEnvironment {
     static get MEET_BEND() { return Math.PI / 6; }
     // ... but for a node of two roads alone, one road whatever its corner, up to this: each ended square to its own
     // heading, and the corner's outside stood open, a notch of grass in the asphalt (the lookout above Airolo). Past
-    // it the mitre is longer than the row before the end
-    static get MEET_CORNER() { return (Math.PI * 11) / 18; }
+    // it the mitre is longer than the row before the end. Only where that notch is MEET_NOTCH_M wide or more: at a slighter
+    // corner of two narrow roads the walls beside them kinked with the mitre
+    static get MEET_CORNER() { return (Math.PI * 103) / 180; }
+    static get MEET_NOTCH_M() { return 2; }
     // and only within this far of the ride, between roads at least this long
     static get MEET_REACH_M() { return 40; }
     static get SIDE_MAPPED_M() { return 0.3; }
@@ -118,10 +120,10 @@ class WorldEnvironment {
     static cornerOut(a, b, R = WorldEnvironment.CORNER_M) {
         return Math.max(R, Math.min(a, b)) - Math.hypot(Math.max(0, R - a), Math.max(0, R - b));
     }
-    // Two roads that run side by side are joined by a wider curve, which closes a gap of 3.4 m between them where CORNER_M
+    // Two roads that run side by side are joined by a wider curve, which closes a gap of 3 m between them where CORNER_M
     // closes 2 m: the strip of grass left there was a ragged tongue in the asphalt (the lookout above Airolo). (x, z) the
     // place, `p` and `q` the nearest points of the two roads' middles: how nearly the place lies on a line between them
-    static get CORNER_BESIDE_M() { return 5.8; }
+    static get CORNER_BESIDE_M() { return 5.1; }
     static cornerRadius(x, z, p, q) {
         const R = WorldEnvironment.CORNER_M, ax = p.x - x, az = p.z - z, bx = q.x - x, bz = q.z - z;
         const facing = -(ax * bx + az * bz) / (Math.hypot(ax, az) * Math.hypot(bx, bz) || 1);
@@ -129,7 +131,7 @@ class WorldEnvironment {
     }
     // How far from a side road the ride's verge stops beside its carriageway: where the curve is this far (0.15 m) out
     static get CORNER_CUT_OUT_M() { return 2.5; }
-    static get CORNER_CUT_BESIDE_M() { return 3.4; }
+    static get CORNER_CUT_BESIDE_M() { return 3; }
     // A road within this of a dam's top under it stands on the dam: no wall of its own there (edge foot, onCrest)
     static get CREST_CARRY_M() { return 1.5; }
     // A side road within this of the ride's height under the ride's verge keeps the ground the ride lays there under it
@@ -3438,7 +3440,9 @@ class WorldEnvironment {
         const off = (a, b) => { const t = a.h + Math.PI - b.h; return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); };
         const best = a => leaves.filter(b => b !== a).sort((b, c) => off(a, b) - off(a, c))[0];
         const self = leaves.find(e => e.id === edgeId), other = self && best(self);
-        if (!other || best(other) !== self || off(self, other) >= (pair ? WorldEnvironment.MEET_CORNER : WorldEnvironment.MEET_BEND)) return null;
+        if (!other || best(other) !== self) return null;
+        const turn = off(self, other), notch = pair && self.width * Math.tan(Math.min(turn, 3) / 2) >= WorldEnvironment.MEET_NOTCH_M;
+        if (turn >= (notch ? WorldEnvironment.MEET_CORNER : WorldEnvironment.MEET_BEND)) return null;
         // (the other road runs away from the node: as the row runs where the row is this road's last)
         return atStart ? other.h + Math.PI : other.h;
     }
