@@ -62,3 +62,36 @@ describe('the group behind slow cars', () => {
         }, 600000);
     }
 });
+
+// A player that stays behind a car (the owner, 2026-12-27: "the ai still isn't overtaking traffic"): a rider passed the
+// car next ahead of it alone, so a player in between held the whole group for as long as it sat there itself, 208 s of
+// the first 240
+describe('the group behind a player who follows a car', () => {
+    test('the riders go by the player and the car, and touch neither', async () => {
+        const { fetchFn } = diskFetch();
+        const env = await WorldEnvironment.load(new THREE.Scene(), { id: 'airolo-lookout', fetchFn, models: null, digest: async () => '0' });
+        env.scenery.buildTile = () => null;
+        const waits = new Map();
+        let longest = 0, held = 0, front = 0;
+        const { overlaps } = groupRide(game, env, {
+            rider: CHARACTERS[0], seed: 7, cars: true, seconds: 180, player: { s: 130, pace: () => 17 },
+            onFrame: ({ traffic, riders, playerS }) => {
+                const line = traffic.group.line, me = line.findIndex(e => !e.ride && !e.car);
+                const stuck = me > 0 && line[me - 1].car && line[me - 1].s - line[me].s < 25;
+                if (stuck) held++;
+                front = riders.filter(bike => bike.ride.s > playerS).length;
+                for (const { ride } of riders) {
+                    if (stuck && !ride.pass.phase && ride.s < playerS && playerS - ride.s < QUEUE_M) {
+                        waits.set(ride, (waits.get(ride) || 0) + 1);
+                        longest = Math.max(longest, waits.get(ride) / 60);
+                    } else waits.delete(ride);
+                }
+            }
+        });
+        console.log(`the player ${Math.round(held / 60)} s behind a car, ${front} riders in front of it at the end, the longest wait ${Math.round(longest)} s`);
+        expect(held / 60).toBeGreaterThan(60);
+        expect(overlaps.filter(o => [o.a, o.b].some(v => v === 'car' || v === 'player'))).toEqual([]);
+        expect(front).toBeGreaterThanOrEqual(4);
+        expect(longest).toBeLessThan(40);
+    }, 600000);
+});
