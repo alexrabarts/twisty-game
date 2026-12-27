@@ -3310,3 +3310,11 @@ A frame at High on leg 7 draws 566 meshes, with the shadow map's, and 519 of the
 - **The clocks** (wind, streams, cable cars, the tunnels' movers and the like) each have one holder in the game, and go in the buffer the draws share.
 - **What the check caught**: every mesh was sent for three draws after the origin moved, and one that was out of the picture in those kept the old place, up to 480 m off. An age that each draw compares replaced the count. The check draws a frame, sends everything and compares every buffer: no difference left in 350 frames of rides on legs 7 and 4 by day, night and dawn, over two changes of level and two jumps along the road. `gpu-still.test.js` holds the rule.
 - The processor's time to draw one frame from three fixed places on leg 7 (Mac mini, High, 2880 x 1800): 3.4 to 4.2 ms before, 2.1 to 2.8 after. The whole frame there, which waits for the graphics chip, is 0.1 to 0.3 ms shorter. A phone's processor is several times slower, so it should gain more; that is not measured.
+
+## WebGPU: a plain shape for the trees far off (27 December 2026)
+
+Each part of the picture was hidden in turn, on leg 7 at High (Mac mini, 2880 x 1800). At km 5.2 the trees took 5.5 ms of a frame of 12.6: about 94 000 of them past 330 m, 58 to 70 triangles each, and seven in ten of the trees there stand over 2.4 km off, where one is 6 pixels tall.
+
+- **`GpuForest.speck`** makes a fourth level out of the far shape: covering as much of the view, of the colours it has at each height, in 12 triangles (a conifer) or 16 (a broadleaf). It is drawn from `FAR_M`, 900 m, where a tree is under 20 pixels tall, with the same change over a band of distance as the other levels. Bushes keep theirs: too few are drawn that far off.
+- A whole frame: 12.6 to 9.0 ms at km 5.2, and 9.0 to 8.2 at km 0.7, with as many trees. At full size the far woods are a little smoother than before.
+- **Tried and dropped: 32 bits a pixel for the scene's colour, as WebGL has.** It looked 1.1 to 1.4 ms faster, but the road was missing from the timed picture: WebGPU refuses its soft edge (`alphaToCoverage`) on a format with no alpha, and every draw list with it. With the edge's cover worked out in the shader the pictures matched and the time was the same as before.

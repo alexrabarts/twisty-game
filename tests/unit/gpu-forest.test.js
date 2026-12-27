@@ -79,3 +79,56 @@ describe('the tiles the forest follows', () => {
         expect(born(10)).toBeGreaterThanOrEqual(0);
     });
 });
+
+describe('the plain shape of a tree far off', () => {
+    // A crown of `low` to `top` on a red-brown trunk down to the ground, coloured as the models are
+    const tree = (crown, low) => {
+        const trunk = new THREE.CylinderGeometry(0.3, 0.3, low + 1, 5).toNonIndexed(), parts = [[trunk.translate(0, (low + 1) / 2, 0), [0.05, 0.03, 0.02]], [crown.toNonIndexed(), [0.04, 0.08, 0.06]]];
+        const pos = [], hues = [];
+        for (const [g, c] of parts) { pos.push(...g.attributes.position.array); for (let i = 0; i < g.attributes.position.count; i++) hues.push(...c.map(q => Math.round(q * 65535))); }
+        const out = new THREE.BufferGeometry();
+        out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        out.setAttribute('color', new THREE.BufferAttribute(new Uint16Array(hues), 3, true));
+        return out;
+    };
+    // How much of the view a shape covers from the side, over the turns
+    const cover = geometry => {
+        geometry.computeBoundingBox();
+        const { position } = geometry.attributes, index = geometry.index, n = index ? index.count : position.count, { min, max } = geometry.boundingBox;
+        let sum = 0;
+        for (let k = 0; k < 200; k++) {
+            const y = min.y + (max.y - min.y) * (k + 0.5) / 200;
+            for (let a = 0; a < 8; a++) {
+                const c = Math.cos(a / 8 * Math.PI), s = Math.sin(a / 8 * Math.PI);
+                let most = 0;
+                for (let i = 0; i < n; i += 3) for (let e = 0; e < 3; e++) {
+                    const p = [i + e, i + (e + 1) % 3].map(j => (index ? index.getX(j) : j)), y0 = position.getY(p[0]), y1 = position.getY(p[1]);
+                    if ((y0 - y) * (y1 - y) >= 0) continue;
+                    const t = (y - y0) / (y1 - y0), x = position.getX(p[0]) * (1 - t) + position.getX(p[1]) * t, z = position.getZ(p[0]) * (1 - t) + position.getZ(p[1]) * t;
+                    most = Math.max(most, Math.abs(x * c + z * s));
+                }
+                sum += 2 * most * (max.y - min.y) / 1600;
+            }
+        }
+        return sum;
+    };
+
+    test.each([
+        ['conifer', () => new THREE.ConeGeometry(3, 8, 9).translate(0, 6, 0)],
+        ['broadleaf', () => new THREE.IcosahedronGeometry(3, 1).translate(0, 5, 0)]
+    ])('a %s covers as much of the view, with at most 16 faces, all turned outward, and none of its trunk', (kind, crown) => {
+        const g = GpuForest.speck({ kind }, tree(crown(), 2)), { position, color } = g.attributes;
+        expect(g.index.count / 3).toBeLessThanOrEqual(16);
+        expect(cover(g) / cover(crown())).toBeGreaterThan(0.9);
+        expect(cover(g) / cover(crown())).toBeLessThan(1.1);
+        expect(g.boundingBox.min.y).toBeCloseTo(2, 5);
+        for (let i = 0; i < color.count; i++) expect(color.getY(i)).toBeCloseTo(0.08, 3);
+        expect(color.array.constructor).toBe(Uint16Array);
+        const middle = new THREE.Vector3(0, 5, 0), v = [0, 1, 2].map(() => new THREE.Vector3());
+        for (let i = 0; i < g.index.count; i += 3) {
+            v.forEach((q, k) => q.fromBufferAttribute(position, g.index.getX(i + k)));
+            const normal = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0]));
+            expect(normal.dot(v[0].clone().add(v[1]).add(v[2]).divideScalar(3).sub(middle))).toBeGreaterThan(0);
+        }
+    });
+});
