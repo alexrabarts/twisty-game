@@ -3325,3 +3325,7 @@ Since `38a4d6b7` (2 December) every marker hit crashed the bike. The owner rode 
 
 - A beacon, a cone and the barrier planks (`Roadworks.KNOCK_KEEP`) fall over away from the bike, stay down for the ride, and the bike goes on with 0.88, 0.94 and 0.75 of its speed and a short wobble. The side the wobble leans to comes from where the marker stood, not from a random draw, and it goes also once the bike is clear of the site.
 - The entry boards stand on posts and still crash the bike as they fall. The lights, the fence, the plant and the stores are solid as before.
+
+## The sun jumped where one time of day blends into the next (27 December 2026)
+
+The owner saw the light change at once at km 3.55 of the leg from Airolo to the lookout. `Game.blendTime` blended the x and the y of the sun's place and left out the z. So as a blend began the sun turned by 16 to 35 degrees in one frame, with every shadow and the shine on the road, and turned back in one frame as the blend ended. The sky's own blend (`Graphics.blendSky`) had the z. `blendTime` has it too now, and a test follows the sun through every pair of times.

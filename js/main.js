@@ -2169,7 +2169,7 @@ class Game {
     }
 
     // The light between two resolved times, `t` of the way to `b`; reused `out`
-    blendTime(a, b, t, out = this.timeBlend || (this.timeBlend = { sunOffset: { x: 0, y: 0 } })) {
+    blendTime(a, b, t, out = this.timeBlend || (this.timeBlend = { sunOffset: { x: 0, y: 0, z: 0 } })) {
         const number = (x, y) => x + (y - x) * t;
         const colour = (x, y) => AtmosphereTrack.lerpHex(x, y, t);
         out.key = t < 0.5 ? a.key : b.key;
@@ -2179,6 +2179,8 @@ class Game {
             .forEach(name => { out[name] = number(a[name], b[name]); });
         out.sunOffset.x = number(a.sunOffset.x, b.sunOffset.x);
         out.sunOffset.y = number(a.sunOffset.y, b.sunOffset.y);
+        // (left out, the sun turned by 16 to 35 degrees at once as a blend began, and back as it ended)
+        out.sunOffset.z = number(a.sunOffset.z || 0, b.sunOffset.z || 0);
         out.exposure = a.exposure !== undefined && b.exposure !== undefined ? number(a.exposure, b.exposure) : (t < 0.5 ? a.exposure : b.exposure);
         return out;
     }
