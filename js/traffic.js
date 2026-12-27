@@ -299,10 +299,11 @@ const GROUP = {
     // straights went by; and a rider with a keen one readyM to letBendM behind it takes its bends at bendShare of its
     // grip and gathers speed at accelShare of its pull, unless it chases the one ahead of it itself (else every rider of
     // a keen chain eased and none closed)
-    pass: { lookM: 35, gainMs: 6, gainMinMs: 2, roomM: 25, slackM: 60, backM: 3, apartM: 120, curveMax: 0.012, hairpinMax: 0.02, stepM: 5, carMs: 12, sightM: 60, goneM: 30, swingM: 2.2, inM: 16, acrossM: 0.4, clearM: 5, yield: 0.9, letM: 100, letS: 8, byMaxM: 220, playerMs: 4, bandM: 0.6, holdLeastMs: 8, car: { gainMs: 8, passPerS: 1.6, curveMax: 0.02, roomM: 14, fileM: 9 }, real: { gainMs: 7, roomS: 0.6, readyM: 14, windowM: 300, letBendM: 120, bendShare: 0.85, accelShare: 0.6 } },
+    pass: { lookM: 35, gainMs: 6, gainMinMs: 2, roomM: 25, slackM: 60, backM: 3, apartM: 120, curveMax: 0.012, hairpinMax: 0.02, stepM: 5, carMs: 12, sightM: 60, goneM: 30, swingM: 2.2, inM: 16, acrossM: 0.4, clearM: 5, yield: 0.9, letM: 100, letS: 8, byMaxM: 220, playerMs: 4, bandM: 0.6, holdLeastMs: 8, car: { gainMs: 8, passPerS: 1.6, curveMax: 0.035, roomM: 14, fileM: 9, heldM: 30, heldMs: 2 }, real: { gainMs: 7, roomS: 0.6, readyM: 14, windowM: 300, letBendM: 120, bendShare: 0.85, accelShare: 0.6 } },
     // Behind a car (`car`) the group does not wait as it does behind one of its own: every rider wants by, at passPerS or
     // its own keenness if that is more, up to gainMs faster than the car, on any road that bends no more than curveMax
-    // (a hairpin never). The riders of a queue go by in file: one behind a rider already out beside the car starts once
+    // (a bend of 29 m radius: no hairpin does, and the straight before and after one counts as straight). A player held
+    // up by a car within heldM, riding within heldMs of its speed, is passed with it (playerHeld). The riders of a queue go by in file: one behind a rider already out beside the car starts once
     // that one is fileM ahead of it and clear across, and never closes on it while both are out. Cars closer together than a rider needs to come back in
     // between (roomM) are passed as one row. A car further on stops a
     // pass only where the rider would come up to it before it is back in (roomM short of it). Before, one rider in the
@@ -1079,12 +1080,13 @@ class CrewGroup {
         return d;
     }
 
-    straight(s, length, curveMax = GROUP.pass.curveMax) {
+    // (`hairpins`: whether a hairpin's stretch counts, which the map draws some 60 m past the bend itself on both sides)
+    straight(s, length, curveMax = GROUP.pass.curveMax, hairpins = true) {
         const P = GROUP.pass, route = this.env.route;
         for (let d = 0; d <= length; d += P.stepM) {
             const at = Math.max(0, Math.min(route.length, s + d));
             if (Math.abs(route.laneCurve(route.toUnits(at), 1, 0, 0, this.laneSample).curvature) > curveMax) return false;
-            if (route.kindAt && route.kindAt(at, this.kindSample).hairpin > P.hairpinMax) return false;
+            if (hairpins && route.kindAt && route.kindAt(at, this.kindSample).hairpin > P.hairpinMax) return false;
         }
         return true;
     }
@@ -1196,6 +1198,14 @@ class CrewGroup {
         return Math.abs(this.traffic.leadOff(lead, 1)) < P.bandM;
     }
 
+    // Whether line[j] is the player on its lane, held up by the car next ahead of it (P.car.heldM of road, no more than
+    // heldMs faster than it). Not in free roam, where the player leads
+    playerHeld(j) {
+        const C = GROUP.pass.car, me = this.line[j], next = this.line[j - 1], lead = this.lead;
+        if (this.traffic.roam || !lead || me !== this.playerEntry || !next || !next.car || !this.player || this.player.crashed) return false;
+        return next.s - me.s < C.heldM + next.car.half && lead.speed < next.speed + C.heldMs && Math.abs(this.traffic.leadOff(lead, 1)) < GROUP.pass.bandM;
+    }
+
     // Whether the player (a line entry ahead of the rider) is in front of it: clearly ahead (frontM past its front), or
     // ahead on its lane line (as the following rule reads it, CONTACT.follow)
     inFront(ride, entry) {
@@ -1239,14 +1249,19 @@ class CrewGroup {
         const file = line[j].ride && line[j].ride.pass.phase && line[j].ride.pass.target && line[j].ride.pass.target.car ? line[j].ride : null;
         if (file) {
             while (j > 0 && line[j].ride && line[j].ride.pass.phase) j--;
-            if (!line[j].car || !file.pass.row.includes(line[j].car) || file.pass.phase === 'back' || !file.pass.clear || file.s - ride.s < P.car.fileM + this.boxM) return;
+            const last = this.playerHeld(j) ? line[j - 1].car : line[j].car;
+            if (!last || !file.pass.row.includes(last) || file.pass.phase === 'back' || !file.pass.clear || file.s - ride.s < P.car.fileM + this.boxM) return;
         }
-        const rear = line[j], car = !!rear.car;
+        // (nor is a player who follows a car: they go by the two of them. A rider passed the car next ahead of it alone, so
+        // while the player sat behind a car the whole group behind it sat there too)
+        const held = this.playerHeld(j);
+        const rear = line[j], car = !!rear.car || held;
         if (rear.s - ride.s > P.lookM) return;
-        if (!this.wants(ride, rear)) return;
+        if (!held && !this.wants(ride, rear)) return;
+        if (held) j--;
         // (cars too close together to come back in between are passed as one, up to the one in front)
         let front = j;
-        const row = car ? [rear.car] : null;
+        const row = car ? [line[j].car] : null;
         while (car && front > 0 && line[front - 1].car && line[front - 1].s - line[front].s < P.car.roomM + line[front - 1].car.half + line[front].car.half) row.push(line[--front].car);
         const ahead = line[front], gap = ahead.s - ride.s;
         if (ahead.ride ? ahead.ride.pass.phase || ahead.ride.state !== 'ride' : !ahead.car && !this.playerPassable()) return;
@@ -1282,6 +1297,7 @@ class CrewGroup {
         ride.pass.target = ahead.ride || (ahead.car ? ahead : 'player');
         ride.pass.row = row;
         ride.pass.rear = car ? rear : null;
+        ride.pass.held = held;
         ride.pass.phase = 'out';
         ride.pass.startS = ride.s;
         ride.pass.gain = gain;
@@ -1302,7 +1318,7 @@ class CrewGroup {
     clearRoad(s, length, speed, passed = null) {
         const P = GROUP.pass, route = this.env.route, works = this.env.roadworks;
         if (works && (works.siteAt(s, Roadworks.BLEND_M) || works.siteAhead(s, 1, length + P.sightM))) return false;
-        if (!this.straight(s, length, passed ? P.car.curveMax : P.curveMax)) return false;
+        if (!this.straight(s, length, passed ? P.car.curveMax : P.curveMax, !passed)) return false;
         const reach = length + P.carMs * length / Math.max(speed, 1) + P.sightM;
         for (const car of this.traffic.cars) {
             if (passed && passed.includes(car)) continue;
@@ -1335,7 +1351,7 @@ class CrewGroup {
         const tv = target === 'player' ? lead.speed : target.bike.currentSpeed || 0;
         // Far enough behind the other to swing in and follow it
         // (behind a row of cars: behind its last)
-        const rear = pass.rear, behind = ride.s < (rear ? rear.s - rear.car.half + Roadworks.BIKE_HALF_M : ts) - (2 * Roadworks.BIKE_HALF_M + Roadworks.QUEUE_GAP_M + P.backM);
+        const rear = pass.rear, behind = ride.s < (rear ? rear.s - (rear.car ? rear.car.half - Roadworks.BIKE_HALF_M : 0) : ts) - (2 * Roadworks.BIKE_HALF_M + Roadworks.QUEUE_GAP_M + P.backM);
         if (pass.phase === 'back') {
             ride.capMs = Math.max(0, tv - P.gainMinMs);
             if (behind) this.endPass(ride, false);
@@ -1403,7 +1419,7 @@ class CrewGroup {
             if (ahead && !ahead.ride && !ahead.car && !this.inFront(ride, ahead)) ahead = i > 1 ? line[i - 2] : null;
             if (ahead && ahead.s - ride.s < L.lookM && !(ride.pass.phase === 'out' || ride.pass.phase === 'by' || ride.pass.phase === 'back')) {
                 // A rider that would pass the one ahead closes up to it first
-                const keen = ride.state === 'ride' && this.wants(ride, ahead);
+                const keen = ride.state === 'ride' && (this.wants(ride, ahead) || (!ahead.ride && !ahead.car && this.playerHeld(ahead === line[i - 1] ? i - 1 : i - 2)));
                 const gap = ride.gap * (1 - GROUP.mood.gap * ride.mood);
                 const want = keen ? L.gapMinM : Math.max(L.gapMinM, gap * Math.max(bike.currentSpeed || 0, 0.5 * bike.baseSpeed));
                 share = 1 + L.gain * (ahead.s - ride.s - want) / want;
@@ -1977,7 +1993,9 @@ class Traffic {
                 hold = Math.min(hold, room);
                 plan = Math.min(plan, room + (o.speed > 0 ? o.speed * o.speed / (2 * o.brake) : 0));
             }
-            if (lead && lead.direction === v.direction && (passing !== 'player' || !ride.pass.clear) && !v.verge) {
+            // (nor by a player behind the car it passes, once it is out clear of it: the player may be on its own way out)
+            const beside = passing && ride.pass.clear && (passing === 'player' || (ride.pass.held && !!lead && Math.abs(this.leadOff(lead, v.direction) - ride.off - AIMotorcycle.sideOf(v.vehicle)) > CONTACT.boxes.bike.width + GROUP.pass.acrossM));
+            if (lead && lead.direction === v.direction && !beside && !v.verge) {
                 const ahead = (lead.s - v.s) * v.direction;
                 // (a car is wider than a bike: its band is wider by the difference of the half widths, or a player in the car's
                 // own lane a little off its line was run into from behind)

@@ -3360,3 +3360,16 @@ The owner, with pictures: "the lookout car park still has patches not filled in"
 - **Two roads side by side are joined over a gap of 3.4 m**, not 2 m (`WorldEnvironment.cornerRadius`): the strip of grass between them was a ragged tongue in the asphalt.
 - **The land under such a corner is cut down to the roads** within 40 m of a node of the ride (`cutSlips`): in cells of 8 m it stood 0.24 m over the asphalt.
 - Left: where the strip leaves the ride its edge steps out by about 2 m, closed with gravel.
+
+## The riders go by a car the player sits behind (27 December 2026)
+
+The owner: "the ai still isn't overtaking traffic". The rules of 25 December were measured with a player that rides through the cars, which no player does.
+
+| Ride, first 240 s | Of the ride behind a car, before | After | Longest wait, before | After |
+|---|---|---|---|---|
+| lookout-andermatt, the player behind a car | 87% | 4% | 208 s | 16 s |
+| airolo-lookout, the player through the cars | 38% | 20% | 109 s | 39 s |
+
+- **A player between a rider and the car** stopped every pass: a rider passed only the car next ahead of it. A player held up by a car (`CrewGroup.playerHeld`) is now passed together with it. Not in free roam, where the player leads.
+- **Hairpins**: the map draws a hairpin's stretch some 60 m past the bend on both sides, and no pass started there. Behind a car only the bend itself counts now, up to a radius of 29 m (50 m before).
+- Left on lookout-andermatt: 40% behind a car with the player riding through, half of it in the single lane of the roadworks, where nobody passes.
