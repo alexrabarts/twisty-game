@@ -4367,7 +4367,9 @@ class WorldEnvironment {
         if (this.placeMesh) this.placeMesh.update(position);
         if (this.carPark) this.carPark.update(position);
         if (this.roadSigns) this.roadSigns.update(position, false, Number.isFinite(dtSec) && dtSec > 0);
-        if (this.rail) this.rail.update(position, dtSec);
+        // (a window built whole has its railway whole too: what the railway draws sets how far out the land keeps its
+        // detail, RailWorld.payLand, and built by the wall clock a busy host held other land than an idle one)
+        if (this.rail) this.rail.update(position, dtSec, budgetMs === Infinity ? Infinity : undefined);
         if (this.access) this.access.update(position, budgetMs === Infinity ? Infinity : undefined);
         if (Number.isFinite(dtSec) && dtSec > 0) this.streamClockMs += dtSec * 1000;
         this.streamer.update(position, s);
