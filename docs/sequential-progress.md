@@ -3406,3 +3406,11 @@ On gotthard-north the first pass of the ride ran 26 s, side by side at the 17 m/
 ## The ground at a road's edge takes the land's colour (27 December 2026)
 
 A straight bright green strip lay on the dry grass beside the side road at the lookout above Airolo. It was the short face from the verge down to the land. Where neither end of such a piece had a colour of its own it took one fixed green. It now takes the colour of the land at its place (`RoadMesh.landTint`), on every road, and the fixed green only while the land is not loaded.
+
+## Empty draws of stones and plants are left out on WebGPU (27 December 2026)
+
+On WebGPU the graphics card picks the stones, crags, shrubs and flowers in view, and each level of detail of each shape is one draw. Most of these draws had nothing in them, and some were not free: with the empty ones hidden (61 of 107 at km 0.7 of the first leg, 75 of 107 at km 5.2) a frame took 1.24 and 1.69 ms less. The blocks' near levels cost the most, some 0.1 ms each. Neither the index buffer, the shape, the material nor the shadow made the difference, and the reason inside the browser is not known.
+
+- `GpuStock.show` now hides a level when no chunk of its list is in range and in view, and leaves the picking out for a list with none. A new list draws all its levels for its first eight frames, so that each has its pipeline before the first stone comes near.
+- A whole frame at High, live against new, on the Mac mini: airolo-lookout km 0.7 7.71 to 6.45 ms, km 5.2 7.60 to 5.04; andermatt-goeschenen km 0.7 7.52 to 5.84, km 5.2 7.38 to 6.32. One run each; the live version read 6.7 to 7.6 at km 5.2 of the first leg over the day. The pictures are the same.
+- Tried and left out: one picture for the lean and the grain of the rock, and no reads of planes that hardly count (twelve reads a pixel down to two to six). It gained nothing at the two places of the first leg.

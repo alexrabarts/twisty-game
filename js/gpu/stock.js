@@ -9,6 +9,8 @@ const GpuStock = {
     ROOM: 2048,
     // How far behind the camera a thing that throws a shadow is still drawn (m)
     BEHIND_M: 20,
+    // Frames a new list draws all its levels, wanted or not, so that each has its pipeline before the first stone comes near
+    FRESH: 8,
 
     // The levels of detail of a shape: the geometry, from and to (m), the most drawn at once, whether it throws a shadow
     levels(name, kit, level) {
@@ -109,7 +111,7 @@ const GpuStock = {
         const array = new Float32Array(room * G.FLOATS);
         if (old) { array.set(old.array); G.undress(s, old); }
         const places = new THREE.StorageBufferAttribute(array, 4), from = T.storage(places, 'vec4', room * F).toReadOnly();
-        const list = { name, room, array, places, held: old ? old.held : [], high: old ? old.high : 0, meshes: [], passes: [], picks: [] };
+        const list = { name, room, array, places, held: old ? old.held : [], high: old ? old.high : 0, meshes: [], passes: [], picks: [], levels: [], fresh: G.FRESH };
         const levels = G.levels(name, s.kit, s.level), deep = R.RISE_M[name.slice(0, 4)] || (name.startsWith('shrub') ? R.RISE_M.shrub : R.RISE_M.plant);
         const call = new THREE.IndirectStorageBufferAttribute(new Uint32Array(levels.length * 5), 1), most = new THREE.StorageBufferAttribute(new Uint32Array(levels.map(l => Math.min(l.most, room))), 1);
         const calls = T.storage(call, 'uint', levels.length * 5), seen = T.instancedArray(levels.length, 'uint').toAtomic(), mosts = T.storage(most, 'uint', levels.length).toReadOnly();
@@ -160,6 +162,8 @@ const GpuStock = {
             mesh.matrixAutoUpdate = false;
             s.group.add(mesh);
             list.meshes.push(mesh);
+            // (how far off the largest of `wide` is still drawn: the pick's own rule)
+            list.levels.push({ near: l.near, far: l.far, cast: !!l.cast, ends: wide => (solid ? Math.sqrt(wide) * L.seen : Infinity) });
         });
         list.passes.push(T.Fn(() => { calls.element(T.instanceIndex.mul(T.uint(5)).add(T.uint(1))).assign(T.min(T.atomicLoad(seen.element(T.instanceIndex)), mosts.element(T.instanceIndex))); })().compute(levels.length));
         s.lists.set(name, list);
@@ -177,12 +181,43 @@ const GpuStock = {
             array.set(matrices.subarray(i * 16, i * 16 + 16), at);
             array.set([colours[i * 3], colours[i * 3 + 1], colours[i * 3 + 2], born], at + 16);
         }
-        const held = { name, start, count };
+        const held = { name, start, count, ...G.bounds(matrices, count) };
         list.held.push(held);
         list.held.sort((a, b) => a.start - b.start);
         list.high = Math.max(list.high, start + count);
         G.touch(list, start, count);
         return held;
+    },
+
+    // The ball round a chunk's places, and the most of `wide` and `size` among them (as the pick has them)
+    bounds(m, count) {
+        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        let wide = 0, size = 0;
+        for (let i = 0; i < count * 16; i += 16) {
+            for (let k = 0; k < 3; k++) { const v = m[i + 12 + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+            const w = Math.max(Math.hypot(m[i], m[i + 1], m[i + 2]), Math.hypot(m[i + 8], m[i + 9], m[i + 10]));
+            wide = Math.max(wide, w);
+            size = Math.max(size, Math.max(w, Math.hypot(m[i + 4], m[i + 5], m[i + 6])) * 1.8 + 0.3);
+        }
+        return { ball: new THREE.Sphere(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2), wide, size };
+    },
+
+    // Shows the levels of a list that some place may be drawn at, and says whether there is one. A draw with nothing in it
+    // is not free on WebGPU: some 60 of them took 1.2 to 1.7 ms of a frame's 7
+    show(list, eye, frustum) {
+        const G = GpuStock, wanted = list.levels.map(() => false), seen = G.seen || (G.seen = new THREE.Sphere());
+        for (const h of list.held) {
+            const d = h.ball.center.distanceTo(eye), from = d - h.ball.radius, to = d + h.ball.radius;
+            // (the pick lets a place in from 1.6 of its size outside the picture)
+            seen.center.copy(h.ball.center);
+            seen.radius = h.ball.radius + h.size * 1.6 + 1;
+            const inView = frustum.intersectsSphere(seen);
+            list.levels.forEach((l, k) => { if (to >= l.near && from < Math.min(l.far, l.ends(h.wide)) && (inView || (l.cast && from < G.BEHIND_M))) wanted[k] = true; });
+        }
+        const fresh = list.fresh > 0;
+        if (fresh) list.fresh--;
+        list.meshes.forEach((mesh, k) => { mesh.visible = fresh || wanted[k]; });
+        return fresh || wanted.includes(true);
     },
 
     // The first gap that holds `count` places
@@ -212,8 +247,10 @@ const GpuStock = {
         s.eye.value.copy(camera.position);
         s.now.value = performance.now() - s.began;
         s.view.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-        const passes = [];
+        const passes = [], frustum = GpuStock.frustum || (GpuStock.frustum = new THREE.Frustum());
+        frustum.setFromProjectionMatrix(s.view.value, camera.coordinateSystem);
         for (const list of s.lists.values()) {
+            if (!GpuStock.show(list, camera.position, frustum)) continue;
             for (const pick of list.picks) pick.count = Math.max(1, list.high);
             passes.push(...list.passes);
         }

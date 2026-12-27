@@ -31,6 +31,68 @@ describe('the lists of stones and plants', () => {
         expect(s.group.children).toHaveLength(0);
     });
 
+    // (three's frustum, so the test reads what the game reads)
+    test('a level is drawn where a place may be in it, and is left out where none is', () => {
+        const s = open(), camera = new THREE.PerspectiveCamera(70, 1.6, 0.1, 5000), frustum = new THREE.Frustum();
+        GpuStock.put('slab0', places(3, 0));
+        const list = s.lists.get('slab0'), L = Roadside.LEVELS.high;
+        const at = (x, y, z, look) => {
+            camera.position.set(x, y, z);
+            camera.lookAt(...look);
+            camera.updateMatrixWorld();
+            frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+            const any = GpuStock.show(list, camera.position, frustum), on = list.meshes.map(m => m.visible);
+            expect(any).toBe(on.includes(true));
+            return on;
+        };
+        // New: all are drawn, whatever is near
+        for (let i = 0; i < GpuStock.FRESH; i++) expect(at(0, 0, 3000, [0, 0, 0])).toEqual([true, true, true]);
+        expect(at(0, 0, 3000, [0, 0, 0])).toEqual([false, false, false]);
+        expect(at(0, 0, 10, [0, 0, 0])).toEqual([true, false, false]);
+        expect(at(0, 0, 34, [0, 0, 0])).toEqual([true, true, false]);
+        expect(at(0, 0, Roadside.BOX_M + 20, [0, 0, 0])).toEqual([false, false, true]);
+        expect(at(0, 0, Math.min(L.crag, L.seen) + 20, [0, 0, 0])).toEqual([false, false, false]);
+        // Behind the eye: close by for its shadow, further off not at all
+        expect(at(0, 0, 10, [0, 0, 100])).toEqual([true, false, false]);
+        expect(at(0, 0, 60, [0, 0, 100])).toEqual([false, false, false]);
+        GpuStock.drop();
+    });
+
+    // The pick on the card draws no place that `show` has left out: its rule again, place by place
+    test('no place the card would draw is in a level that is left out', () => {
+        const s = open(), camera = new THREE.PerspectiveCamera(70, 1.6, 0.1, 5000), frustum = new THREE.Frustum(), view = new THREE.Matrix4();
+        let seed = 7;
+        const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+        const rows = Array.from({ length: 12 }, () => { const w = 0.3 + 4 * rnd(); return [w, 0, 0, 0, 0, 0.3 + 3 * rnd(), 0, 0, 0, 0, w, 0, 60 * rnd(), 10 * rnd(), 60 * rnd(), 1]; });
+        GpuStock.put('slab1', { matrices: new Float32Array(rows.flat()), colours: new Float32Array(36) });
+        const list = s.lists.get('slab1'), L = Roadside.LEVELS.high;
+        list.fresh = 0;
+        let drawn = 0, left = 0;
+        for (let n = 0; n < 4000; n++) {
+            const reach = 20 + 400 * rnd(), a = 6.283 * rnd(), b = 6.283 * rnd();
+            camera.position.set(30 + reach * Math.cos(a), 30 * rnd(), 30 + reach * Math.sin(a));
+            camera.lookAt(camera.position.x + Math.cos(b), camera.position.y + rnd() - 0.5, camera.position.z + Math.sin(b));
+            camera.updateMatrixWorld();
+            view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+            frustum.setFromProjectionMatrix(view);
+            GpuStock.show(list, camera.position, frustum);
+            for (const r of rows) {
+                const foot = new THREE.Vector3(r[12], r[13], r[14]), d = foot.distanceTo(camera.position), wide = r[0], size = Math.max(wide, r[5]) * 1.8 + 0.3;
+                const c = new THREE.Vector4(foot.x, foot.y, foot.z, 1).applyMatrix4(view), edge = c.w + size * 1.6;
+                const inView = Math.abs(c.x) < edge && Math.abs(c.y) < edge && c.w > -size;
+                list.levels.forEach((l, k) => {
+                    if (!(d >= l.near && d < l.far && d < Math.sqrt(wide) * L.seen && (inView || (l.cast && d < GpuStock.BEHIND_M)))) return;
+                    drawn++;
+                    expect(list.meshes[k].visible).toBe(true);
+                });
+            }
+            left += list.meshes.filter(m => !m.visible).length;
+        }
+        expect(drawn).toBeGreaterThan(1000);
+        expect(left).toBeGreaterThan(1000);
+        GpuStock.drop();
+    });
+
     test.each(['slab0', 'chip2', 'rock1', 'shrub0', 'flower', 'grass0'])('the levels of %s follow on each other out to its reach', name => {
         const levels = GpuStock.levels(name, kit, 'high'), L = Roadside.LEVELS.high;
         levels.forEach((l, k) => expect(l.near).toBe(k ? levels[k - 1].far : 0));
