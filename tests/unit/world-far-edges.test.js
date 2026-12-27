@@ -38,7 +38,6 @@ import { stagesFor } from '../helpers/world-stages.js';
 const KNOWN = {
     'gotthard-north': 1,
     'lookout-andermatt': 2,
-    'airolo-lookout': 1,
     'goeschenen-susten': 4,
     'susten-gadmen': 4,
     'gadmen-innertkirchen': 0,

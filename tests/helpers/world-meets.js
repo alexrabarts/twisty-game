@@ -336,12 +336,12 @@ export function meetWindow(game, env, store, nodes, { areaM = 30, reachM = 40, l
                     const edgeKind = l.lat < 0 ? l.edgeL : l.edgeR;
                     const onEdge = edgeKind > 0 && Math.abs(Math.abs(l.lat) - (l.half - inset)) < lineHalf;
                     if (!onCentre && !onEdge) continue;
-                    // (the road that draws it: the ride for its own ribbon, else the side carriageway of its width whose
+                    // (the road that draws it: the ride for its own ribbon, else the side carriageway of its width there, as drawn, whose
                     // depth there is its distance in from the edge)
                     let owner = -1;
                     if (top.kind === 'side') {
                         let best = Infinity;
-                        for (const r of roads) if (r.road !== -1) { const miss = Math.abs(r.depth - (l.half - Math.abs(l.lat))) + Math.abs(graph.stubWidth(r.road) / 2 - l.half); if (miss < best) { best = miss; owner = r.road; } }
+                        for (const r of roads) if (r.road !== -1) { const half = r.depth + Math.hypot(r.x - gx, r.z - gz), miss = Math.abs(r.depth - (l.half - Math.abs(l.lat))) + Math.abs(half - l.half); if (miss < best) { best = miss; owner = r.road; } }
                     }
                     const over = roads.filter(r => r.road !== owner && r.depth >= 0.3 && !(owner !== -1 && env.carriageways.chainOf(owner).has(r.road)) && priority(r.road) > priority(owner));
                     if (over.length) rec.markings.push({ worst: onCentre ? 'centre' : 'edge', x: r2(gx), z: r2(gz), road: owner, over: over[0].road });

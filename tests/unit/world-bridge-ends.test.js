@@ -22,10 +22,10 @@ import { stagesFor } from '../helpers/world-stages.js';
 // 2026-12-22: 10 faces and 7 seams fewer, as the fills keep out of the ride's own other legs.
 // 2026-12-25: 93 faces fewer: a bank's end that stands on the land keeps its place)
 const KNOWN = {
-    'gotthard-north': { voids: 15, faces: 9 },
+    'gotthard-north': { voids: 15, faces: 8 },
     tremola: { voids: 4, faces: 5 },
     'airolo-lookout': { voids: 7, faces: 14 },
-    'lookout-andermatt': { voids: 25, faces: 11 },
+    'lookout-andermatt': { voids: 25, faces: 10 },
     'andermatt-goeschenen': { voids: 8, faces: 3 },
     'goeschenen-susten': { voids: 17, faces: 14, seams: 1 },
     'susten-gadmen': { voids: 33, faces: 6 },

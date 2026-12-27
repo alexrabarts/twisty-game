@@ -3388,3 +3388,13 @@ Found by `world-group` after the release of the passes above: on the whole Gotth
 - Cars too close together to come back in between are planned as one row, but the following rule ignored only the row's front car. The rear one held a rider beside it for 180 m and into the hairpin at s 10480 of the whole Gotthard ride. `CrewGroup.goesBy` now lets a rider go by every car of the row, and by the riders in the lane behind them, once it is clear of the widest.
 - `world-group`, "never in a hairpin", reads the bend itself (`route.hairpins`) and not its drawn stretch, which has some 60 m of straight road on both sides where riders pass cars. The owner approved this. It found the fault above.
 - Open, and older than today: on gotthard-north the first pass of the ride, at s 154 to 570, runs into a bend of 11 m radius.
+
+## The junction faults of the full run on release 104 (27 December 2026)
+
+The full run had 24 parts red that were green on release 97, nearly all from the lookout car park and the roads that change width.
+
+- **Loose asphalt**: the wider curve between two roads side by side (`CORNER_BESIDE_M` 5.8) paved up to 1.7 m from both. It is 5.1 now and closes a gap of 3 m; the lookout car park looks the same.
+- **Kinked wall and a stray coping piece**: the mitre at a corner of two roads is laid only where the open notch is `MEET_NOTCH_M` (2 m) or more, and up to 103 degrees (110 before).
+- **Lines**: most of the extra `markings` were the check's own fault. It told which road draws a line by the road's class width, not its width there, so a narrowed road's own line counted as another's. With the narrowing switched off, the corrected check gives the counts it gave before on six stages.
+- `world-meets` is down by nineteen over eight stages, `world-bridge-ends` by two faces, `world-far-edges` by one.
+- Open, new since release 97: `world-meets` loose +2 gotthard-north, +4 lookout-andermatt; markings +1 on five stages (0.25 to 2.5 m of line); proud +1 lookout-andermatt; bands and see +1 guttannen-grimsel. `world-spikes` a kinked wall at the lookout (gotthard-north s 14607), flaps +1 or +2 and setback +2. `world-structures` 25 of 24. `world-tunnels` land 0.07 m into the tube of e663. `world-bridge-ends` one void of about 0.2 m on tremola, from the narrower curve.
