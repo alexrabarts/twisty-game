@@ -4323,7 +4323,7 @@ class Carriageways {
                     if (Math.hypot(a.x + dx * t - x, a.z + dz * t - z) > Math.max(a.width, b.width) / 2 + margin + 1) continue;
                     route.nearestSegment(x, z, i, i, near);
                     const depth = near.width / 2 - near.distance;
-                    if (depth >= -margin) fn({ road: -1, depth, y: near.y, i });
+                    if (depth >= -margin) fn({ road: -1, depth, y: near.y, i, x: a.x + dx * t, z: a.z + dz * t });
                 }
             }
         }

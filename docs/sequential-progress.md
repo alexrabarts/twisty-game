@@ -3350,3 +3350,13 @@ The owner: "take over the ride later...as we enter that corner", and of the stag
 - **The horizon.** The search for the held view read the skyline on one line straight ahead, where the valley is lowest; the hills at both sides filled the picture to its bar. It now reads five lines (`EndShot.skyMean`), and a valley view with the sky open ranks next after one with the town. The eye may stand 75 or 95 m back. At the lookout it looks down by 14 degrees where it was 24, and holds the town, the bikes and 982 m of the road.
 - Level views keep their old choice: ranked for the sky too, Innertkirchen's view lost 30 m of the road the leg came by, which `world-end-shot` does not allow.
 - The search takes about 1.5 to 3 times as long, 0.9 to 2.4 s in 2 ms slices over the last 2 km.
+
+## The patches at the lookout's car park (27 December 2026)
+
+The owner, with pictures: "the lookout car park still has patches not filled in". Beside the ride's last corner the map has a paved strip 10 m wide that turns by 53 degrees and goes on as a road of 4 m.
+
+- **Corners of side roads are mitred.** At a node of two roads alone the two are one road, whatever its corner up to 110 degrees (`WorldEnvironment.MEET_CORNER`, `goesOnAs`). Over 30 degrees each road ended square and left a notch of grass; the mitred end row carries the road's whole width. A link as short as 4 m counts too.
+- **A wide road narrows at such a corner as well** (`WorldData.layTapers`): the strip ended square beside the 4 m road.
+- **Two roads side by side are joined over a gap of 3.4 m**, not 2 m (`WorldEnvironment.cornerRadius`): the strip of grass between them was a ragged tongue in the asphalt.
+- **The land under such a corner is cut down to the roads** within 40 m of a node of the ride (`cutSlips`): in cells of 8 m it stood 0.24 m over the asphalt.
+- Left: where the strip leaves the ride its edge steps out by about 2 m, closed with gravel.

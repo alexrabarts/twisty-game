@@ -367,16 +367,26 @@ class WorldData {
     static get TAPER_SHORT() { return 3; }
     static get TAPER_REACH_M() { return 80; }
     static get TAPER_TURN() { return Math.PI / 6; }
+    // The land at a corner of two side roads near the ride is cut down to them (cutSlips): cut to each road alone in cells
+    // wider than its verge, it stood up to 0.25 m over the corner's outside, a patch of grass in the asphalt (the lookout
+    // above Airolo). CORNER_NEAR_M from a node of the ride, along CORNER_LAND_M of each road
+    static get CORNER_NEAR_M() { return 40; }
+    static get CORNER_LAND_M() { return 9; }
     async layTapers() {
-        const at = new Map(), nodes = [];
+        const at = new Map(), nodes = [], corners = [], N = this.nodes;
+        const ridden = [...new Set(this.edges.filter(e => e.onRide).flatMap(e => [e.a, e.b]))];
         for (const e of this.edges) if (!e.spur) for (const n of [e.a, e.b]) (at.get(n) || at.set(n, []).get(n)).push(e);
         for (const [node, roads] of at) {
-            if (roads.length < 2 || roads.some(q => q.onRide || q.slips || q.a === q.b) || !roads.some(q => q.cls !== roads[0].cls)) continue;
+            if (roads.length < 2 || roads.some(q => q.onRide || q.slips || q.a === q.b)) continue;
+            const corner = roads.length === 2 && ridden.some(n => Math.hypot(N.x[n] - N.x[node], N.z[n] - N.z[node]) < WorldData.CORNER_NEAR_M);
+            if (!corner && !roads.some(q => q.cls !== roads[0].cls)) continue;
             nodes.push([node, roads]);
+            if (corner) corners.push(node);
         }
         const wanted = new Set();
         for (const [, roads] of nodes) for (const e of roads) for (const i of [e.first, e.first + e.count - 1]) wanted.add(this.chunkOf(i));
         const chunks = new Map(await Promise.all([...wanted].map(async k => [k, this.chunks.get(k) || await this.readChunk(k)])));
+        const moved = [];
         for (const [node, roads] of nodes) {
             const ends = roads.map(q => {
                 const first = q.a === node, i = first ? q.first : q.first + q.count - 1, k = this.chunkOf(i);
@@ -385,15 +395,28 @@ class WorldData {
             });
             const off = (p, q) => { const t = p.way + Math.PI - q.way; return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); };
             const best = p => ends.filter(q => q !== p).sort((q, r) => off(p, q) - off(p, r))[0];
+            if (corners.includes(node) && off(ends[0], ends[1]) >= WorldData.TAPER_TURN && !ends.some(q => q.bits & 7)) {
+                for (const { edge, key } of ends) {
+                    const first = key === 'a' ? edge.first : edge.first + edge.count - 1, way = key === 'a' ? 1 : -1;
+                    for (let j = 0; j < edge.count; j++) {
+                        const i = first + way * j, c = this.chunkOf(i), s = chunks.get(c), m = i - this.manifest.chunks[c].first;
+                        if (!s || Math.hypot(s.x[m] - N.x[node], s.z[m] - N.z[node]) > WorldData.CORNER_LAND_M) break;
+                        moved.push([s.x[m], s.z[m], s.y[m], s.width[m] / 2]);
+                    }
+                }
+            }
             for (const self of ends) {
                 const other = best(self);
-                if (best(other) !== self || off(self, other) >= WorldData.TAPER_TURN || self.width - other.width < 0.5) continue;
+                // (at a node of two roads they are one road, however sharp its corner: the lookout's strip of 10 m ended square
+                // beside the 4 m road it goes on as)
+                if (best(other) !== self || (ends.length > 2 && off(self, other) >= WorldData.TAPER_TURN) || self.width - other.width < 0.5) continue;
                 const [moves, stays] = self.bits & 7 ? [other, self] : [self, other], e = moves.edge;
                 if (moves.bits & 7) continue;
                 const mouth = e.length <= WorldData.TAPER_REACH_M && at.get(moves.key === 'a' ? e.b : e.a).some(q => q.onRide);
                 (e.tapers = e.tapers || []).push({ key: moves.key, width: stays.width, run: mouth ? WorldData.TAPER_SHORT : WorldData.TAPER_RUN });
             }
         }
+        if (moved.length) this.reshape(tile => WorldData.cutSlips(tile, moved));
     }
 
     // An edge's samples brought to the width its tapered ends meet, in place
