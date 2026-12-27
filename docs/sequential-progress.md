@@ -3256,3 +3256,10 @@ The owner: "do a round of performance optimisations". Timed on leg 7 on the Mac 
 - **Still red in `world-bridge-ends`**: gotthard-north 22 gaps (table 15), lookout-andermatt 28 (25), grimsel-furka 7 (4), furka-hospental 3 (2), andermatt-goeschenen 1 seam (0). And `world-meets` for the Tremola, `landIn` 6 (5), the bed at j33.
 - **Tried and taken out**: ground laid beside the ride where it lies under the map's land (new seams on three legs, two gaps closed), and the corner's ground carried out to the verge's width where the side road comes into reach (three gaps closed, two seams and two faces more). At four of the Gotthard places the ground is there when it is read alone, and the test reads the land under it: the cause is not found.
 - **The ground's close texture** reads fewer cells: weights to the eighth power, none under 5%, the second layer from a share of 0.2 (`SECOND_MIN`). 1.0 ms less on WebGL and 0.8 ms on WebGPU at Full, the same to look at. Fewer cells alone gave half of that.
+
+### The scene's picture in half the memory on WebGL
+
+- An empty frame at Full (2880 x 1800, Mac mini) took 6.8 ms on WebGL and 2.1 ms on WebGPU. The final pass is 1.3 ms of it, the bloom about 1, the shadow maps 0.3; the rest is the scene's four samples a pixel, stored and merged.
+- `Graphics.sceneTarget` is 11-11-10 bit floats there now, not 16 bits in four channels: 4.4 ms empty, and 18.4 ms against 20.2 for the whole frame at leg 7, s 1200. About 80 MB less memory of the card at that size.
+- By day, in the golden evening and at night the picture is on average half a step of 255 darker and has no more steps down the sky. 51 dots of 5 million pixels differ by more than 20: specks of pure yellow or black in the old format, from colours under 0.
+- **Tried**: the samples dropped by hand after the merge (1 to 1.5 ms slower), the depth's samples not merged (1 ms less, but the passes that read the depth need it), two samples (1.4 ms less, rougher edges).

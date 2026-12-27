@@ -1412,7 +1412,11 @@ class Graphics {
         // tile can then win the depth test. Packed depth/stencil keeps 24 bits on that path.
         const sceneOptions = { depthBuffer: true, stencilBuffer: !this.atmosphereSupported, samples: 4 };
         if (this.atmosphereSupported) sceneOptions.depthTexture = new THREE.DepthTexture(4, 4);
-        this.sceneTarget = new THREE.WebGLRenderTarget(4, 4, Object.assign({}, targetOptions, sceneOptions));
+        // (on WebGL its colour takes 32 bits a pixel and not 64: with four samples of each, storing and merging them took 2 ms
+        // more of a frame at 2880 x 1800. It has no alpha, which no pass reads, and holds nothing under 0: a few dots of pure
+        // yellow or black at the edges of leaves are gone with that)
+        const caps = this.renderer?.capabilities, small = !caps || caps.isWebGPU ? {} : { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat };
+        this.sceneTarget = new THREE.WebGLRenderTarget(4, 4, Object.assign({}, targetOptions, sceneOptions, small));
         if (this.atmosphereSupported) {
             this.shaftTarget = new THREE.WebGLRenderTarget(2, 2, targetOptions);
         }
