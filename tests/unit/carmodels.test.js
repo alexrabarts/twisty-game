@@ -746,3 +746,25 @@ describe('the camper', () => {
         expect(car.leftRearIndicator.material.emissiveIntensity).toBe(1);
     });
 });
+
+// The last car of a kind in sight took the shaders of every car with it, and the next one built them again in mid-ride
+describe('a car taken off the road', () => {
+    test('leaves what all cars draw, and disposes what is its own', async () => {
+        const game = load();
+        await game.CarModels.preload();
+        const car = drive(game, HATCH);
+        const gone = new Set(), shared = [], own = [];
+        car.carGroup.traverse(o => {
+            if (!o.isMesh) return;
+            for (const part of [o.geometry, o.material]) {
+                part.addEventListener('dispose', () => gone.add(part));
+                (part.userData.shared ? shared : own).push(part);
+            }
+        });
+        expect(shared.some(part => part.name === 'car_far')).toBe(true);
+        expect(own).toEqual(expect.arrayContaining([car.body.material, car.leftRearIndicator.material]));
+        car.remove();
+        expect(shared.filter(part => gone.has(part))).toEqual([]);
+        expect(own.filter(part => !gone.has(part))).toEqual([]);
+    });
+});

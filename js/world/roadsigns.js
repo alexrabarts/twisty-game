@@ -852,6 +852,24 @@ class RoadSigns {
         }
     }
 
+    // A sign out of sight in the signs' group, for the frame that builds the shaders behind the loading screen
+    // (Game.prewarmWorldScenery): the first sign of a ride built them on its own frame. Returns what takes it out
+    warm() {
+        if (!this.group) return () => {};
+        const geometry = new THREE.PlaneGeometry(0.1, 0.1), n = geometry.attributes.position.count;
+        geometry.translate(0, -10000, 0);
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+        geometry.setAttribute('fadeCut', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
+        const mesh = new THREE.Mesh(geometry, RoadSigns.material(this.atlas()));
+        mesh.customDepthMaterial = Scenery.fadeDepth(mesh.material);
+        mesh.castShadow = mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        // (kept, for a graphics level that comes in later: Game.warmKept)
+        this.warmed = new THREE.Group().add(mesh);
+        this.group.add(this.warmed);
+        return () => this.group.remove(this.warmed);
+    }
+
     // The material of the signs: lit, the atlas as its map, the haze and the fade
     static material(atlas) {
         const key = atlas && atlas.texture ? atlas.texture.uuid : 'plain';

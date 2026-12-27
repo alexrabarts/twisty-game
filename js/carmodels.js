@@ -64,14 +64,18 @@ const CarModels = (() => {
 
   function load(url) {
     return SceneAssets.loadModel(url).then((model) => {
+      // (every car of the kind draws these: a car taken off the road leaves them, disposeGroupResources)
+      for (const primitives of model.meshes.values()) for (const { geometry } of primitives) geometry.userData.shared = true;
       arrived.set(url, model);
       return model;
     });
   }
 
+  let ready = null;
   function preload() {
+    if (ready) return ready;
     const files = [...Object.values(CARS), ...Object.values(LAYOUT).flatMap((layout) => (layout.far ? [layout.far] : []))];
-    return Promise.all(files.map((url) => load(url).catch((error) => {
+    return ready = Promise.all(files.map((url) => load(url).catch((error) => {
       console.error(`CarModels: ${url} did not load; its cars keep the procedural model:`, error);
       return null;
     })));
@@ -200,6 +204,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
   function mergedFinish() {
     if (finishes) return finishes;
     finishes = new THREE.MeshStandardMaterial({ name: "car_far", vertexColors: true });
+    finishes.userData.shared = true;
     finishes.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nattribute vec2 surface;\nvarying vec2 vSurface;")
@@ -228,6 +233,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
       }
     }
     const list = [...buckets.values()].map(({ source, pieces }) => ({ source, geometry: mergeGeometry(pieces) }));
+    for (const { geometry } of list) geometry.userData.shared = true;
     mergedOf.set(style, list);
     return list;
   }
@@ -258,6 +264,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
         // far side tints what is seen through it, as a window seen through the near one
         if (material.transparent) material.side = THREE.DoubleSide;
         if (material.transparent) seeThrough(material);
+        material.userData.shared = true;
         own.set(source.name, material);
       }
       return own.get(source.name);
