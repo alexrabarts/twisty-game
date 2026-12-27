@@ -39,7 +39,16 @@ function riderPoints(v) {
     v.group.updateMatrixWorld(true);
     const at = new THREE.Vector3();
     v.rider.getWorldPosition(at);
-    const soles = [-1, 1].map(side => v.legs[side].at().clone().applyMatrix4(v.rider.matrixWorld).y - (v.legs[side].drop || 0));
+    // (each boot's lowest drawn point: a foot on its toes has its heel up)
+    const p = new THREE.Vector3(), soles = [-1, 1].map(side => {
+        let low = Infinity;
+        for (const end of v.legs[side].ends) end.traverse(o => {
+            if (!o.isMesh) return;
+            o.updateWorldMatrix(true, false);
+            for (let i = 0; i < o.geometry.attributes.position.count; i++) low = Math.min(low, p.fromBufferAttribute(o.geometry.attributes.position, i).applyMatrix4(o.matrixWorld).y);
+        });
+        return low;
+    });
     return { x: at.x, y: at.y, z: at.z, sole: Math.min(...soles) };
 }
 

@@ -3,7 +3,7 @@
 // can ride, from either side, the swing leg's thigh, shin and boot are sampled through the whole mount (from the top of
 // the lift to the seat) and held out of the bike: every point of the bike's drawn surface (its triangles, sampled every
 // SAMPLE_M, luggage as the bike shows it) stays MARGIN_M outside each bone. The thigh and the shin are capsules about
-// the drawn joints, as thick as their own meshes; the boot is its own box about the ankle, in the rider's axes. In the
+// the drawn joints, as thick as their own meshes; the boot is its own box about the ankle, turned as it is drawn. In the
 // sit the leg may touch the bike only about where it touches it when riding (the points within RIDING_M of the riding
 // pose's bones: the riding pose's own thighs lie on the seat's edges).
 import { describe, test, expect, afterAll } from '@jest/globals';
@@ -64,7 +64,7 @@ function surface(v) {
 }
 
 // The swing leg's parts as drawn: the thigh and the shin as capsules about the joints, the boot as its own box about
-// the ankle (it keeps its turn in the rider's axes), each from its mesh in the riding pose
+// the ankle (and the boot itself with the turn it has there, to read how it is turned later), each from its mesh in the riding pose
 function legParts(v, side) {
     const leg = v.legs[side];
     const named = (name) => {
@@ -94,6 +94,7 @@ function legParts(v, side) {
     return {
         thigh: radius(named('thigh'), rest.root, rest.mid),
         shin: radius(named('shin'), rest.mid, rest.end),
+        foot: named('boot'), footQ: named('boot').quaternion.clone(),
         boot: { lo: box.min.clone().sub(rest.end), hi: box.max.clone().sub(rest.end) }
     };
 }
@@ -127,13 +128,13 @@ function gaps(v, side, parts, bike, skip) {
         const lo = a.clone().min(b), hi = a.clone().max(b);
         bike.near(lo, hi, r + RIDING_M, n => look(segment(p.set(bike.points[n], bike.points[n + 1], bike.points[n + 2]), a, b) - r, n));
     }
-    // The boot: its box about the ankle, in the rider's axes
-    const lo = ankle.clone().add(parts.boot.lo), hi = ankle.clone().add(parts.boot.hi);
-    const corners = new THREE.Box3(lo, hi);
-    const inBike = new THREE.Box3().setFromPoints([0, 1, 2, 3, 4, 5, 6, 7].map(i => new THREE.Vector3(i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z).applyMatrix4(toBike)));
+    // The boot: its box about the ankle, in the rider's axes, turned as the drawn boot is from how it rides
+    const turn = parts.foot.quaternion.clone().multiply(parts.footQ.clone().invert()), back = turn.clone().invert();
+    const { lo, hi } = parts.boot, corners = new THREE.Box3(lo, hi);
+    const inBike = new THREE.Box3().setFromPoints([0, 1, 2, 3, 4, 5, 6, 7].map(i => new THREE.Vector3(i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z).applyQuaternion(turn).add(ankle).applyMatrix4(toBike)));
     now = 'boot';
     bike.near(inBike.min, inBike.max, RIDING_M, n => {
-        q.set(bike.points[n], bike.points[n + 1], bike.points[n + 2]).applyMatrix4(toRider);
+        q.set(bike.points[n], bike.points[n + 1], bike.points[n + 2]).applyMatrix4(toRider).sub(ankle).applyQuaternion(back);
         const outside = corners.distanceToPoint(q);
         const inside = corners.containsPoint(q) ? -Math.min(q.x - lo.x, hi.x - q.x, q.y - lo.y, hi.y - q.y, q.z - lo.z, hi.z - q.z) : 0;
         look(outside > 0 ? outside : inside, n);
@@ -183,7 +184,7 @@ describe('the leg-over clears every bike', () => {
                 last = g.end.clone();
             }
             const mount = v.pickupRig.mounts[low];
-            found[id][lay] = { least, swing, when, where, jump, jumpAt, crossBehindHip: mount.hip.z - mount.zc, footOverGround: mount.ya };
+            found[id][lay] = { least, swing, when, where, jump, jumpAt, crossBehindHip: v.riderBasePos.z - mount.knots[1].z, footOverGround: mount.knots[1].y };
             v.pickup = null;
         }
         for (const lay of [1, -1]) {
@@ -195,7 +196,7 @@ describe('the leg-over clears every bike', () => {
     });
 
     afterAll(() => {
-        const rows = Object.entries(found).map(([id, sides]) => `${id.padEnd(22)} ${[1, -1].map(lay => sides[lay] ? `lay ${lay > 0 ? '+' : '-'}: least gap ${(sides[lay].least * 100).toFixed(1)} cm at ${sides[lay].when.toFixed(2)} s (${sides[lay].where}), before the sit ${(sides[lay].swing * 100).toFixed(1)} cm, crossing ${(sides[lay].crossBehindHip * 100).toFixed(0)} cm behind the hip, ankle ${(sides[lay].footOverGround * 100).toFixed(0)} cm up, step ${(sides[lay].jump * 100).toFixed(1)} cm at ${sides[lay].jumpAt.toFixed(3)} s` : '').join('; ')}`);
+        const rows = Object.entries(found).map(([id, sides]) => `${id.padEnd(22)} ${[1, -1].map(lay => sides[lay] ? `lay ${lay > 0 ? '+' : '-'}: least gap ${(sides[lay].least * 100).toFixed(1)} cm at ${sides[lay].when.toFixed(2)} s (${sides[lay].where}), before the sit ${(sides[lay].swing * 100).toFixed(1)} cm, crossing ${(sides[lay].crossBehindHip * 100).toFixed(0)} cm behind the seat, ankle ${(sides[lay].footOverGround * 100).toFixed(0)} cm up, step ${(sides[lay].jump * 100).toFixed(1)} cm at ${sides[lay].jumpAt.toFixed(3)} s` : '').join('; ')}`);
         console.log(`the leg-over's least gap to the bike, by bike:\n${rows.join('\n')}`);
     });
 });

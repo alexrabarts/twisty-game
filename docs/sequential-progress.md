@@ -3471,3 +3471,14 @@ The owner, with a picture near Andermatt: "still having issues with the track LO
 - The solid sleepers stood exactly between the painted ones, so the two together hid the ballast. They lie on the painted ones now, 3 cm out of the ballast (they stood 11 cm out).
 - They were in the railway's big mesh, which is made again every 80 m, but reached only 25 m: the strip stood up to 80 m from the bike. They have a small mesh of their own now, out to 90 m, made again every 10 m in 0.4 to 0.5 ms on the Mac mini (about 1 400 triangles).
 - The track on a bridge near the bike has its painted sleepers too: it had plain ballast from 25 m on.
+
+## Getting on the bike, built again (2026-12-27)
+
+The owner: "the climbing on the bike animation still looks unnatural - have another go at that". In a film strip of the old one the foot went up to the shoulder and waited in the air beyond the bike, the standing foot left the ground before the hips had crossed, the boots did not turn with the legs, the feet slid as the rider turned, and the left foot jumped from the peg to the ground at the end.
+
+- The feet and the hips now go their own ways and the legs are placed between them. The standing foot stays down, the leg goes nearly straight over the tail and down the far side in one movement, and the boot follows the shin. It takes the same 4.9 s.
+- Each bike has its own way for each side, searched for by `tools/mount-ways.mjs` and kept in `Vehicle.MOUNT_WAYS`. The game no longer searches at a crash (16 to 31 ms before).
+- `world-pickup-legover` measures the boot turned as it is drawn; it took it as never turning before. The least room over 27 bikes from both sides is 2.5 cm (the limit is 2). `world-pickup` reads the lowest drawn point of the boots, not the heel's height, so a rider on tiptoe is on the ground.
+- Ruled out: one path for all bikes (it went through the bike on most of them), and a search in the game (up to 0.9 s on the Mac mini).
+
+The full run on release 115: 404 of 426 pass, and the 22 that fail are the old ones.
