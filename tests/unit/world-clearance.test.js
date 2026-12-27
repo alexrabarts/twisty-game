@@ -158,6 +158,33 @@ describe('RoadClearance', () => {
         expect(roads.clearOfRoadBox(17.5, 50, 0, 10, 6, 0)).toBe(true);
         expect(roads.clearOfRoadBox(15, 50, 0, 10, 20, 0)).toBe(false);
     });
+
+    // A side road of six samples, two to a chunk, 30 m out
+    const long = () => {
+        const chunk = z => ({ x: [30, 30], z: [z, z + 20], y: [0, 0], width: [4, 4], flags: [0, 0] });
+        return {
+            edges: [{ id: 0, onRide: false, first: 0, count: 6 }], chunks: new Map([[0, chunk(0)]]), chunkOf: i => i >> 1, chunk,
+            manifest: { chunks: [0, 2, 4].map(first => ({ first, count: 2 })) },
+            edgeSamples() { return this.chunks.size === 3 ? { x: Array(6).fill(30), z: [0, 20, 40, 60, 80, 100], width: Array(6).fill(4) } : null; }
+        };
+    };
+
+    test('a road that runs on into data not here yet counts for the part that is', () => {
+        const data = long(), roads = new RoadClearance(route, data);
+        expect(roads.clearance(30, 10, 5)).toBeLessThan(0);
+        expect(roads.clearance(30, 90, 5)).toBe(5);
+        data.chunks.set(1, data.chunk(40)).set(2, data.chunk(80));
+        for (const z of [10, 30, 50, 70, 90]) expect(roads.clearance(30, z, 5)).toBeLessThan(0);
+        expect(roads.segments.filter(g => g.edgeId === 0).length).toBe(5);
+    });
+
+    test('a road that comes as another goes counts too', () => {
+        const data = long(), roads = new RoadClearance(route, data);
+        roads.clearance(30, 10, 5);
+        data.chunks.delete(0);
+        data.chunks.set(2, data.chunk(80));
+        expect(roads.clearance(30, 90, 5)).toBeLessThan(0);
+    });
 });
 
 test('the margins of the audit are the placement\'s own', () => {

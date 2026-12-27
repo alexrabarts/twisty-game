@@ -163,6 +163,9 @@ describe('a ride built in steps holds the same window as one built whole', () =>
         const { fetchFn } = diskFetch();
         const env = await WorldEnvironment.load(new THREE.Scene(), { id, fetchFn, models: null, digest: async () => '0' });
         if (whole) for (const k of ['buildTile', 'buildScenery', 'buildRoad']) { const f = env.streamer.hooks[k]; env.streamer.hooks[k] = (...a) => { WorldStreamer.drain(f(...a)); }; }
+        // (the railway built whole each frame in both: what it has drawn so far sets how far out the land keeps its detail,
+        // RailWorld.payLand, and 2 ms of the wall clock a frame drew less of it on a busy host)
+        if (env.rail) { const rail = env.rail, update = rail.update; rail.update = (p, dt) => update.call(rail, p, dt, Infinity); }
         const windows = [];
         const from = env.startS + 200, to = Math.min(env.endS, from + 2400);
         for (let s = from; s <= to; s += 4) {
