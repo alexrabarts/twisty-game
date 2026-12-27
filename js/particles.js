@@ -36,6 +36,28 @@ class ParticleSystem {
         this.particleGroups.push(particles);
     }
 
+    // One puff of every kind in the scene, for the frame that builds the shaders behind the loading screen
+    // (Game.prewarmWorldScenery). Returns what takes them out. They are kept, not disposed: a shader goes with the
+    // last material that has it. The draws are not the game's own (Math.random may be seeded)
+    warm() {
+        const random = Math.random, groups = this.particleGroups, at = new THREE.Vector3(0, -10000, 0), still = new THREE.Vector3();
+        this.particleGroups = [];
+        Math.random = () => 0.5;
+        try {
+            this.createTireSmoke(at, still);
+            this.lastSmokeAt = 0;
+            this.createDustCloud(at);
+            this.createCollisionSparks(at, still);
+        } finally {
+            Math.random = random;
+            this.warmed = new THREE.Group().add(...this.particleGroups);
+            this.particleGroups = groups;
+        }
+        for (const points of this.warmed.children) points.frustumCulled = false;
+        this.scene.add(this.warmed);
+        return () => this.scene.remove(this.warmed);
+    }
+
     createTireSmoke(position, velocity, intensity = 1.0) {
         const particleCount = Math.floor(3 * intensity); // Reduced from 5
         if (particleCount === 0) return;

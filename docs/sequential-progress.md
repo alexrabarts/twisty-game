@@ -3290,3 +3290,13 @@ Rides of a minute with the autopilot on legs 7 and 4 (Mac mini, WebGPU at High),
 - **The stones a road sign keeps clear of** (6 to 22 ms) and **the cut of the land under a far brook** (8 to 20 ms) are read over some frames.
 - Afterwards leg 4 had no frame over 37 ms in its minute (45 before). Leg 7 had one, of 224 ms, in which the game itself took 14: not explained. One of 151 ms was seen in a run before the change too.
 - `atmosphere-track.test.js` read the headlight as on or off by `visible`; it reads its strength now.
+
+## The first car of a ride no longer stops the game (27 December 2026)
+
+A minute's ride on leg 7 on WebGL (Mac mini, High) had one frame of 359 ms at 14 s, 346 of them in `render`: the first traffic came into view, and its three shaders were built on that frame. Later rides of the same page took 23 ms there, as the driver had them in its own cache. A player's first ride has not. The frame of 224 ms on WebGPU in the section before was at the same place on the road; it did not come again in three rides, so that it had the same cause is likely and not shown.
+
+- **`Game.warmTraffic`** draws a car of every model, near and far, and the crew in the frame behind the loading screen. The first road sign (`RoadSigns.warm`) and a puff of smoke, dust and sparks (`ParticleSystem.warm`) go with it. They are kept, out of the scene: a shader goes with the last material that has it.
+- **A car taken off the road disposed what all cars draw** (`disposeGroupResources`), and with the last one in sight the shaders went and were built again for the next. What is shared is marked (`userData.shared`, `js/carmodels.js`) and stays.
+- **A new car was drawn before its tunnel light was put on** (every 30th frame), so its shaders were built twice. It is put on before the first frame now, on the side roads' cars too.
+- **A graphics level that comes in during a ride** made ready only what was in the scene. `QualityWarm` gets the kept cars, signs and puffs as well.
+- Shaders built in a minute's ride on WebGL, after a level change: leg 7 six before, none after; leg 4 none after.

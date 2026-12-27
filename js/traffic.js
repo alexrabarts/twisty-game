@@ -4542,15 +4542,17 @@ class AIMotorcycle {
 
 // Free GPU resources for a removed vehicle - every Car/AIMotorcycle builds
 // dozens of unique geometries and materials, and Traffic.reset() rebuilds the
-// whole fleet, so removal without disposal leaks WebGL buffers
+// whole fleet, so removal without disposal leaks WebGL buffers. What all cars of a kind draw stays (`userData.shared`,
+// js/carmodels.js): disposed with the last car in sight, its shaders were built again for the next one, in mid-ride
 function disposeGroupResources(group) {
     if (!group) return;
     group.traverse(obj => {
-        if (obj.geometry) {
+        if (obj.geometry && !obj.geometry.userData.shared) {
             obj.geometry.dispose();
         }
         const materials = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
         materials.forEach(material => {
+            if (material.userData && material.userData.shared) return;
             Object.values(material).forEach(value => {
                 if (value && value.isTexture) {
                     value.dispose();

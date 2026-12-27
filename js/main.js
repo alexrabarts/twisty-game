@@ -540,6 +540,8 @@ class Game {
         await finish(0.2);
         this.prewarmWorldWeather();
         await finish(0.5);
+        // (the cars' files, asked for with the menu, are in long before this on any line that brought the land)
+        if (typeof CarModels !== 'undefined' && CarModels.preload) await Promise.race([CarModels.preload(), new Promise(done => setTimeout(done, 4000))]);
         this.prewarmWorldScenery();
         await finish(1);
 
@@ -645,6 +647,8 @@ class Game {
         this.sideTraffic = typeof SideTraffic !== 'undefined' && environment.graph && environment.graph.sideStubs ? new SideTraffic(environment.graph, (x, z) => environment.ground.groundY(x, z, null), (draw) => {
             const holder = { scene: this.scene, color: Game.SIDE_CAR_COLORS[Math.floor(draw * Game.SIDE_CAR_COLORS.length)] };
             Car.prototype.createCarModel.call(holder);
+            // (the shaders of the cars on the road, though no tube is near: Game.warmTraffic)
+            if (environment.tubeInfo && typeof TubeShade !== 'undefined') this.patchTubeMovers([holder.carGroup]);
             return holder.carGroup;
         }, (group) => {
             this.scene.remove(group);
@@ -1054,6 +1058,7 @@ class Game {
 
     // Makes the shaders of `next` (shadeState) ready, then puts it in force with `apply`
     warmQuality(next, apply) {
+        const list = [this.scene, ...this.warmKept()].flatMap(root => QualityWarm.materials(root));
         this.qualityWarm = new QualityWarm(this, next, () => {
             this.qualityWarm = null;
             this.warmed = next;
@@ -1061,7 +1066,7 @@ class Game {
             this.warmed = null;
             // (what the change moves in the frame time says nothing about the level)
             this.quality.hold(performance.now(), Quality.RULES.changeGraceMs);
-        });
+        }, performance.now(), list);
     }
 
     // Whether a frame is being drawn that a pause would be seen in (WebGPU keeps such settings for the ride: Quality.dearLevel)
@@ -1411,6 +1416,57 @@ class Game {
         scenery.stepFades(dt);
     }
 
+    // What was drawn behind the loading screen only for its shaders, and is not in the scene: a graphics level with other
+    // shaders makes them ready for these too (warmQuality)
+    warmKept() {
+        const env = this.environment;
+        return [...(this.warmCars || []), this.particles && this.particles.warmed, env && env.roadSigns && env.roadSigns.warmed].filter(Boolean);
+    }
+
+    // The traffic for the same frame: a car of every model, near and far, and the crew, wherever they are. The first car
+    // to come into view built its shaders on that frame, 346 ms with the driver's own cache empty (a player's first
+    // ride). Returns what takes them out. The cars are kept: a shader goes with the last material that has it
+    warmTraffic() {
+        if (typeof CarModels === 'undefined' || typeof Car === 'undefined') return () => {};
+        if (!this.warmCars) {
+            // (three takes its ids from Math.random, which may be seeded for the game's own draws)
+            const random = Math.random, scene = new THREE.Group();
+            let state = 1;
+            Math.random = () => (state = (state * 16807) % 2147483647) / 2147483647;
+            try {
+                this.warmCars = Object.keys(CarModels.CARS).map(style => {
+                    const holder = { scene, color: 0x808080, style };
+                    Car.prototype.createCarModel.call(holder);
+                    return holder.carGroup;
+                });
+            } finally {
+                Math.random = random;
+            }
+            for (const car of this.warmCars) car.position.set(0, -10000, 0);
+        }
+        const cars = this.warmCars, was = [];
+        const set = (object, key, value) => {
+            was.push([object, key, object[key]]);
+            object[key] = value;
+        };
+        for (const car of cars) {
+            this.scene.add(car);
+            car.traverse(o => {
+                if (!o.isLOD) return;
+                set(o, 'autoUpdate', false);
+                for (const { object } of o.levels) set(object, 'visible', true);
+            });
+        }
+        const crew = this.tubeMoverRoots();
+        for (const root of crew) set(root, 'visible', true);
+        for (const root of [...cars, ...crew]) root.traverse(o => { if (o.isMesh) set(o, 'frustumCulled', false); });
+        if (this.environment.tubeInfo && typeof TubeShade !== 'undefined') this.patchTubeMovers(cars);
+        return () => {
+            for (const [object, key, value] of was.reverse()) object[key] = value;
+            for (const car of cars) this.scene.remove(car);
+        };
+    }
+
     prewarmWorldScenery() {
         const scenery = this.environment && this.environment.scenery;
         if (!this.graphics || !this.graphics.renderer || !scenery || !scenery.warmGroup) return;
@@ -1441,7 +1497,8 @@ class Game {
             if (typeof TubeShade !== 'undefined' && this.environment.tubeInfo) this.patchTubeMovers();
             if (typeof Effects !== 'undefined' && this.effectLevels && this.effectLevels.reflections === 'on') Effects.coatVehicles(this);
         }
-        const works = this.environment.roadworks && this.environment.roadworks.warm ? this.environment.roadworks.warm() : null;
+        const undo = [this.environment.roadworks, this.environment.roadSigns, this.particles].filter(part => part && part.warm).map(part => part.warm());
+        if (this.environment.isWorld) undo.push(this.warmTraffic());
         // (and the weather down the ride, a drop of it: WebGPU's renderer has no compile for prewarmWorldWeather to call)
         const falls = Object.values(this.weatherSystem ? this.weatherSystem.systems : {}).map(system => system.points).filter(points => !points.visible).map(points => [points, points.geometry.drawRange.count]);
         for (const [points] of falls) {
@@ -1451,7 +1508,7 @@ class Game {
         try {
             this.graphics.render(this.scene, this.camera);
         } finally {
-            if (works) works();
+            undo.forEach(back => back());
             for (const [points, count] of falls) {
                 points.visible = false;
                 points.geometry.drawRange.count = count;
@@ -2404,8 +2461,12 @@ class Game {
         if (!env || !env.isWorld || typeof TubeShade === 'undefined' || !env.tubeInfo) return;
         const roots = this.tubeMoverRoots();
         this.tubeMoverTick = ((this.tubeMoverTick || 0) + 1) % 30;
-        if (this.tubeMoverTick === 1) {
-            this.patchTubeMovers(roots);
+        // (a car new on the road, or new in its model, before it is drawn: its shaders were built without the light first)
+        for (const root of roots) {
+            const model = root.children[0] && root.children[0].uuid;
+            if (this.tubeMoverTick !== 1 && root.userData.tubePatched === model) continue;
+            root.userData.tubePatched = model;
+            this.patchTubeMovers([root]);
         }
         const cam = this.camera ? this.camera.position : null;
         const p = new THREE.Vector3();
