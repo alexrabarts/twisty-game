@@ -299,10 +299,10 @@ const GROUP = {
     // straights went by; and a rider with a keen one readyM to letBendM behind it takes its bends at bendShare of its
     // grip and gathers speed at accelShare of its pull, unless it chases the one ahead of it itself (else every rider of
     // a keen chain eased and none closed)
-    pass: { lookM: 35, gainMs: 6, gainMinMs: 2, roomM: 25, slackM: 60, backM: 3, apartM: 120, curveMax: 0.012, hairpinMax: 0.02, stepM: 5, carMs: 12, sightM: 60, goneM: 30, swingM: 2.2, inM: 16, acrossM: 0.4, clearM: 5, yield: 0.9, letM: 100, letS: 8, byMaxM: 220, playerMs: 4, bandM: 0.6, holdLeastMs: 8, car: { gainMs: 8, passPerS: 1.6, curveMax: 0.035, roomM: 14, fileM: 9, heldM: 30, heldMs: 2 }, real: { gainMs: 7, roomS: 0.6, readyM: 14, windowM: 300, letBendM: 120, bendShare: 0.85, accelShare: 0.6 } },
+    pass: { lookM: 35, gainMs: 6, gainMinMs: 2, roomM: 25, slackM: 60, backM: 3, apartM: 120, curveMax: 0.012, hairpinMax: 0.02, stepM: 5, carMs: 12, sightM: 60, goneM: 30, swingM: 2.2, inM: 16, acrossM: 0.4, clearM: 5, yield: 0.9, inLeastMs: 5, letM: 100, letS: 8, byMaxM: 220, playerMs: 4, bandM: 0.6, holdLeastMs: 8, car: { gainMs: 8, passPerS: 1.6, curveMax: 0.02, roomM: 14, fileM: 9, heldM: 30, heldMs: 2 }, real: { gainMs: 7, roomS: 0.6, readyM: 14, windowM: 300, letBendM: 120, bendShare: 0.85, accelShare: 0.6 } },
     // Behind a car (`car`) the group does not wait as it does behind one of its own: every rider wants by, at passPerS or
     // its own keenness if that is more, up to gainMs faster than the car, on any road that bends no more than curveMax
-    // (a bend of 29 m radius: no hairpin does, and the straight before and after one counts as straight). A player held
+    // (no hairpin does, and the straight before and after one counts as straight). A player held
     // up by a car within heldM, riding within heldMs of its speed, is passed with it (playerHeld). The riders of a queue go by in file: one behind a rider already out beside the car starts once
     // that one is fileM ahead of it and clear across, and never closes on it while both are out. Cars closer together than a rider needs to come back in
     // between (roomM) are passed as one row. A car further on stops a
@@ -1354,8 +1354,12 @@ class CrewGroup {
         const rear = pass.rear, behind = ride.s < (rear ? rear.s - (rear.car ? rear.car.half - Roadworks.BIKE_HALF_M : 0) : ts) - (2 * Roadworks.BIKE_HALF_M + Roadworks.QUEUE_GAP_M + P.backM);
         if (pass.phase === 'back') {
             ride.capMs = Math.max(0, tv - P.gainMinMs);
-            if (behind) this.endPass(ride, false);
-            return;
+            if (behind) return this.endPass(ride, false);
+            // (a car that stands, or crawls, never draws ahead of a rider beside it: the rider goes on by once the road is
+            // clear. It stood out there for 485 s)
+            if (!tick || !target.car || !this.clearRoad(ride.s, 2 * this.swingM(ride, ride.bike.currentSpeed || 0) + this.boxM + P.clearM, ride.bike.currentSpeed || 1, pass.row)) return;
+            pass.phase = 'by';
+            pass.startS = ride.s;
         }
         // It closes on the other only once it is out beside it, clear across (its box and clearM): an eased swing at
         // speed is long, and closing before it is out ran it into the other's back
@@ -1379,8 +1383,9 @@ class CrewGroup {
         if (!tick) return;
         // A pass that runs long (the other did not yield, or something ahead holds the rider) drops back behind; one that
         // meets an unsafe road drops back in while it is still behind, and goes on by once alongside
+        // (by a car it goes on for as long as the road is clear)
         const long = ride.s - pass.startS > pass.planM + P.slackM;
-        if (!long && this.clearRoad(ride.s, 2 * this.swingM(ride, ride.bike.currentSpeed || 0) + this.boxM + P.clearM, ride.bike.currentSpeed || 1, pass.row)) return;
+        if ((!long || target.car) && this.clearRoad(ride.s, 2 * this.swingM(ride, ride.bike.currentSpeed || 0) + this.boxM + P.clearM, ride.bike.currentSpeed || 1, pass.row)) return;
         this.events.aborts++;
         if (behind) return this.endPass(ride, false);
         if (!long) return;
@@ -1395,7 +1400,7 @@ class CrewGroup {
     }
 
     endPass(ride, abort) {
-        const pass = ride.pass;
+        const P = GROUP.pass, pass = ride.pass;
         pass.clear = false;
         if (pass.target && pass.target !== 'player') pass.target.yielding = false;
         pass.phase = 'in';
@@ -1403,7 +1408,8 @@ class CrewGroup {
         ride.capMs = Infinity;
         if (abort) this.events.aborts++;
         // (over the room for the speed it may gather on the way back: its pace)
-        pass.inMs = Traffic.realRiders ? ride.bike.currentSpeed || 0 : Infinity;
+        // (inLeastMs at the least: one that stood as it swung in was held to standing, out of its lane, for good)
+        pass.inMs = Traffic.realRiders ? Math.max(P.inLeastMs, ride.bike.currentSpeed || 0) : Infinity;
         CrewGroup.ease(ride, 0, this.swingM(ride, Traffic.realRiders ? pass.inMs : Math.max(ride.bike.currentSpeed || 0, ride.bike.baseSpeed * ride.factor)));
     }
 
