@@ -3373,3 +3373,12 @@ The owner: "the ai still isn't overtaking traffic". The rules of 25 December wer
 - **A player between a rider and the car** stopped every pass: a rider passed only the car next ahead of it. A player held up by a car (`CrewGroup.playerHeld`) is now passed together with it. Not in free roam, where the player leads.
 - **Hairpins**: the map draws a hairpin's stretch some 60 m past the bend on both sides, and no pass started there. Behind a car only the bend itself counts now, up to a radius of 29 m (50 m before).
 - Left on lookout-andermatt: 40% behind a car with the player riding through, half of it in the single lane of the roadworks, where nobody passes.
+
+## Riders that stood beside a car for good (27 December 2026)
+
+Found by `world-group` after the release of the passes above: on the whole Gotthard ride riders stood out beside a car for up to 485 s.
+
+- A pass that ran long sent the rider back behind the car, and a car that stands or crawls never draws ahead. By a car the rider now goes on for as long as the road is clear, and one on its way back goes on by once it is.
+- A rider swings back in at the speed it had when the swing began. One that stood then was held to 0 m/s for good (`inLeastMs` 5 now). The fault is older than the new passes, which met it more often.
+- The bend behind a car is 50 m of radius again: no pass used more.
+- Open: `world-group`, "never in a hairpin", reads the hairpin's drawn stretch, with some 60 m of straight road on both sides, where riders now pass.

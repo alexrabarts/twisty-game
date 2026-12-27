@@ -73,7 +73,7 @@ describe('the group behind a player who follows a car', () => {
         env.scenery.buildTile = () => null;
         const waits = new Map();
         let longest = 0, held = 0, front = 0;
-        const { overlaps } = groupRide(game, env, {
+        const { overlaps, traffic: after } = groupRide(game, env, {
             rider: CHARACTERS[0], seed: 7, cars: true, seconds: 180, player: { s: 130, pace: () => 17 },
             onFrame: ({ traffic, riders, playerS }) => {
                 const line = traffic.group.line, me = line.findIndex(e => !e.ride && !e.car);
@@ -93,5 +93,13 @@ describe('the group behind a player who follows a car', () => {
         expect(overlaps.filter(o => [o.a, o.b].some(v => v === 'car' || v === 'player'))).toEqual([]);
         expect(front).toBeGreaterThanOrEqual(4);
         expect(longest).toBeLessThan(40);
+        // (a rider that stands as it swings back in may move: held to the speed it had then, 0, it stood out of its lane for
+        // the rest of the leg)
+        const { group } = after, one = group.riders[0];
+        one.bike.currentSpeed = 0;
+        one.pass.phase = 'by';
+        group.endPass(one, false);
+        group.passing(one, false);
+        expect(one.capMs).toBeGreaterThan(1);
     }, 600000);
 });
