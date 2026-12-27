@@ -31,6 +31,11 @@ class EndShot {
             // Who comes in: a rider behind the player at the line within keepM and keepS of riding at its own speed
             // (at least keepLeastMs); one ahead of it no more than aheadPastM past the turn-in
             keepM: 300, keepS: 20, keepLeastMs: 8, aheadPastM: 150,
+            // Where the game takes the riding over (EndShot.handoverM; the owner, 2026-12-27: "take over the ride later...as we
+            // enter that corner"): the player rides on past the line until what is left to the turn-in is what brakes the
+            // bike to handMs at handMs2, from handLeastM to handMostM; at once when it falls, leaves the road, comes to
+            // a stand or dawdles past handS seconds
+            handMs: 10, handMs2: 5, handLeastM: 12, handMostM: 60, handS: 10,
             // The pace: on the way in at the group's pace (fastMs; a rider of the group at its own, from calmMs to
             // fastMs) where the way is straight, and calmMs over its last calmLastM into the bay; speeding up at
             // gainMs2, easing down at brakeMs2 (more where the line was crossed fast and close to the bay), round a bend
@@ -95,6 +100,11 @@ class EndShot {
             // where there is no town; the bikes stay in the lower part of the picture, their middle under groupMostY
             valleyDropM: 60, valleyReachM: 4000, valleyHeights: [6, 9, 13, 18, 25, 35], valleyDistances: [12, 15, 19, 24, 30, 38, 48, 60], valleyHfovs: [60, 72], valleyPitchLeastDeg: -30,
             townLeast: 5, townBelowM: 40, townConeDeg: 35, townReachM: 5000, townM: 400, townYs: [0.05, -0.15, -0.35, -0.5], townX: 0.2, skyMostY: 0.72, townSeen: 0.4, groupMostY: -0.15,
+            // The horizon (the owner at the lookout, 2026-12-27: "make sure this scene also shows the horizon. go further
+            // back?"): a view whose skyline, read at skyAt across the picture, stands at skyOpenY of the seen height on
+            // average or lower goes before one without, after the town. The one line straight ahead let the hills at the
+            // sides fill the picture to its bar. To hold the bikes, the town and the sky the eye may stand skyDistances back
+            skyOpenY: 0.55, skyAt: [-0.7, -0.35, 0, 0.35, 0.7], skyDistances: [75, 95],
             // The road the leg came by (the owner at a pass's car park, 2026-12-02: "this view should move forward a little
             // so we can see more of the roads"): of every view that fits, the one that shows the most of the ride's last
             // roadBackM, read every roadStepM (EndShot.roadOf), each metre in the picture and in sight from the eye
@@ -128,6 +138,12 @@ class EndShot {
     // A stop's composed view set by hand, by stop id: {x, z, upM, bearing, pitch, hfov} (bearing degrees from north,
     // clockwise; pitch degrees, down negative), as StopScene.HOLDS. A stop's own data may carry one as `shot`
     static get SHOTS() { return Object.freeze({}); }
+
+    // How far before a stop's turn-in the game takes over a bike at `speed` m/s
+    static handoverM(speed) {
+        const T = EndShot.TUNING;
+        return Math.max(T.handLeastM, Math.min(T.handMostM, (speed * speed - T.handMs * T.handMs) / (2 * T.handMs2)));
+    }
 
     // The ease of a blend, 0 to 1: its first and second derivatives are 0 at both ends
     static ease(u) {
@@ -959,6 +975,13 @@ class EndShot {
         return Math.tan(sky - pitch) / Math.tan((vfov * r) / 2);
     }
 
+    // The skyline's mean place over the picture's width (skyY at each of skyAt, `aspect` the picture's shape; read
+    // every two degrees, so the views from one eye share what they read)
+    static skyMean(eye, yaw, pitch, vfov, aspect, ground, memo = null, land = null) {
+        const at = EndShot.TUNING.skyAt, half = Math.tan((vfov * Math.PI) / 360) * aspect, step = Math.PI / 90;
+        return at.reduce((n, u) => n + EndShot.skyY(eye, Math.round((yaw - Math.atan(u * half)) / step) * step, pitch, vfov, ground, memo, land), 0) / at.length;
+    }
+
     // The town of a valley view in sight from `eye` turned yaw, pitch: its middle in the picture, the land not over the
     // line to it, and townSeen of its houses (twelve of them, read) in the picture and in sight
     static townSeen(eye, yaw, pitch, vfov, aspect, valley, ground, memo = null, land = null) {
@@ -1133,7 +1156,7 @@ class EndShot {
         // (down a valley first, then level; read for the road, the nearer places, the wider lens and the steeper look too)
         const reading = !!(road && road.length);
         const hfovs = reading ? [...T.valleyHfovs, ...T.roadHfovs] : T.valleyHfovs;
-        const distancesOf = valley => (valley ? (reading ? [...T.roadDistances, ...T.valleyDistances] : T.valleyDistances) : T.distances);
+        const distancesOf = valley => (valley ? (reading ? [...T.roadDistances, ...T.valleyDistances, ...T.skyDistances] : [...T.valleyDistances, ...T.skyDistances]) : T.distances);
         const townYs = reading ? [...T.roadTownYs, ...T.townYs] : T.townYs;
         const tries = [];
         for (const dir of views) {
@@ -1169,12 +1192,12 @@ class EndShot {
         const apart = Math.atan((T.sideX + T.townX) * Math.tan((T.valleyHfovs[0] * r) / 2));
         const valleyShifts = D => [1, -1, 0.6, -0.6, 0].map(k => k * D * Math.tan(apart));
         // (of the views that fit, the one that shows the most of the road the leg came by, roadSeen: a view on a town
-        // before one without, bikes bikeLeastY tall before smaller ones, then the first tried. The sight of the road is
-        // read once for each eye, for roadEyesMost eyes at the most)
-        let best = null, first = null;
+        // before one without, sky over the hills before none, bikes bikeLeastY tall before smaller ones, then the first
+        // tried. The sight of the road is read once for each eye, for roadEyesMost eyes at the most)
+        let best = null, first = null, clear = null;
         const seenFrom = new Map(), memos = new Map(), unders = new Map();
-        // (a town in the view ranks first, then the bikes tall, then the road: a town in sight from the stop is in the held view)
-        const rank = p => p.townIn * 2 + p.tall;
+        // (a town in the view ranks first, then the sky, then the bikes tall, then the road: a town in sight from the stop is in the held view)
+        const rank = p => p.townIn * 4 + p.sky * 2 + p.tall;
         const better = (a, b) => !b || rank(a) > rank(b) || (rank(a) === rank(b) && a.road > b.road + 1e-9);
         // (the sight of the road is read only for the views that could show the most of it: each view that fits is
         // scored first by the road in its picture (all of it taken as in sight, `open`), then, of each way looked
@@ -1185,7 +1208,7 @@ class EndShot {
         function* settle() {
             const groups = new Map();
             for (const c of pending) {
-                const g = `${c.way},${c.pick.tall},${c.pick.townIn}`;
+                const g = `${c.way},${c.pick.tall},${c.pick.townIn},${c.pick.sky}`;
                 if (!groups.has(g)) groups.set(g, []);
                 groups.get(g).push(c);
             }
@@ -1194,6 +1217,9 @@ class EndShot {
             // (and the fallback, whatever its place: the held view never shows less road than it)
             const own = pending.find(c => c.pick === first);
             if (own && !chosen.includes(own)) chosen.push(own);
+            // (and the first of them with the sky over the hills, what the search gives with no road to read)
+            const airy = pending.find(c => c.pick === clear);
+            if (airy && !chosen.includes(airy)) chosen.push(airy);
             // (read the fallback first, then the most road in the picture first: the eyes read, roadEyesMost, go to
             // the views that could show the most)
             chosen.sort((a, b) => (b.pick === first) - (a.pick === first) || b.pick.road - a.pick.road || a.at - b.at);
@@ -1261,18 +1287,22 @@ class EndShot {
                         // the picture at the Susten and the Grimsel)
                         const floor = !!road && !!valley && !valley.houses.length;
                         // (one of the views tried before the road was read: the first of them is the fallback)
-                        const plain = !fromRoad && !T.roadDistances.includes(D) && !T.roadHfovs.includes(hfov) && !T.roadTownYs.includes(townY);
+                        const plain = !fromRoad && !T.skyDistances.includes(D) && !T.roadDistances.includes(D) && !T.roadHfovs.includes(hfov) && !T.roadTownYs.includes(townY);
                         // (the road in the picture, its sight not read: what the view could show at the most. Under
                         // roadViewLeastM, once the fallback is found, nothing more is read for a view with no town in
                         // it, nor for any once the fallback looks on a town: it could only be taken for the road. A
                         // town's view is read while the fallback has none, as it ranks over the road's: `better`)
                         const most = road ? EndShot.roadSeen(eye, yaw, pitch, lens, aspect, visible, road, open, ground, far, null) : 0;
-                        if (road && most < T.roadViewLeastM && (fromRoad || floor || (first && (first.townIn || !(valley && valley.houses.length))))) continue;
-                        // (what is read along lines from the eye, whatever its aim, is read once for each eye: the
-                        // skyline each way it looks, the town, the bikes in sight)
+                        // (never a town's view with the sky over it while none is found)
                         const eyeKey = `${ex},${eye.y},${ez}`;
                         let memo = memos.get(eyeKey);
                         if (!memo) memos.set(eyeKey, memo = { sky: new Map(), town: new Map(), clear: undefined });
+                        // (a level view shows its sky in any case, and is chosen by the road alone)
+                        const sky = valley && EndShot.skyMean(eye, yaw, pitch, lens, aspect, ground, memo.sky, land) <= T.skyOpenY * visible ? 1 : 0;
+                        const sought = sky && valley && valley.houses.length && !(best && best.townIn && best.sky);
+                        if (road && !sought && most < T.roadViewLeastM && (fromRoad || floor || (first && (first.townIn || !(valley && valley.houses.length))))) continue;
+                        // (what is read along lines from the eye, whatever its aim, is read once for each eye: the
+                        // skyline each way it looks, the town, the bikes in sight)
                         // (the skyline and the town read the land far off by `far`, as the road's sight lines do: the
                         // drawn ground looks for the ride's rows near, which cost most of the search)
                         if (valley && EndShot.skyY(eye, yaw, pitch, lens, ground, memo.sky, land) > T.skyMostY) continue;
@@ -1292,11 +1322,17 @@ class EndShot {
                         const pick = { eye, yaw, pitch, roll: 0, fov: lens, side, view: dir, hand: false, hfov: valley ? hfov : T.hfov, town: valley ? { ...valley.target, houses: valley.houses.length, list: valley.houses.map(o => o.house) } : null };
                         pick.tall = (hi - lo) / 2 >= T.bikeLeastY ? 1 : 0;
                         pick.townIn = valley && valley.houses.length ? 1 : 0;
+                        pick.sky = sky;
                         pick.road = 0;
                         if (plain && !floor && !first) first = pick;
+                        if (sky && !clear && !fromRoad && !floor && !T.roadDistances.includes(D) && !T.roadHfovs.includes(hfov) && !T.roadTownYs.includes(townY)) clear = pick;
                         // (no road read for a view that could not be better than the best so far)
                         if (!floor && best && rank(pick) < rank(best)) continue;
-                        if (!road) return pick;
+                        if (!road) {
+                            if (sky || !valley) return pick;
+                            if (better(pick, best)) best = pick;
+                            continue;
+                        }
                         pick.road = most;
                         pending.push({ pick, eyeKey, fromRoad, floor, plain, way: tryAt, at: pending.length });
                         }
@@ -1309,7 +1345,7 @@ class EndShot {
         // one that ranks under it, `better`, its road aside: the views pruned above for the road leave the fallback
         // as the one of its rank)
         if (first && best && rank(first) > rank(best)) return first;
-        return best && best.road >= T.roadViewLeastM ? best : first || best;
+        return best && (best.road >= T.roadViewLeastM || (first && rank(best) > rank(first))) ? best : first || best;
     }
 }
 

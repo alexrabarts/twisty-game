@@ -801,3 +801,45 @@ describe('the stage looks and the atmosphere along a ride', () => {
         expect(main).toMatch(/timeConfigs = \{[\s\S]*\n            day: \{/);
     });
 });
+
+describe('the metres between the line and the end stop', () => {
+    const source = readFileSync(new URL('../../js/main.js', import.meta.url), 'utf8');
+    const classSource = source.slice(0, source.indexOf('Game.RESTART_CLEAR_SEGMENTS = 6;') + 'Game.RESTART_CLEAR_SEGMENTS = 6;'.length);
+    const EndShot = new Function(`${readFileSync(new URL('../../js/world/endshot.js', import.meta.url), 'utf8')}\nreturn EndShot;`)();
+    const stop = { s: 660 };
+    const Game = new Function('showCallout', 'RaceTiming', 'EndShot', 'StopScene', `${classSource}\nreturn Game;`)(() => {}, { formatTime: String }, EndShot, { stopAt: () => stop });
+    // A bike over the line at 600 m at `speed`, ridden on until the game takes over: where that is, and after how long
+    const ride = (speed, at = {}, until = null) => {
+        const game = Object.assign(Object.create(Game.prototype), { vehicle: { speed, finished: true, crashed: false, ...at }, environment: {}, finished: true, runIn: null, startStopScene: jest.fn(() => true) });
+        const place = game.vehicle.projection = { index: 1, s: 600 };
+        if (!game.beginRunIn()) return { at: 600, t: 0 };
+        expect(game.vehicle.finished).toBe(false);
+        let t = 0;
+        for (; t < 30 && !game.startStopScene.mock.calls.length; t += DT) {
+            place.s += game.vehicle.speed * DT;
+            if (until) until(game, t);
+            game.stepRunIn(DT);
+        }
+        expect(game.vehicle.finished).toBe(true);
+        expect(game.runIn).toBeNull();
+        return { at: place.s, t };
+    };
+
+    test('the player rides on to the turn-in, and gives over sooner the faster the bike comes', () => {
+        const slow = ride(9), usual = ride(18), fast = ride(24);
+        expect(slow.at).toBeGreaterThan(647);
+        expect(usual.at).toBeGreaterThan(636);
+        expect(fast.at).toBeLessThan(usual.at);
+        for (const r of [slow, usual, fast]) expect(r.at).toBeLessThan(stop.s);
+        // (too fast to brake for the turn after the line: at the line)
+        expect(ride(40).at).toBe(600);
+    });
+
+    test('a bike that falls, leaves the road or stands is taken over where it is; one down at the line at once', () => {
+        expect(ride(9, {}, (g, t) => { if (t > 1) g.vehicle.crashed = true; }).t).toBeLessThan(1.1);
+        expect(ride(9, {}, (g, t) => { if (t > 1) g.vehicle.runoff = {}; }).t).toBeLessThan(1.1);
+        expect(ride(9, {}, g => { g.vehicle.speed = 0; }).t).toBeLessThan(2.1);
+        expect(ride(3).t).toBeLessThan(EndShot.TUNING.handS + 0.1);
+        expect(ride(9, { crashed: true }).at).toBe(600);
+    });
+});
