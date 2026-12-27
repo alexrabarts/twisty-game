@@ -1365,7 +1365,7 @@ class CrewGroup {
         // speed is long, and closing before it is out ran it into the other's back
         const across = Math.abs(this.sideOf(ride) - (target === 'player' ? this.traffic.leadOff(lead, ride.bike.direction) : target.car ? 0 : this.sideOf(target)));
         // (a car is passed clear of its own half width, not a bike's)
-        pass.clear = across >= (target.car ? (target.car.spec.width + Traffic.sizeOf('bike', ride.bike.model).width) / 2 : Traffic.sizeOf('bike', ride.bike.model).width) + P.acrossM;
+        pass.clear = across >= (target.car ? (Math.max(...pass.row.map(car => car.spec.width)) + Traffic.sizeOf('bike', ride.bike.model).width) / 2 : Traffic.sizeOf('bike', ride.bike.model).width) + P.acrossM;
         ride.floorMs = pass.clear ? Math.min(ride.bike.baseSpeed * ride.own.most, tv + pass.gain) : 0;
         // (in file beside a car it holds to the pace of the one in front of it)
         if (target.car) for (const other of this.riders) {
@@ -1395,6 +1395,15 @@ class CrewGroup {
     }
 
     // Where a rider of the group rides across the road off its lane line (+ is Route.LEFT): its offset and its drift
+    // Whether a rider out beside a car goes by this vehicle too: any car of the row it passes, or a rider in its lane behind
+    // them, clear across from it. Held by the row's rear car, a rider rode beside it to the end of the straight and on
+    // into the bend, and no two cars that drove close together were ever passed
+    static goesBy(ride, vehicle) {
+        if (ride.pass.row && ride.pass.row.includes(vehicle)) return true;
+        const other = vehicle.ride;
+        return !!other && !other.pass.phase && Math.abs(ride.off + AIMotorcycle.sideOf(ride.bike) - other.off - AIMotorcycle.sideOf(vehicle)) >= CONTACT.boxes.bike.width + GROUP.pass.acrossM;
+    }
+
     sideOf(ride) {
         return ride.off + AIMotorcycle.sideOf(ride.bike);
     }
@@ -1979,7 +1988,7 @@ class Traffic {
             for (const o of queue) {
                 if (o === v || o.direction !== v.direction || o.parked || (o.rider && moving)) continue;
                 // (once it is out beside it, clear across: CrewGroup.passing; until then it follows it)
-                if (passing && ride.pass.clear && o.vehicle && (o.vehicle.ride === passing || (passing.car && o.vehicle === passing.car))) continue;
+                if (passing && ride.pass.clear && o.vehicle && (o.vehicle.ride === passing || (passing.car && CrewGroup.goesBy(ride, o.vehicle)))) continue;
                 // A rider of the group going into a stopping place, or in it, follows only those beside the road with it;
                 // nothing on the road follows a rider off it (CrewGroup.offRoad)
                 if (v.verge ? !o.verge : o.aside) continue;
