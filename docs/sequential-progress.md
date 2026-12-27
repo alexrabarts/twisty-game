@@ -3398,3 +3398,7 @@ The full run had 24 parts red that were green on release 97, nearly all from the
 - **Lines**: most of the extra `markings` were the check's own fault. It told which road draws a line by the road's class width, not its width there, so a narrowed road's own line counted as another's. With the narrowing switched off, the corrected check gives the counts it gave before on six stages.
 - `world-meets` is down by nineteen over eight stages, `world-bridge-ends` by two faces, `world-far-edges` by one.
 - Open, new since release 97: `world-meets` loose +2 gotthard-north, +4 lookout-andermatt; markings +1 on five stages (0.25 to 2.5 m of line); proud +1 lookout-andermatt; bands and see +1 guttannen-grimsel. `world-spikes` a kinked wall at the lookout (gotthard-north s 14607), flaps +1 or +2 and setback +2. `world-structures` 25 of 24. `world-tunnels` land 0.07 m into the tube of e663. `world-bridge-ends` one void of about 0.2 m on tremola, from the narrower curve.
+
+## A pass that gains nothing is given up (27 December 2026)
+
+On gotthard-north the first pass of the ride ran 26 s, side by side at the 17 m/s of the traffic in front, and into a bend of 11 m radius at s 444. A rider beside another rider that gains less than `stallMs` on it for `stallS` now drops back. Over the first 240 s of five rides nobody is out of its lane in a bend, and the waits behind cars stay as they were.
