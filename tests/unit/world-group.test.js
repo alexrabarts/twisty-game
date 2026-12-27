@@ -346,7 +346,9 @@ describe('a pass is only where it is safe', () => {
     test('in whole rides with the world\'s car, a rider out toward the centre line is never in a hairpin, a single lane, or near a car coming the other way', () => {
         const bad = [];
         let outFrames = 0;
-        const kind = {};
+        // The bend itself (route.hairpins), not the hairpin's drawn stretch of kindAt: that has some 60 m of straight road on
+        // both sides, where the riders pass slow cars (the owner approved this, 2026-12-27)
+        const bends = route.hairpins();
         const ride = groupRide({
             rider: byPlace(6), cars: true, at: REVERSE, seconds: 1300,
             onFrame: ({ t, riders, traffic }) => {
@@ -355,7 +357,7 @@ describe('a pass is only where it is safe', () => {
                     if (towardCentre < 0.5) continue;
                     outFrames++;
                     const s = sOf(r);
-                    if (route.kindAt(s, kind).hairpin > 0.1) bad.push({ t, name: r.riderName, s: Math.round(s), why: 'hairpin' });
+                    if (bends.some(h => s >= h.s0 && s <= h.s1)) bad.push({ t, name: r.riderName, s: Math.round(s), why: 'hairpin' });
                     if (r.inSingleLane || works.siteAt(s)) bad.push({ t, name: r.riderName, s: Math.round(s), why: 'single lane' });
                     for (const car of traffic.cars) if (car.direction < 0 && Math.abs(sOf(car) - s) < 30) bad.push({ t, name: r.riderName, s: Math.round(s), why: 'oncoming car' });
                 }

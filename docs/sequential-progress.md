@@ -3382,3 +3382,9 @@ Found by `world-group` after the release of the passes above: on the whole Gotth
 - A rider swings back in at the speed it had when the swing began. One that stood then was held to 0 m/s for good (`inLeastMs` 5 now). The fault is older than the new passes, which met it more often.
 - The bend behind a car is 50 m of radius again: no pass used more.
 - Open: `world-group`, "never in a hairpin", reads the hairpin's drawn stretch, with some 60 m of straight road on both sides, where riders now pass.
+
+## The riders go by two cars that drive close together (27 December 2026)
+
+- Cars too close together to come back in between are planned as one row, but the following rule ignored only the row's front car. The rear one held a rider beside it for 180 m and into the hairpin at s 10480 of the whole Gotthard ride. `CrewGroup.goesBy` now lets a rider go by every car of the row, and by the riders in the lane behind them, once it is clear of the widest.
+- `world-group`, "never in a hairpin", reads the bend itself (`route.hairpins`) and not its drawn stretch, which has some 60 m of straight road on both sides where riders pass cars. The owner approved this. It found the fault above.
+- Open, and older than today: on gotthard-north the first pass of the ride, at s 154 to 570, runs into a bend of 11 m radius.
