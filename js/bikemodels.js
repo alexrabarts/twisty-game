@@ -543,6 +543,7 @@ const BikeModels = (() => {
       far,
     });
     vehicle.rigSteering();
+    if (vehicle.options && vehicle.options.joined && !far) join(vehicle);
     if (vehicle.onModel) vehicle.onModel(vehicle);
   }
 
@@ -615,17 +616,57 @@ const BikeModels = (() => {
   // rider was 50 to 59 meshes, and five of them were 280 of the 680 the Tremola's window drew at km 4, against its
   // cap of 800 with 120 kept free (tools/terrain-check.mjs world-budget). The parts stay as they are (each moves on
   // its own: the wheels spin, the limbs are rigged); only the meshes inside one part are joined. Primitives on one
-  // material join as they are; those on materials alike but for their colour take the colour into their vertices and
-  // share one white copy of it. A material in `own` is read or changed later (the paint a collision flashes, the
-  // lens a brake lights, the visor), and one that glows, sees through or has a map is kept as it is: those join only
-  // with primitives on the same material. The geometry is new: the riders on one bike share theirs
+  // material join as they are; those on plain materials take their colour, finish and glow into their vertices and share
+  // one material for the whole of `root` (Finish). A material in `own` is read or changed later (the paint a collision
+  // flashes, the lens a brake lights, the visor), and one that sees through is kept as it is: those join only with
+  // primitives on the same material. Those with textures join where the textures are the same (a detailed bike has one set). The geometry is new: the riders on one bike share theirs
   const joins = new Map();
+  const MAPS = ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap"], OTHER_MAPS = ["bumpMap", "emissiveMap", "alphaMap", "lightMap", "envMap", "displacementMap"];
+
+  // A standard material whose roughness, metalness and share of the sky's light (`finish`) and glow (`glow`) are each
+  // vertex's own. A class, so that a clone keeps them (a ghost is drawn with see-through clones)
+  let Finish = null;
+  function finishClass() {
+    const put = (text, from, to) => {
+      if (!text.includes(from)) throw new Error(`BikeModels: three's standard shader has no ${from}`);
+      return text.replaceAll(from, to);
+    };
+    return class extends THREE.MeshStandardMaterial {
+      onBeforeCompile(shader) {
+        shader.vertexShader = put(put(shader.vertexShader, "#include <common>", "#include <common>\nattribute vec3 finish;\nattribute vec3 glow;\nvarying vec3 vFinish;\nvarying vec3 vGlow;"),
+          "#include <begin_vertex>", "#include <begin_vertex>\nvFinish = finish;\nvGlow = glow;");
+        let text = put(shader.fragmentShader, "#include <common>", "#include <common>\nvarying vec3 vFinish;\nvarying vec3 vGlow;");
+        text = put(text, "#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= vFinish.x;");
+        text = put(text, "#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= vFinish.y;");
+        text = put(text, "#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;");
+        text = put(text, "#include <envmap_physical_pars_fragment>", put(THREE.ShaderChunk.envmap_physical_pars_fragment, "* envMapIntensity", "* envMapIntensity * vFinish.z"));
+        shader.fragmentShader = text;
+      }
+      customProgramCacheKey() { return "bike-finish"; }
+    };
+  }
+
   function merge(root, own = new Set()) {
-    const plain = (m) => m && m.isMeshStandardMaterial && !own.has(m) && !m.map && !m.transparent && (!m.emissive || m.emissive.getHex() === 0 || !m.emissiveIntensity);
+    const plain = (m) => m && m.isMeshStandardMaterial && !own.has(m) && !m.transparent && !m.alphaTest && !OTHER_MAPS.some((map) => m[map]);
+    const maps = (m) => MAPS.map((map) => (m[map] ? m[map].uuid : "")).join() + (m.normalMap ? `${m.normalScale.x},${m.normalScale.y}` : "") + (m.aoMap ? m.aoMapIntensity : "");
     const keyOf = (mesh) => {
       const m = mesh.material;
       if (!plain(m)) return `own:${m.uuid}`;
-      return ["look", m.roughness, m.metalness, m.envMapIntensity, m.side, m.flatShading, m.vertexColors, mesh.castShadow, mesh.receiveShadow].join(":");
+      return ["look", m.side, m.flatShading, mesh.castShadow, mesh.receiveShadow, maps(m)].join(":");
+    };
+    const shared = new Map();
+    const sharedOf = (m) => {
+      const key = `${m.side}:${m.flatShading}:${maps(m)}`;
+      if (!shared.has(key)) {
+        Finish = Finish || finishClass();
+        const one = new Finish({ color: 0xffffff, roughness: 1, metalness: 1, vertexColors: true, side: m.side, flatShading: m.flatShading });
+        one.name = "joined";
+        for (const map of MAPS) one[map] = m[map];
+        one.normalScale.copy(m.normalScale);
+        one.aoMapIntensity = m.aoMapIntensity;
+        shared.set(key, one);
+      }
+      return shared.get(key);
     };
     const parts = [];
     root.traverse((o) => { if (o.userData.primitives) parts.push(o); });
@@ -640,17 +681,13 @@ const BikeModels = (() => {
       for (const [key, list] of runs) {
         if (list.length < 2) continue;
         const bake = key.startsWith("look:");
-        const material = bake ? list[0].material.clone() : list[0].material;
-        if (bake) {
-          material.color.setRGB(1, 1, 1);
-          material.vertexColors = true;
-        }
+        const material = bake ? sharedOf(list[0].material) : list[0].material;
         // (joined once for each set of primitives and colours: the riders on one bike, and the same outfit, share it)
-        const id = list.map((m) => `${m.geometry.uuid}:${bake ? m.material.color.getHexString() : ""}`).join("|") + (bake ? ":bake" : "");
+        const id = list.map((m) => `${m.geometry.uuid}:${bake ? lookOf(m.material) : ""}`).join("|") + (bake ? ":bake" : "");
         if (!joins.has(id)) joins.set(id, joinGeometry(list, bake));
         const mesh = new THREE.Mesh(joins.get(id), material);
         // (what it was joined from: the files' geometry and the colours taken into it)
-        mesh.userData.joined = { geometries: list.map((m) => m.geometry), colours: bake ? list.map((m) => m.material.color.getHex()) : [] };
+        mesh.userData.joined = { geometries: list.map((m) => m.geometry), colours: bake ? list.map((m) => m.material.color.getHex()) : [], looks: bake ? list.map((m) => m.material) : [] };
         mesh.castShadow = list[0].castShadow;
         mesh.receiveShadow = list[0].receiveShadow;
         for (const old of list) group.remove(old);
@@ -659,8 +696,21 @@ const BikeModels = (() => {
     }
   }
 
+  const lookOf = (m) => [m.color.getHexString(), m.roughness, m.metalness, m.envMapIntensity, m.emissive.getHexString(), m.emissiveIntensity, !!m.vertexColors].join();
+
+  // The player's own bike in a ride, joined as the crew's are: its two levels are 84 meshes in view and nearly as many
+  // again in the shadow map. The bikes of the rider select stay apart: they are shaded material by material
+  function join(vehicle) {
+    const own = new Set([vehicle.frame, vehicle.fuelTank, vehicle.brakeLight, vehicle.visor].map((mesh) => mesh && mesh.material).filter(Boolean));
+    const paint = vehicle.frame.material, visor = vehicle.visor && vehicle.visor.material;
+    // (the helmet first, as the crew's: it is lacquered)
+    apart(() => { merge(vehicle.helmet, own); merge(vehicle.group, own); });
+    vehicle.frame = vehicle.fuelTank = meshOf(vehicle.group, paint);
+    if (visor) vehicle.visor = meshOf(vehicle.helmet, visor);
+  }
+
   // The meshes' geometry in their parent's space as one indexed geometry: position, normal and colour (the colour
-  // times the material's own where `bake`; white where a mesh has none)
+  // times the material's own where `bake`, with its finish and glow; white where a mesh has none)
   function joinGeometry(list, bake) {
     let vertices = 0, indices = 0;
     for (const mesh of list) {
@@ -669,7 +719,9 @@ const BikeModels = (() => {
       indices += g.index ? g.index.count : g.attributes.position.count;
     }
     const position = new Float32Array(vertices * 3), normal = new Float32Array(vertices * 3), color = new Float32Array(vertices * 3);
+    const finish = bake ? new Float32Array(vertices * 3) : null, glow = bake ? new Float32Array(vertices * 3) : null;
     const index = new (vertices > 65535 ? Uint32Array : Uint16Array)(indices);
+    const mapped = MAPS.some((map) => list[0].material[map]), uv = mapped ? new Float32Array(vertices * 2) : null;
     const v = new THREE.Vector3(), matrix = new THREE.Matrix4(), normals = new THREE.Matrix3(), tint = new THREE.Color();
     let at = 0, ix = 0;
     for (const mesh of list) {
@@ -690,6 +742,11 @@ const BikeModels = (() => {
         const r = col ? col.getX(i) : 1, gg = col ? col.getY(i) : 1, b = col ? col.getZ(i) : 1;
         color.set([r * tint.r, gg * tint.g, b * tint.b], (at + i) * 3);
       }
+      if (mapped) for (let i = 0; i < pos.count; i++) uv.set([g.attributes.uv.getX(i), g.attributes.uv.getY(i)], (at + i) * 2);
+      if (bake) for (let i = at; i < at + pos.count; i++) {
+        finish.set([m.roughness, m.metalness, m.envMapIntensity], i * 3);
+        glow.set([m.emissive.r * m.emissiveIntensity, m.emissive.g * m.emissiveIntensity, m.emissive.b * m.emissiveIntensity], i * 3);
+      }
       if (g.index) for (let i = 0; i < g.index.count; i++) index[ix++] = g.index.getX(i) + at;
       else for (let i = 0; i < pos.count; i++) index[ix++] = i + at;
       at += pos.count;
@@ -698,6 +755,11 @@ const BikeModels = (() => {
     out.setAttribute("position", new THREE.BufferAttribute(position, 3));
     out.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
     out.setAttribute("color", new THREE.BufferAttribute(color, 3));
+    if (mapped) out.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    if (bake) {
+      out.setAttribute("finish", new THREE.BufferAttribute(finish, 3));
+      out.setAttribute("glow", new THREE.BufferAttribute(glow, 3));
+    }
     out.setIndex(new THREE.BufferAttribute(index, 1));
     // (linear already: the files' colours are normalised bytes, read as linear, and a material's colour is linear;
     // Graphics.fixColorSpaces would decode float colours again)
@@ -762,6 +824,8 @@ const BikeModels = (() => {
         const seated = seat(spec, level, arrived.get(RIDER_FAR));
         const visorMaterial = seated.visor && seated.visor.material;
         merge(fresh, new Set([made.get("paint"), lens].filter(Boolean)));
+        // (the helmet first, on a material of its own: Effects.coat lacquers it, and shared it made the clothes shine)
+        merge(seated.helmet, new Set([visorMaterial].filter(Boolean)));
         merge(seated.rider, new Set([visorMaterial].filter(Boolean)));
         if (visorMaterial) seated.visor = meshOf(seated.helmet, visorMaterial);
         const frame = made.has("paint") && meshOf(body, made.get("paint"));
