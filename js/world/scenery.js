@@ -2694,11 +2694,13 @@ void main() {`)
         const plots = buildings.map(b => ({ rect: { x: b.x, z: b.z, heading: b.heading, along: b.d, across: b.w } }));
         // A house as posed: its walls, footing and matrix, and its front door (Scenery.frontDoor) on the land or with its
         // steps (Scenery.stepsOf), or null where the land under it is not resident or rises too far
-        const seat = (b, pose) => {
+        // (in steps: a house on a slope is tried up to four ways, 25 ms in one step)
+        const self = this;
+        const seat = function* (b, pose) {
             const home = pose.home;
             const walls = home.plain ? { x: b.x, z: b.z, heading: b.heading, along: b.d, across: b.w } : Scenery.wallRect(home, b.x, b.z, pose.turn, pose.scale[0], pose.centre);
             // The floor on the highest land under the walls, a footing down to the lowest (Scenery.footing)
-            const foot = this.footing(walls, Scenery.HOUSE_RING_M);
+            const foot = self.footing(walls, Scenery.HOUSE_RING_M);
             if (!foot || foot.land.high - foot.land.low > Scenery.FOOTING_MAX_M) return null;
             rotation.setFromAxisAngle(up, pose.turn);
             scale.set(pose.scale[0], pose.scale[1], pose.scale[2]);
@@ -2710,27 +2712,35 @@ void main() {`)
             const c = { x: b.x, z: b.z, home, matrix: new THREE.Matrix4().compose(position, rotation, scale), foot, walls, cost: Scenery.trianglesOf(home.parts) + footingCost, parts: home.parts.length };
             c.front = Scenery.frontDoor(c);
             const others = plots.filter(o => !Scenery.inRect(o.rect, b.x, b.z));
-            c.steps = c.front ? this.stepsOf(c.front, others) : null;
+            yield;
+            c.steps = c.front ? self.stepsOf(c.front, others) : null;
+            yield;
             // (a front door whose side the import chose, which has a way to it, keeps its side: its steps may stand where
             // a flight on the house's own choice would not, short of water; where none can, it has none, counted)
             if (b.facing !== undefined && c.steps && c.steps.blocked) {
-                c.steps = this.stepsOf(c.front, [], true);
-                if (c.steps.blocked && !pose.freed) (this.frontsUnresolved || (this.frontsUnresolved = new Set())).add(`${Math.round(b.x)},${Math.round(b.z)}`);
+                c.steps = self.stepsOf(c.front, [], true);
+                yield;
+                if (c.steps.blocked && !pose.freed) (self.frontsUnresolved || (self.frontsUnresolved = new Set())).add(`${Math.round(b.x)},${Math.round(b.z)}`);
             }
             // A wagon door (the barn's) meets the land, or a ramp up to it (Scenery.rampOf), else a flight of steps; where
             // none has room, short of water, it is `wagonNone`
             c.wagon = Scenery.wagonDoor(c);
             if (c.wagon) {
-                c.ramp = this.rampOf(c.wagon, others);
-                if (c.ramp.blocked) c.ramp = this.rampOf(c.wagon, [], true);
+                c.ramp = self.rampOf(c.wagon, others);
+                if (c.ramp.blocked) {
+                    yield;
+                    c.ramp = self.rampOf(c.wagon, [], true);
+                }
+                yield;
                 if (c.ramp.blocked) {
                     c.ramp = null;
-                    c.wagonSteps = this.stepsOf(c.wagon, [], true);
+                    c.wagonSteps = self.stepsOf(c.wagon, [], true);
+                    yield;
                     if (c.wagonSteps.blocked) c.wagonNone = true;
                 }
             }
             // (the import's record of its access, where the folder has one: Scenery.driveReaches)
-            c.access = this.ground && this.ground.access ? b.access || null : undefined;
+            c.access = self.ground && self.ground.access ? b.access || null : undefined;
             return c;
         };
         for (const b of buildings) {
@@ -2741,7 +2751,8 @@ void main() {`)
             // No house stands on drawn water (the mapped footprint, not only its middle)
             if (this.wetUnder(b.x, b.z, b.heading, b.d, b.w)) continue;
             const pose = this.housePose(b, homes[Math.floor(Scenery.hash(Math.round(b.x), Math.round(b.z), 8) * homes.length)]);
-            let c = seat(b, pose);
+            yield;
+            let c = yield* seat(b, pose);
             if (!c) continue;
             // A front door whose flight would be too high (STEPS.most) or has no room is on the wrong face: the house is
             // turned half round on its walls, so its front looks the other way (up the slope); where that is no better,
@@ -2751,7 +2762,8 @@ void main() {`)
             if (b.facing !== undefined && c.steps && c.steps.blocked) {
                 const drop = t => (t && !t.wagonNone && !(t.steps && t.steps.blocked) ? (t.steps && t.steps.flight ? t.steps.drop : 0) : Infinity);
                 const own = this.housePose({ ...b, facing: undefined }, pose.home);
-                const others = [pose.turn + Math.PI, own.turn, own.turn + Math.PI].map(turn => seat(b, { ...(turn === pose.turn + Math.PI ? pose : own), turn, freed: true }));
+                const others = [];
+                for (const turn of [pose.turn + Math.PI, own.turn, own.turn + Math.PI]) others.push(yield* seat(b, { ...(turn === pose.turn + Math.PI ? pose : own), turn, freed: true }));
                 const best = others.reduce((p, q) => (drop(q) < drop(p) ? q : p), null);
                 if (!best) {
                     (this.frontsLeftOut || (this.frontsLeftOut = new Set())).add(`${Math.round(b.x)},${Math.round(b.z)}`);
@@ -2761,7 +2773,7 @@ void main() {`)
                 c.moved = true;
             }
             if (b.facing === undefined && ((c.steps && (c.steps.high || c.steps.blocked)) || c.wagonNone)) {
-                const turned = seat(b, { ...pose, turn: pose.turn + Math.PI });
+                const turned = yield* seat(b, { ...pose, turn: pose.turn + Math.PI });
                 const good = t => t && !t.wagonNone && (!t.steps || (!t.steps.high && !t.steps.blocked));
                 const drop = t => (t && t.steps && !t.steps.blocked ? (t.steps.flight ? t.steps.drop : 0) : Infinity);
                 if (turned && (!turned.steps || good(turned) || drop(turned) < drop(c))) {

@@ -3278,3 +3278,15 @@ The owner: "do a round of performance optimisations". Timed on leg 7 on the Mac 
 - The player's own bike is joined too (`joined: true` where `Game` makes it). The bikes of the rider select are not: a locked one is shaded material by material.
 - A frame on the Mac mini at 2880 x 1800, leg 7: WebGPU 24.3 to 23.3 ms at Full and 16.7 to 13.8 at High; WebGL 18.4 to 18.1 and 10.2 to 9.9. The processor's share on WebGPU is 0.5 to 1 ms less.
 - **What the pictures caught**: `Effects.coat` lacquers the helmet's materials, and with one material for the whole rider the clothes shone. The helmet is joined first, on a material of its own, and `crew.test.js` holds that nothing else on the rider wears a lacquered one.
+
+## No pause when the headlight comes on, and shorter ones in a ride (27 December 2026)
+
+Rides of a minute with the autopilot on legs 7 and 4 (Mac mini, WebGPU at High), every frame timed, showed single frames far over the 16 ms of the rest.
+
+- **The headlight.** Rain or dusk switches it on, and a hidden light is not one of the lights a shader counts: every material in view was built again, 522 ms in one frame on WebGPU and 273 on WebGL. `Game.headlight` is never hidden now. Off, it has no strength, and the light chunk passes over a spot light with none (`js/graphics.js`). The change costs a day frame 0.1 ms at most. The frame it comes on in: 34 to 50 ms on WebGPU, 83 on WebGL.
+- **The shaders built behind the loading screen were not the ride's.** The haze, the tunnel light and the clear coat change a material's key, and they were put on in the first frames of the ride, after `prewarmWorldScenery`. They are put on before it now, and WebGPU draws the weather's particles there too.
+- **The roadworks**: 10 shaders, 48 ms, when a site first came near. `Roadworks.warm` shows them once behind the loading screen. The fit of their signs to the verge (5 ms, up to several times a second while the land came in) goes a piece a frame.
+- **A house on a slope** is tried up to four ways, with the steps and the ramps of each: 15 to 28 ms in one step of `Scenery.buildTileSteps`, now 10 at most and mostly 5.
+- **The stones a road sign keeps clear of** (6 to 22 ms) and **the cut of the land under a far brook** (8 to 20 ms) are read over some frames.
+- Afterwards leg 4 had no frame over 37 ms in its minute (45 before). Leg 7 had one, of 224 ms, in which the game itself took 14: not explained. One of 151 ms was seen in a run before the change too.
+- `atmosphere-track.test.js` read the headlight as on or off by `visible`; it reads its strength now.

@@ -1367,10 +1367,10 @@ class Roadworks {
     }
 
     // Puts a site's verge pieces where the verge gives today. True when one moved
-    fitVerge(site) {
+    fitVerge(site, pieces = site.elements) {
         const p = {}, geo = Roadworks.geometries();
         let moved = false;
-        for (const e of site.elements) {
+        for (const e of pieces) {
             if (!e.verge) continue;
             const v = e.verge;
             const sides = v.signs.map(sign => ({ sign, closed: sign === site.side, room: this.vergeRoom(e.s, sign, v.depth) }));
@@ -1501,6 +1501,23 @@ class Roadworks {
             SceneAssets.loadModel(spec.file).then(model => this.dressModel(kind, model))
                 .catch(error => console.warn(`roadworks: the ${kind}'s model did not load (${error.message}); the plain one stands in`));
         }
+    }
+
+    // Every mesh of the works shown once, for the frame that builds the shaders behind the loading screen
+    // (Game.prewarmWorldScenery): first drawn when a site came near, they were 48 ms of that frame. Returns what puts
+    // the meshes back
+    warm() {
+        if (!this.group) return () => {};
+        const was = this.group.children.map(mesh => [mesh, mesh.visible, mesh.count]), shown = this.group.visible;
+        this.group.visible = true;
+        for (const [mesh, , count] of was) {
+            mesh.visible = true;
+            mesh.count = Math.max(1, count);
+        }
+        return () => {
+            this.group.visible = shown;
+            for (const [mesh, visible, count] of was) Object.assign(mesh, { visible, count });
+        };
     }
 
     dressDigger(model) { this.dressModel('digger', model); }
@@ -1641,7 +1658,9 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
 
     // Draws the sites within REACH_M of (x, z) and no others, and keeps the lamps and the repair surface on the sites
     // drawn. Rewrites the instances only when the set changes or something was knocked over
-    place(x, z, reach = Roadworks.REACH_M) {
+    // (`stepped`, in a ride: one verge piece fitted a frame. The walls' plans change many times a second while the land
+    // comes in, and a whole site's fit is 5 ms)
+    place(x, z, reach = Roadworks.REACH_M, stepped = false) {
         if (!this.group) return;
         this.lastX = x;
         this.lastZ = z;
@@ -1651,9 +1670,15 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         const stamp = this.env && this.env.faceStamp;
         // (each site when it comes near too: a plan that changed while it was far was not fitted)
         for (const site of near) {
-            if (site.vergeStamp === stamp) continue;
-            site.vergeStamp = stamp;
-            if (this.fitVerge(site)) this.knocking = true;
+            if (site.vergeStamp !== stamp) {
+                site.vergeStamp = stamp;
+                site.unfitted = site.elements.filter(e => e.verge);
+            }
+            if (!site.unfitted || !site.unfitted.length) continue;
+            // (a piece still to be fitted when a plan changes again goes last, so every piece has its turn)
+            const from = (site.fitted = (site.fitted || 0) + 1) % site.unfitted.length;
+            if (this.fitVerge(site, stepped ? site.unfitted.splice(from, 1) : site.unfitted.splice(0))) this.knocking = true;
+            if (stepped) break;
         }
         const key = near.map(site => site.id).join(',');
         if (key !== this.placedKey || this.knocking) {
@@ -1727,7 +1752,7 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             for (const e of site.elements) if (e.knock && e.knock.t < e.knock.fallS) falls.add(e.knock);
         }
         for (const k of falls) { k.t += dtSec; this.knocking = true; }
-        if (position) this.place(position.x, position.z);
+        if (position) this.place(position.x, position.z, undefined, dtSec > 0);
     }
 
     // A rider put down at s (a restart in place, a debug skip): where that is inside a single lane, its lights go
