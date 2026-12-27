@@ -14,6 +14,10 @@ const GpuGrass = {
     CELL_M: 0.5,
     // A blade reads the map up to this far from itself (m), so the map's squares do not show in the colour or the height
     BLUR_M: 0.75,
+    // Whether a ring is empty is asked of squares this many cells wide
+    PATCH: 4,
+    // How far outside the picture a blade's foot may be and still be drawn (in the clip space's own measure)
+    EDGE: 0.7,
     // Each ring: from and to (m), a blade every `cell` metres each way, its joints, and half its width at the foot (m).
     // `from`: the least graphics level that draws it. The furthest costs 6 to 8% of a frame, so it goes first
     RINGS: {
@@ -233,7 +237,7 @@ void main() {
         const map = new THREE.StorageBufferAttribute(new Float32Array(n * n * 8), 4);
         const cells = T.storage(map, 'vec4', n * n * 2).toReadOnly();
         const view = T.uniform(new THREE.Matrix4()), eye = T.uniform(new THREE.Vector3()), base = T.uniform(new THREE.Vector3()), corner = T.uniform(new THREE.Vector2());
-        const s = { renderer, colour, shade, side: n, map, view, eye, base, corner, passes: [], rings: [], meshes: [], origin: new THREE.Vector3(NaN, 0, 0) };
+        const s = { renderer, colour, shade, side: n, map, view, eye, base, corner, passes: [], rings: [], meshes: [], stands: new Map(), fresh: 3, planes: [], sight: new THREE.Matrix4(), origin: new THREE.Vector3(NaN, 0, 0) };
         for (const ring of rings) {
             const side = Math.ceil(ring.far * 2 / ring.cell), count = side * side, room = Math.ceil(count * G.ROOM);
             // (the ring's first cell: which it is of all the world's, so a place always has the same blade, and where)
@@ -261,8 +265,8 @@ void main() {
                     T.If(lie.w.greaterThan(0), () => {
                         const off = p.sub(k.add(0.5).mul(G.CELL_M));
                         const foot = T.vec3(p.x, lie.x.sub(base.y).add(off.dot(lie.yz)), p.y).toVar();
-                        const shown = view.mul(T.vec4(foot, 1)).toVar(), edge = shown.w.add(0.7);
-                        T.If(T.abs(shown.x).lessThan(edge).and(T.abs(shown.y).lessThan(edge)).and(shown.w.greaterThan(-0.7)), () => {
+                        const shown = view.mul(T.vec4(foot, 1)).toVar(), edge = shown.w.add(G.EDGE);
+                        T.If(T.abs(shown.x).lessThan(edge).and(T.abs(shown.y).lessThan(edge)).and(shown.w.greaterThan(-G.EDGE)), () => {
                             const place = T.atomicAdd(seen.element(T.uint(0)), T.uint(1)).toVar();
                             T.If(place.lessThan(T.uint(room)), () => {
                                 bladesOut.element(place).assign(T.vec4(foot, ring.near ? T.min(own, 0.9999).add(shade.of(foot, own)) : own));
@@ -356,8 +360,79 @@ void main() {
         if (wide) lay(wide, fine ? 1 : 2);
         else if (far) lay(far, Math.round(Roadside.FAR_STEP_M / cell));
         if (fine) lay(fine, 1);
+        const stands = GpuGrass.stands(array, at, per, x0, z0), key = `${cx},${cz}`;
+        if (stands) s.stands.set(key, stands); else s.stands.delete(key);
         s.touched = s.touched || new Set();
         for (let b = 0; b < per; b++) s.touched.add(at(0, b));
+    },
+
+    // Where grass stands in a chunk: a box round it all, and one for each PATCH cells square that has any. A blade reads the
+    // map a little to one side of itself, so each box is wider than its cells by that, and taller by what the slope adds
+    stands(array, at, per, x0, z0) {
+        const { CELL_M: cell, PATCH: patch, BLUR_M: wide } = GpuGrass, parts = [], all = new THREE.Box3();
+        for (let b = 0; b < per; b += patch) for (let a = 0; a < per; a += patch) {
+            const box = new THREE.Box3();
+            for (let j = b; j < Math.min(b + patch, per); j++) for (let i = a; i < Math.min(a + patch, per); i++) {
+                const o = at(i, j);
+                if (!(array[o + 3] > 0)) continue;
+                const x = (x0 + i) * cell, z = (z0 + j) * cell, y = array[o], rise = (Math.abs(array[o + 1]) + Math.abs(array[o + 2])) * (wide + cell / 2);
+                box.min.set(Math.min(box.min.x, x - wide), Math.min(box.min.y, y - rise), Math.min(box.min.z, z - wide));
+                box.max.set(Math.max(box.max.x, x + cell + wide), Math.max(box.max.y, y + rise), Math.max(box.max.z, z + cell + wide));
+            }
+            if (box.isEmpty()) continue;
+            parts.push(box);
+            all.union(box);
+        }
+        return parts.length ? { all, parts } : null;
+    },
+
+    // The five planes a blade's foot must be inside of for the pick to take it (it lets one in from EDGE outside the picture)
+    planes(sight, into = []) {
+        const e = sight.elements, edge = GpuGrass.EDGE;
+        [[0, 1], [0, -1], [1, 1], [1, -1], [0, 0]].forEach(([row, sign], k) => {
+            const p = into[k] || (into[k] = {});
+            p.x = e[3] + sign * e[row]; p.y = e[7] + sign * e[4 + row]; p.z = e[11] + sign * e[8 + row]; p.c = e[15] + sign * e[12 + row] + edge;
+        });
+        return into;
+    },
+
+    // Whether a ring may have a blade in view. The camera rides high enough that the closest ring is often below the
+    // picture or all road, and its passes and its draw are not free with nothing in it. It may say yes to a ring that turns
+    // out empty, never no to one that is not
+    wanted(ring, stands, eye, planes) {
+        const near2 = ring.near * ring.near, far2 = ring.far * ring.far;
+        const may = b => {
+            const x = Math.max(b.min.x - eye.x, 0, eye.x - b.max.x), z = Math.max(b.min.z - eye.z, 0, eye.z - b.max.z);
+            if (x * x + z * z >= far2) return false;
+            const fx = Math.max(eye.x - b.min.x, b.max.x - eye.x), fz = Math.max(eye.z - b.min.z, b.max.z - eye.z);
+            if (fx * fx + fz * fz < near2) return false;
+            // The box from above, cut by each plane at the height that leaves the most of it. (Asked one plane at a time, a
+            // patch in the picture's corner passed them all with its close side, and only its far side was in view)
+            let shape = [b.min.x - eye.x, b.min.z - eye.z, b.max.x - eye.x, b.min.z - eye.z, b.max.x - eye.x, b.max.z - eye.z, b.min.x - eye.x, b.max.z - eye.z];
+            for (const p of planes) {
+                const c = p.y * (p.y > 0 ? b.max.y : b.min.y) + p.c + p.x * eye.x + p.z * eye.z, kept = [], n = shape.length;
+                for (let i = 0; i < n; i += 2) {
+                    const x0 = shape[i], z0 = shape[i + 1], x1 = shape[(i + 2) % n], z1 = shape[(i + 3) % n];
+                    const d0 = p.x * x0 + p.z * z0 + c, d1 = p.x * x1 + p.z * z1 + c;
+                    if (d0 >= 0) kept.push(x0, z0);
+                    if ((d0 >= 0) !== (d1 >= 0)) { const t = d0 / (d0 - d1); kept.push(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t); }
+                }
+                if (!kept.length) return false;
+                shape = kept;
+            }
+            // What is left reaches the ring if its closest point is nearer than the ring's end: a corner, a point of a side,
+            // or the camera's own foot inside it
+            let left = false, right = false;
+            for (let i = 0, n = shape.length; i < n; i += 2) {
+                const x0 = shape[i], z0 = shape[i + 1], dx = shape[(i + 2) % n] - x0, dz = shape[(i + 3) % n] - z0;
+                const t = Math.max(0, Math.min(1, -(x0 * dx + z0 * dz) / (dx * dx + dz * dz || 1))), px = x0 + dx * t, pz = z0 + dz * t;
+                if (px * px + pz * pz < far2) return true;
+                if (x0 * dz - z0 * dx > 0) left = true; else right = true;
+            }
+            return !(left && right);
+        };
+        for (const { all, parts } of stands.values()) if (may(all) && parts.some(may)) return true;
+        return false;
     },
 
     // Once a frame, the map up to date: the rings moved to the camera, and the blades in view chosen
@@ -387,10 +462,14 @@ void main() {
         const drawn = s.rings.filter(ring => G.draws(ring, game.quality));
         // (the last ring drawn thins out over its far part; one with another beyond it hands over in a few metres)
         for (const ring of s.rings) {
-            ring.mesh.visible = drawn.includes(ring);
             ring.end.value = ring === drawn[drawn.length - 1] ? ring.far * 0.4 : Math.min(4, ring.far * 0.12);
         }
-        s.renderer.compute(drawn.flatMap(ring => ring.passes));
+        // (every ring in the first frames, so that none is made ready in the middle of a ride)
+        const fresh = s.fresh > 0, planes = G.planes(s.sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), s.planes);
+        if (fresh) s.fresh--;
+        const shown = fresh ? drawn : drawn.filter(ring => G.wanted(ring, s.stands, eye, planes));
+        for (const ring of s.rings) ring.mesh.visible = shown.includes(ring);
+        if (shown.length) s.renderer.compute(shown.flatMap(ring => ring.passes));
     }
 };
 

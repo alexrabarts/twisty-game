@@ -3444,3 +3444,14 @@ noise is read only within 90 m and the three noises of the fine pattern within 1
 Old and new drawn from the same frozen frame, High, Mac mini: on WebGL airolo-lookout km 0.7, 2.3, 5.2 and 9.0 save 0.16,
 0.07, 0.15 and 0.18 ms, with 4, 1, 0 and 0 of 2.9 million pixels different. On WebGPU andermatt-goeschenen the change is
 within the noise (-0.05 to 0.03 ms), with at most 58 pixels different by one step.
+
+## A grass ring with no blade in view is not asked for (2026-12-27)
+
+On WebGPU the closest ring of grass (0 to 10 m from the camera) is often empty: the chase camera rides high enough that the ground there is below the picture or all road. The card still walked its 444,000 cells and was sent a draw of nothing.
+
+`GpuGrass.stands` now keeps, for each chunk, boxes round the patches (2 m) where grass stands, and `GpuGrass.wanted` cuts each patch by the picture's planes and asks whether what is left reaches the ring. A ring with none is neither chosen nor drawn. The planes are the ones the pick uses (`EDGE`), so it can say yes to an empty ring, never no to one with a blade.
+
+- Checked by reading back the card's own count, airolo-lookout km 0.7, 5.2 and 7.6, eight ways round at each: 19 of the 24 views leave the closest ring out, and no ring left out had a blade.
+- Time at High, mini, nine pairs at each place: 0, 0.64 and 0.18 ms less of 5.6 to 6.5. The question itself takes 0.004 to 0.03 ms.
+- A box round 4 m patches tested by `Frustum.intersectsBox` never said no (nothing saved); 2 m patches tested a plane at a time said no in 13 of 24.
+- andermatt-goeschenen km 0.7, 2.6 and 5.2: 0.03, 0.39 and 0.14 ms less, and again no ring left out had a blade.
