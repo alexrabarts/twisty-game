@@ -3234,3 +3234,16 @@ The owner, with pictures: "we still have lots of odd triangles at junctions. do 
 - **What it did to the counts**: the tables of `world-meets`, `world-far-edges` and `world-spikes` came down by 34 on eleven stages; none went up.
 - **Still ugly**: the island and the wall's end at Hospental (Gotthard north km 2.65), the wall's end at Goeschenen to Susten km 9.77 and the notch at Gotthard north km 11.02.
 - **`world-structures` reads 13 or 21 by chance** (12 or 20 before): a side road over 1 km from the bike is read just after a chunk of the road under it came and before it is built again (Tremola s 7698, edges 180 and 167). A road whose samples lie in two chunks is also not always waited for. Waiting for both, from before the build starts, mended that but opened one more hole in `world-meets` `see` on the Tremola, so it is left for later.
+
+## 27 December 2026: a round for speed
+
+The owner: "do a round of performance optimisations". Timed on leg 7 on the Mac mini at 2880 x 1800, the draw and the wait for the card.
+
+- **Auto on WebGPU kept nearly every cost.** `Quality.dearLevel` held all the effects of the level a ride started at, as some need new shaders. From Ultra the ground's texture stayed at High, which takes 5 to 8 ms, so Auto fell on: Ultra to Medium within 15 s, at 18 to 21 ms a frame. Only the shadows and the roadside need shaders (`Quality.DEAR_EFFECTS`); the others follow the level now. The same ride stays at High, at 18 to 20 ms.
+- **The level is kept for the next page** (`Quality.keep`, `recall`) once Auto has held it for 20 s, for each renderer and size of screen. Each page began at the top and spent its first 12 s on the way down.
+- **Back from a fixed level to Auto**, the sharpness could not move until the next change of level (`Game.applyGraphicsSettings`).
+- **The canvas has no samples and no depth of its own**: only a finished picture is drawn to it, and the scene's own target has the samples. Up to 2 ms less on WebGL, nothing on WebGPU, and by the numbers about 160 MB less memory of the card at that size.
+- **Grass on WebGPU**: the blades from 9 to 122 m stand 10 to 20% wider apart and are as much wider. 1.2 to 1.5 ms less at Full, the same to look at.
+- **What a frame at Full is made of on WebGPU** (25 ms): land 4.6, grass 4 to 8, the roads 2, trees and leaves 3 to 4, rocks 1.5 to 3, bikes and cars 2, the passes after the scene 2. Shadows are 4 of it, most of that where they are read and not where the maps are drawn. The table in `.agent/system/graphics.md` gives the ground's texture as 1.7 and 2.3 ms: with three 0.188 it is 5 to 7 and 6 to 8.
+- **Left**: the ground's close reads (3.5 to 4 ms at Medium and over), a shadow for each blade and not for each pixel (1 to 3 ms), the 345 to 407 draws of the bikes and cars (1.5 ms of the processor).
+- `world-look` turns Auto off for its page: a script that tests it deletes `game.adaptResolution` first.

@@ -929,6 +929,16 @@ function createIceMaterial() {
 }
 
 class Graphics {
+    // Whether this machine's WebGL draws to float targets, asked before the renderer is made: the canvas is made with it
+    static floatTargets() {
+        const gl = document.createElement('canvas').getContext('webgl2');
+        if (!gl) return false;
+        const has = !!gl.getExtension('EXT_color_buffer_float');
+        const lose = gl.getExtension('WEBGL_lose_context');
+        if (lose) lose.loseContext();
+        return has;
+    }
+
     constructor(renderer, scene, camera) {
         this.renderer = renderer;
         this.scene = scene;

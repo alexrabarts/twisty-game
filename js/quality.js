@@ -150,6 +150,34 @@ const Quality = {
     },
 
     // The index of the start level for a device (Quality.device)
+    // The level that suited this machine is kept, and the next page starts there: from the top each time, the first 15 s
+    // of a ride were the ladder's way down. It is kept once it has held for KEEP_MS, for each renderer, with the pixels of
+    // the screen: over PIXELS_LIKE times as many or as few, and the device's own start level counts again
+    KEPT: 'twisty-quality-level',
+    KEEP_MS: 20000,
+    PIXELS_LIKE: 1.3,
+    readKept(storage) {
+        try {
+            const kept = JSON.parse((storage && storage.getItem(Quality.KEPT)) || '{}');
+            return kept && typeof kept === 'object' ? kept : {};
+        } catch (error) {
+            console.warn('Quality: the kept level is not read:', error);
+            return {};
+        }
+    },
+    recall(storage, renderer, pixels, start) {
+        const kept = Quality.readKept(storage)[renderer], at = kept ? Quality.LEVELS.findIndex(l => l.id === kept.level) : -1;
+        if (at < 0 || !(kept.pixels > 0) || !(pixels > 0)) return start;
+        return Math.max(kept.pixels / pixels, pixels / kept.pixels) <= Quality.PIXELS_LIKE ? at : start;
+    },
+    keep(storage, renderer, pixels, index) {
+        try {
+            storage.setItem(Quality.KEPT, JSON.stringify({ ...Quality.readKept(storage), [renderer]: { level: Quality.LEVELS[index].id, pixels } }));
+        } catch (error) {
+            console.warn('Quality: the level is not kept:', error);
+        }
+    },
+
     startLevel(device, rows = Quality.START) {
         const d = device || {};
         for (const row of rows) {
@@ -191,7 +219,10 @@ const Quality = {
 
     // The settings of a level that WebGPU builds shaders for: a change of one stood the picture still for 0.5 to 2.6 s
     // (71 materials, or a hundred compute passes of the roadside). WebGL changes them in a frame or two
-    DEAR: ['shadowMap', 'msaa', 'bloom', 'effectMs', 'farAtlas'],
+    DEAR: ['shadowMap', 'msaa', 'bloom', 'farAtlas'],
+    // and the effects that do. The others are a uniform or a pass of their own and follow the level (all of them were held
+    // at first: from Ultra the ground's texture stayed at High, 5 to 8 ms of a frame, and Auto fell on to Medium)
+    DEAR_EFFECTS: ['shadows', 'roadside'],
     // On WebGPU the frame time moves the rest alone in a ride, but for one drop of the dear ones, to DEAR_TO's, when the
     // level falls to DEAR_UNDER or lower: the pixels alone were not enough then
     DEAR_UNDER: 1,
@@ -208,6 +239,7 @@ const Quality = {
     withDear(index, held) {
         const level = { ...Quality.LEVELS[index] };
         for (const key of Quality.DEAR) level[key] = Quality.LEVELS[held][key];
+        level.dearMs = Quality.LEVELS[held].effectMs;
         return level;
     },
 
