@@ -1,5 +1,5 @@
 // What the roadworks sites do (js/world/roadworks.js): the traffic lights that the world's traffic obeys, the ramps that
-// throw the bike, the markers it knocks over (and crashes on) and the heavy ones it hits, the red light a rider runs, and a careful
+// throw the bike, the markers it knocks over and the heavy ones it hits, the red light a rider runs, and a careful
 // rider through every open lane. The layout is tests/unit/world-markers.test.js.
 import { describe, test, expect, beforeAll } from '@jest/globals';
 import { loadGame, loadScript } from '../helpers/load-game.js';
@@ -223,7 +223,7 @@ describe('the rider', () => {
         if (bad.length) throw new Error(bad.slice(0, 20).join('\n'));
     });
 
-    test('a marker hit falls over away from the bike and crashes it; a heavy thing stands', () => {
+    test('a marker hit falls over away from the bike: a light one is ridden through, an entry board crashes it; a heavy thing stands', () => {
         const bad = [];
         let knocked = 0;
         const random = Math.random;
@@ -234,7 +234,18 @@ describe('the rider', () => {
                 const v = stub(p.x, e.y, p.z);
                 v.yawAngle = e.heading;
                 works.ride(v, 1 / 60);
-                if (!v.crashed) bad.push(`${e.kind} at s ${Math.round(e.s)} did not crash the bike`);
+                const keep = { beacon: 0.88, cone: 0.94, planks: 0.75 }[e.kind];
+                if (keep) {
+                    if (v.crashed) bad.push(`${e.kind} at s ${Math.round(e.s)} crashed the bike`);
+                    // (the bike may meet the marker beside it in the same step)
+                    if (!(v.speed <= 10 * keep + 1e-9 && v.speed > 4)) bad.push(`${e.kind}: the bike goes on at ${v.speed} m/s of 10`);
+                    if (!(Math.abs(v.roadworksWobble) <= Roadworks.WOBBLE.most)) bad.push(`${e.kind}: a wobble of ${v.roadworksWobble}`);
+                    // The wobble goes, also once the bike is clear of every site
+                    const was = Math.abs(v.roadworksWobble);
+                    v.position.set(1e6, 0, 1e6);
+                    for (let i = 0; i < 90; i++) works.ride(v, 1 / 60);
+                    if (was && !(Math.abs(v.roadworksWobble) < 0.01)) bad.push(`${e.kind}: still leans ${v.roadworksWobble} after 1.5 s`);
+                } else if (!v.crashed) bad.push(`${e.kind} at s ${Math.round(e.s)} did not crash the bike`);
                 else if (v.crashCause !== `Hit the ${Roadworks.NAMES[e.kind]}`) bad.push(`${e.kind}: crash cause ${v.crashCause}`);
                 if (!e.knock) { bad.push(`${e.kind} at s ${Math.round(e.s)} was not knocked over`); continue; }
                 // It goes over along the bike's way, at least part way, and no further than flat

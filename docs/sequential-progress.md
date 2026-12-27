@@ -3318,3 +3318,10 @@ Each part of the picture was hidden in turn, on leg 7 at High (Mac mini, 2880 x 
 - **`GpuForest.speck`** makes a fourth level out of the far shape: covering as much of the view, of the colours it has at each height, in 12 triangles (a conifer) or 16 (a broadleaf). It is drawn from `FAR_M`, 900 m, where a tree is under 20 pixels tall, with the same change over a band of distance as the other levels. Bushes keep theirs: too few are drawn that far off.
 - A whole frame: 12.6 to 9.0 ms at km 5.2, and 9.0 to 8.2 at km 0.7, with as many trees. At full size the far woods are a little smoother than before.
 - **Tried and dropped: 32 bits a pixel for the scene's colour, as WebGL has.** It looked 1.1 to 1.4 ms faster, but the road was missing from the timed picture: WebGPU refuses its soft edge (`alphaToCoverage`) on a format with no alpha, and every draw list with it. With the edge's cover worked out in the shader the pictures matched and the time was the same as before.
+
+## Roadworks: the light markers are ridden through again (27 December 2026)
+
+Since `38a4d6b7` (2 December) every marker hit crashed the bike. The owner rode into the beacons, took them for solid and asked for the old way back.
+
+- A beacon, a cone and the barrier planks (`Roadworks.KNOCK_KEEP`) fall over away from the bike, stay down for the ride, and the bike goes on with 0.88, 0.94 and 0.75 of its speed and a short wobble. The side the wobble leans to comes from where the marker stood, not from a random draw, and it goes also once the bike is clear of the site.
+- The entry boards stand on posts and still crash the bike as they fall. The lights, the fence, the plant and the stores are solid as before.
