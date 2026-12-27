@@ -3,7 +3,7 @@
 import { loadScript } from '../helpers/load-game.js';
 
 const cut = text => text.replace(/if \(typeof module[\s\S]*$/, '');
-const { THREE, GlslNodes, GlslMaterials } = new Function('self', `${loadScript('vendor/three-gpu.js')}\n${cut(loadScript('gpu/glsl.js'))}\n${cut(loadScript('gpu/materials.js'))}\nreturn { THREE, GlslNodes, GlslMaterials };`)(globalThis);
+const { THREE, GlslNodes, GlslMaterials } = new Function('self', `${loadScript('vendor/three-gpu.js')}\n${cut(loadScript('gpu/glsl.js'))}\n${cut(loadScript('gpu/still.js'))}\n${cut(loadScript('gpu/materials.js'))}\nreturn { THREE, GlslNodes, GlslMaterials };`)(globalThis);
 const { parse } = GlslNodes;
 const main = (text, defines = {}) => parse(text, defines).functions.get('main')[0].body;
 

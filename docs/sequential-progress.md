@@ -3300,3 +3300,13 @@ A minute's ride on leg 7 on WebGL (Mac mini, High) had one frame of 359 ms at 14
 - **A new car was drawn before its tunnel light was put on** (every 30th frame), so its shaders were built twice. It is put on before the first frame now, on the side roads' cars too.
 - **A graphics level that comes in during a ride** made ready only what was in the scene. `QualityWarm` gets the kept cars, signs and puffs as well.
 - Shaders built in a minute's ride on WebGL, after a level change: leg 7 six before, none after; leg 4 none after.
+
+## WebGPU: a mesh that stands still is not sent again (27 December 2026)
+
+A frame at High on leg 7 draws 566 meshes, with the shadow map's, and 519 of them stand still. three asks each material whether a draw needs its values again, and the game's own (`GlslMaterials`) always said yes: 3 ms of the 7 the processor spends on a frame went on working out values that were the same as before. WebGL spent 4 ms on the whole frame.
+
+- **`js/gpu/still.js`** answers instead. A draw is let off where its matrix, its material's values, its pictures and the shadow maps are as they were at its last draw. A material's values are read once a frame, for all the meshes that have it. Effects, sprites and points are always sent.
+- **The eye's part of a mesh's place is worked out on the GPU.** With it in, every mesh changed with each step of the camera. The places are sent from a point near the eye (`GpuStill.origin`, moved when the eye is 256 m off): from the world's own origin, up to 14 km off, the GPU's numbers are too coarse.
+- **The clocks** (wind, streams, cable cars, the tunnels' movers and the like) each have one holder in the game, and go in the buffer the draws share.
+- **What the check caught**: every mesh was sent for three draws after the origin moved, and one that was out of the picture in those kept the old place, up to 480 m off. An age that each draw compares replaced the count. The check draws a frame, sends everything and compares every buffer: no difference left in 350 frames of rides on legs 7 and 4 by day, night and dawn, over two changes of level and two jumps along the road. `gpu-still.test.js` holds the rule.
+- The processor's time to draw one frame from three fixed places on leg 7 (Mac mini, High, 2880 x 1800): 3.4 to 4.2 ms before, 2.1 to 2.8 after. The whole frame there, which waits for the graphics chip, is 0.1 to 0.3 ms shorter. A phone's processor is several times slower, so it should gain more; that is not measured.

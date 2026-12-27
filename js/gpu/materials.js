@@ -12,8 +12,6 @@ const GlslMaterials = (() => {
     const MAPS = ['map', 'alphaMap', 'lightMap', 'aoMap', 'emissiveMap', 'bumpMap', 'normalMap', 'displacementMap', 'metalnessMap', 'roughnessMap', 'specularMap'];
     const DEFINE = { metalnessMap: 'USE_METALNESSMAP', roughnessMap: 'USE_ROUGHNESSMAP' };
 
-    // (three's RenderObjectRefreshType.FULL)
-    const FULL = 2;
     const _size = new THREE.Vector2();
     const programs = new WeakMap(), shadows = new WeakMap(), depths = new WeakMap();
     let blank = null, blankArray = null;
@@ -33,6 +31,7 @@ const GlslMaterials = (() => {
         };
         material.onBeforeCompile(shader, renderer);
         own = { version: material.version, shader };
+        for (const name of GpuStill.EVERYWHERE) if (shader.uniforms[name]) GpuStill.holders.set(name, shader.uniforms[name]);
         programs.set(material, own);
         return own;
     }
@@ -156,6 +155,7 @@ const GlslMaterials = (() => {
         const coord = node.setupShadowCoord;
         node.setupShadowCoord = function (builder) { return coord.call(this, builder, T.varyingProperty('vec4', `vDirectionalShadowCoord_${index}`)); };
         shadows.set(light, node);
+        GpuStill.lights.add(light);
         return node;
     }
 
@@ -236,15 +236,38 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
     const eyes = {
         projectionMatrix: once(() => uniform('mat4', f => f.camera.projectionMatrix, false)),
         viewMatrix: once(() => uniform('mat4', f => f.camera.matrixWorldInverse, false)),
-        cameraPosition: once(() => uniform('vec3', f => _camera.setFromMatrixPosition(f.camera.matrixWorld), false))
+        cameraPosition: once(() => uniform('vec3', f => _camera.setFromMatrixPosition(f.camera.matrixWorld), false)),
+        // (the view from GpuStill's origin, which the meshes' places are sent from)
+        nearView: once(() => uniform('mat4', f => _near.makeTranslation(GpuStill.origin.x, GpuStill.origin.y, GpuStill.origin.z).premultiply(f.camera.matrixWorldInverse), false)),
+        viewTurn: once(() => uniform('mat3', f => _around.setFromMatrix4(f.camera.matrixWorldInverse), false))
     };
+    const _near = new THREE.Matrix4(), _around = new THREE.Matrix3();
+    // One node of each value held once for the whole game (GpuStill.EVERYWHERE)
+    const everywhere = new Map();
+    function worldwide(name, type, count) {
+        const key = `${name} ${type} ${count || 0}`, value = () => GpuStill.holders.get(name).value;
+        if (!everywhere.has(key)) {
+            let node;
+            if (count) {
+                const T = THREE.TSL;
+                node = T.uniformArray(Array.from({ length: count }, (_, i) => value()[i]), type).setGroup(T.renderGroup);
+                node.onRenderUpdate(() => { node.array = value(); });
+            } else node = uniform(type, value, false);
+            everywhere.set(key, node);
+        }
+        return everywhere.get(key);
+    }
 
     // Each name the text declares, as a node
-    function globals({ material, scene, renderer, lights, object, crowded, place }) {
+    function globals({ material, scene, renderer, lights, object, crowded, place, reads }) {
         const T = THREE.TSL, shared = new Map(), lightOf = lightNames(lights), hold = { c: new THREE.Color(), v: new THREE.Vector2() };
+        // A value of the material's or the scene's, which GpuStill watches for all the draws that read it
+        const watched = (type, read) => { reads.push(read); return uniform(type, read); };
+        const picture = (node, read) => { reads.push(read); return node.onObjectUpdate(read); };
         const own = {
-            modelMatrix: () => uniform('mat4', f => f.object.matrixWorld), modelViewMatrix: () => uniform('mat4', inView),
-            normalMatrix: () => uniform('mat3', f => _turn.getNormalMatrix(inView(f))), projectionMatrix: eyes.projectionMatrix,
+            // (the eye's part is worked out on the GPU: with it in, every mesh that stands still was sent again each frame)
+            modelMatrix: () => uniform('mat4', f => f.object.matrixWorld), modelViewMatrix: () => eyes.nearView().mul(uniform('mat4', near)),
+            normalMatrix: () => eyes.viewTurn().mul(uniform('mat3', f => _turn.getNormalMatrix(f.object.matrixWorld))), projectionMatrix: eyes.projectionMatrix,
             viewMatrix: eyes.viewMatrix, cameraPosition: eyes.cameraPosition,
             // (the table three's WebGL renderer gives its standard material: how much light a rough surface throws back)
             dfgLUT: () => T.texture(THREE.getDFGLUT()),
@@ -253,19 +276,19 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             fogNear: () => uniform('float', f => f.scene.fog.near, false), fogFar: () => uniform('float', f => f.scene.fog.far, false),
             toneMappingExposure: () => uniform('float', () => renderer.toneMappingExposure, false),
             // (a direction of its own: without one three works out its own reflection, from nodes this material does not have)
-            envMap: () => T.cubeTexture(environment(material, scene), T.vec3(0, 1, 0)).onObjectUpdate(f => environment(f.material, f.scene) || undefined),
+            envMap: () => picture(T.cubeTexture(environment(material, scene), T.vec3(0, 1, 0)), f => environment(f.material, f.scene) || undefined),
             // (three's cube nodes mirror x themselves)
-            envMapRotation: () => uniform('mat3', f => _turn.setFromMatrix4(_m4.makeRotationFromEuler(f.material.envMap ? f.material.envMapRotation : f.scene.environmentRotation)).transpose()),
-            envMapIntensity: () => uniform('float', f => f.material.envMapIntensity * (f.material.envMap ? 1 : f.scene.environmentIntensity)),
+            envMapRotation: () => watched('mat3', f => _turn.setFromMatrix4(_m4.makeRotationFromEuler(f.material.envMap ? f.material.envMapRotation : f.scene.environmentRotation)).transpose()),
+            envMapIntensity: () => watched('float', f => f.material.envMapIntensity * (f.material.envMap ? 1 : f.scene.environmentIntensity)),
             ...lightOf
         };
-        // (this renderer leaves the object's own matrix in the view as it was)
-        const inView = f => _m4.multiplyMatrices(f.camera.matrixWorldInverse, f.object.matrixWorld);
+        const near = f => { _m4.copy(f.object.matrixWorld); const e = _m4.elements, o = GpuStill.origin; e[12] -= o.x; e[13] -= o.y; e[14] -= o.z; return _m4; };
         const _turn = new THREE.Matrix3(), _m4 = new THREE.Matrix4();
         const samplers = GlslNodes.SAMPLERS;
         const make = (g) => {
             const { name, type, count } = g;
             if (own[name]) return own[name]();
+            if (GpuStill.EVERYWHERE.has(name)) return worldwide(name, type, count);
             if (material.isPointsMaterial && name === 'size') return uniform('float', f => f.material.size * renderer.getPixelRatio() * (typeof Graphics !== 'undefined' ? Graphics.drawnShare.value : 1));
             if (material.isPointsMaterial && name === 'scale') return uniform('float', () => renderer.getSize(_size).y / 2);
             if (material.isSpriteMaterial && name === 'center') return uniform('vec2', f => f.object.center);
@@ -274,16 +297,17 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             const built = !material.isShaderMaterial;
             if (samplers.has(type)) {
                 const read = m => (built && MAPS.includes(name) ? m[name] : (program(m, renderer).shader.uniforms[name] || {}).value) || blankTexture(type);
-                return T.texture(read(material)).onObjectUpdate(f => read(f.material));
+                return picture(T.texture(read(material)), f => read(f.material));
             }
-            if (built && FROM[name]) return uniform(type, f => FROM[name](f.material, name === 'normalScale' ? hold : hold.c));
-            if (built && /Transform$/.test(name)) { const map = name === 'uvTransform' ? 'map' : name.replace(/Transform$/, ''); if (MAPS.includes(map)) return uniform(type, matrixOf(map)); }
+            if (built && FROM[name]) return watched(type, f => FROM[name](f.material, name === 'normalScale' ? hold : hold.c));
+            if (built && /Transform$/.test(name)) { const map = name === 'uvTransform' ? 'map' : name.replace(/Transform$/, ''); if (MAPS.includes(map)) return watched(type, matrixOf(map)); }
             if (count) {
                 const node = T.uniformArray(Array.from({ length: count }, (_, i) => given.value[i]), type);
+                reads.push(f => value(f).value);
                 return node.onObjectUpdate(f => { node.array = value(f).value; });
             }
             if (!given) throw new Error(`GlslMaterials: ${material.type} "${material.name}" has no uniform ${name}`);
-            return uniform(type, f => (value(f) || given).value);
+            return watched(type, f => (value(f) || given).value);
         };
         // (`global.stage`: a small varying is a plain variable among the vertices, and a part of a shared one in the fragments)
         const global = (kind, g) => {
@@ -335,7 +359,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             const first = GlslNodes.parse(vertex, d), second = GlslNodes.parse(fragment, e), { geometry } = object;
             const taken = first.globals.filter(g => g.k === 'declare' && g.quals.includes('attribute') && (geometry.attributes[g.name] || (object.isInstancedMesh && object[g.name]))).length;
             const place = places(first, second, vertex);
-            const global = globals({ material: source, scene, renderer, lights, object, crowded: taken > BUFFERS, place });
+            const reads = [], global = globals({ material: source, scene, renderer, lights, object, crowded: taken > BUFFERS, place, reads });
 
             builder.addStack();
             const clip = T.vec4(0, 0, 0, 1).toVar('glPosition');
@@ -363,8 +387,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             new GlslNodes.Scope({ names, calls, global }).declare(second).run(second.functions.get('main')[0].body);
             builder.stack.outputNode = out;
             builder.addFlow('fragment', builder.removeStack());
-            // (every value is read anew for each draw: the game's own code writes the uniforms)
-            builder.observer = { needsRefresh: () => FULL };
+            builder.observer = GpuStill.observer(reads, renderer);
         }
     };
 

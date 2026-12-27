@@ -79,7 +79,7 @@ const GpuRenderer = {
         let depth = 0;
         info.render.frame = 0;
         renderer.render = function (scene, camera) {
-            if (depth === 0) info.render.frame++;
+            if (depth === 0) { info.render.frame++; GpuStill.begin(renderer, scene, camera); }
             depth++;
             try { return render.call(this, scene, camera); } finally { depth--; }
         };
