@@ -389,6 +389,30 @@ class RoadSigns {
         return false;
     }
 
+    // Whether the stones of the tile at (x, z) are read (nearMarker's); reads a slice of them where they are not
+    marksNear(x, z) {
+        const scenery = this.env.scenery;
+        if (typeof scenery.stoneSitesSteps !== 'function') return true;
+        const m = typeof WorldData !== 'undefined' ? WorldData.TILE_M : 512, tx = Math.floor(x / m), tz = Math.floor(z / m), key = `${tx},${tz}`;
+        const cache = this.marks || (this.marks = new Map());
+        if (cache.has(key)) return true;
+        // (one tile at a time: the one begun is ended first, whichever sign asks)
+        if (!this.marking) this.marking = { key, steps: scenery.stoneSitesSteps({ tx, tz, key }) };
+        const until = performance.now() + RoadSigns.MARKS_MS;
+        for (;;) {
+            const got = this.marking.steps.next();
+            if (got.done) {
+                cache.set(this.marking.key, got.value.map(q => [q.x, q.z]));
+                this.marking = null;
+                return cache.has(key);
+            }
+            if (performance.now() >= until) return false;
+        }
+    }
+
+    // The time a frame may spend on it
+    static get MARKS_MS() { return 1.5; }
+
     // Whether every side road that could reach a sign at (x, z) is here (its chunk resident): a mouth or a band not yet
     // known is not clear of it. Read again as the bike comes nearer
     // (and every chunk of each side road that has a sample there: RoadClearance knows a side road once all of it is
@@ -448,7 +472,8 @@ class RoadSigns {
 
     // The signs drawn now: those placed within reachM of the bike. Chosen again every rankM the bike moves; a sign that
     // comes or goes in view fades (Scenery.fadeOf)
-    update(position, force = false) {
+    // (`stepped`, in a ride: the stones of a tile, read for the first sign near it, are read a slice a frame: 6 to 22 ms)
+    update(position, force = false, stepped = false) {
         if (!position || !this.group) return;
         const R = RoadSigns.RULE, scenery = this.env.scenery;
         const ended = this.drawn.some(d => d.going && !(d.st.amount > 0 && d.st.dir < 0));
@@ -457,6 +482,11 @@ class RoadSigns {
         const chosen = [];
         for (const q of this.signs) {
             if (Math.hypot(q.near.x - position.x, q.near.z - position.z) > R.reachM + 60) continue;
+            if (stepped && q.place === undefined && !this.marksNear(q.near.x, q.near.z)) {
+                // (asked again on the next frame)
+                this.atBike = null;
+                continue;
+            }
             const place = this.resolve(q);
             if (!place || Math.hypot(place.x - position.x, place.z - position.z) > R.reachM) continue;
             chosen.push(q);

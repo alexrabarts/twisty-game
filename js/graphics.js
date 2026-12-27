@@ -14,6 +14,7 @@ if (typeof THREE !== 'undefined' && THREE.ColorManagement) {
 //   - the ambient and hemisphere lights gave no reflection, and now light the reflection of a smooth surface too;
 //   - a rough surface's reflection was bent further to its normal, and its strength came from a fitted curve and not a
 //     table: at sunrise the road took the horizon's red. The sun's glint had no gain, and took no light from the colour under it
+// And a spot light of no strength is passed over: the bike's headlight is one of the lights at all times (Game.headlight)
 if (typeof THREE !== 'undefined' && THREE.ShaderChunk && THREE.ShaderChunk.lights_pars_begin) {
     const swap = (chunk, from, to) => {
         const text = THREE.ShaderChunk[chunk];
@@ -36,6 +37,8 @@ if (typeof THREE !== 'undefined' && THREE.ShaderChunk && THREE.ShaderChunk.light
 vec3 EnvironmentBRDF(`);
     swap('lights_physical_pars_fragment', 'textureLod( dfgLUT, vec2( roughness, dotNV ), 0.0 ).rg', 'fittedDFG( roughness, dotNV )');
     swap('lights_fragment_begin', 'textureLod( dfgLUT, vec2( material.roughness, dotNVms ), 0.0 ).rg', 'fittedDFG( material.roughness, dotNVms )');
+    const spots = /spotLight = spotLights\[ i \];[\s\S]*?(?=\}\s+#pragma unroll_loop_end)/.exec(THREE.ShaderChunk.lights_fragment_begin);
+    swap('lights_fragment_begin', spots ? spots[0] : 'spotLight = spotLights[ i ];', spots && spots[0].replace('];', '];\n\t\tif ( dot( spotLight.color, vec3( 1.0 ) ) > 0.0 ) {') + '}\n\t');
     swap('lights_physical_pars_fragment', 'irradiance * specularBRDF * material.multiScatteringCompensation;', 'irradiance * specularBRDF;');
     swap('lights_physical_pars_fragment', 'irradiance * diffuseBRDF * ( 1.0 - F );', 'irradiance * diffuseBRDF;');
 }

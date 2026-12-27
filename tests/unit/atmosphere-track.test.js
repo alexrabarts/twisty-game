@@ -510,7 +510,7 @@ describe('Game atmosphere', () => {
             distantLight: new THREE.DirectionalLight(),
             fillLight: new THREE.DirectionalLight(),
             rimLight: new THREE.DirectionalLight(),
-            headlight: { visible: false, intensity: 0 },
+            headlight: { intensity: 0 },
             vehicle: { routeS: 0, projection: {} },
             atmosphereTrack: track,
             atmosphereHold: false
@@ -705,7 +705,7 @@ describe('Game atmosphere', () => {
         expect(self.graphics.weatherType).toBe('rain');
         expect(RoadSurface.wetness).toBe(1);
         expect(self.headlightStrength).toBe(GameStatics.WORLD_OVERCAST_HEADLIGHT);
-        expect(self.headlight.visible).toBe(true);
+        expect(self.headlight.intensity).toBeGreaterThan(0);
         expect(self.directionalLight.intensity).toBeCloseTo(timeConfigs.day.sunIntensity * GameStatics.WORLD_OVERCAST_SUN, 12);
 
         // Back down the road to the station at 2 km: clear air, a dry road, no headlight
@@ -714,7 +714,7 @@ describe('Game atmosphere', () => {
         expect(self.graphics.weatherType).toBe('clear');
         expect(RoadSurface.wetness).toBe(0);
         expect(self.headlightStrength).toBe(0);
-        expect(self.headlight.visible).toBe(false);
+        expect(self.headlight.intensity).toBe(0);
         expect(self.scene.fog.density).toBe(WorldLooks.clearFog);
 
         // A station inside the blend into the rain takes the blend at that point, not the part's look

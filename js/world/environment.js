@@ -4337,7 +4337,7 @@ class WorldEnvironment {
         if (this.roadworks) this.roadworks.update(position, Number.isFinite(dtSec) ? dtSec : 0);
         if (this.placeMesh) this.placeMesh.update(position);
         if (this.carPark) this.carPark.update(position);
-        if (this.roadSigns) this.roadSigns.update(position);
+        if (this.roadSigns) this.roadSigns.update(position, false, Number.isFinite(dtSec) && dtSec > 0);
         if (this.rail) this.rail.update(position, dtSec);
         if (this.access) this.access.update(position, budgetMs === Infinity ? Infinity : undefined);
         if (Number.isFinite(dtSec) && dtSec > 0) this.streamClockMs += dtSec * 1000;

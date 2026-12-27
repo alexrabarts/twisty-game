@@ -666,13 +666,16 @@ void main() {
         let built = 0;
         for (const key of env.tileMeshes.keys()) {
             if (!state.tiles.has(key) || state.meshes.has(key) || state.none.has(key) || !env.data.tile(key)) continue;
-            if (built++ >= Streams.BUILDS_PER_FRAME) break;
+            if (built >= Streams.BUILDS_PER_FRAME) break;
+            if (!Streams.landReady(env, state, key)) continue;
+            built++;
             const mesh = Streams.buildMesh(env, state, key);
             if (mesh) {
                 state.meshes.set(key, mesh);
                 state.group.add(mesh);
             } else state.none.add(key);
         }
+        if (state.cutting && !env.tileMeshes.has(state.cutting.key)) state.cutting = null;
         for (const [key, mesh] of state.meshes) {
             if (env.tileMeshes.has(key)) continue;
             state.group.remove(mesh);
@@ -683,6 +686,22 @@ void main() {
         if (look.mist && state.feet.length && !state.mist) state.group.add(state.mist = Streams.mist(state.feet));
         Streams.step(game, state);
     }
+
+    // Whether the tile's land is cut to its walls (WorldEnvironment.cutsOf), which the strip's bed is read on; cuts a
+    // slice of it where it is not. A far tile is drawn without the cut, and made for the strip at once it was 20 ms
+    static landReady(env, state, key) {
+        if (!env.cutsOfSteps || !env.cutCache || env.cutCache.has(key)) return true;
+        if (!state.cutting) state.cutting = { key, steps: env.cutsOfSteps(key) };
+        if (state.cutting.key !== key) return false;
+        const until = performance.now() + Streams.CUT_MS;
+        let done = false;
+        do done = state.cutting.steps.next().done; while (!done && performance.now() < until);
+        if (done) state.cutting = null;
+        return done;
+    }
+
+    // The time a frame may spend on it
+    static get CUT_MS() { return 2; }
 
     static step(game) {
         const u = Streams.uniforms, camera = game.camera, now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;

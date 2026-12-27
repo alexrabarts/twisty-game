@@ -1332,9 +1332,8 @@ class Game {
         this.keepLevel(now);
     }
 
-    // The weather down the ride changes programs when it comes: its particles are new ones, and the headlight it
-    // switches on is a light every lit material is compiled for. Both are compiled now, not on the frame it starts
-    // to rain
+    // The weather down the ride brings programs of its own when it comes, its particles'. They are compiled now,
+    // not on the frame it starts to rain
     // Every house model, boulder shape and tuft the window's caps may put in view later (Scenery.warmGroup), drawn once
     // into the frame and the sun's shadow, behind the loading screen: a model first drawn in a ride compiled its
     // programs on that frame (world-shot: 230 ms)
@@ -1435,16 +1434,28 @@ class Game {
             this.environment.group.add(town);
             if (typeof LandShade !== 'undefined') LandShade.hazeTree(town);
         }
-        // (with the headlight on and off: a program counts the lights in view, and the ride switches it with the look)
-        const light = this.headlight, was = light ? light.visible : null;
+        // (every material as a frame of the ride has it, in the ride's order: patched on the first frame instead, each had a
+        // new key and its shader was built again, the roadworks' in mid-ride)
+        if (this.environment.isWorld) {
+            if (typeof LandShade !== 'undefined') LandShade.hazeTree(this.environment.group);
+            if (typeof TubeShade !== 'undefined' && this.environment.tubeInfo) this.patchTubeMovers();
+            if (typeof Effects !== 'undefined' && this.effectLevels && this.effectLevels.reflections === 'on') Effects.coatVehicles(this);
+        }
+        const works = this.environment.roadworks && this.environment.roadworks.warm ? this.environment.roadworks.warm() : null;
+        // (and the weather down the ride, a drop of it: WebGPU's renderer has no compile for prewarmWorldWeather to call)
+        const falls = Object.values(this.weatherSystem ? this.weatherSystem.systems : {}).map(system => system.points).filter(points => !points.visible).map(points => [points, points.geometry.drawRange.count]);
+        for (const [points] of falls) {
+            points.visible = true;
+            points.geometry.drawRange.count = 1;
+        }
         try {
             this.graphics.render(this.scene, this.camera);
-            if (light) {
-                light.visible = !was;
-                this.graphics.render(this.scene, this.camera);
-            }
         } finally {
-            if (light) light.visible = was;
+            if (works) works();
+            for (const [points, count] of falls) {
+                points.visible = false;
+                points.geometry.drawRange.count = count;
+            }
             parent.remove(group);
             // (its material is kept, not disposed: disposed, its program went with it)
             if (puff) this.scene.remove(puff);
@@ -1461,7 +1472,7 @@ class Game {
 
     prewarmWorldWeather() {
         if (!this.graphics || !this.graphics.renderer) return;
-        const shown = [this.headlight, ...Object.values(this.weatherSystem ? this.weatherSystem.systems : {}).map(system => system.points)]
+        const shown = Object.values(this.weatherSystem ? this.weatherSystem.systems : {}).map(system => system.points)
             .filter(object => object && !object.visible);
         shown.forEach(object => { object.visible = true; });
         try {
@@ -2005,15 +2016,15 @@ class Game {
         this.scene.add(this.rimLight);
 
         // Bike headlight: one wide, soft-edged beam, and the only thing the bike's lamp draws (a glowing cone in the
-        // air in front of the lamp read as a second light). It is switched off
-        // entirely in daylight (see setTimeOfDay): a spot light costs every
-        // lit fragment in the scene whether or not its beam shows.
+        // air in front of the lamp read as a second light). Off, by day, it has
+        // no strength and the shaders pass over it (js/graphics.js); it is never
+        // hidden: every shader counts the lights, and rain that switched it on
+        // in mid-ride had them all built again, 0.3 to 0.5 s.
         // It falls off with the square of its reach, so the road ahead is lit and
         // a white house front 60 m away is not lit as brightly as the tarmac
         // under the wheel (a near-flat falloff blew distant walls out into halos)
         this.headlight = new THREE.SpotLight(0xfff1d6, 0, 120, 0.52, 0.65, 2);
         this.headlight.castShadow = false;
-        this.headlight.visible = false;
         this.scene.add(this.headlight);
     }
 
@@ -2154,7 +2165,6 @@ class Game {
         this.rimLight.intensity = values.rimIntensity;
 
         this.headlightStrength = values.headlight;
-        this.headlight.visible = this.headlightStrength > 0;
         this.headlight.intensity = this.headlightStrength * 10;
     }
 
@@ -2385,13 +2395,17 @@ class Game {
         return roots;
     }
 
+    patchTubeMovers(roots = this.tubeMoverRoots()) {
+        for (const root of roots) root.traverse(o => { if (o.material) [].concat(o.material).forEach(m => TubeShade.patchMover(m)); });
+    }
+
     updateTubeMovers() {
         const env = this.environment;
         if (!env || !env.isWorld || typeof TubeShade === 'undefined' || !env.tubeInfo) return;
         const roots = this.tubeMoverRoots();
         this.tubeMoverTick = ((this.tubeMoverTick || 0) + 1) % 30;
         if (this.tubeMoverTick === 1) {
-            for (const root of roots) root.traverse(o => { if (o.material) [].concat(o.material).forEach(m => TubeShade.patchMover(m)); });
+            this.patchTubeMovers(roots);
         }
         const cam = this.camera ? this.camera.position : null;
         const p = new THREE.Vector3();
@@ -4393,9 +4407,10 @@ class Game {
         // Update the headlight (interpolated position/yaw so the beam doesn't judder)
         const renderPos = this.vehicle.renderPosition || this.vehicle.position;
         // (by day the spot light is off; in a world the tubes draw the beam themselves: TubeShade.BEAM, setBeam)
-        const tubeBeam = !this.headlight.visible && !!(this.environment && this.environment.isWorld) && typeof TubeShade !== 'undefined';
-        if (!this.headlight.visible && !tubeBeam && typeof TubeShade !== 'undefined' && TubeShade.shared) TubeShade.setBeam(0, -1e4, 0, 0, 0, 1, 1, 0);
-        if (this.headlight.visible || tubeBeam) {
+        const lit = this.headlightStrength > 0;
+        const tubeBeam = !lit && !!(this.environment && this.environment.isWorld) && typeof TubeShade !== 'undefined';
+        if (!lit && !tubeBeam && typeof TubeShade !== 'undefined' && TubeShade.shared) TubeShade.setBeam(0, -1e4, 0, 0, 0, 1, 1, 0);
+        if (lit || tubeBeam) {
             const renderYaw = this.vehicle.renderYawAngle !== undefined ? this.vehicle.renderYawAngle : this.vehicle.yawAngle;
             const sinYaw = Math.sin(renderYaw);
             const cosYaw = Math.cos(renderYaw);
