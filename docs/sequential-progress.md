@@ -3402,3 +3402,7 @@ The full run had 24 parts red that were green on release 97, nearly all from the
 ## A pass that gains nothing is given up (27 December 2026)
 
 On gotthard-north the first pass of the ride ran 26 s, side by side at the 17 m/s of the traffic in front, and into a bend of 11 m radius at s 444. A rider beside another rider that gains less than `stallMs` on it for `stallS` now drops back. Over the first 240 s of five rides nobody is out of its lane in a bend, and the waits behind cars stay as they were.
+
+## The ground at a road's edge takes the land's colour (27 December 2026)
+
+A straight bright green strip lay on the dry grass beside the side road at the lookout above Airolo. It was the short face from the verge down to the land. Where neither end of such a piece had a colour of its own it took one fixed green. It now takes the colour of the land at its place (`RoadMesh.landTint`), on every road, and the fixed green only while the land is not loaded.

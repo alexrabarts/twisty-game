@@ -250,6 +250,10 @@ class RoadMesh {
     // How often the edge between two of the ride's rows is read for the side road a junction's paving reaches out to
     static get PAVING_STEP_M() { return 0.5; }
     static get APRON_LINEAR() { return RoadMesh.COLORS.apron.map(v => Math.pow(v, 2.2)); }
+    // The land's own colour at a point of a road's edge, for the ground laid there where its foot has none (a wall's end has
+    // a kind and a height alone): one green for all of them drew a bright straight strip on dry grass (the lookout above
+    // Airolo). That green only where the land is not here yet
+    static landTint(foot, p) { return (foot && foot.colour && foot.colour(p[0], p[2])) || RoadMesh.APRON_LINEAR; }
 
     // The apron is land: lit as the land is, and pushed back in depth so the land wins where the two lie together. In a
     // village it takes the paving as the land beside it does (TownGround): without it a strip of grass ran along the
@@ -2084,6 +2088,7 @@ class RoadMesh {
 
     // The same in steps, a row at a time
     static *edgeWorksSteps(sides, foot = null, guard = null) {
+        const tintAt = p => RoadMesh.landTint(foot, p);
         // (the edge's own foot by another name: a segment's slope names its own `foot`, and the tests past a wall's end
         // read through it found no `inRide` and no `mouth`, so a side road's taper stood 0.38 m over the ride's verge
         // by Seeuferegg's end, a world-spikes `low` top)
@@ -2685,7 +2690,7 @@ class RoadMesh {
                         for (let v = 0; v < across; v++) RoadMesh.cutRim(pavingOut, row[v], row[v + 1], RoadMesh.PAVING_LINEAR, rim);
                     }
                 }
-                const land = (...ps) => ps.map(p => (foot.colour && foot.colour(p[0], p[2])) || RoadMesh.APRON_LINEAR);
+                const land = (...ps) => ps.map(p => tintAt(p));
                 const groundOut = foot.corner ? apronOut : pavingOut;
                 const asphalt = [RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR, RoadMesh.PAVING_LINEAR];
                 // (never over the side road, which bends back past the corner: laid as land there it was a bank of grass up to
@@ -2826,7 +2831,7 @@ class RoadMesh {
                 const fa = ca || open(k, cb), fb = cb || open(k + 1, ca);
                 if (!fa || !fb) continue;
                 const na = [sides[k][key][0], fa.y, sides[k][key][2]], nb = [sides[k + 1][key][0], fb.y, sides[k + 1][key][2]];
-                const ta = (ca || cb).color || RoadMesh.APRON_LINEAR, tb = (cb || ca).color || RoadMesh.APRON_LINEAR;
+                const ta = (ca || cb).color || tintAt(fa.at), tb = (cb || ca).color || tintAt(fb.at);
                 RoadMesh.quad(apronOut, na, nb, fb.at, fa.at, [ta, tb, tb, ta]);
                 // (and under the ride's verge, where the segment lays nothing there: from the wall's end to the next row
                 // in a side road's mouth, where the verge is cut for the side road, the fill started at the verge's edge
@@ -2882,7 +2887,7 @@ class RoadMesh {
                         const along = side ? 1 : Math.max(1, Math.ceil(Math.hypot(pb[0] - pa[0], pb[2] - pa[2]) / RoadMesh.APRON_STRIP_M));
                         const down = Math.max(1, Math.ceil(Math.max(ta[1] - ba[1], tb[1] - bb[1]) / RoadMesh.DEEP_ROW_M));
                         const mix = (u, v, t) => u.map((c, i) => c + (v[i] - c) * t);
-                        const ca = (fa && (fa.top || fa.color)) || RoadMesh.APRON_LINEAR, cb = (fb && (fb.top || fb.color)) || RoadMesh.APRON_LINEAR;
+                        const ca = (fa && (fa.top || fa.color)) || tintAt(pa), cb = (fb && (fb.top || fb.color)) || tintAt(pb);
                         const fca = (fa && fa.color) || ca, fcb = (fb && fb.color) || cb;
                         for (let i = 0; i < along; i++) {
                             const u0 = i / along, u1 = (i + 1) / along;
@@ -2919,7 +2924,7 @@ class RoadMesh {
                     // Coloured as the land it lies on (linear, WorldEnvironment.edgeFoot): at its top as the land by
                     // the edge, at its foot as the land there, so no seam shows where it meets it and a long apron is
                     // never one flat colour
-                    const fallback = (fa && fa.color) || (fb && fb.color) || RoadMesh.APRON_LINEAR;
+                    const fallback = (fa && fa.color) || (fb && fb.color) || tintAt(pa);
                     const footColor = f => (f && f.color) || fallback;
                     const topColor = f => (f && (f.top || f.color)) || fallback;
                     const under = p => underAt(p);
@@ -3206,7 +3211,7 @@ class RoadMesh {
                     const ca = sides[k][key + 'c'], cb = sides[k + 1][key + 'c'];
                     // (paving in a junction, where the rows have no verge)
                     const inPaving = paved[k] && paved[k][key] || paved[k + 1] && paved[k + 1][key];
-                    const tint = f => (inPaving ? RoadMesh.PAVING_LINEAR : (f && (f.top || f.color)) || RoadMesh.APRON_LINEAR);
+                    const tint = (f, p) => (inPaving ? RoadMesh.PAVING_LINEAR : (f && (f.top || f.color)) || tintAt(p));
                     // (not where the verge itself lies over a carriageway: another road's, or another leg of its own)
                     // (out to the wall, where it stands: a side road's wall that starts where its edge leaves the
                     // ride's verge stands in from its row's edge, and the ground laid on to the edge hung past its start)
@@ -3214,7 +3219,7 @@ class RoadMesh {
                     const lerp3 = (u, v, t) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, u[2] + (v[2] - u[2]) * t];
                     let over = false;
                     for (let i = 0; guard && ca && cb && i <= 4 && !over; i++) for (let j = 0; j <= 2 && !over; j++) { const q = lerp3(lerp3(ca, cb, i / 4), lerp3(va, vb, i / 4), j / 2); over = guard.any(q[0], q[2], q[1] - 0.2, q[1] - RoadMesh.APRON_UNDER_M) !== null; }
-                    if (ca && cb && !over) groundUnder(inPaving ? pavingOut : apronOut, ca, cb, vb, va, tint(fa), tint(fb));
+                    if (ca && cb && !over) groundUnder(inPaving ? pavingOut : apronOut, ca, cb, vb, va, tint(fa, pa), tint(fb, pb));
                 }
                 // A wall's end with no wall foot of its own takes the run's: it reaches the land (buried in it where
                 // the land meets the edge) and never ends hanging over the drop
