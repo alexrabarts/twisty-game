@@ -219,6 +219,7 @@ class Game {
 
         // Finish state
         this.finished = false;
+        this.runIn = null;
         this.finishTime = 0;
         this.startTime = this.now();
         // A restart adds nothing to the clock (a crash costs the pick-up the rider is seen to play); the count is signed
@@ -1662,6 +1663,7 @@ class Game {
         this.lastJumpState = false;
         this.brakeHeldTime = 0;
         this.finished = false;
+        this.runIn = null;
         this.paused = false;
         this.startTime = this.now();
         this.restarts = 0;
@@ -1898,6 +1900,7 @@ class Game {
 
         // Reset game state
         this.finished = false;
+        this.runIn = null;
         this.score = 0;
         this.redLightsPaid = null;
         this.checkpointsPassed = 0;
@@ -2881,7 +2884,7 @@ class Game {
         }
         const ui = this.uiElements;
 
-        if (this.finished) {
+        if (this.finished && !this.runIn) {
             // Dashboard remains visible but update for finish state
             if (ui.dashboard) {
                 ui.dashboard.style.opacity = '0.5';
@@ -4209,6 +4212,7 @@ class Game {
         this.sayFoot();
 
         this.updateWorldCrash(deltaTime);
+        if (this.runIn) this.stepRunIn(deltaTime);
 
         // Show wheelie help when over halfway round the course
         if (!this.hasShownWheelieHelp && !this.vehicle.crashed && !this.finished) {
@@ -4618,8 +4622,39 @@ class Game {
         this.worldUnlocks = !this.freeRoam ? this.recordWorldFinish() : null;
         if (typeof WorldMap !== 'undefined' && this.environment.stage && !this.freeRoam && this.environment.submitAllowed && !this.rideTuned) WorldMap.recordBest(this.environment.stage.id, finishTime);
         // A leg that ends at a stop rides on into it: the stop scene (js/world/stopscene.js) shows the card in its bar
-        if (!this.freeRoam && this.startStopScene()) return;
+        // once the player has ridden up to its turn-in (stepRunIn)
+        if (!this.freeRoam && (this.beginRunIn() || this.startStopScene())) return;
         this.showFinishScreen();
+    }
+
+    // The metres between the line and the end stop's turn-in: the time stands, and the player still rides. False where
+    // the game takes over at the line: no stop, one the line lies past, or a bike too fast or down
+    beginRunIn() {
+        if (typeof StopScene === 'undefined' || typeof EndShot === 'undefined') return false;
+        const stop = StopScene.stopAt(this.environment), v = this.vehicle;
+        if (!stop || v.crashed || !(stop.s - this.rideS() > EndShot.handoverM(v.speed))) return false;
+        this.runIn = { stop, t: 0 };
+        v.finished = false;
+        showCallout(`Finish ${RaceTiming.formatTime(this.finishTime)}`, 'good', 2500);
+        return true;
+    }
+
+    // Where the bike is on the ride, past the leg's end too (worldStreamS stops there)
+    rideS() {
+        const v = this.vehicle;
+        return v.projection && v.projection.index >= 0 && Number.isFinite(v.projection.s) ? v.projection.s : v.routeS;
+    }
+
+    // One step of it: the scene starts at the turn-in (EndShot.handoverM), or at once when the bike falls, leaves the
+    // road, comes to a stand or dawdles
+    stepRunIn(dt) {
+        const run = this.runIn, v = this.vehicle;
+        run.t += dt;
+        const near = run.stop.s - this.rideS() <= EndShot.handoverM(v.speed);
+        if (!near && !v.crashed && !v.runoff && run.t < EndShot.TUNING.handS && (v.speed > 2 || run.t < 2)) return;
+        this.runIn = null;
+        v.finished = true;
+        if (!this.startStopScene()) this.showFinishScreen();
     }
 
     // The scene at a leg's end stop (StopScene, EndShot): bars in, the HUD out, the game rides the player into a bay with
@@ -4718,7 +4753,7 @@ class Game {
     // leg: a restart rides to the same view
     prepareEndShot() {
         const env = this.environment;
-        if (this.freeRoam || this.finished || this.stopScene || !env || !env.isWorld || typeof StopScene === 'undefined' || !StopScene.prepare) return;
+        if (this.freeRoam || (this.finished && !this.runIn) || this.stopScene || !env || !env.isWorld || typeof StopScene === 'undefined' || !StopScene.prepare) return;
         if (!(env.endS - this.worldStreamS() <= StopScene.PREPARE_M)) return;
         let prep = this.endShotPrep;
         if (!prep || prep.env !== env || prep.aspect !== this.camera.aspect) {
@@ -5875,7 +5910,7 @@ class Game {
         const vehicle = this.vehicle;
         if (!vehicle || typeof Gearbox === 'undefined') return null;
         if (!this.gearbox || this.gearbox.bike !== vehicle.model) this.gearbox = new Gearbox(vehicle.model);
-        const off = !!(vehicle.crashed || this.finished);
+        const off = !!(vehicle.crashed || (this.finished && !this.runIn));
         if (this.gearbox.neutral && !off) this.gearbox.reset();
         this.gearbox.neutral = off;
         return this.gearbox.update(dt, vehicle.speed / vehicle.maxSpeed, throttle, brake);
@@ -5894,7 +5929,7 @@ class Game {
         frame.speed = vehicle.crashed && vehicle.velocity ? Math.hypot(vehicle.velocity.x, vehicle.velocity.z) : vehicle.speed;
         frame.maxSpeed = vehicle.maxSpeed;
         frame.crashed = !!vehicle.crashed;
-        frame.engineOff = !!this.finished;
+        frame.engineOff = !!this.finished && !this.runIn;
         frame.surface = typeof Sound !== 'undefined' ? Sound.surfaceOf(vehicle) : 'asphalt';
         const weather = this.weatherSystem;
         frame.wet = !!weather && typeof weather.weatherPhysics === 'function' && weather.weatherPhysics().lateralFriction < 1;

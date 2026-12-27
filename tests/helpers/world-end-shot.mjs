@@ -40,8 +40,9 @@ export async function endShot(id, group = 'kept') {
     const stop = StopScene.stopAt(env);
     if (!stop) return { error: `no stop at the end of ${id}` };
     const route = env.route;
-    // The land and the walls round the line and the stop
-    const line = env.endS;
+    // The land and the walls round the stop and where the game takes over the riding (EndShot.handoverM; the line, for a
+    // stop it lies past)
+    const line = Math.max(env.endS, Math.min(route.length, stop.s - EndShot.handoverM(18)));
     for (const s of [line - 200, line, stop.s]) {
         const p = route.sample(s, {});
         env.update(p, s, null, Infinity);
@@ -54,7 +55,7 @@ export async function endShot(id, group = 'kept') {
         return env.ground.groundY(x, z, { start: i - StopScene.HINT_ROWS, end: i + StopScene.HINT_ROWS });
     };
     const faces = (x, z, reach) => env.cameraFaces(x, z, reach);
-    // The player at the line on the right half of the road at 18 m/s, its chase camera 6 m behind and 3 m over it
+    // The player there on the right half of the road at 18 m/s, its chase camera 6 m behind and 3 m over it
     const at = (s, lane) => { const p = route.sample(s, {}); return { x: p.x + lane * Math.cos(p.heading), z: p.z - lane * Math.sin(p.heading), heading: p.heading, width: p.width }; };
     const p0 = at(line, -route.sample(line, {}).width / 4);
     const camera = { offset: { x: -Math.sin(p0.heading) * 6, y: 3, z: -Math.cos(p0.heading) * 6 }, yaw: Math.atan2(Math.sin(p0.heading), Math.cos(p0.heading)) + Math.PI, pitch: -0.18, roll: 0.02, fov: 70 };
