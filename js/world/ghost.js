@@ -403,7 +403,7 @@ class GhostRider {
         }
         this.pickingUp = true;
         this.group.updateMatrixWorld(true);
-        const place = this.pickupPlace || (this.pickupPlace = { x: 0, y: 0, z: 0, heading: 0 });
+        const place = this.pickupPlace || (this.pickupPlace = { x: 0, y: 0, z: 0, heading: 0, pegs: true });
         place.x = p.x;
         place.y = p.y - Vehicle.pickupRise(p.roll);
         place.z = p.z;
