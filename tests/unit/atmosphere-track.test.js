@@ -553,6 +553,18 @@ describe('Game atmosphere', () => {
         expect(plain.hemisphereIntensity).toBe(timeConfigs.twilight.hemisphereIntensity * 1.35);
     });
 
+    test('a blend of two times starts at the first one\'s sun and ends at the second\'s, with no jump between', () => {
+        const self = rig(twoParts()), times = Object.keys(timeConfigs);
+        const way = o => { const l = Math.hypot(o.x, o.y, o.z || 0); return [o.x / l, o.y / l, (o.z || 0) / l]; };
+        const apart = (p, q) => Math.acos(Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2]));
+        for (const from of times) for (const to of times) {
+            const a = self.resolveTime(from, 'clear'), b = self.resolveTime(to, 'clear'), at = t => way(self.blendTime(a, b, t).sunOffset);
+            expect(apart(way(a.sunOffset), at(0))).toBeLessThan(1e-6);
+            expect(apart(way(b.sunOffset), at(1))).toBeLessThan(1e-6);
+            for (let i = 0, was = at(0); i < 100; i++) { const now = at((i + 1) / 100); expect(apart(was, now)).toBeLessThan(0.03); was = now; }
+        }
+    });
+
     test('a snap with no weather system writes no fog density and no particles', () => {
         const track = twoParts();
         const self = rig(track);
