@@ -146,6 +146,14 @@ const Tumble = (() => {
             if (deep > 0) c.y += deep;
         }
 
+        // How fast a push at the place `at` moves that place, along `n`, for each kg s of it on a body of `kg`
+        gives(at, n, kg) {
+            const r = this.r.subVectors(at, this.c);
+            return (1 + this.b.crossVectors(this.spun(r, n, this.k), r).dot(n)) / kg;
+        }
+
+        speedAt(at, out) { return out.crossVectors(this.w, this.r.subVectors(at, this.c)).add(this.v); }
+
         push(r, way, much) {
             this.v.addScaledVector(way, much);
             this.w.addScaledVector(this.spun(r, way, this.k), much);

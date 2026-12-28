@@ -14,10 +14,15 @@ const Ragdoll = (() => {
         bounce: 0.18, grip: 0.75,
         // For the first moments the rider holds the pose he sat in, and then goes limp
         braceS: 0.22,
+        // Against a bike or another rider: what comes back of a knock, and the grip; one who starts in it (he sat on it)
+        // is let out at leaveMs once he has had leaveS to get clear by himself
+        knock: 0.1, rub: 0.4, leaveS: 0.5, leaveMs: 1.5,
         // The most a point goes in a second (a stop, for a step that went wrong)
         mostMs: 32,
         weights: [5, 22, 18, 2, 1.5, 2, 1.5, 5, 3, 5, 3], radius: [0.15, 0.16, 0.15, 0.06, 0.05, 0.06, 0.05, 0.075, 0.08, 0.075, 0.08]
     };
+    // Where a body touches a bike: its points, and the middles of the back, the thighs and the shins ([a, b])
+    const FEELS = [...Array.from({ length: 11 }, (_, i) => [i, i]), [CHEST, HIPS], [HIPS, 7], [HIPS, 9], [7, 8], [9, 10]];
     const V = () => new THREE.Vector3();
     let scratch = null;
     const s = () => scratch || (scratch = { a: V(), b: V(), c: V(), x: V(), y: V(), z: V(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: V() });
@@ -29,6 +34,9 @@ const Ragdoll = (() => {
             this.rig = rig;
             // `solid(p, radius)` puts a point out of what was hit; true when it lies on it, 'side' when it was put out of its side
             this.solid = solid;
+            // The bikes he can run into (Wreck.thing), and which of his places have been clear of each
+            this.things = [];
+            this.clear = new Map();
             this.spin = spin.clone();
             // (what he may have at most: nothing he lands on throws him faster or higher than he came)
             this.most = { along: Math.hypot(v.x, v.z) + 1, up: Math.max(1.5, v.y) };
@@ -134,6 +142,7 @@ const Ragdoll = (() => {
                 point.p.add(w.a);
                 point.p.y -= T.gravity * dt * dt;
             }
+            for (const point of P) (point.pre || (point.pre = V())).copy(point.p);
             const brace = Math.max(0, 1 - this.t / T.braceS) * (1 - Math.pow(0.75, dt * 60));
             if (brace > 0) {
                 // (the pose turns with him as he is thrown)
@@ -145,6 +154,7 @@ const Ragdoll = (() => {
             for (let n = 0; n < T.passes; n++) {
                 this.axes();
                 for (const link of this.links) this.hold(link);
+                for (const thing of this.things) this.touch(thing, dt, n === T.passes - 1);
                 P.forEach((point, i) => this.land(point, T.radius[i], dt, n === T.passes - 1));
             }
             w.c.set(0, 0, 0);
@@ -152,6 +162,66 @@ const Ragdoll = (() => {
             const fast = Math.hypot(w.c.x, w.c.z), less = fast > this.most.along ? 1 - this.most.along / fast : 0, high = Math.max(0, w.c.y - this.most.up);
             if (less || high) for (const { was } of P) { was.x += w.c.x * less * dt; was.z += w.c.z * less * dt; was.y += high * dt; }
             this.most.up = Math.min(this.most.up, Math.max(1.5, w.c.y));
+        }
+
+        // Against a bike: what of him is in one of its boxes is put out of the nearest face, and on the step's last pass
+        // the two share the knock by their weights, so he stops on it and it is pushed by him
+        touch(thing, dt, last) {
+            const T = TUNING, P = this.points, w = s(), at = w.p, n = w.b, back = w.q.copy(thing.q).invert();
+            let clear = this.clear.get(thing.key);
+            if (!clear) this.clear.set(thing.key, clear = { free: new Uint8Array(FEELS.length), met: FEELS.map(() => null) });
+            FEELS.forEach(([i, j], k) => {
+                const a = P[i], b = P[j], radius = Math.min(T.radius[i], T.radius[j]);
+                at.addVectors(a.p, b.p).multiplyScalar(0.5).sub(thing.at).applyQuaternion(back);
+                let deep = 0;
+                for (const [x, y, z, l, h, d] of thing.boxes) {
+                    const dx = at.x - x, dy = at.y - y, dz = at.z - z;
+                    const ox = l + radius - Math.abs(dx), oy = h + radius - Math.abs(dy), oz = d + radius - Math.abs(dz);
+                    if (ox <= 0 || oy <= 0 || oz <= 0) continue;
+                    const least = Math.min(ox, oy, oz);
+                    if (least <= deep) continue;
+                    deep = least;
+                    n.set(least === ox ? Math.sign(dx) || 1 : 0, least === oy && least !== ox ? Math.sign(dy) || 1 : 0, least !== ox && least !== oy ? Math.sign(dz) || 1 : 0);
+                }
+                if (deep > 0) {
+                    n.applyQuaternion(thing.q);
+                    const free = clear.free[k];
+                    if (free || this.t > T.leaveS) {
+                        const by = free ? deep : Math.min(deep, T.leaveMs * dt / T.passes);
+                        a.p.addScaledVector(n, by);
+                        if (b !== a) b.p.addScaledVector(n, by);
+                        if (free) (clear.met[k] || (clear.met[k] = V())).copy(n), clear.on = clear.on || {}, clear.on[k] = true;
+                    }
+                } else if (!last) clear.free[k] = clear.free[k] || (this.t > 0.02 ? 1 : 0);
+                if (!last || !clear.on || !clear.on[k]) return;
+                clear.on[k] = false;
+                this.share(thing, a, b, i === j ? T.weights[i] : (T.weights[i] + T.weights[j]) / 2, clear.met[k], dt);
+            });
+        }
+
+        share(thing, a, b, kg, n, dt) {
+            const T = TUNING, w = s(), where = w.a.addVectors(a.p, b.p).multiplyScalar(0.5), mine = w.x.addVectors(a.pre, b.pre).sub(a.was).sub(b.was).multiplyScalar(0.5 / dt), its = thing.speed(where, w.y);
+            const rel = w.z.subVectors(mine, its), into = rel.dot(n);
+            let much = 0;
+            if (into < 0) {
+                // (hit by what is faster than he is, he may go as fast as that)
+                this.most.along = Math.max(this.most.along, Math.hypot(its.x, its.z));
+                much = -into * (1 + (into < -1 ? T.knock : 0)) / (1 / kg + thing.gives(where, n));
+                thing.push(where, w.c.copy(n).multiplyScalar(-much));
+            }
+            // What he goes on with: out of it no faster than the knock sends him, and rubbed along it
+            const along = rel.addScaledVector(n, -into), slides = along.length(), out = mine.dot(n) + much / kg;
+            const less = slides > 1e-4 ? Math.min(slides / (1 / kg + thing.gives(where, n)) * 0.5, T.rub * much) / slides : 0;
+            if (less > 0) thing.push(where, w.c.copy(along).multiplyScalar(less));
+            for (const point of b === a ? [a] : [a, b]) {
+                const step = w.c.subVectors(point.p, point.was), off = step.dot(n);
+                // (what the push out of it added is no speed of his)
+                if (off > out * dt) step.addScaledVector(n, out * dt - off);
+                step.addScaledVector(along, -less / kg * dt);
+                point.was.copy(point.p).sub(step);
+                // (his speed from here on is that step: another touch in the same step reads it so)
+                point.pre.copy(point.p);
+            }
         }
 
         // Every point moved by (x, z), out of a wall; `stop` takes his speed with it
@@ -256,7 +326,25 @@ const Ragdoll = (() => {
 
     // Slower than this he only topples, and the keyed fall draws that better
     const LEAST_MS = 5;
-    return { Doll, TUNING, spin, fits, LEAST_MS };
+    // Two loose riders: what of one is in the other is put apart, by their weights, and the knock is shared
+    function meet(one, two) {
+        const T = TUNING, w = s(), n = w.a, dt = one.dt;
+        if (!(dt > 0) || one.points[CHEST].p.distanceTo(two.points[CHEST].p) > 2.4) return;
+        for (const i of [HEAD, CHEST, HIPS, 7, 8, 9, 10]) for (const j of [HEAD, CHEST, HIPS, 7, 8, 9, 10]) {
+            const a = one.points[i], b = two.points[j], reach = T.radius[i] + T.radius[j], far = n.subVectors(a.p, b.p).length();
+            if (far >= reach || far < 1e-5) continue;
+            n.divideScalar(far);
+            one.most.along = two.most.along = Math.max(one.most.along, two.most.along);
+            const wa = 1 / T.weights[i], wb = 1 / T.weights[j], into = w.b.subVectors(a.p, a.was).dot(n) - w.c.subVectors(b.p, b.was).dot(n), by = (reach - far) / (wa + wb), hit = into < 0 ? -into / (wa + wb) : 0;
+            for (const [point, sign, weight] of [[a, 1, wa], [b, -1, wb]]) {
+                point.p.addScaledVector(n, sign * by * weight);
+                // (put apart without speed, and the knock on top)
+                point.was.addScaledVector(n, sign * (by - hit) * weight);
+            }
+        }
+    }
+
+    return { meet, Doll, TUNING, spin, fits, LEAST_MS };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { Ragdoll };

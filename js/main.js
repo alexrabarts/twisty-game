@@ -3249,7 +3249,11 @@ class Game {
             const rule = Game.WORLD_CRASH;
             crash.s += dt;
             crash.stillS = Math.abs(this.vehicle.speed || 0) < rule.stillMs ? crash.stillS + dt : 0;
+            // (a crash that is shown is shown until all it set going stands still)
+            const shown = !!(this.crashCine && this.wreck && !this.wreck.done && !this.vehicle.fallingOffCliff);
+            if (shown) crash.restS = this.wreck.still() ? (crash.restS || 0) + dt : 0;
             if (crash.out >= 0) crash.out += dt;
+            else if (shown) { if (crash.s >= rule.shownS || (crash.s >= rule.leastS && crash.restS >= rule.stillS)) crash.out = 0; }
             else if (crash.s >= rule.mostS || (crash.s >= rule.leastS && crash.stillS >= rule.stillS)) crash.out = 0;
         }
         this.showPickupFade();
@@ -6345,7 +6349,7 @@ Game.WORLD_MENU_ASK = 'Leave to the menu? Your ride so far is lost.';
 // A crash in a world ride: the seconds the fall is shown before the bike is put back (mostS; leastS once the bike has
 // lain under stillMs for stillS), the seconds after a restart within which a crash counts against the place (quickS),
 // and the metres further back each such crash after the second moves the next place
-Game.WORLD_CRASH = { mostS: 2.2, leastS: 1.5, stillMs: 0.5, stillS: 0.4, quickS: 1, backStepM: 20 };
+Game.WORLD_CRASH = { mostS: 2.2, shownS: 10, leastS: 1.5, stillMs: 0.5, stillS: 0.4, quickS: 1, backStepM: 20 };
 
 // The dip to black that hides a crashed bike's move back onto the road: seconds to black as the fall ends, and seconds
 // to clear as the pick-up starts (Game.pickupFade), and how far and over how long the chase camera steps to the

@@ -135,9 +135,95 @@ describe('the loose rider', () => {
         }
     });
 
+    // A bike of 180 kg that lies or slides, as Wreck hands it to him
+    const lying = (z, vz = 0) => {
+        const bike = { v: new THREE.Vector3(0, 0, vz), key: {}, at: new THREE.Vector3(0, 0, z), q: new THREE.Quaternion(), boxes: [[0, 0.3, 0, 0.9, 0.3, 0.25]] };
+        return Object.assign(bike, { speed: (at, out) => out.copy(bike.v), gives: () => 1 / 180, push: (at, much) => { bike.v.x += much.x / 180; bike.v.z += much.z / 180; } });
+    };
+    const inside = (d, { at, boxes: [[x, y, z, l, h, k]] }) => d.points.filter(({ p }) => Math.abs(p.x - at.x - x) < l && Math.abs(p.y - at.y - y) < h - 0.02 && Math.abs(p.z - at.z - z) < k).length;
+
+    test('does not go through a bike: he stops at it or goes over it, and pushes it along', () => {
+        for (const speed of [4, 9, 16]) for (const dt of [1 / 60, 1 / 240]) {
+            const d = doll(speed, 0, [0, 0, 0]), bike = lying(2.5);
+            d.things = [bike];
+            let worst = 0;
+            for (let t = 0; t < 3; t += dt) { d.step(dt); bike.at.z += bike.v.z * dt; bike.v.z *= Math.exp(-2 * dt); worst = Math.max(worst, inside(d, bike)); }
+            expect(worst).toBe(0);
+            expect(bike.at.z).toBeGreaterThan(2.5);
+        }
+    });
+
+    test('a bike that slides into him takes him with it, and loses speed for it', () => {
+        const d = doll(0, 0, [0, 0, 0]), bike = lying(-4);
+        run(d, 1.5);
+        const from = d.middle(new THREE.Vector3()).z;
+        bike.v.z = 10; bike.at.z = from - 2; d.things = [bike];
+        for (let t = 0; t < 0.5; t += 1 / 120) { d.step(1 / 120); expect(inside(d, bike)).toBe(0); bike.at.z += bike.v.z / 120; }
+        expect(d.middle(new THREE.Vector3()).z).toBeGreaterThan(from + 1);
+        expect(bike.v.z).toBeLessThan(9.5);
+        expect(bike.v.z).toBeGreaterThan(3);
+    });
+
+    test('touching a bike never makes speed: the two have no more of it after than before', () => {
+        for (const [mine, its] of [[24, -12], [24, 4], [3, 15], [16, 0]]) {
+            const d = doll(mine, 0, [0, 0, 0]), bike = lying(1.6, its), kg = d.mass;
+            bike.boxes = [[0, 0.62, 0, 0.17, 0.32, 0.6], [0, 0.32, 0.7, 0.07, 0.31, 0.33]];
+            d.things = [bike];
+            const all = () => kg * d.pace() ** 2 + 180 * bike.v.z ** 2, before = kg * mine * mine + 180 * its * its;
+            for (let t = 0; t < 1.5; t += 1 / 240) {
+                d.step(1 / 240);
+                bike.at.z += bike.v.z / 240;
+                expect(all()).toBeLessThan(before * 1.05);
+            }
+        }
+    });
+
+    test('two riders do not lie in each other', () => {
+        const a = doll(8, 0, [0, 0, 0]), b = doll(0, 0, [0, 0, 0]);
+        for (const { p } of b.points) p.z += 2;
+        for (let t = 0; t < 3; t += 1 / 60) { a.step(1 / 60); b.step(1 / 60); Ragdoll.meet(a, b); }
+        const near = Math.min(...[0, 1, 2].flatMap(i => [0, 1, 2].map(j => a.points[i].p.distanceTo(b.points[j].p))));
+        expect(near).toBeGreaterThan(0.22);
+        expect(b.middle(new THREE.Vector3()).z).toBeGreaterThan(2.1);
+    });
+
     test('goes as far in the fine steps of slow motion as in the full ones', () => {
         const far = dt => { const d = doll(15, 1, [3, 0, 0]); run(d, 0.5, dt); return d.middle(new THREE.Vector3()).z; };
         expect(Math.abs(far(1 / 240) - far(1 / 60))).toBeLessThan(1);
+    });
+});
+
+describe('the people in a car', () => {
+    const { Belt } = load('wreck.js', 'Wreck');
+    const vec = (...p) => new THREE.Vector3(...p);
+    const person = () => new Belt.Body({ hip: vec(0.4, 0.6, 0), neck: vec(0.4, 1.05, -0.08), crown: vec(0.4, 1.24, -0.08), size: 0.94, ranges: [],
+        arms: [1, -1].map(side => ({ side, shoulder: vec(0.4 + side * 0.17, 0.96, -0.06), elbow: vec(0.4 + side * 0.2, 0.74, 0.08), hand: vec(0.4 + side * 0.16, 0.86, 0.29) })) });
+    const none = { x: 0, z: 0, spin: 0, turn: 0 };
+
+    test('front on, the belt catches the chest, the head goes on from it, the arms fly up, and they come back', () => {
+        const one = person();
+        let chest = 0, head = 0, hand = 0;
+        for (let t = 0; t < 3; t += 1 / 60) {
+            one.step(1 / 60, t ? none : { ...none, z: -11 });
+            const ahead = one.neck.p.z - one.neck.rest.z, tip = one.crown.p.clone().sub(one.neck.p);
+            chest = Math.max(chest, ahead); head = Math.max(head, tip.z); hand = Math.max(hand, one.arms[0].hand.p.y);
+            expect(tip.length()).toBeCloseTo(0.19, 5);
+            expect(tip.y).toBeGreaterThan(0);
+        }
+        expect(chest).toBeGreaterThan(0.08);
+        expect(chest).toBeLessThan(0.32);
+        expect(head).toBeGreaterThan(0.08);
+        expect(Math.abs(one.neck.p.z - one.neck.rest.z)).toBeLessThan(0.05);
+        expect(hand).toBeGreaterThan(0.86);
+    });
+
+    test('hit from behind, the seat holds the back; from the side, they go to that side', () => {
+        const back = person(), side = person();
+        let far = 0;
+        for (let t = 0; t < 1; t += 1 / 60) { back.step(1 / 60, t ? none : { ...none, z: 9 }); far = Math.min(far, back.neck.p.z - back.neck.rest.z); }
+        expect(far).toBeGreaterThan(-0.05);
+        for (let t = 0; t < 0.1; t += 1 / 60) side.step(1 / 60, t ? none : { ...none, x: 5 });
+        expect(side.neck.p.x).toBeLessThan(0.34);
     });
 });
 

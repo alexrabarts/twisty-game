@@ -86,6 +86,11 @@ const People = (() => {
     return { shoulder, elbow, hand };
   }
 
+  // Takes pieces into `list`, each knowing whose part it is: a crash throws the people about by their parts (Belt)
+  function put(list, body, part, parts) {
+    for (const piece of parts) list.push({ ...piece, body, part });
+  }
+
   // A seated person: `list` takes the pieces, and the left arm's joints come back when `freeLeft` (it is drawn apart)
   function sit(model, who, seat, { lean, size, wheel = null, legs = true, freeLeft = false }, list) {
     const s = size * who.tall;
@@ -93,24 +98,27 @@ const People = (() => {
     const back = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -lean);
     const at = (point) => vec(point).multiplyScalar(s).applyQuaternion(back).add(hip);
     const scale = new THREE.Vector3(s, s, s);
-    list.push(...pieces(model, "torso", who, new THREE.Matrix4().compose(hip, back, scale)));
+    const body = { hip, neck: at(NECK), crown: at(NECK).add(new THREE.Vector3(0, 0.2 * s, 0)), size: s, arms: [], ranges: [] };
+    (list.folk || (list.folk = [])).push(body);
+    put(list, body, "torso", pieces(model, "torso", who, new THREE.Matrix4().compose(hip, back, scale)));
     // (the head looks ahead whatever the back's lean, a little to a side)
     const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean * 0.15, wheel ? 0 : who.turn, 0));
     const head = new THREE.Matrix4().compose(at(NECK), face, scale);
-    for (const name of ["head", who.hair, ...(who.glasses ? ["glasses"] : [])]) list.push(...pieces(model, name, who, head));
-    if (legs) list.push(...pieces(model, "legs", who, new THREE.Matrix4().compose(hip, new THREE.Quaternion(), scale)));
+    for (const name of ["head", who.hair, ...(who.glasses ? ["glasses"] : [])]) put(list, body, "head", pieces(model, name, who, head));
+    if (legs) put(list, body, "legs", pieces(model, "legs", who, new THREE.Matrix4().compose(hip, new THREE.Quaternion(), scale)));
     let left = null;
     for (const side of [1, -1]) {
       const shoulder = at([side * SHOULDER[0], SHOULDER[1], SHOULDER[2]]);
       const hand = wheel ? new THREE.Vector3(wheel[0] + side * 0.16, wheel[1] + 0.03, wheel[2] - 0.05) : hip.clone().add(new THREE.Vector3(side * 0.09 * s, 0.1 * s, 0.3 * s));
       const joints = arm(shoulder, hand, side, s);
+      body.arms.push({ ...joints, side, apart: side === 1 && freeLeft });
       if (side === 1 && freeLeft) {
         left = { ...joints, size: s };
         continue;
       }
-      list.push(...pieces(model, "upper_arm", who, along(shoulder, joints.elbow, ARM.upper, s)));
-      list.push(...pieces(model, "forearm", who, along(joints.elbow, joints.hand, ARM.lower, s), who.bare));
-      list.push(...pieces(model, "hand_grip", who, new THREE.Matrix4().compose(joints.hand, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), joints.hand.clone().sub(joints.elbow).normalize()), scale)));
+      put(list, body, side > 0 ? "upperL" : "upperR", pieces(model, "upper_arm", who, along(shoulder, joints.elbow, ARM.upper, s)));
+      put(list, body, side > 0 ? "lowerL" : "lowerR", pieces(model, "forearm", who, along(joints.elbow, joints.hand, ARM.lower, s), who.bare));
+      put(list, body, side > 0 ? "lowerL" : "lowerR", pieces(model, "hand_grip", who, new THREE.Matrix4().compose(joints.hand, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), joints.hand.clone().sub(joints.elbow).normalize()), scale)));
     }
     return left;
   }
@@ -130,6 +138,13 @@ const People = (() => {
     } else if (look % 4 === 3) for (const seat of seats.rear) sit(model, person(draw), seat, { lean: 0.2, size: seats.size * (draw() < 0.6 ? 0.78 : 0.95) }, list);
     const one = (name) => CarModels.mergeGeometry(pieces(model, name, driver, new THREE.Matrix4(), driver.bare));
     const made = { everybody: CarModels.mergeGeometry(list), arm: { upper: one("upper_arm"), lower: one("forearm"), grip: one("hand_grip"), open: one("hand") }, joints };
+    let from = 0;
+    for (const { geometry, body, part } of list) {
+      const count = geometry.attributes.position.count;
+      body.ranges.push({ part, from, count });
+      from += count;
+    }
+    made.everybody.userData.folk = list.folk;
     for (const geometry of [made.everybody, ...Object.values(made.arm)]) {
       geometry.userData.shared = true;
       geometry.computeBoundingSphere();

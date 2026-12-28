@@ -4414,6 +4414,7 @@ class Vehicle {
         if (this.riderBlock) this.riderBlock.on = false;
         if (this.riderHit) this.riderHit.on = false;
         this.wreckMet = null;
+        this.dropped = false;
         if (this.rider && this.riderBasePos) {
             this.rider.position.copy(this.riderBasePos);
             this.rider.rotation.set(this.riderBaseRotX || 0, 0, 0);
@@ -4573,7 +4574,8 @@ class Vehicle {
         const rf = this.riderFall || (this.riderFall = Vehicle.riderFallState());
         const speed = Math.abs(Number.isFinite(this.rodeSpeed) ? this.rodeSpeed : this.speed) || 0;
         const heading = Number.isFinite(this.rodeYaw) ? this.rodeYaw : this.yawAngle;
-        const kind = Vehicle.riderFallKind(this.crashWhy);
+        // (at a crawl he goes down with the bike he drops, whatever it ran into: Wreck)
+        const kind = this.dropped ? 'tip' : Vehicle.riderFallKind(this.crashWhy);
         rf.on = true;
         rf.kind = kind;
         rf.t = 0;
