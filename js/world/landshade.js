@@ -487,8 +487,8 @@ if (edgeAt > 0.0) {
     // The detail of land far off: rock, scree and hummocks whose size grows with the distance, so a hill has something to
     // see at 1 km and at 10 km and none of it shimmers. Past the near noise the land had one pattern 170 m wide, and every
     // mountain read as a blur. From `fromM` metres off, whole at `fullM`; the smallest pattern is `share` of the distance
-    // (about 8 pixels of a screen 900 high), and it tilts the light by `tilt`, more on a steep slope
-    static get FAR() { return { fromM: 250, fullM: 1100, share: 0.008, leastM: 4, tilt: 0.16, tiltSteep: 0.42 }; }
+    // (about 3 pixels of a screen 900 high), and it tilts the light by `tilt`, more on a steep slope
+    static get FAR() { return { fromM: 250, fullM: 1100, share: 0.003, leastM: 2, tilt: 0.12, tiltSteep: 0.34 }; }
     static get FAR_GLSL() {
         const F = LandShade.FAR, f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
         return `
@@ -499,15 +499,20 @@ vec3 landNoiseSlope(vec2 p) {
     float a = landHash(i), b = landHash(i + vec2(1.0, 0.0)), c = landHash(i + vec2(0.0, 1.0)), d = landHash(i + vec2(1.0, 1.0));
     return vec3(mix(mix(a, b, u.x), mix(c, d, u.x), u.y), du * vec2(mix(b - a, d - c, u.y), mix(c - a, d - b, u.x)));
 }
-// Two sizes of pattern, each a blend of the two steps of size round the one this distance asks for: (small, large, tilt).
-// A step is three times the size of the last, so the larger of one step is the smaller of the next and three readings do.
+// All sizes together, and the broad ones alone: (all, broad, tilt). A step is three times the size of the last, each a
+// little weaker than the one under it, the finest coming in with the distance. Each is turned against the last and bent
+// by the slope of the one above it. One or two sizes alone are blots, and a hillside of blots read as camouflage.
 // Read from above alone: with the height in it as well the pattern stood still down some slopes, which it ran down as streaks
 vec4 landFar(vec3 at, float dist) {
     float step3 = log2(max(1.0, dist * ${f(F.share)} / ${f(F.leastM)})) / 1.58496;
     float size = ${f(F.leastM)} * pow(3.0, floor(step3)), way = fract(step3);
-    vec3 a = landNoiseSlope(at.xz / size), b = landNoiseSlope(at.xz / (size * 3.0)), c = landNoiseSlope(at.xz / (size * 9.0));
-    vec3 small = mix(a, b, way), large = mix(b, c, way);
-    return vec4(small.x, large.x, small.yz + large.yz);
+    mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+    vec3 d = landNoiseSlope(turn * at.xz / (size * 27.0));
+    vec3 c = landNoiseSlope(at.xz / (size * 9.0) + d.yz * 0.9);
+    vec3 b = landNoiseSlope(turn * at.xz / (size * 3.0) + c.yz * 0.8);
+    vec3 a = landNoiseSlope(at.xz / size + b.yz * 0.7);
+    vec3 fine = a * (0.36 * (1.0 - way)) + b * mix(0.29, 0.36, way) + c * mix(0.21, 0.29, way) + d * mix(0.14, 0.21, way) + vec3(0.07 * way, 0.0, 0.0), broad = mix(c, d, way);
+    return vec4(fine.x, broad.x, fine.yz + broad.yz * 0.4);
 }`;
     }
 
@@ -645,20 +650,19 @@ vec2 landTilt = vec2(0.0);
         float upright = smoothstep(0.2, 0.45, 1.0 - abs(up.y));
         if (upright > 0.0) {
             bool east = abs(up.x) > abs(up.z);
-            // (ribs and gullies: three times as tall as they are wide, wandering)
-            float along = (east ? vLandPos.z : vLandPos.x) * 1.2 + vLandPos.y * 0.25;
-            vec4 across = landFar(vec3(along, 0.0, vLandPos.y * 0.36), dist);
+            // (ribs and gullies: twice as tall as they are wide)
+            float along = east ? vLandPos.z : vLandPos.x;
+            vec4 across = landFar(vec3(along, 0.0, vLandPos.y * 0.5), dist);
             rough = mix(rough, vec4(across.xy, east ? vec2(0.0, across.z) : vec2(across.z, 0.0)), upright);
         }
         // Bare rock breaks out of a steep slope in patches; between them the slope's own colour, lighter and darker
-        float bare = smoothstep(0.2, 0.46, 1.0 - abs(up.y)) * smoothstep(0.44, 0.62, rough.x * 0.4 + rough.y * 0.6);
+        float bare = smoothstep(0.2, 0.46, 1.0 - abs(up.y)) * smoothstep(0.47, 0.56, rough.x * 0.7 + rough.y * 0.3);
         float tone = dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2));
-        // (thickets, hollows and stony ground: the photos' slopes 1 to 8 km off hold three times the contrast that a soft
-        // noise gave, and it is in patches with an edge)
-        float patchy = smoothstep(0.3, 0.7, rough.x), lie = smoothstep(0.3, 0.7, rough.y);
+        // (scrub, stones and hollows. No step in it: a step draws the noise's own outlines, and those are spots)
+        float speck = rough.x - 0.5;
         // (where the noise crosses its middle is a line: the cracks between the ribs)
-        vec3 rock = vec3(1.04, 1.0, 0.95) * (tone * 0.55 + 0.085) * (0.62 + 0.42 * rough.x + 0.5 * smoothstep(0.0, 0.34, abs(rough.x - 0.5) + 0.35 * abs(rough.y - 0.5)));
-        vec3 land = diffuseColor.rgb * (0.5 + 0.46 * patchy + 0.42 * lie) * mix(vec3(0.92, 1.0, 0.94), vec3(1.07, 1.0, 1.02), lie);
+        vec3 rock = vec3(1.04, 1.0, 0.95) * (tone * 0.55 + 0.085) * (0.84 + 1.3 * speck + 0.3 * smoothstep(0.0, 0.12, abs(speck)));
+        vec3 land = diffuseColor.rgb * (0.97 + 1.5 * speck) * (1.0 + vec3(0.25, 0.0, 0.05) * speck);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(land, rock, bare * 0.75), farShare);
         landTilt = rough.zw * mix(${f(LandShade.FAR.tilt)}, ${f(LandShade.FAR.tiltSteep)}, steep) * farShare;
     }
