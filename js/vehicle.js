@@ -549,7 +549,7 @@ const LEG_OFFROAD = { drag: 0.15, grip: 0.7, floorSpeed: 10 };
 // `engine` is the engine's kind (single, parallel-twin, v-twin, triple, four, v4): the voice the sound gives it
 // (js/sound.js Sound.ENGINES, .agent/system/sound.md).
 // The faster lean out of trouble (Vehicle.SAVE_LEAN)
-const SAVE_LEAN = Object.freeze({ on: true, gain: 3, aheadS: 1.6, stepS: 0.16, clearM: 0.6, fullM: 1.2 });
+const SAVE_LEAN = Object.freeze({ on: true, gain: 1, aheadS: 1.6, stepS: 0.16, clearM: 0.6, fullM: 1.2 });
 
 const BIKE_MODELS = {
     bike01_z650: { kind: 'naked', cls: 'naked', engine: 'parallel-twin', kg: 187, spare: 0.33, name: 'Middleweight naked twin', year: 2020, paint: 0x010101, mirror: true, rearBrake: 'right', drive: 'chain', pose: { torsoLean: 0.24 } },
@@ -3924,7 +3924,7 @@ class Vehicle {
 
     // A bike that runs out of road on the outside of its turn leans faster while its rider steers back, as if he turned
     // harder; the most lean is the same (the owner tried it blind and asked for it on every ride, 2026-12-28). `gain` is how
-    // much faster at the most (3 is four times as fast), and its path is read `aheadS` ahead. A path that passes `clearM`
+    // much faster at the most (1 is twice as fast; four times was too much for the owner, the same day), and its path is read `aheadS` ahead. A path that passes `clearM`
     // inside the edge starts the help, and one `fullM` further out has all of it. `on`: false reads the path alone
     static get SAVE_LEAN() { return SAVE_LEAN; }
 
