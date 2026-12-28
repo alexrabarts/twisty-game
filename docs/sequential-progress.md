@@ -3549,3 +3549,19 @@ The owner asked for it. `Effects.coat` lays a thin lacquer over a material: a sh
 - A coat goes on after `LandShade.patch`, which overwrites `onBeforeCompile`.
 
 654 of 654 tests in the eleven closest files.
+
+## The bank's ends closed, and laid in short pieces (2026-12-28)
+
+The bank under a side road's hanging edge (PR 121) had two faults, found by its full run: an open end was a wall end with an open side beside it, and over a long segment one face hung over a hollow. It is now laid in pieces of 4 m at the most (`RoadMesh.BANK_PIECE_M`), and an end that no segment goes on from is closed down to the land (`bankEnd`).
+
+world-spikes: andermatt-goeschenen and susten-gadmen pass again; goeschenen-susten's flaps 10 to 3 (limit 2). The known counts of world-meets came down with the bank on eight legs (tremola's ledges 10 to 4, airolo-lookout's 7 to 3), and three in world-spikes (bare on guttannen-grimsel 144 to 99).
+
+## A big jump in slow motion (2026-12-28)
+
+The owner asked for a cinematic slow-motion scene on any big jump, by the distance off the ground. `JumpCine` (js/jumpcine.js) judges each flight once, as it starts: the greatest height over the ground still to come, 1.2 m or more, with 0.4 s or more left.
+
+- **The world runs slow** (22 to 60%), so that the rest of the flight lasts about 3.2 s. The race clock runs with the world: a jump costs no time and wins none.
+- **The camera** goes round to the bike's side, low, on the side where the ground is lower, and only where no wall, rock or house stands between. With neither side clear the chase camera stays and only the pace changes.
+- **It ends before the landing**: full speed and the chase camera are on their way back 0.16 s before the wheels are down.
+
+A 1.1 s flight on airolo-lookout is seen for 2.9 s. Not in the free drone, the end scene or a crash.
