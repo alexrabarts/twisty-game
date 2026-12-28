@@ -198,7 +198,7 @@ Object.defineProperties(WorldLooks, {
             // to 37.6 (drier grass: its green share 0.58 to 0.30, the photos' 0.29), the whole picture 28.9 to 19.9.
             // The land 0.6 to 3 km stayed at 23 to 25 (the photos' forest there is darker and bluer). The skyline is the
             // height data's: 0.47 degrees from the photos' (the photos' own fit to the data 0.43)
-            'airolo-lookout': Object.freeze({ horizonSpan: 0.15, hazePerM: 1 / 6000, palette: Object.freeze({ grass: [0.33, 0.31, 0.2], dry: [0.44, 0.39, 0.26] }), photos: 10 }),
+            'airolo-lookout': Object.freeze({ horizonSpan: 0.15, hazePerM: 1 / 6000, palette: Object.freeze({ grass: [0.25, 0.27, 0.165], dry: [0.34, 0.33, 0.22] }), photos: 12 }),
             // Leg 2: most of its photos are the same view as leg 1's (the lookout, where both pass): leg 1's land, haze
             // and sky, at the shared scenery's full share. 19 photos, the lookout and the hotel at Andermatt: whole
             // picture 37.3 to 34.7, sky 66.8 to 58.4, land from 3 km 53.2 to 48.5, near 42.3 to 41.6, land 0.6 to 3 km

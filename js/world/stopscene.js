@@ -915,8 +915,7 @@ class StopScene {
     // one place (the end of one leg is the start of the next) are drawn once
     static get AREA_UP_M() { return 0.05; }
     static get COLORS() {
-        // The rail's weathered timber (the lookout photos: a grey-brown post and rail fence)
-        return Object.freeze({ timber: [0.43, 0.35, 0.27], table: [0.47, 0.37, 0.25] });
+        return Object.freeze({ table: [0.47, 0.37, 0.25] });
     }
 
     // The area itself, on its plane: the outline cut into triangles (a plane needs no more), with the asphalt's own
@@ -950,9 +949,8 @@ class StopScene {
         return StopScene.asphalt;
     }
 
-    // The kind's props as boxes: a lookout's timber rail along the outline's sides that face away from the way in
-    // (posts every RAIL_STEP_M, two rails), a restaurant's two tables with benches by the slots
-    static get RAIL_STEP_M() { return 2; }
+    // The kind's props as boxes: a restaurant's two tables with benches by the slots (the rail along a drop is
+    // StopFurniture.steelRail's)
     static propsGeometry(stop) {
         const pos = [], col = [];
         const box = (x, y, z, w, h, d, heading, c) => {
@@ -965,23 +963,7 @@ class StopScene {
         };
         const f = StopScene.frame(stop);
         const C = StopScene.COLORS;
-        if (stop.kind === 'lookout') {
-            const ring = stop.ring;
-            for (let i = 0; i + 1 < ring.length; i++) {
-                const [ax, az] = ring[i], [bx, bz] = ring[i + 1];
-                const len = Math.hypot(bx - ax, bz - az);
-                if (len < 0.5) continue;
-                const mx = (ax + bx) / 2, mz = (az + bz) / 2;
-                // (the far side of the area from the way in: where the view is)
-                if ((mx - f.ox) * f.outX + (mz - f.oz) * f.outZ < 2) continue;
-                const heading = Math.atan2(bx - ax, bz - az);
-                for (let d = 0; d <= len; d += StopScene.RAIL_STEP_M) {
-                    const x = ax + (bx - ax) * d / len, z = az + (bz - az) * d / len;
-                    box(x, StopScene.planeY(stop, x, z), z, 0.06, 1.05, 0.06, heading, C.timber);
-                }
-                for (const h of [0.55, 0.95]) box(mx, StopScene.planeY(stop, mx, mz) + h, mz, 0.04, 0.07, len / 2, heading, C.timber);
-            }
-        } else if (stop.kind === 'restaurant') {
+        if (stop.kind === 'restaurant') {
             // Two tables with their benches, past the slots' row
             for (const side of [-3, 3]) {
                 const x = f.ox + side * f.sideX + 4.5 * f.outX, z = f.oz + side * f.sideZ + 4.5 * f.outZ;

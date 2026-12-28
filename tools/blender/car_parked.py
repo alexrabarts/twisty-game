@@ -1,8 +1,8 @@
-# The light models a car park draws past its nearest few cars (js/world/carpark.js): the hatchback and the van as built
+# The light models a car park draws past its nearest few cars (js/world/carpark.js): the hatchback, the estate and the van as built
 # (assets/cars/<kind>.glb), their body, lamps and four wheels joined into one node `far` and thinned to about BUDGET
 # triangles. The sports car, the camper and the coach have far levels of their own.
 #
-# blender -b --factory-startup -P tools/blender/car_parked.py
+# blender -b --factory-startup -P tools/blender/car_parked.py [-- estate]
 import os
 import sys
 
@@ -71,5 +71,5 @@ def build(kind):
     print(f"{kind}_far: {triangles(far)} triangles, {size.x:.2f} x {size.y:.2f} x {size.z:.2f} m, {os.path.getsize(path)} bytes")
 
 
-for name in ("hatchback", "van"):
+for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ("hatchback", "estate", "van"):
     build(name)

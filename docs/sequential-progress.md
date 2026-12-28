@@ -3574,3 +3574,14 @@ The owner asked for a cinematic slow-motion scene on any big jump, by the distan
 - **It ends before the landing**: full speed and the chase camera are on their way back 0.16 s before the wheels are down.
 
 A 1.1 s flight on airolo-lookout is seen for 2.9 s. Not in the free drone, the end scene or a crash.
+
+## The lookout's car park after photographs, and what other stops take from it (2026-12-28)
+
+The owner gave two photographs of the lookout over Airolo, with a motorcycle and sidecar in a bay, and asked for the scene and a model to match them. Both cameras were solved together with 23 points seen in both pictures (mean error about 2 px of 2 000). The scale comes from the tourer's own height, 1.215 m.
+
+- **The sidecar outfit** (`tools/blender/sidecar.py`) is built from those points: the chair is 14% lower than the first try, its nose blunt, its wing one shell with its side.
+- **The bay**: 2.65 m wide at 42 degrees to the row, the outfit 2 degrees off its lines. Slab joints, the yellow line, the bin, the fence, the signs and the estate car stand where the sight lines meet the ground.
+- **By rule elsewhere**: angled rows on narrow areas, steel rails at stops with a drop, rock faces at a bank, slabs at lookouts, and estate cars in every car park.
+- **The slopes of airolo-lookout** are greener: the palette was tuned to autumn photographs, these are from July.
+
+`world-carpark` 12/12, `world-stop-scene` 35/35, `world-meshes` 74/74.
