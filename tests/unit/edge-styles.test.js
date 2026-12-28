@@ -31,6 +31,21 @@ describe('the table', () => {
         expect(EdgeStyles.PIECES.short.size[1]).toBeLessThan(0.45);
     });
 
+    test('a wall or a rail stands no higher over the seat than its posts, near and far, and as high as its table says', () => {
+        for (const style of Object.values(S)) {
+            const L = style.link && EdgeStyles.LINKS[style.link];
+            if (!L) continue;
+            const up = Math.max(...L.bars.map(bar => bar[0]));
+            for (const part of [EdgeStyles.link(style.link), EdgeStyles.nearLink(style.link)].filter(Boolean)) {
+                part.geometry.computeBoundingBox();
+                // (a round tube of six faces is a few millimetres short of its circle)
+                expect(part.geometry.boundingBox.max.y).toBeLessThan(up + 1e-5);
+                expect(part.geometry.boundingBox.max.y).toBeGreaterThan(up - 0.01);
+            }
+            expect(up).toBeLessThanOrEqual(EdgeStyles.PIECES[style.piece].size[1]);
+        }
+    });
+
     test('the references are places with a style each, coordinates only', () => {
         expect(EdgeStyles.REFERENCES.length).toBe(6);
         for (const [lat, lon, style] of EdgeStyles.REFERENCES) {
