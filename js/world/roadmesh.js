@@ -2624,6 +2624,7 @@ class RoadMesh {
             const apronOut = drawn ? apron : junk, wallOut = drawn ? wall : junk, stoneOut = drawn ? stone : junk, pavingOut = drawn ? paving : junk;
             let soffit = false, under = false;
             for (const key of ['l', 'r']) {
+                yield;
                 // The paving is laid between the rows, not row by row: the edge between two rows is read every
                 // PAVING_STEP_M for the side road beside it (`foot.gore`), and each step paved out to it. The ride's rows
                 // are about 4 m apart, and a side road that leaves at an angle crossed the gore's reach between two of
@@ -2742,6 +2743,7 @@ class RoadMesh {
                 for (let j = 0; j < steps; j++) {
                     const qa = line[j], qb = line[j + 1];
                     if (!qa.g && !qb.g) continue;
+                    yield;
                     // (where the side road comes into reach between two places, the paving closes to the edge there)
                     const ga = qa.g || qb.g, gb = qb.g || qa.g;
                     const a0 = edgeOf(qa, ga), b0 = edgeOf(qb, gb);
@@ -2817,6 +2819,7 @@ class RoadMesh {
                 if (sides.owner >= 0 || !foot || !foot.cleft || !Number.isFinite(sides[k].i) || !Number.isFinite(sides[k + 1].i)) continue;
                 const sign = key === 'r' ? 1 : -1, ca = foot.cleft(sides[k].i, sign), cb = foot.cleft(sides[k + 1].i, sign);
                 if (!ca && !cb) continue;
+                yield;
                 // (at the end of a run the fill comes down to the land at the next row, over the same run: ended level
                 // at that row, its side stood open over the land metres down)
                 const down = (j, c) => {
@@ -2860,6 +2863,7 @@ class RoadMesh {
                 if (la !== null && lb !== null && (la < fa.at[1] - 0.05 || lb < fb.at[1] - 0.05)) RoadMesh.quad(apronOut, fa.at, fb.at, [fb.at[0], Math.min(fb.at[1], lb - 0.2), fb.at[2]], [fa.at[0], Math.min(fa.at[1], la - 0.2), fa.at[2]], [ta, tb, tb, ta]);
             }
             for (const key of ['l', 'r']) {
+                yield;
                 const kind = kindOf(k, key);
                 // A far section's segment that lays no slope (a junction's paving, a side road's mouth, a carriageway in
                 // the way) over land drawn coarser than at full detail: a face hangs from the slope's top down to that
@@ -3121,6 +3125,7 @@ class RoadMesh {
                     // (which strips have stone, for the physics: WorldEnvironment.stoneAt)
                     const laid = fine ? (fine.stone[key][sides[k].i - fine.base] = []) : null;
                     for (let n = 0; n < strips; n++) {
+                        if (n % 4 === 3) yield;
                         const t0 = n / strips, t1 = (n + 1) / strips;
                         const b = at(t1);
                         if (laid) laid.push(!!(a.stone || b.stone));
@@ -3400,6 +3405,8 @@ class RoadMesh {
             run.railedEnds = others;
             parts[i] = yield* RoadMesh.edgeWorksSteps(run, foot, roads ? roads.guard(run.owner ?? -1, true) : null);
         }
+        // (what the runs laid is put together in steps too: in one, it was the longest step of a road, 6 to 14 ms)
+        yield;
         runs.forEach((run, i) => {
             const part = parts[i];
             for (const wall of part.walls) walls.push(Object.assign(wall, { owner: run.owner ?? -1 }));
@@ -3465,6 +3472,7 @@ class RoadMesh {
             into.shades.push(...part.shades);
             own(part.viaduct ? 'arch' : 'wall', part.positions.length, part.owner ?? -1);
         }
+        yield;
         const apron = works.apron.positions.length / 3, wall = works.wall.positions.length / 3, stone = works.stone.positions.length / 3, paving = works.paving.positions.length / 3, arch = works.arch.positions.length / 3, vault = works.vault.positions.length / 3;
         // Every apron triangle faces up: a double-sided material flips the normal of a face seen from its back, and an
         // apron lit from underneath drew as a black line along the verge
@@ -3480,7 +3488,9 @@ class RoadMesh {
             }
         }
         // One colour space for the mesh: the apron's are the land's (linear), the walls' are made linear here
+        yield;
         const shades = works.apron.shades.concat(works.wall.shades.map(v => Math.pow(v, 2.2)), works.stone.shades.map(v => Math.pow(v, 2.2)), works.paving.shades, works.arch.shades.map(v => Math.pow(v, 2.2)), works.vault.shades.map(v => Math.pow(v, 2.2)));
+        yield;
         const geometry = RoadMesh.geometry(works.apron.positions.concat(works.wall.positions, works.stone.positions, works.paving.positions, works.arch.positions, works.vault.positions), shades);
         geometry.userData.linearColors = true;
         geometry.userData.owners = Int32Array.from(owners.apron.concat(owners.wall, owners.stone, owners.paving, owners.arch, owners.vault));
@@ -3496,10 +3506,13 @@ class RoadMesh {
         if (vault) geometry.addGroup(first + arch, vault, 5);
         // A wall is lit flat across each quad: its two triangles share the quad's normal, so no crease shows. The paving
         // is lit straight up, as the road is. The apron is lit as the land is (RoadMesh.apronNormals)
+        yield;
         RoadMesh.flatNormals(geometry, apron / 3);
+        yield;
         const normal = geometry.attributes.normal.array;
         for (let v = apron + wall + stone; v < apron + wall + stone + paving; v++) { normal[v * 3] = 0; normal[v * 3 + 1] = 1; normal[v * 3 + 2] = 0; }
-        RoadMesh.apronNormals(geometry, apron, foot && foot.land ? foot.land : null);
+        yield* RoadMesh.apronNormalsSteps(geometry, apron, foot && foot.land ? foot.land : null);
+        yield;
         // A retaining wall's face is lit as one face along its run (each row's outward), and its courses are laid
         // along its own metres (`wallFace`: metres along, 1 on a wall's face, 2 on one drawn from its front only),
         // LandShade's stone
@@ -3586,11 +3599,13 @@ class RoadMesh {
     // its foot, and its texture as laid on flat ground)
     static get APRON_FOOT_M() { return 0.3; }
     static get APRON_STEEP_Y() { return 0.5; }
-    static apronNormals(geometry, count, land = null) {
+    // In steps, a hundred triangles at a time
+    static *apronNormalsSteps(geometry, count, land = null) {
         const pos = geometry.attributes.position.array, normal = geometry.attributes.normal.array;
         const sums = new Map(), key = v => `${Math.round(pos[v * 3] * 50)}|${Math.round(pos[v * 3 + 1] * 50)}|${Math.round(pos[v * 3 + 2] * 50)}`;
         const faces = new Float64Array(count);
         for (let t = 0; t + 2 < count; t += 3) {
+            if (t % 900 === 897) yield;
             const ax = pos[(t + 1) * 3] - pos[t * 3], ay = pos[(t + 1) * 3 + 1] - pos[t * 3 + 1], az = pos[(t + 1) * 3 + 2] - pos[t * 3 + 2];
             const bx = pos[(t + 2) * 3] - pos[t * 3], by = pos[(t + 2) * 3 + 1] - pos[t * 3 + 1], bz = pos[(t + 2) * 3 + 2] - pos[t * 3 + 2];
             let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
@@ -3607,6 +3622,7 @@ class RoadMesh {
         }
         const h = 2;
         for (let t = 0; t + 2 < count; t += 3) {
+            if (t % 300 === 297) yield;
             for (let v = t; v < t + 3; v++) {
                 let n = [0, 1, 0];
                 if (faces[t] > 0) {

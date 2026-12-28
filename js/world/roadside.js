@@ -1149,7 +1149,10 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 }
             }
             let until = performance.now() + (first ? R.FIRST_MS : L.budgetMs);
-            for (const w of wanted) {
+            // (a frame whose world step ran over makes none: the two together were the longest frames of a ride)
+            const waits = !first && env.overran;
+            if (waits) left = true;
+            for (const w of waits ? [] : wanted) {
                 if (w.kind === 'far') continue;
                 const held = s.chunks.get(w.key);
                 if (held && !held.stale) continue;
@@ -1170,7 +1173,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 if (performance.now() > until) break;
             }
             // (the chunk in hand may be one that is no longer asked for: put it down, or the rest would wait on it for ever)
-            if (s.job && !met) s.job = null;
+            if (s.job && !met && !waits) s.job = null;
             // Nothing left to make until the eye moves or a tile changes
             s.whole = !left;
         }

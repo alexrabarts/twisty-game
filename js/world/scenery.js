@@ -708,11 +708,17 @@ class Scenery {
     // The lowest and highest drawn land under a rectangle (Scenery.seatPoints, and every 4 m): {low, high}, or null
     // where a tile under it is not resident
     seat(x, z, heading, along, across) {
-        let low = Infinity, high = -Infinity;
+        return WorldStreamer.drain(this.seatSteps(x, z, heading, along, across));
+    }
+
+    // The same in steps
+    *seatSteps(x, z, heading, along, across) {
+        let low = Infinity, high = -Infinity, read = 0;
         // (and every 4 m, for the land cut to a road's walls and a dam's top, which are not on the grid)
         // (and every half metre where a way to a building passes: its bed is narrower than the land's own cells)
         const ways = this.ground.access ? this.ground.access.near(x, z, Math.hypot(along, across) / 2 + WorldAccess.VERGE_M, []) : [];
         for (const [px, pz] of [...Scenery.seatPoints(x, z, heading, along, across), ...Scenery.rectPoints(x, z, heading, along, across, ways.length ? 0.5 : 4)]) {
+            if (++read % 60 === 0) yield;
             const y = this.ground.tileHeight(px, pz);
             if (y === null || !Number.isFinite(y)) return null;
             low = Math.min(low, y);
@@ -1897,9 +1903,14 @@ void main() {`)
     // wall stands over its plinth: on a slope the house stands at its uphill land's height and its footing takes the
     // fall, as an Alpine house's cellar does (tools/world/bench.mjs cuts the land round a house of the map level first)
     footing(rect, ring = 0) {
-        const land = this.seat(rect.x, rect.z, rect.heading, rect.along, rect.across);
+        return WorldStreamer.drain(this.footingSteps(rect, ring));
+    }
+
+    // The same in steps
+    *footingSteps(rect, ring = 0) {
+        const land = yield* this.seatSteps(rect.x, rect.z, rect.heading, rect.along, rect.across);
         if (!land) return null;
-        const round = ring > 0 ? this.seat(rect.x, rect.z, rect.heading, rect.along + 2 * ring, rect.across + 2 * ring) : land;
+        const round = ring > 0 ? yield* this.seatSteps(rect.x, rect.z, rect.heading, rect.along + 2 * ring, rect.across + 2 * ring) : land;
         if (!round) return null;
         const floor = Math.max(land.high, round.high) - Scenery.FLOOR_SINK_M;
         // A cut between wall samples can show up on the staggered ring. Use both surveys for the base too,
@@ -2161,6 +2172,11 @@ void main() {`)
     // {blocked: true} where it would fall past RAMP.cap, stand on water, a road, a wall's or a fall's zone or another
     // mapped building (`plots`; `loose`: water alone stops it), or fall more than RAMP.spread across its width
     rampOf(door, plots = [], loose = false) {
+        return WorldStreamer.drain(this.rampOfSteps(door, plots, loose));
+    }
+
+    // The same in steps (a door's ramp read whole was 11 ms of a frame)
+    *rampOfSteps(door, plots = [], loose = false) {
         const R = Scenery.RAMP, g = this.ground;
         const [nx, nz] = door.facing, ux = -nz, uz = nx;
         const width = door.width + 2 * R.margin;
@@ -2198,6 +2214,7 @@ void main() {`)
         let length = null;
         const lows = [];
         for (let d = 0.1; d <= R.cap / R.grade + 0.15; d += 0.1) {
+            if (lows.length % 3 === 2) yield;
             const a = across(d);
             if (!a) return { blocked: true };
             if (a.high - a.low > R.spread) return { blocked: true };
@@ -2205,7 +2222,10 @@ void main() {`)
             if (a.high >= door.y - d * R.grade - 0.02) { length = d; break; }
         }
         if (length === null) return { blocked: true };
-        for (let d = 0.1; d <= length + 1e-6; d += 0.3) for (let k = -width / 2; k <= width / 2 + 1e-6; k += width / 4) if (!open(...at(d, k))) return { blocked: true };
+        for (let d = 0.1; d <= length + 1e-6; d += 0.3) {
+            yield;
+            for (let k = -width / 2; k <= width / 2 + 1e-6; k += width / 4) if (!open(...at(d, k))) return { blocked: true };
+        }
         const rect = { x: door.x + nx * length / 2, z: door.z + nz * length / 2, heading: Math.atan2(nx, nz), along: length, across: width };
         return { ramp: true, length, width, grade: R.grade, drop: length * R.grade, low: Math.min(...lows), rect, door };
     }
@@ -2763,7 +2783,7 @@ void main() {`)
             const home = pose.home;
             const walls = home.plain ? { x: b.x, z: b.z, heading: b.heading, along: b.d, across: b.w } : Scenery.wallRect(home, b.x, b.z, pose.turn, pose.scale[0], pose.centre);
             // The floor on the highest land under the walls, a footing down to the lowest (Scenery.footing)
-            const foot = self.footing(walls, Scenery.HOUSE_RING_M);
+            const foot = yield* self.footingSteps(walls, Scenery.HOUSE_RING_M);
             if (!foot || foot.land.high - foot.land.low > Scenery.FOOTING_MAX_M) return null;
             rotation.setFromAxisAngle(up, pose.turn);
             scale.set(pose.scale[0], pose.scale[1], pose.scale[2]);
@@ -2789,10 +2809,10 @@ void main() {`)
             // none has room, short of water, it is `wagonNone`
             c.wagon = Scenery.wagonDoor(c);
             if (c.wagon) {
-                c.ramp = self.rampOf(c.wagon, others);
+                c.ramp = yield* self.rampOfSteps(c.wagon, others);
                 if (c.ramp.blocked) {
                     yield;
-                    c.ramp = self.rampOf(c.wagon, [], true);
+                    c.ramp = yield* self.rampOfSteps(c.wagon, [], true);
                 }
                 yield;
                 if (c.ramp.blocked) {
