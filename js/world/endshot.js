@@ -344,6 +344,106 @@ class EndShot {
         return pts;
     }
 
+    // A rider's way in with the parts that leave the asphalt led round on it. A stop beside the road has a path of one
+    // straight line from the turn-in to its bays, and at the lookout over Airolo that crossed two verges (the owner,
+    // 2026-12-28: "it goes across verges etc. follow the road around"). `paved(x, z, room)`: whether the place lies on a
+    // road or the stop's area, at least `room` metres in from its edge; `clear(a, b)`: no wall between. From WAY.backM
+    // before the first step off the asphalt to the first place back on it for good, the shortest way on a grid of 1 m,
+    // the middle of the asphalt before its edges and the rider's own lane before the other (`oncoming(x, z)`), then drawn
+    // smooth. The points as they were where there is none
+    static pavedWay(pts, paved, clear, oncoming = null) {
+        const W = EndShot.WAY;
+        const off = (a, b) => {
+            const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.5));
+            for (let k = 0; k <= n; k++) if (!paved(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n, 0)) return true;
+            return false;
+        };
+        // (each part off it on its own, so a long way in is not searched from end to end for a verge at each; two parts
+        // with less than WAY.apartM of asphalt between them as one)
+        const parts = [];
+        for (let i = 0, since = Infinity; i + 1 < pts.length; i++) {
+            if (off(pts[i], pts[i + 1])) {
+                if (parts.length && since < W.apartM) parts[parts.length - 1][1] = i + 1; else parts.push([i, i + 1]);
+                since = 0;
+            } else since += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
+        }
+        for (const [first, last] of parts.reverse()) pts = EndShot.ledRound(pts, first, last, paved, clear, oncoming);
+        return pts;
+    }
+
+    // One part of a way, from point `first` to point `last`, led round on the asphalt (pavedWay)
+    static ledRound(pts, first, last, paved, clear, oncoming) {
+        const W = EndShot.WAY, key = (i, j) => (i + 4096) * 8192 + j + 4096;
+        // (a rider who is off the road as the scene starts comes back by the first of its points on it)
+        while (first >= 0 && first < last && !paved(pts[first].x, pts[first].z, 0)) first++;
+        while (last > 0 && last + 1 < pts.length && !paved(pts[last].x, pts[last].z, 0)) last++;
+        if (first < 0 || first >= last || !paved(pts[last].x, pts[last].z, 0)) return pts;
+        for (let back = 0; first > 0 && back < W.backM;) { back += Math.hypot(pts[first].x - pts[first - 1].x, pts[first].z - pts[first - 1].z); first--; }
+        const from = pts[first], to = pts[last], ox = Math.round(from.x), oz = Math.round(from.z);
+        const place = (i, j) => ({ x: ox + i, z: oz + j });
+        // (the places of one grid of whole metres, whichever rider asks: a ride's place is dear to look up, and one asked
+        // for every rider all round every place was most of a second in one frame)
+        const on = (i, j) => paved(ox + i, oz + j, 0), all = (i, j, about) => about.every(([a, b]) => on(i + a, j + b));
+        const cost = new Map(), costOf = (i, j) => {
+            const k = key(i, j);
+            if (!cost.has(k)) { const { x, z } = place(i, j); cost.set(k, !on(i, j) || !all(i, j, EndShot.NEXT_TO) ? W.verge : (all(i, j, EndShot.ROUND) ? 1 : W.edge) * (oncoming && oncoming(x, z) ? W.other : 1)); }
+            return cost.get(k);
+        };
+        const gi = Math.round(to.x) - ox, gj = Math.round(to.z) - oz, shut = new Set();
+        // (a wall is looked for only on the way found; one that stands in it shuts that step, and the search runs again)
+        for (let again = 0; again < W.tries; again++) {
+            const best = new Map([[key(0, 0), 0]]), came = new Map(), done = new Set(), heap = [[0, 0, 0]];
+            const push = (e) => { let n = heap.push(e) - 1; while (n > 0) { const up = (n - 1) >> 1; if (heap[up][0] <= heap[n][0]) break; [heap[up], heap[n]] = [heap[n], heap[up]]; n = up; } };
+            const pop = () => {
+                const top = heap[0], end = heap.pop();
+                if (heap.length) { heap[0] = end; for (let n = 0; ;) { let c = 2 * n + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[n][0] <= heap[c][0]) break; [heap[c], heap[n]] = [heap[n], heap[c]]; n = c; } }
+                return top;
+            };
+            let found = false;
+            while (heap.length && done.size < W.most) {
+                const [, i, j] = pop(), k = key(i, j);
+                if (done.has(k)) continue;
+                done.add(k);
+                if (i === gi && j === gj) { found = true; break; }
+                for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+                    const a = i + di, b = j + dj, n = key(a, b), goal = a === gi && b === gj;
+                    if ((!di && !dj) || done.has(n)) continue;
+                    const c = goal ? 1 : costOf(a, b);
+                    if (shut.has(`${k}:${n}`)) continue;
+                    const d = best.get(k) + Math.hypot(di, dj) * c;
+                    if (d < (best.get(n) ?? Infinity)) { best.set(n, d); came.set(n, [i, j]); push([d + Math.hypot(gi - a, gj - b), a, b]); }
+                }
+            }
+            if (!found) return pts;
+            const cells = [[gi, gj]];
+            while (came.has(key(...cells[0])) && (cells[0][0] || cells[0][1])) cells.unshift(came.get(key(...cells[0])));
+            const wall = cells.findIndex((c, n) => n > 0 && !clear({ ...place(...cells[n - 1]), s: to.s }, { ...place(...c), s: to.s }));
+            if (wall > 0) { shut.add(`${key(...cells[wall - 1])}:${key(...cells[wall])}`); continue; }
+            // Pulled straight as a band is, each point only to where it has the room it had
+            const way = cells.map(c => place(...c));
+            way[0] = { x: from.x, z: from.z };
+            way[way.length - 1] = { x: to.x, z: to.z };
+            // (the points of the road before it hold the way the rider comes on: the first ones lie on along it)
+            for (let pass = 0; pass < W.passes; pass++) for (let n = 1; n + 1 < way.length; n++) {
+                const x = (way[n - 1].x + way[n + 1].x) / 2, z = (way[n - 1].z + way[n + 1].z) / 2;
+                if (oncoming && oncoming(x, z) && !oncoming(way[n].x, way[n].z)) continue;
+                if (paved(x, z, W.roomM) || (!paved(way[n].x, way[n].z, W.roomM) && paved(x, z, W.leastM))) { way[n].x = x; way[n].z = z; }
+            }
+            const out = way.filter((p, n) => n === 0 || n === way.length - 1 || n % 3 === 0).map(p => ({ ...p, s: to.s, y: 0 }));
+            return [...pts.slice(0, first), { ...from }, ...out.slice(1, -1), ...pts.slice(last)];
+        }
+        return pts;
+    }
+
+    // pavedWay: how far back on the road it starts (m); the asphalt between two parts led round apart (m); the room from
+    // the asphalt's edge a way must have and the room it keeps where there is some (m); what a metre nearer the edge
+    // than that costs, one in the oncoming lane, and one off the asphalt (a strip of verge between a lane and a lot
+    // that no asphalt joins is crossed at its narrowest); the walls it goes round, the places it looks at, and the
+    // passes that draw it smooth
+    static get NEXT_TO() { return EndShot.nextTo || (EndShot.nextTo = [[1, 0], [-1, 0], [0, 1], [0, -1]]); }
+    static get ROUND() { return EndShot.roundTo || (EndShot.roundTo = [[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [1, -1], [-1, 1], [-1, -1]]); }
+    static get WAY() { return { backM: 4, apartM: 25, leastM: 0.5, roomM: 1.6, edge: 3, other: 5, verge: 40, tries: 60, most: 20000, passes: 160 }; }
+
     // A polyline [{x, z, s}] with each corner that turns more than filletDeg replaced by an arc of filletM radius (less
     // where the legs either side are short, not under filletLeastM): a rider back down the road to a stop whose way
     // off it turns back on itself (the Tremola's: 120 degrees) turned it on a radius of a metre in smoothWay, and the

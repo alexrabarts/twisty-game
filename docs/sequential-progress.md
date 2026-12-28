@@ -3530,6 +3530,15 @@ Such an edge now stands on a bank (`foot.bank`, `RoadMesh.edgeWorksSteps`): out 
 
 The full run on release 120: 404 of 426 pass, and the 22 that fail are the old ones.
 
+## 28 December 2026: the ride in to a stop follows the road
+
+At a leg's end the bikes cut across verges and grass on the way in to their bays. The way in is a drawn line, and nothing asked whether it lies on asphalt.
+
+- `EndShot.pavedWay` finds each part of a way that leaves the asphalt and leads that part round on it (`EndShot.ledRound`, a search over a grid of 1 m). It keeps off the asphalt's edge and out of the oncoming lane where there is room. A strip of verge that no asphalt joins (the Tremola's lot) is crossed at its narrowest.
+- `Game.endShotInputs` gives `paved` and `oncoming`. All riders share one grid of lookups, so a rider's way takes 14 to 23 ms on the desktop (40 to 77 ms before that).
+
+Points of the way off the asphalt, from 60 m before the line: Airolo to the lookout 0 of 296, Göschenen to the Susten 0 of 272, the Tremola 5 of 280 (39 before), Andermatt to Göschenen 86 of 1 526 (its long approach follows a side road that is narrower than the way's room). `world-stop-scene` 35 of 35, `world-end-shot` 24 of 24, `world-ride-ends` 6 of 6, `world-run` 50 of 50, `world-stops` 14 of 14.
+
 ## Rocks turn into their next shape, and longer tree fades (2026-12-28)
 
 The owner saw rocks pop in with more detail, and trees fade in quickly, and asked whether it was the shader, the change of level or the pace of the ride. Measured on airolo-lookout at up to 25 m/s (High and Ultra, WebGPU, Mac mini): half of the chunks of rock are made at 0.96 to 0.99 of their reach and nine in ten beyond 0.86, so nothing comes late there. The shader's detail comes in smoothly with distance. The change of level was one frame, all over a crag: the two shapes were 0.5 to 5% of a rock's size apart.

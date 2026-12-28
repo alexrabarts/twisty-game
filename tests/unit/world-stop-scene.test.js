@@ -153,6 +153,32 @@ describe('the scene', () => {
     });
 
     // The owner: "position the camera for the great view all in one smooth, continuous camera shot"
+    test('a way in that leaves the asphalt is led round on it, and over a verge only where no asphalt joins', () => {
+        const inside = (x, z, r, room) => x >= r[0] + room && x <= r[1] - room && z >= r[2] + room && z <= r[3] - room;
+        const asphalt = (...rects) => (x, z, room = 0) => rects.some(r => inside(x, z, r, room));
+        const off = (way, paved) => {
+            let most = 0;
+            for (let i = 1; i < way.length; i++) for (let k = 0; k <= 10; k++) if (!paved(way[i - 1].x + (way[i].x - way[i - 1].x) * k / 10, way[i - 1].z + (way[i].z - way[i - 1].z) * k / 10)) most += Math.hypot(way[i].x - way[i - 1].x, way[i].z - way[i - 1].z) / 11;
+            return most;
+        };
+        const road = [-5, 5, 0, 100], lot = [20, 40, 40, 90];
+        const pts = [...Array(26).keys()].map(k => ({ x: 0, z: k, s: k })).concat({ x: 30, z: 80, s: 26 });
+        // (a lane at the lot's far end: the straight line to the bay crosses 15 m of verge, the lane none)
+        const joined = asphalt(road, lot, [0, 25, 80, 88]);
+        expect(off(pts, joined)).toBeGreaterThan(10);
+        const way = EndShot.pavedWay(pts, joined, () => true);
+        expect(off(way, joined)).toBe(0);
+        expect(way[0]).toMatchObject({ x: 0, z: 0 });
+        expect(way[way.length - 1]).toMatchObject({ x: 30, z: 80 });
+        // (no lane: the verge is crossed square, at its own width)
+        const apart = asphalt(road, lot), crossed = off(EndShot.pavedWay(pts, apart, () => true), apart);
+        expect(crossed).toBeGreaterThan(10);
+        expect(crossed).toBeLessThan(18);
+        // (a way that stays on asphalt is ridden as it is)
+        const kept = pts.slice(0, 20);
+        expect(EndShot.pavedWay(kept, joined, () => true)).toBe(kept);
+    });
+
     test('the camera: the chase camera at the line, the ride in behind the player, the crane to the view, no jump, then still', () => {
         const scene = new StopScene({ stop, route, riders: ridersOf([15, 30]), ground: flat, camera: chase, aspect: 16 / 9 });
         const first = scene.step(0).camera;
