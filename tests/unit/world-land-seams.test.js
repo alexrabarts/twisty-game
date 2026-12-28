@@ -36,14 +36,14 @@ import { stagesFor } from '../helpers/world-stages.js';
 const KNOWN = {
     'gotthard-north': 58,
     'tremola': 81,
-    'airolo-lookout': 111,
-    'lookout-andermatt': 56,
-    'andermatt-goeschenen': 50,
+    'airolo-lookout': 32,
+    'lookout-andermatt': 12,
+    'andermatt-goeschenen': 44,
     // (+1 each on 2026-12-25, the owner agreed: a natural bank's edge by the Handeck funicular, whose land is held to the
     // track, and one line above Wassen, where main stood at 508)
-    'goeschenen-susten': 496,
-    'susten-gadmen': 218,
-    'gadmen-innertkirchen': 446,
+    'goeschenen-susten': 164,
+    'susten-gadmen': 54,
+    'gadmen-innertkirchen': 426,
     'innertkirchen-guttannen': 511,
     'guttannen-grimsel': 59,
     // legs 9 and 10 (worlds/furka), their first count (2026-11-30)

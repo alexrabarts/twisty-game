@@ -17,7 +17,8 @@ export function box(x, z, yaw, size) {
 // The box of a traffic vehicle, from where its model stands
 export function boxOf(vehicle) {
     const group = vehicle.carGroup || vehicle.bikeGroup;
-    return box(group.position.x, group.position.z, group.rotation.y, vehicle.carGroup ? SIZE.car : SIZE.bike);
+    // (a motorcycle of the traffic, RoadBike, goes by the cars' rules and stands on a car's group)
+    return box(group.position.x, group.position.z, group.rotation.y, vehicle.carGroup && vehicle.vehicleKind !== 'bike' ? SIZE.car : SIZE.bike);
 }
 
 // The box of the player's bike ({position, yawAngle})
