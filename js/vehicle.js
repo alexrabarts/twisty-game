@@ -3574,8 +3574,13 @@ class Vehicle {
         // (a trial of the handling, LeanTest: about to run off the road and steering back in, the bike leans faster)
         if (this.saveLean) {
             const path = this.pathAhead(rate, leanLimit, this.savePath || (this.savePath = {}), (1 - Math.abs(u)) ** 2 * world.selfRighting);
-            // (a rider with the bars straight, or toward the edge, may mean to leave the road: no help)
-            this.saveShare = u === 0 ? 0 : u > 0 ? path.offRight : path.offLeft;
+            // The edge outside the bike's own turn: a path over the inside one is mended by turning less, one over the
+            // outside is where he runs out of road. With the bars straight the lean says which way it turns, and upright
+            // either edge is one it runs out at
+            const turning = u || (Math.abs(lean) > 0.05 ? -lean : 0);
+            this.saveOut = turning === 0 ? Math.max(path.offLeft, path.offRight) : turning > 0 ? path.offRight : path.offLeft;
+            // (a rider with the bars straight may mean to leave the road: no help)
+            this.saveShare = u === 0 ? 0 : this.saveOut;
             // (and whether he runs off even with the bars held right over: a close call, which the trial counts)
             const full = this.saveShare > 0 ? this.pathAhead(-Math.sign(u) * world.leanRate * speedFactor * character, leanLimit, this.saveFull || (this.saveFull = {})) : null;
             this.saveCall = full ? (u > 0 ? full.offRight : full.offLeft) : 0;
@@ -3933,8 +3938,9 @@ class Vehicle {
             const swing = -9.81 * Math.tan(lean) / v * dt;
             turn += swing - way * v * this.roadCurvature(way * v * t) * dt;
             across += v * Math.sin(turn) * dt;
-            left = Math.max(left, across);
-            right = Math.max(right, -across);
+            // (what comes after the path has left the road at one edge says nothing of the other)
+            if (right <= edge) left = Math.max(left, across);
+            if (left <= edge) right = Math.max(right, -across);
             if (out.points) {
                 yaw += swing;
                 x += v * Math.sin(yaw) * dt;

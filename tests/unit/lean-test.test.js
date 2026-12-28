@@ -81,6 +81,32 @@ describe('the calculated path (debug mode draws it: js/leanline.js)', () => {
     });
 });
 
+describe('outside and inside', () => {
+    test('only a path over the edge outside the turn is running wide', () => {
+        // Off toward +lateral: steering back (-1) it runs wide, steering on toward that edge (+1) it cuts the inside
+        const wide = steer(bike({ out: 0.5 }), -1, 1, true), cut = steer(bike({ out: 0.5 }), 1, 1, true);
+        expect(wide.saveOut).toBeGreaterThan(0.5);
+        expect(wide.saveTimes).toBeGreaterThan(2);
+        expect(cut.savePath.offLeft).toBeGreaterThan(0.5);
+        expect([cut.saveOut, cut.saveTimes]).toEqual([0, 1]);
+    });
+
+    test('a bend held too tight on a straight road is the inside, whichever way it goes', () => {
+        for (const u of [-1, 1]) {
+            const v = steer(bike(), u, 20, true);
+            expect(Math.max(v.savePath.offLeft, v.savePath.offRight)).toBeGreaterThan(0.5);
+            expect([v.saveOut, v.saveTimes]).toEqual([0, 1]);
+        }
+    });
+
+    test('with the bars straight the lean says which edge is the outside', () => {
+        const v = bike({ out: 0.5 });
+        v.leanAngle = 0.2;
+        expect(steer(v, 0, 1, true).saveOut).toBeGreaterThan(0.5);
+        expect(v.saveTimes).toBe(1);
+    });
+});
+
 describe('the test', () => {
     const at = (s, more = {}) => ({ projection: { s }, leanAngle: 0, speed: 20, runoff: null, crashed: false, saveCall: 0, ...more });
 

@@ -1,6 +1,6 @@
 // LeanLine: debug mode's view of the bike's calculated path (Vehicle.pathAhead, the handling test's: js/world/leantest.js).
-// A band on the road, green while the path stays on it and red where it runs off, and a line of text with the lean rate in
-// force. I steps through: off, the line with the faster lean, the line with the plain bike. [ and ] change how much
+// A band on the road, red where the path runs out of road on the outside of the bike's turn (Vehicle.saveOut), green
+// otherwise: also over the inside edge, which turning less mends. And a line of text with the lean rate in force. I steps through: off, the line with the faster lean, the line with the plain bike. [ and ] change how much
 // faster the bike leans at the most. While the handling test runs, the test says which bike it is and I only shows the line
 const LeanLine = {
     KEY: 'KeyI',
@@ -36,8 +36,11 @@ const LeanLine = {
         if (!path.points) path.points = new Float32Array(64);
     },
 
-    // Whether the path runs off the road, at either side
-    off(path) { return Math.max(path.offLeft || 0, path.offRight || 0) > LeanLine.OFF; },
+    // Whether the path runs out of road on the outside
+    off(vehicle) { return (vehicle.saveOut || 0) > LeanLine.OFF; },
+
+    // Whether it cuts over the inside edge
+    inside(vehicle, path) { return !LeanLine.off(vehicle) && Math.max(path.offLeft || 0, path.offRight || 0) > LeanLine.OFF; },
 
     // Once a frame
     draw(scene, vehicle, ground) {
@@ -69,7 +72,7 @@ const LeanLine = {
         }
         mesh.geometry.setDrawRange(0, path.n * 6);
         mesh.geometry.attributes.position.needsUpdate = true;
-        mesh.material.color.setHex(LeanLine.off(path) ? LeanLine.RED : LeanLine.GREEN);
+        mesh.material.color.setHex(LeanLine.off(vehicle) ? LeanLine.RED : LeanLine.GREEN);
     },
 
     say(vehicle, path) {
@@ -80,8 +83,8 @@ const LeanLine = {
             label.className = 'lean-line-label';
             document.body.appendChild(label);
         }
-        const off = LeanLine.off(path), help = vehicle.saveLean && vehicle.saveLean.on;
-        const text = `${off ? 'OFF COURSE' : 'On course'} · lean rate ×${(vehicle.saveTimes || 1).toFixed(1)}${help ? ` (most ×${1 + LeanLine.most()})` : ' (plain bike)'} · ${Math.round(Math.abs(vehicle.leanVelocity) * 180 / Math.PI)}°/s`;
+        const off = LeanLine.off(vehicle), help = vehicle.saveLean && vehicle.saveLean.on;
+        const text = `${off ? 'RUNNING WIDE' : LeanLine.inside(vehicle, path) ? 'Inside edge' : 'On course'} · lean rate ×${(vehicle.saveTimes || 1).toFixed(1)}${help ? ` (most ×${1 + LeanLine.most()})` : ' (plain bike)'} · ${Math.round(Math.abs(vehicle.leanVelocity) * 180 / Math.PI)}°/s`;
         label.hidden = false;
         label.classList.toggle('is-off', off);
         if (label.textContent !== text) label.textContent = text;

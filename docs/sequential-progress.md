@@ -3698,3 +3698,7 @@ The owner could not feel the test's faster lean, and asked for the rate alone to
 - `atmosphere-track` built a sky without the cloud uniform of the new sky.
 - `world-offroad-bikes` holds that no file of the land names a bike: the list of bikes in the yard at Innertkirchen went to `js/traffic.js` (`YARD_BIKES`), beside the bikes of the traffic.
 - `world-land-seams`: six stages have fewer lines and their counts came down (goeschenen-susten 496 to 164, susten-gadmen 218 to 54, airolo-lookout 111 to 32). Four are still over: gotthard-north 61 (58), innertkirchen-guttannen 532 (511), guttannen-grimsel 69 (59), furka-hospental 25 (24).
+
+## The path line is red for the outside only (2026-12-28)
+
+The owner: the line was almost always red with the path over the inside edge, which is no trouble, as the rider can turn less. `Vehicle.saveOut` is now the share over the edge outside the bike's own turn (by the steering, or the lean with the bars straight), and the line is red for that alone. The help read the outside edge before too. A path that has left the road at one edge no longer counts for the other. The text says "Running wide", "Inside edge" or "On course".
