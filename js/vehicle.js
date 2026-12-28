@@ -638,7 +638,8 @@ class Vehicle {
         
         // State variables
         this.leanAngle = 0; // radians (positive = right lean)
-        this.saveLean = SAVE_LEAN;
+        // (the player's help: a bike of the group leans as its plan says, and the help would take it off its line)
+        this.saveLean = options.crew ? null : SAVE_LEAN;
         this.leanVelocity = 0;
         this.steeringAngle = 0;
         this.handlebarAngle = 0; // radians, the world bike's handlebar angle (the low-speed turn), positive with positive input
