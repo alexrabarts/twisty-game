@@ -140,3 +140,47 @@ describe('the loose rider', () => {
         expect(Math.abs(far(1 / 240) - far(1 / 60))).toBeLessThan(1);
     });
 });
+
+describe('the bike on the road', () => {
+    const Tumble = load('tumble.js', 'Tumble');
+    // A bike's outline: two wheels, the bars, the tank and the tail
+    const bike = () => {
+        const group = new THREE.Group(), add = (w, h, l, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l)); m.position.set(x, y, z); group.add(m); };
+        add(0.12, 0.62, 0.62, 0, 0.31, 0.68); add(0.14, 0.62, 0.62, 0, 0.31, -0.68); add(0.8, 0.06, 0.06, 0, 1.05, 0.45); add(0.3, 0.6, 1.1, 0, 0.65, 0); add(0.2, 0.1, 0.4, 0, 0.85, -0.8);
+        group.rotation.order = 'YXZ';
+        return group;
+    };
+    const crash = (ground, { closing, into = 1, vz = 0, spin = 0, side = 1, dt = 1 / 60 }) => {
+        const group = bike(), points = Tumble.hull(group, group.children), v = new THREE.Vector3(0, 0, vz), out = { nose: 0, under: 0, up: 0 };
+        group.position.y = ground(0, 0);
+        const turned = Tumble.thrown(group, { into, closing, side, spin }), body = new Tumble.Body(group, points, { v: v.add(turned.v), spin: turned.spin, ground });
+        const corners = group.children.flatMap(m => { const P = m.geometry.attributes.position; return Array.from({ length: P.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(P, i).add(m.position)); });
+        for (let t = 0; t < 4; t += dt) {
+            body.step(dt, body.v.x * dt, body.v.z * dt);
+            body.draw(group);
+            out.under = Math.min(out.under, Tumble.clearance(corners, group.position, group.quaternion, ground));
+            out.nose = Math.max(out.nose, Math.asin(-new THREE.Vector3(0, 0, 1).applyQuaternion(group.quaternion).y) * 180 / Math.PI);
+            out.up = Math.max(out.up, body.c.y - ground(body.c.x, body.c.z));
+        }
+        return Object.assign(out, { body, group });
+    };
+
+    test('front on, the rear comes up and drops back: it never goes over its front wheel', () => {
+        for (const closing of [10, 24, 40]) for (const vz of [-9, 0, 4]) for (const dt of [1 / 60, 1 / 240]) {
+            const out = crash(() => 0, { closing, vz, dt });
+            // (one the car carries back the way it came is held down by that)
+            if (vz >= 0) expect(out.nose).toBeGreaterThan(closing / 4);
+            expect(out.nose).toBeLessThan(62);
+            expect(out.up).toBeLessThan(1.4);
+        }
+    });
+
+    test('no part of it is ever under the road, on the level or on a slope, and it comes to lie on its side', () => {
+        for (const ground of [() => 0, (x, z) => 0.1 * z, (x, z) => -0.08 * z + 0.12 * x]) for (const [closing, into, spin, side] of [[36, 1, 0, 1], [20, 0.7, 4, -1], [15, 0, -5, 1]]) {
+            const out = crash(ground, { closing, into, spin, side, vz: 3 });
+            expect(out.under).toBeGreaterThan(-0.02);
+            expect(out.body.lies()).not.toBe(0);
+            expect(out.body.w.length()).toBeLessThan(0.3);
+        }
+    });
+});

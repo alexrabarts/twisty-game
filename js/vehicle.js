@@ -549,7 +549,7 @@ const LEG_OFFROAD = { drag: 0.15, grip: 0.7, floorSpeed: 10 };
 // `engine` is the engine's kind (single, parallel-twin, v-twin, triple, four, v4): the voice the sound gives it
 // (js/sound.js Sound.ENGINES, .agent/system/sound.md).
 // The faster lean out of trouble (Vehicle.SAVE_LEAN)
-const SAVE_LEAN = Object.freeze({ on: true, gain: 1, aheadS: 1.6, stepS: 0.16, clearM: 0.6, fullM: 1.2 });
+const SAVE_LEAN = Object.freeze({ on: true, gain: 0.5, aheadS: 1.6, stepS: 0.16, clearM: 0.6, fullM: 1.2 });
 
 const BIKE_MODELS = {
     bike01_z650: { kind: 'naked', cls: 'naked', engine: 'parallel-twin', kg: 187, spare: 0.33, name: 'Middleweight naked twin', year: 2020, paint: 0x010101, mirror: true, rearBrake: 'right', drive: 'chain', pose: { torsoLean: 0.24 } },
@@ -2645,7 +2645,8 @@ class Vehicle {
                 const slidX = this.position.x, slidY = this.position.y, slidZ = this.position.z;
                 this.position.add(this.velocity.clone().multiplyScalar(deltaTime));
                 // (by the time gone: a crash in slow motion goes in finer steps)
-                const slide = Math.pow(0.98, deltaTime * 60); // Friction slows the slide
+                // (a bike that is a body of its own finds its grip where it touches: Tumble)
+                const slide = this.fall && this.fall.body ? 1 : Math.pow(0.98, deltaTime * 60);
                 this.velocity.x *= slide;
                 this.velocity.z *= slide;
 
@@ -4097,9 +4098,14 @@ class Vehicle {
         const frontRotation = front === rear ? this.wheelRotation : this.wheelRotation * rear / front;
         // In a power slide the rear tyre spins faster than the bike travels
         if (this.slideAngle !== 0) this.wheelSlip += rotationSpeed * this.worldPhysics.slideSpin * Math.abs(this.slideAngle) * (this.currentDeltaTime || 1/60);
-        this.rearWheel.rotation.x = this.wheelRotation + this.wheelSlip;
-        this.rearDisc.rotation.x = this.wheelRotation + this.wheelSlip;
-        this.steerFront(frontRotation, this.shownBar(this.currentDeltaTime));
+        // (a wheel that a hit has bent is jammed, and the bars stay as the hit left them: Wreck)
+        const jam = this.fall && this.fall.body && this.fall.jam;
+        if (!jam || !jam.rear) {
+            this.rearWheel.rotation.x = this.wheelRotation + this.wheelSlip;
+            this.rearDisc.rotation.x = this.wheelRotation + this.wheelSlip;
+        }
+        if (!jam) this.steerFront(frontRotation, this.shownBar(this.currentDeltaTime));
+        else if (!jam.front) this.frontWheel.rotation.x = frontRotation;
         if (!this.crashed) {
             if (this.fall || (this.riderFall && this.riderFall.on)) this.endFall();
         } else if (!(this.riderFall && this.riderFall.on)) {
@@ -4363,13 +4369,19 @@ class Vehicle {
         fall.t += deltaTime;
         const x = Math.min(1, fall.t / (fall.kind === 'tip' ? f.tipS : f.downS));
         fall.down = x * x;
-        // The bend turns the bike against the sign of its lean, and the rear steps out to the outside of it
-        if (fall.turn !== undefined) {
-            // Swung round by what it hit (Wreck), and the ground takes the turn out of it
-            fall.turn *= Math.exp(-1.9 * deltaTime);
-            fall.yaw += fall.turn * deltaTime;
+        const body = fall.body;
+        if (body) {
+            // It turns and lands by its own weight (Tumble); the way along the ground is this vehicle's, held out of walls
+            body.v.x = this.velocity.x; body.v.z = this.velocity.z;
+            body.step(deltaTime, this.position.x - fall.x, this.position.z - fall.z);
+            fall.x = this.position.x; fall.z = this.position.z;
+            this.velocity.x = body.v.x; this.velocity.z = body.v.z;
+            this.speed = Math.hypot(body.v.x, body.v.z);
+            const lies = body.lies();
+            if (lies) this.crashAngle = lies * Math.abs(this.crashAngle || 0.5);
             return;
         }
+        // The bend turns the bike against the sign of its lean, and the rear steps out to the outside of it
         fall.yaw = Math.max(-f.spinMax, Math.min(f.spinMax, fall.yaw - side * f.spin * this.speed * deltaTime));
     }
 
@@ -4377,16 +4389,16 @@ class Vehicle {
     // however often the bike is drawn)
     drawFall() {
         const fall = this.fall, down = fall.down;
+        if (fall.body) { fall.body.draw(this.group); return; }
         const side = this.crashAngle > 0 ? 1 : -1;
         const roll = fall.from + (side * Math.PI / 2 - fall.from) * down;
         this.group.rotation.set(this.group.rotation.x * (1 - down), fall.heading + fall.yaw, roll);
         // On its side the bike lies on its tyres' edges and its bar end, 0.3 m over its upright origin
         this.group.position.y = this.position.y + 0.3 * down;
-        // Stopped by its front wheel, its rear comes up and over that wheel before it goes down (Wreck)
-        if (fall.pitch) {
-            const up = fall.pitch * Math.sin(Math.PI * Math.min(1, fall.t / 0.62));
-            this.group.rotation.x += up;
-            this.group.position.y += Math.sin(up) * 0.7;
+        // (as its own outline lies on the road, where that is known: Wreck)
+        if (fall.hull) {
+            const over = Tumble.clearance(fall.hull, this.group.position, this.group.quaternion, fall.ground);
+            if (Math.abs(over) < 0.6) this.group.position.y -= over;
         }
     }
 
@@ -5164,7 +5176,10 @@ class Vehicle {
         if (dyaw > Math.PI) dyaw -= Math.PI * 2;
         else if (dyaw < -Math.PI) dyaw += Math.PI * 2;
         this.renderYawAngle = (this.prevRenderYaw !== undefined ? this.prevRenderYaw : this.yawAngle) + dyaw * t;
-        this.group.rotation.y = this.renderYawAngle + this.slideAngle;
+        // (a bike that has fallen lies as it fell, and one that is a body of its own is where that is: its rider, drawn
+        // in its axes, would be thrown about by any other turn)
+        if (this.fall && this.fall.body) return;
+        if (!this.fall) this.group.rotation.y = this.renderYawAngle + this.slideAngle;
 
         // Shift the mesh by the interpolation offset relative to the physics
         // position (idempotent - rebased from meshBasePosition every call)

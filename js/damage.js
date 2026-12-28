@@ -370,6 +370,13 @@ const Damage = (() => {
             return false;
         }
 
+        // Whether anything of `part` has been pushed in
+        bent(part) {
+            let bent = false;
+            if (part) part.traverse(o => { bent = bent || this.was.has(o); });
+            return bent;
+        }
+
         nearest(data, p) {
             const P = data.at.position, unit = unitOf(P), out = V(), v = V();
             let best = Infinity;

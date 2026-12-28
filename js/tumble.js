@@ -1,0 +1,179 @@
+// A crashed bike as a solid thing on the road (Wreck): it has weight, it turns about its own middle, and what is lowest on
+// its drawn model carries it. Nothing of it may go under the ground: every step it is lifted by what is too deep.
+const Tumble = (() => {
+    const RULE = {
+        gravity: 9.81,
+        // The middle of the weight over the tyres' foot (m), and how the weight lies about it: the turning radius squared
+        // nose over tail, round, and over its side (m2)
+        middleM: 0.52, about: [0.3, 0.27, 0.09],
+        // On the road: how much of a knock comes back, the grip of metal on it, and of a wheel that rolls
+        bounce: 0.12, grip: 0.5, roll: 0.03,
+        // The turning dies by this a second in the air, and by the second on the ground
+        dieS: [0.25, 2.2],
+        // At a front-on hit the rear comes up at no more than this (rad/s): the weight then rises to under the point where
+        // it would go over the front wheel, and it drops back
+        noseRad: 2.3, noseShare: 0.13, frontM: 0.68, stepS: 1 / 120, passes: 5, skinM: 0.006
+    };
+    const V = () => new THREE.Vector3();
+    let ways = null;
+
+    // The outermost points of the drawn meshes, in the group's own axes: enough for a thing that lies on a road
+    function hull(group, meshes) {
+        if (!ways) {
+            // (spread evenly over the ball)
+            ways = [];
+            for (let i = 0, n = 150; i < n; i++) {
+                const y = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - y * y), a = i * 2.39996323;
+                ways.push(r * Math.cos(a), y, r * Math.sin(a));
+            }
+        }
+        group.updateWorldMatrix(true, true);
+        const inverse = new THREE.Matrix4().copy(group.matrixWorld).invert(), into = new THREE.Matrix4(), p = V(), all = [];
+        for (const mesh of meshes) {
+            const P = mesh.geometry.attributes.position, index = mesh.geometry.index;
+            into.multiplyMatrices(inverse, mesh.matrixWorld);
+            // (a part that has come off is still in the list of points, but no triangle has it)
+            const used = index ? new Uint8Array(P.count) : null;
+            if (used) for (let i = 0; i < index.count; i++) used[index.getX(i)] = 1;
+            for (let i = 0; i < P.count; i++) {
+                if (used && !used[i]) continue;
+                p.fromBufferAttribute(P, i).applyMatrix4(into);
+                // (a lamp's beam or a shadow is no part of it)
+                if (Math.abs(p.x) < 0.75 && Math.abs(p.z) < 1.4 && p.y > -0.1 && p.y < 1.7) all.push(p.x, p.y, p.z);
+            }
+        }
+        const best = new Float64Array(ways.length / 3).fill(-Infinity), at = new Int32Array(best.length).fill(-1);
+        for (let i = 0; i < all.length; i += 3) {
+            const x = all[i], y = all[i + 1], z = all[i + 2];
+            for (let w = 0; w < best.length; w++) {
+                const far = x * ways[w * 3] + y * ways[w * 3 + 1] + z * ways[w * 3 + 2];
+                if (far > best[w]) { best[w] = far; at[w] = i; }
+            }
+        }
+        return [...new Set(at)].filter(i => i >= 0).map(i => new THREE.Vector3(all[i], all[i + 1], all[i + 2]));
+    }
+
+    // How far the lowest of `points` is over the ground (under it: negative) with the group as it stands
+    function clearance(points, position, quaternion, ground, p = V()) {
+        let least = Infinity;
+        for (const point of points) {
+            p.copy(point).applyQuaternion(quaternion).add(position);
+            const y = ground(p.x, p.z);
+            if (Number.isFinite(y)) least = Math.min(least, p.y - y);
+        }
+        return least;
+    }
+
+    class Body {
+        // `points` the hull; it leaves the pose the group has, with speed `v` and turn `spin` (rad/s, the world's axes)
+        constructor(group, points, { v, spin, ground }) {
+            const own = new THREE.Vector3(0, RULE.middleM, 0);
+            Object.assign(this, { own, ground,
+                q: group.quaternion.clone(), v: v.clone(), w: spin.clone(), touches: 0 });
+            this.outline(points);
+            this.c = own.clone().applyQuaternion(this.q).add(group.position);
+            Object.assign(this, { r: V(), at: V(), n: V(0, 1, 0), t: V(), k: V(), a: V(), b: V(), forward: V(), up: V(), back: new THREE.Quaternion(), turn: new THREE.Quaternion() });
+        }
+
+        // The points it can touch the ground with, in the group's axes
+        outline(points) {
+            this.points = points.map(p => ({ r: p.clone().sub(this.own), wheel: p.y < 0.2, rear: p.z < 0 }));
+        }
+
+        // The turn (rad/s) that a push of `out` (kg taken out) at `r` gives
+        spun(r, push, out) {
+            const { back } = this;
+            out.crossVectors(r, push).applyQuaternion(back.copy(this.q).invert());
+            out.x /= RULE.about[0]; out.y /= RULE.about[1]; out.z /= RULE.about[2];
+            return out.applyQuaternion(this.q);
+        }
+
+        // Up until nothing of it is under the ground
+        lift() {
+            const over = clearance(this.points.map(point => point.r), this.c, this.q, this.ground);
+            if (over < 0 && over > -0.8) this.c.y -= over;
+        }
+
+        // One step of `dt`. The caller has carried it along the ground by (dx, dz); `v` is read and changed
+        step(dt, dx, dz) {
+            const n = Math.max(1, Math.ceil(dt / RULE.stepS - 1e-6));
+            for (let i = 0; i < n; i++) this.part(dt / n, dx / n, dz / n);
+        }
+
+        part(dt, dx, dz) {
+            const { c, q, v, w, at, r, t, k, a, b } = this, G = this.ground, far = 0.6;
+            v.y -= RULE.gravity * dt;
+            c.x += dx; c.z += dz; c.y += v.y * dt;
+            const rate = w.length();
+            if (rate > 1e-6) q.premultiply(this.turn.setFromAxisAngle(a.copy(w).divideScalar(rate), rate * dt)).normalize();
+            const here = G(c.x, c.z), slope = (p, m) => (Number.isFinite(p) && Number.isFinite(m) && Math.abs(p - m) < 1.2 ? (m - p) / (2 * far) : 0);
+            if (!Number.isFinite(here)) return;
+            this.n.set(slope(G(c.x + far, c.z), G(c.x - far, c.z)), 1, slope(G(c.x, c.z + far), G(c.x, c.z - far))).normalize();
+            this.forward.set(0, 0, 1).applyQuaternion(q);
+            const upright = this.up.set(0, 1, 0).applyQuaternion(q).y > 0.6;
+            // What is on the ground now, and how deep the deepest is
+            const down = this.down || (this.down = []);
+            down.length = 0;
+            let deep = 0;
+            for (const point of this.points) {
+                at.copy(point.r).applyQuaternion(q);
+                if (at.y + c.y - here > 0.5 + Math.abs(at.x) + Math.abs(at.z)) continue;
+                const y = G(c.x + at.x, c.z + at.z), over = c.y + at.y - y;
+                // (a wall's top or another road under it is not what it lies on)
+                if (!(over < RULE.skinM) || over < -0.8) continue;
+                down.push({ x: at.x, y: at.y, z: at.z, rolls: upright && point.wheel && point.rear });
+                deep = Math.max(deep, -over);
+            }
+            this.touches = down.length;
+            for (let pass = 0; pass < RULE.passes && down.length; pass++) for (const one of down) {
+                r.set(one.x, one.y, one.z);
+                a.crossVectors(w, r).add(v);
+                const into = a.dot(this.n);
+                if (into >= 0) continue;
+                const take = (way, speed) => speed / (1 + b.crossVectors(this.spun(r, way, k), r).dot(way));
+                const push = take(this.n, -into * (1 + (into < -0.8 ? RULE.bounce : 0)));
+                this.push(r, this.n, push);
+                // The grip, against the way the point slides
+                a.crossVectors(w, r).add(v);
+                t.copy(a).addScaledVector(this.n, -a.dot(this.n));
+                if (one.rolls) t.addScaledVector(this.forward, -(1 - RULE.roll) * t.dot(this.forward));
+                const slides = t.length();
+                if (slides < 1e-4) continue;
+                t.divideScalar(-slides);
+                this.push(r, t, Math.min(take(t, slides), RULE.grip * push));
+            }
+            w.multiplyScalar(Math.exp(-(down.length ? RULE.dieS[1] : RULE.dieS[0]) * dt));
+            if (deep > 0) c.y += deep;
+        }
+
+        push(r, way, much) {
+            this.v.addScaledVector(way, much);
+            this.w.addScaledVector(this.spun(r, way, this.k), much);
+        }
+
+        // The group where the body is
+        draw(group) {
+            group.quaternion.copy(this.q);
+            group.position.copy(this.own).applyQuaternion(this.q).negate().add(this.c);
+        }
+
+        // The side it lies on: 1 its right, -1 its left (Vehicle.crashAngle's sign), 0 while it stands
+        lies() {
+            const side = this.up.set(1, 0, 0).applyQuaternion(this.q).y;
+            return Math.abs(side) < 0.5 ? 0 : Math.sign(side);
+        }
+    }
+
+    // The speed and the turn a hit gives a bike: its nose down when it was stopped front on (`into`, 0 to 1), over to `side`, round by `spin`
+    function thrown(group, { into, closing, side, spin }) {
+        const out = new THREE.Vector3(Math.max(0, into) * Math.min(RULE.noseRad, closing * RULE.noseShare), 0, side * (1.1 + (1 - Math.max(0, into)) * 1.4));
+        out.applyQuaternion(group.quaternion);
+        // (it turns about its front wheel's foot, so its middle goes up with it)
+        const foot = new THREE.Vector3(0, RULE.middleM, -RULE.frontM * Math.max(0, into)).applyQuaternion(group.quaternion);
+        return { v: new THREE.Vector3().crossVectors(out, foot), spin: out.add(new THREE.Vector3(0, spin, 0)) };
+    }
+
+    return { Body, RULE, hull, clearance, thrown };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { Tumble };
