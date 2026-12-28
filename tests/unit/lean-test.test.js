@@ -88,7 +88,7 @@ describe('every ride', () => {
         const v = steer(bike({ out: 0.5, plain: false }), -1, 1);
         expect(v.saveLean).toBe(Vehicle.SAVE_LEAN);
         expect(Vehicle.SAVE_LEAN.on).toBe(true);
-        expect(v.saveTimes).toBeGreaterThan(2);
+        expect(v.saveTimes).toBeGreaterThan(1.5);
     });
 });
 
@@ -97,7 +97,7 @@ describe('outside and inside', () => {
         // Off toward +lateral: steering back (-1) it runs wide, steering on toward that edge (+1) it cuts the inside
         const wide = steer(bike({ out: 0.5 }), -1, 1, true), cut = steer(bike({ out: 0.5 }), 1, 1, true);
         expect(wide.saveOut).toBeGreaterThan(0.5);
-        expect(wide.saveTimes).toBeGreaterThan(2);
+        expect(wide.saveTimes).toBeGreaterThan(1.5);
         expect(cut.savePath.offLeft).toBeGreaterThan(0.5);
         expect([cut.saveOut, cut.saveTimes]).toEqual([0, 1]);
     });

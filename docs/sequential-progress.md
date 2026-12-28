@@ -3710,3 +3710,5 @@ The owner tried it with the line and asked for it as the default. `Vehicle.SAVE_
 - **The test and the line** stay for later questions: `?test=lean` now compares with the bike without the help, and a test kept from before ends (a new key), as it would have taken the help away every other kilometre. With the debug line on, a ride keeps its time unless the bike is the one without the help or the strength was changed.
 - **Changed test**: `hairpin-assist`'s line capture rides without the help. It compares frames until the bike nears the line's radius, and with the help the bike was there after 10 frames, not over 10.
 - Times on the boards from before were ridden without the help.
+
+The same day the owner found four times too much on the road: `Vehicle.SAVE_LEAN.gain` is 1, twice as fast at the most. `world-edge-lean` and `tuning-defaults`, which measure other parts of the lean to the last bit, ride without the help.
