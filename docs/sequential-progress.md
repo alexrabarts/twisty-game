@@ -3585,3 +3585,11 @@ The owner gave two photographs of the lookout over Airolo, with a motorcycle and
 - **The slopes of airolo-lookout** are greener: the palette was tuned to autumn photographs, these are from July.
 
 `world-carpark` 12/12, `world-stop-scene` 35/35, `world-meshes` 74/74.
+
+## Leg 6 ends at the lunch restaurant (2026-12-28)
+
+The owner asked for the Innertkirchen stop at the restaurant where the riders ate rösti, and for leg ends at places the photos show. Legs 6 and 7 now meet on its forecourt, 0.6 km before the old car park: leg 6 is 11.8 km, leg 7 is 8.7 km, and both start a second board version, for the courses changed.
+
+- **The house** was missing: the import found no place clear of the road for its box. It is modelled from the photos on the map's own outline, with its terrace, tables, pots and cat (`js/world/sights.js`).
+- **Stops can be moved without an import** (`tools/world/movestop.mjs`), with a hand-drawn outline.
+- The first outline ran over the railway beside the lane; it now stops short of it.

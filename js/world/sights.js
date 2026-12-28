@@ -1,0 +1,221 @@
+// WorldSights: the places of the reference photos that the map's data does not hold as they are: the buildings and the
+// things that stood round them, modelled one by one (tools/blender/leg_ends.py, assets/places/*.glb) and stood where the
+// photos were taken (.agent/system/world.md, "Places from the photos").
+//
+// A site is a frame on the ground: its middle (x, z) in metres from the import's origin and its `yaw`, the heading of
+// its back (the models' fronts are their -z). Its pieces are given in that frame, so a site is laid out as it is drawn
+// in its plan: +x is on the left of who looks at the front, -z comes out toward them. A piece stands on the ground
+// under it: the stop's own surface where it is on one (StopArea.heightAt), else the land.
+//
+// Pieces of one kind are one instanced mesh for each of its parts. A house is dressed as the villages' houses are
+// (Scenery.dress: the same surface maps and window glass).
+class WorldSights {
+    static get REACH_M() { return 1500; }
+    // The small things (tables, pots) are drawn within this
+    static get NEAR_M() { return 260; }
+
+    // A house's fine level is drawn within this, its plain one (`<node>_far` in the file) past it
+    static get FAR_M() { return 300; }
+
+    // By name: {stages, asset, x, z, yaw, solids: [{x, z, along, across, label}], plots: boxes no tree stands in,
+    // pieces: [[node, x, z, turn]]}. `solids` and `plots` in the site's frame, along its z
+    static get SITES() {
+        return Object.freeze({
+            // The restaurant with the terrace where the lunches were eaten: leg 6 ends and leg 7 starts on its forecourt.
+            // The house's outline is the map's own, which the import left out (it found no place clear of the road for a
+            // box of 25 by 52 m)
+            innertkirchen: Object.freeze({
+                stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen'], asset: 'assets/places/restaurant.glb',
+                x: -27526.35, z: -8072.6, yaw: 2.826, reachM: 45,
+                solids: [
+                    { x: 0, z: 4.95, along: 15.3, across: 18.6, label: 'restaurant' },
+                    { x: 17.6, z: 6.8, along: 11.2, across: 16.8, label: 'restaurant' },
+                    { x: -15, z: 13.8, along: 8, across: 11.6, label: 'house' }
+                ],
+                plots: [{ x: 5, z: 2, along: 26, across: 46 }],
+                // (its terrace: no car's bay on it)
+                terrace: [{ x: 1.4, z: -6, along: 6.4, across: 18 }, { x: 15, z: -2.4, along: 8.4, across: 13 }],
+                pieces: [
+                    ['hotel', 0, 0, 0], ['pergola', 1.4, -3.6, 0],
+                    ['table_bare', -4.9, -4.95, 0], ['table', -2.1, -4.95, 0], ['table', 0.9, -4.95, 0], ['table_bare', 3.9, -4.95, 0], ['table', 6.9, -4.95, 0],
+                    ['table', -3.6, -7.1, 0.06], ['table_bare', -0.5, -7.1, -0.05], ['table', 4.7, -7.1, 0.04], ['table_bare', 7.7, -7.1, 0],
+                    ['olive', 2.1, -8.4, 0.3], ['olive', -6.6, -7.9, 1.2], ['palm', 9.9, -2.2, 0], ['palm', 17.4, -1.2, 1.1],
+                    ['table_bare', 13.1, -2.6, 0.1], ['parasol', 13.1, -2.6, 0.2], ['table', 16.6, -4.3, -0.08], ['parasol', 16.6, -4.3, 0.5],
+                    ['cat', 9.6, -6.6, 0.5]
+                ]
+            })
+        });
+    }
+
+    // What of a small piece the bike runs into, in its own frame: [along (z), across (x), label]
+    static get PIECES() {
+        return Object.freeze({
+            table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], parasol: null, cat: null, hotel: null, pergola: null
+        });
+    }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat']); }
+
+    static sitesOf(stage) {
+        return Object.values(WorldSights.SITES).filter(site => site.stages.includes(stage));
+    }
+
+    // (x, z) of a site's frame in the world, and a box of it as {x, z, heading, along, across}
+    static at(site, x, z) {
+        const c = Math.cos(site.yaw), s = Math.sin(site.yaw);
+        return { x: site.x + x * c + z * s, z: site.z - x * s + z * c };
+    }
+    static box(site, b, turn = 0) {
+        return { ...WorldSights.at(site, b.x, b.z), heading: site.yaw + turn, along: b.along, across: b.across, ...(b.label ? { label: b.label } : {}) };
+    }
+
+    // The boxes no tree, rock or tuft of the scenery may stand in, for a stage
+    static plotsOf(stage) {
+        return WorldSights.sitesOf(stage).flatMap(site => (site.plots || []).map(p => WorldSights.box(site, p)));
+    }
+
+    // The solids of a stage's sites: its houses, and its tables and pots where they stand
+    static solidsOf(stage) {
+        const out = [];
+        for (const site of WorldSights.sitesOf(stage)) {
+            for (const b of site.solids || []) out.push(WorldSights.box(site, b));
+            for (const [node, x, z, turn] of site.pieces) {
+                const solid = WorldSights.PIECES[node];
+                if (solid) out.push(WorldSights.box(site, { x, z, along: solid[0], across: solid[1], label: solid[2] }, turn));
+            }
+        }
+        return out;
+    }
+
+    // Whether (x, z) is among the tables of a site's terrace, at a stop (CarPark lays no bay there)
+    static onTerrace(x, z) {
+        for (const site of Object.values(WorldSights.SITES)) {
+            if (!site.terrace || Math.abs(x - site.x) + Math.abs(z - site.z) > 90) continue;
+            const dx = x - site.x, dz = z - site.z, c = Math.cos(site.yaw), s = Math.sin(site.yaw);
+            const u = dx * c - dz * s, v = dx * s + dz * c;
+            if (site.terrace.some(b => Math.abs(u - b.x) < b.across / 2 && Math.abs(v - b.z) < b.along / 2)) return true;
+        }
+        return false;
+    }
+
+    // Whether a site stands at a stop of the game (its own tables are there: StopScene lays none)
+    static holds(stop) {
+        return Object.values(WorldSights.SITES).some(site => Math.hypot(site.x - stop.x, site.z - stop.z) < (site.reachM || 30));
+    }
+
+    constructor(env, sites, models) {
+        this.env = env;
+        this.sites = sites;
+        this.models = models;
+        this.groups = sites.map(() => null);
+        this.solids = [];
+    }
+
+    // Loads the models of a stage's sites; null for a stage with none, or where no model can be had (logged)
+    static async load(env, loadModel) {
+        const sites = WorldSights.sitesOf((env.config && env.config.id) || '');
+        if (!sites.length) return null;
+        const models = new Map();
+        for (const asset of new Set(sites.map(site => site.asset))) {
+            try {
+                const model = await loadModel(asset);
+                models.set(asset, typeof LandShade !== 'undefined' && LandShade.adoptModel ? LandShade.adoptModel(model, { building: true }) : model);
+            } catch (error) {
+                console.warn(`world sights: ${asset} unavailable (${error.message}); left out`);
+            }
+        }
+        return models.size ? new WorldSights(env, sites.filter(site => models.has(site.asset)), models) : null;
+    }
+
+    // The height a piece stands at, or null while the land there is not in
+    groundAt(x, z) {
+        const area = (this.env.stopAreas || []).find(a => a.edgeDistance(x, z) < 0.6);
+        if (area) return area.heightAt(x, z) + (typeof StopArea !== 'undefined' ? StopArea.UP_M : 0);
+        const y = this.env.ground.tileHeight(x, z);
+        return y === null || !Number.isFinite(y) ? null : y;
+    }
+
+    // Each frame: a site is built once the land under it is in, and drawn within REACH_M (its small things NEAR_M)
+    update(position) {
+        if (!position) return;
+        this.sites.forEach((site, k) => {
+            const far = Math.hypot(site.x - position.x, site.z - position.z);
+            if (far < WorldSights.REACH_M && !this.groups[k]) this.groups[k] = this.build(site);
+            const group = this.groups[k];
+            if (!group) return;
+            group.visible = far < WorldSights.REACH_M;
+            for (const mesh of group.children) {
+                if (mesh.userData.small) mesh.visible = far < WorldSights.NEAR_M;
+                else if (mesh.userData.level) mesh.visible = (mesh.userData.level === 'far') === (far >= WorldSights.FAR_M);
+            }
+        });
+    }
+
+    build(site) {
+        const model = this.models.get(site.asset);
+        const spots = site.pieces.map(([node, x, z, turn]) => {
+            const p = WorldSights.at(site, x, z);
+            // (a house is as wide as the slope it stands on: it stands at the ground before its front)
+            const foot = node === 'hotel' ? WorldSights.at(site, x, z - 3.4) : p;
+            return { node, x: p.x, y: this.groundAt(foot.x, foot.z), z: p.z, yaw: site.yaw + turn };
+        });
+        if (spots.some(p => p.y === null)) return null;
+        const group = new THREE.Group();
+        group.name = 'world-sights';
+        const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+        // (instances are placed from the site's middle: a place far from the origin loses millimetres in 32 bits)
+        const base = spots[0].y;
+        group.position.set(site.x, base, site.z);
+        const nodes = [...new Set(spots.map(p => p.node))].flatMap(node => (model.meshes.has(`${node}_far`) ? [[node, node, 'near'], [`${node}_far`, node, 'far']] : [[node, node, null]]));
+        for (const [name, node, level] of nodes) {
+            const raw = model.meshes.get(name);
+            if (!raw) {
+                console.warn(`world sights: no node ${name} in ${site.asset}; left out`);
+                continue;
+            }
+            const parts = typeof Scenery !== 'undefined' ? Scenery.dress(raw, Scenery.surfaceMaps) : raw;
+            const own = spots.filter(p => p.node === node);
+            for (const part of parts) {
+                const mesh = new THREE.InstancedMesh(part.geometry, part.material, own.length);
+                own.forEach((p, n) => mesh.setMatrixAt(n, matrix.compose(new THREE.Vector3(p.x - site.x, p.y - base, p.z - site.z), turn.setFromAxisAngle(up, p.yaw), one)));
+                mesh.name = `sight:${name}`;
+                mesh.userData.level = level;
+                mesh.visible = level !== 'far';
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                mesh.userData.world = 'sight';
+                // (culled by its distance above, as the game's other instanced meshes are: three's own test read the group's
+                // origin, not the pieces, and the cat was gone from close up)
+                mesh.userData.skipCulling = true;
+                mesh.frustumCulled = false;
+                mesh.userData.small = WorldSights.SMALL.includes(node);
+                group.add(mesh);
+            }
+        }
+        if (this.env.group) this.env.group.add(group);
+        if (this.env.onMeshBuilt) this.env.onMeshBuilt(group);
+        this.addSolids();
+        return group;
+    }
+
+    // The solid pieces stop the bike as a building does: Scenery.houseAt asks its props first, and the sights there
+    addSolids() {
+        const scenery = this.env.scenery;
+        if (this.solids.length || !scenery) return;
+        this.solids = WorldSights.solidsOf((this.env.config && this.env.config.id) || '');
+        const before = scenery.props;
+        scenery.props = { at: (x, z, margin = 0) => this.at(x, z, margin) || (before && before.at ? before.at(x, z, margin) : null) };
+    }
+
+    // The solid piece whose footprint (x, z) is in or within `margin` of, or null
+    at(x, z, margin = 0) {
+        for (const w of this.solids) {
+            const dx = x - w.x, dz = z - w.z;
+            if (Math.abs(dx) + Math.abs(dz) > w.along + w.across + 2 * margin) continue;
+            const cos = Math.cos(w.heading), sin = Math.sin(w.heading);
+            if (Math.abs(dx * cos - dz * sin) <= w.across / 2 + margin && Math.abs(dx * sin + dz * cos) <= w.along / 2 + margin) return w;
+        }
+        return null;
+    }
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { WorldSights };

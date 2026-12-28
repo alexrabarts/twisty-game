@@ -143,6 +143,8 @@ class CarPark {
         }
         return (x, z) => {
             if (area.roadOut(x, z) < CarPark.ROAD_CLEAR_M) return true;
+            // (nor among the tables of a terrace: js/world/sights.js)
+            if (typeof WorldSights !== 'undefined' && WorldSights.onTerrace(x, z)) return true;
             for (const l of legs) if (segDist(x, z, l.a, l.b) - l.half < CarPark.ROAD_CLEAR_M) return true;
             // (and every side road: the world's carriageways, where the area was built in one)
             if (roads && roads(x, z, CarPark.ROAD_CLEAR_M)) return true;

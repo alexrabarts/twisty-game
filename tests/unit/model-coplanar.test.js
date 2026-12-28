@@ -36,6 +36,9 @@ const DRAW = [
     // A house within Scenery.HOUSE_NEAR_M; beyond it stands as its far level
     [/^village\/houses\.glb/, 300, 'node'],
     [/^(forts|rail)\//, 1000, 'node'],
+    // A house's fine level within WorldSights.FAR_M, its plain one past it; the small things within NEAR_M
+    [/^places\/.*:$|^places\/.*_far/, 1000, 'node'],
+    [/^places\//, 300, 'node'],
     [/^(trees|village|gorge|bridge|animals)\//, 1000, 'node']
 ];
 const drawOf = (key) => DRAW.find(([re]) => re.test(key)) || [null, 1000];

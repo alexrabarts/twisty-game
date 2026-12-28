@@ -13,7 +13,8 @@ const root = new URL('../../', import.meta.url);
 const FILES = [
     { file: 'assets/village/houses.glb', take: name => !name.includes(':'), flat: 0.98 },
     { file: 'assets/village/hospiz.glb', take: name => !name.includes(':'), flat: 0.98 },
-    { file: 'assets/forts/forts.glb', take: name => !name.includes(':'), flat: 0.95 }
+    { file: 'assets/forts/forts.glb', take: name => !name.includes(':'), flat: 0.95 },
+    { file: 'assets/places/restaurant.glb', take: name => name.startsWith('hotel'), flat: 0.98 }
 ];
 // Parts that are not boxy, smooth by design: a fort's turf cover (85 to 88% flat)
 const SOFT = ['turf'];

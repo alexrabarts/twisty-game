@@ -38,19 +38,19 @@
       23591
     ]
   },
-  "world-gadmen-innertkirchen-v1": {
+  "world-gadmen-innertkirchen-v2": {
     "kind": "stage",
     "gates": 5,
-    "metres": 12416,
-    "floorMs": 152005,
+    "metres": 11755,
     "gateFloorsMs": [
-      22360,
-      28641,
-      24563,
-      23672,
-      25967,
-      26802
-    ]
+      21156,
+      26094,
+      22324,
+      24004,
+      22667,
+      28396
+    ],
+    "floorMs": 144641
   },
   "world-goeschenen-susten-v1": {
     "kind": "stage",
@@ -119,17 +119,17 @@
       27580
     ]
   },
-  "world-innertkirchen-guttannen-v1": {
+  "world-innertkirchen-guttannen-v2": {
     "kind": "stage",
     "gates": 3,
-    "metres": 8053,
-    "floorMs": 101572,
+    "metres": 8714,
     "gateFloorsMs": [
-      25535,
-      23085,
-      27141,
-      25811
-    ]
+      25946,
+      29192,
+      25345,
+      29140
+    ],
+    "floorMs": 109623
   },
   "world-lookout-andermatt-v1": {
     "kind": "stage",
