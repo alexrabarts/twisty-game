@@ -167,7 +167,7 @@ describe('the chase camera through every chicane and hairpin of the shipped stag
 
     test('the S at km 0.5 of the Gotthard leg is one of the chicanes, and the camera through it is now calm', () => {
         if (!results['gotthard-north']) return;
-        const s = results['gotthard-north'].chicanes.find(c => Math.abs(c.s - 470) < 40);
+        const s = results['gotthard-north'].chicanes.find(c => Math.abs(c.s - 1143.6) < 40); // (470 m before the ride was lengthened 673.6 m at its start)
         expect(s).toBeDefined();
         // 10.2 rad/s^2 and 1.13 rad/s in the near chase before
         expect(s.near.accel).toBeLessThan(1.5);

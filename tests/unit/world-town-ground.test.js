@@ -16,7 +16,9 @@ import { diskFetch } from '../helpers/world-fetch.js';
 import { stagesFor } from '../helpers/world-stages.js';
 
 const MIN = {
-    'andermatt-goeschenen': 246,
+    // (246 when the leg set off at the town's first house; it sets off 607 m on now, from the hotel: 115 before the
+    // piece at the yard's mouth went)
+    'andermatt-goeschenen': 113,
     'lookout-andermatt': 23,
     'goeschenen-susten': 85,
     'innertkirchen-guttannen': 49
@@ -112,7 +114,8 @@ describe.each(STAGES)('the %s stage: the towns\' ground', (stage) => {
                             // (the texel holds the rule's share at its own centre, 2 m a side)
                             const share = town.maskShare(x, z), t = TownGround.RULE.window.texelM;
                             const cx = town.maskBox.x + (Math.floor((x - town.maskBox.x) / t) + 0.5) * t, cz = town.maskBox.z + (Math.floor((z - town.maskBox.z) / t) + 0.5) * t;
-                            const rule = town.surfaceAt(cx, cz, {}).share;
+                            // (sharpened about a half, as the mask is made: TownGround.STRETCH)
+                            const rule = Math.max(0, Math.min(1, (town.surfaceAt(cx, cz, {}).share - 0.5) * TownGround.STRETCH + 0.5));
                             if (!(share >= 0.9 || (rule < 0.9 && Math.abs(share - rule) <= 1 / 255))) found.unpaved.push({ s: Math.round(at), sign, d, share, rule });
                         }
                     }
