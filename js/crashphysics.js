@@ -19,6 +19,9 @@ const CrashPhysics = (() => {
     const BOUNCE = { most: 0.45, least: 0.05, overMs: 9 };
     // The rub along the face (a coefficient of friction), and the most either body folds (m)
     const RUB = 0.35, CRUSH_MOST_M = { bike: 0.42, other: 0.5 };
+    // What gives way and comes back before anything folds (m): a bike's fork and tyre, a car's bumper. Under about
+    // 5 m/s into a wall it is all there is to it
+    const SLACK_M = { bike: 0.13, other: 0.03 };
 
     const kindOf = (name) => KINDS[name] || KINDS.hatchback;
     const bounce = (closing) => Math.max(BOUNCE.least, BOUNCE.most * Math.exp(-Math.max(0, closing) / BOUNCE.overMs));
@@ -50,7 +53,10 @@ const CrashPhysics = (() => {
         // The same force folds both, so the softer one takes the more of it
         const energy = 0.5 * heavy * closing * closing * (1 - back * back);
         const share = b.stiff / (a.stiff + b.stiff);
-        const crush = (body, part) => Math.min(body.kind === 'bike' ? CRUSH_MOST_M.bike : CRUSH_MOST_M.other, Math.sqrt(2 * energy * part / body.stiff));
+        const crush = (body, part) => {
+            const own = body.kind === 'bike' ? 'bike' : 'other';
+            return Math.max(0, Math.min(CRUSH_MOST_M[own], Math.sqrt(2 * energy * part / body.stiff) - SLACK_M[own]));
+        };
         return {
             closing, back, energy,
             a: { dvx: jx * wa, dvz: jz * wa, spin: ia * arm(ra, jx, jz), crush: crush(a, share) },

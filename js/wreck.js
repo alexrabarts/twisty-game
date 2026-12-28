@@ -2,9 +2,12 @@
 // CrashPhysics says what each side takes from it, and this moves and marks them: a car is shoved and spun and brakes to
 // a stop, a rider of the group who is hit hard enough goes down, panels fold, glass cracks, parts fly (Damage), riders
 // are loose bodies (Ragdoll) and the people in a car are thrown in their belts. A film camera and a slow world show it
-// (CrashCine). All of it is put back under the black before the rider picks the bike up, but for the marks on the bike
+// (CrashCine). All of it is put back under the black before the rider picks the bike up, and everything is whole again
 const Wreck = (() => {
     const RULE = {
+        // A bike to a rider who falls on it, in its own axes: the middle and half the size of its tank, engine and seat,
+        // its two wheels, its bars and its tail (m)
+        bikeBoxes: [[0, 0.62, -0.05, 0.17, 0.32, 0.6], [0, 0.32, 0.7, 0.07, 0.31, 0.33], [0, 0.32, -0.68, 0.09, 0.32, 0.33], [0, 0.98, 0.42, 0.34, 0.05, 0.07], [0, 0.85, -0.78, 0.1, 0.07, 0.24]],
         // The most sparks at once, and how much of a second each one's streak is
         sparks: 160, streakS: 0.016,
         // A car brakes and scrubs sideways to a stop (m/s2), its spin dying away (a share a second), and goes no further
@@ -17,10 +20,14 @@ const Wreck = (() => {
         parts: 9, shards: 46, bounce: 0.34, rub: 5.5,
         // A crash with nothing hit: the bike is marked by its slide over this speed (m/s)
         slideMs: 5,
-        // What stays on the bike when it is picked up: the last few hits, this much as deep
-        keepHits: 4, keepDepth: 0.35,
-        // The belt: how far a metre a second throws a body (rad), the most of it, and how it swings back
-        belt: { throw: 0.075, most: 0.62, hz: 1.5, die: 3.2 }
+        // Under this closing speed and this pace (m/s) a hit only stops the bike, and it is dropped where it stands
+        dropMs: 7,
+        // The belt: how far it lets a chest go ahead and to a side, and the seat back (m), and how hard it holds then (a
+        // second); how strongly a chest and a head come back up (1/s2) and how that dies away (1/s); how far an arm can
+        // go to the dashboard and to the door (m), and how far a neck bends (rad)
+        belt: { ahead: 0.16, side: 0.16, back: 0.03, stiff: 45, chest: 26, head: 60, die: 4, dash: 0.62, door: 0.34, neck: 0.75 },
+        // At rest under these (m/s, rad/s)
+        stillMs: 0.35, stillSpin: 0.3
     };
     const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
     const groupOf = (other) => other && (other.carGroup || other.bikeGroup || other.group);
@@ -74,6 +81,16 @@ const Wreck = (() => {
             this.severity = CrashPhysics.severity(Math.max(out.a.crush, out.b.crush));
             const at = this.at = V(x, v.position.y + 0.62, z), n = V(nx, 0, nz);
 
+            // At a crawl it is no crash to speak of: the bike stops against it and is dropped, and its rider goes down with it
+            if (out.closing < RULE.dropMs && speed < RULE.dropMs) {
+                this.dropped = v.dropped = true;
+                this.severity = 0;
+                if (v.velocity && v.velocity.set) v.velocity.set((player.vx + out.a.dvx) * 0.4, 0, (player.vz + out.a.dvz) * 0.4);
+                v.fall = { kind: 'tip', t: 0, from: v.leanAngle || 0, heading: v.yawAngle, yaw: 0, down: 0, hull: Tumble.hull(v.group, this.mark.meshes()), ground: this.ground };
+                if (group) this.shove(other, group, kind, their, out, at, n, 0);
+                return;
+            }
+
             // The bike goes on with what the hit left it, hops and swings round; its rider has his own way (Vehicle.beginRiderFall)
             if (v.velocity && v.velocity.set && !v.fallingOffCliff) {
                 v.velocity.set(player.vx + out.a.dvx, 0, player.vz + out.a.dvz);
@@ -112,17 +129,27 @@ const Wreck = (() => {
         }
 
         // The other one: its damage, its way to a stop, and the people on it
-        shove(other, group, kind, their, out, at, n, parts) {
-            const b = out.b, dv = Math.hypot(b.dvx, b.dvz), rider = kind === 'bike' && other.rider && other.arms;
-            const falls = kind === 'bike' ? dv >= RULE.fallMs : true;
-            if (!falls) return;
+        // (`sure`: a bike that runs into what lies on the road goes down, however little it was slowed)
+        shove(other, group, kind, their, out, at, n, parts, sure = false) {
+            // (a rider of the group is its own rig, a bike of the traffic has it a level down, in a stand on a car's group)
+            const crew = kind !== 'bike' ? null : other.arms ? other : other.rider && other.rider.arms ? other.rider : null;
+            const b = out.b, dv = Math.hypot(b.dvx, b.dvz), rider = crew && crew.rider;
+            const falls = kind === 'bike' ? sure || dv >= RULE.fallMs : true;
+            if (!falls) { other.currentSpeed = Math.max(0, (other.currentSpeed || 0) - dv); return; }
+            const stood = crew && crew !== other ? { stand: crew.bikeGroup, on: group, p: crew.bikeGroup.position.clone(), q: crew.bikeGroup.rotation.clone() } : null;
+            if (stood) {
+                if (other.waveArm) other.waveArm.pose(0, 0);
+                this.scene.attach(stood.stand);
+                group = stood.stand;
+                group.rotation.reorder('YXZ');
+            }
             if (b.crush > 0.02) {
-                const mark = other.damage && other.damage.root === group ? other.damage : (other.damage = new Damage.Body(group, (o) => o === other.rider));
+                const mark = other.damage && other.damage.root === group ? other.damage : (other.damage = new Damage.Body(group, (o) => o === rider));
                 const lift = kind === 'coach' ? 0.9 : 0.62;
                 const theirs = mark.hit({ point: at.clone().setY(group.position.y - (kind === 'bike' ? 0 : 0.32) + lift), dir: n.clone().negate(), depth: b.crush, parts: Math.ceil(parts * 0.6), broad: kind === 'bike' ? 1 : 1.6 });
                 this.throwOut(theirs, V(their.vx + b.dvx, 0, their.vz + b.dvz), n.clone().negate());
             }
-            const one = { other, group, kind, vx: their.vx + b.dvx, vz: their.vz + b.dvz, spin: Math.max(-6, Math.min(6, b.spin)), t: 0,
+            const one = { other, group, kind, crew, stood, vx: their.vx + b.dvx, vz: their.vz + b.dvz, spin: Math.max(-6, Math.min(6, b.spin)), t: 0,
                 from: { x: group.position.x, y: group.position.y, z: group.position.z, yaw: group.rotation.y, order: group.rotation.order, rx: group.rotation.x, rz: group.rotation.z }, dv };
             one.met = new Map();
             one.ground = this.ground(one.from.x, one.from.z);
@@ -132,21 +159,24 @@ const Wreck = (() => {
             other.currentSpeed = 0;
             if (rider && typeof Ragdoll !== 'undefined') {
                 // Its rider comes off with his own speed and the shove
-                const rig = { group, rider: other.rider, arms: other.arms, legs: other.legs, helmet: other.helmet, lean: (other.riderSpec && other.riderSpec.torsoLean || 0) + (other.riderBaseRotX || 0) };
+                const rig = { group, rider, arms: crew.arms, legs: crew.legs, helmet: crew.helmet, lean: (crew.riderSpec && crew.riderSpec.torsoLean || 0) + (crew.riderBaseRotX || 0) };
                 const left = b.dvx * Math.cos(group.rotation.y) - b.dvz * Math.sin(group.rotation.y);
                 one.low = left >= 0 ? 1 : -1;
                 if (Ragdoll.fits(rig)) {
                     group.updateMatrixWorld(true);
-                    one.rest = { p: other.rider.position.clone(), q: other.rider.quaternion.clone() };
+                    one.rest = { p: rider.position.clone(), q: rider.quaternion.clone() };
                     one.slide = V(their.vx + b.dvx * 0.7, 0, their.vz + b.dvz * 0.7);
                     one.doll = new Ragdoll.Doll(rig, { v: V(one.slide.x, 1.2 + dv * 0.12, one.slide.z), ground: this.ground,
                         spin: Ragdoll.spin({ kind: 'lowside', speed: Math.hypot(one.vx, one.vz) + 4, heading: group.rotation.y, low: one.low }) });
                 }
             } else if (kind === 'bike') one.low = b.dvx * Math.cos(group.rotation.y) - b.dvz * Math.sin(group.rotation.y) >= 0 ? 1 : -1;
-            else one.belts = Belt.of(group, kind, b.dvx, b.dvz);
+            else {
+                if (other.waveArm) other.waveArm.pose(0, 0);
+                one.belts = Belt.of(group, { vx: their.vx, vz: their.vz });
+            }
             if (kind === 'bike') {
                 const pace = Math.hypot(one.vx - their.vx, one.vz - their.vz), yaw = group.rotation.y;
-                const mark = other.damage || (other.damage = new Damage.Body(group, (o) => o === other.rider));
+                const mark = other.damage || (other.damage = new Damage.Body(group, (o) => o === rider));
                 one.body = Scene.tumble(group, mark, { into: pace > 0 ? -(b.dvx * Math.sin(yaw) + b.dvz * Math.cos(yaw)) / pace : 0, closing: out.closing, side: -one.low, spin: one.spin }, { x: one.vx, z: one.vz }, this.ground);
             } else one.tilt = this.tilt(one.from, one.from.yaw, kind);
             this.bodies.push(one);
@@ -211,6 +241,41 @@ const Wreck = (() => {
             }
         }
 
+        // The loose riders have the bikes, the cars and each other to run into
+        meetRiders() {
+            const { v } = this, rf = v.riderFall, dolls = this.bodies.filter(one => one.doll).map(one => one.doll);
+            if (rf && rf.on && rf.doll) dolls.push(rf.doll);
+            if (!dolls.length) return;
+            const things = this.bodies.filter(one => one.body).map(one => this.thing(one, one.group, one.body, Scene.kgOf(one.other, 'bike') || 200, one, 'vx', 'vz'));
+            if (v.fall && !v.fallingOffCliff) things.push(this.thing(v, v.group, v.fall.body, Vehicle.bikeKgOf(v.model), v.velocity, 'x', 'z'));
+            const cars = this.bodies.filter(one => one.kind !== 'bike');
+            for (const doll of dolls) {
+                doll.things = things;
+                doll.solid = cars.length ? (p, radius) => {
+                    let met = false;
+                    for (const one of cars) met = (one.solid || (one.solid = this.solidOf(one.group, one.kind)))(p, radius) || met;
+                    return met;
+                } : null;
+            }
+            dolls.forEach((one, i) => { for (const two of dolls.slice(i + 1)) Ragdoll.meet(one, two); });
+        }
+
+        // A bike to a loose rider: where it is, its boxes, and how it takes a push. `way` with its speed along the ground
+        // under `x` and `z`: whose it is besides the body's
+        thing(key, group, body, kg, way, x, z) {
+            return {
+                key, at: group.position, q: group.quaternion, boxes: RULE.bikeBoxes,
+                speed: (at, out) => (body ? body.speedAt(at, out) : out.set(way[x], 0, way[z])),
+                gives: (at, n) => (body ? body.gives(at, n, kg) : 1 / kg),
+                push: (at, much) => {
+                    const far = much.length() / kg;
+                    if (!(far > 0)) return;
+                    way[x] += much.x / kg; way[z] += much.z / kg;
+                    if (body) body.push(V().subVectors(at, body.c), much.clone().normalize(), far);
+                }
+            };
+        }
+
         pair(one, list) {
             for (const two of list) this.meet(one, two);
         }
@@ -221,7 +286,7 @@ const Wreck = (() => {
             if (Math.abs(dy) > 1.6 || Math.hypot(a.x - b.x, a.z - b.z) > 9) return;
             const at = CrashPhysics.face(a, one.group.rotation.y, b, two.group.rotation.y);
             if (!(at.deep > 0)) return;
-            const { nx, nz, x, z } = at, closing = -((a.vx - b.vx) * nx + (a.vz - b.vz) * nz), last = one.met && one.met.get(two.group);
+            const { nx, nz, x, z } = at, closing = -((a.vx - b.vx) * nx + (a.vz - b.vz) * nz), last = one.met && one.met.get(two.other);
             if (closing > 1.8 && !(this.t - last < 0.3)) {
                 const out = CrashPhysics.hit(a, b, { x, z, nx, nz }), n = V(nx, 0, nz), y = Math.min(one.group.position.y, two.group.position.y) + 0.6;
                 const parts = Math.round(RULE.parts * 0.5 * CrashPhysics.severity(Math.max(out.a.crush, out.b.crush)));
@@ -231,19 +296,20 @@ const Wreck = (() => {
                 if (this.bodies.includes(two)) {
                     this.take(two, out.b);
                     if (out.b.crush > 0.03) this.dent(two, V(x, y, z), n.clone().negate(), out.b.crush, parts);
-                } else this.shove(two.other, two.group, two.kind, b, out, V(x, y, z), n, parts);
-                (one.met || (one.met = new Map())).set(two.group, this.t);
+                } else this.shove(two.other, two.group, two.kind, b, out, V(x, y, z), n, parts, true);
+                (one.met || (one.met = new Map())).set(two.other, this.t);
                 this.sparks(V(x, y, z), n, Math.round(8 + out.closing), V(a.vx, 0, a.vz).multiplyScalar(0.5));
                 return;
             }
             // (standing in each other: apart, by their weights, and nobody goes on into the other)
-            const free = !this.bodies.includes(two), wa = 1 / a.kg, wb = free ? 0 : 1 / b.kg, sum = wa + wb, push = Math.min(at.deep, 0.25);
+            const free = !this.bodies.includes(two), wa = 1 / a.kg, wb = 1 / b.kg, sum = wa + wb, push = Math.min(at.deep, 0.25);
             const p = one.player ? v.position : one.group.position, q = two.group.position;
             p.x += nx * push * wa / sum; p.z += nz * push * wa / sum;
             if (!free) { q.x -= nx * push * wb / sum; q.z -= nz * push * wb / sum; }
             if (closing > 0) {
                 this.take(one, { dvx: nx * closing * wa / sum, dvz: nz * closing * wa / sum, spin: 0 });
-                if (!free) this.take(two, { dvx: -nx * closing * wb / sum, dvz: -nz * closing * wb / sum, spin: 0 });
+                if (free) two.other.currentSpeed = Math.max(0, (two.other.currentSpeed || 0) - closing * wb / sum);
+                else this.take(two, { dvx: -nx * closing * wb / sum, dvz: -nz * closing * wb / sum, spin: 0 });
             }
         }
 
@@ -319,12 +385,33 @@ const Wreck = (() => {
             (this.shards || (this.shards = [])).push({ mesh, list });
         }
 
+        // Whether everything the crash set going lies or stands still: the bikes, the cars and the riders
+        still() {
+            const { v } = this, rf = v.riderFall, turns = (body) => !!body && body.w.length() > RULE.stillSpin;
+            if (Math.hypot(v.velocity.x, v.velocity.z) > RULE.stillMs || turns(v.fall && v.fall.body)) return false;
+            if (rf && rf.on && rf.doll && rf.doll.pace() > RULE.stillMs) return false;
+            return this.bodies.every(one => Math.hypot(one.vx, one.vz) <= RULE.stillMs && !(one.body ? turns(one.body) : Math.abs(one.spin) > RULE.stillSpin) && !(one.doll && one.doll.pace() > RULE.stillMs));
+        }
+
+        // What the camera has to hold: every vehicle and rider the crash has reached, and how far each goes round its middle (m)
+        cast() {
+            const { v } = this, rf = v.riderFall, list = [], add = (x, y, z, r) => list.push({ x, y, z, r });
+            add(v.position.x, v.position.y + 0.5, v.position.z, 1.1);
+            if (rf && rf.on) add(rf.p.x, rf.p.y, rf.p.z, 0.9);
+            for (const one of this.bodies) {
+                const p = one.group.position, { length } = CrashPhysics.kindOf(one.kind);
+                add(p.x, p.y + 0.5, p.z, length / 2);
+                if (one.doll) { const m = one.doll.middle(this.vm || (this.vm = V())); add(m.x, m.y, m.z, 0.9); }
+            }
+            return list;
+        }
+
         // One step of the physics' own time
         step(dt) {
             if (this.done || !(dt > 0)) return;
             this.t += dt;
             // (what a slide marks, once the bike is on its side)
-            if (this.v.crashed && !this.marked && !this.v.fallingOffCliff && (this.sliding || this.out) && this.t > 0.35 && this.speed > RULE.slideMs) {
+            if (!this.dropped && this.v.crashed && !this.marked && !this.v.fallingOffCliff && (this.sliding || this.out) && this.t > 0.35 && this.speed > RULE.slideMs) {
                 this.marked = true;
                 this.mark.scrape(this.v.crashAngle > 0 ? -1 : 1);
             }
@@ -338,6 +425,7 @@ const Wreck = (() => {
             }
             for (const one of this.bodies) this.move(one, dt);
             this.chain(dt);
+            this.meetRiders();
             if (this.glow) for (const spark of this.glow.list) {
                 if (!(spark.left > 0)) continue;
                 spark.left -= dt;
@@ -414,7 +502,7 @@ const Wreck = (() => {
                 // (rocked or down at the nose, its lowest wheel stays on the road)
                 p.y = from.y + lies.y - one.tilt.y + Math.abs(one.rockX || 0) * 1.35 + Math.abs(one.rockZ || 0) * 0.75;
                 group.updateMatrixWorld(true);
-                if (one.belts) one.belts.step(dt);
+                if (one.belts) one.belts.step(dt, one);
                 return;
             }
             const y = this.ground(p.x, p.z);
@@ -424,7 +512,7 @@ const Wreck = (() => {
             if (one.doll) {
                 one.doll.step(dt);
             }
-            if (one.belts) one.belts.step(dt);
+            if (one.belts) one.belts.step(dt, one);
         }
 
         // Once a drawn frame
@@ -458,8 +546,7 @@ const Wreck = (() => {
             }
         }
 
-        // The road is clear again: the pieces go, the others are back on their way, and the bike keeps its marks. A car
-        // that was hit drives on as it is
+        // The road is clear again: the pieces go, the others are back on their way, and every one of them is whole again
         end() {
             if (this.done) return;
             this.done = true;
@@ -472,75 +559,174 @@ const Wreck = (() => {
                 group.rotation.set(from.rx, from.yaw, from.rz, from.order);
                 if (one.doll) {
                     one.doll.rest();
-                    other.rider.position.copy(one.rest.p);
-                    other.rider.quaternion.copy(one.rest.q);
+                    one.crew.rider.position.copy(one.rest.p);
+                    one.crew.rider.quaternion.copy(one.rest.q);
                 }
                 if (one.belts) one.belts.end();
-                if (one.kind === 'bike' && other.damage) { other.damage.undo(); other.damage.hits.length = 0; }
+                if (other.damage) { other.damage.undo(); other.damage.hits.length = 0; }
+                if (one.stood) {
+                    const { stand, on, p, q } = one.stood;
+                    on.add(stand);
+                    stand.position.copy(p);
+                    stand.rotation.copy(q);
+                }
                 other.wrecked = false;
                 other.currentSpeed = one.pace || 0;
             }
-            const mark = this.mark, side = this.marked ? (this.v.wreckSide || 1) : 0;
-            const hits = mark.hits.slice(-RULE.keepHits);
-            mark.undo();
-            mark.hits.length = 0;
-            this.v.group.updateMatrixWorld(true);
-            const turn = this.v.group.getWorldQuaternion(new THREE.Quaternion());
-            for (const hit of hits) {
-                const depth = hit.kept ? hit.depth : hit.depth * RULE.keepDepth;
-                mark.hit({ point: this.v.group.localToWorld(hit.point.clone()), dir: hit.dir.clone().applyQuaternion(turn), depth, wheels: false, broad: hit.broad });
-                mark.hits[mark.hits.length - 1].kept = true;
-            }
-            if (side) this.v.scraped = side;
-            if (this.v.scraped) mark.scrape(this.v.scraped);
+            this.mark.undo();
+            this.mark.hits.length = 0;
         }
     }
 
-    // The people in a car, thrown against their belts: everybody in it is one mesh (People), bent at the hips of the seat
-    // each corner of it is nearest to
+    // The people in a car, each a loose body on the seat with the belt on: the chest hangs from the hips and is caught by
+    // the belt, the head goes on from the neck, and the arms fly off the wheel or the lap (People.sit has the joints and
+    // whose each vertex is). All of it is in the car's own axes, where the car's changes of speed throw them
     const Belt = {
-        of(group, kind, dvx, dvz) {
-            const seats = typeof People !== 'undefined' && People.SEATS[kind];
+        of(group, was, spin = 0) {
             let people = null;
+            const apart = [];
+            // (the levels further off have dark panes and nobody: People)
             group.traverse(o => { if (o.name === 'people' && o.isMesh) people = o; });
-            if (!seats || !people) return null;
-            const yaw = group.rotation.y, B = RULE.belt;
-            // (the body goes on the way the car was going: against the push)
-            const ahead = -(dvx * Math.sin(yaw) + dvz * Math.cos(yaw)), left = -(dvx * Math.cos(yaw) - dvz * Math.sin(yaw));
-            const hold = (x) => Math.max(-B.most, Math.min(B.most, x));
-            const pitch = hold(ahead * B.throw), roll = hold(left * B.throw);
-            const places = [seats.driver, seats.front, ...seats.rear].filter(Boolean);
-            const was = people.geometry, data = Damage.open(was), P = data.at.position, geometry = Damage.close(data, was), count = P.list.length / P.size;
-            const seatOf = new Int8Array(count), base = Float32Array.from({ length: count * 3 }, (_, i) => was.attributes.position.getComponent(Math.floor(i / 3), i % 3));
-            const at = new THREE.BufferAttribute(new Float32Array(base), 3).setUsage(THREE.DynamicDrawUsage);
-            geometry.setAttribute('position', at);
-            for (let i = 0; i < count; i++) {
-                let best = Infinity;
-                places.forEach((seat, k) => { const far = (base[i * 3] - seat[0]) ** 2 + (base[i * 3 + 2] - seat[2]) ** 2; if (far < best) { best = far; seatOf[i] = k; } });
-            }
+            if (!people || !people.geometry.userData.folk) return null;
+            people.parent.traverse(o => { if (o.name === 'driver_arm' || o.name === 'driver_hand') apart.push({ o, upper: o.name === 'driver_arm' && !apart.length, p: o.position.clone(), q: o.quaternion.clone() }); });
+            const shape = people.geometry, geometry = Damage.close(Damage.open(shape), shape), at = geometry.attributes.position, normal = geometry.attributes.normal;
+            at.setUsage(THREE.DynamicDrawUsage); normal.setUsage(THREE.DynamicDrawUsage);
             people.geometry = geometry;
             people.frustumCulled = false;
-            let t = 0;
+            const folk = shape.userData.folk.map(body => new Belt.Body(body));
+            const last = { vx: was.vx, vz: was.vz, spin };
             return {
-                step(dt) { t += dt; },
-                draw() {
-                    // Out in a tenth of a second, held by the belt, and back with a swing; the head goes further, later
-                    const wave = (s) => (s <= 0 ? 0 : Math.exp(-B.die * s) * Math.cos(2 * Math.PI * B.hz * s) * Math.min(1, s / 0.09) + (1 - Math.exp(-s * 2)) * 0.22);
-                    const body = wave(t), head = wave(t - 0.07);
-                    for (let i = 0; i < count; i++) {
-                        const seat = places[seatOf[i]], x = base[i * 3] - seat[0], y = base[i * 3 + 1] - seat[1], z = base[i * 3 + 2] - seat[2];
-                        const k = Math.max(0, Math.min(1, (y - 0.1) / 0.2));
-                        if (!k) continue;
-                        const neck = Math.max(0, Math.min(1, (y - 0.5) / 0.08)), a = pitch * k * (body + neck * head * 0.35), b = roll * k * (body + neck * head * 0.35);
-                        const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), y1 = y * ca - z * sa, z1 = y * sa + z * ca;
-                        at.setXYZ(i, seat[0] + x * cb + y1 * sb, seat[1] + y1 * cb - x * sb, seat[2] + z1);
-                    }
-                    at.needsUpdate = true;
+                folk,
+                step(dt, one) {
+                    if (!(dt > 0)) return;
+                    const yaw = group.rotation.y, s = Math.sin(yaw), c = Math.cos(yaw), dx = one.vx - last.vx, dz = one.vz - last.vz;
+                    const change = { x: dx * c - dz * s, z: dx * s + dz * c, spin: one.spin - last.spin, turn: one.spin };
+                    Object.assign(last, { vx: one.vx, vz: one.vz, spin: one.spin });
+                    for (const body of folk) body.step(dt, change);
                 },
-                end() { people.geometry = was; geometry.dispose(); }
+                draw() {
+                    for (const body of folk) body.draw(shape.attributes, at, normal, apart);
+                    at.needsUpdate = normal.needsUpdate = true;
+                },
+                end() {
+                    people.geometry = shape;
+                    geometry.dispose();
+                    for (const { o, p, q } of apart) { o.position.copy(p); o.quaternion.copy(q); }
+                }
             };
         }
     };
+
+    Belt.Body = class {
+        constructor(body) {
+            const point = (p, on, hold) => ({ p: p.clone(), rest: p.clone(), v: V(), on, far: p.distanceTo(on.p || on), hold });
+            const B = RULE.belt;
+            this.body = body;
+            this.hip = body.hip;
+            this.neck = point(body.neck, body.hip, B.chest);
+            this.crown = point(body.crown, this.neck, B.head);
+            this.arms = body.arms.map(({ shoulder, elbow, hand, side, apart }) => {
+                const root = { p: shoulder.clone(), rest: shoulder.clone() };
+                const mid = point(elbow, root, 0);
+                return { side, apart, root, elbow: mid, hand: point(hand, mid, 0) };
+            });
+            this.turn = new THREE.Quaternion();
+            this.points = [this.neck, this.crown, ...this.arms.flatMap(({ elbow, hand }) => [elbow, hand])];
+            this.lap = body.hip.y + 0.09 * body.size;
+            this.w = V();
+            this.u = V();
+        }
+
+        step(dt, { x, z, spin, turn }) {
+            const steps = Math.ceil(dt * 240), h = dt / steps;
+            // (the car's change of speed is theirs the other way about)
+            for (const { p, v } of this.points) { v.x -= x + spin * p.z; v.z -= z - spin * p.x; }
+            for (let n = 0; n < steps; n++) this.move(h, turn);
+        }
+
+        move(h, turn) {
+            const B = RULE.belt, { w, u } = this;
+            for (const one of this.points) {
+                const { p, v, rest, hold } = one;
+                w.copy(p);
+                v.x += turn * turn * p.x * h; v.z += turn * turn * p.z * h;
+                if (hold) {
+                    // (sat up by their own strength, which the hold stands for; a head or a chest needs no gravity then)
+                    u.copy(rest);
+                    if (one === this.crown) u.sub(this.neck.rest).applyQuaternion(this.turn).add(this.neck.p);
+                    v.addScaledVector(u.sub(p), hold * h).multiplyScalar(Math.exp(-B.die * h));
+                } else { v.y -= 9.81 * h; v.multiplyScalar(Math.exp(-1.2 * h)); }
+                p.addScaledVector(v, h);
+                if (one === this.neck) {
+                    // The belt lets the chest go so far and gives a little; the seat's back lets it go nowhere
+                    const ahead = p.z - rest.z, side = p.x - rest.x;
+                    if (ahead > B.ahead) p.z -= (ahead - B.ahead) * Math.min(1, B.stiff * h);
+                    if (ahead < -B.back) p.z = rest.z - B.back;
+                    if (Math.abs(side) > B.side) p.x -= Math.sign(side) * (Math.abs(side) - B.side) * Math.min(1, B.stiff * h);
+                } else if (one === this.crown) {
+                    // (the headrest)
+                    const least = this.neck.p.z + (rest.z - this.neck.rest.z) - 0.06;
+                    if (p.z < least) p.z = least;
+                    // (a neck bends so far and no further)
+                    const up = u.copy(rest).sub(this.neck.rest).applyQuaternion(this.turn).normalize(), way = p.sub(this.neck.p).normalize(), along = way.dot(up);
+                    if (along < Math.cos(B.neck)) way.addScaledVector(up, -along).normalize().multiplyScalar(Math.sin(B.neck)).addScaledVector(up, Math.cos(B.neck));
+                    p.multiplyScalar(one.far).add(this.neck.p);
+                } else {
+                    // The lap, the dashboard, the door and the seat
+                    p.y = Math.max(p.y, this.lap);
+                    p.z = Math.max(this.hip.z - 0.12, Math.min(p.z, this.hip.z + B.dash));
+                    p.x = Math.max(this.hip.x - B.door, Math.min(p.x, this.hip.x + B.door));
+                }
+                const on = one.on.p || one.on, far = w2(p, on);
+                if (far > 1e-6) p.set(on.x + (p.x - on.x) * one.far / far, on.y + (p.y - on.y) * one.far / far, on.z + (p.z - on.z) * one.far / far);
+                v.subVectors(p, w).divideScalar(h);
+                if (one === this.neck) {
+                    this.between(this.turn, this.neck.rest, this.hip, p, this.hip);
+                    for (const { root } of this.arms) root.p.copy(root.rest).sub(this.hip).applyQuaternion(this.turn).add(this.hip);
+                }
+            }
+        }
+
+        // The turn that takes the line a0-a1 to b0-b1
+        between(q, a1, a0, b1, b0) {
+            const a = this.a || (this.a = V()), b = this.b || (this.b = V());
+            return q.setFromUnitVectors(a.subVectors(a1, a0).normalize(), b.subVectors(b1, b0).normalize());
+        }
+
+        draw(shape, at, normal, apart) {
+            const { hip, neck, crown } = this, q = this.q || (this.q = new THREE.Quaternion()), p = this.w, from = shape.position, face = shape.normal;
+            const lay = ({ start, count }, turn, a, b, soft) => {
+                for (let i = start; i < start + count; i++) {
+                    p.fromBufferAttribute(from, i);
+                    // (the hips stay in the seat: the waist bends)
+                    const k = soft ? Math.max(0, Math.min(1, (p.y - hip.y + 0.02) / 0.16)) : 1, x = p.x, y = p.y, z = p.z;
+                    p.sub(a).applyQuaternion(turn).add(b);
+                    at.setXYZ(i, x + (p.x - x) * k, y + (p.y - y) * k, z + (p.z - z) * k);
+                    if (k < 0.5) { normal.setXYZ(i, face.getX(i), face.getY(i), face.getZ(i)); continue; }
+                    p.fromBufferAttribute(face, i).applyQuaternion(turn);
+                    normal.setXYZ(i, p.x, p.y, p.z);
+                }
+            };
+            const each = (part, turn, a, b, soft) => { for (const range of this.body.ranges) if (range.part === part) lay({ start: range.from, count: range.count }, turn, a, b, soft); };
+            each('torso', this.turn, hip, hip, true);
+            each('head', this.between(q, crown.rest, neck.rest, crown.p, neck.p), neck.rest, neck.p);
+            for (const arm of this.arms) {
+                const { root, elbow, hand, side } = arm, name = side > 0 ? 'L' : 'R';
+                const upper = this.between(new THREE.Quaternion(), elbow.rest, root.rest, elbow.p, root.p), lower = this.between(new THREE.Quaternion(), hand.rest, elbow.rest, hand.p, elbow.p);
+                if (arm.apart) {
+                    for (const one of apart) {
+                        const turn = one.upper ? upper : lower, a = one.upper ? root : elbow;
+                        one.o.position.copy(one.p).sub(a.rest).applyQuaternion(turn).add(a.p);
+                        one.o.quaternion.copy(turn).multiply(one.q);
+                    }
+                    continue;
+                }
+                each('upper' + name, upper, root.rest, root.p);
+                each('lower' + name, lower, elbow.rest, elbow.p);
+            }
+        }
+    };
+    const w2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
     return { Scene, Belt, RULE, groupOf };
 })();
@@ -551,16 +737,16 @@ class CrashCine {
     // HOLD_S by the clock on the wall at HOLD, then the world at SLOW (a hard hit the slower) for SHOW_S of its own time
     // (a hard hit the longer), then back to full over EASE_S. AWAY_M off, LOW_M up, going in by IN_M over the shot
     static get TUNING() {
-        return { HOLD_S: 0.09, HOLD: 0.03, SLOW: [0.34, 0.15], SHOW_S: [0.32, 0.72], EASE_S: 0.35, IN_S: 0.28, AWAY_M: 8.2, IN_M: 1.6, LOW_M: 1.5, OVER_GROUND_M: 0.4, FOV: 44, LEAST: 0.1,
-            // Both the bike and its rider stay in the picture: this much round them (m), in this share of it (the bars take
-            // some of its height), from no further than MOST_M
-            ROUND_M: 1.1, SHARE: 0.74, MOST_M: 34 };
+        return { HOLD_S: 0.09, HOLD: 0.03, SLOW: [0.34, 0.15], SHOW_S: [0.32, 0.72], EASE_S: 0.35, IN_S: 0.28, AWAY_M: 8.2, IN_M: 1.6, LOW_M: 1.5, OVER_GROUND_M: 0.4, FOV: 44, LEAST: 0.15, LEAST_HIT: 0.3,
+            // Everything in the crash stays in the picture (Wreck.Scene.cast), in this share of it (the bars take some of
+            // its height), from no further than MOST_M
+            SHARE: 0.74, MOST_M: 60 };
     }
 
     // `at` where they met; `clear(eye, at)` whether nothing stands between; a crash too small for a scene gives null
     static begin(wreck, v, { ground, clear }) {
         const T = CrashCine.TUNING;
-        if (!(wreck.severity >= T.LEAST)) return null;
+        if (!(wreck.severity >= (wreck.sliding ? T.LEAST : T.LEAST_HIT))) return null;
         return new CrashCine(wreck, v, { ground, clear });
     }
 
@@ -603,17 +789,30 @@ class CrashCine {
 
     place(camera, v) {
         if (!this.side) return;
-        const T = CrashCine.TUNING, w = this.w * this.w * (3 - 2 * this.w), u = Math.min(1, this.wall / 3.5), rf = v.riderFall, p = v.position;
-        // What it looks at: the middle of the bike and its rider, and it goes back as they part
-        const on = rf && rf.on, q = on ? rf.p : p, step = this.wall - (this.placed || 0);
+        const T = CrashCine.TUNING, w = this.w * this.w * (3 - 2 * this.w), u = Math.min(1, this.wall / 3.5), cast = this.wreck.cast();
+        // It looks at the middle of all that is in the crash, and goes back as they part or as another is hit
+        const step = this.wall - (this.placed || 0), near = this.framed ? 1 - Math.exp(-step * 9) : 0;
         this.placed = this.wall;
-        const to = { x: (p.x + q.x) / 2, y: (p.y + 0.5 + (on ? q.y : p.y + 0.5)) / 2, z: (p.z + q.z) / 2 };
-        const near = this.framed ? 1 - Math.exp(-step * 9) : 0;
         this.framed = true;
-        for (const k of ['x', 'y', 'z']) this.at[k] += (to[k] - this.at[k]) * near;
-        const apart = Math.hypot(p.x - q.x, p.y + 0.5 - (on ? q.y : p.y + 0.5), p.z - q.z) / 2, behind = Math.hypot(to.x - this.at.x, to.y - this.at.y, to.z - this.at.z);
-        const tall = Math.tan(T.FOV * Math.PI / 360), half = Math.atan(Math.min(tall, tall * camera.aspect) * T.SHARE), need = Math.min(T.MOST_M, (apart + behind + T.ROUND_M) / Math.sin(half));
-        this.back = Math.max(this.back || 0, need - (T.AWAY_M - T.IN_M * u));
+        for (const k of ['x', 'y', 'z']) {
+            let least = Infinity, most = -Infinity;
+            for (const one of cast) { least = Math.min(least, one[k]); most = Math.max(most, one[k]); }
+            this.at[k] += ((least + most) / 2 - this.at[k]) * near;
+        }
+        const tall = Math.tan(T.FOV * Math.PI / 360) * T.SHARE, wide = Math.tan(T.FOV * Math.PI / 360) * camera.aspect * Math.max(T.SHARE, 0.86);
+        // (the eye goes up as it goes back, which turns the view: twice is near enough)
+        let need = 0;
+        for (let n = 0; n < 2; n++) {
+            const from = this.eye(this.a, u), dx = this.at.x - from.x, dy = this.at.y - from.y, dz = this.at.z - from.z, far = Math.hypot(dx, dy, dz) || 1, flat = Math.hypot(dx, dz) || 1;
+            need = 0;
+            for (const one of cast) {
+                const x = one.x - this.at.x, y = one.y - this.at.y, z = one.z - this.at.z, deep = (x * dx + y * dy + z * dz) / far;
+                const across = Math.abs(x * dz - z * dx) / flat, up = Math.abs(y * flat / far - (x * dx + z * dz) / flat * dy / far);
+                need = Math.max(need, (across + one.r) / wide - deep, (up + Math.min(one.r, 1.4)) / tall - deep);
+            }
+            const more = Math.min(T.MOST_M, need) - (T.AWAY_M - T.IN_M * u) - (this.back || 0);
+            if (more > 0) this.back = (this.back || 0) + more * (this.wall === step ? 1 : 1 - Math.exp(-step * 8));
+        }
         // (it goes along with them once they are away from it)
         const eye = this.eye(this.a, u), was = (this.was || (this.was = new THREE.Quaternion())).copy(camera.quaternion);
         const shake = Math.exp(-this.wall * 7) * 0.09;

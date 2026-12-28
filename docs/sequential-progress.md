@@ -3737,3 +3737,13 @@ The owner saw the bike spin forward in a front-on crash and parts of it go throu
 ## The lean help is the player's alone (2026-12-28)
 
 The group's bikes are `Vehicle`s too, so the quicker lean out of trouble, on by default from the same day, also leant them: `world-group-pose` read 2.68 m off the plan's line (limit 1) and poses that jumped. A bike made with `{ crew: true }` has no `saveLean`. `rider-guard`'s "has the steer it gives" rides without the help as well: it reads what the guard alone does to the steer.
+
+## Everybody in a crash (2026-12-28)
+
+The owner asked for five things: the rider and the bike must touch each other once apart; oncoming riders and car passengers must be loose too; the camera must hold every vehicle of a chain until all stand still; all damage goes when the bike is back on the road; and a crash at 10 mph into a wall must only drop the bike.
+
+- A bike of the traffic keeps its rig a level under a car's group, so the crash never found its rider. It is taken off that group while the crash lasts.
+- The people in a car had one fixed swing for the whole car. Each is now a body: chest on the belt, head on a neck that bends so far, loose arms.
+- Crashes had too much speed for two reasons. A rider who ran into the fallen bike and stayed up counted as having no end of weight, and pushed it to his own speed (6 to 34 m/s in one step). And the dents were as deep as the energy alone gives, with nothing for the fork and the tyre: 4.5 m/s into a wall was a third of the worst crash.
+- Measured in the browser: 4.5 m/s into a wall, no dent, no part, no slow motion, 2.4 s to the restart; 7.6 m/s, a small dent; 12 m/s, two thirds of the worst. Two bikes head-on at 36 m/s closing lie still within 8 m.
+- A crash that is shown lasts until all of it is at rest, at most 10 s of the world's time (it was 2.2 s). It is timed by the race clock, as before.
