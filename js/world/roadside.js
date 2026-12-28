@@ -98,6 +98,10 @@ const Roadside = {
     // Past this a crag's great block, and a smaller one, is a plain box (m)
     BOX_M: 130,
     CHIP_BOX_M: 60,
+    // Past these a loose stone is drawn with fewer faces, and with fewer still (m)
+    STONE_M: [18, 50],
+    // From this share of the distance at which a plainer shape takes over, a rock turns into it
+    TOWARD: 0.45,
     // A block moves to its bed and reaches out from its place: no place is asked for further outside its chunk than this (m)
     PAVED_M: 14,
     // How far off a shrub, a stone or a crag still throws a shadow (m)
@@ -110,6 +114,7 @@ const Roadside = {
                 uRoadsideWind: { value: 0.5 },
                 uRoadsideWet: { value: 0 },
                 uRoadsideRider: { value: new THREE.Vector4(0, -1e6, 0, 0) },
+                uRoadsideEye: { value: new THREE.Vector3() },
                 tRockNormal: { value: null },
                 tRockGrain: { value: null }
             };
@@ -362,6 +367,81 @@ const Roadside = {
         return geometry;
     },
 
+    // The shape with where each of its corners lies on the next plainer one (`toward`: the place and the distance at which
+    // that one takes over) and which way it faces there (`towardN`). The rock's shader brings it there as the eye goes
+    // off, so at the change the two are one shape: the change itself was a jump in one frame, all over a crag (the owner,
+    // 2026-12-28: "i see the rocks pop in with more detail"). `place(p, n)` moves a corner; none for the last level
+    toward(geometry, far, place = null) {
+        const { position, normal } = geometry.attributes, to = new Float32Array(position.count * 4), way = new Float32Array(position.count * 3);
+        const p = new THREE.Vector3(), n = new THREE.Vector3();
+        for (let i = 0; i < position.count; i++) {
+            p.fromBufferAttribute(position, i);
+            n.fromBufferAttribute(normal, i);
+            if (place) place(p, n);
+            to.set([p.x, p.y, p.z, place ? far : 1e9], i * 4);
+            way.set([n.x, n.y, n.z], i * 3);
+        }
+        const out = new THREE.BufferGeometry();
+        for (const key of Object.keys(geometry.attributes)) out.setAttribute(key, geometry.attributes[key]);
+        out.setAttribute('toward', new THREE.BufferAttribute(to, 4));
+        out.setAttribute('towardN', new THREE.BufferAttribute(way, 3));
+        out.setIndex(geometry.index);
+        out.boundingSphere = geometry.boundingSphere;
+        return out;
+    },
+
+    // Out from the middle to the surface of a ball of triangles (rockGeometry, GpuStock.ball)
+    ontoBall(geometry) {
+        const { position, normal } = geometry.attributes, index = geometry.index, cells = new Map(), N = 6;
+        const key = (x, y, z) => x * 10000 + y * 100 + z, cell = v => Math.floor((v + 1.0001) * N), corner = [0, 1, 2].map(() => new THREE.Vector3());
+        for (let i = 0; i < index.count; i += 3) {
+            corner.forEach((c, k) => c.fromBufferAttribute(position, index.getX(i + k)).normalize());
+            const lo = ['x', 'y', 'z'].map(a => cell(Math.min(...corner.map(c => c[a])) - 0.06)), hi = ['x', 'y', 'z'].map(a => cell(Math.max(...corner.map(c => c[a])) + 0.06));
+            for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
+                const k = key(x, y, z);
+                if (!cells.has(k)) cells.set(k, []);
+                cells.get(k).push(i);
+            }
+        }
+        const [a, b, c] = corner, u = new THREE.Vector3(), v = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Vector3(), r = new THREE.Vector3();
+        return (p, n) => {
+            d.copy(p).normalize();
+            let best = null, least = -Infinity;
+            for (const i of cells.get(key(cell(d.x), cell(d.y), cell(d.z))) || []) {
+                a.fromBufferAttribute(position, index.getX(i)); b.fromBufferAttribute(position, index.getX(i + 1)); c.fromBufferAttribute(position, index.getX(i + 2));
+                u.subVectors(b, a); v.subVectors(c, a);
+                q.crossVectors(d, v);
+                const det = u.dot(q);
+                if (Math.abs(det) < 1e-9) continue;
+                r.copy(a).negate();
+                const s = r.dot(q) / det;
+                r.cross(u);
+                const t = d.dot(r) / det, far = v.dot(r) / det, inside = Math.min(s, t, 1 - s - t);
+                if (far > 0 && inside > least) { least = inside; best = { i, s, t, far }; }
+            }
+            // (a corner on the very edge of two faces may miss both by a rounding)
+            if (!best || least < -0.02) return;
+            p.copy(d).multiplyScalar(best.far);
+            n.fromBufferAttribute(normal, index.getX(best.i)).multiplyScalar(1 - best.s - best.t);
+            n.addScaledVector(u.fromBufferAttribute(normal, index.getX(best.i + 1)), best.s).addScaledVector(v.fromBufferAttribute(normal, index.getX(best.i + 2)), best.t).normalize();
+        };
+    },
+
+    // Out from the middle to a block's planes
+    ontoPlanes: planes => (p, n) => {
+        const d = p.clone().normalize();
+        let best = null, least = Infinity;
+        for (const plane of planes) { const along = plane.n.dot(d); if (along > 0.05 && plane.d / along < least) { least = plane.d / along; best = plane; } }
+        p.copy(d).multiplyScalar(least);
+        n.copy(best.n);
+    },
+
+    // To the nearest corner of a plain box: the faces that cut a block's corners shrink to nothing there
+    ontoCorners(box) {
+        const { position } = box.attributes, corners = Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i));
+        return p => p.copy(corners.reduce((a, b) => (b.distanceToSquared(p) < a.distanceToSquared(p) ? b : a)));
+    },
+
     // A block of a crag, two units each way: the solid a set of planes leaves, whole faces and sharp corners. Three pairs
     // of joints near square to each other, then the edges and corners that have broken off.
     // `far`: the three pairs alone, a box
@@ -485,6 +565,29 @@ reflectedLight.indirectDiffuse *= uIndirect;
         return LandShade.haze(material);
     },
 
+    get TOWARD_GLSL() {
+        return `attribute vec4 toward;
+attribute vec3 towardN;
+float rockOver(float d) { return smoothstep(toward.w * ${GroundCover.float(Roadside.TOWARD)}, toward.w * 0.97, d); }`;
+    },
+
+    // A rock's shadow has the shape the rock has: the finer one's lay on the face that had gone over to the plainer
+    rockDepth() {
+        if (Roadside.depth) return Roadside.depth;
+        const material = Roadside.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        material.name = 'roadside-rock-depth';
+        material.onBeforeCompile = shader => {
+            // (the camera of this draw is the sun's: the eye is told)
+            shader.uniforms.uRoadsideEye = Roadside.uniforms.uRoadsideEye;
+            shader.vertexShader = shader.vertexShader
+                .replace('#include <common>', `#include <common>\n${Roadside.TOWARD_GLSL}\nuniform vec3 uRoadsideEye;`)
+                .replace('#include <begin_vertex>', `#include <begin_vertex>
+transformed = mix(position, toward.xyz, rockOver(distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, uRoadsideEye)));`);
+        };
+        material.customProgramCacheKey = () => 'roadside-rock-depth';
+        return material;
+    },
+
     // Granite by world position on the three planes, so a crag of many blocks is one face: grain, cracks, the dark of old
     // lichen, rust, and moss and grass on what looks at the sky
     // `crag`: a crag's block and not a loose stone. `reach`: the furthest the kind goes; `seen`: LEVELS; `whole`: the
@@ -501,13 +604,15 @@ reflectedLight.indirectDiffuse *= uIndirect;
         material.onBeforeCompile = shader => {
             Object.assign(shader.uniforms, { uRockReach, tRockNormal: u.tRockNormal, tRockGrain: u.tRockGrain, uRoadsideWet: u.uRoadsideWet, uIndirect: LandShade.uniforms.uIndirect, uLandFloor: LandShade.uniforms.uLandFloor });
             shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', '#include <common>\nuniform vec3 uRockReach;\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying vec3 vRockLand;\nvarying float vRockFoot;')
+                .replace('#include <common>', `#include <common>\n${Roadside.TOWARD_GLSL}\nuniform vec3 uRockReach;\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying vec3 vRockLand;\nvarying float vRockFoot;`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
     vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     vec3 eye = -(viewMatrix[3].xyz * mat3(viewMatrix));
     mat3 turn = mat3(instanceMatrix);
     vec3 size = vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2]));
+    float over = rockOver(distance(root, eye));
+    transformed = mix(position, toward.xyz, over);
     // Sinks into the ground at the end of its own reach: the small ones first, and no two like ones together
     float mine = fract(dot(root.xz, vec2(0.7548, 0.5698)));
     float ends = min(uRockReach.x, pow(max(size.x, size.z), 0.25) * uRockReach.y) * (0.75 + 0.25 * mine);
@@ -515,14 +620,14 @@ reflectedLight.indirectDiffuse *= uIndirect;
     vRockPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
 #ifdef CRAG
     // (a block's lower part is in the shade of the one under it)
-    vRockFoot = position.y * 0.6 + 0.35;
+    vRockFoot = transformed.y * 0.6 + 0.35;
     // (the hill it stands in rises toward its back)
     vRockLand = normalize(vec3(0.0, 1.0, 0.0) - 0.8 * vec3(turn[2].x, 0.0, turn[2].z) / sqrt(size.z));
 #else
     vRockFoot = vRockPos.y - root.y;
     vRockLand = vec3(0.0, 1.0, 0.0);
 #endif
-    vRockNormal = normalize(mat3(modelMatrix) * (turn * (normal / size)));
+    vRockNormal = normalize(mat3(modelMatrix) * (turn * (mix(normal, towardN, over) / size)));
 }`);
             shader.fragmentShader = shader.fragmentShader
                 .replace('#include <common>', `#include <common>
@@ -569,10 +674,11 @@ float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, lengt
     // (part of the land's own colour, so a face near and the same face far off are one)
     stone = mix(stone, land * 0.9, 0.3) * (0.42 + 0.66 * grain + 0.45 * (close - 0.5));
     // The crystals of the granite, black mica in pale feldspar, close by
-    float by = 1.0 - smoothstep(6.0, 26.0, length(vViewPosition));
+    // (each of the two sizes comes in over the distance at which it grows from one pixel to a few)
+    float by = 1.0 - smoothstep(10.0, 42.0, length(vViewPosition)), finest = 1.0 - smoothstep(4.0, 24.0, length(vViewPosition));
     if (by > 0.0) {
         vec2 g = rockW.x > max(rockW.y, rockW.z) ? vRockPos.zy : rockW.y > rockW.z ? vRockPos.xz : vRockPos.xy;
-        stone *= 1.0 + by * ((rockNoise(g * 21.0) - 0.5) * 0.5 + (rockNoise(g * 57.0) - 0.5) * 0.7);
+        stone *= 1.0 + by * (rockNoise(g * 21.0) - 0.5) * 0.5 + finest * (rockNoise(g * 57.0) - 0.5) * 0.7;
     }
     // A crack here and there runs down through the beds
     float crack = abs(rockNoise(vec2((vRockPos.x + vRockPos.z) * 0.55 + rockNoise(along * 1.4) * 0.15, vRockPos.y * 0.13)) - 0.5);
@@ -613,7 +719,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
 }`);
         };
-        material.customProgramCacheKey = () => `roadside-rock-${crag ? 1 : 0}`;
+        material.customProgramCacheKey = () => `roadside-rock-2${crag ? 1 : 0}`;
         return LandShade.haze(material);
     },
 
@@ -979,8 +1085,13 @@ reflectedLight.indirectDiffuse *= uIndirect;
         }
         kit.geometry.flower = R.flowerGeometry(301);
         // Each stone at three splits, the finest close by
-        kit.rocks = [0, 1, 2, 3].map(k => (level === 'high' ? [8, 4, 1] : [5, 2, 1]).map(split => R.rockGeometry(401 + k, split)));
-        kit.slabs = [0, 1, 2, 3].map(k => [false, true].map(far => R.slabGeometry(501 + k, far)));
+        kit.rocks = [0, 1, 2, 3].map(k => {
+            const [a, b, c] = (level === 'high' ? [8, 4, 1] : [5, 2, 1]).map(split => R.rockGeometry(401 + k, split));
+            return [R.toward(a, R.STONE_M[0], R.ontoBall(b)), R.toward(b, R.STONE_M[1], R.ontoBall(c)), R.toward(c)];
+        });
+        // (for a crag's great blocks, and for the smaller ones, which change nearer)
+        const blocks = [0, 1, 2, 3].map(k => [false, true].map(far => R.slabGeometry(501 + k, far)));
+        [kit.slabs, kit.chips] = [R.BOX_M, R.CHIP_BOX_M].map(m => blocks.map(([block, box]) => [R.toward(block, m, R.ontoCorners(box)), R.toward(box)]));
         kit.material.wide = R.plantMaterial('roadside-grass', { reach: L.grass, from: L.grass * 0.6, most: 5 });
         kit.material.fine = R.plantMaterial('roadside-grass-fine', { reach: Math.max(L.fine, 1), from: L.fine * 0.55, most: 5 });
         kit.material.shrub = R.plantMaterial('roadside-shrub', { reach: L.shrub, from: L.shrub * 0.75, most: 4 });
@@ -994,8 +1105,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
 
     // The geometry a kind is drawn with in a chunk whose nearest point is `d` metres off
     shapeOf(kit, name, d) {
-        if (/^(slab|chip)/.test(name)) return kit.slabs[Number(name.slice(4))][d < (name[0] === 's' ? Roadside.BOX_M : Roadside.CHIP_BOX_M) ? 0 : 1];
-        if (name.startsWith('rock')) return kit.rocks[Number(name.slice(4))][d < 14 ? 0 : d < 45 ? 1 : 2];
+        if (/^(slab|chip)/.test(name)) return kit[name[0] === 's' ? 'slabs' : 'chips'][Number(name.slice(4))][d < (name[0] === 's' ? Roadside.BOX_M : Roadside.CHIP_BOX_M) ? 0 : 1];
+        if (name.startsWith('rock')) return kit.rocks[Number(name.slice(4))][d < Roadside.STONE_M[0] ? 0 : d < Roadside.STONE_M[1] ? 1 : 2];
         // (a little over the shader's share, so what the list leaves out has already gone)
         const share = Math.min(1, Roadside.keep(d) * 1.15 + 0.02);
         return Roadside.lod((d > Roadside.SIMPLE_M && kit.geometry[`${name}far`]) || kit.geometry[name], Math.ceil(share * 16) / 16);
@@ -1060,6 +1171,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             mesh.name = `roadside-${name}`;
             mesh.receiveShadow = true;
             mesh.userData.kind = name;
+            if (/^(rock|slab|chip)/.test(name)) mesh.customDepthMaterial = R.rockDepth();
             // The frustum reads the geometry's sphere, which knows one instance: the chunk is tested here instead
             mesh.frustumCulled = false;
             mesh.userData.skipCulling = true;
@@ -1105,6 +1217,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const s = R.scatter, L = R.LEVELS[s.level], eye = game.camera.position, size = R.CHUNK_M, u = R.uniforms;
         const now = performance.now(), v = game.vehicle;
         u.uRoadsideTime.value = (now / 1000) % 3600;
+        u.uRoadsideEye.value.copy(eye);
         if (v && v.position) u.uRoadsideRider.value.set(v.position.x, v.position.y, v.position.z, Math.min(1, Math.abs(v.speed || 0) / 25));
         const mix = game.weatherSystem && game.weatherSystem.mix ? game.weatherSystem.mix : null;
         u.uRoadsideWind.value = 0.7 + 0.8 * Math.min(1, mix ? (mix.rain || 0) + (mix.snow || 0) : 0);

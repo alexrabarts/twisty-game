@@ -1810,6 +1810,7 @@ class Game {
 
     // Put the bike back on the start line of the ride
     restartLeg() {
+        this.endJumpCine();
         this.closeDrone(false);
         this.closeWorldConfirm();
         this.removeRunOverlays();
@@ -1912,6 +1913,7 @@ class Game {
 
     // The menu is the page without ?world: a ride goes back to it on a fresh page, which drops the ride's session
     returnToMenu() {
+        this.endJumpCine();
         console.log('Returning to menu...');
         window.location.assign(window.location.pathname);
     }
@@ -4084,7 +4086,10 @@ class Game {
 
         // Get actual frame time and accumulate for fixed timestep
         const rawDeltaTime = Math.min(this.clock.getDelta(), 0.05); // Cap at 50ms
-        this.accumulatedTime += rawDeltaTime;
+        // (a big jump runs slow, and the race clock with it: JumpCine)
+        const pace = this.jumpCine && !this.paused ? this.jumpCine.rate : 1;
+        this.accumulatedTime += rawDeltaTime * pace;
+        if (pace < 1 && !this.finished) this.startTime += rawDeltaTime * (1 - pace) * 1000;
         this.accumulatedTime = Math.min(this.accumulatedTime, this.maxAccumulatedTime); // Prevent spiral of death
 
         // Check for pause toggle
@@ -4347,6 +4352,7 @@ class Game {
 
         this.updateRacePosition();
         this.updateCamera(rawDeltaTime);
+        this.stepJumpCine(rawDeltaTime);
         // (the drone's camera, over the chase camera's, while it is out; the spot that hides it)
         this.stepDrone(rawDeltaTime);
         this.updateUI();
@@ -5674,6 +5680,38 @@ class Game {
         if (!ease) { this.camera.fov = session.saved.fov; this.camera.updateProjectionMatrix(); }
         if (this.input && this.input.clearActions) this.input.clearActions();
         return true;
+    }
+
+    // A big jump in slow motion from the bike's side (JumpCine): started in the first moments of the flight, once a frame
+    stepJumpCine(dt) {
+        if (typeof JumpCine === 'undefined') return;
+        const env = this.environment, v = this.vehicle;
+        if (!env || !env.isWorld || !v) return;
+        if (!this.jumpCine) {
+            if (!v.isJumping) { this.jumpJudged = false; return; }
+            if (this.jumpJudged || v.crashed || this.finished || this.stopScene || this.drone || (v.airTime || 0) < 0.08) return;
+            // (once a flight: a small one stays small)
+            this.jumpJudged = true;
+            const ground = (x, z) => env.ground.groundY(x, z, null);
+            const clear = (eye, at) => {
+                const a = { x: at.x, y: at.y + 0.8, z: at.z }, near = StopScene.facesNear((x, z, reach) => env.cameraFaces(x, z, reach), (eye.x + a.x) / 2, (eye.z + a.z) / 2, 12);
+                return EndShot.faceShare(near, a, eye, 0) >= 1;
+            };
+            this.jumpCine = JumpCine.begin(v, { ground, clear });
+            if (this.jumpCine) this.jumpCine.view = StopScene.showBars(document);
+            return;
+        }
+        const cine = this.jumpCine;
+        cine.step(dt, v);
+        if (cine.down && cine.view) { StopScene.hideBars(cine.view); cine.view = null; }
+        if (cine.done || this.finished || this.stopScene || this.drone) { this.endJumpCine(); return; }
+        cine.place(this.camera, v);
+    }
+
+    endJumpCine() {
+        if (!this.jumpCine) return;
+        StopScene.hideBars(this.jumpCine.view);
+        this.jumpCine = null;
     }
 
     // Each ride frame after the chase camera: the drone's frame while it is out, the ease back after it, and the spot

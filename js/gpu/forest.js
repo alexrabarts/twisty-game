@@ -18,10 +18,10 @@ const GpuForest = {
     NEAR_M: 95,
     MID_M: 330,
     FAR_M: 900,
-    BAND: 0.04,
+    BAND: 0.16,
     // How far behind the camera a near tree is still drawn, for its shadow (m)
     BEHIND_M: 45,
-    FADE_MS: 600,
+    FADE_MS: 1600,
     // The places a cell of wood (16 m) is given trees at, each way, and the share of them that has one: a thicket's and a
     // glade's (they change over about GLADE_M), and an open wood's against a closed one's
     SPLIT: 3,

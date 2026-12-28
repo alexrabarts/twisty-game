@@ -16,20 +16,20 @@ const GpuStock = {
     levels(name, kit, level) {
         const R = Roadside, L = R.LEVELS[level], fine = level === 'high', shape = Number(name.replace(/\D/g, '')) || 0;
         if (/^(slab|chip)/.test(name)) {
-            const slab = name[0] === 's', box = slab ? R.BOX_M : R.CHIP_BOX_M, near = (slab ? 34 : 20) * (fine ? 1 : 0.5);
+            const slab = name[0] === 's', box = slab ? R.BOX_M : R.CHIP_BOX_M, near = (slab ? 34 : 20) * (fine ? 1 : 0.5), blocks = slab ? kit.slabs : kit.chips;
             return [
-                { geometry: GpuStock.block(501 + shape, fine ? 15 : 8), near: 0, far: near, most: 512, cast: true },
-                { geometry: kit.slabs[shape][0], near, far: box, most: 4096, cast: true },
-                { geometry: kit.slabs[shape][1], near: box, far: slab ? L.crag : L.chip, most: 8192 }
+                { geometry: GpuStock.to(`block${shape}:${near}:${fine}`, () => R.toward(GpuStock.block(501 + shape, fine ? 15 : 8), near, R.ontoPlanes(R.slabPlanes(501 + shape)))), near: 0, far: near, most: 512, cast: true },
+                { geometry: blocks[shape][0], near, far: box, most: 4096, cast: true },
+                { geometry: blocks[shape][1], near: box, far: slab ? L.crag : L.chip, most: 8192 }
             ];
         }
         if (name.startsWith('rock')) {
             const [a, b, c] = kit.rocks[shape];
             return [
-                { geometry: GpuStock.stone(401 + shape, fine ? 18 : 10), near: 0, far: 9, most: 256, cast: true },
-                { geometry: a, near: 9, far: 24, most: 512, cast: true },
-                { geometry: b, near: 24, far: 55, most: 1024, cast: true },
-                { geometry: c, near: 55, far: L.stone, most: 4096 }
+                { geometry: GpuStock.to(`stone${shape}:${fine}`, () => R.toward(GpuStock.stone(401 + shape, fine ? 18 : 10), 9, R.ontoBall(a))), near: 0, far: 9, most: 256, cast: true },
+                { geometry: a, near: 9, far: R.STONE_M[0], most: 512, cast: true },
+                { geometry: b, near: R.STONE_M[0], far: R.STONE_M[1], most: 1024, cast: true },
+                { geometry: c, near: R.STONE_M[1], far: L.stone, most: 4096 }
             ];
         }
         const shrub = name.startsWith('shrub'), reach = shrub ? L.shrub : name === 'flower' ? L.flower : L.grass, edges = [0, 14, R.SIMPLE_M, 38, 65].filter(d => d < reach);
@@ -67,6 +67,13 @@ const GpuStock = {
     stone(seed, split) {
         const key = `${seed}:${split}`, held = GpuStock.blocks;
         if (!held.has(key)) held.set(key, Roadside.rockGeometry(seed, split));
+        return held.get(key);
+    },
+
+    // A close shape with the way to the next (Roadside.toward), made once
+    to(key, make) {
+        const held = GpuStock.blocks;
+        if (!held.has(key)) held.set(key, make());
         return held.get(key);
     },
 
@@ -157,6 +164,7 @@ const GpuStock = {
             mesh.name = `roadside-${name}`;
             mesh.receiveShadow = true;
             mesh.castShadow = !!l.cast;
+            if (solid) mesh.customDepthMaterial = R.rockDepth();
             mesh.frustumCulled = false;
             mesh.userData.skipCulling = true;
             mesh.matrixAutoUpdate = false;

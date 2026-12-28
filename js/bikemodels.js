@@ -623,7 +623,7 @@ const BikeModels = (() => {
   const joins = new Map();
   const MAPS = ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap"], OTHER_MAPS = ["bumpMap", "emissiveMap", "alphaMap", "lightMap", "envMap", "displacementMap"];
 
-  // A standard material whose roughness, metalness and share of the sky's light (`finish`) and glow (`glow`) are each
+  // A standard material whose roughness, metalness, share of the sky's light and clear coat (`finish`) and glow (`glow`) are each
   // vertex's own. A class, so that a clone keeps them (a ghost is drawn with see-through clones)
   let Finish = null;
   function finishClass() {
@@ -633,16 +633,16 @@ const BikeModels = (() => {
     };
     return class extends THREE.MeshStandardMaterial {
       onBeforeCompile(shader) {
-        shader.vertexShader = put(put(shader.vertexShader, "#include <common>", "#include <common>\nattribute vec3 finish;\nattribute vec3 glow;\nvarying vec3 vFinish;\nvarying vec3 vGlow;"),
+        shader.vertexShader = put(put(shader.vertexShader, "#include <common>", "#include <common>\nattribute vec4 finish;\nattribute vec3 glow;\nvarying vec4 vFinish;\nvarying vec3 vGlow;"),
           "#include <begin_vertex>", "#include <begin_vertex>\nvFinish = finish;\nvGlow = glow;");
-        let text = put(shader.fragmentShader, "#include <common>", "#include <common>\nvarying vec3 vFinish;\nvarying vec3 vGlow;");
+        let text = put(shader.fragmentShader, "#include <common>", "#include <common>\nvarying vec4 vFinish;\nvarying vec3 vGlow;");
         text = put(text, "#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= vFinish.x;");
         text = put(text, "#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= vFinish.y;");
         text = put(text, "#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;");
         text = put(text, "#include <envmap_physical_pars_fragment>", put(THREE.ShaderChunk.envmap_physical_pars_fragment, "* envMapIntensity", "* envMapIntensity * vFinish.z"));
         shader.fragmentShader = text;
       }
-      customProgramCacheKey() { return "bike-finish"; }
+      customProgramCacheKey() { return "bike-finish-2"; }
     };
   }
 
@@ -696,7 +696,7 @@ const BikeModels = (() => {
     }
   }
 
-  const lookOf = (m) => [m.color.getHexString(), m.roughness, m.metalness, m.envMapIntensity, m.emissive.getHexString(), m.emissiveIntensity, !!m.vertexColors].join();
+  const lookOf = (m) => [typeof Effects !== "undefined" && Effects.lacquered(m), m.color.getHexString(), m.roughness, m.metalness, m.envMapIntensity, m.emissive.getHexString(), m.emissiveIntensity, !!m.vertexColors].join();
 
   // The player's own bike in a ride, joined as the crew's are: its two levels are 84 meshes in view and nearly as many
   // again in the shadow map. The bikes of the rider select stay apart: they are shaded material by material
@@ -719,7 +719,7 @@ const BikeModels = (() => {
       indices += g.index ? g.index.count : g.attributes.position.count;
     }
     const position = new Float32Array(vertices * 3), normal = new Float32Array(vertices * 3), color = new Float32Array(vertices * 3);
-    const finish = bake ? new Float32Array(vertices * 3) : null, glow = bake ? new Float32Array(vertices * 3) : null;
+    const finish = bake ? new Float32Array(vertices * 4) : null, glow = bake ? new Float32Array(vertices * 3) : null;
     const index = new (vertices > 65535 ? Uint32Array : Uint16Array)(indices);
     const mapped = MAPS.some((map) => list[0].material[map]), uv = mapped ? new Float32Array(vertices * 2) : null;
     const v = new THREE.Vector3(), matrix = new THREE.Matrix4(), normals = new THREE.Matrix3(), tint = new THREE.Color();
@@ -743,8 +743,9 @@ const BikeModels = (() => {
         color.set([r * tint.r, gg * tint.g, b * tint.b], (at + i) * 3);
       }
       if (mapped) for (let i = 0; i < pos.count; i++) uv.set([g.attributes.uv.getX(i), g.attributes.uv.getY(i)], (at + i) * 2);
+      const coat = typeof Effects !== "undefined" && Effects.lacquered(m) ? 1 : 0;
       if (bake) for (let i = at; i < at + pos.count; i++) {
-        finish.set([m.roughness, m.metalness, m.envMapIntensity], i * 3);
+        finish.set([m.roughness, m.metalness, m.envMapIntensity, coat], i * 4);
         glow.set([m.emissive.r * m.emissiveIntensity, m.emissive.g * m.emissiveIntensity, m.emissive.b * m.emissiveIntensity], i * 3);
       }
       if (g.index) for (let i = 0; i < g.index.count; i++) index[ix++] = g.index.getX(i) + at;
@@ -757,7 +758,7 @@ const BikeModels = (() => {
     out.setAttribute("color", new THREE.BufferAttribute(color, 3));
     if (mapped) out.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     if (bake) {
-      out.setAttribute("finish", new THREE.BufferAttribute(finish, 3));
+      out.setAttribute("finish", new THREE.BufferAttribute(finish, 4));
       out.setAttribute("glow", new THREE.BufferAttribute(glow, 3));
     }
     out.setIndex(new THREE.BufferAttribute(index, 1));

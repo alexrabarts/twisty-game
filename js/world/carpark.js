@@ -867,7 +867,9 @@ class ParkedCars {
                 m.vertexColors = true;
                 if (set.paint) m.color.setRGB(1, 1, 1);
                 groups.push([start, index.length - start, materials.length]);
-                materials.push(typeof LandShade !== 'undefined' ? LandShade.patch(m) : m);
+                if (typeof LandShade !== 'undefined') LandShade.patch(m);
+                if (set.paint && typeof Effects !== 'undefined') Effects.coat(m);
+                materials.push(m);
             }
             const geometry = new THREE.BufferGeometry();
             geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));

@@ -3538,3 +3538,39 @@ At a leg's end the bikes cut across verges and grass on the way in to their bays
 - `Game.endShotInputs` gives `paved` and `oncoming`. All riders share one grid of lookups, so a rider's way takes 14 to 23 ms on the desktop (40 to 77 ms before that).
 
 Points of the way off the asphalt, from 60 m before the line: Airolo to the lookout 0 of 296, Göschenen to the Susten 0 of 272, the Tremola 5 of 280 (39 before), Andermatt to Göschenen 86 of 1 526 (its long approach follows a side road that is narrower than the way's room). `world-stop-scene` 35 of 35, `world-end-shot` 24 of 24, `world-ride-ends` 6 of 6, `world-run` 50 of 50, `world-stops` 14 of 14.
+
+## Rocks turn into their next shape, and longer tree fades (2026-12-28)
+
+The owner saw rocks pop in with more detail, and trees fade in quickly, and asked whether it was the shader, the change of level or the pace of the ride. Measured on airolo-lookout at up to 25 m/s (High and Ultra, WebGPU, Mac mini): half of the chunks of rock are made at 0.96 to 0.99 of their reach and nine in ten beyond 0.86, so nothing comes late there. The shader's detail comes in smoothly with distance. The change of level was one frame, all over a crag: the two shapes were 0.5 to 5% of a rock's size apart.
+
+- **Each rock shape knows its next plainer one** (`Roadside.toward`): where each corner lies on it, and its normal there. From 0.45 of the distance of the change the vertex shader brings it over, and at the change the two are one (0.6% apart at the most, tests/unit/gpu-stock.test.js). No dither and no second draw, one method for both renderers. The shadow follows (`Roadside.rockDepth`).
+- **The grain close by** comes in between 42 and 10 m, and the finest between 24 and 4, not all between 26 and 6.
+- **Trees**: a change of level takes 16% of its distance (4% before) and a new tile's trees 1.6 s (0.6) on WebGPU; every fade 1.2 s (0.5) on WebGL.
+
+A minute of leg 3, High: 60 frames a second in both renderers, the work of a frame as before (median 11.7 and 9.2 ms, 11.6 and 9.0 before).
+
+## A glossy clear coat on every vehicle (2026-12-28)
+
+The owner asked for it. `Effects.coat` lays a thin lacquer over a material: a sharp second highlight from the sun and the lamps, and the sky mirrored more towards the edges (Fresnel 0.08 to 1), with the skyline drawn sharp in it. It goes on by the finish's name (`Effects.lacquered`: paint, accents, graphics, helmets and visors, not rubber, metal, seats or plastic).
+
+- Bikes and riders' helmets, near and far (`vFinish.w` in the joined crew bikes), traffic near and far, the nearest parked vehicles, and the roadworks' vans and diggers.
+- Not coated: the trains and the cable cars (their materials take no such light), and the ghosts.
+- A coat goes on after `LandShade.patch`, which overwrites `onBeforeCompile`.
+
+654 of 654 tests in the eleven closest files.
+
+## The bank's ends closed, and laid in short pieces (2026-12-28)
+
+The bank under a side road's hanging edge (PR 121) had two faults, found by its full run: an open end was a wall end with an open side beside it, and over a long segment one face hung over a hollow. It is now laid in pieces of 4 m at the most (`RoadMesh.BANK_PIECE_M`), and an end that no segment goes on from is closed down to the land (`bankEnd`).
+
+world-spikes: andermatt-goeschenen and susten-gadmen pass again; goeschenen-susten's flaps 10 to 3 (limit 2). The known counts of world-meets came down with the bank on eight legs (tremola's ledges 10 to 4, airolo-lookout's 7 to 3), and three in world-spikes (bare on guttannen-grimsel 144 to 99).
+
+## A big jump in slow motion (2026-12-28)
+
+The owner asked for a cinematic slow-motion scene on any big jump, by the distance off the ground. `JumpCine` (js/jumpcine.js) judges each flight once, as it starts: the greatest height over the ground still to come, 1.2 m or more, with 0.4 s or more left.
+
+- **The world runs slow** (22 to 60%), so that the rest of the flight lasts about 3.2 s. The race clock runs with the world: a jump costs no time and wins none.
+- **The camera** goes round to the bike's side, low, on the side where the ground is lower, and only where no wall, rock or house stands between. With neither side clear the chase camera stays and only the pace changes.
+- **It ends before the landing**: full speed and the chase camera are on their way back 0.16 s before the wheels are down.
+
+A 1.1 s flight on airolo-lookout is seen for 2.9 s. Not in the free drone, the end scene or a crash.
