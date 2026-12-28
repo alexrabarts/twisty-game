@@ -3521,3 +3521,11 @@ A minute of leg 3 at 28 m/s, WebGL, High, Mac mini, with a probe that wraps few 
 Work of a frame on leg 3, before and after: 99th percentile 14.4 and 13.7 ms, 99.9th 18.3 and 16.3, the longest 17.5 to 24.8 and 16.9. At Ultra the graphics card sets the frame rate on this machine, and the counts of frames over 20 ms are not changed by this.
 
 Left: the horizon's tube clip (8 ms steps), `wetUnder` (5 to 7), the drawn houses' choice (5), a crash's put-down (10).
+
+## A bank under a side road's hanging edge (2026-12-28)
+
+The owner saw a brownish underside of the road above the ride (airolo-lookout km 1.3). It was the bottom of a side road's asphalt. The land's own bench is laid on 8 m cells and starts to fall up to a metre inside the edge: gaps of 0.3 to 1 m between edge and land, too low for a wall and outside the junctions' slopes, so nothing was drawn there. Release 118 has it too.
+
+Such an edge now stands on a bank (`foot.bank`, `RoadMesh.edgeWorksSteps`): out at the usual batter to the drawn land, 4 m at the most, not into another road, a tunnel's box or the ride's own wall.
+
+The full run on release 120: 404 of 426 pass, and the 22 that fail are the old ones.
