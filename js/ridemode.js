@@ -9,6 +9,7 @@
 //   &start=<where>    free roam's start: place (a stopping place) or summit; the start otherwise
 //   &group=alone      free roam without the group; with it (the player leading) otherwise
 //   &time=<t>&weather=<w>  free roam's time of day (dawn, day, sunset, night) and weather (clear, fog, rain)
+//   ?test=lean        starts the handling test in this browser (js/world/leantest.js); ?test=off ends it
 const RideMode = {
     // The world a rider chosen on the menu rides: the Tremola slice (world/manifest.json)
     DEFAULT_WORLD: 'tremola',
@@ -41,6 +42,12 @@ const RideMode = {
         if (roam.mode && ['clear', 'fog', 'rain'].includes(params.get('weather'))) roam.weather = params.get('weather');
         if (asked) return { kind: 'world', world: asked, direct: true, ...roam };
         return { kind: 'world', world: RideMode.DEFAULT_WORLD, direct: false, ...roam };
+    },
+
+    // The handling test asked for: 'lean', 'off' or null
+    testOf(search) {
+        const asked = new URLSearchParams(search || '').get('test');
+        return ['lean', 'off'].includes(asked) ? asked : null;
     },
 
     // The page that starts world `id` at once, keeping the data folder (`worldData`) this page reads from

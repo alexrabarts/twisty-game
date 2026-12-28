@@ -1,0 +1,106 @@
+/**
+ * @jest-environment node
+ */
+// The handling test (js/world/leantest.js) and the change it tries (Vehicle.runningOff): a bike whose path runs off the
+// road leans faster while its rider steers away from that edge. Held on the real Vehicle: it acts well before the edge,
+// only for a rider who steers back, and the plain setting is the plain bike to the last bit
+import { describe, test, expect } from '@jest/globals';
+import { loadGame } from '../helpers/load-game.js';
+import { samplesOf, fakeData, allTiles, straight } from '../helpers/world-synthetic.js';
+
+const DT = 1 / 60, HALF = 5;
+const { THREE, Vehicle, WorldPhysics, WorldRoute, WorldGround, CHARACTERS, LeanTest } = loadGame();
+
+// A bike on a straight 10 m road along +z, `out` radians off its direction toward the +lateral edge
+function bike({ lateral = 0, out = 0, speed = 25 } = {}) {
+    const route = new WorldRoute(samplesOf(straight(3000)), {});
+    const ground = new WorldGround(route, fakeData({ tiles: allTiles(-1, 0, -1, 6), zone: x => (Math.abs(x) <= HALF ? 1 : 0) }));
+    const v = new Vehicle(new THREE.Scene(), null, CHARACTERS[0], CHARACTERS[0].bikes[0], { model: false });
+    v.environment = { physics: WorldPhysics, route, ground };
+    v.position.set(lateral, 100, 40);
+    v.yawAngle = out;
+    v.speed = speed;
+    v.findNearestRoadSegment();
+    return v;
+}
+const steer = (v, u, ticks, on) => {
+    if (on !== undefined) v.saveLean = { ...LeanTest.RULE, on };
+    for (let i = 0; i < ticks; i++) v.updateWorldPhysics(DT, u);
+    return v;
+};
+const store = () => { const kept = {}; return { getItem: k => kept[k] ?? null, setItem: (k, x) => { kept[k] = x; }, removeItem: k => { delete kept[k]; } }; };
+
+describe('the help', () => {
+    test('a bike that runs off leans faster, from the middle of the road, with the rider steering back', () => {
+        expect(steer(bike({ out: 0.5 }), -1, 1, true).saveShare).toBeGreaterThan(0.5);
+        const plain = steer(bike({ out: 0.5 }), -1, 8), helped = steer(bike({ out: 0.5 }), -1, 8, true);
+        expect(helped.leanAngle).toBeGreaterThan(plain.leanAngle * 1.3);
+    });
+
+    test('it does nothing on a path that stays on the road, or for a rider who steers at the edge or not at all', () => {
+        for (const [u, out] of [[-1, 0.02], [1, 0.35], [0, 0.35]]) {
+            const v = steer(bike({ out }), u, 1, true);
+            expect([u, out, v.saveShare]).toEqual([u, out, 0]);
+        }
+    });
+
+    test('it works the same way toward the other edge', () => {
+        const a = steer(bike({ out: 0.5 }), -1, 8, true), b = steer(bike({ out: -0.5 }), 1, 8, true);
+        expect(b.leanAngle).toBeCloseTo(-a.leanAngle, 6);
+    });
+
+    test('the plain setting reads the trouble and leaves the bike as it is', () => {
+        const plain = steer(bike({ out: 0.35 }), -1, 30), read = steer(bike({ out: 0.35 }), -1, 30, false);
+        expect(read.leanAngle).toBe(plain.leanAngle);
+        expect(read.yawAngle).toBe(plain.yawAngle);
+    });
+});
+
+describe('the test', () => {
+    const at = (s, more = {}) => ({ projection: { s }, leanAngle: 0, speed: 20, runoff: null, crashed: false, saveCall: 0, ...more });
+
+    test('starts from the address, is kept, and ends from the address', () => {
+        const kept = store();
+        expect(LeanTest.open(null, kept)).toBe(null);
+        const one = LeanTest.open('lean', kept, () => 0.2);
+        expect(LeanTest.open(null, kept).state).toEqual(one.state);
+        expect(LeanTest.open('off', kept)).toBe(null);
+        expect(LeanTest.open(null, kept)).toBe(null);
+    });
+
+    test('both settings get every kilometre of the road, one ride each, and one of the two helps', () => {
+        const t = LeanTest.open('lean', store());
+        t.ride();
+        const first = [0, 1, 2, 3].map(k => t.settingAt(k * 1000 + 500));
+        t.ride();
+        const next = [0, 1, 2, 3].map(k => t.settingAt(k * 1000 + 500));
+        expect(first.map((k, i) => k + next[i])).toEqual([1, 1, 1, 1]);
+        const helps = [500, 1500].map(s => { t.clearRide(); const v = at(s); t.before(v); return v.saveLean.on; });
+        expect(helps.sort()).toEqual([false, true]);
+    });
+
+    test('the setting does not change in a bend', () => {
+        const t = LeanTest.open('lean', store());
+        t.before(at(900));
+        const was = t.setting;
+        t.before(at(1100, { leanAngle: 0.5 }));
+        expect(t.setting).toBe(was);
+        t.before(at(1100));
+        expect(t.setting).toBe(1 - was);
+    });
+
+    test('a close call is counted once, and lost when the bike leaves the road after it', () => {
+        const t = LeanTest.open('lean', store());
+        t.before(at(500));
+        const c = t.state.counts[t.setting], run = (v, ticks) => { for (let i = 0; i < ticks; i++) t.after(v, DT); };
+        run(at(500, { saveCall: 0.8 }), 40);
+        run(at(500), 60);
+        expect([c.asked, c.lost]).toEqual([1, 0]);
+        run(at(500, { saveCall: 0.8 }), 20);
+        run(at(500, { runoff: {} }), 20);
+        expect([c.asked, c.lost, c.off]).toEqual([2, 1, 1]);
+        run(at(500, { crashed: true }), 20);
+        expect(c.crashes).toBe(1);
+        expect(c.metres).toBeCloseTo(20 * 140 / 60, 0);
+    });
+});
