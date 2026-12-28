@@ -73,6 +73,8 @@ class RoadMesh {
     static get WING_MIN_M() { return 0.25; }
     // Metres the apron lies under the ribbon (under the verge and at the verge's edge), so the ribbon draws over it
     static get APRON_UNDER_M() { return 0.06; }
+    // The longest a piece of a side road's bank runs along its edge
+    static get BANK_PIECE_M() { return 4; }
     // The longest an apron strip runs along the edge (a far ribbon's rows are up to 16 m apart)
     static get APRON_STRIP_M() { return 2; }
     // The longest row down a far section's slope that reaches the coarse land: a triangle of a 2 m strip stays under
@@ -2616,6 +2618,15 @@ class RoadMesh {
             const open = j => !(sides[j].bits & 7), bridged = j => !(sides.owner >= 0) && (sides[j].bits & 7) === 2 && !sides[j].viaduct;
             return [k - 1, k, k + 1, k + 2].some(j => paved[j] && paved[j][key]) && ((open(k) && (open(k + 1) || bridged(k + 1))) || (bridged(k) && open(k + 1)));
         };
+        // A side road's bank (foot.bank): where one stands to its end, for the next segment to go on from. An end no segment
+        // goes on from is closed, from the road's edge and the foot down to the land under the edge: open, it was a wall
+        // end with an open side beside it, and the underside of the asphalt showed through it
+        const banked = { l: null, r: null };
+        const bankEnd = ({ p, top, foot: out, to }) => {
+            const land = landAt ? landAt(p[0], p[2]) : null, low = [p[0], land === null ? out[1] : Math.min(out[1], land - 0.2), p[2]];
+            const tint = tintAt(p);
+            for (const q of [top, out, low]) { to.positions.push(...q); to.shades.push(tint[0], tint[1], tint[2]); }
+        };
         for (let k = 0; k + 1 < sides.length; k++) {
             yield;
             const ea = ends[k], eb = ends[k + 1];
@@ -2877,16 +2888,40 @@ class RoadMesh {
                     // SIDE_NEAR_M on over tiles drawn coarser, and it stood over them with its underside to a rider on
                     // the valley floor, the red lines up the hillsides of world-floating's view at leg 3 s 250; `foot.coarse`)
                     const side = sides.owner >= 0;
+                    let any = false;
                     const fa = side ? null : foot(pa[0], pa[1], pa[2], oa[0], oa[1], plan ? false : undefined), fb = side ? null : foot(pb[0], pb[1], pb[2], ob[0], ob[1], plan ? false : undefined);
                     // (and one that hangs over the land beside it stands on a bank: WorldEnvironment.edgeFoot `bank`)
-                    const bank = (j, p, o) => (side && !kind && foot.bank && !sides[j].fill ? foot.bank(p[0], p[1], p[2], o[0], o[1]) : null);
-                    const ka = bank(k, pa, oa), kb = ka && bank(k + 1, pb, ob);
-                    if (ka && kb && (ka.hangs || kb.hangs) && [[pa, oa, ka], [pb, ob, kb]].every(([p, o, e]) => depthAt(p, { kind: 'apron', y: e.p[1], run: Math.hypot(e.p[0] - p[0], e.p[2] - p[2]) }, o) === null)) {
+                    if (side && !kind && foot.bank && !sides[k].fill && !sides[k + 1].fill) {
+                        // (in pieces of BANK_PIECE_M at most: over a long segment the land dips between its rows, and
+                        // one face from row to row hung 3.7 m over it)
+                        const n = Math.max(1, Math.ceil(Math.hypot(pb[0] - pa[0], pb[2] - pa[2]) / RoadMesh.BANK_PIECE_M));
+                        const mix = (u, v, s) => u.map((c, i) => c + (v[i] - c) * s);
                         // (its top close under the edge, so no underside shows between the two)
                         const top = p => { const y = foot.lane ? foot.lane(p[0], p[1], p[2]) : null; return [p[0], y === null ? p[1] - 0.02 : Math.min(p[1] - 0.02, y - RoadMesh.APRON_UNDER_M), p[2]]; };
-                        const ca = tintAt(pa), cb = tintAt(pb), da = tintAt(ka.p), db = tintAt(kb.p);
-                        RoadMesh.quad(apronOut, top(pa), top(pb), kb.p, ka.p, [ca, cb, db, da]);
-                        continue;
+                        const at = i => {
+                            const p = mix(pa, pb, i / n), o = mix(oa, ob, i / n), long = Math.hypot(o[0], o[1]) || 1, out = [o[0] / long, o[1] / long];
+                            const e = foot.bank(p[0], p[1], p[2], out[0], out[1]);
+                            if (!e || depthAt(p, { kind: 'apron', y: e.p[1], run: Math.hypot(e.p[0] - p[0], e.p[2] - p[2]) }, out) !== null) return null;
+                            return { p, top: top(p), foot: e.p, hangs: e.hangs, to: apronOut };
+                        };
+                        if (banked[key] && banked[key].row !== k) { bankEnd(banked[key].end); banked[key] = null; }
+                        let last = at(0), drew = false;
+                        for (let i = 0; i < n; i++) {
+                            const next = at(i + 1), held = i === 0 && banked[key] && banked[key].row === k ? banked[key].end : i > 0 && drew ? last : null;
+                            const lay = last && next && (last.hangs || next.hangs);
+                            if (lay) {
+                                if (!held) bankEnd(last);
+                                RoadMesh.quad(apronOut, last.top, next.top, next.foot, last.foot, [tintAt(last.p), tintAt(next.p), tintAt(next.foot), tintAt(last.foot)]);
+                                any = true;
+                            } else if (held) bankEnd(held);
+                            drew = !!lay;
+                            last = next;
+                        }
+                        banked[key] = drew ? { row: k + 1, end: last } : null;
+                        if (any) continue;
+                    } else if (banked[key]) {
+                        bankEnd(banked[key].end);
+                        banked[key] = null;
                     }
                     const low = f => (f && f.deep ? f.y : f && Number.isFinite(f.under) ? f.under : null);
                     const coarse = (j, p, o) => (side && foot.coarse && !sides[j].fill ? foot.coarse(p[0], p[1], p[2], o[0], o[1]) : null);
@@ -3317,6 +3352,7 @@ class RoadMesh {
                 RoadMesh.quad(wallOut, under(sides[k].l), under(sides[k + 1].l), under(sides[k + 1].r), under(sides[k].r), colors.deck);
             }
         }
+        for (const key of ['l', 'r']) if (banked[key]) bankEnd(banked[key].end);
         // The parapets, each run of them one continuous rail along the edge
         // (a wall whose style's guard is a steel rail, StructureStyles.WALLS, carries the rail in its parapet's place: the
         // same height, the same outer face, the structures' material)
