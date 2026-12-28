@@ -626,6 +626,17 @@ class TownGround {
             // (a stop's area opens there: StopArea, ridden as a road)
             else if (g.stopAreas && g.stopAreas.some(area => area.holds(x, z, 0.5))) ok = false;
         }
+        // (nor along its kerb or between its two rows: a yard's mouth may reach the kerb where the segment's outer
+        // corners are clear)
+        if (ok && g.stopAreas && g.stopAreas.length) {
+            const p = points[index], q = points[index + 1], width = this.wants()[k];
+            const turn = Math.atan2(Math.sin(q.heading - p.heading), Math.cos(q.heading - p.heading));
+            for (const t of [0, 0.25, 0.5, 0.75, 1]) for (const out of [0.1, width]) {
+                const heading = p.heading + turn * t, off = sign * ((p.width + (q.width - p.width) * t) / 2 + out);
+                const x = p.x + (q.x - p.x) * t + Math.cos(heading) * off, z = p.z + (q.z - p.z) * t - Math.sin(heading) * off;
+                if (g.stopAreas.some(area => area.holds(x, z, 1))) ok = false;
+            }
+        }
         this.gate[k] = ok ? 1 : 0;
         return this.gate[k];
     }

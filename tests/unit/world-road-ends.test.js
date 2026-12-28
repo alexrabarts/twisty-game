@@ -124,7 +124,7 @@ test('a road\'s bank in a village takes the village\'s paving, as the land besid
 // underpass at Airolo and beside the bridge at Andermatt, and the parapet of the bridge at Gadmen closed a lane
 describe.each([
     ['airolo-lookout', 10070, -1391, 10817, 'under'],
-    ['gotthard-north', 2080, -1180, 1066, 'under'],
+    ['gotthard-north', 2753.6, -1180, 1066, 'under'],
     ['gadmen-innertkirchen', 7350, -23958, -9159, 'beside']
 ])('the works of the ride on %s at %i', (id, at, x, z, how) => {
     test('leave the side road there open', async () => {

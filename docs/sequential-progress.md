@@ -3658,3 +3658,9 @@ The owner: "go through all the reference photos and do the same - compare with g
 - **They shut nothing**: `world-edge-solid` samples every length on every stage against the roads and the ways in and out of the stops (0 found).
 
 The owner, the same day: "that wall looks too high". Walls and rails between the posts were drawn `STONE_SINK_M` (0.15 m) over their table's height, above their own posts: a link starts at the seat and a post 0.15 m under it. The links stand at their height now, and the granite wall is 0.4 m high (posts 0.78 m), the rubble wall 0.55 m.
+
+## What moving the Andermatt stop left behind (2026-12-28)
+
+- **The tour map's lines** of legs 2, 3, 6 and 7 still ran to the old stops: made again (`tools/world/tourmap.mjs`; the places' positions fed back from the present file, as every leg is built).
+- **A piece of sidewalk ran into the mouth of the hotel's yard** 4 cm over it. A segment is tested along its kerb and between its rows now (`TownGround.readGate`).
+- **Tests that named the old road**: the sidewalk count of leg 3 (246 on the whole town, 113 from the hotel on), and two places on the Gotthard leg, 673.6 m further along. The paving test compares the mask with the rule sharpened as the mask is.
