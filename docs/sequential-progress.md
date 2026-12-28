@@ -3539,3 +3539,13 @@ The owner saw rocks pop in with more detail, and trees fade in quickly, and aske
 - **Trees**: a change of level takes 16% of its distance (4% before) and a new tile's trees 1.6 s (0.6) on WebGPU; every fade 1.2 s (0.5) on WebGL.
 
 A minute of leg 3, High: 60 frames a second in both renderers, the work of a frame as before (median 11.7 and 9.2 ms, 11.6 and 9.0 before).
+
+## A big jump in slow motion (2026-12-28)
+
+The owner asked for a cinematic slow-motion scene on any big jump, by the distance off the ground. `JumpCine` (js/jumpcine.js) judges each flight once, as it starts: the greatest height over the ground still to come, 1.2 m or more, with 0.4 s or more left.
+
+- **The world runs slow** (22 to 60%), so that the rest of the flight lasts about 3.2 s. The race clock runs with the world: a jump costs no time and wins none.
+- **The camera** goes round to the bike's side, low, on the side where the ground is lower, and only where no wall, rock or house stands between. With neither side clear the chase camera stays and only the pace changes.
+- **It ends before the landing**: full speed and the chase camera are on their way back 0.16 s before the wheels are down.
+
+A 1.1 s flight on airolo-lookout is seen for 2.9 s. Not in the free drone, the end scene or a crash.
