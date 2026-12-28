@@ -5,6 +5,7 @@ import { describe, test, expect, beforeAll } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { loadGame } from '../helpers/load-game.js';
 import { diskFetch } from '../helpers/world-fetch.js';
+import { WorldTour } from '../helpers/world-stages.js';
 
 const game = loadGame();
 const { WorldSights, WorldData, Scenery, StopArea } = game;
@@ -33,21 +34,32 @@ describe('the places from the photos', () => {
     });
 });
 
-describe('the restaurant at Innertkirchen', () => {
+// Each place a leg ends or starts at: its data folder, the stop, and the legs that meet there
+const STOPS = [
+    ['innertkirchen', 'worlds/haslital/', 'gadmen-innertkirchen-end', 6, 7],
+    ['andermatt', 'worlds/gotthard/', 'gotthard-north-start', 2, null],
+    ['andermatt', 'worlds/susten/', 'andermatt-goeschenen-start', null, 3]
+];
+
+describe.each(STOPS)('%s in %s', (name, base, stopId, ends, starts) => {
+    const stage = WorldTour.LEGS.find(l => l.n === (ends || starts)).id;
     let data, stop, solids;
     beforeAll(async () => {
-        data = new WorldData({ base: 'worlds/haslital/', fetchFn: diskFetch().fetchFn });
+        data = new WorldData({ base, fetchFn: diskFetch().fetchFn });
         await data.load();
-        stop = data.manifest.stops.find(s => s.id === 'gadmen-innertkirchen-end');
+        stop = data.manifest.stops.find(s => s.id === stopId);
         await data.ensureChunks(data.chunksNear(stop.x, stop.z, 120));
-        solids = WorldSights.solidsOf('gadmen-innertkirchen');
+        solids = WorldSights.solidsOf(stage);
     });
 
-    test('leg 6 ends there and leg 7 starts there', () => {
+    test('the legs meet there', () => {
         expect(WorldSights.holds(stop)).toBe(true);
-        expect(WorldSights.solidsOf('innertkirchen-guttannen')).toEqual(solids);
-        const legs = game.WorldTour ? game.WorldTour.LEGS : null;
-        if (legs) expect([legs.find(l => l.n === 6).end, legs.find(l => l.n === 7).start]).toEqual([stop.id, stop.id]);
+        const legs = WorldTour.LEGS;
+        if (ends) expect(legs.find(l => l.n === ends).end).toBe(stopId);
+        if (starts) {
+            expect(legs.find(l => l.n === starts).start).toBe(stopId);
+            expect(WorldSights.solidsOf(legs.find(l => l.n === starts).id)).toEqual(solids);
+        }
     });
 
     test('no solid stands on a road, on a bike\'s slot or on the way in', () => {
@@ -67,10 +79,24 @@ describe('the restaurant at Innertkirchen', () => {
         expect(on).toEqual([]);
     });
 
+    test('the folder draws no house of its own where a modelled one stands', async () => {
+        const bytes = readFileSync(new URL(`../../${base}buildings.bin`, import.meta.url)), twice = [];
+        for (let o = 0; o < bytes.length; o += 16) {
+            const x = bytes.readInt32LE(o) / 1000, z = bytes.readInt32LE(o + 4) / 1000;
+            if (WorldSights.plotsOf(stage).some(r => Scenery.inRect(r, x, z))) twice.push([x, z]);
+        }
+        expect(twice).toEqual([]);
+    });
+});
+
+describe('the restaurant at Innertkirchen', () => {
     test('no bay is laid among its tables', () => {
+        const solids = WorldSights.solidsOf('gadmen-innertkirchen');
         const table = solids.filter(r => r.label === 'table');
         expect(table.length).toBeGreaterThan(8);
         for (const r of table) expect(WorldSights.onTerrace(r.x, r.z)).toBe(true);
-        expect(WorldSights.onTerrace(stop.slots[0].x, stop.slots[0].z)).toBe(false);
+        const { stops } = JSON.parse(readFileSync(new URL('../../worlds/haslital/manifest.json', import.meta.url), 'utf8'));
+        const { x, z } = stops.find(s => s.id === 'gadmen-innertkirchen-end').slots[0];
+        expect(WorldSights.onTerrace(x, z)).toBe(false);
     });
 });

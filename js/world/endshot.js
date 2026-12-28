@@ -137,7 +137,13 @@ class EndShot {
 
     // A stop's composed view set by hand, by stop id: {x, z, upM, bearing, pitch, hfov} (bearing degrees from north,
     // clockwise; pitch degrees, down negative), as StopScene.HOLDS. A stop's own data may carry one as `shot`
-    static get SHOTS() { return Object.freeze({}); }
+    static get SHOTS() {
+        return Object.freeze({
+            // From the way in, along the yard: the bikes, and the house with the blue shutters over them. The view the search
+            // took looked over a neighbour's roof, and the camera came down through it
+            'gotthard-north-start': Object.freeze({ x: 632.4, z: -495.2, upM: 2.1, bearing: 252, pitch: 0, hfov: 62 })
+        });
+    }
 
     // How far before a stop's turn-in the game takes over a bike at `speed` m/s
     static handoverM(speed) {

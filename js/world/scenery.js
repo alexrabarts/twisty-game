@@ -391,8 +391,6 @@ class Scenery {
     // Metres past the edge of every road band (its drawn width and the verge, RoadClearance) that the plan footprint
     // of each kind keeps clear: a tree's crown or a boulder, a house, a marker stone, a tuft, a landmark
     static get CLEAR_M() { return { tree: 2, boulder: 2, house: 0, stone: 0.15, tuft: 0.2, landmark: 3 }; }
-    // Metres along the ride a gate frame may be drawn from its gate, to keep its posts off a side road
-    static get GATE_SHIFT_M() { return 15; }
     static get BUILDING_REACH_M() { return 450; }
     // Past it the houses go on at their far level out to HOUSE_OUT_M, up to HOUSE_OUT_TRIANGLES of them, those in view
     // first, then the nearest. A house is about 14 px high at 450 m, and a village came in house by house on the way to
@@ -4946,28 +4944,6 @@ if ( vFadeCut != 0.0 ) {
         // Each tuft's place and size, for whatever measures the scenery thing by thing
         mesh.userData.tufts = sites.map(t => ({ x: t.x, y: t.y, z: t.z, green: t.green, radius: Scenery.tuftRadius(t.green, t.size), height: Scenery.tuftHeight(t.green, t.size) }));
         return mesh;
-    }
-
-    // Where a gate frame is drawn for a gate at ride distance s: s itself, or the nearest s within GATE_SHIFT_M (ahead
-    // first) where both posts (`out(sample)` metres either side of the centre line) stand clear of every side road; the
-    // ride's own band reaches them by design (they stand on its verge). The timing line stays at s; only the frame moves.
-    gateS(s, out, route) {
-        if (!this.roads) return s;
-        const p = {};
-        const clearAt = (at) => {
-            route.sample(at, p);
-            const o = out(p);
-            for (const side of [-1, 1]) {
-                const x = p.x + side * o * Math.cos(p.heading), z = p.z - side * o * Math.sin(p.heading);
-                if (this.roads.clearanceOfSides(x, z, 3) < 0.3) return false;
-            }
-            return true;
-        };
-        if (clearAt(s)) return s;
-        for (let d = 1; d <= Scenery.GATE_SHIFT_M; d++) {
-            for (const at of [s + d, s - d]) if (at >= 0 && at <= route.length && clearAt(at)) return at;
-        }
-        return s;
     }
 
     // Where a landmark stands: { x, z, yaw, rect }, its front (the model's -z) facing the ride, its walls `rect`

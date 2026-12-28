@@ -151,6 +151,11 @@ describe.each(stagesFor(ALL_STAGES))('the road signs of %s', (id) => {
         expect(bad).toEqual([]);
     });
 
+    test('no sign stands on a leg\'s stop or in the way in to it', () => {
+        const { env, signs } = read;
+        expect(signs.filter(q => env.stopAreas.some(area => area.holds(q.place.x, q.place.z, 1))).map(q => q.key)).toEqual([]);
+    });
+
     test('no sign stands in a side road\'s mouth; a give-way sign stands beside its own side road, clear of the ride', () => {
         const { env, signs } = read;
         const roads = new RoadClearance(env.route, env.data);
@@ -225,6 +230,8 @@ describe.each(stagesFor(ALL_STAGES))('the road signs of %s', (id) => {
         let warned = 0, total = 0;
         for (const h of pins) for (const dir of [1, -1]) {
             const by = curves.find(q => q.dir === dir && q.warns.s0 <= h.apex && q.warns.s1 >= h.apex);
+            // (nor is one whose sign belongs in a roadworks site, which has its own: RoadSigns.RULE worksM)
+            if (by && !signs.includes(by) && env.roadSigns.shut.some(v => by.s >= v.s0 - R.worksM && by.s <= v.s1 + R.worksM)) continue;
             // (a hairpin in a town is not signed, as no bend in a town is)
             if (!by && (env.data.manifest.towns || []).some(t => h.apex >= t.s0 && h.apex <= t.s1)) continue;
             total++;

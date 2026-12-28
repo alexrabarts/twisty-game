@@ -100,23 +100,7 @@ describe('the Tremola slice: no scenery in a road', () => {
     });
 });
 
-describe('the gate frames', () => {
-    test('no post of a gate frame stands in a side road (the start gate at Airolo stood in one)', async () => {
-        const { fetchFn } = diskFetch();
-        const env = await game.WorldEnvironment.load(new THREE.Scene(), { id: 'tremola', fetchFn, models: null, digest: async () => '0' });
-        await env.data.ensureChunks(env.data.manifest.chunks.map((_, k) => k));
-        const bands = roadBands(env, game.RoadSurface.VERGE_M);
-        const pos = env.gateMesh.geometry.attributes.position;
-        // The posts are the frame's vertices from the ground to 5.2 m over the road; any of them over a side band fails
-        const bad = [];
-        for (let i = 0; i < pos.count; i++) {
-            const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-            const near = clearanceOf(bands, [[x - 0.01, z - 0.01], [x + 0.01, z - 0.01], [x + 0.01, z + 0.01], [x - 0.01, z + 0.01]], y, y, g => g.kind === 'ride');
-            if (near.clearance < 0) bad.push(`(${x.toFixed(1)}, ${z.toFixed(1)}) ${near.clearance.toFixed(2)} m past side edge ${near.edgeId}`);
-        }
-        if (bad.length) throw new Error(`gate posts in a side road:\n${[...new Set(bad)].slice(0, 20).join('\n')}`);
-    }, 60000);
-
+describe('the roadworks sites', () => {
     test('nothing of a roadworks site stands in a side road', async () => {
         const { fetchFn } = diskFetch();
         const env = await game.WorldEnvironment.load(new THREE.Scene(), { id: 'tremola', fetchFn, models: null, digest: async () => '0' });
