@@ -1430,6 +1430,13 @@ class Game {
         return [...(this.warmCars || []), this.particles && this.particles.warmed, env && env.roadSigns && env.roadSigns.warmed].filter(Boolean);
     }
 
+    // The cracks, the scratches and the shards for the same frame (Damage)
+    wreckLooks() {
+        if (typeof Damage === 'undefined') return null;
+        const looks = this.wreckWarm || (this.wreckWarm = Damage.warm());
+        return { warm: () => { this.scene.add(looks); return () => this.scene.remove(looks); } };
+    }
+
     // The traffic for the same frame: a car of every model, near and far, and the crew, wherever they are. The first car
     // to come into view built its shaders on that frame, 346 ms with the driver's own cache empty (a player's first
     // ride). Returns what takes them out. The cars are kept: a shader goes with the last material that has it
@@ -1504,7 +1511,7 @@ class Game {
             if (typeof TubeShade !== 'undefined' && this.environment.tubeInfo) this.patchTubeMovers();
             if (typeof Effects !== 'undefined' && this.effectLevels && this.effectLevels.reflections === 'on') Effects.coatVehicles(this);
         }
-        const undo = [this.environment.roadworks, this.environment.roadSigns, this.particles].filter(part => part && part.warm).map(part => part.warm());
+        const undo = [this.environment.roadworks, this.environment.roadSigns, this.particles, this.environment.isWorld && this.wreckLooks()].filter(part => part && part.warm).map(part => part.warm());
         if (this.environment.isWorld) undo.push(this.warmTraffic());
         // (and the weather down the ride, a drop of it: WebGPU's renderer has no compile for prewarmWorldWeather to call)
         const falls = Object.values(this.weatherSystem ? this.weatherSystem.systems : {}).map(system => system.points).filter(points => !points.visible).map(points => [points, points.geometry.drawRange.count]);
@@ -1817,6 +1824,7 @@ class Game {
     // Put the bike back on the start line of the ride
     restartLeg() {
         this.endJumpCine();
+        if (this.wreck) this.endWreck();
         this.closeDrone(false);
         this.closeWorldConfirm();
         this.removeRunOverlays();
@@ -1921,6 +1929,7 @@ class Game {
     // The menu is the page without ?world: a ride goes back to it on a fresh page, which drops the ride's session
     returnToMenu() {
         this.endJumpCine();
+        if (this.wreck) this.endWreck();
         console.log('Returning to menu...');
         window.location.assign(window.location.pathname);
     }
@@ -4094,7 +4103,9 @@ class Game {
         // Get actual frame time and accumulate for fixed timestep
         const rawDeltaTime = Math.min(this.clock.getDelta(), 0.05); // Cap at 50ms
         // (a big jump runs slow, and the race clock with it: JumpCine)
-        const pace = this.jumpCine && !this.paused ? this.jumpCine.rate : 1;
+        // (and a crash the same: CrashCine. Its physics goes in finer steps then, or the loose rider would move nine times a second)
+        const film = this.paused ? null : this.crashCine || this.jumpCine, pace = film ? film.rate : 1;
+        this.fixedTimeStep = this.crashCine && !this.paused ? Math.max(0.12, pace) / 60 : 1 / 60;
         this.accumulatedTime += rawDeltaTime * pace;
         if (pace < 1 && !this.finished) this.startTime += rawDeltaTime * (1 - pace) * 1000;
         this.accumulatedTime = Math.min(this.accumulatedTime, this.maxAccumulatedTime); // Prevent spiral of death
@@ -4232,6 +4243,7 @@ class Game {
         this.sayFoot();
 
         this.updateWorldCrash(deltaTime);
+        this.stepWreck(deltaTime);
         if (this.runIn) this.stepRunIn(deltaTime);
 
         // Show wheelie help when over halfway round the course
@@ -4281,6 +4293,7 @@ class Game {
             if (touched && touched.kind === 'crash' && !this.finished) {
                 this.soundManager.playCrashSound();
                 this.showCrashNotification(this.vehicle.crashCause || undefined);
+                this.beginWreck();
             } else if (touched && touched.kind === 'bump' && !this.finished) {
                 showCallout(`Bumped ${touched.name}`, 'warn', Game.CALLOUT_MS.bump);
             }
@@ -4337,7 +4350,7 @@ class Game {
                 console.log('CRASHED! Hit a car at', (this.vehicle.speed * 2.237).toFixed(1) + ' mph');
 
                 // Spawn collision sparks at impact point
-                if (this.particles && car && car.carGroup) {
+                if (this.particles && car && car.carGroup && !this.environment.isWorld) {
                     const impactPoint = this.vehicle.position.clone();
                     const impactDir = new THREE.Vector3(
                         car.carGroup.position.x - this.vehicle.position.x,
@@ -4347,6 +4360,8 @@ class Game {
                     const sparkIntensity = Math.min(this.vehicle.speed / 40, 1.5);
                     this.particles.createCollisionSparks(impactPoint, impactDir, sparkIntensity);
                 }
+                this.vehicle.hitVehicle = car;
+                this.beginWreck();
             }
         }
         
@@ -4368,6 +4383,7 @@ class Game {
         this.updateRacePosition();
         this.updateCamera(rawDeltaTime);
         this.stepJumpCine(rawDeltaTime);
+        this.stepCrashCine(rawDeltaTime);
         // (the drone's camera, over the chase camera's, while it is out; the spot that hides it)
         this.stepDrone(rawDeltaTime);
         this.updateUI();
@@ -4481,7 +4497,7 @@ class Game {
                 at.y += 0.15;
                 const share = Math.min(1, this.vehicle.speed / 20);
                 if (this.vehicle.runoff) this.particles.createDustCloud(at, 0.4 + 0.6 * share);
-                else this.particles.createCollisionSparks(at, this.vehicle.velocity.clone().negate().setY(Math.abs(this.vehicle.speed) * 0.3), 0.3 + 0.5 * share);
+                else if (!this.wreck) this.particles.createCollisionSparks(at, this.vehicle.velocity.clone().negate().setY(Math.abs(this.vehicle.speed) * 0.3), 0.3 + 0.5 * share);
             }
         }
 
@@ -5264,6 +5280,7 @@ class Game {
         this.addScore(-Math.min(500, this.score));
         const distanceSoFar = vehicle.distanceTraveled;
         const lay = Game.layOf(vehicle, reason);
+        this.endWreck();
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;
         vehicle.position.set(pose.x, pose.y, pose.z);
@@ -5542,6 +5559,7 @@ class Game {
 
         const distanceSoFar = vehicle.distanceTraveled;
         const lay = Game.layOf(vehicle, reason);
+        this.endWreck();
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;
         vehicle.position.set(point.x + lateral * Math.cos(point.heading), point.y, point.z - lateral * Math.sin(point.heading));
@@ -5710,6 +5728,59 @@ class Game {
         cine.step(dt, v);
         if (cine.down && cine.view) { StopScene.hideBars(cine.view); cine.view = null; }
         if (cine.done || this.finished || this.stopScene || this.drone) { this.endJumpCine(); return; }
+        cine.place(this.camera, v);
+    }
+
+    // A world crash has happened (Wreck): what was hit, its damage, and the scene of it. Once a crash, from wherever it is
+    // raised; a crash nothing announced is picked up by stepWreck
+    beginWreck() {
+        const env = this.environment, v = this.vehicle;
+        if (typeof Wreck === 'undefined' || !env || !env.isWorld || !v || !v.crashed || this.wreck || this.finished) return;
+        const block = v.riderBlock, heading = Number.isFinite(v.rodeYaw) ? v.rodeYaw : v.yawAngle;
+        const wall = v.crashWhy === 'wall' || v.crashWhy === 'building' || !!(block && block.on);
+        if (wall && !v.hitVehicle && !(v.riderHit && v.riderHit.on)) {
+            if (block && block.on) v.hitFrom(v.position.x - block.x, v.position.z - block.z);
+            else v.hitFrom(-Math.sin(heading), -Math.cos(heading));
+        }
+        const rf = v.riderFall, over = (x, z) => env.ground.groundY(x, z, null);
+        // (near the bike its own strand of the road, where another passes over or under)
+        const ground = (x, z) => (rf && rf.on ? v.riderGroundY(x, z) : over(x, z));
+        this.wreck = new Wreck.Scene(v, { scene: this.scene, ground, other: v.hitVehicle || null, wall, traffic: this.traffic });
+        v.hitVehicle = null;
+        this.endJumpCine();
+        const clear = (eye, at) => {
+            const near = StopScene.facesNear((x, z, reach) => env.cameraFaces(x, z, reach), (eye.x + at.x) / 2, (eye.z + at.z) / 2, 12);
+            return EndShot.faceShare(near, at, eye, 0) >= 1;
+        };
+        this.crashCine = this.drone || this.stopScene ? null : CrashCine.begin(this.wreck, v, { ground: over, clear });
+        if (this.crashCine) this.crashCine.view = StopScene.showBars(document);
+    }
+
+    // One step of it on the physics' time; it is over as soon as the bike is put back on the road
+    stepWreck(dt) {
+        if (!this.wreck) {
+            if (this.vehicle.crashed) this.beginWreck();
+            return;
+        }
+        if (!this.vehicle.crashed || this.finished) this.endWreck();
+        else this.wreck.step(dt);
+    }
+
+    endWreck() {
+        if (this.wreck) this.wreck.end();
+        this.wreck = null;
+        this.vehicle.hitVehicle = null;
+        if (this.crashCine) StopScene.hideBars(this.crashCine.view);
+        this.crashCine = null;
+        this.fixedTimeStep = 1 / 60;
+    }
+
+    stepCrashCine(dt) {
+        if (this.wreck) this.wreck.draw();
+        const cine = this.crashCine, v = this.vehicle;
+        if (!cine) return;
+        cine.step(dt, v);
+        if (cine.done || this.drone || this.stopScene) { this.endWreck(); return; }
         cine.place(this.camera, v);
     }
 
@@ -5948,6 +6019,7 @@ class Game {
         const distanceSoFar = vehicle.distanceTraveled;
         const start = environment.startPosition();
         const lay = Game.layOf(vehicle, reason);
+        this.endWreck();
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;
         if (pose) {

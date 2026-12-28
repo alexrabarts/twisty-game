@@ -3715,4 +3715,12 @@ The same day the owner found four times too much on the road: `Vehicle.SAVE_LEAN
 
 ## Woods on the far slopes (2026-12-28)
 
-Photo pass, the Susten looking down the valley (IMG 7144). Past the modelled trees a wood was one flat green. The land's shader tells a wood by its colour and draws crowns on it from 350 m, whole at 900 m (`LandShade.FAR.woodM`): three turned layers of one crown to a cell, of 6 m or 0.65% of the distance, tilted to the sun, with glades. One layer alone stood in rows like knitting. Crowns drawn from 90 m on looked like pea pods, so nearer (`floorM`) the ground between the modelled trees is the dark floor of a wood.
+Photo pass, the Susten looking down the valley. Past the modelled trees a wood was one flat green. The land's shader tells a wood by its colour and draws crowns on it from 350 m, whole at 900 m (`LandShade.FAR.woodM`): three turned layers of one crown to a cell, of 6 m or 0.65% of the distance, tilted to the sun, with glades. One layer alone stood in rows like knitting. Crowns drawn from 90 m on looked like pea pods, so nearer (`floorM`) the ground between the modelled trees is the dark floor of a wood.
+
+## Crash physics, damage and rag dolls (2026-12-28)
+
+The owner asked for crashes by the relative momentum of the vehicles, "like pool balls but then taking into account how much energy is absorbed by the vehicles crushing", with that energy setting the damage; bending, scrapes, lost parts, cracked glass, rag dolls for riders and drivers, and slow motion as in a jump. `.agent/system/world.md` ("The crash as physics") has the rules.
+
+- **Numbers**: a 270 kg bike and rider at 25 m/s into a hatchback coming at 15 m/s: the bike goes back at 9.6 m/s, the car slows by 7.8, 176 kJ go into the two bodies. Into a parked one at 5 m/s: 17 % bounce, 6 cm of dent.
+- **Kept**: which touch is a crash and which a bump (`Traffic.CONTACT`), the restart and the penalty.
+- **Cost**: making the wreck takes 17 to 38 ms once, in the frames the scene holds still at the hit. Tried on both renderers: head-on, side of a van, rear end, a rider of the group, a wall, a slide.
