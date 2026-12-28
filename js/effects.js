@@ -307,40 +307,65 @@ const Effects = {
         if (g.setVisor && typeof VisorRain !== 'undefined') g.setVisor(VisorRain.reaching(game));
     },
 
-    // The clear coat: a second, sharp lobe of the environment over paint, visors and tanks. One uniform for all; a
-    // material is patched once, the first time the effect is on, and at 0 the lobe adds nothing
+    // The clear coat: a second, sharp lobe of the environment and of the sun over every painted part of every vehicle
+    // (the bikes, the cars and coaches, the parked ones, the works' van and digger). One uniform for all; a material is
+    // patched once, and at 0 the lobe adds nothing. A material that is several finishes joined says which of its corners
+    // are lacquered in a varying, `mask` (BikeModels' joined parts, CarModels' far level)
     coatUniform: { value: 0 },
+    coated: new WeakSet(),
 
-    coat(material) {
-        if (!material || material.userData.coat || !material.isMeshStandardMaterial) return;
-        material.userData.coat = true;
-        const before = material.onBeforeCompile;
-        const key = `${material.customProgramCacheKey()}|coat`;
+    // The names of the finishes that wear it in the model files
+    LACQUER: /^(paint(_.*)?|accent|white|stripe(_accent)?|graphic(_dark)?|gloss(_black)?|black_gloss|helmet(_accent)?|visor(_accent)?)$/,
+    lacquered(material) {
+        return !!material && !material.transparent && Effects.LACQUER.test(material.name || '');
+    },
+
+    coat(material, mask = '') {
+        if (!material || Effects.coated.has(material) || !material.isMeshStandardMaterial) return;
+        Effects.coated.add(material);
+        const before = material.onBeforeCompile, keyOf = material.customProgramCacheKey;
+        const share = mask ? `uCoat * ${mask}` : 'uCoat';
+        // (the lamps' part: each light's own mirror image in the lacquer, a GGX lobe, before its shadow is lost)
+        const lobe = 'vec3 irradiance = dotNL * directLight.color;';
+        const lights = THREE.ShaderChunk.lights_physical_pars_fragment;
+        if (!lights.includes(lobe)) throw new Error("Effects.coat: three's physical light has no irradiance line");
         material.onBeforeCompile = (shader, renderer) => {
             if (before) before.call(material, shader, renderer);
             shader.uniforms.uCoat = Effects.coatUniform;
             shader.fragmentShader = shader.fragmentShader
-                .replace('#include <common>', '#include <common>\nuniform float uCoat;')
+                .replace('#include <common>', '#include <common>\nuniform float uCoat;\nvec3 coatLamps = vec3( 0.0 );')
+                .replace('#include <lights_physical_pars_fragment>', lights.replace(lobe, `${lobe}
+    {
+        vec3 coatH = normalize(directLight.direction + geometryViewDir);
+        float coatNH = saturate(dot(geometryNormal, coatH)), coatVH = saturate(dot(geometryViewDir, coatH));
+        float coatD = coatNH * coatNH * (0.0004 - 1.0) + 1.0;
+        coatLamps += irradiance * (0.08 + 0.92 * pow(1.0 - coatVH, 5.0)) * min(24.0, 0.0004 / (4.0 * coatD * coatD));
+    }`))
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
-if (uCoat > 0.0) {
-    // A clear lacquer over the base: Schlick's Fresnel at an index of 1.5, the environment at a near-mirror roughness
+if (${share} > 0.0) {
+    // A clear lacquer over the base: Schlick's Fresnel, the environment at a near-mirror roughness. Square on it
+    // mirrors 0.12, three times a real lacquer: at 0.04 it could not be told from the bare paint
     float coatNV = saturate(dot(geometryNormal, geometryViewDir));
-    float coatF = (0.04 + 0.96 * pow(1.0 - coatNV, 5.0)) * uCoat;
-    vec3 coatLight = getIBLRadiance(geometryViewDir, geometryNormal, 0.03);
+    float coatF = (0.08 + 0.92 * pow(1.0 - coatNV, 5.0)) * ${share};
     reflectedLight.directDiffuse *= 1.0 - coatF;
-    reflectedLight.directSpecular *= 1.0 - coatF;
+    reflectedLight.directSpecular = reflectedLight.directSpecular * (1.0 - coatF) + coatLamps * ${share};
     reflectedLight.indirectDiffuse *= 1.0 - coatF;
+#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+    // (the sky's map has no land in it, and a car's side mirrored the sky down to its sill: under the skyline the lacquer
+    // mirrors the dark ground, and the line between the two runs along the body)
+    float coatUp = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix).y;
+    vec3 coatLight = getIBLRadiance(geometryViewDir, geometryNormal, 0.03) * mix(0.22, 1.2, smoothstep(0.02, 0.12, coatUp));
     reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - coatF) + coatLight * coatF;
-}
-#endif`);
+#endif
+}`);
         };
-        material.customProgramCacheKey = () => key;
+        material.customProgramCacheKey = () => `${keyOf.call(material)}|coat${mask}`;
         material.needsUpdate = true;
     },
 
-    // The coated parts of every bike on the road: the paint, the tank, the helmet and the visor (the vehicle contract:
-    // .agent/system/rendering.md, "Contract")
+    // The coated parts of every bike on the road: its painted finishes by their names, and the frame, the tank, the
+    // helmet and the visor of a bike that has no model (the vehicle contract: .agent/system/rendering.md, "Contract").
+    // The cars and the works' vehicles are coated where they are made
     coatVehicles(game) {
         const vehicles = [game.vehicle, ...((game.traffic && game.traffic.motorcycles) || [])].filter(Boolean);
         for (const vehicle of vehicles) {
@@ -348,10 +373,18 @@ if (uCoat > 0.0) {
             const stamp = parts.map(part => (part && part.uuid) || '').join();
             if (vehicle.coated === stamp) continue;
             vehicle.coated = stamp;
+            const root = vehicle.group || vehicle.bikeGroup;
+            if (root) root.traverse(o => {
+                for (const m of o.material ? [].concat(o.material) : []) {
+                    if (m.name === 'joined') Effects.coat(m, 'vFinish.w');
+                    else if (Effects.lacquered(m)) Effects.coat(m);
+                }
+            });
             for (const part of parts) {
                 if (!part) continue;
-                if (part.material) [].concat(part.material).forEach(m => Effects.coat(m));
-                if (part.traverse) part.traverse(o => { if (o.material) [].concat(o.material).forEach(m => Effects.coat(m)); });
+                const each = m => { if (m.name !== 'joined') Effects.coat(m); };
+                if (part.material) [].concat(part.material).forEach(each);
+                if (part.traverse) part.traverse(o => { if (o.material) [].concat(o.material).forEach(each); });
             }
         }
     }

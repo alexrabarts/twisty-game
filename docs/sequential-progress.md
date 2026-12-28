@@ -3540,6 +3540,16 @@ The owner saw rocks pop in with more detail, and trees fade in quickly, and aske
 
 A minute of leg 3, High: 60 frames a second in both renderers, the work of a frame as before (median 11.7 and 9.2 ms, 11.6 and 9.0 before).
 
+## A glossy clear coat on every vehicle (2026-12-28)
+
+The owner asked for it. `Effects.coat` lays a thin lacquer over a material: a sharp second highlight from the sun and the lamps, and the sky mirrored more towards the edges (Fresnel 0.08 to 1), with the skyline drawn sharp in it. It goes on by the finish's name (`Effects.lacquered`: paint, accents, graphics, helmets and visors, not rubber, metal, seats or plastic).
+
+- Bikes and riders' helmets, near and far (`vFinish.w` in the joined crew bikes), traffic near and far, the nearest parked vehicles, and the roadworks' vans and diggers.
+- Not coated: the trains and the cable cars (their materials take no such light), and the ghosts.
+- A coat goes on after `LandShade.patch`, which overwrites `onBeforeCompile`.
+
+654 of 654 tests in the eleven closest files.
+
 ## The bank's ends closed, and laid in short pieces (2026-12-28)
 
 The bank under a side road's hanging edge (PR 121) had two faults, found by its full run: an open end was a wall end with an open side beside it, and over a long segment one face hung over a hollow. It is now laid in pieces of 4 m at the most (`RoadMesh.BANK_PIECE_M`), and an end that no segment goes on from is closed down to the land (`bankEnd`).
