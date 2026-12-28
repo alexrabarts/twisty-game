@@ -691,13 +691,21 @@ void main() {
     // slice of it where it is not. A far tile is drawn without the cut, and made for the strip at once it was 20 ms
     static landReady(env, state, key) {
         if (!env.cutsOfSteps || !env.cutCache || env.cutCache.has(key)) return true;
-        if (!state.cutting) state.cutting = { key, steps: env.cutsOfSteps(key) };
+        if (!state.cutting) state.cutting = { key, steps: Streams.cutSteps(env, key) };
         if (state.cutting.key !== key) return false;
         const until = performance.now() + Streams.CUT_MS;
         let done = false;
         do done = state.cutting.steps.next().done; while (!done && performance.now() < until);
         if (done) state.cutting = null;
         return done;
+    }
+
+    // The walls near the tile planned first, each in steps: the cut asks for them all at once, and the plans it found
+    // missing were made there and then (23 ms in one frame on leg 7)
+    static *cutSteps(env, key) {
+        const [tx, tz] = key.split(',').map(Number), m = WorldData.TILE_M;
+        if (env.wallPlansNear) yield* env.wallPlansNear([tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]);
+        return yield* env.cutsOfSteps(key);
     }
 
     // The time a frame may spend on it

@@ -1954,6 +1954,11 @@ void main() {`)
     // { kind, face, u, width, height, lintel, jamb, sill, step, floor, style, tone, window } with `face` an index into
     // Scenery.faces(foot.rect) and `u` the door's middle along it
     doorOf(foot, seed, others = [], avoid = [], access = undefined) {
+        return Scenery.drain(this.doorOfSteps(foot, seed, others, avoid, access));
+    }
+
+    // The same in steps, a few places along a face at a time (whole, a house on a steep slope took 11 ms of a frame)
+    *doorOfSteps(foot, seed, others = [], avoid = [], access = undefined) {
         const D = Scenery.DOOR;
         const g = this.ground;
         if (!foot || !g || !g.tileHeight) return null;
@@ -1987,7 +1992,7 @@ void main() {`)
         };
         // Whether the door may stand there: the land falls no more than `fall` across it, stays under the sill in front
         // out to its swing, and no point of it or its swing is on water, a wall's or a fall's zone or another house
-        const fits = (f, u, half, swing, sill, step) => {
+        const fits = function* (f, u, half, swing, sill, step) {
             // (read again at a finer step, the sill raised to the highest land found: the land between two readings of
             // the first pass stood 0.2 m over a sill)
             for (let k = -half; k <= half + 1e-6; k += 0.1) {
@@ -2000,7 +2005,8 @@ void main() {`)
                 }
             }
             if (sill - step > D.fall) return null;
-            for (let d = 0.9; d <= swing + 1e-6; d += 0.15) {
+            for (let d = 0.9, row = 1; d <= swing + 1e-6; d += 0.15, row++) {
+                if (row % 4 === 0) yield;
                 for (let k = -half; k <= half + 1e-6; k += 0.1) {
                     const p = at(f, u + k, d);
                     const y = land(...p);
@@ -2012,7 +2018,7 @@ void main() {`)
         // The place along face `f` (index i) with the most room over the sill, at least `need`; of equal room the one
         // nearest the face's middle, so a door is not pushed to a corner. `also(u, sill)` may refuse a place. (The land is
         // read first, the rest only for the best places: most faces show too little plinth for any door)
-        const along = (f, i, spec, need, also = () => true) => {
+        const along = function* (f, i, spec, need, also = () => true) {
             const half = spec.w / 2 + spec.jamb;
             const span = f.length / 2 - half - D.corner;
             if (span < 0) return null;
@@ -2021,6 +2027,7 @@ void main() {`)
             const steps = Math.floor(span / D.step + 1e-6);
             for (let k = -steps; k <= steps; k++) {
                 const u = k * D.step;
+                if ((k + steps) % 8 === 7) yield;
                 const y = land(...at(f, u, 0.15));
                 if (y === null || foot.floor - D.head - y < need) continue;
                 // (clear of the front door and its steps: `avoid` [{face, u0, u1}])
@@ -2031,7 +2038,8 @@ void main() {`)
             }
             list.sort((p, q) => (Math.abs(p.room - q.room) > 0.05 ? q.room - p.room : Math.abs(p.u) - Math.abs(q.u)));
             for (const c of list) {
-                const fine = fits(f, c.u, half, spec.swing, c.sill, c.step);
+                yield;
+                const fine = yield* fits(f, c.u, half, spec.swing, c.sill, c.step);
                 if (!fine) continue;
                 const room = foot.floor - D.head - fine.sill;
                 if (room >= need && also(c.u, fine.sill)) return { ...c, ...fine, room };
@@ -2040,17 +2048,17 @@ void main() {`)
         };
         const cellar = { ...D.cellar, w: pick(D.cellar.width, 61) };
         let low = null;
-        faces.forEach((f, i) => {
-            const at = along(f, i, cellar, cellar.height[0] + cellar.lintel);
-            if (at && (!low || at.room > low.room + 0.05)) low = at;
-        });
+        for (let i = 0; i < faces.length; i++) {
+            const best = yield* along(faces[i], i, cellar, cellar.height[0] + cellar.lintel);
+            if (best && (!low || best.room > low.room + 0.05)) low = best;
+        }
         if (!low) return null;
         const f = faces[low.face];
         // A garage door where a drive reaches it (Scenery.driveReaches): on that face by the house's own rule, or where the
         // import's record puts it
         const garage = { ...D.garage, w: pick(D.garage.width, 62) };
         let wide = null;
-        if (access === undefined) wide = along(f, low.face, garage, garage.height[0] + garage.lintel, (u, sill) => this.driveReaches(f, u, sill));
+        if (access === undefined) wide = yield* along(f, low.face, garage, garage.height[0] + garage.lintel, (u, sill) => this.driveReaches(f, u, sill));
         else {
             const at = this.driveReaches(null, 0, 0, access, foot);
             if (at) {
@@ -2058,7 +2066,7 @@ void main() {`)
                 const half = garage.w / 2 + garage.jamb;
                 const u = Math.max(-(g2.length / 2 - half - D.corner), Math.min(g2.length / 2 - half - D.corner, at.u));
                 const need = garage.height[0] + garage.lintel;
-                const s0 = g2.length / 2 - half - D.corner >= 0 && !avoid.some(a => a.face === at.face && u + half > a.u0 && u - half < a.u1) ? fits(g2, u, half, garage.swing, at.y, at.y) : null;
+                const s0 = g2.length / 2 - half - D.corner >= 0 && !avoid.some(a => a.face === at.face && u + half > a.u0 && u - half < a.u1) ? yield* fits(g2, u, half, garage.swing, at.y, at.y) : null;
                 // (its sill at the record's height: the land laid to the drive meets it)
                 if (s0 && s0.sill <= at.y + 0.05 && foot.floor - D.head - at.y >= need) wide = { face: at.face, u, room: foot.floor - D.head - at.y, sill: at.y, step: s0.step };
             }
@@ -2250,6 +2258,11 @@ void main() {`)
     // door whose side the import chose). `taken`: the plans of the house's other door's steps, which no flight enters;
     // `landing`: the depth of its landing, and of a flight along the wall
     stepsOf(front, plots = [], loose = false, taken = [], landing = Scenery.STEPS.landing) {
+        return Scenery.drain(this.stepsOfSteps(front, plots, loose, taken, landing));
+    }
+
+    // The same in steps, a few treads at a time (whole, one flight of a high door took 7 ms of a frame)
+    *stepsOfSteps(front, plots = [], loose = false, taken = [], landing = Scenery.STEPS.landing) {
         const S = Scenery.STEPS, g = this.ground;
         const [nx, nz] = front.facing, ux = -nz, uz = nx;
         const width = Math.max(S.wide, front.width + 2 * S.margin);
@@ -2281,7 +2294,7 @@ void main() {`)
         // The landing, open land under it
         for (let d = 0.1; d <= landing + 0.2 + 1e-6; d += 0.3) for (let k = -width / 2; k <= width / 2 + 1e-6; k += width / 4) if (!open(...door(d, k))) return { blocked: true };
         // A flight from `origin` along the unit `t`, `w` wide about it (`s` the unit across): its treads, or null
-        const flightOf = (way, origin, t, w) => {
+        const flightOf = function* (way, origin, t, w) {
             const s = [-t[1], t[0]];
             const p = (a, c) => [origin[0] + t[0] * a + s[0] * c, origin[1] + t[1] * a + s[1] * c];
             const across = (a) => {
@@ -2301,12 +2314,14 @@ void main() {`)
                 if (n > most) return null;
                 const at = across(n * S.run + 0.15);
                 if (!at) return null;
+                if (n % 6 === 5) yield;
                 foot = at.high;
                 if ((front.y - foot) / (n + 1) <= S.rise) break;
             }
             const drop = front.y - foot, rise = drop / (n + 1), length = n * S.run;
             const lows = [];
             for (let k = 1; k <= n; k++) {
+                if (k % 3 === 0) yield;
                 const mid = across((k - 0.5) * S.run), ends = [across((k - 1) * S.run + 0.05), across(k * S.run - 0.05)];
                 // (no land over a tread, and no tread over land that falls across it by more than SPREAD: a flight
                 // across a slope stands on the land at one side only)
@@ -2317,11 +2332,12 @@ void main() {`)
             const rect = { x: origin[0] + t[0] * length / 2, z: origin[1] + t[1] * length / 2, heading: Math.atan2(t[0], t[1]), along: Math.max(length, 0.01), across: w };
             return { way, n, rise, drop, origin, t, w, lows, rect };
         };
+        yield;
         const ways = [
-            flightOf('out', door(landing, 0), [nx, nz], width),
+            yield* flightOf('out', door(landing, 0), [nx, nz], width),
             // (along the wall: the landing's depth wide, from its side)
-            flightOf('right', door(landing / 2, width / 2), [ux, uz], landing),
-            flightOf('left', door(landing / 2, -width / 2), [-ux, -uz], landing)
+            yield* flightOf('right', door(landing / 2, width / 2), [ux, uz], landing),
+            yield* flightOf('left', door(landing / 2, -width / 2), [-ux, -uz], landing)
         ].filter(Boolean);
         if (!ways.length) return { blocked: true };
         // (straight out unless along the wall saves three steps)
@@ -2760,12 +2776,12 @@ void main() {`)
             c.front = Scenery.frontDoor(c);
             const others = plots.filter(o => !Scenery.inRect(o.rect, b.x, b.z));
             yield;
-            c.steps = c.front ? self.stepsOf(c.front, others) : null;
+            c.steps = c.front ? yield* self.stepsOfSteps(c.front, others) : null;
             yield;
             // (a front door whose side the import chose, which has a way to it, keeps its side: its steps may stand where
             // a flight on the house's own choice would not, short of water; where none can, it has none, counted)
             if (b.facing !== undefined && c.steps && c.steps.blocked) {
-                c.steps = self.stepsOf(c.front, [], true);
+                c.steps = yield* self.stepsOfSteps(c.front, [], true);
                 yield;
                 if (c.steps.blocked && !pose.freed) (self.frontsUnresolved || (self.frontsUnresolved = new Set())).add(`${Math.round(b.x)},${Math.round(b.z)}`);
             }
@@ -2781,7 +2797,7 @@ void main() {`)
                 yield;
                 if (c.ramp.blocked) {
                     c.ramp = null;
-                    c.wagonSteps = self.stepsOf(c.wagon, [], true);
+                    c.wagonSteps = yield* self.stepsOfSteps(c.wagon, [], true);
                     yield;
                     if (c.wagonSteps.blocked) c.wagonNone = true;
                 }
@@ -2790,19 +2806,19 @@ void main() {`)
                 const wagon = c.wagonSteps && c.wagonSteps.flight ? c.wagonSteps.rects : c.ramp && c.ramp.ramp ? [c.ramp.rect] : null;
                 if (wagon && c.steps && c.steps.flight && c.steps.rects.some(p => wagon.some(q => Scenery.rectsMeet(p, q)))) {
                     yield;
-                    const front = self.stepsOf(c.front, [], true, wagon);
+                    const front = yield* self.stepsOfSteps(c.front, [], true, wagon);
                     let other = null;
                     if (front.flight && !front.high) c.steps = front;
                     else if (c.wagonSteps && c.wagonSteps.flight) {
                         yield;
-                        other = self.stepsOf(c.wagon, [], true, c.steps.rects);
+                        other = yield* self.stepsOfSteps(c.wagon, [], true, c.steps.rects);
                         if (other.flight) c.wagonSteps = other;
                     }
                     if (c.steps !== front && !(other && other.flight)) {
                         // (no other way for either: the front door's stand STEPS.shy less far out, so one runs into the other with
                         // no two faces in one plane)
                         yield;
-                        const shy = self.stepsOf(c.front, [], true, [], Scenery.STEPS.landing - Scenery.STEPS.shy);
+                        const shy = yield* self.stepsOfSteps(c.front, [], true, [], Scenery.STEPS.landing - Scenery.STEPS.shy);
                         if (shy.flight) c.steps = shy;
                     }
                 }
@@ -2881,7 +2897,7 @@ void main() {`)
             yield;
             const keep = c.front ? [Scenery.frontKeep(c.front, c.steps)] : [];
             if (c.wagon) keep.push(Scenery.frontKeep(c.wagon, c.wagonSteps || null));
-            c.door = this.doorOf(c.foot, [c.x, c.z], feet, keep, c.access);
+            c.door = yield* this.doorOfSteps(c.foot, [c.x, c.z], feet, keep, c.access);
             if (c.door) c.cost += Scenery.doorTriangles(c.door, 'near');
         }
 
@@ -3683,7 +3699,18 @@ if ( vFadeCut != 0.0 ) {
     // asks for its kind to be chosen again, so what has gone, or the level faded from, is no longer drawn. No allocation
     stepFades(dt) {
         const set = this.fadingSet;
-        if (!set || !set.size) return;
+        if (set && set.size) this.moveFades(set, dt);
+        if (this.treesFadedS === undefined) return;
+        this.treesFadedS += Math.max(0, dt);
+        if (this.treesFadedS >= Scenery.FADED_WAIT_S) this.treesDirty = true;
+    }
+
+    // How long a tree's ended fade waits for the next choice of the trees. What has gone is drawn at a share of nothing
+    // till then, so nothing shows; each end asked for a choice of its own before, more than the bike's moves did (286 of
+    // 529 in a minute at 28 m/s, 3 ms each), and at that pace a move comes first
+    static get FADED_WAIT_S() { return 0.3; }
+
+    moveFades(set, dt) {
         const step = Math.max(0, dt) / Scenery.FADE_S;
         for (const st of set) {
             st.amount = Math.min(1, Math.max(0, st.amount + step * st.dir));
@@ -3698,8 +3725,8 @@ if ( vFadeCut != 0.0 ) {
             if (st.dir < 0 || st.old || st.later) {
                 st.old = null;
                 st.later = false;
-                if (st.kind === 'tree') this.treesDirty = true;
-                else this.capsDirty = true;
+                if (st.kind !== 'tree') this.capsDirty = true;
+                else if (this.treesFadedS === undefined) this.treesFadedS = 0;
             }
         }
     }
@@ -4167,6 +4194,20 @@ if ( vFadeCut != 0.0 ) {
         return housesBefore !== JSON.stringify(pick.houses);
     }
 
+    // The `count` nearest of a list of sites by their distance `d`, nearest first, and any others as near as the furthest
+    // of them falls in: the distances are counted in rings of 8 m and only the rings that hold the count are sorted.
+    // Sorting the whole list was half the time of a choice of the trees
+    static nearestOf(sites, count) {
+        if (count <= 0) return [];
+        const nearer = (a, b) => a.d - b.d;
+        if (sites.length <= count) return sites.sort(nearer);
+        const last = 1023, rings = new Uint32Array(last + 1);
+        for (const site of sites) rings[Math.min(last, site.d >> 3)]++;
+        let ring = 0;
+        for (let sum = rings[0]; sum < count; sum += rings[ring]) ring++;
+        return sites.filter(site => Math.min(last, site.d >> 3) <= ring).sort(nearer);
+    }
+
     // Draws the window's trees, each at its level. Of the trees of every tile, nearest the bike first: the share the
     // quality level draws, at most TREE_CAP, while the triangle cap has room for each at its far level after
     // TREE_NEAR_KEPT near trees' worth of it (the houses, the boulders and the stones come first). The trees drawn and
@@ -4176,7 +4217,7 @@ if ( vFadeCut != 0.0 ) {
     // times the share), the rest far. A tree that comes, goes or changes its level in view fades. So the nearest trees
     // are always drawn, and the window holds no more than the cap, or what TREES_LEAST takes over it, and HOLD_OVER over
     // that at the most while it holds.
-    // Read again when the tiles change, for every TREE_RANK_M the bike moves and when a fade ends
+    // Read again when the tiles change, for every TREE_RANK_M the bike moves and FADED_WAIT_S after a fade ends
     rankTrees(bike, force = false) {
         if (!bike) return;
         if (Scenery.onCard()) {
@@ -4191,6 +4232,7 @@ if ( vFadeCut != 0.0 ) {
         const still = this.holdsStill(last, bike, 'treeTiles');
         this.treeBike = { x: bike.x, z: bike.z };
         this.treesDirty = false;
+        this.treesFadedS = undefined;
         const fades = this.fades || (this.fades = new Map());
         const stamp = this.treeStamp = (this.treeStamp || 0) + 1;
         // The tiles nearest first, and their trees until the cap is sure to be among them: a tile whose nearest point
@@ -4212,20 +4254,30 @@ if ( vFadeCut != 0.0 ) {
             const past = all.length >= Scenery.TREE_CAP && d > furthest;
             for (const site of held.treeSites) {
                 if (past && (!this.view || !fades.has(site.key))) continue;
-                site.d = Math.hypot(site.x - bike.x, site.z - bike.z);
-                if (!past) furthest = Math.max(furthest, site.d);
+                const dx = site.x - bike.x, dz = site.z - bike.z;
+                site.d = Math.sqrt(dx * dx + dz * dz);
+                if (!past && site.d > furthest) furthest = site.d;
                 all.push(site);
             }
         }
-        all.sort((a, b) => a.d - b.d);
-        // Which are in view, and which of those are drawn and held
+        // Which of those drawn are in view and held, and the rest a choice may take. A dense window has near 10 000 trees
+        // of which TREE_CAP at the most are drawn: whether a tree is in view is asked only where the answer is used
         const holdM = (this.treeReachM || Infinity) * Scenery.HOLD_REACH;
+        const had = [], chosen = [], free = [];
         for (const site of all) {
-            site.seen = this.inView(site.x, site.cy, site.z, site.r);
+            const st = fades.get(site.key);
+            site.seen = null;
+            if (st || still) site.seen = this.inView(site.x, site.cy, site.z, site.r);
+            if (st) had.push(site);
             // (while the view holds still the reach holds nothing back: a share stepped down made the last reach shorter,
             // and the far trees past it went in view, 141 at 2 km on a stand of leg 2)
-            site.keep = site.seen && (still || site.d <= holdM) && Scenery.shown(fades.get(site.key));
+            site.keep = !!st && site.seen && (still || site.d <= holdM) && Scenery.shown(st);
+            // (while the view holds still, none in view is taken)
+            if (site.keep) chosen.push(site);
+            else if (!still || !site.seen) free.push(site);
         }
+        const nearer = (a, b) => a.d - b.d;
+        chosen.sort(nearer);
         // (the houses further out are on top of the shares, HOUSE_OUT_TRIANGLES; not in a window larger than the base
         // one, whose spare the trees and the held things fill already: there the many trees give them their room)
         const larger = (this.caps || Scenery.capsOf()).scale > 1;
@@ -4244,13 +4296,8 @@ if ( vFadeCut != 0.0 ) {
         const want = Math.min(Scenery.TREE_CAP, Math.ceil(total * this.treeShare));
         // The held trees first; over the room by more than HOLD_OVER, or over the share, the furthest of them go, with a
         // fade. While the view holds still (holdsStill) the share does not take them: only the room's overflow does
-        const chosen = [];
         let spent = 0;
-        for (const site of all) {
-            if (!site.keep) continue;
-            chosen.push(site);
-            spent += site.cost;
-        }
+        for (const site of chosen) spent += site.cost;
         room -= spent;
         // (and no more than the quality level's share: a step down the ladder lets them go, with a fade)
         const over = this.holdOver(still);
@@ -4259,20 +4306,19 @@ if ( vFadeCut != 0.0 ) {
             site.keep = false;
             room += site.cost;
             spent -= site.cost;
+            if (!still) free.push(site);
         }
-        // Then the rest, nearest first, while the share and the room allow; while the view holds still, none in view
+        // Then the rest, nearest first, while the share and the room allow
         let reachM = 0;
-        for (const site of all) {
-            if (site.keep) continue;
+        for (const site of Scenery.nearestOf(free, want - chosen.length)) {
             if (chosen.length >= want || site.cost > room) break;
-            if (still && site.seen) continue;
             chosen.push(site);
             room -= site.cost;
             spent += site.cost;
             reachM = site.d;
         }
         if (reachM > 0) this.treeReachM = reachM;
-        chosen.sort((a, b) => a.d - b.d);
+        chosen.sort(nearer);
         room += kept;
         room = Math.min(room, open - spent);
         const most = { near: this.treeNear, mid: Math.round(Scenery.TREE_MID_CAP * this.treeShare) };
@@ -4312,7 +4358,7 @@ if ( vFadeCut != 0.0 ) {
             counts[level]++;
             site.picked = stamp;
             const st = this.fadeOf(site.key, 'tree');
-            this.fadeTo(st, level, site.seen);
+            this.fadeTo(st, level, site.seen === null ? this.inView(site.x, site.cy, site.z, site.r) : site.seen);
             st.stamp = stamp;
             st.slots.length = 0;
             draw(site, st, st.level, false);
@@ -4320,7 +4366,7 @@ if ( vFadeCut != 0.0 ) {
             if (st.old) spent += draw(site, st, st.old, true);
         }
         // The trees no longer chosen: in view they fade out, drawn until they have gone; out of view they go now
-        for (const site of all) {
+        for (const site of had) {
             if (site.picked === stamp) continue;
             const st = fades.get(site.key);
             if (!st || !this.fadeOut(st, site.seen)) continue;

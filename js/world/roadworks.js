@@ -1372,6 +1372,25 @@ class Roadworks {
         return { kind: 'light', sign: closed.sign, out: closed.room - reachOf('light') };
     }
 
+    // Whether the wall plans a verge piece's fit reads (WorldEnvironment.rideWalls) are made; makes a slice of one that is
+    // not. Read before it was, the plan was made whole there: up to 12 ms of a frame
+    static get PLAN_MS() { return 1; }
+
+    wallsPlanned(e) {
+        const env = this.env;
+        if (!env || !env.rideWallsSteps || !env.rideWallCache || !env.rowSection || !e.verge) return true;
+        const until = performance.now() + Roadworks.PLAN_MS, last = env.rowSection.length - 1, row = this.route.indexAt(Math.max(0, Math.min(this.route.length, e.s)));
+        for (const k of [row - 3, row, row + 3]) {
+            const section = env.rowSection[Math.max(0, Math.min(last, k))];
+            if (section === undefined || section < 0 || env.rideWallCache.has(section)) continue;
+            if (!this.planning || this.planning.section !== section) this.planning = { section, steps: env.rideWallsSteps(section) };
+            while (!this.planning.steps.next().done) if (performance.now() >= until) return false;
+            this.planning = null;
+            if (performance.now() >= until) return false;
+        }
+        return true;
+    }
+
     // Puts a site's verge pieces where the verge gives today. True when one moved
     fitVerge(site, pieces = site.elements) {
         const p = {}, geo = Roadworks.geometries();
@@ -1682,7 +1701,10 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             }
             if (!site.unfitted || !site.unfitted.length) continue;
             // (a piece still to be fitted when a plan changes again goes last, so every piece has its turn)
-            const from = (site.fitted = (site.fitted || 0) + 1) % site.unfitted.length;
+            const from = ((site.fitted || 0) + 1) % site.unfitted.length;
+            // (in a ride the walls it reads are planned first, over as many frames as they take)
+            if (stepped && !this.wallsPlanned(site.unfitted[from])) break;
+            site.fitted = (site.fitted || 0) + 1;
             if (this.fitVerge(site, stepped ? site.unfitted.splice(from, 1) : site.unfitted.splice(0))) this.knocking = true;
             if (stepped) break;
         }

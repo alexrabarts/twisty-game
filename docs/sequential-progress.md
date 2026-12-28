@@ -3492,3 +3492,18 @@ The full run on release 115: 404 of 426 pass, and the 22 that fail are the old o
 - The test gave the railway 2 ms of the wall clock a frame, and what the railway has drawn sets how far out the land keeps its detail. Both rides of the test build it whole now. In the game this only changes the detail of tiles about 2 km off for a moment.
 
 The four rides then agreed in every tile and tree. The full run on release 117: 404 of 426 pass, and the 22 that fail are the old ones.
+
+## Fewer long frames in a ride (2026-12-28)
+
+A minute of leg 7 at 28 m/s on WebGL, High, Mac mini: the slow frames were the ones that build the world (1.0 ms of it in a good frame, 5.5 in a slow one), and single jobs made whole in one frame stood out.
+
+- **The choice of the trees** (`Scenery.rankTrees`) sorted all 9,698 trees of the window to draw 900, 529 times a minute. Only the nearest rings are sorted now (`nearestOf`), whether a tree is in view is asked only where it is used, and an ended fade waits 0.3 s for the next choice instead of asking for its own (286 of the 529). 1,761 ms a minute before, 634 after; the longest 8.9 before, 3.3 after.
+- **One budget a frame** (`WorldEnvironment.update`): what the railway, the paths and the choices took comes off the queue's 4 ms (1 at the least). Each had its own.
+- **The walls near a tile** (`wallRunsNear`) named every wall's end again for each pair of walls, and the brooks' strips asked for wall plans that were not made: 23 ms in one frame. The ends are named once, and the plans are made first, in steps (`Streams.cutSteps`, `Roadworks.wallsPlanned`: up to 12 ms there).
+- **A house's front steps and cellar door** (`stepsOfSteps`, `doorOfSteps`) go in steps: 7 and 11 ms in one step before.
+
+Work of a frame, before and after: 99th percentile 14.3 and 12.0 ms, 99.9th 19.2 and 13.2, the longest 29.4 and 22 (a crash's put-down). Frames over 25 ms: 16 and 1.
+
+Left: single steps of a road's build (6 to 10 ms), the sidewalks' choice (2 to 4 ms), a crash's put-down (10 ms). On WebGPU a change of the graphics level still builds its shaders in the ride.
+
+The full run on release 118: 404 of 426 pass, and the 22 that fail are the old ones.
