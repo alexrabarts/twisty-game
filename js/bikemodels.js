@@ -874,5 +874,47 @@ const BikeModels = (() => {
     });
   }
 
-  return { dress, standIn, crew, crewBike, preload, preloadCrew, file, entry, MODELS, BIKES, RIDER, RIDER_FAR, LENGTHS, FAR };
+  // A bike standing with nobody on it (js/world/carpark.js, a stop's own `bikes`), as one geometry in its far file's
+  // colours, on the ground at its own middle and leaned onto its side stand. `extra`: `box` a hard case with a bright lid
+  // behind the seat, `helmet` the colour of a helmet left on the seat. A promise
+  const stood = new Map();
+  const STAND_LEAN = 0.17;
+  function parked(id, extra = {}) {
+    const key = `${id}|${extra.box ? 1 : 0}|${extra.helmet ?? ""}`;
+    if (stood.has(key)) return stood.get(key);
+    const known = BIKE_MODELS[id];
+    const made = Promise.all([load(known.far), extra.helmet === undefined ? null : load(RIDER_FAR)]).then(([model, riders]) => apart(() => {
+      const level = model.levels[0], lean = new THREE.Matrix4().makeRotationZ(-STAND_LEAN * Vehicle.LEFT), pieces = [];
+      const plain = (hex, roughness, metalness) => ({ name: "bag", color: new THREE.Color(hex), roughness, metalness, transparent: false });
+      for (const name of ["body", "wheel_rear", "wheel_front", "brake_light", ...(known.luggage ? ["luggage"] : [])]) {
+        for (const { geometry, material } of level.meshes.get(name) || []) pieces.push({ geometry, material, matrix: lean.clone().multiply(new THREE.Matrix4().setPosition(level.places.get(name))) });
+      }
+      const block = (w, h, l, x, y, z, material, turn = null) => {
+        const matrix = turn ? turn.clone().setPosition(x, y, z) : new THREE.Matrix4().makeTranslation(x, y, z);
+        pieces.push({ geometry: new THREE.BoxGeometry(w, h, l), material, matrix: lean.clone().multiply(matrix) });
+      };
+      const seat = level.places.get("seat") || new THREE.Vector3(0, 0.82, -0.2);
+      if (extra.box) {
+        block(0.44, 0.28, 0.38, 0, seat.y + 0.2, seat.z - 0.66, plain(0x17181a, 0.7, 0));
+        block(0.45, 0.05, 0.39, 0, seat.y + 0.365, seat.z - 0.66, plain(0xb9bcc0, 0.35, 0.8));
+      }
+      if (riders) {
+        const parts = riders.meshes.get("helmet") || [];
+        let low = Infinity;
+        for (const { geometry } of parts) { geometry.computeBoundingBox(); low = Math.min(low, geometry.boundingBox.min.y); }
+        for (const { geometry, material } of parts) pieces.push({ geometry, material: /visor/.test(material.name) ? plain(0x0e1218, 0.1, 0.4) : plain(material.name === "helmet" ? extra.helmet : 0x1a1b1e, 0.2, 0.3), matrix: lean.clone().multiply(new THREE.Matrix4().makeTranslation(0, seat.y + 0.01 - low, seat.z - 0.22)) });
+      }
+      // (the stand: from under the engine to the ground on the left, where the lean puts the ground)
+      const foot = 0.26 * Vehicle.LEFT, top = new THREE.Vector3(0.09 * Vehicle.LEFT, 0.3, 0.02).applyMatrix4(lean), end = new THREE.Vector3(foot, 0.01, 0.08), line = end.clone().sub(top);
+      pieces.push({ geometry: new THREE.BoxGeometry(0.025, line.length(), 0.025), material: plain(0x2a2b2e, 0.6, 0.5), matrix: new THREE.Matrix4().compose(top.clone().add(end).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), line.normalize()), new THREE.Vector3(1, 1, 1)) });
+      const geometry = CarModels.mergeGeometry(pieces);
+      geometry.userData.shared = true;
+      geometry.computeBoundingSphere();
+      return geometry;
+    }));
+    stood.set(key, made);
+    return made;
+  }
+
+  return { dress, parked, standIn, crew, crewBike, preload, preloadCrew, file, entry, MODELS, BIKES, RIDER, RIDER_FAR, LENGTHS, FAR };
 })();

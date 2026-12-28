@@ -56,6 +56,22 @@ const VEHICLE_KINDS = {
     camper: { share: 0.12, length: 7.0, width: 2.3, height: 2.9, wheelbase: 4.035, track: 1.81, speed: [12, 6], drive: { lateral: 1.8, plan: 2, accel: 1, brake: 4, turnIn: 2 }, model: 'van', colours: [0xecece8, 0xe8e4da], wide: { radiusM: 22, marginM: 0.3, blendM: 20, waitM: 4 } },
     coach: { share: 0.05, length: 12.4, width: 2.55, height: 3.91, wheelbase: 7.05, track: 2.14, speed: [12, 5], drive: { lateral: 1.5, plan: 1.8, accel: 0.7, brake: 3.5, turnIn: 1.5 }, model: 'van', colours: [0xededeb, 0xededeb, 0xf2c200, 0x1a3a6b, 0xc0c0c0], wide: { radiusM: 30, marginM: 0.3, blendM: 30, waitM: 6 } }
 };
+// A motorcycle with its rider (RoadBike) in the same terms: in its own slots (WORLD_CARS `bikes`), and so in no draw of a
+// kind of car (Traffic.KINDS)
+const ROAD_BIKE = { share: 0, length: 2.1, width: 0.8, height: 1.7, wheelbase: 1.45, track: 0, speed: [17, 5], drive: { lateral: 4.2, plan: 3.6, accel: 3.5, brake: 7, turnIn: 4.5 }, colours: [0x1a1a1a] };
+const kindSpec = name => VEHICLE_KINDS[name] || (name === 'bike' ? ROAD_BIKE : undefined);
+// The bikes the riders of the traffic ride (BIKE_MODELS), and what they wear: [jacket, its panels, trousers, helmet, the
+// helmet's marks, backpack or null]. Nobody of the crew
+const ROAD_BIKES = ['bike12_tracer9gt', 'bike16_superadv', 'bike06_z750', 'bike10_tiger900', 'bike04_scrambler', 'bike08_xsr900', 'bike02_speed_triple', 'bike05_g310gs', 'bike13_panigale', 'bike19_hornet600'];
+const ROAD_KITS = [
+    [0x23262b, 0x8f949c, 0x1b1d21, 0xe9e9e6, 0x23262b, null], [0x8d9096, 0x2a2d33, 0x2a2d33, 0x15171a, 0x9aa0a8, 0x202226],
+    [0x1f3557, 0xd8d8d2, 0x20242c, 0xf0f0ec, 0x24508f, null], [0xa9a184, 0x3a3a36, 0x4a4a42, 0xc9ccd0, 0x26282b, null],
+    [0x7c1d1d, 0x17181b, 0x17181b, 0x17181b, 0xb02a24, null], [0x4a3626, 0x2f231a, 0x33405a, 0x3c4a3a, 0xd8d2c0, 0x5a4a34],
+    [0x17181b, 0xc8d400, 0x17181b, 0xd8e02a, 0x17181b, 0x17181b]
+];
+// Who waves at the player as it passes: `share` of the traffic by its spawn's seed, one coming the other way from
+// `fromM` until it is level, one going the player's way while the player is within `besideM` of it
+const WAVING = { share: 0.5, fromM: 60, besideM: 9 };
 
 // A world ride's cars (Traffic.WORLD_CARS): `cars` on each stage at once coming toward the player, and `ahead` going its
 // way, slower than it, for it to overtake (one oncoming car before 2026-12-02, then two, then both ways at the owner's
@@ -69,7 +85,9 @@ const VEHICLE_KINDS = {
 // player comes back at the stage's far end as a new spawn (its next seed: a new kind and colour), once the player is
 // `clearM` or more from there, so no car comes into sight near the player. A car more than `drawM` from the player (in
 // a straight line) is not drawn: a few pixels at most, it cost the window's mesh cap a car's meshes (world-budget)
-const WORLD_CARS = { cars: 10, ahead: 10, spreadFrom: 0.35, clearM: 400, drawM: 1200, firstM: 500, gapM: 700, aheadM: 1300, seed: 0x7a11c };
+// `bikes`: the slots of riders coming toward the player on top of the cars, `ride` to a group, `rideM` apart, at one speed,
+// drawn to `bikeM`
+const WORLD_CARS = { bikes: 6, ride: 3, rideM: 15, bikeM: 600, cars: 10, ahead: 10, spreadFrom: 0.35, clearM: 400, drawM: 1200, firstM: 500, gapM: 700, aheadM: 1300, seed: 0x7a11c };
 // A wide kind has a bend's stretch from this far before it (Traffic.wideHolds); two stretches nearer than WIDE_JOIN_M
 // are one
 const WIDE_CLAIM_M = 40;
@@ -1664,12 +1682,20 @@ class Traffic {
     // car is built, so a spawn draws nothing from Math.random
     static spawnOf(stage, slot, spawn, speedScale = 1) {
         const draw = groupStream(spawnSeed(stage, slot, spawn));
+        // (its people, and whether they wave: from a stream of their own, so the rest of the spawn is as it was)
+        const own = groupStream(spawnSeed(stage, `${slot}people`, spawn));
+        const look = Math.floor(own() * 64), waves = own() < WAVING.share;
+        if (slot >= WORLD_CARS.cars + WORLD_CARS.ahead) {
+            const group = groupStream(spawnSeed(stage, `ride${Math.floor((slot - WORLD_CARS.cars - WORLD_CARS.ahead) / WORLD_CARS.ride)}`, 0));
+            const [least, more] = ROAD_BIKE.speed;
+            return { kind: 'bike', color: ROAD_BIKE.colours[0], speed: (least + group() * more) * speedScale, draw, look: slot + 7 * look, waves };
+        }
         const kind = Traffic.kindOf(draw());
         const spec = VEHICLE_KINDS[kind];
         const color = spec.colours[Math.floor(draw() * spec.colours.length)];
         const roofColor = kind === 'hatchback' && draw() < 0.25 ? [0x1a1a1a, 0xf5f5f5, 0xc0c0c0][Math.floor(draw() * 3)] : color;
         const speed = (spec.speed[0] + draw() * spec.speed[1]) * speedScale;
-        return { kind, color, roofColor, speed, draw };
+        return { kind, color, roofColor, speed, draw, look, waves };
     }
 
     // The line of a kind going `direction` (laneOf): per row of the route, metres across from the lane line (+ is
@@ -1694,7 +1720,7 @@ class Traffic {
     }
 
     static kindLine(route, kind, direction) {
-        const spec = VEHICLE_KINDS[kind];
+        const spec = kindSpec(kind);
         if (!spec || !route || !route.points || !route.laneCurve || typeof WorldRoute === 'undefined') return null;
         if (kind === 'hatchback') return null;
         const cache = route.kindLines || (route.kindLines = new Map());
@@ -1821,7 +1847,7 @@ class Traffic {
         const route = this.environment.route;
         for (const c of list) {
             const car = c.vehicle;
-            if (!car.carGroup || !car.vehicleKind || c.parked || !VEHICLE_KINDS[car.vehicleKind].wide) continue;
+            if (!car.carGroup || !car.vehicleKind || c.parked || !kindSpec(car.vehicleKind).wide) continue;
             // (one held at a roadworks light claims no bend: it waits there for the lane to clear, and what it held in the
             // bend was in that lane, which a camper going each way stood in for good, a stand-off at the Tremola's s 3900)
             if (car.roadworksHold) continue;
@@ -1839,7 +1865,7 @@ class Traffic {
                 break;
             }
             if (!zone) continue;
-            const wait = VEHICLE_KINDS[car.vehicleKind].wide.waitM || Roadworks.QUEUE_GAP_M;
+            const wait = kindSpec(car.vehicleKind).wide.waitM || Roadworks.QUEUE_GAP_M;
             const inside = (s, half) => s + half > zone.s0 && s - half < zone.s1;
             const others = list.filter(o => o !== c && o.direction !== d && !o.parked && !o.aside);
             const playerIn = !!lead && lead.direction !== d && inside(lead.s, Roadworks.BIKE_HALF_M);
@@ -1851,7 +1877,7 @@ class Traffic {
                 if (inside(o.s, o.half)) continue;
                 const end = o.direction > 0 ? zone.s0 : zone.s1;
                 // (two wide kinds meeting at a bend: the one nearer its way in has it, or each held the other)
-                if (o.vehicle.carGroup && o.vehicle.vehicleKind && VEHICLE_KINDS[o.vehicle.vehicleKind].wide && !o.vehicle.roadworksHold) {
+                if (o.vehicle.carGroup && o.vehicle.vehicleKind && kindSpec(o.vehicle.vehicleKind).wide && !o.vehicle.roadworksHold) {
                     const theirs = (end - o.s) * o.direction - o.half;
                     if (theirs < toNear - c.half || (theirs === toNear - c.half && d < 0)) continue;
                 }
@@ -2021,7 +2047,7 @@ class Traffic {
                 // (in a stopping place the riders stand in its slots, nearer than a queue)
                 // (behind a wide kind, WIDE_FOLLOW_M more: the gap is read along the ride, and round a hairpin of 6 m a
                 // coach's corner swung into the sports car 11 m behind it, the Tremola's s 6260)
-                const long = o.vehicle && VEHICLE_KINDS[o.vehicle.vehicleKind] && VEHICLE_KINDS[o.vehicle.vehicleKind].wide ? WIDE_FOLLOW_M : 0;
+                const long = o.vehicle && kindSpec(o.vehicle.vehicleKind) && kindSpec(o.vehicle.vehicleKind).wide ? WIDE_FOLLOW_M : 0;
                 // (and in a bend, with a car one of the two: the gap is read along the ride, the boxes are in a straight line,
                 // and two vehicles 5 m apart along a hairpin's lane stood 3.4 m apart with their boxes touching)
                 const pa = v.vehicle.carGroup || v.vehicle.bikeGroup, pb = o.vehicle && (o.vehicle.carGroup || o.vehicle.bikeGroup);
@@ -2140,6 +2166,21 @@ class Traffic {
             this.cars.push(this.worldCar(spawn, at, spawn.draw, 1));
             this.spawns.push(0);
         }
+        // and the riders coming the other way, in groups, each group in the first stretch of its share with room for it
+        const groups = Math.ceil(WORLD_CARS.bikes / WORLD_CARS.ride), long = (WORLD_CARS.ride - 1) * WORLD_CARS.rideM;
+        for (let g = 0; g < groups; g++) {
+            const share = WORLD_CARS.spreadFrom + (1 - WORLD_CARS.spreadFrom) * (g + 0.4) / groups;
+            const clear = s => !this.cars.some(car => car.direction < 0 && Math.abs(route.fromUnits(car.currentSegment + car.segmentProgress) - s - long / 2) < long / 2 + 30);
+            let s = sFrom + (sTo - sFrom) * share;
+            for (let k = 0; k < 20 && !clear(s); k++) s += 20;
+            if (this.environment.roadworks) s = this.environment.roadworks.clearOf(s, -1, long + 6.5);
+            for (let k = 0; k < WORLD_CARS.ride && g * WORLD_CARS.ride + k < WORLD_CARS.bikes; k++) {
+                const spawn = Traffic.spawnOf(this.worldStage, this.cars.length, 0, this.speedScale);
+                const at = Math.max(range.start, Math.min(range.end, route.toUnits(s + k * WORLD_CARS.rideM)));
+                this.cars.push(this.worldCar(spawn, at, spawn.draw));
+                this.spawns.push(0);
+            }
+        }
     }
 
     // A place for a car going `direction` at s, out of every roadworks single lane (Roadworks.clearOf) and no nearer than
@@ -2162,7 +2203,7 @@ class Traffic {
         if (draw) Math.random = draw;
         try {
             const at = Math.floor(segment);
-            const car = new Car(this.scene, this.environment, { direction, speed: spawn.speed, startSegment: at, lane: direction > 0 ? 'left' : 'right', color: spawn.color, roofColor: spawn.roofColor, kind: spawn.kind });
+            const car = new (spawn.kind === 'bike' ? RoadBike : Car)(this.scene, this.environment, { look: spawn.look, waves: spawn.waves, direction, speed: spawn.speed, startSegment: at, lane: direction > 0 ? 'left' : 'right', color: spawn.color, roofColor: spawn.roofColor, kind: spawn.kind });
             car.segmentProgress = segment - at;
             car.worldSlot = true;
             car.kindLine = Traffic.lineFor(this.environment.route, car.vehicleKind, car.direction);
@@ -2188,10 +2229,16 @@ class Traffic {
                 continue;
             }
             if (!car.wrapped) {
-                if (this.playerAt) car.carGroup.visible = car.carGroup.position.distanceTo(this.playerAt) < WORLD_CARS.drawM;
+                if (this.playerAt) car.carGroup.visible = car.carGroup.position.distanceTo(this.playerAt) < (car.drawM || WORLD_CARS.drawM);
                 continue;
             }
             if (playerS !== null && Math.abs(endS - playerS) < WORLD_CARS.clearM) {
+                car.waiting = true;
+                car.carGroup.visible = false;
+                continue;
+            }
+            // (one at a time: those that waited here together came back in each other)
+            if (this.cars.some(other => other !== car && other.direction < 0 && !other.waiting && !other.wrapped && endS - route.fromUnits(other.currentSegment + other.segmentProgress) < WORLD_CARS.rideM)) {
                 car.waiting = true;
                 car.carGroup.visible = false;
                 continue;
@@ -2513,6 +2560,7 @@ class Traffic {
             // (a world car waiting to come back at the stage's end stands out of sight: respawnWorldCars)
             if (car.waiting) return;
             car.update(deltaTime);
+            if (world && player) car.greet(deltaTime, playerPosition);
             
             if (!collisionResult && car.checkCollision(playerPosition, mine)) {
                 collisionResult = { hit: true, car: car };
@@ -2802,12 +2850,15 @@ class Car {
         // A world car's kind (Traffic.KINDS): its size, its drive and its model. A car made without one is the car as
         // it always was (a leg's, a side road's, a test's)
         // (`vehicleKind`: CarModels writes the drawn model's own name to `kind`)
-        this.vehicleKind = options.kind && VEHICLE_KINDS[options.kind] ? options.kind : null;
-        this.spec = VEHICLE_KINDS[this.vehicleKind || 'hatchback'];
+        this.vehicleKind = options.kind && kindSpec(options.kind) ? options.kind : null;
+        this.spec = kindSpec(this.vehicleKind || 'hatchback');
         this.drive = this.spec.drive;
         this.size = { length: this.spec.length, width: this.spec.width };
         this.half = this.spec.length / 2 + 0.2; // (Roadworks.CAR_HALF_M is the car's 2.1 and 0.2)
         this.roofWanted = options.roofColor;
+        // Which people sit in it, and whether they wave (js/people.js)
+        this.look = options.look === undefined ? this.color % 61 : options.look;
+        this.waves = !!options.waves;
         // The model it is drawn with: its own once CarModels has it, else the nearest, scaled to its size
         this.modelKind = this.vehicleKind ? (typeof CarModels !== 'undefined' && CarModels.CARS[this.vehicleKind] ? this.vehicleKind : this.spec.model) : null;
         // (CarModels draws the model `style` names: CarModels.LAYOUT has its size, tyres and axles)
@@ -2970,7 +3021,7 @@ class Car {
         const spokeGeometry = new THREE.BoxGeometry(0.03, 0.28, 0.16);
 
         // (the hubs of the model it is drawn with: a kind drawn with another's model is that model scaled)
-        const hubs = this.modelKind ? VEHICLE_KINDS[this.modelKind] : { track: 1.52, wheelbase: 2.7 };
+        const hubs = this.modelKind ? kindSpec(this.modelKind) : { track: 1.52, wheelbase: 2.7 };
         const wheelPositions = [
             { x: hubs.track / 2, z: hubs.wheelbase / 2 },
             { x: -hubs.track / 2, z: hubs.wheelbase / 2 },
@@ -3191,7 +3242,7 @@ class Car {
 
         // A kind drawn with another kind's model takes its own size (until its own file is in)
         if (this.vehicleKind && this.modelKind !== this.vehicleKind) {
-            const base = VEHICLE_KINDS[this.modelKind];
+            const base = kindSpec(this.modelKind);
             this.carGroup.scale.set(this.spec.width / base.width, this.spec.height / base.height, this.spec.length / base.length);
         }
 
@@ -3333,7 +3384,8 @@ class Car {
         // Rotate wheels based on speed
         if (!this.wheelRotation) this.wheelRotation = 0;
         const rotationSpeed = this.currentSpeed / (this.wheelRadius || 0.32); // rad/s = v / r (a model's own tyre: CarModels.LAYOUT)
-        this.wheelRotation += rotationSpeed * deltaTime * this.direction;
+        // (forward whichever way it goes: a car coming the other way is turned round, and its wheels ran backwards)
+        this.wheelRotation += rotationSpeed * deltaTime;
         
         if (this.wheels) {
             this.wheels.forEach(wheel => {
@@ -3410,6 +3462,21 @@ class Car {
             if (object.name !== 'headlights') return;
             object.traverse(mesh => { if (mesh.material) mesh.material.emissiveIntensity = on ? Car.LAMP_ON : Car.LAMP_DAY; });
         });
+    }
+
+    // The driver's or the rider's wave at the player (WAVING, People.waver): the arm goes up and comes down over
+    // People.WAVE.easeS. Drawn only
+    greet(deltaTime, at) {
+        if (!this.waves || !this.waveArm || !at) return;
+        const p = this.carGroup.position, yaw = this.carGroup.rotation.y;
+        const dx = at.x - p.x, dz = at.z - p.z, near = Math.hypot(dx, dz);
+        const ahead = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+        const on = this.carGroup.visible && (this.direction < 0 ? near < WAVING.fromM && ahead > -1 : near < WAVING.besideM);
+        const was = this.waveUp || 0;
+        if (!on && !was) return;
+        this.waveUp = Math.max(0, Math.min(1, was + (on ? 1 : -1) * deltaTime / People.WAVE.easeS));
+        this.waveS = was ? this.waveS + deltaTime : 0;
+        this.waveArm.pose(this.waveUp * this.waveUp * (3 - 2 * this.waveUp), this.waveS);
     }
 
     temporarySlowdown() {
@@ -3511,6 +3578,60 @@ class Car {
             this.detourSide = null;
         }
     }
+}
+
+// A motorcycle with its rider in a world's traffic (ROAD_BIKE): a car to every rule of the road, drawn as a crew
+// bike is (BikeModels.crew) in a kit of its own, leaning for the bend. Nothing is drawn, and nothing is hit, until its
+// files are in
+class RoadBike extends Car {
+    // The most it leans (radians) and how fast it rolls to a lean (a second)
+    static get LEAN() { return { most: 0.7, rate: 4 }; }
+
+    createCarModel() {
+        this.carGroup = new THREE.Group();
+        this.carGroup.name = 'road-bike';
+        this.drawM = WORLD_CARS.bikeM;
+        // (Car.update lights the indicators and the brake lamps: a bike of the traffic has the lens alone)
+        const dark = () => ({ material: new THREE.MeshStandardMaterial() });
+        Object.assign(this, { leftFrontIndicator: dark(), rightFrontIndicator: dark(), leftRearIndicator: dark(), rightRearIndicator: dark() });
+        this.wheels = [];
+        this.lean = 0;
+        // (a car's group stands at its hubs' height)
+        this.stand = new THREE.Group();
+        this.stand.position.y = -0.32;
+        this.carGroup.add(this.stand);
+        this.scene.add(this.carGroup);
+        if (typeof BikeModels === 'undefined' || !BikeModels.crew || typeof People === 'undefined') return;
+        const [suitColor, suitAccent, pantsColor, helmetColor, helmetAccent, backpackColor] = ROAD_KITS[this.look % ROAD_KITS.length];
+        const kit = { suitColor, suitAccent, suitTrim: suitAccent, suitPatch: suitColor, pantsColor, pantsAccent: suitAccent, helmetColor, helmetAccent, backpackColor, bootColor: 0x141518, bootAccent: 0x2a2c30, gloveColor: 0x141518 };
+        const rider = this.rider = { character: { id: 'road rider', kit }, model: ROAD_BIKES[this.look % ROAD_BIKES.length], bikeGroup: this.stand, rearWheel: { rotation: new THREE.Euler() }, frontWheel: { rotation: new THREE.Euler() }, brakeLight: dark() };
+        const take = (done) => {
+            if (!done || !rider.arms) return;
+            this.wheels = [rider.rearWheel, rider.frontWheel];
+            // (the joined parts are kept for every rider in the same kit)
+            this.stand.traverse(object => { if (object.isMesh) { object.geometry.userData.shared = true; object.castShadow = true; } });
+            this.waveArm = People.waver(rider.arms[Vehicle.LEFT], People.WAVE.bike);
+            this.modelled = true;
+        };
+        const done = BikeModels.crew(rider);
+        if (done && done.then) done.then(take); else take(done);
+    }
+
+    update(deltaTime) {
+        const yaw = this.carGroup.rotation.y;
+        super.update(deltaTime);
+        if (!(deltaTime > 0)) return;
+        const turn = Math.atan2(Math.sin(this.carGroup.rotation.y - yaw), Math.cos(this.carGroup.rotation.y - yaw)) / deltaTime;
+        const L = RoadBike.LEAN, want = Math.max(-L.most, Math.min(L.most, -Math.atan(this.currentSpeed * turn / 9.81)));
+        this.lean += (want - this.lean) * Math.min(1, L.rate * deltaTime);
+        this.stand.rotation.z = this.lean;
+    }
+
+    checkCollision(playerPosition, box = null) {
+        return !!this.modelled && super.checkCollision(playerPosition, box);
+    }
+
+    setHeadlights() {}
 }
 
 class AIMotorcycle {

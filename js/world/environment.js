@@ -1909,7 +1909,7 @@ class WorldEnvironment {
     //     the fill there
     //   - the parapets of the ride's bridges (WorldGround.zoneAt's wall)
     //   - a viaduct's faces down to the ground, and its arches' sides (viaductFaces)
-    //   - the walls of the houses drawn (Scenery.houseAt's rects)
+    //   - the walls of the houses drawn (Scenery.houseAt's rects), and of those built from the photos (WorldSights)
     //   - the walls of the ride's tunnels and galleries, floor to roof (RoadMesh.tunnel)
     // The list is kept until the place has moved WALLS.stepM or one of those has changed (faceStamp, Scenery.stamp)
     cameraFaces(x, z, reach) {
@@ -2005,20 +2005,23 @@ class WorldEnvironment {
             }
         }
         for (const list of this.sideWalls.values()) for (const run of list) if (near(run.box)) runs([run]);
-        if (this.scenery && this.scenery.perTile) {
-            for (const tile of this.scenery.perTile.values()) {
-                for (const w of tile.walls || []) {
-                    if (Math.abs(w.x - x) > far + w.along + w.across || Math.abs(w.z - z) > far + w.along + w.across) continue;
-                    const cos = Math.cos(w.heading), sin = Math.sin(w.heading), land = ground.landY(w.x, w.z, 0);
-                    // Its four walls: across along (cos, -sin), along along (sin, cos), as Scenery.houseAt reads the rect
-                    const at = (u, v, out) => { out.x = w.x + u * w.across / 2 * cos + v * w.along / 2 * sin; out.z = w.z - u * w.across / 2 * sin + v * w.along / 2 * cos; return out; };
-                    for (const [u0, v0, u1, v1] of WorldEnvironment.HOUSE_SIDES) {
-                        const p = at(u0, v0, edge[0]), q = at(u1, v1, edge[1]);
-                        face(p.x, p.z, q.x, q.z, land + W.houseM, land + W.houseM, land - W.houseM, land - W.houseM, (p.x + q.x) / 2 - w.x, (p.z + q.z) / 2 - w.z, 0);
-                    }
-                }
+        const house = (w, highM) => {
+            if (Math.abs(w.x - x) > far + w.along + w.across || Math.abs(w.z - z) > far + w.along + w.across) return;
+            const cos = Math.cos(w.heading), sin = Math.sin(w.heading), land = ground.landY(w.x, w.z, 0);
+            // Its four walls: across along (cos, -sin), along along (sin, cos), as Scenery.houseAt reads the rect
+            const at = (u, v, out) => { out.x = w.x + u * w.across / 2 * cos + v * w.along / 2 * sin; out.z = w.z - u * w.across / 2 * sin + v * w.along / 2 * cos; return out; };
+            for (const [u0, v0, u1, v1] of WorldEnvironment.HOUSE_SIDES) {
+                const p = at(u0, v0, edge[0]), q = at(u1, v1, edge[1]);
+                face(p.x, p.z, q.x, q.z, land + highM, land + highM, land - W.houseM, land - W.houseM, (p.x + q.x) / 2 - w.x, (p.z + q.z) / 2 - w.z, 0);
             }
+        };
+        if (this.scenery && this.scenery.perTile) {
+            for (const tile of this.scenery.perTile.values()) for (const w of tile.walls || []) house(w, W.houseM);
         }
+        // (and the houses built from the photos, which are in no tile: the chase camera stood inside the restaurant at
+        // the start of leg 7)
+        if (!this.sightHouses) this.sightHouses = typeof WorldSights === 'undefined' ? [] : WorldSights.housesOf((this.config && this.config.id) || '');
+        for (const w of this.sightHouses) house(w, w.highM);
         // (read last: a wall plan made for this list counts as seen)
         held.stamp = this.faceStamp;
         return held;

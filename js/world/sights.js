@@ -119,6 +119,13 @@ class WorldSights {
         return out;
     }
 
+    // The houses of a stage's sites as the chase camera's walls (WorldEnvironment.cameraFaces): their solids that are no
+    // steps, each to the roof
+    static get HOUSE_M() { return 20; }
+    static housesOf(stage) {
+        return WorldSights.sitesOf(stage).flatMap(site => (site.solids || []).filter(b => b.label !== 'steps').map(b => ({ ...WorldSights.box(site, b), highM: WorldSights.HOUSE_M })));
+    }
+
     // Whether (x, z) is among the tables of a site's terrace, at a stop (CarPark lays no bay there)
     static onTerrace(x, z) {
         for (const site of Object.values(WorldSights.SITES)) {

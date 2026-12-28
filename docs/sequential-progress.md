@@ -3620,3 +3620,15 @@ The owner: "rather than build the map around the bays, how about we adapt the fi
 - **Bikes past the ride's last row stood 1.1 m down in the paving** at the lookout (1930.96 against 1932.1 m). The ground there is the stop's own now.
 - **A leg that comes to the lookout from the other side parks in places of its own** (`arrive` in the stop's record). `slots` stay the ones the next leg starts from: mixed up, leg 2 started 44 m from where leg 1 parks.
 - **A rider that has come too near the next one drops back** (`dropBack`): at the same pace two bikes stayed level, and touched where their ways close up. One contact of about 0.05 s is left at Innertkirchen (riders 1 and 2, 14.9 s).
+
+## People in the traffic, riders, waves, and bikes at the restaurant (2026-12-28)
+
+The owner: "i want us to park up with other bikes. while you're at it, if you're modelling more bikes, add them to the traffic. include riders (and add drivers/passengers to other vehicles) and make about 50% of them wave when passing".
+
+- **18 bikes stand at the Innertkirchen restaurant**: eight along the terrace, six beside the group's places, four by the road (`CarPark.LOOKS` `bikes`, `BikeModels.parked`). Every place was searched on the drawn yard, off every rider's way in and out. No photograph shows a full yard: the khaki bike with the black case and its neighbour are from one, the rest fill the yard in the same way. They are the game's own bikes with cases and helmets added; no new bike is modelled.
+- **Drivers and passengers** (`js/people.js`, `assets/cars/people.glb`) sit in every modelled car, van, camper and coach. The hatchback, estate and van had solid dark panes: they have a cabin and see-through glass now, inside the 5,000 triangles a car may have. The two tests that said the hatchback's glass is solid now say it is not.
+- **Riders come the other way** in two groups of three (`RoadBike`), on ten of the game's bikes in seven kits.
+- **Half of them wave** (`WAVING.share`), each by its spawn's seed: a driver with the open hand, a rider with the left arm low.
+- **The wheels of oncoming cars ran backwards.** They roll forward now.
+- **The traffic's kinds leave the riders out** (`ROAD_BIKE`, `kindSpec`): a scan that read the table alone threw in every frame once a rider was near a roadworks or a coach. The film script read the console's errors only and missed it; the page's own errors are the ones to read.
+- **The chase camera stood inside the restaurant** at the start of leg 7, and went through the house at Andermatt. It knew the map's houses, and not those built from the photographs. They are walls to it now (`WorldSights.housesOf`).

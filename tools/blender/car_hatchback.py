@@ -60,6 +60,7 @@ def build():
 
     k.begin("body")
     body.shell(finish)
+    body.cabin(-1.5, 0.98, 0.27, seats=[(0.37, 0.5, -0.12, 0.5), (-0.37, 0.5, -0.12, 0.5), (0, 0.52, -0.98, 1.24)], dash=(0.52, 0.93), shelf=0.93, wheel=(0.37, 0.83, 0.34))
     # Shut lines of the doors, and the bonnet's rear edge
     for z in (0.945, -0.25, -0.945):
         body.patch(z - 0.005, z + 0.005, 2.3, 6.0, "vent", lift=-0.004, thick=0.012)
@@ -101,7 +102,8 @@ def build():
         k.begin(name, (side * 0.47, 0.86, tail))
         body.plate(-1, (side * 0.47, 0.86), (0.3, 0.12), "brake")
 
-    k.finish(OUT, budget=4500, alone=("wheel",))
+    body.glaze()
+    k.finish(OUT, budget=6000, alone=("wheel",))
     preview(k, "hatchback")
 
 
