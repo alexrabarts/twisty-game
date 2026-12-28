@@ -50,7 +50,8 @@ describe.each(stagesFor())('the car parks of %s', (id) => {
                     expect(StopArea.inside(area.ring, x, z)).toBe(true);
                     expect(area.roadOut(x, z)).toBeGreaterThanOrEqual(CarPark.ROAD_CLEAR_M);
                 }
-                for (const s of slots) expect(Math.hypot(s.x - b.x, s.z - b.z)).toBeGreaterThan(((CarPark.lookOf(area.stop) || {}).slotClearM || CarPark.SLOT_CLEAR_M) - Math.hypot(b.widthM, b.lengthM) / 2);
+                // (a bike's place in a car bay shares it: the bay then holds no vehicle, below)
+                for (const s of slots) if (!s.bay) expect(Math.hypot(s.x - b.x, s.z - b.z)).toBeGreaterThan(((CarPark.lookOf(area.stop) || {}).slotClearM || CarPark.SLOT_CLEAR_M) - Math.hypot(b.widthM, b.lengthM) / 2);
             }
             for (let i = 0; i < bays.length; i++) for (let j = i + 1; j < bays.length; j++) {
                 const a = bays[i], c = bays[j];

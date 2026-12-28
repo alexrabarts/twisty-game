@@ -320,7 +320,7 @@ const GROUP = {
     // asked for (0.8 to 2 s, 4 to 8 m) left the riders so spaced out after each light that on two seeds of five the
     // order never changed and nobody passed from place order; at 0.5 to 1.2 s and 3 to 6 m none did that the group
     // did not already do without the move-off
-    moveOff: { standMs: 0.3, stoodS: 0.5, queueM: 30, delayS: [1.2, 0.5], gapM: [3, 6], gapFor: [1.4, 4.5], spread: 0.15 },
+    moveOff: { startM: 0.5, leadM: 2, leadMostS: 12, standMs: 0.3, stoodS: 0.5, queueM: 30, delayS: [1.2, 0.5], gapM: [3, 6], gapFor: [1.4, 4.5], spread: 0.15 },
     // A rider is off the road (in no line and no queue) while it stands in a place, or while its box, as its offset
     // turns it, is clearM or more clear of a bike on its lane line. One waiting on the roadside is on the road
     aside: { clearM: 0.25 }
@@ -390,6 +390,7 @@ class CrewGroup {
         // The group's clock, the player's move-off and the last rider to leave each place (GROUP.moveOff)
         this.clock = 0;
         this.go = { stood: null, stoodT: 0, goT: null, goS: 0 };
+        this.from = this.fromT = null;
         this.lastOut = new Map();
         this.player = null;
         this.held = 0;
@@ -512,6 +513,7 @@ class CrewGroup {
         for (const ride of this.riders) CrewGroup.watchGo(ride, ride.bike.currentSpeed || 0, ride.s, dt, this.clock);
         if (this.lead) CrewGroup.watchGo(this.go, this.lead.speed, this.lead.s, dt, this.clock);
         else { this.go.stood = null; this.go.goT = null; }
+        this.watchStart(player);
         // The player's pace for a rider too far ahead of it (GROUP.ahead): its speed eased over paceS
         if (this.lead && !this.halted) this.leadPace = this.leadPace === null ? this.lead.speed : this.leadPace + (this.lead.speed - this.leadPace) * Math.min(1, dt / GROUP.ahead.paceS);
         else if (!this.lead) this.leadPace = null;
@@ -672,6 +674,19 @@ class CrewGroup {
         this.roadOf(ride, dt, tick);
     }
 
+    // At a leg's start in a car park: where the player stood (`from`) while riders stand in their places there, and the
+    // group's clock when it first moved (`fromT`). Read from the bike itself: in the car park it is not on the ride yet,
+    // so traffic has no lead (Traffic.playerLead), and the group set off without it
+    watchStart(player) {
+        const at = player && player.position;
+        if (!at || !this.riders.some(ride => ride.bike.bay)) {
+            this.from = this.fromT = null;
+            return;
+        }
+        if (!this.from) this.from = { x: at.x, z: at.z };
+        if (this.fromT === null && Math.hypot(at.x - this.from.x, at.z - this.from.z) > GROUP.moveOff.startM) this.fromT = this.clock;
+    }
+
     // Whether one (a rider, or the player's `go`) stands or has moved off, and when and where it moved off
     static watchGo(one, speed, s, dt, clock) {
         const O = GROUP.moveOff;
@@ -706,6 +721,9 @@ class CrewGroup {
     waitsToGo(ride) {
         const O = GROUP.moveOff;
         if (!ride.stood) return false;
+        // (at a leg's start the player leads: a rider in its place goes once the player has ridden off past it, or has
+        // been gone for leadMostS some other way)
+        if (ride.bike.bay && this.from && !(this.fromT !== null && ((this.lead && this.lead.s > ride.s + O.leadM) || this.clock - this.fromT > O.leadMostS))) return true;
         let front = null, ahead = Infinity;
         for (const o of this.riders) {
             if (o === ride || o.aside || !o.bike.bikeGroup.visible || (o.state !== 'ride' && o.state !== 'hold')) continue;

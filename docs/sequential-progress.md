@@ -3607,3 +3607,16 @@ The owner asked for the Andermatt stop at a place the riders stayed. It is now t
 ## No arch over the start (2026-12-28)
 
 The owner: "remove the beams". The white arch over each leg's start is gone, as the finish's went before. The start is still a timed line; `world-markers` holds that nothing marks either end.
+
+## The bikes park where the map has room (2026-12-28)
+
+The owner: "rather than build the map around the bays, how about we adapt the finishing places of each bike depending on the map?", with car bays shared three or four to a bay, the player first away from a stop, and colliders on the new things at the lookout.
+
+- **Places are found, not laid** (`tools/world/parking.mjs`, 12 stops): three bikes to a painted car bay, else free places in the yard, each with a way in that a bike can turn. The rows of painted bike bays are gone.
+- **The stops were not solid at all.** A bike met boxes only on land and on a town's paving, so on every car park it rode through cars, bins and rails. They stop it now. Three legs then started into a parked car, so each stop records the player's way out and cars keep off it.
+- **A pole and two signs at the lookout stood in the lane** leg 2 sets off on. They now stand beside the road, up to 3.5 m from where the photographs put them: the map's road is wider there than the real one.
+- **The player leaves first**; the group waits in the lane and follows. The old rule read the player's place on the ride, and a player in a car park has none, so the group left before the player. `CrewGroup.watchStart` now reads the player's own move (0.5 m). Filmed on leg 2: the player was 12 to 23 m away when the first rider set off.
+- **Bikes in one bay stand 0.83 m apart** and come into it straight over their last 2.5 m: at 0.9 m per bay, two either side of a bay's line stood 0.70 m apart, and a bike is 0.80 m wide.
+- **Bikes past the ride's last row stood 1.1 m down in the paving** at the lookout (1930.96 against 1932.1 m). The ground there is the stop's own now.
+- **A leg that comes to the lookout from the other side parks in places of its own** (`arrive` in the stop's record). `slots` stay the ones the next leg starts from: mixed up, leg 2 started 44 m from where leg 1 parks.
+- **A rider that has come too near the next one drops back** (`dropBack`): at the same pace two bikes stayed level, and touched where their ways close up. One contact of about 0.05 s is left at Innertkirchen (riders 1 and 2, 14.9 s).

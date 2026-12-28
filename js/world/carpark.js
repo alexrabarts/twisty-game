@@ -24,6 +24,7 @@ class CarPark {
     static get ROAD_CLEAR_M() { return 4; }
     static get PATH_CLEAR_M() { return 2.5; }
     static get SLOT_CLEAR_M() { return 5; }
+    static get BIKE_CLEAR_M() { return 1; }
     // The paint: a line widthM wide, lifted over the area's drawn surface, in pieces of pieceM along it
     static get LINE() { return { widthM: 0.12, liftM: 0.012, pieceM: 1 }; }
     // The detail map's texel, and the most texels along its longer side
@@ -50,8 +51,9 @@ class CarPark {
                 bin: [-826.6, 10549.85], empty: [-1],
                 // (between the lot and the hairpin round it; the wall holds the slope over the hairpin's way out)
                 rail: [[-845.6, 10564.4], [-846.6, 10559], [-848.5, 10553.2], [-851, 10549.6], [-852.2, 10547], [-852.3, 10544.6], [-850.7, 10542.3]],
-                signs: [{ x: -849.6, z: 10558, kind: 'back', bearing: 261 }, { x: -850.6, z: 10555, kind: 'back', bearing: 270 }, { x: -852.7, z: 10540.4, kind: 'back', bearing: 300 }, { x: -852.6, z: 10541.6, kind: 'chevron', bearing: 75, upM: 0.9 }, { x: -848.8, z: 10534.8, kind: 'arrow', bearing: 130 }],
-                poles: [{ x: -852.6, z: 10555, highM: 10 }],
+                // (off the carriageway of the hairpin's way out, which the photos show behind them)
+                signs: [{ x: -847.8, z: 10558, kind: 'back', bearing: 261 }, { x: -849.5, z: 10552.9, kind: 'back', bearing: 270 }, { x: -852.7, z: 10540.4, kind: 'back', bearing: 300 }, { x: -852.6, z: 10541.6, kind: 'chevron', bearing: 75, upM: 0.9 }, { x: -848.8, z: 10534.8, kind: 'arrow', bearing: 130 }],
+                poles: [{ x: -849.1, z: 10555.2, highM: 10 }],
                 walls: [{ line: [[-863, 10529], [-878.5, 10531.5], [-889.5, 10528.3]], tops: [[0, 3], [0.3, 7.6], [1, 3.4]] }]
             }
         };
@@ -121,11 +123,30 @@ class CarPark {
         return best;
     }
 
+    // Whether a box lies on a way in to one of the bikes' places, or where a rider stands ready to go: fn(box)
+    static bikeWays(stop) {
+        const boxes = [];
+        const run = (a, b) => boxes.push({ x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, heading: Math.atan2(b[0] - a[0], b[1] - a[1]), along: Math.hypot(b[0] - a[0], b[1] - a[1]) + 0.6, across: 1.1 });
+        for (const { way } of stop.slots || []) for (let i = 0; way && i + 1 < way.length; i++) run(way[i], way[i + 1]);
+        for (const p of stop.leave || []) boxes.push({ x: p.x, z: p.z, heading: p.heading, along: 2.4, across: 2 });
+        return box => typeof StopFurniture !== 'undefined' && boxes.some(b => StopFurniture.meet(b, box));
+    }
+
+    // Whether a box lies on the player's straight way out of the stop (its `out`: tools/world/parking.mjs), a bike and
+    // room either side wide
+    static onWayOut(stop, x, z, heading, along, across) {
+        const from = stop.out && stop.slots[stop.out.slot];
+        if (!from || typeof StopFurniture === 'undefined') return false;
+        const [jx, jz] = stop.out.to, dx = jx - from.x, dz = jz - from.z;
+        return StopFurniture.meet({ x: from.x + dx / 2, z: from.z + dz / 2, heading: Math.atan2(dx, dz), along: Math.hypot(dx, dz), across: 2 }, { x, z, heading, along, across });
+    }
+
     // What no bay may cover: (x, z) => true where the ride's carriageway, the way in or a slot is near
     static keepClear(area, roads = null, slotM = CarPark.SLOT_CLEAR_M) {
         const stop = area.stop;
         const path = (stop.path || []).map(([x, z]) => ({ x, z }));
-        const slots = stop.slots || [];
+        // (bikes that share the car bays stand in them; those in a yard keep their places, and the ways in to them)
+        const slots = (stop.slots || []).filter(s => !s.bay), ways = slots.filter(s => s.way).map(s => s.way.map(([x, z]) => ({ x, z })));
         const segDist = (x, z, a, b) => {
             const dx = b.x - a.x, dz = b.z - a.z, run = dx * dx + dz * dz;
             const t = run ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / run)) : 0;
@@ -150,6 +171,7 @@ class CarPark {
             if (roads && roads(x, z, CarPark.ROAD_CLEAR_M)) return true;
             for (const s of slots) if (Math.hypot(s.x - x, s.z - z) < slotM) return true;
             for (let k = 0; k + 1 < path.length; k++) if (segDist(x, z, path[k], path[k + 1]) < CarPark.PATH_CLEAR_M) return true;
+            for (const way of ways) for (let k = 0; k + 1 < way.length; k++) if (segDist(x, z, way[k], way[k + 1]) < CarPark.BIKE_CLEAR_M) return true;
             // (and the mouth, where the area opens off the ride)
             return !StopArea.inside(area.ring, x, z) && area.paved(x, z);
         };
@@ -570,6 +592,7 @@ float cpNoise(vec2 p) {
         const stop = area.stop, C = PlaceMesh.KIT.colors;
         const clear = CarPark.keepClear(area, roads);
         const taken = plan.bays;
+        const inWay = CarPark.bikeWays(stop);
         // A spot inside the outline, 1.2 m in from its edge, near the way in and clear of the bays, the road, the slots
         const path = (stop.path || []).map(([x, z]) => ({ x, z }));
         const entry = path.length ? path[path.length - 1] : { x: stop.x, z: stop.z };
@@ -577,6 +600,8 @@ float cpNoise(vec2 p) {
             && !taken.some(b => Math.hypot(b.x - x, b.z - z) < Math.max(b.widthM, b.lengthM) / 2 + r)
             && !(stop.slots || []).some(s => Math.hypot(s.x - x, s.z - z) < 3)
             && !avoid.some(w => Math.hypot(w.x - x, w.z - z) < w.along / 2 + 1 + r)
+            && !CarPark.onWayOut(stop, x, z, 0, 1.6, 1.6)
+            && !inWay({ x, z, heading: 0, along: 1.6, across: 1.6 })
             && !path.some((p, k) => k + 1 < path.length && CarPark.segDist(x, z, p, path[k + 1]) < 2.5);
         const spots = [];
         const [x0, z0, x1, z1] = area.box;
@@ -825,11 +850,16 @@ class ParkedCars {
             this.vehicles.push({ x: v.x, y: area.heightAt(v.x, v.z) + StopArea.UP_M, z: v.z, heading, kind: v.kind, color: v.color || 0xffffff, area: area.stop.id });
             this.solids.push({ x: v.x, z: v.z, heading, along: size[2], across: size[0], label: v.kind === 'sidecar' ? 'parked sidecar outfit' : 'parked car' });
         }
+        const inWay = CarPark.bikeWays(area.stop);
         for (const bay of plan.bays) {
             // (a bay a vehicle stands in by name is taken)
             if (named.some(v => Math.hypot(v.x - bay.x, v.z - bay.z) < 1.6)) continue;
             // (and one its look keeps free, by its number along the row, is empty)
             if (look && look.empty && look.empty.includes(bay.k)) continue;
+            // (and one the group's bikes share)
+            if ((area.stop.slots || []).some(s => s.bay && Math.hypot(s.x - bay.x, s.z - bay.z) < 2)) continue;
+            // (nor on the way the player rides out)
+            if (CarPark.onWayOut(area.stop, bay.x, bay.z, bay.heading, bay.lengthM, bay.widthM)) continue;
             if (random() >= (bay.kind === 'coach' ? coachShare : carShare)) continue;
             const kind = bay.kind === 'coach' ? 'coach' : pick(ParkedCars.MIX);
             const palette = kind === 'coach' ? ParkedCars.COACH_COLORS : kind === 'camper' ? ParkedCars.CAMPER_COLORS : ParkedCars.COLORS;
@@ -845,6 +875,8 @@ class ParkedCars {
             const side = loose ? (random() - 0.5) * 0.2 : 0;
             const x = bay.x + fx * shift + fz * side, z = bay.z + fz * shift - fx * side;
             const y = area.heightAt(x, z) + StopArea.UP_M;
+            // (none that sticks out of its bay into the way of a bike coming in, or onto a place the group sets off from)
+            if (inWay({ x, z, heading, along: size[2], across: size[0] })) continue;
             this.vehicles.push({ x, y, z, heading, kind, color, area: area.stop.id });
             this.solids.push({ x, z, heading, along: size[2], across: size[0], label: kind === 'coach' ? 'parked coach' : 'parked car' });
         }

@@ -256,6 +256,12 @@ class WorldGround extends Ground {
     heightAt(loc, exact = false, lift = 0, coping = true) {
         const half = loc.width !== undefined ? loc.width / 2 : this.halfRoad(loc);
         const reach = Math.abs(loc.lateral);
+        // (straight on past the ride's first or last row its road is no more: the lookout's car park lies there, and
+        // read as the road's last height the bikes stood 1.1 m down in it)
+        if (Math.abs(loc.along) > 1 && Number.isFinite(loc.x)) {
+            const past = this.sideRoadY(loc.x, loc.z);
+            if (past !== null) return past + lift;
+        }
         const roofed = this.roofedAt(loc);
         if (reach <= half || (roofed && reach <= half + WorldGround.BENCH_M + 1)) return loc.roadY + lift;
         const at = this.position(loc);
