@@ -17,6 +17,10 @@ class EdgeStyles {
         return Object.freeze({
             granite: { family: 'stone', piece: 'granite', link: 'kerb', step: 1, guards: ['drop', 'hairpin'], weight: { drop: 3, hairpin: 4 } },
             short: { family: 'stone', piece: 'short', link: null, step: 1, guards: ['drop', 'hairpin', 'wall'], weight: { drop: 3, hairpin: 2, wall: 3 } },
+            // The low wall of pale granite blocks with a tall square post every second station, and the dark rubble wall
+            // round a bend, both from the photos of the Susten
+            blocks: { family: 'stone', piece: 'tallPost', link: 'blocks', step: 2, guards: ['drop', 'hairpin'], weight: { drop: 4, hairpin: 4 } },
+            rubble: { family: 'stone', piece: 'rubbleEnd', link: 'rubble', step: 1, guards: ['hairpin'], weight: { hairpin: 2 } },
             posts: { family: 'posts', piece: 'post', link: null, step: 4, guards: ['drop', 'hairpin'], weight: { drop: 1.5, hairpin: 0.5 } },
             guardrail: { family: 'steel', piece: 'railPost', link: 'wBeam', step: 1, guards: ['drop', 'hairpin'], weight: { drop: 2, hairpin: 1.5 } },
             timber: { family: 'timber', piece: 'timberPost', link: 'timberRails', step: 1, guards: ['drop'], weight: { drop: 0.6 } },
@@ -35,12 +39,15 @@ class EdgeStyles {
             granite: { size: [0.42, 0.5, 0.32], top: 0.78, colour: [0.60, 0.60, 0.60] },
             // Short squat blocks standing alone
             short: { size: [0.5, 0.36, 0.44], top: 0.85, colour: [0.58, 0.57, 0.55] },
+            tallPost: { size: [0.44, 0.95, 0.44], top: 0.96, colour: [0.62, 0.625, 0.625] },
+            // (inside its wall: it closes the wall's two ends)
+            rubbleEnd: { size: [0.46, 0.8, 0.5], top: 0.94, colour: [0.36, 0.355, 0.35] },
             // A white delineator post with a black band near its top
             post: { size: [0.12, 1.0, 0.12], top: 0.85, colour: [0.92, 0.92, 0.9], band: [0.08, 0.08, 0.08], bandM: 0.22 },
             // The posts of a guardrail, of a timber fence and of a tube railing on a wall
             railPost: { size: [0.1, 0.72, 0.14], top: 1, colour: [0.55, 0.56, 0.57] },
             timberPost: { size: [0.14, 1.0, 0.14], top: 0.9, colour: [0.42, 0.32, 0.22] },
-            tubePost: { size: [0.06, 1.0, 0.06], top: 1, colour: [0.62, 0.63, 0.64] }
+            tubePost: { size: [0.06, 1.0, 0.06], top: 1, colour: [0.47, 0.54, 0.6] }
         });
     }
 
@@ -48,9 +55,13 @@ class EdgeStyles {
         return Object.freeze({
             // (the granite's kerb is Scenery.kerbPart: the stone of the walls)
             kerb: null,
-            wBeam: { bars: [[0.6, 0.3, 0.06]], colour: [0.66, 0.67, 0.68], out: -0.08 },
+            // (`solid`: what a bike that meets it has ridden into, Scenery.edgeAt; the others it rides through.
+            // `stone`: drawn as the retaining walls are, in courses; `tall` goes on under the seat as the kerb's sides do)
+            blocks: { bars: [[0.5, 2.5, 0.42]], colour: [0.6, 0.61, 0.62], out: 0, stone: true, solid: 'wall' },
+            rubble: { bars: [[0.8, 2.8, 0.48]], colour: [0.4, 0.395, 0.385], out: 0, stone: true, solid: 'wall' },
+            wBeam: { bars: [[0.6, 0.3, 0.06]], colour: [0.66, 0.67, 0.68], out: -0.08, solid: 'guardrail' },
             timberRails: { bars: [[0.45, 0.12, 0.07], [0.88, 0.12, 0.07]], colour: [0.45, 0.35, 0.24], out: 0 },
-            tubes: { bars: [[0.5, 0.05, 0.05], [0.98, 0.05, 0.05]], colour: [0.64, 0.65, 0.66], out: 0 }
+            tubes: { bars: [[0.5, 0.05, 0.05], [0.98, 0.05, 0.05]], colour: [0.49, 0.56, 0.62], out: 0 }
         });
     }
 
@@ -61,14 +72,15 @@ class EdgeStyles {
             [46.58769, 8.48950, 'posts'],
             [46.73449, 8.45497, 'tubes'],
             [46.72956, 8.44382, 'none'],
-            [46.74241, 8.38088, 'parapet'],
-            [46.73299, 8.41305, 'granite'],
+            [46.74241, 8.38088, 'rubble'],
+            [46.73299, 8.41305, 'blocks'],
             [46.56588, 8.35771, 'guardrail']
         ]);
     }
 
-    // The region rule: a reference sets the family within this of it
-    static get REGION() { return Object.freeze({ radiusKm: 6 }); }
+    // The region rule: a reference sets the family within radiusKm of it, and the style itself within ownKm (the bend
+    // the photo shows)
+    static get REGION() { return Object.freeze({ radiusKm: 6, ownKm: 0.12 }); }
 
     // WGS84 of a world point from its LV95 origin (WorldData manifest `origin`: e = e0 + x, n = n0 - z), by swisstopo's
     // approximate formulas (about 1 m)
@@ -104,6 +116,8 @@ class EdgeStyles {
     static pick(edge, at, seed) {
         if (EdgeStyles.forced) return EdgeStyles.forced;
         const S = EdgeStyles.STYLES;
+        const own = at && EdgeStyles.REFERENCES.find(([lat, lon, style]) => S[style].piece && S[style].guards.includes(edge) && EdgeStyles.km(at, { lat, lon }) <= EdgeStyles.REGION.ownKm);
+        if (own) return own[2];
         const family = EdgeStyles.family(at);
         let ids = Object.keys(S).filter(id => S[id].guards.includes(edge) && (S[id].weight[edge] || 0) > 0);
         if (family) {
@@ -159,7 +173,7 @@ class EdgeStyles {
 
     // A piece as it is drawn near the bike (Scenery.rankStones: the STONE_NEAR_CAP nearest within STONE_NEAR_M), in
     // the far piece's size, seat, top and root, so a stone keeps its place and its outline when it changes level:
-    //   granite, short  a block with its edges chamfered and its head dressed to a low dome, each face its own grey
+    //   granite, short, tallPost, rubbleEnd  a block with its edges chamfered and its head dressed to a low dome, each face its own grey
     //   post            a white post with chamfered edges, the black band and a reflector on each face along the road
     //   railPost        a steel post of C section (two flanges and a web) and the spacer block the beam is bolted to
     //   timberPost      a round post of eight faces with a pointed head
@@ -204,7 +218,7 @@ class EdgeStyles {
             shades.push(...out.shades.slice(0, -18));
         };
         const scale = (y) => 1 - (1 - P.top) * (y + root) / (top + root);
-        if (id === 'granite' || id === 'short') {
+        if (id === 'granite' || id === 'short' || id === 'tallPost' || id === 'rubbleEnd') {
             const cut = 0.035, crown = top - 0.085;
             const foot = ring(-root, w, d, cut), shoulder = ring(crown, w * scale(crown), d * scale(crown), cut);
             const brow = ring(top - 0.025, w * scale(top) - 0.07, d * scale(top) - 0.07, cut);
@@ -298,7 +312,7 @@ class EdgeStyles {
             positions.push(...out.positions.slice(36, -18));
             shades.push(...out.shades.slice(36, -18));
         }
-        const part = { geometry: RoadMesh.geometry(positions, shades), material: new THREE.MeshLambertMaterial({ vertexColors: true }), triangles: positions.length / 9 };
+        const part = { geometry: RoadMesh.geometry(positions, shades), material: L.stone ? RoadMesh.stoneMaterial() : new THREE.MeshLambertMaterial({ vertexColors: true }), triangles: positions.length / 9 };
         cache.set(id, part);
         return part;
     }

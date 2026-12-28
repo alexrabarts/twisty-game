@@ -3649,3 +3649,10 @@ The owner: "go through all the reference photos and do the same - compare with g
 - **Cumulus clouds** with flat grey undersides (`uCumulus` in the baked sky), by the time of day; none in bad weather. The bake costs 0.91 ms against 0.39 ms on the Mac mini, and is made every 16 frames instead of every 8.
 - **The pale stars on the banks** were the clumps in the dry grass texture (`GroundTex.dryLayer`), brighter than the blades round them. The rust-red patches were its soil.
 - **The air on the Gotthard is darker** (`stageAir` v 0.55 to 0.47); `world-looks` holds the new value.
+
+## The photo pass: walls along the edge, and guards that are solid (2026-12-28)
+
+- **Two edge styles from the photos of the Susten** (`EdgeStyles`): `blocks`, a low wall of pale granite blocks with a tall square post every second station, and `rubble`, a dark wall round a bend. They stand on the two bends of the photos, and elsewhere by the mix. The tube railing is blue-grey.
+- **A reference sets its own style within 120 m** (`REGION.ownKm`), not only its family: the two bends had another stone style by chance.
+- **Stone walls and the steel guardrail are solid** (`EdgeStyles.LINKS` `solid`, `Scenery.edgeAt`). A bike rode through every guardrail before. A glance brushes, as on any low wall; a bike in the air passes over the top; kerbs, stones, posts and timber fences are ridden through as before.
+- **They shut nothing**: `world-edge-solid` samples every length on every stage against the roads and the ways in and out of the stops (0 found).

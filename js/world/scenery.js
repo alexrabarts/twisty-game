@@ -3219,6 +3219,28 @@ void main() {`)
         return null;
     }
 
+    // The guard of the road's edge that is solid at (x, z) (EdgeStyles.LINKS `solid`): a length of stone wall or steel
+    // rail from one post to the next, as a box { x, z, heading, along, across, top, label }, or null. `y` the height of
+    // the wheels: a bike over its top is not in it. Held apart from houseAt: signs, places to put a bike back and the
+    // falls of a rider have rules of their own for the road's edge
+    edgeAt(x, z, margin = 0, y = -Infinity) {
+        const reach = Scenery.STONE_GAP_M * 2 + margin + 1;
+        for (const held of this.perTile.values()) {
+            for (const q of held.stoneSites || []) {
+                if (!q.next || Math.abs(x - q.x) > reach || Math.abs(z - q.z) > reach) continue;
+                const link = EdgeStyles.LINKS[q.link];
+                if (!link || !link.solid) continue;
+                if (!q.wallBox) {
+                    const [up, , thick] = link.bars[0], dx = q.next.x - q.x, dz = q.next.z - q.z, seat = q.y + Scenery.STONE_SINK_M;
+                    q.wallBox = { x: q.x + dx / 2, z: q.z + dz / 2, heading: Math.atan2(dx, dz), along: Math.hypot(dx, dz), across: Math.max(thick, 0.2), top: Math.max(seat, q.next.y) + up, label: link.solid };
+                }
+                const w = q.wallBox, ox = x - w.x, oz = z - w.z, cos = Math.cos(w.heading), sin = Math.sin(w.heading);
+                if (y < w.top && Math.abs(ox * cos - oz * sin) <= w.across / 2 + margin && Math.abs(ox * sin + oz * cos) <= w.along / 2 + margin) return w;
+            }
+        }
+        return null;
+    }
+
     // A house model's extent on the ground, measured once: [width (x), depth (z)] and the middle [x, z]
     static footprintOf(home) {
         if (!home.footprint) {

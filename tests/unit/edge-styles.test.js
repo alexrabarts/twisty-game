@@ -44,6 +44,12 @@ describe('the table', () => {
 });
 
 describe('the region rule', () => {
+    test('a bend a photo shows has the style of the photo, whatever its seed', () => {
+        for (const [lat, lon, style] of EdgeStyles.REFERENCES.filter(([, , id]) => S[id].piece)) {
+            for (const edge of S[style].guards) for (const seed of [0.01, 0.4, 0.99]) expect(EdgeStyles.pick(edge, { lat: lat + 0.0008, lon }, seed)).toBe(style);
+        }
+    });
+
     test('near a reference its family stands; the shipped slice is outside every radius (its summit 6.3 km from the nearest) and takes the mix', () => {
         for (const [lat, lon, style] of EdgeStyles.REFERENCES) {
             // (at the place itself: two references stand within a kilometre of each other)
