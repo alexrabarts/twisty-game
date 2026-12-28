@@ -177,6 +177,8 @@ class WorldEnvironment {
     // How far the land drawn coarser may lie under a side road's edge before a face closes the gap (foot.coarse): a far
     // ribbon is 400 m and more off, where a metre is two or three pixels
     static get SIDE_COARSE_M() { return 1; }
+    // How far out a side road's bank looks for the land (foot.bank): a wall's least drop at the batter
+    static get SIDE_BANK_M() { return 4; }
 
     // Metres from the bike within which a landmark is drawn
     static get LANDMARK_REACH_M() { return 3000; }
@@ -2715,6 +2717,28 @@ class WorldEnvironment {
             // inside its mouth, a wall of ground coloured as the land; leg 2 km 0.6)
             const fx = x + ox * 0.1, fz = z + oz * 0.1, foot = low - WorldEnvironment.COARSE_UNDER_M;
             return this.tubeSpanned(fx, fz, foot, y) || this.sideTubeAt(fx, fz, foot, y - 0.5) ? null : foot;
+        };
+        // A side road's edge that hangs over the land, not deep enough for a wall (PARAPET_DROP_M): the bank under
+        // it goes out at the batter to the land, `p` its foot. The land's own bench is laid on 8 m cells and starts to
+        // fall up to a metre inside the edge, and from the road below the rider saw the underside of the asphalt,
+        // red-brown lines along the hillside (the owner, airolo-lookout km 1.3)
+        if (!aprons) foot.bank = (x, y, z, ox, oz) => {
+            const near = landDrawn(x + ox * 0.5, z + oz * 0.5);
+            if (near === null) return null;
+            const hangs = near < y - WorldEnvironment.MEET_M - RoadMesh.APRON_UNDER_M;
+            if (hangs && (facesRideWall(x, y, z, ox, oz) || byRideWall(x, y, z))) return null;
+            let run = 0.1, land = landDrawn(x + ox * run, z + oz * run);
+            for (let o = 0.25; o <= WorldEnvironment.SIDE_BANK_M; o += 0.25) {
+                const px = x + ox * o, pz = z + oz * o, at = inBand(px, pz) ? null : landDrawn(px, pz);
+                if (at === null) break;
+                run = o;
+                land = at;
+                if (y - RoadMesh.APRON_UNDER_M - o * RoadMesh.BATTER <= at) break;
+            }
+            if (land === null) return null;
+            const p = [x + ox * run, Math.min(y - RoadMesh.APRON_UNDER_M, land - 0.2), z + oz * run];
+            if (this.tubeSpanned(p[0], p[2], p[1], y) || this.sideTubeAt(p[0], p[2], p[1], y - 0.5)) return null;
+            return { hangs, p };
         };
         // A side road's edge that faces the ride's wall across a cleft: its wall plan leaves the wall out there
         // (RoadMesh.wallPlan), after its runs are judged, so the wall's other runs stand as they did

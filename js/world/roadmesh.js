@@ -2878,6 +2878,16 @@ class RoadMesh {
                     // the valley floor, the red lines up the hillsides of world-floating's view at leg 3 s 250; `foot.coarse`)
                     const side = sides.owner >= 0;
                     const fa = side ? null : foot(pa[0], pa[1], pa[2], oa[0], oa[1], plan ? false : undefined), fb = side ? null : foot(pb[0], pb[1], pb[2], ob[0], ob[1], plan ? false : undefined);
+                    // (and one that hangs over the land beside it stands on a bank: WorldEnvironment.edgeFoot `bank`)
+                    const bank = (j, p, o) => (side && !kind && foot.bank && !sides[j].fill ? foot.bank(p[0], p[1], p[2], o[0], o[1]) : null);
+                    const ka = bank(k, pa, oa), kb = ka && bank(k + 1, pb, ob);
+                    if (ka && kb && (ka.hangs || kb.hangs) && [[pa, oa, ka], [pb, ob, kb]].every(([p, o, e]) => depthAt(p, { kind: 'apron', y: e.p[1], run: Math.hypot(e.p[0] - p[0], e.p[2] - p[2]) }, o) === null)) {
+                        // (its top close under the edge, so no underside shows between the two)
+                        const top = p => { const y = foot.lane ? foot.lane(p[0], p[1], p[2]) : null; return [p[0], y === null ? p[1] - 0.02 : Math.min(p[1] - 0.02, y - RoadMesh.APRON_UNDER_M), p[2]]; };
+                        const ca = tintAt(pa), cb = tintAt(pb), da = tintAt(ka.p), db = tintAt(kb.p);
+                        RoadMesh.quad(apronOut, top(pa), top(pb), kb.p, ka.p, [ca, cb, db, da]);
+                        continue;
+                    }
                     const low = f => (f && f.deep ? f.y : f && Number.isFinite(f.under) ? f.under : null);
                     const coarse = (j, p, o) => (side && foot.coarse && !sides[j].fill ? foot.coarse(p[0], p[1], p[2], o[0], o[1]) : null);
                     const la = side ? coarse(k, pa, oa) : low(fa), lb = side ? coarse(k + 1, pb, ob) : low(fb);
