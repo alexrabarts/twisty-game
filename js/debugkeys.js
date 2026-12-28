@@ -37,6 +37,8 @@ class DebugKeys {
             { codes: ['KeyM'], text: 'sound on / off', at: 'js/input.js' },
             { codes: ['KeyN'], text: 'next checkpoint (skip)', at: 'js/main.js' },
             { codes: refs => [refs.TuningPanel.KEY], text: 'tuning panel' },
+            { codes: refs => [refs.LeanLine.KEY], text: 'path line: faster lean / plain / off' },
+            { codes: refs => [refs.LeanLine.LESS, refs.LeanLine.MORE], text: 'path line: lean rate' },
             { codes: refs => [refs.FreeFly.KEY], text: 'free-fly camera' },
             { codes: refs => [refs.Drone.KEY], text: 'drone (at its spot)' },
             { codes: refs => [refs.FastTravel.KEY], text: 'fast travel', only: ['roam'] },
@@ -92,6 +94,7 @@ class DebugKeys {
         // (a class declared at a script's top level is not a property of window: read each by its name)
         const get = {
             FreeFly: () => (typeof FreeFly !== 'undefined' ? FreeFly : at('FreeFly')),
+            LeanLine: () => (typeof LeanLine !== 'undefined' ? LeanLine : at('LeanLine')),
             Drone: () => (typeof Drone !== 'undefined' ? Drone : at('Drone')),
             TuningPanel: () => (typeof TuningPanel !== 'undefined' ? TuningPanel : at('TuningPanel')),
             RiderModes: () => (typeof RiderModes !== 'undefined' ? RiderModes : at('RiderModes')),

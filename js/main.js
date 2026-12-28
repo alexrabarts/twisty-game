@@ -4209,6 +4209,7 @@ class Game {
          const tested = this.leanTest && !parked && !this.finished && this.worldRun;
          if (tested) this.leanTest.before(this.vehicle);
          else this.vehicle.saveLean = null;
+         if (typeof LeanLine !== 'undefined') LeanLine.before(this.vehicle, !!tested);
          this.vehicle.update(deltaTime, told.steer, told.throttle, told.brake, told.wheelie);
          if (tested) {
              this.leanTest.after(this.vehicle, deltaTime);
@@ -4548,6 +4549,7 @@ class Game {
             this.vehicle.crashed ? 0 : this.vehicle.speed / this.vehicle.maxSpeed,
             this.weatherSystem ? (this.weatherSystem.flash || 0) * 0.35 : 0
         );
+        if (typeof LeanLine !== 'undefined' && (LeanLine.mode || LeanLine.mesh) && this.environment && this.environment.ground) LeanLine.draw(this.scene, this.vehicle, this.environment.ground);
         this.graphics.render(this.scene, this.camera);
     }
 
@@ -6351,6 +6353,14 @@ document.addEventListener('keydown', (event) => {
     if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
     if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
     window.game.openTravel();
+});
+
+// The calculated path of debug mode (js/leanline.js). A ride that had it on keeps no time: it may have the faster lean
+document.addEventListener('keydown', (event) => {
+    if (typeof LeanLine === 'undefined' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !window.game || !window.game.worldRun || !Game.debugEnabled(window.location.search)) return;
+    if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
+    if (Modals.top() || window.game.freeFly || !LeanLine.press(event.code, !!window.game.leanTest)) return;
+    window.game.rideTuned = true;
 });
 
 // The handling test's key (Game.openLeanTest). Not while a dialog is open (js/modals.js) or a name is typed

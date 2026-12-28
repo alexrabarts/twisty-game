@@ -11,10 +11,10 @@ class LeanTest {
     static get BLOCK_M() { return 1000; }
     static get ENOUGH() { return 20; }
 
-    // The help itself (Vehicle.runningOff): `gain` is how much faster the bike leans at the most (1 is twice as fast), and
+    // The help itself (Vehicle.runningOff): `gain` is how much faster the bike leans at the most (3 is four times as fast), and
     // the bike's path is read `aheadS` ahead. A path that passes `clearM` inside the edge starts the help, and one `fullM`
     // further out has all of it
-    static get RULE() { return Object.freeze({ gain: 1, aheadS: 1.6, stepS: 0.16, clearM: 0.6, fullM: 1.2 }); }
+    static get RULE() { return Object.freeze({ gain: 3, aheadS: 1.6, stepS: 0.16, clearM: 0.6, fullM: 1.2 }); }
 
     // A close call (Vehicle.saveCall: full steering on the plain bike runs off too) starts at `asked`, and is lost when the bike is off the road or down within `withinS`
     static get SAVE() { return Object.freeze({ asked: 0.3, over: 0.05, withinS: 3 }); }
@@ -33,7 +33,8 @@ class LeanTest {
     constructor(kept, store, random = Math.random) {
         this.store = store;
         this.random = random;
-        if (kept && kept.counts && kept.counts.length === 2) this.state = kept;
+        // (counts of a help of another strength say nothing of this one)
+        if (kept && kept.counts && kept.counts.length === 2 && kept.gain === LeanTest.RULE.gain) this.state = kept;
         else this.begin();
         this.setting = 0;
         this.clearRide();
@@ -41,7 +42,7 @@ class LeanTest {
 
     // A new draw, with nothing counted
     begin() {
-        this.state = { helped: this.random() < 0.5 ? 0 : 1, rides: 0, counts: [LeanTest.blank(), LeanTest.blank()], votes: [0, 0, 0], shown: false };
+        this.state = { gain: LeanTest.RULE.gain, helped: this.random() < 0.5 ? 0 : 1, rides: 0, counts: [LeanTest.blank(), LeanTest.blank()], votes: [0, 0, 0], shown: false };
         this.save();
     }
 

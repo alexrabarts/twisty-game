@@ -3681,3 +3681,11 @@ The owner's experiment: about to run off the road, the bike leans faster, as if 
 - **The help** (`Vehicle.runningOff`): each physics step reads the bike's path 1.6 s ahead from its speed, lean and steering, and compares it with the road's bend. Where the path runs off and the rider steers away from that edge, the lean rate goes up by as much as twice. The most lean does not change.
 - **The test** (`LeanTest`): settings 1 and 2, one of them plain, drawn at random and not said. The setting changes every kilometre and swaps from ride to ride. A close call is a moment when even full steering on the plain bike runs off. Counts and votes stay in the browser. A ride in the test submits no time.
 - **What a simulated keyboard rider gained** on 25 bends of the Tremola and leg 5, held at a speed: at 1.1 of the safe one it ran off in 6 with the help and 8 without, and crashed in 5 against 7; at 1.25, 14 against 15 and 13 against 11. So it is a small help, and past that speed the most lean is what the bike lacks, not the rate of it.
+
+## The lean test made stronger, and its path drawn (2026-12-28)
+
+The owner could not feel the test's faster lean, and asked for the rate alone to go up, not the most lean, with the calculated path to be seen.
+
+- **The rate**: up to four times (`LeanTest.RULE.gain` 3, was 1). The hairpin assist, which is added after it at its own pace, took part of the faster rate back; it no longer slows a bike down that is being helped off an edge. Counts kept from the weaker help are dropped.
+- **Debug mode** (`js/leanline.js`, key I): the path as a band on the road, green on course and red where it runs off, with the lean rate in force. I steps through the faster lean, the plain bike and off; [ and ] change the strength. Such a ride keeps no time.
+- **What the path is**: `Vehicle.pathAhead`, one reading for the help and the picture. The band is red with the bars straight too, where no help is given: the help answers a rider who steers back.
