@@ -33,6 +33,18 @@ describe('the hit', () => {
         expect(had - has).toBeCloseTo(out.energy, 0);
     });
 
+    test('a slow crash is a small one: nothing to show at 20 mph into a car, little into a wall, all of it at 60', () => {
+        const bad = (kind, mph) => {
+            const vz = mph * 0.447, bike = CrashPhysics.body('bike', { x: 0, z: -1.05, vz, kg: 255 }), other = CrashPhysics.body(kind, { x: 0, z: 1.05 });
+            const { a, b } = CrashPhysics.hit(bike, kind === 'wall' ? { ...other, kg: Infinity } : other, { x: 0, z: 0, nx: 0, nz: -1 });
+            return CrashPhysics.severity(Math.max(a.crush, b.crush));
+        };
+        expect([bad('wall', 10), bad('hatchback', 10), bad('hatchback', 20), bad('bike', 25)].map(n => +n.toFixed(2))).toEqual([0, 0, 0, 0]);
+        expect(bad('wall', 20)).toBeLessThan(0.2);
+        expect(bad('hatchback', 30)).toBeLessThan(0.35);
+        expect(Math.min(bad('wall', 60), bad('hatchback', 60))).toBe(1);
+    });
+
     test('a slow knock bounces and marks little; a fast one crushes and hardly bounces', () => {
         const slow = headOn('hatchback', 3, 0).out, fast = headOn('hatchback', 25, 0).out;
         expect(slow.back).toBeGreaterThan(2 * fast.back);
@@ -161,6 +173,7 @@ describe('the loose rider', () => {
         hit(slow, 1.5, 2); hit(hard, 1.5, 2);
         const broken = (d) => d.joints.filter(j => j.broken).length;
         expect(broken(slow)).toBe(0);
+        for (const speed of [10, 13]) { const some = doll(speed, 1, [3, 0, 0]); hit(some, 1.5, 2); expect(broken(some)).toBe(0); }
         expect(broken(hard)).toBeGreaterThan(1);
         // The shin pulled up in front of a level thigh: a whole knee brings it back, a broken one lets it be
         const pulled = (loose) => {

@@ -16,12 +16,12 @@ const CrashPhysics = (() => {
     };
     // Slow metal springs back and fast metal folds: the share of the closing speed given back, from `most` at a touch,
     // falling away over `overMs`, and never under `least`
-    const BOUNCE = { most: 0.45, least: 0.05, overMs: 9 };
+    const BOUNCE = { most: 0.28, least: 0.05, overMs: 9 };
     // The rub along the face (a coefficient of friction), and the most either body folds (m)
     const RUB = 0.35, CRUSH_MOST_M = { bike: 0.42, other: 0.5 };
     // What gives way and comes back before anything folds (m): a bike's fork and tyre, a car's bumper. Under about
-    // 5 m/s into a wall it is all there is to it
-    const SLACK_M = { bike: 0.13, other: 0.03 };
+    // 7 m/s into a wall it is all there is to it
+    const SLACK_M = { bike: 0.18, other: 0.05 };
 
     const kindOf = (name) => KINDS[name] || KINDS.hatchback;
     const bounce = (closing) => Math.max(BOUNCE.least, BOUNCE.most * Math.exp(-Math.max(0, closing) / BOUNCE.overMs));
@@ -82,8 +82,9 @@ const CrashPhysics = (() => {
         return { nx: (beside ? fz : fx) * sign, nz: (beside ? -fx : fz) * sign, x: b.x + fx * pa + fz * ps, z: b.z + fz * pa - fx * ps, deep: Math.min(deepA, deepS) };
     }
 
-    // How bad it was, 0 to 1, from the crush: what the pieces, the glass and the slow motion go by
-    const severity = (crush) => Math.max(0, Math.min(1, crush / 0.35));
+    // How bad it was, 0 to 1, from the crush: what the pieces, the sparks and the slow motion go by. A dent of a few
+    // centimetres is none of that
+    const severity = (crush) => Math.max(0, Math.min(1, (crush - 0.05) / 0.35));
 
     return { KINDS, kindOf, body, face, hit, bounce, severity };
 })();

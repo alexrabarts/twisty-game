@@ -24,9 +24,11 @@ const Ragdoll = (() => {
         jointS: 0.03, hold: 0.7,
         // The blow at a limb's end counts over blowMs (m/s in a step), on an arm of armM; and how much a twist counts
         blowMs: 1, armM: 0.25, twist: 0.35,
+        // Nothing breaks in one who goes slower than this (m/s), and for paceS after he was faster it still can
+        breakMs: 14, paceS: 0.25,
         joints: {
-            elbow: { arm: 0.3, past: 0.05, side: 0.2, turns: 0.95, bears: 9.5 }, knee: { arm: 0.4, past: 0.05, side: 0.1, turns: 0.5, bears: 25 },
-            shoulder: { arm: 0.3, back: -0.7, out: 1, across: -0.65, bears: 13 }, hip: { arm: 0.4, back: -0.3, out: 0.75, across: -0.35, bears: 30 }
+            elbow: { arm: 0.3, past: 0.05, side: 0.2, turns: 0.95, bears: 12.5 }, knee: { arm: 0.4, past: 0.05, side: 0.1, turns: 0.5, bears: 30 },
+            shoulder: { arm: 0.3, back: -0.7, out: 1, across: -0.65, bears: 22 }, hip: { arm: 0.4, back: -0.3, out: 0.75, across: -0.35, bears: 42 }
         },
         // The most a point goes in a second (a stop, for a step that went wrong)
         mostMs: 32,
@@ -323,6 +325,10 @@ const Ragdoll = (() => {
             const T = TUNING, fade = Math.exp(-dt / T.jointS);
             // (put out of a car's side in one step he is not stopped harder than he came: along, or down from a height)
             const P = this.points, w = s(), fastest = Math.hypot(this.most.along, 5);
+            // (his own way, not what put him out of a car's side in this step)
+            w.b.set(0, 0, 0);
+            P.forEach((point, i) => w.b.addScaledVector(point.came, T.weights[i] / this.mass / dt));
+            this.lately = Math.max(w.b.length(), (this.lately === undefined ? this.most.along - 1 : this.lately) * Math.exp(-dt / T.paceS));
             for (const joint of this.joints) {
                 // (and the blow: what stopped or threw its far end in this step goes through it, on a short arm)
                 const at = P[joint.mid + (joint.hinge ? 1 : 0)], blow = Math.min(fastest, w.a.subVectors(at.p, at.was).sub(at.came).length() / dt);
@@ -332,7 +338,7 @@ const Ragdoll = (() => {
                 const most = 2 * fastest * T.weights[joint.mid + (joint.hinge ? 1 : 0)] * joint.rule.arm * dt / T.jointS;
                 joint.load = joint.load * fade + Math.min(joint.took / dt, most);
                 joint.took = 0;
-                if (joint.broken || !(joint.load > joint.rule.bears)) continue;
+                if (joint.broken || !(joint.load > joint.rule.bears) || this.lately < T.breakMs) continue;
                 joint.broken = true;
                 // (a broken elbow or knee closes as far as the flesh lets it)
                 if (joint.hinge) for (const link of this.links) if (link.root === joint.side && link.of === joint.of && link.j === joint.mid + 1) link.least *= 0.35;
@@ -405,7 +411,8 @@ const Ragdoll = (() => {
         const sin = Math.sin(heading), cos = Math.cos(heading);
         const over = kind === 'front' ? Math.min(6.5, 1.2 + closing * 0.3) : kind === 'highside' ? 2.2 : 0.4;
         const roll = kind === 'highside' ? -4.5 : kind === 'lowside' ? 3 : 1.2;
-        const pace = Math.min(1, speed / 12);
+        // (slow, he slides off it; it takes speed to turn him over)
+        const pace = Math.min(1, speed / 16) ** 2;
         // (pitch over about the rider's left, roll about the way he goes)
         return out.set((cos * over - sin * roll * low) * pace, 0, (-sin * over - cos * roll * low) * pace);
     }
