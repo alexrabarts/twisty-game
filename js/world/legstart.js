@@ -97,6 +97,8 @@ class LegStart {
         const area = typeof StopArea !== 'undefined' && stop.plane && Array.isArray(stop.ring) && LegStart.continues(leg, next) ? new StopArea(stop, route) : null;
         const from = Math.max(0, stop.s - LegStart.LEAD_M);
         const exit = area ? LegStart.exitSlot(stop, route, area, from, route.length) : -1;
+        // (a stop that names the place the next leg rides out of: `out`, tools/world/parking.mjs)
+        if (stop.out && next && stop.out.next === next.id) { const plan = EndShot.bays(stop, n, toward, stop.out.slot); return { plan, player: LegStart.playerIndex(plan.bays, stop, stop.out.slot, []) }; }
         const plan = EndShot.bays(stop, n, toward, exit);
         const reach = area ? LegStart.reachOf(route, area, from, route.length) : null;
         const ways = reach ? LegStart.waysAt(route, area, plan.bays, reach[0], reach[1]) : [];
@@ -132,6 +134,16 @@ class LegStart {
         const leg = LegStart.legOf(env.stage.id);
         const before = leg && typeof WorldTour !== 'undefined' ? WorldTour.LEGS.find(l => l.n === leg.n - 1 && l.folder) : null;
         const rides = LegStart.continues(before, leg);
+        const leave = found.stop.leave, out = found.stop.out && found.stop.out.next === env.stage.id ? found.stop.out : null;
+        // (the crew of bikes that shared car bays has rolled out to the lane beside them, ready to go)
+        env.legStartCrew = leave ? leave.map(s => ({ x: s.x, z: s.z, heading: s.heading })) : null;
+        if (out) {
+            const row = LegStart.bays(found.stop, null, null, out.slot), k = LegStart.playerIndex(row, found.stop, out.slot, []);
+            const [jx, jz] = out.to, on = env.route.project(jx, jz, null, {}), at = env.route.sample(on.s, {}), heading = Math.atan2(jx - row[k].x, jz - row[k].z);
+            const angle = Math.abs(Math.atan2(Math.sin(heading - at.heading), Math.cos(heading - at.heading)));
+            env.legStartBays = row;
+            return [{ slot: k, x: row[k].x, z: row[k].z, heading, joinS: on.s, joinX: jx, joinZ: jz, angle, turns: angle > LegStart.JOIN_MOST_DEG * Math.PI / 180 }];
+        }
         // (the exit slot the end of the leg before parked the player in, where that leg rode on into this one)
         const exit = rides ? LegStart.exitSlot(found.stop, env.route, found.area, env.stage.from, env.endS) : -1;
         const row = LegStart.bays(found.stop, (x, z) => env.ground.groundY(x, z, null), env.legStartPrev, exit);
@@ -149,6 +161,7 @@ class LegStart {
             return ways;
         }
         env.legStartBays = slots;
+        env.legStartCrew = null;
         return spare;
     }
 
@@ -227,7 +240,7 @@ class LegStart {
         const last = Math.min(env.endS, (rows.length ? Math.max(...rows) : from) + LegStart.JOIN_PAST_M);
         const keep = typeof Route !== 'undefined' && Route.keepRight ? Route.keepRight(1) : -1, most = LegStart.CREW_JOIN_MOST_DEG * Math.PI / 180;
         // (the other bays of the row, in the order the end of a leg fills them)
-        const near = (env.legStartBays || LegStart.bays(stop, (x, z) => env.ground.groundY(x, z, null), env.legStartPrev)).map((slot, k) => ({ slot, k })).filter(b => b.k !== pose.slot).slice(0, n);
+        const near = env.legStartCrew ? env.legStartCrew.slice(0, n).map((slot, k) => ({ slot, k: 100 + k })) : (env.legStartBays || LegStart.bays(stop, (x, z) => env.ground.groundY(x, z, null), env.legStartPrev)).map((slot, k) => ({ slot, k })).filter(b => b.k !== pose.slot).slice(0, n);
         const out = near.map(({ slot, k }) => {
             // (its way out: the first place on its lane it meets within CREW_JOIN_MOST_DEG, else the player's)
             let join = null;

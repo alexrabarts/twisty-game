@@ -80,6 +80,7 @@ class StopScene {
     // GET_OFF_S after it stops (a foot down, upright, the engine idling) the rider stands beside the bike, STAND_SIDE_M
     // to its left
     static get GET_OFF_S() { return 1.6; }
+    static get STAND_BACK_M() { return 1.45; }
     static get STAND_SIDE_M() { return 0.75; }
     // The ground is read on the ride's rows within HINT_ROWS of a place's own (WorldGround.locate's hint)
     static get HINT_ROWS() { return 40; }
@@ -125,6 +126,7 @@ class StopScene {
     // RESTARTS times at the most; the game's stamp reads the height tiles held within STAMP_M of the stop
     static get RESTARTS() { return 3; }
     static get STAMP_M() { return 1500; }
+    static get SOLID_CLEAR_M() { return 0.45; }
 
     // The bays of a stop's row for `room` riders, as the scene parks them (a bay for every rider of the group, whoever
     // comes in: the row the next leg starts from is the same however many kept up, LegStart.bays): {plan, player}. The
@@ -516,8 +518,9 @@ class StopScene {
                 last = way.y[i];
             }
             StopScene.steady(way.y, StopScene.STEADY_N);
+            const close = !!slot.bay;
             const actions = (r.bike.character && r.bike.character.stop) || [];
-            return { ...r, slot, way, early: !!first, stood: false, actions, nextPuff: StopScene.PUFF_EVERY_S * (0.3 + ((k * 7 + seed) % 5) / 10) };
+            return { ...r, slot, close, way, early: !!first, stood: false, actions, nextPuff: StopScene.PUFF_EVERY_S * (0.3 + ((k * 7 + seed) % 5) / 10) };
         });
         // The ride in, planned whole: the player at the group's pace where the way is straight, the group at its own,
         // and everyone calm into the bay
@@ -815,7 +818,8 @@ class StopScene {
         const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.5, 0));
         const upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean, 0, 0));
         rider.quaternion.copy(turn).multiply(upright);
-        rider.position.set(bike.riderBasePos.x + StopScene.STAND_SIDE_M, bike.riderBasePos.y, bike.riderBasePos.z - 0.15);
+        // (in a car bay shared with others there is no room between the bikes: it stands behind its own)
+        rider.position.set(bike.riderBasePos.x + (r.close ? 0.25 : StopScene.STAND_SIDE_M), bike.riderBasePos.y, bike.riderBasePos.z - (r.close ? StopScene.STAND_BACK_M : 0.15));
         group.updateMatrixWorld(true);
         // World down in the rider's own axes
         const into = rider.getWorldQuaternion(new THREE.Quaternion()).invert();
@@ -974,46 +978,6 @@ class StopScene {
             }
         }
         return { positions: pos, colors: col };
-    }
-
-    // The meshes of every stop of a world (each place once), to add under the world's group
-    // The paint of a row of bays ({x, z, heading} each, as the riders park in them: the end of a leg's plan, a leg
-    // start's row): a line between each two bays along their headings and one past each end, BAY_LINE_M long, on the
-    // ground (`heightAt(x, z)`). The bays are turned toward the aisle (EndShot.bays), so the lines are too: the critics
-    // of the parking read a bike stopped in open tarmac with nothing drawn as no bay at all
-    static get BAY_LINE_M() { return 2.6; }
-    static get BAY_LINE_W() { return 0.1; }
-    static get BAY_LINE_LIFT_M() { return 0.012; }
-    static bayLines(bays, heightAt) {
-        const out = { positions: [], shades: [] };
-        if (!bays || bays.length < 1 || typeof RoadMesh === 'undefined') return out;
-        // (along the row: the slots are side by side, so their order across their own heading is the row's)
-        const h0 = bays[0].heading, ax = Math.cos(h0), az = -Math.sin(h0);
-        const row = bays.slice().sort((a, b) => (a.x * ax + a.z * az) - (b.x * ax + b.z * az));
-        const gap = row.length > 1 ? Math.hypot(row[1].x - row[0].x, row[1].z - row[0].z) : 2.2;
-        const mean = (a, b) => Math.atan2(Math.sin(a) + Math.sin(b), Math.cos(a) + Math.cos(b));
-        const paint = typeof PlaceMesh !== 'undefined' ? PlaceMesh.KIT.colors.paint : [0.88, 0.88, 0.84];
-        const line = (x, z, heading) => {
-            const y = heightAt(x, z);
-            RoadMesh.box(out, x, (Number.isFinite(y) ? y : 0) + StopScene.BAY_LINE_LIFT_M, z, StopScene.BAY_LINE_W, 0.004, StopScene.BAY_LINE_M, heading, paint);
-        };
-        const first = row[0], last = row[row.length - 1];
-        const ux = row.length > 1 ? (last.x - first.x) / Math.hypot(last.x - first.x, last.z - first.z) : ax;
-        const uz = row.length > 1 ? (last.z - first.z) / Math.hypot(last.x - first.x, last.z - first.z) : az;
-        line(first.x - ux * gap / 2, first.z - uz * gap / 2, first.heading);
-        for (let k = 0; k + 1 < row.length; k++) line((row[k].x + row[k + 1].x) / 2, (row[k].z + row[k + 1].z) / 2, mean(row[k].heading, row[k + 1].heading));
-        line(last.x + ux * gap / 2, last.z + uz * gap / 2, last.heading);
-        return out;
-    }
-
-    // bayLines as a mesh in the road's material (it takes the haze), or null
-    static bayLinesMesh(bays, heightAt) {
-        if (typeof THREE === 'undefined' || typeof RoadMesh === 'undefined') return null;
-        const g = StopScene.bayLines(bays, heightAt);
-        if (!g.positions.length) return null;
-        const mesh = RoadMesh.mesh(RoadMesh.geometry(g.positions, g.shades), 'stop-bays');
-        mesh.userData.world = 'place';
-        return mesh;
     }
 
     static buildAll(stops) {

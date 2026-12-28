@@ -109,6 +109,29 @@ describe('the group moves off one by one', () => {
         expect(bad).toEqual([]);
     }, 300000);
 
+    // (the owner, 2026-12-28: "when leaving, make the player go first and the group follows"; the player in a car park
+    // is not on the ride yet, so traffic has no lead)
+    test('from the places of a car park: nobody before the player, then each once the player is past it', () => {
+        const ride = { s: 10, stood: true, bike: { bay: {}, bikeGroup: { visible: true } } }, player = { position: { x: 0, z: 0 } };
+        const group = new Traffic(new THREE.Scene(), env, CHARACTERS[0].name).group;
+        group.riders = [ride];
+        group.lead = null;
+        group.clock = 60;
+        group.watchStart(player);
+        expect(group.waitsToGo(ride)).toBe(true);
+        player.position.x = 3;
+        group.watchStart(player);
+        expect(group.waitsToGo(ride)).toBe(true);
+        group.lead = { s: 10 + O.leadM / 2, speed: 3 };
+        expect(group.waitsToGo(ride)).toBe(true);
+        group.lead.s = 200;
+        expect(group.waitsToGo(ride)).toBe(false);
+        // (a player gone some other way does not hold the group for ever)
+        group.lead = null;
+        group.clock += O.leadMostS + 1;
+        expect(group.waitsToGo(ride)).toBe(false);
+    });
+
     test('behind a player who stands, then rides on: the player is the front of the queue', () => {
         const w = watcher();
         const standFrom = 20, standTo = 45;
