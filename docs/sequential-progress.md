@@ -3755,3 +3755,11 @@ The owner asked for five things: the rider and the bike must touch each other on
 - In the tests nothing breaks at 2 m/s or against a wall at 12 m/s; from 6 m/s a bad tumble can break a joint; a wall at 28 m/s breaks two. In the browser an 80 mph head-on with a car broke six of eight joints, a shunt into a rider of the group none.
 - A rider who came up to a crash at 34 m/s did not brake, joined it, and slid 150 m out of the picture. Whoever comes up to a crash now brakes at 11 m/s2 from 60 m, and another's bike on its side has a grip of 0.85.
 - The wreck read the ground on the road near the player's bike for every body. Past 14 m from it a body reads the ground under itself.
+
+## Slow crashes are small ones (2026-12-28)
+
+- The owner found slow crashes too dramatic, and joints and glass too easily broken. At 20 mph into a wall the severity was 0.43: four parts and the slow motion. Glass had no limit of its own: any dent within 0.9 m cracked it.
+- The first 0.18 m of a bike's front (fork, tyre) and 0.05 m of a car's now give and come back, and severity starts at a dent of 0.05 m. Into a standing car: 0 at 20 mph, 0.28 at 30, 0.59 at 40. The slow motion starts at 0.45, sparks and parts go by the severity. Under 9.5 m/s with a closing speed under that, the bike is only dropped.
+- Glass cracks from a dent of 0.24 m and sheds pieces from 0.36 m.
+- No joint breaks in a rider slower than 14 m/s. His pace is read before he is put out of what he hit: that push read as speed and broke two elbows at 25 mph. In the tests a wall at 28 m/s breaks the two elbows and a wall at 20 m/s nothing.
+- A test that names what is too little to show holds this (`crash.test.js`).

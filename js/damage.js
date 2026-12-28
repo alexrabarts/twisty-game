@@ -9,7 +9,9 @@ const Damage = (() => {
         // A part that may come off: its size (m), and how near the hit its middle is, in dents' reaches
         partM: [0.05, 0.6], partNear: 1, partTris: 500,
         // A pane cracks this far past the dent, and paint is scraped this much of it
-        glassPast: 0.9, scrape: 0.95, liftM: 0.004
+        glassPast: 0.6, scrape: 0.95, liftM: 0.004,
+        // Glass is laminated and sits in rubber: it cracks from a dent of crackM and sheds pieces from one of shedM (m)
+        crackM: 0.24, shedM: 0.36
     };
     const V = () => new THREE.Vector3();
 
@@ -294,7 +296,9 @@ const Damage = (() => {
                 if (!g.boundingSphere) g.computeBoundingSphere();
                 into.copy(mesh.matrixWorld).invert();
                 p.copy(point).applyMatrix4(into);
-                const scale = 1 / Math.max(1e-6, into.getMaxScaleOnAxis()), glass = isGlass(mesh.material), far = (glass ? reach + RULE.glassPast : reach) / scale;
+                const scale = 1 / Math.max(1e-6, into.getMaxScaleOnAxis()), glass = isGlass(mesh.material);
+                if (glass && depth < RULE.crackM) continue;
+                const far = (glass ? reach + RULE.glassPast : reach) / scale;
                 if (p.distanceTo(g.boundingSphere.center) > g.boundingSphere.radius + far) continue;
                 if (!wheels && this.turns(mesh)) continue;
                 near.push({ mesh, p: p.clone(), scale, glass, reach: reach / scale, data: open(g) });
@@ -332,7 +336,7 @@ const Damage = (() => {
                     const centre = this.nearest(data, one.p);
                     if (!centre) continue;
                     const crack = overlay(data, centre, along, wide, (a, b, c) => Math.min(a.distanceTo(centre), b.distanceTo(centre), c.distanceTo(centre)) < past);
-                    if (crack) { this.add(mesh, crack, looks.glass); broken.push(centre.clone().applyMatrix4(mesh.matrixWorld)); }
+                    if (crack) { this.add(mesh, crack, looks.glass); if (depth >= RULE.shedM) broken.push(centre.clone().applyMatrix4(mesh.matrixWorld)); }
                 } else if (isPaint(mesh.material)) {
                     const scrape = overlay(data, one.p, along, wide, (a, b, c, n) => n.dot(d) < 0.2 && Math.min(a.distanceTo(one.p), b.distanceTo(one.p), c.distanceTo(one.p)) < past);
                     if (scrape) this.add(mesh, scrape, looks.paint);
