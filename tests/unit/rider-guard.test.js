@@ -30,8 +30,10 @@ beforeAll(async () => {
 afterEach(() => RiderModes.set(RiderModes.DEFAULT));
 
 // A ride from s0 for `metres`, the inputs of `child(tick)`; what the bike did
-async function ride(child, { s0, metres, character = CHARACTERS[0], bike = null, start = 0 }) {
+async function ride(child, { s0, metres, character = CHARACTERS[0], bike = null, start = 0, lean = true }) {
     const v = new Vehicle(new THREE.Scene(), null, character, bike, { model: false }), route = env.route;
+    // (what the guard alone does to the steer: the quicker lean before a run off the road takes the bike another way)
+    if (!lean) v.saveLean = null;
     v.environment = env;
     const at = route.sample(s0, {}), lane = route.laneOffset(s0) * (at.x === undefined ? 0 : 1);
     v.position.set(at.x + Math.cos(at.heading) * lane, at.y, at.z - Math.sin(at.heading) * lane);
@@ -101,7 +103,7 @@ describe('a child on the Tremola', () => {
     test('has the steer it gives, everywhere but at an edge', async () => {
         RiderModes.set(guarded().id);
         for (const name of ['hits keys at random', 'holds the throttle and the left key']) {
-            const out = await ride(CHILDREN[name], { s0: 200, metres: 1300 });
+            const out = await ride(CHILDREN[name], { s0: 200, metres: 1300, lean: false });
             expect(out.away).toBeGreaterThan(150);
             expect(out.changed).toBe(0);
         }
