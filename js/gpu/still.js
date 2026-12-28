@@ -11,7 +11,7 @@ const GpuStill = {
 
     // Values that move from frame to frame, each held once for the whole game: they go in the buffer the draws share, so
     // that a tick of the wind's clock does not send every tree again
-    EVERYWHERE: new Set(['uTubeMovers', 'uTubeTime', 'uTubeBeam', 'uTubeBeamAim', 'uWindTime', 'uRoadsideTime', 'uRoadsideRider', 'uLodBike', 'uStreamTime', 'uStreamPixel', 'uCableTime', 'uCablePx']),
+    EVERYWHERE: new Set(['uTubeMovers', 'uTubeTime', 'uTubeBeam', 'uTubeBeamAim', 'uWindTime', 'uRoadsideTime', 'uRoadsideRider', 'uRoadsideEye', 'uLodBike', 'uStreamTime', 'uStreamPixel', 'uCableTime', 'uCablePx']),
     holders: new Map(),
 
     // A place near the eye that the meshes' places are sent from, as they do not change with every step of the eye: from
