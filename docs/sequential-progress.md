@@ -3638,3 +3638,14 @@ The owner: "i want us to park up with other bikes. while you're at it, if you're
 At Innertkirchen the railway crosses the road where the yard opens onto it, and the yard's asphalt covered the rails for 3 m. Flush rails now read the stop's paving too (`RailWorld.reads`), a metre past its edge.
 
 Read in the full run on release 130 and left as they are: steps of 0.3 to 0.7 m at the outer corners of the openings at the lookout, Andermatt and Innertkirchen (looked at in pictures: not seen as steps), and the rider of `world-side-roads` who goes straight on through the lookout's car park into a car in its bay.
+
+## The photo pass, first part: light, land colours and sky (2026-12-28)
+
+The owner: "go through all the reference photos and do the same - compare with game, make updates to make the game as photo-realistic as possible". Every positioned photo was put beside the game's picture from the same place. This part changes what every leg shares.
+
+- **Measured on the same 16 photos before and after** (three legs; median distance between the photo's mean colour and the game's): land past 3 km 44.5 to 33.4, nearer in 10 of 15; near ground 30.1 to 27.0, nearer in 10 of 15; road 61.6 to 58.1. The land between stayed as it was (24.7 to 26.4, nearer in 8 of 16): its trees are missing. The sky went from 58.3 to 77.9: the clouds do not stand where the photos' did, so that number says little.
+- **Far land has contrast** (`LandShade.patch`): 0.031 to 0.047 where the photos have 0.066. Steep faces are read from the side as well as from above, which drew the pattern out in streaks, and have ribs and cracks.
+- **Haze by day is blue** (`LandShade.HAZE.hue`), not the colour of the sky at the horizon.
+- **Cumulus clouds** with flat grey undersides (`uCumulus` in the baked sky), by the time of day; none in bad weather. The bake costs 0.91 ms against 0.39 ms on the Mac mini, and is made every 16 frames instead of every 8.
+- **The pale stars on the banks** were the clumps in the dry grass texture (`GroundTex.dryLayer`), brighter than the blades round them. The rust-red patches were its soil.
+- **The air on the Gotthard is darker** (`stageAir` v 0.55 to 0.47); `world-looks` holds the new value.

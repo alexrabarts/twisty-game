@@ -48,33 +48,33 @@ vec3 EnvironmentBRDF(`);
 const SKY_PRESETS = {
     dawn: {
         zenith: 0x41639f, mid: 0xd9a0a8, glow: 0xffc38a, glowStrength: 1.1,
-        sunIntensity: 22, cloudLit: 0xffe2cc, cloudShadow: 0x8d6f8c, coverage: 0.46,
+        sunIntensity: 22, cloudLit: 0xffe2cc, cloudShadow: 0x8d6f8c, coverage: 0.46, cumulus: 0.5,
         stars: 0.0, mountain: 0x6b5873, saturation: 1.08, contrast: 1.04, tint: 0xfff4ea, bloom: 0.75
     },
     // High sun, a clean blue sky: the world's valley and pass stages (R5). A new key, so no leg look changes
     day: {
         zenith: 0x2468c0, mid: 0x7ab6ee, glow: 0xffffff, glowStrength: 0.5,
-        sunIntensity: 34, cloudLit: 0xffffff, cloudShadow: 0x9aa8c0, coverage: 0.36,
+        sunIntensity: 34, cloudLit: 0xffffff, cloudShadow: 0x8d9bb5, coverage: 0.3, cumulus: 0.9,
         stars: 0.0, mountain: 0x62789a, saturation: 1.08, contrast: 1.04, tint: 0xffffff, bloom: 0.5
     },
     golden: {
         zenith: 0x1a4fa8, mid: 0x4f97e0, glow: 0xfff1d0, glowStrength: 0.8,
-        sunIntensity: 30, cloudLit: 0xffffff, cloudShadow: 0x8496b3, coverage: 0.42,
+        sunIntensity: 30, cloudLit: 0xffffff, cloudShadow: 0x8496b3, coverage: 0.42, cumulus: 0.9,
         stars: 0.0, mountain: 0x5a6f8c, saturation: 1.1, contrast: 1.05, tint: 0xfffaf0, bloom: 0.65
     },
     sunset: {
         zenith: 0x27376f, mid: 0xc9788f, glow: 0xff8a45, glowStrength: 1.3,
-        sunIntensity: 26, cloudLit: 0xffb078, cloudShadow: 0x5a3f66, coverage: 0.5,
+        sunIntensity: 26, cloudLit: 0xffb078, cloudShadow: 0x5a3f66, coverage: 0.5, cumulus: 0.7,
         stars: 0.05, mountain: 0x4f3a5c, saturation: 1.12, contrast: 1.06, tint: 0xfff0e4, bloom: 0.85
     },
     twilight: {
         zenith: 0x0d1638, mid: 0x33488f, glow: 0x8a8fd6, glowStrength: 0.7,
-        sunIntensity: 0, cloudLit: 0x7f89c2, cloudShadow: 0x1f2748, coverage: 0.4,
+        sunIntensity: 0, cloudLit: 0x7f89c2, cloudShadow: 0x1f2748, coverage: 0.4, cumulus: 0.35,
         stars: 0.45, mountain: 0x2c3566, saturation: 1.05, contrast: 1.05, tint: 0xeef2ff, bloom: 0.9
     },
     night: {
         zenith: 0x01030b, mid: 0x050b1c, glow: 0x9db4e0, glowStrength: 0.35,
-        sunIntensity: 3.5, cloudLit: 0x1c2740, cloudShadow: 0x04060c, coverage: 0.3,
+        sunIntensity: 3.5, cloudLit: 0x1c2740, cloudShadow: 0x04060c, coverage: 0.3, cumulus: 0.25,
         // Lamps, lit windows and headlit paint are the only bright things at
         // night, so the bloom takes only what is well over white, and less of it:
         // a light reads as a light, not as a halo over the street
@@ -85,9 +85,9 @@ const SKY_PRESETS = {
 
 // Weather overrides blended onto the preset.
 const SKY_WEATHER = {
-    rain: { coverage: 1.0, cloudLit: 0x6f7780, cloudShadow: 0x2c3138, sunScale: 0.0, zenith: 0x363c45, mid: 0x545c66, stars: 0, saturation: 0.82, fogBlend: 0.35 },
-    snow: { coverage: 1.0, cloudLit: 0xe6ebf2, cloudShadow: 0x9aa3b3, sunScale: 0.0, zenith: 0xaab4c4, mid: 0xcfd6e0, stars: 0, saturation: 0.8, fogBlend: 0.45 },
-    fog: { coverage: 0.7, sunScale: 0.25, stars: 0, saturation: 0.85, fogBlend: 0.8 }
+    rain: { coverage: 1.0, cumulus: 0, cloudLit: 0x6f7780, cloudShadow: 0x2c3138, sunScale: 0.0, zenith: 0x363c45, mid: 0x545c66, stars: 0, saturation: 0.82, fogBlend: 0.35 },
+    snow: { coverage: 1.0, cumulus: 0, cloudLit: 0xe6ebf2, cloudShadow: 0x9aa3b3, sunScale: 0.0, zenith: 0xaab4c4, mid: 0xcfd6e0, stars: 0, saturation: 0.8, fogBlend: 0.45 },
+    fog: { coverage: 0.7, cumulus: 0, sunScale: 0.25, stars: 0, saturation: 0.85, fogBlend: 0.8 }
 };
 
 // The colour grade of the effects (js/effects.js, 'grade'), after the tone map in display light: `shadow` and `light`
@@ -171,7 +171,8 @@ const GFX_SKY_VERTEX = `
 // times a second. Evaluating ten octaves of noise for every sky pixel at
 // full resolution cost a fifth of the frame; the clouds are soft, so the
 // panorama loses nothing visible.
-// u = azimuth, v = elevation (0 at the horizon, 1 at the zenith).
+// u = azimuth, v = the square root of elevation (0 at the horizon, 1 at the zenith): the clouds over the ridges are low,
+// and their edges need the finer rows.
 const GFX_SKY_BAKE_FRAGMENT = `
     uniform vec3 uZenith;
     uniform vec3 uMid;
@@ -183,14 +184,56 @@ const GFX_SKY_BAKE_FRAGMENT = `
     uniform vec3 uCloudShadow;
     uniform float uGlow;
     uniform float uCoverage;
+    uniform float uCumulus;
     uniform float uTime;
     varying vec2 vUv;
 
     ${GFX_NOISE_GLSL}
 
+    // Noise that repeats every 'period' cells across, so a bank of cloud goes round the sky with no seam
+    float ringNoise(vec2 p, float period) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float x0 = mod(i.x, period), x1 = mod(i.x + 1.0, period);
+        return mix(mix(gfxHash(vec2(x0, i.y)), gfxHash(vec2(x1, i.y)), f.x), mix(gfxHash(vec2(x0, i.y + 1.0)), gfxHash(vec2(x1, i.y + 1.0)), f.x), f.y);
+    }
+    // Round heads: how near the point is to the middle of the nearest puff (1 there), puffs on puffs four sizes down
+    float billow(vec2 p, float period) {
+        float s = 0.0, a = 0.56;
+        for (int o = 0; o < 4; o++) {
+            vec2 i = floor(p), f = fract(p);
+            float near = 1.0;
+            for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+                vec2 g = vec2(float(x), float(y)), cell = vec2(mod(i.x + g.x, period), i.y + g.y);
+                float turn = gfxHash(cell);
+                vec2 r = g + 0.5 + 0.38 * vec2(sin(turn * 6.2832), cos(turn * 6.2832)) - f;
+                near = min(near, dot(r, r));
+            }
+            s += a * (1.0 - near);
+            p = p * 2.0 + vec2(0.0, 7.3);
+            period *= 2.0;
+            a *= 0.45;
+        }
+        return s;
+    }
+    // A bank of cumulus: 'at' the turn round the sky (0 to 1) and the height over the horizon (radians). How deep into a
+    // cloud that is: under 0 outside, about 1 in its heart. Each cloud has a height of its own (none in the gaps), a
+    // flat, frayed base and billows that eat into its top
+    float cumulus(vec2 at, float cells, float base, float tall, float seed) {
+        float where = ringNoise(vec2(at.x * cells, seed), cells) * 0.6 + ringNoise(vec2(at.x * cells * 3.0, seed + 5.0), cells * 3.0) * 0.4;
+        float top = tall * smoothstep(0.4, 0.8, where);
+        float foot = base * (0.8 + 0.5 * ringNoise(vec2(at.x * cells * 2.0, seed + 9.0), cells * 2.0));
+        float h = (at.y - foot) / max(top, 0.004);
+        // (nothing of it here whatever its billows do: most of the sky)
+        if (top < 0.012 || h > 1.5 || at.y < foot - 0.05) return -1.0;
+        float scale = cells * 4.0;
+        float b = billow(vec2(at.x * scale, at.y * scale / 6.2832 * 1.2 + seed), scale);
+        return min((1.0 - h) * 0.8 + (b - 0.78) * 1.7, (at.y - foot + 0.11 * (b - 0.72)) * 11.0) - (1.0 - smoothstep(0.012, 0.05, top)) * 0.8;
+    }
+
     void main() {
         float azimuth = (vUv.x * 2.0 - 1.0) * 3.14159265;
-        float elevation = vUv.y * 1.57079633;
+        float elevation = vUv.y * vUv.y * 1.57079633;
         vec3 d = vec3(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation));
         float up = d.y;
 
@@ -220,6 +263,34 @@ const GFX_SKY_BAKE_FRAGMENT = `
             cloud += uGlowColor * uGlow * pow(sunDot, 7.0) * 0.55 * (1.0 - cloudDensity * 0.6);
             cloudDensity *= smoothstep(0.015, 0.2, up);
             sky = mix(sky, cloud, cloudDensity);
+        }
+
+        // Fair-weather cumulus over the ridges, as in most of the owner's photos: a far bank and a nearer, taller one
+        if (uCumulus > 0.001 && elevation < 0.75) {
+            float turn = azimuth / 6.28318531 + 0.5;
+            // (toward the sun across the picture, for the lit side)
+            float side = sin(atan(uSunDir.x, uSunDir.z) - azimuth);
+            for (int i = 0; i < 2; i++) {
+                float far = 1.0 - float(i);
+                float cells = mix(7.0, 13.0, far), base = mix(0.17, 0.06, far), tall = mix(0.36, 0.17, far), seed = mix(3.0, 41.0, far);
+                vec2 at = vec2(turn + uTime * mix(0.00022, 0.0001, far), elevation);
+                float deep = cumulus(at, cells, base, tall, seed);
+                float body = smoothstep(0.0, 0.22, deep);
+                if (body > 0.0) {
+                    float reach = mix(0.022, 0.012, far);
+                    // Lit where the cloud thins toward the sun (up and to its side), shaded in the creases and under it
+                    float sunward = cumulus(at + vec2(side * reach * 0.13, reach), cells, base, tall, seed);
+                    float high = clamp((elevation - base) / tall, 0.0, 1.0);
+                    float lit1 = clamp(0.22 + 0.6 * smoothstep(0.0, 0.5, high) + (deep - sunward) * 2.6, 0.0, 1.0);
+                    vec3 c = mix(uCloudShadow, uCloudLit, lit1);
+                    c += uGlowColor * uGlow * pow(sunDot, 7.0) * 0.4 * (1.0 - body * 0.6);
+                    // (the far bank takes the air in front of it)
+                    c = mix(c, uHorizon, far * 0.25);
+                    body *= uCumulus;
+                    sky = mix(sky, c, body);
+                    cloudDensity = max(cloudDensity, body);
+                }
+            }
         }
 
         // Alpha carries cloud cover so the dome can hide the sun and stars
@@ -259,7 +330,7 @@ const GFX_SKY_FRAGMENT = `
         float up = max(h, 0.0);
         float az = atan(d.x, d.z);
 
-        vec4 panorama = texture2D(tPanorama, vec2(az / 6.28318531 + 0.5, asin(up) / 1.57079633));
+        vec4 panorama = texture2D(tPanorama, vec2(az / 6.28318531 + 0.5, sqrt(asin(up) / 1.57079633)));
         vec3 sky = panorama.rgb;
         float clear = 1.0 - panorama.a;
 
@@ -1017,6 +1088,7 @@ class Graphics {
             uSunIntensity: { value: 20 },
             uGlow: { value: 1 },
             uCoverage: { value: 0.4 },
+            uCumulus: { value: 0 },
             uTime: { value: 0 },
             uStars: { value: 0 },
             uFogBlend: { value: 0 },
@@ -1027,7 +1099,7 @@ class Graphics {
 
         // Panorama the dome samples (see GFX_SKY_BAKE_FRAGMENT)
         const floatTargets = this.renderer.capabilities.isWebGL2 && this.renderer.extensions.has('EXT_color_buffer_float');
-        this.panoramaTarget = new THREE.WebGLRenderTarget(1024, 512, {
+        this.panoramaTarget = new THREE.WebGLRenderTarget(2048, 512, {
             type: floatTargets ? THREE.HalfFloatType : THREE.UnsignedByteType,
             format: THREE.RGBAFormat,
             minFilter: THREE.LinearFilter,
@@ -1189,6 +1261,7 @@ class Graphics {
             cloudShadow: pick('cloudShadow'),
             mountain: preset.mountain,
             coverage: pick('coverage'),
+            cumulus: pick('cumulus'),
             stars: pick('stars'),
             moon: preset.moon ? 1 : 0,
             sunIntensity: preset.sunIntensity * sunScale,
@@ -1218,7 +1291,7 @@ class Graphics {
         out.weatherType = near.weatherType;
         out.config = near.config;
         ['zenith', 'mid', 'glow', 'cloudLit', 'cloudShadow', 'mountain', 'tint'].forEach(name => { out[name] = colour(a[name], b[name]); });
-        ['coverage', 'stars', 'sunIntensity', 'glowStrength', 'fogBlend', 'fogShare', 'dim', 'saturation', 'contrast', 'bloom', 'threshold'].forEach(name => { out[name] = number(a[name], b[name]); });
+        ['coverage', 'cumulus', 'stars', 'sunIntensity', 'glowStrength', 'fogBlend', 'fogShare', 'dim', 'saturation', 'contrast', 'bloom', 'threshold'].forEach(name => { out[name] = number(a[name], b[name]); });
         out.moon = near.moon;
         // The sun and the moon share one disc: it fades out, switches at 0.5, and fades in
         if (a.moon !== b.moon) out.sunIntensity = near.sunIntensity * Math.abs(1 - 2 * t);
@@ -1253,6 +1326,7 @@ class Graphics {
         u.uCloudShadow.value.setHex(values.cloudShadow);
         u.uMountain.value.setHex(values.mountain);
         u.uCoverage.value = values.coverage;
+        u.uCumulus.value = values.cumulus;
         u.uStars.value = values.stars;
         u.uMoon.value = values.moon;
         u.uSunIntensity.value = values.sunIntensity;
@@ -1855,7 +1929,7 @@ class Graphics {
     // few times a second (the clouds only drift)
     bakePanorama(force) {
         this.panoramaAge++;
-        if (!force && this.panoramaAge < 8) return;
+        if (!force && this.panoramaAge < 16) return;
         this.panoramaAge = 0;
         const savedTarget = this.renderer.getRenderTarget();
         this.renderer.setRenderTarget(this.panoramaTarget);

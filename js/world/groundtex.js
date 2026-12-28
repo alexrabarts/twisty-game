@@ -66,7 +66,9 @@ const GroundTex = {
     RELIEF: [0.06, 0.05, 0.02, 0.05, 0.12],
     // The layers: their order in the arrays and their mean colours (sRGB, LandShade.PALETTE's where it has one)
     LAYERS: ['grass', 'dry', 'soil', 'scree', 'rock'],
-    SOIL: [0.3, 0.26, 0.2],
+    // (bare soil among late summer grass is straw and dust. A redder brown, read against the green of the grass it stands
+    // in, turned whole banks rust red: the owner's photos have none)
+    SOIL: [0.34, 0.31, 0.2],
     // The share of the scree's colour a stone in the grass keeps (on a slope it is all of it)
     STONE_IN_GRASS: 0.55,
 
@@ -344,7 +346,7 @@ const GroundTex = {
             let c;
             if (t < 0 || v < 0.08) c = [0.62, 0.52, 0.4];
             else if (t >= 2) c = [1.3, 1.15, 0.8].map(k => k * (0.75 + 0.4 * v));
-            else c = [0.92 + 0.14 * t, 0.97 + 0.06 * t, 0.92 - 0.1 * t].map(k => k * (0.72 + 0.42 * v));
+            else c = [0.92 + 0.14 * t, 0.97 + 0.06 * t, 0.92 - 0.1 * t].map(k => k * (0.8 + 0.27 * v));
             const g = 0.85 + 0.3 * mottle(x, y);
             rgb[i * 3] = c[0] * g; rgb[i * 3 + 1] = c[1] * g; rgb[i * 3 + 2] = c[2] * g;
         }
@@ -362,7 +364,8 @@ const GroundTex = {
         const rgb = new Float32Array(n * n * 3);
         for (let i = 0; i < n * n; i++) {
             const v = h[i], t = tone[i];
-            const c = t < 0 || v < 0.1 ? [0.6, 0.5, 0.38] : [0.95 + 0.2 * t, 0.95 + 0.1 * t, 0.9 - 0.15 * t].map(k => k * (0.5 + 0.9 * v));
+            // (a clump only a little lighter than the blades round it: at 0.9 each one was a pale star on the bank)
+            const c = t < 0 || v < 0.1 ? [0.66, 0.57, 0.45] : [0.95 + 0.2 * t, 0.95 + 0.1 * t, 0.9 - 0.15 * t].map(k => k * (0.78 + 0.32 * v));
             rgb[i * 3] = c[0]; rgb[i * 3 + 1] = c[1]; rgb[i * 3 + 2] = c[2];
         }
         return { h, rgb };

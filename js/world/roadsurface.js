@@ -313,6 +313,7 @@ class RoadSurface {
     // Chip-sealed asphalt: {albedo (sRGB RGB, roughness in A), normal (RGB, height in A), mean (sRGB)}
     static asphalt(n = RoadSurface.SIZE) {
         const rand = RoadSurface.random(1871);
+        // (granite chips: a warm grey in every photo of the passes. A neutral one read blue under the sky)
         // A chip every 4 px (about 12 mm) on a jittered grid, 1 to 2.8 px in radius
         const step = 4, cells = n / step;
         const chips = new Float32Array(cells * cells * 6);
@@ -320,7 +321,7 @@ class RoadSurface {
             const i = k % cells, j = Math.floor(k / cells);
             const kind = rand();
             const tone = kind < 0.1 ? 0.37 + rand() * 0.05 : kind < 0.7 ? 0.30 + rand() * 0.05 : 0.26 + rand() * 0.04;
-            chips.set([(i + 0.15 + rand() * 0.7) * step, (j + 0.15 + rand() * 0.7) * step, 1.3 + Math.pow(rand(), 0.7) * 1.3, tone, 0.97 + rand() * 0.05, 0.6 + rand() * 0.4], k * 6);
+            chips.set([(i + 0.15 + rand() * 0.7) * step, (j + 0.15 + rand() * 0.7) * step, 1.3 + Math.pow(rand(), 0.7) * 1.3, tone, 1 + rand() * 0.05, 0.6 + rand() * 0.4], k * 6);
         }
         const height = new Float32Array(n * n);
         const albedo = new Uint8Array(n * n * 4);
@@ -358,7 +359,7 @@ class RoadSurface {
                 }
                 height[y * n + x] = h;
                 const o = (y * n + x) * 4;
-                const r = Math.min(1, tone * warm), g = Math.min(1, tone), b = Math.min(1, tone * (2 - warm) * 0.98);
+                const r = Math.min(1, tone * warm), g = Math.min(1, tone), b = Math.min(1, tone * (2 - warm) * 0.95);
                 albedo[o] = Math.round(r * 255);
                 albedo[o + 1] = Math.round(g * 255);
                 albedo[o + 2] = Math.round(b * 255);
