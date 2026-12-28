@@ -37,7 +37,7 @@ class DebugKeys {
             { codes: ['KeyM'], text: 'sound on / off', at: 'js/input.js' },
             { codes: ['KeyN'], text: 'next checkpoint (skip)', at: 'js/main.js' },
             { codes: refs => [refs.TuningPanel.KEY], text: 'tuning panel' },
-            { codes: refs => [refs.LeanLine.KEY], text: 'path line: faster lean / plain / off' },
+            { codes: refs => [refs.LeanLine.KEY], text: 'path line: on / without the faster lean / off' },
             { codes: refs => [refs.LeanLine.LESS, refs.LeanLine.MORE], text: 'path line: lean rate' },
             { codes: refs => [refs.FreeFly.KEY], text: 'free-fly camera' },
             { codes: refs => [refs.Drone.KEY], text: 'drone (at its spot)' },

@@ -191,6 +191,8 @@ describe('line capture', () => {
         const v = advised(12);
         const lean = -Math.atan(v * v / (G * radius));
         const vehicle = bikeOn(world, level, STRAIGHT + 2, lean);
+        // (the capture alone: the faster lean out of trouble, Vehicle.SAVE_LEAN, reaches the line's radius sooner)
+        vehicle.saveLean = null;
         const out = { leans: [], radii: [], laterals: [] };
         for (let tick = 0; tick < seconds * 60; tick++) {
             vehicle.speed = v;

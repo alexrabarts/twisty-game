@@ -12,7 +12,7 @@ const DT = 1 / 60, HALF = 5;
 const { THREE, Vehicle, WorldPhysics, WorldRoute, WorldGround, CHARACTERS, LeanTest } = loadGame();
 
 // A bike on a straight 10 m road along +z, `out` radians off its direction toward the +lateral edge
-function bike({ lateral = 0, out = 0, speed = 25 } = {}) {
+function bike({ lateral = 0, out = 0, speed = 25, plain = true } = {}) {
     const route = new WorldRoute(samplesOf(straight(3000)), {});
     const ground = new WorldGround(route, fakeData({ tiles: allTiles(-1, 0, -1, 6), zone: x => (Math.abs(x) <= HALF ? 1 : 0) }));
     const v = new Vehicle(new THREE.Scene(), null, CHARACTERS[0], CHARACTERS[0].bikes[0], { model: false });
@@ -21,6 +21,8 @@ function bike({ lateral = 0, out = 0, speed = 25 } = {}) {
     v.yawAngle = out;
     v.speed = speed;
     v.findNearestRoadSegment();
+    // (the plain bike; each test says which help it rides with)
+    if (plain) v.saveLean = null;
     return v;
 }
 const steer = (v, u, ticks, on) => {
@@ -78,6 +80,15 @@ describe('the calculated path (debug mode draws it: js/leanline.js)', () => {
         expect([right.savePath.offRight > 0.5, right.savePath.offLeft]).toEqual([true, 0]);
         expect([on.savePath.offLeft, on.savePath.offRight]).toEqual([0, 0]);
         expect([left.saveTimes, right.saveTimes]).toEqual([1, 1]);
+    });
+});
+
+describe('every ride', () => {
+    test('has the faster lean, with no test and no debug line', () => {
+        const v = steer(bike({ out: 0.5, plain: false }), -1, 1);
+        expect(v.saveLean).toBe(Vehicle.SAVE_LEAN);
+        expect(Vehicle.SAVE_LEAN.on).toBe(true);
+        expect(v.saveTimes).toBeGreaterThan(2);
     });
 });
 
