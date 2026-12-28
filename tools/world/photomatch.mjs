@@ -1,6 +1,6 @@
 // Photo match: lines the game up with the owner's photos of the ride, one round at a time.
 //
-//   node tools/world/photomatch.mjs [--round 1] [--only <file>] [--no-game] [--margin 300] [--max <n>]
+//   node tools/world/photomatch.mjs [--round 1] [--only <file>[,<file>]] [--light day] [--no-game] [--margin 300] [--max <n>]
 //   node tools/world/photomatch.mjs coverage
 //   node tools/world/photomatch.mjs haze [--round 5]
 //   --data <folder> reads the drawn world of another data folder (worlds/gotthard with --world gotthard-north);
@@ -167,6 +167,14 @@ export async function openGame(worldId) {
   await page.waitForFunction('window.game && window.game.environment && window.game.environment.isWorld && window.game.vehicle && window.game.worldRun', { timeout: 180000 });
   await page.evaluate(() => { window.game.adaptResolution = () => {}; });
   await page.addScriptTag({ path: path.join(ROOT, 'tools/autopilot.js') });
+  // --light <time>: every photo under one time of day and a clear sky, for reading shapes and colours on a leg that
+  // the game rides at dusk or in rain
+  if (option('light')) {
+    await page.evaluate(light => {
+      const game = window.game, env = game.environment;
+      game.atmosphereTrack = AtmosphereTrack.forWorld(env.route.stages, env.route, WorldLooks.fixed(WorldLooks.pick(''), light, 'clear'));
+    }, option('light'));
+  }
   await page.evaluate(() => {
     const canvas = window.game.graphics.renderer.domElement;
     canvas.id = canvas.id || 'photomatch-canvas';
@@ -501,14 +509,15 @@ async function main() {
   if (roundDir.startsWith(`${ROOT}${path.sep}`)) throw new Error('--out must be outside the repo: the photos are private');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'photomatch-'));
   const cacheDir = resolveCacheDir();
-  const only = option('only');
+  // (--only takes one photo, or several with commas between)
+  const only = option('only') ? new Set(option('only').split(',')) : null;
   const max = Number(option('max', Infinity));
 
   for (const row of rows) {
     if (!row.found) continue;
     try { row.exif = readExif(jpegBytesFor(row.found.path, tmpDir)); } catch { row.exif = readExif(Buffer.alloc(0)); }
   }
-  const inWorld = rows.filter(r => r.inWorld && r.found && (!only || r.file === only)).slice(0, max);
+  const inWorld = rows.filter(r => r.inWorld && r.found && (!only || only.has(r.file))).slice(0, max);
   const centres = inWorld.map(r => ({ e: r.e, n: r.n, radiusKm: ALTI_RADIUS_KM }))
     .concat(rows.filter(r => !r.inWorld).map(r => ({ e: r.e, n: r.n, radiusKm: 0 })));
   const field = await heightField(world, cacheDir, centres);
@@ -531,7 +540,7 @@ async function main() {
   const matched = new Map();
   try {
     for (const row of rows) {
-      if (only && row.file !== only) continue;
+      if (only && !only.has(row.file)) continue;
       const planned = nearestPlanned(world.planned, row.x, row.z);
       const base = { photo: row.file, album: row.found ? row.found.album : null, csv: row.csv, lat: row.lat, lng: row.lng, lv95: { e: round1(row.e), n: round1(row.n) }, local: { x: round1(row.x), z: round1(row.z) }, worldDistanceM: Math.round(row.worldDistanceM), plannedRoute: planned };
       if (!row.found) { entries.push({ ...base, status: 'missing-file' }); continue; }
