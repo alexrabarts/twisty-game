@@ -39,9 +39,9 @@ class EdgeStyles {
             granite: { size: [0.42, 0.5, 0.32], top: 0.78, colour: [0.60, 0.60, 0.60] },
             // Short squat blocks standing alone
             short: { size: [0.5, 0.36, 0.44], top: 0.85, colour: [0.58, 0.57, 0.55] },
-            tallPost: { size: [0.44, 0.95, 0.44], top: 0.96, colour: [0.62, 0.625, 0.625] },
+            tallPost: { size: [0.44, 0.78, 0.44], top: 0.96, colour: [0.62, 0.625, 0.625] },
             // (inside its wall: it closes the wall's two ends)
-            rubbleEnd: { size: [0.46, 0.8, 0.5], top: 0.94, colour: [0.36, 0.355, 0.35] },
+            rubbleEnd: { size: [0.46, 0.55, 0.5], top: 0.94, colour: [0.36, 0.355, 0.35] },
             // A white delineator post with a black band near its top
             post: { size: [0.12, 1.0, 0.12], top: 0.85, colour: [0.92, 0.92, 0.9], band: [0.08, 0.08, 0.08], bandM: 0.22 },
             // The posts of a guardrail, of a timber fence and of a tube railing on a wall
@@ -57,8 +57,8 @@ class EdgeStyles {
             kerb: null,
             // (`solid`: what a bike that meets it has ridden into, Scenery.edgeAt; the others it rides through.
             // `stone`: drawn as the retaining walls are, in courses; `tall` goes on under the seat as the kerb's sides do)
-            blocks: { bars: [[0.5, 2.5, 0.42]], colour: [0.6, 0.61, 0.62], out: 0, stone: true, solid: 'wall' },
-            rubble: { bars: [[0.8, 2.8, 0.48]], colour: [0.4, 0.395, 0.385], out: 0, stone: true, solid: 'wall' },
+            blocks: { bars: [[0.4, 2.4, 0.42]], colour: [0.6, 0.61, 0.62], out: 0, stone: true, solid: 'wall' },
+            rubble: { bars: [[0.55, 2.55, 0.48]], colour: [0.4, 0.395, 0.385], out: 0, stone: true, solid: 'wall' },
             wBeam: { bars: [[0.6, 0.3, 0.06]], colour: [0.66, 0.67, 0.68], out: -0.08, solid: 'guardrail' },
             timberRails: { bars: [[0.45, 0.12, 0.07], [0.88, 0.12, 0.07]], colour: [0.45, 0.35, 0.24], out: 0 },
             tubes: { bars: [[0.5, 0.05, 0.05], [0.98, 0.05, 0.05]], colour: [0.49, 0.56, 0.62], out: 0 }
@@ -266,7 +266,7 @@ class EdgeStyles {
         if (id !== 'wBeam' && id !== 'tubes') return null;
         const cache = EdgeStyles.nearLinks || (EdgeStyles.nearLinks = new Map());
         if (cache.has(id)) return cache.get(id);
-        const L = EdgeStyles.LINKS[id], sink = Scenery.STONE_SINK_M;
+        const L = EdgeStyles.LINKS[id];
         const positions = [], shades = [];
         const tri = (a, b, e, colour) => { positions.push(...a, ...b, ...e); shades.push(...colour, ...colour, ...colour); };
         const strip = (points, colourOf, both) => {
@@ -279,14 +279,14 @@ class EdgeStyles {
             }
         };
         if (id === 'wBeam') {
-            const [up, tall] = L.bars[0], mid = sink + up - tall / 2, half = tall / 2;
+            const [up, tall] = L.bars[0], mid = up - tall / 2, half = tall / 2;
             // Across the beam (x out from the posts, y up): a flat edge, a ridge, the valley, a ridge, a flat edge
             const profile = [[0, -half], [-0.07, -half + 0.06], [-0.07, -0.045], [-0.02, 0], [-0.07, 0.045], [-0.07, half - 0.06], [0, half]];
             const points = profile.map(([x, y]) => [L.out + 0.03 + x, mid + y]);
             strip(points, k => L.colour.map(c => c * (k % 3 === 0 ? 0.92 : k % 3 === 1 ? 1.04 : 0.98)), true);
         } else {
             for (const [up, tall] of L.bars) {
-                const r = tall / 2, y = sink + up - r, n = 6;
+                const r = tall / 2, y = up - r, n = 6;
                 const points = Array.from({ length: n + 1 }, (_, k) => { const t = (k / n) * Math.PI * 2; return [L.out + Math.cos(t) * r, y + Math.sin(t) * r]; });
                 strip(points, k => L.colour.map(c => c * (0.92 + 0.1 * Math.sin(k * Math.PI / 3 + 1.2))), false);
             }
@@ -296,7 +296,8 @@ class EdgeStyles {
         return part;
     }
 
-    // A link's geometry (cached): a metre along z (an instance is as long as its two pieces are apart), each bar its
+    // A link's geometry (cached), its foot at the seat (a piece's is STONE_SINK_M under it: the links once stood that much
+    // too high, over their own posts): a metre along z (an instance is as long as its two pieces are apart), each bar its
     // two sides and its top, no ends; 6 triangles a bar
     static link(id) {
         if (id === 'kerb') return Scenery.kerbPart();
@@ -304,10 +305,9 @@ class EdgeStyles {
         if (cache.has(id)) return cache.get(id);
         const L = EdgeStyles.LINKS[id];
         const positions = [], shades = [];
-        const sink = Scenery.STONE_SINK_M;
         for (const [up, tall, thick] of L.bars) {
             const out = { positions: [], shades: [] };
-            RoadMesh.box(out, L.out, sink + up - tall / 2, 0, thick, tall, 1, 0, L.colour);
+            RoadMesh.box(out, L.out, up - tall / 2, 0, thick, tall, 1, 0, L.colour);
             // (RoadMesh.box lays the two ends first and the underside last)
             positions.push(...out.positions.slice(36, -18));
             shades.push(...out.shades.slice(36, -18));

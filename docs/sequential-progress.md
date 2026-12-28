@@ -3656,3 +3656,5 @@ The owner: "go through all the reference photos and do the same - compare with g
 - **A reference sets its own style within 120 m** (`REGION.ownKm`), not only its family: the two bends had another stone style by chance.
 - **Stone walls and the steel guardrail are solid** (`EdgeStyles.LINKS` `solid`, `Scenery.edgeAt`). A bike rode through every guardrail before. A glance brushes, as on any low wall; a bike in the air passes over the top; kerbs, stones, posts and timber fences are ridden through as before.
 - **They shut nothing**: `world-edge-solid` samples every length on every stage against the roads and the ways in and out of the stops (0 found).
+
+The owner, the same day: "that wall looks too high". Walls and rails between the posts were drawn `STONE_SINK_M` (0.15 m) over their table's height, above their own posts: a link starts at the seat and a post 0.15 m under it. The links stand at their height now, and the granite wall is 0.4 m high (posts 0.78 m), the rubble wall 0.55 m.
