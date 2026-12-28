@@ -3529,3 +3529,13 @@ The owner saw a brownish underside of the road above the ride (airolo-lookout km
 Such an edge now stands on a bank (`foot.bank`, `RoadMesh.edgeWorksSteps`): out at the usual batter to the drawn land, 4 m at the most, not into another road, a tunnel's box or the ride's own wall.
 
 The full run on release 120: 404 of 426 pass, and the 22 that fail are the old ones.
+
+## Rocks turn into their next shape, and longer tree fades (2026-12-28)
+
+The owner saw rocks pop in with more detail, and trees fade in quickly, and asked whether it was the shader, the change of level or the pace of the ride. Measured on airolo-lookout at up to 25 m/s (High and Ultra, WebGPU, Mac mini): half of the chunks of rock are made at 0.96 to 0.99 of their reach and nine in ten beyond 0.86, so nothing comes late there. The shader's detail comes in smoothly with distance. The change of level was one frame, all over a crag: the two shapes were 0.5 to 5% of a rock's size apart.
+
+- **Each rock shape knows its next plainer one** (`Roadside.toward`): where each corner lies on it, and its normal there. From 0.45 of the distance of the change the vertex shader brings it over, and at the change the two are one (0.6% apart at the most, tests/unit/gpu-stock.test.js). No dither and no second draw, one method for both renderers. The shadow follows (`Roadside.rockDepth`).
+- **The grain close by** comes in between 42 and 10 m, and the finest between 24 and 4, not all between 26 and 6.
+- **Trees**: a change of level takes 16% of its distance (4% before) and a new tile's trees 1.6 s (0.6) on WebGPU; every fade 1.2 s (0.5) on WebGL.
+
+A minute of leg 3, High: 60 frames a second in both renderers, the work of a frame as before (median 11.7 and 9.2 ms, 11.6 and 9.0 before).
