@@ -3593,3 +3593,17 @@ The owner asked for the Innertkirchen stop at the restaurant where the riders at
 - **The house** was missing: the import found no place clear of the road for its box. It is modelled from the photos on the map's own outline, with its terrace, tables, pots and cat (`js/world/sights.js`).
 - **Stops can be moved without an import** (`tools/world/movestop.mjs`), with a hand-drawn outline.
 - The first outline ran over the railway beside the lane; it now stops short of it.
+
+## Legs 2 and 3 meet at the house in Andermatt (2026-12-28)
+
+The owner asked for the Andermatt stop at a place the riders stayed. It is now the yard of the white house with blue shutters, 0.67 km up the road from the hotel car park. Leg 2 is 15.2 km, leg 3 is 5.8 km, the earlier Gotthard leg 15.1 km, and each starts a new board version.
+
+- **The Gotthard folder did not ride that road.** `tools/world/leadin.mjs` lengthens a ride at its start with road the neighbour folder rides already: its shape, land, junctions and 366 houses. The two folders' roads agreed to 1 m.
+- **The photo from the garden steps** fits the map's outlines: the wing with the blue shutters, the flat white building at 229 to 242 degrees and the church tower at 219. The house, the garden (with a table for table tennis and a fondue), the flat building and the church are modelled.
+- **The church was missing from the game**: the import takes no building the map calls sacred. Other villages miss theirs too.
+- **The end camera** has a view set by hand here (`EndShot.SHOTS`). The search chose one over a neighbour's roof, and the camera came down through that roof: the planner reads upright walls only.
+- **Riders start in the bays** although no bay has a straight way out (`LegStart.TURN_MOST_DEG`), and no road sign stands on a stop (`RoadSigns` `onStop`).
+
+## No arch over the start (2026-12-28)
+
+The owner: "remove the beams". The white arch over each leg's start is gone, as the finish's went before. The start is still a timed line; `world-markers` holds that nothing marks either end.

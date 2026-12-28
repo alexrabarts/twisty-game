@@ -12,6 +12,9 @@
 // along it.
 class LegStart {
     static get JOIN_MOST_DEG() { return 40; }
+    // A yard that lies across the road (Andermatt) has no such straight: where no bay has one, a bay faces the road and its
+    // rider turns onto it, `turns` on the way out
+    static get TURN_MOST_DEG() { return 95; }
     static get JOIN_PAST_M() { return 30; }
     // The straight is read every STEP_M; a place on it must be on the area, its mouth or the carriageway
     static get STEP_M() { return 0.5; }
@@ -132,7 +135,10 @@ class LegStart {
         // (the exit slot the end of the leg before parked the player in, where that leg rode on into this one)
         const exit = rides ? LegStart.exitSlot(found.stop, env.route, found.area, env.stage.from, env.endS) : -1;
         const row = LegStart.bays(found.stop, (x, z) => env.ground.groundY(x, z, null), env.legStartPrev, exit);
-        const ways = LegStart.waysFrom(env, row);
+        const straight = LegStart.waysFrom(env, row);
+        const slots = found.stop.slots.map(s => ({ x: s.x, z: s.z, heading: s.heading }));
+        const spare = straight.length ? [] : LegStart.waysFrom(env, slots);
+        const ways = straight.length || spare.length ? straight : LegStart.waysFrom(env, row, LegStart.TURN_MOST_DEG);
         if (ways.length) {
             env.legStartBays = row;
             // (the player's bay at the end of the leg before: LegStart.endPlan. After a leg that does not ride on into this
@@ -142,25 +148,25 @@ class LegStart {
             if (own > 0) ways.unshift(ways.splice(own, 1)[0]);
             return ways;
         }
-        env.legStartBays = found.stop.slots.map(s => ({ x: s.x, z: s.z, heading: s.heading }));
-        return LegStart.waysFrom(env, env.legStartBays);
+        env.legStartBays = slots;
+        return spare;
     }
 
-    static waysFrom(env, bays) {
+    static waysFrom(env, bays, mostDeg = LegStart.JOIN_MOST_DEG) {
         const found = LegStart.stopOf(env);
         if (!found) return [];
         const { area } = found;
         const rows = area.strands.flat().map(e => env.route.points[e.i].s);
         const from = env.stage.from;
-        return LegStart.waysAt(env.route, area, bays, from, Math.min(env.endS, (rows.length ? Math.max(...rows) : from) + LegStart.JOIN_PAST_M));
+        return LegStart.waysAt(env.route, area, bays, from, Math.min(env.endS, (rows.length ? Math.max(...rows) : from) + LegStart.JOIN_PAST_M), mostDeg);
     }
 
     // The ways out of `bays` onto the ride between ride distances `from` and `last`, over the area `area` (StopArea)
-    static waysAt(route, area, bays, from, last) {
+    static waysAt(route, area, bays, from, last, mostDeg = LegStart.JOIN_MOST_DEG) {
         const env = { route };
         // (the way out joins the ride anywhere beside the area or JOIN_PAST_M past it: the importer puts the stage's line
         // before the stop's turn-in, so the bays mostly lie beside the ride past the line)
-        const most = LegStart.JOIN_MOST_DEG * Math.PI / 180, keep = typeof Route !== 'undefined' && Route.keepRight ? Route.keepRight(1) : -1;
+        const most = mostDeg * Math.PI / 180, keep = typeof Route !== 'undefined' && Route.keepRight ? Route.keepRight(1) : -1;
         const p = {}, scratch = {}, out = [];
         bays.forEach((slot, k) => {
             let best = null;
@@ -176,7 +182,7 @@ class LegStart {
                 if (angle > most || (best && angle >= best.angle)) continue;
                 let clear = true;
                 for (let d = 0; d <= len && clear; d += LegStart.STEP_M) clear = LegStart.rideable(env, area, slot.x + dx * d / len, slot.z + dz * d / len, scratch);
-                if (clear) best = { slot: k, x: slot.x, z: slot.z, heading, joinS: s, joinX: jx, joinZ: jz, angle };
+                if (clear) best = { slot: k, x: slot.x, z: slot.z, heading, joinS: s, joinX: jx, joinZ: jz, angle, turns: mostDeg > LegStart.JOIN_MOST_DEG };
             }
             if (best) out.push(best);
         });
@@ -192,7 +198,7 @@ class LegStart {
         if (!way) return (env.legStartPose = null);
         // (on the area's surface, as the physics reads it there: WorldGround.sideRoadY)
         const { area } = LegStart.stopOf(env);
-        env.legStartPose = { x: way.x, y: area.heightAt(way.x, way.z), z: way.z, heading: way.heading, slot: way.slot, joinS: way.joinS, inBay: true };
+        env.legStartPose = { x: way.x, y: area.heightAt(way.x, way.z), z: way.z, heading: way.heading, slot: way.slot, joinS: way.joinS, inBay: true, turns: way.turns };
         return env.legStartPose;
     }
 

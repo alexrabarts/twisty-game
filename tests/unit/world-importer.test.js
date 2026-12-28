@@ -821,9 +821,9 @@ describe('the board rows', () => {
 
     test('a changed course has a new board id: the combined Gotthard leg is version 2, and its old rows are gone', () => {
         const rows = JSON.parse(fs.readFileSync(path.join(REPO, 'functions', 'world-courses.json'), 'utf8'));
-        expect(versions['gotthard-north'].version).toBe(2);
-        expect(Object.keys(rows)).toContain('world-gotthard-north-v2');
-        for (const old of ['world-gotthard-north-v1', 'world-gotthard-lookout-v1', 'world-tour-gotthard-v1']) expect(Object.keys(rows)).not.toContain(old);
+        expect(versions['gotthard-north'].version).toBe(3);
+        expect(Object.keys(rows)).toContain('world-gotthard-north-v3');
+        for (const old of ['world-gotthard-north-v1', 'world-gotthard-north-v2', 'world-gotthard-lookout-v1', 'world-tour-gotthard-v1']) expect(Object.keys(rows)).not.toContain(old);
     });
 
     test('an import replaces its folder\'s rows: a stage the folder no longer has (two legs made one) loses its row', () => {

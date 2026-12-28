@@ -18,7 +18,7 @@ class WorldSights {
     static get FAR_M() { return 300; }
 
     // By name: {stages, asset, x, z, yaw, solids: [{x, z, along, across, label}], plots: boxes no tree stands in,
-    // pieces: [[node, x, z, turn]]}. `solids` and `plots` in the site's frame, along its z
+    // pieces: [[node, x, z, turn, up]]}: `up` metres over the ground, 0 where it is left out. `solids` and `plots` in the site's frame, along its z
     static get SITES() {
         return Object.freeze({
             // The restaurant with the terrace where the lunches were eaten: leg 6 ends and leg 7 starts on its forecourt.
@@ -43,6 +43,35 @@ class WorldSights {
                     ['table_bare', 13.1, -2.6, 0.1], ['parasol', 13.1, -2.6, 0.2], ['table', 16.6, -4.3, -0.08], ['parasol', 16.6, -4.3, 0.5],
                     ['cat', 9.6, -6.6, 0.5]
                 ]
+            }),
+            // The white house with blue shutters where the riders of the photos stayed: legs 2 and 3 meet on the yard before
+            // it. Its frame is the map's own outline (a house and its wing, which the import holds as two boxes). Behind it
+            // the garden of the photos: the steps, the table for table tennis, the lawn, and the flat white building past it.
+            // The shed that stood in the yard's way in is left out
+            andermatt: Object.freeze({
+                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/andermatt.glb',
+                x: 598.2, z: -493.46, yaw: -1.08, reachM: 32,
+                solids: [
+                    { x: 0, z: 5.9, along: 11.8, across: 15.9, label: 'house' }, { x: 11.5, z: 9.8, along: 12.9, across: 8.7, label: 'house' },
+                    { x: -1.35, z: -1.4, along: 2.8, across: 2, label: 'steps' }, { x: 4.8, z: 14, along: 4.3, across: 4.6, label: 'steps' },
+                    { x: 14.7, z: 25.85, along: 6.45, across: 17.2, label: 'building' }, { x: 10.4, z: 33.5, along: 9, across: 7.4, label: 'building' }, { x: 15.15, z: 41.25, along: 6.5, across: 31.7, label: 'building' }
+                ],
+                plots: [{ x: 3.9, z: 8, along: 17, across: 24 }, { x: 0, z: 17, along: 10, across: 14 }, { x: 15.1, z: 34, along: 21, across: 31 }, { x: 15.9, z: -14.1, along: 5, across: 5 }],
+                pieces: [
+                    ['lodge', 0, 0, 0], ['pavilion', 6.1, 22.65, 0], ['pingpong', 4.6, 19.6, 0.12], ['fondue', -3.2, 15.2, 0.3], ['rose', 1.4, 20.6, 0.8]
+                ]
+            }),
+            // The village church, which the import leaves out (it takes no building the map calls sacred): the tower with the
+            // red dome in the photo from the garden's steps
+            church: Object.freeze({
+                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/andermatt.glb',
+                x: 510, z: -384, yaw: 0.541, reachM: 30,
+                solids: [
+                    { x: -3.2, z: 0, along: 14.6, across: 27, label: 'church' }, { x: 14.7, z: 0.4, along: 10, across: 9, label: 'church' },
+                    { x: 11, z: -8.1, along: 5.1, across: 5.1, label: 'church' }, { x: 16.6, z: -6.8, along: 5, across: 6.4, label: 'church' }
+                ],
+                plots: [{ x: 1.5, z: -1.6, along: 19, across: 37 }],
+                pieces: [['church', 0, 0, 0], ['tower', 11, -8.1, 0], ['belfry', 11, -8.1, 0, 25.4]]
             })
         });
     }
@@ -50,10 +79,14 @@ class WorldSights {
     // What of a small piece the bike runs into, in its own frame: [along (z), across (x), label]
     static get PIECES() {
         return Object.freeze({
-            table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], parasol: null, cat: null, hotel: null, pergola: null
+            table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], pingpong: [1.6, 2.8, 'table'], fondue: [0.9, 1.5, 'table'],
+            parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose']); }
+
+    // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
+    static get FOOT() { return Object.freeze({ hotel: 3.4, lodge: 2.8 }); }
 
     static sitesOf(stage) {
         return Object.values(WorldSights.SITES).filter(site => site.stages.includes(stage));
@@ -152,11 +185,10 @@ class WorldSights {
 
     build(site) {
         const model = this.models.get(site.asset);
-        const spots = site.pieces.map(([node, x, z, turn]) => {
+        const spots = site.pieces.map(([node, x, z, turn, up = 0]) => {
             const p = WorldSights.at(site, x, z);
-            // (a house is as wide as the slope it stands on: it stands at the ground before its front)
-            const foot = node === 'hotel' ? WorldSights.at(site, x, z - 3.4) : p;
-            return { node, x: p.x, y: this.groundAt(foot.x, foot.z), z: p.z, yaw: site.yaw + turn };
+            const before = WorldSights.FOOT[node], foot = before ? WorldSights.at(site, x, z - before) : p, y = this.groundAt(foot.x, foot.z);
+            return { node, x: p.x, y: y === null ? null : y + up, z: p.z, yaw: site.yaw + turn };
         });
         if (spots.some(p => p.y === null)) return null;
         const group = new THREE.Group();

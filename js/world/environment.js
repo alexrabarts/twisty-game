@@ -452,15 +452,14 @@ class WorldEnvironment {
             this.edgeFar = Horizon.edgeTextures(this.horizon);
             LandShade.setEdge(this.edgeFar, this.drawnTiles());
         }
-        // The arch stands at the start only. Each checkpoint between is a roadworks site (Roadworks), and the finish has
-        // no marker at all: the owner asked for no yellow finish gantry, the HUD shows the progress, and the line is timed
-        // where it was. Crossing it starts the stop scene (StopScene), which flies the camera to the leg's end stop
+        // No arch or banner stands at the start or the finish: the owner had both taken away. Each checkpoint between is a
+        // roadworks site (Roadworks), the HUD shows the progress, and both lines are timed where they were. Crossing the
+        // finish starts the stop scene (StopScene), which flies the camera to the leg's end stop
         yield;
         const stations = this.stationGates || [];
-        const ends = stations.filter((st, i) => i === 0 && stations.length > 1);
         this.roadworks = new Roadworks(this, stations);
         if (this.roadworks.group) this.group.add(this.roadworks.group);
-        // No rider waits in the works or under a gate: the places there are closed (WorldPlaces.close)
+        // No rider waits in the works or on a timing line: the places there are closed (WorldPlaces.close)
         this.places.close([...(this.roadworks.sites || []).map(site => ({ s0: site.s0, s1: site.s1 })), { s0: this.startS, s1: this.startS }, { s0: this.endS, s1: this.endS }]);
         // The stops at the stages' ends: each area laid as hard standing on its surface (StopArea), with its kind's props
         // (StopScene)
@@ -493,21 +492,6 @@ class WorldEnvironment {
             this.group.add(this.roadSigns.group);
         }
         yield;
-        const out = { positions: [], shades: [] };
-        const post = [0.55, 0.55, 0.58];
-        for (const st of ends) {
-            // The frame stands off any side road its posts would be in (Scenery.gateS); the timing line stays at st.s
-            const postOut = q => q.width / 2 + 1.2;
-            const p = this.route.sample(this.scenery.gateS(st.s, postOut, this.route), {});
-            const half = postOut(p);
-            const color = [0.92, 0.92, 0.92];
-            for (const sign of [-1, 1]) RoadMesh.box(out, p.x + sign * half * Math.cos(p.heading), p.y + 2.6, p.z - sign * half * Math.sin(p.heading), 0.3, 5.2, 0.3, p.heading, post);
-            RoadMesh.box(out, p.x, p.y + 5.3, p.z, half * 2 + 0.6, 0.8, 0.3, p.heading, color);
-        }
-        if (out.positions.length) {
-            this.gateMesh = RoadMesh.mesh(RoadMesh.geometry(out.positions, out.shades), 'world-gates');
-            this.group.add(this.gateMesh);
-        }
         // No marker stone stands in a roadworks site, from its first thing to its last; each tile draws the stones of
         // its own drops on the ground it holds (Scenery.stoneSites)
         this.scenery.stoneShut = (this.roadworks.sites || []).map(site => {

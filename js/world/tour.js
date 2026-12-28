@@ -14,11 +14,11 @@
 const WorldTour = {
     LEGS: Object.freeze([
         { n: 1, id: 'airolo-lookout', folder: 'worlds/airolo/', pass: 'Gotthard', name: 'Airolo up the pass road to the lookout', km: 10.7, note: 'Up the modern pass road from the valley, its bridges and galleries, round the Motto Bartola bend.', from: 'The station car park at Airolo', to: 'The lookout over Airolo' },
-        { n: 2, id: 'lookout-andermatt', folder: 'worlds/gotthard/', base: 'gotthard-north', dir: -1, start: 'gotthard-north-end', end: 'gotthard-north-start', pass: 'Gotthard', name: 'The lookout over the summit to Andermatt', km: 14.5, note: 'Up through the galleries to the summit, past the hospice square, and down the north side.', from: 'The lookout over Airolo', to: 'A hotel car park in Andermatt' },
+        { n: 2, id: 'lookout-andermatt', folder: 'worlds/gotthard/', base: 'gotthard-north', dir: -1, start: 'gotthard-north-end', end: 'gotthard-north-start', pass: 'Gotthard', name: 'The lookout over the summit to Andermatt', km: 15.2, note: 'Up through the galleries to the summit, past the hospice square, and down the north side.', from: 'The lookout over Airolo', to: 'The house with blue shutters in Andermatt' },
         // (legs 3 and 4 meet at Göschenen, not at Wassen: the map has no car park or rest area at Wassen a rider can
         // reach, only the motorway's services, and none on the Susten road before the pass; Göschenen's station car
         // park is the last before Wassen)
-        { n: 3, id: 'andermatt-goeschenen', folder: 'worlds/susten/', start: 'andermatt-goeschenen-start', end: 'andermatt-goeschenen-end', pass: 'Schöllenen', name: 'Andermatt through the Schöllenen to Göschenen', km: 6.4, note: 'Down the gorge through its tunnels and galleries and over the Devil\'s Bridge.', from: 'A hotel car park in Andermatt', to: 'The station car park at Göschenen' },
+        { n: 3, id: 'andermatt-goeschenen', folder: 'worlds/susten/', start: 'andermatt-goeschenen-start', end: 'andermatt-goeschenen-end', pass: 'Schöllenen', name: 'Andermatt through the Schöllenen to Göschenen', km: 5.8, note: 'Down the gorge through its tunnels and galleries and over the Devil\'s Bridge.', from: 'The house with blue shutters in Andermatt', to: 'The station car park at Göschenen' },
         { n: 4, id: 'goeschenen-susten', folder: 'worlds/susten/', start: 'andermatt-goeschenen-end', end: 'goeschenen-susten-end', pass: 'Susten', name: 'Göschenen down to Wassen and up to the Susten pass', km: 21.9, note: 'Down the valley to Wassen, then the long climb of the Meiental to the pass.', from: 'The station car park at Göschenen', to: 'The car park at the Susten pass' },
         { n: 5, id: 'susten-gadmen', folder: 'worlds/susten/', start: 'goeschenen-susten-end', end: 'susten-gadmen-end', pass: 'Susten', name: 'The Susten pass down to Gadmen', km: 15.8, note: 'Down the west side past the glacier and its hairpins to the village.', from: 'The car park at the Susten pass', to: 'The car park at Gadmen' },
         // (leg 6 starts at the car park where leg 5 ends, the first stop of worlds/haslital: the two folders meet there, as
@@ -38,7 +38,7 @@ const WorldTour = {
     // The legs shipped before the tour, with their boards: in the menu's list (WorldLegs) but not on its map; a ride of
     // one starts from the address (?world=<id>, js/ridemode.js), and free roam and debug mode use their worlds
     EARLIER: Object.freeze([
-        { id: 'gotthard-north', folder: 'worlds/gotthard/', pass: 'Earlier legs', name: 'Andermatt over the Gotthard to the lookout over Airolo', km: 14.5, note: 'A gentle run-in from the north, past the hospice square, then down the modern pass road through the galleries.', from: 'A hotel car park in Andermatt', to: 'The lookout over Airolo', open: true },
+        { id: 'gotthard-north', folder: 'worlds/gotthard/', pass: 'Earlier legs', name: 'Andermatt over the Gotthard to the lookout over Airolo', km: 15.1, note: 'A gentle run-in from the north, past the hospice square, then down the modern pass road through the galleries.', from: 'The house with blue shutters in Andermatt', to: 'The lookout over Airolo', open: true },
         { id: 'tremola', folder: 'world/', pass: 'Earlier legs', name: 'Tremola, Airolo to the Gotthard summit', km: 13.2, note: 'The old cobbled road and its hairpins.', from: 'Airolo', to: 'The Gotthard summit', open: true }
     ].map(Object.freeze)),
 
@@ -48,12 +48,12 @@ const WorldTour = {
     // The board version of a leg whose timed ride changed after times were kept (tools/world/boards.json holds every
     // version and why; this is the part the game reads): the times of a changed leg are kept apart from the old ones,
     // which stay under the old key. A leg not named is on its first board
-    BOARDS: Object.freeze({ 'andermatt-goeschenen': 2, 'susten-gadmen': 2, 'gadmen-innertkirchen': 2, 'innertkirchen-guttannen': 2, 'guttannen-grimsel': 2 }),
+    BOARDS: Object.freeze({ 'gotthard-north': 3, 'lookout-andermatt': 2, 'andermatt-goeschenen': 3, 'susten-gadmen': 2, 'gadmen-innertkirchen': 2, 'innertkirchen-guttannen': 2, 'guttannen-grimsel': 2 }),
 
     // Every leg's board version, as tools/world/boards.json holds it (BOARDS is the part the best times read; the
     // Gotthard leg's best time stayed under its id when its board became v2). tests/unit/ghost-board.test.js holds the
     // two equal
-    BOARD_VERSIONS: Object.freeze({ 'gotthard-north': 2, 'andermatt-goeschenen': 2, 'susten-gadmen': 2, 'gadmen-innertkirchen': 2, 'innertkirchen-guttannen': 2, 'guttannen-grimsel': 2 }),
+    BOARD_VERSIONS: Object.freeze({ 'gotthard-north': 3, 'lookout-andermatt': 2, 'andermatt-goeschenen': 3, 'susten-gadmen': 2, 'gadmen-innertkirchen': 2, 'innertkirchen-guttannen': 2, 'guttannen-grimsel': 2 }),
 
     // The id of a leg's online board, which its ghosts belong to (functions/world-courses.json): `world-<id>-v<version>`
     boardId(id) {

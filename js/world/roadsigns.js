@@ -58,6 +58,8 @@ class RoadSigns {
             turnIn: 0.08,
             // No sign's post within markM of a marker stone or post of the road's edge (Scenery.stoneSites)
             markM: 3,
+            // metres a plate keeps clear of a leg's stop: a bike rides out past it
+            stopClearM: 1,
             // A plate's corners are rounded by this share of its smaller side, as the signal designs' are
             cornerShare: 0.06,
             // The face's white under the scene's light: a sign's white is not whiter than the limewash of a house
@@ -284,7 +286,8 @@ class RoadSigns {
                 // (not where another sign of its way was planned)
                 if (k !== 0 && others.some(o => Math.abs(o.s - s) < R.spacingM / 2)) continue;
                 const got = spot(s);
-                if (got === undefined && k === 0) return undefined;
+                // (a place not here yet may be free: judged without it, a sign was left out or not by where the bike came from)
+                if (got === undefined) return undefined;
                 if (got) {
                     // Its face looks back along its traffic's way, turned a little toward the road (so its edge shows)
                     got.heading = got.roadHeading + (q.dir === 1 ? Math.PI : 0) - R.turnIn;
@@ -362,6 +365,7 @@ class RoadSigns {
         const o = side * (edge + R.outM + plate.w / 2);
         const x = p.x + o * cos, z = p.z - o * sin;
         if (ground.tileHeight(x, z) === null || !this.sidesHere(x, z)) return undefined;
+        if (this.onStop(x, z, plate)) return null;
         // Off every band, the plate's ends too, and by its own strand of the ride
         const near = {};
         if (roads.clearance(x, z, plate.w / 2 + R.clearM + 1, null, false, near) < plate.w / 2 + R.clearM) return null;
@@ -373,6 +377,12 @@ class RoadSigns {
         if (typeof scenery.houseAt === 'function' && scenery.houseAt(x, z, Math.max(plate.w / 2 + 0.3, R.markM))) return null;
         if (this.nearMarker(x, z)) return null;
         return { x, y, z, roadHeading: p.heading };
+    }
+
+    // Whether a plate at (x, z) would stand on a leg's stop or in its way in (StopArea): a sign stood in the way out of the
+    // yard at Andermatt
+    onStop(x, z, plate) {
+        return (this.env.stopAreas || []).some(area => area.holds(x, z, plate.w / 2 + RoadSigns.RULE.stopClearM));
     }
 
     // Whether a marker stone or post of the road's edge stands within markM of (x, z): the stones the rule puts on the
@@ -471,6 +481,7 @@ class RoadSigns {
             const x = e.x[i] + o * cos, z = e.z[i] - o * sin;
             if (env.ground.tileHeight(x, z) === null || !this.sidesHere(x, z)) return undefined;
             if (roads.clearance(x, z, plate.w / 2 + R.clearM + 1) < plate.w / 2 + R.clearM) continue;
+            if (this.onStop(x, z, plate)) continue;
             // (not in the ride's mouth: the whole plate keeps giveWayClearM off the ride)
             if (roads.clearance(x, z, plate.w / 2 + R.giveWayClearM + 1, () => true) < plate.w / 2 + R.giveWayClearM) continue;
             const y = scenery.footY(x, z, null, Infinity);

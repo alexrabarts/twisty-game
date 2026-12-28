@@ -3,16 +3,19 @@
 // height, road or cover file is read again or changed (the game holds the land under a stop's area itself,
 // StopArea.pits), so the stop must lie on ground that is near level already.
 //
-//   node tools/world/movestop.mjs <folder> <stage id>        e.g. worlds/haslital gadmen-innertkirchen
+//   node tools/world/movestop.mjs <folder> <stage id> [start]        e.g. worlds/haslital gadmen-innertkirchen
 //
-// The stage's `stops.end` in route.json gives the place: its coordinate, or its own `ring` ([[e, n], ...], LV95) for
+// It moves the stop at the stage's end, or with `start` the one at the start of the folder's first stage (its timing
+// line then stands at the new turn-in). The stage's `stops.end` (or `stops.start`) in route.json gives the place: its coordinate, or its own `ring` ([[e, n], ...], LV95) for
 // an area the map does not hold as a car park (a hotel's forecourt), with `row`, the part of it the bikes stand in,
 // and `turnIn`, the point the riders leave the road at. Safe to run again: it gives the same bytes.
+// Houses under a place modelled from the photos (js/world/sights.js) are left out: run access.mjs after for the ways.
+// A folder with a derived stage (tour.mjs) loses it here: run tour.mjs after.
 // Raise both stages' version in tools/world/boards.json and WorldTour.BOARDS first: their timed ride changes.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodeWorld } from './encode.mjs';
+import { decodeWorld, BUILDING_BYTES } from './encode.mjs';
 import { rideSamples, placeStations } from './stations.mjs';
 import { stageFloors } from './floors.mjs';
 import { findStops, handArea } from './stops.mjs';
@@ -36,17 +39,35 @@ export function landAt(world) {
   };
 }
 
-export function moveStop(folder, id) {
+// Leaves out of the folder's houses those a place modelled from the photos stands on (js/world/sights.js plots): the
+// house would be drawn twice. access.mjs must run after, for the ways to the houses left
+export function dropBuilt(dir, manifest) {
+  const source = fs.readFileSync(path.join(ROOT, 'js', 'world', 'sights.js'), 'utf8');
+  const sights = new Function('module', `${source}\nreturn WorldSights;`)(undefined);
+  const plots = manifest.stages.flatMap(s => sights.plotsOf(s.id)), file = path.join(dir, 'buildings.bin'), bytes = fs.readFileSync(file), kept = [];
+  for (let o = 0; o < bytes.length; o += BUILDING_BYTES) {
+    const x = bytes.readInt32LE(o) / 1000, z = bytes.readInt32LE(o + 4) / 1000;
+    if (!plots.some(r => { const dx = x - r.x, dz = z - r.z, sin = Math.sin(r.heading), cos = Math.cos(r.heading); return Math.abs(dx * sin + dz * cos) <= r.along / 2 && Math.abs(dx * cos - dz * sin) <= r.across / 2; })) kept.push(bytes.subarray(o, o + BUILDING_BYTES));
+  }
+  const dropped = bytes.length / BUILDING_BYTES - kept.length;
+  if (dropped) fs.writeFileSync(file, Buffer.concat(kept));
+  manifest.counts.buildings = kept.length;
+  return dropped;
+}
+
+export function moveStop(folder, id, at = 'end') {
   const dir = path.join(ROOT, folder), world = decodeWorld(dir), { manifest, ride, edges } = world;
-  if (manifest.stages.some(s => s.base)) throw new Error(`${folder} holds a derived stage: run tour.mjs after the move`);
-  const k = manifest.stages.findIndex(s => s.id === id), def = read('tools/world/route.json').slices[id].stops.end;
+  manifest.stages = manifest.stages.filter(s => !s.base);
+  const k = manifest.stages.findIndex(s => s.id === id), def = read('tools/world/route.json').slices[id].stops[at];
+  if (at === 'start' && k !== 0) throw new Error(`${id}: only the folder's first stage has a start stop of its own`);
   const { e0, n0 } = manifest.origin, local = ([e, n]) => [r2(e - e0), r2(n0 - n)];
   const [x, z] = local([def.e, def.n]);
   if (!def.ring) throw new Error(`${id}: the stop needs its own ring in route.json (the map's areas are only read by an import)`);
   const samples = rideSamples(edges, ride.path);
   const bounds = manifest.stages.map(({ id: name, from, to }) => ({ id: name, from, to }));
   const { e, n, ...rest } = def;
-  const [stop] = findStops({ stopDefs: [{ ...rest, ...handArea(def, local), stage: k, at: 'end', x, z }], samples, edges, ride: ride.path, areas: [], bounds, demAt: landAt(world) });
+  const [stop] = findStops({ stopDefs: [{ ...rest, ...handArea(def, local), stage: k, at, x, z }], samples, edges, ride: ride.path, areas: [], bounds, demAt: landAt(world) });
+  if (at === 'start') bounds[0].from = r2(stop.s);
   manifest.stops = manifest.stops.map(s => (s.id === stop.id ? stop : s));
 
   const mapped = manifest.places.filter(p => p.source === 'map');
@@ -61,11 +82,12 @@ export function moveStop(folder, id) {
       return stations.length - 1;
     });
     const length = r2(bounds[i].to - bounds[i].from);
-    if (i === k || i === k + 1) rows[`world-${stage.id}-v${versions[stage.id]?.version ?? 1}`] = { kind: 'stage', gates: picks.length - 2, metres: Math.round(length), ...stageFloors(samples, picks) };
+    if (i === k || (at === 'end' && i === k + 1)) rows[`world-${stage.id}-v${versions[stage.id]?.version ?? 1}`] = { kind: 'stage', gates: picks.length - 2, metres: Math.round(length), ...stageFloors(samples, picks) };
     return { ...stage, from: bounds[i].from, to: bounds[i].to, length, gates: picks.length - 2, stations: ids };
   });
   manifest.stationCount = stations.length;
   fs.writeFileSync(path.join(dir, 'ride.json'), json({ ...ride, stages: ride.stages.map(s => { const m = manifest.stages.find(t => t.id === s.id); return { ...s, from: m.from, to: m.to }; }), stations }));
+  const built = dropBuilt(dir, manifest);
   seal(dir, manifest, json);
 
   // A changed course is a new board, and the old board's row goes with it (writeCourses)
@@ -74,10 +96,10 @@ export function moveStop(folder, id) {
   const kept = Object.entries(JSON.parse(fs.readFileSync(file, 'utf8'))).filter(([id]) => !moved.includes(id.replace(/\d+$/, '')));
   const courses = { ...Object.fromEntries(kept), ...rows };
   fs.writeFileSync(file, `${JSON.stringify(Object.fromEntries(Object.entries(courses).sort((a, b) => (a[0] < b[0] ? -1 : 1))), null, 2)}\n`);
-  return { stop, stages: manifest.stages, rows, dropped: placed.dropped };
+  return { stop, stages: manifest.stages, rows, dropped: placed.dropped, built };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { stop, stages, rows, dropped } = moveStop(process.argv[2], process.argv[3]);
-  console.log(JSON.stringify({ stop, stages: stages.map(s => [s.id, s.from, s.to, s.stations]), rows, dropped }, null, 1));
+  const { stop, stages, rows, dropped, built } = moveStop(process.argv[2], process.argv[3], process.argv[4]);
+  console.log(JSON.stringify({ stop, stages: stages.map(s => [s.id, s.from, s.to, s.stations]), rows, dropped, built }, null, 1));
 }

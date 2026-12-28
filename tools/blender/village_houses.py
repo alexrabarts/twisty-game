@@ -73,6 +73,8 @@ PANE = 0.085
 # farther off than the village's sets its own: leg_ends.py)
 BAR = 0.03
 BARGE = 0.03
+# How far a shutter's battens stand off its boards
+BATTEN = 0.02
 # How far the heads of the flowers reach before their box, and what they stand above its leaves
 BLOOM = 0.3
 BLOOM_UP = 0.0
@@ -145,7 +147,7 @@ def window(sh, f, s, y, w=1.0, h=1.35, shutters=True, box=False, frame=CREAM, si
                         sh.jitter(getattr(sh, "paint", PAINT), 0.07), f.out, "shutter")
             for at in (0.16, 0.8):
                 yy = y + h * at
-                sh.face([f.p(p0, yy, PANE + 0.02), f.p(p1, yy, PANE + 0.02), f.p(p1, yy + 0.1, PANE + 0.02), f.p(p0, yy + 0.1, PANE + 0.02)], scale(getattr(sh, "paint", PAINT), 0.72), f.out, "shutter")
+                sh.face([f.p(p0, yy, PANE + BATTEN), f.p(p1, yy, PANE + BATTEN), f.p(p1, yy + 0.1, PANE + BATTEN), f.p(p0, yy + 0.1, PANE + BATTEN)], scale(getattr(sh, "paint", PAINT), 0.72), f.out, "shutter")
     if box:
         flowers(sh, f, a - 0.08, b + 0.08, y - t - 0.36, 0.02)
 
@@ -328,7 +330,7 @@ def shell(name, seed, width, plinth, floors, pitch, ridge, roof, eaves=1.0, verg
                            [(sign * (w / 2 + 0.07), 0.35), (sign * (w / 2 + 0.07), D - 0.35)], wall=(-sign, 0.0))
         # Bargeboards on the street gable, and the purlins that carry the verge
         for sign in (-1, 1):
-            sh.beam((sign * (w / 2 + eaves), eave - eaves * tan - 0.1, -verge - 0.03), (0, top - 0.1, -verge - 0.03), (0.07, 0.3), TIMBER_DARK)
+            sh.beam((sign * (w / 2 + eaves), eave - eaves * tan - 0.1, -verge - BARGE), (0, top - 0.1, -verge - BARGE), (0.07, 0.3), TIMBER_DARK)
         for x in (-w / 2 + 0.1, -w / 4, 0, w / 4, w / 2 - 0.1):
             y = eave + (w / 2 - abs(x)) * tan - 0.3
             sh.box((x - 0.1, y, -verge + 0.06), (x + 0.1, y + 0.2, 0.0), TIMBER_DARK, skip=("+z",))
