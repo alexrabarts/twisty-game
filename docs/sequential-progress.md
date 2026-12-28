@@ -3632,3 +3632,9 @@ The owner: "i want us to park up with other bikes. while you're at it, if you're
 - **The wheels of oncoming cars ran backwards.** They roll forward now.
 - **The traffic's kinds leave the riders out** (`ROAD_BIKE`, `kindSpec`): a scan that read the table alone threw in every frame once a rider was near a roadworks or a coach. The film script read the console's errors only and missed it; the page's own errors are the ones to read.
 - **The chase camera stood inside the restaurant** at the start of leg 7, and went through the house at Andermatt. It knew the map's houses, and not those built from the photographs. They are walls to it now (`WorldSights.housesOf`).
+
+## The rails go through the restaurant's yard (2026-12-28)
+
+At Innertkirchen the railway crosses the road where the yard opens onto it, and the yard's asphalt covered the rails for 3 m. Flush rails now read the stop's paving too (`RailWorld.reads`), a metre past its edge.
+
+Read in the full run on release 130 and left as they are: steps of 0.3 to 0.7 m at the outer corners of the openings at the lookout, Andermatt and Innertkirchen (looked at in pictures: not seen as steps), and the rider of `world-side-roads` who goes straight on through the lookout's car park into a car in its bay.
