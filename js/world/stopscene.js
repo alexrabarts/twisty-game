@@ -429,8 +429,8 @@ class StopScene {
     // valley shows the town in it, EndShot.valleyOf). `search` the held view's search started before the line
     // (StopScene.prepare), taken when it was made for this scene's inputs; with `defer` a search not done by the line
     // goes on in slices in the frames of the fly-in (step) and is done by the time the crane starts, else it runs whole
-    // here
-    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, physics = null, land = null, search = null, defer = false }) {
+    // here. `paved(x, z, room)`: whether a place lies on asphalt, and `oncoming(x, z)` whether in the other lane (EndShot.pavedWay), or none (each way is ridden as it is)
+    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, physics = null, land = null, search = null, defer = false, paved = null, oncoming = null }) {
         const T = EndShot.TUNING;
         this.stop = stop;
         this.route = route;
@@ -506,7 +506,8 @@ class StopScene {
             const from = raw[raw.length - 1];
             const into = plan.approach(k, from);
             const pts = (first ? [{ x: slot.x - Math.sin(slot.heading), z: slot.z - Math.cos(slot.heading) }, { x: slot.x, z: slot.z }] : [...raw.slice(0, -1), ...into]).map(p => ({ x: p.x, z: p.z, s: Number.isFinite(p.s) ? p.s : stop.s, y: 0 }));
-            const way = EndShot.smoothWay(EndShot.fillet(pts, (a, b) => this.clearStep(a, b)));
+            const on = paved && !first ? EndShot.pavedWay(pts, paved, (a, b) => this.clearStep(a, b), oncoming) : pts;
+            const way = EndShot.smoothWay(EndShot.fillet(on, (a, b) => this.clearStep(a, b)));
             // (each point of the way on the ground as drawn, read near its own place on the ride)
             let last = NaN;
             for (let i = 0; i < way.n; i++) {

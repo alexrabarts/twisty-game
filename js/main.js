@@ -4745,7 +4745,33 @@ class Game {
         const tiles = env.streamer && typeof WorldData !== 'undefined' && stop.slots.length ? env.streamer.tilesNear(stop.slots[0].x, stop.slots[0].z, StopScene.STAMP_M) : null;
         const held = env.data && env.data.tiles;
         const stamp = tiles && held ? () => [...tiles].map(key => (held.has(key) ? 1 : 0)).join('') : null;
-        return { ground: groundY, aspect: this.camera.aspect, faces: (x, z, reach) => env.cameraFaces(x, z, reach), visible, houses: env.data && env.data.buildings, land: (x, z) => ground.landY(x, z, NaN), stamp };
+        // Asphalt: a road's band or a stop's area, near the stop at about its height (a road that passes over it is
+        // none of its; a long way in climbs, and any road further off is asphalt), with it all round `room` metres off
+        const kept = new Map(), loc = {}, own = {}, level = stop.plane ? stop.plane.y : NaN;
+        route.sample(Math.min(route.length, stop.s), own);
+        const low = Math.min(own.y, Number.isFinite(level) ? level : own.y) - 5, high = Math.max(own.y, Number.isFinite(level) ? level : own.y) + 5;
+        const asHigh = (x, z, y) => (y > low && y < high) || (y !== null && Math.hypot(x - stop.x, z - stop.z) > 150);
+        const at = (x, z) => {
+            const key = Math.round(x * 4) * 4194304 + Math.round(z * 4);
+            if (kept.has(key)) return kept.get(key);
+            const side = ground.sideRoadY(x, z);
+            let on = side !== null && asHigh(x, z, side);
+            if (!on) { ground.locate(x, z, null, loc); on = Math.abs(loc.along) < 1 && Math.abs(loc.lateral) <= loc.width / 2 && asHigh(x, z, loc.roadY); }
+            kept.set(key, on);
+            return on;
+        };
+        const paved = (x, z, room = 0) => {
+            if (!at(x, z)) return false;
+            if (room > 0) for (let k = 0; k < 8; k++) if (!at(x + room * Math.cos(k * Math.PI / 4), z + room * Math.sin(k * Math.PI / 4))) return false;
+            return true;
+        };
+        // (the ride keeps right: a place over a wheel's width left of its middle is in the oncoming lane)
+        const lanes = new Map(), oncoming = (x, z) => {
+            const key = Math.round(x * 4) * 4194304 + Math.round(z * 4);
+            if (!lanes.has(key)) { ground.locate(x, z, null, loc); lanes.set(key, Math.abs(loc.along) < 1 && loc.lateral > -0.6 && loc.lateral <= loc.width / 2); }
+            return lanes.get(key);
+        };
+        return { paved, oncoming, ground: groundY, aspect: this.camera.aspect, faces: (x, z, reach) => env.cameraFaces(x, z, reach), visible, houses: env.data && env.data.buildings, land: (x, z) => ground.landY(x, z, NaN), stamp };
     }
 
     // The held view at a leg's end planned ahead (StopScene.prepare): from PREPARE_M before the line, a slice of
