@@ -181,3 +181,27 @@ body.touch .settings-buttons .mode-btn {
 .lean-test-table td:first-child {
     text-align: left;
 }
+
+/* The calculated path of debug mode (js/leanline.js) */
+.lean-line-label {
+    position: fixed;
+    top: 25%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    border-radius: var(--r-sm);
+    background: var(--panel-bg);
+    color: #2ee66b;
+    font: 700 var(--fs-sm) / 1.4 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.lean-line-label.is-off {
+    color: #ff3b30;
+}
+
+.lean-line-label[hidden] {
+    display: none;
+}

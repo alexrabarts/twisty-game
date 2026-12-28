@@ -15,6 +15,7 @@ const load = (path, name) => new Function(`${file(path)}\nreturn ${name};`)();
 const DebugKeys = (0, eval)(`(function () { ${file('js/debugkeys.js')}\nreturn DebugKeys; })()`);
 const refs = {
     FreeFly: load('js/world/freefly.js', 'FreeFly'),
+    LeanLine: load('js/leanline.js', 'LeanLine'),
     Drone: load('js/world/drone.js', 'Drone'),
     TuningPanel: load('js/tuningpanel.js', 'TuningPanel'),
     RiderModes: load('js/ridermodes.js', 'RiderModes'),

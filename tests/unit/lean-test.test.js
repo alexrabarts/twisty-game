@@ -56,6 +56,31 @@ describe('the help', () => {
     });
 });
 
+describe('the calculated path (debug mode draws it: js/leanline.js)', () => {
+    test('is where the bike goes: a second of riding ends beside it', () => {
+        const v = bike({ out: 0.2 });
+        v.savePath = { points: new Float32Array(64) };
+        steer(v, 0, 1, false);
+        const at = Math.round(0.96 / LeanTest.RULE.stepS) - 1, [x, z] = [v.savePath.points[at * 2], v.savePath.points[at * 2 + 1]];
+        // (Vehicle.update moves the bike after the steering step)
+        for (let i = 0; i < 57; i++) {
+            steer(v, 0, 1);
+            v.position.x += v.speed * Math.sin(v.yawAngle) * DT;
+            v.position.z += v.speed * Math.cos(v.yawAngle) * DT;
+            v.findNearestRoadSegment();
+        }
+        expect(Math.hypot(v.position.x - x, v.position.z - z)).toBeLessThan(1);
+    });
+
+    test('names the edge it runs off with the bars straight too, where no help is given', () => {
+        const left = steer(bike({ out: 0.5 }), 0, 1, true), right = steer(bike({ out: -0.5 }), 0, 1, true), on = steer(bike(), 0, 1, true);
+        expect([left.savePath.offLeft > 0.5, left.savePath.offRight]).toEqual([true, 0]);
+        expect([right.savePath.offRight > 0.5, right.savePath.offLeft]).toEqual([true, 0]);
+        expect([on.savePath.offLeft, on.savePath.offRight]).toEqual([0, 0]);
+        expect([left.saveTimes, right.saveTimes]).toEqual([1, 1]);
+    });
+});
+
 describe('the test', () => {
     const at = (s, more = {}) => ({ projection: { s }, leanAngle: 0, speed: 20, runoff: null, crashed: false, saveCall: 0, ...more });
 
