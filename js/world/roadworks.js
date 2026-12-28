@@ -1372,6 +1372,24 @@ class Roadworks {
         return { kind: 'light', sign: closed.sign, out: closed.room - reachOf('light') };
     }
 
+    // The sections of the ride whose walls a verge piece's fit reads: its own rows', and the next on either side, which a
+    // whole wall may reach into (WorldEnvironment.wallRailed)
+    wallSections(e) {
+        const { rowSection } = this.env, last = rowSection.length - 1, row = this.route.indexAt(Math.max(0, Math.min(this.route.length, e.s)));
+        const at = k => rowSection[Math.max(0, Math.min(last, k))];
+        return [at(row - 3) - 1, at(row - 3), at(row), at(row + 3), at(row + 3) + 1];
+    }
+
+    // Whether the walls a verge piece was last fitted to have been planned, drawn or let go of since; keeps what they are now
+    wallsChanged(e) {
+        const env = this.env;
+        if (!env || !env.rideWallCache || !env.rowSection || !env.roadMeshes) return true;
+        const now = [env.sideStamp || 0], was = e.fittedTo;
+        for (const k of this.wallSections(e)) now.push(env.rideWallCache.get(k), env.roadMeshes.get(k));
+        e.fittedTo = now;
+        return !was || now.some((v, i) => v !== was[i]);
+    }
+
     // Whether the wall plans a verge piece's fit reads (WorldEnvironment.rideWalls) are made; makes a slice of one that is
     // not. Read before it was, the plan was made whole there: up to 12 ms of a frame
     static get PLAN_MS() { return 1; }
@@ -1697,7 +1715,10 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         for (const site of near) {
             if (site.vergeStamp !== stamp) {
                 site.vergeStamp = stamp;
-                site.unfitted = site.elements.filter(e => e.verge);
+                // (in a ride only the pieces whose own walls changed: the stamp moves for any wall of the window, and the
+                // pieces of a site fitted again each time were up to 12 ms of a frame)
+                const waits = new Set(site.unfitted);
+                site.unfitted = site.elements.filter(e => e.verge && (!stepped || waits.has(e) || this.wallsChanged(e)));
             }
             if (!site.unfitted || !site.unfitted.length) continue;
             // (a piece still to be fitted when a plan changes again goes last, so every piece has its turn)

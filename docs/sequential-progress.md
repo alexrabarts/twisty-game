@@ -3507,3 +3507,17 @@ Work of a frame, before and after: 99th percentile 14.3 and 12.0 ms, 99.9th 19.2
 Left: single steps of a road's build (6 to 10 ms), the sidewalks' choice (2 to 4 ms), a crash's put-down (10 ms). On WebGPU a change of the graphics level still builds its shaders in the ride.
 
 The full run on release 118: 404 of 426 pass, and the 22 that fail are the old ones.
+
+## Shorter steps of a road's and a house's build (2026-12-28)
+
+A minute of leg 3 at 28 m/s, WebGL, High, Mac mini, with a probe that wraps few calls. (The probe that names long calls adds its own cost: it showed 26 ms for the road signs and 12 for the roadworks where a plain ride has 2.4. Changes made on its word alone measured no gain. Compare with the plain one.)
+
+- **A road's edge works** (`edgeWorksSteps`, `addEdgeWorksSteps`, `apronNormalsSteps`) stop between the two sides of a segment, between paving steps and between strips, and the last part, that puts the runs together, stops between its passes. Steps over 3 ms: 12 to 17 a minute before, 3 after.
+- **A house's wagon ramp and footing** (`rampOfSteps`, `footingSteps`) go in steps: 11 ms and 7 ms in one before. Steps of a tile's scenery over 3 ms: 37 before, 10 after.
+- **The junction rows** near a tile are read ahead (`goreRowsNear`). One case is left: a side road that arrives in the middle of a tile's build lets go of them, and four are read at once (9 ms).
+- **Answers about a wall** (parapet, marker stones, slope) are kept until that wall's own plans, sections or a side road change (`wallKept`), not until any section of the window is built. The road signs and the roadworks' fit wait for their stones and walls in the same way.
+- **A frame whose world step took over 6 ms** makes no plants beside the road; the next frame does (`WorldEnvironment.overran`).
+
+Work of a frame on leg 3, before and after: 99th percentile 14.4 and 13.7 ms, 99.9th 18.3 and 16.3, the longest 17.5 to 24.8 and 16.9. At Ultra the graphics card sets the frame rate on this machine, and the counts of frames over 20 ms are not changed by this.
+
+Left: the horizon's tube clip (8 ms steps), `wetUnder` (5 to 7), the drawn houses' choice (5), a crash's put-down (10).

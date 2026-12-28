@@ -258,7 +258,10 @@ class RoadSigns {
     // the ground under its first try is not here. Read once and kept
     resolve(q) {
         if (q.place !== undefined) return q.place;
+        this.unread = null;
         const got = q.kind === 'giveway' ? this.sidePlace(q) : this.ridePlace(q);
+        q.unread = this.unread;
+        if (q.unread) return undefined;
         if (got !== undefined) q.place = got;
         return got;
     }
@@ -382,6 +385,11 @@ class RoadSigns {
         for (let tx = Math.floor((x - R.markM) / m); tx <= Math.floor((x + R.markM) / m); tx++) {
             for (let tz = Math.floor((z - R.markM) / m); tz <= Math.floor((z + R.markM) / m); tz++) {
                 const key = `${tx},${tz}`;
+                // (in a ride a tile not read yet is left to the frames to come, and the sign asks again: resolve)
+                if (!cache.has(key) && this.stepping) {
+                    this.unread = [tx, tz];
+                    return true;
+                }
                 if (!cache.has(key)) cache.set(key, scenery.stoneSites({ tx, tz, key }).map(q => [q.x, q.z]));
                 if (cache.get(key).some(([sx, sz]) => Math.hypot(sx - x, sz - z) < R.markM)) return true;
             }
@@ -391,9 +399,14 @@ class RoadSigns {
 
     // Whether the stones of the tile at (x, z) are read (nearMarker's); reads a slice of them where they are not
     marksNear(x, z) {
+        const m = typeof WorldData !== 'undefined' ? WorldData.TILE_M : 512;
+        return this.marksOf(Math.floor(x / m), Math.floor(z / m));
+    }
+
+    marksOf(tx, tz) {
         const scenery = this.env.scenery;
         if (typeof scenery.stoneSitesSteps !== 'function') return true;
-        const m = typeof WorldData !== 'undefined' ? WorldData.TILE_M : 512, tx = Math.floor(x / m), tz = Math.floor(z / m), key = `${tx},${tz}`;
+        const key = `${tx},${tz}`;
         const cache = this.marks || (this.marks = new Map());
         if (cache.has(key)) return true;
         // (one tile at a time: the one begun is ended first, whichever sign asks)
@@ -482,12 +495,16 @@ class RoadSigns {
         const chosen = [];
         for (const q of this.signs) {
             if (Math.hypot(q.near.x - position.x, q.near.z - position.z) > R.reachM + 60) continue;
-            if (stepped && q.place === undefined && !this.marksNear(q.near.x, q.near.z)) {
+            // (and those of a tile beside it, which a place it tried reads: 26 ms at once)
+            if (stepped && q.place === undefined && !(this.marksNear(q.near.x, q.near.z) && (!q.unread || this.marksOf(...q.unread)))) {
                 // (asked again on the next frame)
                 this.atBike = null;
                 continue;
             }
+            this.stepping = stepped;
             const place = this.resolve(q);
+            this.stepping = false;
+            if (q.unread) this.atBike = null;
             if (!place || Math.hypot(place.x - position.x, place.z - position.z) > R.reachM) continue;
             chosen.push(q);
         }

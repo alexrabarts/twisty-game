@@ -702,6 +702,7 @@ class WorldEnvironment {
         }
         yield* this.wallPlansNear([tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]);
         yield* this.cutsNear([tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]);
+        yield* this.goreRowsNear([tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]);
         const houses = (this.data.buildings || []).filter(b => b.x >= tx * m && b.x < (tx + 1) * m && b.z >= tz * m && b.z < (tz + 1) * m);
         // (a test that leaves the scenery out replaces buildTile: it is then called as it is)
         const own = this.scenery.buildTile === Scenery.prototype.buildTile;
@@ -843,6 +844,23 @@ class WorldEnvironment {
             const b = section.bbox;
             if (!b || this.rideWallCache.has(section.index) || b[2] < box[0] - reach || b[0] > box[2] + reach || b[3] < box[1] - reach || b[1] > box[3] + reach) continue;
             yield* this.rideWallsSteps(section.index);
+        }
+    }
+
+    // The gores of the ride's rows in and round a box made ahead, a row at a time: what stands on a tile reads the slope
+    // under the ride's edge (taperEnds), and a junction's rows read whole there were up to 9 ms in one step
+    *goreRowsNear(box, reach = 40) {
+        if (!box || !this.streamer) return;
+        const points = this.route.points;
+        for (const section of this.streamer.sections) {
+            const b = section.bbox;
+            if (!b || b[2] < box[0] - reach || b[0] > box[2] + reach || b[3] < box[1] - reach || b[1] > box[3] + reach) continue;
+            for (let i = section.from; i <= section.to; i++) {
+                const p = points[i];
+                if (p.bits & 2 || p.x < box[0] - reach || p.x > box[2] + reach || p.z < box[1] - reach || p.z > box[3] + reach || (this.goreRows && this.goreRows.has(i))) continue;
+                yield* this.goreRowSteps(i);
+                yield;
+            }
         }
     }
 
@@ -1220,7 +1238,7 @@ class WorldEnvironment {
         // What was made on these rows before is made again: the other sections' wall plans that read them, the land
         // under them and the sections drawn there
         this.faceStamp++;
-        if (this.stonedRows) this.stonedRows.stamp = -1;
+        this.sideStamp = (this.sideStamp || 0) + 1;
         for (const via of marked) {
             for (const section of this.streamer.sections) {
                 if (section.index === making || S[section.to] < via.s0 - WorldEnvironment.WALL_PLAN_M - 8 || S[section.from] > via.s1 + WorldEnvironment.WALL_PLAN_M + 8) continue;
@@ -1591,24 +1609,36 @@ class WorldEnvironment {
         return { a: pa, b: pb, oa: RoadMesh.outward(sides[0])[key], ob: RoadMesh.outward(sides[1])[key], abuts: !!abuts, railed: !!abuts || RoadMesh.railed(pa, pb, da, db), heights: [pa[1] - da, pb[1] - db] };
     }
 
+    // An answer about the ride's edge at a row, on one side, kept in `name` until what it was read from changes: the wall
+    // plans and the drawn sections of its own rows `a` to `b` and the rows next to them, and the side roads. `make` gives
+    // {value, a, b}, for all of those rows. (Every answer was let go of when any section of the window was built, however
+    // far off: the camera then read whole walls again, up to 10 ms of a frame)
+    wallKept(name, index, sign, make) {
+        const held = this[name] || (this[name] = new Map()), key = sign * (index + 1), was = held.get(key);
+        if (was && was.stamp === this.faceStamp && was.sides === this.sideStamp) return was.value;
+        const last = this.rowSection.length - 1, row = i => this.rowSection[Math.max(0, Math.min(last, i))];
+        if (was && was.sides === this.sideStamp && was.read.every(([k, plan, mesh]) => this.rideWallCache.get(k) === plan && this.roadMeshes.get(k) === mesh)) {
+            was.stamp = this.faceStamp;
+            return was.value;
+        }
+        const { value, a, b } = make(), read = [];
+        for (let k = row(a - 1); k <= row(b + 1); k++) read.push([k, this.rideWallCache.get(k), this.roadMeshes.get(k)]);
+        // (the plans read for it may have moved the stamp: the answer holds for the wall as it is now)
+        const now = { value, read, stamp: this.faceStamp, sides: this.sideStamp };
+        for (let i = a; i <= b; i++) held.set(sign * (i + 1), now);
+        return value;
+    }
+
     // Whether the retaining wall under the ride's edge from row `index` to the next, on the right (sign > 0) or the
     // left, carries a row of marker stones in place of its parapet: a low wall the stones' rule chooses whole
     // (Scenery.wallRuns, wallUsed). One answer for the stone drawn (RoadMesh.edgeWorks), the stones (Scenery.stoneSites),
-    // the physics (WorldGround.zoneAt) and the camera (cameraFaces). Kept for every row of the wall until a wall plan
-    // changes (faceStamp)
+    // the physics (WorldGround.zoneAt) and the camera (cameraFaces). Kept for every row of the wall (wallKept)
     wallStoned(index, sign) {
         if (!this.scenery || !this.walledAt(index, sign)) return false;
-        const held = this.stonedRows || (this.stonedRows = { stamp: -1, rows: new Map() });
-        if (held.stamp !== this.faceStamp) { held.stamp = this.faceStamp; held.rows.clear(); }
-        const key = sign * (index + 1);
-        if (held.rows.has(key)) return held.rows.get(key);
-        const span = this.scenery.wallSpan(index, sign);
-        const run = span ? this.scenery.wallRow(span) : null;
-        const stoned = !!run && Scenery.wallUsed(run.start, sign);
-        // (the plans read for the span may have moved the stamp: the answer holds for the wall as it is now)
-        if (held.stamp !== this.faceStamp) { held.stamp = this.faceStamp; held.rows.clear(); }
-        if (span) for (let i = span.a; i <= span.b; i++) held.rows.set(sign * (i + 1), stoned);
-        return stoned;
+        return this.wallKept('stonedRows', index, sign, () => {
+            const span = this.scenery.wallSpan(index, sign), run = span ? this.scenery.wallRow(span) : null;
+            return { value: !!run && Scenery.wallUsed(run.start, sign), a: span ? span.a : index, b: span ? span.b : index };
+        });
     }
 
     // Whether the whole retaining wall under the ride's edge that stands from row `index` to the next, on the right
@@ -1616,23 +1646,18 @@ class WorldEnvironment {
     // gives the whole wall one, to its ends, and a wall whose marker stones take the
     // parapet's place (wallStoned) has none. A parapet that stopped where the wall's drop fell under PARAPET_DROP_M left
     // the wall's last metres a bare coping. One answer for every row of the wall (RoadMesh.edgeWorks, the physics and
-    // the camera read it), kept until a wall plan changes (faceStamp)
+    // the camera read it), kept (wallKept)
     wallRailed(index, sign) {
         if (!this.walledAt(index, sign)) return false;
-        const held = this.railedRows || (this.railedRows = { stamp: -1, rows: new Map() });
-        if (held.stamp !== this.faceStamp) { held.stamp = this.faceStamp; held.rows.clear(); }
-        const key = sign * (index + 1);
-        if (held.rows.has(key)) return held.rows.get(key);
-        const last = this.route.points.length - 2;
-        let a = index, b = index;
-        while (a > 0 && this.walledAt(a - 1, sign)) a--;
-        while (b < last && this.walledAt(b + 1, sign)) b++;
-        let railed = false;
-        if (!this.wallStoned(index, sign)) for (let i = a; i <= b && !railed; i++) { const top = this.wallTop(i, sign); railed = !!top && Math.max(...top.heights) >= RoadMesh.PARAPET_DROP_M; }
-        // (the plans read for the wall may have moved the stamp: the answer holds for the wall as it is now)
-        if (held.stamp !== this.faceStamp) { held.stamp = this.faceStamp; held.rows.clear(); }
-        for (let i = a; i <= b; i++) held.rows.set(sign * (i + 1), railed);
-        return railed;
+        return this.wallKept('railedRows', index, sign, () => {
+            const last = this.route.points.length - 2;
+            let a = index, b = index;
+            while (a > 0 && this.walledAt(a - 1, sign)) a--;
+            while (b < last && this.walledAt(b + 1, sign)) b++;
+            let railed = false;
+            if (!this.wallStoned(index, sign)) for (let i = a; i <= b && !railed; i++) { const top = this.wallTop(i, sign); railed = !!top && Math.max(...top.heights) >= RoadMesh.PARAPET_DROP_M; }
+            return { value: railed, a, b };
+        });
     }
 
     // Whether the wall that a stretch past a wall's end goes on from carries a parapet (wallRailed): the nearest walled
@@ -1688,26 +1713,23 @@ class WorldEnvironment {
 
     // The ride's edge from row `index` to the next on the right (sign > 0) or the left as RoadMesh.edgeWorks lays a
     // slope there: {length, fall}, the edge's length and the fall from the edge to the slope's foot at each row
-    // (`edgeFoot`, as `at` reads `fA`), or null where no slope is laid. Kept until a wall plan changes (faceStamp)
+    // (`edgeFoot`, as `at` reads `fA`), or null where no slope is laid. Kept (wallKept)
     taperEnds(index, sign) {
-        const held = this.taperHeld || (this.taperHeld = { stamp: -1, rows: new Map() });
-        if (held.stamp !== this.faceStamp) { held.stamp = this.faceStamp; held.rows.clear(); }
-        const id = sign * (index + 1);
-        if (held.rows.has(id)) return held.rows.get(id);
-        const key = sign > 0 ? 'r' : 'l';
-        const sides = RoadMesh.vergeSides(this.rowsOf(index, index + 1), null, true);
-        const foot = this.wallFoot || (this.wallFoot = this.edgeFoot());
-        const fall = side => {
-            const p = side[key], o = RoadMesh.outward(side)[key];
-            const f = foot(p[0], p[1], p[2], o[0], o[1], false, !!side.fill);
-            if (!f) return 0;
-            const y = Number.isFinite(f.y) ? Math.max(p[1] - RoadMesh.DROP_MAX_M, Math.min(p[1] - 0.05, f.y)) : p[1] - RoadMesh.DECK_M;
-            return p[1] - Math.min(y, p[1] - RoadMesh.APRON_UNDER_M);
-        };
-        const a = sides[0][key], b = sides[1][key];
-        const out = { length: Math.hypot(b[0] - a[0], b[2] - a[2]), fall: [fall(sides[0]), fall(sides[1])] };
-        held.rows.set(id, out);
-        return out;
+        return this.wallKept('taperHeld', index, sign, () => {
+            const key = sign > 0 ? 'r' : 'l';
+            const sides = RoadMesh.vergeSides(this.rowsOf(index, index + 1), null, true);
+            const foot = this.wallFoot || (this.wallFoot = this.edgeFoot());
+            const fall = side => {
+                const p = side[key], o = RoadMesh.outward(side)[key];
+                const f = foot(p[0], p[1], p[2], o[0], o[1], false, !!side.fill);
+                if (!f) return 0;
+                const y = Number.isFinite(f.y) ? Math.max(p[1] - RoadMesh.DROP_MAX_M, Math.min(p[1] - 0.05, f.y)) : p[1] - RoadMesh.DECK_M;
+                return p[1] - Math.min(y, p[1] - RoadMesh.APRON_UNDER_M);
+            };
+            const a = sides[0][key], b = sides[1][key];
+            const out = { length: Math.hypot(b[0] - a[0], b[2] - a[2]), fall: [fall(sides[0]), fall(sides[1])] };
+            return { value: out, a: index, b: index };
+        });
     }
 
     // Whether a retaining wall's run (RoadMesh.wallRuns) carries a parapet on its segment k: the ride's as parapetAt
@@ -3157,6 +3179,7 @@ class WorldEnvironment {
         }
         if (sign(old) === sign(runs)) return;
         this.faceStamp++;
+        this.sideStamp = (this.sideStamp || 0) + 1;
         if (this.cleftRows) this.cleftRows.clear();
         if (runs.length) this.sideWalls.set(k, runs);
         else this.sideWalls.delete(k);
@@ -4016,6 +4039,7 @@ class WorldEnvironment {
         this.sideGroup.add(group);
         this.onMeshBuilt(group);
         this.sideMeshes.set(k, group);
+        this.sideStamp = (this.sideStamp || 0) + 1;
         // (the land is held under the side roads as drawn, landSteps: tiles drawn before their heights were known, or
         // with other heights, are drawn again)
         const sign = list => list.map(e => e.y.map(y => Math.round(y * 100)).join(',')).join('|');
@@ -4188,6 +4212,7 @@ class WorldEnvironment {
         for (const road of old.userData.roads || []) for (const ribbon of (road.userData.ribbons || new Map()).values()) ribbon.geometry.dispose();
         this.triangleCount -= old.userData.triangles;
         this.sideMeshes.delete(k);
+        this.sideStamp = (this.sideStamp || 0) + 1;
         this.sideEdges.delete(k);
         if (this.goreRows) this.goreRows.clear();
         if (this.cleftRows) this.cleftRows.clear();
@@ -4405,7 +4430,12 @@ class WorldEnvironment {
             this.streamer.pump(Math.max(WorldEnvironment.PUMP_LEAST_MS, budgetMs - (this.streamer.now() - began)));
         }
         if (state) this.guide.update(state);
+        // (a frame in which a build ran over: the plants beside the road wait for the next, Roadside.frame)
+        this.overran = !this.overran && budgetMs !== Infinity && this.streamer.now() - began > WorldEnvironment.OVER_MS;
     }
+
+    // From how long an update on the other work of its frame that can wait does (never two frames in a row)
+    static get OVER_MS() { return 6; }
 
     // Holds the data under a station and resolves when it is ready; the run flow keeps the bike in a placing state until then.
     // The bike's own 900 m of tiles take over from the next update, which lets the hold go.
