@@ -1581,6 +1581,7 @@ class Roadworks {
                 const paint = Roadworks.MODELS[kind].paint;
                 const material = glass ? Roadworks.smokedGlass(Roadworks.MODELS[kind].glass, Roadworks.MODELS[kind].env)
                     : paint && part.material.name === 'paint' ? Object.assign(part.material.clone(), paint) : part.material;
+                if (typeof Effects !== 'undefined' && Effects.lacquered(material)) Effects.coat(material);
                 const mesh = new THREE.InstancedMesh(part.geometry, material, n);
                 mesh.name = `roadworks:${kind}:${name}:${part.material.name}`;
                 mesh.count = 0;

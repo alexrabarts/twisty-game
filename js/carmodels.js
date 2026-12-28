@@ -137,6 +137,12 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     material.customProgramCacheKey = () => `car-glass-${face}`;
   }
 
+  // The clear coat over a car's painted finishes (Effects.coat; a tool that draws a car alone has none)
+  const lacquered = (material) => typeof Effects !== "undefined" && Effects.lacquered(material);
+  const coat = (material, mask) => {
+    if (typeof Effects !== "undefined") Effects.coat(material, mask);
+  };
+
   // A node of a model as one object at the node's place
   function part(model, name, finish, parent) {
     const primitives = model.meshes.get(name);
@@ -168,10 +174,10 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
   }
 
   // One geometry of `pieces` ([{geometry, matrix, material}]), its finishes in the vertices: `color` the finish's colour
-  // on the baked occlusion, `surface` its roughness and metalness. A pane is the dark cabin seen through it
+  // on the baked occlusion, `surface` its roughness, metalness and clear coat. A pane is the dark cabin seen through it
   function mergeGeometry(pieces) {
     const count = pieces.reduce((n, { geometry }) => n + geometry.attributes.position.count, 0);
-    const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), color = new Float32Array(count * 3), surface = new Float32Array(count * 2);
+    const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), color = new Float32Array(count * 3), surface = new Float32Array(count * 3);
     const index = [], v = new THREE.Vector3(), turn = new THREE.Matrix3();
     let at = 0;
     for (const { geometry, matrix, material } of pieces) {
@@ -182,8 +188,9 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
         v.fromBufferAttribute(p, i).applyMatrix4(matrix).toArray(position, (at + i) * 3);
         v.fromBufferAttribute(n, i).applyMatrix3(turn).normalize().toArray(normal, (at + i) * 3);
         for (let k = 0; k < 3; k++) color[(at + i) * 3 + k] = tint[k] * (c ? [c.getX(i), c.getY(i), c.getZ(i)][k] : 1);
-        surface[(at + i) * 2] = material.roughness;
-        surface[(at + i) * 2 + 1] = material.metalness;
+        surface[(at + i) * 3] = material.roughness;
+        surface[(at + i) * 3 + 1] = material.metalness;
+        surface[(at + i) * 3 + 2] = lacquered(material) ? 1 : 0;
       }
       const list = geometry.index;
       for (let i = 0; i < (list ? list.count : p.count); i++) index.push(at + (list ? list.getX(i) : i));
@@ -193,7 +200,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
     geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
     geometry.setAttribute("color", new THREE.BufferAttribute(color, 3));
-    geometry.setAttribute("surface", new THREE.BufferAttribute(surface, 2));
+    geometry.setAttribute("surface", new THREE.BufferAttribute(surface, 3));
     geometry.setIndex(index);
     // (the finishes' colours are linear: Graphics.fixColorSpaces leaves them alone)
     geometry.userData.linearColors = true;
@@ -207,14 +214,15 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     finishes.userData.shared = true;
     finishes.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec2 surface;\nvarying vec2 vSurface;")
+        .replace("#include <common>", "#include <common>\nattribute vec3 surface;\nvarying vec3 vSurface;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSurface = surface;");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec2 vSurface;")
+        .replace("#include <common>", "#include <common>\nvarying vec3 vSurface;")
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vSurface.x;")
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vSurface.y;");
     };
-    finishes.customProgramCacheKey = () => "car-far";
+    finishes.customProgramCacheKey = () => "car-far-2";
+    coat(finishes, "vSurface.z");
     return finishes;
   }
 
@@ -246,6 +254,8 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     const paint = car.body.material;
     if (layout.paint) Object.assign(paint, layout.paint);
     const roof = new THREE.MeshStandardMaterial({ name: "paint_roof", color: car.roofColor === undefined ? car.color : car.roofColor, roughness: 0.25, metalness: 0.7, vertexColors: true });
+    coat(paint);
+    coat(roof);
     const finishOf = (url) => (source) => {
       if (!shared.has(url)) shared.set(url, new Map());
       const own = shared.get(url);
@@ -264,6 +274,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
         // far side tints what is seen through it, as a window seen through the near one
         if (material.transparent) material.side = THREE.DoubleSide;
         if (material.transparent) seeThrough(material);
+        if (lacquered(material)) coat(material);
         material.userData.shared = true;
         own.set(source.name, material);
       }

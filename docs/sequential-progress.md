@@ -3539,3 +3539,13 @@ The owner saw rocks pop in with more detail, and trees fade in quickly, and aske
 - **Trees**: a change of level takes 16% of its distance (4% before) and a new tile's trees 1.6 s (0.6) on WebGPU; every fade 1.2 s (0.5) on WebGL.
 
 A minute of leg 3, High: 60 frames a second in both renderers, the work of a frame as before (median 11.7 and 9.2 ms, 11.6 and 9.0 before).
+
+## A glossy clear coat on every vehicle (2026-12-28)
+
+The owner asked for it. `Effects.coat` lays a thin lacquer over a material: a sharp second highlight from the sun and the lamps, and the sky mirrored more towards the edges (Fresnel 0.08 to 1), with the skyline drawn sharp in it. It goes on by the finish's name (`Effects.lacquered`: paint, accents, graphics, helmets and visors, not rubber, metal, seats or plastic).
+
+- Bikes and riders' helmets, near and far (`vFinish.w` in the joined crew bikes), traffic near and far, the nearest parked vehicles, and the roadworks' vans and diggers.
+- Not coated: the trains and the cable cars (their materials take no such light), and the ghosts.
+- A coat goes on after `LandShade.patch`, which overwrites `onBeforeCompile`.
+
+654 of 654 tests in the eleven closest files.
