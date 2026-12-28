@@ -29,6 +29,8 @@ const DRAW = [
     // and the camper's within CarModels.LAYOUT.camper.farM
     [/^cars\/camper\.glb/, 80],
     [/^cars\//, 300],
+    // The sidecar outfit's two levels, `near` and `far`, one or the other (ParkedCars.MID_M; past it a proxy)
+    [/^lookout\/sidecar\.glb/, 140, 'node'],
     [/^hill\//, 100],
     [/^roadworks[:/]/, 230],
     // A house within Scenery.HOUSE_NEAR_M; beyond it stands as its far level

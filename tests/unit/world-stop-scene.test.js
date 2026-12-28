@@ -573,10 +573,10 @@ describe('the tables', () => {
         expect(StopScene.viewHouses(houses, null, { x: 0, z: 0 }, 4000)).toEqual([]);
     });
 
-    test('each shipped stop draws its area and a lookout its rail', () => {
+    test('each shipped stop draws its area and a restaurant its tables', () => {
         const manifest = JSON.parse(fs.readFileSync(path.join(REPO, 'worlds/gotthard/manifest.json'), 'utf8'));
         for (const s of manifest.stops) expect(StopScene.areaGeometry(s).positions.length).toBeGreaterThan(0);
-        const lookout = manifest.stops.find(s => s.kind === 'lookout');
-        expect(StopScene.propsGeometry(lookout).positions.length).toBeGreaterThan(0);
+        const restaurant = manifest.stops.find(s => s.kind === 'restaurant');
+        expect(StopScene.propsGeometry(restaurant).positions.length).toBeGreaterThan(0);
     });
 });

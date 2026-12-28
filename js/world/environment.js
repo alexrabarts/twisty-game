@@ -481,7 +481,7 @@ class WorldEnvironment {
         this.scenery.props = this.placeMesh;
         if (this.carPark) {
             yield;
-            this.carPark.build();
+            this.carPark.build((x, z) => this.ground.groundY(x, z, null));
             const places = this.placeMesh;
             this.scenery.props = { at: (x, z, margin = 0) => this.carPark.at(x, z, margin) || places.at(x, z, margin) };
         }
