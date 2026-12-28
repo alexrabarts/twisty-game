@@ -49,6 +49,7 @@ const Wreck = (() => {
                 // Nothing was hit: the bike goes along the road on its side
                 this.sliding = true;
                 this.severity = Math.min(0.45, speed / 70);
+                if (v.fall && !v.fall.body) Object.assign(v.fall, { hull: Tumble.hull(v.group, this.mark.meshes()), ground: this.ground });
                 return;
             }
             const player = CrashPhysics.body('bike', { x: v.position.x, z: v.position.z, vx: sin * speed, vz: cos * speed,
@@ -75,12 +76,12 @@ const Wreck = (() => {
 
             // The bike goes on with what the hit left it, hops and swings round; its rider has his own way (Vehicle.beginRiderFall)
             if (v.velocity && v.velocity.set && !v.fallingOffCliff) {
-                v.velocity.set(player.vx + out.a.dvx, Math.min(3.2, out.closing * 0.13), player.vz + out.a.dvz);
+                v.velocity.set(player.vx + out.a.dvx, 0, player.vz + out.a.dvz);
                 const left = out.a.dvx * cos - out.a.dvz * sin;
                 if (Math.abs(left) > 0.8) v.crashAngle = left > 0 ? -Math.abs(v.crashAngle || 0.5) : Math.abs(v.crashAngle || 0.5);
                 const into = -(sin * nx + cos * nz);
-                v.fall = { kind: 'lowside', t: 0, from: v.leanAngle || 0, heading: v.yawAngle, yaw: 0, down: 0,
-                    turn: Math.max(-7, Math.min(7, out.a.spin)), pitch: Math.max(0, into) * Math.min(1.05, out.closing * 0.05) };
+                v.fall = { kind: 'lowside', t: 0, from: v.leanAngle || 0, heading: v.yawAngle, yaw: 0, down: 0, x: v.position.x, z: v.position.z, thrown:
+                    { into, closing: out.closing, side: v.crashAngle > 0 ? 1 : -1, spin: Math.max(-7, Math.min(7, out.a.spin)) } };
             }
 
             const spray = out.a.crush > 0.03, parts = Math.round(RULE.parts * this.severity);
@@ -88,6 +89,9 @@ const Wreck = (() => {
                 const mine = this.mark.hit({ point: V(x, v.position.y + 0.6, z), dir: n.clone(), depth: out.a.crush, parts: Math.ceil(parts * 0.6) });
                 this.throwOut(mine, V(v.velocity.x, 0, v.velocity.z), n);
             }
+            // (its outline as the hit has left it)
+            if (v.fall && v.fall.thrown) v.fall.jam = { front: this.mark.bent(v.frontWheel), rear: this.mark.bent(v.rearWheel) };
+            if (v.fall && v.fall.thrown) v.fall.body = Scene.tumble(v.group, this.mark, v.fall.thrown, v.velocity, this.ground);
             if (group) {
                 this.shove(other, group, kind, their, out, at, n, parts);
                 // The rider keeps his own way until something takes it from him, and the bike's nose going down lifts him
@@ -95,6 +99,16 @@ const Wreck = (() => {
                 v.wreckMet = { vx: player.vx * 0.72 + out.a.dvx * 0.2, vz: player.vz * 0.72 + out.a.dvz * 0.2, vy: 0.4 + over * Math.min(2.1, 0.6 + out.closing * 0.045), solid };
             }
             if (spray) for (const way of [1, -1]) this.sparks(at, n.clone().multiplyScalar(way), Math.round(14 + 34 * this.severity), V(v.velocity.x, 0, v.velocity.z).multiplyScalar(0.5));
+        }
+
+        static tumble(group, mark, thrown, v, ground) {
+            const points = Tumble.hull(group, mark.meshes()), turned = Tumble.thrown(group, thrown);
+            if (points.length < 8) return null;
+            const body = new Tumble.Body(group, points, { v: V(v.x, 0, v.z).add(turned.v), spin: turned.spin, ground });
+            // (what the hit bent down stands on the road from the first frame)
+            body.lift();
+            body.draw(group);
+            return body;
         }
 
         // The other one: its damage, its way to a stop, and the people on it
@@ -130,7 +144,21 @@ const Wreck = (() => {
                 }
             } else if (kind === 'bike') one.low = b.dvx * Math.cos(group.rotation.y) - b.dvz * Math.sin(group.rotation.y) >= 0 ? 1 : -1;
             else one.belts = Belt.of(group, kind, b.dvx, b.dvz);
+            if (kind === 'bike') {
+                const pace = Math.hypot(one.vx - their.vx, one.vz - their.vz), yaw = group.rotation.y;
+                const mark = other.damage || (other.damage = new Damage.Body(group, (o) => o === other.rider));
+                one.body = Scene.tumble(group, mark, { into: pace > 0 ? -(b.dvx * Math.sin(yaw) + b.dvz * Math.cos(yaw)) / pace : 0, closing: out.closing, side: -one.low, spin: one.spin }, { x: one.vx, z: one.vz }, this.ground);
+            } else one.tilt = this.tilt(one.from, one.from.yaw, kind);
             this.bodies.push(one);
+        }
+
+        // How the ground lies under a car: its height, and how far it goes down to the nose and up to the left (rad)
+        tilt({ x, z }, yaw, kind) {
+            const size = CrashPhysics.kindOf(kind), l = size.length * 0.32, w = size.width * 0.42, s = Math.sin(yaw), c = Math.cos(yaw), g = this.ground;
+            const nose = g(x + s * l, z + c * l), tail = g(x - s * l, z - c * l), left = g(x + c * w, z - s * w), right = g(x - c * w, z + s * w);
+            const y = (nose + tail + left + right) / 4;
+            if (!Number.isFinite(y) || Math.max(nose, tail, left, right) - Math.min(nose, tail, left, right) > 1.8) return null;
+            return { y, x: Math.atan((tail - nose) / (2 * l)), z: Math.atan((left - right) / (2 * w)) };
         }
 
         // What was hit, to a body thrown at it: a point low on it is put out of its side, a point over its bonnet or its roof
@@ -222,7 +250,7 @@ const Wreck = (() => {
         // One of them as CrashPhysics has it
         state(one) {
             const { v } = this;
-            if (one.player) return CrashPhysics.body('bike', { x: v.position.x, z: v.position.z, vx: v.velocity.x, vz: v.velocity.z, spin: v.fall && v.fall.turn || 0, kg: Vehicle.bikeKgOf(v.model) });
+            if (one.player) return CrashPhysics.body('bike', { x: v.position.x, z: v.position.z, vx: v.velocity.x, vz: v.velocity.z, spin: v.fall && v.fall.body ? v.fall.body.w.y : 0, kg: Vehicle.bikeKgOf(v.model) });
             return CrashPhysics.body(one.kind, { x: one.group.position.x, z: one.group.position.z, vx: one.vx, vz: one.vz, spin: one.spin, kg: Scene.kgOf(one.other, one.kind) });
         }
 
@@ -230,7 +258,7 @@ const Wreck = (() => {
             const { v } = this;
             if (one.player) {
                 v.velocity.x += dvx; v.velocity.z += dvz;
-                if (v.fall && v.fall.turn !== undefined) v.fall.turn = Math.max(-7, Math.min(7, v.fall.turn + spin));
+                if (v.fall && v.fall.body) v.fall.body.w.y = Math.max(-7, Math.min(7, v.fall.body.w.y + spin));
             } else { one.vx += dvx; one.vz += dvz; one.spin = Math.max(-6, Math.min(6, one.spin + spin)); }
         }
 
@@ -238,6 +266,10 @@ const Wreck = (() => {
             const mark = one.player ? this.mark : one.other.damage;
             if (!mark || mark.hits.length > 5) return;
             this.throwOut(mark.hit({ point, dir, depth, parts, broad: one.kind === 'bike' ? 1 : 1.6 }), one.player ? V(this.v.velocity.x, 0, this.v.velocity.z) : V(one.vx, 0, one.vz), dir);
+            // (its outline is another now)
+            const { fall } = this.v, body = one.player ? fall && fall.body : one.body;
+            if (body) body.outline(Tumble.hull(one.group, mark.meshes()));
+            if (one.player && body) fall.jam = { front: mark.bent(this.v.frontWheel), rear: mark.bent(this.v.rearWheel) };
         }
 
         // Parts and glass on their way, with the vehicle's own speed and off along the hit
@@ -335,6 +367,18 @@ const Wreck = (() => {
         move(one, dt) {
             const { group, from } = one, g = group.rotation, yaw = g.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
             one.t += dt;
+            if (one.body) {
+                const { body } = one, x = one.x === undefined ? group.position.x : one.x, z = one.z === undefined ? group.position.z : one.z;
+                // (what pushed it along or round since the last step is taken over: chain)
+                if (one.x !== undefined) body.w.y += one.spin - one.turn;
+                body.v.x = one.vx; body.v.z = one.vz;
+                body.step(dt, one.vx * dt + group.position.x - x, one.vz * dt + group.position.z - z);
+                body.draw(group);
+                Object.assign(one, { vx: body.v.x, vz: body.v.z, spin: body.w.y, turn: body.w.y, x: group.position.x, z: group.position.z });
+                group.updateMatrixWorld(true);
+                if (one.doll) one.doll.step(dt);
+                return;
+            }
             if (one.kind === 'bike') {
                 const pace = Math.hypot(one.vx, one.vz), keep = pace > 0 ? Math.max(0, pace - RULE.slide * 9.81 * dt) / pace : 0;
                 one.vx *= keep; one.vz *= keep;
@@ -353,6 +397,7 @@ const Wreck = (() => {
                 g.z = from.rz + rock;
                 g.x = from.rx + (Math.abs(ahead) > 0.5 ? 0.02 : 0) + rock * 0.3;
                 one.lift = 0;
+                one.rockX = g.x - from.rx; one.rockZ = rock;
             }
             one.spin *= Math.exp(-RULE.spinFade * dt);
             g.y += one.spin * dt;
@@ -361,6 +406,16 @@ const Wreck = (() => {
             if (one.kind !== 'bike') {
                 const off = (p.x - from.x) * cz - (p.z - from.z) * sx, over = Math.abs(off) - RULE.aside;
                 if (over > 0) { p.x -= Math.sign(off) * over * cz; p.z += Math.sign(off) * over * sx; }
+            }
+            const lies = one.tilt && this.tilt(p, g.y, one.kind);
+            if (lies) {
+                // (turned across a slope it lies as the slope does there, all four wheels on it)
+                g.x += lies.x - one.tilt.x; g.z += lies.z - one.tilt.z;
+                // (rocked or down at the nose, its lowest wheel stays on the road)
+                p.y = from.y + lies.y - one.tilt.y + Math.abs(one.rockX || 0) * 1.35 + Math.abs(one.rockZ || 0) * 0.75;
+                group.updateMatrixWorld(true);
+                if (one.belts) one.belts.step(dt);
+                return;
             }
             const y = this.ground(p.x, p.z);
             if (Number.isFinite(y) && Number.isFinite(one.ground) && Math.abs(y - one.ground - (p.y - from.y - (one.was || 0))) < 1.5) p.y = from.y + y - one.ground + one.lift;
@@ -496,7 +551,10 @@ class CrashCine {
     // HOLD_S by the clock on the wall at HOLD, then the world at SLOW (a hard hit the slower) for SHOW_S of its own time
     // (a hard hit the longer), then back to full over EASE_S. AWAY_M off, LOW_M up, going in by IN_M over the shot
     static get TUNING() {
-        return { HOLD_S: 0.09, HOLD: 0.03, SLOW: [0.34, 0.15], SHOW_S: [0.32, 0.72], EASE_S: 0.35, IN_S: 0.28, AWAY_M: 8.2, IN_M: 1.6, LOW_M: 1.5, OVER_GROUND_M: 0.4, FOV: 44, LEAST: 0.1 };
+        return { HOLD_S: 0.09, HOLD: 0.03, SLOW: [0.34, 0.15], SHOW_S: [0.32, 0.72], EASE_S: 0.35, IN_S: 0.28, AWAY_M: 8.2, IN_M: 1.6, LOW_M: 1.5, OVER_GROUND_M: 0.4, FOV: 44, LEAST: 0.1,
+            // Both the bike and its rider stay in the picture: this much round them (m), in this share of it (the bars take
+            // some of its height), from no further than MOST_M
+            ROUND_M: 1.1, SHARE: 0.74, MOST_M: 34 };
     }
 
     // `at` where they met; `clear(eye, at)` whether nothing stands between; a crash too small for a scene gives null
@@ -523,8 +581,14 @@ class CrashCine {
     }
 
     eye(a, u) {
-        const T = CrashCine.TUNING, r = T.AWAY_M - T.IN_M * u, x = this.at.x + Math.sin(a) * r, z = this.at.z + Math.cos(a) * r, under = this.ground(x, z);
-        return { x, z, y: Math.max(this.at.y - 0.7 + T.LOW_M, Number.isFinite(under) ? under + T.OVER_GROUND_M : -Infinity) };
+        const T = CrashCine.TUNING, back = this.back || 0, r = T.AWAY_M - T.IN_M * u + back, x = this.at.x + Math.sin(a) * r, z = this.at.z + Math.cos(a) * r, under = this.ground(x, z);
+        let y = Math.max(this.at.y - 0.7 + T.LOW_M + back * 0.2, Number.isFinite(under) ? under + T.OVER_GROUND_M : -Infinity);
+        // (from further off a rise of the land may stand between: up until it sees over)
+        if (back > 1) for (const f of [0.3, 0.45, 0.6, 0.75, 0.9]) {
+            const land = this.ground(this.at.x + (x - this.at.x) * f, this.at.z + (z - this.at.z) * f);
+            if (Number.isFinite(land)) y = Math.max(y, Math.min(this.at.y + 14, this.at.y + (land + 0.3 - this.at.y) / f));
+        }
+        return { x, z, y };
     }
 
     // One frame of `dt` seconds by the clock on the wall
@@ -540,10 +604,16 @@ class CrashCine {
     place(camera, v) {
         if (!this.side) return;
         const T = CrashCine.TUNING, w = this.w * this.w * (3 - 2 * this.w), u = Math.min(1, this.wall / 3.5), rf = v.riderFall, p = v.position;
-        // What it looks at: between the bike and its rider, a little behind them
-        const to = rf && rf.on ? { x: p.x + (rf.p.x - p.x) * 0.35, y: p.y + (rf.p.y - p.y) * 0.35 + 0.35, z: p.z + (rf.p.z - p.z) * 0.35 } : { x: p.x, y: p.y + 0.5, z: p.z };
-        const near = 1 - Math.exp(-this.t * 1.2);
-        for (const k of ['x', 'y', 'z']) this.at[k] += (to[k] - this.at[k]) * (this.t > 0 ? 0.12 + 0.2 * near : 0);
+        // What it looks at: the middle of the bike and its rider, and it goes back as they part
+        const on = rf && rf.on, q = on ? rf.p : p, step = this.wall - (this.placed || 0);
+        this.placed = this.wall;
+        const to = { x: (p.x + q.x) / 2, y: (p.y + 0.5 + (on ? q.y : p.y + 0.5)) / 2, z: (p.z + q.z) / 2 };
+        const near = this.framed ? 1 - Math.exp(-step * 9) : 0;
+        this.framed = true;
+        for (const k of ['x', 'y', 'z']) this.at[k] += (to[k] - this.at[k]) * near;
+        const apart = Math.hypot(p.x - q.x, p.y + 0.5 - (on ? q.y : p.y + 0.5), p.z - q.z) / 2, behind = Math.hypot(to.x - this.at.x, to.y - this.at.y, to.z - this.at.z);
+        const tall = Math.tan(T.FOV * Math.PI / 360), half = Math.atan(Math.min(tall, tall * camera.aspect) * T.SHARE), need = Math.min(T.MOST_M, (apart + behind + T.ROUND_M) / Math.sin(half));
+        this.back = Math.max(this.back || 0, need - (T.AWAY_M - T.IN_M * u));
         // (it goes along with them once they are away from it)
         const eye = this.eye(this.a, u), was = (this.was || (this.was = new THREE.Quaternion())).copy(camera.quaternion);
         const shake = Math.exp(-this.wall * 7) * 0.09;

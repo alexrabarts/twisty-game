@@ -5742,9 +5742,9 @@ class Game {
             if (block && block.on) v.hitFrom(v.position.x - block.x, v.position.z - block.z);
             else v.hitFrom(-Math.sin(heading), -Math.cos(heading));
         }
-        const rf = v.riderFall, over = (x, z) => env.ground.groundY(x, z, null);
-        // (near the bike its own strand of the road, where another passes over or under)
-        const ground = (x, z) => (rf && rf.on ? v.riderGroundY(x, z) : over(x, z));
+        const over = (x, z) => env.ground.groundY(x, z, null);
+        // (the drawn ground on the bike's own strand of the road, where another passes over or under: what the tyres stand on)
+        const ground = (x, z) => v.drawnGroundY(x, z);
         this.wreck = new Wreck.Scene(v, { scene: this.scene, ground, other: v.hitVehicle || null, wall, traffic: this.traffic });
         v.hitVehicle = null;
         this.endJumpCine();

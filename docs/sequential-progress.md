@@ -3725,6 +3725,15 @@ The owner asked for crashes by the relative momentum of the vehicles, "like pool
 - **Kept**: which touch is a crash and which a bump (`Traffic.CONTACT`), the restart and the penalty.
 - **Cost**: making the wreck takes 17 to 38 ms once, in the frames the scene holds still at the hit. Tried on both renderers: head-on, side of a van, rear end, a rider of the group, a wall, a slide.
 
+## The crashed bike on the road (2026-12-28)
+
+The owner saw the bike spin forward in a front-on crash and parts of it go through the ground, and asked for the camera to go back when the rider leaves the bike.
+
+- The forward turn was a curve in time that never read the road. The bike is now a solid body with its own drawn outline (`js/tumble.js`; `.agent/system/world.md`, "The crash as physics").
+- Three things put it under the road after that: the bent front wheel still turned, and carried its bend down through the road (up to 0.63 m); the ground was read on the rider's strand of the road, not under the bike; and the render interpolation put the riding heading back on a fallen bike every frame.
+- Read in the browser every 40 ms on six crashes (head-on, a parked car, the side of a van, a rider of the group, a wall, a slide): the lowest point is 5 mm under the drawn road at the worst, the nose goes 15 to 41 degrees down, and the bike and its rider were both in the picture in every frame.
+- The lean help is 1.5 times the rate at the most (`Vehicle.SAVE_LEAN.gain` 0.5; the owner found 2 still too much). The debug keys step it by half.
+
 ## The lean help is the player's alone (2026-12-28)
 
 The group's bikes are `Vehicle`s too, so the quicker lean out of trouble, on by default from the same day, also leant them: `world-group-pose` read 2.68 m off the plan's line (limit 1) and poses that jumped. A bike made with `{ crew: true }` has no `saveLean`. `rider-guard`'s "has the steer it gives" rides without the help as well: it reads what the guard alone does to the steer.

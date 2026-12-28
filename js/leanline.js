@@ -21,7 +21,7 @@ const LeanLine = {
     // One of the keys; false where it is not one of them
     press(code, testing) {
         if (code === LeanLine.KEY) LeanLine.mode = testing ? (LeanLine.mode ? 0 : 1) : (LeanLine.mode + 1) % 3;
-        else if (LeanLine.mode && (code === LeanLine.LESS || code === LeanLine.MORE)) LeanLine.gain = Math.max(0, Math.min(9, LeanLine.most() + (code === LeanLine.MORE ? 1 : -1)));
+        else if (LeanLine.mode && (code === LeanLine.LESS || code === LeanLine.MORE)) LeanLine.gain = Math.max(0, Math.min(9, LeanLine.most() + (code === LeanLine.MORE ? 0.5 : -0.5)));
         else return false;
         return true;
     },
