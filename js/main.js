@@ -5748,7 +5748,8 @@ class Game {
         }
         const over = (x, z) => env.ground.groundY(x, z, null);
         // (the drawn ground on the bike's own strand of the road, where another passes over or under: what the tyres stand on)
-        const ground = (x, z) => v.drawnGroundY(x, z);
+        // (it looks along the road only near the bike: what went further off has the ground there)
+        const ground = (x, z) => (Math.hypot(x - v.position.x, z - v.position.z) < 14 ? v.drawnGroundY(x, z) : over(x, z));
         this.wreck = new Wreck.Scene(v, { scene: this.scene, ground, other: v.hitVehicle || null, wall, traffic: this.traffic });
         v.hitVehicle = null;
         this.endJumpCine();

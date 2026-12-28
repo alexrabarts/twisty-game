@@ -66,7 +66,8 @@ const Tumble = (() => {
 
     class Body {
         // `points` the hull; it leaves the pose the group has, with speed `v` and turn `spin` (rad/s, the world's axes)
-        constructor(group, points, { v, spin, ground }) {
+        constructor(group, points, { v, spin, ground, grip = RULE.grip }) {
+            this.grip = grip;
             const own = new THREE.Vector3(0, RULE.middleM, 0);
             Object.assign(this, { own, ground,
                 q: group.quaternion.clone(), v: v.clone(), w: spin.clone(), touches: 0 });
@@ -140,7 +141,7 @@ const Tumble = (() => {
                 const slides = t.length();
                 if (slides < 1e-4) continue;
                 t.divideScalar(-slides);
-                this.push(r, t, Math.min(take(t, slides), RULE.grip * push));
+                this.push(r, t, Math.min(take(t, slides), this.grip * push));
             }
             w.multiplyScalar(Math.exp(-(down.length ? RULE.dieS[1] : RULE.dieS[0]) * dt));
             if (deep > 0) c.y += deep;
