@@ -1,6 +1,6 @@
 // LeanLine: debug mode's view of the bike's calculated path (Vehicle.pathAhead, the handling test's: js/world/leantest.js).
 // A band on the road, red where the path runs out of road on the outside of the bike's turn (Vehicle.saveOut), green
-// otherwise: also over the inside edge, which turning less mends. And a line of text with the lean rate in force. I steps through: off, the line with the faster lean, the line with the plain bike. [ and ] change how much
+// otherwise: also over the inside edge, which turning less mends. And a line of text with the lean rate in force. I steps through: off, the line, the line on a bike without the faster lean. [ and ] change how much
 // faster the bike leans at the most. While the handling test runs, the test says which bike it is and I only shows the line
 const LeanLine = {
     KEY: 'KeyI',
@@ -27,6 +27,9 @@ const LeanLine = {
     },
 
     most() { return LeanLine.gain === null ? LeanTest.RULE.gain : LeanLine.gain; },
+
+    // Whether the bike is not the one every ride has
+    changed() { return LeanLine.mode === 2 || (LeanLine.mode === 1 && LeanLine.most() !== LeanTest.RULE.gain); },
 
     // Before the bike's step, after the handling test's own: the path is read, and helped unless the bike is the plain one
     before(vehicle, testing) {

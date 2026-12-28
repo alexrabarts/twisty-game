@@ -4208,7 +4208,7 @@ class Game {
          if (!parked && typeof RiderGuard !== 'undefined') (this.riderGuard || (this.riderGuard = new RiderGuard())).step(this.vehicle, told, deltaTime);
          const tested = this.leanTest && !parked && !this.finished && this.worldRun;
          if (tested) this.leanTest.before(this.vehicle);
-         else this.vehicle.saveLean = null;
+         else this.vehicle.saveLean = Vehicle.SAVE_LEAN;
          if (typeof LeanLine !== 'undefined') LeanLine.before(this.vehicle, !!tested);
          this.vehicle.update(deltaTime, told.steer, told.throttle, told.brake, told.wheelie);
          if (tested) {
@@ -6355,12 +6355,12 @@ document.addEventListener('keydown', (event) => {
     window.game.openTravel();
 });
 
-// The calculated path of debug mode (js/leanline.js). A ride that had it on keeps no time: it may have the faster lean
+// The calculated path of debug mode (js/leanline.js). A ride on the plain bike or with another strength keeps no time
 document.addEventListener('keydown', (event) => {
     if (typeof LeanLine === 'undefined' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !window.game || !window.game.worldRun || !Game.debugEnabled(window.location.search)) return;
     if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
     if (Modals.top() || window.game.freeFly || !LeanLine.press(event.code, !!window.game.leanTest)) return;
-    window.game.rideTuned = true;
+    if (LeanLine.changed()) window.game.rideTuned = true;
 });
 
 // The handling test's key (Game.openLeanTest). Not while a dialog is open (js/modals.js) or a name is typed

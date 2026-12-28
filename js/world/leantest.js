@@ -1,20 +1,19 @@
-// LeanTest: a blind test of a change to the handling, for one player in one browser (`?test=lean`). The change: when the
+// LeanTest: a blind test of a part of the handling, for one player in one browser (`?test=lean`). The part: when the
 // bike is about to run off the road and the rider steers away from that edge, it leans faster, as if he turned harder.
 //
 // Two settings, called 1 and 2, one of them the plain bike. Which is which is drawn when the test starts and not said until
 // the player asks for the result. The setting changes every BLOCK_M of the road and swaps from one ride to the next, so both
 // settings get every part of a road. Counts are kept for each setting, in this browser only. A ride in the test submits no
-// time: the bike is not the one the board's other times were ridden on.
+// time: half of it is on the bike without the help, which every other ride has (Vehicle.SAVE_LEAN).
 class LeanTest {
-    static get KEY() { return 'twistyLeanTest'; }
+    // (a new key when what is tested changes: a test kept from before ends)
+    static get KEY() { return 'twistyLeanTest2'; }
     static get OPEN_KEY() { return 'KeyJ'; }
     static get BLOCK_M() { return 1000; }
     static get ENOUGH() { return 20; }
 
-    // The help itself (Vehicle.runningOff): `gain` is how much faster the bike leans at the most (3 is four times as fast), and
-    // the bike's path is read `aheadS` ahead. A path that passes `clearM` inside the edge starts the help, and one `fullM`
-    // further out has all of it
-    static get RULE() { return Object.freeze({ gain: 3, aheadS: 1.6, stepS: 0.16, clearM: 0.6, fullM: 1.2 }); }
+    // The help itself
+    static get RULE() { return Vehicle.SAVE_LEAN; }
 
     // A close call (Vehicle.saveCall: full steering on the plain bike runs off too) starts at `asked`, and is lost when the bike is off the road or down within `withinS`
     static get SAVE() { return Object.freeze({ asked: 0.3, over: 0.05, withinS: 3 }); }
