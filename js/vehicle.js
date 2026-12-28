@@ -3571,6 +3571,14 @@ class Vehicle {
         let rate = -u * world.leanRate * speedFactor * character * (this.rearLoad ? Vehicle.steerUnderThrottle(this.rearLoad, this.worldThrottle) : 1);
         if (u !== 0 && Math.sign(u) === Math.sign(lean)) rate *= world.pickUpBoost;
 
+        // (a trial of the handling, LeanTest: about to run off the road and steering back in, the bike leans faster)
+        if (this.saveLean) {
+            this.saveShare = this.runningOff(u, rate, leanLimit);
+            // (and whether he runs off even with the bars held right over: a close call, which the trial counts)
+            this.saveCall = this.saveShare > 0 ? this.runningOff(u, -Math.sign(u) * world.leanRate * speedFactor * character, leanLimit) : 0;
+            if (this.saveLean.on) rate *= 1 + this.saveLean.gain * this.saveShare;
+        }
+
         // The soft limit: an outward rate shrinks to the room left under the limit. Past the limit (the grip
         // fell) steering held into the lean gives it back only at limitReturn, so a big enough grip loss still
         // lowsides unless the rider lets go
@@ -3896,6 +3904,27 @@ class Vehicle {
         // at under 3 m would still cut every hairpin)
         this.lineWeight = handlebarShare > 0 ? Math.min(1, share * fade * Math.abs(u)) : 0;
         return rate * (1 - weight) + weight * WorldAssist.LINE_GAIN * (lineLean - this.leanAngle);
+    }
+
+    // How surely the bike runs off the road as it is steered now, 0 to 1 (`saveLean`): its path is read ahead with the
+    // lean going on at `rate` to the limit, against the road's own bend. Only for a rider who steers away from the edge the
+    // path goes over: with the bars straight, or toward the edge, he may mean to leave the road
+    runningOff(u, rate, leanLimit) {
+        const rule = this.saveLean, p = this.projection, v = this.speed;
+        if (u === 0 || v < 3 || this.crashed || this.isJumping || !p || !(p.index >= 0) || !Number.isFinite(p.lateral) || !this.onCarriageway()) return 0;
+        const frame = this.roadFrame(), side = -Math.sign(u), edge = p.width / 2 - rule.clearM;
+        let across = frame.lateral, turn = this.yawAngle - frame.heading, lean = this.leanAngle, most = -Infinity;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        // (against the road's direction its bends are the other way round, and s falls)
+        const way = Math.cos(turn) < 0 ? -1 : 1;
+        for (let t = 0; t < rule.aheadS; t += rule.stepS) {
+            lean = Math.max(-Math.max(leanLimit, Math.abs(this.leanAngle)), Math.min(Math.max(leanLimit, Math.abs(this.leanAngle)), lean + rate * rule.stepS));
+            turn += (-9.81 * Math.tan(lean) / v - way * v * this.roadCurvature(way * v * t)) * rule.stepS;
+            across += v * Math.sin(turn) * rule.stepS;
+            most = Math.max(most, across * side);
+        }
+        const x = Math.max(0, Math.min(1, (most - edge) / rule.fullM));
+        return x * x * (3 - 2 * x);
     }
 
     // The tightest the road bends (1/m) from the bike's place to HOLD_LOOK_S of riding ahead of it, 8 m at the least

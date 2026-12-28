@@ -258,6 +258,8 @@ class Game {
 
         // What the page rides is read from the URL in one place (js/ridemode.js)
         this.rideMode = RideMode.resolve(window.location.search);
+        // The handling test, where this browser takes part (js/world/leantest.js)
+        this.leanTest = LeanTest.open(RideMode.testOf(window.location.search), window.localStorage);
         this.openRide();
     }
 
@@ -1841,6 +1843,7 @@ class Game {
         }
         this.armWorldStart();
         this.parkCrewAtStart();
+        if (this.leanTest) this.leanTest.ride();
         this.environment.guide.reset();
 
         const dashboard = document.querySelector('.dashboard');
@@ -4203,7 +4206,14 @@ class Game {
          const told = { steer: parked ? 0 : steeringInput, throttle: parked ? 0 : throttleInput, brake: parked ? 1 : brakeInput, wheelie: parked ? 0 : wheelieInput };
          // (the easy rider mode)
          if (!parked && typeof RiderGuard !== 'undefined') (this.riderGuard || (this.riderGuard = new RiderGuard())).step(this.vehicle, told, deltaTime);
+         const tested = this.leanTest && !parked && !this.finished && this.worldRun;
+         if (tested) this.leanTest.before(this.vehicle);
+         else this.vehicle.saveLean = null;
          this.vehicle.update(deltaTime, told.steer, told.throttle, told.brake, told.wheelie);
+         if (tested) {
+             this.leanTest.after(this.vehicle, deltaTime);
+             LeanTestPanel.show(this.leanTest, () => this.openLeanTest());
+         }
          this.watchStuck(deltaTime, throttleInput, brakeInput, !parked);
         if (held) {
             this.vehicle.position.copy(held);
@@ -6067,8 +6077,24 @@ class Game {
 
     // A ride begins: it is flagged as tuned from the start when a multiplier is off 1 already
     beginTunedRide() {
-        this.rideTuned = typeof Tuning !== 'undefined' && Tuning.beginRide();
-        if (this.hud) this.hud.setTuned(this.rideTuned);
+        const tuned = typeof Tuning !== 'undefined' && Tuning.beginRide();
+        // (a ride of the handling test keeps no time either)
+        this.rideTuned = tuned || !!this.leanTest;
+        if (this.hud) this.hud.setTuned(tuned);
+        if (this.leanTest) this.leanTest.ride();
+    }
+
+    // The dialog of the handling test, which holds the ride. The race's own clock holds with it
+    openLeanTest() {
+        if (!this.leanTest || Modals.top()) return;
+        const held = !this.paused && !this.finished;
+        if (held) this.pauseRace({ panel: false });
+        if (this.input && this.input.clearActions) this.input.clearActions();
+        LeanTestPanel.open(this.leanTest, (ended) => {
+            if (ended) this.leanTest = LeanTest.open('off', window.localStorage);
+            LeanTestPanel.show(this.leanTest);
+            if (held) this.resumeRace();
+        });
     }
 
     // Each frame: a ride in which a multiplier was off 1 at any moment submits no time, and stays so after Reset
@@ -6325,6 +6351,14 @@ document.addEventListener('keydown', (event) => {
     if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
     if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
     window.game.openTravel();
+});
+
+// The handling test's key (Game.openLeanTest). Not while a dialog is open (js/modals.js) or a name is typed
+document.addEventListener('keydown', (event) => {
+    if (typeof LeanTest === 'undefined' || event.code !== LeanTest.OPEN_KEY || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !window.game || !window.game.leanTest || !window.game.worldRun) return;
+    if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
+    if (Modals.top()) return;
+    window.game.openLeanTest();
 });
 
 // The drone's key (Game.openDrone): only where the spot answers. Not while a dialog is open: the drone's own bar is

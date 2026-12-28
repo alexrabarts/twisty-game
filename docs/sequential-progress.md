@@ -3673,3 +3673,11 @@ The far pattern of the photo pass (`LandShade.landFar`) had two sizes of noise a
 - Bare rock keeps its step, over the four sizes: its patches have ragged edges.
 - The measure of the photo pass (`detail`, the contrast in a region) had gone up with the blots. It counts contrast and does not see shape, so a picture has to be looked at from the wide views as well.
 - Frame at the lookout on the mini, WebGL: 8.3 ms, 9.1 ms before.
+
+## A blind test of a faster lean when the bike runs off (2026-12-28)
+
+The owner's experiment: about to run off the road, the bike leans faster, as if the rider turned harder. `?test=lean` starts it in one browser, `?test=off` or its dialog (J) ends it. Without it the bike is the one it was, to the last bit.
+
+- **The help** (`Vehicle.runningOff`): each physics step reads the bike's path 1.6 s ahead from its speed, lean and steering, and compares it with the road's bend. Where the path runs off and the rider steers away from that edge, the lean rate goes up by as much as twice. The most lean does not change.
+- **The test** (`LeanTest`): settings 1 and 2, one of them plain, drawn at random and not said. The setting changes every kilometre and swaps from ride to ride. A close call is a moment when even full steering on the plain bike runs off. Counts and votes stay in the browser. A ride in the test submits no time.
+- **What a simulated keyboard rider gained** on 25 bends of the Tremola and leg 5, held at a speed: at 1.1 of the safe one it ran off in 6 with the help and 8 without, and crashed in 5 against 7; at 1.25, 14 against 15 and 13 against 11. So it is a small help, and past that speed the most lean is what the bike lacks, not the rate of it.

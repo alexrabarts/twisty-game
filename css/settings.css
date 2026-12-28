@@ -141,3 +141,43 @@
 body.touch .settings-buttons .mode-btn {
     min-height: 40px;
 }
+
+/* The handling test (js/leantestpanel.js): its button in the ride under the frame rate's place and its dialog */
+.lean-test-chip {
+    position: absolute;
+    top: calc(var(--edge-top) + 24px);
+    left: var(--edge-left);
+    padding: 6px 12px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: var(--panel-bg);
+    color: var(--c-text);
+    font: 700 var(--fs-xs) / 1.4 var(--font-ui);
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.lean-test-line {
+    margin: 0;
+}
+
+.lean-test-row {
+    flex-wrap: wrap;
+}
+
+.lean-test-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.lean-test-table th,
+.lean-test-table td {
+    padding: 4px 8px;
+    text-align: right;
+}
+
+.lean-test-table th:first-child,
+.lean-test-table td:first-child {
+    text-align: left;
+}
