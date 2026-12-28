@@ -2533,10 +2533,21 @@ void main() {`)
         return Math.abs(dx * s + dz * c) <= r.along / 2 + margin && Math.abs(dx * c - dz * s) <= r.across / 2 + margin;
     }
 
+    // Whether (x, z), `radius` round it, is on a place that stands from the photos (js/world/sights.js) or a stop's hard
+    // standing: the folder's cover knows neither where a stop was moved since its import
+    standsOnSight(x, z, radius = 0) {
+        if (typeof WorldSights === 'undefined' || !this.stageId) return false;
+        if (this.sightPlots === undefined) this.sightPlots = WorldSights.plotsOf(this.stageId);
+        if (!this.sightPlots.length) return false;
+        if (this.sightPlots.some(r => Scenery.inRect({ ...r, along: r.along + 2 * radius, across: r.across + 2 * radius }, x, z))) return true;
+        return !!(this.ground.stopAreas && this.ground.stopAreas.some(area => area.holds(x, z, radius)));
+    }
+
     // Whether open ground at (x, z) is clear of road, bench and wall, and dry, and a thing of plan radius `radius`
     // there keeps `margin` clear of every road band (the zone layer is 8 m nodes and knows only the side roads drawn
     // so far; the bands are every sample's own width)
     clear(x, z, radius = 0, margin = 0) {
+        if (this.standsOnSight(x, z, radius)) return false;
         const g = this.ground;
         const around = Scenery.ROAD_CLEAR_M;
         for (const [dx, dz] of [[0, 0], [around, 0], [-around, 0], [0, around], [0, -around]]) {
@@ -2775,6 +2786,8 @@ void main() {`)
         const footingCost = Scenery.FOOTING_TRIANGLES;
         // (the mapped footprints, which no front door's flight of steps may run into)
         const plots = buildings.map(b => ({ rect: { x: b.x, z: b.z, heading: b.heading, along: b.d, across: b.w } }));
+        // (the houses that stand from the photos, which the folder's list does not hold: js/world/sights.js)
+        if (typeof WorldSights !== 'undefined' && this.stageId) for (const rect of WorldSights.plotsOf(this.stageId)) plots.push({ rect });
         // A house as posed: its walls, footing and matrix, and its front door (Scenery.frontDoor) on the land or with its
         // steps (Scenery.stepsOf), or null where the land under it is not resident or rises too far
         // (in steps: a house on a slope is tried up to four ways, 25 ms in one step)

@@ -22,10 +22,10 @@ const WorldTour = {
         { n: 4, id: 'goeschenen-susten', folder: 'worlds/susten/', start: 'andermatt-goeschenen-end', end: 'goeschenen-susten-end', pass: 'Susten', name: 'Göschenen down to Wassen and up to the Susten pass', km: 21.9, note: 'Down the valley to Wassen, then the long climb of the Meiental to the pass.', from: 'The station car park at Göschenen', to: 'The car park at the Susten pass' },
         { n: 5, id: 'susten-gadmen', folder: 'worlds/susten/', start: 'goeschenen-susten-end', end: 'susten-gadmen-end', pass: 'Susten', name: 'The Susten pass down to Gadmen', km: 15.8, note: 'Down the west side past the glacier and its hairpins to the village.', from: 'The car park at the Susten pass', to: 'The car park at Gadmen' },
         // (leg 6 starts at the car park where leg 5 ends, the first stop of worlds/haslital: the two folders meet there, as
-        // legs 2 and 3 meet at Andermatt. Leg 6 ends at the car park on the Grimsel road past the village's junction, the
-        // public one nearest it)
-        { n: 6, id: 'gadmen-innertkirchen', folder: 'worlds/haslital/', start: 'gadmen-innertkirchen-start', end: 'gadmen-innertkirchen-end', pass: 'Susten', name: 'Gadmen to Innertkirchen', km: 12.4, note: 'Down the Gadmental through its tunnels and galleries to the valley floor.', from: 'The car park at Gadmen', to: 'A car park in Innertkirchen' },
-        { n: 7, id: 'innertkirchen-guttannen', folder: 'worlds/haslital/', start: 'gadmen-innertkirchen-end', end: 'innertkirchen-guttannen-end', pass: 'Grimsel', name: 'Innertkirchen to Guttannen', km: 8.1, note: 'Up the Haslital on the Grimsel road, through the narrows to the village.', from: 'A car park in Innertkirchen', to: 'The car park at Guttannen' },
+        // legs 2 and 3 meet at Andermatt. Leg 6 ends on the forecourt of the restaurant past
+        // the village's junction, where the riders of the reference photos ate: js/world/sights.js)
+        { n: 6, id: 'gadmen-innertkirchen', folder: 'worlds/haslital/', start: 'gadmen-innertkirchen-start', end: 'gadmen-innertkirchen-end', pass: 'Susten', name: 'Gadmen to Innertkirchen', km: 11.8, note: 'Down the Gadmental through its tunnels and galleries to the valley floor.', from: 'The car park at Gadmen', to: 'The restaurant terrace in Innertkirchen' },
+        { n: 7, id: 'innertkirchen-guttannen', folder: 'worlds/haslital/', start: 'gadmen-innertkirchen-end', end: 'innertkirchen-guttannen-end', pass: 'Grimsel', name: 'Innertkirchen to Guttannen', km: 8.7, note: 'Up the Haslital on the Grimsel road, through the narrows to the village.', from: 'The restaurant terrace in Innertkirchen', to: 'The car park at Guttannen' },
         { n: 8, id: 'guttannen-grimsel', folder: 'worlds/haslital/', start: 'innertkirchen-guttannen-end', end: 'guttannen-grimsel-end', pass: 'Grimsel', name: 'Guttannen up to the Grimsel pass', km: 17.5, note: 'The long climb past the dams and their lakes, through the galleries, to the pass.', from: 'The car park at Guttannen', to: 'The car park at the Grimsel pass' },
         // (leg 9 starts at the car park where leg 8 ends, the first stop of worlds/furka: the two folders meet there, as
         // legs 5 and 6 meet at Gadmen. Leg 9 ends at the public car park on the Uri side of the Furka pass, the one nearest
@@ -48,12 +48,12 @@ const WorldTour = {
     // The board version of a leg whose timed ride changed after times were kept (tools/world/boards.json holds every
     // version and why; this is the part the game reads): the times of a changed leg are kept apart from the old ones,
     // which stay under the old key. A leg not named is on its first board
-    BOARDS: Object.freeze({ 'andermatt-goeschenen': 2, 'susten-gadmen': 2, 'guttannen-grimsel': 2 }),
+    BOARDS: Object.freeze({ 'andermatt-goeschenen': 2, 'susten-gadmen': 2, 'gadmen-innertkirchen': 2, 'innertkirchen-guttannen': 2, 'guttannen-grimsel': 2 }),
 
     // Every leg's board version, as tools/world/boards.json holds it (BOARDS is the part the best times read; the
     // Gotthard leg's best time stayed under its id when its board became v2). tests/unit/ghost-board.test.js holds the
     // two equal
-    BOARD_VERSIONS: Object.freeze({ 'gotthard-north': 2, 'andermatt-goeschenen': 2, 'susten-gadmen': 2, 'guttannen-grimsel': 2 }),
+    BOARD_VERSIONS: Object.freeze({ 'gotthard-north': 2, 'andermatt-goeschenen': 2, 'susten-gadmen': 2, 'gadmen-innertkirchen': 2, 'innertkirchen-guttannen': 2, 'guttannen-grimsel': 2 }),
 
     // The id of a leg's online board, which its ghosts belong to (functions/world-courses.json): `world-<id>-v<version>`
     boardId(id) {

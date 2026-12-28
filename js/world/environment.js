@@ -348,6 +348,7 @@ class WorldEnvironment {
             this.onMeshBuilt(mesh);
         });
         this.scenery.landmarkModels = landmarks;
+        this.scenery.stageId = this.config && this.config.id;
         this.sceneryGroup.add(this.scenery.forest);
         this.sceneryGroup.add(this.scenery.boulderGroup);
         this.sceneryGroup.add(this.scenery.houseGroup);

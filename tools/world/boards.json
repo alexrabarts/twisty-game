@@ -14,5 +14,13 @@
  "guttannen-grimsel": {
   "version": 2,
   "why": "2026-11-27: the leg starts parked in a bay of its start stop (LegStart), from a stand; the ride out of the bay to the same place on the ride takes 2.2 s less against the old rolling start on the line"
+ },
+ "gadmen-innertkirchen": {
+  "version": 2,
+  "why": "2026-12-28: the legs meet at the restaurant at the west end of the village, where the lunches of the reference photos were eaten, and not at the car park 700 m on: this leg ends there and is shorter"
+ },
+ "innertkirchen-guttannen": {
+  "version": 2,
+  "why": "2026-12-28: the legs meet at the restaurant at the west end of the village, where the lunches of the reference photos were eaten, and not at the car park 700 m on: this leg starts there and is longer"
  }
 }

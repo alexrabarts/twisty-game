@@ -963,7 +963,7 @@ class StopScene {
         };
         const f = StopScene.frame(stop);
         const C = StopScene.COLORS;
-        if (stop.kind === 'restaurant') {
+        if (stop.kind === 'restaurant' && !(typeof WorldSights !== 'undefined' && WorldSights.holds(stop))) {
             // Two tables with their benches, past the slots' row
             for (const side of [-3, 3]) {
                 const x = f.ox + side * f.sideX + 4.5 * f.outX, z = f.oz + side * f.sideZ + 4.5 * f.outZ;
