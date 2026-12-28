@@ -5899,7 +5899,7 @@ class Vehicle {
         const out = (this.position.x - w.x) * nx + (this.position.z - w.z) * nz;
         const push = (side ? w.across : w.along) / 2 + margin + rule.skinM - out;
         // Over deepM into the walls the bike did not touch a face: the crash it was
-        if (push - rule.skinM > rule.deepM || !this.wallTouch(nx, nz, undefined)) return false;
+        if (push - rule.skinM > rule.deepM || !this.wallTouch(nx, nz, w.top === undefined ? undefined : w.top - this.position.y)) return false;
         if (push > 0) {
             this.position.x += nx * push;
             this.position.z += nz * push;
@@ -5960,7 +5960,9 @@ class Vehicle {
     worldHouse(deltaTime) {
         const world = this.worldPhysics;
         const scenery = this.environment.scenery;
-        const house = scenery && typeof scenery.houseAt === 'function' ? scenery.houseAt(this.position.x, this.position.z, world.houseHitM || 0) : null;
+        const margin = world.houseHitM || 0;
+        const solid = (x, z) => scenery.houseAt(x, z, margin) || (typeof scenery.edgeAt === 'function' ? scenery.edgeAt(x, z, margin, this.position.y) : null);
+        const house = scenery && typeof scenery.houseAt === 'function' ? solid(this.position.x, this.position.z) : null;
         if (house) {
             // A building's face is a wall as any other: the tyres alone at a glance brush it (wallTouch)
             if (house !== true && this.brushHouse(house, world.houseHitM || 0)) return true;
@@ -5982,7 +5984,7 @@ class Vehicle {
         if (scenery && typeof scenery.houseAt === 'function' && world.wallBrush && this.speed > 0) {
             const step = this.speed * deltaTime + world.wallBrush.skinM;
             const x = this.position.x + Math.sin(this.yawAngle) * step, z = this.position.z + Math.cos(this.yawAngle) * step;
-            const next = scenery.houseAt(x, z, world.houseHitM || 0);
+            const next = solid(x, z);
             if (next && next !== true) this.brushHouse(next, world.houseHitM || 0, x, z);
         }
         return false;
@@ -5995,6 +5997,13 @@ class Vehicle {
         if (!areas) return false;
         const by = areas.find(a => x >= a.box[0] - 12 && x <= a.box[2] + 12 && z >= a.box[1] - 12 && z <= a.box[3] + 12);
         return !!by && (by.holds(x, z) || !!(props && props.at(x, z, 0.6)));
+    }
+
+    // Whether the bike is within a step of a wall or rail along the road's edge: it stands at the verge, so a bike meets
+    // it before it is on the land
+    atEdge() {
+        const scenery = this.environment.scenery;
+        return !!(scenery && typeof scenery.edgeAt === 'function' && scenery.edgeAt(this.position.x, this.position.z, 1.2, this.position.y));
     }
 
     worldLand(deltaTime) {
@@ -6012,7 +6021,7 @@ class Vehicle {
             // A building is solid on whatever ground it stands: a town's paving is ridden as a road (TownGround), and
             // a bike on it still meets the houses there
             // (and so is a stop's: a bike on it rode through the parked cars, the bin and the rails, its boxes never asked)
-            if (!this.runoff && !this.crashed && (this.worldPaved || this.onStop())) this.worldHouse(deltaTime);
+            if (!this.runoff && !this.crashed && (this.worldPaved || this.onStop() || this.atEdge())) this.worldHouse(deltaTime);
             return;
         }
         this.offRoadTime += deltaTime;
