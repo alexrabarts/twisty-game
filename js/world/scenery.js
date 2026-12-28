@@ -3472,7 +3472,7 @@ void main() {`)
     // The fade is a screen-door dither in the materials the things are drawn with (fadeable): no blending, so no
     // sorting and nothing drawn twice in a pixel. A thing's share is carried in the fourth row of its instance matrix
     // (an affine matrix has 0 there), a tuft's or a footing's in a vertex attribute (`fadeCut`)
-    static get FADE_S() { return 0.5; }
+    static get FADE_S() { return 1.2; }
     // A thing within this share of its distance past the view's edges counts as in view: the view is read for each
     // rank, which comes for every TREE_RANK_M the bike moves, and a hairpin turns the camera by up to about 10 degrees
     // in that time

@@ -107,4 +107,32 @@ describe('the lists of stones and plants', () => {
             expect(out.reduce((a, b) => a + Math.abs(b), 0) / out.length).toBeLessThan(0.08);
         }
     });
+
+    // The change of a shape was seen as a pop: by the distance of the change a rock has the shape of the next level
+    test.each(['slab0', 'slab1', 'slab2', 'slab3', 'chip0', 'chip3', 'rock0', 'rock1', 'rock2', 'rock3'])('at each change of level the two shapes of %s are one', name => {
+        const levels = GpuStock.levels(name, kit, 'high'), dirs = [];
+        for (let i = 0; i < 160; i++) { const y = 1 - (i + 0.5) / 80, a = i * 2.39996, r = Math.sqrt(1 - y * y); dirs.push(new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a))); }
+        const ray = new THREE.Ray(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), hit = new THREE.Vector3();
+        const out = (geometry, key) => dirs.map(d => {
+            const at = geometry.attributes[key], order = geometry.index;
+            let far = 0;
+            ray.set(new THREE.Vector3(), d);
+            for (let i = 0; i < (order ? order.count : at.count); i += 3) {
+                [a, b, c].forEach((v, k) => v.fromBufferAttribute(at, order ? order.getX(i + k) : i + k));
+                if (ray.intersectTriangle(a, b, c, false, hit)) far = Math.max(far, hit.length());
+            }
+            return far;
+        });
+        levels.slice(0, -1).forEach((l, k) => {
+            expect(l.geometry.attributes.toward.getW(0)).toBeCloseTo(l.far);
+            const apart = (x, y) => x.reduce((sum, v, i) => sum + Math.abs(v - y[i]), 0) / dirs.length;
+            const next = out(levels[k + 1].geometry, 'position'), before = apart(out(l.geometry, 'position'), next), after = apart(out(l.geometry, 'toward'), next);
+            // eslint-disable-next-line no-console
+            if (process.env.SAY) console.log(name, k, before.toFixed(4), after.toFixed(4));
+            expect(after).toBeLessThan(0.012);
+            // (it has not begun to turn where the level itself begins)
+            expect(l.near).toBeLessThanOrEqual(l.far * Roadside.TOWARD + 1.5);
+        });
+        expect(levels[levels.length - 1].geometry.attributes.toward.getW(0)).toBeGreaterThan(1e8);
+    });
 });
