@@ -90,7 +90,14 @@ class RailWorld {
         const waits = this.waits = new Set(), size = WorldData.TILE_M;
         const landAt = (x, z) => { const y = this.landAt(x, z); if (y === null) waits.add(`${Math.floor(x / size)},${Math.floor(z / size)}`); return y; };
         return { landAt, colourAt: foot && foot.colour, roads: roads ? (x, z, margin, fn) => roads.each(x, z, margin, fn) : null,
-            surfaceAt: (x, z, y) => { const side = env.sideDrawnY ? env.sideDrawnY(x, z, y) : null, ride = env.rideSurfaceAt ? env.rideSurfaceAt(x, z, y) : null; return side === null ? ride : ride === null ? side : Math.max(side, ride); },
+            // (a stop's paving lies over a crossing in its mouth: read as the side road's height, the rails went in
+            // under the restaurant's yard at Innertkirchen and came out in the road. Read a metre past its
+            // edge as well: the rails are laid a metre at a time, and dipped under the edge between two readings)
+            surfaceAt: (x, z, y) => {
+                const area = (env.stopAreas || []).find(a => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([u, v]) => a.holds(x + u, z + v)));
+                const on = [env.sideDrawnY ? env.sideDrawnY(x, z, y) : null, env.rideSurfaceAt ? env.rideSurfaceAt(x, z, y) : null, area ? area.heightAt(x, z) + StopArea.UP_M : null].filter(h => h !== null && h !== undefined && Math.abs(h - y) < 2);
+                return on.length ? Math.max(...on) : null;
+            },
             sheds: this.sheds, crossings: this.crossings };
     }
 

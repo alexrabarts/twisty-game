@@ -1,11 +1,11 @@
 {
  "gotthard-north": {
-  "version": 2,
-  "why": "2026-11-25: the leg runs on over the summit to the lookout over Airolo (the old leg 1 ended at the hospice square)"
+  "version": 3,
+  "why": "2026-12-28: the legs meet at the white house with blue shutters where the riders of the reference photos stayed, and not at the hotel car park 670 m on: this leg starts there and is longer"
  },
  "andermatt-goeschenen": {
-  "version": 2,
-  "why": "2026-11-27: the leg starts parked in a bay of its start stop (LegStart), from a stand; the ride out of the bay to the same place on the ride takes 5.4 s more against the old rolling start on the line"
+  "version": 3,
+  "why": "2026-12-28: the legs meet at the white house with blue shutters where the riders of the reference photos stayed, and not at the hotel car park 670 m on: this leg starts there and is shorter"
  },
  "susten-gadmen": {
   "version": 2,
@@ -14,5 +14,17 @@
  "guttannen-grimsel": {
   "version": 2,
   "why": "2026-11-27: the leg starts parked in a bay of its start stop (LegStart), from a stand; the ride out of the bay to the same place on the ride takes 2.2 s less against the old rolling start on the line"
+ },
+ "gadmen-innertkirchen": {
+  "version": 2,
+  "why": "2026-12-28: the legs meet at the restaurant at the west end of the village, where the lunches of the reference photos were eaten, and not at the car park 700 m on: this leg ends there and is shorter"
+ },
+ "innertkirchen-guttannen": {
+  "version": 2,
+  "why": "2026-12-28: the legs meet at the restaurant at the west end of the village, where the lunches of the reference photos were eaten, and not at the car park 700 m on: this leg starts there and is longer"
+ },
+ "lookout-andermatt": {
+  "version": 2,
+  "why": "2026-12-28: the legs meet at the white house with blue shutters where the riders of the reference photos stayed, and not at the hotel car park 670 m on: this leg ends there and is longer"
  }
 }

@@ -2,7 +2,7 @@
 // `WORLD_STAGES=<id,id>` narrows a run to some of them.
 import { loadScript } from './load-game.js';
 
-const WorldTour = new Function(`${loadScript('world/tour.js')}\nreturn WorldTour;`)();
+export const WorldTour = new Function(`${loadScript('world/tour.js')}\nreturn WorldTour;`)();
 
 export const TOUR_STAGES = WorldTour.built().map(leg => leg.id);
 export const ALL_STAGES = [...WorldTour.EARLIER.map(leg => leg.id), ...TOUR_STAGES];

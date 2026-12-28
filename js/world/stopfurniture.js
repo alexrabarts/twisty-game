@@ -126,6 +126,13 @@ class StopFurniture {
         return out;
     }
 
+    // Whether two boxes on the ground ({x, z, heading, along, across}) lie over each other
+    static meet(a, b) {
+        const dx = b.x - a.x, dz = b.z - a.z, axes = w => [[Math.sin(w.heading), Math.cos(w.heading), w.along / 2], [Math.cos(w.heading), -Math.sin(w.heading), w.across / 2]];
+        const A = axes(a), B = axes(b), reach = (X, ux, uz) => X.reduce((n, [x, z, half]) => n + half * Math.abs(x * ux + z * uz), 0);
+        return [...A, ...B].every(([ux, uz]) => Math.abs(dx * ux + dz * uz) < reach(A, ux, uz) + reach(B, ux, uz));
+    }
+
     static steelRail(out, run, at) {
         const R = StopFurniture.RAIL, steel = StopFurniture.STEEL, posts = StopFurniture.posts(run, R.everyM, R.inM);
         const y = p => at(p.x, p.z), lift = (p, h, o) => [p.x + p.ox * o, y(p) + h, p.z + p.oz * o];
@@ -346,8 +353,8 @@ ${shader.fragmentShader}`.replace('#include <map_fragment>', `#include <map_frag
             mesh.userData.stop = area.stop.id;
             meshes.push(mesh);
         }
-        // (nothing solid in a vehicle's or a prop's room)
-        return { solids: solids.filter(s => !taken.some(w => Math.hypot(w.x - s.x, w.z - s.z) < (w.along + s.along) / 2)), meshes };
+        // (nothing solid in a vehicle's or a prop's own box: held off by their lengths, a rail beside a parked car had none)
+        return { solids: solids.filter(s => !taken.some(w => StopFurniture.meet(w, s))), meshes };
     }
 }
 

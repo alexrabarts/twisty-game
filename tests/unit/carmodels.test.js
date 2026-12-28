@@ -244,7 +244,8 @@ describe.each([['hatchback', HATCH], ['van', VAN]])('swapping the model of a %s'
             if (!o.isMesh) return;
             expect(o.geometry.attributes.color).toBeTruthy();
             expect(o.material.vertexColors).toBe(true);
-            expect(o.castShadow).toBe(true);
+            // (a see-through pane casts none: its people would sit in the dark)
+            expect(o.castShadow).toBe(!o.material.transparent);
         });
         // A collision leaves the paint alone: the car has no red flash
         expect(car.onCollision).toBeUndefined();
@@ -405,9 +406,9 @@ describe('the sports car', () => {
         expectSolidFromInside(pane.material);
         expect(pane.castShadow).toBe(false);
         ['seat', 'dash', 'interior', 'caliper', 'disc', 'glass_far'].forEach(name => expect(cabin.has(name)).toBe(true));
-        // The hatchback's glass stays as it was, solid
+        // The hatchback's glass is see-through too: its people are seen in it (js/people.js)
         const hatch = drive(game, HATCH);
-        hatch.carGroup.traverse(o => { if (o.isMesh && o.material.name === 'glass') expect(o.material.transparent).toBe(false); });
+        hatch.carGroup.traverse(o => { if (o.isMesh && o.material.name === 'glass') expect(o.material.transparent).toBe(true); });
     });
 
     test('update spins its wheels and blinks its indicators as on any car', () => {
@@ -608,9 +609,9 @@ describe('the coach', () => {
             expectSolidFromInside(o.material);
             expect(o.castShadow).toBe(false);
         });
-        // The hatchback's glass stays opaque: a finish is shared within one file only
+        // The hatchback's glass is see-through as well: its people are seen in it (js/people.js)
         const hatch = drive(game, HATCH);
-        hatch.carGroup.traverse(o => { if (o.isMesh && o.material.name === 'glass') expect(o.material.transparent).toBe(false); });
+        hatch.carGroup.traverse(o => { if (o.isMesh && o.material.name === 'glass') expect(o.material.transparent).toBe(true); });
     });
 
     test('blinks and brakes on its own lamps, left at +x', () => {

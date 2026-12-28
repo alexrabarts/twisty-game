@@ -5988,6 +5988,15 @@ class Vehicle {
         return false;
     }
 
+    // Whether the bike is on the hard standing of a stop (StopArea), or beside one and at a thing that stands there (a
+    // sign's post by its mouth, a rail along its edge)
+    onStop() {
+        const { stopAreas: areas, scenery } = this.environment, { x, z } = this.position, props = scenery && scenery.props;
+        if (!areas) return false;
+        const by = areas.find(a => x >= a.box[0] - 12 && x <= a.box[2] + 12 && z >= a.box[1] - 12 && z <= a.box[3] + 12);
+        return !!by && (by.holds(x, z) || !!(props && props.at(x, z, 0.6)));
+    }
+
     worldLand(deltaTime) {
         const world = this.worldPhysics;
         if (!this.runoff || this.crashed) {
@@ -6002,7 +6011,8 @@ class Vehicle {
             }
             // A building is solid on whatever ground it stands: a town's paving is ridden as a road (TownGround), and
             // a bike on it still meets the houses there
-            if (!this.runoff && this.worldPaved && !this.crashed) this.worldHouse(deltaTime);
+            // (and so is a stop's: a bike on it rode through the parked cars, the bin and the rails, its boxes never asked)
+            if (!this.runoff && !this.crashed && (this.worldPaved || this.onStop())) this.worldHouse(deltaTime);
             return;
         }
         this.offRoadTime += deltaTime;

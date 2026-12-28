@@ -129,6 +129,12 @@ export function slotsIn(ring, count = STOP.slots) {
   return slots.slice(0, count);
 }
 
+// The parts of a stop laid by hand in route.json (LV95), in local metres: its `ring`, `row` and `turnIn`, where it has them
+export function handArea(def, local) {
+  const closed = ring => [...ring, ring[0]].map(local);
+  return { ...(def.ring ? { ring: closed(def.ring) } : {}), ...(def.row ? { row: closed(def.row) } : {}), ...(def.turnIn ? { turnIn: local(def.turnIn) } : {}) };
+}
+
 // The ride distance of the sample nearest (x, z)
 function nearestS(samples, x, z) {
   let best = 0, least = Infinity;
@@ -267,7 +273,8 @@ export function findStops({ stopDefs, samples, edges, ride, areas, bounds, demAt
     // A stop where the group gathers to ride out: a stage's start, or a stop on the way where a leg of the tour starts
     // (`legStart`, js/world/tour.js)
     const gathers = def.at === 'start' || !!def.legStart;
-    const candidates = areas.filter(a => AREA_KINDS[a.cls]).map(a => ({ a, d: areaDistance(a.ring, def.x, def.z) })).filter(c => c.d <= STOP.areaReachM).sort((p, q) => p.d - q.d);
+    // (`ring`: an area laid by hand, for one the map has not as a car park; the only one looked at then)
+    const candidates = def.ring ? [{ a: { ring: def.ring }, d: 0 }] : areas.filter(a => AREA_KINDS[a.cls]).map(a => ({ a, d: areaDistance(a.ring, def.x, def.z) })).filter(c => c.d <= STOP.areaReachM).sort((p, q) => p.d - q.d);
     if (!candidates.length) throw new Error(`stop ${def.kind} at the ${def.at} of ${stage.id}: no public car park or rest area within ${STOP.areaReachM} m of its coordinate`);
     let made = null;
     for (const { a } of candidates) {
@@ -282,7 +289,9 @@ export function findStops({ stopDefs, samples, edges, ride, areas, bounds, demAt
         if (last && last.to === i - 1) { last.to = i; last.gap = Math.min(last.gap, Math.abs(samples.s[i] - boundaryS)); } else runs.push({ from: i, to: i, gap: Math.abs(samples.s[i] - boundaryS) });
       }
       const run = runs.sort((p, q) => p.gap - q.gap)[0];
-      const near = run ? { i: run.from, s: samples.s[run.from], s1: samples.s[run.to] } : null;
+      // (`turnIn`, a point: the ride's sample nearest it instead, for an area whose first part is a building's front)
+      const first = run && def.turnIn ? samples.s.findIndex(v => v >= nearestS(samples, ...def.turnIn) - 1e-6) : run && run.from;
+      const near = run ? { i: first, s: samples.s[first], s1: samples.s[run.to] } : null;
       const [cx, cz] = centroid(a.ring);
       if (near) {
         const i = near.i;
@@ -306,7 +315,8 @@ export function findStops({ stopDefs, samples, edges, ride, areas, bounds, demAt
       }
     }
     if (!made) throw new Error(`stop ${def.kind} at the ${def.at} of ${stage.id}: no area the ride reaches within ${gathers ? STOP.startPathMaxM : STOP.pathMaxM} m`);
-    const slots = slotsIn(made.a.ring);
+    // (`row`: the part of the area the bikes stand in, where the rest of it is a terrace)
+    const slots = slotsIn(def.row || made.a.ring);
     if (slots.length < STOP.slots) throw new Error(`stop ${def.kind} at the ${def.at} of ${stage.id}: room for ${slots.length} bikes, not ${STOP.slots}`);
     const [cx, cz] = centroid(made.a.ring);
     const plane = demAt ? groundPlane(made.a.ring, cx, cz, demAt) : null;

@@ -193,10 +193,11 @@ describe('the Tremola slice', () => {
         }
     });
 
-    test('the horizon and the gates are in the scene, and no side road is closed by a barrier', () => {
+    test('the horizon is in the scene, and no side road is closed by a barrier', () => {
         const names = [];
         env.group.traverse(o => names.push(o.name));
-        for (const name of ['world-horizon', 'world-gates']) expect(names).toContain(name);
+        expect(names).toContain('world-horizon');
+        expect(names).not.toContain('world-gates');
         expect(names.filter(name => /barrier/i.test(name))).toEqual([]);
         expect(scene.children).toContain(env.group);
     });

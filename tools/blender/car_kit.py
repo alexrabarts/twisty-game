@@ -23,7 +23,13 @@ bike_kit.MATERIALS.update({
     "taillight": (0xCC0000, 0.1, 0.2),
     "indicator": (0xFF8800, 0.3, 0.2),
     "cabin": (0x0A141E, 0.08, 0.6),
+    # The inside of a car whose glass is see-through (Body.cabin)
+    "lining": (0x5B5E64, 0.9, 0.0),
+    "dashboard": (0x26282C, 0.75, 0.0),
+    "seat_cloth": (0x3C4048, 0.92, 0.0),
 })
+# How much of the light behind it a car's glass stops
+GLASS_ALPHA = 0.5
 
 HUB = 0.32
 
@@ -257,6 +263,48 @@ class Body:
     def plate(self, end, centre, size, mat, out=0.006, thick=0.012):
         z = (self.stations[-1] if end > 0 else self.stations[0]) + end * (out + thick / 2)
         return self.kit.lay(self.kit.box((size[0], size[1], thick), (centre[0], centre[1], z), mat, bevel=0))
+
+    # The inside, for a body whose glass is see-through (glaze): a lining under the painted panels from z0 to z1 (their
+    # backs are not drawn, and the hill behind the car showed through them), a floor, a wall at each end, the
+    # dashboard with the steering wheel on the left (+x), and the seats. `seats` are (x, y, z, width) of each cushion's
+    # middle, y its top; js/people.js puts the people on the same places. `dash` is (z of its rear edge, height),
+    # `shelf` the height of a parcel shelf or a bulkhead behind the last seats
+    def cabin(self, z0, z1, floor, seats, dash, shelf, wheel):
+        k = self.kit
+        inset = -0.06
+        zs = [z0] + [z for z in self.stations if z0 + 0.05 < z < z1 - 0.05] + [z1]
+        # (one strip a side: a car is held to 5,000 triangles with its wheels, and this is seen through the glass)
+        for rows in ((3.4, 5.9), (7.1, 10.0)):
+            for side in (-1, 1):
+                verts = [self.point(z, s, side, inset) for z in zs for s in rows]
+                n = len(rows)
+                faces = [(i * n + j, i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j) for i in range(len(zs) - 1) for j in range(n - 1)
+                         # (the roof's lining only where there is a roof: not under the screens)
+                         if rows[0] < 7 or min(self.point(zs[i], 10).y, self.point(zs[i + 1], 10).y) > self.roof - 0.06]
+                if faces:
+                    k.emit(verts, faces, "lining")
+        half = interp(self.width, (z0 + z1) / 2) * 0.95 - 0.02
+        k.emit([Vector((-half, floor, z0)), Vector((-half, floor, z1)), Vector((half, floor, z1)), Vector((half, floor, z0))], [(0, 1, 2, 3)], "lining")
+        # (narrower at its top, where the sides lean in: a square one showed through the paint)
+        top = min(half, abs(self.point(z0, 7.1).x) - 0.08) if shelf > 1.2 else half - 0.04
+        k.emit([Vector((-half, floor, z0)), Vector((half, floor, z0)), Vector((top, shelf, z0)), Vector((-top, shelf, z0))], [(0, 1, 2, 3)], "lining")
+        dz, dy = dash
+        k.panel([(dz, dy - 0.22), (dz - 0.02, dy - 0.04), (dz + 0.05, dy), (z1, dy - 0.02), (z1, dy - 0.3)], 0.0, 2 * half - 0.12, "dashboard", bevel=0)
+        for x, y, z, w in seats:
+            k.box((w, 0.13, 0.5), (x, y - 0.065, z + 0.06), "seat_cloth", rot=(-0.08, 0, 0), bevel=0)
+            k.box((w - 0.02, 0.6, 0.13), (x, y + 0.27, z - 0.25), "seat_cloth", rot=(-0.24, 0, 0), bevel=0)
+            for dx in ((0,) if w < 0.7 else (-w / 3, w / 3)):
+                k.box((0.25, 0.17, 0.09), (x + dx, y + 0.67, z - 0.35), "seat_cloth", rot=(-0.24, 0, 0), bevel=0)
+        hub, axis = Vector(wheel), Vector((0, 0.45, -1)).normalized()
+        k.lathe([(0.155, 0.0), (0.172, 0.014), (0.186, 0.0)], hub, "dashboard", to=hub + axis, seg=10, sharp=80)
+
+    # The glass see-through and one-sided (a pane faces out of the car), the lining drawn from inside and out
+    def glaze(self):
+        glass = self.kit.material("glass")
+        glass.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = GLASS_ALPHA
+        glass.surface_render_method = "BLENDED"
+        glass.use_backface_culling = True
+        self.kit.material("lining").use_backface_culling = False
 
 
 # Renders the finished model with TWISTY_PREVIEW set to a directory

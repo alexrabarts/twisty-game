@@ -465,6 +465,11 @@ class Game {
         if (typeof WorldForts !== 'undefined' && typeof SceneAssets !== 'undefined') {
             WorldForts.load(environment, SceneAssets.loadModel, SceneAssets.loadImage).then(forts => { if (this.environment === environment) this.forts = forts; });
         }
+        // The places of the reference photos (js/world/sights.js): loaded with the stage, stood when the land is in
+        this.sights = null;
+        if (typeof WorldSights !== 'undefined' && typeof SceneAssets !== 'undefined') {
+            WorldSights.load(environment, SceneAssets.loadModel).then(sights => { if (this.environment === environment) this.sights = sights; });
+        }
         // The cable cars the folder shows (js/world/cablecars.js), where its manifest names them
         this.cableCars = null;
         if (typeof WorldCableCars !== 'undefined' && typeof SceneAssets !== 'undefined') {
@@ -588,7 +593,6 @@ class Game {
         const sOf = b => route.fromUnits(b.currentSegment + b.segmentProgress);
         const crew = traffic.motorcycles.slice().sort((a, b) => sOf(b) - sOf(a));
         const bays = LegStart.crewBays(env, crew.length);
-        this.showBayLines(env.legStartBays, (x, z) => { const found = LegStart.stopOf(env); return found ? found.area.heightAt(x, z) : env.ground.groundY(x, z, null); });
         crew.forEach((bike, k) => {
             const bay = bays[k];
             if (!bay) return;
@@ -4369,6 +4373,7 @@ class Game {
             this.prepareEndShot();
             // (the old forts at the top of leg 3's hidden track, js/world/forts.js)
             if (this.forts) this.forts.update(drone ? drone.streamAt : this.vehicle.position);
+            if (this.sights) this.sights.update(drone ? drone.streamAt : this.vehicle.position);
             if (this.cableCars && this.cableCars.env === this.environment) this.cableCars.update(rawDeltaTime, this.camera, this.renderer.domElement.height);
             this.updateTubeAdaptation(simulatedThisFrame);
             this.watchLand();
@@ -4704,7 +4709,6 @@ class Game {
         this.stopScene = new StopScene({ ...shot, stop, route, riders, camera: from, physics: env.physics, search: prep, defer: true });
         // (kept for the leg: a restart rides to the same view, its inputs checked again at the line, StopScene `fits`)
         this.endShotPrep = { env, aspect: shot.aspect, search: this.stopScene.search };
-        this.showBayLines(this.stopScene.plan.bays, (x, z) => groundY(x, z, stop.s));
         // (the riders that did not keep up arrive later, out of the shot)
         for (const r of this.stopScene.left) if (r.bike.bikeGroup) r.bike.bikeGroup.visible = false;
         // (the parked cars' levels are chosen from the bays the group parks in: the bike itself stays by the finish line,
@@ -4753,6 +4757,7 @@ class Game {
         const stamp = tiles && held ? () => [...tiles].map(key => (held.has(key) ? 1 : 0)).join('') : null;
         // Asphalt: a road's band or a stop's area, near the stop at about its height (a road that passes over it is
         // none of its; a long way in climbs, and any road further off is asphalt), with it all round `room` metres off
+        const solid = env.scenery && env.scenery.props;
         const kept = new Map(), loc = {}, own = {}, level = stop.plane ? stop.plane.y : NaN;
         route.sample(Math.min(route.length, stop.s), own);
         const low = Math.min(own.y, Number.isFinite(level) ? level : own.y) - 5, high = Math.max(own.y, Number.isFinite(level) ? level : own.y) + 5;
@@ -4761,6 +4766,8 @@ class Game {
             const key = Math.round(x * 4) * 4194304 + Math.round(z * 4);
             if (kept.has(key)) return kept.get(key);
             const side = ground.sideRoadY(x, z);
+            // (what stands on the stop, a parked car or a bin, is ridden round, a bike's half width clear of it)
+            if (solid && Math.hypot(x - stop.x, z - stop.z) < 150 && solid.at(x, z, StopScene.SOLID_CLEAR_M)) { kept.set(key, false); return false; }
             let on = side !== null && asHigh(x, z, side);
             if (!on) { ground.locate(x, z, null, loc); on = Math.abs(loc.along) < 1 && Math.abs(loc.lateral) <= loc.width / 2 && asHigh(x, z, loc.roadY); }
             kept.set(key, on);
@@ -5005,20 +5012,6 @@ class Game {
     }
 
     // The scene ends: bars out, the HUD back, the clouds gone, the listeners off
-    // The paint of the bays the riders park in or start from (StopScene.bayLinesMesh), one row at a time, in the world's
-    // group; none clears it
-    showBayLines(bays, heightAt) {
-        if (this.bayLines) {
-            if (this.bayLines.parent) this.bayLines.parent.remove(this.bayLines);
-            this.bayLines.geometry.dispose();
-            this.bayLines = null;
-        }
-        const env = this.environment;
-        if (!bays || !bays.length || typeof StopScene === 'undefined' || !env || !env.group) return;
-        this.bayLines = StopScene.bayLinesMesh(bays, heightAt);
-        if (this.bayLines) env.group.add(this.bayLines);
-    }
-
     endStopScene() {
         const scene = this.stopScene;
         if (!scene) return;

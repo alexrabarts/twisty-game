@@ -3169,7 +3169,6 @@ async function clearanceWalk(placeSource, every, headroom, step, fine) {
         // The tufts are one mesh for a whole tile, too slow to cast on from every cell: tests/unit/world-clearance.test.js
         // measures each tuft's own footprint
         if (n === 'stones') return 'stone';
-        if (n === 'world-gates') return 'gate';
         // The roadworks at the checkpoints: their works stand in the closed lane, and nowhere else on a road
         // (and the stop lines, paint on the road)
         if (n === 'roadworks:stopLine') return null;
@@ -3198,24 +3197,6 @@ async function clearanceWalk(placeSource, every, headroom, step, fine) {
             const type = typeOf(o);
             if (!type) return;
             if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-            // The gate frames and the checkpoint boards are each one mesh over the whole stage: a box round each gate instead of the mesh's own
-            if (type === 'gate') {
-                for (const st of env.stationGates || []) {
-                    const p = route.sample(st.s, {});
-                    const r = p.width / 2 + 3;
-                    const thing = { mesh: o, type, index: 0, world: o.matrixWorld.clone(), x: p.x, z: p.z, x0: p.x - r, x1: p.x + r, z0: p.z - r, z1: p.z + r, y0: p.y - 1, y1: p.y + 7 };
-                    const ref = things.length;
-                    things.push(thing);
-                    for (let cx = Math.floor(thing.x0 / 16); cx <= Math.floor(thing.x1 / 16); cx++) {
-                        for (let cz = Math.floor(thing.z0 / 16); cz <= Math.floor(thing.z1 / 16); cz++) {
-                            const key = cx * 65536 + cz;
-                            if (!hash.has(key)) hash.set(key, []);
-                            hash.get(key).push(ref);
-                        }
-                    }
-                }
-                return;
-            }
             const count = o.isInstancedMesh ? o.count : 1;
             for (let i = 0; i < count; i++) {
                 const world = new THREE.Matrix4();

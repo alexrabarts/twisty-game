@@ -3585,3 +3585,56 @@ The owner gave two photographs of the lookout over Airolo, with a motorcycle and
 - **The slopes of airolo-lookout** are greener: the palette was tuned to autumn photographs, these are from July.
 
 `world-carpark` 12/12, `world-stop-scene` 35/35, `world-meshes` 74/74.
+
+## Leg 6 ends at the lunch restaurant (2026-12-28)
+
+The owner asked for the Innertkirchen stop at the restaurant where the riders ate rösti, and for leg ends at places the photos show. Legs 6 and 7 now meet on its forecourt, 0.6 km before the old car park: leg 6 is 11.8 km, leg 7 is 8.7 km, and both start a second board version, for the courses changed.
+
+- **The house** was missing: the import found no place clear of the road for its box. It is modelled from the photos on the map's own outline, with its terrace, tables, pots and cat (`js/world/sights.js`).
+- **Stops can be moved without an import** (`tools/world/movestop.mjs`), with a hand-drawn outline.
+- The first outline ran over the railway beside the lane; it now stops short of it.
+
+## Legs 2 and 3 meet at the house in Andermatt (2026-12-28)
+
+The owner asked for the Andermatt stop at a place the riders stayed. It is now the yard of the white house with blue shutters, 0.67 km up the road from the hotel car park. Leg 2 is 15.2 km, leg 3 is 5.8 km, the earlier Gotthard leg 15.1 km, and each starts a new board version.
+
+- **The Gotthard folder did not ride that road.** `tools/world/leadin.mjs` lengthens a ride at its start with road the neighbour folder rides already: its shape, land, junctions and 366 houses. The two folders' roads agreed to 1 m.
+- **The photo from the garden steps** fits the map's outlines: the wing with the blue shutters, the flat white building at 229 to 242 degrees and the church tower at 219. The house, the garden (with a table for table tennis and a fondue), the flat building and the church are modelled.
+- **The church was missing from the game**: the import takes no building the map calls sacred. Other villages miss theirs too.
+- **The end camera** has a view set by hand here (`EndShot.SHOTS`). The search chose one over a neighbour's roof, and the camera came down through that roof: the planner reads upright walls only.
+- **Riders start in the bays** although no bay has a straight way out (`LegStart.TURN_MOST_DEG`), and no road sign stands on a stop (`RoadSigns` `onStop`).
+
+## No arch over the start (2026-12-28)
+
+The owner: "remove the beams". The white arch over each leg's start is gone, as the finish's went before. The start is still a timed line; `world-markers` holds that nothing marks either end.
+
+## The bikes park where the map has room (2026-12-28)
+
+The owner: "rather than build the map around the bays, how about we adapt the finishing places of each bike depending on the map?", with car bays shared three or four to a bay, the player first away from a stop, and colliders on the new things at the lookout.
+
+- **Places are found, not laid** (`tools/world/parking.mjs`, 12 stops): three bikes to a painted car bay, else free places in the yard, each with a way in that a bike can turn. The rows of painted bike bays are gone.
+- **The stops were not solid at all.** A bike met boxes only on land and on a town's paving, so on every car park it rode through cars, bins and rails. They stop it now. Three legs then started into a parked car, so each stop records the player's way out and cars keep off it.
+- **A pole and two signs at the lookout stood in the lane** leg 2 sets off on. They now stand beside the road, up to 3.5 m from where the photographs put them: the map's road is wider there than the real one.
+- **The player leaves first**; the group waits in the lane and follows. The old rule read the player's place on the ride, and a player in a car park has none, so the group left before the player. `CrewGroup.watchStart` now reads the player's own move (0.5 m). Filmed on leg 2: the player was 12 to 23 m away when the first rider set off.
+- **Bikes in one bay stand 0.83 m apart** and come into it straight over their last 2.5 m: at 0.9 m per bay, two either side of a bay's line stood 0.70 m apart, and a bike is 0.80 m wide.
+- **Bikes past the ride's last row stood 1.1 m down in the paving** at the lookout (1930.96 against 1932.1 m). The ground there is the stop's own now.
+- **A leg that comes to the lookout from the other side parks in places of its own** (`arrive` in the stop's record). `slots` stay the ones the next leg starts from: mixed up, leg 2 started 44 m from where leg 1 parks.
+- **A rider that has come too near the next one drops back** (`dropBack`): at the same pace two bikes stayed level, and touched where their ways close up. One contact of about 0.05 s is left at Innertkirchen (riders 1 and 2, 14.9 s).
+
+## People in the traffic, riders, waves, and bikes at the restaurant (2026-12-28)
+
+The owner: "i want us to park up with other bikes. while you're at it, if you're modelling more bikes, add them to the traffic. include riders (and add drivers/passengers to other vehicles) and make about 50% of them wave when passing".
+
+- **18 bikes stand at the Innertkirchen restaurant**: eight along the terrace, six beside the group's places, four by the road (`CarPark.LOOKS` `bikes`, `BikeModels.parked`). Every place was searched on the drawn yard, off every rider's way in and out. No photograph shows a full yard: the khaki bike with the black case and its neighbour are from one, the rest fill the yard in the same way. They are the game's own bikes with cases and helmets added; no new bike is modelled.
+- **Drivers and passengers** (`js/people.js`, `assets/cars/people.glb`) sit in every modelled car, van, camper and coach. The hatchback, estate and van had solid dark panes: they have a cabin and see-through glass now, inside the 5,000 triangles a car may have. The two tests that said the hatchback's glass is solid now say it is not.
+- **Riders come the other way** in two groups of three (`RoadBike`), on ten of the game's bikes in seven kits.
+- **Half of them wave** (`WAVING.share`), each by its spawn's seed: a driver with the open hand, a rider with the left arm low.
+- **The wheels of oncoming cars ran backwards.** They roll forward now.
+- **The traffic's kinds leave the riders out** (`ROAD_BIKE`, `kindSpec`): a scan that read the table alone threw in every frame once a rider was near a roadworks or a coach. The film script read the console's errors only and missed it; the page's own errors are the ones to read.
+- **The chase camera stood inside the restaurant** at the start of leg 7, and went through the house at Andermatt. It knew the map's houses, and not those built from the photographs. They are walls to it now (`WorldSights.housesOf`).
+
+## The rails go through the restaurant's yard (2026-12-28)
+
+At Innertkirchen the railway crosses the road where the yard opens onto it, and the yard's asphalt covered the rails for 3 m. Flush rails now read the stop's paving too (`RailWorld.reads`), a metre past its edge.
+
+Read in the full run on release 130 and left as they are: steps of 0.3 to 0.7 m at the outer corners of the openings at the lookout, Andermatt and Innertkirchen (looked at in pictures: not seen as steps), and the rider of `world-side-roads` who goes straight on through the lookout's car park into a car in its bay.

@@ -44,6 +44,9 @@ class EndShot {
             // Following: a bike that stands within followClearM of a rider's way ahead is kept followGapM off along the way
             // at the most (followLeastM and followGapS seconds of its pace; parkedGapM when it is parked), braking at followMs2
             followGapM: 6, followLeastM: 3, followGapS: 1, parkedGapM: 2.6, followMs2: 4, followClearM: 1.5,
+            // (nearer than that gap it drops back, to dropBack of the other's pace at the least: at the same pace a rider that
+            // came level with the next one stayed level, and the two touched where their ways into one car bay close up)
+            dropBack: 0.4,
             // The aisle behind the bays: aisleM behind their middles (the least that fits, from aisles), a bay turned into
             // from turnM along it; round a row's end roundM past the last bay; the way keeps marginM inside the area
             aisles: [3.6, 3.0, 2.5], turnM: 2.4, roundM: 2.8, marginM: 0.4,
@@ -137,7 +140,13 @@ class EndShot {
 
     // A stop's composed view set by hand, by stop id: {x, z, upM, bearing, pitch, hfov} (bearing degrees from north,
     // clockwise; pitch degrees, down negative), as StopScene.HOLDS. A stop's own data may carry one as `shot`
-    static get SHOTS() { return Object.freeze({}); }
+    static get SHOTS() {
+        return Object.freeze({
+            // From the way in, along the yard: the bikes, and the house with the blue shutters over them. The view the search
+            // took looked over a neighbour's roof, and the camera came down through it
+            'gotthard-north-start': Object.freeze({ x: 632.4, z: -495.2, upM: 2.1, bearing: 252, pitch: 0, hfov: 62 })
+        });
+    }
 
     // How far before a stop's turn-in the game takes over a bike at `speed` m/s
     static handoverM(speed) {
@@ -211,9 +220,23 @@ class EndShot {
     // The bays are the stop's slots (manifest.stops[].slots): the start of the next leg parks its riders in the same
     // `must`: a slot (its index in stop.slots) the row of bays holds where it is in the row: the bay the player parks in,
     // the one the next leg rides straight out of (LegStart.endPlan)
+    // Places found on the ground of the stop, one for each bike, with its way in (tools/world/parking.mjs), as `bays`
+    // gives a row: the first n, the furthest in first, `must` among them
+    static places(stop, n, must = -1) {
+        const slots = stop.slots, count = Math.max(1, Math.min(n, slots.length)), chosen = slots.slice(0, count);
+        if (must >= count) chosen[count - 1] = slots[must];
+        const last = stop.path && stop.path[stop.wayFrom || 0], out = last ? { x: last[0], z: last[1] } : { x: stop.x, z: stop.z };
+        return {
+            bays: chosen.map(({ x, z, heading, bay }) => ({ x, z, heading, ...(bay ? { bay } : {}) })),
+            approach: (k, from = out) => [from, ...chosen[k].way.map(([x, z]) => ({ x, z }))],
+            entry: stop.wayFrom || 0, aisle: 0, facing: 1, fallback: false
+        };
+    }
+
     static bays(stop, n, toward = null, must = -1) {
         const T = EndShot.TUNING;
         const slots = stop.slots;
+        if (slots[0].way) return EndShot.places(stop, n, must);
         const h = slots[0].heading, nx = Math.sin(h), nz = Math.cos(h), ax = Math.cos(h), az = -Math.sin(h);
         const o = slots[0];
         const u = p => (p.x - o.x) * ax + (p.z - o.z) * az, v = p => (p.x - o.x) * nx + (p.z - o.z) * nz;
@@ -630,7 +653,7 @@ class EndShot {
             // hairpins to Göschenen, 6 m behind at 3 m/s held each rider a little further back than the one ahead, and
             // the last three of the group kept up were not parked by mostS)
             const gap = o.parked ? T.parkedGapM : Math.min(T.followGapM, T.followLeastM + pace * T.followGapS);
-            top = Math.min(top, pace + Math.sqrt(2 * T.followMs2 * Math.max(0, ahead - gap)));
+            top = Math.min(top, ahead < gap ? pace * Math.max(T.dropBack, ahead / gap) : pace + Math.sqrt(2 * T.followMs2 * (ahead - gap)));
         }
         return Math.max(0, top);
     }
@@ -853,7 +876,7 @@ class EndShot {
                     const pace = o.parked ? 0 : Math.max(0, o.v * Math.cos(oh - at.h));
                     // (the gap as paceOf keeps it)
                     const gap = o.parked ? T.parkedGapM : Math.min(T.followGapM, T.followLeastM + pace * T.followGapS);
-                    top = Math.min(top, pace + Math.sqrt(2 * T.followMs2 * Math.max(0, d - gap)));
+                    top = Math.min(top, d < gap ? pace * Math.max(T.dropBack, d / gap) : pace + Math.sqrt(2 * T.followMs2 * (d - gap)));
                 }
                 st.v = Math.max(0, Math.min(top, st.v + T.gainMs2 * dt));
                 st.m += st.v * dt;

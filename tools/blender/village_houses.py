@@ -69,6 +69,17 @@ REVEAL = float(os.environ.get("TWISTY_REVEAL", "0.18"))
 # stand 0.03 out and its plinth 0.05, and a face less than about 0.05 over another takes turns with it from pixel to
 # pixel some way down the road (tests/unit/model-coplanar.test.js)
 PANE = 0.085
+# How far the glazing bars stand off the glass, and a bargeboard's middle off the verge (a kit whose houses are drawn
+# farther off than the village's sets its own: leg_ends.py)
+BAR = 0.03
+BARGE = 0.03
+# How far a shutter's battens stand off its boards
+BATTEN = 0.02
+# How far the heads of the flowers reach before their box, and what they stand above its leaves
+BLOOM = 0.3
+BLOOM_UP = 0.0
+# What each clump and head stands out past the one beside it, so that no two share a plane
+BLOOM_STEP = 0.0
 LEAF = 0.085
 
 
@@ -120,8 +131,8 @@ def window(sh, f, s, y, w=1.0, h=1.35, shutters=True, box=False, frame=CREAM, si
     sh.fbox(f, (a, b), (y + h, y + h + t), (0.0, r), frame, skip=("back", "left", "right"))
     sh.fbox(f, (a, b), (y - t, y), (0.0, r), frame, skip=("back", "left", "right", "bottom"))
     bar = 0.028
-    sh.face([f.p(s - bar, y, PANE + 0.03), f.p(s + bar, y, PANE + 0.03), f.p(s + bar, y + h, PANE + 0.03), f.p(s - bar, y + h, PANE + 0.03)], frame, f.out)
-    sh.face([f.p(a, y + h / 2 - bar, PANE + 0.03), f.p(b, y + h / 2 - bar, PANE + 0.03), f.p(b, y + h / 2 + bar, PANE + 0.03), f.p(a, y + h / 2 + bar, PANE + 0.03)], frame, f.out)
+    sh.face([f.p(s - bar, y, PANE + BAR), f.p(s + bar, y, PANE + BAR), f.p(s + bar, y + h, PANE + BAR), f.p(s - bar, y + h, PANE + BAR)], frame, f.out)
+    sh.face([f.p(a, y + h / 2 - bar, PANE + BAR), f.p(b, y + h / 2 - bar, PANE + BAR), f.p(b, y + h / 2 + bar, PANE + BAR), f.p(a, y + h / 2 + bar, PANE + BAR)], frame, f.out)
     if sill:
         sh.fbox(f, (a - 0.16, b + 0.16), (y - t - 0.09, y - t), (0.0, r + 0.1), STONE_LIGHT, skip=("back",))
     if shutters:
@@ -136,7 +147,7 @@ def window(sh, f, s, y, w=1.0, h=1.35, shutters=True, box=False, frame=CREAM, si
                         sh.jitter(getattr(sh, "paint", PAINT), 0.07), f.out, "shutter")
             for at in (0.16, 0.8):
                 yy = y + h * at
-                sh.face([f.p(p0, yy, PANE + 0.02), f.p(p1, yy, PANE + 0.02), f.p(p1, yy + 0.1, PANE + 0.02), f.p(p0, yy + 0.1, PANE + 0.02)], scale(getattr(sh, "paint", PAINT), 0.72), f.out, "shutter")
+                sh.face([f.p(p0, yy, PANE + BATTEN), f.p(p1, yy, PANE + BATTEN), f.p(p1, yy + 0.1, PANE + BATTEN), f.p(p0, yy + 0.1, PANE + BATTEN)], scale(getattr(sh, "paint", PAINT), 0.72), f.out, "shutter")
     if box:
         flowers(sh, f, a - 0.08, b + 0.08, y - t - 0.36, 0.02)
 
@@ -149,12 +160,12 @@ def flowers(sh, f, s0, s1, y, d):
     for n in range(count):
         a = s0 + (s1 - s0) * n / count - 0.03
         b = s0 + (s1 - s0) * (n + 1) / count + 0.03
-        sh.fbox(f, (a, b), (y + 0.1, y + 0.3 + sh.rng.uniform(0.0, 0.1)), (d + 0.02, d + 0.36 + sh.rng.uniform(0.0, 0.08)), sh.rng.choice(LEAVES), skip=("back", "bottom"), vary=0.15)
+        sh.fbox(f, (a, b), (y + 0.1, y + 0.3 + sh.rng.uniform(0.0, 0.1) * (0.3 if BLOOM_STEP else 1) + (n % 2) * 5 * BLOOM_STEP), (d + 0.02, d + 0.36 + sh.rng.uniform(0.0, 0.08)), sh.rng.choice(LEAVES), skip=("back", "bottom"), vary=0.15)
     for n in range(max(2, round((s1 - s0) / 0.35))):
         c = sh.rng.uniform(s0 + 0.1, s1 - 0.1)
         r = sh.rng.uniform(0.06, 0.1)
-        top = y + 0.34 + sh.rng.uniform(0.02, 0.12)
-        sh.fbox(f, (c - r, c + r), (top - 0.1, top), (d + 0.08, d + 0.3), sh.rng.choice(FLOWERS), skip=("back", "bottom"), vary=0.12)
+        top = y + 0.34 + BLOOM_UP + (n * 0.02 + 0.02 if BLOOM_STEP else sh.rng.uniform(0.02, 0.12))
+        sh.fbox(f, (c - r, c + r), (top - 0.1, top), (d + 0.08, d + BLOOM + n * BLOOM_STEP), sh.rng.choice(FLOWERS), skip=("back", "bottom"), vary=0.12)
 
 
 def lantern(sh, f, s, y, d=0.12):
@@ -319,7 +330,7 @@ def shell(name, seed, width, plinth, floors, pitch, ridge, roof, eaves=1.0, verg
                            [(sign * (w / 2 + 0.07), 0.35), (sign * (w / 2 + 0.07), D - 0.35)], wall=(-sign, 0.0))
         # Bargeboards on the street gable, and the purlins that carry the verge
         for sign in (-1, 1):
-            sh.beam((sign * (w / 2 + eaves), eave - eaves * tan - 0.1, -verge - 0.03), (0, top - 0.1, -verge - 0.03), (0.07, 0.3), TIMBER_DARK)
+            sh.beam((sign * (w / 2 + eaves), eave - eaves * tan - 0.1, -verge - BARGE), (0, top - 0.1, -verge - BARGE), (0.07, 0.3), TIMBER_DARK)
         for x in (-w / 2 + 0.1, -w / 4, 0, w / 4, w / 2 - 0.1):
             y = eave + (w / 2 - abs(x)) * tan - 0.3
             sh.box((x - 0.1, y, -verge + 0.06), (x + 0.1, y + 0.2, 0.0), TIMBER_DARK, skip=("+z",))
@@ -334,7 +345,7 @@ def shell(name, seed, width, plinth, floors, pitch, ridge, roof, eaves=1.0, verg
             eave_works(sh, (-w / 2 - verge, eave - eaves * tan, -eaves), (1, 0, 0), length, (0, sin, cos), [(-w / 2 + 0.35, -0.07), (w / 2 - 0.35, -0.07)], wall=(0.0, 1.0))
             eave_works(sh, (-w / 2 - verge, eave - eaves * tan, D + eaves), (1, 0, 0), length, (0, sin, -cos), [(-w / 2 + 0.35, D + 0.07), (w / 2 - 0.35, D + 0.07)], guard=False, wall=(0.0, -1.0))
         for sign in (-1, 1):
-            x = sign * (w / 2 + verge + 0.03)
+            x = sign * (w / 2 + verge + BARGE)
             sh.beam((x, eave - eaves * tan - 0.1, -eaves), (x, top - 0.1, D / 2), (0.07, 0.3), TIMBER_DARK)
             sh.beam((x, eave - eaves * tan - 0.1, D + eaves), (x, top - 0.1, D / 2), (0.07, 0.3), TIMBER_DARK)
         # Rafter feet under the street eave

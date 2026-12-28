@@ -24,6 +24,7 @@ class CarPark {
     static get ROAD_CLEAR_M() { return 4; }
     static get PATH_CLEAR_M() { return 2.5; }
     static get SLOT_CLEAR_M() { return 5; }
+    static get BIKE_CLEAR_M() { return 1; }
     // The paint: a line widthM wide, lifted over the area's drawn surface, in pieces of pieceM along it
     static get LINE() { return { widthM: 0.12, liftM: 0.012, pieceM: 1 }; }
     // The detail map's texel, and the most texels along its longer side
@@ -50,9 +51,26 @@ class CarPark {
                 bin: [-826.6, 10549.85], empty: [-1],
                 // (between the lot and the hairpin round it; the wall holds the slope over the hairpin's way out)
                 rail: [[-845.6, 10564.4], [-846.6, 10559], [-848.5, 10553.2], [-851, 10549.6], [-852.2, 10547], [-852.3, 10544.6], [-850.7, 10542.3]],
-                signs: [{ x: -849.6, z: 10558, kind: 'back', bearing: 261 }, { x: -850.6, z: 10555, kind: 'back', bearing: 270 }, { x: -852.7, z: 10540.4, kind: 'back', bearing: 300 }, { x: -852.6, z: 10541.6, kind: 'chevron', bearing: 75, upM: 0.9 }, { x: -848.8, z: 10534.8, kind: 'arrow', bearing: 130 }],
-                poles: [{ x: -852.6, z: 10555, highM: 10 }],
+                // (off the carriageway of the hairpin's way out, which the photos show behind them)
+                signs: [{ x: -847.8, z: 10558, kind: 'back', bearing: 261 }, { x: -849.5, z: 10552.9, kind: 'back', bearing: 270 }, { x: -852.7, z: 10540.4, kind: 'back', bearing: 300 }, { x: -852.6, z: 10541.6, kind: 'chevron', bearing: 75, upM: 0.9 }, { x: -848.8, z: 10534.8, kind: 'arrow', bearing: 130 }],
+                poles: [{ x: -849.1, z: 10555.2, highM: 10 }],
                 walls: [{ line: [[-863, 10529], [-878.5, 10531.5], [-889.5, 10528.3]], tops: [[0, 3], [0.3, 7.6], [1, 3.4]] }]
+            },
+            // The restaurant at Innertkirchen: riders' bikes all along its terrace, beside the group's places and by the
+            // road (the owner: "i want us to park up with other bikes"). The khaki bike with the black case and its
+            // neighbour with a second one stand as in the owner's photo; the rest fill the yard in the same way
+            '-27539.74,-8067.01': {
+                bikes: [
+                    { kind: 'bike16_superadv', x: -27525.38, z: -8061.41, heading: 2.856 }, { kind: 'bike06_z750', x: -27526.57, z: -8061.8, heading: 2.786, helmet: 0xc9ccd0 },
+                    { kind: 'bike13_panigale', x: -27527.75, z: -8062.18, heading: 2.876 }, { kind: 'bike12_tracer9gt', x: -27528.94, z: -8062.57, heading: 2.806 },
+                    { kind: 'bike02_speed_triple', x: -27530.13, z: -8062.96, heading: 2.826, box: true }, { kind: 'bike10_tiger900', x: -27531.32, z: -8063.35, heading: 2.866, box: true, helmet: 0x15171a },
+                    { kind: 'bike04_scrambler', x: -27532.5, z: -8063.73, heading: 2.776 }, { kind: 'bike19_hornet600', x: -27533.69, z: -8064.12, heading: 2.846, helmet: 0xe8e8e4 },
+                    { kind: 'bike08_xsr900', x: -27535.62, z: -8055.38, heading: -2.600 }, { kind: 'bike05_g310gs', x: -27536.71, z: -8054.77, heading: -2.670, box: true },
+                    { kind: 'bike11_duke990', x: -27537.81, z: -8054.17, heading: -2.580 }, { kind: 'bike01_z650', x: -27538.9, z: -8053.56, heading: -2.650, helmet: 0x8c1f1c },
+                    { kind: 'bike10_tiger900', x: -27550.16, z: -8074.75, heading: 1.810, box: true, helmet: 0x15171a }, { kind: 'bike12_tracer9gt', x: -27549.86, z: -8076.22, heading: 1.740, box: true },
+                    { kind: 'bike13_panigale', x: -27549.61, z: -8077.45, heading: 1.830 }, { kind: 'bike07_mt09_black', x: -27549.36, z: -8078.67, heading: 1.760, helmet: 0xe8e8e4 },
+                    { kind: 'bike16_superadv', x: -27549.11, z: -8079.9, heading: 1.780 }, { kind: 'bike06_z750', x: -27548.86, z: -8081.12, heading: 1.820, box: true }
+                ]
             }
         };
     }
@@ -121,11 +139,30 @@ class CarPark {
         return best;
     }
 
+    // Whether a box lies on a way in to one of the bikes' places, or where a rider stands ready to go: fn(box)
+    static bikeWays(stop) {
+        const boxes = [];
+        const run = (a, b) => boxes.push({ x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, heading: Math.atan2(b[0] - a[0], b[1] - a[1]), along: Math.hypot(b[0] - a[0], b[1] - a[1]) + 0.6, across: 1.1 });
+        for (const { way } of stop.slots || []) for (let i = 0; way && i + 1 < way.length; i++) run(way[i], way[i + 1]);
+        for (const p of stop.leave || []) boxes.push({ x: p.x, z: p.z, heading: p.heading, along: 2.4, across: 2 });
+        return box => typeof StopFurniture !== 'undefined' && boxes.some(b => StopFurniture.meet(b, box));
+    }
+
+    // Whether a box lies on the player's straight way out of the stop (its `out`: tools/world/parking.mjs), a bike and
+    // room either side wide
+    static onWayOut(stop, x, z, heading, along, across) {
+        const from = stop.out && stop.slots[stop.out.slot];
+        if (!from || typeof StopFurniture === 'undefined') return false;
+        const [jx, jz] = stop.out.to, dx = jx - from.x, dz = jz - from.z;
+        return StopFurniture.meet({ x: from.x + dx / 2, z: from.z + dz / 2, heading: Math.atan2(dx, dz), along: Math.hypot(dx, dz), across: 2 }, { x, z, heading, along, across });
+    }
+
     // What no bay may cover: (x, z) => true where the ride's carriageway, the way in or a slot is near
     static keepClear(area, roads = null, slotM = CarPark.SLOT_CLEAR_M) {
         const stop = area.stop;
         const path = (stop.path || []).map(([x, z]) => ({ x, z }));
-        const slots = stop.slots || [];
+        // (bikes that share the car bays stand in them; those in a yard keep their places, and the ways in to them)
+        const slots = (stop.slots || []).filter(s => !s.bay), ways = slots.filter(s => s.way).map(s => s.way.map(([x, z]) => ({ x, z })));
         const segDist = (x, z, a, b) => {
             const dx = b.x - a.x, dz = b.z - a.z, run = dx * dx + dz * dz;
             const t = run ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / run)) : 0;
@@ -143,11 +180,14 @@ class CarPark {
         }
         return (x, z) => {
             if (area.roadOut(x, z) < CarPark.ROAD_CLEAR_M) return true;
+            // (nor among the tables of a terrace: js/world/sights.js)
+            if (typeof WorldSights !== 'undefined' && WorldSights.onTerrace(x, z)) return true;
             for (const l of legs) if (segDist(x, z, l.a, l.b) - l.half < CarPark.ROAD_CLEAR_M) return true;
             // (and every side road: the world's carriageways, where the area was built in one)
             if (roads && roads(x, z, CarPark.ROAD_CLEAR_M)) return true;
             for (const s of slots) if (Math.hypot(s.x - x, s.z - z) < slotM) return true;
             for (let k = 0; k + 1 < path.length; k++) if (segDist(x, z, path[k], path[k + 1]) < CarPark.PATH_CLEAR_M) return true;
+            for (const way of ways) for (let k = 0; k + 1 < way.length; k++) if (segDist(x, z, way[k], way[k + 1]) < CarPark.BIKE_CLEAR_M) return true;
             // (and the mouth, where the area opens off the ride)
             return !StopArea.inside(area.ring, x, z) && area.paved(x, z);
         };
@@ -568,6 +608,7 @@ float cpNoise(vec2 p) {
         const stop = area.stop, C = PlaceMesh.KIT.colors;
         const clear = CarPark.keepClear(area, roads);
         const taken = plan.bays;
+        const inWay = CarPark.bikeWays(stop);
         // A spot inside the outline, 1.2 m in from its edge, near the way in and clear of the bays, the road, the slots
         const path = (stop.path || []).map(([x, z]) => ({ x, z }));
         const entry = path.length ? path[path.length - 1] : { x: stop.x, z: stop.z };
@@ -575,6 +616,8 @@ float cpNoise(vec2 p) {
             && !taken.some(b => Math.hypot(b.x - x, b.z - z) < Math.max(b.widthM, b.lengthM) / 2 + r)
             && !(stop.slots || []).some(s => Math.hypot(s.x - x, s.z - z) < 3)
             && !avoid.some(w => Math.hypot(w.x - x, w.z - z) < w.along / 2 + 1 + r)
+            && !CarPark.onWayOut(stop, x, z, 0, 1.6, 1.6)
+            && !inWay({ x, z, heading: 0, along: 1.6, across: 1.6 })
             && !path.some((p, k) => k + 1 < path.length && CarPark.segDist(x, z, p, path[k + 1]) < 2.5);
         const spots = [];
         const [x0, z0, x1, z1] = area.box;
@@ -797,6 +840,7 @@ class ParkedCars {
     constructor(lots) {
         this.vehicles = [];
         this.solids = [];
+        this.bikes = [];
         this.triangles = 0;
         this.group = typeof THREE !== 'undefined' ? new THREE.Group() : null;
         if (this.group) this.group.name = 'world-parked';
@@ -823,11 +867,21 @@ class ParkedCars {
             this.vehicles.push({ x: v.x, y: area.heightAt(v.x, v.z) + StopArea.UP_M, z: v.z, heading, kind: v.kind, color: v.color || 0xffffff, area: area.stop.id });
             this.solids.push({ x: v.x, z: v.z, heading, along: size[2], across: size[0], label: v.kind === 'sidecar' ? 'parked sidecar outfit' : 'parked car' });
         }
+        // (and the other riders' bikes, each its own model: ParkedCars.standBikes)
+        for (const b of (look && look.bikes) || []) {
+            this.bikes.push({ ...b, y: area.heightAt(b.x, b.z) + StopArea.UP_M });
+            this.solids.push({ x: b.x, z: b.z, heading: b.heading, along: 2.1, across: 0.75, label: 'parked bike' });
+        }
+        const inWay = CarPark.bikeWays(area.stop);
         for (const bay of plan.bays) {
             // (a bay a vehicle stands in by name is taken)
             if (named.some(v => Math.hypot(v.x - bay.x, v.z - bay.z) < 1.6)) continue;
             // (and one its look keeps free, by its number along the row, is empty)
             if (look && look.empty && look.empty.includes(bay.k)) continue;
+            // (and one the group's bikes share)
+            if ((area.stop.slots || []).some(s => s.bay && Math.hypot(s.x - bay.x, s.z - bay.z) < 2)) continue;
+            // (nor on the way the player rides out)
+            if (CarPark.onWayOut(area.stop, bay.x, bay.z, bay.heading, bay.lengthM, bay.widthM)) continue;
             if (random() >= (bay.kind === 'coach' ? coachShare : carShare)) continue;
             const kind = bay.kind === 'coach' ? 'coach' : pick(ParkedCars.MIX);
             const palette = kind === 'coach' ? ParkedCars.COACH_COLORS : kind === 'camper' ? ParkedCars.CAMPER_COLORS : ParkedCars.COLORS;
@@ -843,6 +897,8 @@ class ParkedCars {
             const side = loose ? (random() - 0.5) * 0.2 : 0;
             const x = bay.x + fx * shift + fz * side, z = bay.z + fz * shift - fx * side;
             const y = area.heightAt(x, z) + StopArea.UP_M;
+            // (none that sticks out of its bay into the way of a bike coming in, or onto a place the group sets off from)
+            if (inWay({ x, z, heading, along: size[2], across: size[0] })) continue;
             this.vehicles.push({ x, y, z, heading, kind, color, area: area.stop.id });
             this.solids.push({ x, z, heading, along: size[2], across: size[0], label: kind === 'coach' ? 'parked coach' : 'parked car' });
         }
@@ -927,7 +983,23 @@ class ParkedCars {
         return ParkedCars.proxyShared;
     }
 
+    // The bikes that stand at a stop with nobody on them: one mesh each, once its file is in
+    standBikes() {
+        if (typeof BikeModels === 'undefined' || !BikeModels.parked || typeof CarModels === 'undefined') return;
+        for (const b of this.bikes) {
+            BikeModels.parked(b.kind, b).then(geometry => {
+                const mesh = new THREE.Mesh(geometry, CarModels.mergedFinish());
+                mesh.name = 'parked-bike';
+                mesh.position.set(b.x, b.y, b.z);
+                mesh.rotation.y = b.heading;
+                mesh.castShadow = mesh.receiveShadow = true;
+                this.group.add(mesh);
+            }).catch(error => console.warn(`ParkedCars: a ${b.kind} did not load; its place stays empty`, error));
+        }
+    }
+
     build() {
+        this.standBikes();
         const kinds = [...new Set(this.vehicles.map(v => v.kind))];
         for (const kind of kinds) {
             const n = this.vehicles.filter(v => v.kind === kind).length;

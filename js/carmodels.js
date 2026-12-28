@@ -74,7 +74,7 @@ const CarModels = (() => {
   let ready = null;
   function preload() {
     if (ready) return ready;
-    const files = [...Object.values(CARS), ...Object.values(LAYOUT).flatMap((layout) => (layout.far ? [layout.far] : []))];
+    const files = [...(typeof People !== "undefined" ? [People.FILE] : []), ...Object.values(CARS), ...Object.values(LAYOUT).flatMap((layout) => (layout.far ? [layout.far] : []))];
     return ready = Promise.all(files.map((url) => load(url).catch((error) => {
       console.error(`CarModels: ${url} did not load; its cars keep the procedural model:`, error);
       return null;
@@ -246,7 +246,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     return list;
   }
 
-  function swap(car, model, far) {
+  function swap(car, model, far, people = null) {
     const group = car.carGroup;
     const style = kind(car);
     const layout = LAYOUT[style];
@@ -321,6 +321,8 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
       if (position.x < 0) wheel.rotation.y = Math.PI;
       return hub;
     });
+    // The people in it, in the near level: past MERGED_M the panes are dark (js/people.js)
+    const wave = people ? People.seat(people, style, car.look || 0, fresh) : null;
     // Seen-through glass casts no shadow: the sun comes in through the windows
     fresh.traverse((object) => {
       if (object.isMesh && object.material.transparent) object.castShadow = false;
@@ -360,7 +362,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     paint.vertexColors = true;
     paint.needsUpdate = true;
     group.add(lod);
-    Object.assign(car, lamps, { body, wheels, cabin: null, kind: style, wheelRadius: layout.tyre, modelled: true });
+    Object.assign(car, lamps, { body, wheels, cabin: null, kind: style, wheelRadius: layout.tyre, modelled: true, waveArm: wave });
   }
 
   // Swaps the car's procedural model for the modelled one. Returns true if
@@ -370,18 +372,24 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
   function dress(car) {
     const url = CARS[kind(car)];
     const farUrl = LAYOUT[kind(car)].far;
+    // (a car whose people did not load drives empty)
+    const peopleUrl = typeof People !== "undefined" ? People.FILE : null;
+    const folk = () => (peopleUrl && arrived.get(peopleUrl)) || null;
     const attempt = () => {
       try {
         if (farUrl && !arrived.has(farUrl)) throw new Error(`${farUrl} has not arrived`);
-        apart(() => swap(car, arrived.get(url), farUrl ? arrived.get(farUrl) : null));
+        apart(() => swap(car, arrived.get(url), farUrl ? arrived.get(farUrl) : null, folk()));
         return true;
       } catch (error) {
         console.error(`CarModels: a ${kind(car)} keeps its procedural model:`, error);
         return false;
       }
     };
-    if (arrived.has(url) && (!farUrl || arrived.has(farUrl))) return attempt();
-    return Promise.all([url, ...(farUrl ? [farUrl] : [])].map((file) => (arrived.has(file) ? null : load(file)))).then(() => {
+    if (arrived.has(url) && (!farUrl || arrived.has(farUrl)) && (!peopleUrl || arrived.has(peopleUrl))) return attempt();
+    return Promise.all([url, ...(farUrl ? [farUrl] : [])].map((file) => (arrived.has(file) ? null : load(file))).concat(peopleUrl && !arrived.has(peopleUrl) ? load(peopleUrl).catch((error) => {
+      console.error("CarModels: the people did not load; the cars drive empty:", error);
+      arrived.set(peopleUrl, null);
+    }) : [])).then(() => {
       if (!car.carGroup.parent) return false;
       // update() has run: the car is on the road and may be in view
       if (car.wheelRotation) {
@@ -395,7 +403,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     });
   }
 
-  return { dress, preload, kind, CARS, LAYOUT, VANS, PAINTS, FAR_M, MERGED_M, HUB };
+  return { dress, preload, kind, mergeGeometry, mergedFinish, CARS, LAYOUT, VANS, PAINTS, FAR_M, MERGED_M, HUB };
 })();
 
 // In the page the downloads start with the menu; a test loads what it needs

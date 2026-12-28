@@ -5,7 +5,7 @@
 // moved to before the turn-in. Then the shipped folder worlds/gotthard: each stop's slots in its area, its path from
 // the ride to the slots, and every stage end with a stop STOP.leadM before the turn-in.
 import { describe, test, expect } from '@jest/globals';
-import fs from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findStops, slotsIn, areaDistance, groundPlane, viewOf, STOP } from '../../tools/world/stops.mjs';
@@ -196,6 +196,8 @@ describe('the shipped stops (worlds/gotthard)', () => {
 
     test('the start stop is the map place it parks in, kept open at the stage start', () => {
         const stop = manifest.stops.find(s => s.at === 'start' && s.stage === manifest.stages[0].id);
-        if (stop.access === 'direct') expect(manifest.places.some(p => p.stop === stop.id)).toBe(true);
+        // (a stop laid by hand, route.json's `ring`, is no place of the map)
+        const { stops } = JSON.parse(readFileSync(new URL('../../tools/world/route.json', import.meta.url), 'utf8')).slices[stop.stage] || {};
+        if (stop.access === 'direct' && !(stops && stops.start && stops.start.ring)) expect(manifest.places.some(p => p.stop === stop.id)).toBe(true);
     });
 });

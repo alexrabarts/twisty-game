@@ -348,6 +348,7 @@ class WorldEnvironment {
             this.onMeshBuilt(mesh);
         });
         this.scenery.landmarkModels = landmarks;
+        this.scenery.stageId = this.config && this.config.id;
         this.sceneryGroup.add(this.scenery.forest);
         this.sceneryGroup.add(this.scenery.boulderGroup);
         this.sceneryGroup.add(this.scenery.houseGroup);
@@ -451,15 +452,14 @@ class WorldEnvironment {
             this.edgeFar = Horizon.edgeTextures(this.horizon);
             LandShade.setEdge(this.edgeFar, this.drawnTiles());
         }
-        // The arch stands at the start only. Each checkpoint between is a roadworks site (Roadworks), and the finish has
-        // no marker at all: the owner asked for no yellow finish gantry, the HUD shows the progress, and the line is timed
-        // where it was. Crossing it starts the stop scene (StopScene), which flies the camera to the leg's end stop
+        // No arch or banner stands at the start or the finish: the owner had both taken away. Each checkpoint between is a
+        // roadworks site (Roadworks), the HUD shows the progress, and both lines are timed where they were. Crossing the
+        // finish starts the stop scene (StopScene), which flies the camera to the leg's end stop
         yield;
         const stations = this.stationGates || [];
-        const ends = stations.filter((st, i) => i === 0 && stations.length > 1);
         this.roadworks = new Roadworks(this, stations);
         if (this.roadworks.group) this.group.add(this.roadworks.group);
-        // No rider waits in the works or under a gate: the places there are closed (WorldPlaces.close)
+        // No rider waits in the works or on a timing line: the places there are closed (WorldPlaces.close)
         this.places.close([...(this.roadworks.sites || []).map(site => ({ s0: site.s0, s1: site.s1 })), { s0: this.startS, s1: this.startS }, { s0: this.endS, s1: this.endS }]);
         // The stops at the stages' ends: each area laid as hard standing on its surface (StopArea), with its kind's props
         // (StopScene)
@@ -492,21 +492,6 @@ class WorldEnvironment {
             this.group.add(this.roadSigns.group);
         }
         yield;
-        const out = { positions: [], shades: [] };
-        const post = [0.55, 0.55, 0.58];
-        for (const st of ends) {
-            // The frame stands off any side road its posts would be in (Scenery.gateS); the timing line stays at st.s
-            const postOut = q => q.width / 2 + 1.2;
-            const p = this.route.sample(this.scenery.gateS(st.s, postOut, this.route), {});
-            const half = postOut(p);
-            const color = [0.92, 0.92, 0.92];
-            for (const sign of [-1, 1]) RoadMesh.box(out, p.x + sign * half * Math.cos(p.heading), p.y + 2.6, p.z - sign * half * Math.sin(p.heading), 0.3, 5.2, 0.3, p.heading, post);
-            RoadMesh.box(out, p.x, p.y + 5.3, p.z, half * 2 + 0.6, 0.8, 0.3, p.heading, color);
-        }
-        if (out.positions.length) {
-            this.gateMesh = RoadMesh.mesh(RoadMesh.geometry(out.positions, out.shades), 'world-gates');
-            this.group.add(this.gateMesh);
-        }
         // No marker stone stands in a roadworks site, from its first thing to its last; each tile draws the stones of
         // its own drops on the ground it holds (Scenery.stoneSites)
         this.scenery.stoneShut = (this.roadworks.sites || []).map(site => {
@@ -1924,7 +1909,7 @@ class WorldEnvironment {
     //     the fill there
     //   - the parapets of the ride's bridges (WorldGround.zoneAt's wall)
     //   - a viaduct's faces down to the ground, and its arches' sides (viaductFaces)
-    //   - the walls of the houses drawn (Scenery.houseAt's rects)
+    //   - the walls of the houses drawn (Scenery.houseAt's rects), and of those built from the photos (WorldSights)
     //   - the walls of the ride's tunnels and galleries, floor to roof (RoadMesh.tunnel)
     // The list is kept until the place has moved WALLS.stepM or one of those has changed (faceStamp, Scenery.stamp)
     cameraFaces(x, z, reach) {
@@ -2020,20 +2005,23 @@ class WorldEnvironment {
             }
         }
         for (const list of this.sideWalls.values()) for (const run of list) if (near(run.box)) runs([run]);
-        if (this.scenery && this.scenery.perTile) {
-            for (const tile of this.scenery.perTile.values()) {
-                for (const w of tile.walls || []) {
-                    if (Math.abs(w.x - x) > far + w.along + w.across || Math.abs(w.z - z) > far + w.along + w.across) continue;
-                    const cos = Math.cos(w.heading), sin = Math.sin(w.heading), land = ground.landY(w.x, w.z, 0);
-                    // Its four walls: across along (cos, -sin), along along (sin, cos), as Scenery.houseAt reads the rect
-                    const at = (u, v, out) => { out.x = w.x + u * w.across / 2 * cos + v * w.along / 2 * sin; out.z = w.z - u * w.across / 2 * sin + v * w.along / 2 * cos; return out; };
-                    for (const [u0, v0, u1, v1] of WorldEnvironment.HOUSE_SIDES) {
-                        const p = at(u0, v0, edge[0]), q = at(u1, v1, edge[1]);
-                        face(p.x, p.z, q.x, q.z, land + W.houseM, land + W.houseM, land - W.houseM, land - W.houseM, (p.x + q.x) / 2 - w.x, (p.z + q.z) / 2 - w.z, 0);
-                    }
-                }
+        const house = (w, highM) => {
+            if (Math.abs(w.x - x) > far + w.along + w.across || Math.abs(w.z - z) > far + w.along + w.across) return;
+            const cos = Math.cos(w.heading), sin = Math.sin(w.heading), land = ground.landY(w.x, w.z, 0);
+            // Its four walls: across along (cos, -sin), along along (sin, cos), as Scenery.houseAt reads the rect
+            const at = (u, v, out) => { out.x = w.x + u * w.across / 2 * cos + v * w.along / 2 * sin; out.z = w.z - u * w.across / 2 * sin + v * w.along / 2 * cos; return out; };
+            for (const [u0, v0, u1, v1] of WorldEnvironment.HOUSE_SIDES) {
+                const p = at(u0, v0, edge[0]), q = at(u1, v1, edge[1]);
+                face(p.x, p.z, q.x, q.z, land + highM, land + highM, land - W.houseM, land - W.houseM, (p.x + q.x) / 2 - w.x, (p.z + q.z) / 2 - w.z, 0);
             }
+        };
+        if (this.scenery && this.scenery.perTile) {
+            for (const tile of this.scenery.perTile.values()) for (const w of tile.walls || []) house(w, W.houseM);
         }
+        // (and the houses built from the photos, which are in no tile: the chase camera stood inside the restaurant at
+        // the start of leg 7)
+        if (!this.sightHouses) this.sightHouses = typeof WorldSights === 'undefined' ? [] : WorldSights.housesOf((this.config && this.config.id) || '');
+        for (const w of this.sightHouses) house(w, w.highM);
         // (read last: a wall plan made for this list counts as seen)
         held.stamp = this.faceStamp;
         return held;

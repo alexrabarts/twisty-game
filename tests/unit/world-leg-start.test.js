@@ -9,7 +9,7 @@
 // way out; any other starts on the ride at the start line, along it. Then a rider holds the throttle with the bars
 // straight until the bike is on the carriageway, and from there follows its own lane, for 10 s: no crash, never on the
 // land (the off-road run-off), and on the carriageway within the 10 s. The clock starts when the bike moves off
-// (LegStart.movedOff). How much longer or shorter the ride from a bay takes than the ride from the start line did, to
+// (LegStart.movedOff). A yard that lies across the road is ridden out of at the pace of a turn. How much longer or shorter the ride from a bay takes than the ride from the start line did, to
 // the same place on the ride, is printed for each leg with a bay.
 import { describe, test, expect } from '@jest/globals';
 import { loadGame } from '../helpers/load-game.js';
@@ -49,6 +49,8 @@ async function rideOut(env, start, untilS = Infinity, most = RIDE_S) {
         const on = p.index >= 0 && Math.abs(p.lateral) <= p.width / 2;
         if (on) joined = true;
         let steer = 0, throttle = 1, brake = 0;
+        // (a bay that faces the road across it: the rider comes to it at the pace of a turn)
+        if (start.turns && !joined) throttle = v.speed < 5 ? 1 : 0;
         if (joined) {
             const s = p.s;
             if (settled === null || Math.abs(s - settled) > 100) { await env.streamer.settle({ x: v.position.x, z: v.position.z }, s); settled = s; }
@@ -65,7 +67,7 @@ async function rideOut(env, start, untilS = Infinity, most = RIDE_S) {
             // (a pace the tightest bend in the next 60 m allows at 0.7 of the lean cap)
             let curve = 0;
             for (let d = 0; d <= 60; d += 4) curve = Math.max(curve, Math.abs(route.curvatureAt(s + d, 6)));
-            const pace = Math.min(16, curve > 1e-4 ? Math.sqrt(0.7 * G * capTan / curve) : 16);
+            const pace = Math.min(start.turns && Math.abs(err) > 0.3 ? 5 : 16, curve > 1e-4 ? Math.sqrt(0.7 * G * capTan / curve) : 16);
             throttle = v.speed < pace ? 1 : 0;
             brake = v.speed > pace + 1 ? 1 : 0;
         }
