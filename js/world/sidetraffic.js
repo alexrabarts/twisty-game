@@ -96,6 +96,7 @@ class SideTraffic {
         }
         let hit = null;
         for (const car of this.cars) {
+            if (car.wrecked) continue;
             this.drive(car, bike, dt);
             hit = this.contact(car, bike) || hit;
         }
@@ -148,7 +149,9 @@ class SideTraffic {
         const dx = bike.position.x - car.x, dz = bike.position.z - car.z;
         const along = dx * fx + dz * fz, side = dx * fz - dz * fx;
         if (Math.abs(along) > this.size.length / 2 + R.bikeHalfM || Math.abs(side) > this.size.width / 2 + R.bikeHalfM / 2) return null;
-        return (bike.speed || 0) > R.hardMs ? 'crash' : 'stop';
+        if (!((bike.speed || 0) > R.hardMs)) return 'stop';
+        bike.hitVehicle = car;
+        return 'crash';
     }
 
     clear() {

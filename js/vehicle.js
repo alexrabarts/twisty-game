@@ -2644,8 +2644,10 @@ class Vehicle {
                 this.velocity.y -= 20 * deltaTime;
                 const slidX = this.position.x, slidY = this.position.y, slidZ = this.position.z;
                 this.position.add(this.velocity.clone().multiplyScalar(deltaTime));
-                this.velocity.x *= 0.98; // Friction slows the slide
-                this.velocity.z *= 0.98;
+                // (by the time gone: a crash in slow motion goes in finer steps)
+                const slide = Math.pow(0.98, deltaTime * 60); // Friction slows the slide
+                this.velocity.x *= slide;
+                this.velocity.z *= slide;
 
                 // Clamp to the road surface (windowed nearest-segment search)
                 const crashRoadY = this.environment && this.environment.route
@@ -4362,6 +4364,12 @@ class Vehicle {
         const x = Math.min(1, fall.t / (fall.kind === 'tip' ? f.tipS : f.downS));
         fall.down = x * x;
         // The bend turns the bike against the sign of its lean, and the rear steps out to the outside of it
+        if (fall.turn !== undefined) {
+            // Swung round by what it hit (Wreck), and the ground takes the turn out of it
+            fall.turn *= Math.exp(-1.9 * deltaTime);
+            fall.yaw += fall.turn * deltaTime;
+            return;
+        }
         fall.yaw = Math.max(-f.spinMax, Math.min(f.spinMax, fall.yaw - side * f.spin * this.speed * deltaTime));
     }
 
@@ -4374,14 +4382,25 @@ class Vehicle {
         this.group.rotation.set(this.group.rotation.x * (1 - down), fall.heading + fall.yaw, roll);
         // On its side the bike lies on its tyres' edges and its bar end, 0.3 m over its upright origin
         this.group.position.y = this.position.y + 0.3 * down;
+        // Stopped by its front wheel, its rear comes up and over that wheel before it goes down (Wreck)
+        if (fall.pitch) {
+            const up = fall.pitch * Math.sin(Math.PI * Math.min(1, fall.t / 0.62));
+            this.group.rotation.x += up;
+            this.group.position.y += Math.sin(up) * 0.7;
+        }
     }
 
     // Riding again after a crash: the rider is back on the seat in the riding pose, every limb as it was built
     endFall() {
         this.fall = null;
-        if (this.riderFall) this.riderFall.on = false;
+        if (this.riderFall) {
+            if (this.riderFall.doll) this.riderFall.doll.rest();
+            this.riderFall.doll = null;
+            this.riderFall.on = false;
+        }
         if (this.riderBlock) this.riderBlock.on = false;
         if (this.riderHit) this.riderHit.on = false;
+        this.wreckMet = null;
         if (this.rider && this.riderBasePos) {
             this.rider.position.copy(this.riderBasePos);
             this.rider.rotation.set(this.riderBaseRotX || 0, 0, 0);
@@ -4580,6 +4599,19 @@ class Vehicle {
         }
         rf.ground = this.riderGroundY(rf.p.x, rf.p.z);
         rf.grounded = true;
+        // Thrown off at a pace, he is a loose body (Ragdoll), carried along by this fall; a slow topple keeps to the keys
+        rf.doll = null;
+        const rig = { group: this.group, rider, arms: this.arms, legs: this.legs, helmet: this.helmet, lean: rf.lean };
+        if (typeof Ragdoll !== 'undefined' && !rf.rule.withBike && kind !== 'tip' && Math.max(speed, crash.closing) >= Ragdoll.LEAST_MS && Ragdoll.fits(rig)) {
+            const spin = Ragdoll.spin({ kind, speed: Math.max(speed, crash.closing), closing: crash.hit ? crash.closing : 0, heading, low: rf.low });
+            // (against a car or another bike he goes on with most of his own speed, over it or into it: Wreck)
+            const met = this.wreckMet;
+            if (met) {
+                rf.v.set(met.vx, met.vy, met.vz);
+                if (this.riderBlock) this.riderBlock.on = false;
+            }
+            rf.doll = new Ragdoll.Doll(rig, { v: rf.v, spin, ground: (x, z) => this.riderGroundY(x, z), solid: met && met.solid });
+        }
     }
 
     // One step of the rider's own fall, on the physics' time. Gravity, then the ground under him; on the ground the
@@ -4592,6 +4624,22 @@ class Vehicle {
     stepRiderFall(deltaTime) {
         const rf = this.riderFall, k = rf.rule, fall = rf.fall, rule = Vehicle.RIDER_FALL, p = rf.p, v = rf.v;
         rf.t += deltaTime;
+        if (rf.doll) {
+            // A loose body goes its own way; its middle is what the walls and the houses hold out
+            const fromX = p.x, fromZ = p.z, mid = rf.mid || (rf.mid = new THREE.Vector3());
+            rf.doll.step(deltaTime);
+            rf.doll.middle(mid);
+            p.copy(mid);
+            v.set((p.x - fromX) / deltaTime, 0, (p.z - fromZ) / deltaTime);
+            this.holdRiderOut(fromX, fromZ, deltaTime);
+            const ground = this.riderGroundY(p.x, p.z);
+            if (ground - p.y > Vehicle.SLIDE_CLIMB_M) { p.x = fromX; p.z = fromZ; }
+            else rf.ground = ground;
+            if (p.x !== mid.x || p.z !== mid.z) rf.doll.shift(p.x - mid.x, p.z - mid.z, true);
+            rf.grounded = p.y - rf.ground < rule.touchM;
+            rf.slid += Math.hypot(p.x - fromX, p.z - fromZ);
+            return;
+        }
         const x = Math.min(1, rf.t / rf.T), e = x * x * (3 - 2 * x);
         if (k.withBike) {
             const sin = Math.sin(rf.heading), cos = Math.cos(rf.heading);
@@ -4811,6 +4859,7 @@ class Vehicle {
     // (stepRiderFall), and no point of him is under the ground there
     drawRiderFall() {
         const rf = this.riderFall, rider = this.rider, pose = rf.pose;
+        if (rf.doll) { rf.doll.draw(); return; }
         const u = Math.min(1, rf.t / rf.T), calm = rf.fall.calm;
         // `e` is how far he is from the pose he rode in toward the keys: under 1 until the first key
         let e = Vehicle.riderKeyed(rf.rule, u, rf.up, pose);

@@ -1,0 +1,142 @@
+/**
+ * @jest-environment node
+ */
+// A crash: the hit (js/crashphysics.js), the loose rider (js/ragdoll.js) and the damage (js/damage.js).
+import { describe, test, expect } from '@jest/globals';
+import { loadScript, realThree } from '../helpers/load-game.js';
+
+const THREE = realThree();
+// (the cracks and the scratches are painted on a canvas, which node has none of)
+const brush = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+const page = { createElement: () => ({ getContext: () => brush }) };
+const load = (file, name) => new Function('THREE', 'module', 'document', `${loadScript(file)}\nreturn ${name};`)(THREE, undefined, page);
+const CrashPhysics = load('crashphysics.js', 'CrashPhysics'), Ragdoll = load('ragdoll.js', 'Ragdoll'), Damage = load('damage.js', 'Damage');
+
+describe('the hit', () => {
+    const headOn = (kind, mine, theirs, kg = 270) => {
+        const a = CrashPhysics.body('bike', { x: 0, z: 0, vz: mine, kg }), b = CrashPhysics.body(kind, { x: 0, z: 3, vz: theirs });
+        return { a, b, out: CrashPhysics.hit(a, b, { x: 0, z: 1, nx: 0, nz: -1 }) };
+    };
+
+    test('keeps the momentum of the two, whatever they weigh', () => {
+        for (const kind of ['bike', 'hatchback', 'van', 'coach']) for (const [mine, theirs] of [[5, 0], [25, -15], [25, 12]]) {
+            const { a, b, out } = headOn(kind, mine, theirs);
+            expect(a.kg * out.a.dvz + b.kg * out.b.dvz).toBeCloseTo(0, 3);
+            expect(a.kg * out.a.dvx + b.kg * out.b.dvx).toBeCloseTo(0, 3);
+        }
+    });
+
+    test('the energy that is gone is the energy the bodies took in', () => {
+        const { a, b, out } = headOn('hatchback', 25, -15), had = (a.kg * 25 ** 2 + b.kg * 15 ** 2) / 2;
+        const has = (a.kg * (25 + out.a.dvz) ** 2 + b.kg * (-15 + out.b.dvz) ** 2) / 2;
+        expect(out.energy).toBeGreaterThan(0);
+        expect(had - has).toBeCloseTo(out.energy, 0);
+    });
+
+    test('a slow knock bounces and marks little; a fast one crushes and hardly bounces', () => {
+        const slow = headOn('hatchback', 3, 0).out, fast = headOn('hatchback', 25, 0).out;
+        expect(slow.back).toBeGreaterThan(2 * fast.back);
+        expect(fast.b.crush).toBeGreaterThan(3 * slow.b.crush);
+        expect(CrashPhysics.severity(fast.a.crush)).toBe(1);
+    });
+
+    test('the lighter one is thrown the more, and a wall not at all', () => {
+        const { out } = headOn('van', 20, 0), wall = headOn('wall', 12, 0).out;
+        expect(Math.abs(out.a.dvz)).toBeGreaterThan(4 * Math.abs(out.b.dvz));
+        expect(wall.b.dvz).toBeCloseTo(0, 9);
+        expect(wall.b.crush).toBe(0);
+    });
+
+    test('a hit off the middle turns the car', () => {
+        const a = CrashPhysics.body('bike', { x: 0.7, z: 0, vz: 20 }), b = CrashPhysics.body('hatchback', { x: 0, z: 3 });
+        expect(Math.abs(CrashPhysics.hit(a, b, { x: 0.7, z: 1, nx: 0, nz: -1 }).b.spin)).toBeGreaterThan(0.1);
+    });
+
+    test('a head-on is met on the front even when a step has taken the two deep into each other', () => {
+        const a = CrashPhysics.body('bike', { x: 0.5, z: 0.9, vz: 24 }), b = CrashPhysics.body('hatchback', { x: 0, z: 3, vz: -12 });
+        const at = CrashPhysics.face(a, 0, b, Math.PI);
+        expect(at.deep).toBeGreaterThan(0);
+        expect([at.nx, at.nz].map(x => Math.round(x) + 0)).toEqual([0, -1]);
+    });
+});
+
+describe('the damage', () => {
+    const box = () => {
+        const root = new THREE.Group(), mesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1, 4), Object.assign(new THREE.MeshStandardMaterial(), { name: 'paint' }));
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.05), Object.assign(new THREE.MeshStandardMaterial(), { name: 'headlight' }));
+        lamp.position.set(0.3, 0, 2.03);
+        root.add(mesh, lamp);
+        return { root, mesh, lamp };
+    };
+    const hit = { point: new THREE.Vector3(0, 0, 2), dir: new THREE.Vector3(0, 0, -1), depth: 0.4 };
+
+    test('pushes the panel in where it was hit and nowhere else', () => {
+        const { root, mesh } = box();
+        new Damage.Body(root).hit(hit);
+        const P = mesh.geometry.attributes.position;
+        let deepest = Infinity, back = Infinity;
+        for (let i = 0; i < P.count; i++) {
+            const at = new THREE.Vector3().fromBufferAttribute(P, i);
+            if (Math.hypot(at.x, at.y) < 0.15 && at.z > 0) deepest = Math.min(deepest, at.z);
+            back = Math.min(back, at.z);
+            expect(Number.isFinite(at.x + at.y + at.z)).toBe(true);
+        }
+        expect(2 - deepest).toBeGreaterThan(0.2);
+        expect(2 - deepest).toBeLessThan(0.6);
+        expect(back).toBeCloseTo(-2, 6);
+    });
+
+    test('takes a lamp near the hit off, once', () => {
+        const { root, lamp } = box(), body = new Damage.Body(root);
+        expect(body.hit({ ...hit, parts: 3 }).loose).toHaveLength(1);
+        expect(lamp.geometry.index.count).toBe(0);
+        expect(body.hit({ ...hit, parts: 3 }).loose).toHaveLength(0);
+    });
+
+    test('undo gives back the very same model', () => {
+        const { root, mesh, lamp } = box(), was = [mesh.geometry, lamp.geometry], numbers = Array.from(mesh.geometry.attributes.position.array), body = new Damage.Body(root);
+        body.hit({ ...hit, parts: 3 });
+        body.hit({ ...hit, point: new THREE.Vector3(0.9, 0, 0), dir: new THREE.Vector3(-1, 0, 0) });
+        expect(mesh.geometry).not.toBe(was[0]);
+        body.undo();
+        expect([mesh.geometry, lamp.geometry]).toEqual(was);
+        expect(mesh.geometry).toBe(was[0]);
+        expect(Array.from(mesh.geometry.attributes.position.array)).toEqual(numbers);
+        expect(mesh.children).toHaveLength(0);
+    });
+});
+
+describe('the loose rider', () => {
+    const doll = (speed, up, spin, solid = null) => {
+        const rider = new THREE.Group(), v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+        rider.position.y = 1.2;
+        const limb = (root, middle, end) => ({ root, middle, end, mid: () => middle.clone(), at: () => end.clone() });
+        const arm = s => limb(v3(0.19 * s, 0.2, 0), v3(0.25 * s, 0, 0.18), v3(0.25 * s, 0, 0.45)), leg = s => limb(v3(0.1 * s, -0.2, 0), v3(0.16 * s, -0.25, 0.4), v3(0.16 * s, -0.65, 0.25));
+        return new Ragdoll.Doll({ rider, lean: 0.3, helmet: null, arms: { [-1]: arm(-1), 1: arm(1) }, legs: { [-1]: leg(-1), 1: leg(1) } }, { v: v3(0, up, speed), spin: v3(...spin), ground: () => 0, solid });
+    };
+    const run = (d, seconds, dt = 1 / 60) => {
+        const spine = d.points[1].p.distanceTo(d.points[2].p), seen = { stretch: 0, low: 0, high: 0 };
+        for (let t = 0; t < seconds; t += dt) {
+            d.step(dt);
+            seen.stretch = Math.max(seen.stretch, Math.abs(d.points[1].p.distanceTo(d.points[2].p) / spine - 1));
+            for (const { p } of d.points) { seen.low = Math.min(seen.low, p.y); seen.high = Math.max(seen.high, p.y); expect(Number.isFinite(p.x + p.y + p.z)).toBe(true); }
+        }
+        return seen;
+    };
+
+    test('tumbles along the road, holds together, stays on top of it and comes to rest', () => {
+        for (const [speed, up, spin] of [[8, 0, [2, 0, 0]], [20, 2, [5, 0, 2]], [30, 2.5, [-6, 2, 3]]]) {
+            const d = doll(speed, up, spin), seen = run(d, 9);
+            expect(seen.stretch).toBeLessThan(0.15);
+            expect(seen.low).toBeGreaterThan(-0.02);
+            expect(seen.high).toBeLessThan(3);
+            expect(d.middle(new THREE.Vector3()).z).toBeGreaterThan(speed / 4);
+            expect(d.pace()).toBeLessThan(0.3);
+        }
+    });
+
+    test('goes as far in the fine steps of slow motion as in the full ones', () => {
+        const far = dt => { const d = doll(15, 1, [3, 0, 0]); run(d, 0.5, dt); return d.middle(new THREE.Vector3()).z; };
+        expect(Math.abs(far(1 / 240) - far(1 / 60))).toBeLessThan(1);
+    });
+});

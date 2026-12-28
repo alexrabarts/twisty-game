@@ -2517,7 +2517,7 @@ class Traffic {
         const t = Math.min(1, Math.max(0, Number.isFinite(alpha) ? alpha : 1));
         for (const v of this.drawList()) {
             const g = v.carGroup || v.bikeGroup, d = v.draw;
-            if (!d || !d.live || d.group !== g) continue;
+            if (!d || !d.live || d.group !== g || v.wrecked) continue;
             const p = g.position;
             if (d.shown) {
                 if (p.x === d.at.x && p.y === d.at.y && p.z === d.at.z && g.rotation.y === d.at.yaw) {
@@ -2571,6 +2571,8 @@ class Traffic {
             car.setHeadlights(lamps || !!(car.carGroup && car.carGroup.userData.inTube));
             // (a world car waiting to come back at the stage's end stands out of sight: respawnWorldCars)
             if (car.waiting) return;
+            // (one that was hit is the wreck's until the road is clear: Wreck)
+            if (car.wrecked) return;
             car.update(deltaTime);
             if (world && player) car.greet(deltaTime, playerPosition);
             
@@ -2581,6 +2583,7 @@ class Traffic {
         
         // Update all motorcycles with pack dynamics
         this.motorcycles.forEach(motorcycle => {
+            if (motorcycle.wrecked) return;
             motorcycle.update(deltaTime, playerPosition, this.motorcycles, this.cars);
             
         });
@@ -2703,6 +2706,7 @@ class Traffic {
             player.worldCrash(`Rode into ${bike.riderName}`, 'lowside', 'rider');
             // The line of the contact and the other rider's way, for how the player's rider meets it (Vehicle.riderCrash)
             if (player.hitFrom) player.hitFrom(nx, nz, fx * bike.currentSpeed, fz * bike.currentSpeed);
+            player.hitVehicle = bike;
             bike.shakenS = CONTACT.crash.slowS;
             bike.shakeT = 0;
             bike.ghostS = CONTACT.crash.ghostS;
