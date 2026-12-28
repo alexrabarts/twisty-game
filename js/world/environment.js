@@ -2971,14 +2971,19 @@ class WorldEnvironment {
         // (a viaduct's faces cut the land as walls do, on from the walls at its ends: WorldEnvironment.viaductOf)
         for (const via of this.viaducts || []) if (near(via.box)) ride.push(...via.lines);
         const at = p => `${Math.round(p[0] * 1000)},${Math.round(p[2] * 1000)}`;
-        const starts = new Map();
-        for (const run of ride) starts.set(`${run.key}|${at(run.points[0])}`, run);
+        // (every run's two ends named once: named again for each pair of runs, 23 ms in one frame where walls are many)
+        const starts = new Map(), ends = new Map();
+        for (const run of ride) {
+            starts.set(`${run.key}|${at(run.points[0])}`, run);
+            const end = `${run.key}|${at(run.points[run.points.length - 1])}`;
+            (ends.get(end) || ends.set(end, []).get(end)).push(run);
+        }
         const joined = new Set();
         const out = [];
         for (const run of ride) {
             if (joined.has(run)) continue;
             // Not the first piece of its wall when another ends where it starts
-            if (ride.some(other => other !== run && other.key === run.key && at(other.points[other.points.length - 1]) === at(run.points[0]))) continue;
+            if ((ends.get(`${run.key}|${at(run.points[0])}`) || []).some(other => other !== run)) continue;
             const whole = { key: run.key, owner: -1, points: run.points.slice(), out: run.out.slice() };
             for (let next = starts.get(`${run.key}|${at(whole.points[whole.points.length - 1])}`); next && next !== run && !joined.has(next); next = starts.get(`${run.key}|${at(whole.points[whole.points.length - 1])}`)) {
                 joined.add(next);
@@ -4356,11 +4361,15 @@ class WorldEnvironment {
         }
     }
 
+    // The least the builds in the queue get of a frame, however long the rest of the world's step took
+    static get PUMP_LEAST_MS() { return 1; }
+
     // Streams the world round the bike and builds what the 4 ms budget allows.
     // position: {x, z}; s: the ride progress; state: what the guide reads, see WorldGuide.update;
     // dtSec: the simulated time since the last update (0 for a call that is not a step of the ride)
     update(position, s, state = null, budgetMs = WorldStreamer.BUDGET_MS, dtSec = 0) {
         this.lastBike = position;
+        const began = this.streamer.now();
         // A landmark is drawn within LANDMARK_REACH_M: beyond, it is a few pixels and costs the window its triangles
         if (this.landmarkGroup) for (const node of this.landmarkGroup.children) node.visible = Math.hypot(node.position.x - position.x, node.position.z - position.z) < WorldEnvironment.LANDMARK_REACH_M;
         if (this.roadworks) this.roadworks.update(position, Number.isFinite(dtSec) ? dtSec : 0);
@@ -4381,10 +4390,20 @@ class WorldEnvironment {
         // (Scenery.rankCapsSteps): made at once on the frame the square changed it took up to 110 ms
         const square = Scenery.snapped(position), key = `${square.x},${square.z}`;
         if (this.scenery.capsDirty || key !== this.scenery.capsCell) this.streamer.enqueue('caps:window', 0, () => this.scenery.rankCapsSteps(position, false));
-        this.streamer.pump(budgetMs);
-        if (this.town) this.town.update(position);
-        this.scenery.rankStones(position);
-        this.scenery.rankTrees(position);
+        const choose = () => {
+            if (this.town) this.town.update(position);
+            this.scenery.rankStones(position);
+            this.scenery.rankTrees(position);
+        };
+        // (a frame of a ride has one budget for all of it: what the railway, the paths and the choices took comes off the
+        // builds' share. Each had its own before, and the frames where they fell together took 10 to 13 ms here)
+        if (budgetMs === Infinity) {
+            this.streamer.pump(budgetMs);
+            choose();
+        } else {
+            choose();
+            this.streamer.pump(Math.max(WorldEnvironment.PUMP_LEAST_MS, budgetMs - (this.streamer.now() - began)));
+        }
         if (state) this.guide.update(state);
     }
 
