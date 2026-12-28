@@ -3721,6 +3721,10 @@ Photo pass, the Susten looking down the valley. Past the modelled trees a wood w
 
 The owner asked for crashes by the relative momentum of the vehicles, "like pool balls but then taking into account how much energy is absorbed by the vehicles crushing", with that energy setting the damage; bending, scrapes, lost parts, cracked glass, rag dolls for riders and drivers, and slow motion as in a jump. `.agent/system/world.md` ("The crash as physics") has the rules.
 
-- **Numbers**: a 270 kg bike and rider at 25 m/s into a hatchback coming at 15 m/s: the bike goes back at 9.6 m/s, the car slows by 7.8, 176 kJ go into the two bodies. Into a parked one at 5 m/s: 17 % bounce, 6 cm of dent.
+- **Numbers**: a 270 kg bike and rider at 25 m/s into a hatchback coming at 15 m/s: the bike goes back at 9.3 m/s, the car slows by 7.7, 176 kJ go into the two bodies. Into a parked one at 5 m/s: 26 % bounce, 6 cm of dent.
 - **Kept**: which touch is a crash and which a bump (`Traffic.CONTACT`), the restart and the penalty.
 - **Cost**: making the wreck takes 17 to 38 ms once, in the frames the scene holds still at the hit. Tried on both renderers: head-on, side of a van, rear end, a rider of the group, a wall, a slide.
+
+## The lean help is the player's alone (2026-12-28)
+
+The group's bikes are `Vehicle`s too, so the quicker lean out of trouble, on by default from the same day, also leant them: `world-group-pose` read 2.68 m off the plan's line (limit 1) and poses that jumped. A bike made with `{ crew: true }` has no `saveLean`. `rider-guard`'s "has the steer it gives" rides without the help as well: it reads what the guard alone does to the steer.
