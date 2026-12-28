@@ -3747,3 +3747,11 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Crashes had too much speed for two reasons. A rider who ran into the fallen bike and stayed up counted as having no end of weight, and pushed it to his own speed (6 to 34 m/s in one step). And the dents were as deep as the energy alone gives, with nothing for the fork and the tyre: 4.5 m/s into a wall was a third of the worst crash.
 - Measured in the browser: 4.5 m/s into a wall, no dent, no part, no slow motion, 2.4 s to the restart; 7.6 m/s, a small dent; 12 m/s, two thirds of the worst. Two bikes head-on at 36 m/s closing lie still within 8 m.
 - A crash that is shown lasts until all of it is at rest, at most 10 s of the world's time (it was 2.2 s). It is timed by the race clock, as before.
+
+## Joints that hold and break, and riders who brake for a crash (2026-12-28)
+
+- The owner asked that a loose limb resists going the way a joint does not go, up to a force, and is free past it. Elbows and knees were held by lengths alone, so a knee could fold to the front or to a side. Shoulders, elbows, hips and knees now have limits (`Ragdoll` `TUNING.joints`). What a limit takes, and the blow at the limb's end, is counted over 0.03 s; over what the joint bears it breaks.
+- The load is capped by the rider's own pace. Without the cap a man who only lay on his leg broke it: the solver counts a lasting twist again in every pass.
+- In the tests nothing breaks at 2 m/s or against a wall at 12 m/s; from 6 m/s a bad tumble can break a joint; a wall at 28 m/s breaks two. In the browser an 80 mph head-on with a car broke six of eight joints, a shunt into a rider of the group none.
+- A rider who came up to a crash at 34 m/s did not brake, joined it, and slid 150 m out of the picture. Whoever comes up to a crash now brakes at 11 m/s2 from 60 m, and another's bike on its side has a grip of 0.85.
+- The wreck read the ground on the road near the player's bike for every body. Past 14 m from it a body reads the ground under itself.

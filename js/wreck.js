@@ -13,6 +13,10 @@ const Wreck = (() => {
         // A car brakes and scrubs sideways to a stop (m/s2), its spin dying away (a share a second), and goes no further
         // off its line than aside (m)
         brake: 6.5, scrub: 9, spinFade: 2.2, aside: 1.6,
+        // One who comes up to a crash sees it from seeM and brakes at hard (m/s2)
+        seeM: 60, hard: 11,
+        // The grip of another's bike on its side: it stops in the picture
+        grip: 0.85,
         // A rider of the group goes down when the hit changes his speed by this much (m/s); his bike slides at this
         // much of gravity, and is on its side after downS
         fallMs: 2.4, slide: 0.55, downS: 0.42,
@@ -118,10 +122,10 @@ const Wreck = (() => {
             if (spray) for (const way of [1, -1]) this.sparks(at, n.clone().multiplyScalar(way), Math.round(14 + 34 * this.severity), V(v.velocity.x, 0, v.velocity.z).multiplyScalar(0.5));
         }
 
-        static tumble(group, mark, thrown, v, ground) {
+        static tumble(group, mark, thrown, v, ground, grip) {
             const points = Tumble.hull(group, mark.meshes()), turned = Tumble.thrown(group, thrown);
             if (points.length < 8) return null;
-            const body = new Tumble.Body(group, points, { v: V(v.x, 0, v.z).add(turned.v), spin: turned.spin, ground });
+            const body = new Tumble.Body(group, points, { v: V(v.x, 0, v.z).add(turned.v), spin: turned.spin, ground, grip });
             // (what the hit bent down stands on the road from the first frame)
             body.lift();
             body.draw(group);
@@ -177,7 +181,7 @@ const Wreck = (() => {
             if (kind === 'bike') {
                 const pace = Math.hypot(one.vx - their.vx, one.vz - their.vz), yaw = group.rotation.y;
                 const mark = other.damage || (other.damage = new Damage.Body(group, (o) => o === rider));
-                one.body = Scene.tumble(group, mark, { into: pace > 0 ? -(b.dvx * Math.sin(yaw) + b.dvz * Math.cos(yaw)) / pace : 0, closing: out.closing, side: -one.low, spin: one.spin }, { x: one.vx, z: one.vz }, this.ground);
+                one.body = Scene.tumble(group, mark, { into: pace > 0 ? -(b.dvx * Math.sin(yaw) + b.dvz * Math.cos(yaw)) / pace : 0, closing: out.closing, side: -one.low, spin: one.spin }, { x: one.vx, z: one.vz }, this.ground, RULE.grip);
             } else one.tilt = this.tilt(one.from, one.from.yaw, kind);
             this.bodies.push(one);
         }
@@ -228,8 +232,18 @@ const Wreck = (() => {
                 near.length = 0;
                 if (traffic) for (const other of [...traffic.cars, ...traffic.motorcycles]) {
                     const g = groupOf(other);
-                    if (g && g.visible && !other.waiting && !other.wrecked && Math.hypot(g.position.x - v.position.x, g.position.z - v.position.z) < 60) near.push(other);
+                    if (g && g.visible && !other.waiting && !other.wrecked && Math.hypot(g.position.x - v.position.x, g.position.z - v.position.z) < 80) near.push(other);
                 }
+            }
+            // Whoever comes up to it on the road brakes as hard as he can
+            for (const other of near) {
+                if (other.wrecked || !(other.currentSpeed > 0)) continue;
+                const { position: p, rotation } = groupOf(other), s = Math.sin(rotation.y), c = Math.cos(rotation.y);
+                const comes = [v.position, ...this.bodies.map(one => one.group.position)].some(q => {
+                    const x = q.x - p.x, z = q.z - p.z, ahead = x * s + z * c;
+                    return ahead > 0 && ahead < RULE.seeM && Math.abs(x * c - z * s) < 3 + ahead * 0.12;
+                });
+                if (comes) other.currentSpeed = Math.max(0, other.currentSpeed - RULE.hard * dt);
             }
             const mine = this.mine || (this.mine = { player: true, group: v.group, kind: 'bike', met: new Map() });
             if (!v.fallingOffCliff) this.pair(mine, this.bodies, dt);
@@ -740,7 +754,7 @@ class CrashCine {
         return { HOLD_S: 0.09, HOLD: 0.03, SLOW: [0.34, 0.15], SHOW_S: [0.32, 0.72], EASE_S: 0.35, IN_S: 0.28, AWAY_M: 8.2, IN_M: 1.6, LOW_M: 1.5, OVER_GROUND_M: 0.4, FOV: 44, LEAST: 0.15, LEAST_HIT: 0.3,
             // Everything in the crash stays in the picture (Wreck.Scene.cast), in this share of it (the bars take some of
             // its height), from no further than MOST_M
-            SHARE: 0.74, MOST_M: 60 };
+            SHARE: 0.74, MOST_M: 130 };
     }
 
     // `at` where they met; `clear(eye, at)` whether nothing stands between; a crash too small for a scene gives null

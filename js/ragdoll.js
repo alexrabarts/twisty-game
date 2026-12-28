@@ -17,6 +17,17 @@ const Ragdoll = (() => {
         // Against a bike or another rider: what comes back of a knock, and the grip; one who starts in it (he sat on it)
         // is let out at leaveMs once he has had leaveS to get clear by himself
         knock: 0.1, rub: 0.4, leaveS: 0.5, leaveMs: 1.5,
+        // How a joint may go, and what it bears before it breaks (N m s of twist, gathered over jointS), on an arm of `arm` m. A hinge (elbow,
+        // knee): how far past straight, and how far to a side when straight and the more when bent, as the limb turns in
+        // its socket (all as sines). A socket (shoulder, hip): the least and the most its upper half points to the front,
+        // out from the body and in across it
+        jointS: 0.03, hold: 0.7,
+        // The blow at a limb's end counts over blowMs (m/s in a step), on an arm of armM; and how much a twist counts
+        blowMs: 1, armM: 0.25, twist: 0.35,
+        joints: {
+            elbow: { arm: 0.3, past: 0.05, side: 0.2, turns: 0.95, bears: 9.5 }, knee: { arm: 0.4, past: 0.05, side: 0.1, turns: 0.5, bears: 25 },
+            shoulder: { arm: 0.3, back: -0.7, out: 1, across: -0.65, bears: 13 }, hip: { arm: 0.4, back: -0.3, out: 0.75, across: -0.35, bears: 30 }
+        },
         // The most a point goes in a second (a stop, for a step that went wrong)
         mostMs: 32,
         weights: [5, 22, 18, 2, 1.5, 2, 1.5, 5, 3, 5, 3], radius: [0.15, 0.16, 0.15, 0.06, 0.05, 0.06, 0.05, 0.075, 0.08, 0.075, 0.08]
@@ -69,6 +80,13 @@ const Ragdoll = (() => {
                 this.links.push({ root: k ? 1 : -1, of: limb.root, j: limb.i, least: a, most: a, stiff: 1 });
                 // An elbow and a knee open to straight and close until the two halves meet, no more
                 this.links.push({ root: k ? 1 : -1, of: limb.root, j: limb.i + 1, least: (a + b) * 0.38, most: (a + b) * 0.995, stiff: 0.8 });
+            }
+            // Each limb's two joints, and what is on them now. One that starts past its limit (a rider hung off to a side)
+            // has that for its limit
+            this.joints = [];
+            for (const [at, of, upper, lower] of [[ARM, CHEST, 'shoulder', 'elbow'], [LEG, HIPS, 'hip', 'knee']]) for (const [k, side] of [[0, -1], [1, 1]]) {
+                this.joints.push({ mid: at[k], of, side, name: upper, rule: TUNING.joints[upper], load: 0, took: 0, broken: false, slack: null });
+                this.joints.push({ mid: at[k], of, side, name: lower, rule: TUNING.joints[lower], hinge: lower === 'knee' ? -1 : 1, load: 0, took: 0, broken: false, slack: null });
             }
             // (the shoulders and the hips' sockets, in the torso's own axes: they turn with it)
             this.sockets = { [CHEST]: rig.arms, [HIPS]: rig.legs };
@@ -140,6 +158,7 @@ const Ragdoll = (() => {
                 if (far > most) w.a.multiplyScalar(most / far);
                 point.was.copy(point.p);
                 point.p.add(w.a);
+                (point.came || (point.came = V())).copy(w.a);
                 point.p.y -= T.gravity * dt * dt;
             }
             for (const point of P) (point.pre || (point.pre = V())).copy(point.p);
@@ -154,9 +173,11 @@ const Ragdoll = (() => {
             for (let n = 0; n < T.passes; n++) {
                 this.axes();
                 for (const link of this.links) this.hold(link);
+                this.limit();
                 for (const thing of this.things) this.touch(thing, dt, n === T.passes - 1);
                 P.forEach((point, i) => this.land(point, T.radius[i], dt, n === T.passes - 1));
             }
+            this.strain(dt);
             w.c.set(0, 0, 0);
             P.forEach(({ p, was }, i) => w.c.addScaledVector(w.b.subVectors(p, was), T.weights[i] / this.mass / dt));
             const fast = Math.hypot(w.c.x, w.c.z), less = fast > this.most.along ? 1 - this.most.along / fast : 0, high = Math.max(0, w.c.y - this.most.up);
@@ -251,6 +272,71 @@ const Ragdoll = (() => {
             w.b.multiplyScalar((far - want) / far * link.stiff / (wa + wb));
             P[i].p.addScaledVector(w.b, wa);
             B.p.addScaledVector(w.b, -wb);
+        }
+
+        // Every whole joint kept in the way a body's goes: what is past it is turned back, and what that takes is counted
+        limit() {
+            const T = TUNING, P = this.points, w = this.axes(), j = this.own || (this.own = { x: V(), y: V(), z: V(), root: V(), up: V(), low: V(), front: V(), side: V(), off: V() });
+            j.x.copy(w.x); j.y.copy(w.y); j.z.copy(w.z);
+            for (const joint of this.joints) {
+                if (joint.broken) continue;
+                const { mid, of, side, rule, hinge } = joint, M = P[mid], E = P[mid + 1];
+                this.socket(of, side, j.root);
+                const a = j.up.subVectors(M.p, j.root).length();
+                if (!(a > 1e-4)) continue;
+                j.up.divideScalar(a);
+                const slack = joint.slack || (joint.slack = [0, 0, 0]), first = this.t <= this.dt * 1.01;
+                // (one limit: how far past it he is along the unit `way`, turned back by the two ends' weights)
+                const keep = (n, past, way, arm, tip, base) => {
+                    if (first) slack[n] = Math.max(slack[n], past);
+                    const over = past - slack[n];
+                    if (!(over > 0)) return;
+                    const wt = 1 / T.weights[tip], wb = 1 / T.weights[base], back = Math.min(over, 1) * arm * T.hold / (wt + wb);
+                    P[tip].p.addScaledVector(way, -back * wt);
+                    P[base].p.addScaledVector(way, back * wb);
+                    joint.took += back * arm;
+                };
+                if (!hinge) {
+                    const front = j.up.dot(j.z), out = j.up.dot(j.x) * side;
+                    keep(0, rule.back - front, j.off.copy(j.z).negate(), a, mid, of);
+                    keep(1, out - rule.out, j.off.copy(j.x).multiplyScalar(side), a, mid, of);
+                    keep(2, rule.across - out, j.off.copy(j.x).multiplyScalar(-side), a, mid, of);
+                    continue;
+                }
+                const b = j.low.subVectors(E.p, M.p).length();
+                // The hinge's axis is the torso's right, square to the limb's upper half: a limb straight out to a side has none
+                j.side.copy(j.x).addScaledVector(j.up, -j.x.dot(j.up));
+                const square = j.side.length();
+                if (!(b > 1e-4) || square < 0.35) continue;
+                j.low.divideScalar(b);
+                j.side.divideScalar(square);
+                // (the way an elbow folds; a knee folds the other)
+                j.front.crossVectors(j.up, j.side).multiplyScalar(hinge);
+                const folds = j.low.dot(j.front), aside = j.low.dot(j.side), sign = aside < 0 ? -1 : 1;
+                keep(0, -folds - rule.past, j.off.copy(j.front).negate(), b, mid + 1, mid);
+                keep(1, Math.abs(aside) - rule.side - rule.turns * Math.max(0, folds), j.off.copy(j.side).multiplyScalar(sign), b, mid + 1, mid);
+            }
+        }
+
+        // What each joint had to bear in this step: over what it can, it breaks, and nothing but its skin holds it then
+        strain(dt) {
+            const T = TUNING, fade = Math.exp(-dt / T.jointS);
+            // (put out of a car's side in one step he is not stopped harder than he came: along, or down from a height)
+            const P = this.points, w = s(), fastest = Math.hypot(this.most.along, 5);
+            for (const joint of this.joints) {
+                // (and the blow: what stopped or threw its far end in this step goes through it, on a short arm)
+                const at = P[joint.mid + (joint.hinge ? 1 : 0)], blow = Math.min(fastest, w.a.subVectors(at.p, at.was).sub(at.came).length() / dt);
+                joint.took *= T.twist;
+                joint.took += Math.max(0, blow - T.blowMs) * T.weights[joint.mid + (joint.hinge ? 1 : 0)] * T.armM * dt;
+                // (no more than his pace can put on it: a leg he only lies on is twisted for long, and does not break)
+                const most = 2 * fastest * T.weights[joint.mid + (joint.hinge ? 1 : 0)] * joint.rule.arm * dt / T.jointS;
+                joint.load = joint.load * fade + Math.min(joint.took / dt, most);
+                joint.took = 0;
+                if (joint.broken || !(joint.load > joint.rule.bears)) continue;
+                joint.broken = true;
+                // (a broken elbow or knee closes as far as the flesh lets it)
+                if (joint.hinge) for (const link of this.links) if (link.root === joint.side && link.of === joint.of && link.j === joint.mid + 1) link.least *= 0.35;
+            }
         }
 
         land(point, radius, dt, last) {

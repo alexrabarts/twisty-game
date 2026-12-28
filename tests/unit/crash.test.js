@@ -135,6 +135,45 @@ describe('the loose rider', () => {
         }
     });
 
+    // How far a knee is bent the way no knee goes (the sine): the shin to the front of the thigh, or to its side
+    const wrong = (d, k) => {
+        const knee = d.joints.find(j => j.name === 'knee' && j.side === k), w = d.axes(), right = w.x.clone(), P = d.points;
+        const up = P[knee.mid].p.clone().sub(d.socket(knee.of, k, new THREE.Vector3())).normalize(), low = P[knee.mid + 1].p.clone().sub(P[knee.mid].p).normalize();
+        const side = right.addScaledVector(up, -right.dot(up));
+        if (side.length() < 0.5) return 0;
+        const front = new THREE.Vector3().crossVectors(up, side.normalize());
+        return Math.max(low.dot(front), Math.abs(low.dot(side)) - 0.6);
+    };
+    const hit = (d, seconds, wall) => { d.solid = (p, r) => { if (p.z > wall - r) { p.z = wall - r; return 'side'; } return false; }; run(d, seconds, 1 / 240); };
+
+    test('a joint holds the way a body goes, and a fall at a walking pace breaks none', () => {
+        for (const spin of [[0, 0, 0], [6, 0, 2], [0, 5, 0]]) {
+            const d = doll(2, 1, spin);
+            let worst = 0;
+            for (let t = 0; t < 2.5; t += 1 / 240) { d.step(1 / 240); for (const k of [-1, 1]) worst = Math.max(worst, wrong(d, k)); }
+            expect(d.joints.filter(j => j.broken && j.name !== 'elbow' && j.name !== 'shoulder').map(j => `${spin} ${j.name}`)).toEqual([]);
+            expect(worst).toBeLessThan(0.55);
+        }
+    });
+
+    test('a hard blow breaks joints, and a broken one goes any way', () => {
+        const slow = doll(6, 1, [3, 0, 0]), hard = doll(28, 1, [3, 0, 0]);
+        hit(slow, 1.5, 2); hit(hard, 1.5, 2);
+        const broken = (d) => d.joints.filter(j => j.broken).length;
+        expect(broken(slow)).toBe(0);
+        expect(broken(hard)).toBeGreaterThan(1);
+        // The shin pulled up in front of a level thigh: a whole knee brings it back, a broken one lets it be
+        const pulled = (loose) => {
+            const d = doll(0, 0, [0, 0, 0]);
+            run(d, 0.3);
+            for (const joint of d.joints) { joint.broken = loose; joint.rule = { ...joint.rule, bears: Infinity }; }
+            let worst = 0;
+            for (let t = 0; t < 0.4; t += 1 / 60) { for (const k of [8, 10]) { const w = d.axes(); d.points[k].p.addScaledVector(w.z, 0.03).addScaledVector(w.y, 0.03); } d.step(1 / 60); worst = Math.max(worst, wrong(d, 1), wrong(d, -1)); }
+            return worst;
+        };
+        expect(pulled(true)).toBeGreaterThan(pulled(false) + 0.2);
+    });
+
     // A bike of 180 kg that lies or slides, as Wreck hands it to him
     const lying = (z, vz = 0) => {
         const bike = { v: new THREE.Vector3(0, 0, vz), key: {}, at: new THREE.Vector3(0, 0, z), q: new THREE.Quaternion(), boxes: [[0, 0.3, 0, 0.9, 0.3, 0.25]] };
