@@ -177,7 +177,7 @@ class LandShade {
     // at 14 km: land 3 to 8 km off read hue 170 to 180, greener than the sky behind it. The browser probe world-haze
     // (tools/terrain-check.mjs) holds each band to the photos
     static get HAZE() {
-        return { perM: 1 / 4400, baseY: 1500, scaleM: 6000, onset: 2, most: 0.94, desat: 0.85, air: { s: 0.5, v: 0.58 } };
+        return { perM: 1 / 4400, baseY: 1500, scaleM: 6000, onset: 2, most: 0.94, desat: 0.85, hue: 214 / 360, air: { s: 0.5, v: 0.58 } };
     }
 
     // The air of the stage in play (WorldLooks.airOf: measured on that stage's own photos), or null for LandShade.HAZE's
@@ -242,10 +242,13 @@ class LandShade {
         const display = fog.clone().convertLinearToSRGB();
         display.getHSL(hsl);
         const { s, v } = LandShade.stageAir || LandShade.HAZE.air;
+        // (a day's horizon is paler and greener than the air in front of a slope: hue 200 there against the photos' 214.
+        // The low sun's gold and pink stay the sky's own)
+        const h = hsl.h > 0.5 && hsl.h < LandShade.HAZE.hue ? LandShade.HAZE.hue : hsl.h;
         // HSV (h, s, v) to HSL for Color.setHSL
         const l = v * (1 - s / 2);
         const sl = l > 0 && l < 1 ? (v - l) / Math.min(l, 1 - l) : 0;
-        out.setHSL(hsl.h, sl, l).convertSRGBToLinear();
+        out.setHSL(h, sl, l).convertSRGBToLinear();
         return out.lerp(fog, Math.min(1, Math.max(0, weather)));
     }
 
@@ -638,11 +641,24 @@ vec2 landTilt = vec2(0.0);
         vec3 up = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
         vec4 rough = landFar(vLandPos, dist);
         float steep = smoothstep(0.12, 0.42, 1.0 - abs(up.y));
+        // A steep face is read from the side it faces as well: from above alone the pattern is drawn out down it
+        float upright = smoothstep(0.2, 0.45, 1.0 - abs(up.y));
+        if (upright > 0.0) {
+            bool east = abs(up.x) > abs(up.z);
+            // (ribs and gullies: three times as tall as they are wide, wandering)
+            float along = (east ? vLandPos.z : vLandPos.x) * 1.2 + vLandPos.y * 0.25;
+            vec4 across = landFar(vec3(along, 0.0, vLandPos.y * 0.36), dist);
+            rough = mix(rough, vec4(across.xy, east ? vec2(0.0, across.z) : vec2(across.z, 0.0)), upright);
+        }
         // Bare rock breaks out of a steep slope in patches; between them the slope's own colour, lighter and darker
-        float bare = steep * smoothstep(0.46, 0.62, rough.x * 0.55 + rough.y * 0.45);
+        float bare = smoothstep(0.2, 0.46, 1.0 - abs(up.y)) * smoothstep(0.44, 0.62, rough.x * 0.4 + rough.y * 0.6);
         float tone = dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2));
-        vec3 rock = vec3(1.04, 1.0, 0.95) * (tone * 0.55 + 0.085) * (0.72 + 0.6 * rough.x);
-        vec3 land = diffuseColor.rgb * (0.6 + 0.5 * rough.x + 0.3 * rough.y);
+        // (thickets, hollows and stony ground: the photos' slopes 1 to 8 km off hold three times the contrast that a soft
+        // noise gave, and it is in patches with an edge)
+        float patchy = smoothstep(0.3, 0.7, rough.x), lie = smoothstep(0.3, 0.7, rough.y);
+        // (where the noise crosses its middle is a line: the cracks between the ribs)
+        vec3 rock = vec3(1.04, 1.0, 0.95) * (tone * 0.55 + 0.085) * (0.62 + 0.42 * rough.x + 0.5 * smoothstep(0.0, 0.34, abs(rough.x - 0.5) + 0.35 * abs(rough.y - 0.5)));
+        vec3 land = diffuseColor.rgb * (0.5 + 0.46 * patchy + 0.42 * lie) * mix(vec3(0.92, 1.0, 0.94), vec3(1.07, 1.0, 1.02), lie);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(land, rock, bare * 0.75), farShare);
         landTilt = rough.zw * mix(${f(LandShade.FAR.tilt)}, ${f(LandShade.FAR.tiltSteep)}, steep) * farShare;
     }

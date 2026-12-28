@@ -47,7 +47,7 @@ export TWISTY_CHROME="<path to Chrome for Testing>"
 node tools/world/photomatch.mjs --round 2
 ```
 
-- `--only <file>` matches one photo. `--max <n>` stops after n photos in the world.
+- `--only <file>` matches one photo, or several with commas between. `--light day` draws every photo by day under a clear sky, whatever the leg's own look. `--max <n>` stops after n photos in the world.
 - `--margin <m>` also matches photos up to m metres outside the drawn world (default 300).
 - `--no-game` skips the browser: it fits the poses and measures the photos only.
 - `--world <id>` names the stage to load (default `tremola`).

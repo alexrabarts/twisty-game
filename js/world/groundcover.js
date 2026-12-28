@@ -197,7 +197,7 @@ const GroundCover = {
     },
 
     // Colours of the surface (linear): the soil between the clumps, straw at the tips of dry grass, stone
-    SOIL: [0.085, 0.062, 0.038],
+    SOIL: [0.085, 0.073, 0.04],
     STRAW: [0.40, 0.32, 0.15],
     STONE: [0.2, 0.19, 0.17],
 
@@ -258,7 +258,8 @@ if (uGroundCover > 0.0) {
             wg /= sum; ws /= sum; wl /= sum;
             float grain = 0.85 + 0.3 * pat.a;
             vec3 blade = macro * mix(0.95, 0.8 + 0.38 * pat.r, uCoverClumps) * grain;
-            blade = mix(blade, ${v3(G.STRAW)} * (0.6 + 0.5 * pat.r), pat.r * pat.r * pat.r * (0.05 + 0.4 * dry) * uCoverClumps);
+            // (at the ground's own brightness: straw of one brightness stood on dark grass as pale yellow discs)
+            blade = mix(blade, ${v3(G.STRAW)} * baseLum * (0.7 + 0.5 * pat.r) / ${f(lum(G.STRAW))}, pat.r * pat.r * pat.r * (0.05 + 0.4 * dry) * uCoverClumps);
             // On steep ground the bare layer is the rock's own scree, not brown soil
             vec3 soil = mix(${v3(G.SOIL)} * baseLum * 0.7 / ${f(lum(G.SOIL))}, base * 0.85, steep) * grain;
             vec3 rock = ${v3(G.STONE)} * (0.5 + 0.4 * pat.g) * (0.8 + 0.4 * m1);
@@ -500,11 +501,13 @@ reflectedLight.indirectDiffuse *= uIndirect;
                     const scale = G.STONE_SCALE[0] + (G.STONE_SCALE[1] - G.STONE_SCALE[0]) * grade * grade, grey = 0.45 + 0.3 * G.hash(ia, ib, 7);
                     put(job.stones, x, out.y - scale * G.STONE_SINK, z, turn, scale, G.STONE_FLAT, rank, 0.30 * grey, 0.285 * grey, 0.26 * grey);
                 } else if (pick < stoneShare + tuftShare) {
-                    const scale = G.TUFT_SCALE[0] + (G.TUFT_SCALE[1] - G.TUFT_SCALE[0]) * grade, dry = G.hash(ia, ib, 8), tint = 0.8 + 0.45 * G.hash(ia, ib, 9);
+                    const scale = G.TUFT_SCALE[0] + (G.TUFT_SCALE[1] - G.TUFT_SCALE[0]) * grade, dry = G.hash(ia, ib, 8), tint = 0.68 + 0.3 * G.hash(ia, ib, 9);
                     // The land's own colour, turned toward straw on the dry ones
-                    const d = dry * dry * dry * 0.5;
+                    // (the straw at the land's own brightness, and no tuft brighter than the grass it stands in: seen from
+                    // the saddle the pale ones were yellow stars on dark ground)
+                    const d = dry * dry * dry * 0.5, k = (c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722) * 1.25 / (G.STRAW[0] * 0.2126 + G.STRAW[1] * 0.7152 + G.STRAW[2] * 0.0722);
                     put(job.tufts, x, out.y - 0.02, z, turn, scale, 1, rank,
-                        (c[0] * (1 - d) + G.STRAW[0] * d) * tint, (c[1] * (1 - d) + G.STRAW[1] * d) * tint, (c[2] * (1 - d) + G.STRAW[2] * d) * tint);
+                        (c[0] * (1 - d) + G.STRAW[0] * k * d) * tint, (c[1] * (1 - d) + G.STRAW[1] * k * d) * tint, (c[2] * (1 - d) + G.STRAW[2] * k * d) * tint);
                 }
             }
         }

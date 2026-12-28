@@ -165,7 +165,7 @@ Object.defineProperties(WorldLooks, {
     //                     of the village at the start in the evening), so the leg's one measure is the lookout's
     stageAir: {
         value: Object.freeze({
-            'gotthard-north': Object.freeze({ s: 0.45, v: 0.55, photos: 13 }),
+            'gotthard-north': Object.freeze({ s: 0.45, v: 0.47, photos: 13 }),
             // (the tour's legs over the same land: the lookout's photos are leg 1's end and leg 2's start)
             'airolo-lookout': Object.freeze({ from: 'gotthard-north', photos: 0 }),
             'lookout-andermatt': Object.freeze({ from: 'gotthard-north', photos: 0 }),
@@ -198,7 +198,7 @@ Object.defineProperties(WorldLooks, {
             // to 37.6 (drier grass: its green share 0.58 to 0.30, the photos' 0.29), the whole picture 28.9 to 19.9.
             // The land 0.6 to 3 km stayed at 23 to 25 (the photos' forest there is darker and bluer). The skyline is the
             // height data's: 0.47 degrees from the photos' (the photos' own fit to the data 0.43)
-            'airolo-lookout': Object.freeze({ horizonSpan: 0.15, hazePerM: 1 / 6000, palette: Object.freeze({ grass: [0.25, 0.27, 0.165], dry: [0.34, 0.33, 0.22] }), photos: 12 }),
+            'airolo-lookout': Object.freeze({ horizonSpan: 0.15, hazePerM: 1 / 6000, palette: Object.freeze({ grass: [0.265, 0.265, 0.205], dry: [0.36, 0.335, 0.27], rock: [0.355, 0.345, 0.33], scree: [0.45, 0.435, 0.405] }), photos: 12 }),
             // Leg 2: most of its photos are the same view as leg 1's (the lookout, where both pass): leg 1's land, haze
             // and sky, at the shared scenery's full share. 19 photos, the lookout and the hotel at Andermatt: whole
             // picture 37.3 to 34.7, sky 66.8 to 58.4, land from 3 km 53.2 to 48.5, near 42.3 to 41.6, land 0.6 to 3 km
@@ -220,7 +220,7 @@ Object.defineProperties(WorldLooks, {
             'susten-gadmen': Object.freeze({ from: 'airolo-lookout', sceneryScale: 1, photos: 22 }),
             'gadmen-innertkirchen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.33, 0.31, 0.2], dry: [0.44, 0.39, 0.26], rock: [0.5, 0.48, 0.44], scree: [0.56, 0.54, 0.5] }), sceneryScale: 1, photos: 12 }),
             'innertkirchen-guttannen': Object.freeze({ from: 'gadmen-innertkirchen', photos: 0 }),
-            'guttannen-grimsel': Object.freeze({ from: 'airolo-lookout', hazePerM: 1 / 9000, palette: Object.freeze({ grass: [0.3, 0.31, 0.22], dry: [0.36, 0.35, 0.3], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), sceneryScale: 1, photos: 2 }),
+            'guttannen-grimsel': Object.freeze({ from: 'airolo-lookout', hazePerM: 1 / 9000, palette: Object.freeze({ grass: [0.305, 0.3, 0.245], dry: [0.38, 0.352, 0.3], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), sceneryScale: 1, photos: 2 }),
             // Legs 9 and 10 (worlds/furka): leg 8's high-pass land, haze and sky (the same rock above the tree line); no
             // photo of their own matched yet
             'grimsel-furka': Object.freeze({ from: 'guttannen-grimsel', photos: 0 }),
