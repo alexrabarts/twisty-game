@@ -487,8 +487,10 @@ if (edgeAt > 0.0) {
     // The detail of land far off: rock, scree and hummocks whose size grows with the distance, so a hill has something to
     // see at 1 km and at 10 km and none of it shimmers. Past the near noise the land had one pattern 170 m wide, and every
     // mountain read as a blur. From `fromM` metres off, whole at `fullM`; the smallest pattern is `share` of the distance
-    // (about 3 pixels of a screen 900 high), and it tilts the light by `tilt`, more on a steep slope
-    static get FAR() { return { fromM: 250, fullM: 1100, share: 0.003, leastM: 2, tilt: 0.12, tiltSteep: 0.34 }; }
+    // (about 3 pixels of a screen 900 high), and it tilts the light by `tilt`, more on a steep slope.
+    // Where the land is a wood, crowns of `crownM` metres, or of `crownPx` of the distance where that is more, tilted by `crownTilt`,
+    // coming in over `woodM`, and nearer, over `floorM`, the dark floor of a wood between the modelled trees
+    static get FAR() { return { fromM: 250, fullM: 1100, share: 0.003, leastM: 2, tilt: 0.12, tiltSteep: 0.34, crownM: 6, crownPx: 0.0065, crownTilt: 0.35, woodM: [350, 900], floorM: [50, 220] }; }
     static get FAR_GLSL() {
         const F = LandShade.FAR, f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
         return `
@@ -513,6 +515,26 @@ vec4 landFar(vec3 at, float dist) {
     vec3 a = landNoiseSlope(at.xz / size + b.yz * 0.7);
     vec3 fine = a * (0.36 * (1.0 - way)) + b * mix(0.29, 0.36, way) + c * mix(0.21, 0.29, way) + d * mix(0.14, 0.21, way) + vec3(0.07 * way, 0.0, 0.0), broad = mix(c, d, way);
     return vec4(fine.x, broad.x, fine.yz + broad.yz * 0.4);
+}
+// The crowns of a wood seen from above, one to a cell of size metres: (how high in the crown, 0 in the gaps, its own
+// tone, its slope). One point to a cell and no search of the cells beside it: a crown stays inside its own cell
+vec4 landCrown(vec2 p, float size, mat2 turn) {
+    p = turn * p / size;
+    vec2 i = floor(p), from = fract(p) - 0.5 - 0.42 * (vec2(landHash(i), landHash(i + 17.3)) - 0.5);
+    float own = landHash(i + 5.7), wide = 0.22 + 0.24 * own, d = length(from) / wide;
+    float high = max(0.0, 1.0 - d * d) * (0.55 + 0.45 * own);
+    return vec4(high, own, high > 0.0 ? (from / wide) * turn * -2.0 : vec2(0.0));
+}
+// Three layers of them, each turned and of its own size, the highest crown over the rest: one layer alone is a grid
+vec4 landCrowns(vec2 p, float size) {
+    vec4 a = landCrown(p, size, mat2(0.8, 0.6, -0.6, 0.8)), b = landCrown(p + 31.7, size * 1.31, mat2(0.92, -0.39, 0.39, 0.92)), c = landCrown(p + 77.1, size * 0.83, mat2(0.28, 0.96, -0.96, 0.28));
+    a = b.x > a.x ? b : a;
+    return c.x > a.x ? c : a;
+}
+// The crowns at a distance: of a size that holds ${f(F.crownPx)} of the distance, doubled a step at a time, two steps mixed
+vec4 landWood(vec2 p, float dist) {
+    float step2 = log2(max(1.0, dist * ${f(F.crownPx)} / ${f(F.crownM)})), size = ${f(F.crownM)} * pow(2.0, floor(step2));
+    return mix(landCrowns(p, size), landCrowns(p, size * 2.0), smoothstep(0.3, 0.7, fract(step2)));
 }`;
     }
 
@@ -642,6 +664,14 @@ vec2 landTilt = vec2(0.0);
     float near = 1.0 - smoothstep(120.0, 1400.0, dist);
     diffuseColor.rgb *= mix(1.0, 0.5 + 1.0 * fine, near * uDetail) * (0.86 + 0.28 * broad) * (1.0 + (tuft - 0.5) * 0.5 * uDetail);
     float farShare = smoothstep(${f(LandShade.FAR.fromM)}, ${f(LandShade.FAR.fullM)}, dist) * uDetail;
+    // A wood is told by its colour, dark and green (LandShade.PALETTE.forest). Its floor between the modelled trees, which
+    // stand thinner than a wood does, was one bright green: it is dark, with litter and scrub on it
+    float wood = dist > ${f(LandShade.FAR.floorM[0])} ? smoothstep(1.35, 1.7, vColor.g / max(0.002, vColor.r)) * (1.0 - smoothstep(0.05, 0.085, dot(vColor.rgb, vec3(0.3, 0.5, 0.2)))) * uDetail : 0.0;
+    if (wood > 0.0) {
+        float litter = landNoise(vLandPos.xz * 0.23);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.78, 0.55, 0.62), vec3(1.0, 0.72, 0.7), litter), wood * smoothstep(${f(LandShade.FAR.floorM[0])}, ${f(LandShade.FAR.floorM[1])}, dist));
+        wood *= smoothstep(${f(LandShade.FAR.woodM[0])}, ${f(LandShade.FAR.woodM[1])}, dist);
+    }
     if (farShare > 0.0) {
         vec3 up = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
         vec4 rough = landFar(vLandPos, dist);
@@ -663,8 +693,17 @@ vec2 landTilt = vec2(0.0);
         // (where the noise crosses its middle is a line: the cracks between the ribs)
         vec3 rock = vec3(1.04, 1.0, 0.95) * (tone * 0.55 + 0.085) * (0.84 + 1.3 * speck + 0.3 * smoothstep(0.0, 0.12, abs(speck)));
         vec3 land = diffuseColor.rgb * (0.97 + 1.5 * speck) * (1.0 + vec3(0.25, 0.0, 0.05) * speck);
+        bare *= 1.0 - 0.75 * wood;
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(land, rock, bare * 0.75), farShare);
         landTilt = rough.zw * mix(${f(LandShade.FAR.tilt)}, ${f(LandShade.FAR.tiltSteep)}, steep) * farShare;
+    }
+    if (wood > 0.0) {
+        // (a glade here and there)
+        float glade = landNoise(vLandPos.xz * 0.011);
+        wood *= smoothstep(0.24, 0.36, glade);
+        vec4 crown = landWood(vLandPos.xz, dist);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * vec3(1.0, 0.86, 0.9) * (0.38 + (0.9 + 0.5 * crown.y) * crown.x) * (0.7 + 0.7 * glade), wood);
+        landTilt = mix(landTilt, crown.zw * ${f(LandShade.FAR.crownTilt)}, wood);
     }
 }` : stone ? `#include <color_fragment>
 {

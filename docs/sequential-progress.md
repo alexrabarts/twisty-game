@@ -3712,3 +3712,7 @@ The owner tried it with the line and asked for it as the default. `Vehicle.SAVE_
 - Times on the boards from before were ridden without the help.
 
 The same day the owner found four times too much on the road: `Vehicle.SAVE_LEAN.gain` is 1, twice as fast at the most. `world-edge-lean` and `tuning-defaults`, which measure other parts of the lean to the last bit, ride without the help.
+
+## Woods on the far slopes (2026-12-28)
+
+Photo pass, the Susten looking down the valley (IMG 7144). Past the modelled trees a wood was one flat green. The land's shader tells a wood by its colour and draws crowns on it from 350 m, whole at 900 m (`LandShade.FAR.woodM`): three turned layers of one crown to a cell, of 6 m or 0.65% of the distance, tilted to the sun, with glades. One layer alone stood in rows like knitting. Crowns drawn from 90 m on looked like pea pods, so nearer (`floorM`) the ground between the modelled trees is the dark floor of a wood.
