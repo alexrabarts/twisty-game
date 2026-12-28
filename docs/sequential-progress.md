@@ -3664,3 +3664,12 @@ The owner, the same day: "that wall looks too high". Walls and rails between the
 - **The tour map's lines** of legs 2, 3, 6 and 7 still ran to the old stops: made again (`tools/world/tourmap.mjs`; the places' positions fed back from the present file, as every leg is built).
 - **A piece of sidewalk ran into the mouth of the hotel's yard** 4 cm over it. A segment is tested along its kerb and between its rows now (`TownGround.readGate`).
 - **Tests that named the old road**: the sidewalk count of leg 3 (246 on the whole town, 113 from the hotel on), and two places on the Gotthard leg, 673.6 m further along. The paving test compares the mask with the rule sharpened as the mask is.
+
+## The far slopes no longer look like camouflage (2026-12-28)
+
+The far pattern of the photo pass (`LandShade.landFar`) had two sizes of noise and a step in it. A step draws the noise's own outlines, so a hillside was covered in blots of one size, and the cliffs in smears that all leant one way. The owner saw it from the lookout.
+
+- Four sizes are added now, each weaker than the one under it, each turned and bent by the slope of the one above. The finest is 3 pixels of a screen 900 high (it was 8). No step in the land's tone.
+- Bare rock keeps its step, over the four sizes: its patches have ragged edges.
+- The measure of the photo pass (`detail`, the contrast in a region) had gone up with the blots. It counts contrast and does not see shape, so a picture has to be looked at from the wide views as well.
+- Frame at the lookout on the mini, WebGL: 8.3 ms, 9.1 ms before.
