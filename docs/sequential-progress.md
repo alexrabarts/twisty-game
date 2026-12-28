@@ -3539,3 +3539,9 @@ The owner saw rocks pop in with more detail, and trees fade in quickly, and aske
 - **Trees**: a change of level takes 16% of its distance (4% before) and a new tile's trees 1.6 s (0.6) on WebGPU; every fade 1.2 s (0.5) on WebGL.
 
 A minute of leg 3, High: 60 frames a second in both renderers, the work of a frame as before (median 11.7 and 9.2 ms, 11.6 and 9.0 before).
+
+## The bank's ends closed, and laid in short pieces (2026-12-28)
+
+The bank under a side road's hanging edge (PR 121) had two faults, found by its full run: an open end was a wall end with an open side beside it, and over a long segment one face hung over a hollow. It is now laid in pieces of 4 m at the most (`RoadMesh.BANK_PIECE_M`), and an end that no segment goes on from is closed down to the land (`bankEnd`).
+
+world-spikes: andermatt-goeschenen and susten-gadmen pass again; goeschenen-susten's flaps 10 to 3 (limit 2). The known counts of world-meets came down with the bank on eight legs (tremola's ledges 10 to 4, airolo-lookout's 7 to 3), and three in world-spikes (bare on guttannen-grimsel 144 to 99).
