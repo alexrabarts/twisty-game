@@ -180,11 +180,12 @@ describe('the ride before with the block set is the ride now with every multipli
     // assist's hold (WorldPhysics.holdSpeedMs, 2026-11-27), held by tests/unit/hairpin-assist.test.js. Nor the ground
     // contact that lets the bike leave the ground (WorldPhysics.offGround, 2026-12-02), held by
     // tests/unit/world-jumps.test.js: it follows the ground's own curve where the commit before eased the height
+    // (nor the faster lean out of trouble, Vehicle.SAVE_LEAN, 2026-12-28: tests/unit/lean-test.test.js)
     async function world(G0, where, character, bike) {
         const rows = [];
         const own = where.physics;
         if (G0 === game) where.physics = { ...own, edgeLean: null, holdSpeedMs: 0, offGround: false };
-        const out = await rideSpan(G0, where, { s0: 7650, s1: 8450, speed: advisedPace(G0, where, 18), character, bike, watch: v => rows.push(state(v)) });
+        const out = await rideSpan(G0, where, { s0: 7650, s1: 8450, speed: advisedPace(G0, where, 18), character, bike, watch: v => { v.saveLean = null; rows.push(state(v)); } });
         where.physics = own;
         return { rows, out };
     }

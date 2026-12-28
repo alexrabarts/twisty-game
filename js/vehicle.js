@@ -548,6 +548,9 @@ const LEG_OFFROAD = { drag: 0.15, grip: 0.7, floorSpeed: 10 };
 // BASE_TOP_MS, 106 mph, or more): it is that whoever rides it. A bike without it has its class's.
 // `engine` is the engine's kind (single, parallel-twin, v-twin, triple, four, v4): the voice the sound gives it
 // (js/sound.js Sound.ENGINES, .agent/system/sound.md).
+// The faster lean out of trouble (Vehicle.SAVE_LEAN)
+const SAVE_LEAN = Object.freeze({ on: true, gain: 1, aheadS: 1.6, stepS: 0.16, clearM: 0.6, fullM: 1.2 });
+
 const BIKE_MODELS = {
     bike01_z650: { kind: 'naked', cls: 'naked', engine: 'parallel-twin', kg: 187, spare: 0.33, name: 'Middleweight naked twin', year: 2020, paint: 0x010101, mirror: true, rearBrake: 'right', drive: 'chain', pose: { torsoLean: 0.24 } },
     bike02_speed_triple: { kind: 'naked', cls: 'naked', engine: 'triple', kg: 214, spare: 0.66, name: 'Naked triple, matt black', year: 2018, paint: 0x020202, mirror: true, rearBrake: 'left', drive: 'chain', luggage: true, pose: { torsoLean: 0.3 } },
@@ -635,6 +638,7 @@ class Vehicle {
         
         // State variables
         this.leanAngle = 0; // radians (positive = right lean)
+        this.saveLean = SAVE_LEAN;
         this.leanVelocity = 0;
         this.steeringAngle = 0;
         this.handlebarAngle = 0; // radians, the world bike's handlebar angle (the low-speed turn), positive with positive input
@@ -3571,7 +3575,7 @@ class Vehicle {
         let rate = -u * world.leanRate * speedFactor * character * (this.rearLoad ? Vehicle.steerUnderThrottle(this.rearLoad, this.worldThrottle) : 1);
         if (u !== 0 && Math.sign(u) === Math.sign(lean)) rate *= world.pickUpBoost;
 
-        // (a trial of the handling, LeanTest: about to run off the road and steering back in, the bike leans faster)
+        // (running out of road and steering back in, the bike leans faster: SAVE_LEAN)
         if (this.saveLean) {
             const path = this.pathAhead(rate, leanLimit, this.savePath || (this.savePath = {}), (1 - Math.abs(u)) ** 2 * world.selfRighting);
             // The edge outside the bike's own turn: a path over the inside one is mended by turning less, one over the
@@ -3917,6 +3921,12 @@ class Vehicle {
         this.lineWeight = handlebarShare > 0 ? Math.min(1, share * fade * Math.abs(u)) : 0;
         return rate * (1 - weight) + weight * WorldAssist.LINE_GAIN * (lineLean - this.leanAngle);
     }
+
+    // A bike that runs out of road on the outside of its turn leans faster while its rider steers back, as if he turned
+    // harder; the most lean is the same (the owner tried it blind and asked for it on every ride, 2026-12-28). `gain` is how
+    // much faster at the most (1 is twice as fast; four times was too much for the owner, the same day), and its path is read `aheadS` ahead. A path that passes `clearM`
+    // inside the edge starts the help, and one `fullM` further out has all of it. `on`: false reads the path alone
+    static get SAVE_LEAN() { return SAVE_LEAN; }
 
     // The bike's path as it is steered now, read ahead with the lean going on at `rate` to the limit, against the road's
     // own bend (`saveLean`): how surely it runs off the road at each side, 0 to 1. `offLeft` is the +lateral edge.

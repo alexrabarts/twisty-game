@@ -44,6 +44,8 @@ function onRoad(gap, { character = middle, level = null } = {}) {
     const route = new WorldRoute(samplesOf(straight(3000)), {});
     const ground = new WorldGround(route, fakeData({ tiles: allTiles(-1, 0, -1, 6), zone: x => (Math.abs(x) <= HALF ? 1 : 0) }));
     const v = new Vehicle(new THREE.Scene(), null, character, character.bikes[0], { model: false });
+    // (what this file holds, without the faster lean out of trouble, Vehicle.SAVE_LEAN: tests/unit/lean-test.test.js)
+    v.saveLean = null;
     v.environment = { physics: WorldPhysics, route, ground };
     v.assistLevel = level;
     v.position.set(HALF - gap, 100, 40);

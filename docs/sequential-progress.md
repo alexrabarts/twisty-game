@@ -3702,3 +3702,13 @@ The owner could not feel the test's faster lean, and asked for the rate alone to
 ## The path line is red for the outside only (2026-12-28)
 
 The owner: the line was almost always red with the path over the inside edge, which is no trouble, as the rider can turn less. `Vehicle.saveOut` is now the share over the edge outside the bike's own turn (by the steering, or the lean with the bars straight), and the line is red for that alone. The help read the outside edge before too. A path that has left the road at one edge no longer counts for the other. The text says "Running wide", "Inside edge" or "On course".
+
+## The faster lean is on for every ride (2026-12-28)
+
+The owner tried it with the line and asked for it as the default. `Vehicle.SAVE_LEAN` (gain 3, 1.6 s ahead) is on in every new `Vehicle`, so the physics tests ride with it. The most lean is as it was.
+
+- **The test and the line** stay for later questions: `?test=lean` now compares with the bike without the help, and a test kept from before ends (a new key), as it would have taken the help away every other kilometre. With the debug line on, a ride keeps its time unless the bike is the one without the help or the strength was changed.
+- **Changed test**: `hairpin-assist`'s line capture rides without the help. It compares frames until the bike nears the line's radius, and with the help the bike was there after 10 frames, not over 10.
+- Times on the boards from before were ridden without the help.
+
+The same day the owner found four times too much on the road: `Vehicle.SAVE_LEAN.gain` is 1, twice as fast at the most. `world-edge-lean` and `tuning-defaults`, which measure other parts of the lean to the last bit, ride without the help.
