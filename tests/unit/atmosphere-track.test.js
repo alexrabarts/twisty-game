@@ -385,7 +385,7 @@ describe('Graphics sky and rebake', () => {
                 uZenith: colour(), uMid: colour(), uGlowColor: colour(), uCloudLit: colour(), uCloudShadow: colour(),
                 uMountain: colour(), uSunColor: colour(), uSunDir: { value: new THREE.Vector3() },
                 uCoverage: number(), uStars: number(), uMoon: number(), uSunIntensity: number(), uGlow: number(),
-                uFogBlend: number(), uMountains: number()
+                uFogBlend: number(), uMountains: number(), uCumulus: number()
             }
         });
     };
@@ -493,7 +493,7 @@ describe('Game atmosphere', () => {
             skyUniforms: {
                 uZenith: colour(), uMid: colour(), uGlowColor: colour(), uCloudLit: colour(), uCloudShadow: colour(), uMountain: colour(),
                 uSunColor: colour(), uSunDir: { value: new THREE.Vector3() }, uCoverage: number(), uStars: number(), uMoon: number(),
-                uSunIntensity: number(), uGlow: number(), uFogBlend: number(), uMountains: number()
+                uSunIntensity: number(), uGlow: number(), uFogBlend: number(), uMountains: number(), uCumulus: number()
             }
         });
         // A world's environment: its road surface is RoadSurface's wetness

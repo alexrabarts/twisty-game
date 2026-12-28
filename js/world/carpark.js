@@ -60,17 +60,7 @@ class CarPark {
             // road (the owner: "i want us to park up with other bikes"). The khaki bike with the black case and its
             // neighbour with a second one stand as in the owner's photo; the rest fill the yard in the same way
             '-27539.74,-8067.01': {
-                bikes: [
-                    { kind: 'bike16_superadv', x: -27525.38, z: -8061.41, heading: 2.856 }, { kind: 'bike06_z750', x: -27526.57, z: -8061.8, heading: 2.786, helmet: 0xc9ccd0 },
-                    { kind: 'bike13_panigale', x: -27527.75, z: -8062.18, heading: 2.876 }, { kind: 'bike12_tracer9gt', x: -27528.94, z: -8062.57, heading: 2.806 },
-                    { kind: 'bike02_speed_triple', x: -27530.13, z: -8062.96, heading: 2.826, box: true }, { kind: 'bike10_tiger900', x: -27531.32, z: -8063.35, heading: 2.866, box: true, helmet: 0x15171a },
-                    { kind: 'bike04_scrambler', x: -27532.5, z: -8063.73, heading: 2.776 }, { kind: 'bike19_hornet600', x: -27533.69, z: -8064.12, heading: 2.846, helmet: 0xe8e8e4 },
-                    { kind: 'bike08_xsr900', x: -27535.62, z: -8055.38, heading: -2.600 }, { kind: 'bike05_g310gs', x: -27536.71, z: -8054.77, heading: -2.670, box: true },
-                    { kind: 'bike11_duke990', x: -27537.81, z: -8054.17, heading: -2.580 }, { kind: 'bike01_z650', x: -27538.9, z: -8053.56, heading: -2.650, helmet: 0x8c1f1c },
-                    { kind: 'bike10_tiger900', x: -27550.16, z: -8074.75, heading: 1.810, box: true, helmet: 0x15171a }, { kind: 'bike12_tracer9gt', x: -27549.86, z: -8076.22, heading: 1.740, box: true },
-                    { kind: 'bike13_panigale', x: -27549.61, z: -8077.45, heading: 1.830 }, { kind: 'bike07_mt09_black', x: -27549.36, z: -8078.67, heading: 1.760, helmet: 0xe8e8e4 },
-                    { kind: 'bike16_superadv', x: -27549.11, z: -8079.9, heading: 1.780 }, { kind: 'bike06_z750', x: -27548.86, z: -8081.12, heading: 1.820, box: true }
-                ]
+                bikes: typeof YARD_BIKES === 'undefined' ? [] : YARD_BIKES
             }
         };
     }

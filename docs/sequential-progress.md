@@ -3689,3 +3689,12 @@ The owner could not feel the test's faster lean, and asked for the rate alone to
 - **The rate**: up to four times (`LeanTest.RULE.gain` 3, was 1). The hairpin assist, which is added after it at its own pace, took part of the faster rate back; it no longer slows a bike down that is being helped off an edge. Counts kept from the weaker help are dropped.
 - **Debug mode** (`js/leanline.js`, key I): the path as a band on the road, green on course and red where it runs off, with the lean rate in force. I steps through the faster lean, the plain bike and off; [ and ] change the strength. Such a ride keeps no time.
 - **What the path is**: `Vehicle.pathAhead`, one reading for the help and the picture. The band is red with the bars straight too, where no help is given: the help answers a rider who steers back.
+
+## The full run on release 135 (2026-12-28)
+
+387 of 440 parts green. Five were new against release 130, and none is a fault of the game:
+
+- `world-contact` and `world-group` read "car in car" on the Tremola at s 2,929: their helper gave the motorcycles of the traffic, which stand on a car's group, the box of a 4.2 m car. They have a bike's box now. The game's own check found no contact in the same frames.
+- `atmosphere-track` built a sky without the cloud uniform of the new sky.
+- `world-offroad-bikes` holds that no file of the land names a bike: the list of bikes in the yard at Innertkirchen went to `js/traffic.js` (`YARD_BIKES`), beside the bikes of the traffic.
+- `world-land-seams`: six stages have fewer lines and their counts came down (goeschenen-susten 496 to 164, susten-gadmen 218 to 54, airolo-lookout 111 to 32). Four are still over: gotthard-north 61 (58), innertkirchen-guttannen 532 (511), guttannen-grimsel 69 (59), furka-hospental 25 (24).
