@@ -50,6 +50,7 @@ def build():
 
     k.begin("body")
     body.shell(finish)
+    body.cabin(-0.12, 1.24, 0.42, seats=[(0.4, 0.8, 0.28, 0.5), (-0.33, 0.8, 0.28, 0.72)], dash=(0.8, 1.13), shelf=1.78, wheel=(0.4, 1.12, 0.68))
     # Shut lines: the cab door, and the sliding door with its rail
     for z in (0.945, 0.0, -0.9):
         body.patch(z - 0.005, z + 0.005, 2.3, 6.9 if z < 0.5 else 6.0, "vent", lift=-0.004)
@@ -77,7 +78,7 @@ def build():
     # The tail: two doors with a window each, their handle, the plate and a step
     body.plate(-1, (0, 1.05), (0.012, 1.3), "vent", out=-0.004)
     for side in (-1, 1):
-        body.plate(-1, (side * 0.36, 1.38), (0.56, 0.42), "glass")
+        body.plate(-1, (side * 0.36, 1.38), (0.56, 0.42), "cabin")
     body.plate(-1, (-0.07, 0.98), (0.1, 0.03), "trim")
     body.plate(-1, (0.3, 0.7), (0.44, 0.11), "plate")
     k.box((1.5, 0.06, 0.07), (0, 0.42, tail - 0.01), "trim", bevel=0.01)
@@ -95,7 +96,8 @@ def build():
         k.begin(name, tuple(body.point(-2.1, 6.1, side)))
         body.patch(-2.13, -1.98, 5.9, 6.3, "brake", sides=(side,))
 
-    k.finish(OUT, budget=4500, alone=("wheel",))
+    body.glaze()
+    k.finish(OUT, budget=6000, alone=("wheel",))
     preview(k, "van", height=0.95)
 
 

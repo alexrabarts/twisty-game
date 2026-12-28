@@ -80,6 +80,40 @@ describe('the kinds of a world\'s traffic', () => {
         }
         for (const [name, k] of Object.entries(K)) expect(Math.abs(counts[name] / 4000 - k.share)).toBeLessThan(0.025);
     });
+
+    test('about half of the drivers and the riders wave, each the same every time, and the riders of a group keep one speed', () => {
+        for (const slot of [3, 20]) {
+            let waves = 0;
+            for (let i = 0; i < 4000; i++) {
+                const a = Traffic.spawnOf('tremola', slot, i), b = Traffic.spawnOf('tremola', slot, i);
+                expect([a.waves, a.look]).toEqual([b.waves, b.look]);
+                if (a.waves) waves++;
+            }
+            expect(Math.abs(waves / 4000 - 0.5)).toBeLessThan(0.03);
+        }
+        const speeds = [20, 21, 22, 23, 24, 25].map(slot => Traffic.spawnOf('tremola', slot, 5).speed);
+        expect(new Set(speeds.slice(0, 3)).size).toBe(1);
+        expect(new Set(speeds.slice(3)).size).toBe(1);
+        expect(Traffic.spawnOf('tremola', 20, 5).kind).toBe('bike');
+    });
+
+    test('a driver who waves puts the arm up as the player nears, holds it, and takes it down again', () => {
+        const poses = [];
+        const car = { waves: true, direction: -1, waveArm: { pose: k => poses.push(k) }, carGroup: { visible: true, position: new THREE.Vector3(), rotation: { y: 0 } } };
+        const step = z => game.Car.prototype.greet.call(car, DT, { x: 2, z });
+        // (the car faces +z: the player comes from ahead, at 200 m, 40 m, and is then past it)
+        for (let i = 0; i < 60; i++) step(200);
+        expect(poses.length).toBe(0);
+        for (let i = 0; i < 60; i++) step(40);
+        expect(poses[poses.length - 1]).toBeCloseTo(1, 6);
+        for (let i = 0; i < 60; i++) step(-20);
+        expect(poses[poses.length - 1]).toBe(0);
+        // One who does not wave never moves the arm
+        const still = poses.length;
+        car.waves = false;
+        for (let i = 0; i < 60; i++) step(40);
+        expect(poses.length).toBe(still);
+    });
 });
 
 describe('the kinds and their models', () => {
@@ -96,6 +130,22 @@ describe('the kinds and their models', () => {
 });
 
 describe.each(stagesFor(ALL_STAGES))('the kinds on %s', (id) => {
+    test('two groups of three riders come the other way, and the traffic steps with them in it', async () => {
+        const env = await loadStage(id);
+        const traffic = new Traffic(new THREE.Scene(), env, game.CHARACTERS[0].name);
+        traffic.dropCrew();
+        const riders = traffic.cars.filter(car => car.vehicleKind === 'bike');
+        expect(riders.length).toBe(6);
+        expect(riders.every(car => car.direction === -1)).toBe(true);
+        const at = env.route.sample(env.startS + 40, {});
+        const player = new THREE.Vector3(at.x, at.y, at.z), before = riders.map(car => sOf(env.route, car));
+        for (let i = 0; i < 300; i++) traffic.update(DT, player, 0);
+        riders.forEach((car, i) => expect(sOf(env.route, car)).toBeLessThan(before[i] + 1e-6));
+        for (let g = 0; g < 2; g++) for (let k = 1; k < 3; k++) {
+            expect(Math.abs(sOf(env.route, riders[3 * g + k]) - sOf(env.route, riders[3 * g + k - 1]))).toBeGreaterThan(4);
+        }
+    }, 240000);
+
     test('every kind keeps its box on the carriageway at every 2 m of the ride', async () => {
         const env = await loadStage(id);
         const route = env.route;
