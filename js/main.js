@@ -5757,8 +5757,8 @@ class Game {
             const near = StopScene.facesNear((x, z, reach) => env.cameraFaces(x, z, reach), (eye.x + at.x) / 2, (eye.z + at.z) / 2, 12);
             return EndShot.faceShare(near, at, eye, 0) >= 1;
         };
-        this.crashCine = this.drone || this.stopScene ? null : CrashCine.begin(this.wreck, v, { ground: over, clear });
-        if (this.crashCine) this.crashCine.view = StopScene.showBars(document);
+        this.crashCine = this.drone || this.stopScene ? null : CrashCine.begin(this.wreck, v, { ground: over, clear, from: this.camera });
+        if (this.crashCine && !this.crashCine.calm) this.crashCine.view = StopScene.showBars(document);
     }
 
     // One step of it on the physics' time; it is over as soon as the bike is put back on the road
@@ -5775,7 +5775,7 @@ class Game {
         if (this.wreck) this.wreck.end();
         this.wreck = null;
         this.vehicle.hitVehicle = null;
-        if (this.crashCine) StopScene.hideBars(this.crashCine.view);
+        if (this.crashCine && this.crashCine.view) StopScene.hideBars(this.crashCine.view);
         this.crashCine = null;
         this.fixedTimeStep = 1 / 60;
     }

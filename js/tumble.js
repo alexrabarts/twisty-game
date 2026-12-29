@@ -7,7 +7,7 @@ const Tumble = (() => {
         // nose over tail, round, and over its side (m2)
         middleM: 0.52, about: [0.3, 0.27, 0.09],
         // On the road: how much of a knock comes back, the grip of metal on it, and of a wheel that rolls
-        bounce: 0.12, grip: 0.5, roll: 0.03,
+        bounce: 0.12, grip: 0.65, roll: 0.03,
         // The turning dies by this a second in the air, and by the second on the ground
         dieS: [0.25, 2.2],
         // At a front-on hit the rear comes up at no more than this (rad/s): the weight then rises to under the point where

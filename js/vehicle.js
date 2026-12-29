@@ -2647,7 +2647,10 @@ class Vehicle {
                 this.position.add(this.velocity.clone().multiplyScalar(deltaTime));
                 // (by the time gone: a crash in slow motion goes in finer steps)
                 // (a bike that is a body of its own finds its grip where it touches: Tumble)
-                const slide = this.fall && this.fall.body ? 1 : Math.pow(0.98, deltaTime * 60);
+                // (on its side in the world it scrapes to a stop at slideG of gravity, as its rider does beside it)
+                const going = Math.hypot(this.velocity.x, this.velocity.z);
+                const slide = this.fall && this.fall.body ? 1 : this.worldPhysics && this.fall && this.fall.hull
+                    ? Math.max(0, 1 - Vehicle.FALL.slideG * 9.81 * deltaTime / Math.max(1e-6, going)) : Math.pow(0.98, deltaTime * 60);
                 this.velocity.x *= slide;
                 this.velocity.z *= slide;
 
@@ -6503,7 +6506,7 @@ Vehicle.TAIL_LIGHT_INTENSITY = 1.0;
 // Seconds of riding the line capture's hold looks ahead for a tight bend (Vehicle.tightAhead)
 Vehicle.HOLD_LOOK_S = 1.5;
 
-Vehicle.FALL = Object.freeze({ downS: 0.45, tipS: 0.8, spin: 0.07, spinMax: 1.3, sparkS: 0.08, sparkSpeed: 4 });
+Vehicle.FALL = Object.freeze({ downS: 0.45, tipS: 0.8, spin: 0.07, spinMax: 1.3, sparkS: 0.08, sparkSpeed: 4, slideG: 0.75 });
 
 // How the rider comes off, by what caused the crash. Whoever raises a crash names the class of its cause
 // (this.crashWhy: the third argument of worldCrash, or set beside `crashed = true`), and this one table gives the kind

@@ -349,3 +349,21 @@ describe('the bike on the road', () => {
         }
     });
 });
+
+describe('which crash is shown slowly', () => {
+    const CrashCine = load('wreck.js', 'CrashCine');
+    const shot = (wreck) => {
+        const v = { position: new THREE.Vector3(), yawAngle: 0 }, from = { position: new THREE.Vector3(0, 3, -8), fov: 60 };
+        const cine = CrashCine.begin({ sliding: false, dropped: false, closing: 0, severity: 0, ...wreck }, v, { ground: () => 0, clear: () => true, from });
+        return cine && (cine.calm ? 'back' : 'slow');
+    };
+
+    test('a hit on another bike at a pace, a hard hit on anything, a fast fall; the rest only goes back', () => {
+        expect(shot({ struck: 'bike', speed: 20, closing: 3 })).toBe('slow');
+        expect(shot({ struck: 'bike', speed: 4, closing: 15 })).toBe('slow');
+        expect(shot({ struck: 'hatchback', speed: 18, severity: 0.6 })).toBe('slow');
+        expect(shot({ struck: 'hatchback', speed: 11, severity: 0.1 })).toBe('back');
+        expect(shot({ sliding: true, speed: 12, severity: 0.06 })).toBe('back');
+        expect(shot({ struck: 'bike', speed: 6, closing: 5, dropped: true })).toBe(null);
+    });
+});

@@ -65,7 +65,7 @@ const Wreck = (() => {
             }
             const player = CrashPhysics.body('bike', { x: v.position.x, z: v.position.z, vx: sin * speed, vz: cos * speed,
                 kg: Vehicle.bikeKgOf(v.model) + Vehicle.riderKgOf(v.character) });
-            const kind = !group ? 'wall' : Scene.kindOf(other);
+            const kind = this.struck = !group ? 'wall' : Scene.kindOf(other);
             // Where they met: the bike's end or side that faces the thing, and the thing's own side that faces the bike
             let nx, nz, x, z, their;
             if (group) {
@@ -751,38 +751,52 @@ class CrashCine {
     // HOLD_S by the clock on the wall at HOLD, then the world at SLOW (a hard hit the slower) for SHOW_S of its own time
     // (a hard hit the longer), then back to full over EASE_S. AWAY_M off, LOW_M up, going in by IN_M over the shot
     static get TUNING() {
-        return { HOLD_S: 0.09, HOLD: 0.03, SLOW: [0.34, 0.15], SHOW_S: [0.32, 0.72], EASE_S: 0.35, IN_S: 0.28, AWAY_M: 8.2, IN_M: 1.6, LOW_M: 1.5, OVER_GROUND_M: 0.4, FOV: 44, LEAST: 0.15, LEAST_HIT: 0.45,
+        return { HOLD_S: 0.09, HOLD: 0.03, SLOW: [0.34, 0.15], SHOW_S: [0.32, 0.72], EASE_S: 0.35, IN_S: 0.28, AWAY_M: 8.2, IN_M: 1.6, LOW_M: 1.5, OVER_GROUND_M: 0.4, FOV: 44, LEAST: 0.15, LEAST_HIT: 0.45, BIKES_MS: 10,
             // Everything in the crash stays in the picture (Wreck.Scene.cast), in this share of it (the bars take some of
-            // its height), from no further than MOST_M
-            SHARE: 0.74, MOST_M: 130 };
+            // its height) and in WIDE of its width, from no further than MOST_M
+            SHARE: 0.58, WIDE: 0.64, MOST_M: 150 };
     }
 
-    // `at` where they met; `clear(eye, at)` whether nothing stands between; a crash too small for a scene gives null
-    static begin(wreck, v, { ground, clear }) {
+    // `at` where they met; `clear(eye, at)` whether nothing stands between. A crash too small for a scene is `calm`: the
+    // riding camera (`from`) goes back until bike and rider are both in the picture. One the rider stays with gives null
+    static begin(wreck, v, { ground, clear, from = null }) {
         const T = CrashCine.TUNING;
-        if (!(wreck.severity >= (wreck.sliding ? T.LEAST : T.LEAST_HIT))) return null;
-        return new CrashCine(wreck, v, { ground, clear });
+        // (two bikes fold little, each taking half, but both riders come off: there the pace says it)
+        const bikes = wreck.struck === 'bike' && !wreck.dropped && Math.max(wreck.speed, wreck.closing) >= T.BIKES_MS;
+        const calm = !bikes && !(wreck.severity >= (wreck.sliding ? T.LEAST : T.LEAST_HIT));
+        if (calm && (!from || wreck.dropped || v.fallingOffCliff || !(wreck.speed >= Wreck.RULE.slideMs))) return null;
+        return new CrashCine(wreck, v, { ground, clear, from, calm });
     }
 
-    constructor(wreck, v, { ground, clear }) {
+    constructor(wreck, v, { ground, clear, from = null, calm = false }) {
         const T = CrashCine.TUNING, mix = ([a, b]) => a + (b - a) * wreck.severity;
         Object.assign(this, { wreck, ground, wall: 0, t: 0, w: 0, rate: T.HOLD, slow: mix(T.SLOW), show: mix(T.SHOW_S), done: false });
         const heading = Number.isFinite(v.rodeYaw) ? v.rodeYaw : v.yawAngle;
         this.at = { x: v.position.x, y: v.position.y + 0.7, z: v.position.z };
         this.side = 0;
+        this.low = T.LOW_M;
+        this.fov = T.FOV;
+        if (calm) { this.calm = true; this.rate = this.slow = 1; }
         // (from a little ahead, looking back at them, the clearer side; round to the back when both are shut)
-        for (const deg of (wreck.other ? [128, -128, 105, -105, 78, -78, 150, -150, 50, -50] : [78, -78, 100, -100, 58, -58, 135, -135, 25, -25])) {
+        for (const deg of calm ? [] : (wreck.other ? [128, -128, 105, -105, 78, -78, 150, -150, 50, -50] : [78, -78, 100, -100, 58, -58, 135, -135, 25, -25])) {
             const a = heading + deg * Math.PI / 180, eye = this.eye(a, 0);
             if (Math.abs(eye.y - this.at.y) > 2.5 || !clear(eye, this.at) || !clear(this.eye(a, 1), this.at)) continue;
             this.a = a;
             this.side = 1;
             break;
         }
+        if (!this.side && from) {
+            // (no room at a side, or no scene: from where the riding camera is)
+            this.side = 1;
+            this.a = Math.atan2(from.position.x - this.at.x, from.position.z - this.at.z);
+            this.low = Math.max(T.LOW_M, Math.min(5, from.position.y - v.position.y));
+            if (calm) this.fov = from.fov;
+        }
     }
 
     eye(a, u) {
         const T = CrashCine.TUNING, back = this.back || 0, r = T.AWAY_M - T.IN_M * u + back, x = this.at.x + Math.sin(a) * r, z = this.at.z + Math.cos(a) * r, under = this.ground(x, z);
-        let y = Math.max(this.at.y - 0.7 + T.LOW_M + back * 0.2, Number.isFinite(under) ? under + T.OVER_GROUND_M : -Infinity);
+        let y = Math.max(this.at.y - 0.7 + this.low + back * 0.2, Number.isFinite(under) ? under + T.OVER_GROUND_M : -Infinity);
         // (from further off a rise of the land may stand between: up until it sees over)
         if (back > 1) for (const f of [0.3, 0.45, 0.6, 0.75, 0.9]) {
             const land = this.ground(this.at.x + (x - this.at.x) * f, this.at.z + (z - this.at.z) * f);
@@ -796,7 +810,7 @@ class CrashCine {
         const T = CrashCine.TUNING;
         this.wall += dt;
         this.t += dt * this.rate;
-        this.rate = this.wall < T.HOLD_S ? T.HOLD : this.t < this.show ? this.slow : Math.min(1, this.rate + dt * (1 - this.slow) / T.EASE_S);
+        this.rate = this.calm ? 1 : this.wall < T.HOLD_S ? T.HOLD : this.t < this.show ? this.slow : Math.min(1, this.rate + dt * (1 - this.slow) / T.EASE_S);
         this.w = Math.min(1, this.w + dt / T.IN_S);
         if (!v.crashed) { this.done = true; this.rate = 1; }
     }
@@ -813,7 +827,7 @@ class CrashCine {
             for (const one of cast) { least = Math.min(least, one[k]); most = Math.max(most, one[k]); }
             this.at[k] += ((least + most) / 2 - this.at[k]) * near;
         }
-        const tall = Math.tan(T.FOV * Math.PI / 360) * T.SHARE, wide = Math.tan(T.FOV * Math.PI / 360) * camera.aspect * Math.max(T.SHARE, 0.86);
+        const tall = Math.tan(this.fov * Math.PI / 360) * T.SHARE, wide = Math.tan(this.fov * Math.PI / 360) * camera.aspect * T.WIDE;
         // (the eye goes up as it goes back, which turns the view: twice is near enough)
         let need = 0;
         for (let n = 0; n < 2; n++) {
@@ -829,7 +843,7 @@ class CrashCine {
         }
         // (it goes along with them once they are away from it)
         const eye = this.eye(this.a, u), was = (this.was || (this.was = new THREE.Quaternion())).copy(camera.quaternion);
-        const shake = Math.exp(-this.wall * 7) * 0.09;
+        const shake = this.calm ? 0 : Math.exp(-this.wall * 7) * 0.09;
         camera.position.set(camera.position.x + (eye.x - camera.position.x) * w, camera.position.y + (eye.y - camera.position.y) * w + Math.sin(this.wall * 71) * shake, camera.position.z + (eye.z - camera.position.z) * w);
         const under = this.ground(camera.position.x, camera.position.z);
         if (Number.isFinite(under)) camera.position.y = Math.max(camera.position.y, under + T.OVER_GROUND_M);
@@ -837,7 +851,7 @@ class CrashCine {
         camera.lookAt(this.at.x, this.at.y, this.at.z);
         const look = (this.look || (this.look = new THREE.Quaternion())).copy(camera.quaternion);
         camera.quaternion.copy(was).slerp(look, w);
-        camera.fov += (T.FOV - camera.fov) * w;
+        camera.fov += (this.fov - camera.fov) * w;
         camera.updateProjectionMatrix();
     }
 }
