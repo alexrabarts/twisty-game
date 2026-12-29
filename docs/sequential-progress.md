@@ -3978,3 +3978,12 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Bikes, riders and cars pushed aside leave marks: pale scratches on a road, torn earth in the grass, tyre rubber. A bike ridden
   over a meadow leaves its track.
 - Seen in WebGL and WebGPU on gadmen-innertkirchen. The marks take at most 0.6 ms of a frame in a slide.
+
+## Gravel stands on every leg (2026-12-29)
+
+- The four gravel stands from the photos became a rule. `tools/world/stands.mjs` finds level, free ground beside the ride and
+  writes `js/world/stands-data.js`; every leg has some. swissTLM3D holds no gravel lay-bys, so they are likely places, not
+  mapped ones.
+- The shader holds four stands. A leg can now have more: the four nearest the bike are the ones drawn.
+- Rejected in pictures: ovals that did not touch the road, turf patches that read as spots, one across a brook, one across a
+  railway, one under a hairpin, one on a village's paving. Each is a line of the tool's rule now.

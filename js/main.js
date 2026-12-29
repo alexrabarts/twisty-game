@@ -4415,6 +4415,7 @@ class Game {
             // (the old forts at the top of leg 3's hidden track, js/world/forts.js)
             if (this.forts) this.forts.update(drone ? drone.streamAt : this.vehicle.position);
             if (this.sights) this.sights.update(drone ? drone.streamAt : this.vehicle.position);
+            if (typeof Stands !== 'undefined') Stands.follow(drone ? drone.streamAt : this.vehicle.position);
             if (this.farmyard) this.farmyard.update(drone ? drone.streamAt : this.vehicle.position);
             if (this.cableCars && this.cableCars.env === this.environment) this.cableCars.update(rawDeltaTime, this.camera, this.renderer.domElement.height);
             this.updateTubeAdaptation(simulatedThisFrame);
