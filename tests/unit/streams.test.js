@@ -184,6 +184,21 @@ describe('a stream as drawn', () => {
         expect(Streams.speedOf(1.8, 2)).toBeGreaterThan(3 * Streams.speedOf(0.01, 2));
     });
 
+    test('a steep, wide stream spreads and runs between bare banks; a brook and a flat river do not', () => {
+        const [steep, brook, flat] = [[4, 25], [1.5, 25], [4, 2]].map(([km, drop]) => Streams.decode({ runs: [run([[0, 0, drop], [50, 0, 0]], [km, km])] }));
+        const at = (runs, z) => Streams.cascade({ runs, hash: Streams.hashOf(runs) }, 25, z), mid = r => r[0].width[Math.floor(r[0].n / 2)];
+        expect(mid(steep)).toBeCloseTo(Streams.widthOf(4) + Streams.spreadOf(0.5, Streams.widthOf(4)), 1);
+        expect(mid(brook)).toBeCloseTo(Streams.widthOf(1.5), 3);
+        expect(mid(flat)).toBeCloseTo(Streams.widthOf(4), 3);
+        expect(Streams.spreadOf(1, 15)).toBe(1);
+        expect(at(steep, 4)).toBeGreaterThan(0.4);
+        expect(at(steep, 4)).toBe(at(steep, -4));
+        expect(at(steep, 14)).toBe(0);
+        expect(at(brook, 3)).toBe(0);
+        expect(at(flat, 3)).toBe(0);
+        expect(Streams.cascade(null, 25, 3)).toBe(0);
+    });
+
     test('the mapped fall throws mist at its foot; a low one does not', () => {
         const [foot] = Streams.feet(runs);
         expect(foot.drop).toBeGreaterThan(20);

@@ -3839,3 +3839,12 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Its test of houses drawn twice reads the game's list of houses, not the file: a mapped house under a modelled one is now left out on reading.
 - `world-corner` called `WorldData.taper` without the run it now needs. The crash code read the vehicle's own road index (`world-route`); it asks for the search range instead.
 - Seen, not done: land in stretched vertical stripes under the walls of the old road near the vent.
+
+## The falls under the Furka (2026-12-29)
+
+- Two photos show a stand of gravel beside the road and a white fall of about 30 m between tilted slabs (s 21,086 of the Furka data). The game had the stream in its place, as a flat grey ribbon on grass.
+- The rule is for every leg. `Streams.cascade` says how much a point is the bank of a steep stream: 1.8 m wide or more, slope 0.38 to 0.6, 5 to 11 m from the water. `Roadside.block` stands crags there whatever the bank's slope. All six data files have such reaches (about 0.9 to 4.2 km with a slope over 0.6 each).
+- `Streams.whiteOf` rises sooner: a slope of 0.64 is 0.92 white (was 0.6), and 0.1 is 0.21 as before. A cascade is wider by half, 2 m at most and 16 m in all (`spreadOf`).
+- The cut face of a cascade and of a wide river is wet rock, not brown earth: along the Aare it was a rust-coloured rim.
+- A black naked bike stands on the gravel (`WorldSights.SITES.falls`, a site of bikes alone).
+- A plain hut's boards lie on its footprint again and its footing 1.5% inside them (`Scenery.HUT_FOOT_SHARE`): at 0.8% proud, one hut came 24 mm past its mapped outline (`world-meshes`).

@@ -105,6 +105,11 @@ class WorldSights {
                 pieces: [['garage', 0, 0, 0], ['kneeler', 1.7, -1.5, 0.1, 0.07], ['gloves', 0.1, -1.6, 0.4, 0.07]],
                 bikes: [{ id: 'bike07_mt09_black', x: 1.5, z: -2.5, turn: 1.45, up: 0.07, down: true }]
             }),
+            // The gravel stand beside the falls under the Furka: a black naked bike on its side stand, its rider gone to look
+            falls: Object.freeze({
+                stages: ['grimsel-furka', 'furka-hospental'], asset: 'assets/places/finds.glb', x: -9985.4, z: 4097.3, yaw: 0, reachM: 6,
+                pieces: [], bikes: [{ id: 'bike02_speed_triple', x: 0, z: 0, turn: 0.6 }]
+            }),
             // The vent of the road tunnel over the gorge under Andermatt, a tilted beam of concrete out of the hill
             airshaft: Object.freeze({
                 stages: ['andermatt-goeschenen'], asset: 'assets/places/finds.glb', x: -230, z: -1938, yaw: -0.708, reachM: 6,
@@ -267,7 +272,9 @@ class WorldSights {
         group.name = 'world-sights';
         const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
         // (instances are placed from the site's middle: a place far from the origin loses millimetres in 32 bits)
-        const base = spots[0].y;
+        // (a site can be bikes alone)
+        const base = spots.length ? spots[0].y : this.groundAt(site.x, site.z);
+        if (base === null) return null;
         group.position.set(site.x, base, site.z);
         const nodes = [...new Set(spots.map(p => p.node))].flatMap(node => (model.meshes.has(`${node}_far`) ? [[node, node, 'near'], [`${node}_far`, node, 'far']] : [[node, node, null]]));
         for (const [name, node, level] of nodes) {

@@ -47,7 +47,10 @@ class Streams {
     }
 
     // How white the water is, and how fast it runs (m/s), for its slope (fall over run)
-    static whiteOf(slope) { return Math.min(1, Math.max(0, (Math.sqrt(Math.max(0, slope)) - 0.05) / 1.25)); }
+    // (a cascade of 33 degrees is white from side to side, as those beside the Furka road are; a brook of 6 degrees is not)
+    static whiteOf(slope) { return Math.min(1, Math.pow(Math.max(0, (Math.sqrt(Math.max(0, slope)) - 0.05) / 0.8), 1.3)); }
+    // A cascade spreads over the rock as it breaks: the metres it is wider by, half its width on the flat and 2 m at most
+    static spreadOf(slope, width) { const t = Math.min(1, Math.max(0, (slope - 0.38) / 0.22)); return Math.min(2, 16 - width, width / 2) * t * t * (3 - 2 * t); }
     static speedOf(slope, width) { return Math.min(10, 0.6 + 5.2 * Math.sqrt(Math.max(0, slope)) + 0.09 * width); }
 
     static get LEVELS() { return { off: null, low: { mist: false }, high: { mist: true } }; }
@@ -100,6 +103,7 @@ class Streams {
                 if (rows.fall[i]) out.slope[i] = Math.max(1.8, out.slope[i]);
                 out.km[i] = run.up[0] + (run.up[1] - run.up[0]) * (along ? rows.along[i] / along : 0);
                 out.width[i] = Streams.widthOf(out.km[i]);
+                if (out.km[i] >= Streams.LATE_KM[0]) out.width[i] += Streams.spreadOf(out.slope[i], out.width[i]);
                 if (i) out.travel[i] = out.travel[i - 1] + (rows.along[i] - rows.along[i - 1]) * 2 / (Streams.speedOf(out.slope[i - 1], out.width[i - 1]) + Streams.speedOf(out.slope[i], out.width[i]));
             }
             return out;
@@ -194,6 +198,31 @@ class Streams {
         return false;
     }
 
+    // How much (x, z) is the bank of a cascade, 0 to 1: a stream of CASCADE.widthM or more that falls this steeply has
+    // washed the soil off its banks, and runs between bare slabs (js/world/roadside.js stands them; the falls under the
+    // Furka)
+    static get CASCADE() { return { slope: [0.38, 0.6], widthM: 1.8, bankM: [5, 11] }; }
+    static cascade(streams, x, z) {
+        if (!streams) return 0;
+        const cell = Streams.HASH_M, { runs, hash } = streams, C = Streams.CASCADE, more = C.bankM[1];
+        const ease = (v, [a, b]) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+        let most = 0;
+        for (let cx = Math.floor((x - more) / cell); cx <= Math.floor((x + more) / cell); cx++) {
+            for (let cz = Math.floor((z - more) / cell); cz <= Math.floor((z + more) / cell); cz++) {
+                const list = hash.get(cx * 65536 + cz);
+                if (list) for (let k = 0; k < list.length; k += 2) {
+                    const run = runs[list[k]], i = list[k + 1];
+                    if (run.width[i] < C.widthM || Math.max(run.slope[i], run.slope[i + 1]) <= C.slope[0]) continue;
+                    const dx = run.x[i + 1] - run.x[i], dz = run.z[i + 1] - run.z[i], l = dx * dx + dz * dz;
+                    const t = l ? Math.max(0, Math.min(1, ((x - run.x[i]) * dx + (z - run.z[i]) * dz) / l)) : 0;
+                    const off = Math.hypot(run.x[i] + dx * t - x, run.z[i] + dz * t - z) - run.width[i] / 2;
+                    most = Math.max(most, (1 - ease(off, C.bankM)) * ease(run.slope[i] + (run.slope[i + 1] - run.slope[i]) * t, C.slope));
+                }
+            }
+        }
+        return most;
+    }
+
     static hashOf(runs) {
         const hash = new Map(), cell = Streams.HASH_M;
         runs.forEach((run, r) => {
@@ -265,7 +294,7 @@ class Streams {
                     const there = land(run.x[j], run.z[j]), mid = land((x + run.x[j]) / 2, (z + run.z[j]) / 2);
                     if (there !== null && mid !== null) hump = Math.max(hump, mid - (at + there) / 2);
                 }
-                const lift = Streams.LIFT_M + Math.min(1, hump) + Streams.FALL_LIFT_M * Math.max(0, white - 0.7) / 0.3;
+                const lift = Streams.LIFT_M + Math.min(1, hump) + Streams.FALL_LIFT_M * Math.max(0, white - 0.85) / 0.15;
                 const nl = Math.hypot(1, slope), fx = sz, fz = -sx, base = positions.length / 3;
                 // (read at each point across the water: a river beside a road, its middle well clear, lay over the tarmac)
                 let row = 0;
@@ -455,6 +484,8 @@ vec2 streamRipple;
     vec3 shore = uStreamBank * (0.40 + 0.9 * stones);
     // The bank's cut face: turf at the lip, earth below it, wet and in shade at the water
     vec3 face = mix(uStreamTurf * (0.7 + 0.5 * broad), uStreamEarth * (0.55 + 1.0 * stones), smoothstep(0.10, 0.55, down + 0.7 * (stones - 0.5))) * (1.0 - 0.35 * down);
+    // (a cascade and a river have washed the soil away: wet rock to the water's edge)
+    face = mix(face, uStreamBank * (0.45 + 0.75 * stones), max(smoothstep(0.35, 0.7, white), 1.0 - small));
     vec3 stone = shore;
     shore = mix(shore, face, into * smoothstep(0.02, 0.12, deep));
     // (and the water dark under the near bank and along the far one)

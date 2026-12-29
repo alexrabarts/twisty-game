@@ -1008,7 +1008,9 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const edge = (R.field(x, z, 11, 34) - 0.5) * 0.26 + (R.field(x, z, 27, 35) - 0.5) * 0.2, bare = 1 - R.green(land);
         const bed = job.chips ? R.BED_M / 2 : R.BED_M, dip = Math.tan(R.BED_DIP), over = (a, b) => at(a, b) + dip * (0.55 * b - 0.835 * a);
         const nth = Math.round(over(x, z) / bed), ledge = k => GroundCover.hash(nth, job.chips ? 7 : 3, k);
-        const share = Math.min(1, (slope + edge + (bare - 1) * R.CRAG_GREEN - R.CRAG_FROM) / (R.CRAG_ALL - R.CRAG_FROM));
+        const steep = Math.min(1, (slope + edge + (bare - 1) * R.CRAG_GREEN - R.CRAG_FROM) / (R.CRAG_ALL - R.CRAG_FROM));
+        // (or the bank of a cascade, whatever its slope)
+        const share = steep < 1 && env.data && env.data.streams && typeof Streams !== 'undefined' ? Math.max(steep, Streams.cascade(env.data.streams, x, z)) : steep;
         // Rock or none: a crag is whole, so the smooth land under it is not seen between its blocks, and no block lies alone
         // on the grass. Its rim is a band as wide as one block
         if (h(2) > (share - 0.3) * 5) return;
