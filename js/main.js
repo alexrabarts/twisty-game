@@ -569,6 +569,11 @@ class Game {
         this.worldCamera = new WorldCamera(this.environment.route, this.environment.ground, (x, z, y) => Math.min(this.environment.overheadY(x, z, y), this.environment.tubeRoofY(x, z, y)), (x, z, reach) => this.environment.cameraFaces(x, z, reach));
         this.worldCamera.reset(start.heading);
         await this.startFreeRoam();
+        // The leg's land fetched beside the ride, so no later part of it waits on the line (WorldData.prefetch)
+        {
+            const env = this.environment, route = env.route, streamer = env.streamer;
+            env.data.prefetch(route.points, route.indexAt(env.startS), route.indexAt(env.endS), () => !streamer.loads.size).catch(error => console.warn(`world land ahead: ${error.message}`));
+        }
 
         const normalCameraOffset = this.baseCameraOffset.clone();
         normalCameraOffset.applyEuler(new THREE.Euler(0, this.vehicle.yawAngle, 0));
@@ -3046,8 +3051,10 @@ class Game {
     // The ride distance the world streams by: the run's accepted progress, or in free roam (no progress) the nearest place
     // on the ride to the bike
     worldStreamS() {
-        if (!this.freeRoam) return this.worldRun.lastS;
         const v = this.vehicle, s = v.projection && Number.isFinite(v.projection.s) && v.projection.index >= 0 ? v.projection.s : v.routeS;
+        // (the bike's own place, on a scored leg too: the run's progress stands still while it does not accept a step,
+        // and the road ahead then ended 1.2 km from the bike)
+        if (!this.freeRoam && !Number.isFinite(s)) return this.worldRun.lastS;
         return Number.isFinite(s) ? s : this.environment.startS;
     }
 

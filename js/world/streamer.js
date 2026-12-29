@@ -34,6 +34,17 @@ class WorldStreamer {
     static get PLACE_M() { return 1200; }
     static get SECTION_M() { return 256; }
     static get DISPOSE_AFTER_MS() { return 3000; }
+    // A ride faster than the builds: the frame's budget grows as the road built ahead runs short, in seconds of riding
+    // at the bike's speed (haste). From EASY_S of road ahead down to SHORT_S it grows to MOST_MS; under LAST_S with a
+    // piece of the ride missing it is LAST_MS: a slow frame is better than no road. The ride drawn coarse (LOD1) within
+    // FINE_S grows it to FINE_MS, and a queue of over LONG_MS of builds (BUILD_COST) to LONG_MOST_MS
+    static get HASTE() { return { easyS: 32, shortS: 12, mostMs: 24, lastS: 5, lastMs: 60, fineS: 4, fineMs: 20, longMs: 300, fullMs: 1200, longMostMs: 14, slowestMps: 8 }; }
+    // The ride's own road before all else: its metres ahead count this much of a tile's or a side road's metres
+    static get RIDE_FIRST() { return 0.25; }
+    // Land not drawn yet counts this much of its distance: it goes before what stands on nearer land
+    static get LAND_FIRST() { return 0.5; }
+    // From this speed (m/s) what lies behind the bike waits as if it were this much further (m)
+    static get BEHIND() { return { mps: 10, m: 600 }; }
     // Distance from the bike to the nearest edge of a ride section, for each road level of detail
     static get ROAD_LOD_M() { return [400, 1500]; }
     // A side road within this of the bike is drawn at LOD0, like a ride section (WorldStreamer.ROAD_LOD_M[0]). A piece
@@ -98,7 +109,7 @@ class WorldStreamer {
         this.missingSince = new Map();
         this.sections = this.planSections();
         this.rideKey = null;
-        this.stats = { maxStepMs: 0, maxStepByKind: {}, frameBuildMs: 0, maxFrameBuildMs: 0, builds: 0, disposes: 0 };
+        this.stats = { maxStepMs: 0, maxStepByKind: {}, msByKind: {}, frameBuildMs: 0, maxFrameBuildMs: 0, builds: 0, disposes: 0 };
         data.holds = key => (this.refs.get(key) || 0) > 0;
     }
 
@@ -190,9 +201,64 @@ class WorldStreamer {
             this.viewKey = viewKey;
             this.setOwner('view', this.view ? this.viewTiles(this.view) : new Set());
         }
+        this.readPace(bike, s, time);
         this.updateTiles(bike, time);
         this.updateRoads(bike, s, time);
         this.updateSides(bike, time);
+    }
+
+    // The bike's speed over the ground (m/s) and its way (a unit vector, and which way along the ride), on the
+    // streamer's clock. A jump (a restart, fast travel) is no speed
+    readPace(bike, s, time) {
+        const p = this.pace || (this.pace = { x: bike.x, z: bike.z, s, time, mps: 0, fx: 0, fz: 0, along: 1 });
+        const dt = (time - p.time) / 1000, dx = bike.x - p.x, dz = bike.z - p.z, moved = Math.hypot(dx, dz);
+        if (dt < 0.1 && moved < 50) return;
+        if (moved >= 50 && moved > dt * 150) p.mps = 0;
+        else if (dt > 0) {
+            p.mps = moved / dt;
+            if (moved > 0.5) { p.fx = dx / moved; p.fz = dz / moved; }
+            if (Math.abs(s - p.s) > 0.5) p.along = s > p.s ? 1 : -1;
+        }
+        p.x = bike.x; p.z = bike.z; p.s = s; p.time = time;
+    }
+
+    // How far a place counts for the queue's order: its distance, further behind a bike that rides (BEHIND)
+    orderOf(d, x, z) {
+        const p = this.pace, B = WorldStreamer.BEHIND;
+        return d > 0 && p && p.mps > B.mps && (x - p.x) * p.fx + (z - p.z) * p.fz < 0 ? d + B.m : d;
+    }
+
+    tileOrder(key, bike) {
+        const m = WorldData.TILE_M, [tx, tz] = key.split(',').map(Number);
+        return this.orderOf(this.tileDistance(key, bike), (tx + 0.5) * m, (tz + 0.5) * m);
+    }
+
+    // The metres of the ride ahead that are drawn with no gap: {road (any level, the land under it too), fine (LOD0)}
+    lead(s) {
+        const along = this.pace ? this.pace.along : 1, ahead = section => (along > 0 ? section.s0 - s : s - section.s1);
+        const n = this.sections.length, out = { road: Infinity, fine: Infinity };
+        let k = this.sections.findIndex(section => s < section.s1);
+        if (k < 0) k = n - 1;
+        for (; k >= 0 && k < n; k += along) {
+            const d = Math.max(0, ahead(this.sections[k]));
+            if (d > WorldStreamer.RIDE_AHEAD_M) break;
+            const held = this.roads.get(this.sections[k].index);
+            if (out.fine === Infinity && (!held || held.lod > 0)) out.fine = d;
+            const p = this.route.points[this.sections[k].from], m = WorldData.TILE_M, key = `${Math.floor(p.x / m)},${Math.floor(p.z / m)}`;
+            if (!held || (!this.tiles.has(key) && this.exists(key))) { out.road = d; break; }
+        }
+        return out;
+    }
+
+    // The builds' budget for this frame (ms) at the bike's speed: `budgetMs`, or more where the ride runs ahead of them
+    haste(budgetMs, s) {
+        const H = WorldStreamer.HASTE, mps = this.pace ? this.pace.mps : 0;
+        if (budgetMs === Infinity || mps < H.slowestMps || !this.busy) return budgetMs;
+        const lead = this.lead(s), roadS = lead.road / mps, fineS = lead.fine / mps;
+        if (roadS < H.lastS) return Math.max(budgetMs, H.lastMs);
+        const grow = (share, most) => budgetMs + Math.max(0, Math.min(1, share)) * Math.max(0, most - budgetMs);
+        const waits = this.queue.reduce((sum, task) => sum + (task.priority < 1e6 ? WorldStreamer.BUILD_COST[task.id.slice(0, task.id.indexOf(':'))] || 1 : 0), 0);
+        return Math.max(grow((H.easyS - roadS) / (H.easyS - H.shortS), H.mostMs), grow((H.fineS - fineS) / H.fineS, H.fineMs), grow((waits - H.longMs) / (H.fullMs - H.longMs), H.longMostMs));
     }
 
     // What a build of each kind takes beside the others (the bar of the loading screen, settleShown): about its
@@ -265,7 +331,7 @@ class WorldStreamer {
             if (!this.data.tile(key) && !this.loading.has(`t${key}`) && this.mayFetch(key, time)) this.fetchTile(key);
             if (!this.data.tile(key)) continue;
             const lod = this.tileLod(key, bike);
-            if (!held || held.lod !== lod) this.enqueue(`tile:${key}`, this.tileDistance(key, bike), () => this.buildTile(key, this.tileLod(key, bike)));
+            if (!held || held.lod !== lod) this.enqueue(`tile:${key}`, this.tileOrder(key, bike) * (held ? 1 : WorldStreamer.LAND_FIRST), () => this.buildTile(key, this.tileLod(key, bike)));
         }
         for (const [key, held] of this.tiles) {
             if (this.refs.has(key)) continue;
@@ -364,7 +430,7 @@ class WorldStreamer {
         this.stats.builds++;
         // What stands on the tile is its own step, so one frame never builds the land and its trees together
         if (this.hooks.buildScenery) {
-            this.enqueue(`scenery:${key}`, this.tileDistance(key, this.bike) + 0.5, () => {
+            this.enqueue(`scenery:${key}`, this.tileOrder(key, this.bike) + 0.5, () => {
                 const current = this.tiles.get(key);
                 return current ? this.hooks.buildScenery(key, current.lod) : null;
             });
@@ -381,14 +447,18 @@ class WorldStreamer {
             const seen = !!this.view && WorldStreamer.inView(this.view, section.bbox);
             if (!inWindow && !seen && d > WorldStreamer.PLACE_M) continue;
             if (d >= limits[1] && !inWindow && !seen) continue;
-            wanted.set(section.index, { lod: d < limits[0] ? 0 : 1, d });
+            // (the ride ahead first, by the metres to it along the ride; what is behind waits)
+            const along = this.pace ? this.pace.along : 1, ahead = along > 0 ? section.s0 - s : s - section.s1;
+            const passed = along > 0 ? section.s1 < s : section.s0 > s;
+            const order = inWindow && !passed ? Math.max(0, ahead) * WorldStreamer.RIDE_FIRST : this.orderOf(d, (section.bbox[0] + section.bbox[2]) / 2, (section.bbox[1] + section.bbox[3]) / 2);
+            wanted.set(section.index, { lod: d < limits[0] ? 0 : 1, order });
         }
         for (const [index, want] of wanted) {
             const held = this.roads.get(index);
             if (held) held.zeroSince = null;
             if (!held || held.lod !== want.lod) {
                 const streamer = this;
-                this.enqueue(`road:${index}`, want.d, function* () {
+                this.enqueue(`road:${index}`, want.order, function* () {
                     const prior = streamer.roads.get(index);
                     if (prior && prior.lod === want.lod) return;
                     const built = streamer.hooks.buildRoad(streamer.sections[index], want.lod, !!prior);
@@ -505,6 +575,7 @@ class WorldStreamer {
             const stepMs = this.now() - stepStart;
             const kind = entry.id.slice(0, entry.id.indexOf(':'));
             this.stats.maxStepMs = Math.max(this.stats.maxStepMs, stepMs);
+            this.stats.msByKind[kind] = (this.stats.msByKind[kind] || 0) + stepMs;
             this.stats.maxStepByKind[kind] = Math.max(this.stats.maxStepByKind[kind] || 0, stepMs);
             steps++;
             if (this.now() - frameStart >= budgetMs) break;
@@ -518,6 +589,7 @@ class WorldStreamer {
     resetStepStats() {
         this.stats.maxStepMs = 0;
         this.stats.maxStepByKind = {};
+        this.stats.msByKind = {};
         this.stats.maxFrameBuildMs = 0;
         this.stats.frameBuildMs = 0;
     }
