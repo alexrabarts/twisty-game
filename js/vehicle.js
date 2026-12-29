@@ -4075,13 +4075,13 @@ class Vehicle {
         this.group.rotation.y = this.yawAngle + this.slideAngle;
         this.meshNeedsBaseCapture = true;
 
-        // Rider stands up over the jump and settles back on landing - an
-        // eased blend rather than a pose snap
+        // The rider keeps his seat over a jump: lifted off it, he floated over the bike. One who was up on the pegs as he
+        // took off stays up. An eased blend rather than a pose snap
         if (this.riderBasePos) {
             const dt = this.currentDeltaTime || 1 / 60;
             // (and an off-road bike's rider stands on the pegs over the land, by the bike's trait)
             const pegs = world && this.runoff && this.offroad > 0 && !this.crashed && this.speed > world.landStandSpeed ? world.landStand * this.offroad : 0;
-            const standTarget = (this.isJumping && !this.crashed) ? 1 : pegs;
+            const standTarget = this.isJumping && !this.crashed ? this.riderStandFactor : pegs;
             const standRate = standTarget > this.riderStandFactor ? 5.5 : 4;
             this.riderStandFactor += (standTarget - this.riderStandFactor) *
                 Math.min(1, standRate * dt);
