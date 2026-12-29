@@ -185,6 +185,8 @@ A leg starts and ends at a real stop: a hotel, a restaurant, a lookout, a fuel s
 The stops were laid on the shipped data, not imported whole: `world/` was imported before the bench rules of 6f, and a new import changes 9 more height tiles and one found layby (p5, s 3 750.7 to 3 759.3, 32 m to 25.9 m long) under those rules. Only the manifest's `stops` and the nodes the stops' areas level on three tiles (`h-3_22`, `h-m3_16`, `h-m4_16`, 71 nodes) changed; the ride, the stations, the places and the board row `world-tremola-v1` are the same.
 
 - **Where a leg of the tour starts.** A stop on the way may be where a leg starts (`legStart: true` in route.json): the group gathers there, so its way in may be `startPathMaxM` long. A stop records `s1`, the far end of the run of the ride beside its area (a `direct` stop): a stage ridden the other way turns in there.
+- **A yard that stands over its road.** The plane of a stop comes from the folder's 8 m land, which holds house pads and hillsides. `tools/world/levelstop.mjs <folder> <stage id> [start]` fits it again to the 2 m height model; `"trim": true` on the stop leaves the ground that does not lie in the plane out. Run `parking.mjs <folder> <stop id>` after it.
+- **A way in that keeps to the road.** `"through": [[E,N],…]` on a stop: the ride in passes these points before it turns in (clear of a wall's end, for one).
 - **A held shot in the data.** A stop's `hold` in route.json (the eye at LV95 `e`, `n`, `upM` over the drawn ground, `bearing`, `pitch`, `hfov`, `vfovMost`, `haze`) goes into the manifest in local metres; the stop scene flies there (`StopScene.holdOf`).
 
 ### The stops of `worlds/airolo`

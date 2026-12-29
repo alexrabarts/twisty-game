@@ -1803,7 +1803,7 @@ class Game {
         // The pause panel holds Resume, Menu and the data credits (js/world/credits.js); it is the way to the menu
         // in the middle of a ride
         if (panel && this.hud) this.hud.recallHint(true);
-        if (panel && this.environment && typeof WorldCredits !== 'undefined') WorldCredits.showPause(this.environment, () => this.resumeRace(), () => this.leaveToMenu(), () => this.restartFromPause(), this.vehicle ? this.vehicle.speed : 0, this.freeRoam && typeof FastTravel !== 'undefined' ? () => this.openTravel() : null, this.freeRoam && typeof PhotoMode !== 'undefined' ? () => this.openPhoto() : null, () => this.roadFromPause());
+        if (panel && this.environment && typeof WorldCredits !== 'undefined') WorldCredits.showPause(this.environment, () => this.resumeRace(), () => this.leaveToMenu(), () => this.restartFromPause(), this.vehicle ? this.vehicle.speed : 0, this.freeRoam && typeof FastTravel !== 'undefined' ? () => this.openTravel() : null, this.freeRoam && typeof PhotoMode !== 'undefined' ? () => this.openPhoto() : null, () => this.roadFromPause(), this.canReplay() ? () => this.openReplay() : null);
     }
 
     // Restart leg from the pause panel of a world ride (a world crash opens no card to offer it): it asks first, and
@@ -4165,7 +4165,10 @@ class Game {
             if (this.photo) this.photo.apply(this.camera);
             // (the free-fly camera of debug mode, and the world streamed round it: Game.stepFreeFly)
             if (this.freeFly) this.stepFreeFly(rawDeltaTime);
+            // (the replay of a crash or a jump, js/replay.js: Game.stepReplay)
+            if (this.replay) this.stepReplay(rawDeltaTime);
             this.graphics.render(this.scene, this.camera);
+            if (this.replay) this.drawnReplay();
             return;
         }
 
@@ -4622,6 +4625,7 @@ class Game {
         if (typeof LeanLine !== 'undefined' && (LeanLine.mode || LeanLine.mesh) && this.environment && this.environment.ground) LeanLine.draw(this.scene, this.vehicle, this.environment.ground);
         // (in the bunker its own rooms are drawn: js/world/bunker.js)
         if (!this.foot || !this.foot.draw(this.graphics, this.camera)) this.graphics.render(this.scene, this.camera);
+        this.tapeFrame(simulatedThisFrame);
     }
 
     // A gate passed in order: the restart point, the points and the board record
@@ -5074,6 +5078,7 @@ class Game {
                     ${this.garageButton()}
                     ${next ? `<button id="stopNextBtn" class="finish-btn primary" data-key="KeyN"><u>N</u>EXT LEG</button>` : ''}
                     ${actions.includes('photo') && typeof PhotoMode !== 'undefined' ? '<button id="stopPhotoBtn" class="finish-btn secondary" data-key="KeyV">PHOTO (<u>V</u>)</button>' : ''}
+                    ${this.canReplay() ? '<button id="stopReplayBtn" class="finish-btn secondary" data-key="KeyB">REPLAY (<u>B</u>)</button>' : ''}
                     ${typeof OnFootSession !== 'undefined' ? '<button id="stopWalkBtn" class="finish-btn secondary" data-key="KeyX">LOOK AROUND (<u>X</u>)</button>' : ''}
                     <button id="restartLegBtn" class="finish-btn ${next || this.wonBike() ? 'secondary' : 'primary'}" data-key="KeyR"><u>R</u>ESTART</button>
                     ${this.ghostButton()}
@@ -5093,6 +5098,8 @@ class Game {
         if (nextButton) nextButton.addEventListener('click', () => window.location.assign(RideMode.worldUrl(window.location, next.id)));
         const photo = banner.querySelector('#stopPhotoBtn');
         if (photo) photo.addEventListener('click', () => this.openPhoto());
+        const again = banner.querySelector('#stopReplayBtn');
+        if (again) again.addEventListener('click', () => this.openReplay());
         const walk = banner.querySelector('#stopWalkBtn');
         if (walk) walk.addEventListener('click', () => this.walkFromCard(banner));
     }
@@ -5733,6 +5740,295 @@ class Game {
         }
     }
 
+    // This frame on the tape a replay is made of (ReplayTape), and the offer of one as a crash or a jump is over
+    tapeFrame(dt) {
+        const env = this.environment, v = this.vehicle;
+        if (typeof ReplayTape === 'undefined' || !env || !env.isWorld || !v || !v.group) return;
+        const tape = this.tape || (this.tape = new ReplayTape());
+        if (this.hintS > 0 && (this.hintS -= dt) <= 0) this.hideReplayHint();
+        if (this.foot || this.drone || this.finished || !(dt > 0)) return;
+        const { position: at } = v, fall = v.riderFall, R = ReplayTape.RULE, roots = [{ object: v.group }], wreck = this.wreck;
+        if (wreck) {
+            for (const { group, other } of wreck.bodies) roots.push({ object: group, stays: !!other.keeps });
+            for (const { mesh } of wreck.pieces) roots.push({ object: mesh });
+            for (const { mesh } of wreck.shards || []) roots.push({ object: mesh });
+            if (wreck.glow) roots.push({ object: wreck.glow.mesh });
+        }
+        for (const group of this.trafficGroups()) {
+            if (group.visible && group.parent && Math.hypot(group.position.x - at.x, group.position.z - at.z) < R.nearM && !roots.some(({ object }) => object === group)) roots.push({ object: group });
+        }
+        const hit = wreck && wreck.bodies[0], rider = fall && fall.on ? fall.p : { x: at.x, y: at.y + 0.9, z: at.z };
+        const take = tape.frame(dt, {
+            kind: v.crashed && wreck ? 'crash' : this.jumpCine ? 'jump' : null, roots, camera: this.camera, rider,
+            bike: { x: at.x, y: at.y + 0.5, z: at.z }, other: hit ? { x: hit.group.position.x, y: hit.group.position.y + 0.6, z: hit.group.position.z } : null
+        });
+        if (hit && tape.take) tape.take.otherName = hit.other.keeps ? 'what was hit' : hit.kind === 'bike' ? 'the other bike' : 'the car';
+        if (take) this.showReplayHint(take);
+    }
+
+    // The groups of the cars, the bikes and the riders of the group
+    trafficGroups() {
+        const { traffic } = this;
+        return traffic ? [...traffic.cars, ...traffic.motorcycles].filter(one => !one.waiting).map(one => one.carGroup || one.bikeGroup || one.group).filter(group => group && group.isObject3D) : [];
+    }
+
+    showReplayHint({ kind }) {
+        this.hideReplayHint();
+        if (document.getElementById('drone-hint')) return;
+        const box = document.createElement('div');
+        box.id = 'replay-hint';
+        box.className = 'drone-hint panel';
+        const text = document.createElement('span');
+        text.textContent = `See the ${kind} again${document.body.classList.contains('touch') ? '' : ': B'}`;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn';
+        button.textContent = 'Replay';
+        button.addEventListener('click', (event) => { event.stopPropagation(); this.openReplay(); });
+        box.append(text, button);
+        document.body.appendChild(box);
+        this.hintS = Game.REPLAY_HINT_S;
+    }
+
+    hideReplayHint() {
+        const box = document.getElementById('replay-hint');
+        if (box) box.remove();
+        this.hintS = 0;
+    }
+
+    static get REPLAY_HINT_S() { return 9; }
+
+    canReplay() {
+        const env = this.environment, v = this.vehicle;
+        if (typeof Replay === 'undefined' || !this.tape || !env || !env.isWorld || !v || this.replay || this.photo || this.freeFly || this.drone || this.foot || this.worldConfirm || v.crashed || this.wreck) return false;
+        return this.tape.takes.length > 0 || !!this.tape.take;
+    }
+
+    // The last crash or big jump again (js/replay.js; .agent/system/ui.md, "The replay"): while riding, from the pause
+    // panel or from the result card. The ride pauses under it, clock and all, and goes on as it was
+    openReplay() {
+        if (!this.canReplay()) return false;
+        // (a jump whose tail still runs ends here)
+        if (this.tape.take) this.tape.finish();
+        if (!this.tape.takes.length) return false;
+        this.hideReplayHint();
+        const fromRide = !this.paused, cam = this.camera;
+        if (fromRide) this.pauseRace({ panel: false });
+        const { bar, said, time, buttons } = ReplayBar.build(document, (name, value) => this.replayAct(name, value));
+        const hidden = new Set([this.vehicle.group, ...this.trafficGroups()]);
+        const state = this.replay = { bar, said, time, buttons, fromRide, view: new ReplayView(), speed: 0.5, plays: true, follow: 'rider', film: null, middle: new THREE.Vector3(), sun: new THREE.Vector3(),
+            hidden: [...hidden].map(object => ({ object, was: object.visible })), near: null, index: this.tape.takes.length - 1, going: false,
+            saved: { position: cam.position.clone(), quaternion: cam.quaternion.clone(), up: cam.up.clone(), fov: cam.fov } };
+        state.off = ReplayBar.drag(this.renderer.domElement, {
+            turn: (dx, dy) => { this.freeReplay(); state.view.turn(-dx * ReplayView.RULE.dragRad, dy * ReplayView.RULE.dragRad); },
+            zoom: (times) => { this.freeReplay(); state.view.zoom(times); }
+        });
+        document.body.classList.add('replay-mode');
+        Modals.open(bar, {
+            cancel: () => this.replayAct('done'), focus: bar, under: 'hide',
+            onKey: (event) => {
+                const { view } = state, { keyRad, step } = ReplayView.RULE, ways = { ArrowLeft: [-keyRad, 0], ArrowRight: [keyRad, 0], ArrowUp: [0, keyRad], ArrowDown: [0, -keyRad] };
+                const way = ways[event.code], nearer = ['Equal', 'NumpadAdd'].includes(event.code), further = ['Minus', 'NumpadSubtract'].includes(event.code);
+                if (!way && !nearer && !further) return false;
+                this.freeReplay();
+                if (way) view.turn(...way);
+                else view.zoom(nearer ? 1 / step : step);
+                return true;
+            }
+        });
+        this.loadReplay();
+        return true;
+    }
+
+    // One of the films kept, from its start. One of a place the ride has left behind has its land fetched first
+    loadReplay() {
+        const state = this.replay, { takes } = this.tape;
+        if (state.film) state.film.dispose(this.liveShapes(state));
+        const film = state.film = new Replay(takes[state.index]);
+        // (a thing by the road that the crash moved lies where it came to rest: only its copy is seen)
+        for (const slot of film.parts.keys()) {
+            if (!slot.stays) continue;
+            let top = slot.mesh;
+            while (top.parent && !/^struck:/.test(top.name)) top = top.parent;
+            if (/^struck:/.test(top.name) && !state.hidden.some(({ object }) => object === top)) state.hidden.push({ object: top, was: top.visible });
+        }
+        this.scene.add(film.group);
+        film.show(0);
+        state.view = Object.assign(new ReplayView(), { distance: state.view.distance });
+        if (state.follow === 'other' && !film.hasOther) state.follow = 'rider';
+        state.gif = state.saves = null;
+        this.sayReplay();
+        const at = { x: film.bike.x, y: film.bike.y, z: film.bike.z };
+        if (Math.hypot(at.x - this.vehicle.position.x, at.z - this.vehicle.position.z) < 250) return;
+        const near = this.environment.route.project(at.x, at.z, null, {});
+        state.going = true;
+        this.sayReplay();
+        this.environment.streamer.settle(at, near.index >= 0 ? near.s : this.environment.startS).catch(error => console.warn('The place of the replay did not load', error)).then(() => {
+            if (this.replay !== state || state.film !== film) return;
+            state.going = false;
+            this.sayReplay();
+        });
+    }
+
+    // The shapes something other than the film draws: their room on the graphics card stays
+    liveShapes(state) {
+        const live = new Set();
+        for (const { object } of state.hidden) object.traverse(o => { if (o.geometry) live.add(o.geometry); });
+        return live;
+    }
+
+    freeReplay() {
+        const { view, middle } = this.replay;
+        if (!view.film || this.replay.gif) return;
+        view.free(this.camera, middle);
+        this.sayReplay();
+    }
+
+    replayAct(name, value) {
+        const state = this.replay;
+        if (!state) return;
+        const { film, view } = state;
+        if (name === 'done') { this.closeReplay(); return; }
+        if (name === 'gif' && state.gif) { state.gif = null; this.sayReplay(); return; }
+        if (state.gif) return;
+        if (name === 'play') state.plays = !state.plays;
+        else if (name === 'seek') { state.plays = false; film.show(value * film.length); }
+        else if (name === 'speed') { const all = ReplayBar.SPEEDS; state.speed = all[(all.indexOf(state.speed) + 1) % all.length]; state.saves = null; }
+        else if (name === 'film') { view.asFilmed(this.camera); state.saves = null; }
+        else if (name === 'follow') {
+            const all = film.hasOther ? ['rider', 'bike', 'other'] : ['rider', 'bike'];
+            state.follow = all[(all.indexOf(state.follow) + 1) % all.length];
+            if (view.film) this.freeReplay();
+            else view.begin(this.camera);
+        } else if (name === 'other') { state.index = (state.index + this.tape.takes.length - 1) % this.tape.takes.length; this.loadReplay(); return; }
+        else if (name === 'gif') this.beginGif();
+        else if (name === 'save') this.saveGif();
+        this.sayReplay();
+    }
+
+    sayReplay() {
+        const state = this.replay, { buttons, said, view, film, gif, saves } = state, busy = !!gif, takes = this.tape.takes.length;
+        const kind = film.take.kind === 'crash' ? 'Crash' : 'Jump';
+        const finger = document.body.classList.contains('touch');
+        said.textContent = state.going ? 'Fetching the place…' : busy ? `Making the GIF: ${Math.round(gif.n / gif.all * 100)}%` : state.wrong ? state.wrong
+            : `${kind}${takes > 1 ? ` ${state.index + 1} of ${takes}` : ''} · ${finger ? 'drag to look round, two fingers to zoom' : 'drag to look round, wheel to zoom'}`;
+        buttons.play.textContent = state.plays ? 'Pause (P)' : 'Play (P)';
+        buttons.speed.textContent = `Speed ${{ 0.25: '¼', 0.5: '½', 1: '1' }[state.speed]}× (S)`;
+        buttons.follow.textContent = `Follow: ${{ rider: 'rider', bike: 'bike', other: film.take.otherName || 'the other' }[state.follow]} (T)`;
+        buttons.film.hidden = view.film;
+        buttons.other.hidden = takes < 2;
+        buttons.gif.textContent = busy ? 'Stop (G)' : 'Make a GIF (G)';
+        buttons.save.hidden = busy || !saves;
+        if (saves) buttons.save.textContent = `${saves.share ? 'Share' : 'Save'} the GIF, ${(saves.file.size / 1e6).toFixed(1)} MB (D)`;
+        for (const name of ['play', 'speed', 'film', 'follow', 'other']) buttons[name].disabled = busy;
+        state.time.disabled = busy;
+    }
+
+    // One frame of it: the copies, the camera, the land round it
+    stepReplay(dt) {
+        const state = this.replay, { film, view, middle, gif } = state, env = this.environment, cam = this.camera;
+        for (const { object } of state.hidden) object.visible = false;
+        if (this.pickupFadeEl) this.pickupFadeEl.style.opacity = '0';
+        if (gif) film.show(gif.next < 0 ? gif.times[Math.floor((gif.n + 0.5) / ReplayBar.GIF.learns * gif.times.length)] : gif.times[gif.next]);
+        else if (state.plays && !state.going) film.show(film.at >= film.length ? 0 : film.at + dt * state.speed);
+        if (!gif && document.activeElement !== state.time) state.time.value = String(Math.round(film.at / Math.max(0.01, film.length) * 1000));
+        middle.copy(film[state.follow]);
+        const ground = (x, z) => env.ground.groundY(x, z, null);
+        // (a film's own time, for a camera that has to come out from behind something)
+        view.place(cam, film, middle, gif ? ReplayBar.GIF.every / 100 : dt, { ground, blocked: this.lookBlocked(middle) });
+        // The world streams round the place, as round the free fly's camera; the ride's own clock stands
+        state.near = env.route.project(film.bike.x, film.bike.z, state.near, state.near || {});
+        if (dt > 0) env.streamClockMs += dt * 1000;
+        this.watchWindow(dt);
+        env.update(film.bike, state.near.index >= 0 ? state.near.s : env.startS, null, Game.SECTION_BUDGET_MS, 0);
+        this.updateShadowCamera(state.sun.copy(film.bike));
+        this.stepWeather(dt);
+        this.stepSceneryView(dt);
+        this.graphics.update(dt, 0, 0);
+        if (typeof Quality !== 'undefined') this.holdQuality(Quality.RULES.spikeGraceMs);
+    }
+
+    // The film as a GIF, seen as it is made: first a few pictures from all of it for the palette, then each in turn
+    beginGif() {
+        const state = this.replay, canvas = this.renderer.domElement, { width, height, times } = ReplayBar.gifOf(canvas.width, canvas.height, state.film, state.speed);
+        const small = document.createElement('canvas');
+        Object.assign(small, { width, height });
+        state.saves = state.wrong = null;
+        state.gif = { times, n: 0, next: -1, all: times.length + ReplayBar.GIF.learns, maker: new Gif(width, height, { every: ReplayBar.GIF.every }), paint: small.getContext('2d', { willReadFrequently: true }), width, height };
+        state.gif.paint.imageSmoothingQuality = 'high';
+        state.view.ease = 1;
+    }
+
+    // Read as soon as it is drawn: the canvas keeps no picture between frames
+    drawnReplay() {
+        const state = this.replay, { gif } = state;
+        if (!gif || state.going) return;
+        try {
+            gif.paint.drawImage(this.renderer.domElement, 0, 0, gif.width, gif.height);
+            const { data } = gif.paint.getImageData(0, 0, gif.width, gif.height);
+            if (gif.next < 0) gif.maker.learn(data);
+            else gif.maker.add(data);
+            gif.n++;
+            if (gif.n >= ReplayBar.GIF.learns) gif.next++;
+            if (gif.next >= gif.times.length) {
+                state.gif = null;
+                const file = new File([gif.maker.finish()], PhotoMode.fileName(new Date()).replace(/png$/, 'gif'), { type: 'image/gif' });
+                const finger = document.body.classList.contains('touch');
+                state.saves = { file, share: !!(finger && navigator.canShare && navigator.canShare({ files: [file] })) };
+                this.lastGif = { bytes: file.size, name: file.name, frames: gif.times.length, width: gif.width, height: gif.height };
+                // (a phone shares only from a tap of its own)
+                if (!state.saves.share) this.saveGif();
+            }
+        } catch (error) {
+            console.error('The GIF could not be made', error);
+            state.gif = null;
+            state.wrong = 'The GIF could not be made';
+        }
+        this.sayReplay();
+    }
+
+    saveGif() {
+        const { saves } = this.replay;
+        if (!saves) return;
+        if (saves.share) {
+            navigator.share({ files: [saves.file] }).catch(error => { if (error.name !== 'AbortError') console.error('The GIF was not shared', error); });
+            return;
+        }
+        const url = URL.createObjectURL(saves.file), link = document.createElement('a');
+        link.href = url;
+        link.download = saves.file.name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+
+    // Back to where it was opened from. A bike whose land the film's place had taken is waited for before the ride goes on
+    closeReplay() {
+        const state = this.replay;
+        if (!state) return false;
+        const { film, saved, hidden } = state, cam = this.camera, v = this.vehicle, env = this.environment;
+        const far = Math.hypot(film.bike.x - v.position.x, film.bike.z - v.position.z) >= 250;
+        this.replay = null;
+        state.off();
+        film.dispose(this.liveShapes(state));
+        for (const { object, was } of hidden) object.visible = was;
+        Modals.close(state.bar);
+        document.body.classList.remove('replay-mode');
+        // (the dip to black as the pick-up has it)
+        this.pickupFadeShown = -1;
+        cam.position.copy(saved.position);
+        cam.quaternion.copy(saved.quaternion);
+        cam.up.copy(saved.up);
+        cam.fov = saved.fov;
+        cam.updateProjectionMatrix();
+        cam.updateMatrixWorld();
+        this.updateShadowCamera();
+        if (this.input && this.input.clearActions) this.input.clearActions();
+        const back = () => { if (state.fromRide && !this.replay && !this.worldConfirm) this.resumeRace(); };
+        if (far) env.streamer.settle(v.position, this.worldStreamS()).catch(error => console.warn('The land round the bike did not load', error)).then(back);
+        else back();
+        return true;
+    }
+
     // The drone (js/world/drone.js; .agent/system/ui.md, "The drone"): a hidden find. A bike standing for a second in
     // a place with `egg: 'drone'` shows the hint once a ride; Drone.KEY (or the hint's button) there takes it out. The
     // ride goes on under it (a timed ride's clock runs) and keeps no time. Not in the stop scene, a dialog, free fly or
@@ -5776,11 +6072,17 @@ class Game {
         if (!look || !look.wanted) return;
         if (this.crashCine || this.jumpCine || v.crashed || v.fallingOffCliff) { look.center(); return; }
         look.step(dt, v.speed);
+        look.place(this.camera, v.renderPosition || v.position, dt, this.lookBlocked(v.position));
+    }
+
+    // Whether something stands between two points of a look round `at`: the land, a roof, a house, a wall. Null for nowhere
+    lookBlocked(at) {
+        const env = this.environment;
+        if (!env.isWorld) return null;
         const clear = MouseLook.RULE.clearM, ground = env.ground;
         // (under a roof it stays under one: out of a tunnel's side is the inside of the hill)
-        const roofAt = env.isWorld ? (x, z, y) => env.tubeRoofY(x, z, y) : null, at = v.position;
-        const roofed = !!roofAt && Number.isFinite(roofAt(at.x, at.z, at.y));
-        const blocked = !env.isWorld ? null : (a, b) => {
+        const roofAt = (x, z, y) => env.tubeRoofY(x, z, y), roofed = Number.isFinite(roofAt(at.x, at.z, at.y));
+        return (a, b) => {
             const land = ground.tileHeight(b.x, b.z, false);
             if (Number.isFinite(land) && b.y < land + clear) return true;
             const roof = roofAt(b.x, b.z, at.y);
@@ -5789,7 +6091,6 @@ class Game {
             if (env.scenery && env.scenery.houseAt && env.scenery.houseAt(b.x, b.z, clear)) return true;
             return typeof DroneWorld !== 'undefined' && !!DroneWorld.hit(env, a, b, clear * 0.6);
         };
-        look.place(this.camera, v.renderPosition || at, dt, blocked);
     }
 
     // A big jump in slow motion from the bike's side (JumpCine): started in the first moments of the flight, once a frame
@@ -6679,6 +6980,14 @@ document.addEventListener('keydown', (event) => {
     if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
     if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
     window.game.openPhoto();
+});
+
+// The replay's key in a ride (Game.openReplay); its own bar, the pause panel and the result card answer it themselves
+document.addEventListener('keydown', (event) => {
+    if (typeof ReplayBar === 'undefined' || event.code !== ReplayBar.KEY || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !window.game) return;
+    if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
+    if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
+    window.game.openReplay();
 });
 
 // The rider mode's key in a ride (Game.stepRiderMode). Not while a dialog is open: the dialog stack owns the keys

@@ -207,6 +207,25 @@ Under the last stop of the tour. The chalet beside it is a mock-up: painted wind
 - What he found is kept in this browser under `twistyBunker`.
 - `tests/unit/bunker.test.js` walks the whole plan.
 
+## The replay
+
+The last crash or big jump again, from any side (`js/replay.js`, `Game.openReplay`). After one, a line at the bottom offers
+it for a few seconds; B opens it in a ride, on the pause panel and on the result card. The ride pauses under it, clock and
+all, so a replay never costs a time its ✓.
+
+- **What is recorded.** `Game.tapeFrame` runs at the end of each drawn frame of a world ride. `ReplayTape` keeps the last
+  1.6 s of world matrices of the bike, the rider, the traffic within 45 m and all that a crash moves, and the camera's
+  pose. A crash or a jump turns that ring into a take, to 1.2 s after a landing or to the put-down after a crash. Three
+  takes stay. Bent shapes are kept as they changed. Dust, sparks and marks on the ground are not recorded.
+- **What is shown.** `Replay` draws copies of the meshes; the ride's own are hidden meanwhile and come back as they were.
+  A place more than 250 m from the bike has its land fetched first, and the bike's own land back before the ride goes on.
+- **The camera.** It starts as filmed. A drag, the wheel, two fingers, the arrows or +/− go over to the free camera
+  (`ReplayView`), which follows the rider, the bike or what was hit (T). `Game.lookBlocked`, shared with the mouse look,
+  keeps it out of land, houses and tunnel walls. F goes back to the film's camera.
+- **The GIF** (G) is made in the page (`js/gif.js`): the chosen camera and speed, from 0.8 s before the event, 8 s at the
+  most, about 118,000 pixels a picture, 4 to 6 MB. A computer saves it at once; a phone gets a Share button, since it
+  shares only from a tap.
+
 ## The on-screen controls of a touch screen
 
 `js/virtualcontrols.js`. The rider chooses between two kinds in the settings (Controls; `VirtualControls.kind`, `localStorage.twistyTouchControls`); digital is the default.

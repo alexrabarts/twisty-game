@@ -4202,3 +4202,17 @@ The bunker's yard stood 2.6 m over the road that leads into it, and the road end
 to the folder's 8 m land, which has a house pad and the hillside in the yard's corner. `tools/world/levelstop.mjs` fits
 it to the 2 m height model with the hillside left out (`trim` in route.json): y 1573.19 to 1571.72. The way in goes on
 along the road before it turns in (`through`), clear of the end of the stone wall, which has stones on its back too.
+
+## The replay of a crash or a jump
+
+Asked for: see a crash or a jump again, from angles set by the mouse, with zoom, and save it as a GIF.
+
+A tape runs in every world ride and keeps the last moments of all that moves near the bike; a crash or a big jump becomes
+a take. The replay draws copies, so the watcher's camera goes where it likes and the ride under it is untouched.
+
+Measured on the laptop: a head-on is 130 frames and 1 MB of matrices, opens in 7 ms and plays at the page's own frame
+rate. Its GIF is 75 pictures of 435 × 272, 5.6 MB, made in 4.9 s; a jump's is 49 pictures and 3.7 MB in 3.3 s (WebGPU).
+A replay of a place 3 km back waited 1.3 s for its land, and 2.6 s for the bike's own on the way out. The browser's own
+decoder reads all the pictures. Mouse, wheel, keys, one finger and two fingers were each driven in a real page.
+
+Not in a replay: dust, sparks and marks on the ground, which stay as the ride left them.
