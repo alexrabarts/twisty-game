@@ -740,6 +740,7 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
         const look = Water.LEVELS[Water.level];
         const state = game && game.waterState;
         if (state) state.group.visible = !!look;
+        if (state && state.far) state.far.group.visible = !!look;
         if (!look) {
             Water.dropPlanar();
             return;
@@ -756,6 +757,7 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
         if (!state) return;
         for (const mesh of state.meshes.values()) Water.disposeMesh(mesh);
         state.meshes.clear();
+        if (state.far) state.far.dispose();
         if (state.group.parent) state.group.parent.remove(state.group);
         game.waterState = null;
         Water.activeGroup = null;
@@ -811,6 +813,12 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
             state.meshes.delete(key);
         }
         for (const key of state.none) if (!env.tileMeshes.has(key)) state.none.delete(key);
+        // (the rest of each lake, past the tiles)
+        if (typeof FarLakes !== 'undefined' && game.camera) {
+            if (!state.far) state.far = new FarLakes(env);
+            state.far.group.visible = state.group.visible;
+            state.far.update(game.camera.position);
+        }
         Water.step(game, state, look);
     }
 
@@ -939,7 +947,8 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
         const flat = camera.coordinateSystem === THREE.WebGPUCoordinateSystem;
         mirror.projectionMatrix.copy(camera.projectionMatrix);
         mirror.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
-        u.uReflectMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+        // (WebGPU's targets start at the top: read as WebGL's, a lake mirrored the meadow at its shore)
+        u.uReflectMatrix.value.set(0.5, 0, 0, 0.5, 0, flat ? -0.5 : 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
             .multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
         // The near plane cut to the water (an oblique projection), so nothing under the lake is mirrored
         v.plane.setFromNormalAndCoplanarPoint(v.normal, v.point).applyMatrix4(mirror.matrixWorldInverse);

@@ -1875,11 +1875,12 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         const ground = this.env && this.env.ground, route = this.route;
         if (!ground || typeof ground.locate !== 'function' || typeof route.indexAt !== 'function') return most;
         const index = route.indexAt(Math.max(0, Math.min(route.length, e.s)));
-        const b = e.box, c = Math.cos(e.yaw), sn = Math.sin(e.yaw);
-        const ax = Math.cos(heading), az = -Math.sin(heading), fx = Math.sin(heading), fz = Math.cos(heading);
+        const b = e.box, ax = Math.cos(heading), az = -Math.sin(heading), fx = Math.sin(heading), fz = Math.cos(heading);
+        // (as it is drawn upright, leaning with the road's grade: read plumb, a fence on a hill came to rest in the bank)
+        const upright = Roadworks.matrixOf({ ...e, x: 0, y: 0, z: 0, knock: null }, new THREE.Matrix4());
         let points = [];
         for (const lx of [b.x0, (b.x0 + b.x1) / 2, b.x1]) for (const lz of [b.z0, b.z1]) for (const ly of [b.y1, b.y1 * 0.75, b.y1 / 2]) {
-            points.push({ x: lx * c + lz * sn, y: ly, z: -lx * sn + lz * c });
+            points.push(new THREE.Vector3(lx, ly, lz).applyMatrix4(upright));
         }
         const at = { x: 0, z: 0 };
         // (a point that stands in a wall or under the ground upright is not read: its piece is already against
@@ -1901,8 +1902,7 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             }
             return false;
         };
-        const upright = points;
-        points = upright.filter(p => !blocked(0, [p]));
+        points = points.filter(p => !blocked(0, [p]));
         // (a step of 0.02 rad: a 2.45 m board comes to rest within 5 cm of what it meets)
         const step = 0.02;
         for (let angle = step; angle <= most; angle += step) if (blocked(angle)) return Math.max(0, angle - step);
