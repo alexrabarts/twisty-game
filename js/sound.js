@@ -1052,6 +1052,28 @@ class SoundManager {
         burst.onended = () => { burst.disconnect(); dull.disconnect(); burstGain.disconnect(); };
     }
 
+    // A mirror broken off in passing: a hard crack of plastic, and the glass after it
+    playMirror(level = 1) {
+        if (!this.enabled || !this.wake()) return;
+        const ctx = this.audioContext, start = ctx.currentTime + 0.005;
+        for (const [after, low, loud, fade] of [[0, 1100, 0.34, 0.03], [0.05, 4200, 0.12, 0.09]]) {
+            const t = start + after, burst = ctx.createBufferSource(), band = ctx.createBiquadFilter(), gain = ctx.createGain();
+            burst.buffer = this.noiseBuffer();
+            band.type = 'bandpass';
+            band.frequency.value = low;
+            band.Q.value = 0.8;
+            gain.gain.setValueAtTime(0, t);
+            gain.gain.linearRampToValueAtTime(loud * (0.4 + 0.6 * level), t + 0.003);
+            gain.gain.setTargetAtTime(0, t + 0.006, fade);
+            burst.connect(band);
+            band.connect(gain);
+            gain.connect(this.graph.fxBus);
+            burst.start(t, Math.random());
+            burst.stop(t + 0.6);
+            burst.onended = () => { burst.disconnect(); band.disconnect(); gain.disconnect(); };
+        }
+    }
+
     // The bunker's own: 'door', tons of steel on the move and home against its frame; 'lamp', a relay and a tube that catches
     playBunker(kind) {
         if (!this.enabled || !this.wake()) return;

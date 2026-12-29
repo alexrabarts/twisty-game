@@ -1966,6 +1966,22 @@ body.in-menu .virtual-button-camera {
     display: none;
 }
 
+.finish-post:has(.finish-posted) {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.finish-posted {
+    color: var(--c-gold);
+    font-weight: 700;
+}
+
+.finish-btn:disabled {
+    opacity: 0.7;
+    cursor: default;
+}
+
 .finish-btn.record {
     border-color: var(--c-gold);
     color: var(--c-gold);

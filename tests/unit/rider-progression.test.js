@@ -16,6 +16,8 @@ const charactersSource = vehicleSource.slice(0, vehicleSource.indexOf(end) + end
 const rulesSource = `class Vehicle {}\nVehicle.BIKES = {};\n${vehicleSource.slice(vehicleSource.indexOf('const knownBike ='))}`;
 (0, eval)(`${read('modals.js')}\n${charactersSource}\n${rulesSource}\n${read('garage.js')}\n${read('tours.js')}\n${read('world/tour.js')}\n${read('world/legs.js')}\nglobalThis.TourSystem = TourSystem; globalThis.CHARACTERS = CHARACTERS; globalThis.BIKE_MODELS = BIKE_MODELS; globalThis.WorldLegs = WorldLegs; globalThis.WorldTour = WorldTour;`);
 
+(0, eval)(`${read('leaderboard.js').split('class LeaderboardService')[0].replace(/\/\*\*[^/]*$/, '')}\nglobalThis.RunSession = RunSession;`);
+
 // Game's own finish methods, run against a plain object (as tests/unit/restart.test.js does)
 const main = read('main.js');
 const classSource = main.slice(0, main.indexOf('Game.RESTART_CLEAR_SEGMENTS = 6;') + 'Game.RESTART_CLEAR_SEGMENTS = 6;'.length);
@@ -398,11 +400,14 @@ describe('a world finish records the leg and the bike, and its card shows them',
 
     test('a time that beats the board is called the leg record, can be posted from the card, and holds the count', async () => {
         const board = entries => ({ fetchLeaderboard: jest.fn(async () => ({ success: true, entries })) });
-        const session = { isActive: () => true, pendingFinish: 600000 };
+        const session = { isActive: () => true, pendingFinish: 600000, nameRule: () => ({ min: 1, max: 12 }), submit: jest.fn() };
+        let name = null;
         const post = async (entries, extra = {}) => {
             Modals.reset();
             const game = Object.assign(wonGame(), { leaderboardService: board(entries), worldSession: session, worldBoardId: () => 'world-x-v1', ghostButton: () => '', ...extra });
             game.showLeaderboardEntryUI = jest.fn();
+            // (wonGame clears the store)
+            if (name) localStorage.setItem('twistyBoardName', name);
             game.showWorldFinish();
             await new Promise(done => setTimeout(done, 0));
             return game;
@@ -419,7 +424,27 @@ describe('a world finish records the leg and the bike, and its card shows them',
             expect(record.finishRecord).toBe(true);
             expect(document.querySelector('.finish-record').textContent).toContain('NEW LEG RECORD');
             expect(document.querySelector('.garage-count')).toBeNull();
+            // (no name is known: the name entry opens by itself, and nothing is sent without one)
+            expect(record.showLeaderboardEntryUI).toHaveBeenCalledTimes(1);
+            expect(session.submit).not.toHaveBeenCalled();
         }
+        // The owner: "post records automatically"
+        name = 'ANNA';
+        session.submit.mockResolvedValueOnce({ success: true, rank: 1, flagged: false, verified: false });
+        const sent = await post([{ totalTime: 600001 }]);
+        expect(session.submit.mock.calls).toEqual([['ANNA']]);
+        expect(sent.showLeaderboardEntryUI).not.toHaveBeenCalled();
+        expect(document.querySelector('.finish-posted').textContent).toBe('Posted as ANNA · #1');
+        expect(document.getElementById('finishPostBtn')).toBeNull();
+        // One that did not go keeps its button, and a slower time is never sent by itself
+        session.submit.mockResolvedValueOnce({ success: false, error: 'offline' });
+        const lost = await post([]);
+        expect(document.querySelector('.finish-posted').textContent).toBe('The record was not posted');
+        expect(document.getElementById('finishPostBtn').disabled).toBe(false);
+        document.getElementById('finishPostBtn').click();
+        expect(lost.showLeaderboardEntryUI).toHaveBeenCalledTimes(1);
+        (await post([{ totalTime: 500000 }])).stopGarageCount();
+        expect(session.submit).toHaveBeenCalledTimes(2);
         await post([], { worldSession: { ...session, isActive: () => false } });
         expect(document.getElementById('finishPostBtn')).toBeNull();
     });

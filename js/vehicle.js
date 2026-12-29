@@ -5268,6 +5268,8 @@ class Vehicle {
         this.jumpVelocityY = 0;
         this.jumpStartHeight = 0;
         this.jumpRotation = 0;
+        // (whole again, a mirror lost in passing too)
+        if (this.damage) { this.damage.undo(); this.damage.hits.length = 0; }
         // (a world bike starts on the ground where it is put: worldContact)
         if (this.groundContact) this.groundContact.on = false;
         this.groundLoad = 1;

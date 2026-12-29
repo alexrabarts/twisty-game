@@ -185,7 +185,7 @@ const Wreck = (() => {
                 group.rotation.reorder('YXZ');
             }
             if (b.crush > 0.02) {
-                const mark = other.damage && other.damage.root === group ? other.damage : (other.damage = new Damage.Body(group, (o) => o === rider));
+                const mark = other.damage && other.damage.root === group ? other.damage : (other.damage = new Damage.Body(group, (o) => o === rider, kind));
                 const lift = Math.min(kind === 'coach' ? 0.9 : 0.62, other.tall ? other.tall * 0.6 : 9);
                 const theirs = mark.hit({ point: at.clone().setY(group.position.y - (kind === 'bike' ? 0 : 0.32) + lift), dir: n.clone().negate(), depth: b.crush, parts: Math.ceil(parts * 0.6), broad: kind === 'bike' ? 1 : 1.6 });
                 this.throwOut(theirs, V(their.vx + b.dvx, 0, their.vz + b.dvz), n.clone().negate());
@@ -492,7 +492,13 @@ const Wreck = (() => {
             // (what a slide marks, once the bike is on its side)
             if (!this.dropped && this.v.crashed && !this.marked && !this.v.fallingOffCliff && (this.sliding || this.out) && this.t > 0.35 && this.speed > RULE.slideMs) {
                 this.marked = true;
-                this.mark.scrape(this.v.crashAngle > 0 ? -1 : 1);
+                const low = this.v.crashAngle > 0 ? -1 : 1, off = this.mark.mirror(low);
+                this.mark.scrape(low);
+                // (the mirror it lies on is ground off, and what is left lies lower)
+                if (off.length) {
+                    this.throwOut({ loose: off, broken: [] }, V(this.v.velocity.x, 0, this.v.velocity.z), V(0, 0, 0));
+                    if (this.v.fall && this.v.fall.body) this.v.fall.body.outline(Tumble.hull(this.v.group, this.mark.meshes()));
+                }
             }
             // (metal throws sparks off a hard road, none out of the grass)
             if (this.v.speed > 7 && this.t > 0.3 && !(this.v.marks && this.v.groundHolds(this.v.position.x, this.v.position.z) > 1) && this.v.position.y - this.ground(this.v.position.x, this.v.position.z) < 0.3) {

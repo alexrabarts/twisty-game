@@ -4234,3 +4234,14 @@ Two riders still touch there for about 15 frames as the last one swings round.
 
 `world-track-restart` passes again: its fake page had no `body.classList`. `world-offroad-bikes` is red since the parked
 bikes of `sights.js` name their models; it asks every file of `js/world`, and was so before this.
+
+## Wing mirrors that break off, and records that post themselves (2026-12-29)
+
+The owner: "allow wing mirrors to break off in a crash and make sure the collision box changes as a result". A car's
+collision box was its kind's size in the traffic, with no mirrors. It is now the body of its model, with a box for each
+mirror beside it. A bike that meets only the mirror breaks it off and rides on; the box goes with it. In a crash the
+mirror near the hit comes off whole, and the bike's outline is made again without it. Page check on goeschenen-susten:
+5 cm into a hatchback's mirror at 17.7 m/s took both mirrors and 3 % of the pace, with no crash.
+
+The owner: "post records automatically". A leg record is sent as the finish card opens, under the name last used on the
+device. The first one asks for the name. Other times still wait for the button. Not tried against the live board.
