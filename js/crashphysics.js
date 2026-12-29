@@ -3,14 +3,17 @@
 const CrashPhysics = (() => {
     // A kind's weight (kg), footprint (m) and how hard its body is to crush (N/m: the force a metre of crush takes, as a
     // bike's narrow end finds it). A bike's own weight is its catalogue's (Vehicle.bikeKgOf)
+    // `shape`: a vehicle's outline from the side, as the models are, in convex pieces: [share of the width, its corners from the
+    // front over the top to the back (m ahead of the middle, m over the road), which of its sides is the windscreen]. A van's nose is
+    // lower here than it is drawn: it folds, and the bike's tank lifts its rider over the edge
     const KINDS = {
         bike: { kg: 200, length: 2.1, width: 0.8, stiff: 240e3 },
-        hatchback: { kg: 1200, length: 4.3, width: 1.8, stiff: 520e3, roof: 1.5, bonnet: { long: 0.9, up: 1 } },
-        estate: { kg: 1600, length: 4.7, width: 1.85, stiff: 560e3, roof: 1.5, bonnet: { long: 1.1, up: 1 } },
-        van: { kg: 1700, length: 4.34, width: 1.84, stiff: 560e3, roof: 1.87, bonnet: { long: 0.7, up: 1.1 } },
-        sports: { kg: 1450, length: 4.37, width: 1.91, stiff: 600e3, roof: 1.25, bonnet: { long: 1.3, up: 0.85 } },
-        camper: { kg: 3300, length: 7, width: 2.3, stiff: 420e3, roof: 2.9 },
-        coach: { kg: 15000, length: 12.4, width: 2.55, stiff: 700e3, roof: 3.9 },
+        hatchback: { kg: 1200, length: 4.3, width: 1.8, stiff: 520e3, shape: [[1, [[2.15, 0.15], [2.12, 0.74], [1.95, 0.86], [1.15, 1], [-2.2, 1], [-2.2, 0.15]]], [0.88, [[1.15, 0.96], [0.3, 1.45], [-0.4, 1.5], [-1.6, 1.49], [-2.15, 1]], 0]] },
+        estate: { kg: 1600, length: 4.7, width: 1.85, stiff: 560e3, shape: [[1, [[2.35, 0.15], [2.35, 0.65], [2.12, 0.86], [1.15, 1], [-2.35, 1], [-2.35, 0.15]]], [0.88, [[1.15, 0.96], [0.3, 1.44], [-0.4, 1.48], [-1.8, 1.49], [-2.35, 1]], 0]] },
+        van: { kg: 1700, length: 4.34, width: 1.84, stiff: 560e3, shape: [[1, [[2.17, 0.15], [2.16, 0.5], [1.9, 0.97], [1.4, 1.12], [-2.17, 1.14], [-2.17, 0.15]]], [0.94, [[1.4, 1.1], [0.77, 1.81], [0.1, 1.87], [-2.17, 1.87], [-2.17, 1.1]], 0]] },
+        sports: { kg: 1450, length: 4.37, width: 1.91, stiff: 600e3, shape: [[1, [[2.18, 0.15], [2.17, 0.62], [1.95, 0.79], [0.6, 1], [-2.18, 1], [-2.18, 0.15]]], [0.85, [[0.6, 0.97], [0.1, 1.24], [-0.4, 1.28], [-1, 1.21], [-2.1, 0.99]], 0]] },
+        camper: { kg: 3300, length: 7, width: 2.3, stiff: 420e3, shape: [[1, [[3.5, 0.2], [3.5, 0.9], [3.28, 1.18], [2.9, 1.37], [-3.5, 1.37], [-3.5, 0.2]]], [0.95, [[2.9, 1.3], [2.1, 2.05], [-3.5, 2.05], [-3.5, 1.3]], 0], [1, [[2.1, 2], [2, 2.55], [1.2, 2.83], [-0.2, 2.95], [-3.5, 2.95], [-3.5, 2]]]] },
+        coach: { kg: 15000, length: 12.4, width: 2.55, stiff: 700e3, shape: [[1, [[6.2, 0.3], [6.2, 1.9], [5.85, 3.1], [5.45, 3.65], [5, 3.75], [-0.4, 3.91], [-6.2, 3.8], [-6.2, 0.3]], 1]] },
         // What stands: a wall, a house, a rock
         wall: { kg: Infinity, length: 1, width: 1, stiff: 6e6 }
     };
@@ -86,7 +89,42 @@ const CrashPhysics = (() => {
     // centimetres is none of that
     const severity = (crush) => Math.max(0, Math.min(1, (crush - 0.05) / 0.35));
 
-    return { KINDS, kindOf, body, face, hit, bounce, severity };
+    // Each piece of a kind's shape as planes [nx (to the side), ny, nz (ahead), d, glass]: inside is under all of them
+    const planes = (kind) => {
+        const k = kindOf(kind);
+        if (!k.shape) return null;
+        return k.planes || (k.planes = k.shape.map(([share, corners, glass = -1]) => {
+            const w = k.width / 2 * share, list = [[1, 0, 0, w, false], [-1, 0, 0, w, false]];
+            corners.forEach(([z, y], i) => {
+                const [z2, y2] = corners[(i + 1) % corners.length], l = Math.hypot(z2 - z, y2 - y), ny = (z - z2) / l, nz = (y2 - y) / l;
+                list.push([0, ny, nz, ny * y + nz * z, i === glass]);
+            });
+            return list;
+        }));
+    };
+
+    // Where a ball of `radius` at (x to the side, y over the road, z ahead) that goes at (vx, vy, vz) past a vehicle of `kind`
+    // is in it: {n: the plane it came in through, deep, key}, or null. `key` from the last answer keeps to that plane
+    function touch(kind, x, y, z, radius, vx, vy, vz, key = -1) {
+        const pieces = planes(kind);
+        let best = null;
+        if (pieces) for (let p = 0; p < pieces.length; p++) {
+            let least = Infinity, on = -1, deep = 0, out = false;
+            const list = pieces[p];
+            for (let i = 0; i < list.length; i++) {
+                const [nx, ny, nz, d] = list[i], far = d + radius - (nx * x + ny * y + nz * z);
+                if (far <= 0) { out = true; break; }
+                // (how long ago it went through this one: the last it went through is the one it met. Never out by the floor)
+                const ago = ny < -0.5 ? Infinity : p * 100 + i === key ? -1 : far / Math.max(0.5, -(nx * vx + ny * vy + nz * vz));
+                if (ago < least) { least = ago; on = i; deep = far; }
+            }
+            // (in two of them at once, out of the one it is deeper in first)
+            if (!out && on >= 0 && (!best || deep > best.deep)) best = { n: list[on], deep, key: p * 100 + on };
+        }
+        return best;
+    }
+
+    return { touch, KINDS, kindOf, body, face, hit, bounce, severity };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { CrashPhysics };

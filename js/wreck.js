@@ -5,6 +5,10 @@
 // (CrashCine). All of it is put back under the black before the rider picks the bike up, and everything is whole again
 const Wreck = (() => {
     const RULE = {
+        // The share of his own speed a rider leaves the bike with, in a hit at 10 m/s and in one at 25
+        keeps: [0.66, 0.84],
+        // A windscreen cracks from a rider who hits it at screenMs (m/s, straight into it), as from a dent of screenM (m)
+        screenMs: 4, screenM: 0.25,
         // A bike to a rider who falls on it, in its own axes: the middle and half the size of its tank, engine and seat,
         // its two wheels, its bars and its tail (m)
         bikeBoxes: [[0, 0.62, -0.05, 0.17, 0.32, 0.6], [0, 0.32, 0.7, 0.07, 0.31, 0.33], [0, 0.32, -0.68, 0.09, 0.32, 0.33], [0, 0.98, 0.42, 0.34, 0.05, 0.07], [0, 0.85, -0.78, 0.1, 0.07, 0.24]],
@@ -143,7 +147,9 @@ const Wreck = (() => {
                 this.shove(other, group, kind, their, out, at, n, parts);
                 // The rider keeps his own way until something takes it from him, and the bike's nose going down lifts him
                 const over = Math.max(0, -(sin * nx + cos * nz)), solid = this.solidOf(group, kind);
-                v.wreckMet = { vx: player.vx * 0.72 + out.a.dvx * 0.2, vz: player.vz * 0.72 + out.a.dvz * 0.2, vy: 0.2 + over * Math.min(2.3, out.closing * 0.085), solid };
+                // (the harder the bike is stopped the less it holds of him: he leaves it with most of his own speed)
+                const [least, most] = RULE.keeps, keeps = least + (most - least) * Math.max(0, Math.min(1, (out.closing - 10) / 15));
+                v.wreckMet = { vx: player.vx * keeps + out.a.dvx * 0.1, vz: player.vz * keeps + out.a.dvz * 0.1, vy: 0.2 + over * Math.min(1.9, out.closing * 0.07), solid };
             }
             if (spray) for (const way of group ? [1, -1] : [1]) this.sparks(group ? at : at.clone().addScaledVector(n, 0.45), n.clone().multiplyScalar(way), Math.round(44 * this.severity), V(v.velocity.x, 0, v.velocity.z).multiplyScalar(0.5));
         }
@@ -227,22 +233,28 @@ const Wreck = (() => {
             return { y, x: Math.atan((tail - nose) / (2 * l)), z: Math.atan((left - right) / (2 * w)) };
         }
 
-        // What was hit, to a body thrown at it: a point low on it is put out of its side, a point over its bonnet or its roof
-        // lies on that. The bonnet's height and length are a share of the kind's own
+        // What was hit, to a body thrown at it: the bonnet, the sloped windscreen, the roof and the sides as the kind has them
+        // (CrashPhysics.touch), wherever it goes by then. A place in it is told the way out, how the car goes there, and
+        // whether it is glass
         solidOf(group, kind) {
             if (kind === 'bike') return null;
-            const size = CrashPhysics.kindOf(kind), l = size.length / 2, w = size.width / 2, roof = (size.roof || 1.45) - 0.32, nose = size.bonnet;
-            return (p, radius) => {
-                const yaw = group.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw), dx = p.x - group.position.x, dz = p.z - group.position.z;
-                const along = dx * fx + dz * fz, side = dx * fz - dz * fx, a = l + radius - Math.abs(along), b = w + radius - Math.abs(side);
-                if (a <= 0 || b <= 0) return false;
-                // (up the windscreen from the bonnet to the roof)
-                const back = l - along, top = group.position.y + radius + (nose ? nose.up - 0.32 + (roof - nose.up + 0.32) * Math.max(0, Math.min(1, (back - nose.long) / 0.75)) : roof);
-                if (p.y >= top) return false;
-                if (top - p.y < 0.4) { p.y = top; return true; }
-                const out = a < b ? Math.sign(along || 1) * a : Math.sign(side || 1) * b;
-                if (a < b) { p.x += fx * out; p.z += fz * out; } else { p.x += fz * out; p.z -= fx * out; }
-                return 'side';
+            const at = V(), way = V(), n = V(), back = new THREE.Quaternion(), hit = { n, deep: 0, key: -1, vx: 0, vz: 0, glass: false };
+            let one = null;
+            return (p, radius, speed, key) => {
+                one = one || this.bodies.find(b => b.group === group) || null;
+                at.subVectors(p, group.position);
+                if (at.lengthSq() > 64) return null;
+                const spin = one ? one.spin : 0;
+                hit.vx = (one ? one.vx : 0) + spin * at.z;
+                hit.vz = (one ? one.vz : 0) - spin * at.x;
+                way.set(speed.x - hit.vx, speed.y, speed.z - hit.vz);
+                back.copy(group.quaternion).invert();
+                at.applyQuaternion(back); way.applyQuaternion(back);
+                const met = CrashPhysics.touch(kind, at.x, at.y + 0.32, at.z, radius, way.x, way.y, way.z, key);
+                if (!met) return null;
+                n.set(met.n[0], met.n[1], met.n[2]).applyQuaternion(group.quaternion);
+                hit.deep = met.deep; hit.key = met.key; hit.glass = met.n[4];
+                return hit;
             };
         }
 
@@ -297,13 +309,17 @@ const Wreck = (() => {
             const cars = this.bodies.filter(one => one.kind !== 'bike');
             for (const doll of dolls) {
                 doll.things = things;
-                doll.solid = cars.length ? (p, radius) => {
-                    let met = false;
-                    for (const one of cars) met = (one.solid || (one.solid = this.solidOf(one.group, one.kind)))(p, radius) || met;
-                    return met;
-                } : null;
+                doll.solids = cars.map(one => one.solid || (one.solid = this.solidOf(one.group, one.kind)));
             }
+            for (const doll of dolls) if (doll.struck) { this.crack(cars[doll.struck.i], doll.struck); doll.struck = null; }
             dolls.forEach((one, i) => { for (const two of dolls.slice(i + 1)) Ragdoll.meet(one, two); });
+        }
+
+        // The windscreen a rider lands on hard cracks there, once for each car
+        crack(one, { into, p, n }) {
+            if (!one || one.cracked || into < RULE.screenMs || !one.other.damage || one.other.damage.hits.length > 5) return;
+            one.cracked = true;
+            one.other.damage.hit({ point: p, dir: n.clone().negate(), depth: RULE.screenM, parts: 0 });
         }
 
         // A bike to a loose rider: where it is, its boxes, and how it takes a push. `way` with its speed along the ground
