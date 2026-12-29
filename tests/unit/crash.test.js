@@ -195,7 +195,7 @@ describe('the loose rider', () => {
         const front = new THREE.Vector3().crossVectors(up, side.normalize());
         return Math.max(low.dot(front), Math.abs(low.dot(side)) - 0.6);
     };
-    const hit = (d, seconds, wall) => { d.solid = (p, r) => { if (p.z > wall - r) { p.z = wall - r; return 'side'; } return false; }; run(d, seconds, 1 / 240); };
+    const hit = (d, seconds, wall) => { d.solids = [(p, r) => (p.z > wall - r ? { n: new THREE.Vector3(0, 0, -1), deep: p.z - wall + r, key: 0, vx: 0, vz: 0, glass: false } : null)]; run(d, seconds, 1 / 240); };
 
     test('a joint holds the way a body goes, and a fall at a walking pace breaks none', () => {
         for (const spin of [[0, 0, 0], [6, 0, 2], [0, 5, 0]]) {
@@ -290,6 +290,60 @@ describe('the loose rider', () => {
         expect(road).toBeLessThan(1.25);
         expect(road).toBeGreaterThan(0.7);
         expect(far(true)).toBeLessThan(road);
+    });
+});
+
+describe('a rider thrown at the front of a car', () => {
+    const Wreck = new Function('THREE', 'CrashPhysics', 'module', `${loadScript('wreck.js')}\nreturn Wreck;`)(THREE, CrashPhysics, undefined);
+    const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+    // The bike's nose on the car's, the car coming at `its` m/s and he at `mine`, and what becomes of him
+    const crash = (kind, mine, its, dt) => {
+        const limb = (root, middle, end) => ({ root, middle, end, mid: () => middle.clone(), at: () => end.clone() }), rider = new THREE.Group(), group = new THREE.Group();
+        const arm = s => limb(v3(0.19 * s, 0.2, 0), v3(0.25 * s, 0, 0.18), v3(0.25 * s, 0, 0.45)), leg = s => limb(v3(0.1 * s, -0.2, 0), v3(0.16 * s, -0.25, 0.4), v3(0.16 * s, -0.65, 0.25));
+        rider.position.set(0.1, 1.12, 0);
+        group.position.set(0, 0.32, 1.05 + CrashPhysics.kindOf(kind).length / 2);
+        group.rotation.y = Math.PI;
+        const one = { group, kind, vx: 0, vz: -its, spin: 0 }, solid = Wreck.Scene.prototype.solidOf.call({ bodies: [one] }, group, kind);
+        const d = new Ragdoll.Doll({ rider, lean: 0.3, helmet: null, arms: { [-1]: arm(-1), 1: arm(1) }, legs: { [-1]: leg(-1), 1: leg(1) } },
+            { v: v3(0, 0.2 + Math.min(1.9, (mine + its) * 0.07), mine), spin: Ragdoll.spin({ kind: 'front', speed: mine + its, closing: mine + its, heading: 0, low: 1 }), ground: () => 0, solid });
+        const seen = { top: 0, deep: 0, glass: 0 }, mid = v3();
+        for (let t = 0; t < 3; t += dt) {
+            d.step(dt);
+            one.vz = -Math.max(0, -one.vz - 7 * dt); group.position.z += one.vz * dt;
+            seen.top = Math.max(seen.top, d.middle(mid).y); seen.glass = Math.max(seen.glass, d.struck ? d.struck.into : 0);
+            for (const { p } of d.points) { const at = CrashPhysics.touch(kind, -p.x, p.y, group.position.z - p.z, 0, 0, 0, 0); if (at) seen.deep = Math.max(seen.deep, at.deep); }
+        }
+        seen.broken = d.joints.filter(j => j.broken).length;
+        return { ...seen, over: mid.z - group.position.z };
+    };
+
+    test('goes up the windscreen and over the roof of a car, in steps of any length, and never into it', () => {
+        const all = [];
+        for (const kind of ['hatchback', 'estate', 'sports']) for (const [mine, its] of [[14, 8], [20, 5]]) for (const dt of [1 / 60, 1 / 240, 1 / 500]) {
+            const seen = crash(kind, mine, its, dt), roof = CrashPhysics.kindOf(kind).shape[1][1][2][1];
+            expect(seen.deep).toBeLessThan(0.05);
+            all.push(seen);
+            expect(seen.top).toBeGreaterThan(roof + 0.2);
+            expect(seen.top).toBeLessThan(roof + 2);
+        }
+        // (one tumble is a chance: most of them meet the glass, and end past the middle of the car. A wall would have sent
+        // them back the way they came)
+        expect(all.filter(one => one.glass > 1).length).toBeGreaterThan(all.length * 0.6);
+        expect(all.filter(one => one.over > 0).length).toBeGreaterThan(all.length * 0.7);
+    });
+
+    test('a coach is a wall to him all the same', () => {
+        for (const dt of [1 / 60, 1 / 240]) {
+            const seen = crash('coach', 16, 8, dt);
+            expect(seen.over).toBeLessThan(-CrashPhysics.kindOf('coach').length / 2);
+            expect(seen.top).toBeLessThan(1.6);
+        }
+    });
+
+    test('a slow one leaves him on the bonnet or at the foot of it', () => {
+        const seen = crash('hatchback', 5, 0, 1 / 60);
+        expect(seen.top).toBeLessThan(1.6);
+        expect(seen.over).toBeLessThan(0);
     });
 });
 

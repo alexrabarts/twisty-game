@@ -4077,3 +4077,14 @@ The owner: "allow vehicles to sit tilted sideways on sloped ground - except for 
 - **A bay on a bank steeper than 9 degrees stays empty**: Lauterbrunnen's lot had cars on one of 17.
 - **Tests that describe the old behaviour**: `world-ground-contact` measures the bike's roll from upright (it was from the ground's normal); `world-carpark` checks a vehicle's four wheels (it was the middle). New: `vehicle-stance`.
 - Checked: `world-ground-contact` on two stages (roll 0 on the steepest land, both tyres on the ground), `world-carpark` on all stages, pictures on three legs. A car's update takes 0.02 ms. A phone was not tried.
+
+## A head-on with a car: up the windscreen, not into a wall
+
+The owner: "my expectation is that we will hit the angled windscreen and partly bounce up / partly slide across it but instead it acts a bit more like a brick wall".
+
+- **The fault**: a place of the rider more than 0.4 m under the top of a car was put back out of its front, and the slope of the windscreen gave him no speed up. He left the bike with 9 m/s of his 20.
+- **Now** each kind of vehicle has its own outline from its model: bonnet, windscreen, roof, sides. A blow turns him along the slope with little grip, so he goes up the glass and over the roof. He keeps 66 to 84% of his own speed when he leaves the bike.
+- **The windscreen cracks** where he hits it hard (4 m/s straight into it, once for each car).
+- **A van's nose** is lower to the rider than it is drawn, as the bike's tank lifts him over it. A coach stays a wall.
+- Measured, 20 m/s into a hatchback that comes at 12 m/s: he rises to 2.0 to 2.3 m; before, 1.8 to 1.9 m. At 10 m/s into a parked car he stays on the bonnet or falls at its nose.
+- Checked: `crash` with three new tests, `crash-lowside`, `crash-paint`, `stamp`; films of three head-on crashes on WebGL with no page error. The crack takes 3 to 5 ms on the laptop. A phone and WebGPU were not tried.

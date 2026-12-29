@@ -2,7 +2,7 @@
 // and foot) held apart by the lengths between them, thrown by the crash and stopped by the ground, each on its own.
 // It drives the rider's own rig (Vehicle.rigLimb), the player's and the crew's alike.
 //
-// It goes where it is thrown: over a bonnet, along the road, against a car's side (`solid`). The player's fall reads its
+// It goes where it is thrown: over a bonnet, along the road, against a car's side (`solids`). The player's fall reads its
 // middle and holds that out of the walls and the houses (Vehicle.stepRiderFall), and moves the doll by what that takes
 const Ragdoll = (() => {
     // The points, in the order of Vehicle.riderProbes: 0 head, 1 chest, 2 hips, then the right (-1) and left arm's elbow
@@ -44,6 +44,9 @@ const Ragdoll = (() => {
         trunk: 1.1, rollMost: 14, rollDies: 0.4,
         // The most a point goes in a second (a stop, for a step that went wrong)
         mostMs: 32,
+        // On a car: what comes back of a blow and the most of it (m/s), the grip of its glass and of its paint, and how fast up it throws him (m/s): a
+        // share of the blow, and the most
+        springs: 0.22, springMs: 1.6, glass: 0.12, paint: 0.2, upShare: 0.45, upMs: 5,
         // What a wall gives back of a limb that meets it (m/s)
         wallMs: 0.6,
         weights: [5, 22, 18, 2, 1.5, 2, 1.5, 5, 3, 5, 3], radius: [0.15, 0.16, 0.15, 0.06, 0.05, 0.06, 0.05, 0.075, 0.08, 0.075, 0.08]
@@ -59,8 +62,8 @@ const Ragdoll = (() => {
         // shape. `v` the speed it leaves with, `spin` its turn (rad/s, the world's axes), `ground(x, z)`
         constructor(rig, { v, spin, ground, solid = null }) {
             this.rig = rig;
-            // `solid(p, radius)` puts a point out of what was hit; true when it lies on it, 'side' when it was put out of its side
-            this.solid = solid;
+            // The cars he can run into: each `solid(p, radius, speed, key)` says the way out of it, or null (Wreck.solidOf)
+            this.solids = solid ? [solid] : [];
             // What he cannot go through (CrashWalls): every place of him is held out of it, not his middle alone
             this.walls = null;
             // How much more than a road the ground at (x, z) holds him (Vehicle.groundHolds)
@@ -438,21 +441,56 @@ const Ragdoll = (() => {
                 // (and the blow: what stopped or threw its far end in this step goes through it, on a short arm)
                 const at = P[joint.mid + (joint.hinge ? 1 : 0)], blow = Math.min(fastest, w.a.subVectors(at.p, at.was).sub(at.came).length() / dt);
                 joint.took *= T.twist;
-                joint.took += Math.max(0, blow - T.blowMs) * T.weights[joint.mid + (joint.hinge ? 1 : 0)] * T.armM * dt;
+                // (a car stops it all at once: that blow counts whole, and not over again as a twist)
+                const knock = at.knock > 0 ? Math.max(0, Math.min(fastest, at.knock) - T.blowMs) * T.weights[joint.mid + (joint.hinge ? 1 : 0)] * T.armM : 0;
+                if (!knock) joint.took += Math.max(0, blow - T.blowMs) * T.weights[joint.mid + (joint.hinge ? 1 : 0)] * T.armM * dt;
                 // (no more than his pace can put on it: a leg he only lies on is twisted for long, and does not break)
                 const most = 2 * fastest * T.weights[joint.mid + (joint.hinge ? 1 : 0)] * joint.rule.arm * dt / T.jointS;
-                joint.load = joint.load * fade + Math.min(joint.took / dt, most);
+                joint.load = joint.load * fade + Math.min(joint.took / dt, most) + knock;
                 joint.took = 0;
                 if (joint.broken || !(joint.load > joint.rule.bears) || this.lately < T.breakMs) continue;
                 joint.broken = true;
                 // (a broken elbow or knee closes as far as the flesh lets it)
                 if (joint.hinge) for (const link of this.links) if (link.root === joint.side && link.of === joint.of && link.j === joint.mid + 1) link.least *= 0.35;
             }
+            for (const point of P) point.knock = 0;
+        }
+
+        // A place of him on a car: out by the side it came in through, off it with a little of the speed it hit with, and along it
+        // with nearly all of the rest. So a bonnet carries him on to the windscreen, and that throws him up and over
+        against(solid, i, point, radius, dt, last) {
+            const T = TUNING, w = s(), met = point.met || (point.met = []), was = met[i] && met[i].t === this.t ? met[i] : null;
+            const speed = w.a.subVectors(point.pre || point.p, point.was).divideScalar(dt), hit = solid(point.p, radius, speed, was ? was.key : -1);
+            if (hit) {
+                const into = -((speed.x - hit.vx) * hit.n.x + speed.y * hit.n.y + (speed.z - hit.vz) * hit.n.z);
+                const one = was || (met[i] = { n: V() });
+                if (!was) { one.t = this.t; one.into = Math.max(0, into); one.leaves = Math.max(0, -into); }
+                one.key = hit.key; one.vx = hit.vx; one.vz = hit.vz; one.glass = hit.glass; one.n.copy(hit.n);
+                point.p.addScaledVector(hit.n, hit.deep);
+            }
+            const one = met[i];
+            if (!last || !one || one.t !== this.t) return;
+            const rel = w.b.subVectors(point.p, point.was).divideScalar(dt);
+            rel.x -= one.vx; rel.z -= one.vz;
+            // (what put him out of it is no speed of his: he leaves by the blow's spring, or as he was leaving)
+            const off = rel.dot(one.n), out = one.into > 1 ? Math.min(T.springMs, one.into * T.springs) : Math.max(0, Math.min(off, one.leaves + 0.3));
+            rel.addScaledVector(one.n, -off);
+            const slides = rel.length(), keep = slides > 1e-6 ? Math.max(0, slides - (one.glass ? T.glass : T.paint) * (one.into + T.gravity * dt)) / slides : 0;
+            rel.multiplyScalar(keep).addScaledVector(one.n, out);
+            rel.x += one.vx; rel.z += one.vz;
+            point.was.copy(point.p).addScaledVector(rel, -dt);
+            point.knock = Math.max(point.knock || 0, one.into);
+            // (met by what comes at him, he may go as fast as that, and up as high as the blow sends him)
+            this.most.along = Math.max(this.most.along, Math.hypot(one.vx, one.vz));
+            this.most.up = Math.max(this.most.up, Math.min(T.upMs, one.into * T.upShare));
+            // (the hardest he hits a windscreen, for whoever cracks it: Wreck.crack)
+            if (one.glass && one.into > (this.struck ? this.struck.into : 1)) this.struck = { into: one.into, i, p: V().copy(point.p).addScaledVector(one.n, -radius), n: V().copy(one.n) };
         }
 
         land(point, radius, dt, last) {
             const T = TUNING, w = s();
-            const met = (this.solid ? this.solid(point.p, radius) : false) || (this.walls ? this.stop(point, radius, dt) : false);
+            this.solids.forEach((solid, i) => this.against(solid, i, point, radius, dt, last));
+            const met = (this.walls ? this.stop(point, radius, dt) : false);
             const y = met === true ? point.p.y : this.ground(point.p.x, point.p.z) + radius;
             if (!Number.isFinite(y)) return;
             if (met !== true && point.p.y >= y) { if (last) point.on = false; return; }
