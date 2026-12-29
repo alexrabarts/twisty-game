@@ -216,8 +216,8 @@ Object.defineProperties(WorldLooks, {
             // photos' place on the grass slope, which hides the view. Leg 5, 22 photos: whole 41.8 to 36.4, sky 60.1
             // to 54.5, from 3 km 75.6 to 55.4, 0.6 to 3 km 53.6 to 36.9, near 49.7 to 47.3; skyline 0.82 degrees
             'andermatt-goeschenen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.33, 0.31, 0.2], dry: [0.44, 0.39, 0.26], rock: [0.33, 0.33, 0.32], scree: [0.42, 0.41, 0.38] }), photos: 15 }),
-            'goeschenen-susten': Object.freeze({ from: 'airolo-lookout', sceneryScale: 1, photos: 17 }),
-            'susten-gadmen': Object.freeze({ from: 'airolo-lookout', sceneryScale: 1, photos: 22 }),
+            'goeschenen-susten': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.235, 0.265, 0.155], dry: [0.33, 0.325, 0.2], rock: [0.355, 0.345, 0.33], scree: [0.45, 0.435, 0.405] }), sceneryScale: 1, photos: 17 }),
+            'susten-gadmen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.235, 0.265, 0.155], dry: [0.33, 0.325, 0.2], rock: [0.355, 0.345, 0.33], scree: [0.45, 0.435, 0.405] }), sceneryScale: 1, photos: 22 }),
             'gadmen-innertkirchen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.33, 0.31, 0.2], dry: [0.44, 0.39, 0.26], rock: [0.5, 0.48, 0.44], scree: [0.56, 0.54, 0.5] }), sceneryScale: 1, photos: 12 }),
             'innertkirchen-guttannen': Object.freeze({ from: 'gadmen-innertkirchen', photos: 0 }),
             'guttannen-grimsel': Object.freeze({ from: 'airolo-lookout', hazePerM: 1 / 9000, palette: Object.freeze({ grass: [0.305, 0.3, 0.245], dry: [0.38, 0.352, 0.3], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), sceneryScale: 1, photos: 2 }),
