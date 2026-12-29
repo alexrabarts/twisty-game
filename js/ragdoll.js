@@ -11,7 +11,8 @@ const Ragdoll = (() => {
     const TUNING = {
         gravity: 9.81, passes: 10, dragS: 0.12,
         // On the ground a point keeps this much of its bounce, and its slide dies by grip x gravity
-        bounce: 0.18, grip: 0.75,
+        // (a trunk that rolls is no wheel: it loses `rolls` x gravity all the same)
+        bounce: 0.18, grip: 0.95, rolls: 0.7,
         // For the first moments the rider holds the pose he sat in, and then goes limp
         braceS: 0.22,
         // Against a bike or another rider: what comes back of a knock, and the grip; one who starts in it (he sat on it)
@@ -444,8 +445,9 @@ const Ragdoll = (() => {
             const slips = Math.hypot(sx + cx, sz + cz), kg = trunk ? T.weights[point === this.points[CHEST] ? CHEST : HIPS] : 0;
             const less = slips > 1e-9 ? Math.min(stop, slips / (1 + kg * radius * radius / T.trunk)) / slips : 0;
             const fx = -(sx + cx) * less, fz = -(sz + cz) * less;
-            point.was.x = point.p.x - sx - fx;
-            point.was.z = point.p.z - sz - fz;
+            const rx = sx + fx, rz = sz + fz, still = trunk ? Math.max(0, 1 - T.rolls * T.gravity * dt * dt * 3 / Math.max(1e-9, Math.hypot(rx, rz))) : 1;
+            point.was.x = point.p.x - rx * still;
+            point.was.z = point.p.z - rz * still;
             if (trunk) this.rubbed = (this.rubbed || 0) + kg * radius * (spine.z * fx - spine.x * fz) / dt / T.trunk;
         }
 

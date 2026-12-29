@@ -3772,3 +3772,10 @@ The owner asked for five things: the rider and the bike must touch each other on
 - The grip on a place that lands goes by how hard it lands, not only by his weight, and the trunk has a roll of its own that the road's rub drives.
 - A joint limit turned back in one short step threw the limb (36 to 247 m/s). It now turns back by 2 m/s a pass and comes back at 1.5 m/s. The fastest limb in the same falls is 12 m/s, and all come to rest.
 - Joints are loaded less since. An elbow bears 8.8 and breaks from about 55 mph into a wall. The test for broken joints went from 28 to 36 m/s: the owner asked for joints that hold longer.
+
+## The camera at a fall with nothing hit, and more grip on the road (2026-12-29)
+
+- The owner asked that the camera also goes back when a rider falls with nothing hit, and that nobody is at the edge of the picture. A fall under about 17 m/s had the riding camera, which stays with the bike.
+- `CrashCine` has a `calm` kind: no slow motion, no bars, no shake. From where the riding camera is, it goes back until bike and rider fit. A big crash with no clear place at a side uses the same direction; it had no shot at all before.
+- All that crashed is kept in 0.64 of the width and 0.58 of the height (was 0.86 and 0.74).
+- At 54 mph the bike stopped after about 20 m and the rider after more than 60, so the shot had to go back 97 m. A bike on its side now loses 0.75 of gravity (`Vehicle.FALL.slideG`), one that is a loose body has a grip of 0.65 (was 0.5), a rider 0.95 (was 0.75), and a trunk that rolls loses 0.7 of gravity too. The owner asked for the last step up in grip.
