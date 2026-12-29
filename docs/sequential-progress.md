@@ -4154,3 +4154,12 @@ Checked in the page (WebGL) at 13 to 20 m/s, dent and distance pushed: digger 0.
 - **Found on the way**: a bike on the road's shoulder rode through the bins and benches of the lay-bys, because only paved ground, a stop or the land asked for them (`Vehicle.atProp`).
 - The works' fences, signs and lights now fall over, where they stood before.
 - Dents on things with colours in their vertices were black: the colours were made linear twice.
+
+## Analogue controls on a touch screen
+
+Request: a setting for analogue or digital on-screen controls; the walking stick steers, a slider on the right is throttle and brake. Rules in `.agent/system/ui.md` ("The on-screen controls of a touch screen").
+
+Checked in Chrome with a phone's screen (390 by 844) and real touch events: the slider three quarters up gave 0.72 of the throttle, a short push of the stick 0.15 to 0.22 of the steering and a lean of 4 to 5 degrees to the side it went, the slider's foot full brake. Not tried on a real phone.
+
+- **Found on the way**: after a touch the mouse look of the same day took the pointer in this browser, and the stick could not follow the finger. A touch now gives the pointer back.
+- The "Get off" and drone hints lay on the camera button on a phone. They stand higher there now.

@@ -206,3 +206,15 @@ Under the last stop of the tour. The chalet beside it is a mock-up: painted wind
 - The way: chalet, wood pile, stair, guard post, blast door, tunnel with the command post, bunks, workshop and kitchen, the vault, and the hall with the helicopter. Four rooms hold a number each; the vault opens with all four.
 - What he found is kept in this browser under `twistyBunker`.
 - `tests/unit/bunker.test.js` walks the whole plan.
+
+## The on-screen controls of a touch screen
+
+`js/virtualcontrols.js`. The rider chooses between two kinds in the settings (Controls; `VirtualControls.kind`, `localStorage.twistyTouchControls`); digital is the default.
+
+- **Digital**: buttons to steer, for the throttle and for the brake, each on or off.
+- **Analogue**: a stick on the left steers as far as the thumb goes from where it landed (`steerOf`: fine near the middle), and a slider on the right is throttle above its middle and brake under it (`driveOf`). Both go back to rest as the thumb lifts. The thumb's place on the slider counts, not its way there. Wheelie, camera and pause stay buttons.
+- `ThumbStick` is the one stick of the game: the walking mode has the same.
+- `InputHandler` takes the larger of the keys, a controller and the thumb (`thumb(name)`). Changing the kind and a lost window let go of everything.
+- A finger is no mouse: `MouseLook` neither takes nor keeps the pointer after a touch, because a taken pointer refuses `setPointerCapture`.
+
+Tests: `tests/unit/touch-controls.test.js`.

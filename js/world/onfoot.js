@@ -373,25 +373,24 @@ class OnFootSession {
         // of it, and a mouse anywhere, turns the view
         const pad = this.pad = doc.createElement('div');
         pad.className = 'foot-pad';
-        const knob = this.knob = doc.createElement('div');
-        knob.className = 'foot-stick';
-        pad.appendChild(knob);
+        const thumb = new ThumbStick(doc);
+        pad.appendChild(thumb.element);
         const fingers = new Map();
         on(pad, 'pointerdown', (event) => {
             event.preventDefault();
             pad.setPointerCapture(event.pointerId);
             const walk = event.pointerType === 'touch' && event.clientX < window.innerWidth / 2;
             fingers.set(event.pointerId, { x: event.clientX, y: event.clientY, walk });
-            if (walk) { knob.style.left = `${event.clientX}px`; knob.style.top = `${event.clientY}px`; knob.classList.add('foot-stick-on'); this.stick = { x: 0, y: 0 }; }
+            if (walk) { thumb.land(event.clientX, event.clientY); this.stick = thumb; }
         });
         on(pad, 'pointermove', (event) => {
             const f = fingers.get(event.pointerId);
             if (!f) return;
             const dx = event.clientX - f.x, dy = event.clientY - f.y;
-            if (f.walk) this.stick = { x: Math.max(-1, Math.min(1, dx / 48)), y: Math.max(-1, Math.min(1, dy / 48)) };
+            if (f.walk) thumb.to(event.clientX, event.clientY);
             else { this.look(-dx * OnFootSession.VIEW.dragRad, dy * OnFootSession.VIEW.dragRad); f.x = event.clientX; f.y = event.clientY; }
         });
-        const up = (event) => { const f = fingers.get(event.pointerId); fingers.delete(event.pointerId); if (f && f.walk) { this.stick = null; knob.classList.remove('foot-stick-on'); } };
+        const up = (event) => { const f = fingers.get(event.pointerId); fingers.delete(event.pointerId); if (f && f.walk) { this.stick = null; thumb.lift(); } };
         on(pad, 'pointerup', up);
         on(pad, 'pointercancel', up);
         doc.body.appendChild(pad);

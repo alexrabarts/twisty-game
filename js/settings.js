@@ -1,6 +1,7 @@
 // SettingsDialog: the game's settings in one dialog, opened from the menu's rider screen and from the pause panel,
 // through the dialog stack (js/modals.js: no key listener or z-index of its own). Its sections are built from data:
 //   Graphics  the presets (Effects.PRESETS) and one row for each effect (Effects.LIST), from js/effects.js
+//   Controls  the on-screen controls of a touch screen: buttons, or a stick and a slider (VirtualControls.kind)
 //   Sound     one row for each of Sound.SETTINGS (js/sound.js) where that table is defined; empty without it
 //   Account   the player's game account (AccountPanel, js/account.js): Sign in with Google, Sign out, Delete my data
 // Every change is applied at once and kept (the graphics in localStorage by EffectSettings, the sound by its manager).
@@ -47,6 +48,7 @@ const SettingsDialog = {
         const title = document.createElement('h2');
         title.textContent = 'Settings';
         box.appendChild(title);
+        box.appendChild(SettingsDialog.controls());
         box.appendChild(SettingsDialog.graphics(control));
         box.appendChild(SettingsDialog.sound(control));
         box.appendChild(SettingsDialog.account());
@@ -166,6 +168,17 @@ const SettingsDialog = {
         return section;
     },
 
+    // The kind of the on-screen controls, which a touch screen shows on a ride
+    controls() {
+        const section = SettingsDialog.section('controls', 'Controls');
+        section.hidden = typeof VirtualControls === 'undefined';
+        if (section.hidden) return section;
+        const row = SettingsDialog.choices('touchKind', 'On-screen controls', VirtualControls.KINDS, value => { VirtualControls.kind = value; }, 'touch screens');
+        row.dataset.touchRow = '';
+        section.appendChild(row);
+        return section;
+    },
+
     // The sound's rows from its own table, when the sound engine has one (Sound.SETTINGS: id, label, kind 'slider' or
     // 'toggle', default; a slider's range [least, most], step and ends, the words at its two ends); the section is
     // hidden without it. A change made elsewhere (the M key's mute) shows while the dialog is open (watchSettings)
@@ -267,6 +280,11 @@ const SettingsDialog = {
             mark(presetRow, control.settings.preset);
             const preset = Effects.preset(control.settings.preset);
             presetRow.querySelector('.settings-hint').textContent = preset ? preset.hint : '';
+        }
+        const touchRow = panel.querySelector('[data-touch-row]');
+        if (touchRow) {
+            mark(touchRow, VirtualControls.kind);
+            touchRow.querySelector('.settings-hint').textContent = VirtualControls.kind === 'analogue' ? 'A stick steers; a slider is throttle up, brake down' : 'Buttons, each on or off';
         }
         const inForce = control.inForce();
         panel.querySelectorAll('[data-effect]').forEach(row => {

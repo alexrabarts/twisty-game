@@ -42,9 +42,12 @@ class MouseLook {
         this.askedAt = -Infinity;
         this.off = [];
         const on = (target, type, handler) => { target.addEventListener(type, handler); this.off.push(() => target.removeEventListener(type, handler)); };
+        // (a finger on a laptop's screen is no mouse: a taken pointer would keep the on-screen stick from following it)
+        this.finger = false;
+        for (const type of ['pointerdown', 'pointermove']) on(doc, type, event => { if (event.pointerType) this.finger = event.pointerType === 'touch'; });
         on(doc, 'mousemove', event => this.moved(event));
         on(doc, 'pointerlockchange', () => this.changed());
-        on(doc, 'mousedown', () => this.ask());
+        on(doc, 'mousedown', () => { if (!this.finger) this.ask(); });
         on(doc, 'keydown', event => { if (event.code !== 'Escape' && !event.repeat) this.ask(); });
     }
 
@@ -58,7 +61,7 @@ class MouseLook {
 
     // A mouse is there to take: not on a phone or a tablet
     hasMouse() {
-        return !(typeof Hud !== 'undefined' && Hud.isTouch && Hud.isTouch(this.win));
+        return !this.finger && !(typeof Hud !== 'undefined' && Hud.isTouch && Hud.isTouch(this.win));
     }
 
     // Once a frame: whether the ride has the mouse

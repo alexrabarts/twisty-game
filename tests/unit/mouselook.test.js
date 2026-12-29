@@ -96,6 +96,21 @@ describe('the pointer', () => {
         expect(said.paused).toBe(0);
     });
 
+    test('a finger on the screen gives it back and takes none: a taken pointer would hold the on-screen stick', () => {
+        const { look, heard, said } = page();
+        look.want(true);
+        heard.pointerdown({ pointerType: 'touch' });
+        look.want(true);
+        expect(look.locked).toBe(false);
+        const asked = said.asked;
+        heard.mousedown();
+        look.want(true);
+        expect(said.asked).toBe(asked);
+        expect(said.paused).toBe(0);
+        heard.pointermove({ pointerType: 'mouse' });
+        expect(look.hasMouse()).toBe(true);
+    });
+
     test('Escape pauses; a window left does not', () => {
         for (const [focus, paused] of [[true, 1], [false, 0]]) {
             const { look, doc, heard, said } = page();
