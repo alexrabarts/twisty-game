@@ -109,7 +109,8 @@ const Damage = (() => {
         for (const [name, { list, size, normalized, type }] of Object.entries(at)) geometry.setAttribute(name, new THREE.BufferAttribute(new type(list), size, normalized));
         const count = at.position.list.length / at.position.size;
         geometry.setIndex(new THREE.BufferAttribute(count > 65535 ? new Uint32Array(index) : new Uint16Array(index), 1));
-        geometry.userData = { ...like.userData, shared: false };
+        // (what is hit has been drawn: its colours are linear by now, and Graphics is not to make them so again)
+        geometry.userData = { ...like.userData, shared: false, linearColors: true };
         geometry.computeBoundingSphere();
         geometry.computeBoundingBox();
         return geometry;
@@ -275,7 +276,7 @@ const Damage = (() => {
             const list = [];
             const walk = (o) => {
                 if (this.skip(o) || PEOPLE.test(o.name) || o.userData.damage) return;
-                if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.visible && !Array.isArray(o.material) && o.geometry.attributes.position && !o.geometry.morphAttributes.position) list.push(o);
+                if (o.isMesh && (!o.isInstancedMesh || o.userData.single) && !o.isSkinnedMesh && o.visible && !Array.isArray(o.material) && o.geometry.attributes.position && !o.geometry.morphAttributes.position) list.push(o);
                 // (the near level: a hit is seen from close by)
                 for (const child of o.isLOD ? o.children.slice(0, 1) : o.children) walk(child);
             };
@@ -337,7 +338,7 @@ const Damage = (() => {
                     if (!centre) continue;
                     const crack = overlay(data, centre, along, wide, (a, b, c) => Math.min(a.distanceTo(centre), b.distanceTo(centre), c.distanceTo(centre)) < past);
                     if (crack) { this.add(mesh, crack, looks.glass); if (depth >= RULE.shedM) broken.push(centre.clone().applyMatrix4(mesh.matrixWorld)); }
-                } else if (isPaint(mesh.material)) {
+                } else if (isPaint(mesh.material) || (mesh.userData.single && mesh.material.vertexColors)) {
                     const scrape = overlay(data, one.p, along, wide, (a, b, c, n) => n.dot(d) < 0.2 && Math.min(a.distanceTo(one.p), b.distanceTo(one.p), c.distanceTo(one.p)) < past);
                     if (scrape) this.add(mesh, scrape, looks.paint);
                 }
@@ -404,7 +405,10 @@ const Damage = (() => {
                 }
                 index.push(map.get(i));
             }
-            const inner = new THREE.Mesh(close({ at, index }, mesh.geometry), mesh.material), piece = new THREE.Group();
+            const geometry = close({ at, index }, mesh.geometry), single = mesh.userData.single, piece = new THREE.Group();
+            // (off an instance of one, the same: its shader is built)
+            const inner = single ? new THREE.InstancedMesh(geometry, mesh.material, 1) : new THREE.Mesh(geometry, mesh.material);
+            if (single) { inner.setMatrixAt(0, new THREE.Matrix4()); inner.instanceColor = mesh.instanceColor; inner.frustumCulled = false; }
             inner.castShadow = true;
             piece.add(inner);
             const middle = island.middle.clone().applyMatrix4(mesh.matrixWorld), q = new THREE.Quaternion(), size = V();

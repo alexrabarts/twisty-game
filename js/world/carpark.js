@@ -794,12 +794,32 @@ float cpNoise(vec2 p) {
     // The solid whose footprint (x, z) is in or within `margin` of: {x, z, heading, along, across, label}, or null
     at(x, z, margin = 0) {
         for (const w of this.solids) {
+            if (w.struck && w.struck.over) continue;
             const dx = x - w.x, dz = z - w.z;
             if (Math.abs(dx) + Math.abs(dz) > w.along + w.across + 2 * margin) continue;
             const cos = Math.cos(w.heading), sin = Math.sin(w.heading);
-            if (Math.abs(dx * cos - dz * sin) <= w.across / 2 + margin && Math.abs(dx * sin + dz * cos) <= w.along / 2 + margin) return w;
+            if (Math.abs(dx * cos - dz * sin) <= w.across / 2 + margin && Math.abs(dx * sin + dz * cos) <= w.along / 2 + margin) return this.breaks(w);
         }
         return null;
+    }
+
+    // What gives way when a bike rides into it, told how (Vehicle.worldHouse): a parked vehicle, a bin, a board
+    breaks(w) {
+        if (w.strike || typeof Struck === 'undefined' || !Struck.RULE[w.label]) return w;
+        const props = () => this.group.children.filter(mesh => mesh.name === 'carpark-props');
+        if (w.parked) w.strike = (vehicle) => this.parked.strike(w, vehicle);
+        else w.strike = (vehicle, ground) => Struck.prop(this.group, props(), w, vehicle, ground);
+        return w;
+    }
+
+    // A new ride: everything stands again, whole
+    mend() {
+        for (const w of this.solids) if (w.struck) {
+            Object.assign(w, w.was);
+            if (w.parked && w.parked.mesh) w.parked.mesh.visible = true;
+            Struck.mend(w);
+        }
+        if (this.parked) for (const v of this.parked.vehicles) if (v.struck) { v.struck = false; this.parked.last = null; }
     }
 }
 
@@ -860,12 +880,12 @@ class ParkedCars {
         for (const v of named) {
             const heading = Math.PI - v.bearing * Math.PI / 180, size = ParkedCars.size(v.kind);
             this.vehicles.push({ x: v.x, z: v.z, ...ParkedCars.stand(area, v.x, v.z, heading, size), heading, kind: v.kind, color: v.color || 0xffffff, area: area.stop.id });
-            this.solids.push({ x: v.x, z: v.z, heading, along: size[2], across: size[0], label: v.kind === 'sidecar' ? 'parked sidecar outfit' : 'parked car' });
+            this.solids.push({ x: v.x, z: v.z, heading, along: size[2], across: size[0], label: v.kind === 'sidecar' ? 'parked sidecar outfit' : 'parked car', parked: this.vehicles[this.vehicles.length - 1] });
         }
         // (and the other riders' bikes, each its own model: ParkedCars.standBikes)
         for (const b of (look && look.bikes) || []) {
             this.bikes.push({ ...b, y: area.heightAt(b.x, b.z) + StopArea.UP_M });
-            this.solids.push({ x: b.x, z: b.z, heading: b.heading, along: 2.1, across: 0.75, label: 'parked bike' });
+            this.solids.push({ x: b.x, z: b.z, heading: b.heading, along: 2.1, across: 0.75, label: 'parked bike', parked: this.bikes[this.bikes.length - 1] });
         }
         const inWay = CarPark.bikeWays(area.stop);
         for (const bay of plan.bays) {
@@ -897,7 +917,7 @@ class ParkedCars {
             const stood = ParkedCars.stand(area, x, z, heading, size);
             if (Math.max(Math.abs(stood.pitch), Math.abs(stood.roll)) > ParkedCars.STEEP_MOST) continue;
             this.vehicles.push({ x, z, ...stood, heading, kind, color, area: area.stop.id });
-            this.solids.push({ x, z, heading, along: size[2], across: size[0], label: kind === 'coach' ? 'parked coach' : 'parked car' });
+            this.solids.push({ x, z, heading, along: size[2], across: size[0], label: kind === 'coach' ? 'parked coach' : 'parked car', parked: this.vehicles[this.vehicles.length - 1] });
         }
     }
 
@@ -1001,6 +1021,7 @@ class ParkedCars {
                 mesh.rotation.y = b.heading;
                 mesh.castShadow = mesh.receiveShadow = true;
                 this.group.add(mesh);
+                b.mesh = mesh;
             }).catch(error => console.warn(`ParkedCars: a ${b.kind} did not load; its place stays empty`, error));
         }
     }
@@ -1113,6 +1134,26 @@ class ParkedCars {
         return out;
     }
 
+    // A vehicle a bike rode into takes it (Struck): a copy of its own at the finest level there is, in place of its instance
+    strike(w, vehicle) {
+        const v = w.parked;
+        if (!Struck.ready() || !vehicle.group || !this.group) return null;
+        if (w.struck) return Struck.meet(w.struck, vehicle);
+        const bike = w.label === 'parked bike';
+        if (bike && !v.mesh) return null;
+        const colour = new THREE.Color().setHex(v.color === undefined ? 0xffffff : v.color).convertSRGBToLinear(), far = this.far.get(v.kind);
+        const meshes = bike ? [v.mesh] : this.near.get(v.kind) || this.mid.get(v.kind) || (far ? [far] : []);
+        const parts = meshes.flatMap(mesh => Struck.partsOf(mesh, colour));
+        if (!parts.length) return null;
+        const size = bike ? [0.75, 1.1, 2.1] : ParkedCars.size(v.kind), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(v.pitch || 0, v.heading, v.roll || 0, 'YXZ'));
+        w.was = { x: w.x, z: w.z, heading: w.heading };
+        w.struck = new Struck.Thing(this.group, { name: w.label, parts, at: new THREE.Vector3(v.x, v.y, v.z), q, vehicle: bike ? 'bike' : v.kind,
+            box: { x0: -size[0] / 2, x1: size[0] / 2, z0: -size[2] / 2, z1: size[2] / 2, y1: size[1] }, settled: (x, z, heading) => Object.assign(w, { x, z, heading }) });
+        if (bike) v.mesh.visible = false;
+        else { v.struck = true; const at = this.last; this.last = null; this.update(at || v); }
+        return Struck.meet(w.struck, vehicle);
+    }
+
     // The levels of detail round the bike: the nearest NEAR_MOST of all kinds within NEAR_M drawn as their models (once
     // their files are in), the next MID_MOST within MID_M as their light models, the rest within FAR_M as low ones
     update(position) {
@@ -1126,6 +1167,7 @@ class ParkedCars {
         this.triangles = 0;
         const byKind = new Map();
         for (const v of this.vehicles) {
+            if (v.struck) continue;
             const d = Math.hypot(v.x - position.x, v.z - position.z);
             if (d > ParkedCars.FAR_M) continue;
             (byKind.get(v.kind) || byKind.set(v.kind, []).get(v.kind)).push({ v, d });

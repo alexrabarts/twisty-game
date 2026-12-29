@@ -222,7 +222,7 @@ class Farmyard {
             return;
         }
         const mid = Math.floor(s / R.chunkM), reach = Math.ceil(Farmyard.FENCE_M / R.chunkM);
-        for (const [key, f] of this.fences) if (Math.abs(f.chunk - mid) > reach + 1) { if (f.mesh) { this.group.remove(f.mesh); f.mesh.geometry.dispose(); } this.fences.delete(key); }
+        for (const [key, f] of this.fences) if (Math.abs(f.chunk - mid) > reach + 1) { for (const w of f.solids) if (w.struck) Struck.mend(w); if (f.mesh) { this.group.remove(f.mesh); f.mesh.geometry.dispose(); } this.fences.delete(key); }
         for (let k = 0; k <= reach; k++) for (const chunk of k ? [mid + k, mid - k] : [mid]) for (const side of [1, -1]) {
             const key = `${chunk}:${side}`;
             if (chunk < 0 || this.fences.has(key)) continue;
@@ -338,8 +338,17 @@ class Farmyard {
             return Math.abs(dx * cos - dz * sin) <= w.across / 2 + margin && Math.abs(dx * sin + dz * cos) <= w.along / 2 + margin;
         };
         for (const p of this.near) if (hit(p.box)) return p.box;
-        for (const f of this.fences.values()) for (const w of f.solids) if (hit(w)) return w;
+        for (const f of this.fences.values()) for (const w of f.solids) if (!w.struck && hit(w)) {
+            // (a length of it goes over when a bike rides into it: Vehicle.worldHouse)
+            if (!w.strike && typeof Struck !== 'undefined') w.strike = (vehicle, ground) => Struck.prop(this.group, [f.mesh], w, vehicle, ground);
+            return w;
+        }
         return null;
+    }
+
+    // A new ride: the fences stand again
+    mend() {
+        for (const f of this.fences.values()) for (const w of f.solids) if (w.struck) Struck.mend(w);
     }
 
     dispose() {

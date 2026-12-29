@@ -4144,3 +4144,13 @@ Checked in the page (WebGL, `lookout-andermatt` and `gadmen-innertkirchen`), 22 
 
 - **Found by a picture**: the camera went into the Gotthard hospice. No rule knew the landmarks, and a bike rode through them too. They are solid now.
 - The camera does not look for passing traffic. WebGPU and a phone were not tried.
+
+## What stands by the road takes damage
+
+Request: make the scenery take damage, such as the diggers in the roadworks. `js/world/struck.js`; rules in `.agent/system/world.md` ("What stands by the road takes damage").
+
+Checked in the page (WebGL) at 13 to 20 m/s, dent and distance pushed: digger 0.29 m and 0.50 m, compressor 0.36 and 0.76, van 0.15 and 0.50, site cabin 0.50 and 0.24, parked car 0.10 and 0.26; the toilet, a bin, a bench, a picnic table, a length of farm fence and a parked bike go over. Setting up the crash took 14 to 70 ms at the moment of the hit on a busy laptop. The roller and an information board were not hit in a picture.
+
+- **Found on the way**: a bike on the road's shoulder rode through the bins and benches of the lay-bys, because only paved ground, a stop or the land asked for them (`Vehicle.atProp`).
+- The works' fences, signs and lights now fall over, where they stood before.
+- Dents on things with colours in their vertices were black: the colours were made linear twice.

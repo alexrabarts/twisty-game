@@ -6162,8 +6162,9 @@ class Vehicle {
                 this.velocity.z = 0;
                 return true;
             }
-            // (a stopping place's props name themselves: PlaceMesh)
-            this.worldCrash(house.label ? `Rode into a ${house.label}` : 'Rode into a building', null, 'building');
+            // (a stopping place's props name themselves: PlaceMesh. What gives way takes its own damage: Struck)
+            const gives = !this.cine && typeof house.strike === 'function' && house.strike(this, this.environment.ground && this.environment.ground.groundY ? this.environment.ground.groundY(house.x, house.z, null) : this.position.y);
+            this.worldCrash(house.label ? `Rode into a ${house.label}` : 'Rode into a building', null, gives ? 'obstacle' : 'building');
             return true;
         }
         // And before the bike is in it: the place this step reaches, and skinM more (as brushWall)
@@ -6192,6 +6193,13 @@ class Vehicle {
         return !!(scenery && typeof scenery.edgeAt === 'function' && scenery.edgeAt(this.position.x, this.position.z, 1.2, this.position.y));
     }
 
+    // Whether it is at a thing that stands by the road and gives way (Struck): a bin or a bench in a lay-by stands on the
+    // road's own shoulder, where a bike rode through it
+    atProp() {
+        const { scenery } = this.environment, props = scenery && scenery.props, prop = props && props.at ? props.at(this.position.x, this.position.z, 0.6) : null;
+        return !!(prop && prop.strike);
+    }
+
     worldLand(deltaTime) {
         const world = this.worldPhysics;
         if (!this.runoff || this.crashed) {
@@ -6207,7 +6215,7 @@ class Vehicle {
             // A building is solid on whatever ground it stands: a town's paving is ridden as a road (TownGround), and
             // a bike on it still meets the houses there
             // (and so is a stop's: a bike on it rode through the parked cars, the bin and the rails, its boxes never asked)
-            if (!this.runoff && !this.crashed && (this.worldPaved || this.onStop() || this.atEdge())) this.worldHouse(deltaTime);
+            if (!this.runoff && !this.crashed && (this.worldPaved || this.onStop() || this.atEdge() || this.atProp())) this.worldHouse(deltaTime);
             return;
         }
         this.offRoadTime += deltaTime;

@@ -757,6 +757,7 @@ class Game {
         // A new ride: every marker and road sign knocked over on the last one stands again
         if (this.environment.roadworks) this.environment.roadworks.reset();
         if (this.environment.roadSigns && this.environment.roadSigns.reset) this.environment.roadSigns.reset();
+        for (const part of [this.environment.placeMesh, this.environment.carPark, this.farmyard]) if (part && part.mend) part.mend();
         this.worldRun.begin(this.environment.startS);
         this.worldStartHeld = !this.freeRoam && !!start.inBay;
         this.worldStartMoved = false;

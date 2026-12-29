@@ -101,6 +101,8 @@ const Wreck = (() => {
                 const yaw = group.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw), pace = other.currentSpeed || other.speed || 0;
                 their = CrashPhysics.body(kind, { x: group.position.x, z: group.position.z, vx: fx * pace, vz: fz * pace, kg: Scene.kgOf(other, kind) });
                 ({ nx, nz, x, z } = CrashPhysics.face(player, heading, their, yaw));
+                // (a thin thing by the road, a fence or a board, can be behind the bike's middle by now: it is met by the nose all the same)
+                if (other.sent && sin * nx + cos * nz > -0.3) { nx = -sin; nz = -cos; x = v.position.x + sin * length / 2; z = v.position.z + cos * length / 2; }
             } else {
                 nx = hit.nx; nz = hit.nz;
                 const s = sin * nx + cos * nz < 0 ? 1 : -1, square = Math.min(1, Math.abs(sin * nx + cos * nz) * 2);
@@ -184,12 +186,14 @@ const Wreck = (() => {
             }
             if (b.crush > 0.02) {
                 const mark = other.damage && other.damage.root === group ? other.damage : (other.damage = new Damage.Body(group, (o) => o === rider));
-                const lift = kind === 'coach' ? 0.9 : 0.62;
+                const lift = Math.min(kind === 'coach' ? 0.9 : 0.62, other.tall ? other.tall * 0.6 : 9);
                 const theirs = mark.hit({ point: at.clone().setY(group.position.y - (kind === 'bike' ? 0 : 0.32) + lift), dir: n.clone().negate(), depth: b.crush, parts: Math.ceil(parts * 0.6), broad: kind === 'bike' ? 1 : 1.6 });
                 this.throwOut(theirs, V(their.vx + b.dvx, 0, their.vz + b.dvz), n.clone().negate());
             }
             const one = { other, group, kind, crew, stood, vx: their.vx + b.dvx, vz: their.vz + b.dvz, spin: Math.max(-6, Math.min(6, b.spin)), t: 0,
                 from: { x: group.position.x, y: group.position.y, z: group.position.z, yaw: group.rotation.y, order: group.rotation.order, rx: group.rotation.x, rz: group.rotation.z }, dv };
+            // (what stood by the road goes no faster than its kind does, and over if it is light: Struck)
+            if (other.sent) [one.vx, one.vz] = other.sent(one.vx, one.vz);
             one.met = new Map();
             one.ground = this.ground(one.from.x, one.from.z);
             // (Traffic leaves it alone until it is put back)
@@ -531,6 +535,7 @@ const Wreck = (() => {
         move(one, dt) {
             const { group, from } = one, g = group.rotation, yaw = g.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
             one.t += dt;
+            if (one.other.tip) one.other.tip(dt);
             if (one.body) {
                 const { body } = one, x = one.x === undefined ? group.position.x : one.x, z = one.z === undefined ? group.position.z : one.z;
                 // (what pushed it along or round since the last step is taken over: chain)
@@ -631,6 +636,9 @@ const Wreck = (() => {
             for (const { mesh } of this.shards || []) { mesh.removeFromParent(); mesh.geometry.dispose(); }
             for (const one of this.bodies) {
                 const { other, group, from } = one;
+                other.wrecked = false;
+                // (what stood by the road stays as the crash left it)
+                if (other.keeps) { other.rest(); continue; }
                 group.position.set(from.x, from.y, from.z);
                 group.rotation.set(from.rx, from.yaw, from.rz, from.order);
                 if (one.doll) {
@@ -646,7 +654,6 @@ const Wreck = (() => {
                     stand.position.copy(p);
                     stand.rotation.copy(q);
                 }
-                other.wrecked = false;
                 other.currentSpeed = one.pace || 0;
             }
             this.mark.undo();
