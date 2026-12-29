@@ -1,5 +1,5 @@
 """Things beside the road from the reference photos, in a file of their own (assets/places/wayside.glb): a cyclist who rests
-at the rail on the Susten, and a tower crane with its fence as over Andermatt.
+at the rail on the Susten, a tower crane with its fence as over Andermatt, and the large dark timber house under it.
 
 Run: blender --background --factory-startup --python tools/blender/wayside.py
 """
@@ -13,7 +13,8 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
-from finds import BUDGET, CONCRETE, ball, person  # noqa: E402
+from finds import CONCRETE, ball, person  # noqa: E402
+import village_houses as vh  # noqa: E402
 from village_kit import Shape, finish, hexc, scale  # noqa: E402
 
 SEED = 5600
@@ -129,13 +130,107 @@ def site_fence():
     return sh
 
 
-VIEWS = {"cyclist": ((-2.6, 1.5, -2.6), (0, 0.85, 0)), "crane_mast": ((22, 12, -45), (0, 14, 0)), "crane_top": ((40, 6, -30), (0, 0, -8)), "site_fence": ((2.5, 2.0, -9), (0, 1, 0))}
+# The large timber house: near black brown under slate. Its walls are of the kit, which reads its timber from the module
+DARK, DARKER = hexc(0x4A3025), hexc(0x30211B)
+
+
+def pane(sh, f, s, y, w, h, far=False):
+    """A window of the dark house: glass in a dark frame with no sill (far off, one dark face)."""
+    a, b, t = s - w / 2, s + w / 2, 0.09
+    if far:
+        sh.fbox(f, (a, b), (y, y + h), (0.0, 0.2), hexc(0x20262B), skip=("back", "left", "right", "top", "bottom"))
+        return
+    index = sh.windows
+    sh.windows += 1
+    corners = [(a, y), (b, y), (b, y + h), (a, y + h)]
+    glow = lambda ss, yy: 1.0 - 0.3 * abs(ss - s) / (w / 2) - 0.14 * (yy - y) / h
+    sh.face([f.p(ss, yy, vh.PANE) for ss, yy in corners], [(index / 255, glow(ss, yy), 0.0) for ss, yy in corners], f.out, "glass")
+    for q0, q1, y0, y1, skip in ((a - t, a, y - t, y + h + t, ()), (b, b + t, y - t, y + h + t, ()), (a, b, y + h, y + h + t, ("left", "right")), (a, b, y - t, y, ("left", "right"))):
+        sh.fbox(f, (q0, q1), (y0, y1), (0.0, vh.REVEAL), DARKER, skip=("back",) + skip)
+
+
+def dormer(sh, sign, z, x0, y0, far=False, wide=2.5, high=1.75, deep=3.1):
+    """A window built out of the roof's slope, its front at x0 (signed out from the ridge) and its foot at y0."""
+    a, b = sorted((sign * x0, sign * (x0 - deep)))
+    sh.box((a, y0 - 0.5, z - wide / 2), (b, y0 + high, z + wide / 2), DARK, tag="timber", skip=("-y", "-x" if sign > 0 else "+x"))
+    f = vh.Frame((sign * x0, 0, z - wide / 2), (0, 0, 1), (sign, 0, 0))
+    pane(sh, f, wide / 2, y0 + 0.45, 1.5, 1.0, far)
+    out, back = Vector((sign * (x0 + 0.45), y0 + high + 0.06, z)), Vector((sign * (x0 - deep - 0.75), y0 + high + 0.55, z))
+    sh.beam(out, back, (wide + 0.7, 0.13), vh.SLATE)
+
+
+def timber_house(far=False):
+    """The dark house over the building site: a wide gable to the front, a floor of banded stone, two of timber and the
+    rooms in the roof, its balconies between tall posts."""
+    keep = {n: getattr(vh, n) for n in ("TIMBER", "TIMBER_DARK", "RUBBLE", "CREAM", "BARGE")}
+    vh.TIMBER, vh.TIMBER_DARK, vh.RUBBLE, vh.CREAM = DARK, DARKER, hexc(0x6A5F56), DARKER
+    vh.BARGE = 0.12
+    w, deep, pitch = 26.6, 17.6, 31
+    sh, frames, levels, top = vh.shell("timber_house_far" if far else "timber_house", SEED + 4, w, 0.5, [(2.9, "stone"), (2.8, "boards"), (2.8, "boards")], pitch, "z", vh.SLATE, eaves=1.5, verge=1.7, gable="boards", depth=deep,
+                                       tile=(5.0, 3.2) if far else (1.1, 0.9), fine=() if far else ("front", "left"), works=False)
+    f, tan = frames["front"], math.tan(math.radians(pitch))
+    bays = [3.4, 8.3, 13.3, 18.3, 23.2]
+    for k in (1, 2):
+        for s in bays:
+            pane(sh, f, s, levels[k] + 0.25, 2.3, 2.05, far)
+    for s in (10.8, 15.8):
+        pane(sh, f, s, levels[3] + 0.3, 2.2, 1.95, far)
+        pane(sh, f, s, levels[3] + 3.2, 1.7, 1.5, far)
+    for s in (3.4, 8.3, 18.3, 23.2):
+        pane(sh, f, s, levels[0] + 0.9, 1.9, 1.5, far)
+    pane(sh, f, 13.3, levels[0] + 0.7, 2.6, 1.6, far)
+    # The bands of timber across the stone, and the posts up the gable
+    for side in ("front", "left", "right", "back"):
+        g, long = frames[side], w if side in ("front", "back") else deep
+        for y in (levels[0] + 0.3, levels[1] - 0.45):
+            sh.fbox(g, (-0.02, long + 0.02), (y, y + 0.22), (0.0, 0.16), DARK, skip=("back",))
+    for s in (0.35, 5.85, 10.8 - 1.65, 13.3, 15.8 + 1.65, 20.75, w - 0.35):
+        high = levels[3] + (w / 2 - abs(s - w / 2)) * tan - 0.35
+        sh.fbox(f, (s - 0.13, s + 0.13), (levels[1] + 0.1, high), (1.09, 1.33), DARKER, skip=("bottom",))
+    if not far:
+        for s0, s1, y in ((6.0, 20.6, levels[1] + 0.1), (6.0, 20.6, levels[2] + 0.1), (6.0, 20.6, levels[3] + 0.1), (9.3, 17.3, levels[3] + 3.0)):
+            vh.balcony(sh, f, s0, s1, y, (), depth=1.0, boxes=False)
+        # (glass in the outer bays: a pale pane between the post and the wall)
+        for k in (1, 2):
+            for s0, s1 in ((0.55, 5.65), (20.95, w - 0.55)):
+                sh.fbox(f, (s0, s1), (levels[k], levels[k] + 0.1), (0.0, 1.0), DARK, skip=("back",))
+                sh.fbox(f, (s0 + 0.1, s1 - 0.1), (levels[k] + 0.2, levels[k] + 1.0), (0.86, 0.9), hexc(0x8FA0A6))
+    else:
+        for y in (levels[1], levels[2], levels[3]):
+            sh.fbox(f, (6.0, 20.6), (y, y + 1.05), (0.0, 1.0), DARK, skip=("back",))
+    for side in ("left", "right"):
+        g = frames[side]
+        for s in (2.6, 6.7, 10.9, 15.0):
+            pane(sh, g, s, levels[0] + 0.9, 1.3, 1.4, far)
+            for k in (1, 2):
+                pane(sh, g, s, levels[k] + 0.3, 1.5, 2.0, far)
+                sh.fbox(g, (s - 1.15, s + 1.15), (levels[k] + 0.02, levels[k] + 0.14), (0.0, 0.95), DARKER, skip=("back",))
+                sh.fbox(g, (s - 1.15, s + 1.15), (levels[k] + 0.2, levels[k] + 1.0), (0.85, 0.93), DARK if s in (2.6, 10.9) else hexc(0x8FA0A6))
+    for s in (4.4, 13.3, 22.2):
+        for k in (0, 1, 2):
+            pane(sh, frames["back"], s, levels[k] + 0.85, 1.4, 1.35, far)
+    for sign in (-1, 1):
+        for z in (6.2, 12.0):
+            x0 = w / 2 - 1.5
+            dormer(sh, sign, z, x0, levels[3] + 1.5 * tan, far)
+    # The chimney: square, dark and tall, with its cap on four short feet
+    sh.box((2.2, top - 2.6, 9.0), (3.7, top + 1.5, 10.5), hexc(0x35302E), skip=("-y",))
+    sh.box((2.05, top + 1.72, 8.85), (3.85, top + 1.86, 10.65), hexc(0x2A2727))
+    for x in (2.3, 3.45):
+        for z in (9.1, 10.25):
+            sh.box((x, top + 1.5, z), (x + 0.15, top + 1.72, z + 0.15), hexc(0x2A2727), skip=("-y", "+y"))
+    for n, v in keep.items():
+        setattr(vh, n, v)
+    return sh
+
+
+VIEWS = {"timber_house": ((14, 1.7, -36), (1, 7.5, 0)), "timber_house_far": ((14, 1.7, -36), (1, 7.5, 0)), "cyclist": ((-2.6, 1.5, -2.6), (0, 0.85, 0)), "crane_mast": ((22, 12, -45), (0, 14, 0)), "crane_top": ((40, 6, -30), (0, 0, -8)), "site_fence": ((2.5, 2.0, -9), (0, 1, 0))}
 
 if __name__ == "__main__":
     common.reset(SEED)
     out = os.path.join(common.ASSETS, "places")
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "wayside.glb"), [cyclist(), crane_mast(), crane_top(), site_fence()], SEED, BUDGET, reach=0.7)
+    finish(os.path.join(out, "wayside.glb"), [cyclist(), crane_mast(), crane_top(), site_fence(), timber_house(), timber_house(far=True)], SEED, vh.BUDGET, reach=0.7)
     if preview:
         from finds import previews
         previews(preview, VIEWS)

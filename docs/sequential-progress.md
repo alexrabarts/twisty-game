@@ -3921,3 +3921,8 @@ The owner asked for five things: the rider and the bike must touch each other on
 - The near road now has 16 vertex attributes, which is all WebGL 2 promises. The next one must share a slot.
 - The walls and rails beside a hairpin still have their corners: they are meshes on the same rows.
 - `assets/towns/world.bin` was missing: the Tremola asked for it, got a 404 and drew no far villages. It has 1,606 buildings now.
+
+## The dark timber house in Andermatt (2026-12-29)
+
+- Both evening photos from the yard of the white house show a large house of near black timber under a slate gable, with a crane over it. The sun's bearing at the photo's time gave the view's heading, and the map has an outline of 27 by 17.6 m exactly there. It stands there now (`WorldSights.SITES.timberHouse`; `timber_house` in `tools/blender/wayside.py`), twice: the second gable shows behind the first, as in the photo.
+- It takes the place of two plain blocks of the map. 8,098 triangles near, 2,740 past 300 m, no faces on each other.
