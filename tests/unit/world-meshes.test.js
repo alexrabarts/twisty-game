@@ -713,13 +713,13 @@ describe('TerrainMesh', () => {
         expect(toBare(bench)).toBeLessThan(toBare(open));
     });
 
-    test('forest at LOD1 carries crown clumps in the tile\'s own geometry; none at LOD0, LOD2 or on open ground', () => {
+    test('forest at LOD0 and LOD1 carries the same crown clumps in the tile\'s own geometry; none at LOD2 or on open ground', () => {
         const forest = new Uint8Array(32 * 32).fill(1);
         const base = TerrainMesh.triangles(1);
         const near = TerrainMesh.build(tile(), forest, 0);
-        expect(near.triangles).toBe(TerrainMesh.triangles(0));
         const mid = TerrainMesh.build(tile(), forest, 1);
         const clumps = TerrainMesh.clumps(tile(), forest, 1);
+        expect(near.triangles).toBe(TerrainMesh.triangles(0) + clumps.length * TerrainMesh.CLUMP_SIDES);
         expect(clumps.length).toBeGreaterThan(250);
         expect(mid.triangles).toBe(base + clumps.length * TerrainMesh.CLUMP_SIDES);
         expect(finite(mid.mesh.geometry)).toBe(true);

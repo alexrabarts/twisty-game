@@ -3949,3 +3949,9 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Three faults found on the way: on a tile with a road the cones were written to arrays already copied, so they had no size; a cone in its fade by time was drawn whole for the first half of it (`clump.z > 0.5`); and cones by a false cliff in the height data floated up to 138 m over the ridge west of Gadmen, in the live game too.
 - A bush past 220 m no longer takes one of the 900 places.
 - Cost: a frame at the top level on the laptop (WebGL) 20.6 ms against 20.3 at the old density on the forest leg. On the lowest level up to about 44,000 triangles more in dense forest; no tree and no house gives way for them, as the window's room there was already 0. Not measured on a phone.
+
+## The woods' cones after the long tests (2026-12-29)
+
+- One cone reached over the verge at susten-gadmen s 40,045 (`world-ground-drawn`). A cone now keeps its own radius and half a cell clear of a road, a bed or water.
+- The cones took so much of the window at gadmen-innertkirchen s 9,020 that the railway's 2,174 triangles were 6% of the room left (`world-rail-window`, 5% at most). A cone has four faces now, not five, as the far ones have; the limit is unchanged.
+- `world-meshes` said a near tile has no cones. It has them since the release before, and the test says so now.
