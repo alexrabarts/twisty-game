@@ -223,10 +223,11 @@ Object.defineProperties(WorldLooks, {
             'gadmen-innertkirchen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.33, 0.31, 0.2], dry: [0.44, 0.39, 0.26], rock: [0.5, 0.48, 0.44], scree: [0.56, 0.54, 0.5] }), sceneryScale: 1, photos: 12 }),
             'innertkirchen-guttannen': Object.freeze({ from: 'gadmen-innertkirchen', photos: 0 }),
             'guttannen-grimsel': Object.freeze({ from: 'airolo-lookout', hazePerM: 1 / 9000, palette: Object.freeze({ forest: [0.16, 0.21, 0.14], openForest: [0.22, 0.245, 0.16], grass: [0.325, 0.302, 0.23], dry: [0.4, 0.354, 0.272], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), sceneryScale: 1, photos: 2 }),
-            // Legs 9 and 10 (worlds/furka): leg 8's high-pass land, haze and sky (the same rock above the tree line); no
-            // photo of their own matched yet
-            'grimsel-furka': Object.freeze({ from: 'guttannen-grimsel', photos: 0 }),
-            'furka-hospental': Object.freeze({ from: 'guttannen-grimsel', photos: 0 })
+            // Legs 9 and 10 (worlds/furka): leg 8's high-pass land, haze and sky (the same rock above the tree line). Two
+            // photos down to Gletsch have green slopes under the gold of the pass, and dark green alder on them: the low
+            // grass is the Susten's, and the bushes (the map's Gebueschwald, cover openForest) darker than leg 8's
+            'grimsel-furka': Object.freeze({ from: 'guttannen-grimsel', palette: Object.freeze({ forest: [0.16, 0.21, 0.14], openForest: [0.2, 0.235, 0.15], grass: [0.235, 0.265, 0.16], dry: [0.4, 0.354, 0.272], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), photos: 2 }),
+            'furka-hospental': Object.freeze({ from: 'guttannen-grimsel', palette: Object.freeze({ forest: [0.16, 0.21, 0.14], openForest: [0.2, 0.235, 0.15], grass: [0.235, 0.265, 0.16], dry: [0.4, 0.354, 0.272], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), photos: 0 })
         })
     },
     // A stage's view: its own row over its `from` stage's, or {} (the shared values)
