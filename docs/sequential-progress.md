@@ -4265,3 +4265,22 @@ player and those ahead rode on at a crawl. Now all within 400 m behind and 120 m
 road ahead (`GROUP.help`, `.agent/system/group.md` rule 3). A player who only stops is still stood behind. Page check on
 goeschenen-susten s 10554: three from behind went round, five stood 18 to 42 m ahead, and all rode on behind the player.
 The player's bike slides through a friend who stands there (`ghostS`), so a restart cannot end in a second fall on one.
+
+## The rock beside the road is there in time (2026-12-29)
+
+The owner: "house and rocks still load in late sometimes. the rocks appear from nowhere. should we add a lower level of
+detail?" The far level is there already: a block sinks into the land with its distance, the largest at about 500 m. The
+chunks came too late to show it. On goeschenen-susten at 45 m/s a crag was first drawn 69 m ahead (median), not at 400.
+
+- **Order.** The rock's share of its reach counts for less than the grass's (`Roadside.FIRST`), so it is made first.
+- **Time.** The time a frame has for the chunks grows with the pace, to 2.2 times; a frame whose world step ran over keeps
+  0.4 of it, where it had none.
+- **Cost.** Half of what the places cost was waste. The tunnels' boxes near a chunk are picked once (a gallery is a box a
+  row, and each place asked every one); the roads' question makes no new set; the room for a block's corners is asked
+  without the land's colour; the draw loop reads a mesh's kind only when the list of chunks changes. The same chunks hold
+  the same 147 925 things at the same places to the millimetre (three places of goeschenen-susten, a hash of every matrix).
+
+First drawn, median, goeschenen-susten at 45 m/s for 30 s, WebGL: crag 69 m to 289 m, chips 52 m to 62 m, stones 39 m to
+43 m with the laptop busy (33 frames a second in both); 398, 177 and 168 m, their whole reach, with it free (59 a second).
+WebGPU, guttannen-grimsel, free: the same whole reach. Houses came in at 1 100 to 1 200 m in every run: a late house was
+not seen in these rides.
