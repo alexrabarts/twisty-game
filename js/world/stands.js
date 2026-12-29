@@ -3,11 +3,20 @@
 // the ground textures, which turn its grey to loose stone), no plant or stone of the scatter stands on it
 // (GroundCover.site), nor a tree (Scenery.standsOnSight), and it grips as gravel (WorldGround.surfaceAt).
 //
+// The same gravel lies at level places beside the ride that a tool finds on the land (js/world/stands-data.js,
+// tools/world/stands.mjs), in the tones of the four from the photos. A leg may have any number: the shader holds the MOST
+// nearest the bike (Stands.follow).
+//
 // The painted edge and the one the plants keep to are the same sum of sines of the metres from the stand's middle: the
 // card's 32 bit numbers and the script's agree on those, as they would not on a hash of a place kilometres out.
 const Stands = {
-    // The most a leg can hold: the shader's arrays
+    // The most drawn at once: the shader's arrays. And how far the bike goes before they are picked again (m)
     MOST: 4,
+    PICK_M: 60,
+    // The cells the stands of a leg are kept by (m), and how near a stand of the photos one of the found ones may lie
+    CELL_M: 64,
+    APART_M: 160,
+    TONES: Object.freeze([[0.5, 0.47, 0.41], [0.46, 0.45, 0.42], [0.45, 0.44, 0.41], [0.44, 0.43, 0.41]]),
     // Metres past its half lengths a stand's ragged edge can reach, as a share of them
     EDGE: [0.8, 1.08],
     RAGGED: 0.09,
@@ -29,6 +38,8 @@ const Stands = {
 
     uniforms: null,
     now: [],
+    cells: new Map(),
+    picked: null,
 
     get shared() {
         if (!Stands.uniforms) {
@@ -38,14 +49,43 @@ const Stands = {
         return Stands.uniforms;
     },
 
-    of: stage => Stands.SITES.filter(s => s.stages.includes(stage)).slice(0, Stands.MOST),
+    of(stage) {
+        const own = Stands.SITES.filter(s => s.stages.includes(stage)), found = typeof StandsData === 'undefined' ? [] : StandsData;
+        return own.concat(found.filter(r => r[7].includes(stage) && !own.some(s => Math.hypot(s.x - r[0], s.z - r[1]) < Stands.APART_M))
+            .map(([x, z, heading, along, across, bare, tone]) => ({ id: `${Math.round(x)},${Math.round(z)}`, x, z, heading, along, across, bare, tone: Stands.TONES[tone] })));
+    },
 
     // The stands of a leg, or none: set before its land is drawn
     set(stage) {
         Stands.now = Stands.of(stage);
+        Stands.cells = new Map();
+        for (const s of Stands.now) {
+            const reach = Math.max(s.along, s.across) * 0.75 + 4, c = Stands.CELL_M;
+            for (let i = Math.floor((s.x - reach) / c); i <= Math.floor((s.x + reach) / c); i++) for (let j = Math.floor((s.z - reach) / c); j <= Math.floor((s.z + reach) / c); j++) {
+                const key = i * 65536 + j;
+                if (Stands.cells.has(key)) Stands.cells.get(key).push(s); else Stands.cells.set(key, [s]);
+            }
+        }
+        Stands.picked = null;
+        Stands.draw(Stands.now.slice(0, Stands.MOST));
+    },
+
+    // The stands about a place
+    about: (x, z) => Stands.cells.get(Math.floor(x / Stands.CELL_M) * 65536 + Math.floor(z / Stands.CELL_M)) || [],
+
+    // The nearest to the bike are the ones drawn
+    follow(position) {
+        if (Stands.now.length <= Stands.MOST || !position) return;
+        if (Stands.picked && Math.hypot(position.x - Stands.picked.x, position.z - Stands.picked.z) < Stands.PICK_M) return;
+        Stands.picked = { x: position.x, z: position.z };
+        const far = s => Math.hypot(s.x - position.x, s.z - position.z);
+        Stands.draw([...Stands.now].sort((a, b) => far(a) - far(b)).slice(0, Stands.MOST));
+    },
+
+    draw(list) {
         const u = Stands.shared, linear = v => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-        u.uStands.value = Stands.now.length;
-        Stands.now.forEach((s, k) => {
+        u.uStands.value = list.length;
+        list.forEach((s, k) => {
             u.uStandAt.value[k].set(s.x, s.z, 2 / s.across, 2 / s.along);
             u.uStandTurn.value[k].set(Math.cos(s.heading), Math.sin(s.heading), s.bare, 0);
             u.uStandTone.value[k].set(...s.tone.map(linear), 0);
@@ -55,7 +95,7 @@ const Stands = {
     // How much of the ground at (x, z) is a stand's bare gravel, 0 to 1: what GLSL's standShare draws
     share(x, z) {
         let most = 0;
-        for (const s of Stands.now) {
+        for (const s of Stands.about(x, z)) {
             const dx = x - s.x, dz = z - s.z;
             if (Math.abs(dx) + Math.abs(dz) > s.along + s.across) continue;
             const c = Math.cos(s.heading), n = Math.sin(s.heading), u = dx * c - dz * n, v = dx * n + dz * c;
@@ -69,7 +109,8 @@ const Stands = {
 
     // Whether a thing of plan radius `radius` at (x, z) would stand in a stand's oval, its turf too
     holds(x, z, radius = 0) {
-        return Stands.now.some(s => {
+        // (a thing wide enough to reach over a cell is asked of all of them)
+        return (radius > 4 ? Stands.now : Stands.about(x, z)).some(s => {
             const dx = x - s.x, dz = z - s.z, c = Math.cos(s.heading), n = Math.sin(s.heading);
             return Math.hypot((dx * c - dz * n) / (s.across / 2 + radius), (dx * n + dz * c) / (s.along / 2 + radius)) < 1;
         });

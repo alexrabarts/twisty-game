@@ -4,7 +4,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import * as THREE from 'three';
 
 const source = readFileSync(new URL('../../js/world/stands.js', import.meta.url), 'utf8');
-const Stands = new Function('THREE', `${source.replace(/if \(typeof module[\s\S]*$/, '')}\nreturn Stands;`)(THREE);
+const rows = readFileSync(new URL('../../js/world/stands-data.js', import.meta.url), 'utf8').replace(/if \(typeof module[\s\S]*$/, '');
+const { Stands, StandsData } = new Function('THREE', `${rows}\n${source.replace(/if \(typeof module[\s\S]*$/, '')}\nreturn { Stands, StandsData };`)(THREE);
 
 // The shader's standShare as script: its own text, read line by line, so a change to one of the two shows here
 const drawn = (x, z) => {
@@ -26,11 +27,27 @@ const drawn = (x, z) => {
 describe('the gravel stands beside the road', () => {
     afterEach(() => Stands.set(''));
 
-    test('a leg with none has none, and no leg has more than the shader holds', () => {
-        Stands.set('tremola');
+    test('a leg with none has none, and the card holds the nearest to the bike where a leg has more than it can', () => {
+        Stands.set('no-such-leg');
         expect(Stands.shared.uStands.value).toBe(0);
         expect(Stands.share(-13571, 6713)).toBe(0);
-        for (const stage of new Set(Stands.SITES.flatMap(s => s.stages))) expect(Stands.SITES.filter(s => s.stages.includes(stage)).length).toBeLessThanOrEqual(Stands.MOST);
+        Stands.set('furka-hospental');
+        expect(Stands.now.length).toBeGreaterThan(Stands.MOST);
+        const drawnAt = () => Stands.shared.uStandAt.value.map(v => `${v.x},${v.y}`);
+        for (const s of Stands.now) {
+            Stands.follow({ x: s.x + 5, z: s.z });
+            expect(Stands.shared.uStands.value).toBe(Stands.MOST);
+            expect(drawnAt()).toContain(`${s.x},${s.z}`);
+        }
+    });
+
+    test('the found stands keep apart from each other and from the photos\' own, on every leg', () => {
+        expect(StandsData.length).toBeGreaterThan(10);
+        for (const stage of new Set(StandsData.flatMap(r => r[7]))) {
+            const all = Stands.of(stage);
+            all.forEach((a, k) => all.slice(k + 1).forEach(b => expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(Math.min(150, a.along + b.along))));
+            for (const s of all) expect([s.x, s.z, s.heading, s.along, s.across, s.bare, ...s.tone].every(Number.isFinite)).toBe(true);
+        }
     });
 
     test.each(Stands.SITES.map(s => [s.id, s]))('%s: the plants keep off what is painted, place by place', (id, site) => {
