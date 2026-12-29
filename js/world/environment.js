@@ -514,6 +514,9 @@ class WorldEnvironment {
         // (and the cattle of the lower ones, js/world/herds.js)
         this.herds = typeof Herds !== 'undefined' && typeof SceneAssets !== 'undefined' ? new Herds(this) : null;
         if (this.herds) this.group.add(this.herds.group);
+        // (and the villages of the valleys past the ride's own houses, js/world/fartowns.js)
+        this.farTowns = typeof FarTowns !== 'undefined' ? new FarTowns(this) : null;
+        if (this.farTowns) this.group.add(this.farTowns.group);
         this.group.traverse(o => { if (o.isMesh) o.userData.skipCulling = true; });
     }
 

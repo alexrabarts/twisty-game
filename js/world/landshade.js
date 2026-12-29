@@ -86,9 +86,9 @@ class LandShade {
         return out;
     }
 
-    // Where the grass is hay meadow: valley floors and gentle ground (most of it on the level, none from 9 degrees, so
+    // Where the grass is hay meadow: valley floors and gentle ground (most of it on the level, none from 17 degrees, so
     // it never meets the rock of a steep bank in one step; `slope` is 1 - normal.y) up to the last farms (all of it under 1400 m, none from 1650)
-    static get MEADOW() { return Object.freeze({ slope: [-0.005, 0.012], topM: [1400, 1650], fieldM: 120, least: 0.35 }); }
+    static get MEADOW() { return Object.freeze({ slope: [-0.005, 0.045], topM: [1400, 1650], fieldM: 120, least: 0.35 }); }
 
     // Open grass at (x, z, y): olive low down, gold and brown in patches and with height (late summer). With a `slope`,
     // gentle ground low down is meadow, brighter and greener, in fields each cut at its own time

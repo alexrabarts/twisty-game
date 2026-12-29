@@ -38,9 +38,9 @@ class RoadMesh {
         // The far ribbon is the mean of the near textures (worn alpine asphalt, the pale granite setts of the Via Tremola)
         const mean = RoadSurface.means();
         return {
-            asphalt: mean.asphalt, cobbles: mean.setts, sideAsphalt: [0.37, 0.37, 0.37],
+            asphalt: mean.asphalt, cobbles: mean.setts, sideAsphalt: [0.29, 0.29, 0.285],
             // (a worn lane and a gravel track from afar: the owner's photos of the track, js/world/surfaces.js)
-            wornAsphalt: [0.43, 0.43, 0.43], gravelTrack: [0.42, 0.39, 0.32], concrete: [0.50, 0.50, 0.48],
+            wornAsphalt: [0.33, 0.33, 0.32], gravelTrack: [0.35, 0.325, 0.26], concrete: [0.50, 0.50, 0.48],
             tunnel: [0.32, 0.31, 0.30], deck: [0.38, 0.37, 0.36], wall: [0.66, 0.63, 0.57], stone: [0.58, 0.56, 0.52], apron: [0.30, 0.33, 0.20]
         };
     }

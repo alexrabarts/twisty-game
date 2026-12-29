@@ -32,23 +32,22 @@ import { stagesFor } from '../helpers/world-stages.js';
 // susten-gadmen 2335, gadmen-innertkirchen 3187, innertkirchen-guttannen 3453, guttannen-grimsel 872, with a line on
 // a tile's edge in every stage (the owner's at airolo-lookout (0, 10968), 56 m, a step of 123). None is on a tile's
 // edge now: what is left is the edge of a steep bank's rock over the grass below it, and narrow features of the
-// cover (a strip of grass between two woods)
+// cover (a strip of grass between two woods). Down by two thirds on 2026-12-29 (TerrainMesh.COVER_SPREAD, a wood's edge
+// twice as wide: 1 401 lines on the twelve stages to 497)
 const KNOWN = {
-    'gotthard-north': 58,
-    'tremola': 81,
+    'gotthard-north': 10,
+    'tremola': 14,
     'airolo-lookout': 32,
-    'lookout-andermatt': 12,
-    'andermatt-goeschenen': 44,
-    // (+1 each on 2026-12-25, the owner agreed: a natural bank's edge by the Handeck funicular, whose land is held to the
-    // track, and one line above Wassen, where main stood at 508)
-    'goeschenen-susten': 98,
-    'susten-gadmen': 25,
-    'gadmen-innertkirchen': 426,
-    'innertkirchen-guttannen': 511,
-    'guttannen-grimsel': 59,
+    'lookout-andermatt': 11,
+    'andermatt-goeschenen': 9,
+    'goeschenen-susten': 23,
+    'susten-gadmen': 12,
+    'gadmen-innertkirchen': 165,
+    'innertkirchen-guttannen': 158,
+    'guttannen-grimsel': 18,
     // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
-    'grimsel-furka': 31,
-    'furka-hospental': 24
+    'grimsel-furka': 26,
+    'furka-hospental': 19
 };
 
 const STEP = 32;
