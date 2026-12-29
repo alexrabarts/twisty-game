@@ -27,6 +27,8 @@ const hash = (x, z, salt) => {
     h = Math.imul(h ^ (h >>> 13), 0x5bd1e995);
     return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 };
+// What stands on it, as beside the passes: a table low down, a cairn high up, a waymark at either, on some nothing
+const thingAt = (y, h) => (h < 0.22 ? null : h < 0.5 ? 'post' : y > 1750 ? 'cairn' : 'picnic');
 const r = (v, n = 1) => Number(v.toFixed(n));
 
 async function readStage(id) {
@@ -85,11 +87,11 @@ async function readStage(id) {
         }
         return no;
     };
-    const stand = (p, got, gap) => {
+    const stand = (p, side, got, gap) => {
         if (rows.some(q => Math.hypot(q[0] - got.x, q[1] - got.z) < gap)) return why('gap');
         // High up nothing grows back; lower down the turf takes part of it
         const high = Math.max(0, Math.min(1, (p.y - 1300) / 800)), bare = Math.min(1, 0.8 + 0.12 * high + 0.1 * hash(got.x, got.z, 1));
-        rows.push([r(got.x), r(got.z), r(Math.atan2(Math.sin(p.heading), Math.cos(p.heading)), 2), r(got.along), r(got.across), bare > 0.92 ? 1 : r(bare, 2), Math.floor(hash(got.x, got.z, 2) * 4)]);
+        rows.push([r(got.x), r(got.z), r(Math.atan2(Math.sin(p.heading) * side, Math.cos(p.heading) * side), 2), r(got.along), r(got.across), bare > 0.92 ? 1 : r(bare, 2), Math.floor(hash(got.x, got.z, 2) * 4), thingAt(p.y, hash(got.x, got.z, 4))]);
         why(gap === RULE.gapM ? 'layby' : 'open');
     };
     for (const place of env.places.all) {
@@ -98,7 +100,7 @@ async function readStage(id) {
         const p = route.sample(s, {});
         await settle(p, s);
         const got = fit(p, place.side, place.depth, place.length * 0.85, 1);
-        if (typeof got === 'string') why(got); else stand(p, got, RULE.gapM);
+        if (typeof got === 'string') why(got); else stand(p, place.side, got, RULE.gapM);
     }
     // (looked for in stretches, the biggest of each: the widest is the plainest place to pull in)
     const best = new Map(), step = RULE.openGapM;
@@ -110,10 +112,10 @@ async function readStage(id) {
             const got = fit(p, side, 0, 22, RULE.level), key = Math.floor((s - env.startS) / step);
             if (typeof got === 'string') continue;
             const size = got.across + 3 * hash(got.x, got.z, 3);
-            if (!best.has(key) || best.get(key).size < size) best.set(key, { size, p, got });
+            if (!best.has(key) || best.get(key).size < size) best.set(key, { size, p, side, got });
         }
     }
-    for (const { p, got } of best.values()) stand(p, got, step * 0.6);
+    for (const { p, side, got } of best.values()) stand(p, side, got, step * 0.6);
     return { rows, seen };
 }
 
@@ -136,6 +138,6 @@ if (process.argv[2]) {
         const same = merged.find(m => Math.hypot(m.row[0] - row[0], m.row[1] - row[1]) < 25);
         if (same) same.stages.push(id); else merged.push({ row, stages: [id] });
     }
-    fs.writeFileSync(OUT, `// The gravel stands behind the lay-bys, written by tools/world/stands.mjs (do not edit by hand):\n// [x, z, heading, along, across, bare, tone (Stands.TONES), the legs that pass it]\nconst StandsData = Object.freeze([\n${merged.map(m => `    ${JSON.stringify([...m.row, m.stages])}`).join(',\n')}\n]);\n\nif (typeof module !== 'undefined' && module.exports) module.exports = { StandsData };\n`);
+    fs.writeFileSync(OUT, `// The gravel stands behind the lay-bys, written by tools/world/stands.mjs (do not edit by hand):\n// [x, z, heading, along, across, bare, tone (Stands.TONES), the legs that pass it,\n// what stands on it (WorldSights.standSites)]. Its heading has the road on its right\nconst StandsData = Object.freeze([\n${merged.map(m => `    ${JSON.stringify([...m.row.slice(0, 7), m.stages, m.row[7]])}`).join(',\n')}\n]);\n\nif (typeof module !== 'undefined' && module.exports) module.exports = { StandsData };\n`);
     console.log(merged.length, 'stands');
 }

@@ -3987,3 +3987,10 @@ The owner asked for five things: the rider and the bike must touch each other on
 - The shader holds four stands. A leg can now have more: the four nearest the bike are the ones drawn.
 - Rejected in pictures: ovals that did not touch the road, turf patches that read as spots, one across a brook, one across a
   railway, one under a hairpin, one on a village's paving. Each is a line of the tool's rule now.
+
+## The last small finds (2026-12-29)
+
+- `assets/places/stand.glb` (2,104 triangles): cairn, waymark post with stickers, picnic table, tall beer on a pallet with its
+  mat. The first three stand on the gravel stands by rule, on every leg that has them, and are solid. The beers stand in the
+  garden at Andermatt and on the empty tables at Innertkirchen.
+- Left out: the text of the mat and of the stickers (they belong to makers).

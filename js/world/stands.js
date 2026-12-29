@@ -52,7 +52,7 @@ const Stands = {
     of(stage) {
         const own = Stands.SITES.filter(s => s.stages.includes(stage)), found = typeof StandsData === 'undefined' ? [] : StandsData;
         return own.concat(found.filter(r => r[7].includes(stage) && !own.some(s => Math.hypot(s.x - r[0], s.z - r[1]) < Stands.APART_M))
-            .map(([x, z, heading, along, across, bare, tone]) => ({ id: `${Math.round(x)},${Math.round(z)}`, x, z, heading, along, across, bare, tone: Stands.TONES[tone] })));
+            .map(([x, z, heading, along, across, bare, tone, , thing]) => ({ id: `${Math.round(x)},${Math.round(z)}`, x, z, heading, along, across, bare, tone: Stands.TONES[tone], thing })));
     },
 
     // The stands of a leg, or none: set before its land is drawn

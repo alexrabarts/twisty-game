@@ -110,6 +110,16 @@ class WorldSights {
                 stages: ['guttannen-grimsel'], asset: 'assets/places/finds.glb', x: -19018.6, z: 7439.4, yaw: 0.785, reachM: 6,
                 pieces: [['whaleback', 0, 0, 0], ['marker', -1.7, 2.1, 0.4]]
             }),
+            // The tall beer on its little pallet, from the photo in Andermatt and the restaurant's own terrace: on the garden's
+            // table there, and on the empty tables here
+            gardenBeer: Object.freeze({
+                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/stand.glb', x: 598.2, z: -493.46, yaw: -1.08, reachM: 0,
+                pieces: [['picnic', -6.4, 17.2, 0.2], ['beer', -6.7, 17.1, 0.4, 0.74], ['beer', -6.0, 17.3, 2.6, 0.74]]
+            }),
+            terraceBeer: Object.freeze({
+                stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen'], asset: 'assets/places/stand.glb', x: -27526.35, z: -8072.6, yaw: 2.826, reachM: 0,
+                pieces: [['beer', -4.9, -4.95, 0.2, 0.756], ['beer', -0.35, -7.15, 2.4, 0.756], ['beer', 13.2, -2.75, 1.1, 0.756]]
+            }),
             // A cyclist who rests off the road on the Susten, below the pass
             cyclist: Object.freeze({
                 stages: ['goeschenen-susten', 'susten-gadmen'], asset: 'assets/places/wayside.glb', x: -10338.5, z: -11436, yaw: -0.95, reachM: 4,
@@ -196,18 +206,30 @@ class WorldSights {
             table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], pingpong: [1.6, 2.8, 'table'], fondue: [0.9, 1.5, 'table'],
             frame: [0.24, 1.42, 'sign'], faun: [1, 4.8, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'],
             kneeler: [1, 0.7, 'rider'], sleeper: [1, 2.6, 'bench'], hiker: [1.2, 1.2, 'stone'], sitter: [0.8, 0.8, 'stone'], whaleback: [2.3, 5.8, 'stone'], marker: [0.3, 0.3, 'stone'], cyclist: [1.7, 0.5, 'cyclist'], crane_mast: [5.2, 5.2, 'crane'], crane_top: null, site_fence: [0.7, 10.8, 'fence'], stock_fence: [0.4, 10.9, 'fence'], mast_cross: [0.2, 0.2, 'flag mast'], mast_stars: [0.2, 0.2, 'flag mast'], mast_bull: [0.2, 0.2, 'flag mast'],
-            gunpit: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], firewood: [0.5, 2.4, 'firewood'],
+            gunpit: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, firewood: [0.5, 2.4, 'firewood'],
             garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
             parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null, timber_house: null
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'firewood', 'sign', 'lamp', 'board']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'firewood', 'sign', 'lamp', 'board']); }
 
     // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
     static get FOOT() { return Object.freeze({ hotel: 3.4, lodge: 2.8, arcade: 0.8, shingled: 0.8, planked: 0.8, rusted: 0.8, airshaft: 14, timber_house: 1.5 }); }
 
     static sitesOf(stage) {
-        return Object.values(WorldSights.SITES).filter(site => site.stages.includes(stage));
+        return Object.values(WorldSights.SITES).filter(site => site.stages.includes(stage)).concat(WorldSights.standSites(stage));
+    }
+
+    // What stands on the gravel stands of a leg (js/world/stands-data.js): a cairn, a picnic table or a waymark at the back
+    // of each, off its middle, turned a little
+    static standSites(stage) {
+        if (typeof Stands === 'undefined') return [];
+        return Stands.of(stage).filter(s => s.thing).map(s => {
+            // (+z of the site's frame is away from the road, +x along it)
+            const c = Math.cos(s.heading), n = Math.sin(s.heading), yaw = Math.atan2(c, -n), own = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233));
+            const turn = s.thing === 'post' ? own * 6.28 : (own - 0.5) * 0.5;
+            return { stages: [stage], asset: 'assets/places/stand.glb', x: s.x, z: s.z, yaw, reachM: 0, pieces: [[s.thing, (own - 0.5) * 0.36 * s.along, 0.27 * s.across, turn]] };
+        });
     }
 
     // (x, z) of a site's frame in the world, and a box of it as {x, z, heading, along, across}
