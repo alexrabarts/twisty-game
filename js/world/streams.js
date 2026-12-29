@@ -3,7 +3,9 @@
 // are in .agent/system/graphics.md, "The streams and the falls".
 //
 //   ribbon    one mesh for each tile a stream crosses: a strip laid on the land, the water in its middle and a wet
-//             stony bank each side. The water's width comes from the kilometres of stream above it (widthOf)
+//             stony bank each side. The water's width comes from the kilometres of stream above it (widthOf), or from
+//             the bed the map draws for a river (bed)
+//   milk      water off a glacier is pale and thick with ground rock, as the Rhone at Gletsch is; clear streams thin it
 //   flow      each row carries the time the water takes to reach it from the stream's head (`travel`). The pattern is
 //             read at travel less the clock, so it runs down the hill, faster and drawn out longer where it is steep
 //   foam      white grows with the slope: a clear brook on the flat, a white one on a hillside, a curtain at a fall
@@ -18,6 +20,9 @@
 class Streams {
     // Metres of water across for the kilometres of stream above (a brook of 1 km is 1 m, the Aare below Guttannen 15 m)
     static widthOf(km) { return Math.min(16, Math.max(0.7, 0.95 * Math.sqrt(Math.max(0, km)))); }
+    // The widest a mapped bed is drawn (m), the share of it that is water in late summer, and how far along the river
+    // its width is evened out (rows each way)
+    static get BED() { return { mostM: 24, wet: 0.8, rows: 3 }; }
     // Late summer: the kilometres of stream above a point that keep water in it, and in a stream with a mapped fall
     static get LATE_KM() { return [3, 1.5]; }
     // The rows' spacing along the water (m), and where it goes under a road
@@ -41,6 +46,8 @@ class Streams {
         return {
             // clear mountain water over stones, its depths, foam, and the wet stones of the bank (sRGB)
             shallow: [0.235, 0.29, 0.26], deep: [0.13, 0.24, 0.23], foam: [0.76, 0.80, 0.80], bank: [0.29, 0.28, 0.26],
+            // a glacier's water, and the pale gravel it leaves
+            milk: [0.47, 0.545, 0.54], gravel: [0.47, 0.46, 0.43],
             // a cut bank: the turf at its lip and the earth under it
             turf: [0.25, 0.25, 0.12], earth: [0.27, 0.22, 0.16]
         };
@@ -50,7 +57,7 @@ class Streams {
     // (a cascade of 33 degrees is white from side to side, as those beside the Furka road are; a brook of 6 degrees is not)
     static whiteOf(slope) { return Math.min(1, Math.pow(Math.max(0, (Math.sqrt(Math.max(0, slope)) - 0.05) / 0.8), 1.3)); }
     // A cascade spreads over the rock as it breaks: the metres it is wider by, half its width on the flat and 2 m at most
-    static spreadOf(slope, width) { const t = Math.min(1, Math.max(0, (slope - 0.38) / 0.22)); return Math.min(2, 16 - width, width / 2) * t * t * (3 - 2 * t); }
+    static spreadOf(slope, width) { const t = Math.min(1, Math.max(0, (slope - 0.38) / 0.22)); return Math.max(0, Math.min(2, 16 - width, width / 2)) * t * t * (3 - 2 * t); }
     static speedOf(slope, width) { return Math.min(10, 0.6 + 5.2 * Math.sqrt(Math.max(0, slope)) + 0.09 * width); }
 
     static get LEVELS() { return { off: null, low: { mist: false }, high: { mist: true } }; }
@@ -67,8 +74,9 @@ class Streams {
                 x += run.p[i * 3]; z += run.p[i * 3 + 1]; y += run.p[i * 3 + 2];
                 px.push(x / 10); pz.push(z / 10); py.push(y / 10);
             }
-            const rows = { x: [], z: [], y: [], fall: [], along: [] };
+            const rows = { x: [], z: [], y: [], fall: [], along: [], bed: [], milk: [] };
             let along = 0;
+            const bedOf = k => (run.bed ? Math.min(Streams.BED.mostM, run.bed[k] / 10) * Streams.BED.wet : 0), milkAt = k => (run.milk || []).reduce((share, [from, value]) => (k >= from ? value : share), 0);
             const falls = k => run.falls.some(([a, b]) => k >= a && k < b);
             for (let i = 0; i < count; i++) {
                 const last = i === count - 1;
@@ -81,6 +89,8 @@ class Streams {
                     rows.y.push(last ? py[i] : py[i] + (py[i + 1] - py[i]) * t);
                     rows.fall.push(!last && falls(i) || (last && falls(i - 1)) ? 1 : 0);
                     rows.along.push(along + run3 * t);
+                    rows.milk.push(milkAt(i));
+                    rows.bed.push(bedOf(i) + (bedOf(last ? i : i + 1) - bedOf(i)) * t);
                 }
                 along += run3;
             }
@@ -89,7 +99,7 @@ class Streams {
                 const was = line.slice();
                 for (let i = 1; i + 1 < line.length; i++) line[i] = (was[i - 1] + 2 * was[i] + was[i + 1]) / 4;
             }
-            const n = rows.x.length, out = { id, n, x: rows.x, z: rows.z, y: rows.y, fall: rows.fall, sx: new Float32Array(n), sz: new Float32Array(n), width: new Float32Array(n), slope: new Float32Array(n), travel: new Float32Array(n), km: new Float32Array(n) };
+            const n = rows.x.length, out = { id, n, x: rows.x, z: rows.z, y: rows.y, fall: rows.fall, sx: new Float32Array(n), sz: new Float32Array(n), width: new Float32Array(n), slope: new Float32Array(n), travel: new Float32Array(n), km: new Float32Array(n), milk: new Float32Array(n) };
             for (let i = 0; i < n; i++) {
                 const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
                 const dx = rows.x[b] - rows.x[a], dz = rows.z[b] - rows.z[a], l = Math.hypot(dx, dz) || 1;
@@ -102,7 +112,13 @@ class Streams {
                 out.slope[i] = Math.max(0, rows.y[lo] - rows.y[hi]) / Math.max(1, flat);
                 if (rows.fall[i]) out.slope[i] = Math.max(1.8, out.slope[i]);
                 out.km[i] = run.up[0] + (run.up[1] - run.up[0]) * (along ? rows.along[i] / along : 0);
+                out.milk[i] = rows.milk[i];
                 out.width[i] = Streams.widthOf(out.km[i]);
+                if (run.bed) {
+                    let sum = 0, count = 0;
+                    for (let k = Math.max(0, i - Streams.BED.rows); k <= Math.min(n - 1, i + Streams.BED.rows); k++) { sum += rows.bed[k]; count++; }
+                    out.width[i] = Math.max(out.width[i], sum / count);
+                }
                 if (out.km[i] >= Streams.LATE_KM[0]) out.width[i] += Streams.spreadOf(out.slope[i], out.width[i]);
                 if (i) out.travel[i] = out.travel[i - 1] + (rows.along[i] - rows.along[i - 1]) * 2 / (Streams.speedOf(out.slope[i - 1], out.width[i - 1]) + Streams.speedOf(out.slope[i], out.width[i]));
             }
@@ -119,7 +135,7 @@ class Streams {
             while (from < run.n && run.km[from] < least) from++;
             if (run.n - from < 3) continue;
             const kept = { ...run, id: out.length, n: run.n - from };
-            for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km']) kept[key] = run[key].slice(from);
+            for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km', 'milk']) kept[key] = run[key].slice(from);
             out.push(kept);
         }
         return Streams.join(out);
@@ -141,7 +157,7 @@ class Streams {
             const end = at(hi), y = run.y[a] + (run.y[last] - run.y[a]) * hi, travel = run.travel[a] + (run.travel[last] - run.travel[a]) * hi;
             run.x[last] = end.x; run.z[last] = end.z; run.y[last] = y; run.travel[last] = travel;
             run.n = last + 1;
-            for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km']) run[key] = run[key].slice(0, run.n);
+            for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km', 'milk']) run[key] = run[key].slice(0, run.n);
         }
         return runs;
     }
@@ -260,15 +276,15 @@ class Streams {
 
     // One tile's strip as plain arrays (no THREE), or null. `land(x, z)` is the drawn land's height there (or null) and
     // `open(x, z, y)` how much of the water shows beside a road (0 to 1). Positions are the tile's own metres.
-    // `flow` is [travel, metres across, half the water's width, white], `strip` [across x, across z (a unit long), half the strip, cover]
+    // `milk` is the share of the water that came off a glacier. `flow` is [travel, metres across, half the water's width, white], `strip` [across x, across z (a unit long), half the strip, cover]
     static strip(tx, tz, spans, runs, land, open) {
-        const positions = [], normals = [], flow = [], strip = [], index = [], m = WorldData.TILE_M, ox = tx * m, oz = tz * m;
+        const positions = [], normals = [], flow = [], strip = [], milk = [], index = [], m = WorldData.TILE_M, ox = tx * m, oz = tz * m;
         for (const [r, first, last] of spans) {
             const run = runs[r];
-            // (a river's strip takes the land's shape across it in four parts, a brook's in two)
+            // (a river's strip takes the land's shape across it in four or six parts, a brook's in two)
             let most = 0;
             for (let i = first; i <= last; i++) most = Math.max(most, run.width[i]);
-            const parts = most > 4 ? 4 : 2;
+            const parts = most > 12 ? 6 : most > 4 ? 4 : 2;
             let before = -1, shown = 0;
             // (a row every few metres faded the water out over the whole of one beside a road: there the rows are close)
             const places = [], shows = i => open(run.x[i], run.z[i], run.y[i]);
@@ -307,6 +323,19 @@ class Streams {
                     normals.push(fx * slope / nl, 1 / nl, fz * slope / nl);
                     flow.push(of(run.travel), wide * side, half, white);
                     strip.push(sx, sz, wide, cover);
+                    milk.push(run.milk ? of(run.milk) : 0);
+                }
+                // (a river is wide enough to have humps of its own across it: corners of the land came up through the Aare's
+                // side. The two points either side of one go up by it)
+                if (parts > 2 && row > 0) for (let c = 0; c <= parts; c++) {
+                    for (const q of [c ? base + c - 1 : -1, before >= 0 ? before + c : -1]) {
+                        if (q < 0) continue;
+                        const k = (base + c) * 3, o = q * 3, ax = positions[k] - positions[o], az = positions[k + 2] - positions[o + 2];
+                        if (ax * ax + az * az < 4) continue;
+                        const mid = land(ox + positions[o] + ax / 2, oz + positions[o + 2] + az / 2);
+                        const over = mid === null ? 0 : Math.min(1, mid + Streams.LIFT_M - (positions[k + 1] + positions[o + 1]) / 2);
+                        if (over > 0) { positions[k + 1] += over; positions[o + 1] += over; }
+                    }
                 }
                 if (before >= 0 && (row > 0 || shown > 0)) {
                     for (let c = 0; c < parts; c++) index.push(before + c, before + c + 1, base + c, before + c + 1, base + c + 1, base + c);
@@ -315,7 +344,7 @@ class Streams {
             }
         }
         if (!index.length) return null;
-        return { positions: new Float32Array(positions), normals: new Float32Array(normals), flow: new Float32Array(flow), strip: new Float32Array(strip), index };
+        return { positions: new Float32Array(positions), normals: new Float32Array(normals), flow: new Float32Array(flow), strip: new Float32Array(strip), milk: new Float32Array(milk), index };
     }
 
     static get uniforms() {
@@ -323,7 +352,7 @@ class Streams {
             const colour = c => new THREE.Color().setRGB(...c).convertSRGBToLinear(), L = Streams.LOOK;
             Streams.shared = {
                 tWaves: { value: null }, tStreamNoise: { value: null }, uStreamTime: { value: 0 }, uStreamPixel: { value: 0.001 },
-                uStreamShallow: { value: colour(L.shallow) }, uStreamDeep: { value: colour(L.deep) }, uStreamFoam: { value: colour(L.foam) }, uStreamBank: { value: colour(L.bank) }, uStreamTurf: { value: colour(L.turf) }, uStreamEarth: { value: colour(L.earth) },
+                uStreamShallow: { value: colour(L.shallow) }, uStreamDeep: { value: colour(L.deep) }, uStreamFoam: { value: colour(L.foam) }, uStreamBank: { value: colour(L.bank) }, uStreamTurf: { value: colour(L.turf) }, uStreamEarth: { value: colour(L.earth) }, uStreamMilk: { value: colour(L.milk) }, uStreamGravel: { value: colour(L.gravel) },
                 uStreamFade: { value: new THREE.Vector2(1900, 2700) }
             };
         }
@@ -360,12 +389,13 @@ class Streams {
             vertex: `
 attribute vec4 aFlow;
 attribute vec4 aStrip;
+attribute float aMilk;
 uniform float uStreamPixel;
 varying vec4 vFlow;
 varying vec4 vStream;
 varying vec2 vStreamAt;
-varying vec2 vStreamEye;`,
-            // vStreamEye: the eye from here, across the water and off the land. Widened to a pixel and a half across; vStream: the strip's half width as drawn, the share let through, the cover
+varying vec3 vStreamEye;`,
+            // vStreamEye: the eye from here, across the water and off the land, and the glacier's share. Widened to a pixel and a half across; vStream: the strip's half width as drawn, the share let through, the cover
             begin: `
 {
     float streamFar = distance((modelMatrix * vec4(position, 1.0)).xyz, cameraPosition);
@@ -375,7 +405,7 @@ varying vec2 vStreamEye;`,
     vFlow = aFlow;
     vec3 streamPlace = (modelMatrix * vec4(position, 1.0)).xyz;
     vStreamAt = streamPlace.xz;
-    vStreamEye = vec2(dot(cameraPosition.xz - streamPlace.xz, aStrip.xy), dot(cameraPosition - streamPlace, normal));
+    vStreamEye = vec3(dot(cameraPosition.xz - streamPlace.xz, aStrip.xy), dot(cameraPosition - streamPlace, normal), aMilk);
 }`,
             // Drawn a little nearer the eye along its own line of sight: its place on the screen is the same, and the far
             // land, drawn in larger triangles, does not cut it
@@ -395,11 +425,13 @@ uniform vec3 uStreamFoam;
 uniform vec3 uStreamBank;
 uniform vec3 uStreamTurf;
 uniform vec3 uStreamEarth;
+uniform vec3 uStreamMilk;
+uniform vec3 uStreamGravel;
 uniform vec2 uStreamFade;
 varying vec4 vFlow;
 varying vec4 vStream;
 varying vec2 vStreamAt;
-varying vec2 vStreamEye;
+varying vec3 vStreamEye;
 float streamFoam;
 // The wave picture repeats every few metres, and laid side by side its repeats showed as tiles. So the noise map, which
 // does not repeat within a leg's stretch of river, says for each patch which part of the picture is read there:
@@ -476,16 +508,20 @@ vec2 streamRipple;
     streamFoam = smoothstep(low, low + 0.26, run + 0.12 * (1.0 - smoothstep(0.0, soft * 2.0, abs(across - edge))));
     streamFoam = mix(streamFoam * (0.75 + 0.25 * white), 0.55 + 0.45 * smoothstep(0.25, 0.62, run), fall);
     vec3 body = mix(uStreamShallow, uStreamDeep, smoothstep(0.4, 5.0, halfW - across));
+    // (a glacier's water: a third of it is enough to hide the bed)
+    float milk = smoothstep(0.05, 0.6, vStreamEye.z);
+    body = mix(body, uStreamMilk * (0.72 + 0.3 * broad + 0.26 * swirl.b), 0.92 * milk);
     // (a brook is a hand deep: its bed shows through)
-    body = mix(body, uStreamBank * (0.45 + 0.6 * stones), 0.5 * small);
+    body = mix(body, uStreamBank * (0.45 + 0.6 * stones), 0.5 * small * (1.0 - 0.7 * milk));
     vec3 wet = mix(body, uStreamFoam, streamFoam);
     // Boulders in the bed, dark and wet, the water white against them (seen near; far off they are the stream's own grey)
     float rock = smoothstep(0.66, 0.74, boulder) * shallow;
-    vec3 shore = uStreamBank * (0.40 + 0.9 * stones);
+    vec3 bed = mix(uStreamBank, uStreamGravel, milk * (1.0 - small));
+    vec3 shore = bed * (0.40 + 0.9 * stones);
     // The bank's cut face: turf at the lip, earth below it, wet and in shade at the water
     vec3 face = mix(uStreamTurf * (0.7 + 0.5 * broad), uStreamEarth * (0.55 + 1.0 * stones), smoothstep(0.10, 0.55, down + 0.7 * (stones - 0.5))) * (1.0 - 0.35 * down);
     // (a cascade and a river have washed the soil away: wet rock to the water's edge)
-    face = mix(face, uStreamBank * (0.45 + 0.75 * stones), max(smoothstep(0.35, 0.7, white), 1.0 - small));
+    face = mix(face, bed * (0.45 + 0.75 * stones), max(smoothstep(0.35, 0.7, white), 1.0 - small));
     vec3 stone = shore;
     shore = mix(shore, face, into * smoothstep(0.02, 0.12, deep));
     // (and the water dark under the near bank and along the far one)
@@ -534,7 +570,7 @@ normal = normalize(normal + (viewMatrix * vec4(streamRipple.x, 0.0, streamRipple
             shader.fragmentShader = swap(swap(swap(swap(shader.fragmentShader, '#include <common>', S.fragment), '#include <color_fragment>', S.colour), '#include <roughnessmap_fragment>', S.rough), '#include <normal_fragment_maps>', S.normal);
             shader.fragmentShader = swap(shader.fragmentShader, '#include <lights_fragment_end>', S.lights);
         };
-        material.customProgramCacheKey = () => 'world-streams';
+        material.customProgramCacheKey = () => 'world-streams-milk';
         if (typeof LandShade !== 'undefined') LandShade.haze(material);
         Streams.sharedMaterial = material;
         return material;
@@ -636,6 +672,7 @@ void main() {
         geometry.setAttribute('normal', new THREE.BufferAttribute(made.normals, 3));
         geometry.setAttribute('aFlow', new THREE.BufferAttribute(made.flow, 4));
         geometry.setAttribute('aStrip', new THREE.BufferAttribute(made.strip, 4));
+        geometry.setAttribute('aMilk', new THREE.BufferAttribute(made.milk, 1));
         geometry.setIndex(made.index);
         geometry.computeBoundingSphere();
         const mesh = new THREE.Mesh(geometry, Streams.material());

@@ -10,7 +10,7 @@ import { describe, test, expect } from '@jest/globals';
 import fs from 'node:fs';
 import { TextDecoder } from 'node:util';
 import { loadScript, realThree } from '../helpers/load-game.js';
-import { upstream, chain, thin, settle, fileOf, FOLDERS } from '../../tools/streams/extract.mjs';
+import { bedAt, upstream, chain, thin, settle, fileOf, FOLDERS } from '../../tools/streams/extract.mjs';
 
 const THREE = realThree();
 const { WorldData } = new Function(`${loadScript('world/data.js')}\nreturn { WorldData };`)();
@@ -73,9 +73,31 @@ describe('the shipped files', () => {
         for (const r of runs) {
             for (let i = 1; i < r.n; i++) if (r.y[i] > r.y[i - 1] + 0.25) up++;
             expect(r.travel.every((t, i) => i === 0 || t >= r.travel[i - 1])).toBe(true);
-            expect(r.width.every(w => w > 0.69 && w <= 16)).toBe(true);
+            // (a river with a mapped bed is as wide as its bed, the others by the stream above them)
+            expect(r.width.every((w, i) => w > 0.69 && w <= Math.max(16, Streams.BED.mostM * Streams.BED.wet + 1e-4))).toBe(true);
+            expect(r.milk.every(m => m >= 0 && m <= 1)).toBe(true);
         }
         expect(up).toBe(0);
+    });
+
+    // The photos from the Furka road: a white river winds down the valley at Gletsch, a dozen metres wide
+    test('the Rhone at Gletsch is as wide as its mapped bed and milky from its glacier, the Reuss at Andermatt is clear', () => {
+        const near = (folder, x, z, reach) => Streams.decode(JSON.parse(fs.readFileSync(new URL(`../../${fileOf(folder)}`, import.meta.url), 'utf8')))
+            .flatMap(r => Array.from({ length: r.n }, (_, i) => i).filter(i => Math.hypot(r.x[i] - x, r.z[i] - z) < reach && r.km[i] > 5).map(i => ({ width: r.width[i], milk: r.milk[i] })));
+        const rhone = near('worlds/furka/', -16480, 7340, 250), reuss = near('worlds/gotthard/', -93, -961, 200);
+        expect(rhone.length).toBeGreaterThan(20);
+        expect(Math.max(...rhone.map(r => r.width))).toBeGreaterThan(12);
+        expect(Math.min(...rhone.map(r => r.milk))).toBeGreaterThan(0.5);
+        expect(reuss.length).toBeGreaterThan(5);
+        expect(Math.max(...reuss.map(r => r.milk))).toBeLessThan(0.15);
+    });
+
+    test('a bed is measured straight across the river, inside its polygon', () => {
+        const square = [[0, 0], [100, 0], [100, 12], [0, 12], [0, 0]], bed = { lines: [square], x0: 0, x1: 100, z0: 0, z1: 12 };
+        expect(bedAt([bed], 50, 5, 0, 1)).toBeCloseTo(12);
+        expect(bedAt([bed], 50, 17, 0, 1)).toBeCloseTo(12);
+        expect(bedAt([bed], 50, 40, 0, 1)).toBe(0);
+        expect(bedAt([], 50, 5, 0, 1)).toBe(0);
     });
 
     test('every world folder of the game has a file', () => {
