@@ -4172,3 +4172,11 @@ Checked in Chrome with a phone's screen (390 by 844) and real touch events: the 
 - **Memory**: the grids of drawn triangles (`WorldEnvironment.triGrid`) were kept for the whole ride and the walls' answers (`wallKept`) held every road chunk. Along iseltwald-lauterbrunnen in seven jumps: 854 to 153 and 395 to 65 grids kept, 50 to 11 MB. The whole heap's lowest reading went from 491, 366, 471, 450, 515, 682, 612 MB to 378, 324, 450, 335, 502, 577, 647: noisy, and never near the browser's limit of 4 GB.
 - **A knocked fence on a hill** came to rest in the bank (7 m under it on tremola, s 3869): `Roadworks.tipRest` read the piece plumb, and it is drawn leaning with the road. `world-roadworks` 14 of 14 again, after the fences came in with the scenery's damage.
 - Seen, not done: a white parapet in the rain near the end of iseltwald-lauterbrunnen shows its triangles in different shades.
+
+## Each piece of a parapet was half light and half dark
+
+On the lake road of iseltwald-lauterbrunnen (s 29400) every three metres of parapet showed one pale triangle of
+masonry and one dark triangle of plain courses. `RoadMesh.flatNormals` took a wall mesh's triangles two by two from
+its start, as the halves of quads. One triangle that stands alone (a wall's closed end) moved every pair after it by
+one, so half of each quad was lit by a neighbour's face, and the stone's courses took that wrong way too. Two
+triangles are now a pair only where they share the corners a quad's halves share. `tests/unit/wall-light.test.js`.
