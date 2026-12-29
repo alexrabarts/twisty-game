@@ -71,6 +71,34 @@ class Water {
         };
     }
 
+    // The lakes that glaciers feed, by a point in each, its reach (m) and its level (m): ground rock hangs in the water, so
+    // it is pale from shore to shore and mirrors little. `colour` in sRGB (darker than in a photo: the sun is still to fall on it), `share` how much of it shows.
+    // (the small lake on the Grimsel pass and the one by the hospice on the Gotthard have no glacier: clear and dark)
+    static get SILT() {
+        return [
+            // the Grimsel's, a pale grey green; the two under it and the one above are the same water
+            { x: -21991, z: 7392, reachM: 3600, y: 1908, colour: [0.465, 0.478, 0.395], share: 0.92 },
+            { x: -25273, z: 10081, reachM: 2600, y: 2302, colour: [0.465, 0.478, 0.405], share: 0.92 },
+            { x: -19754, z: 5437, reachM: 1300, y: 1762, colour: [0.40, 0.485, 0.44], share: 0.85 },
+            { x: -19703, z: 1867, reachM: 1300, y: 1848, colour: [0.31, 0.47, 0.475], share: 0.75 },
+            // under the Susten, a bright turquoise; and the lake above Göschenen
+            { x: -11958, z: -10362, reachM: 700, y: 1932, colour: [0.27, 0.51, 0.55], share: 0.88 },
+            { x: -7999, z: -1598, reachM: 1800, y: 1789, colour: [0.28, 0.465, 0.48], share: 0.75 }
+        ];
+    }
+    static get SILT_LEVEL_M() { return 25; }
+    // The silt at each vertex of a tile's surface: linear r, g, b and the share (0 off these lakes)
+    static siltOf(positions, ox, oz) {
+        const out = new Float32Array(positions.length / 3 * 4), linear = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+        const rows = Water.SILT.filter(l => Math.hypot(ox + WorldData.TILE_M / 2 - l.x, oz + WorldData.TILE_M / 2 - l.z) < l.reachM + WorldData.TILE_M);
+        for (let k = 0; rows.length && k * 3 < positions.length; k++) {
+            const x = positions[k * 3] + ox, y = positions[k * 3 + 1], z = positions[k * 3 + 2] + oz;
+            const lake = rows.find(l => Math.abs(y - l.y) < Water.SILT_LEVEL_M && Math.hypot(x - l.x, z - l.z) < l.reachM);
+            if (lake) out.set([...lake.colour.map(linear), lake.share], k * 4);
+        }
+        return out;
+    }
+
     // The wave texture's octaves: period (m), direction (radians), speed (m/s along it), slope strength
     static get OCTAVES() {
         return [
@@ -519,12 +547,15 @@ class Water {
         return {
             common: `
 attribute vec2 aWater;
+attribute vec4 aSilt;
+varying vec4 vWaterSilt;
 uniform mat4 uReflectMatrix;
 varying vec2 vWater;
 varying vec3 vWaterWorld;
 varying vec4 vWaterReflect;`,
             project: `
 vWater = aWater;
+vWaterSilt = aSilt;
 vWaterWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vWaterReflect = uReflectMatrix * vec4(vWaterWorld, 1.0);`
         };
@@ -560,6 +591,7 @@ uniform sampler2D tReflect;
 uniform float uPlanar;
 uniform float uPlanarY;
 varying vec2 vWater;
+varying vec4 vWaterSilt;
 varying vec3 vWaterWorld;
 varying vec4 vWaterReflect;
 // One octave's slope at p (world xz): the texture read along its own direction, turned back to the world's axes
@@ -596,7 +628,7 @@ vec3 waterN = normalize(vec3(-waterS.x, 1.0, -waterS.y));
 normal = normalize((viewMatrix * vec4(waterN, 0.0)).xyz);`,
             colour: `
 float waterDepth = vWater.x;
-diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
+diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rgb * (0.7 + 0.32 * texture2D(tWaves, vWaterWorld.xz * 0.0021).b + 0.28 * texture2D(tWaves, vWaterWorld.xz * vec2(0.011, 0.006)).b), vWaterSilt.a);`,
             output: `
 {
     vec3 V = geometryViewDir;
@@ -620,7 +652,9 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
     // the sharp lobe is held down far off, where a wave is under a pixel and its glint would be a lone white speck
     float glint = (pow(sr, 2400.0) * mix(30.0, 6.0, smoothstep(60.0, 500.0, waterDist)) + pow(sr, 260.0) * 2.0) * uGlint * smoothstep(-0.02, 0.08, uSunView.y);
     // the light the water gives back from inside it: less than a lit ground's (the sun goes down into it)
-    vec3 body = totalDiffuse * 0.75 * (1.0 - F);
+    // (a lake full of silt sends the most back, and its mirror pales against it)
+    F *= 1.0 - 0.5 * vWaterSilt.a;
+    vec3 body = totalDiffuse * mix(0.75, 0.9, vWaterSilt.a) * (1.0 - F);
     // a faint light rim where the water laps the shore
     float edge = vWater.y;
     float lap = smoothstep(0.0, 0.25, edge) * (1.0 - smoothstep(0.25, 0.6, edge));
@@ -655,7 +689,7 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
                 .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${F.normal}`)
                 .replace('#include <opaque_fragment>', F.output);
         };
-        material.customProgramCacheKey = () => 'world-water';
+        material.customProgramCacheKey = () => 'world-water-silt';
         material.userData.water = true;
         // The aerial perspective of every world material, after the water's own patch
         if (typeof LandShade !== 'undefined') LandShade.haze(material);
@@ -670,6 +704,7 @@ diffuseColor.rgb = mix(uWaterShallow, uWaterDeep, waterDepth);`,
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(surface.positions, 3));
         geometry.setAttribute('aWater', new THREE.BufferAttribute(surface.water, 2));
+        geometry.setAttribute('aSilt', new THREE.BufferAttribute(Water.siltOf(surface.positions, tile.tx * WorldData.TILE_M, tile.tz * WorldData.TILE_M), 4));
         const normals = new Float32Array(surface.positions.length);
         for (let k = 1; k < normals.length; k += 3) normals[k] = 1;
         geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));

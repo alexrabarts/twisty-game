@@ -9,6 +9,7 @@
 //     in the dams' own shape ({face, water})
 //   - the wave texture is the same on every page and repeats without a seam
 //   - every level of the effect row is a level of the water, and 'off' draws none
+//   - a lake that a glacier feeds is pale, by its place and its level
 // The browser probe world-water (tools/terrain-check.mjs) takes the pictures and the frame time.
 import { describe, test, expect } from '@jest/globals';
 import { loadScript, realThree } from '../helpers/load-game.js';
@@ -205,4 +206,13 @@ describe('the waves', () => {
             expect(Number(looks[k].planar)).toBeGreaterThanOrEqual(Number(looks[k - 1].planar));
         }
     });
+});
+
+// The photos: the Grimsel's lake is pale with ground rock from shore to shore, the small one on the pass is clear
+test('a lake that a glacier feeds is pale, by its place and its level; the one on the pass is not', () => {
+    const at = (x, y, z) => { const tx = Math.floor(x / M), tz = Math.floor(z / M); return [...Water.siltOf(new Float32Array([x - tx * M, y, z - tz * M]), tx * M, tz * M)]; };
+    expect(at(-21000, 1908, 7300)[3]).toBeGreaterThan(0.8);
+    expect(at(-18873, 2160, 8050)).toEqual([0, 0, 0, 0]);
+    expect(at(-3558, 2131, 7731)).toEqual([0, 0, 0, 0]);
+    for (const l of Water.SILT) expect(l.colour.every(c => c > 0.2 && c < 0.7) && l.share <= 1).toBe(true);
 });
