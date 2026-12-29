@@ -111,6 +111,9 @@ describe('the picture of a jump', () => {
                 expect(s.x).toBeLessThan(0.95);
                 expect(s.y).toBeLessThan(0.8);
             }
+            // (the owner: "keep the camera centered on the rider")
+            const rider = seen(camera, { ...v.position, y: v.position.y + 0.6 });
+            expect(Math.max(rider.x, rider.y)).toBeLessThan(0.02);
         }
         expect(read).toBeGreaterThan(30);
         expect(v.position.z).toBeGreaterThan(20);
