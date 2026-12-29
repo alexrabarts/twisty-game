@@ -145,7 +145,8 @@ global.document = {
   }),
   querySelector: jest.fn(),
   body: {
-    appendChild: jest.fn()
+    appendChild: jest.fn(),
+    classList: { add: jest.fn(), remove: jest.fn(), toggle: jest.fn(), contains: jest.fn(() => false) }
   }
 };
 

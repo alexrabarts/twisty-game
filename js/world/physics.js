@@ -84,8 +84,17 @@ const WorldPhysics = Object.freeze({
     // Braking (Vehicle.updateWorldSpeed). The legs keep the bike's own brake (brakeForce, 14 m/s^2 x the
     // character); the world multiplies it by brakeGain, so the rider can scrub speed to turn in or to recover.
     // The brake shares the grip with the lean, as a friction circle: the lean's share of the cap is used, and
-    // the brake keeps sqrt(1 - share^2) of itself, never under trailBrakeFloor (at the cap). It never crashes
+    // the brake keeps sqrt(1 - share^2) of itself, never under trailBrakeFloor (at the cap). In the dry it never crashes
     // the bike: braking changes only the speed, and the lowside reads the lean.
+    // On a road wet enough to hold wetGrip of its dry grip or less (a world's full rain holds 0.942:
+    // WorldLooks.grip), a hard brake in a bend asks for more than the front
+    // has: the lean's share and the brake's on the same circle over wetBrakeOver, at wetBrakeSpeed (m/s) or more, and
+    // the front runs wide, by up to wetWash of the turn. Held for wetBrakeMs it lets go (Vehicle.wetFront)
+    wetGrip: 0.965,
+    wetBrakeOver: 1.15,
+    wetBrakeSpeed: 9,
+    wetBrakeMs: 500,
+    wetWash: 0.4,
     brakeGain: 1.4,
     trailBrakeFloor: 0.3375,
     // Engine braking with the throttle closed: engineBrake x the speed, at most engineBrakeMax, and never
