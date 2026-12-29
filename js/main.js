@@ -4425,6 +4425,7 @@ class Game {
         this.stepMouseLook(rawDeltaTime);
         this.stepJumpCine(rawDeltaTime);
         this.stepCrashCine(rawDeltaTime);
+        this.showCinema();
         if (this.slideMarks) this.slideMarks.update(simulatedThisFrame, this.vehicle, this.wreck);
         // (the drone's camera, over the chase camera's, while it is out; the spot that hides it)
         this.stepDrone(rawDeltaTime);
@@ -5814,6 +5815,21 @@ class Game {
         if (cine.down && cine.view) { StopScene.hideBars(cine.view); cine.view = null; }
         if (cine.done || this.finished || this.stopScene || this.drone) { this.endJumpCine(); return; }
         cine.place(this.camera, v);
+        const at = v.renderPosition || v.position;
+        if (cine.aim) this.keepCine(cine, { x: at.x, y: at.y + 0.9, z: at.z }, cine.aim, dt);
+    }
+
+    // The rider in the picture of a jump's or a crash's camera, with nothing between (CineView)
+    keepCine(cine, rider, look, dt) {
+        if (typeof CineView === 'undefined') return;
+        if (!cine.keeper) cine.keeper = new CineView(CineView.worldOf(this.environment));
+        cine.keeper.keep(this.camera, rider, look, cine.w, dt);
+    }
+
+    // The instruments go while a camera of a jump or a crash has the view, a small fall's too, and come back with the
+    // ride. (What a finger holds on a touch screen stays there unseen: its press goes on)
+    showCinema() {
+        document.body.classList.toggle('cinema', !!((this.jumpCine && this.jumpCine.view) || this.crashCine));
     }
 
     // A world crash has happened (Wreck): what was hit, its damage, and the scene of it. Once a crash, from wherever it is
@@ -5858,6 +5874,7 @@ class Game {
         this.vehicle.hitVehicle = null;
         if (this.crashCine && this.crashCine.view) StopScene.hideBars(this.crashCine.view);
         this.crashCine = null;
+        this.showCinema();
         this.fixedTimeStep = 1 / 60;
     }
 
@@ -5868,12 +5885,16 @@ class Game {
         cine.step(dt, v);
         if (cine.done || this.drone || this.foot || this.stopScene) { this.endWreck(); return; }
         cine.place(this.camera, v);
+        // (the rider off the bike is the one to see, wherever the bike went)
+        const fall = v.riderFall, at = fall && fall.on ? fall.p : v.position;
+        if (cine.side) this.keepCine(cine, { x: at.x, y: at.y + (fall && fall.on ? 0.3 : 0.8), z: at.z }, cine.at, dt);
     }
 
     endJumpCine() {
         if (!this.jumpCine) return;
         StopScene.hideBars(this.jumpCine.view);
         this.jumpCine = null;
+        this.showCinema();
     }
 
     // Each ride frame after the chase camera: the drone's frame while it is out, the ease back after it, and the spot

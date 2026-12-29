@@ -3276,12 +3276,12 @@ void main() {`)
 
     // The drawn house whose walls (x, z) is in or within `margin` of: its wall rect {x, z, heading, along, across}, or
     // null. Only the houses drawn now count (a house the caps left out is not there to hit). A stopping place's props
-    // (PlaceMesh, `props`) are solid the same way, with their `label`
+    // (PlaceMesh, `props`) are solid the same way, with their `label`, and so are the landmarks (`top`: their height)
     houseAt(x, z, margin = 0) {
         const prop = this.props ? this.props.at(x, z, margin) : null;
         if (prop) return prop;
-        for (const held of this.perTile.values()) {
-            for (const w of held.walls || []) {
+        for (const held of [this.landmarkWalls, ...this.perTile.values()]) {
+            for (const w of (held && held.walls) || []) {
                 const dx = x - w.x, dz = z - w.z;
                 if (Math.abs(dx) + Math.abs(dz) > w.along + w.across + 2 * margin) continue;
                 const cos = Math.cos(w.heading), sin = Math.sin(w.heading);
@@ -5123,6 +5123,7 @@ if ( vFadeCut != 0.0 ) {
     landmarks(list, route) {
         const group = new THREE.Group();
         group.name = 'world-landmarks';
+        this.landmarkWalls = { walls: [] };
         for (const l of list) {
             const model = this.landmarkModels ? this.landmarkModels.get(l.asset) : null;
             if (!model || !l.size) {
@@ -5150,6 +5151,8 @@ if ( vFadeCut != 0.0 ) {
             node.position.set(place.x, foot ? foot.floor : place.y, place.z);
             node.rotation.y = place.yaw;
             group.add(node);
+            const tall = Math.max(...parts.map(({ geometry }) => { if (!geometry.boundingBox) geometry.computeBoundingBox(); return geometry.boundingBox.max.y; }));
+            this.landmarkWalls.walls.push({ x: place.rect.x, z: place.rect.z, heading: place.rect.heading, along: place.rect.along, across: place.rect.across, top: node.position.y + tall });
             if (foot) {
                 const mesh = Scenery.footingMesh([foot], `landmark:${l.name}:footing`);
                 mesh.userData.world = 'landmark';

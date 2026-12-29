@@ -1,5 +1,6 @@
 // A big jump as a film shows it (Game.stepJumpCine): the world runs slow while the bike is in the air, the camera swings
-// round to its side and low, and two black bars come in; all of it is back before the wheels are down, so the landing is
+// round to its side and low, and two black bars come in. It goes back as the bike flies, so the place it took off from
+// stays in the picture with it; all of it is back before the wheels are down, so the landing is
 // ridden from the chase camera at full speed. The race clock runs with the world (Game.startTime moves on by the time
 // the slowing takes), so a jump costs a rider no time and wins none
 class JumpCine {
@@ -9,7 +10,10 @@ class JumpCine {
     // to the side and back, by the clock on the wall; BACK_S: how long before the landing (the bike's time) it starts
     // back. The shot: AWAY_M off, from FROM_DEG to TO_DEG round from straight ahead of the bike, UP_M over it
     static get TUNING() {
-        return { BIG_M: 1.2, LEAST_S: 0.4, SHOW_S: 3.2, SLOWEST: 0.22, FASTEST: 0.6, IN_S: 0.45, OUT_S: 0.4, BACK_S: 0.16, AWAY_M: 5.6, FROM_DEG: 38, TO_DEG: 104, UP_M: -0.35, OVER_GROUND_M: 0.45, FOV: 46 };
+        return { BIG_M: 1.2, LEAST_S: 0.4, SHOW_S: 3.2, SLOWEST: 0.22, FASTEST: 0.6, IN_S: 0.45, OUT_S: 0.4, BACK_S: 0.16, AWAY_M: 5.6, FROM_DEG: 38, TO_DEG: 104, UP_M: -0.35, OVER_GROUND_M: 0.45, FOV: 46,
+            // The bike and the place it took off from are held in this share of the picture's height and width, from no
+            // further than MOST_M; the eye goes up by RISE of what it goes back
+            HIGH: 0.6, WIDE: 0.74, MOST_M: 90, RISE: 0.12 };
     }
 
     // The flight ahead of a bike in the air: {s (seconds to the landing), most (its greatest height over the ground)}.
@@ -29,7 +33,7 @@ class JumpCine {
     }
 
     // The scene of a flight that is a big jump, else null. `clear(eye, at)`: whether nothing stands between; with no
-    // side clear the world runs slow under the chase camera
+    // side clear the shot is from the one the ground is lower on, and CineView takes it over or round what is there
     static begin(v, { ground, clear }) {
         const T = JumpCine.TUNING, flight = JumpCine.flight(v, ground);
         const over = v.position.y - ground(v.position.x, v.position.z);
@@ -40,11 +44,14 @@ class JumpCine {
     constructor(v, flight, { ground, clear }) {
         const T = JumpCine.TUNING;
         Object.assign(this, { flight, ground, t: 0, w: 0, rate: 1, down: false, done: false });
+        // (it is judged a moment into the flight: where the wheels left the ground is that far behind)
+        const gone = (v.airTime || 0) * (v.speed || 0), x = v.position.x - Math.sin(v.yawAngle) * gone, z = v.position.z - Math.cos(v.yawAngle) * gone, y0 = ground(x, z);
+        this.off = { x, y: Number.isFinite(y0) ? Math.max(y0, v.position.y - 3) : v.position.y, z };
         this.pace = Math.max(T.SLOWEST, Math.min(T.FASTEST, flight.s / T.SHOW_S));
         // (the side the lower ground is on first: the bike stands against the hill or the sky, and the eye is free)
         const y = side => { const e = this.eyeAt(v, side, 0.5); return ground(e.x, e.z); };
         const sides = y(1) <= y(-1) ? [1, -1] : [-1, 1];
-        this.side = sides.find(side => [0, 0.5, 1].every(u => { const e = this.eyeAt(v, side, u); return e.y - v.position.y < 3 && clear(e, v.position); })) || 0;
+        this.side = sides.find(side => [0, 0.5, 1].every(u => { const e = this.eyeAt(v, side, u); return e.y - v.position.y < 3 && clear(e, v.position); })) || sides[0];
     }
 
     // The eye at share `u` of the shot, on the bike's right (1) or left (-1)
@@ -68,14 +75,26 @@ class JumpCine {
         this.done = this.down && this.w <= 0 && !(v.isJumping && this.rate < 0.98);
     }
 
+    // Where the shot stands and looks: at the middle of the bike and the place it took off from, as far off as both need
+    shot(v, aspect) {
+        const T = JumpCine.TUNING, p = v.position, off = this.off, near = this.eyeAt(v, this.side, this.u);
+        const mid = { x: (p.x + off.x) / 2, y: (p.y + 0.6 + off.y) / 2, z: (p.z + off.z) / 2 };
+        const dx = near.x - p.x, dz = near.z - p.z, flat = Math.hypot(dx, dz) || 1, half = Math.tan(T.FOV * Math.PI / 360);
+        const cast = [{ x: p.x, y: p.y + 0.6, z: p.z, r: 1.3 }, { ...off, r: 0.8 }];
+        const back = Math.max(T.AWAY_M, Math.min(T.MOST_M, CineView.need(cast, mid, { dx: -dx / flat, dy: -T.RISE, dz: -dz / flat }, half * T.HIGH, half * aspect * T.WIDE)));
+        const x = mid.x + dx / flat * back, z = mid.z + dz / flat * back, under = this.ground(x, z);
+        const y = Math.max(near.y + (back - T.AWAY_M) * T.RISE, Number.isFinite(under) ? under + T.OVER_GROUND_M : -Infinity);
+        return { mid, eye: { x, y, z } };
+    }
+
     // The camera, after the chase camera has placed it: round the bike to the shot's own place by the share w, never
     // through the bike (the angle, the distance and the height each go over)
     place(camera, v) {
-        if (!this.side || !this.w) return;
+        if (!this.w) return;
         const T = JumpCine.TUNING, w = this.w * this.w * (3 - 2 * this.w), at = v.renderPosition || v.position;
-        const view = { position: at, yawAngle: v.yawAngle }, eye = this.eyeAt(view, this.side, this.u);
+        const view = { position: at, yawAngle: v.yawAngle }, { eye, mid } = this.shot(view, camera.aspect);
         const from = { a: Math.atan2(camera.position.x - at.x, camera.position.z - at.z), r: Math.hypot(camera.position.x - at.x, camera.position.z - at.z), y: camera.position.y - at.y };
-        const to = { a: Math.atan2(eye.x - at.x, eye.z - at.z), r: T.AWAY_M, y: eye.y - at.y };
+        const to = { a: Math.atan2(eye.x - at.x, eye.z - at.z), r: Math.hypot(eye.x - at.x, eye.z - at.z), y: eye.y - at.y };
         // (round by the shot's own side, whichever way is nearer)
         const turn = Math.atan2(Math.sin(to.a - from.a), Math.cos(to.a - from.a));
         const a = from.a + turn * w, r = from.r + (to.r - from.r) * w;
@@ -84,7 +103,8 @@ class JumpCine {
         const under = this.ground(camera.position.x, camera.position.z);
         if (Number.isFinite(under)) camera.position.y = Math.max(camera.position.y, under + T.OVER_GROUND_M);
         camera.up.set(0, 1, 0);
-        camera.lookAt(at.x, at.y + 0.6, at.z);
+        const aim = this.aim = { x: at.x + (mid.x - at.x) * w, y: at.y + 0.6 + (mid.y - at.y - 0.6) * w, z: at.z + (mid.z - at.z) * w };
+        camera.lookAt(aim.x, aim.y, aim.z);
         const look = (this.look || (this.look = new THREE.Quaternion())).copy(camera.quaternion);
         camera.quaternion.copy(was).slerp(look, Math.min(1, w * 1.6));
         camera.fov += (T.FOV - camera.fov) * w;
