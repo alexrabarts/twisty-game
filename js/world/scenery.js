@@ -203,6 +203,7 @@ class Scenery {
     static get TREE_NEAR_M() { return 140; }
     static get TREE_MID_CAP() { return 200; }
     static get TREE_MID_M() { return 420; }
+    static get BUSH_REACH_M() { return 220; }
     static get TREE_RANK_M() { return 8; }
     // The near trees the triangle cap keeps room for when a tile is built: the houses and the far trees take the rest
     static get TREE_NEAR_KEPT() { return 16; }
@@ -4345,6 +4346,8 @@ if ( vFadeCut != 0.0 ) {
                 if (past && (!this.view || !fades.has(site.key))) continue;
                 const dx = site.x - bike.x, dz = site.z - bike.z;
                 site.d = Math.sqrt(dx * dx + dz * dz);
+                // (a bush far off is a speck, and its place in the cap a tree's: high up it is painted, LandShade's scrub)
+                if (site.shape.kind === 'bush' && site.d > Scenery.BUSH_REACH_M && !fades.has(site.key)) continue;
                 if (!past && site.d > furthest) furthest = site.d;
                 all.push(site);
             }
@@ -4363,7 +4366,7 @@ if ( vFadeCut != 0.0 ) {
             site.keep = !!st && site.seen && (still || site.d <= holdM) && Scenery.shown(st);
             // (while the view holds still, none in view is taken)
             if (site.keep) chosen.push(site);
-            else if (!still || !site.seen) free.push(site);
+            else if ((!still || !site.seen) && !(site.shape.kind === 'bush' && site.d > Scenery.BUSH_REACH_M)) free.push(site);
         }
         const nearer = (a, b) => a.d - b.d;
         chosen.sort(nearer);

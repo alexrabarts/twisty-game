@@ -3941,3 +3941,11 @@ The owner asked for five things: the rider and the bike must touch each other on
 - A glacier's river of 6 m or more parts round bars of its own grey gravel (`js/world/streams.js`).
 - Cost at the top level on the laptop (WebGL): the painted scrub 0 to 0.5 ms from the road and 1.3 ms filling the screen; the bushes by the road under 1 ms of 19.5. Not measured on a phone.
 - WebGPU refused the first version: a vertex attribute of one byte has no format there.
+
+## The wood under the lookout over Airolo (2026-12-29)
+
+- In the photos from the lookout a dense wood covers the knoll below; the game showed dark bare hills. The cover data had the wood. Three things kept its trees out: the cones stood only on tiles past 700 m, the modelled trees are 22 m apart at the best, and past the tiles a wood was a colour only.
+- The cones now stand from 280 m on, on near tiles too, 0.65 to a forest cell (it was 0.5), and `js/world/farwoods.js` carries them on past the tiles to 3 km.
+- Three faults found on the way: on a tile with a road the cones were written to arrays already copied, so they had no size; a cone in its fade by time was drawn whole for the first half of it (`clump.z > 0.5`); and cones by a false cliff in the height data floated up to 138 m over the ridge west of Gadmen, in the live game too.
+- A bush past 220 m no longer takes one of the 900 places.
+- Cost: a frame at the top level on the laptop (WebGL) 20.6 ms against 20.3 at the old density on the forest leg. On the lowest level up to about 44,000 triangles more in dense forest; no tree and no house gives way for them, as the window's room there was already 0. Not measured on a phone.
