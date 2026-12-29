@@ -41,7 +41,7 @@ const KNOWN = {
     'tremola': 11, // 0, 0, 0, 11
     'airolo-lookout': 2, // 0, 0, 0, 2
     'guttannen-grimsel': 1, // 0, 0, 0, 1
-    // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
+    // legs 14 and 15 (worlds/furka), their first count (2026-11-30)
     'grimsel-furka': 4, // 0, 0, 0, 4
     'furka-hospental': 3 // 0, 0, 0, 3
 };

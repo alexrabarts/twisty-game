@@ -15,7 +15,7 @@ import { KIND, orientedBox, clearOfRoads } from './buildings.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SOURCE = path.join(os.homedir(), 'Library/Caches/twisty-world/tlm/SWISSTLM3D_2026_LV95_LN02.gpkg');
-const FOLDERS = ['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka', 'medel'];
+const FOLDERS = ['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka', 'medel', 'oberland', 'grindelwald', 'scheidegg'];
 export const FAR_KIND = Object.freeze({ ...KIND, church: 5, tower: 6 });
 const KIND_OF = { Gebaeude: FAR_KIND.house, Kapelle: FAR_KIND.chapel, 'Sakrales Gebaeude': FAR_KIND.church, 'Sakraler Turm': FAR_KIND.tower };
 // Metres past the outermost height tiles that are read; how near the ride the import has the houses itself, and how near a

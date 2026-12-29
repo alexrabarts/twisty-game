@@ -22,7 +22,7 @@ const ROOT = path.resolve(HERE, '..', '..');
 // The world's origin (every manifest's): x = E - E0, z = -(N - N0)
 export const ORIGIN = { e0: 2688000, n0: 1165000 };
 // How far a simplified line may stand off the road (m), and the grid the points are rounded to (m)
-export const TOLERANCE_M = 12;
+export const TOLERANCE_M = 20;
 export const ROUND_M = 5;
 
 // The places the map names: the passes and the towns of the loop and every end of a leg the tour table names, by their
@@ -41,6 +41,11 @@ export const PLACES = [
     { key: 'Susten', name: 'Susten', kind: 'pass', side: 's' },
     { key: 'Gadmen', name: 'Gadmen', kind: 'town', side: 'n' },
     { key: 'Innertkirchen', name: 'Innertkirchen', kind: 'town', side: 's' },
+    { key: 'Iseltwald', name: 'Iseltwald', kind: 'town', side: 'n' },
+    { key: 'Interlaken', name: 'Interlaken', kind: 'town', side: 'w' },
+    { key: 'Lauterbrunnen', name: 'Lauterbrunnen', kind: 'town', side: 's' },
+    { key: 'Grindelwald', name: 'Grindelwald', kind: 'town', side: 's' },
+    { key: 'Grosse Scheidegg', name: 'Grosse Scheidegg', kind: 'pass', side: 's' },
     { key: 'Guttannen', name: 'Guttannen', kind: 'town', side: 'e' },
     { key: 'Grimsel', name: 'Grimsel', kind: 'pass', side: 'w' },
     { key: 'Gletsch', name: 'Gletsch', kind: 'town', side: 's' },

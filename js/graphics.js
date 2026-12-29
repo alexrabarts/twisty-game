@@ -1739,7 +1739,9 @@ class Graphics {
             // Thick fog hides the far ranges and the upper sky progressively,
             // by the share of the sky's weather that is fog
             if (this.fogShare > 0 && this.scene.fog.density !== undefined) {
-                const thick = Math.min(1, this.scene.fog.density / 0.008);
+                // (at 0.004 a hill is gone by some 400 m: a sky with clouds in it over that showed the hidden hills'
+                // outline as a hard edge)
+                const thick = Math.min(1, this.scene.fog.density / 0.004);
                 const toward = (base, target) => (this.fogShare >= 1 ? target : base + (target - base) * this.fogShare);
                 this.skyUniforms.uFogBlend.value = toward(this.skyBase.fogBlend, 0.55 + 0.45 * thick);
                 this.skyUniforms.uMountains.value = toward(this.skyBase.mountains, (1 - thick) * this.ringStrength);

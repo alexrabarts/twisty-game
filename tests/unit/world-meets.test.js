@@ -48,7 +48,7 @@ export const KNOWN = Object.freeze({
     'gadmen-innertkirchen': { bands: 5, ledges: 1, see: 7, steps: 4, overlaps: 2, loose: 2 },
     'innertkirchen-guttannen': { bands: 1, ledges: 1, loose: 6, landIn: 1 },
     'guttannen-grimsel': { bands: 4, ledges: 1, see: 5, steps: 4, overlaps: 2, loose: 5, landIn: 3 },
-    // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
+    // legs 14 and 15 (worlds/furka), their first count (2026-11-30)
     'grimsel-furka': { ledges: 1, see: 1, loose: 2 },
     'furka-hospental': { bands: 2, ledges: 4, see: 4, steps: 2, loose: 3 }
 });

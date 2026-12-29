@@ -117,6 +117,21 @@
       23623
     ]
   },
+  "world-grindelwald-scheidegg-v1": {
+    "kind": "stage",
+    "gates": 6,
+    "metres": 13466,
+    "floorMs": 242683,
+    "gateFloorsMs": [
+      27308,
+      36962,
+      29416,
+      29962,
+      48909,
+      31979,
+      38147
+    ]
+  },
   "world-guttannen-grimsel-v2": {
     "kind": "stage",
     "gates": 8,
@@ -161,6 +176,63 @@
     ],
     "floorMs": 109623
   },
+  "world-innertkirchen-iseltwald-v1": {
+    "kind": "stage",
+    "gates": 8,
+    "metres": 17176,
+    "floorMs": 205253,
+    "gateFloorsMs": [
+      26863,
+      29533,
+      21362,
+      20780,
+      20811,
+      20563,
+      21461,
+      20719,
+      23161
+    ]
+  },
+  "world-iseltwald-lauterbrunnen-v1": {
+    "kind": "stage",
+    "gates": 14,
+    "metres": 32024,
+    "floorMs": 356585,
+    "gateFloorsMs": [
+      23209,
+      22975,
+      23471,
+      24006,
+      25199,
+      18882,
+      27782,
+      21958,
+      24959,
+      28512,
+      17766,
+      25615,
+      23407,
+      24346,
+      24498
+    ]
+  },
+  "world-lauterbrunnen-grindelwald-v1": {
+    "kind": "stage",
+    "gates": 8,
+    "metres": 17985,
+    "floorMs": 223180,
+    "gateFloorsMs": [
+      23020,
+      22849,
+      22103,
+      22715,
+      18639,
+      37486,
+      22020,
+      22155,
+      32193
+    ]
+  },
   "world-lookout-andermatt-v2": {
     "kind": "stage",
     "gates": 7,
@@ -193,6 +265,24 @@
       21417,
       25923,
       24149
+    ]
+  },
+  "world-scheidegg-innertkirchen-v1": {
+    "kind": "stage",
+    "gates": 9,
+    "metres": 19221,
+    "floorMs": 305613,
+    "gateFloorsMs": [
+      36472,
+      34218,
+      29918,
+      25345,
+      20939,
+      35446,
+      37352,
+      24157,
+      34840,
+      26926
     ]
   },
   "world-susten-gadmen-v2": {
@@ -240,6 +330,26 @@
       181754,
       252811,
       153470
+    ]
+  },
+  "world-tour-oberland-v1": {
+    "kind": "tour",
+    "gates": 1,
+    "metres": 49200,
+    "floorMs": 561838,
+    "gateFloorsMs": [
+      205253,
+      356585
+    ]
+  },
+  "world-tour-scheidegg-v1": {
+    "kind": "tour",
+    "gates": 1,
+    "metres": 32687,
+    "floorMs": 548296,
+    "gateFloorsMs": [
+      242683,
+      305613
     ]
   },
   "world-tour-susten-v1": {

@@ -4039,6 +4039,19 @@ The owner wants to walk round the bunker the tour will end at, and to get off th
 - **`model-coplanar`** judges the rooms of the bunker at 60 m, as they are seen only from inside them; the longest is 30 m.
 - Looked at in the page on all three legs (WebGL) and in the hall and the yard on WebGPU too. A phone was not tried, and the frame time was not measured.
 
+## Legs 7 to 11, the Bernese Oberland, and weather from the photos (2026-12-29)
+
+The owner: "i also want the lauterbrunnen valley", and "try to match the weather to the photos. where we have no photos on the route we can opt for more extreme weather like rain, fog, etc where i wouldn't have taken any photos".
+
+- **Five new legs, 100 km**: Innertkirchen, Iseltwald, Lauterbrunnen, Grindelwald, the Grosse Scheidegg and back to Innertkirchen, in three new folders. The tour has 18 legs; the old 7 to 13 are 12 to 18.
+- **Leg 8 keeps to the old lake road** (32 km). The A8 has a gap of 8,045 m of tunnel without a station, over the importer's limit, and shows nothing of the lake.
+- **The weather of all 18 legs is new.** Every place with a photo has its weather, clear at all of them but the bunker. The mist at the Furka pass is gone, as the photos there are clear. Rain, storms and fog of up to 2.4 times the old strength lie on the stretches with none.
+- **Rain fell inside tunnels**, which no leg had shown before; it stops at the portal now, and the road is dry inside.
+- **The map's lines** are simplified to 20 m (12 m), so 18 legs stay inside the file's limit of 30 KB (27.4 KB).
+- **Later**: paths to the houses on worlds/oberland and worlds/scheidegg, stands, and the board's gates.
+- **Known**: a mound of land covers the unused tail of leg 9's road, 50 m past its finish.
+- Looked at in the page on all five legs and at their four new stops (WebGL), and the weather on legs 3, 4, 8, 10, 13, 17 and 18 (leg 13 on WebGPU too). A phone was not tried, and the frame time was not measured.
+
 ## The rest of the data for legs 11 to 13
 
 - `worlds/medel` has its house paths (1,114: 728 drives, 192 footpaths, 194 tracks) and the way out of each car park.

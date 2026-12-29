@@ -24,7 +24,7 @@ const OPEN_KNOWN = {
     'gotthard-north': 31, 'lookout-andermatt': 28, tremola: 13, 'airolo-lookout': 35,
     'andermatt-goeschenen': 25, 'goeschenen-susten': 25, 'susten-gadmen': 25,
     'gadmen-innertkirchen': 38, 'innertkirchen-guttannen': 38, 'guttannen-grimsel': 38,
-    // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
+    // legs 14 and 15 (worlds/furka), their first count (2026-11-30)
     'grimsel-furka': 16, 'furka-hospental': 16
 };
 

@@ -695,7 +695,7 @@ class RoadMesh {
 
     static paintCuts(positions, along, n, W, yields) {
         // (no cut: a metre past the ribbon's own ends, not a far value. The attribute is drawn between columns, and a
-        // column cut at 1 m beside one cut at -100 000 m drew the line between them from -50 000 m: leg 8's 651)
+        // column cut at 1 m beside one cut at -100 000 m drew the line between them from -50 000 m: leg 13's 651)
         const none = () => [along[0] - 1, along[n - 1] + 1, 0, 0];
         const depthOf = v => (v === null || v === false || v === undefined ? null : v === true ? 0 : v);
         const out = [];
@@ -705,7 +705,7 @@ class RoadMesh {
                 const at = (k, c) => positions[(k * W + j) * 3 + c];
                 // (the last place within PAINT_REACH_M of an end that lies in such a carriageway: a road that goes
                 // on from a short edge through a node of two crosses the wider road's carriageway a few metres in
-                // from its own end, leg 8's side road 651 over 650)
+                // from its own end, leg 13's side road 651 over 650)
                 for (const [end, way, slot] of [[0, 1, 0], [n - 1, -1, 1]]) {
                     let last = null, lastDepth = null;
                     // (every place read in: its metres and its depth, for the angle the column leaves the carriageway at)
@@ -2756,7 +2756,7 @@ class RoadMesh {
                 const edgeOf = (q, g) => [q.c[0], Math.min(q.c[1] - RoadMesh.PAVING_UNDER_M, nearOf(g)[1] + RoadMesh.PAVING_UNDER_M), q.c[2]];
                 const mix = (u, v, s) => [u[0] + (v[0] - u[0]) * s, u[1] + (v[1] - u[1]) * s, u[2] + (v[2] - u[2]) * s];
                 // (under the asphalt wherever that lies: the two are not one surface between the two roads, and the ground
-                // stood 2 cm over the asphalt as an island of grass in it, leg 8's j206)
+                // stood 2 cm over the asphalt as an island of grass in it, leg 13's j206)
                 const under = (p, q) => {
                     if (!foot.corner) return p;
                     const at = foot.corner(p[0], q.c[1], p[2], Math.hypot(p[0] - q.c[0], p[2] - q.c[2]));
@@ -4003,7 +4003,7 @@ class RoadMesh {
             StructureBuild.deck(out, sa.l, sb.l, sa.r, sb.r, segStyle[k], D, StructureStyles.deckColor(segStyle[k]), slimIn(segStyle[k]));
             // An abutment under a deck's end row that is not raised (the row the deck reaches onto: `decked`): its
             // sides from the road down to the land, over the deck's first or last segment. With the
-            // deck's sides alone, the road's edge stood 1.6 m open over the land in a mouth, leg 8's j175
+            // deck's sides alone, the road's edge stood 1.6 m open over the land in a mouth, leg 13's j175
             const ends = [];
             for (const [end, first] of [[k, !(decked[k - 1] && k > 0)], [k + 1, !(decked[k + 2] && k + 2 < sides.length)]]) {
                 // (or the piece's own first or last row, raised or not: a deck that starts at a piece's first row goes

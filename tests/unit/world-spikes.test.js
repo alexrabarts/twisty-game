@@ -323,15 +323,15 @@ const KNOWN = {
     // was levelled and the line hung up to 19 m in the air; the owner accepted the trade)
     'goeschenen-susten': { beside: 184, setback: 1577, bare: 12, flaps: 2, jogs: 2 },
     'susten-gadmen': { beside: 332, setback: 1081, bare: 8 },
-    // worlds/haslital (legs 6 to 8, 2026-11-27): each kind over the Tremola's limits, as an exact count
+    // worlds/haslital (legs 6 to 13, 2026-11-27): each kind over the Tremola's limits, as an exact count
     // (flaps 3 to 4 with low 1 to 0 on 2026-12-05, the side roads' depth by the graph: a flap 0.16 m at s 9016 against
     // 0.15, side road 387 held 3 cm under the ride's edge; the owner accepted the trade)
     'gadmen-innertkirchen': { setback: 652, ends: 1, flaps: 3, proud: 1, thin: 1, low: 0 },
     'innertkirchen-guttannen': { bare: 4 },
     'guttannen-grimsel': { flaps: 1, low: 1, bare: 99 },
-    // worlds/furka (legs 9 and 10, 2026-11-30): each kind over the Tremola's limits, as an exact count
+    // worlds/furka (legs 14 and 15, 2026-11-30): each kind over the Tremola's limits, as an exact count
     // (and a wall end that hangs 0.91 m at s 16 968, by the Furka pass's car park, since the builders' commits of
-    // 2026-12-01: leg 9 reads it, and leg 10 no longer does)
+    // 2026-12-01: leg 14 reads it, and leg 15 no longer does)
     'grimsel-furka': { setback: 1209, bare: 1 },
     'furka-hospental': { setback: 390, ends: 0, bare: 1 }
 };

@@ -883,6 +883,134 @@
      "row": [[2707424, 1164559], [2707442, 1164566], [2707443, 1164559], [2707428, 1164549], [2707420, 1164550]]
     }
    }
+  },
+  "innertkirchen-iseltwald": {
+   "name": "Down to Lake Brienz",
+   "waypoints": [
+    23,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    39
+   ],
+   "stops": {
+    "start": {
+     "kind": "restaurant",
+     "e": 2660460,
+     "n": 1173063,
+     "raise": {
+      "tileLodM": [700, 2000],
+      "triangleScale": 0.85
+     },
+     "ring": [[2660479, 1173062.6], [2660465, 1173055.2], [2660458.5, 1173051.6], [2660443.5, 1173067.6], [2660448.5, 1173077], [2660449.7, 1173082.7], [2660466.4, 1173077.3], [2660465, 1173072.9], [2660480.5, 1173067.8]],
+     "row": [[2660458.5, 1173051.6], [2660443.5, 1173067.6], [2660449.7, 1173073.4], [2660464.7, 1173057.4]],
+     "turnIn": [2660477.6, 1173056]
+    },
+    "end": {
+     "kind": "carpark",
+     "e": 2646672,
+     "n": 1176746,
+     "legStart": true,
+     "raise": {
+      "tileLodM": [700, 2000],
+      "triangleScale": 0.85
+     }
+    }
+   }
+  },
+  "iseltwald-lauterbrunnen": {
+   "name": "Into the Lauterbrunnen valley",
+   "waypoints": [
+    39,
+    62,
+    63,
+    40
+   ],
+   "stops": {
+    "end": {
+     "kind": "carpark",
+     "e": 2635966,
+     "n": 1160205,
+     "raise": {
+      "tileLodM": [700, 2000],
+      "triangleScale": 0.85
+     }
+    }
+   }
+  },
+  "lauterbrunnen-grindelwald": {
+   "name": "Round to Grindelwald",
+   "waypoints": [40, 41],
+   "stops": {
+    "start": {
+     "kind": "carpark",
+     "e": 2635966,
+     "n": 1160205,
+     "raise": {
+      "tileLodM": [700, 2000],
+      "triangleScale": 0.85
+     }
+    },
+    "end": {
+     "kind": "restaurant",
+     "e": 2644011,
+     "n": 1163110,
+     "ring": [[2644006.5, 1163106.5], [2644013, 1163100.5], [2644019.5, 1163101], [2644019.5, 1163119], [2644011, 1163121], [2644000, 1163113.5]],
+     "raise": {
+      "tileLodM": [700, 2000],
+      "triangleScale": 0.85
+     }
+    }
+   }
+  },
+  "grindelwald-scheidegg": {
+   "name": "Up to the Grosse Scheidegg",
+   "waypoints": [41, 42],
+   "stops": {
+    "start": {
+     "kind": "restaurant",
+     "e": 2644011,
+     "n": 1163110,
+     "ring": [[2644006.5, 1163106.5], [2644013, 1163100.5], [2644019.5, 1163101], [2644019.5, 1163119], [2644011, 1163121], [2644000, 1163113.5]],
+     "raise": {
+      "tileLodM": [700, 2000],
+      "triangleScale": 0.85
+     }
+    },
+    "end": {
+     "kind": "hotel",
+     "e": 2650778,
+     "n": 1167383,
+     "ring": [[2650770, 1167376.5], [2650788, 1167377], [2650788, 1167389], [2650769.5, 1167389.5]],
+     "legStart": true,
+     "raise": {
+      "tileLodM": [700, 2000],
+      "triangleScale": 0.85
+     }
+    }
+   }
+  },
+  "scheidegg-innertkirchen": {
+   "name": "Rosenlaui and back to Innertkirchen",
+   "waypoints": [42, 23],
+   "stops": {
+    "end": {
+     "kind": "restaurant",
+     "e": 2660460,
+     "n": 1173063,
+     "raise": {
+      "tileLodM": [700, 2000],
+      "triangleScale": 0.85
+     },
+     "ring": [[2660479, 1173062.6], [2660465, 1173055.2], [2660458.5, 1173051.6], [2660443.5, 1173067.6], [2660448.5, 1173077], [2660449.7, 1173082.7], [2660466.4, 1173077.3], [2660465, 1173072.9], [2660480.5, 1173067.8]],
+     "row": [[2660458.5, 1173051.6], [2660443.5, 1173067.6], [2660449.7, 1173073.4], [2660464.7, 1173057.4]],
+     "turnIn": [2660477.6, 1173056]
+    }
+   }
   }
  },
  "points": [
@@ -969,6 +1097,110 @@
    "e": 2707398,
    "n": 1164614,
    "boundary": true,
+   "snap": "nearest"
+  },
+  {
+   "id": 39,
+   "name": "Iseltwald car park",
+   "e": 2646684,
+   "n": 1176747,
+   "boundary": true,
+   "snap": "nearest"
+  },
+  {
+   "id": 40,
+   "name": "Lauterbrunnen car park",
+   "e": 2635927,
+   "n": 1160150,
+   "boundary": true,
+   "snap": "nearest"
+  },
+  {
+   "id": 41,
+   "name": "Grindelwald terrace",
+   "e": 2643985,
+   "n": 1163121,
+   "boundary": true,
+   "snap": "nearest"
+  },
+  {
+   "id": 42,
+   "name": "Grosse Scheidegg",
+   "e": 2650765,
+   "n": 1167407,
+   "boundary": true,
+   "snap": "nearest"
+  },
+  {
+   "id": 43,
+   "name": "Lake Brienz road 1",
+   "e": 2650314,
+   "n": 1177381.1,
+   "boundary": false,
+   "snap": "nearest"
+  },
+  {
+   "id": 44,
+   "name": "Lake Brienz road 2",
+   "e": 2650244.2,
+   "n": 1177369.9,
+   "boundary": false,
+   "snap": "nearest"
+  },
+  {
+   "id": 45,
+   "name": "Lake Brienz road 3",
+   "e": 2650175.5,
+   "n": 1177356.5,
+   "boundary": false,
+   "snap": "nearest"
+  },
+  {
+   "id": 46,
+   "name": "Lake Brienz road 4",
+   "e": 2649957.2,
+   "n": 1177309.7,
+   "boundary": false,
+   "snap": "nearest"
+  },
+  {
+   "id": 47,
+   "name": "Lake Brienz road 5",
+   "e": 2648643.5,
+   "n": 1177058.4,
+   "boundary": false,
+   "snap": "nearest"
+  },
+  {
+   "id": 48,
+   "name": "Lake Brienz road 6",
+   "e": 2647372.3,
+   "n": 1176922.8,
+   "boundary": false,
+   "snap": "nearest"
+  },
+  {
+   "id": 49,
+   "name": "Lake Brienz road 7",
+   "e": 2646955.8,
+   "n": 1176676.6,
+   "boundary": false,
+   "snap": "nearest"
+  },
+  {
+   "id": 62,
+   "name": "Bönigen",
+   "e": 2637784,
+   "n": 1174341,
+   "boundary": false,
+   "snap": "nearest"
+  },
+  {
+   "id": 63,
+   "name": "Interlaken",
+   "e": 2632346,
+   "n": 1170475,
+   "boundary": false,
    "snap": "nearest"
   }
  ]

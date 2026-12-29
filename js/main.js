@@ -2521,6 +2521,18 @@ class Game {
         TubeShade.writeMovers(list);
     }
 
+    // The weather's own step. No rain falls under the roof of a tunnel or a gallery the camera is in
+    stepWeather(dt) {
+        const weather = this.weatherSystem, env = this.environment;
+        if (!weather) return;
+        if (weather.mix.rain > 0 || weather.mix.snow > 0 || weather.cover) {
+            const cam = this.camera && this.camera.position;
+            this.coverHint = this.coverHint || { index: -1 };
+            weather.setCover(cam && env && env.isWorld && typeof TubeShade !== 'undefined' ? TubeShade.moverAt(env, cam.x, cam.y, cam.z, this.coverHint).share : 0);
+        }
+        weather.update(dt, this.vehicle.position);
+    }
+
     // Height of the tunnel roof over the bike, or null in the open. The
     // camera trails the bike by up to a segment, so a roof one segment either
     // side counts.
@@ -4152,7 +4164,7 @@ class Game {
             this.updatePerformanceCulling();
             this.watchWindow(rawDeltaTime);
             if (this.environment && this.environment.isWorld) this.environment.update(this.vehicle.position, this.stopScene.stop.s, null, Game.SECTION_BUDGET_MS, rawDeltaTime);
-            if (this.weatherSystem) this.weatherSystem.update(rawDeltaTime, this.vehicle.position);
+            this.stepWeather(rawDeltaTime);
             this.stepSceneryView(rawDeltaTime);
             this.graphics.render(this.scene, this.camera);
             return;
@@ -4446,9 +4458,7 @@ class Game {
 
         // Update particle system and spawn particles based on vehicle state
         // Update weather system
-        if (this.weatherSystem) {
-            this.weatherSystem.update(rawDeltaTime, this.vehicle.position);
-        }
+        this.stepWeather(rawDeltaTime);
 
         if (this.particles && !this.vehicle.crashed) {
             this.particles.update(rawDeltaTime);

@@ -62,6 +62,8 @@ class WeatherSystem {
     //   intensity        the intensity of the weather that is present
     //   fogDensity       the clear-weather fog density of the part
     //   baseY            the part's lowest road height
+    //
+    // `cover` (setCover) is apart from the mix: how much of a roof is over the camera
     setMix({ rain = 0, snow = 0, fog = 0, intensity = 1, fogDensity = this.originalFogDensity, baseY = this.baseY }) {
         this.mix.rain = rain;
         this.mix.snow = snow;
@@ -71,15 +73,28 @@ class WeatherSystem {
         this.originalFogDensity = fogDensity;
         this.weatherType = this.dominantType();
 
-        for (const type of Object.keys(this.systems)) {
-            const { points, count } = this.systems[type];
-            const share = this.mix[type];
-            points.visible = share > 0;
-            points.geometry.setDrawRange(0, Math.floor(count * share));
-        }
-
+        this.writeDrops();
         this.writeFogColor();
         this.writeFogDensity();
+    }
+
+    // How much of a tunnel's or a gallery's roof is over the camera, 0 to 1: no drop falls under it. The grip and the
+    // fog keep the weather outside
+    setCover(cover) {
+        const next = Math.min(1, Math.max(0, cover || 0));
+        if (next === this.cover) return;
+        this.cover = next;
+        this.writeDrops();
+    }
+
+    writeDrops() {
+        const open = 1 - (this.cover || 0);
+        for (const type of Object.keys(this.systems)) {
+            const { points, count } = this.systems[type];
+            const drawn = Math.floor(count * this.mix[type] * open);
+            points.visible = this.mix[type] > 0 && (drawn > 0 || !this.cover);
+            points.geometry.setDrawRange(0, drawn);
+        }
     }
 
     // The weather with the largest share; clear when no weather has more than the rest
@@ -485,7 +500,8 @@ class WeatherSystem {
     // Each weather scales the grip by its share: a full share gives its
     // multipliers exactly, no share gives none, and a mix lies between
     weatherPhysics() {
-        const intensity = this.weatherIntensity;
+        // (a thick fog's strength is over 1 and is shared through a blend into rain: rain is never more than itself)
+        const intensity = Math.min(1, this.weatherIntensity);
         const result = { lateralFriction: 1.0, brakeForce: 1.0, acceleration: 1.0 };
         const apply = (share, lateral, brake, acceleration) => {
             if (share <= 0) return;

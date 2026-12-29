@@ -13,7 +13,7 @@ import { resolveCacheDir, findGpkg } from './cache.mjs';
 import { CREDIT, RULE as STREAM, bedAt, iceOf, ringsOf, thin, upstream } from '../streams/extract.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const FOLDERS = ['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka', 'medel'];
+const FOLDERS = ['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka', 'medel', 'oberland', 'grindelwald', 'scheidegg'];
 // Metres past the outermost tiles that are read, and past them again for the water's net; how far a line may lie from its
 // points; the least water (km of stream above) and the least width of a river; the shortest line kept
 export const RULE = Object.freeze({ pastM: 2500, netM: 5000, lineM: 2, riverKm: 14, riverM: 3, shortM: 60 });

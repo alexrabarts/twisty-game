@@ -42,7 +42,7 @@ const KNOWN = {
     'susten-gadmen': 4,
     'gadmen-innertkirchen': 0,
     'guttannen-grimsel': 4,
-    // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
+    // legs 14 and 15 (worlds/furka), their first count (2026-11-30)
     'grimsel-furka': 1,
     'furka-hospental': 2
 };

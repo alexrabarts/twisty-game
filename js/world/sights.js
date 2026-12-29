@@ -21,11 +21,11 @@ class WorldSights {
     // pieces: [[node, x, z, turn, up]]}: `up` metres over the ground, 0 where it is left out. `solids` and `plots` in the site's frame, along its z
     static get SITES() {
         return Object.freeze({
-            // The restaurant with the terrace where the lunches were eaten: leg 6 ends and leg 7 starts on its forecourt.
+            // The restaurant with the terrace where the lunches were eaten: leg 6 ends and leg 12 starts on its forecourt.
             // The house's outline is the map's own, which the import left out (it found no place clear of the road for a
             // box of 25 by 52 m)
             innertkirchen: Object.freeze({
-                stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen'], asset: 'assets/places/restaurant.glb',
+                stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen', 'innertkirchen-iseltwald', 'scheidegg-innertkirchen'], asset: 'assets/places/restaurant.glb',
                 x: -27526.35, z: -8072.6, yaw: 2.826, reachM: 45,
                 solids: [
                     { x: 0, z: 4.95, along: 15.3, across: 18.6, label: 'restaurant' },
@@ -138,7 +138,7 @@ class WorldSights {
                 pieces: [['picnic', -6.4, 17.2, 0.2], ['beer', -6.7, 17.1, 0.4, 0.74], ['beer', -6.0, 17.3, 2.6, 0.74]]
             }),
             terraceBeer: Object.freeze({
-                stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen'], asset: 'assets/places/stand.glb', x: -27526.35, z: -8072.6, yaw: 2.826, reachM: 0,
+                stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen', 'innertkirchen-iseltwald', 'scheidegg-innertkirchen'], asset: 'assets/places/stand.glb', x: -27526.35, z: -8072.6, yaw: 2.826, reachM: 0,
                 pieces: [['beer', -4.9, -4.95, 0.2, 0.756], ['beer', -0.35, -7.15, 2.4, 0.756], ['beer', 13.2, -2.75, 1.1, 0.756]]
             }),
             // A cyclist who rests off the road on the Susten, below the pass
@@ -177,7 +177,7 @@ class WorldSights {
             }),
             // The hut of a garage by the road into Innertkirchen, and a bike of the group that fell over in its yard
             garage: Object.freeze({
-                stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen'], asset: 'assets/places/finds.glb', x: -27491.3, z: -7806.7, yaw: -1.107, reachM: 6,
+                stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen', 'innertkirchen-iseltwald', 'scheidegg-innertkirchen'], asset: 'assets/places/finds.glb', x: -27491.3, z: -7806.7, yaw: -1.107, reachM: 6,
                 solids: [{ x: 0, z: 3.7, along: 7.4, across: 9.6, label: 'hut' }, { x: -6.5, z: 2.8, along: 5, across: 3.4, label: 'tent' }],
                 plots: [{ x: -1.5, z: 1, along: 15, across: 17 }],
                 pieces: [['garage', 0, 0, 0], ['kneeler', 1.7, -1.5, 0.1, 0.07], ['gloves', 0.1, -1.6, 0.4, 0.07]],
