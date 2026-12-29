@@ -4097,3 +4097,9 @@ The owner: "my expectation is that we will hit the angled windscreen and partly 
 - **`tools/world/overpass.mjs`** makes the upper road a bridge and the lower one open, in the flags of the built folder, at the places of `structures.json` `overpasses`. No import. Run it again after an import of `worlds/oberland`.
 - **`RoadMesh.lowDeck`** walls no low deck where the ride's own other leg goes under it (`guard.legUnder`). It asked only for other roads.
 - Checked: pictures of the place from six sides on WebGL, no page error. The leg's long tests run after the release.
+
+### The bank under that bridge
+
+`world-road-cover` then found land 0.37 m over the road below (s 17134 to 17138): points of the old bank held a wedge of grass over both edges of the lane. `overpass.mjs` now also lowers the land points whose drawn triangles stand over the lower road, to 0.12 m under it: 6 points of one height tile, one of them the bank's own (572.8 to 566.8 m).
+
+Run on the released bridge: `world-tunnels` of the leg 12 of 12 (9 before); `world-deck-ends` of the ten older legs unchanged. `world-deck-ends` of the leg counts 20 rows (17 before): the three new ones are the open sides of this bridge.
