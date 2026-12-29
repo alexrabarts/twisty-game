@@ -1618,12 +1618,16 @@ class WorldEnvironment {
         const held = this[name] || (this[name] = new Map()), key = sign * (index + 1), was = held.get(key);
         if (was && was.stamp === this.faceStamp && was.sides === this.sideStamp) return was.value;
         const last = this.rowSection.length - 1, row = i => this.rowSection[Math.max(0, Math.min(last, i))];
-        if (was && was.sides === this.sideStamp && was.read.every(([k, plan, mesh]) => this.rideWallCache.get(k) === plan && this.roadMeshes.get(k) === mesh)) {
+        // (what was read is kept as a number for each plan and mesh: the things themselves held every road chunk of the
+        // ride in memory after it was let go)
+        const ids = this.keptIds || (this.keptIds = new WeakMap());
+        const idOf = thing => { if (!thing) return 0; if (!ids.has(thing)) ids.set(thing, this.keptNext = (this.keptNext || 0) + 1); return ids.get(thing); };
+        if (was && was.sides === this.sideStamp && was.read.every(([k, plan, mesh]) => idOf(this.rideWallCache.get(k)) === plan && idOf(this.roadMeshes.get(k)) === mesh)) {
             was.stamp = this.faceStamp;
             return was.value;
         }
         const { value, a, b } = make(), read = [];
-        for (let k = row(a - 1); k <= row(b + 1); k++) read.push([k, this.rideWallCache.get(k), this.roadMeshes.get(k)]);
+        for (let k = row(a - 1); k <= row(b + 1); k++) read.push([k, idOf(this.rideWallCache.get(k)), idOf(this.roadMeshes.get(k))]);
         // (the plans read for it may have moved the stamp: the answer holds for the wall as it is now)
         const now = { value, read, stamp: this.faceStamp, sides: this.sideStamp };
         for (let i = a; i <= b; i++) held.set(sign * (i + 1), now);
@@ -3331,12 +3335,8 @@ class WorldEnvironment {
     pavedAt(x, z, y, tolM = 0.3, lay = null, near = this.pavedNear(x, z, x, z)) {
         const covers = (grid, low = y - tolM, on = null) => {
             for (const ref of grid.hash.get(Math.floor(x / 4) * 65536 + Math.floor(z / 4)) || []) {
-                const t = grid.tris[ref];
-                const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]);
-                if (Math.abs(d) < 1e-9) continue;
-                const a = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, b = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d, c = 1 - a - b;
-                if (a < -1e-9 || b < -1e-9 || c < -1e-9) continue;
-                const h = a * t[1] + b * t[4] + c * t[7];
+                const h = WorldEnvironment.triY(grid.tris, ref, x, z);
+                if (h === null) continue;
                 if (!(h > low && h < y + 2)) continue;
                 if (!on) return true;
                 if (on.y === null || h > on.y) on.y = h;
@@ -3353,31 +3353,10 @@ class WorldEnvironment {
     // road's meshes for each place took more than half the time of the roadside's plants
     pavedNear(x0, z0, x1, z1) {
         if (!this.pavedCache) this.pavedCache = new Map();
-        const v = this.pavedV || (this.pavedV = new THREE.Vector3()), out = [];
-        const boxed = grid => {
-            const box = grid.box = [Infinity, Infinity, -Infinity, -Infinity];
-            for (const t of grid.tris) for (let k = 0; k < 9; k += 3) { box[0] = Math.min(box[0], t[k]); box[1] = Math.min(box[1], t[k + 2]); box[2] = Math.max(box[2], t[k]); box[3] = Math.max(box[3], t[k + 2]); }
-            return grid;
-        };
-        const gridOf = (mesh, groups) => {
-            const key = mesh.geometry.uuid;
-            if (this.pavedCache.has(key)) return this.pavedCache.get(key);
-            const pos = mesh.geometry.attributes.position, idx = mesh.geometry.index, cell = 4, hash = new Map(), tris = [];
-            mesh.updateMatrixWorld(true);
-            for (const [start, count] of groups()) {
-                for (let i = start; i + 2 < start + count; i += 3) {
-                    const t = new Float64Array(9);
-                    for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld); t[k * 3] = v.x; t[k * 3 + 1] = v.y; t[k * 3 + 2] = v.z; }
-                    const ref = tris.push(t) - 1;
-                    for (let cx = Math.floor(Math.min(t[0], t[3], t[6]) / cell); cx <= Math.floor(Math.max(t[0], t[3], t[6]) / cell); cx++) for (let cz = Math.floor(Math.min(t[2], t[5], t[8]) / cell); cz <= Math.floor(Math.max(t[2], t[5], t[8]) / cell); cz++) { const h = cx * 65536 + cz; (hash.get(h) || hash.set(h, []).get(h)).push(ref); }
-                }
-            }
-            const grid = boxed({ hash, tris });
-            this.pavedCache.set(key, grid);
-            return grid;
-        };
+        const out = [];
+        const gridOf = (mesh, groups) => this.triGrid(this.pavedCache, mesh, groups);
         const take = (grid, laid) => {
-            const b = grid.box || boxed(grid).box;
+            const b = grid.box;
             // (a centimetre's grace, more than covers' own)
             if (b[0] - 0.01 <= x1 && b[2] + 0.01 >= x0 && b[1] - 0.01 <= z1 && b[3] + 0.01 >= z0) out.push({ grid, laid });
         };
@@ -3395,23 +3374,65 @@ class WorldEnvironment {
         return out;
     }
 
-    // The ground group (0) of a works mesh as a grid (pavedAt), cached by its geometry
+    // The ground group (0) of a works mesh as a grid (pavedAt)
     worksGround(o) {
-        if (!this.worksGroundCache) this.worksGroundCache = new Map();
-        const key = o.geometry.uuid;
-        if (this.worksGroundCache.has(key)) return this.worksGroundCache.get(key);
-        const v = new THREE.Vector3(), pos = o.geometry.attributes.position, idx = o.geometry.index, hash = new Map(), tris = [];
-        o.updateMatrixWorld(true);
-        for (const g of (o.geometry.groups || []).filter(gr => gr.materialIndex === 0)) {
-            for (let i = g.start; i + 2 < g.start + g.count; i += 3) {
-                const t = new Float64Array(9);
-                for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(o.matrixWorld); t[k * 3] = v.x; t[k * 3 + 1] = v.y; t[k * 3 + 2] = v.z; }
-                const ref = tris.push(t) - 1;
-                for (let cx = Math.floor(Math.min(t[0], t[3], t[6]) / 4); cx <= Math.floor(Math.max(t[0], t[3], t[6]) / 4); cx++) for (let cz = Math.floor(Math.min(t[2], t[5], t[8]) / 4); cz <= Math.floor(Math.max(t[2], t[5], t[8]) / 4); cz++) { const h = cx * 65536 + cz; (hash.get(h) || hash.set(h, []).get(h)).push(ref); }
+        const cache = this.worksGroundCache || (this.worksGroundCache = new Map());
+        return this.triGrid(cache, o, () => (o.geometry.groups || []).filter(g => g.materialIndex === 0).map(g => [g.start, g.count]));
+    }
+
+    // The height at (x, z) of the triangle whose nine numbers start at `t[r]` (triGrid), or null beside it
+    static triY(t, r, x, z) {
+        const cx = t[r + 6], cz = t[r + 8], ax = t[r] - cx, az = t[r + 2] - cz, bx = t[r + 3] - cx, bz = t[r + 5] - cz;
+        const d = bz * ax - bx * az;
+        if (Math.abs(d) < 1e-9) return null;
+        const a = (bz * (x - cx) - bx * (z - cz)) / d, b = (ax * (z - cz) - az * (x - cx)) / d, c = 1 - a - b;
+        if (a < -1e-9 || b < -1e-9 || c < -1e-9) return null;
+        return a * t[r + 1] + b * t[r + 4] + c * t[r + 7];
+    }
+
+    // The triangles of a mesh as drawn, or of its `groups` ([start, count] of each), by the 4 m cell they reach into:
+    // {tris: nine numbers a triangle, hash: cell -> the first number of each, box: [x0, z0, x1, z1]}. Kept in `cache`
+    // as long as the geometry is: with nothing let go, a ride's grids grew for as long as it was ridden
+    triGrid(cache, mesh, groups) {
+        const geometry = mesh.geometry, key = geometry.uuid;
+        if (cache.has(key)) return cache.get(key);
+        const pos = geometry.attributes.position, idx = geometry.index, cell = 4, hash = new Map(), v = new THREE.Vector3();
+        const box = [Infinity, Infinity, -Infinity, -Infinity], ranges = groups();
+        const tris = new Float64Array(ranges.reduce((sum, [, count]) => sum + Math.floor(count / 3), 0) * 9);
+        let at = 0;
+        mesh.updateMatrixWorld(true);
+        for (const [start, count] of ranges) {
+            for (let i = start; i + 2 < start + count; i += 3, at += 9) {
+                let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+                for (let k = 0; k < 3; k++) {
+                    v.fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld);
+                    tris[at + k * 3] = v.x;
+                    tris[at + k * 3 + 1] = v.y;
+                    tris[at + k * 3 + 2] = v.z;
+                    if (v.x < x0) x0 = v.x;
+                    if (v.x > x1) x1 = v.x;
+                    if (v.z < z0) z0 = v.z;
+                    if (v.z > z1) z1 = v.z;
+                }
+                for (let cx = Math.floor(x0 / cell); cx <= Math.floor(x1 / cell); cx++) {
+                    for (let cz = Math.floor(z0 / cell); cz <= Math.floor(z1 / cell); cz++) {
+                        const h = cx * 65536 + cz, held = hash.get(h);
+                        if (held) held.push(at); else hash.set(h, [at]);
+                    }
+                }
+                box[0] = Math.min(box[0], x0);
+                box[1] = Math.min(box[1], z0);
+                box[2] = Math.max(box[2], x1);
+                box[3] = Math.max(box[3], z1);
             }
         }
-        const grid = { hash, tris };
-        this.worksGroundCache.set(key, grid);
+        const grid = { hash, tris, box };
+        cache.set(key, grid);
+        const gone = () => {
+            geometry.removeEventListener('dispose', gone);
+            cache.delete(key);
+        };
+        geometry.addEventListener('dispose', gone);
         return grid;
     }
 
@@ -3420,31 +3441,14 @@ class WorldEnvironment {
     sideDrawnY(x, z, near) {
         if (!this.sideDrawnCache) this.sideDrawnCache = new Map();
         let best = null;
-        const v = this.sideDrawnV || (this.sideDrawnV = new THREE.Vector3());
         for (const group of this.sideMeshes.values()) {
             group.traverse(o => {
                 if (!o.isMesh || o.name !== 'road-side' || !o.geometry) return;
-                let grid = this.sideDrawnCache.get(o.geometry.uuid);
-                if (!grid) {
-                    const pos = o.geometry.attributes.position, idx = o.geometry.index, cell = 4, hash = new Map(), tris = [];
-                    o.updateMatrixWorld(true);
-                    const count = idx ? idx.count : pos.count;
-                    for (let i = 0; i + 2 < count; i += 3) {
-                        const t = new Float64Array(9);
-                        for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(o.matrixWorld); t[k * 3] = v.x; t[k * 3 + 1] = v.y; t[k * 3 + 2] = v.z; }
-                        const ref = tris.push(t) - 1;
-                        for (let cx = Math.floor(Math.min(t[0], t[3], t[6]) / cell); cx <= Math.floor(Math.max(t[0], t[3], t[6]) / cell); cx++) for (let cz = Math.floor(Math.min(t[2], t[5], t[8]) / cell); cz <= Math.floor(Math.max(t[2], t[5], t[8]) / cell); cz++) { const h = cx * 65536 + cz; (hash.get(h) || hash.set(h, []).get(h)).push(ref); }
-                    }
-                    grid = { hash, tris };
-                    this.sideDrawnCache.set(o.geometry.uuid, grid);
-                }
+                const count = o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count;
+                const grid = this.triGrid(this.sideDrawnCache, o, () => [[0, count]]);
                 for (const ref of grid.hash.get(Math.floor(x / 4) * 65536 + Math.floor(z / 4)) || []) {
-                    const t = grid.tris[ref];
-                    const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]);
-                    if (Math.abs(d) < 1e-9) continue;
-                    const a = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, b = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d, c = 1 - a - b;
-                    if (a < -1e-9 || b < -1e-9 || c < -1e-9) continue;
-                    const y = a * t[1] + b * t[4] + c * t[7];
+                    const y = WorldEnvironment.triY(grid.tris, ref, x, z);
+                    if (y === null) continue;
                     if (Math.abs(y - near) <= 0.5 && (best === null || Math.abs(y - near) < Math.abs(best - near))) best = y;
                 }
             });

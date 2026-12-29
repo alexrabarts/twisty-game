@@ -4163,3 +4163,12 @@ Checked in Chrome with a phone's screen (390 by 844) and real touch events: the 
 
 - **Found on the way**: after a touch the mouse look of the same day took the pointer in this browser, and the stick could not follow the finger. A touch now gives the pointer back.
 - The "Get off" and drone hints lay on the camera button on a phone. They stand higher there now.
+
+## Whole lakes, house paths on the Oberland legs, and grids that are let go
+
+- **Lakes past the tiles** (`js/world/farlakes.js`, `assets/farlakes`, `.agent/system/graphics.md` "Past the tiles"): the rest of Lake Brienz and Lake Thun was a green meadow with a straight edge.
+- **The mirror in WebGPU was upside down**: lakes there mirrored the meadow at their shore, so they looked like grass. Seen from 45 m up on innertkirchen-iseltwald, before and after.
+- **House paths and parking places** for `worlds/oberland` (3 268 paths) and `worlds/scheidegg` (1 366), and the parking places of the stops they share with grindelwald and haslital.
+- **Memory**: the grids of drawn triangles (`WorldEnvironment.triGrid`) were kept for the whole ride and the walls' answers (`wallKept`) held every road chunk. Along iseltwald-lauterbrunnen in seven jumps: 854 to 153 and 395 to 65 grids kept, 50 to 11 MB. The whole heap's lowest reading went from 491, 366, 471, 450, 515, 682, 612 MB to 378, 324, 450, 335, 502, 577, 647: noisy, and never near the browser's limit of 4 GB.
+- **A knocked fence on a hill** came to rest in the bank (7 m under it on tremola, s 3869): `Roadworks.tipRest` read the piece plumb, and it is drawn leaning with the road. `world-roadworks` 14 of 14 again, after the fences came in with the scenery's damage.
+- Seen, not done: a white parapet in the rain near the end of iseltwald-lauterbrunnen shows its triangles in different shades.
