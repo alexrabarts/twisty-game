@@ -1,5 +1,5 @@
 // WorldSights: the places of the reference photos that the map's data does not hold as they are: the buildings and the
-// things that stood round them, modelled one by one (tools/blender/leg_ends.py, assets/places/*.glb) and stood where the
+// things that stood round them, modelled one by one (tools/blender/leg_ends.py and its neighbours, assets/places/*.glb) and stood where the
 // photos were taken (.agent/system/world.md, "Places from the photos").
 //
 // A site is a frame on the ground: its middle (x, z) in metres from the import's origin and its `yaw`, the heading of
@@ -72,6 +72,30 @@ class WorldSights {
                 ],
                 plots: [{ x: 1.5, z: -1.6, along: 19, across: 37 }],
                 pieces: [['church', 0, 0, 0], ['tower', 11, -8.1, 0], ['belfry', 11, -8.1, 0, 25.4]]
+            }),
+            // Finds off the road, for who goes to look (tools/blender/finds.py). The picture frame under its stickers, on
+            // the gravel over the Furka's bends
+            frame: Object.freeze({
+                stages: ['grimsel-furka', 'furka-hospental'], asset: 'assets/places/finds.glb',
+                x: -13583.5, z: 6726.2, yaw: -1.117, reachM: 6, plots: [{ x: 0, z: 0, along: 7, across: 6 }], pieces: [['frame', 0, 0, 0]]
+            }),
+            // The bronze flute player on his piece of wall in Andermatt, by the bend where the lane leaves for the river
+            faun: Object.freeze({
+                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/finds.glb',
+                x: 753.6, z: -372.6, yaw: 0.53, reachM: 6, plots: [{ x: 0, z: -0.5, along: 3, across: 6.5 }], pieces: [['faun', 0, 0, 0]]
+            }),
+            // The dark robed figure on its plinth, on the grass of the Gotthard's summit, with the turf-roofed stores behind
+            monument: Object.freeze({
+                stages: ['gotthard-north', 'lookout-andermatt', 'tremola'], asset: 'assets/places/finds.glb',
+                x: -1500.4, z: 8125.8, yaw: 1.76, reachM: 48,
+                plots: [{ x: 0, z: 0, along: 5, across: 6 }, { x: -3, z: 34, along: 7, across: 8 }, { x: 8, z: 38, along: 9, across: 10 }],
+                pieces: [['monument', 0, 0, 0], ['magazine', -3, 34, 0.1], ['bunker', 8, 38, -0.12]]
+            }),
+            // The old fort's stores in the hill over Andermatt, far off the road
+            fort: Object.freeze({
+                stages: ['andermatt-goeschenen'], asset: 'assets/places/finds.glb', x: -444, z: -1523, yaw: 0.314, reachM: 20,
+                plots: [{ x: 0, z: 0, along: 9, across: 10 }, { x: 8.5, z: 2.5, along: 7, across: 8 }],
+                pieces: [['bunker', 0, 0, 0], ['magazine', 8.5, 2.5, 0.12]]
             })
         });
     }
@@ -80,10 +104,11 @@ class WorldSights {
     static get PIECES() {
         return Object.freeze({
             table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], pingpong: [1.6, 2.8, 'table'], fondue: [0.9, 1.5, 'table'],
+            frame: [0.24, 1.42, 'sign'], faun: [1, 4.8, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'],
             parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun']); }
 
     // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
     static get FOOT() { return Object.freeze({ hotel: 3.4, lodge: 2.8 }); }

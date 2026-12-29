@@ -3811,3 +3811,12 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Against four July photos the near ground went from 16, 50, 67 and 37 points of colour off to 15, 45, 52 and 48. The last one is a motorcycle and asphalt in the photo and grass in the game, so it says nothing about the grass. The land 0.6 to 3 km went from 37, 25, 62 and 16 to 45, 18, 56 and 17.
 - A stronger green (`0.235 0.295 0.14`) was tried and dropped: brighter than the photos.
 - Photos from September show the same slopes browner. The game has one season, and the green one was chosen.
+
+## Mown meadows on the valley floors, and the first finds (2026-12-29)
+
+- Asked: "go through all the reference photos and do the same - compare with game", and "let's include as much as possible. they can be easter eggs if they're off the main road".
+- Meadows: in the photos the level valley floors are bright mown fields under dark slopes; the game had one grass for both. `LandShade.grass` now takes the slope and mixes in `meadow` on level ground below 1,400 to 1,650 m, in patches 120 m wide. A stronger green (`0.33 0.41 0.17`) looked like paint from the air and was toned down to `0.315 0.355 0.195`.
+- Finds, all in `assets/places/finds.glb` (255 kB, 8,322 triangles for the five): the red picture frame under stickers on the Furka, 38 m off the road; the bronze flute player in Andermatt, 8 m off; the dark robed figure at the Gotthard's summit; and two turf-roofed stores of a fort, at their own place over Andermatt and again behind the figure at the summit, where a photo shows such roofs. All have solids. Words, name plates and brands are left out.
+- The flute player's real spot by the river lies under a road wall in the game, so he sits by the bend of the road next to it.
+- `tests/unit/world-sights.test.js` used the Tremola as its stage with no site; it has one now, so the test uses Göschenen to Susten.
+- Seen, not done: the lake at the Gotthard's summit has streaks of grass across its near edge when it is seen from about 40 m.

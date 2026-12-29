@@ -29,8 +29,8 @@ describe('the places from the photos', () => {
     });
 
     test('a stage with no site has no solids and no plots', () => {
-        expect(WorldSights.solidsOf('tremola')).toEqual([]);
-        expect(WorldSights.plotsOf('tremola')).toEqual([]);
+        expect(WorldSights.solidsOf('goeschenen-susten')).toEqual([]);
+        expect(WorldSights.plotsOf('goeschenen-susten')).toEqual([]);
     });
 });
 
