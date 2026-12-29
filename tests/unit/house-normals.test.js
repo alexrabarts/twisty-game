@@ -12,6 +12,8 @@ const root = new URL('../../', import.meta.url);
 // own face's normal: a fort's granite is rubble in part (97% in the pit)
 const FILES = [
     { file: 'assets/village/houses.glb', take: name => !name.includes(':'), flat: 0.98 },
+    { file: 'assets/village/oberland.glb', take: name => !name.includes(':'), flat: 0.95 },
+    { file: 'assets/village/uri.glb', take: name => !name.includes(':'), flat: 0.95 },
     { file: 'assets/village/hospiz.glb', take: name => !name.includes(':'), flat: 0.98 },
     { file: 'assets/forts/forts.glb', take: name => !name.includes(':'), flat: 0.95 },
     { file: 'assets/places/restaurant.glb', take: name => name.startsWith('hotel'), flat: 0.98 }
