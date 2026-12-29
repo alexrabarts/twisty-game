@@ -74,7 +74,7 @@ export function upstream(lines, of = l => l.km) {
 }
 
 // The rings of a map row's polygons, in the world's own metres, with their box
-function ringsOf(row, toLocal) {
+export function ringsOf(row, toLocal) {
   const parts = row.geom.type === 'Polygon' ? [row.geom.coordinates] : row.geom.type === 'MultiPolygon' ? row.geom.coordinates : [];
   return parts.map(rings => {
     const lines = rings.map(ring => ring.map(toLocal)), xs = lines[0].map(p => p[0]), zs = lines[0].map(p => p[1]);
@@ -211,7 +211,7 @@ function rideDistance(samples, reach) {
 }
 
 // The ice above each line's two ends (square kilometres): each glacier's shared among the streams that start by it
-function iceOf(lines, glaciers) {
+export function iceOf(lines, glaciers) {
   const into = new Set(lines.map(l => l.b)), heads = lines.filter(l => !into.has(l.a)), own = new Map(), R = RULE.ice.reachM;
   for (const g of glaciers) {
     const by = heads.filter(l => {

@@ -517,6 +517,9 @@ class WorldEnvironment {
         // (and the villages of the valleys past the ride's own houses, js/world/fartowns.js)
         this.farTowns = typeof FarTowns !== 'undefined' ? new FarTowns(this) : null;
         if (this.farTowns) this.group.add(this.farTowns.group);
+        // (and the roads and rivers there, js/world/farlines.js)
+        this.farLines = typeof FarLines !== 'undefined' ? new FarLines(this) : null;
+        if (this.farLines) this.group.add(this.farLines.group);
         this.group.traverse(o => { if (o.isMesh) o.userData.skipCulling = true; });
     }
 
