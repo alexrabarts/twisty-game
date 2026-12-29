@@ -218,8 +218,8 @@ Object.defineProperties(WorldLooks, {
             'andermatt-goeschenen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.33, 0.31, 0.2], dry: [0.44, 0.39, 0.26], rock: [0.33, 0.33, 0.32], scree: [0.42, 0.41, 0.38] }), photos: 15 }),
             // (legs 4 and 5 have a grass of their own: leg 1's olive and straw drew the Susten brown, where the July photos
             // are green from the valley to the crags. A stronger green, 0.235 0.295 0.14, went past them)
-            'goeschenen-susten': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.235, 0.265, 0.155], dry: [0.33, 0.325, 0.2], rock: [0.355, 0.345, 0.33], scree: [0.45, 0.435, 0.405] }), sceneryScale: 1, photos: 17 }),
-            'susten-gadmen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.235, 0.265, 0.155], dry: [0.33, 0.325, 0.2], rock: [0.355, 0.345, 0.33], scree: [0.45, 0.435, 0.405] }), sceneryScale: 1, photos: 22 }),
+            'goeschenen-susten': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.235, 0.265, 0.155], dry: [0.33, 0.325, 0.2], rock: [0.335, 0.335, 0.295], scree: [0.42, 0.415, 0.355] }), sceneryScale: 1, photos: 17 }),
+            'susten-gadmen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.235, 0.265, 0.155], dry: [0.33, 0.325, 0.2], rock: [0.335, 0.335, 0.295], scree: [0.42, 0.415, 0.355] }), sceneryScale: 1, photos: 22 }),
             'gadmen-innertkirchen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.33, 0.31, 0.2], dry: [0.44, 0.39, 0.26], rock: [0.5, 0.48, 0.44], scree: [0.56, 0.54, 0.5] }), sceneryScale: 1, photos: 12 }),
             'innertkirchen-guttannen': Object.freeze({ from: 'gadmen-innertkirchen', photos: 0 }),
             'guttannen-grimsel': Object.freeze({ from: 'airolo-lookout', hazePerM: 1 / 9000, palette: Object.freeze({ grass: [0.305, 0.3, 0.245], dry: [0.38, 0.352, 0.3], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), sceneryScale: 1, photos: 2 }),

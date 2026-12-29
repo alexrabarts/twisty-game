@@ -41,8 +41,8 @@ const KNOWN = {
     'andermatt-goeschenen': 44,
     // (+1 each on 2026-12-25, the owner agreed: a natural bank's edge by the Handeck funicular, whose land is held to the
     // track, and one line above Wassen, where main stood at 508)
-    'goeschenen-susten': 164,
-    'susten-gadmen': 54,
+    'goeschenen-susten': 98,
+    'susten-gadmen': 25,
     'gadmen-innertkirchen': 426,
     'innertkirchen-guttannen': 511,
     'guttannen-grimsel': 59,
