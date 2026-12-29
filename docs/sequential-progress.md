@@ -3907,3 +3907,10 @@ The owner asked for five things: the rider and the bike must touch each other on
 - They are one mesh of at most 6,000 triangles; that room comes from the trees in the window budget. On a tile the world draws, its own road and river stand, and the far ones are left out.
 - The first version had gaps: a level ribbon across a steep hillside had its upper edge in the ground. The two edges now follow the slope.
 - Left as it is: past 3 km a road seen edge-on is thinner than a pixel in places and looks dashed.
+
+## Green slopes and dark bushes on the Furka legs (2026-12-29)
+
+- Two photos down to Gletsch show green slopes with dark green alder under the gold grass of the pass. Legs 9 and 10 had the Grimsel's brown grass everywhere. Their low grass is now green, and the bush land a little darker; the gold still comes in with height.
+- A darker bush colour (0.175 0.222 0.135) was dropped: it drew two more straight lines in the land's colour on leg 9 (28, limit 26). The counts stay at 26 and 19.
+- Found: a leg's own `palette` in `WorldLooks.stageView` replaces the whole palette of its `from` leg, it is not laid over it. So a row must name every colour. The other legs were matched to their photos as they are, so the rule was not changed.
+- The photos are of July and the game's season is September, so the slopes are not made as green as the photos.
