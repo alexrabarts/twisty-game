@@ -3186,8 +3186,11 @@ class Game {
         return !!session && !session.unsupported && (session.isActive() || session.starting) && session.pendingFinish !== null;
     }
 
-    // The name the player last put on a board, kept on this device: '' when there is none, or the board does not take it
-    static boardName(rule) {
+    // The name the player's times go under: a signed-in player's from their Google profile (PlayerAccount.boardName), else
+    // the one last typed on this device; '' when there is none, or the board does not take it
+    static boardName(rule, account = null) {
+        const google = account && account.boardName ? account.boardName(rule) : '';
+        if (google) return google;
         let kept = '';
         try { kept = localStorage.getItem(Game.NAME_KEY) || ''; } catch (error) { console.warn('Board name not read:', error); }
         return RunSession.playerName(kept, rule);
@@ -3208,9 +3211,14 @@ class Game {
         button.className = 'finish-btn secondary';
         button.dataset.key = 'KeyT';
         button.innerHTML = 'POST MY <u>T</u>IME';
-        button.addEventListener('click', () => this.showLeaderboardEntryUI(() => { if (!this.canPost()) button.remove(); }));
+        // (a signed-in player has a name: nothing to type)
+        const service = this.leaderboardService, account = service && service.account;
+        button.addEventListener('click', () => {
+            if (account && account.boardName && account.boardName(this.worldSession.nameRule())) this.postTime(banner, slot, button);
+            else this.showLeaderboardEntryUI(() => { if (!this.canPost()) button.remove(); });
+        });
         slot.appendChild(button);
-        const service = this.leaderboardService, boardId = this.worldBoardId();
+        const boardId = this.worldBoardId();
         if (!service || !service.fetchLeaderboard || !boardId) return;
         const board = await service.fetchLeaderboard(boardId, 1);
         if (!board.success || !banner.isConnected) return;
@@ -3225,20 +3233,24 @@ class Game {
         slot.before(line);
         button.innerHTML = 'POST THE RECORD (<u>T</u>)';
         button.classList.add('record');
-        await this.postRecord(banner, slot, button);
+        await this.postTime(banner, slot, button);
     }
 
-    // Sends a leg record with no word from the player, under the name they last used. Without one the name entry opens
-    // by itself, once: a name goes on a public board only when its owner has typed it. A time that could not be sent
+    // Sends the ride's time under the player's name (boardName): a leg record with no word from them, another time on the
+    // button. A guest with no name yet gets the name entry, once. A time that could not be sent
     // keeps its button. The ride's own session sends it, so a new ride begun meanwhile loses nothing
-    async postRecord(banner, slot, button) {
-        const session = this.worldSession, name = Game.boardName(session.nameRule());
+    async postTime(banner, slot, button) {
+        const session = this.worldSession, name = Game.boardName(session.nameRule(), this.leaderboardService.account);
         if (!name) {
             if (Modals.isTop(banner)) button.click();
             return;
         }
         button.disabled = true;
-        button.textContent = 'POSTING THE RECORD…';
+        button.textContent = 'POSTING…';
+        // (stops the count to the garage, which would leave before the answer is seen)
+        if (this.stopGarageCount) this.stopGarageCount();
+        const before = slot.querySelector('.finish-posted');
+        if (before) before.remove();
         // (the session may still wait for the server's first reply)
         await session.ready;
         const result = await session.submit(name);
@@ -3247,8 +3259,8 @@ class Game {
         says.className = 'finish-posted';
         says.setAttribute('role', 'status');
         if (!result.success) {
-            console.error('The record was not posted:', result.error);
-            says.textContent = 'The record was not posted';
+            console.error('The time was not posted:', result.error);
+            says.textContent = 'The time was not posted';
             button.disabled = false;
             button.innerHTML = '<u>T</u>RY AGAIN';
             slot.append(says);
@@ -3259,7 +3271,7 @@ class Game {
         const offer = document.createElement('div');
         offer.className = 'account-offer';
         slot.replaceChildren(says, offer);
-        if (typeof AccountPanel !== 'undefined') AccountPanel.offer(offer, this.leaderboardService.account, AccountPanel.TEXT.postedRecord);
+        if (typeof AccountPanel !== 'undefined') AccountPanel.offer(offer, this.leaderboardService.account, this.finishRecord ? AccountPanel.TEXT.postedRecord : AccountPanel.TEXT.posted);
     }
 
     // The unlock moment on the finish screen: one card per unlocked leg or
@@ -3402,7 +3414,7 @@ class Game {
         entryForm.style.display = 'block';
         resultDiv.style.display = 'none';
         errorDiv.style.display = 'none';
-        nameInput.value = Game.boardName(rule);
+        nameInput.value = Game.boardName(rule, this.leaderboardService.account);
         submitBtn.disabled = !nameInput.value;
         // The account line: a guest may sign in with Google here (optional), which marks the row as verified
         const accountLine = document.getElementById('leaderboardAccount');
@@ -3439,6 +3451,12 @@ class Game {
             subtitle.textContent = invalid ? `Use ${letters} in capitals without hidden characters` : prompt;
         };
         nameInput.addEventListener('input', inputHandler);
+        // A guest who signs in here has a name at once
+        const unwatch = account && account.watch ? account.watch(() => {
+            if (nameInput.value) return;
+            nameInput.value = Game.boardName(rule, account);
+            inputHandler();
+        }) : null;
 
         // Handle submit
         const submitHandler = () => {
@@ -3502,6 +3520,7 @@ class Game {
         const finish = () => {
             if (finished) return;
             finished = true;
+            if (unwatch) unwatch();
 
             overlay.classList.remove('active');
             Modals.close(overlay);

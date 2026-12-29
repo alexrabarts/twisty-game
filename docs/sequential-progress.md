@@ -4245,3 +4245,8 @@ mirror near the hit comes off whole, and the bike's outline is made again withou
 
 The owner: "post records automatically". A leg record is sent as the finish card opens, under the name last used on the
 device. The first one asks for the name. Other times still wait for the button. Not tried against the live board.
+
+Then: "use the user's Google profile name rather than asking them to type something in". A signed-in player's times go
+under the first name of their Google profile, with nothing to type, for a record and for POST MY TIME. The server takes
+12 characters where it took 5; that needs a functions deploy, and until then the page cuts a name to the 5 it states.
+Two signed-in riders with one first name still count as one on the podium, as two typed names did.
