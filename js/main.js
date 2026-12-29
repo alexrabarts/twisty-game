@@ -247,6 +247,8 @@ class Game {
         // The key list of debug mode (js/debugkeys.js)
         this.startDebugKeys();
         this.startRiderModes();
+        // The mouse turns the view on a ride (js/mouselook.js)
+        if (typeof MouseLook !== 'undefined' && this.renderer) this.mouseLook = new MouseLook(document, window, this.renderer.domElement, () => { this.input.pausePressed = true; });
 
         // requestAnimationFrame stops on a hidden tab, so nothing else would
         // silence the engine drone
@@ -1834,6 +1836,7 @@ class Game {
 
     // Put the bike back on the start line of the ride
     restartLeg() {
+        if (this.mouseLook) this.mouseLook.center();
         this.endJumpCine();
         if (this.wreck) this.endWreck();
         this.closeDrone(false);
@@ -4145,6 +4148,8 @@ class Game {
             else this.pauseRace();
         }
 
+        if (this.mouseLook) this.mouseLook.want(this.mouseWanted());
+
         // Skip all game logic if paused, but continue rendering
         if (this.paused) {
             this.soundManager.stopEngineSound();
@@ -4410,6 +4415,7 @@ class Game {
 
         this.updateRacePosition();
         this.updateCamera(rawDeltaTime);
+        this.stepMouseLook(rawDeltaTime);
         this.stepJumpCine(rawDeltaTime);
         this.stepCrashCine(rawDeltaTime);
         if (this.slideMarks) this.slideMarks.update(simulatedThisFrame, this.vehicle, this.wreck);
@@ -5746,6 +5752,35 @@ class Game {
         if (!ease) { this.camera.fov = session.saved.fov; this.camera.updateProjectionMatrix(); }
         if (this.input && this.input.clearActions) this.input.clearActions();
         return true;
+    }
+
+    // Whether the ride has the mouse (MouseLook): it runs, with no other camera, no dialog and no panel that needs the
+    // cursor
+    mouseWanted() {
+        return !!(this.vehicle && this.environment && !this.paused && !this.finished && !this.stopScene && !this.freeFly && !this.photo && !this.foot && !this.drone
+            && !this.worldConfirm && !Modals.top() && !(this.tuningPanel && this.tuningPanel.open));
+    }
+
+    // The mouse's turn of the view, over the chase camera's own pose. A crash and a big jump have their own camera
+    stepMouseLook(dt) {
+        const look = this.mouseLook, v = this.vehicle, env = this.environment;
+        if (!look || !look.wanted) return;
+        if (this.crashCine || this.jumpCine || v.crashed || v.fallingOffCliff) { look.center(); return; }
+        look.step(dt, v.speed);
+        const clear = MouseLook.RULE.clearM, ground = env.ground;
+        // (under a roof it stays under one: out of a tunnel's side is the inside of the hill)
+        const roofAt = env.isWorld ? (x, z, y) => env.tubeRoofY(x, z, y) : null, at = v.position;
+        const roofed = !!roofAt && Number.isFinite(roofAt(at.x, at.z, at.y));
+        const blocked = !env.isWorld ? null : (a, b) => {
+            const land = ground.tileHeight(b.x, b.z, false);
+            if (Number.isFinite(land) && b.y < land + clear) return true;
+            const roof = roofAt(b.x, b.z, at.y);
+            if (roofed && !Number.isFinite(roof)) return true;
+            if (Math.min(roof, env.overheadY(b.x, b.z, at.y)) < b.y + clear) return true;
+            if (env.scenery && env.scenery.houseAt && env.scenery.houseAt(b.x, b.z, clear)) return true;
+            return typeof DroneWorld !== 'undefined' && !!DroneWorld.hit(env, a, b, clear * 0.6);
+        };
+        look.place(this.camera, v.renderPosition || at, dt, blocked);
     }
 
     // A big jump in slow motion from the bike's side (JumpCine): started in the first moments of the flight, once a frame

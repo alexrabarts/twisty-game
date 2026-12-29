@@ -30,7 +30,7 @@ class DebugKeys {
             { codes: ['KeyS', 'ArrowDown'], text: 'brake', at: 'js/input.js' },
             { codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], text: 'steer', at: 'js/input.js' },
             { codes: ['Space', 'ShiftLeft', 'ShiftRight'], text: 'wheelie', at: 'js/input.js' },
-            { codes: ['KeyZ'], text: 'camera: near / far', at: 'js/input.js' },
+            { codes: ['KeyZ'], text: 'camera: near / far (the mouse looks round)', at: 'js/input.js' },
             { codes: refs => [refs.RiderModes.STEP_KEY], text: 'rider mode (bike stopped)' },
             { codes: ['KeyC'], text: 'restart in place', at: 'js/input.js' },
             { codes: ['KeyP', 'Escape'], text: 'pause', at: 'js/input.js' },
