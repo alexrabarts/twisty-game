@@ -2033,7 +2033,7 @@ class WorldEnvironment {
             for (const tile of this.scenery.perTile.values()) for (const w of tile.walls || []) house(w, W.houseM);
         }
         // (and the houses built from the photos, which are in no tile: the chase camera stood inside the restaurant at
-        // the start of leg 7)
+        // the start of leg 12)
         if (!this.sightHouses) this.sightHouses = typeof WorldSights === 'undefined' ? [] : WorldSights.housesOf((this.config && this.config.id) || '');
         for (const w of this.sightHouses) house(w, w.highM);
         // (read last: a wall plan made for this list counts as seen)
@@ -2828,7 +2828,7 @@ class WorldEnvironment {
                     // across it, up to 0.9 m up)
                     p: [x, under === null ? mid : Math.min(mid, under - WorldEnvironment.SIDE_GORE_NEAR_M), z],
                     // (on under the side road as far as the grid reaches: a road's end is square as drawn and round as it is
-                    // measured, and between the two lay a hole in the asphalt, leg 9's j4)
+                    // measured, and between the two lay a hole in the asphalt, leg 14's j4)
                     f: round + 0.01
                 };
             };
@@ -3142,7 +3142,7 @@ class WorldEnvironment {
         // facing the same side): each road's edge at the node lies where its own width and heading put it, and two walls
         // that end there stood up to 0.7 m apart with the verge's ground open over a drop of 9 m between them (leg 6's
         // side roads 421 and 423, a world-spikes flap of 4.2 m). Two walls back to back across a node are not one wall:
-        // a piece between them turned 179 degrees (a world-spikes jog and two folds, leg 8's side roads 614 and 615).
+        // a piece between them turned 179 degrees (a world-spikes jog and two folds, leg 13's side roads 614 and 615).
         // The road of the higher id draws the piece, so it is drawn once, from this chunk's walls and those of the side
         // chunks drawn round it; a chunk that finds the end of a higher road's wall in a chunk drawn before it, with no
         // piece drawn there yet, has that chunk built again (`sideJoined`)
@@ -3856,7 +3856,7 @@ class WorldEnvironment {
         const rideEnds = this.rideEnds(), junction = (node, id) => {
             if (!(this.graph.nodes.degree[node] >= 3) || rideEnds.has(node)) return false;
             // (at its own height where it goes on as another road: only what joins the two ends under them. Each end of the
-            // two sunk by itself left a step of 4 cm across the road, leg 8's node 390)
+            // two sunk by itself left a step of 4 cm across the road, leg 13's node 390)
             return this.goesOnAs(id, { x: this.data.nodes.x[node], z: this.data.nodes.z[node] }, false) === null ? WorldEnvironment.SIDE_NODE_END_UNDER_M : 0;
         };
         // The rows of every road here, a road at a time (read before the chunk's old roads are let go: a chunk built

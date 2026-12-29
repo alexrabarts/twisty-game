@@ -36,7 +36,7 @@ const KNOWN = {
     'susten-gadmen': { slivers: 1, steps: 16 },
     'innertkirchen-guttannen': { slivers: 1, steps: 1 },
     'guttannen-grimsel': { slivers: 1, steps: 3 },
-    // leg 10 (worlds/furka), its first count (2026-11-30): p38 at s 21 450 to 21 490, a layby whose opening the ride's
+    // leg 15 (worlds/furka), its first count (2026-11-30): p38 at s 21 450 to 21 490, a layby whose opening the ride's
     // wall crosses (up to 0.7 m), and steps at p38, p51 and p56
     'furka-hospental': { steps: 14, walls: 30 }
 };

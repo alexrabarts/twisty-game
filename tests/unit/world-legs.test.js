@@ -19,10 +19,10 @@ const store = (initial = null) => {
 
 describe('the legs and their folders', () => {
     test('the tour is the list: its legs in ride order, then the legs shipped before it', () => {
-        expect(WorldLegs.LIST.filter(l => l.n).map(l => l.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
-        expect(WorldLegs.LIST.filter(l => !l.planned && l.n).map(l => l.id)).toEqual(['airolo-lookout', 'lookout-andermatt', 'andermatt-goeschenen', 'goeschenen-susten', 'susten-gadmen', 'gadmen-innertkirchen', 'innertkirchen-guttannen', 'guttannen-grimsel', 'grimsel-furka', 'furka-hospental', 'hospental-oberalp', 'oberalp-disentis', 'disentis-bunker']);
+        expect(WorldLegs.LIST.filter(l => l.n).map(l => l.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+        expect(WorldLegs.LIST.filter(l => !l.planned && l.n).map(l => l.id)).toEqual(['airolo-lookout', 'lookout-andermatt', 'andermatt-goeschenen', 'goeschenen-susten', 'susten-gadmen', 'gadmen-innertkirchen', 'innertkirchen-iseltwald', 'iseltwald-lauterbrunnen', 'lauterbrunnen-grindelwald', 'grindelwald-scheidegg', 'scheidegg-innertkirchen', 'innertkirchen-guttannen', 'guttannen-grimsel', 'grimsel-furka', 'furka-hospental', 'hospental-oberalp', 'oberalp-disentis', 'disentis-bunker']);
         expect(WorldLegs.LIST.slice(-2).map(l => l.id)).toEqual(['gotthard-north', 'tremola']);
-        expect(WorldLegs.groups().map(g => g.pass)).toEqual(['Gotthard', 'Schöllenen', 'Susten', 'Grimsel', 'Furka', 'Oberalp', 'Val Medel', 'Earlier legs']);
+        expect(WorldLegs.groups().map(g => g.pass)).toEqual(['Gotthard', 'Schöllenen', 'Susten', 'Bernese Oberland', 'Grimsel', 'Furka', 'Oberalp', 'Val Medel', 'Earlier legs']);
     });
 
     test('every built leg is a stage of the manifest in its own folder, and the Tremola stays in world/', () => {
@@ -53,9 +53,9 @@ describe('the legs and their folders', () => {
         }
     });
 
-    test('leg 10 ends at the car park at Hospental on the Furka road, the stop of worlds/gotthard leg 2 rides past', () => {
+    test('leg 15 ends at the car park at Hospental on the Furka road, the stop of worlds/gotthard leg 2 rides past', () => {
         const built = WorldTour.built();
-        const last = built.find(l => l.n === 10);
+        const last = built.find(l => l.n === 15);
         const own = JSON.parse(fs.readFileSync(path.join(REPO, last.folder, 'manifest.json'), 'utf8'));
         const end = own.stops.find(s => s.id === last.end);
         const gotthard = JSON.parse(fs.readFileSync(path.join(REPO, 'worlds/gotthard/manifest.json'), 'utf8'));

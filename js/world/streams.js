@@ -773,7 +773,7 @@ void main() {
     }
 
     // The walls near the tile planned first, each in steps: the cut asks for them all at once, and the plans it found
-    // missing were made there and then (23 ms in one frame on leg 7)
+    // missing were made there and then (23 ms in one frame on leg 12)
     static *cutSteps(env, key) {
         const [tx, tz] = key.split(',').map(Number), m = WorldData.TILE_M;
         if (env.wallPlansNear) yield* env.wallPlansNear([tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]);

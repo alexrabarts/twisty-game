@@ -2,7 +2,7 @@
 // holds (WorldStreamer.refs), and the scene's meshes stay bounded and come back to what they were. A tile, a section or
 // a side chunk kept by a reference once its count is 0 would grow the window along the ride. The grace before a tile
 // goes is on the stream's clock (simulated time), moved here as the ride moves it; world-window once counted 39 to 118
-// tiles along leg 8 because its page's slow frames had not moved that clock past the grace (placeAt now moves it).
+// tiles along leg 13 because its page's slow frames had not moved that clock past the grace (placeAt now moves it).
 // `WORLD_STAGES=<id,id>` rides other stages.
 import { describe, test, expect, beforeAll } from '@jest/globals';
 import { loadGame } from '../helpers/load-game.js';

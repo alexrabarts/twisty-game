@@ -242,7 +242,7 @@ class Scenery {
     static get REGIONS() {
         return [
             {
-                file: 'assets/village/oberland.glb', stages: ['susten-gadmen', 'gadmen-innertkirchen', 'innertkirchen-guttannen', 'guttannen-grimsel'],
+                file: 'assets/village/oberland.glb', stages: ['susten-gadmen', 'gadmen-innertkirchen', 'innertkirchen-guttannen', 'guttannen-grimsel', 'innertkirchen-iseltwald', 'iseltwald-lauterbrunnen', 'lauterbrunnen-grindelwald', 'grindelwald-scheidegg', 'scheidegg-innertkirchen'],
                 holds: (x, z) => x < -11000, houses: { house_chalet: 'house_oberland', house_farm: 'house_haslital' }, at: [[-27509, -8033, 'house_oberland']]
             },
             {
@@ -4021,7 +4021,7 @@ if ( vFadeCut != 0.0 ) {
             return true;
         };
         // (held near in view first, by HOLD_OVER over the share at the most, also while the view holds still: there the
-        // room that fell after a put-down kept every held house whole, 13 000 triangles over the houses' share on leg 7,
+        // room that fell after a put-down kept every held house whole, 13 000 triangles over the houses' share on leg 12,
         // and the window 448 000 where it stood at 438 000. Past it the furthest go to their far level, in a fade)
         for (const e of houses) {
             if (!e.take || !e.keep || levelOf(e) !== 'near') continue;

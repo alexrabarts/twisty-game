@@ -120,7 +120,7 @@ class StopScene {
 
     // The held view's search starts this far before the line (Game.prepareEndShot), in slices of SLICE_MS a frame; one
     // not done by the line goes on in the fly-in's frames in slices of FLY_SLICE_MS (StopScene.step), and runs whole if
-    // the crane is due first. At the line it took 0.5 to 1 s in one frame (2026-12-02, legs 9, 1, 4, 8 on the Mac mini)
+    // the crane is due first. At the line it took 0.5 to 1 s in one frame (2026-12-02, legs 14, 1, 4, 13 on the Mac mini)
     static get PREPARE_M() { return 2000; }
     static get SLICE_MS() { return 2; }
     static get FLY_SLICE_MS() { return 6; }

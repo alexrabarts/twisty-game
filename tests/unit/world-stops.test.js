@@ -126,7 +126,7 @@ describe('the shipped stops (worlds/gotthard)', () => {
 
     test('the hospice square is a stop on the way: found by the same rule, within the stage, moving no end', () => {
         const via = manifest.stops.filter(s => s.at === 'via');
-        // (and the car park at Hospental, where leg 11 of the tour starts: a stop where the group gathers, `legStart`)
+        // (and the car park at Hospental, where leg 16 of the tour starts: a stop where the group gathers, `legStart`)
         expect(via.map(s => s.kind)).toEqual(['restaurant', 'carpark']);
         expect(via.map(s => !!s.legStart)).toEqual([false, true]);
         for (const stop of via) {

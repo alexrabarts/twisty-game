@@ -576,7 +576,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-12${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-13${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         if (RoadSurface.divert) RoadSurface.setDivert(RoadSurface.divert);
@@ -1070,11 +1070,12 @@ if (roadSett < 0.999) {
 }
 
 // Rain (RoadSurface.WET): water darkens the surface and a film of it smooths it to a sheen, first in the wheel tracks
-// and the low places, then everywhere; paint darkens less, as its beads stand proud
+// and the low places, then everywhere; paint darkens less, as its beads stand proud. Under a tunnel's roof the road
+// dries over the first metres (vRoadTube.x, the tube's share)
 float roadWater = 0.0;
 if (roadWet > 0.0) {
     float pool = smoothstep(0.45, 0.8, landNoise(vec2(roadS * 0.09, roadLat * 0.35 + 7.0)) * 0.7 + roadTrack * 0.5);
-    roadWater = roadWet * mix(1.0 - ${f(W.pool)}, 1.0, pool);
+    roadWater = roadWet * (1.0 - smoothstep(0.25, 0.95, vRoadTube.x)) * mix(1.0 - ${f(W.pool)}, 1.0, pool);
     roadAlbedo *= mix(1.0, mix(mix(${f(W.asphalt)}, ${f(W.setts)}, roadSett), 0.8, roadPaintCover), roadWater);
     roadRough = mix(roadRough, mix(${f(W.rough)}, ${f(W.settRough)}, roadSett), roadWater);
 }

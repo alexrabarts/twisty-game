@@ -184,11 +184,11 @@ const DEBT = {
     'andermatt-goeschenen': { steep: 4, unrestarted: 2, onRoad: 0 },
     'goeschenen-susten': { steep: 4, unrestarted: 2, onRoad: 0 },
     'susten-gadmen': { steep: 4, unrestarted: 2, onRoad: 0 },
-    // Legs 6 to 8 (worlds/haslital) ride every side road of their folder, so each reads the folder's count
+    // Legs 6 to 13 (worlds/haslital) ride every side road of their folder, so each reads the folder's count
     'gadmen-innertkirchen': { steep: 6, unrestarted: 3, onRoad: 0 },
     'innertkirchen-guttannen': { steep: 6, unrestarted: 3, onRoad: 0 },
     'guttannen-grimsel': { steep: 6, unrestarted: 3, onRoad: 0 },
-    // Legs 9 and 10 (worlds/furka) ride every side road of their folder too
+    // Legs 14 and 15 (worlds/furka) ride every side road of their folder too
     'grimsel-furka': { steep: 2, unrestarted: 1, onRoad: 0 },
     'furka-hospental': { steep: 2, unrestarted: 1, onRoad: 0 }
 };

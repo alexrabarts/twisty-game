@@ -363,7 +363,7 @@ class WorldData {
 
     // Where a side road goes on as a wider or a narrower one, the wider narrows to the other's width at the node: over
     // TAPER_RUN metres for each metre, or TAPER_SHORT on a short way between a junction of the ride and the next (the
-    // Grimsel, leg 9's j2). Each road was drawn at its own width to its last row, so the edge of the carriageway and its
+    // Grimsel, leg 14's j2). Each road was drawn at its own width to its last row, so the edge of the carriageway and its
     // lines stepped by up to 2 m across the node (Airolo, under the ride's bridge at km 5.2). A wide end on a bridge or in
     // a tunnel keeps its width, and the narrow road widens to it. `edge.tapers`: [{key, width, run}], the end of the edge
     // and its width there. Read once, as the slip roads' are: the roads are indexed as each arrives

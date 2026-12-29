@@ -26,7 +26,7 @@ const KNOWN = {
     'gadmen-innertkirchen': 2,
     'innertkirchen-guttannen': 3,
     'guttannen-grimsel': 6,
-    // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
+    // legs 14 and 15 (worlds/furka), their first count (2026-11-30)
     // (2 to 1 on 2026-12-05 with the side roads' depth by the graph)
     'grimsel-furka': 1,
     'furka-hospental': 1
