@@ -955,8 +955,9 @@ class Roadworks {
         };
     }
 
-    // What falls over when the bike hits it: the markers. The rest of the heavy things stand and the bike crashes into them
-    static get FALLS() { return { beacon: true, cone: true, planks: true, gate: true, gate1: true }; }
+    // What falls over when the bike hits it: the markers, the boards, the signs and the fences. The bike crashes into the
+    // rest, which takes the damage and is shoved (Roadworks.strike)
+    static get FALLS() { return { beacon: true, cone: true, planks: true, gate: true, gate1: true, fence: true, sign: true, light: true, ...Object.fromEntries(Roadworks.DIVERTS.map(kind => [kind, true])) }; }
 
     // The markers ridden through, and the share of its speed a bike keeps as it knocks one over
     static get KNOCK_KEEP() { return { beacon: 0.88, cone: 0.94, planks: 0.75 }; }
@@ -1628,7 +1629,7 @@ class Roadworks {
         if (!levels) return;
         const [near, far] = Roadworks.MODELS[kind].lod;
         const pieces = [];
-        for (const site of this.near || []) for (const e of site.elements) if (e.kind === kind && !e.hidden) pieces.push(e);
+        for (const site of this.near || []) for (const e of site.elements) if (e.kind === kind && !e.hidden && !e.struck) pieces.push(e);
         const levelOf = e => {
             if (x === undefined) return 2;
             const d = Math.hypot(e.x - x, e.z - z);
@@ -1761,7 +1762,7 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             };
             for (const site of near) {
                 for (const e of site.elements) {
-                    if (e.hidden) continue;
+                    if (e.hidden || e.struck) continue;
                     if (e.knock && e.knock.t < e.knock.fallS) this.knocking = true;
                     set(e.kind, e);
                     if (e.board) set('beaconBoard', e);
@@ -1840,6 +1841,7 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         this.rejoin();
         for (const e of this.elements || []) e.knock = null;
         for (const site of this.diversions || []) for (const e of site.elements) e.knock = null;
+        for (const e of this.elements || []) if (e.struck) { Object.assign(e, e.struck.was); e.struck.dispose(); e.struck = null; }
         this.knocking = true;
     }
 
@@ -1969,7 +1971,7 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         if (vehicle.cine) { this.surfaces(vehicle, dt, list); return; }
         for (const e of list) {
             if (e.role !== 'light' && e.role !== 'heavy') continue;
-            if (e.knock || e.hidden) continue;
+            if (e.knock || e.hidden || (e.struck && e.struck.over)) continue;
             if (pos.y >= Roadworks.baseY(e, pos.x, pos.z) + e.box.y1 - 0.05) continue;
             if (Roadworks.gap(e, pos.x, pos.z) > r) continue;
             const names = Roadworks.NAMES, keep = Roadworks.KNOCK_KEEP[e.kind];
@@ -1995,11 +1997,31 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             vehicle.velocity.set(dx / len * vehicle.speed * 0.5, 2, dz / len * vehicle.speed * 0.5);
             vehicle.isJumping = false;
             vehicle.worldCrash(`Hit the ${names[e.kind] || 'roadworks'}`, null, 'obstacle');
-            if (vehicle.blockRider) vehicle.blockRider(e.x, e.z, Math.min(e.box.x1 - e.box.x0, e.box.z1 - e.box.z0) / 2);
+            if (this.strike(e, vehicle)) { /* the crash has its shape */ }
+            else if (vehicle.blockRider) vehicle.blockRider(e.x, e.z, Math.min(e.box.x1 - e.box.x0, e.box.z1 - e.box.z0) / 2);
             vehicle.roadworksSurface = null;
             return;
         }
         this.surfaces(vehicle, dt, list);
+    }
+
+    // A heavy piece takes the hit itself: a copy of its own in place of its instance (Struck), at its finest level, which
+    // the crash dents and shoves. False where it cannot (no drawing, a scene's bike)
+    strike(e, vehicle) {
+        if (typeof Struck === 'undefined' || !Struck.ready() || !this.group || !this.meshes || !this.meshes[e.kind] || !vehicle.group) return false;
+        if (!e.struck) {
+            const levels = this.modelLevels && this.modelLevels[e.kind], matrix = Roadworks.matrixOf(e, new THREE.Matrix4()), at = new THREE.Vector3(), q = new THREE.Quaternion();
+            matrix.decompose(at, q, new THREE.Vector3());
+            const parts = (levels ? levels[0] : [this.meshes[e.kind]]).flatMap(mesh => Struck.partsOf(mesh));
+            const was = { x: e.x, z: e.z, yaw: e.yaw };
+            e.struck = new Struck.Thing(this.group, { name: e.kind, parts, at, q, box: e.box, vehicle: e.kind === 'van' ? 'van' : null,
+                settled: (x, z, yaw) => Object.assign(e, { x, z, yaw }) });
+            e.struck.was = was;
+            this.knocking = true;
+            this.place(this.lastX, this.lastZ);
+        }
+        Struck.meet(e.struck, vehicle);
+        return true;
     }
 
     // The ridden surfaces: on one, the bike stands on it as drawn; it leaves it where following it would ask more than

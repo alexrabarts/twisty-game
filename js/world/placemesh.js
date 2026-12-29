@@ -398,18 +398,34 @@ class PlaceMesh {
         this.mesh.userData.world = 'place';
         this.mesh.userData.places = near.map(part => part.place);
         this.mesh.userData.skipCulling = true;
+        // (what was knocked over in this ride is drawn by itself)
+        for (const w of this.solids) if (w.struck) Struck.cut(this.mesh, w, w.ground);
         this.group.add(this.mesh);
     }
 
     // The prop whose footprint (x, z) is in or within `margin` of: {x, z, heading, along, across, label}, or null
     at(x, z, margin = 0) {
         for (const w of this.solids) {
+            if (w.struck) continue;
             const dx = x - w.x, dz = z - w.z;
             if (Math.abs(dx) + Math.abs(dz) > w.along + w.across + 2 * margin) continue;
             const cos = Math.cos(w.heading), sin = Math.sin(w.heading);
-            if (Math.abs(dx * cos - dz * sin) <= w.across / 2 + margin && Math.abs(dx * sin + dz * cos) <= w.along / 2 + margin) return w;
+            if (Math.abs(dx * cos - dz * sin) <= w.across / 2 + margin && Math.abs(dx * sin + dz * cos) <= w.along / 2 + margin) return this.breaks(w);
         }
         return null;
+    }
+
+    // A prop that gives way when a bike rides into it, told how (Vehicle.worldHouse)
+    breaks(w) {
+        if (!w.strike && typeof Struck !== 'undefined' && Struck.RULE[w.label]) w.strike = (vehicle, ground) => Struck.prop(this.group, [this.mesh], w, vehicle, ground);
+        return w;
+    }
+
+    // A new ride: every prop stands again
+    mend() {
+        if (!this.solids.some(w => w.struck)) return;
+        for (const w of this.solids) Struck.mend(w);
+        this.key = null;
     }
 
     dispose() {
