@@ -4058,3 +4058,12 @@ The owner: "i also want the lauterbrunnen valley", and "try to match the weather
 - `functions/world-gates.json` has the check rows of the three legs, so `ghost-board` passes. The online board refuses the legs until the functions are deployed again.
 - `js/world/stands-data.js` has 16 gravel stands more: 63 on the whole tour.
 - Checked: `ghost-board`, `stands` and `stamp` 27 of 27; six pictures on each of legs 11 and 12 with no page error.
+
+## The stops of the Bernese Oberland, from the photos
+
+- **A new model file, `assets/places/oberland.glb`** (`tools/blender/oberland_places.py`): a swan, a bench made of a red boat's bow, the lake's stone edge, a walnut tree, someone asleep in the grass, two flags on a wire over a street, and a pad of grid pavers.
+- **Iseltwald** has the lake scene below its car park, **Lauterbrunnen** the flags over the road at s 49030, and **Grindelwald's terrace** a table under a parasol and three bikes on the pavers.
+- **Four more photo places** for the walk on foot: 15 now.
+- **The end shot at Lauterbrunnen** looks to the 300 m fall on the west wall; it looked away from it.
+- `world-sights`: the leg that starts at Innertkirchen's stop in `worlds/haslital` is 12 since the tour has 18 legs; the test still named 7.
+- Checked: `stamp`, `onfoot` and `world-sights` 57 of 57, `world-stop-scene` passes; pictures of each scene on WebGL and WebGPU with no page error. A phone was not tried, and the frame time was not measured.
