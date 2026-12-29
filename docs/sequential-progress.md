@@ -3873,3 +3873,13 @@ The owner asked for five things: the rider and the bike must touch each other on
 - The high grass was grey on the Grimsel and the Furka and olive on the Susten. The photos of September show gold. `dry` and `grass` of legs 4, 5, 8, 9 and 10 are warmer; the valleys of legs 4 and 5 stay green.
 - Colour against the two photos in the sun: near 26.2 to 24.9; the middle distance 15.6 to 20.5 is worse by the number, because the photo's middle distance lies in the shade of a mountain.
 - A darker wood on legs 8 to 10 was tried and left out: it drew straight lines again (44 on leg 8).
+
+## Rivers as wide as their beds, and milky below a glacier (2026-12-29)
+
+- Seven photos from the Furka road show a white river that winds down the valley at Gletsch. The game drew it 4 m wide and grey: its width came only from the kilometres of stream above it. `tools/streams/extract.mjs` now writes the mapped bed's width and the share of glacier water for every river of the game.
+- The Rhone at Gletsch is up to 19 m wide and nearly white, the Aare a milky turquoise, the Reuss at Andermatt clear as before.
+- `worlds/gotthard` gains 11 brooks: the file had been made before the ride's end moved to the house in Andermatt. The lines of the other folders are the same as before.
+- Corners of the land came up through a wide river beside the road (leg 7). The strip now goes over a hump at each point across it, not only in its middle; one small piece is left near s 13559.
+- Cost: a tile's rivers take 1.5 ms to build in the median and 4.9 ms at worst at Gletsch (1.1 and 2.7 before). A first version asked the land eight times for each point and took 12.7 ms.
+- One more house stands in a drawn river, near (699, -391) in `worlds/gotthard`; it did already in `worlds/susten`.
+- The test's limit of 16 m described the old width rule. It is now the widest bed, 19.2 m.
