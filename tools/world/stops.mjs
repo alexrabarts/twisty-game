@@ -52,7 +52,7 @@ export const STOP = Object.freeze({
 
 const r2 = v => Math.round(v * 100) / 100;
 
-function inside(ring, x, z) {
+export function inside(ring, x, z) {
   let c = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, zi] = ring[i], [xj, zj] = ring[j];
@@ -204,19 +204,43 @@ function wayIn(edges, adjacency, from, ring, maxM = STOP.pathMaxM) {
 
 // The ground of a stop's area: the least-squares plane of the land inside its outline (the DEM every 2 m), its grade
 // held to STOP.gradeMax. {y, gx, gz} with the height y at the stop's middle (x, z) and the rise per metre along x and z.
-// The importer lays the land inside the outline on it (bench.mjs `pads`) and the game draws the area on it
-export function groundPlane(ring, cx, cz, demAt) {
-  const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
-  let n = 0, sx = 0, sz = 0, sy = 0, sxx = 0, szz = 0, sxz = 0, sxy = 0, szy = 0;
-  for (let x = Math.min(...xs); x <= Math.max(...xs); x += 2) {
-    for (let z = Math.min(...zs); z <= Math.max(...zs); z += 2) {
-      if (!inside(ring, x, z)) continue;
-      const y = demAt(x, z);
-      if (!Number.isFinite(y)) continue;
-      const u = x - cx, v = z - cz;
-      n++; sx += u; sz += v; sy += y; sxx += u * u; szz += v * v; sxz += u * v; sxy += u * y; szy += v * y;
+// The importer lays the land inside the outline on it (bench.mjs `pads`) and the game draws the area on it.
+// `trim` (a stop's own in route.json): the outline takes in a corner of the hillside, which is left out: the plane is
+// fitted again to the land within TRIM_M of it until it holds still. Fitted whole, the bunker's level yard came out
+// 2.6 m over the road that leads into it
+const TRIM_M = 0.4;
+export function groundPlane(ring, cx, cz, demAt, trim = false) {
+  if (trim) {
+    let held = null, plane = planeOf(ring, cx, cz, demAt);
+    for (let k = 0; plane && k < 30; k++) {
+      const last = plane, off = (x, z, y) => Math.abs(y - last.y - last.gx * (x - cx) - last.gz * (z - cz));
+      const all = [];
+      eachIn(ring, (x, z) => { const y = demAt(x, z); if (Number.isFinite(y)) all.push(off(x, z, y)); });
+      const most = Math.max(TRIM_M, 2 * all.sort((a, b) => a - b)[all.length >> 1]);
+      plane = planeOf(ring, cx, cz, (x, z) => { const y = demAt(x, z); return off(x, z, y) <= most ? y : NaN; });
+      const now = JSON.stringify(plane);
+      if (now === held) break;
+      held = now;
     }
+    return plane;
   }
+  return planeOf(ring, cx, cz, demAt);
+}
+
+// visit(x, z) every 2 m inside an outline
+function eachIn(ring, visit) {
+  const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += 2) for (let z = Math.min(...zs); z <= Math.max(...zs); z += 2) if (inside(ring, x, z)) visit(x, z);
+}
+
+function planeOf(ring, cx, cz, demAt) {
+  let n = 0, sx = 0, sz = 0, sy = 0, sxx = 0, szz = 0, sxz = 0, sxy = 0, szy = 0;
+  eachIn(ring, (x, z) => {
+    const y = demAt(x, z);
+    if (!Number.isFinite(y)) return;
+    const u = x - cx, v = z - cz;
+    n++; sx += u; sz += v; sy += y; sxx += u * u; szz += v * v; sxz += u * v; sxy += u * y; szy += v * y;
+  });
   if (n < 3) return null;
   // Normal equations of y = a + b u + c v
   const m = [[n, sx, sz], [sx, sxx, sxz], [sz, sxz, szz]], r = [sy, sxy, szy];
@@ -319,7 +343,7 @@ export function findStops({ stopDefs, samples, edges, ride, areas, bounds, demAt
     const slots = slotsIn(def.row || made.a.ring);
     if (slots.length < STOP.slots) throw new Error(`stop ${def.kind} at the ${def.at} of ${stage.id}: room for ${slots.length} bikes, not ${STOP.slots}`);
     const [cx, cz] = centroid(made.a.ring);
-    const plane = demAt ? groundPlane(made.a.ring, cx, cz, demAt) : null;
+    const plane = demAt ? groundPlane(made.a.ring, cx, cz, demAt, !!def.trim) : null;
     const view = plane ? viewOf(made.a.ring, cx, cz, plane, demAt) : null;
     // The way in ends at the middle of the slots' row
     const row = slots.reduce((p, q) => [p[0] + q.x / slots.length, p[1] + q.z / slots.length], [0, 0]);

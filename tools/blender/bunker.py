@@ -75,14 +75,18 @@ def cast(sh, u0, u1, y0, y1, w0, w1, skip=()):
         cube(sh, u0, u1, y0, y1, w0, w1, scale(CONCRETE, 0.6), skip=("left", "right", "top", "front", "back"))
 
 
-def rubble(sh, points, thick=1.1):
-    """A dry wall of big split stones along points (u, w, height), leaning back, a stone cap line on top."""
+def rubble(sh, points, thick=1.1, behind=False):
+    """A dry wall of big split stones along points (u, w, height), leaning back, a stone cap line on top. `behind`: only its
+    other face and its low end, as stones too (from the road up the valley the wall is seen from there)."""
     for (u0, w0, h0), (u1, w1, h1) in zip(points, points[1:]):
         a, b = P(u0, 0, w0), P(u1, 0, w1)
         along = (b - a).normalized()
         out = Vector((along.z, 0, -along.x))
         if out.z > 0 and abs(out.z) > abs(out.x) or (abs(out.x) >= abs(out.z) and out.x * a.x > 0):
             out = -out
+        lean = out
+        if behind:
+            a, b, out = a - out * (thick + 0.1), b - out * (thick + 0.1), -out
         length, y, row = (b - a).length, -0.6, 0
         while y < max(h0, h1):
             high, s = sh.rng.uniform(0.42, 0.72), -0.2 * (row % 2)
@@ -90,7 +94,7 @@ def rubble(sh, points, thick=1.1):
                 e = min(length + 0.15, s + sh.rng.uniform(0.6, 1.5))
                 top = h0 + (h1 - h0) * min(1, max(0, (s + e) / 2 / length))
                 if y < top:
-                    back = lambda up: out * (-0.16 * up)
+                    back = lambda up: lean * (-0.16 * up)
                     bulge = sh.rng.uniform(0.02, 0.16)
                     tone = mix(sh.jitter(GRANITE, 0.2, 0.05), hexc(0x8E7352), sh.rng.random() ** 3 * 0.7)
                     lo, hi = y + 0.02 + 0.004 * (round(s * 13) % 7), min(y + high, top + 0.25)
@@ -107,6 +111,13 @@ def rubble(sh, points, thick=1.1):
                 s = e
             y += high
             row += 1
+        if behind:
+            up = lambda p, y: p + Vector((0, y, 0)) - lean * (0.16 * y) - out * 0.02
+            sh.face([up(a, -0.6), up(b, -0.6), up(b, h1), up(a, h0)], scale(GRANITE, 0.34), out)
+            if (u1, w1, h1) == points[-1]:
+                near = lambda y: b + Vector((0, y, 0)) - lean * (0.16 * y)
+                sh.face([near(-0.6), near(-0.6) + lean * thick, near(h1) + lean * thick, near(h1)], scale(GRANITE, 0.8), along)
+            continue
         # What shows between the stones, and the top behind them
         n = max(1, round(length / 1.2))
         for i in range(n):
@@ -204,6 +215,8 @@ def front():
         u = sh.rng.uniform(-7, 19)
         q = ground(u, 0)
         rock(sh, (q.x, q.y + 0.05, q.z + sh.rng.uniform(0.05, 1.4)), sh.rng.uniform(0.18, 0.5), sh.jitter(GRANITE, 0.2, 0.04))
+    rubble(sh, [(-7.1, 0.2, 5.9), (-9.6, -2.4, 5.0), (-12.2, -6.0, 3.6), (-14.4, -10.2, 2.2), (-16.4, -14.4, 1.0)], behind=True)
+    rubble(sh, [(20.4, -1.5, 3.6), (23.2, -3.2, 2.3), (26.0, -4.6, 1.1)], behind=True)
     return sh
 
 
