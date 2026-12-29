@@ -391,6 +391,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
     // WALL_REACH_M, so none is looked for. `bank.wild`: the same of a town's paving. `bank.paved`: what is paved near (WorldEnvironment.pavedNear), read by the caller
     // for all its places
     site(env, x, z, radius, out, bank = null) {
+        // (nor on the bare gravel of a stand by the road)
+        if (typeof Stands !== 'undefined' && Stands.now.length && Stands.share(x, z) > 0.35) return null;
         // (none on a town's paving: TownGround)
         if (env.town && !(bank && bank.wild) && env.town.pavedShare(x, z) > 0.3) return null;
         const m = WorldData.TILE_M, n = WorldData.TILE_N, cell = WorldData.CELL_M;

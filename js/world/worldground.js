@@ -580,6 +580,11 @@ class WorldGround extends Ground {
                 if (Math.abs(loc.along) > 1 || Math.abs(loc.lateral) > loc.width / 2 + this.vergeAt(loc.index, Math.sign(loc.lateral) || 1, loc.t)) return way;
             }
         }
+        // (the gravel of a stand by the road: js/world/stands.js)
+        if (typeof Stands !== 'undefined' && Stands.share(x, z) > 0.5 && this.sideRoadY(x, z) === null) {
+            const loc = this.locate(x, z, null, this.surfaceLoc || (this.surfaceLoc = {}));
+            if (Math.abs(loc.lateral) > loc.width / 2 + this.vergeAt(loc.index, Math.sign(loc.lateral) || 1, loc.t)) return { ...Stands.GRIP };
+        }
         // (a stopping place's loose or old pad, out from the carriageway's edge to its depth: WorldPlaces.PAD_GRIP)
         const pad = this.padSurfaceAt(x, z, y);
         if (pad) return pad;

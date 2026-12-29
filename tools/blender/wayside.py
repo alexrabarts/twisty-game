@@ -13,7 +13,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
-from finds import CONCRETE, ball, person  # noqa: E402
+from finds import CONCRETE, ball, person, rock  # noqa: E402
 import village_houses as vh  # noqa: E402
 from village_kit import Shape, finish, hexc, scale  # noqa: E402
 
@@ -130,6 +130,34 @@ def site_fence():
     return sh
 
 
+def stock_fence():
+    """Eleven metres of an old stock fence: wire netting that sags between its posts, pale stones heaped along its foot."""
+    sh = Shape("stock_fence", SEED + 6)
+    WIRE, POST, WOOD = hexc(0x77787A), hexc(0x6E7072), hexc(0x6A5743)
+    posts = []
+    for n in range(5):
+        x, lean = -5.4 + n * 2.7, sh.rng.uniform(-0.08, 0.08)
+        foot, top = Vector((x, -0.4, 0)), Vector((x + lean, 1.22, sh.rng.uniform(-0.06, 0.06)))
+        if n == 3:
+            sh.beam(foot, top + Vector((0, 0.1, 0)), (0.09, 0.09), WOOD)
+        else:
+            sh.tube(foot, top, 0.022, 0.022, POST, sides=5)
+        posts.append((x, top))
+    # (each wire a chain of short pieces: it hangs a little lower mid way, the lower ones less)
+    level = lambda n, t, h: Vector((posts[n][0], h, 0)).lerp(Vector((posts[n + 1][0], h, 0)), t) + (posts[n][1] - Vector((posts[n][0], 1.22, 0))).lerp(posts[n + 1][1] - Vector((posts[n + 1][0], 1.22, 0)), t) * (h / 1.22) - Vector((0, 0.16 * h * t * (1 - t) * (1 + n % 2), 0))
+    for n in range(4):
+        for h in (0.12, 0.4, 0.68, 0.94, 1.16):
+            for k in range(4):
+                sh.tube(level(n, k / 4, h), level(n, (k + 1) / 4, h), 0.004, 0.004, WIRE, sides=3)
+        for k in range(1, 14):
+            for h0, h1 in ((0.12, 0.68), (0.68, 1.16)):
+                sh.tube(level(n, k / 14, h0), level(n, k / 14, h1), 0.003, 0.003, WIRE, sides=3)
+    for n in range(34):
+        r = sh.rng.uniform(0.08, 0.25)
+        rock(sh, (sh.rng.uniform(-5.6, 5.6), r * 0.15, sh.rng.uniform(0.12, 0.8)), r, scale(hexc(0x7C776B), sh.rng.uniform(0.7, 1.05)))
+    return sh
+
+
 # The large timber house: near black brown under slate. Its walls are of the kit, which reads its timber from the module
 DARK, DARKER = hexc(0x4A3025), hexc(0x30211B)
 
@@ -224,13 +252,13 @@ def timber_house(far=False):
     return sh
 
 
-VIEWS = {"timber_house": ((14, 1.7, -36), (1, 7.5, 0)), "timber_house_far": ((14, 1.7, -36), (1, 7.5, 0)), "cyclist": ((-2.6, 1.5, -2.6), (0, 0.85, 0)), "crane_mast": ((22, 12, -45), (0, 14, 0)), "crane_top": ((40, 6, -30), (0, 0, -8)), "site_fence": ((2.5, 2.0, -9), (0, 1, 0))}
+VIEWS = {"stock_fence": ((3.5, 1.6, -7), (0, 0.6, 0)), "timber_house": ((14, 1.7, -36), (1, 7.5, 0)), "timber_house_far": ((14, 1.7, -36), (1, 7.5, 0)), "cyclist": ((-2.6, 1.5, -2.6), (0, 0.85, 0)), "crane_mast": ((22, 12, -45), (0, 14, 0)), "crane_top": ((40, 6, -30), (0, 0, -8)), "site_fence": ((2.5, 2.0, -9), (0, 1, 0))}
 
 if __name__ == "__main__":
     common.reset(SEED)
     out = os.path.join(common.ASSETS, "places")
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "wayside.glb"), [cyclist(), crane_mast(), crane_top(), site_fence(), timber_house(), timber_house(far=True)], SEED, vh.BUDGET, reach=0.7)
+    finish(os.path.join(out, "wayside.glb"), [cyclist(), crane_mast(), crane_top(), site_fence(), stock_fence(), timber_house(), timber_house(far=True)], SEED, vh.BUDGET, reach=0.7)
     if preview:
         from finds import previews
         previews(preview, VIEWS)

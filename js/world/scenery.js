@@ -2564,6 +2564,7 @@ void main() {`)
     // Whether (x, z), `radius` round it, is on a place that stands from the photos (js/world/sights.js) or a stop's hard
     // standing: the folder's cover knows neither where a stop was moved since its import
     standsOnSight(x, z, radius = 0) {
+        if (typeof Stands !== 'undefined' && Stands.holds(x, z, radius)) return true;
         if (typeof WorldSights === 'undefined' || !this.stageId) return false;
         if (this.sightPlots === undefined) this.sightPlots = WorldSights.plotsOf(this.stageId);
         if (!this.sightPlots.length) return false;
