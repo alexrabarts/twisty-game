@@ -223,6 +223,34 @@ const Roadside = {
         return geometry;
     },
 
+    // The two tall flowers of the photos, in their own colours (linear), some to a clump: a thistle of the high meadows, a
+    // magenta brush on a scaly bulb, knee high; and a large yellow hawkbit. Each on its stem
+    TALL: {
+        thistle: { stems: 4, high: [0.32, 0.6], head: 0.045, rays: 12, up: 0.95, bulb: 0.02, ray: [0.5, 0.035, 0.36], tip: [0.68, 0.09, 0.52] },
+        hawkbit: { stems: 6, high: [0.2, 0.4], head: 0.041, rays: 11, up: 0.22, bulb: 0.011, ray: [0.72, 0.36, 0.005], tip: [0.86, 0.56, 0.012] }
+    },
+    tallGeometry(seed, { stems, high, head, rays, up, bulb, ray, tip }) {
+        const random = GroundCover.random(seed), raw = Roadside.build(), green = [0.07, 0.1, 0.035];
+        for (let k = 0; k < stems; k++) {
+            const r = 0.5 * Math.sqrt(random()), a = random() * 6.283, x = Math.cos(a) * r, z = Math.sin(a) * r, h = high[0] + random() * (high[1] - high[0]), nod = 0.05 * random(), way = random() * 6.283, tx = x + Math.cos(way) * nod, tz = z + Math.sin(way) * nod, big = 0.8 + random() * 0.4;
+            const corner = (px, py, pz, sx, sy, sz, c, sway) => { raw.position.push(px, py, pz); raw.side.push(sx, sy, sz); raw.part.push(k / stems, 2, sway); raw.normal.push(0, 1, 0); raw.color.push(...c); };
+            // (two thin sheets across each other, so a stem is there from every side)
+            for (const [sx, sz] of [[0.0028, 0], [0, 0.0028]]) for (const [e, f] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) corner(f ? tx : x, f ? h : 0, f ? tz : z, sx * e, 0, sz * e, green, f);
+            for (let p = 0; p < 5; p++) {
+                const b = p / 5 * 6.283, c = b + 1.257;
+                corner(tx, h, tz, 0, -bulb * big, 0, green, 1);
+                for (const w of [b, c]) corner(tx, h, tz, Math.cos(w) * bulb * 0.8 * big, bulb * 0.5 * big, Math.sin(w) * bulb * 0.8 * big, green, 1);
+            }
+            for (let p = 0; p < rays; p++) {
+                const b = (p + random() * 0.4) / rays * 6.283, lift = up * (0.75 + 0.5 * random()), out = head * big / Math.hypot(1, lift), w = 0.75 * out * 3.1416 / rays;
+                corner(tx, h, tz, 0, bulb * 0.4, 0, ray, 1);
+                for (const e of [-1, 1]) corner(tx, h, tz, Math.cos(b) * out - Math.sin(b) * w * e, bulb * 0.4 + out * lift, Math.sin(b) * out + Math.cos(b) * w * e, tip, 1);
+            }
+            raw.ends.push(raw.position.length / 3);
+        }
+        return Roadside.finish(raw);
+    },
+
     // The geometry's first parts as a geometry of its own, over the same buffers: what is left at a share `keep`
     lod(geometry, share) {
         const ends = geometry.userData.ends;
@@ -870,7 +898,10 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 if (job.kind !== 'wide') continue;
                 // Flowers in drifts of one kind
                 const drift = R.field(x, z, 7, 27);
-                if (green > 0.5 && drift > 0.56 && h(49) < (drift - 0.5) * 2.4) R.plant(into('flower'), x, out.y - 0.02, z, h(50) * 6.283, 1, 1, out.gx, out.gz, R.PETALS[Math.floor(R.field(x, z, 31, 28) * 3.99 + (h(51) < 0.15 ? 1 : 0)) % 4]);
+                if (green > 0.5 && drift > 0.56 && h(49) < (drift - 0.5) * 2.4) {
+                    const sort = Math.floor(R.field(x, z, 31, 28) * 3.99 + (h(51) < 0.15 ? 1 : 0)) % 4, tall = h(60) < 0.6 && (sort === 3 ? 'flower1' : sort === 1 ? 'flower2' : null), tone = 0.85 + 0.3 * h(61);
+                    R.plant(into(tall || 'flower'), x, out.y - 0.02, z, h(50) * 6.283, 1, 1, out.gx, out.gz, tall ? [tone, tone, tone] : R.PETALS[sort]);
+                }
                 // Shrubs in patches, more of them on a bank than on the flat
                 const patch = R.field(x, z, 13, 29) * 0.7 + R.field(x, z, 4, 30) * 0.3;
                 if (green > 0.25 && patch > 0.55 - 0.1 * steep && h(52) < 0.34 && G.site(env, x, z, 0.75, out, job.bank)) {
@@ -1139,6 +1170,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
             for (let k = 0; k < 2; k++) kit.geometry[`shrub${k}${far ? 'far' : ''}`] = R.shrubGeometry(201 + k, far);
         }
         kit.geometry.flower = R.flowerGeometry(301);
+        kit.geometry.flower1 = R.tallGeometry(302, R.TALL.thistle);
+        kit.geometry.flower2 = R.tallGeometry(303, R.TALL.hawkbit);
         // Each stone at three splits, the finest close by
         kit.rocks = [0, 1, 2, 3].map(k => {
             const [a, b, c] = (level === 'high' ? [8, 4, 1] : [5, 2, 1]).map(split => R.rockGeometry(401 + k, split));
@@ -1358,7 +1391,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             if (chunk.from !== undefined) R.rise(chunk, now);
             for (const mesh of chunk.drawn) {
                 const kind = mesh.userData.kind, solid = /^(rock|slab|chip|shrub)/.test(kind);
-                const reach = kind.startsWith('shrub') ? L.shrub : kind === 'flower' ? L.flower : kind.startsWith('chip') ? L.chip : kind.startsWith('slab') ? L.crag : kind.startsWith('grass') ? L.grass : Infinity;
+                const reach = kind.startsWith('shrub') ? L.shrub : kind.startsWith('flower') ? L.flower : kind.startsWith('chip') ? L.chip : kind.startsWith('slab') ? L.crag : kind.startsWith('grass') ? L.grass : Infinity;
                 // (a caster just behind the camera still throws its shadow into view)
                 mesh.castShadow = solid && w.d < R.SHADOW_M;
                 mesh.visible = w.d < reach && (seen || (solid && w.d < 20));
