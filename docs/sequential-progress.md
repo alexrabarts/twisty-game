@@ -3894,3 +3894,9 @@ The owner asked for five things: the rider and the bike must touch each other on
 - The photos of the Furka show thin, pale plates of rock that stand steeply and all lean one way. Ours were grey blocks, as on the Gotthard. The two Furka legs now build their crags of plates (`Roadside.PLATES`): three plates in the room of one block, 0.56 rad off upright, along the bank and a little into it, and a paler stone.
 - Two tries were dropped. One fixed way for the whole hill left plates out in the air where a bank faced the other way; plates that leaned straight into a bank lay on it like a pavement.
 - Triangles of the crags in view at six places on Furka to Hospental: 112,444 at the worst, 93,120 with blocks; 8 to 23 percent more. The frame time was not measured.
+
+## Tall flowers, a cyclist and a tower crane (2026-12-29)
+
+- The photos on the Susten, the Furka and at the lookout show tall magenta thistles and large yellow hawkbits. Both now grow in the drifts of flowers (`Roadside.TALL`, shapes `flower1` and `flower2`), each head on its own stem, in place of 60 percent of the small pink and yellow ones.
+- A cyclist rests off the road on the Susten, and a tower crane with its site fence stands in Andermatt (sites `cyclist` and `crane`; models in `tools/blender/wayside.py`, `assets/places/wayside.glb`).
+- Left out: the snow patches in the same photos. They are of early summer, and the game's season is late summer.

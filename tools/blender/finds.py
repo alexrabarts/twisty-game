@@ -842,6 +842,25 @@ def bull(a, b):
     return CLOTH_BLACK if horn or (0.16 < a < 0.84 and 0.33 < b < 0.5) or (0.33 < a < 0.67 and 0.33 < b < 0.84) else CLOTH_YELLOW
 
 
+def previews(folder, views):
+    """A picture of each model, alone, from its eye and target in `views`."""
+    from bike_kit import render
+    os.makedirs(folder, exist_ok=True)
+    objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    for mat in bpy.data.materials:
+        if not mat.use_nodes:
+            continue
+        nodes = mat.node_tree.nodes
+        colour = nodes.new("ShaderNodeVertexColor")
+        colour.layer_name = "colour"
+        mat.node_tree.links.new(colour.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
+    for obj in objects:
+        for other in objects:
+            other.hide_render = other is not obj
+        eye, target = views[obj.name]
+        render(bpy.context.scene, os.path.join(folder, f"{obj.name}.png"), eye, target, lens=40)
+
+
 if __name__ == "__main__":
     common.reset(SEED)
     out = os.path.join(common.ASSETS, "places")
@@ -849,23 +868,9 @@ if __name__ == "__main__":
     preview = os.environ.pop("TWISTY_PREVIEW", None)
     finish(os.path.join(out, "finds.glb"), [frame(), faun(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), whaleback(), marker(), mast("mast_cross", 12, cross), mast("mast_stars", 13, stars), mast("mast_bull", 14, bull)], SEED, BUDGET, reach=0.7)
     if preview:
-        from bike_kit import render
-        os.makedirs(preview, exist_ok=True)
         views = {"frame": ((1.2, 1.6, -4.2), (0, 1.35, 0)), "faun": ((1.3, 2.1, -2.8), (-0.2, 1.3, 0.2)), "monument": ((3.0, 2.0, -7.0), (0, 2.0, 0)),
                  "bunker": ((-3.0, 2.2, -11.5), (0, 1.5, -2)), "magazine": ((2.0, 1.9, -8.0), (0, 1.2, -2)),
                  "garage": ((2.5, 1.7, -11.5), (0, 1.8, 0)), "gloves": ((0.5, 0.7, -1.0), (0, 0, 0)), "kneeler": ((-1.8, 1.1, -1.9), (0, 0.55, -0.1)), "airshaft": ((-30, 4, -46), (0, 14, 0)),
                  "gunpit": ((-3.5, 4.2, -11.0), (0, 0.2, 0)), "sleeper": ((0.8, 1.7, -3.4), (0, 0.6, 0)), "hiker": ((1.6, 1.7, -4.4), (0, 0.9, 0)), "sitter": ((-1.8, 1.3, -2.6), (0, 0.5, 0)), "whaleback": ((-3.5, 2.6, -7.5), (0, 0.3, 0)), "marker": ((-0.8, 0.9, -1.8), (0, 0.35, 0)),
                  "mast_cross": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_stars": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_bull": ((0.8, 7, -7), (0.6, 7.4, 0))}
-        objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-        for mat in bpy.data.materials:
-            if not mat.use_nodes:
-                continue
-            nodes = mat.node_tree.nodes
-            colour = nodes.new("ShaderNodeVertexColor")
-            colour.layer_name = "colour"
-            mat.node_tree.links.new(colour.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
-        for obj in objects:
-            for other in objects:
-                other.hide_render = other is not obj
-            eye, target = views[obj.name]
-            render(bpy.context.scene, os.path.join(preview, f"{obj.name}.png"), eye, target, lens=40)
+        previews(preview, views)

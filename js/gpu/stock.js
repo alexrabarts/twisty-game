@@ -34,7 +34,7 @@ const GpuStock = {
                 { geometry: c, near: R.STONE_M[1], far: L.stone, most: 4096 }
             ];
         }
-        const shrub = name.startsWith('shrub'), reach = shrub ? L.shrub : name === 'flower' ? L.flower : L.grass, edges = [0, 14, R.SIMPLE_M, 38, 65].filter(d => d < reach);
+        const shrub = name.startsWith('shrub'), reach = shrub ? L.shrub : name.startsWith('flower') ? L.flower : L.grass, edges = [0, 14, R.SIMPLE_M, 38, 65].filter(d => d < reach);
         return edges.map((near, k) => ({
             geometry: R.lod((near >= R.SIMPLE_M && kit.geometry[`${name}far`]) || kit.geometry[name], Math.min(1, R.keep(near) * 1.15 + 0.02)),
             near, far: edges[k + 1] || reach, most: 4096, cast: shrub && near < R.SHADOW_M
@@ -125,7 +125,7 @@ const GpuStock = {
         const call = new THREE.IndirectStorageBufferAttribute(new Uint32Array(levels.length * 5), 1), most = new THREE.StorageBufferAttribute(new Uint32Array(levels.map(l => Math.min(l.most, room))), 1);
         const calls = T.storage(call, 'uint', levels.length * 5), seen = T.instancedArray(levels.length, 'uint').toAtomic(), mosts = T.storage(most, 'uint', levels.length).toReadOnly();
         list.passes.push(T.Fn(() => { T.atomicStore(seen.element(T.instanceIndex), T.uint(0)); })().compute(levels.length));
-        const material = s.kit.material[solid ? name.slice(0, 4) : name.startsWith('shrub') ? 'shrub' : name === 'flower' ? 'flower' : 'wide'];
+        const material = s.kit.material[solid ? name.slice(0, 4) : name.startsWith('shrub') ? 'shrub' : name.startsWith('flower') ? 'flower' : 'wide'];
         levels.forEach((l, k) => {
             const top = Math.min(l.most, room), mats = new THREE.StorageInstancedBufferAttribute(top, 16), hues = new THREE.StorageInstancedBufferAttribute(top, 4);
             const matsOut = T.storage(mats, 'mat4', top), huesOut = T.storage(hues, 'vec4', top);
