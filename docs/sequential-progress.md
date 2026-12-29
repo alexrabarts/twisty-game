@@ -4005,3 +4005,12 @@ The owner's picture shows km 5.0 of leg 1, where the ride turns left and a two-l
 - **A lane or a track is not closed.** Nobody takes one for the way.
 - **The arrow reads the chords over 25 m, not the road's heading**: at a hairpin the heading turns past half a circle in that distance, and the arrow pointed the wrong way.
 - `world-roadworks-layout` counts the room of the meshes with these pieces in it.
+
+## Leg 3 ends at Wassen (2026-12-29)
+
+The owner: "move the end of leg 3 stop to Wassen". Legs 3 and 4 now meet on the level ground at the entrance to the village, 170 m before the turn to the Susten. Leg 3 is 9.7 km (was 5.8) and leg 4 is 17.9 km (was 21.9).
+
+- **The map has no car park at Wassen**, only the motorway's services, so the outline is drawn by hand in `tools/world/route.json`. No photo of the owner's lies near, so the stop follows none.
+- **`tools/world/movestop.mjs` can move a stop by kilometres**: it first puts the old line at the ride's nearest place to the new stop.
+- **Three mapped houses stood on the plots of the new stop** and are taken out; the ways to doors were made again (`access.mjs`), and one stand more is on the two legs (`stands.mjs`).
+- **The two legs' boards start new** (versions 4 and 2). The ids keep the name of Göschenen, as times, ghosts and settings are kept under an id. The server takes the new times once its functions are deployed again.

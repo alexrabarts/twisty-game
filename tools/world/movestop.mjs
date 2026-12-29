@@ -65,6 +65,11 @@ export function moveStop(folder, id, at = 'end') {
   if (!def.ring) throw new Error(`${id}: the stop needs its own ring in route.json (the map's areas are only read by an import)`);
   const samples = rideSamples(edges, ride.path);
   const bounds = manifest.stages.map(({ id: name, from, to }) => ({ id: name, from, to }));
+  // The old line first goes to the ride's nearest place to the stop: findStops looks for the way in from the line, and a
+  // stop may move kilometres (legs 3 and 4 from Göschenen to Wassen)
+  let near = 0;
+  for (let i = 1; i < samples.s.length; i++) if (Math.hypot(samples.x[i] - x, samples.z[i] - z) < Math.hypot(samples.x[near] - x, samples.z[near] - z)) near = i;
+  if (at === 'end') { bounds[k].to = samples.s[near]; if (bounds[k + 1]) bounds[k + 1].from = samples.s[near]; }
   const { e, n, ...rest } = def;
   const [stop] = findStops({ stopDefs: [{ ...rest, ...handArea(def, local), stage: k, at, x, z }], samples, edges, ride: ride.path, areas: [], bounds, demAt: landAt(world) });
   if (at === 'start') bounds[0].from = r2(stop.s);

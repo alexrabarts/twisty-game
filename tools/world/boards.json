@@ -4,8 +4,8 @@
   "why": "2026-12-28: the legs meet at the white house with blue shutters where the riders of the reference photos stayed, and not at the hotel car park 670 m on: this leg starts there and is longer"
  },
  "andermatt-goeschenen": {
-  "version": 3,
-  "why": "2026-12-28: the legs meet at the white house with blue shutters where the riders of the reference photos stayed, and not at the hotel car park 670 m on: this leg starts there and is shorter"
+  "version": 4,
+  "why": "2026-12-29: legs 3 and 4 meet at the entrance to Wassen, just before the turn to the Susten, and not at Göschenen's station: this leg ends there and is longer"
  },
  "susten-gadmen": {
   "version": 2,
@@ -26,5 +26,9 @@
  "lookout-andermatt": {
   "version": 2,
   "why": "2026-12-28: the legs meet at the white house with blue shutters where the riders of the reference photos stayed, and not at the hotel car park 670 m on: this leg ends there and is longer"
+ },
+ "goeschenen-susten": {
+  "version": 2,
+  "why": "2026-12-29: legs 3 and 4 meet at the entrance to Wassen, just before the turn to the Susten, and not at Göschenen's station: this leg starts there and is shorter"
  }
 }

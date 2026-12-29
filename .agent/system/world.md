@@ -679,8 +679,8 @@ The owner chose a tour from Airolo over five passes to the car park at Hospental
 |---|---|---|---|---|---|
 | 1 | `airolo-lookout` | worlds/airolo | its own import | up | station car park at Airolo, the lookout |
 | 2 | `lookout-andermatt` | worlds/gotthard | `gotthard-north` | against the ride | the lookout, a hotel car park in Andermatt |
-| 3 | `andermatt-goeschenen` | worlds/susten | its own import | down the Schöllenen | a hotel car park in Andermatt, the station car park at Göschenen |
-| 4 | `goeschenen-susten` | worlds/susten | its own import | down to Wassen, up the Meiental | Göschenen, the car park at the Susten pass |
+| 3 | `andermatt-goeschenen` | worlds/susten | its own import | down the Schöllenen | a hotel car park in Andermatt, a drawn car park at the entrance to Wassen |
+| 4 | `goeschenen-susten` | worlds/susten | its own import | up the Meiental | Wassen, the car park at the Susten pass |
 | 5 | `susten-gadmen` | worlds/susten | its own import | down | the Susten pass, the car park at Gadmen |
 | 6 | `gadmen-innertkirchen` | worlds/haslital | its own import | down the Gadmental | the car park at Gadmen, a car park in Innertkirchen on the Grimsel road |
 | 7 | `innertkirchen-guttannen` | worlds/haslital | its own import | up the Haslital | Innertkirchen, the car park at Guttannen |
@@ -688,7 +688,7 @@ The owner chose a tour from Airolo over five passes to the car park at Hospental
 | 9 | `grimsel-furka` | worlds/furka | its own import | down to Gletsch, up the Furka | the car park at the Grimsel pass, the public car park on the Uri side of the Furka pass |
 | 10 | `furka-hospental` | worlds/furka | its own import | down to Realp, along the valley | the Furka pass, the car park at the west edge of Hospental |
 
-- **Where legs 3 and 4 meet.** The owner's leg 3 ends at Wassen. The map has no car park or rest area there that a rider can reach (only the motorway's services) and none on the Susten road before the pass, so the stop rule cannot place one: legs 3 and 4 meet at the station car park at Göschenen, the last before Wassen, 4 km up the valley.
+- **Where legs 3 and 4 meet.** At the entrance to Wassen, 170 m before the turn to the Susten (the owner, 2026-12-29: "move the end of leg 3 stop to Wassen"). The map has no car park there that a rider can reach, so its outline is drawn by hand on the level ground on the right of the road (`stops.end.ring` in `tools/world/route.json`). They met at Göschenen's station until then, and the stages' ids keep that name, as times, ghosts and settings are kept under an id.
 - **Where legs 5 and 6 meet.** worlds/susten ends at the car park at Gadmen and worlds/haslital starts there: the two folders hold the same stop, each its own copy (the same area, the same slots), as worlds/gotthard and worlds/susten meet at Andermatt.
 - **Where legs 6 and 7 meet.** No public car park lies within 300 m of the village's junction of the Susten and Grimsel roads. Leg 6 ends at the car park nearest it on the Grimsel road (by road), so leg 6 rides through the junction and leg 7 starts past it.
 - **Where legs 8 and 9 meet.** worlds/haslital ends at the car park at the Grimsel pass and worlds/furka starts there: each folder holds its own copy of the stop (the same area and slots), as at Gadmen.

@@ -12,16 +12,18 @@
       25527
     ]
   },
-  "world-andermatt-goeschenen-v3": {
+  "world-andermatt-goeschenen-v4": {
     "kind": "stage",
-    "gates": 2,
-    "metres": 5815,
+    "gates": 4,
+    "metres": 9719,
     "gateFloorsMs": [
       35723,
       38196,
-      17614
+      19395,
+      21264,
+      21424
     ],
-    "floorMs": 91533
+    "floorMs": 136002
   },
   "world-furka-hospental-v1": {
     "kind": "stage",
@@ -53,24 +55,22 @@
     ],
     "floorMs": 144641
   },
-  "world-goeschenen-susten-v1": {
+  "world-goeschenen-susten-v2": {
     "kind": "stage",
-    "gates": 10,
-    "metres": 21851,
-    "floorMs": 260669,
+    "gates": 8,
+    "metres": 17947,
     "gateFloorsMs": [
-      23292,
-      21631,
-      27560,
-      24887,
-      24882,
-      20690,
-      23287,
-      22067,
-      22398,
-      25877,
-      24098
-    ]
+      28295,
+      24845,
+      24842,
+      20774,
+      23243,
+      22109,
+      22399,
+      25846,
+      24099
+    ],
+    "floorMs": 216452
   },
   "world-gotthard-north-v3": {
     "kind": "stage",

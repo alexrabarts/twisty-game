@@ -201,7 +201,7 @@ One ride, Andermatt over the Schöllenen to Göschenen, down to Wassen, up the M
 | Stop | Kind | Area | Way in |
 | --- | --- | --- | --- |
 | Start of `andermatt-goeschenen` | `hotel` | the public car park at the south-west edge of Andermatt (the Gotthard leg's start) | direct |
-| End of `andermatt-goeschenen`, start of `goeschenen-susten` (line s 6 421.8) | `carpark` | the station's public car park at Göschenen (`legStart`) | by road, turn-in at s 6 481.8 |
+| End of `andermatt-goeschenen`, start of `goeschenen-susten` (line s 10 325.8) | `carpark` | an area drawn by hand at the entrance to Wassen (`legStart`, `raise`; moved from Göschenen's station with `tools/world/movestop.mjs`) | direct, turn-in at s 10 385.8 |
 | End of `goeschenen-susten`, start of `susten-gadmen` (line s 28 272.7) | `carpark` | the public car park at the Susten pass (`legStart`) | direct, turn-in at s 28 332.7 |
 | End of `susten-gadmen` (line s 44 059.6) | `carpark` | the public car park at the west edge of Gadmen, where leg 6 will start | by road, turn-in at s 44 119.6 |
 

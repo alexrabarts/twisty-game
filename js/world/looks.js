@@ -54,11 +54,11 @@ const WorldLooks = {
     ],
     // Legs 3 to 5 (worlds/susten): clear all the way, as every photo within 1 km of them (two trips, early September,
     // mornings and late afternoons), in the morning's low light for their first part. Leg 3 down the Schöllenen to
-    // Göschenen, 6.4 km; leg 4 down to Wassen and up the Meiental to the Susten pass, 21.9 km (a cloud first set over the
+    // Wassen, 9.7 km; leg 4 up the Meiental to the Susten pass, 17.9 km (a cloud first set over the
     // pass put its skyline 3.3 degrees from the photos'); leg 5 down to Gadmen, 15.8 km (likewise its first 3 km)
     'andermatt-goeschenen': [
-        { from: 0, to: 0.3, look: { ...WORLD_LOOK_BASE, timeOfDay: 'dawn', weather: 'clear' } },
-        { from: 0.3, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
+        { from: 0, to: 0.18, look: { ...WORLD_LOOK_BASE, timeOfDay: 'dawn', weather: 'clear' } },
+        { from: 0.18, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
     'goeschenen-susten': [
         { from: 0, to: 0.1, look: { ...WORLD_LOOK_BASE, timeOfDay: 'dawn', weather: 'clear' } },
