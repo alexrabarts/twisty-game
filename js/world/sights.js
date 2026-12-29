@@ -30,7 +30,7 @@ class WorldSights {
                 solids: [
                     { x: 0, z: 4.95, along: 15.3, across: 18.6, label: 'restaurant' },
                     { x: 17.6, z: 6.8, along: 11.2, across: 16.8, label: 'restaurant' },
-                    { x: -15, z: 13.8, along: 8, across: 11.6, label: 'house' }
+                    { x: -13.85, z: 13.8, along: 8, across: 9.3, label: 'house' }
                 ],
                 plots: [{ x: 5, z: 2, along: 26, across: 46 }],
                 // (its terrace: no car's bay on it)
@@ -96,7 +96,44 @@ class WorldSights {
                 stages: ['andermatt-goeschenen'], asset: 'assets/places/finds.glb', x: -444, z: -1523, yaw: 0.314, reachM: 20,
                 plots: [{ x: 0, z: 0, along: 9, across: 10 }, { x: 8.5, z: 2.5, along: 7, across: 8 }],
                 pieces: [['bunker', 0, 0, 0], ['magazine', 8.5, 2.5, 0.12]]
-            })
+            }),
+            // The hut of a garage by the road into Innertkirchen, and a bike of the group that fell over in its yard
+            garage: Object.freeze({
+                stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen'], asset: 'assets/places/finds.glb', x: -27491.3, z: -7806.7, yaw: -1.107, reachM: 6,
+                solids: [{ x: 0, z: 3.7, along: 7.4, across: 9.6, label: 'hut' }, { x: -6.5, z: 2.8, along: 5, across: 3.4, label: 'tent' }],
+                plots: [{ x: -1.5, z: 1, along: 15, across: 17 }],
+                pieces: [['garage', 0, 0, 0], ['kneeler', 1.7, -1.5, 0.1, 0.07], ['gloves', 0.1, -1.6, 0.4, 0.07]],
+                bikes: [{ id: 'bike07_mt09_black', x: 1.5, z: -2.5, turn: 1.45, up: 0.07, down: true }]
+            }),
+            // The vent of the road tunnel over the gorge under Andermatt, a tilted beam of concrete out of the hill
+            airshaft: Object.freeze({
+                stages: ['andermatt-goeschenen'], asset: 'assets/places/finds.glb', x: -230, z: -1938, yaw: -0.708, reachM: 6,
+                plots: [{ x: 0, z: -1, along: 38, across: 10 }], pieces: [['airshaft', 0, 0, 0]]
+            }),
+            // The old lane of Andermatt (WorldSurfaces.STREETS): the houses at its edge, which the import left out for the
+            // width it gave the road. The inn with its arcade stands on its own outline of the map, the others where the
+            // lane has room between the folders' houses
+            inn: WorldSights.onLane('arcade', 472.66, -253.47, 0.552, {
+                solids: [{ x: 0, z: 6.5, along: 7.8, across: 13.4, label: 'house' }, ...[-6.34, -2.11, 2.11, 6.34].map(x => ({ x, z: 0.33, along: 0.7, across: 0.72, label: 'pillar' }))],
+                pieces: [['flag_white', -2.05, 0, 0], ['flag_yellow', 2.05, 0, 0], ['sign', 6.35, 0, 0], ['firewood', 5.3, 2.52, 0], ['board', -3.7, -0.45, 0.2], ['bollard', 7.2, -0.7, 0], ['bollard', -7.2, -0.7, 0], ['bench', -4.3, 2.5, 0]]
+            }),
+            timber: WorldSights.onLane('planked', 478.06, -267.59, -2.59, { pieces: [['flag_red', 0, 0, 0], ['bench', 1.1, -0.06, 0], ['firewood', -4.48, 4.2, Math.PI / 2], ['lamp', -3.7, 0, 0]] }),
+            timberEast: WorldSights.onLane('planked', 552.54, -285.64, 0.245, { pieces: [['bench', 1.1, -0.06, 0], ['flag_green', 0, 0, 0], ['bollard', -5, -0.6, 0]] }),
+            steel: WorldSights.onLane('rusted', 564.52, -288.66, 0.322, {}),
+            shingled: WorldSights.onLane('shingled', 463.7, -258.85, -2.613, { pieces: [['flag_red', 0.3, 0, 0], ['bollard', -7.2, -0.6, 0], ['bench', 4.9, -0.06, 0]] }),
+            shingledMid: WorldSights.onLane('shingled', 576.79, -302.45, -2.82, { pieces: [['flag_yellow', 0.3, 0, 0], ['flag_red', -3.1, 0, 0], ['bollard', 7.2, -0.6, 0], ['bollard', -7.2, -0.6, 0], ['lamp', -6.5, 0, 0]] }),
+            timberFar: WorldSights.onLane('planked', 619.25, -308.24, 0.353, { pieces: [['flag_red', 0, 0, 0], ['bench', 1.1, -0.06, 0], ['bollard', 5, -0.6, 0]] })
+        });
+    }
+
+    // A house of the old lane as a site of its own: its front's middle on (x, z), its small things in the house's frame
+    static get LANE_HOUSES() { return { arcade: [10.4, 13.4], shingled: [8.5, 13.6], planked: [8, 8.8], rusted: [9, 9.6] }; }
+    static onLane(node, x, z, yaw, { pieces = [], solids = null }) {
+        const [along, across] = WorldSights.LANE_HOUSES[node];
+        return Object.freeze({
+            stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/oldtown.glb', x, z, yaw, reachM: 6,
+            solids: solids || [{ x: 0, z: along / 2, along, across, label: 'house' }], plots: [{ x: 0, z: along / 2 - 0.6, along: along + 1.2, across: across + 0.6 }],
+            pieces: [[node, 0, 0, 0], ...pieces]
         });
     }
 
@@ -105,13 +142,15 @@ class WorldSights {
         return Object.freeze({
             table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], pingpong: [1.6, 2.8, 'table'], fondue: [0.9, 1.5, 'table'],
             frame: [0.24, 1.42, 'sign'], faun: [1, 4.8, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'],
+            kneeler: [1, 0.7, 'rider'], bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], firewood: [0.5, 2.4, 'firewood'],
+            garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
             parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'bollard', 'bench', 'firewood', 'sign', 'lamp', 'board']); }
 
     // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
-    static get FOOT() { return Object.freeze({ hotel: 3.4, lodge: 2.8 }); }
+    static get FOOT() { return Object.freeze({ hotel: 3.4, lodge: 2.8, arcade: 0.8, shingled: 0.8, planked: 0.8, rusted: 0.8, airshaft: 14 }); }
 
     static sitesOf(stage) {
         return Object.values(WorldSights.SITES).filter(site => site.stages.includes(stage));
@@ -140,6 +179,7 @@ class WorldSights {
                 const solid = WorldSights.PIECES[node];
                 if (solid) out.push(WorldSights.box(site, { x, z, along: solid[0], across: solid[1], label: solid[2] }, turn));
             }
+            for (const b of site.bikes || []) out.push(WorldSights.box(site, { x: b.x, z: b.z, along: 2.1, across: b.down ? 1.2 : 0.75, label: 'parked bike' }, b.turn));
         }
         return out;
     }
@@ -148,7 +188,7 @@ class WorldSights {
     // steps, each to the roof
     static get HOUSE_M() { return 20; }
     static housesOf(stage) {
-        return WorldSights.sitesOf(stage).flatMap(site => (site.solids || []).filter(b => b.label !== 'steps').map(b => ({ ...WorldSights.box(site, b), highM: WorldSights.HOUSE_M })));
+        return WorldSights.sitesOf(stage).flatMap(site => (site.solids || []).filter(b => b.label !== 'steps' && b.label !== 'pillar').map(b => ({ ...WorldSights.box(site, b), highM: WorldSights.HOUSE_M })));
     }
 
     // Whether (x, z) is among the tables of a site's terrace, at a stop (CarPark lays no bay there)
@@ -255,11 +295,36 @@ class WorldSights {
                 group.add(mesh);
             }
         }
+        this.standBikes(site, group, base);
         if (this.env.group) this.env.group.add(group);
         if (this.env.onMeshBuilt) this.env.onMeshBuilt(group);
         this.addSolids();
         return group;
     }
+
+    // A site's bikes with nobody on them, one mesh each once its file is in: on the side stand, or where `down` lying on
+    // its side as it fell
+    standBikes(site, group, base) {
+        if (!site.bikes || typeof BikeModels === 'undefined' || !BikeModels.parked || typeof CarModels === 'undefined') return;
+        for (const b of site.bikes) {
+            BikeModels.parked(b.id).then(geometry => {
+                const p = WorldSights.at(site, b.x, b.z), y = this.groundAt(p.x, p.z);
+                const mesh = new THREE.Mesh(geometry, CarModels.mergedFinish());
+                mesh.name = 'parked-bike';
+                mesh.rotation.set(0, site.yaw + b.turn, b.down ? -WorldSights.DOWN * Vehicle.LEFT : 0, 'YXZ');
+                mesh.updateMatrix();
+                const low = b.down ? new THREE.Box3().setFromBufferAttribute(geometry.attributes.position.clone().applyMatrix4(mesh.matrix)).min.y : 0;
+                mesh.position.set(p.x - site.x, (y === null ? base : y) + (b.up || 0) - base - low, p.z - site.z);
+                mesh.castShadow = mesh.receiveShadow = true;
+                mesh.userData.small = true;
+                group.add(mesh);
+                if (this.env.onMeshBuilt) this.env.onMeshBuilt(mesh);
+            }).catch(error => console.warn(`world sights: a ${b.id} did not load; its place stays empty`, error));
+        }
+    }
+
+    // How far past the lean of its stand a fallen bike lies over, rad: onto its bar's end and its foot peg
+    static get DOWN() { return 1.2; }
 
     // The solid pieces stop the bike as a building does: Scenery.houseAt asks its props first, and the sights there
     addSolids() {

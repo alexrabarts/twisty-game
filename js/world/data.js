@@ -718,8 +718,15 @@ class WorldData {
         const list = [];
         // (a mapped building that is a cable car's station is drawn as the station: js/world/cablecars.js)
         const stations = new Set(((this.manifest && this.manifest.cableCars && this.manifest.cableCars.buildings) || []).map(([x, z]) => `${Math.round(x * 1000)},${Math.round(z * 1000)}`));
+        // (and one under a place modelled from the photos is drawn as that place: js/world/sights.js)
+        const plots = typeof WorldSights === 'undefined' || !this.manifest ? [] : (this.manifest.stages || []).flatMap(stage => WorldSights.plotsOf(stage.id));
+        const modelled = (x, z) => plots.some(p => {
+            const dx = x - p.x, dz = z - p.z, c = Math.cos(p.heading), s = Math.sin(p.heading);
+            return Math.abs(dx * c - dz * s) <= p.across / 2 && Math.abs(dx * s + dz * c) <= p.along / 2;
+        });
         for (let o = 0; o + WorldData.BUILDING_BYTES <= view.byteLength; o += WorldData.BUILDING_BYTES) {
             if (stations.size && stations.has(`${view.getInt32(o, true)},${view.getInt32(o + 4, true)}`)) continue;
+            if (plots.length && modelled(view.getInt32(o, true) / 1000, view.getInt32(o + 4, true) / 1000)) continue;
             list.push({
                 x: view.getInt32(o, true) / 1000, z: view.getInt32(o + 4, true) / 1000, w: view.getUint16(o + 8, true) / 10, d: view.getUint16(o + 10, true) / 10,
                 heading: view.getInt16(o + 12, true) / 1e4, h: view.getUint8(o + 14) / 2, kind: view.getUint8(o + 15),
