@@ -3962,3 +3962,11 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Each takes the place of a common house with the same walls, eaves and door, so no way, step or footing moved and no data was made again.
 - Measured in Andermatt at the top level (laptop, WebGL), two runs each: 17.7 and 18.0 ms with them, 18.2 and 18.0 without; 65,200 triangles of houses in both.
 - Left out: the clipped gable of the photo's chalet (the kit has straight ridges only).
+
+## Firewood, benches and fences by rule (2026-12-29)
+
+- `js/world/farmyard.js` stands firewood and benches at about four houses in ten where the land has room, and stock fences
+  along the pastures near buildings, on every leg. Until now each stood only at the sites placed by hand.
+- Looked at in WebGL on gadmen-innertkirchen and goeschenen-susten and in WebGPU on furka-hospental.
+- `house-footing` failed on one hut on gotthard-north and lookout-andermatt since the hut's footing was drawn 1.5% inside its
+  boards: the ring of land it asks shrank with it. The ring is asked round the whole footprint again; gotthard-north reads 0.

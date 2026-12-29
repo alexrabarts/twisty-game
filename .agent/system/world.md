@@ -1011,3 +1011,16 @@ The owner: a leg should end at a place the reference photos show, somewhere the 
 - **Lengthening a ride at its start** (`tools/world/leadin.mjs <folder> <neighbour> <uses>`): where another folder rides the road on from the ride's first node, its first path rows become this folder's new start, with their road shape, land, junctions and houses, and every distance along the ride moves up. After it: `limits.mjs`, `rail.mjs`, `movestop.mjs <folder> <stage> start`, `access.mjs`, `tour.mjs`, `ghost-gates.mjs`, in that order.
 - **Moving a stop** (`tools/world/movestop.mjs <folder> <stage> [start]`; `start` for the first stage's start stop): the stop is given in `tools/world/route.json` with a hand-drawn `ring`, the `row` its bikes stand in and the `turnIn` where riders leave the road. The tool moves the stop, the line and the checkpoints, seals the folder and writes the board's course; then run `tools/world/ghost-gates.mjs`. Road and land stay as they are; mapped houses under a site's plots are taken out of the folder, so run `access.mjs` after it. A moved line is a new course, so the leg needs a new board version (`tools/world/boards.json`, `js/world/tour.js`), and the functions must be deployed before a record on it counts.
 - **Check.** `tests/unit/world-sights.test.js`.
+
+## Yards and fences by rule
+
+`js/world/farmyard.js` puts firewood, benches and stock fences where a world's own data asks for them; no place is named.
+
+- `YardRule.piecesOf(house)` reads a house as Scenery poses it. Firewood goes against a flank, a bench beside the front
+  door, at the shares `RULE.wood` and `RULE.bench`. Each has a second place to try when the first has no room.
+- `Farmyard.yardOf` asks the land and the roads, ways, streams, steps and other houses. The answer is kept by the posed house.
+- Fences stand `RULE.outM` past the road's edge, on grass cover, in stretches of `RULE.chunkM` with a building within
+  `RULE.farmM`. `GroundCover.site` says where a post may stand. A run breaks at a way, a stream, a wood or a step.
+- A stretch is made in steps of `Farmyard.STEP_MS` a frame. All of it is solid (`Scenery.props`).
+- The models are `assets/places/yard.glb` (`tools/blender/yard.py`). The heavier `firewood`, `bench` and `stock_fence` of the
+  old town and wayside files stay for the sites placed by hand.
