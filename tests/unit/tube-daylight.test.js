@@ -87,8 +87,8 @@ describe('the sun in a gallery', () => {
 const KNOWN = {
     'airolo-lookout': { galleries: 2, dark: 0, lit: 0 },
     'lookout-andermatt': { galleries: 3, dark: 2, lit: 1 },
-    'andermatt-goeschenen': { galleries: 5, dark: 2, lit: 1 },
-    'goeschenen-susten': { galleries: 2, dark: 6, lit: 1 },
+    'andermatt-goeschenen': { galleries: 5, dark: 3, lit: 1 },
+    'goeschenen-susten': { galleries: 2, dark: 5, lit: 1 },
     'susten-gadmen': { galleries: 0, dark: 14, lit: 1 },
     'gadmen-innertkirchen': { galleries: 1, dark: 2, lit: 0 },
     'innertkirchen-guttannen': { galleries: 2, dark: 3, lit: 0 },

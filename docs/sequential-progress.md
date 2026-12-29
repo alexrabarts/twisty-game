@@ -4027,3 +4027,14 @@ The owner wants to walk round the bunker the tour will end at, and to get off th
 - **The clock runs on** while he walks, so a walk gives no gain in a timed ride.
 - **At a run the hips do not sink**: feet held to the ground over a whole running stride put him in a deep lunge, so they leave the ground at the ends of it.
 - Looked at in the page at all eleven places, five of them on WebGPU too; a gamepad and a real phone were not tried.
+
+## Legs 11 to 13: over the Oberalp to the bunker (2026-12-29)
+
+- **The tour goes on from Hospental**: up to the Oberalp pass, down to Disentis and up the Val Medel, 46 km in one new folder, `worlds/medel`. They are numbered 11 to 13 until the legs over the Bernese Oberland come before them.
+- **The last stop is a yard of concrete before a hall in the hill**, with a landing ring under a camouflage net, and a chalet that is a mock-up. The hall and the yard are placed from the 2 m height model.
+- **The bunker is walked on foot**: see `.agent/system/ui.md`, "The bunker". A helicopter stands in the hall.
+- **The heights come from swisstopo**; the catalogue did not answer, so `tools/world/cache.mjs` can ask for a tile by its fixed address.
+- **Signs of the diversions**: their grey backs stood 10 mm from the board and flickered from far off; 12 mm now.
+- **`tube-daylight`**: one tunnel moved with the stop at Wassen from leg 4 to leg 3, so the counts moved between the two rows (dark 2 to 3 and 6 to 5); the sum is as it was.
+- **`model-coplanar`** judges the rooms of the bunker at 60 m, as they are seen only from inside them; the longest is 30 m.
+- Looked at in the page on all three legs (WebGL) and in the hall and the yard on WebGPU too. A phone was not tried, and the frame time was not measured.

@@ -61,6 +61,27 @@ class WorldSights {
                     ['lodge', 0, 0, 0], ['pavilion', 6.1, 22.65, 0], ['pingpong', 4.6, 19.6, 0.12], ['fondue', -3.2, 15.2, 0.3], ['rose', 1.4, 20.6, 0.8]
                 ]
             }),
+            // The end of the tour, from the photos of the Val Medel: the hall's front with its door of twelve leaves and the
+            // ring painted before it, and beside it the chalet that is only a mock-up. js/world/bunker.js holds what is
+            // under it. The map has the chalet's outline and not the hall's; the hall stands along the cut wall of the 2 m height
+            // model, which has the yard before it and the roof 10 m over the yard
+            bunkerHall: Object.freeze({
+                stages: ['disentis-bunker'], asset: 'assets/places/bunker.glb', x: 19433, z: 417, yaw: 2.356, reachM: 45,
+                solids: [
+                    { x: 0, z: 6, along: 12.4, across: 14.2, label: 'wall' }, { x: -12.4, z: 6.4, along: 11.6, across: 10.6, label: 'wall' }, { x: -16.85, z: -2.7, along: 7.2, across: 1.8, label: 'ramp' },
+                    { x: 8.6, z: -0.6, along: 3.4, across: 3, label: 'wall' }, { x: 11.2, z: -3.8, along: 4.4, across: 3, label: 'wall' }, { x: 13.6, z: -7.8, along: 4.6, across: 2.8, label: 'wall' }, { x: 15.7, z: -12.2, along: 4.8, across: 2.4, label: 'wall' },
+                    // (the poles of the camouflage net over the ring)
+                    ...[-10.2, -3, 4.2].flatMap(x => [-24.2, -9.8].map(z => ({ x, z, along: 0.2, across: 0.2, label: 'pillar' })))
+                ],
+                plots: [{ x: -4, z: 4, along: 20, across: 34 }, { x: -2, z: -14, along: 24, across: 34 }],
+                pieces: [['front', 0, 0, 0], ['pad', -3, -17, 0, 0.02], ['net', -3, -17, 0], ...Array.from({ length: 12 }, (_, k) => ['leaf', 5.35 - k * 10.7 / 12, 0.25, 0])]
+            }),
+            chalet: Object.freeze({
+                stages: ['disentis-bunker'], asset: 'assets/places/bunker.glb', x: 19464.6, z: 490.9, yaw: Math.PI / 2, reachM: 30,
+                solids: [{ x: 0, z: 5.5, along: 11, across: 12, label: 'house' }, { x: 7.7, z: 3.6, along: 6.2, across: 3.4, label: 'house' }],
+                plots: [{ x: 1.7, z: 4, along: 18, across: 20 }],
+                pieces: [['chalet', 0, 0, 0], ['steel_post', 7, -33, 0.4], ['shot_sign', 108, -78, 2.2]]
+            }),
             // The village church, which the import leaves out (it takes no building the map calls sacred): the tower with the
             // red dome in the photo from the garden's steps
             church: Object.freeze({
@@ -208,13 +229,14 @@ class WorldSights {
             kneeler: [1, 0.7, 'rider'], sleeper: [1, 2.6, 'bench'], hiker: [1.2, 1.2, 'stone'], sitter: [0.8, 0.8, 'stone'], whaleback: [2.3, 5.8, 'stone'], marker: [0.3, 0.3, 'stone'], cyclist: [1.7, 0.5, 'cyclist'], crane_mast: [5.2, 5.2, 'crane'], crane_top: null, site_fence: [0.7, 10.8, 'fence'], stock_fence: [0.4, 10.9, 'fence'], mast_cross: [0.2, 0.2, 'flag mast'], mast_stars: [0.2, 0.2, 'flag mast'], mast_bull: [0.2, 0.2, 'flag mast'],
             gunpit: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, firewood: [0.5, 2.4, 'firewood'],
             garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
-            parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null, timber_house: null
+            parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null, timber_house: null,
+            front: null, leaf: null, pad: null, net: null, chalet: null, steel_post: [1.24, 1.24, 'post'], shot_sign: [0.2, 0.2, 'sign']
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'firewood', 'sign', 'lamp', 'board']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'firewood', 'sign', 'lamp', 'board', 'steel_post', 'shot_sign']); }
 
     // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
-    static get FOOT() { return Object.freeze({ hotel: 3.4, lodge: 2.8, arcade: 0.8, shingled: 0.8, planked: 0.8, rusted: 0.8, airshaft: 14, timber_house: 1.5 }); }
+    static get FOOT() { return Object.freeze({ front: 1.5, chalet: 1.2, hotel: 3.4, lodge: 2.8, arcade: 0.8, shingled: 0.8, planked: 0.8, rusted: 0.8, airshaft: 14, timber_house: 1.5 }); }
 
     static sitesOf(stage) {
         return Object.values(WorldSights.SITES).filter(site => site.stages.includes(stage)).concat(WorldSights.standSites(stage));
@@ -354,11 +376,12 @@ class WorldSights {
                 console.warn(`world sights: no node ${name} in ${site.asset}; left out`);
                 continue;
             }
+            const flat = node === 'pad';
             const parts = typeof Scenery !== 'undefined' ? Scenery.dress(raw, Scenery.surfaceMaps) : raw;
             const own = spots.filter(p => p.node === node);
             for (const part of parts) {
                 const mesh = new THREE.InstancedMesh(part.geometry, part.material, own.length);
-                own.forEach((p, n) => mesh.setMatrixAt(n, matrix.compose(new THREE.Vector3(p.x - site.x, p.y - base, p.z - site.z), turn.setFromAxisAngle(up, p.yaw), one)));
+                own.forEach((p, n) => mesh.setMatrixAt(n, matrix.compose(new THREE.Vector3(p.x - site.x, p.y - base, p.z - site.z), flat ? this.layFlat(p, turn) : turn.setFromAxisAngle(up, p.yaw), one)));
                 mesh.name = `sight:${name}`;
                 mesh.userData.level = level;
                 mesh.visible = level !== 'far';
@@ -378,6 +401,12 @@ class WorldSights {
         if (this.env.onMeshBuilt) this.env.onMeshBuilt(group);
         this.addSolids();
         return group;
+    }
+
+    // Paint on the ground lies as the ground does: the turn of a piece whose up is the slope of the 4 m round it
+    layFlat(p, turn) {
+        const h = 4, y = (x, z) => this.groundAt(x, z) ?? p.y, n = new THREE.Vector3(y(p.x - h, p.z) - y(p.x + h, p.z), 2 * h, y(p.x, p.z - h) - y(p.x, p.z + h)).normalize();
+        return turn.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw));
     }
 
     // A site's bikes with nobody on them, one mesh each once its file is in: on the side stand, or where `down` lying on

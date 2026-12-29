@@ -84,7 +84,7 @@ class WorldRail {
         }
     }
 
-    static get WHOLE() { return Object.freeze(['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka']); }
+    static get WHOLE() { return Object.freeze(['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka', 'medel']); }
     static wholeOf(base) {
         const name = /^(?:worlds\/)?([a-z]+)\/$/.exec(base || '');
         return name && WorldRail.WHOLE.includes(name[1]) && (name[1] === 'world') === (base === 'world/') ? `assets/rail/${name[1]}.json` : null;

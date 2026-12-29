@@ -373,7 +373,7 @@ class Diversion {
             const a = k * Math.PI / 8, b = (k + 1) * Math.PI / 8;
             const p = t => [r * Math.cos(t), cy + r * Math.sin(t), z], q = t => [u(832 - 180 * Math.cos(t)), v(192 - 180 * Math.sin(t))];
             round.push([[[0, cy, z], p(b), p(a)], [[u(832), v(192)], q(b), q(a)]]);
-            round.push([[[0, cy, z + 0.01], [p(a)[0], p(a)[1], z + 0.01], [p(b)[0], p(b)[1], z + 0.01]], [grey, grey, grey]]);
+            round.push([[[0, cy, z + 0.012], [p(a)[0], p(a)[1], z + 0.012], [p(b)[0], p(b)[1], z + 0.012]], [grey, grey, grey]]);
         }
         for (const [i, [word, left]] of [['it', true], ['it', false], ['de', true], ['de', false]].entries()) {
             // The picture's x (0 to 640) grows to the viewer's right, so the element's x falls with it
@@ -382,7 +382,7 @@ class Diversion {
             const [near, far] = left ? [end, back] : [back, end];
             const quad = [[near, 0], [near, 1], [far, 1], [far, 0]], nose = left ? [[point, 0.5], [end, 1], [end, 0]] : [[end, 0], [end, 1], [point, 0.5]];
             const list = [quad, nose].map(corners => [corners.map(c => at(...c)), corners.map(c => map(...c))]);
-            const behind = list.map(([corners]) => [corners.slice().reverse().map(p => [p[0], p[1], z + 0.01]), corners.map(() => grey)]);
+            const behind = list.map(([corners]) => [corners.slice().reverse().map(p => [p[0], p[1], z + 0.012]), corners.map(() => grey)]);
             out[`divert-${word}-${left ? 'left' : 'right'}`] = [...list, ...behind, ...round];
         }
         return out;

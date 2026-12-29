@@ -548,8 +548,10 @@ class LeaderboardService {
                 ghosts: Array.isArray(result.data.ghosts) ? result.data.ghosts : []
             };
         } catch (error) {
-            console.error('Failed to fetch leaderboard:', error);
-            return { success: false, error: error.message };
+            // (a leg the service refuses by its id is newer than the service: it has no board yet, which is no failure)
+            const unknown = /invalid-argument$/.test(error.code || '');
+            if (!unknown) console.error('Failed to fetch leaderboard:', error);
+            return { success: false, error: error.message, unknown };
         }
     }
 

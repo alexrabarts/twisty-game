@@ -36,6 +36,8 @@ const DRAW = [
     // A house within Scenery.HOUSE_NEAR_M; beyond it stands as its far level
     [/^village\/houses\.glb/, 300, 'node'],
     [/^(forts|rail)\//, 1000, 'node'],
+    // The rooms of the bunker, seen from inside them alone: the tunnel is the longest, 30 m
+    [/^places\/bunker_inside\.glb/, 60, 'node'],
     // A house's fine level within WorldSights.FAR_M, its plain one past it; the small things within NEAR_M
     [/^places\/.*:$|^places\/.*_far/, 1000, 'node'],
     [/^places\//, 300, 'node'],

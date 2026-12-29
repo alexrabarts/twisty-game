@@ -45,7 +45,10 @@ export const PLACES = [
     { key: 'Grimsel', name: 'Grimsel', kind: 'pass', side: 'w' },
     { key: 'Gletsch', name: 'Gletsch', kind: 'town', side: 's' },
     { key: 'Furka', name: 'Furka', kind: 'pass', side: 'n' },
-    { key: 'Realp', name: 'Realp', kind: 'town', side: 's' }
+    { key: 'Realp', name: 'Realp', kind: 'town', side: 's' },
+    { key: 'Oberalp', name: 'Oberalp', kind: 'pass', side: 's' },
+    { key: 'Disentis', name: 'Disentis', kind: 'town', side: 'n' },
+    { key: 'Val Medel', name: 'Val Medel', kind: 'view', side: 'w' }
 ];
 
 const option = (argv, name, fallback) => {

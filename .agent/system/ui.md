@@ -181,7 +181,7 @@ A ghost is a timed world ride ridden again beside the player: a see-through bike
 
 - The podium counts points: the ten fastest riders of a leg score `POINTS`, each rider once a leg. Equal points: more records, then more legs, then the name.
 - A rider is a name on the board. Rows carry no account (the uid is never sent), so two people with one name count as one rider.
-- One page load asks for each built leg once (four calls at a time) and keeps the rows for `FRESH_MS` in `localStorage.twistyBoards`; a sent time drops them (`RunSession.submit`). When any leg does not answer, the podium stays empty and says so: points from some of the legs would put the wrong rider on top.
+- One page load asks for each built leg once (four calls at a time) and keeps the rows for `FRESH_MS` in `localStorage.twistyBoards`; a sent time drops them (`RunSession.submit`). A leg the service refuses by its id (released before the functions that know it) is a board with no times. When any other leg does not answer, the podium stays empty and says so: points from some of the legs would put the wrong rider on top.
 - Proofs: `tests/unit/boards.test.js`; `tools/home-check.mjs` (a stand-in service); `tools/modal-check.mjs` `menu-boards`.
 
 ## Off the bike and on foot
@@ -192,3 +192,13 @@ A ghost is a timed world ride ridden again beside the player: a see-through bike
 - `OnFootBody` takes the player's own rider off the bike and walks it with `Vehicle.rigLimb`; `close()` puts back every place and turn it changed.
 - `PhotoSpots.LIST` holds the places of the reference photos where a picture is taken: a site of `WorldSights.SITES`, and in that site's own metres where the rider stands, the camera's eye and its aim. A new row needs nothing more. The places found are kept in this browser under `twistyPhotoSpots`.
 - On a touch screen the left half walks and the right half turns the view.
+- **Doors.** `Bunker.DOORS` (`js/world/bunker.js`) are doors of a sight: E at one fades to black and puts him in a place of its own, whose walk, walls and words come from that place and not from the world. `OnFootSession.goIn`, `goOut` and `draw` do it; the ride's scene is not drawn meanwhile.
+- **LOOK AROUND (X)** on the result card of a leg opens the walk where the bike is parked; X puts him back on the card.
+
+### The bunker
+
+Under the last stop of the tour. The chalet beside it is a mock-up: painted windows over a bare shell, and a wood pile that is a door. `assets/places/bunker.json` is its one plan (rooms, doorways, solids, lamps, signs, what is found): `tools/blender/bunker.py` builds and lights the rooms from it and `Bunker` walks it, so a wall moved there moves in both. The light is baked in the vertices and drawn with `MeshBasicMaterial`: no lamp costs a frame. Each room's lamps come on as he comes near.
+
+- The way: chalet, wood pile, stair, guard post, blast door, tunnel with the command post, bunks, workshop and kitchen, the vault, and the hall with the helicopter. Four rooms hold a number each; the vault opens with all four.
+- What he found is kept in this browser under `twistyBunker`.
+- `tests/unit/bunker.test.js` walks the whole plan.

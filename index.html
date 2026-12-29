@@ -25,19 +25,19 @@
             'assets/bridge/': '9d0cc643',
             'assets/cablecars/': '25259869',
             'assets/cars/': '957c4df7',
-            'assets/farlines/': '09b37c0a',
+            'assets/farlines/': 'c0b2acd9',
             'assets/forts/': 'f380cf48',
             'assets/garage/': '7dea1b44',
             'assets/gorge/': 'cd396bf3',
             'assets/hill/': 'b4288cf8',
             'assets/icons/': 'd6bd9c93',
             'assets/lookout/': '8659b019',
-            'assets/places/': '12166810',
-            'assets/rail/': '908df377',
+            'assets/places/': '9be2dbed',
+            'assets/rail/': 'c6ca3972',
             'assets/roadworks/': '5649d62d',
             'assets/rockface/': '740aba1c',
-            'assets/streams/': '431fb80e',
-            'assets/towns/': '7f41e9f9',
+            'assets/streams/': '68ab1c7c',
+            'assets/towns/': '644742aa',
             'assets/trees/': '0582b2b5',
             'assets/village/': 'c8cf3e73',
             'js/gpu/': 'f464df57',
@@ -47,6 +47,7 @@
             'worlds/furka/': '23b1614c',
             'worlds/gotthard/': '36a64343',
             'worlds/haslital/': '30d9a86b',
+            'worlds/medel/': 'af06612a',
             'worlds/susten/': '4c3c29df'
         };
         window.stamped = (url) => {
@@ -54,7 +55,7 @@
             return folder ? `${url}?v=${window.FILE_STAMPS[folder]}` : url;
         };
     </script>
-    <link rel="stylesheet" href="css/ui.css?v=01c5fa82">
+    <link rel="stylesheet" href="css/ui.css?v=e9b297ea">
     <link rel="stylesheet" href="css/settings.css?v=58d1f3b9">
 </head>
 <body>
@@ -213,7 +214,7 @@
     <script src="js/firebase-config.js?v=3b163da3"></script>
     <!-- The player's game account: anonymous on load, Google on request (js/account.js) -->
     <script src="js/account.js?v=fb289d6c"></script>
-    <script src="js/leaderboard.js?v=6fc8cea1"></script>
+    <script src="js/leaderboard.js?v=3ef630e9"></script>
 
     <!-- Game Scripts -->
     <!-- The one stack every dialog goes through: first, so every script after it can open one -->
@@ -240,7 +241,7 @@
     <script src="js/ridemode.js?v=73fa5f23"></script>
     <script src="js/gamemodes.js?v=0c985b27"></script>
     <script src="js/garage.js?v=7bc2a90f"></script>
-    <script src="js/boards.js?v=a50b8196"></script>
+    <script src="js/boards.js?v=3eb4e3ae"></script>
     <script src="js/tours.js?v=f283afa5"></script>
     <!-- Where the menu's rider stands on screen (the showcase frames it in the menu's stage box) -->
     <script src="js/home.js?v=f09db87a"></script>
@@ -248,12 +249,12 @@
     <script src="js/atmosphere.js?v=ca799db6"></script>
     <script src="js/world/route.js?v=3cc2a96a"></script>
     <script src="js/world/physics.js?v=42ceee27"></script>
-    <script src="js/world/tour.js?v=8fa049d0"></script>
+    <script src="js/world/tour.js?v=cc0860d5"></script>
     <script src="js/world/surfaces.js?v=316371ff"></script>
     <script src="js/world/data.js?v=781ab040"></script>
     <script src="js/world/legs.js?v=d769a79a"></script>
     <!-- The menu's map of the tour: its lines and places, then the map -->
-    <script src="js/world/tourmap-data.js?v=29977851"></script>
+    <script src="js/world/tourmap-data.js?v=47dd948c"></script>
     <script src="js/world/tourmap.js?v=01004e7c"></script>
     <script src="js/world/graph.js?v=d66a4043"></script>
     <script src="js/world/worldroute.js?v=cb3e8771"></script>
@@ -277,7 +278,7 @@
     <script src="js/world/horizon.js?v=addf320d"></script>
     <script src="js/world/vegetation.js?v=f1d0ab67"></script>
     <script src="js/world/edgestyles.js?v=cf667a8f"></script>
-    <script src="js/world/scenery.js?v=c7fcaa38"></script>
+    <script src="js/world/scenery.js?v=b46e921f"></script>
     <script src="js/world/marmots.js?v=eb48e6bf"></script>
     <script src="js/world/herds.js?v=ef9f6f5a"></script>
     <script src="js/world/fartowns.js?v=8de792ba"></script>
@@ -285,14 +286,14 @@
     <script src="js/world/farlines.js?v=08b2b467"></script>
     <script src="js/world/dam-data.js?v=c67a2e2b"></script>
     <script src="js/world/dams.js?v=1c7d67e0"></script>
-    <script src="js/world/diversion.js?v=1f91c86e"></script>
+    <script src="js/world/diversion.js?v=5bf4b9c6"></script>
     <script src="js/world/roadworks.js?v=c7d1021a"></script>
     <script src="js/world/places.js?v=38b4ebb5"></script>
     <script src="js/world/placemesh.js?v=879c282c"></script>
     <script src="js/world/roadsigns.js?v=c5bf8dfd"></script>
     <script src="js/world/stoparea.js?v=c0b4a00c"></script>
     <script src="js/world/stopfurniture.js?v=97124629"></script>
-    <script src="js/world/carpark.js?v=0a442693"></script>
+    <script src="js/world/carpark.js?v=68672e3e"></script>
     <script src="js/world/townground.js?v=6ebf276e"></script>
     <script src="js/world/legstart.js?v=8ce7ffbf"></script>
     <script src="js/world/guide.js?v=4757356c"></script>
@@ -304,7 +305,7 @@
     <script src="js/world/travel.js?v=4eaf02da"></script>
     <script src="js/world/discoveries.js?v=bca38876"></script>
     <script src="js/world/forts.js?v=5afca4d3"></script>
-    <script src="js/world/sights.js?v=8200f347"></script>
+    <script src="js/world/sights.js?v=e1cdae01"></script>
     <script src="js/world/farmyard.js?v=a8bdd729"></script>
     <script src="js/world/cablecars.js?v=71daabf4"></script>
     <script src="js/world/style.js?v=4c22813a"></script>
@@ -316,14 +317,15 @@
     <script src="js/world/riderguard.js?v=acccd9f9"></script>
     <script src="js/world/leantest.js?v=7ac5963c"></script>
     <script src="js/world/stuck.js?v=6836ed0b"></script>
-    <script src="js/world/stopscene.js?v=61cf1078"></script>
+    <script src="js/world/stopscene.js?v=5f4d8f4d"></script>
     <script src="js/world/drone.js?v=6bef7eb2"></script>
-    <script src="js/world/onfoot.js?v=1f58a3c5"></script>
+    <script src="js/world/bunker.js?v=ed165389"></script>
+    <script src="js/world/onfoot.js?v=732a07db"></script>
     <script src="js/world/sidetraffic.js?v=17cf7615"></script>
-    <script src="js/world/looks.js?v=489835a2"></script>
+    <script src="js/world/looks.js?v=7d958c7b"></script>
     <script src="js/world/credits.js?v=2c67265e"></script>
     <script src="js/world/access.js?v=50c527aa"></script>
-    <script src="js/world/rail.js?v=2ef98b17"></script>
+    <script src="js/world/rail.js?v=60e346fa"></script>
     <script src="js/world/railmesh.js?v=b5baf857"></script>
     <script src="js/world/railtrains.js?v=4e993292"></script>
     <script src="js/world/railworld.js?v=31188e1c"></script>
@@ -354,7 +356,7 @@
     <script src="js/hill/day.js?v=e52d67cd"></script>
     <script src="js/hill/ride.js?v=6aada0e3"></script>
     <!-- The sound engine (SoundManager, the gearbox of the sound and the HUD), before the game that makes it -->
-    <script src="js/sound.js?v=b22de7f3"></script>
+    <script src="js/sound.js?v=6a071cd9"></script>
     <script src="js/debugkeys.js?v=e1a70a5f"></script>
     <script src="js/jumpcine.js?v=c4092357"></script>
     <script src="js/slidemarks.js?v=acdb5dff"></script>
@@ -364,6 +366,6 @@
     <script src="js/crashwalls.js?v=48d24add"></script>
     <script src="js/tumble.js?v=9ff7b40a"></script>
     <script src="js/wreck.js?v=9e15831d"></script>
-    <script src="js/main.js?v=9799e6dd"></script>
+    <script src="js/main.js?v=bfc016ef"></script>
 </body>
 </html>
