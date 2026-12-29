@@ -4051,3 +4051,10 @@ The owner: "i also want the lauterbrunnen valley", and "try to match the weather
 - **Later**: paths to the houses on worlds/oberland and worlds/scheidegg, stands, and the board's gates.
 - **Known**: a mound of land covers the unused tail of leg 9's road, 50 m past its finish.
 - Looked at in the page on all five legs and at their four new stops (WebGL), and the weather on legs 3, 4, 8, 10, 13, 17 and 18 (leg 13 on WebGPU too). A phone was not tried, and the frame time was not measured.
+
+## The rest of the data for legs 11 to 13
+
+- `worlds/medel` has its house paths (1,114: 728 drives, 192 footpaths, 194 tracks) and the way out of each car park.
+- `functions/world-gates.json` has the check rows of the three legs, so `ghost-board` passes. The online board refuses the legs until the functions are deployed again.
+- `js/world/stands-data.js` has 16 gravel stands more: 63 on the whole tour.
+- Checked: `ghost-board`, `stands` and `stamp` 27 of 27; six pictures on each of legs 11 and 12 with no page error.
