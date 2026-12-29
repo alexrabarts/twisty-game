@@ -3763,3 +3763,12 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Glass cracks from a dent of 0.24 m and sheds pieces from 0.36 m.
 - No joint breaks in a rider slower than 14 m/s. His pace is read before he is put out of what he hit: that push read as speed and broke two elbows at 25 mph. In the tests a wall at 28 m/s breaks the two elbows and a wall at 20 m/s nothing.
 - A test that names what is too little to show holds this (`crash.test.js`).
+
+## Muscles, grip and the pull outward on a loose rider (2026-12-29)
+
+- The owner asked for limbs that resist, for friction that makes a body tumble, and for the pull that throws limbs out in a turn.
+- Measured first: in steps of 1/240 and 1/500 s, as slow motion takes, a loose rider at 8 m/s never came to rest; his limbs reached 47 and 230 m/s and he rolled 18 and 24 times. Steps of 1/60 s hid it.
+- `Doll.muscles` slows each limb against the trunk and pulls it back to how he holds it, up to a force that fades after a second. What it takes is given back to the trunk, so it adds no push and no turn. A fast turn beats it, and the limbs go out.
+- The grip on a place that lands goes by how hard it lands, not only by his weight, and the trunk has a roll of its own that the road's rub drives.
+- A joint limit turned back in one short step threw the limb (36 to 247 m/s). It now turns back by 2 m/s a pass and comes back at 1.5 m/s. The fastest limb in the same falls is 12 m/s, and all come to rest.
+- Joints are loaded less since. An elbow bears 8.8 and breaks from about 55 mph into a wall. The test for broken joints went from 28 to 36 m/s: the owner asked for joints that hold longer.

@@ -147,6 +147,33 @@ describe('the loose rider', () => {
         }
     });
 
+    // The speed of his hands and feet against his hips, the most of it, and how far out they are on average
+    const limbs = (d, seconds, dt) => {
+        const P = d.points, seen = { top: 0, out: 0, n: 0 }, v = new THREE.Vector3();
+        for (let t = 0; t < seconds; t += dt) {
+            d.step(dt);
+            for (const i of [4, 6, 8, 10]) {
+                v.subVectors(P[i].p, P[i].was).sub(P[2].p).add(P[2].was);
+                seen.top = Math.max(seen.top, v.length() / dt); seen.out += P[i].p.distanceTo(P[2].p); seen.n++;
+            }
+        }
+        return { top: seen.top, out: seen.out / seen.n };
+    };
+
+    test('his muscles hold his limbs: they do not flail, and he comes to rest in slow motion too', () => {
+        for (const dt of [1 / 60, 1 / 240, 1 / 500]) for (const [speed, spin] of [[8, [2, 0, 1]], [25, [0, 0, 4]]]) {
+            const d = doll(speed, 1.5, spin);
+            expect(limbs(d, 2, dt).top).toBeLessThan(14);
+            run(d, 5, dt);
+            expect(d.pace()).toBeLessThan(0.3);
+        }
+    });
+
+    test('a fast turn throws his limbs out against them', () => {
+        const turning = (spin) => { const d = doll(0, 0, [spin, 0, 0]); for (const { p } of d.points) p.y += 40; return limbs(d, 0.8, 1 / 240).out; };
+        expect(turning(14)).toBeGreaterThan(turning(0) * 1.1);
+    });
+
     // How far a knee is bent the way no knee goes (the sine): the shin to the front of the thigh, or to its side
     const wrong = (d, k) => {
         const knee = d.joints.find(j => j.name === 'knee' && j.side === k), w = d.axes(), right = w.x.clone(), P = d.points;
@@ -169,7 +196,7 @@ describe('the loose rider', () => {
     });
 
     test('a hard blow breaks joints, and a broken one goes any way', () => {
-        const slow = doll(6, 1, [3, 0, 0]), hard = doll(28, 1, [3, 0, 0]);
+        const slow = doll(6, 1, [3, 0, 0]), hard = doll(36, 1, [3, 0, 0]);
         hit(slow, 1.5, 2); hit(hard, 1.5, 2);
         const broken = (d) => d.joints.filter(j => j.broken).length;
         expect(broken(slow)).toBe(0);
