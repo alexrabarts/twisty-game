@@ -4415,6 +4415,16 @@ class WorldEnvironment {
     // The least the builds in the queue get of a frame, however long the rest of the world's step took
     static get PUMP_LEAST_MS() { return 1; }
 
+    // Where the choice of the window's houses, boulders and tufts stands in the queue: first, but no sooner than
+    // CAPS_GAP_MS after the last while anything else waits. At 60 m/s it was asked for again as soon as it was done, and
+    // took over a quarter of the builds' time from the road
+    static get CAPS_GAP_MS() { return 1500; }
+    capsOrder(budgetMs) {
+        const now = this.streamClockMs, made = this.scenery.capsStamp || 0;
+        if (made !== this.capsMade) { this.capsMade = made; this.capsAt = now; }
+        return budgetMs === Infinity || !(now - this.capsAt < WorldEnvironment.CAPS_GAP_MS) ? 0 : 1e6;
+    }
+
     // Streams the world round the bike and builds what the 4 ms budget allows.
     // position: {x, z}; s: the ride progress; state: what the guide reads, see WorldGuide.update;
     // dtSec: the simulated time since the last update (0 for a call that is not a step of the ride)
@@ -4440,7 +4450,7 @@ class WorldEnvironment {
         // The window's caps chosen again when the bike enters another square or the tiles change, as a task in steps
         // (Scenery.rankCapsSteps): made at once on the frame the square changed it took up to 110 ms
         const square = Scenery.snapped(position), key = `${square.x},${square.z}`;
-        if (this.scenery.capsDirty || key !== this.scenery.capsCell) this.streamer.enqueue('caps:window', 0, () => this.scenery.rankCapsSteps(position, false));
+        if (this.scenery.capsDirty || key !== this.scenery.capsCell) this.streamer.enqueue('caps:window', this.capsOrder(budgetMs), () => this.scenery.rankCapsSteps(position, false));
         const choose = () => {
             if (this.town) this.town.update(position);
             this.scenery.rankStones(position);
@@ -4453,7 +4463,10 @@ class WorldEnvironment {
             choose();
         } else {
             choose();
-            this.streamer.pump(Math.max(WorldEnvironment.PUMP_LEAST_MS, budgetMs - (this.streamer.now() - began)));
+            // (and more than that budget where the bike outruns the builds: WorldStreamer.haste. What it adds is the
+            // builds' alone)
+            const wants = this.streamer.haste(budgetMs, s);
+            this.streamer.pump(Math.max(WorldEnvironment.PUMP_LEAST_MS, budgetMs - (this.streamer.now() - began)) + wants - budgetMs);
         }
         if (state) this.guide.update(state);
         // (a frame in which a build ran over: the plants beside the road wait for the next, Roadside.frame)
@@ -4510,6 +4523,7 @@ class WorldEnvironment {
     }
 
     dispose() {
+        this.data.closed = true;
         this.guide.dispose();
         if (this.roadSigns) this.roadSigns.dispose();
         if (this.rail) this.rail.dispose();

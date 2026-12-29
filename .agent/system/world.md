@@ -1037,3 +1037,13 @@ The owner: a leg should end at a place the reference photos show, somewhere the 
 - A stretch is made in steps of `Farmyard.STEP_MS` a frame. All of it is solid (`Scenery.props`).
 - The models are `assets/places/yard.glb` (`tools/blender/yard.py`). The heavier `firewood`, `bench` and `stock_fence` of the
   old town and wayside files stay for the sites placed by hand.
+
+## A ride faster than the builds
+
+`WorldStreamer` builds in steps out of a budget of 4 ms a frame. Ridden fast, or on a slow device, the queue grew without end and the bike caught up with it. The rules since (`js/world/streamer.js`, `tests/unit/stream-speed.test.js`):
+
+- **The order.** The ride's own road ahead goes first (its metres along the ride count `RIDE_FIRST`), then land not drawn yet (`LAND_FIRST`), then the rest by distance. From 10 m/s what lies behind the bike waits (`BEHIND`). The choice of the window's houses, boulders and tufts (`caps:window`) comes at most every `CAPS_GAP_MS` while anything else waits.
+- **The budget** (`haste`) grows with the seconds of road and land drawn ahead at the bike's speed: from 32 s down to 12 s it grows to 24 ms, under 5 s it is 60 ms. A slow frame is better than no road. A coarse road within 4 s and a long queue grow it too. A standing bike and one with its road ahead keep 4 ms.
+- **The place.** The window along the ride follows the bike's own place (`Game.worldStreamS`), not the run's accepted progress, which stands still while it does not accept a step.
+- **The files.** The leg's height and cover files are fetched beside the ride, three at a time, and kept (`WorldData.prefetch`, at most a few MB).
+- `streamer.stats.msByKind` says what each kind of build took.

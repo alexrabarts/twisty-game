@@ -80,6 +80,7 @@ class WorldData {
 
     async fetchBuffer(file, base = this.base) {
         const url = `${base}${file}`;
+        if (this.kept && this.kept.has(url)) return this.kept.get(url);
         if (!this.pending.has(url)) {
             this.pending.set(url, (async () => {
                 this.stats.fetches++;
@@ -91,6 +92,39 @@ class WorldData {
             })().finally(() => this.pending.delete(url)));
         }
         return this.pending.get(url);
+    }
+
+    // The land's files along the whole ride, fetched beside the ride and kept as they came (about 17 KB a tile, under 10 MB
+    // for the longest leg), nearest ahead first: a slow or lost line later on does not stop the land. PREFETCH at a time;
+    // `idle()` false holds it back (the tiles the window waits for go first). A file that fails is left to the window
+    static get PREFETCH() { return 3; }
+    static get PREFETCH_REACH_M() { return 600; }
+    async prefetch(points, from, to, idle = () => true, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+        const m = WorldData.TILE_M, r = WorldData.PREFETCH_REACH_M, files = new Set();
+        const covers = new Set(this.manifest.tiles.cover.map(([tx, tz]) => this.tileKey(tx, tz)));
+        for (let i = from; i <= Math.min(to, points.length - 1); i += 32) {
+            const p = points[i];
+            for (let tx = Math.floor((p.x - r) / m); tx <= Math.floor((p.x + r) / m); tx++) {
+                for (let tz = Math.floor((p.z - r) / m); tz <= Math.floor((p.z + r) / m); tz++) {
+                    const key = this.tileKey(tx, tz), name = `${WorldData.tileName(tx)}_${WorldData.tileName(tz)}.bin`;
+                    if (this.hasTile(key)) files.add(`height/h-${name}`);
+                    if (covers.has(key)) files.add(`cover/c-${name}`);
+                }
+            }
+        }
+        this.kept = this.kept || new Map();
+        const left = [...files][Symbol.iterator]();
+        const line = async () => {
+            for (const file of left) {
+                while (!this.closed && !idle()) await wait(250);
+                if (this.closed) return;
+                const url = `${this.base}${file}`;
+                if (this.kept.has(url)) continue;
+                try { this.kept.set(url, await this.fetchBuffer(file)); } catch (error) { await wait(1000); }
+            }
+        };
+        await Promise.all(Array.from({ length: WorldData.PREFETCH }, line));
+        return this.kept.size;
     }
 
     async fetchJson(file) {

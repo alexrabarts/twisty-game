@@ -4125,3 +4125,13 @@ One draw of the mirror went from 160 calls to 63 (WebGL). Tests: `world-water`, 
 ## The mouse turns the view on a ride
 
 Request: no cursor on a ride, the mouse moves the view, back to the way of the ride after a few seconds with no movement while the bike moves; on a standing bike the view stays. `js/mouselook.js` (rules in `.agent/system/ui.md`). Checked in the page on `innertkirchen-iseltwald` (WebGL): standing, a turn of 88 degrees held for 5 s; at 12 m/s a turn of 44 degrees held for 3 s and was back 2 s later. One frame of it takes 0.3 ms (1.8 ms at worst of 200). `mouselook.test.js` 7 of 7, `debug-keys` and `stamp` pass. The taking of the pointer was seen in headless Chrome only; Safari and Firefox were not tried.
+
+## The road keeps up with a fast ride
+
+Request: ridden too fast, the road and other things do not load in. Rules in `.agent/system/world.md` ("A ride faster than the builds"). Measured in the page (`lookout-andermatt` from s 3000, WebGL, a bike moved along the ride at 75 m/s, the builds' clock four times as fast and each file 250 ms late, on a busy laptop):
+
+- Before, with the run's progress standing still: the road drawn ahead fell from 2 930 m to 260 m in 39 s and was still falling; the ride under the bike was the coarse strip with no markings in most samples.
+- Both with the window following the bike, 32 s: road ahead at least 1 279 m before, 2 074 m after; the ride at full detail ahead 0 m (median 0) before, at least 106 m (median 436) after. Land ahead 2 220 m in both.
+- The choice of the window's caps took 27% of the builds' time at 60 m/s, and about 4 to 13% after (75 m/s runs too).
+
+The cost: houses and rocks come after the road, so at that speed on a slow device some come late. Building in a worker thread is not done.
