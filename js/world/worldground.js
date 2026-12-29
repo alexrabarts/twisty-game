@@ -313,6 +313,32 @@ class WorldGround extends Ground {
         return reach < half + this.vergeAt(loc.index, loc.lateral, loc.t) - RoadMesh.PARAPET_W_M ? loc.roadY + lift : land;
     }
 
+    // How a body on four wheels stands on the ground: `yAt(x, z)` read under each wheel, `base` m apart along `heading`
+    // and `track` m apart across it. Fills out {y (the ground's plane under the middle), pitch, roll (radians, rotation.x
+    // and rotation.z of an order YXZ; a positive roll is higher on its left)}. A wheel that reads ground steeper than STEEP
+    // from the middle is beside a wall or over a drop: it takes the plane of the wheel opposite it. Bikes do not use this:
+    // they stay upright on a side slope (Vehicle.groundPose)
+    static stand(yAt, x, z, heading, base, track, out = {}) {
+        const s = Math.sin(heading), c = Math.cos(heading), b = base / 2, w = track / 2;
+        const middle = yAt(x, z);
+        if (!Number.isFinite(middle)) return null;
+        const most = WorldGround.STEEP * Math.hypot(b, w);
+        const read = (along, across) => {
+            const y = yAt(x + s * along + c * across, z + c * along - s * across) - middle;
+            return Math.abs(y) <= most ? y : null;
+        };
+        let fl = read(b, w), fr = read(b, -w), rl = read(-b, w), rr = read(-b, -w);
+        const pair = (p, q) => (p !== null ? p : q !== null ? -q : 0);
+        [fl, rr] = [pair(fl, rr), pair(rr, fl)];
+        [fr, rl] = [pair(fr, rl), pair(rl, fr)];
+        out.pitch = -Math.atan((fl + fr - rl - rr) / (2 * base));
+        out.roll = Math.atan((fl + rl - fr - rr) / (2 * track) * Math.cos(out.pitch));
+        out.y = middle + (fl + fr + rl + rr) / 4;
+        return out;
+    }
+
+    static get STEEP() { return 0.8; }
+
     // The ground at a located point as it is drawn: the ribbon and the verge RoadMesh.LIFT_M over the road's height,
     // the fill and the land on their triangles (what a wheel or a foot stands on: Vehicle.groundPose). A wall's coping
     // is a face beside the bike, not ground under it: read there, the verge goes on at its height (a tyre against the

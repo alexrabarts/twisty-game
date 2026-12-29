@@ -137,9 +137,12 @@ class SideTraffic {
         car.x = pose.x;
         car.z = pose.z;
         car.heading = pose.heading;
-        const y = this.ground(pose.x, pose.z);
-        car.group.position.set(pose.x, (Number.isFinite(y) ? y : car.group.position.y) + 0.32, pose.z);
-        car.group.rotation.y = pose.heading;
+        // (on its four wheels: it tilts with the road, along it and across it)
+        const stood = WorldGround.stand(this.ground, pose.x, pose.z, pose.heading, this.size.length * 0.6, this.size.width * 0.8, this.stood || (this.stood = {}));
+        car.group.rotation.order = 'YXZ';
+        if (stood) car.group.rotation.set(stood.pitch, pose.heading, stood.roll);
+        else car.group.rotation.y = pose.heading;
+        car.group.position.set(pose.x, stood ? stood.y + 0.32 / (Math.cos(stood.pitch) * Math.cos(stood.roll)) : car.group.position.y, pose.z);
     }
 
     // The bike in the car's box: a crash faster than hardMs, else it stops against the car's side

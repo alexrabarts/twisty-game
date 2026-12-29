@@ -67,7 +67,13 @@ describe.each(stagesFor())('the car parks of %s', (id) => {
             }
             for (const v of vehicles) {
                 // On the area's surface, off the carriageway
-                expect(Math.abs(v.y - (area.heightAt(v.x, v.z) + StopArea.UP_M))).toBeLessThan(0.01);
+                // (each wheel within 4 cm of the area: the vehicle is rigid, the area bends a little under it)
+                const size = ParkedCars.size(v.kind), up = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(v.pitch, v.heading, v.roll, 'YXZ'));
+                for (const [along, across] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+                    const x = Math.sin(v.heading) * along * size[2] * 0.3 + Math.cos(v.heading) * across * size[0] * 0.4;
+                    const z = Math.cos(v.heading) * along * size[2] * 0.3 - Math.sin(v.heading) * across * size[0] * 0.4;
+                    expect(Math.abs(v.y - (up.x * x + up.z * z) / up.y - (area.heightAt(v.x + x, v.z + z) + StopArea.UP_M))).toBeLessThan(0.04);
+                }
                 expect(area.roadOut(v.x, v.z)).toBeGreaterThan(CarPark.ROAD_CLEAR_M);
                 // (no carriageway of the world, the ride's or a side road's, within 1 m of its middle)
                 let road = false;

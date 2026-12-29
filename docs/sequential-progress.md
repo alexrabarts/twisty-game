@@ -4067,3 +4067,13 @@ The owner: "i also want the lauterbrunnen valley", and "try to match the weather
 - **The end shot at Lauterbrunnen** looks to the 300 m fall on the west wall; it looked away from it.
 - `world-sights`: the leg that starts at Innertkirchen's stop in `worlds/haslital` is 12 since the tour has 18 legs; the test still named 7.
 - Checked: `stamp`, `onfoot` and `world-sights` 57 of 57, `world-stop-scene` passes; pictures of each scene on WebGL and WebGPU with no page error. A phone was not tried, and the frame time was not measured.
+
+## Cars tilt with the ground, bikes stay upright
+
+The owner: "allow vehicles to sit tilted sideways on sloped ground - except for bikes - even when riding on side sloped ground they should stay upright".
+
+- **One rule for four wheels** (`WorldGround.stand`): parked vehicles, the side roads' cars and the traffic near the player tilt across the ground as well as along it. Parked cars tilt up to 4.6 degrees on the Susten leg. The ride's own road is level across, so its traffic hardly tilts (0.04 degrees).
+- **Bikes**: the ground's side slope is no part of the drawn roll any more, for the player or the group.
+- **A bay on a bank steeper than 9 degrees stays empty**: Lauterbrunnen's lot had cars on one of 17.
+- **Tests that describe the old behaviour**: `world-ground-contact` measures the bike's roll from upright (it was from the ground's normal); `world-carpark` checks a vehicle's four wheels (it was the middle). New: `vehicle-stance`.
+- Checked: `world-ground-contact` on two stages (roll 0 on the steepest land, both tyres on the ground), `world-carpark` on all stages, pictures on three legs. A car's update takes 0.02 ms. A phone was not tried.
