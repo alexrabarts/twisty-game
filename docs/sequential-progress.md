@@ -3933,3 +3933,11 @@ The owner asked for five things: the rider and the bike must touch each other on
 - The ground textures drew rock cracks on the grey, so a stand has its own grit and loose stones in the shader. Round stones on a grid read as dots, and stones cut from smooth noise read as puddles; cells with straight sides read as stones.
 - The Susten stand has the photo's black bike and the old stock fence behind it (`stock_fence` in `tools/blender/wayside.py`, 2,584 triangles).
 - Not measured: what the painted ground costs on a phone. A leg with no stand skips it, and past 1,500 m or outside the ovals it is four distances a pixel.
+
+## Alder scrub and gravel bars (2026-12-29)
+
+- Two photos from the Furka road down to Gletsch show whole valley sides closed with dark alder. The map names it (Gebueschwald), but the importer's class for it is the open woods', so the game had smooth green with a spruce here and there on every high leg. It is painted as bushes now, and stands as bushes near the road.
+- The white patches by the river in the same photos are old avalanche snow with rock dirt on it, not gravel (seen at full size). The game is in late summer, so they are left out.
+- A glacier's river of 6 m or more parts round bars of its own grey gravel (`js/world/streams.js`).
+- Cost at the top level on the laptop (WebGL): the painted scrub 0 to 0.5 ms from the road and 1.3 ms filling the screen; the bushes by the road under 1 ms of 19.5. Not measured on a phone.
+- WebGPU refused the first version: a vertex attribute of one byte has no format there.

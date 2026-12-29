@@ -57,6 +57,8 @@ const GpuForest = {
                     if (ground.town && ground.town.pavedShare(x, z) > 0) continue;
                     const y = ground.tileHeight(x, z);
                     if (y === null || y > 2300) continue;
+                    // (scrub has few trees: TerrainMesh.isScrub)
+                    if (TerrainMesh.isScrub(cls, y) && H(ix, iz, 82) >= Scenery.SCRUB_TREES) continue;
                     // (the kinds stand in groups: a stand of broadleaf in the spruce, not one tree in three)
                     const kind = y > 1750 || G.field(x, z, 90, 74) * 0.7 + H(ix, iz, 74) * 0.3 < 0.6 ? 'conifer' : 'broadleaf';
                     if (!kinds[kind].length) continue;

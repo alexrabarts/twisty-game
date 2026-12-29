@@ -98,7 +98,8 @@ class TerrainMesh {
         return step(limits[0], limits[0] + TerrainMesh.CLUMP_FADE_M, d) * (1 - step(limits[1] - TerrainMesh.CLUMP_FADE_M, limits[1], d));
     }
 
-    // The land's material, patched so that a clump's vertices fade by clumpShare
+    // The land's material, patched so that a clump's vertices fade by clumpShare. A land vertex's share is 1 and over: what
+    // is over 1 is its scrub (scrubShares), read by the land's own shader (LandShade.patch), so it takes no varying more
     static clumpFade(material) {
         const before = material.onBeforeCompile;
         const key = `${material.customProgramCacheKey()}|clump`;
@@ -107,16 +108,16 @@ class TerrainMesh {
             if (before) before.call(material, shader, renderer);
             Object.assign(shader.uniforms, TerrainMesh.clumpUniforms);
             shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', '#include <common>\nattribute vec3 clump;\nuniform vec2 uLodBike;\nuniform vec2 uLodLimits;\nvarying float vClump;')
+                .replace('#include <common>', '#include <common>\nattribute vec3 clump;\nattribute float scrub;\nuniform vec2 uLodBike;\nuniform vec2 uLodLimits;\nvarying float vClump;')
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
-vClump = 1.0;
+vClump = 1.0 + scrub;
 if (clump.z > 0.5) {
 	vec2 clumpTile = floor(clump.xy / ${m}) * ${m};
 	float clumpD = length(max(max(clumpTile - uLodBike, uLodBike - (clumpTile + ${m})), 0.0));
 	vClump = min(clump.z, 1.0) * smoothstep(uLodLimits.x, uLodLimits.x + ${band}, clumpD) * (1.0 - smoothstep(uLodLimits.y - ${band}, uLodLimits.y, clumpD));
 }`);
             shader.fragmentShader = shader.fragmentShader
-                .replace('#include <common>', '#include <common>\nvarying float vClump;')
+                .replace('#include <common>', '#include <common>\n#define LAND_SCRUB\nvarying float vClump;')
                 .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= vClump ) discard;`);
         };
@@ -503,6 +504,41 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         return grid;
     }
 
+    // Alder scrub: the map's Gebueschwald and its open woods are one cover class (tools/world/landcover.mjs), and over this
+    // height (m, none to all) nearly all of it is scrub. It covers whole valley sides under the passes, higher than a rider
+    // and closed, where the game had grass with a spruce here and there (the photos from the Furka down to Gletsch)
+    static get SCRUB_FROM_Y() { return [1350, 1500]; }
+    static isScrub(cls, y) {
+        const [low, high] = TerrainMesh.SCRUB_FROM_Y;
+        return cls === 2 && y > (low + high) / 2;
+    }
+
+    // Whether the map's cell at (x, z) is scrub, the land there at height y
+    static scrubHere(data, x, z, y) {
+        const m = WorldData.TILE_M, cn = WorldData.COVER_N, tx = Math.floor(x / m), tz = Math.floor(z / m), cover = data && data.cover ? data.cover(`${tx},${tz}`) : null;
+        return !!cover && TerrainMesh.isScrub(cover[Math.floor((z - tz * m) * cn / m) * cn + Math.floor((x - tx * m) * cn / m)], y);
+    }
+
+    // How much each of a mesh's vertices is scrub, 0 to 1 (`scrub`), or null where the tile has none
+    static scrubShares(tile, cover, positions) {
+        if (!cover || !cover.includes(2)) return null;
+        const cn = WorldData.COVER_N, pad = TerrainMesh.COVER_PAD, side = cn + 2 * pad, step = WorldData.TILE_M / cn;
+        const cells = TerrainMesh.coverCells(TerrainMesh.around(tile, cover)), [low, high] = TerrainMesh.SCRUB_FROM_Y;
+        const out = new Float32Array(positions.length / 3), is = (a, b) => (cells[b * side + a] === 2 ? 1 : 0);
+        let any = false;
+        for (let v = 0; v < out.length; v++) {
+            const high01 = Math.min(1, Math.max(0, (positions[v * 3 + 1] - low) / (high - low)));
+            if (!high01) continue;
+            const u = (positions[v * 3] - tile.tx * WorldData.TILE_M) / step - 0.5 + pad, w = (positions[v * 3 + 2] - tile.tz * WorldData.TILE_M) / step - 0.5 + pad;
+            const a = Math.floor(u), b = Math.floor(w), s = u - a, t = w - b;
+            const share = (is(a, b) * (1 - s) + is(a + 1, b) * s) * (1 - t) + (is(a, b + 1) * (1 - s) + is(a + 1, b + 1) * s) * t;
+            if (!share) continue;
+            out[v] = share * high01;
+            any = true;
+        }
+        return any ? out : null;
+    }
+
     // Forest seen from 700 m to 2 km: a crown clump (a five-sided cone, 5 triangles) on forest cells of LOD1 tiles, in
     // the tile's own geometry, so it costs no mesh. The modelled trees (Scenery) stand on the nearer tiles; beyond 2 km
     // the forest's own colour carries it, and the window's triangles are spent on the far land.
@@ -526,6 +562,8 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 if (tile.zones[j * n + i] !== WorldData.ZONE.terrain) continue;
                 const y = tile.heights[j * n + i];
                 if (y > 2250) continue;
+                // (scrub has a tree here and there: its bushes are painted)
+                if (TerrainMesh.isScrub(cls, y) && Scenery.hash(ix, iz, 26) >= Scenery.SCRUB_TREES) continue;
                 const size = 0.8 + 0.5 * Scenery.hash(ix, iz, 24);
                 const tone = 0.8 + 0.4 * Scenery.hash(ix, iz, 25);
                 out.push({ x: tile.tx * WorldData.TILE_M + fx * cell, y: y - 1.5, z: tile.tz * WorldData.TILE_M + fz * cell, r: 7 * size, h: 11 * size, c: tone });
@@ -1931,6 +1969,8 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             });
             geometry.setAttribute('clump', new THREE.BufferAttribute(marks, 3));
         }
+        const scrub = TerrainMesh.scrubShares(tile, cover, positionsAll);
+        if (scrub) geometry.setAttribute('scrub', new THREE.BufferAttribute(scrub, 1));
         // Already linear (TerrainMesh.colours): Graphics.fixColorSpaces leaves it alone
         geometry.userData.linearColors = true;
         // Lit from the land's own triangles only, and each skirt vertex as the edge vertex it hangs from: a skirt is

@@ -906,8 +906,10 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 }
                 // Shrubs in patches, more of them on a bank than on the flat
                 const patch = R.field(x, z, 13, 29) * 0.7 + R.field(x, z, 4, 30) * 0.3;
-                if (green > 0.25 && patch > 0.55 - 0.1 * steep && h(52) < 0.34 && G.site(env, x, z, 0.75, out, job.bank)) {
-                    const rose = R.field(x, z, 17, 31) > 0.5, tone = 0.75 + 0.5 * h(53), big = 0.45 + 1.3 * h(54) * h(58) + 0.35 * h(59), near = R.grassColour(out.colour, x, z, 1, tint), mix = (c, k) => (c * tone) * 0.6 + near[k] * 0.4;
+                // (and nearly closed, taller than a rider, where the map has alder scrub)
+                const scrub = !trodden && TerrainMesh.scrubHere(env.data, x, z, out.y);
+                if (green > 0.25 && patch > (scrub ? 0.4 : 0.55) - 0.1 * steep && h(52) < (scrub ? 0.38 : 0.34) && G.site(env, x, z, 0.75, out, job.bank)) {
+                    const rose = !scrub && R.field(x, z, 17, 31) > 0.5, tone = 0.75 + 0.5 * h(53), big = (0.45 + 1.3 * h(54) * h(58) + 0.35 * h(59)) * (scrub ? 1.7 : 1), near = R.grassColour(out.colour, x, z, 1, tint), mix = (c, k) => (c * tone) * 0.6 + near[k] * 0.4;
                     R.plant(into(`shrub${job.shape % 2}`), x, out.y - 0.06, z, h(56) * 6.283, big, 0.8 + 0.5 * h(57), out.gx, out.gz, (rose ? [0.13, 0.165, 0.05] : [0.075, 0.12, 0.05]).map(mix));
                 }
             }
