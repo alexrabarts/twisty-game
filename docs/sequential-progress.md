@@ -3827,3 +3827,15 @@ The owner asked for five things: the rider and the bike must touch each other on
 - The rock and scree of both Susten legs are now a little darker and greener (`0.335 0.335 0.295`, `0.42 0.415 0.355`). Lines: 98 and 25, below what they were before the change, and the test's table is brought down to them.
 - Meadows end at 9 degrees and not at 18, so none meets the rock of a bank in one step. Airolo is back at 32.
 - The other counts over the table (gotthard-north 61, innertkirchen-guttannen 532, guttannen-grimsel 69, furka-hospental 25) are older.
+
+## The old lane of Andermatt, a garage's hut and a tunnel's vent (2026-12-29)
+
+- Asked: "go through all the reference photos and do the same - compare with game", with variants for reuse.
+- The lane lies on the ride of legs 2 and gotthard-north. The import made it 10 m of asphalt with white lines, and so left out the houses at its edge. It is now 6.4 m of setts with two tracks of granite slabs, no line and no sidewalk. The inn with its arcade, dark timber and shingled houses, a house of rusted steel, flags, flower boxes, firewood and a gilt sign stand along it. The inn and the shingled house opposite are where the map has them; the others stand where there is room.
+- At Innertkirchen: a garage's hut with its yard, and a rider bent over a bike that fell over.
+- Over the gorge under Andermatt: the vent of the road tunnel, a tilted beam of concrete. It is not to be seen from the ride.
+- The plain hut, in every village, was one flat orange-brown box. It is now upright boards in their own shades with a door, and a roof in courses.
+- `world-sights` tested "no solid stands on a road" through a function that does not exist, so it never read a road. It reads them now, by the true distance to a solid. It found the annexe of the restaurant at Innertkirchen 0.9 m inside the road's edge; the annexe is 2.3 m narrower.
+- Its test of houses drawn twice reads the game's list of houses, not the file: a mapped house under a modelled one is now left out on reading.
+- `world-corner` called `WorldData.taper` without the run it now needs. The crash code read the vehicle's own road index (`world-route`); it asks for the search range instead.
+- Seen, not done: land in stretched vertical stripes under the walls of the old road near the vent.

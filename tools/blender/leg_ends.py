@@ -198,11 +198,11 @@ def hotel(far=False):
     # (its end wall stands in the house's, not beside it)
     merge(sh, wing, w / 2 + ww / 2 - 0.3, 1.2, 0.05)
     # The house behind its east end, half in the slope
-    back, bf, bl, bt = vh.shell("annexe", SEED + 2, 11.5, 0.35, [(5.0, "plaster"), (2.8, "plaster")], 26, "x", TILE, eaves=0.7, verge=0.5, gable="plaster", depth=8.0, works=False)
+    back, bf, bl, bt = vh.shell("annexe", SEED + 2, 9.2, 0.35, [(5.0, "plaster"), (2.8, "plaster")], 26, "x", TILE, eaves=0.7, verge=0.5, gable="plaster", depth=8.0, works=False)
     back.paint = SHUTTER
-    for s in (2.2, 5.7, 9.2):
+    for s in (1.8, 4.6, 7.4):
         window(back, bf["front"], s, bl[1] + 0.6, w=1.0, h=1.4)
-    merge(sh, back, -w / 2 - 5.45, 9.8)
+    merge(sh, back, -w / 2 - 4.3, 9.8)
     return sh
 
 

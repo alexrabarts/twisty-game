@@ -7,6 +7,10 @@
 #   monument  the dark robed figure with raised hands on a concrete plinth
 #   bunker    a fort's store dug into the hill: a round gable of cut granite with an open doorway, turf over its back
 #   magazine  its neighbour: a low front of granite with two doors of worn riveted steel, turf on top
+#   garage    a valley garage's hut of weathered planks under a wide slate roof on slanting struts: a picture banner, a
+#             plank door, a blue air pump with its coiled hose, a glazed noticeboard, a bin, a tarpaulin on a frame beside
+#   gloves    a pair of gloves on the ground;  kneeler  the rider bent over a bike that lies on its side
+#   airshaft  the vent of a road tunnel: a long tilted beam of raw concrete out of the hill, a pale tower over its root
 #
 # Every node stands on its own origin, its front toward -z, the ground at y = 0. No name, no text and no maker's mark:
 # the stickers are plain shapes.
@@ -24,7 +28,7 @@ import bpy
 from mathutils import Vector
 
 import common
-from village_kit import Shape, finish, hexc, scale
+from village_kit import Frame, Shape, finish, hexc, scale
 
 SEED = 1905
 BUDGET = 6000
@@ -395,17 +399,214 @@ def magazine():
     return sh
 
 
+def garage():
+    """9.6 m along the yard, 7.4 deep, its front wall on z = 0, the roof 1.5 m past it all round."""
+    sh = Shape("garage", SEED + 5)
+    w, deep, high = 9.6, 7.4, 3.15
+    x0, x1 = -w / 2, w / 2
+    PLANK, POST, SLATE = hexc(0x7B5B42), hexc(0x4B382A), hexc(0x605E5A)
+    walls = [(Frame((x0, 0, 0), (1, 0, 0), (0, 0, -1)), w), (Frame((x0, 0, deep), (1, 0, 0), (0, 0, 1)), w),
+             (Frame((x0, 0, 0), (0, 0, 1), (-1, 0, 0)), deep), (Frame((x1, 0, 0), (0, 0, 1), (1, 0, 0)), deep)]
+    rows = 15
+    for n, (f, length) in enumerate(walls):
+        for row in range(rows):
+            a, b = high * row / rows, high * (row + 1) / rows
+            s = 0.0
+            while s < length - 0.01:
+                e = min(length, s + sh.rng.uniform(1.6, 3.2))
+                if length - e < 0.8:
+                    e = length
+                # Each plank its own weather: the lowest gone pale, a few bleached orange by the sun
+                tint = sh.jitter(scale(PLANK, 0.72 + 0.5 * sh.rng.random() ** 2 + (0.2 if row < 3 else 0)), 0.1, 0.12)
+                sh.face([f.p(s, a), f.p(e, a), f.p(e, b), f.p(s, b)], [scale(tint, 0.72), scale(tint, 0.72), tint, tint], f.out, "log")
+                s = e
+        sh.fbox(f, (-0.02 * (n < 2), length + 0.02 * (n < 2)), (-0.6, 0.02 - 0.006 * (n > 1)), (0.0, 0.09), hexc(0x77736A), skip=("back", "bottom"))
+    f = walls[0][0]
+    for s in (0.11, 2.6, w - 0.11):
+        sh.fbox(f, (s - 0.09, s + 0.09), (-0.01, high), (0.0, 0.125), POST, skip=("back",))
+    # The gable-less low roof: two wide slopes, its eaves far out over the yard on slanting struts
+    out, pitch = 1.5, math.radians(17)
+    run = (deep / 2 + out) / math.cos(pitch)
+    eave = high + 0.18 - (out) * math.tan(pitch) + 0.25
+    for z, way in ((-out, 1), (deep + out, -1)):
+        sh.slab((x0 - 1.2, eave, z), (1, 0, 0), (0, math.sin(pitch), way * math.cos(pitch)), w + 2.4, run, SLATE, soffit=hexc(0x6B4A31), tile=(0.5, 0.34), lap=0.035, tag="roof", under_tag="timber")
+        sh.tube((x0 - 1.2, eave - 0.06, z - way * 0.08), (x1 + 1.2, eave - 0.06, z - way * 0.08), 0.08, 0.08, hexc(0x55565A), sides=6)
+    tan = math.tan(pitch)
+    for x, way in ((x0, -1), (x1, 1)):
+        g = Frame((x, 0, 0), (0, 0, 1), (way, 0, 0))
+        sh.region(g, 0, deep, high, lambda s: high + 0.24 + (deep / 2 - abs(s - deep / 2)) * tan, lambda i, r, c: sh.jitter(PLANK, 0.15, 0.05), tag="timber", cell=0.4, rows=1, breaks=(deep / 2,), bottom=lambda s: high)
+    for s in (0, w):
+        x = x0 + s
+        way = 1 if s else -1
+        sh.beam((x + way * 0.1, 0.05, -0.12), (x + way * 1.05, eave + 0.1, -1.25), (0.2, 0.26), scale(PLANK, 1.1))
+    # The banner: a photo of the hills in flat colours, a red corner
+    B0, B1, y0, y1 = 0.5, 6.4, 2.05, 3.42
+    sh.fbox(f, (B0, B1), (y0, y1), (0.13, 0.16), hexc(0xCBCAC5), skip=("back",))
+    at = lambda s, y: f.p(s, y, 0.16 + 1.4 * LIFT)
+    px0, px1, py0, py1 = 2.4, 6.25, 2.35, 3.15
+    sh.face([at(px0, py0), at(px1, py0), at(px1, py1), at(px0, py1)], [hexc(0xB9C3CB), hexc(0xC8CED2), hexc(0x5D88B4), hexc(0x4F7DAE)], f.out)
+    peak = lambda s, y: f.p(s, y, 0.16 + 2.8 * LIFT)
+    sh.face([peak(px0, py0), peak(4.6, py0), peak(3.5, 2.98), peak(2.9, 2.76)], [hexc(0xD6DADC), hexc(0x9FA9B0), hexc(0x737E86), hexc(0xA9B2B8)], f.out)
+    sh.face([peak(4.62, py0), peak(5.3, py0), peak(5.5, 2.9), peak(5.05, 2.72)], [hexc(0x8E989F), hexc(0xC6CBCE), hexc(0x6C767E), hexc(0x838D95)], f.out)
+    sh.face([peak(5.32, py0), peak(px1, py0), peak(px1, 2.62), peak(5.5, 2.5)], hexc(0xB23A30), f.out)
+    sh.face([at(0.68, 2.55), at(1.5, 2.55), at(1.5, 3.2), at(0.68, 3.2)], hexc(0x2A2C30), f.out)
+    for k in range(4):
+        sh.face([at(0.68, 2.2 + k * 0.075), at(2.15 - 0.2 * (k % 2), 2.2 + k * 0.075), at(2.15 - 0.2 * (k % 2), 2.225 + k * 0.075), at(0.68, 2.225 + k * 0.075)], hexc(0x8D8E8C), f.out)
+    # The door, its step; the pump and its hose
+    for n in range(5):
+        a = 2.75 + 0.2 * n
+        sh.fbox(f, (a + 0.004, a + 0.196), (0.14, 1.98), (0.0, 0.05), sh.jitter(hexc(0x5E3826), 0.12), skip=("back",))
+    for a, b in ((2.695, 2.745), (3.76, 3.9)):
+        sh.fbox(f, (a, b), (-0.01, 2.04), (0.0, 0.11), hexc(0x6E452C), skip=("back",))
+    sh.fbox(f, (2.45, 3.95), (-0.3, 0.12), (0.1, 0.62), hexc(0x9A968B), skip=("back", "bottom"))
+    sh.fbox(f, (4.72, 5.08), (1.32, 1.72), (0.0, 0.2), hexc(0x2F78AD), skip=("back",))
+    sh.fbox(f, (4.79, 5.01), (1.52, 1.65), (0.2, 0.215), hexc(0x1B2226), skip=("back",))
+    for k in range(3):
+        sh.fbox(f, (4.8 + k * 0.075, 4.85 + k * 0.075), (1.39, 1.44), (0.2, 0.215), hexc(0xC9CCCB), skip=("back",))
+    sh.fbox(f, (4.9, 4.96), (0.85, 0.99), (0.0, 0.14), hexc(0x3A3C3E), skip=("back",))
+    for ring in range(7):
+        r, cx, cy, d = 0.2 + 0.03 * sh.rng.random(), 5.34 + sh.rng.uniform(-0.05, 0.05), 0.95 + sh.rng.uniform(-0.07, 0.07), 0.05 + ring * 0.03
+        pts = [f.p(cx + r * math.cos(2 * math.pi * k / 12), cy + 1.35 * r * math.sin(2 * math.pi * k / 12), d) for k in range(13)]
+        for a, b in zip(pts, pts[1:]):
+            sh.beam(a, b, (0.024, 0.024), hexc(0x18191B), ends=False)
+    sh.beam(f.p(4.93, 1.32, 0.1), f.p(5.2, 1.2, 0.1), (0.024, 0.024), hexc(0x18191B), ends=False)
+    # The noticeboard: glass over blue, a pale frame; the box beside it; the downpipe; the bin on its post
+    sh.fbox(f, (6.62, 7.92), (1.12, 2.35), (0.0, 0.1), hexc(0xB9BCBC), skip=("back",))
+    sh.fbox(f, (6.71, 7.83), (1.21, 2.26), (0.1, 0.13), hexc(0x4A6C86), skip=("back",))
+    sh.fbox(f, (8.02, 8.42), (1.15, 1.6), (0.0, 0.16), hexc(0xA59A97), skip=("back",))
+    sh.tube(f.p(6.48, 0.05, 0.16), f.p(6.48, eave + 0.1, 0.16), 0.045, 0.045, hexc(0x77787A), sides=6)
+    sh.fbox(f, (6.95, 7.5), (0.42, 1.0), (0.42, 0.74), hexc(0x6F7471), vary=0.04)
+    sh.fbox(f, (6.92, 7.53), (1.0, 1.07), (0.39, 0.77), hexc(0x5D6260))
+    sh.fbox(f, (7.02, 7.43), (0.86, 0.95), (0.74, 0.755), hexc(0x2B2E2E), skip=("back",))
+    sh.fbox(f, (7.13, 7.27), (0.55, 0.75), (0.74, 0.755), hexc(0xC9C8C0), skip=("back",))
+    sh.fbox(f, (7.18, 7.27), (-0.3, 0.42), (0.54, 0.62), hexc(0x55595A), skip=("bottom", "top"))
+    sh.fbox(f, (6.6, 7.95), (-0.3, 0.05), (0.12, 0.85), hexc(0x8D897F), skip=("back", "bottom"))
+    # The yard before it: concrete in slabs, a step down from the wall
+    for i in range(4):
+        for k in range(2):
+            a, b = x0 - 0.9 + i * 2.85, x0 - 0.9 + (i + 1) * 2.85
+            sh.box((a + 0.01, -0.5, -0.7 - 1.75 * (k + 1) + 0.01), (b - 0.01, 0.07, -0.7 - 1.75 * k - 0.01), sh.jitter(hexc(0x67635B), 0.07), skip=("-y",))
+    # The lean-to: turquoise tarpaulin over a frame of poles, in folds
+    TARP = hexc(0x1E8C86)
+    X0, X1, zf, zb = x0 - 3.4, x0 - 0.12, 0.35, 5.2
+    ridge = lambda t: 2.05 + 0.5 * t
+    n = 14
+    fold = lambda k, lo: 0.09 * math.sin(k * 1.9) * (1 if lo else 0.25)
+    for k in range(n):
+        a, b = k / n, (k + 1) / n
+        xa, xb = X0 + (X1 - X0) * a, X0 + (X1 - X0) * b
+        tint = sh.jitter(TARP, 0.12)
+        sh.face([(xa, -0.1, zf + fold(k, True)), (xb, -0.1, zf + fold(k + 1, True)), (xb, ridge(b), zf + fold(k + 1, False)), (xa, ridge(a), zf + fold(k, False))], [scale(tint, 0.8), scale(tint, 0.8), tint, tint], (0, 0, -1))
+        sh.face([(xa, ridge(a), zf + fold(k, False)), (xb, ridge(b), zf + fold(k + 1, False)), (xb, ridge(b), zb), (xa, ridge(a), zb)], sh.jitter(TARP, 0.08), (0, 1, 0))
+    sh.face([(X0, -0.1, zf + fold(0, True)), (X0, ridge(0), zf + fold(0, False)), (X0, ridge(0), zb), (X0, -0.1, zb)], scale(TARP, 0.85), (-1, 0, 0))
+    sh.beam((X0 - 0.1, ridge(0) + 0.1, zf - 0.12), (X1, ridge(1) + 0.1, zf - 0.12), (0.09, 0.16), hexc(0xA0703F))
+    return sh
+
+
+def gloves():
+    sh = Shape("gloves", SEED + 6)
+    BLACK = hexc(0x1A1B1D)
+    for cx, turn in ((-0.16, 0.2), (0.17, 1.1)):
+        c, s = math.cos(turn), math.sin(turn)
+        at = lambda u, y, v: (cx + u * c + v * s, y, -u * s + v * c)
+        ball(sh, at(0, 0.045, 0), 0.075, BLACK, rows=4, sides=7, squash=(1.1, 0.55, 1.0), vary=0.15)
+        sh.tube(at(0.05, 0.045, 0), at(0.2, 0.05, 0.01), 0.055, 0.07, sh.jitter(BLACK, 0.1), sides=7)
+        for k in range(4):
+            sh.tube(at(-0.05, 0.05, -0.045 + 0.03 * k), at(-0.16 - 0.01 * (k % 3), 0.03, -0.06 + 0.04 * k), 0.017, 0.013, sh.jitter(BLACK, 0.2), sides=5)
+    return sh
+
+
+def kneeler():
+    """A rider crouched on both feet, bent forward to -z with both hands low on the bike before him; nobody's likeness."""
+    sh = Shape("kneeler", SEED + 7)
+    GREY, DARK_, TROUSER, HELM, VISOR = hexc(0x9A9DA3), hexc(0x33272B), hexc(0x202225), hexc(0x4A6470), hexc(0x101315)
+    hip = Vector((0, 0.5, 0.12))
+    chest = Vector((0, 0.86, -0.22))
+    ball(sh, hip, 0.19, TROUSER, squash=(1.0, 0.85, 1.0))
+    sh.tube(hip, hip.lerp(chest, 0.5), 0.175, 0.19, GREY, sides=10)
+    sh.tube(hip.lerp(chest, 0.5), chest, 0.19, 0.185, sh.jitter(DARK_, 0.05), sides=10)
+    ball(sh, chest, 0.185, GREY, squash=(1.3, 0.85, 0.85))
+    head = chest + Vector((0, 0.17, -0.26))
+    sh.tube(chest, head, 0.07, 0.07, TROUSER, sides=7)
+    ball(sh, head, 0.155, HELM, rows=8, sides=11, squash=(0.9, 1.0, 1.12), vary=0.08)
+    ball(sh, head + Vector((0, -0.02, -0.075)), 0.12, VISOR, rows=5, sides=9, squash=(1.02, 0.55, 0.95), vary=0)
+    for s in (-1, 1):
+        limb(sh, [((s * 0.22, chest.y + 0.02, chest.z), 0.085), ((s * 0.3, 0.62, -0.36), 0.068), ((s * 0.2, 0.42, -0.6), 0.05)], DARK_ if s > 0 else GREY)
+        ball(sh, (s * 0.2, 0.4, -0.65), 0.05, hexc(0xA07A62), rows=4, sides=6, squash=(0.8, 0.8, 1.3))
+        limb(sh, [((s * 0.1, 0.5, 0.1), 0.105), ((s * 0.24, 0.52, -0.3), 0.085), ((s * 0.19, 0.12, -0.02), 0.07)], TROUSER)
+        sh.box((s * 0.19 - 0.055, 0.0, -0.2), (s * 0.19 + 0.055, 0.12, 0.1), hexc(0x17181A), vary=0.05)
+    return sh
+
+
+def airshaft():
+    """The tunnel's vent over the gorge. The tilted beam, 7.6 m wide and 3.2 deep, runs 30 m up from its open mouth over
+    the lane (z = -15, 9 m up) back into the hill (z = 15, 22 m up); the tower stands on its root, the lane's portal under it."""
+    sh = Shape("airshaft", SEED + 8)
+    RAW, PALE, SOOT = hexc(0x8D8B84), hexc(0xA9A9A4), hexc(0x2A2B2C)
+    z0, z1, y0, y1, half = -15.0, 15.0, 8.6, 22.0, 3.8
+
+    def at(x, t, up):
+        return Vector((x, y0 + (y1 - y0) * t + up, z0 + (z1 - z0) * t))
+
+    # (the beam's section: a flat top that leans to one side, its flanks drawn in below)
+    ring = lambda t: [at(-half, t, 3.1), at(half, t, 2.7), at(half + 0.25, t, 1.6), at(half - 1.5, t, -0.4), at(-half + 1.5, t, 0), at(-half - 0.25, t, 2.0)]
+    outs = [(0, 1, 0), (1, 0.3, 0), (1, -0.6, 0), (0, -1, 0), (-1, -0.6, 0), (-1, 0.3, 0)]
+    n = 12
+    for k in range(n):
+        a, b = ring(k / n), ring((k + 1) / n)
+        for i in range(6):
+            j = (i + 1) % 6
+            mid = [(p + q) / 2 for p, q in ((a[i], a[j]), (b[i], b[j]))]
+            for p0, p1, q0, q1 in ((a[i], mid[0], b[i], mid[1]), (mid[0], a[j], mid[1], b[j])):
+                tint = sh.jitter(scale(RAW, 0.62 + 0.12 * sh.rng.random()) if i == 0 else RAW, 0.07)
+                sh.face([p0, p1, q1, q0], tint, outs[i], "wall")
+    # The mouth: the end cut back on a slant, a dark opening within a thick lip
+    a = ring(0)
+    mid = sum(a, Vector()) / 6
+    lip = [p + Vector((0, 0, -3.0 if i in (0, 1) else -1.6 if i in (2, 5) else 0)) for i, p in enumerate(a)]
+    for i in range(6):
+        j = (i + 1) % 6
+        sh.face([a[i], a[j], lip[j], lip[i]], sh.jitter(RAW, 0.06), outs[i], "wall")
+    c = sum(lip, Vector()) / 6
+    inner = [c + (p - c) * 0.78 for p in lip]
+    front = (lip[1] - lip[0]).cross(lip[3] - lip[0]).normalized()
+    front = front if front.z < 0 else -front
+    for i in range(6):
+        j = (i + 1) % 6
+        sh.face([lip[i], lip[j], inner[j], inner[i]], sh.jitter(PALE, 0.05), front, "wall")
+        sh.face([inner[i], inner[j], inner[j] - front * 1.4, inner[i] - front * 1.4], scale(RAW, 0.45), c - (inner[i] + inner[j]) / 2)
+    sh.face([p - front * 1.4 for p in inner], SOOT, front)
+    # The tower on its root, a slanted top and two small openings
+    tx0, tx1, tz0, tz1, foot, lo, hi = -1.8, 5.6, 5.0, 13.5, 8.0, 27.6, 30.6
+    top = lambda x: hi - (hi - lo) * (x - tx0) / (tx1 - tx0)
+    for p, q, out in (((tx0, tz0), (tx1, tz0), (0, 0, -1)), ((tx0, tz1), (tx1, tz1), (0, 0, 1)), ((tx0, tz0), (tx0, tz1), (-1, 0, 0)), ((tx1, tz0), (tx1, tz1), (1, 0, 0))):
+        for i in range(3):
+            for k in range(7):
+                u0, u1, v0, v1 = i / 3, (i + 1) / 3, k / 7, (k + 1) / 7
+                pt = lambda u, v: (p[0] + (q[0] - p[0]) * u, foot + (top(p[0] + (q[0] - p[0]) * u) - foot) * v, p[1] + (q[1] - p[1]) * u)
+                sh.face([pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1)], sh.jitter(PALE, 0.05), out, "wall")
+    sh.face([(tx0, hi, tz0), (tx1, lo, tz0), (tx1, lo, tz1), (tx0, hi, tz1)], scale(PALE, 0.8), (0, 1, 0), "wall")
+    for x in (-0.6, 0.6):
+        sh.box((x - 0.22, 23.6, tz0 - 0.03), (x + 0.22, 24.2, tz0), SOOT, skip=("+z",))
+    # The wall the lane ends at, its doorway in the shade of the beam
+    for x0, x1, lo_, hi_ in ((-5.5, -2.3, -2.0, 10.6), (2.3, 5.5, -2.0, 10.6), (-2.3, 2.3, 4.6, 10.6)):
+        sh.box((x0, lo_, -9.6), (x1, hi_, -8.6), RAW, tag="wall", skip=("-y",) if x1 != 2.3 else ("-x", "+x"), vary=0.05)
+    sh.box((-2.4, -2.0, -8.75), (2.4, 4.8, -8.7), SOOT, skip=("+z", "-x", "+x", "+y", "-y"))
+    return sh
+
+
 if __name__ == "__main__":
     common.reset(SEED)
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "finds.glb"), [frame(), faun(), monument(), bunker(), magazine()], SEED, BUDGET, reach=0.7)
+    finish(os.path.join(out, "finds.glb"), [frame(), faun(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft()], SEED, BUDGET, reach=0.7)
     if preview:
         from bike_kit import render
         os.makedirs(preview, exist_ok=True)
         views = {"frame": ((1.2, 1.6, -4.2), (0, 1.35, 0)), "faun": ((1.3, 2.1, -2.8), (-0.2, 1.3, 0.2)), "monument": ((3.0, 2.0, -7.0), (0, 2.0, 0)),
-                 "bunker": ((-3.0, 2.2, -11.5), (0, 1.5, -2)), "magazine": ((2.0, 1.9, -8.0), (0, 1.2, -2))}
+                 "bunker": ((-3.0, 2.2, -11.5), (0, 1.5, -2)), "magazine": ((2.0, 1.9, -8.0), (0, 1.2, -2)),
+                 "garage": ((2.5, 1.7, -11.5), (0, 1.8, 0)), "gloves": ((0.5, 0.7, -1.0), (0, 0, 0)), "kneeler": ((-1.8, 1.1, -1.9), (0, 0.55, -0.1)), "airshaft": ((-30, 4, -46), (0, 14, 0))}
         objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
         for mat in bpy.data.materials:
             if not mat.use_nodes:

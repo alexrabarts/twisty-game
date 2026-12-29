@@ -488,7 +488,7 @@ class TownGround {
         const styles = env.styles || [];
         for (let i = 1; i < n - 1; i++) {
             const p = points[i];
-            if ((p.bits & 7) || p.viaduct) continue;
+            if ((p.bits & 7) || p.viaduct || p.street) continue;
             const ds = points[i + 1].s - points[i - 1].s;
             let dh = points[i + 1].heading - points[i - 1].heading;
             dh = Math.atan2(Math.sin(dh), Math.cos(dh));

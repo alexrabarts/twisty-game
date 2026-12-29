@@ -47,7 +47,7 @@ describe('the asphalt in a corner', () => {
 
 test('a side road narrows to the next one\'s width at the node they share', () => {
     const n = 21, samples = { x: Float64Array.from({ length: n }, (_, i) => i * 2), z: new Float64Array(n), width: new Float32Array(n).fill(6), flags: new Uint8Array(n) };
-    WorldData.taper({ tapers: [{ key: 'b', width: 4 }] }, samples);
+    WorldData.taper({ tapers: [{ key: 'b', width: 4, run: WorldData.TAPER_RUN }] }, samples);
     expect(samples.width[n - 1]).toBeCloseTo(4, 5);
     expect(samples.width[0]).toBeCloseTo(6, 5);
     for (let i = 1; i < n; i++) expect(samples.width[i]).toBeLessThanOrEqual(samples.width[i - 1] + 1e-6);

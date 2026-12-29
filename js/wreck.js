@@ -454,8 +454,8 @@ const Wreck = (() => {
         roadside({ x, z }, add) {
             const { v } = this, route = v.environment && v.environment.route;
             if (!route || !route.points || route.points.length < 2 || typeof route.nearestSegment !== 'function') return;
-            const last = route.points.length - 2, at = v.currentRoadSegment || 0, clamp = i => Math.max(0, Math.min(last, i));
-            const on = route.nearestSegment(x, z, clamp(at - 40), clamp(at + 40), this.roadAt || (this.roadAt = {})), dx = x - on.x, dz = z - on.z, far = Math.hypot(dx, dz), half = on.width / 2;
+            const last = route.points.length - 2, range = typeof v.getSegmentSearchRange === 'function' ? v.getSegmentSearchRange(40) : { start: 0, end: last }, clamp = i => Math.max(0, Math.min(last, i));
+            const on = route.nearestSegment(x, z, clamp(range.start), clamp(range.end), this.roadAt || (this.roadAt = {})), dx = x - on.x, dz = z - on.z, far = Math.hypot(dx, dz), half = on.width / 2;
             if (!(far > half)) return;
             const out = (half - RULE.roadIn) / far;
             add(on.x + dx * out, on.y + 0.1, on.z + dz * out, RULE.roadIn);

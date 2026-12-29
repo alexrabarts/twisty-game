@@ -51,6 +51,41 @@ class WorldSurfaces {
         };
     }
 
+    // The streets of the ride that are no country road: old lanes through a town's core, paved in setts with two smooth
+    // tracks of granite slabs down the middle, as the owner's photos show them, and as narrow as the houses leave them (the
+    // import gives every road of the pass its 10 m, which laid the carriageway through the fronts of Andermatt's old
+    // houses, so the import left those out). By the places of their two ends, so every folder that rides one has it:
+    // `width` its carriageway, `run` the metres over which the road narrows to it inside each end
+    static get STREETS() {
+        return Object.freeze([
+            // Andermatt: the old lane from the west end of the core to its east end (swissTLM3D: a 4 m road)
+            Object.freeze({ a: [447, -245], b: [640, -321], width: 6.4, run: 16 })
+        ]);
+    }
+
+    static get SLABS() { return 256; }
+    static get STREET_MATCH_M() { return 9; }
+
+    // Lays the streets on the ride's points (WorldRoute), before anything reads their width: the setts' bit, the slab
+    // tracks' (SLABS, RoadMesh's ribbon) and `street`, which has no sidewalk (TownGround.wants)
+    static lay(route, streets = WorldSurfaces.STREETS) {
+        const points = route.points;
+        for (const street of streets) {
+            const near = p => points.reduce((best, q, i) => { const d = Math.hypot(q.x - p[0], q.z - p[1]); return d < best.d ? { d, i } : best; }, { d: Infinity, i: -1 });
+            const a = near(street.a), b = near(street.b);
+            if (a.d > WorldSurfaces.STREET_MATCH_M || b.d > WorldSurfaces.STREET_MATCH_M) continue;
+            const first = Math.min(a.i, b.i), last = Math.max(a.i, b.i);
+            for (let i = first; i <= last; i++) {
+                const p = points[i], t = Math.min(1, Math.min(p.s - points[first].s, points[last].s - p.s) / street.run);
+                p.width += (Math.min(p.width, street.width) - p.width) * t * t * (3 - 2 * t);
+                p.street = true;
+                p.bits |= WorldRoute.FLAG.cobbles | WorldSurfaces.SLABS;
+                p.flags = WorldRoute.flagsOf(p.bits & 255);
+            }
+        }
+        return route;
+    }
+
     // The class name a sample's flags carry, or null
     static kindOf(bits) {
         for (const [name, c] of Object.entries(WorldSurfaces.CLASSES)) if (bits & c.bit) return name;

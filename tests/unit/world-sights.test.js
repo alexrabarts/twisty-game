@@ -8,7 +8,7 @@ import { diskFetch } from '../helpers/world-fetch.js';
 import { WorldTour } from '../helpers/world-stages.js';
 
 const game = loadGame();
-const { WorldSights, WorldData, Scenery, StopArea } = game;
+const { WorldSights, WorldData, Scenery, StopArea, WorldSurfaces } = game;
 const BUDGET = { bytes: 800 * 1024, triangles: 27000 };
 
 const nodesOf = (path) => {
@@ -63,26 +63,40 @@ describe.each(STOPS)('%s in %s', (name, base, stopId, ends, starts) => {
     });
 
     test('no solid stands on a road, on a bike\'s slot or on the way in', () => {
-        const held = (x, z, margin) => solids.find(r => Scenery.inRect({ ...r, along: r.along + 2 * margin, across: r.across + 2 * margin }, x, z));
+        const gap = (r, x, z) => {
+            const dx = x - r.x, dz = z - r.z, c = Math.cos(r.heading), s = Math.sin(r.heading);
+            return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - r.across / 2), Math.max(0, Math.abs(dx * s + dz * c) - r.along / 2));
+        };
+        const held = (x, z, margin) => solids.find(r => gap(r, x, z) < margin);
         for (const slot of stop.slots) expect(held(slot.x, slot.z, 0.9)).toBeUndefined();
         for (let i = 0; i + 1 < stop.path.length; i++) {
             const [a, b] = [stop.path[i], stop.path[i + 1]];
             for (let t = 0; t <= 1; t += 0.05) expect(held(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0.6)).toBeUndefined();
         }
         const on = [];
-        for (const { first, count } of data.edges) {
-            for (let i = first; i < first + count; i++) {
-                const n = data.sample ? data.sample(i) : null;
-                if (n && held(n.x, n.z, n.width / 2)) on.push([n.x, n.z]);
+        let read = 0;
+        for (let e = 0; e < data.edges.length; e++) {
+            const q = data.edgeSamples(e);
+            for (let i = 0; q && i < q.x.length; i++) {
+                // (the ride through an old lane is drawn narrower than its file has it: WorldSurfaces.lay)
+                let width = q.width[i];
+                for (const l of WorldSurfaces.STREETS) {
+                    const long = Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]), ends = [l.a, l.b].map(p => Math.hypot(q.x[i] - p[0], q.z[i] - p[1]));
+                    const t = Math.min(1, Math.min(...ends) / l.run);
+                    if (ends[0] + ends[1] < long * 1.03) width += (Math.min(width, l.width) - width) * t * t * (3 - 2 * t);
+                }
+                read++;
+                const solid = held(q.x[i], q.z[i], width / 2);
+                if (solid) on.push([q.x[i], q.z[i], width, solid.label]);
             }
         }
+        expect(read).toBeGreaterThan(100);
         expect(on).toEqual([]);
     });
 
     test('the folder draws no house of its own where a modelled one stands', async () => {
-        const bytes = readFileSync(new URL(`../../${base}buildings.bin`, import.meta.url)), twice = [];
-        for (let o = 0; o < bytes.length; o += 16) {
-            const x = bytes.readInt32LE(o) / 1000, z = bytes.readInt32LE(o + 4) / 1000;
+        const twice = [];
+        for (const { x, z } of await data.ensureBuildings()) {
             if (WorldSights.plotsOf(stage).some(r => Scenery.inRect(r, x, z))) twice.push([x, z]);
         }
         expect(twice).toEqual([]);

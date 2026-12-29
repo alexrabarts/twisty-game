@@ -246,6 +246,8 @@ class WorldEnvironment {
         const samples = this.graph.rideSamples();
         if (!samples) throw new Error('world ride is not resident');
         this.route = new WorldRoute(samples, { stations: data.ride.stations, stages: data.ride.stages, graph: this.graph });
+        // (the old lanes through a town: their setts and their width, before anything reads either)
+        if (typeof WorldSurfaces !== 'undefined') WorldSurfaces.lay(this.route);
         // The stopping places beside the ride (WorldPlaces), on the route's points before anything reads a verge
         this.places = new WorldPlaces(data.manifest.places || [], this.route, stage ? { from: stage.from, to: stage.to, stage: stage.id } : {});
         // The stops at the stages' ends (tools/world/stops.mjs): where the group parks after the finish line

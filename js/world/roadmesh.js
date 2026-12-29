@@ -507,7 +507,9 @@ class RoadMesh {
         const lampsOwn = rows.some(row => row.bits & 5 && row.tubeLamps === undefined) ? TubeLining.rowLamps(rows, along) : null;
         let clamped = 0;
         const sides = [];
-        const sett = RoadMesh.feather(rows, along, row => (row.bits & 8) !== 0);
+        // (past 1 it is the share of a street's two slab tracks: WorldSurfaces.STREETS)
+        const slabs = typeof WorldSurfaces === 'undefined' ? null : RoadMesh.feather(rows, along, row => (row.bits & WorldSurfaces.SLABS) !== 0);
+        const sett = RoadMesh.feather(rows, along, row => (row.bits & 8) !== 0).map((v, k) => (slabs && slabs[k] ? v + slabs[k] : v));
         // A worn lane's and a gravel track's share (js/world/surfaces.js: the class's flag in the row's bits), blended
         // in over FEATHER_M as the setts are
         const S = typeof WorldSurfaces === 'undefined' ? null : WorldSurfaces.CLASSES;

@@ -1017,24 +1017,55 @@ class Scenery {
     // the footprint's size. The roof keeps inside the footprint, as a modelled house does.
     static get HUT_WALL_SHARE() { return 0.62; }
 
+    // Its walls are upright boards, each its own shade of the weather, with a plank door in the front and paler feet; the
+    // roof is in courses. All of it is colour in the vertices, so a hut has no face lying on another
     static hutParts() {
         if (!Scenery.hut) {
-            const wall = Scenery.HUT_WALL_SHARE;
-            const body = new THREE.BoxGeometry(1, wall, 1);
-            body.translate(0, wall / 2, 0);
-            // The gable roof: two slopes and two gable ends, from the eaves (y wall) to the ridge (y 1) along z
-            const roof = new THREE.BufferGeometry();
-            const e = wall, r = 1;
-            const v = [
-                -0.5, e, -0.5, 0, r, -0.5, 0, r, 0.5, -0.5, e, -0.5, 0, r, 0.5, -0.5, e, 0.5,
-                0.5, e, -0.5, 0.5, e, 0.5, 0, r, 0.5, 0.5, e, -0.5, 0, r, 0.5, 0, r, -0.5,
-                -0.5, e, -0.5, 0.5, e, -0.5, 0, r, -0.5,
-                -0.5, e, 0.5, 0, r, 0.5, 0.5, e, 0.5
-            ];
-            roof.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-            roof.computeVertexNormals();
-            const material = (hex) => new THREE.MeshLambertMaterial({ color: hex, flatShading: true, side: THREE.DoubleSide });
-            Scenery.hut = [{ geometry: body, material: material(0x8a6a4a) }, { geometry: roof, material: material(0x4c4f55) }];
+            const e = Scenery.HUT_WALL_SHARE, r = 1, BOARDS = 9, COURSES = 6;
+            let seed = 7;
+            const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+            const sheet = () => ({ position: [], color: [] });
+            const quad = (s, points, colour, low = 1) => {
+                for (const k of [0, 1, 2, 0, 2, 3]) {
+                    s.position.push(...points[k]);
+                    const c = k < 2 ? low : 1;
+                    s.color.push(colour.r * c, colour.g * c, colour.b * c);
+                }
+            };
+            const walls = sheet(), roof = sheet();
+            const shade = (hex, by) => new THREE.Color(hex).multiplyScalar(1 - by / 2 + by * random());
+            // (each side from its left as it is looked at: the front -z, the back, the left, the right)
+            // (a little proud of the footprint: the footing lies on its lines, and boards on the same plane came through it
+            // by turns)
+            const q = 0.508, sides = [[[q, -q], [-q, -q]], [[-q, q], [q, q]], [[-q, -q], [-q, q]], [[q, q], [q, -q]]];
+            sides.forEach(([a, b], side) => {
+                const at = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+                const top = t => (side < 2 ? e + (r - e) * (1 - Math.abs(2 * t - 1)) : e);
+                for (let n = 0; n < BOARDS; n++) {
+                    const cuts = [n / BOARDS, ...(side < 2 && n === (BOARDS - 1) / 2 ? [0.5] : []), (n + 1) / BOARDS];
+                    const door = side === 0 && n >= 3 && n <= 5, wood = shade(0x6b5440, 0.5), leaf = shade(0x4a3527, 0.25);
+                    for (let k = 0; k + 1 < cuts.length; k++) {
+                        const [x0, z0] = at(cuts[k]), [x1, z1] = at(cuts[k + 1]), sill = door ? e * 0.8 : 0;
+                        if (door) quad(walls, [[x0, 0, z0], [x1, 0, z1], [x1, sill, z1], [x0, sill, z0]], leaf, 0.8);
+                        quad(walls, [[x0, sill, z0], [x1, sill, z1], [x1, top(cuts[k + 1]), z1], [x0, top(cuts[k]), z0]], wood, door ? 1 : 0.7);
+                    }
+                }
+            });
+            for (const s of [-1, 1]) {
+                for (let n = 0; n < COURSES; n++) {
+                    const p = t => [s * q * (1 - t), e + (r - e) * t], [x0, y0] = p(n / COURSES), [x1, y1] = p((n + 1) / COURSES);
+                    const strip = [[x0, y0, -q * s], [x0, y0, q * s], [x1, y1, q * s], [x1, y1, -q * s]];
+                    quad(roof, strip, shade(0x55565a, 0.3), 0.75);
+                }
+            }
+            Scenery.hut = [walls, roof].map(s => {
+                const geometry = new THREE.BufferGeometry();
+                geometry.setAttribute('position', new THREE.Float32BufferAttribute(s.position, 3));
+                geometry.setAttribute('color', new THREE.Float32BufferAttribute(s.color, 3));
+                geometry.userData.linearColors = true;
+                geometry.computeVertexNormals();
+                return { geometry, material: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true, side: THREE.DoubleSide }) };
+            });
         }
         return Scenery.hut;
     }
@@ -1072,10 +1103,10 @@ class Scenery {
         for (const part of parts) {
             const g = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry;
             const c = part.material && part.material.color ? part.material.color : new THREE.Color(1, 1, 1);
-            const pos = g.attributes.position;
+            const pos = g.attributes.position, own = g.attributes.color;
             for (let i = 0; i < pos.count; i++) {
                 positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
-                colours.push(c.r, c.g, c.b);
+                colours.push(c.r * (own ? own.getX(i) : 1), c.g * (own ? own.getY(i) : 1), c.b * (own ? own.getZ(i) : 1));
             }
         }
         const geometry = new THREE.BufferGeometry();

@@ -60,6 +60,10 @@ class RoadSurface {
     // UV restarts at a multiple of it, so every pattern meets itself across a section joint
     static get ASPHALT_M() { return 1.5; }
     static get SETTS_M() { return 1.6; }
+
+    // The slab tracks of a town's old lane: their middles `at` metres each side of the centre, `half` as wide, each slab
+    // `long` (a whole number of them to PERIOD_M), `pale` times the setts' mean tone
+    static get SLAB() { return Object.freeze({ at: 1.05, half: 0.32, long: 1.2, pale: 1.18 }); }
     static get PERIOD_M() { return 72; }
     // The setts' arcs: one tile wide, rising 0.3 m at the middle
     static get SETT_RISE_M() { return 0.3; }
@@ -566,7 +570,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-9${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-10${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         return material;
@@ -826,6 +830,24 @@ vec4 roadN = mix(roadNA, roadNS, roadSett);
 float roadFine = mix(roadFineA, roadFineS, roadSett);
 vec3 roadAlbedo = roadA.rgb;
 float roadRough = roadA.a;
+// A town's old lane (WorldSurfaces.STREETS): two tracks of smooth granite slabs down its middle, for the wheels of carts,
+// and a course of long setts on each side of the pair
+float roadSlabs = clamp(vRoad.y - 1.0, 0.0, 1.0);
+if (roadSlabs > 0.001) {
+    float slabOff = abs(abs(roadLat) - ${f(RoadSurface.SLAB.at)}) - ${f(RoadSurface.SLAB.half)};
+    float slabFp = max(roadFwLat, 0.004);
+    float slabIn = 1.0 - smoothstep(-slabFp, slabFp, slabOff);
+    float slabN = roadAlong / ${f(RoadSurface.SLAB.long)} + (roadLat > 0.0 ? 0.4 : 0.0);
+    float slabCell = fract(slabN) * ${f(RoadSurface.SLAB.long)};
+    float slabEnd = min(slabCell, ${f(RoadSurface.SLAB.long)} - slabCell);
+    float slabJoint = max(1.0 - smoothstep(0.004, 0.012 + roadFwAlong, slabEnd), 1.0 - smoothstep(0.004, 0.012 + roadFwLat, -slabOff)) * (1.0 - smoothstep(0.03, 0.12, max(roadFwLat, roadFwAlong)));
+    float slabTone = 0.9 + 0.2 * landHash(vec2(floor(slabN) + vRoadBase * ${f(RoadSurface.PERIOD_M / RoadSurface.SLAB.long)}, roadLat > 0.0 ? 11.0 : 29.0));
+    vec3 slabRgb = roadSettMean * ${f(RoadSurface.SLAB.pale)} * slabTone * (0.84 + 0.2 * landNoise(vec2(roadS * 1.3, roadLat * 2.0)) + 0.14 * landNoise(vec2(roadS * 31.0, roadLat * 37.0))) * (1.0 - 0.45 * slabJoint);
+    float slabK = slabIn * roadSlabs;
+    roadAlbedo = mix(roadAlbedo, slabRgb, slabK);
+    roadRough = mix(roadRough, 0.62, slabK);
+    roadN.xyz = mix(roadN.xyz, vec3(0.5, 0.5, 1.0), slabK);
+}
 
 // Tone across the road and along it: broad patches of older and newer surface, and the lanes' centres darker with drips
 float roadBroad = landNoise(vec2(roadS * 0.021, roadLat * 0.09 + 3.0)) * 0.6 + landNoise(vLandPos.xz * 0.11) * 0.4;

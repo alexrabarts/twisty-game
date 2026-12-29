@@ -18,7 +18,8 @@ class CrashWalls {
         this.post = post && { x: post.x, z: post.z, r: post.r, round: true, top: Infinity };
         this.list = [];
         this.x = this.z = Infinity;
-        this.index = body.currentRoadSegment || 0;
+        // (the row of the road the body is at, asked of it: its own hint is not read outside it)
+        this.index = typeof body.getSegmentSearchRange === 'function' ? body.getSegmentSearchRange(0).start : 0;
         this.found = { nx: 0, ny: 0, nz: 0, deep: 0 };
         this.mid = { x: 0, y: 0, z: 0 };
     }

@@ -128,7 +128,7 @@ describe('the loose rider', () => {
     };
     test('no limb goes into a wall, in steps of any length', () => {
         const CrashWalls = load('crashwalls.js', 'CrashWalls'), house = { x: 0, z: 9, heading: 0, along: 8, across: 30 };
-        const world = { currentRoadSegment: 0, environment: { scenery: { houseAt: (x, z, m) => (Math.abs(x) <= 15 + m && Math.abs(z - 9) <= 4 + m ? house : null) } } };
+        const world = { environment: { scenery: { houseAt: (x, z, m) => (Math.abs(x) <= 15 + m && Math.abs(z - 9) <= 4 + m ? house : null) } } };
         for (const dt of [1 / 60, 1 / 240, 1 / 500]) for (const speed of [8, 14, 24]) {
             const one = doll(speed, 1, [3, 1, 1]);
             one.walls = new CrashWalls(world);
@@ -358,7 +358,7 @@ describe('a wall', () => {
     // A house whose front is at z = 5, and a low wall across x = 3
     const house = { x: 0, z: 9, heading: 0, along: 8, across: 30 }, low = { x: 3.2, z: 0, heading: 0, along: 30, across: 0.4, top: 0.7 };
     const inside = (w, x, z, m) => Math.abs(x - w.x) <= w.across / 2 + m && Math.abs(z - w.z) <= w.along / 2 + m;
-    const world = { currentRoadSegment: 0, environment: { scenery: { houseAt: (x, z, m) => (inside(house, x, z, m) ? house : null), edgeAt: (x, z, m) => (inside(low, x, z, m) ? low : null) } } };
+    const world = { environment: { scenery: { houseAt: (x, z, m) => (inside(house, x, z, m) ? house : null), edgeAt: (x, z, m) => (inside(low, x, z, m) ? low : null) } } };
 
     test('puts a place out by the side the body is on, and up over the top of a low one', () => {
         const walls = new CrashWalls(world).near(0, 0.5, 4);
@@ -379,7 +379,7 @@ describe('a wall', () => {
         const route = { points, spacingM: 2, nearestSegment: (x, z, from, to, out) => Object.assign(out, { index: Math.max(from, Math.min(to, Math.floor(z / 2))) }) };
         const ground = { zoneAt: ({ lateral }, half) => (lateral > half + 0.5 ? { kind: 'wall', start: half + 0.5, height: 0.8 } : { kind: 'road', start: 0 }) };
         const CrashWalls = new Function('THREE', 'module', 'RoadMesh', `${loadScript('crashwalls.js')}\nreturn CrashWalls;`)(THREE, undefined, { COPING_UP_M: 0.5 });
-        const walls = new CrashWalls({ currentRoadSegment: 5, worldPhysics: {}, worldZone: zone => zone, environment: { route, ground } }).near(2.5, 10, 12);
+        const walls = new CrashWalls({ getSegmentSearchRange: r => ({ start: 5 - r, end: 5 + r }), worldPhysics: {}, worldZone: zone => zone, environment: { route, ground } }).near(2.5, 10, 12);
         expect(walls.at(3.4, 10.3, 12.7)).toBe(null);
         expect(walls.at(3.7, 10.1, 12.7)).toMatchObject({ nx: -1, ny: 0 });
         expect(walls.at(3.7, 10.1, 12.7).deep).toBeCloseTo(0.2, 6);
