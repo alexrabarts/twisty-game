@@ -27,6 +27,7 @@ class LandShade {
             LandShade.palette = {
                 grass: [0.30, 0.32, 0.21],
                 dry: [0.42, 0.38, 0.27],
+                meadow: [0.315, 0.355, 0.195],
                 forest: [0.15, 0.22, 0.13],
                 openForest: [0.22, 0.28, 0.16],
                 rock: [0.43, 0.41, 0.38],
@@ -85,12 +86,24 @@ class LandShade {
         return out;
     }
 
-    // Open grass at (x, z, y): olive low down, gold and brown in patches and with height (late summer)
-    static grass(x, z, y, out = [0, 0, 0]) {
+    // Where the grass is hay meadow: valley floors and gentle ground (all of it under 8 degrees, none from 18; `slope`
+    // is 1 - normal.y) up to the last farms (all of it under 1400 m, none from 1650)
+    static get MEADOW() { return Object.freeze({ slope: [0.01, 0.049], topM: [1400, 1650], fieldM: 120, least: 0.35 }); }
+
+    // Open grass at (x, z, y): olive low down, gold and brown in patches and with height (late summer). With a `slope`,
+    // gentle ground low down is meadow, brighter and greener, in fields each cut at its own time
+    static grass(x, z, y, out = [0, 0, 0], slope = 1) {
         const p = LandShade.PALETTE;
         const patches = LandShade.noise(x, z, 140, 3) * 0.7 + LandShade.noise(x, z, 37, 4) * 0.3;
         const dry = Math.min(1, Math.max(0, (y - 1400) / 800) * 0.75 + Math.max(0, patches - 0.45) * 1.1);
-        return LandShade.mix(p.grass, p.dry, dry, out);
+        LandShade.mix(p.grass, p.dry, dry, out);
+        const M = LandShade.MEADOW;
+        const gentle = Math.min(1, Math.max(0, (M.slope[1] - slope) / (M.slope[1] - M.slope[0]))), low = Math.min(1, Math.max(0, (M.topM[1] - y) / (M.topM[1] - M.topM[0])));
+        if (gentle * low > 0) {
+            const t = Math.min(1, Math.max(0, (LandShade.noise(x, z, M.fieldM, 8) - 0.35) / 0.3));
+            LandShade.mix(out, p.meadow, gentle * low * (M.least + (1 - M.least) * t * t * (3 - 2 * t)), out);
+        }
+        return out;
     }
 
     // Rock, scree and snow over a base colour, by slope (0 flat, 1 vertical: 1 - normal.y), north (the normal's
@@ -130,7 +143,7 @@ class LandShade {
             rock = rock * known + guess * Math.min(1, Math.max(0, (y - 2100) / 600));
             ice = ice * known + guess * Math.min(1, Math.max(0, (y - 3100) / 400));
         }
-        LandShade.grass(x, z, y, out);
+        LandShade.grass(x, z, y, out, slope);
         // A forest edge is an edge, not a fade: the share is sharpened before it mixes
         const wood = Math.min(1, Math.max(0, (forest - 0.15) / 0.45));
         LandShade.mix(out, p.forest, wood * wood * (3 - 2 * wood), out);

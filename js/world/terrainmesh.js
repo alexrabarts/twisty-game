@@ -332,7 +332,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         if (!weights) single = cls;
         else for (let k = 0; k < weights.length; k++) if (weights[k] > 1 - 1e-9) single = k;
         if (single >= 0) {
-            if (single === 5) LandShade.grass(x, z, y, out);
+            if (single === 5) LandShade.grass(x, z, y, out, slope);
             else set(colours[single] || colours[5]);
             // Forest holds on steeper ground than grass does; glacier and water keep their own colour
             if (single !== 6 && single !== 7) LandShade.weather(out, x, z, y, single === 1 || single === 2 ? slope * 0.6 : slope, north, out, true);
@@ -346,7 +346,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         for (let k = 0; k < weights.length; k++) {
             const w = weights[k];
             if (!w) continue;
-            if (k === 5 || k === 0) LandShade.grass(x, z, y, one);
+            if (k === 5 || k === 0) LandShade.grass(x, z, y, one, slope);
             else { const c = colours[k]; one[0] = c[0]; one[1] = c[1]; one[2] = c[2]; }
             if (k !== 6 && k !== 7) LandShade.weather(one, x, z, y, k === 1 || k === 2 ? slope * 0.6 : slope, north, one, true);
             out[0] += one[0] * w; out[1] += one[1] * w; out[2] += one[2] * w;
