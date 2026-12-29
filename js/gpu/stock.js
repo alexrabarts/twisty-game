@@ -17,6 +17,8 @@ const GpuStock = {
         const R = Roadside, L = R.LEVELS[level], fine = level === 'high', shape = Number(name.replace(/\D/g, '')) || 0;
         if (/^(slab|chip)/.test(name)) {
             const slab = name[0] === 's', box = slab ? R.BOX_M : R.CHIP_BOX_M, near = (slab ? 34 : 20) * (fine ? 1 : 0.5), blocks = slab ? kit.slabs : kit.chips;
+            // (plates are thin enough to need no worn edge)
+            if (shape > 3) return [{ geometry: blocks[shape][0], near: 0, far: box, most: 4096, cast: true }, { geometry: blocks[shape][1], near: box, far: slab ? L.crag : L.chip, most: 8192 }];
             return [
                 { geometry: GpuStock.to(`block${shape}:${near}:${fine}`, () => R.toward(GpuStock.block(501 + shape, fine ? 15 : 8), near, R.ontoPlanes(R.slabPlanes(501 + shape)))), near: 0, far: near, most: 512, cast: true },
                 { geometry: blocks[shape][0], near, far: box, most: 4096, cast: true },

@@ -65,6 +65,12 @@ const Roadside = {
     // much longer and deeper than its room in the lattice a great block and a smaller one is, so the land under a crag
     // is not seen between them
     BREAK: { snap: 0.3, rise: [0.35, 1.2], high: [0.5, 0.85], tilt: 0.24, turn: 0.55, out: [0.35, 0.8], big: [1.6, 1.4] },
+    // On these stages the rock is slate and gneiss: thin pale plates that stand steeply and all lean one way (the photos of
+    // the Furka), not blocks. `lean`: how far they lie off upright, `to`: which way along a bank (radians), each with
+    // how far one is off the next; `into`: how far that is into the hill for each metre along it; `room`: what a plate's
+    // lean takes of the way to a road (m); `deepM`: the most one goes down to reach the land; `tone`: how much paler the
+    // stone is
+    PLATES: { stages: ['grimsel-furka', 'furka-hospental'], lean: [0.56, 0.2], to: [0.9, 0.35], into: 0.45, room: 0.9, high: 1.25, deepM: 3, tone: [1.26, 1.2, 1.09] },
     // How far one block's size lies from the next (the owner, 2026-12-26: "give the rocks more variation in size"; the
     // lattice alone gave every block about its own room, one size over a whole face). `few`: the share of great ones, and
     // how many times the usual size they are, the least and the most; `rest`: the same for all the others; `part`: how much
@@ -116,7 +122,8 @@ const Roadside = {
                 uRoadsideRider: { value: new THREE.Vector4(0, -1e6, 0, 0) },
                 uRoadsideEye: { value: new THREE.Vector3() },
                 tRockNormal: { value: null },
-                tRockGrain: { value: null }
+                tRockGrain: { value: null },
+                uRockTone: { value: new THREE.Vector3(1, 1, 1) }
             };
         }
         return Roadside.shared;
@@ -445,16 +452,16 @@ const Roadside = {
     // A block of a crag, two units each way: the solid a set of planes leaves, whole faces and sharp corners. Three pairs
     // of joints near square to each other, then the edges and corners that have broken off.
     // `far`: the three pairs alone, a box
-    slabPlanes(seed, far = false) {
+    slabPlanes(seed, far = false, broken = 7) {
         const random = GroundCover.random(seed), planes = [], wild = (v, k) => v + (random() - 0.5) * k;
         const add = (x, y, z, d) => planes.push({ n: new THREE.Vector3(x, y, z).normalize(), d });
         for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) add(wild(x, 0.22), wild(y, x || z ? 0.2 : 0), wild(z, 0.22), 0.86 + random() * 0.12);
-        for (let k = 0; k < (far ? 0 : 7); k++) { const a = (k + random()) / 7 * Math.PI * 2, up = random() * 1.5 - 0.45; add(Math.cos(a), up, Math.sin(a), 1.08 + random() * 0.24); }
+        for (let k = 0; k < (far ? 0 : broken); k++) { const a = (k + random()) / broken * Math.PI * 2, up = random() * 1.5 - 0.45; add(Math.cos(a), up, Math.sin(a), 1.08 + random() * 0.24); }
         return planes;
     },
 
-    slabGeometry(seed, far = false) {
-        const planes = Roadside.slabPlanes(seed, far);
+    slabGeometry(seed, far = false, broken = 7) {
+        const planes = Roadside.slabPlanes(seed, far, broken);
         const position = [], normal = [], u = new THREE.Vector3(), v = new THREE.Vector3();
         for (const face of planes) {
             // A square on the plane, cut by every other one
@@ -480,6 +487,30 @@ const Roadside = {
         geometry.computeBoundingSphere();
         return geometry;
     },
+
+    // Three plates of one block, side by side across it (x), each as high and as long as it broke, two units each way
+    platesGeometry(seed) {
+        const random = GroundCover.random(seed), position = [], normal = [], p = new THREE.Vector3(), n = new THREE.Vector3();
+        let from = -1;
+        for (let k = 0; k < 3; k++) {
+            const wide = k === 2 ? 1 - from : (0.32 + random() * 0.36) * (1 - from) / (3 - k) * 2, plate = Roadside.slabGeometry(seed * 10 + k, false, 1), top = k === 1 ? 1 : 0.45 + random() * 0.5, end = 0.7 + random() * 0.3;
+            const size = [wide * 0.5, (top + 1) / 2, end], middle = [from + wide / 2, (top - 1) / 2, (random() - 0.5) * 2 * (1 - end)];
+            for (let i = 0; i < plate.attributes.position.count; i++) {
+                p.fromBufferAttribute(plate.attributes.position, i); n.fromBufferAttribute(plate.attributes.normal, i);
+                position.push(p.x * size[0] + middle[0], p.y * size[1] + middle[1], p.z * size[2] + middle[2]);
+                n.set(n.x / size[0], n.y / size[1], n.z / size[2]).normalize();
+                normal.push(n.x, n.y, n.z);
+            }
+            from += wide;
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+        geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+        geometry.computeBoundingSphere();
+        return geometry;
+    },
+
+    platy: env => !!(env && env.config && Roadside.PLATES.stages.includes(env.config.id)),
 
     // ---- Materials
 
@@ -602,7 +633,7 @@ transformed = mix(position, toward.xyz, rockOver(distance((modelMatrix * instanc
         if (crag) material.defines = { CRAG: 1 };
         material.extensions = { derivatives: true };
         material.onBeforeCompile = shader => {
-            Object.assign(shader.uniforms, { uRockReach, tRockNormal: u.tRockNormal, tRockGrain: u.tRockGrain, uRoadsideWet: u.uRoadsideWet, uIndirect: LandShade.uniforms.uIndirect, uLandFloor: LandShade.uniforms.uLandFloor });
+            Object.assign(shader.uniforms, { uRockReach, tRockNormal: u.tRockNormal, tRockGrain: u.tRockGrain, uRoadsideWet: u.uRoadsideWet, uRockTone: u.uRockTone, uIndirect: LandShade.uniforms.uIndirect, uLandFloor: LandShade.uniforms.uLandFloor });
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', `#include <common>\n${Roadside.TOWARD_GLSL}\nuniform vec3 uRockReach;\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying vec3 vRockLand;\nvarying float vRockFoot;`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -636,6 +667,7 @@ uniform sampler2D tRockGrain;
 uniform float uIndirect;
 uniform float uLandFloor;
 uniform float uRoadsideWet;
+uniform vec3 uRockTone;
 uniform vec3 uRockReach;
 varying vec3 vRockPos;
 varying vec3 vRockNormal;
@@ -673,6 +705,7 @@ float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, lengt
     vec3 stone = mix(vec3(0.13, 0.127, 0.122), vec3(0.27, 0.262, 0.248), stain * 0.6 + 0.4 * grain);
     // (part of the land's own colour, so a face near and the same face far off are one)
     stone = mix(stone, land * 0.9, 0.3) * (0.42 + 0.66 * grain + 0.45 * (close - 0.5));
+    stone *= uRockTone;
     // The crystals of the granite, black mica in pale feldspar, close by
     // (each of the two sizes comes in over the distance at which it grows from one pixel to a few)
     float by = 1.0 - smoothstep(10.0, 42.0, length(vViewPosition)), finest = 1.0 - smoothstep(4.0, 24.0, length(vViewPosition));
@@ -719,7 +752,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
 }`);
         };
-        material.customProgramCacheKey = () => `roadside-rock-2${crag ? 1 : 0}`;
+        material.customProgramCacheKey = () => `roadside-rock-3${crag ? 1 : 0}`;
         return LandShade.haze(material);
     },
 
@@ -1029,7 +1062,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const joint = 0.6, quarter = Math.PI / 2, along = Math.atan2(-ux, uz), off = along - joint, near = joint + Math.round(off / quarter) * quarter;
         const turn = along + (near - along) * 0.25 + (h(6) - 0.5) * B.turn, cx = Math.cos(turn), cz = Math.sin(turn);
         // Room for the whole of it: clear of the road, and no wall, water or paving under either end
-        const room = Math.hypot(long, deep), most = out.clear - R.SLAB_CLEAR_M;
+        const platy = R.platy(env), room = Math.hypot(long, deep), most = out.clear - R.SLAB_CLEAR_M - (platy ? R.PLATES.room : 0);
         if (most < 0.5) return;
         const free = by => [-1, 0, 1].every(e => [0, 1].every(f => site(x + (cx * long * e - ux * deep * f) * by, z + (cz * long * e - uz * deep * f) * by, 0.4)))
             && !R.overWay(env, x, z, cx * long * by, cz * long * by, ux * deep * by, uz * deep * by);
@@ -1051,14 +1084,34 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // Its face stands out of the land, one more than the next, and its back is in it
         const into = deep * back, px = x + ux * into, pz = z + uz * into;
         p.set(px, top - dip * (0.55 * pz - 0.835 * px) - high * 0.88, pz);
+        const size3 = k.set(long, high, deep);
+        if (platy) {
+            // A plate keeps to the room its block has. It leans along the bank and a little into it, so the edges of the
+            // plates are what one sees: flat against the bank they were a smooth pavement
+            const P = R.PLATES, way = Math.cos(P.to[0]) * uz + Math.sin(P.to[0]) * ux > 0 ? 1 : -1,
+                to = Math.atan2(-(-ux * way + uz * P.into), uz * way + ux * P.into) + (h(8) - 0.5) * P.to[1], ax = Math.cos(to), az = -Math.sin(to);
+            q.setFromEuler(R.euler.set(0, to, -(P.lean[0] + (h(9) - 0.5) * P.lean[1]), 'YXZ'));
+            size3.set((Math.abs(ax * cx + az * cz) * long + Math.abs(ax * ux + az * uz) * deep) * 0.85, high * P.high, (Math.abs(ax * cz - az * cx) * long + Math.abs(ax * uz - az * ux) * deep) * 0.9);
+            p.y = top - dip * (0.55 * pz - 0.835 * px) - size3.y * 0.75;
+            // (down along itself until every corner of its foot is in the land)
+            const axis = [ax * Math.sin(P.lean[0]), Math.cos(P.lean[0]), az * Math.sin(P.lean[0])], foot = [px - axis[0] * size3.y, p.y - axis[1] * size3.y, pz - axis[2] * size3.y];
+            let gap = 0;
+            for (const e of [-1, 1]) for (const f of [-1, 1]) {
+                const flat = e * size3.x * axis[1], fx = foot[0] + ax * flat - az * f * size3.z, fz = foot[2] + az * flat + ax * f * size3.z;
+                gap = Math.max(gap, foot[1] - e * size3.x * Math.sin(P.lean[0]) + 0.35 - at(fx, fz));
+            }
+            const deeper = Math.min(P.deepM, gap * 0.8);
+            size3.y += deeper;
+            p.x -= axis[0] * deeper; p.y -= axis[1] * deeper; p.z -= axis[2] * deeper;
+        }
         // (nor through the wall or the roof of a tunnel or a gallery: its foot clear of the box, a block above Handegg stood
         // 2 m inside the gallery)
         const tubes = env.tubesNear ? env.tubesNear(`${Math.floor(px / WorldData.TILE_M)},${Math.floor(pz / WorldData.TILE_M)}`) : [];
         if (tubes.length) for (const e of [-1, 0, 1]) for (const f of [-1, 0, 1]) for (let v = -0.88; v <= 1; v += 0.47) {
             if (TerrainMesh.inTube(tubes, px + cx * long * e + ux * deep * f, p.y + v * high, pz + cz * long * e + uz * deep * f, R.TUBE_CLEAR_M)) return;
         }
-        m.compose(p, q, k.set(long, high, deep));
-        const name = `${job.chips ? 'chip' : 'slab'}${(job.shape + (h(11) < 0.5 ? 1 : 0)) % 4}`, list = job.lists[name] || (job.lists[name] = R.list());
+        m.compose(p, q, size3);
+        const name = `${job.chips ? 'chip' : 'slab'}${(job.shape + (h(11) < 0.5 ? 1 : 0)) % 4 + (platy ? 4 : 0)}`, list = job.lists[name] || (job.lists[name] = R.list());
         for (let e = 0; e < 16; e++) list.matrices.push(m.elements[e]);
         list.colours.push(land[0], land[1], land[2]);
         // Grass at its foot, where soil gathers, so it stands in the land and not on it
@@ -1092,7 +1145,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
             return [R.toward(a, R.STONE_M[0], R.ontoBall(b)), R.toward(b, R.STONE_M[1], R.ontoBall(c)), R.toward(c)];
         });
         // (for a crag's great blocks, and for the smaller ones, which change nearer)
-        const blocks = [0, 1, 2, 3].map(k => [false, true].map(far => R.slabGeometry(501 + k, far)));
+        // (0 to 3 are blocks, 4 to 7 the plates of PLATES)
+        const blocks = [0, 1, 2, 3, 4, 5, 6, 7].map(k => [false, true].map(far => (k > 3 && !far ? R.platesGeometry(501 + k) : R.slabGeometry(501 + k, far))));
         [kit.slabs, kit.chips] = [R.BOX_M, R.CHIP_BOX_M].map(m => blocks.map(([block, box]) => [R.toward(block, m, R.ontoCorners(box)), R.toward(box)]));
         kit.material.wide = R.plantMaterial('roadside-grass', { reach: L.grass, from: L.grass * 0.6, most: 5 });
         kit.material.fine = R.plantMaterial('roadside-grass-fine', { reach: Math.max(L.fine, 1), from: L.fine * 0.55, most: 5 });
@@ -1121,6 +1175,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         env.group.add(group);
         const card = typeof GpuGrass !== 'undefined' && GpuGrass.on(renderer);
         const kit = Roadside.kit(Roadside.level);
+        Roadside.uniforms.uRockTone.value.set(...(Roadside.platy(env) ? Roadside.PLATES.tone : [1, 1, 1]));
         if (card) { GpuGrass.state = GpuGrass.open(renderer, Roadside.level, group); GpuStock.state = GpuStock.open(renderer, kit, Roadside.level, group); }
         return { env, level: Roadside.level, group, kit, chunks: new Map(), job: null, card };
     },

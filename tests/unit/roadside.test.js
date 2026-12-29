@@ -125,13 +125,30 @@ describe('the roadside', () => {
         }
     });
 
+    test('the plates of a block are three closed solids that fill the room of one', () => {
+        for (let k = 0; k < 4; k++) {
+            const geometry = Roadside.platesGeometry(505 + k), p = geometry.attributes.position, n = geometry.attributes.normal, size = box(geometry), v = [0, 1, 2].map(() => new THREE.Vector3()), m = new THREE.Vector3();
+            expect(finite(geometry)).toBe(true);
+            expect(p.count / 3).toBeLessThan(90);
+            let area = [0, 0, 0];
+            for (let i = 0; i < p.count; i += 3) {
+                v.forEach((c, j) => c.fromBufferAttribute(p, i + j)); m.fromBufferAttribute(n, i);
+                const cross = v[1].sub(v[0]).cross(v[2].sub(v[0]));
+                expect(cross.dot(m)).toBeGreaterThan(-1e-9);
+                area = [area[0] + cross.x, area[1] + cross.y, area[2] + cross.z];
+            }
+            for (const a of area) expect(Math.abs(a)).toBeLessThan(1e-4);
+            for (const axis of ['x', 'y', 'z']) { expect(size.max[axis]).toBeGreaterThan(0.7); expect(size.min[axis]).toBeLessThan(-0.7); expect(size.max[axis]).toBeLessThan(1.35); expect(size.min[axis]).toBeGreaterThan(-1.35); }
+        }
+    });
+
     test('blocks stand on a steep bank, none on level land, and none reaches a road', () => {
         const site = GroundCover.site;
-        const run = (tan, road, kind = /^(slab|chip)/) => {
+        const run = (tan, road, kind = /^(slab|chip)/, config = undefined) => {
             const jobs = ['crag', 'chip'].map(name => ({ kind: name, cx: 0, cz: 0 })), height = (x, z) => z * tan, mesh = {};
             const land = new Function('GroundCover', 'LandShade', 'THREE', 'TerrainMesh', 'WorldData', `${loadScript('world/roadside.js')}\nreturn Roadside;`)(GroundCover, LandShade, THREE, { drawnAt: (m, x, z) => height(x, z) }, { TILE_M: 1024 });
             GroundCover.site = (env, x, z, r, out) => { out.y = height(x, z); out.mesh = mesh; out.clear = z - road; out.colour = [0.3, 0.3, 0.3]; out.slope = 1 - 1 / Math.hypot(1, tan); return out.clear < r ? null : out; };
-            for (const job of jobs) land.crag({ tileMeshes: new Map([['0,0', { mesh }]]), scenery: null }, job, Infinity);
+            for (const job of jobs) land.crag({ config, tileMeshes: new Map([['0,0', { mesh }]]), scenery: null }, job, Infinity);
             return jobs.flatMap(job => Object.keys(job.lists).filter(name => kind.test(name)).map(name => job.lists[name])).flatMap(list => Array.from({ length: list.matrices.length / 16 }, (_, k) => new THREE.Matrix4().fromArray(list.matrices, k * 16)));
         };
         try {
@@ -165,6 +182,18 @@ describe('the roadside', () => {
             expect(gathered).toBeLessThan(0.3);
             expect(lapped).toBeGreaterThan(0.8);
             expect(hung).toBe(0);
+            // On the Furka the rock is plates: they all lean one way, clear of the road, and none hangs
+            const plates = run(1.2, 6, /^(slab|chip)[4-7]$/, { id: Roadside.PLATES.stages[0] }), plate = Roadside.platesGeometry(505).attributes.position;
+            expect(run(1.2, 6, /^(slab|chip)[0-3]$/, { id: Roadside.PLATES.stages[0] }).length).toBe(0);
+            expect(plates.length).toBeGreaterThan(100);
+            for (const m of plates) {
+                const list = Array.from({ length: plate.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(plate, i).applyMatrix4(m));
+                expect(Math.min(...list.map(v => v.z))).toBeGreaterThan(6);
+                expect(Math.min(...list.map(v => v.y - v.z * 1.2))).toBeLessThan(0);
+                const { elements: e } = m, up = Math.acos(e[5] / Math.hypot(e[4], e[5], e[6]));
+                expect(Math.abs(up - Roadside.PLATES.lean[0])).toBeLessThanOrEqual(Roadside.PLATES.lean[1] / 2 + 1e-6);
+            }
+            expect(new Set(plates.map(m => Math.sign(m.elements[4]))).size).toBe(1);
         } finally { GroundCover.site = site; }
     });
 

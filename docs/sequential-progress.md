@@ -3888,3 +3888,9 @@ The owner asked for five things: the rider and the bike must touch each other on
 
 - Two photos on the Grimsel show a pale grey green lake; ours was bright blue. One on the Susten shows a bright milky turquoise. `Water.SILT` names the six lakes that glaciers feed, with a colour and how much of it shows; the lakes on the Grimsel and Gotthard passes have no glacier and stay clear and dark.
 - The low back of pale granite and the marker stone in the same photo stand on the verge over the lake (`WorldSights.SITES.whaleback`; `whaleback` and `marker` in `finds.glb`), both solid.
+
+## Tilted plates of rock on the Furka (2026-12-29)
+
+- The photos of the Furka show thin, pale plates of rock that stand steeply and all lean one way. Ours were grey blocks, as on the Gotthard. The two Furka legs now build their crags of plates (`Roadside.PLATES`): three plates in the room of one block, 0.56 rad off upright, along the bank and a little into it, and a paler stone.
+- Two tries were dropped. One fixed way for the whole hill left plates out in the air where a bank faced the other way; plates that leaned straight into a bank lay on it like a pavement.
+- Triangles of the crags in view at six places on Furka to Hospental: 112,444 at the worst, 93,120 with blocks; 8 to 23 percent more. The frame time was not measured.
