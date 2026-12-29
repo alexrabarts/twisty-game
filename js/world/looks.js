@@ -216,6 +216,8 @@ Object.defineProperties(WorldLooks, {
             // photos' place on the grass slope, which hides the view. Leg 5, 22 photos: whole 41.8 to 36.4, sky 60.1
             // to 54.5, from 3 km 75.6 to 55.4, 0.6 to 3 km 53.6 to 36.9, near 49.7 to 47.3; skyline 0.82 degrees
             'andermatt-goeschenen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.33, 0.31, 0.2], dry: [0.44, 0.39, 0.26], rock: [0.33, 0.33, 0.32], scree: [0.42, 0.41, 0.38] }), photos: 15 }),
+            // (legs 4 and 5 have a grass of their own: leg 1's olive and straw drew the Susten brown, where the July photos
+            // are green from the valley to the crags. A stronger green, 0.235 0.295 0.14, went past them)
             'goeschenen-susten': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.235, 0.265, 0.155], dry: [0.33, 0.325, 0.2], rock: [0.355, 0.345, 0.33], scree: [0.45, 0.435, 0.405] }), sceneryScale: 1, photos: 17 }),
             'susten-gadmen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.235, 0.265, 0.155], dry: [0.33, 0.325, 0.2], rock: [0.355, 0.345, 0.33], scree: [0.45, 0.435, 0.405] }), sceneryScale: 1, photos: 22 }),
             'gadmen-innertkirchen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.33, 0.31, 0.2], dry: [0.44, 0.39, 0.26], rock: [0.5, 0.48, 0.44], scree: [0.56, 0.54, 0.5] }), sceneryScale: 1, photos: 12 }),

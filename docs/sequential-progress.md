@@ -3804,3 +3804,10 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Now a bike or a rider that is off the road adds the nearest strip of the ride's road to what the camera has to hold (`Wreck.Scene.roadside`, in `cast`). The camera goes back and turns for it as it does for a second vehicle. On the road nothing changes.
 - From further off the camera also stands higher over the ground (up to 5 m more): on a slope it stood in the grass, which hid the bike.
 - Not done: a fall over a drop keeps its own camera.
+
+## The Susten's hills are green (2026-12-29)
+
+- Both Susten legs took leg 1's grass (olive and straw), so their slopes were brown where the July photos are green. They now have grass `0.235 0.265 0.155` and dry grass `0.33 0.325 0.2` (sRGB) of their own in `WorldLooks.stageView`; rock and scree are unchanged.
+- Against four July photos the near ground went from 16, 50, 67 and 37 points of colour off to 15, 45, 52 and 48. The last one is a motorcycle and asphalt in the photo and grass in the game, so it says nothing about the grass. The land 0.6 to 3 km went from 37, 25, 62 and 16 to 45, 18, 56 and 17.
+- A stronger green (`0.235 0.295 0.14`) was tried and dropped: brighter than the photos.
+- Photos from September show the same slopes browner. The game has one season, and the green one was chosen.
