@@ -883,6 +883,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 if (job.kind === 'rock') { R.rockAt(env, job, into, out, tint, x, z, h); continue; }
                 if (!R.site(env, x, z, 0.02, out, job.bank) || out.slope > R.PLANT_STEEP) continue;
                 job.meshes.add(out.mesh);
+                // (the turf of a stand by the road is trodden: short, and nothing taller in it)
+                const trodden = typeof Stands !== 'undefined' && Stands.holds(x, z);
                 const green = R.green(out.colour), steep = Math.min(1, Math.max(0, (out.slope - 0.2) / 0.24));
                 // Bare places a few metres across, more of them where the land is poor or steep
                 const cover = green * (1 - steep * 0.3) * Math.min(1, Math.max(0, 0.35 + 1.5 * (R.field(x, z, 3.1, 24) * 0.6 + R.field(x, z, 11, 25) * 0.4) - 0.25));
@@ -890,12 +892,12 @@ reflectedLight.indirectDiffuse *= uIndirect;
                     R.grassColour(out.colour, x, z, 0.8 + 0.4 * h(44), tint);
                     // (low where the verge is mown and driven over, so the road has no hedge along it)
                     const lush = (0.45 + 1.1 * R.field(x, z, 6, 26)) * (0.5 + 0.5 * Math.min(1, Math.max(0, (out.clear - 0.3) / 3)));
-                    const tall = lush * (0.75 + 0.5 * h(48)) * (0.45 + 0.55 * green);
+                    const tall = lush * (0.75 + 0.5 * h(48)) * (0.45 + 0.55 * green) * (trodden ? Stands.TRODDEN : 1);
                     // (on WebGPU the graphics card grows the blades from the places: GpuGrass)
                     if (R.scatter.card) (job.cells || (job.cells = [])).push(x, out.y - 0.02, z, out.gx, out.gz, tall, ...out.colour);
                     else R.plant(into(`grass${job.shape % 3}`), x, out.y - 0.02, z, h(46) * 6.283, 0.8 + 0.35 * h(47), tall, out.gx, out.gz, tint);
                 }
-                if (job.kind !== 'wide') continue;
+                if (job.kind !== 'wide' || trodden) continue;
                 // Flowers in drifts of one kind
                 const drift = R.field(x, z, 7, 27);
                 if (green > 0.5 && drift > 0.56 && h(49) < (drift - 0.5) * 2.4) {
@@ -929,7 +931,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 job.meshes.add(out.mesh);
                 const green = R.green(out.colour), steep = Math.min(1, Math.max(0, (out.slope - 0.2) / 0.24));
                 if (0.85 * (1 - steep * 0.5) * Math.min(1, 0.35 + green) < 0.35) continue;
-                job.cells.push(x, out.y - 0.02, z, out.gx, out.gz, (0.45 + 1.1 * R.field(x, z, 6, 26)) * (0.45 + 0.55 * green), ...out.colour);
+                job.cells.push(x, out.y - 0.02, z, out.gx, out.gz, (0.45 + 1.1 * R.field(x, z, 6, 26)) * (0.45 + 0.55 * green) * (typeof Stands !== 'undefined' && Stands.holds(x, z) ? Stands.TRODDEN : 1), ...out.colour);
             }
         }
         job.cells = new Float32Array(job.cells);

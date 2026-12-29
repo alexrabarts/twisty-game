@@ -645,6 +645,9 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
         };
         material.onBeforeCompile = (shader, renderer) => {
             Object.assign(shader.uniforms, shared);
+            // (the gravel stands beside the road: js/world/stands.js)
+            const stands = detail && typeof Stands !== 'undefined';
+            if (stands) Object.assign(shader.uniforms, Stands.shared);
             if (edge) Object.assign(shader.uniforms, LandShade.edgeUniforms);
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', `#include <common>\nuniform float uDrop;\nvarying vec3 vLandPos;${stone ? '\nvarying vec3 vLandNormal;\nattribute vec2 wallFace;\nvarying vec2 vWallFace;' : ''}`)
@@ -664,9 +667,9 @@ float landNoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(landHash(i), landHash(i + vec2(1.0, 0.0)), u.x), mix(landHash(i + vec2(0.0, 1.0)), landHash(i + vec2(1.0, 1.0)), u.x), u.y);
-}${detail ? LandShade.FAR_GLSL : ''}${edge ? LandShade.EDGE_COMMON : ''}${stone ? LandShade.WALL_GLSL : ''}`)
+}${detail ? LandShade.FAR_GLSL : ''}${stands ? Stands.GLSL : ''}${edge ? LandShade.EDGE_COMMON : ''}${stone ? LandShade.WALL_GLSL : ''}`)
                 .replace('#include <color_fragment>', detail ? `#include <color_fragment>
-vec2 landTilt = vec2(0.0);
+vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standTilt = vec2(0.0);' : ''}
 {
     float dist = length(vViewPosition);
     // Tufts and stones close by, then patches, then the lie of the land; each fades before it would shimmer
@@ -675,7 +678,14 @@ vec2 landTilt = vec2(0.0);
     float fine = dist < 1400.0 ? landNoise(vLandPos.xz * 0.45) * 0.4 + landNoise(vLandPos.xz * 0.11) * 0.35 + landNoise(vLandPos.xz * 0.029) * 0.25 : 0.0;
     float broad = landNoise(vLandPos.xz * 0.006);
     float near = 1.0 - smoothstep(120.0, 1400.0, dist);
-    diffuseColor.rgb *= mix(1.0, 0.5 + 1.0 * fine, near * uDetail) * (0.86 + 0.28 * broad) * (1.0 + (tuft - 0.5) * 0.5 * uDetail);
+    diffuseColor.rgb *= mix(1.0, 0.5 + 1.0 * fine, near * uDetail) * (0.86 + 0.28 * broad) * (1.0 + (tuft - 0.5) * 0.5 * uDetail);${stands ? `
+    if (uStands > 0.5 && dist < 1500.0) {
+        landStand = standShare(vLandPos.xz);
+        if (landStand.w > 0.0) {
+            landStand = standGround(landStand, vLandPos.xz, dist, standTilt);
+            diffuseColor.rgb = mix(diffuseColor.rgb, landStand.rgb, landStand.w);
+        }
+    }` : ''}
     float farShare = smoothstep(${f(LandShade.FAR.fromM)}, ${f(LandShade.FAR.fullM)}, dist) * uDetail;
     // A wood is told by its colour, dark and green (LandShade.PALETTE.forest). Its floor between the modelled trees, which
     // stand thinner than a wood does, was one bright green: it is dark, with litter and scrub on it
@@ -801,6 +811,13 @@ if (dot(landTilt, landTilt) > 0.0) {
     nonPerturbedNormal = normal;
 }` : ''}${edge ? LandShade.EDGE_NORMAL : ''}`)
                 .replace('#include <color_fragment>', edge ? `#include <color_fragment>${LandShade.EDGE_COLOUR}` : '#include <color_fragment>')
+                // (set first, so it is run last: a stand's stones in place of the tilt the ground's own textures gave it)
+                .replace('#include <normal_fragment_maps>', stands ? `#include <normal_fragment_maps>
+if (landStand.w > 0.0) {
+    vec3 n = normalize((vec4(mix(normal, nonPerturbedNormal, landStand.w), 0.0) * viewMatrix).xyz);
+    n = normalize(n + vec3(standTilt.x, 0.0, standTilt.y) * landStand.w);
+    normal = normalize(mat3(viewMatrix) * n);
+}` : '#include <normal_fragment_maps>')
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= uIndirect;
 // The sky's floor: a face turned from the sun still sees the sky, so it keeps uLandFloor of its albedo (all of it

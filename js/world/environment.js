@@ -257,6 +257,7 @@ class WorldEnvironment {
             LandShade.setAir(stage ? WorldLooks.airOf(stage.id) : null);
             // and its land's colours and its haze's depth, before any of its land is built
             LandShade.setView(stage ? WorldLooks.viewOf(stage.id) : null);
+            if (typeof Stands !== 'undefined') Stands.set(stage ? stage.id : '');
         }
         this.ground = new WorldGround(this.route, data);
         // The stops' areas, one surface with the ride where they open off it (StopArea): ridden as a road, read as a side

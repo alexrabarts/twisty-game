@@ -3926,3 +3926,10 @@ The owner asked for five things: the rider and the bike must touch each other on
 
 - Both evening photos from the yard of the white house show a large house of near black timber under a slate gable, with a crane over it. The sun's bearing at the photo's time gave the view's heading, and the map has an outline of 27 by 17.6 m exactly there. It stands there now (`WorldSights.SITES.timberHouse`; `timber_house` in `tools/blender/wayside.py`), twice: the second gable shows behind the first, as in the photo.
 - It takes the place of two plain blocks of the map. 8,098 triangles near, 2,740 past 300 m, no faces on each other.
+
+## Gravel stands beside the road (2026-12-29)
+
+- Four of the places where the photos were taken are gravel stands, and the game drew meadow there: over the bends west of the Furka (bare), the shoulder opposite the Furka stop (half grown over), beside the falls under the Furka, and below the Susten's top (turf with patches). `js/world/stands.js` lists them; `.agent/system/world.md` says who reads the list.
+- The ground textures drew rock cracks on the grey, so a stand has its own grit and loose stones in the shader. Round stones on a grid read as dots, and stones cut from smooth noise read as puddles; cells with straight sides read as stones.
+- The Susten stand has the photo's black bike and the old stock fence behind it (`stock_fence` in `tools/blender/wayside.py`, 2,584 triangles).
+- Not measured: what the painted ground costs on a phone. A leg with no stand skips it, and past 1,500 m or outside the ovals it is four distances a pixel.
