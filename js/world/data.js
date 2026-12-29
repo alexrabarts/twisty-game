@@ -66,7 +66,7 @@ class WorldData {
     constructor({ base = WorldData.SHIPPED_BASE, overridden = false, fetchFn = null, digest = null } = {}) {
         this.base = base;
         this.overridden = overridden;
-        this.fetchFn = fetchFn || ((url) => fetch(url));
+        this.fetchFn = fetchFn || ((url) => fetch(typeof window !== 'undefined' && window.stamped ? window.stamped(url) : url));
         this.digest = digest;
         this.pending = new Map();
         this.chunks = new Map();

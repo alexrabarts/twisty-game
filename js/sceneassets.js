@@ -13,7 +13,8 @@ const SceneAssets = (() => {
 
   function fetchBytes(url) {
     if (!downloads.has(url)) {
-      downloads.set(url, fetch(url).then((response) => {
+      // (with its folder's stamp, so a new release is not read from the browser's cache: tools/stamp.mjs)
+      downloads.set(url, fetch(typeof window !== "undefined" && window.stamped ? window.stamped(url) : url).then((response) => {
         if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
         return response.arrayBuffer();
       }).catch((error) => {

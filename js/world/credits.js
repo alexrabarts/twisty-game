@@ -17,7 +17,7 @@ const WorldCredits = {
     async manifest() {
         if (WorldCredits.cached) return WorldCredits.cached;
         try {
-            const response = await fetch('world/manifest.json');
+            const response = await fetch(typeof window !== 'undefined' && window.stamped ? window.stamped('world/manifest.json') : 'world/manifest.json');
             if (!response.ok) throw new Error(`status ${response.status}`);
             WorldCredits.cached = await response.json();
         } catch (error) {

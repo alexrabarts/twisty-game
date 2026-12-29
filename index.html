@@ -17,8 +17,45 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700;1,800&family=Inter:wght@500;600;700;800&display=swap">
-    <link rel="stylesheet" href="css/ui.css">
-    <link rel="stylesheet" href="css/settings.css">
+    <!-- The stamps of what the game loads later, by folder, written by tools/stamp.mjs (as the ?v= of each tag is) -->
+    <script>
+        window.FILE_STAMPS = {
+            'assets/animals/': '4fba0b3f',
+            'assets/bikes/': 'c918fcc8',
+            'assets/bridge/': '9d0cc643',
+            'assets/cablecars/': '25259869',
+            'assets/cars/': '957c4df7',
+            'assets/farlines/': '09b37c0a',
+            'assets/forts/': 'f380cf48',
+            'assets/garage/': '7dea1b44',
+            'assets/gorge/': 'cd396bf3',
+            'assets/hill/': 'b4288cf8',
+            'assets/icons/': 'd6bd9c93',
+            'assets/lookout/': '8659b019',
+            'assets/places/': '12166810',
+            'assets/rail/': '908df377',
+            'assets/roadworks/': '5649d62d',
+            'assets/rockface/': '740aba1c',
+            'assets/streams/': '431fb80e',
+            'assets/towns/': '7f41e9f9',
+            'assets/trees/': '0582b2b5',
+            'assets/village/': 'c8cf3e73',
+            'js/gpu/': 'f464df57',
+            'js/vendor/': '67263ae7',
+            'world/': '1e500092',
+            'worlds/airolo/': '330d4ee4',
+            'worlds/furka/': '23b1614c',
+            'worlds/gotthard/': '36a64343',
+            'worlds/haslital/': '30d9a86b',
+            'worlds/susten/': '4c3c29df'
+        };
+        window.stamped = (url) => {
+            const folder = /^(?:[a-z]+:|\/|.*\?)/.test(url) ? null : url.split('/').slice(0, -1).reduceRight((found, part, i, parts) => found || (window.FILE_STAMPS[`${parts.slice(0, i + 1).join('/')}/`] ? `${parts.slice(0, i + 1).join('/')}/` : null), null);
+            return folder ? `${url}?v=${window.FILE_STAMPS[folder]}` : url;
+        };
+    </script>
+    <link rel="stylesheet" href="css/ui.css?v=13a1eefb">
+    <link rel="stylesheet" href="css/settings.css?v=58d1f3b9">
 </head>
 <body>
     <!-- HUD (.agent/system/ui.md): the top centre column, the bike's corner, the key hints; a world ride adds the map's corner -->
@@ -153,8 +190,8 @@
     <script>
         // ?gpu: the WebGPU renderer (js/gpu/), until it takes over from the WebGL one
         window.TWISTY_GPU = /[?&]gpu\b/.test(location.search) && !!navigator.gpu;
-        document.write(`<script src="js/vendor/three${window.TWISTY_GPU ? '-gpu' : ''}.js"><\/script>`);
-        if (window.TWISTY_GPU) for (const file of ['glsl', 'still', 'materials', 'renderer', 'grass', 'stock', 'leaves', 'forest']) document.write(`<script src="js/gpu/${file}.js"><\/script>`);
+        document.write(`<script src="${window.stamped(`js/vendor/three${window.TWISTY_GPU ? '-gpu' : ''}.js`)}"><\/script>`);
+        if (window.TWISTY_GPU) for (const file of ['glsl', 'still', 'materials', 'renderer', 'grass', 'stock', 'leaves', 'forest']) document.write(`<script src="${window.stamped(`js/gpu/${file}.js`)}"><\/script>`);
     </script>
     <script>
         // Wait for THREE.js to load before loading game scripts
@@ -173,159 +210,159 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-functions-compat.js"></script>
 
     <!-- Firebase Config and Leaderboard -->
-    <script src="js/firebase-config.js"></script>
+    <script src="js/firebase-config.js?v=3b163da3"></script>
     <!-- The player's game account: anonymous on load, Google on request (js/account.js) -->
-    <script src="js/account.js"></script>
-    <script src="js/leaderboard.js"></script>
+    <script src="js/account.js?v=fb289d6c"></script>
+    <script src="js/leaderboard.js?v=6fc8cea1"></script>
 
     <!-- Game Scripts -->
     <!-- The one stack every dialog goes through: first, so every script after it can open one -->
-    <script src="js/modals.js"></script>
+    <script src="js/modals.js?v=2aa000d0"></script>
     <!-- The tuning's table and multipliers, before everything that reads them; its panel is built in debug mode only -->
-    <script src="js/tuning.js"></script>
-    <script src="js/tuningpanel.js"></script>
-    <script src="js/ridermodes.js"></script>
-    <script src="js/quality.js"></script>
-    <script src="js/qualitywarm.js"></script>
-    <script src="js/visor.js"></script>
-    <script src="js/graphics.js"></script>
-    <script src="js/effects.js"></script>
-    <script src="js/settings.js"></script>
-    <script src="js/leantestpanel.js"></script>
-    <script src="js/leanline.js"></script>
-    <script src="js/hud.js"></script>
-    <script src="js/virtualcontrols.js"></script>
-    <script src="js/gamepad.js"></script>
-    <script src="js/input.js"></script>
-    <script src="js/particles.js"></script>
-    <script src="js/race.js"></script>
+    <script src="js/tuning.js?v=c5fb2b49"></script>
+    <script src="js/tuningpanel.js?v=7c7ea060"></script>
+    <script src="js/ridermodes.js?v=954da87b"></script>
+    <script src="js/quality.js?v=a2c9b20c"></script>
+    <script src="js/qualitywarm.js?v=f2661cfb"></script>
+    <script src="js/visor.js?v=af83b289"></script>
+    <script src="js/graphics.js?v=0f391afd"></script>
+    <script src="js/effects.js?v=a91166c3"></script>
+    <script src="js/settings.js?v=37d07f49"></script>
+    <script src="js/leantestpanel.js?v=3b9311a0"></script>
+    <script src="js/leanline.js?v=9bf2cdc4"></script>
+    <script src="js/hud.js?v=17e665fc"></script>
+    <script src="js/virtualcontrols.js?v=587c41fc"></script>
+    <script src="js/gamepad.js?v=26e43a72"></script>
+    <script src="js/input.js?v=d357a985"></script>
+    <script src="js/particles.js?v=452683c6"></script>
+    <script src="js/race.js?v=ba644967"></script>
     <!-- What the page rides (a world or the hill ride): the one reader of ?world -->
-    <script src="js/ridemode.js"></script>
-    <script src="js/gamemodes.js"></script>
-    <script src="js/garage.js"></script>
-    <script src="js/boards.js"></script>
-    <script src="js/tours.js"></script>
+    <script src="js/ridemode.js?v=73fa5f23"></script>
+    <script src="js/gamemodes.js?v=0c985b27"></script>
+    <script src="js/garage.js?v=7bc2a90f"></script>
+    <script src="js/boards.js?v=a50b8196"></script>
+    <script src="js/tours.js?v=f283afa5"></script>
     <!-- Where the menu's rider stands on screen (the showcase frames it in the menu's stage box) -->
-    <script src="js/home.js"></script>
-    <script src="js/weather.js"></script>
-    <script src="js/atmosphere.js"></script>
-    <script src="js/world/route.js"></script>
-    <script src="js/world/physics.js"></script>
-    <script src="js/world/tour.js"></script>
-    <script src="js/world/surfaces.js"></script>
-    <script src="js/world/data.js"></script>
-    <script src="js/world/legs.js"></script>
+    <script src="js/home.js?v=f09db87a"></script>
+    <script src="js/weather.js?v=98dd530b"></script>
+    <script src="js/atmosphere.js?v=ca799db6"></script>
+    <script src="js/world/route.js?v=3cc2a96a"></script>
+    <script src="js/world/physics.js?v=42ceee27"></script>
+    <script src="js/world/tour.js?v=8fa049d0"></script>
+    <script src="js/world/surfaces.js?v=316371ff"></script>
+    <script src="js/world/data.js?v=781ab040"></script>
+    <script src="js/world/legs.js?v=d769a79a"></script>
     <!-- The menu's map of the tour: its lines and places, then the map -->
-    <script src="js/world/tourmap-data.js"></script>
-    <script src="js/world/tourmap.js"></script>
-    <script src="js/world/graph.js"></script>
-    <script src="js/world/worldroute.js"></script>
-    <script src="js/world/worldground.js"></script>
-    <script src="js/world/streamer.js"></script>
-    <script src="js/world/landshade.js"></script>
-    <script src="js/world/stands-data.js"></script>
-    <script src="js/world/stands.js"></script>
-    <script src="js/world/landdetail.js"></script>
-    <script src="js/world/groundtex.js"></script>
-    <script src="js/world/groundcover.js"></script>
-    <script src="js/world/roadside.js"></script>
-    <script src="js/world/tubes.js"></script>
-    <script src="js/world/structures.js"></script>
-    <script src="js/world/roadsurface.js"></script>
-    <script src="js/world/roadmesh.js"></script>
-    <script src="js/world/terrainmesh.js"></script>
-    <script src="js/world/water.js"></script>
-    <script src="js/world/streams.js"></script>
-    <script src="js/world/cloudsea.js"></script>
-    <script src="js/world/horizon.js"></script>
-    <script src="js/world/vegetation.js"></script>
-    <script src="js/world/edgestyles.js"></script>
-    <script src="js/world/scenery.js"></script>
-    <script src="js/world/marmots.js"></script>
-    <script src="js/world/herds.js"></script>
-    <script src="js/world/fartowns.js"></script>
-    <script src="js/world/farwoods.js"></script>
-    <script src="js/world/farlines.js"></script>
-    <script src="js/world/dam-data.js"></script>
-    <script src="js/world/dams.js"></script>
-    <script src="js/world/diversion.js"></script>
-    <script src="js/world/roadworks.js"></script>
-    <script src="js/world/places.js"></script>
-    <script src="js/world/placemesh.js"></script>
-    <script src="js/world/roadsigns.js"></script>
-    <script src="js/world/stoparea.js"></script>
-    <script src="js/world/stopfurniture.js"></script>
-    <script src="js/world/carpark.js"></script>
-    <script src="js/world/townground.js"></script>
-    <script src="js/world/legstart.js"></script>
-    <script src="js/world/guide.js"></script>
-    <script src="js/world/run.js"></script>
-    <script src="js/world/ghosttrace.js"></script>
-    <script src="js/world/ghost.js"></script>
-    <script src="js/world/camera.js"></script>
-    <script src="js/world/freeroam.js"></script>
-    <script src="js/world/travel.js"></script>
-    <script src="js/world/discoveries.js"></script>
-    <script src="js/world/forts.js"></script>
-    <script src="js/world/sights.js"></script>
-    <script src="js/world/farmyard.js"></script>
-    <script src="js/world/cablecars.js"></script>
-    <script src="js/world/style.js"></script>
-    <script src="js/world/photo.js"></script>
-    <script src="js/world/freefly.js"></script>
-    <script src="js/world/endshot.js"></script>
-    <script src="js/world/lanepilot.js"></script>
-    <script src="js/world/loadbar.js"></script>
-    <script src="js/world/riderguard.js"></script>
-    <script src="js/world/leantest.js"></script>
-    <script src="js/world/stuck.js"></script>
-    <script src="js/world/stopscene.js"></script>
-    <script src="js/world/drone.js"></script>
-    <script src="js/world/sidetraffic.js"></script>
-    <script src="js/world/looks.js"></script>
-    <script src="js/world/credits.js"></script>
-    <script src="js/world/access.js"></script>
-    <script src="js/world/rail.js"></script>
-    <script src="js/world/railmesh.js"></script>
-    <script src="js/world/railtrains.js"></script>
-    <script src="js/world/railworld.js"></script>
-    <script src="js/world/environment.js"></script>
-    <script src="js/vehicle.js"></script>
-    <script src="js/contactshadow.js"></script>
-    <script src="js/sceneassets.js"></script>
-    <script src="js/bikemodels.js"></script>
-    <script src="js/people.js"></script>
-    <script src="js/carmodels.js"></script>
-    <script src="js/traffic.js"></script>
-    <script src="js/carbeams.js"></script>
+    <script src="js/world/tourmap-data.js?v=29977851"></script>
+    <script src="js/world/tourmap.js?v=01004e7c"></script>
+    <script src="js/world/graph.js?v=d66a4043"></script>
+    <script src="js/world/worldroute.js?v=cb3e8771"></script>
+    <script src="js/world/worldground.js?v=888855f5"></script>
+    <script src="js/world/streamer.js?v=89f8b710"></script>
+    <script src="js/world/landshade.js?v=beeba941"></script>
+    <script src="js/world/stands-data.js?v=3e258bd7"></script>
+    <script src="js/world/stands.js?v=a5b78f6c"></script>
+    <script src="js/world/landdetail.js?v=a98e9cb9"></script>
+    <script src="js/world/groundtex.js?v=0ec0e5f3"></script>
+    <script src="js/world/groundcover.js?v=e800210b"></script>
+    <script src="js/world/roadside.js?v=d7f953e7"></script>
+    <script src="js/world/tubes.js?v=bfe0753e"></script>
+    <script src="js/world/structures.js?v=3b8034bf"></script>
+    <script src="js/world/roadsurface.js?v=0d458f27"></script>
+    <script src="js/world/roadmesh.js?v=e2965c21"></script>
+    <script src="js/world/terrainmesh.js?v=91f02d42"></script>
+    <script src="js/world/water.js?v=cd8c8633"></script>
+    <script src="js/world/streams.js?v=90b160c7"></script>
+    <script src="js/world/cloudsea.js?v=cbc524aa"></script>
+    <script src="js/world/horizon.js?v=addf320d"></script>
+    <script src="js/world/vegetation.js?v=f1d0ab67"></script>
+    <script src="js/world/edgestyles.js?v=cf667a8f"></script>
+    <script src="js/world/scenery.js?v=c7fcaa38"></script>
+    <script src="js/world/marmots.js?v=eb48e6bf"></script>
+    <script src="js/world/herds.js?v=ef9f6f5a"></script>
+    <script src="js/world/fartowns.js?v=8de792ba"></script>
+    <script src="js/world/farwoods.js?v=06fda74d"></script>
+    <script src="js/world/farlines.js?v=08b2b467"></script>
+    <script src="js/world/dam-data.js?v=c67a2e2b"></script>
+    <script src="js/world/dams.js?v=1c7d67e0"></script>
+    <script src="js/world/diversion.js?v=1f91c86e"></script>
+    <script src="js/world/roadworks.js?v=c7d1021a"></script>
+    <script src="js/world/places.js?v=38b4ebb5"></script>
+    <script src="js/world/placemesh.js?v=879c282c"></script>
+    <script src="js/world/roadsigns.js?v=c5bf8dfd"></script>
+    <script src="js/world/stoparea.js?v=c0b4a00c"></script>
+    <script src="js/world/stopfurniture.js?v=97124629"></script>
+    <script src="js/world/carpark.js?v=0a442693"></script>
+    <script src="js/world/townground.js?v=6ebf276e"></script>
+    <script src="js/world/legstart.js?v=8ce7ffbf"></script>
+    <script src="js/world/guide.js?v=4757356c"></script>
+    <script src="js/world/run.js?v=08f4fb0d"></script>
+    <script src="js/world/ghosttrace.js?v=e68e4ed8"></script>
+    <script src="js/world/ghost.js?v=ce64631b"></script>
+    <script src="js/world/camera.js?v=9ebef675"></script>
+    <script src="js/world/freeroam.js?v=277c177f"></script>
+    <script src="js/world/travel.js?v=4eaf02da"></script>
+    <script src="js/world/discoveries.js?v=bca38876"></script>
+    <script src="js/world/forts.js?v=5afca4d3"></script>
+    <script src="js/world/sights.js?v=8200f347"></script>
+    <script src="js/world/farmyard.js?v=a8bdd729"></script>
+    <script src="js/world/cablecars.js?v=71daabf4"></script>
+    <script src="js/world/style.js?v=4c22813a"></script>
+    <script src="js/world/photo.js?v=3032361a"></script>
+    <script src="js/world/freefly.js?v=8c350d3d"></script>
+    <script src="js/world/endshot.js?v=5b4f8a17"></script>
+    <script src="js/world/lanepilot.js?v=7116636d"></script>
+    <script src="js/world/loadbar.js?v=6cd76735"></script>
+    <script src="js/world/riderguard.js?v=acccd9f9"></script>
+    <script src="js/world/leantest.js?v=7ac5963c"></script>
+    <script src="js/world/stuck.js?v=6836ed0b"></script>
+    <script src="js/world/stopscene.js?v=61cf1078"></script>
+    <script src="js/world/drone.js?v=6bef7eb2"></script>
+    <script src="js/world/sidetraffic.js?v=17cf7615"></script>
+    <script src="js/world/looks.js?v=489835a2"></script>
+    <script src="js/world/credits.js?v=2c67265e"></script>
+    <script src="js/world/access.js?v=50c527aa"></script>
+    <script src="js/world/rail.js?v=2ef98b17"></script>
+    <script src="js/world/railmesh.js?v=b5baf857"></script>
+    <script src="js/world/railtrains.js?v=4e993292"></script>
+    <script src="js/world/railworld.js?v=31188e1c"></script>
+    <script src="js/world/environment.js?v=84c721ca"></script>
+    <script src="js/vehicle.js?v=906edccd"></script>
+    <script src="js/contactshadow.js?v=a3b8c7ca"></script>
+    <script src="js/sceneassets.js?v=229ebb57"></script>
+    <script src="js/bikemodels.js?v=8a4def6c"></script>
+    <script src="js/people.js?v=ac9a7abb"></script>
+    <script src="js/carmodels.js?v=71796f6b"></script>
+    <script src="js/traffic.js?v=e2ade361"></script>
+    <script src="js/carbeams.js?v=c9cb41a8"></script>
     <!-- The hill ride (RideMode kind 'hill'): its lane, bicycle, drawing, music, and its time and board -->
-    <script src="js/hill/lane.js"></script>
-    <script src="js/hill/pushbike.js"></script>
-    <script src="js/hill/bicycle.js"></script>
-    <script src="js/hill/rider.js"></script>
-    <script src="js/hill/boymaps.js"></script>
-    <script src="js/hill/boy.js"></script>
-    <script src="js/hill/textures.js"></script>
-    <script src="js/hill/scene.js"></script>
-    <script src="js/hill/props.js"></script>
-    <script src="js/hill/spill.js"></script>
-    <script src="js/hill/music.js"></script>
-    <script src="js/hill/loaf.js"></script>
-    <script src="js/hill/board.js"></script>
-    <script src="js/hill/horse.js"></script>
-    <script src="js/hill/day.js"></script>
-    <script src="js/hill/ride.js"></script>
+    <script src="js/hill/lane.js?v=3d3b926a"></script>
+    <script src="js/hill/pushbike.js?v=df4ddcd6"></script>
+    <script src="js/hill/bicycle.js?v=db754586"></script>
+    <script src="js/hill/rider.js?v=f2ea4bc4"></script>
+    <script src="js/hill/boymaps.js?v=953e7e7e"></script>
+    <script src="js/hill/boy.js?v=1f384990"></script>
+    <script src="js/hill/textures.js?v=758fd99b"></script>
+    <script src="js/hill/scene.js?v=2ced28d1"></script>
+    <script src="js/hill/props.js?v=2ca05d90"></script>
+    <script src="js/hill/spill.js?v=4c52dd9f"></script>
+    <script src="js/hill/music.js?v=1ff4d83f"></script>
+    <script src="js/hill/loaf.js?v=e60a257f"></script>
+    <script src="js/hill/board.js?v=f1eaecca"></script>
+    <script src="js/hill/horse.js?v=7a88f2ba"></script>
+    <script src="js/hill/day.js?v=e52d67cd"></script>
+    <script src="js/hill/ride.js?v=6aada0e3"></script>
     <!-- The sound engine (SoundManager, the gearbox of the sound and the HUD), before the game that makes it -->
-    <script src="js/sound.js"></script>
-    <script src="js/debugkeys.js"></script>
-    <script src="js/jumpcine.js"></script>
-    <script src="js/slidemarks.js"></script>
-    <script src="js/crashphysics.js"></script>
-    <script src="js/ragdoll.js"></script>
-    <script src="js/damage.js"></script>
-    <script src="js/crashwalls.js"></script>
-    <script src="js/tumble.js"></script>
-    <script src="js/wreck.js"></script>
-    <script src="js/main.js"></script>
+    <script src="js/sound.js?v=b22de7f3"></script>
+    <script src="js/debugkeys.js?v=f18e8d58"></script>
+    <script src="js/jumpcine.js?v=c4092357"></script>
+    <script src="js/slidemarks.js?v=acdb5dff"></script>
+    <script src="js/crashphysics.js?v=7c142823"></script>
+    <script src="js/ragdoll.js?v=69734f3f"></script>
+    <script src="js/damage.js?v=05357c98"></script>
+    <script src="js/crashwalls.js?v=48d24add"></script>
+    <script src="js/tumble.js?v=9ff7b40a"></script>
+    <script src="js/wreck.js?v=9e15831d"></script>
+    <script src="js/main.js?v=6324bba0"></script>
 </body>
 </html>

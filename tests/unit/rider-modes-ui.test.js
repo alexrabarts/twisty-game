@@ -93,7 +93,7 @@ describe('the control', () => {
         expect(read('js/ridermodes.js')).not.toMatch(/addEventListener\('key/);
         // The page loads the modes after the tuning they set and before the game that starts them
         const html = read('index.html');
-        const at = name => html.indexOf(`src="js/${name}"`);
+        const at = name => html.indexOf(`src="js/${name}?`);
         expect(at('ridermodes.js')).toBeGreaterThan(at('tuning.js'));
         expect(at('ridermodes.js')).toBeLessThan(at('main.js'));
     });
