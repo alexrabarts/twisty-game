@@ -416,6 +416,16 @@ class RoadMesh {
         return { offsets: offsets.map(o => (Math.sign(o) === inner && Math.abs(o) > limit ? inner * limit : o)), clamped: true };
     }
 
+    // At each row, the turn (radians) times the length (m) of the stretch between two rows there: the mean of the two that
+    // meet in it. The true bend lies an eighth of it outside the chord at the middle of a stretch, 0.2 m in the tightest hairpin
+    static swing(turn, along) {
+        const of = k => (k < 0 || k + 1 >= turn.length ? null : (turn[k + 1] - turn[k]) * (along[k + 1] - along[k]));
+        return turn.map((v, k) => {
+            const both = [of(k - 1), of(k)].filter(b => b !== null);
+            return Math.max(-2, Math.min(2, both.reduce((a, b) => a + b, 0) / Math.max(1, both.length)));
+        });
+    }
+
     // A column's length between two rows as a share of the centre's: 1 - offset * curvature (the inside of a bend
     // is shorter), never below a tenth (the inside edge is held at INNER_SHARE of the radius)
     static columnShare(offset, curve) {
@@ -499,6 +509,9 @@ class RoadMesh {
         const cutL = new Float32Array(n * W * 4), cutR = new Float32Array(n * W * 4);
         // The light of a tunnel or gallery over the road (TubeShade): its share and the metres in from the nearest portal,
         // the ride's from its whole route (WorldEnvironment.tubeRows), a side road's from its own rows
+        // Which side of a row's length a point is on (0 and 1 by turns, so between two rows it is the share of the way), and
+        // the turn of a row's length times its metres: how far the bend bows out over the chord (RoadSurface, roadBow)
+        const bow = new Float32Array(n * W * 2), swing = RoadMesh.swing(turn, along);
         const tubeAt = new Float32Array(n * W * 2);
         const depth = rows.some(row => row.bits & 5 && row.tubeIn === undefined) ? TubeLining.depths(rows, along) : null;
         // (and its daylight, as the lining's tubeDay: the lamps, the sun the roof holds out, the valley wall's metres
@@ -545,6 +558,7 @@ class RoadMesh {
                 uvs.set([offset, v], at * 2);
                 const q = RoadMesh.columnShare(offset, curve[k]);
                 arc.set([v * q, turn[k] * q, q], at * 3);
+                bow.set([(k % 2) * q, swing[k]], at * 2);
                 plane.set([p.x - origin[0], p.z - origin[1]], at * 2);
                 road.set([h, sett[k], row.centre ?? C.none, built[k]], at * 4);
                 pad.set([row.padN || 0, row.padP || 0, padKind], at * 3);
@@ -606,6 +620,7 @@ class RoadMesh {
         geometry.setAttribute('roadCutL', new THREE.BufferAttribute(cutL, 4));
         geometry.setAttribute('roadCutR', new THREE.BufferAttribute(cutR, 4));
         geometry.setAttribute('roadBase', new THREE.BufferAttribute(new Float32Array(n * W).fill(base), 1));
+        geometry.setAttribute('roadBow', new THREE.BufferAttribute(bow, 2));
         geometry.setAttribute('roadTube', new THREE.BufferAttribute(tubeAt, 2));
         geometry.setAttribute('roadDay', new THREE.BufferAttribute(dayAt, 4));
         geometry.setAttribute('roadKind', new THREE.BufferAttribute(kind, 2));

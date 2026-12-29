@@ -570,7 +570,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-10${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-11${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         return material;
@@ -615,6 +615,7 @@ class RoadSurface {
 attribute vec4 road;
 attribute vec4 edge;
 attribute float roadBase;
+attribute vec2 roadBow;
 attribute vec3 roadArc;
 attribute vec2 roadPlane;
 attribute vec3 roadPad;
@@ -625,7 +626,7 @@ varying vec4 vRoadPaint;
 varying vec3 vRoadPad;
 varying vec4 vRoad;
 varying vec4 vEdge;
-varying float vRoadBase;
+varying vec3 vRoadBase;
 varying vec3 vRoadArc;
 varying vec2 vRoadPlane;
 varying vec4 vRoadCutL;
@@ -644,7 +645,7 @@ vRoadDay = roadDay;
 vRoadKind = roadKind;
 vRoad = road;
 vEdge = edge;
-vRoadBase = roadBase;
+vRoadBase = vec3(roadBase, roadBow);
 vRoadArc = roadArc;
 vRoadPlane = roadPlane;
 vRoadPad = roadPad;
@@ -667,7 +668,7 @@ uniform vec4 roadWorksL[2];
 uniform vec4 roadWorksC[2];
 varying vec4 vRoad;
 varying vec4 vEdge;
-varying float vRoadBase;
+varying vec3 vRoadBase;
 varying vec3 vRoadArc;
 varying vec2 vRoadPlane;
 varying vec3 vRoadPad;
@@ -759,13 +760,16 @@ float roadPatchDistance(float kind, vec4 shape, vec4 more, float cell, float at,
     return box + wobble * ${f(P.wobbleM)};
 }`);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <map_fragment>', `
-float roadLat = vUv.x;
+// Metres across. The ribbon is straight between two rows and the road is not: in a hairpin its lines had a corner every
+// 4 m. The bend's own place is this far out over the chord (RoadMesh: roadBow)
+float roadStretch = vRoadBase.y / vRoadArc.z;
+float roadLat = vUv.x + 0.5 * vRoadArc.z * vRoadBase.z * roadStretch * (1.0 - roadStretch);
 // Metres along the centre and the heading, divided out of their projective form (RoadMesh: q is the column's share of
 // the centre's length), so a line across the road stays straight across a trapezoid quad in a bend
 float roadAlong = vRoadArc.x / vRoadArc.z;
 float roadTurn = vRoadArc.y / vRoadArc.z;
 // Metres along the ride from its start, for noise only (the UV restarts every ${RoadSurface.PERIOD_M} m)
-float roadS = roadAlong + vRoadBase * ${f(RoadSurface.PERIOD_M)};
+float roadS = roadAlong + vRoadBase.x * ${f(RoadSurface.PERIOD_M)};
 float roadHalf = vRoad.x;
 float roadSide = roadLat < 0.0 ? -1.0 : 1.0;
 float roadDist = length(vViewPosition);
@@ -799,7 +803,7 @@ if (roadSett > 0.001) {
     // (the arc through it, up to the tile's edge), not the pixel's, so a sett across the tile's edge keeps one tone
     float settU = (fract(uvS.x) - 0.5) * ${f(RoadSurface.SETTS_M)};
     float settSag = ${f(RoadSurface.SETT_RADIUS_M)} - sqrt(${f(RoadSurface.SETT_RADIUS_M * RoadSurface.SETT_RADIUS_M)} - settU * settU);
-    float settCopy = floor((settT + settSag) / ${f(RoadSurface.SETTS_M)}) + vRoadBase * ${f(RoadSurface.PERIOD_M / RoadSurface.SETTS_M)};
+    float settCopy = floor((settT + settSag) / ${f(RoadSurface.SETTS_M)}) + vRoadBase.x * ${f(RoadSurface.PERIOD_M / RoadSurface.SETTS_M)};
     float again = landHash(vec2(roadNS.a * 251.0, settBand * 17.0 + settCopy * 3.0));
     // By the patch a pixel covers: the relief goes flat first (its light aliases soonest), then once a pixel spans
     // about half a sett the colour and roughness are the means, before the joints can beat against the pixels (moire)
@@ -841,7 +845,7 @@ if (roadSlabs > 0.001) {
     float slabCell = fract(slabN) * ${f(RoadSurface.SLAB.long)};
     float slabEnd = min(slabCell, ${f(RoadSurface.SLAB.long)} - slabCell);
     float slabJoint = max(1.0 - smoothstep(0.004, 0.012 + roadFwAlong, slabEnd), 1.0 - smoothstep(0.004, 0.012 + roadFwLat, -slabOff)) * (1.0 - smoothstep(0.03, 0.12, max(roadFwLat, roadFwAlong)));
-    float slabTone = 0.9 + 0.2 * landHash(vec2(floor(slabN) + vRoadBase * ${f(RoadSurface.PERIOD_M / RoadSurface.SLAB.long)}, roadLat > 0.0 ? 11.0 : 29.0));
+    float slabTone = 0.9 + 0.2 * landHash(vec2(floor(slabN) + vRoadBase.x * ${f(RoadSurface.PERIOD_M / RoadSurface.SLAB.long)}, roadLat > 0.0 ? 11.0 : 29.0));
     vec3 slabRgb = roadSettMean * ${f(RoadSurface.SLAB.pale)} * slabTone * (0.84 + 0.2 * landNoise(vec2(roadS * 1.3, roadLat * 2.0)) + 0.14 * landNoise(vec2(roadS * 31.0, roadLat * 37.0))) * (1.0 - 0.45 * slabJoint);
     float slabK = slabIn * roadSlabs;
     roadAlbedo = mix(roadAlbedo, slabRgb, slabK);
@@ -873,7 +877,7 @@ float roadPatchFp = roadFootprint(roadDx, roadDy);
 vec3 roadBare = roadAlbedo;
 float roadBareRough = roadRough;
 if (roadSett < 0.999) {
-    float cell = floor(roadAlong / ${f(P.cellM)}) + vRoadBase * ${f(RoadSurface.PERIOD_M / P.cellM)};
+    float cell = floor(roadAlong / ${f(P.cellM)}) + vRoadBase.x * ${f(RoadSurface.PERIOD_M / P.cellM)};
     vec4 shape, more;
     float kind = roadPatch(cell, roadHalf, shape, more);
     float aa = max(0.012, roadPatchFp);
@@ -899,7 +903,7 @@ if (roadSett < 0.999) {
         }
     }
     // Transverse cracks, one in some 8 m cells: a jagged run part way across the road; a longitudinal joint along some stretches
-    float crackCell = floor(roadAlong / 8.0) + vRoadBase * 9.0;
+    float crackCell = floor(roadAlong / 8.0) + vRoadBase.x * 9.0;
     float crackPick = landHash(vec2(crackCell, 21.0));
     float crack = 0.0;
     if (crackPick <= 0.3) {
