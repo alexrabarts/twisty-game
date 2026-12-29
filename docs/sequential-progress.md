@@ -3856,3 +3856,13 @@ The owner asked for five things: the rider and the bike must touch each other on
 - The land's own data has the hollow of the gun position at (-410, -1540), about 1 m deep, so its walls stand in it.
 - The turf on the older forts was about three times brighter than the land round it and yellow. It is toned down (`WorldForts.TURF_TONE`).
 - Left out: an open fire indoors. Nothing of it is to be seen from a ride.
+
+## The view from the lookout (2026-12-29)
+
+- Four photos look down on Airolo. The game had no town there, brown valley fields, pale woods and white roads.
+- Airolo and every other valley village now stand: 12,345 houses and churches of the map in five files of 200 KB together (`assets/towns`). They are plain shapes with drawn windows, at most 24,000 triangles, and not solid. A test holds them clear of every road.
+- The first version put houses in the air. The far land is drawn up to 63 m lower than its data, so the houses now read the land as drawn.
+- Valley fields are green on gentle slopes to about 17 degrees on every leg (it was 9). On legs 1 and 2 the woods are darker, the grass is golden, and far side roads are darker on every leg.
+- Colour against the four photos: the middle distance 28.6 to 23.6, near 47.3 to 36.5, far 25.1 to 25.0 (no change). The sky was not touched.
+- Dark woods beside pale grass gave straight lines in the land's colour (32 to 92 on leg 1). The edge between two covers is now twice as wide. That cut the lines on all twelve stages from 1,401 to 497, and `KNOWN` in `world-land-seams` is down to the new counts. The cost: a strip of wood or grass one cell wide is fainter.
+- Seen, not done: the wood in front of the town is thinner than in the photos; a large plain grey box stands by the road into Andermatt.

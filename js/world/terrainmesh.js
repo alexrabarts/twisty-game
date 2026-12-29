@@ -240,8 +240,8 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
     }
 
     // The land cover's blend. A cover cell stands for the node on its north-west corner (tools/world/landcover.mjs),
-    // and the land between the nodes it stands for is a smooth blend of the cells round it: a cubic B-spline over the
-    // 16 m cells, so a change of cover is spread over about 32 m, read at a place moved by noise (two scales, up to
+    // and the land between the nodes it stands for is a smooth blend of the cells round it: a cubic B-spline
+    // COVER_SPREAD of the 16 m cells wide, so a change of cover is spread over about 60 m, read at a place moved by noise (two scales, up to
     // the sum of COVER_WARP_M), so no change of cover runs along a straight line. Taken node by node from the cell
     // under it, a change of cover was a step inside one 8 m cell along the cells' north-south and east-west edges,
     // and at a tile's edge a step of no width at all: the two tiles coloured the nodes they share from different cells
@@ -249,6 +249,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
     // cells and heights across a tile's edge are read from the tile beside it (TerrainMesh.around), so two tiles
     // colour the nodes they share alike. Water is not blended: a node shows water where its own cell is water, as
     // before (tools/world/verify.mjs drawnWetNode)
+    static get COVER_SPREAD() { return 2; }
     static get COVER_WARP_M() { return [6, 2]; }
     static get COVER_WARP_SCALE_M() { return [80, 30]; }
     // A bench (the cut and fill the importer carved beside a road) weathers into the land it meets: its nodes this many
@@ -288,6 +289,14 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         return grid ? grid[cj * cn + ci] || 5 : 5;
     }
 
+    // The cover classes of the tile's cells and COVER_PAD more on every side (the blend's reach and its warp), once a tile
+    static get COVER_PAD() { return 6; }
+    static coverCells(near) {
+        const cn = WorldData.COVER_N, pad = TerrainMesh.COVER_PAD, side = cn + 2 * pad, out = new Uint8Array(side * side);
+        for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) out[j * side + i] = TerrainMesh.coverClass(near, near.tile.tx * cn - pad + i, near.tile.tz * cn - pad + j);
+        return out;
+    }
+
     // The zone of node (i, j) of the tile, read across its edge from the tile beside it (or clamped where not held)
     static zoneNear(near, i, j) {
         const n = WorldData.TILE_N, last = n - 1;
@@ -305,16 +314,22 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         const px = x + (LandShade.noise(x, z, sa, 31) - 0.5) * 2 * a + (LandShade.noise(x, z, sb, 32) - 0.5) * 2 * b;
         const pz = z + (LandShade.noise(x, z, sa, 33) - 0.5) * 2 * a + (LandShade.noise(x, z, sb, 34) - 0.5) * 2 * b;
         const u = px / step, v = pz / step;
-        const i0 = Math.floor(u), j0 = Math.floor(v);
-        const spline = (t, k) => k === 0 ? (1 - t) ** 3 / 6 : k === 1 ? (3 * t ** 3 - 6 * t * t + 4) / 6 : k === 2 ? (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6 : t ** 3 / 6;
+        // (a cubic spline COVER_SPREAD cells wide: at one cell, dark wood to pale grass changed by up to a third of the way
+        // inside one 8 m node, and read as a line)
+        const wide = TerrainMesh.COVER_SPREAD, reach = 2 * wide, i0 = Math.ceil(u - reach), j0 = Math.ceil(v - reach), i1 = Math.floor(u + reach), j1 = Math.floor(v + reach);
+        const spline = d => { const t = Math.abs(d) / wide; return t >= 2 ? 0 : t < 1 ? (4 - 6 * t * t + 3 * t * t * t) / 6 : (2 - t) ** 3 / 6; };
+        const along = TerrainMesh.spreadScratch || (TerrainMesh.spreadScratch = new Float64Array(16));
+        for (let a2 = i0; a2 <= i1; a2++) along[a2 - i0] = spline(a2 - u);
+        const cells = near.cells || (near.cells = TerrainMesh.coverCells(near)), pad = TerrainMesh.COVER_PAD, CN = WorldData.COVER_N + 2 * pad;
+        const ox = near.tile.tx * WorldData.COVER_N - pad, oz = near.tile.tz * WorldData.COVER_N - pad;
         out.fill(0);
         let total = 0;
-        for (let b2 = 0; b2 < 4; b2++) {
-            const wz = spline(v - j0, b2);
-            for (let a2 = 0; a2 < 4; a2++) {
-                const cls = TerrainMesh.coverClass(near, i0 - 1 + a2, j0 - 1 + b2);
+        for (let b2 = j0; b2 <= j1; b2++) {
+            const wz = spline(b2 - v);
+            for (let a2 = i0; a2 <= i1; a2++) {
+                const cls = cells[(b2 - oz) * CN + a2 - ox];
                 if (cls === 7) continue;
-                const w = wz * spline(u - i0, a2);
+                const w = wz * along[a2 - i0];
                 out[cls] += w;
                 total += w;
             }

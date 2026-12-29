@@ -883,6 +883,8 @@ Scenery uses `Environment.rand()` (seeded per leg). The menu preview and the rid
 
 ### Herds of cattle
 
+`js/world/fartowns.js` draws the villages the ride does not reach. `tools/world/fartowns.mjs` writes `assets/towns/<folder>.bin` from swissTLM3D: every house over 200 m from the ride and every church, in `buildings.bin`'s 16-byte rows (kinds 5 church, 6 tower), moved off the game's roads. The world folders and their hashes are not touched. The world's own houses are in the same meshes and fold away within `Scenery.HOUSE_OUT_M` of the bike. A house stands on the land as drawn: the tile's height where the tile is drawn, else `env.farUnder` (the far grid is sunk by up to 63 m under the tiles, so `data.farHeight` left houses in the air). `TRIANGLES` (24 000) caps them, nearest first, because `Game.budgetWindow` takes their room from the trees.
+
 `js/world/herds.js` puts cattle on the pastures beside the ride, by rule (`HerdRule.RULE`) from a world's own data, on every leg.
 
 - **Where.** One try in each cell of 256 m, and a share of them kept: on grass between 700 and 2,350 m, gentle ground, 9 m or more from every road, the middle within 75 m of the ride and 16 m of its height, clear of houses, woods, water and the sites of the photos. A rider who comes up to it must see it (`Herds.sight`: from two of the three places 35, 70 and 110 m before, no bank in the way).
