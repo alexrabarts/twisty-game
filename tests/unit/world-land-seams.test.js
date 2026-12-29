@@ -33,18 +33,18 @@ import { stagesFor } from '../helpers/world-stages.js';
 // a tile's edge in every stage (the owner's at airolo-lookout (0, 10968), 56 m, a step of 123). None is on a tile's
 // edge now: what is left is the edge of a steep bank's rock over the grass below it, and narrow features of the
 // cover (a strip of grass between two woods). Down by two thirds on 2026-12-29 (TerrainMesh.COVER_SPREAD, a wood's edge
-// twice as wide: 1 401 lines on the twelve stages to 497)
+// twice as wide: 1 401 lines on the twelve stages to 491)
 const KNOWN = {
     'gotthard-north': 10,
     'tremola': 14,
     'airolo-lookout': 32,
     'lookout-andermatt': 11,
     'andermatt-goeschenen': 9,
-    'goeschenen-susten': 23,
-    'susten-gadmen': 12,
+    'goeschenen-susten': 20,
+    'susten-gadmen': 11,
     'gadmen-innertkirchen': 165,
     'innertkirchen-guttannen': 158,
-    'guttannen-grimsel': 18,
+    'guttannen-grimsel': 16,
     // legs 9 and 10 (worlds/furka), their first count (2026-11-30)
     'grimsel-furka': 26,
     'furka-hospental': 19

@@ -110,6 +110,12 @@ class WorldSights {
                 stages: ['grimsel-furka', 'furka-hospental'], asset: 'assets/places/finds.glb', x: -12710, z: 6230, yaw: -0.96, reachM: 6,
                 plots: [{ x: 0, z: 0, along: 2, across: 8 }], pieces: [['mast_cross', -2.6, 0, 0], ['mast_stars', 0, 0, 0], ['mast_bull', 2.6, 0, 0]]
             }),
+            // The shoulder over the valley opposite the stop on the Furka: three bikes in a row, a rider on a rock beside them
+            shoulder: Object.freeze({
+                stages: ['grimsel-furka', 'furka-hospental'], asset: 'assets/places/finds.glb', x: -12712, z: 6273, yaw: 0.785, reachM: 6,
+                pieces: [['sitter', 4.6, 0.9, 2.6]],
+                bikes: [{ id: 'bike01_z650', x: -2.1, z: 0.1, turn: 0.12 }, { id: 'bike07_mt09_black', x: -0.2, z: 0.3, turn: 0.02 }, { id: 'bike02_speed_triple', x: 1.9, z: 0, turn: -0.3 }]
+            }),
             // The hut of a garage by the road into Innertkirchen, and a bike of the group that fell over in its yard
             garage: Object.freeze({
                 stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen'], asset: 'assets/places/finds.glb', x: -27491.3, z: -7806.7, yaw: -1.107, reachM: 6,
@@ -161,13 +167,13 @@ class WorldSights {
         return Object.freeze({
             table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], pingpong: [1.6, 2.8, 'table'], fondue: [0.9, 1.5, 'table'],
             frame: [0.24, 1.42, 'sign'], faun: [1, 4.8, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'],
-            kneeler: [1, 0.7, 'rider'], sleeper: [1, 2.6, 'bench'], hiker: [1.2, 1.2, 'stone'], mast_cross: [0.2, 0.2, 'flag mast'], mast_stars: [0.2, 0.2, 'flag mast'], mast_bull: [0.2, 0.2, 'flag mast'],
+            kneeler: [1, 0.7, 'rider'], sleeper: [1, 2.6, 'bench'], hiker: [1.2, 1.2, 'stone'], sitter: [0.8, 0.8, 'stone'], mast_cross: [0.2, 0.2, 'flag mast'], mast_stars: [0.2, 0.2, 'flag mast'], mast_bull: [0.2, 0.2, 'flag mast'],
             gunpit: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], firewood: [0.5, 2.4, 'firewood'],
             garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
             parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'sleeper', 'hiker', 'bollard', 'bench', 'firewood', 'sign', 'lamp', 'board']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'bollard', 'bench', 'firewood', 'sign', 'lamp', 'board']); }
 
     // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
     static get FOOT() { return Object.freeze({ hotel: 3.4, lodge: 2.8, arcade: 0.8, shingled: 0.8, planked: 0.8, rusted: 0.8, airshaft: 14 }); }
