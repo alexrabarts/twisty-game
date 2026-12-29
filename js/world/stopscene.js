@@ -43,7 +43,9 @@ class StopScene {
             // 20 to 40 per cent lighter and bluer)
             'gotthard-north-end': Object.freeze({ x: -831.4, z: 10583.2, upM: 1.6, bearing: 103.05, pitch: -6.9, hfov: 71.5, vfovMost: 56, haze: Object.freeze({ perM: 1 / 7500 }) }),
             // The end of the tour: the parked bikes, the ring under its net and the hall's front, from the yard's far corner
-            'disentis-bunker-end': Object.freeze({ x: 19422.5, z: 454, upM: 1.7, bearing: 8, pitch: 0, hfov: 74 })
+            'disentis-bunker-end': Object.freeze({ x: 19422.5, z: 454, upM: 1.7, bearing: 8, pitch: 0, hfov: 74 }),
+            // Lauterbrunnen: over the bikes to the 300 m fall on the valley's west wall
+            'iseltwald-lauterbrunnen-end': Object.freeze({ x: -52026, z: 4792, upM: 1.7, bearing: 215, pitch: 14, hfov: 78 })
         });
     }
 

@@ -94,6 +94,29 @@ class WorldSights {
                 plots: [{ x: 1.5, z: -1.6, along: 19, across: 37 }],
                 pieces: [['church', 0, 0, 0], ['tower', 11, -8.1, 0], ['belfry', 11, -8.1, 0, 25.4]]
             }),
+            // The Bernese Oberland (tools/blender/oberland_places.py). The lake's edge at Iseltwald, below the car park: a
+            // bench made of a red boat's bow under a tree, someone asleep in the grass, and a swan close in
+            iseltwald: Object.freeze({
+                stages: ['innertkirchen-iseltwald', 'iseltwald-lauterbrunnen'], asset: 'assets/places/oberland.glb', x: -41381, z: -11752, yaw: Math.PI / 2, reachM: 24,
+                plots: [{ x: 0, z: -8, along: 16, across: 24 }],
+                pieces: [['boat_bench', 1, -7.5, 0.08], ['walnut', 3.8, -5, 0], ['napper', -4.4, -7.4, 0.2], ['shore', -6, -13.4, 0.04], ['shore', 0, -13.7, 0], ['shore', 6, -13.4, 3.2], ['swan', -2.2, -17.5, -0.9]]
+            }),
+            // The two flags over the street of Lauterbrunnen, the valley and its falls behind them
+            streetFlags: Object.freeze({
+                stages: ['iseltwald-lauterbrunnen'], asset: 'assets/places/oberland.glb', x: -52074.6, z: 4502, yaw: 0, reachM: 12,
+                solids: [{ x: -8, z: 0, along: 0.3, across: 0.3, label: 'pillar' }, { x: 8, z: 0, along: 0.3, across: 0.3, label: 'pillar' }],
+                pieces: [['street_flags', 0, 0, 0]]
+            }),
+            // The terrace over Grindelwald: three bikes on grid pavers, and a table under a parasol at the rail
+            terraceBikes: Object.freeze({
+                stages: ['lauterbrunnen-grindelwald', 'grindelwald-scheidegg'], asset: 'assets/places/oberland.glb', x: -43992.2, z: 1888.2, yaw: -2.543, reachM: 6,
+                pieces: [['grid_pad', 0, 0, 0]],
+                bikes: [{ id: 'bike07_mt09_black', x: -1.6, z: 0, turn: 0.1, up: 0.03 }, { id: 'bike02_speed_triple', x: 0.1, z: 0.1, turn: -0.12, up: 0.03 }, { id: 'bike01_z650', x: 1.7, z: 0, turn: -0.2, up: 0.03 }]
+            }),
+            terraceTable: Object.freeze({
+                stages: ['lauterbrunnen-grindelwald', 'grindelwald-scheidegg'], asset: 'assets/places/restaurant.glb', x: -43987.6, z: 1881.6, yaw: 0.25, reachM: 5,
+                pieces: [['table', 0, 0, 0], ['parasol', 0, 0, 0.3]]
+            }),
             // Finds off the road, for who goes to look (tools/blender/finds.py). The picture frame under its stickers, on
             // the gravel over the Furka's bends
             frame: Object.freeze({
@@ -230,10 +253,11 @@ class WorldSights {
             gunpit: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, firewood: [0.5, 2.4, 'firewood'],
             garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
             parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null, timber_house: null,
+            swan: null, boat_bench: [1.1, 2.6, 'bench'], shore: null, walnut: [0.6, 0.6, 'tree'], napper: [0.6, 2, 'rider'], street_flags: null, grid_pad: null,
             front: null, leaf: null, pad: null, net: null, chalet: null, steel_post: [1.24, 1.24, 'post'], shot_sign: [0.2, 0.2, 'sign']
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'firewood', 'sign', 'lamp', 'board', 'steel_post', 'shot_sign']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'firewood', 'sign', 'lamp', 'board', 'steel_post', 'shot_sign', 'swan', 'boat_bench', 'napper']); }
 
     // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
     static get FOOT() { return Object.freeze({ front: 1.5, chalet: 1.2, hotel: 3.4, lodge: 2.8, arcade: 0.8, shingled: 0.8, planked: 0.8, rusted: 0.8, airshaft: 14, timber_house: 1.5 }); }
@@ -376,7 +400,7 @@ class WorldSights {
                 console.warn(`world sights: no node ${name} in ${site.asset}; left out`);
                 continue;
             }
-            const flat = node === 'pad';
+            const flat = node === 'pad' || node === 'grid_pad';
             const parts = typeof Scenery !== 'undefined' ? Scenery.dress(raw, Scenery.surfaceMaps) : raw;
             const own = spots.filter(p => p.node === node);
             for (const part of parts) {

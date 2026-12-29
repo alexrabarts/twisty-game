@@ -36,7 +36,7 @@ describe('the places from the photos', () => {
 
 // Each place a leg ends or starts at: its data folder, the stop, and the legs that meet there
 const STOPS = [
-    ['innertkirchen', 'worlds/haslital/', 'gadmen-innertkirchen-end', 6, 7],
+    ['innertkirchen', 'worlds/haslital/', 'gadmen-innertkirchen-end', 6, 12],
     ['andermatt', 'worlds/gotthard/', 'gotthard-north-start', 2, null],
     ['andermatt', 'worlds/susten/', 'andermatt-goeschenen-start', null, 3]
 ];

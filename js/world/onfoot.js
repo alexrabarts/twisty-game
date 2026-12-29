@@ -226,7 +226,11 @@ class PhotoSpots {
             { id: 'gunpit', name: 'The old gun position', site: 'gunpit', stand: [8.5, 11.8], eye: [7.2, 8.0, 1.8], aim: [9.8, 12.4, 1.1], pose: 'point', fov: 52 },
             { id: 'whaleback', name: 'The smooth rock over the Grimsel lake', site: 'whaleback', stand: [1.2, -2.2], eye: [2.4, -7.2, 1.7], aim: [0, 0, 1], pose: 'hips', fov: 50 },
             { id: 'susten-fence', name: 'The stand under the Susten top', site: 'stockFence', stand: [3.6, 1.6], eye: [2.0, 6.6, 1.6], aim: [3.0, 1, 1], pose: 'thumb', fov: 50 },
-            { id: 'terrace', name: 'The lunch terrace at Innertkirchen', site: 'innertkirchen', stand: [0.4, -5.9], eye: [-2.2, -11, 2.0], aim: [0.2, -5, 1.1], pose: 'cheer', fov: 50 }
+            { id: 'terrace', name: 'The lunch terrace at Innertkirchen', site: 'innertkirchen', stand: [0.4, -5.9], eye: [-2.2, -11, 2.0], aim: [0.2, -5, 1.1], pose: 'cheer', fov: 50 },
+            { id: 'swan', name: 'The swan at Iseltwald', site: 'iseltwald', stand: [-1, -10.4], eye: [-0.2, -7.2, 1.7], aim: [-1.4, -13, 0.9], pose: 'wave', fov: 50 },
+            { id: 'boat-bench', name: 'The red boat by the lake', site: 'iseltwald', stand: [2.9, -8.6], eye: [-2.2, -11.2, 1.6], aim: [2, -7.6, 1.3], pose: 'hips', fov: 56 },
+            { id: 'street-flags', name: 'The flags of Lauterbrunnen', site: 'streetFlags', stand: [4.9, -9], eye: [4.2, -14, 1.5], aim: [1.4, 0, 3.4], pose: 'thumb', fov: 58 },
+            { id: 'terrace-grindelwald', name: 'The terrace over Grindelwald', site: 'terraceTable', stand: [1.5, 0.6], eye: [-1.6, 4.4, 1.7], aim: [1, -0.4, 1.3], pose: 'cheer', fov: 56 }
         ]);
     }
 
