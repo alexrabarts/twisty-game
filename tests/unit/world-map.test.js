@@ -43,7 +43,7 @@ describe('the map data', () => {
     });
 
     test('the places named are the passes and the towns of the loop and the ends of its legs, and nothing else', () => {
-        expect(WorldMapData.places.map(p => p.name).sort((a, b) => a.localeCompare(b, 'de'))).toEqual(['Airolo', 'Andermatt', 'Furka', 'Gadmen', 'Gletsch', 'Göschenen', 'Gotthard', 'Grimsel', 'Guttannen', 'Hospental', 'Innertkirchen', 'Lookout', 'Realp', 'Schöllenen', 'Susten', 'Wassen']);
+        expect(WorldMapData.places.map(p => p.name).sort((a, b) => a.localeCompare(b, 'de'))).toEqual(['Airolo', 'Andermatt', 'Disentis', 'Furka', 'Gadmen', 'Gletsch', 'Göschenen', 'Gotthard', 'Grimsel', 'Guttannen', 'Hospental', 'Innertkirchen', 'Lookout', 'Oberalp', 'Realp', 'Schöllenen', 'Susten', 'Val Medel', 'Wassen']);
         WorldMapData.places.forEach(p => expect(['n', 's', 'e', 'w']).toContain(p.side));
     });
 
@@ -202,7 +202,7 @@ describe('the map on the menu', () => {
             expect(document.getElementById('world-legs').textContent).not.toContain(leg.name);
         }
         expect(document.getElementById('world-legs').textContent).not.toMatch(/earlier/i);
-        expect(document.querySelector('#world-legs .map-count').textContent).toMatch(/ of 10 legs built/);
+        expect(document.querySelector('#world-legs .map-count').textContent).toMatch(/ of 13 legs built/);
         // The first leg is chosen and focused, as the list focused it
         expect(document.activeElement).toBe(document.querySelector('#world-legs .map-pin[data-leg="airolo-lookout"]'));
     });

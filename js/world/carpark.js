@@ -61,11 +61,13 @@ class CarPark {
             // neighbour with a second one stand as in the owner's photo; the rest fill the yard in the same way
             '-27539.74,-8067.01': {
                 bikes: typeof YARD_BIKES === 'undefined' ? [] : YARD_BIKES
-            }
+            },
+            // The helicopters' yard before the old bunker: bare concrete with no bay, no bin and no railing on it
+            'disentis-bunker-end': { yard: true, surface: 'concrete' }
         };
     }
-    static lookOf(stop) { return CarPark.LOOKS[`${stop.x},${stop.z}`] || null; }
-    static surfaceOf(stop) { return CarPark.SURFACES[stop.kind] || 'asphalt'; }
+    static lookOf(stop) { return CarPark.LOOKS[`${stop.x},${stop.z}`] || CarPark.LOOKS[stop.id] || null; }
+    static surfaceOf(stop) { const look = CarPark.lookOf(stop); return (look && look.surface) || CarPark.SURFACES[stop.kind] || 'asphalt'; }
 
     // A hash in [0, 1) of two integers and a salt
     static hash(i, j, salt = 0) {
@@ -197,6 +199,7 @@ class CarPark {
         const B = CarPark.BAY, C = CarPark.COACH;
         const ring = area.ring;
         const look = CarPark.lookOf(area.stop), clear = CarPark.keepClear(area, roads, look ? look.slotClearM : undefined);
+        if (look && look.yard) return { frame: null, bays: [], lanes: [], lines: [], score: 0 };
         if (look && look.row) return CarPark.angled(area, clear, look);
         let areaM2 = 0;
         for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) areaM2 += (ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]) / 2;
@@ -756,6 +759,8 @@ float cpNoise(vec2 p) {
                 meshes.push(mesh);
                 this.triangles += g.positions.length / 9;
             }
+            const own = CarPark.lookOf(lot.area.stop);
+            if (own && own.yard) continue;
             const p = CarPark.propsGeometry(lot.area, lot.plan, at, this.roads, this.parked ? this.parked.solids : []);
             this.solids.push(...p.solids);
             if (typeof StopFurniture !== 'undefined') {

@@ -1052,6 +1052,43 @@ class SoundManager {
         burst.onended = () => { burst.disconnect(); dull.disconnect(); burstGain.disconnect(); };
     }
 
+    // The bunker's own: 'door', tons of steel on the move and home against its frame; 'lamp', a relay and a tube that catches
+    playBunker(kind) {
+        if (!this.enabled || !this.wake()) return;
+        const ctx = this.audioContext, g = this.graph, t = ctx.currentTime + 0.01;
+        const rumble = (at, long, low, level) => {
+            const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+            source.buffer = this.noiseBuffer();
+            source.loop = true;
+            filter.type = 'lowpass';
+            filter.frequency.value = low;
+            gain.gain.setValueAtTime(0, at);
+            gain.gain.linearRampToValueAtTime(level, at + 0.02);
+            gain.gain.setTargetAtTime(0, at + long * 0.7, long * 0.12);
+            source.connect(filter);
+            filter.connect(gain);
+            gain.connect(g.fxBus);
+            source.start(at, Math.random());
+            source.stop(at + long * 1.6);
+            source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
+        };
+        const knock = (at, note, level, decay) => {
+            const osc = ctx.createOscillator(), gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(Sound.note(note), at);
+            osc.frequency.exponentialRampToValueAtTime(Sound.note(note - 7), at + decay);
+            gain.gain.setValueAtTime(0, at);
+            gain.gain.linearRampToValueAtTime(level, at + 0.004);
+            gain.gain.setTargetAtTime(0, at + 0.004, decay / 3);
+            osc.connect(gain);
+            gain.connect(g.fxBus);
+            osc.start(at);
+            osc.stop(at + decay * 2.5);
+            osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+        };
+        if (kind === 'door') { knock(t, -26, 0.25, 0.12); rumble(t + 0.12, 1.7, 240, 0.3); knock(t + 1.9, -38, 0.5, 0.3); } else { knock(t, -20, 0.22, 0.07); rumble(t + 0.03, 0.12, 2600, 0.06); }
+    }
+
     // A tyre's short squeal on a wall brush: a narrow band of noise falling from E6, soft
     playTireScreech() {
         if (!this.enabled || !this.wake()) return;

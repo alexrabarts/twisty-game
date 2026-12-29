@@ -687,6 +687,9 @@ The owner chose a tour from Airolo over five passes to the car park at Hospental
 | 8 | `guttannen-grimsel` | worlds/haslital | its own import | up | Guttannen, the car park at the Grimsel pass |
 | 9 | `grimsel-furka` | worlds/furka | its own import | down to Gletsch, up the Furka | the car park at the Grimsel pass, the public car park on the Uri side of the Furka pass |
 | 10 | `furka-hospental` | worlds/furka | its own import | down to Realp, along the valley | the Furka pass, the car park at the west edge of Hospental |
+| 11 | `hospental-oberalp` | worlds/medel | its own import | through Andermatt, up | the car park at Hospental, the car park at the Oberalp pass |
+| 12 | `oberalp-disentis` | worlds/medel | its own import | down | the Oberalp pass, the car park at the cable car of Disentis |
+| 13 | `disentis-bunker` | worlds/medel | its own import | up the Val Medel | Disentis, the yard before the hall in the hill (drawn by hand, `ring` in route.json) |
 
 - **Where legs 3 and 4 meet.** At the entrance to Wassen, 170 m before the turn to the Susten (the owner, 2026-12-29: "move the end of leg 3 stop to Wassen"). The map has no car park there that a rider can reach, so its outline is drawn by hand on the level ground on the right of the road (`stops.end.ring` in `tools/world/route.json`). They met at Göschenen's station until then, and the stages' ids keep that name, as times, ghosts and settings are kept under an id.
 - **Where legs 5 and 6 meet.** worlds/susten ends at the car park at Gadmen and worlds/haslital starts there: the two folders hold the same stop, each its own copy (the same area, the same slots), as worlds/gotthard and worlds/susten meet at Andermatt.

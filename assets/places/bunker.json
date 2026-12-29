@@ -1,0 +1,130 @@
+{
+ "about": "The plan of the bunker under the fake chalet, read by tools/blender/bunker.py (the model and its light) and js/world/bunker.js (where a rider on foot may walk, and what he finds). Metres: u to the right as one looks at the hall's front, w into the mountain from its face, y up from the tunnel's floor. A room is [u0, u1, w0, w1, height]; `floors` holds those not at 0, the stair's falling along u; a doorway joins two rooms; a solid stands in the way.",
+ "rooms": {
+  "hall": [-5.4, 5.4, 0.7, 17, 5.2],
+  "tunnel": [-1.6, 1.6, 17.4, 47, 3],
+  "command": [-9, -2, 20, 28, 3],
+  "bunks": [-9, -2, 31, 41, 2.8],
+  "workshop": [2, 9, 20, 30, 3],
+  "kitchen": [2, 9, 33, 41, 2.8],
+  "vault": [-4.2, 4.2, 47.6, 56.5, 3.6],
+  "guard": [-9, -2.4, 41.6, 46.6, 2.6],
+  "stair": [-25, -9, 43.2, 44.8, 2.5],
+  "house": [-33, -25, 40, 48, 4.2]
+ },
+ "floors": {
+  "house": [8, 8],
+  "stair": [8, 0]
+ },
+ "doorways": {
+  "hall-front": [-1.6, 1.6, -0.2, 0.7, 4],
+  "hall-tunnel": [-1.4, 1.4, 17, 17.4, 2.6],
+  "tunnel-command": [-2, -1.6, 23, 24.4, 2.2],
+  "tunnel-bunks": [-2, -1.6, 35, 36.4, 2.2],
+  "tunnel-workshop": [1.6, 2, 23.6, 26.4, 2.4],
+  "tunnel-kitchen": [1.6, 2, 36, 37.4, 2.2],
+  "tunnel-vault": [-1, 1, 47, 47.6, 2.3],
+  "guard-tunnel": [-2.4, -1.6, 43.1, 44.9, 2.3]
+ },
+ "openings": {
+  "house-stair": [-25, -25, 43.2, 44.8, 2.3],
+  "stair-guard": [-9, -9, 43.2, 44.8, 2.3],
+  "house-out": [-33.4, -33, 43.3, 44.7, 2.1]
+ },
+ "doors": {
+  "woodpile": {"at": [-25.12, 43.1, 8], "turn": 1.75, "wide": 1.8, "high": 2.35},
+  "blast": {"at": [-2.42, 42.95, 0], "turn": 1.65, "wide": 2.1, "high": 2.45},
+  "vaultdoor": {"at": [1.08, 47.62, 0], "turn": -1.7, "wide": 2.16, "high": 2.4}
+ },
+ "solids": [
+  ["hall", -4.5, 14.6, 0.9, 1.5],
+  ["hall", 4.2, 14.4, 1.1, 1.9],
+  ["hall", 0, 8.8, 1.2, 3],
+  ["hall", 0, 13.4, 0.35, 2],
+  ["hall", 3.9, 6.2, 0.8, 1.5],
+  ["hall", -5, 7, 0.4, 2.2],
+  ["command", -5.6, 24.2, 1.6, 1.0],
+  ["command", -8.6, 24, 0.45, 2.8],
+  ["command", -5.5, 27.7, 2.4, 0.35],
+  ["bunks", -8.2, 33.2, 0.85, 1.1],
+  ["bunks", -8.2, 36, 0.85, 1.1],
+  ["bunks", -8.2, 38.8, 0.85, 1.1],
+  ["workshop", 8.5, 25, 0.45, 3.6],
+  ["workshop", 5.4, 25.4, 0.4, 1.0],
+  ["workshop", 3.1, 28.8, 0.4, 0.4],
+  ["workshop", 3, 21, 0.55, 0.55],
+  ["kitchen", 8.4, 36, 0.5, 1.6],
+  ["kitchen", 5.2, 37.6, 1.1, 1.6],
+  ["vault", -3.7, 52, 0.45, 3.6],
+  ["vault", 3.7, 52, 0.45, 3.6],
+  ["vault", 0, 53.6, 0.55, 0.55],
+  ["guard", -7.9, 46.1, 0.9, 0.5],
+  ["guard", -8.4, 42.2, 0.6, 0.6],
+  ["guard", -4.6, 46.3, 1.1, 0.3],
+  ["house", -32.5, 41.0, 0.5, 1.0],
+  ["house", -26.0, 47.1, 0.9, 0.9],
+  ["house", -28.6, 40.5, 1.5, 0.45],
+  ["house", -32.4, 47.2, 0.6, 0.7]
+ ],
+ "lamps": [
+  ["hall", -2.7, 5, 4.9, 26, "cool", "tube"],
+  ["hall", 2.7, 5, 4.9, 26, "cool", "tube"],
+  ["hall", -2.7, 12, 4.9, 26, "cool", "tube"],
+  ["hall", 2.7, 12, 4.9, 26, "cool", "tube"],
+  ["tunnel", 0, 20.5, 2.85, 5.5, "cool", "tube"],
+  ["tunnel", 0, 29.2, 2.85, 5.5, "cool", "tube"],
+  ["tunnel", 0, 37.6, 2.85, 5.5, "cool", "tube"],
+  ["tunnel", -1.25, 46.2, 2.55, 2.6, "red", "bulb"],
+  ["command", -5.6, 24.2, 2.05, 11, "warm", "shade"],
+  ["command", -8.0, 24, 1.6, 1.3, "green", "glow"],
+  ["command", -4.6, 27.2, 2.7, 1.1, "red", "bulb"],
+  ["bunks", -5.2, 33.4, 2.65, 2.6, "blue", "bulb"],
+  ["bunks", -5.2, 38.8, 2.65, 2.6, "blue", "bulb"],
+  ["workshop", 5.4, 25.4, 2.2, 10, "warm", "shade"],
+  ["workshop", 7.9, 22.4, 2.0, 3.0, "warm", "shade"],
+  ["workshop", 7.9, 27.6, 2.0, 3.0, "warm", "shade"],
+  ["kitchen", 5.2, 36.4, 1.95, 5.5, "warm", "shade"],
+  ["kitchen", 5.2, 38.8, 1.95, 5.5, "warm", "shade"],
+  ["kitchen", 7.4, 35.6, 2.6, 2.2, "warm", "bulb"],
+  ["vault", 0, 53.6, 3.3, 13, "gold", "shade"],
+  ["vault", 0, 49.5, 3.4, 2.2, "red", "bulb"],
+  ["guard", -7.6, 45.6, 1.75, 4, "warm", "shade"],
+  ["guard", -2.6, 42.6, 2.3, 3.4, "red", "bulb"],
+  ["stair", -11.5, 43.35, 1.95, 1.5, "red", "bulb"],
+  ["stair", -16.6, 43.35, 4.5, 1.5, "red", "bulb"],
+  ["stair", -21.8, 43.35, 7.1, 1.5, "red", "bulb"],
+  ["house", -32.2, 42.4, 10.75, 3.4, "warm", "bulb"],
+  ["house", -32.2, 45.7, 10.75, 3.4, "warm", "bulb"],
+  ["house", -29, 44, 12.0, 2.2, "cool", "bulb"]
+ ],
+ "sees": {
+  "hall": [0, 8.4, "The helicopter", "Its blades are folded back and its tank is full. The key is in the door. There are eight helmets on the seats."]
+ },
+ "finds": {
+  "command": [-5.6, 24.2, "The map table", "The whole tour is drawn on it, from Airolo to this door. In the corner, in pencil: 1.", 1],
+  "bunks": [-8.2, 36, "The bunks", "Twelve beds, all made. Somebody expects guests. Scratched into a post: 9.", 9],
+  "workshop": [5.4, 25.4, "The old bike", "Under the dust it is somebody's first motorbike. The tyres are pumped up. The tag says 6.", 6],
+  "kitchen": [5.2, 37.6, "The long table", "The pot is still warm. The label on it reads 2.", 2]
+ },
+ "vault": [
+  0,
+  53.6,
+  "The vault",
+  "So this is what the mountain keeps: cheese, and one golden helmet."
+ ],
+ "signs": [
+  ["HALT", "guard", -8.98, 44.0, 2.36, "r", 0.9, "red"],
+  ["GEHEIM", "guard", -5.4, 46.58, 1.9, "n", 1.3, "stencil"],
+  ["ZUTRITT NUR MIT AUSWEIS", "guard", -5.4, 46.58, 1.62, "n", 1.5, "plate"],
+  ["KP 1", "tunnel", -1.58, 25.1, 1.95, "r", 0.62, "stencil"],
+  ["TRUPPE", "tunnel", -1.58, 37.3, 1.95, "r", 0.75, "stencil"],
+  ["WERKSTATT", "tunnel", 1.58, 27.5, 1.95, "l", 1.0, "stencil"],
+  ["KÜCHE", "tunnel", 1.58, 38.2, 1.95, "l", 0.7, "stencil"],
+  ["STRENG GEHEIM", "tunnel", 0, 46.98, 2.62, "n", 1.5, "red"],
+  ["HANGAR", "tunnel", 0, 17.42, 2.78, "f", 0.9, "stencil"],
+  ["FEIND HÖRT MIT", "command", -2.02, 26.4, 1.75, "l", 1.1, "poster"],
+  ["LICHT AUS!", "bunks", -5.5, 31.02, 1.75, "f", 0.9, "plate"],
+  ["RAUCHEN VERBOTEN", "hall", -5.38, 10.8, 2.3, "r", 1.4, "plate"],
+  ["KULISSE NICHT BERÜHREN", "house", -32.98, 44.0, 9.0, "r", 1.5, "plate"]
+ ]
+}

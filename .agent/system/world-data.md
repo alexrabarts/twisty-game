@@ -245,6 +245,10 @@ One ride, the Grimsel pass down to Gletsch, up to the Furka pass, down to Realp 
 - Legs 9 and 10 are 16.8 and 16.7 km (the plan's 16.4 and 18.2: leg 10 ends at the west edge of Hospental, not in the village) and have 7 checkpoints each; no target was dropped.
 - Limits: 16 runs; towns Tiefenbach and Realp; passes Grimselpass 2163 m (s 0) and Furkapass 2424 m (s 16 313.6).
 
+### The stops of `worlds/medel`
+
+One ride, Hospental through Andermatt over the Oberalp pass to Disentis and up the Val Medel, 46 km in three stages (legs 11 to 13): `import.mjs --stages hospental-oberalp,oberalp-disentis,disentis-bunker --out worlds/medel`, then the same tools as the other folders. Its first stop is Hospental's, copied with its ring; its last is a yard drawn by hand on the 2 m height model (`ring` and `row` in route.json), whose land is cut 4 m back under the hall's front, so the coarse land does not stand in its doors. The mapped house there makes room for the chalet of `WorldSights`.
+
 ## The far land (realism round 1)
 
 The photo match (round 1) found the game's skyline 4 to 8 degrees under the real one: the real skyline stands 9 to 13 km away (up to 49 km), and the world stopped at far.bin. `tools/world/farland.mjs` builds two more levels round far.bin, centred on it:

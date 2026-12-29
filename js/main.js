@@ -4595,7 +4595,8 @@ class Game {
             this.weatherSystem ? (this.weatherSystem.flash || 0) * 0.35 : 0
         );
         if (typeof LeanLine !== 'undefined' && (LeanLine.mode || LeanLine.mesh) && this.environment && this.environment.ground) LeanLine.draw(this.scene, this.vehicle, this.environment.ground);
-        this.graphics.render(this.scene, this.camera);
+        // (in the bunker its own rooms are drawn: js/world/bunker.js)
+        if (!this.foot || !this.foot.draw(this.graphics, this.camera)) this.graphics.render(this.scene, this.camera);
     }
 
     // A gate passed in order: the restart point, the points and the board record
@@ -5048,6 +5049,7 @@ class Game {
                     ${this.garageButton()}
                     ${next ? `<button id="stopNextBtn" class="finish-btn primary" data-key="KeyN"><u>N</u>EXT LEG</button>` : ''}
                     ${actions.includes('photo') && typeof PhotoMode !== 'undefined' ? '<button id="stopPhotoBtn" class="finish-btn secondary" data-key="KeyV">PHOTO (<u>V</u>)</button>' : ''}
+                    ${typeof OnFootSession !== 'undefined' ? '<button id="stopWalkBtn" class="finish-btn secondary" data-key="KeyX">LOOK AROUND (<u>X</u>)</button>' : ''}
                     <button id="restartLegBtn" class="finish-btn ${next || this.wonBike() ? 'secondary' : 'primary'}" data-key="KeyR"><u>R</u>ESTART</button>
                     ${this.ghostButton()}
                     <button id="returnToMenuBtn" class="finish-btn secondary" data-key="KeyM" data-menu><u>M</u>ENU</button>
@@ -5066,6 +5068,8 @@ class Game {
         if (nextButton) nextButton.addEventListener('click', () => window.location.assign(RideMode.worldUrl(window.location, next.id)));
         const photo = banner.querySelector('#stopPhotoBtn');
         if (photo) photo.addEventListener('click', () => this.openPhoto());
+        const walk = banner.querySelector('#stopWalkBtn');
+        if (walk) walk.addEventListener('click', () => this.walkFromCard(banner));
     }
 
     // The scene ends: bars out, the HUD back, the clouds gone, the listeners off
@@ -5878,6 +5882,25 @@ class Game {
         this.droneEase = ease ? { from: last, t: 0, fov: session.saved.fov } : null;
         if (!ease) { this.camera.fov = session.saved.fov; this.camera.updateProjectionMatrix(); }
         if (this.input && this.input.clearActions) this.input.clearActions();
+        // (a walk from the result card goes back to it)
+        const card = this.footCard;
+        this.footCard = null;
+        if (card && ease) {
+            document.body.classList.add('run-over');
+            Modals.open(card);
+            if (this.input) this.input.setMenuActive(true);
+        }
+        return true;
+    }
+
+    // From the result card at a leg's end: a walk round the stop, and back to the card
+    walkFromCard(card) {
+        if (typeof OnFootSession === 'undefined' || this.foot) return false;
+        this.endStopScene();
+        this.removeRunOverlays();
+        this.footCard = card;
+        this.vehicle.speed = 0;
+        this.foot = new OnFootSession(this);
         return true;
     }
 
@@ -5887,7 +5910,7 @@ class Game {
         const env = this.environment, v = this.vehicle;
         if (!env || !env.isWorld || !v) return;
         if (this.foot) {
-            if (this.finished || this.stopScene || v.crashed || !this.foot.frame(dt)) this.closeFoot();
+            if ((this.finished && !this.footCard) || this.stopScene || v.crashed || !this.foot.frame(dt)) this.closeFoot();
             return;
         }
         // (by a photo place after a second; anywhere, for a finger that has no key, after a longer wait)

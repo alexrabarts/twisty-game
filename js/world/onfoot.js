@@ -262,7 +262,7 @@ class PhotoSpots {
 }
 
 class OnFootSession {
-    static get VIEW() { return Object.freeze({ fov: 58, backM: 3.6, sideM: 0.5, headM: 1.6, blendS: 0.7, turnRad: 2.4, tiltRad: 1.3, tiltMin: -0.5, tiltMax: 1.1, dragRad: 0.0052, radiusM: 0.25, clearM: 0.35 }); }
+    static get VIEW() { return Object.freeze({ fov: 58, backM: 3.6, insideM: 2.7, sideM: 0.5, headM: 1.6, blendS: 0.7, turnRad: 2.4, tiltRad: 1.3, tiltMin: -0.5, tiltMax: 1.1, dragRad: 0.0052, radiusM: 0.25, clearM: 0.35 }); }
 
     constructor(game) {
         const v = this.vehicle = game.vehicle, env = this.env = game.environment, cam = game.camera;
@@ -277,6 +277,9 @@ class OnFootSession {
         this.spots = PhotoSpots.of((env.config && env.config.id) || '');
         this.streamAt = new THREE.Vector3(this.walker.x, this.walker.y, this.walker.z);
         this.near = null;
+        // The bunker under the chalet (js/world/bunker.js): its doors out here, and itself while he is in it
+        this.doors = typeof Bunker !== 'undefined' ? Bunker.doorsOf((env.config && env.config.id) || '') : [];
+        this.place = null;
         // The camera: which way it looks (yaw, a heading), its tilt, eased from the ride's own as he gets off
         this.yaw = v.yawAngle;
         this.tilt = 0.18;
@@ -293,12 +296,14 @@ class OnFootSession {
 
     // What he stands on: a stop's paving, else the ground the bike rides
     ground(x, z) {
+        if (this.place) return this.place.ground(x, z);
         const area = (this.env.stopAreas || []).find(a => a.edgeDistance(x, z) < 0.6);
         if (area) return area.heightAt(x, z) + StopArea.UP_M;
         return this.env.ground.groundY(x, z, null);
     }
 
     blocked(a, b, r) {
+        if (this.place) return this.place.blocked(a, b, r);
         const env = this.env, scenery = env.scenery, v = this.vehicle;
         // His own bike, as a box along it
         const dx = b.x - v.position.x, dz = b.z - v.position.z, c = Math.cos(v.yawAngle), s = Math.sin(v.yawAngle);
@@ -406,8 +411,102 @@ class OnFootSession {
 
     // What E does here: the picture, where he is at a photo place
     act() {
-        if (this.shot || !this.spot) return;
-        this.takePhoto(this.spot);
+        if (this.shot || this.fade || !this.offer) return;
+        if (this.spot) this.takePhoto(this.spot);
+        else if (this.offer.door) this.goIn(this.offer.door);
+        else if (this.offer.act === 'out') this.goOut(this.offer.id);
+        else if (this.place) {
+            const seen = this.place.act(this.offer);
+            if (seen) this.showWords(seen);
+            this.offer = null;
+        }
+    }
+
+    // Through a door: the picture goes dark, `change` runs, and it comes back
+    static get FADE_S() { return 0.45; }
+    through(change) {
+        const dark = document.createElement('div');
+        dark.className = 'foot-dark';
+        document.body.appendChild(dark);
+        this.fade = { dark, t: 0, change, done: false };
+    }
+
+    stepFade(dt) {
+        const f = this.fade, S = OnFootSession.FADE_S;
+        f.t += dt;
+        f.dark.style.opacity = String(f.done ? Math.max(0, 1 - f.t / S) : Math.min(1, f.t / S));
+        if (!f.done && f.t >= S) {
+            if (f.change() === false) return;
+            f.done = true;
+            f.t = 0;
+        } else if (f.done && f.t >= S) { f.dark.remove(); this.fade = null; }
+    }
+
+    goIn(door) {
+        if (!this.bunker && !this.loading) {
+            this.loading = Bunker.load().then(b => {
+                b.store = OnFootSession.store();
+                b.kept = Bunker.read(b.store);
+                b.onSound = kind => { const s = this.game.soundManager; if (s && s.playBunker) s.playBunker(kind); };
+                this.bunker = b;
+            }).catch(error => { console.error('On foot: the bunker did not load', error); this.failed = true; });
+        }
+        this.through(() => {
+            // (dark until its rooms are here)
+            if (this.failed) { this.failed = false; this.loading = null; showCallout('The door is stuck', 'warn', Game.CALLOUT_MS.restart); return true; }
+            if (!this.bunker) return false;
+            this.outside = { ...this.walkerPlace(), door };
+            this.moveTo(this.bunker, this.bunker.enter(door.id));
+            return true;
+        });
+    }
+
+    goOut(id) {
+        this.through(() => {
+            const door = this.doors.find(d => d.id === id) || this.outside.door;
+            const at = { x: door.x, z: door.z, heading: door.heading + Math.PI };
+            this.moveTo(null, at);
+            return true;
+        });
+    }
+
+    walkerPlace() { const w = this.walker; return { x: w.x, y: w.y, z: w.z, heading: w.heading }; }
+
+    moveTo(place, at) {
+        const w = this.walker;
+        this.place = place;
+        (place ? place.scene : this.game.scene).add(this.body.group);
+        w.x = at.x; w.z = at.z; w.heading = at.heading; w.speed = 0;
+        const y = this.ground(at.x, at.z);
+        w.y = Number.isFinite(y) ? y : at.y || w.y;
+        w.home = place ? { x: at.x, z: at.z } : { x: this.vehicle.position.x, z: this.vehicle.position.z };
+        this.yaw = OnFoot.wrap(at.heading);
+        this.tilt = 0.12;
+        this.back = 1;
+        this.t = 1;
+        this.offer = null;
+    }
+
+    // A thing looked at: its words over the bar until he walks on
+    showWords({ title, text }) {
+        if (this.words) this.words.remove();
+        const box = this.words = document.createElement('div');
+        box.className = 'foot-words panel';
+        box.setAttribute('role', 'status');
+        const head = document.createElement('strong'), body = document.createElement('span'), code = document.createElement('small');
+        head.textContent = title;
+        body.textContent = text;
+        code.textContent = this.place ? `Numbers: ${this.place.code().join(' ')}` : '';
+        box.append(head, body, code);
+        document.body.appendChild(box);
+        this.wordsFrom = { x: this.walker.x, z: this.walker.z };
+    }
+
+    // The scene to draw: the bunker's while he is in it (Game asks)
+    draw(graphics, camera) {
+        if (!this.place) return false;
+        this.place.draw(graphics, camera);
+        return true;
     }
 
     // The rider to his place, turned to the camera in his pose; the camera to its own. The picture is taken READY_S later
@@ -505,9 +604,10 @@ class OnFootSession {
         const V = OnFootSession.VIEW, w = this.walker, cp = Math.cos(this.tilt), sp = Math.sin(this.tilt), sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
         // (his right is (-cos, sin))
         const hx = w.x - cos * V.sideM, hz = w.z + sin * V.sideM, hy = w.y + V.headM;
+        const reach = this.place ? V.insideM : V.backM;
         let back = 0.6;
         const last = { x: w.x, y: hy, z: w.z };
-        for (let d = 0.6; d <= V.backM + 1e-6; d += 0.25) {
+        for (let d = 0.6; d <= reach + 1e-6; d += 0.25) {
             const at = { x: hx - sin * cp * d, y: hy + sp * d, z: hz - cos * cp * d }, floor = this.ground(at.x, at.z);
             if (Number.isFinite(floor) && at.y < floor + V.clearM) { if (d < 1.6) at.y = floor + V.clearM; else break; }
             if (this.cameraBlocked(last, at)) break;
@@ -519,12 +619,14 @@ class OnFootSession {
         out.x = hx - sin * cp * this.back; out.y = hy + sp * this.back; out.z = hz - cos * cp * this.back;
         const floor = this.ground(out.x, out.z);
         if (Number.isFinite(floor)) out.y = Math.max(out.y, floor + V.clearM);
+        if (this.place) { const top = this.place.ceiling(out.x, out.z); if (Number.isFinite(top)) out.y = Math.min(out.y, top - 0.22); }
         out.tx = hx + sin * 4; out.ty = hy - Math.tan(this.tilt) * 4; out.tz = hz + cos * 4;
         out.fov = V.fov;
         return out;
     }
 
     cameraBlocked(a, b) {
+        if (this.place) return !!this.place.blocked(a, b, 0.14, false);
         const faces = this.env.cameraFaces ? this.env.cameraFaces(b.x, b.z, 20) : null;
         if (!faces || !faces.count) return false;
         const low = { x: a.x, y: a.y - 0.6, z: a.z }, to = { x: b.x, y: b.y - 0.6, z: b.z };
@@ -552,9 +654,12 @@ class OnFootSession {
             }
             if (this.stick) { c.side += this.stick.x; c.ahead -= this.stick.y; c.run = c.run || Math.hypot(this.stick.x, this.stick.y) > 0.98; }
             this.look(c.turn * V.turnRad * dt, -c.tilt * V.tiltRad * dt);
-            if (!this.shot) w.step(Math.min(dt, 0.1), c, this.yaw);
+            if (!this.shot && !this.fade) w.step(Math.min(dt, 0.1), c, this.yaw);
         }
+        if (this.fade) this.stepFade(dt);
+        if (this.place) this.place.step(dt, w.x, w.z);
         this.body.update(w);
+        if (this.words && Math.hypot(w.x - this.wordsFrom.x, w.z - this.wordsFrom.z) > 0.9) { this.words.remove(); this.words = null; }
         const to = this.shot ? this.shot.view : this.view(this.to || (this.to = {}));
         if (this.t < 1) {
             this.t = Math.min(1, this.t + dt / V.blendS);
@@ -565,19 +670,33 @@ class OnFootSession {
         cam.lookAt(this.now.tx, this.now.ty, this.now.tz);
         if (Math.abs(cam.fov - this.now.fov) > 1e-3) { cam.fov = this.now.fov; cam.updateProjectionMatrix(); }
         cam.updateMatrixWorld();
-        this.streamAt.set(w.x, w.y, w.z);
-        this.near = this.env.route.project(w.x, w.z, this.near, this.near || {});
+        // (the world goes on round the door he went in by)
+        const out = this.place ? this.outside : w;
+        this.streamAt.set(out.x, out.y, out.z);
+        this.near = this.env.route.project(out.x, out.z, this.near, this.near || {});
         if (this.shot && !this.print && this.shot.left <= 0) this.snap();
         this.prompt();
         return !this.done;
     }
 
     prompt() {
-        const spot = this.shot ? null : PhotoSpots.near(this.spots, this.walker.x, this.walker.z);
-        if (spot === this.spot) return;
+        const w = this.walker;
+        let offer = null, spot = null;
+        if (!this.shot && !this.fade) {
+            if (this.place) offer = this.place.offer(w.x, w.z);
+            else {
+                const door = this.doors.find(d => Math.hypot(d.x - w.x, d.z - w.z) < d.reachM);
+                spot = PhotoSpots.near(this.spots, w.x, w.z);
+                if (door) { offer = { text: door.id === 'house' ? 'Try the door (E)' : 'Go in (E)', door }; spot = null; } else if (spot) offer = { text: 'Take a picture here (E)' };
+            }
+        }
         this.spot = spot;
-        this.actButton.hidden = !spot;
-        if (spot) this.actButton.textContent = 'Take a picture here (E)';
+        const text = offer ? offer.text : '';
+        this.offer = offer;
+        if (text === this.said) return;
+        this.said = text;
+        this.actButton.hidden = !offer;
+        this.actButton.textContent = text;
     }
 
     streamS() { return this.near && this.near.index >= 0 ? this.near.s : this.vehicle.routeS || 0; }
@@ -588,6 +707,8 @@ class OnFootSession {
         if (this.count) this.count.remove();
         Modals.close(this.bar);
         this.pad.remove();
+        if (this.words) this.words.remove();
+        if (this.fade) this.fade.dark.remove();
         document.body.classList.remove('on-foot');
         this.body.close();
         return { ...this.now };

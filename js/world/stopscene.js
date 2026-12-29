@@ -41,7 +41,9 @@ class StopScene {
             // (haze: the far slopes 3 to 8 km off and the forest 1 to 3 km off in that photo against the held shot
             // under four depths of haze: 1 / 7500 m is the nearest to both; LandShade.HAZE's own 1 / 4400 m drew them
             // 20 to 40 per cent lighter and bluer)
-            'gotthard-north-end': Object.freeze({ x: -831.4, z: 10583.2, upM: 1.6, bearing: 103.05, pitch: -6.9, hfov: 71.5, vfovMost: 56, haze: Object.freeze({ perM: 1 / 7500 }) })
+            'gotthard-north-end': Object.freeze({ x: -831.4, z: 10583.2, upM: 1.6, bearing: 103.05, pitch: -6.9, hfov: 71.5, vfovMost: 56, haze: Object.freeze({ perM: 1 / 7500 }) }),
+            // The end of the tour: the parked bikes, the ring under its net and the hall's front, from the yard's far corner
+            'disentis-bunker-end': Object.freeze({ x: 19422.5, z: 454, upM: 1.7, bearing: 8, pitch: 0, hfov: 74 })
         });
     }
 

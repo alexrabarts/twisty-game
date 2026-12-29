@@ -25,6 +25,19 @@
     ],
     "floorMs": 136002
   },
+  "world-disentis-bunker-v1": {
+    "kind": "stage",
+    "gates": 4,
+    "metres": 12209,
+    "gateFloorsMs": [
+      31899,
+      30881,
+      34742,
+      27109,
+      28883
+    ],
+    "floorMs": 153514
+  },
   "world-furka-hospental-v1": {
     "kind": "stage",
     "gates": 7,
@@ -121,6 +134,21 @@
       27580
     ]
   },
+  "world-hospental-oberalp-v1": {
+    "kind": "stage",
+    "gates": 6,
+    "metres": 13752,
+    "gateFloorsMs": [
+      21206,
+      33390,
+      30623,
+      28308,
+      23472,
+      20309,
+      22207
+    ],
+    "floorMs": 179515
+  },
   "world-innertkirchen-guttannen-v2": {
     "kind": "stage",
     "gates": 3,
@@ -147,6 +175,24 @@
       20267,
       27316,
       22474
+    ]
+  },
+  "world-oberalp-disentis-v1": {
+    "kind": "stage",
+    "gates": 9,
+    "metres": 19799,
+    "floorMs": 252811,
+    "gateFloorsMs": [
+      29638,
+      33263,
+      23440,
+      21354,
+      22905,
+      24358,
+      26364,
+      21417,
+      25923,
+      24149
     ]
   },
   "world-susten-gadmen-v2": {
@@ -183,6 +229,17 @@
       152005,
       101572,
       227602
+    ]
+  },
+  "world-tour-medel-v1": {
+    "kind": "tour",
+    "gates": 2,
+    "metres": 46044,
+    "floorMs": 588035,
+    "gateFloorsMs": [
+      181754,
+      252811,
+      153470
     ]
   },
   "world-tour-susten-v1": {

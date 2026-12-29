@@ -97,6 +97,21 @@ const WorldLooks = {
         { from: 0, to: 0.15, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.1 } },
         { from: 0.15, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
+    // Legs 11 to 13 (worlds/medel): clear, as the photos of the bunker's day (September, sun and cumulus). Leg 11 in the
+    // morning's low light out of Hospental, leg 12 clear with the light turning warm over its last kilometres to Disentis,
+    // leg 13 out of that light into the gorge
+    'hospental-oberalp': [
+        { from: 0, to: 0.18, look: { ...WORLD_LOOK_BASE, timeOfDay: 'dawn', weather: 'clear' } },
+        { from: 0.18, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
+    ],
+    'oberalp-disentis': [
+        { from: 0, to: 0.85, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
+        { from: 0.85, to: 1, look: { ...WORLD_LOOK_BASE, timeOfDay: 'golden', weather: 'clear' } }
+    ],
+    'disentis-bunker': [
+        { from: 0, to: 0.18, look: { ...WORLD_LOOK_BASE, timeOfDay: 'golden', weather: 'clear' } },
+        { from: 0.18, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
+    ],
     // Airolo (1,184 m) up the Tremola to the Gotthard summit (2,104 m). Clear in the Leventina valley, cloud
     // building over the first ramps (a thin mist, the sky closing over), and rain from the middle of the climb: the
     // boundary at 0.53 (s 6,989 m, road 1,677 m) blends over 1.5 km, so the first drops fall at s 6,240 m
@@ -176,7 +191,10 @@ Object.defineProperties(WorldLooks, {
             'innertkirchen-guttannen': Object.freeze({ from: 'gotthard-north', photos: 0 }),
             'guttannen-grimsel': Object.freeze({ from: 'gotthard-north', photos: 0 }),
             'grimsel-furka': Object.freeze({ from: 'gotthard-north', photos: 0 }),
-            'furka-hospental': Object.freeze({ from: 'gotthard-north', photos: 0 })
+            'furka-hospental': Object.freeze({ from: 'gotthard-north', photos: 0 }),
+            'hospental-oberalp': Object.freeze({ from: 'gotthard-north', photos: 0 }),
+            'oberalp-disentis': Object.freeze({ from: 'gotthard-north', photos: 0 }),
+            'disentis-bunker': Object.freeze({ from: 'gotthard-north', photos: 0 })
         })
     },
     // The look of each stage's land, haze and sky, measured on the photos within 1 km of it (tools/world/photomatch.mjs
@@ -227,7 +245,12 @@ Object.defineProperties(WorldLooks, {
             // photos down to Gletsch have green slopes under the gold of the pass, and dark green alder on them: the low
             // grass is the Susten's, and the bushes (the map's Gebueschwald, cover openForest) darker than leg 8's
             'grimsel-furka': Object.freeze({ from: 'guttannen-grimsel', palette: Object.freeze({ forest: [0.16, 0.21, 0.14], openForest: [0.2, 0.235, 0.15], grass: [0.235, 0.265, 0.16], dry: [0.4, 0.354, 0.272], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), photos: 2 }),
-            'furka-hospental': Object.freeze({ from: 'guttannen-grimsel', palette: Object.freeze({ forest: [0.16, 0.21, 0.14], openForest: [0.2, 0.235, 0.15], grass: [0.235, 0.265, 0.16], dry: [0.4, 0.354, 0.272], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), photos: 0 })
+            'furka-hospental': Object.freeze({ from: 'guttannen-grimsel', palette: Object.freeze({ forest: [0.16, 0.21, 0.14], openForest: [0.2, 0.235, 0.15], grass: [0.235, 0.265, 0.16], dry: [0.4, 0.354, 0.272], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), photos: 0 }),
+            // Legs 11 to 13 (worlds/medel): the Urseren side and the Vorderrhein valley in the Furka's
+            // colours, until their photos are matched
+            'hospental-oberalp': Object.freeze({ from: 'furka-hospental', photos: 0 }),
+            'oberalp-disentis': Object.freeze({ from: 'furka-hospental', photos: 0 }),
+            'disentis-bunker': Object.freeze({ from: 'furka-hospental', photos: 0 })
         })
     },
     // A stage's view: its own row over its `from` stage's, or {} (the shared values)

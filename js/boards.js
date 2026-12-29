@@ -67,6 +67,7 @@ const Boards = {
             for (let leg = queue.shift(); leg; leg = queue.shift()) {
                 const result = await service.fetchLeaderboard(WorldTour.boardId(leg.id), Boards.ROWS);
                 if (result.success) rows[leg.id] = (result.entries || []).map(Boards.row);
+                else if (result.unknown) rows[leg.id] = [];
                 else missing++;
             }
         };

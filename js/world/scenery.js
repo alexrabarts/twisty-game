@@ -246,8 +246,8 @@ class Scenery {
                 holds: (x, z) => x < -11000, houses: { house_chalet: 'house_oberland', house_farm: 'house_haslital' }, at: [[-27509, -8033, 'house_oberland']]
             },
             {
-                file: 'assets/village/uri.glb', stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'goeschenen-susten', 'furka-hospental'],
-                holds: (x, z) => x > -11000 && z < 9000, houses: { house_farm: 'house_shingle', house_cottage: 'house_plank' }, at: []
+                file: 'assets/village/uri.glb', stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'goeschenen-susten', 'furka-hospental', 'hospental-oberalp'],
+                holds: (x, z) => x > -11000 && x < 6500 && z < 9000, houses: { house_farm: 'house_shingle', house_cottage: 'house_plank' }, at: []
             }
         ];
     }

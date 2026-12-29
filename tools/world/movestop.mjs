@@ -73,7 +73,9 @@ export function moveStop(folder, id, at = 'end') {
   const { e, n, ...rest } = def;
   const [stop] = findStops({ stopDefs: [{ ...rest, ...handArea(def, local), stage: k, at, x, z }], samples, edges, ride: ride.path, areas: [], bounds, demAt: landAt(world) });
   if (at === 'start') bounds[0].from = r2(stop.s);
-  manifest.stops = manifest.stops.map(s => (s.id === stop.id ? stop : s));
+  // (a folder imported with no stop at its start gets one here)
+  if (at === 'start' && !manifest.stops.some(s => s.id === stop.id)) manifest.stops.unshift(stop);
+  else manifest.stops = manifest.stops.map(s => (s.id === stop.id ? stop : s));
 
   const mapped = manifest.places.filter(p => p.source === 'map');
   const placed = placeStations(samples, bounds, world.junctions.flatMap(j => j.passes.map(p => p.sIn)), { spacingM: manifest.stationSpacingM, places: mapped });

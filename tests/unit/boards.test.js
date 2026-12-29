@@ -74,6 +74,15 @@ describe('the rows', () => {
         expect((await Boards.load(null)).missing).toBe(Boards.legs().length);
     });
 
+    test('a leg the service does not know yet is an empty board, and the others still count', async () => {
+        const { Boards } = make();
+        const service = { fetchLeaderboard: async id => (id.includes('bunker') ? { success: false, unknown: true } : { success: true, entries: [entry('AB', 5000)] }) };
+        const { rows, missing } = await Boards.load(service);
+        expect(missing).toBe(0);
+        expect(rows['disentis-bunker']).toEqual([]);
+        expect(Boards.standings(rows)[0].name).toBe('AB');
+    });
+
     test('old rows are asked for again', () => {
         const { Boards } = make();
         Boards.keep({ a: [] }, 1000);

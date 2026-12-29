@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { wgs84ToLv95 } from './dem.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -101,8 +102,19 @@ export function findGpkg(dir) {
   throw new Error(`no .gpkg under ${dir}`);
 }
 
+// The catalogue answers `{"message":"Service Unavailable"}` while it is down: asked again for a while, then said plainly
+async function catalogue(url, tries = 3, waitMs = 2000) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url).catch(error => ({ ok: false, status: error.message }));
+    const page = res.ok ? await res.json() : null;
+    if (Array.isArray(page?.features)) return page;
+    if (attempt >= tries) throw new Error(`${url}: no catalogue page (${res.status})`);
+    await new Promise(r => setTimeout(r, waitMs * attempt));
+  }
+}
+
 // Walks the swissALTI3D STAC items for an LV95-derived WGS84 bbox [w,s,e,n], following rel=next.
-export async function listAlti3dTiles(bboxWgs84, fetchJson = async u => (await fetch(u)).json()) {
+export async function listAlti3dTiles(bboxWgs84, fetchJson = catalogue) {
   let url = `${STAC_ALTI}?bbox=${bboxWgs84.join(',')}&limit=100`;
   const best = new Map();
   while (url) {
@@ -120,14 +132,47 @@ export async function listAlti3dTiles(bboxWgs84, fetchJson = async u => (await f
   return [...best.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
 }
 
+// The files stand at fixed addresses, one per flight year and square kilometre, whether the catalogue answers or not:
+// while it is down each square of the box is asked for by name, the newest year first
+export async function probeAlti3dTiles([w, s, e, n], log = console.error, { years = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019], concurrency = 24 } = {}) {
+  const corners = [[w, s], [w, n], [e, s], [e, n]].map(([lon, lat]) => wgs84ToLv95(lon, lat));
+  const km = (axis, round, pick) => round(pick(...corners.map(c => c[axis])) / 1000);
+  const keys = [];
+  for (let E = km('e', Math.floor, Math.min); E < km('e', Math.ceil, Math.max); E++) for (let N = km('n', Math.floor, Math.min); N < km('n', Math.ceil, Math.max); N++) keys.push(`${E}-${N}`);
+  log(`alti3d: the catalogue is down; asking for ${keys.length} squares by name`);
+  const found = [];
+  const exists = async href => {
+    for (let attempt = 1; ; attempt++) {
+      const res = await fetch(href, { method: 'HEAD' }).catch(error => ({ status: error.message }));
+      if (res.status === 200 || res.status === 404) return res.status === 200;
+      if (attempt >= 5) throw new Error(`HEAD ${href}: ${res.status}`);
+      await new Promise(r => setTimeout(r, 1000 * attempt));
+    }
+  };
+  const work = async () => {
+    for (let key = keys.pop(); key; key = keys.pop()) {
+      for (const year of years) {
+        const id = `swissalti3d_${year}_${key}`, name = `${id}_2_2056_5728.tif`, href = `https://data.geo.admin.ch/ch.swisstopo.swissalti3d/${id}/${name}`;
+        if (await exists(href)) { found.push({ key, year, name, href }); break; }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, work));
+  return found.sort((a, b) => (a.key < b.key ? -1 : 1));
+}
+
+async function alti3dTiles(bbox, log) {
+  return listAlti3dTiles(bbox).catch(error => { log(error.message); return probeAlti3dTiles(bbox, log); });
+}
+
 export async function ensureAlti3d(bboxWgs84, cacheDir = resolveCacheDir(), log = console.error) {
   const dir = path.join(cacheDir, 'alti3d', '2m');
-  const tiles = await listAlti3dTiles(bboxWgs84);
-  for (const t of tiles) {
-    const dest = path.join(dir, t.name);
-    if (fs.existsSync(dest)) continue;
-    await downloadResumable(t.href, dest, undefined, log);
-  }
+  const tiles = await alti3dTiles(bboxWgs84, log);
+  const missing = tiles.filter(t => !fs.existsSync(path.join(dir, t.name)));
+  const work = async () => {
+    for (let t = missing.pop(); t; t = missing.pop()) await downloadResumable(t.href, path.join(dir, t.name), undefined, log);
+  };
+  await Promise.all(Array.from({ length: 6 }, work));
   return tiles.map(t => path.join(dir, t.name));
 }
 
@@ -160,7 +205,7 @@ export function poolOverview(data, w, h, noData) {
 export async function ensureAlti3dFar(bboxWgs84, cacheDir = resolveCacheDir(), log = console.error, { concurrency = 12 } = {}) {
   const dir = path.join(cacheDir, 'alti3d', 'far50');
   fs.mkdirSync(dir, { recursive: true });
-  const tiles = (await listAlti3dTiles(bboxWgs84)).filter(t => !fs.existsSync(path.join(dir, `${t.key}.bin`)));
+  const tiles = (await alti3dTiles(bboxWgs84, log)).filter(t => !fs.existsSync(path.join(dir, `${t.key}.bin`)));
   log(`alti3d far: ${tiles.length} tiles to read`);
   const { fromUrl } = await import('geotiff');
   let next = 0, done = 0;

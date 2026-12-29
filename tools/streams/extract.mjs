@@ -29,7 +29,7 @@ import { rideSamples } from '../world/stations.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
 const TABLE = 'tlm_gewaesser_fliessgewaesser', COVER = 'tlm_bb_bodenbedeckung';
-export const FOLDERS = Object.freeze(['world/', 'worlds/airolo/', 'worlds/gotthard/', 'worlds/susten/', 'worlds/haslital/', 'worlds/furka/']);
+export const FOLDERS = Object.freeze(['world/', 'worlds/airolo/', 'worlds/gotthard/', 'worlds/susten/', 'worlds/haslital/', 'worlds/furka/', 'worlds/medel/']);
 export const CREDIT = '© swisstopo';
 
 // The rule's numbers:
