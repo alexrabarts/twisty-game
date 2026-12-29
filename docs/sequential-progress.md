@@ -4121,3 +4121,7 @@ Measured at Iseltwald s 16880, 2880 x 1800, on a busy laptop, medians of 16 to 2
 | WebGPU | 48 to 52 ms | 53 to 63 ms | 33 to 37 ms (35 to 36 without) |
 
 One draw of the mirror went from 160 calls to 63 (WebGL). Tests: `world-water`, `world-watertight`, `effects`, `stamp` 60 of 60. Not measured on a phone.
+
+## The mouse turns the view on a ride
+
+Request: no cursor on a ride, the mouse moves the view, back to the way of the ride after a few seconds with no movement while the bike moves; on a standing bike the view stays. `js/mouselook.js` (rules in `.agent/system/ui.md`). Checked in the page on `innertkirchen-iseltwald` (WebGL): standing, a turn of 88 degrees held for 5 s; at 12 m/s a turn of 44 degrees held for 3 s and was back 2 s later. One frame of it takes 0.3 ms (1.8 ms at worst of 200). `mouselook.test.js` 7 of 7, `debug-keys` and `stamp` pass. The taking of the pointer was seen in headless Chrome only; Safari and Firefox were not tried.

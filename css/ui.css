@@ -5573,3 +5573,9 @@ body.on-foot .virtual-button-camera {
         display: none;
     }
 }
+
+/* The mouse turns the view on a ride (js/mouselook.js): no cursor, also where the browser keeps the pointer */
+body.mouse-look,
+body.mouse-look * {
+    cursor: none !important;
+}
