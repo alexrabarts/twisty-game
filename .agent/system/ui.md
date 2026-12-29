@@ -183,3 +183,12 @@ A ghost is a timed world ride ridden again beside the player: a see-through bike
 - A rider is a name on the board. Rows carry no account (the uid is never sent), so two people with one name count as one rider.
 - One page load asks for each built leg once (four calls at a time) and keeps the rows for `FRESH_MS` in `localStorage.twistyBoards`; a sent time drops them (`RunSession.submit`). When any leg does not answer, the podium stays empty and says so: points from some of the legs would put the wrong rider on top.
 - Proofs: `tests/unit/boards.test.js`; `tools/home-check.mjs` (a stand-in service); `tools/modal-check.mjs` `menu-boards`.
+
+## Off the bike and on foot
+
+`js/world/onfoot.js`, key X (or the hint's button) where the bike stands still in a world ride, X again to get back on. Built like the drone: `Game.openFoot`, `stepFoot` and `closeFoot` run an `OnFootSession`, whose bar is a dialog of `js/modals.js`, so no key of the ride fires under it. The bike's brake is held and the clock runs on.
+
+- `OnFoot` is the walk alone, without THREE: a step is refused by a wall, a house, a sight, a trunk, land steeper than `WALK.climb`, or more than `WALK.reachM` from the bike; he goes on along what stops him.
+- `OnFootBody` takes the player's own rider off the bike and walks it with `Vehicle.rigLimb`; `close()` puts back every place and turn it changed.
+- `PhotoSpots.LIST` holds the places of the reference photos where a picture is taken: a site of `WorldSights.SITES`, and in that site's own metres where the rider stands, the camera's eye and its aim. A new row needs nothing more. The places found are kept in this browser under `twistyPhotoSpots`.
+- On a touch screen the left half walks and the right half turns the view.

@@ -1837,6 +1837,7 @@ class Game {
         this.endJumpCine();
         if (this.wreck) this.endWreck();
         this.closeDrone(false);
+        this.closeFoot(false);
         this.closeWorldConfirm();
         this.removeRunOverlays();
 
@@ -4228,7 +4229,7 @@ class Game {
         // would be the far grid's, which the land may come back above
         const held = this.landHeld ? (this.landHoldAt || (this.landHoldAt = new THREE.Vector3())).copy(this.vehicle.position) : null;
          // (the drone out: the bike stands with its brake on while the rider flies, Game.stepDrone)
-         const parked = held || this.drone;
+         const parked = held || this.drone || this.foot;
          const told = { steer: parked ? 0 : steeringInput, throttle: parked ? 0 : throttleInput, brake: parked ? 1 : brakeInput, wheelie: parked ? 0 : wheelieInput };
          // (the easy rider mode)
          if (!parked && typeof RiderGuard !== 'undefined') (this.riderGuard || (this.riderGuard = new RiderGuard())).step(this.vehicle, told, deltaTime);
@@ -4402,6 +4403,7 @@ class Game {
         if (this.slideMarks) this.slideMarks.update(simulatedThisFrame, this.vehicle, this.wreck);
         // (the drone's camera, over the chase camera's, while it is out; the spot that hides it)
         this.stepDrone(rawDeltaTime);
+        this.stepFoot(rawDeltaTime);
         this.updateUI();
 
         // A world streams by place round the bike, and guides the rider
@@ -4409,7 +4411,7 @@ class Game {
             // (the ride distance it streams by is the accepted progress, not the raw projection; free roam has none, and
             // streams by the nearest place on the ride as well as round the bike: Game.worldStreamS)
             // (round the drone while it is out: its camera may be on it, 300 m away)
-            const drone = this.drone;
+            const drone = this.drone || this.foot;
             this.watchWindow(rawDeltaTime);
             this.environment.update(drone ? drone.streamAt : this.vehicle.position, drone ? drone.streamS() : this.worldStreamS(), this.worldGuideState(rawDeltaTime), Game.SECTION_BUDGET_MS, simulatedThisFrame);
             // (the held view at the leg's end, planned in slices before the line)
@@ -5709,7 +5711,7 @@ class Game {
     openDrone() {
         if (typeof DroneSession === 'undefined' || this.drone) return false;
         const env = this.environment, v = this.vehicle;
-        if (!env || !env.isWorld || !v || this.paused || this.finished || this.stopScene || this.freeFly || this.photo || this.worldConfirm || v.crashed) return false;
+        if (!env || !env.isWorld || !v || this.paused || this.finished || this.stopScene || this.freeFly || this.photo || this.foot || this.worldConfirm || v.crashed) return false;
         const place = this.droneSpot && this.droneSpot.ready;
         if (!place || Math.abs(v.speed) > 0.3) return false;
         this.hideDroneHint();
@@ -5780,7 +5782,7 @@ class Game {
             const near = StopScene.facesNear((x, z, reach) => env.cameraFaces(x, z, reach), (eye.x + at.x) / 2, (eye.z + at.z) / 2, 12);
             return EndShot.faceShare(near, at, eye, 0) >= 1;
         };
-        this.crashCine = this.drone || this.stopScene ? null : CrashCine.begin(this.wreck, v, { ground: over, clear, from: this.camera });
+        this.crashCine = this.drone || this.foot || this.stopScene ? null : CrashCine.begin(this.wreck, v, { ground: over, clear, from: this.camera });
         if (this.crashCine && !this.crashCine.calm) this.crashCine.view = StopScene.showBars(document);
     }
 
@@ -5808,7 +5810,7 @@ class Game {
         const cine = this.crashCine, v = this.vehicle;
         if (!cine) return;
         cine.step(dt, v);
-        if (cine.done || this.drone || this.stopScene) { this.endWreck(); return; }
+        if (cine.done || this.drone || this.foot || this.stopScene) { this.endWreck(); return; }
         cine.place(this.camera, v);
     }
 
@@ -5841,12 +5843,87 @@ class Game {
             cam.updateMatrixWorld();
             if (e.t >= 1) this.droneEase = null;
         }
+        if (this.foot) return;
         const spot = this.droneSpot && this.droneSpot.env === env ? this.droneSpot : (this.droneSpot = Object.assign(new DroneSpot(env.places), { env, near: null, ready: null }));
         if (!spot.places.length) return;
         spot.near = env.route.project(v.position.x, v.position.z, spot.near, spot.near || {});
         spot.ready = spot.near.index >= 0 && !v.crashed && !this.finished ? spot.watch(spot.near.s, spot.near.lateral, v.speed, dt) : null;
         if (spot.ready && !spot.hinted) { spot.hinted = true; this.showDroneHint(); }
         else if (!spot.ready) this.hideDroneHint();
+    }
+
+    // Off the bike and on foot (js/world/onfoot.js), wherever it stands still. The ride goes on under it: the clock runs.
+    // Not in the stop scene, a dialog, free fly, photo mode, a crash, or once the line is crossed
+    openFoot() {
+        if (typeof OnFootSession === 'undefined' || !this.canGetOff()) return false;
+        this.hideFootHint();
+        this.hideDroneHint();
+        this.droneEase = null;
+        this.foot = new OnFootSession(this);
+        return true;
+    }
+
+    canGetOff() {
+        const env = this.environment, v = this.vehicle;
+        if (!env || !env.isWorld || !v || !v.rider || this.foot || this.drone || this.paused || this.finished || this.stopScene || this.freeFly || this.photo || this.worldConfirm || v.crashed || this.wreck || this.landHeld) return false;
+        return Math.abs(v.speed) < 0.3 && !(v.airTime > 0.05);
+    }
+
+    // Back on the bike: the chase camera eased back from the walk's own view (`ease` false: at once, for a restart)
+    closeFoot(ease = true) {
+        const session = this.foot;
+        if (!session) return false;
+        this.foot = null;
+        const last = session.close();
+        this.droneEase = ease ? { from: last, t: 0, fov: session.saved.fov } : null;
+        if (!ease) { this.camera.fov = session.saved.fov; this.camera.updateProjectionMatrix(); }
+        if (this.input && this.input.clearActions) this.input.clearActions();
+        return true;
+    }
+
+    // Each ride frame after the drone's: the walk while he is off, and the hint where he could get off
+    stepFoot(dt) {
+        if (typeof OnFootSession === 'undefined') return;
+        const env = this.environment, v = this.vehicle;
+        if (!env || !env.isWorld || !v) return;
+        if (this.foot) {
+            if (this.finished || this.stopScene || v.crashed || !this.foot.frame(dt)) this.closeFoot();
+            return;
+        }
+        // (by a photo place after a second; anywhere, for a finger that has no key, after a longer wait)
+        this.footStill = this.canGetOff() && !(this.droneSpot && this.droneSpot.ready) ? (this.footStill || 0) + dt : 0;
+        if (this.footStill < Game.FOOT_HINT.spotS) { this.hideFootHint(); return; }
+        if (!this.footSpots || this.footSpots.env !== env) this.footSpots = { env, list: PhotoSpots.of((env.config && env.config.id) || '') };
+        const spot = PhotoSpots.near(this.footSpots.list, v.position.x, v.position.z, Game.FOOT_HINT.spotM);
+        if (spot) this.showFootHint('A picture can be taken here: X to get off');
+        else if (this.footStill > Game.FOOT_HINT.anyS && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) this.showFootHint('');
+    }
+
+    static get FOOT_HINT() { return Object.freeze({ spotS: 1, spotM: 60, anyS: 4 }); }
+
+    showFootHint(words) {
+        const old = document.getElementById('foot-hint');
+        if (old) return;
+        const box = document.createElement('div');
+        box.id = 'foot-hint';
+        box.className = 'drone-hint panel';
+        if (words) {
+            const text = document.createElement('span');
+            text.textContent = words;
+            box.appendChild(text);
+        }
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn';
+        button.textContent = 'Get off';
+        button.addEventListener('click', (event) => { event.stopPropagation(); this.openFoot(); });
+        box.appendChild(button);
+        document.body.appendChild(box);
+    }
+
+    hideFootHint() {
+        const box = document.getElementById('foot-hint');
+        if (box) box.remove();
     }
 
     // The hint: a small card that something is in the panniers, with a button for touch. Once a ride
@@ -6303,6 +6380,7 @@ class Game {
 
     restartFromCheckpoint(reason = 'key') {
         this.closeDrone(false);
+        this.closeFoot(false);
         this.closeWorldConfirm();
         // The run is over once the line is crossed; the finish banner owns what happens next
         if (this.finished) return;
@@ -6478,6 +6556,14 @@ document.addEventListener('keydown', (event) => {
     if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
     if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
     window.game.openDrone();
+});
+
+// The key that gets the rider off the bike (Game.openFoot); on foot the bar's own button answers it (js/modals.js)
+document.addEventListener('keydown', (event) => {
+    if (typeof OnFoot === 'undefined' || event.code !== OnFoot.KEY || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !window.game) return;
+    if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
+    if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
+    window.game.openFoot();
 });
 
 // The free-fly camera's key, in a world ride in debug mode only (Game.openFreeFly). Not while a dialog is open: its bar
