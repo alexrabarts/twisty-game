@@ -258,17 +258,21 @@ describe('a tile is kept whatever it holds', () => {
 describe('the crown clumps of a middle tile fade with its distance', () => {
     const { TerrainMesh, WorldStreamer, WorldData } = game;
     const [near, far] = WorldStreamer.TILE_LOD_M, m = WorldData.TILE_M, band = TerrainMesh.CLUMP_FADE_M;
-    // A clump in tile (2, 0) and a bike on z = 256, `d` m short of the tile's west edge
-    const share = d => TerrainMesh.clumpShare(2 * m + 100, 256, { x: 2 * m - d, z: 256 });
+    const from = TerrainMesh.WOOD_FROM_M;
+    // A clump `d` m from the bike, in the bike's own row of tiles; and one in tile (2, 0) with the bike `d` m short of it
+    const share = d => TerrainMesh.clumpShare(d, 256, { x: 0, z: 256 });
+    const edge = d => TerrainMesh.clumpShare(2 * m + 100, 256, { x: 2 * m - d, z: 256 });
 
-    test('none at the distances a tile changes its level, all of it between, smooth', () => {
-        expect(share(near)).toBe(0);
-        expect(share(near + band)).toBe(1);
-        expect(share((near + far) / 2)).toBe(1);
-        expect(share(far - band)).toBe(1);
-        expect(share(far)).toBe(0);
+    test('none near the bike, all of it from the modelled trees on, none where its tile turns coarse, smooth', () => {
+        expect(share(from)).toBe(0);
+        expect(share(from + band)).toBe(1);
+        // (the change from the full level to the middle one is nothing to see: both have it)
+        expect(edge(near - 1)).toBe(1);
+        expect(edge(near + 1)).toBe(1);
+        expect(edge(far - band)).toBe(1);
+        expect(edge(far)).toBe(0);
         let last = 0;
-        for (let d = near; d <= near + band; d += 1) {
+        for (let d = from; d <= from + band; d += 1) {
             const s = share(d);
             expect(s - last).toBeLessThan(0.02);
             last = s;
@@ -280,7 +284,7 @@ describe('the crown clumps of a middle tile fade with its distance', () => {
         const shader = { vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader, uniforms: {} };
         material.onBeforeCompile(shader, null);
         expect(shader.vertexShader).toContain('attribute vec3 clump;');
-        expect(shader.vertexShader).toContain('smoothstep(uLodLimits.x');
+        expect(shader.vertexShader).toContain('smoothstep(uWoodFrom');
         expect(shader.fragmentShader).toContain('>= vClump ) discard;');
         expect(shader.uniforms.uLodBike).toBe(TerrainMesh.clumpUniforms.uLodBike);
         expect(material.customProgramCacheKey()).toMatch(/\|clump$/);
@@ -293,8 +297,10 @@ describe('the crown clumps of a middle tile fade with its distance', () => {
         let marked = 0;
         for (let i = 0; i < marks.count; i++) if (marks.getZ(i) > 0) marked++;
         expect(marked).toBe(clumps.length * (TerrainMesh.CLUMP_SIDES + 1));
-        // (the full level has none)
-        expect(TerrainMesh.build(tile, forestCover, 0).mesh.geometry.attributes.clump).toBeUndefined();
+        // (the full level has the same ones, so a change of level shows nothing; the coarse one none)
+        expect(TerrainMesh.clumps(tile, forestCover, 0)).toEqual(clumps);
+        expect(TerrainMesh.build(tile, forestCover, 0).mesh.geometry.attributes.clump.count).toBeGreaterThan(clumps.length);
+        expect(TerrainMesh.build(tile, forestCover, 2).mesh.geometry.attributes.clump).toBeUndefined();
     });
 
     test('a middle tile that comes into the window fades its clumps in over CLUMP_IN_S; one built again in its place keeps theirs', () => {

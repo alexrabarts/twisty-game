@@ -38,17 +38,21 @@ class TerrainMesh {
         return TerrainMesh.sharedMaterial;
     }
 
-    // The crown clumps of a middle tile (TerrainMesh.clumps) came and went with their tile's level of detail, at once:
-    // 7 077 pops in view on the Tremola's first 4 km in the far chase (world-pops, which read the modelled trees only
-    // before). Now a clump is drawn by a screen-door dither (as Scenery.fadeable) at the share its tile's distance from
-    // the bike gives (clumpShare): none at the distance the tile turns from the full level to the middle one
-    // (WorldStreamer.TILE_LOD_M), all of it CLUMP_FADE_M further, and none again at the distance it turns coarse. So
-    // the tile changes its level where its clumps are not drawn, and they come in and go out over CLUMP_FADE_M of the
-    // ride. The bike and the distances are uniforms (setClumpView, each frame from Game)
+    // The crown clumps (TerrainMesh.clumps) came and went with their tile's level of detail, at once: 7 077 pops in view on
+    // the Tremola's first 4 km in the far chase (world-pops). Then they faded, but only on tiles past the full level's
+    // reach, and the modelled trees (Scenery.TREE_CAP) end long before that in a wood: a wood 300 to 900 m off had none,
+    // and the one under the lookout over Airolo was bare hills. Now the full level carries the same clumps as the middle one,
+    // so a change of level shows nothing, and each is drawn by a screen-door dither (as Scenery.fadeable) at the share its
+    // own distance from the bike gives (clumpShare): none nearer than the modelled trees reach (uWoodFrom), all of it
+    // CLUMP_FADE_M further, and none at the distance its tile turns coarse. The bike and the distances are uniforms
+    // (setClumpView, each frame from Game)
     static get CLUMP_FADE_M() { return 120; }
 
+    // The nearest a clump is drawn whatever the modelled trees reach (m): nearer, its few sides show
+    static get WOOD_FROM_M() { return 280; }
+
     static get clumpUniforms() {
-        if (!TerrainMesh.clumpShared) TerrainMesh.clumpShared = { uLodBike: { value: new THREE.Vector2(0, 0) }, uLodLimits: { value: new THREE.Vector2(WorldStreamer.TILE_LOD_M[0], WorldStreamer.TILE_LOD_M[1]) } };
+        if (!TerrainMesh.clumpShared) TerrainMesh.clumpShared = { uLodBike: { value: new THREE.Vector2(0, 0) }, uLodLimits: { value: new THREE.Vector2(WorldStreamer.TILE_LOD_M[0], WorldStreamer.TILE_LOD_M[1]) }, uWoodFrom: { value: TerrainMesh.WOOD_FROM_M } };
         return TerrainMesh.clumpShared;
     }
 
@@ -64,7 +68,7 @@ class TerrainMesh {
     static get CLUMP_IN_S() { return 0.5; }
     static get CLUMP_MARK() { return 1e-3; }
 
-    // The drawn middle tiles with clumps: key to {mesh, share}
+    // The drawn tiles with clumps: key to {mesh, share}
     static drawnClumps() {
         if (!TerrainMesh.clumpTiles) TerrainMesh.clumpTiles = new Map();
         return TerrainMesh.clumpTiles;
@@ -89,13 +93,13 @@ class TerrainMesh {
         }
     }
 
-    // The share of a clump drawn, at (x, z), the bike at (bike.x, bike.z), by its tile's distance (and by time: its
-    // mark, stepClumps): as the land's shader reads it
-    static clumpShare(x, z, bike, limits = WorldStreamer.TILE_LOD_M) {
+    // The share of a clump drawn, at (x, z), the bike at (bike.x, bike.z), by its distance and its tile's (and by time:
+    // its mark, stepClumps): as the land's shader reads it
+    static clumpShare(x, z, bike, limits = WorldStreamer.TILE_LOD_M, from = TerrainMesh.clumpUniforms.uWoodFrom.value) {
         const m = WorldData.TILE_M, x0 = Math.floor(x / m) * m, z0 = Math.floor(z / m) * m;
         const d = Math.hypot(Math.max(x0 - bike.x, bike.x - (x0 + m), 0), Math.max(z0 - bike.z, bike.z - (z0 + m), 0));
         const step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-        return step(limits[0], limits[0] + TerrainMesh.CLUMP_FADE_M, d) * (1 - step(limits[1] - TerrainMesh.CLUMP_FADE_M, limits[1], d));
+        return step(from, from + TerrainMesh.CLUMP_FADE_M, Math.hypot(x - bike.x, z - bike.z)) * (1 - step(limits[1] - TerrainMesh.CLUMP_FADE_M, limits[1], d));
     }
 
     // The land's material, patched so that a clump's vertices fade by clumpShare. A land vertex's share is 1 and over: what
@@ -108,13 +112,13 @@ class TerrainMesh {
             if (before) before.call(material, shader, renderer);
             Object.assign(shader.uniforms, TerrainMesh.clumpUniforms);
             shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', '#include <common>\nattribute vec3 clump;\nattribute float scrub;\nuniform vec2 uLodBike;\nuniform vec2 uLodLimits;\nvarying float vClump;')
+                .replace('#include <common>', '#include <common>\nattribute vec3 clump;\nattribute float scrub;\nuniform vec2 uLodBike;\nuniform vec2 uLodLimits;\nuniform float uWoodFrom;\nvarying float vClump;')
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
 vClump = 1.0 + scrub;
-if (clump.z > 0.5) {
+if (clump.z > 0.0) {
 	vec2 clumpTile = floor(clump.xy / ${m}) * ${m};
 	float clumpD = length(max(max(clumpTile - uLodBike, uLodBike - (clumpTile + ${m})), 0.0));
-	vClump = min(clump.z, 1.0) * smoothstep(uLodLimits.x, uLodLimits.x + ${band}, clumpD) * (1.0 - smoothstep(uLodLimits.y - ${band}, uLodLimits.y, clumpD));
+	vClump = min(clump.z, 1.0) * smoothstep(uWoodFrom, uWoodFrom + ${band}, distance(clump.xy, uLodBike)) * (1.0 - smoothstep(uLodLimits.y - ${band}, uLodLimits.y, clumpD));
 }`);
             shader.fragmentShader = shader.fragmentShader
                 .replace('#include <common>', '#include <common>\n#define LAND_SCRUB\nvarying float vClump;')
@@ -539,34 +543,45 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         return any ? out : null;
     }
 
-    // Forest seen from 700 m to 2 km: a crown clump (a five-sided cone, 5 triangles) on forest cells of LOD1 tiles, in
-    // the tile's own geometry, so it costs no mesh. The modelled trees (Scenery) stand on the nearer tiles; beyond 2 km
+    // Forest from where the modelled trees (Scenery) end to 2 km: a crown clump (a five-sided cone, 5 triangles) on forest
+    // cells of LOD0 and LOD1 tiles, in the tile's own geometry, so it costs no mesh (clumpShare draws it); beyond 2 km
     // the forest's own colour carries it, and the window's triangles are spent on the far land.
     static get CLUMP_SIDES() { return 5; }
 
-    // [{x, y, z, r, h, c}] of the tile's clumps at an LOD, none but at LOD1 or without cover
+    // The clump of cell (ci, cj) of tile (tx, tz), of cover class `cls`, but for its height: {x, z, r, h, c, cls, ix, iz},
+    // or null for none (FarWoods stands the same ones on the land past the tiles)
+    static clumpAt(tx, tz, ci, cj, cls) {
+        const chance = cls === 1 ? 0.65 : cls === 2 ? 0.2 : 0;
+        if (!chance) return null;
+        const cn = WorldData.COVER_N, cell = WorldData.TILE_M / cn, ix = tx * cn + ci, iz = tz * cn + cj;
+        if (Scenery.hash(ix, iz, 21) >= chance) return null;
+        const size = 0.8 + 0.5 * Scenery.hash(ix, iz, 24);
+        return {
+            x: (ix + 0.2 + 0.6 * Scenery.hash(ix, iz, 22)) * cell, z: (iz + 0.2 + 0.6 * Scenery.hash(ix, iz, 23)) * cell,
+            r: 4.8 * size, h: 14 * size, c: 0.8 + 0.4 * Scenery.hash(ix, iz, 25), cls, ix, iz
+        };
+    }
+
+    // Whether it grows at height y: under the tree line, and in scrub a tree here and there only (its bushes are painted)
+    static clumpGrows(clump, y) {
+        return y <= 2250 && !(TerrainMesh.isScrub(clump.cls, y) && Scenery.hash(clump.ix, clump.iz, 26) >= Scenery.SCRUB_TREES);
+    }
+
+    // [{x, y, z, r, h, c}] of the tile's clumps at an LOD, the same at LOD0 and LOD1, none coarser or without cover
     static clumps(tile, cover, lod) {
-        if (!cover || lod !== 1) return [];
-        const out = [];
-        const n = WorldData.TILE_N, cn = WorldData.COVER_N;
-        const cell = WorldData.TILE_M / cn;
+        if (!cover || lod > 1) return [];
+        const out = [], n = WorldData.TILE_N, cn = WorldData.COVER_N;
         for (let cj = 0; cj < cn; cj++) {
             for (let ci = 0; ci < cn; ci++) {
-                const cls = cover[cj * cn + ci];
-                const chance = cls === 1 ? 0.5 : cls === 2 ? 0.2 : 0;
-                if (!chance) continue;
-                const ix = tile.tx * cn + ci, iz = tile.tz * cn + cj;
-                if (Scenery.hash(ix, iz, 21) >= chance) continue;
-                const fx = ci + 0.2 + 0.6 * Scenery.hash(ix, iz, 22), fz = cj + 0.2 + 0.6 * Scenery.hash(ix, iz, 23);
-                const i = Math.min(n - 1, Math.round((fx * cell) / WorldData.CELL_M)), j = Math.min(n - 1, Math.round((fz * cell) / WorldData.CELL_M));
-                if (tile.zones[j * n + i] !== WorldData.ZONE.terrain) continue;
+                const c = TerrainMesh.clumpAt(tile.tx, tile.tz, ci, cj, cover[cj * cn + ci]);
+                if (!c) continue;
+                const i = Math.min(n - 1, Math.round(c.x / WorldData.CELL_M - tile.tx * (n - 1))), j = Math.min(n - 1, Math.round(c.z / WorldData.CELL_M - tile.tz * (n - 1)));
+                // (nor with a road, a bed or water at the next node: its crown would hang over it)
+                const open = (a, b) => tile.zones[Math.min(n - 1, Math.max(0, j + b)) * n + Math.min(n - 1, Math.max(0, i + a))] === WorldData.ZONE.terrain;
+                if (!open(0, 0) || !open(1, 0) || !open(-1, 0) || !open(0, 1) || !open(0, -1)) continue;
                 const y = tile.heights[j * n + i];
-                if (y > 2250) continue;
-                // (scrub has a tree here and there: its bushes are painted)
-                if (TerrainMesh.isScrub(cls, y) && Scenery.hash(ix, iz, 26) >= Scenery.SCRUB_TREES) continue;
-                const size = 0.8 + 0.5 * Scenery.hash(ix, iz, 24);
-                const tone = 0.8 + 0.4 * Scenery.hash(ix, iz, 25);
-                out.push({ x: tile.tx * WorldData.TILE_M + fx * cell, y: y - 1.5, z: tile.tz * WorldData.TILE_M + fz * cell, r: 7 * size, h: 11 * size, c: tone });
+                if (!TerrainMesh.clumpGrows(c, y)) continue;
+                out.push({ x: c.x, y: y - 1.5, z: c.z, r: c.r, h: c.h, c: c.c });
             }
         }
         return out;
@@ -1895,6 +1910,28 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 indices[at++] = b; indices[at++] = c; indices[at++] = d;
             }
         }
+        // (the clumps' vertices before a cut tile's arrays are copied to longer ones: written after, they stayed in the old
+        // ones, and a wood on a tile with a road had none). Each stands on the land as this mesh draws it: by the nodes'
+        // own heights a clump at a cliff laid back (TerrainMesh.laidBack) stood up to 138 m over it, in the sky
+        const drawn = (x, z) => {
+            const step = stride * WorldData.CELL_M, u = (x - baseX) / step, v = (z - baseZ) / step;
+            const a = Math.min(cells - 1, Math.max(0, Math.floor(u))), b = Math.min(cells - 1, Math.max(0, Math.floor(v))), fa = u - a, fb = v - b;
+            const h = (i, j) => positions[((b + j) * side + a + i) * 3 + 1];
+            return fa + fb <= 1 ? h(0, 0) + (h(1, 0) - h(0, 0)) * fa + (h(0, 1) - h(0, 0)) * fb : h(1, 1) + (h(0, 1) - h(1, 1)) * (1 - fa) + (h(1, 0) - h(1, 1)) * (1 - fb);
+        };
+        const crown = LandShade.PALETTE.forest.map(TerrainMesh.toLinear);
+        const tint = [0, 0, 0];
+        crowns.forEach((c, k) => {
+            const apex = ground + k * (sides + 1);
+            c.y = drawn(c.x, c.z) - 1.5;
+            tint[0] = crown[0] * c.c * 1.12; tint[1] = crown[1] * c.c * 1.12; tint[2] = crown[2] * c.c * 1.12;
+            put(apex, c.x, c.y + c.h, c.z, tint);
+            tint[0] = crown[0] * c.c; tint[1] = crown[1] * c.c; tint[2] = crown[2] * c.c;
+            for (let e = 0; e < sides; e++) {
+                const turn = (e / sides) * Math.PI * 2 + c.c * 3;
+                put(apex + 1 + e, c.x + c.r * Math.cos(turn), c.y, c.z + c.r * Math.sin(turn), tint);
+            }
+        });
         // The land's triangles first (the nodes' own, then the cut ones), then the skirts and the closing faces
         const gridLand = cells * cells * 6 - (cuts ? cuts.size * 3 : 0);
         let landCount = gridLand;
@@ -1916,21 +1953,12 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             shadesAll.set(shades, 0);
             shadesAll.set(extra.shades, shades.length);
         }
-        const crown = LandShade.PALETTE.forest.map(TerrainMesh.toLinear);
-        const tint = [0, 0, 0];
-        crowns.forEach((c, k) => {
+        for (let k = 0; k < crowns.length; k++) {
             const apex = ground + k * (sides + 1);
-            tint[0] = crown[0] * c.c * 1.12; tint[1] = crown[1] * c.c * 1.12; tint[2] = crown[2] * c.c * 1.12;
-            put(apex, c.x, c.y + c.h, c.z, tint);
-            tint[0] = crown[0] * c.c; tint[1] = crown[1] * c.c; tint[2] = crown[2] * c.c;
-            for (let e = 0; e < sides; e++) {
-                const turn = (e / sides) * Math.PI * 2 + c.c * 3;
-                put(apex + 1 + e, c.x + c.r * Math.cos(turn), c.y, c.z + c.r * Math.sin(turn), tint);
-            }
             for (let e = 0; e < sides; e++) {
                 indices[at++] = apex; indices[at++] = apex + 1 + ((e + 1) % sides); indices[at++] = apex + 1 + e;
             }
-        });
+        }
         // No land in a tunnel's or a gallery's box, at any level of detail (TerrainMesh.tubeClip): the land, its skirts
         // and the faces that close its cuts lose what lies between a tube's floor and its roof
         const crownTris = crowns.length * sides * 3;
