@@ -147,6 +147,7 @@ class InputHandler {
     // A lost keyup (Alt-Tab while holding a key) would leave it held forever
     releaseAllKeys() {
         this.keys = {};
+        if (this.virtualControls) this.virtualControls.letGo();
         this.clearActions();
         this.updateInputs();
     }
@@ -223,7 +224,7 @@ class InputHandler {
         this.advanceSteerEase();
         this.updateInputs();
         // (a stick is already as smooth as the thumb on it, so it takes no ramp of the keys')
-        const stick = this.pad ? this.pad.poll().steer : 0;
+        const held = this.pad ? this.pad.poll().steer : 0, thumb = this.thumb('steer'), stick = Math.abs(thumb) > Math.abs(held) ? thumb : held;
 
         // Smooth steering towards target, scaled by elapsed time so the ramp
         // rate is the same at any display refresh rate
@@ -241,12 +242,17 @@ class InputHandler {
         return this.steeringInput;
     }
     
+    // What the on-screen stick or slider asks for ('steer', 'throttle', 'brake'), 0 without them
+    thumb(name) {
+        return (this.virtualControls && this.virtualControls[name]) || 0;
+    }
+
     getThrottleInput() {
         // Update inputs before returning (for virtual controls)
         if (this.virtualControls) {
             this.updateInputs();
         }
-        return this.pad ? Math.max(this.throttleInput, this.pad.throttle) : this.throttleInput;
+        return Math.max(this.throttleInput, this.pad ? this.pad.throttle : 0, this.thumb('throttle'));
     }
     
     getBrakeInput() {
@@ -254,7 +260,7 @@ class InputHandler {
         if (this.virtualControls) {
             this.updateInputs();
         }
-        return this.pad ? Math.max(this.brakeInput, this.pad.brake) : this.brakeInput;
+        return Math.max(this.brakeInput, this.pad ? this.pad.brake : 0, this.thumb('brake'));
     }
     
     getWheelieInput() {

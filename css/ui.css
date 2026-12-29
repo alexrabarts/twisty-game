@@ -1465,11 +1465,135 @@ body.touch:not(.pad) .hud-hint .hint-touch {
     bottom: calc(12px + 48px + 12px + env(safe-area-inset-bottom, 0px));
 }
 
+/* The on-screen stick (js/virtualcontrols.js ThumbStick), on foot and for the steering: a ring where the thumb landed */
+.thumb-stick {
+    position: absolute;
+    width: 112px;
+    height: 112px;
+    margin: -56px 0 0 -56px;
+    box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    border-radius: 50%;
+    background: rgba(20, 23, 28, 0.25);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.thumb-stick.on {
+    opacity: 1;
+}
+
+.thumb-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 48px;
+    height: 48px;
+    margin: -24px 0 0 -24px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.55);
+}
+
+/* The analogue controls in place of the buttons. The stick's ground is larger than its ring, so a thumb need not look */
+.virtual-stick,
+.virtual-slider,
+body.touch-analogue .virtual-button.steer,
+body.touch-analogue .virtual-button.throttle,
+body.touch-analogue .virtual-button.brake {
+    display: none;
+}
+
+body.touch-analogue .virtual-stick {
+    display: block;
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: min(44vw, 340px);
+    height: min(46vh, 300px);
+    touch-action: none;
+}
+
+.virtual-stick .thumb-stick:not(.on) {
+    left: calc(76px + env(safe-area-inset-left, 0px));
+    top: calc(100% - 76px - env(safe-area-inset-bottom, 0px));
+    opacity: 0.6;
+}
+
+body.touch-analogue .virtual-slider {
+    --at: 0;
+    --gas: 0;
+    --brake: 0;
+    --tall: 200px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    width: 68px;
+    height: var(--tall);
+    padding: 10px 0;
+    overflow: hidden;
+    border: 1.5px solid rgba(255, 255, 255, 0.45);
+    border-radius: 34px;
+    background: rgba(10, 14, 22, 0.4);
+    color: var(--c-text);
+    touch-action: none;
+}
+
+.virtual-slider svg {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+.virtual-slider i {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 50%;
+    pointer-events: none;
+}
+
+.virtual-slider .slider-gas {
+    bottom: 50%;
+    background: color-mix(in srgb, var(--c-go) 55%, transparent);
+    transform: scaleY(var(--gas));
+    transform-origin: bottom;
+}
+
+.virtual-slider .slider-brake {
+    top: 50%;
+    background: color-mix(in srgb, var(--c-bad) 55%, transparent);
+    transform: scaleY(var(--brake));
+    transform-origin: top;
+}
+
+.virtual-slider .slider-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 52px;
+    height: 52px;
+    margin: -26px 0 0 -26px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.6);
+    transform: translateY(calc(var(--at) * var(--tall) * -0.36));
+    pointer-events: none;
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
     .virtual-button { width: 60px; height: 60px; }
     .virtual-button.throttle { height: 76px; }
     .virtual-button.brake { height: 56px; }
     .virtual-button.wheelie { height: 42px; }
+    body.touch-analogue .virtual-slider { --tall: 156px; width: 60px; }
     .virtual-button-camera { right: calc(12px + 60px + 12px + env(safe-area-inset-right, 0px)); }
     .virtual-controls-right { gap: 8px; }
     /* A phone on its side: between the steering buttons and the round buttons */
@@ -4764,7 +4888,7 @@ body.on-foot .virtual-button-camera {
     visibility: hidden;
 }
 
-/* On foot (js/world/onfoot.js): the picture under the bar takes the finger or the mouse, the stick shows where a
+/* On foot (js/world/onfoot.js): the picture under the bar takes the finger or the mouse, the stick (.thumb-stick) shows where a
    finger walks, and a picture taken is shown as a print */
 .foot-pad {
     position: fixed;
@@ -4772,22 +4896,6 @@ body.on-foot .virtual-button-camera {
     z-index: 4999;
     touch-action: none;
     cursor: grab;
-}
-
-.foot-stick {
-    position: absolute;
-    width: 96px;
-    height: 96px;
-    margin: -48px 0 0 -48px;
-    border: 2px solid rgba(255, 255, 255, 0.7);
-    border-radius: 50%;
-    background: rgba(20, 23, 28, 0.25);
-    opacity: 0;
-    pointer-events: none;
-}
-
-.foot-stick-on {
-    opacity: 1;
 }
 
 .foot-dark {
@@ -4886,6 +4994,20 @@ body.on-foot .virtual-button-camera {
     max-width: calc(100vw - 32px);
     font-size: 12px;
     outline: none;
+}
+
+/* Over the on-screen controls and their hint on a touch screen: it lay on the camera button */
+body.touch .drone-hint {
+    bottom: calc(200px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+    body.touch .drone-hint { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* (a button's own display showed one with nothing to do: an empty green box on foot) */
+.drone-bar .btn[hidden] {
+    display: none;
 }
 
 .drone-help {
