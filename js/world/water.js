@@ -56,6 +56,9 @@ class Water {
     // of the screen (Water.seen)
     static get PLANAR_NODES() { return 150; }
     static get PLANAR_SCREEN() { return 0.01; }
+    // Which lake is mirrored is asked again after this long (ms): the look at whether the land hides it reads the land
+    // along some dozens of lines, 3 to 5 ms
+    static get PLANAR_ASK_MS() { return 400; }
 
     // The colours, sRGB: the water's body deep and in the shallows, the light rim at the edge
     static get LOOK() {
@@ -639,6 +642,9 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
     #ifdef USE_ENVMAP
     // the sky's reflection softens with distance, where the waves under a pixel spread it
     refl = getIBLRadiance(V, N, mix(0.03, 0.16, smoothstep(80.0, 900.0, waterDist)));
+    // (a low ray meets the mountains round the lake, not the bright sky at the horizon: without this a lake with no
+    // mirror was white from the road)
+    refl *= mix(vec3(0.13, 0.19, 0.22), vec3(1.0), smoothstep(0.1, 0.34, inverseTransformDirection(reflect(-V, N), viewMatrix).y));
     #endif
     if (uPlanar > 0.5 && abs(vWaterWorld.y - uPlanarY) < 1.5) {
         // the waves bend the mirror less far off, where a slope turns a grazing ray from the shore to the sky
@@ -689,7 +695,7 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
                 .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${F.normal}`)
                 .replace('#include <opaque_fragment>', F.output);
         };
-        material.customProgramCacheKey = () => 'world-water-silt';
+        material.customProgramCacheKey = () => 'world-water-hills';
         material.userData.water = true;
         // The aerial perspective of every world material, after the water's own patch
         if (typeof LandShade !== 'undefined') LandShade.haze(material);
@@ -890,7 +896,11 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
         const frame = renderer.info.render.frame;
         if (Water.drawnFrame === frame) return;
         Water.drawnFrame = frame;
-        Water.choosePlanar(game, game.waterState, Water.activeLook || {});
+        const now = performance.now(), asked = Water.asked;
+        if (!asked || asked.game !== game || asked.look !== Water.activeLook || asked.meshes !== game.waterState.meshes.size || now - asked.at > Water.PLANAR_ASK_MS) {
+            Water.choosePlanar(game, game.waterState, Water.activeLook || {});
+            Water.asked = { game, look: Water.activeLook, meshes: game.waterState.meshes.size, at: now };
+        }
         const chosen = Water.planarChosen;
         if (!chosen) return;
         const size = renderer.getDrawingBufferSize(Water.bufferSize || (Water.bufferSize = new THREE.Vector2()));
@@ -964,19 +974,25 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
         }
         u.tReflect.value = Water.planarTarget.texture;
         u.uPlanar.value = 1;
+        // (the mirrored draw is a frame of its own to WebGLRenderer: without this every further water mesh in view drew
+        // the whole mirror again, six times a frame at Iseltwald)
+        Water.drawnFrame = renderer.info.render.frame;
         Water.stats.planarFrames++;
     }
 
-    // What the mirrored camera leaves out: the water itself, and the ground cover's clumps round the bike (draw calls
-    // for what the waves would hide)
+    // What the mirrored camera leaves out: all but the sky, the land, the far country, the woods, the houses and the
+    // big landmarks. The rest (roads, signs, rails, traffic, the riders, what lies on the ground) is some hundred draws
+    // for what the waves hide or the shore's bank stands before
     static hiddenOf() {
-        const group = Water.activeGroup;
-        const out = group ? [group] : [];
-        const world = group && group.parent;
-        if (world) for (const o of world.children) if (o.name === 'ground-cover') out.push(o);
-        // and the boulders: small, many, and under the waves' blur
-        const scenery = Water.activeEnv && Water.activeEnv.scenery;
-        if (scenery && scenery.boulderGroup) out.push(scenery.boulderGroup);
+        const group = Water.activeGroup, env = Water.activeEnv;
+        const world = env && env.group;
+        if (!world) return group ? [group] : [];
+        const shown = new Set([env.tileGroup, env.sceneryGroup, env.horizon, ...(env.farLand || []), env.landmarkGroup, env.damGroup, env.placeMesh && env.placeMesh.group,
+            env.farTowns && env.farTowns.group, env.farWoods && env.farWoods.group]);
+        const out = world.children.filter(o => !shown.has(o));
+        // (the sky and its clouds are meshes of the scene itself; what rides or falls is a group, a point cloud or marks)
+        if (world.parent) for (const o of world.parent.children) if (o !== world && (o.isGroup || o.isPoints || o.name === 'slide-marks')) out.push(o);
+        if (env.scenery && env.scenery.boulderGroup) out.push(env.scenery.boulderGroup);
         return out;
     }
 

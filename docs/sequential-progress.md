@@ -4103,3 +4103,21 @@ The owner: "my expectation is that we will hit the angled windscreen and partly 
 `world-road-cover` then found land 0.37 m over the road below (s 17134 to 17138): points of the old bank held a wedge of grass over both edges of the lane. `overpass.mjs` now also lowers the land points whose drawn triangles stand over the lower road, to 0.12 m under it: 6 points of one height tile, one of them the bank's own (572.8 to 566.8 m).
 
 Run on the released bridge: `world-tunnels` of the leg 12 of 12 (9 before); `world-deck-ends` of the ten older legs unchanged. `world-deck-ends` of the leg counts 20 rows (17 before): the three new ones are the open sides of this bridge.
+
+## The lakes' mirror drew the scene six times a frame
+
+Report: massive slow downs when a lake with reflections comes into view. Also seen: the lake at Iseltwald white from the road.
+
+- **Cause**: `Water.beforeRender` draws the mirror once a frame, and knew the frame by `renderer.info.render.frame`. On WebGL the mirrored draw moves that number itself, so each further water mesh in view chose the lake and drew the whole mirror again: six times a frame at Iseltwald.
+- **The choice of lake** traced the land along dozens of lines each time, 3 to 5 ms. It is kept for 400 ms now.
+- **The mirror** draws the sky, the land, the far country, the woods, the houses and the big landmarks. Roads, signs, rails, traffic and riders are left out.
+- **White lake**: with no mirror (Medium and lower, or a lake not chosen) a low ray took the bright sky at the horizon. It is darkened there now, to about a hillside. The shader key is `world-water-hills`.
+
+Measured at Iseltwald s 16880, 2880 x 1800, on a busy laptop, medians of 16 to 20 frames, each with the GPU waited for:
+
+| | no mirror | before | now |
+|---|---|---|---|
+| WebGL | 44 to 50 ms | 89 to 97 ms | 46 to 49 ms (41 to 43 without) |
+| WebGPU | 48 to 52 ms | 53 to 63 ms | 33 to 37 ms (35 to 36 without) |
+
+One draw of the mirror went from 160 calls to 63 (WebGL). Tests: `world-water`, `world-watertight`, `effects`, `stamp` 60 of 60. Not measured on a phone.
