@@ -994,6 +994,27 @@ class SoundManager {
         osc.onended = () => { osc.disconnect(); env.disconnect(); };
     }
 
+    // One stroke of a cow's bell (js/world/herds.js), `metres` away: the few partials of a bell of folded sheet, none a
+    // whole multiple of another, dying in half a second. `own`, 0 to 1: this bell's pitch
+    playCowbell(metres = 30, own = 0.5) {
+        if (!this.enabled || !this.wake()) return;
+        const ctx = this.audioContext, g = this.graph, t = ctx.currentTime + 0.01, base = 430 + 260 * own;
+        const level = 0.05 * Math.min(1, 14 / Math.max(14, metres));
+        for (const [ratio, share, ring] of [[1, 1, 0.16], [1.52, 0.7, 0.11], [2.74, 0.35, 0.05]]) {
+            const osc = ctx.createOscillator(), env = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(base * ratio, t);
+            env.gain.setValueAtTime(0, t);
+            env.gain.linearRampToValueAtTime(level * share, t + 0.003);
+            env.gain.setTargetAtTime(0, t + 0.004, ring);
+            osc.connect(env);
+            env.connect(g.fxBus);
+            osc.start(t);
+            osc.stop(t + ring * 6);
+            osc.onended = () => { osc.disconnect(); env.disconnect(); };
+        }
+    }
+
     // A crash: a low thud and a short burst of dulled noise, both soft; the scrape that follows is the bike sliding
     // (update, `crashed`)
     playCrashSound() {

@@ -89,13 +89,26 @@ class WorldSights {
                 stages: ['gotthard-north', 'lookout-andermatt', 'tremola'], asset: 'assets/places/finds.glb',
                 x: -1500.4, z: 8125.8, yaw: 1.76, reachM: 48,
                 plots: [{ x: 0, z: 0, along: 5, across: 6 }, { x: -3, z: 34, along: 7, across: 8 }, { x: 8, z: 38, along: 9, across: 10 }],
-                pieces: [['monument', 0, 0, 0], ['magazine', -3, 34, 0.1], ['bunker', 8, 38, -0.12]]
+                // (the bare grass behind it has the three masts of the photo)
+                pieces: [['monument', 0, 0, 0], ['magazine', -3, 34, 0.1], ['bunker', 8, 38, -0.12], ['mast_cross', -4.6, 9, 0.3], ['mast_stars', -2, 9.6, 0.3], ['mast_bull', 0.6, 10.2, 0.3]]
             }),
             // The old fort's stores in the hill over Andermatt, far off the road
             fort: Object.freeze({
                 stages: ['andermatt-goeschenen'], asset: 'assets/places/finds.glb', x: -444, z: -1523, yaw: 0.314, reachM: 20,
                 plots: [{ x: 0, z: 0, along: 9, across: 10 }, { x: 8.5, z: 2.5, along: 7, across: 8 }],
                 pieces: [['bunker', 0, 0, 0], ['magazine', 8.5, 2.5, 0.12]]
+            }),
+            // The fort's open gun position, in the hollow that the land's own data still has there, and someone who looks out
+            // over the valley from its bank
+            gunpit: Object.freeze({
+                stages: ['andermatt-goeschenen'], asset: 'assets/places/finds.glb', x: -410, z: -1540, yaw: 0.785, reachM: 12,
+                solids: [{ x: -3.4, z: 0.4, along: 9.6, across: 1.5, label: 'wall' }, { x: 3.4, z: 0.4, along: 9.6, across: 1.5, label: 'wall' }, { x: 0, z: 5.1, along: 1.5, across: 8.4, label: 'wall' }],
+                plots: [{ x: 0, z: 0, along: 17, across: 14 }], pieces: [['gunpit', 0, 0, 0], ['hiker', 10.5, 12.5, 2.6]]
+            }),
+            // The three flags on the Furka: the country's and those of the two cantons that meet there
+            masts: Object.freeze({
+                stages: ['grimsel-furka', 'furka-hospental'], asset: 'assets/places/finds.glb', x: -12710, z: 6230, yaw: -0.96, reachM: 6,
+                plots: [{ x: 0, z: 0, along: 2, across: 8 }], pieces: [['mast_cross', -2.6, 0, 0], ['mast_stars', 0, 0, 0], ['mast_bull', 2.6, 0, 0]]
             }),
             // The hut of a garage by the road into Innertkirchen, and a bike of the group that fell over in its yard
             garage: Object.freeze({
@@ -105,10 +118,11 @@ class WorldSights {
                 pieces: [['garage', 0, 0, 0], ['kneeler', 1.7, -1.5, 0.1, 0.07], ['gloves', 0.1, -1.6, 0.4, 0.07]],
                 bikes: [{ id: 'bike07_mt09_black', x: 1.5, z: -2.5, turn: 1.45, up: 0.07, down: true }]
             }),
-            // The gravel stand beside the falls under the Furka: a black naked bike on its side stand, its rider gone to look
+            // The gravel stand beside the falls under the Furka: a black naked bike on its side stand, its rider asleep
+            // on the bench
             falls: Object.freeze({
                 stages: ['grimsel-furka', 'furka-hospental'], asset: 'assets/places/finds.glb', x: -9985.4, z: 4097.3, yaw: 0, reachM: 6,
-                pieces: [], bikes: [{ id: 'bike02_speed_triple', x: 0, z: 0, turn: 0.6 }]
+                pieces: [['sleeper', -3.6, -1.1, Math.PI]], bikes: [{ id: 'bike02_speed_triple', x: 0, z: 0, turn: 0.6 }]
             }),
             // The vent of the road tunnel over the gorge under Andermatt, a tilted beam of concrete out of the hill
             airshaft: Object.freeze({
@@ -147,12 +161,13 @@ class WorldSights {
         return Object.freeze({
             table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], pingpong: [1.6, 2.8, 'table'], fondue: [0.9, 1.5, 'table'],
             frame: [0.24, 1.42, 'sign'], faun: [1, 4.8, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'],
-            kneeler: [1, 0.7, 'rider'], bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], firewood: [0.5, 2.4, 'firewood'],
+            kneeler: [1, 0.7, 'rider'], sleeper: [1, 2.6, 'bench'], hiker: [1.2, 1.2, 'stone'], mast_cross: [0.2, 0.2, 'flag mast'], mast_stars: [0.2, 0.2, 'flag mast'], mast_bull: [0.2, 0.2, 'flag mast'],
+            gunpit: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], firewood: [0.5, 2.4, 'firewood'],
             garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
             parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'bollard', 'bench', 'firewood', 'sign', 'lamp', 'board']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'sleeper', 'hiker', 'bollard', 'bench', 'firewood', 'sign', 'lamp', 'board']); }
 
     // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
     static get FOOT() { return Object.freeze({ hotel: 3.4, lodge: 2.8, arcade: 0.8, shingled: 0.8, planked: 0.8, rusted: 0.8, airshaft: 14 }); }

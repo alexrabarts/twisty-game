@@ -22,6 +22,8 @@ class WorldForts {
         });
     }
     static get SURFACE_LIFT() { return 1.25; }
+    // The model's turf is a bright yellow under these passes' light, about three times the land round it: what is kept of it
+    static get TURF_TONE() { return [0.42, 0.47, 0.72]; }
     static get SURFACE_BUMP() { return 1.2; }
     static get ATLAS() { return Object.freeze({ tile: 256, pad: 32, columns: 3, rows: 2 }); }
 
@@ -162,6 +164,11 @@ void main() {`)
             const geometry = p.geometry.clone();
             if (!geometry.attributes.normal) geometry.computeVertexNormals();
             Scenery.surfaceUv(geometry, S[p.material.name].period);
+            const colour = p.material.name === 'turf' && geometry.attributes.color;
+            if (colour) {
+                const [r, g, b] = WorldForts.TURF_TONE;
+                for (let k = 0; k < colour.count; k++) colour.setXYZ(k, colour.getX(k) * r, colour.getY(k) * g, colour.getZ(k) * b);
+            }
             return { geometry, material: p.material };
         });
         return [...rest, { geometry: Scenery.mergeParts(laid, p => ({ kind: S[p.material.name].tile })), material: this.surfaceMaterial }];

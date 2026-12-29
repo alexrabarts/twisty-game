@@ -10,6 +10,9 @@
 #   garage    a valley garage's hut of weathered planks under a wide slate roof on slanting struts: a picture banner, a
 #             plank door, a blue air pump with its coiled hose, a glazed noticeboard, a bin, a tarpaulin on a frame beside
 #   gloves    a pair of gloves on the ground;  kneeler  the rider bent over a bike that lies on its side
+#   gunpit    an open gun position: walls of concrete capped with rough granite, turf at their backs
+#   sleeper   a rider asleep on a long bench;  hiker  someone in black on a slab, looking at the valley
+#   mast_*    a white flag mast with a flag: the white cross, the half white half red one with stars, the bull's head
 #   airshaft  the vent of a road tunnel: a long tilted beam of raw concrete out of the hill, a pale tower over its root
 #
 # Every node stands on its own origin, its front toward -z, the ground at y = 0. No name, no text and no maker's mark:
@@ -286,7 +289,7 @@ def monument():
     return sh
 
 
-TURF = [hexc(c) for c in (0x6A6140, 0x5E5C38, 0x736846, 0x545734)]
+TURF = [hexc(c) for c in (0x565040, 0x514F3C, 0x5A5341, 0x4E4E3B)]
 
 
 def mound(sh, arch, z0, z1, foot, lift=0.32, deep=-1.6):
@@ -310,7 +313,7 @@ def mound(sh, arch, z0, z1, foot, lift=0.32, deep=-1.6):
         for i in range(n):
             quad = [p(i, k), p(i + 1, k), p(i + 1, k + 1), p(i, k + 1)]
             c = sum(quad, Vector()) / 4
-            sh.face(quad, sh.jitter(sh.rng.choice(TURF), 0.06), (c.x, 1.2, 0))
+            sh.face(quad, sh.jitter(TURF[1], 0.04), (c.x, 1.2, 0))
     # The mat's own front edge, from the stone to the top of the turf
     for i in range(n):
         a, b = arch[i], arch[i + 1]
@@ -595,18 +598,205 @@ def airshaft():
     return sh
 
 
+def gunpit():
+    """An open gun position, 5.2 by 8.6 m inside, its way in at the front (-z): walls of old concrete capped with rough
+    granite, turf banked against their backs, a store in one wall and the mouth of a pipe in the other."""
+    sh = Shape("gunpit", SEED + 9)
+    OLD = hexc(0x7D7A70)
+    HALF, FRONT, BACK, LOW = 2.6, -4.3, 4.3, -1.6
+    height = lambda z: 0.42 + 0.72 * min(1, max(0, (z - FRONT) / 3.6))
+    # The runs of wall, each from one inner corner to the next: (from, to, the way out of the pit)
+    ends = []
+    runs = [((-HALF, FRONT), (-HALF, BACK), (-1, 0)), ((-HALF, BACK), (HALF, BACK), (0, 1)), ((HALF, BACK), (HALF, FRONT), (1, 0))]
+    for r, (a, b, out) in enumerate(runs):
+        a, b, out = Vector((a[0], 0, a[1])), Vector((b[0], 0, b[1])), Vector((out[0], 0, out[1]))
+        way, long = (b - a).normalized(), (b - a).length
+        # The store: a dark recess under a lintel, in the right wall; the pipe in the back one
+        hole = (long * 0.18, long * 0.18 + 0.95) if r == 2 else (0.5, 1.3) if r == 1 else None
+        steps = 10
+        cuts = sorted({long * k / steps for k in range(steps + 1)} | set(hole or ()))
+        for u0, u1 in zip(cuts, cuts[1:]):
+            p, q = a + way * u0, a + way * u1
+            h0, h1 = height(p.z), height(q.z)
+            low = [0.62 if hole and hole[0] - 0.01 < (u0 + u1) / 2 < hole[1] + 0.01 else LOW] * 2
+            sh.face([p + Vector((0, low[0], 0)), q + Vector((0, low[1], 0)), q + Vector((0, h1, 0)), p + Vector((0, h0, 0))], sh.jitter(OLD, 0.09), -out, "wall")
+            # The turf at its back, from the top of the wall down to the ground, in three steps
+            line = lambda c, h, u: [c + out * 0.42 + Vector((0, h + 0.1, 0)), c + out * 1.3 + Vector((0, h + 0.16 + 0.07 * math.sin(u * 2.1 + r), 0)), c + out * 2.5 + Vector((0, h * 0.45 + 0.06 * math.sin(u * 3.3), 0)), c + out * 4.2 + Vector((0, LOW, 0))]
+            for (p0, q0), (p1, q1) in zip(zip(line(p, h0, u0), line(q, h1, u1)), list(zip(line(p, h0, u0), line(q, h1, u1)))[1:]):
+                sh.face([p0, q0, q1, p1], sh.jitter(TURF[1], 0.035), out * 0.5 + Vector((0, 1, 0)))
+            ends += [line(p, h0, u0)] if u0 == 0 else [line(q, h1, u1)] if u1 == cuts[-1] else []
+        if hole:
+            p, q = a + way * hole[0], a + way * hole[1]
+            for c, side in ((p, way), (q, -way)):
+                sh.face([c + Vector((0, LOW, 0)), c + out * 0.7 + Vector((0, LOW, 0)), c + out * 0.7 + Vector((0, 0.62, 0)), c + Vector((0, 0.62, 0))], scale(OLD, 0.55), side)
+            sh.face([p + Vector((0, 0.62, 0)), q + Vector((0, 0.62, 0)), q + out * 0.7 + Vector((0, 0.62, 0)), p + out * 0.7 + Vector((0, 0.62, 0))], scale(OLD, 0.4), (0, -1, 0))
+            sh.face([p + out * 0.7 + Vector((0, LOW, 0)), q + out * 0.7 + Vector((0, LOW, 0)), q + out * 0.7 + Vector((0, 0.62, 0)), p + out * 0.7 + Vector((0, 0.62, 0))], hexc(0x141514) if r == 2 else scale(OLD, 0.5), -out)
+            if r == 1:
+                c = (p + q) / 2 + out * 0.66 + Vector((0, 0.18, 0))
+                ring = lambda k, rad, off: c - out * off + way * math.cos(k * math.pi / 6) * rad + Vector((0, math.sin(k * math.pi / 6) * rad, 0))
+                for k in range(12):
+                    sh.face([ring(k, 0.3, 0.1), ring(k + 1, 0.3, 0.1), ring(k + 1, 0.36, 0.1), ring(k, 0.36, 0.1)], hexc(0x9A978C), -out)
+                    sh.face([ring(k, 0.36, 0.1), ring(k + 1, 0.36, 0.1), ring(k + 1, 0.36, 0), ring(k, 0.36, 0)], hexc(0x86837A), (ring(k, 0.36, 0) + ring(k + 1, 0.36, 0)) / 2 - c)
+                sh.face([ring(k, 0.31, 0.06) for k in range(12)], hexc(0x0B0C0C), -out)
+        # The cap of rough blocks, each its own length, height and way
+        u = -0.25 if r == 1 else 0.0
+        while u < long - (0.2 if r != 1 else 0):
+            e = min(long + (0.25 if r == 1 else 0), u + sh.rng.uniform(0.55, 1.15))
+            mid = a + way * (u + e) / 2
+            h = height(mid.z) - 0.06
+            tall, back = sh.rng.uniform(0.2, 0.38), sh.rng.uniform(0.46, 0.62)
+            turn = sh.rng.uniform(-0.06, 0.06)
+            w, o = (way + out * turn).normalized(), (out - way * turn).normalized()
+            c = mid + Vector((0, h, 0)) + out * 0.2
+            k = [c + w * ((e - u) / 2 - 0.02) * sx * sh.rng.uniform(0.9, 1) + o * back / 2 * sy * sh.rng.uniform(0.85, 1.1) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            tops = [p.lerp(c, 0.14) + Vector((0, tall * sh.rng.uniform(0.75, 1.1), 0)) for p in k]
+            middle = c + Vector((0, tall / 2, 0))
+            sh.face(tops, sh.jitter(scale(GRANITE, 0.82), 0.08), (0, 1, 0))
+            for n in range(4):
+                m = (n + 1) % 4
+                for tri in ([k[n], k[m], tops[m]], [k[n], tops[m], tops[n]]):
+                    sh.face(tri, sh.jitter(scale(GRANITE, 0.75), 0.1, 0.02), sum(tri, Vector()) / 3 - middle)
+            u = e
+    # Round the two corners at the back, from one run's bank to the next
+    for a, b in ((ends[1], ends[2]), (ends[3], ends[4])):
+        mid = [Vector((math.copysign(max(abs(p.x), abs(q.x)) * 0.93, p.x), (p.y + q.y) / 2, max(p.z, q.z) * 0.95)) for p, q in zip(a, b)]
+        for u, v in ((a, mid), (mid, b)):
+            for (p0, q0), (p1, q1) in zip(zip(u, v), list(zip(u, v))[1:]):
+                sh.face([p0, q0, q1, p1], sh.jitter(TURF[1], 0.035), (p0.x * 0.1, 1, 0.3))
+    # The banks' own ends, down to the ground before them
+    for s in (-1, 1):
+        h, x = height(FRONT), s * HALF
+        edge = [Vector((x + s * d, y, FRONT)) for d, y in ((0.0, LOW), (0.0, h), (0.42, h + 0.1), (1.3, h + 0.16), (2.5, h * 0.45), (4.2, LOW))]
+        sh.face(edge, sh.jitter(TURF[0], 0.08), (0, 0, -1))
+    # The two ends of the walls at the way in, each a great block set on end
+    for s in (-1, 1):
+        sh.box((min(s * 2.55, s * 3.15), LOW, FRONT - 0.5), (max(s * 2.55, s * 3.15), 0.5, FRONT + 0.2), scale(GRANITE, 0.8), vary=0.08)
+        rock(sh, (s * 3.7, 0.0, FRONT - 0.1), 0.6)
+    for x, z, size in ((-1.4, 2.9, 0.16), (0.5, 3.4, 0.2), (1.7, 1.2, 0.14), (-0.6, -1.8, 0.12)):
+        rock(sh, (x, 0.02, z), size)
+    return sh
+
+
+def person(sh, head, chest, hip, arms, legs, jacket, trouser, boots, skin=hexc(0xA07A62), hair=hexc(0x2E241E), face=(0, 0, -1)):
+    """A figure of plain shapes through its joints, nobody's likeness; `arms` and `legs` are (root, middle, end) triples."""
+    head, chest, hip, face = (Vector(v) for v in (head, chest, hip, face))
+    spine = (chest - hip).normalized()
+    ball(sh, hip, 0.165, trouser, squash=(1.1, 0.9, 0.95))
+    sh.tube(hip, hip.lerp(chest, 0.55), 0.16, 0.17, jacket, sides=10)
+    sh.tube(hip.lerp(chest, 0.55), chest, 0.17, 0.175, sh.jitter(jacket, 0.05), sides=10)
+    ball(sh, chest, 0.17, jacket, squash=(1.3, 0.8, 0.85))
+    sh.tube(chest + spine * 0.08, head, 0.06, 0.055, skin, sides=7)
+    ball(sh, head, 0.108, skin, rows=7, sides=10, squash=(0.88, 1.15, 1.0))
+    ball(sh, head + spine * 0.035 - face * 0.02, 0.114, hair, rows=6, sides=9, squash=(0.92, 0.98, 0.98), vary=0.12)
+    for a, b, c in arms:
+        limb(sh, [(a, 0.072), (b, 0.056), (c, 0.042)], jacket)
+        ball(sh, Vector(c) + (Vector(c) - Vector(b)).normalized() * 0.06, 0.045, skin, rows=4, sides=6)
+    for (a, b, c), toe in zip(legs, boots):
+        limb(sh, [(a, 0.095), (b, 0.072), (c, 0.055)], trouser)
+        c, toe = Vector(c), Vector(toe)
+        sh.tube(c, c + toe * 0.2, 0.06, 0.045, hexc(0x17181A), sides=7)
+        ball(sh, c, 0.066, hexc(0x17181A), rows=4, sides=7)
+        ball(sh, c + toe * 0.2, 0.047, hexc(0x17181A), rows=4, sides=7)
+
+
+def sleeper():
+    """A rider asleep on a long bench of dark slats: laid back along it, hands folded, legs stretched to the ground."""
+    sh = Shape("sleeper", SEED + 10)
+    SLAT = hexc(0x3A3029)
+    for k in range(5):
+        z = -0.28 + k * 0.125
+        sh.box((-1.3, 0.42, z), (1.3, 0.455, z + 0.1), SLAT, vary=0.12)
+    for k in range(4):
+        y, z = 0.55 + k * 0.125, 0.36 + k * 0.035
+        sh.box((-1.3, y, z), (1.3, y + 0.1, z + 0.035), SLAT, vary=0.12)
+    for x in (-1.15, 0, 1.15):
+        sh.beam((x, -0.3, -0.22), (x, 0.445, -0.2), (0.07, 0.07), scale(SLAT, 0.8))
+        sh.beam((x + 0.004, -0.3, 0.46), (x + 0.004, 1.02, 0.52), (0.07, 0.07), scale(SLAT, 0.8))
+        sh.beam((x + 0.002, 0.358, -0.26), (x + 0.002, 0.358, 0.48), (0.06, 0.066), scale(SLAT, 0.75))
+    GREY, BLACK = hexc(0x7E838F), hexc(0x222326)
+    hip, chest = Vector((0.1, 0.6, -0.08)), Vector((-0.36, 0.84, 0.14))
+    person(sh, (-0.6, 1.03, 0.24), chest, hip,
+           [((-0.33, 0.9, -0.04), (-0.12, 0.72, -0.24), (-0.02, 0.8, -0.1)), ((-0.42, 0.86, 0.3), (-0.1, 0.72, 0.27), (0.03, 0.8, 0.03))],
+           [((0.18, 0.58, -0.16), (0.42, 0.52, -0.42), (0.62, 0.09, -0.62)), ((0.16, 0.58, 0.02), (0.58, 0.55, -0.24), (0.92, 0.09, -0.42))],
+           GREY, BLACK, [(0.5, 0.35, -0.6), (0.7, 0.35, -0.5)], hair=hexc(0x17181B), face=(-0.3, 0.6, -0.5))
+    # The jacket beside them
+    ball(sh, (0.88, 0.53, 0.12), 0.17, hexc(0x1C1D20), rows=5, sides=8, squash=(1.5, 0.55, 1.0), vary=0.2)
+    return sh
+
+
+def hiker():
+    """Someone in black who stands on a slab and looks down at the valley, arms at their sides."""
+    sh = Shape("hiker", SEED + 11)
+    rock(sh, (0.1, -0.35, 0.1), 0.62)
+    rock(sh, (0.95, -0.1, 0.35), 0.62)
+    foot = 0.12
+    BLACK = hexc(0x232428)
+    person(sh, (0, foot + 1.62, -0.07), (0, foot + 1.32, 0.0), (0, foot + 0.92, 0.0),
+           [((s * 0.21, foot + 1.35, 0.0), (s * 0.27, foot + 1.08, 0.03), (s * 0.25, foot + 0.84, -0.06)) for s in (-1, 1)],
+           [((s * 0.09, foot + 0.88, 0.0), (s * 0.11, foot + 0.48, -0.03 if s > 0 else -0.08), (s * 0.12, foot + 0.08, 0.02 if s > 0 else -0.05)) for s in (-1, 1)],
+           BLACK, scale(BLACK, 0.8), [(0.15, -0.1, -1), (-0.15, -0.1, -1)], face=(0, 0, -1))
+    return sh
+
+
+def mast(name, seed, cloth):
+    """A white flag mast 8.5 m high, its flag 1.5 m square blown out to +x in a light wind."""
+    sh = Shape(name, SEED + seed)
+    top = 8.5
+    sh.tube((0, -1.2, 0), (0, top, 0), 0.055, 0.035, hexc(0xBDBCB6), sides=8)
+    sh.tube((0, 0.0, 0), (0, 0.45, 0), 0.075, 0.07, hexc(0x8F2F28), sides=8)
+    ball(sh, (0, top + 0.05, 0), 0.06, hexc(0xB59A4A), rows=4, sides=7)
+    n, size = 12, 1.5
+
+    def p(i, k):
+        a, b = i / n, k / n
+        return Vector((0.05 + size * a * 0.9, top - 0.12 - size * b - 0.42 * a * a, 0.16 * math.sin(a * 5.5 + b * 0.8 + seed) * a))
+
+    for i in range(n):
+        for k in range(n):
+            q = [p(i, k), p(i + 1, k), p(i + 1, k + 1), p(i, k + 1)]
+            colour = cloth((i + 0.5) / n, (k + 0.5) / n)
+            for s in (1, -1):
+                sh.face([v + Vector((0, 0, 0.004 * s)) for v in q], sh.jitter(colour, 0.04), (0, 0, s))
+    return sh
+
+
+CLOTH_RED, CLOTH_WHITE, CLOTH_BLUE, CLOTH_YELLOW, CLOTH_BLACK = hexc(0xB3241F), hexc(0xDAD8D2), hexc(0x2B4C8C), hexc(0xD8A51F), hexc(0x202022)
+
+
+def cross(a, b):
+    """The white cross on red."""
+    arm = lambda u, v: 0.4 < u < 0.6 and 0.17 < v < 0.83
+    return CLOTH_WHITE if arm(a, b) or arm(b, a) else CLOTH_RED
+
+
+def stars(a, b):
+    """Half white and half red, thirteen stars in the other colour."""
+    half = CLOTH_WHITE if a < 0.5 else CLOTH_RED
+    other = CLOTH_RED if a < 0.5 else CLOTH_WHITE
+    i, k = int(a * 12), int(b * 12)
+    return other if (i, k) in {(1, 2), (1, 5), (1, 8), (3, 2), (3, 5), (3, 8), (5, 1), (6, 4), (5, 7), (6, 10), (8, 2), (8, 5), (8, 8), (10, 2), (10, 5), (10, 8)} else half
+
+
+def bull(a, b):
+    """Yellow, with a black head and its two horns."""
+    horn = (a < 0.27 or a > 0.73) and 0.17 < b < 0.42 and 0.16 < a < 0.84
+    return CLOTH_BLACK if horn or (0.16 < a < 0.84 and 0.33 < b < 0.5) or (0.33 < a < 0.67 and 0.33 < b < 0.84) else CLOTH_YELLOW
+
+
 if __name__ == "__main__":
     common.reset(SEED)
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "finds.glb"), [frame(), faun(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft()], SEED, BUDGET, reach=0.7)
+    finish(os.path.join(out, "finds.glb"), [frame(), faun(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), mast("mast_cross", 12, cross), mast("mast_stars", 13, stars), mast("mast_bull", 14, bull)], SEED, BUDGET, reach=0.7)
     if preview:
         from bike_kit import render
         os.makedirs(preview, exist_ok=True)
         views = {"frame": ((1.2, 1.6, -4.2), (0, 1.35, 0)), "faun": ((1.3, 2.1, -2.8), (-0.2, 1.3, 0.2)), "monument": ((3.0, 2.0, -7.0), (0, 2.0, 0)),
                  "bunker": ((-3.0, 2.2, -11.5), (0, 1.5, -2)), "magazine": ((2.0, 1.9, -8.0), (0, 1.2, -2)),
-                 "garage": ((2.5, 1.7, -11.5), (0, 1.8, 0)), "gloves": ((0.5, 0.7, -1.0), (0, 0, 0)), "kneeler": ((-1.8, 1.1, -1.9), (0, 0.55, -0.1)), "airshaft": ((-30, 4, -46), (0, 14, 0))}
+                 "garage": ((2.5, 1.7, -11.5), (0, 1.8, 0)), "gloves": ((0.5, 0.7, -1.0), (0, 0, 0)), "kneeler": ((-1.8, 1.1, -1.9), (0, 0.55, -0.1)), "airshaft": ((-30, 4, -46), (0, 14, 0)),
+                 "gunpit": ((-3.5, 4.2, -11.0), (0, 0.2, 0)), "sleeper": ((0.8, 1.7, -3.4), (0, 0.6, 0)), "hiker": ((1.6, 1.7, -4.4), (0, 0.9, 0)),
+                 "mast_cross": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_stars": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_bull": ((0.8, 7, -7), (0.6, 7.4, 0))}
         objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
         for mat in bpy.data.materials:
             if not mat.use_nodes:

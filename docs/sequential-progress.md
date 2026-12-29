@@ -3848,3 +3848,11 @@ The owner asked for five things: the rider and the bike must touch each other on
 - The cut face of a cascade and of a wide river is wet rock, not brown earth: along the Aare it was a rust-coloured rim.
 - A black naked bike stands on the gravel (`WorldSights.SITES.falls`, a site of bikes alone).
 - A plain hut's boards lie on its footprint again and its footing 1.5% inside them (`Scenery.HUT_FOOT_SHARE`): at 0.8% proud, one hut came 24 mm past its mapped outline (`world-meshes`).
+
+## Cattle, a gun position, three flags and a rider asleep (2026-12-29)
+
+- From the photos: a cow beside the Furka road, the open gun position of the fort over Andermatt, three flag masts at a pass and behind the monument on the Gotthard, a rider asleep on a bench, and a hiker in black.
+- The cattle are a rule for every leg (`js/world/herds.js`): 21 herds with 115 cows on the 34 km of the Furka data. A first rule put most of them on the edge of a bank where no rider sees them; a herd now needs a clear line from the road before it.
+- The land's own data has the hollow of the gun position at (-410, -1540), about 1 m deep, so its walls stand in it.
+- The turf on the older forts was about three times brighter than the land round it and yellow. It is toned down (`WorldForts.TURF_TONE`).
+- Left out: an open fire indoors. Nothing of it is to be seen from a ride.
