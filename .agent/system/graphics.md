@@ -228,6 +228,8 @@ Measured with `node tools/terrain-check.mjs world-quality --world tremola --gpu 
 | Ground texture low / medium / high (`world-quality --desk --measure --parts fx-groundTex` at s 1319, 1600 and 2600 by day, the most of the three; at the Balanced preset's 2160 x 1350 Medium is 0.7 to 1.0) | 0.3 / 1.7 / 2.3 | | | 0.3 / 1.7 / 2.3 (Medium kept as 0.7) |
 | Ground cover (s 1600, the defaults and `groundCover`, 5 rounds, two runs: 165,000 more triangles) | 1.0 and 1.3 (GPU 0.9, 1.1) | | | 1.3 |
 
+**Rock by leg.** A crag is blocks of granite (`Roadside.slabGeometry`, shapes 0 to 3), but on the legs in `Roadside.PLATES.stages` it is tilted plates (`platesGeometry`, shapes 4 to 7) in a paler stone (`uRockTone`). To give another leg this rock, add its id there.
+
 The roadside was measured apart (`world-look`, level off, low and high in turn, seven rounds of seven frames, median of the paired differences, the Tremola at s 1319, 5934 and 10900, 23 December 2026): at 2880 x 1800 its Low adds 1.5 to 2.3 ms and its High 4.9 to 5.8 ms to a frame of 20 to 21.5 ms, the draw's submit 0.3 to 0.4 and 0.6 to 0.8 ms of it. Grass is half of it (2.5 to 3.6 ms), shrubs 0.8 to 1.3, the crags 1.0 to 1.2. On the phone page (487 x 1055, the same GPU, so no measure of a real phone) Low adds 1.7 to 2.2 ms.
 
 The whole frame with every effect on drew in 11.6 ms by day. For scale: the pixel ratio from 2 to 1.5 saved 3.4 ms, the samples 1.9 ms, the shadows 1.5 ms.
