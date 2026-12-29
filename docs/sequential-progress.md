@@ -4257,3 +4257,11 @@ The owner: "when jumping, keep the zoom out to keep where the jump initiated but
 The shot looked at the middle between the two. It now looks at the rider and goes as far back as the take-off point needs
 (0.9 of the half width, where it was 0.74, so that it goes back less than twice as far). Page check on
 lookout-andermatt s 3500: the rider within 0.07 of the middle, the take-off point at 0.83 to 0.86, up to 57 m off.
+
+## The group pulls up ahead of a player who fell (2026-12-29)
+
+The owner: "if you crash, have the group pull up ahead of you, not behind". The riders behind stopped behind the fallen
+player and those ahead rode on at a crawl. Now all within 400 m behind and 120 m ahead stop in a row at the edge of the
+road ahead (`GROUP.help`, `.agent/system/group.md` rule 3). A player who only stops is still stood behind. Page check on
+goeschenen-susten s 10554: three from behind went round, five stood 18 to 42 m ahead, and all rode on behind the player.
+The player's bike slides through a friend who stands there (`ghostS`), so a restart cannot end in a second fall on one.

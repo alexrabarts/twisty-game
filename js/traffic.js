@@ -261,6 +261,13 @@ const GROUP = {
     // Riders up to behindM behind a standing player stand behind it on their lane, gapM apart origin to origin (one
     // already nearer stands where it is). One that cannot stop behind it braking at `brake` rides on
     hold: { behindM: 400, gapM: 7, brake: 5 },
+    // The player fell (the owner, 2026-12-29: "if you crash, have the group pull up ahead of you, not behind"): the
+    // riders from behindM behind it to aheadM ahead stop at the edge of the road, the nearest firstM past it and gapM
+    // apart, edgeM in from the carriageway's edge. One from behind goes by clearM or more to the side of what lies on
+    // the road, at byMs over the last nearM, and over onto the other lane only with nobody coming for sightM. One that
+    // cannot get by stands behind (hold), and is put in its place ahead while the view is dark for the restart
+    // (CrewGroup.gather), as is one still on its way
+    help: { behindM: 400, aheadM: 120, firstM: 18, gapM: 6, edgeM: 0.6, clearM: 1.5, pastM: 4, nearM: 45, byMs: 7, sightM: 130, worksM: 90 },
     // Riders ahead of a stopped player, or more than regroupM ahead of the last rider of the line (when the player is not
     // behind it: then `ahead` holds), wait for it (for a rider, at most backMaxS): in the next stopping place on their own side of the road (env.places) past
     // the room they need to stop and leadM, within reachM; a rider takes the place a rider ahead of it waits in when that
@@ -412,6 +419,7 @@ class CrewGroup {
         this.byS = (a, b) => b.s - a.s;
         this.stoppedS = 0;
         this.halted = false;
+        this.fell = false; // The player fell and is not riding again yet
         this.haltS = 0;
         this.standing = false;
         this.standS = 0;
@@ -565,7 +573,7 @@ class CrewGroup {
         const s = lead ? lead.s : player && (player.crashed || away) && Number.isFinite(player.routeS) ? player.routeS : null;
         if (s === null || !player) {
             this.stoppedS = 0;
-            this.standing = this.halted = false;
+            this.standing = this.halted = this.fell = false;
             return;
         }
         const speed = lead ? lead.speed : 0;
@@ -584,7 +592,7 @@ class CrewGroup {
             this.standing = false;
             if (speed > P.goMs) {
                 this.stoppedS = 0;
-                this.halted = false;
+                this.halted = this.fell = false;
             }
             return;
         }
@@ -592,6 +600,12 @@ class CrewGroup {
             if (!player.crashed && this.queued(s)) return;
             this.standing = true;
             this.standS = s;
+        }
+        if (player.crashed) {
+            // (where it lies: it slides on after the fall)
+            this.fell = true;
+            this.standS = s;
+            if (this.halted) this.haltS = s;
         }
         this.stoppedS += dt;
         if (this.halted || (!player.crashed && this.stoppedS < P.stopS)) return;
@@ -688,7 +702,7 @@ class CrewGroup {
         }
 
         if (ride.state === 'ride') this.riding(ride, tick);
-        else if (ride.state === 'hold') { if (!this.standing) ride.state = 'ride'; }
+        else if (ride.state === 'hold') { if (!this.standing) ride.state = 'ride'; else if (tick) this.help(ride); }
         else if (ride.state === 'toWait') this.going(ride);
         else if (ride.state === 'wait') this.waiting(ride, dt);
         else if (ride.state === 'out' && !ride.tr.active) {
@@ -845,6 +859,7 @@ class CrewGroup {
         if (!passing) {
             // A stopped player: one far ahead of it waits for it in a place; nearer, it rides on at a crawl (GROUP.far)
             ride.creep = false;
+            if (this.fell && this.help(ride)) return;
             if (this.halted && (ride.s > this.haltS || this.away)) {
                 if (tick && this.far(ride, this.haltS, 0) && this.toWait(ride, 'player')) return;
                 ride.creep = true;
@@ -1155,7 +1170,124 @@ class CrewGroup {
         return out;
     }
 
+    // What lies on the road after the player's fall, from the lane line where it lies: {off (+ is Route.LEFT), m (ahead)}
+    fallen() {
+        const list = this.fallenList || (this.fallenList = []), route = this.env.route, player = this.player;
+        list.length = 0;
+        const lane = route.laneCurve(route.toUnits(this.standS), 1, 0, 0, this.fallenLane || (this.fallenLane = {})), sin = Math.sin(lane.heading), cos = Math.cos(lane.heading);
+        const add = p => { const x = p.x - lane.x, z = p.z - lane.z; list.push({ off: x * cos - z * sin, m: x * sin + z * cos }); };
+        add(player.position);
+        if (player.riderFall && player.riderFall.on && player.riderFall.p) add(player.riderFall.p);
+        for (const other of [...this.traffic.cars, ...this.traffic.motorcycles]) if (other.wrecked) add((other.carGroup || other.bikeGroup).position);
+        return list;
+    }
+
+    // The metres from its lane line to the edge a rider stops at (GROUP.help)
+    edgeOff(s) {
+        const route = this.env.route, lane = route.laneCurve(route.toUnits(s), 1, 0, 0, this.edgeLane || (this.edgeLane = {}));
+        const half = route.sample(s, this.edgeSample || (this.edgeSample = {})).width / 2;
+        return Route.keepRight(1) * Math.max(0, half - GROUP.help.edgeM - Math.abs(lane.lateral));
+    }
+
+    // Which way a rider goes by what lies on the road: its offset from the lane line, or null when there is no way
+    wayBy() {
+        const H = GROUP.help, list = this.fallen().filter(one => Math.abs(one.m) < 25), right = Route.keepRight(1);
+        const free = off => list.every(one => Math.abs(one.off - off) >= H.clearM);
+        const edge = this.edgeOff(this.standS);
+        for (const off of [0, edge / 2, edge]) if (free(off)) return off;
+        const over = -right * GROUP.pass.swingM;
+        if (!free(over)) return null;
+        const route = this.env.route;
+        return this.traffic.cars.some(car => {
+            const s = route.fromUnits(car.currentSegment + car.segmentProgress);
+            return car.direction < 0 && !car.waiting && s > this.standS - 15 && s < this.standS + H.sightM;
+        }) ? null : over;
+    }
+
+    // Whether a rider is near enough to stop for a fallen player
+    helps(ride) {
+        const H = GROUP.help;
+        if (ride.why === 'crash' && (ride.state === 'toWait' || ride.state === 'wait')) return true;
+        return ride.s > this.standS - H.behindM && ride.s < this.standS + H.aheadM && ride.state !== 'wait';
+    }
+
+    // The place of the k-th rider from the fallen player, or null where nobody may stand (a site, the end of the ride)
+    helpAt(from, k) {
+        const H = GROUP.help, works = this.env.roadworks, s = from + H.firstM + H.gapM * k;
+        if (works && (works.siteAt(from, H.worksM) || works.siteAhead(from, 1, H.worksM))) return null;
+        return s > this.env.route.length - 30 ? null : s;
+    }
+
+    // Off to stop ahead of the fallen player: true once it is on its way
+    help(ride) {
+        if (!this.fell || this.away || ride.pass.phase || !this.helps(ride)) return false;
+        const k = this.riders.filter(other => other !== ride && this.helps(other) && other.s < ride.s).length, s = this.helpAt(this.standS, k);
+        if (s === null || (ride.s < this.standS + GROUP.help.pastM && this.wayBy() === null)) return false;
+        const past = ride.s < this.standS + GROUP.help.pastM ? 0 : ride.s + this.roomOf(ride);
+        this.stopAhead(ride, Math.max(s, past), k);
+        ride.state = 'toWait';
+        this.events.helps = (this.events.helps || 0) + 1;
+        return true;
+    }
+
+    stopAhead(ride, s, k) {
+        ride.why = 'crash';
+        ride.waitFor = null;
+        ride.waitedS = 0;
+        ride.easing = ride.creep = false;
+        ride.helpK = k;
+        // (the furthest one goes first: clearToGo)
+        Object.assign(ride.at, { s, off: this.edgeOff(s), place: null, slot: this.riders.length - k, yaw: 0, y: NaN });
+    }
+
+    // While the view is dark for the restart of a player who fell (Traffic.clearRiders): every rider near enough stands
+    // ahead of where the player is put down at `s`, in the order they are in
+    gather(s) {
+        if (!this.fell || this.away) return;
+        const near = this.riders.filter(ride => this.helps(ride) && ride.bike.bikeGroup.visible).sort((a, b) => a.s - b.s), route = this.env.route;
+        if (!near.length || this.helpAt(s, near.length) === null) return;
+        near.forEach((ride, k) => {
+            const at = this.helpAt(s, k), u = route.toUnits(at), bike = ride.bike;
+            this.placed(ride);
+            this.stopAhead(ride, at, k);
+            ride.state = 'wait';
+            ride.stand = true;
+            ride.off = ride.at.off;
+            ride.s = at;
+            bike.currentSpeed = 0;
+            bike.currentSegment = Math.floor(u);
+            bike.segmentProgress = u - Math.floor(u);
+            bike.updatePosition();
+        });
+    }
+
+    // On the way by a fallen player: round what lies on the road, slowly. False once it is by
+    goingBy(ride) {
+        const H = GROUP.help;
+        ride.capMs = Infinity;
+        ride.at.s = Math.max(ride.at.s, this.standS + H.firstM + H.gapM * ride.helpK);
+        const d = this.standS + H.pastM - ride.s;
+        if (d <= 0) return false;
+        if (d > H.nearM) return true;
+        ride.capMs = H.byMs;
+        const way = this.wayBy();
+        if (way === null) {
+            if (d > 15) { ride.state = 'hold'; CrewGroup.ease(ride, 0, 15); }
+        } else if (ride.tr.active ? Math.abs(ride.tr.to - way) > 0.4 : Math.abs(ride.off - way) > 0.4) CrewGroup.ease(ride, way, Math.max(10, d - 12));
+        return true;
+    }
+
     going(ride) {
+        if (ride.why === 'crash') {
+            // (the player rides again before it is there: it rides on)
+            if (!this.standing) {
+                ride.state = 'out';
+                ride.leaveEnd = Infinity;
+                CrewGroup.ease(ride, 0, GROUP.rejoin.pullM);
+                return;
+            }
+            if (this.goingBy(ride)) return;
+        }
         const W = GROUP.wait, d = ride.at.s - ride.s;
         // (over the room the move takes at the speed it comes in at, inside the place: CrewGroup.entry)
         const len = CrewGroup.entry(ride).len;
@@ -1172,6 +1304,8 @@ class CrewGroup {
     waiting(ride, dt) {
         const J = GROUP.rejoin;
         ride.stand = true;
+        // (a player just up again is not thrown by a friend who stopped to help)
+        if (ride.why === 'crash') ride.bike.ghostS = Math.max(ride.bike.ghostS || 0, 0.5);
         if (ride.why === 'own') {
             ride.waitS -= dt;
             if (this.halted) ride.why = 'player';
@@ -2070,7 +2204,9 @@ class Traffic {
             }
             // (nor by a player behind the car it passes, once it is out clear of it: the player may be on its own way out)
             const beside = passing && ride.pass.clear && (passing === 'player' || (ride.pass.held && !!lead && Math.abs(this.leadOff(lead, v.direction) - ride.off - AIMotorcycle.sideOf(v.vehicle)) > CONTACT.boxes.bike.width + GROUP.pass.acrossM));
-            if (lead && lead.direction === v.direction && !beside && !v.verge) {
+            // (nor by a player who fell, on its way round: CrewGroup.goingBy)
+            const round = !!ride && ride.why === 'crash' && ride.state === 'toWait';
+            if (lead && lead.direction === v.direction && !beside && !round && !v.verge) {
                 const ahead = (lead.s - v.s) * v.direction;
                 // (a car is wider than a bike: its band is wider by the difference of the half widths, or a player in the car's
                 // own lane a little off its line was run into from behind)
@@ -2317,7 +2453,7 @@ class Traffic {
             bike.updatePosition();
         });
         if (this.group) {
-            this.group.halted = this.group.standing = this.group.away = false;
+            this.group.halted = this.group.standing = this.group.away = this.group.fell = false;
             this.group.stoppedS = 0;
         }
     }
@@ -2754,6 +2890,7 @@ class Traffic {
     clearRiders(s) {
         const route = this.environment.route;
         if (!route.laneCurve) return;
+        if (this.group) this.group.gather(s);
         const rule = CONTACT.restart;
         const range = legSegmentRange(this.environment);
         const sOf = bike => route.fromUnits(bike.currentSegment + bike.segmentProgress);
