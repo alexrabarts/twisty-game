@@ -229,7 +229,7 @@ describe('AccountPanel', () => {
         expect(visible(section, '[data-account-google]')).toBe(true);
         expect(visible(section, '[data-account-signout]')).toBe(false);
         expect(visible(section, '[data-account-delete]')).toBe(true);
-        expect(section.textContent).toContain('keeps no surname and no email');
+        expect(section.textContent).toContain('keeps no family name and no email');
         a.set({ state: 'google' });
         expect(visible(section, '[data-account-google]')).toBe(false);
         expect(visible(section, '[data-account-signout]')).toBe(true);

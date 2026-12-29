@@ -175,7 +175,7 @@ class PlayerAccount {
     }
 
     // The name a signed-in player's times go under: the first name of their Google profile, as the board takes it
-    // ({min, max}, RunSession.nameRule), or '' for a guest and a profile with none. The first word alone: a surname on a
+    // ({min, max}, RunSession.nameRule), or '' for a guest and a profile with none. The first word alone: a family name on a
     // public board is more than a time needs
     boardName(rule) {
         if (this.state !== PlayerAccount.STATES.google || !this.user) return '';
@@ -455,7 +455,7 @@ const AccountPanel = {
         pictureNote: 'Everyone who opens the boards sees it. You can turn it off again.',
         google: 'Signed in with Google. Your rows on the boards carry your first name and a ✓, and your best of each stage and bike follows you to other devices.',
         none: 'This page has no sign-in. You can ride, and your bests stay on this device.',
-        privacy: 'What the game keeps: an account ID made for this game, and with Google sign-in the ID of your Google account. With Google sign-in, the first name of your Google profile goes on the boards with each time you post. The game keeps no surname and no email, and shows neither (Google\'s sign-in service, which the game uses, holds the email of a Google account). Your name and times show on the boards. Your Google picture shows on them only if you turn that on; on your own screen it shows while you are signed in. Delete my data removes your times, ghosts and bests, and the account.',
+        privacy: 'What the game keeps: an account ID made for this game, and with Google sign-in the ID of your Google account. With Google sign-in, the first name of your Google profile goes on the boards with each time you post. The game keeps no family name and no email, and shows neither (Google\'s sign-in service, which the game uses, holds the email of a Google account). Your name and times show on the boards. Your Google picture shows on them only if you turn that on; on your own screen it shows while you are signed in. Delete my data removes your times, ghosts and bests, and the account.',
         confirm: 'Delete your times, ghosts and bests from the online boards, and this game account? This cannot be undone.',
         deleted: 'Your data is deleted. You now ride as a new guest.',
         googleShort: 'Signed in with Google',
