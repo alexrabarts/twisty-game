@@ -126,7 +126,7 @@ function corridorTiles(world) {
   return [...tiles].map(k => k.split(',').map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
-function structureRuns(samples) {
+export function structureRuns(samples) {
   const runs = [];
   const kindOf = f => (f & FLAG.tunnel ? 'tunnel' : f & FLAG.gallery ? 'gallery' : f & FLAG.bridge ? 'bridge' : null);
   for (let i = 0; i < samples.s.length;) {

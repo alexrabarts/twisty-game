@@ -1329,7 +1329,8 @@ class RoadMesh {
             if (shut) return p[1] - land <= RoadMesh.LOW_DECK_MIN_M ? { p, foot: Math.min(land, p[1]) - sink } : null;
             return p[1] - land < L && p[1] - land > RoadMesh.LOW_DECK_MIN_M ? { p, foot: land - sink } : null;
         };
-        const clear = (a, b) => !guard || [a, b].every(q => guard.clear(q.p[0], q.p[2], q.foot, q.p[1], 0.1));
+        // (the ride's own other leg under the deck is a road too: the ride goes under itself above Iseltwald)
+        const clear = (a, b) => !guard || [a, b].every(q => guard.clear(q.p[0], q.p[2], q.foot, q.p[1], 0.1) && !(guard.legUnder && guard.legUnder(q.p[0], q.p[2], q.p[1])));
         const color = StructureStyles.deckColor(style), look = style.look;
         const face = (a, b) => {
             const start = StructureShade.begin(out);
@@ -4460,8 +4461,14 @@ class Carriageways {
             });
             return low;
         };
+        // Whether the ride's own carriageway lies UNDER_M or more below y at (x, z), or half a metre from there
+        const legUnder = (x, z, y) => {
+            let found = false;
+            this.each(x, z, 0.5, r => { if (r.road === -1 && y - r.y >= Carriageways.UNDER_M) found = true; });
+            return found;
+        };
         // `any`: how deep in any carriageway at all, the owner's own legs too
-        const out = { owner, clear: (x, z, y0, y1, margin = 0) => this.standsIn(x, z, y0, y1, skip, margin) === null, depth: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, skip, 0), any: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, null, 0), ceiling };
+        const out = { owner, legUnder, clear: (x, z, y0, y1, margin = 0) => this.standsIn(x, z, y0, y1, skip, margin) === null, depth: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, skip, 0), any: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, null, 0), ceiling };
         // Whether a side road's deck, its road's surface at y, may stand at (x, z): as `clear`, but over another side road
         // no more than DECK_LEVEL_M under it the one with the lower id keeps its deck (its own ribbon lies over the
         // other there already), so of two roads side by side about level never both give theirs up
