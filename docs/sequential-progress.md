@@ -3820,3 +3820,10 @@ The owner asked for five things: the rider and the bike must touch each other on
 - The flute player's real spot by the river lies under a road wall in the game, so he sits by the bend of the road next to it.
 - `tests/unit/world-sights.test.js` used the Tremola as its stage with no site; it has one now, so the test uses Göschenen to Susten.
 - Seen, not done: the lake at the Gotthard's summit has streaks of grass across its near edge when it is seen from about 40 m.
+
+## The Susten's rock is softer against its green (2026-12-29)
+
+- `world-land-seams` failed after the last two changes. The greener Susten took its straight tone lines from 164 to 198 (Goeschenen to Susten) and from 54 to 68 (Susten to Gadmen): the new grass stood further from the grey rock, so more edges of steep banks passed the test's step. The meadows added 2 at Airolo and 1 on some other legs.
+- The rock and scree of both Susten legs are now a little darker and greener (`0.335 0.335 0.295`, `0.42 0.415 0.355`). Lines: 98 and 25, below what they were before the change, and the test's table is brought down to them.
+- Meadows end at 9 degrees and not at 18, so none meets the rock of a bank in one step. Airolo is back at 32.
+- The other counts over the table (gotthard-north 61, innertkirchen-guttannen 532, guttannen-grimsel 69, furka-hospental 25) are older.
