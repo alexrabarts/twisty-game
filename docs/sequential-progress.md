@@ -3786,3 +3786,21 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Asked: "when jumping, the rider model rises up a few centimetres. fix that".
 - Why: over a jump the drawn rider was moved up to stand on the pegs, by the bike's `stand`. It read as a rider who floats off the seat.
 - Now the target while the bike is in the air is the height the rider had at take-off: on the seat, or on the pegs for an off-road bike that jumps from the land. `tests/unit/bikemodels.test.js` described the old rise and now asks for none.
+
+## The cabin holds the people in it, and walls hold the whole of a bike and a rider
+
+- Asked: "i can see hands going through the roof of the car when a passenger is crashed into as their arms flail out. can we add the inside of the cabin as a collision box so that can't happen? I also see parts of the bike and rider poke through walls...can we make sure the collision box is shaped to the bike and rider properly?"
+- Why, the car: the lap, the dashboard, the seat and a door 0.34 m off held an arm, and nothing held it from above. The step that keeps an arm its own length came after those limits and could put a hand out again.
+- Now each kind of car has the inside of its cabin as planes (`Belt.CABINS` in `js/wreck.js`), read off its model: the roof's lining, the doors, the side windows that lean in, the windscreen and what is behind the last seat. A head, an elbow and a hand are put inside them and back to their length in turn (`Belt.Body.inside`), each with room for its drawn size.
+- Why, the walls: the road's rules hold only the middle of the bike and the middle of the rider out of a wall. The nose of a bike is a metre ahead of its middle.
+- Now `js/crashwalls.js` (`CrashWalls`) lists the solid faces within 3 m of a body: the road's walls as the physics has them, the coping and the parapet on it, houses, props, rails and the trunk or the rock that was hit. The outline points of a bike (`Tumble`) and the 11 places of a loose rider (`Ragdoll`), each with its radius, are held out of them. Over the top of a low wall a place is free, and near the top it lies on it. At the hit the bike is first put back by its own ends. A bike that is only dropped, a slide, and the riders and the bikes of the group and the traffic use the same walls.
+- At walking pace the front wheel now stops at a wall, not the middle of the bike (`Vehicle.noseOut`).
+- Measured on susten-gadmen in the page: a full hatchback hit from the front and from the side has its worst drawn point 7 mm inside the lining. The list of walls took 0.03 ms a call on average and 8 ms at the most.
+- Not done: the panels that a side hit pushes in do not push the people in the car.
+
+## The crash camera keeps the nearest edge of the road in the picture
+
+- Asked: "with the camera zoom out, let's also keep the closest part of the road in frame so we can contextualise the scale of a deviation from the road".
+- Now a bike or a rider that is off the road adds the nearest strip of the ride's road to what the camera has to hold (`Wreck.Scene.roadside`, in `cast`). The camera goes back and turns for it as it does for a second vehicle. On the road nothing changes.
+- From further off the camera also stands higher over the ground (up to 5 m more): on a slope it stood in the grass, which hid the bike.
+- Not done: a fall over a drop keeps its own camera.

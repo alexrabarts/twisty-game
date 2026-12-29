@@ -4378,6 +4378,7 @@ class Vehicle {
             // It turns and lands by its own weight (Tumble); the way along the ground is this vehicle's, held out of walls
             body.v.x = this.velocity.x; body.v.z = this.velocity.z;
             body.step(deltaTime, this.position.x - fall.x, this.position.z - fall.z);
+            this.position.x += body.put.x; this.position.z += body.put.z;
             fall.x = this.position.x; fall.z = this.position.z;
             this.velocity.x = body.v.x; this.velocity.z = body.v.z;
             this.speed = Math.hypot(body.v.x, body.v.z);
@@ -4403,6 +4404,12 @@ class Vehicle {
         if (fall.hull) {
             const over = Tumble.clearance(fall.hull, this.group.position, this.group.quaternion, fall.ground);
             if (Math.abs(over) < 0.6) this.group.position.y -= over;
+            // (and no part of it in a wall)
+            if (fall.walls) {
+                const put = fall.walls.clear(fall.hull, this.group.position, this.group.quaternion);
+                this.position.x += put.x; this.position.z += put.z;
+                this.group.position.x += put.x; this.group.position.z += put.z;
+            }
         }
     }
 
@@ -4417,6 +4424,7 @@ class Vehicle {
         if (this.riderBlock) this.riderBlock.on = false;
         if (this.riderHit) this.riderHit.on = false;
         this.wreckMet = null;
+        this.wreckWalls = null;
         this.dropped = false;
         if (this.rider && this.riderBasePos) {
             this.rider.position.copy(this.riderBasePos);
@@ -4580,6 +4588,7 @@ class Vehicle {
         // (at a crawl he goes down with the bike he drops, whatever it ran into: Wreck)
         const kind = this.dropped ? 'tip' : Vehicle.riderFallKind(this.crashWhy);
         rf.on = true;
+        rf.walls = null;
         rf.kind = kind;
         rf.t = 0;
         rf.up = 0;
@@ -4629,6 +4638,7 @@ class Vehicle {
                 if (this.riderBlock) this.riderBlock.on = false;
             }
             rf.doll = new Ragdoll.Doll(rig, { v: rf.v, spin, ground: (x, z) => this.riderGroundY(x, z), solid: met && met.solid });
+            if (this.wreckWalls) rf.doll.walls = this.wreckWalls();
         }
     }
 
@@ -4919,6 +4929,16 @@ class Vehicle {
         }
         rf.at.set(p.x, y, p.z);
         this.group.updateMatrixWorld(true);
+        if (this.wreckWalls) {
+            // (his helmet, his elbows and knees, his hands and feet: none of them in a wall)
+            const walls = rf.walls || (rf.walls = this.wreckWalls()), points = rf.outline || (rf.outline = Array.from({ length: 9 }, () => new THREE.Vector3()));
+            points[0].set(0, Math.cos(lean) * 0.42, Math.sin(lean) * 0.42);
+            let k = 1;
+            for (const limbs of [this.arms, this.legs]) for (const side of [-1, 1]) { points[k++].copy(limbs[side].mid()); points[k++].copy(limbs[side].at()); }
+            const put = walls.clear(points, rf.at, rf.q, 0.07);
+            p.x += put.x; p.z += put.z;
+            rf.at.x += put.x; rf.at.z += put.z;
+        }
         rider.position.copy(this.group.worldToLocal(rf.at));
         rider.quaternion.copy(this.group.getWorldQuaternion(rf.turn).invert().multiply(rf.q));
     }
@@ -5841,6 +5861,7 @@ class Vehicle {
         // came and stands against the wall (a wall met where the brush finds no face of its own, the inside of leg 3's
         // hairpin at s 2 980, crashed a rider at 0.8 m/s)
         const slow = world && world.wallBrush && this.speed < (world.wallBrush.slowMs || 0);
+        if (slow && !this.crashed && !this.options.crew) this.noseOut(deltaTime);
         if (zone.kind === 'wall' && !this.crashed && !brushed && slow) {
             this.position.x -= this.velocity.x * deltaTime;
             this.position.z -= this.velocity.z * deltaTime;
@@ -5905,6 +5926,23 @@ class Vehicle {
             // Continue forward momentum but start falling
             this.velocity.y = -8; // Start falling downward
         }
+    }
+
+    // At walking pace the front wheel stops at a wall, not the middle of the bike a metre behind it: the bike is put back
+    // off the wall (at most NOSE.ms more than it came), and loses what it had into it. Along the wall it can still go
+    static get NOSE() { return { aheadM: 1.02, upM: 0.32, ms: 1.5 }; }
+
+    noseOut(deltaTime) {
+        if (typeof CrashWalls === 'undefined' || !(this.speed > 0.05)) return;
+        const N = Vehicle.NOSE, walls = this.noseWalls || (this.noseWalls = new CrashWalls(this)), nose = this.nose || (this.nose = [new THREE.Vector3()]);
+        const sin = Math.sin(this.yawAngle), cos = Math.cos(this.yawAngle);
+        nose[0].set(sin * N.aheadM, N.upM, cos * N.aheadM);
+        const put = walls.clear(nose, this.position), far = Math.hypot(put.x, put.z);
+        if (!(far > 0)) return;
+        const share = Math.min(1, (this.speed + N.ms) * deltaTime / far), into = -(sin * put.x + cos * put.z) / far;
+        this.position.x += put.x * share;
+        this.position.z += put.z * share;
+        if (into > 0) this.speed *= 1 - into;
     }
 
     // What a touch on a wall is: true for a brush (the tyres alone, at a glance), false for a crash. (nx, nz) is the

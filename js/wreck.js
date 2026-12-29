@@ -29,7 +29,13 @@ const Wreck = (() => {
         // The belt: how far it lets a chest go ahead and to a side, and the seat back (m), and how hard it holds then (a
         // second); how strongly a chest and a head come back up (1/s2) and how that dies away (1/s); how far an arm can
         // go to the dashboard and to the door (m), and how far a neck bends (rad)
-        belt: { ahead: 0.16, side: 0.16, back: 0.03, stiff: 45, chest: 26, head: 60, die: 4, dash: 0.62, door: 0.34, neck: 0.75 },
+        belt: { ahead: 0.16, side: 0.16, back: 0.03, stiff: 45, chest: 26, head: 60, die: 4, dash: 0.62, door: 0.34, neck: 0.75,
+            // (how far off the cabin's inside they keep: m)
+            room: { head: 0.06, elbow: 0.06, hand: 0.12 } },
+        // The ends of a bike that stands: its wheels' and its bars', from its middle on the road (m)
+        ends: [[0, 0.32, 1.02], [0, 0.32, -1.02], [0.38, 1, 0.42], [-0.38, 1, 0.42]],
+        // The strip of the road the camera keeps in the picture (m, from its edge to the strip's middle)
+        roadIn: 1.2,
         // At rest under these (m/s, rad/s)
         stillMs: 0.35, stillSpin: 0.3
     };
@@ -53,6 +59,25 @@ const Wreck = (() => {
             const { v, other } = this, group = groupOf(other), hit = v.riderHit;
             const heading = Number.isFinite(v.rodeYaw) ? v.rodeYaw : v.yawAngle, speed = Math.abs(Number.isFinite(v.rodeSpeed) ? v.rodeSpeed : v.speed) || 0;
             const sin = Math.sin(heading), cos = Math.cos(heading), length = CrashPhysics.KINDS.bike.length;
+            // What the bikes and the riders cannot go through, for each its own: the walls and the houses about it, and the
+            // trunk or the rock that was hit
+            const block = !group && v.riderBlock && v.riderBlock.on ? v.riderBlock : null, post = block && { x: block.x, z: block.z, r: block.r };
+            const known = typeof CrashWalls !== 'undefined' && v.environment && v.environment.route && !v.fallingOffCliff;
+            this.wallsOf = (own) => (known ? new CrashWalls(v, own ? post : null) : null);
+            if (known) {
+                v.wreckWalls = () => this.wallsOf(true);
+                // The road stops a bike by its middle: its nose is through the wall by then, and is taken back out
+                const put = this.wallsOf(true).clear(RULE.ends.map(([x, y, z]) => V(x * cos + z * sin, y, z * cos - x * sin)), v.position);
+                v.position.x += put.x; v.position.z += put.z;
+                v.group.position.x += put.x; v.group.position.z += put.z;
+                v.group.updateMatrixWorld(true);
+                // (a rider whose fall began in the bike's own step, before this, goes with it)
+                const rf = v.riderFall;
+                if (rf && rf.on) {
+                    rf.p.x += put.x; rf.p.z += put.z;
+                    if (rf.doll) { rf.doll.shift(put.x, put.z, false); rf.doll.walls = v.wreckWalls(); }
+                }
+            }
             this.mark = v.damage || (v.damage = new Damage.Body(v.group, (o) => o === v.rider || o.userData.ghost));
             this.speed = speed;
             if (!group && !(wall && hit && hit.on)) {
@@ -60,7 +85,7 @@ const Wreck = (() => {
                 // Nothing was hit: the bike goes along the road on its side
                 this.sliding = true;
                 this.severity = Math.max(0, Math.min(0.45, (speed - 8) / 60));
-                if (v.fall && !v.fall.body) Object.assign(v.fall, { hull: Tumble.hull(v.group, this.mark.meshes()), ground: this.ground });
+                if (v.fall && !v.fall.body) Object.assign(v.fall, { hull: Tumble.hull(v.group, this.mark.meshes()), ground: this.ground, walls: this.wallsOf(true) });
                 return;
             }
             const player = CrashPhysics.body('bike', { x: v.position.x, z: v.position.z, vx: sin * speed, vz: cos * speed,
@@ -90,7 +115,7 @@ const Wreck = (() => {
                 this.dropped = v.dropped = true;
                 this.severity = 0;
                 if (v.velocity && v.velocity.set) v.velocity.set((player.vx + out.a.dvx) * 0.4, 0, (player.vz + out.a.dvz) * 0.4);
-                v.fall = { kind: 'tip', t: 0, from: v.leanAngle || 0, heading: v.yawAngle, yaw: 0, down: 0, hull: Tumble.hull(v.group, this.mark.meshes()), ground: this.ground };
+                v.fall = { kind: 'tip', t: 0, from: v.leanAngle || 0, heading: v.yawAngle, yaw: 0, down: 0, hull: Tumble.hull(v.group, this.mark.meshes()), ground: this.ground, walls: this.wallsOf(true) };
                 if (group) this.shove(other, group, kind, their, out, at, n, 0);
                 return;
             }
@@ -113,13 +138,14 @@ const Wreck = (() => {
             // (its outline as the hit has left it)
             if (v.fall && v.fall.thrown) v.fall.jam = { front: this.mark.bent(v.frontWheel), rear: this.mark.bent(v.rearWheel) };
             if (v.fall && v.fall.thrown) v.fall.body = Scene.tumble(v.group, this.mark, v.fall.thrown, v.velocity, this.ground);
+            if (v.fall && v.fall.body) v.fall.body.walls = this.wallsOf(true);
             if (group) {
                 this.shove(other, group, kind, their, out, at, n, parts);
                 // The rider keeps his own way until something takes it from him, and the bike's nose going down lifts him
                 const over = Math.max(0, -(sin * nx + cos * nz)), solid = this.solidOf(group, kind);
                 v.wreckMet = { vx: player.vx * 0.72 + out.a.dvx * 0.2, vz: player.vz * 0.72 + out.a.dvz * 0.2, vy: 0.2 + over * Math.min(2.3, out.closing * 0.085), solid };
             }
-            if (spray) for (const way of [1, -1]) this.sparks(at, n.clone().multiplyScalar(way), Math.round(44 * this.severity), V(v.velocity.x, 0, v.velocity.z).multiplyScalar(0.5));
+            if (spray) for (const way of group ? [1, -1] : [1]) this.sparks(group ? at : at.clone().addScaledVector(n, 0.45), n.clone().multiplyScalar(way), Math.round(44 * this.severity), V(v.velocity.x, 0, v.velocity.z).multiplyScalar(0.5));
         }
 
         static tumble(group, mark, thrown, v, ground, grip) {
@@ -176,12 +202,14 @@ const Wreck = (() => {
             } else if (kind === 'bike') one.low = b.dvx * Math.cos(group.rotation.y) - b.dvz * Math.sin(group.rotation.y) >= 0 ? 1 : -1;
             else {
                 if (other.waveArm) other.waveArm.pose(0, 0);
-                one.belts = Belt.of(group, { vx: their.vx, vz: their.vz });
+                one.belts = Belt.of(group, { vx: their.vx, vz: their.vz }, 0, kind);
             }
             if (kind === 'bike') {
                 const pace = Math.hypot(one.vx - their.vx, one.vz - their.vz), yaw = group.rotation.y;
                 const mark = other.damage || (other.damage = new Damage.Body(group, (o) => o === rider));
                 one.body = Scene.tumble(group, mark, { into: pace > 0 ? -(b.dvx * Math.sin(yaw) + b.dvz * Math.cos(yaw)) / pace : 0, closing: out.closing, side: -one.low, spin: one.spin }, { x: one.vx, z: one.vz }, this.ground, RULE.grip);
+                if (one.body) one.body.walls = this.wallsOf(false);
+                if (one.doll) one.doll.walls = this.wallsOf(false);
             } else one.tilt = this.tilt(one.from, one.from.yaw, kind);
             this.bodies.push(one);
         }
@@ -407,17 +435,30 @@ const Wreck = (() => {
             return this.bodies.every(one => Math.hypot(one.vx, one.vz) <= RULE.stillMs && !(one.body ? turns(one.body) : Math.abs(one.spin) > RULE.stillSpin) && !(one.doll && one.doll.pace() > RULE.stillMs));
         }
 
-        // What the camera has to hold: every vehicle and rider the crash has reached, and how far each goes round its middle (m)
+        // What the camera has to hold: every vehicle and rider the crash has reached, and how far each goes round its middle (m).
+        // For a bike or a rider off the road, the nearest strip of the road too: how far off they are shows against it
         cast() {
             const { v } = this, rf = v.riderFall, list = [], add = (x, y, z, r) => list.push({ x, y, z, r });
             add(v.position.x, v.position.y + 0.5, v.position.z, 1.1);
-            if (rf && rf.on) add(rf.p.x, rf.p.y, rf.p.z, 0.9);
+            this.roadside(v.position, add);
+            if (rf && rf.on) { add(rf.p.x, rf.p.y, rf.p.z, 0.9); this.roadside(rf.p, add); }
             for (const one of this.bodies) {
                 const p = one.group.position, { length } = CrashPhysics.kindOf(one.kind);
                 add(p.x, p.y + 0.5, p.z, length / 2);
                 if (one.doll) { const m = one.doll.middle(this.vm || (this.vm = V())); add(m.x, m.y, m.z, 0.9); }
             }
             return list;
+        }
+
+        // The nearest edge of the ride's road to a place off it, ROAD_IN m in from the edge
+        roadside({ x, z }, add) {
+            const { v } = this, route = v.environment && v.environment.route;
+            if (!route || !route.points || route.points.length < 2 || typeof route.nearestSegment !== 'function') return;
+            const last = route.points.length - 2, at = v.currentRoadSegment || 0, clamp = i => Math.max(0, Math.min(last, i));
+            const on = route.nearestSegment(x, z, clamp(at - 40), clamp(at + 40), this.roadAt || (this.roadAt = {})), dx = x - on.x, dz = z - on.z, far = Math.hypot(dx, dz), half = on.width / 2;
+            if (!(far > half)) return;
+            const out = (half - RULE.roadIn) / far;
+            add(on.x + dx * out, on.y + 0.1, on.z + dz * out, RULE.roadIn);
         }
 
         // One step of the physics' own time
@@ -595,8 +636,26 @@ const Wreck = (() => {
     // The people in a car, each a loose body on the seat with the belt on: the chest hangs from the hips and is caught by
     // the belt, the head goes on from the neck, and the arms fly off the wheel or the lap (People.sit has the joints and
     // whose each vertex is). All of it is in the car's own axes, where the car's changes of speed throw them
+    // The inside of each car's cabin, in the axes of its model (m, y from the road): planes [x, y, z, how far out], none of
+    // the people's places past any of them. As the models are: the roof's lining, the doors, the side windows (which lean
+    // in to the roof), the windscreen and what is behind the last seat
+    const CABINS = {
+        hatchback: [[0, 1, 0, 1.38], [1, 0, 0, 0.82], [1, 0.4, 0, 1.24], [0, 1.775, 1, 2.79], [0, 0, -1, 1.5]],
+        van: [[0, 1, 0, 1.75], [1, 0, 0, 0.83], [1, 0.1, 0, 0.99], [0, 0.88, 1, 2.27], [0, 0, -1, 0.12]],
+        sports: [[0, 1, 0, 1.18], [1, 0, 0, 0.78], [1, 0.9, 0, 1.66], [0, 1.7, 1, 2.16], [0, 0, -1, 0.98]],
+        camper: [[0, 1, 0, 2.02], [1, 0, 0, 0.93], [0, 1.133, 1, 4.34], [0, 0, -1, 3.44]],
+        coach: [[0, 1, 0, 3.39], [1, 0, 0, 1.24], [0, 0.35, 1, 6.8], [0, 0, -1, 5.66]]
+    };
+    CABINS.estate = CABINS.hatchback;
+    // (a plane to a side stands for both sides)
+    const planesOf = (kind) => (CABINS[kind] || []).flatMap(([x, y, z, far]) => (x ? [1, -1] : [1]).map(side => {
+        const long = Math.hypot(x, y, z);
+        return { n: V(x * side / long, y / long, z / long), far: far / long };
+    }));
+
     const Belt = {
-        of(group, was, spin = 0) {
+        CABINS, planesOf,
+        of(group, was, spin = 0, kind = '') {
             let people = null;
             const apart = [];
             // (the levels further off have dark panes and nobody: People)
@@ -607,7 +666,7 @@ const Wreck = (() => {
             at.setUsage(THREE.DynamicDrawUsage); normal.setUsage(THREE.DynamicDrawUsage);
             people.geometry = geometry;
             people.frustumCulled = false;
-            const folk = shape.userData.folk.map(body => new Belt.Body(body));
+            const folk = shape.userData.folk.map(body => new Belt.Body(body, planesOf(kind)));
             const last = { vx: was.vx, vz: was.vz, spin };
             return {
                 folk,
@@ -632,7 +691,8 @@ const Wreck = (() => {
     };
 
     Belt.Body = class {
-        constructor(body) {
+        // `cabin` the planes that shut the cabin in (planesOf)
+        constructor(body, cabin = []) {
             const point = (p, on, hold) => ({ p: p.clone(), rest: p.clone(), v: V(), on, far: p.distanceTo(on.p || on), hold });
             const B = RULE.belt;
             this.body = body;
@@ -649,6 +709,27 @@ const Wreck = (() => {
             this.lap = body.hip.y + 0.09 * body.size;
             this.w = V();
             this.u = V();
+            // Each place keeps this far off the cabin's inside: the hair, a sleeve, the fingers past the wrist (less where
+            // the seat has it nearer than that)
+            const room = (one, much) => { one.room = cabin.map(({ n, far }) => ({ n, far: Math.max(one.rest.dot(n), far - much) })); };
+            room(this.crown, RULE.belt.room.head);
+            for (const { elbow, hand } of this.arms) { room(elbow, RULE.belt.room.elbow); room(hand, RULE.belt.room.hand); }
+        }
+
+        // `one` inside the cabin and still as far from what it hangs on as it is long
+        inside(one) {
+            const { p, room, far } = one, on = one.on.p || one.on;
+            if (!room) return;
+            for (let go = 0; go < 8; go++) {
+                let out = false;
+                for (const { n, far: most } of room) {
+                    const over = p.dot(n) - most;
+                    if (over > 1e-4) { p.addScaledVector(n, -over); out = true; }
+                }
+                if (!out) return;
+                const long = w2(p, on);
+                if (long > 1e-6) p.sub(on).multiplyScalar(far / long).add(on);
+            }
         }
 
         step(dt, { x, z, spin, turn }) {
@@ -693,6 +774,7 @@ const Wreck = (() => {
                 }
                 const on = one.on.p || one.on, far = w2(p, on);
                 if (far > 1e-6) p.set(on.x + (p.x - on.x) * one.far / far, on.y + (p.y - on.y) * one.far / far, on.z + (p.z - on.z) * one.far / far);
+                this.inside(one);
                 v.subVectors(p, w).divideScalar(h);
                 if (one === this.neck) {
                     this.between(this.turn, this.neck.rest, this.hip, p, this.hip);
@@ -751,7 +833,7 @@ class CrashCine {
     // HOLD_S by the clock on the wall at HOLD, then the world at SLOW (a hard hit the slower) for SHOW_S of its own time
     // (a hard hit the longer), then back to full over EASE_S. AWAY_M off, LOW_M up, going in by IN_M over the shot
     static get TUNING() {
-        return { HOLD_S: 0.09, HOLD: 0.03, SLOW: [0.34, 0.15], SHOW_S: [0.32, 0.72], EASE_S: 0.35, IN_S: 0.28, AWAY_M: 8.2, IN_M: 1.6, LOW_M: 1.5, OVER_GROUND_M: 0.4, FOV: 44, LEAST: 0.15, LEAST_HIT: 0.45, BIKES_MS: 10,
+        return { HOLD_S: 0.09, HOLD: 0.03, SLOW: [0.34, 0.15], SHOW_S: [0.32, 0.72], EASE_S: 0.35, IN_S: 0.28, AWAY_M: 8.2, IN_M: 1.6, LOW_M: 1.5, OVER_GROUND_M: 0.4, OVER_GRASS_M: 5, FOV: 44, LEAST: 0.15, LEAST_HIT: 0.45, BIKES_MS: 10,
             // Everything in the crash stays in the picture (Wreck.Scene.cast), in this share of it (the bars take some of
             // its height) and in WIDE of its width, from no further than MOST_M
             SHARE: 0.58, WIDE: 0.64, MOST_M: 150 };
@@ -796,7 +878,7 @@ class CrashCine {
 
     eye(a, u) {
         const T = CrashCine.TUNING, back = this.back || 0, r = T.AWAY_M - T.IN_M * u + back, x = this.at.x + Math.sin(a) * r, z = this.at.z + Math.cos(a) * r, under = this.ground(x, z);
-        let y = Math.max(this.at.y - 0.7 + this.low + back * 0.2, Number.isFinite(under) ? under + T.OVER_GROUND_M : -Infinity);
+        let y = Math.max(this.at.y - 0.7 + this.low + back * 0.2, Number.isFinite(under) ? under + T.OVER_GROUND_M + Math.min(T.OVER_GRASS_M, back * 0.2) : -Infinity);
         // (from further off a rise of the land may stand between: up until it sees over)
         if (back > 1) for (const f of [0.3, 0.45, 0.6, 0.75, 0.9]) {
             const land = this.ground(this.at.x + (x - this.at.x) * f, this.at.z + (z - this.at.z) * f);
