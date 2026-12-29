@@ -7,7 +7,7 @@ const Tumble = (() => {
         // nose over tail, round, and over its side (m2)
         middleM: 0.52, about: [0.3, 0.27, 0.09],
         // On the road: how much of a knock comes back, the grip of metal on it, and of a wheel that rolls
-        bounce: 0.12, grip: 0.65, roll: 0.03,
+        bounce: 0.12, grip: 0.9, roll: 0.03,
         // The turning dies by this a second in the air, and by the second on the ground
         dieS: [0.25, 2.2],
         // At a front-on hit the rear comes up at no more than this (rad/s): the weight then rises to under the point where
@@ -75,6 +75,8 @@ const Tumble = (() => {
             this.c = own.clone().applyQuaternion(this.q).add(group.position);
             // What it cannot go through (CrashWalls), and how far that has moved it along the ground in the last step
             this.walls = null;
+            // How much more than a road the ground at (x, z) holds it (Vehicle.groundHolds)
+            this.holds = null;
             this.put = { x: 0, z: 0 };
             Object.assign(this, { r: V(), at: V(), n: V(0, 1, 0), t: V(), k: V(), a: V(), b: V(), forward: V(), up: V(), back: new THREE.Quaternion(), turn: new THREE.Quaternion() });
         }
@@ -130,6 +132,7 @@ const Tumble = (() => {
                 deep = Math.max(deep, -over);
             }
             this.touches = down.length;
+            const grip = this.grip * (down.length && this.holds ? this.holds(c.x, c.z) : 1);
             if (this.walls) this.against(down);
             for (let pass = 0; pass < RULE.passes && down.length; pass++) for (const one of down) {
                 r.set(one.x, one.y, one.z);
@@ -146,7 +149,7 @@ const Tumble = (() => {
                 const slides = t.length();
                 if (slides < 1e-4) continue;
                 t.divideScalar(-slides);
-                this.push(r, t, Math.min(take(t, slides), this.grip * push));
+                this.push(r, t, Math.min(take(t, slides), grip * push));
             }
             w.multiplyScalar(Math.exp(-(down.length ? RULE.dieS[1] : RULE.dieS[0]) * dt));
             if (deep > 0) c.y += deep;

@@ -282,6 +282,15 @@ describe('the loose rider', () => {
         const far = dt => { const d = doll(15, 1, [3, 0, 0]); run(d, 0.5, dt); return d.middle(new THREE.Vector3()).z; };
         expect(Math.abs(far(1 / 240) - far(1 / 60))).toBeLessThan(1);
     });
+
+    test('slides to a stop about as soon as his bike does, and sooner on soft ground', () => {
+        // (over many speeds: one tumble is a chance)
+        const far = soft => { let sum = 0, n = 0; for (let v = 18; v <= 26; v += 0.5) for (const roll of [-3, 3]) { const d = doll(v, 0.3, [0.4, 0, roll]); if (soft) d.holds = () => 1.35; run(d, 6, 1 / 120); sum += d.middle(new THREE.Vector3()).z / (v * v / (2 * 9.81)); n++; } return sum / n; };
+        const road = far(false);
+        expect(road).toBeLessThan(1.25);
+        expect(road).toBeGreaterThan(0.7);
+        expect(far(true)).toBeLessThan(road);
+    });
 });
 
 describe('the people in a car', () => {

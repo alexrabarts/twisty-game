@@ -2650,7 +2650,7 @@ class Vehicle {
                 // (on its side in the world it scrapes to a stop at slideG of gravity, as its rider does beside it)
                 const going = Math.hypot(this.velocity.x, this.velocity.z);
                 const slide = this.fall && this.fall.body ? 1 : this.worldPhysics && this.fall && this.fall.hull
-                    ? Math.max(0, 1 - Vehicle.FALL.slideG * 9.81 * deltaTime / Math.max(1e-6, going)) : Math.pow(0.98, deltaTime * 60);
+                    ? Math.max(0, 1 - Vehicle.FALL.slideG * this.groundHolds(this.position.x, this.position.z) * 9.81 * deltaTime / Math.max(1e-6, going)) : Math.pow(0.98, deltaTime * 60);
                 this.velocity.x *= slide;
                 this.velocity.z *= slide;
 
@@ -4361,6 +4361,13 @@ class Vehicle {
         this.rider.position.x = (this.riderBasePos ? this.riderBasePos.x : 0) + lean.shift;
     }
 
+    // How much more than a hard road the ground at (x, z) holds what slides on it: 1 on a road, SlideMarks.SOFT_GRIP on
+    // grass and earth, where a peg or a shoulder digs in
+    groundHolds(x, z) {
+        const marks = this.marks;
+        return marks && marks.soft(x, z, this.currentRoadSegment === undefined ? null : this.currentRoadSegment) ? SlideMarks.SOFT_GRIP : 1;
+    }
+
     // A lowside or a fall at walking pace, drawn as it happens (Vehicle.FALL). The crash itself, the slide of the
     // bike along the road and the restart are the physics', unchanged: this is only how the bike and the rider are
     // drawn from the moment the crash is called. The bike goes down from the lean it had to its side over `downS`
@@ -4638,6 +4645,7 @@ class Vehicle {
                 if (this.riderBlock) this.riderBlock.on = false;
             }
             rf.doll = new Ragdoll.Doll(rig, { v: rf.v, spin, ground: (x, z) => this.riderGroundY(x, z), solid: met && met.solid });
+            rf.doll.holds = (x, z) => this.groundHolds(x, z);
             if (this.wreckWalls) rf.doll.walls = this.wreckWalls();
         }
     }
@@ -6544,7 +6552,7 @@ Vehicle.TAIL_LIGHT_INTENSITY = 1.0;
 // Seconds of riding the line capture's hold looks ahead for a tight bend (Vehicle.tightAhead)
 Vehicle.HOLD_LOOK_S = 1.5;
 
-Vehicle.FALL = Object.freeze({ downS: 0.45, tipS: 0.8, spin: 0.07, spinMax: 1.3, sparkS: 0.08, sparkSpeed: 4, slideG: 0.75 });
+Vehicle.FALL = Object.freeze({ downS: 0.45, tipS: 0.8, spin: 0.07, spinMax: 1.3, sparkS: 0.08, sparkSpeed: 4, slideG: 1 });
 
 // How the rider comes off, by what caused the crash. Whoever raises a crash names the class of its cause
 // (this.crashWhy: the third argument of worldCrash, or set beside `crashed = true`), and this one table gives the kind
