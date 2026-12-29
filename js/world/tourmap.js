@@ -207,7 +207,7 @@ const WorldMap = {
 
     // The relief: the far land of each data folder, the finest level that holds a point (the level of 250 m blended
     // into the level of 800 m over its last 2 km, so no edge shows)
-    async loadGrids(fetcher = (url) => fetch(url)) {
+    async loadGrids(fetcher = (url) => fetch(typeof window !== 'undefined' && window.stamped ? window.stamped(url) : url)) {
         const folders = typeof WorldTour !== 'undefined' ? Object.keys(WorldTour.folders()) : ['world/'];
         const read = async (url) => {
             try {

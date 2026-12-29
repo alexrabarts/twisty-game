@@ -4014,3 +4014,7 @@ The owner: "move the end of leg 3 stop to Wassen". Legs 3 and 4 now meet on the 
 - **`tools/world/movestop.mjs` can move a stop by kilometres**: it first puts the old line at the ride's nearest place to the new stop.
 - **Three mapped houses stood on the plots of the new stop** and are taken out; the ways to doors were made again (`access.mjs`), and one stand more is on the two legs (`stands.mjs`).
 - **The two legs' boards start new** (versions 4 and 2). The ids keep the name of Göschenen, as times, ghosts and settings are kept under an id. The server takes the new times once its functions are deployed again.
+
+## A release reaches the player's browser at once (2026-12-29)
+
+The owner's map still named Göschenen eight minutes after leg 3 moved to Wassen. The release was right; the site's cache tells a browser to keep each script for four hours. Every file of ours now carries a stamp of its content in its address (`tools/stamp.mjs`), so a new release has new addresses. The check after a release had added a query of its own to each address, and so never saw it.

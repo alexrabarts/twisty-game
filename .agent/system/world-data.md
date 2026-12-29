@@ -468,3 +468,7 @@ Probes: `node tools/terrain-check.mjs world-window,world-budget,world-ground,wor
 - The `roadPath` grep gate (W-P6c) allowlists `js/world/legroute.js`, `js/environment.js`, `js/sceneassets.js`, `tools/terrain-check.mjs`, `tools/village-shots.mjs` and now `tools/world/capture-baseline.mjs`, which reads `roadPath` of the a9e8add tree on purpose.
 - `functions/world-courses.json` is read by the server (the world boards, 2026-11-30): a world ride opens its own session at its start (`Game.beginGhostRide`), records each checkpoint and the finish, and sends the time with its trace from the finish card (`.agent/system/ui.md`, "Ghosts").
 - The committed `world/**/*.bin` files are binary on purpose (Pages-hosted, 1.3 MB).
+
+## Stamps: a release reaches a player's browser
+
+The site's cache (Cloudflare) tells a browser to keep `.js`, `.css`, `.bin` and pictures for four hours. A player's page therefore went on with old files after a release, or with new JSON and old `.bin` files. Every address of ours carries `?v=` and a hash of the content: a script and a style sheet each its own, what the game loads later one for each folder (`window.FILE_STAMPS`, read by `window.stamped`). `index.html` is kept for ten minutes only. Run `node tools/stamp.mjs` before a release; `tests/unit/stamp.test.js` fails until then. Code that loads a file of ours passes its address through `window.stamped`.

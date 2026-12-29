@@ -23,7 +23,8 @@ const Garage = {
 
     // The picture of a rider on a bike of theirs, in their first outfit
     picture(rider, bike) {
-        return `${Garage.DIR}${rider}-${bike}.webp`;
+        const url = `${Garage.DIR}${rider}-${bike}.webp`;
+        return typeof window !== 'undefined' && window.stamped ? window.stamped(url) : url;
     },
 
     // The bike's weight on the ground: a soft dark patch under each tyre, wide enough to be seen past it (ContactShadow's
