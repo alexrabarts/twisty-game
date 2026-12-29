@@ -2864,7 +2864,9 @@ void main() {`)
             // (a hut's footing a hair inside its boards: on one plane they came through each other by turns)
             const walls = home.plain ? { x: b.x, z: b.z, heading: b.heading, along: b.d * Scenery.HUT_FOOT_SHARE, across: b.w * Scenery.HUT_FOOT_SHARE } : Scenery.wallRect(home, b.x, b.z, pose.turn, pose.scale[0], pose.centre);
             // The floor on the highest land under the walls, a footing down to the lowest (Scenery.footing)
-            const foot = yield* self.footingSteps(walls, Scenery.HOUSE_RING_M);
+            // (and on the land of the same ring round a hut as round its whole footprint)
+            const inset = home.plain ? Math.max(b.w, b.d) * (1 - Scenery.HUT_FOOT_SHARE) / 2 : 0;
+            const foot = yield* self.footingSteps(walls, Scenery.HOUSE_RING_M + inset);
             if (!foot || foot.land.high - foot.land.low > Scenery.FOOTING_MAX_M) return null;
             rotation.setFromAxisAngle(up, pose.turn);
             scale.set(pose.scale[0], pose.scale[1], pose.scale[2]);

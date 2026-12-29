@@ -472,6 +472,11 @@ class Game {
         if (typeof WorldSights !== 'undefined' && typeof SceneAssets !== 'undefined') {
             WorldSights.load(environment, SceneAssets.loadModel).then(sights => { if (this.environment === environment) this.sights = sights; });
         }
+        // Firewood and benches by the houses and fences by the pastures (js/world/farmyard.js), by rule
+        this.farmyard = null;
+        if (typeof Farmyard !== 'undefined' && typeof SceneAssets !== 'undefined') {
+            Farmyard.load(environment, SceneAssets.loadModel).then(yard => { if (this.environment === environment) this.farmyard = yard; else yard.dispose(); });
+        }
         // The cable cars the folder shows (js/world/cablecars.js), where its manifest names them
         this.cableCars = null;
         if (typeof WorldCableCars !== 'undefined' && typeof SceneAssets !== 'undefined') {
@@ -4405,6 +4410,7 @@ class Game {
             // (the old forts at the top of leg 3's hidden track, js/world/forts.js)
             if (this.forts) this.forts.update(drone ? drone.streamAt : this.vehicle.position);
             if (this.sights) this.sights.update(drone ? drone.streamAt : this.vehicle.position);
+            if (this.farmyard) this.farmyard.update(drone ? drone.streamAt : this.vehicle.position);
             if (this.cableCars && this.cableCars.env === this.environment) this.cableCars.update(rawDeltaTime, this.camera, this.renderer.domElement.height);
             this.updateTubeAdaptation(simulatedThisFrame);
             this.watchLand();
