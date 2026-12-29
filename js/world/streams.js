@@ -498,6 +498,10 @@ vec2 streamRipple;
     float edge = halfW * (0.76 + 0.6 * (stones - 0.5) + 0.35 * (broad - 0.5)) + 0.06;
     float soft = 0.10 + 0.07 * halfW;
     float water = 1.0 - smoothstep(edge - soft, edge + soft, across);
+    // A glacier's river runs low in late summer and parts round bars of its own gravel, more of them toward its sides
+    float bar = smoothstep(0.05, 0.6, vStreamEye.z) * smoothstep(3.0, 5.0, halfW) * (1.0 - smoothstep(0.35, 0.7, white));
+    if (bar > 0.0) bar *= smoothstep(0.44, 0.50, texture2D(tStreamNoise, vStreamAt / 2300.0 + 0.17).r * 0.8 + 0.2 * stones + 0.16 * (across / halfW - 0.55));
+    water *= 1.0 - bar;
     float bank = (1.0 - smoothstep(halfW * 0.9, vStream.w, abs(vFlow.y) + (stones - 0.5) * 0.7)) * mix(0.75, 0.45, small * close);
     // White where it breaks: in patches down a slow river, in most of a hillside's brook, in all of a fall
     // (and always against a boulder, where it stands and flickers while the river runs past)
@@ -531,7 +535,7 @@ vec2 streamRipple;
     streamFoam *= water * (1.0 - rock);
     streamWater = water * (1.0 - rock);
     // (a strip held to a pixel lets the land through by as much as it was widened)
-    streamAlpha = max(max(bank, into * smoothstep(0.02, 0.2, deep)), water * mix(0.80, 0.97, max(streamFoam, smoothstep(0.5, 3.0, halfW)))) * vStream.z;
+    streamAlpha = max(max(max(bank, bar * into), into * smoothstep(0.02, 0.2, deep)), water * mix(0.80, 0.97, max(streamFoam, smoothstep(0.5, 3.0, halfW)))) * vStream.z;
     streamAlpha *= mix(1.0, 1.0 / vStream.x, 0.8) * (1.0 - smoothstep(uStreamFade.x, uStreamFade.y, vStream.y));
     streamRipple = ((one.rg - 0.5) * 0.7 + (two.gr - 0.5) * 0.5 * (1.0 - 0.6 * calm)) * (1.0 - 0.6 * calm) * water * (1.0 - smoothstep(60.0, 260.0, vStream.y));
     diffuseColor.a = streamAlpha;
@@ -570,7 +574,7 @@ normal = normalize(normal + (viewMatrix * vec4(streamRipple.x, 0.0, streamRipple
             shader.fragmentShader = swap(swap(swap(swap(shader.fragmentShader, '#include <common>', S.fragment), '#include <color_fragment>', S.colour), '#include <roughnessmap_fragment>', S.rough), '#include <normal_fragment_maps>', S.normal);
             shader.fragmentShader = swap(shader.fragmentShader, '#include <lights_fragment_end>', S.lights);
         };
-        material.customProgramCacheKey = () => 'world-streams-milk';
+        material.customProgramCacheKey = () => 'world-streams-bars';
         if (typeof LandShade !== 'undefined') LandShade.haze(material);
         Streams.sharedMaterial = material;
         return material;

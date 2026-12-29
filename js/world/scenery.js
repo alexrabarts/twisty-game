@@ -2602,6 +2602,9 @@ void main() {`)
         return step.value;
     }
 
+    // The share of the open wood's trees that stand in alder scrub (TerrainMesh.isScrub); the rest there are bushes
+    static get SCRUB_TREES() { return 0.4; }
+
     // The same in steps, a row of cells at a time (WorldStreamer: a build no frame waits on whole)
     *treeSitesSteps(tile, cover) {
         const sites = [];
@@ -2622,12 +2625,13 @@ void main() {`)
                 if (this.ground.town && this.ground.town.pavedShare(x, z) > 0) continue;
                 const y = this.ground.tileHeight(x, z);
                 if (y === null || y > 2300) continue;
-                const roll = Scenery.hash(ix, iz, 4);
-                const kind = cls === 5 ? 'bush' : y > 1750 || roll < 0.6 ? (cls === 2 && roll < 0.2 ? 'bush' : 'conifer') : 'broadleaf';
+                const roll = Scenery.hash(ix, iz, 4), scrub = TerrainMesh.isScrub(cls, y);
+                const kind = cls === 5 ? 'bush' : y > 1750 || roll < 0.6 ? (cls === 2 && (roll < 0.2 || (scrub && roll > Scenery.SCRUB_TREES)) ? 'bush' : 'conifer') : 'broadleaf';
                 const shapes = this.shapesOf(kind);
                 if (!shapes.length) continue;
                 const shape = Scenery.pickShape(shapes, Scenery.hash(ix, iz, 5), y);
-                const scale = 0.8 + 0.6 * Scenery.hash(ix, iz, 6);
+                // (a green alder is taller than a rider, twice an alpine rose)
+                const scale = (0.8 + 0.6 * Scenery.hash(ix, iz, 6)) * (scrub && kind === 'bush' ? 1.8 : 1);
                 // Each tree its own girth and its own green: a crown 0.88 to 1.12 as wide for its height, and a tint
                 // (Scenery.treeTint) darker or lighter and toward yellow or blue
                 const width = 0.88 + 0.24 * Scenery.hash(ix, iz, 8);

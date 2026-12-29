@@ -502,8 +502,8 @@ if (edgeAt > 0.0) {
     // mountain read as a blur. From `fromM` metres off, whole at `fullM`; the smallest pattern is `share` of the distance
     // (about 3 pixels of a screen 900 high), and it tilts the light by `tilt`, more on a steep slope.
     // Where the land is a wood, crowns of `crownM` metres, or of `crownPx` of the distance where that is more, tilted by `crownTilt`,
-    // coming in over `woodM`, and nearer, over `floorM`, the dark floor of a wood between the modelled trees
-    static get FAR() { return { fromM: 250, fullM: 1100, share: 0.003, leastM: 2, tilt: 0.12, tiltSteep: 0.34, crownM: 6, crownPx: 0.0065, crownTilt: 0.35, woodM: [350, 900], floorM: [50, 220] }; }
+    // coming in over `woodM`; alder scrub (TerrainMesh.scrubShares) has crowns of `bushM` over `scrubM`, of the tone `scrub`; and nearer, over `floorM`, the dark floor of a wood between the modelled trees
+    static get FAR() { return { fromM: 250, fullM: 1100, share: 0.003, leastM: 2, tilt: 0.12, tiltSteep: 0.34, crownM: 6, crownPx: 0.0065, crownTilt: 0.35, woodM: [350, 900], floorM: [50, 220], bushM: 3.2, scrubM: [30, 120], scrub: [0.031, 0.049, 0.026] }; }
     static get FAR_GLSL() {
         const F = LandShade.FAR, f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
         return `
@@ -545,8 +545,8 @@ vec4 landCrowns(vec2 p, float size) {
     return c.x > a.x ? c : a;
 }
 // The crowns at a distance: of a size that holds ${f(F.crownPx)} of the distance, doubled a step at a time, two steps mixed
-vec4 landWood(vec2 p, float dist) {
-    float step2 = log2(max(1.0, dist * ${f(F.crownPx)} / ${f(F.crownM)})), size = ${f(F.crownM)} * pow(2.0, floor(step2));
+vec4 landWood(vec2 p, float dist, float least) {
+    float step2 = log2(max(1.0, dist * ${f(F.crownPx)} / least)), size = least * pow(2.0, floor(step2));
     return mix(landCrowns(p, size), landCrowns(p, size * 2.0), smoothstep(0.3, 0.7, fract(step2)));
 }`;
     }
@@ -724,10 +724,26 @@ vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standT
         // (a glade here and there)
         float glade = landNoise(vLandPos.xz * 0.011);
         wood *= smoothstep(0.24, 0.36, glade);
-        vec4 crown = landWood(vLandPos.xz, dist);
+        vec4 crown = landWood(vLandPos.xz, dist, ${f(LandShade.FAR.crownM)});
         diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * vec3(1.0, 0.86, 0.9) * (0.38 + (0.9 + 0.5 * crown.y) * crown.x) * (0.7 + 0.7 * glade), wood);
         landTilt = mix(landTilt, crown.zw * ${f(LandShade.FAR.crownTilt)}, wood);
     }
+    #ifdef LAND_SCRUB
+    // Alder scrub: closed bushes with a gap of grass here and there, its edge ragged
+    float scrub = max(0.0, vClump - 1.0) * uDetail;
+    if (scrub > 0.0) {
+        scrub = smoothstep(0.3, 0.55, scrub + (landNoise(vLandPos.xz * 0.07) - 0.5) * 0.5) * smoothstep(0.22, 0.34, landNoise(vLandPos.xz * 0.021 + 9.0)) * smoothstep(${f(LandShade.FAR.scrubM[0])}, ${f(LandShade.FAR.scrubM[1])}, dist);
+        if (scrub > 0.0) {
+            vec4 bush = landWood(vLandPos.xz + 13.0, dist, ${f(LandShade.FAR.bushM)});
+            // (thickets some metres across, some dark and some pale: bushes all alike are a sheet of one pattern)
+            float thicket = landNoise(vLandPos.xz * 0.11 + 4.0), hill = landNoise(vLandPos.xz * 0.013);
+            scrub *= 0.45 + 0.55 * smoothstep(0.25, 0.45, thicket + bush.x * 0.25);
+            vec3 tone = mix(vColor.rgb * 0.8, vec3(${LandShade.FAR.scrub.join(', ')}), 0.7);
+            diffuseColor.rgb = mix(diffuseColor.rgb, tone * (0.5 + (0.55 + 0.6 * bush.y) * bush.x) * (0.55 + 0.5 * thicket + 0.5 * hill), scrub);
+            landTilt = mix(landTilt, bush.zw * ${f(LandShade.FAR.crownTilt)}, scrub);
+        }
+    }
+    #endif
 }` : stone ? `#include <color_fragment>
 {
     // Dry-stone granite (LandShade.STONE): courses of their own height that wander up and down, blocks of mixed length

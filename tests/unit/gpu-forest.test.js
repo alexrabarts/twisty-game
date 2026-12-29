@@ -3,8 +3,8 @@ import { loadGame, loadScript } from '../helpers/load-game.js';
 
 const cut = f => loadScript(f).replace(/if \(typeof module[\s\S]*$/, '');
 const { THREE } = new Function('self', `${loadScript('vendor/three-gpu.js')}\nreturn { THREE };`)(globalThis);
-const { Scenery, WorldData } = loadGame(undefined, []);
-const { GpuForest } = new Function('THREE', 'Scenery', 'WorldData', `const Roadside = {};\n${cut('gpu/stock.js')}\n${cut('gpu/leaves.js')}\n${cut('gpu/forest.js')}\nreturn { GpuForest };`)(THREE, Scenery, WorldData);
+const { Scenery, WorldData, TerrainMesh } = loadGame(undefined, []);
+const { GpuForest } = new Function('THREE', 'Scenery', 'WorldData', 'TerrainMesh', `const Roadside = {};\n${cut('gpu/stock.js')}\n${cut('gpu/leaves.js')}\n${cut('gpu/forest.js')}\nreturn { GpuForest };`)(THREE, Scenery, WorldData, TerrainMesh);
 
 const F = GpuForest.FLOATS;
 const shape = (kind, name) => ({ kind, name, share: 1, high: 1 });
@@ -35,6 +35,11 @@ describe('the trees of a wood', () => {
             expect(Math.floor(list[i + 12] / M)).toBe(3);
             expect(Math.floor(list[i + 14] / M)).toBe(-2);
         }
+    });
+
+    test('alder scrub, the open wood high up, keeps SCRUB_TREES of its trees', () => {
+        const share = count(grown(land(1700), 2)) / count(grown(land(1200), 2));
+        expect(Math.abs(share - Scenery.SCRUB_TREES)).toBeLessThan(0.15);
     });
 
     test('none stands above the tree line, nor where the road or a house is', () => {
