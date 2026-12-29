@@ -2573,6 +2573,7 @@ class Traffic {
             if (car.waiting) return;
             // (one that was hit is the wreck's until the road is clear: Wreck)
             if (car.wrecked) return;
+            car.playerAt = playerPosition && playerPosition.isVector3 ? playerPosition : null;
             car.update(deltaTime);
             if (world && player) car.greet(deltaTime, playerPosition);
             
@@ -3269,6 +3270,28 @@ class Car {
         if (typeof CarModels !== 'undefined') CarModels.dress(this);
     }
     
+    // On its four wheels on the drawn ground, tilted across the road as well as along it. Near the player only, eased
+    // in between STAND_M's two distances: further off the tilt cannot be seen, and each wheel's ground is a search
+    standOnGround() {
+        const ground = this.environment.ground, at = this.playerAt;
+        if (!at || !ground || !ground.locate || typeof WorldGround === 'undefined') return;
+        const g = this.carGroup, [near, far] = Car.STAND_M;
+        const share = Math.max(0, Math.min(1, (far - Math.hypot(g.position.x - at.x, g.position.z - at.z)) / (far - near)));
+        if (!share || Math.abs(g.position.y - at.y) > far) return;
+        const scratch = this.standScratch || (this.standScratch = { hint: {}, loc: {}, out: {} });
+        const reach = Vehicle.GROUND.segments;
+        scratch.hint.start = Math.max(0, this.currentSegment - reach);
+        scratch.hint.end = Math.min(this.environment.route.unitCount - 1, this.currentSegment + reach);
+        const yAt = scratch.yAt || (scratch.yAt = (x, z) => ground.drawnY(ground.locate(x, z, scratch.hint, scratch.loc)));
+        const stood = WorldGround.stand(yAt, g.position.x, g.position.z, g.rotation.y, (this.spec && this.spec.wheelbase) || 2.7, ((this.spec && this.spec.width) || 1.8) * 0.8, scratch.out);
+        if (!stood) return;
+        g.rotation.x += (stood.pitch - g.rotation.x) * share;
+        g.rotation.z = stood.roll * share;
+        g.position.y += (stood.y + 0.32 / (Math.cos(stood.pitch) * Math.cos(stood.roll)) - g.position.y) * share;
+    }
+
+    static get STAND_M() { return Car.standM || (Car.standM = Object.freeze([110, 160])); }
+
     updatePosition() {
         const route = this.environment.route;
         // A world car is its lane line: a roadworks detour is a leg system, and a world builds no roadworks
@@ -3282,6 +3305,8 @@ class Car {
             const behind = laneOf(route, this, u - this.direction * reach, this.pitchBehind || (this.pitchBehind = {}));
             this.carGroup.rotation.order = 'YXZ';
             this.carGroup.rotation.x = -Math.atan2(ahead.y - behind.y, Math.hypot(ahead.x - behind.x, ahead.z - behind.z) || 1);
+            this.carGroup.rotation.z = 0;
+            this.standOnGround();
             return;
         }
         const road = route.sampleAt(this.currentSegment, this.segmentProgress, this.roadSample || (this.roadSample = {}));
@@ -3642,6 +3667,9 @@ class RoadBike extends Car {
         this.lean += (want - this.lean) * Math.min(1, L.rate * deltaTime);
         this.stand.rotation.z = this.lean;
     }
+
+    // (a bike stays upright on a side slope: it leans for its bends alone)
+    standOnGround() {}
 
     checkCollision(playerPosition, box = null) {
         return !!this.modelled && super.checkCollision(playerPosition, box);
@@ -4657,7 +4685,7 @@ class AIMotorcycle {
     }
 
     // The model takes the body's pose: its place and height on the ground, its heading, its pitch on the ground and its
-    // roll (the ground's tilt and the lean), its wheels at its speed and the rider's lean; standing, a foot down
+    // lean, its wheels at its speed and the rider's lean; standing, a foot down
     drawBody(deltaTime, stands) {
         const body = this.body, g = this.bikeGroup, b = body.group;
         g.rotation.order = 'YXZ';
@@ -4675,12 +4703,10 @@ class AIMotorcycle {
         const placed = (ride && Number.isFinite(ride.at.y) && ride.at.off !== 0 && (ride.state === 'toWait' || ride.state === 'wait' || ride.state === 'out')) || !!this.bay;
         const into = placed && q.index >= 0
             ? Math.max(0, Math.min(1, (Math.abs(q.lateral) - q.width / 2 + AIMotorcycle.BODY.placeEdgeM) / (2 * AIMotorcycle.BODY.placeEdgeM))) : 0;
-        const tilt = (body.groundTilt || 0) * (1 - into);
         g.position.y += (this.plan.y - g.position.y) * into;
         g.rotation.x = b.rotation.x * (1 - into);
-        g.rotation.z = tilt + body.leanAngle + this.shake();
-        // (the ground's share of the drawn roll, which a shake or a lean is read over)
-        this.groundRoll = g.rotation.z - body.leanAngle - this.shake();
+        // (upright on a side slope, as the player's is: Vehicle.groundPose)
+        g.rotation.z = body.leanAngle + this.shake();
         this.leanAngle = body.leanAngle;
         this.wheelSpin = (this.wheelSpin || 0) + body.speed / 0.3 * deltaTime;
         this.rearWheel.rotation.x = this.wheelSpin;
@@ -4690,7 +4716,7 @@ class AIMotorcycle {
         const foot = this.footing || (this.footing = Object.create(this));
         Object.assign(foot, {
             group: g, speed: body.speed, footDown: body.footDown, crashed: false, isJumping: false, isWheelie: false,
-            currentDeltaTime: deltaTime, worldPhysics: body.worldPhysics, groundTilt: tilt, landBob: 0, placeShare: into
+            currentDeltaTime: deltaTime, worldPhysics: body.worldPhysics, groundTilt: (body.groundTilt || 0) * (1 - into), landBob: 0, placeShare: into
         });
         if (!foot.footGroundY || foot.footGroundY === Vehicle.prototype.footGroundY) {
             foot.footGroundY = (x, z) => {

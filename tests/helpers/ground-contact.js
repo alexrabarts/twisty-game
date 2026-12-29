@@ -76,7 +76,7 @@ export function footContact(game, meshes, objects) {
 // The bike's axes against the drawn ground's normal under it, in degrees. The normal is read from the ground at the
 // two wheels' places and `acrossM` either side of the middle between them. `pitch` is the angle of the bike's forward
 // axis out of the ground's plane (0: the bike's length lies along the ground); `roll` is the bike's roll about its
-// forward axis from the ground's normal, less `lean` (radians, the roll the bike is drawn with over the ground, a
+// forward axis from upright (it does not tilt with a side slope), less `lean` (radians, the roll the bike is drawn with, a
 // positive one to its right)
 export function poseAgainstGround(game, meshes, v, lean = 0, acrossM = 0.4) {
     const { THREE } = game;
@@ -100,8 +100,8 @@ export function poseAgainstGround(game, meshes, v, lean = 0, acrossM = 0.4) {
     const normal = new THREE.Vector3().crossVectors(along, across).normalize();
     if (normal.y < 0) normal.negate();
     const pitch = Math.asin(Math.max(-1, Math.min(1, forward.dot(normal)))) * 180 / Math.PI;
-    // The normal square to the bike's forward axis, and the bike's up turned about that axis from it
-    const square = normal.clone().addScaledVector(forward, -normal.dot(forward)).normalize();
+    // Straight up, square to the bike's forward axis, and the bike's up turned about that axis from it
+    const square = new THREE.Vector3(0, 1, 0).addScaledVector(forward, -forward.y).normalize();
     const roll = Math.atan2(new THREE.Vector3().crossVectors(square, up).dot(forward), up.dot(square));
     return { pitch, roll: (roll - lean) * 180 / Math.PI, normal };
 }

@@ -4154,7 +4154,8 @@ class Vehicle {
             if (grounded) {
                 // On a world's ground the wheelie pitches over the ground's own pitch, about the rear axle where the
                 // ground puts it (groundPose)
-                this.group.rotation.z = this.groundPose(this.wheelieAngle) + this.leanAngle * 0.3;
+                this.groundPose(this.wheelieAngle);
+                this.group.rotation.z = this.leanAngle * 0.3;
             } else {
                 // Wheelie animation - pivot around center of rear wheel
                 // Rear wheel centre is at this.axles.rear in local space
@@ -4214,7 +4215,7 @@ class Vehicle {
             // its lean measured from the ground's normal across it
             if (grounded) this.groundPose(0);
             else this.group.rotation.x = this.worldPhysics ? -Math.atan(this.worldGrade) - (this.roadworksSurface ? this.rampPitch || 0 : 0) : 0;
-            this.group.rotation.z = this.worldPhysics ? this.groundTilt + this.leanAngle + (this.landRock || 0) + (this.roadworksWobble || 0) + (this.contactWobble || 0) + (this.landWobble || 0) : this.leanAngle;
+            this.group.rotation.z = this.worldPhysics ? this.leanAngle + (this.landRock || 0) + (this.roadworksWobble || 0) + (this.contactWobble || 0) + (this.landWobble || 0) : this.leanAngle;
             // The rider's body goes into the turn as that rider does (CHARACTERS bodyLean)
             this.leanRider(1);
 
@@ -5029,8 +5030,8 @@ class Vehicle {
     // The drawn bike stands on the world's drawn ground (Vehicle.GROUND; .agent/system/handling.md, "The bike stands on
     // the ground"): both tyres' contact points on the ground at their own places, the bike pitched to the line between
     // them, and `extra` (a wheelie) more about the rear axle where that puts it. Sets the group's pitch and height and
-    // returns the ground's tilt across the bike (radians, a positive one higher on its left), which the lean is drawn
-    // over (groundTilt). The contacts are read where the last frame's pitch put them; a frame's change of pitch moves
+    // keeps the ground's tilt across the bike (groundTilt: radians, a positive one higher on its left) for the foot at a stop.
+    // The bike itself stays upright on a side slope, as a rider holds it: the tilt is no part of its drawn roll. The contacts are read where the last frame's pitch put them; a frame's change of pitch moves
     // them by millimetres
     groundPose(extra = 0) {
         const group = this.group;
@@ -5063,7 +5064,9 @@ class Vehicle {
         // The roll that lays the bike's across axis in the ground's plane, pitched as it is
         this.groundTilt = Math.atan(across * Math.cos(pitch));
         const s = Math.sin(pitch), k = Math.cos(pitch);
-        let y = gr - (yr * k + rz * s), shift = 0;
+        // (upright on a side slope a round tyre meets it on its shoulder, a little higher up)
+        const shoulder = Vehicle.GROUND.tyreM * (1 / Math.cos(this.groundTilt) - 1);
+        let y = gr - (yr * k + rz * s) + shoulder, shift = 0;
         if (extra) {
             const a = pitch + extra, sa = Math.sin(a), ka = Math.cos(a);
             const axleY = y + ry * k + rz * s, axleAlong = rz * k - ry * s;
@@ -5072,7 +5075,6 @@ class Vehicle {
         }
         group.rotation.x = -(pitch + extra);
         group.position.set(x + sin * shift, y + this.landBob, z + cos * shift);
-        return this.groundTilt;
     }
 
     // The ground the rider's foot comes down on at (x, z): a world's drawn ground, else the ride's own ground, or the
@@ -7729,8 +7731,8 @@ Vehicle.FOOT_S = 0.4;
 // of the middle between its wheels, and every place is located within `segments` route segments of the bike's own; a
 // foot put down lies on the ground's plane read `footM` (m) ahead of it and beside it. Ground read steeper than
 // `steepMost` (rise over run) from the bike's middle is a face beside it, not ground under it: steeper than the steepest
-// land a bike stands on (WorldPhysics offroad.top landSteepSlope, 1.5)
-Vehicle.GROUND = Object.freeze({ acrossM: 0.4, segments: 10, footM: 0.15, steepMost: 1.6 });
+// land a bike stands on (WorldPhysics offroad.top landSteepSlope, 1.5). `tyreM` is the radius of a tyre's round tread
+Vehicle.GROUND = Object.freeze({ acrossM: 0.4, segments: 10, footM: 0.15, steepMost: 1.6, tyreM: 0.06 });
 
 // A world bike on the ground and in the air (Vehicle.worldContact, worldFlight, worldTouchDown; .agent/system/handling.md,
 // "Off the ground"). The bike's middle rides the line between its two contacts (a wheelbase apart) at the speed that

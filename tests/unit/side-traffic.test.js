@@ -4,9 +4,11 @@
 import { describe, test, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { loadGame } from '../helpers/load-game.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const { SideTraffic } = new Function(`${readFileSync(`${root}js/world/sidetraffic.js`, 'utf8')}\nreturn { SideTraffic };`)();
+const { WorldGround } = loadGame();
+const { SideTraffic } = new Function('WorldGround', `${readFileSync(`${root}js/world/sidetraffic.js`, 'utf8')}\nreturn { SideTraffic };`)(WorldGround);
 const R = SideTraffic.RULE;
 const size = { length: 4.4, width: 1.9 };
 
@@ -19,7 +21,7 @@ function world() {
         chainFrom: () => ({ rows: graph.loaded ? Array.from({ length: 21 }, (_, k) => ({ x: k * 10, z: 0 })) : [] })
     };
     const made = [], dropped = [];
-    const group = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, rotation: { y: 0 } });
+    const group = () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, rotation: { y: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } });
     const traffic = new SideTraffic(graph, () => 50, () => { const g = group(); made.push(g); return g; }, g => dropped.push(g), size, 3);
     return { graph, traffic, made, dropped };
 }

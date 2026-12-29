@@ -859,7 +859,7 @@ class ParkedCars {
         const look = CarPark.lookOf(area.stop), named = (look && look.parked) || [];
         for (const v of named) {
             const heading = Math.PI - v.bearing * Math.PI / 180, size = ParkedCars.size(v.kind);
-            this.vehicles.push({ x: v.x, y: area.heightAt(v.x, v.z) + StopArea.UP_M, z: v.z, heading, kind: v.kind, color: v.color || 0xffffff, area: area.stop.id });
+            this.vehicles.push({ x: v.x, z: v.z, ...ParkedCars.stand(area, v.x, v.z, heading, size), heading, kind: v.kind, color: v.color || 0xffffff, area: area.stop.id });
             this.solids.push({ x: v.x, z: v.z, heading, along: size[2], across: size[0], label: v.kind === 'sidecar' ? 'parked sidecar outfit' : 'parked car' });
         }
         // (and the other riders' bikes, each its own model: ParkedCars.standBikes)
@@ -891,12 +891,24 @@ class ParkedCars {
             const shift = bay.kind === 'car' ? (bay.lengthM - size[2]) / 2 - 0.25 : 0;
             const side = loose ? (random() - 0.5) * 0.2 : 0;
             const x = bay.x + fx * shift + fz * side, z = bay.z + fz * shift - fx * side;
-            const y = area.heightAt(x, z) + StopArea.UP_M;
             // (none that sticks out of its bay into the way of a bike coming in, or onto a place the group sets off from)
             if (inWay({ x, z, heading, along: size[2], across: size[0] })) continue;
-            this.vehicles.push({ x, y, z, heading, kind, color, area: area.stop.id });
+            // (nor on a bank between two levels of a lot, where the map's outline has bays and nobody could leave a car)
+            const stood = ParkedCars.stand(area, x, z, heading, size);
+            if (Math.max(Math.abs(stood.pitch), Math.abs(stood.roll)) > ParkedCars.STEEP_MOST) continue;
+            this.vehicles.push({ x, z, ...stood, heading, kind, color, area: area.stop.id });
             this.solids.push({ x, z, heading, along: size[2], across: size[0], label: kind === 'coach' ? 'parked coach' : 'parked car' });
         }
+    }
+
+    // The steepest a vehicle is left standing (radians: 9 degrees)
+    static get STEEP_MOST() { return 0.157; }
+
+    // How a vehicle stands on the area: {y, pitch, roll}, tilted as the ground under its wheels is
+    static stand(area, x, z, heading, size) {
+        const stood = WorldGround.stand((a, b) => area.heightAt(a, b), x, z, heading, size[2] * 0.6, size[0] * 0.8) || { y: area.heightAt(x, z), pitch: 0, roll: 0 };
+        stood.y += StopArea.UP_M;
+        return stood;
     }
 
     // A kind's size: [width, height, length] in m
@@ -1109,7 +1121,7 @@ class ParkedCars {
         if (!this.group || !position) return;
         if (this.last && Math.hypot(position.x - this.last.x, position.z - this.last.z) < ParkedCars.STEP_M) return;
         this.last = { x: position.x, z: position.z };
-        const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
+        const m = new THREE.Matrix4(), q = new THREE.Quaternion(), turn = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
         const color = new THREE.Color();
         this.triangles = 0;
         const byKind = new Map();
@@ -1131,7 +1143,7 @@ class ParkedCars {
             const list = (byKind.get(kind) || []).sort((a, b) => a.d - b.d);
             const farList = list.filter(e => !nearSet.has(e) && !midSet.has(e));
             const put = (target, k, v) => {
-                q.setFromAxisAngle(up, v.heading);
+                q.setFromEuler(turn.set(v.pitch, v.heading, v.roll, 'YXZ'));
                 m.compose(at.set(v.x, v.y, v.z), q, one);
                 target.setMatrixAt(k, m);
                 if (target.instanceColor) target.setColorAt(k, color.setHex(v.color).convertSRGBToLinear());
