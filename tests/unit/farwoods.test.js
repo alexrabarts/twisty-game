@@ -32,10 +32,10 @@ describe('the clumps of a tile', () => {
         }
     });
 
-    test('keep a node clear of a road', () => {
+    test('hang over no road', () => {
         const list = TerrainMesh.clumps(tileOf(() => 1000, i => (i === 30 ? Z.road : Z.terrain)), forest, 0);
         expect(list.length).toBeGreaterThan(300);
-        for (const c of list) expect(Math.abs(c.x - 30 * WorldData.CELL_M)).toBeGreaterThan(WorldData.CELL_M);
+        for (const c of list) expect(Math.abs(c.x - 30 * WorldData.CELL_M)).toBeGreaterThan(c.r + 2);
     });
 });
 

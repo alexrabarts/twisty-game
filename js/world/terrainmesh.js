@@ -543,10 +543,10 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         return any ? out : null;
     }
 
-    // Forest from where the modelled trees (Scenery) end to 2 km: a crown clump (a five-sided cone, 5 triangles) on forest
+    // Forest from where the modelled trees (Scenery) end to 2 km: a crown clump (a four-sided cone, 4 triangles) on forest
     // cells of LOD0 and LOD1 tiles, in the tile's own geometry, so it costs no mesh (clumpShare draws it); beyond 2 km
     // the forest's own colour carries it, and the window's triangles are spent on the far land.
-    static get CLUMP_SIDES() { return 5; }
+    static get CLUMP_SIDES() { return 4; }
 
     // The clump of cell (ci, cj) of tile (tx, tz), of cover class `cls`, but for its height: {x, z, r, h, c, cls, ix, iz},
     // or null for none (FarWoods stands the same ones on the land past the tiles)
@@ -576,9 +576,13 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 const c = TerrainMesh.clumpAt(tile.tx, tile.tz, ci, cj, cover[cj * cn + ci]);
                 if (!c) continue;
                 const i = Math.min(n - 1, Math.round(c.x / WorldData.CELL_M - tile.tx * (n - 1))), j = Math.min(n - 1, Math.round(c.z / WorldData.CELL_M - tile.tz * (n - 1)));
-                // (nor with a road, a bed or water at the next node: its crown would hang over it)
-                const open = (a, b) => tile.zones[Math.min(n - 1, Math.max(0, j + b)) * n + Math.min(n - 1, Math.max(0, i + a))] === WorldData.ZONE.terrain;
-                if (!open(0, 0) || !open(1, 0) || !open(-1, 0) || !open(0, 1) || !open(0, -1)) continue;
+                // (nor where its crown would hang over a road, a bed or water: a node of one within its radius and half a cell)
+                const reach = c.r + WorldData.CELL_M / 2;
+                let open = tile.zones[j * n + i] === WorldData.ZONE.terrain;
+                for (let b = Math.max(0, j - 2); open && b <= Math.min(n - 1, j + 2); b++) for (let a = Math.max(0, i - 2); a <= Math.min(n - 1, i + 2); a++) {
+                    if (tile.zones[b * n + a] !== WorldData.ZONE.terrain && Math.hypot(tile.tx * WorldData.TILE_M + a * WorldData.CELL_M - c.x, tile.tz * WorldData.TILE_M + b * WorldData.CELL_M - c.z) < reach) open = false;
+                }
+                if (!open) continue;
                 const y = tile.heights[j * n + i];
                 if (!TerrainMesh.clumpGrows(c, y)) continue;
                 out.push({ x: c.x, y: y - 1.5, z: c.z, r: c.r, h: c.h, c: c.c });
