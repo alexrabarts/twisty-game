@@ -752,6 +752,51 @@ def sitter():
     return sh
 
 
+def whaleback():
+    """A low back of pale granite the ice has rubbed smooth, long and round, with a crack across it and grass at its foot."""
+    sh = Shape("whaleback", SEED + 16)
+    TONE = scale(hexc(0xA39E92), 0.6)
+    rows, sides = 9, 26
+    long, wide, high = 3.4, 1.4, 1.3
+
+    def p(i, n):
+        a, b = 0.5 * math.pi * i / rows, 2 * math.pi * (n % sides) / sides
+        r = math.sin(a) * (1 + 0.07 * math.sin(3 * b + 1.1) + 0.05 * math.sin(5 * b))
+        x, z = math.cos(b) * r * long, math.sin(b) * r * wide
+        # (steeper on its lee end, and a shallow trough along the top)
+        y = high * math.cos(a) ** 0.75 * (1 + 0.12 * x / long) - 0.05 * math.sin(4.2 * x + 1.7 * z) * math.cos(a) - 0.42
+        return Vector((x, y, z))
+
+    for i in range(rows):
+        for n in range(sides):
+            tone = 0.94 + 0.1 * math.sin(n * 0.9 + i * 0.7) * math.sin(i * 1.3) - (0.2 if i == rows - 1 else 0)
+            for tri in ([p(i, n), p(i, n + 1), p(i + 1, n + 1)], [p(i, n), p(i + 1, n + 1), p(i + 1, n)]):
+                if (tri[1] - tri[0]).cross(tri[2] - tri[0]).length > 1e-5:
+                    sh.face(tri, sh.jitter(scale(TONE, tone), 0.02, 0.01), sum(tri, Vector()) / 3 + Vector((0, 0.4, 0)))
+    return sh
+
+
+def marker():
+    """A marker stone at a pass road's edge: a rough granite post with a rounded head, knee high."""
+    sh = Shape("marker", SEED + 17)
+    sides, rings = 10, [(-0.3, 0.17), (0.35, 0.165), (0.62, 0.15), (0.74, 0.11), (0.79, 0.045)]
+    wob = [sh.rng.uniform(0.93, 1.07) for _ in range(sides)]
+    TONE = scale(GRANITE, 0.72)
+
+    def p(i, n):
+        y, r = rings[i]
+        b = 2 * math.pi * (n % sides) / sides
+        return Vector((math.cos(b) * r * wob[n % sides], y, math.sin(b) * r * 0.9 * wob[n % sides]))
+
+    for i in range(len(rings) - 1):
+        for n in range(sides):
+            for tri in ([p(i, n), p(i, n + 1), p(i + 1, n + 1)], [p(i, n), p(i + 1, n + 1), p(i + 1, n)]):
+                sh.face(tri, sh.jitter(TONE, 0.09, 0.02), sum(tri, Vector()) / 3 - Vector((0, 0.3, 0)))
+    top = [p(len(rings) - 1, n) for n in range(sides)]
+    sh.face(top, TONE, Vector((0, 1, 0)))
+    return sh
+
+
 def mast(name, seed, cloth):
     """A white flag mast 8.5 m high, its flag 1.5 m square blown out to +x in a light wind."""
     sh = Shape(name, SEED + seed)
@@ -802,14 +847,14 @@ if __name__ == "__main__":
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "finds.glb"), [frame(), faun(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), mast("mast_cross", 12, cross), mast("mast_stars", 13, stars), mast("mast_bull", 14, bull)], SEED, BUDGET, reach=0.7)
+    finish(os.path.join(out, "finds.glb"), [frame(), faun(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), whaleback(), marker(), mast("mast_cross", 12, cross), mast("mast_stars", 13, stars), mast("mast_bull", 14, bull)], SEED, BUDGET, reach=0.7)
     if preview:
         from bike_kit import render
         os.makedirs(preview, exist_ok=True)
         views = {"frame": ((1.2, 1.6, -4.2), (0, 1.35, 0)), "faun": ((1.3, 2.1, -2.8), (-0.2, 1.3, 0.2)), "monument": ((3.0, 2.0, -7.0), (0, 2.0, 0)),
                  "bunker": ((-3.0, 2.2, -11.5), (0, 1.5, -2)), "magazine": ((2.0, 1.9, -8.0), (0, 1.2, -2)),
                  "garage": ((2.5, 1.7, -11.5), (0, 1.8, 0)), "gloves": ((0.5, 0.7, -1.0), (0, 0, 0)), "kneeler": ((-1.8, 1.1, -1.9), (0, 0.55, -0.1)), "airshaft": ((-30, 4, -46), (0, 14, 0)),
-                 "gunpit": ((-3.5, 4.2, -11.0), (0, 0.2, 0)), "sleeper": ((0.8, 1.7, -3.4), (0, 0.6, 0)), "hiker": ((1.6, 1.7, -4.4), (0, 0.9, 0)), "sitter": ((-1.8, 1.3, -2.6), (0, 0.5, 0)),
+                 "gunpit": ((-3.5, 4.2, -11.0), (0, 0.2, 0)), "sleeper": ((0.8, 1.7, -3.4), (0, 0.6, 0)), "hiker": ((1.6, 1.7, -4.4), (0, 0.9, 0)), "sitter": ((-1.8, 1.3, -2.6), (0, 0.5, 0)), "whaleback": ((-3.5, 2.6, -7.5), (0, 0.3, 0)), "marker": ((-0.8, 0.9, -1.8), (0, 0.35, 0)),
                  "mast_cross": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_stars": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_bull": ((0.8, 7, -7), (0.6, 7.4, 0))}
         objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
         for mat in bpy.data.materials:

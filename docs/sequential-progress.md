@@ -3883,3 +3883,8 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Cost: a tile's rivers take 1.5 ms to build in the median and 4.9 ms at worst at Gletsch (1.1 and 2.7 before). A first version asked the land eight times for each point and took 12.7 ms.
 - One more house stands in a drawn river, near (699, -391) in `worlds/gotthard`; it did already in `worlds/susten`.
 - The test's limit of 16 m described the old width rule. It is now the widest bed, 19.2 m.
+
+## Glacier lakes in their own colours, and the slab by the Grimsel (2026-12-29)
+
+- Two photos on the Grimsel show a pale grey green lake; ours was bright blue. One on the Susten shows a bright milky turquoise. `Water.SILT` names the six lakes that glaciers feed, with a colour and how much of it shows; the lakes on the Grimsel and Gotthard passes have no glacier and stay clear and dark.
+- The low back of pale granite and the marker stone in the same photo stand on the verge over the lake (`WorldSights.SITES.whaleback`; `whaleback` and `marker` in `finds.glb`), both solid.
