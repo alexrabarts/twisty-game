@@ -11,9 +11,9 @@ class JumpCine {
     // back. The shot: AWAY_M off, from FROM_DEG to TO_DEG round from straight ahead of the bike, UP_M over it
     static get TUNING() {
         return { BIG_M: 1.2, LEAST_S: 0.4, SHOW_S: 3.2, SLOWEST: 0.22, FASTEST: 0.6, IN_S: 0.45, OUT_S: 0.4, BACK_S: 0.16, AWAY_M: 5.6, FROM_DEG: 38, TO_DEG: 104, UP_M: -0.35, OVER_GROUND_M: 0.45, FOV: 46,
-            // The bike and the place it took off from are held in this share of the picture's height and width, from no
-            // further than MOST_M; the eye goes up by RISE of what it goes back
-            HIGH: 0.6, WIDE: 0.74, MOST_M: 90, RISE: 0.12 };
+            // The bike is the middle of the picture, and the place it took off from is held in this share of its height
+            // and width, from no further than MOST_M; the eye goes up by RISE of what it goes back
+            HIGH: 0.7, WIDE: 0.9, MOST_M: 90, RISE: 0.12 };
     }
 
     // The flight ahead of a bike in the air: {s (seconds to the landing), most (its greatest height over the ground)}.
@@ -75,10 +75,11 @@ class JumpCine {
         this.done = this.down && this.w <= 0 && !(v.isJumping && this.rate < 0.98);
     }
 
-    // Where the shot stands and looks: at the middle of the bike and the place it took off from, as far off as both need
+    // Where the shot stands and looks: at the rider (the owner, 2026-12-29: "keep the camera centered on the rider"), as
+    // far off as the place the bike took off from needs to stay in the picture
     shot(v, aspect) {
         const T = JumpCine.TUNING, p = v.position, off = this.off, near = this.eyeAt(v, this.side, this.u);
-        const mid = { x: (p.x + off.x) / 2, y: (p.y + 0.6 + off.y) / 2, z: (p.z + off.z) / 2 };
+        const mid = { x: p.x, y: p.y + 0.6, z: p.z };
         const dx = near.x - p.x, dz = near.z - p.z, flat = Math.hypot(dx, dz) || 1, half = Math.tan(T.FOV * Math.PI / 360);
         const cast = [{ x: p.x, y: p.y + 0.6, z: p.z, r: 1.3 }, { ...off, r: 0.8 }];
         const back = Math.max(T.AWAY_M, Math.min(T.MOST_M, CineView.need(cast, mid, { dx: -dx / flat, dy: -T.RISE, dz: -dz / flat }, half * T.HIGH, half * aspect * T.WIDE)));

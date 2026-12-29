@@ -4250,3 +4250,10 @@ Then: "use the user's Google profile name rather than asking them to type someth
 under the first name of their Google profile, with nothing to type, for a record and for POST MY TIME. The server takes
 12 characters where it took 5; that needs a functions deploy, and until then the page cuts a name to the 5 it states.
 Two signed-in riders with one first name still count as one on the podium, as two typed names did.
+
+## The jump camera is centred on the rider (2026-12-29)
+
+The owner: "when jumping, keep the zoom out to keep where the jump initiated but keep the camera centered on the rider".
+The shot looked at the middle between the two. It now looks at the rider and goes as far back as the take-off point needs
+(0.9 of the half width, where it was 0.74, so that it goes back less than twice as far). Page check on
+lookout-andermatt s 3500: the rider within 0.07 of the middle, the take-off point at 0.83 to 0.86, up to 57 m off.
