@@ -3914,3 +3914,10 @@ The owner asked for five things: the rider and the bike must touch each other on
 - A darker bush colour (0.175 0.222 0.135) was dropped: it drew two more straight lines in the land's colour on leg 9 (28, limit 26). The counts stay at 26 and 19.
 - Found: a leg's own `palette` in `WorldLooks.stageView` replaces the whole palette of its `from` leg, it is not laid over it. So a row must name every colour. The other legs were matched to their photos as they are, so the rule was not changed.
 - The photos are of July and the game's season is September, so the slopes are not made as green as the photos.
+
+## Smooth road lines in the hairpins, and the Tremola's villages (2026-12-29)
+
+- In every tight bend the centre line and the edge lines had a corner every 4 m. The road's mesh has a row every 4 m, a hairpin turns up to 22.7 degrees between two, and the paint was straight in between: 0.2 m off the true bend. The shader now works out the bend's own place from the turn (`roadBow`, `RoadMesh.swing`), within 2 cm. The mesh is the same, so it costs no triangles.
+- The near road now has 16 vertex attributes, which is all WebGL 2 promises. The next one must share a slot.
+- The walls and rails beside a hairpin still have their corners: they are meshes on the same rows.
+- `assets/towns/world.bin` was missing: the Tremola asked for it, got a 404 and drew no far villages. It has 1,606 buildings now.

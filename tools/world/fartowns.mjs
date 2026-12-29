@@ -1,7 +1,7 @@
 // The houses of the valleys that the import leaves out (it keeps those within BUILDING_RANGE_M of the ride), and every
 // church: assets/towns/<folder>.bin, which js/world/fartowns.js draws as plain houses. The world folders are not touched.
 //
-//   node tools/world/fartowns.mjs [--gpkg <file>] [folder ...]      (all five folders when none is named)
+//   node tools/world/fartowns.mjs [--gpkg <file>] [folder ...]      (all six folders when none is named)
 //
 // A row is buildings.bin's own (16 bytes: x, z in mm; w, d in 0.1 m; heading in 1e-4 rad; height in 0.5 m; kind). The
 // kinds are buildings.mjs's, with CHURCH and TOWER. A house that stands too near a road of the game, which is wider than
@@ -15,7 +15,7 @@ import { KIND, orientedBox, clearOfRoads } from './buildings.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SOURCE = path.join(os.homedir(), 'Library/Caches/twisty-world/tlm/SWISSTLM3D_2026_LV95_LN02.gpkg');
-const FOLDERS = ['airolo', 'gotthard', 'susten', 'haslital', 'furka'];
+const FOLDERS = ['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka'];
 export const FAR_KIND = Object.freeze({ ...KIND, church: 5, tower: 6 });
 const KIND_OF = { Gebaeude: FAR_KIND.house, Kapelle: FAR_KIND.chapel, 'Sakrales Gebaeude': FAR_KIND.church, 'Sakraler Turm': FAR_KIND.tower };
 // Metres past the outermost height tiles that are read; how near the ride the import has the houses itself, and how near a
@@ -106,7 +106,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const file = at >= 0 ? args.splice(at, 2)[1] : SOURCE;
   const gpkg = new GeoPackage(file);
   for (const folder of args.length ? args : FOLDERS) {
-    const dir = path.join(ROOT, 'worlds', folder), manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+    const dir = path.join(ROOT, folder === 'world' ? 'world' : `worlds/${folder}`), manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
     const { e0, n0 } = manifest.origin, m = manifest.tiles.sizeM, tx = manifest.tiles.height.map(t => t[0]), tz = manifest.tiles.height.map(t => t[1]);
     const box = [e0 + Math.min(...tx) * m - RULE.pastM, n0 - (Math.max(...tz) + 1) * m - RULE.pastM, e0 + (Math.max(...tx) + 1) * m + RULE.pastM, n0 - Math.min(...tz) * m + RULE.pastM];
     const rows = gpkg.query('tlm_bauten_gebaeude_footprint', box);

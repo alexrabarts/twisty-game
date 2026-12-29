@@ -11,18 +11,19 @@ import { loadGame, loadScript, realThree } from '../helpers/load-game.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { WorldData } = loadGame();
 const { FarTowns } = new Function('THREE', 'WorldData', 'LandShade', `${loadScript('world/fartowns.js')}\nreturn { FarTowns };`)(realThree(), WorldData, undefined);
-const FOLDERS = ['airolo', 'gotthard', 'susten', 'haslital', 'furka'];
+const FOLDERS = ['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka'];
+const dirOf = folder => (folder === 'world' ? 'world' : `worlds/${folder}`);
 const read = file => { const b = fs.readFileSync(path.join(ROOT, file)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const K = FarTowns.KIND;
 
 describe('the towns the map has and the ride does not', () => {
     test.each(FOLDERS)('%s: clear of every road and of the houses the world has itself', folder => {
-        const list = FarTowns.decode(read(FarTowns.fileOf(`worlds/${folder}/`)));
+        const list = FarTowns.decode(read(FarTowns.fileOf(`${dirOf(folder)}/`)));
         expect(list.length).toBeGreaterThan(1000);
         const M = 64, grid = new Map(), key = (x, z) => `${Math.floor(x / M)},${Math.floor(z / M)}`;
-        const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'worlds', folder, 'manifest.json'), 'utf8'));
+        const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, dirOf(folder), 'manifest.json'), 'utf8'));
         for (const meta of manifest.chunks) {
-            const v = new DataView(read(`worlds/${folder}/${meta.file}`)), bytes = v.byteLength / meta.count;
+            const v = new DataView(read(`${dirOf(folder)}/${meta.file}`)), bytes = v.byteLength / meta.count;
             for (let o = 0; o < v.byteLength; o += bytes) {
                 if (v.getUint8(o + 15) & 1) continue;
                 const p = { x: v.getInt32(o, true) / 1000, z: v.getInt32(o + 4, true) / 1000, half: v.getUint8(o + 14) / 20 }, k = key(p.x, p.z);
@@ -30,7 +31,7 @@ describe('the towns the map has and the ride does not', () => {
                 grid.get(k).push(p);
             }
         }
-        const own = new Set(FarTowns.decode(read(`worlds/${folder}/buildings.bin`)).filter(b => b.kind !== K.wall).map(b => `${Math.round(b.x)},${Math.round(b.z)}`));
+        const own = new Set(FarTowns.decode(read(`${dirOf(folder)}/buildings.bin`)).filter(b => b.kind !== K.wall).map(b => `${Math.round(b.x)},${Math.round(b.z)}`));
         const over = [];
         for (const b of list) {
             if (own.has(`${Math.round(b.x)},${Math.round(b.z)}`)) over.push({ twice: b });

@@ -42,6 +42,21 @@ describe('RoadMesh', () => {
         expect(geometry.attributes.road.array[0]).toBe(5);
     });
 
+    test('between two rows of a bend the shader finds the bend itself, not the chord: within 2 cm in the tightest hairpin', () => {
+        const radius = 10, rows = bend(radius, 2), { geometry } = RoadMesh.ribbon(rows, 0), { roadBow, roadArc, uv, position } = geometry.attributes, W = 7;
+        const share = i => roadBow.getX(i) / roadArc.getZ(i);
+        for (let k = 1; k + 2 < rows.length; k++) for (const j of [1, 3, 5]) {
+            const a = k * W + j, b = a + W;
+            expect(Math.abs(share(a) - share(b))).toBeCloseTo(1, 5);
+            // The middle of the chord, and the metres across the shader gives it (js/world/roadsurface.js roadLat)
+            const x = (position.getX(a) + position.getX(b)) / 2, z = (position.getZ(a) + position.getZ(b)) / 2, q = (roadArc.getZ(a) + roadArc.getZ(b)) / 2;
+            const lat = uv.getX(a) + 0.5 * q * (roadBow.getY(a) + roadBow.getY(b)) / 2 * 0.25, centre = { x: rows[0].x + radius, z: rows[0].z };
+            expect(Math.abs(radius - Math.hypot(x - centre.x, z - centre.z) - lat)).toBeLessThan(0.02);
+        }
+        const straight = RoadMesh.ribbon(line(6), 0).geometry.attributes.roadBow;
+        for (let i = 0; i < straight.count; i++) expect(straight.getY(i)).toBeCloseTo(0, 9);
+    });
+
     test('the along-road UV restarts at a multiple of the shared period, so patterns meet across a section joint', () => {
         const rows = line(4).map((r, i) => ({ ...r, s: 1000 + i * 4 }));
         const { geometry } = RoadMesh.ribbon(rows, 0);
