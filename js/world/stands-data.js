@@ -48,7 +48,23 @@ const StandsData = Object.freeze([
     [-12257.9,5639.1,2.43,22,9.5,1,0,["furka-hospental"],"post"],
     [-9974.3,4093.6,1.82,22,9.5,1,0,["furka-hospental"],"post"],
     [-8336.1,4880,1.46,23.8,19,1,2,["furka-hospental"],"post"],
-    [-2693.1,1828.1,-1.17,22,9.5,0.89,3,["furka-hospental"],"post"]
+    [-2693.1,1828.1,-1.17,22,9.5,0.89,3,["furka-hospental"],"post"],
+    [-311.1,253.1,-0.79,23.8,19,0.9,1,["hospental-oberalp"],"picnic"],
+    [1328.5,-651.2,1.27,22,9.5,1,1,["hospental-oberalp"],null],
+    [3000.8,-1859.1,-0.76,23.8,19,1,2,["hospental-oberalp"],"cairn"],
+    [4854,-3183.9,2.08,23.8,19,1,1,["hospental-oberalp"],"post"],
+    [5956.8,-3581.5,1.49,23.8,19,1,1,["hospental-oberalp"],"cairn"],
+    [18926,-6985.3,2.45,24,19,0.83,0,["oberalp-disentis"],"picnic"],
+    [6984.3,-2530.1,1.83,22,12,1,2,["oberalp-disentis"],null],
+    [10271.4,-3660.6,2.04,22,9.5,0.85,2,["oberalp-disentis"],null],
+    [11939.4,-4434.9,1.1,23.8,19,0.85,1,["oberalp-disentis"],"picnic"],
+    [13097.6,-5420.8,2.33,22,9.5,0.86,0,["oberalp-disentis"],"post"],
+    [16242.6,-5851.6,1.47,22,9.5,0.81,0,["oberalp-disentis"],"post"],
+    [20450,-8207.8,-2.32,23.8,19,0.84,3,["disentis-bunker"],null],
+    [20422.5,-5338.5,-0.81,22,12,0.84,1,["disentis-bunker"],null],
+    [20571.3,-3924.4,2.74,22,9.5,0.86,1,["disentis-bunker"],"post"],
+    [20152.9,-2271.9,0.04,22,9.5,0.87,2,["disentis-bunker"],"picnic"],
+    [19823.3,-784.7,2.41,23.8,19,0.9,2,["disentis-bunker"],"picnic"]
 ]);
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { StandsData };
