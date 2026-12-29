@@ -4038,3 +4038,10 @@ The owner wants to walk round the bunker the tour will end at, and to get off th
 - **`tube-daylight`**: one tunnel moved with the stop at Wassen from leg 4 to leg 3, so the counts moved between the two rows (dark 2 to 3 and 6 to 5); the sum is as it was.
 - **`model-coplanar`** judges the rooms of the bunker at 60 m, as they are seen only from inside them; the longest is 30 m.
 - Looked at in the page on all three legs (WebGL) and in the hall and the yard on WebGPU too. A phone was not tried, and the frame time was not measured.
+
+## The rest of the data for legs 11 to 13
+
+- `worlds/medel` has its house paths (1,114: 728 drives, 192 footpaths, 194 tracks) and the way out of each car park.
+- `functions/world-gates.json` has the check rows of the three legs, so `ghost-board` passes. The online board refuses the legs until the functions are deployed again.
+- `js/world/stands-data.js` has 16 gravel stands more: 63 on the whole tour.
+- Checked: `ghost-board`, `stands` and `stamp` 27 of 27; six pictures on each of legs 11 and 12 with no page error.
