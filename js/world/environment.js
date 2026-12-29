@@ -207,7 +207,7 @@ class WorldEnvironment {
         // (and round the stops' areas, whose banks take the land's colour: StopArea.tileKeys)
         if (typeof StopArea !== 'undefined') await Promise.all(StopArea.tileKeys(data.manifest.stops || []).map(key => Promise.all([data.ensureTile(key), data.ensureCover(key)]))).catch(error => console.warn(`world stop tiles: ${error.message}`));
         if (show) show('models', 0);
-        const loaded = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadModels(SceneAssets.loadModel, breathe) : (models || null);
+        const loaded = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadModels(SceneAssets.loadModel, breathe, stage ? stage.id : null) : (models || null);
         if (show) show('models', 0.8);
         // The landmark models: loaded with the scenery's, or given with the models (a stand-in in node)
         const landmarks = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadLandmarks(data.manifest.landmarks || [], SceneAssets.loadModel) : (models && models.landmarks) || null;

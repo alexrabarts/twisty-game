@@ -3955,3 +3955,10 @@ The owner asked for five things: the rider and the bike must touch each other on
 - One cone reached over the verge at susten-gadmen s 40,045 (`world-ground-drawn`). A cone now keeps its own radius and half a cell clear of a road, a bed or water.
 - The cones took so much of the window at gadmen-innertkirchen s 9,020 that the railway's 2,174 triangles were 6% of the room left (`world-rail-window`, 5% at most). A cone has four faces now, not five, as the far ones have; the limit is unchanged.
 - `world-meshes` said a near tile has no cones. It has them since the release before, and the test says so now.
+
+## A valley's own houses (2026-12-29)
+
+- Most models made from the photos stood at one place only. The brown chalet opposite the restaurant is the first made as a kind of house: it stands on that building, and on about one mapped building in five of the Oberland legs. With it come a long farmhouse for the same legs, and a shingled and a dark plank house for the legs round Andermatt.
+- Each takes the place of a common house with the same walls, eaves and door, so no way, step or footing moved and no data was made again.
+- Measured in Andermatt at the top level (laptop, WebGL), two runs each: 17.7 and 18.0 ms with them, 18.2 and 18.0 without; 65,200 triangles of houses in both.
+- Left out: the clipped gable of the photo's chalet (the kit has straight ridges only).
