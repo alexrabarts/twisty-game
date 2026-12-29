@@ -50,6 +50,26 @@ describe('the gravel stands beside the road', () => {
         }
     });
 
+    test('what stands on them is in the model, at the back of its stand, clear of the road', () => {
+        const text = readFileSync(new URL('../../js/world/sights.js', import.meta.url), 'utf8').replace(/if \(typeof module[\s\S]*$/, '');
+        const WorldSights = new Function('THREE', 'Stands', `${text}\nreturn WorldSights;`)(THREE, Stands);
+        const bytes = readFileSync(new URL('../../assets/places/stand.glb', import.meta.url));
+        const nodes = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8')).nodes.map(n => n.name);
+        const seen = new Set();
+        for (const stage of new Set(StandsData.flatMap(r => r[7]))) for (const site of WorldSights.standSites(stage)) {
+            const [node, x, z] = site.pieces[0], own = Stands.of(stage).find(s => s.x === site.x && s.z === site.z), p = WorldSights.at(site, x, z);
+            seen.add(node);
+            expect(nodes).toContain(node);
+            expect(WorldSights.PIECES[node]).toBeTruthy();
+            Stands.set(stage);
+            expect(Stands.holds(p.x, p.z)).toBe(true);
+            // (the road is on the right of a stand's heading: the piece is on the left of its middle)
+            expect((p.x - own.x) * Math.cos(own.heading) - (p.z - own.z) * Math.sin(own.heading)).toBeGreaterThan(2);
+        }
+        expect([...seen].sort()).toEqual(['cairn', 'picnic', 'post']);
+        expect(WorldSights.standSites('no-such-leg')).toEqual([]);
+    });
+
     test.each(Stands.SITES.map(s => [s.id, s]))('%s: the plants keep off what is painted, place by place', (id, site) => {
         Stands.set(site.stages[0]);
         let bare = 0, all = 0;
