@@ -4186,3 +4186,19 @@ triangles are now a pair only where they share the corners a quad's halves share
 `functions/world-gates.json` has rows for all the tour's legs, made by `tools/world/ghost-gates.mjs`; the rows that were
 there did not change. The boards keep times on the new legs once the functions are deployed from this commit or a later
 one.
+
+## The group parks at every end, and the bunker's yard is level with its road
+
+`world-end-shot` failed at the end of scheidegg-innertkirchen: four riders of the group stood in the car park and never
+came to their places. A parked bike held every rider whose way came within 1.5 m of its middle, and since the group
+parks three or four to a car bay the places lie 0.95 m apart. A parked bike is now in the way only where the two bikes
+would touch, as long and as wide as they are (`EndShot.touch`). Riders whose ways join from two sides give way to the
+one before (`EndShot.joins`, `giveWay`); two touched at the Innertkirchen end for lack of it.
+
+Ends run on both groups after it: all of the tour's but innertkirchen-iseltwald, iseltwald-lauterbrunnen. One contact
+is left, three frames in the last metres at the Oberalp (hospental-oberalp, riders 1 and 2).
+
+The bunker's yard stood 2.6 m over the road that leads into it, and the road ended in a bank. Its plane had been fitted
+to the folder's 8 m land, which has a house pad and the hillside in the yard's corner. `tools/world/levelstop.mjs` fits
+it to the 2 m height model with the hillside left out (`trim` in route.json): y 1573.19 to 1571.72. The way in goes on
+along the road before it turns in (`through`), clear of the end of the stone wall, which has stones on its back too.

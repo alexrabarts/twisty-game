@@ -16,7 +16,7 @@
 //   - the ride in (ride): every rider at once, frame by frame at frameHz, at the group's pace where the way is
 //     straight (fastMs; a rider of the group at its own) and calm into the bay (calmMs over the last calmLastM): no
 //     faster than the bend allows (latMs2), braking for the bay, and never
-//     closer to a bike ahead of it than followGapM (parkedGapM to one parked). Leaned as the bend and the speed ask.
+//     closer to a bike ahead of it than followGapM (parkedGapM to touching one parked). Leaned as the bend and the speed ask.
 //   - the view (views, compose): the way the land opens furthest from the bays (or the stop's own view: a lookout's,
 //     a photo's hold), and a camera behind and beside the bays that holds them in the lower third, to one side of the
 //     picture (the card comes up on the other), every bike and rider in the picture and in a clear line from the eye,
@@ -42,8 +42,10 @@ class EndShot {
             // at latMs2 across, never under leastMs until the bay
             calmMs: 8, fastMs: 16, calmLastM: 60, gainMs2: 2, brakeMs2: 3, latMs2: 2.2, leastMs: 1.4,
             // Following: a bike that stands within followClearM of a rider's way ahead is kept followGapM off along the way
-            // at the most (followLeastM and followGapS seconds of its pace; parkedGapM when it is parked), braking at followMs2
-            followGapM: 6, followLeastM: 3, followGapS: 1, parkedGapM: 2.6, followMs2: 4, followClearM: 1.5,
+            // at the most (followLeastM and followGapS seconds of its pace); one that is parked, parkedGapM short of touching
+            // it (EndShot.touch: a bike is bikeHalfM long and wide each way, with parkedRoomM between the two). A rider gives
+            // way joinGapM short of where its way joins that of one before it (EndShot.joins). Braking at followMs2
+            followGapM: 6, followLeastM: 3, followGapS: 1, parkedGapM: 0.4, bikeHalfM: [1.1, 0.4], parkedRoomM: 0.1, joinGapM: 1.6, followMs2: 4, followClearM: 1.5,
             // (nearer than that gap it drops back, to dropBack of the other's pace at the least: at the same pace a rider that
             // came level with the next one stayed level, and the two touched where their ways into one car bay close up)
             dropBack: 0.4,
@@ -580,6 +582,70 @@ class EndShot {
         return null;
     }
 
+    // How far along a way from m (within `look` metres) a bike on it would first touch one that stands at (x, z, heading
+    // h), or null: both as they are long and wide with parkedRoomM between them, not a ring round the parked one. Bays
+    // lie under a metre apart, and riders with room to pass waited behind a parked bike for good
+    static touch(way, m, look, x, z, h) {
+        const T = EndShot.TUNING, d = way.length / (way.n - 1 || 1), [L, W] = T.bikeHalfM, room = T.parkedRoomM, far = 2 * Math.hypot(L, W) + room;
+        // (not over the last bayClearM: the bays lie side by side, and the bike in the next one is not in its way)
+        const i0 = Math.max(0, Math.floor(m / d)), i1 = Math.min(way.n - 1, Math.ceil(Math.min(m + look, way.length - T.bayClearM) / d));
+        for (let i = i0; i <= i1; i++) {
+            const dx = way.x[i] - x, dz = way.z[i] - z;
+            if (Math.hypot(dx, dz) >= far) continue;
+            const turn = way.h[i] - h, c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
+            const long = L + L * c + W * s + room, wide = W + L * s + W * c + room;
+            const apart = (a, by) => Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) >= by;
+            if (apart(h, long) || apart(h + Math.PI / 2, wide) || apart(way.h[i], long) || apart(way.h[i] + Math.PI / 2, wide)) continue;
+            return Math.max(0, i * d - m);
+        }
+        return null;
+    }
+
+    // How far along a way another bike is in it, or null: one that is parked where it would be touched, one that rides
+    // where it comes within followClearM
+    static ahead(way, m, look, x, z, h, parked) {
+        return parked ? EndShot.touch(way, m, look, x, z, h) : EndShot.reach(way, m, look, x, z, EndShot.TUNING.followClearM);
+    }
+
+    // Where each rider's way comes onto that of a rider before it (they left the road apart, and turn into one car bay
+    // from two sides): [{k the other, m along this way, at along the other's}] for each of the `state`'s riders
+    static joins(state) {
+        const T = EndShot.TUNING, clear = T.followClearM * T.followClearM;
+        state.forEach((st, i) => {
+            st.joins = [];
+            const a = st.way, da = a.length / (a.n - 1 || 1), each = Math.max(1, Math.round(0.5 / da));
+            if (st.parked) return;
+            for (let k = 0; k < i; k++) {
+                if (state[k].parked) continue;
+                const b = state[k].way, db = b.length / (b.n - 1 || 1), step = Math.max(1, Math.round(0.5 / db));
+                let on = true;
+                for (let p = 0; p < a.n && p * da < a.length - T.bayClearM; p += each) {
+                    let near = -1, least = clear;
+                    for (let q = 0; q < b.n; q += step) {
+                        const dx = a.x[p] - b.x[q], dz = a.z[p] - b.z[q], d = dx * dx + dz * dz;
+                        if (d < least) { least = d; near = q; }
+                    }
+                    if (near >= 0 && !on) st.joins.push({ k, m: p * da, at: near * db });
+                    on = near >= 0;
+                }
+            }
+        });
+    }
+
+    // The pace at which rider i, m along its way, gives way where its way joins that of a rider before it who has not
+    // yet gone by: it stops joinGapM short. (Followed only once it was on the way ahead, the one before came in from the
+    // side as this one rode past, and the two touched)
+    static giveWay(state, i, m) {
+        const T = EndShot.TUNING;
+        let top = Infinity;
+        for (const j of state[i].joins) {
+            const o = state[j.k];
+            if (m >= j.m || o.parked || o.m > j.at + T.joinGapM) continue;
+            top = Math.min(top, Math.sqrt(2 * T.followMs2 * Math.max(0, j.m - m - T.joinGapM)));
+        }
+        return top;
+    }
+
     // The way at m metres: {x, z, y, s, h, k}
     static wayAt(way, at, out = {}) {
         const n = way.n, d = way.length / (n - 1 || 1);
@@ -638,15 +704,14 @@ class EndShot {
         if (dt > 0) top = Math.min(top, Math.max(v, 0) + T.gainMs2 * dt);
         if (v > st.r.cruise && dt > 0) top = Math.min(top, Math.max(st.r.cruise, v - T.brakeMs2 * dt));
         else top = Math.min(top, st.r.cruise);
+        top = Math.min(top, EndShot.giveWay(state, i, m));
         const look = Math.max(8, (v * v) / (2 * T.followMs2) + T.followGapM + 2);
         for (let k = 0; k < i; k++) {
             const o = state[k], n = o.track.length;
             const ox = o.track[n - S], oz = o.track[n - S + 1], oh = o.track[n - S + 2];
             if (Math.abs(ox - x) > look + 3 || Math.abs(oz - z) > look + 3) continue;
-            const ahead = EndShot.reach(way, m, look, ox, oz, T.followClearM);
+            const ahead = EndShot.ahead(way, m, look, ox, oz, oh, o.parked);
             if (ahead === null) continue;
-            // (parked in the bay beside the one this rider turns into, as the physics parks it: not in its way)
-            if (o.parked && dt === 0 && m + ahead > way.length - T.bayClearM) continue;
             const at = EndShot.wayAt(way, Math.min(way.length, m + ahead), {});
             const pace = o.parked ? 0 : Math.max(0, o.v * Math.cos(oh - at.h));
             // (a bike ridden is followed a second back and followLeastM, followGapM at the most: on the Schöllenen's
@@ -751,6 +816,7 @@ class EndShot {
             st.track.push(p.x, p.z, p.heading, p.speed, p.lean, st.m, p.bar, p.foot);
         };
         state.forEach(record);
+        EndShot.joins(state);
         const most = Math.ceil(T.mostS * T.frameHz), last = most + Math.ceil(T.snapS * T.frameHz) + 1;
         let frame;
         for (frame = 1; frame <= last; frame++) {
@@ -852,6 +918,7 @@ class EndShot {
             st.track.push(at.x, at.z, heading, st.v, st.lean, st.m, 0, st.parked ? 1 : 0);
         };
         state.forEach(st => record(st, 0));
+        EndShot.joins(state);
         for (frame = 1; frame <= most; frame++) {
             const t = frame * dt;
             for (let i = 0; i < state.length; i++) {
@@ -865,12 +932,13 @@ class EndShot {
                 // (behind a bike that stands on its way ahead: the first point of its way within followClearM of that bike, and
                 // the bike's own pace along it. Read on the way, not by a cone: where the way turns sharp off the road,
                 // a rider that has turned is beside the next one, not in front of it)
+                top = Math.min(top, EndShot.giveWay(state, i, st.m));
                 const look = Math.max(8, (st.v * st.v) / (2 * T.followMs2) + T.followGapM + 2);
                 for (let j = 0; j < i; j++) {
                     const o = state[j];
                     const S = EndShot.STRIDE, ox = o.track[o.track.length - S], oz = o.track[o.track.length - S + 1], oh = o.track[o.track.length - S + 2];
                     if (Math.abs(ox - here.x) > look + 3 || Math.abs(oz - here.z) > look + 3) continue;
-                    const d = EndShot.reach(st.way, st.m, look, ox, oz, T.followClearM);
+                    const d = EndShot.ahead(st.way, st.m, look, ox, oz, oh, o.parked);
                     if (d === null) continue;
                     const at = EndShot.wayAt(st.way, Math.min(st.way.length, st.m + d), {});
                     const pace = o.parked ? 0 : Math.max(0, o.v * Math.cos(oh - at.h));
