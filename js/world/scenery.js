@@ -1016,6 +1016,7 @@ class Scenery {
     // slate roof, in a unit cube standing on y 0 (the walls to WALL_SHARE of its height, the ridge along z), drawn at
     // the footprint's size. The roof keeps inside the footprint, as a modelled house does.
     static get HUT_WALL_SHARE() { return 0.62; }
+    static get HUT_FOOT_SHARE() { return 0.985; }
 
     // Its walls are upright boards, each its own shade of the weather, with a plank door in the front and paler feet; the
     // roof is in courses. All of it is colour in the vertices, so a hut has no face lying on another
@@ -1035,9 +1036,7 @@ class Scenery {
             const walls = sheet(), roof = sheet();
             const shade = (hex, by) => new THREE.Color(hex).multiplyScalar(1 - by / 2 + by * random());
             // (each side from its left as it is looked at: the front -z, the back, the left, the right)
-            // (a little proud of the footprint: the footing lies on its lines, and boards on the same plane came through it
-            // by turns)
-            const q = 0.508, sides = [[[q, -q], [-q, -q]], [[-q, q], [q, q]], [[-q, -q], [-q, q]], [[q, q], [q, -q]]];
+            const q = 0.5, sides = [[[q, -q], [-q, -q]], [[-q, q], [q, q]], [[-q, -q], [-q, q]], [[q, q], [q, -q]]];
             sides.forEach(([a, b], side) => {
                 const at = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
                 const top = t => (side < 2 ? e + (r - e) * (1 - Math.abs(2 * t - 1)) : e);
@@ -2823,7 +2822,8 @@ void main() {`)
         const self = this;
         const seat = function* (b, pose) {
             const home = pose.home;
-            const walls = home.plain ? { x: b.x, z: b.z, heading: b.heading, along: b.d, across: b.w } : Scenery.wallRect(home, b.x, b.z, pose.turn, pose.scale[0], pose.centre);
+            // (a hut's footing a hair inside its boards: on one plane they came through each other by turns)
+            const walls = home.plain ? { x: b.x, z: b.z, heading: b.heading, along: b.d * Scenery.HUT_FOOT_SHARE, across: b.w * Scenery.HUT_FOOT_SHARE } : Scenery.wallRect(home, b.x, b.z, pose.turn, pose.scale[0], pose.centre);
             // The floor on the highest land under the walls, a footing down to the lowest (Scenery.footing)
             const foot = yield* self.footingSteps(walls, Scenery.HOUSE_RING_M);
             if (!foot || foot.land.high - foot.land.low > Scenery.FOOTING_MAX_M) return null;
