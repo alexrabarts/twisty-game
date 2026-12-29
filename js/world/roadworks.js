@@ -937,17 +937,20 @@ class Roadworks {
         return {
             gate: 'heavy', gate1: 'heavy', light: 'heavy', fence: 'heavy', pallets: 'heavy', roller: 'heavy', digger: 'heavy', sign: 'heavy',
             pipes: 'heavy', kerbs: 'heavy', compressor: 'heavy', cabin: 'heavy', toilet: 'heavy', van: 'heavy', setts: 'heavy',
-            beacon: 'light', cone: 'light', planks: 'light',
+            beacon: 'light', cone: 'light', planks: 'light', ...Object.fromEntries(Roadworks.DIVERTS.map(kind => [kind, 'heavy'])),
             plankRamp: 'surface', plateRamp: 'surface', sandRamp: 'surface', heap: 'surface', plate: 'surface'
         };
     }
+
+    // The sign of a closed road, for each word and way (js/world/diversion.js)
+    static get DIVERTS() { return ['divert-it-left', 'divert-it-right', 'divert-de-left', 'divert-de-right']; }
 
     // What a rider is told it hit
     static get NAMES() {
         return {
             gate: 'roadworks boards', gate1: 'roadworks board', light: 'traffic light', fence: 'site fence', pallets: 'stack of pallets', roller: 'road roller',
             digger: 'digger', sign: 'roadworks sign', pipes: 'stack of pipes', kerbs: 'pallet of kerb stones', compressor: 'compressor',
-            cabin: 'site cabin', toilet: 'portable toilet', van: 'works van', setts: 'pallet of setts',
+            cabin: 'site cabin', toilet: 'portable toilet', ...Object.fromEntries(Roadworks.DIVERTS.map(kind => [kind, 'diversion sign'])), van: 'works van', setts: 'pallet of setts',
             beacon: 'marker post', cone: 'cone', planks: 'barrier'
         };
     }
@@ -1290,6 +1293,14 @@ class Roadworks {
                 [[[-w, y1, -d], [-w, y1, d], [w, y1, d], [w, y1, -d]], [[0.98, 0.02], [0.98, 0.02], [0.98, 0.02], [0.98, 0.02]]]
             ]);
         })();
+        // The closed road's sign: one mesh of its plates for each word and way, and the frame they all stand on
+        if (typeof Diversion !== 'undefined') {
+            geo.divertFrame = make(out => Diversion.frame(out));
+            for (const [kind, faces] of Object.entries(Diversion.faces())) {
+                geo[kind] = printed(faces);
+                geo[kind].boundingBox.union(geo.divertFrame.boundingBox);
+            }
+        }
         Roadworks.built = geo;
         return geo;
     }
@@ -1498,20 +1509,23 @@ class Roadworks {
             }
         }
         this.elements = elements;
+        this.diversions = typeof Diversion === 'undefined' ? [] : Diversion.sites(this);
+        const drawn = [...elements, ...this.diversions.flatMap(site => site.elements)];
         // The meshes, one for each kind, drawn only for the sites near the bike (update)
         // Plain materials, as the marker stones': the land's shading reads the model matrix, which an instance does not move
         const lambert = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
         const printed = new THREE.MeshLambertMaterial({ map: Roadworks.atlas(), side: THREE.DoubleSide });
+        const diverted = drawn.length > elements.length ? new THREE.MeshLambertMaterial({ map: Diversion.atlas(), side: THREE.DoubleSide }) : null;
         this.group = new THREE.Group();
         this.group.name = 'world-roadworks';
         this.meshes = {};
-        const kinds = ['gate', 'gate1', 'triangle', 'light', 'lightPanel', 'stopLine', 'beacon', 'beaconBoard', 'cone', 'planks', 'fence', 'pallets', 'roller', 'digger', 'sign', 'signFace', 'pipes', 'kerbs', 'setts', 'compressor', 'cabin', 'toilet', 'van', 'plankRamp', 'plateRamp', 'sandRamp', 'heap', 'plate'];
+        const kinds = ['gate', 'gate1', 'triangle', 'light', 'lightPanel', 'stopLine', 'beacon', 'beaconBoard', 'cone', 'planks', 'fence', 'pallets', 'roller', 'digger', 'sign', 'signFace', 'pipes', 'kerbs', 'setts', 'compressor', 'cabin', 'toilet', 'van', 'plankRamp', 'plateRamp', 'sandRamp', 'heap', 'plate', 'divertFrame', ...Roadworks.DIVERTS];
         // (the boards of every gate may be one board or three as the verge is fitted again: fitVerge)
-        const count = kind => elements.filter(e => (kind === 'gate' || kind === 'gate1' ? e.verge && e.verge.piece === 'gate' : e.kind === kind) || (kind === 'beaconBoard' && e.board) || (kind === 'signFace' && e.face) || (kind === 'lightPanel' && e.kind === 'light')).length;
+        const count = kind => drawn.filter(e => (kind === 'divertFrame' ? Roadworks.DIVERTS.includes(e.kind) : kind === 'gate' || kind === 'gate1' ? e.verge && e.verge.piece === 'gate' : e.kind === kind) || (kind === 'beaconBoard' && e.board) || (kind === 'signFace' && e.face) || (kind === 'lightPanel' && e.kind === 'light')).length;
         for (const kind of kinds) {
             const n = count(kind);
             if (!n) continue;
-            const material = kind === 'triangle' || kind === 'beaconBoard' || kind === 'signFace' || kind === 'lightPanel' ? printed : lambert;
+            const material = Roadworks.DIVERTS.includes(kind) ? diverted : kind === 'triangle' || kind === 'beaconBoard' || kind === 'signFace' || kind === 'lightPanel' ? printed : lambert;
             const mesh = new THREE.InstancedMesh(geo[kind], material, n);
             mesh.name = `roadworks:${kind}`;
             mesh.count = 0;
@@ -1614,7 +1628,7 @@ class Roadworks {
         if (!levels) return;
         const [near, far] = Roadworks.MODELS[kind].lod;
         const pieces = [];
-        for (const site of this.near || []) for (const e of site.elements) if (e.kind === kind) pieces.push(e);
+        for (const site of this.near || []) for (const e of site.elements) if (e.kind === kind && !e.hidden) pieces.push(e);
         const levelOf = e => {
             if (x === undefined) return 2;
             const d = Math.hypot(e.x - x, e.z - z);
@@ -1708,12 +1722,14 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         if (!this.group) return;
         this.lastX = x;
         this.lastZ = z;
-        const near = this.sites.filter(site => site.elements.some(e => Math.hypot(e.x - x, e.z - z) < reach));
+        if (this.diversions.length && Diversion.place(this, x, z)) this.knocking = true;
+        const near = [...this.sites, ...this.diversions.filter(site => site.plan)].filter(site => site.elements.some(e => Math.hypot(e.x - x, e.z - z) < reach));
         // A wall's plan waits on the land's tiles (WorldEnvironment.rideWalls), which arrive after the sites are built:
         // the verge pieces are fitted again whenever a plan changes
         const stamp = this.env && this.env.faceStamp;
         // (each site when it comes near too: a plan that changed while it was far was not fitted)
         for (const site of near) {
+            if (site.diversion) continue;
             if (site.vergeStamp !== stamp) {
                 site.vergeStamp = stamp;
                 // (in a ride only the pieces whose own walls changed: the stamp moves for any wall of the window, and the
@@ -1751,6 +1767,7 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
                     if (e.board) set('beaconBoard', e);
                     if (e.face) set('signFace', e);
                     if (e.kind === 'light') set('lightPanel', e);
+                    if (site.diversion && Roadworks.DIVERTS.includes(e.kind)) set('divertFrame', e);
                 }
             }
             for (const [kind, mesh] of Object.entries(this.meshes)) {
@@ -1761,6 +1778,8 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             this.group.visible = near.length > 0;
             this.lampsDirty = true;
             if (typeof RoadSurface !== 'undefined' && RoadSurface.setWorks) RoadSurface.setWorks(near.filter(site => site.closed).slice(0, 2));
+            for (const site of this.diversions) if (site.lines) site.lines.visible = near.includes(site);
+            if (typeof RoadSurface !== 'undefined' && RoadSurface.setDivert) RoadSurface.setDivert(this.diversions.length ? Diversion.markings(this, near.filter(site => site.diversion), x, z) : null);
         }
         if (this.lampsDirty) this.writeLamps();
         this.placeModels(x, z);
@@ -1820,6 +1839,7 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
     reset() {
         this.rejoin();
         for (const e of this.elements || []) e.knock = null;
+        for (const site of this.diversions || []) for (const e of site.elements) e.knock = null;
         this.knocking = true;
     }
 
@@ -1910,11 +1930,11 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
     // The elements of the sites within `reach` of (x, z)
     nearElements(x, z, reach = 30) {
         const out = [];
-        for (const site of this.sites) {
+        for (const site of [...this.sites, ...(this.diversions || []).filter(q => q.plan)]) {
             if (!site.elements) continue;
             const mid = site.elements[0];
             if (!mid || Math.hypot(mid.x - x, mid.z - z) > (site.length || 30) + reach) continue;
-            for (const e of site.elements) out.push(e);
+            for (const e of site.elements) if (!site.diversion || !e.hidden) out.push(e);
         }
         return out;
     }

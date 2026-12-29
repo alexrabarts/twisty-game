@@ -319,7 +319,7 @@ describe('the triangles', () => {
         // What is drawn is what was counted: every element has its mesh, and each mesh holds all of its kind
         for (const kind of new Set(works.elements.map(e => e.kind))) {
             expect(works.meshes[kind]).toBeTruthy();
-            expect(works.meshes[kind].instanceMatrix.count).toBe(works.elements.filter(e => e.kind === kind).length);
+            expect(works.meshes[kind].instanceMatrix.count).toBe([...works.elements, ...works.diversions.flatMap(site => site.elements)].filter(e => e.kind === kind).length);
         }
     });
 

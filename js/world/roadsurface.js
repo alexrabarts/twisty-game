@@ -34,6 +34,8 @@ class RoadSurface {
         return {
             // sRGB: road paint with glass beads, a little grey with wear
             paint: [0.86, 0.86, 0.83],
+            // the temporary markings of a works site, which overrule the white ones (the ordinance's yellow-orange)
+            temporary: [0.95, 0.55, 0.06],
             lineWidthM: 0.15,
             edge: { insetM: 0.3, minWidthM: 5.2 },
             centre: { minWidthM: 6.0, solidRadiusM: 80 },
@@ -550,6 +552,10 @@ class RoadSurface {
             roadSettMap: { value: t.setts.map },
             roadSettNormal: { value: t.setts.normal },
             roadPaint: { value: linear(m.paint) },
+            roadTemporary: { value: linear(m.temporary) },
+            // The corner the ride takes beside a closed road (RoadSurface.setDivert)
+            roadDivertS: { value: new THREE.Vector4(1, 0, 0, 0) },
+            roadDivertC: { value: new THREE.Vector4() },
             roadGrass: { value: linear(grass) },
             roadGravel: { value: linear([0.40, 0.38, 0.34]) },
             roadAsphaltMean: { value: linear(t.asphalt.mean) },
@@ -570,9 +576,10 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-11${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-12${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
+        if (RoadSurface.divert) RoadSurface.setDivert(RoadSurface.divert);
         return material;
     }
 
@@ -600,6 +607,21 @@ class RoadSurface {
             const n = Math.max(1, e.length);
             u.roadWorksC.value[i].set(x / n, z / n, (site.s1 - site.s0) / 2 + 12, 0);
         }
+    }
+
+    // The markings where the ride turns off a road that is closed (Diversion): the ride's own lines are the temporary
+    // ones from `from` to `to`, whole across the closed road's mouth, and no side road is painted within `radius` of its
+    // mouth (x, z): the closed road is the road that goes on there, with lines of its own (Diversion.lines). Null: none. Only uniforms change
+    static setDivert(divert) {
+        RoadSurface.divert = divert;
+        if (!RoadSurface.near) return;
+        const u = RoadSurface.near.userData.roadUniforms;
+        if (!divert) {
+            u.roadDivertS.value.set(1, 0, 0, 0);
+            return;
+        }
+        u.roadDivertS.value.set(divert.from, divert.to, 0, 0);
+        u.roadDivertC.value.set(divert.x, divert.z, divert.radius, 0);
     }
 
     static swap(source, chunk, code) {
@@ -656,6 +678,9 @@ vRoadPaint = roadPaintCut;`);
 uniform sampler2D roadSettMap;
 uniform sampler2D roadSettNormal;
 uniform vec3 roadPaint;
+uniform vec3 roadTemporary;
+uniform vec4 roadDivertS;
+uniform vec4 roadDivertC;
 uniform vec3 roadGrass;
 uniform vec3 roadGravel;
 uniform vec3 roadAsphaltMean;
@@ -994,6 +1019,10 @@ if (roadWorks > 0.0) {
 float roadPaintCover = 0.0;
 if (roadSett < 0.999) {
     float edgeKind = floor((roadSide < 0.0 ? vEdge.x : vEdge.y) + 0.5);
+    // (setDivert: the ride's metres are read within reach of the corner alone, as a side road counts its own)
+    float divertNear = step(roadDivertS.x, roadDivertS.y) * step(distance(vLandPos.xz, roadDivertC.xy), 90.0);
+    float divert = divertNear * step(roadDivertS.x, roadS) * step(roadS, roadDivertS.y);
+    if (divert > 0.5) edgeKind = 1.0;
     float lineC = roadSide * (roadHalf - ${f(m.edge.insetM)});
     float uneven = min(abs(roadLat - lineC), abs(roadLat)) < ${f(m.lineWidthM / 2 + 0.012)} + 0.5 * roadFwLat ? (landNoise(vec2(roadS * 3.0, roadSide * 9.0)) - 0.5) * 0.02 : 0.0;
     float across = roadLine(roadLat + uneven, lineC, ${f(m.lineWidthM)}, roadFwLat);
@@ -1003,8 +1032,9 @@ if (roadSett < 0.999) {
     // metres along it covers there, WorldEnvironment.mouthCut): the side road's give-way line lies at the edge there,
     // and the edge line ends square at either side of the mouth
     vec4 lineCut = roadSide < 0.0 ? vRoadCutL : vRoadCutR;
-    edgeLine *= 1.0 - step(lineCut.x, lineCut.z - 0.001) * step(lineCut.x - ${f(m.giveWay.widthM)}, roadAlong) * step(roadAlong, lineCut.z + ${f(m.giveWay.widthM)});
+    edgeLine *= 1.0 - (1.0 - divert) * step(lineCut.x, lineCut.z - 0.001) * step(lineCut.x - ${f(m.giveWay.widthM)}, roadAlong) * step(roadAlong, lineCut.z + ${f(m.giveWay.widthM)});
     float centreKind = floor(vRoad.z + 0.5);
+    if (divert > 0.5) centreKind = 3.0;
     float centreAcross = roadLine(roadLat + uneven, 0.0, ${f(m.lineWidthM)}, roadFwLat);
     float centre = centreKind > 2.5 ? centreAcross
         : centreKind > 1.5 ? centreAcross * roadDash(roadAlong, ${f(m.warning.dashM)}, ${f(m.warning.dashM + m.warning.gapM)}, roadFwAlong)
@@ -1027,11 +1057,14 @@ if (roadSett < 0.999) {
         * roadDash((roadLat + roadHalf) * gwB, ${f(m.giveWay.dashM)}, ${f(m.giveWay.dashM + m.giveWay.gapM)}, roadFwLat * gwB));
     float marked = step(0.5, max(floor(vEdge.x + 0.5), max(floor(vEdge.y + 0.5), centreKind)));
     giveWay *= marked * (1.0 - smoothstep(roadHalf - ${f(m.edge.insetM)}, roadHalf - ${f(m.edge.insetM)} + roadFwLat, abs(roadLat)));
+    float divertBare = divertNear * (1.0 - divert) * step(distance(vLandPos.xz, roadDivertC.xy), roadDivertC.z);
+    giveWay *= 1.0 - divertBare;
+    paintOn *= 1.0 - divertBare;
     roadPaintCover = max(max(edgeLine, centre) * paintOn, giveWay) * (1.0 - roadSett) * (1.0 - roadWorks) * (1.0 - roadGravelK);
     if (roadPaintCover > 0.0) {
         float wear = smoothstep(0.15, 0.55, landNoise(vec2(roadS * 1.7, roadLat * 6.0)) * 0.55 + roadN.a * 0.7);
         roadPaintCover *= mix(0.45, 0.95, wear);
-        roadAlbedo = mix(roadAlbedo, roadPaint * (0.92 + 0.08 * roadN.a), roadPaintCover);
+        roadAlbedo = mix(roadAlbedo, mix(roadPaint, roadTemporary, divert) * (0.92 + 0.08 * roadN.a), roadPaintCover);
         roadRough = mix(roadRough, 0.55, roadPaintCover);
     }
 }
