@@ -13,6 +13,9 @@ const Ragdoll = (() => {
         // On the ground a point keeps this much of its bounce, and its slide dies by grip x gravity
         // (a trunk that rolls is no wheel: it loses `rolls` x gravity all the same)
         bounce: 0.18, grip: 0.95, rolls: 0.7,
+        // His clothes and limbs drag the whole of him: this much of gravity more while any of him is down, which turns him
+        // over no faster as more grip at the place that touches would
+        drags: 0.8,
         // For the first moments the rider holds the pose he sat in, and then goes limp
         braceS: 0.22,
         // Against a bike or another rider: what comes back of a knock, and the grip; one who starts in it (he sat on it)
@@ -60,6 +63,8 @@ const Ragdoll = (() => {
             this.solid = solid;
             // What he cannot go through (CrashWalls): every place of him is held out of it, not his middle alone
             this.walls = null;
+            // How much more than a road the ground at (x, z) holds him (Vehicle.groundHolds)
+            this.holds = null;
             // The bikes he can run into (Wreck.thing), and which of his places have been clear of each
             this.things = [];
             this.clear = new Map();
@@ -206,6 +211,8 @@ const Ragdoll = (() => {
             w.c.set(0, 0, 0);
             P.forEach(({ p, was }, i) => w.c.addScaledVector(w.b.subVectors(p, was), T.weights[i] / this.mass / dt));
             const fast = Math.hypot(w.c.x, w.c.z), less = fast > this.most.along ? 1 - this.most.along / fast : 0, high = Math.max(0, w.c.y - this.most.up);
+            const down = fast > 0 && P.some(point => point.on), slow = down ? Math.min(1, T.drags * (this.holds ? this.holds(P[HIPS].p.x, P[HIPS].p.z) : 1) * T.gravity * dt / fast) : 0;
+            if (slow) for (const { was } of P) { was.x += w.c.x * slow * dt; was.z += w.c.z * slow * dt; }
             if (less || high) for (const { was } of P) { was.x += w.c.x * less * dt; was.z += w.c.z * less * dt; was.y += high * dt; }
             this.most.up = Math.min(this.most.up, Math.max(1.5, w.c.y));
         }
@@ -457,13 +464,14 @@ const Ragdoll = (() => {
             point.was.y = y + (down < -T.gravity * dt * 0.1 ? down * T.bounce : 0);
             // The road's grip: by his weight on it, and by how hard he comes down on it. It holds the place that touches and
             // the rest of him goes on, which is what tips him over; and the trunk rolls on its side
-            const sx = point.p.x - point.was.x, sz = point.p.z - point.was.z, stop = T.grip * Math.max(T.gravity * dt * dt * 3, (point.was.y - (point.pre ? point.pre.y : point.p.y)) * (1 + T.bounce));
+            const holds = this.holds ? this.holds(point.p.x, point.p.z) : 1;
+            const sx = point.p.x - point.was.x, sz = point.p.z - point.was.z, stop = T.grip * holds * Math.max(T.gravity * dt * dt * 3, (point.was.y - (point.pre ? point.pre.y : point.p.y)) * (1 + T.bounce));
             const trunk = point === this.points[CHEST] || point === this.points[HIPS], spine = trunk ? w.b.subVectors(this.points[CHEST].p, this.points[HIPS].p).normalize() : null;
             const turn = trunk ? this.roll * dt * radius : 0, cx = trunk ? spine.z * turn : 0, cz = trunk ? -spine.x * turn : 0;
             const slips = Math.hypot(sx + cx, sz + cz), kg = trunk ? T.weights[point === this.points[CHEST] ? CHEST : HIPS] : 0;
             const less = slips > 1e-9 ? Math.min(stop, slips / (1 + kg * radius * radius / T.trunk)) / slips : 0;
             const fx = -(sx + cx) * less, fz = -(sz + cz) * less;
-            const rx = sx + fx, rz = sz + fz, still = trunk ? Math.max(0, 1 - T.rolls * T.gravity * dt * dt * 3 / Math.max(1e-9, Math.hypot(rx, rz))) : 1;
+            const rx = sx + fx, rz = sz + fz, still = trunk ? Math.max(0, 1 - T.rolls * holds * T.gravity * dt * dt * 3 / Math.max(1e-9, Math.hypot(rx, rz))) : 1;
             point.was.x = point.p.x - rx * still;
             point.was.z = point.p.z - rz * still;
             if (trunk) this.rubbed = (this.rubbed || 0) + kg * radius * (spine.z * fx - spine.x * fz) / dt / T.trunk;

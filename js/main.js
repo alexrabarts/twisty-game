@@ -518,6 +518,10 @@ class Game {
         }
 
         this.vehicle = new Vehicle(this.scene, (points) => this.addScore(points), this.selectedCharacter, this.selectedBike(), { outfit: this.selectedOutfit(), joined: true });
+        // The marks of a crash on the ground (js/slidemarks.js)
+        if (this.slideMarks) this.slideMarks.dispose();
+        this.slideMarks = this.vehicle.marks = typeof SlideMarks !== 'undefined' && environment.isWorld ? new SlideMarks(environment) : null;
+        if (this.slideMarks) this.scene.add(this.slideMarks.mesh);
         this.vehicle.environment = this.environment;
         if (this.weatherSystem) this.vehicle.setWeatherSystem(this.weatherSystem);
 
@@ -4393,6 +4397,7 @@ class Game {
         this.updateCamera(rawDeltaTime);
         this.stepJumpCine(rawDeltaTime);
         this.stepCrashCine(rawDeltaTime);
+        if (this.slideMarks) this.slideMarks.update(simulatedThisFrame, this.vehicle, this.wreck);
         // (the drone's camera, over the chase camera's, while it is out; the spot that hides it)
         this.stepDrone(rawDeltaTime);
         this.updateUI();
@@ -4514,7 +4519,8 @@ class Game {
                 const at = this.vehicle.position.clone();
                 at.y += 0.15;
                 const share = Math.min(1, this.vehicle.speed / 20);
-                if (this.vehicle.runoff) this.particles.createDustCloud(at, 0.4 + 0.6 * share);
+                // (by the ground it slides over now, not where it went down)
+                if (this.slideMarks ? this.vehicle.groundHolds(at.x, at.z) > 1 : this.vehicle.runoff) this.particles.createDustCloud(at, 0.4 + 0.6 * share);
                 else if (!this.wreck) this.particles.createCollisionSparks(at, this.vehicle.velocity.clone().negate().setY(Math.abs(this.vehicle.speed) * 0.3), 0.3 + 0.5 * share);
             }
         }

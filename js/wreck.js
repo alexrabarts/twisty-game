@@ -16,10 +16,10 @@ const Wreck = (() => {
         // One who comes up to a crash sees it from seeM and brakes at hard (m/s2)
         seeM: 60, hard: 11,
         // The grip of another's bike on its side: it stops in the picture
-        grip: 0.85,
+        grip: 1,
         // A rider of the group goes down when the hit changes his speed by this much (m/s); his bike slides at this
         // much of gravity, and is on its side after downS
-        fallMs: 3.5, slide: 0.55, downS: 0.42,
+        fallMs: 3.5, slide: 0.8, downS: 0.42,
         // Parts and shards: the most of each, by how bad it was; how they bounce; and what a slide keeps
         parts: 9, shards: 46, bounce: 0.34, rub: 5.5,
         // A crash with nothing hit: the bike is marked by its slide over this speed (m/s)
@@ -138,7 +138,7 @@ const Wreck = (() => {
             // (its outline as the hit has left it)
             if (v.fall && v.fall.thrown) v.fall.jam = { front: this.mark.bent(v.frontWheel), rear: this.mark.bent(v.rearWheel) };
             if (v.fall && v.fall.thrown) v.fall.body = Scene.tumble(v.group, this.mark, v.fall.thrown, v.velocity, this.ground);
-            if (v.fall && v.fall.body) v.fall.body.walls = this.wallsOf(true);
+            if (v.fall && v.fall.body) { v.fall.body.walls = this.wallsOf(true); v.fall.body.holds = this.holds(); }
             if (group) {
                 this.shove(other, group, kind, their, out, at, n, parts);
                 // The rider keeps his own way until something takes it from him, and the bike's nose going down lifts him
@@ -147,6 +147,9 @@ const Wreck = (() => {
             }
             if (spray) for (const way of group ? [1, -1] : [1]) this.sparks(group ? at : at.clone().addScaledVector(n, 0.45), n.clone().multiplyScalar(way), Math.round(44 * this.severity), V(v.velocity.x, 0, v.velocity.z).multiplyScalar(0.5));
         }
+
+        // How the ground holds what slides (Vehicle.groundHolds)
+        holds() { return typeof this.v.groundHolds === 'function' ? (x, z) => this.v.groundHolds(x, z) : null; }
 
         static tumble(group, mark, thrown, v, ground, grip) {
             const points = Tumble.hull(group, mark.meshes()), turned = Tumble.thrown(group, thrown);
@@ -210,6 +213,7 @@ const Wreck = (() => {
                 one.body = Scene.tumble(group, mark, { into: pace > 0 ? -(b.dvx * Math.sin(yaw) + b.dvz * Math.cos(yaw)) / pace : 0, closing: out.closing, side: -one.low, spin: one.spin }, { x: one.vx, z: one.vz }, this.ground, RULE.grip);
                 if (one.body) one.body.walls = this.wallsOf(false);
                 if (one.doll) one.doll.walls = this.wallsOf(false);
+                for (const loose of [one.body, one.doll]) if (loose) loose.holds = this.holds();
             } else one.tilt = this.tilt(one.from, one.from.yaw, kind);
             this.bodies.push(one);
         }
@@ -470,7 +474,8 @@ const Wreck = (() => {
                 this.marked = true;
                 this.mark.scrape(this.v.crashAngle > 0 ? -1 : 1);
             }
-            if (this.v.speed > 7 && this.t > 0.3 && this.v.position.y - this.ground(this.v.position.x, this.v.position.z) < 0.3) {
+            // (metal throws sparks off a hard road, none out of the grass)
+            if (this.v.speed > 7 && this.t > 0.3 && !(this.v.marks && this.v.groundHolds(this.v.position.x, this.v.position.z) > 1) && this.v.position.y - this.ground(this.v.position.x, this.v.position.z) < 0.3) {
                 this.spark = (this.spark || 0) - dt;
                 if (this.spark <= 0) {
                     this.spark = 0.07;

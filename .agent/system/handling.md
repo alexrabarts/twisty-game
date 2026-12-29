@@ -681,3 +681,15 @@ The owner (2026-12-02): "make the rider lean forward when accelerating, tuck in 
 - **What it does not do.** The hips do not slide along the seat and the knees do not come in: every detailed bike's knees already meet its tank as built, and in the test a hip moved up to 5 cm along the seat put a thigh or a shin through a side panel or the seat on 9 of the 18 bikes, and the knees brought in by 0.3 on 4.
 - **Where it runs.** The player: `Vehicle.drawPosture`, once a physics step (`integrate` marks it due), from the step's change of speed and the group's pitch; at rest in a crash, the fall and the pick-up, and after a reset; less as the rider stands on the pegs (`riderStandFactor`). The crew: `AIMotorcycle.drawPosture`, once a step from its own speed and its climb since the last step; a bike put somewhere outside a step, or whose speed was set (faster than `accelMost` m/s^2), is neither a pull nor a brace. A ghost: `GhostRider.drawPosture` from the trace alone (`GhostRider.motionAt`: the speed over the 200 ms before and the 200 ms after, and the pitch), on the race clock's steps. The trace keeps no new channel, so every trace, the oldest too, shows it; the ghost's shares stay within 0.2 of the player's (0.05 for the tuck) on a recorded ride.
 - Proofs: `tests/unit/rider-posture.test.js`. Pictures: `node tools/terrain-check.mjs world-look --world tremola --gpu --script tools/posture-look.js --out <dir>`.
+
+## Slides: friction, sparks and marks
+
+`js/slidemarks.js` holds the one rule for hard and soft ground (`SlideMarks.softAt`: off every carriageway, side road, way and
+paved place) and draws the marks.
+
+- What slides is stopped by: `Vehicle.FALL.slideG` (a bike that fell by itself), `Tumble.RULE.grip` (a bike thrown by a hit) and
+  `Ragdoll.TUNING.drags` (the rider, on top of the grip of each place of him). Soft ground holds `SlideMarks.SOFT_GRIP` times more
+  (`Vehicle.groundHolds`, given to each body as `holds`).
+- More `Ragdoll.TUNING.grip` does not stop a rider sooner at speed: it trips him and he rolls further. `drags` acts on all of him.
+- A slide throws sparks on hard ground only; on soft ground it throws dirt.
+- Marks are one mesh of `SlideMarks.MOST` pieces, the oldest reused. They stay until the leg ends.

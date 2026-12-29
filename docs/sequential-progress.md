@@ -3970,3 +3970,11 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Looked at in WebGL on gadmen-innertkirchen and goeschenen-susten and in WebGPU on furka-hospental.
 - `house-footing` failed on one hut on gotthard-north and lookout-andermatt since the hut's footing was drawn 1.5% inside its
   boards: the ring of land it asks shrank with it. The ring is asked round the whole footprint again; gotthard-north reads 0.
+
+## Slides: more friction, marks on the ground, no sparks in the grass (2026-12-29)
+
+- Asked for by the owner. A bike on its side stops in 20 m from 20 m/s on a road (27 m before). A loose rider stops in about
+  20 m on average over 6 falls (30 m before), and both stop sooner on soft ground (1.35 times the hold).
+- Bikes, riders and cars pushed aside leave marks: pale scratches on a road, torn earth in the grass, tyre rubber. A bike ridden
+  over a meadow leaves its track.
+- Seen in WebGL and WebGPU on gadmen-innertkirchen. The marks take at most 0.6 ms of a frame in a slide.
