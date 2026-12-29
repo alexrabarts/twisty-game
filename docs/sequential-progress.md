@@ -3994,3 +3994,14 @@ The owner asked for five things: the rider and the bike must touch each other on
   mat. The first three stand on the gravel stands by rule, on every leg that has them, and are solid. The beers stand in the
   garden at Andermatt and on the empty tables at Innertkirchen.
 - Left out: the text of the mat and of the stickers (they belong to makers).
+
+## A diversion where the ride turns off the main road (2026-12-29)
+
+The owner's picture shows km 5.0 of leg 1, where the ride turns left and a two-lane road goes on. Such a road now has a barrier, the orange diversion arrow and works behind it (`js/world/diversion.js`), and the road's shape stays as it is.
+
+- **It is a rule**: two places on leg 1 and one each on legs 2, 4, 7 and 9, and one on the older Tremola leg alone.
+- **The main road runs into the works, and the ride turns the corner.** The ride's smooth curve made the main road look like the side road. The white centre and edge lines now go straight on past the barrier, and the ride's lines round the corner are temporary yellow-orange ones, as Swiss works use. No road shape, ride line or checkpoint moved.
+- **The map often starts such a road with a short crooked piece** (leg 1 km 5.0: 5 m at 50 degrees to the rest). The road's own paint is left out round its mouth, and the straight lines take its place.
+- **A lane or a track is not closed.** Nobody takes one for the way.
+- **The arrow reads the chords over 25 m, not the road's heading**: at a hairpin the heading turns past half a circle in that distance, and the arrow pointed the wrong way.
+- `world-roadworks-layout` counts the room of the meshes with these pieces in it.

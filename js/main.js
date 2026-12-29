@@ -689,6 +689,8 @@ class Game {
         if (environment.roadworks) {
             if (environment.roadworks.group) environment.roadworks.group.visible = false;
             environment.roadworks = null;
+            // (and every road is open: no closed one's temporary lines)
+            if (typeof RoadSurface !== 'undefined' && RoadSurface.setDivert) RoadSurface.setDivert(null);
             environment.roadworksZones = [];
         }
     }
