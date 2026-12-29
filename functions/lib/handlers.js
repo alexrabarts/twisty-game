@@ -9,7 +9,8 @@ const { createGhosts, BIKE_ID } = require('./ghosts');
 const { createAccounts } = require('./accounts');
 
 const NAME_MIN = 1;
-const NAME_MAX = 5;
+// (a Google profile's first name goes on the board as it is: 5 cut most of them)
+const NAME_MAX = 12;
 
 // The most rows one read of a board returns (the game asks for 10)
 const ROWS_MAX = 100;

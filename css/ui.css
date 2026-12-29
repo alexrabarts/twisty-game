@@ -2855,14 +2855,14 @@ body.home-reveal .home-panel {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font: italic 800 24px / 1.1 var(--font-display);
+    font: italic 800 calc(24px * var(--fit, 1)) / 1.1 var(--font-display);
     letter-spacing: 0.03em;
     color: var(--c-text);
     text-shadow: var(--text-shadow);
 }
 
 .place-1 .podium-name {
-    font-size: 27px;
+    font-size: calc(27px * var(--fit, 1));
     letter-spacing: 0;
 }
 
@@ -5222,7 +5222,7 @@ body.touch .drone-hint {
     }
 
     .podium-step .podium-name {
-        font-size: 18px;
+        font-size: calc(18px * var(--fit, 1));
     }
 
     .podium-points {
@@ -5426,7 +5426,7 @@ body.touch .drone-hint {
     }
 
     .podium-step .podium-name {
-        font-size: 18px;
+        font-size: calc(18px * var(--fit, 1));
     }
 
     .podium-points {

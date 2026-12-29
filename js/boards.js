@@ -116,7 +116,10 @@ const Boards = {
                 const rider = top[k], step = Boards.el('li', `podium-step place-${k + 1}${rider ? '' : ' empty'}`);
                 const face = rider && Boards.face(rider.picture);
                 if (face) step.append(face);
-                step.append(Boards.el('span', 'podium-name', rider ? rider.name : '–'), Boards.el('span', 'podium-points', rider ? `${rider.points} pts` : ''), Boards.el('span', 'podium-block', String(k + 1)));
+                const name = Boards.el('span', 'podium-name', rider ? rider.name : '–');
+                // (a long name is written smaller, so that it stands whole)
+                if (rider) name.style.setProperty('--fit', Math.max(0.5, Math.min(1, 5.5 / [...rider.name].length)).toFixed(2));
+                step.append(name, Boards.el('span', 'podium-points', rider ? `${rider.points} pts` : ''), Boards.el('span', 'podium-block', String(k + 1)));
                 return step;
             }));
         };

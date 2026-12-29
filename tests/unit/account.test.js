@@ -15,6 +15,8 @@ globalThis.GhostTrace = {
     fromBase64: text => new Uint8Array(Buffer.from(text, 'base64'))
 };
 
+(0, eval)(`${readFileSync(new URL('../../js/leaderboard.js', import.meta.url), 'utf8')}\nglobalThis.RunSession = RunSession;`);
+
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 // A Firebase compat Auth stand-in: one listener, an anonymous sign-in that makes a user, a popup link
@@ -227,7 +229,7 @@ describe('AccountPanel', () => {
         expect(visible(section, '[data-account-google]')).toBe(true);
         expect(visible(section, '[data-account-signout]')).toBe(false);
         expect(visible(section, '[data-account-delete]')).toBe(true);
-        expect(section.textContent).toContain('keeps no email and no name');
+        expect(section.textContent).toContain('keeps no family name and no email');
         a.set({ state: 'google' });
         expect(visible(section, '[data-account-google]')).toBe(false);
         expect(visible(section, '[data-account-signout]')).toBe(true);
@@ -308,6 +310,30 @@ describe('the sign-in where the player is', () => {
         expect(AccountPanel.offer(box, account, 'Keep it')).toBe(false);
         expect(box.hidden).toBe(true);
         expect(AccountPanel.offer(box, null, 'Keep it')).toBe(false);
+    });
+});
+
+// The owner: "use the user's Google profile name rather than asking them to type something in"
+describe('the name on the boards', () => {
+    const rule = { min: 1, max: 12 };
+    const named = displayName => ({ uid: 'g', isAnonymous: false, displayName: null, providerData: [{ providerId: 'google.com', displayName }] });
+    const nameOf = (displayName, r = rule) => { const account = new PlayerAccount(fakeAuth()); account.onUser(named(displayName)); return account.boardName(r); };
+
+    test('it is the first name of the Google profile, in capitals and in the length the server takes', () => {
+        expect(nameOf('Maria Example')).toBe('MARIA');
+        expect(nameOf('  Zoe\u0308  Example')).toBe('ZO\u00cb');
+        expect(nameOf('Maximiliana-Josephine')).toBe('MAXIMILIANA');
+        expect(nameOf('Charlotte Example', { min: 1, max: 5 })).toBe('CHARL');
+        expect(nameOf('Jo', { min: 4, max: 4 })).toBe('');
+        expect(nameOf(null)).toBe('');
+        expect(nameOf('')).toBe('');
+    });
+
+    test('a guest has none, whatever the user holds', () => {
+        const account = new PlayerAccount(fakeAuth());
+        expect(account.boardName(rule)).toBe('');
+        account.onUser({ ...named('Maria Example'), isAnonymous: true });
+        expect(account.boardName(rule)).toBe('');
     });
 });
 

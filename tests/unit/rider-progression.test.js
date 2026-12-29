@@ -439,12 +439,22 @@ describe('a world finish records the leg and the bike, and its card shows them',
         // One that did not go keeps its button, and a slower time is never sent by itself
         session.submit.mockResolvedValueOnce({ success: false, error: 'offline' });
         const lost = await post([]);
-        expect(document.querySelector('.finish-posted').textContent).toBe('The record was not posted');
+        expect(document.querySelector('.finish-posted').textContent).toBe('The time was not posted');
         expect(document.getElementById('finishPostBtn').disabled).toBe(false);
         document.getElementById('finishPostBtn').click();
         expect(lost.showLeaderboardEntryUI).toHaveBeenCalledTimes(1);
         (await post([{ totalTime: 500000 }])).stopGarageCount();
         expect(session.submit).toHaveBeenCalledTimes(2);
+        // A signed-in player's name is their Google profile's ("rather than asking them to type something in"): a slower
+        // time goes on the button with no name entry
+        session.submit.mockResolvedValueOnce({ success: true, rank: 3, flagged: false, verified: false });
+        const account = { boardName: () => 'MARIA', status: () => ({ state: 'google' }) };
+        const signed = await post([{ totalTime: 500000 }], { leaderboardService: { ...board([{ totalTime: 500000 }]), account } });
+        document.getElementById('finishPostBtn').click();
+        await new Promise(done => setTimeout(done, 0));
+        expect(signed.showLeaderboardEntryUI).not.toHaveBeenCalled();
+        expect(session.submit.mock.calls.at(-1)).toEqual(['MARIA']);
+        expect(document.querySelector('.finish-posted').textContent).toBe('Posted as MARIA · #3');
         await post([], { worldSession: { ...session, isActive: () => false } });
         expect(document.getElementById('finishPostBtn')).toBeNull();
     });
