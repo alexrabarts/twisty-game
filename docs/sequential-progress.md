@@ -4088,3 +4088,12 @@ The owner: "my expectation is that we will hit the angled windscreen and partly 
 - **A van's nose** is lower to the rider than it is drawn, as the bike's tank lifts him over it. A coach stays a wall.
 - Measured, 20 m/s into a hatchback that comes at 12 m/s: he rises to 2.0 to 2.3 m; before, 1.8 to 1.9 m. At 10 m/s into a parked car he stays on the bonnet or falls at its nose.
 - Checked: `crash` with three new tests, `crash-lowside`, `crash-paint`, `stamp`; films of three head-on crashes on WebGL with no page error. The crack takes 3 to 5 ms on the laptop. A phone and WebGPU were not tried.
+
+## The bridge above Iseltwald
+
+`world-tunnels` found a tunnel of 12 m at s 17134 of `innertkirchen-iseltwald` with land and a road in it: 40 m before the finish the ride goes under its own main road, and the main road's stone wall stood across it. The bike went through the wall, so the leg could be finished.
+
+- **Cause**: swissTLM3D gives the crossing to the lower road (`Unterfuehrung`) and nothing to the upper one, so the upper road stood on a solid bank.
+- **`tools/world/overpass.mjs`** makes the upper road a bridge and the lower one open, in the flags of the built folder, at the places of `structures.json` `overpasses`. No import. Run it again after an import of `worlds/oberland`.
+- **`RoadMesh.lowDeck`** walls no low deck where the ride's own other leg goes under it (`guard.legUnder`). It asked only for other roads.
+- Checked: pictures of the place from six sides on WebGL, no page error. The leg's long tests run after the release.
