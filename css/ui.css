@@ -4739,8 +4739,94 @@ body.stop-scene .virtual-button-pause {
    drone in the line-of-sight view, and the hint in the car park. The ride's touch controls give way to the bar's */
 body.drone-out .virtual-controls-left,
 body.drone-out .virtual-controls-right,
-body.drone-out .virtual-button-camera {
+body.drone-out .virtual-button-camera,
+body.on-foot .virtual-controls-left,
+body.on-foot .virtual-controls-right,
+body.on-foot .virtual-button-camera {
     visibility: hidden;
+}
+
+/* On foot (js/world/onfoot.js): the picture under the bar takes the finger or the mouse, the stick shows where a
+   finger walks, and a picture taken is shown as a print */
+.foot-pad {
+    position: fixed;
+    inset: 0;
+    z-index: 4999;
+    touch-action: none;
+    cursor: grab;
+}
+
+.foot-stick {
+    position: absolute;
+    width: 96px;
+    height: 96px;
+    margin: -48px 0 0 -48px;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    border-radius: 50%;
+    background: rgba(20, 23, 28, 0.25);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.foot-stick-on {
+    opacity: 1;
+}
+
+.foot-bar-out {
+    visibility: hidden;
+}
+
+.foot-count {
+    position: fixed;
+    left: 50%;
+    top: 12%;
+    transform: translateX(-50%);
+    font-size: 72px;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+}
+
+.foot-print {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) rotate(-1.2deg);
+    width: min(640px, calc(100vw - 48px), calc((100vh - 190px) * 1.5));
+    padding: 14px 14px 12px;
+    background: #f7f5ef;
+    color: #1c1f24;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+    text-align: center;
+}
+
+.foot-print img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.foot-print p {
+    margin: 10px 0 2px;
+    font-size: 18px;
+    font-weight: 600;
+    color: #1c1f24;
+}
+
+.foot-print small {
+    color: #5a5f66;
+}
+
+.foot-print .btn:not(.btn-primary) {
+    background: #e4e0d5;
+    border-color: #b9b4a6;
+    color: #1c1f24;
+}
+
+.foot-print .drone-buttons {
+    justify-content: center;
+    margin-top: 10px;
 }
 
 .drone-bar,

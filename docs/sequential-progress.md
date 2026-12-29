@@ -4018,3 +4018,12 @@ The owner: "move the end of leg 3 stop to Wassen". Legs 3 and 4 now meet on the 
 ## A release reaches the player's browser at once (2026-12-29)
 
 The owner's map still named Göschenen eight minutes after leg 3 moved to Wassen. The release was right; the site's cache tells a browser to keep each script for four hours. Every file of ours now carries a stamp of its content in its address (`tools/stamp.mjs`), so a new release has new addresses. The check after a release had added a query of its own to each address, and so never saw it.
+
+## Off the bike and on foot, with photo places (2026-12-29)
+
+The owner wants to walk round the bunker the tour will end at, and to get off the bike at other places of the photos, such as a Grand Tour marker, for a picture. So getting off is a mode of its own that works anywhere the bike stands still: key X, or a button by a photo place and on touch screens.
+
+- **Eleven photo places** use scenes already in the game: the marker, the flags, the shoulder and the falls on the Furka, the flute player and the garden in Andermatt, the figure on the Gotthard, the gun position, the smooth rock on the Grimsel, the stand under the Susten top and the lunch terrace. E takes the picture: the rider poses, the camera goes to its own place, a count of three runs, and the picture is shown as a print to save.
+- **The clock runs on** while he walks, so a walk gives no gain in a timed ride.
+- **At a run the hips do not sink**: feet held to the ground over a whole running stride put him in a deep lunge, so they leave the ground at the ends of it.
+- Looked at in the page at all eleven places, five of them on WebGPU too; a gamepad and a real phone were not tried.
