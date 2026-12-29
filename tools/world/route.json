@@ -425,7 +425,7 @@
    }
   },
   "andermatt-goeschenen": {
-   "name": "Andermatt through the Schöllenen to Göschenen",
+   "name": "Andermatt through the Schöllenen to Wassen",
    "waypoints": [
     28,
     3,
@@ -526,8 +526,8 @@
     },
     "end": {
      "kind": "carpark",
-     "e": 2687852,
-     "n": 1169199,
+     "e": 2688727,
+     "n": 1173252,
      "legStart": true,
      "raise": {
       "tileLodM": [
@@ -535,12 +535,38 @@
        2000
       ],
       "triangleScale": 0.85
-     }
+     },
+     "ring": [
+      [
+       2688718.6,
+       1173231
+      ],
+      [
+       2688733.4,
+       1173238
+      ],
+      [
+       2688734.6,
+       1173256
+      ],
+      [
+       2688733.4,
+       1173270.5
+      ],
+      [
+       2688718.9,
+       1173272.5
+      ]
+     ],
+     "turnIn": [
+      2688717.8,
+      1173235
+     ]
     }
    }
   },
   "goeschenen-susten": {
-   "name": "Göschenen down to Wassen and up to the Susten pass",
+   "name": "Wassen up the Meiental to the Susten pass",
    "waypoints": [
     32,
     2,
