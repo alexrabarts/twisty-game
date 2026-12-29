@@ -4216,3 +4216,21 @@ A replay of a place 3 km back waited 1.3 s for its land, and 2.6 s for the bike'
 decoder reads all the pictures. Mouse, wheel, keys, one finger and two fingers were each driven in a real page.
 
 Not in a replay: dust, sparks and marks on the ground, which stay as the ride left them.
+
+## Wet bends, red trains and the way into Lauterbrunnen (2026-12-29)
+
+The owner: "in wet conditions, rather than creating smoke under hard braking while turning, let's create a low side
+crash". `Vehicle.wetFront` reads the lean and the brake on one circle. Held hard at full lean in the rain the front runs
+wide and lets go after half a second; a short brake, a light one, an upright one, a dry road and Easy do not fall. In the
+page, on gadmen-innertkirchen in full rain: 21.9 m/s, brake held, the fall at 12.9 m/s, no smoke. The first limit
+(0.85 of the dry grip) was never met, as a world's rain holds 0.942; it is 0.965.
+
+The owner: "match the train LOD colours. aren't they actually red in this part of the world rather than grey?" They are.
+The far box was paler than the model (its colours were taken for sRGB, the model's for linear) and had a roof of the
+body's colour. `RailTrains.LIVERIES` is one table for the model, the stand-in and the box.
+
+The ride into the Lauterbrunnen stop turns in by the mapped side road (`turnIn` in route.json) and no more through a wall.
+Two riders still touch there for about 15 frames as the last one swings round.
+
+`world-track-restart` passes again: its fake page had no `body.classList`. `world-offroad-bikes` is red since the parked
+bikes of `sights.js` name their models; it asks every file of `js/world`, and was so before this.

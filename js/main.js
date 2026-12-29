@@ -4488,8 +4488,9 @@ class Game {
                 this.brakeHeldTime = 0;
             }
 
-            // Tire smoke on braking/drifting - only after holding brake for 0.4 seconds
-            if (brakeInput > 0.3 && this.vehicle.speed > 30 && this.brakeHeldTime > 0.4) {
+            // Tire smoke on braking/drifting - only after holding brake for 0.4 seconds. A wet tyre does not smoke: it lets
+            // go (Vehicle.wetFront)
+            if (brakeInput > 0.3 && !(this.vehicle.weatherGrip && this.vehicle.weatherGrip() < 1) && this.vehicle.speed > 30 && this.brakeHeldTime > 0.4) {
                 const smokeIntensity = brakeInput * Math.min(this.vehicle.speed / 50, 1.0);
                 // Spawn from rear wheel position
                 // (0.7 behind the bike along its heading, not along world Z)

@@ -186,7 +186,7 @@ The stops were laid on the shipped data, not imported whole: `world/` was import
 
 - **Where a leg of the tour starts.** A stop on the way may be where a leg starts (`legStart: true` in route.json): the group gathers there, so its way in may be `startPathMaxM` long. A stop records `s1`, the far end of the run of the ride beside its area (a `direct` stop): a stage ridden the other way turns in there.
 - **A yard that stands over its road.** The plane of a stop comes from the folder's 8 m land, which holds house pads and hillsides. `tools/world/levelstop.mjs <folder> <stage id> [start]` fits it again to the 2 m height model; `"trim": true` on the stop leaves the ground that does not lie in the plane out. Run `parking.mjs <folder> <stop id>` after it.
-- **A way in that keeps to the road.** `"through": [[E,N],…]` on a stop: the ride in passes these points before it turns in (clear of a wall's end, for one).
+- **A way in that keeps to the road.** `"through": [[E,N],…]` on a stop: the ride in passes these points before it turns in (clear of a wall's end, for one). `"turnIn": [E,N]`: the point where the ride leaves the road for the stop, where the map has a side road to it; `levelstop.mjs` starts the way in at the ride's nearest sample. The finish line does not move.
 - **A held shot in the data.** A stop's `hold` in route.json (the eye at LV95 `e`, `n`, `upM` over the drawn ground, `bearing`, `pitch`, `hfov`, `vfovMost`, `haze`) goes into the manifest in local metres; the stop scene flies there (`StopScene.holdOf`).
 
 ### The stops of `worlds/airolo`

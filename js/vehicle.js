@@ -716,6 +716,7 @@ class Vehicle {
         this.worldThrottle = 0; // The world's throttle opening, 0 to 1 (it follows the input over throttleRiseS)
         this.lastDemand = 0; // Grip demand of the last world tick (v^2 * kappa / g)
         this.lowsideTimerMs = 0; // Time the demand has been over the lowside limit
+        this.wetBrakeTimerMs = 0; // Time the brake and the lean together have asked for more than a wet road has (wetFront)
         this.brushS = 0; // Seconds against a wall in this contact (wallTouch, brushStep)
         this.brushLeftS = 0; // Seconds the contact still lasts after the last touch
         this.brushInto = 0; // m/s the bike has lost into the wall in this contact, over all its touches
@@ -3295,6 +3296,25 @@ class Vehicle {
         return typeof Tuning === 'undefined' ? this[field] : Tuning.field('bike', field, this[field]);
     }
 
+    // The rain's grip under the tyres (WeatherSystem.weatherPhysics): 1 in the dry, whatever the road is made of
+    weatherGrip() {
+        const weather = this.weatherSystem;
+        return weather && typeof weather.weatherPhysics === 'function' ? weather.weatherPhysics().lateralFriction : 1;
+    }
+
+    // Hard on the brake and leaned over in the wet, the front washes out: how far it has gone (0 to 1), and the low side
+    // once it is all the way. `used` is the lean's share of the grip. Off the brake, or stood up, the tyre grips again as
+    // fast as it let go, so a short brake costs a wider line and no more. The easy mode brakes by itself (RiderGuard) and
+    // a filmed ride is not the rider's: neither falls
+    wetFront(deltaTime, used) {
+        const world = this.worldPhysics, brake = this.worldBrake || 0;
+        const over = brake > 0 && !this.runoff && !this.cine && this.speed >= world.wetBrakeSpeed && Math.hypot(used, brake) > world.wetBrakeOver
+            && !(typeof RiderGuard !== 'undefined' && RiderGuard.on) && this.weatherGrip() <= world.wetGrip;
+        this.wetBrakeTimerMs = Math.max(0, (this.wetBrakeTimerMs || 0) + (over ? 1000 : -1000) * deltaTime);
+        if (this.wetBrakeTimerMs >= world.wetBrakeMs) this.worldCrash('Lost the front: braked too hard in a wet bend', 'lowside', 'grip');
+        return Math.min(1, this.wetBrakeTimerMs / world.wetBrakeMs);
+    }
+
     // The tuning's multiplier of the lean's grip (Tuning `gripDry`, `gripWet`): wet is any weather that takes grip
     gripTune() {
         if (typeof Tuning === 'undefined' || !Tuning.live) return 1;
@@ -3543,6 +3563,7 @@ class Vehicle {
             this.leanVelocity = 0;
             this.lastDemand = 0;
             this.lowsideTimerMs = 0;
+            this.wetBrakeTimerMs = 0;
             return;
         }
 
@@ -3674,6 +3695,8 @@ class Vehicle {
         const tanCap = Math.tan(capEff);
         const used = this.lastDemand / tanCap;
         if (hold > 0 && used > 1) turn /= used;
+        turn *= 1 - world.wetWash * this.wetFront(deltaTime, used);
+        if (this.crashed) return;
         this.yawAngle += v * turn * deltaTime;
         if (hold > 0 || this.slideAngle !== 0) {
             const over = hold > 0 ? Math.max(0, used - (1 - world.slideOnset * hold)) : 0;
@@ -3746,6 +3769,7 @@ class Vehicle {
             this.cine.trips = (this.cine.trips || 0) + 1;
             if (this.cine.trips === 1) console.warn('A scene bike: the physics would have fallen:', cause);
             this.lowsideTimerMs = 0;
+            this.wetBrakeTimerMs = 0;
             this.tipTimerS = 0;
             return;
         }
@@ -5267,6 +5291,7 @@ class Vehicle {
         this.worldThrottle = 0;
         this.lastDemand = 0;
         this.lowsideTimerMs = 0;
+        this.wetBrakeTimerMs = 0;
         this.brushS = 0;
         this.brushLeftS = 0;
         this.brushInto = 0;

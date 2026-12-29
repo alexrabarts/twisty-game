@@ -1,5 +1,5 @@
 // Fits the plane of one stop's area of a built world folder again, to the 2 m height model and by the stop's own rule in
-// route.json (`trim`), with no import: the plane (and the way in, `through`) in the manifest and the folder's seals change, no height does (the game
+// route.json (`trim`), with no import: the plane (and the way in, `turnIn` and `through`) in the manifest and the folder's seals change, no height does (the game
 // holds the land under a stop's area itself, StopArea.pits). For a stop movestop.mjs put in place: it reads the folder's
 // 8 m land, where a house pad or a hillside inside the outline lifts the plane.
 //
@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { groundPlane, inside } from './stops.mjs';
 import { Dem } from './dem.mjs';
 import { seal } from './tour.mjs';
+import { decodeWorld } from './encode.mjs';
+import { rideSamples } from './stations.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '..', '..');
 
@@ -32,6 +34,15 @@ export async function levelStop(folder, id, at = 'end') {
     const path_ = stop.path.filter(p => !through.some(q => q[0] === p[0] && q[1] === p[1])), k = path_.findIndex(p => inside(stop.ring, p[0], p[1]));
     path_.splice(k < 0 ? path_.length : k, 0, ...through);
     stop.path = path_;
+  }
+  // (`turnIn`: the point of the ride the riders leave it at, where a mapped road goes down to the area. The straight way
+  // in to the car park at Lauterbrunnen went over its wall, 3 m under the road. The stage's line stays where it is)
+  if (def.turnIn) {
+    const { ride, edges } = decodeWorld(dir), samples = rideSamples(edges, ride.path), x = def.turnIn[0] - e0, z = n0 - def.turnIn[1];
+    let near = 0;
+    for (let i = 1; i < samples.s.length; i++) if (Math.hypot(samples.x[i] - x, samples.z[i] - z) < Math.hypot(samples.x[near] - x, samples.z[near] - z)) near = i;
+    stop.s = Math.round(samples.s[near] * 10) / 10;
+    stop.path[0] = [Math.round(samples.x[near] * 100) / 100, Math.round(samples.z[near] * 100) / 100];
   }
   // (the same area may be another stage's start)
   for (const s of manifest.stops) if (JSON.stringify(s.ring) === JSON.stringify(stop.ring)) s.plane = plane;
