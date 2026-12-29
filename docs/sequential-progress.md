@@ -3900,3 +3900,10 @@ The owner asked for five things: the rider and the bike must touch each other on
 - The photos on the Susten, the Furka and at the lookout show tall magenta thistles and large yellow hawkbits. Both now grow in the drifts of flowers (`Roadside.TALL`, shapes `flower1` and `flower2`), each head on its own stem, in place of 60 percent of the small pink and yellow ones.
 - A cyclist rests off the road on the Susten, and a tower crane with its site fence stands in Andermatt (sites `cyclist` and `crane`; models in `tools/blender/wayside.py`, `assets/places/wayside.glb`).
 - Left out: the snow patches in the same photos. They are of early summer, and the game's season is late summer.
+
+## Roads and rivers all the way down the valley (2026-12-29)
+
+- In the photos from the Furka the valley past Gletsch shows its road and its river to the far end. The game's stopped about 2 km out, where the detailed land stops. `js/world/farlines.js` now draws them on the far land out to 6 km, from the map (`assets/farlines`, 290 KB for the six folders).
+- They are one mesh of at most 6,000 triangles; that room comes from the trees in the window budget. On a tile the world draws, its own road and river stand, and the far ones are left out.
+- The first version had gaps: a level ribbon across a steep hillside had its upper edge in the ground. The two edges now follow the slope.
+- Left as it is: past 3 km a road seen edge-on is thinner than a pixel in places and looks dashed.

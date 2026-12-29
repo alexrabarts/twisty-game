@@ -4419,6 +4419,8 @@ class Game {
             if (herds) herds.update(simulatedThisFrame, this.vehicle.position, this.camera.position, this.soundManager);
             const towns = this.environment && this.environment.farTowns;
             if (towns) towns.update(this.camera.position);
+            const lines = this.environment && this.environment.farLines;
+            if (lines) lines.update(this.camera.position, 2 * Math.tan(this.camera.fov * Math.PI / 360) / this.renderer.domElement.height);
         }
 
         // Distance-cull far scenery (throttled internally)
