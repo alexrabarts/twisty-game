@@ -4180,3 +4180,9 @@ masonry and one dark triangle of plain courses. `RoadMesh.flatNormals` took a wa
 its start, as the halves of quads. One triangle that stands alone (a wall's closed end) moved every pair after it by
 one, so half of each quad was lit by a neighbour's face, and the stone's courses took that wrong way too. Two
 triangles are now a pair only where they share the corners a quad's halves share. `tests/unit/wall-light.test.js`.
+
+## Checkpoints for the online times of the five Oberland legs
+
+`functions/world-gates.json` has rows for all the tour's legs, made by `tools/world/ghost-gates.mjs`; the rows that were
+there did not change. The boards keep times on the new legs once the functions are deployed from this commit or a later
+one.
