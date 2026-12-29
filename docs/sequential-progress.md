@@ -3780,3 +3780,9 @@ The owner asked for five things: the rider and the bike must touch each other on
 - All that crashed is kept in 0.64 of the width and 0.58 of the height (was 0.86 and 0.74).
 - At 54 mph the bike stopped after about 20 m and the rider after more than 60, so the shot had to go back 97 m. A bike on its side now loses 0.75 of gravity (`Vehicle.FALL.slideG`), one that is a loose body has a grip of 0.65 (was 0.5), a rider 0.95 (was 0.75), and a trunk that rolls loses 0.7 of gravity too. The owner asked for the last step up in grip.
 - A hit on another bike did not start the slow motion under about 55 mph of closing speed: two bikes share the crush. It now starts when either the pace or the closing speed is 10 m/s (`CrashCine` `BIKES_MS`).
+
+## The rider keeps the seat over a jump
+
+- Asked: "when jumping, the rider model rises up a few centimetres. fix that".
+- Why: over a jump the drawn rider was moved up to stand on the pegs, by the bike's `stand`. It read as a rider who floats off the seat.
+- Now the target while the bike is in the air is the height the rider had at take-off: on the seat, or on the pegs for an off-road bike that jumps from the land. `tests/unit/bikemodels.test.js` described the old rise and now asks for none.

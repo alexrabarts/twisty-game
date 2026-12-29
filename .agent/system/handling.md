@@ -492,7 +492,7 @@ The number in brackets is the same bike before the degrees. Before, the pace was
 What the drawn bike shows, with no change to the physics:
 
 - The bump and the rock (`landBumpM`, `landWobbleDeg`) scale with the cover for an off-road bike (`landCover[class].rough`: rock 2, scree 1.7).
-- The rider of an off-road bike stands on the pegs on the land from `landStandSpeed` (`landStand` x the trait of the stand over a jump).
+- The rider of an off-road bike stands on the pegs on the land from `landStandSpeed` (`landStand` x the trait of the bike's `stand`). Over a jump a rider keeps the height they took off at: on the seat, or on the pegs.
 - Any bike on the land from `landDustSpeed` throws a small dust puff every `landDustS` (`Game`).
 
 The classic legs keep `LEG_OFFROAD`: a leg has no land cover and no drawn slope to read.
