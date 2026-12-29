@@ -13,6 +13,11 @@
 //            (RoadSurface.setDivert). The road's shape is the map's and stays
 //   works    behind the planks, as far as the road runs: cones, a digger at its heap, pallets, a roller
 //
+//   rings    every roundabout of the rides (RINGS). The map draws the ride through a ring as a road with bends of its own,
+//            and the ring is whole beside it. The owner: "keep the full round road but add diversions with road blocks and
+//            yellow lines showing the correct way". So each way out the ride does not take has planks across it, the works
+//            lie on the ring's closed part, the ring's white paint is left out, and the ride's lines are the temporary ones
+//
 // The arrow says the word for a diversion in the language of the place: Italian south of the Gotthard, German north of it.
 //
 // The sites are Roadworks' own (its pieces, its drawing, its falls and its crashes), beside its list of the ride's sites:
@@ -33,6 +38,9 @@ class Diversion {
             cornerM: 45, leadM: 14,
             // Metres of the place where a road is closed before a rider comes: far enough to be there when it is seen
             seenM: 320,
+            // A node this near a ring's middle line is on the ring; planks in one mouth of it; the least closed road
+            // between the planks of its two ends; metres past the ring's edge where the roads' own paint is left out
+            ringM: 5, ringPlanks: 4, ringGapM: 5, ringBareM: 5,
             // The language changes at the canton's border on the Gotthard pass road (local metres of the map's origin)
             italianZ: 4500, italianX: -12000
         };
@@ -47,6 +55,66 @@ class Diversion {
         ];
     }
 
+    // The roundabouts the rides pass, [x, z, radius of the ring's middle line]: the map's own mark (swissTLM3D's
+    // KREISEL), its pieces joined end to end, those whose ring the ride touches
+    static get RINGS() {
+        return [
+            [-1607, 1458, 6.6], [650, -492, 4.1], [312, -1185, 13.8], [279, -4515, 8], [-43511, 998, 6.1], [-55201, -2235, 9.7], [-55153, -4018, 15.1],
+            [-55656, -5469, 6.3], [-55518, -5643, 7.5], [-55039, -5775, 5.9], [-54653, -5861, 7], [-32074, -10355, 9.5], [-30611, -9787, 9.6],
+            [-41610, -13182, 4.4], [-36169, -12296, 7]
+        ];
+    }
+
+    // The rides' ways through each ring: [{ring, passes: [{junction, s}], mouths: [{junction, s, edgeId}]}], a second time
+    // through the same ring as one of its own. From the graph's index alone
+    static rings(graph) {
+        const out = [], { nodes } = graph;
+        if (!nodes || !nodes.x) return out;
+        for (const [x, z, radius] of Diversion.RINGS) {
+            const on = n => Math.hypot(nodes.x[n] - x, nodes.z[n] - z) < radius + Diversion.RULE.ringM;
+            const passes = graph.junctions.filter(j => on(j.node)).flatMap(junction => junction.passes.map(pass => ({ junction, s: pass.sIn }))).sort((a, b) => a.s - b.s);
+            const taken = new Set();
+            for (let k = 0; k < passes.length;) {
+                const group = [passes[k++]];
+                while (k < passes.length && passes[k].s - group[group.length - 1].s < 80) group.push(passes[k++]);
+                const mouths = [];
+                for (const { junction, s } of group) {
+                    for (const { edgeId } of junction.incident) {
+                        const key = `${edgeId}:${junction.node}`;
+                        if (graph.rideEdgeIds.has(edgeId) || taken.has(key)) continue;
+                        taken.add(key);
+                        const e = graph.edges[edgeId];
+                        mouths.push({ junction, s, edgeId, ring: on(e.a) && on(e.b) });
+                    }
+                }
+                if (mouths.length) out.push({ ring: { x, z, radius }, passes: group, mouths });
+            }
+        }
+        return out;
+    }
+
+    // The ring's closed part from a mouth, round to where it meets the ride again. Null while a part is not here yet
+    static ringRoad(graph, ring, edgeId, node) {
+        const rows = [], used = new Set(), { nodes } = graph, on = n => Math.hypot(nodes.x[n] - ring.x, nodes.z[n] - ring.z) < ring.radius + Diversion.RULE.ringM;
+        let id = edgeId, from = node, run = 0;
+        while (id !== undefined && !used.has(id)) {
+            used.add(id);
+            const e = graph.samples(id), edge = graph.edges[id];
+            if (!e) return null;
+            const forward = edge.a === from;
+            for (let j = rows.length ? 1 : 0; j < edge.count; j++) {
+                const i = forward ? j : edge.count - 1 - j, last = rows[rows.length - 1];
+                if (last) run += Math.hypot(e.x[i] - last.x, e.z[i] - last.z);
+                rows.push({ x: e.x[i], z: e.z[i], y: e.y[i], heading: e.heading[i] + (forward ? 0 : Math.PI), width: e.width[i], run });
+            }
+            from = forward ? edge.b : edge.a;
+            if (graph.junctions.some(j => j.node === from)) break;
+            const next = graph.edgesAt(from).find(q => !used.has(q.id) && !q.onRide && on(q.a) && on(q.b));
+            id = next && next.id;
+        }
+        return rows;
+    }
+
     static wrap(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
 
     static word(x, z) {
@@ -57,7 +125,9 @@ class Diversion {
     // The junctions that may need one: [{junction, pass, edgeIds}], from the graph's index alone (no road's shape)
     static candidates(graph) {
         const out = [], R = Diversion.RULE;
+        const rings = new Set(graph ? Diversion.rings(graph).flatMap(way => way.passes.map(p => p.junction)) : []);
         for (const junction of (graph && graph.junctions) || []) {
+            if (rings.has(junction)) continue;
             const edgeIds = junction.incident.map(i => i.edgeId).filter(id => !graph.rideEdgeIds.has(id) && R.classes.includes(graph.edges[id].cls));
             if (!edgeIds.length) continue;
             for (const pass of junction.passes) out.push({ junction, pass, edgeIds });
@@ -125,19 +195,21 @@ class Diversion {
             best = { rows, off, way, turn, heading: into };
         }
         if (!best) return null;
-        // The planks: where every part of the road's width has left the ride's band
-        const length = best.rows[best.rows.length - 1].run;
-        const clear = (run) => {
-            const p = Diversion.at(best.rows, run);
-            for (const side of [-1, 0, 1]) {
-                const lat = side * p.width / 2, x = p.x + lat * Math.cos(p.heading), z = p.z - lat * Math.sin(p.heading);
-                const on = route.nearestSegment(x, z, Math.max(0, route.indexAt(s) - 60), Math.min(route.points.length - 2, route.indexAt(s) + 60), {});
-                const q = route.points[on.index];
-                if (Math.abs(on.distance) < q.width / 2 + R.clearM) return false;
-            }
-            return true;
-        };
-        for (let run = 2; run < length - 1; run += 0.5) if (clear(run)) return { ...best, run, length };
+        const length = best.rows[best.rows.length - 1].run, run = Diversion.clearRun(route, best.rows, s);
+        return run === null ? null : { ...best, run, length };
+    }
+
+    // The planks: the first metre of a road where every part of its width has left the ride's band round s, or null
+    static clearRun(route, rows, s) {
+        const length = rows[rows.length - 1].run, a = Math.max(0, route.indexAt(s) - 60), b = Math.min(route.points.length - 2, route.indexAt(s) + 60), on = {};
+        for (let run = 2; run < length - 1; run += 0.5) {
+            const p = Diversion.at(rows, run);
+            if ([-1, 0, 1].every((side) => {
+                const lat = side * p.width / 2;
+                route.nearestSegment(p.x + lat * Math.cos(p.heading), p.z - lat * Math.sin(p.heading), a, b, on);
+                return Math.abs(on.distance) >= route.points[on.index].width / 2 + Diversion.RULE.clearM;
+            })) return run;
+        }
         return null;
     }
 
@@ -145,7 +217,7 @@ class Diversion {
     static sites(works) {
         const graph = works.env && works.env.graph;
         if (!graph || !graph.edgesAt || !graph.samples) return [];
-        return Diversion.candidates(graph).map((from) => {
+        return Diversion.ringSites(works).concat(Diversion.candidates(graph).map((from) => {
             const site = { id: `diversion:${from.junction.id}:${Math.round(from.pass.sIn)}`, diversion: true, closed: false, from, s: from.pass.sIn, lights: [], elements: [], waits: true };
             const { x, z } = works.route.sample(Math.max(0, Math.min(works.route.length, site.s)), {});
             Object.assign(site, { x, z });
@@ -154,7 +226,84 @@ class Diversion {
             site.elements.push(Diversion.piece(site, `divert-${word}-${left ? 'left' : 'right'}`), Object.assign(Diversion.piece(site, 'sign'), { face: true }));
             for (const [kind] of Diversion.WORKS) site.elements.push(Diversion.piece(site, kind));
             return site;
-        }).filter(site => site.from.pass.sIn > 0);
+        }).filter(site => site.from.pass.sIn > 0));
+    }
+
+    // A site for each way through a ring: for each mouth its planks, an arrow of either hand and a triangle, then the works
+    static ringSites(works) {
+        const R = Diversion.RULE;
+        return Diversion.rings(works.env.graph).map((way) => {
+            const s = way.passes[0].s, { x, z } = way.ring, word = Diversion.word(x, z);
+            const site = { id: `diversion:ring:${Math.round(x)}:${Math.round(s)}`, diversion: true, closed: false, way, s, x, z, lights: [], elements: [], waits: true };
+            for (const mouth of way.mouths) {
+                mouth.planks = Array.from({ length: R.ringPlanks }, () => Diversion.piece(site, 'planks'));
+                mouth.arrows = ['left', 'right'].map(hand => Diversion.piece(site, `divert-${word}-${hand}`));
+                mouth.sign = Object.assign(Diversion.piece(site, 'sign'), { face: true });
+                site.elements.push(...mouth.planks, ...mouth.arrows, mouth.sign);
+            }
+            way.works = way.mouths.some(m => m.ring) ? Diversion.WORKS.map(([kind]) => Diversion.piece(site, kind)) : [];
+            site.elements.push(...way.works);
+            return site;
+        });
+    }
+
+    static settleRing(works, site) {
+        const { route, env } = works, { graph, ground } = env, R = Diversion.RULE, { way } = site, roads = [];
+        for (const mouth of way.mouths) {
+            const { node } = mouth.junction, rows = mouth.ring ? Diversion.ringRoad(graph, way.ring, mouth.edgeId, node) : Diversion.road(graph, mouth.edgeId, node, R.reachM);
+            if (!rows) return false;
+            roads.push(rows);
+        }
+        site.waits = false;
+        const inStop = (x, z) => (env.stopAreas || []).some(area => area.inside && area.inside(x, z));
+        site.plan = { ring: way.ring, mouths: [] };
+        way.mouths.forEach((mouth, k) => {
+            const rows = roads[k], run = rows.length > 1 ? Diversion.clearRun(route, rows, mouth.s) : null;
+            if (run === null) return;
+            const length = rows[rows.length - 1].run, p = Diversion.at(rows, run);
+            // (the ring's other end has planks of its own: one row where the two would stand together)
+            if (mouth.ring && site.plan.mouths.some(m => m.ring && Math.hypot(m.x - p.x, m.z - p.z) < R.ringGapM)) return;
+            if (inStop(p.x, p.z)) return;
+            const stand = (e, at, lat, yaw) => Diversion.stand(e, Diversion.at(rows, at), lat, yaw, ground);
+            const count = Math.min(R.ringPlanks, Math.max(1, Math.round(p.width / R.plankM)));
+            for (let i = 0; i < count; i++) stand(mouth.planks[i], run + 0.6, (i - (count - 1) / 2) * R.plankM, Math.PI / 2);
+            // The arrow, at the mouths a rider looks into: toward the side the ride goes past it
+            const into = route.sample(Math.max(0, mouth.s - 8), {}).heading, on = route.sample(Math.min(route.length, mouth.s + 14), {}), off = Diversion.wrap(p.heading - into);
+            if (Math.abs(off) < 1.75) {
+                const side = (on.x - p.x) * Math.cos(p.heading) - (on.z - p.z) * Math.sin(p.heading), arrow = mouth.arrows[side > 0 ? 0 : 1];
+                stand(arrow, run, 0, 0);
+                arrow.grade = 0;
+                stand(mouth.sign, run - 0.2, Math.sign(-side) * Math.max(1.5, p.width / 2 - 0.6), 0);
+            }
+            site.plan.mouths.push({ ring: mouth.ring, rows, run, length, x: p.x, z: p.z, width: p.width });
+        });
+        // The works on the longest closed part of the ring, clear of the planks at its other end
+        const part = site.plan.mouths.filter(m => m.ring).sort((a, b) => b.length - a.length)[0];
+        if (part) {
+            let end = part.length;
+            for (const m of site.plan.mouths) if (m !== part && m.ring) for (const q of part.rows) if (q.run > part.run + 1 && Math.hypot(q.x - m.x, q.z - m.z) < 2) end = Math.min(end, q.run);
+            Diversion.WORKS.forEach(([, past, share, yaw], i) => {
+                const e = way.works[i], half = (e.box.x1 - e.box.x0) / 2, long = Math.max(e.box.z1 - e.box.z0, e.box.x1 - e.box.x0) / 2;
+                if (part.run + past + long > end - 1.5) return;
+                const room = Math.max(0, part.width / 2 - half), q = Diversion.at(part.rows, part.run + past);
+                Diversion.stand(e, q, Math.max(-room, Math.min(room, share * part.width / 2)), yaw, ground);
+            });
+        }
+        if (!site.plan.mouths.length) site.plan = null;
+        return Boolean(site.plan);
+    }
+
+    // Stands a piece on the drawn road at a row, `lat` to its left
+    static stand(e, p, lat, yaw, ground) {
+        e.x = p.x + lat * Math.cos(p.heading);
+        e.z = p.z - lat * Math.sin(p.heading);
+        const drawn = ground && ground.sideRoadY ? ground.sideRoadY(e.x, e.z) : null;
+        e.y = (Number.isFinite(drawn) && Math.abs(drawn - p.y) < 1.5 ? drawn : p.y) + RoadMesh.LIFT_M;
+        e.heading = p.heading;
+        e.yaw = p.heading + yaw;
+        e.grade = p.grade;
+        e.lat = lat;
+        e.hidden = false;
     }
 
     // The ride's turn at s and the way it comes in, read over chordM: a bend this tight turns the road's own heading
@@ -175,6 +324,7 @@ class Diversion {
 
     // Puts a site's pieces in their places once its roads are here. True when they changed
     static settle(works, site) {
+        if (site.way) return Diversion.settleRing(works, site);
         const { route, env } = works, plan = Diversion.closure(route, env.graph, site.from);
         if (plan === undefined) return false;
         site.waits = false;
@@ -183,16 +333,7 @@ class Diversion {
         const R = Diversion.RULE, ground = env.ground;
         const stand = (e, run, lat, yaw) => {
             if (run > plan.length - R.endM && run > plan.run + 1) return;
-            const p = Diversion.at(plan.rows, run);
-            e.x = p.x + lat * Math.cos(p.heading);
-            e.z = p.z - lat * Math.sin(p.heading);
-            const drawn = ground && ground.sideRoadY ? ground.sideRoadY(e.x, e.z) : null;
-            e.y = (Number.isFinite(drawn) && Math.abs(drawn - p.y) < 1.5 ? drawn : p.y) + RoadMesh.LIFT_M;
-            e.heading = p.heading;
-            e.yaw = p.heading + yaw;
-            e.grade = p.grade;
-            e.lat = lat;
-            e.hidden = false;
+            Diversion.stand(e, Diversion.at(plan.rows, run), lat, yaw, ground);
         };
         const width = Diversion.at(plan.rows, plan.run).width, count = Math.min(R.planks, Math.max(1, Math.round(width / R.plankM)));
         const [arrow, triangle] = site.elements.slice(R.planks);
@@ -312,7 +453,12 @@ class Diversion {
     static markings(works, sites, x, z) {
         const site = sites.filter(q => q.plan).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0];
         if (!site) return null;
-        const { from, to } = Diversion.corner(works.route, site.s), R = Diversion.RULE;
+        const R = Diversion.RULE;
+        if (site.way) {
+            const { ring, passes } = site.way;
+            return { from: passes[0].s - R.leadM, to: passes[passes.length - 1].s + R.leadM, x: ring.x, z: ring.z, radius: ring.radius + R.ringBareM };
+        }
+        const { from, to } = Diversion.corner(works.route, site.s);
         return { from: from - R.leadM, to: to + R.leadM, ...Diversion.mouth(site.plan) };
     }
 

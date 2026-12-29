@@ -81,3 +81,57 @@ describe.each(LEGS)('the closed roads of %s', (id, expected) => {
         }
     });
 });
+
+// The owner: "keep the full round road but add diversions with road blocks and yellow lines showing the correct way ...
+// do it for all roundabouts". Each leg and the metres of the leg where its rings are
+const RINGS = [
+    ['andermatt-goeschenen', [756, 5855]],
+    ['innertkirchen-iseltwald', [5211, 6809, 11539]],
+    ['iseltwald-lauterbrunnen', [1706, 18899, 19288, 19785, 20008, 21602, 23579]]
+];
+
+describe.each(RINGS)('the roundabouts of %s', (id, places) => {
+    let env, sites;
+    beforeAll(async () => {
+        env = await WorldEnvironment.load(new THREE.Scene(), { id, fetchFn: diskFetch().fetchFn, models: null, digest: async () => '0' });
+        sites = env.roadworks.diversions.filter(site => site.way && site.s > env.startS && site.s < env.endS).sort((a, b) => a.s - b.s);
+        for (const site of sites) {
+            await env.data.ensureChunks(env.data.chunksNear(site.x, site.z, 150));
+            Diversion.settle(env.roadworks, site);
+        }
+    }, 240000);
+
+    test('each have a site of their own', () => {
+        expect(sites.map(site => Math.round(site.s - env.startS))).toEqual(places);
+    });
+
+    test('have planks across each way out that leaves the ride\'s own band, and nothing on the ride', () => {
+        for (const site of sites) {
+            expect(site.plan.mouths.length).toBeGreaterThan(0);
+            for (const mouth of site.plan.mouths) {
+                const row = site.elements.filter(e => e.kind === 'planks' && !e.hidden && Math.hypot(e.x - mouth.x, e.z - mouth.z) < mouth.width / 2 + 1.5);
+                expect(row.length * Diversion.RULE.plankM).toBeGreaterThan(mouth.width - Diversion.RULE.plankM / 2 - 0.1);
+            }
+            for (const e of site.elements.filter(q => !q.hidden)) {
+                const on = env.route.project(e.x, e.z, null, {});
+                expect(Math.abs(on.distance)).toBeGreaterThan(on.width / 2 + 0.5);
+            }
+        }
+    });
+
+    test('point the way the ride goes, and have its lines temporary the whole way through', () => {
+        const faces = Diversion.faces();
+        for (const site of sites) {
+            const arrows = site.elements.filter(e => Roadworks.DIVERTS.includes(e.kind) && !e.hidden);
+            expect(arrows.length).toBeGreaterThan(0);
+            for (const e of arrows) {
+                const on = env.route.project(e.x, e.z, null, {}), ahead = env.route.sample(on.s + 3, {});
+                const side = (ahead.x - e.x) * Math.cos(e.yaw) - (ahead.z - e.z) * Math.sin(e.yaw);
+                const tip = faces[e.kind].flatMap(([corners]) => corners).find(p => Math.abs(p[1] - 1.36) < 1e-6);
+                expect(Math.sign(tip[0])).toBe(Math.sign(side));
+            }
+            const marks = Diversion.markings(env.roadworks, [site], site.x, site.z);
+            for (const { s } of site.way.passes) { expect(marks.from).toBeLessThan(s); expect(marks.to).toBeGreaterThan(s); }
+        }
+    });
+});

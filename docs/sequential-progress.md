@@ -4284,3 +4284,16 @@ First drawn, median, goeschenen-susten at 45 m/s for 30 s, WebGL: crag 69 m to 2
 43 m with the laptop busy (33 frames a second in both); 398, 177 and 168 m, their whole reach, with it free (59 a second).
 WebGPU, guttannen-grimsel, free: the same whole reach. Houses came in at 1 100 to 1 200 m in every run: a late house was
 not seen in these rides.
+
+## Every roundabout is whole, with its other ways closed (2026-12-29)
+
+The owner: "for roundaboouts - keep the full round road but add diversions with road blocks and yellow lines showing the
+correct way. do it for all roundabluts". The map marks its roundabouts (swissTLM3D, KREISEL), and the graph already held
+all of each ring; the ride goes through as a road with bends of its own and the ring is drawn whole beside it. What was
+missing was the closing. `Diversion.RINGS` names the 15 rings the rides touch; `rings` finds each ride's way through and
+the ways out it does not take, from the graph alone; `settleRing` puts planks across each of them where it has left the
+ride's band, an arrow to the side the ride goes at those a rider looks into, and the works on the ring's closed part. The
+ring's white paint is left out and the ride's lines are the temporary yellow ones the whole way through. A ring's junctions
+are no longer candidates for a single closed road (Göschenen had one row of planks and an open far end).
+
+At Bönigen (radius 4.4 m) the ring lies inside the ride's own band, so only its two arms are closed. diversion 19/19.
