@@ -41,6 +41,8 @@ const Ragdoll = (() => {
         trunk: 1.1, rollMost: 14, rollDies: 0.4,
         // The most a point goes in a second (a stop, for a step that went wrong)
         mostMs: 32,
+        // What a wall gives back of a limb that meets it (m/s)
+        wallMs: 0.6,
         weights: [5, 22, 18, 2, 1.5, 2, 1.5, 5, 3, 5, 3], radius: [0.15, 0.16, 0.15, 0.06, 0.05, 0.06, 0.05, 0.075, 0.08, 0.075, 0.08]
     };
     // Where a body touches a bike: its points, and the middles of the back, the thighs and the shins ([a, b])
@@ -56,6 +58,8 @@ const Ragdoll = (() => {
             this.rig = rig;
             // `solid(p, radius)` puts a point out of what was hit; true when it lies on it, 'side' when it was put out of its side
             this.solid = solid;
+            // What he cannot go through (CrashWalls): every place of him is held out of it, not his middle alone
+            this.walls = null;
             // The bikes he can run into (Wreck.thing), and which of his places have been clear of each
             this.things = [];
             this.clear = new Map();
@@ -186,6 +190,7 @@ const Ragdoll = (() => {
                 this.middle(w.c);
                 P.forEach((point, i) => point.p.lerp(w.b.addVectors(w.c, this.pose[i]), brace));
             }
+            if (this.walls) this.walls.near(P[HIPS].p.x, P[HIPS].p.y, P[HIPS].p.z);
             for (let n = 0; n < T.passes; n++) {
                 this.axes();
                 for (const link of this.links) this.hold(link);
@@ -320,6 +325,18 @@ const Ragdoll = (() => {
             }
         }
 
+        // A place of him in a wall is put out of it, and keeps little of the speed that gives it. True when it lies on its top
+        stop(point, radius, dt) {
+            const { p, was } = point, hit = this.walls.at(p.x, p.y, p.z, radius);
+            if (!hit) return false;
+            const { nx, ny, nz, deep } = hit;
+            p.x += nx * deep; p.y += ny * deep; p.z += nz * deep;
+            if (ny) return true;
+            const over = (p.x - was.x) * nx + (p.z - was.z) * nz - TUNING.wallMs * dt;
+            if (over > 0) { was.x += nx * over; was.z += nz * over; }
+            return 'side';
+        }
+
         // Every point moved by (x, z), out of a wall; `stop` takes his speed with it
         shift(x, z, stop) {
             for (const { p, was } of this.points) {
@@ -427,7 +444,8 @@ const Ragdoll = (() => {
         }
 
         land(point, radius, dt, last) {
-            const T = TUNING, w = s(), met = this.solid ? this.solid(point.p, radius) : false;
+            const T = TUNING, w = s();
+            const met = (this.solid ? this.solid(point.p, radius) : false) || (this.walls ? this.stop(point, radius, dt) : false);
             const y = met === true ? point.p.y : this.ground(point.p.x, point.p.z) + radius;
             if (!Number.isFinite(y)) return;
             if (met !== true && point.p.y >= y) { if (last) point.on = false; return; }

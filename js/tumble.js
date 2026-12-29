@@ -73,6 +73,9 @@ const Tumble = (() => {
                 q: group.quaternion.clone(), v: v.clone(), w: spin.clone(), touches: 0 });
             this.outline(points);
             this.c = own.clone().applyQuaternion(this.q).add(group.position);
+            // What it cannot go through (CrashWalls), and how far that has moved it along the ground in the last step
+            this.walls = null;
+            this.put = { x: 0, z: 0 };
             Object.assign(this, { r: V(), at: V(), n: V(0, 1, 0), t: V(), k: V(), a: V(), b: V(), forward: V(), up: V(), back: new THREE.Quaternion(), turn: new THREE.Quaternion() });
         }
 
@@ -98,6 +101,7 @@ const Tumble = (() => {
         // One step of `dt`. The caller has carried it along the ground by (dx, dz); `v` is read and changed
         step(dt, dx, dz) {
             const n = Math.max(1, Math.ceil(dt / RULE.stepS - 1e-6));
+            this.put.x = this.put.z = 0;
             for (let i = 0; i < n; i++) this.part(dt / n, dx / n, dz / n);
         }
 
@@ -126,17 +130,18 @@ const Tumble = (() => {
                 deep = Math.max(deep, -over);
             }
             this.touches = down.length;
+            if (this.walls) this.against(down);
             for (let pass = 0; pass < RULE.passes && down.length; pass++) for (const one of down) {
                 r.set(one.x, one.y, one.z);
                 a.crossVectors(w, r).add(v);
-                const into = a.dot(this.n);
+                const n = one.n || this.n, into = a.dot(n);
                 if (into >= 0) continue;
                 const take = (way, speed) => speed / (1 + b.crossVectors(this.spun(r, way, k), r).dot(way));
-                const push = take(this.n, -into * (1 + (into < -0.8 ? RULE.bounce : 0)));
-                this.push(r, this.n, push);
+                const push = take(n, -into * (1 + (into < -0.8 ? RULE.bounce : 0)));
+                this.push(r, n, push);
                 // The grip, against the way the point slides
                 a.crossVectors(w, r).add(v);
-                t.copy(a).addScaledVector(this.n, -a.dot(this.n));
+                t.copy(a).addScaledVector(n, -a.dot(n));
                 if (one.rolls) t.addScaledVector(this.forward, -(1 - RULE.roll) * t.dot(this.forward));
                 const slides = t.length();
                 if (slides < 1e-4) continue;
@@ -145,6 +150,26 @@ const Tumble = (() => {
             }
             w.multiplyScalar(Math.exp(-(down.length ? RULE.dieS[1] : RULE.dieS[0]) * dt));
             if (deep > 0) c.y += deep;
+        }
+
+        // The places of it that are in a wall push it back as those on the road do, and it is put out by the deepest
+        against(down) {
+            const { c, q, at, walls, put } = this;
+            walls.near(c.x, c.y, c.z);
+            if (!walls.list.length) return;
+            for (let go = 0; go < 3; go++) {
+                let deep = 0, x = 0, y = 0, z = 0;
+                for (const point of this.points) {
+                    at.copy(point.r).applyQuaternion(q);
+                    const hit = walls.at(at.x + c.x, at.y + c.y, at.z + c.z);
+                    if (!hit) continue;
+                    if (!go) down.push({ x: at.x, y: at.y, z: at.z, n: V(hit.nx, hit.ny, hit.nz), rolls: false });
+                    if (hit.deep > deep) { deep = hit.deep; x = hit.nx; y = hit.ny; z = hit.nz; }
+                }
+                if (deep < 1e-4) return;
+                c.x += x * deep; c.y += y * deep; c.z += z * deep;
+                put.x += x * deep; put.z += z * deep;
+            }
         }
 
         // How fast a push at the place `at` moves that place, along `n`, for each kg s of it on a body of `kg`

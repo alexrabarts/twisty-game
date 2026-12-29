@@ -126,6 +126,18 @@ describe('the loose rider', () => {
         const arm = s => limb(v3(0.19 * s, 0.2, 0), v3(0.25 * s, 0, 0.18), v3(0.25 * s, 0, 0.45)), leg = s => limb(v3(0.1 * s, -0.2, 0), v3(0.16 * s, -0.25, 0.4), v3(0.16 * s, -0.65, 0.25));
         return new Ragdoll.Doll({ rider, lean: 0.3, helmet: null, arms: { [-1]: arm(-1), 1: arm(1) }, legs: { [-1]: leg(-1), 1: leg(1) } }, { v: v3(0, up, speed), spin: v3(...spin), ground: () => 0, solid });
     };
+    test('no limb goes into a wall, in steps of any length', () => {
+        const CrashWalls = load('crashwalls.js', 'CrashWalls'), house = { x: 0, z: 9, heading: 0, along: 8, across: 30 };
+        const world = { currentRoadSegment: 0, environment: { scenery: { houseAt: (x, z, m) => (Math.abs(x) <= 15 + m && Math.abs(z - 9) <= 4 + m ? house : null) } } };
+        for (const dt of [1 / 60, 1 / 240, 1 / 500]) for (const speed of [8, 14, 24]) {
+            const one = doll(speed, 1, [3, 1, 1]);
+            one.walls = new CrashWalls(world);
+            let deep = 0;
+            for (let t = 0; t < 2.5; t += dt) { one.step(dt); for (const { p } of one.points) deep = Math.max(deep, p.z - 5); }
+            expect(deep).toBeLessThan(0.02);
+        }
+    });
+
     const run = (d, seconds, dt = 1 / 60) => {
         const spine = d.points[1].p.distanceTo(d.points[2].p), seen = { stretch: 0, low: 0, high: 0 };
         for (let t = 0; t < seconds; t += dt) {
@@ -303,6 +315,97 @@ describe('the people in a car', () => {
         expect(far).toBeGreaterThan(-0.05);
         for (let t = 0; t < 0.1; t += 1 / 60) side.step(1 / 60, t ? none : { ...none, x: 5 });
         expect(side.neck.p.x).toBeLessThan(0.34);
+    });
+});
+
+describe('what the camera holds', () => {
+    test('off the road, the nearest strip of the road is in it; on the road, nothing more than the bike', () => {
+        const { Scene } = load('wreck.js', 'Wreck');
+        const points = Array.from({ length: 9 }, (_, i) => ({ z: i * 5 }));
+        const route = { points, nearestSegment: (x, z, a, b, out) => Object.assign(out, { x: 0, y: 3, z, width: 7 }) };
+        const cast = x => { const s = Object.create(Scene.prototype); return Object.assign(s, { bodies: [], v: { position: { x, y: 1, z: 12 }, environment: { route } } }).cast(); };
+        expect(cast(3)).toHaveLength(1);
+        const [, road] = cast(-20);
+        expect(road.x).toBeCloseTo(-2.3, 6);
+        expect(road.z).toBe(12);
+        expect(road.y).toBeCloseTo(3.1, 6);
+    });
+});
+
+describe('the cabin', () => {
+    const { Belt } = load('wreck.js', 'Wreck');
+    const vec = (x, y, z) => new THREE.Vector3(x, y, z);
+
+    test('nobody goes through the roof, the windows, the windscreen or the doors, whatever hits the car and however short the steps', () => {
+        const planes = Belt.planesOf('hatchback');
+        for (const x of [0.37, -0.37]) for (const dt of [1 / 60, 1 / 240, 1 / 500]) for (const [ax, az, spin] of [[0, -16, 0], [0, 12, 0], [9, 0, 5], [-9, 0, -5], [8, -12, 6], [-8, -12, -6]]) {
+            const one = new Belt.Body({ hip: vec(x, 0.59, -0.18), neck: vec(x, 1.04, -0.29), crown: vec(x, 1.23, -0.29), size: 0.94, ranges: [],
+                arms: [1, -1].map(side => ({ side, shoulder: vec(x + side * 0.17, 0.98, -0.28), elbow: vec(x + side * 0.22, 0.77, -0.12), hand: vec(x + side * 0.16, 0.86, 0.12) })) }, planes);
+            let out = -Infinity, long = 0;
+            for (let t = 0, n = 0; t < 1.5; t += dt, n++) {
+                one.step(dt, n ? { x: 0, z: 0, spin: 0, turn: spin * Math.exp(-2 * t) } : { x: ax, z: az, spin, turn: spin });
+                for (const { n: way, far } of planes) for (const point of [one.crown, ...one.arms.flatMap(({ elbow, hand }) => [elbow, hand])]) out = Math.max(out, point.p.dot(way) - far);
+                for (const { elbow, hand } of one.arms) long = Math.max(long, Math.abs(hand.p.distanceTo(elbow.p) - hand.far));
+            }
+            expect(out).toBeLessThan(-0.03);
+            expect(long).toBeLessThan(0.05);
+        }
+    });
+});
+
+describe('a wall', () => {
+    const CrashWalls = load('crashwalls.js', 'CrashWalls'), Tumble = load('tumble.js', 'Tumble');
+    // A house whose front is at z = 5, and a low wall across x = 3
+    const house = { x: 0, z: 9, heading: 0, along: 8, across: 30 }, low = { x: 3.2, z: 0, heading: 0, along: 30, across: 0.4, top: 0.7 };
+    const inside = (w, x, z, m) => Math.abs(x - w.x) <= w.across / 2 + m && Math.abs(z - w.z) <= w.along / 2 + m;
+    const world = { currentRoadSegment: 0, environment: { scenery: { houseAt: (x, z, m) => (inside(house, x, z, m) ? house : null), edgeAt: (x, z, m) => (inside(low, x, z, m) ? low : null) } } };
+
+    test('puts a place out by the side the body is on, and up over the top of a low one', () => {
+        const walls = new CrashWalls(world).near(0, 0.5, 4);
+        expect(walls.at(0, 1, 4.9)).toBe(null);
+        expect(walls.at(0, 1, 4.9, 0.2)).toMatchObject({ nz: -1, ny: 0 });
+        expect(walls.at(0, 1, 5.6).deep).toBeCloseTo(0.6, 6);
+        walls.near(2.4, 0.3, 0);
+        // (through the thin wall to its far side: back the way it came, and near the top over it)
+        expect(walls.at(3.3, 0.1, 0)).toMatchObject({ nx: -1, ny: 0 });
+        expect(walls.at(3.3, 0.6, 0)).toMatchObject({ ny: 1 });
+        expect(walls.at(3.3, 0.8, 0)).toBe(null);
+        const put = walls.clear([new THREE.Vector3(0.9, 0.2, 0)], { x: 2.4, y: 0, z: 0 });
+        expect(put.x).toBeCloseTo(-0.3, 4);
+    });
+
+    test('the road\'s own wall holds on the side of the road, up to its top, and not one who is past it', () => {
+        const points = Array.from({ length: 30 }, (_, i) => ({ x: 0, y: 10, z: i * 2, heading: 0, width: 6, flags: {} }));
+        const route = { points, spacingM: 2, nearestSegment: (x, z, from, to, out) => Object.assign(out, { index: Math.max(from, Math.min(to, Math.floor(z / 2))) }) };
+        const ground = { zoneAt: ({ lateral }, half) => (lateral > half + 0.5 ? { kind: 'wall', start: half + 0.5, height: 0.8 } : { kind: 'road', start: 0 }) };
+        const CrashWalls = new Function('THREE', 'module', 'RoadMesh', `${loadScript('crashwalls.js')}\nreturn CrashWalls;`)(THREE, undefined, { COPING_UP_M: 0.5 });
+        const walls = new CrashWalls({ currentRoadSegment: 5, worldPhysics: {}, worldZone: zone => zone, environment: { route, ground } }).near(2.5, 10, 12);
+        expect(walls.at(3.4, 10.3, 12.7)).toBe(null);
+        expect(walls.at(3.7, 10.1, 12.7)).toMatchObject({ nx: -1, ny: 0 });
+        expect(walls.at(3.7, 10.1, 12.7).deep).toBeCloseTo(0.2, 6);
+        expect(walls.at(3.7, 10.9, 12.7)).toBe(null);
+        expect(walls.near(4.5, 9, 12).at(4.4, 10.1, 12.7)).toBe(null);
+    });
+
+    test('no part of a bike goes into it, in steps of any length', () => {
+        for (const dt of [1 / 60, 1 / 240, 1 / 500]) for (const [vx, vz, yaw] of [[0, 14, 0], [6, 12, 0.5], [3, 9, 1.5]]) {
+            const group = new THREE.Group(), points = [];
+            for (const x of [-0.38, 0.38]) for (const [y, z] of [[1.02, 0.42], [0.3, 0.3], [0.3, -0.4]]) points.push(new THREE.Vector3(x * (y > 1 ? 1 : 0.5), y, z));
+            for (const z of [1, 0.68, -0.68, -1]) for (const y of [0, 0.3, 0.6]) for (const x of [-0.06, 0.06]) points.push(new THREE.Vector3(x, y, z));
+            group.rotation.y = yaw; group.position.set(0, 0, 1);
+            const body = new Tumble.Body(group, points, { v: new THREE.Vector3(vx, 0, vz), spin: new THREE.Vector3(1, 2, 1), ground: () => 0 });
+            body.walls = new CrashWalls(world);
+            let deep = 0, at = { x: 0, z: 1 };
+            for (let t = 0; t < 2.5; t += dt) {
+                body.step(dt, body.v.x * dt, body.v.z * dt);
+                body.draw(group); group.updateMatrixWorld(true);
+                for (const p of points) deep = Math.max(deep, p.clone().applyMatrix4(group.matrixWorld).z - 5);
+                at = { x: group.position.x, z: group.position.z };
+            }
+            expect(deep).toBeLessThan(0.02);
+            expect(at.z).toBeGreaterThan(2);
+            expect(body.v.length()).toBeLessThan(0.6);
+        }
     });
 });
 
