@@ -442,7 +442,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         out.clear = clearance;
         if (!Number.isFinite(out.y)) return null;
         // (none in a tunnel's or a gallery's box: the land there is cut away, TerrainMesh.tubeClip)
-        if (env.tubesNear && TerrainMesh.inTube(env.tubesNear(key), x, out.y, z, bank && !bank.rock ? GroundCover.TUBE_CLEAR_M : 0)) return null;
+        if (env.tubesNear && TerrainMesh.inTube(bank && bank.tubesOf === key ? bank.tubes : env.tubesNear(key), x, out.y, z, bank && !bank.rock ? GroundCover.TUBE_CLEAR_M : 0)) return null;
         // (nor on a road, a junction's paving or a stop's hard standing drawn there, over the land or just under it)
         // (read near the ride, where its junctions' paving and works lie, and in a stop's area: elsewhere none is drawn)
         const lay = bank && !bank.rock ? (GroundCover.lay || (GroundCover.lay = { y: null })) : null;
@@ -458,6 +458,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
             const top = env.ground.groundY(x, z, { start: near.segment.index - 3, end: near.segment.index + 3 }, false, GroundCover.loc || (GroundCover.loc = {}));
             if (!Number.isFinite(top) || top - out.y < -GroundCover.LAND_TOL_M || top - out.y > TerrainMesh.SINK_M + GroundCover.LAND_TOL_M) return null;
         }
+        // (`out.probe`: only whether there is room)
+        if (out.probe) return out;
         // The slope from the drawn ground half a metre either way (0 flat, 1 vertical)
         const gx = TerrainMesh.drawnAt(mesh, x + 0.5, z) - out.y, gz = TerrainMesh.drawnAt(mesh, x, z + 0.5) - out.y;
         out.slope = 1 - 0.5 / Math.sqrt(gx * gx + gz * gz + 0.25);

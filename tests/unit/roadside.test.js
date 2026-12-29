@@ -48,15 +48,19 @@ describe('the roadside', () => {
         for (const material of Object.values(kit.material)) expect(material.userData.haze).toBe(true);
     });
 
+    // (each kind by its own share of its reach, the rock before the rest: Roadside.FIRST)
     test('the chunks asked for are within reach, those furthest inside it first', () => {
         for (const level of ['low', 'high']) {
             const L = Roadside.LEVELS[level], wanted = Roadside.wanted(L, { x: 5, y: 0, z: -7 });
             expect(new Set(wanted.map(w => w.key)).size).toBe(wanted.length);
-            const reach = { wide: L.grass, fine: L.fine, rock: L.stone, chip: L.chip, crag: L.crag };
+            const reach = { wide: L.grass, fine: L.fine, rock: L.stone, chip: L.chip, crag: L.crag }, share = w => w.d / reach[w.kind] * (Roadside.FIRST[w.kind] || 1);
             wanted.forEach((w, k) => {
                 expect(w.d).toBeLessThanOrEqual(reach[w.kind]);
-                if (k) expect(w.d / reach[w.kind]).toBeGreaterThanOrEqual(wanted[k - 1].d / reach[wanted[k - 1].kind] - 1e-9);
+                if (k) expect(share(w)).toBeGreaterThanOrEqual(share(wanted[k - 1]) - 1e-9);
             });
+            // The rock at the end of its reach comes before the grass at the end of its own
+            const last = kind => wanted.findLastIndex(w => w.kind === kind);
+            expect(last('crag')).toBeLessThan(last('wide'));
         }
         expect(Roadside.wanted(Roadside.LEVELS.low, { x: 0, y: 0, z: 0 }).some(w => w.kind === 'fine')).toBe(false);
     });

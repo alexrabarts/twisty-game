@@ -66,7 +66,8 @@ class RoadClearance {
     // (WorldEnvironment.buildScenerySteps), and a tree stood on the near part of such a road
     sync() {
         const data = this.data;
-        if (!data || !data.edges || !data.chunks) return;
+        if (!data || !data.edges || !data.chunks || (data.chunkStamp !== undefined && data.chunkStamp === this.stamp)) return;
+        this.stamp = data.chunkStamp;
         let fresh = false;
         for (const k of data.chunks.keys()) if (!this.chunksSeen.has(k)) { this.chunksSeen.add(k); fresh = true; }
         if (!fresh) return;
@@ -120,14 +121,15 @@ class RoadClearance {
         this.sync();
         const cell = RoadClearance.HASH_M;
         let best = reach;
-        const seen = new Set();
+        // (a band is in several cells: `marks` has the number of the question it was last read for)
+        const marks = this.marks || (this.marks = []), asked = (this.asked = (this.asked || 0) + 1);
         for (let cx = Math.floor((x - reach) / cell); cx <= Math.floor((x + reach) / cell); cx++) {
             for (let cz = Math.floor((z - reach) / cell); cz <= Math.floor((z + reach) / cell); cz++) {
                 const list = this.hash.get(cx * 65536 + cz);
                 if (!list) continue;
                 for (const ref of list) {
-                    if (seen.has(ref)) continue;
-                    seen.add(ref);
+                    if (marks[ref] === asked) continue;
+                    marks[ref] = asked;
                     const g = this.segments[ref];
                     if ((under < Infinity && this.deckY(g) > under) || (g.edgeId === null ? sidesOnly : skip && skip(g.edgeId))) continue;
                     const dx = g.x1 - g.x0, dz = g.z1 - g.z0;

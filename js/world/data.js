@@ -586,6 +586,8 @@ class WorldData {
     async ensureChunks(list) {
         await Promise.all(list.filter(k => !this.chunks.has(k)).map(async (k) => {
             this.chunks.set(k, await this.readChunk(k));
+            // (what reads the chunks as they come looks through them only when one has: RoadClearance.sync)
+            this.chunkStamp = (this.chunkStamp || 0) + 1;
             // (MAX_CHUNKS of side chunks held beside the ride's own, which are never let go: a ride of 45 km pins more
             // chunks than MAX_CHUNKS, and each side chunk loaded then went at once and was asked for again, for ever)
             this.trim(this.chunks, this.pinnedChunks().size + WorldData.MAX_CHUNKS, key => this.pinnedChunks().has(key));
@@ -655,10 +657,13 @@ class WorldData {
 
     // Decoded height tile {key, tx, tz, heights: Float32Array, zones: Uint8Array}, or null when not resident
     tile(key) {
+        // (the one asked for last is the newest already: thousands of places of one chunk ask for the same)
+        if (this.last && this.last.key === key) return this.last.tile;
         const tile = this.tiles.get(key);
         if (!tile) return null;
         this.tiles.delete(key);
         this.tiles.set(key, tile);
+        this.last = { key, tile };
         return tile;
     }
 
@@ -688,6 +693,7 @@ class WorldData {
         // colour the nodes they share alike)
         Object.defineProperty(tile, 'world', { value: this });
         this.tiles.set(key, tile);
+        this.last = null;
         // (counts every tile or cover that came or went: TerrainMesh.colours reads its tiles beside it again only then)
         this.heldCount = (this.heldCount || 0) + 1;
         this.trim(this.tiles, WorldData.MAX_TILES, k => this.holds && this.holds(k));

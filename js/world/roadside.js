@@ -87,6 +87,14 @@ const Roadside = {
     JUMP_M: 60,
     FIRST_MS: 500,
     NEAR_MS: 4,
+    // The rock is seen from furthest off, so its share of its reach counts for this much of the grass's in the order the
+    // chunks are made in. At a ride's pace the time a frame has for them grows, by one share of it every PACE_MS as far as
+    // PACE_MOST, and a frame whose world step ran over keeps OVER_SHARE of it: with none the rock of a quick ride came up
+    // 8 to 40 m ahead of the bike (the owner, 2026-12-29: "the rocks appear from nowhere")
+    FIRST: { far: 0.5, crag: 0.4, chip: 0.6, rock: 0.75 },
+    PACE_MS: 25,
+    PACE_MOST: 1.2,
+    OVER_SHARE: 0.4,
     // (the coarse grass far out has its own share: a chunk takes about 0.12 ms, and behind the close looks of 1 to 2 ms each
     // nearly all the ground ahead was bare at 55 m/s and 25 frames a second)
     FAR_MS: 1.5,
@@ -110,6 +118,8 @@ const Roadside = {
     TOWARD: 0.45,
     // A block moves to its bed and reaches out from its place: no place is asked for further outside its chunk than this (m)
     PAVED_M: 14,
+    // How far past a chunk's sides its places and their corners are looked at (m)
+    TUBES_M: 30,
     // How far off a shrub, a stone or a crag still throws a shadow (m)
     SHADOW_M: 45,
 
@@ -837,6 +847,10 @@ reflectedLight.indirectDiffuse *= uIndirect;
     paved(env, job) {
         const size = Roadside.sizeOf(job.kind), more = Roadside.PAVED_M;
         job.bank.paved = env.pavedNear ? env.pavedNear(job.cx * size - more, job.cz * size - more, (job.cx + 1) * size + more, (job.cz + 1) * size + more) : null;
+        // (and the tunnels' boxes that come near it: a gallery is a box for each of its rows)
+        const mid = `${Math.floor((job.cx + 0.5) * size / WorldData.TILE_M)},${Math.floor((job.cz + 0.5) * size / WorldData.TILE_M)}`, by = Roadside.TUBES_M;
+        job.bank.tubesOf = env.tubesNear ? mid : null;
+        job.bank.tubes = env.tubesNear ? env.tubesNear(mid).filter(({ box: b }) => b[2] > job.cx * size - by && b[0] < (job.cx + 1) * size + by && b[3] > job.cz * size - by && b[1] < (job.cz + 1) * size + by) : null;
     },
 
     // The steepest of the drawn land over a chunk, from a few looks at it
@@ -1099,7 +1113,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // Room for the whole of it: clear of the road, and no wall, water or paving under either end
         const platy = R.platy(env), room = Math.hypot(long, deep), most = out.clear - R.SLAB_CLEAR_M - (platy ? R.PLATES.room : 0);
         if (most < 0.5) return;
-        const free = by => [-1, 0, 1].every(e => [0, 1].every(f => site(x + (cx * long * e - ux * deep * f) * by, z + (cz * long * e - uz * deep * f) * by, 0.4)))
+        const room3 = (a, b, r) => { out.probe = true; const is = site(a, b, r); out.probe = false; return is; };
+        const free = by => [-1, 0, 1].every(e => [0, 1].every(f => room3(x + (cx * long * e - ux * deep * f) * by, z + (cz * long * e - uz * deep * f) * by, 0.4)))
             && !R.overWay(env, x, z, cx * long * by, cz * long * by, ux * deep * by, uz * deep * by);
         // (as big as there is room for: where the great size does not fit, one that fills its own place in the lattice)
         const usual = B.big[job.chips ? 1 : 0], fits = [usual * size, usual, 1].map(by => Math.min(by, most / room, S.longM[job.chips ? 1 : 0] / long));
@@ -1141,7 +1156,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
         }
         // (nor through the wall or the roof of a tunnel or a gallery: its foot clear of the box, a block above Handegg stood
         // 2 m inside the gallery)
-        const tubes = env.tubesNear ? env.tubesNear(`${Math.floor(px / WorldData.TILE_M)},${Math.floor(pz / WorldData.TILE_M)}`) : [];
+        const wide = long + deep + R.TUBE_CLEAR_M, tubes = (env.tubesNear ? env.tubesNear(`${Math.floor(px / WorldData.TILE_M)},${Math.floor(pz / WorldData.TILE_M)}`) : [])
+            .filter(({ box: b }) => px + wide > b[0] && px - wide < b[2] && pz + wide > b[1] && pz - wide < b[3]);
         if (tubes.length) for (const e of [-1, 0, 1]) for (const f of [-1, 0, 1]) for (let v = -0.88; v <= 1; v += 0.47) {
             if (TerrainMesh.inTube(tubes, px + cx * long * e + ux * deep * f, p.y + v * high, pz + cz * long * e + uz * deep * f, R.TUBE_CLEAR_M)) return;
         }
@@ -1293,7 +1309,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                     const d = Math.hypot(Math.max(cx * size - eye.x, 0, eye.x - (cx + 1) * size), Math.max(cz * size - eye.z, 0, eye.z - (cz + 1) * size));
                     if (d > reach) continue;
                     const back = way && d > Roadside.BACK_M && ((cx + 0.5) * size - eye.x) * way.x + ((cz + 0.5) * size - eye.z) * way.z < 0;
-                    out.push({ key: `${kind}:${cx},${cz}`, kind, cx, cz, d, rank: (d / reach) * (kind === 'far' ? 0.5 : 1) + (back ? 1 : 0) });
+                    out.push({ key: `${kind}:${cx},${cz}`, kind, cx, cz, d, share: d / reach, rank: (d / reach) * (Roadside.FIRST[kind] || 1) + (back ? 1 : 0) });
                 }
             }
         }
@@ -1355,23 +1371,22 @@ reflectedLight.indirectDiffuse *= uIndirect;
                     GpuGrass.lay(job, s.chunks);
                 }
             }
-            let until = performance.now() + (first ? R.FIRST_MS : L.budgetMs);
-            // (a frame whose world step ran over makes none: the two together were the longest frames of a ride)
-            const waits = !first && env.overran;
-            if (waits) left = true;
-            for (const w of waits ? [] : wanted) {
+            // (a frame whose world step ran over makes few: the two together were the longest frames of a ride)
+            const over = !first && env.overran, pace = 1 + Math.min(R.PACE_MOST, Math.abs((v && v.speed) || 0) / R.PACE_MS);
+            let until = performance.now() + (first ? R.FIRST_MS : L.budgetMs * pace * (over ? R.OVER_SHARE : 1));
+            for (const w of wanted) {
                 if (w.kind === 'far') continue;
                 const held = s.chunks.get(w.key);
                 if (held && !held.stale) continue;
                 // The ground right by the camera may not wait
-                if (!held && (w.d < 24 || w.rank < 0.5)) until = Math.max(until, now + R.NEAR_MS + (s.card ? R.FAR_MS : 0));
+                if (!over && !held && (w.d < 24 || (w.share < 0.5 && w.rank < 1))) until = Math.max(until, now + R.NEAR_MS + (s.card ? R.FAR_MS : 0));
                 left = true;
                 if (!s.job) s.job = { ...w };
                 if (s.job.key !== w.key) continue;
                 met = true;
                 if (!(w.kind === 'crag' || w.kind === 'chip' ? R.crag : R.make)(env, s.job, until)) break;
                 if (held) R.free(held);
-                const late = !first && !held && w.rank < 0.9;
+                const late = !first && !held && w.share < 0.9;
                 R.dress(s, s.job, late);
                 if (late && !s.card) s.job.from = now;
                 s.chunks.set(w.key, s.job);
@@ -1380,7 +1395,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 if (performance.now() > until) break;
             }
             // (the chunk in hand may be one that is no longer asked for: put it down, or the rest would wait on it for ever)
-            if (s.job && !met && !waits) s.job = null;
+            if (s.job && !met) s.job = null;
             // Nothing left to make until the eye moves or a tile changes
             s.whole = !left;
         }
@@ -1393,16 +1408,20 @@ reflectedLight.indirectDiffuse *= uIndirect;
             if (!chunk) continue;
             const seen = frustum.intersectsSphere(chunk.sphere);
             if (chunk.from !== undefined) R.rise(chunk, now);
-            for (const mesh of chunk.drawn) {
-                const kind = mesh.userData.kind, solid = /^(rock|slab|chip|shrub)/.test(kind);
-                const reach = kind.startsWith('shrub') ? L.shrub : kind.startsWith('flower') ? L.flower : kind.startsWith('chip') ? L.chip : kind.startsWith('slab') ? L.crag : kind.startsWith('grass') ? L.grass : Infinity;
-                // (a caster just behind the camera still throws its shadow into view)
-                mesh.castShadow = solid && w.d < R.SHADOW_M;
-                mesh.visible = w.d < reach && (seen || (solid && w.d < 20));
-                if (!mesh.visible) continue;
-                const shape = R.shapeOf(s.kit, kind, w.d);
-                if (mesh.geometry !== shape) mesh.geometry = shape;
+            // (how far off a chunk is changes with the list alone, and so does what is drawn of it)
+            if (chunk.at !== list) {
+                chunk.at = list;
+                for (const mesh of chunk.drawn) {
+                    const kind = mesh.userData.kind, solid = /^(rock|slab|chip|shrub)/.test(kind);
+                    const reach = kind.startsWith('shrub') ? L.shrub : kind.startsWith('flower') ? L.flower : kind.startsWith('chip') ? L.chip : kind.startsWith('slab') ? L.crag : kind.startsWith('grass') ? L.grass : Infinity;
+                    mesh.userData.shown = w.d < reach ? (solid && w.d < 20 ? 2 : 1) : 0;
+                    mesh.castShadow = solid && w.d < R.SHADOW_M;
+                    const shape = R.shapeOf(s.kit, kind, w.d);
+                    if (mesh.geometry !== shape) mesh.geometry = shape;
+                }
             }
+            // (a caster just behind the camera still throws its shadow into view)
+            for (const mesh of chunk.drawn) mesh.visible = mesh.userData.shown > (seen ? 0 : 1);
         }
     }
 };

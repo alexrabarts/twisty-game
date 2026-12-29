@@ -1449,13 +1449,15 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
     // that stands on the land there stands in a tunnel
     // (`more`: metres past the box's walls and ends that count as in it too, for what leans over where it stands)
     static inTube(tubes, x, y, z, more = 0) {
-        return tubes.some(tube => {
-            const b = tube.box;
-            if (x < b[0] - more || x > b[2] + more || z < b[1] - more || z > b[3] + more) return false;
-            if (!tube.planes.every(([nx, nz, d]) => nx * x + nz * z + d >= -more)) return false;
+        // (asked for every place of the roadside: plain loops, and the box first)
+        tubes: for (let t = 0; t < tubes.length; t++) {
+            const tube = tubes[t], b = tube.box, planes = tube.planes;
+            if (x < b[0] - more || x > b[2] + more || z < b[1] - more || z > b[3] + more) continue;
+            for (let k = 0; k < planes.length; k++) if (!(planes[k][0] * x + planes[k][1] * z + planes[k][2] >= -more)) continue tubes;
             const floor = tube.floor[0] + tube.floor[1] * x + tube.floor[2] * z;
-            return y > floor - TerrainMesh.TUBE_UNDER_M && y < floor + tube.roof + TerrainMesh.TUBE_OVER_M;
-        });
+            if (y > floor - TerrainMesh.TUBE_UNDER_M && y < floor + tube.roof + TerrainMesh.TUBE_OVER_M) return true;
+        }
+        return false;
     }
 
     // The land's triangles less every tube's box: what lies inside a box's walls and ends, higher than TUBE_UNDER_M
