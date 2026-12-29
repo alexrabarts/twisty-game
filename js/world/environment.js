@@ -511,6 +511,9 @@ class WorldEnvironment {
         // The marmots of the high pastures (js/world/marmots.js): placed from this world's own land and water
         this.marmots = typeof Marmots !== 'undefined' && typeof SceneAssets !== 'undefined' ? new Marmots(this) : null;
         if (this.marmots) this.group.add(this.marmots.group);
+        // (and the cattle of the lower ones, js/world/herds.js)
+        this.herds = typeof Herds !== 'undefined' && typeof SceneAssets !== 'undefined' ? new Herds(this) : null;
+        if (this.herds) this.group.add(this.herds.group);
         this.group.traverse(o => { if (o.isMesh) o.userData.skipCulling = true; });
     }
 

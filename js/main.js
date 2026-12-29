@@ -4415,6 +4415,8 @@ class Game {
                 at.x = this.vehicle.position.x; at.z = this.vehicle.position.z; at.s = this.worldStreamS();
                 marmots.update(simulatedThisFrame, at, this.vehicle.speed, this.camera.position, this.soundManager);
             }
+            const herds = this.environment && this.environment.herds;
+            if (herds) herds.update(simulatedThisFrame, this.vehicle.position, this.camera.position, this.soundManager);
         }
 
         // Distance-cull far scenery (throttled internally)
