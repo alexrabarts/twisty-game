@@ -3653,7 +3653,6 @@ class RoadMesh {
         while (face.length < (out.positions.length / 3) * 4) face.push(0, 0, 0, 0);
     }
 
-    // From triangle `first` on, each pair of triangles (a quad of RoadMesh.quad) takes the mean of their face normals
     // The light of the ground the works lay (the first `count` vertices of `geometry`, the apron), as the land's: each
     // corner takes the slope it lies on, smoothed over the triangles that share it (weighted by their area), and where it
     // stands on the land (`land(x, z)`, within APRON_FOOT_M) the land's own normal there, so the slope and the land meet
@@ -3708,6 +3707,7 @@ class RoadMesh {
         geometry.attributes.normal.needsUpdate = true;
     }
 
+    // From triangle `first` on, each pair of triangles (a quad of RoadMesh.quad) takes the mean of their face normals
     static flatNormals(geometry, first = 0) {
         const pos = geometry.attributes.position.array;
         const normal = geometry.attributes.normal.array;
@@ -3716,11 +3716,15 @@ class RoadMesh {
             a.fromArray(pos, t * 9); b.fromArray(pos, t * 9 + 3); c.fromArray(pos, t * 9 + 6);
             return out.subVectors(c, b).cross(a.clone().sub(b)).normalize();
         };
-        for (let t = first; t + 1 < pos.length / 9; t += 2) {
+        // (a quad's two share its first corner, and the third of the one is the second of the other. Taken two by two from
+        // the start instead, one triangle that stood alone lit every wall after it by a neighbour's face)
+        const same = (u, v) => pos[u] === pos[v] && pos[u + 1] === pos[v + 1] && pos[u + 2] === pos[v + 2];
+        for (let t = first, count = pos.length / 9; t < count; t++) {
+            const at = t * 9, pair = t + 1 < count && same(at, at + 9) && same(at + 6, at + 12);
             face(t, n);
-            face(t + 1, m);
-            n.add(m).normalize();
-            for (let v = 0; v < 6; v++) n.toArray(normal, (t * 3 + v) * 3);
+            if (pair) n.add(face(t + 1, m)).normalize();
+            for (let v = 0; v < (pair ? 6 : 3); v++) n.toArray(normal, at + v * 3);
+            if (pair) t++;
         }
         geometry.attributes.normal.needsUpdate = true;
     }
