@@ -2557,6 +2557,7 @@ class Traffic {
         let collisionResult = null;
         const world = !!this.environment.route.laneCurve;
         const mine = world && player ? Traffic.playerBox(player, this.playerSample || (this.playerSample = {})) : null;
+        this.clips = []; // Mirrors met in this step, for the game to draw and to sound (Game.clipMirror)
         
         // Cars light their lamps when the rider does: the game sets lightLevel to its headlight strength (on in the dark,
         // and in a world's rain or snow by day), and in a tube
@@ -2579,6 +2580,10 @@ class Traffic {
             
             if (!collisionResult && car.checkCollision(playerPosition, mine)) {
                 collisionResult = { hit: true, car: car };
+            } else if (mine && !collisionResult && !player.crashed && typeof Mirrors !== 'undefined') {
+                // (past its body, but not past its mirror: Mirrors)
+                const clip = Mirrors.clip(car, player, mine);
+                if (clip) this.clips.push(clip);
             }
         });
         
@@ -3533,7 +3538,14 @@ class Car {
         const dx = this.carGroup.position.x - playerPosition.x;
         const dy = this.carGroup.position.y - playerPosition.y;
         const dz = this.carGroup.position.z - playerPosition.z;
-        if (box) return Math.abs(dy - 0.32) <= CONTACT.heightM && Traffic.overlap(box, Traffic.boxOf(this, this.boxSample || (this.boxSample = {}))) > 0;
+        if (box) {
+            if (Math.abs(dy - 0.32) > CONTACT.heightM) return false;
+            // (the body's own width, as the model has it: the size a car keeps in the traffic has some air in it, and its
+            // mirrors are boxes of their own: Mirrors)
+            const own = Traffic.boxOf(this, this.boxSample || (this.boxSample = {})), body = this.modelled && typeof CrashPhysics !== 'undefined' && CrashPhysics.KINDS[this.kind];
+            if (body) own.halfWidth = Math.min(own.halfWidth, body.width / 2);
+            return Traffic.overlap(box, own) > 0;
+        }
         const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
         
         // More accurate collision detection considering actual vehicle sizes

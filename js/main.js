@@ -519,6 +519,7 @@ class Game {
             this.weatherSystem.prepare(this.atmosphereTrack.weatherTypes());
         }
 
+        if (this.looseParts) { this.looseParts.clear(); this.looseParts = null; }
         this.vehicle = new Vehicle(this.scene, (points) => this.addScore(points), this.selectedCharacter, this.selectedBike(), { outfit: this.selectedOutfit(), joined: true });
         // The marks of a crash on the ground (js/slidemarks.js)
         if (this.slideMarks) this.slideMarks.dispose();
@@ -2448,6 +2449,7 @@ class Game {
 
     // Where the chosen view is kept, as its type
     static get CAMERA_KEY() { return 'twistyCameraMode'; }
+    static get NAME_KEY() { return 'twistyBoardName'; }
 
     // The view a saved value names. Before there were two views the key held an index into four (0 Onboard,
     // 1 Helmet Cam, 2 Standard, 3 High View): Standard is the near chase, and every other was a view nearer the
@@ -3184,8 +3186,19 @@ class Game {
         return !!session && !session.unsupported && (session.isActive() || session.starting) && session.pendingFinish !== null;
     }
 
+    // The name the player last put on a board, kept on this device: '' when there is none, or the board does not take it
+    static boardName(rule) {
+        let kept = '';
+        try { kept = localStorage.getItem(Game.NAME_KEY) || ''; } catch (error) { console.warn('Board name not read:', error); }
+        return RunSession.playerName(kept, rule);
+    }
+
+    static keepBoardName(name) {
+        try { localStorage.setItem(Game.NAME_KEY, name); } catch (error) { console.warn('Board name not saved:', error); }
+    }
+
     // POST MY TIME on the finish card, and whether the time is the leg record: the board's best is read for it. A record is
-    // named on the card, and the count to the garage stops so that it is not left unsent
+    // named on the card and sent by itself (postRecord), and the count to the garage stops so that the player sees it go
     async offerPost(banner) {
         this.finishRecord = false;
         const slot = banner.querySelector('.finish-post');
@@ -3212,6 +3225,41 @@ class Game {
         slot.before(line);
         button.innerHTML = 'POST THE RECORD (<u>T</u>)';
         button.classList.add('record');
+        await this.postRecord(banner, slot, button);
+    }
+
+    // Sends a leg record with no word from the player, under the name they last used. Without one the name entry opens
+    // by itself, once: a name goes on a public board only when its owner has typed it. A time that could not be sent
+    // keeps its button. The ride's own session sends it, so a new ride begun meanwhile loses nothing
+    async postRecord(banner, slot, button) {
+        const session = this.worldSession, name = Game.boardName(session.nameRule());
+        if (!name) {
+            if (Modals.isTop(banner)) button.click();
+            return;
+        }
+        button.disabled = true;
+        button.textContent = 'POSTING THE RECORD…';
+        // (the session may still wait for the server's first reply)
+        await session.ready;
+        const result = await session.submit(name);
+        if (!banner.isConnected) return;
+        const says = document.createElement('div');
+        says.className = 'finish-posted';
+        says.setAttribute('role', 'status');
+        if (!result.success) {
+            console.error('The record was not posted:', result.error);
+            says.textContent = 'The record was not posted';
+            button.disabled = false;
+            button.innerHTML = '<u>T</u>RY AGAIN';
+            slot.append(says);
+            return;
+        }
+        says.textContent = `Posted as ${name} · #${result.rank}${result.flagged ? ' · to be checked' : ''}`;
+        if (result.verified && typeof AccountPanel !== 'undefined') says.append(' ', AccountPanel.mark());
+        const offer = document.createElement('div');
+        offer.className = 'account-offer';
+        slot.replaceChildren(says, offer);
+        if (typeof AccountPanel !== 'undefined') AccountPanel.offer(offer, this.leaderboardService.account, AccountPanel.TEXT.postedRecord);
     }
 
     // The unlock moment on the finish screen: one card per unlocked leg or
@@ -3354,8 +3402,8 @@ class Game {
         entryForm.style.display = 'block';
         resultDiv.style.display = 'none';
         errorDiv.style.display = 'none';
-        nameInput.value = '';
-        submitBtn.disabled = true;
+        nameInput.value = Game.boardName(rule);
+        submitBtn.disabled = !nameInput.value;
         // The account line: a guest may sign in with Google here (optional), which marks the row as verified
         const accountLine = document.getElementById('leaderboardAccount');
         const account = this.leaderboardService.account;
@@ -3403,6 +3451,7 @@ class Game {
 
                 this.leaderboardService.submitRun(playerName).then(result => {
                     if (result.success) {
+                        Game.keepBoardName(playerName);
                         console.log(`Leaderboard submitted! Rank: ${result.rank}`);
 
                         // Show result screen
@@ -4288,6 +4337,7 @@ class Game {
 
         this.updateWorldCrash(deltaTime);
         this.stepWreck(deltaTime);
+        if (this.looseParts) this.looseParts.step(deltaTime);
         if (this.runIn) this.stepRunIn(deltaTime);
 
         // Show wheelie help when over halfway round the course
@@ -4334,6 +4384,7 @@ class Game {
             // A rider of a world's crew touched (Traffic.contact): a crash says whom the player rode into (the crash
             // was set after vehicle.update(), as the car's below), a bump says who was bumped
             const touched = collision && collision.rider;
+            for (const clip of this.traffic.clips || []) this.clipMirror(clip);
             if (touched && touched.kind === 'crash' && !this.finished) {
                 this.soundManager.playCrashSound();
                 this.showCrashNotification(this.vehicle.crashCause || undefined);
@@ -6169,6 +6220,24 @@ class Game {
         }
         if (!this.vehicle.crashed || this.finished) this.endWreck();
         else this.wreck.step(dt);
+    }
+
+    // A mirror broken off in passing (Mirrors.clip): it flies off the car, and the bike's own from the bike
+    clipMirror({ car, side, own, pace }) {
+        const v = this.vehicle, env = this.environment, group = car.carGroup;
+        const loose = this.looseParts || (this.looseParts = new LooseParts(this.scene, (x, z) => env.ground.groundY(x, z, null)));
+        const off = (mark, at, sx, sz, away) => {
+            // (Mirrors.lose has marked the car's as gone for the box: it is still drawn)
+            if (mark.root.userData.mirrorsGone) mark.root.userData.mirrorsGone[at] = false;
+            for (const mesh of mark.mirror(at)) loose.add(mesh, new THREE.Vector3(sx + away.x * (1 + pace * 0.05), 1.4 + pace * 0.06, sz + away.z * (1 + pace * 0.05)));
+            Mirrors.lose(mark.root, at);
+        };
+        const sin = Math.sin(v.yawAngle), cos = Math.cos(v.yawAngle), way = group.rotation.y, speed = car.currentSpeed || 0;
+        const mean = [(Math.sin(way) * speed + sin * v.speed) / 2, (Math.cos(way) * speed + cos * v.speed) / 2], out = { x: Math.cos(way) * side, z: -Math.sin(way) * side };
+        off(car.damage && car.damage.root === group ? car.damage : (car.damage = new Damage.Body(group, () => false, car.kind)), side, mean[0], mean[1], out);
+        if (pace >= Mirrors.RULE.ownMs && !Mirrors.gone(v.group, own)) off(v.damage || (v.damage = new Damage.Body(v.group, (o) => o === v.rider || o.userData.ghost)), own, mean[0], mean[1], { x: cos * own * 0.3, z: -sin * own * 0.3 });
+        if (this.soundManager && this.soundManager.playMirror) this.soundManager.playMirror(Math.min(1, pace / 28));
+        if (!this.finished) showCallout('Clipped a mirror', 'warn', Game.CALLOUT_MS.bump);
     }
 
     endWreck() {

@@ -11,7 +11,11 @@ const Damage = (() => {
         // A pane cracks this far past the dent, and paint is scraped this much of it
         glassPast: 0.6, scrape: 0.95, liftM: 0.004,
         // Glass is laminated and sits in rubber: it cracks from a dent of crackM and sheds pieces from one of shedM (m)
-        crackM: 0.24, shedM: 0.36
+        crackM: 0.24, shedM: 0.36,
+        // A mirror breaks off from a dent of mirrorM, within this far of the dent (m)
+        mirrorM: 0.04, mirrorPast: 0.35,
+        // A bike's mirror reaches this far out at least (m, from its middle)
+        barM: 0.24
     };
     const V = () => new THREE.Vector3();
 
@@ -188,7 +192,7 @@ const Damage = (() => {
                 if (v > one.high[k]) one.high[k] = v;
             }
         }
-        return [...found.values()].map(({ tris, low, high }) => ({ tris, middle: V().set((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2), size: Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) }));
+        return [...found.values()].map(({ tris, low, high }) => ({ tris, low, high, middle: V().set((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2), size: Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) }));
     }
 
     // The vertices near `p` pushed along `dir` by `depth`, most at the middle, with folds in it, and their normals from
@@ -268,8 +272,9 @@ const Damage = (() => {
 
     // One vehicle's damage. `skip(object)`: what is under `root` and is not the vehicle (its rider)
     class Body {
-        constructor(root, skip = () => false) {
-            Object.assign(this, { root, skip, was: new Map(), added: [], hits: [] });
+        // (`kind`: whose mirrors it has, CrashPhysics.KINDS)
+        constructor(root, skip = () => false, kind = 'bike') {
+            Object.assign(this, { root, skip, kind, was: new Map(), added: [], hits: [] });
         }
 
         meshes() {
@@ -291,6 +296,8 @@ const Damage = (() => {
             const reach = Math.max(RULE.leastM, Math.min(RULE.mostM, depth * RULE.reach * broad)), looks = materials();
             const into = new THREE.Matrix4(), turn = new THREE.Quaternion(), p = V(), d = V(), along = V(), loose = [], broken = [];
             this.root.updateWorldMatrix(true, true);
+            // (a mirror near the hit goes first, whole: the panel it was on is what bends)
+            if (depth >= RULE.mirrorM) for (const side of [1, -1]) loose.push(...this.mirror(side, point, reach + RULE.mirrorPast));
             const near = [];
             for (const mesh of this.meshes()) {
                 const g = mesh.geometry;
@@ -344,6 +351,66 @@ const Damage = (() => {
                 }
             }
             return { loose, broken };
+        }
+
+        // The shells the mirror on a side (1 its left) is made of, by mesh: what stands out past a car's body, or over the
+        // grips of a bike, and lies together. Read off the drawn model, so every car and bike has them (a car's group stands
+        // 0.32 m over the road)
+        mirrorShells(side) {
+            const car = this.kind !== 'bike', size = car && CrashPhysics.KINDS[this.kind], inverse = new THREE.Matrix4(), box = new THREE.Box3(), shells = [];
+            if (car && !size) return [];
+            const out = car ? size.width / 2 + 0.02 : RULE.barM;
+            this.root.updateWorldMatrix(true, true);
+            inverse.copy(this.root.matrixWorld).invert();
+            const ends = [];
+            for (const mesh of this.meshes()) {
+                const g = mesh.geometry, into = new THREE.Matrix4().multiplyMatrices(inverse, mesh.matrixWorld);
+                if (this.turns(mesh)) continue;
+                if (!g.boundingBox) g.computeBoundingBox();
+                box.copy(g.boundingBox).applyMatrix4(into);
+                if ((side > 0 ? box.max.x : -box.min.x) < out || box.max.y < (car ? 0.45 : 0.7)) continue;
+                const data = open(g);
+                for (const island of islands(data)) {
+                    box.min.fromArray(island.low); box.max.fromArray(island.high);
+                    box.applyMatrix4(into);
+                    const far = side > 0 ? box.max.x : -box.min.x, near = side > 0 ? box.min.x : -box.max.x;
+                    const shell = { mesh, data, island, far, near, top: box.max.y, low: box.min.y, z: (box.min.z + box.max.z) / 2, middle: box.getCenter(V()) };
+                    if (!car && shell.z > 0.1 && shell.low > 0.75 && shell.top - shell.low < 0.08 && near > 0) ends.push(shell);
+                    if (far >= out && near > (car ? size.width * 0.35 : 0.1) && island.size < 1.2 && shell.low > (car ? 0.45 : 0.7)) shells.push(shell);
+                }
+            }
+            // (the end of the bar: the lowest of what reaches furthest out, as a flat mirror can reach as far)
+            const wide = ends.reduce((far, one) => Math.max(far, one.far), 0), bar = ends.reduce((top, one) => (one.far > wide - 0.06 ? Math.min(top, one.top) : top), 1.2);
+            const own = car ? shells : shells.filter(one => one.top > bar + 0.05);
+            const head = own.reduce((best, one) => (!best || one.far > best.far ? one : best), null);
+            return head ? own.filter(one => one.middle.distanceTo(head.middle) < (car ? 0.55 : 0.3)) : [];
+        }
+
+        // Breaks the mirror on a side off (with `point` and `within`, both in the world, only one that near). Returns it as a
+        // list of the one part, empty where there is none
+        mirror(side, point = null, within = 0) {
+            if (Mirrors.gone(this.root, side)) return [];
+            const shells = this.mirrorShells(side);
+            if (!shells.length) return [];
+            const middle = shells.reduce((sum, one) => sum.add(one.middle), V()).divideScalar(shells.length).applyMatrix4(this.root.matrixWorld);
+            if (point && middle.distanceTo(point) > within) return [];
+            Mirrors.lose(this.root, side);
+            const whole = new THREE.Group(), gone = new Map();
+            whole.position.copy(middle);
+            let size = 0;
+            for (const one of shells) {
+                const piece = this.take(one, one.island);
+                size = Math.max(size, piece.userData.size);
+                for (const inner of [...piece.children]) { inner.position.add(piece.position).sub(middle); whole.add(inner); }
+                if (!gone.has(one.mesh)) gone.set(one.mesh, { data: one.data, tris: new Set() });
+                for (const t of one.island.tris) gone.get(one.mesh).tris.add(t);
+            }
+            for (const [mesh, { data, tris }] of gone) {
+                data.index = data.index.filter((_, i) => !tris.has(i - i % 3));
+                this.put(mesh, close(data, mesh.geometry));
+            }
+            whole.userData.size = size;
+            return [whole];
         }
 
         // The side it slides on, scraped from end to end. `side` 1 its left (+x), `length` its own
@@ -440,6 +507,7 @@ const Damage = (() => {
             for (const over of this.added) { over.removeFromParent(); over.geometry.dispose(); }
             this.was.clear();
             this.added.length = 0;
+            this.root.userData.mirrorsGone = null;
         }
     }
 
