@@ -4641,6 +4641,24 @@ body.free-fly .virtual-button-pause {
     bottom: 0;
 }
 
+/* A jump or a crash in slow motion (Game.showCinema): the instruments go. The touch controls only fade: hidden, a finger
+   on one would let go of it */
+body.cinema #hud,
+body.cinema .world-guide,
+body.cinema .drone-hint {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s var(--ease-out), visibility 0s linear 0.2s;
+}
+
+body.cinema .virtual-controls-left,
+body.cinema .virtual-controls-right,
+body.cinema .virtual-button-camera,
+body.cinema .virtual-button-pause {
+    opacity: 0;
+    transition: opacity 0.2s var(--ease-out);
+}
+
 body.stop-scene #hud,
 body.stop-scene .world-guide,
 body.stop-scene .virtual-controls-left,

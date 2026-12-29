@@ -4135,3 +4135,12 @@ Request: ridden too fast, the road and other things do not load in. Rules in `.a
 - The choice of the window's caps took 27% of the builds' time at 60 m/s, and about 4 to 13% after (75 m/s runs too).
 
 The cost: houses and rocks come after the road, so at that speed on a slow device some come late. Building in a worker thread is not done.
+
+## Film cameras: no instruments, the take-off point, the rider always in sight
+
+Request: hide the HUD in a cinematic view; a jump's camera shows the take-off point; the rider stays in the picture; in a tunnel the camera stays inside, outside it goes up over scenery in the way. Rules in `.agent/system/world.md` ("The film cameras").
+
+Checked in the page (WebGL, `lookout-andermatt` and `gadmen-innertkirchen`), 22 m/s: four jumps and three crashes, a sample each 0.25 s. The rider was in the picture in every sample. The take-off point was too in the three jumps in the open, up to 40 m away; in the gallery it leaves the picture after about 1.7 s, because the camera has no room to go back. The HUD was at 0 while a jump's camera had the view and back at 1 after it.
+
+- **Found by a picture**: the camera went into the Gotthard hospice. No rule knew the landmarks, and a bike rode through them too. They are solid now.
+- The camera does not look for passing traffic. WebGPU and a phone were not tried.

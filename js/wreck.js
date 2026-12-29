@@ -932,15 +932,9 @@ class CrashCine {
         }
         const tall = Math.tan(this.fov * Math.PI / 360) * T.SHARE, wide = Math.tan(this.fov * Math.PI / 360) * camera.aspect * T.WIDE;
         // (the eye goes up as it goes back, which turns the view: twice is near enough)
-        let need = 0;
         for (let n = 0; n < 2; n++) {
-            const from = this.eye(this.a, u), dx = this.at.x - from.x, dy = this.at.y - from.y, dz = this.at.z - from.z, far = Math.hypot(dx, dy, dz) || 1, flat = Math.hypot(dx, dz) || 1;
-            need = 0;
-            for (const one of cast) {
-                const x = one.x - this.at.x, y = one.y - this.at.y, z = one.z - this.at.z, deep = (x * dx + y * dy + z * dz) / far;
-                const across = Math.abs(x * dz - z * dx) / flat, up = Math.abs(y * flat / far - (x * dx + z * dz) / flat * dy / far);
-                need = Math.max(need, (across + one.r) / wide - deep, (up + Math.min(one.r, 1.4)) / tall - deep);
-            }
+            const from = this.eye(this.a, u), dx = this.at.x - from.x, dy = this.at.y - from.y, dz = this.at.z - from.z;
+            const need = CineView.need(cast, this.at, { dx, dy, dz }, tall, wide);
             const more = Math.min(T.MOST_M, need) - (T.AWAY_M - T.IN_M * u) - (this.back || 0);
             if (more > 0) this.back = (this.back || 0) + more * (this.wall === step ? 1 : 1 - Math.exp(-step * 8));
         }
