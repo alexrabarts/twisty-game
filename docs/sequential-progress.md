@@ -3866,3 +3866,10 @@ The owner asked for five things: the rider and the bike must touch each other on
 - Colour against the four photos: the middle distance 28.6 to 23.6, near 47.3 to 36.5, far 25.1 to 25.0 (no change). The sky was not touched.
 - Dark woods beside pale grass gave straight lines in the land's colour (32 to 92 on leg 1). The edge between two covers is now twice as wide. That cut the lines on all twelve stages from 1,401 to 497, and `KNOWN` in `world-land-seams` is down to the new counts. The cost: a strip of wood or grass one cell wide is fainter.
 - Seen, not done: the wood in front of the town is thinner than in the photos; a large plain grey box stands by the road into Andermatt.
+
+## Gold grass on the passes, and three bikes at the Furka (2026-12-29)
+
+- Three photos at the Furka pass show three bikes in a row on the shoulder over the valley, and a rider who sits on a low rock. They stand there now, opposite the stop (`WorldSights.SITES.shoulder`, `sitter` in `finds.glb`).
+- The high grass was grey on the Grimsel and the Furka and olive on the Susten. The photos of September show gold. `dry` and `grass` of legs 4, 5, 8, 9 and 10 are warmer; the valleys of legs 4 and 5 stay green.
+- Colour against the two photos in the sun: near 26.2 to 24.9; the middle distance 15.6 to 20.5 is worse by the number, because the photo's middle distance lies in the shade of a mountain.
+- A darker wood on legs 8 to 10 was tried and left out: it drew straight lines again (44 on leg 8).

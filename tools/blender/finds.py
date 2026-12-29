@@ -67,7 +67,7 @@ def ball(sh, at, r, colour, rows=6, sides=9, squash=(1, 1, 1), vary=0.05):
             sh.face(quad, sh.jitter(colour, vary), sum(quad, Vector()) / len(quad) - at)
 
 
-def rock(sh, at, r):
+def rock(sh, at, r, tone=GRANITE):
     """A loose block: a lump with every corner pushed its own way, so no two sides match."""
     at, rows, sides = Vector(at), 4, 7
     push = [[sh.rng.uniform(0.72, 1.2) for _ in range(sides)] for _ in range(rows + 1)]
@@ -81,7 +81,7 @@ def rock(sh, at, r):
         for n in range(sides):
             for tri in ([p(i, n), p(i, n + 1), p(i + 1, n + 1)], [p(i, n), p(i + 1, n + 1), p(i + 1, n)]):
                 if (tri[1] - tri[0]).cross(tri[2] - tri[0]).length > 1e-5:
-                    sh.face(tri, sh.jitter(GRANITE, 0.08, 0.02), sum(tri, Vector()) / 3 - at)
+                    sh.face(tri, sh.jitter(tone, 0.08, 0.02), sum(tri, Vector()) / 3 - at)
 
 
 def limb(sh, points, colour, sides=8):
@@ -738,6 +738,20 @@ def hiker():
     return sh
 
 
+def sitter():
+    """A rider in black who sits on a low rock in the grass, one knee up, a white helmet bag beside them."""
+    sh = Shape("sitter", SEED + 15)
+    rock(sh, (0.0, -0.06, 0.12), 0.46, scale(GRANITE, 0.55))
+    rock(sh, (-0.75, -0.16, 0.3), 0.3, scale(GRANITE, 0.5))
+    BLACK = hexc(0x232428)
+    person(sh, (0.0, 1.03, 0.0), (0, 0.76, 0.06), (0, 0.4, 0.08),
+           [((-0.2, 0.79, 0.05), (-0.33, 0.55, 0.0), (-0.2, 0.46, -0.24)), ((0.2, 0.79, 0.05), (0.31, 0.56, 0.06), (0.36, 0.33, 0.2))],
+           [((-0.09, 0.38, 0.0), (-0.14, 0.55, -0.42), (-0.13, 0.09, -0.55)), ((0.09, 0.38, 0.0), (0.2, 0.34, -0.46), (0.26, 0.08, -0.86))],
+           BLACK, scale(BLACK, 0.85), [(-0.1, -0.05, -1), (0.15, 0.1, -1)], hair=hexc(0x5A422B), face=(-0.45, 0, -1))
+    ball(sh, (0.52, 0.15, -0.1), 0.17, hexc(0xB9BBB8), rows=6, sides=9, squash=(1.0, 0.95, 1.1), vary=0.08)
+    return sh
+
+
 def mast(name, seed, cloth):
     """A white flag mast 8.5 m high, its flag 1.5 m square blown out to +x in a light wind."""
     sh = Shape(name, SEED + seed)
@@ -788,14 +802,14 @@ if __name__ == "__main__":
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "finds.glb"), [frame(), faun(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), mast("mast_cross", 12, cross), mast("mast_stars", 13, stars), mast("mast_bull", 14, bull)], SEED, BUDGET, reach=0.7)
+    finish(os.path.join(out, "finds.glb"), [frame(), faun(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), mast("mast_cross", 12, cross), mast("mast_stars", 13, stars), mast("mast_bull", 14, bull)], SEED, BUDGET, reach=0.7)
     if preview:
         from bike_kit import render
         os.makedirs(preview, exist_ok=True)
         views = {"frame": ((1.2, 1.6, -4.2), (0, 1.35, 0)), "faun": ((1.3, 2.1, -2.8), (-0.2, 1.3, 0.2)), "monument": ((3.0, 2.0, -7.0), (0, 2.0, 0)),
                  "bunker": ((-3.0, 2.2, -11.5), (0, 1.5, -2)), "magazine": ((2.0, 1.9, -8.0), (0, 1.2, -2)),
                  "garage": ((2.5, 1.7, -11.5), (0, 1.8, 0)), "gloves": ((0.5, 0.7, -1.0), (0, 0, 0)), "kneeler": ((-1.8, 1.1, -1.9), (0, 0.55, -0.1)), "airshaft": ((-30, 4, -46), (0, 14, 0)),
-                 "gunpit": ((-3.5, 4.2, -11.0), (0, 0.2, 0)), "sleeper": ((0.8, 1.7, -3.4), (0, 0.6, 0)), "hiker": ((1.6, 1.7, -4.4), (0, 0.9, 0)),
+                 "gunpit": ((-3.5, 4.2, -11.0), (0, 0.2, 0)), "sleeper": ((0.8, 1.7, -3.4), (0, 0.6, 0)), "hiker": ((1.6, 1.7, -4.4), (0, 0.9, 0)), "sitter": ((-1.8, 1.3, -2.6), (0, 0.5, 0)),
                  "mast_cross": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_stars": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_bull": ((0.8, 7, -7), (0.6, 7.4, 0))}
         objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
         for mat in bpy.data.materials:
