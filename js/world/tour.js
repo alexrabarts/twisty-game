@@ -49,7 +49,7 @@ const WorldTour = {
     ].map(Object.freeze)),
 
     // The legs shipped before the tour, with their boards: in the menu's list (WorldLegs) but not on its map; a ride of
-    // one starts from the address (?world=<id>, js/ridemode.js), and free roam and debug mode use their worlds
+    // one starts from the address (?world=<id>, js/ridemode.js), and debug mode uses their worlds
     EARLIER: Object.freeze([
         { id: 'gotthard-north', folder: 'worlds/gotthard/', pass: 'Earlier legs', name: 'Andermatt over the Gotthard to the lookout over Airolo', km: 15.1, note: 'A gentle run-in from the north, past the hospice square, then down the modern pass road through the galleries.', from: 'The house with blue shutters in Andermatt', to: 'The lookout over Airolo', open: true },
         { id: 'tremola', folder: 'world/', pass: 'Earlier legs', name: 'Tremola, Airolo to the Gotthard summit', km: 13.2, note: 'The old cobbled road and its hairpins.', from: 'Airolo', to: 'The Gotthard summit', open: true }

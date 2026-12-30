@@ -48,18 +48,17 @@ class WorldGuide {
 
     // The rule for one frame. `state`: {projection, speed, yaw, dt}. Returns 'restart' on the frame it fires.
     step(state) {
-        // Free roam has no ride to be off or against (FreeRoam), and a ride that starts in a bay has not joined it yet
-        // (Game.armWorldStart)
-        if (this.roam || this.held) return null;
+        // A ride that starts in a bay has not joined the road yet (Game.armWorldStart)
+        if (this.held) return null;
         // Off the bike, past the finish or at a stop (Game.awayFromRide) nobody is off the route: the rule put a rider
         // who walked round the bunker's yard back on the bike after 10 s
         if (this.away) {
             this.reset();
             return null;
         }
-        // On the hidden track (Game.updateTrack: a side road the world's data marks with a surface, WorldSurfaces) the
-        // rule is held: a rider put back on it after a crash rides on up it, not back to the ride 10 s later. The clock
-        // runs, so the track costs its time; it meets the ride only at its own mouth, so it is no cut
+        // On a side road the rider took, the hidden track among them (Game.updateTrack), the rule is held: the clock runs,
+        // so the road costs its time, and where it meets the ride again the run goes on (Game.leaveTrack). Off that road,
+        // on the land, the rule runs, and puts the rider back on it
         if (this.track) {
             this.offS = 0;
             this.reverseS = 0;

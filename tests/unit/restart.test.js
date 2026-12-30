@@ -599,7 +599,7 @@ describe('a world crash restarts in place by itself', () => {
         document.body.innerHTML = '';
         expect(WorldCredits.showPause(null, jest.fn(), jest.fn()).querySelector('[data-restart]')).toBeNull();
         // Back to the road, with its key: the way out for a stuck bike
-        const road = jest.fn(), back = WorldCredits.showPause(null, jest.fn(), jest.fn(), null, 0, null, road).querySelector('[data-road]');
+        const road = jest.fn(), back = WorldCredits.showPause(null, jest.fn(), jest.fn(), null, 0, road).querySelector('[data-road]');
         expect(back.dataset.key).toBe('KeyC');
         back.click();
         expect(road).toHaveBeenCalledTimes(1);

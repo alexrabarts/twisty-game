@@ -250,7 +250,7 @@ class Hud {
             progressKm: byId('hudProgressKm'),
             stageText: byId('hudStageText')
         };
-        // A ride shows its checkpoints on the progress bar; free roam (no progress bar) on the pips
+        // A ride shows its checkpoints on the progress bar; a ride with no progress bar on the pips
         this.progressOn = false;
         this.shown = {};
         this.hintShown = true;
@@ -355,7 +355,7 @@ class Hud {
     }
 
     // The progress element of a world ride, in place of the pips: a bar for the stage being ridden and the rider's
-    // place on it, with no tick at a timing line. Free roam never shows it.
+    // place on it, with no tick at a timing line.
     showProgress() {
         const box = this.el.progress;
         if (!box) return;

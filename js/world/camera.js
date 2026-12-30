@@ -38,11 +38,11 @@ class WorldCamera {
             // The hairpin pull, 0 to 1: the road's turn over pullSpanM metres from pullBehindM behind the bike,
             // nothing under pullFrom rad and all of it from pullTo rad. It rises at pullIn and falls at pullOut, so the
             // camera eases back in on the straight after.
-            // Free roam off the ride: the boom follows the rider's way at followRate (followRider)
-            followRate: 3,
             // On the hidden track the boom yaw follows the bike's own heading through a spring at trackRate that carries
             // no rate, so it never swings past directly behind (onTrack)
             trackRate: 8,
+            // On a side road the boom swings round behind the bike: at trackInRate first, at trackRate after trackInS
+            trackInRate: 2.5, trackInS: 1.5,
             pullBehindM: 15, pullSpanM: 75, pullFrom: 0.5, pullTo: 1.8, pullIn: 4, pullOut: 2,
             // At full pull the boom is pullBack longer and raiseM higher; its length and height move at boomRate
             pullBack: 0.5, raiseM: 3, boomRate: 5,
@@ -251,7 +251,7 @@ class WorldCamera {
         return value;
     }
 
-    // The route's smooth signed curvature at s (none on the rider's own line in free roam: followRider)
+    // The route's smooth signed curvature at s (none on the rider's own line on a side road: onTrack)
     curvature(s) {
         if (this.followAt) return 0;
         const route = this.route;
@@ -273,7 +273,7 @@ class WorldCamera {
         return total;
     }
 
-    // The point and heading of the smooth centreline at s: {x, y, z, heading}. In free roam (followRider) the line is
+    // The point and heading of the smooth centreline at s: {x, y, z, heading}. On a side road (onTrack) the line is
     // the rider's own: straight through the bike along the way it goes, so the boom and the look follow the rider on
     // any road, not the ride
     centre(s, out) {
@@ -585,23 +585,23 @@ class WorldCamera {
         // the ride's targets (rejoin), so the step from the bike's line to the ride's is eased, not carried as a speed
         const was = !!this.onTrack;
         const track = !!bike.track || (was && !bike.atRide);
-        if (track && !was) this.reset(Number.isFinite(bike.yaw) ? bike.yaw : this.yaw);
+        // On a plain side road (bike.trackEase) there is no gallery to clear: the boom swings round behind the bike
+        if (track && !was) {
+            this.trackS = bike.trackEase ? 0 : Infinity;
+            if (!bike.trackEase) this.reset(Number.isFinite(bike.yaw) ? bike.yaw : this.yaw);
+        }
+        this.trackS = track ? (this.trackS ?? Infinity) + step : Infinity;
         this.onTrack = track;
         const rejoin = was && !track;
         const fresh = this.fresh;
         this.fresh = false;
         this.index = bike.index;
         const s = bike.s;
-        // Free roam off the ride: the line the camera reads is the rider's own (centre), through the bike along its way.
-        // The way is the bike's travel, eased by followRate, so a wobble does not swing the boom. On the ride (bike.onRide)
-        // free roam reads the ride as the time trial does, so the two have one chase camera: the rider's straight line
-        // ran into the roads above a bend, the roof rule took them for decks overhead, and the boom sat at its head's
-        // height (1.3 m over the bike in place of 3 m in the near chase, 8 m in the far)
-        // On the hidden track the line is the bike's own heading as it is: the boom's yaw spring smooths it (trackRate)
-        if (track || (this.followRider && !bike.onRide)) {
+        // On a side road the line the camera reads is the rider's own (centre), through the bike along its heading as it
+        // is: the boom's yaw spring smooths it (trackRate)
+        if (track) {
             const f = this.followAt || (this.followAt = { heading: bike.yaw || 0 });
-            const want = Number.isFinite(bike.yaw) ? bike.yaw : f.heading;
-            f.heading = fresh || track ? want : f.heading + WorldCamera.wrap(want - f.heading) * Math.min(1, step * WorldCamera.TUNING.followRate);
+            if (Number.isFinite(bike.yaw)) f.heading = bike.yaw;
             f.x = bike.x;
             f.y = bike.y;
             f.z = bike.z;
@@ -623,7 +623,10 @@ class WorldCamera {
         const heading = mean.heading;
         const yawWant = sp.yaw.t + WorldCamera.wrap(heading - sp.yaw.t);
         if (fresh) WorldCamera.settle(sp.yaw, heading);
-        else if (track) WorldCamera.spring(sp.yaw, yawWant, t.trackRate, step);
+        else if (track) {
+            const u = Math.min(1, this.trackS / t.trackInS);
+            WorldCamera.spring(sp.yaw, yawWant, t.trackInRate + (t.trackRate - t.trackInRate) * u * u * (3 - 2 * u), step);
+        }
         else {
             if (rejoin) WorldCamera.seat(sp.yaw, yawWant);
             WorldCamera.spring(sp.yaw, yawWant, t.yawRate + (t.yawRateBend - t.yawRate) * this.pull, step, true, t.maxYawRate);
@@ -785,7 +788,7 @@ class WorldCamera {
             let roofWant = Math.min(sp.height.x + t.roofBlendM, this.roofHeight(head, open, anchor.y, bike.y));
             const reach = Math.max(t.roofAheadMinM, bike.speed * t.roofAheadS);
             const at = this.roofAt || (this.roofAt = {});
-            // (off the ride in free roam the road ahead is not known: the roof is read over the boom alone)
+            // (on a side road the road ahead is not known: the roof is read over the boom alone)
             for (let k = 1; k <= (this.followAt ? 0 : t.roofPoints); k++) {
                 const p = this.centre(s + reach * k / t.roofPoints, at);
                 const under = this.overhead(p.x, p.z, p.y);

@@ -298,15 +298,6 @@ const GROUP = {
     // up to speed after a restart or slowed for a hairpin (the owner, 2026-11-27: "they should only be stopping in the
     // designated stopping places"). A player who stays stopped is one the rider gets far from, and it pulls in
     ahead: { aheadM: 350, reachM: 600, maxS: 300, paceS: 15, leastMs: 4 },
-    // Free roam (Traffic.roam): the player leads. The crew starts behind it (Traffic.gridBehind: backM behind, gapM
-    // apart, place 1 nearest), follows it by the line and never passes it. A player gone off the ride (down a side
-    // road: traffic reads no lead) has stopped for the group, and every rider, behind it too, waits for it in the next
-    // place on its side, then falls in behind it as it comes past. (Riders gridded ahead and held to a share of the
-    // player's pace stood the player and the crew still on the road: a player that follows what is ahead of it stops
-    // as it stops.) A rider alongside or ahead of a riding player (within alongM behind its origin, or further on)
-    // rides no faster than holdShare of its speed, so it drops behind and the player stays in front. A real bike
-    // (Traffic.realRiders) takes that rule from realAlongM: its body brakes later than the plan, and at 4 m it came to 3.65.
-    roam: { backM: 14, gapM: 12, alongM: 4, realAlongM: 7, holdShare: 0.9 },
     // A waiting rider pulls out once the player is joinM past its place (a rider waited for: once it, or any rider
     // whose place is behind its own, is within backM of it, so the line keeps its order; its own wait: once that is
     // over), the riders in front of it in the place have gone, and the road behind it is clear: every vehicle behind
@@ -408,8 +399,8 @@ class CrewGroup {
         this.env = traffic.environment;
         this.seed = seed >>> 0;
         const player = CHARACTERS.find(c => c.name === traffic.playerRiderName);
-        // The player's own place in the group, or none: then nobody passes it to take a place (free roam: the player leads)
-        this.playerPlace = !traffic.roam && player && Number.isFinite(player.place) ? player.place : null;
+        // The player's own place in the group, or none: then nobody passes it to take a place
+        this.playerPlace = player && Number.isFinite(player.place) ? player.place : null;
         this.boxM = Traffic.sizeOf('bike').length;
         this.riders = [];
         this.entries = [];
@@ -567,27 +558,25 @@ class CrewGroup {
     // faster than goMs
     watchPlayer(dt, player) {
         const P = GROUP.player, lead = this.lead;
-        // A player who fell off the road is still where it fell along the ride; in free roam so is one gone down a side
-        // road (GROUP.roam): the group waits for it there
-        const away = !lead && !!this.traffic.roam && !!player && Number.isFinite(player.routeS);
-        const s = lead ? lead.s : player && (player.crashed || away) && Number.isFinite(player.routeS) ? player.routeS : null;
+        // A player who fell off the road is still where it fell along the ride; one gone down a side road
+        // (Traffic.playerLeftS, set by Game.updateTrack) is where it left the ride: the group waits for it from there
+        const away = !!player && Number.isFinite(this.traffic.playerLeftS);
+        const s = away ? this.traffic.playerLeftS : lead ? lead.s : player && player.crashed && Number.isFinite(player.routeS) ? player.routeS : null;
         if (s === null || !player) {
             this.stoppedS = 0;
             this.standing = this.halted = this.fell = false;
             return;
         }
-        const speed = lead ? lead.speed : 0;
         this.away = away;
-        if (away && !this.halted) {
+        if (away) {
             // (gone down a side road: stopped for the group at once)
-            this.standing = true;
-            this.standS = s;
-            this.halted = true;
-            this.haltS = s;
-            this.events.halts++;
+            if (!this.halted) this.events.halts++;
+            this.standing = this.halted = true;
+            this.fell = false;
+            this.standS = this.haltS = s;
             return;
         }
-        if (away) return;
+        const speed = lead ? lead.speed : 0;
         if (!player.crashed && speed >= P.stopMs) {
             this.standing = false;
             if (speed > P.goMs) {
@@ -917,8 +906,6 @@ class CrewGroup {
         const F = GROUP.far;
         if (ride.easing && this.lead && !ride.pass.phase) ride.capMs = Math.min(ride.capMs, Math.max(GROUP.ahead.leastMs, this.leadPace));
         if (ride.creep && !ride.pass.phase && this.haltedS > F.graceS) ride.capMs = Math.min(ride.capMs, Math.max(F.creepMs, (ride.bike.currentSpeed || 0) - F.easeMs2 * (this.frameS || 0)));
-        // (free roam: the player leads, and none rides alongside it or on ahead of it)
-        if (this.traffic.roam && this.lead && !this.halted && ride.s > this.lead.s - (Traffic.realRiders ? GROUP.roam.realAlongM : GROUP.roam.alongM)) ride.capMs = Math.min(ride.capMs, this.lead.speed * GROUP.roam.holdShare);
     }
 
     // A rider more than GROUP.ahead.aheadM ahead of a riding player: off to the next place on its side within reach
@@ -1220,7 +1207,7 @@ class CrewGroup {
 
     // Off to stop ahead of the fallen player: true once it is on its way
     help(ride) {
-        if (!this.fell || this.away || ride.pass.phase || !this.helps(ride)) return false;
+        if (!this.fell || ride.pass.phase || !this.helps(ride)) return false;
         const k = this.riders.filter(other => other !== ride && this.helps(other) && other.s < ride.s).length, s = this.helpAt(this.standS, k);
         if (s === null || (ride.s < this.standS + GROUP.help.pastM && this.wayBy() === null)) return false;
         const past = ride.s < this.standS + GROUP.help.pastM ? 0 : ride.s + this.roomOf(ride);
@@ -1243,7 +1230,7 @@ class CrewGroup {
     // While the view is dark for the restart of a player who fell (Traffic.clearRiders): every rider near enough stands
     // ahead of where the player is put down at `s`, in the order they are in
     gather(s) {
-        if (!this.fell || this.away) return;
+        if (!this.fell) return;
         const near = this.riders.filter(ride => this.helps(ride) && ride.bike.bikeGroup.visible).sort((a, b) => a.s - b.s), route = this.env.route;
         if (!near.length || this.helpAt(s, near.length) === null) return;
         near.forEach((ride, k) => {
@@ -1381,10 +1368,10 @@ class CrewGroup {
     }
 
     // Whether line[j] is the player on its lane, held up by the car next ahead of it (P.car.heldM of road, no more than
-    // heldMs faster than it). Not in free roam, where the player leads
+    // heldMs faster than it)
     playerHeld(j) {
         const C = GROUP.pass.car, me = this.line[j], next = this.line[j - 1], lead = this.lead;
-        if (this.traffic.roam || !lead || me !== this.playerEntry || !next || !next.car || !this.player || this.player.crashed) return false;
+        if (!lead || me !== this.playerEntry || !next || !next.car || !this.player || this.player.crashed) return false;
         return next.s - me.s < C.heldM + next.car.half && lead.speed < next.speed + C.heldMs && Math.abs(this.traffic.leadOff(lead, 1)) < GROUP.pass.bandM;
     }
 
@@ -1393,8 +1380,6 @@ class CrewGroup {
     inFront(ride, entry) {
         const ahead = entry.s - ride.s;
         if (ahead > this.boxM + GROUP.line.frontM) return true;
-        // (free roam: the player leads, so a player ahead anywhere across the road is followed)
-        if (this.traffic.roam && ahead > 0) return true;
         return ahead > CONTACT.follow.aheadM && !!this.lead && Math.abs(this.traffic.leadOff(this.lead, ride.bike.direction) - AIMotorcycle.sideOf(ride.bike)) < CONTACT.follow.bandM;
     }
 
@@ -2429,36 +2414,7 @@ class Traffic {
         if (this.playerAt) fresh.carGroup.visible = fresh.carGroup.position.distanceTo(this.playerAt) < WORLD_CARS.drawM;
     }
 
-    // Free roam: the crew behind the player at s (GROUP.roam), place 1 nearest, each riding again
-    gridBehind(s) {
-        const route = this.environment.route, R = GROUP.roam;
-        if (!route.laneCurve) return;
-        const range = legSegmentRange(this.environment);
-        const riders = this.motorcycles.filter(bike => bike.direction === 1).sort((a, b) => (a.character.place || 99) - (b.character.place || 99));
-        riders.forEach((bike, k) => {
-            if (bike.ride && this.group) {
-                this.group.placed(bike.ride);
-                bike.ride.state = 'ride';
-                bike.ride.why = null;
-                bike.ride.aside = false;
-                bike.ride.off = 0;
-            }
-            bike.nudge = bike.nudgeWant = 0;
-            bike.laneMoving = false;
-            bike.bikeGroup.visible = true;
-            const u = Math.max(range.start, route.toUnits(Math.max(0, s - R.backM - k * R.gapM)));
-            bike.currentSegment = Math.floor(u);
-            bike.segmentProgress = u - Math.floor(u);
-            bike.currentSpeed = 0;
-            bike.updatePosition();
-        });
-        if (this.group) {
-            this.group.halted = this.group.standing = this.group.away = this.group.fell = false;
-            this.group.stoppedS = 0;
-        }
-    }
-
-    // Free roam ridden alone (GameModes.group 'alone'): the crew goes, and stays gone after a restart
+    // The crew goes, and stays gone after a restart (the page probes ride alone)
     dropCrew() {
         this.noCrew = true;
         this.motorcycles.forEach(motorcycle => motorcycle.remove());

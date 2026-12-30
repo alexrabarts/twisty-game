@@ -80,7 +80,7 @@ All with `GROUP` numbers.
 
 A rider pulls over into a stopping place to wait only when it is far ahead of the one it waits for (`GROUP.far`, the owner's rule of 2026-11-26): 75 s or more ahead of it (`farS`: the gap over that one's speed, 15 m/s at the least, `paceMs`, so 1125 m or more) and out of its sight. Out of sight: the land of `far.bin` (the world's 100 m grid, `WorldData.farHeight`) stands 1 m or more over the line between their eyes, 1.3 m up, looked at every 20 m, or they are 1500 m or more apart (`sightM`). The far land is the same in a test and in the browser, so the rule rides the same everywhere. Nearer, the rider eases instead of stopping:
 
-- **Ahead of a stopped player** (rule 3; in free roam, also one gone down a side road) it rides on at its pace for 10 s (`graceS`: a crash's pick-up and its dip to black take about 5 s), then slows at 1 m/s^2 (`easeMs2`) to 8 m/s (`creepMs`), until it is far.
+- **Ahead of a stopped player** (rule 3; also one gone down a side road) it rides on at its pace for 10 s (`graceS`: a crash's pick-up and its dip to black take about 5 s), then slows at 1 m/s^2 (`easeMs2`) to 8 m/s (`creepMs`), until it is far.
 - **Ahead of a riding player** by more than 350 m (`GROUP.ahead`) it rides no faster than the player's pace (its speed eased over 15 s, 4 m/s at the least), so it does not get far unless the player stops.
 - **Ahead of the last rider of the line** by more than 700 m (`wait.regroupM`) the leader's wait for the back (rule 1) eases it.
 
@@ -134,9 +134,9 @@ No rider rides the lane line itself (`GROUP.road`). Each rider has a drift acros
 
 A rider that waits in a place stands on a spot of its own around its slot (`CrewGroup.spot`, `GROUP.spot`): moved forward by up to 0.7 m and by up to 0.6 m across, or beside the rider of the slot ahead of it, 1.2 m across from it, when that one stands square (half the time). Half the riders stand within 0.12 rad (7 degrees) of square to the road; the other half are turned by 0.12 to 0.5 rad (29 degrees), nose in or out. Each spot is drawn up to 8 times. It is kept only when it is inside the place (0.3 m clear of the carriageway's edge and of the place's outer edge, clear of the ends) its box, 0.35 m larger, is clear of every other rider's spot in the place, and it is beside each of them (1.15 m or more across) or behind it (2.45 m or more along), and the same to the next slot's plain spot. So no rider rides through another to its spot or queues short of it, and the next rider can always take its plain slot. Else the rider takes the plain slot. The bike turns onto its spot as it moves across into it. Two riders whose spots are side by side do not queue behind each other in the place.
 
-## Free roam
+## A player on a side road
 
-In free roam (`Traffic.roam`, `GROUP.roam`) the player leads: the crew starts behind it, counts it as in front wherever it is across the road, never passes it, and rides no faster than 0.9 of its speed when alongside or ahead. A player off the ride (down a side road) has stopped for the group: every rider rides on, at a crawl after 10 s, and pulls over only once it is far ahead of where the player left the ride ("Pulling over to wait"). `world.md`, "Free roam", has the rest.
+A player who takes a side road (`Traffic.playerLeftS`) has stopped for the group: every rider rides on, at a crawl after 10 s, and pulls over only once it is far ahead of where the player left the ride. `world.md`, "Side roads in a timed ride", has the rest.
 
 ## Randomness and the seed
 

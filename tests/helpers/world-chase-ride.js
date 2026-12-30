@@ -79,12 +79,12 @@ export function speedPlan(route, s0, s1, cruise, step = 0.5) {
     return s => want[Math.max(0, Math.min(n - 1, Math.round((s - s0) / step)))];
 }
 
-// One ride from s0 to s1 in `mode` (CHASE_MODES), in free roam with `roam`: rows of {s, t, speed, yaw (the view's),
+// One ride from s0 to s1 in `mode` (CHASE_MODES): rows of {s, t, speed, yaw (the view's),
 // across (the camera's distance across the road from the bike), screen (the bike's place across the view, -1 to 1), room (the bike's least
 // distance to a side of the view, 1 in the middle, below 0 out of view), seen (the road 30 m on is in view), under (the
 // least room in a tube of the eye and the near plane's corners, tubeRoom; Infinity in the open), x, z (the
 // bike), ex, ey, ez (the camera)}
-export function chaseRide(game, env, { s0, s1, mode = CHASE_MODES.near, cruise = 20, lane = 0, roam = false }) {
+export function chaseRide(game, env, { s0, s1, mode = CHASE_MODES.near, cruise = 20, lane = 0 }) {
     const { THREE, WorldCamera } = game;
     const Game = game.Game || (game.Game = gameClass(THREE, WorldCamera));
     const route = env.route;
@@ -113,8 +113,6 @@ export function chaseRide(game, env, { s0, s1, mode = CHASE_MODES.near, cruise =
         currentCameraBanking: 0, updateShadowCamera() {}
     });
     worldCamera.reset(start.heading);
-    // (free roam: Game.startFreeRoam)
-    worldCamera.followRider = roam;
     const dir = new THREE.Vector3(), bike = new THREE.Vector3(), road = new THREE.Vector3(), corner = new THREE.Vector3(), ahead = {}, nearAt = {};
     const rows = [];
     const random = Math.random;

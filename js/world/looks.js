@@ -327,7 +327,7 @@ Object.defineProperties(WorldLooks, {
             return row.from ? WorldLooks.airOf(row.from) : { s: row.s, v: row.v };
         }
     },
-    // Free roam's pickers (GameModes.TIMES, GameModes.WEATHERS): every part of every stage of `looks` at one time of day
+    // One light for a place shown outside a ride (Game's rider screen): every part of every stage of `looks` at one time of day
     // and one weather; 'stage' keeps a stage's own. The weather's strength is `strength` (rain at full, fog as the
     // cloud variant's). No snow: its grip (grip.snow, lateral 0.4) puts a rider at full lock in a hairpin on the
     // road, under hairpinGrip

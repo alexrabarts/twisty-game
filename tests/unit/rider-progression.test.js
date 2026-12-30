@@ -311,7 +311,6 @@ describe('a world finish records the leg and the bike, and its card shows them',
             environment: { isWorld: true, stage: { id: leg1.id, from: 0 }, submitAllowed: true, endS: 1000, ...env },
             selectedCharacter: alex,
             selectedBike: () => tour.getSelectedBike('alex'),
-            freeRoam: false,
             rideTuned: false,
             restarts: 0,
             finishTime: 600000,
@@ -453,8 +452,7 @@ describe('a world finish records the leg and the bike, and its card shows them',
 
     test.each([
         ['skipped or flown (the world is no longer trusted)', { env: { submitAllowed: false } }],
-        ['tuned', { rideTuned: true }],
-        ['in free roam', { freeRoam: true }]
+        ['tuned', { rideTuned: true }]
     ])('a ride %s unlocks nothing and records no leg', (why, { env, ...flags }) => {
         const tour = fresh();
         const game = Object.assign(worldGame(tour, env), flags);

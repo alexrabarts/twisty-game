@@ -4455,3 +4455,13 @@ paving were laid under its two drives: three greys over each other. Fewer than t
 (`TownGround.RULE.alone`); the inn keeps a farmstead's gravel yard. And a way that ends on another way (thousands do) was cut
 square at its own end, so it lay across the other as a flap or stopped short with a dark slot. Its end now lies along the other's
 near edge, a hand under it, at its height (`AccessWorld.joinWay`).
+
+## Side roads in a timed ride; free roam gone (2026-12-30)
+
+The owner's request. The mode, its row on the front page, fast travel, discoveries, side-road cars and the time and weather
+pickers are removed with their tests. A side road taken in a timed ride now has the hidden track's rules: the camera follows the
+bike, no off-route message, a crash puts the rider back on that road, C goes back to the ride. Where the road meets the ride
+again further on, the ride goes on from there; the time counts when the road was as long as what it skipped with no timing line
+among it, else the leg counts and no time is kept. Ridden in a page on leg 2 km 2.6: the camera is behind the bike within a
+second of the turn, 153 degrees round. The rule tests of `tests/unit/side-ride.test.js` are new; `world-camera-track` lost one line that read the
+removed flag.
