@@ -4542,3 +4542,9 @@ Measured in a page: a planted foot moves 0.02 mm a frame, no leg is drawn longer
 
 - Now and then a car was seen for one frame some way behind itself. `Graphics.passHidden` (PR 215) works out no matrices for what is hidden, and the renderer changes a `THREE.LOD`'s level after that, as it draws: the level that came in stood where the vehicle had been when it was last drawn. The levels of a `THREE.LOD` are all worked out now.
 - Ridden for 18 s each way on Andermatt to Goeschenen: with the old rule 1 change of level, wrong by 2.7 m; with the new one 2 changes, none wrong. The new test in `frame-savings` fails with the old rule.
+
+## Drives that led to no house (2026-12-30)
+
+- The owner, at susten-gadmen km 7.6: "what is this road to nowhere?" It was the drive of a mapped house. The land falls some 20 m under its footprint there, so the game leaves the house out, but its way was drawn all the same and ended in the air.
+- `tools/world/unbuilt.mjs` seats every house that has a way as the page does, and lists the ways that lead to none in `unbuilt` of `access/doors.json`; `WorldAccess.decode` gives those no points, so they are neither drawn nor ridden. A way that another house uses stays. 54 ways: airolo 1, susten 5, haslital 7, medel 7, grindelwald 3, scheidegg 3, oberland 28.
+- The land keeps the shape laid to them. Run the tool again after `access.mjs` or `infill.mjs`; `world-ways-end` checks all ten folders.
