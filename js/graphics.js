@@ -2047,6 +2047,8 @@ class Graphics {
     }
 
     render(scene, camera) {
+        // (in a headset the frame starts with the headset's picture as the target: VrRide.draw)
+        const headset = this.vr && this.vr.on ? this.renderer.getRenderTarget() : null;
         // Nothing is drawn before it is dressed
         this.dressAdded(scene);
         // What must change before each draw (the far shadow cascade's box: js/effects.js, Cascades)
@@ -2072,7 +2074,8 @@ class Graphics {
             // (the eye's adaptation to a tunnel, Game.updateTubeAdaptation, on the renderer's own tone map here)
             const exposure = this.renderer.toneMappingExposure;
             if (Number.isFinite(this.adaptation)) this.renderer.toneMappingExposure = exposure * this.adaptation;
-            this.renderer.render(scene, camera);
+            if (headset) this.vr.draw(scene, headset);
+            else this.renderer.render(scene, camera);
             this.renderer.toneMappingExposure = exposure;
             if (fogColor) fogColor.copy(this.linearFogColor);
             this.renderedAt = performance.now();

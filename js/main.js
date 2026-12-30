@@ -244,7 +244,7 @@ class Game {
         // requestAnimationFrame stops on a hidden tab, so nothing else would
         // silence the engine drone
         document.addEventListener('visibilitychange', () => {
-            if (document.hidden) {
+            if (document.hidden && !(this.vr && this.vr.on)) {
                 this.soundManager.sleep();
             }
         });
@@ -1863,6 +1863,7 @@ class Game {
         // edges: four samples of the canvas as well took up to 2 ms of a frame at 2880 x 1800)
         const direct = !window.gpuRenderer && !Graphics.floatTargets();
         this.renderer = window.gpuRenderer || new THREE.WebGLRenderer({
+            canvas: typeof VrRide !== 'undefined' && VrRide.possible ? VrRide.canvas() : undefined,
             antialias: direct,
             depth: direct,
             powerPreference: 'high-performance'
@@ -1877,6 +1878,7 @@ class Game {
 
         // Sky, image-based lighting and HDR post-processing
         this.graphics = new Graphics(this.renderer, this.scene);
+        if (typeof VrRide !== 'undefined' && !this.vr) this.graphics.vr = this.vr = new VrRide(this);
 
         // The post-processing pass blurs the screen edges at speed. Without
         // it (no float render targets), fall back to a CSS overlay.
@@ -4022,7 +4024,8 @@ class Game {
     }
     
     animate() {
-        this.animationFrameId = requestAnimationFrame(() => this.animate());
+        // (in a headset the session's own frames come: VrRide.frame)
+        if (!this.vr || !this.vr.on) this.animationFrameId = requestAnimationFrame(() => this.animate());
 
         // FPS calculation
         this.frameCount++;
@@ -4054,7 +4057,8 @@ class Game {
             else this.pauseRace();
         }
 
-        if (this.mouseLook) this.mouseLook.want(this.mouseWanted());
+        // (the headset's browser points with a ray: a cursor taken away could not press "Enter VR")
+        if (this.mouseLook && !(this.vr && VrRide.headsetBrowser)) this.mouseLook.want(this.mouseWanted());
 
         // Skip all game logic if paused, but continue rendering
         if (this.paused) {
