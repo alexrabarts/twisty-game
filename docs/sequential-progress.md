@@ -4474,3 +4474,13 @@ the land away under the road after the strip is laid; and a side road given a de
 segments were skipped. Places with a gap over 0.2 m on all 20 stages, before and after: 3,947 and 1,929; the deepest that are left
 are on andermatt-goeschenen (6.2 m, two places) and lauterbrunnen-grindelwald (3.8 m). The measure no longer counts a verge the
 land or a tunnel's turf lies over. The counts per stage are in `tests/unit/world-verge-ground.test.js` and may only shrink.
+
+## A natural walk, and more of the rider close up (2026-12-30)
+
+`OnFoot.gait/foot/ankle/bob/hipHeight` replace the old stride: the heel lands, the foot lies flat, the heel comes up and the toe
+leaves last; at a walk one foot is always down (62% of the stride), at a run neither is for a part of each step. The hips turn, dip
+and shift, the shoulders turn against them, the arms swing from the shoulder with the elbow late, the head stays level and follows
+the player's view, the body leans into a turn, and he breathes and shifts his weight when he stands. The boots lie on the ground
+under them on a slope. `js/riderdetail.js` (new) makes at load what the model's file has no room for: folds and weave on the near
+rider's cloth (also on the bike and in the rider select), a face with glasses in the open helmet, and open hands for the walk.
+Measured in a page: a planted foot moves 0.02 mm a frame, no leg is drawn longer than it is. Looked at in WebGL and WebGPU.

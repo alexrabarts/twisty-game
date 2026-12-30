@@ -65,15 +65,47 @@ describe('the walk', () => {
     });
 
     test('a foot on the ground does not slide: it goes back under him as fast as he goes on', () => {
-        for (const speed of [0.5, 1.5, 4.2]) {
-            const stride = OnFoot.stride(speed), turns = OnFoot.turnsPerS(speed), dt = 1e-3;
-            for (const u of [0.05, 0.25, 0.45]) {
-                const a = OnFoot.foot(u, stride, 0.1), b = OnFoot.foot(u + turns * dt, stride, 0.1);
+        for (const speed of [0.5, 1.5, 2.4, 4.2]) {
+            const g = OnFoot.gait(speed), turns = OnFoot.turnsPerS(speed), dt = 1e-3;
+            for (const q of [0.05, 0.45, 0.9]) {
+                const u = q * g.duty, a = OnFoot.foot(u, g), b = OnFoot.foot(u + turns * dt, g);
                 expect((b.ahead - a.ahead) / dt).toBeCloseTo(-speed, 4);
                 expect(a.up).toBe(0);
             }
-            expect(OnFoot.foot(0.75, stride, 0.1).up).toBeCloseTo(0.1);
-            expect(OnFoot.foot(0.999999, stride, 0.1).ahead).toBeCloseTo(OnFoot.foot(0, stride, 0.1).ahead, 3);
+        }
+    });
+
+    test('a foot leaves the ground and lands on it with no jump in place or pitch, and no part of the boot goes under', () => {
+        const boot = { heel: 0.05, toe: 0.13, high: 0.1 };
+        for (const speed of [0.5, 1.5, 2.4, 4.2]) {
+            const g = OnFoot.gait(speed), e = 1e-6;
+            for (const u of [0, g.duty]) {
+                const a = OnFoot.foot((u - e + 1) % 1, g), b = OnFoot.foot(u + e, g);
+                for (const key of ['ahead', 'up', 'pitch']) expect(Math.abs(a[key] - b[key])).toBeLessThan(1e-3);
+            }
+            for (let u = 0; u < 1; u += 0.01) {
+                const f = OnFoot.foot(u, g), a = OnFoot.ankle(f.pitch, boot), c = Math.cos(f.pitch), n = Math.sin(f.pitch);
+                expect(f.up).toBeGreaterThanOrEqual(0);
+                // the heel and the ball of the foot, from the ankle
+                for (const along of [-boot.heel, boot.toe]) expect(a.up + f.up - boot.high * c + along * n).toBeGreaterThan(-1e-9);
+            }
+        }
+    });
+
+    test('at a walk one foot is always on the ground, at a run neither is for a part of each step', () => {
+        const both = speed => { const g = OnFoot.gait(speed); let air = 0; for (let u = 0; u < 1; u += 0.01) if (u >= g.duty && (u + 0.5) % 1 >= g.duty) air++; return air; };
+        expect(both(1.5)).toBe(0);
+        expect(both(4.2)).toBeGreaterThan(20);
+    });
+
+    test('the hips are never higher than the leg on the ground reaches', () => {
+        const boot = { heel: 0.05, toe: 0.13, high: 0.1 };
+        for (const speed of [0.3, 1, 1.5, 3, 4.2]) {
+            const g = OnFoot.gait(speed), hips = OnFoot.hipHeight(g, 0.83, boot);
+            for (let q = 0; q <= 1; q += 0.02) {
+                const u = q * g.duty, f = OnFoot.foot(u, g), a = OnFoot.ankle(f.pitch, boot);
+                expect(Math.hypot(f.ahead + a.on, hips + OnFoot.bob(u, g) - a.up)).toBeLessThan(0.84);
+            }
         }
     });
 });
