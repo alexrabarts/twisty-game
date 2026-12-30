@@ -782,17 +782,17 @@ float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, lengt
     // the light and the next does not, and the joint between them is dark: a block's flat side alone was a sheet of card
     // beside the photos' rock
     vec2 face = rockW.x > max(rockW.y, rockW.z) ? vRockPos.zy : rockW.y > rockW.z ? vRockPos.xz : vRockPos.xy;
-    face += (vec2(rockNoise(face * 0.9), rockNoise(face * 0.9 + 17.0)) - 0.5) * 0.7;
+    face += (vec2(rockNoise(face * 0.35), rockNoise(face * 0.35 + 17.0)) - 0.5) * 0.45;
     // (the beds lean, the same way through the hill)
     vec2 beds = vec2(face.x * 0.83 + face.y * 0.56, face.y * 0.83 - face.x * 0.56);
-    float joints = 1.0 - smoothstep(0.06, 0.22, rockPix);
+    float joints = 1.0 - smoothstep(0.03, 0.2, rockPix);
     if (joints > 0.0) {
         // (some joints are open and dark, most are closed: with all of them drawn it was crazy paving)
         float open = smoothstep(0.42, 0.72, rockNoise(beds * 0.8 + 9.0));
         vec2 piece = rockPiece(beds * vec2(0.5, 2.3));
         float turn = piece.x * 6.2832;
-        rockTilt = vec3(cos(turn), 0.6 * sin(turn * 3.0), sin(turn)) * 0.6 * joints;
-        stone *= mix(1.0, 0.84 + 0.3 * fract(piece.x * 13.7), joints) * (1.0 - (0.1 + 0.5 * open) * joints * (1.0 - smoothstep(0.0, 0.05 + 0.05 * open + rockPix * 2.0, piece.y)));
+        rockTilt = vec3(cos(turn), 0.6 * sin(turn * 3.0), sin(turn)) * mix(0.2, 0.55, joints * joints) * joints;
+        stone *= mix(1.0, 0.9 + 0.2 * fract(piece.x * 13.7), joints) * (1.0 - (0.08 + 0.42 * open) * joints * (1.0 - smoothstep(0.0, 0.05 + 0.05 * open + rockPix * 2.0, piece.y)));
         float small = 1.0 - smoothstep(0.015, 0.06, rockPix);
         if (small > 0.0) {
             piece = rockPiece(beds * vec2(1.7, 9.0) + 5.0);
@@ -837,7 +837,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
 }`);
         };
-        material.customProgramCacheKey = () => `roadside-rock-4${crag ? 1 : 0}`;
+        material.customProgramCacheKey = () => `roadside-rock-5${crag ? 1 : 0}`;
         return LandShade.haze(material);
     },
 
