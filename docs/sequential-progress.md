@@ -4522,3 +4522,11 @@ Measured in a page: a planted foot moves 0.02 mm a frame, no leg is drawn longer
 - A bed 2 to 3 m over a road opens for it as well (`HEADROOM_UNDER_M` 3 to 2), with a deck 0.2 m thin where there is no more room. A tunnel close under a road lowers its roof (`RailMesh.portalRoof`): its coping stood out of the roundabout at Disentis.
 - `world-rail-roads` is still red on the four newer folders. Left on the ride: beds 87 and 88 at Grindelwald, where the map has the siding 2 m inside the carriageway, and two triangles at bed 84 that leave 2.67 m where the test asks 2.7 m. The rest are paths and small roads under decks 2.2 to 2.7 m up, as the survey has them, and paths that run through a bed at Interlaken.
 - Land that came up through the middle of a river (`Streams.clearLand`): the rows lie 6 m apart and the land's corners stood between them. Of about 90,000 places read on Andermatt to Göschenen 2,162 were under the land, now 121; more than 0.3 m under, 299, now 8. On Innertkirchen to Guttannen 2,626 and 492, now 245 and 41. It costs about 2 to 4 ms for each tile of water built.
+
+## Riding in a headset, the first test (2026-12-30)
+
+- `js/vr.js` (`VrRide`): "Enter VR" shows on a ride in a browser with a headset (the Quest 3's is the target). First person over the bars, a small screen with the speed, the time and the frame rate, the triggers for throttle and brake, either stick to steer, A to restart in place, B to leave.
+- WebXR on the WebGL renderer: WebGPU in a headset is still marked experimental in the Quest's browser. The scene is drawn by the path for devices without a float target, at the lowest level, with no passes over the picture.
+- The head never rolls or pitches with the bike. While the rider is down the view stands still and goes dark. A dialog cannot be seen in the headset, so the finish card or a pause ends the session.
+- three reads the canvas's own samples and depth for the headset's picture, and the game's canvas has neither: `VrRide.canvas`.
+- Tried in Meta's simulator (`iwer`, a Quest 3), not on a headset. Andermatt to Goeschenen draws 580 to 690 calls and about a million triangles a frame for the two eyes. A headset may not hold 72 frames a second with that: its own reading decides what the VR level leaves out next. The cable cars are left out already.

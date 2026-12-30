@@ -5529,3 +5529,23 @@ body.mouse-look,
 body.mouse-look * {
     cursor: none !important;
 }
+
+/* Shown on a ride in a browser with a headset (js/vr.js) */
+#vrButton {
+    position: fixed;
+    left: 50%;
+    top: 132px;
+    transform: translateX(-50%);
+    z-index: 60;
+    padding: 14px 28px;
+    border: 0;
+    border-radius: 999px;
+    background: #f4f7f8;
+    color: #0b0f12;
+    font: 700 18px/1 system-ui, sans-serif;
+    cursor: pointer;
+}
+
+#vrButton[hidden] {
+    display: none;
+}

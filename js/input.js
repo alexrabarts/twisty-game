@@ -224,7 +224,7 @@ class InputHandler {
         this.advanceSteerEase();
         this.updateInputs();
         // (a stick is already as smooth as the thumb on it, so it takes no ramp of the keys')
-        const held = this.pad ? this.pad.poll().steer : 0, thumb = this.thumb('steer'), stick = Math.abs(thumb) > Math.abs(held) ? thumb : held;
+        const own = this.pad ? this.pad.poll().steer : 0, vr = this.headset('steer'), held = Math.abs(vr) > Math.abs(own) ? vr : own, thumb = this.thumb('steer'), stick = Math.abs(thumb) > Math.abs(held) ? thumb : held;
 
         // Smooth steering towards target, scaled by elapsed time so the ramp
         // rate is the same at any display refresh rate
@@ -247,12 +247,18 @@ class InputHandler {
         return (this.virtualControls && this.virtualControls[name]) || 0;
     }
 
+    // What the headset's controllers ask for (js/vr.js), 0 without them
+    headset(name) {
+        const vr = typeof window !== 'undefined' && window.game && window.game.vr;
+        return (vr && vr.input && vr.input[name]) || 0;
+    }
+
     getThrottleInput() {
         // Update inputs before returning (for virtual controls)
         if (this.virtualControls) {
             this.updateInputs();
         }
-        return Math.max(this.throttleInput, this.pad ? this.pad.throttle : 0, this.thumb('throttle'));
+        return Math.max(this.throttleInput, this.pad ? this.pad.throttle : 0, this.thumb('throttle'), this.headset('throttle'));
     }
     
     getBrakeInput() {
@@ -260,7 +266,7 @@ class InputHandler {
         if (this.virtualControls) {
             this.updateInputs();
         }
-        return Math.max(this.brakeInput, this.pad ? this.pad.brake : 0, this.thumb('brake'));
+        return Math.max(this.brakeInput, this.pad ? this.pad.brake : 0, this.thumb('brake'), this.headset('brake'));
     }
     
     getWheelieInput() {
