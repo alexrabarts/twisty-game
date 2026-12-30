@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGame, loadScript, realThree } from '../helpers/load-game.js';
+import { partWalls, sharedWalls } from '../../tools/world/fartowns.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { WorldData } = loadGame();
@@ -85,5 +86,28 @@ describe('a house', () => {
     test('a place with no height has no house, and a wall is none', () => {
         expect(FarTowns.geometry([house], 0, 0, () => null)).toBeNull();
         expect(FarTowns.byTile([{ ...house, kind: K.wall }]).size).toBe(0);
+    });
+});
+
+describe('two walls in one plane', () => {
+    test('a house over its neighbour is drawn back behind the larger one, and one apart from it stays', () => {
+        const large = { x: 0, z: 0, w: 20, d: 24, heading: 0.4 }, over = { x: 0, z: 0, w: 12, d: 12, heading: 0.4 + Math.PI };
+        // (its front 5 cm in front of the large one's)
+        over.x = Math.sin(0.4) * 6.05; over.z = Math.cos(0.4) * 6.05;
+        const apart = { x: 60, z: 0, w: 10, d: 10, heading: 0.4 }, was = { ...apart }, first = { ...large };
+        expect(sharedWalls(over, large)).toHaveLength(1);
+        expect(partWalls([large, over, apart])).toBe(1);
+        expect(sharedWalls(over, large)).toEqual([]);
+        expect(large).toEqual(first);
+        expect(apart).toEqual(was);
+        expect(over.d).toBeCloseTo(11.4, 1);
+    });
+
+    // (what is left: houses too small to be drawn back, or held between two others; 241 to 5643 a folder before)
+    test.each(FOLDERS)('%s: few houses share one', folder => {
+        const list = FarTowns.decode(read(FarTowns.fileOf(`${dirOf(folder)}/`))).sort((a, b) => a.x - b.x);
+        let found = 0;
+        for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length && list[j].x - list[i].x < 120; j++) if (Math.abs(list[j].z - list[i].z) < 120) found += sharedWalls(list[i], list[j]).length;
+        expect(found / list.length).toBeLessThan(0.03);
     });
 });
