@@ -32,7 +32,9 @@ const Stands = {
         // Beside the falls under the Furka
         Object.freeze({ id: 'furka-falls', stages: ['grimsel-furka', 'furka-hospental'], x: -9984, z: 4098, heading: 1.35, along: 18, across: 11, bare: 0.8, tone: [0.45, 0.44, 0.41] }),
         // Below the Susten's top, at the stock fence: turf with grey patches
-        Object.freeze({ id: 'susten', stages: ['goeschenen-susten', 'susten-gadmen'], x: -10537, z: -11273, heading: 0.05, along: 22, across: 11, bare: 0.5, tone: [0.44, 0.43, 0.41] })
+        Object.freeze({ id: 'susten', stages: ['goeschenen-susten', 'susten-gadmen'], x: -10537, z: -11273, heading: 0.05, along: 22, across: 11, bare: 0.5, tone: [0.44, 0.43, 0.41] }),
+        // The spur over the valley down from the Gotthard: gravel to its edge (the owner, 2026-12-30)
+        Object.freeze({ id: 'gotthard-spur', stages: ['lookout-andermatt', 'gotthard-north'], x: -2229.5, z: 4966.8, heading: 3.47, along: 25, across: 22, bare: 0.92, tone: [0.46, 0.45, 0.42] })
     ]),
     GRIP: Object.freeze({ name: 'chippings', grip: 0.78, offroadGrip: 0.93, rough: 0.9 }),
 

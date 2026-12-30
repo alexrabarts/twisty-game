@@ -5,10 +5,10 @@
 // stops with a foot down, then gets off and stands beside the bike, helmet on. The camera is one shot: the chase
 // camera at the line, a follow camera behind the player as it rides in, then a crane to a composed view with the
 // parked bikes in the lower third and the view beyond (EndShot.compose, EndShot.Camera). The result card fades in once
-// the camera has held and everyone has parked, with what can be done there (a picture; the next leg). Enter, Space,
+// the camera has held and everyone has parked, with the way on to the next leg. Enter, Space,
 // Escape or a tap before the card skips to it. Nothing here names a place.
 //
-// The tables are data: KINDS (a stop kind: its fallback hold and the actions it offers), HOLDS (a stop's own photo
+// The tables are data: KINDS (a stop kind: its fallback hold), HOLDS (a stop's own photo
 // hold: the composed view looks its way) and the characters' own `stop` list (CHARACTERS in js/vehicle.js: 'vape' for
 // the three the owner named). A new stop or rider needs data only.
 //
@@ -23,11 +23,11 @@ class StopScene {
         const along = Object.freeze({ eye: [6, 2.6, 9], look: [0, 1, 0], hfov: 65, group: true });
         return Object.freeze({
             // At the rail, over it and down the valley
-            lookout: { hold: Object.freeze({ eye: [0, 1.8, -0.6], look: [0, -60, 160], edge: true, hfov: 70 }), actions: ['photo'] },
-            restaurant: { hold: along, actions: ['photo'] },
-            hotel: { hold: along, actions: ['photo'] },
-            fuel: { hold: along, actions: ['photo'] },
-            carpark: { hold: along, actions: ['photo'] }
+            lookout: { hold: Object.freeze({ eye: [0, 1.8, -0.6], look: [0, -60, 160], edge: true, hfov: 70 }) },
+            restaurant: { hold: along },
+            hotel: { hold: along },
+            fuel: { hold: along },
+            carpark: { hold: along }
         });
     }
 
@@ -490,7 +490,10 @@ class StopScene {
             const tail = road[road.length - 1], next = tail && (entry[1] || plan.approach(0, tail)[1]);
             const own = !!tail && entry.length > 0 && Math.hypot(entry[0].x - tail.x, entry[0].z - tail.z) < StopScene.LANE_JOG_M
                 && (!next || this.clearStep(tail, { x: next.x, z: next.z, s: stop.s }));
-            const raw = [...road, ...(own ? entry.slice(1) : entry)];
+            // (places with their own ways in from the road need no path: it is the one of the leg that sets off from here,
+            // and at Andermatt it led the group past the yard and round in a circle back to it)
+            const direct = road.length > 0 && stop.access === 'direct' && !!(stop.slots[0] && stop.slots[0].way && stop.slots[0].way.length);
+            const raw = [...road, ...(direct ? [] : own ? entry.slice(1) : entry)];
             let m = 0;
             for (let i = 1; i < raw.length; i++) m += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].z - raw[i - 1].z);
             return { r, raw, m };
@@ -641,6 +644,7 @@ class StopScene {
 
     // How near the stop's path starts to the end of a rider's road (m) for the road's end to stand for it
     static get LANE_JOG_M() { return 6; }
+    static get KERB_CLEAR_M() { return 0.3; }
 
     // Where the riders past the turn-in turn round: at `want` (ride distance; past the ride's end, on straight along it)
     // or, where the ground on the way there is not clear, the furthest place short of it that is, TURN_M past the front

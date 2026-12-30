@@ -1,8 +1,7 @@
 import { loadScript, realThree } from '../helpers/load-game.js';
 
-// Off the bike and on foot (js/world/onfoot.js): the walk, the feet, and the photo places
-const { WorldSights } = new Function('THREE', `${loadScript('world/sights.js')}\nreturn { WorldSights };`)(realThree);
-const { OnFoot, PhotoSpots } = new Function('THREE', 'WorldSights', `${loadScript('world/onfoot.js')}\nreturn { OnFoot, PhotoSpots };`)(realThree, WorldSights);
+// Off the bike and on foot (js/world/onfoot.js): the walk, the feet
+const { OnFoot } = new Function('THREE', `${loadScript('world/onfoot.js')}\nreturn { OnFoot };`)(realThree);
 
 const still = { ahead: 0, side: 0, turn: 0, tilt: 0, run: false };
 const ahead = { ...still, ahead: 1 };
@@ -76,39 +75,5 @@ describe('the walk', () => {
             expect(OnFoot.foot(0.75, stride, 0.1).up).toBeCloseTo(0.1);
             expect(OnFoot.foot(0.999999, stride, 0.1).ahead).toBeCloseTo(OnFoot.foot(0, stride, 0.1).ahead, 3);
         }
-    });
-});
-
-describe('the photo places', () => {
-    test('each stands at a place of the photos, its rider near what he shows and before the camera', () => {
-        const ids = new Set();
-        for (const spot of PhotoSpots.LIST) {
-            expect(ids.has(spot.id)).toBe(false);
-            ids.add(spot.id);
-            const site = WorldSights.SITES[spot.site];
-            expect(site).toBeDefined();
-            const [x, z] = spot.stand, [ex, ez, up] = spot.eye, d = Math.hypot(ex - x, ez - z);
-            expect(d).toBeGreaterThan(2);
-            expect(d).toBeLessThan(10);
-            expect(up).toBeGreaterThan(1);
-            for (const stage of site.stages) expect(PhotoSpots.of(stage).some(s => s.id === spot.id)).toBe(true);
-        }
-    });
-
-    test('the nearest in reach is the one offered', () => {
-        const spots = [{ id: 'a', at: { x: 0, z: 0 } }, { id: 'b', at: { x: 4, z: 0 } }];
-        expect(PhotoSpots.near(spots, 3, 0).id).toBe('b');
-        expect(PhotoSpots.near(spots, 40, 0)).toBeNull();
-    });
-
-    test('a place found is kept once, and a store that refuses it is no fault', () => {
-        const kept = {}, store = { getItem: k => kept[k] || null, setItem: (k, v) => { kept[k] = v; } };
-        const quiet = console.warn;
-        console.warn = () => {};
-        expect(PhotoSpots.keep(store, 'garden')).toBe(1);
-        expect(PhotoSpots.keep(store, 'garden')).toBe(1);
-        expect(PhotoSpots.keep(store, 'falls')).toBe(2);
-        expect(PhotoSpots.keep({ getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } }, 'falls')).toBe(1);
-        console.warn = quiet;
     });
 });

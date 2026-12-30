@@ -19,8 +19,7 @@ const refs = {
     Drone: load('js/world/drone.js', 'Drone'),
     TuningPanel: load('js/tuningpanel.js', 'TuningPanel'),
     RiderModes: load('js/ridermodes.js', 'RiderModes'),
-    FastTravel: load('js/world/travel.js', 'FastTravel'),
-    PhotoMode: load('js/world/photo.js', 'PhotoMode')
+    FastTravel: load('js/world/travel.js', 'FastTravel')
 };
 // The page has these as globals; the panel reads them by name
 Object.assign(globalThis, refs);
@@ -67,7 +66,7 @@ describe('the list is true to the code', () => {
 
     test('the keys read from a constant are the ones the handlers use', () => {
         const main = file('js/main.js');
-        for (const expression of ['FreeFly.KEY', 'Drone.KEY', 'FastTravel.KEY', 'PhotoMode.KEY', 'RiderModes.STEP_KEY']) expect(main).toContain(`event.code !== ${expression}`);
+        for (const expression of ['FreeFly.KEY', 'Drone.KEY', 'FastTravel.KEY', 'RiderModes.STEP_KEY']) expect(main).toContain(`event.code !== ${expression}`);
         expect(file('js/tuningpanel.js')).toContain('event.code !== TuningPanel.KEY');
         // The free fly's and the drone's listed keys are all ones their bars or their sticks answer
         const bar = new Set(['KeyG', 'KeyB', 'Escape', refs.FreeFly.KEY]);
@@ -88,16 +87,15 @@ describe('the list is true to the code', () => {
     });
 
     test('the toggle key is used by nothing else', () => {
-        for (const path of ['js/input.js', 'js/main.js', 'js/hud.js', 'js/modals.js', 'js/tuningpanel.js', 'js/world/freefly.js', 'js/world/drone.js', 'js/world/photo.js', 'js/world/travel.js', 'js/ridermodes.js']) {
+        for (const path of ['js/input.js', 'js/main.js', 'js/hud.js', 'js/modals.js', 'js/tuningpanel.js', 'js/world/freefly.js', 'js/world/drone.js', 'js/world/travel.js', 'js/ridermodes.js']) {
             expect({ path, uses: file(path).includes(`'${DebugKeys.TOGGLE}'`) }).toEqual({ path, uses: false });
         }
     });
 
-    test('free roam adds fast travel and photo mode; the ride has neither', () => {
+    test('free roam adds fast travel; the ride has none', () => {
         const texts = context => DebugKeys.list(context, refs).map(row => row.text);
-        expect(texts('roam')).toEqual(expect.arrayContaining(['fast travel', 'photo mode']));
+        expect(texts('roam')).toEqual(expect.arrayContaining(['fast travel']));
         expect(texts('ride')).not.toContain('fast travel');
-        expect(texts('ride')).not.toContain('photo mode');
     });
 
     test('the printed names', () => {

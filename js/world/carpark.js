@@ -669,7 +669,17 @@ float cpNoise(vec2 p) {
     // between the asphalt and the grass reads as laid, not as a cut
     static get KERB() { return { widthM: 0.16, heightM: 0.1, pieceM: 1.5, color: [0.5, 0.5, 0.48] }; }
     static kerb(out, area, heightAt) {
-        const K = CarPark.KERB, ring = area.ring;
+        const K = CarPark.KERB;
+        for (const { x, z, heading, along } of CarPark.kerbPieces(area)) {
+            const y = heightAt(x, z) + StopArea.UP_M;
+            const shade = 0.92 + 0.16 * CarPark.hash(Math.round(x * 3), Math.round(z * 3), 3);
+            RoadMesh.box(out, x, y + K.heightM / 2 - 0.05, z, K.widthM, K.heightM + 0.1, along - 0.02, heading, K.color.map(c => c * shade));
+        }
+    }
+
+    // Where its pieces lie: [{x, z (the middle), heading, along (m)}]
+    static kerbPieces(area) {
+        const K = CarPark.KERB, ring = area.ring, out = [];
         for (let i = 0; i < ring.length; i++) {
             const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
             const len = Math.hypot(bx - ax, bz - az);
@@ -681,11 +691,19 @@ float cpNoise(vec2 p) {
                 const t = (k + 0.5) / n, x = ax + (bx - ax) * t - ox * K.widthM / 2, z = az + (bz - az) * t - oz * K.widthM / 2;
                 // (only where nothing of the area or the road lies past the outline)
                 if (area.paved(x + ox * 0.6, z + oz * 0.6) || area.roadOut(x, z) < 1.5) continue;
-                const y = heightAt(x, z) + StopArea.UP_M;
-                const shade = 0.92 + 0.16 * CarPark.hash(Math.round(x * 3), Math.round(z * 3), 3);
-                RoadMesh.box(out, x, y + K.heightM / 2 - 0.05, z, K.widthM, K.heightM + 0.1, len / n - 0.02, Math.atan2(bx - ax, bz - az), K.color.map(c => c * shade));
+                out.push({ x, z, heading: Math.atan2(bx - ax, bz - az), along: len / n });
             }
         }
+        return out;
+    }
+
+    // Whether (x, z) is within `m` metres of a kerb laid round an area: a way in goes through the opening, not over it
+    static onKerb(area, x, z, m) {
+        const list = area.kerbs || (area.kerbs = CarPark.kerbPieces(area));
+        return list.some(k => {
+            const dx = x - k.x, dz = z - k.z, s = Math.sin(k.heading), c = Math.cos(k.heading);
+            return Math.hypot(Math.max(0, Math.abs(dx * s + dz * c) - k.along / 2), dx * c - dz * s) < m;
+        });
     }
 
     static segDist(x, z, a, b) {

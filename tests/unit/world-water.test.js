@@ -216,3 +216,28 @@ test('a lake that a glacier feeds is pale, by its place and its level; the one o
     expect(at(-3558, 2131, 7731)).toEqual([0, 0, 0, 0]);
     for (const l of Water.SILT) expect(l.colour.every(c => c > 0.2 && c < 0.7) && l.share <= 1).toBe(true);
 });
+
+describe('the mirror of a lake', () => {
+    test('comes and goes slowly, holds over a short loss, and starts whole after a jump', () => {
+        const F = Water.PLANAR_FADE, lake = { y: 100 };
+        Water.planarChosen = null;
+        let now = 1000;
+        const run = (ms, wanted, can = true) => { let most = 0, last = Water.planarChosen ? Water.planarChosen.share : 0; for (const end = now + ms; now < end;) { now += 16; const held = Water.fadePlanar(now, wanted, can, false), share = held ? held.share : 0; most = Math.max(most, Math.abs(share - last)); last = share; } return { most, last }; };
+        const on = run(F.fadeMs + 100, lake);
+        expect(on.last).toBe(1);
+        expect(on.most).toBeLessThan(0.03);
+        expect(run(F.holdMs - 100, null).last).toBe(1);
+        const off = run(F.fadeMs + 300, null);
+        expect(off.last).toBe(0);
+        expect(off.most).toBeLessThan(0.03);
+        run(F.fadeMs + 100, lake);
+        // Another lake: the first goes before it comes
+        expect(run(F.fadeMs / 2, { y: 140 }).last).toBeLessThan(0.6);
+        expect(Water.planarChosen.y).toBe(100);
+        run(F.fadeMs * 2, { y: 140 });
+        expect(Water.planarChosen).toMatchObject({ y: 140, share: 1 });
+        expect(Water.fadePlanar(now + 16, lake, true, true)).toMatchObject({ y: 100, share: 1 });
+        // A level with no mirror: no hold
+        expect(run(F.fadeMs + 100, null, false).last).toBe(0);
+    });
+});

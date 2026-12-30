@@ -128,6 +128,12 @@ class ReplayTape {
 }
 
 class Replay {
+    // A file name for a saved GIF: the time only (no place names)
+    static fileName(date) {
+        const pad = n => String(n).padStart(2, '0');
+        return `twisty-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.gif`;
+    }
+
     constructor(take) {
         this.take = take;
         this.group = new THREE.Group();

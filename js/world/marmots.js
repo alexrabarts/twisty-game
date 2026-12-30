@@ -9,7 +9,7 @@
 //             RULE.spreadM. Each cell is chosen by a hash of its own place: the same world gives the same colonies in
 //             any order its tiles arrive
 //   life      each animal sits up and looks out, drops to all fours and scuttles a few metres to another point of its
-//             own, and sits again; when the bike comes within LIFE.hideM it runs to its burrow (a mound and a hole,
+//             own, and sits again; when the rider comes within LIFE.hideM (a few metres: they let one come close) it runs to its burrow (a mound and a hole,
 //             drawn at its home) and goes down into it, with a whistle, and it comes up again LIFE.backS after the bike
 //             is LIFE.backM away. Drawn within LIFE.drawM
 //   crossing  very rarely one runs across the road ahead (CROSSING): at most one in a ride, only where the road runs
@@ -158,10 +158,12 @@ const MarmotRule = {
 
 // The life of the colonies round the bike: one instanced mesh per pose, the animals near the camera in it
 class Marmots {
-    // alertM: within it a colony's sentinel sits up facing the bike and keeps still; hideM: within it, it bolts; scale over the
+    // alertM: within it a colony's sentinel sits up facing the bike and keeps still; hideM: within it, it bolts,
+    // and from further off for a bike that covers more than that in hideS; awayM: how far it runs from a rider who stands
+    // between it and its burrow; scale over the
     // model's real size, so one reads from the saddle
     // sinkS, riseS: the time it takes to go down into its burrow (sinkM deep) and to come up again
-    static get LIFE() { return Object.freeze({ drawM: 260, alertM: 80, hideM: 30, scale: 1.3, backM: 60, backS: 6, sit: [1.5, 4.5], walk: 1.1, run: 4.2, sinkS: 0.4, riseS: 0.6, sinkM: 0.5, reachM: 900, most: 48, burrows: 96 }); }
+    static get LIFE() { return Object.freeze({ drawM: 260, alertM: 80, hideM: 4, hideS: 0.6, awayM: 3, scale: 1.3, backM: 25, backS: 6, sit: [1.5, 4.5], walk: 1.1, run: 4.2, sinkS: 0.4, riseS: 0.6, sinkM: 0.5, reachM: 900, most: 48, burrows: 96 }); }
     // The burrow at each animal's home: a low mound of bare earth round a dark hole (sRGB)
     static get BURROW() { return Object.freeze({ hole: 0.16, mound: 0.45, rise: 0.06, deep: 0.16, sides: 10, earth: 0x7a6a50, lip: 0x5c4f3c, dark: 0x16130f }); }
     // speed m/s; leadM the run from where it shows to the road's edge; edgeM past each edge of the band; marginS the
@@ -300,7 +302,7 @@ class Marmots {
             const near = Math.hypot(life.x - camera.x, life.z - camera.z);
             if (near > L.drawM && life !== (this.crossing && this.crossing.life)) continue;
             life.bike = bike;
-            if (!(this.crossing && this.crossing.life === life)) this.step(life, dt, Math.hypot(life.x - bike.x, life.z - bike.z), sound);
+            if (!(this.crossing && this.crossing.life === life)) this.step(life, dt, Math.hypot(life.x - bike.x, life.z - bike.z), sound, speed);
             if (burrowCount < L.burrows && life.a.id !== 'crossing') {
                 matrix.compose(p.set(life.a.x, life.a.y, life.a.z), q.setFromAxisAngle(up, life.a.turn), one);
                 this.burrows.setMatrixAt(burrowCount++, matrix);
@@ -324,8 +326,8 @@ class Marmots {
     }
 
     // One animal's life for dt: sit and look out, scuttle between its two points, run home and vanish near the bike
-    step(life, dt, bikeM, sound) {
-        const L = Marmots.LIFE, a = life.a;
+    step(life, dt, bikeM, sound, speed = 0) {
+        const L = Marmots.LIFE, a = life.a, hideM = Math.max(L.hideM, Math.abs(speed) * L.hideS), hole = life.hole || a;
         if (life.mode === 'gone') {
             if (bikeM > L.backM) {
                 life.goneSince += dt;
@@ -337,12 +339,12 @@ class Marmots {
         // Down into the burrow: it drops through the hole, and the land hides it
         if (life.mode === 'sink') {
             life.t += dt;
-            life.y = a.y - L.sinkM * Math.min(1, life.t / L.sinkS);
-            if (life.t >= L.sinkS) Object.assign(life, { mode: 'gone', goneSince: 0 });
+            life.y = hole.y - L.sinkM * Math.min(1, life.t / L.sinkS);
+            if (life.t >= L.sinkS) Object.assign(life, { mode: 'gone', goneSince: 0, hole: null });
             return;
         }
         if (life.mode === 'rise') {
-            if (bikeM < L.hideM) { Object.assign(life, { mode: 'sink', t: L.sinkS * (1 - (a.y - life.y) / L.sinkM) }); return; }
+            if (bikeM < hideM) { Object.assign(life, { mode: 'sink', t: L.sinkS * (1 - (a.y - life.y) / L.sinkM) }); return; }
             life.t += dt;
             life.y = a.y - L.sinkM * Math.max(0, 1 - life.t / L.riseS);
             if (life.t >= L.riseS) Object.assign(life, { mode: 'sit', y: a.y, t: 0, until: L.sit[0] });
@@ -350,15 +352,22 @@ class Marmots {
         }
         // The bike coming: the colony's sentinel (its first animal) sits up on the spot, turned to it, and watches; the
         // others go on feeding and scuttling until it is near, so a colony is never a row of still figures
-        if (life.colony.animals && life.a === life.colony.animals[0] && bikeM < L.alertM && bikeM >= L.hideM && life.mode !== 'run') {
+        if (life.colony.animals && life.a === life.colony.animals[0] && bikeM < L.alertM && bikeM >= hideM && life.mode !== 'run') {
             if (life.mode !== 'sit' || !life.alert) Object.assign(life, { mode: 'sit', alert: true, t: 0, until: Infinity });
             if (life.bike) life.heading = Math.atan2(life.bike.x - life.x, life.bike.z - life.z);
             return;
         }
         if (life.alert && bikeM >= L.alertM) Object.assign(life, { alert: false, t: 0, until: L.sit[0] });
-        if (bikeM < L.hideM && life.mode !== 'run') {
+        if (bikeM < hideM && life.mode !== 'run') {
             life.mode = 'run';
             life.target = a;
+            // (a rider who stands on its way home: it runs from them and goes down there, not between their feet)
+            const b = life.bike, fromX = b ? life.x - b.x : 0, fromZ = b ? life.z - b.z : 0;
+            if (b && fromX * (a.x - life.x) + fromZ * (a.z - life.z) < 0) {
+                const f = L.awayM / Math.max(0.1, Math.hypot(fromX, fromZ)), x = life.x + fromX * f, z = life.z + fromZ * f;
+                const y = this.env && this.env.ground ? this.env.ground.tileHeight(x, z) : null;
+                life.target = life.hole = { x, y: Number.isFinite(y) ? y : life.y, z };
+            }
             // One whistle for the colony: the first that sees the bike calls
             if (sound && life.colony.warned !== true) {
                 life.colony.warned = true;
@@ -366,10 +375,10 @@ class Marmots {
             }
         }
         if (life.mode === 'run' || life.mode === 'walk') {
-            const to = life.target, speed = life.mode === 'run' ? L.run : L.walk;
+            const to = life.target, pace = life.mode === 'run' ? Math.max(L.run, Math.abs(speed)) : L.walk;
             const dx = to.x - life.x, dz = to.z - life.z, d = Math.hypot(dx, dz);
             if (d > 1e-3) life.heading = Math.atan2(dx, dz);
-            const stepM = speed * dt;
+            const stepM = pace * dt;
             if (d <= stepM) {
                 life.x = to.x; life.y = to.y; life.z = to.z;
                 if (life.mode === 'run') {

@@ -227,7 +227,8 @@ class EndShot {
     static places(stop, n, must = -1) {
         const slots = stop.slots, count = Math.max(1, Math.min(n, slots.length)), chosen = slots.slice(0, count);
         if (must >= count) chosen[count - 1] = slots[must];
-        const last = stop.path && stop.path[stop.wayFrom || 0], out = last ? { x: last[0], z: last[1] } : { x: stop.x, z: stop.z };
+        // (from the road beside it each way starts on the lane its own leg comes by, whichever leg the path is of)
+        const first = stop.access === 'direct' && slots[0].way[0], last = first || (stop.path && stop.path[stop.wayFrom || 0]), out = last ? { x: last[0], z: last[1] } : { x: stop.x, z: stop.z };
         return {
             bays: chosen.map(({ x, z, heading, bay }) => ({ x, z, heading, ...(bay ? { bay } : {}) })),
             approach: (k, from = out) => [from, ...chosen[k].way.map(([x, z]) => ({ x, z }))],

@@ -34,7 +34,7 @@ export const PARK = Object.freeze({
   // the flood: headings, metres a move, the cell two poses share, and how far past the stop it looks
   turns: 24, turnM: 3, straightM: 0.6, cellM: 0.4, nearM: 10,
   // room from the middle of a bike under way to the edge of the paving and to a wall
-  edgeM: 0.45, wallM: 0.7,
+  edgeM: 0.45, wallM: 0.7, kerbM: 0.6,
   // a parked bike's half length and half width, its room to the edge, to a wall and to the carriageway
   half: [1.1, 0.45], parkEdgeM: 0.25, parkWallM: 0.6, roadM: 1.6,
   // straight in over this at the end of a way; the free room each side of a parked bike
@@ -297,7 +297,8 @@ export function groundOf(env, area, stop, game, start, P = PARK) {
     return kept.get(k);
   };
   const round = (x, z, m) => [0, 1, 2, 3].every(k => paved(x + m * Math.cos(k * Math.PI / 2), z + m * Math.sin(k * Math.PI / 2)));
-  const free = (x, z) => paved(x, z) && round(x, z, P.edgeM) && toWall(x, z).m >= P.wallM;
+  // (a kerb beside the opening is ridden round: at the lookout the shortest way in went over its end)
+  const free = (x, z) => paved(x, z) && round(x, z, P.edgeM) && toWall(x, z).m >= P.wallM && !game.CarPark.onKerb(area, x, z, P.kerbM);
   const overVerge = (x, z) => free(x, z) || (toWall(x, z).m >= P.wallM && x > box[0] - P.nearM && x < box[2] + P.nearM && z > box[1] - P.nearM && z < box[3] + P.nearM && toEdge(x, z).m < P.vergeM && !(W && W.onTerrace(x, z)) && 'verge');
   const inside = (x, z) => game.StopArea.inside(area.ring, x, z);
   const [hl, hw] = P.half;
@@ -399,11 +400,16 @@ export async function main(argv) {
     if (only.length && !records.some(r => only.includes(r.folder))) continue;
     const lead = records.find(r => r.stop.at === 'end') || records.find(r => r.stop.at === 'start') || records[0], { stop } = lead;
     if (!stop.plane || (picked.length && !picked.includes(stop.id))) continue;
-    const t0 = Date.now(), env = await load(stop.stage);
+    const t0 = Date.now();
+    // (a place no leg's own record ends at may be where a leg ridden the other way ends, a stage made from another's
+    // road: its group comes in from the other side. Planned for the leg that sets off there, the way into the yard at
+    // Andermatt began with a circle in the road)
+    const turned = lead.stop.at === 'end' ? null : records.flatMap(r => (manifests.get(r.folder).stages || []).filter(s => s.base && s.endStop === r.stop.id))[0];
+    const env = await load(turned ? turned.id : stop.stage);
     env.update({ x: stop.x, z: stop.z }, stop.s, null, Infinity);
     await env.streamer.settle({ x: stop.x, z: stop.z }, stop.s);
     const area = env.stopAreas.find(a => same(a.stop, stop)) || new StopArea(stop, env.route);
-    const { start, wayFrom } = wayIn(env, area, stop);
+    const { start, wayFrom } = wayIn(env, area, turned ? area.stop : stop);
     // (the way out is the next leg's, on its own ride: it may be in another folder, or go the other way)
     const starts = records.filter(r => r.stop.at === 'start' && r.stop.stage !== stop.stage).map(r => LegStart.legOf(r.stop.stage)).find(l => l && l.folder), next = starts || LegStart.legAfter(stop.stage), onward = next ? await load(next.id) : null, going = onward && LegStart.stopOf(onward);
     const set = going && Math.hypot(going.stop.x - stop.x, going.stop.z - stop.z) < 1 ? going : null;
