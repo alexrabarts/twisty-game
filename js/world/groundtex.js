@@ -24,6 +24,9 @@ const GroundTex = {
     LEVELS: { off: 0, low: 1, medium: 2, high: 3 },
     SIZE: 512,
     PATCH_SIZE: 512,
+    // (the textures' filter along the view. At 8 the land was a quarter of the frame at 2880 x 1800, and grass and stones
+    // stand on this ground: at 2 the pictures are the same to the eye and the land costs 1.2 to 2.5 ms less)
+    ANISOTROPY: 2,
     // Metres a repeat: the fine layers, the rock, and the fields' two readings
     TILE_M: 2,
     ROCK_M: 8,
@@ -113,7 +116,7 @@ const GroundTex = {
         const done = (data) => {
             const g = GroundTex.game, u = GroundTex.uniforms;
             const renderer = g && g.renderer;
-            const anisotropy = renderer && renderer.capabilities ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 8;
+            const anisotropy = renderer && renderer.capabilities ? Math.min(GroundTex.ANISOTROPY, renderer.capabilities.getMaxAnisotropy()) : GroundTex.ANISOTROPY;
             u.tGroundAlbedo.value = GroundTex.texture(data.albedo, GroundTex.SIZE, GroundTex.LAYERS.length, anisotropy);
             u.tGroundNormal.value = GroundTex.texture(data.normal, GroundTex.SIZE, GroundTex.LAYERS.length, anisotropy);
             u.tGroundPatch.value = GroundTex.texture(data.patch, GroundTex.PATCH_SIZE, 0, anisotropy);
@@ -583,9 +586,10 @@ void groundFrame(vec2 uv) {
         groundR[i] = mat2(cs, sn, -sn, cs);
         groundO[i] = vec2(groundHash(c[i] + 3.0), groundHash(c[i] + 41.0));
     }
-    // Sharpened, so a pixel mostly reads one cell; a cell that adds under 5% is not read
+    // Sharpened, so a pixel mostly reads one cell; a cell that adds under 12% is not read, and one over it comes in from
+    // nothing, so there is no line where it starts
     groundW = pow(groundW, vec3(8.0));
-    groundW /= groundW.x + groundW.y + groundW.z;
+    groundW = max(groundW / (groundW.x + groundW.y + groundW.z) - 0.12, vec3(0.0));
 }
 // A layer read by hex tiling at uv (tile units) with the gradients of the unmoved uv: the albedo ratio and height, and
 // the height's slope turned back into the land's x and z
@@ -595,7 +599,7 @@ void groundRead(float layer, vec2 uv, vec2 dx, vec2 dy, out vec4 albedo, out vec
     float total = 0.0;
     for (int i = 0; i < 3; i++) {
         float w = groundW[i];
-        if (w < 0.05) continue;
+        if (w <= 0.0) continue;
         mat2 r = groundR[i];
         vec3 at = vec3(r * uv + groundO[i], layer);
         vec4 a = textureGrad(tGroundAlbedo, at, r * dx, r * dy);

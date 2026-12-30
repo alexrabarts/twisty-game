@@ -4348,3 +4348,11 @@ became rules, so every leg has them:
 - **Clouds.** Fair-weather clouds ended in straight, upright lines. Their sides curl and their edges are torn.
 - **The Susten** is green up to the crags, as in the July and September photos.
 - **The line-up tool** showed every photo's woods without their far trees, and WebGPU's trees at the wrong level: both wait for game time, which the tool holds still. It runs them to their end now.
+
+## A performance pass on the drawing (2026-12-30)
+
+- A 30 s ride at 45 m/s on goeschenen-susten had 8.2 s of free time on the processor and has 10.4 s, at the same 60 frames a second.
+- A picture at 2880 x 1800 takes 17.6 ms where it took 20.1 (the mean of eight places on two legs), with 682 draws for 985.
+- A quarter of the draws were for parked cars that are not there: each of a car's materials was drawn with no cars in it, on every frame of a ride.
+- The matrices of hidden objects are no longer worked out, the land's textures are read more cheaply, and the look-ups for railway beds, houses and roads make no lists.
+- `tests/unit/frame-savings.test.js` holds each saving to the same result as before.

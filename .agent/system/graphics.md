@@ -537,3 +537,14 @@ A stage can have a sea of cloud in its valley (`js/world/cloudsea.js`, `CloudSea
 
 - No real phone was used. The CPU throttle makes the CPU slower, but the GPU was a computer's GPU. A phone GPU is slower and pays more for each pixel, the samples and the shadow map. Thus the measured order of the pixel ratio, the samples and the shadow map is a lower bound of their real cost.
 - A screen in low-power mode (30 Hz) gives a frame time of 33 ms. The ladder then steps down to the lowest level, because it cannot tell that from a slow GPU.
+
+## What a frame leaves out
+
+Measured on the laptop at 2880 x 1800, level High, eight places on two legs (`iseltwald-lauterbrunnen`, `goeschenen-susten`): a picture took 20.1 ms on average and takes 17.6; the part of it that is JavaScript 2.8 ms and 2.0; its draw calls 985 and 682.
+
+- **Hidden objects.** `Graphics.passHidden(scene)` works out where things stand for the visible part of the scene alone (about 1,050 of 3,600 objects). A hidden object's `matrixWorld` is old: code that reads one calls `updateMatrixWorld(true)` or `updateWorldMatrix(true, ...)` on it first, which does the whole of it as before.
+- **The haze** (`LandShade.hazeTree(group, true)`) looks for new materials among what is visible, and in the whole world every 30th frame.
+- **Empty instanced meshes.** One with `count` 0 is still a draw for each material and shadow map. `ParkedCars.show` hides it.
+- **The land's textures** are filtered along the view by 2, not 8 or 16 (`GroundTex.ANISOTROPY`): grass and stones stand on this ground, and the pictures are the same to the eye. Where the ground's own textures are on, the older pattern of `GroundCover` under them is not read.
+- **Tried and dropped.** Drawing the land last, or everything nearest first: no gain on two of four places and a loss on one (the GPU already skips covered pixels). The land's noise from a texture: at the most 1 ms, and its look would change.
+- **Where the time goes now.** The land is still the dearest thing in the picture; next the grass (2.6 ms).

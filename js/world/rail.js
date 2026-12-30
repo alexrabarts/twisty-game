@@ -103,6 +103,7 @@ class WorldRail {
         this.rail = rail;
         this.pieces = rail.pieces.map(pc => WorldRail.piece(pc));
         this.byId = new Map(this.pieces.map(pc => [pc.id, pc]));
+        // (by cell, a number: the ground asks for every footing and stone, and a text key for each was the ride's dearest look-up)
         this.hash = new Map();
         for (const pc of this.pieces) {
             for (let i = 0; i + 1 < pc.n; i++) {
@@ -110,7 +111,7 @@ class WorldRail {
                 const ax = Math.floor(Math.min(pc.x[i], pc.x[i + 1]) / m), bx = Math.floor(Math.max(pc.x[i], pc.x[i + 1]) / m);
                 const az = Math.floor(Math.min(pc.z[i], pc.z[i + 1]) / m), bz = Math.floor(Math.max(pc.z[i], pc.z[i + 1]) / m);
                 for (let cx = ax; cx <= bx; cx++) for (let cz = az; cz <= bz; cz++) {
-                    const k = `${cx},${cz}`;
+                    const k = cx * 65536 + cz;
                     if (!this.hash.has(k)) this.hash.set(k, []);
                     this.hash.get(k).push([pc.id, i]);
                 }
@@ -256,7 +257,7 @@ class WorldRail {
         const m = WorldRail.HASH_M, out = [], seen = new Set();
         for (let cx = Math.floor((x - reach) / m); cx <= Math.floor((x + reach) / m); cx++) {
             for (let cz = Math.floor((z - reach) / m); cz <= Math.floor((z + reach) / m); cz++) {
-                for (const [id, i] of this.hash.get(`${cx},${cz}`) || []) {
+                for (const [id, i] of this.hash.get(cx * 65536 + cz) || []) {
                     const key = id * 1e6 + i;
                     if (seen.has(key)) continue;
                     seen.add(key);
@@ -278,7 +279,7 @@ class WorldRail {
         const m = WorldRail.HASH_M, reach = WorldRail.BED_MOST_M + room, F = WorldRail.FLAG;
         for (let cx = Math.floor((x - reach) / m); cx <= Math.floor((x + reach) / m); cx++) {
             for (let cz = Math.floor((z - reach) / m); cz <= Math.floor((z + reach) / m); cz++) {
-                const held = this.hash.get(`${cx},${cz}`);
+                const held = this.hash.get(cx * 65536 + cz);
                 if (held) for (const [id, i] of held) {
                     const pc = this.byId.get(id);
                     if (pc.f[i] & (F.tunnel | F.bridge)) continue;
@@ -714,23 +715,31 @@ class WorldRail {
     // (the physics takes the higher of this and the land: WorldGround.tileHeight). A bridge's deck is its trough; a
     // level crossing's track and a tube's are the road's and the tube's. A double track's bed is one
     bedAt(x, z, land = null) {
-        const F = WorldRail.FLAG;
+        const F = WorldRail.FLAG, m = WorldRail.HASH_M, reach = 16;
         let best = null;
-        for (const o of this.near(x, z, 16)) {
-            const f = o.pc.f[o.i];
-            if (f & (F.tunnel | F.crossing)) continue;
-            // (a point past a segment's end belongs to the next segment, except past the piece's own ends)
-            if ((o.t <= 0 && o.i > 0) || (o.t >= 1 && o.i < o.pc.n - 2)) continue;
-            const S = o.pc.section, half = WorldRail.bedHalf(o.pc, o.i), top = S.topHalf + (f & F.double ? S.trackGap / 2 : 0);
-            const form = o.y + o.pc.formation[o.i] + (o.pc.formation[o.i + 1] - o.pc.formation[o.i]) * o.t;
-            let y;
-            if (f & F.bridge) { if (o.d > half - 0.4) continue; y = o.y + S.ballastY - 0.05; if (o.d <= top) y = o.y + S.ballastY; }
-            else if (o.d <= top) y = o.y + S.ballastY;
-            else if (o.d <= half) y = o.y + S.ballastY + ((form - o.y - S.ballastY) * (o.d - top)) / (half - top);
-            // (past the edge only where RailMesh.bed draws an embankment: land lower than its skirt reaches)
-            else if (land !== null && form - land > 1.4) y = form - (o.d - half) / 1.5;
-            else continue;
-            if (best === null || y > best) best = y;
+        // (the segments near() finds, read in place: only the highest counts, so none is listed, sorted or told apart)
+        for (let cx = Math.floor((x - reach) / m); cx <= Math.floor((x + reach) / m); cx++) for (let cz = Math.floor((z - reach) / m); cz <= Math.floor((z + reach) / m); cz++) {
+            const held = this.hash.get(cx * 65536 + cz);
+            if (held) for (const [id, i] of held) {
+                const pc = this.byId.get(id), f = pc.f[i];
+                if (f & (F.tunnel | F.crossing)) continue;
+                const dx = pc.x[i + 1] - pc.x[i], dz = pc.z[i + 1] - pc.z[i], l2 = dx * dx + dz * dz;
+                const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - pc.x[i]) * dx + (z - pc.z[i]) * dz) / l2)) : 0;
+                // (a point past a segment's end belongs to the next segment, except past the piece's own ends)
+                if ((t <= 0 && i > 0) || (t >= 1 && i < pc.n - 2)) continue;
+                const d = Math.hypot(x - (pc.x[i] + dx * t), z - (pc.z[i] + dz * t));
+                if (d > reach) continue;
+                const S = pc.section, half = WorldRail.bedHalf(pc, i), top = S.topHalf + (f & F.double ? S.trackGap / 2 : 0);
+                const at = pc.y[i] + (pc.y[i + 1] - pc.y[i]) * t, form = at + pc.formation[i] + (pc.formation[i + 1] - pc.formation[i]) * t;
+                let y;
+                if (f & F.bridge) { if (d > half - 0.4) continue; y = at + S.ballastY - 0.05; if (d <= top) y = at + S.ballastY; }
+                else if (d <= top) y = at + S.ballastY;
+                else if (d <= half) y = at + S.ballastY + ((form - at - S.ballastY) * (d - top)) / (half - top);
+                // (past the edge only where RailMesh.bed draws an embankment: land lower than its skirt reaches)
+                else if (land !== null && form - land > 1.4) y = form - (d - half) / 1.5;
+                else continue;
+                if (best === null || y > best) best = y;
+            }
         }
         return best;
     }

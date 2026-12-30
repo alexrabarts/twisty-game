@@ -1013,6 +1013,35 @@ function createIceMaterial() {
 }
 
 class Graphics {
+    // Where everything in a scene stands is worked out by three.js once a frame, the hidden with the seen: about 2,500 of
+    // a leg's 3,600 objects are hidden (the riders and cars of the traffic that is not near, rock behind the eye). This
+    // scene passes them over. What is hidden is marked, so the frame that shows it works it out, and all it holds; a call
+    // to updateMatrixWorld on any object in it still does all of that object, as three.js does
+    static passHidden(scene) {
+        const plain = THREE.Object3D.prototype.updateMatrixWorld;
+        const step = (o, moved) => {
+            if (o.matrixAutoUpdate) o.updateMatrix();
+            if (o.matrixWorldNeedsUpdate || moved) {
+                if (o.matrixWorldAutoUpdate === true) {
+                    if (o.parent === null) o.matrixWorld.copy(o.matrix);
+                    else o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+                }
+                o.matrixWorldNeedsUpdate = false;
+                moved = true;
+            }
+            const all = o.children;
+            for (let i = 0; i < all.length; i++) {
+                const c = all[i];
+                if (!c.visible) { if (moved) c.matrixWorldNeedsUpdate = true; }
+                // (a camera or a skinned mesh has more to do)
+                else if (c.updateMatrixWorld !== plain) c.updateMatrixWorld(moved);
+                else step(c, moved);
+            }
+        };
+        scene.updateMatrixWorld = force => step(scene, force === true);
+        return scene;
+    }
+
     // Whether this machine's WebGL draws to float targets, asked before the renderer is made: the canvas is made with it
     static floatTargets() {
         const gl = document.createElement('canvas').getContext('webgl2');

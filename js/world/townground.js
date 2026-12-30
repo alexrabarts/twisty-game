@@ -198,8 +198,14 @@ class TownGround {
     near(x, z, reachM) {
         const R = TownGround.RULE, r = Math.ceil(reachM / R.hashM);
         const cx = Math.floor(x / R.hashM), cz = Math.floor(z / R.hashM);
-        for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) if (this.hash.has(TownGround.key(cx + a, cz + b))) return true;
-        return false;
+        // (the answer is a cell's, and the houses stand: kept with them. Every stone and tuft asks)
+        const known = this.hash.known || (this.hash.known = []), cells = known[r] || (known[r] = new Map()), key = TownGround.key(cx, cz);
+        let is = cells.get(key);
+        if (is !== undefined) return is;
+        is = false;
+        for (let a = -r; a <= r && !is; a++) for (let b = -r; b <= r && !is; b++) is = this.hash.has(TownGround.key(cx + a, cz + b));
+        cells.set(key, is);
+        return is;
     }
 
     // The density at lattice node (i, j): footprint area within radiusM over the circle's area

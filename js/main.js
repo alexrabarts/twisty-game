@@ -1990,7 +1990,7 @@ class Game {
     }
     
     init() {
-        this.scene = new THREE.Scene();
+        this.scene = Graphics.passHidden(new THREE.Scene());
         
         // (the WebGPU one is made before the game: it is not ready at once)
         // (only a finished picture is drawn to the canvas where the scene has a target of its own, whose samples smooth its

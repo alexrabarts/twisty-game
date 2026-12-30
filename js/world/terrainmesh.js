@@ -1689,14 +1689,15 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         const fx = (x - tx * WorldData.TILE_M) / cell, fz = (z - tz * WorldData.TILE_M) / cell;
         const i = Math.max(0, Math.min(side - 2, Math.floor(fx))), j = Math.max(0, Math.min(side - 2, Math.floor(fz)));
         const u = fx - i, v = fz - j;
-        const Y = (a, b) => pos[((j + b) * side + i + a) * 3 + 1];
-        const which = u + v <= 1 ? 0 : 1;
-        const record = mesh.userData.cuts ? mesh.userData.cuts.get((j * (side - 1) + i) * 2 + which) : undefined;
+        // (asked nine times and more for every block of a crag: nothing is made here for a triangle no wall cuts)
+        const k = (j * side + i) * 3 + 1, h10 = pos[k + 3], h01 = pos[k + side * 3];
+        const which = u + v <= 1 ? 0 : 1, own = which === 0 ? pos[k] : pos[k + side * 3 + 3];
+        const cuts = mesh.userData.cuts, record = cuts && cuts.size ? cuts.get((j * (side - 1) + i) * 2 + which) : undefined;
         if (record) {
-            const y = TerrainMesh.cutHeight(record, x, z, which === 0 ? [Y(0, 0), Y(0, 1), Y(1, 0)] : [Y(1, 0), Y(0, 1), Y(1, 1)], TerrainMesh.SINK_M);
+            const y = TerrainMesh.cutHeight(record, x, z, which === 0 ? [own, h01, h10] : [h10, h01, own], TerrainMesh.SINK_M);
             if (y !== null) return y;
         }
-        return which === 0 ? Y(0, 0) + u * (Y(1, 0) - Y(0, 0)) + v * (Y(0, 1) - Y(0, 0)) : Y(1, 1) + (1 - u) * (Y(0, 1) - Y(1, 1)) + (1 - v) * (Y(1, 0) - Y(1, 1));
+        return which === 0 ? own + u * (h10 - own) + v * (h01 - own) : own + (1 - u) * (h01 - own) + (1 - v) * (h10 - own);
     }
 
     // The height of a vertex of a cut triangle whose three nodes stand at `nodeH`: in front of the wall the land in
