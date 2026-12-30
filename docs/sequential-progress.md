@@ -4537,3 +4537,8 @@ Measured in a page: a planted foot moves 0.02 mm a frame, no leg is drawn longer
 - `FarLand.farSides`: from each side of a tile with no tile drawn beside it the land falls outwards at 0.8 until it meets the far grid, where that lies more than 8 m lower. One mesh for all of them (`world-farside`), made again when a tile comes or goes (`WorldEnvironment.farSideSteps`), a tile at a step.
 - At km 15.4: 25 tiles, 1,536 triangles, one draw call, 1.3 ms in all to make, 0.2 ms the longest step.
 - The far side is a guess at a slope, not the mountain's own: the true land comes with its tile as the rider gets nearer.
+
+## A vehicle's double for one frame (2026-12-30)
+
+- Now and then a car was seen for one frame some way behind itself. `Graphics.passHidden` (PR 215) works out no matrices for what is hidden, and the renderer changes a `THREE.LOD`'s level after that, as it draws: the level that came in stood where the vehicle had been when it was last drawn. The levels of a `THREE.LOD` are all worked out now.
+- Ridden for 18 s each way on Andermatt to Goeschenen: with the old rule 1 change of level, wrong by 2.7 m; with the new one 2 changes, none wrong. The new test in `frame-savings` fails with the old rule.

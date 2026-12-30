@@ -29,6 +29,21 @@ describe('hidden objects', () => {
         expect(L.b.matrixWorldNeedsUpdate).toBe(false);
     });
 
+    // The renderer changes the level after the matrices: the one that came in stood where the car last changed level
+    test('the level a vehicle changes to stands where the vehicle is, in the frame that changes it', () => {
+        const scene = Graphics.passHidden(new THREE.Scene()), car = new THREE.Group(), lod = new THREE.LOD(), camera = new THREE.PerspectiveCamera();
+        const near = new THREE.Group().add(new THREE.Mesh()), far = new THREE.Group().add(new THREE.Mesh());
+        lod.addLevel(near, 0); lod.addLevel(far, 50);
+        car.add(lod); scene.add(car, camera);
+        for (const x of [10, 30, 60, 80, 40, 20]) {
+            car.position.x = x;
+            scene.updateMatrixWorld();
+            lod.update(camera);
+            expect(near.visible).toBe(x < 50);
+            expect((near.visible ? near : far).children[0].matrixWorld.elements[12]).toBe(x);
+        }
+    });
+
     test('take the haze when they are shown', () => {
         const group = new THREE.Group(), mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial());
         group.add(mesh);
