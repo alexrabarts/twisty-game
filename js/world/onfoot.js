@@ -12,7 +12,7 @@ class OnFoot {
 
     static get WALK() {
         return Object.freeze({
-            walkMs: 1.5, runMs: 4.2, easePerS: 7, turnPerS: 9,
+            walkMs: 1.5, runMs: 4.2, easePerS: 5, turnPerS: 7,
             // The body's own half width against a wall; the most he steps up or down over a metre of ground
             radiusM: 0.3, climb: 1.15, drop: 1.5, probeM: 0.5,
             reachM: 250
@@ -100,21 +100,81 @@ class OnFoot {
         return true;
     }
 
-    // Half the length of a stride at `speed`, and the strides (left and right) a second that keep the foot on the ground
-    static stride(speed) { return speed <= 0 ? 0 : Math.min(0.52, 0.1 + 0.17 * speed); }
-    static turnsPerS(speed) { return speed <= 0 ? 0 : speed / (4 * OnFoot.stride(speed)); }
+    // The strides (left and right) a second at `speed`: a walk of 1.5 m/s takes one of 1.4 m, a run of 4.2 m/s one of
+    // 2.7 m. They go on at the same beat as he slows, so the feet come together under him where he stops
+    static turnsPerS(speed) { return speed <= 0 ? 0 : 0.68 + 0.31 * speed ** 0.7; }
 
-    // Where a foot is in its stride at `u` (0 to 1) of it: {ahead, up}, on the ground for its first half
-    static foot(u, stride, lift) {
-        if (u < 0.5) return { ahead: stride * (1 - 4 * u), up: 0 };
-        const v = (u - 0.5) * 2, k = v * v * (3 - 2 * v);
-        return { ahead: stride * (2 * k - 1), up: lift * Math.sin(Math.PI * v) };
+    // The gait at `speed`: `length` of a stride, `run` (0 a walk, 1 a run), `duty` the share of it a foot is on the
+    // ground, `front` how far ahead of the hips it lands, `big` how far the stride is a full one
+    static gait(speed) {
+        const length = speed <= 0 ? 0 : speed / OnFoot.turnsPerS(speed), r = Math.max(0, Math.min(1, (speed - 1.8) / 1.4)), run = r * r * (3 - 2 * r);
+        const duty = 0.62 - 0.3 * run, travel = length * duty;
+        return { speed, length, run, duty, travel, front: travel * (0.42 - 0.07 * run), big: Math.min(1, length / 1.1) };
+    }
+
+    // The foot's pitch over a stride (radians, the toe up over 0): the heel lands, the foot lies flat, the heel comes up
+    // and the toe leaves last. Rows of [where, pitch], where 0 to 1 is the time on the ground and 1 to 2 the swing
+    static get PITCH() {
+        return OnFoot.pitchKeys || (OnFoot.pitchKeys = {
+            walk: [[0, 0.32], [0.16, 0], [0.5, 0], [0.75, -0.24], [1, -0.8], [1.2, -0.86], [1.6, -0.05], [1.85, 0.28], [2, 0.32]],
+            run: [[0, 0.1], [0.18, 0], [0.42, 0], [0.7, -0.38], [1, -0.95], [1.3, -1.35], [1.7, -0.5], [1.9, 0.06], [2, 0.1]]
+        });
+    }
+
+    // A curve through `keys` that never goes past them (a flat foot stays flat)
+    static curve(keys, q) {
+        let i = 0;
+        while (i < keys.length - 2 && q > keys[i + 1][0]) i++;
+        const slope = k => (k < 0 || k > keys.length - 2 ? null : (keys[k + 1][1] - keys[k][1]) / (keys[k + 1][0] - keys[k][0]));
+        // (the last row is the first of the next stride)
+        const at = k => { const a = slope(k - 1) ?? slope(keys.length - 2), b = slope(k) ?? slope(0); return a * b <= 0 ? 0 : 2 * a * b / (a + b); };
+        const [x0, y0] = keys[i], [x1, y1] = keys[i + 1], h = x1 - x0, t = Math.max(0, Math.min(1, (q - x0) / h)), t2 = t * t, t3 = t2 * t;
+        return y0 * (2 * t3 - 3 * t2 + 1) + h * at(i) * (t3 - 2 * t2 + t) + y1 * (3 * t2 - 2 * t3) + h * at(i + 1) * (t3 - t2);
+    }
+
+    // Where a foot is at `u` (0 to 1) of its stride: {ahead, of the hips as it would lie flat; pitch; up, over the ground},
+    // on the ground for the first `duty` of it
+    static foot(u, g) {
+        const swing = Math.max(0, (u - g.duty) / (1 - g.duty)), q = swing > 0 ? 1 + swing : u / g.duty;
+        const pitch = (OnFoot.curve(OnFoot.PITCH.walk, q) * (1 - g.run) + OnFoot.curve(OnFoot.PITCH.run, q) * g.run) * g.big;
+        if (!(swing > 0)) return { ahead: g.front - g.travel * q, up: 0, pitch };
+        // (it leaves the ground and meets it again at the ground's own speed)
+        const v = swing, v2 = v * v, v3 = v2 * v, m = -g.length * (1 - g.duty);
+        const ahead = (g.front - g.travel) * (2 * v3 - 3 * v2 + 1) + m * (v3 - 2 * v2 + v) + g.front * (3 * v2 - 2 * v3) + m * (v3 - v2);
+        const w = v ** 0.75;
+        return { ahead, up: (0.045 + 0.2 * g.run) * g.big * Math.sin(Math.PI * w) ** 2, pitch };
+    }
+
+    // The ankle of a foot turned by `pitch` about its heel (toe up) or its toe (heel up): how far it goes on and how
+    // high it is. `boot` {heel, toe: behind and ahead of the ankle, high: over the sole}
+    static ankle(pitch, boot) {
+        const c = Math.cos(pitch), n = Math.sin(Math.abs(pitch));
+        return pitch >= 0 ? { on: boot.heel * (c - 1) - boot.high * n, up: boot.heel * n + boot.high * c } : { on: boot.toe * (1 - c) + boot.high * n, up: boot.toe * n + boot.high * c };
+    }
+
+    // How the hips go up and down over a stride: highest over the standing leg at a walk, lowest there at a run
+    static bob(u, g) {
+        const walk = -0.036 * Math.cos(4 * Math.PI * (u - 0.07)), run = -0.045 * Math.cos(4 * Math.PI * (u - g.duty / 2));
+        return (walk * (1 - g.run) + run * g.run) * g.big;
+    }
+
+    // The height of the hips a leg of `reach` carries through the whole stride with the knee never quite straight
+    static hipHeight(g, reach, boot) {
+        let low = Infinity;
+        for (let i = 0; i <= 10; i++) {
+            const u = g.duty * i / 10, f = OnFoot.foot(u, g), a = OnFoot.ankle(f.pitch, boot), x = f.ahead + a.on;
+            low = Math.min(low, a.up + Math.sqrt(Math.max(0.04, reach * reach - x * x)) - OnFoot.bob(u, g));
+        }
+        return low;
     }
 }
 
 // The player's rider, off the bike: its group taken from the bike's into one of its own on the ground, upright, its
-// limbs placed by the walk
+// limbs placed by the walk. The hips turn, dip and shift with each step, the shoulders turn against them, and the head
+// stays level and looks where the player does
 class OnFootBody {
+    static get UPPER() { return ['torso', 'hump', 'backpack', 'neck', 'back', 'scarf']; }
+
     constructor(scene, bike) {
         this.scene = scene;
         this.bike = bike;
@@ -128,44 +188,182 @@ class OnFootBody {
         rider.scale.multiply(scale);
         const lean = (bike.riderSpec && bike.riderSpec.torsoLean) || 0;
         this.upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean, 0, 0));
-        this.into = this.upright.clone().invert();
-        rider.quaternion.copy(this.upright);
         this.kept.visor = StopScene.openHelmet(bike);
-        this.v = new THREE.Vector3();
-        this.turn = new THREE.Quaternion();
-        this.axis = new THREE.Vector3(1, 0, 0);
-        this.targets = { legs: { '-1': new THREE.Vector3(), 1: new THREE.Vector3() }, arms: { '-1': new THREE.Vector3(), 1: new THREE.Vector3() } };
-    }
-
-    // Body axes (x across, y up, z ahead) into the rider's own, from the joint `root`
-    from(root, x, y, z, out) { return out.set(x, y, z).applyQuaternion(this.into).add(root); }
-
-    update(walker) {
-        const { bike, rider } = this, speed = walker.speed, stride = OnFoot.stride(speed), run = Math.max(0, Math.min(1, (speed - 1.8) / 2));
-        let low = Infinity;
+        // (the foot that held the bike up, and the arms, as they were built: they are measured below)
+        for (const side of [-1, 1]) { bike.legs[side].rest(); bike.arms[side].rest(); }
+        const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+        this.hips = bike.legs[-1].root.clone().add(bike.legs[1].root).multiplyScalar(0.5);
+        this.waist = this.hips.clone().addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(this.upright.clone().invert()), 0.07);
+        // What turns with the shoulders, as it was built (a stand-in rider, all one body, has none of them)
+        this.upper = rider.children.filter(o => OnFootBody.UPPER.includes(o.name)).map(object => ({ object, position: object.position.clone(), quaternion: object.quaternion.clone(), scale: object.scale.clone() }));
+        const head = rider.children.find(o => o.name === 'head');
+        this.head = head ? { object: head, position: head.position.clone(), quaternion: head.quaternion.clone() } : null;
+        this.limbs = {};
         for (const side of [-1, 1]) {
-            const leg = bike.legs[side], arm = bike.arms[side], u = (walker.phase + (side > 0 ? 0.5 : 0)) % 1;
-            const foot = speed > 0 ? OnFoot.foot(u, stride, 0.1 + 0.16 * run) : { ahead: side * 0.03, up: 0 };
-            // (at a run the hips stay up and the feet leave the ground at the ends of the stride)
-            const long = leg.reach * 0.985, high = Math.sqrt(Math.max(0.01, long * long - (stride * (1 - 0.45 * run)) ** 2));
-            foot.up = Math.max(foot.up, high - Math.sqrt(Math.max(0.01, long * long - foot.ahead * foot.ahead)));
-            // (the heel lands first and the toe leaves last)
-            const tip = speed > 0 ? (u < 0.5 ? -0.32 * (1 - 4 * u) * (1 - 2 * u) + 0.35 * Math.max(0, 4 * u - 1.2) : 0.6 * (1 - 2 * (u - 0.5)) - 0.3 * (u - 0.5) * 2) * Math.min(1, stride / 0.35) : 0;
-            this.turn.setFromAxisAngle(this.axis, tip).premultiply(this.into);
-            const at = this.from(leg.root, side * 0.035, -(high - foot.up), foot.ahead, this.targets.legs[side]);
-            leg.place(at, this.turn.clone());
-            low = Math.min(low, this.v.copy(leg.root).applyQuaternion(this.upright).y - high - leg.drop);
-            // (each arm against its own side's leg, bent more on the run)
-            const swing = speed > 0 ? -Math.cos(2 * Math.PI * u) * (0.2 + 0.32 * run) * Math.min(1, stride / 0.35) : 0;
-            arm.place(this.from(arm.root, side * (0.12 + 0.05 * run) * arm.reach, -(0.93 - 0.36 * run) * arm.reach * Math.cos(swing), arm.reach * (0.08 + 0.3 * run + Math.sin(swing) * 0.9), this.targets.arms[side]), null);
+            const arm = bike.arms[side], leg = bike.legs[side];
+            this.limbs[side] = {
+                shoulder: arm.root.clone(), upper: arm.root.distanceTo(arm.middle), lower: arm.middle.distanceTo(arm.end),
+                // (the way the forearm goes into the glove as it holds the bar)
+                wrist: arm.end.clone().sub(arm.middle).normalize(),
+                boot: OnFootBody.bootOf(leg), leg: V(), arm: V(), turn: Q(), hand: Q()
+            };
         }
-        // A standing boot on the ground, the hips over the walker's place
-        const s = rider.scale.y;
-        this.v.copy(bike.legs[-1].root).add(bike.legs[1].root).multiplyScalar(0.5).applyQuaternion(this.upright);
-        rider.position.set(-this.v.x * s, -low * s - 0.015, -this.v.z * s);
-        this.group.position.set(walker.x, walker.y, walker.z);
-        this.group.rotation.set(0.05 * Math.min(1, speed) + 0.1 * run, walker.heading, 0, 'YXZ');
+        // Open hands for the fists that held the bar
+        this.hands = {};
+        for (const side of [-1, 1]) {
+            const fist = bike.arms[side].ends[0];
+            // (a stand-in's round glove stays)
+            if (!fist || !bike.modelled || typeof RiderDetail === 'undefined') continue;
+            this.glove = this.glove || new THREE.MeshStandardMaterial({ color: bike.riderSpec.gloveColor ?? 0x101014, roughness: 0.85, metalness: 0, vertexColors: true, ...RiderDetail.sheet() });
+            const hand = this.hands[side] = new THREE.Mesh(RiderDetail.hand(side), this.glove);
+            hand.castShadow = hand.receiveShadow = true;
+            hand.name = 'hand';
+            rider.add(hand);
+            fist.visible = false;
+        }
+        this.axes = new THREE.Matrix4();
+        this.t = 0;
+        this.turning = 0;
+        this.pushing = 0;
+        this.look = 0;
+        this.nod = 0;
+        this.last = null;
+        this.pelvis = Q(); this.chest = Q(); this.into = Q(); this.rel = Q(); this.q = Q(); this.q2 = Q();
+        this.e = new THREE.Euler(0, 0, 0, 'YXZ');
+        this.v = V(); this.v2 = V(); this.v3 = V(); this.across = V();
     }
+
+    // A boot about its ankle, laid flat: how far its heel and its toe reach, and the ankle over its sole
+    static bootOf(leg) {
+        const box = new THREE.Box3(), v = new THREE.Vector3(), flat = -(leg.ends[0] ? leg.ends[0].rotation.x : 0), c = Math.cos(flat), n = Math.sin(flat);
+        const m = new THREE.Matrix4();
+        for (const end of leg.ends) {
+            end.updateWorldMatrix(true, true);
+            const into = end.parent.matrixWorld.clone().invert();
+            end.traverse(o => {
+                if (!o.isMesh) return;
+                m.multiplyMatrices(into, o.matrixWorld);
+                const at = o.geometry.attributes.position;
+                for (let i = 0; i < at.count; i++) { v.fromBufferAttribute(at, i).applyMatrix4(m).sub(leg.end); box.expandByPoint(v.set(v.x, v.y * c - v.z * n, v.y * n + v.z * c)); }
+            });
+        }
+        // (he rolls off the ball of the foot, a little behind the boot's tip)
+        return box.isEmpty() ? { heel: 0.06, toe: 0.14, high: leg.drop, flat } : { heel: -box.min.z * 0.9, toe: box.max.z * 0.82, high: -box.min.y, flat };
+    }
+
+    // The walk's own axes (x his left, y up, z ahead, metres) into the rider's
+    inRider(x, y, z, out) { return out.set(x, y, z).sub(this.rider.position).applyQuaternion(this.into).divideScalar(this.rider.scale.y); }
+
+    turnOf(pitch, yaw, roll, out) { return out.setFromEuler(this.e.set(pitch, yaw, roll, 'YXZ')); }
+
+    // `look` {yaw, tilt}: where the player looks, which his head follows as far as a neck turns
+    update(walker, dt = 0, look = null) {
+        const { bike, rider } = this, g = OnFoot.gait(walker.speed), s = rider.scale.y, TAU = 2 * Math.PI, still = 1 - g.big;
+        this.t += dt;
+        const ease = rate => 1 - Math.exp(-rate * dt), near = (v, m) => Math.max(-m, Math.min(m, v));
+        if (this.last && dt > 0) {
+            this.turning += (near(OnFoot.wrap(walker.heading - this.last.heading) / dt, 4) - this.turning) * ease(8);
+            this.pushing += (near((walker.speed - this.last.speed) / dt, 6) - this.pushing) * ease(8);
+        }
+        this.last = { heading: walker.heading, speed: walker.speed };
+        // (`beat`: 1 as the left foot lands, -1 as the right does)
+        const phase = walker.phase, left = (phase + 0.5) % 1, beat = Math.cos(TAU * (left - 0.02)), run = g.run, big = g.big;
+        // Standing, he breathes and lets his weight go from one leg to the other
+        const breath = Math.sin(this.t * 1.7), rest = still * Math.sin(this.t * 0.37) * Math.min(1, this.t);
+        const ground = (x, z) => { const y = walker.world && walker.world.ground ? walker.world.ground(x, z, walker.y) : NaN; return Number.isFinite(y) ? near(y - walker.y, 0.32) : 0; };
+        const sin = Math.sin(walker.heading), cos = Math.cos(walker.heading);
+        const reach = bike.legs[1].reach * s * (0.996 - 0.014 * run);
+        const feet = {};
+        let sunk = 0;
+        for (const side of [-1, 1]) {
+            const L = this.limbs[side], b = L.boot, boot = { heel: b.heel * s, toe: b.toe * s, high: b.high * s };
+            const u = side > 0 ? left : phase, f = OnFoot.foot(u, g);
+            // (the feet fall nearly on one line at a walk, and apart where he stands)
+            const x = side * (0.058 - 0.02 * run + 0.062 * still), ahead = f.ahead + still * side * 0.035;
+            // The ground under the heel and the toe, so the boot lies on a slope and a step up is taken by the leg
+            const at = d => ground(walker.x + cos * x + sin * (ahead + d), walker.z - sin * x + cos * (ahead + d));
+            const heel = at(-boot.heel), toe = at(boot.toe), y = Math.max((heel * boot.toe + toe * boot.heel) / (boot.toe + boot.heel), 0.5 * (heel + toe));
+            const pitch = f.pitch + near(Math.atan2(toe - heel, boot.toe + boot.heel), 0.6) * (f.up > 0 ? 0.6 : 1), a = OnFoot.ankle(f.pitch, boot);
+            feet[side] = { x, y: y + a.up + f.up, z: ahead + a.on, pitch, down: f.up <= 0 };
+            if (f.up <= 0) sunk = Math.min(sunk, y);
+        }
+        this.sunk = (this.sunk || 0) + (sunk - (this.sunk || 0)) * (dt > 0 ? ease(12) : 1);
+        // The hips: over the leg he stands on, the swinging side a little low, turned with the leg that goes ahead
+        const sway = -Math.sin(TAU * (left - 0.06)) * -1, high = OnFoot.hipHeight(g, reach, { heel: this.limbs[1].boot.heel * s, toe: this.limbs[1].boot.toe * s, high: this.limbs[1].boot.high * s });
+        const lean = near(this.turning * walker.speed * 0.035, 0.2), push = near(this.pushing * 0.03, 0.12);
+        const hipX = (0.024 - 0.012 * run) * big * sway + rest * 0.035, hipY = high + OnFoot.bob(left, g) + this.sunk - 0.004 - Math.abs(rest) * 0.004;
+        this.turnOf(0.05 * run + push * 0.4, -beat * (0.085 + 0.05 * run) * big, sway * 0.055 * big + rest * 0.05 - lean * 0.5, this.pelvis);
+        rider.quaternion.copy(this.pelvis).multiply(this.upright);
+        this.into.copy(rider.quaternion).invert();
+        const seat = y => rider.position.set(hipX, y, 0.01 * big + 0.03 * run).sub(this.v.copy(this.hips).multiplyScalar(s).applyQuaternion(rider.quaternion));
+        seat(hipY);
+        // (no leg is drawn longer than it is: the hips come down to a foot on the ground they would leave)
+        let over = 0;
+        for (const side of [-1, 1]) {
+            const leg = bike.legs[side], f = feet[side], at = this.v.copy(leg.root).multiplyScalar(s).applyQuaternion(rider.quaternion).add(rider.position);
+            const flat = Math.hypot(f.x - at.x, f.z - at.z), long = leg.reach * s * 0.996;
+            if (f.down) over = Math.max(over, at.y - f.y - Math.sqrt(Math.max(0.02, long * long - flat * flat)));
+        }
+        if (over > 0) seat(hipY - over);
+        for (const side of [-1, 1]) {
+            const leg = bike.legs[side], f = feet[side], L = this.limbs[side], out = side * (0.09 + 0.09 * still);
+            this.turnOf(-f.pitch, out, 0, this.q).premultiply(this.into);
+            L.turn.copy(this.q).multiply(this.q2.setFromAxisAngle(this.v3.set(1, 0, 0), L.boot.flat));
+            leg.place(this.inRider(f.x, f.y, f.z, L.leg), L.turn, 0, null, this.v2.set(side * (0.1 + 0.06 * still), 0.1, 1).applyQuaternion(this.into));
+        }
+        // The shoulders: against the hips, upright over them
+        const slope = near(-this.sunk * 0.25, 0.08);
+        this.turnOf(-0.05 + 0.03 * big + 0.16 * run + push + slope + 0.006 * breath * still, beat * (0.075 + 0.13 * run) * big + rest * 0.03, -sway * 0.02 * big - rest * 0.02 - lean, this.chest);
+        const U = this.rel.copy(this.into).multiply(this.chest).multiply(this.upright), W = this.waist;
+        for (const part of this.upper) {
+            part.object.position.copy(part.position).sub(W).applyQuaternion(U).add(W);
+            part.object.quaternion.copy(U).multiply(part.quaternion);
+            if (part.object.name === 'torso') part.object.scale.set(part.scale.x * (1 + 0.004 * breath), part.scale.y, part.scale.z * (1 + 0.014 * breath));
+        }
+        if (this.head) {
+            const wide = look ? near(OnFoot.wrap(look.yaw - walker.heading), Math.PI) : 0;
+            // (what lies behind him he does not look round for)
+            const to = Math.abs(wide) > 2.1 ? 0 : near(wide, 0.95) * (0.35 + 0.65 * still), down = look ? near(look.tilt - 0.18, 0.5) * 0.5 : 0;
+            this.look += (to + near(this.turning * 0.12, 0.3) * big - this.look) * ease(5);
+            this.nod += (down + 0.06 * run - this.nod) * ease(5);
+            this.head.object.position.copy(this.head.position).sub(W).applyQuaternion(U).add(W).addScaledVector(this.v.set(0, 0, 1).applyQuaternion(this.into), -0.028);
+            this.head.object.quaternion.copy(this.turnOf(this.nod + 0.012 * big * Math.cos(2 * TAU * left), this.look, -lean * 0.3 + rest * 0.03, this.q)).premultiply(this.into);
+        }
+        // Each arm against its own side's leg, the elbow behind it a moment late; bent and carried across him at a run
+        const chest = this.v3;
+        for (const side of [-1, 1]) {
+            const arm = bike.arms[side], L = this.limbs[side], u = side > 0 ? left : phase, wave = d => -Math.cos(TAU * (u - 0.02 - d));
+            if (this.upper.length) arm.root.copy(L.shoulder).sub(W).applyQuaternion(U).add(W);
+            const swing = (0.05 + wave(0) * (0.33 + 0.27 * run) - 0.24 * run) * big + still * (0.03 + 0.012 * breath);
+            const bend = (0.22 + 0.13 * (1 + wave(0.05)) * (1 - run)) * big + (1.62 + 0.25 * wave(0.05)) * run + still * 0.24;
+            const wide = 0.1 + 0.05 * run + 0.015 * still, across = -(0.03 * big + 0.34 * run * (0.75 + 0.35 * wave(0)));
+            // (the upper arm turned back or ahead from hanging, then the forearm ahead of it by the bend)
+            const a1 = swing, a2 = swing + bend;
+            chest.set(side * Math.sin(wide) * L.upper + side * Math.sin(across) * L.lower, -Math.cos(a1) * Math.cos(wide) * L.upper - Math.cos(a2) * Math.cos(across) * L.lower, Math.sin(a1) * L.upper + Math.sin(a2) * L.lower);
+            const turn = this.q.copy(this.into).multiply(this.chest);
+            const to = L.arm.copy(chest).applyQuaternion(turn).add(arm.root);
+            const back = this.v2.set(side * 0.18, -0.1, -1).applyQuaternion(turn);
+            arm.place(to, null, 0, null, back);
+            // The glove on the end of the forearm, its palm to his side
+            const fore = this.v.copy(arm.at()).sub(arm.mid()).normalize();
+            L.hand.setFromUnitVectors(L.wrist, fore);
+            this.q2.setFromAxisAngle(fore, side * OnFootBody.PALM);
+            arm.place(to, L.hand.premultiply(this.q2), 0, null, back);
+            const hand = this.hands[side];
+            if (hand) {
+                // (the fingers on along the forearm, the thumb ahead, the palm to his side)
+                const up = this.v.copy(arm.at()).sub(arm.mid()).normalize().negate(), front = this.v2.set(-side * 0.35, 0, 1).applyQuaternion(turn);
+                front.addScaledVector(up, -front.dot(up)).normalize();
+                hand.quaternion.setFromRotationMatrix(this.axes.makeBasis(this.across.crossVectors(up, front), up, front));
+                hand.position.copy(arm.at());
+            }
+        }
+        this.group.position.set(walker.x, walker.y, walker.z);
+        this.group.rotation.set(0, walker.heading, 0, 'YXZ');
+    }
+
+    // How far a hand that held the bar turns for its palm to lie to his side (radians)
+    static get PALM() { return 1.25; }
 
     close() {
         const { bike, rider, kept } = this;
@@ -173,8 +371,12 @@ class OnFootBody {
         rider.position.copy(kept.position);
         rider.quaternion.copy(kept.quaternion);
         rider.scale.copy(kept.scale);
+        for (const part of this.upper) { part.object.position.copy(part.position); part.object.quaternion.copy(part.quaternion); part.object.scale.copy(part.scale); }
+        if (this.head) { this.head.object.position.copy(this.head.position); this.head.object.quaternion.copy(this.head.quaternion); }
+        for (const side of [-1, 1]) if (this.hands[side]) { rider.remove(this.hands[side]); bike.arms[side].ends[0].visible = true; }
+        if (this.glove) this.glove.dispose();
         StopScene.shutHelmet(bike, kept.visor);
-        for (const side of [-1, 1]) { bike.legs[side].rest(); bike.arms[side].rest(); }
+        for (const side of [-1, 1]) { bike.arms[side].root.copy(this.limbs[side].shoulder); bike.legs[side].rest(); bike.arms[side].rest(); }
         this.scene.remove(this.group);
     }
 }
@@ -475,7 +677,7 @@ class OnFootSession {
         if (!this.fade) w.step(Math.min(dt, 0.1), c, this.yaw);
         if (this.fade) this.stepFade(dt);
         if (this.place) this.place.step(dt, w.x, w.z);
-        this.body.update(w);
+        this.body.update(w, dt, { yaw: this.yaw, tilt: this.tilt });
         if (this.words && Math.hypot(w.x - this.wordsFrom.x, w.z - this.wordsFrom.z) > 0.9) { this.words.remove(); this.words = null; }
         const to = this.view(this.to || (this.to = {}));
         if (this.t < 1) {

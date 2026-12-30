@@ -848,10 +848,10 @@ class StopScene {
         if (!visor) return null;
         const kept = { position: visor.position.clone(), rotation: visor.rotation.clone(), head: null };
         visor.rotation.x -= StopScene.VISOR_UP;
-        visor.position.y += 0.05;
-        visor.position.z -= 0.02;
+        visor.position.y += 0.012;
+        visor.position.z -= 0.008;
         if (visor.parent) {
-            kept.head = StopScene.head();
+            kept.head = RiderDetail.head();
             visor.parent.add(kept.head);
         }
         return kept;
@@ -863,30 +863,6 @@ class StopScene {
         bike.visor.rotation.copy(kept.rotation);
         if (kept.head && kept.head.parent) kept.head.parent.remove(kept.head);
         kept.head = null;
-    }
-
-    // One geometry and one material for every head: they are kept for the page
-    static head() {
-        if (!StopScene.headParts) {
-            const geometry = new THREE.SphereGeometry(1, 40, 30), at = geometry.attributes.position, colors = new Float32Array(at.count * 3);
-            const cloth = new THREE.Color(0x141519), skin = new THREE.Color(0xa87a5e), glass = new THREE.Color(0x07080a);
-            for (let i = 0; i < at.count; i++) {
-                const x = at.getX(i), y = at.getY(i), z = at.getZ(i), front = z > 0.1;
-                // (two lenses with a bridge between, inside the band the cloth leaves open; the nose under them)
-                const lens = front && y > -0.02 && y < 0.3 && (Math.abs(Math.abs(x) - 0.42) < 0.3 || y > 0.14);
-                const open = front && y > -0.2 && y < 0.36 && Math.abs(x) < 0.86;
-                const nose = front && !lens ? Math.exp(-(((x / 0.13) ** 2) + ((y + 0.1) / 0.13) ** 2)) * 0.16 : 0;
-                (lens ? glass : open ? skin : cloth).toArray(colors, i * 3);
-                const out = 1 + (lens ? 0.05 : 0) + nose;
-                at.setXYZ(i, x * 0.082 * out, y * 0.108, z * 0.094 * out + 0.012);
-            }
-            geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-            geometry.computeVertexNormals();
-            StopScene.headParts = { geometry, material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 }) };
-        }
-        const mesh = new THREE.Mesh(StopScene.headParts.geometry, StopScene.headParts.material);
-        mesh.name = 'head';
-        return mesh;
     }
 
     // The limbs of a rider who stands: the legs straight down, the arms at the sides

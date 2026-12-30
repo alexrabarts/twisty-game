@@ -309,6 +309,7 @@ const BikeModels = (() => {
       visor_accent: colour(spec.visorAccent ?? visor, 0.06, 0.45, { envMapIntensity: 2.0 }),
     };
     const finish = (source) => wear[source.name] || wear.suit;
+    const cloth = new Set(typeof RiderDetail !== "undefined" ? RiderDetail.CLOTH.map((name) => wear[name]) : []);
     // A part in the cut the outfit names (`<part>_<style>`), under the part's
     // plain name, which is what the rest of the game finds it by
     const worn = (name, style, parent) => {
@@ -415,6 +416,7 @@ const BikeModels = (() => {
       });
       rider.add(scarf);
     }
+    rider.traverse((o) => { if (o.isMesh && cloth.has(o.material)) o.userData.cloth = true; });
     return { rider, helmet, visor: meshOf(helmet, wear.visor), limbs, arms, legs };
   }
 
@@ -481,6 +483,7 @@ const BikeModels = (() => {
     if (!frame) throw new Error("bike body has no painted part");
     const spec = pose(vehicle.riderSpec, vehicle.model, level);
     const seated = seat(spec, level, riderModel);
+    if (!far && typeof RiderDetail !== "undefined") RiderDetail.clothe(seated.rider);
     // A detailed bike turns on its own axles; a procedural kind's file was
     // made to the procedural bike's
     const axles = BIKE_MODELS[vehicle.model] ? { rear: axle(level, "wheel_rear"), front: axle(level, "wheel_front") } : vehicle.axles;
