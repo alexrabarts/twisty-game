@@ -4500,3 +4500,10 @@ Measured in a page: a planted foot moves 0.02 mm a frame, no leg is drawn longer
 - The ground under a verge (PR 228) ended over open air where neither a wall nor a slope starts at the road's edge. A concrete face closes it down to the land.
 - `world-spikes` now reads a viaduct's stone face under an edge (`archAt`, which it already had) and a concrete face across a wall's end as closed: 28 of the 34 places it named on the Tremola had stone 3 cm from the edge.
 - Tremola: faces in mouths 5 to 3 (limit 3), edges over air 34 to 4 (limit 6). Gadmen to Innertkirchen: faces 4 to 2. Wall ends with an open side: 11 to 9 (limit 2), still open.
+
+## White water on a slope (2026-12-30)
+
+- The owner's picture of the Reuss at Andermatt to Göschenen km 3.6 (13 to 30 m of fall in 100 m): dark, shining water with thin bright lines. From a fall of about 7 in 100 the stream's shader now breaks into rapids (`streamSteep`, all of it at about 25 in 100): foam in soft heaps with darker tongues, a pale body with air in it, 85 % less of the sky's reflection, a rougher surface.
+- More movement: the main sheet runs up to twice as fast, the finer sheet runs too, and a third sheet of surges runs down faster than both. Its patches live 4 s, so no patch rides the river from end to end.
+- Foam runs on into the pool below a rapid and thins out over `FOAM_M` 22 m (`Streams.whites`). It ended in a line across the river before.
+- No boulder specks in a rapid. Seen in WebGL and WebGPU. The frame cost of the third sheet (4 more texture reads on stream pixels) is not measured.

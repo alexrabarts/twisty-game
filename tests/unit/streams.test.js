@@ -199,6 +199,16 @@ describe('a stream as drawn', () => {
         expect(wet.every(c => c === 1)).toBe(true);
     });
 
+    test('foam runs on down from a rapid and thins out, and never takes white from a slope', () => {
+        const n = 12, run = { n, x: Float32Array.from({ length: n }, (_, i) => i * 6), z: new Float32Array(n), slope: Float32Array.from({ length: n }, (_, i) => (i === 3 ? 0.3 : 0.01)) };
+        const white = Streams.whites(run);
+        expect(white[3]).toBeCloseTo(Streams.whiteOf(0.3), 5);
+        expect(white[2]).toBeCloseTo(Streams.whiteOf(0.01), 5);
+        for (let i = 4; i < n; i++) expect(white[i]).toBeLessThanOrEqual(white[i - 1]);
+        expect(white[5]).toBeGreaterThan(0.2);
+        expect(white[11]).toBeLessThan(0.1);
+    });
+
     test('a fall is white and fast, a flat river neither', () => {
         const r = runs[0], at = x => r.x.findIndex(v => v >= x);
         expect(Streams.whiteOf(r.slope[at(515)])).toBeGreaterThan(0.95);
