@@ -20,14 +20,15 @@ import { stagesFor } from '../helpers/world-stages.js';
 // (measured 2026-12-18 with the fill and the wings at the bridge ends; origin/main reads 20 to 156 voids, 8 to 77 faces and
 // 12 to 114 seams a stage on the same read. The table did not exist before this change.
 // 2026-12-22: 10 faces and 7 seams fewer, as the fills keep out of the ride's own other legs.
-// 2026-12-25: 93 faces fewer: a bank's end that stands on the land keeps its place)
+// 2026-12-25: 93 faces fewer: a bank's end that stands on the land keeps its place.
+// 2026-12-30: 24 fewer over three stages, with the rows of a gully kept)
 const KNOWN = {
     'gotthard-north': { voids: 15, faces: 8 },
     tremola: { voids: 4, faces: 5 },
-    'airolo-lookout': { voids: 7, faces: 14 },
+    'airolo-lookout': { voids: 2, faces: 14 },
     'lookout-andermatt': { voids: 25, faces: 10 },
-    'andermatt-goeschenen': { voids: 8, faces: 3 },
-    'goeschenen-susten': { voids: 17, faces: 14, seams: 1 },
+    'andermatt-goeschenen': { voids: 7, faces: 3 },
+    'goeschenen-susten': { voids: 1, faces: 12 },
     'susten-gadmen': { voids: 33, faces: 6 },
     'gadmen-innertkirchen': { voids: 8, faces: 4 },
     'innertkirchen-guttannen': { voids: 12, faces: 1 },

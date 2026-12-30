@@ -40,7 +40,7 @@ const SIDE_NODE_M = 250;
 export const KNOWN = Object.freeze({
     'tremola': { bands: 10, ledges: 4, see: 4, steps: 12, overlaps: 15, loose: 4, markings: 10, landIn: 5 },
     'gotthard-north': { bands: 4, ledges: 5, see: 4, steps: 9, overlaps: 7, loose: 7, markings: 1, landIn: 2 },
-    'airolo-lookout': { bands: 4, ledges: 3, see: 2, steps: 7, overlaps: 12, loose: 3, markings: 4, landIn: 3 },
+    'airolo-lookout': { bands: 2, see: 2, steps: 7, overlaps: 12, loose: 3, markings: 4, landIn: 3 },
     'lookout-andermatt': { bands: 7, ledges: 3, see: 3, proud: 1, steps: 11, overlaps: 8, loose: 7, markings: 1, landIn: 2 },
     'andermatt-goeschenen': { bands: 10, see: 5, proud: 1, steps: 10, overlaps: 14, loose: 2, markings: 3, landIn: 3 },
     'goeschenen-susten': { bands: 8, ledges: 8, see: 4, steps: 4, overlaps: 18, loose: 1, markings: 28, landIn: 1 },
