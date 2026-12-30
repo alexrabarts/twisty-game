@@ -279,8 +279,10 @@ class LandShade {
             // The no-post path mixes fog after the colour is encoded to sRGB (Graphics.render does the same for the fog)
             if (graphics && !graphics.postEnabled) u.uHazeColor.value.convertLinearToSRGB();
         }
-        if (group) LandShade.hazeTree(group);
+        // (what is hidden is not drawn, and takes the haze in the frame that shows it. Every HAZE_WHOLE-th frame all of it)
+        if (group) LandShade.hazeTree(group, (LandShade.frames = (LandShade.frames || 0) + 1) % LandShade.HAZE_WHOLE !== 1);
     }
+    static get HAZE_WHOLE() { return 30; }
 
     // The haze in GLSL: the fragment's colour c at view-space position p goes toward the air (LandShade.HAZE). The
     // optical depth of an exponential haze along a ray from the eye (height eyeY) to the fragment (dy higher) over
@@ -364,12 +366,13 @@ vec3 worldHaze(vec3 c, vec3 p) {
     }
 
     // Every material under a group takes the haze (LandShade.haze); cheap once all have it
-    static hazeTree(group) {
-        group.traverse(o => {
-            if (!o.material) return;
-            if (Array.isArray(o.material)) o.material.forEach(m => LandShade.haze(m));
-            else LandShade.haze(o.material);
-        });
+    // (`seen`: only what is not hidden)
+    static hazeTree(group, seen = false) {
+        if (seen && !group.visible) return;
+        const m = group.material, all = group.children;
+        if (Array.isArray(m)) for (const one of m) LandShade.haze(one);
+        else if (m && !m.userData.haze) LandShade.haze(m);
+        for (let i = 0; i < all.length; i++) LandShade.hazeTree(all[i], seen);
     }
 
     // A world copy of a model's parts ([{geometry, material}]) whose materials take the haze: a model's own materials
@@ -547,7 +550,11 @@ vec4 landCrowns(vec2 p, float size) {
 // The crowns at a distance: of a size that holds ${f(F.crownPx)} of the distance, doubled a step at a time, two steps mixed
 vec4 landWood(vec2 p, float dist, float least) {
     float step2 = log2(max(1.0, dist * ${f(F.crownPx)} / least)), size = least * pow(2.0, floor(step2));
-    return mix(landCrowns(p, size), landCrowns(p, size * 2.0), smoothstep(0.3, 0.7, fract(step2)));
+    float way = smoothstep(0.3, 0.7, fract(step2));
+    // (each is read only where it shows: over the most of a wood one of them does)
+    if (way <= 0.0) return landCrowns(p, size);
+    if (way >= 1.0) return landCrowns(p, size * 2.0);
+    return mix(landCrowns(p, size), landCrowns(p, size * 2.0), way);
 }`;
     }
 

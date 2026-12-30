@@ -75,7 +75,8 @@ const GroundCover = {
         const u = GroundCover.uniforms;
         if (on && !u.tCoverPattern.value) {
             const { pattern, bend } = GroundCover.pattern();
-            const anisotropy = game && game.renderer && game.renderer.capabilities ? game.renderer.capabilities.getMaxAnisotropy() : 8;
+            const most = typeof GroundTex !== 'undefined' ? GroundTex.ANISOTROPY : 8;
+            const anisotropy = game && game.renderer && game.renderer.capabilities ? Math.min(most, game.renderer.capabilities.getMaxAnisotropy()) : most;
             u.tCoverPattern.value = GroundCover.texture(pattern, anisotropy);
             u.tCoverBend.value = GroundCover.texture(bend, anisotropy);
         }
@@ -208,6 +209,9 @@ const GroundCover = {
         const lum = c => Math.round((0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) * 10000) / 10000;
         const G = GroundCover;
         Object.assign(shader.uniforms, G.uniforms);
+        // (where the ground's own textures are read, GroundTex from its medium level, they draw the blades and stones: this
+        // pattern under them could not be told from none, and cost 0.6 to 1.6 ms)
+        const alone = shader.fragmentShader.includes('uniform float uGround;') ? ' && uGround < 1.5' : '';
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', `#include <common>
 uniform float uGroundCover;
@@ -240,7 +244,7 @@ if (uGroundCover > 0.0) {
         macro *= 0.9 + 0.2 * m3;
         coverNear = uGroundCover * (1.0 - smoothstep(${f(G.NEAR_M)}, ${f(G.FAR_M)}, coverDist)) * (1.0 - smoothstep(0.42, 0.56, 1.0 - abs(up.y)));
         vec3 surface = macro;
-        if (coverNear > 0.0) {
+        if (coverNear > 0.0${alone}) {
             // Two readings of the pattern, one turned and larger, crossing over in patches, so no repeat lines up
             vec2 q = p / ${f(G.PATTERN_M)};
             vec2 r = mat2(0.8, -0.6, 0.6, 0.8) * p / ${f(G.PATTERN_M * 1.73)} + 0.31;

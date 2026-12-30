@@ -1339,8 +1339,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
         let list = s.list;
         const moved = list ? Math.hypot(eye.x - list.x, eye.z - list.z) : Infinity;
         if (moved > R.LIST_M || list.old) {
-            list = s.list = { x: eye.x, z: eye.z, wanted: R.wanted(L, eye, s.card ? GpuGrass.reach(s.level, game.quality) : 0, moved > 0 && moved < R.JUMP_M ? { x: (eye.x - list.x) / moved, z: (eye.z - list.z) / moved } : null), keys: new Set() };
-            for (const w of list.wanted) list.keys.add(w.key);
+            list = s.list = { x: eye.x, z: eye.z, wanted: R.wanted(L, eye, s.card ? GpuGrass.reach(s.level, game.quality) : 0, moved > 0 && moved < R.JUMP_M ? { x: (eye.x - list.x) / moved, z: (eye.z - list.z) / moved } : null), keys: new Map() };
+            for (const w of list.wanted) list.keys.set(w.key, w);
             for (const [key, chunk] of s.chunks) if (!list.keys.has(key)) { if (chunk.cells) GpuGrass.lift(chunk, s.chunks); R.free(chunk); s.chunks.delete(key); }
             if (s.job && !list.keys.has(s.job.key)) s.job = null;
             s.whole = false;
@@ -1403,14 +1403,15 @@ reflectedLight.indirectDiffuse *= uIndirect;
         if (s.card) { GpuGrass.frame(game); GpuStock.frame(game); return; }
         const frustum = R.frustum || (R.frustum = new THREE.Frustum()), view = R.view || (R.view = new THREE.Matrix4());
         frustum.setFromProjectionMatrix(view.multiplyMatrices(game.camera.projectionMatrix, game.camera.matrixWorldInverse));
-        for (const w of wanted) {
-            const chunk = s.chunks.get(w.key);
-            if (!chunk) continue;
+        // (the chunks that are made and hold something: most of what is wanted is bare road, meadow or air)
+        for (const [key, chunk] of s.chunks) {
+            if (!chunk.drawn.length) continue;
             const seen = frustum.intersectsSphere(chunk.sphere);
             if (chunk.from !== undefined) R.rise(chunk, now);
             // (how far off a chunk is changes with the list alone, and so does what is drawn of it)
             if (chunk.at !== list) {
                 chunk.at = list;
+                const w = list.keys.get(key);
                 for (const mesh of chunk.drawn) {
                     const kind = mesh.userData.kind, solid = /^(rock|slab|chip|shrub)/.test(kind);
                     const reach = kind.startsWith('shrub') ? L.shrub : kind.startsWith('flower') ? L.flower : kind.startsWith('chip') ? L.chip : kind.startsWith('slab') ? L.crag : kind.startsWith('grass') ? L.grass : Infinity;

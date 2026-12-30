@@ -987,6 +987,13 @@ class ParkedCars {
     }
 
     // One InstancedMesh of `count` slots (none drawn until update) of a geometry, in a material, with or without a colour each
+    // A mesh of no cars is a draw all the same, one for each of its materials and shadow maps: a quarter of a ride's draws
+    // were for cars that stood in no picture. Its first few are left, which make its programs on the way and not at the stop
+    static show(mesh) {
+        const seen = mesh.userData.looks = (mesh.userData.looks || 0) + 1;
+        mesh.visible = mesh.count > 0 || seen <= 3;
+    }
+
     static instanced(geometry, material, count, colored, name) {
         const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, count));
         mesh.name = name;
@@ -1192,6 +1199,7 @@ class ParkedCars {
             };
             farList.forEach((e, k) => put(mesh, k, e.v));
             mesh.count = farList.length;
+            ParkedCars.show(mesh);
             mesh.instanceMatrix.needsUpdate = true;
             if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
             this.triangles += mesh.count * mesh.userData.triangles;
@@ -1199,6 +1207,7 @@ class ParkedCars {
                 const drawn = list.filter(e => set.has(e));
                 drawn.forEach((e, k) => put(part, k, e.v));
                 part.count = drawn.length;
+                ParkedCars.show(part);
                 part.instanceMatrix.needsUpdate = true;
                 if (part.instanceColor) part.instanceColor.needsUpdate = true;
                 this.triangles += part.count * part.userData.triangles;

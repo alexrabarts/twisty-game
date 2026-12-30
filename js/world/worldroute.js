@@ -671,10 +671,9 @@ class WorldRoute extends PolylineRoute {
         const dx = b.x - a.x, dz = b.z - a.z;
         const nax = Math.cos(a.heading), naz = -Math.sin(a.heading);
         const ex = Math.cos(b.heading) - nax, ez = -Math.sin(b.heading) - naz;
-        const cross = (ux, uz, vx, vz) => ux * vz - uz * vx;
-        const A = -cross(dx, dz, ex, ez);
-        const B = cross(wx, wz, ex, ez) - cross(dx, dz, nax, naz);
-        const C = cross(wx, wz, nax, naz);
+        const A = -(dx * ez - dz * ex);
+        const B = (wx * ez - wz * ex) - (dx * naz - dz * nax);
+        const C = wx * naz - wz * nax;
         const eps = 1e-9;
         let r0 = NaN, r1 = NaN;
         if (Math.abs(A) < 1e-12) {
@@ -690,7 +689,8 @@ class WorldRoute extends PolylineRoute {
             r1 = q !== 0 ? C / q : NaN;
         }
         let found = null;
-        for (const t of [r0, r1]) {
+        for (let k = 0; k < 2; k++) {
+            const t = k ? r1 : r0;
             if (!(t >= -eps && t <= 1 + eps)) continue;
             const u = Math.max(0, Math.min(1, t));
             const nx = nax + u * ex, nz = naz + u * ez;
