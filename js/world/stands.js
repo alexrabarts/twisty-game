@@ -16,7 +16,7 @@ const Stands = {
     // The cells the stands of a leg are kept by (m), and how near a stand of the photos one of the found ones may lie
     CELL_M: 64,
     APART_M: 160,
-    TONES: Object.freeze([[0.5, 0.47, 0.41], [0.46, 0.45, 0.42], [0.45, 0.44, 0.41], [0.44, 0.43, 0.41]]),
+    TONES: Object.freeze([[0.48, 0.465, 0.435], [0.46, 0.45, 0.42], [0.45, 0.44, 0.41], [0.44, 0.43, 0.41]]),
     // Metres past its half lengths a stand's ragged edge can reach, as a share of them
     EDGE: [0.8, 1.08],
     RAGGED: 0.09,
@@ -25,8 +25,8 @@ const Stands = {
     // x, z the middle; heading of its long axis (rad, as a road's: forward is (sin, cos)); along and across its lengths (m);
     // bare the share that is stone (1 all of it); tone its colour (sRGB)
     SITES: Object.freeze([
-        // Over the bends west of the Furka: pale dust and stones to the drop
-        Object.freeze({ id: 'furka-west', stages: ['grimsel-furka', 'furka-hospental'], x: -13571, z: 6713, heading: 0.92, along: 37, across: 27, bare: 1, tone: [0.53, 0.49, 0.42] }),
+        // Over the bends west of the Furka: pale grey dust and stones to the drop
+        Object.freeze({ id: 'furka-west', stages: ['grimsel-furka', 'furka-hospental'], x: -13571, z: 6713, heading: 0.92, along: 37, across: 27, bare: 1, tone: [0.49, 0.485, 0.47] }),
         // The shoulder opposite the stop on the Furka: grey chippings, half under turf
         Object.freeze({ id: 'furka-shoulder', stages: ['grimsel-furka', 'furka-hospental'], x: -12710, z: 6270, heading: 0.6, along: 19, across: 13, bare: 0.6, tone: [0.46, 0.45, 0.42] }),
         // Beside the falls under the Furka
