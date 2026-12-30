@@ -294,8 +294,10 @@ Object.defineProperties(WorldLooks, {
             // Legs 14 and 15 (worlds/furka): leg 13's high-pass land, haze and sky (the same rock above the tree line). Two
             // photos down to Gletsch have green slopes under the gold of the pass, and dark green alder on them: the low
             // grass is the Susten's, and the bushes (the map's Gebueschwald, cover openForest) darker than leg 13's
-            'grimsel-furka': Object.freeze({ from: 'guttannen-grimsel', palette: Object.freeze({ forest: [0.16, 0.21, 0.14], openForest: [0.2, 0.235, 0.15], grass: [0.235, 0.265, 0.16], dry: [0.4, 0.354, 0.272], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), photos: 2 }),
-            'furka-hospental': Object.freeze({ from: 'guttannen-grimsel', palette: Object.freeze({ forest: [0.16, 0.21, 0.14], openForest: [0.2, 0.235, 0.15], grass: [0.235, 0.265, 0.16], dry: [0.4, 0.354, 0.272], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), photos: 0 }),
+            // (`high`: of twelve photos over the pass the six of summer are green to the crags and the six of autumn gold from
+            // the valley up: between the two, green below and gold on top)
+            'grimsel-furka': Object.freeze({ from: 'guttannen-grimsel', high: 0.5, palette: Object.freeze({ forest: [0.16, 0.21, 0.14], openForest: [0.2, 0.235, 0.15], grass: [0.235, 0.265, 0.16], dry: [0.4, 0.354, 0.272], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), photos: 2 }),
+            'furka-hospental': Object.freeze({ from: 'guttannen-grimsel', high: 0.5, palette: Object.freeze({ forest: [0.16, 0.21, 0.14], openForest: [0.2, 0.235, 0.15], grass: [0.235, 0.265, 0.16], dry: [0.4, 0.354, 0.272], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), photos: 0 }),
             // Legs 16 to 18 (worlds/medel): the Urseren side and the Vorderrhein valley in the Furka's
             // colours, until their photos are matched
             'hospental-oberalp': Object.freeze({ from: 'furka-hospental', photos: 0 }),

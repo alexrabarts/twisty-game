@@ -4577,3 +4577,10 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - **Measured** (`world-spikes` counts, before to after): overhangs airolo-lookout 8 to 6, goeschenen-susten 5 to 3, susten-gadmen 13 to 11, andermatt-goeschenen 4 to 2, lookout-andermatt 7 to 7. Setback down by 2 or 3 on each. Flaps up by 2 on airolo-lookout (0.6 and 1.0 m, s 10744 and 1798) and by 1 on lookout-andermatt (0.7 m, s 15173): small gaps where a new wall ends.
 - **Left** on airolo-lookout: s 4397 (2.8 m), 6507 (2.2 m), 10606 (1.9 m), 5084 and 4471 twice (1.1 m).
 - `world-meshes`: the stone material's key is `land2-002` since the tube railings.
+
+## More rock on the high slopes, and a greener Furka (2026-12-30)
+
+- **Outcrops** (`LandShade.FAR.ribM`): bare rock broke out of far slopes at one density at every height, in the slope's own brown. From 1,700 m, in full from 2,400 m, it now starts on gentler ground, covers more of it, is cut sharper from the grass and is grey. No texture and no triangle more: a few sums in the far land's shader. The first try (from 1,700 to 2,300 m, paler) made the Furka a slope of rock, where the photos have turf with rock in it.
+- **Furka** (legs 14 and 15, and 16 to 18, which take its row): `high` 0.5 in place of 0.75. Of twelve photos over the pass, six are of summer (green to the crags) and six of autumn (gold). The land stands between the two, green below and gold on top. `world-land-seams` passes on both legs.
+- **Tables brought down** after the gully fix: `world-bridge-ends` voids airolo-lookout 7 to 2, andermatt-goeschenen 8 to 7, goeschenen-susten 17 to 1 with faces 14 to 12 and seams 1 to 0; `world-meets` airolo-lookout bands 4 to 2, ledges 3 to 0.
+- `world-side-roads` airolo-lookout j13: the one crash is a rider into the diversion sign, which stands there on purpose; the test does not know the diversions yet.
