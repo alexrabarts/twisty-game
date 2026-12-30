@@ -14,7 +14,6 @@ const read = name => readFileSync(new URL(`../../js/${name}`, import.meta.url), 
 const markup = `
     <p id="raceTimer">0:00.00</p>
     <span id="hudGates"><span id="hudGatePips"></span><b id="hudGateCount">0/5</b></span>
-    <span id="score">0</span><span id="comboDisplay"></span>
     <div id="hudSpeed" data-band="-1"><svg><path id="speedFill"/></svg><span id="speed">0</span></div>
     <div id="startCard"><div id="startLeg"></div></div>
     <div id="callouts"></div>
@@ -40,12 +39,6 @@ describe('HudRules', () => {
         expect(HudRules.number(1636, { sign: true })).toBe('+1,636');
         expect(HudRules.number(-3, { sign: true })).toBe('-3');
         expect(HudRules.number(41.25, { digits: 1 })).toBe('41.3');
-        // A section of no time, no length or a few milliseconds earns finite points, the speed bonus capped
-        expect(HudRules.checkpointPoints(800, 0, 2)).toBe(200);
-        expect(HudRules.checkpointPoints(Infinity, 30, 1)).toBe(100);
-        expect(HudRules.checkpointPoints(800, 0.001, 1)).toBe(100 + Math.floor((HudRules.SECTION_KMH_MAX - 60) * 1.5));
-        expect(HudRules.checkpointPoints(1000, 36, 1.5)).toBe(Math.round((100 + 60) * 1.5));
-        for (const [d, t, m] of [[800, 0, 1], [0, 0, 1], [800, -1, 5], [NaN, 2, 1], [800, 2, NaN]]) expect(Number.isFinite(HudRules.checkpointPoints(d, t, m))).toBe(true);
         // The pages that write numbers into the HUD and the run's boxes do it through HudRules.number only
         for (const file of ['main.js', 'hud.js']) {
             const src = read(file);

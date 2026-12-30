@@ -44,21 +44,6 @@ const HudRules = {
         return sign && value > 0 ? `+${text}` : text;
     },
 
-    // The fastest average a section is credited at (km/h): two gates passed in one tick after a put-down, or a
-    // section of no time, is no proof of speed
-    SECTION_KMH_MAX: 250,
-
-    // Style points for passing a checkpoint: 100, plus 1.5 for each km/h the section's average speed is over 60,
-    // times the combo multiplier. A section of no time or no length earns the 100 alone
-    checkpointPoints(distanceM, sectionS, multiplier = 1) {
-        let base = 100;
-        if (Number.isFinite(distanceM) && Number.isFinite(sectionS) && distanceM > 0 && sectionS > 0) {
-            const kmh = Math.min(HudRules.SECTION_KMH_MAX, (distanceM / sectionS) * 3.6);
-            base += Math.floor(Math.max(0, kmh - 60) * 1.5);
-        }
-        return Math.round(base * (Number.isFinite(multiplier) ? multiplier : 1));
-    },
-
     // m:ss.t for a stage clock in milliseconds
     stageClock(ms) {
         const tenths = Math.max(0, Math.floor(ms / 100));
@@ -243,8 +228,6 @@ class Hud {
         const byId = id => doc.getElementById(id);
         this.el = {
             timer: byId('raceTimer'),
-            score: byId('score'),
-            combo: byId('comboDisplay'),
             speed: byId('speed'),
             speedBox: byId('hudSpeed'),
             speedFill: byId('speedFill'),
@@ -311,22 +294,6 @@ class Hud {
         if (this.shown.time === text) return;
         this.shown.time = text;
         this.setText(this.el.timer, text);
-    }
-
-    setScore(score) {
-        if (this.shown.score === score) return;
-        this.shown.score = score;
-        this.setText(this.el.score, HudRules.number(score));
-    }
-
-    setCombo(combo) {
-        if (this.shown.combo === combo) return;
-        const grew = combo > (this.shown.combo || 0);
-        this.shown.combo = combo;
-        const el = this.el.combo;
-        if (!el) return;
-        this.setText(el, combo > 0 ? `COMBO x${combo}` : '');
-        if (grew) this.replay(el, 'bump');
     }
 
     setSpeed(mph, maxMph) {

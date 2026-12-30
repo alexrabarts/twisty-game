@@ -5,9 +5,9 @@
 // crossings(game, env, hairpins) the places, by rule: two points of the ride at least 100 m of road apart and 18 to
 //   70 m from each other over the land, clear of every hairpin, with no wall, drop or water in the tile data on the
 //   line between them and no step of the land over `steep` in a metre. [{s, s2, d, worst, covers}]
-// worldGame(game, env, vehicle) the game object a ride is stepped with: {game, callouts}
+// worldGame(game, env, vehicle) the game object a ride is stepped with: {game, reasons}
 // rideAcross(game, env, place, {rider, speed}) rides the road to place.s, then straight over the land at the far
-//   leg and along it. Returns {crashes: [cause], cuts, restarts, callouts, leftS, joinedS, backS, landS,
+//   leg and along it. Returns {crashes: [cause], cuts, restarts, reasons, leftS, joinedS, backS, landS,
 //   landM, most}: what ended on the far leg's carriageway, and where the game put the bike after
 import { readFileSync } from 'node:fs';
 import { drawnBarrierNear, parapetAt } from './world-offroad.js';
@@ -54,23 +54,29 @@ export async function crossings(game, env, hairpins, { steep = 0.8, every = 20, 
 
 let Game = null;
 export function worldGame(game, env, vehicle) {
-    const callouts = [];
+    const reasons = [];
     if (!Game) {
         const source = readFileSync(new URL('../../js/main.js', import.meta.url), 'utf8');
         const end = 'Game.RESTART_CLEAR_SEGMENTS = 6;';
         Game = source.slice(0, source.indexOf(end) + end.length);
     }
     const Class = new Function('showCallout', 'HudRules', 'WorldRun', 'Vehicle', 'Route', `${Game}\nreturn Game;`)(
-        (text, tone) => callouts.push([text, tone]), { stageClock: ms => String(ms) }, game.WorldRun, game.Vehicle, game.Route);
+        () => { throw new Error('a ride has no messages'); }, { stageClock: ms => String(ms) }, game.WorldRun, game.Vehicle, game.Route);
     const g = Object.create(Class.prototype);
     Object.assign(g, {
         environment: env, vehicle, worldRun: new game.WorldRun(env.route, env.stationGates, env.physics),
         worldCamera: { reset() {} }, traffic: null, input: null, leaderboardService: null, hud: null, particles: null,
         atmosphereTrack: null, weatherSystem: null, snapAtmosphere() {}, atmosphereUnit: () => 0,
-        removeRunOverlays() {}, closeWorldConfirm() {}, passCheckpoint() {}, finishRun() {}, addScore() {}, raceElapsed: () => 0,
+        removeRunOverlays() {}, closeWorldConfirm() {}, passCheckpoint() {}, finishRun() {}, raceElapsed: () => 0,
         score: 0, restarts: 0, finished: false, worldCrash: null, worldSinceRestartS: Infinity
     });
-    return { game: g, callouts, Game: Class };
+    // (each restart by its reason, as the game was asked for it)
+    g.restartFromCheckpoint = function (reason, ...rest) {
+        const before = this.restarts, done = Class.prototype.restartFromCheckpoint.call(this, reason, ...rest);
+        if (this.restarts > before) reasons.push(reason);
+        return done;
+    };
+    return { game: g, reasons, Game: Class };
 }
 
 // Pure pursuit toward (tx, tz): the steering input that leans the bike onto the arc to it
@@ -95,12 +101,12 @@ export async function rideAcross(game, env, place, { rider, speed = 12, seconds 
     v.yawAngle = p.heading;
     v.findNearestRoadSegment();
     v.speed = speed;
-    const { game: g, callouts } = worldGame(game, env, v);
+    const { game: g, reasons } = worldGame(game, env, v);
     g.worldRun.begin(s0);
     env.guide.reset();
     env.guide.onRestart = reason => g.restartFromCheckpoint(reason);
     const far = route.sample(place.s2, {});
-    const out = { crashes: [], cuts: 0, restarts: 0, callouts, leftS: null, joinedS: null, backS: null, landS: 0, landM: 0, most: 0, steepest: 0 };
+    const out = { crashes: [], cuts: 0, restarts: 0, reasons, leftS: null, joinedS: null, backS: null, landS: 0, landM: 0, most: 0, steepest: 0 };
     const aim = {};
     let phase = 0, after = 0;
     for (let tick = 0; tick < seconds * 60; tick++) {
@@ -134,7 +140,7 @@ export async function rideAcross(game, env, place, { rider, speed = 12, seconds 
             env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT, position: v.position });
         }
         if (g.restarts > restarts) {
-            if (callouts.length && /Cut the road/.test(callouts[callouts.length - 1][0])) out.cuts++;
+            if (reasons[reasons.length - 1] === 'cut') out.cuts++;
             out.backS = v.projection.s;
             phase = 3;
         }
@@ -209,11 +215,11 @@ export async function rideAt(game, env, place, { rider, speed = 12, seconds = 30
     v.yawAngle = p.heading;
     v.findNearestRoadSegment();
     v.speed = speed;
-    const { game: g, callouts } = worldGame(game, env, v);
+    const { game: g, reasons } = worldGame(game, env, v);
     g.worldRun.begin(s0);
     env.guide.reset();
     env.guide.onRestart = reason => g.restartFromCheckpoint(reason);
-    const out = { end: 'time', cause: null, landS: 0, landM: 0, inside: false, near: Infinity, callouts };
+    const out = { end: 'time', cause: null, landS: 0, landM: 0, inside: false, near: Infinity, reasons };
     const tx = place.x, tz = place.z;
     const aim = {};
     let phase = 0;
@@ -244,7 +250,7 @@ export async function rideAt(game, env, place, { rider, speed = 12, seconds = 30
             g.updateWorldRun(DT);
             env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT, position: v.position });
         }
-        if (g.restarts > restarts) { out.end = 'restart'; out.cause = callouts.length ? callouts[callouts.length - 1][0] : null; break; }
+        if (g.restarts > restarts) { out.end = 'restart'; out.cause = reasons.length ? reasons[reasons.length - 1] : null; break; }
         if (phase === 1 && near < 1) { out.end = 'through'; break; }
     }
     return out;
@@ -255,7 +261,7 @@ export async function rideAt(game, env, place, { rider, speed = 12, seconds = 30
 // inside lane), as tests/helpers/world-offroad.js cuts one. Once it is on the land with more than `after` metres of
 // road skipped, it stays there for `wanderM` metres more: `mode` 'loop' holds full steering at a slow pace, 'zigzag'
 // steers full one way and the other by turns. Then it steers back onto the road and rides on. `wanderM` 0 is the cut
-// alone. Returns {skipped, wanderM, joinedS, crashes, cuts, restarts, callouts, leftS, backS, countedS, apexS}: `skipped`
+// alone. Returns {skipped, wanderM, joinedS, crashes, cuts, restarts, reasons, leftS, backS, countedS, apexS}: `skipped`
 // is the road skipped when the wander began (the ride distance gained less the metres ridden on the land, added up
 // from the bike's positions and never under nothing), `joinedS` where it came back onto the carriageway, `wentBack` whether it came
 // back onto the carriageway no further on than where it had left it (a rider who turns back)
@@ -276,14 +282,14 @@ export async function cutThenWander(game, env, hairpin, { rider, speed = 10, L =
     v.yawAngle = p.heading;
     v.findNearestRoadSegment();
     v.speed = Math.min(speed, 8);
-    const { game: g, callouts } = worldGame(game, env, v);
+    const { game: g, reasons } = worldGame(game, env, v);
     g.worldRun.begin(s0);
     env.guide.reset();
     env.guide.onRestart = reason => g.restartFromCheckpoint(reason);
     const far = route.sample(apex + L, {});
     const lat = inside * Math.max(0, far.width / 2 - 1.2);
     const tx = far.x + Math.cos(far.heading) * lat, tz = far.z - Math.sin(far.heading) * lat;
-    const out = { skipped: 0, wanderM: 0, joinedS: null, wentBack: false, crashes: [], hits: [], cuts: 0, restarts: 0, callouts, leftS: null, backS: null };
+    const out = { skipped: 0, wanderM: 0, joinedS: null, wentBack: false, crashes: [], hits: [], cuts: 0, restarts: 0, reasons, leftS: null, backS: null };
     const aim = {};
     let phase = 0, sum = 0, last = null, done = 0, weave = 0;
     for (let tick = 0; tick < seconds * 60; tick++) {
@@ -335,7 +341,7 @@ export async function cutThenWander(game, env, hairpin, { rider, speed = 10, L =
             env.guide.step({ projection: v.projection, speed: v.speed, yaw: v.yawAngle, dt: DT, position: v.position });
         }
         if (g.restarts > restarts) {
-            if (callouts.length && /Cut the road/.test(callouts[callouts.length - 1][0])) out.cuts++;
+            if (reasons[reasons.length - 1] === 'cut') out.cuts++;
             out.backS = v.projection.s;
             phase = 4;
         }

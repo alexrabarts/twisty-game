@@ -45,7 +45,7 @@ describe('the camera views', () => {
         const game = setUp();
         expect(game.toggleCameraView().type).toBe('near');
         expect(localStorage.getItem(Game.CAMERA_KEY)).toBe('near');
-        expect(callouts).toEqual(['Camera: Near chase']);
+        expect(callouts).toEqual([]);
         expect(view(setUp())).toBe('near');
         expect(game.toggleCameraView().type).toBe('far');
         expect(localStorage.getItem(Game.CAMERA_KEY)).toBe('far');

@@ -1138,7 +1138,6 @@ class SoundManager {
     // The M key: mute or not, kept like any setting
     toggleSound() {
         const muted = this.setSetting('muted', !this.settings.muted);
-        if (typeof showCallout === 'function') showCallout(`Sound ${muted ? 'off' : 'on'}`, muted ? 'info' : 'good', 1000);
         return !muted;
     }
 

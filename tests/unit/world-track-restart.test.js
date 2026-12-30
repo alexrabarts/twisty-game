@@ -73,7 +73,6 @@ function gameWith(v) {
         vehicle: v, environment: env, restarts: 0, score: 800, onTrack: false, trackPoses: [],
         worldCamera: new WorldCamera(env.route, env.ground),
         worldRun: { restartPlace: jest.fn(() => ({ s: pass.sIn - 30, lateral: 1.5 })), noteRestart: jest.fn(), restartAt: jest.fn() },
-        addScore(points) { this.score += points; },
         removeRunOverlays: jest.fn(),
         cameraOffset: { x: 0, y: 3, z: -6 }, cameraLateralOffset: 0, cameraLerpFactor: 0.1, camera: { aspect: 16 / 9 },
         snapAtmosphere: jest.fn(),
