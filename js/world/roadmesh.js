@@ -892,13 +892,16 @@ class RoadMesh {
         }
     }
 
-    // A piece of rim: a hand of asphalt, or, where it goes further down, the ground it stands on (`ground`: {out, tint}).
-    // In asphalt all the way it was a black slot round a junction's corner (the owner's picture, leg 2 km 2.6)
+    // A piece of rim: a hand of asphalt, or, where it goes further down, the ground it stands on (`ground`: {out, tint, wall, concrete}).
+    // In asphalt all the way it was a black slot round a junction's corner (the owner's picture, leg 2 km 2.6).
+    // Higher than a wing face's least it is one, of concrete (`ground.wall`): ground does not stand upright, and 2.9 m
+    // of it lay as torn grass in a mouth of the Tremola (km 2.3)
     static rimQuad(out, a, b, c, d, color, ground) {
         if (!ground) { RoadMesh.quad(out, a, b, c, d, color); return; }
         const lip = (p, q) => [p[0], Math.max(q[1], p[1] - RoadMesh.CORNER_LIP_SEEN_M), p[2]], e = lip(b, c), f = lip(a, d);
         RoadMesh.quad(out, a, b, e, f, color);
-        if (e[1] - c[1] > 0.01 || f[1] - d[1] > 0.01) RoadMesh.quad(ground.out, f, e, c, d, [f, e, c, d].map(ground.tint));
+        if (Math.max(e[1] - c[1], f[1] - d[1]) > RoadMesh.WING_MIN_M) RoadMesh.quad(ground.wall, f, e, c, d, ground.concrete);
+        else if (e[1] - c[1] > 0.01 || f[1] - d[1] > 0.01) RoadMesh.quad(ground.out, f, e, c, d, [f, e, c, d].map(ground.tint));
     }
 
     // The upright rim of one edge of that sheet, as far as it lies inside
@@ -2706,7 +2709,22 @@ class RoadMesh {
                     const onRoad = (p, q) => byRoad(...q) || (sides.owner >= 0 && !!foot.lane && foot.lane(...q) !== null) || (byRoad(...p) || (sides.owner >= 0 && !!foot.lane && foot.lane(...p) !== null));
                     const nudge = (p, q) => lerp(p, q, 0.2);
                     const bed = (...q) => RoadMesh.quad(apronOut, ...q.map(p => [p[0], p[1] - V.underM, p[2]]), q.map(tintAt));
-                    if (low && !onRoad(nudge(c[0], c[3]), c[3]) && !onRoad(nudge(c[1], c[2]), c[2])) bed(...c);
+                    // Where no wall and no slope starts at its outer edge, a face closes it down to land that lies lower: open,
+                    // it was a shelf over the air
+                    const shut = () => {
+                        const n = Math.max(1, reads), kind = kindOf(k, key), open = j => !(sides[j].bits & 7);
+                        if (kind === 'wall' || kind === 'apron' || !open(k) || !open(k + 1)) return;
+                        for (let i = 0; i < n; i++) {
+                            const p = lerp(c[3], c[2], i / n), q = lerp(c[3], c[2], (i + 1) / n), lp = landAt(p[0], p[2]), lq = landAt(q[0], q[2]);
+                            if (lp === null || lq === null || Math.max(p[1] - lp, q[1] - lq) < RoadMesh.WING_MIN_M) continue;
+                            // (a side road's bank goes down there: foot.bank)
+                            const w = [q[2] - p[2], p[0] - q[0]], long = Math.hypot(...w) || 1, way = (p[0] - c[0][0]) * w[0] + (p[2] - c[0][2]) * w[1] < 0 ? -1 : 1, o = w.map(v => v * way / long);
+                            if (foot.bank && [p, q].every(e => foot.bank(e[0], e[1], e[2], o[0], o[1]))) continue;
+                            const top = e => [e[0], e[1] - V.underM, e[2]], foots = (e, y) => [e[0], Math.min(e[1] - V.underM, y - 0.2), e[2]];
+                            RoadMesh.quad(wallOut, top(p), top(q), foots(q, lq), foots(p, lp), colors.deck);
+                        }
+                    };
+                    if (low && !onRoad(nudge(c[0], c[3]), c[3]) && !onRoad(nudge(c[1], c[2]), c[2])) { bed(...c); shut(); }
                     else if (low) {
                         const n = Math.max(1, Math.ceil(Math.hypot(c[1][0] - c[0][0], c[1][2] - c[0][2]) / V.pieceM)), at = (u, v) => lerp(lerp(c[0], c[1], u), lerp(c[3], c[2], u), v);
                         for (let j = 0; j < n; j++) for (let v = 0; v < 2; v++) {
@@ -2753,7 +2771,7 @@ class RoadMesh {
                 if (foot.corner) {
                     // (the asphalt's edge comes down to the land where that lies lower: it stood over the land up to 1.3 m down)
                     const rim = e => { const y = landAt ? landAt(e[0], e[2]) : null; return y === null || y > e[1] || y < e[1] - RoadMesh.CORNER_RIM_MAX_M ? e[1] - RoadMesh.CORNER_RIM_M : Math.min(e[1] - RoadMesh.CORNER_RIM_M, y - 0.1); };
-                    const rimGround = { out: apronOut, tint: tintAt };
+                    const rimGround = { out: apronOut, tint: tintAt, wall: wallOut, concrete: colors.deck };
                     const reach = foot.corner.radius + RoadMesh.CORNER_STEP_M, across = Math.ceil(reach / RoadMesh.CORNER_STEP_M), grid = [];
                     for (let j = 0; j <= steps; j++) {
                         const u = j / steps, p = [0, 1, 2].map(e => ca[e] + (cb[e] - ca[e]) * u);
