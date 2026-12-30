@@ -27,6 +27,8 @@ const GpuStock = {
         }
         if (name.startsWith('rock')) {
             const [a, b, c] = kit.rocks[shape];
+            // (a patch's small stones have no closer shape)
+            if (shape > 3) return [[a, 0, R.STONE_M[0], 2048], [b, R.STONE_M[0], R.STONE_M[1], 4096], [c, R.STONE_M[1], L.heap, 8192]].filter(([, near, far]) => far > near).map(([geometry, near, far, most]) => ({ geometry, near, far, most, cast: near === 0 }));
             return [
                 { geometry: GpuStock.to(`stone${shape}:${fine}`, () => R.toward(GpuStock.stone(401 + shape, fine ? 18 : 10), 9, R.ontoBall(a))), near: 0, far: 9, most: 256, cast: true },
                 { geometry: a, near: 9, far: R.STONE_M[0], most: 512, cast: true },
@@ -125,7 +127,7 @@ const GpuStock = {
         const call = new THREE.IndirectStorageBufferAttribute(new Uint32Array(levels.length * 5), 1), most = new THREE.StorageBufferAttribute(new Uint32Array(levels.map(l => Math.min(l.most, room))), 1);
         const calls = T.storage(call, 'uint', levels.length * 5), seen = T.instancedArray(levels.length, 'uint').toAtomic(), mosts = T.storage(most, 'uint', levels.length).toReadOnly();
         list.passes.push(T.Fn(() => { T.atomicStore(seen.element(T.instanceIndex), T.uint(0)); })().compute(levels.length));
-        const material = s.kit.material[solid ? name.slice(0, 4) : name.startsWith('shrub') ? 'shrub' : name.startsWith('flower') ? 'flower' : 'wide'];
+        const material = s.kit.material[Roadside.HEAP.names.test(name) ? 'heap' : solid ? name.slice(0, 4) : name.startsWith('shrub') ? 'shrub' : name.startsWith('flower') ? 'flower' : 'wide'];
         levels.forEach((l, k) => {
             const top = Math.min(l.most, room), mats = new THREE.StorageInstancedBufferAttribute(top, 16), hues = new THREE.StorageInstancedBufferAttribute(top, 4);
             const matsOut = T.storage(mats, 'mat4', top), huesOut = T.storage(hues, 'vec4', top);
