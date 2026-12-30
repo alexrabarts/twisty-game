@@ -4356,3 +4356,10 @@ became rules, so every leg has them:
 - A quarter of the draws were for parked cars that are not there: each of a car's materials was drawn with no cars in it, on every frame of a ride.
 - The matrices of hidden objects are no longer worked out, the land's textures are read more cheaply, and the look-ups for railway beds, houses and roads make no lists.
 - `tests/unit/frame-savings.test.js` holds each saving to the same result as before.
+
+## The rain sky over the far hills, and the verge on the low levels (2026-12-30)
+
+- **The rain sky** was darker than the hills under it. The hills go to the colour of the rain, and the dark cloud was drawn sharp down to the ridges. In rain and snow the low sky is now lighter than that colour (`Graphics.WET_LIFT` 0.3) and the cloud fades into it toward the horizon.
+- **The verge** on Lowest, Low and Medium was a straight-edged strip in a green of its own. It thins out by alpha-to-coverage, which does nothing without multisampling. There the edge is now cut by the grain of the ground (`RoadSurface.cutout`), just past the gravel, and the land itself is the grass.
+- **The Susten's grass** takes its height share at 0.42 for 0.35: the straight colour lines fall from 13 to 12 on goeschenen-susten (table 20 to 12) and from 12 to 11 on susten-gadmen.
+- Checked: pictures on Low, Medium and High of two legs in the rain, WebGL and WebGPU, and the short tests. Left: the worn ground beside the road can still read as a soft paler band at the foot of a steep slope.
