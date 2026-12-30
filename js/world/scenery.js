@@ -414,7 +414,9 @@ class Scenery {
     static get TUFT_SINK_M() { return 0.05; }
     // How far the ground read with no road in mind may stand over a tuft's own: past it the place is another strand's
     static get TUFT_UNDER_M() { return 0.3; }
-    static get TREES_PER_TILE() { return 350; }
+    // The chance of a second tree in a wood's cell. (No tile stops at a number of trees: one that stopped at 350 left the
+    // last rows of a full wood bare, a straight edge across the hillside)
+    static get YOUNG_TREES() { return 0.45; }
     // Metres of open ground a tree keeps from the road, the bench and any other road
     static get ROAD_CLEAR_M() { return 6; }
     // Metres past the edge of every road band (its drawn width and the verge, RoadClearance) that the plan footprint
@@ -2654,27 +2656,30 @@ void main() {`)
                 const chance = cls === 1 ? 0.55 : cls === 2 ? 0.2 : cls === 5 ? 0.025 : 0;
                 if (!chance) continue;
                 const ix = tile.tx * n + ci, iz = tile.tz * n + cj;
-                if (Scenery.hash(ix, iz, 1) >= chance) continue;
-                const x = tile.tx * WorldData.TILE_M + (ci + Scenery.hash(ix, iz, 2)) * cell;
-                const z = tile.tz * WorldData.TILE_M + (cj + Scenery.hash(ix, iz, 3)) * cell;
-                // (no tree or bush on a town's paving: TownGround)
-                if (this.ground.town && this.ground.town.pavedShare(x, z) > 0) continue;
-                const y = this.ground.tileHeight(x, z);
-                if (y === null || y > 2300) continue;
-                const roll = Scenery.hash(ix, iz, 4), scrub = TerrainMesh.isScrub(cls, y);
-                const kind = cls === 5 ? 'bush' : y > 1750 || roll < 0.6 ? (cls === 2 && (roll < 0.2 || (scrub && roll > Scenery.SCRUB_TREES)) ? 'bush' : 'conifer') : 'broadleaf';
-                const shapes = this.shapesOf(kind);
-                if (!shapes.length) continue;
-                const shape = Scenery.pickShape(shapes, Scenery.hash(ix, iz, 5), y);
-                // (a green alder is taller than a rider, twice an alpine rose)
-                const scale = (0.8 + 0.6 * Scenery.hash(ix, iz, 6)) * (scrub && kind === 'bush' ? 1.8 : 1);
-                // Each tree its own girth and its own green: a crown 0.88 to 1.12 as wide for its height, and a tint
-                // (Scenery.treeTint) darker or lighter and toward yellow or blue
-                const width = 0.88 + 0.24 * Scenery.hash(ix, iz, 8);
-                // The whole crown keeps clear of every road band, not only the trunk
-                if (!this.clear(x, z, Scenery.planRadius(shape) * scale * Math.max(1, width), Scenery.CLEAR_M.tree)) continue;
-                sites.push({ x, y, z, shape, scale, width, turn: Scenery.hash(ix, iz, 7) * Math.PI * 2, tint: Scenery.treeTint(Scenery.hash(ix, iz, 9), Scenery.hash(ix, iz, 10)) });
-                if (sites.length >= Scenery.TREES_PER_TILE && !Scenery.onCard()) return sites;
+                // (a wood's cell may hold a second, younger tree: one tree to 465 m2 was a park, not a wood)
+                for (let second = 0; second < (cls === 1 ? 2 : 1); second++) {
+                    const h = k => Scenery.hash(ix, iz, second ? 350 + k : k);
+                    if (h(1) >= (second ? Scenery.YOUNG_TREES : chance)) continue;
+                    const x = tile.tx * WorldData.TILE_M + (ci + h(2)) * cell;
+                    const z = tile.tz * WorldData.TILE_M + (cj + h(3)) * cell;
+                    // (no tree or bush on a town's paving: TownGround)
+                    if (this.ground.town && this.ground.town.pavedShare(x, z) > 0) continue;
+                    const y = this.ground.tileHeight(x, z);
+                    if (y === null || y > 2300) continue;
+                    const roll = h(4), scrub = TerrainMesh.isScrub(cls, y);
+                    const kind = cls === 5 ? 'bush' : y > 1750 || roll < 0.6 ? (cls === 2 && (roll < 0.2 || (scrub && roll > Scenery.SCRUB_TREES)) ? 'bush' : 'conifer') : 'broadleaf';
+                    const shapes = this.shapesOf(kind);
+                    if (!shapes.length) continue;
+                    const shape = Scenery.pickShape(shapes, h(5), y);
+                    // (a green alder is taller than a rider, twice an alpine rose)
+                    const scale = (second ? 0.5 + 0.5 * h(6) : 0.8 + 0.6 * h(6)) * (scrub && kind === 'bush' ? 1.8 : 1);
+                    // Each tree its own girth and its own green: a crown 0.88 to 1.12 as wide for its height, and a tint
+                    // (Scenery.treeTint) darker or lighter and toward yellow or blue
+                    const width = 0.88 + 0.24 * h(8);
+                    // The whole crown keeps clear of every road band, not only the trunk
+                    if (!this.clear(x, z, Scenery.planRadius(shape) * scale * Math.max(1, width), Scenery.CLEAR_M.tree)) continue;
+                    sites.push({ x, y, z, shape, scale, width, turn: h(7) * Math.PI * 2, tint: Scenery.treeTint(h(9), h(10)) });
+                }
             }
         }
         return sites;

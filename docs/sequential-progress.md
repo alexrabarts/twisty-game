@@ -4341,3 +4341,10 @@ became rules, so every leg has them:
 - **The Staubbach** falls 297 m as a white veil that widens, off its rock.
 - **Stones** lie in the rivers and along the lake shores. The lake of Brienz is turquoise, and clear rivers are less teal.
 - Checked: `streams` 40/40, `world-spikes` (rules, goeschenen-susten), pictures of four legs. The long world tests run after the release.
+
+## The photos lined up again: woods, clouds, the Susten's green (2026-12-30)
+
+- **Woods.** A tile stopped planting at 350 trees and left the last rows of a full wood bare. It plants them all now, with a second, younger tree in a cell. The top graphics levels draw a second far crown to a cell.
+- **Clouds.** Fair-weather clouds ended in straight, upright lines. Their sides curl and their edges are torn.
+- **The Susten** is green up to the crags, as in the July and September photos.
+- **The line-up tool** showed every photo's woods without their far trees, and WebGPU's trees at the wrong level: both wait for game time, which the tool holds still. It runs them to their end now.

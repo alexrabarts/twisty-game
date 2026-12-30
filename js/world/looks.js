@@ -250,6 +250,7 @@ Object.defineProperties(WorldLooks, {
     // --stage <id> --margin 1000, the side-by-side rounds of .agent/sop/photo-match.md, "Each leg of the tour"):
     //   horizonSpan  how high the horizon's pale colour reaches up the sky (Graphics.setHorizonSpan; else horizonSpan)
     //   hazePerM     the haze's depth (LandShade.HAZE.perM; else HAZE's)
+    //   high         how far the grass turns to straw with height (LandShade.grass; 0.75 where none is given)
     //   palette      the land's colours (sRGB, over LandShade.PALETTE's)
     //   sceneryScale the share of Scenery.TRIANGLE_CAP its scenery may take (else 1). No leg needs less now:
     //                Game.budgetWindow fits the houses and trees to the window's budget by rule (world-window at 1 on
@@ -285,8 +286,8 @@ Object.defineProperties(WorldLooks, {
             'andermatt-goeschenen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.33, 0.31, 0.2], dry: [0.44, 0.39, 0.26], rock: [0.33, 0.33, 0.32], scree: [0.42, 0.41, 0.38] }), photos: 15 }),
             // (legs 4 and 5 have a grass of their own: leg 1's olive and straw drew the Susten brown, where the July photos
             // are green from the valley to the crags. A stronger green, 0.235 0.295 0.14, went past them)
-            'goeschenen-susten': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.245, 0.265, 0.17], dry: [0.43, 0.385, 0.27], rock: [0.335, 0.335, 0.295], scree: [0.42, 0.415, 0.355] }), sceneryScale: 1, photos: 17 }),
-            'susten-gadmen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.245, 0.265, 0.17], dry: [0.43, 0.385, 0.27], rock: [0.335, 0.335, 0.295], scree: [0.42, 0.415, 0.355] }), sceneryScale: 1, photos: 22 }),
+            'goeschenen-susten': Object.freeze({ from: 'airolo-lookout', high: 0.35, palette: Object.freeze({ grass: [0.245, 0.265, 0.17], dry: [0.43, 0.385, 0.27], rock: [0.335, 0.335, 0.295], scree: [0.42, 0.415, 0.355] }), sceneryScale: 1, photos: 17 }),
+            'susten-gadmen': Object.freeze({ from: 'airolo-lookout', high: 0.35, palette: Object.freeze({ grass: [0.245, 0.265, 0.17], dry: [0.43, 0.385, 0.27], rock: [0.335, 0.335, 0.295], scree: [0.42, 0.415, 0.355] }), sceneryScale: 1, photos: 22 }),
             'gadmen-innertkirchen': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.33, 0.31, 0.2], dry: [0.44, 0.39, 0.26], rock: [0.5, 0.48, 0.44], scree: [0.56, 0.54, 0.5] }), sceneryScale: 1, photos: 12 }),
             'innertkirchen-guttannen': Object.freeze({ from: 'gadmen-innertkirchen', photos: 0 }),
             'guttannen-grimsel': Object.freeze({ from: 'airolo-lookout', hazePerM: 1 / 9000, palette: Object.freeze({ forest: [0.16, 0.21, 0.14], openForest: [0.22, 0.245, 0.16], grass: [0.325, 0.302, 0.23], dry: [0.4, 0.354, 0.272], rock: [0.3, 0.3, 0.29], scree: [0.4, 0.39, 0.36], water: [0.45, 0.5, 0.45] }), sceneryScale: 1, photos: 2 }),
