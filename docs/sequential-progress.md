@@ -4377,3 +4377,13 @@ The owner's picture from Hospental to Oberalp, km 9.6: the two wires of the rail
 - `RailMesh.decksOver` finds the roads over the samples of a piece, and `lineTop` gives the highest place for the line: 0.12 m under the deck, and up from there by 5 cm a metre along the track. Both wires, the arms of the masts and the far level's single wire keep under it.
 - The lowest deck leaves the wire 4.1 m over the rail. The trains there are 3.62 m high.
 - `tests/unit/rail-line.test.js` holds the rule. Seen in pictures from the ride and from both sides of the bridge.
+
+## A simpler screen (2026-12-30)
+
+The owner: no flash messages, no navigation text, no style points; the mini map stays.
+
+- Gone: every message about a crash, a restart, a bump, a brush, a mirror, a near miss, a stage time, the camera, the sound, the ghost picked, the free ride's places and edge; the turn prompt and the advised speed; the wheelie meter and its tip; the style score, the combo and the free ride's style records (`js/world/style.js`).
+- Left, each for something that failed and cannot be seen: the land still loading, a picture not saved or taken, a stuck door at the bunker, H pressed while the bike moves, and the debug keys.
+- The rules behind the messages are as they were: ten seconds off the route or the wrong way still puts the rider back on the road.
+- Tests that held the messages now hold that there are none (restart, wall brush, camera views, rider modes, terrain-check's wrong way and restart probes). The tests of the style score are gone with it.
+- **A walk is not off the route.** The off-route clock ran on under a rider on foot: ten seconds into a walk round the bunker the game put them back on the bike, and after the finish it closed the walk from the card for good. The rule now waits while the rider walks or flies the drone, past the finish, and in a stop's yard or within 40 m of it (`Game.awayFromRide`, `WorldGuide.away`).

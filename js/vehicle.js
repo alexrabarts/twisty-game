@@ -8217,7 +8217,7 @@ Vehicle.leanMostOf = (id) => {
 // A rider who cannot put a foot down on a slope (CHARACTERS `trait`, Vehicle.footReach). Once the bike has moved off
 // (over armSpeed m/s since the ride began or the last restart), a stop (under stopSpeed m/s) for stopS on ground
 // steeper than the rider's angle tips the bike over to the downhill side, with `cause` and the class `foot`. Slowing
-// under hintSpeed m/s on that ground the game tells the rider once (Game.sayFoot), and again only after the bike has
+// under hintSpeed m/s on that ground the bike notes it once (footWarnNew), and again only after the bike has
 // been over hintSpeed + hintBand. The slope across the bike picks the side when it is more than sideShare of the
 // whole; a bike that faces up or down the slope goes over to the side of the foot the rider reaches for. `leastRoll`
 // (rad) gives a bike that stood upright a side to start its fall to

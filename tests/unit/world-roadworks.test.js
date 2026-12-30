@@ -403,26 +403,6 @@ describe('the rider', () => {
         }
     }, 120000);
 
-    test('running a red costs style and says so; a green does not', () => {
-        const site = works.closed[0];
-        const keep = { ...works.phase(site) };
-        const at = env.route.sample(site.stopIn, {});
-        const cross = () => {
-            works.takeEvents();
-            works.riderS = undefined;
-            works.redLight(stub(at.x, at.y, at.z, site.stopIn - 1));
-            works.redLight(stub(at.x, at.y, at.z, site.stopIn + 0.5));
-            return works.takeEvents();
-        };
-        Object.assign(site.timer, { index: 3, left: 10 });
-        expect(works.light(site, 1)).toBe('red');
-        expect(cross()).toEqual([{ kind: 'red', site: site.id }]);
-        Object.assign(site.timer, { index: 0, left: 10 });
-        expect(cross()).toEqual([]);
-        Object.assign(site.timer, keep);
-        expect(Roadworks.RED_RUN_STYLE).toBeGreaterThan(0);
-    });
-
     test('a careful rider passes every closed site in the open lane with no crash and no restart', async () => {
         const bad = [];
         // The run-up to the entry gate: up to 60 m, but only road that can be ridden at this speed at the most lean the

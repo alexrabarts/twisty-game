@@ -171,8 +171,6 @@ class Roadworks {
     static get AMBER_S() { return 3; }
     static get CLEAR_SPEED_MS() { return 6; }
     static get CLEAR_LAG_S() { return 4; }
-    // Style a rider earns for jumping a red, once for each site (shown; it cost style before)
-    static get RED_RUN_STYLE() { return 250; }
     // The bike's half width for contact, and the most a knock costs of its speed
     static get BIKE_R() { return 0.35; }
     // Traffic: half lengths of a car and a rider, the gap a queue keeps, and the speed under which a vehicle at a
@@ -563,7 +561,6 @@ class Roadworks {
         this.sites = Roadworks.plan(this.route, Roadworks.worksStations(Roadworks.checkpointStations(stations || [])), junctionS);
         this.closed = this.sites.filter(site => site.closed);
         this.clock = 0;
-        this.events = [];
         this.occupied = new Map();
         this.laneShift();
         if (typeof THREE !== 'undefined') this.build();
@@ -720,13 +717,6 @@ class Roadworks {
             if (this.light(site, 1) !== 'green') return d;
         }
         return Infinity;
-    }
-
-    // The events since the last call ({kind: 'red', site}), which Game turns into a callout and the style cost
-    takeEvents() {
-        const out = this.events;
-        this.events = [];
-        return out;
     }
 
     // ---- what is drawn and what it does
@@ -1971,7 +1961,7 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         if (vehicle.roadworksWobble) vehicle.roadworksWobble *= Math.exp(-Roadworks.WOBBLE.ease * dt);
         const pos = vehicle.position;
         const list = this.nearElements(pos.x, pos.z);
-        this.redLight(vehicle);
+        this.followRider(vehicle);
         if (!list.length) { vehicle.roadworksSurface = null; return; }
         const r = Roadworks.BIKE_R;
         // (a scene's bike rides the surfaces but knocks and hits nothing: its fall is the scene's, not the ride's)
@@ -2102,16 +2092,11 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         return this.siteAhead(s, direction, Roadworks.RIDER_QUEUE_M) ? { vehicle: null, s, direction, half: Roadworks.BIKE_HALF_M, rider: true } : null;
     }
 
-    // A rider who passes a stop line toward increasing s while its light is red has run it: the style cost and a callout
-    redLight(vehicle) {
+    // Where the rider is on the ride and which way they go along it, for the traffic (riderEntry)
+    followRider(vehicle) {
         const s = vehicle.projection && vehicle.projection.index >= 0 ? vehicle.projection.s : null;
         const before = this.riderS;
         this.riderS = s;
-        // (the way the rider goes along the ride, for the traffic: riderEntry)
         if (s !== null && before !== null && before !== undefined && s !== before && Math.abs(s - before) <= 5) this.riderDirection = Math.sign(s - before);
-        if (s === null || before === null || before === undefined || s <= before || s - before > 5) return;
-        for (const site of this.closed) {
-            if (before < site.stopIn && s >= site.stopIn && this.light(site, 1) === 'red') this.events.push({ kind: 'red', site: site.id });
-        }
     }
 }

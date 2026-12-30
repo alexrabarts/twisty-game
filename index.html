@@ -80,25 +80,11 @@
                     <span id="hudProgressKm" class="hud-km"></span>
                     <!-- Free roam: a pip for each gate -->
                     <span class="hud-gates" id="hudGates" aria-label="Checkpoints passed" hidden><span id="hudGatePips"></span><b id="hudGateCount" class="hud-count">0/5</b></span>
-                    <span class="hud-style"><span id="scoreLabel">STYLE</span> <span id="score">0</span></span>
-                    <span id="comboDisplay" class="hud-combo"></span>
                 </div>
                 <!-- A world of more than one stage only: the stage and its clock -->
                 <div id="hudStageText" class="hud-stage-text"></div>
                 <!-- Free roam only: the discoveries (js/world/discoveries.js) -->
                 <div id="hudFinds" class="hud-stage-text"></div>
-                <!-- Free roam only: the best wheelie and style score (js/world/style.js) -->
-                <div id="hudStyleBest" class="hud-stage-text"></div>
-            </div>
-            <!-- A world ride only: js/world/guide.js writes the turn prompt and the advised speed here. Wide screens
-                 show them under the mini map; a phone shows them here in the column -->
-            <div id="hudGuide" class="hud-guide">
-                <div id="hudPrompt" class="hud-prompt"></div>
-                <div id="hudAdvice" class="hud-advice" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V9a5 5 0 0 1 10 0v6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M13.5 12.5L17 16l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span></div>
-            </div>
-            <div id="wheelieIndicator" class="wheelie-indicator">
-                <div id="wheelieZone">WHEELIE!</div>
-                <div id="wheelieCombo" class="wheelie-combo"></div>
             </div>
             <div id="startCard" class="start-card" aria-live="polite">
                 <div id="startLeg" class="start-leg panel"></div>
@@ -314,7 +300,6 @@
     <script src="js/world/sights.js?v=ed5a9d3b"></script>
     <script src="js/world/farmyard.js?v=e10427d3"></script>
     <script src="js/world/cablecars.js?v=71daabf4"></script>
-    <script src="js/world/style.js?v=4c22813a"></script>
     <script src="js/world/photo.js?v=3032361a"></script>
     <script src="js/world/freefly.js?v=8c350d3d"></script>
     <script src="js/world/endshot.js?v=0be74d9c"></script>

@@ -283,24 +283,23 @@ describe('a contact that lasts', () => {
     });
 });
 
-describe('the game says it', () => {
-    test('one call-out in the warn tone for each new contact, with the tyre\'s screech; none after a crash', () => {
+describe('the game lets it be heard', () => {
+    test('one screech of the tyre for each new contact, and no message; none after a crash', () => {
         const said = [], sounds = [];
-        const Game = { BRUSH_TEXT: 'Brushed the wall', CALLOUT_MS: { brush: 1500 } };
         const self = { vehicle: { brushNew: false, crashed: false }, finished: false, soundManager: { playTireScreech: () => sounds.push(1) } };
-        const { sayBrush } = gameMethods(['sayBrush'], self, { Game, showCallout: (...args) => said.push(args) });
-        sayBrush();
-        expect(said).toEqual([]);
+        const { soundBrush } = gameMethods(['soundBrush'], self, { showCallout: (...args) => said.push(args) });
+        soundBrush();
+        expect(sounds).toHaveLength(0);
         self.vehicle.brushNew = true;
-        sayBrush();
-        sayBrush();
-        expect(said).toEqual([['Brushed the wall', 'warn', 1500]]);
+        soundBrush();
+        soundBrush();
         expect(sounds).toHaveLength(1);
         expect(self.vehicle.brushNew).toBe(false);
         self.vehicle.brushNew = true;
         self.vehicle.crashed = true;
-        sayBrush();
-        expect(said).toHaveLength(1);
+        soundBrush();
+        expect(sounds).toHaveLength(1);
+        expect(said).toEqual([]);
     });
 });
 

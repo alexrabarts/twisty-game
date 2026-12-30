@@ -653,7 +653,5 @@ const GhostPicker = {
     choose(game, boardId, pick, box) {
         GhostPick.set(boardId, pick);
         Modals.close(box);
-        const text = pick === 'off' ? 'No ghost from the next start' : pick === 'record-own' ? 'The leg record and your best ride with you from the next start' : pick === 'record' ? 'The leg record rides with you from the next start' : pick === 'own' ? 'Your best rides with you from the next start' : pick === 'bike' ? 'The best on your bike rides with you from the next start' : `${pick.name}'s ghost rides with you from the next start`;
-        if (typeof showCallout === 'function') showCallout(text, 'info', 2200);
     }
 };

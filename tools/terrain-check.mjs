@@ -2187,7 +2187,7 @@ const WORLD = {
         const before = { passed: game.checkpointsPassed, elapsed: game.raceElapsed(), s: v.routeS, crashed: v.crashed, cause: v.crashed ? v.crashCause || v.crashWhy || null : null, lateral: Math.round(v.projection.lateral * 100) / 100, speed: Math.round(v.speed * 10) / 10 };
         game.restartFromCheckpoint('key');
         const after = { s: v.projection.s, speed: v.speed, restarts: game.restarts, elapsedJump: game.raceElapsed() - before.elapsed, passed: game.checkpointsPassed, lastS: game.worldRun.lastS };
-        // A crash 150 m on: no dialog, the cause in a call-out, and the game puts the bike back by itself
+        // A crash 150 m on: no dialog, no message, and the game puts the bike back by itself
         await ride(() => v.routeS >= before.s + 150);
         const crashAt = { s: v.projection.s, elapsed: game.raceElapsed(), restarts: game.restarts, ticks: twistyDev.ticks };
         v.crashed = true;
@@ -2242,8 +2242,8 @@ const WORLD = {
     // The HUD of a world ride (.agent/system/ui.md), in stage 2 of the mini world (--worldData tests/fixtures/world/mini,
     // --world all), at 1024x640, 1440x900 and 390x844 as a touch device. The timing lines are never shown: no tick on
     // the progress bar and no pips. The stage text shows (the ride has more
-    // than one stage). With everything the HUD can show at once on the screen (the wheelie meter, three
-    // call-outs, the turn prompt, the advised speed, the key hints, the FPS counter and the empty slots beside the
+    // than one stage). With everything the HUD can show at once on the screen (two
+    // call-outs, the key hints, the FPS counter and the empty slots beside the
     // gauge), no two boxes intersect and none leaves the screen. Two ghosts ride: the leg record's marker and the own
     // best's stand on the bar where they ride, and the strip shows the gaps to them.
     'world-hud': async page => {
@@ -2266,9 +2266,6 @@ const WORLD = {
             const run = game.worldRun;
             run.stationIndex = env.stationGates.filter(st => st.s <= stage.from + 300).length - 1;
             run.stageIndex = run.stageOf(stage.from + 300);
-            const guide = env.guide;
-            guide.promptAt = () => 'Continue straight, 150 m · A road with a long name';
-            guide.adviceAt = () => ({ mph: 25, fast: true, distance: 60, left: true });
             twistyDev.freeze();
             // Two ghosts ride (js/world/ghost.js): the leg record 180 m ahead and the own best 120 m behind at the race
             // clock, along the right lane, each at 12 m/s. Their markers on the progress bar come from the frames below
@@ -2293,9 +2290,8 @@ const WORLD = {
             game.ghosts = [['lr', 180, 'LR AR 4:12.34'], ['pb', -120, 'PB 4:31.02']].map(([role, off, label]) => new GhostRider(game.scene, ghostAt(off), { role, label }));
             for (let i = 0; i < 20; i++) twistyDev.step(1);
             const hud = game.hud;
-            const wheelie = document.getElementById('wheelieIndicator');
-            wheelie.classList.add('active');
-            for (const text of ['Jumped a red light +400 style', 'Speed streak +250', 'Rider mode: Sport']) hud.callout(text, 'info', 60000);
+            // (the few messages left are for what failed: js/main.js showCallout)
+            for (const text of ['Land is still loading', 'The picture could not be saved']) hud.callout(text, 'info', 60000);
             document.getElementById('hudHint').classList.remove('hidden');
             const fpsWas = hud.fpsVisible;
             hud.fpsVisible = true;
@@ -2329,7 +2325,7 @@ const WORLD = {
                 }
                 return true;
             };
-            const parts = { timer: '.hud-timer', wheelie: '#wheelieIndicator', prompt: '#hudPrompt', advice: '#hudAdvice', map: '#world-guide canvas', speed: '#hudSpeed', gear: '#hudGear', revs: '#hudRevs', mode: '#hudMode', hint: '#hudHint', fps: '#fps', tuned: '#hudTuned', quality: '#hudQuality', tune: '#tuningOpen' };
+            const parts = { timer: '.hud-timer', map: '#world-guide canvas', speed: '#hudSpeed', gear: '#hudGear', revs: '#hudRevs', mode: '#hudMode', hint: '#hudHint', fps: '#fps', tuned: '#hudTuned', quality: '#hudQuality', tune: '#tuningOpen' };
             const boxes = {};
             const put = (name, el) => { if (shown(el)) { const r = el.getBoundingClientRect(); boxes[name] = { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; } };
             Object.entries(parts).forEach(([name, selector]) => put(name, document.querySelector(selector)));
@@ -2360,7 +2356,7 @@ const WORLD = {
                 const x = (r.left + r.right) / 2;
                 // (its tag, under the pin and 11 px high, must keep off the line under the bar)
                 const side = el.dataset.side, tag = { left: side === 'right' ? x - 2 : side === 'left' ? x - 18 : x - 10, right: side === 'right' ? x + 18 : side === 'left' ? x + 2 : x + 10, top: r.top + 17, bottom: r.top + 28 };
-                const under = ['#hudProgressKm', '#hudStageText', '#score', '#comboDisplay', '.hud-progress ~ *'].flatMap(q => [...document.querySelectorAll(q)]).filter(shown);
+                const under = ['#hudProgressKm', '#hudStageText', '.hud-progress ~ *'].flatMap(q => [...document.querySelectorAll(q)]).filter(shown);
                 const clash = !tagged ? [] : under.filter((u) => { const b = u.getBoundingClientRect(); return b.left < tag.right && tag.left < b.right && b.top < tag.bottom - 0.5 && tag.top < b.bottom - 0.5; }).map(u => u.id || u.className);
                 return { role: el.dataset.role, tagged, clash, shown: shown(el), x: Math.round(x), riderX: Math.round((atBox.left + atBox.right) / 2), onBar: x >= barBox.left - 1 && x <= barBox.right + 1, inTimer: r.left >= timerBox.left - 0.5 && r.right <= timerBox.right + 0.5 && r.top >= timerBox.top - 0.5 && r.bottom <= timerBox.bottom + 0.5 };
             });
@@ -2414,7 +2410,6 @@ const WORLD = {
                 game.tuningPanel.el.remove();
                 game.tuningPanel = null;
             }
-            wheelie.classList.remove('active');
             hud.fpsVisible = fpsWas;
             hud.applyFps();
             return out;
@@ -5193,35 +5188,6 @@ async function roamRun(placeSource) {
         cam.position.copy(keep.p);
         cam.quaternion.copy(keep.q);
     }
-    // The style ride (js/world/style.js): a wheelie on the ride from 4 m/s (a wheelie pops at low speed, the more so on
-    // a bike with power to spare: Vehicle.popShare), held up on the throttle 2.5 s, then the front down. A picture in
-    // the middle of it, and the wheelie as measured
-    if (game.roamStyle) {
-        const scoreBefore = game.score;
-        // (the probe's rider is on a scooter, which has no power to spare to lift its front: the wheelie is ridden on a
-        // superbike's facts, Vehicle.wheelieOf, and the rider's own are put back after)
-        const facts = v.wheelieBike;
-        v.wheelieBike = Vehicle.wheelieOf('bike13_panigale', v.riderKg);
-        twistyDev.autopilot({ speed: 4 });
-        for (let i = 0; i < 60 * 4; i++) twistyDev.step(1, { render: false });
-        // (the key pops the front; the throttle holds it up: Vehicle.updateWheelie)
-        const throttle = game.input.getThrottleInput, brake = game.input.getBrakeInput;
-        game.input.getBrakeInput = () => 0;
-        let hold = 0;
-        game.input.getWheelieInput = () => (hold < 8 ? 1 : 0);
-        game.input.getThrottleInput = () => (v.isWheelie ? (v.wheelieAngle > 0.5 ? 0.4 : 1) : 0.5);
-        for (; hold < 60 * 2.5; hold++) {
-            twistyDev.step(1, { render: hold % 30 === 29 });
-            if (hold === 70) out.shots.wheelie = frame();
-        }
-        game.input.getWheelieInput = () => 0;
-        game.input.getThrottleInput = throttle;
-        game.input.getBrakeInput = brake;
-        v.wheelieBike = facts;
-        for (let i = 0; i < 60 * 6 && v.isWheelie; i++) twistyDev.step(1, { render: false });
-        twistyDev.step(1, { render: false });
-        out.style = { last: game.roamStyle.last, best: game.roamStyle.best, line: document.getElementById('hudStyleBest').textContent, scored: game.score - scoreBefore, crashed: !!v.crashed };
-    }
     // Photo mode (js/world/photo.js): opened while riding, the camera taken round to the bike's front left and up, a
     // picture of what it sees, the picture saved (a PNG), then back to the ride
     if (game.openPhoto) {
@@ -5370,7 +5336,6 @@ WORLD['world-roam'] = async (page) => {
     if (result.roamRows && (result.roamRows.trial.some(Boolean) || !result.roamRows.roam.every(Boolean))) failures.push(`free roam's rows on the rider screen: ${JSON.stringify(result.roamRows)}`);
     if (result.edge && result.edge.putBack < 50) failures.push(`not turned back at the edge: ${JSON.stringify(result.edge)}`);
     if (!result.findsStart || !result.findsStart.total || !result.findsSide || !result.findsSide.found.some(id => id.startsWith('side@')) || !/^Discoveries \d+\/\d+$/.test(result.findsSide.line)) failures.push(`the side road ridden is not a discovery: ${JSON.stringify(result.findsSide)}`);
-    if (result.style && (!result.style.last || result.style.last.m < 5 || !(result.style.scored > 0) || !/Best wheelie/.test(result.style.line))) failures.push(`the wheelie not measured or scored: ${JSON.stringify(result.style)}`);
     if (result.photo && (!result.photo.opened || !(result.photo.ahead > 0) || !result.photo.saved || result.photo.saved.bytes < 100000 || !result.photo.back)) failures.push(`photo mode: ${JSON.stringify(result.photo)}`);
     if (result.sideCars && (!result.sideCars.cars.length || result.sideCars.cars.some(c => Math.abs(c.over) > 0.3) || result.sideCars.crashedOnCar)) failures.push(`side road traffic: ${JSON.stringify(result.sideCars)}`);
     if (result.crewRide && result.crewRide.mostAhead > 0) failures.push(`a rider of the group ${result.crewRide.mostAhead} m ahead of the leading player`);
@@ -7677,8 +7642,8 @@ function worldChecks(report) {
             if (!(Math.abs(back.warnedAt - 5) <= 0.5) || !(Math.abs(back.restartAt - back.warnedAt - 10) <= 0.5)) failures.push(`world-wrongway backwards: ${JSON.stringify(back)}, want the warning at 5 s and the restart 10 s later`);
             if (ride.warned || ride.restarts || ride.crashed || ride.metres < 1900) failures.push(`world-wrongway control: ${JSON.stringify(ride)}, want neither a warning nor a restart over 2 km`);
             const sideOk = side && !side.crashed && side.warnedAt !== null && Math.abs(side.restartAt - side.warnedAt - 10) <= 0.5 && side.restartM <= 250
-                && side.said.includes('Wrong way') && side.said.some(text => text.startsWith('Off route, back on the road'));
-            if (!sideOk) failures.push(`world-wrongway side road: ${JSON.stringify(side)}, want "Wrong way", then "Off route, back on the road" 10 s later within 250 m`);
+                && side.said.length === 0;
+            if (!sideOk) failures.push(`world-wrongway side road: ${JSON.stringify(side)}, want the restart 10 s after the rule starts, within 250 m, and no message`);
         }
     }
     const credit = results['world-credit'];
@@ -7728,7 +7693,7 @@ function worldChecks(report) {
         // In place: a few metres behind where the bike was (300 m past the station, so not on it), at a standstill
         if (!(before.s - after.s >= backM - 2 && before.s - after.s <= backM + 2) || Math.abs(after.s - stationS) < 100 || after.restarts !== 1 || !(Math.abs(after.elapsedJump) < 100) || after.speed !== 0 || after.passed !== before.passed) failures.push(`world-restart: ${JSON.stringify({ stationS, before, after })}`);
         if (crash.during.dialogs.length || crash.dialogs.length || crash.during.restarts !== 0 || !crash.during.crashed) failures.push(`world-restart: a crash must open no dialog and play its fall first: ${JSON.stringify(crash)}`);
-        if (!crash.callout || !/Hit the probe/.test(crash.callout) || /\+\d+ s/.test(crash.callout)) failures.push(`world-restart: the call-out must say the cause and no cost: ${JSON.stringify(crash.callout)}`);
+        if (crash.callout) failures.push(`world-restart: a ride has no messages: ${JSON.stringify(crash.callout)}`);
         if (crash.restarts !== 1 || !crash.pickup || crash.crashed || !(crash.seconds <= crash.mostS + 0.1) || !(crash.backM >= 0 && crash.backM <= backM + 25) || Math.abs(crash.lateral) > crash.half) failures.push(`world-restart: the game must restart a crashed rider in place by itself: ${JSON.stringify(crash)}`);
         if (next.passed !== station + 1 || next.restarts !== 2 || next.crashed) failures.push(`world-restart: the ride did not go on to the next station: ${JSON.stringify(next)}`);
         if (excursion.restarts !== 1 || excursion.guideCause !== null || excursion.pendingCutMs !== 0) failures.push(`world-restart: an excursion must be one restart: ${JSON.stringify(excursion)}`);
@@ -8600,7 +8565,7 @@ WORLD['world-debug-keys'] = async (page) => {
         };
         const panel = document.getElementById('debugKeys');
         const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
-        const parts = { timer: '.hud-timer', map: '#world-guide canvas', guide: '#hudGuide', bike: '#hudBike', hint: '#hudHint', fps: '#fps', tuned: '#hudTuned', quality: '#hudQuality', tune: '#tuningOpen' };
+        const parts = { timer: '.hud-timer', map: '#world-guide canvas', bike: '#hudBike', hint: '#hudHint', fps: '#fps', tuned: '#hudTuned', quality: '#hudQuality', tune: '#tuningOpen' };
         const others = {};
         Object.entries(parts).forEach(([name, selector]) => { const el = document.querySelector(selector); if (shown(el)) others[name] = box(el); });
         document.querySelectorAll('.callout').forEach((el, i) => { if (shown(el)) others[`callout${i + 1}`] = box(el); });

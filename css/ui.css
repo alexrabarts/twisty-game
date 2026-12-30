@@ -235,36 +235,6 @@ canvas {
     color: var(--c-text);
 }
 
-.hud-style {
-    color: var(--c-text-faint);
-}
-
-#score {
-    font: 700 calc(var(--fs-meta) + 2px) / 1 var(--font-display);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.04em;
-    color: var(--c-gold);
-}
-
-.hud-combo {
-    font: italic 700 calc(var(--fs-meta) + 2px) / 1 var(--font-display);
-    letter-spacing: 0.06em;
-    color: var(--c-gold);
-}
-
-.hud-combo:empty {
-    display: none;
-}
-
-.hud-combo.bump {
-    animation: combo-bump 0.35s var(--ease-pop);
-}
-
-@keyframes combo-bump {
-    from { transform: scale(1.4); }
-    to { transform: scale(1); }
-}
-
 /* Leg name and GO at the start of a run; the timer is already running */
 .start-card {
     display: none;
@@ -354,28 +324,6 @@ canvas {
 @keyframes callout-in {
     from { opacity: 0; transform: translateY(8px) scale(0.9); }
     to { opacity: 1; transform: none; }
-}
-
-/* Wheelie angle: --tone goes from green to red as the angle nears the crash */
-.wheelie-indicator {
-    --tone: var(--c-go);
-    display: none;
-    padding: 3px 14px 4px;
-    border-radius: var(--r-pill);
-    background: var(--panel-bg);
-    border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
-    font: italic 700 var(--fs-callout) / 1.15 var(--font-display);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.04em;
-    color: var(--tone);
-}
-
-.wheelie-indicator.active {
-    display: block;
-}
-
-.wheelie-combo:empty {
-    display: none;
 }
 
 /* A world ride: the one progress element under the clock. The bar is the stage being ridden, with a tick for each
@@ -708,72 +656,6 @@ body.world-ride .callout {
     border: 1px solid var(--panel-border);
 }
 
-/* What the road does next, under the mini map: the turn prompt, and the advised speed for the next tight bend */
-.hud-guide {
-    display: none;
-}
-
-body.world-ride .hud-guide {
-    position: fixed;
-    top: calc(var(--edge-top) + var(--map-size) + 6px);
-    right: var(--edge-right);
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-    width: var(--side-w);
-    max-width: var(--side-w);
-    font: 600 var(--fs-sm) / 1.3 var(--font-ui);
-    text-align: right;
-}
-
-.hud-prompt,
-.hud-advice {
-    box-sizing: border-box;
-    max-width: 100%;
-    padding: 3px 8px;
-    border-radius: var(--r-sm);
-    background: var(--panel-bg);
-    border: 1px solid var(--panel-border);
-}
-
-.hud-prompt:empty {
-    display: none;
-}
-
-/* A chevron and the speed for the bend, red when the bike is over it */
-.hud-advice {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.hud-advice[hidden] {
-    display: none;
-}
-
-.hud-advice svg {
-    width: 18px;
-    height: 18px;
-    color: var(--c-warn);
-}
-
-.hud-advice.fast {
-    color: var(--c-bad);
-    border-color: var(--c-bad);
-}
-
-.hud-advice.fast svg {
-    color: var(--c-bad);
-}
-
-/* The chevron is drawn for a right-hand bend */
-.hud-advice.left svg {
-    transform: scaleX(-1);
-}
-
 /* The bike's corner, bottom right: the speed gauge, and beside it the room kept for a rider mode tag, a gear number
    and a rev bar. A slot has its place and size here and draws nothing while it is empty */
 .hud-bike {
@@ -1019,16 +901,9 @@ body.touch .world-guide {
     left: var(--edge-left);
 }
 
-body.touch.world-ride .hud-guide {
-    right: auto;
-    left: var(--edge-left);
-    align-items: flex-start;
-    text-align: left;
-}
-
 /* A screen too narrow for a corner block beside the column (a phone held upright): the timer stands between the two
-   top corners and is as tall as they are, and everything else follows under that row in the one column, the turn
-   prompt and the advised speed first. Nothing in the column can reach a corner */
+   top corners and is as tall as they are, and everything else follows under that row in the one
+   column. Nothing in the column can reach a corner */
 @media (max-width: 699px) {
     body.world-ride {
         --map-size: 96px;
@@ -1069,22 +944,6 @@ body.touch.world-ride .hud-guide {
     body.world-ride .hud-stage-text {
         line-height: 1.3;
         white-space: normal;
-    }
-
-    body.world-ride .hud-guide,
-    body.touch.world-ride .hud-guide {
-        position: static;
-        flex-flow: row wrap;
-        justify-content: center;
-        align-items: center;
-        width: auto;
-        max-width: 100%;
-        text-align: center;
-    }
-
-    /* (no gap in the column for a prompt that says nothing) */
-    body.world-ride .hud-guide:not(:has(.hud-prompt:not(:empty), .hud-advice:not([hidden]))) {
-        display: none;
     }
 }
 
@@ -4152,8 +4011,7 @@ body.touch .map-pin {
     .finish-banner,
     .finish-time,
     .unlock-panel,
-    .leaderboard-entry-panel,
-    .hud-combo.bump {
+    .leaderboard-entry-panel {
         animation: none;
     }
 

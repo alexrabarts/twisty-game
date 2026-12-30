@@ -199,7 +199,7 @@ describe('the HUD\'s tag and the key in a ride', () => {
         expect(state(box).checked).toEqual([RiderModes.get().id]);
     });
 
-    test('the key while moving changes nothing and says to stop first; at a stop it is the next mode, and says which', () => {
+    test('the key while moving changes nothing and says to stop first; at a stop it is the next mode, and the HUD\'s tag shows which', () => {
         game.startRiderModes();
         (0, eval)(listener);
         const before = RiderModes.get();
@@ -215,7 +215,7 @@ describe('the HUD\'s tag and the key in a ride', () => {
         press(RiderModes.STEP_KEY);
         const stepped = after(before.id);
         expect(RiderModes.get()).toBe(stepped);
-        expect(callouts[1]).toEqual([`Rider mode: ${stepped.name}`, 'info', 1500]);
+        expect(callouts).toHaveLength(1);
         expect(tag()).toEqual([stepped.name, stepped.tone]);
         expect(storage.kept[RiderModes.KEY]).toBe(stepped.id);
 

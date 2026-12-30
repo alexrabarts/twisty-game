@@ -194,9 +194,6 @@ class Game {
         this.maxAccumulatedTime = 0.1; // Cap at 100ms to prevent spiral of death
 
         // Scoring system
-        this.score = 0;
-        this.combo = 0;
-        this.comboMultiplier = 1;
         this.checkpointsPassed = 0;
         this.lastCheckpointIndex = -1;
         this.checkpointTimes = [];
@@ -206,16 +203,11 @@ class Game {
         this.checkpointRestartPressed = false;
 
         // Speed streak bonus
-        this.speedStreakTime = 0;
-        this.lastSpeedCheck = 0;
-        this.highSpeedThreshold = 50;
 
         // Near miss tracking
         this.lastNearMissTime = 0;
-        this.nearMissCheckedBikes = new Set();
 
         // High score tracking
-        this.highScore = Game.readHighScore();
 
         // Finish state
         this.finished = false;
@@ -233,7 +225,6 @@ class Game {
         this.brakeHeldTime = 0;
 
         // Help flags
-        this.hasShownWheelieHelp = false;
 
         // Initialize input handler and sound manager (independent of environment)
         this.input = new InputHandler();
@@ -520,7 +511,7 @@ class Game {
         }
 
         if (this.looseParts) { this.looseParts.clear(); this.looseParts = null; }
-        this.vehicle = new Vehicle(this.scene, (points) => this.addScore(points), this.selectedCharacter, this.selectedBike(), { outfit: this.selectedOutfit(), joined: true });
+        this.vehicle = new Vehicle(this.scene, null, this.selectedCharacter, this.selectedBike(), { outfit: this.selectedOutfit(), joined: true });
         // The marks of a crash on the ground (js/slidemarks.js)
         if (this.slideMarks) this.slideMarks.dispose();
         this.slideMarks = this.vehicle.marks = typeof SlideMarks !== 'undefined' && environment.isWorld ? new SlideMarks(environment) : null;
@@ -585,7 +576,6 @@ class Game {
         this.currentCameraPos.copy(normalCameraPos);
 
         this.environment.guide.onRestart = (reason) => this.restartFromCheckpoint(reason);
-        this.environment.guide.onWarning = (text) => showCallout(text, 'bad', Game.CALLOUT_MS.warning);
         this.resetRunState();
         this.armWorldStart();
         this.parkCrewAtStart();
@@ -654,7 +644,6 @@ class Game {
             if (this.sideTraffic) this.sideTraffic.clear();
             this.sideTraffic = null;
             this.discoveries = null;
-            this.roamStyle = null;
             this.showDiscoveries();
             return;
         }
@@ -678,8 +667,6 @@ class Game {
             this.scene.remove(group);
             if (typeof disposeGroupResources === 'function') disposeGroupResources(group);
         }, Traffic.sizeOf('car'), 7) : null;
-        // The style ride (js/world/style.js): each wheelie measured, the bests kept
-        this.roamStyle = typeof RoamStyle !== 'undefined' ? new RoamStyle(environment.config && environment.config.id, store) : null;
         this.showDiscoveries();
         environment.guide.roam = true;
         this.worldCamera.followRider = true;
@@ -692,7 +679,7 @@ class Game {
         }
         // Start anywhere (the menu's Start at): the start, a stopping place or the summit. The crew rides behind the
         // player wherever it starts (travelTo grids it there)
-        await this.travelTo(FreeRoam.startFor(environment, (this.rideMode && this.rideMode.start) || GameModes.startAt), false);
+        await this.travelTo(FreeRoam.startFor(environment, (this.rideMode && this.rideMode.start) || GameModes.startAt));
         // The roadworks' lights work one lane for the ride's own direction: in free roam the sites are off
         if (environment.roadworks) {
             if (environment.roadworks.group) environment.roadworks.group.visible = false;
@@ -703,14 +690,12 @@ class Game {
         }
     }
 
-    // One frame of free roam: the edge of the map. In the soft band the bike slows and is told; at the hard line it is
+    // One frame of free roam: the edge of the map. In the soft band the bike slows; at the hard line it is
     // put back where it last was on a road, turned round
     // The HUD's discoveries line in free roam (empty, so hidden, otherwise)
     showDiscoveries() {
         const line = document.getElementById('hudFinds');
         if (line) line.textContent = this.freeRoam && this.discoveries ? this.discoveries.text() : '';
-        const style = document.getElementById('hudStyleBest');
-        if (style) style.textContent = this.freeRoam && this.roamStyle ? this.roamStyle.text() : '';
     }
 
     updateFreeRoam(dt) {
@@ -723,18 +708,9 @@ class Game {
                 v.velocity.set(0, v.velocity.y || 0, 0);
             }
         }
-        if (this.roamStyle) {
-            const shown = this.roamStyle.text();
-            const done = this.roamStyle.step(v, this.score, dt);
-            if (done) showCallout(RoamStyle.callout(done), done.best ? 'good' : 'info', Game.CALLOUT_MS.restart);
-            if (this.roamStyle.text() !== shown) this.showDiscoveries();
-        }
         if (this.discoveries && !v.crashed) {
             const found = this.discoveries.step(v.position.x, v.position.z, dt);
-            if (found) {
-                showCallout(found.note || `Discovered: ${found.name}`, 'good', Game.CALLOUT_MS.restart);
-                this.showDiscoveries();
-            }
+            if (found) this.showDiscoveries();
         }
         // Off the ride the bike's place on it is found again each frame over the whole ride: its windowed search follows
         // a bike that rides along the ride, and one far down a side road outruns it, and then the ground is read off
@@ -742,10 +718,7 @@ class Game {
         const p = v.projection;
         if (!(p && p.index >= 0) || Math.abs(p.lateral) > (p.width || 0) / 2 + FreeRoam.FAR_M) v.findNearestRoadSegment();
         const at = this.roam.step({ x: v.position.x, y: v.position.y, z: v.position.z, heading: v.yawAngle, speed: v.speed, onRoad: !v.runoff, crashed: !!v.crashed, dt });
-        if (at.zone !== this.roamZone) {
-            if (at.zone === 'soft') showCallout(Game.ROAM_TEXT.edge, 'warn', Game.CALLOUT_MS.warning);
-            this.roamZone = at.zone;
-        }
+        this.roamZone = at.zone;
         if (at.drag > 0 && !v.crashed) v.speed *= Math.max(0, 1 - at.drag * dt);
         if (at.zone === 'hard' && !v.crashed) this.restartInPlace('edge');
     }
@@ -1670,10 +1643,9 @@ class Game {
 
     // Per-run state. Every way of starting a run (new leg, restart button,
     // R key) goes through here so none of them can leave a stale checkpoint,
-    // combo or timer behind.
+    // timer behind.
     resetRunState() {
         this.closeWorldConfirm();
-        this.score = 0;
         this.worldCrash = null;
         // (a new run starts in the clear, whatever a crash's dip to black was doing: showPickupFade)
         if (this.pickupFadeEl) this.pickupFadeEl.style.opacity = '0';
@@ -1682,18 +1654,12 @@ class Game {
         this.worldSinceRestartS = Infinity;
         this.onTrack = false;
         this.trackPoses = [];
-        this.redLightsPaid = null;
-        this.combo = 0;
-        this.comboMultiplier = 1;
         this.checkpointsPassed = 0;
         this.lastCheckpointIndex = -1;
         this.checkpointTimes = [];
         this.lastCheckpointPosition = null;
         this.lastCheckpointSegment = null;
         this.lastCheckpointHeading = 0;
-        this.speedStreakTime = 0;
-        this.lastSpeedCheck = 0;
-        this.wasJumping = false;
         this.lastJumpState = false;
         this.brakeHeldTime = 0;
         this.finished = false;
@@ -1870,7 +1836,7 @@ class Game {
         // Free roam rides again from its own start (the menu's Start at), the crew (made again) behind it (travelTo)
         if (this.freeRoam && this.roam) {
             if (this.traffic && this.traffic.group) this.traffic.group.playerPlace = null;
-            this.travelTo(FreeRoam.startFor(this.environment, (this.rideMode && this.rideMode.start) || GameModes.startAt), false);
+            this.travelTo(FreeRoam.startFor(this.environment, (this.rideMode && this.rideMode.start) || GameModes.startAt));
         }
         this.armWorldStart();
         this.parkCrewAtStart();
@@ -1940,11 +1906,7 @@ class Game {
         // Reset game state
         this.finished = false;
         this.runIn = null;
-        this.score = 0;
-        this.redLightsPaid = null;
         this.checkpointsPassed = 0;
-        this.combo = 0;
-        this.comboMultiplier = 1;
 
         console.log('Cleaned up the ride');
     }
@@ -2382,10 +2344,6 @@ class Game {
         this.updateCullDistance();
     }
 
-    showTimeOfDayNotification(timeName) {
-        showCallout(timeName, 'info', 2000);
-    }
-
     setupCamera() {
         // (near 0.25: a 0.1 near plane wastes most of the depth precision and
         // distant coplanar surfaces flicker)
@@ -2439,12 +2397,11 @@ class Game {
         this.cameraMode = index >= 0 ? index : 0;
     }
 
-    // The other chase view, kept as the rider's choice and named on screen
+    // The other chase view, kept as the rider's choice
     toggleCameraView() {
         this.cameraMode = (this.cameraMode + 1) % this.cameraModes.length;
         const mode = this.cameraModes[this.cameraMode];
         try { localStorage.setItem(Game.CAMERA_KEY, mode.type); } catch (e) { console.warn('Camera view not saved:', e); }
-        showCallout(`Camera: ${mode.name}`, 'info', 1000);
         return mode;
     }
 
@@ -2980,8 +2937,6 @@ class Game {
 
         // FPS display is updated once per second in animate()
 
-        // Update wheelie indicator
-        this.updateWheelieIndicator();
 
         // Update score display
         this.updateScoreDisplay();
@@ -3018,38 +2973,6 @@ class Game {
         }
         // (the distance is the leg's own: a folder of several legs holds the others' road too)
         this.hud.setProgress(HudRules.stageShare(s, span.from, span.to), HudRules.kmText(Math.max(0, s - from), to - from), line);
-    }
-
-    updateWheelieIndicator() {
-        if (!this.wheelieElements) {
-            this.wheelieElements = {
-                indicator: document.getElementById('wheelieIndicator'),
-                zone: document.getElementById('wheelieZone')
-            };
-        }
-        const { indicator, zone } = this.wheelieElements;
-        if (!indicator || !zone) return;
-
-        if (!this.vehicle.isWheelie) {
-            if (this.shownWheelieAngle !== null) {
-                this.shownWheelieAngle = null;
-                indicator.classList.remove('active');
-            }
-            return;
-        }
-
-        // Whole degrees: the DOM is touched only when the shown angle changes
-        const degrees = Math.round(this.vehicle.wheelieAngle * 180 / Math.PI);
-        if (degrees === this.shownWheelieAngle) return;
-        if (this.shownWheelieAngle === null || this.shownWheelieAngle === undefined) indicator.classList.add('active');
-        this.shownWheelieAngle = degrees;
-
-        // Green to amber to red as the angle nears the crash angle
-        const maxDegrees = this.vehicle.wheelieCrashAngle * 180 / Math.PI;
-        const ratio = Math.min(1, Math.max(0, degrees / maxDegrees));
-        const hue = Math.round(140 * (1 - ratio));
-        indicator.style.setProperty('--tone', `hsl(${hue}, 90%, 60%)`);
-        zone.textContent = `WHEELIE ${degrees}°`;
     }
 
     // The ride distance the world streams by: the run's accepted progress, or in free roam (no progress) the nearest place
@@ -3327,7 +3250,6 @@ class Game {
         const rule = Game.WORLD_CRASH;
         this.worldCrashStreak = this.worldSinceRestartS < rule.quickS ? (this.worldCrashStreak || 0) + 1 : 0;
         this.worldCrash = { s: 0, stillS: 0, out: -1 };
-        this.crashCallout = showCallout(cause || 'Crashed', 'bad', Game.CALLOUT_MS.crash);
     }
 
     // One step of a world ride's crash: once the fall has been seen (mostS, or leastS when the bike has lain still for
@@ -4352,30 +4274,18 @@ class Game {
             this.showCrashNotification(this.vehicle.crashCause || undefined);
         }
 
-        this.sayBrush();
-        this.sayFoot();
+        this.soundBrush();
 
         this.updateWorldCrash(deltaTime);
         this.stepWreck(deltaTime);
         if (this.looseParts) this.looseParts.step(deltaTime);
         if (this.runIn) this.stepRunIn(deltaTime);
 
-        // Show wheelie help when over halfway round the course
-        if (!this.hasShownWheelieHelp && !this.vehicle.crashed && !this.finished) {
-            if (this.checkpointsPassed >= Math.ceil(this.gateTotal() / 2)) { // Over halfway round the course
-                this.showWheelieHelpNotification();
-                this.hasShownWheelieHelp = true;
-            }
-        }
-
-        // Check for checkpoint passes and jump scoring
+        // Check for checkpoint passes and jumps
         if (!this.vehicle.crashed && !this.finished) {
             if (this.freeRoam) this.updateFreeRoam(deltaTime);
             else this.updateWorldRun(deltaTime);
-            this.updateRoadworks();
-            this.checkJumpScoring();
-            this.checkSpeedStreak(deltaTime);
-            this.checkNearMisses();
+            this.soundJump();
         }
 
         // (the last station is the finish: WorldRun, updateWorldRun)
@@ -4402,15 +4312,13 @@ class Game {
             this.traffic.lightLevel = this.headlightStrength || 0;
             const collision = this.traffic.update(deltaTime, this.vehicle.position, Math.floor(this.environment.route.toUnits(this.vehicle.routeS || 0)), this.vehicle);
             // A rider of a world's crew touched (Traffic.contact): a crash says whom the player rode into (the crash
-            // was set after vehicle.update(), as the car's below), a bump says who was bumped
+            // was set after vehicle.update(), as the car's below)
             const touched = collision && collision.rider;
             for (const clip of this.traffic.clips || []) this.clipMirror(clip);
             if (touched && touched.kind === 'crash' && !this.finished) {
                 this.soundManager.playCrashSound();
                 this.showCrashNotification(this.vehicle.crashCause || undefined);
                 this.beginWreck();
-            } else if (touched && touched.kind === 'bump' && !this.finished) {
-                showCallout(`Bumped ${touched.name}`, 'warn', Game.CALLOUT_MS.bump);
             }
             // The roadworks leave one corridor for both directions, so a car
             // on its detour (which starts before the zone and ends after it)
@@ -4426,8 +4334,6 @@ class Game {
                 if (!this.finished) {
                     this.soundManager.playCrashSound();
                     this.showCrashNotification('You hit a car');
-                } else {
-                    this.showCollisionWarning();
                 }
                 
                 // Calculate impact direction based on car position
@@ -4514,6 +4420,7 @@ class Game {
             // (round the drone while it is out: its camera may be on it, 300 m away)
             const drone = this.drone || this.foot;
             this.watchWindow(rawDeltaTime);
+            this.environment.guide.away = this.awayFromRide();
             this.environment.update(drone ? drone.streamAt : this.vehicle.position, drone ? drone.streamS() : this.worldStreamS(), this.worldGuideState(rawDeltaTime), Game.SECTION_BUDGET_MS, simulatedThisFrame);
             // (the held view at the leg's end, planned in slices before the line)
             this.prepareEndShot();
@@ -4700,7 +4607,7 @@ class Game {
         this.tapeFrame(simulatedThisFrame);
     }
 
-    // A gate passed in order: the restart point, the points and the board record
+    // A gate passed in order: the restart point and the board record
     passCheckpoint(checkpoint) {
         checkpoint.passed = true;
         this.lastCheckpointIndex = checkpoint.index;
@@ -4726,32 +4633,8 @@ class Game {
                 .catch(error => console.error('Failed to record checkpoint:', error));
         }
 
-        // Speed-based points over the section since the last gate (HudRules.checkpointPoints: a section of no time
-        // earns the base alone), times the combo multiplier
-        let sectionTime = 0;
-        let distance = 0;
-        if (checkpoint.index > 0 && this.checkpointTimes[checkpoint.index - 1]) {
-            sectionTime = (currentTime - this.checkpointTimes[checkpoint.index - 1]) / 1000;
-            distance = checkpoint.position.distanceTo(this.environment.checkpoints[checkpoint.index - 1].position);
-        }
-        const points = HudRules.checkpointPoints(distance, sectionTime, this.comboMultiplier);
-        this.addScore(points);
-        
-        // Increase combo
-        this.combo++;
-        if (this.combo >= 3) {
-            this.comboMultiplier = Math.min(this.combo / 2, 5); // Max 5x multiplier
-        }
-        
         // (a timing line is not shown or heard, the owner 2026-12-04: the server still judges the ride by them, and the
         // HUD's ghost strip keeps the gaps to the PB and the LR)
-
-        // Log speed info for first checkpoint or sections
-        if (checkpoint.index === 0) {
-            console.log(`Checkpoint ${checkpoint.index + 1} passed! ${HudRules.number(points, { sign: true })} points`);
-        } else {
-            console.log(`Checkpoint ${checkpoint.index + 1} passed! ${HudRules.number(points, { sign: true })} points (${HudRules.number(sectionTime > 0 ? (distance / sectionTime) * 3.6 : NaN, { digits: 1 })} km/h)`);
-        }
     }
     
     // How fast the crown clumps' reach follows the streamer's (m/s): a clump crosses its CLUMP_FADE_M band over 14 frames
@@ -4805,7 +4688,6 @@ class Game {
         if (!stop || v.crashed || !(stop.s - this.rideS() > EndShot.handoverM(v.speed))) return false;
         this.runIn = { stop, t: 0 };
         v.finished = false;
-        showCallout(`Finish ${RaceTiming.formatTime(this.finishTime)}`, 'good', 2500);
         return true;
     }
 
@@ -5344,7 +5226,6 @@ class Game {
         if (stations[result.station].kind === 'boundary') {
             const k = this.worldRun.stageIndex;
             this.worldRun.onStageFinish(k, at);
-            showCallout(`Stage ${k + 1} finished  ${HudRules.stageClock(this.worldRun.stageTimes[k])}`, 'good', 2500);
         }
     }
 
@@ -5360,6 +5241,14 @@ class Game {
         const p = v.projection;
         return p.index >= 0 && Math.abs(p.lateral || 0) <= (p.width || 0) / 2 + Game.CAMERA_TRACK_RIDE_M
             && Number.isFinite(p.y) && Math.abs(y - p.y) <= Game.CAMERA_TRACK_LEVEL_M;
+    }
+
+    // Whether the off-route rule waits (WorldGuide.step): the rider is off the bike or flies the drone, the ride is over,
+    // or the bike is in a stop's yard or within AWAY_M of it, where there is something to look at
+    awayFromRide() {
+        const v = this.vehicle, areas = (this.environment && this.environment.stopAreas) || [];
+        if (this.foot || this.drone || this.finished) return true;
+        return areas.some(area => area.holds(v.position.x, v.position.z, Game.AWAY_M));
     }
 
     // One frame of the hidden track in a timed ride: on it from the first frame the bike is on its surface until it is
@@ -5422,7 +5311,6 @@ class Game {
         const { environment, vehicle, worldRun } = this;
         this.worldCrash = null;
         this.worldSinceRestartS = 0;
-        this.addScore(-Math.min(500, this.score));
         const distanceSoFar = vehicle.distanceTraveled;
         const lay = Game.layOf(vehicle, reason);
         this.endWreck();
@@ -5449,90 +5337,11 @@ class Game {
         worldRun.noteRestart();
         this.worldCamera.reset(pose.heading, true);
         if (this.atmosphereTrack) this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(vehicle.projection.s || 0), { environment, weatherSystem: this.weatherSystem });
-        if (reason === 'crash') this.crashCallout = null;
-        else showCallout(Game.WORLD_RESTART_TEXT[reason] || Game.WORLD_RESTART_TEXT.key, 'warn', Game.CALLOUT_MS.restart);
     }
 
-    // A red light jumped at a roadworks site earns style, and says so (Roadworks.RED_RUN_STYLE): the oncoming traffic
-    // in the single lane is the risk it is paid for. Once for each site in a ride, so going back for it earns nothing
-    updateRoadworks() {
-        const works = this.environment.roadworks;
-        if (!works) return;
-        for (const event of works.takeEvents()) {
-            if (event.kind !== 'red') continue;
-            const paid = this.redLightsPaid || (this.redLightsPaid = new Set());
-            if (paid.has(event.site)) continue;
-            paid.add(event.site);
-            this.addScore(Roadworks.RED_RUN_STYLE);
-            showCallout(`Jumped a red light ${HudRules.number(Roadworks.RED_RUN_STYLE, { sign: true })} style`, 'good', 2000);
-        }
-    }
-
-    checkSpeedStreak(deltaTime) {
-        if (this.vehicle.speed >= this.highSpeedThreshold) {
-            this.speedStreakTime += deltaTime;
-            
-            // Award bonus every 5 seconds of high speed
-            if (this.speedStreakTime - this.lastSpeedCheck >= 5) {
-                const bonus = 250;
-                this.addScore(bonus);
-                this.showSpeedBonus();
-                this.lastSpeedCheck = this.speedStreakTime;
-            }
-        } else {
-            this.speedStreakTime = 0;
-            this.lastSpeedCheck = 0;
-        }
-    }
-    
-    showSpeedBonus() {
-        showCallout('Speed streak +250', 'gold', 1000);
-    }
-    
-    checkNearMisses() {
-        if (!this.traffic || !this.traffic.motorcycles) return;
-        
-        const playerPos = this.vehicle.position;
-        const currentTime = performance.now();
-        
-        this.traffic.motorcycles.forEach((bike, index) => {
-            if (!bike.bikeGroup) return;
-            
-            const bikePos = bike.bikeGroup.position;
-            const dx = bikePos.x - playerPos.x;
-            const dy = bikePos.y - playerPos.y;
-            const dz = bikePos.z - playerPos.z;
-            const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            
-            // Near miss if within 3 units and moving past
-            if (distance < 3 && distance > 1.5 && Math.abs(dz) < 5) {
-                const bikeKey = `${index}_${Math.floor(playerPos.z / 10)}`;
-                
-                if (!this.nearMissCheckedBikes.has(bikeKey)) {
-                    this.nearMissCheckedBikes.add(bikeKey);
-                    this.addScore(100);
-                    this.showNearMissBonus();
-                    
-                    // Clean up old entries
-                    if (this.nearMissCheckedBikes.size > 20) {
-                        const keysArray = Array.from(this.nearMissCheckedBikes);
-                        this.nearMissCheckedBikes.delete(keysArray[0]);
-                    }
-                }
-            }
-        });
-    }
-    
-    showNearMissBonus() {
-        showCallout('Near miss +100', 'gold', 900);
-    }
-    
-    showCollisionWarning() {
-        showCallout('Collision!', 'bad', Game.CALLOUT_MS.collision);
-    }
-    
-    checkJumpScoring() {
-        // A world's flight under Vehicle.AIR.shortS is a skip off a crest, not a jump: no sound and no score
+    // The sound of a jump, once as the bike leaves the ground
+    soundJump() {
+        // A world's flight under Vehicle.AIR.shortS is a skip off a crest, not a jump: no sound
         const v = this.vehicle;
         const short = v.worldPhysics && typeof Vehicle !== 'undefined' && Vehicle.AIR ? Vehicle.AIR.shortS : 0;
         // Check if we just started jumping (on a world, once the flight is long enough to be one)
@@ -5541,81 +5350,8 @@ class Game {
             this.soundManager.playJumpSound();
         }
         if (!v.isJumping) this.jumpSounded = false;
-
-        if (!this.vehicle.isJumping) {
-            // Check if we just landed
-            if (this.wasJumping) {
-                this.wasJumping = false;
-                if (short && v.lastLanding && v.lastLanding.airS < short) return;
-                
-                // Calculate jump score based on air time and rotation
-                // land() zeroes jumpRotation, so read the value it saved
-                const jumpRotation = Math.abs(this.vehicle.lastJumpRotation || 0);
-                let jumpScore = 50; // Base jump score
-                
-                // Bonus for flips
-                if (jumpRotation > Math.PI * 1.5) {
-                    // More than 1.5 rotations
-                    jumpScore += 500;
-                    this.showJumpBonus("DOUBLE FLIP! +500");
-                } else if (jumpRotation > Math.PI * 0.8) {
-                    // Nearly full rotation
-                    jumpScore += 200;
-                    this.showJumpBonus("FLIP! +200");
-                } else if (jumpRotation > Math.PI * 0.4) {
-                    // Half rotation
-                    jumpScore += 100;
-                    this.showJumpBonus("HALF FLIP! +100");
-                }
-                
-                jumpScore *= this.comboMultiplier;
-                this.addScore(jumpScore);
-                
-                // Increase combo for successful jump
-                this.combo++;
-                if (this.combo >= 3) {
-                    this.comboMultiplier = Math.min(this.combo / 2, 5);
-                }
-            }
-        } else {
-            this.wasJumping = true;
-        }
-    }
-    
-    static readHighScore() {
-        try {
-            const score = Number(localStorage.getItem('motorcycleHighScore'));
-            return Number.isSafeInteger(score) && score >= 0 ? score : 0;
-        } catch (error) {
-            console.warn('High score unavailable, starting from zero', error);
-            return 0;
-        }
     }
 
-    addScore(points) {
-        // A score that is not a number can never come back: refuse the award, not the score
-        if (!Number.isFinite(points)) {
-            console.warn(`addScore: ${points} points refused`);
-            return;
-        }
-        this.score += Math.round(points);
-        this.updateScoreDisplay();
-        
-        // Update high score if needed
-        if (this.score > this.highScore) {
-            this.highScore = this.score;
-            if (!this.scoreStorageFailed) {
-                try {
-                    localStorage.setItem('motorcycleHighScore', this.highScore.toString());
-                } catch (error) {
-                    // A streak can set a record every frame while storage is full.
-                    this.scoreStorageFailed = true;
-                    console.warn('High score kept for this page only', error);
-                }
-            }
-        }
-    }
-    
     // Race time as shown: frozen at the finish and while paused. A restart adds nothing: every second on the clock is
     // one the rider is seen to spend (a crash's fall and pick-up, Vehicle.PICKUP), so a ghost's time is its ride
     raceElapsed() {
@@ -5629,37 +5365,15 @@ class Game {
         if (typeof this.startTime === 'number') {
             this.hud.setTime(RaceTiming.formatTime(Math.max(0, this.raceElapsed())));
         }
-        this.hud.setScore(this.score);
-        this.hud.setCombo(this.combo);
     }
     
     
-    showJumpBonus(text) {
-        showCallout(text, 'gold', 1000);
-    }
-
-    showWheelieHelpNotification() {
-        const touch = document.body.classList.contains('touch');
-        showCallout(touch ? 'Tip: tap Wheelie' : 'Tip: Space for a wheelie', 'gold', 3000);
-    }
-
-    // A wall brushed with the tyres and ridden on from (Vehicle.brush): said once for each contact, with the tyre's
-    // screech. A touch that ended as a crash says the crash
-    sayBrush() {
+    // A wall brushed with the tyres and ridden on from (Vehicle.brush): the tyre's screech, once for each contact
+    soundBrush() {
         if (!this.vehicle.brushNew) return;
         this.vehicle.brushNew = false;
         if (this.vehicle.crashed || this.finished) return;
         this.soundManager.playTireScreech();
-        showCallout(Game.BRUSH_TEXT, 'warn', Game.CALLOUT_MS.brush);
-    }
-
-    // A rider who cannot reach the ground on a slope (Vehicle.footReach) is nearly stopped on one: said once each time,
-    // so the fall that a stop there brings is never a surprise
-    sayFoot() {
-        if (!this.vehicle.footWarnNew) return;
-        this.vehicle.footWarnNew = false;
-        if (this.vehicle.crashed || this.finished) return;
-        showCallout(Game.FOOT_TEXT, 'warn', Game.CALLOUT_MS.foot);
     }
 
     onWindowResize() {
@@ -5700,7 +5414,6 @@ class Game {
         this.worldCrash = null;
         this.worldSinceRestartS = 0;
 
-        this.addScore(-Math.min(500, this.score));
 
         const distanceSoFar = vehicle.distanceTraveled;
         const lay = Game.layOf(vehicle, reason);
@@ -5743,11 +5456,6 @@ class Game {
             environment,
             weatherSystem: this.weatherSystem
         });
-        // A crash has said its cause during the fall, and the call-out stays up while the rider picks the bike up
-        // (CALLOUT_MS.crash): the bike lies on the road under it, so it reads as the crash it was. Any other restart
-        // says why the rider is back on the road
-        if (reason === 'crash') this.crashCallout = null;
-        else showCallout(Game.WORLD_RESTART_TEXT[reason] || Game.WORLD_RESTART_TEXT.key, 'warn', Game.CALLOUT_MS.restart);
     }
 
     // Fast travel (js/world/travel.js): from the pause panel, or with its key while riding (the ride pauses under it).
@@ -5813,7 +5521,6 @@ class Game {
             link.download = PhotoMode.fileName(new Date());
             link.click();
             this.lastPhoto = { bytes: url.length, name: link.download };
-            showCallout('Picture saved', 'good', Game.CALLOUT_MS.restart);
         } catch (error) {
             console.error('Photo mode: the picture could not be saved', error);
             showCallout('The picture could not be saved', 'warn', Game.CALLOUT_MS.restart);
@@ -6265,7 +5972,6 @@ class Game {
         off(car.damage && car.damage.root === group ? car.damage : (car.damage = new Damage.Body(group, () => false, car.kind)), side, mean[0], mean[1], out);
         if (pace >= Mirrors.RULE.ownMs && !Mirrors.gone(v.group, own)) off(v.damage || (v.damage = new Damage.Body(v.group, (o) => o === v.rider || o.userData.ghost)), own, mean[0], mean[1], { x: cos * own * 0.3, z: -sin * own * 0.3 });
         if (this.soundManager && this.soundManager.playMirror) this.soundManager.playMirror(Math.min(1, pace / 28));
-        if (!this.finished) showCallout('Clipped a mirror', 'warn', Game.CALLOUT_MS.bump);
     }
 
     endWreck() {
@@ -6578,8 +6284,8 @@ class Game {
 
     // Free roam puts the bike at a destination (FreeRoam.destinations): standing, facing along the ride, the camera, the
     // guide and the crew set again. The promise settles once the land round it is in (WorldStreamer.settle), and the
-    // bike is put on that land. `say` tells the rider where they are
-    travelTo(dest, say = true) {
+    // bike is put on that land.
+    travelTo(dest) {
         const { environment, vehicle } = this;
         const distanceSoFar = vehicle.distanceTraveled;
         vehicle.reset();
@@ -6601,7 +6307,6 @@ class Game {
             this.traffic.gridBehind(dest.s);
         }
         if (this.atmosphereTrack) this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(dest.s), { environment, weatherSystem: this.weatherSystem });
-        if (say) showCallout(dest.name, 'good', Game.CALLOUT_MS.restart);
         return environment.streamer.settle(vehicle.position, dest.s).then(() => {
             const ground = environment.ground.groundY(dest.x, dest.z, null);
             if (Number.isFinite(ground)) vehicle.position.y = ground;
@@ -6642,7 +6347,6 @@ class Game {
         environment.guide.reset();
         this.worldCamera.reset(vehicle.yawAngle);
         if (this.traffic && vehicle.routeS !== undefined) this.traffic.clearAround(environment.route.toUnits(vehicle.routeS || 0), Math.ceil(Game.RESTART_CLEAR_SEGMENTS * 20 / environment.route.unitM));
-        if (reason !== 'crash') showCallout(reason === 'edge' ? Game.ROAM_TEXT['edge-back'] : Game.ROAM_TEXT.key, 'warn', Game.CALLOUT_MS.restart);
     }
 
     // The gearbox (js/sound.js Gearbox, .agent/system/sound.md) is for the sound and the HUD only: it reads the bike's
@@ -6733,7 +6437,7 @@ class Game {
     stepRiderMode() {
         if (typeof RiderModes === 'undefined' || !this.vehicle || !this.environment) return false;
         const step = RiderModes.step(this.vehicle.speed);
-        showCallout(step.changed ? `Rider mode: ${step.mode.name}` : RiderModes.LOCKED_TEXT, step.changed ? 'info' : 'warn', 1500);
+        if (!step.changed) showCallout(RiderModes.LOCKED_TEXT, 'warn', 1500);
         return step.changed;
     }
 
@@ -6865,7 +6569,6 @@ class Game {
         this.stuckAt = { x: at.x, z: at.z };
         if (again) this.worldCrashStreak = Math.max(2, (this.worldCrashStreak || 0) + 1);
         this.restartFromCheckpoint('stuck');
-        showCallout('Back on the road', 'info', 1800);
     }
 
     // The pause panel's button (a touch screen has no C key)
@@ -6875,11 +6578,12 @@ class Game {
     }
 
     restartFromCheckpoint(reason = 'key') {
+        // The run is over once the line is crossed; the finish banner owns what happens next, and a walk from its card
+        // goes on
+        if (this.finished) return;
         this.closeDrone(false);
         this.closeFoot(false);
         this.closeWorldConfirm();
-        // The run is over once the line is crossed; the finish banner owns what happens next
-        if (this.finished) return;
         if (reason !== 'crash' && this.vehicle && (this.vehicle.crashed || this.vehicle.pickup || this.worldCrash)) return;
         this.restartInPlace(reason);
     }
@@ -6915,10 +6619,8 @@ Game.WORLD_OVERCAST_SKY = 3.6;
 // Debug mode's N puts the bike this far before the next station
 Game.DEBUG_SKIP_BEFORE_M = 40;
 
-// What free roam tells the rider (Game.updateFreeRoam, restartRoam)
 // The colours of the side roads' cars (SideTraffic): the plain colours of country cars
 Game.SIDE_CAR_COLORS = [0xf2f2f0, 0x2b2f36, 0x8a9199, 0x7a1d1d, 0x1f3f6b, 0x3d5a3a];
-Game.ROAM_TEXT = { edge: 'Edge of the map: turn back', key: 'Back on the road', 'edge-back': 'Turned back at the edge of the map' };
 
 // The rider stage's fill and rim (Game.lightShowcase), against the sun's own intensity. The rim is off: from behind it
 // flared on the glossy paint of a mudguard's tip under the bloom, a fault all six critics named (bike15, final3)
@@ -6954,30 +6656,16 @@ Game.WORLD_CRASH = { mostS: 2.2, shownS: 10, leastS: 1.5, stillMs: 0.5, stillS: 
 // rider's side meanwhile (Game.pickupSwing)
 Game.WORLD_PICKUP = { fadeOutS: 0.3, fadeInS: 0.4, swingM: 1.6, swingS: 0.8 };
 
-// How long a call-out that tells the rider what went wrong stays up (ms). These outlast the fall itself: the rider
-// reads the cause after the bike is back on the road, where the first half was spent watching the crash
-Game.CALLOUT_MS = { crash: 4400, restart: 4000, warning: 5000, collision: 3000, bump: 2400, brush: 1500, foot: 2000 };
-
-// What the rider is told when the tyres brush a wall and the bike rides on (Vehicle.wallTouch)
-Game.BRUSH_TEXT = 'Brushed the wall';
+// How long a message about something that failed stays up (ms)
+Game.CALLOUT_MS = { restart: 4000 };
 
 // What the rider is told while the land near the bike is still loading (Game.watchLand), and how long the call-out may
 // stay up with nothing to take it down (it is taken down when the land comes)
 Game.LAND_NOTE = 'Land is still loading';
 Game.LAND_NOTE_MS = 10 * 60 * 1000;
 
-// What a rider who cannot reach the ground on a slope is told, nearly stopped on one (Vehicle.footReach)
-Game.FOOT_TEXT = 'Too steep for a foot down: keep rolling';
-
-// What a world restart tells the rider, by reason (a crash says its own cause during the fall and the pick-up:
-// beginWorldCrash)
-Game.WORLD_RESTART_TEXT = {
-    key: 'Back on the road',
-    'off-route': 'Off route, back on the road',
-    cut: 'Cut the road, back where you left it',
-    'wrong-way': 'Wrong way, turned round',
-    resume: 'Back on the road'
-};
+// How near a stop's yard the bike is not off the route (Game.awayFromRide)
+Game.AWAY_M = 40;
 
 // How far past the ride's edge the bike may be and the chase camera still read the ride (WorldCamera.followRider)
 Game.CAMERA_RIDE_M = 4;
@@ -6995,7 +6683,8 @@ Game.NAME_PLACEHOLDER_MAX = 8;
 // The most a frame spends on the world's streaming and building (one step at least)
 Game.SECTION_BUDGET_MS = 4;
 
-// Short gameplay message in the HUD's call-out stack. tone: info, good, bad, warn or gold
+// A short message on the screen, only for something that failed or a debug key: a ride has no messages (the owner,
+// 2026-12-30). tone: info, good, bad, warn or gold
 function showCallout(text, tone = 'info', durationMs = 1000) {
     const hud = window.game && window.game.hud;
     if (!hud) {

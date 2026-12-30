@@ -38,11 +38,11 @@ describe('the game', () => {
         return Object.assign(self, gameMethods(['watchStuck'], self, { StuckWatch, showCallout: callout }), { callout });
     };
 
-    test('puts the bike back once and says so', () => {
+    test('puts the bike back once, with no message', () => {
         const g = game();
         for (let i = 0; i < 60 * 3.2; i++) g.watchStuck(DT, 1, 0, true);
         expect(g.restartFromCheckpoint.mock.calls).toEqual([['stuck']]);
-        expect(g.callout.mock.calls[0][0]).toBe('Back on the road');
+        expect(g.callout).not.toHaveBeenCalled();
     });
 
     test('stuck again in the same place, it goes back further along the road', () => {

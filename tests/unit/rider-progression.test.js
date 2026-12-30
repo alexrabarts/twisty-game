@@ -83,10 +83,6 @@ describe('a finished leg of the tour counts toward the riders', () => {
             expect(tour.selectedCharacterId).toBe('alex');
             tour.selectCharacter('lucy');
             expect(tour.selectedCharacterId).toBe('lucy');
-            const game = { score: 0, highScore: Game.readHighScore(), updateScoreDisplay() {} };
-            expect(game.highScore).toBe(0);
-            Game.prototype.addScore.call(game, 100);
-            expect(game.highScore).toBe(100);
             expect(warn).toHaveBeenCalled();
         } finally {
             Object.defineProperty(window, 'localStorage', descriptor);
@@ -94,28 +90,10 @@ describe('a finished leg of the tour counts toward the riders', () => {
         }
     });
 
-    test('a full store does not break the next score or retry every award', () => {
-        const set = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError'); });
-        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-        try {
-            const game = { score: 0, highScore: 0, updateScoreDisplay() {} };
-            Game.prototype.addScore.call(game, 100);
-            Game.prototype.addScore.call(game, 50);
-            expect(game.highScore).toBe(150);
-            expect(set).toHaveBeenCalledTimes(1);
-            expect(warn).toHaveBeenCalledTimes(1);
-        } finally {
-            set.mockRestore();
-            warn.mockRestore();
-        }
-    });
-
-    test('a null save and a damaged high score start from zero', () => {
+    test('a null save starts from zero', () => {
         fresh();
         localStorage.setItem('twistyProgress', 'null');
-        localStorage.setItem('motorcycleHighScore', 'bad');
         expect(new TourSystem().completedLegs).toEqual([]);
-        expect(Game.readHighScore()).toBe(0);
     });
 
     test('a player who rides only the tour opens Tim with leg 1, and leg 2 with it', () => {
