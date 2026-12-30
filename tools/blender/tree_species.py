@@ -11,7 +11,7 @@ from tree_kit import Plant, mix, patches, srgb
 
 BUDGETS = {"near": 1400, "mid": 220, "far": 70}
 # The triangles of a melted pad of the pine's mid level, and of its far level's
-PINE_PAD = 36
+PINE_PAD = 27
 PINE_FAR = 52
 # The triangles of a broadleaf's far crown, its lobes melted into one skin; how far past a lobe's own size its
 # near tree's clumps reach, which the mid and the far crowns take
@@ -240,13 +240,15 @@ def conifer(name, seed, species, lod, snowy=False):
 
 
 def pine(name, seed, lod, snowy=False):
-    """A bare, leaning trunk under a few broad pads of needles."""
+    """A leaning trunk, bare at its foot, in close pads of needles from a third of its height up.
+
+    (Four flat pads far apart over a bare trunk were a bonsai: beside a house, and from any distance.)"""
     plant = Plant(name, seed)
     rand = plant.rand
     greens = GREENS["pine"]
     lean = (0.5, -0.3)
     spine = [(0, 0, 0, 0.48), (0.03, 1.3, 0, 0.36), (lean[0] * 0.45, 4.2, lean[1] * 0.45, 0.27), (lean[0], 7.4, lean[1], 0.17), (lean[0] * 1.1, 9.0, lean[1] * 1.1, 0.08)]
-    pads = [(5.2, 2.5, 1.5, 0.95), (6.5, 2.9, 1.5, -0.6), (7.9, 2.3, 1.5, 0.3), (9.0, 1.45, 1.5, 0.0)]
+    pads = [(3.3, 2.2, 1.3, 0.0), (4.5, 2.5, 1.3, 0.0), (5.7, 2.3, 1.3, 0.0), (6.9, 1.95, 1.3, 0.0), (8.0, 1.5, 1.2, 0.0), (9.0, 0.95, 1.2, 0.0)]
 
     def axis(y):
         t = (y - 1.3) / 6.1
@@ -291,14 +293,14 @@ def pine(name, seed, lod, snowy=False):
             far = radius * (0.55 + 0.35 * rand.random())
             end = (ax + far * math.cos(angle), rim + rise * (0.2 + 0.3 * rand.random()), az + far * math.sin(angle))
             plant.trunk([(ax, rim - 0.3, az, 0.12), ((ax + end[0]) / 2, (rim + end[1]) / 2 + 0.15, (az + end[2]) / 2, 0.07), (end[0], end[1], end[2], 0.035)], 4, *PINE_BARK)
-            for k in range(3):
+            for k in range(2):
                 spot = (end[0] + 0.6 * (rand.random() - 0.5), end[1] + 0.25 + 0.2 * rand.random(), end[2] + 0.6 * (rand.random() - 0.5))
-                size = radius * (0.28 + 0.08 * rand.random())
-                plant.clump(spot, size, needles, squash=0.42, rough=0.32)
-                pad.append((spot[0], spot[1], spot[2], size, 0.42))
+                size = radius * (0.36 + 0.08 * rand.random())
+                plant.clump(spot, size, needles, squash=0.66, rough=0.32)
+                pad.append((spot[0], spot[1], spot[2], size, 0.66))
         # The pad's middle, over the trunk
-        plant.clump((ax, rim + rise * 0.5, az), radius * 0.42, needles, squash=0.4, rough=0.3)
-        pad.append((ax, rim + rise * 0.5, az, radius * 0.42, 0.4))
+        plant.clump((ax, rim + rise * 0.5, az), radius * 0.5, needles, squash=0.7, rough=0.3)
+        pad.append((ax, rim + rise * 0.5, az, radius * 0.5, 0.7))
     return plant
 
 
@@ -311,15 +313,17 @@ BROADLEAVES = {
         "lobes": [(0.0, 5.4, 0.0, 1.9, 0.85), (1.75, 4.5, 0.6, 1.45, 0.8), (-1.6, 4.6, -0.8, 1.45, 0.8), (0.4, 6.7, -0.4, 1.35, 0.8), (-0.5, 4.8, 1.7, 1.25, 0.8), (0.6, 4.5, -1.8, 1.15, 0.8), (-1.1, 6.2, 0.6, 1.0, 0.8)],
         "fork": 2.6,
     },
+    # (full crowns from a third of the height up, as the ones that stand alone by a house or a lake grow: the beech was
+    # a thin column and the ash a flat umbrella on a bare trunk)
     "beech": {
-        "bark": PALE_BARK, "trunk": [(0, 0, 0, 0.44), (0, 1.3, 0, 0.32), (-0.05, 3.0, 0.05, 0.25), (0.0, 4.4, 0.0, 0.16)],
-        "lobes": [(0.0, 4.4, 0.0, 1.4, 1.0), (0.5, 5.9, 0.2, 1.45, 1.0), (-0.45, 7.2, 0.1, 1.3, 1.05), (0.15, 8.5, -0.1, 0.95, 1.1), (1.15, 4.5, -0.6, 0.95, 0.85), (-1.05, 5.4, 0.7, 0.95, 0.9), (0.2, 6.6, -1.0, 0.85, 0.9)],
-        "fork": 2.6,
+        "bark": PALE_BARK, "trunk": [(0, 0, 0, 0.44), (0, 1.1, 0, 0.34), (-0.05, 2.6, 0.05, 0.27), (0.0, 4.4, 0.0, 0.16)],
+        "lobes": [(0.0, 4.2, 0.0, 1.7, 0.85), (1.7, 4.7, 0.5, 1.5, 0.9), (-1.6, 4.6, 0.8, 1.5, 0.9), (0.1, 4.9, -1.7, 1.5, 0.9), (0.5, 6.6, 0.7, 1.7, 0.95), (-0.7, 6.9, -0.5, 1.6, 0.95), (0.9, 7.9, -0.4, 1.2, 1.0), (0.0, 9.0, 0.1, 1.15, 1.05)],
+        "fork": 2.0,
     },
     "ash": {
-        "bark": BROAD_BARK, "trunk": [(0, 0, 0, 0.47), (-0.02, 1.3, 0, 0.35), (-0.1, 2.6, 0.0, 0.3), (-0.05, 3.6, 0.05, 0.22)],
-        "lobes": [(-1.5, 5.0, 0.2, 1.4, 0.8), (-2.1, 4.4, -0.8, 1.0, 0.75), (-1.0, 4.3, 1.3, 1.0, 0.75), (1.4, 5.8, -0.2, 1.5, 0.8), (2.1, 5.0, 0.8, 1.0, 0.75), (0.3, 6.8, 0.3, 1.2, 0.85), (1.1, 5.0, -1.5, 0.95, 0.75), (-0.4, 6.0, -0.6, 1.0, 0.8)],
-        "fork": 2.6,
+        "bark": BROAD_BARK, "trunk": [(0, 0, 0, 0.47), (-0.02, 1.1, 0, 0.36), (-0.1, 2.4, 0.0, 0.3), (-0.05, 3.6, 0.05, 0.22)],
+        "lobes": [(0.0, 4.5, 0.0, 1.8, 0.85), (2.1, 4.6, 0.3, 1.5, 0.85), (-2.0, 4.7, -0.4, 1.5, 0.85), (0.3, 4.4, 2.0, 1.4, 0.85), (-0.2, 4.8, -2.0, 1.45, 0.85), (1.1, 6.4, -0.5, 1.7, 0.9), (-1.0, 6.5, 0.6, 1.7, 0.9), (0.0, 7.8, 0.0, 1.4, 0.95)],
+        "fork": 2.0,
     },
 }
 
@@ -375,7 +379,7 @@ def broadleaf(name, seed, species, lod):
         plant.trunk([(base[0], base[1], base[2], 0.16), (elbow[0], elbow[1], elbow[2], 0.1), (x * 0.9, y - 0.1, z * 0.9, 0.05)], 4, *spec["bark"])
         # A dark mass inside the lobe: the depth of the crown, so the sky shows only at its edges
         plant.clump((x, y, z), r * 0.74, lambda p, n: mix(LEAVES[species][0], colour(p, n), 0.45), squash=s, rough=0.2)
-        count = max(3, round(r * r * 2.1))
+        count = max(3, round(r * r * 1.7))
         for k in range(count):
             # Spread over the lobe's outside, more on its top and its open sides than under it
             u = rand.random() * 2 * math.pi

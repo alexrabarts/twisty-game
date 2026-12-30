@@ -4319,3 +4319,18 @@ and is left out where there is none; any key skips, and every rider is put back 
   ran past 600 s (now 8 s). `world-stream-ends` holds it.
 - `world-contact`: a rider the player has ridden into used to be back at its pace after 6 s. Since the group pulls up ahead
   of a fallen player (the owner's request) it stops there and cannot be hit while it waits; the test now says so.
+
+## The photos lined up again: villages, cliffs, peaks (2026-12-30)
+
+The owner: "go through each one again, line it up and see how we could make things more photo-realistic". The photos of the
+newer legs (Interlaken, Lauterbrunnen, Grindelwald, Andermatt, Disentis) were lined up for the first time. What they shared
+became rules, so every leg has them:
+
+- **Trees by houses and water** (`Scenery.gardenSitesSteps`): a village stood bare. Up to seven places are tried round
+  each house, and trees follow lake shores, brooks and the rows between valley fields. The caps on trees are unchanged.
+- **Crowns.** The beech was a thin column, the ash a flat umbrella and the pine four pads on a bare trunk
+  (`tools/blender/tree_species.py`). All three have full crowns at each level of detail, within the same budgets.
+- **Cliffs** (`js/world/landshade.js`): a steep face read its texture from above and came out in vertical streaks. It is read
+  from the side now, with beds of rock and dark wet stripes.
+- **Snow on the high peaks** from about 2,700 m on the far land, thin on the steepest walls.
+- `twistyDev.viewPose` steps the fades to their end, so a line-up shows whole houses and trees.

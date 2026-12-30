@@ -801,6 +801,23 @@ describe('Scenery', () => {
         for (const site of sites) expect(Math.abs(site.x - 100)).toBeGreaterThan(5 + Scenery.ROAD_CLEAR_M - 1e-6);
     });
 
+    test('a house has trees round it, clear of every wall and of the road, and water has trees on its grass bank', () => {
+        const home = (x, z) => ({ x, z, w: 12, d: 10, heading: 0.4, h: 6, kind: 0 }), list = [home(150, 100), home(178, 108), home(300, 200)];
+        const village = Object.assign(Object.create(data), { buildings: list });
+        const plant = cover => Scenery.drain(new Scenery(ground, village).gardenSitesSteps(tile, cover));
+        const sites = plant(null);
+        expect(sites.length).toBeGreaterThan(5);
+        expect(plant(null).map(s => [s.x, s.z, s.shape.name])).toEqual(sites.map(s => [s.x, s.z, s.shape.name]));
+        for (const s of sites) {
+            expect(Math.abs(s.x - 100)).toBeGreaterThan(5 + Scenery.ROAD_CLEAR_M - 1e-6);
+            expect(Math.min(...list.map(b => Math.hypot(b.x - s.x, b.z - s.z)))).toBeLessThan(6 + Scenery.GARDEN.gapM + Scenery.GARDEN.outM + 0.1);
+            for (const b of list) expect(Scenery.inRect({ x: b.x, z: b.z, heading: b.heading, along: b.w, across: b.d }, s.x, s.z, Scenery.GARDEN.gapM)).toBe(false);
+        }
+        // (a lake along one side of a meadow: more trees than the meadow without it)
+        const meadow = new Uint8Array(32 * 32).fill(5), lake = Uint8Array.from(meadow, (c, i) => (i % 32 > 20 ? 7 : c));
+        expect(plant(lake).length).toBeGreaterThan(plant(meadow.map((c, i) => (i % 32 > 20 ? 3 : c))).length);
+    });
+
     test('trees stand on the ground the physics reads and no cover means no trees', () => {
         const scenery = new Scenery(ground, data);
         for (const site of scenery.treeSites(tile, forest).slice(0, 20)) expect(site.y).toBe(1000);
@@ -1485,10 +1502,10 @@ describe('FarLand', () => {
 
     test('far meshes drop with the curvature of the Earth in their shader, the tiles do not', () => {
         expect(LandShade.DROP_PER_M2 * 40000 * 40000).toBeCloseTo(109, 0);
-        expect(Horizon.material().customProgramCacheKey()).toBe('land-110');
-        expect(TerrainMesh.material().customProgramCacheKey()).toBe('land-010e-town|clump');
+        expect(Horizon.material().customProgramCacheKey()).toBe('land2-110');
+        expect(TerrainMesh.material().customProgramCacheKey()).toBe('land2-010e-town|clump');
         // Retaining walls: the land's lighting and the stone courses, flat (no curvature, no ground noise)
-        expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land-001');
+        expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land2-001');
     });
 });
 
