@@ -753,6 +753,12 @@ class Roadworks {
         };
         tri(0, '#c8102e');
         tri(11, '#f4f4f0');
+        // (smaller than it is written and on the white's own middle: at its full size the head and the ground's line
+        // touched the red border)
+        g.save();
+        g.translate(64, 93);
+        g.scale(0.82, 0.82);
+        g.translate(-68, -98);
         g.fillStyle = '#111111';
         // The heap
         g.beginPath();
@@ -767,6 +773,7 @@ class Roadworks {
         g.beginPath(); g.moveTo(58, 60); g.lineTo(80, 84); g.stroke();
         g.beginPath(); g.moveTo(77, 82); g.lineTo(86, 88); g.lineTo(82, 92); g.closePath(); g.fill();
         g.fillRect(36, 95, 70, 3);
+        g.restore();
         // The chevrons: white, with red wedges pointing toward u = 0.5 (the left of the column)
         g.fillStyle = '#f4f4f0';
         g.fillRect(128, 0, 64, 256);

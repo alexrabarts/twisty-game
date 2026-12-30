@@ -346,3 +346,23 @@ describe('a stage ridden either way: the Gotthard leg and leg 2', () => {
         }
     });
 });
+
+describe('the faces of the warning triangles', () => {
+    test.each([['one bend', false], ['two bends', true]])('%s: the whole arrow lies in the white, clear of the red border', (_, double) => {
+        const bend = RoadSigns.bend(double), tall = RoadSigns.PLATES.curve.h / RoadSigns.PLATES.curve.w;
+        const points = bend.head.map(([x, y]) => [x, y, 0]);
+        let p = bend.from;
+        for (const [a, b, c] of bend.curves) {
+            for (let k = 0; k <= 20; k++) {
+                const t = k / 20, u = 1 - t;
+                points.push([...[0, 1].map(i => u * u * u * p[i] + 3 * u * u * t * a[i] + 3 * u * t * t * b[i] + t * t * t * c[i]), bend.width / 2]);
+            }
+            p = c;
+        }
+        // (the line's half width counts to its side; its foot is cut square)
+        for (const [x, y, half] of points) {
+            expect(y).toBeGreaterThan(RoadSigns.TRIANGLE_WHITE * 0.65 + 0.02);
+            expect(RoadSigns.whiteHalf(Math.min(1, y + (half / tall) * 0.5)) - Math.abs(x) - half).toBeGreaterThan(0.02);
+        }
+    });
+});
