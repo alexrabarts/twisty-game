@@ -127,7 +127,9 @@ class LandShade {
         if (y > 2600 && slope < 0.45) {
             const patch = LandShade.noise(x, z, 90, 6);
             const snow = Math.min(1, Math.max(0, (y - 2700) / 500 + north * 0.9 + patch - 1.3) * 2);
-            if (snow > 0) LandShade.mix(out, p.snow, Math.min(1, snow), out);
+            // (only a breath of it: the land's corners are too far apart for patches, and it drew mountains all white. The patches
+            // are the shader's, FAR.snowM)
+            if (snow > 0) LandShade.mix(out, p.snow, Math.min(1, snow) * LandShade.FAR.snowCorner, out);
         }
         return out;
     }
@@ -506,7 +508,7 @@ if (edgeAt > 0.0) {
     // (about 3 pixels of a screen 900 high), and it tilts the light by `tilt`, more on a steep slope.
     // Where the land is a wood, crowns of `crownM` metres, or of `crownPx` of the distance where that is more, tilted by `crownTilt`,
     // coming in over `woodM`; alder scrub (TerrainMesh.scrubShares) has crowns of `bushM` over `scrubM`, of the tone `scrub`; and nearer, over `floorM`, the dark floor of a wood between the modelled trees
-    static get FAR() { return { fromM: 250, fullM: 1100, share: 0.003, leastM: 2, tilt: 0.12, tiltSteep: 0.34, cliff: [0.34, 0.58], snowM: [2700, 3200], ribM: [1700, 2400], crownM: 6, crownPx: 0.0065, crownTilt: 0.35, woodM: [350, 900], floorM: [50, 220], bushM: 3.2, scrubM: [30, 120], scrub: [0.031, 0.049, 0.026] }; }
+    static get FAR() { return { fromM: 250, fullM: 1100, share: 0.003, leastM: 2, tilt: 0.12, tiltSteep: 0.34, cliff: [0.34, 0.58], snowM: [2700, 3700], snowLie: [0.6, 0.42], snowCorner: 0.2, ribM: [1700, 2400], crownM: 6, crownPx: 0.0065, crownTilt: 0.35, woodM: [350, 900], floorM: [50, 220], bushM: 3.2, scrubM: [30, 120], scrub: [0.031, 0.049, 0.026] }; }
     static get FAR_GLSL() {
         const F = LandShade.FAR, f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
         return `
@@ -752,12 +754,13 @@ vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standT
         vec3 land = diffuseColor.rgb * (0.97 + 1.5 * speck) * (1.0 + vec3(0.25, 0.0, 0.05) * speck);
         bare *= 1.0 - 0.75 * wood;
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(land, rock, bare * (0.75 + 0.17 * high)), farShare);
-        // Late summer's snow on the high peaks: from about 2,900 m, lower on the side away from the sun, held on the
-        // ledges and in the gullies and gone from the walls
-        float snowAt = vLandPos.y + (rough.x - 0.5) * 900.0 - landUp.z * 260.0;
+        // Late summer's snow on the high peaks: patches with an edge, in the gullies and on the ledges and gone from the
+        // walls, few at first and wider with height, lower on the side away from the sun; the rock between them stays dark
+        float snowAt = vLandPos.y - landUp.z * 200.0;
         if (snowAt > ${f(LandShade.FAR.snowM[0])}) {
-            float snow = smoothstep(${f(LandShade.FAR.snowM[0])}, ${f(LandShade.FAR.snowM[1])}, snowAt) * (1.0 - 0.85 * smoothstep(0.45, 0.8, 1.0 - abs(landUp.y) + (rough.y - 0.5) * 0.7));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.87), snow * 0.92 * farShare);
+            float lie = rough.x * 0.45 + rough.y * 0.55 - 0.3 * smoothstep(0.3, 0.75, 1.0 - abs(landUp.y));
+            float line = mix(${f(LandShade.FAR.snowLie[0])}, ${f(LandShade.FAR.snowLie[1])}, smoothstep(${f(LandShade.FAR.snowM[0])}, ${f(LandShade.FAR.snowM[1])}, snowAt));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.87), smoothstep(line - 0.025, line + 0.025, lie) * 0.92 * farShare);
         }
         landTilt = rough.zw * mix(${f(LandShade.FAR.tilt)}, ${f(LandShade.FAR.tiltSteep)}, steep) * farShare;
     }
@@ -905,7 +908,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             // (the near tiles only: the far land lies past the mask round the bike)
             if (detail && town && typeof TownGround !== 'undefined' && (webgl2 || renderer.extensions?.has('OES_standard_derivatives'))) TownGround.inject(shader);
         };
-        const key = `land3-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 2 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        const key = `land4-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 2 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
         // Read at each compile: GroundTex.bare and GroundCover.bare leave each out (a probe's check that off is the old land)
         material.customProgramCacheKey = () => `${key}${detail && !LandShade.compact && typeof GroundTex !== 'undefined' && !GroundTex.bare ? '-ground' : ''}${detail && typeof GroundCover !== 'undefined' && !GroundCover.bare ? '-cover' : ''}`;
         material.needsUpdate = true;

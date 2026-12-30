@@ -694,9 +694,11 @@ describe('TerrainMesh', () => {
         expect(share).toBeGreaterThanOrEqual(-1e-9);
         expect(share).toBeLessThanOrEqual(1 + 1e-9);
         steep.forEach((v, k) => expect(v).toBeCloseTo(scree[k] + (rock[k] - scree[k]) * share, 9));
-        // High ground facing north in late summer carries snow somewhere; facing south it carries none
+        // High ground facing north in late summer is paler with snow somewhere, facing south it is not; and no corner is white:
+        // the snow itself is patches in the shader (LandShade.FAR.snowM)
         const brightest = north => Math.max(...Array.from({ length: 40 }, (_, k) => TerrainMesh.colorAt(tile(), grass, 4, 4, 3100, 0.1, north, k * 37, k * 53)[2]));
-        expect(brightest(1)).toBeGreaterThan(0.85);
+        expect(brightest(1)).toBeGreaterThan(brightest(-1) + 0.05);
+        expect(brightest(1)).toBeLessThan(0.7);
         expect(brightest(-1)).toBeLessThan(0.6);
     });
 
@@ -1533,10 +1535,10 @@ describe('FarLand', () => {
 
     test('far meshes drop with the curvature of the Earth in their shader, the tiles do not', () => {
         expect(LandShade.DROP_PER_M2 * 40000 * 40000).toBeCloseTo(109, 0);
-        expect(Horizon.material().customProgramCacheKey()).toBe('land3-110');
-        expect(TerrainMesh.material().customProgramCacheKey()).toBe('land3-010e-town|clump');
+        expect(Horizon.material().customProgramCacheKey()).toBe('land4-110');
+        expect(TerrainMesh.material().customProgramCacheKey()).toBe('land4-010e-town|clump');
         // Retaining walls: the land's lighting and the stone courses, flat (no curvature, no ground noise)
-        expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land3-002');
+        expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land4-002');
     });
 });
 

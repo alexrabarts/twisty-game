@@ -4592,3 +4592,11 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - **Far roads** (`FarLines.LOOK.road`): 0.15 in place of 0.3 linear, and a line thinner than a pixel may fade to 0.3 in place of 0.45. They were white threads, brighter than snow.
 - **`world-land-seams`**: first rows for legs 16 (5) and 18 (1), measured. The longest of leg 16's lie on a mountainside 1.2 km from the ride.
 - Run of the change before (rock on the high slopes): all pass but those rows and the old house count of `world-meshes`.
+
+## Dark peaks with patches of snow (2026-12-30)
+
+- The photos' high peaks are dark rock with patches of old snow; the game's were white from about 3,000 m. The snow came twice: smooth from the land's corners (`LandShade.weather`) and as a haze of it from the far shader.
+- The corners now give a fifth of it (`FAR.snowCorner`), near land and far alike. The far shader draws patches with an edge: where the gullies' noise is over a line that falls from 0.6 to 0.42 (`FAR.snowLie`) between 2,700 and 3,700 m (`FAR.snowM`), 200 m lower on the north side, and off the walls. Glaciers (the map's ice) are as they were.
+- The run of the grass change: all pass but the old house count of `world-meshes`.
+- `world-land-seams`: the smooth snow drew many of the straight tone lines. Lower: grimsel-furka 26 to 0, furka-hospental 19 to 0, goeschenen-susten 12 to 6, susten-gadmen 11 to 5, hospental-oberalp 5 to 1, lookout-andermatt 11 to 9, guttannen-grimsel 16 to 15. No leg has more than before (andermatt-goeschenen 15 against its 9, and the five Oberland legs without a row, are as they were or fewer).
+- `world-meshes`, snow on high ground: the test asked for a white corner. A corner is now only paler on the north side and never white, as the snow is the shader's.
