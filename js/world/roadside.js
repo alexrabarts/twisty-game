@@ -241,19 +241,28 @@ const Roadside = {
         return geometry;
     },
 
-    // The two tall flowers of the photos, in their own colours (linear), some to a clump: a thistle of the high meadows, a
+    // The tall plants of the photos, in their own colours (linear), some to a clump: grass gone to seed, a loose straw plume
+    // on a long stalk that stands over the turf; a thistle of the high meadows, a
     // magenta brush on a scaly bulb, knee high; and a large yellow hawkbit. Each on its stem
     TALL: {
         thistle: { stems: 4, high: [0.32, 0.6], head: 0.045, rays: 12, up: 0.95, bulb: 0.02, ray: [0.5, 0.035, 0.36], tip: [0.68, 0.09, 0.52] },
-        hawkbit: { stems: 6, high: [0.2, 0.4], head: 0.041, rays: 11, up: 0.22, bulb: 0.011, ray: [0.72, 0.36, 0.005], tip: [0.86, 0.56, 0.012] }
+        hawkbit: { stems: 6, high: [0.2, 0.4], head: 0.041, rays: 11, up: 0.22, bulb: 0.011, ray: [0.72, 0.36, 0.005], tip: [0.86, 0.56, 0.012] },
+        seed: { stems: 11, high: [0.34, 0.7], grains: 9, ray: [0.13, 0.095, 0.05], tip: [0.235, 0.17, 0.1], stalk: [0.17, 0.155, 0.065] }
     },
-    tallGeometry(seed, { stems, high, head, rays, up, bulb, ray, tip }) {
-        const random = GroundCover.random(seed), raw = Roadside.build(), green = [0.07, 0.1, 0.035];
+    tallGeometry(seed, { stems, high, head, rays, up, bulb, ray, tip, grains = 0, stalk = [0.07, 0.1, 0.035] }) {
+        const random = GroundCover.random(seed), raw = Roadside.build(), green = stalk;
         for (let k = 0; k < stems; k++) {
             const r = 0.5 * Math.sqrt(random()), a = random() * 6.283, x = Math.cos(a) * r, z = Math.sin(a) * r, h = high[0] + random() * (high[1] - high[0]), nod = 0.05 * random(), way = random() * 6.283, tx = x + Math.cos(way) * nod, tz = z + Math.sin(way) * nod, big = 0.8 + random() * 0.4;
             const corner = (px, py, pz, sx, sy, sz, c, sway) => { raw.position.push(px, py, pz); raw.side.push(sx, sy, sz); raw.part.push(k / stems, 2, sway); raw.normal.push(0, 1, 0); raw.color.push(...c); };
             // (two thin sheets across each other, so a stem is there from every side)
             for (const [sx, sz] of [[0.0028, 0], [0, 0.0028]]) for (const [e, f] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) corner(f ? tx : x, f ? h : 0, f ? tz : z, sx * e, 0, sz * e, green, f);
+            // (a plume: grains up the last third of the stalk, all ways round, the lower ones longer and further out)
+            for (let p = 0; p < grains; p++) {
+                const t = 0.66 + 0.34 * (p + random() * 0.6) / grains, b = p * 2.4 + random(), l = 0.055 * (1.35 - t) / 0.69 * big, px = x + (tx - x) * t, pz = z + (tz - z) * t;
+                corner(px, h * t, pz, 0, -0.004, 0, ray, t);
+                for (const [o, e, w] of [[0.3, 0.5, 0.006], [0.42, 1, -0.003]]) corner(px, h * t, pz, Math.cos(b) * l * o - Math.sin(b) * w, l * e, Math.sin(b) * l * o + Math.cos(b) * w, tip, t);
+            }
+            if (grains) { raw.ends.push(raw.position.length / 3); continue; }
             for (let p = 0; p < 5; p++) {
                 const b = p / 5 * 6.283, c = b + 1.257;
                 corner(tx, h, tz, 0, -bulb * big, 0, green, 1);
@@ -966,9 +975,15 @@ reflectedLight.indirectDiffuse *= uIndirect;
                     else R.plant(into(`grass${job.shape % 3}`), x, out.y - 0.02, z, h(46) * 6.283, 0.8 + 0.35 * h(47), tall, out.gx, out.gz, tint);
                 }
                 if (job.kind !== 'wide' || trodden) continue;
+                // Grass gone to seed, in stands a few metres across, off the edge that is mown
+                const seed = R.field(x, z, 8, 39);
+                if (green > 0.25 && out.clear > 1.1 && seed > 0.5 && h(62) < (seed - 0.42) * 2.6) {
+                    const tone = 0.8 + 0.4 * h(63);
+                    R.plant(into('flower3'), x, out.y - 0.02, z, h(64) * 6.283, 1.1, 0.8 + 0.4 * h(65), out.gx, out.gz, [tone, tone, tone]);
+                }
                 // Flowers in drifts of one kind
                 const drift = R.field(x, z, 7, 27);
-                if (green > 0.5 && drift > 0.56 && h(49) < (drift - 0.5) * 2.4) {
+                if (green > 0.5 && drift > 0.5 && h(49) < (drift - 0.44) * 3) {
                     const sort = Math.floor(R.field(x, z, 31, 28) * 3.99 + (h(51) < 0.15 ? 1 : 0)) % 4, tall = h(60) < 0.6 && (sort === 3 ? 'flower1' : sort === 1 ? 'flower2' : null), tone = 0.85 + 0.3 * h(61);
                     R.plant(into(tall || 'flower'), x, out.y - 0.02, z, h(50) * 6.283, 1, 1, out.gx, out.gz, tall ? [tone, tone, tone] : R.PETALS[sort]);
                 }
@@ -1267,6 +1282,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         kit.geometry.flower = R.flowerGeometry(301);
         kit.geometry.flower1 = R.tallGeometry(302, R.TALL.thistle);
         kit.geometry.flower2 = R.tallGeometry(303, R.TALL.hawkbit);
+        kit.geometry.flower3 = R.tallGeometry(304, { ...R.TALL.seed, stems: Math.round(R.TALL.seed.stems * L.blades) });
         // Each stone at three splits, the finest close by; 4 to 6 are a patch's (HEAP), small and sharp, of few faces
         kit.rocks = [0, 1, 2, 3, 4, 5, 6].map(k => {
             const [a, b, c] = (k > 3 ? [1, 0, 0] : level === 'high' ? [8, 4, 1] : [5, 2, 1]).map(split => R.rockGeometry(401 + k, split, k > 3 ? { planes: 2 } : {}));
