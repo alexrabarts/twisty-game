@@ -4465,3 +4465,12 @@ again further on, the ride goes on from there; the time counts when the road was
 among it, else the leg counts and no time is kept. Ridden in a page on leg 2 km 2.6: the camera is behind the bike within a
 second of the turn, 153 degrees round. The rule tests of `tests/unit/side-ride.test.js` are new; `world-camera-track` lost one line that read the
 removed flag.
+
+## The rest of the holes under verges (2026-12-30)
+
+The ground strip under a verge (`VERGE_BED`) was laid from the land at a segment's two ends. Three more cases are covered: a side
+road's straight is one segment of up to 20 m, and the land dips between its ends (read every 3 m now); a wall on either side cuts
+the land away under the road after the strip is laid; and a side road given a deck over a dip still draws a ragged verge, but its
+segments were skipped. Places with a gap over 0.2 m on all 20 stages, before and after: 3,947 and 1,929; the deepest that are left
+are on andermatt-goeschenen (6.2 m, two places) and lauterbrunnen-grindelwald (3.8 m). The measure no longer counts a verge the
+land or a tunnel's turf lies over. The counts per stage are in `tests/unit/world-verge-ground.test.js` and may only shrink.
