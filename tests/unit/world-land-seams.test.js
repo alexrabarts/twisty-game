@@ -38,18 +38,16 @@ const KNOWN = {
     'gotthard-north': 10,
     'tremola': 14,
     'airolo-lookout': 32,
-    'lookout-andermatt': 11,
+    'lookout-andermatt': 9,
     'andermatt-goeschenen': 9,
-    'goeschenen-susten': 12,
-    'susten-gadmen': 11,
+    'goeschenen-susten': 6,
+    'susten-gadmen': 5,
     'gadmen-innertkirchen': 165,
     'innertkirchen-guttannen': 158,
-    'guttannen-grimsel': 16,
+    'guttannen-grimsel': 15,
     // legs 14 and 15 (worlds/furka), their first count (2026-11-30)
-    'grimsel-furka': 26,
-    'furka-hospental': 19,
     // legs 16 and 18 (worlds/medel), their first count (2026-12-30): the longest of leg 16 on a mountainside 1.2 km off the ride
-    'hospental-oberalp': 5,
+    'hospental-oberalp': 1,
     'disentis-bunker': 1
 };
 
