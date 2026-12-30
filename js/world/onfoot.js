@@ -146,12 +146,7 @@ class OnFootBody {
         this.upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean, 0, 0));
         this.into = this.upright.clone().invert();
         rider.quaternion.copy(this.upright);
-        if (bike.visor) {
-            this.kept.visor = { position: bike.visor.position.clone(), rotation: bike.visor.rotation.clone() };
-            bike.visor.rotation.x -= StopScene.VISOR_UP;
-            bike.visor.position.y += 0.05;
-            bike.visor.position.z -= 0.02;
-        }
+        this.kept.visor = StopScene.openHelmet(bike);
         this.v = new THREE.Vector3();
         this.turn = new THREE.Quaternion();
         this.axis = new THREE.Vector3(1, 0, 0);
@@ -201,7 +196,7 @@ class OnFootBody {
         rider.position.copy(kept.position);
         rider.quaternion.copy(kept.quaternion);
         rider.scale.copy(kept.scale);
-        if (kept.visor && bike.visor) { bike.visor.position.copy(kept.visor.position); bike.visor.rotation.copy(kept.visor.rotation); }
+        StopScene.shutHelmet(bike, kept.visor);
         for (const side of [-1, 1]) { bike.legs[side].rest(); bike.arms[side].rest(); }
         this.scene.remove(this.group);
     }

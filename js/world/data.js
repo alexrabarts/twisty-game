@@ -590,7 +590,9 @@ class WorldData {
             this.chunkStamp = (this.chunkStamp || 0) + 1;
             // (MAX_CHUNKS of side chunks held beside the ride's own, which are never let go: a ride of 45 km pins more
             // chunks than MAX_CHUNKS, and each side chunk loaded then went at once and was asked for again, for ever)
-            this.trim(this.chunks, this.pinnedChunks().size + WorldData.MAX_CHUNKS, key => this.pinnedChunks().has(key));
+            // (nor one whose side roads are drawn, `inUse`: the oldest in, it went first while its roads still stood, and two
+            // neighbours each built without the other's rows woke one another for ever, 1,300 builds in 40 s by Iseltwald)
+            this.trim(this.chunks, this.pinnedChunks().size + WorldData.MAX_CHUNKS, key => this.pinnedChunks().has(key) || !!(this.inUse && this.inUse(key)));
         }));
     }
 

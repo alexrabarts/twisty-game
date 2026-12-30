@@ -4297,3 +4297,25 @@ ring's white paint is left out and the ride's lines are the temporary yellow one
 are no longer candidates for a single closed road (Göschenen had one row of planks and an open far end).
 
 At Bönigen (radius 4.4 m) the ring lies inside the ride's own band, so only its two arms are closed. diversion 19/19.
+
+## A moment or two at each leg's end (2026-12-30)
+
+The owner: "go back through the photos and ... see if you can incorporate a moment or two into each cinematic cut scene".
+When the group has parked, the scene now cuts to one or two shots of two to five seconds before the card (`Moments`,
+`js/world/moments.js`, a list per leg): a group selfie, the flowers before the valley, a toast at the lunch table, the cat,
+the swan gliding, the sleeper on the grass, a visor going up, a stretch, a rider sat on the ground or pointing at the view,
+a helicopter. They are the photos' own subjects with generic figures. A shot looks for clear ground round the stop
+and is left out where there is none; any key skips, and every rider is put back where it stood.
+
+- **Heads.** An open helmet was hollow. It shows a balaclava, a band of skin and dark glasses (`StopScene.head`).
+- **Models.** The swan, the cat and the sleeper are rounder (`tools/blender/village_kit.py`, `round_off`).
+- **A stop that waited 150 s.** With the whole group in before the player, the player's way in at the bunker and at
+  Innertkirchen passed a parked bike and stood behind it until the ride's time ran out. The bays with one way in are now
+  filled in the order of arrival, and a rider that has stood 1.5 s before a parked bike rolls on (`EndShot.heldLong`).
+  `world-end-shot` has the case (`early`); every leg's player is in after 25 s at most.
+- **Roads built for ever.** `MAX_CHUNKS` let go of the chunks read first while their side roads were still drawn; two
+  neighbours each built without the other's rows woke one another, 1,300 builds in 40 s at Iseltwald, for as long as the
+  bike was there. A chunk whose roads are drawn is not let go. This also was why `world-end-shot` of innertkirchen-iseltwald
+  ran past 600 s (now 8 s). `world-stream-ends` holds it.
+- `world-contact`: a rider the player has ridden into used to be back at its pace after 6 s. Since the group pulls up ahead
+  of a fallen player (the owner's request) it stops there and cannot be hit while it waits; the test now says so.

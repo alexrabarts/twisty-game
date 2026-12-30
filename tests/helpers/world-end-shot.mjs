@@ -1,7 +1,7 @@
 // Rides into the end stop of one stage the way the game does after the line (StopScene, EndShot) and reads every
 // frame of the shot: the bikes, the camera, the card. Its own node process, as the other world sweeps: under jest's
 // module VM a streamed world takes many times as long (tests/unit/world-end-shot.test.js).
-//   node tests/helpers/world-end-shot.mjs <stage> [kept|far|alone]
+//   node tests/helpers/world-end-shot.mjs <stage> [kept|far|early|alone]
 // prints {stop, kind, composed, riders, bays, frames, flyS, cardAt, worst: {...}, problems: [...]}
 import { loadGame, loadScript } from './load-game.js';
 import { diskFetch } from './world-fetch.js';
@@ -66,6 +66,9 @@ export async function endShot(id, group = 'kept') {
         const q = at(line - g, -route.sample(line - g, {}).width / 4 + (k % 2 ? 0.8 : -0.8));
         riders.push({ bike: { character: { id: `crew${k}` } }, s: line - g, player: false, at: q, speed: 15, yaw: q.heading, lean: 0 });
     });
+    // Or the whole group there before the player: traffic parks a rider that finished first out of sight, and the
+    // player's way in must still be open (at the bunker it stood 150 s before the bikes in it)
+    if (group === 'early') for (let k = 0; k < 5; k++) riders.push({ bike: { character: { id: `crew${k}` } }, s: stop.s, player: false, hidden: true, at: at(stop.s, 0), speed: 0, yaw: at(stop.s, 0).heading, lean: 0 });
     const t0 = Date.now();
     const land = (x, z) => env.ground.landY(x, z, NaN);
     const scene = new StopScene({ stop, route, riders, ground, camera, faces, aspect: 16 / 9, houses: env.data.buildings, land });
@@ -172,8 +175,9 @@ export async function endShot(id, group = 'kept') {
     }
     // Who came in: every rider kept up, none of the far ones
     const came = scene.riders.length - 1;
-    const want = Math.min(gaps.length && group === 'kept' ? gaps.length : 0, scene.plan.bays.length - 1);
+    const want = Math.min(group === 'kept' ? gaps.length : group === 'early' ? 5 : 0, scene.plan.bays.length - 1);
     if (came !== want) problems.push(`${came} riders of the group came in, want ${want}`);
+    if (scene.playerParkedS > 90) problems.push(`the player parked ${round(scene.playerParkedS)} s after the line`);
     // The physics' ride (LanePilot, EndShot.rideByPhysics), read frame by frame at its own 60 Hz: no step in lean, speed or
     // heading a real bike could not make, a foot down whenever a bike stands, no fall the physics would have had, no snap
     const S = EndShot.STRIDE, ride = scene.ride;
@@ -211,5 +215,6 @@ const round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 
 if (import.meta.url === `file://${process.argv[1]}`) {
     const [id, group = 'kept'] = process.argv.slice(2);
-    endShot(id, group).then(out => process.stdout.write(JSON.stringify(out)), error => { console.error(error.stack || error); process.exit(1); });
+    // (out at once: on innertkirchen-iseltwald the world still had work queued and the process never ended by itself)
+    endShot(id, group).then(out => process.stdout.write(JSON.stringify(out), () => process.exit(0)), error => { console.error(error.stack || error); process.exit(1); });
 }

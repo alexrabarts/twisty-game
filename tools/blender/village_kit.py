@@ -297,9 +297,31 @@ def build(shape, scene, material):
     mesh.polygons.foreach_set("material_index", [used.index(tag) for tag in shape.tags])
     mesh.polygons.foreach_set("use_smooth", [False] * len(mesh.polygons))
     mesh.update()
+    if getattr(shape, "rounded", False):
+        round_off(mesh)
     obj = bpy.data.objects.new(shape.name, mesh)
     scene.collection.objects.link(obj)
     return obj
+
+
+def round_off(mesh, least=0.35):
+    """One normal where faces meet at a place, so a body seen from close by reads round. Faces that turn away from each
+    other by more than `least` (a cosine) keep their edge."""
+    at = {}
+    key = lambda v: tuple(round(c, 4) for c in v.co)
+    for polygon in mesh.polygons:
+        for index in polygon.vertices:
+            at.setdefault(key(mesh.vertices[index]), []).append((polygon.normal.copy(), polygon.area))
+    normals = [None] * len(mesh.loops)
+    for polygon in mesh.polygons:
+        for loop in polygon.loop_indices:
+            total = Vector()
+            for normal, area in at[key(mesh.vertices[mesh.loops[loop].vertex_index])]:
+                if normal.dot(polygon.normal) > least:
+                    total += normal * area
+            normals[loop] = total.normalized() if total.length > 1e-9 else polygon.normal.copy()
+    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+    mesh.normals_split_custom_set(normals)
 
 
 def occlude(scene, shapes, objects, reach, floor):
