@@ -4363,3 +4363,9 @@ became rules, so every leg has them:
 - **The verge** on Lowest, Low and Medium was a straight-edged strip in a green of its own. It thins out by alpha-to-coverage, which does nothing without multisampling. There the edge is now cut by the grain of the ground (`RoadSurface.cutout`), just past the gravel, and the land itself is the grass.
 - **The Susten's grass** takes its height share at 0.42 for 0.35: the straight colour lines fall from 13 to 12 on goeschenen-susten (table 20 to 12) and from 12 to 11 on susten-gadmen.
 - Checked: pictures on Low, Medium and High of two legs in the rain, WebGL and WebGPU, and the short tests. Left: the worn ground beside the road can still read as a soft paler band at the foot of a steep slope.
+
+## The markings of the signs inside their borders (2026-12-30)
+
+- The arrows of the bend signs lay across the red border: a triangle's white narrows with height, and the arrow turned out level at half height. Both arrows are drawn again (`RoadSigns.bend`), and `world-road-signs` holds them inside the white.
+- The digging figure of the roadworks triangle touched the red with its head and its ground line. It is smaller now.
+- Every painted face was looked at on one sheet: bends, give way, limits 30 to 120, tunnel, towns, passes, roadworks, diversions and station boards. The others were right.

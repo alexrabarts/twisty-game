@@ -762,6 +762,24 @@ class RoadSigns {
         return RoadSigns.PLATES.limit;
     }
 
+    // Where a warning triangle's white starts, inside its red border (the inset RoadSigns.paint draws it with)
+    static get TRIANGLE_WHITE() { return 0.15; }
+
+    // How wide half the white of a warning triangle is at height y (shares of the plate's width and height, y up)
+    static whiteHalf(y) {
+        const k = RoadSigns.TRIANGLE_WHITE, top = 1 - k * 1.3, foot = k * 0.65;
+        return y < foot || y > top ? 0 : ((top - y) / (top - foot)) * (0.5 - k * 1.15);
+    }
+
+    // The arrow of a bend to the right, or of two bends the first to the right: its line (Bezier curves) and its head, x
+    // from the middle of the plate and y up from its foot, in shares of the plate. The white narrows fast with height, so
+    // the arrow stays low and near the middle: one that turned out level at half height lay across the red border
+    static bend(double) {
+        return double
+            ? { width: 0.08, from: [-0.05, 0.15], curves: [[[-0.05, 0.25], [0.09, 0.24], [0.06, 0.33]], [[0.04, 0.39], [0, 0.41], [0, 0.49]]], head: [[-0.08, 0.48], [0.08, 0.48], [0, 0.62]] }
+            : { width: 0.09, from: [-0.1, 0.15], curves: [[[-0.1, 0.3], [-0.08, 0.34], [0.04, 0.44]]], head: [[-0.055, 0.465], [0.075, 0.345], [0.1, 0.5]] };
+    }
+
     // Paints a face into a w by h box of a 2D canvas context, its shape filling the box as the plate's outline does
     static paint(g, face, w, h) {
         const C = RoadSigns.COLORS;
@@ -783,38 +801,22 @@ class RoadSigns {
             };
             path(0); g.fillStyle = C.white; g.fill();
             path(0.025); g.fillStyle = C.red; g.fill();
-            path(0.15); g.fillStyle = C.white; g.fill();
+            path(RoadSigns.TRIANGLE_WHITE); g.fillStyle = C.white; g.fill();
         };
         if (/^(curve|double)-/.test(face)) {
             triangle(false);
-            const left = /left$/.test(face), double = /^double/.test(face);
-            const m = left ? -1 : 1;
+            const m = /left$/.test(face) ? -1 : 1, bend = RoadSigns.bend(/^double/.test(face));
+            const to = ([x, y]) => [w * (0.5 + m * x), h * (1 - y)];
             g.save();
-            g.translate(w / 2, h * 0.86);
-            g.strokeStyle = C.black;
-            g.fillStyle = C.black;
-            g.lineWidth = w * 0.11;
+            g.strokeStyle = g.fillStyle = C.black;
+            g.lineWidth = w * bend.width;
             g.lineCap = 'butt';
             g.beginPath();
-            g.moveTo(-m * w * 0.06, 0);
-            if (double) {
-                // (two bends: one S of one width, the first its way)
-                g.bezierCurveTo(-m * w * 0.06, -h * 0.12, m * w * 0.13, -h * 0.17, m * w * 0.06, -h * 0.28);
-                g.bezierCurveTo(-m * w * 0.01, -h * 0.37, -m * w * 0.05, -h * 0.4, -m * w * 0.05, -h * 0.47);
-            } else {
-                g.lineTo(-m * w * 0.06, -h * 0.2);
-                g.bezierCurveTo(-m * w * 0.06, -h * 0.36, m * w * 0.02, -h * 0.42, m * w * 0.12, -h * 0.42);
-            }
+            g.moveTo(...to(bend.from));
+            for (const [a, b, c] of bend.curves) g.bezierCurveTo(...to(a), ...to(b), ...to(c));
             g.stroke();
-            // The arrow's head at the end of the line
             g.beginPath();
-            if (double) {
-                const x = -m * w * 0.05, y = -h * 0.47;
-                g.moveTo(x - w * 0.11, y + h * 0.03); g.lineTo(x + w * 0.11, y + h * 0.03); g.lineTo(x, y - h * 0.13);
-            } else {
-                const x = m * w * 0.12, y = -h * 0.42;
-                g.moveTo(x, y - h * 0.11); g.lineTo(x, y + h * 0.11); g.lineTo(x + m * w * 0.14, y);
-            }
+            bend.head.forEach((q, k) => (k ? g.lineTo(...to(q)) : g.moveTo(...to(q))));
             g.closePath();
             g.fill();
             g.restore();
