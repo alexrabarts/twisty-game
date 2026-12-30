@@ -4484,3 +4484,12 @@ the player's view, the body leans into a turn, and he breathes and shifts his we
 under them on a slope. `js/riderdetail.js` (new) makes at load what the model's file has no room for: folds and weave on the near
 rider's cloth (also on the bike and in the rider select), a face with glasses in the open helmet, and open hands for the walk.
 Measured in a page: a planted foot moves 0.02 mm a frame, no leg is drawn longer than it is. Looked at in WebGL and WebGPU.
+
+## The flute player sits at the bridge, and no land over a house's base (2026-12-30)
+
+- The flute player of Andermatt sat 9 m from his place, by the bend. The tourist office's page gives 46.633787, 8.597721, which is
+  (754.5, -381.7) here, and the photos agree within a metre: the corner of the bridge, on the river's wall. The lane's wall in the
+  game begins just there, so he sits on it, with a course of granite on its ledge for his feet. A site may now give its height (`y`)
+  when it stands on a wall and not on the land. The open corner between the bridge's wall and the lane's is closed (`faun_wall`).
+- `Scenery.footingSteps` read the land round a house every 4 m and missed the narrow lip a road cuts: a hay shed on leg 7, an inn on
+  leg 8 and a farm on leg 11 had 0.5 m of land over their base. It reads every metre now; `house-footing` finds none on the three legs.
