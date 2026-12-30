@@ -490,8 +490,9 @@ class RoadSurface {
     // The road in rain: at `wet` 1 the asphalt keeps `asphalt` of its albedo (water fills its pores), the setts
     // `setts`, and the roughness goes toward `rough` (the setts' domed tops `settRough`) as a film of water lies on
     // it, with the clamp's floor at `floor`. The wheel tracks and the low places hold water first: elsewhere the film
-    // is `pool` thinner. LOD1 and the side roads take the asphalt's values flat (farMaterial)
-    static get WET() { return { asphalt: 0.5, setts: 0.5, rough: 0.15, settRough: 0.3, floor: 0.08, pool: 0.35, farRough: 0.9 }; }
+    // is `pool` thinner. In a tunnel it is dry `dryM` metres in from the portal, and the tyres' tracks fade over `carryM`
+    // (the mirror's as well: GFX_COMPOSITE). LOD1 and the side roads take the asphalt's values flat (farMaterial)
+    static get WET() { return { asphalt: 0.5, setts: 0.5, rough: 0.15, settRough: 0.3, floor: 0.08, pool: 0.35, farRough: 0.9, dryM: [0.5, 8], carryM: 30 }; }
 
     // How wet the road is, 0 (dry) to 1: the near ribbon's uniform and the far material's albedo and roughness
     static setWet(wet) {
@@ -581,7 +582,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-14${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-15${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         if (RoadSurface.divert) RoadSurface.setDivert(RoadSurface.divert);
@@ -1076,12 +1077,16 @@ if (roadSett < 0.999) {
 }
 
 // Rain (RoadSurface.WET): water darkens the surface and a film of it smooths it to a sheen, first in the wheel tracks
-// and the low places, then everywhere; paint darkens less, as its beads stand proud. Under a tunnel's roof the road
-// dries over the first metres (vRoadTube.x, the tube's share)
+// and the low places, then everywhere; paint darkens less, as its beads stand proud. Under the roof of a tunnel or a
+// gallery the road is dry a few metres in (vRoadTube.y, metres in from the portal) but for what the tyres carry in, which
+// breaks up and dries out along the wheel tracks
 float roadWater = 0.0;
 if (roadWet > 0.0) {
     float pool = smoothstep(0.45, 0.8, landNoise(vec2(roadS * 0.09, roadLat * 0.35 + 7.0)) * 0.7 + roadTrack * 0.5);
-    roadWater = roadWet * (1.0 - smoothstep(0.25, 0.95, vRoadTube.x)) * mix(1.0 - ${f(W.pool)}, 1.0, pool);
+    float roadDry = smoothstep(${f(W.dryM[0])}, ${f(W.dryM[1])}, vRoadTube.y + (landNoise(vec2(roadS * 0.6, roadLat * 0.9)) - 0.5) * 3.0);
+    float carried = exp(-max(vRoadTube.y, 0.0) / ${f(W.carryM)});
+    carried *= roadTrack * smoothstep(0.75 - carried, 1.15 - carried, landNoise(vec2(roadS * 0.35, roadLat * 2.5 + 11.0)) * 0.5 + 0.35);
+    roadWater = roadWet * mix(mix(1.0 - ${f(W.pool)}, 1.0, pool), carried, roadDry);
     roadAlbedo *= mix(1.0, mix(mix(${f(W.asphalt)}, ${f(W.setts)}, roadSett), 0.8, roadPaintCover), roadWater);
     roadRough = mix(roadRough, mix(${f(W.rough)}, ${f(W.settRough)}, roadSett), roadWater);
 }

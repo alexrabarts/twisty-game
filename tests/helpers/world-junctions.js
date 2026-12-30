@@ -317,11 +317,21 @@ export function junctionWindow(game, env, store, at, { nearM = 350, reachM = 40,
                 for (let i = part.start; i + 2 < part.start + part.count; i += 3) {
                     if (!chain.has(part.owners[i / 3])) continue;
                     let cx = 0, cy = 0, cz = 0;
-                    for (let c = 0; c < 3; c++) { v.fromBufferAttribute(pos, index ? index.getX(i + c) : i + c).applyMatrix4(part.mesh.matrixWorld); cx += v.x / 3; cy += v.y / 3; cz += v.z / 3; }
+                    const t = [];
+                    for (let c = 0; c < 3; c++) { v.fromBufferAttribute(pos, index ? index.getX(i + c) : i + c).applyMatrix4(part.mesh.matrixWorld); t.push(v.clone()); cx += v.x / 3; cy += v.y / 3; cz += v.z / 3; }
                     if (Math.hypot(cx - rows[0].x, cz - rows[0].z) > edgeD + mouthM + width) continue;
                     // Metres along the side road: the nearest of its places
                     let best = Infinity, bestD = 0;
                     for (let d = 0; d <= Math.min(reachM, road.lengthM); d += 1) { const p = place(d, 0); const far = Math.hypot(p.x - cx, p.z - cz); if (far < best) { best = far; bestD = d; } }
+                    // (an upright face that ends at the road's surface closes the edge of its asphalt or verge down to the land,
+                    // RoadMesh `rimQuad`, `shut`: a deck has an underside too, and a parapet stands over the road)
+                    const plan = Math.abs((t[1].x - t[0].x) * (t[2].z - t[0].z) - (t[2].x - t[0].x) * (t[1].z - t[0].z));
+                    const under = q => {
+                        let near = Infinity, at = null;
+                        for (let d = Math.max(0, bestD - 6); d <= Math.min(road.lengthM, bestD + 6); d += 0.25) { const o = place(d, 0), far = Math.hypot(o.x - q.x, o.z - q.z); if (far < near) { near = far; at = o; } }
+                        return q.y <= (roadAt(at.x, at.z, at.y) ?? at.y) + 0.1;
+                    };
+                    if (plan < 1e-3 && t.every(under)) continue;
                     // (a side road that leaves the ride in its own tube, or goes into one within a portal's mouth of it, has
                     // the tube's lining, portal and wing walls in its mouth, not a deck: world-tunnels checks those)
                     if (bestD <= edgeD + mouthM && best <= width / 2 + 2 && !tubeAt(bestD)) road.decks.push({ d: bestD, x: r2(cx), y: r2(cy), z: r2(cz) });

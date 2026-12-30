@@ -4507,3 +4507,11 @@ Measured in a page: a planted foot moves 0.02 mm a frame, no leg is drawn longer
 - More movement: the main sheet runs up to twice as fast, the finer sheet runs too, and a third sheet of surges runs down faster than both. Its patches live 4 s, so no patch rides the river from end to end.
 - Foam runs on into the pool below a rapid and thins out over `FOAM_M` 22 m (`Streams.whites`). It ended in a line across the river before.
 - No boulder specks in a rapid. Seen in WebGL and WebGPU. The frame cost of the third sheet (4 more texture reads on stream pixels) is not measured.
+
+## Dry tunnels, and no railway walls inside them (2026-12-30)
+
+- Andermatt to Göschenen km 5.4: two pale plates stood in the ride's tunnel. They were the end faces of an opening the railway makes in its bed where a road goes under it (`RailMesh.underpass`): the siding at Wassen lies 10 m over the tunnel's road, just within the reach of the rule. A road in its own tunnel or gallery makes no opening now (`Carriageways.each` says `tube` of each road).
+- The deck over a road that does go under leaves it 2.8 m (`ROAD_ROOM_M`): the deck was always 0.7 m thick, also where the bed is only 3 m over the road. `world-rail-roads` still names places on the four newer folders; there are fewer triangles in them, not yet none.
+- The road in a tunnel or a gallery is dry from 8 m in, but for the tyres' wet tracks, which break up and fade over about 30 m (`RoadSurface.WET` `dryM`, `carryM`). Before, it dried by the tube's share of light, which stays low in a gallery, and the wet road's mirror in the composite knew no roof at all. The mirror reads the ride's middle line near the camera (`WorldEnvironment.dryLine`, `Graphics.setDry`). A side road's own tunnel still has the flat wet look.
+- `world-junctions`, "no deck or parapet starts in a junction": an upright face that ends at the road's surface beside it is the concrete that closes an edge (PR 231), not a deck. The decks known before are still named.
+- Looked at in WebGL and WebGPU at km 5.0 to 5.4 of that leg, in its own rain and in full rain.

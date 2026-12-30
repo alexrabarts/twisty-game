@@ -1781,6 +1781,28 @@ class WorldEnvironment {
         return !!walls.plan.seg[sign > 0 ? 'r' : 'l'][index - walls.plan.base];
     }
 
+    // The ride's middle line near the camera where a tunnel or a gallery is over it, for the wet road's mirror
+    // (Graphics.setDry): up to `most` points [x, y, z, metres in from the portal], DRY_STEP_M apart, and the road's half width
+    static get DRY_STEP_M() { return 6; }
+    dryLine(x, z, most, out = { points: [], half: 4 }) {
+        const route = this.route, inM = this.tubeInfo().inM, along = route.sArray;
+        const at = this.dryAt = route.project(x, z, this.dryAt || null, {});
+        out.points.length = 0;
+        if (!(at.index >= 0) || at.distance > WorldEnvironment.DRY_STEP_M * most) return out;
+        const reach = WorldEnvironment.DRY_STEP_M * most * 0.8;
+        let i = at.index, last = -Infinity;
+        while (i > 0 && at.s - along[i] < reach / 4) i--;
+        for (; i < route.points.length && along[i] < at.s + reach && out.points.length < most; i++) {
+            // (one row before the portal and one after: the line starts outside)
+            if (inM[i] < -WorldEnvironment.DRY_STEP_M * 2 || along[i] - last < WorldEnvironment.DRY_STEP_M) continue;
+            const p = route.points[i];
+            out.points.push([p.x, p.y, p.z, inM[i]]);
+            out.half = p.width / 2;
+            last = along[i];
+        }
+        return out;
+    }
+
     // The ride's tunnels and galleries (TubeLining), once: metres in from the nearest portal at each row (negative
     // outside, to 60 m out); the most of the tube's light at each row (`cap`: 1 in a tunnel, galleryShare in a gallery,
     // eased over 12 m either side of a change); and the runs of one kind, a tube that is a gallery and then a tunnel
