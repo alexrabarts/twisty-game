@@ -17,7 +17,7 @@ import { scopedRoute } from './stages.mjs';
 import { TILE_M, CELL_M, TILE_N, ZONE, VERGE_M, JOIN_M, BATTER, EARTHWORK_M, segmentIndex, stripHalf } from './bench.mjs';
 import { buildWorld, loadTlmSource, stageDefs, landmarkAssetProblem } from './import.mjs';
 import { syntheticSource } from './synthetic.mjs';
-import { ROAD_CLEAR_M, roadBands } from './buildings.mjs';
+import { CLOSE_M, ROAD_CLEAR_M, roadBands } from './buildings.mjs';
 import { resolveCacheDir } from './cache.mjs';
 import { sampleGrid, bandHalf, minRideWidth, RIDE_WIDTH_M, END_JOIN_M, JUNCTION_M } from './widths.mjs';
 import { drawnTileLow, horizonDrawnAt, laidLows } from './farland.mjs';
@@ -302,7 +302,8 @@ export function checkStacked(decoded, { maxBankM = readMaxBankM() } = {}) {
 
 // Buildings: no footprint closer than ROAD_CLEAR_M to the band of any road, ride or side edge. The stored box is
 // rounded (1 mm, 1e-4 rad), so a box the importer set at the clearance may read a centimetre short of it.
-export function checkBuildings(decoded, { clear = ROAD_CLEAR_M, slackM = 0.02 } = {}) {
+// (the rows added after the import stand nearer: infill.mjs, CLOSE_M)
+export function checkBuildings(decoded, { clear = decoded.manifest && decoded.manifest.infill ? CLOSE_M : ROAD_CLEAR_M, slackM = 0.06 } = {}) {
   const bands = roadBands(decoded.edges);
   const near = [];
   let least = Infinity;

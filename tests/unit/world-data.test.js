@@ -87,7 +87,7 @@ describe('the decode matches the importer', () => {
         expect(data.farHeight(far.x0 - 1000, far.z0)).toBeNull();
         // (but a cable car's station: the game draws the station there, data.ensureBuildings)
         const stations = new Set(((truth.manifest.cableCars && truth.manifest.cableCars.buildings) || []).map(([x, z]) => `${Math.round(x * 1000)},${Math.round(z * 1000)}`));
-        expect((await data.ensureBuildings()).length).toBe(truth.buildings.filter(b => !stations.has(`${Math.round(b.x * 1000)},${Math.round(b.z * 1000)}`)).length);
+        expect((await data.ensureBuildings()).length).toBe(truth.buildings.filter(b => b.kind && !stations.has(`${Math.round(b.x * 1000)},${Math.round(b.z * 1000)}`)).length);
     });
 
     test('a failed fetch names the file', async () => {

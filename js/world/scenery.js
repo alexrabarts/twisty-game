@@ -504,6 +504,9 @@ class Scenery {
             }
             if (trees.length === before) for (const name of ['bush_round', 'bush_low']) if (bush.meshes.get(name)) trees.push({ kind: 'bush', name, parts: Vegetation.shape(bush.meshes.get(name), 'bush') });
             const read = (prefix, file = houses) => [...file.meshes.keys()].filter(name => name.startsWith(prefix) && !name.includes(':')).sort().map(name => ({ name, parts: LandShade.adopt(file.meshes.get(name), { building: true }), wallBox: Scenery.wallBoxOf(file.places, name) }));
+            // (the models are made anew for each leg, and so is their atlas: on a session's second leg the first one's
+            // charts filled it, and the far houses had no windows)
+            Scenery.clearFarAtlas();
             const homes = read('house_');
             // The sheds: a mapped building too small for a house (a hay store, a garage) is one of them where it fits
             const sheds = read('shed_');
@@ -1248,6 +1251,21 @@ class Scenery {
             state.white = [(white.x + 2) / size, (white.y + 2) / size];
         }
         return Scenery.farAtlasState;
+    }
+
+    // The atlas emptied for a new set of models: its texture and material stay, and what still draws from the old set is
+    // a leg that has ended
+    static clearFarAtlas() {
+        const state = Scenery.farAtlasState;
+        if (!state) return;
+        Scenery.farPending = [];
+        state.shelf = { x: 0, y: 0, h: 0 };
+        state.charts = 0;
+        state.used = 0;
+        state.full = false;
+        state.stale = true;
+        // (the white texel's block is the first one placed: it keeps its place and its bytes)
+        Scenery.atlasPlace(4, 4);
     }
 
     // A linear colour channel as an sRGB byte
@@ -3054,9 +3072,11 @@ void main() {`)
             c.access = self.ground && self.ground.access ? b.access || null : undefined;
             return c;
         };
-        for (const b of buildings) {
+        for (const b of buildings.flatMap(q => Scenery.rowOf(q))) {
             yield;
-            if (this.ground.kindAt(b.x, b.z) !== 'runoff') continue;
+            // (a house may stand on the bench beside a road, as those of a village street do; its box clears the road)
+            const under = this.ground.kindAt(b.x, b.z);
+            if (under !== 'runoff' && under !== 'shoulder') continue;
             // The mapped footprint (b.w across its heading, b.d along it) stays off every road band
             if (this.roads && !this.roads.clearOfRoadBox(b.x, b.z, b.heading, b.d, b.w, Scenery.CLEAR_M.house)) continue;
             // No house stands on drawn water (the mapped footprint, not only its middle)
@@ -3449,6 +3469,33 @@ void main() {`)
             home.footprint = { size: [Math.max(1, box.max.x - box.min.x), Math.max(1, box.max.z - box.min.z)], centre: [(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2] };
         }
         return home.footprint;
+    }
+
+    // A mapped building as the ones it is drawn as. The modelled houses are up to about 19 m by 13 m
+    // (HOUSE_SCALE_MAX), so a hotel or a terrace 40 m long was one chalet in the middle of its plot, and a village
+    // street was mostly gaps (the owner, 2026-12-30: "andermatt feels a bit sparse"): it is a row of houses, wall to
+    // wall, each about ROW `ratio` times as long as it is deep. The first keeps the mapped building's way and door where
+    // it is on that part's own side. A big wall is mapped as the box round its run (a churchyard's is 47 m by 38 m):
+    // drawn as a block only where that is a wall's shape, ROW `wallM` thick at most
+    static get ROW() { return { ratio: 1.45, mostM: 18, leastM: 8, wallM: 4 }; }
+    static rowOf(b) {
+        const R = Scenery.ROW;
+        if (b.kind === Scenery.KIND_WALL) return Math.min(b.w, b.d) <= R.wallM ? [b] : [];
+        if (b.kind !== undefined && b.kind !== 1) return [b];
+        const unit = Math.max(R.leastM, Math.min(R.mostM, R.ratio * Math.min(b.w, b.d)));
+        const n = Math.max(1, Math.round(b.d / unit)), m = Math.max(1, Math.round(b.w / unit));
+        if (n * m === 1) return [b];
+        const fx = Math.sin(b.heading), fz = Math.cos(b.heading), out = [];
+        const door = b.access && b.access.door;
+        for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+            const a = ((i + 0.5) / n - 0.5) * b.d, c = ((j + 0.5) / m - 0.5) * b.w;
+            out.push({ ...b, x: b.x + fx * a + fz * c, z: b.z + fz * a - fx * c, d: b.d / n, w: b.w / m, access: null });
+        }
+        if (door) {
+            const at = out.reduce((p, q) => (Math.hypot(q.x - door.x, q.z - door.z) < Math.hypot(p.x - door.x, p.z - door.z) ? q : p));
+            at.access = b.access;
+        }
+        return out;
     }
 
     // How a building of the map is drawn: { home, turn, scale [x, y, z], centre [x, z] }. A modelled house stands

@@ -767,6 +767,8 @@ class WorldData {
             return Math.abs(dx * c - dz * s) <= p.across / 2 && Math.abs(dx * s + dz * c) <= p.along / 2;
         });
         for (let o = 0; o + WorldData.BUILDING_BYTES <= view.byteLength; o += WorldData.BUILDING_BYTES) {
+            // (a row that is an annex in the house of another: tools/world/infill.mjs)
+            if (!view.getUint8(o + 15)) continue;
             if (stations.size && stations.has(`${view.getInt32(o, true)},${view.getInt32(o + 4, true)}`)) continue;
             if (plots.length && modelled(view.getInt32(o, true) / 1000, view.getInt32(o + 4, true) / 1000)) continue;
             list.push({

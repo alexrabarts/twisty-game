@@ -4378,7 +4378,6 @@ The owner's picture from Hospental to Oberalp, km 9.6: the two wires of the rail
 - The lowest deck leaves the wire 4.1 m over the rail. The trains there are 3.62 m high.
 - `tests/unit/rail-line.test.js` holds the rule. Seen in pictures from the ride and from both sides of the bridge.
 
-<<<<<<< HEAD
 ## Railway banks that ended in the air (2026-12-30)
 
 The owner's picture from Oberalp to Disentis, km 7.2: the earth bank beside the railway hung over the slope as one flat sheet, with its dark underside in view.
@@ -4387,6 +4386,7 @@ The owner's picture from Oberalp to Disentis, km 7.2: the earth bank beside the 
 - A bank now goes on until it is in the land (`RailMesh.bankRun`). Where it would not get there, a stone wall holds the bed instead, two intervals on past the steep part and down past the lowest land near it (`RailMesh.holdLow`).
 - `tests/unit/rail-bank.test.js` holds the rule on level, steep and toothed land. It holds for every railway of the tour.
 =======
+
 ## A simpler screen (2026-12-30)
 
 The owner: no flash messages, no navigation text, no style points; the mini map stays.
@@ -4396,4 +4396,14 @@ The owner: no flash messages, no navigation text, no style points; the mini map 
 - The rules behind the messages are as they were: ten seconds off the route or the wrong way still puts the rider back on the road.
 - Tests that held the messages now hold that there are none (restart, wall brush, camera views, rider modes, terrain-check's wrong way and restart probes). The tests of the style score are gone with it.
 - **A walk is not off the route.** The off-route clock ran on under a rider on foot: ten seconds into a walk round the bunker the game put them back on the bike, and after the finish it closed the walk from the card for good. The rule now waits while the rider walks or flies the drone, past the finish, and in a stop's yard or within 40 m of it (`Game.awayFromRide`, `WorldGuide.away`).
->>>>>>> origin/main
+
+## Fuller villages: the houses of the street (2026-12-30)
+
+The owner's picture of Andermatt: "feels a bit sparse. are you sure we have all the buildings there?" It did not. Then: "we can have houses close to the road - that's fine anywhere".
+
+- An import leaves out a building that stands within 3 m of a road, and the game's road is wider than the real one. In a village that is the main street: 593 of the 3 632 mapped buildings of `worlds/medel` were missing. It had also kept many annexes whose house it left out.
+- `tools/world/infill.mjs` adds them: each keeps its place in the map, and its side toward the road is cut back to 1.4 m of the road's band (`CLOSE_M`). The rows go after the folder's own, so the access file's numbers stay. An annex in an added house is joined to it (`KIND.joined`). The tool keeps clear of the stops, the lay-bys, the tracks, the ways to other houses, the places from the photos and water, and gives the same bytes when it runs again. About 1 600 buildings came in over the nine folders.
+- A building longer than the modelled houses is a row of houses (`Scenery.rowOf`), where it was one chalet in the middle of its plot. A churchyard's wall, mapped as the box round it, is no longer a solid block.
+- A house may stand on the bench beside a road (`kindAt` 'shoulder'), which left 23 to 33 mapped houses out at each place in Andermatt.
+- The far houses' atlas is emptied for each leg (`Scenery.clearFarAtlas`). On a session's second leg it was full, and far houses were plain blocks without windows.
+- Within 200 m of the bike in Andermatt, 238 houses stand at km 3.0 (182 before) and 159 at km 2.7 (111 before).
