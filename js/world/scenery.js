@@ -752,12 +752,12 @@ class Scenery {
     }
 
     // The same in steps
-    *seatSteps(x, z, heading, along, across) {
+    *seatSteps(x, z, heading, along, across, spacing = 4) {
         let low = Infinity, high = -Infinity, read = 0;
         // (and every 4 m, for the land cut to a road's walls and a dam's top, which are not on the grid)
         // (and every half metre where a way to a building passes: its bed is narrower than the land's own cells)
         const ways = this.ground.access ? this.ground.access.near(x, z, Math.hypot(along, across) / 2 + WorldAccess.VERGE_M, []) : [];
-        for (const [px, pz] of [...Scenery.seatPoints(x, z, heading, along, across), ...Scenery.rectPoints(x, z, heading, along, across, ways.length ? 0.5 : 4)]) {
+        for (const [px, pz] of [...Scenery.seatPoints(x, z, heading, along, across), ...Scenery.rectPoints(x, z, heading, along, across, ways.length ? 0.5 : spacing)]) {
             if (++read % 60 === 0) yield;
             const y = this.ground.tileHeight(px, pz);
             if (y === null || !Number.isFinite(y)) return null;
@@ -1994,8 +1994,9 @@ void main() {`)
     // The same in steps
     *footingSteps(rect, ring = 0) {
         const land = yield* this.seatSteps(rect.x, rect.z, rect.heading, rect.along, rect.across);
+        // (the ring every metre: the lip a road cuts in the land is narrower than 4 m, and stood over a house's plinth)
         if (!land) return null;
-        const round = ring > 0 ? yield* this.seatSteps(rect.x, rect.z, rect.heading, rect.along + 2 * ring, rect.across + 2 * ring) : land;
+        const round = ring > 0 ? yield* this.seatSteps(rect.x, rect.z, rect.heading, rect.along + 2 * ring, rect.across + 2 * ring, 1) : land;
         if (!round) return null;
         const floor = Math.max(land.high, round.high) - Scenery.FLOOR_SINK_M;
         // A cut between wall samples can show up on the staggered ring. Use both surveys for the base too,

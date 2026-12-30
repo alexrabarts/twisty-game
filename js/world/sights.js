@@ -123,10 +123,12 @@ class WorldSights {
                 stages: ['grimsel-furka', 'furka-hospental'], asset: 'assets/places/finds.glb',
                 x: -13583.5, z: 6726.2, yaw: -1.117, reachM: 6, plots: [{ x: 0, z: 0, along: 7, across: 6 }], pieces: [['frame', 0, 0, 0]]
             }),
-            // The bronze flute player on his piece of wall in Andermatt, by the bend where the lane leaves for the river
+            // The bronze flute player in Andermatt, on the river's wall at the corner of the bridge, where the lane leaves
+            // along the water (the tourist office's own position, and the photos'). He sits on the wall the lane has
+            // there, so his height is the wall's (`y`) and not the land's, which falls to the river under it
             faun: Object.freeze({
                 stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/finds.glb',
-                x: 753.6, z: -372.6, yaw: 0.53, reachM: 6, plots: [{ x: 0, z: -0.5, along: 3, across: 6.5 }], pieces: [['faun', 0, 0, 0]]
+                x: 755.25, y: 1446.82, z: -381.19, yaw: Math.PI + 0.183, reachM: 6, solids: [{ x: -0.68, z: 0.05, along: 0.8, across: 3.24, label: 'wall' }], plots: [{ x: -0.7, z: -0.5, along: 3, across: 5 }], pieces: [['faun', 0, 0, 0], ['faun_wall', 1.336, 1.02, -4.153]]
             }),
             // The dark robed figure on its plinth, on the grass of the Gotthard's summit, with the turf-roofed stores behind
             monument: Object.freeze({
@@ -248,7 +250,7 @@ class WorldSights {
     static get PIECES() {
         return Object.freeze({
             table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], pingpong: [1.6, 2.8, 'table'], fondue: [0.9, 1.5, 'table'],
-            frame: [0.24, 1.42, 'sign'], faun: [1, 4.8, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'],
+            frame: [0.24, 1.42, 'sign'], faun: null, faun_wall: [0.4, 1.9, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'],
             kneeler: [1, 0.7, 'rider'], sleeper: [1, 2.6, 'bench'], hiker: [1.2, 1.2, 'stone'], sitter: [0.8, 0.8, 'stone'], whaleback: [2.3, 5.8, 'stone'], marker: [0.3, 0.3, 'stone'], cyclist: [1.7, 0.5, 'cyclist'], crane_mast: [5.2, 5.2, 'crane'], crane_top: null, site_fence: [0.7, 10.8, 'fence'], stock_fence: [0.4, 10.9, 'fence'], mast_cross: [0.2, 0.2, 'flag mast'], mast_stars: [0.2, 0.2, 'flag mast'], mast_bull: [0.2, 0.2, 'flag mast'],
             gunpit: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, firewood: [0.5, 2.4, 'firewood'],
             garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
@@ -381,7 +383,7 @@ class WorldSights {
         const model = this.models.get(site.asset);
         const spots = site.pieces.map(([node, x, z, turn, up = 0]) => {
             const p = WorldSights.at(site, x, z);
-            const before = WorldSights.FOOT[node], foot = before ? WorldSights.at(site, x, z - before) : p, y = this.groundAt(foot.x, foot.z);
+            const before = WorldSights.FOOT[node], foot = before ? WorldSights.at(site, x, z - before) : p, y = Number.isFinite(site.y) ? site.y : this.groundAt(foot.x, foot.z);
             return { node, x: p.x, y: y === null ? null : y + up, z: p.z, yaw: site.yaw + turn };
         });
         if (spots.some(p => p.y === null)) return null;

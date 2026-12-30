@@ -171,36 +171,50 @@ def frame():
 
 
 def wall(sh, x0, x1):
-    """The river wall: a step of granite to sit on, a lower one before it, rubble under both."""
+    """What the town's river wall takes for him, on the wall the game builds there (1.4 m high, its top 0.32 m thick at
+    y 0.94, a ledge before it at y 0.15): slabs on its top to sit on, and a course of granite on its ledge for his feet."""
     x = x0
     while x < x1 - 0.01:
         e = min(x1, x + sh.rng.uniform(0.8, 1.2))
         if x1 - e < 0.4:
             e = x1
-        sh.box((x + 0.006, 0.62, 0.1), (e - 0.006, 1.0, 0.62), GRANITE, vary=0.07, skip=("-y",))
+        sh.box((x + 0.004, 0.9, 0.05), (e - 0.004, 1.0, 0.45), GRANITE, vary=0.07)
         x = e
     x = x0
     while x < x1 - 0.01:
         e = min(x1, x + sh.rng.uniform(1.0, 1.5))
         if x1 - e < 0.5:
             e = x1
-        sh.box((x + 0.006, 0.5, -0.36), (e - 0.006, 0.66, 0.094), scale(GRANITE, 1.06), vary=0.05, skip=("-y",))
+        sh.box((x + 0.004, 0.5, -0.34), (e - 0.004, 0.66, 0.12), scale(GRANITE, 1.06), vary=0.05)
         x = e
-    for row in range(6):
-        x = x0
-        while x < x1 - 0.01:
-            e = min(x1, x + sh.rng.uniform(0.3, 0.6))
-            if x1 - e < 0.18:
-                e = x1
-            y = -1.3 + row * 0.3
-            sh.box((x + 0.01, y + 0.01, -0.3 - 0.012 * sh.rng.random()), (e - 0.01, y + 0.29, 0.6), sh.jitter(scale(GRANITE, 0.8), 0.14, 0.03), skip=("-y", "+y"))
+    x = x0
+    while x < x1 - 0.01:
+        e = min(x1, x + sh.rng.uniform(0.3, 0.6))
+        if x1 - e < 0.18:
+            e = x1
+        sh.box((x + 0.008, 0.08, -0.3 - 0.012 * sh.rng.random()), (e - 0.008, 0.5, 0.12), sh.jitter(GRANITE, 0.14, 0.03), skip=("-y", "+y"))
+        x = e
+
+
+def faun_wall():
+    """The corner of the river wall between the bridge's and the lane's: 1.9 m of it, its slab at the height of his."""
+    sh = Shape("faun_wall", SEED + 21)
+    for row in range(13):
+        x, y = -0.95, -2.96 + row * 0.3
+        while x < 0.94:
+            e = min(0.95, x + sh.rng.uniform(0.3, 0.55))
+            if 0.95 - e < 0.18:
+                e = 0.95
+            sh.box((x + 0.006, y + 0.006, -0.16), (e - 0.006, y + 0.294, 0.16), sh.jitter(hexc(0x87837A), 0.16, 0.04), skip=("-y", "+y"))
             x = e
+    sh.box((-0.97, 0.93, -0.2), (0.97, 1.0, 0.2), GRANITE, vary=0.05)
+    return sh
 
 
 def faun():
     """He sits facing -z, his knees up and wide, both hands at a flute held out to his right."""
     sh = Shape("faun", SEED + 1)
-    wall(sh, -2.4, 2.4)
+    wall(sh, -2.3, 0.94)
     seat = 1.0
     hip = Vector((0, seat + 0.1, 0.32))
     ball(sh, hip, 0.17, BRONZE, squash=(1.1, 0.72, 1.0))
@@ -235,10 +249,10 @@ def faun():
         ball(sh, heel, 0.042, BRONZE_WORN, rows=4, sides=6)
     ball(sh, (-0.04, 0.73, -0.24), 0.1, hexc(0xA9A497), rows=6, sides=10, squash=(1.7, 0.75, 0.95), vary=0.04)
     # The trough of flowers on the wall
-    sh.box((-1.75, 1.0, 0.2), (-1.05, 1.42, 0.56), hexc(0x7A4A2A), vary=0.05, skip=("-y",))
-    sh.box((-1.72, 1.42, 0.23), (-1.08, 1.425, 0.53), hexc(0x33261C), skip=("-y",))
+    sh.box((-1.75, 1.0, 0.08), (-1.05, 1.42, 0.42), hexc(0x7A4A2A), vary=0.05, skip=("-y",))
+    sh.box((-1.72, 1.42, 0.11), (-1.08, 1.425, 0.39), hexc(0x33261C), skip=("-y",))
     for n in range(190):
-        x, z, y = sh.rng.uniform(-1.78, -1.02), sh.rng.uniform(0.16, 0.6), 1.42 + 0.4 * sh.rng.random() ** 1.6
+        x, z, y = sh.rng.uniform(-1.78, -1.02), sh.rng.uniform(0.04, 0.46), 1.42 + 0.4 * sh.rng.random() ** 1.6
         colour = sh.jitter(hexc(0x4C6A33), 0.2) if n % 3 else sh.jitter(sh.rng.choice((hexc(0xE2A21E), hexc(0x9478B4))), 0.1)
         size = 0.055 if n % 3 else 0.045
         a, lean = sh.rng.uniform(0, 6.28), sh.rng.uniform(0.2, 0.9)
@@ -866,7 +880,7 @@ if __name__ == "__main__":
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "finds.glb"), [frame(), faun(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), whaleback(), marker(), mast("mast_cross", 12, cross), mast("mast_stars", 13, stars), mast("mast_bull", 14, bull)], SEED, BUDGET, reach=0.7)
+    finish(os.path.join(out, "finds.glb"), [frame(), faun(), faun_wall(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), whaleback(), marker(), mast("mast_cross", 12, cross), mast("mast_stars", 13, stars), mast("mast_bull", 14, bull)], SEED, BUDGET, reach=0.7)
     if preview:
         views = {"frame": ((1.2, 1.6, -4.2), (0, 1.35, 0)), "faun": ((1.3, 2.1, -2.8), (-0.2, 1.3, 0.2)), "monument": ((3.0, 2.0, -7.0), (0, 2.0, 0)),
                  "bunker": ((-3.0, 2.2, -11.5), (0, 1.5, -2)), "magazine": ((2.0, 1.9, -8.0), (0, 1.2, -2)),
