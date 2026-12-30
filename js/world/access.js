@@ -342,6 +342,33 @@ class AccessWorld {
         return way;
     }
 
+    // A path's rows where it ends on another path, its last one laid along that one's near edge, a hand under it, at its
+    // height; or null where it ends on none. Cut square at its own end, it lay across the other as a flap, or stopped short
+    // of it with a dark slot between (the owner's picture, leg 2 km 7.9)
+    static get JOIN_IN_M() { return 0.3; }
+    joinWay(p, rows) {
+        const other = p.to && p.to.path !== undefined && this.access && this.access.paths ? this.access.paths.find(q => q.id === p.to.path) : null;
+        if (!other || other === p || rows.length < 2) return null;
+        const last = rows[rows.length - 1], before = rows[rows.length - 2];
+        let best = Infinity, at = null;
+        for (let i = 0; i + 1 < other.n; i++) {
+            const dx = other.x[i + 1] - other.x[i], dz = other.z[i + 1] - other.z[i], l2 = dx * dx + dz * dz;
+            if (!(l2 > 0)) continue;
+            const t = Math.max(0, Math.min(1, ((last.x - other.x[i]) * dx + (last.z - other.z[i]) * dz) / l2));
+            const x = other.x[i] + dx * t, z = other.z[i] + dz * t, d = Math.hypot(last.x - x, last.z - z);
+            if (d < best) { best = d; at = { x, z, y: other.y[i] + (other.y[i + 1] - other.y[i]) * t, way: Math.atan2(dx, dz) }; }
+        }
+        if (!at || best > other.half + 3) return null;
+        // (the side the path comes from)
+        const nx = Math.cos(at.way), nz = -Math.sin(at.way), side = Math.sign((before.x - at.x) * nx + (before.z - at.z) * nz) || 1;
+        const heading = Math.atan2(-nx * side, -nz * side), lean = Math.cos(heading - last.heading), out = other.half - AccessWorld.JOIN_IN_M;
+        if (lean < 0.35) return null;
+        const width = last.width / lean + AccessWorld.MOUTH_OPEN_M, back = width / 2 * Math.sqrt(1 - lean * lean) + 1.2;
+        const end = { ...last, x: at.x + nx * side * out, z: at.z + nz * side * out, y: at.y + WorldAccess.LIFT_M - RoadMesh.LIFT_M - 0.02, heading, width, tilt: 0 };
+        const kept = rows.slice(0, -1).filter((row, k) => k === 0 || Math.hypot(row.x - end.x, row.z - end.z) > back);
+        return [...kept, end];
+    }
+
     // A path's rows with its last one laid along the edge of the road it meets, which runs `way`, and opened a little
     // there: cut square to the path, a drive that came at an angle left a corner of grass on one side and lay over the
     // road with the other. It climbs as the road does (`tilt`, a metre to its right): level, its two corners stood over a
@@ -383,7 +410,8 @@ class AccessWorld {
             for (let i = 0; i < p.n && !near; i += 4) near = Math.hypot(p.x[i] - x, p.z[i] - z) <= reach;
             if (!near) continue;
             const road = this.roadWay(p);
-            const rows = AccessWorld.mouth(AccessWorld.rowsOf(p), road && road.way, road ? road.rise : 0);
+            const own = AccessWorld.rowsOf(p), joined = this.joinWay(p, own);
+            const rows = joined || AccessWorld.mouth(own, road && road.way, road ? road.rise : 0);
             if (rows.length < 2) continue;
             parts.push(AccessWorld.mark(RoadMesh.nearRibbon(rows, AccessWorld.drape(this.landAt), true).geometry));
             const closed = AccessWorld.bank(rows, this.landAt);

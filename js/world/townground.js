@@ -30,6 +30,9 @@ class TownGround {
             latticeM: 8,
             hashM: 16,
             levels: { core: 0.22, street: 0.12, edge: 0.04 },
+            // Fewer houses than `houses` within `withinM` are no village, however large: one inn alone had a village's
+            // paving laid under its two drives, three greys over each other (the owner's picture, leg 2 km 7.9)
+            alone: { houses: 3, withinM: 70 },
             // The density either side of a level's threshold over which the ground blends from one level's to the next
             blend: 0.02,
             coreRoadM: 8,
@@ -228,9 +231,19 @@ class TownGround {
                 }
             }
             v = sum / (Math.PI * r * r);
+            if (v >= R.levels.edge && this.housesNear(x, z, R.alone.withinM, R.alone.houses) < R.alone.houses) v = R.levels.edge * 0.5;
         }
         this.lattice.set(key, v);
         return v;
+    }
+
+    // How many houses and chapels have their middle within `m` of (x, z), counted up to `most`
+    housesNear(x, z, m, most) {
+        const h = TownGround.RULE.hashM, seen = new Set();
+        for (let i = Math.floor((x - m) / h); i <= Math.floor((x + m) / h); i++) for (let j = Math.floor((z - m) / h); j <= Math.floor((z + m) / h); j++) {
+            for (const b of this.hash.get(TownGround.key(i, j)) || []) if (b.kind !== 3 && !seen.has(b) && Math.hypot(b.x - x, b.z - z) < m) { seen.add(b); if (seen.size >= most) return most; }
+        }
+        return seen.size;
     }
 
     // The density at (x, z), bilinear over the 8 m lattice
