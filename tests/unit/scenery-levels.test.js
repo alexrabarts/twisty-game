@@ -108,7 +108,6 @@ describe('each lower level of detail is the level above it, simplified', () => {
         { node: 'spruce', kind: 'conifer' }, { node: 'larch', kind: 'conifer', palette: 'larch' }, { node: 'pine', kind: 'conifer' },
         { node: 'fir', kind: 'conifer' }, { node: 'beech', kind: 'broadleaf' }, { node: 'ash', kind: 'broadleaf' }
     ];
-    const SHADE = game.Scenery.LEVEL_SHADE;
     let alpine, shrubs;
 
     beforeAll(async () => {
@@ -116,7 +115,7 @@ describe('each lower level of detail is the level above it, simplified', () => {
         shrubs = await game.SceneAssets.loadModel('assets/trees/shrubs.glb');
     });
 
-    const level = (file, { node, kind, palette }, name) => measure(game.Vegetation.shape(file.meshes.get(`${node}_${name}`), kind, palette || kind, (SHADE[kind] || {})[name] || 1).map(part => ({ geometry: part.geometry, color: [1, 1, 1] })));
+    const level = (file, { node, kind, palette }, name) => measure(game.Vegetation.shape(file.meshes.get(`${node}_${name}`), kind, palette || kind, game.Scenery.levelShade({ kind, name: `${kind}_${node}` }, name)).map(part => ({ geometry: part.geometry, color: [1, 1, 1] })));
 
     test('every tree species and shrub: mid of near, far of mid', () => {
         for (const [file, list] of [[alpine, TREES], [shrubs, SHRUBS]]) {

@@ -137,6 +137,8 @@ class CarPark {
         const run = (a, b) => boxes.push({ x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, heading: Math.atan2(b[0] - a[0], b[1] - a[1]), along: Math.hypot(b[0] - a[0], b[1] - a[1]) + 0.6, across: 1.1 });
         for (const { way } of stop.slots || []) for (let i = 0; way && i + 1 < way.length; i++) run(way[i], way[i + 1]);
         for (const p of stop.leave || []) boxes.push({ x: p.x, z: p.z, heading: p.heading, along: 2.4, across: 2 });
+        // (and the places themselves: another leg's lot may have its bays a little to one side of them)
+        for (const p of stop.slots || []) boxes.push({ x: p.x, z: p.z, heading: p.heading, along: 2.3, across: 1 });
         return box => typeof StopFurniture !== 'undefined' && boxes.some(b => StopFurniture.meet(b, box));
     }
 
@@ -883,11 +885,13 @@ class ParkedCars {
             this.solids.push({ x: v.x, z: v.z, heading, along: size[2], across: size[0], label: v.kind === 'sidecar' ? 'parked sidecar outfit' : 'parked car', parked: this.vehicles[this.vehicles.length - 1] });
         }
         // (and the other riders' bikes, each its own model: ParkedCars.standBikes)
+        const inWay = CarPark.bikeWays(area.stop);
         for (const b of (look && look.bikes) || []) {
+            // (none on this leg's way in: legs come to one stop from different sides)
+            if (inWay({ x: b.x, z: b.z, heading: b.heading, along: 2.1, across: 0.75 })) continue;
             this.bikes.push({ ...b, y: area.heightAt(b.x, b.z) + StopArea.UP_M });
             this.solids.push({ x: b.x, z: b.z, heading: b.heading, along: 2.1, across: 0.75, label: 'parked bike', parked: this.bikes[this.bikes.length - 1] });
         }
-        const inWay = CarPark.bikeWays(area.stop);
         for (const bay of plan.bays) {
             // (a bay a vehicle stands in by name is taken)
             if (named.some(v => Math.hypot(v.x - bay.x, v.z - bay.z) < 1.6)) continue;

@@ -236,7 +236,12 @@ class Scenery {
     // How light a level's colours are against its kind's palette (Vegetation.shape). The near level's branches and leaf
     // clumps look up more than the mid level's skirts and lobes, so the sky lights them more: drawn at the palette's
     // own middle they stood lighter and yellower than the same tree a step further off
-    static get LEVEL_SHADE() { return { conifer: { near: 0.78 }, broadleaf: { near: 0.9 }, bush: { near: 0.9 } }; }
+    // A species whose levels need their own has them by its name (tools/far-match.mjs: as bright past the step as before)
+    static get LEVEL_SHADE() {
+        const conifer = { near: 0.78 }, broadleaf = { near: 0.9 };
+        return { conifer, broadleaf, bush: { near: 0.9 }, conifer_pine: { ...conifer, mid: 0.97, far: 1.1 }, broadleaf_beech: { near: 0.92, mid: 0.9, far: 0.99 }, broadleaf_ash: { ...broadleaf, mid: 0.96, far: 1.02 } };
+    }
+    static levelShade(species, level) { return ((Scenery.LEVEL_SHADE[species.name] || Scenery.LEVEL_SHADE[species.kind]) || {})[level] || 1; }
     // The houses of a valley (tools/blender/regional_houses.py, after the owner's photos), for the stages that pass
     // through it. On a mapped building inside `holds` each stands in for the house of assets/village/houses.glb named
     // before it, which has the same walls, eaves and door: the pick, the ways, the steps and the footings stay as they
@@ -487,7 +492,7 @@ class Scenery {
                 const lods = {};
                 for (const level of Scenery.TREE_LEVELS) {
                     const parts = alpine.meshes.get(`${species.node}_${level}`);
-                    if (parts) lods[level] = Vegetation.shape(parts, species.kind, species.palette, (Scenery.LEVEL_SHADE[species.kind] || {})[level] || 1);
+                    if (parts) lods[level] = Vegetation.shape(parts, species.kind, species.palette, Scenery.levelShade(species, level));
                 }
                 if (!lods.mid) continue;
                 trees.push({ kind: species.kind, name: species.name, node: species.node, share: species.share, high: species.high, parts: lods.mid, lods });
@@ -497,7 +502,7 @@ class Scenery {
                 const lods = {};
                 for (const level of Scenery.TREE_LEVELS) {
                     const parts = shrubs.meshes.get(`${species.node}_${level}`);
-                    if (parts) lods[level] = Vegetation.shape(parts, species.kind, species.palette, (Scenery.LEVEL_SHADE[species.kind] || {})[level] || 1);
+                    if (parts) lods[level] = Vegetation.shape(parts, species.kind, species.palette, Scenery.levelShade(species, level));
                 }
                 if (!lods.mid) continue;
                 trees.push({ kind: species.kind, name: species.name, node: species.node, share: species.share, high: species.high, parts: lods.mid, lods });
