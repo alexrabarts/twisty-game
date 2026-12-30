@@ -155,6 +155,9 @@ class WorldEnvironment {
     static get DECK_UNDER_M() { return 1.5; }
     static get FOOT_PROBE_M() { return 1.5; }
     static get MEET_M() { return 0.25; }
+    // How far the land lies under a side road's edge for a bank to go down to it: from MEET_M, an edge a hand lower stood
+    // open as a dark slot beside the road (the owner's picture, leg 2 km 3.6)
+    static get BANK_FROM_M() { return 0.08; }
     // The land lying this far under a slope at the batter at the end of its run asks for a wall instead
     static get WALL_OVER_M() { return 1.5; }
     // A lower road's strip stands this far under a bank down from an edge point before a wall holds the step (edgeFoot `stepped`)
@@ -2752,7 +2755,7 @@ class WorldEnvironment {
         if (!aprons) foot.bank = (x, y, z, ox, oz) => {
             const near = landDrawn(x + ox * 0.5, z + oz * 0.5);
             if (near === null) return null;
-            const hangs = near < y - WorldEnvironment.MEET_M - RoadMesh.APRON_UNDER_M;
+            const hangs = near < y - WorldEnvironment.BANK_FROM_M - RoadMesh.APRON_UNDER_M;
             if (hangs && (facesRideWall(x, y, z, ox, oz) || byRideWall(x, y, z))) return null;
             let run = 0.1, land = landDrawn(x + ox * run, z + oz * run);
             for (let o = 0.25; o <= WorldEnvironment.SIDE_BANK_M; o += 0.25) {

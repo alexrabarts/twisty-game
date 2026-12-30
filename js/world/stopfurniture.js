@@ -16,7 +16,7 @@
 class StopFurniture {
     // A drop: the land this far past the outline lies this much lower than the area. A bank: it lies this much higher.
     // `leastM`: the least run of either that gets a rail or a face, `clearM` how far a road keeps both off
-    static get DROP() { return { outM: 5, lowM: 1.4, leastM: 6, clearM: 1.6, joinM: 8 }; }
+    static get DROP() { return { outM: 5, lowM: 1.4, keepM: 0.8, leastM: 6, clearM: 1.6, joinM: 8 }; }
     static get BANK() { return { outM: 14, highM: 6, leastM: 8, clearM: 2.5, footM: 11 }; }
     static get STEEL() { return [0.36, 0.36, 0.35]; }
     static get RAIL() { return { everyM: 2, topM: 1.12, tubeR: 0.045, leanM: 0.2, beam: [0.42, 0.74], stakeEvery: 4, inM: 0.25 }; }
@@ -48,13 +48,20 @@ class StopFurniture {
     }
 
     // The runs of the outline's points that pass `test`, each at least `leastM` long (the ring closes on itself)
-    static runs(points, test, leastM, joinM = 0, may = () => true) {
+    static runs(points, test, leastM, joinM = 0, may = () => true, goesOn = () => false) {
         const n = points.length, out = [], ok = points.map(test);
         // (a gap of up to `joinM` between two of them, one to a point a metre, is one run with them)
         for (let i = 0; i < n && joinM; i++) if (ok[i] && !ok[(i + 1) % n]) {
             let k = 1;
             while (k <= joinM && !ok[(i + 1 + k) % n]) k++;
             if (k <= joinM && Array.from({ length: k }, (_, q) => points[(i + 1 + q) % n]).every(may)) for (let q = 0; q < k; q++) ok[(i + 1 + q) % n] = true;
+        }
+        // (and one of any length all of whose points pass `goesOn`)
+        const ends = ok.slice();
+        for (let i = 0; i < n; i++) if (ends[i] && !ends[(i + 1) % n]) {
+            let k = 1;
+            while (k < n && !ends[(i + 1 + k) % n]) k++;
+            if (k < n && Array.from({ length: k }, (_, q) => points[(i + 1 + q) % n]).every(goesOn)) for (let q = 0; q < k; q++) ok[(i + 1 + q) % n] = true;
         }
         const start = ok.findIndex((v, i) => v && !ok[(i + n - 1) % n]);
         if (start < 0) return ok[0] ? [points.slice()] : [];
@@ -78,7 +85,10 @@ class StopFurniture {
         const off = (p, clearM) => { for (const t of [0, 2, 4]) if ((road && road(p.x + p.ox * t, p.z + p.oz * t, clearM)) || area.paved(p.x + p.ox * (t + 0.6), p.z + p.oz * (t + 0.6))) return false; return true; };
         const over = (p, outM) => { const y = land(p.x + p.ox * outM, p.z + p.oz * outM); return Number.isFinite(y) && y !== null ? y - area.heightAt(p.x, p.z) : 0; };
         return {
-            drops: StopFurniture.runs(points, p => over(p, D.outM) < -D.lowM && off(p, D.clearM), D.leastM, D.joinM, p => off(p, D.clearM)),
+            drops: StopFurniture.runs(points, p => over(p, D.outM) < -D.lowM && off(p, D.clearM), D.leastM, D.joinM, p => off(p, D.clearM),
+                // (a rail goes on past a lesser drop between two parts of it: at the lookout 15 m of it was missing where the
+                // land lay 1.1 to 1.3 m down)
+                p => over(p, D.outM) < -D.keepM && off(p, D.clearM)),
             banks: StopFurniture.runs(points, p => over(p, B.outM) > B.highM && over(p, 2) > -0.4 && off(p, B.clearM), B.leastM)
         };
     }

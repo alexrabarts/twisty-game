@@ -59,6 +59,11 @@ class Water {
     // Which lake is mirrored is asked again after this long (ms): the look at whether the land hides it reads the land
     // along some dozens of lines, 3 to 5 ms
     static get PLANAR_ASK_MS() { return 400; }
+    // The mirror comes and goes over fadeMs, never at once: the owner saw it pop in and out as a lake crossed
+    // PLANAR_SCREEN on a winding road. The lake mirrored now is kept down to `keep` of the screen and for holdMs after
+    // it was last seen (behind a knoll or a wall), and before another that is not nearer than `nearer` of its distance.
+    // A camera that jumped (a restart, a cut) starts with it whole
+    static get PLANAR_FADE() { return { fadeMs: 1200, keep: 0.002, holdMs: 4000, nearer: 0.6, jumpM: 30 }; }
 
     // The colours, sRGB: the water's body deep and in the shallows, the light rim at the edge
     static get LOOK() {
@@ -648,12 +653,12 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
     // mirror was white from the road)
     refl *= mix(vec3(0.13, 0.19, 0.22), vec3(1.0), smoothstep(0.1, 0.34, inverseTransformDirection(reflect(-V, N), viewMatrix).y));
     #endif
-    if (uPlanar > 0.5 && abs(vWaterWorld.y - uPlanarY) < 1.5) {
+    if (uPlanar > 0.0 && abs(vWaterWorld.y - uPlanarY) < 1.5) {
         // the waves bend the mirror less far off, where a slope turns a grazing ray from the shore to the sky
         // the waves bend the mirror a little (more would break a house's reflection into confetti); a ray bent off the
         // target reads its edge, so the screen's edge never falls back to the bare sky
         vec2 uv = vWaterReflect.xy / vWaterReflect.w + waterS * mix(0.12, 0.04, smoothstep(30.0, 400.0, waterDist));
-        refl = texture2D(tReflect, clamp(uv, vec2(0.002), vec2(0.998))).rgb;
+        refl = mix(refl, texture2D(tReflect, clamp(uv, vec2(0.002), vec2(0.998))).rgb, uPlanar);
     }
     vec3 R = reflect(-V, N);
     float sr = max(dot(R, normalize(uSunView)), 0.0);
@@ -855,13 +860,12 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
         Water.activeLook = look;
     }
 
-    // The lake the planar reflection mirrors this frame: the nearest level one in view, within PLANAR_M, the camera
-    // over it; none when the level has no reflection or the renderer draws no post (its targets are linear)
+    // The lake the planar reflection should mirror: the nearest level one in view, within PLANAR_M, the camera over it
+    // ({y, d}); null when the level has no reflection or the renderer draws no post (its targets are linear)
     static choosePlanar(game, state, look) {
-        const u = Water.uniforms;
-        Water.planarChosen = null;
+        const F = Water.PLANAR_FADE, held = Water.planarChosen;
         const camera = game.camera, g = game.graphics;
-        if (!look.planar || !camera || !g || !g.postEnabled || !state.meshes.size) { u.uPlanar.value = 0; return; }
+        if (!look.planar || !camera || !g || !g.postEnabled || !state.meshes.size) return null;
         const frustum = Water.frustum || (Water.frustum = new THREE.Frustum());
         const m = Water.projScreen || (Water.projScreen = new THREE.Matrix4());
         m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -885,15 +889,36 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
         }
         let best = null;
         for (const lake of new Set(lakes.values())) {
+            const kept = !!held && Math.abs(lake.y - held.y) < 0.75;
+            if (kept) lake.d *= F.nearer;
             if (lake.nodes < Water.PLANAR_NODES || (best && lake.d >= best.d)) continue;
             // a lake that fills little of the view, or that the land hides (a pond under the hill the road climbs), is
             // left to the sky's reflection: the mirror draws the scene again, and would pay for it with nothing to see
-            if (Water.seen(game.environment.ground, camera, eye, lake.sights) < Water.PLANAR_SCREEN) continue;
+            if (Water.seen(game.environment.ground, camera, eye, lake.sights) < (kept ? F.keep : Water.PLANAR_SCREEN)) continue;
             best = lake;
         }
-        if (!best) { u.uPlanar.value = 0; return; }
-        Water.planarChosen = { y: best.y, camera };
-        u.uPlanarY.value = best.y;
+        return best && { y: best.y };
+    }
+
+    // The mirror's share for this draw, `now` in ms, `wanted` the lake choosePlanar gave last and `can` whether the level
+    // draws a mirror at all: Water.planarChosen is the lake mirrored ({y, share, seen, at}) or null with none
+    static fadePlanar(now, wanted, can, jumped) {
+        const F = Water.PLANAR_FADE;
+        let held = Water.planarChosen;
+        if (jumped) held = null;
+        if (!held) {
+            Water.planarChosen = wanted ? { y: wanted.y, share: jumped ? 1 : 0, seen: now, at: now } : null;
+            return Water.planarChosen;
+        }
+        const same = !!wanted && Math.abs(wanted.y - held.y) < 0.75;
+        if (same) held.seen = now;
+        const on = same || (can && !wanted && now - held.seen < F.holdMs);
+        // (a draw after a while with no water in view goes on where it was: nobody saw it change)
+        const step = Math.min(100, Math.max(0, now - held.at)) / F.fadeMs;
+        held.at = now;
+        held.share = Math.max(0, Math.min(1, held.share + (on ? step : -step)));
+        if (held.share === 0 && !on) Water.planarChosen = null;
+        return Water.planarChosen;
     }
 
     // Before the first water mesh of the main camera's draw: the mirrored camera draws the scene into the reflection
@@ -908,11 +933,17 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
         Water.drawnFrame = frame;
         const now = performance.now(), asked = Water.asked;
         if (!asked || asked.game !== game || asked.look !== Water.activeLook || asked.meshes !== game.waterState.meshes.size || now - asked.at > Water.PLANAR_ASK_MS) {
-            Water.choosePlanar(game, game.waterState, Water.activeLook || {});
-            Water.asked = { game, look: Water.activeLook, meshes: game.waterState.meshes.size, at: now };
+            Water.asked = { game, look: Water.activeLook, meshes: game.waterState.meshes.size, at: now, lake: Water.choosePlanar(game, game.waterState, Water.activeLook || {}) };
         }
-        const chosen = Water.planarChosen;
-        if (!chosen) return;
+        const last = Water.lastEye, e = camera.matrixWorld.elements;
+        const jumped = !last || last.game !== game || Math.hypot(e[12] - last.x, e[13] - last.y, e[14] - last.z) > Water.PLANAR_FADE.jumpM;
+        Water.lastEye = { game, x: e[12], y: e[13], z: e[14] };
+        // (a jump asks again at once: the lake asked for was the old place's)
+        if (jumped && asked && Water.asked === asked) asked.lake = Water.choosePlanar(game, game.waterState, Water.activeLook || {});
+        const chosen = Water.fadePlanar(now, Water.asked.lake, !!(Water.activeLook && Water.activeLook.planar), jumped);
+        u.uPlanar.value = 0;
+        if (!chosen || chosen.share <= 0 || !game.graphics || !game.graphics.postEnabled) return;
+        u.uPlanarY.value = chosen.y;
         const size = renderer.getDrawingBufferSize(Water.bufferSize || (Water.bufferSize = new THREE.Vector2()));
         const scale = Math.min(Water.PLANAR_SCALE, Water.PLANAR_MAX_PX / Math.max(1, size.x));
         const w = Math.max(64, Math.round(size.x * scale)), h = Math.max(64, Math.round(size.y * scale));
@@ -984,7 +1015,8 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
             for (const [o, visible] of hidden) o.visible = visible;
         }
         u.tReflect.value = Water.planarTarget.texture;
-        u.uPlanar.value = 1;
+        // (eased, so neither end of the change shows)
+        u.uPlanar.value = chosen.share * chosen.share * (3 - 2 * chosen.share);
         // (the mirrored draw is a frame of its own to WebGLRenderer: without this every further water mesh in view drew
         // the whole mirror again, six times a frame at Iseltwald)
         Water.drawnFrame = renderer.info.render.frame;
@@ -1015,7 +1047,7 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
             level: Water.level || 'off',
             meshes: meshes.length,
             triangles: meshes.reduce((sum, mesh) => sum + mesh.userData.triangles, 0),
-            planar: Water.uniforms.uPlanar.value > 0.5,
+            planar: Water.uniforms.uPlanar.value > 0,
             planarY: Water.planarChosen ? Water.planarChosen.y : null,
             planarFrames: Water.stats.planarFrames,
             lakes: meshes.map(mesh => ({ key: mesh.name.slice(6), level: mesh.userData.level, triangles: mesh.userData.triangles }))

@@ -44,7 +44,6 @@ class DebugKeys {
             { codes: refs => [refs.ReplayBar.KEY], text: 'replay of the last crash or jump' },
             { codes: refs => [refs.OnFoot.KEY], text: 'off the bike, on foot (bike stopped)' },
             { codes: refs => [refs.FastTravel.KEY], text: 'fast travel', only: ['roam'] },
-            { codes: refs => [refs.PhotoMode.KEY], text: 'photo mode', only: ['roam'] },
             { codes: ['Backquote'], text: 'FPS counter', at: 'js/hud.js' },
             toggle
         ];
@@ -102,8 +101,7 @@ class DebugKeys {
             OnFoot: () => (typeof OnFoot !== 'undefined' ? OnFoot : at('OnFoot')),
             TuningPanel: () => (typeof TuningPanel !== 'undefined' ? TuningPanel : at('TuningPanel')),
             RiderModes: () => (typeof RiderModes !== 'undefined' ? RiderModes : at('RiderModes')),
-            FastTravel: () => (typeof FastTravel !== 'undefined' ? FastTravel : at('FastTravel')),
-            PhotoMode: () => (typeof PhotoMode !== 'undefined' ? PhotoMode : at('PhotoMode'))
+            FastTravel: () => (typeof FastTravel !== 'undefined' ? FastTravel : at('FastTravel'))
         };
         return Object.fromEntries(Object.entries(get).map(([name, read]) => [name, read()]));
     }
@@ -129,7 +127,7 @@ class DebugKeys {
     }
 
     // What the game shows now: 'ride', 'roam', 'fly', 'drone', or null (no world ride, or a dialog of its own on top:
-    // the menu, the pause panel, a confirm, photo mode, the stop scene)
+    // the menu, the pause panel, a confirm, the stop scene)
     static contextOf(game) {
         const env = game && game.environment;
         if (!env || !env.isWorld || !game.vehicle) return null;

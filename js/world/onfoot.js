@@ -4,10 +4,8 @@
 //
 //   OnFoot         the walk: where the walker is, which way he faces, the pace of his legs. No THREE
 //   OnFootBody     the player's own rider taken off the bike and walked by his own rig (Vehicle.rigLimb)
-//   PhotoSpots     the places of the reference photos where a picture is taken, by stage: where the rider poses and
-//                  where the camera stands. Each found place is kept in this browser
 //   OnFootSession  what Game runs while the rider is off: the body, the camera behind it, the bar (a dialog of
-//                  js/modals.js, so no key of the ride fires under it), the prompt and the picture
+//                  js/modals.js, so no key of the ride fires under it) and the prompt
 class OnFoot {
     static get KEY() { return 'KeyX'; }
     static get ACT_KEY() { return 'KeyE'; }
@@ -115,22 +113,8 @@ class OnFoot {
 }
 
 // The player's rider, off the bike: its group taken from the bike's into one of its own on the ground, upright, its
-// limbs placed by the walk or by a pose
+// limbs placed by the walk
 class OnFootBody {
-    // The hand of each arm for a pose, from its shoulder, in shares of the arm's reach: [out, up, ahead]; the picture
-    // spots name one. `ends` hands down
-    static get POSES() {
-        return Object.freeze({
-            stand: { '-1': [0.16, -0.94, 0.1], 1: [0.16, -0.94, 0.1] },
-            wave: { '-1': [0.45, 0.82, 0.1], 1: [0.16, -0.94, 0.1] },
-            cheer: { '-1': [0.5, 0.8, 0.05], 1: [0.5, 0.8, 0.05] },
-            hips: { '-1': [0.34, -0.62, 0.06], 1: [0.34, -0.62, 0.06] },
-            show: { '-1': [0.34, -0.62, 0.06], 1: [0.86, 0.2, 0.2] },
-            point: { '-1': [0.86, 0.34, 0.22], 1: [0.34, -0.62, 0.06] },
-            thumb: { '-1': [0.34, 0.2, 0.62], 1: [0.16, -0.94, 0.1] }
-        });
-    }
-
     constructor(scene, bike) {
         this.scene = scene;
         this.bike = bike;
@@ -151,7 +135,6 @@ class OnFootBody {
         this.turn = new THREE.Quaternion();
         this.axis = new THREE.Vector3(1, 0, 0);
         this.targets = { legs: { '-1': new THREE.Vector3(), 1: new THREE.Vector3() }, arms: { '-1': new THREE.Vector3(), 1: new THREE.Vector3() } };
-        this.pose = null;
     }
 
     // Body axes (x across, y up, z ahead) into the rider's own, from the joint `root`
@@ -159,7 +142,6 @@ class OnFootBody {
 
     update(walker) {
         const { bike, rider } = this, speed = walker.speed, stride = OnFoot.stride(speed), run = Math.max(0, Math.min(1, (speed - 1.8) / 2));
-        const pose = this.pose && speed === 0 ? OnFootBody.POSES[this.pose] || OnFootBody.POSES.stand : null;
         let low = Infinity;
         for (const side of [-1, 1]) {
             const leg = bike.legs[side], arm = bike.arms[side], u = (walker.phase + (side > 0 ? 0.5 : 0)) % 1;
@@ -173,14 +155,9 @@ class OnFootBody {
             const at = this.from(leg.root, side * 0.035, -(high - foot.up), foot.ahead, this.targets.legs[side]);
             leg.place(at, this.turn.clone());
             low = Math.min(low, this.v.copy(leg.root).applyQuaternion(this.upright).y - high - leg.drop);
-            if (pose) {
-                const [out, up, ahead] = pose[side];
-                arm.place(this.from(arm.root, side * out * arm.reach, up * arm.reach, ahead * arm.reach, this.targets.arms[side]), null);
-            } else {
-                // (each arm against its own side's leg, bent more on the run)
-                const swing = speed > 0 ? -Math.cos(2 * Math.PI * u) * (0.2 + 0.32 * run) * Math.min(1, stride / 0.35) : 0;
-                arm.place(this.from(arm.root, side * (0.12 + 0.05 * run) * arm.reach, -(0.93 - 0.36 * run) * arm.reach * Math.cos(swing), arm.reach * (0.08 + 0.3 * run + Math.sin(swing) * 0.9), this.targets.arms[side]), null);
-            }
+            // (each arm against its own side's leg, bent more on the run)
+            const swing = speed > 0 ? -Math.cos(2 * Math.PI * u) * (0.2 + 0.32 * run) * Math.min(1, stride / 0.35) : 0;
+            arm.place(this.from(arm.root, side * (0.12 + 0.05 * run) * arm.reach, -(0.93 - 0.36 * run) * arm.reach * Math.cos(swing), arm.reach * (0.08 + 0.3 * run + Math.sin(swing) * 0.9), this.targets.arms[side]), null);
         }
         // A standing boot on the ground, the hips over the walker's place
         const s = rider.scale.y;
@@ -202,64 +179,6 @@ class OnFootBody {
     }
 }
 
-// The places where a picture is taken: `site` names the frame (WorldSights.SITES, whose front is its -z) that `stand` [x, z],
-// `eye` [x, z, metres over the ground] and `aim` [x, z, metres over the ground] are given in. The rider faces the eye,
-// turned by `turn`
-class PhotoSpots {
-    static get NEAR_M() { return 5; }
-    static get STORE() { return 'twistyPhotoSpots'; }
-
-    static get LIST() {
-        return Object.freeze([
-            { id: 'marker-furka', name: 'The marker over the Furka bends', site: 'frame', stand: [1.25, -0.35], eye: [0.5, -4.6, 1.5], aim: [0.15, 0, 1.25], pose: 'thumb', fov: 46 },
-            { id: 'flags-furka', name: 'The three flags on the Furka', site: 'masts', stand: [0.9, -1.4], eye: [1.8, -9, 1.2], aim: [0, 0, 3.4], pose: 'wave', fov: 58 },
-            { id: 'shoulder-furka', name: 'The shoulder over the valley', site: 'shoulder', stand: [0.9, -1.5], eye: [2.6, -6.4, 1.6], aim: [0.4, 0, 1], pose: 'hips', fov: 50 },
-            { id: 'falls', name: 'The falls under the Furka', site: 'falls', stand: [-1.2, 1.5], eye: [-5.4, 2.6, 1.6], aim: [18.5, -8.2, 2.2], pose: 'wave', fov: 56 },
-            { id: 'flute', name: 'The flute player of Andermatt', site: 'faun', stand: [1.5, -0.9], eye: [0.9, -5, 1.6], aim: [0.2, 0, 1.4], pose: 'show', fov: 46 },
-            { id: 'garden', name: 'The garden in Andermatt', site: 'gardenBeer', stand: [-7.6, 15.7], eye: [-11.4, 13.4, 1.6], aim: [-6.4, 17, 1], pose: 'cheer', fov: 48 },
-            { id: 'summit', name: 'The figure on the Gotthard', site: 'monument', stand: [2.1, -1.4], eye: [1.4, -8.2, 1.5], aim: [0.3, 0, 2.1], pose: 'stand', fov: 48 },
-            { id: 'gunpit', name: 'The old gun position', site: 'gunpit', stand: [8.5, 11.8], eye: [7.2, 8.0, 1.8], aim: [9.8, 12.4, 1.1], pose: 'point', fov: 52 },
-            { id: 'whaleback', name: 'The smooth rock over the Grimsel lake', site: 'whaleback', stand: [1.2, -2.2], eye: [2.4, -7.2, 1.7], aim: [0, 0, 1], pose: 'hips', fov: 50 },
-            { id: 'susten-fence', name: 'The stand under the Susten top', site: 'stockFence', stand: [3.6, 1.6], eye: [2.0, 6.6, 1.6], aim: [3.0, 1, 1], pose: 'thumb', fov: 50 },
-            { id: 'terrace', name: 'The lunch terrace at Innertkirchen', site: 'innertkirchen', stand: [0.4, -5.9], eye: [-2.2, -11, 2.0], aim: [0.2, -5, 1.1], pose: 'cheer', fov: 50 },
-            { id: 'swan', name: 'The swan at Iseltwald', site: 'iseltwald', stand: [-1, -10.4], eye: [-0.2, -7.2, 1.7], aim: [-1.4, -13, 0.9], pose: 'wave', fov: 50 },
-            { id: 'boat-bench', name: 'The red boat by the lake', site: 'iseltwald', stand: [2.9, -8.6], eye: [-2.2, -11.2, 1.6], aim: [2, -7.6, 1.3], pose: 'hips', fov: 56 },
-            { id: 'street-flags', name: 'The flags of Lauterbrunnen', site: 'streetFlags', stand: [4.9, -9], eye: [4.2, -14, 1.5], aim: [1.4, 0, 3.4], pose: 'thumb', fov: 58 },
-            { id: 'terrace-grindelwald', name: 'The terrace over Grindelwald', site: 'terraceTable', stand: [1.5, 0.6], eye: [-1.6, 4.4, 1.7], aim: [1, -0.4, 1.3], pose: 'cheer', fov: 56 }
-        ]);
-    }
-
-    // The spots of a stage in the world: {id, name, pose, fov, at, eye, aim}, the heights over the ground still to be read
-    static of(stage) {
-        if (typeof WorldSights === 'undefined') return [];
-        return PhotoSpots.LIST.map((spot) => {
-            const site = WorldSights.SITES[spot.site];
-            if (!site || !site.stages.includes(stage)) return null;
-            const put = ([x, z, up = 0]) => ({ ...WorldSights.at(site, x, z), up });
-            return { ...spot, at: put(spot.stand), eye: put(spot.eye), aim: put(spot.aim) };
-        }).filter(Boolean);
-    }
-
-    static near(spots, x, z, reach = PhotoSpots.NEAR_M) {
-        let best = null, least = reach;
-        for (const spot of spots) {
-            const d = Math.hypot(spot.at.x - x, spot.at.z - z);
-            if (d <= least) { least = d; best = spot; }
-        }
-        return best;
-    }
-
-    static found(store) {
-        try { return new Set(JSON.parse((store && store.getItem(PhotoSpots.STORE)) || '[]')); } catch (error) { console.warn('photo spots: the kept list cannot be read', error); return new Set(); }
-    }
-
-    static keep(store, id) {
-        const all = PhotoSpots.found(store).add(id);
-        try { if (store) store.setItem(PhotoSpots.STORE, JSON.stringify([...all])); } catch (error) { console.warn('photo spots: the find cannot be kept', error); }
-        return all.size;
-    }
-}
-
 class OnFootSession {
     static get VIEW() { return Object.freeze({ fov: 58, backM: 3.6, insideM: 2.7, sideM: 0.5, headM: 1.6, blendS: 0.7, turnRad: 2.4, tiltRad: 1.3, tiltMin: -0.5, tiltMax: 1.1, dragRad: 0.0052, radiusM: 0.25, clearM: 0.35 }); }
 
@@ -273,7 +192,6 @@ class OnFootSession {
         const world = { ground: (x, z) => this.ground(x, z), blocked: (a, b, r) => this.blocked(a, b, r) };
         this.walker = new OnFoot({ x: v.position.x + c * side, y: v.position.y, z: v.position.z - s * side, heading: v.yawAngle }, world, v.position);
         this.body = new OnFootBody(game.scene, v);
-        this.spots = PhotoSpots.of((env.config && env.config.id) || '');
         this.streamAt = new THREE.Vector3(this.walker.x, this.walker.y, this.walker.z);
         this.near = null;
         // The bunker under the chalet (js/world/bunker.js): its doors out here, and itself while he is in it
@@ -289,7 +207,6 @@ class OnFootSession {
         this.now = {};
         this.back = OnFootSession.VIEW.backM;
         this.done = false;
-        this.shot = null;
         this.buildDom();
     }
 
@@ -407,11 +324,10 @@ class OnFootSession {
         this.tilt = Math.max(V.tiltMin, Math.min(V.tiltMax, this.tilt + tilt));
     }
 
-    // What E does here: the picture, where he is at a photo place
+    // What E does here
     act() {
-        if (this.shot || this.fade || !this.offer) return;
-        if (this.spot) this.takePhoto(this.spot);
-        else if (this.offer.door) this.goIn(this.offer.door);
+        if (this.fade || !this.offer) return;
+        if (this.offer.door) this.goIn(this.offer.door);
         else if (this.offer.act === 'out') this.goOut(this.offer.id);
         else if (this.place) {
             const seen = this.place.act(this.offer);
@@ -507,96 +423,6 @@ class OnFootSession {
         return true;
     }
 
-    // The rider to his place, turned to the camera in his pose; the camera to its own. The picture is taken READY_S later
-    static get READY_S() { return 3; }
-    takePhoto(spot) {
-        const w = this.walker, y = p => { const g = this.ground(p.x, p.z); return (Number.isFinite(g) ? g : w.y) + p.up; };
-        w.x = spot.at.x; w.z = spot.at.z; w.speed = 0;
-        w.y = this.ground(w.x, w.z);
-        w.heading = Math.atan2(spot.eye.x - w.x, spot.eye.z - w.z) + (spot.turn || 0);
-        this.body.pose = spot.pose;
-        this.from = { ...this.now };
-        this.t = 0;
-        this.shot = { spot, left: OnFootSession.READY_S, view: { x: spot.eye.x, y: y(spot.eye), z: spot.eye.z, tx: spot.aim.x, ty: y(spot.aim), tz: spot.aim.z, fov: spot.fov } };
-        this.count = document.createElement('div');
-        this.count.className = 'foot-count';
-        document.body.appendChild(this.count);
-        this.bar.classList.add('foot-bar-out');
-    }
-
-    snap() {
-        const { game, shot } = this;
-        this.count.remove();
-        this.count = null;
-        let url = null;
-        try {
-            game.graphics.render(game.scene, game.camera);
-            const from = game.renderer.domElement, out = document.createElement('canvas');
-            // A print's shape, 3 by 2, out of the middle of the screen
-            const w = Math.min(from.width, from.height * 1.5), h = w / 1.5;
-            out.width = 1500; out.height = 1000;
-            out.getContext('2d').drawImage(from, (from.width - w) / 2, (from.height - h) / 2, w, h, 0, 0, out.width, out.height);
-            url = out.toDataURL('image/jpeg', 0.92);
-        } catch (error) {
-            console.error('On foot: the picture could not be taken', error);
-            showCallout('The picture could not be taken', 'warn', Game.CALLOUT_MS.restart);
-            this.endShot();
-            return;
-        }
-        const store = OnFootSession.store(), isNew = !PhotoSpots.found(store).has(shot.spot.id), count = PhotoSpots.keep(store, shot.spot.id);
-        this.showPrint(url, shot.spot, isNew, count);
-    }
-
-    static store() {
-        // (a private window can refuse it)
-        try { return window.localStorage; } catch (error) { return null; }
-    }
-
-    showPrint(url, spot, isNew, count) {
-        const doc = document, box = this.print = doc.createElement('div');
-        box.className = 'foot-print';
-        box.setAttribute('aria-label', 'Your picture');
-        const image = doc.createElement('img');
-        image.src = url;
-        image.alt = spot.name;
-        const text = doc.createElement('p');
-        text.textContent = spot.name;
-        const small = doc.createElement('small');
-        small.textContent = `${isNew ? 'New picture · ' : ''}${count} of ${PhotoSpots.LIST.length} photo places`;
-        const row = doc.createElement('div');
-        row.className = 'drone-buttons';
-        const save = doc.createElement('button'), close = doc.createElement('button');
-        for (const [b, label, key, primary, act] of [[save, 'Save picture (C)', 'KeyC', false, () => {
-            const link = doc.createElement('a');
-            link.href = url;
-            link.download = PhotoMode.fileName(new Date()).replace(/png$/, 'jpg');
-            link.click();
-        }], [close, 'Walk on (E)', `${OnFoot.ACT_KEY},Escape`, true, () => this.endShot()]]) {
-            b.type = 'button';
-            b.className = primary ? 'btn btn-primary' : 'btn';
-            b.dataset.key = key;
-            b.textContent = label;
-            b.addEventListener('click', (event) => { event.stopPropagation(); act(); });
-        }
-        row.append(save, close);
-        box.append(image, text, small, row);
-        Modals.open(box, { cancel: () => this.endShot(), focus: close, under: 'hide' });
-    }
-
-    endShot() {
-        if (this.print) { Modals.close(this.print); this.print = null; }
-        if (this.count) { this.count.remove(); this.count = null; }
-        this.shot = null;
-        this.body.pose = null;
-        this.bar.classList.remove('foot-bar-out');
-        this.held = {};
-        this.from = { ...this.now };
-        this.t = 0;
-        // (the view goes back behind him, on the camera's own side)
-        this.yaw = OnFoot.wrap(this.walker.heading + Math.PI);
-        this.tilt = 0.18;
-    }
-
     // The view behind him: over his shoulder, drawn in where a wall or the land is between
     view(out) {
         const V = OnFootSession.VIEW, w = this.walker, cp = Math.cos(this.tilt), sp = Math.sin(this.tilt), sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
@@ -635,30 +461,23 @@ class OnFootSession {
     frame(dt) {
         const V = OnFootSession.VIEW, w = this.walker, cam = this.game.camera;
         this.time += dt;
-        if (this.shot) {
-            if (!this.print) {
-                this.shot.left -= dt;
-                if (this.count) this.count.textContent = String(Math.max(1, Math.ceil(this.shot.left)));
-            }
-        } else {
-            const c = OnFoot.controlsOf(this.held);
-            const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()] : [], pad = pads.find(p => p && p.connected);
-            if (pad) {
-                OnFoot.addPad(c, pad);
-                const on = i => !!(pad.buttons[i] && pad.buttons[i].pressed);
-                if (on(0) && !this.padAct) this.act();
-                if (on(1)) this.done = true;
-                this.padAct = on(0);
-            }
-            if (this.stick) { c.side += this.stick.x; c.ahead -= this.stick.y; c.run = c.run || Math.hypot(this.stick.x, this.stick.y) > 0.98; }
-            this.look(c.turn * V.turnRad * dt, -c.tilt * V.tiltRad * dt);
-            if (!this.shot && !this.fade) w.step(Math.min(dt, 0.1), c, this.yaw);
+        const c = OnFoot.controlsOf(this.held);
+        const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()] : [], pad = pads.find(p => p && p.connected);
+        if (pad) {
+            OnFoot.addPad(c, pad);
+            const on = i => !!(pad.buttons[i] && pad.buttons[i].pressed);
+            if (on(0) && !this.padAct) this.act();
+            if (on(1)) this.done = true;
+            this.padAct = on(0);
         }
+        if (this.stick) { c.side += this.stick.x; c.ahead -= this.stick.y; c.run = c.run || Math.hypot(this.stick.x, this.stick.y) > 0.98; }
+        this.look(c.turn * V.turnRad * dt, -c.tilt * V.tiltRad * dt);
+        if (!this.fade) w.step(Math.min(dt, 0.1), c, this.yaw);
         if (this.fade) this.stepFade(dt);
         if (this.place) this.place.step(dt, w.x, w.z);
         this.body.update(w);
         if (this.words && Math.hypot(w.x - this.wordsFrom.x, w.z - this.wordsFrom.z) > 0.9) { this.words.remove(); this.words = null; }
-        const to = this.shot ? this.shot.view : this.view(this.to || (this.to = {}));
+        const to = this.view(this.to || (this.to = {}));
         if (this.t < 1) {
             this.t = Math.min(1, this.t + dt / V.blendS);
             Drone.blend(this.from, to, this.t, this.now);
@@ -672,23 +491,20 @@ class OnFootSession {
         const out = this.place ? this.outside : w;
         this.streamAt.set(out.x, out.y, out.z);
         this.near = this.env.route.project(out.x, out.z, this.near, this.near || {});
-        if (this.shot && !this.print && this.shot.left <= 0) this.snap();
         this.prompt();
         return !this.done;
     }
 
     prompt() {
         const w = this.walker;
-        let offer = null, spot = null;
-        if (!this.shot && !this.fade) {
+        let offer = null;
+        if (!this.fade) {
             if (this.place) offer = this.place.offer(w.x, w.z);
             else {
                 const door = this.doors.find(d => Math.hypot(d.x - w.x, d.z - w.z) < d.reachM);
-                spot = PhotoSpots.near(this.spots, w.x, w.z);
-                if (door) { offer = { text: door.id === 'house' ? 'Try the door (E)' : 'Go in (E)', door }; spot = null; } else if (spot) offer = { text: 'Take a picture here (E)' };
+                if (door) offer = { text: door.id === 'house' ? 'Try the door (E)' : 'Go in (E)', door };
             }
         }
-        this.spot = spot;
         const text = offer ? offer.text : '';
         this.offer = offer;
         if (text === this.said) return;
@@ -701,8 +517,6 @@ class OnFootSession {
 
     close() {
         this.off.forEach(remove => remove());
-        if (this.print) Modals.close(this.print);
-        if (this.count) this.count.remove();
         Modals.close(this.bar);
         this.pad.remove();
         if (this.words) this.words.remove();
@@ -713,4 +527,4 @@ class OnFootSession {
     }
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { OnFoot, OnFootBody, PhotoSpots, OnFootSession };
+if (typeof module !== 'undefined' && module.exports) module.exports = { OnFoot, OnFootBody, OnFootSession };

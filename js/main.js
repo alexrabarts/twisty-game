@@ -1771,7 +1771,7 @@ class Game {
         // The pause panel holds Resume, Menu and the data credits (js/world/credits.js); it is the way to the menu
         // in the middle of a ride
         if (panel && this.hud) this.hud.recallHint(true);
-        if (panel && this.environment && typeof WorldCredits !== 'undefined') WorldCredits.showPause(this.environment, () => this.resumeRace(), () => this.leaveToMenu(), () => this.restartFromPause(), this.vehicle ? this.vehicle.speed : 0, this.freeRoam && typeof FastTravel !== 'undefined' ? () => this.openTravel() : null, this.freeRoam && typeof PhotoMode !== 'undefined' ? () => this.openPhoto() : null, () => this.roadFromPause(), this.canReplay() ? () => this.openReplay() : null);
+        if (panel && this.environment && typeof WorldCredits !== 'undefined') WorldCredits.showPause(this.environment, () => this.resumeRace(), () => this.leaveToMenu(), () => this.restartFromPause(), this.vehicle ? this.vehicle.speed : 0, this.freeRoam && typeof FastTravel !== 'undefined' ? () => this.openTravel() : null, () => this.roadFromPause(), this.canReplay() ? () => this.openReplay() : null);
     }
 
     // Restart leg from the pause panel of a world ride (a world crash opens no card to offer it): it asks first, and
@@ -4157,8 +4157,6 @@ class Game {
         // Skip all game logic if paused, but continue rendering
         if (this.paused) {
             this.soundManager.stopEngineSound();
-            // (photo mode: its own camera round the bike, js/world/photo.js)
-            if (this.photo) this.photo.apply(this.camera);
             // (the free-fly camera of debug mode, and the world streamed round it: Game.stepFreeFly)
             if (this.freeFly) this.stepFreeFly(rawDeltaTime);
             // (the replay of a crash or a jump, js/replay.js: Game.stepReplay)
@@ -4814,6 +4812,8 @@ class Game {
             const side = ground.sideRoadY(x, z);
             // (what stands on the stop, a parked car or a bin, is ridden round, a bike's half width clear of it)
             if (solid && Math.hypot(x - stop.x, z - stop.z) < 150 && solid.at(x, z, StopScene.SOLID_CLEAR_M)) { kept.set(key, false); return false; }
+            // (nor over the kerb beside a stop's opening: at the lookout the group rode across its end)
+            if ((env.stopAreas || []).some(a => a.stop.id === stop.id && CarPark.onKerb(a, x, z, StopScene.KERB_CLEAR_M))) { kept.set(key, false); return false; }
             let on = side !== null && asHigh(x, z, side);
             if (!on) { ground.locate(x, z, null, loc); on = Math.abs(loc.along) < 1 && Math.abs(loc.lateral) <= loc.width / 2 && asHigh(x, z, loc.roadY); }
             kept.set(key, on);
@@ -5026,7 +5026,6 @@ class Game {
         const after = typeof WorldLegs !== 'undefined' ? WorldLegs.LIST.find(leg => leg.opensAfter === this.environment.stage.id) : null;
         // (a new bike is seen in the garage first, and its RIDE IT NOW goes on to the map with the next leg chosen)
         const next = after && !this.wonBike() && WorldLegs.isOpen(after.id, { unlockAll: !!(this.tourSystem && this.tourSystem.unlockAll) }) ? after : null;
-        const actions = (StopScene.KINDS[scene.stop.kind] || {}).actions || [];
         const restarts = this.restartsLine();
         const banner = document.createElement('div');
         banner.id = 'finishBanner';
@@ -5043,7 +5042,6 @@ class Game {
                 <div class="finish-buttons">
                     ${this.garageButton()}
                     ${next ? `<button id="stopNextBtn" class="finish-btn primary" data-key="KeyN"><u>N</u>EXT LEG</button>` : ''}
-                    ${actions.includes('photo') && typeof PhotoMode !== 'undefined' ? '<button id="stopPhotoBtn" class="finish-btn secondary" data-key="KeyV">PHOTO (<u>V</u>)</button>' : ''}
                     ${this.canReplay() ? '<button id="stopReplayBtn" class="finish-btn secondary" data-key="KeyB">REPLAY (<u>B</u>)</button>' : ''}
                     ${typeof OnFootSession !== 'undefined' ? '<button id="stopWalkBtn" class="finish-btn secondary" data-key="KeyX">LOOK AROUND (<u>X</u>)</button>' : ''}
                     <button id="restartLegBtn" class="finish-btn ${next || this.wonBike() ? 'secondary' : 'primary'}" data-key="KeyR"><u>R</u>ESTART</button>
@@ -5062,8 +5060,6 @@ class Game {
         this.offerPost(banner).catch(error => console.warn('The board was not read', error));
         const nextButton = banner.querySelector('#stopNextBtn');
         if (nextButton) nextButton.addEventListener('click', () => window.location.assign(RideMode.worldUrl(window.location, next.id)));
-        const photo = banner.querySelector('#stopPhotoBtn');
-        if (photo) photo.addEventListener('click', () => this.openPhoto());
         const again = banner.querySelector('#stopReplayBtn');
         if (again) again.addEventListener('click', () => this.openReplay());
         const walk = banner.querySelector('#stopWalkBtn');
@@ -5484,54 +5480,6 @@ class Game {
         });
     }
 
-    // Photo mode (js/world/photo.js): from the pause panel, or with its key while riding (the ride pauses under it). The
-    // HUD goes, a camera of the rider's own goes round the bike; Back returns to where it was opened from
-    openPhoto() {
-        if (!(this.freeRoam || this.stopScene) || !this.environment || typeof PhotoMode === 'undefined' || this.photo) return;
-        const fromRide = !this.paused;
-        if (fromRide) this.pauseRace({ panel: false });
-        const ground = this.environment.ground;
-        this.photo = new PhotoMode(this.vehicle, (x, z) => ground.groundY(x, z, null));
-        document.body.classList.add('photo-mode');
-        const bar = PhotoMode.bar(document, (name) => {
-            const photo = this.photo;
-            if (!photo) return;
-            if (name === 'left') photo.orbit(-1);
-            else if (name === 'right') photo.orbit(1);
-            else if (name === 'up') photo.tilt(1);
-            else if (name === 'down') photo.tilt(-1);
-            else if (name === 'closer') photo.zoom(-1);
-            else if (name === 'further') photo.zoom(1);
-            else if (name === 'save') this.savePhoto();
-            else if (name === 'done') done();
-        });
-        const done = () => {
-            Modals.close(bar);
-            document.body.classList.remove('photo-mode');
-            this.photo = null;
-            if (fromRide) this.resumeRace();
-        };
-        Modals.open(bar, { cancel: done, under: 'hide' });
-    }
-
-    // The picture as the photo camera sees it, drawn and read in one go (the canvas keeps no frame between draws), and
-    // handed to the browser as a PNG to save
-    savePhoto() {
-        try {
-            this.photo.apply(this.camera);
-            this.graphics.render(this.scene, this.camera);
-            const url = this.renderer.domElement.toDataURL('image/png');
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = PhotoMode.fileName(new Date());
-            link.click();
-            this.lastPhoto = { bytes: url.length, name: link.download };
-        } catch (error) {
-            console.error('Photo mode: the picture could not be saved', error);
-            showCallout('The picture could not be saved', 'warn', Game.CALLOUT_MS.restart);
-        }
-    }
-
     // This frame on the tape a replay is made of (ReplayTape), and the offer of one as a crash or a jump is over
     tapeFrame(dt) {
         const env = this.environment, v = this.vehicle;
@@ -5592,7 +5540,7 @@ class Game {
 
     canReplay() {
         const env = this.environment, v = this.vehicle;
-        if (typeof Replay === 'undefined' || !this.tape || !env || !env.isWorld || !v || this.replay || this.photo || this.freeFly || this.drone || this.foot || this.worldConfirm || v.crashed || this.wreck) return false;
+        if (typeof Replay === 'undefined' || !this.tape || !env || !env.isWorld || !v || this.replay || this.freeFly || this.drone || this.foot || this.worldConfirm || v.crashed || this.wreck) return false;
         return this.tape.takes.length > 0 || !!this.tape.take;
     }
 
@@ -5764,7 +5712,7 @@ class Game {
             if (gif.n >= ReplayBar.GIF.learns) gif.next++;
             if (gif.next >= gif.times.length) {
                 state.gif = null;
-                const file = new File([gif.maker.finish()], PhotoMode.fileName(new Date()).replace(/png$/, 'gif'), { type: 'image/gif' });
+                const file = new File([gif.maker.finish()], Replay.fileName(new Date()), { type: 'image/gif' });
                 const finger = document.body.classList.contains('touch');
                 state.saves = { file, share: !!(finger && navigator.canShare && navigator.canShare({ files: [file] })) };
                 this.lastGif = { bytes: file.size, name: file.name, frames: gif.times.length, width: gif.width, height: gif.height };
@@ -5824,11 +5772,11 @@ class Game {
     // The drone (js/world/drone.js; .agent/system/ui.md, "The drone"): a hidden find. A bike standing for a second in
     // a place with `egg: 'drone'` shows the hint once a ride; Drone.KEY (or the hint's button) there takes it out. The
     // ride goes on under it (a timed ride's clock runs) and keeps no time. Not in the stop scene, a dialog, free fly or
-    // photo mode, or once the line is crossed
+    // or once the line is crossed
     openDrone() {
         if (typeof DroneSession === 'undefined' || this.drone) return false;
         const env = this.environment, v = this.vehicle;
-        if (!env || !env.isWorld || !v || this.paused || this.finished || this.stopScene || this.freeFly || this.photo || this.foot || this.worldConfirm || v.crashed) return false;
+        if (!env || !env.isWorld || !v || this.paused || this.finished || this.stopScene || this.freeFly || this.foot || this.worldConfirm || v.crashed) return false;
         const place = this.droneSpot && this.droneSpot.ready;
         if (!place || Math.abs(v.speed) > 0.3) return false;
         this.hideDroneHint();
@@ -5854,7 +5802,7 @@ class Game {
     // Whether the ride has the mouse (MouseLook): it runs, with no other camera, no dialog and no panel that needs the
     // cursor
     mouseWanted() {
-        return !!(this.vehicle && this.environment && !this.paused && !this.finished && !this.stopScene && !this.freeFly && !this.photo && !this.foot && !this.drone
+        return !!(this.vehicle && this.environment && !this.paused && !this.finished && !this.stopScene && !this.freeFly && !this.foot && !this.drone
             && !this.worldConfirm && !Modals.top() && !(this.tuningPanel && this.tuningPanel.open));
     }
 
@@ -6041,7 +5989,7 @@ class Game {
     }
 
     // Off the bike and on foot (js/world/onfoot.js), wherever it stands still. The ride goes on under it: the clock runs.
-    // Not in the stop scene, a dialog, free fly, photo mode, a crash, or once the line is crossed
+    // Not in the stop scene, a dialog, free fly, a crash, or once the line is crossed
     openFoot() {
         if (typeof OnFootSession === 'undefined' || !this.canGetOff()) return false;
         this.hideFootHint();
@@ -6053,7 +6001,7 @@ class Game {
 
     canGetOff() {
         const env = this.environment, v = this.vehicle;
-        if (!env || !env.isWorld || !v || !v.rider || this.foot || this.drone || this.paused || this.finished || this.stopScene || this.freeFly || this.photo || this.worldConfirm || v.crashed || this.wreck || this.landHeld) return false;
+        if (!env || !env.isWorld || !v || !v.rider || this.foot || this.drone || this.paused || this.finished || this.stopScene || this.freeFly || this.worldConfirm || v.crashed || this.wreck || this.landHeld) return false;
         return Math.abs(v.speed) < 0.3 && !(v.airTime > 0.05);
     }
 
@@ -6097,28 +6045,20 @@ class Game {
             if ((this.finished && !this.footCard) || this.stopScene || v.crashed || !this.foot.frame(dt)) this.closeFoot();
             return;
         }
-        // (by a photo place after a second; anywhere, for a finger that has no key, after a longer wait)
+        // (for a finger, which has no key for it)
         this.footStill = this.canGetOff() && !(this.droneSpot && this.droneSpot.ready) ? (this.footStill || 0) + dt : 0;
-        if (this.footStill < Game.FOOT_HINT.spotS) { this.hideFootHint(); return; }
-        if (!this.footSpots || this.footSpots.env !== env) this.footSpots = { env, list: PhotoSpots.of((env.config && env.config.id) || '') };
-        const spot = PhotoSpots.near(this.footSpots.list, v.position.x, v.position.z, Game.FOOT_HINT.spotM);
-        if (spot) this.showFootHint('A picture can be taken here: X to get off');
-        else if (this.footStill > Game.FOOT_HINT.anyS && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) this.showFootHint('');
+        if (this.footStill < Game.FOOT_HINT.afterS) { this.hideFootHint(); return; }
+        if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) this.showFootHint();
     }
 
-    static get FOOT_HINT() { return Object.freeze({ spotS: 1, spotM: 60, anyS: 4 }); }
+    static get FOOT_HINT() { return Object.freeze({ afterS: 4 }); }
 
-    showFootHint(words) {
+    showFootHint() {
         const old = document.getElementById('foot-hint');
         if (old) return;
         const box = document.createElement('div');
         box.id = 'foot-hint';
         box.className = 'drone-hint panel';
-        if (words) {
-            const text = document.createElement('span');
-            text.textContent = words;
-            box.appendChild(text);
-        }
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'btn';
@@ -6162,7 +6102,7 @@ class Game {
     openFreeFly() {
         if (!Game.debugEnabled(window.location.search) || typeof FreeFly === 'undefined') return false;
         const env = this.environment;
-        if (!env || !env.isWorld || !this.vehicle || this.freeFly || this.photo || this.stopScene || this.finished || this.worldConfirm) return false;
+        if (!env || !env.isWorld || !this.vehicle || this.freeFly || this.stopScene || this.finished || this.worldConfirm) return false;
         const fromRide = !this.paused;
         if (fromRide) this.pauseRace({ panel: false });
         env.trusted = false;
@@ -6763,15 +6703,6 @@ document.addEventListener('keydown', (event) => {
     if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
     if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
     window.game.openFreeFly();
-});
-
-// Photo mode's key in a free-roam ride (Game.openPhoto). Not while a dialog is open: the pause panel's Photo button
-// holds the key there (js/modals.js). Not while a name is typed
-document.addEventListener('keydown', (event) => {
-    if (typeof PhotoMode === 'undefined' || event.code !== PhotoMode.KEY || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !window.game || !window.game.freeRoam) return;
-    if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
-    if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
-    window.game.openPhoto();
 });
 
 // The replay's key in a ride (Game.openReplay); its own bar, the pause panel and the result card answer it themselves

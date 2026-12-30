@@ -4426,3 +4426,24 @@ The owner's picture of Andermatt: "feels a bit sparse. are you sure we have all 
 
 - **A wall's shadow changed 30 m ahead of the bike**, from a sharp line to a wide saw's edge. The sharp shadow map was a 60 m box centred on the bike and gave way to the 420 m one in 7 m, and a texel of that one is 0.8 m long on the ground under a low sun. The sharp box is 104 m now and stands ahead of the bike (`Cascades.middle`), its edges get as soft as the far map's toward its rim (`RIM`, `RIM_SOFT`), and the far map is read in two rings. Both boxes keep to their map's grid seen from the sun: they kept to the world's axes, which does nothing for a slanting sun. Cost on the laptop at Airolo: 0.7 to 1.7 ms of 40.
 - **The plain houses of the far towns stood in each other's walls**: a building with wings is several polygons of the map, or a box over its neighbour's, and two fronts 5 cm apart flicker. `partWalls` in `tools/world/fartowns.mjs` draws the smaller one's wall back until it is 0.5 m behind. Walls nearer than that near Airolo: 241 before, 22 after (houses under 4 m, or held between two others).
+
+## Verges one saw through, ways into two stops, the mirror of a lake (2026-12-30)
+
+The owner's pictures and words, leg 1 km 6.6, leg 2 km 2.6, 2.7, 3.6 and 6.7, the lookout and Andermatt.
+
+- **A transparent verge.** A verge's gravel is drawn with ragged holes, and what shows through is what lies under it. Beside
+  a side road the land often lies 0.2 to 1.4 m lower, so the holes looked into the dark. Ground is now laid close under every
+  verge over lower land (`RoadMesh.VERGE_BED`), a bank starts where the land lies 0.14 m under a side road's edge and not
+  0.31 m (`WorldEnvironment.BANK_FROM_M`), and the lip of a junction's asphalt is ground below its top hand. Leg 2 km 2.4 to
+  4.0: 358 of 1281 places over a gap before, 43 after, most where two roads meet. `tests/unit/world-verge-ground.test.js` reads
+  every leg.
+- **A bank's end** goes round to the road's edge as a slope and not as one upright face (`bankEnd`).
+- **Ways into the lookout and Andermatt.** Places on a kerb are refused (`PARK.kerbM`, `CarPark.onKerb`), a stop reached
+  straight from the road has no loop round its yard, and the ways of both stops were laid out again.
+- **The railing at the lookout** goes on over a dip where the drop beyond is a little less than its rule (`StopFurniture.DROP.keepM`).
+- **The mirror of a lake** faded in never: it came whole when the lake covered 1% of the picture and went when a knoll hid it. It now
+  comes and goes over 1.2 s, holds for 4 s after the lake was last seen, and keeps the lake it has (`Water.PLANAR_FADE`).
+- **Marmots** let a rider come to 4 m (30 m before), sooner only for a bike at speed, and run away from a rider who stands
+  on their way home.
+- **The spur at leg 2 km 6.7** is gravel (`Stands.SITES`).
+- **Photo taking is gone** at the owner's word, with its tests.

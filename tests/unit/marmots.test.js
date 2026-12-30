@@ -143,10 +143,14 @@ describe('a marmot near the bike', () => {
         const life = m.life(a, { id: 'c' });
         Object.assign(life, { mode: 'sit', x: 3, z: 0, at: 'look' });
         const L = Marmots.LIFE;
-        // It bolts while the bike is still LIFE.hideM off, and goes down into its burrow before it is gone
+        // It lets the rider come within a few metres (the owner, 2026-12-30: about 4), and stays while they are further
+        for (let k = 0; k < 60; k++) m.step(life, 1 / 60, L.hideM + 0.5, null);
+        expect(['sink', 'gone', 'run']).not.toContain(life.mode);
+        Object.assign(life, { mode: 'sit', x: 3, z: 0, at: 'look' });
+        // It bolts inside LIFE.hideM, and goes down into its burrow before it is gone
         let sank = false;
         for (let k = 0; k < 120; k++) { m.step(life, 1 / 60, L.hideM - 1, null); sank = sank || life.mode === 'sink'; }
-        expect(L.hideM).toBeGreaterThanOrEqual(25);
+        expect(L.hideM).toBe(4);
         expect(sank).toBe(true);
         expect(life.mode).toBe('gone');
         expect(life.x).toBe(0);
@@ -162,6 +166,22 @@ describe('a marmot near the bike', () => {
         for (let k = 0; k < L.riseS * 60 + 2; k++) m.step(life, 1 / 60, L.backM + 1, null);
         expect(life.mode).toBe('sit');
         expect(life.y).toBe(0);
+    });
+
+    test('runs away from a rider who stands on its way home, and bolts sooner for a fast bike', () => {
+        const m = Object.create(Marmots.prototype);
+        m.seed(5);
+        const a = { id: 'a', x: 0, y: 0, z: 0, look: { x: 4, y: 0, z: 0 }, turn: 0 };
+        const life = m.life(a, { id: 'c' }), bike = { x: 2, z: 0 };
+        Object.assign(life, { mode: 'sit', x: 4, z: 0, at: 'look', bike });
+        let least = Infinity;
+        for (let k = 0; k < 120 && life.mode !== 'gone'; k++) { m.step(life, 1 / 60, Math.hypot(life.x - bike.x, life.z - bike.z), null); least = Math.min(least, Math.hypot(life.x - bike.x, life.z - bike.z)); }
+        expect(life.mode).toBe('gone');
+        expect(least).toBeGreaterThanOrEqual(1.99);
+        const fast = m.life(a, { id: 'd' });
+        Object.assign(fast, { x: 4, at: 'look' });
+        m.step(fast, 1 / 60, 10, null, 20);
+        expect(fast.mode).toBe('run');
     });
 
     test('a burrow is a mound round a hole that goes down into the ground', () => {
