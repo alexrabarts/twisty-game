@@ -209,7 +209,7 @@ void main() {
                 }
                 lit.assign(T.mix(T.float(1), sum, m.dark));
             });
-            return { lit, inside: T.smoothstep(0, 0.12, inside).mul(T.step(c.z, 1)) };
+            return { lit, inside: T.smoothstep(Cascades.RIM[0], Cascades.RIM[1], inside).mul(T.step(c.z, 1)) };
         };
         return {
             of(p, own) {

@@ -396,8 +396,17 @@ if (${share} > 0.0) {
 // point lies in its box and the far one past it, blended over the near box's rim, for both lights. Trees, walls and
 // houses cast while the cascades are on (they cast nothing before them: one 120 m box could not hold their shadows)
 const Cascades = {
-    NEAR_M: 60,
+    NEAR_M: 104,
     FAR_M: 420,
+    // How far ahead of the bike each box stands, as a share of its span: centred on the bike, the sharp shadows ended 30 m
+    // down the road, where the eye rests, and half the map lay behind the camera. (Not so far that the bike is in the rim
+    // below: its own shadow stays sharp)
+    AHEAD: 0.18,
+    // The rim of the near box over which its shadow goes over to the far one's, as shares of the box, and the near map's
+    // radius there in its own texels: as soft at the rim as the far map is (its texel is 4 times as large). A wall's
+    // shadow was a sharp line that turned in 7 m into a wide saw's edge (the owner's screenshot, 2026-12-30)
+    RIM: [0.02, 0.2],
+    RIM_SOFT: 4,
     // The far map is drawn every other frame: it is the softer one and moves least
     FAR_EVERY: 2,
     // Names of the world meshes that cast while the cascades are on: the trees and houses of a tile (Scenery.buildTile),
@@ -446,6 +455,25 @@ const Cascades = {
         });
     },
 
+    // The middle of a box of `span` metres for a map of `size` texels: ahead of `at` where the camera looks, on the map's own
+    // grid of texels seen from the sun (`offset`, the way to it), so no shadow's edge crawls as the box moves
+    middle(at, camera, offset, span, size) {
+        const v = Cascades.vectors || (Cascades.vectors = { ahead: new THREE.Vector3(), sun: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(), out: new THREE.Vector3() });
+        camera.getWorldDirection(v.ahead);
+        v.ahead.y = 0;
+        if (v.ahead.lengthSq() > 1e-6) v.ahead.normalize().multiplyScalar(span * Cascades.AHEAD);
+        v.out.set(at.x, at.y, at.z).add(v.ahead);
+        // (the axes the shadow's camera takes: Matrix4.lookAt with y up)
+        v.sun.set(offset.x, offset.y, offset.z || 0).normalize();
+        v.right.set(0, 1, 0).cross(v.sun);
+        if (v.right.lengthSq() < 1e-6) return v.out;
+        v.right.normalize();
+        v.up.crossVectors(v.sun, v.right);
+        const texel = span / (size || 2048);
+        for (const axis of [v.right, v.up]) { const d = v.out.dot(axis); v.out.addScaledVector(axis, Math.round(d / texel) * texel - d); }
+        return v.out;
+    },
+
     // The far cascade follows the camera's view, ahead of the bike, and is drawn every FAR_EVERY draws (Graphics.render
     // calls it first)
     follow(game) {
@@ -454,17 +482,9 @@ const Cascades = {
         const frames = (Cascades.frames = (Cascades.frames || 0) + 1);
         if (frames % Cascades.FAR_EVERY) return;
         const at = game.vehicle ? game.vehicle.position : null;
-        const camera = game.camera;
-        if (!at || !camera) return;
-        const ahead = Cascades.ahead || (Cascades.ahead = new THREE.Vector3());
-        camera.getWorldDirection(ahead);
-        ahead.y = 0;
-        if (ahead.lengthSq() > 1e-6) ahead.normalize().multiplyScalar(Cascades.FAR_M * 0.3);
+        if (!at || !game.camera) return;
         const offset = game.sunOffset || { x: 50, y: 80, z: 0 };
-        // On the far map's texel grid, so its shadows do not crawl as the box moves
-        const texel = Cascades.FAR_M / far.shadow.mapSize.x;
-        const snap = v => Math.round(v / texel) * texel;
-        const x = snap(at.x + ahead.x), y = snap(at.y), z = snap(at.z + ahead.z);
+        const { x, y, z } = Cascades.middle(at, game.camera, offset, Cascades.FAR_M, far.shadow.mapSize.x);
         const length = Math.hypot(offset.x, offset.y, offset.z || 0) || 1;
         const reach = Cascades.FAR_M;
         far.position.set(x + offset.x / length * reach, y + offset.y / length * reach, z + (offset.z || 0) / length * reach);
@@ -488,11 +508,14 @@ const Cascades = {
 		vec3 c = nearCoord.xyz / nearCoord.w;
 		// 1 well inside the near box, 0 at its rim and outside
 		float edge = min( min( c.x, 1.0 - c.x ), min( c.y, 1.0 - c.y ) );
-		float inner = smoothstep( 0.0, 0.12, edge ) * step( c.z, 1.0 );
+		float inner = smoothstep( ${Cascades.RIM[0].toFixed(2)}, ${Cascades.RIM[1].toFixed(2)}, edge ) * step( c.z, 1.0 );
+		// (softer toward the rim, from farther in than the change itself)
+		float soft = mix( ${Cascades.RIM_SOFT.toFixed(1)}, 1.0, smoothstep( ${Cascades.RIM[0].toFixed(2)}, ${(Cascades.RIM[1] * 1.5).toFixed(2)}, edge ) );
 		float nearShadow = 1.0;
 		float farShadow = 1.0;
-		if ( inner > 0.0 ) nearShadow = getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowIntensity, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius, vDirectionalShadowCoord[ 0 ] );
-		if ( inner < 1.0 ) farShadow = getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
+		if ( inner > 0.0 ) nearShadow = getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowIntensity, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius * soft, vDirectionalShadowCoord[ 0 ] );
+		// (two rings of the far map: with one its texels, 0.8 m long on the ground under a low sun, show as teeth)
+		if ( inner < 1.0 ) farShadow = 0.5 * ( getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius * 0.7, vDirectionalShadowCoord[ 1 ] ) + getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius * 1.9, vDirectionalShadowCoord[ 1 ] ) );
 		cascadeShadow = mix( farShadow, nearShadow, inner );
 	}
 #endif

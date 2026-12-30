@@ -2865,6 +2865,11 @@ class Game {
         // Make the directional lights' shadow cameras follow the player (the free-fly camera's ground while it flies),
         // preserving the time-of-day sun direction (low sun = long shadows)
         const sunOffset = this.sunOffset || { x: 50, y: 80 };
+        // (with the cascades on the sharp box stands ahead of the bike: js/effects.js)
+        if (typeof Cascades !== 'undefined' && Cascades.on && this.camera) {
+            const shadow = this.directionalLight.shadow;
+            playerPos = Cascades.middle(playerPos, this.camera, sunOffset, shadow.camera.right - shadow.camera.left, shadow.mapSize.x);
+        }
 
         // Update near shadow light position to stay relative to player
         this.directionalLight.position.set(

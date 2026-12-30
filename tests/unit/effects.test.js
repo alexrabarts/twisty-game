@@ -263,6 +263,16 @@ describe('the shadow cascades', () => {
         expect(fakeThree.ShaderChunk.lights_fragment_begin).toBe(after);
     });
 
+    test('a box stands ahead of the bike on the map\'s own grid, with the bike out of its soft rim', () => {
+        const camera = { getWorldDirection: v => v.set(0, -0.4, 1).normalize() }, sun = { x: 80, y: 28, z: 60 }, texel = Cascades.NEAR_M / 2048;
+        const { x, y, z } = Cascades.middle({ x: 3, y: 5, z: 7 }, camera, sun, Cascades.NEAR_M, 2048);
+        expect(Math.hypot(x - 3, y - 5, z - 7 - Cascades.NEAR_M * Cascades.AHEAD)).toBeLessThan(texel);
+        // (a move of less than half a texel leaves the box where it is, seen from the sun)
+        const side = v => (v.x * sun.z - v.z * sun.x) / Math.hypot(sun.x, sun.z) / texel;
+        expect(Math.abs(side({ x, z }) - Math.round(side({ x, z })))).toBeLessThan(1e-6);
+        expect(0.5 - Cascades.AHEAD).toBeGreaterThan(Cascades.RIM[1] * 1.5);
+    });
+
     test('the sun\'s box is the near one only while the cascades are on', () => {
         Cascades.on = false;
         expect(Cascades.nearSpan(120)).toBe(120);
