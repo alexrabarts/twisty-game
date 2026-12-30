@@ -10,7 +10,7 @@ const { Math } = globalThis;
 // detail, road works, a town's paving, another road's carriageway) and how far it lies under. Strips the shader does not draw (a junction's mouth, a side
 // road's crossing) and those on a bridge or in a tunnel (drawn solid) are left out. vergeGroundReport(store) gives the
 // places more than `gapM` down, once each by 5 m of ground, deepest first.
-export const VERGE_GROUND_RULES = { gapM: 0.2, across: [0.35, 0.7], aroundM: 260 };
+export const VERGE_GROUND_RULES = { gapM: 0.2, across: [0.35, 0.7], aroundM: 260, hiddenM: 1.5 };
 
 export function vergeGroundWindow(game, env, store, centre, rules = VERGE_GROUND_RULES) {
     const { THREE } = game, v = new THREE.Vector3();
@@ -84,7 +84,10 @@ export function vergeGroundWindow(game, env, store, centre, rules = VERGE_GROUND
                 if (hi > lo && m > lo && m < hi) continue;
                 const key = `${Math.round(x / 5)}|${Math.round(z / 5)}`;
                 store.read.add(key);
-                const under = top(x, z, y + 0.3), gap = under === null ? 9 : y - under;
+                const under = top(x, z, y + 0.3);
+                // (a verge the land or a tunnel's earth roof lies over shows no gap)
+                if (under === null ? top(x, z, Infinity) !== null : top(x, z, y + rules.hiddenM) > under) continue;
+                const gap = under === null ? 9 : y - under;
                 if (gap <= rules.gapM) continue;
                 const old = store.places.get(key);
                 if (!old || gap > old.gapM) store.places.set(key, { road: owner, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, z: Math.round(z * 10) / 10, across: u, gapM: Math.round(gap * 100) / 100 });

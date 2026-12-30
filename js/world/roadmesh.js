@@ -106,8 +106,8 @@ class RoadMesh {
     static get BANK_END() { return { spokes: 5, leastM: 0.4 }; }
     static get TAPER_UNDER_M() { return 0.8; }
     // The ground under a verge (edgeWorksSteps): how far under it, and the least the land lies under it to be laid,
-    // in pieces of pieceM where another road crosses it
-    static get VERGE_BED() { return { underM: 0.045, leastM: 0.12, pieceM: 1 }; }
+    // in pieces of pieceM where another road crosses it. The land is read every readM along it
+    static get VERGE_BED() { return { underM: 0.045, leastM: 0.12, pieceM: 1, readM: 3 }; }
     // Every retaining wall stands at least this far over the road's edge, the wall that goes on past its end
     // (`taper`) too, to its closed end: a rider who leaves the road at the verge meets a wall, not a strip of stone
     // level with the road, and no wall falls to nothing
@@ -2682,9 +2682,41 @@ class RoadMesh {
         for (let k = 0; k + 1 < sides.length; k++) {
             yield;
             const ea = ends[k], eb = ends[k + 1];
-            if (!ea || !eb) continue;
             const drawn = k >= drawFrom && k < drawTo;
             const apronOut = drawn ? apron : junk, wallOut = drawn ? wall : junk, stoneOut = drawn ? stone : junk, pavingOut = drawn ? paving : junk;
+            // (a tube's verge and the ride's own bridges' are drawn solid, RoadMesh.ribbon `built`; a stone viaduct's is not,
+            // nor a side road's on a deck it was given over a dip: sideStructures sets that after the ribbon's rows are read)
+            const solid = j => (sides[j].bits & 5) !== 0 || ((sides[j].bits & 2) !== 0 && !sides[j].viaduct && !(sides.owner >= 0));
+            for (const key of ['l', 'r']) {
+                // The verge's ragged gravel and grass is drawn with holes: where the land lies lower, ground close under
+                // it, from the carriageway out, or the holes looked down into the dark between the two (the owner's
+                // pictures at the side road of leg 2 km 2.6)
+                if (landAt && !foot.landLow && !(solid(k) && solid(k + 1)) && sides[k][`${key}c`] && sides[k + 1][`${key}c`]) {
+                    const V = RoadMesh.VERGE_BED, c = [sides[k][`${key}c`], sides[k + 1][`${key}c`], sides[k + 1][key], sides[k][key]];
+                    const lerp = (p, q, t) => p.map((v, n) => v + (q[n] - v) * t);
+                    const under = p => { const y = landAt(p[0], p[2]); return y !== null && y < p[1] - V.leastM; };
+                    // (a side road's straight is one segment of up to 20 m, and the land dips between its ends: read there
+                    // alone, the verge stood 4 to 9 m over it with nothing under)
+                    const reads = Math.ceil(Math.hypot(c[1][0] - c[0][0], c[1][2] - c[0][2]) / V.readM);
+                    // (a wall on either side cuts the land away behind it, under the road, once this is laid; and the land
+                    // falls away beside a deck's end)
+                    let low = [k, k + 1].some(j => sides[j].bits & 7) || ['l', 'r'].some(side => kindOf(k, side) === 'wall') || c.some(under);
+                    for (let i = 1; i < reads && !low; i++) low = under(lerp(c[3], c[2], i / reads)) || under(lerp(c[0], c[1], i / reads));
+                    // (in pieces beside another road, and none on it)
+                    const onRoad = (p, q) => byRoad(...q) || (sides.owner >= 0 && !!foot.lane && foot.lane(...q) !== null) || (byRoad(...p) || (sides.owner >= 0 && !!foot.lane && foot.lane(...p) !== null));
+                    const nudge = (p, q) => lerp(p, q, 0.2);
+                    const bed = (...q) => RoadMesh.quad(apronOut, ...q.map(p => [p[0], p[1] - V.underM, p[2]]), q.map(tintAt));
+                    if (low && !onRoad(nudge(c[0], c[3]), c[3]) && !onRoad(nudge(c[1], c[2]), c[2])) bed(...c);
+                    else if (low) {
+                        const n = Math.max(1, Math.ceil(Math.hypot(c[1][0] - c[0][0], c[1][2] - c[0][2]) / V.pieceM)), at = (u, v) => lerp(lerp(c[0], c[1], u), lerp(c[3], c[2], u), v);
+                        for (let j = 0; j < n; j++) for (let v = 0; v < 2; v++) {
+                            const q = [at(j / n, v / 2), at((j + 1) / n, v / 2), at((j + 1) / n, (v + 1) / 2), at(j / n, (v + 1) / 2)];
+                            if (!onRoad(nudge(q[0], q[3]), q[3]) && !onRoad(nudge(q[1], q[2]), q[2])) bed(...q);
+                        }
+                    }
+                }
+            }
+            if (!ea || !eb) continue;
             let soffit = false, under = false;
             for (const key of ['l', 'r']) {
                 yield;
@@ -2929,25 +2961,6 @@ class RoadMesh {
             for (const key of ['l', 'r']) {
                 yield;
                 const kind = kindOf(k, key);
-                // The verge's ragged gravel and grass is drawn with holes: where the land lies lower, ground close under
-                // it, from the carriageway out, or the holes looked down into the dark between the two (the owner's
-                // pictures at the side road of leg 2 km 2.6)
-                if (landAt && !foot.landLow && !(sides[k].bits & 7) && !(sides[k + 1].bits & 7) && sides[k][`${key}c`] && sides[k + 1][`${key}c`]) {
-                    const V = RoadMesh.VERGE_BED, c = [sides[k][`${key}c`], sides[k + 1][`${key}c`], sides[k + 1][key], sides[k][key]];
-                    const low = c.some(p => { const y = landAt(p[0], p[2]); return y !== null && y < p[1] - V.leastM; });
-                    // (in pieces beside another road, and none on it)
-                    const onRoad = (p, q) => byRoad(...q) || (sides.owner >= 0 && !!foot.lane && foot.lane(...q) !== null) || (byRoad(...p) || (sides.owner >= 0 && !!foot.lane && foot.lane(...p) !== null));
-                    const lerp = (p, q, t) => p.map((v, n) => v + (q[n] - v) * t), nudge = (p, q) => lerp(p, q, 0.2);
-                    const bed = (...q) => RoadMesh.quad(apronOut, ...q.map(p => [p[0], p[1] - V.underM, p[2]]), q.map(tintAt));
-                    if (low && !onRoad(nudge(c[0], c[3]), c[3]) && !onRoad(nudge(c[1], c[2]), c[2])) bed(...c);
-                    else if (low) {
-                        const n = Math.max(1, Math.ceil(Math.hypot(c[1][0] - c[0][0], c[1][2] - c[0][2]) / V.pieceM)), at = (u, v) => lerp(lerp(c[0], c[1], u), lerp(c[3], c[2], u), v);
-                        for (let j = 0; j < n; j++) for (let v = 0; v < 2; v++) {
-                            const q = [at(j / n, v / 2), at((j + 1) / n, v / 2), at((j + 1) / n, (v + 1) / 2), at(j / n, (v + 1) / 2)];
-                            if (!onRoad(nudge(q[0], q[3]), q[3]) && !onRoad(nudge(q[1], q[2]), q[2])) bed(...q);
-                        }
-                    }
-                }
                 // A far section's segment that lays no slope (a junction's paving, a side road's mouth, a carriageway in
                 // the way) over land drawn coarser than at full detail: a face hangs from the slope's top down to that
                 // land, along the edge, so the mouth is no notch down to it (`deep` feet at both rows, or `under` where a

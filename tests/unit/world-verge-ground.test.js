@@ -10,8 +10,29 @@ import { diskFetch } from '../helpers/world-fetch.js';
 import { vergeGroundWindow, vergeGroundReport } from '../helpers/world-verge-ground.js';
 import { stagesFor } from '../helpers/world-stages.js';
 
-// The most places a stage may have for each 1000 read, measured on 2026-12-30: may only shrink
-const KNOWN = {};
+// The most places a stage may have, measured on 2026-12-30: may only shrink
+const KNOWN = {
+    'susten-gadmen': 18,
+    'airolo-lookout': 88,
+    'goeschenen-susten': 32,
+    'lookout-andermatt': 120,
+    'andermatt-goeschenen': 185,
+    'gadmen-innertkirchen': 31,
+    'grindelwald-scheidegg': 140,
+    'scheidegg-innertkirchen': 34,
+    'lauterbrunnen-grindelwald': 195,
+    'innertkirchen-guttannen': 50,
+    'innertkirchen-iseltwald': 94,
+    'guttannen-grimsel': 59,
+    'grimsel-furka': 16,
+    'furka-hospental': 58,
+    'hospental-oberalp': 83,
+    'disentis-bunker': 105,
+    'gotthard-north': 119,
+    'oberalp-disentis': 162,
+    tremola: 100,
+    'iseltwald-lauterbrunnen': 290
+};
 
 const game = loadGame(undefined, []);
 const { THREE, WorldEnvironment } = game;
