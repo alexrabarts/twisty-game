@@ -476,4 +476,17 @@ describe('WorldGuide', () => {
         run(guide, 6, frame({ ...onRoad, lateral: 60, distance: 60 }));
         expect(restarts).toBe(0);
     });
+
+    test('a side road keeps the rows of a gully that no standing row sees, and moves none of the others', () => {
+        const rows = Array.from({ length: 41 }, (_, i) => ({ x: 0, z: i * 4, y: 100, heading: 0, width: 6, bits: 0, i }));
+        const sides = rows.map(row => ({ l: [3, row.y, row.z], r: [-3, row.y, row.z] }));
+        const kept = list => RoadMesh.decimate(list, RoadMesh.SIDE_ROW_M, RoadMesh.SIDE_TURN).map(row => row.i);
+        const before = kept(rows), gully = (from, to, deep) => (x, z) => (x > 0 && z > from && z < to ? 100 - deep : 100);
+        const cut = before[2] * 4;
+        const after = kept(WorldEnvironment.sideFalls(rows, sides, gully(cut + 2, cut + 14, 8)));
+        expect(before).not.toContain(before[2] + 1);
+        for (const i of [...before, before[2] + 1, before[2] + 3]) expect(after).toContain(i);
+        // Level land, a fall a bank holds, and one that a standing row sees: the rows as they were
+        for (const land of [() => 100, gully(cut + 2, cut + 14, 2), gully(cut - 2, cut + 14, 8), () => undefined]) expect(WorldEnvironment.sideFalls(rows, sides, land)).toBe(rows);
+    });
 });

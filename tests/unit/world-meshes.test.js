@@ -1536,7 +1536,7 @@ describe('FarLand', () => {
         expect(Horizon.material().customProgramCacheKey()).toBe('land2-110');
         expect(TerrainMesh.material().customProgramCacheKey()).toBe('land2-010e-town|clump');
         // Retaining walls: the land's lighting and the stone courses, flat (no curvature, no ground noise)
-        expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land2-001');
+        expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land2-002');
     });
 });
 
