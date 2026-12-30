@@ -4600,3 +4600,10 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - The run of the grass change: all pass but the old house count of `world-meshes`.
 - `world-land-seams`: the smooth snow drew many of the straight tone lines. Lower: grimsel-furka 26 to 0, furka-hospental 19 to 0, goeschenen-susten 12 to 6, susten-gadmen 11 to 5, hospental-oberalp 5 to 1, lookout-andermatt 11 to 9, guttannen-grimsel 16 to 15. No leg has more than before (andermatt-goeschenen 15 against its 9, and the five Oberland legs without a row, are as they were or fewer).
 - `world-meshes`, snow on high ground: the test asked for a white corner. A corner is now only paler on the north side and never white, as the snow is the shader's.
+
+## The granite wall along the Susten (2026-12-30)
+
+- The photos on the west side of the Susten have a low granite wall with tall posts along nearly every open edge. The game had the wall, on 0.3 km of the leg down to Gadmen: an edge was guarded only from a drop of 7 m, at a share of 0.6, in a mix of styles.
+- **`EdgeStyles.WALLED`**: within 6 km of the photo's reference an edge is guarded from a drop of 4 m, 0.95 of the stretches are, and 0.88 of those have this wall. `Scenery.stoneTaken(run)` and `walledAt` read it; every other road keeps `STONE_RULE`.
+- Metres of open edge with the wall, before and after: susten-gadmen 278 to 5,460, gadmen-innertkirchen 28 to 155; goeschenen-susten stays at 195, as the photo by the top on the east side has a bare edge, and the nearest reference decides. The caps on drawn pieces (`STONE_CAP`, `KERB_CAP`) are as they were, so a window draws no more than its limit. The wall is solid, as it was.
+- The run of the snow change: all pass but the old house count of `world-meshes`.

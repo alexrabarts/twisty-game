@@ -82,6 +82,17 @@ class EdgeStyles {
     // the photo shows)
     static get REGION() { return Object.freeze({ radiusKm: 6, ownKm: 0.12 }); }
 
+    // A road with a wall along nearly every open edge: in the photos over the Susten the low granite wall with its tall
+    // posts follows the road for kilometres. Within radiusKm of a reference of `style`, an edge is guarded from a drop of
+    // dropM (Scenery.STONE_RULE's is 7), `share` of the stretches are, and `most` of those in that style.
+    // (where the nearest reference is of another family, as the bare edge by the top, that one holds)
+    static get WALLED() { return Object.freeze({ style: 'blocks', radiusKm: 6, dropM: 4, share: 0.95, most: 0.88 }); }
+
+    static walled(at) {
+        const W = EdgeStyles.WALLED;
+        return !!at && EdgeStyles.family(at) === EdgeStyles.STYLES[W.style].family && EdgeStyles.REFERENCES.some(([lat, lon, style]) => style === W.style && EdgeStyles.km(at, { lat, lon }) <= W.radiusKm);
+    }
+
     // WGS84 of a world point from its LV95 origin (WorldData manifest `origin`: e = e0 + x, n = n0 - z), by swisstopo's
     // approximate formulas (about 1 m)
     static latLon(origin, x, z) {
@@ -118,6 +129,10 @@ class EdgeStyles {
         const S = EdgeStyles.STYLES;
         const own = at && EdgeStyles.REFERENCES.find(([lat, lon, style]) => S[style].piece && S[style].guards.includes(edge) && EdgeStyles.km(at, { lat, lon }) <= EdgeStyles.REGION.ownKm);
         if (own) return own[2];
+        if (edge === 'drop' && EdgeStyles.walled(at)) {
+            if (seed < EdgeStyles.WALLED.most) return EdgeStyles.WALLED.style;
+            seed = (seed - EdgeStyles.WALLED.most) / (1 - EdgeStyles.WALLED.most);
+        }
         const family = EdgeStyles.family(at);
         let ids = Object.keys(S).filter(id => S[id].guards.includes(edge) && (S[id].weight[edge] || 0) > 0);
         if (family) {

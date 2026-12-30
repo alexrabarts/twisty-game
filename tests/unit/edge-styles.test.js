@@ -101,3 +101,17 @@ describe('the region rule', () => {
         }
     });
 });
+
+describe('a road with a wall along nearly every edge (EdgeStyles.WALLED)', () => {
+    const W = EdgeStyles.WALLED, [lat, lon] = EdgeStyles.REFERENCES.find(([, , style]) => style === W.style);
+    const share = at => Array.from({ length: 1000 }, (_, k) => EdgeStyles.pick('drop', at, (k + 0.5) / 1000)).filter(id => id === W.style).length / 1000;
+
+    test('near its photo most open edges have its wall, and beyond it the mix is as it was', () => {
+        // (1 km south of the reference; 0.09 degrees north of it is 10 km)
+        expect(EdgeStyles.walled({ lat: lat - 0.009, lon })).toBe(true);
+        expect(share({ lat: lat - 0.009, lon })).toBeGreaterThanOrEqual(W.most);
+        expect(EdgeStyles.walled({ lat: lat + 0.09, lon })).toBe(false);
+        expect(share({ lat: lat + 0.09, lon })).toBeLessThan(0.6);
+        expect(EdgeStyles.walled(null)).toBe(false);
+    });
+});

@@ -4752,7 +4752,7 @@ if ( vFadeCut != 0.0 ) {
         const s = k * Scenery.STONE_GAP_M;
         for (const h of this.hairpins()) if (s >= h.s0 - Scenery.STONE_GAP_M && s <= h.s1 + Scenery.STONE_GAP_M) return null;
         const place = this.stoneSpot(s, side);
-        if (!place || !(place.drop > Scenery.STONE_RULE.dropM)) return null;
+        if (!place || !(place.drop > (this.walledAt(place) ? EdgeStyles.WALLED.dropM : Scenery.STONE_RULE.dropM))) return null;
         place.k = place.seed = k;
         return place;
     }
@@ -4839,6 +4839,17 @@ if ( vFadeCut != 0.0 ) {
     // Whether a stretch has its stones: a share of them, from its first station and its side, the same on every load
     static stoneUsed(first, side) {
         return Scenery.hash(first, side, 80) < Scenery.STONE_RULE.share;
+    }
+
+    // The same for a run in this world: a road with a wall along nearly every edge (EdgeStyles.WALLED) has its own share
+    stoneTaken(run) {
+        const { k, side } = run[0];
+        return this.walledAt(run[0]) ? Scenery.hash(k, side, 80) < EdgeStyles.WALLED.share : Scenery.stoneUsed(k, side);
+    }
+
+    walledAt({ x, z }) {
+        const origin = this.data && this.data.manifest && this.data.manifest.origin;
+        return !!origin && EdgeStyles.walled(EdgeStyles.latLon(origin, x, z));
     }
 
     // The row round the outside of hairpin `h` (WorldRoute.hairpins): [[place]] (Scenery.stoneSpot, each with `n`, its
@@ -4995,7 +5006,7 @@ if ( vFadeCut != 0.0 ) {
         const runs = [];
         for (const [i0, i1] of spans) {
             for (const side of [Route.RIGHT, Route.LEFT]) {
-                for (const run of yield* this.stoneStretchesSteps(Math.floor(points[i0].s / gap), Math.ceil(points[i1 + 1].s / gap), side)) if (Scenery.stoneUsed(run[0].k, side)) runs.push(run);
+                for (const run of yield* this.stoneStretchesSteps(Math.floor(points[i0].s / gap), Math.ceil(points[i1 + 1].s / gap), side)) if (this.stoneTaken(run)) runs.push(run);
                 for (const run of this.wallRuns(i0, i1, side)) if (Scenery.wallUsed(run.start, side)) runs.push(run);
                 yield;
             }
