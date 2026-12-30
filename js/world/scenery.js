@@ -757,7 +757,8 @@ class Scenery {
         // (and every 4 m, for the land cut to a road's walls and a dam's top, which are not on the grid)
         // (and every half metre where a way to a building passes: its bed is narrower than the land's own cells)
         const ways = this.ground.access ? this.ground.access.near(x, z, Math.hypot(along, across) / 2 + WorldAccess.VERGE_M, []) : [];
-        for (const [px, pz] of [...Scenery.seatPoints(x, z, heading, along, across), ...Scenery.rectPoints(x, z, heading, along, across, ways.length ? 0.5 : spacing)]) {
+        for (const [px, pz] of [...Scenery.seatPoints(x, z, heading, along, across), ...Scenery.rectPoints(x, z, heading, along, across, ways.length ? 0.5 : 4),
+            ...(spacing < 4 && !ways.length ? Scenery.rectPoints(x, z, heading, along, across, spacing) : [])]) {
             if (++read % 60 === 0) yield;
             const y = this.ground.tileHeight(px, pz);
             if (y === null || !Number.isFinite(y)) return null;

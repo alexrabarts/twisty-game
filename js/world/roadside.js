@@ -52,6 +52,8 @@ const Roadside = {
     CRAG_UPRIGHT: 0.64,
     // The least fall of the land over 16 m (metres a metre) for a crag
     CRAG_WIDE_TAN: 0.55,
+    // How far a block's furthest corner may lie from its middle, of its half size
+    SLAB_MOST: 1.3,
     // The metres between a crag's great blocks and between the smaller ones
     SLAB_M: 2.4,
     CHIP_M: 1.45,
@@ -70,7 +72,7 @@ const Roadside = {
     // how far one is off the next; `into`: how far that is into the hill for each metre along it; `room`: what a plate's
     // lean takes of the way to a road (m); `deepM`: the most one goes down to reach the land; `tone`: how much paler the
     // stone is
-    PLATES: { stages: ['grimsel-furka', 'furka-hospental'], lean: [0.56, 0.2], to: [0.9, 0.35], into: 0.45, room: 0.9, high: 1.25, deepM: 3, tone: [1.26, 1.2, 1.09] },
+    PLATES: { stages: ['grimsel-furka', 'furka-hospental'], lean: [0.56, 0.2], to: [0.9, 0.35], into: 0.45, room: 0.9, high: 1.25, deepM: 3, tone: [1.08, 1.04, 0.98] },
     // How far one block's size lies from the next (the owner, 2026-12-26: "give the rocks more variation in size"; the
     // lattice alone gave every block about its own room, one size over a whole face). `few`: the share of great ones, and
     // how many times the usual size they are, the least and the most; `rest`: the same for all the others; `part`: how much
@@ -488,12 +490,21 @@ const Roadside = {
     },
 
     // A block of a crag, two units each way: the solid a set of planes leaves, whole faces and sharp corners. Three pairs
-    // of joints near square to each other, then the edges and corners that have broken off.
+    // of joints, each a little off square to the next, then the edges and corners that have broken off.
     // `far`: the three pairs alone, a box
     slabPlanes(seed, far = false, broken = 7) {
         const random = GroundCover.random(seed), planes = [], wild = (v, k) => v + (random() - 0.5) * k;
         const add = (x, y, z, d) => planes.push({ n: new THREE.Vector3(x, y, z).normalize(), d });
-        for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) add(wild(x, 0.22), wild(y, x || z ? 0.2 : 0), wild(z, 0.22), 0.86 + random() * 0.12);
+        for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) add(wild(x, x ? 0.22 : 0.62), wild(y, x || z ? 0.5 : 0), wild(z, z ? 0.22 : 0.62), 0.86 + random() * 0.12);
+        // (sides this far off square throw a corner far out, and a block must keep to the room it was given beside a road)
+        const m = new THREE.Matrix3(), p = new THREE.Vector3();
+        let most = 0;
+        for (const i of [0, 1]) for (const j of [2, 3]) for (const k of [4, 5]) {
+            const [a, b, c] = [planes[i], planes[j], planes[k]];
+            p.set(a.d, b.d, c.d).applyMatrix3(m.set(...a.n.toArray(), ...b.n.toArray(), ...c.n.toArray()).invert());
+            most = Math.max(most, Math.abs(p.x), Math.abs(p.y), Math.abs(p.z));
+        }
+        for (const plane of planes) plane.d *= Math.min(1, Roadside.SLAB_MOST / most);
         for (let k = 0; k < (far ? 0 : broken); k++) { const a = (k + random()) / broken * Math.PI * 2, up = random() * 1.5 - 0.45; add(Math.cos(a), up, Math.sin(a), 1.08 + random() * 0.24); }
         return planes;
     },
@@ -712,7 +723,21 @@ varying vec3 vRockNormal;
 varying vec3 vRockLand;
 varying float vRockFoot;
 float rockHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float rockNoise(vec2 p) { vec2 i = floor(p), w = fract(p); w = w * w * (3.0 - 2.0 * w); return mix(mix(rockHash(i), rockHash(i + vec2(1.0, 0.0)), w.x), mix(rockHash(i + vec2(0.0, 1.0)), rockHash(i + vec2(1.0, 1.0)), w.x), w.y); }`)
+float rockNoise(vec2 p) { vec2 i = floor(p), w = fract(p); w = w * w * (3.0 - 2.0 * w); return mix(mix(rockHash(i), rockHash(i + vec2(1.0, 0.0)), w.x), mix(rockHash(i + vec2(0.0, 1.0)), rockHash(i + vec2(1.0, 1.0)), w.x), w.y); }
+// The pieces a face is broken in: (a hash of the piece at p, how far p is from the next one)
+vec2 rockPiece(vec2 p) {
+    vec2 cell = floor(p), at = p - cell;
+    float first = 9.0, second = 9.0, id = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 o = vec2(float(i), float(j)), c = cell + o;
+        float h = rockHash(c), d = 0.0;
+        vec2 to = abs(o + vec2(h, fract(h * 57.31)) - at);
+        // (part of the way to a square's distance: corners, not a honeycomb)
+        d = max(to.x, to.y) * 0.6 + (to.x + to.y) * 0.4;
+        if (d < first) { second = first; first = d; id = h; } else if (d < second) second = d;
+    }
+    return vec2(id, second - first);
+}`)
                 .replace('#include <color_fragment>', `
 vec3 rockN = normalize(vRockNormal);
 {
@@ -721,6 +746,8 @@ vec3 rockN = normalize(vRockNormal);
     if (dot(facet, rockN) < 0.0) facet = -facet;
     rockN = normalize(mix(rockN, facet, 0.6));
 }
+vec3 rockTilt = vec3(0.0);
+float rockPix = length(fwidth(vRockPos));
 vec3 rockW = pow(abs(rockN), vec3(4.0));
 rockW /= rockW.x + rockW.y + rockW.z;
 vec3 rockP = vRockPos * 0.42;
@@ -751,9 +778,29 @@ float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, lengt
         vec2 g = rockW.x > max(rockW.y, rockW.z) ? vRockPos.zy : rockW.y > rockW.z ? vRockPos.xz : vRockPos.xy;
         stone *= 1.0 + by * (rockNoise(g * 21.0) - 0.5) * 0.5 + finest * (rockNoise(g * 57.0) - 0.5) * 0.7;
     }
-    // A crack here and there runs down through the beds
-    float crack = abs(rockNoise(vec2((vRockPos.x + vRockPos.z) * 0.55 + rockNoise(along * 1.4) * 0.15, vRockPos.y * 0.13)) - 0.5);
-    stone *= mix(1.0, 0.45 + 0.55 * smoothstep(0.0, 0.03, crack), sharp);
+    // The rock is broken along its beds and across them, at two sizes. Each piece lies a little off the next, so one takes
+    // the light and the next does not, and the joint between them is dark: a block's flat side alone was a sheet of card
+    // beside the photos' rock
+    vec2 face = rockW.x > max(rockW.y, rockW.z) ? vRockPos.zy : rockW.y > rockW.z ? vRockPos.xz : vRockPos.xy;
+    face += (vec2(rockNoise(face * 0.9), rockNoise(face * 0.9 + 17.0)) - 0.5) * 0.7;
+    // (the beds lean, the same way through the hill)
+    vec2 beds = vec2(face.x * 0.83 + face.y * 0.56, face.y * 0.83 - face.x * 0.56);
+    float joints = 1.0 - smoothstep(0.06, 0.22, rockPix);
+    if (joints > 0.0) {
+        // (some joints are open and dark, most are closed: with all of them drawn it was crazy paving)
+        float open = smoothstep(0.42, 0.72, rockNoise(beds * 0.8 + 9.0));
+        vec2 piece = rockPiece(beds * vec2(0.5, 2.3));
+        float turn = piece.x * 6.2832;
+        rockTilt = vec3(cos(turn), 0.6 * sin(turn * 3.0), sin(turn)) * 0.6 * joints;
+        stone *= mix(1.0, 0.84 + 0.3 * fract(piece.x * 13.7), joints) * (1.0 - (0.1 + 0.5 * open) * joints * (1.0 - smoothstep(0.0, 0.05 + 0.05 * open + rockPix * 2.0, piece.y)));
+        float small = 1.0 - smoothstep(0.015, 0.06, rockPix);
+        if (small > 0.0) {
+            piece = rockPiece(beds * vec2(1.7, 9.0) + 5.0);
+            turn = piece.x * 6.2832;
+            rockTilt += vec3(cos(turn), 0.6 * sin(turn * 3.0), sin(turn)) * 0.42 * small;
+            stone *= mix(1.0, 0.9 + 0.18 * fract(piece.x * 13.7), small) * (1.0 - (0.06 + 0.3 * open) * small * (1.0 - smoothstep(0.0, 0.09 + rockPix * 6.0, piece.y)));
+        }
+    }
     // The land's light has little fill for a face that looks away from the sun, and beside a pale ledge it went near black:
     // the upright stone is lighter, the level a little darker
     stone *= mix(0.98, 0.78, smoothstep(0.05, 0.75, rockN.y));
@@ -781,7 +828,7 @@ float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, lengt
     vec3 bend = rockW.x * vec3(0.0, nx.y, nx.x) + rockW.y * vec3(ny.x, 0.0, ny.y) + rockW.z * vec3(nz.x, nz.y, 0.0);
     // (a little toward the sky: the game's sun has no light thrown back from the land, and a lit corner stood pale as
     // paper beside a black one)
-    normal = normalize((viewMatrix * vec4(normalize(mix(normalize(rockN + vec3(0.0, 0.45, 0.0) + bend * mix(0.5, 1.5, fine)), normalize(vRockLand), rockFar)), 0.0)).xyz);
+    normal = normalize((viewMatrix * vec4(normalize(mix(normalize(rockN + rockTilt + vec3(0.0, 0.45, 0.0) + bend * mix(0.5, 1.5, fine)), normalize(vRockLand), rockFar)), 0.0)).xyz);
 }`)
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= uIndirect;
@@ -790,7 +837,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
 }`);
         };
-        material.customProgramCacheKey = () => `roadside-rock-3${crag ? 1 : 0}`;
+        material.customProgramCacheKey = () => `roadside-rock-4${crag ? 1 : 0}`;
         return LandShade.haze(material);
     },
 

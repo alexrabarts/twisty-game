@@ -17,7 +17,11 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const [folder, ...flags] = process.argv.slice(2);
 const base = folder === 'world' ? 'world' : `worlds/${folder}`, dir = path.join(ROOT, base);
 const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-const game = loadGame(undefined, []), { THREE, Scenery, WorldEnvironment } = game, M = 512;
+const game = loadGame(undefined, []), { THREE, Scenery, WorldAccess, WorldEnvironment } = game, M = 512;
+// (the ways as the importer made them, those already in the list too: some houses are left out because their own way
+// crosses their steps. With it gone such a house stands, with no way, and a second run would call the way back)
+const decode = WorldAccess.decode;
+WorldAccess.decode = json => decode({ ...json, unbuilt: [] });
 
 const real = realHouses(game);
 const models = { ...modelStandIns(THREE, fs.readFileSync, new URL('../../', import.meta.url)), houses: real.filter(h => h.name.startsWith('house_')), sheds: real.filter(h => h.name.startsWith('shed_')) };

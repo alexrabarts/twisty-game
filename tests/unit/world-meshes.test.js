@@ -745,6 +745,28 @@ describe('TerrainMesh', () => {
 describe('Horizon', () => {
     const far = (nx, nz, fill = 1500) => ({ x0: 0, z0: 0, nx, nz, cell: 100, data: new Int16Array(nx * nz).fill(fill) });
 
+    test('a ridge the stride left out gets its nodes back, with no crack, and none over the near tiles', () => {
+        // (201 x 201 nodes are drawn at every second one; a ridge 300 m high runs along an odd row)
+        const n = 201, data = new Int16Array(n * n).fill(1000), grid = { x0: 0, z0: 0, nx: n, nz: n, cell: 100, data };
+        for (let i = 20; i < 180; i++) data[101 * n + i] = 1300;
+        const add = held => {
+            const { mesh } = Horizon.build(grid), before = mesh.geometry.index.count / 3;
+            expect(Horizon.strideFor(grid)).toBe(2);
+            const added = Horizon.refine(mesh, grid, null, held);
+            expect(mesh.geometry.index.count / 3 - before).toBe(added);
+            return { mesh, added };
+        };
+        const { mesh, added } = add(x => x > 15000), index = mesh.geometry.index.array, pos = mesh.geometry.attributes.position.array;
+        expect(added).toBeGreaterThan(100);
+        const tall = []; for (let v = 0; v < pos.length; v += 3) if (pos[v + 1] > 1200) tall.push(pos[v]);
+        expect(Math.min(...tall)).toBeLessThan(2300);
+        expect(Math.max(...tall)).toBeLessThan(15000 - Horizon.RIDGE.clearM + 200);
+        const sides = new Set(); for (let k = 0; k < index.length; k += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) sides.add(`${index[k + a]},${index[k + b]}`);
+        const open = [...sides].filter(side => { const [a, b] = side.split(','); return !sides.has(`${b},${a}`); });
+        expect(open.length).toBe(2 * (mesh.userData.lattice.nx + mesh.userData.lattice.nz - 2));
+        expect(add(() => true).added).toBe(0);
+    });
+
     test('a small grid is drawn whole, a cell under the tiles height', () => {
         const { mesh, triangles } = Horizon.build(far(11, 11));
         expect(triangles).toBe(10 * 10 * 2);

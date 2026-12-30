@@ -162,6 +162,65 @@ class Horizon {
         built.mesh.userData.world = 'horizon';
         return built;
     }
+
+    // How far the drawn grid may be off a ridge (m), the most edges that get a point more, and how near a data tile none does (m)
+    static get RIDGE() { return { offM: 20, most: 5000, clearM: 260 }; }
+
+    // Gives the drawn grid the nodes its stride left out, where they matter: far.bin has a height every 100 m and the grid is
+    // drawn at every second of them on all but the shortest data, so a sharp peak was one node, a smooth pyramid (the photos
+    // of the Susten). An edge whose middle is off by more than RIDGE.offM gets that point; both cells beside it are drawn
+    // with it, so no crack opens. `held(x, z)`: land the near tiles draw, over which the grid must stay as it was sunk.
+    // In place, after FarLand.join; the lattice's own vertices keep their numbers. Returns the triangles added
+    static refine(mesh, far, shares, held) {
+        const stride = Horizon.strideFor(far), g = mesh.userData.lattice, mid = stride >> 1, R = Horizon.RIDGE;
+        if (!mid) return 0;
+        const height = (i, j) => { const raw = far.data[Math.max(0, Math.min(far.nz - 1, j)) * far.nx + Math.max(0, Math.min(far.nx - 1, i))]; return raw === -32768 ? NaN : raw; };
+        // (an edge by its first node and its way: 0 along x, 1 along z)
+        const edges = [];
+        for (let j = 1; j < g.nz - 1; j++) for (let i = 1; i < g.nx - 1; i++) for (const way of [0, 1]) {
+            const gi = i * stride, gj = j * stride, a = height(gi, gj), b = height(gi + (way ? 0 : stride), gj + (way ? stride : 0)), y = height(gi + (way ? 0 : mid), gj + (way ? mid : 0));
+            const off = Math.abs(y - (a + (b - a) * mid / stride));
+            if (!(off > R.offM) || (way ? j : i) + 2 > (way ? g.nz : g.nx) - 1) continue;
+            const x = g.x0 + i * g.cell + (way ? 0 : mid * far.cell), z = g.z0 + j * g.cell + (way ? mid * far.cell : 0), c = R.clearM;
+            if ([[0, 0], [-c, -c], [c, -c], [-c, c], [c, c]].some(([u, v]) => held(x + u, z + v))) continue;
+            edges.push({ key: (j * g.nx + i) * 2 + way, off, gi: gi + (way ? 0 : mid), gj: gj + (way ? mid : 0) });
+        }
+        if (edges.length > R.most) edges.sort((a, b) => b.off - a.off).length = R.most;
+        const geometry = mesh.geometry, old = ['position', 'color', 'normal'].map(name => geometry.attributes[name].array), more = [[], [], []], first = old[0].length / 3;
+        const share = [0, 0, 0, 0], colour = [0, 0, 0];
+        const add = (gi, gj) => {
+            const x = far.x0 + gi * far.cell, z = far.z0 + gj * far.cell, y = height(gi, gj), at = (a, b) => { const h = height(a, b); return Number.isNaN(h) ? y : h; };
+            const { slope, north } = Horizon.slopeAt(at, gi, gj, far.cell);
+            const gx = (at(gi + 1, gj) - at(gi - 1, gj)) / (2 * far.cell), gz = (at(gi, gj + 1) - at(gi, gj - 1)) / (2 * far.cell), len = Math.hypot(gx, gz, 1);
+            more[0].push(x, y - Horizon.SINK_M, z);
+            more[1].push(...LandShade.farColor(x, z, y, slope, north, shares ? shares(gj * far.nx + gi, share) : [0, 0, 0, 0], colour));
+            more[2].push(-gx / len, 1 / len, -gz / len);
+            return first + more[0].length / 3 - 1;
+        };
+        const split = new Map(edges.map(e => [e.key, add(e.gi, e.gj)])), from = geometry.index.array, index = [];
+        for (let k = 0; k < from.length; k += 3) {
+            const [a, c, b] = [from[k], from[k + 1], from[k + 2]], d = from[k + 5];
+            // (a whole cell as Horizon.grid writes it, not a skirt)
+            const cell = a < g.nx * g.nz && c === a + g.nx && b === a + 1 && from[k + 3] === b && from[k + 4] === c && d === c + 1;
+            const cuts = cell ? [split.get(a * 2 + 1), split.get(c * 2), split.get(b * 2 + 1), split.get(a * 2)] : [];
+            const i = a % g.nx, j = Math.floor(a / g.nx);
+            if (!cuts.some(v => v !== undefined) || Number.isNaN(height(i * stride + mid, j * stride + mid))) {
+                index.push(a, c, b);
+                continue;
+            }
+            const loop = [a, cuts[0], c, cuts[1], d, cuts[2], b, cuts[3]].filter(v => v !== undefined), middle = add(i * stride + mid, j * stride + mid);
+            loop.forEach((v, n) => index.push(middle, v, loop[(n + 1) % loop.length]));
+            k += 3;
+        }
+        for (const [n, name] of ['position', 'color', 'normal'].entries()) {
+            const all = new Float32Array(old[n].length + more[n].length);
+            all.set(old[n]); all.set(more[n], old[n].length);
+            geometry.setAttribute(name, new THREE.BufferAttribute(all, 3));
+        }
+        geometry.setIndex(index);
+        geometry.computeBoundingSphere();
+        return (index.length - from.length) / 3;
+    }
 }
 
 class FarLand {
@@ -259,16 +318,18 @@ class FarLand {
 
     // The far land of a world's data as drawn: far.bin's grid (Horizon.build, with its cover shares and sinks) and the
     // levels round it (FarLand.build), each closed onto the next (FarLand.join). {horizon, levels, triangles}
+    // `held`: Horizon.refine; with none the grid stays at its stride.
     // In steps, for a world built beside the menu (WorldEnvironment.fixtureSteps)
-    static assemble(far, cover, sinks, levels) { return FarLand.whole(FarLand.assembleSteps(far, cover, sinks, levels)); }
+    static assemble(far, cover, sinks, levels, held = null) { return FarLand.whole(FarLand.assembleSteps(far, cover, sinks, levels, held)); }
 
-    static *assembleSteps(far, cover, sinks, levels) {
+    static *assembleSteps(far, cover, sinks, levels, held = null) {
         const horizon = Horizon.build(far, cover, sinks);
         yield;
         const outer = yield* FarLand.buildSteps(levels || [], far, horizon.mesh);
         let triangles = horizon.triangles + outer.reduce((n, o) => n + o.triangles, 0);
         const meshes = [horizon.mesh, ...outer.map(o => o.mesh)];
         for (const [k, mesh] of meshes.entries()) { triangles += FarLand.join(mesh, meshes[k + 1]); yield; }
+        if (held) { triangles += Horizon.refine(horizon.mesh, far, cover && cover.length === far.nx * far.nz * 4 ? Horizon.sharesOf(cover) : null, held); yield; }
         return { horizon: horizon.mesh, levels: outer.map(o => o.mesh), triangles };
     }
 
