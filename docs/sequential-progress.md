@@ -4377,3 +4377,11 @@ The owner's picture from Hospental to Oberalp, km 9.6: the two wires of the rail
 - `RailMesh.decksOver` finds the roads over the samples of a piece, and `lineTop` gives the highest place for the line: 0.12 m under the deck, and up from there by 5 cm a metre along the track. Both wires, the arms of the masts and the far level's single wire keep under it.
 - The lowest deck leaves the wire 4.1 m over the rail. The trains there are 3.62 m high.
 - `tests/unit/rail-line.test.js` holds the rule. Seen in pictures from the ride and from both sides of the bridge.
+
+## Railway banks that ended in the air (2026-12-30)
+
+The owner's picture from Oberalp to Disentis, km 7.2: the earth bank beside the railway hung over the slope as one flat sheet, with its dark underside in view.
+
+- The bank falls at 1:1.5 and stopped at the depth of the land at the track's edge. The hillside falls as steeply there, so the bank never reached it. The land beside a road is also stored on an 8 m grid, whose points lie at the road's height or at the track's by turns: 0 to 9 m under the rails within 5 m.
+- A bank now goes on until it is in the land (`RailMesh.bankRun`). Where it would not get there, a stone wall holds the bed instead, two intervals on past the steep part and down past the lowest land near it (`RailMesh.holdLow`).
+- `tests/unit/rail-bank.test.js` holds the rule on level, steep and toothed land. It holds for every railway of the tour.

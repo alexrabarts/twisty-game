@@ -31,6 +31,12 @@ class RailMesh {
     static get SLEEPER_UP_M() { return 0.03; }
     // The deepest fill the bed's embankment reaches down to the land (its slope 1:1.5)
     static get EMBANK_M() { return 8; }
+    // How far under the land a bank's foot goes, and a wall's under a bank that the land does not take
+    static get BANK_IN_M() { return 0.2; }
+    static get WALL_IN_M() { return 0.5; }
+    // A wall holds the bed where the land is this far under its edge and no bank reaches it, and this many intervals on
+    static get HOLD_M() { return 0.8; }
+    static get HOLD_N() { return 2; }
     // A bridge's abutment runs this far along the track, half of it under the deck
     static get ABUTMENT_M() { return 8; }
     // No mast within this of a level crossing
@@ -77,6 +83,7 @@ class RailMesh {
         // (the bed's textured top, a list of its own: RailMesh.trackMesh)
         this.track = { positions: [], colours: [], uvs: [] };
         this.landAt = landAt;
+        this.edges = new Map();
         // (the land's own colour at a place, for the banks; and every road's surface near one, Carriageways.each)
         this.colourAt = colourAt;
         this.roads = roads;
@@ -179,14 +186,48 @@ class RailMesh {
         return y;
     }
 
-    // How far a bank down from the bed's edge at `fr` on side `sgn` runs before it would lie in a road (`run`, all of
-    // `drop` at 1:1.5 where it meets none), and that road's height
+    // How far a bank down from the bed's edge at `fr` on side `sgn` runs at 1:1.5: to where it goes into the land, or to
+    // the edge of a road it would lie in (and that road's height). A hillside that falls as steeply as the bank never
+    // takes it, and the bank ended in the air over the slope below: there it does not start (run 0), and the wall under
+    // its foot (bankDown) holds the bed
     bankRun(fr, sgn, half, form, drop) {
-        for (let u = 0; u <= drop * 1.5; u += 0.5) {
+        let known = true;
+        for (let u = 0; u <= RailMesh.EMBANK_M * 1.5; u += 0.5) {
             const p = RailMesh.at(fr, sgn * (half + u), form - u / 1.5), road = this.roadIn(p[0], p[2], p[1], p[1]);
             if (road !== null) return { run: Math.max(0, u - 0.5), road };
+            const land = this.landAt(p[0], p[2]);
+            if (land === null) known = false;
+            else if (land > p[1] + RailMesh.BANK_IN_M) return { run: u, road: null };
         }
-        return { run: drop * 1.5, road: null };
+        return { run: known ? 0 : drop * 1.5, road: null, steep: known };
+    }
+
+    // The land at the bed's edge along interval k (`low`, its lowest), and whether a bank there would not reach it
+    edgeOf(pc, k, sgn) {
+        const key = `${sgn}:${k}`, kept = this.edges.get(pc) || this.edges.set(pc, new Map()).get(pc);
+        if (kept.has(key)) return kept.get(key);
+        const F = WorldRail.FLAG, edge = { low: Infinity, steep: false }, half = WorldRail.bedHalf(pc, k);
+        if (!(pc.f[k] & (F.bridge | F.gallery | F.tunnel | F.crossing))) for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+            const fr = RailMesh.frame(pc, k, t), form = pc.formation[k] + (pc.formation[k + 1] - pc.formation[k]) * t, p = RailMesh.at(fr, sgn * half, form), land = this.landAt(p[0], p[2]);
+            if (land === null) continue;
+            edge.low = Math.min(edge.low, land);
+            if (!edge.steep && p[1] - land > RailMesh.HOLD_M) edge.steep = !!this.bankRun(fr, sgn, half, form, p[1] - land).steep;
+        }
+        kept.set(key, edge);
+        return edge;
+    }
+
+    // The foot of the wall that holds the bed from sample i to j, null where none does. The land's grid is 8 m wide and
+    // beside a road under the track its nodes lie at the road's height or at the bed's by turns: a wall that followed it
+    // was a row of teeth, so one wall goes on HOLD_N intervals past each steep one, down past the lowest land of them
+    holdLow(pc, i, j, sgn) {
+        let low = Infinity, steep = false;
+        for (let k = Math.max(0, i - RailMesh.HOLD_N); k < Math.min(pc.n - 1, j + RailMesh.HOLD_N); k++) {
+            const edge = this.edgeOf(pc, k, sgn);
+            low = Math.min(low, edge.low);
+            steep = steep || edge.steep;
+        }
+        return steep && Number.isFinite(low) ? low - RailMesh.WALL_IN_M : null;
     }
 
     // A point `u` metres right of the frame and `v` over its rail
@@ -329,11 +370,12 @@ class RailMesh {
             // (a skirt down past the formation only where the land at the bed's edge lies under it)
             const la = this.landAt(a.x + a.rx * sgn * half, a.z + a.rz * sgn * half), lb = this.landAt(b.x + b.rx * sgn * half, b.z + b.rz * sgn * half);
             // (where the land lies lower than the skirt reaches, an embankment at 1:1.5 down to it, EMBANK_M at the most)
-            if (la === null || lb === null || la < a.y + fa - 0.05 || lb < b.y + fb - 0.05) {
+            const hold = this.holdLow(pc, i, j, sgn);
+            if (hold !== null || la === null || lb === null || la < a.y + fa - 0.05 || lb < b.y + fb - 0.05) {
                 const da = la === null ? skirt : Math.max(skirt, a.y + fa - la + 0.3), db = lb === null ? skirt : Math.max(skirt, b.y + fb - lb + 0.3);
-                if (da <= skirt + 0.2 && db <= skirt + 0.2) RailMesh.quad(out, RailMesh.at(a, sgn * half, fa - skirt), RailMesh.at(b, sgn * half, fb - skirt), RailMesh.at(b, sgn * half, fb), RailMesh.at(a, sgn * half, fa), C.formation);
+                if (hold === null && da <= skirt + 0.2 && db <= skirt + 0.2) RailMesh.quad(out, RailMesh.at(a, sgn * half, fa - skirt), RailMesh.at(b, sgn * half, fb - skirt), RailMesh.at(b, sgn * half, fb), RailMesh.at(a, sgn * half, fa), C.formation);
                 else {
-                    this.bankDown(out, pc, i, j, sgn, half, Math.min(RailMesh.EMBANK_M, da), Math.min(RailMesh.EMBANK_M, db), fr => this.roadUnder(fr, half, fa));
+                    this.bankDown(out, pc, i, j, sgn, half, Math.min(RailMesh.EMBANK_M, da), Math.min(RailMesh.EMBANK_M, db), fr => this.roadUnder(fr, half, fa), hold);
                 }
             }
             RailMesh.quad(out, RailMesh.at(a, sgn * half, fa), RailMesh.at(b, sgn * half, fb), RailMesh.at(b, sgn * top, S.ballastY), RailMesh.at(a, sgn * top, S.ballastY), col);
@@ -377,10 +419,10 @@ class RailMesh {
     // The bank from the bed's edge down to the land, `da` and `db` metres at its two ends, in the land's own colours. In a
     // road it stops at the road's edge, on a stone wall down past the road: the land's batter leaves a road its ground
     // (WorldRail.shapeTile), and the bank laid down to it covered half the ride below the Schoellenen gallery
-    bankDown(out, pc, i, j, sgn, half, da, db, open) {
+    bankDown(out, pc, i, j, sgn, half, da, db, open, hold = null) {
         const row = (k, t = 0) => {
             const fr = RailMesh.frame(pc, k, t), form = pc.formation[k] + (t ? (pc.formation[k + 1] - pc.formation[k]) * t : 0), share = (pc.s[k] + (t ? (pc.s[k + 1] - pc.s[k]) * t : 0) - pc.s[i]) / (pc.s[j] - pc.s[i] || 1), drop = da + (db - da) * share;
-            return { fr, drop, form, open: open(fr), ...this.bankRun(fr, sgn, half, form, drop) };
+            return { fr, drop, form, open: open(fr), ...(hold === null ? this.bankRun(fr, sgn, half, form, drop) : { run: 0, road: null }) };
         };
         const rows = [];
         for (let k = i; k <= j; k++) {
@@ -388,14 +430,21 @@ class RailMesh {
             const n = k < j && this.roads ? Math.ceil(pc.s[k + 1] - pc.s[k]) : 1;
             for (let m = 1; m < n; m++) rows.push(row(k, m / n));
         }
-        const list = rows.some(r => r.road !== null || r.open) ? rows : [rows[0], rows[rows.length - 1]];
+        // (a bank runs out no faster than its bed goes along: one that starts beside a wall widens from it)
+        for (let k = 1; k < rows.length; k++) rows[k].run = Math.min(rows[k].run, rows[k - 1].run + 1);
+        for (let k = rows.length - 2; k >= 0; k--) rows[k].run = Math.min(rows[k].run, rows[k + 1].run + 1);
         // (each row no further out than the rows beside it: between two the wall cut a corner off a road that runs aslant)
-        const runs = rows.map((r, k) => Math.min(r.run, rows[k - 1]?.run ?? Infinity, rows[k + 1]?.run ?? Infinity));
-        if (list === rows) rows.forEach((r, k) => { r.run = runs[k]; r.road = r.road ?? rows[k - 1]?.road ?? rows[k + 1]?.road ?? null; });
+        const near = rows.some(r => r.road !== null || r.open), runs = rows.map((r, k) => Math.min(r.run, rows[k - 1]?.run ?? Infinity, rows[k + 1]?.run ?? Infinity));
+        if (near) rows.forEach((r, k) => { r.run = runs[k]; r.road = r.road ?? rows[k - 1]?.road ?? rows[k + 1]?.road ?? null; });
         const colour = p => (this.colourAt && this.colourAt(p[0], p[2])) || RoadMesh.APRON_LINEAR;
         const top = r => RailMesh.at(r.fr, sgn * half, r.form), foot = r => RailMesh.at(r.fr, sgn * (half + r.run), r.form - r.run / 1.5);
+        // The land under each foot: a foot over it stands on a wall
+        for (const r of rows) { const p = foot(r), land = this.landAt(p[0], p[2]); r.held = hold ?? (land !== null && p[1] > land ? land - RailMesh.WALL_IN_M : null); }
+        // (the rows between the ends as well where the feet stand unevenly: a bank drawn straight past a hollow hung over it)
+        const span = rows.map(r => r.run), held = rows.some(r => r.held !== null) || Math.max(...span) - Math.min(...span) > 1, last = rows.length - 1;
+        const list = near ? rows : rows.filter((r, k) => k === 0 || k === last || (held && hold === null && k % 3 === 0));
         // (as deep as the bank goes, and past the road's own surface)
-        const low = r => Math.min(r.fr.y + r.form - r.drop, (r.road ?? Infinity) - 0.6);
+        const low = r => r.road === null ? r.held ?? foot(r)[1] : Math.min(r.fr.y + r.form - r.drop, r.road - 0.6, r.held ?? Infinity);
         for (let k = 0; k + 1 < list.length; k++) {
             const a = list[k], b = list[k + 1], ta = top(a), tb = top(b);
             if (a.open || b.open) {
@@ -405,8 +454,8 @@ class RailMesh {
             }
             const pa = foot(a), pb = foot(b);
             if (a.run > 0 || b.run > 0) RoadMesh.quad(this.bank, pa, pb, tb, ta, [colour(pa), colour(pb), colour(tb), colour(ta)]);
-            if (a.road === null && b.road === null) continue;
-            RailMesh.coursed(out, [pa[0], low(a), pa[2]], [pb[0], low(b), pb[2]], pb, pa, RailMesh.COLOUR.stone, 0.6);
+            if (a.road === null && b.road === null && a.held === null && b.held === null) continue;
+            RailMesh.coursed(out, [pa[0], low(a), pa[2]], [pb[0], low(b), pb[2]], pb, pa, RailMesh.COLOUR.stone, 0.6, hold === null ? 0.07 : 0.035);
         }
     }
 
