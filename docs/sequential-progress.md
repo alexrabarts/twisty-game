@@ -4407,3 +4407,9 @@ The owner's picture of Andermatt: "feels a bit sparse. are you sure we have all 
 - A house may stand on the bench beside a road (`kindAt` 'shoulder'), which left 23 to 33 mapped houses out at each place in Andermatt.
 - The far houses' atlas is emptied for each leg (`Scenery.clearFarAtlas`). On a session's second leg it was full, and far houses were plain blocks without windows.
 - Within 200 m of the bike in Andermatt, 238 houses stand at km 3.0 (182 before) and 159 at km 2.7 (111 before).
+
+## Gravel stands on the Oberland legs (2026-12-30)
+
+- 12 more stands, on the legs to Iseltwald, up to the Grosse Scheidegg and down to Innertkirchen. The road from Lauterbrunnen to Grindelwald has no place wide and flat enough.
+- The 32 km leg to Lauterbrunnen has none yet: its search was cut off after six hours. `STANDS_ROWS=<folder>` of `tools/world/stands.mjs` now keeps each leg's rows, so a run that is cut off goes on.
+- They were checked against the houses added the same day (`tools/world/infill.mjs`).

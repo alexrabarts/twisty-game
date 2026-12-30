@@ -64,7 +64,19 @@ const StandsData = Object.freeze([
     [20422.5,-5338.5,-0.81,22,12,0.84,1,["disentis-bunker"],null],
     [20571.3,-3924.4,2.74,22,9.5,0.86,1,["disentis-bunker"],"post"],
     [20152.9,-2271.9,0.04,22,9.5,0.87,2,["disentis-bunker"],"picnic"],
-    [19823.3,-784.7,2.41,23.8,19,0.9,2,["disentis-bunker"],"picnic"]
+    [19823.3,-784.7,2.41,23.8,19,0.9,2,["disentis-bunker"],"picnic"],
+    [-33751,-11803.9,0.89,27.2,19,0.9,1,["innertkirchen-iseltwald"],"picnic"],
+    [-37124,-12428.9,1.46,27,19,0.81,1,["innertkirchen-iseltwald"],"post"],
+    [-38247.5,-12280,1.77,24.6,19,0.86,1,["innertkirchen-iseltwald"],null],
+    [-40202,-12027.6,1.64,26.9,19,0.81,1,["innertkirchen-iseltwald"],"picnic"],
+    [-39316.4,-218.1,-3.13,22,9.5,0.81,3,["grindelwald-scheidegg"],null],
+    [-38301.7,-1242.6,1.25,22,9.5,0.87,0,["grindelwald-scheidegg"],"post"],
+    [-28721.3,-8658.8,-2.82,22.7,9.5,0.87,0,["scheidegg-innertkirchen"],"picnic"],
+    [-36909,-2984.3,-1.7,22,12,1,2,["scheidegg-innertkirchen"],null],
+    [-35734.3,-3817.6,-1.08,23.8,19,1,0,["scheidegg-innertkirchen"],"picnic"],
+    [-34072.7,-4911.9,1.66,23.8,19,0.89,1,["scheidegg-innertkirchen"],null],
+    [-32648.1,-6209.2,-0.58,23.8,19,0.86,1,["scheidegg-innertkirchen"],null],
+    [-31512.9,-8001.1,-0.44,22,9.5,0.81,3,["scheidegg-innertkirchen"],"picnic"]
 ]);
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { StandsData };
