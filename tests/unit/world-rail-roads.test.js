@@ -15,9 +15,8 @@ const FOLDERS = ['world', ...readdirSync('worlds').map(name => `worlds/${name}`)
 
 // How low over a road's surface a part of the railway counts as standing in it, and how far inside its edge
 const LOW_M = 2.7, IN_M = 0.3;
-// The track laid in a junction's paving inside a road's tunnel at Andermatt, and the road that goes aslant under the
-// Oberalp line above Naetschen (its mapped bridge lies one sample along the track from the road)
-const KNOWN = { 'worlds/gotthard': ['bed 243'], 'worlds/susten': ['bed 945'] };
+// The track laid in a junction's paving inside a road's tunnel at Andermatt
+const KNOWN = { 'worlds/gotthard': ['bed 243'] };
 
 describe.each(FOLDERS)('the railway of %s', dir => {
     test('stands in no road', async () => {

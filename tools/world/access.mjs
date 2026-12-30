@@ -356,7 +356,7 @@ export function riseUnder(tiles, b, bed = null) {
 }
 
 // How far the land within 1.5 m of a house's walls stands over the highest the game reads there, a point a metre
-function ridgeRound(tiles, b) {
+export function ridgeRound(tiles, b) {
   const fs_ = Math.sin(b.heading), fc = Math.cos(b.heading), D = b.d + 3, W = b.w + 3;
   const top = step => {
     const n = Math.ceil(D / step), m = Math.ceil(W / step);

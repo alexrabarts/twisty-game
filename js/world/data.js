@@ -234,7 +234,7 @@ class WorldData {
             const out = { ...stop, stage: stage.id, at: role, s, side: dir * stop.side };
             // (a place where legs from two sides end: its `slots` are the ones the next leg starts from, and a leg that comes
             // the other way parks in its own, `arrive`: tools/world/parking.mjs)
-            if (role === 'end' && stop.arrive) { Object.assign(out, stop.arrive); delete out.leave; delete out.out; }
+            if (role === 'end' && stop.arrive) { Object.assign(out, stop.arrive); delete out.leave; if (!stop.arrive.out) delete out.out; }
             delete out.arrive;
             // (a stop behind its stage's line is one whose line was kept: the line stays and the scene turns the group)
             if (role === 'end' && s < to) out.keepLine = true; else delete out.keepLine;

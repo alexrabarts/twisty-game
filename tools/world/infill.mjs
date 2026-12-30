@@ -16,7 +16,7 @@ import { KIND, buildingsFromRows, boxesOverlap, boxDistance, roadBands, CLOSE_M,
 import { decodeWorld } from './encode.mjs';
 import { rideSamples } from './stations.mjs';
 import { drawnWetAt } from './verify.mjs';
-import { ACCESS, accessBytes, doorSides, sidesOf, landUnder, riseUnder, landZone } from './access.mjs';
+import { ACCESS, accessBytes, doorSides, sidesOf, landUnder, riseUnder, ridgeRound, landZone } from './access.mjs';
 import { RAIL_FLAG } from './rail.mjs';
 import { seal } from './tour.mjs';
 import { loadGame } from '../../tests/helpers/load-game.js';
@@ -26,9 +26,9 @@ const SOURCE = path.join(os.homedir(), 'Library/Caches/twisty-world/tlm/SWISSTLM
 // A row of the file is a survey building when it lies within sameM of it (an import moves one up to 4 m) with the same
 // sides to sizeM; the least side and the least share of its plan a building keeps when it is cut back; how deep two
 // neighbours' boxes may lie in each other (a terrace's do, as boxes round their outlines); the room round a stop's yard,
-// a way, a track's middle and a thing placed from the photos; the share of a new building's plan under which a neighbour
+// a way, a track's middle and a thing placed from the photos, and the ground a pylon takes; the share of a new building's plan under which a neighbour
 // that lies in it is its annex
-const RULE = Object.freeze({ sameM: 6, sizeM: 0.35, leastM: 4.5, leastShare: 0.4, sharedM: 0.8, stopM: 2, wayM: 0.8, railM: 3.2, sightM: 1.5, clearedM: 0.02, annexShare: 0.6 });
+const RULE = Object.freeze({ sameM: 6, sizeM: 0.35, leastM: 4.5, leastShare: 0.4, sharedM: 0.8, stopM: 2, wayM: 0.8, railM: 3.2, sightM: 1.5, pylonM: 6, clearedM: 0.02, annexShare: 0.6 });
 
 const row = b => ({ x: Math.round(b.x * 1000) / 1000, z: Math.round(b.z * 1000) / 1000, w: Math.round(b.w * 10) / 10, d: Math.round(b.d * 10) / 10, heading: Math.round(Math.atan2(Math.sin(b.heading), Math.cos(b.heading)) * 1e4) / 1e4, h: Math.round(b.h * 2) / 2, kind: b.kind });
 
@@ -134,7 +134,7 @@ const points = b => {
 };
 const inRing = (ring, x, z) => { let is = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [ax, az] = ring[i], [bx, bz] = ring[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) is = !is; } return is; };
 
-function infill(folder, gpkg, { WorldSights, StandsData }) {
+function infill(folder, gpkg, { WorldSights, StandsData, Scenery }) {
   const dir = path.join(ROOT, 'worlds', folder), world = decodeWorld(dir), { manifest } = world, { e0, n0 } = manifest.origin;
   const s = rideSamples(world.edges, world.ride.path);
   const box = [Math.min(...s.x) - 250, Math.min(...s.z) - 250, Math.max(...s.x) + 250, Math.max(...s.z) + 250];
@@ -161,13 +161,17 @@ function infill(folder, gpkg, { WorldSights, StandsData }) {
   const bands = roadBands([...world.edges, ...pads, ...ways, ...tracks].filter(e => e.x.length > 1));
   const things = manifest.stages.flatMap(st => [...WorldSights.plotsOf(st.id), ...WorldSights.solidsOf(st.id)]).map(t => ({ x: t.x, z: t.z, heading: t.heading, d: t.along + 2 * RULE.sightM, w: t.across + 2 * RULE.sightM }));
   for (const [x, z, heading, along, across] of StandsData) things.push({ x, z, heading, d: along + 6, w: across + 6 });
+  // A cable car's stations, drawn as their own models (the import left their buildings out for that), and its pylons
+  const cable = manifest.cableCars ? JSON.parse(fs.readFileSync(path.join(dir, 'cablecars.json'), 'utf8')).lines.flatMap(l => l.points.map(p => (p.station ? { ...p.box, heading: p.heading } : { x: p.x, z: p.z, heading: 0, w: RULE.pylonM, d: RULE.pylonM }))) : [];
   const refuse = b => {
     const pts = points(b);
     for (const stop of manifest.stops) if (pts.some(([x, z]) => inRing(stop.ring, x, z)) || stop.ring.some(([x, z]) => boxDistance(b, x, z) < RULE.stopM)) return 'in a stop';
     if (things.some(t => boxesOverlap(t, b))) return 'in a thing from the photos';
+    if (cable.some(t => boxesOverlap(t, b))) return 'at a cable car';
     if (pts.some(([x, z]) => drawnWetAt(world, x, z))) return 'on water';
     if (!Number.isFinite(landUnder(world.tiles, b).high)) return 'off the land';
-    if (riseUnder(world.tiles, b) > ACCESS.footingMaxM) return 'on too steep a slope';
+    // (a long one stands as a row of houses, each on a floor of its own)
+    if (Scenery.rowOf(b).some(p => riseUnder(world.tiles, p) > ACCESS.footingMaxM || ridgeRound(world.tiles, p) > ACCESS.ridgeM)) return 'on too steep a slope';
     return null;
   };
   const before = manifest.infill || { from: world.buildings.length, joined: [] }, count = before.from;
@@ -206,6 +210,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const game = loadGame(undefined, []), gpkg = new GeoPackage(SOURCE);
   const StandsData = new Function(`${fs.readFileSync(path.join(ROOT, 'js/world/stands-data.js'), 'utf8')}\nreturn StandsData;`)();
   const WorldSights = game.WorldSights || new Function('THREE', `${fs.readFileSync(path.join(ROOT, 'js/world/sights.js'), 'utf8')}\nreturn WorldSights;`)(game.THREE);
-  for (const folder of process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(path.join(ROOT, 'worlds')).sort()) infill(folder, gpkg, { WorldSights, StandsData });
+  for (const folder of process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(path.join(ROOT, 'worlds')).sort()) infill(folder, gpkg, { WorldSights, StandsData, Scenery: game.Scenery });
   gpkg.close();
 }

@@ -4413,3 +4413,11 @@ The owner's picture of Andermatt: "feels a bit sparse. are you sure we have all 
 - 12 more stands, on the legs to Iseltwald, up to the Grosse Scheidegg and down to Innertkirchen. The road from Lauterbrunnen to Grindelwald has no place wide and flat enough.
 - The 32 km leg to Lauterbrunnen has none yet: its search was cut off after six hours. `STANDS_ROWS=<folder>` of `tools/world/stands.mjs` now keeps each leg's rows, so a run that is cut off goes on.
 - They were checked against the houses added the same day (`tools/world/infill.mjs`).
+
+## Fixes from the long runs (2026-12-30)
+
+- **A parked car stood in the way out of the Iseltwald stop**: on full throttle with the bars straight, leg 8 ended in it after 3 s. The stop had no `out`, so nothing kept the bay free. It has one now, and the restaurant at Innertkirchen has one for legs that come over the Scheidegg (`arrive.out`, read by `js/world/data.js`), so leg 12 starts where leg 11 parked. `parking.mjs` writes these fields: a run on either stop must keep them.
+- **No parked car or bike stands in the group's places or on its way in** (`CarPark.bikeWays` holds the places too, and a look's bikes ask it). Hospental had a car in the first place, the restaurant a bike in the way from the Scheidegg.
+- **The cable cars' stations are no longer houses as well**: `infill.mjs` had brought back buildings the import left out for them. It keeps off the pylons too, and asks the slope of each house of a row.
+- **Pine, beech and ash keep their light from one level to the next** (`Scenery.levelShade`): since the trees were rebuilt for thicker woods, a pine went a fifth darker at 420 m. `far-match`'s table is tighter by five rows.
+- Still red: two buildings with land 0.5 m over their plinth (a hay shed near s 19309 of `worlds/oberland`, a farm near s 2688 of `worlds/scheidegg`); the held view at the Grosse Scheidegg shows 390 m of the road, 450 m before its hotel stood there.
