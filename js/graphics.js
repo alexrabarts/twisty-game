@@ -412,6 +412,10 @@ const GFX_SKY_FRAGMENT = `
 
         // Below the horizon everything is haze, matching fogged geometry
         sky = mix(sky, uHorizon, 1.0 - smoothstep(-0.06, 0.0, h));
+        // Cloud low over the horizon is 10 km off and more, and the rain or snow that hides the land there lies before it
+        // too: with its dark cloud drawn sharp down to the ridges, the sky stood darker than the mountains in front of it
+        float murk = clamp(uFogBlend * 2.8, 0.0, 1.0) * exp(-up * up / 0.2);
+        sky = mix(sky, uHorizon, murk);
         // Dense weather swallows the sky
         sky = mix(sky, uHorizon, uFogBlend * (1.0 - smoothstep(0.0, 1.2, up) * (1.0 - uFogBlend)));
 
@@ -1261,6 +1265,17 @@ class Graphics {
         this.applySky();
     }
 
+    // The sky at the horizon is the colour the fog takes far land to. In rain and snow it is lighter than that: a ridge
+    // gone into the rain is still a dark thing with the light sky behind it, never lighter than the cloud over it
+    writeHorizon(fog) {
+        const horizon = this.skyUniforms.uHorizon.value.copy(fog);
+        if (this.wetShare > 0) {
+            const lift = 1 + Graphics.WET_LIFT * this.wetShare;
+            horizon.setRGB(Math.min(1, horizon.r * lift), Math.min(1, horizon.g * lift), Math.min(1, horizon.b * lift));
+        }
+    }
+    static get WET_LIFT() { return 0.3; }
+
     setWeather(type) {
         this.weatherType = type || 'clear';
         this.applySky();
@@ -1307,6 +1322,7 @@ class Graphics {
             glowStrength: preset.glowStrength * (0.25 + 0.75 * sunScale),
             fogBlend: weather.fogBlend || 0,
             fogShare: weatherType === 'fog' ? 1 : 0,
+            wetShare: weatherType === 'rain' || weatherType === 'snow' ? 1 : 0,
             dim,
             sunColor: config && config.sunColor !== undefined ? (preset.moon ? 0xdfe8ff : config.sunColor) : undefined,
             sunOffset: config && config.sunOffset ? config.sunOffset : undefined,
@@ -1330,7 +1346,7 @@ class Graphics {
         out.weatherType = near.weatherType;
         out.config = near.config;
         ['zenith', 'mid', 'glow', 'cloudLit', 'cloudShadow', 'mountain', 'tint'].forEach(name => { out[name] = colour(a[name], b[name]); });
-        ['coverage', 'cumulus', 'stars', 'sunIntensity', 'glowStrength', 'fogBlend', 'fogShare', 'dim', 'saturation', 'contrast', 'bloom', 'threshold'].forEach(name => { out[name] = number(a[name], b[name]); });
+        ['coverage', 'cumulus', 'stars', 'sunIntensity', 'glowStrength', 'fogBlend', 'fogShare', 'wetShare', 'dim', 'saturation', 'contrast', 'bloom', 'threshold'].forEach(name => { out[name] = number(a[name], b[name]); });
         out.moon = near.moon;
         // The sun and the moon share one disc: it fades out, switches at 0.5, and fades in
         if (a.moon !== b.moon) out.sunIntensity = near.sunIntensity * Math.abs(1 - 2 * t);
@@ -1375,6 +1391,7 @@ class Graphics {
         this.skyBase.mountains = (1 - values.fogBlend) * this.ringStrength;
         u.uMountains.value = this.skyBase.mountains;
         this.fogShare = values.fogShare;
+        this.wetShare = values.wetShare;
 
         if (values.dim !== 1) {
             u.uZenith.value.multiplyScalar(values.dim);
@@ -1722,6 +1739,10 @@ class Graphics {
     // The quality ladder's share of the drawing (js/quality.js, Game.applyQuality): the samples of the HDR scene
     // target and whether the bloom passes run. Without post-processing neither exists, so there is nothing to set
     setQuality({ msaa = 4, bloom = true } = {}) {
+        // (without post-processing the canvas has its own samples, or none, from its start)
+        const context = this.postEnabled ? null : this.renderer.getContext(), canvas = context && context.getContextAttributes ? context.getContextAttributes() : null;
+        const drawn = this.postEnabled ? msaa : canvas && !canvas.antialias ? 0 : 4;
+        if (typeof RoadSurface !== 'undefined') RoadSurface.cutout.value = drawn > 0 ? 0 : 1;
         this.bloomOn = bloom;
         if (!this.postEnabled || this.sceneTarget.samples === msaa) return;
         // A target's samples are read when its framebuffer is made: the old one goes, the next draw makes it again
@@ -1774,7 +1795,7 @@ class Graphics {
 
         // The horizon is whatever the fog currently is (weather retints it)
         if (this.scene.fog) {
-            this.skyUniforms.uHorizon.value.copy(this.scene.fog.color);
+            this.writeHorizon(this.scene.fog.color);
             // Thick fog hides the far ranges and the upper sky progressively,
             // by the share of the sky's weather that is fog
             if (this.fogShare > 0 && this.scene.fog.density !== undefined) {
@@ -1985,7 +2006,7 @@ class Graphics {
         if (this.onRender) this.onRender(camera);
         this.ensureSkyInScene();
         if (this.environmentDirty && scene.fog) {
-            this.skyUniforms.uHorizon.value.copy(scene.fog.color);
+            this.writeHorizon(scene.fog.color);
         }
         this.bakePanorama(this.environmentDirty);
         if (this.environmentDirty) {

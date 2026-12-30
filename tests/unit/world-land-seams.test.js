@@ -40,7 +40,7 @@ const KNOWN = {
     'airolo-lookout': 32,
     'lookout-andermatt': 11,
     'andermatt-goeschenen': 9,
-    'goeschenen-susten': 20,
+    'goeschenen-susten': 12,
     'susten-gadmen': 11,
     'gadmen-innertkirchen': 165,
     'innertkirchen-guttannen': 158,

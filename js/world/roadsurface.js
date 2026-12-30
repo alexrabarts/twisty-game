@@ -528,6 +528,10 @@ class RoadSurface {
         return RoadSurface.paving;
     }
 
+    // 1 where the picture has no multisampling (Graphics.setQuality): alpha-to-coverage does nothing there, and the verge was
+    // drawn whole, a straight-edged strip in a green of its own. Its edge is cut by the grain of the ground instead
+    static get cutout() { return RoadSurface.cutoutUniform || (RoadSurface.cutoutUniform = { value: 0 }); }
+
     // The near ribbon: textured asphalt or setts, markings, wear and the verge (see the header)
     static nearMaterial() {
         if (RoadSurface.near) return RoadSurface.near;
@@ -563,6 +567,7 @@ class RoadSurface {
             roadAsphaltRough: { value: t.asphalt.rough },
             roadSettRough: { value: t.setts.rough },
             roadWet: { value: RoadSurface.wetness || 0 },
+            roadCutout: RoadSurface.cutout,
             // The roadworks sites drawn now (RoadSurface.setWorks): their s, their sides and their centres
             roadWorksS: { value: [new THREE.Vector4(1, 0, 0, 0), new THREE.Vector4(1, 0, 0, 0)] },
             roadWorksL: { value: [new THREE.Vector4(), new THREE.Vector4()] },
@@ -576,7 +581,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-13${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-14${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         if (RoadSurface.divert) RoadSurface.setDivert(RoadSurface.divert);
@@ -682,6 +687,7 @@ uniform vec3 roadTemporary;
 uniform vec4 roadDivertS;
 uniform vec4 roadDivertC;
 uniform vec3 roadGrass;
+uniform float roadCutout;
 uniform vec3 roadGravel;
 uniform vec3 roadAsphaltMean;
 uniform vec3 roadSettMean;
@@ -1182,7 +1188,9 @@ if (roadVerge > 0.0) {
     vec3 verge = mix(gravel, roadGrass * (0.5 + 0.6 * clump), green);
     roadAlbedo = mix(roadAlbedo, verge, roadVerge);
     roadRough = mix(roadRough, 0.95, roadVerge);
-    roadAlpha = mix(1.0, 1.0 - max(smoothstep(0.52 - vergeSoft, 0.52 + vergeSoft, turf - roadPadRest), smoothstep(0.85, 1.05, roadOut - roadPadRest)), (1.0 - vRoad.w) * roadVerge);
+    // (cut, the land itself is the grass from the gravel out: its colour cannot differ)
+    float vergeEnd = mix(0.52, 0.34, roadCutout);
+    roadAlpha = mix(1.0, 1.0 - max(smoothstep(vergeEnd - vergeSoft, vergeEnd + vergeSoft, turf - roadPadRest), smoothstep(0.85, 1.05, roadOut - roadPadRest)), (1.0 - vRoad.w) * roadVerge);
     roadAlpha *= 1.0 - roadMouth * roadVerge;
     // (a way has no rim of pale gravel: its edge is darker grit and grass that thins out into the land within
     // a third of a metre, which shows through)
@@ -1197,6 +1205,13 @@ float roadWayFar = roadWay * roadGravelK * smoothstep(30.0, 200.0, length(vViewP
 roadAlbedo = mix(roadAlbedo, roadAlbedo * 0.55 + roadGrass * 0.3, roadWayFar);
 // (gone into the land by the far end of the ways' reach: a ribbon under a pixel wide drew a bright hairline)
 roadAlpha *= 1.0 - 0.45 * roadWayFar - 0.55 * roadWay * roadGravelK * smoothstep(160.0, 300.0, length(vViewPosition));
+if (roadCutout > 0.5) {
+    // The grain is the ground's own near by; far off it is the pixels', so the edge stays soft and does not crawl
+    float cutSeen = 1.0 - smoothstep(0.3, 0.8, max(length(roadDx), length(roadDy)) * 24.0);
+    float cutGrain = mix(fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), landNoise(vec2(roadS * 24.0, roadLat * 24.0)), cutSeen);
+    if (roadAlpha < 0.08 + 0.84 * cutGrain) discard;
+    roadAlpha = 1.0;
+}
 diffuseColor.rgb *= roadAlbedo;
 diffuseColor.a *= roadAlpha;
 `);
