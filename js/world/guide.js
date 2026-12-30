@@ -1,22 +1,18 @@
 // WorldGuide: the rider's guidance in a world (D7 b and d).
 //   - a minimap in a HUD corner: the ride, the side roads in residence, the group's riders, the bike;
 //     north up, MAP_SPAN_M across
-//   - a turn prompt for the next junction within PROMPT_M ("Keep left, 300 m")
-//   - the hairpin advice beside the prompt: the speed for the next tight bend within ADVICE_M
-//     (WorldAssist.advice), red when the rider is over it by ADVICE_FAST; hidden with the assist off.
-//     The level is the rider mode's (js/ridermodes.js)
 //   - the off-route rule: more than Route.OFF_ROUTE_M from the ride line or OFF_ROUTE_Y_M over or under it, on a side
 //     road's carriageway past the ride's carriageway and verge, or riding
-//     against the route at over REVERSE_SPEED for REVERSE_WARN_S, shows "Wrong way";
+//     against the route at over REVERSE_SPEED for REVERSE_WARN_S, is off (nothing is said: a ride has no messages);
 //     RESTART_AFTER_S later (still wrong) it calls `onRestart`, the same path as the
 //     C key, with the reason. Any restart resets both timers through reset(). The
 //     clock runs from the first warning: a rider who goes on from one cause to the
 //     other (back along a side road, then more than 40 m out) is not given 10 s more.
+//     Held while `away` (Game.awayFromRide): off the bike, past the finish, at a stop.
 // The rule is a pure state machine (`step`), so it runs in the node harness; the
-// canvas and the prompt are built only when there is a document.
+// canvas is built only when there is a document.
 class WorldGuide {
     static get MAP_SPAN_M() { return 1500; }
-    static get PROMPT_M() { return 500; }
     static get REVERSE_SPEED() { return 3; }
     static get REVERSE_WARN_S() { return 5; }
     static get RESTART_AFTER_S() { return 10; }
@@ -28,19 +24,12 @@ class WorldGuide {
     static get MAP_SIZE() { return 150; }
     static get MAP_REFRESH_MS() { return 100; }
     static get MARKER_INSET() { return 5; }
-    static get ADVICE_M() { return 150; }
-    static get ADVICE_FAST() { return 1.1; }
-    // m/s to the HUD's mph
-    static get MPH() { return 2.237; }
 
     constructor(environment) {
         this.environment = environment;
         this.route = environment.route;
         this.onRestart = null;
-        this.onWarning = null;
         this.reset();
-        this.promptText = '';
-        this.advice = null;
         this.warning = null;
         this.mapAt = 0;
         this.build();
@@ -54,7 +43,6 @@ class WorldGuide {
         this.warnedS = null;
         this.cause = null;
         this.warning = null;
-        this.warned = null;
         this.render();
     }
 
@@ -63,6 +51,12 @@ class WorldGuide {
         // Free roam has no ride to be off or against (FreeRoam), and a ride that starts in a bay has not joined it yet
         // (Game.armWorldStart)
         if (this.roam || this.held) return null;
+        // Off the bike, past the finish or at a stop (Game.awayFromRide) nobody is off the route: the rule put a rider
+        // who walked round the bunker's yard back on the bike after 10 s
+        if (this.away) {
+            this.reset();
+            return null;
+        }
         // On the hidden track (Game.updateTrack: a side road the world's data marks with a surface, WorldSurfaces) the
         // rule is held: a rider put back on it after a crash rides on up it, not back to the ride 10 s later. The clock
         // runs, so the track costs its time; it meets the ride only at its own mouth, so it is no cut
@@ -115,41 +109,10 @@ class WorldGuide {
         return null;
     }
 
-    // The prompt for the next junction within PROMPT_M of s, or '' when there is none
-    promptAt(s) {
-        const next = this.route.junctionsAhead(s, WorldGuide.PROMPT_M)[0];
-        if (!next) return '';
-        const metres = Math.max(10, Math.round(next.distance / 10) * 10);
-        const verb = next.turn === 'straight' ? 'Continue straight' : next.keep ? `Keep ${next.keep}` : `Turn ${next.turn}`;
-        return `${verb}, ${metres} m${next.name ? ` · ${next.name}` : ''}`;
-    }
-
-    // The hairpin advice at s for a bike at `speed` (m/s): {mph, fast, distance, left} or null (none near, or the assist off)
-    adviceAt(s, speed, level = WorldAssist.level()) {
-        const physics = this.environment.physics;
-        if (!physics || !Number.isFinite(s) || WorldAssist.share(physics, level) <= 0) return null;
-        const advice = WorldAssist.advice(this.route, physics, s, WorldGuide.ADVICE_M);
-        if (!advice) return null;
-        return {
-            mph: Math.round(advice.speed * WorldGuide.MPH),
-            fast: speed > advice.speed * WorldGuide.ADVICE_FAST,
-            distance: advice.bend.distance,
-            // The way the bend turns on the screen (Route.turnSide)
-            left: Route.turnSide(advice.bend.sign) === 'left'
-        };
-    }
-
-    // One frame: the rule, the prompt and (a few times a second) the map
+    // One frame: the rule and (a few times a second) the map
     update(state) {
         const fired = this.step(state);
-        this.promptText = this.promptAt(state.projection.s);
-        this.advice = this.adviceAt(state.projection.s, state.speed);
         this.warning = this.cause ? 'Wrong way' : null;
-        // The warning is said once when it starts, in the callout stack at the centre of the screen
-        if (this.warning !== this.warned) {
-            this.warned = this.warning;
-            if (this.warning && this.onWarning) this.onWarning(this.warning);
-        }
         this.render(state);
         return fired;
     }
@@ -163,11 +126,6 @@ class WorldGuide {
         this.canvas = document.createElement('canvas');
         this.canvas.width = this.canvas.height = WorldGuide.MAP_SIZE;
         box.append(this.canvas);
-        // The turn prompt and the hairpin advice (a chevron and the speed for the bend) are the HUD's own elements
-        // (index.html #hudGuide): its stylesheet stands them under the map, or in the timer's column on a phone
-        this.prompt = document.getElementById('hudPrompt');
-        this.adviceBox = document.getElementById('hudAdvice');
-        this.adviceText = this.adviceBox ? this.adviceBox.querySelector('span') : null;
         document.body.appendChild(box);
         document.body.classList.add('world-ride');
         this.box = box;
@@ -175,15 +133,6 @@ class WorldGuide {
 
     render(state) {
         if (!this.box) return;
-        if (this.prompt && this.prompt.textContent !== this.promptText) this.prompt.textContent = this.promptText;
-        const advice = this.advice;
-        if (this.adviceBox) this.adviceBox.hidden = !advice;
-        if (advice && this.adviceBox) {
-            const text = `${advice.mph} mph`;
-            if (this.adviceText.textContent !== text) this.adviceText.textContent = text;
-            this.adviceBox.classList.toggle('fast', advice.fast);
-            this.adviceBox.classList.toggle('left', advice.left);
-        }
         const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
         if (state && now - this.mapAt >= WorldGuide.MAP_REFRESH_MS) {
             this.mapAt = now;
@@ -271,8 +220,6 @@ class WorldGuide {
 
     dispose() {
         if (this.box && this.box.parentNode) this.box.parentNode.removeChild(this.box);
-        if (this.prompt) this.prompt.textContent = '';
-        if (this.adviceBox) this.adviceBox.hidden = true;
         if (typeof document !== 'undefined' && document.body) document.body.classList.remove('world-ride');
         this.box = null;
     }

@@ -41,7 +41,6 @@ function fakeGame() {
         restarts: 0,
         finished: false,
         paused: false,
-        score: 800,
         lastCheckpointPosition: vector(50, 60),
         lastCheckpointHeading: 1.5,
         vehicle: {
@@ -56,7 +55,6 @@ function fakeGame() {
         environment: { route: { toUnits: s => s / 20 } },
         traffic: { clearAround: jest.fn() },
         leaderboardService: { recordRestart: jest.fn(), cancelSession: jest.fn() },
-        addScore(points) { this.score += points; },
         removeRunOverlays: jest.fn()
     });
     return game;
@@ -360,22 +358,16 @@ describe('a world crash restarts in place by itself', () => {
         expect(sliding.restarts).toBe(1);
     });
 
-    test('the call-out says the cause, in the bad tone, and no cost: the pick-up is the cost, and it is seen', () => {
+    test('no message says the cause or a cost: the pick-up is the cost, and it is seen', () => {
         for (const cause of ['Lost the front: too much lean for the grip', 'Rode into Lucy', 'You hit a car', 'Hit the digger']) {
             callouts.length = 0;
             const game = worldGame();
             crash(game, cause);
-            expect(callouts).toEqual([[cause, 'bad']]);
             // The put-down says nothing more: the rider is seen picking the bike up
             run(game, Game.WORLD_CRASH.mostS + FADE + 0.1);
             expect(game.restarts).toBe(1);
-            expect(callouts.slice(1)).toEqual([]);
+            expect(callouts).toEqual([]);
         }
-        callouts.length = 0;
-        const game = worldGame();
-        game.vehicle.crashed = true;
-        game.showCrashNotification();
-        expect(callouts[0]).toEqual(['Crashed', 'bad']);
         expect(source).not.toMatch(/\+\$\{[^}]*\} s/);
     });
 
@@ -385,7 +377,6 @@ describe('a world crash restarts in place by itself', () => {
         run(game, 0.5);
         crash(game, 'You hit a car');
         crash(game, 'Hit the digger');
-        expect(callouts).toHaveLength(1);
         run(game, Game.WORLD_CRASH.mostS + FADE);
         expect(game.restarts).toBe(1);
     });
@@ -449,31 +440,18 @@ describe('a world crash restarts in place by itself', () => {
         game.vehicle.crashed = true;
         game.vehicle.crashCause = 'Hit the wall';
         run(game, Game.WORLD_CRASH.mostS + FADE + 0.1);
-        expect(callouts[0]).toEqual(['Hit the wall', 'bad']);
+        expect(callouts).toEqual([]);
         expect(game.restarts).toBe(1);
     });
 
-    test('the crash\'s call-out stays up over the pick-up: the bike lies on the road under it, so it reads as the crash', () => {
-        const game = worldGame();
-        const dismissed = [];
-        game.hud = { dismiss: item => dismissed.push(item) };
-        crash(game, 'Hit the wall');
-        expect(callouts[0]).toEqual(['Hit the wall', 'bad']);
-        run(game, Game.WORLD_CRASH.mostS + FADE + 0.1);
-        expect(dismissed).toEqual([]);
-        expect(callouts.slice(1)).toEqual([]);
-        expect(game.restarts).toBe(1);
-    });
-
-    test('a call-out for a crash or a restart stays up twice as long as the fall is watched', () => {
+    // The owner, 2026-12-30: a ride has no messages
+    test('a crash and its restart say nothing on the screen, and the fall is as long as before', () => {
         const rule = Game.WORLD_CRASH;
-        expect(Game.CALLOUT_MS.crash).toBe(2 * rule.mostS * 1000);
-        expect(Game.CALLOUT_MS).toEqual({ crash: 4400, restart: 4000, warning: 5000, collision: 3000, bump: 2400, brush: 1500, foot: 2000 });
         const game = worldGame();
-        shown.length = 0;
-        game.beginWorldCrash('Hit the wall');
-        expect(shown).toEqual([Game.CALLOUT_MS.crash]);
-        // The fall itself is no longer: the restart still comes at mostS
+        crash(game, 'Hit the wall');
+        run(game, rule.mostS + FADE + 0.1);
+        expect(callouts).toEqual([]);
+        expect(game.restarts).toBe(1);
         expect([rule.mostS, rule.leastS]).toEqual([2.2, 1.5]);
     });
 
@@ -548,15 +526,14 @@ describe('a world crash restarts in place by itself', () => {
             callouts.length = 0;
             game.restartFromCheckpoint(reason);
             expect([reason, game.restarts, game.raceElapsed(), game.vehicle.beginPickup.mock.calls.length]).toEqual([reason, 1, 30000, reason === 'crash' ? 1 : 0]);
-            // Every reason but a crash (which said its cause during the fall) has words of its own, and none a cost
-            if (reason !== 'crash') expect([reason, callouts.length, /\d s$/.test(callouts[0][0]), !!Game.WORLD_RESTART_TEXT[reason]]).toEqual([reason, 1, false, true]);
+            expect([reason, callouts.length]).toEqual([reason, 0]);
             expect(game.worldRun.noteRestart).toHaveBeenCalledTimes(1);
             expect(game.leaderboardService.recordRestart).toHaveBeenCalledTimes(1);
             expect(game.leaderboardService.cancelSession).not.toHaveBeenCalled();
         }
     });
 
-    test('the cut rule\'s restart says what it was: the game hands the run\'s cut over with its own reason', () => {
+    test('the cut rule restarts the ride: the game hands the run\'s cut over', () => {
         const game = worldGame();
         game.vehicle.projection = { index: 3, s: 500, lateral: 0, width: 7, heading: 0 };
         game.vehicle.yawAngle = 0;
@@ -567,7 +544,6 @@ describe('a world crash restarts in place by itself', () => {
         // The run is told whether the bike is on the land (the road it skips there is what the rule counts)
         expect(frame.land).toBe(false);
         expect(game.restarts).toBe(1);
-        expect(callouts[callouts.length - 1]).toEqual(['Cut the road, back where you left it', 'warn']);
     });
 
     test('the traffic is moved clear of the place, knocked markers stay down until a new ride, and inside a single lane the lights are the rider\'s', () => {
@@ -591,13 +567,6 @@ describe('a world crash restarts in place by itself', () => {
         expect(track).toBe(game.atmosphereTrack);
         expect(unit).toBe(PLACE.s / 100);
         expect(target).toEqual({ environment: game.environment, weatherSystem: game.weatherSystem });
-    });
-
-    test('a restart for another reason says so, and no text names a checkpoint', () => {
-        const game = worldGame();
-        game.restartFromCheckpoint('off-route');
-        expect(callouts[0]).toEqual(['Off route, back on the road', 'warn']);
-        for (const text of Object.values(Game.WORLD_RESTART_TEXT)) expect(text).not.toMatch(/checkpoint/i);
     });
 
     test('C restarts in place while riding, before any gate is passed; R while riding restarts nothing', () => {

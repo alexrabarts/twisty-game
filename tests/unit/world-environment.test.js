@@ -235,7 +235,6 @@ describe('the Tremola slice', () => {
         const state = { projection: env.route.project(p.x, p.z, null, {}), speed: 20, yaw: p.heading, dt: 1 / 60, position: p };
         env.update(p, env.startS, state, 4);
         expect(env.guide.cause).toBeNull();
-        expect(env.guide.promptText).toEqual(expect.any(String));
     });
 
     test('a restart far from the bike holds the ground under the gate, and lets go once the bike is there', async () => {
@@ -405,13 +404,11 @@ describe('WorldGuide', () => {
 
     test('rejoining against the ride keeps the first warning and its deadline', () => {
         const guide = new WorldGuide(environment);
-        const warnings = [], reasons = [];
-        guide.onWarning = text => warnings.push(text);
+        const reasons = [];
         guide.onRestart = reason => reasons.push(reason);
         run(guide, 8, frame({ ...onRoad, lateral: 50, distance: 50 }));
         const back = run(guide, 3, frame(onRoad, { yaw: Math.PI }));
         expect(back[0][1]).toBe('Wrong way');
-        expect(warnings).toEqual(['Wrong way']);
         expect(reasons).toEqual(['wrong-way']);
         const fired = back.find(e => e[2] === 'restart');
         expect(fired[0]).toBeCloseTo(2, 1);
@@ -451,6 +448,23 @@ describe('WorldGuide', () => {
         expect(restarts).toBe(1);
     });
 
+    // The owner, 2026-12-30: a walk round the bunker ended after 10 s, back on the bike
+    test('a rider off the bike, or at a stop, is never off the route, and has the whole 10 s once back on it', () => {
+        const guide = new WorldGuide(environment);
+        let restarts = 0;
+        guide.onRestart = () => { restarts++; };
+        const off = frame({ ...onRoad, lateral: 60, distance: 60 });
+        run(guide, 8, off);
+        guide.away = true;
+        const events = run(guide, 60, off);
+        expect(events.some(e => e[1] || e[2])).toBe(false);
+        guide.away = false;
+        run(guide, 9, off);
+        expect(restarts).toBe(0);
+        run(guide, 2, off);
+        expect(restarts).toBe(1);
+    });
+
     test('getting back on the road clears the warning and the clock', () => {
         const guide = new WorldGuide(environment);
         let restarts = 0;
@@ -461,15 +475,5 @@ describe('WorldGuide', () => {
         expect(guide.warning).toBeNull();
         run(guide, 6, frame({ ...onRoad, lateral: 60, distance: 60 }));
         expect(restarts).toBe(0);
-    });
-
-    test('the prompt names the next junction, its distance and the way to go', () => {
-        const graph = {
-            junctions: [{ id: 'j', name: 'Via Gottardo', node: 0, incident: [{ edgeId: 1, heading: Math.PI }, { edgeId: 2, heading: 0.6 }], passes: [{ sIn: 400, inEdge: 1, outEdge: 2 }] }]
-        };
-        const guide = new WorldGuide({ ...environment, route: new WorldRoute(samplesOf(straight(2000)), { graph }) });
-        expect(guide.promptAt(100)).toBe('Keep left, 300 m · Via Gottardo');
-        expect(guide.promptAt(396)).toBe('Keep left, 10 m · Via Gottardo');
-        expect(guide.promptAt(600)).toBe('');
     });
 });

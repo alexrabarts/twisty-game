@@ -139,7 +139,7 @@ describe('the rule', () => {
         expect(least).toBeGreaterThan(RULE.stopSpeed);
     });
 
-    test('the game says it once as the bike nearly stops on such a slope, and nothing on a slope the rider reaches', () => {
+    test('the bike notes it once as it nearly stops on such a slope, and nothing on a slope the rider reaches', () => {
         const flag = (deg) => {
             const v = bike(SHORT, slope(deg));
             while (v.speed < 5) v.update(DT, 0, 1, 0, 0);
@@ -152,14 +152,6 @@ describe('the rule', () => {
         };
         expect(flag(6)).toBe(1);
         expect(flag(3)).toBe(0);
-        const said = [];
-        const Game = { FOOT_TEXT: 'Too steep for a foot down: keep rolling', CALLOUT_MS: { foot: 2000 } };
-        const self = { vehicle: { footWarnNew: true, crashed: false }, finished: false };
-        const { sayFoot } = gameMethods(['sayFoot'], self, { Game, showCallout: (...args) => said.push(args) });
-        sayFoot();
-        sayFoot();
-        expect(said).toEqual([[Game.FOOT_TEXT, 'warn', 2000]]);
-        expect(self.vehicle.footWarnNew).toBe(false);
     });
 });
 

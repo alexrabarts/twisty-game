@@ -386,7 +386,6 @@ class HillRide {
         }
         HillRide.applyMute(sound, muted);
         if (!muted && sound) sound.wake();
-        if (typeof showCallout === 'function') showCallout(`Sound ${muted ? 'off' : 'on'}`, muted ? 'info' : 'good', 1000);
         return muted;
     }
 

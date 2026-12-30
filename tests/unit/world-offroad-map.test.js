@@ -47,7 +47,7 @@ describe('the top off-road bike over the map', () => {
         let crossed = 0;
         for (const place of places) {
             const r = await rideAcross(game, env, place, { rider: top });
-            lines.push(`${place.s} to ${place.s2}, ${Math.round(place.d)} m over the land: ${r.joinedS === null ? `not across (${r.crashes[0] || r.callouts.map(c => c[0]).join('; ') || 'time'})` : `across in ${r.landS.toFixed(1)} s, ${Math.round(r.landM)} m of land, at most ${r.most.toFixed(1)} m/s, slope to ${r.steepest.toFixed(2)}`}; left the road at ${r.leftS === null ? '-' : Math.round(r.leftS)}, put back at ${r.backS === null ? '-' : Math.round(r.backS)}, ${r.restarts} restarts (${r.callouts.map(c => c[0]).join('; ')})`);
+            lines.push(`${place.s} to ${place.s2}, ${Math.round(place.d)} m over the land: ${r.joinedS === null ? `not across (${r.crashes[0] || r.reasons.join('; ') || 'time'})` : `across in ${r.landS.toFixed(1)} s, ${Math.round(r.landM)} m of land, at most ${r.most.toFixed(1)} m/s, slope to ${r.steepest.toFixed(2)}`}; left the road at ${r.leftS === null ? '-' : Math.round(r.leftS)}, put back at ${r.backS === null ? '-' : Math.round(r.backS)}, ${r.restarts} restarts (${r.reasons.join('; ')})`);
             // However the ride ends, one stay off the road costs one restart, and a crash names its cause
             expect([place.s, r.restarts <= 1]).toEqual([place.s, true]);
             for (const cause of r.crashes) expect([place.s, CAUSES.includes(cause) || /^(Hit the|Landed|Bad landing) /.test(cause || '')]).toEqual([place.s, true]);
@@ -61,7 +61,7 @@ describe('the top off-road bike over the map', () => {
             // And not counted: the cut rule, once, back where the bike left the road (a restart adds no time, so it must
             // never put the rider ahead of that place)
             expect([place.s, r.cuts, r.restarts]).toEqual([place.s, 1, 1]);
-            expect(r.callouts.map(c => c[0])).toEqual(['Cut the road, back where you left it']);
+            expect(r.reasons).toEqual(['cut']);
             expect(r.backS).toBeLessThanOrEqual(r.leftS + 0.5);
             expect(r.backS).toBeGreaterThanOrEqual(r.leftS - env.physics.restartBackM - 2.5);
         }
@@ -92,7 +92,7 @@ describe('the top off-road bike over the map', () => {
                 if (r.restarts === 0) expect([hairpin.s0, mode, r.wentBack || r.countedS < r.apexS]).toEqual([hairpin.s0, mode, true]);
                 if (r.crashes.length || r.restarts === 0 || r.wentBack) continue;
                 expect([hairpin.s0, mode, r.cuts, r.restarts]).toEqual([hairpin.s0, mode, 1, 1]);
-                expect(r.callouts.map(c => c[0])).toEqual(['Cut the road, back where you left it']);
+                expect(r.reasons).toEqual(['cut']);
                 if (r.leftS !== null) expect(r.backS).toBeLessThanOrEqual(r.leftS + 0.5);
                 cuts++;
                 // (with more metres ridden on the land than road skipped, the sum was back at nothing: the peak is what holds it)
