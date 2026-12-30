@@ -44,22 +44,22 @@
             'js/gpu/': '0546d4b7',
             'js/vendor/': '67263ae7',
             'world/': '1e500092',
-            'worlds/airolo/': 'e8da1c1e',
+            'worlds/airolo/': '053a4a11',
             'worlds/furka/': '46ff985c',
-            'worlds/gotthard/': '7d31dbf8',
+            'worlds/gotthard/': '6e2d8bc2',
             'worlds/grindelwald/': '5e0e57f8',
             'worlds/haslital/': 'c719f73c',
             'worlds/medel/': 'bfaa19ae',
             'worlds/oberland/': 'b3a1ff6d',
             'worlds/scheidegg/': 'f424944d',
-            'worlds/susten/': '873fad8b'
+            'worlds/susten/': '6c90b5ec'
         };
         window.stamped = (url) => {
             const folder = /^(?:[a-z]+:|\/|.*\?)/.test(url) ? null : url.split('/').slice(0, -1).reduceRight((found, part, i, parts) => found || (window.FILE_STAMPS[`${parts.slice(0, i + 1).join('/')}/`] ? `${parts.slice(0, i + 1).join('/')}/` : null), null);
             return folder ? `${url}?v=${window.FILE_STAMPS[folder]}` : url;
         };
     </script>
-    <link rel="stylesheet" href="css/ui.css?v=ef447fc8">
+    <link rel="stylesheet" href="css/ui.css?v=1bdaca71">
     <link rel="stylesheet" href="css/settings.css?v=58d1f3b9">
 </head>
 <body>
@@ -252,7 +252,7 @@
     <script src="js/world/streamer.js?v=94d51376"></script>
     <script src="js/world/landshade.js?v=c1f109a4"></script>
     <script src="js/world/stands-data.js?v=eb4d2bcb"></script>
-    <script src="js/world/stands.js?v=a5b78f6c"></script>
+    <script src="js/world/stands.js?v=8752e7d4"></script>
     <script src="js/world/landdetail.js?v=a98e9cb9"></script>
     <script src="js/world/groundtex.js?v=7d6d7387"></script>
     <script src="js/world/groundcover.js?v=eaf01092"></script>
@@ -260,9 +260,9 @@
     <script src="js/world/tubes.js?v=bfe0753e"></script>
     <script src="js/world/structures.js?v=3b8034bf"></script>
     <script src="js/world/roadsurface.js?v=07971969"></script>
-    <script src="js/world/roadmesh.js?v=0fa371b2"></script>
+    <script src="js/world/roadmesh.js?v=d06c93fc"></script>
     <script src="js/world/terrainmesh.js?v=437caca7"></script>
-    <script src="js/world/water.js?v=6b4aedb9"></script>
+    <script src="js/world/water.js?v=15fd4bff"></script>
     <script src="js/world/farlakes.js?v=0f8d4d12"></script>
     <script src="js/world/streams.js?v=9e2461a8"></script>
     <script src="js/world/cloudsea.js?v=cbc524aa"></script>
@@ -270,7 +270,7 @@
     <script src="js/world/vegetation.js?v=f1d0ab67"></script>
     <script src="js/world/edgestyles.js?v=cf667a8f"></script>
     <script src="js/world/scenery.js?v=fd61c403"></script>
-    <script src="js/world/marmots.js?v=eb48e6bf"></script>
+    <script src="js/world/marmots.js?v=81785cb6"></script>
     <script src="js/world/herds.js?v=ef9f6f5a"></script>
     <script src="js/world/fartowns.js?v=8de792ba"></script>
     <script src="js/world/farwoods.js?v=06fda74d"></script>
@@ -284,8 +284,8 @@
     <script src="js/world/placemesh.js?v=968a4098"></script>
     <script src="js/world/roadsigns.js?v=a5386280"></script>
     <script src="js/world/stoparea.js?v=c0b4a00c"></script>
-    <script src="js/world/stopfurniture.js?v=97124629"></script>
-    <script src="js/world/carpark.js?v=7c613b3b"></script>
+    <script src="js/world/stopfurniture.js?v=5ef3be43"></script>
+    <script src="js/world/carpark.js?v=b9530477"></script>
     <script src="js/world/townground.js?v=f267b9bd"></script>
     <script src="js/world/legstart.js?v=8ce7ffbf"></script>
     <script src="js/world/guide.js?v=b92b9031"></script>
@@ -301,26 +301,26 @@
     <script src="js/world/farmyard.js?v=e10427d3"></script>
     <script src="js/world/cablecars.js?v=71daabf4"></script>
     <script src="js/world/freefly.js?v=8c350d3d"></script>
-    <script src="js/world/endshot.js?v=0be74d9c"></script>
+    <script src="js/world/endshot.js?v=64d7e3c8"></script>
     <script src="js/world/lanepilot.js?v=7116636d"></script>
     <script src="js/world/loadbar.js?v=6cd76735"></script>
     <script src="js/world/riderguard.js?v=acccd9f9"></script>
     <script src="js/world/leantest.js?v=7ac5963c"></script>
     <script src="js/world/stuck.js?v=6836ed0b"></script>
-    <script src="js/world/stopscene.js?v=41ed76d3"></script>
+    <script src="js/world/stopscene.js?v=ee13b4b2"></script>
     <script src="js/world/moments.js?v=69ed8a12"></script>
     <script src="js/world/drone.js?v=6bef7eb2"></script>
     <script src="js/world/bunker.js?v=ed165389"></script>
-    <script src="js/world/onfoot.js?v=b20a161f"></script>
+    <script src="js/world/onfoot.js?v=78a93428"></script>
     <script src="js/world/sidetraffic.js?v=3d882530"></script>
     <script src="js/world/looks.js?v=12c68694"></script>
-    <script src="js/world/credits.js?v=30a67750"></script>
+    <script src="js/world/credits.js?v=8093ccab"></script>
     <script src="js/world/access.js?v=50c527aa"></script>
     <script src="js/world/rail.js?v=0dd9a905"></script>
     <script src="js/world/railmesh.js?v=42c0762d"></script>
     <script src="js/world/railtrains.js?v=8bc8db40"></script>
     <script src="js/world/railworld.js?v=31188e1c"></script>
-    <script src="js/world/environment.js?v=6317f4e6"></script>
+    <script src="js/world/environment.js?v=063adfe7"></script>
     <script src="js/vehicle.js?v=0b5928a4"></script>
     <script src="js/contactshadow.js?v=a3b8c7ca"></script>
     <script src="js/sceneassets.js?v=229ebb57"></script>
@@ -349,7 +349,7 @@
     <!-- The sound engine (SoundManager, the gearbox of the sound and the HUD), before the game that makes it -->
     <script src="js/sound.js?v=d28ed144"></script>
     <script src="js/mouselook.js?v=f954fe12"></script>
-    <script src="js/debugkeys.js?v=e979a82c"></script>
+    <script src="js/debugkeys.js?v=af907631"></script>
     <script src="js/cineview.js?v=34245328"></script>
     <script src="js/jumpcine.js?v=447a2574"></script>
     <script src="js/slidemarks.js?v=acdb5dff"></script>
@@ -361,7 +361,7 @@
     <script src="js/tumble.js?v=9ff7b40a"></script>
     <script src="js/wreck.js?v=750b7004"></script>
     <script src="js/gif.js?v=711c0607"></script>
-    <script src="js/replay.js?v=8b50b7f9"></script>
-    <script src="js/main.js?v=eb20f207"></script>
+    <script src="js/replay.js?v=d4b03fd0"></script>
+    <script src="js/main.js?v=dcb91f85"></script>
 </body>
 </html>
