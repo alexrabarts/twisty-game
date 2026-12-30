@@ -4369,3 +4369,11 @@ became rules, so every leg has them:
 - The arrows of the bend signs lay across the red border: a triangle's white narrows with height, and the arrow turned out level at half height. Both arrows are drawn again (`RoadSigns.bend`), and `world-road-signs` holds them inside the white.
 - The digging figure of the roadworks triangle touched the red with its head and its ground line. It is smaller now.
 - Every painted face was looked at on one sheet: bends, give way, limits 30 to 120, tunnel, towns, passes, roadworks, diversions and station boards. The others were right.
+
+## The overhead line of the railway under a road (2026-12-30)
+
+The owner's picture from Hospental to Oberalp, km 9.6: the two wires of the railway ran through the road of a bridge. The deck is 5.4 m over the rail there, and the line hung at 4.9 and 5.9 m. Six bridges of the tour have less than 6 m.
+
+- `RailMesh.decksOver` finds the roads over the samples of a piece, and `lineTop` gives the highest place for the line: 0.12 m under the deck, and up from there by 5 cm a metre along the track. Both wires, the arms of the masts and the far level's single wire keep under it.
+- The lowest deck leaves the wire 4.1 m over the rail. The trains there are 3.62 m high.
+- `tests/unit/rail-line.test.js` holds the rule. Seen in pictures from the ride and from both sides of the bridge.

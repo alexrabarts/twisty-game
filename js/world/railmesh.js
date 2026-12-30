@@ -35,6 +35,10 @@ class RailMesh {
     static get ABUTMENT_M() { return 8; }
     // No mast within this of a level crossing
     static get MAST_CLEAR_M() { return 22; }
+    // Under a road's bridge the overhead line keeps this far under the deck, and comes down to it and goes up from it by
+    // this much a metre along the track
+    static get LINE_UNDER_M() { return 0.12; }
+    static get LINE_FALL() { return 0.05; }
     // A bed's top runs on this far past a piece's end, and slopes down over as far again (RailMesh.bedEnd)
     static get END_M() { return 1.5; }
     // How far from a road's edge the railway's banks and walls stand
@@ -263,7 +267,8 @@ class RailMesh {
                 this.bedFar(out, pc, i, j);
                 if (pc.section.wired && !(f & F.siding)) {
                     const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, j), y = pc.section.wired.contactY, w = Math.max(0.05, Math.hypot(a.x - this.cx, a.z - this.cz) * 0.0009);
-                    RailMesh.quad(out, RailMesh.at(a, 0, y - w), RailMesh.at(b, 0, y - w), RailMesh.at(b, 0, y + w), RailMesh.at(a, 0, y + w), RailMesh.COLOUR.wire);
+                    const ya = Math.min(y, this.lineTop(pc, i, 0, j) - 0.08), yb = Math.min(y, this.lineTop(pc, j, i, pc.n) - 0.08);
+                    RailMesh.quad(out, RailMesh.at(a, 0, ya - w), RailMesh.at(b, 0, yb - w), RailMesh.at(b, 0, yb + w), RailMesh.at(a, 0, ya + w), RailMesh.COLOUR.wire);
                 }
                 if (f & F.bridge) this.deck(out, pc, i, j, false);
                 if (f & F.gallery) this.gallery(out, pc, i, j, false);
@@ -613,6 +618,38 @@ class RailMesh {
         }
     }
 
+    // The highest the overhead line may hang over the rail at sample i, under the decks of the roads that cross over the
+    // piece: Infinity where none is near. (At its full height it ran through the road of a bridge whose deck is 5.4 m over
+    // the rail, on Hospental to Oberalp.) `lo`, `hi`: also under every deck over the samples from lo to i or i to hi, for a
+    // far strip's long span
+    lineTop(pc, i, lo = i, hi = i) {
+        const decks = this.decksOver(pc);
+        let top = Infinity;
+        for (const d of decks) {
+            const off = d.k >= Math.min(lo, i) && d.k <= Math.max(hi, i) && hi - lo > 0 && Math.abs(d.k - i) <= RailMesh.FAR_STEP ? 0 : Math.abs(pc.s[d.k] - pc.s[i]);
+            top = Math.min(top, d.y - pc.y[i] + off * RailMesh.LINE_FALL);
+        }
+        return top;
+    }
+
+    // The undersides of the roads over a piece's samples in the window: [{ k, y }]
+    decksOver(pc) {
+        if (!this.decks) this.decks = new Map();
+        let list = this.decks.get(pc.id);
+        if (list) return list;
+        this.decks.set(pc.id, (list = []));
+        if (!this.roads || !pc.section.wired) return list;
+        const most = pc.section.wired.catenaryY + RoadMesh.DECK_M + 1, F = WorldRail.FLAG;
+        for (let k = 0; k < pc.n; k++) {
+            if (pc.f[k] & F.tunnel || Math.hypot(pc.x[k] - this.cx, pc.z[k] - this.cz) > RailMesh.COARSE_M) continue;
+            let y = Infinity;
+            // (a road's own margin: the deck's edges and parapets, and the span to the next sample)
+            this.roads(pc.x[k], pc.z[k], 2.5, r => { const up = r.y - pc.y[k]; if (up > 3 && up < most) y = Math.min(y, r.y); });
+            if (y < Infinity) list.push({ k, y: y - RoadMesh.DECK_M - RailMesh.LINE_UNDER_M });
+        }
+        return list;
+    }
+
     // The overhead line over segment i: the contact wire and the catenary over each track, and a mast where the
     // piece's metres pass a multiple of the masts' spacing (none in a tube; one beside a gallery's roof is its own)
     wires(out, pc, i) {
@@ -624,9 +661,12 @@ class RailMesh {
         const dist = Math.hypot(pc.x[i] - this.cx, pc.z[i] - this.cz), near = dist < RailMesh.DETAIL_M * 4;
         // (a wire a pixel or so wide at any distance: its thickness grows with the distance from where the mesh is made)
         const w = Math.max(0.015, dist * 0.0009);
+        const catenary = pc.f[i] & WorldRail.FLAG.gallery ? Math.min(W.catenaryY, tubeRoof) : W.catenaryY;
+        const ta = this.lineTop(pc, i), tb = this.lineTop(pc, i + 1);
         for (const u of RailMesh.tracks(pc, i)) {
-            for (const y of near ? [W.contactY, Math.min(W.catenaryY, (pc.f[i] & WorldRail.FLAG.gallery) ? tubeRoof : W.catenaryY)] : [W.contactY]) {
-                RailMesh.quad(out, RailMesh.at(a, u, y - w), RailMesh.at(b, u, y - w), RailMesh.at(b, u, y + w), RailMesh.at(a, u, y + w), C.wire);
+            for (const [y, under] of near ? [[W.contactY, 0.12], [catenary, 0]] : [[W.contactY, 0.12]]) {
+                const ya = Math.min(y, ta - under), yb = Math.min(y, tb - under);
+                RailMesh.quad(out, RailMesh.at(a, u, ya - w), RailMesh.at(b, u, yb - w), RailMesh.at(b, u, yb + w), RailMesh.at(a, u, ya + w), C.wire);
             }
         }
         if (pc.f[i] & WorldRail.FLAG.gallery) return;
@@ -649,10 +689,11 @@ class RailMesh {
             const other = RailMesh.at(fr, -u, pc.section.formationY);
             if (blocked(other) || inRoad(other)) return;
         }
-        const mu = side * u, top = W.catenaryY + 0.5;
+        const line = Math.min(ta, tb), high = Math.min(W.catenaryY, line), low = Math.min(W.contactY + 0.35, line - 0.12);
+        const mu = side * u, top = high + 0.5;
         const mast = RailMesh.at(fr, mu, (pc.section.formationY + top) / 2);
         RailMesh.box(out, mast[0], mast[1], mast[2], 0.32, top - pc.section.formationY, 0.32, fr.heading, C.mast);
-        for (const y of [W.contactY + 0.35, W.catenaryY]) RailMesh.beam(out, RailMesh.at(fr, mu, y), RailMesh.at(fr, tracks[0] - side * 0.4, y), 0.09, C.mast);
+        for (const y of [low, high]) RailMesh.beam(out, RailMesh.at(fr, mu, y), RailMesh.at(fr, tracks[0] - side * 0.4, y), 0.09, C.mast);
     }
 
     // A bridge's deck from sample i to j: the ballast's trough (its top), the deck's sides and soffit, and at the near
