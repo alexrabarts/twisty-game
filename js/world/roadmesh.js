@@ -4416,7 +4416,7 @@ class Carriageways {
             if (!e) continue;
             this.indexed.add(edge.id);
             for (let i = 0; i + 1 < e.x.length; i++) {
-                const g = { edgeId: edge.id, x0: e.x[i], z0: e.z[i], y0: e.y[i], x1: e.x[i + 1], z1: e.z[i + 1], y1: e.y[i + 1], h0: e.width[i] / 2, h1: e.width[i + 1] / 2 };
+                const g = { edgeId: edge.id, x0: e.x[i], z0: e.z[i], y0: e.y[i], x1: e.x[i + 1], z1: e.z[i + 1], y1: e.y[i + 1], h0: e.width[i] / 2, h1: e.width[i + 1] / 2, tube: !!(e.flags && e.flags[i] & e.flags[i + 1] & 5) };
                 const ref = this.segments.push(g) - 1;
                 const reach = Math.max(g.h0, g.h1);
                 for (let cx = Math.floor((Math.min(g.x0, g.x1) - reach) / cell); cx <= Math.floor((Math.max(g.x0, g.x1) + reach) / cell); cx++) {
@@ -4479,7 +4479,8 @@ class Carriageways {
     }
 
     // Calls fn({road, depth, y}) for every road whose carriageway reaches within `margin` of (x, z): road -1 for the ride,
-    // else the side edge id; depth is metres inside the carriageway's edge (negative outside it), y its surface there
+    // else the side edge id; depth is metres inside the carriageway's edge (negative outside it), y its surface there, tube
+    // whether it runs in a tunnel or a gallery there
     // `sidesOnly` leaves the ride out (a caller that reads the ride's segments itself)
     each(x, z, margin, fn, sidesOnly = false) {
         const cell = Carriageways.HASH_M, route = this.route, near = this.near;
@@ -4498,7 +4499,7 @@ class Carriageways {
                     if (Math.hypot(a.x + dx * t - x, a.z + dz * t - z) > Math.max(a.width, b.width) / 2 + margin + 1) continue;
                     route.nearestSegment(x, z, i, i, near);
                     const depth = near.width / 2 - near.distance;
-                    if (depth >= -margin) fn({ road: -1, depth, y: near.y, i, x: a.x + dx * t, z: a.z + dz * t });
+                    if (depth >= -margin) fn({ road: -1, depth, y: near.y, i, x: a.x + dx * t, z: a.z + dz * t, tube: (a.bits & b.bits & 5) !== 0 });
                 }
             }
         }
@@ -4512,7 +4513,7 @@ class Carriageways {
                     const dx = g.x1 - g.x0, dz = g.z1 - g.z0, run = dx * dx + dz * dz;
                     const t = run === 0 ? 0 : Math.max(0, Math.min(1, ((x - g.x0) * dx + (z - g.z0) * dz) / run));
                     const depth = g.h0 + (g.h1 - g.h0) * t - Math.hypot(g.x0 + dx * t - x, g.z0 + dz * t - z);
-                    if (depth >= -margin) fn({ road: g.edgeId, depth, y: g.y0 + (g.y1 - g.y0) * t, x: g.x0 + dx * t, z: g.z0 + dz * t });
+                    if (depth >= -margin) fn({ road: g.edgeId, depth, y: g.y0 + (g.y1 - g.y0) * t, x: g.x0 + dx * t, z: g.z0 + dz * t, tube: g.tube });
                 }
             }
         }

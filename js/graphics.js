@@ -650,6 +650,8 @@ const GFX_SHAFTS = `
     }
 `;
 
+// The most points of a tunnel's middle line the wet road's mirror reads (Graphics.setDry)
+const GFX_DRY_POINTS = 24;
 const GFX_COMPOSITE = `
     uniform sampler2D tScene;
     uniform sampler2D tBloom;
@@ -678,6 +680,10 @@ const GFX_COMPOSITE = `
     uniform float uStreak;
     uniform float uWet;
     uniform float uTrace;
+    // The tunnel over the road near the camera (Graphics.setDry): points of its middle line and the metres in from the portal
+    uniform vec4 uDry[${GFX_DRY_POINTS}];
+    uniform float uDryCount;
+    uniform float uDryHalf;
     uniform float uLamp;
     uniform float uGrade;
     uniform vec3 uGradeShadow;
@@ -713,6 +719,31 @@ const GFX_COMPOSITE = `
         p = fract(p * vec2(443.897, 441.423));
         p += dot(p, p.yx + 19.19);
         return fract((p.x + p.y) * p.x);
+    }
+
+    // How much of the rain lies on the road at a place: all of it in the open, none a few metres into a tunnel but the
+    // tyres' tracks, that fade as they go in (as the road's own shader has it: RoadSurface.WET)
+    float rainOn(vec3 at) {
+        float best = 1e4;
+        float inside = -60.0;
+        for (int i = 0; i < ${GFX_DRY_POINTS - 1}; i++) {
+            if (float(i) + 1.5 > uDryCount) break;
+            vec4 a = uDry[i];
+            vec4 b = uDry[i + 1];
+            vec2 run = b.xz - a.xz;
+            float along = dot(run, run);
+            if (along > 400.0) continue;
+            float t = clamp(dot(at.xz - a.xz, run) / max(along, 1e-4), 0.0, 1.0);
+            float far = distance(at.xz, a.xz + run * t);
+            if (far < best && abs(at.y - mix(a.y, b.y, t)) < 3.0) {
+                best = far;
+                inside = mix(a.w, b.w, t);
+            }
+        }
+        if (best > uDryHalf + 5.0) return 1.0;
+        float dry = smoothstep(0.5, 8.0, inside);
+        float track = (abs(best - uDryHalf * 0.5) - 0.85) / 0.4;
+        return mix(1.0, exp(-track * track) * exp(-max(inside, 0.0) / 30.0) * 0.7, dry);
     }
 
     #ifdef ROAD_TRACE
@@ -815,6 +846,7 @@ const GFX_COMPOSITE = `
             if (depth < 0.9999) {
                 float level = smoothstep(0.82, 0.96, abs(n.y));
                 float reach = level * (1.0 - smoothstep(40.0, 140.0, length(world - uCamWorld[3].xyz))) * uWet;
+                if (reach > 0.01 && uDryCount > 1.5) reach *= rainOn(world);
                 if (reach > 0.01) {
                     #ifdef ROAD_TRACE
                     float film = reach * smoothstep(0.45, 1.2, uCamWorld[3].y - world.y) * (1.0 - smoothstep(18.0, 42.0, -origin.z));
@@ -1627,6 +1659,9 @@ class Graphics {
             uStreak: { value: 0 },
             uWet: { value: 0 },
             uTrace: { value: 0 },
+            uDry: { value: Array.from({ length: GFX_DRY_POINTS }, () => new THREE.Vector4()) },
+            uDryCount: { value: 0 },
+            uDryHalf: { value: 4 },
             uLamp: { value: 0 },
             uGrade: { value: 0 },
             uGradeShadow: { value: new THREE.Vector3(1, 1, 1) },
@@ -1699,6 +1734,18 @@ class Graphics {
         this.glareTarget = Math.max(0, Math.min(1, glare || 0));
         this.wetTarget = Math.max(0, Math.min(1, wet || 0));
     }
+
+    // Where the road near the camera lies dry under a roof: `line` {points: [[x, y, z, metres in from the portal]], half}
+    // (WorldEnvironment.dryLine), or null
+    setDry(line) {
+        const u = this.compositeMaterial && this.compositeMaterial.uniforms;
+        if (!u || !u.uDry) return;
+        const n = line ? Math.min(GFX_DRY_POINTS, line.points.length) : 0;
+        for (let i = 0; i < n; i++) u.uDry.value[i].fromArray(line.points[i]);
+        u.uDryCount.value = n;
+        if (n) u.uDryHalf.value = line.half;
+    }
+    static get DRY_POINTS() { return GFX_DRY_POINTS; }
 
     // The rain that reaches the rider's visor, 0 to 1 (js/visor.js)
     setVisor(rain) {

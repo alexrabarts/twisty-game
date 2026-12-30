@@ -304,6 +304,8 @@ const Effects = {
         const wet = typeof RoadSurface !== 'undefined' && game.environment && game.environment.isWorld ? RoadSurface.wetness || 0 : rain;
         const night = g.timeKey === 'night' ? 1 : g.timeKey === 'twilight' ? 0.5 : 0;
         g.setGlare(Math.max(night, rain), wet);
+        const env = game.environment;
+        if (g.setDry) g.setDry(wet > 0.001 && env && env.dryLine && game.camera ? env.dryLine(game.camera.position.x, game.camera.position.z, Graphics.DRY_POINTS, this.dry || (this.dry = { points: [], half: 4 })) : null);
         if (g.setVisor && typeof VisorRain !== 'undefined') g.setVisor(VisorRain.reaching(game));
     },
 

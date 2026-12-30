@@ -449,7 +449,8 @@ class RailMesh {
             const a = list[k], b = list[k + 1], ta = top(a), tb = top(b);
             if (a.open || b.open) {
                 // The road goes through under the track: the deck's edge alone
-                RailMesh.quad(out, [ta[0], ta[1] - RailMesh.LINTEL_M, ta[2]], [tb[0], tb[1] - RailMesh.LINTEL_M, tb[2]], tb, ta, RailMesh.COLOUR.concrete);
+                const da = a.open || b.open, db = b.open || a.open;
+                RailMesh.quad(out, [ta[0], ta[1] - da, ta[2]], [tb[0], tb[1] - db, tb[2]], tb, ta, RailMesh.COLOUR.concrete);
                 continue;
             }
             const pa = foot(a), pb = foot(b);
@@ -459,25 +460,37 @@ class RailMesh {
         }
     }
 
-    // Whether a road goes under the bed at `fr`, HEADROOM_UNDER_M or more below it, where the map names no bridge
+    // Whether a road goes under the bed at `fr`, HEADROOM_UNDER_M or more below it, where the map names no bridge: one in
+    // its own tunnel does not (the bed lies on the ground over it, and the faces of an opening stood in the tunnel, Wassen).
+    // Returns how thick the deck over it may be with ROAD_ROOM_M left for the road, LINTEL_M at the most, or 0 for no road
+    static get ROAD_ROOM_M() { return 2.8; }
+    static get LINTEL_MIN_M() { return 0.2; }
     roadUnder(fr, half, form) {
-        let under = false;
-        if (this.roads) for (const u of [-1, -0.5, 0, 0.5, 1]) { const p = RailMesh.at(fr, half * u, form); this.roads(p[0], p[2], RailMesh.ROAD_CLEAR_M, r => { if (p[1] - r.y > RailMesh.HEADROOM_UNDER_M && p[1] - r.y < RailMesh.EMBANK_M + 2) under = true; }); }
-        return under;
+        let deck = 0;
+        if (this.roads) for (const u of [-1, -0.5, 0, 0.5, 1]) {
+            const p = RailMesh.at(fr, half * u, form);
+            this.roads(p[0], p[2], RailMesh.ROAD_CLEAR_M, r => {
+                const room = p[1] - r.y;
+                if (r.tube || room <= RailMesh.HEADROOM_UNDER_M || room >= RailMesh.EMBANK_M + 2) return;
+                deck = Math.min(deck || RailMesh.LINTEL_M, Math.max(RailMesh.LINTEL_MIN_M, room - RailMesh.ROAD_ROOM_M));
+            });
+        }
+        return deck;
     }
 
     // The deck's underside over such a road from sample i to j, and the face of the fill at either side of the opening
     underpass(out, pc, i, j, half) {
         if (!this.roads) return;
-        const C = RailMesh.COLOUR, L = RailMesh.LINTEL_M;
+        const C = RailMesh.COLOUR;
         let last = null;
         for (let k = i; k < j; k++) {
             const n = Math.max(1, Math.ceil(pc.s[k + 1] - pc.s[k]));
             for (let m = k === i ? 0 : 1; m <= n; m++) {
                 const t = m / n, fr = RailMesh.frame(pc, k, t), form = pc.formation[k] + (pc.formation[k + 1] - pc.formation[k]) * t, row = { fr, form, open: this.roadUnder(fr, half, form) };
                 if (last && (last.open || row.open)) {
-                    RailMesh.quad(out, RailMesh.at(last.fr, -half, last.form - L), RailMesh.at(fr, -half, form - L), RailMesh.at(fr, half, form - L), RailMesh.at(last.fr, half, last.form - L), C.concreteDark);
-                    if (last.open !== row.open) { const f = last.open ? row : last; RailMesh.coursed(out, RailMesh.at(f.fr, -half, f.form - RailMesh.EMBANK_M), RailMesh.at(f.fr, half, f.form - RailMesh.EMBANK_M), RailMesh.at(f.fr, half, f.form - L), RailMesh.at(f.fr, -half, f.form - L), C.stone, 0.6); }
+                    const la = last.open || row.open, lb = row.open || last.open;
+                    RailMesh.quad(out, RailMesh.at(last.fr, -half, last.form - la), RailMesh.at(fr, -half, form - lb), RailMesh.at(fr, half, form - lb), RailMesh.at(last.fr, half, last.form - la), C.concreteDark);
+                    if (!last.open || !row.open) { const f = last.open ? row : last, L = la || lb; RailMesh.coursed(out, RailMesh.at(f.fr, -half, f.form - RailMesh.EMBANK_M), RailMesh.at(f.fr, half, f.form - RailMesh.EMBANK_M), RailMesh.at(f.fr, half, f.form - L), RailMesh.at(f.fr, -half, f.form - L), C.stone, 0.6); }
                 }
                 last = row;
             }
