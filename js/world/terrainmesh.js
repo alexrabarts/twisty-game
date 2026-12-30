@@ -552,15 +552,16 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
 
     // The clump of cell (ci, cj) of tile (tx, tz), of cover class `cls`, but for its height: {x, z, r, h, c, cls, ix, iz},
     // or null for none (FarWoods stands the same ones on the land past the tiles)
-    static clumpAt(tx, tz, ci, cj, cls) {
-        const chance = cls === 1 ? 0.65 : cls === 2 ? 0.2 : 0;
+    static clumpAt(tx, tz, ci, cj, cls, second = false) {
+        const chance = second ? (cls === 1 ? 0.75 : 0) : cls === 1 ? 0.65 : cls === 2 ? 0.2 : 0;
         if (!chance) return null;
         const cn = WorldData.COVER_N, cell = WorldData.TILE_M / cn, ix = tx * cn + ci, iz = tz * cn + cj;
-        if (Scenery.hash(ix, iz, 21) >= chance) return null;
-        const size = 0.8 + 0.5 * Scenery.hash(ix, iz, 24);
+        const h = k => Scenery.hash(ix, iz, second ? k + 340 : k);
+        if (h(21) >= chance) return null;
+        const size = (second ? 0.65 : 0.8) + 0.5 * h(24);
         return {
-            x: (ix + 0.2 + 0.6 * Scenery.hash(ix, iz, 22)) * cell, z: (iz + 0.2 + 0.6 * Scenery.hash(ix, iz, 23)) * cell,
-            r: 4.8 * size, h: 14 * size, c: 0.8 + 0.4 * Scenery.hash(ix, iz, 25), cls, ix, iz
+            x: (ix + 0.2 + 0.6 * h(22)) * cell, z: (iz + 0.2 + 0.6 * h(23)) * cell,
+            r: 4.8 * size, h: 14 * size, c: 0.8 + 0.4 * h(25), cls, ix, iz
         };
     }
 
@@ -569,13 +570,17 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         return y <= 2250 && !(TerrainMesh.isScrub(clump.cls, y) && Scenery.hash(clump.ix, clump.iz, 26) >= Scenery.SCRUB_TREES);
     }
 
+    // Whether a wood's cell may have a second clump: on the graphics levels whose window has the room (Game, the levels
+    // over 436 000 triangles). With one to a cell the far side of a valley was a hillside with trees on it, not a wood
+    static setThick(on) { TerrainMesh.thick = !!on; }
+
     // [{x, y, z, r, h, c}] of the tile's clumps at an LOD, the same at LOD0 and LOD1, none coarser or without cover
     static clumps(tile, cover, lod) {
         if (!cover || lod > 1) return [];
         const out = [], n = WorldData.TILE_N, cn = WorldData.COVER_N;
         for (let cj = 0; cj < cn; cj++) {
-            for (let ci = 0; ci < cn; ci++) {
-                const c = TerrainMesh.clumpAt(tile.tx, tile.tz, ci, cj, cover[cj * cn + ci]);
+            for (let k = 0; k < (TerrainMesh.thick ? 2 * cn : cn); k++) {
+                const ci = k % cn, c = TerrainMesh.clumpAt(tile.tx, tile.tz, ci, cj, cover[cj * cn + ci], k >= cn);
                 if (!c) continue;
                 const i = Math.min(n - 1, Math.round(c.x / WorldData.CELL_M - tile.tx * (n - 1))), j = Math.min(n - 1, Math.round(c.z / WorldData.CELL_M - tile.tz * (n - 1)));
                 // (nor where its crown would hang over a road, a bed or water: a node of one within its radius and half a cell)

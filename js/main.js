@@ -1166,6 +1166,7 @@ class Game {
         // (and the window it draws: its caps, and the room measured against it at once, Game.budgetWindow)
         if (this.windowTriangles !== level.window) this.windowBudgetAt = 0;
         this.windowTriangles = level.window;
+        if (typeof TerrainMesh !== 'undefined' && TerrainMesh.setThick) TerrainMesh.setThick(level.window > 436000);
         if (this.environment && this.environment.isWorld) this.thinTrees(this.environment.sceneryGroup);
         if (reason !== 'start') console.log(`Quality: ${Quality.describe(index, reason === 'fixed')} (${reason})`);
         this.showQuality();

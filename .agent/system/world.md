@@ -1059,3 +1059,11 @@ The owner: a leg should end at a place the reference photos show, somewhere the 
 - **A high fall** (`Streams.VEIL`, `hang`, `spread`): a mapped fall of 40 m or more grows wider by 5 % of its drop (9 m at most), and a steep strip stands off its rock along the cliff's own normal. Its height is the mapped line's where that is over the land, never over the lip.
 - **Stones** (`Scenery.WET_STONES`, `waterStones`): flat, worn stones lie in rivers from 3 m wide and along the shores of lakes, clear of roads and stops, inside `BOULDER_CAP`.
 - **The lake of Brienz** is turquoise (`Water.SILT`).
+
+## Woods, clouds and high grass
+
+- **A wood's density.** A forest cell (16 m) holds up to two modelled trees, the second a younger one (`Scenery.YOUNG_TREES`). No tile stops at a number of trees: one that stopped at 350 left the last rows of a full wood bare. The window's cap (`TREE_CAP`) still chooses what WebGL draws.
+- **The far trees** (`TerrainMesh.clumps`) have a second crown to a cell on the levels whose window is over 436 000 triangles (`TerrainMesh.setThick`, from `Game`). Phones keep one.
+- **High grass.** `high` in a stage's look is how far its grass turns to straw with height (0.75 where none is given; 0.35 on both Susten legs, whose photos are green to the crags).
+- **Cumulus** (`GFX_SKY_BAKE_FRAGMENT`, js/graphics.js) is read through the air's own curl, so a cloud's side is not a straight line, and its last edge is torn.
+- **Pictures.** `twistyDev.viewPose` runs the far trees' fade and the WebGPU tree pass to their end. A picture script that holds the frame loop still shows bare hillsides without it.

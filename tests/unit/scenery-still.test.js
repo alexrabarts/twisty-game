@@ -11,7 +11,7 @@ const { THREE, Scenery, WorldGround, WorldRoute } = game;
 // Tile (0,0): a road along x = 100, forest everywhere else
 const data = fakeData({ tiles: allTiles(0, 0, 0, 0), shape: () => 1000, zone: x => (Math.abs(x - 100) <= 5 ? 1 : 0) });
 const ground = new WorldGround(new WorldRoute(samplesOf(straight(400)), {}), data);
-const forest = new Uint8Array(32 * 32).fill(1);
+const forest = new Uint8Array(32 * 32).map((_, k) => (k * 3 % 8 < 3 ? 1 : 0));
 const tile = data.tile('0,0');
 const bike = { x: 100, z: 100 };
 

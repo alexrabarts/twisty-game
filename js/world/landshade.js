@@ -95,7 +95,7 @@ class LandShade {
     static grass(x, z, y, out = [0, 0, 0], slope = 1) {
         const p = LandShade.PALETTE;
         const patches = LandShade.noise(x, z, 140, 3) * 0.7 + LandShade.noise(x, z, 37, 4) * 0.3;
-        const dry = Math.min(1, Math.max(0, (y - 1400) / 800) * 0.75 + Math.max(0, patches - 0.45) * 1.1);
+        const dry = Math.min(1, Math.max(0, (y - 1400) / 800) * ((LandShade.stageView && LandShade.stageView.high) || 0.75) + Math.max(0, patches - 0.45) * 1.1);
         LandShade.mix(p.grass, p.dry, dry, out);
         const M = LandShade.MEADOW;
         const gentle = Math.min(1, Math.max(0, (M.slope[1] - slope) / (M.slope[1] - M.slope[0]))), low = Math.min(1, Math.max(0, (M.topM[1] - y) / (M.topM[1] - M.topM[0])));

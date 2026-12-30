@@ -218,17 +218,27 @@ const GFX_SKY_BAKE_FRAGMENT = `
     }
     // A bank of cumulus: 'at' the turn round the sky (0 to 1) and the height over the horizon (radians). How deep into a
     // cloud that is: under 0 outside, about 1 in its heart. Each cloud has a height of its own (none in the gaps), a
-    // flat, frayed base and billows that eat into its top
+    // flat, frayed base and billows that eat into its top and its sides. The place is read with the air's own curl in it:
+    // read as it is, a cloud ended in a line drawn straight up
     float cumulus(vec2 at, float cells, float base, float tall, float seed) {
-        float where = ringNoise(vec2(at.x * cells, seed), cells) * 0.6 + ringNoise(vec2(at.x * cells * 3.0, seed + 5.0), cells * 3.0) * 0.4;
-        float top = tall * smoothstep(0.4, 0.8, where);
-        float foot = base * (0.8 + 0.5 * ringNoise(vec2(at.x * cells * 2.0, seed + 9.0), cells * 2.0));
-        float h = (at.y - foot) / max(top, 0.004);
+        if (at.y < base * 0.6 - 0.05 || at.y > base * 1.4 + tall * 1.4) return -1.0;
+        float scale = cells * 4.0, row = scale / 6.2832;
+        vec2 q = vec2(at.x * scale, at.y * row + seed);
+        vec2 curl = vec2(ringNoise(q, scale), ringNoise(q + vec2(0.0, 31.0), scale)) - 0.5;
+        curl += 0.5 * (vec2(ringNoise(q * 3.0, scale * 3.0), ringNoise(q * 3.0 + vec2(0.0, 17.0), scale * 3.0)) - 0.5);
+        float x = at.x + curl.x * 0.22 / cells;
+        float where = ringNoise(vec2(x * cells, seed), cells) * 0.6 + ringNoise(vec2(x * cells * 3.0, seed + 5.0), cells * 3.0) * 0.4;
+        float grown = (where - 0.45) / 0.35;
         // (nothing of it here whatever its billows do: most of the sky)
-        if (top < 0.012 || h > 1.5 || at.y < foot - 0.05) return -1.0;
-        float scale = cells * 4.0;
-        float b = billow(vec2(at.x * scale, at.y * scale / 6.2832 * 1.2 + seed), scale);
-        return min((1.0 - h) * 0.8 + (b - 0.78) * 1.7, (at.y - foot + 0.11 * (b - 0.72)) * 11.0) - (1.0 - smoothstep(0.012, 0.05, top)) * 0.8;
+        if (grown < -0.35) return -1.0;
+        float top = tall * (0.12 + 0.88 * smoothstep(-0.1, 1.0, grown));
+        float foot = base * (0.8 + 0.5 * ringNoise(vec2(at.x * cells * 2.0, seed + 9.0), cells * 2.0));
+        float h = (at.y - foot + curl.y * 0.05) / top;
+        if (h > 1.5) return -1.0;
+        float b = billow(vec2(q.x, at.y * row * 1.2 + seed), scale);
+        // (and the last of its edge is torn, not round)
+        b += (ringNoise(q * 9.0, scale * 9.0) - 0.5) * 0.09 + (ringNoise(q * 19.0, scale * 19.0) - 0.5) * 0.06;
+        return min(min((1.0 - h) * 0.8, grown * 1.3) + (b - 0.78) * 1.9, (at.y - foot + 0.16 * (b - 0.72)) * 9.0);
     }
 
     void main() {
@@ -275,13 +285,13 @@ const GFX_SKY_BAKE_FRAGMENT = `
                 float cells = mix(7.0, 13.0, far), base = mix(0.17, 0.06, far), tall = mix(0.36, 0.17, far), seed = mix(3.0, 41.0, far);
                 vec2 at = vec2(turn + uTime * mix(0.00022, 0.0001, far), elevation);
                 float deep = cumulus(at, cells, base, tall, seed);
-                float body = smoothstep(0.0, 0.22, deep);
+                float body = smoothstep(0.0, 0.3, deep);
                 if (body > 0.0) {
                     float reach = mix(0.022, 0.012, far);
                     // Lit where the cloud thins toward the sun (up and to its side), shaded in the creases and under it
                     float sunward = cumulus(at + vec2(side * reach * 0.13, reach), cells, base, tall, seed);
                     float high = clamp((elevation - base) / tall, 0.0, 1.0);
-                    float lit1 = clamp(0.22 + 0.6 * smoothstep(0.0, 0.5, high) + (deep - sunward) * 2.6, 0.0, 1.0);
+                    float lit1 = clamp(0.2 + 0.62 * smoothstep(0.0, 0.42, high) + clamp((deep - sunward) * 2.6, -0.3 * smoothstep(0.0, 0.2, high) - 0.08, 0.5), 0.0, 1.0);
                     vec3 c = mix(uCloudShadow, uCloudLit, lit1);
                     c += uGlowColor * uGlow * pow(sunDot, 7.0) * 0.4 * (1.0 - body * 0.6);
                     // (the far bank takes the air in front of it)

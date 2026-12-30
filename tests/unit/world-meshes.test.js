@@ -786,7 +786,8 @@ describe('Scenery', () => {
     const data = fakeData({ tiles: allTiles(0, 0, 0, 0), shape: () => 1000, zone: x => (road(x) ? 1 : 0) });
     const route = new WorldRoute(samplesOf(straight(400)), {});
     const ground = new WorldGround(route, data);
-    const forest = new Uint8Array(32 * 32).fill(1);
+    // (a wood on three cells of eight, about 390 trees, under TREE_CAP: a tile that is all wood holds near 960)
+    const forest = new Uint8Array(32 * 32).map((_, k) => (k * 3 % 8 < 3 ? 1 : 0));
     const tile = data.tile('0,0');
 
     test('the same tile has the same trees every time, in the same places', () => {
@@ -825,6 +826,14 @@ describe('Scenery', () => {
         expect(scenery.treeSites(tile, new Uint8Array(32 * 32).fill(3))).toEqual([]);
     });
 
+    // (a tile stopped planting at 350 trees, and the last rows of a full wood stood bare)
+    test('a tile that is all wood has trees to its last row, and more than one in some cells', () => {
+        const sites = new Scenery(ground, data).treeSites(tile, new Uint8Array(32 * 32).fill(1)), cells = new Map();
+        for (const t of sites) { const k = `${Math.floor(t.x / 16)},${Math.floor(t.z / 16)}`; cells.set(k, (cells.get(k) || 0) + 1); }
+        for (let row = 0; row < 32; row++) expect([...cells.keys()].filter(k => Number(k.split(',')[1]) === row).length).toBeGreaterThan(8);
+        expect(Math.max(...cells.values())).toBe(2);
+    });
+
     test('a tile is built nearest first within the caps, and freed without freeing the shared shapes', () => {
         const scenery = new Scenery(ground, data);
         const bike = { x: 100, z: 100 };
@@ -834,7 +843,7 @@ describe('Scenery', () => {
         const drawn = () => scenery.forest.children.filter(mesh => mesh.name.startsWith('trees:')).reduce((n, mesh) => n + mesh.count, 0);
         expect(drawn()).toBe(scenery.treeCount);
         expect(scenery.perTile.get('0,0').treeSites).toHaveLength(scenery.treeCount);
-        expect(scenery.treeCount).toBeLessThanOrEqual(Scenery.TREES_PER_TILE);
+        expect(scenery.treeCount).toBeLessThanOrEqual(Scenery.TREE_CAP);
         expect(scenery.triangles).toBeLessThanOrEqual(Scenery.TRIANGLE_CAP);
         const shape = scenery.forest.children[0].geometry;
         scenery.disposeTile('0,0');

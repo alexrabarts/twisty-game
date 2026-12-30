@@ -152,8 +152,12 @@ window.twistyDev = {
                 game.watchWindow(1);
                 env.update(p, s, null, Infinity);
                 env.streamer.pump(Infinity);
+                // (the woods' crown clumps come in with time too: every line-up of a photo showed bare hillsides)
+                if (game.stepSceneryView) game.stepSceneryView(1);
             }
+            for (let k = 0; env.farWoods && k < 60; k++) env.farWoods.update(camera.position);
         }
+        if (typeof GpuForest !== 'undefined' && GpuForest.on()) for (let k = 0; k < 2; k++) GpuForest.frame(game);
         let rows = null;
         if (mask) {
             const scene = game.scene;
