@@ -156,6 +156,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             out.h = tile.heights[b * n + a];
             out.zone = tile.zones[b * n + a];
             out.rail = tile.railBed ? tile.railBed[b * n + a] : 0;
+            out.way = tile.wayBed ? tile.wayBed[b * n + a] : 0;
             return out;
         }
         const ring = near.ring ? near : TerrainMesh.ring(tile, near);
@@ -176,11 +177,12 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             out.h = t.heights[b * n + a];
             out.zone = t.zones[b * n + a];
             out.rail = t.railBed ? t.railBed[b * n + a] : 0;
+            out.way = t.wayBed ? t.wayBed[b * n + a] : 0;
             return out;
         }
         out.h = tile.heights[Math.max(0, Math.min(last, j)) * n + Math.max(0, Math.min(last, i))];
         out.zone = tile.zones[Math.max(0, Math.min(last, j)) * n + Math.max(0, Math.min(last, i))];
-        out.rail = 0;
+        out.rail = out.way = 0;
         return out;
     }
 
@@ -608,6 +610,9 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
     static get LAY_REACH() { return 8; }
     // A road's strip holds the free nodes within this many nodes of it up at the batter (its own fill)
     static get LAY_HOLD() { return 3; }
+    // Past LAY_REACH nodes from every road and railway the limit eases, and LAY_NEAR nodes off it is gone: there a cliff is
+    // the mountain's own, and laid back at 52 degrees the walls of Lauterbrunnen lost 180 m of their height
+    static get LAY_NEAR() { return 11; }
     // How far a railway's bed gives where a step beside it asks for it: the bed's own bank covers that (RailMesh.bankDown),
     // and held to its full height the land beside a road under a railway stood steeper than it is laid anywhere else
     static get BED_GIVE_M() { return 1; }
@@ -625,6 +630,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
     //     road is laid back up the hillside), but for that never lower than a fill at the batter down from a strip
     //     within LAY_HOLD nodes: a road's own fill is not undercut by a fall of the land below it. A railway's bed
     //     (WorldRail.shapeTile, `railBed`) holds its fill the same way, and asks for no bank over or under it
+    //   Land farther than LAY_NEAR nodes from any road or railway, and from the end of the tiles, keeps its own height
     // A node is lowered by what lies within 2 x LAY_REACH + LAY_HOLD nodes of it only, read across the tile's edges
     // (`near`), so two tiles lay the nodes they share alike.
     // Returns {at(i, j)} the height of node (i, j) for i, j from -`margin` to 64 + `margin`, and `lowered`, a Map from
@@ -639,8 +645,11 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         const n = WorldData.TILE_N, cells = n - 1, c = WorldData.CELL_M, zones = WorldData.ZONE;
         const K = TerrainMesh.LAY_REACH, S = TerrainMesh.LAY_SLOPE, hold = TerrainMesh.LAY_HOLD, batter = RoadMesh.BATTER;
         const pad = margin + 2 * K + hold, span = cells + 2 * pad + 1, count = span * span;
-        const raw = new Float32Array(count), fixed = new Uint8Array(count);
-        const q = {};
+        const raw = new Float32Array(count), fixed = new Uint8Array(count), way = new Uint8Array(count);
+        const q = {}, side = k => (k < 0 ? -1 : k > cells ? 1 : 0);
+        // (beside a tile that is not here the far land goes on, its grid too coarse for a cliff: the rim of one stood there
+        // alone, a tower of rock on the skyline)
+        const lone = (i, j) => (side(i) || side(j)) && !(near && near.tiles[(side(j) + 1) * 3 + side(i) + 1]);
         for (let j = -pad; j <= cells + pad; j++) {
             if (j % 8 === 0) yield;
             for (let i = -pad; i <= cells + pad; i++) {
@@ -648,6 +657,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 TerrainMesh.node(tile, i, j, near, q);
                 raw[at] = q.h;
                 fixed[at] = q.zone === zones.road || q.zone === zones.bench || q.zone === zones.water ? 1 : q.rail ? 2 : 0;
+                way[at] = q.zone === zones.road || q.zone === zones.bench || q.rail || q.way || lone(i, j) ? 1 : 0;
             }
         }
         // The land's cut is made again each time a wall near it changes, and the nodes under it are then most often the
@@ -655,7 +665,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         // park shaped meanwhile is given its old land)
         const kept = TerrainMesh.laidKept || (TerrainMesh.laidKept = new Map()), name = `${tile.tx},${tile.tz},${margin}`, had = kept.get(name);
         let same = had ? count : 0;
-        for (let at = 0; at < same; at++) if (had.raw[at] !== raw[at] || had.fixed[at] !== fixed[at]) same = 0;
+        for (let at = 0; at < same; at++) if (had.raw[at] !== raw[at] || had.fixed[at] !== fixed[at] || had.way[at] !== way[at]) same = 0;
         if (same) {
             kept.delete(name);
             kept.set(name, had);
@@ -663,7 +673,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         }
         const keep = laid => {
             kept.delete(name);
-            kept.set(name, { raw, fixed, laid });
+            kept.set(name, { raw, fixed, way, laid });
             if (kept.size > TerrainMesh.LAY_KEPT) kept.delete(kept.keys().next().value);
             return laid;
         };
@@ -678,6 +688,21 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         }
         const lowered = new Map();
         if (!steps) return keep({ at: (i, j) => raw[(j + pad) * span + i + pad], lowered });
+        // How much steeper each node may stand over the one beside it: nodes from the nearest road or railway, counted the
+        // eight ways, and the limit's factor for them
+        const far = TerrainMesh.LAY_NEAR, away = new Uint8Array(count).fill(far);
+        for (let at = 0; at < count; at++) if (way[at]) away[at] = 0;
+        for (const back of [false, true]) {
+            yield;
+            for (let k = 0; k < count; k++) {
+                const at = back ? count - 1 - k : k, i = at % span, j = (at - i) / span, d = back ? 1 : -1;
+                let least = away[at];
+                if (i + d >= 0 && i + d < span) least = Math.min(least, away[at + d] + 1);
+                if (j + d >= 0 && j + d < span) for (let a = -1; a <= 1; a++) if (i + a >= 0 && i + a < span) least = Math.min(least, away[at + d * span + a] + 1);
+                away[at] = least;
+            }
+        }
+        const ease = Float32Array.from({ length: far + 1 }, (_, d) => (d <= K ? 1 : d >= far ? 1e6 : 1 + (d - K) * 2));
         // What the roads' strips ask of each node: the bank over a strip (`over`), the bank under one (`under`) and
         // the fill under one (`fill`)
         // (the falls over the distance from a strip's node, once each: this loop is half of the building of the land)
@@ -693,7 +718,8 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         for (let j = 0; j < span; j++) {
             if (j % 8 === 0) yield;
             for (let i = 0; i < span; i++) {
-                if (!fixed[j * span + i]) continue;
+                // (water far from every road asks for no bank either: a lake or a river may lie under a cliff)
+                if (!fixed[j * span + i] || away[j * span + i] >= far) continue;
                 const h = raw[j * span + i], bed = fixed[j * span + i] === 2;
                 for (let b = Math.max(0, j - K); b <= Math.min(span - 1, j + K); b++) {
                     const row = (b - j + K) * wide + K - i;
@@ -715,12 +741,13 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 for (let i = 0; i < span; i++) {
                     const at = j * span + i;
                     let y = now[at];
-                    if (fixed[at] !== 1) {
+                    if (fixed[at] !== 1 && away[at] < far) {
+                        const more = ease[away[at]];
                         for (let b = -1; b <= 1; b++) {
                             if (j + b < 0 || j + b >= span) continue;
                             for (let a = -1; a <= 1; a++) {
                                 if ((!a && !b) || i + a < 0 || i + a >= span) continue;
-                                const top = now[at + b * span + a] + rise[a && b ? 1 : 0];
+                                const top = now[at + b * span + a] + rise[a && b ? 1 : 0] * more;
                                 if (top < y) y = top;
                             }
                         }

@@ -229,6 +229,21 @@ describe('a stream as drawn', () => {
         expect(Streams.feet(Streams.decode({ runs: [run([[0, 0, 5], [4, 0, 0], [50, 0, 0]], [4, 4], [[0, 1]])] }))).toHaveLength(0);
     });
 
+    // (the Staubbach, 297 m: laid flat on the land it hid in its own rock)
+    test('a high fall widens as it falls and hangs off its rock; a low one does neither', () => {
+        const high = [[0, 100, 260], [90, 100, 255], [100, 100, 60], [200, 100, 58]], low = [[0, 100, 70], [90, 100, 68], [100, 100, 50], [200, 100, 48]];
+        const wall = top => (x => (x < 90 ? top : x > 100 ? 40 : top + (40 - top) * (x - 90) / 10));
+        const [a, b] = [[high, 240], [low, 58]].map(([line, top]) => { const r = Streams.decode({ runs: [run(line, [4, 4], [[1, 2]])] }), t = Streams.byTile(r); return { r: r[0], strip: Streams.strip(0, 0, t.get('0,0'), r, wall(top), all) }; });
+        const foot = r => r.x.findIndex(x => x >= 99);
+        expect(a.r.width[foot(a.r)]).toBeGreaterThan(a.r.width[0] + 4);
+        expect(b.r.width[foot(b.r)]).toBeLessThan(a.r.width[foot(a.r)]);
+        const p = a.strip.positions, land = wall(240);
+        let hung = 0;
+        for (let v = 0; v < p.length / 3; v++) if (p[v * 3] > 92 && p[v * 3] < 108 && p[v * 3 + 1] > land(p[v * 3]) + 1.5) hung++;
+        expect(hung).toBeGreaterThan(3);
+        for (let v = 0; v < p.length / 3; v++) expect(p[v * 3 + 1]).toBeLessThan(244);
+    });
+
     test('nothing stands in the water', () => {
         const held = { runs, hash: Streams.hashOf(runs) }, half = Streams.widthOf(4) / 2;
         expect(Streams.wet(held, 200, 100 + half * 0.9)).toBe(true);

@@ -296,6 +296,9 @@ class WorldEnvironment {
         this.ground.dams = this.dams;
         // (and the land between each lake and its dam's face made lake, on every tile: WorldDams.flood)
         if (this.dams) data.reshape(tile => this.dams.flood(tile));
+        // (and the ride's own way over a bridge or through a tunnel, where the land's zones know no road: the bank beside
+        // it is laid back as beside any road, TerrainMesh.laidBack)
+        data.reshape(tile => this.markWay(tile));
         this.physics = WorldPhysics;
         this.roadWidth = this.route.points.length ? this.route.points[0].width : 10;
         this.trusted = data.trusted;
@@ -544,6 +547,23 @@ class WorldEnvironment {
     // `cutsMade`: the land's cut was made for this build already (buildTileSteps)
     buildTile(key, lod, cutsMade = false) {
         return WorldStreamer.drain(this.landSteps(key, lod, cutsMade));
+    }
+
+    // The nodes of a tile next to the ride, into `tile.wayBed` (a tile the ride does not cross has none)
+    markWay(tile) {
+        const m = WorldData.TILE_M, n = WorldData.TILE_N;
+        if (!this.wayNodes) {
+            this.wayNodes = new Map();
+            for (const p of this.route.points) {
+                const tx = Math.floor(p.x / m), tz = Math.floor(p.z / m), key = `${tx},${tz}`;
+                if (!this.wayNodes.has(key)) this.wayNodes.set(key, new Set());
+                this.wayNodes.get(key).add(Math.round((p.z - tz * m) / WorldData.CELL_M) * n + Math.round((p.x - tx * m) / WorldData.CELL_M));
+            }
+        }
+        const nodes = this.wayNodes.get(tile.key);
+        if (!nodes) return;
+        tile.wayBed = new Uint8Array(n * n);
+        for (const k of nodes) tile.wayBed[k] = 1;
     }
 
     // The land's mesh in steps, a row of nodes at a time (TerrainMesh.buildSteps); the old mesh drawn until the new one

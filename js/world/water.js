@@ -86,7 +86,9 @@ class Water {
             { x: -19703, z: 1867, reachM: 1300, y: 1848, colour: [0.31, 0.47, 0.475], share: 0.75 },
             // under the Susten, a bright turquoise; and the lake above Göschenen
             { x: -11958, z: -10362, reachM: 700, y: 1932, colour: [0.27, 0.51, 0.55], share: 0.88 },
-            { x: -7999, z: -1598, reachM: 1800, y: 1789, colour: [0.28, 0.465, 0.48], share: 0.75 }
+            { x: -7999, z: -1598, reachM: 1800, y: 1789, colour: [0.28, 0.465, 0.48], share: 0.75 },
+            // the lake of Brienz, turquoise from the Aare and the Lütschine
+            { x: -48000, z: -9500, reachM: 9000, y: 564, colour: [0.21, 0.50, 0.54], share: 0.8 }
         ];
     }
     static get SILT_LEVEL_M() { return 25; }

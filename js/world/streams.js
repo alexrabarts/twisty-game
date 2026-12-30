@@ -33,6 +33,13 @@ class Streams {
     // The strip over the land (m), and over it at a fall, where the water stands off the rock
     static get LIFT_M() { return 0.06; }
     static get FALL_LIFT_M() { return 0.5; }
+    // A high fall comes away from its rock and spreads into a veil: from this slope on it stands off the face (m), and a
+    // drop of fromM or more widens it by `share` of the metres fallen, mostM at most (the Staubbach, 300 m, lay inside its
+    // cliff as a thread)
+    static get VEIL() { return { slope: [1.2, 2.5], offM: 2, mostOffM: 16, reachM: 6, rows: 5, fromM: 40, share: 0.05, mostM: 9 }; }
+    // The most a strip leans across itself (rise over run)
+    static get TILT() { return 1.2; }
+    static veilOf(slope) { const [a, b] = Streams.VEIL.slope, t = Math.min(1, Math.max(0, (slope - a) / (b - a))); return t * t * (3 - 2 * t); }
     // The water goes under a road: it fades out over this from the road's edge (m). A deck this far over it is a bridge
     static get ROAD_M() { return [0.3, 1.8]; }
     static get DECK_M() { return 2; }
@@ -45,7 +52,7 @@ class Streams {
     static get LOOK() {
         return {
             // clear mountain water over stones, its depths, foam, and the wet stones of the bank (sRGB)
-            shallow: [0.235, 0.29, 0.26], deep: [0.13, 0.24, 0.23], foam: [0.76, 0.80, 0.80], bank: [0.29, 0.28, 0.26],
+            shallow: [0.285, 0.295, 0.25], deep: [0.15, 0.215, 0.195], foam: [0.76, 0.80, 0.80], bank: [0.29, 0.28, 0.26],
             // a glacier's water, and the pale gravel it leaves
             milk: [0.47, 0.545, 0.54], gravel: [0.47, 0.46, 0.43],
             // a cut bank: the turf at its lip and the earth under it
@@ -122,8 +129,61 @@ class Streams {
                 if (out.km[i] >= Streams.LATE_KM[0]) out.width[i] += Streams.spreadOf(out.slope[i], out.width[i]);
                 if (i) out.travel[i] = out.travel[i - 1] + (rows.along[i] - rows.along[i - 1]) * 2 / (Streams.speedOf(out.slope[i - 1], out.width[i - 1]) + Streams.speedOf(out.slope[i], out.width[i]));
             }
+            Streams.spread(out);
             return out;
         });
+    }
+
+    // A fall's height at row k: the straight drop from its mapped lip to its foot, or the land where that stands higher.
+    // (Read off the land alone, the Staubbach fell 60 m in the cliff's top and ran down the scree for the rest)
+    // It starts no higher than the land drawn at its lip (`land`)
+    static fallY(run, k, h, land) {
+        if (h === null) return run.y[k];
+        const veil = Streams.veilOf(run.slope[k]);
+        if (veil === 0 || run.y[k] <= h) return h;
+        let lip = k;
+        while (lip > 0 && run.slope[lip - 1] >= Streams.VEIL.slope[0]) lip--;
+        const top = land(run.x[lip], run.z[lip]);
+        return h + Math.max(0, Math.min(run.y[k], top === null ? h : top) - h) * veil;
+    }
+
+    // Where a row of a fall hangs: { sx, sz } across the cliff and { fx, fz } out from it (the rock's own way of looking,
+    // evened over the rows round it, not the mapped line's: the line comes down askew, and one half of the water was in
+    // the rock), and `off`, how far out the rock no longer hides any of it (m)
+    static hang(run, i, land) {
+        const V = Streams.VEIL, r = V.reachM, lookAt = k => {
+            const x = run.x[k], z = run.z[k], a = land(x + r, z), b = land(x - r, z), c = land(x, z + r), d = land(x, z - r);
+            return a === null || b === null || c === null || d === null ? [0, 0] : [b - a, d - c];
+        };
+        const lo = Math.max(0, i - V.rows), hi = Math.min(run.n - 1, i + V.rows);
+        let fx = 0, fz = 0;
+        for (let k = lo; k <= hi; k++) if (run.slope[k] >= V.slope[0]) { const [x, z] = lookAt(k); fx += x; fz += z; }
+        const l = Math.hypot(fx, fz);
+        if (l < 1) { fx = run.sz[i]; fz = -run.sx[i]; } else { fx /= l; fz /= l; }
+        const sx = -fz, sz = fx, clear = k => {
+            const half = run.width[k] / 2, y = Streams.fallY(run, k, land(run.x[k], run.z[k]), land);
+            for (let off = V.offM; off < V.mostOffM; off += 1.5) {
+                if ([-half, 0, half].every(side => { const h = land(run.x[k] + fx * (off - 1.5) + sx * side, run.z[k] + fz * (off - 1.5) + sz * side); return h === null || h < y + 0.5; })) return off;
+            }
+            return V.mostOffM;
+        };
+        let sum = 0, count = 0;
+        for (let k = lo; k <= hi; k++) if (run.slope[k] >= V.slope[0]) { sum += clear(k); count++; }
+        return { fx, fz, sx, sz, off: count ? Math.max(sum / count, clear(i)) : V.offM };
+    }
+
+    // The veil of each high fall of a run
+    static spread(run) {
+        const V = Streams.VEIL;
+        for (let i = 0; i < run.n; i++) {
+            if (run.slope[i] < V.slope[0]) continue;
+            let end = i;
+            while (end + 1 < run.n && run.slope[end + 1] >= V.slope[0]) end++;
+            // (a dry one has none)
+            const least = Streams.LATE_KM[run.fall.some(f => f) ? 1 : 0];
+            if (run.y[i] - run.y[end] >= V.fromM && run.km[end] >= least) for (let k = i; k <= end; k++) run.width[k] += Math.min(V.mostM, V.share * (run.y[i] - run.y[k]));
+            i = end;
+        }
     }
 
     // The runs that hold water in late summer, each from where enough stream has come together
@@ -299,27 +359,37 @@ class Streams {
             for (const place of places) {
                 const i = Math.min(run.n - 1, Math.floor(place)), part = place - i, whole = part === 0;
                 const of = line => (whole ? line[i] : line[i] + (line[i + 1] - line[i]) * part);
-                const x = of(run.x), z = of(run.z), half = of(run.width) / 2, wide = half * 1.35 + 0.5, sx = of(run.sx), sz = of(run.sz);
-                const slope = of(run.slope), white = Streams.whiteOf(slope), at = land(x, z), y = at === null ? of(run.y) : at;
+                const x = of(run.x), z = of(run.z), half = of(run.width) / 2, wide = half * 1.35 + 0.5;
+                let sx = of(run.sx), sz = of(run.sz);
+                const slope = of(run.slope), white = Streams.whiteOf(slope), at = land(x, z), rise = k => { const h = land(run.x[k], run.z[k]); return h === null ? 0 : Streams.fallY(run, k, h, land) - h; };
+                const y = at === null ? of(run.y) : slope >= Streams.VEIL.slope[0] ? at + (whole ? rise(i) : rise(i) + (rise(i + 1) - rise(i)) * part) : at;
                 // The stream's two ends taper: it rises out of the ground, and runs into a lake or a bigger water
                 const taper = Math.min(1, (place + 0.35) / 2);
                 // Over the land, and over the rise of the land between this row and the next: a chord cuts a hump
                 let hump = 0;
+                const veil = Streams.veilOf(slope), hang = veil > 0 ? Streams.hang(run, i, land) : null, off = hang ? hang.off * veil : 0;
                 for (const j of whole ? [i - 1, i + 1] : [i, i + 1]) {
                     if (at === null || j < 0 || j >= run.n) continue;
                     const there = land(run.x[j], run.z[j]), mid = land((x + run.x[j]) / 2, (z + run.z[j]) / 2);
                     if (there !== null && mid !== null) hump = Math.max(hump, mid - (at + there) / 2);
                 }
                 const lift = Streams.LIFT_M + Math.min(1, hump) + Streams.FALL_LIFT_M * Math.max(0, white - 0.85) / 0.15;
-                const nl = Math.hypot(1, slope), fx = sz, fz = -sx, base = positions.length / 3;
+                if (hang) {
+                    const way = hang.sx * sx + hang.sz * sz < 0 ? -1 : 1, ax = sx + (hang.sx * way - sx) * veil, az = sz + (hang.sz * way - sz) * veil, l = Math.hypot(ax, az) || 1;
+                    sx = ax / l; sz = az / l;
+                }
+                const nl = Math.hypot(1, slope), fx = hang ? hang.fx : sz, fz = hang ? hang.fz : -sx, base = positions.length / 3;
                 // (read at each point across the water: a river beside a road, its middle well clear, lay over the tarmac)
                 let row = 0;
                 for (let c = 0; c <= parts; c++) {
                     const side = c * 2 / parts - 1, px = x + sx * wide * side, pz = z + sz * wide * side;
-                    const found = side === 0 ? y : land(px, pz), h = found === null ? y : found;
+                    // (on a cliff the land a few metres to the side is far up or down it: a fall's two edges fall with its middle)
+                    const found = side === 0 ? y : land(px, pz), tilt = Math.abs(wide * side) * Streams.TILT;
+                    // (and a brook along a cliff's lip hung one side of its strip down the whole of it)
+                    const h = found === null ? y : Math.min(y + tilt, Math.max(y - tilt, found + (y - found) * veil));
                     const cover = open(px, pz, h) * taper;
                     row = Math.max(row, cover);
-                    positions.push(px - ox, h + lift, pz - oz);
+                    positions.push(px - ox + fx * off, h + lift, pz - oz + fz * off);
                     normals.push(fx * slope / nl, 1 / nl, fz * slope / nl);
                     flow.push(of(run.travel), wide * side, half, white);
                     strip.push(sx, sz, wide, cover);
