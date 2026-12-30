@@ -98,9 +98,10 @@ class Water {
     }
     static get SILT_LEVEL_M() { return 25; }
     // The silt at each vertex of a tile's surface: linear r, g, b and the share (0 off these lakes)
-    static siltOf(positions, ox, oz) {
+    // `size`: how far the positions reach from (ox, oz); a mesh of many tiles gives none, and every lake is asked
+    static siltOf(positions, ox, oz, size = Infinity) {
         const out = new Float32Array(positions.length / 3 * 4), linear = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-        const rows = Water.SILT.filter(l => Math.hypot(ox + WorldData.TILE_M / 2 - l.x, oz + WorldData.TILE_M / 2 - l.z) < l.reachM + WorldData.TILE_M);
+        const rows = Water.SILT.filter(l => Math.hypot(ox + size / 2 - l.x, oz + size / 2 - l.z) < l.reachM + size || size === Infinity);
         for (let k = 0; rows.length && k * 3 < positions.length; k++) {
             const x = positions[k * 3] + ox, y = positions[k * 3 + 1], z = positions[k * 3 + 2] + oz;
             const lake = rows.find(l => Math.abs(y - l.y) < Water.SILT_LEVEL_M && Math.hypot(x - l.x, z - l.z) < l.reachM);
@@ -717,7 +718,7 @@ diffuseColor.rgb = mix(mix(uWaterShallow, uWaterDeep, waterDepth), vWaterSilt.rg
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(surface.positions, 3));
         geometry.setAttribute('aWater', new THREE.BufferAttribute(surface.water, 2));
-        geometry.setAttribute('aSilt', new THREE.BufferAttribute(Water.siltOf(surface.positions, tile.tx * WorldData.TILE_M, tile.tz * WorldData.TILE_M), 4));
+        geometry.setAttribute('aSilt', new THREE.BufferAttribute(Water.siltOf(surface.positions, tile.tx * WorldData.TILE_M, tile.tz * WorldData.TILE_M, WorldData.TILE_M), 4));
         const normals = new Float32Array(surface.positions.length);
         for (let k = 1; k < normals.length; k += 3) normals[k] = 1;
         geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));

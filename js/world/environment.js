@@ -441,7 +441,8 @@ class WorldEnvironment {
         if (this.data.far) {
             // The far grid and the mountains round it out to 40 km (the camera's far plane reaches them,
             // WorldEnvironment.FAR_PLANE_M), each grid closed onto the level round it (FarLand.join)
-            const far = yield* FarLand.assembleSteps(this.data.far, this.data.farCover, this.data.farSink, this.data.farLevels || []);
+            const far = yield* FarLand.assembleSteps(this.data.far, this.data.farCover, this.data.farSink, this.data.farLevels || [],
+                (x, z) => this.hasTileData(`${Math.floor(x / WorldData.TILE_M)},${Math.floor(z / WorldData.TILE_M)}`));
             this.horizon = far.horizon;
             this.farLand = far.levels;
             this.triangleCount += far.triangles;

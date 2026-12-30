@@ -209,6 +209,11 @@ describe('the waves', () => {
 });
 
 // The photos: the Grimsel's lake is pale with ground rock from shore to shore, the small one on the pass is clear
+test('a mesh of many tiles has the silt of every lake it reaches', () => {
+    const out = Water.siltOf(new Float32Array(Water.SILT.flatMap(l => [l.x + 30000, l.y, l.z])), -30000, 0);
+    Water.SILT.forEach((l, k) => expect(out[k * 4 + 3]).toBeCloseTo(l.share, 5));
+});
+
 test('a lake that a glacier feeds is pale, by its place and its level; the one on the pass is not', () => {
     const at = (x, y, z) => { const tx = Math.floor(x / M), tz = Math.floor(z / M); return [...Water.siltOf(new Float32Array([x - tx * M, y, z - tz * M]), tx * M, tz * M)]; };
     expect(at(-21000, 1908, 7300)[3]).toBeGreaterThan(0.8);
