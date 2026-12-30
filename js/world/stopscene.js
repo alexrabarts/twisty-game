@@ -503,9 +503,13 @@ class StopScene {
         coming = lead.map(l => l.r);
         this.left = riders.filter(r => !coming.includes(r));
         // (the player's bay is its own; the crew's are the rest in the row's order, by when each comes in)
+        // (places found one by one fill the furthest in first, and the way into each is clear only of those before it:
+        // riders who came before the player stood on its way in for good, so then everyone takes the next one free)
+        const turn = lead.findIndex(l => l.r === player), inTurn = turn > 0 && !!(stop.slots[0] && stop.slots[0].way);
         const crewBays = order.slice(1);
+        if (inTurn) this.playerBay = turn;
         let next = 0;
-        const bayOf = r => (r === player ? exit : crewBays[next++]);
+        const bayOf = r => (inTurn ? next++ : r === player ? exit : crewBays[next++]);
         this.riders = lead.map(({ r, raw, early: first }) => {
             const k = bayOf(r);
             const slot = plan.bays[k];
@@ -811,13 +815,8 @@ class StopScene {
         if (!rider || !bike.arms || !bike.legs || !bike.riderBasePos) return false;
         const group = r.player ? bike.group : bike.bikeGroup;
         r.kept = { position: rider.position.clone(), quaternion: rider.quaternion.clone() };
-        // The visor up (the owner: helmets on, visors up; no face is modelled, so the open helmet shows its dark inside)
-        if (bike.visor) {
-            r.kept.visor = { position: bike.visor.position.clone(), rotation: bike.visor.rotation.clone() };
-            bike.visor.rotation.x -= StopScene.VISOR_UP;
-            bike.visor.position.y += 0.05;
-            bike.visor.position.z -= 0.02;
-        }
+        // The visor up (the owner: helmets on, visors up)
+        r.kept.visor = StopScene.openHelmet(bike);
         const lean = (bike.riderSpec && bike.riderSpec.torsoLean) || 0;
         const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.5, 0));
         const upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean, 0, 0));
@@ -825,15 +824,7 @@ class StopScene {
         // (in a car bay shared with others there is no room between the bikes: it stands behind its own)
         rider.position.set(bike.riderBasePos.x + (r.close ? 0.25 : StopScene.STAND_SIDE_M), bike.riderBasePos.y, bike.riderBasePos.z - (r.close ? StopScene.STAND_BACK_M : 0.15));
         group.updateMatrixWorld(true);
-        // World down in the rider's own axes
-        const into = rider.getWorldQuaternion(new THREE.Quaternion()).invert();
-        const down = new THREE.Vector3(0, -1, 0).applyQuaternion(into);
-        const ahead = new THREE.Vector3(0, 0, 1);
-        for (const side of [-1, 1]) {
-            const leg = bike.legs[side], arm = bike.arms[side];
-            leg.place(leg.root.clone().addScaledVector(down, leg.reach * 0.97).add(new THREE.Vector3(side * 0.03, 0, 0)), null);
-            arm.place(arm.root.clone().addScaledVector(down, arm.reach * 0.9).addScaledVector(ahead, 0.06).add(new THREE.Vector3(side * 0.04, 0, 0)), null);
-        }
+        StopScene.hang(bike);
         // The boots on the ground where the rider stands
         rider.updateMatrixWorld(true);
         const foot = rider.localToWorld(bike.legs[-1].at().clone());
@@ -846,16 +837,75 @@ class StopScene {
         return true;
     }
 
+    // The visor turned up, a head in the opening: a black balaclava, a band of skin and dark glasses, nobody's likeness.
+    // Returns what shutHelmet() needs to put it back, or null for a helmet with no visor of its own
+    static openHelmet(bike) {
+        const { visor } = bike;
+        if (!visor) return null;
+        const kept = { position: visor.position.clone(), rotation: visor.rotation.clone(), head: null };
+        visor.rotation.x -= StopScene.VISOR_UP;
+        visor.position.y += 0.05;
+        visor.position.z -= 0.02;
+        if (visor.parent) {
+            kept.head = StopScene.head();
+            visor.parent.add(kept.head);
+        }
+        return kept;
+    }
+
+    static shutHelmet(bike, kept) {
+        if (!kept || !bike.visor) return;
+        bike.visor.position.copy(kept.position);
+        bike.visor.rotation.copy(kept.rotation);
+        if (kept.head && kept.head.parent) kept.head.parent.remove(kept.head);
+        kept.head = null;
+    }
+
+    // One geometry and one material for every head: they are kept for the page
+    static head() {
+        if (!StopScene.headParts) {
+            const geometry = new THREE.SphereGeometry(1, 40, 30), at = geometry.attributes.position, colors = new Float32Array(at.count * 3);
+            const cloth = new THREE.Color(0x141519), skin = new THREE.Color(0xa87a5e), glass = new THREE.Color(0x07080a);
+            for (let i = 0; i < at.count; i++) {
+                const x = at.getX(i), y = at.getY(i), z = at.getZ(i), front = z > 0.1;
+                // (two lenses with a bridge between, inside the band the cloth leaves open; the nose under them)
+                const lens = front && y > -0.02 && y < 0.3 && (Math.abs(Math.abs(x) - 0.42) < 0.3 || y > 0.14);
+                const open = front && y > -0.2 && y < 0.36 && Math.abs(x) < 0.86;
+                const nose = front && !lens ? Math.exp(-(((x / 0.13) ** 2) + ((y + 0.1) / 0.13) ** 2)) * 0.16 : 0;
+                (lens ? glass : open ? skin : cloth).toArray(colors, i * 3);
+                const out = 1 + (lens ? 0.05 : 0) + nose;
+                at.setXYZ(i, x * 0.082 * out, y * 0.108, z * 0.094 * out + 0.012);
+            }
+            geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            geometry.computeVertexNormals();
+            StopScene.headParts = { geometry, material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 }) };
+        }
+        const mesh = new THREE.Mesh(StopScene.headParts.geometry, StopScene.headParts.material);
+        mesh.name = 'head';
+        return mesh;
+    }
+
+    // The limbs of a rider who stands: the legs straight down, the arms at the sides
+    static hang(bike) {
+        // World down in the rider's own axes
+        bike.rider.updateMatrixWorld(true);
+        const into = bike.rider.getWorldQuaternion(new THREE.Quaternion()).invert();
+        const down = new THREE.Vector3(0, -1, 0).applyQuaternion(into);
+        const ahead = new THREE.Vector3(0, 0, 1);
+        for (const side of [-1, 1]) {
+            const leg = bike.legs[side], arm = bike.arms[side];
+            leg.place(leg.root.clone().addScaledVector(down, leg.reach * 0.97).add(new THREE.Vector3(side * 0.03, 0, 0)), null);
+            arm.place(arm.root.clone().addScaledVector(down, arm.reach * 0.9).addScaledVector(ahead, 0.06).add(new THREE.Vector3(side * 0.04, 0, 0)), null);
+        }
+    }
+
     // Back on the bike as built
     static seat(r) {
         const bike = r.bike, rider = bike.rider;
         if (!r.stood || !r.kept || !rider) return;
         rider.position.copy(r.kept.position);
         rider.quaternion.copy(r.kept.quaternion);
-        if (r.kept.visor && bike.visor) {
-            bike.visor.position.copy(r.kept.visor.position);
-            bike.visor.rotation.copy(r.kept.visor.rotation);
-        }
+        StopScene.shutHelmet(bike, r.kept.visor);
         for (const side of [-1, 1]) {
             if (bike.legs && bike.legs[side]) bike.legs[side].rest();
             if (bike.arms && bike.arms[side]) bike.arms[side].rest();

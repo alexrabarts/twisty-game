@@ -388,9 +388,10 @@ def parasol():
 def cat():
     """A cat sitting, ginger over white, 0.42 m high, its face toward -z."""
     sh = Shape("cat", SEED + 8)
+    sh.rounded = True
     white, dark = hexc(0xE8E2D8), hexc(0x2C2620)
 
-    def ball(c, r, colour, rows=7, sides=12):
+    def ball(c, r, colour, rows=12, sides=20):
         """An ellipsoid; `colour` is a function of the way out of it."""
         c = Vector(c)
         at = lambda i, k: Vector((math.sin(math.pi * i / rows) * math.cos(2 * math.pi * k / sides), math.cos(math.pi * i / rows), math.sin(math.pi * i / rows) * math.sin(2 * math.pi * k / sides)))
@@ -402,7 +403,7 @@ def cat():
                 elif i == rows - 1:
                     ways = ways[:3]
                 mid = sum(ways, Vector()) / len(ways)
-                sh.face([c + Vector((v.x * r[0], v.y * r[1], v.z * r[2])) for v in ways], sh.jitter(colour(mid), 0.05), mid)
+                sh.face([c + Vector((v.x * r[0], v.y * r[1], v.z * r[2])) for v in ways], sh.jitter(colour(mid), 0.02), mid)
 
     ball((0, 0.13, 0.05), (0.1, 0.14, 0.13), lambda v: GINGER if v.y > 0.1 and v.z > -0.35 else white)
     ball((0, 0.2, -0.03), (0.07, 0.12, 0.075), lambda v: white if v.z < 0.1 else GINGER)
@@ -411,12 +412,17 @@ def cat():
         pts = [(x - 0.02, 0.38, -0.05), (x + 0.02, 0.38, -0.05), (x * 1.15, 0.43, -0.045)]
         sh.face(pts, GINGER, (0, 0, -1))
         sh.face([(p[0], p[1], p[2] + 0.012) for p in pts], GINGER, (0, 0, 1))
-        sh.box((x * 0.62 - 0.007, 0.35, -0.114), (x * 0.62 + 0.007, 0.364, -0.105), hexc(0xB9A23C), skip=("+z",))
-        sh.tube((x, 0.0, -0.085), (x, 0.16, -0.05), 0.018, 0.022, white, sides=6)
-    sh.box((-0.006, 0.332, -0.118), (0.006, 0.34, -0.108), hexc(0xC98A80), skip=("+z",))
+        ball((x * 0.62, 0.355, -0.103), (0.0105, 0.009, 0.007), lambda v: hexc(0xA8B04A), rows=6, sides=10)
+        ball((x * 0.62, 0.355, -0.1085), (0.0032, 0.0075, 0.003), lambda v: hexc(0x101010), rows=4, sides=6)
+        sh.tube((x, 0.0, -0.085), (x, 0.16, -0.05), 0.018, 0.022, white, sides=10)
+        ball((x, 0.012, -0.095), (0.02, 0.014, 0.028), lambda v: white, rows=6, sides=10)
+    # The muzzle, two cheeks and the nose between
+    for x in (-0.013, 0.013):
+        ball((x, 0.327, -0.105), (0.017, 0.013, 0.014), lambda v: white, rows=6, sides=10)
+    ball((0, 0.338, -0.1175), (0.0065, 0.0045, 0.004), lambda v: hexc(0xC98A80), rows=5, sides=8)
     points = [(0.08, 0.025, 0.13), (0.15, 0.02, 0.06), (0.14, 0.02, -0.05), (0.07, 0.02, -0.1)]
     for a, b in zip(points, points[1:]):
-        sh.tube(a, b, 0.02, 0.018, GINGER, sides=6)
+        sh.tube(a, b, 0.02, 0.018, GINGER, sides=10)
     return sh
 
 

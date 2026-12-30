@@ -384,6 +384,7 @@ class WorldEnvironment {
                 disposeSide: k => this.disposeSide(k)
             }
         });
+        data.inUse = k => this.sideMeshes.has(Number(k));
         this.guide = new WorldGuide(this);
     }
 
@@ -4081,7 +4082,8 @@ class WorldEnvironment {
         if (this.cleftRows) this.cleftRows.clear();
         this.ground.setSideEdges([...this.sideEdges.values()].flat());
         // The ride sections built before this chunk's roads were known keep out of them now
-        this.rebuildWaiting(`chunk:${k}`);
+        // (only when its rows are here: what waits for them would wait again)
+        if (this.data.chunks.has(k)) this.rebuildWaiting(`chunk:${k}`);
         // and those built before its roads were drawn pave the junctions with them now (edgeFoot `gore` reads the
         // side roads as they are drawn, which a section built first could not): the browser builds the ride first
         this.reworkRoads(box);

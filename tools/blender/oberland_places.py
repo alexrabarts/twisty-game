@@ -35,18 +35,36 @@ STONE = hexc(0x5A5348)
 
 def swan():
     sh = Shape("swan", SEED + 1)
-    WHITE, SHADE = hexc(0xD8D6CF), hexc(0xC4C1B8)
+    sh.rounded = True
+    WHITE, SHADE = hexc(0xE2E0DA), hexc(0xCFCCC4)
     # The body: a long hull that lifts to the tail, the wings folded over it
-    ball(sh, (0, 0.13, 0.05), 0.2, WHITE, rows=8, sides=12, squash=(0.95, 0.85, 1.9), vary=0.03)
+    ball(sh, (0, 0.13, 0.05), 0.2, WHITE, rows=12, sides=20, squash=(0.95, 0.85, 1.9), vary=0.015)
     for s in (1, -1):
-        ball(sh, (0.115 * s, 0.2, 0.13), 0.17, SHADE, rows=6, sides=9, squash=(0.5, 0.75, 1.75), vary=0.06)
-    limb(sh, [((0, 0.24, 0.34), 0.075), ((0, 0.33, 0.55), 0.02)], WHITE, sides=6)
-    neck = [((0, 0.17, -0.25), 0.085), ((0, 0.33, -0.36), 0.062), ((0, 0.52, -0.34), 0.05), ((0, 0.67, -0.29), 0.045), ((0, 0.75, -0.35), 0.045), ((0, 0.73, -0.44), 0.05)]
-    limb(sh, neck, WHITE, sides=8)
-    limb(sh, [((0, 0.725, -0.475), 0.03), ((0, 0.655, -0.56), 0.014)], hexc(0xB9562A), sides=6)
-    ball(sh, (0, 0.755, -0.485), 0.024, hexc(0x1B1B1C), rows=4, sides=6)
+        ball(sh, (0.1 * s, 0.2, 0.13), 0.17, WHITE, rows=10, sides=14, squash=(0.52, 0.72, 1.75), vary=0.02)
+        # (the long feathers of the wing, three laid over each other)
+        for n in range(3):
+            ball(sh, ((0.1 - 0.022 * n) * s, 0.235 + 0.022 * n, 0.3 + 0.045 * n), 0.13, mix(WHITE, SHADE, 0.35 + 0.3 * (n % 2)), rows=7, sides=9, squash=(0.24, 0.3, 1.3), vary=0.02)
+    limb(sh, [((0, 0.24, 0.34), 0.075), ((0, 0.33, 0.55), 0.02)], WHITE, sides=9)
+    # The neck: a curve through its bends, slimmer to the head
+    bends = [Vector(v) for v in ((0, 0.1, -0.16), (0, 0.17, -0.25), (0, 0.33, -0.36), (0, 0.52, -0.34), (0, 0.67, -0.29), (0, 0.765, -0.33), (0, 0.76, -0.41), (0, 0.735, -0.46))]
+    thick = (0.095, 0.085, 0.062, 0.05, 0.045, 0.045, 0.048, 0.042)
+
+    def bend(i, t):
+        a, b, c, d = (bends[max(0, min(len(bends) - 1, i + k))] for k in (-1, 0, 1, 2))
+        return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
+
+    neck = [(bend(i, n / 4), thick[i] + (thick[i + 1] - thick[i]) * n / 4) for i in range(1, 7) for n in range(4)] + [(bends[-1], thick[-1])]
+    ring = lambda at, along, r: [at + Vector((1, 0, 0)) * math.cos(2 * math.pi * k / 12) * r + Vector((1, 0, 0)).cross(along) * math.sin(2 * math.pi * k / 12) * r for k in range(12)]
+    rings = [ring(at, ((neck[min(i + 1, len(neck) - 1)][0]) - neck[max(0, i - 1)][0]).normalized(), r) for i, (at, r) in enumerate(neck)]
+    for i, (a, b) in enumerate(zip(rings, rings[1:])):
+        for k in range(12):
+            quad = [a[k], a[(k + 1) % 12], b[(k + 1) % 12], b[k]]
+            sh.face(quad, sh.jitter(WHITE, 0.012), sum(quad, Vector()) / 4 - (neck[i][0] + neck[i + 1][0]) / 2)
+    ball(sh, (0, 0.755, -0.425), 0.05, WHITE, rows=8, sides=12, squash=(0.86, 0.86, 1.2), vary=0.012)
+    limb(sh, [((0, 0.735, -0.47), 0.026), ((0, 0.685, -0.545), 0.02), ((0, 0.66, -0.575), 0.012)], hexc(0xC05A24), sides=9)
+    ball(sh, (0, 0.762, -0.487), 0.02, hexc(0x1B1B1C), rows=6, sides=8)
     for s in (1, -1):
-        ball(sh, (0.042 * s, 0.75, -0.455), 0.01, hexc(0x141414), rows=3, sides=5)
+        limb(sh, [((0.03 * s, 0.75, -0.478), 0.007), ((0.037 * s, 0.752, -0.452), 0.008)], hexc(0x1B1B1C), sides=6)
     return sh
 
 
@@ -130,11 +148,17 @@ def walnut():
 
 def napper():
     sh = Shape("napper", SEED + 5)
+    sh.rounded = True
     BLACK, JEAN = hexc(0x1E1F22), hexc(0x24262B)
     person(sh, (-0.86, 0.17, 0.0), Vector((-0.45, 0.17, 0)), Vector((0.08, 0.14, 0)),
            [((-0.5, 0.18, -0.2), (-0.22, 0.12, -0.36), (-0.12, 0.3, -0.12)), ((-0.5, 0.18, 0.2), (-0.22, 0.12, 0.36), (-0.12, 0.3, 0.08))],
            [((0.12, 0.14, -0.1), (0.5, 0.52, -0.12), (0.72, 0.09, -0.12)), ((0.12, 0.14, 0.1), (0.56, 0.47, 0.13), (0.86, 0.09, 0.14))],
            BLACK, JEAN, [(0.88, 0.05, -0.13), (1.02, 0.05, 0.15)], hair=hexc(0x2A211B), face=(0, 1, 0))
+    # Dark glasses against the sun, and the nose
+    ball(sh, (-0.845, 0.268, 0), 0.02, hexc(0xA07A62), rows=5, sides=7, squash=(1.2, 1.0, 0.8))
+    for s in (1, -1):
+        ball(sh, (-0.885, 0.262, 0.037 * s), 0.034, hexc(0x141517), rows=6, sides=10, squash=(0.7, 0.5, 1.0), vary=0)
+        sh.beam((-0.89, 0.255, 0.066 * s), (-0.9, 0.18, 0.1 * s), (0.008, 0.012), hexc(0x141517))
     return sh
 
 

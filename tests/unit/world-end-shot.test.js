@@ -26,8 +26,8 @@ async function shot(id, group) {
 
 describe('the end of every leg, one shot', () => {
     for (const id of stagesFor()) {
-        for (const group of ['kept', 'far']) {
-            test(`${id}, the group ${group === 'kept' ? 'kept up' : 'far behind'}`, async () => {
+        for (const group of ['kept', 'far', 'early']) {
+            test(`${id}, the group ${group === 'kept' ? 'kept up' : group === 'far' ? 'far behind' : 'there before the player'}`, async () => {
                 const out = await shot(id, group);
                 if (out.error) throw new Error(out.error);
                 // (what the shot was, for the report: the bays, the view, its times)

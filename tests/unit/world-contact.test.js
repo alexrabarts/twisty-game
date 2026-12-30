@@ -249,7 +249,7 @@ describe('the player and one rider', () => {
         }
     });
 
-    test('riding into a rider\'s back at 8 m/s more crashes the player with the rider\'s name as the cause; the rider slows, shakes and rides on', () => {
+    test('riding into a rider\'s back at 8 m/s more crashes the player with the rider\'s name as the cause; the rider slows, shakes, rides on and pulls up ahead', () => {
         // The same rider with nobody near: its speed at each place up the road
         const alone = crewOf([STRAIGHT_S]).motorcycles[0], pace = [];
         for (let f = 0; f < 60 * 14; f++) {
@@ -303,20 +303,24 @@ describe('the player and one rider', () => {
         expect(traffic.update(DT, again.position, null, again).rider).toBeUndefined();
         expect(again.crashed).toBe(false);
         run(C.crash.slowS - 1);
-        // It slowed hard and shook, and never stopped
+        // It slowed hard and shook, and never stopped in the player's way (it is braking for its place ahead by now)
         expect(least).toBeLessThan(before * 0.5);
-        expect(least).toBeGreaterThan(before * C.crash.slowTo - 0.5);
+        expect(least).toBeGreaterThan(5);
         expect(shake).toBeGreaterThan(0.05);
         expect(shake).toBeLessThanOrEqual(C.crash.wobble + 1e-9);
-        // A few seconds on it is back at its pace, well up the road, upright and solid again
-        run(5);
-        expect(sOf(bike)).toBeLessThan(pace[pace.length - 1].s);
-        expect(bike.currentSpeed).toBeGreaterThan(paceAt(sOf(bike)) * 0.9);
-        expect(sOf(bike) - from).toBeGreaterThan(40);
-        expect(Math.abs(bike.bikeGroup.rotation.z - bike.leanAngle - (bike.groundRoll || 0))).toBe(0);
-        expect(t).toBeGreaterThan(C.crash.ghostS);
-        const later = playerAt(bike.bikeGroup.position.x, bike.bikeGroup.position.z, bike.bikeGroup.rotation.y, bike.currentSpeed, bike.bikeGroup.position.y);
-        expect(traffic.update(DT, later.position, null, later).rider).toMatchObject({ kind: 'bump' });
+        // A few seconds on it stands at the kerb ahead of the fallen player, upright (CrewGroup: the group pulls up
+        // ahead, not behind)
+        run(12);
+        expect(bike.currentSpeed).toBeLessThan(0.1);
+        const ahead = sOf(bike) - s;
+        expect(ahead).toBeGreaterThan(12);
+        expect(ahead).toBeLessThan(90);
+        // (stood on its foot, a little over to that side)
+        expect(Math.abs(bike.bikeGroup.rotation.z - bike.leanAngle - (bike.groundRoll || 0))).toBeLessThan(0.15);
+        // (while it waits for the fallen player nobody can ride into it again, CrewGroup's `crash` ride)
+        const later = playerAt(bike.bikeGroup.position.x, bike.bikeGroup.position.z, bike.bikeGroup.rotation.y, 2, bike.bikeGroup.position.y);
+        expect(traffic.update(DT, later.position, null, later).rider).toBeFalsy();
+        expect(later.crashed).toBeFalsy();
     });
 
     test('a nudge of a rider\'s back wheel at 2 m/s more is a bump: the player is set back clear at the rider\'s speed', () => {

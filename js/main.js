@@ -5081,6 +5081,13 @@ class Game {
                 this.soundManager.update(sound);
             }
         }
+        // The cut-away shots from the photos of the place, once the view has been held and before the card (Moments)
+        if (frame.card && !scene.card && typeof Moments !== 'undefined') {
+            if (!scene.moments) scene.moments = new Moments(scene, this.environment, this.scene, this.sights);
+            if (scene.skipped) scene.moments.end();
+            const cut = scene.moments.step(dt);
+            if (cut) { frame.camera = cut; frame.card = false; }
+        }
         // The camera on its shot (EndShot.Camera): its place, aim, roll and lens, with no step from the chase camera
         const cam = frame.camera, camera = this.camera;
         if (camera.aspect !== scene.aspect) scene.resize(camera.aspect);
@@ -5180,6 +5187,7 @@ class Game {
         const scene = this.stopScene;
         if (!scene) return;
         this.stopScene = null;
+        if (scene.moments) scene.moments.end();
         const parked = this.environment && this.environment.carPark && this.environment.carPark.parked;
         if (parked) parked.eye = parked.last = null;
         window.removeEventListener('keydown', scene.view.skip, true);

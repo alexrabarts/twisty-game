@@ -694,6 +694,19 @@ class EndShot {
         return plan;
     }
 
+    // Whether a rider has stood HELD_S before a bike that is parked: that one never moves off, and the way was found
+    // clear of it (tools/world/parking.mjs), so the rider rolls on past. It stood there until the ride's end before,
+    // 150 s, at the bunker and at Innertkirchen, where the group had come in before the player. Asked once a frame
+    static get HELD_S() { return 1.5; }
+    static heldLong(st, v) {
+        if (st.rolls) return true;
+        const frame = st.track.length;
+        if (v < 0.05 && st.heldAt === undefined) st.heldAt = frame;
+        else if (v >= 0.05) st.heldAt = undefined;
+        st.rolls = st.heldAt !== undefined && (frame - st.heldAt) / EndShot.STRIDE / 60 >= EndShot.HELD_S;
+        return st.rolls;
+    }
+
     // The pace a rider may ride at m along its way this frame: the way's bends and the bay (caps), toward its own pace,
     // and behind a bike that stands on its way ahead (read on the way, not by a cone: where the way turns sharp off the
     // road, a rider that has turned is beside the next one, not in front of it)
@@ -717,6 +730,7 @@ class EndShot {
             // (a bike ridden is followed a second back and followLeastM, followGapM at the most: on the Schöllenen's
             // hairpins to Göschenen, 6 m behind at 3 m/s held each rider a little further back than the one ahead, and
             // the last three of the group kept up were not parked by mostS)
+            if (o.parked && EndShot.heldLong(st, v)) continue;
             const gap = o.parked ? T.parkedGapM : Math.min(T.followGapM, T.followLeastM + pace * T.followGapS);
             top = Math.min(top, ahead < gap ? pace * Math.max(T.dropBack, ahead / gap) : pace + Math.sqrt(2 * T.followMs2 * (ahead - gap)));
         }
@@ -943,6 +957,7 @@ class EndShot {
                     const at = EndShot.wayAt(st.way, Math.min(st.way.length, st.m + d), {});
                     const pace = o.parked ? 0 : Math.max(0, o.v * Math.cos(oh - at.h));
                     // (the gap as paceOf keeps it)
+                    if (o.parked && EndShot.heldLong(st, st.v)) continue;
                     const gap = o.parked ? T.parkedGapM : Math.min(T.followGapM, T.followLeastM + pace * T.followGapS);
                     top = Math.min(top, d < gap ? pace * Math.max(T.dropBack, d / gap) : pace + Math.sqrt(2 * T.followMs2 * (d - gap)));
                 }
