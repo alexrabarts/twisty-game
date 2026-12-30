@@ -4584,3 +4584,11 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - **Furka** (legs 14 and 15, and 16 to 18, which take its row): `high` 0.5 in place of 0.75. Of twelve photos over the pass, six are of summer (green to the crags) and six of autumn (gold). The land stands between the two, green below and gold on top. `world-land-seams` passes on both legs.
 - **Tables brought down** after the gully fix: `world-bridge-ends` voids airolo-lookout 7 to 2, andermatt-goeschenen 8 to 7, goeschenen-susten 17 to 1 with faces 14 to 12 and seams 1 to 0; `world-meets` airolo-lookout bands 4 to 2, ledges 3 to 0.
 - `world-side-roads` airolo-lookout j13: the one crash is a rider into the diversion sign, which stands there on purpose; the test does not know the diversions yet.
+
+## Grass gone to seed, more flowers, greyer far roads (2026-12-30)
+
+- **Seed heads** (`Roadside.TALL.seed`, kind `flower3`): straw plumes on stalks of 0.34 to 0.7 m, in stands a few metres across, off the mown edge (`clear` over 1.1 m). The first shape, the thistle's brush in straw, read as white tulips; it is now nine small grains up the last third of the stalk. Half the stalks at the low level. Cost on the laptop (WebGL, median of 25 frames with and without, in turns): 18.9 against 19.2 ms at Göschenen to Susten s 22000 (111,670 triangles) and 19.1 against 18.3 ms at s 25992 (72,722).
+- **Flowers**: drifts start at 0.5 of their field in place of 0.56, about half as many plants again.
+- **Far roads** (`FarLines.LOOK.road`): 0.15 in place of 0.3 linear, and a line thinner than a pixel may fade to 0.3 in place of 0.45. They were white threads, brighter than snow.
+- **`world-land-seams`**: first rows for legs 16 (5) and 18 (1), measured. The longest of leg 16's lie on a mountainside 1.2 km from the ride.
+- Run of the change before (rock on the high slopes): all pass but those rows and the old house count of `world-meshes`.

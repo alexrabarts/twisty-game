@@ -18,8 +18,8 @@ class FarLines {
     static get ROWS() { return 400; }
     static get STEP_M() { return 60; }
     static get TRIANGLES() { return 6000; }
-    // Linear: a road in the sun with its pale verges, a clear river, one off a glacier
-    static get LOOK() { return { road: [0.3, 0.295, 0.28], clear: [0.16, 0.21, 0.2], milk: [0.4, 0.46, 0.44] }; }
+    // Linear: a road's worn asphalt with its pale verges (at twice this it was a white thread over the land, brighter than snow), a clear river, one off a glacier
+    static get LOOK() { return { road: [0.15, 0.15, 0.145], clear: [0.16, 0.21, 0.2], milk: [0.4, 0.46, 0.44] }; }
     static fileOf(base) { return `assets/farlines/${base.replace(/\/$/, '').replace(/^worlds\//, '')}.json`; }
 
     // The file as rows: { x, z, sx, sz (across, a unit long), half, color, next (whether the next row is of the same line) }
@@ -68,13 +68,13 @@ class FarLines {
     // (the depth buffer's step and the far grid's own flat faces both grow with distance)
     // (its two edges on the slope: level across a hillside, the upper one was in the ground)
     transformed.y += lineFar * 0.0006 - dot(normal.xz, across.xy) / max(normal.y, 0.2) * wide;
-    vLineShare = clamp(across.z / wide, 0.45, 1.0) * (1.0 - smoothstep(${far} * 0.8, ${far}, lineFar));
+    vLineShare = clamp(across.z / wide, 0.3, 1.0) * (1.0 - smoothstep(${far} * 0.8, ${far}, lineFar));
 }`);
             shader.fragmentShader = shader.fragmentShader
                 .replace('#include <common>', '#include <common>\nvarying float vLineShare;')
                 .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a = vLineShare;');
         };
-        material.customProgramCacheKey = () => `${key}|far-lines`;
+        material.customProgramCacheKey = () => `${key}|far-lines-2`;
         return (FarLines.shade = material);
     }
 
