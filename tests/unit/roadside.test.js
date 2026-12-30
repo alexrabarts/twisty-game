@@ -312,6 +312,17 @@ describe('the roadside', () => {
         });
     });
 
+    test('patches of broken rock lie on high ground alone, over a small part of it, in few faces', () => {
+        const H = Roadside.HEAP, share = y => { let n = 0; for (let i = 0; i < 100; i++) for (let j = 0; j < 100; j++) if (Roadside.heap(i * 5, y, j * 5) > 0) n++; return n / 10000; };
+        expect(share(H.aboveM[0] - 1)).toBe(0);
+        expect(share(2200)).toBeGreaterThan(0.04);
+        expect(share(2200)).toBeLessThan(0.3);
+        for (const level of ['low', 'high']) for (const k of [4, 5, 6]) {
+            expect(Roadside.kit(level).rocks[k][0].index.count / 3).toBeLessThanOrEqual(80);
+            expect(Roadside.materialOf(Roadside.kit(level), `rock${k}`, 'rock')).toBe(Roadside.kit(level).material.heap);
+        }
+    });
+
     test('its row: off in Low, low at a phone\'s levels but the lowest, high from Full up', () => {
         const row = Effects.LIST.find(effect => effect.id === 'roadside');
         expect(Effects.problems(row)).toEqual([]);

@@ -636,7 +636,7 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
         const S = LandShade.STONE;
         const f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
         // (a wall's steel rail, drawn on its panel: StructureShade.RAIL_WALL)
-        const R = typeof StructureShade !== 'undefined' ? StructureShade.RAIL_WALL : { top: 0.76, mid: 0.45, low: 0.15, postM: 2 };
+        const R = typeof StructureShade !== 'undefined' ? StructureShade.RAIL_WALL : { top: 0.76, mid: 0.4, postM: 2 };
         if (detail && (edge || town)) material.extensions = { ...material.extensions, derivatives: true };
         material.userData.landShade = true;
         material.userData.haze = true;
@@ -674,7 +674,18 @@ float landNoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(landHash(i), landHash(i + vec2(1.0, 0.0)), u.x), mix(landHash(i + vec2(0.0, 1.0)), landHash(i + vec2(1.0, 1.0)), u.x), u.y);
-}${detail ? `
+}${detail ? '' : `
+// A steel railing on its flat panel (the walls' and the decks'), as on the Susten: two round tubes and flat dark posts.
+// h and u: metres up and along, pix: a pixel's metres (a tube is never thinner than one). x: the way across the
+// tube (-1 to 1), which turns its normal; z: the tone; w: 1 on the steel, 0 where the panel is cut away
+vec4 steel = vec4(0.0);
+vec4 steelRail(float h, float u, float top, float mid, float postM, vec2 pix) {
+    float wide = 0.55 * pix.y, a = (h - top) / max(0.032, wide), b = (h - mid) / max(0.026, wide);
+    if (abs(a) < 1.0) return vec4(a, 0.0, 1.1, 1.0);
+    if (abs(b) < 1.0) return vec4(b, 0.0, 1.1, 1.0);
+    float post = abs(fract(u / postM + 0.5) - 0.5) * postM;
+    return vec4(0.0, 0.0, 0.42, h < top && post < max(0.03, 0.55 * pix.x) ? 1.0 : 0.0);
+}`}${detail ? `
 float landFine(vec2 p) { return landNoise(p * 0.45) * 0.4 + landNoise(p * 0.11) * 0.35 + landNoise(p * 0.029) * 0.25; }${LandShade.FAR_GLSL}` : ''}${stands ? Stands.GLSL : ''}${edge ? LandShade.EDGE_COMMON : ''}${stone ? LandShade.WALL_GLSL : ''}`)
                 .replace('#include <color_fragment>', detail ? `#include <color_fragment>
 vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standTilt = vec2(0.0);' : ''}
@@ -787,13 +798,14 @@ vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standT
     // courses run across from face to face and step round the curve by the arch's own metres (wallFace x), so the
     // crown is not one course drawn out into long level stripes
     // A steel rail in a wall's parapet's place (wallFace y 4 plus its metres up from the coping over 10, RoadMesh
-    // edgeWorks, StructureStyles.WALLS 'rail'): three rails on posts, the rest of its panel cut away
+    // edgeWorks, StructureStyles.WALLS 'rail'): round tubes on flat posts, the rest of its panel cut away
     bool railPanel = vWallFace.y > 3.5 && vWallFace.y < 4.5;
+    // (a pixel's size on the panel, read for every pixel: WebGPU has no derivative inside a branch)
+    vec2 railPix = fwidth(vWallFace * vec2(1.0, 10.0));
     if (railPanel) {
         float rh = (vWallFace.y - 4.0) * 10.0, ru = vWallFace.x;
-        float onRail = max(max(1.0 - step(0.04, abs(rh - ${f(R.top)})), 1.0 - step(0.03, abs(rh - ${f(R.mid)}))), 1.0 - step(0.03, abs(rh - ${f(R.low)})));
-        float onPost = 1.0 - step(0.04, abs(fract(ru / ${f(R.postM)} + 0.5) - 0.5) * ${f(R.postM)});
-        if (max(onRail, onPost) < 0.5) discard;
+        steel = steelRail(rh, ru, ${f(R.top)}, ${f(R.mid)}, ${f(R.postM)}, railPix);
+        if (steel.w < 0.5) discard;
     }
     bool barrel = vWallFace.y > 20.0;
     if (vWallFace.y > 1.5 && !barrel && !railPanel && dot(vViewPosition, vNormal) < 0.0) discard;
@@ -836,7 +848,7 @@ vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standT
     face *= vec3(1.0 + 0.025 * wallTint, 1.0, 1.0 - 0.03 * wallTint);
     vec4 base = wallBase(floor(wallCode / 4.0), wallDown, vWallFace.x, vLandPos.y, 1.0 - far);
     face = mix(face, base.rgb, base.a);
-    diffuseColor.rgb *= railPanel ? vec3(0.9 + 0.2 * landNoise(vec2(vWallFace.x * 3.0, 1.0))) : mix(face, vec3(0.84 + 0.2 * (stain - 0.5)) * mix(vec3(1.0), base.rgb / max(0.4, dot(base.rgb, vec3(0.333))) * 0.9, base.a * 0.5), far);
+    diffuseColor.rgb *= railPanel ? steel.z * vec3(0.98, 1.0, 1.0) * (0.86 + 0.26 * landNoise(vec2(vWallFace.x * 3.0, vWallFace.y * 60.0))) : mix(face, vec3(0.84 + 0.2 * (stain - 0.5)) * mix(vec3(1.0), base.rgb / max(0.4, dot(base.rgb, vec3(0.333))) * 0.9, base.a * 0.5), far);
 }` : '#include <color_fragment>')
                 // The land is lit by its own normals from either side. A skirt (TerrainMesh.build) carries the normal of
                 // the land above it, and half the skirts face away from the eye: three's two-sided flip turned their
@@ -860,7 +872,8 @@ if (landStand.w > 0.0) {
     vec3 n = normalize((vec4(mix(normal, nonPerturbedNormal, landStand.w), 0.0) * viewMatrix).xyz);
     n = normalize(n + vec3(standTilt.x, 0.0, standTilt.y) * landStand.w);
     normal = normalize(mat3(viewMatrix) * n);
-}` : '#include <normal_fragment_maps>')
+}` : stone ? `#include <normal_fragment_maps>
+if (steel.w > 0.5) normal = normalize(normal * sqrt(max(0.0, 1.0 - steel.x * steel.x)) + (viewMatrix * vec4(0.0, steel.x, 0.0, 0.0)).xyz);` : '#include <normal_fragment_maps>')
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= uIndirect;
 // The sky's floor: a face turned from the sun still sees the sky, so it keeps uLandFloor of its albedo (all of it
@@ -889,7 +902,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             // (the near tiles only: the far land lies past the mask round the bike)
             if (detail && town && typeof TownGround !== 'undefined' && (webgl2 || renderer.extensions?.has('OES_standard_derivatives'))) TownGround.inject(shader);
         };
-        const key = `land2-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 1 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        const key = `land2-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 2 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
         // Read at each compile: GroundTex.bare and GroundCover.bare leave each out (a probe's check that off is the old land)
         material.customProgramCacheKey = () => `${key}${detail && !LandShade.compact && typeof GroundTex !== 'undefined' && !GroundTex.bare ? '-ground' : ''}${detail && typeof GroundCover !== 'undefined' && !GroundCover.bare ? '-cover' : ''}`;
         material.needsUpdate = true;

@@ -208,8 +208,8 @@ class StructureShade {
     // Metres between the form joints of a cast concrete face (look `formed`)
     static get FORM_JOINT_M() { return 5; }
     // A wall's rail (RoadMesh edgeWorks, LandShade's railPanel), in metres up from the wall's coping: a top rail, a mid
-    // rail and a low rail, and a post every postM
-    static get RAIL_WALL() { return { top: 0.76, mid: 0.45, low: 0.15, postM: 2 }; }
+    // rail, and a post every postM
+    static get RAIL_WALL() { return { top: 0.76, mid: 0.4, postM: 2 }; }
 
     // The mark of a part: its kind and its look
     static code(kind, look) {
@@ -369,17 +369,16 @@ float structRelief(float face, float kind, bool level, vec2 p) {
     float u = dot(P.xz, tw);
     vec2 p = (down || up) ? P.xz : vec2(u, P.y);
     vec3 c = structToneAt(sLook);
+    vec2 railPix = vec2(fwidth(u), fwidth(sLocal));
     if (sKind == ${f(K.bearing)}) {
         // A bearing: a steel plate over a laminated pad, dark
         c *= mix(vec3(0.42), vec3(0.62, 0.6, 0.58), step(0.5, fract(sLocal / 0.05))) * (0.9 + 0.2 * landNoise(p * 5.0));
     } else if (sKind == ${f(K.rail)}) {
-        // A railing on its panel: a top rail and a mid rail, a post every POST_M; the rest cut away
-        float railTop = 1.0 - smoothstep(0.0, 0.01, abs(sLocal - ${f(StructureShade.RAIL.top)}) - 0.035);
-        float railMid = 1.0 - smoothstep(0.0, 0.01, abs(sLocal - ${f(StructureShade.RAIL.mid)}) - 0.03);
-        float post = 1.0 - smoothstep(0.0, 0.01, abs(fract(u / ${f(StructureShade.RAIL.postM)} + 0.5) - 0.5) * ${f(StructureShade.RAIL.postM)} - 0.035);
-        if (max(max(railTop, railMid), post) < 0.5) discard;
+        // A railing on its panel: two round tubes, a flat post every postM; the rest cut away
+        steel = steelRail(sLocal, u, ${f(StructureShade.RAIL.top)}, ${f(StructureShade.RAIL.mid)}, ${f(StructureShade.RAIL.postM)}, railPix);
+        if (steel.w < 0.5) discard;
         // Galvanised steel: dull, spotted, darker where water runs off the rail
-        c *= vec3(0.98, 1.0, 1.04) * (0.85 + 0.25 * landNoise(p * vec2(2.0, 9.0))) * (1.0 - 0.15 * smoothstep(0.6, 0.9, landNoise(vec2(u * 4.0, P.y * 0.5))));
+        c *= steel.z * vec3(0.98, 1.0, 1.0) * (0.85 + 0.25 * landNoise(p * vec2(2.0, 9.0))) * (1.0 - 0.15 * smoothstep(0.6, 0.9, landNoise(vec2(u * 4.0, P.y * 0.5))));
     } else {
         // The surface by its look: stone courses, panels or boards (an arch ring is always stone, in voussoirs)
         if (sKind == ${f(K.ring)}) {
@@ -504,7 +503,8 @@ float structRelief(float face, float kind, bool level, vec2 p) {
     static get NORMAL_GLSL() {
         return `
 {
-    float near = 1.0 - smoothstep(15.0, 70.0, length(vViewPosition));
+    if (steel.w > 0.5) normal = normalize(normal * sqrt(max(0.0, 1.0 - steel.x * steel.x)) + (viewMatrix * vec4(0.0, steel.x, 0.0, 0.0)).xyz);
+    float near = steel.w > 0.5 ? 0.0 : 1.0 - smoothstep(15.0, 70.0, length(vViewPosition));
     if (near > 0.0) {
         float sMark = floor(vStructMark.x + 0.5);
         float sKind = mod(sMark, 16.0);
@@ -546,7 +546,7 @@ float structRelief(float face, float kind, bool level, vec2 p) {
             shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${StructureShade.GLSL}\nvoid main() {`);
         };
         const key = material.customProgramCacheKey;
-        material.customProgramCacheKey = () => `${key()}-structure-1`;
+        material.customProgramCacheKey = () => `${key()}-structure-2`;
         StructureShade.shared = material;
         return material;
     }

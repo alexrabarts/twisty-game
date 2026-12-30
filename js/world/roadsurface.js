@@ -582,7 +582,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-15${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-16${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         if (RoadSurface.divert) RoadSurface.setDivert(RoadSurface.divert);
@@ -1137,6 +1137,11 @@ if (roadPadM > 0.0) {
     float padGrain = landNoise(vec2(roadS * 6.0, roadLat * 6.0)) * 0.6 + landNoise(vec2(roadS * 23.0, roadLat * 23.0)) * 0.4;
     // (a bay's loose stone is coarser and greyer than the verge's pale gravel, with darker stones in it)
     vec3 padStone = roadGravel * vec3(0.9, 0.9, 0.88) * (0.55 + 0.6 * padGrain) * (1.0 - 0.35 * step(0.7, landNoise(vec2(roadS * 31.0, roadLat * 31.0))));
+    // (the stones themselves, as the verge's are read below: noise alone was brown paint beside the road's real grain)
+    float padGrit = textureGrad(map, vRoadPlane / ${f(RoadSurface.ASPHALT_M * 4)}, gxA / ${f(RoadSurface.ASPHALT_M * 4)}, gyA / ${f(RoadSurface.ASPHALT_M * 4)}).g * 0.55
+        + textureGrad(map, vRoadPlane.yx / ${f(RoadSurface.ASPHALT_M * 8)}, gxA.yx / ${f(RoadSurface.ASPHALT_M * 8)}, gyA.yx / ${f(RoadSurface.ASPHALT_M * 8)}).g * 0.45;
+    padGrit = clamp(1.0 + (padGrit / max(roadAsphaltMean.g, 0.01) - 1.0) * 1.8, 0.35, 1.9);
+    padStone *= mix(1.0, padGrit, 0.8);
     // Asphalt: the road's own surface a little lighter; old, greyer still, with patches and cracks
     vec3 padTar = roadAlbedo * 0.94 + roadGravel * 0.05;
     float padCellS = floor(roadS / 2.6), padCellL = floor(roadOut / 1.3);
@@ -1148,13 +1153,13 @@ if (roadPadM > 0.0) {
     padTar = mix(padTar, padAged, padOld);
     // Dirt: earth and fine stone, two wheel ruts along it that hold the wet, dark wet patches, grass in the middle
     float padRutAt = 0.2 + 0.18 * padHardM + (landNoise(vec2(roadS * 0.12, roadSide * 3.0)) - 0.5) * 0.35;
-    float padRut = max(1.0 - smoothstep(0.07, 0.17, abs(roadOut - padRutAt)), (1.0 - smoothstep(0.07, 0.17, abs(roadOut - padRutAt - 1.35))) * step(padRutAt + 1.55, padHardM));
+    float padRut = max(1.0 - smoothstep(0.02, 0.32, abs(roadOut - padRutAt)), (1.0 - smoothstep(0.02, 0.32, abs(roadOut - padRutAt - 1.35))) * step(padRutAt + 1.55, padHardM)) * smoothstep(0.25, 0.65, landNoise(vec2(roadS * 0.22, roadOut * 0.4 + 29.0)));
     float padWet = smoothstep(0.6, 0.68, landNoise(vec2(roadS * 0.3, roadOut * 0.6 + 17.0)) + padRut * 0.12);
     float padTuft = smoothstep(0.55, 0.75, landNoise(vec2(roadS * 2.2, roadOut * 2.2 + 5.0))) * (1.0 - padRut) * 0.3;
-    vec3 padDirt = mix(roadEarth * (0.8 + 0.4 * padGrain), padStone * 0.85, smoothstep(0.62, 0.85, landNoise(vec2(roadS * 9.0, roadOut * 9.0))) * 0.6);
+    vec3 padDirt = mix(roadEarth * (0.8 + 0.4 * padGrain), padStone * vec3(0.95, 0.88, 0.78), 0.35 + 0.5 * smoothstep(0.35, 0.75, landNoise(vec2(roadS * 1.1, roadOut * 1.4)))) * mix(1.0, padGrit, 0.75);
     padDirt = mix(padDirt, roadGrass * (0.7 + 0.4 * padGrain), padTuft);
-    padDirt *= 1.0 - 0.32 * padRut;
-    padDirt = mix(padDirt, padDirt * 0.55, padWet);
+    padDirt *= 1.0 - 0.2 * padRut;
+    padDirt = mix(padDirt, padDirt * 0.66, padWet);
     vec3 padAlbedo = mix(mix(padTar, padStone, padGravel), padDirt, roadPadDirt);
     roadAlbedo = mix(roadAlbedo, padAlbedo, roadOnPad);
     float padRough = mix(mix(roadRough, 0.97, padLoose), 0.55, padWet * roadPadDirt);

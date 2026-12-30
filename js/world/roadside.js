@@ -31,8 +31,8 @@ const Roadside = {
     // pixels a second at a ride's pace. At one short reach for all, every block of a crag rose out of the ground at
     // once and near enough to watch, by up to 300 pixels a second
     LEVELS: {
-        low: { grass: 42, fine: 0, crag: 240, chip: 130, stone: 120, shrub: 60, flower: 22, blades: 0.5, seen: 150, budgetMs: 1 },
-        high: { grass: 110, fine: 34, crag: 400, chip: 180, stone: 170, shrub: 110, flower: 40, blades: 1, seen: 240, budgetMs: 2 }
+        low: { grass: 42, fine: 0, crag: 240, chip: 130, stone: 120, heap: 36, shrub: 60, flower: 22, blades: 0.5, seen: 150, budgetMs: 1 },
+        high: { grass: 110, fine: 34, crag: 400, chip: 180, stone: 170, heap: 55, shrub: 110, flower: 40, blades: 1, seen: 240, budgetMs: 2 }
     },
     GRASS_M: 1,
     CRAG_M: 2,
@@ -43,6 +43,11 @@ const Roadside = {
     FULL_M: 12,
     FALL: 1.15,
     BOULDER_CLEAR_M: 2.2,
+    // Patches of broken rock on high ground, as by the road over the Susten: from `aboveM` up (in full from its second
+    // number), where the field is over `from` (in full at its second). `stones`: how many more to a place of the
+    // lattice, `half` their half length (m), the least and the most; `pale`: the fresh rock's colour in the land's place, so
+    // no moss lies on them; `names`: their kinds, which go only as far as a level's `heap` (they are small)
+    HEAP: { aboveM: [1350, 1850], from: [0.6, 0.7], stones: 7, half: [0.09, 0.4], pale: [0.5, 0.49, 0.46], names: /^rock[4-6]/ },
     // The slope (0 flat, 1 upright: 1 less the normal's rise) from which a bank is crag, and at which it is all crag
     CRAG_FROM: 0.2,
     CRAG_ALL: 0.36,
@@ -166,6 +171,7 @@ const Roadside = {
     },
 
     materialOf(kit, name, kind) {
+        if (Roadside.HEAP.names.test(name)) return kit.material.heap;
         if (/^(rock|slab|chip)/.test(name)) return kit.material[name.slice(0, 4)];
         return name.startsWith('grass') ? kit.material[kind === 'fine' ? 'fine' : 'wide'] : kit.material[name.startsWith('shrub') ? 'shrub' : 'flower'];
     },
@@ -748,7 +754,8 @@ vec3 rockN = normalize(vRockNormal);
 }
 vec3 rockTilt = vec3(0.0);
 float rockPix = length(fwidth(vRockPos));
-vec3 rockW = pow(abs(rockN), vec3(4.0));
+// (nearly one direction of the picture on each face: two of them mixed crossed its streaks into a hatch on the Furka's plates)
+vec3 rockW = pow(abs(rockN), vec3(14.0));
 rockW /= rockW.x + rockW.y + rockW.z;
 vec3 rockP = vRockPos * 0.42;
 // Far off a stone has the colour and the light of the land it stands in, and comes to its own as the eye nears: so it is
@@ -795,9 +802,9 @@ float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, lengt
         stone *= mix(1.0, 0.9 + 0.2 * fract(piece.x * 13.7), joints) * (1.0 - (0.08 + 0.42 * open) * joints * (1.0 - smoothstep(0.0, 0.05 + 0.05 * open + rockPix * 2.0, piece.y)));
         float small = 1.0 - smoothstep(0.015, 0.06, rockPix);
         if (small > 0.0) {
-            piece = rockPiece(beds * vec2(1.7, 9.0) + 5.0);
+            piece = rockPiece(beds * vec2(1.7, 5.5) + 5.0);
             turn = piece.x * 6.2832;
-            rockTilt += vec3(cos(turn), 0.6 * sin(turn * 3.0), sin(turn)) * 0.42 * small;
+            rockTilt += vec3(cos(turn), 0.6 * sin(turn * 3.0), sin(turn)) * 0.28 * small;
             stone *= mix(1.0, 0.9 + 0.18 * fract(piece.x * 13.7), small) * (1.0 - (0.06 + 0.3 * open) * small * (1.0 - smoothstep(0.0, 0.09 + rockPix * 6.0, piece.y)));
         }
     }
@@ -837,7 +844,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
 }`);
         };
-        material.customProgramCacheKey = () => `roadside-rock-5${crag ? 1 : 0}`;
+        material.customProgramCacheKey = () => `roadside-rock-7${crag ? 1 : 0}`;
         return LandShade.haze(material);
     },
 
@@ -948,8 +955,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 const trodden = typeof Stands !== 'undefined' && Stands.holds(x, z);
                 const green = R.green(out.colour), steep = Math.min(1, Math.max(0, (out.slope - 0.2) / 0.24));
                 // Bare places a few metres across, more of them where the land is poor or steep
-                const cover = green * (1 - steep * 0.3) * Math.min(1, Math.max(0, 0.35 + 1.5 * (R.field(x, z, 3.1, 24) * 0.6 + R.field(x, z, 11, 25) * 0.4) - 0.25));
-                if (h(43) < Math.max(cover, 0.85 * (1 - steep * 0.5) * Math.min(1, 0.35 + green))) {
+                const cover = green * (1 - steep * 0.3) * (1 - 0.8 * R.heap(x, out.y, z)) * Math.min(1, Math.max(0, 0.35 + 1.5 * (R.field(x, z, 3.1, 24) * 0.6 + R.field(x, z, 11, 25) * 0.4) - 0.25));
+                if (h(43) < Math.max(cover, 0.85 * (1 - steep * 0.5) * Math.min(1, 0.35 + green) * (1 - 0.8 * R.heap(x, out.y, z)))) {
                     R.grassColour(out.colour, x, z, 0.8 + 0.4 * h(44), tint);
                     // (low where the verge is mown and driven over, so the road has no hedge along it)
                     const lush = (0.45 + 1.1 * R.field(x, z, 6, 26)) * (0.5 + 0.5 * Math.min(1, Math.max(0, (out.clear - 0.3) / 3)));
@@ -1018,17 +1025,38 @@ reflectedLight.indirectDiffuse *= uIndirect;
             for (let e = 0; e < 16; e++) list.matrices.push(m.elements[e]);
             list.colours.push(land[0], land[1], land[2]);
         };
-        // Loose stones: many under a face, a few anywhere, more where the ground is bare
-        const loose = (0.03 + 0.12 * bare + 0.3 * Math.max(0, run - 0.52)) * (1 - crag);
-        if (h(70) >= loose) return;
-        const big = 0.12 + 0.75 * Math.pow(h(71), 3.4);
-        if (!GroundCover.site(env, x, z, big + (big > 0.25 ? R.BOULDER_CLEAR_M : 0.3), out, job.bank)) return;
         // It lies on the slope, a third of it in the ground
         const up = R.up || (R.up = new THREE.Vector3(0, 1, 0)), lie = R.lie || (R.lie = new THREE.Quaternion());
-        q.setFromEuler((R.euler || (R.euler = new THREE.Euler())).set((h(72) - 0.5) * 0.5, h(73) * 6.283, (h(74) - 0.5) * 0.5, 'YXZ'));
-        q.premultiply(lie.setFromUnitVectors(up, k.set(-gx, 1, -gz).normalize()));
-        p.set(x, y - big * (0.05 + 0.2 * h(75)), z);
-        put(`rock${job.shape % 4}`, k.set(big * (0.9 + 0.5 * h(77)), big * (0.65 + 0.4 * h(78)), big));
+        const stone = (x, y, z, gx, gz, big, h, shape = job.shape % 4) => {
+            q.setFromEuler((R.euler || (R.euler = new THREE.Euler())).set((h(72) - 0.5) * 0.5, h(73) * 6.283, (h(74) - 0.5) * 0.5, 'YXZ'));
+            q.premultiply(lie.setFromUnitVectors(up, k.set(-gx, 1, -gz).normalize()));
+            p.set(x, y - big * (0.05 + 0.2 * h(75)), z);
+            put(`rock${shape}`, k.set(big * (0.9 + 0.5 * h(77)), big * (0.65 + 0.4 * h(78)), big));
+        };
+        // Loose stones: many under a face, a few anywhere, more where the ground is bare
+        const heap = R.heap(x, y, z) * (1 - crag), loose = (0.03 + 0.12 * bare + 0.3 * Math.max(0, run - 0.52) + 0.5 * heap) * (1 - crag);
+        if (h(70) < loose) {
+            const big = 0.12 + 0.75 * Math.pow(h(71), 3.4);
+            if (GroundCover.site(env, x, z, big + (big > 0.25 ? R.BOULDER_CLEAR_M : 0.3), out, job.bank)) stone(x, y, z, gx, gz, big, h);
+        }
+        // (a patch's own: small ones close together, few at its edge)
+        if (heap > 0) for (let n = 0; n < R.HEAP.stones; n++) {
+            const own = salt => h(salt + 20 * (n + 1) + 300);
+            if (own(1) >= heap) continue;
+            const [least, most] = R.HEAP.half, big = least + (most - least) * Math.pow(own(2), 2.2), ax = x + (own(3) - 0.5) * 2.4, az = z + (own(4) - 0.5) * 2.4;
+            if (!R.site(env, ax, az, big + (big > 0.25 ? R.BOULDER_CLEAR_M : 0.3), out, job.bank) || out.slope > R.CRAG_ALL) continue;
+            job.meshes.add(out.mesh);
+            land.splice(0, 3, ...R.HEAP.pale.map(c => c * (0.75 + 0.5 * own(5))));
+            stone(ax, out.y, az, out.gx, out.gz, big, salt => own(salt - 66), 4 + job.shape % 3);
+        }
+    },
+
+    // How much of a patch of broken rock (HEAP) the land at (x, y, z) is, 0 to 1
+    heap(x, y, z) {
+        const H = Roadside.HEAP, high = Math.min(1, (y - H.aboveM[0]) / (H.aboveM[1] - H.aboveM[0]));
+        if (high <= 0) return 0;
+        const at = Roadside.field(x, z, 13, 37) * 0.6 + Roadside.field(x, z, 4.3, 38) * 0.4;
+        return Math.min(1, Math.max(0, (at - H.from[0]) / (H.from[1] - H.from[0]))) * (0.4 + 0.6 * high);
     },
 
     // The blocks of a crag's chunk, a row at a time until `until`: the great ones on their wide lattice ('crag') or the
@@ -1239,9 +1267,9 @@ reflectedLight.indirectDiffuse *= uIndirect;
         kit.geometry.flower = R.flowerGeometry(301);
         kit.geometry.flower1 = R.tallGeometry(302, R.TALL.thistle);
         kit.geometry.flower2 = R.tallGeometry(303, R.TALL.hawkbit);
-        // Each stone at three splits, the finest close by
-        kit.rocks = [0, 1, 2, 3].map(k => {
-            const [a, b, c] = (level === 'high' ? [8, 4, 1] : [5, 2, 1]).map(split => R.rockGeometry(401 + k, split));
+        // Each stone at three splits, the finest close by; 4 to 6 are a patch's (HEAP), small and sharp, of few faces
+        kit.rocks = [0, 1, 2, 3, 4, 5, 6].map(k => {
+            const [a, b, c] = (k > 3 ? [1, 0, 0] : level === 'high' ? [8, 4, 1] : [5, 2, 1]).map(split => R.rockGeometry(401 + k, split, k > 3 ? { planes: 2 } : {}));
             return [R.toward(a, R.STONE_M[0], R.ontoBall(b)), R.toward(b, R.STONE_M[1], R.ontoBall(c)), R.toward(c)];
         });
         // (for a crag's great blocks, and for the smaller ones, which change nearer)
@@ -1254,6 +1282,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         kit.material.flower = R.plantMaterial('roadside-flower', { reach: L.flower, from: L.flower * 0.6, most: 1.6 });
         const far = { seen: L.seen, whole: L.crag };
         kit.material.rock = R.rockMaterial({ reach: L.stone, ...far });
+        kit.material.heap = R.rockMaterial({ reach: L.heap, ...far });
         kit.material.slab = R.rockMaterial({ reach: L.crag, ...far }, true);
         kit.material.chip = R.rockMaterial({ reach: L.chip, ...far }, true);
         return (kits[level] = kit);
@@ -1461,7 +1490,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 const w = list.keys.get(key);
                 for (const mesh of chunk.drawn) {
                     const kind = mesh.userData.kind, solid = /^(rock|slab|chip|shrub)/.test(kind);
-                    const reach = kind.startsWith('shrub') ? L.shrub : kind.startsWith('flower') ? L.flower : kind.startsWith('chip') ? L.chip : kind.startsWith('slab') ? L.crag : kind.startsWith('grass') ? L.grass : Infinity;
+                    const reach = kind.startsWith('shrub') ? L.shrub : kind.startsWith('flower') ? L.flower : kind.startsWith('chip') ? L.chip : kind.startsWith('slab') ? L.crag : kind.startsWith('grass') ? L.grass : R.HEAP.names.test(kind) ? L.heap : Infinity;
                     mesh.userData.shown = w.d < reach ? (solid && w.d < 20 ? 2 : 1) : 0;
                     mesh.castShadow = solid && w.d < R.SHADOW_M;
                     const shape = R.shapeOf(s.kit, kind, w.d);
