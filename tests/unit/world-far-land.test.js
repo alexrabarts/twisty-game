@@ -181,3 +181,31 @@ for (const base of Object.keys(KNOWN)) describe(`the far land of ${base}`, () =>
         expect(worstAngle).toBeLessThanOrEqual(Math.max(ANGLE_MAX, KNOWN[base].angle));
     }, 300000);
 });
+
+describe('the far side of a hill the drawn tiles end on', () => {
+    const flat = height => () => ({ y: height, colour: [0.1, 0.1, 0.1], normal: [0, 1, 0] });
+    // A peak 200 m high in the middle of the tile's west edge
+    const peak = (x, z) => 1000 + Math.max(0, 200 - Math.abs(z - 256));
+
+    test('falls outwards from the edge to the far land, and is made for an open side alone', () => {
+        const got = FarLand.farSides(0, 0, [true, false, false, false], peak, flat(990)), P = got.positions;
+        let top = -Infinity, out = 0;
+        for (let k = 0; k < P.length; k += 3) {
+            top = Math.max(top, P[k + 1]);
+            out = Math.min(out, P[k]);
+            expect(P[k]).toBeLessThanOrEqual(0);
+            expect(P[k]).toBeGreaterThanOrEqual(-FarLand.FAR_SIDE.mostM);
+        }
+        expect(top).toBeCloseTo(1199.5, 5);
+        // 210 m down at the slope it falls at
+        expect(-out).toBeGreaterThanOrEqual(210 / FarLand.FAR_SIDE.slope);
+        expect(-out).toBeLessThan(210 / FarLand.FAR_SIDE.slope + FarLand.FAR_SIDE.readM * 1.01);
+        expect(FarLand.farSides(0, 0, [false, false, false, false], peak, flat(990))).toBeNull();
+    });
+
+    test('is not made where the far land is as high, and goes round a corner with both sides open', () => {
+        expect(FarLand.farSides(0, 0, [true, true, true, true], () => 1000, flat(995))).toBeNull();
+        const P = FarLand.farSides(0, 0, [true, false, true, false], () => 1100, flat(1000)).positions;
+        expect(P.some((x, k) => k % 3 === 0 && x < -50 && P[k + 2] < -50)).toBe(true);
+    });
+});

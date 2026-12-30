@@ -4530,3 +4530,10 @@ Measured in a page: a planted foot moves 0.02 mm a frame, no leg is drawn longer
 - The head never rolls or pitches with the bike. While the rider is down the view stands still and goes dark. A dialog cannot be seen in the headset, so the finish card or a pause ends the session.
 - three reads the canvas's own samples and depth for the headset's picture, and the game's canvas has neither: `VrRide.canvas`.
 - Tried in Meta's simulator (`iwer`, a Quest 3), not on a headset. Andermatt to Goeschenen draws 580 to 690 calls and about a million triangles a frame for the two eyes. A headset may not hold 72 frames a second with that: its own reading decides what the VR level leaves out next. The cable cars are left out already.
+
+## Hills cut at the edge of the drawn tiles (2026-12-30)
+
+- From Goeschenen to Susten km 15.4 a peak 1.8 km off stood as a half, its cut face upright against the sky. It lay on the edge of the last drawn tile: a tile has a height every 8 m, the far grid behind it one every 200 m, which rounds a peak off.
+- `FarLand.farSides`: from each side of a tile with no tile drawn beside it the land falls outwards at 0.8 until it meets the far grid, where that lies more than 8 m lower. One mesh for all of them (`world-farside`), made again when a tile comes or goes (`WorldEnvironment.farSideSteps`), a tile at a step.
+- At km 15.4: 25 tiles, 1,536 triangles, one draw call, 1.3 ms in all to make, 0.2 ms the longest step.
+- The far side is a guess at a slope, not the mountain's own: the true land comes with its tile as the rider gets nearer.
