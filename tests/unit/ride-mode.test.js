@@ -58,14 +58,9 @@ describe('the mode a URL asks for', () => {
         expect(RideMode.resolve('?legs=1&fps=1')).toEqual({ kind: 'world', world: 'tremola', direct: false });
     });
 
-    test('&mode=roam asks for free roam; anything else is a time trial', () => {
-        expect(RideMode.resolve('?world=tremola&mode=roam&debug')).toEqual({ kind: 'world', world: 'tremola', direct: true, mode: 'roam' });
-        expect(RideMode.resolve('?mode=roam')).toEqual({ kind: 'world', world: 'tremola', direct: false, mode: 'roam' });
-        expect(RideMode.resolve('?world=tremola&mode=race').mode).toBe(undefined);
-        expect(RideMode.resolve('?world=tremola&mode=roam&start=summit')).toEqual({ kind: 'world', world: 'tremola', direct: true, mode: 'roam', start: 'summit' });
-        expect(RideMode.resolve('?world=tremola&start=summit').start).toBe(undefined);
-        // A fresh page for free roam keeps the mode and debug mode (free roam is open in debug mode only)
-        expect(RideMode.worldUrl({ pathname: '/', search: '?debug' }, 'tremola', 'roam')).toBe('/?world=tremola&mode=roam&debug=');
+    test('an old address that asks for another mode is a plain ride, and debug mode goes on to the fresh page', () => {
+        expect(RideMode.resolve('?world=tremola&mode=roam&start=summit')).toEqual({ kind: 'world', world: 'tremola', direct: true });
+        expect(RideMode.worldUrl({ pathname: '/', search: '?debug' }, 'tremola')).toBe('/?world=tremola&debug=');
     });
 
     test('a fresh page for a world keeps the data folder it was read from', () => {

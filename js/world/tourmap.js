@@ -191,17 +191,15 @@ const WorldMap = {
     },
 
     // What RIDE says for a leg: the leg it rides, or why it is closed
-    rideText(entry, roam = false) {
+    rideText(entry) {
         if (entry.state === 'planned') return 'COMING LATER';
         if (entry.state === 'locked') return entry.after ? `FINISH LEG ${entry.after} TO OPEN` : 'NOT OPEN YET';
-        if (roam) return 'ROAM →';
         return entry.n ? `RIDE LEG ${entry.n} →` : 'RIDE →';
     },
 
-    stateText(entry, roam = false) {
+    stateText(entry) {
         if (entry.state === 'planned') return 'Coming later';
         if (entry.state === 'locked') return entry.after ? `Finish leg ${entry.after} to open` : 'Not open yet';
-        if (roam) return 'Free roam: no clock';
         return entry.done ? 'Finished' : 'Open';
     },
 
@@ -391,7 +389,7 @@ const WorldMap = {
     },
 
     // The map over the menu (js/modals.js). onPick(id) rides the leg; Escape and Back go back to the rider screen
-    open(doc, { onPick, onBack = null, unlockAll = false, roam = false } = {}) {
+    open(doc, { onPick, onBack = null, unlockAll = false } = {}) {
         WorldMap.close(doc);
         const entries = WorldMap.entries({ unlockAll });
         const byId = new Map(entries.map(e => [e.id, e]));
@@ -419,7 +417,7 @@ const WorldMap = {
         const back = el('button', 'carousel-back map-back', '← RIDER');
         back.type = 'button';
         back.dataset.key = 'Escape';
-        const title = el('h2', 'map-title', roam ? 'Choose where to roam' : 'Choose a leg');
+        const title = el('h2', 'map-title', 'Choose a leg');
         const tour = entries.filter(e => e.n);
         const built = tour.filter(e => e.state !== 'planned').length, finished = tour.filter(e => e.done).length;
         const count = el('div', 'map-count', `${built} of ${tour.length} legs built · ${finished} finished`);
@@ -480,7 +478,7 @@ const WorldMap = {
                 pin.dataset.state = entry.state;
                 pin.style.left = `${((entry.pin.x - box.x0) / W) * 100}%`;
                 pin.style.top = `${((entry.pin.z - box.z0) / H) * 100}%`;
-                pin.setAttribute('aria-label', `Leg ${entry.n}: ${entry.name}. ${WorldMap.stateText(entry, roam)}`);
+                pin.setAttribute('aria-label', `Leg ${entry.n}: ${entry.name}. ${WorldMap.stateText(entry)}`);
                 if (entry.state !== 'open') pin.setAttribute('aria-disabled', 'true');
                 pins.appendChild(pin);
                 buttons.set(entry.id, pin);
@@ -555,13 +553,13 @@ const WorldMap = {
             climbValue.textContent = entry.line ? WorldMap.climbText(entry.up) : '–';
             descentValue.textContent = entry.line ? WorldMap.climbText(entry.down) : '–';
             bestValue.textContent = entry.state === 'planned' ? '–' : WorldMap.timeText(entry.best);
-            state.textContent = WorldMap.stateText(entry, roam);
+            state.textContent = WorldMap.stateText(entry);
             state.dataset.state = entry.done && entry.state === 'open' ? 'done' : entry.state;
             card.dataset.state = entry.state;
             // The button is the card's leg: it rides that leg, or says why that leg is closed
             ride.disabled = entry.state !== 'open';
             ride.dataset.leg = entry.id;
-            ride.textContent = WorldMap.rideText(entry, roam);
+            ride.textContent = WorldMap.rideText(entry);
         };
         const show = (id) => { hovered = id; render(); };
         // On a map that pans, the chosen leg's pin is brought into view

@@ -290,7 +290,6 @@ class Game {
             const debug = Game.debugEnabled(window.location.search);
             WorldMap.open(document, {
                 unlockAll: debug,
-                roam: typeof GameModes !== 'undefined' && GameModes.active(this.rideMode, debug) === 'roam',
                 onPick: (id) => {
                     this.rideMode = { ...this.rideMode, world: id, legPicked: true };
                     this.chooseWorld();
@@ -300,7 +299,7 @@ class Game {
             return;
         }
         if (this.environment) {
-            window.location.assign(RideMode.worldUrl(window.location, this.rideMode.world, typeof GameModes !== 'undefined' ? GameModes.chosen : 'trial'));
+            window.location.assign(RideMode.worldUrl(window.location, this.rideMode.world));
             return;
         }
         this.startWorld(this.rideMode.world);
@@ -497,10 +496,8 @@ class Game {
         const view = WorldLooks.viewOf(environment.stage ? environment.stage.id : null);
         this.graphics.setHorizonSpan(Number.isFinite(view.horizonSpan) ? view.horizonSpan : WorldLooks.horizonSpan);
 
-        // (free roam: its own time of day and weather, GameModes.TIMES and WEATHERS, from the menu or the address)
-        const roamLook = typeof GameModes !== 'undefined' && GameModes.active(this.rideMode, Game.debugEnabled(window.location.search)) === 'roam';
         const looks = WorldLooks.pick(window.location.search);
-        this.atmosphereTrack = AtmosphereTrack.forWorld(environment.route.stages, environment.route, roamLook ? WorldLooks.fixed(looks, (this.rideMode && this.rideMode.time) || GameModes.time, (this.rideMode && this.rideMode.weather) || GameModes.weather) : looks);
+        this.atmosphereTrack = AtmosphereTrack.forWorld(environment.route.stages, environment.route, looks);
         if (typeof WeatherSystem !== 'undefined') {
             if (this.weatherSystem) this.weatherSystem.dispose();
             this.weatherSystem = new WeatherSystem(this.scene, this.camera, AtmosphereTrack.seededRandom(`world-${environment.config.id}`));
@@ -560,7 +557,8 @@ class Game {
         // (a road overhead, and the roof of a tunnel or gallery: WorldEnvironment.tubeRoofY)
         this.worldCamera = new WorldCamera(this.environment.route, this.environment.ground, (x, z, y) => Math.min(this.environment.overheadY(x, z, y), this.environment.tubeRoofY(x, z, y)), (x, z, reach) => this.environment.cameraFaces(x, z, reach));
         this.worldCamera.reset(start.heading);
-        await this.startFreeRoam();
+        const land = this.environment.data && this.environment.data.manifest && this.environment.data.manifest.tiles;
+        this.sideRide = typeof SideRide !== 'undefined' ? new SideRide(land ? land.height : [], WorldData.TILE_M) : null;
         // The leg's land fetched beside the ride, so no later part of it waits on the line (WorldData.prefetch)
         {
             const env = this.environment, route = env.route, streamer = env.streamer;
@@ -597,7 +595,7 @@ class Game {
         const env = this.environment, traffic = this.traffic;
         if (!traffic) return;
         for (const bike of traffic.motorcycles) bike.bay = null;
-        if (this.freeRoam || typeof LegStart === 'undefined' || !LegStart.pose(env)) return;
+        if (typeof LegStart === 'undefined' || !LegStart.pose(env)) return;
         const route = env.route;
         const sOf = b => route.fromUnits(b.currentSegment + b.segmentProgress);
         const crew = traffic.motorcycles.slice().sort((a, b) => sOf(b) - sOf(a));
@@ -633,96 +631,6 @@ class Game {
         return stage ? { from: stage.from, to: stage.to } : { from: 0, to: this.environment.route.length };
     }
 
-    // Free roam (GameModes 'roam': from the address or the menu, in debug mode only): no clock, stations or rules of the
-    // ride, the roadworks off, the camera behind the rider on any road, and the edge of the map (FreeRoam)
-    async startFreeRoam() {
-        const debug = Game.debugEnabled(window.location.search);
-        this.freeRoam = typeof GameModes !== 'undefined' && GameModes.active(this.rideMode, debug) === 'roam';
-        document.body.classList.toggle('free-roam', this.freeRoam);
-        if (!this.freeRoam) {
-            this.roam = null;
-            if (this.sideTraffic) this.sideTraffic.clear();
-            this.sideTraffic = null;
-            this.discoveries = null;
-            this.showDiscoveries();
-            return;
-        }
-        const environment = this.environment;
-        const tiles = environment.data && environment.data.manifest && environment.data.manifest.tiles ? environment.data.manifest.tiles.height : [];
-        this.roam = new FreeRoam(tiles, WorldData.TILE_M);
-        // Discoveries (js/world/discoveries.js): counted on the HUD, kept in this browser between rides
-        let store = null;
-        try { store = window.localStorage; } catch (error) { console.warn('Discoveries: no storage in this page', error); }
-        this.discoveries = typeof WorldDiscoveries !== 'undefined' ? new WorldDiscoveries(environment, store) : null;
-        // Traffic on the side roads (js/world/sidetraffic.js): a car on each side road near the bike, the ride's car
-        // model, its colour drawn from the ride's
-        if (this.sideTraffic) this.sideTraffic.clear();
-        this.sideTraffic = typeof SideTraffic !== 'undefined' && environment.graph && environment.graph.sideStubs ? new SideTraffic(environment.graph, (x, z) => environment.ground.groundY(x, z, null), (draw) => {
-            const holder = { scene: this.scene, color: Game.SIDE_CAR_COLORS[Math.floor(draw * Game.SIDE_CAR_COLORS.length)] };
-            Car.prototype.createCarModel.call(holder);
-            // (the shaders of the cars on the road, though no tube is near: Game.warmTraffic)
-            if (environment.tubeInfo && typeof TubeShade !== 'undefined') this.patchTubeMovers([holder.carGroup]);
-            return holder.carGroup;
-        }, (group) => {
-            this.scene.remove(group);
-            if (typeof disposeGroupResources === 'function') disposeGroupResources(group);
-        }, Traffic.sizeOf('car'), 7) : null;
-        this.showDiscoveries();
-        environment.guide.roam = true;
-        this.worldCamera.followRider = true;
-        // The group rides with the player, the player leading (GROUP.roam), or the player rides alone
-        if (this.traffic) {
-            this.traffic.roam = true;
-            const alone = ((this.rideMode && this.rideMode.group) || GameModes.group) === 'alone';
-            if (alone) this.traffic.dropCrew();
-            else if (this.traffic.group) this.traffic.group.playerPlace = null;
-        }
-        // Start anywhere (the menu's Start at): the start, a stopping place or the summit. The crew rides behind the
-        // player wherever it starts (travelTo grids it there)
-        await this.travelTo(FreeRoam.startFor(environment, (this.rideMode && this.rideMode.start) || GameModes.startAt));
-        // The roadworks' lights work one lane for the ride's own direction: in free roam the sites are off
-        if (environment.roadworks) {
-            if (environment.roadworks.group) environment.roadworks.group.visible = false;
-            environment.roadworks = null;
-            // (and every road is open: no closed one's temporary lines)
-            if (typeof RoadSurface !== 'undefined' && RoadSurface.setDivert) RoadSurface.setDivert(null);
-            environment.roadworksZones = [];
-        }
-    }
-
-    // One frame of free roam: the edge of the map. In the soft band the bike slows; at the hard line it is
-    // put back where it last was on a road, turned round
-    // The HUD's discoveries line in free roam (empty, so hidden, otherwise)
-    showDiscoveries() {
-        const line = document.getElementById('hudFinds');
-        if (line) line.textContent = this.freeRoam && this.discoveries ? this.discoveries.text() : '';
-    }
-
-    updateFreeRoam(dt) {
-        const v = this.vehicle;
-        if (this.sideTraffic) {
-            const hit = this.sideTraffic.step(v, dt);
-            if (hit === 'crash') v.worldCrash('Rode into a car', 'lowside', 'car');
-            else if (hit === 'stop' && v.velocity && v.velocity.set) {
-                v.speed = 0;
-                v.velocity.set(0, v.velocity.y || 0, 0);
-            }
-        }
-        if (this.discoveries && !v.crashed) {
-            const found = this.discoveries.step(v.position.x, v.position.z, dt);
-            if (found) this.showDiscoveries();
-        }
-        // Off the ride the bike's place on it is found again each frame over the whole ride: its windowed search follows
-        // a bike that rides along the ride, and one far down a side road outruns it, and then the ground is read off
-        // the wrong strand of the ride (FreeRoam.FAR_M)
-        const p = v.projection;
-        if (!(p && p.index >= 0) || Math.abs(p.lateral) > (p.width || 0) / 2 + FreeRoam.FAR_M) v.findNearestRoadSegment();
-        const at = this.roam.step({ x: v.position.x, y: v.position.y, z: v.position.z, heading: v.yawAngle, speed: v.speed, onRoad: !v.runoff, crashed: !!v.crashed, dt });
-        this.roamZone = at.zone;
-        if (at.drag > 0 && !v.crashed) v.speed *= Math.max(0, 1 - at.drag * dt);
-        if (at.zone === 'hard' && !v.crashed) this.restartInPlace('edge');
-    }
-
     // A world ride starts on the start line (a restart is in place: restartInPlace), or parked in a bay of the leg's start
     // stop (LegStart). From a bay the clock is held at nought until the bike moves off (a standing start, as on the ride),
     // and the guide's rules and the run's progress wait until it is on the ride's carriageway
@@ -733,34 +641,35 @@ class Game {
         if (this.environment.roadSigns && this.environment.roadSigns.reset) this.environment.roadSigns.reset();
         for (const part of [this.environment.placeMesh, this.environment.carPark, this.farmyard]) if (part && part.mend) part.mend();
         this.worldRun.begin(this.environment.startS);
-        this.worldStartHeld = !this.freeRoam && !!start.inBay;
+        this.worldStartHeld = !!start.inBay;
         this.worldStartMoved = false;
         if (this.environment.guide) this.environment.guide.held = this.worldStartHeld;
-        // (free roam may start elsewhere: Game.startFreeRoam put the bike there)
-        if (this.freeRoam) {
-            this.worldCamera.reset(this.vehicle.yawAngle);
-        } else {
-            this.lastCheckpointPosition = new THREE.Vector3(start.x, start.y, start.z);
-            this.lastCheckpointHeading = start.heading;
-            this.worldCamera.reset(start.heading);
-        }
+        this.lastCheckpointPosition = new THREE.Vector3(start.x, start.y, start.z);
+        this.lastCheckpointHeading = start.heading;
+        this.worldCamera.reset(start.heading);
+        // (a side road taken on the last ride is over)
+        this.onTrack = this.trackHidden = this.shortCut = false;
+        this.trackPoses = [];
+        this.trackM = 0;
+        this.trackAt = null;
+        if (this.environment.guide) this.environment.guide.track = false;
         // Each ride draws its own chance of a marmot crossing the road (Marmots.CROSSING)
         if (this.environment.marmots) this.environment.marmots.seed(Math.floor(Math.random() * 1e9));
         this.beginGhostRide();
     }
 
-    // The id of the ride's online board (WorldTour.boardId: its ghosts belong to it), or null in free roam
+    // The id of the ride's online board (WorldTour.boardId: its ghosts belong to it), or null
     worldBoardId() {
         const env = this.environment;
-        if (!env || !env.isWorld || !env.stage || this.freeRoam || typeof WorldTour === 'undefined' || !WorldTour.boardId) return null;
+        if (!env || !env.isWorld || !env.stage || typeof WorldTour === 'undefined' || !WorldTour.boardId) return null;
         return WorldTour.boardId(env.stage.id);
     }
 
     // Whether this ride's time may be kept: the rule of the map's best time (WorldMap.recordBest): data that may be
-    // trusted, no debug skip, no free fly, not tuned, not free roam
+    // trusted, no debug skip, no free fly, not tuned, no short cut by a side road (SideRide)
     ghostTrusted() {
         const env = this.environment;
-        return !!(env && env.isWorld && env.stage && !this.freeRoam && env.submitAllowed && !this.rideTuned);
+        return !!(env && env.isWorld && env.stage && !this.shortCut && env.submitAllowed && !this.rideTuned);
     }
 
     // A ride starts (armWorldStart): the trace of a ride whose time may be kept is recorded (GhostTrace.Recorder), its
@@ -770,7 +679,7 @@ class Game {
         this.dropGhostRecord();
         const boardId = this.worldBoardId();
         if (!boardId || typeof GhostTrace === 'undefined') {
-            // (free roam rides with no ghost: one still loading is let go)
+            // (a ride with no board has no ghost: one still loading is let go)
             this.ghostToken = (this.ghostToken || 0) + 1;
             this.dropGhosts();
             return;
@@ -1678,7 +1587,7 @@ class Game {
             const world = this.environment && this.environment.isWorld;
             this.hud.startRun(world ? HudRules.stageLabel(1, this.worldStageCount(), this.worldStageName(0)) : '');
             this.shownWorldStage = null;
-            if (world && !this.freeRoam) this.hud.showProgress();
+            if (world) this.hud.showProgress();
             else this.hud.hideProgress();
             this.hud.setGates(0, this.gateTotal());
         }
@@ -1771,7 +1680,7 @@ class Game {
         // The pause panel holds Resume, Menu and the data credits (js/world/credits.js); it is the way to the menu
         // in the middle of a ride
         if (panel && this.hud) this.hud.recallHint(true);
-        if (panel && this.environment && typeof WorldCredits !== 'undefined') WorldCredits.showPause(this.environment, () => this.resumeRace(), () => this.leaveToMenu(), () => this.restartFromPause(), this.vehicle ? this.vehicle.speed : 0, this.freeRoam && typeof FastTravel !== 'undefined' ? () => this.openTravel() : null, () => this.roadFromPause(), this.canReplay() ? () => this.openReplay() : null);
+        if (panel && this.environment && typeof WorldCredits !== 'undefined') WorldCredits.showPause(this.environment, () => this.resumeRace(), () => this.leaveToMenu(), () => this.restartFromPause(), this.vehicle ? this.vehicle.speed : 0, () => this.roadFromPause(), this.canReplay() ? () => this.openReplay() : null);
     }
 
     // Restart leg from the pause panel of a world ride (a world crash opens no card to offer it): it asks first, and
@@ -1833,11 +1742,6 @@ class Game {
             this.traffic.reset();
         }
         this.resetRunState();
-        // Free roam rides again from its own start (the menu's Start at), the crew (made again) behind it (travelTo)
-        if (this.freeRoam && this.roam) {
-            if (this.traffic && this.traffic.group) this.traffic.group.playerPlace = null;
-            this.travelTo(FreeRoam.startFor(this.environment, (this.rideMode && this.rideMode.start) || GameModes.startAt));
-        }
         this.armWorldStart();
         this.parkCrewAtStart();
         if (this.leanTest) this.leanTest.ride();
@@ -2106,7 +2010,6 @@ class Game {
             for (const car of this.traffic.cars || []) add(car, car.carGroup, car.waiting);
             for (const bike of this.traffic.motorcycles || []) add(bike, bike.bikeGroup, bike.waiting);
         }
-        if (this.sideTraffic) for (const car of this.sideTraffic.cars || []) add(car, car.group, false);
         if (!list.length && !this.carBeams) return;
         if (!this.carBeams) this.carBeams = new CarBeams(this.scene);
         this.carBeams.update(list, this.camera.position, (x, z) => env.ground.groundY(x, z, null));
@@ -2840,12 +2743,12 @@ class Game {
         input.s = typeof v.roadFrame === 'function' && Number.isFinite(s) && v.projection.index >= 0 ? v.roadFrame().s : s;
         input.index = v.projection.index >= 0 ? v.projection.index : Math.floor(this.environment.route.toUnits(input.s));
         input.speed = v.speed;
-        // (the way the bike goes, and whether it is on the ride, for the free-roam camera: WorldCamera.followRider)
         input.yaw = v.yawAngle;
-        input.onRide = v.projection.index >= 0 && Math.abs(v.projection.lateral || 0) <= (v.projection.width || 0) / 2 + Game.CAMERA_RIDE_M;
-        // (the hidden track: a side road the world's data marks with a surface, WorldSurfaces, under the bike; the
-        // camera follows the bike there until it is back on the ride's carriageway at its level: WorldCamera.onTrack)
-        input.track = this.trackUnder(v);
+        // (a side road, the hidden track among them: the camera follows the bike there until it is back on the ride's
+        // carriageway at its level: WorldCamera.onTrack. It swings round behind the bike, but on the hidden track, whose
+        // mouth is in a gallery, it starts again there)
+        input.track = this.trackUnder(v) || !!this.onTrack;
+        input.trackEase = !!this.onTrack && !this.trackHidden && !this.trackUnder(v);
         input.atRide = this.backOnRide(v, vehiclePos.y);
         input.lift = mode.type === 'far' ? 2 : 1;
         input.offset.x = this.cameraOffset.x;
@@ -2980,14 +2883,13 @@ class Game {
         this.hud.setProgress(HudRules.stageShare(s, span.from, span.to), HudRules.kmText(Math.max(0, s - from), to - from), line);
     }
 
-    // The ride distance the world streams by: the run's accepted progress, or in free roam (no progress) the nearest place
-    // on the ride to the bike
+    // The ride distance the world streams by: the nearest place on the ride to the bike
     worldStreamS() {
         const v = this.vehicle, s = v.projection && Number.isFinite(v.projection.s) && v.projection.index >= 0 ? v.projection.s : v.routeS;
         // (the bike's own place, on a scored leg too: the run's progress stands still while it does not accept a step,
         // and the road ahead then ended 1.2 km from the bike)
-        if (!this.freeRoam && !Number.isFinite(s)) return this.worldRun.lastS;
-        return Number.isFinite(s) ? s : this.environment.startS;
+        if (!Number.isFinite(s)) return this.worldRun.lastS;
+        return s;
     }
 
     // Metres of the route ridden this stage: the run's accepted progress from the stage's start (the bike's own
@@ -3000,10 +2902,10 @@ class Game {
     }
 
     // A finish counts toward the riders, the bikes and the legs only when it is a real one (Game.progressCounts):
-    // not in debug mode (TourSystem `unlockAll` saves nothing), not in free roam, not tuned, and not after the debug
+    // not in debug mode (TourSystem `unlockAll` saves nothing), not tuned, and not after the debug
     // skip, the free-fly camera or a read of `?worldData` (WorldEnvironment submitAllowed)
     progressCounts() {
-        if (this.rideTuned || this.freeRoam) return false;
+        if (this.rideTuned) return false;
         const env = this.environment;
         return !env || !!env.submitAllowed;
     }
@@ -3046,7 +2948,7 @@ class Game {
                 <div class="finish-time-label">YOUR TIME</div>
                 <div class="finish-time">${RaceTiming.formatTime(this.finishTime)}</div>
                 <div class="finish-deltas">${restarts}${this.ghostFinishLine()}</div>
-                <div class="finish-meta">${HudRules.number(this.worldRouteDistance())} m</div>
+                <div class="finish-meta">${HudRules.number(this.worldRouteDistance())} m${this.shortCut ? ', a side road cut the leg short: no time kept' : ''}</div>
                 <div class="finish-post"></div>
                 ${this.worldUnlockBlock()}
                 <div class="finish-buttons">
@@ -4286,8 +4188,7 @@ class Game {
 
         // Check for checkpoint passes and jumps
         if (!this.vehicle.crashed && !this.finished) {
-            if (this.freeRoam) this.updateFreeRoam(deltaTime);
-            else this.updateWorldRun(deltaTime);
+            this.updateWorldRun(deltaTime);
             this.soundJump();
         }
 
@@ -4418,8 +4319,7 @@ class Game {
 
         // A world streams by place round the bike, and guides the rider
         if (this.environment && this.vehicle) {
-            // (the ride distance it streams by is the accepted progress, not the raw projection; free roam has none, and
-            // streams by the nearest place on the ride as well as round the bike: Game.worldStreamS)
+            // (by the nearest place on the ride as well as round the bike: Game.worldStreamS)
             // (round the drone while it is out: its camera may be on it, 300 m away)
             const drone = this.drone || this.foot;
             this.watchWindow(rawDeltaTime);
@@ -4672,14 +4572,14 @@ class Game {
         this.vehicle.finished = true; // Prevent crashes after finishing
         this.finishTime = finishTime;
         // A ride whose time may be kept ends its trace and its session on the line (finishGhostRide)
-        if (!this.freeRoam) this.finishGhostRide(finishTime);
+        this.finishGhostRide(finishTime);
         // A finished leg that may be trusted opens the next on the menu (WorldLegs), counts toward the riders and opens
         // the rider's next bike (recordWorldFinish); its time is the map's best when it beats it
-        this.worldUnlocks = !this.freeRoam ? this.recordWorldFinish() : null;
-        if (typeof WorldMap !== 'undefined' && this.environment.stage && !this.freeRoam && this.environment.submitAllowed && !this.rideTuned) WorldMap.recordBest(this.environment.stage.id, finishTime);
+        this.worldUnlocks = this.recordWorldFinish();
+        if (typeof WorldMap !== 'undefined' && this.environment.stage && !this.shortCut && this.environment.submitAllowed && !this.rideTuned) WorldMap.recordBest(this.environment.stage.id, finishTime);
         // A leg that ends at a stop rides on into it: the stop scene (js/world/stopscene.js) shows the card in its bar
         // once the player has ridden up to its turn-in (stepRunIn)
-        if (!this.freeRoam && (this.beginRunIn() || this.startStopScene())) return;
+        if (this.beginRunIn() || this.startStopScene()) return;
         this.showFinishScreen();
     }
 
@@ -4838,7 +4738,7 @@ class Game {
     // leg: a restart rides to the same view
     prepareEndShot() {
         const env = this.environment;
-        if (this.freeRoam || (this.finished && !this.runIn) || this.stopScene || !env || !env.isWorld || typeof StopScene === 'undefined' || !StopScene.prepare) return;
+        if ((this.finished && !this.runIn) || this.stopScene || !env || !env.isWorld || typeof StopScene === 'undefined' || !StopScene.prepare) return;
         if (!(env.endS - this.worldStreamS() <= StopScene.PREPARE_M)) return;
         let prep = this.endShotPrep;
         if (!prep || prep.env !== env || prep.aspect !== this.camera.aspect) {
@@ -5182,7 +5082,7 @@ class Game {
     updateWorldRun(dt) {
         const vehicle = this.vehicle;
         const projection = vehicle.projection;
-        this.updateTrack();
+        this.updateTrack(dt);
         if (this.worldStartHeld) {
             // (the clock from the first move out of the bay; the run and the guide from where the bike joins the ride)
             if (!this.worldStartMoved && LegStart.movedOff(vehicle.speed)) {
@@ -5195,8 +5095,8 @@ class Game {
             this.environment.guide.held = false;
             this.worldRun.reset(projection.s);
         }
-        // (on the hidden track the run waits: its places over or beside the ride in plan are not progress, a station or
-        // a cut, and it meets the ride again only at its own mouth, where the run goes on from)
+        // (on a side road the run waits: its places over or beside the ride in plan are not progress, a station or a cut.
+        // It goes on from where the bike meets the ride again: Game.leaveTrack)
         if (this.onTrack) return;
         if (!(projection.index >= 0)) return;
         const result = this.worldRun.update({
@@ -5252,18 +5152,57 @@ class Game {
         return areas.some(area => area.holds(v.position.x, v.position.z, Game.AWAY_M));
     }
 
-    // One frame of the hidden track in a timed ride: on it from the first frame the bike is on its surface until it is
-    // back on the ride (as the camera's onTrack), the guide's off-route rule held there (WorldGuide.step), and the
-    // bike's places on it kept every TRACK_RESTART.stepM for a restart (trackRestartPose)
-    updateTrack() {
-        const v = this.vehicle;
-        const on = !v.crashed && this.trackUnder(v);
-        this.onTrack = on || (!!this.onTrack && !this.backOnRide(v, v.position.y));
-        if (this.environment.guide) this.environment.guide.track = this.onTrack;
+    // Whether the bike is on a side road now: past the ride's carriageway and its junctions' paving (SideRide.PAST_M), or
+    // turned off the ride into one (SideRide.TURN), on a side road's own at its height. Not in a stop's yard or a bay, where the ride has its own rules
+    sideUnder(v) {
+        const env = this.environment, ground = env.ground, p = v.projection;
+        if (typeof SideRide === 'undefined' || typeof ground.sideSegmentY !== 'function' || this.worldStartHeld || !p || !(p.index >= 0)) return false;
+        let x = v.position.x, z = v.position.z;
+        const edge = (p.width || 0) / 2 + SideRide.PAST_M;
+        if (Math.abs(p.lateral || 0) <= edge && Math.abs(v.position.y - p.y) <= Game.CAMERA_TRACK_LEVEL_M) {
+            // (by the ride: only a bike turned off it, headed into the side road)
+            const T = SideRide.TURN, turn = Math.sin(v.yawAngle - p.heading), way = Math.cos(v.yawAngle - p.heading);
+            if (!(Math.abs(turn) > Math.sin(T.rad) || way < 0) || Math.abs((p.lateral || 0) + turn * T.aheadM) <= edge) return false;
+            x += Math.sin(v.yawAngle) * T.aheadM;
+            z += Math.cos(v.yawAngle) * T.aheadM;
+        }
+        const y = ground.sideSegmentY(x, z);
+        return y !== null && Math.abs(v.position.y - y) <= SideRide.LEVEL_M && !this.awayFromRide();
+    }
+
+    // One frame of a side road in a timed ride, the hidden track among them: on it from the first frame the bike is on
+    // its surface until it is back on the ride (as the camera's onTrack), the guide's off-route rule held there
+    // (WorldGuide.step; on the hidden track all the way, else while the bike is on a road), and the bike's places on it
+    // kept every TRACK_RESTART.stepM for a restart (trackRestartPose)
+    updateTrack(dt = 0) {
+        const v = this.vehicle, was = !!this.onTrack;
+        const hidden = !v.crashed && this.trackUnder(v), side = !v.crashed && !hidden && this.sideUnder(v), on = hidden || side;
+        // (its windowed search follows a bike along the ride, and one far down a side road outruns it: then the ground
+        // was read off the wrong strand of the ride, and the place where the side road meets it again was not seen)
+        if (was && !this.trackHidden && v.projection && Math.abs(v.projection.lateral || 0) > (v.projection.width || 0) / 2 + SideRide.FAR_M) v.findNearestRoadSegment();
+        this.onTrack = on || (was && !this.backOnRide(v, v.position.y));
+        this.trackHidden = hidden || (!!this.trackHidden && this.onTrack);
+        if (this.environment.guide) this.environment.guide.track = this.onTrack && (this.trackHidden || on || !!v.crashed || !v.runoff);
+        if (this.traffic) this.traffic.playerLeftS = this.onTrack && this.worldRun ? this.worldRun.lastS : null;
         const log = this.trackPoses || (this.trackPoses = []);
         if (!this.onTrack) {
             log.length = 0;
+            if (was) this.leaveTrack();
+            this.trackM = 0;
+            this.trackAt = null;
             return;
+        }
+        const at = this.trackAt || (this.trackAt = { x: v.position.x, z: v.position.z });
+        this.trackM = (this.trackM || 0) + Math.hypot(v.position.x - at.x, v.position.z - at.z);
+        at.x = v.position.x;
+        at.z = v.position.z;
+        if (this.sideRide && !this.trackHidden && !v.crashed) {
+            const edge = this.sideRide.edge(v.position.x, v.position.z);
+            if (edge.drag > 0) v.speed *= Math.max(0, 1 - edge.drag * dt);
+            if (edge.zone === 'hard') {
+                this.restartInPlace('edge');
+                return;
+            }
         }
         const R = Game.TRACK_RESTART;
         if (!on || v.speed < R.leastMs) return;
@@ -5274,24 +5213,37 @@ class Game {
         if (log.length > R.keep) log.shift();
     }
 
+    // Back on the ride from a side road. Where that is further on than the ride was left, the run goes on from there, not
+    // back to where the road was left as after a cut: the rider chose the road. A time is kept only when the side road
+    // was as long as what it skipped, with no timing line on it (SideRide.fair: the board needs each line's own time)
+    leaveTrack() {
+        const run = this.worldRun, p = this.vehicle.projection;
+        if (typeof SideRide === 'undefined' || this.vehicle.crashed || !run || !Number.isFinite(run.lastS) || !p || !Number.isFinite(p.s)) return;
+        const next = run.nextStation;
+        if (!(p.s - run.lastS > SideRide.FAR_M)) return;
+        if (!SideRide.fair(run.lastS, p.s, this.trackM || 0, next ? next.s : NaN)) this.shortCut = true;
+        run.restartAt(p.s);
+    }
+
     // Where a restart on the hidden track puts the rider: on the track's centre line (WorldSurfaces.centre) at the
     // nearest place the bike was on it restartBackM (and `further`) or more behind its last, facing the way it went,
     // on the drawn ground, on the road (not a wall or the land) and clear of a building and the forts' solids
-    // (Scenery.houseAt). Failing that the oldest place kept that is. {x, y, z, heading}, or null with none
-    trackRestartPose(further = 0) {
+    // (Scenery.houseAt). Failing that the oldest place kept that is. A plain side road has no centre line in the data: the
+    // place is where the bike was. `turn` faces it the other way (the edge of the map). {x, y, z, heading}, or null with none
+    trackRestartPose(further = 0, turn = false) {
         const log = this.trackPoses || [];
         const env = this.environment, ground = env.ground;
         const surfaces = ground && ground.data && ground.data.surfaces;
-        if (!log.length || !surfaces || typeof surfaces.centre !== 'function') return null;
+        if (!log.length || (this.trackHidden !== false && (!surfaces || typeof surfaces.centre !== 'function'))) return null;
         const back = ((env.physics && env.physics.restartBackM) || 0) + Math.max(0, further);
         const end = log[log.length - 1].m;
         const safe = (pose) => {
-            const c = surfaces.centre(pose.x, pose.z, pose.y, pose.heading, {});
+            const c = this.trackHidden === false ? pose : surfaces.centre(pose.x, pose.z, pose.y, pose.heading, {});
             if (!c) return null;
             const y = ground.groundY(c.x, c.z, null);
             if (!Number.isFinite(y) || ground.kindAt(c.x, c.z) !== 'road') return null;
             if (env.scenery && typeof env.scenery.houseAt === 'function' && env.scenery.houseAt(c.x, c.z, Game.TRACK_RESTART.clearM)) return null;
-            return { x: c.x, y, z: c.z, heading: c.heading };
+            return { x: c.x, y, z: c.z, heading: turn ? c.heading + Math.PI : c.heading };
         };
         for (let i = log.length - 1; i >= 0; i--) {
             if (end - log[i].m < back && i > 0) continue;
@@ -5335,6 +5287,8 @@ class Game {
         environment.guide.reset();
         environment.guide.track = true;
         this.onTrack = true;
+        // (the put-down is no road ridden)
+        this.trackAt = null;
         worldRun.noteRestart();
         this.worldCamera.reset(pose.heading, true);
         if (this.atmosphereTrack) this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(vehicle.projection.s || 0), { environment, weatherSystem: this.weatherSystem });
@@ -5391,23 +5345,23 @@ class Game {
     // of it is seen), it is counted once, and the guide's timers and the cut rule start again. It only ever puts the
     // rider back (WorldRun.restartPlace), so no restart gains ground.
     restartInPlace(reason) {
-        if (this.freeRoam && this.roam) {
-            this.restartRoam(reason);
-            return;
-        }
         const { environment, vehicle, worldRun } = this;
         const route = environment.route;
         // (further back each time the place itself has crashed the rider twice running: beginWorldCrash)
         const streak = this.worldCrashStreak || 0;
-        // On the hidden track the rider goes back on the track, not the ride (restartOnTrack)
-        if (this.onTrack) {
-            const pose = this.trackRestartPose(streak >= 2 ? (streak - 1) * Game.WORLD_CRASH.backStepM : 0);
+        // On a side road the rider goes back on it, not the ride (restartOnTrack); but the rider who asks for the road
+        // (the C key, the pause panel) on a plain side road goes back to the ride, the way out of a wrong turn
+        if (this.onTrack && (reason !== 'key' || this.trackHidden !== false)) {
+            const pose = this.trackRestartPose(streak >= 2 ? (streak - 1) * Game.WORLD_CRASH.backStepM : 0, reason === 'edge');
             if (pose) {
                 this.restartOnTrack(pose, reason);
                 return;
             }
         }
-        this.onTrack = false;
+        this.onTrack = this.trackHidden = false;
+        if (this.traffic) this.traffic.playerLeftS = null;
+        this.trackM = 0;
+        this.trackAt = null;
         if (this.trackPoses) this.trackPoses.length = 0;
         if (environment.guide) environment.guide.track = false;
         const { s, lateral } = worldRun.restartPlace(environment.roadworks, streak >= 2 ? (streak - 1) * Game.WORLD_CRASH.backStepM : 0);
@@ -5456,27 +5410,6 @@ class Game {
         this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(s), {
             environment,
             weatherSystem: this.weatherSystem
-        });
-    }
-
-    // Fast travel (js/world/travel.js): from the pause panel, or with its key while riding (the ride pauses under it).
-    // A pick takes the bike there and rides on; Back goes back to where it was opened from
-    openTravel() {
-        if (!this.freeRoam || !this.environment || typeof FastTravel === 'undefined') return;
-        const fromRide = !this.paused;
-        if (fromRide) this.pauseRace({ panel: false });
-        const s = this.worldStreamS ? this.worldStreamS() : this.vehicle.routeS;
-        FastTravel.show(document, FreeRoam.destinations(this.environment), s, (dest) => {
-            // (the ride stays paused, its panel down, until the land at the place is in)
-            FastTravel.hide(document);
-            if (typeof WorldCredits !== 'undefined') WorldCredits.hidePause();
-            this.travelTo(dest).then(() => this.resumeRace(), (error) => {
-                console.error('Fast travel: the land did not load', error);
-                this.resumeRace();
-            });
-        }, () => {
-            FastTravel.hide(document);
-            if (fromRide) this.resumeRace();
         });
     }
 
@@ -6227,73 +6160,6 @@ class Game {
         }
     }
 
-    // Free roam puts the bike at a destination (FreeRoam.destinations): standing, facing along the ride, the camera, the
-    // guide and the crew set again. The promise settles once the land round it is in (WorldStreamer.settle), and the
-    // bike is put on that land.
-    travelTo(dest) {
-        const { environment, vehicle } = this;
-        const distanceSoFar = vehicle.distanceTraveled;
-        vehicle.reset();
-        vehicle.distanceTraveled = distanceSoFar;
-        const y = environment.ground.groundY(dest.x, dest.z, null);
-        vehicle.position.set(dest.x, Number.isFinite(y) ? y : dest.y, dest.z);
-        vehicle.yawAngle = dest.heading;
-        vehicle.speed = 0;
-        vehicle.findNearestRoadSegment();
-        vehicle.updateMesh();
-        environment.place(dest.s);
-        environment.guide.reset();
-        this.worldCamera.reset(dest.heading);
-        if (this.roam) this.roam.poses = [];
-        this.lastCheckpointPosition = new THREE.Vector3(vehicle.position.x, vehicle.position.y, vehicle.position.z);
-        this.lastCheckpointHeading = dest.heading;
-        if (this.traffic) {
-            this.traffic.clearAround(environment.route.toUnits(dest.s), Math.ceil(Game.RESTART_CLEAR_SEGMENTS * 20 / environment.route.unitM));
-            this.traffic.gridBehind(dest.s);
-        }
-        if (this.atmosphereTrack) this.snapAtmosphere(this.atmosphereTrack, this.atmosphereUnit(dest.s), { environment, weatherSystem: this.weatherSystem });
-        return environment.streamer.settle(vehicle.position, dest.s).then(() => {
-            const ground = environment.ground.groundY(dest.x, dest.z, null);
-            if (Number.isFinite(ground)) vehicle.position.y = ground;
-            vehicle.findNearestRoadSegment();
-            vehicle.updateMesh();
-        });
-    }
-
-    // A restart in free roam: back where the bike last was on a road (the ride or a side road), a second before the
-    // crash, facing the way it was going; at the edge of the map turned round. No penalty: there is no clock
-    restartRoam(reason) {
-        const { environment, vehicle } = this;
-        const pose = this.roam.restartPose(reason === 'edge');
-        this.worldCrash = null;
-        this.worldSinceRestartS = 0;
-        const distanceSoFar = vehicle.distanceTraveled;
-        const start = environment.startPosition();
-        const lay = Game.layOf(vehicle, reason);
-        this.endWreck();
-        vehicle.reset();
-        vehicle.distanceTraveled = distanceSoFar;
-        if (pose) {
-            vehicle.position.set(pose.x, pose.y, pose.z);
-            vehicle.yawAngle = pose.heading;
-        } else {
-            vehicle.position.set(start.x, start.y, start.z);
-            vehicle.yawAngle = start.heading;
-        }
-        vehicle.speed = 0;
-        if (lay) vehicle.beginPickup(lay);
-        vehicle.findNearestRoadSegment();
-        vehicle.updateMesh();
-        if (this.input) {
-            if (this.input.steerEase) this.input.steerEase.reset();
-            if (this.input.clearActions) this.input.clearActions();
-        }
-        this.removeRunOverlays();
-        environment.guide.reset();
-        this.worldCamera.reset(vehicle.yawAngle);
-        if (this.traffic && vehicle.routeS !== undefined) this.traffic.clearAround(environment.route.toUnits(vehicle.routeS || 0), Math.ceil(Game.RESTART_CLEAR_SEGMENTS * 20 / environment.route.unitM));
-    }
-
     // The gearbox (js/sound.js Gearbox, .agent/system/sound.md) is for the sound and the HUD only: it reads the bike's
     // speed and the rider's hands and changes nothing the physics reads. A crash or the finish leaves it in neutral,
     // and the ride after it starts again in first
@@ -6564,9 +6430,6 @@ Game.WORLD_OVERCAST_SKY = 3.6;
 // Debug mode's N puts the bike this far before the next station
 Game.DEBUG_SKIP_BEFORE_M = 40;
 
-// The colours of the side roads' cars (SideTraffic): the plain colours of country cars
-Game.SIDE_CAR_COLORS = [0xf2f2f0, 0x2b2f36, 0x8a9199, 0x7a1d1d, 0x1f3f6b, 0x3d5a3a];
-
 // The rider stage's fill and rim (Game.lightShowcase), against the sun's own intensity. The rim is off: from behind it
 // flared on the glossy paint of a mudguard's tip under the bloom, a fault all six critics named (bike15, final3)
 // (a box this far to each side of the bike, m: its long shadow under the low sun fits)
@@ -6612,9 +6475,7 @@ Game.LAND_NOTE_MS = 10 * 60 * 1000;
 // How near a stop's yard the bike is not off the route (Game.awayFromRide)
 Game.AWAY_M = 40;
 
-// How far past the ride's edge the bike may be and the chase camera still read the ride (WorldCamera.followRider)
-Game.CAMERA_RIDE_M = 4;
-// The hidden track's camera ends with the bike back on the ride: within this of its carriageway's edge, and within
+// A side road's camera ends with the bike back on the ride: within this of its carriageway's edge, and within
 // CAMERA_TRACK_LEVEL_M of its height (the track climbs over the gallery it leaves)
 Game.CAMERA_TRACK_RIDE_M = 1;
 Game.CAMERA_TRACK_LEVEL_M = 3;
@@ -6652,15 +6513,6 @@ document.addEventListener('keydown', (event) => {
     if (event.code !== 'KeyN' || event.repeat || !window.game || !Game.debugEnabled(window.location.search)) return;
     if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
     window.game.debugSkipToNextGate();
-});
-
-// Fast travel's key in a free-roam ride (Game.openTravel). Not while a dialog is open: there the pause panel's Travel
-// button holds the key (js/modals.js). Not while a name is typed
-document.addEventListener('keydown', (event) => {
-    if (typeof FastTravel === 'undefined' || event.code !== FastTravel.KEY || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !window.game || !window.game.freeRoam) return;
-    if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
-    if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
-    window.game.openTravel();
 });
 
 // The calculated path of debug mode (js/leanline.js). A ride on the plain bike or with another strength keeps no time

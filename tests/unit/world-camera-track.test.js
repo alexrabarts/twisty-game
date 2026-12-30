@@ -53,7 +53,6 @@ function ride(mode, points, onTrack, { swing = 1.5, camera = new WorldCamera(new
         const lateral = p.x;
         const input = {
             x: p.x, y: Y, z: p.z, s: Math.max(0, p.z), index: Math.max(0, Math.floor(p.z / 4)), speed: SPEED, yaw: p.heading,
-            onRide: Math.abs(lateral) <= WIDTH / 2 + Game.CAMERA_RIDE_M,
             atRide: Math.abs(lateral) <= WIDTH / 2 + Game.CAMERA_TRACK_RIDE_M,
             track: onTrack(p),
             lift: mode.type === 'far' ? 2 : 1, offset: mode.offset, fov: mode.fov, aspect: 16 / 9,
@@ -194,6 +193,5 @@ describe('Game tells the camera when the bike is on the track and back on the ri
         expect(input('asphalt', WIDTH / 2 + 1.5).atRide).toBe(false);
         // (the track climbs over the gallery it leaves: over the ride in plan, but not at its level)
         expect(input('asphalt', 0, Y + 6).atRide).toBe(false);
-        expect(input('asphalt', 0, Y + 6).onRide).toBe(true);
     });
 });

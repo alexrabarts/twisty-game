@@ -342,9 +342,4 @@ describe('the map on the menu', () => {
         expect(WorldTour.LEGS.some(l => l.id === chosen)).toBe(true);
         expect(document.querySelector('#world-legs .map-ride').disabled).toBe(false);
     });
-
-    test('free roam: the button says so', () => {
-        open({ roam: true });
-        expect(document.querySelector('#world-legs .map-ride').textContent).toBe('ROAM →');
-    });
 });

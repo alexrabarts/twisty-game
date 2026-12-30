@@ -4419,52 +4419,6 @@ body.hill-on .virtual-button-throw.left {
     display: none;
 }
 
-/* Free roam (js/gamemodes.js, Game.startFreeRoam): no clock, no checkpoints, no stage progress */
-body.free-roam #raceTimer,
-body.free-roam #hudProgress,
-body.free-roam #hudGates,
-body.free-roam #hudStageText {
-    display: none !important;
-}
-
-/* A row the picker hides (free roam's Start at and Ride with rows while Time trial is chosen): the attribute alone loses to the row's grid */
-.mode-picker-row[hidden] { display: none; }
-
-/* Fast travel (js/world/travel.js): the pause panel's look, a list of places with how far each is */
-.fast-travel {
-    position: fixed;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 18px 22px;
-    width: min(420px, calc(100vw - 32px));
-    max-height: calc(100vh - 32px);
-    color: #fff;
-    font: 14px system-ui, sans-serif;
-}
-
-.fast-travel-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    overflow-y: auto;
-}
-
-.fast-travel-btn {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    text-align: left;
-}
-
-.fast-travel-far {
-    color: var(--c-text-dim);
-    white-space: nowrap;
-}
-
 /* The replay of a crash or a jump (js/replay.js): no HUD, the cursor to drag the picture with, and its bar */
 body.replay-mode #hud,
 body.replay-mode .world-guide,

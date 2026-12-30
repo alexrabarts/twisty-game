@@ -387,7 +387,6 @@ class TourSystem {
                         </div>
                         <div class="showcase-info" id="riderInfoCard"></div>
                         <div class="home-modes">
-                            <div class="showcase-mode" id="gameModeRow"></div>
                             <div class="showcase-mode" id="riderModeRow"></div>
                         </div>
                         <div class="showcase-actions home-go">
@@ -409,12 +408,6 @@ class TourSystem {
         if (typeof AccountPanel !== 'undefined' && AccountPanel.chip) AccountPanel.chip(container.querySelector('#homeAccount'), typeof window !== 'undefined' ? window.playerAccount : null);
 
         if (typeof Boards !== 'undefined') Boards.mount(container.querySelector('#homePodium'), this.boardService);
-
-        // The game mode (js/gamemodes.js), for the world ride: Time trial, and Free roam with its lock (open in debug mode)
-        const gameRow = container.querySelector('#gameModeRow');
-        if (gameRow && typeof GameModes !== 'undefined') {
-            gameRow.appendChild(GameModes.control(document, { debug: !!this.unlockAll, icon, after: () => focusPrimary('riderContinueBtn') }));
-        }
 
         // The rider mode (js/ridermodes.js): free on the menu. A choice
         // gives the focus back to the primary button, so Enter still rides

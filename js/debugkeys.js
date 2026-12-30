@@ -1,5 +1,5 @@
 // The key list of debug mode: a small panel on the left edge, under the debug tags, that shows the keys of what is on
-// the screen now: a world ride (free roam adds its own two), the free-fly camera, or the drone. Game builds it only in
+// the screen now: a world ride, the free-fly camera, or the drone. Game builds it only in
 // debug mode (Game.startDebugKeys); outside it this class is never constructed.
 //
 // It collapses to a one-line tab ("Keys · /") in the same corner and expands to the whole list: / or a click (a tap) on
@@ -17,7 +17,7 @@ class DebugKeys {
     static get POLL_MS() { return 250; }
 
     static get TITLES() {
-        return Object.freeze({ ride: 'Ride', roam: 'Free roam', fly: 'Free fly', drone: 'Drone' });
+        return Object.freeze({ ride: 'Ride', fly: 'Free fly', drone: 'Drone' });
     }
 
     // Each list's rows: codes (an array, or `refs => array` read from the handler's constant), what it does, `also` a
@@ -43,13 +43,11 @@ class DebugKeys {
             { codes: refs => [refs.Drone.KEY], text: 'drone (at its spot)' },
             { codes: refs => [refs.ReplayBar.KEY], text: 'replay of the last crash or jump' },
             { codes: refs => [refs.OnFoot.KEY], text: 'off the bike, on foot (bike stopped)' },
-            { codes: refs => [refs.FastTravel.KEY], text: 'fast travel', only: ['roam'] },
             { codes: ['Backquote'], text: 'FPS counter', at: 'js/hud.js' },
             toggle
         ];
         return Object.freeze({
             ride,
-            roam: ride,
             fly: [
                 { codes: bind('FreeFly', 'forward', 'left', 'back', 'right'), text: 'move' },
                 { codes: bind('FreeFly', 'up'), text: 'up' },
@@ -100,8 +98,7 @@ class DebugKeys {
             ReplayBar: () => (typeof ReplayBar !== 'undefined' ? ReplayBar : at('ReplayBar')),
             OnFoot: () => (typeof OnFoot !== 'undefined' ? OnFoot : at('OnFoot')),
             TuningPanel: () => (typeof TuningPanel !== 'undefined' ? TuningPanel : at('TuningPanel')),
-            RiderModes: () => (typeof RiderModes !== 'undefined' ? RiderModes : at('RiderModes')),
-            FastTravel: () => (typeof FastTravel !== 'undefined' ? FastTravel : at('FastTravel'))
+            RiderModes: () => (typeof RiderModes !== 'undefined' ? RiderModes : at('RiderModes'))
         };
         return Object.fromEntries(Object.entries(get).map(([name, read]) => [name, read()]));
     }
@@ -126,7 +123,7 @@ class DebugKeys {
         return out;
     }
 
-    // What the game shows now: 'ride', 'roam', 'fly', 'drone', or null (no world ride, or a dialog of its own on top:
+    // What the game shows now: 'ride', 'fly', 'drone', or null (no world ride, or a dialog of its own on top:
     // the menu, the pause panel, a confirm, the stop scene)
     static contextOf(game) {
         const env = game && game.environment;
@@ -135,7 +132,7 @@ class DebugKeys {
         if (game.drone) return 'drone';
         if (game.stopScene || game.finished || game.photo) return null;
         if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return null;
-        return game.freeRoam ? 'roam' : 'ride';
+        return 'ride';
     }
 
     // `context()` gives what the game shows now (DebugKeys.contextOf); `options.poll` false leaves follow() to the caller

@@ -59,7 +59,7 @@
             return folder ? `${url}?v=${window.FILE_STAMPS[folder]}` : url;
         };
     </script>
-    <link rel="stylesheet" href="css/ui.css?v=1bdaca71">
+    <link rel="stylesheet" href="css/ui.css?v=92f22f72">
     <link rel="stylesheet" href="css/settings.css?v=58d1f3b9">
 </head>
 <body>
@@ -78,13 +78,11 @@
                 <div id="hudGhostStrip" class="hud-ghost-strip" hidden aria-hidden="true"><div class="hud-strip-track"><i class="hud-strip-line"></i><b class="hud-strip-at"></b></div><div class="hud-strip-reads"></div></div>
                 <div class="hud-meta">
                     <span id="hudProgressKm" class="hud-km"></span>
-                    <!-- Free roam: a pip for each gate -->
+                    <!-- A ride with no progress bar: a pip for each gate -->
                     <span class="hud-gates" id="hudGates" aria-label="Checkpoints passed" hidden><span id="hudGatePips"></span><b id="hudGateCount" class="hud-count">0/5</b></span>
                 </div>
                 <!-- A world of more than one stage only: the stage and its clock -->
                 <div id="hudStageText" class="hud-stage-text"></div>
-                <!-- Free roam only: the discoveries (js/world/discoveries.js) -->
-                <div id="hudFinds" class="hud-stage-text"></div>
             </div>
             <div id="startCard" class="start-card" aria-live="polite">
                 <div id="startLeg" class="start-leg panel"></div>
@@ -221,31 +219,30 @@
     <script src="js/settings.js?v=ba3defcc"></script>
     <script src="js/leantestpanel.js?v=3b9311a0"></script>
     <script src="js/leanline.js?v=9bf2cdc4"></script>
-    <script src="js/hud.js?v=e5f7dccf"></script>
+    <script src="js/hud.js?v=f271d055"></script>
     <script src="js/virtualcontrols.js?v=8212fbb1"></script>
     <script src="js/gamepad.js?v=26e43a72"></script>
     <script src="js/input.js?v=f59db211"></script>
     <script src="js/particles.js?v=452683c6"></script>
     <script src="js/race.js?v=ba644967"></script>
     <!-- What the page rides (a world or the hill ride): the one reader of ?world -->
-    <script src="js/ridemode.js?v=73fa5f23"></script>
-    <script src="js/gamemodes.js?v=0c985b27"></script>
+    <script src="js/ridemode.js?v=96b66a35"></script>
     <script src="js/garage.js?v=7bc2a90f"></script>
     <script src="js/boards.js?v=1258aa3b"></script>
-    <script src="js/tours.js?v=f283afa5"></script>
+    <script src="js/tours.js?v=a997d12a"></script>
     <!-- Where the menu's rider stands on screen (the showcase frames it in the menu's stage box) -->
     <script src="js/home.js?v=f09db87a"></script>
     <script src="js/weather.js?v=3c78e7c3"></script>
     <script src="js/atmosphere.js?v=ca799db6"></script>
     <script src="js/world/route.js?v=3cc2a96a"></script>
     <script src="js/world/physics.js?v=54eb64f7"></script>
-    <script src="js/world/tour.js?v=636e25ff"></script>
+    <script src="js/world/tour.js?v=0d4d8a01"></script>
     <script src="js/world/surfaces.js?v=316371ff"></script>
     <script src="js/world/data.js?v=227eccb6"></script>
     <script src="js/world/legs.js?v=d769a79a"></script>
     <!-- The menu's map of the tour: its lines and places, then the map -->
     <script src="js/world/tourmap-data.js?v=c6032e35"></script>
-    <script src="js/world/tourmap.js?v=01004e7c"></script>
+    <script src="js/world/tourmap.js?v=8168738a"></script>
     <script src="js/world/graph.js?v=d66a4043"></script>
     <script src="js/world/worldroute.js?v=72b1c6bf"></script>
     <script src="js/world/worldground.js?v=ffc8b51c"></script>
@@ -288,14 +285,12 @@
     <script src="js/world/carpark.js?v=b9530477"></script>
     <script src="js/world/townground.js?v=e6d68235"></script>
     <script src="js/world/legstart.js?v=8ce7ffbf"></script>
-    <script src="js/world/guide.js?v=b92b9031"></script>
+    <script src="js/world/guide.js?v=227b559c"></script>
     <script src="js/world/run.js?v=08f4fb0d"></script>
     <script src="js/world/ghosttrace.js?v=e68e4ed8"></script>
     <script src="js/world/ghost.js?v=c1824716"></script>
-    <script src="js/world/camera.js?v=9ebef675"></script>
-    <script src="js/world/freeroam.js?v=277c177f"></script>
-    <script src="js/world/travel.js?v=4eaf02da"></script>
-    <script src="js/world/discoveries.js?v=bca38876"></script>
+    <script src="js/world/camera.js?v=03722e50"></script>
+    <script src="js/world/sideride.js?v=944dfcd1"></script>
     <script src="js/world/forts.js?v=5afca4d3"></script>
     <script src="js/world/sights.js?v=ed5a9d3b"></script>
     <script src="js/world/farmyard.js?v=e10427d3"></script>
@@ -312,9 +307,8 @@
     <script src="js/world/drone.js?v=6bef7eb2"></script>
     <script src="js/world/bunker.js?v=ed165389"></script>
     <script src="js/world/onfoot.js?v=78a93428"></script>
-    <script src="js/world/sidetraffic.js?v=3d882530"></script>
-    <script src="js/world/looks.js?v=12c68694"></script>
-    <script src="js/world/credits.js?v=8093ccab"></script>
+    <script src="js/world/looks.js?v=db8c2d2f"></script>
+    <script src="js/world/credits.js?v=394fb48f"></script>
     <script src="js/world/access.js?v=7a13bc74"></script>
     <script src="js/world/rail.js?v=0dd9a905"></script>
     <script src="js/world/railmesh.js?v=42c0762d"></script>
@@ -327,7 +321,7 @@
     <script src="js/bikemodels.js?v=8a4def6c"></script>
     <script src="js/people.js?v=ac9a7abb"></script>
     <script src="js/carmodels.js?v=71796f6b"></script>
-    <script src="js/traffic.js?v=a0f2b0aa"></script>
+    <script src="js/traffic.js?v=347cac59"></script>
     <script src="js/carbeams.js?v=c9cb41a8"></script>
     <!-- The hill ride (RideMode kind 'hill'): its lane, bicycle, drawing, music, and its time and board -->
     <script src="js/hill/lane.js?v=3d3b926a"></script>
@@ -349,7 +343,7 @@
     <!-- The sound engine (SoundManager, the gearbox of the sound and the HUD), before the game that makes it -->
     <script src="js/sound.js?v=d28ed144"></script>
     <script src="js/mouselook.js?v=f954fe12"></script>
-    <script src="js/debugkeys.js?v=af907631"></script>
+    <script src="js/debugkeys.js?v=68259222"></script>
     <script src="js/cineview.js?v=34245328"></script>
     <script src="js/jumpcine.js?v=447a2574"></script>
     <script src="js/slidemarks.js?v=acdb5dff"></script>
@@ -362,6 +356,6 @@
     <script src="js/wreck.js?v=750b7004"></script>
     <script src="js/gif.js?v=711c0607"></script>
     <script src="js/replay.js?v=d4b03fd0"></script>
-    <script src="js/main.js?v=dcb91f85"></script>
+    <script src="js/main.js?v=bb745581"></script>
 </body>
 </html>
