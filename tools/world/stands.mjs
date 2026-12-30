@@ -5,6 +5,7 @@
 //   node tools/world/stands.mjs            write js/world/stands-data.js
 //   node tools/world/stands.mjs <stage>    print one stage's rows as JSON
 import fs from 'node:fs';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -122,7 +123,8 @@ async function readStage(id) {
 if (process.argv[2]) {
     readStage(process.argv[2]).then(got => process.stdout.write(`${JSON.stringify(got)}\n`, () => process.exit(0)), e => { console.error(e); process.exit(1); });
 } else {
-    const queue = [...ALL_STAGES], all = [];
+    // (the longest first: the others fill the time beside it)
+    const queue = [...ALL_STAGES].sort((a, b) => (b === 'iseltwald-lauterbrunnen') - (a === 'iseltwald-lauterbrunnen')), all = [];
     const read = id => new Promise((resolve, reject) => {
         let out = '';
         const child = spawn(process.execPath, [SELF, id], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -130,7 +132,13 @@ if (process.argv[2]) {
         child.on('close', code => (code ? reject(new Error(`${id}: exit ${code}`)) : resolve(JSON.parse(out.trim().split('\n').pop()))));
     });
     await Promise.all(Array.from({ length: Math.max(1, Math.min(4, availableParallelism() - 2)) }, async () => {
-        for (let id = queue.shift(); id; id = queue.shift()) { const got = await read(id); console.log(id, JSON.stringify(got.seen)); all.push([id, got.rows]); }
+        for (let id = queue.shift(); id; id = queue.shift()) {
+            // (STANDS_ROWS=<folder>: a leg's rows are kept there and not looked for again, so a run that was cut off goes on)
+            const kept = process.env.STANDS_ROWS && path.join(process.env.STANDS_ROWS, `${id}.json`), got = kept && fs.existsSync(kept) ? JSON.parse(fs.readFileSync(kept, 'utf8')) : await read(id);
+            if (kept) { fs.mkdirSync(process.env.STANDS_ROWS, { recursive: true }); fs.writeFileSync(kept, JSON.stringify(got)); }
+            console.log(id, JSON.stringify(got.seen));
+            all.push([id, got.rows]);
+        }
     }));
     // One row for each place, with every leg that passes it
     const merged = [];
