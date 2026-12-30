@@ -1052,7 +1052,9 @@ class Graphics {
     // Where everything in a scene stands is worked out by three.js once a frame, the hidden with the seen: about 2,500 of
     // a leg's 3,600 objects are hidden (the riders and cars of the traffic that is not near, rock behind the eye). This
     // scene passes them over. What is hidden is marked, so the frame that shows it works it out, and all it holds; a call
-    // to updateMatrixWorld on any object in it still does all of that object, as three.js does
+    // to updateMatrixWorld on any object in it still does all of that object, as three.js does. The levels of a THREE.LOD
+    // are all worked out, the hidden one too: the renderer changes the level as it draws, after this, and the level
+    // that came in stood for one frame where the vehicle had been when it was last drawn, a double some way behind it
     static passHidden(scene) {
         const plain = THREE.Object3D.prototype.updateMatrixWorld;
         const step = (o, moved) => {
@@ -1068,7 +1070,7 @@ class Graphics {
             const all = o.children;
             for (let i = 0; i < all.length; i++) {
                 const c = all[i];
-                if (!c.visible) { if (moved) c.matrixWorldNeedsUpdate = true; }
+                if (!c.visible && !o.isLOD) { if (moved) c.matrixWorldNeedsUpdate = true; }
                 // (a camera or a skinned mesh has more to do)
                 else if (c.updateMatrixWorld !== plain) c.updateMatrixWorld(moved);
                 else step(c, moved);
