@@ -50,7 +50,7 @@ class RailMesh {
     // How far from a road's edge the railway's banks and walls stand
     static get ROAD_CLEAR_M() { return 0.6; }
     // How far under a bed's formation a road goes through under the track, and how thick the deck over it is
-    static get HEADROOM_UNDER_M() { return 3; }
+    static get HEADROOM_UNDER_M() { return 2; }
     static get LINTEL_M() { return 0.7; }
     // Metres of tunnel lining drawn in from each portal (a dark cap closes it), and the headwall's reach past the tube
     // How far the rails in a road stand over its surface: under this they flickered with it from afar
@@ -186,6 +186,14 @@ class RailMesh {
         return y;
     }
 
+    // The height of the road a bank's point `p` lies in or stands over, or null. A bank is earth down to the land: read by the
+    // room a road needs (roadIn), one that starts higher over the road than that ran out over it and came down inside it
+    roadBelow(p) {
+        let y = null;
+        if (this.roads) this.roads(p[0], p[2], RailMesh.ROAD_CLEAR_M, r => { if (!r.tube && p[1] > r.y - 0.4 && p[1] < r.y + RailMesh.EMBANK_M + 2 && (y === null || r.y > y)) y = r.y; });
+        return y;
+    }
+
     // How far a bank down from the bed's edge at `fr` on side `sgn` runs at 1:1.5: to where it goes into the land, or to
     // the edge of a road it would lie in (and that road's height). A hillside that falls as steeply as the bank never
     // takes it, and the bank ended in the air over the slope below: there it does not start (run 0), and the wall under
@@ -193,7 +201,7 @@ class RailMesh {
     bankRun(fr, sgn, half, form, drop) {
         let known = true;
         for (let u = 0; u <= RailMesh.EMBANK_M * 1.5; u += 0.5) {
-            const p = RailMesh.at(fr, sgn * (half + u), form - u / 1.5), road = this.roadIn(p[0], p[2], p[1], p[1]);
+            const p = RailMesh.at(fr, sgn * (half + u), form - u / 1.5), road = this.roadBelow(p);
             if (road !== null) return { run: Math.max(0, u - 0.5), road };
             const land = this.landAt(p[0], p[2]);
             if (land === null) known = false;
@@ -807,12 +815,29 @@ class RailMesh {
         RailMesh.box(out, fr.x + fx * mid, (top + bottom) / 2, fr.z + fz * mid, half * 2, top - bottom, M - from, fr.heading, RailMesh.tint(C.stone, fr.x, fr.z, 0.04));
     }
 
+    // The roof of a tunnel's drawn part at the portal at sample i: the section's, or lower where a road runs close over it, with
+    // room for the headwall's coping (at Disentis lining and coping stood out of the ride). PORTAL_LOW_M at the least
+    static get PORTAL_LOW_M() { return 4.2; }
+    static get COPING_M() { return 0.5; }
+    portalRoof(pc, i, into, half) {
+        let roof = pc.section.roof;
+        if (this.roads) for (let j = i, walked = 0; j >= 0 && j < pc.n && walked < RailMesh.LINING_M; j += into) {
+            const fr = RailMesh.frame(pc, j);
+            for (const u of [-1, -0.5, 0, 0.5, 1]) {
+                const p = RailMesh.at(fr, u * (half + 0.5), 0);
+                this.roads(p[0], p[2], 1, r => { const up = r.y - fr.y; if (up > RailMesh.PORTAL_LOW_M) roof = Math.min(roof, Math.max(RailMesh.PORTAL_LOW_M, up - RailMesh.COPING_M - 0.6)); });
+            }
+            if (j + into >= 0 && j + into < pc.n) walked += Math.abs(pc.s[j + into] - pc.s[j]);
+        }
+        return roof;
+    }
+
     // A tunnel's portal at sample i (`into` 1: the tube runs on from i, -1: it ends at i): the headwall in the portal's
     // plane up to the land behind it with the tube's opening in it, the lining LINING_M in, and a dark cap there
     portal(out, pc, i, into) {
         const C = RailMesh.COLOUR, S = pc.section;
         const fr = RailMesh.frame(pc, i);
-        const half = WorldRail.tubeHalf(pc, i), roof = S.roof, floor = S.formationY - 0.2;
+        const half = WorldRail.tubeHalf(pc, i), roof = this.portalRoof(pc, i, into, half), floor = S.formationY - 0.2;
         const fx = Math.sin(fr.heading) * into, fz = Math.cos(fr.heading) * into;
         const behind = this.landAt(fr.x + fx * 8, fr.z + fz * 8);
         let head = Math.min(roof + RailMesh.HEADWALL_MAX_M, Math.max(roof + 1.5, behind === null ? roof + 4 : behind - fr.y + 1));
@@ -859,7 +884,8 @@ class RailMesh {
             walked += Math.abs(pc.s[j + into] - pc.s[j]);
             j += into;
         }
-        this.cover(pc, i, into, half, roof);
+        // (over the section's own roof: the land is cut to that, WorldRail.tubes)
+        this.cover(pc, i, into, half, S.roof);
         const end = RailMesh.frame(pc, j);
         RailMesh.quad(out, RailMesh.at(end, -half, floor), RailMesh.at(end, half, floor), RailMesh.at(end, half, roof), RailMesh.at(end, -half, roof), C.void);
     }

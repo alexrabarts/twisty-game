@@ -199,6 +199,19 @@ describe('a stream as drawn', () => {
         expect(wet.every(c => c === 1)).toBe(true);
     });
 
+    // The Reuss in the Schoellenen: corners of the land came up between the rows of a river 16 m wide
+    test('no hump of the land comes up through the middle of a river', () => {
+        const bumps = (x, z) => 5 + 0.7 * Math.max(0, 1 - Math.hypot(((x % 16) + 16) % 16 - 8, ((z % 16) + 16) % 16 - 8) / 5);
+        const r = Streams.decode({ runs: [run([[20, 100], [50, 103], [80, 100], [110, 97], [140, 100]].map(([x, z]) => [x, z, 5]), [300, 300])] });
+        const a = Streams.strip(0, 0, Streams.byTile(r).get('0,0'), r, bumps, () => 1), P = a.positions, F = a.flow;
+        let through = 0;
+        for (let t = 0; t < a.index.length; t += 3) for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]]) {
+            const of = (list, size, k) => w.reduce((sum, v, c) => sum + v * list[a.index[t + c] * size + k], 0);
+            if (Math.abs(of(F, 4, 1)) < 6 && bumps(of(P, 3, 0), of(P, 3, 2)) > of(P, 3, 1) + 0.05) through++;
+        }
+        expect(through).toBe(0);
+    });
+
     test('foam runs on down from a rapid and thins out, and never takes white from a slope', () => {
         const n = 12, run = { n, x: Float32Array.from({ length: n }, (_, i) => i * 6), z: new Float32Array(n), slope: Float32Array.from({ length: n }, (_, i) => (i === 3 ? 0.3 : 0.01)) };
         const white = Streams.whites(run);
