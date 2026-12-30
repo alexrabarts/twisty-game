@@ -4607,3 +4607,8 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - **`EdgeStyles.WALLED`**: within 6 km of the photo's reference an edge is guarded from a drop of 4 m, 0.95 of the stretches are, and 0.88 of those have this wall. `Scenery.stoneTaken(run)` and `walledAt` read it; every other road keeps `STONE_RULE`.
 - Metres of open edge with the wall, before and after: susten-gadmen 278 to 5,460, gadmen-innertkirchen 28 to 155; goeschenen-susten stays at 195, as the photo by the top on the east side has a bare edge, and the nearest reference decides. The caps on drawn pieces (`STONE_CAP`, `KERB_CAP`) are as they were, so a window draws no more than its limit. The wall is solid, as it was.
 - The run of the snow change: all pass but the old house count of `world-meshes`.
+
+## The Furka's rock and stands (2026-12-30)
+
+- The tilted plates of the Furka were cool grey where the photo's schist is warm brown-grey: `Roadside.PLATES.tone` is 1.15, 1.03, 0.9. The stand to the west of the pass was sand-coloured, the photo's is pale grey dust: tone 0.49, 0.485, 0.47, and the palest of the found stands' tones (`Stands.TONES[0]`) is greyer with it, on every leg. The fine cross-hatch seen earlier on the plates is gone since the rock's joints were redrawn.
+- The run of the Susten wall: world-stones 45/45, world-edge-solid 20/20, world-clearance and world-end-shot pass. `world-side-roads` susten-gadmen 2/4, the same three rides and four diversion signs and diggers as before the wall.
