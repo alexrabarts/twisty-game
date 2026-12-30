@@ -607,6 +607,7 @@ class WorldEnvironment {
         this.tileMeshes.set(key, built);
         this.triangleCount += built.triangles;
         this.markDrawn(key, true);
+        this.askFarSides(key);
         for (const k of around) {
             const held = this.tileMeshes.get(k);
             if (!held || !held.missing || !held.missing.includes(key)) continue;
@@ -787,8 +788,59 @@ class WorldEnvironment {
             this.triangleCount -= old.triangles;
             this.tileMeshes.delete(key);
             this.markDrawn(key, false);
+            this.askFarSides(key);
         }
         this.scenery.disposeTile(key);
+    }
+
+    // A tile came or went: its own far sides and those of the four beside it are made again (FarLand.farSides), in one
+    // job for all that change before it runs
+    askFarSides(key) {
+        if (!this.horizon || !this.streamer) return;
+        const [tx, tz] = key.split(',').map(Number);
+        if (!this.farSideDue) this.farSideDue = new Set();
+        for (const k of [key, `${tx - 1},${tz}`, `${tx + 1},${tz}`, `${tx},${tz - 1}`, `${tx},${tz + 1}`]) this.farSideDue.add(k);
+        this.streamer.enqueue('farsides', WorldEnvironment.LATER, () => this.farSideSteps());
+    }
+
+    *farSideSteps() {
+        const due = this.farSideDue, made = this.farSideParts || (this.farSideParts = new Map());
+        while (due.size) {
+            const [key] = due, [tx, tz] = key.split(',').map(Number);
+            due.delete(key);
+            const drawn = this.tileMeshes.has(key) && this.data.tile(key);
+            const open = drawn ? [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([dx, dz]) => !this.tileMeshes.has(`${tx + dx},${tz + dz}`)) : [];
+            const part = open.includes(true) ? FarLand.farSides(tx, tz, open, (x, z) => TerrainMesh.heightAt(drawn, x, z), (x, z) => FarLand.sample(this.horizon, x, z)) : null;
+            if (part) made.set(key, part);
+            else made.delete(key);
+            yield;
+        }
+        const old = this.farSide;
+        if (old) {
+            this.group.remove(old);
+            old.geometry.dispose();
+            this.triangleCount -= old.userData.triangles;
+            this.farSide = null;
+        }
+        const count = [...made.values()].reduce((sum, part) => sum + part.positions.length, 0);
+        if (!count) return;
+        const geometry = new THREE.BufferGeometry();
+        for (const [name, from] of [['position', 'positions'], ['color', 'colours'], ['normal', 'normals']]) {
+            const all = new Float32Array(count);
+            let at = 0;
+            for (const part of made.values()) { all.set(part[from], at); at += part[from].length; }
+            geometry.setAttribute(name, new THREE.BufferAttribute(all, 3));
+        }
+        // (the far grid's colours, linear already)
+        geometry.userData.linearColors = true;
+        const mesh = this.farSide = new THREE.Mesh(geometry, Horizon.material());
+        mesh.name = 'world-farside';
+        mesh.userData.world = 'farland';
+        mesh.userData.skipCulling = true;
+        mesh.userData.triangles = count / 9;
+        this.triangleCount += mesh.userData.triangles;
+        this.group.add(mesh);
+        this.onMeshBuilt(mesh);
     }
 
     // The map of the tiles drawn now, a byte per tile of the data's (255 drawn), that the land's shader reads to find

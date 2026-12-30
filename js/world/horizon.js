@@ -394,4 +394,54 @@ class FarLand {
         inner.userData.skirtFrom = count;
         return added;
     }
+
+    // The far side of a hill that the edge of the drawn tiles cuts. A tile has a height every 8 m and the far grid
+    // beyond it one every 200 m: a peak on the edge stood as a half, its cut face upright against the sky (from the
+    // Susten road, 1.8 km off). From an open side (no tile drawn beside it) the land falls outwards at `slope` until it
+    // meets the far grid, where that lies more than `fromM` lower. `mostM`: never past the tile beside it, which may
+    // have one drawn on its far side. `stepM` along the side, `readM` outwards
+    static get FAR_SIDE() { return { slope: 0.8, fromM: 8, mostM: 480, stepM: 16, readM: 16, underM: 4 }; }
+
+    // The far sides of tile (tx, tz) as triangles: {positions, colours, normals} (three numbers a vertex), or null.
+    // `open`: [west, east, north, south]. `top(x, z)`: the tile's own height on its edge. `far(x, z)`: the far grid there
+    // as FarLand.sample gives it
+    static farSides(tx, tz, open, top, far) {
+        const R = FarLand.FAR_SIDE, m = WorldData.TILE_M, x0 = tx * m, z0 = tz * m, n = m / R.stepM;
+        const out = { positions: [], colours: [], normals: [] };
+        const column = (x, z, dx, dz) => {
+            const y = top(x, z), at = far(x, z);
+            if (y === null || !Number.isFinite(y) || !at) return null;
+            const head = { p: [x, y - 0.5, z], at };
+            if (y - at.y <= R.fromM) return { head, foot: head, falls: false };
+            let foot = null;
+            for (let d = R.readM; d <= R.mostM; d += R.readM) {
+                const px = x + dx * d, pz = z + dz * d, there = far(px, pz);
+                if (!there) break;
+                foot = { p: [px, there.y - R.underM, pz], at: there };
+                if (there.y >= y - d * R.slope) break;
+            }
+            return foot ? { head, foot, falls: true } : null;
+        };
+        const put = (...points) => {
+            for (const { p, at } of points) { out.positions.push(...p); out.colours.push(...at.colour); out.normals.push(...at.normal); }
+        };
+        const strip = columns => {
+            for (let k = 0; k + 1 < columns.length; k++) {
+                const a = columns[k], b = columns[k + 1];
+                if (!a || !b || (!a.falls && !b.falls)) continue;
+                put(a.head, a.foot, b.head);
+                put(b.head, a.foot, b.foot);
+            }
+        };
+        const [west, east, north, south] = open, h = Math.SQRT1_2, line = f => Array.from({ length: n + 1 }, (_, k) => f(k * R.stepM));
+        if (west) strip(line(k => column(x0, z0 + k, -1, 0)));
+        if (east) strip(line(k => column(x0 + m, z0 + k, 1, 0)));
+        if (north) strip(line(k => column(x0 + k, z0, 0, -1)));
+        if (south) strip(line(k => column(x0 + k, z0 + m, 0, 1)));
+        // (round a corner with both its sides open)
+        for (const [on, x, z, dx, dz] of [[west && north, x0, z0, -1, -1], [east && north, x0 + m, z0, 1, -1], [west && south, x0, z0 + m, -1, 1], [east && south, x0 + m, z0 + m, 1, 1]]) {
+            if (on) strip([column(x, z, dx, 0), column(x, z, dx * h, dz * h), column(x, z, 0, dz)]);
+        }
+        return out.positions.length ? out : null;
+    }
 }
