@@ -161,7 +161,7 @@ describe('the land laid back (TerrainMesh.laidBack)', () => {
     };
 
     test('a step of 16 m in one cell becomes a bank no steeper than LAY_SLOPE, by lowering only', () => {
-        const step = tile(0, i => (i < 30 ? 100 : 116));
+        const step = tile(0, i => (i < 30 ? 100 : 116), i => (i === 28 ? zones.road : zones.terrain));
         const laid = TerrainMesh.laidBack(step, null);
         const rise = TerrainMesh.LAY_SLOPE * WorldData.CELL_M;
         for (let i = 1; i < n; i++) expect(laid.at(i, 20) - laid.at(i - 1, 20)).toBeLessThanOrEqual(rise + 1e-3);
@@ -170,6 +170,17 @@ describe('the land laid back (TerrainMesh.laidBack)', () => {
         expect(laid.lowered.size).toBeGreaterThan(0);
         // Land with no step is not touched
         expect(TerrainMesh.laidBack(tile(0, i => 100 + i * 4), null).lowered.size).toBe(0);
+    });
+
+    // (the walls of Lauterbrunnen stood 180 m too low, and the Staubbach in the air before them)
+    test('a cliff far from every road keeps its height; the same cliff beside the ride is laid back', () => {
+        const wall = i => (i < 30 ? 100 : 400), far = tile(0, wall);
+        const at = TerrainMesh.laidBack(far, () => far);
+        expect(at.lowered.size).toBe(0);
+        const beside = tile(0, wall);
+        beside.wayBed = new Uint8Array(n * n);
+        for (let j = 0; j < n; j++) beside.wayBed[j * n + 28] = 1;
+        expect(TerrainMesh.laidBack(beside, () => beside).at(30, 20)).toBeLessThan(120);
     });
 
     test('a road\'s strip keeps its height, and holds the land beside it up', () => {
@@ -321,7 +332,7 @@ const KNOWN = {
     'andermatt-goeschenen': { beside: 99, setback: 135, flaps: 0, jogs: 2 },
     // (setback 1458 to 1577 on 2026-12-25: the land under the railway in the gorge by Wassen keeps its height, where it
     // was levelled and the line hung up to 19 m in the air; the owner accepted the trade)
-    'goeschenen-susten': { beside: 184, setback: 1577, bare: 12, flaps: 2, jogs: 2 },
+    'goeschenen-susten': { beside: 113, setback: 1351, bare: 9, flaps: 2 },
     'susten-gadmen': { beside: 332, setback: 1081, bare: 8 },
     // worlds/haslital (legs 6 to 13, 2026-11-27): each kind over the Tremola's limits, as an exact count
     // (flaps 3 to 4 with low 1 to 0 on 2026-12-05, the side roads' depth by the graph: a flap 0.16 m at s 9016 against

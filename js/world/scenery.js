@@ -2749,9 +2749,57 @@ void main() {`)
         return sites;
     }
 
+    // The stones in the rivers' beds and along the lakes' edges: the photos' rivers run round grey boulders, and their
+    // lakes end in a line of blocks. A river of riverM or more has one every `every` metres (steeper than `steep` it has
+    // washed them down), somewhere across its bed; a shore has `shore` a height node along its line
+    static get WET_STONES() { return { riverM: 3, every: 2.6, steep: 0.5, river: [0.3, 1.3], shore: 0.75, shoreM: [0.4, 1.0], stopM: 12 }; }
+    waterStones(tile) {
+        const W = Scenery.WET_STONES, sites = [], g = this.ground, M = WorldData.TILE_M, streams = this.data && this.data.streams;
+        const stops = g.stopAreas || [];
+        const put = (x, z, size, turn, sunk, water) => {
+            if (g.kindAt(x, z) !== 'runoff' || stops.some(a => a.edgeDistance && a.edgeDistance(x, z) < W.stopM)) return;
+            if (!water && streams && Streams.wet(streams.beds || streams, x, z, 0.8)) return;
+            if (typeof WorldSights !== 'undefined' && this.standsOnSight(x, z, size)) return;
+            const y = g.tileHeight(x, z);
+            if (y === null || !this.clearOfRoad(x, z, size * Math.hypot(1.3, 1), Scenery.CLEAR_M.boulder)) return;
+            // (worn by the water: flatter and longer than a block fallen from a wall)
+            sites.push({ x, y: y - sunk * size, z, size, turn, flat: 0.62, long: 1 + 0.35 * Scenery.hash(Math.round(x * 10), Math.round(z * 10), 340) });
+        };
+        for (const [r, first, last] of (streams && streams.tiles && streams.tiles.get(tile.key)) || []) {
+            const run = streams.runs[r];
+            let past = 0;
+            for (let i = first; i < last; i++) {
+                const long = Math.hypot(run.x[i + 1] - run.x[i], run.z[i + 1] - run.z[i]), h = k => Scenery.hash(Math.round(run.x[i] * 4), Math.round(run.z[i] * 4), 300 + k);
+                past += long;
+                if (past < W.every * (0.6 + 0.8 * h(0))) continue;
+                past = 0;
+                if (run.width[i] < W.riverM || run.slope[i] > W.steep) continue;
+                // (more of them to its sides, where the water is slow)
+                const t = h(1), side = (h(2) < 0.5 ? -1 : 1) * (0.25 + 0.8 * Math.sqrt(h(3))) * run.width[i] / 2;
+                const size = W.river[0] + (W.river[1] - W.river[0]) * h(4) ** 2;
+                put(run.x[i] + (run.x[i + 1] - run.x[i]) * t + run.sx[i] * side, run.z[i] + (run.z[i + 1] - run.z[i]) * t + run.sz[i] * side, size, h(5) * Math.PI * 2, 0.05, true);
+            }
+        }
+        const grid = tile.zones, n = Math.round(M / WorldData.CELL_M) + 1;
+        if (grid && grid.length === n * n && grid.includes(WorldData.ZONE.water)) {
+            const wet = (i, j) => grid[j * n + i] === WorldData.ZONE.water, C = WorldData.CELL_M;
+            for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < n; i++) {
+                for (const [di, dj] of [[1, 0], [0, 1]]) {
+                    if (wet(i, j) === wet(i + di, j + dj)) continue;
+                    const h = k => Scenery.hash(tile.tx * (n - 1) + i, tile.tz * (n - 1) + j, 320 + di * 10 + k);
+                    if (h(0) >= W.shore) continue;
+                    // (on the land's side of the line between the two)
+                    const t = wet(i, j) ? 0.55 + 0.25 * h(1) : 0.45 - 0.25 * h(1), slip = h(2) - 0.5;
+                    put(tile.tx * M + (i + di * t + dj * slip) * C, tile.tz * M + (j + dj * t + di * slip) * C, W.shoreM[0] + (W.shoreM[1] - W.shoreM[0]) * h(3), h(4) * Math.PI * 2, 0.1, true);
+                }
+            }
+        }
+        return sites;
+    }
+
     // Boulder sites of a tile: [{x, y, z, size, turn}] on rock and scree cells clear of the roads
     boulderSites(tile, cover) {
-        const sites = [];
+        const sites = this.waterStones(tile);
         if (!cover) return sites;
         const n = WorldData.COVER_N;
         const cell = WorldData.TILE_M / n;
@@ -3104,7 +3152,7 @@ void main() {`)
         const boulders = this.boulderSites(tile, cover).map((b) => {
             rotation.setFromAxisAngle(up, b.turn);
             position.set(b.x, b.y, b.z);
-            scale.set(b.size * 1.3, b.size * 0.8, b.size);
+            scale.set(b.size * 1.3 * (b.long || 1), b.size * 0.8 * (b.flat || 1), b.size);
             return { x: b.x, z: b.z, matrix: new THREE.Matrix4().compose(position, rotation, scale) };
         });
 

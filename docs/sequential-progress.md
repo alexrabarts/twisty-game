@@ -4334,3 +4334,10 @@ became rules, so every leg has them:
   from the side now, with beds of rock and dark wet stripes.
 - **Snow on the high peaks** from about 2,700 m on the far land, thin on the steepest walls.
 - `twistyDev.viewPose` steps the fades to their end, so a line-up shows whole houses and trees.
+
+## The photos lined up again: cliffs at their height, the Staubbach, stones in the water (2026-12-30)
+
+- **Cliffs.** The rule that lays land back beside a road worked on every slope. The walls of Lauterbrunnen were 180 to 270 m too low. It now works only near a road, a railway or the ride's own line. On goeschenen-susten the stretched triangles beside the ride fell from 184 to 113.
+- **The Staubbach** falls 297 m as a white veil that widens, off its rock.
+- **Stones** lie in the rivers and along the lake shores. The lake of Brienz is turquoise, and clear rivers are less teal.
+- Checked: `streams` 40/40, `world-spikes` (rules, goeschenen-susten), pictures of four legs. The long world tests run after the release.
