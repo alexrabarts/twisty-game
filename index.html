@@ -44,15 +44,15 @@
             'js/gpu/': '0546d4b7',
             'js/vendor/': '67263ae7',
             'world/': '1e500092',
-            'worlds/airolo/': '053a4a11',
+            'worlds/airolo/': '7095ba31',
             'worlds/furka/': '46ff985c',
             'worlds/gotthard/': '6e2d8bc2',
-            'worlds/grindelwald/': '5e0e57f8',
-            'worlds/haslital/': 'c719f73c',
-            'worlds/medel/': 'bfaa19ae',
-            'worlds/oberland/': 'b3a1ff6d',
-            'worlds/scheidegg/': 'f424944d',
-            'worlds/susten/': '6c90b5ec'
+            'worlds/grindelwald/': 'e97610c0',
+            'worlds/haslital/': 'b4d35a93',
+            'worlds/medel/': 'bbfaf2d5',
+            'worlds/oberland/': 'a8664d42',
+            'worlds/scheidegg/': 'fba3949a',
+            'worlds/susten/': 'e8adcfbe'
         };
         window.stamped = (url) => {
             const folder = /^(?:[a-z]+:|\/|.*\?)/.test(url) ? null : url.split('/').slice(0, -1).reduceRight((found, part, i, parts) => found || (window.FILE_STAMPS[`${parts.slice(0, i + 1).join('/')}/`] ? `${parts.slice(0, i + 1).join('/')}/` : null), null);
@@ -310,7 +310,7 @@
     <script src="js/world/onfoot.js?v=a6790451"></script>
     <script src="js/world/looks.js?v=db8c2d2f"></script>
     <script src="js/world/credits.js?v=394fb48f"></script>
-    <script src="js/world/access.js?v=7a13bc74"></script>
+    <script src="js/world/access.js?v=d6e16bf9"></script>
     <script src="js/world/rail.js?v=0dd9a905"></script>
     <script src="js/world/railmesh.js?v=52129805"></script>
     <script src="js/world/railtrains.js?v=8bc8db40"></script>

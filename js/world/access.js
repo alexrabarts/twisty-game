@@ -53,7 +53,10 @@ class WorldAccess {
     // The file's form read into metres (tools/world/access.mjs decodeAccess is the same)
     static decode(json) {
         const undelta = vs => { const out = new Float64Array(vs.length); let v = 0; for (let i = 0; i < vs.length; i++) out[i] = (v += vs[i]) / 100; return out; };
-        return { ...json, paths: json.paths.map(p => ({ ...p, x: undelta(p.x), z: undelta(p.z), y: undelta(p.y) })) };
+        // (a way whose house the game leaves out, on a cliff's edge or with no room for its door, led to nothing: it keeps
+        // its place in the list, which the ids count, and has no points. `unbuilt` is tools/world/unbuilt.mjs's)
+        const unbuilt = new Set(json.unbuilt || []);
+        return { ...json, paths: json.paths.map(p => (unbuilt.has(p.id) ? { ...p, x: undelta([]), z: undelta([]), y: undelta([]) } : { ...p, x: undelta(p.x), z: undelta(p.z), y: undelta(p.y) })) };
     }
 
     constructor(json) {
