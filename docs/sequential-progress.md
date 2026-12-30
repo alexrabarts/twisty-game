@@ -4567,3 +4567,13 @@ Measured in a page: a planted foot moves 0.02 mm a frame, no leg is drawn longer
 - **Broken rock** (`Roadside.HEAP`): patches of small pale stones on high ground (from 1,350 m, in full from 1,850 m), with little grass between. On 87,000 triangles at the densest place looked at (Goeschenen to Susten, s 26522) the frame took 33.7 ms with them and 34.1 ms without, in turns, `readPixels` included: no difference to measure. The first version (10 stones a place, 75 m) cost 1.6 ms.
 - The rock's picture is read from nearly one side on each face: two mixed crossed its streaks. The finer breaks are longer and lie less off each other.
 - `world-spikes` airolo-lookout, overhang at s 10678 (8.22 m): looked at from four sides. The road is on its bridge there and the land runs on under it; the dark line on the slope is the bridge's shadow.
+
+## Side roads over a gully between two of their rows (2026-12-30)
+
+The road that passes over the ride's last bend before the lookout hung in the air for 20 m, up to 8 m over the land, with no wall and no deck, in plain sight of the ride. The section above says of s 10678 that there is no fault there: that was wrong, looked at from above and beside and not from under it.
+
+- **Cause:** a side road keeps one row every 16 m (`RoadMesh.decimate`), and its walls, decks and banks stand on the rows kept. Both rows beside the gully stood on or near firm ground.
+- **Fix:** `WorldEnvironment.sideFalls` keeps the rows of a fall over `PARAPET_DROP_M` that is that much deeper than at any row that stands. Every row that stood before stays, so no other wall moves.
+- **Measured** (`world-spikes` counts, before to after): overhangs airolo-lookout 8 to 6, goeschenen-susten 5 to 3, susten-gadmen 13 to 11, andermatt-goeschenen 4 to 2, lookout-andermatt 7 to 7. Setback down by 2 or 3 on each. Flaps up by 2 on airolo-lookout (0.6 and 1.0 m, s 10744 and 1798) and by 1 on lookout-andermatt (0.7 m, s 15173): small gaps where a new wall ends.
+- **Left** on airolo-lookout: s 4397 (2.8 m), 6507 (2.2 m), 10606 (1.9 m), 5084 and 4471 twice (1.1 m).
+- `world-meshes`: the stone material's key is `land2-002` since the tube railings.

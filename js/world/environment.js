@@ -3770,6 +3770,34 @@ class WorldEnvironment {
         return out;
     }
 
+    // A side road's rows with those kept where the land under one of its edges falls away by more than a wall or a deck
+    // is made for (RoadMesh.PARAPET_DROP_M), and that much deeper than at any row that stands (RoadMesh.decimate): the
+    // last row before the fall, the first over it, the deepest, the last over it and the first past it. `sides` are the
+    // edges of every row. A side road's walls, decks and banks stand on the rows kept, one every SIDE_ROW_M: a gully
+    // between two of them had neither, 20 m of asphalt over 8 m of air by the lookout (airolo-lookout's side road 109).
+    // A fall that a standing row already sees is left as it is: rows put in there move the walls that hold it
+    static sideFalls(rows, sides, groundAt) {
+        if (!groundAt || sides.length !== rows.length) return rows;
+        const least = RoadMesh.PARAPET_DROP_M;
+        const gap = p => { const land = groundAt(p[0], p[2]); return Number.isFinite(land) ? p[1] - land : 0; };
+        const standing = new Set(RoadMesh.decimate(rows, RoadMesh.SIDE_ROW_M, RoadMesh.SIDE_TURN));
+        const kept = new Set();
+        for (const key of ['l', 'r']) {
+            // (a tunnel's or a gallery's row stands under its land or is held by its own walls)
+            const deep = rows.map((row, i) => (row.bits & 5 ? 0 : gap(sides[i][key])));
+            for (let i = 0; i < rows.length; i++) {
+                if (!(deep[i] > least)) continue;
+                const from = i;
+                let most = i, seen = 0;
+                for (; i < rows.length && deep[i] > least; i++) { if (deep[i] > deep[most]) most = i; if (standing.has(rows[i])) seen = Math.max(seen, deep[i]); }
+                if (deep[most] - seen > least) for (const k of [from - 1, from, most, i - 1, i]) if (rows[k]) kept.add(k);
+            }
+        }
+        // (with every row that stood before: a row put in starts the count to the next one afresh, and every row after it,
+        // with the walls that stand on them, moved)
+        return kept.size ? rows.map((row, i) => (kept.has(i) || standing.has(row) ? { ...row, keep: true } : row)) : rows;
+    }
+
     // Where a side road meets a wider one at a node of three roads or more (wider by MEET_WIDTH_M), its rows whose
     // ribbon lies inside the wider road's carriageway are held at that road's height there, SIDE_NODE_UNDER_M under
     // it (no shared plane). Each road ended at the node at its own heights: the wider ribbon's end lies level across
@@ -4090,6 +4118,7 @@ class WorldEnvironment {
             const road = new THREE.Group();
             road.name = stub ? 'world-road-stub' : 'world-road-side';
             const through = [!!(before.length && before[before.length - 1].bits & 5), !!(after.length && after[0].bits & 5)];
+            rows = WorldEnvironment.sideFalls(rows, RoadMesh.vergeSides(rows, this.sideHold(edge.id), true), options.groundAt);
             const built = yield* RoadMesh.sideStructuresSteps(RoadMesh.vergeSides(rows, this.sideHold(edge.id)), options.groundAt, options.roof, options.footAt, guard, through, options.faceAt, options.inRide);
             Object.assign(road.userData, { sides: built.sides, structures: built.parts, piers: built.piers, tubes: built.tubes, through, rows, stub, edge: edge.id, s0 });
             // The physics rides the road as it is drawn (held at the ride's height in a junction, on its ramp past it)
