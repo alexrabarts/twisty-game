@@ -4447,3 +4447,11 @@ The owner's pictures and words, leg 1 km 6.6, leg 2 km 2.6, 2.7, 3.6 and 6.7, th
   on their way home.
 - **The spur at leg 2 km 6.7** is gravel (`Stands.SITES`).
 - **Photo taking is gone** at the owner's word, with its tests.
+
+## The messy paving at leg 2 km 7.9 (2026-12-30)
+
+Two causes, both general. One large inn alone passed the density of a village's edge, so a village's front yard and corner
+paving were laid under its two drives: three greys over each other. Fewer than three houses within 70 m are now no village
+(`TownGround.RULE.alone`); the inn keeps a farmstead's gravel yard. And a way that ends on another way (thousands do) was cut
+square at its own end, so it lay across the other as a flap or stopped short with a dark slot. Its end now lies along the other's
+near edge, a hand under it, at its height (`AccessWorld.joinWay`).
