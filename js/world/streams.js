@@ -63,6 +63,20 @@ class Streams {
     // How white the water is, and how fast it runs (m/s), for its slope (fall over run)
     // (a cascade of 33 degrees is white from side to side, as those beside the Furka road are; a brook of 6 degrees is not)
     static whiteOf(slope) { return Math.min(1, Math.pow(Math.max(0, (Math.sqrt(Math.max(0, slope)) - 0.05) / 0.8), 1.3)); }
+    // White for each row of a run: what its own slope breaks, and the foam carried down from the rapid above, which is
+    // e times less after FOAM_M (it ended in a line across the river where the slope did)
+    static get FOAM_M() { return 22; }
+    static whites(run) {
+        const held = Streams.whiteRows || (Streams.whiteRows = new WeakMap());
+        if (held.has(run)) return held.get(run);
+        const out = new Float32Array(run.n);
+        for (let i = 0; i < run.n; i++) {
+            const own = Streams.whiteOf(run.slope[i]), step = i ? Math.hypot(run.x[i] - run.x[i - 1], run.z[i] - run.z[i - 1]) : 0;
+            out[i] = i ? Math.max(own, Math.min(0.5, out[i - 1]) * Math.exp(-step / Streams.FOAM_M)) : own;
+        }
+        held.set(run, out);
+        return out;
+    }
     // A cascade spreads over the rock as it breaks: the metres it is wider by, half its width on the flat and 2 m at most
     static spreadOf(slope, width) { const t = Math.min(1, Math.max(0, (slope - 0.38) / 0.22)); return Math.max(0, Math.min(2, 16 - width, width / 2)) * t * t * (3 - 2 * t); }
     static speedOf(slope, width) { return Math.min(10, 0.6 + 5.2 * Math.sqrt(Math.max(0, slope)) + 0.09 * width); }
@@ -361,7 +375,7 @@ class Streams {
                 const of = line => (whole ? line[i] : line[i] + (line[i + 1] - line[i]) * part);
                 const x = of(run.x), z = of(run.z), half = of(run.width) / 2, wide = half * 1.35 + 0.5;
                 let sx = of(run.sx), sz = of(run.sz);
-                const slope = of(run.slope), white = Streams.whiteOf(slope), at = land(x, z), rise = k => { const h = land(run.x[k], run.z[k]); return h === null ? 0 : Streams.fallY(run, k, h, land) - h; };
+                const slope = of(run.slope), white = of(Streams.whites(run)), at = land(x, z), rise = k => { const h = land(run.x[k], run.z[k]); return h === null ? 0 : Streams.fallY(run, k, h, land) - h; };
                 const y = at === null ? of(run.y) : slope >= Streams.VEIL.slope[0] ? at + (whole ? rise(i) : rise(i) + (rise(i + 1) - rise(i)) * part) : at;
                 // The stream's two ends taper: it rises out of the ground, and runs into a lake or a bigger water
                 const taper = Math.min(1, (place + 0.35) / 2);
@@ -503,6 +517,7 @@ varying vec4 vStream;
 varying vec2 vStreamAt;
 varying vec3 vStreamEye;
 float streamFoam;
+float streamSteep;
 // The wave picture repeats every few metres, and laid side by side its repeats showed as tiles. So the noise map, which
 // does not repeat within a leg's stretch of river, says for each patch which part of the picture is read there:
 // \`pick\` is that number, and a patch goes over to the next one's part where the two are most alike
@@ -518,11 +533,11 @@ vec4 streamAny(vec2 p, vec2 drift, float pick) {
 // runs down only for that long and is made again elsewhere in the pattern. Two such lives half a life apart, each
 // unseen when it is made again; \`own\` puts every place at its own moment of it, so the river does not pulse.
 // \`lives\` is lives a second, whole over the 400 s the clock runs
-vec4 streamSheet(vec2 at, vec2 scale, float pace, float lives, float own, float pick) {
+vec4 streamSheet(vec2 at, vec2 scale, vec2 pace, float lives, float own, float pick) {
     float life = uStreamTime * lives + own, a = fract(life), b = fract(life + 0.5);
     float na = mod(floor(life), 400.0 * lives), nb = mod(floor(life + 0.5), 400.0 * lives) + 0.5, share = 1.0 - abs(1.0 - 2.0 * a);
-    vec4 one = streamAny((at - vec2(pace * (a - 0.5) / lives, 0.0)) * scale, fract(vec2(na * 0.618, na * 0.383)), pick);
-    vec4 two = streamAny((at - vec2(pace * (b - 0.5) / lives, 0.0)) * scale, fract(vec2(nb * 0.618, nb * 0.383)), pick + 3.0);
+    vec4 one = streamAny((at - pace * (a - 0.5) / lives) * scale, fract(vec2(na * 0.618, na * 0.383)), pick);
+    vec4 two = streamAny((at - pace * (b - 0.5) / lives) * scale, fract(vec2(nb * 0.618, nb * 0.383)), pick + 3.0);
     // (two patterns laid over each other are flatter than one: the contrast is put back)
     return 0.5 + (mix(two, one, share) - 0.5) / sqrt(share * share + (1.0 - share) * (1.0 - share));
 }`,
@@ -536,6 +551,8 @@ vec2 streamRipple;
     vec4 noise = texture2D(tStreamNoise, vStreamAt / 380.0);
     float stones = streamAny(vStreamAt * 0.23, vec2(0.0), noise.r * 9.0).b;
     float broad = texture2D(tWaves, vStreamAt * 0.031).b;
+    // Rapids: from a fall of about 7 in 100 the water breaks, and at 25 in 100 all of it does
+    streamSteep = smoothstep(0.14, 0.46, white);
     float fall = smoothstep(0.86, 1.0, white), close = 1.0 - smoothstep(60.0, 220.0, vStream.y);
     // Sunk: the water lies this far below the land, and the eye's ray goes on to it across the bed. \`reach\` is where it
     // meets the water's level; past the bed's side it has met the far bank on its way down, \`down\` of the way
@@ -550,13 +567,13 @@ vec2 streamRipple;
     vec4 swirl = texture2D(tWaves, vStreamAt * 0.057 + uStreamTime * vec2(0.0125, -0.0075));
     vec2 eddy = swirl.rg - 0.5;
     vec2 churn = texture2D(tWaves, vStreamAt * 0.173 + uStreamTime * vec2(-0.0425, 0.0325)).rg - 0.5;
-    float pace = (0.55 + 0.9 * broad) * (1.0 - 0.55 * min(1.0, across * across / (halfW * halfW))) + 0.35 * fall;
+    float pace = (0.55 + 0.9 * broad) * (1.0 - 0.55 * min(1.0, across * across / (halfW * halfW))) + 0.35 * fall + 0.55 * streamSteep * (1.0 - fall);
     vec2 at = vec2(vFlow.x, reach) + (eddy * vec2(1.3, 1.1) + churn * vec2(0.2, 0.3)) * (1.0 - 0.7 * fall);
     // (the place's own share runs over many lives across the water, so each few metres of it shows another part of the pattern: with one
     // part everywhere, the pattern's 3 m tiles lay down the whole river in rows)
-    vec4 one = streamSheet(at, vec2(0.31, 0.21), pace, 0.65, broad * 7.0 + swirl.b * 2.0, noise.g * 9.0);
-    // (the finer sheet lies across the first and does not run: it boils up and goes where it is)
-    vec4 two = streamSheet(at.yx * vec2(0.62, 1.0) + churn * 0.08, vec2(0.67, 0.43), 0.0, 1.1, broad * 3.0 + stones * 5.0 + 0.3, noise.b * 9.0);
+    vec4 one = streamSheet(at, vec2(0.31, 0.21), vec2(pace, 0.0), 0.65, broad * 7.0 + swirl.b * 2.0, noise.g * 9.0);
+    // (the finer sheet lies across the first and boils up where it is; down a rapid it is carried along too)
+    vec4 two = streamSheet(at.yx * vec2(0.62, 1.0) + churn * 0.08, vec2(0.67, 0.43), vec2(0.0, 0.8 * streamSteep), 1.1, broad * 3.0 + stones * 5.0 + 0.3, noise.b * 9.0);
     float run = clamp(one.b * 0.55 + two.b * 0.45, 0.0, 1.0);
     // From afar the fine pattern is an even speckle: the eddies, ten times as wide, take over there
     run = mix(run, run * 0.45 + swirl.b * 0.55, 0.75 * smoothstep(35.0, 150.0, vStream.y) * (1.0 - fall));
@@ -578,18 +595,25 @@ vec2 streamRipple;
     float boulder = streamAny(vStreamAt * 0.41 + 0.37, vec2(0.0), noise.a * 9.0).b, shallow = smoothstep(0.03, 0.2, white) * (1.0 - fall) * close;
     // (little water runs in a brook now: less of it breaks)
     float low = mix(0.80, 0.30, white) + 0.14 * small * (1.0 - fall) + ((broad - 0.5) * 0.30 + eddy.x * 0.35) * (1.0 - fall) - 0.42 * smoothstep(0.52, 0.68, boulder) * shallow * (0.6 + churn.y);
-    low += 0.17 * calm;
-    streamFoam = smoothstep(low, low + 0.26, run + 0.12 * (1.0 - smoothstep(0.0, soft * 2.0, abs(across - edge))));
+    low += 0.17 * calm * (1.0 - streamSteep);
+    // A rapid is white water with dark tongues in it, not dark water with bright lines on it: foam as soft heaps, that
+    // surge down the bed faster than the rest, each for 4 s, and are torn up by the eddies on the way
+    float surge = streamSheet(vec2(vFlow.x, reach) + churn * vec2(0.5, 1.2) + eddy.yx * vec2(0.4, 1.6), vec2(0.19, 0.10), vec2(1.7, 0.0), 0.25, broad * 1.5, noise.a * 9.0).b;
+    float torrent = streamSteep * (1.0 - fall);
+    low = mix(low, 0.24 + 0.46 * (1.0 - smoothstep(0.38, 0.62, surge)) + (broad - 0.5) * 0.2 - 0.10 * smoothstep(0.4, 0.75, white), torrent);
+    streamFoam = smoothstep(low, low + 0.26 + 0.20 * torrent, run + 0.12 * (1.0 - smoothstep(0.0, soft * 2.0, abs(across - edge))));
     streamFoam = mix(streamFoam * (0.75 + 0.25 * white), 0.55 + 0.45 * smoothstep(0.25, 0.62, run), fall);
     vec3 body = mix(uStreamShallow, uStreamDeep, smoothstep(0.4, 5.0, halfW - across));
+    // (and full of air where it breaks: pale green-grey, no depth to look into)
+    body = mix(body, uStreamFoam * vec3(0.31, 0.40, 0.385), 0.75 * torrent);
     // (a glacier's water: a third of it is enough to hide the bed)
     float milk = smoothstep(0.05, 0.6, vStreamEye.z);
     body = mix(body, uStreamMilk * (0.72 + 0.3 * broad + 0.26 * swirl.b), 0.92 * milk);
     // (a brook is a hand deep: its bed shows through)
     body = mix(body, uStreamBank * (0.45 + 0.6 * stones), 0.5 * small * (1.0 - 0.7 * milk));
-    vec3 wet = mix(body, uStreamFoam, streamFoam);
+    vec3 wet = mix(body, uStreamFoam * (1.0 - 0.22 * torrent * (1.0 - smoothstep(0.35, 0.75, two.b * 0.6 + surge * 0.4))), streamFoam);
     // Boulders in the bed, dark and wet, the water white against them (seen near; far off they are the stream's own grey)
-    float rock = smoothstep(0.66, 0.74, boulder) * shallow;
+    float rock = smoothstep(0.66, 0.74, boulder - 0.4 * torrent) * shallow;
     vec3 bed = mix(uStreamBank, uStreamGravel, milk * (1.0 - small));
     vec3 shore = bed * (0.40 + 0.9 * stones);
     // The bank's cut face: turf at the lip, earth below it, wet and in shade at the water
@@ -607,12 +631,12 @@ vec2 streamRipple;
     // (a strip held to a pixel lets the land through by as much as it was widened)
     streamAlpha = max(max(max(bank, bar * into), into * smoothstep(0.02, 0.2, deep)), water * mix(0.80, 0.97, max(streamFoam, smoothstep(0.5, 3.0, halfW)))) * vStream.z;
     streamAlpha *= mix(1.0, 1.0 / vStream.x, 0.8) * (1.0 - smoothstep(uStreamFade.x, uStreamFade.y, vStream.y));
-    streamRipple = ((one.rg - 0.5) * 0.7 + (two.gr - 0.5) * 0.5 * (1.0 - 0.6 * calm)) * (1.0 - 0.6 * calm) * water * (1.0 - smoothstep(60.0, 260.0, vStream.y));
+    streamRipple = ((one.rg - 0.5) * 0.7 + (two.gr - 0.5) * 0.5 * (1.0 - 0.6 * calm)) * (1.0 - 0.6 * calm) * (1.0 + 0.8 * torrent) * water * (1.0 - smoothstep(60.0, 260.0, vStream.y));
     diffuseColor.a = streamAlpha;
     if (streamAlpha < 0.01) discard;
 }`,
             rough: `
-roughnessFactor = mix(0.95, mix(0.26, 0.85, streamFoam), streamWater);`,
+roughnessFactor = mix(0.95, mix(0.26 + 0.44 * streamSteep, 0.85, streamFoam), streamWater);`,
             normal: `
 normal = normalize(normal + (viewMatrix * vec4(streamRipple.x, 0.0, streamRipple.y, 0.0)).xyz);`,
             // Broken water shows the whole sky at once and the banks with it, not the deep blue overhead: the sky's
@@ -620,7 +644,7 @@ normal = normalize(normal + (viewMatrix * vec4(streamRipple.x, 0.0, streamRipple
             lights: `
 {
     float streamSky = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722));
-    reflectedLight.indirectSpecular = mix(vec3(streamSky), reflectedLight.indirectSpecular, 0.28) * 0.45 * (1.0 - streamFoam) * mix(0.15, 1.0, streamWater);
+    reflectedLight.indirectSpecular = mix(vec3(streamSky), reflectedLight.indirectSpecular, 0.28) * 0.45 * (1.0 - 0.85 * streamSteep) * (1.0 - streamFoam) * mix(0.15, 1.0, streamWater);
 }`
         };
     }
@@ -644,7 +668,7 @@ normal = normalize(normal + (viewMatrix * vec4(streamRipple.x, 0.0, streamRipple
             shader.fragmentShader = swap(swap(swap(swap(shader.fragmentShader, '#include <common>', S.fragment), '#include <color_fragment>', S.colour), '#include <roughnessmap_fragment>', S.rough), '#include <normal_fragment_maps>', S.normal);
             shader.fragmentShader = swap(shader.fragmentShader, '#include <lights_fragment_end>', S.lights);
         };
-        material.customProgramCacheKey = () => 'world-streams-bars';
+        material.customProgramCacheKey = () => 'world-streams-rapids';
         if (typeof LandShade !== 'undefined') LandShade.haze(material);
         Streams.sharedMaterial = material;
         return material;
