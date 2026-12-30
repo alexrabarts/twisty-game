@@ -4378,6 +4378,15 @@ The owner's picture from Hospental to Oberalp, km 9.6: the two wires of the rail
 - The lowest deck leaves the wire 4.1 m over the rail. The trains there are 3.62 m high.
 - `tests/unit/rail-line.test.js` holds the rule. Seen in pictures from the ride and from both sides of the bridge.
 
+<<<<<<< HEAD
+## Railway banks that ended in the air (2026-12-30)
+
+The owner's picture from Oberalp to Disentis, km 7.2: the earth bank beside the railway hung over the slope as one flat sheet, with its dark underside in view.
+
+- The bank falls at 1:1.5 and stopped at the depth of the land at the track's edge. The hillside falls as steeply there, so the bank never reached it. The land beside a road is also stored on an 8 m grid, whose points lie at the road's height or at the track's by turns: 0 to 9 m under the rails within 5 m.
+- A bank now goes on until it is in the land (`RailMesh.bankRun`). Where it would not get there, a stone wall holds the bed instead, two intervals on past the steep part and down past the lowest land near it (`RailMesh.holdLow`).
+- `tests/unit/rail-bank.test.js` holds the rule on level, steep and toothed land. It holds for every railway of the tour.
+=======
 ## A simpler screen (2026-12-30)
 
 The owner: no flash messages, no navigation text, no style points; the mini map stays.
@@ -4387,3 +4396,4 @@ The owner: no flash messages, no navigation text, no style points; the mini map 
 - The rules behind the messages are as they were: ten seconds off the route or the wrong way still puts the rider back on the road.
 - Tests that held the messages now hold that there are none (restart, wall brush, camera views, rider modes, terrain-check's wrong way and restart probes). The tests of the style score are gone with it.
 - **A walk is not off the route.** The off-route clock ran on under a rider on foot: ten seconds into a walk round the bunker the game put them back on the bike, and after the finish it closed the walk from the card for good. The rule now waits while the rider walks or flies the drone, past the finish, and in a stop's yard or within 40 m of it (`Game.awayFromRide`, `WorldGuide.away`).
+>>>>>>> origin/main
