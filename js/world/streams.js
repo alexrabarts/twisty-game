@@ -348,6 +348,42 @@ class Streams {
         return out;
     }
 
+    // Raises a river's surface over what of the land still comes up through its triangles (the Reuss in the Schoellenen: the
+    // rows are 6 m apart and the land's own corners lie between them). The land at the river's sides is its bank and stays
+    // over it: read out to `mid` of the half width. A place more than `mostM` under the land is a bank or a rock and stays
+    static get CLEAR() { return { mid: 0.8, mostM: 1.6, passes: 6, stepM: 2 }; }
+    static clearLand(positions, flow, index, from, land) {
+        const K = Streams.CLEAR, P = positions;
+        // (the places first, once: a triangle's corners, its weights there and the land; plain numbers, as it runs in a frame)
+        const at = [], tall = [];
+        for (let t = from; t < index.length; t += 3) {
+            const a = index[t], b = index[t + 1], c = index[t + 2], ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2];
+            const fa = flow[a * 4 + 1], fb = flow[b * 4 + 1], fc = flow[c * 4 + 1], half = K.mid * Math.min(flow[a * 4 + 2], flow[b * 4 + 2], flow[c * 4 + 2]);
+            const long = Math.max(Math.hypot(ax - bx, az - bz), Math.hypot(bx - cx, bz - cz), Math.hypot(cx - ax, cz - az)), n = Math.min(4, Math.max(2, Math.ceil(long / K.stepM)));
+            for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+                const u = i / n, v = j / n, w = 1 - u - v;
+                // (an edge two triangles share is read by the first of them)
+                if ((u === 0 || v === 0) && (t - from) % 6 === 3) continue;
+                if (Math.abs(u * fa + v * fb + w * fc) > half) continue;
+                const y = land(u * ax + v * bx + w * cx, u * az + v * bz + w * cz);
+                if (y === null) continue;
+                at.push(a, b, c);
+                tall.push(u, v, w, y + Streams.LIFT_M / 2);
+            }
+        }
+        for (let pass = 0, raised = true; raised && pass < K.passes; pass++) {
+            raised = false;
+            for (let k = 0, q = 0; k < at.length; k += 3, q += 4) {
+                const a = at[k] * 3 + 1, b = at[k + 1] * 3 + 1, c = at[k + 2] * 3 + 1, u = tall[q], v = tall[q + 1], w = tall[q + 2];
+                const over = tall[q + 3] - (u * P[a] + v * P[b] + w * P[c]);
+                if (over <= 0.005 || over > K.mostM) continue;
+                const by = over / (u * u + v * v + w * w);
+                P[a] += by * u; P[b] += by * v; P[c] += by * w;
+                raised = true;
+            }
+        }
+    }
+
     // One tile's strip as plain arrays (no THREE), or null. `land(x, z)` is the drawn land's height there (or null) and
     // `open(x, z, y)` how much of the water shows beside a road (0 to 1). Positions are the tile's own metres.
     // `milk` is the share of the water that came off a glacier. `flow` is [travel, metres across, half the water's width, white], `strip` [across x, across z (a unit long), half the strip, cover]
@@ -360,6 +396,7 @@ class Streams {
             for (let i = first; i <= last; i++) most = Math.max(most, run.width[i]);
             const parts = most > 12 ? 6 : most > 4 ? 4 : 2;
             let before = -1, shown = 0;
+            const started = index.length;
             // (a row every few metres faded the water out over the whole of one beside a road: there the rows are close)
             const places = [], shows = i => open(run.x[i], run.z[i], run.y[i]);
             for (let i = first; i <= last; i++) {
@@ -426,6 +463,7 @@ class Streams {
                 }
                 before = base; shown = row;
             }
+            if (parts > 2) Streams.clearLand(positions, flow, index, started, (x, z) => land(ox + x, oz + z));
         }
         if (!index.length) return null;
         return { positions: new Float32Array(positions), normals: new Float32Array(normals), flow: new Float32Array(flow), strip: new Float32Array(strip), milk: new Float32Array(milk), index };
