@@ -2680,6 +2680,75 @@ void main() {`)
         return sites;
     }
 
+    // The trees people plant and the ones that follow water: a village stood bare on its grass and its paving, and every photo of one is
+    // half trees (Lauterbrunnen, Grindelwald, the shore by Iseltwald). `each` a house: that many places tried round it,
+    // `gapM` clear of every wall; `shore` and `stream` the share of the grass cells beside a lake or within `streamM` of
+    // a brook that carry one; `row` the share along the rows between the valley's fields (a line `rowWide` of the noise
+    // either side); none over topM, none within stopM of a stop (its view is kept)
+    static get GARDEN() { return { each: 7, share: 0.7, gapM: 2, outM: 13, topM: 1650, shore: 0.5, stream: 0.5, streamM: 9, waterTopM: 1400, row: 0.62, rowWide: 0.03, rowTopM: 1250, stopM: 14, viewM: 60 }; }
+
+    *gardenSitesSteps(tile, cover) {
+        const G = Scenery.GARDEN, M = WorldData.TILE_M, sites = [], list = (this.data && this.data.buildings) || [];
+        if (!this.gardenHouses || this.gardenHouses.list !== list) {
+            const cells = new Map();
+            for (const b of list) {
+                const key = `${Math.floor(b.x / 64)},${Math.floor(b.z / 64)}`;
+                if (cells.has(key)) cells.get(key).push(b); else cells.set(key, [b]);
+            }
+            this.gardenHouses = { list, cells };
+        }
+        const stops = this.ground.stopAreas || [];
+        const bare = (x, z, metres) => stops.some(a => a.edgeDistance && a.edgeDistance(x, z) < metres);
+        // (every house within reach, drawn or not: which are drawn changes with the ride, a tree stays)
+        const free = (x, z, gap) => {
+            const ci = Math.floor(x / 64), cj = Math.floor(z / 64);
+            for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+                for (const b of this.gardenHouses.cells.get(`${ci + i},${cj + j}`) || []) if (Scenery.inRect({ x: b.x, z: b.z, heading: b.heading, along: Math.max(b.w, b.d), across: Math.max(b.w, b.d) }, x, z, gap)) return false;
+            }
+            return true;
+        };
+        const plant = (x, z, kind, salt, low, stopM) => {
+            const ix = Math.round(x * 10), iz = Math.round(z * 10), h = k => Scenery.hash(ix, iz, salt + k);
+            const y = this.ground.tileHeight(x, z);
+            if (y === null || y > low || bare(x, z, stopM)) return;
+            const shapes = this.shapesOf(kind);
+            if (!shapes.length) return;
+            const shape = Scenery.pickShape(shapes, h(5), y), scale = kind === 'broadleaf' ? 0.5 + 0.5 * h(6) : kind === 'conifer' ? 0.5 + 0.4 * h(6) : 0.9 + 0.8 * h(6), width = 0.95 + 0.3 * h(8);
+            const crown = Scenery.planRadius(shape) * scale * Math.max(1, width);
+            if (!free(x, z, Math.max(G.gapM, crown * 0.7)) || sites.some(t => Math.hypot(t.x - x, t.z - z) < 2.5 + crown * 0.5)) return;
+            if (!this.clear(x, z, crown, Scenery.CLEAR_M.tree)) return;
+            sites.push({ x, y, z, shape, scale, width, turn: h(7) * Math.PI * 2, tint: Scenery.treeTint(h(9), h(10)) });
+        };
+        for (const b of list) {
+            if (b.x < tile.tx * M || b.x >= (tile.tx + 1) * M || b.z < tile.tz * M || b.z >= (tile.tz + 1) * M || b.kind === 4) continue;
+            yield;
+            const bx = Math.round(b.x), bz = Math.round(b.z), half = Math.max(b.w, b.d) / 2;
+            for (let k = 0; k < G.each; k++) {
+                const h = n => Scenery.hash(bx, bz, 200 + k * 10 + n);
+                if (h(0) >= G.share) continue;
+                const way = (k + h(1)) / G.each * Math.PI * 2, out = half + G.gapM + h(2) * G.outM;
+                plant(b.x + Math.sin(way) * out, b.z + Math.cos(way) * out, h(3) < 0.5 ? 'broadleaf' : h(3) < 0.88 ? 'bush' : 'conifer', 240, G.topM, G.stopM);
+            }
+        }
+        if (!cover) return sites;
+        const n = WorldData.COVER_N, cell = M / n, water = (i, j) => i >= 0 && j >= 0 && i < n && j < n && cover[j * n + i] === 7;
+        const beds = this.data && this.data.streams && (this.data.streams.beds || this.data.streams);
+        for (let cj = 0; cj < n; cj++) {
+            yield;
+            for (let ci = 0; ci < n; ci++) {
+                if (cover[cj * n + ci] !== 5) continue;
+                const ix = tile.tx * n + ci, iz = tile.tz * n + cj, roll = Scenery.hash(ix, iz, 21);
+                if (roll >= Math.max(G.shore, G.stream, G.row)) continue;
+                const x = tile.tx * M + (ci + Scenery.hash(ix, iz, 22)) * cell, z = tile.tz * M + (cj + Scenery.hash(ix, iz, 23)) * cell;
+                const shore = water(ci - 1, cj) || water(ci + 1, cj) || water(ci, cj - 1) || water(ci, cj + 1);
+                const row = roll < G.row && Math.abs(LandShade.noise(x, z, 210, 31) - 0.5) < G.rowWide && LandShade.noise(x, z, 700, 32) > 0.4;
+                if (!row && !(shore && roll < G.shore) && !(beds && roll < G.stream && Streams.wet(beds, x, z, G.streamM))) continue;
+                plant(x, z, Scenery.hash(ix, iz, 24) < 0.75 ? 'broadleaf' : 'bush', 260, row ? G.rowTopM : G.waterTopM, shore ? G.viewM : G.stopM);
+            }
+        }
+        return sites;
+    }
+
     // Boulder sites of a tile: [{x, y, z, size, turn}] on rock and scree cells clear of the roads
     boulderSites(tile, cover) {
         const sites = [];
@@ -3010,6 +3079,7 @@ void main() {`)
         // the bike first. (The caps were taken here, in the order the tiles were built: a tile built while the far
         // tiles of the last window still held the caps never had a tree)
         const taken = yield* this.treeSitesSteps(tile, cover);
+        taken.push(...yield* this.gardenSitesSteps(tile, cover));
         for (const site of taken) {
             rotation.setFromAxisAngle(up, site.turn);
             position.set(site.x, site.y - 0.2, site.z);

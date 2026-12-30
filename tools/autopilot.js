@@ -145,6 +145,15 @@ window.twistyDev = {
         camera.aspect = size.x / size.y;
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld(true);
+        // What fades in and is chosen by the view (Game.watchWindow) comes in whole for this camera: a village drawn three
+        // ticks after the bike was put down stood half faded, or not at all, and read as missing
+        if (game.watchWindow) {
+            for (let k = 0; k < 6; k++) {
+                game.watchWindow(1);
+                env.update(p, s, null, Infinity);
+                env.streamer.pump(Infinity);
+            }
+        }
         let rows = null;
         if (mask) {
             const scene = game.scene;
