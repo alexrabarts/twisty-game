@@ -44,15 +44,15 @@
             'js/gpu/': 'f464df57',
             'js/vendor/': '67263ae7',
             'world/': '1e500092',
-            'worlds/airolo/': 'ded7e587',
-            'worlds/furka/': 'df4ffe00',
-            'worlds/gotthard/': '9c3fc926',
-            'worlds/grindelwald/': '29b3c703',
-            'worlds/haslital/': 'aa34b7bd',
-            'worlds/medel/': '6cf0b48a',
-            'worlds/oberland/': '2133e84a',
-            'worlds/scheidegg/': 'ae791923',
-            'worlds/susten/': '1211eef8'
+            'worlds/airolo/': 'e8da1c1e',
+            'worlds/furka/': '46ff985c',
+            'worlds/gotthard/': '7d31dbf8',
+            'worlds/grindelwald/': '5e0e57f8',
+            'worlds/haslital/': 'c719f73c',
+            'worlds/medel/': 'bfaa19ae',
+            'worlds/oberland/': 'b3a1ff6d',
+            'worlds/scheidegg/': 'f424944d',
+            'worlds/susten/': '873fad8b'
         };
         window.stamped = (url) => {
             const folder = /^(?:[a-z]+:|\/|.*\?)/.test(url) ? null : url.split('/').slice(0, -1).reduceRight((found, part, i, parts) => found || (window.FILE_STAMPS[`${parts.slice(0, i + 1).join('/')}/`] ? `${parts.slice(0, i + 1).join('/')}/` : null), null);
@@ -241,7 +241,7 @@
     <script src="js/world/physics.js?v=54eb64f7"></script>
     <script src="js/world/tour.js?v=636e25ff"></script>
     <script src="js/world/surfaces.js?v=316371ff"></script>
-    <script src="js/world/data.js?v=85ad916e"></script>
+    <script src="js/world/data.js?v=227eccb6"></script>
     <script src="js/world/legs.js?v=d769a79a"></script>
     <!-- The menu's map of the tour: its lines and places, then the map -->
     <script src="js/world/tourmap-data.js?v=c6032e35"></script>
@@ -269,7 +269,7 @@
     <script src="js/world/horizon.js?v=addf320d"></script>
     <script src="js/world/vegetation.js?v=f1d0ab67"></script>
     <script src="js/world/edgestyles.js?v=cf667a8f"></script>
-    <script src="js/world/scenery.js?v=0d4bab00"></script>
+    <script src="js/world/scenery.js?v=fd61c403"></script>
     <script src="js/world/marmots.js?v=eb48e6bf"></script>
     <script src="js/world/herds.js?v=ef9f6f5a"></script>
     <script src="js/world/fartowns.js?v=8de792ba"></script>
@@ -285,7 +285,7 @@
     <script src="js/world/roadsigns.js?v=a5386280"></script>
     <script src="js/world/stoparea.js?v=c0b4a00c"></script>
     <script src="js/world/stopfurniture.js?v=97124629"></script>
-    <script src="js/world/carpark.js?v=6f1989dd"></script>
+    <script src="js/world/carpark.js?v=7c613b3b"></script>
     <script src="js/world/townground.js?v=f267b9bd"></script>
     <script src="js/world/legstart.js?v=8ce7ffbf"></script>
     <script src="js/world/guide.js?v=b92b9031"></script>
