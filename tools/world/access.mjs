@@ -146,7 +146,7 @@ export function landHeight(tiles, x, z) {
 }
 
 // The zone of the node nearest (x, z), or -1 off the tiles
-function landZone(tiles, x, z) {
+export function landZone(tiles, x, z) {
   const tx = Math.floor(x / TILE_M), tz = Math.floor(z / TILE_M);
   const tile = tiles.get(`${tx},${tz}`);
   if (!tile) return -1;
@@ -343,7 +343,7 @@ export function sidesOf(b) {
 // The land under a building and along each side: {floor, high, low, sides: [mean land along each side's foot]}. The
 // floor stands on the highest land under its walls and the ring round them (Scenery.footing, HOUSE_RING_M)
 // The land's rise between a house's walls, read to the walls themselves (Scenery.seat's reading, on the mapped box)
-function riseUnder(tiles, b, bed = null) {
+export function riseUnder(tiles, b, bed = null) {
   const step = bed ? 0.5 : 1;
   const fs_ = Math.sin(b.heading), fc = Math.cos(b.heading), n = Math.max(2, Math.ceil(b.d / step)), m = Math.max(2, Math.ceil(b.w / step));
   let high = -Infinity, low = Infinity;
@@ -370,7 +370,7 @@ function ridgeRound(tiles, b) {
   return top(0.25) - top(1);
 }
 
-function landUnder(tiles, b) {
+export function landUnder(tiles, b) {
   const fs_ = Math.sin(b.heading), fc = Math.cos(b.heading);
   const at = (p, q) => landHeight(tiles, b.x + p * fs_ + q * fc, b.z + p * fc - q * fs_);
   let high = -Infinity, low = Infinity, top = -Infinity;

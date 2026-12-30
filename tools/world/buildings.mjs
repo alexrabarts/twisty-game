@@ -1,7 +1,8 @@
 // Building footprints (TLM_GEBAEUDE_FOOTPRINT) within BUILDING_RANGE_M of the ride, as oriented boxes
 // { x, z, w, d, heading, h, kind }. The box is the smallest rectangle round the footprint; d runs along `heading`.
 export const BUILDING_RANGE_M = 200;
-export const KIND = Object.freeze({ house: 1, chapel: 2, shed: 3, wall: 4 });
+// `joined`: a row that is part of another (infill.mjs): the game skips it, and it keeps its number for the access file
+export const KIND = Object.freeze({ joined: 0, house: 1, chapel: 2, shed: 3, wall: 4 });
 
 const KIND_OF = { Gebaeude: KIND.house, Kapelle: KIND.chapel, 'Offenes Gebaeude': KIND.shed, Flugdach: KIND.shed, 'Mauer gross': KIND.wall };
 
@@ -81,6 +82,9 @@ export function buildingsFromRows(rows, toLocal, rideSamples, range = BUILDING_R
 // than the mapped one (10 m on the ride against about 6 m), so a mapped house beside the road can stand on the drawn
 // band; the bench beside the band (2 m, bench.mjs) and a metre more stay clear too.
 export const ROAD_CLEAR_M = 3;
+// What a building added after the import keeps (infill.mjs: the owner, 2026-12-30, "we can have houses close to the road"):
+// the verge the game draws beside every road (RoadSurface.VERGE_M, 1.1) and a step in front of the door
+export const CLOSE_M = 1.4;
 // The furthest a building is moved off a road to clear it; one that needs more is left out
 export const NUDGE_MAX_M = 4;
 
