@@ -4493,3 +4493,10 @@ Measured in a page: a planted foot moves 0.02 mm a frame, no leg is drawn longer
   when it stands on a wall and not on the land. The open corner between the bridge's wall and the lane's is closed (`faun_wall`).
 - `Scenery.footingSteps` read the land round a house every 4 m and missed the narrow lip a road cuts: a hay shed on leg 7, an inn on
   leg 8 and a farm on leg 11 had 0.5 m of land over their base. It reads every metre now; `house-footing` finds none on the three legs.
+
+## Junction corners and verge edges closed with concrete (2026-12-30)
+
+- The ground laid down the edge of a junction's asphalt (PR 225) stood upright as torn grass, up to 2.9 m high (Tremola km 2.3). Where the drop is over `WING_MIN_M` (0.25 m) it is a concrete face now, as at a bridge's end.
+- The ground under a verge (PR 228) ended over open air where neither a wall nor a slope starts at the road's edge. A concrete face closes it down to the land.
+- `world-spikes` now reads a viaduct's stone face under an edge (`archAt`, which it already had) and a concrete face across a wall's end as closed: 28 of the 34 places it named on the Tremola had stone 3 cm from the edge.
+- Tremola: faces in mouths 5 to 3 (limit 3), edges over air 34 to 4 (limit 6). Gadmen to Innertkirchen: faces 4 to 2. Wall ends with an open side: 11 to 9 (limit 2), still open.

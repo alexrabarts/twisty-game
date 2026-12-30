@@ -631,6 +631,8 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
             // (nor a face of the structures' concrete under it: the side of a fill at a bridge's end closed upright in
             // the abutment's concrete where its spill finds no land, RoadMesh spillEnd)
             if (concreteAt(mx, my - 0.3, mz, 0.3)) continue;
+            // (nor a viaduct's face, which stands at the verge's edge)
+            if (archAt(mx, my - 0.3, mz, 0.3)) continue;
             // A deck goes on under it
             const deck = topOf(decks, mx + ox * 0.35, mz + oz * 0.35);
             if (deck !== null && deck > my - 2.5) continue;
@@ -669,7 +671,7 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
                     const out = far === null || close === null ? null : Math.max(far, close);
                     if (out === null || y - out <= rules.flapM) continue;
                     if (worst && y - out <= worst.gapM) continue;
-                    if (stoneAcross(x, (y + out) / 2, z)) continue;
+                    if (stoneAcross(x, (y + out) / 2, z) || archAt(x, (y + out) / 2, z, 0.12) || concreteAt(x, (y + out) / 2, z, 0.12)) continue;
                     const deck = topOf(decks, x + ox * 0.25, z + oz * 0.25);
                     if (deck !== null && deck > y - 2.5) continue;
                     worst = { s: end.s, owner: end.owner, x: r2(end.x), z: r2(end.z), gapM: r2(y - out), at: [r2(x), r2(y), r2(z)], edge: [a.map(r2), b.map(r2)] };
