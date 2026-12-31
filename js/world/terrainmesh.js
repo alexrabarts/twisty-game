@@ -2118,6 +2118,8 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         geometry.computeBoundingSphere();
         const mesh = new THREE.Mesh(geometry, TerrainMesh.material());
         mesh.name = `world-terrain-${tile.key}-lod${lod}`;
+        // (drawn after what stands before it, so its costly pixels are not worked out where they are hidden)
+        mesh.renderOrder = 3;
         mesh.receiveShadow = true;
         mesh.userData.world = 'terrain';
         mesh.userData.tile = tile.key;

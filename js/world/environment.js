@@ -836,6 +836,7 @@ class WorldEnvironment {
         geometry.userData.linearColors = true;
         const mesh = this.farSide = new THREE.Mesh(geometry, Horizon.material());
         mesh.name = 'world-farside';
+        mesh.renderOrder = 4;
         mesh.userData.world = 'farland';
         mesh.userData.skipCulling = true;
         mesh.userData.triangles = count / 9;

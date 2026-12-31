@@ -4304,6 +4304,7 @@ if ( vFadeCut != 0.0 ) {
         }
         for (let shape = 0; shape < Scenery.BOULDER_SHAPES; shape++) this.instanced([Scenery.boulderPart(shape)], [far], 'warm:boulders', group);
         group.add(Scenery.tuftMesh([{ x: 0, y: -10000, z: 0, size: 1, turn: 0, green: true }, { x: 0, y: -10000, z: 0, size: 1, turn: 0, green: false }]));
+        if (typeof TreeLeaves !== 'undefined' && !Scenery.onCard()) group.add(...TreeLeaves.warm(far));
         group.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; } });
         return group;
     }

@@ -23,7 +23,7 @@ class Vegetation {
     // larch's soft needles are a lighter, yellower green than the spruce's in the photos of the upper Leventina
     static get PALETTE() {
         return {
-            conifer: { foliage: [0.22, 0.29, 0.26], wood: [0.26, 0.22, 0.18] },
+            conifer: { foliage: [0.235, 0.285, 0.225], wood: [0.26, 0.22, 0.18] },
             larch: { foliage: [0.27, 0.33, 0.24], wood: [0.28, 0.22, 0.17] },
             broadleaf: { foliage: [0.28, 0.34, 0.25], wood: [0.29, 0.24, 0.19] },
             bush: { foliage: [0.26, 0.31, 0.23], wood: [0.27, 0.23, 0.18] },
