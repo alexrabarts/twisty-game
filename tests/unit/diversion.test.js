@@ -87,7 +87,7 @@ describe.each(LEGS)('the closed roads of %s', (id, expected) => {
 const RINGS = [
     ['andermatt-goeschenen', [756, 5855]],
     ['innertkirchen-iseltwald', [5211, 6809, 11539]],
-    ['iseltwald-lauterbrunnen', [1706, 18899, 19288, 19785, 20008, 21602, 23579]]
+    ['iseltwald-lauterbrunnen', [1706, 18899, 19288, 19787, 21133, 22719, 24696]]
 ];
 
 describe.each(RINGS)('the roundabouts of %s', (id, places) => {

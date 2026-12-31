@@ -193,28 +193,28 @@
     ],
     "floorMs": 204408
   },
-  "world-iseltwald-lauterbrunnen-v1": {
+  "world-iseltwald-lauterbrunnen-v2": {
     "kind": "stage",
     "gates": 14,
-    "metres": 32024,
-    "floorMs": 356585,
+    "metres": 33140,
     "gateFloorsMs": [
       23209,
       22975,
-      23471,
-      24006,
-      25199,
+      23470,
+      24043,
+      25201,
       18882,
-      27782,
-      21958,
-      24959,
-      28512,
-      17766,
-      25615,
-      23407,
-      24346,
-      24498
-    ]
+      27746,
+      21957,
+      24957,
+      44023,
+      17767,
+      25614,
+      23406,
+      24345,
+      24503
+    ],
+    "floorMs": 372098
   },
   "world-lauterbrunnen-grindelwald-v1": {
     "kind": "stage",
