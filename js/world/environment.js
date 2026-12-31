@@ -2911,10 +2911,13 @@ class WorldEnvironment {
             // (only at a place on the side road itself: read round it too, the asphalt came down at the ride's edge beside a lower
             // side road, and a dark crack ran along the ride)
             const beneath = (x, y, z) => { const side = this.ground.sideRoadY(x, z); return side !== null && y > side - 0.1 && y < side + 3 ? side : null; };
-            const corner = (x, y, z, a, own = null) => {
+            const corner = (x, y, z, a, own = null, by = null) => {
                 // (at the height of the ride's nearest edge: in a steep bend that is not the one the place is read from, and the
                 // asphalt lay up to 0.2 m too deep, under the grass, lookout-andermatt km 11.98)
-                let ride = null;
+                // (`by`: the nearest place of the ride's middle, where a side road's own works ask. Without it they read the curve of
+                // two roads that meet, 0.7 m short of the wider one laid between two that run side by side, and that road's ground
+                // stood in the asphalt as a ragged wedge of grass, airolo-lookout km 5.2)
+                let ride = by;
                 if (own === null && a > 0) {
                     let edge = a + 0.3, high = null;
                     this.carriageways.each(x, z, edge, r => { if (r.road === -1 && -r.depth < edge && Math.abs(r.y - y) <= WorldEnvironment.SIDE_GORE_RISE_M) { edge = -r.depth; high = r.y; ride = { x: r.x, z: r.z }; } });
@@ -2979,19 +2982,20 @@ class WorldEnvironment {
                 return side !== null && y > side - 0.15 && y < side + 3;
             };
             // The height of that asphalt over a place of a side road's own works near height `y`, or null where none lies:
-            // the ground under its verge keeps under it too
-            foot.cornerOver = (x, y, z) => {
-                let a = Infinity, edge = null, i = -1;
-                this.carriageways.each(x, z, R, r => { if (r.road === -1 && -r.depth < a && Math.abs(r.y - y) <= 1) { a = -r.depth; edge = r.y; i = r.i; } });
+            // the ground under its verge keeps under it too ({y, f}: `f` how far outside the asphalt the place lies, where that is
+            // under CORNER_FINE_M)
+            foot.cornerAt = (x, y, z) => {
+                let a = Infinity, edge = null, i = -1, by = null;
+                this.carriageways.each(x, z, R, r => { if (r.road === -1 && -r.depth < a && Math.abs(r.y - y) <= 1) { a = -r.depth; edge = r.y; i = r.i; by = { x: r.x, z: r.z }; } });
                 if (edge === null || (this.route.points[i].bits | this.route.points[i + 1].bits) & 7) return null;
-                const at = corner(x, edge, z, Math.max(0, a), y);
-                if (at.f >= RoadMesh.CORNER_STEP_M / 2) return null;
+                const at = corner(x, edge, z, Math.max(0, a), y, by);
+                if (at.f >= RoadMesh.CORNER_FINE_M) return null;
                 // (and under another side road there: this one's bank stood 0.2 m over it at a wall's end, goeschenen-susten
                 // km 16.19)
                 // (by the map: this is laid before that road is, which the junction then holds at the ride's height)
                 let on = false;
                 this.carriageways.each(x, z, 0, r => { on = on || (r.road !== -1 && r.depth > 0.1 && Math.abs(r.y - y) <= WorldEnvironment.SIDE_GORE_RISE_M); });
-                return on ? Math.min(at.p[1], edge - RoadMesh.PAVING_UNDER_M) : at.p[1];
+                return { y: on ? Math.min(at.p[1], edge - RoadMesh.PAVING_UNDER_M) : at.p[1], f: at.f };
             };
         }
         const scan = (x, y, z, ox, oz) => {
@@ -3465,10 +3469,10 @@ class WorldEnvironment {
         if (!this.pavedCache) this.pavedCache = new Map();
         const out = [];
         const gridOf = (mesh, groups) => this.triGrid(this.pavedCache, mesh, groups);
-        const take = (grid, laid) => {
+        const take = (grid, laid, ribbon = false) => {
             const b = grid.box;
             // (a centimetre's grace, more than covers' own)
-            if (b[0] - 0.01 <= x1 && b[2] + 0.01 >= x0 && b[1] - 0.01 <= z1 && b[3] + 0.01 >= z0) out.push({ grid, laid });
+            if (b[0] - 0.01 <= x1 && b[2] + 0.01 >= x0 && b[1] - 0.01 <= z1 && b[3] + 0.01 >= z0) out.push({ grid, laid, ribbon });
         };
         const whole = o => () => [[0, o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count]];
         const look = o => {
@@ -3476,7 +3480,7 @@ class WorldEnvironment {
             if (o.name === 'road-works') {
                 take(gridOf(o, () => (o.geometry.groups || []).filter(g => g.materialIndex === 3).map(g => [g.start, g.count])), false);
                 take(this.worksGround(o), true);
-            } else if (/road-(ribbon|side)/.test(o.name)) take(gridOf(o, whole(o)), false);
+            } else if (/road-(ribbon|side)/.test(o.name)) take(gridOf(o, whole(o)), false, o.name === 'road-ribbon');
         };
         for (const group of this.roadMeshes.values()) group.traverse(look);
         for (const group of this.sideMeshes.values()) group.traverse(look);

@@ -35,6 +35,8 @@ const Roadside = {
         high: { grass: 110, fine: 34, crag: 400, chip: 180, stone: 170, heap: 55, shrub: 110, flower: 40, blades: 1, seen: 240, budgetMs: 2 }
     },
     GRASS_M: 1,
+    // How far short grass comes in over the ride's verge from its outer edge (RoadSurface.VERGE_M wide): up to its gravel
+    VERGE_IN_M: 0.55,
     CRAG_M: 2,
     // The metres between the places of the coarse grass (farCells), and those behind the eye that are made in their turn
     FAR_STEP_M: 4,
@@ -668,9 +670,20 @@ reflectedLight.indirectDiffuse *= uIndirect;
     // (short grass stands still, and the taller a plant the more it gives)
     transformed.xz += push * part.z * stands * smoothstep(0.45, 1.4, length(instanceMatrix[1].xyz));
 }`);
+            // Lit as the slope it stands on (its foot is sheared to it), and not as level ground: on a bank turned from the sun
+            // the plants were lighter than the bank
+            shader.vertexShader = shader.vertexShader.replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+#ifdef USE_INSTANCING
+{
+    vec3 eastward = instanceMatrix[0].xyz, southward = instanceMatrix[2].xyz;
+    vec3 bankUp = normalize(cross(southward, eastward));
+    vec3 lean = normalize(vec3(eastward.x, 0.0, eastward.z)) * objectNormal.x + normalize(vec3(southward.x, 0.0, southward.z)) * objectNormal.z;
+    transformedNormal = normalMatrix * (lean + bankUp * objectNormal.y);
+}
+#endif`);
             Roadside.lightPlant(shader);
         };
-        material.customProgramCacheKey = () => 'roadside-plant';
+        material.customProgramCacheKey = () => 'roadside-plant-bank';
         return LandShade.haze(material);
     },
 
@@ -913,8 +926,17 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // The land's colour for the most part, and the rest at the land's own light: grass of its own colour and light ended
         // in a line where the bare ground went on (the owner, 26 December 2026)
         const lift = light(c) / Math.max(light(out), 1e-4);
-        for (let k = 0; k < 3; k++) out[k] = (out[k] * lift * 0.35 + c[k] * 0.65) * 1.2 * shade;
+        for (let k = 0; k < 3; k++) out[k] = (out[k] * lift * 0.25 + c[k] * 0.75) * 1.4 * shade;
         return out;
+    },
+
+    // A shrub's leaves (linear): a leaf green `leaf` at the light of the ground it stands on, half of it, and the ground's own
+    // colour the other half. In a green of their own, whatever they stood on, the shrubs were bright spots on an olive slope
+    // (the owner, 31 December 2026)
+    LEAF: { green: [0.085, 0.12, 0.045], rose: [0.13, 0.15, 0.05] },
+    leafColour(ground, leaf, shade) {
+        const light = v => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2], lift = light(ground) / light(leaf);
+        return leaf.map((c, k) => (c * lift * 0.5 + ground[k] * 0.5) * 1.35 * shade);
     },
 
     // The place (x, z) with the land's fall there: GroundCover.site's answer and the drawn ground's slope each way
@@ -976,7 +998,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     // lattice, the flowers, the shrubs), 'fine' (the grass between) or 'rock'
     make(env, job, until) {
         const R = Roadside, G = GroundCover, size = R.sizeOf(job.kind), step = job.kind === 'rock' ? R.CRAG_M : R.GRASS_M / 2, per = Math.round(size / step);
-        const out = R.scratch || (R.scratch = { colour: [0, 0, 0] }), tint = [0, 0, 0];
+        const out = R.scratch || (R.scratch = { colour: [0, 0, 0] }), tint = [0, 0, 0], ground = [0, 0, 0];
         if (!job.lists) Object.assign(job, { row: 0, meshes: new Set(), lists: {}, bank: R.bank(env, job), shape: Math.floor(G.hash(job.cx, job.cz, 40) * 12) });
         const into = name => job.lists[name] || (job.lists[name] = R.list());
         R.paved(env, job);
@@ -988,27 +1010,33 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 if (job.kind !== 'rock' && wide !== (job.kind === 'wide')) continue;
                 const h = salt => G.hash(ia, ib, salt), x = (ia + h(41)) * step, z = (ib + h(42)) * step;
                 if (job.kind === 'rock') { R.rockAt(env, job, into, out, tint, x, z, h); continue; }
-                if (!R.site(env, x, z, 0.02, out, job.bank) || out.slope > R.PLANT_STEEP) continue;
+                job.bank.verge = R.VERGE_IN_M;
+                const stands = R.site(env, x, z, 0.02, out, job.bank);
+                job.bank.verge = 0;
+                if (!stands || out.slope > R.PLANT_STEEP) continue;
                 job.meshes.add(out.mesh);
                 // (the turf of a stand by the road is trodden: short, and nothing taller in it)
                 const trodden = typeof Stands !== 'undefined' && Stands.holds(x, z);
                 const green = R.green(out.colour), steep = Math.min(1, Math.max(0, (out.slope - 0.2) / 0.24));
                 // Bare places a few metres across, more of them where the land is poor or steep
                 const cover = green * (1 - steep * 0.3) * (1 - 0.8 * R.heap(x, out.y, z)) * Math.min(1, Math.max(0, 0.35 + 1.5 * (R.field(x, z, 3.1, 24) * 0.6 + R.field(x, z, 11, 25) * 0.4) - 0.25));
+                // The ground as it is drawn there, with its fields of straw, soil and moss, and not the land's plain colour under
+                // them: on a dark field of moss the plants were lighter than what they stood on
+                GroundTex.toneAt(out.colour, x, z, out.slope, ground);
                 if (h(43) < Math.max(cover, 0.85 * (1 - steep * 0.5) * Math.min(1, 0.35 + green) * (1 - 0.8 * R.heap(x, out.y, z)))) {
-                    R.grassColour(out.colour, x, z, 0.8 + 0.4 * h(44), tint);
+                    R.grassColour(ground, x, z, 0.8 + 0.4 * h(44), tint);
                     // (low where the verge is mown and driven over, so the road has no hedge along it)
-                    const lush = (0.45 + 1.1 * R.field(x, z, 6, 26)) * (0.5 + 0.5 * Math.min(1, Math.max(0, (out.clear - 0.3) / 3)));
+                    const lush = (0.45 + 1.1 * R.field(x, z, 6, 26)) * (0.7 + 0.3 * Math.min(1, Math.max(0, (out.clear - 0.3) / 3)));
                     const tall = lush * (0.75 + 0.5 * h(48)) * (0.45 + 0.55 * green) * (trodden ? Stands.TRODDEN : 1);
                     // (on WebGPU the graphics card grows the blades from the places: GpuGrass)
                     if (R.scatter.card) (job.cells || (job.cells = [])).push(x, out.y - 0.02, z, out.gx, out.gz, tall, ...out.colour);
                     else R.plant(into(`grass${job.shape % 3}`), x, out.y - 0.02, z, h(46) * 6.283, 0.8 + 0.35 * h(47), tall, out.gx, out.gz, tint);
                 }
-                if (job.kind !== 'wide' || trodden) continue;
+                if (job.kind !== 'wide' || trodden || out.clear < G.CLEAR_M) continue;
                 // Grass gone to seed, in stands a few metres across, off the edge that is mown
                 const seed = R.field(x, z, 8, 39);
                 if (green > 0.25 && out.clear > 1.1 && seed > 0.5 && h(62) < (seed - 0.42) * 2.6) {
-                    const tone = 0.8 + 0.4 * h(63);
+                    const tone = (0.8 + 0.4 * h(63)) * Math.min(1.1, Math.max(0.55, (0.2126 * ground[0] + 0.7152 * ground[1] + 0.0722 * ground[2]) / 0.13));
                     R.plant(into('flower3'), x, out.y - 0.02, z, h(64) * 6.283, 1.1, 0.8 + 0.4 * h(65), out.gx, out.gz, [tone, tone, tone]);
                 }
                 // Flowers in drifts of one kind
@@ -1022,8 +1050,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 // (and nearly closed, taller than a rider, where the map has alder scrub)
                 const scrub = !trodden && TerrainMesh.scrubHere(env.data, x, z, out.y);
                 if (green > 0.25 && patch > (scrub ? 0.4 : 0.55) - 0.1 * steep && h(52) < (scrub ? 0.38 : 0.34) && G.site(env, x, z, 0.75, out, job.bank)) {
-                    const rose = !scrub && R.field(x, z, 17, 31) > 0.5, tone = 0.75 + 0.5 * h(53), big = (0.45 + 1.3 * h(54) * h(58) + 0.35 * h(59)) * (scrub ? 1.7 : 1), near = R.grassColour(out.colour, x, z, 1, tint), mix = (c, k) => (c * tone) * 0.6 + near[k] * 0.4;
-                    R.plant(into(`shrub${job.shape % 2}`), x, out.y - 0.06, z, h(56) * 6.283, big, 0.8 + 0.5 * h(57), out.gx, out.gz, (rose ? [0.13, 0.165, 0.05] : [0.075, 0.12, 0.05]).map(mix));
+                    const rose = !scrub && R.field(x, z, 17, 31) > 0.5, tone = 0.75 + 0.5 * h(53), big = (0.45 + 1.3 * h(54) * h(58) + 0.35 * h(59)) * (scrub ? 1.7 : 1);
+                    R.plant(into(`shrub${job.shape % 2}`), x, out.y - 0.06, z, h(56) * 6.283, big, 0.8 + 0.5 * h(57), out.gx, out.gz, R.leafColour(ground, rose ? R.LEAF.rose : R.LEAF.green, tone));
                 }
             }
         }
@@ -1459,8 +1487,10 @@ reflectedLight.indirectDiffuse *= uIndirect;
     frame(game) {
         const R = Roadside, env = game.environment;
         if (!R.on || !env || !env.isWorld || !env.tileMeshes) return;
-        if (R.scatter && R.scatter.env !== env) R.drop();
-        if (!R.scatter) R.scatter = R.open(env, game.renderer);
+        // (nor in colours read from ground whose fields were not drawn yet, or are no longer)
+        const fields = GroundTex.uniforms.uGround.value > 0;
+        if (R.scatter && (R.scatter.env !== env || R.scatter.fields !== fields)) R.drop();
+        if (!R.scatter) { R.scatter = R.open(env, game.renderer); R.scatter.fields = fields; }
         R.hideTufts(true);
         const s = R.scatter, L = R.LEVELS[s.level], eye = game.camera.position, size = R.CHUNK_M, u = R.uniforms;
         const now = performance.now(), v = game.vehicle;

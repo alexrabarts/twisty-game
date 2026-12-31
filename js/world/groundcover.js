@@ -39,6 +39,8 @@ const GroundCover = {
     // How far from the ride a wall is looked for, and how far past a wall's band (its coping and face) a thing keeps
     WALL_REACH_M: 12,
     WALL_CLEAR_M: 0.6,
+    // How far grass on the verge keeps from a junction's asphalt
+    VERGE_TIGHT_M: 0.3,
     // How far outside a gallery's or a tunnel's wall a tall plant of the roadside stands, so no blade leans through it
     TUBE_CLEAR_M: 1,
     // How far from a road's band paving is looked for under a crag, which stands only on a steep bank
@@ -431,7 +433,11 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // (a bridge high over the place leaves the ground under it to the roadside)
         const under = bank ? TerrainMesh.drawnAt(mesh, x, z) + GroundCover.UNDER_BRIDGE_M : Infinity;
         const clearance = roads && !(bank && bank.open) ? roads.clearance(x, z, GroundCover.WALL_REACH_M, null, false, near, under) : bank ? GroundCover.WALL_REACH_M : Infinity;
-        if (clearance < clear) return null;
+        // (short grass alone, `bank.verge`, comes in over the ride's own verge to so many metres inside its band: the strip kept
+        // bare there ran along every road as a band of plain soil that ended in a line where the grass began)
+        const verge = clearance < clear && !!(bank && bank.verge) && clearance >= -bank.verge && near.segment && near.segment.edgeId === null;
+        if (clearance < clear && !verge) return null;
+        let tight = false;
         const side = env.ground.sideRoadY(x, z, clear);
         if (side !== null && !(side > under)) return null;
         // Beside the ride, not on a retaining wall's coping or against its face: WALL_CLEAR_M past the wall's band, and
@@ -442,6 +448,11 @@ reflectedLight.indirectDiffuse *= uIndirect;
             const half = g.halfRoad(loc), reach = Math.abs(loc.lateral);
             const band = g.wallBand(loc, half);
             if (band && reach < band.to + GroundCover.WALL_CLEAR_M) return null;
+            // (not at a structure: a junction's asphalt and a side road are refused below, by what is drawn)
+            if (verge && [loc.index, loc.index + 1].some(i => !env.route.points[i] || env.route.points[i].bits & 7)) return null;
+            // (by a junction the verge is narrower and its asphalt cuts in: less far in, and no blade out over that asphalt)
+            tight = verge && !!env.goreRow && [loc.index, loc.index + 1].some(i => { const row = env.goreRow(i); return !!row && !!(row.l || row.r || (row.cut && (row.cut.l || row.cut.r))); });
+            if (tight && clearance < 0.12 - bank.verge) return null;
             if (reach < half + g.vergeAt(loc.index, loc.lateral, loc.t) + GroundCover.WALL_CLEAR_M + 0.5 && g.onRetainingWall(loc, half)) return null;
         }
         out.y = TerrainMesh.drawnAt(mesh, x, z);
@@ -454,7 +465,13 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // (read near the ride, where its junctions' paving and works lie, and in a stop's area: elsewhere none is drawn)
         const lay = bank && !bank.rock ? (GroundCover.lay || (GroundCover.lay = { y: null })) : null;
         if (lay) lay.y = null;
-        if (env.pavedAt && !(bank && bank.rock && clearance > GroundCover.ROCK_PAVED_M) && (clearance < GroundCover.WALL_REACH_M || env.ground.sideRoadY(x, z, GroundCover.WALL_REACH_M) !== null || GroundCover.inStop(env, x, z)) && env.pavedAt(x, z, out.y, undefined, lay, (bank && bank.paved) || undefined)) return null;
+        const drawn = bank && bank.paved && (verge ? bank.paved.filter(n => !n.ribbon) : bank.paved);
+        // (asphalt runs on under the verge by a junction: only what the ride's own ribbon does not cover is seen)
+        if (tight && drawn && env.pavedAt) {
+            const over = bank.paved.filter(n => n.ribbon), r = GroundCover.VERGE_TIGHT_M;
+            for (const [i, j] of [[r, 0], [-r, 0], [0, r], [0, -r]]) if (env.pavedAt(x + i, z + j, out.y, undefined, null, drawn) && !env.pavedAt(x + i, z + j, out.y, undefined, null, over)) return null;
+        }
+        if (env.pavedAt && !(bank && bank.rock && clearance > GroundCover.ROCK_PAVED_M) && (clearance < GroundCover.WALL_REACH_M || env.ground.sideRoadY(x, z, GroundCover.WALL_REACH_M) !== null || GroundCover.inStop(env, x, z)) && env.pavedAt(x, z, out.y, undefined, lay, drawn || undefined)) return null;
         // A plant of the roadside stands on the ground the works lay beside a road (the fill down from its edge)
         const laid = lay && lay.y !== null;
         if (laid) out.y = lay.y;
