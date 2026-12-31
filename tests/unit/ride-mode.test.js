@@ -37,6 +37,7 @@ function makeGame(search, WorldEnvironment) {
         scene: {},
         environment: null,
         endMenuShowcase: jest.fn(),
+        loadingStill: () => null,
         removeRunOverlays: jest.fn(),
         cleanupCurrentLeg: jest.fn(),
         initializeGameWithWorld: jest.fn(async () => {})
@@ -109,6 +110,8 @@ describe('the menu of a plain page', () => {
         expect(game.tourSystem.selectedCharacterId).toBe(game.tourSystem.riderDisplayOrder()[game.tourSystem.riderFocusIndex].id);
         // The menu is put away for the ride
         expect(document.querySelector('.tour-selector-overlay').style.display).toBe('none');
+        // (the loading screen stays until the ride has drawn a frame of its own)
+        await new Promise(done => setTimeout(done, 600));
         expect(document.getElementById('world-loading')).toBeNull();
     });
 

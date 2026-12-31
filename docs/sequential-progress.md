@@ -4896,3 +4896,10 @@ The owner: "also add some cyclists in the mountains".
 - The player: under 4 m/s of closing speed it is a bump, over it a crash, and the cyclist goes down as well.
 - A new file with limits of its own: 480 KB, 11,200 triangles close by and 2,700 past 48 m, two draws and one.
 - Not measured: the frame time, and the look on WebGPU.
+
+## Tucked elbows, no waving drivers, fewer cyclists, a closed loading screen (2026-12-31)
+
+- The race style's posture took the elbows out as the body went down (`POSTURE.elbowsOut` 1.5 for every style). It has its own value now, -2.2: in a full tuck the elbow of the Panigale rider lies 0.28 m from the middle (0.49 before; the hand is at 0.29) and still clears the tank by about 0.09 m. `rider-posture` 76 of 76.
+- Car drivers do not wave; about half of the oncoming motorcycle riders still do. The test that said "half of the drivers and the riders" changed with the request.
+- Cyclists: one group each way instead of two, one or two riders instead of up to three, and a passed group comes back 4 to 7 km ahead instead of 1 to 2. That is about five groups on a leg of 15 km.
+- The loading screen let the canvas show through, and the models are drawn on it once for their shaders while the world loads. It is closed now, over a still picture of the menu, and stays until the ride has drawn a frame of its own. `ride-mode` waits for that.
