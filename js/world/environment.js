@@ -2540,15 +2540,18 @@ class WorldEnvironment {
         };
         // The land as it is drawn at full detail, cut to the walls' feet (WorldEnvironment.landAt), for what stands on it
         const landDrawn = (x, z) => this.landAt(x, z, landNear);
-        // The land's own linear colour at the node nearest (x, z) (TerrainMesh.colours), or null
+        // The land's own linear colour at (x, z) as its triangles carry it between the nodes (TerrainMesh.colours), or null
+        // (the nearest node's alone made the strip beside the road a row of patches with a step to the land)
         const landColor = (x, z) => {
             const tx = Math.floor(x / m), tz = Math.floor(z / m);
             const tile = this.data.tile(`${tx},${tz}`);
             if (!tile) return null;
             const grid = TerrainMesh.colours(tile, this.data.cover(`${tx},${tz}`));
-            const i = Math.max(0, Math.min(n - 1, Math.round((x - tx * m) / WorldData.CELL_M))), j = Math.max(0, Math.min(n - 1, Math.round((z - tz * m) / WorldData.CELL_M)));
-            const at = (j * n + i) * 3;
-            return [grid[at], grid[at + 1], grid[at + 2]];
+            const fx = (x - tx * m) / WorldData.CELL_M, fz = (z - tz * m) / WorldData.CELL_M;
+            const i = Math.max(0, Math.min(n - 2, Math.floor(fx))), j = Math.max(0, Math.min(n - 2, Math.floor(fz)));
+            const u = fx - i, v = fz - j, far = u + v > 1;
+            const own = far ? [[1, 1, u + v - 1], [0, 1, 1 - u], [1, 0, 1 - v]] : [[0, 0, 1 - u - v], [1, 0, u], [0, 1, v]];
+            return [0, 1, 2].map(c => own.reduce((sum, [a, b, w]) => sum + grid[((j + b) * n + i + a) * 3 + c] * w, 0));
         };
         // The lowest full-detail node of the land in front of an edge point, within twice the reach of the land's
         // cut (TerrainMesh.cuts levels a node in front of a wall with a lower node within CUT_REACH_M, which may
@@ -2783,6 +2786,7 @@ class WorldEnvironment {
         // 0.2 m under what this gives)
         foot.land = landDrawn;
         foot.colour = landColor;
+        foot.shares = (positions, count) => TerrainMesh.sharesAt(key => this.data.tile(key), key => this.data.cover(key), positions, count);
         if (far) foot.landLow = (x, z) => { const low = this.landLowAt(x, z, missing); return low === null ? null : low - WorldEnvironment.COARSE_UNDER_M + 0.2; };
         // The lowest side road surface as drawn (WorldGround.sideRoadY: its carriageway, and `more` past its edges) within
         // `r` of (x, z), at about the ride's height y there, or null: the ground the ride lays under its verge stays

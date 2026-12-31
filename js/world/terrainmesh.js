@@ -622,6 +622,28 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         return TerrainMesh.shoreShares(tile, TerrainMesh.around(tile, cover), at[0], at[1])[0];
     }
 
+    // The same shares for the first `count` vertices of a mesh that lies on the land over any tiles (the ground beside the
+    // road, RoadMesh.edgeWorks), or null where none has any: `tileOf(key)` and `coverOf(key)` give the held data
+    static sharesAt(tileOf, coverOf, positions, count) {
+        const m = WorldData.TILE_M, byTile = new Map();
+        for (let v = 0; v < count; v++) {
+            const key = `${Math.floor(positions[v * 3] / m)},${Math.floor(positions[v * 3 + 2] / m)}`;
+            (byTile.get(key) || byTile.set(key, []).get(key)).push(v);
+        }
+        let out = null;
+        for (const [key, own] of byTile) {
+            const tile = tileOf(key), cover = tile ? coverOf(key) : null;
+            if (!tile) continue;
+            const at = new Float32Array(own.length * 3);
+            own.forEach((v, k) => { for (let c = 0; c < 3; c++) at[k * 3 + c] = positions[v * 3 + c]; });
+            const shares = TerrainMesh.shoreShares(tile, TerrainMesh.around(tile, cover), at, TerrainMesh.scrubShares(tile, cover, at));
+            if (!shares) continue;
+            out = out || new Float32Array(positions.length / 3);
+            own.forEach((v, k) => { out[v] = shares[k]; });
+        }
+        return out;
+    }
+
     // How much each of a mesh's vertices is scrub, 0 to 1 (`scrub`), or null where the tile has none
     static scrubShares(tile, cover, positions) {
         if (!cover || !cover.includes(2)) return null;

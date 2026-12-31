@@ -268,7 +268,8 @@ class RoadMesh {
     // paved ground a hand's width to a metre wide, 2 m from the road
     static apronMaterial() {
         if (!RoadMesh.sharedApron) {
-            RoadMesh.sharedApron = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }), { detail: true, town: true });
+            // (with the land's scrub and its sandy shore: without them the strip beside the road was the paler one of the two)
+            RoadMesh.sharedApron = TerrainMesh.clumpFade(LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }), { detail: true, town: true }));
         }
         return RoadMesh.sharedApron;
     }
@@ -3662,6 +3663,8 @@ class RoadMesh {
         const normal = geometry.attributes.normal.array;
         for (let v = apron + wall + stone; v < apron + wall + stone + paving; v++) { normal[v * 3] = 0; normal[v * 3 + 1] = 1; normal[v * 3 + 2] = 0; }
         yield* RoadMesh.apronNormalsSteps(geometry, apron, foot && foot.land ? foot.land : null);
+        const shares = foot && foot.shares ? foot.shares(geometry.attributes.position.array, apron) : null;
+        if (shares) geometry.setAttribute('scrub', new THREE.BufferAttribute(shares, 1));
         yield;
         // A retaining wall's face is lit as one face along its run (each row's outward), and its courses are laid
         // along its own metres (`wallFace`: metres along, 1 on a wall's face, 2 on one drawn from its front only),
@@ -3748,6 +3751,35 @@ class RoadMesh {
     // its foot, and its texture as laid on flat ground)
     static get APRON_FOOT_M() { return 0.3; }
     static get APRON_STEEP_Y() { return 0.5; }
+    // The land's light at (x, z) as its mesh has it (TerrainMesh: each node's normal is the sum of its six triangles', and
+    // it runs evenly between the nodes), or null where a node's land is not known. Read from the land's own slope
+    // within 2 m instead, the strip of ground beside the road was lit as flat while the land it ran into already leaned
+    // with the bank 8 m on: a hard line all along the verge (scheidegg-innertkirchen km 13.8)
+    static landLight(land, m = WorldData.CELL_M) {
+        const heights = new Map(), nodes = new Map();
+        const height = (i, j) => { const k = `${i},${j}`; if (!heights.has(k)) { const y = land(i * m, j * m); heights.set(k, Number.isFinite(y) ? y : null); } return heights.get(k); };
+        const node = (i, j) => {
+            const k = `${i},${j}`;
+            if (nodes.has(k)) return nodes.get(k);
+            const [c, e, w, n, s, ne, sw] = [[0, 0], [1, 0], [-1, 0], [0, -1], [0, 1], [1, -1], [-1, 1]].map(([a, b]) => height(i + a, j + b));
+            let out = null;
+            if (![c, e, w, n, s, ne, sw].includes(null)) {
+                // (the fall east and south of the six triangles round it, cut from the north-east corner to the south-west)
+                const dx = 2 * (e - w) + (s - sw) + (ne - n), dz = 2 * (s - n) + (e - ne) + (sw - w), len = Math.hypot(dx, dz, 6 * m);
+                out = [-dx / len, (6 * m) / len, -dz / len];
+            }
+            nodes.set(k, out);
+            return out;
+        };
+        return (x, z) => {
+            const i = Math.floor(x / m), j = Math.floor(z / m), u = x / m - i, v = z / m - j;
+            const own = u + v <= 1 ? [[node(i, j), 1 - u - v], [node(i + 1, j), u], [node(i, j + 1), v]] : [[node(i + 1, j + 1), u + v - 1], [node(i, j + 1), 1 - u], [node(i + 1, j), 1 - v]];
+            if (own.some(([n]) => !n)) return null;
+            const sum = [0, 1, 2].map(c => own.reduce((t, [n, w]) => t + n[c] * w, 0)), len = Math.hypot(...sum);
+            return sum.map(c => c / len);
+        };
+    }
+
     // In steps, a hundred triangles at a time
     static *apronNormalsSteps(geometry, count, land = null) {
         const pos = geometry.attributes.position.array, normal = geometry.attributes.normal.array;
@@ -3769,7 +3801,7 @@ class RoadMesh {
                 sum[0] += nx; sum[1] += ny; sum[2] += nz;
             }
         }
-        const h = 2;
+        const light = land ? RoadMesh.landLight(land) : null;
         for (let t = 0; t + 2 < count; t += 3) {
             if (t % 300 === 297) yield;
             for (let v = t; v < t + 3; v++) {
@@ -3780,11 +3812,7 @@ class RoadMesh {
                     const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
                     const here = land ? land(x, z) : null;
                     if (here !== null && Number.isFinite(here) && Math.abs(y - here) < RoadMesh.APRON_FOOT_M) {
-                        const a = land(x - h, z), b = land(x + h, z), c = land(x, z - h), d = land(x, z + h);
-                        if ([a, b, c, d].every(q => q !== null && Number.isFinite(q))) {
-                            const lx = a - b, ly = 2 * h, lz = c - d, len2 = Math.hypot(lx, ly, lz);
-                            n = [lx / len2, ly / len2, lz / len2];
-                        }
+                        n = light(x, z) || n;
                     }
                 }
                 normal[v * 3] = n[0]; normal[v * 3 + 1] = n[1]; normal[v * 3 + 2] = n[2];

@@ -4721,3 +4721,11 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - A circle that followed the place of the rider alone never met the rider; its middle is where the rider will be when the jet comes round.
 - The roar is `SoundManager.jet`: noise through a lowpass and a driven low band, with crackle, Doppler and direction.
 - The rain on leg 7 now ends at 0.54 (it was 0.66), before the airfield: in the rain's haze the jet was lost in the grey.
+
+## No hard line at the verge's outer edge (2026-12-31)
+
+- The strip of ground laid under the verge (RoadMesh.edgeWorks' apron) read as a paler band with a hard edge where a bank starts beside the road (scheidegg-innertkirchen km 13.8). It had the land's material, but not the land's data. Three causes, each now read as the land mesh has it:
+  - its light came from the land's slope within 2 m (flat), while the land's own leans with the bank 8 m on: `RoadMesh.landLight` gives the mesh's own normal;
+  - it had no share of scrub or of sandy shore: `TerrainMesh.sharesAt`, in a `scrub` attribute;
+  - its colour was the nearest node's, now the one between the nodes (`landColor` in `WorldEnvironment.edgeFoot`).
+- `verge-light.test.js` holds the light to the land mesh's normals and the shares over a tile's edge.
