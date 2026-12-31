@@ -12,11 +12,11 @@ const Tumble = (() => {
         dieS: [0.25, 2.2],
         // At a front-on hit the rear comes up at no more than this (rad/s): the weight then rises to under the point where
         // it would go over the front wheel, and it drops back
-        noseRad: 2.3, noseShare: 0.13, frontM: 0.68, stepS: 1 / 120, passes: 5, skinM: 0.006,
+        noseRad: 2.3, noseShare: 0.13, frontM: 0.68, stepS: 1 / 120, passes: 5, skinM: 0.006, climbM: 0.02,
         // On its side the bars fall over to their stop (rad), the lower end ahead, at this share a second
         lock: 0.56, barS: 5
     };
-    const V = () => new THREE.Vector3();
+    const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
     let ways = null;
 
     // The outermost points of the drawn meshes, in the group's own axes: enough for a thing that lies on a road
@@ -190,6 +190,8 @@ const Tumble = (() => {
                     if (hit.deep > deep) { deep = hit.deep; x = hit.nx; y = hit.ny; z = hit.nz; }
                 }
                 if (deep < 1e-4) return;
+                // (onto a wall's top it climbs no faster than this: put up on it at once, it hopped along the wall in the air)
+                if (y > 0.5) deep = Math.min(deep, RULE.climbM);
                 c.x += x * deep; c.y += y * deep; c.z += z * deep;
                 put.x += x * deep; put.z += z * deep;
             }
