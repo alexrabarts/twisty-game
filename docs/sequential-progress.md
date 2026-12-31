@@ -4682,3 +4682,10 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - **iseltwald-lauterbrunnen goes round the field the paragliders land on**: along the promenade on its north side, round its west end and back along its south side, 1,117 m longer. `tools/world/straighten.mjs` with a street width keeps the streets' own course, rounds their corners as the importer does (10.8 m at the tightest) and widens them to 7.5 m; the main road the ride leaves is 6 m wide again. `infill.mjs` and `fartowns.mjs` were run after it: 714 more houses stand near the ride.
 - Its board is v2 (`WorldTour.BOARDS`, `tools/world/boards.json`, `functions/world-courses.json`, `functions/world-gates.json`): a record on it needs the functions deploy, as innertkirchen-iseltwald v2 does.
 - `diversion.test.js`: the leg's roundabouts are at 19,787, 21,133, 22,719 and 24,696 m (19,785, 20,008, 21,602 and 23,579 before).
+
+## Paragliders before Interlaken (2026-12-31)
+
+- `js/world/paragliders.js`: on iseltwald-lauterbrunnen 25 wings soar in figures of eight over the slope to the rider's right from km 6.6 to Interlaken, and six more glide to the playing field, turn over it and land one after another. A pilot who has landed stays until the camera is 700 m away.
+- The cloth gives off half of its own colour: seen from below against the sky it was black.
+- Two railway tests failed since the doubled tracks were hidden. They read a hidden stretch as a gap, so they now leave it out. One real fault was behind them: at a switch the last hidden stretch left 1 m of two ballast tops in one plane. That stretch is drawn again (`WorldRail.hideDoubled`).
+- `world-meshes` held the old height of a house's footing; it now holds the height `Scenery.footTop` gives.

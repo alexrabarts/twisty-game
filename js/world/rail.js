@@ -302,6 +302,10 @@ class WorldRail {
                 const x = (pc.x[i] + pc.x[i + 1]) / 2, z = (pc.z[i] + pc.z[i + 1]) / 2, y = (pc.y[i] + pc.y[i + 1]) / 2;
                 if (this.near(x, z, WorldRail.DOUBLED_M + 3).some(o => used.has(o.pc.id) && !(o.pc.f[o.i] & F.tunnel) && Math.abs(o.y - y) < 1 && o.d < WorldRail.DOUBLED_M + Math.max(o.pc.gap[o.i], o.pc.gap[o.i + 1]))) pc.f[i] |= F.under;
             }
+            // (the last stretch before one that is drawn is drawn too: the other track's ballast is cut back beside it
+            // there, RailMesh.clip, and both lay over it in one plane)
+            const under = Array.from(pc.f, f => !!(f & F.under));
+            for (let i = 0; i + 1 < pc.n; i++) if (under[i] && ((i > 0 && !under[i - 1]) || (i + 2 < pc.n && !under[i + 1]))) pc.f[i] &= ~F.under;
         }
     }
 

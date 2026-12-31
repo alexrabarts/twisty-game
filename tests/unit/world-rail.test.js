@@ -524,6 +524,7 @@ describe('the shipped lines as they are drawn', () => {
     const F = WorldRail.FLAG;
     const rails = ['susten', 'furka', 'haslital'].map(name => [name, new WorldRail(WorldRail.decode(JSON.parse(fs.readFileSync(path.join(ROOT, `assets/rail/${name}.json`), 'utf8'))))]);
 
+    // (a stretch in the bed of another track is not drawn: WorldRail.hideDoubled)
     // (a far span started only at every FAR_STEP samples: a bridge that began between two of them lost its first metres,
     // and its deck ended in the air)
     test('every bridge and every open stretch is drawn whole, however far the eye', () => {
@@ -541,7 +542,7 @@ describe('the shipped lines as they are drawn', () => {
                 draw.piece({ positions: [], colours: [] }, pc, cx, cz);
                 for (let i = 0; i + 1 < pc.n; i++) {
                     const d = Math.hypot((pc.x[i] + pc.x[i + 1]) / 2 - cx, (pc.z[i] + pc.z[i + 1]) / 2 - cz);
-                    if (d >= RailMesh.FAR_M || pc.f[i] & F.tunnel) continue;
+                    if (d >= RailMesh.FAR_M || pc.f[i] & (F.tunnel | F.under)) continue;
                     if (bed[i] !== 1 || (pc.f[i] & F.bridge && deck[i] !== 1)) missed.push(`${name} ${pc.id}:${i} at ${Math.round(d)} m: bed ${bed[i]}, deck ${deck[i]}`);
                 }
             }
@@ -554,14 +555,14 @@ describe('the shipped lines as they are drawn', () => {
         for (const [name, rail] of rails) {
             const draw = new RailMesh(rail);
             for (const pc of rail.pieces) for (let i = 1; i + 1 < pc.n; i += 2) {
-                if (pc.f[i] & (F.tunnel | F.crossing)) continue;
+                if (pc.f[i] & (F.tunnel | F.crossing | F.under)) continue;
                 const fr = RailMesh.frame(pc, i), [lo, hi] = draw.clip(pc, i);
                 for (const u of [lo + 0.05, (lo + hi) / 2, hi - 0.05]) {
                     if (hi - lo < 0.15) break;
                     const [x, , z] = RailMesh.at(fr, u, 0);
                     for (const near of rail.near(x, z, 3)) {
                         const q = near.pc;
-                        if (q === pc || q.f[near.i] & (F.tunnel | F.crossing) || near.t <= 0.02 || near.t >= 0.98) continue;
+                        if (q === pc || q.f[near.i] & (F.tunnel | F.crossing | F.under) || near.t <= 0.02 || near.t >= 0.98) continue;
                         const y = q.y[near.i] + (q.y[near.i + 1] - q.y[near.i]) * near.t + q.section.ballastY;
                         if (Math.abs(y - fr.y - pc.section.ballastY) > 0.05) continue;
                         const at = RailMesh.frame(q, near.i, near.t), v = (x - at.x) * at.rx + (z - at.z) * at.rz, [a, b] = draw.clip(q, near.i), [c, d] = draw.clip(q, near.i + 1);
@@ -570,6 +571,6 @@ describe('the shipped lines as they are drawn', () => {
                 }
             }
         }
-        expect(over.length).toBeLessThanOrEqual(0);
+        expect(over).toEqual([]);
     });
 });
