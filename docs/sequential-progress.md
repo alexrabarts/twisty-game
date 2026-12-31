@@ -4672,3 +4672,7 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - **Flicker**: the two faces of the lots' guard rail lay in one plane (`RAIL.steelM` apart now); a far roof is drawn a few depth steps nearer than its walls, and far houses differ in height by up to 0.4 m; a house's footing ends 2 cm over the foot of its walls (`Scenery.footTop`).
 - **From Iseltwald to Interlaken the sun shines**, with storm clouds over the ridges (`towers` in a look, on the sky's panorama: no cost a frame). A lake's flat shore is sand and gravel (`TerrainMesh.shoreShares`).
 - **The group keeps up better** (`GROUP.keepUp`): its engines pull 1.2 times as hard, up to 1.6 times from 25 to 110 m behind the player, and there its slowest corners as its quickest.
+
+## The way into the lot at Lauterbrunnen (2026-12-31)
+
+- **The bike rode down the wrong street.** The stop's path goes into a side street that no asphalt joins to the lot, so the way was led down it, back up and round by the main road; the bike missed the turn back and circled for the scene's 139 s at the most. `EndShot.shortened` cuts a way led round to the straight step along the asphalt where that saves more than 25 m, for every stop. The way in is 198 m and ends in the bay.

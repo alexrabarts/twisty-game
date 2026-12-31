@@ -179,6 +179,25 @@ describe('the scene', () => {
         expect(EndShot.pavedWay(kept, joined, () => true)).toBe(kept);
     });
 
+    // The owner, 2026-12-31: "the cut scene took the bike the wrong path here" (Lauterbrunnen: down a side street that
+    // does not join the lot, back up it and round by the main road)
+    test('a way led down a street that ends short of the lot goes by the road instead, and a turn in the road stays one', () => {
+        const inside = (x, z, r, room) => x >= r[0] + room && x <= r[1] - room && z >= r[2] + room && z <= r[3] - room;
+        const rects = [[-5, 5, 0, 140], [5, 40, 40, 50], [5, 40, 100, 130]];
+        const paved = (x, z, room = 0) => rects.some(r => inside(x, z, r, room)) || (Math.abs(x) < 5.5 && Math.abs(x) > 4 && ((z > 42 && z < 48) || (z > 102 && z < 128)));
+        const pts = [...Array(23).keys()].map(k => ({ x: -2, z: k * 2, s: k * 2 })).concat([{ x: 8, z: 45, s: 44 }, { x: 34, z: 45, s: 44 }, { x: 34, z: 115, s: 44 }]);
+        const way = EndShot.pavedWay(pts, paved, () => true);
+        const length = way.reduce((m, p, i) => (i ? m + Math.hypot(p.x - way[i - 1].x, p.z - way[i - 1].z) : 0), 0);
+        expect(way[way.length - 1]).toMatchObject({ x: 34, z: 115 });
+        expect(way.some(p => p.x > 8 && p.z < 90)).toBe(false);
+        expect(length).toBeLessThan(170);
+        // (out along one lane and back along the other: nothing is cut across)
+        const turn = [];
+        for (let z = 0; z <= 60; z += 2) turn.push({ x: -2, z, s: z });
+        for (let z = 60; z >= 0; z -= 2) turn.push({ x: 2, z, s: z });
+        expect(EndShot.shortened(turn, paved, () => true)).toHaveLength(turn.length);
+    });
+
     test('the camera: the chase camera at the line, the ride in behind the player, the crane to the view, no jump, then still', () => {
         const scene = new StopScene({ stop, route, riders: ridersOf([15, 30]), ground: flat, camera: chase, aspect: 16 / 9 });
         const first = scene.step(0).camera;
