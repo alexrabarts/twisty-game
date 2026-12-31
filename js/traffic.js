@@ -111,7 +111,7 @@ const CRUISERS = {
         [0x26364d, 0x121214, 0x17181b, 0xe6e2d6, 0x17181b, null], [0x17181b, 0x3a3a3c, 0x2a3850, 0x8d9096, 0x17181b, null]
     ]
 };
-// Who waves at the player as it passes: `share` of the traffic by its spawn's seed, one coming the other way from
+// Who waves at the player as it passes: `share` of the traffic's motorcycle riders by their spawn's seed, one coming the other way from
 // `fromM` until it is level, one going the player's way while the player is within `besideM` of it
 const WAVING = { share: 0.5, fromM: 60, besideM: 9 };
 
@@ -1867,7 +1867,8 @@ class Traffic {
         const color = spec.colours[Math.floor(draw() * spec.colours.length)];
         const roofColor = kind === 'hatchback' && draw() < 0.25 ? [0x1a1a1a, 0xf5f5f5, 0xc0c0c0][Math.floor(draw() * 3)] : color;
         const speed = (spec.speed[0] + draw() * spec.speed[1]) * speedScale;
-        return { kind, color, roofColor, speed, draw, look, waves };
+        // (the riders wave, not the drivers)
+        return { kind, color, roofColor, speed, draw, look, waves: false };
     }
 
     // The line of a kind going `direction` (laneOf): per row of the route, metres across from the lane line (+ is

@@ -90,7 +90,7 @@ describe('the kinds of a world\'s traffic', () => {
         }
     });
 
-    test('about half of the drivers and the riders wave, each the same every time, and the riders of a group keep one speed', () => {
+    test('about half of the riders wave and no driver does, each the same every time, and the riders of a group keep one speed', () => {
         for (const slot of [3, 20]) {
             let waves = 0;
             for (let i = 0; i < 4000; i++) {
@@ -98,7 +98,8 @@ describe('the kinds of a world\'s traffic', () => {
                 expect([a.waves, a.look]).toEqual([b.waves, b.look]);
                 if (a.waves) waves++;
             }
-            expect(Math.abs(waves / 4000 - 0.5)).toBeLessThan(0.03);
+            if (slot < 20) expect(waves).toBe(0);
+            else expect(Math.abs(waves / 4000 - 0.5)).toBeLessThan(0.03);
         }
         const speeds = [20, 21, 22, 23, 24, 25].map(slot => Traffic.spawnOf('tremola', slot, 5).speed);
         expect(new Set(speeds.slice(0, 3)).size).toBe(1);
@@ -106,7 +107,7 @@ describe('the kinds of a world\'s traffic', () => {
         expect(Traffic.spawnOf('tremola', 20, 5).kind).toBe('bike');
     });
 
-    test('a driver who waves puts the arm up as the player nears, holds it, and takes it down again', () => {
+    test('one who waves puts the arm up as the player nears, holds it, and takes it down again', () => {
         const poses = [];
         const car = { waves: true, direction: -1, waveArm: { pose: k => poses.push(k) }, carGroup: { visible: true, position: new THREE.Vector3(), rotation: { y: 0 } } };
         const step = z => game.Car.prototype.greet.call(car, DT, { x: 2, z });

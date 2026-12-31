@@ -1,4 +1,4 @@
-// Cyclists: road cyclists on the mountain legs, alone or up to three in a line at the edge of the road, some going the
+// Cyclists: road cyclists on the mountain legs, alone or in twos in a line at the edge of the road, some going the
 // rider's way and some coming down the other. They climb at a cyclist's pace and freewheel down.
 //
 // They are no part of the traffic's own list: they stop at no light and are followed by other rules. The traffic asks them
@@ -11,12 +11,13 @@ class Cyclists {
     static get RULE() {
         return Object.freeze({
             // Groups going the rider's way and coming the other way, the most in one, and the metres between two of them
-            along: 2, against: 2, most: 3, gapM: 5.5,
+            along: 1, against: 1, most: 2, gapM: 5.5,
             // Metres from the edge of the carriageway to the wheels
             edgeM: 0.5,
             // The first of each way is placed this far up the road from the start; one left this far behind comes back this far
-            // ahead, and up to spreadM more; the drawn reach, and where the far model takes over
-            firstM: 650, everyM: 1500, behindM: 160, backM: 1050, spreadM: 1100, reachM: 480, farM: 48,
+            // ahead, and up to spreadM more (about five groups on a leg of 15 km: at 1,050 m there were too many for the
+            // owner); the drawn reach, and where the far model takes over
+            firstM: 900, everyM: 1500, behindM: 160, backM: 4000, spreadM: 3000, reachM: 480, farM: 48,
             // No cyclist is put within these metres of the stage's ends, of a roadworks site, or of another group going its way
             endM: 220, worksM: 420, apartM: 160,
             // Metres a second on the flat, at the least on a climb and at the most down a hill; the share of g in a bend, and
@@ -26,8 +27,12 @@ class Cyclists {
             size: Object.freeze({ length: 1.75, width: 0.5 }),
             // A car's room beside it, the most a car moves over, the metres a second it does it at, and how far back it starts
             besideM: 0.85, overM: 1.75, overMs: 0.9, seeM: 48,
-            // After a fall it lies this long at the least, and the player is this far away before it comes back
-            liesS: 20, awayM: 140
+            // The player is this far away before a group is put elsewhere
+            awayM: 140,
+            // Round what lies on the road with this much room, on its own half, from this far; else it waits before it
+            roundM: 0.9, roundFromM: 30,
+            // The bicycle's weight and the two riders' (kg), and the most the brake is when somebody lies ahead (m/s2)
+            bicycleKg: 9, kg: Object.freeze({ man: 75, woman: 62 }), hardBrake: 5
         });
     }
 
@@ -122,7 +127,8 @@ class Cyclists {
         root.visible = false;
         this.scene.add(root);
         // (`bikeGroup`: the traffic draws every vehicle between its last two steps, Traffic.drawn)
-        const rider = { look, group, index, direction: group.direction, root, bikeGroup: root, s: 0, lat: 0, speed: 0, crank: look.phase, wheel: 0, lean: 0, half: Cyclists.RULE.size.length / 2, size: Cyclists.RULE.size, fallen: 0 };
+        const rider = Object.assign(new Cyclists.Rider(this), { look, group, index, direction: group.direction, root, bikeGroup: root, s: 0, lat: 0, speed: 0, crank: look.phase, wheel: 0, lean: 0, half: Cyclists.RULE.size.length / 2, size: Cyclists.RULE.size, fallen: 0 });
+        rider.damage = Cyclists.mark(root);
         this.dressWhenReady(rider);
         return rider;
     }
@@ -155,18 +161,20 @@ class Cyclists {
         const eye = this.traffic.playerAt || (player && player.position) || null;
         for (const group of this.groups) {
             if (playerS === null) break;
-            const lead = group.riders[0], down = group.riders.some(rider => rider.fallen);
+            const lead = group.riders[0];
+            // (one that lies there is the crash's until the road is clear: Wreck)
+            if (group.riders.some(rider => rider.wrecked)) continue;
             const near = lead && eye ? Math.min(...group.riders.map(rider => Math.hypot(rider.root.position.x - eye.x, rider.root.position.z - eye.z))) : Infinity;
             const passed = lead && group.riders.every(rider => playerS - rider.s > R.behindM);
             const over = lead && group.riders.some(rider => rider.s < startS + 15 || rider.s > endS - 15);
-            const lain = down && group.riders.every(rider => !rider.fallen || rider.fallen > R.liesS);
-            if (!group.waiting && !(near > R.awayM && (passed || over || lain))) continue;
+            if (!group.waiting && !(near > R.awayM && (passed || over))) continue;
             group.retry -= dt;
             if (group.retry > 0) continue;
             group.retry = 1.5;
             const spread = groupStream(spawnSeed(this.stage, `cyclists${group.key}at`, group.spawn + 1))();
             this.place(group, playerS + R.backM + spread * R.spreadM, playerS);
         }
+        this.lying(player);
         for (const group of this.groups) if (!group.waiting) for (const rider of group.riders) this.ride(rider, dt);
         this.share(dt, player, playerS);
         for (const group of this.groups) if (!group.waiting) for (const rider of group.riders) this.show(rider, eye);
@@ -174,15 +182,15 @@ class Cyclists {
 
     ride(rider, dt) {
         const R = Cyclists.RULE, route = this.env.route;
-        if (rider.fallen) {
+        if (rider.wrecked) {
+            // The crash carries it (Wreck): here it is only known where it lies
             rider.fallen += dt;
-            // It slides to rest beside its bicycle's way
-            rider.speed = Math.max(0, rider.speed - 6.5 * dt);
-            rider.s += rider.direction * rider.speed * dt;
-            rider.off = Math.min(0.35, (rider.off || 0) + rider.speed * dt * 0.12);
-            this.stand(rider, dt);
+            rider.speed = rider.cadence = 0;
+            const at = this.locate(rider.root.position, rider.s);
+            if (at) { rider.s = at.s; rider.lat = at.lat; }
             return;
         }
+        rider.fallen = 0;
         const grade = (this.sample(rider.s + rider.direction * 12).y - this.height(rider.s)) / 12;
         let want = Cyclists.pace(grade) * rider.look.pace;
         // (the bends of its braking distance, read ahead)
@@ -196,6 +204,19 @@ class Cyclists {
             const gap = (ahead.s - rider.s) * rider.direction;
             want = Math.min(want + 1.2, Math.max(0, ahead.speed + (gap - R.gapM) * 0.45));
         }
+        // What lies in its way: round it on its own half of the road, or it stands before it
+        const side = Route.keepRight(rider.direction);
+        let brake = R.brake;
+        rider.round = Infinity;
+        for (const one of this.down || []) {
+            const gap = (one.s - rider.s) * rider.direction, room = one.half + R.roundM;
+            if (gap < -one.long - 1.5 || gap > R.roundFromM + one.long || Math.abs(one.lat - rider.lat) > room && Math.abs(one.lat - rider.want) > room) continue;
+            const inside = one.lat * side - room;
+            if (inside > 0.35) { rider.round = Math.min(rider.round, inside); if (gap < 15) want = Math.min(want, 4); continue; }
+            if (gap < 0) continue;
+            want = Math.min(want, Math.sqrt(Math.max(0, 2 * R.brake * (gap - one.long - 2.2))));
+            brake = R.hardBrake;
+        }
         // It waits before a roadworks site: the lights hold no bicycles, and the player is long past by then
         const works = this.env.roadworks;
         for (const site of works && works.closed || []) {
@@ -203,7 +224,7 @@ class Cyclists {
             if (room > -10 && room < 60) want = Math.min(want, Math.sqrt(Math.max(0, 2 * R.brake * 0.6 * room)));
         }
         const before = rider.speed;
-        rider.speed = Math.max(0, Math.max(before - R.brake * dt, Math.min(before + R.accel * dt, want)));
+        rider.speed = Math.max(0, Math.max(before - brake * dt, Math.min(before + R.accel * dt, want)));
         rider.s += rider.direction * rider.speed * dt;
         rider.wheel = (rider.wheel + rider.speed * dt / Cyclists.BIKE.wheelR) % (Math.PI * 2);
         // The pedals turn while there is something to push for: down a hill and on the brake they stand level
@@ -218,6 +239,31 @@ class Cyclists {
         } else rider.crank += rider.cadence * dt;
         if (rider.crank > Math.PI * 200) rider.crank -= Math.PI * 200;
         this.stand(rider, dt);
+    }
+
+    // Where a thing on the road is along the ride and across it, or null off it
+    locate(p, near) {
+        const route = this.env.route, at = route.project(p.x, p.z, { index: route.indexAt(near) }, this.found || (this.found = {}));
+        return at.index >= 0 && Number.isFinite(at.s) && Math.abs(at.lateral) < at.width / 2 + 2 ? { s: at.s, lat: at.lateral } : null;
+    }
+
+    // All that lies on the road after a crash: {s, lat, half (across), long (along)}
+    lying(player) {
+        const list = this.down = [], route = this.env.route, add = (p, near, half, long) => { const at = this.locate(p, near); if (at) list.push({ ...at, half, long }); };
+        for (const v of [...this.traffic.cars, ...this.traffic.motorcycles]) {
+            if (!v.wrecked) continue;
+            const car = !!v.carGroup && v.vehicleKind !== 'bike', size = v.size || { length: 2.1, width: 0.8 };
+            add((v.carGroup || v.bikeGroup).position, route.fromUnits(v.currentSegment), car ? size.width * 0.7 : 0.9, car ? size.length / 2 : 1);
+        }
+        for (const rider of this.list) {
+            if (!rider.wrecked) continue;
+            add(rider.root.position, rider.s, 0.6, 0.9);
+            if (rider.doll) add(rider.doll.points[2].p, rider.s, 0.5, 0.9);
+        }
+        if (!player || !player.crashed || !player.position || !this.traffic.lastLead) return;
+        const near = this.traffic.lastLead.s;
+        add(player.position, near, 0.9, 1);
+        if (player.riderFall && player.riderFall.on && player.riderFall.p) add(player.riderFall.p, near, 0.5, 0.9);
     }
 
     ahead(rider) {
@@ -248,14 +294,15 @@ class Cyclists {
         const R = Cyclists.RULE, route = this.env.route, u = route.toUnits(Math.max(0, Math.min(route.length, rider.s)));
         const lane = route.laneCurve(u, rider.direction, 0, 0, this.lane || (this.lane = {}));
         const width = this.sample(rider.s).width, side = Route.keepRight(rider.direction);
-        const weave = rider.fallen ? 0 : Math.sin(this.time * 0.55 + rider.look.sway) * 0.07;
+        const weave = Math.sin(this.time * 0.55 + rider.look.sway) * 0.07;
         // (a road that opens into a yard does not draw it out over the yard)
-        // (round one that lies in its way)
-        const down = !rider.fallen && this.list.some(other => other.fallen && other.direction === rider.direction && !other.group.waiting && (other.s - rider.s) * rider.direction > -2 && (other.s - rider.s) * rider.direction < 18);
-        const want = side * (Math.min(width / 2, Math.abs(lane.lateral) + 1.9) - R.edgeM + weave + (rider.off || 0) - (down ? 1.5 : 0));
-        rider.lat = fresh ? want : rider.lat + (want - rider.lat) * Math.min(1, dt * (down ? 4 : 1.1));
+        const own = rider.want = side * (Math.min(width / 2, Math.abs(lane.lateral) + 1.9) - R.edgeM + weave);
+        // (round what lies in its way, no faster across than a share of its speed along)
+        const round = rider.round < own * side, want = round ? side * rider.round : own;
+        const move = (want - rider.lat) * Math.min(1, dt * (round ? 3 : 1.1)), most = round ? rider.speed * 0.3 * dt : Infinity;
+        rider.lat = fresh ? want : rider.lat + Math.max(-most, Math.min(most, move));
         // (where the road narrows faster than it comes over, its wheels still keep to the asphalt)
-        if (!rider.fallen) rider.lat = side * Math.min(rider.lat * side, width / 2 - 0.3);
+        rider.lat = side * Math.min(rider.lat * side, width / 2 - 0.3);
         const at = route.laneCurve(u, rider.direction, rider.lat - lane.lateral, 0, lane), g = rider.root;
         const yaw = rider.direction > 0 ? at.heading : at.heading + Math.PI;
         const ground = this.env.ground, near = ground && ground.locate && ground.drawnY && rider.near !== false;
@@ -273,8 +320,7 @@ class Cyclists {
         // (a push on the pedal rocks the bicycle, more on a climb)
         const rock = Math.sin(rider.crank) * 0.028 * Math.min(1, (rider.cadence || 0) / 6) * (pitch < -0.03 ? 1.6 : 1);
         rider.lean += (-curve - rider.lean) * (fresh ? 1 : Math.min(1, dt * 3));
-        const fall = rider.fallen ? Math.min(1, rider.fallen / 0.55) : 0;
-        g.rotation.set(pitch, yaw, rider.lean + rock + (rider.fallSide || 1) * fall * fall * 1.36);
+        g.rotation.set(pitch, yaw, rider.lean + rock);
     }
 
     // --- the others on the road
@@ -342,14 +388,14 @@ class Cyclists {
     }
 
     // The player's bike against each cyclist, by the rule of the group's riders (Traffic.contact, CONTACT): a slow touch
-    // pushes the player off and makes the cyclist shake, a hard one is a crash, and the cyclist goes down
+    // pushes the player off and makes the cyclist shake, a hard one is a crash, and the cyclist goes down with it (Wreck)
     contact(player, mine, dt) {
         this.calm = Math.max(0, (this.calm || 0) - dt);
         if (player.crashed || this.ghostS > 0) { this.ghostS = Math.max(0, (this.ghostS || 0) - dt); return null; }
         const box = this.box || (this.box = {});
         for (const rider of this.list) {
             const at = rider.root.position;
-            if (rider.group.waiting || rider.fallen || Math.hypot(player.position.x - at.x, player.position.z - at.z) > 4 || Math.abs(player.position.y - at.y) > CONTACT.heightM) continue;
+            if (rider.group.waiting || rider.wrecked || Math.hypot(player.position.x - at.x, player.position.z - at.z) > 4 || Math.abs(player.position.y - at.y) > CONTACT.heightM) continue;
             const yaw = rider.root.rotation.y;
             Traffic.box(at.x, at.z, yaw, rider.size, box);
             const deep = Traffic.overlap(mine, box);
@@ -365,7 +411,7 @@ class Cyclists {
                 player.isJumping = false;
                 player.worldCrash('Rode into a cyclist', 'lowside', 'rider');
                 if (player.hitFrom) player.hitFrom(nx, nz, fx * rider.speed, fz * rider.speed);
-                this.topple(rider, beside ? -sign : 0, beside ? 0 : -sign * closing);
+                player.hitVehicle = rider;
                 return { kind: 'crash', name: 'a cyclist' };
             }
             player.position.x += nx * (deep + CONTACT.bump.clearM);
@@ -379,15 +425,6 @@ class Cyclists {
             return { kind: 'bump', name: 'a cyclist' };
         }
         return null;
-    }
-
-    // Down it goes: `side` is its own side it is pushed to (+ its left), else off the road; `push` adds to its speed along
-    topple(rider, side, push = 0) {
-        rider.fallen = 1e-3;
-        // (a positive roll leans a vehicle to its right)
-        rider.fallSide = side ? -side : 1;
-        rider.speed = Math.max(0, Math.min(14, rider.speed + Math.max(0, push) * 0.5));
-        rider.cadence = 0;
     }
 
     // The player is put down on the road at s: nobody there can be hit for a moment, and who lay there has gone
@@ -419,7 +456,26 @@ class Cyclists {
             if (typeof ModelFade === 'undefined') mesh.visible = wanted;
             else ModelFade.show(mesh, wanted);
         }
-        if (d < 260) this.pose(rider);
+        // (a body that has come off is metres from its bicycle, and the crash draws it: Rider.drawn)
+        for (const mesh of rider.meshes) mesh.frustumCulled = !rider.wrecked;
+        if (d < 260 && !rider.wrecked) this.pose(rider);
+    }
+
+    // A cyclist that has come off: the bicycle's joints as they stood, the body's as the doll has them (Ragdoll.Doll, which
+    // drives the figure below as it does the rig of any other rider)
+    lay(rider) {
+        const { figure: F, bones, joints: J } = rider, T = this.fallen || (this.fallen = { a: new THREE.Vector3(), b: new THREE.Vector3(), q: new THREE.Quaternion(), one: new THREE.Vector3(1, 1, 1) });
+        F.body.updateMatrix();
+        const set = (name, at, q) => bones[name].matrixWorld.compose(at, q, T.one).premultiply(F.body.matrix);
+        const turn = (from, to, a, b) => T.q.setFromUnitVectors(T.a.subVectors(to, from).normalize(), T.b.subVectors(b, a).normalize());
+        set('seat', T.a.set(...J.seat).sub(F.origin), T.q.identity());
+        set('neck', T.a.set(...J.neck).sub(F.origin), F.helmet.quaternion);
+        for (const [q, side] of [['l', 1], ['r', -1]]) for (const [limb, names] of [[F.arms[side], ['shoulder', 'elbow']], [F.legs[side], ['hip', 'knee', 'ankle']]]) {
+            const mid = limb.mid(), end = limb.at();
+            set(`${names[0]}_${q}`, limb.root, turn(limb.root, limb.middle, limb.root, mid));
+            set(`${names[1]}_${q}`, mid, turn(limb.middle, limb.end, mid, end));
+            if (names[2]) set(`${names[2]}_${q}`, end, T.q);
+        }
     }
 
     // The joints for its crank, wheels and legs
@@ -431,7 +487,7 @@ class Cyclists {
         set('rear', ...B.rear, spin(rider.wheel));
         set('crank', ...B.crank, spin(rider.crank));
         set('frame', 0, 0, 0, T.q.identity());
-        set('seat', ...J.seat, T.q.identity());
+        for (const name of Cyclists.STILL) set(name, ...J[name], T.q.identity());
         for (const [q, e] of [['l', 1], ['r', -1]]) {
             const turn = rider.crank + (e > 0 ? 0 : Math.PI);
             const py = B.crank[1] - Math.sin(turn) * B.arm, pz = B.crank[2] + Math.cos(turn) * B.arm;
@@ -470,13 +526,13 @@ class Cyclists {
 
     dress(rider, model) {
         const who = rider.look.who, joint = name => model.places.get(`${who}_${name}`).toArray(), B = Cyclists.BIKE;
-        rider.joints = Object.fromEntries(Cyclists.BODY.map(name => [name, joint(name)]));
+        rider.joints = Object.fromEntries([...Cyclists.BODY, 'wrist_l', 'wrist_r', 'head'].map(name => [name, joint(name)]));
         const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), J = rider.joints;
         rider.thigh = far(J.hip_l, J.knee_l);
         rider.shin = far(J.knee_l, J.ankle_l);
         // The joints stand in no scene: their places are the figure's own, metres from its wheels, so the shader never
         // meets a place 50 km from the world's middle
-        const rest = { frame: [0, 0, 0], front: B.front, rear: B.rear, crank: B.crank, pedal_l: [B.pedalX, B.crank[1], B.crank[2] + B.arm], pedal_r: [-B.pedalX, B.crank[1], B.crank[2] - B.arm], ...J };
+        const rest = { frame: [0, 0, 0], front: B.front, rear: B.rear, crank: B.crank, pedal_l: [B.pedalX, B.crank[1], B.crank[2] + B.arm], pedal_r: [-B.pedalX, B.crank[1], B.crank[2] - B.arm], ...Object.fromEntries(Cyclists.BODY.map(name => [name, J[name]])) };
         rider.bones = {};
         const order = Cyclists.JOINTS, bones = order.map(name => {
             const bone = rider.bones[name] = new THREE.Bone();
@@ -504,7 +560,9 @@ class Cyclists {
         this.pose(rider);
     }
 
-    static get BODY() { return ['seat', 'hip_l', 'knee_l', 'ankle_l', 'hip_r', 'knee_r', 'ankle_r']; }
+    // The trunk and what only a fall moves of it, and all the joints of a body
+    static get STILL() { return ['seat', 'neck', 'shoulder_l', 'elbow_l', 'shoulder_r', 'elbow_r']; }
+    static get BODY() { return [...Cyclists.STILL, 'hip_l', 'knee_l', 'ankle_l', 'hip_r', 'knee_r', 'ankle_r']; }
     static get JOINTS() { return ['frame', 'front', 'rear', 'crank', 'pedal_l', 'pedal_r', ...Cyclists.BODY]; }
 
     // One material for what is glossy, one for cloth and skin, one for the far model; the colours are in the corners
@@ -558,3 +616,82 @@ class Cyclists {
         return geometry;
     }
 }
+
+// One cyclist as the rest of the game meets it. To a crash (Wreck) it is what a rider of the group is: a bike (`bikeGroup`)
+// with somebody on it whose limbs a doll can move (`rider`, `arms`, `legs`, `helmet`), only much lighter
+Cyclists.Rider = class {
+    constructor(home) {
+        this.home = home;
+    }
+
+    get currentSpeed() { return this.speed; }
+    set currentSpeed(speed) { this.speed = speed; }
+
+    // (the two of them while it rides, the bicycle alone once the rider is off)
+    get kg() { const R = Cyclists.RULE; return this.wrecked ? R.bicycleKg : R.bicycleKg + R.kg[this.look.who]; }
+
+    // Anything hard enough to be a crash puts it down
+    get frail() { return true; }
+
+    get boxes() { return Cyclists.BOXES; }
+
+    // Its body as limbs about a trunk, made when it is first hit: null until its model has come
+    limbs() {
+        if (this.figure || !this.joints) return this.figure || null;
+        const at = name => new THREE.Vector3(...this.joints[name]), hips = at('hip_l').add(at('hip_r')).multiplyScalar(0.5), up = at('shoulder_l').add(at('shoulder_r')).multiplyScalar(0.5).sub(hips).setX(0).normalize();
+        // (Ragdoll.Doll has the hips 0.17 m down the spine from the middle of a rider's shape)
+        const origin = hips.clone().addScaledVector(up, 0.17), body = new THREE.Object3D(), helmet = new THREE.Object3D();
+        body.position.copy(origin);
+        helmet.position.copy(at('head').sub(origin));
+        body.add(helmet);
+        this.root.add(body);
+        const limb = (...names) => Cyclists.limb(...names.map(name => at(name).sub(origin)));
+        const both = (...names) => Object.fromEntries([['l', 1], ['r', -1]].map(([q, side]) => [side, limb(...names.map(name => `${name}_${q}`))]));
+        return (this.figure = { origin, body, helmet, lean: Math.atan2(up.z, up.y), arms: both('shoulder', 'elbow', 'wrist'), legs: both('hip', 'knee', 'ankle') });
+    }
+
+    get rider() { const F = this.limbs(); return F && F.body; }
+    get arms() { const F = this.limbs(); return F && F.arms; }
+    get legs() { const F = this.limbs(); return F && F.legs; }
+    get helmet() { const F = this.limbs(); return F && F.helmet; }
+    get riderSpec() { const F = this.limbs(); return { torsoLean: F ? F.lean : 0 }; }
+
+    // Whose the figure is (null once it is up again), and the skin's joints after it has moved
+    fell(doll) { this.doll = doll; }
+    drawn() { this.home.lay(this); }
+};
+
+// A limb as Ragdoll.Doll reads and moves one (Vehicle.rigLimb), with no drawn pieces of its own
+Cyclists.limb = (root, middle, end) => {
+    const a = root.distanceTo(middle), b = middle.distanceTo(end), toward = middle.clone().sub(root.clone().add(end).multiplyScalar(0.5)), now = { mid: middle.clone(), end: end.clone() };
+    return {
+        root, middle, end, toward,
+        mid: () => now.mid,
+        at: () => now.end,
+        rest() { now.mid.copy(middle); now.end.copy(end); },
+        place(to, turn, inward, hint, bend) {
+            now.end.copy(to);
+            now.mid.copy(Vehicle.joint(root, to, a, b, bend || toward));
+        }
+    };
+};
+
+// What of a bicycle a body can fall against [the middle, the half sizes]: its frame and wheels, and its bars
+Cyclists.BOXES = Object.freeze([[0, 0.45, 0, 0.05, 0.36, 0.8], [0, 0.85, 0.42, 0.2, 0.08, 0.08]]);
+
+// The bicycle's own outline for the ground: its wheels, bars, saddle, pedals and the changer
+Cyclists.outline = () => {
+    if (Cyclists.points) return Cyclists.points;
+    const B = Cyclists.BIKE, list = [];
+    const add = (x, y, z) => list.push(new THREE.Vector3(x, y, z));
+    for (const [, y, z] of [B.front, B.rear]) for (let k = 0; k < 14; k++) for (const x of [-0.012, 0.012]) add(x, y - Math.cos(k / 7 * Math.PI) * B.wheelR, z + Math.sin(k / 7 * Math.PI) * B.wheelR);
+    for (const x of [-1, 1]) {
+        for (const [w, y, z] of [[0.215, 0.92, 0.545], [0.225, 0.775, 0.5], [0.225, 0.72, 0.4], [0.07, 0.95, -0.37], [0.03, 0.944, -0.15]]) add(w * x, y, z);
+        add(0.165 * x, B.crank[1], B.crank[2] + B.arm * x);
+    }
+    add(-0.062, 0.2, -0.46);
+    return (Cyclists.points = list);
+};
+
+// In place of Damage.Body: a bicycle this light bends nothing that shows, and no part of it comes off
+Cyclists.mark = (root) => ({ root, hits: [], points: Cyclists.outline(), meshes: () => [], hit: () => ({ loose: [], broken: [] }), mirror: () => [], bent: () => 0, scrape() {}, undo() {} });

@@ -7637,7 +7637,8 @@ Vehicle.BODY = Object.freeze({ roll: 0.35, shift: 0.16, full: 0.87, usual: 0.57 
 // about the hips at a whole share (forward, forward, back); `head` the share of the pitch the head turns back up to
 // keep its eyes on the road. A body pitched forward takes its elbows out by `elbowsOut` for each radian (a shoulder
 // lowered over the tank hangs its elbow down into it otherwise; the tuck's elbows in did too); a style with `elbowsUp` also takes
-// that many times the pitch of the elbow's downward lean away (the race style's elbows ride over the tank, not on it). The hips stay where
+// that many times the pitch of the elbow's downward lean away (the race style's elbows lie along the tank and not on it); a style's own
+// `elbowsOut` stands in for the common one (under 0: in, behind the hands and the fairing, as a racing tuck has them). The hips stay where
 // they sit and the knees where they are built: every detailed bike's knees already meet its tank, and a hip moved
 // along the seat or a knee brought in put a thigh or a shin through the bodywork (tests/unit/rider-posture.test.js). A
 // brace never takes the spine more than `backMost` rad behind upright, and no share takes a shoulder further from its
@@ -7649,7 +7650,7 @@ Vehicle.POSTURE = Object.freeze({
     climbMost: 0.2, accelMost: 20, stepMost: 1 / 30,
     backMost: 0, reachMost: 0.97, reachLeast: 0.5, elbowsOut: 1.5,
     STYLES: Object.freeze({
-        race: Object.freeze({ pull: 0.26, tuck: 0.45, brace: 0.3, head: 0.5, elbowsUp: 2.4 }),
+        race: Object.freeze({ pull: 0.26, tuck: 0.45, brace: 0.3, head: 0.5, elbowsOut: -2.2, elbowsUp: 0.9 }),
         road: Object.freeze({ pull: 0.3, tuck: 0.16, brace: 0.22, head: 0.5 }),
         adv: Object.freeze({ pull: 0.28, tuck: 0.1, brace: 0.2, head: 0.5 }),
         commuter: Object.freeze({ pull: 0.12, tuck: 0.02, brace: 0.12, head: 0.5 }),
@@ -7814,7 +7815,7 @@ Vehicle.postureRider = (owner, state, plainX, plainY, plainZ, share = 1) => {
     owner.riderPlain.x = plainX;
     owner.riderPlain.y = plainY;
     owner.riderPlain.z = plainZ;
-    owner.riderPlain.elbows = -Vehicle.POSTURE.elbowsOut * Math.max(0, pitch);
+    owner.riderPlain.elbows = -(row.elbowsOut === undefined ? Vehicle.POSTURE.elbowsOut : row.elbowsOut) * Math.max(0, pitch);
     owner.riderPlain.lift = Math.min(0.9, (row.elbowsUp || 0) * Math.max(0, pitch));
     owner.posturePitch = pitch;
 };

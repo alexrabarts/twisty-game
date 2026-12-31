@@ -4904,3 +4904,46 @@ The owner: "also add some cyclists in the mountains".
 - The bikes' idles and rev limits are the makers' figures where a source was found, else the usual ones of the layout. The 125 has five gears.
 - The old voices still play until the model has loaded, and on a page with no AudioWorklet.
 - Whether it sounds right is the owner's ear's to say: the numbers cannot.
+
+## Tucked elbows, no waving drivers, fewer cyclists, a closed loading screen (2026-12-31)
+
+- The race style's posture took the elbows out as the body went down (`POSTURE.elbowsOut` 1.5 for every style). It has its own value now, -2.2: in a full tuck the elbow of the Panigale rider lies 0.28 m from the middle (0.49 before; the hand is at 0.29) and still clears the tank by about 0.09 m. `rider-posture` 76 of 76.
+- Car drivers do not wave; about half of the oncoming motorcycle riders still do. The test that said "half of the drivers and the riders" changed with the request.
+- Cyclists: one group each way instead of two, one or two riders instead of up to three, and a passed group comes back 4 to 7 km ahead instead of 1 to 2. That is about five groups on a leg of 15 km.
+- The loading screen let the canvas show through, and the models are drawn on it once for their shaders while the world loads. It is closed now, over a still picture of the menu, and stays until the ride has drawn a frame of its own. `ride-mode` waits for that.
+
+## The bike rides smoothly when the game takes over (2026-12-31)
+
+The owner: "the bike is wobbly when the game takes over for the cut scenes". Measured at 60 Hz over the ends of nine legs, each taken over in six
+ways (pace 9 to 28 m/s, leaned 14 degrees either way, off its lane): the lean went over and back 2047 times, its way 882 times. Two causes:
+
+- Between 3.5 and 7 m/s the pilot added a handlebar steer divided by the handlebar's share of the turn, which is next to nothing near 7 m/s:
+  the steer went from lock to lock and the lean from 17 degrees to 1 and back twice a second on one steady bend. The scenes now ask
+  for a calm pilot (`order.calm`, `LanePilot.calmSteer`): the steer that holds a lean is known beforehand, the bend is the mean of the next
+  half second, and the handlebar takes over by its share. The group's riding does not ask for it and is as it was.
+- The way over to the rider's lane was one straight line of 14 m, with a corner of up to 12 degrees at each end where the road bends. It now
+  starts along the bike's own heading and follows the road (`EndShot.roadPart`).
+
+After: 851 times, the lean's rate 20.0 degrees a second (rms) for 35.5, and the handlebar over and back 1443 times for 3110. Every ride ends on its
+place. tests/unit/cutscene-smooth.test.js holds it on four roads; 11 of its 21 cases fail on the old code.
+
+## 2026-12-31: the low walls of the road's edge are solid, and less rain
+
+- The owner, of the pale walls at km 8.1 of the leg to Wassen: "these walls should have a collision box". The wall there is the granite style's kerb course with its stones (`EdgeStyles`), the one link of the table with no `solid`. It is a wall now (`LINKS.kerb`, its size from `Scenery.KERB`), and the stones are solid as well, alone or in a row (`PIECES` `solid`, `Scenery.edgeAt`). Only the thin plastic post is still ridden down. A bike ridden at 14 m/s into the links of 6.3 km of three legs met every one it was ridden at (97 of 97).
+- The test that a kerb is ridden through described the old behaviour; it now asks for the opposite. A new one holds every style of the table to be solid.
+- "let's have fewer sections with rain": fourteen stretches of rain on the tour are four, which are three spells: a shower in leg 6 (0.14 to 0.4), the storm at the head of the Haslital (leg 12 from 0.6, leg 13 to 0.18), and before the bunker (leg 18, 0.24 to 0.64). The others are clear, or a thin mist where a leg would have had one weather only (legs 8 and 15). The old Tremola leg keeps its rain.
+- Not measured: `world-edge-solid` (every road and stop left open by the guards, the stones now with them) runs after the release.
+
+## Cyclists fall as the motorcycle riders do (2026-12-31)
+
+The owner: "give cyclists rag doll physics like the motobike riders". A cyclist that was hit only toppled over.
+
+- To a crash (`js/wreck.js`) a cyclist is now what a rider of the group is (`Cyclists.Rider`): a bike with somebody on it whose limbs
+  `Ragdoll.Doll` moves. The bicycle is a body of its own (`Tumble.Body`) of 9 kg, the rider weighs 75 or 62 kg, and momentum is shared as
+  between any two. The camera holds them, they are hit by what comes after, and they are whole again when the road is clear.
+- The model has a neck, shoulders and elbows (`tools/blender/cyclist.py`). `Cyclists.lay` puts the skin's joints where the doll is.
+- The replay draws a skin over joints as it was in each frame (`js/replay.js`), and has the cyclists near the player in it.
+- Other cyclists go round what lies on the road when their own half has room for it, and else stop before it.
+- Hit at 6 m/s over its own speed the bicycle slides 6 m, at 16 m/s 20 m; both lie still on the ground after it. Under 4 m/s it is a
+  bump, as before.
+- The bicycle does not bend and loses no parts.
