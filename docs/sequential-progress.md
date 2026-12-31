@@ -4855,3 +4855,20 @@ reference photos online for the cars and re-model them. ideally look for views t
 - `world-traffic-kinds` held the one hatchback at half of the traffic or more. It now holds the everyday cars together at that,
   which is what the owner's request changes.
 - Not measured: the frame time, and the look on WebGPU.
+
+## Cruisers on the road and at the stop (2026-12-31)
+
+The owner: "Add some Harley Davidson / cruiser style models".
+
+- Four are new in `assets/bikes/road`, built by `tools/blender/bikes/cruisers.py` to the measurements of side-view drawings: a red
+  cruiser, a green bobber with high bars, a dark red tourer with a tall screen and hard cases, a black one with tan leather
+  bags. No maker's name or badge.
+- Two of five rides that come the other way are cruisers, all three riders on one, slower than the rest, in black, denim and
+  brown (`CRUISERS` in `js/traffic.js`). Three stand among the bikes at the Innertkirchen stop.
+- They have only a far file (`BikeModels.ROAD`), since nobody can choose one, with a budget of their own: 3,200 triangles and
+  96 KB, where a far file of the group's bikes has 2,300 and 72 KB.
+- The tail lamp of every motorcycle of the traffic was white. It is red.
+- The seventeen cars of the section before: their lamp frames lay in one plane with the lamp glass and flickered, and the
+  grille bars of one side were drawn twice. Both are gone. `model-coplanar` holds what is left: slivers of 2 cm2 at most in the
+  black wells of the wheels.
+- Not measured: the frame time, and the look on WebGPU.

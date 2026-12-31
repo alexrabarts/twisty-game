@@ -86,12 +86,12 @@ const YARD_BIKES = [
     { kind: 'bike16_superadv', x: -27525.38, z: -8061.41, heading: 2.856 }, { kind: 'bike06_z750', x: -27526.57, z: -8061.8, heading: 2.786, helmet: 0xc9ccd0 },
     { kind: 'bike13_panigale', x: -27527.75, z: -8062.18, heading: 2.876 }, { kind: 'bike12_tracer9gt', x: -27528.94, z: -8062.57, heading: 2.806 },
     { kind: 'bike02_speed_triple', x: -27530.13, z: -8062.96, heading: 2.826, box: true }, { kind: 'bike10_tiger900', x: -27531.32, z: -8063.35, heading: 2.866, box: true, helmet: 0x15171a },
-    { kind: 'bike04_scrambler', x: -27532.5, z: -8063.73, heading: 2.776 }, { kind: 'bike19_hornet600', x: -27533.69, z: -8064.12, heading: 2.846, helmet: 0xe8e8e4 },
+    { kind: 'road23_softail', x: -27532.5, z: -8063.73, heading: 2.776 }, { kind: 'bike19_hornet600', x: -27533.69, z: -8064.12, heading: 2.846, helmet: 0xe8e8e4 },
     { kind: 'bike08_xsr900', x: -27535.62, z: -8055.38, heading: -2.600 }, { kind: 'bike05_g310gs', x: -27536.71, z: -8054.77, heading: -2.670, box: true },
-    { kind: 'bike11_duke990', x: -27537.81, z: -8054.17, heading: -2.580 }, { kind: 'bike01_z650', x: -27538.9, z: -8053.56, heading: -2.650, helmet: 0x8c1f1c },
+    { kind: 'road22_bagger', x: -27537.81, z: -8054.17, heading: -2.580 }, { kind: 'bike01_z650', x: -27538.9, z: -8053.56, heading: -2.650, helmet: 0x8c1f1c },
     { kind: 'bike10_tiger900', x: -27550.16, z: -8074.75, heading: 1.810, box: true, helmet: 0x15171a }, { kind: 'bike12_tracer9gt', x: -27549.86, z: -8076.22, heading: 1.740, box: true },
     { kind: 'bike13_panigale', x: -27549.61, z: -8077.45, heading: 1.830 }, { kind: 'bike07_mt09_black', x: -27549.36, z: -8078.67, heading: 1.760, helmet: 0xe8e8e4 },
-    { kind: 'bike16_superadv', x: -27549.11, z: -8079.9, heading: 1.780 }, { kind: 'bike06_z750', x: -27548.86, z: -8081.12, heading: 1.820, box: true }
+    { kind: 'road20_cruiser', x: -27549.11, z: -8079.9, heading: 1.780 }, { kind: 'bike06_z750', x: -27548.86, z: -8081.12, heading: 1.820, box: true }
 ];
 // The bikes the riders of the traffic ride (BIKE_MODELS), and what they wear: [jacket, its panels, trousers, helmet, the
 // helmet's marks, backpack or null]. Nobody of the crew
@@ -102,6 +102,15 @@ const ROAD_KITS = [
     [0x7c1d1d, 0x17181b, 0x17181b, 0x17181b, 0xb02a24, null], [0x4a3626, 0x2f231a, 0x33405a, 0x3c4a3a, 0xd8d2c0, 0x5a4a34],
     [0x17181b, 0xc8d400, 0x17181b, 0xd8e02a, 0x17181b, 0x17181b]
 ];
+// A ride of cruisers goes together, in black, denim and brown leather (BikeModels.ROAD; the owner, 2026-12-31). `share` of
+// the rides of a stage are one
+const CRUISERS = {
+    share: 0.4, speed: [15, 3], bikes: ['road22_bagger', 'road20_cruiser', 'road23_softail', 'road21_bobber'],
+    kits: [
+        [0x121214, 0x1c1c1f, 0x1f2a3c, 0x111214, 0x9aa0a8, null], [0x2b1c12, 0x1a120c, 0x1d2738, 0x1a1a1c, 0xc9b48a, null], [0x141416, 0x7a1d14, 0x141416, 0x5a0f12, 0x17181b, null],
+        [0x26364d, 0x121214, 0x17181b, 0xe6e2d6, 0x17181b, null], [0x17181b, 0x3a3a3c, 0x2a3850, 0x8d9096, 0x17181b, null]
+    ]
+};
 // Who waves at the player as it passes: `share` of the traffic by its spawn's seed, one coming the other way from
 // `fromM` until it is level, one going the player's way while the player is within `besideM` of it
 const WAVING = { share: 0.5, fromM: 60, besideM: 9 };
@@ -1849,7 +1858,9 @@ class Traffic {
         if (slot >= WORLD_CARS.cars + WORLD_CARS.ahead) {
             const group = groupStream(spawnSeed(stage, `ride${Math.floor((slot - WORLD_CARS.cars - WORLD_CARS.ahead) / WORLD_CARS.ride)}`, 0));
             const [least, more] = ROAD_BIKE.speed;
-            return { kind: 'bike', color: ROAD_BIKE.colours[0], speed: (least + group() * more) * speedScale, draw, look: slot + 7 * look, waves };
+            const pace = group(), cruise = group() < CRUISERS.share;
+            if (cruise) return { kind: 'bike', color: ROAD_BIKE.colours[0], speed: (CRUISERS.speed[0] + pace * CRUISERS.speed[1]) * speedScale, draw, look: slot + 7 * look, waves, cruise };
+            return { kind: 'bike', color: ROAD_BIKE.colours[0], speed: (least + pace * more) * speedScale, draw, look: slot + 7 * look, waves };
         }
         const kind = Traffic.kindOf(draw(), stage);
         const spec = VEHICLE_KINDS[kind];
@@ -2366,7 +2377,7 @@ class Traffic {
         if (draw) Math.random = draw;
         try {
             const at = Math.floor(segment);
-            const car = new (spawn.kind === 'bike' ? RoadBike : Car)(this.scene, this.environment, { look: spawn.look, waves: spawn.waves, direction, speed: spawn.speed, startSegment: at, lane: direction > 0 ? 'left' : 'right', color: spawn.color, roofColor: spawn.roofColor, kind: spawn.kind });
+            const car = new (spawn.kind === 'bike' ? RoadBike : Car)(this.scene, this.environment, { look: spawn.look, waves: spawn.waves, cruise: spawn.cruise, direction, speed: spawn.speed, startSegment: at, lane: direction > 0 ? 'left' : 'right', color: spawn.color, roofColor: spawn.roofColor, kind: spawn.kind });
             car.segmentProgress = segment - at;
             car.worldSlot = true;
             car.kindLine = Traffic.lineFor(this.environment.route, car.vehicleKind, car.direction);
@@ -3024,6 +3035,7 @@ class Car {
         // Which people sit in it, and whether they wave (js/people.js)
         this.look = options.look === undefined ? this.color % 61 : options.look;
         this.waves = !!options.waves;
+        this.cruise = !!options.cruise;
         // The model it is drawn with: its own once CarModels has it, else the nearest, scaled to its size
         this.modelKind = this.vehicleKind ? (typeof CarModels !== 'undefined' && CarModels.CARS[this.vehicleKind] ? this.vehicleKind : this.spec.model) : null;
         // (CarModels draws the model `style` names: CarModels.LAYOUT has its size, tyres and axles)
@@ -3798,9 +3810,9 @@ class RoadBike extends Car {
         this.carGroup.add(this.stand);
         this.scene.add(this.carGroup);
         if (typeof BikeModels === 'undefined' || !BikeModels.crew || typeof People === 'undefined') return;
-        const [suitColor, suitAccent, pantsColor, helmetColor, helmetAccent, backpackColor] = ROAD_KITS[this.look % ROAD_KITS.length];
+        const [suitColor, suitAccent, pantsColor, helmetColor, helmetAccent, backpackColor] = (this.cruise ? CRUISERS.kits : ROAD_KITS)[this.look % (this.cruise ? CRUISERS.kits : ROAD_KITS).length], rides = this.cruise ? CRUISERS.bikes : ROAD_BIKES;
         const kit = { suitColor, suitAccent, suitTrim: suitAccent, suitPatch: suitColor, pantsColor, pantsAccent: suitAccent, helmetColor, helmetAccent, backpackColor, bootColor: 0x141518, bootAccent: 0x2a2c30, gloveColor: 0x141518 };
-        const rider = this.rider = { character: { id: 'road rider', kit }, model: ROAD_BIKES[this.look % ROAD_BIKES.length], bikeGroup: this.stand, rearWheel: { rotation: new THREE.Euler() }, frontWheel: { rotation: new THREE.Euler() }, brakeLight: dark() };
+        const rider = this.rider = { character: { id: 'road rider', kit }, model: rides[this.look % rides.length], bikeGroup: this.stand, rearWheel: { rotation: new THREE.Euler() }, frontWheel: { rotation: new THREE.Euler() }, brakeLight: { material: new THREE.MeshStandardMaterial({ color: 0x8c0c0c, emissive: 0x500000, roughness: 0.35 }) } };
         const take = (done) => {
             if (!done || !rider.arms) return;
             this.wheels = [rider.rearWheel, rider.frontWheel];

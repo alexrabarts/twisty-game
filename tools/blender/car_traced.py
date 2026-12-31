@@ -342,6 +342,10 @@ class Traced(Body):
     def emit(self, node):
         groups = {}
         for face in self.bm.faces:
+            # (a cut through a corner leaves a sliver that nobody sees and that lies in its neighbour's plane)
+            area, longest = face.calc_area(), max(edge.calc_length() for edge in face.edges)
+            if area < 2e-6 or (area < 1e-4 and area < longest * 0.001):
+                continue
             mat = self.names[face[self.slot]]
             c = face.calc_center_median()
             where = LIT.get(mat, node)
@@ -400,6 +404,8 @@ class Traced(Body):
 
     # A band `width` across along a line of a view. `sides`: which sides of the car
     def line(self, view, points, width, mat, lift=0.003, sides=(1, -1), closed=False, step=0.1):
+        # (a frame lies a hair over the bars it crosses: at one height they lay in one plane)
+        lift += 0.002 if closed else 0.0
         points = [Vector(p) for p in points]
         if closed:
             points.append(points[0])
@@ -473,7 +479,9 @@ class Traced(Body):
             at = at - way * deep
             if node:
                 self.kit.begin(node, tuple(at) if node.startswith("indicator") else (0, 0, 0))
-            self.kit.lathe([(r, -0.03), (r, 0.004), (r * 0.72, 0.004 + dome * 0.6), (0.0, 0.004 + dome)], at, mat, to=at + way, seg=seg, sharp=50)
+            # (its edge runs into the frame: at the frame's own radius the two lay in one plane)
+            edge = r + 0.002 if ring else r
+            self.kit.lathe([(edge, -0.03), (edge, 0.004), (r * 0.72, 0.004 + dome * 0.6), (0.0, 0.004 + dome)], at, mat, to=at + way, seg=seg, sharp=50)
             self.kit.begin("body_far" if self.far else "body")
             if ring:
                 self.kit.lathe([(r + ring[0], -0.03), (r + ring[0], 0.006), (r, 0.01), (r, -0.02)], at, ring[1], to=at + way, seg=seg, sharp=50)
