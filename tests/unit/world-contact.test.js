@@ -317,10 +317,20 @@ describe('the player and one rider', () => {
         expect(ahead).toBeLessThan(90);
         // (stood on its foot, a little over to that side)
         expect(Math.abs(bike.bikeGroup.rotation.z - bike.leanAngle - (bike.groundRoll || 0))).toBeLessThan(0.15);
-        // (while it waits for the fallen player nobody can ride into it again, CrewGroup's `crash` ride)
-        const later = playerAt(bike.bikeGroup.position.x, bike.bikeGroup.position.z, bike.bikeGroup.rotation.y, 2, bike.bikeGroup.position.y);
-        expect(traffic.update(DT, later.position, null, later).rider).toBeFalsy();
-        expect(later.crashed).toBeFalsy();
+        // The player gets up where it fell, and the friend who waits up the road is solid: ridden into, it is a crash
+        // (the owner, 2026-12-31: "when the group is waiting ahead after a crash, i should be able to crash into them")
+        traffic.clearRiders(sOf(bike) - 18);
+        const g = bike.bikeGroup, yaw = g.rotation.y;
+        const later = playerAt(g.position.x - 14 * Math.sin(yaw), g.position.z - 14 * Math.cos(yaw), yaw, 12, g.position.y);
+        let met = null;
+        for (let f = 0; f < 60 * 3 && !met; f++) {
+            later.position.x += later.speed * Math.sin(yaw) * DT;
+            later.position.z += later.speed * Math.cos(yaw) * DT;
+            route.project(later.position.x, later.position.z, null, later.projection);
+            met = traffic.update(DT, later.position, null, later).rider || null;
+        }
+        expect(met).toMatchObject({ kind: 'crash', name: bike.riderName });
+        expect(later.crashed).toBe(true);
     });
 
     test('a nudge of a rider\'s back wheel at 2 m/s more is a bump: the player is set back clear at the rider\'s speed', () => {
