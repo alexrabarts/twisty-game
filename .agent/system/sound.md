@@ -16,7 +16,7 @@ The game's sound and the gearbox behind the gear indicator. The code is in `js/s
 The gearbox is for the sound and the HUD only. The physics' speed and its acceleration curve do not change: the gearbox reads the speed and the rider's hands and gives revs back. `Game.updateGearbox` runs it each frame, also when the sound is off, because the HUD shows it.
 
 - Revs are the speed's share of the bike's top speed x the gear's ratio x `topShare` (0.92: the revs at top speed in top gear). They are a share of the redline.
-- Six gears. Each gear's ratio over the next is a just interval: 4/3 (a fourth), 5/4 (a major third), 6/5 (a minor third), 9/8 and 10/9 (two tones). First is 2.5 x top. An upshift drops the pitch by that interval.
+- Six gears, or as many as the motor's `steps` give (the 125 has five). Each gear's ratio over the next is a just interval: 4/3 (a fourth), 5/4 (a major third), 6/5 (a minor third), 9/8 and 10/9 (two tones). First is 2.5 x top. An upshift drops the pitch by that interval.
 - Up: only while the throttle is open (over `throttle`, 0.08), when the revs reach `up.least` (0.55) on a touch of throttle to `up.most` (0.9) on full throttle. A closed throttle never shifts up.
 - Down: when the revs fall under `down` (0.36). On the brake, also while the lower gear's revs stay under `brakeDown` (0.72).
 - At least `holdS` (0.35 s) between two shifts, `brakeHoldS` (0.22 s) on the brake.
@@ -39,7 +39,19 @@ The gear and the rev bar fill the slots `#hudGear` and `#hudRevs` beside the spe
 
 The rev bar is the revs as a share of the redline over a dim track, in the go colour. It turns amber (`data-light="shift"`) from `light` (0.86) in a gear that has one above it, and red (`data-light="limit"`) from `limit` (0.97). Top gear and the scooter never show the amber light.
 
-## The voices
+## The engines
+
+Each engine is simulated from its own facts (the owner, 2026-12-31: "perhaps we should try to simulate each engine? look at things like number of cylinders, firing order, max RPM??"). `js/motors.js` holds the facts, `js/audio/enginemodel.js` runs them on the audio thread.
+
+- `Sound.MOTORS` has a row for each layout, each bike and each kind of car. A row gives the angles at which the cylinders fire (of the 720 degrees of a cycle), the size, the idle, the rev limit, the pipes, the silencer, the airbox, and how rough the engine runs. `like` takes the rest of a row from another. A new bike or car needs a row and no code. A bike with no row gets its layout's (`Sound.LAYOUTS`).
+- `EngineModel` runs the parts for each sample. Each cylinder lets a pulse into its own pipe. The pulses meet at the collector, go back up the pipes, and leave through the silencer. The intake, the valve gear, the knock of a diesel and the pops on a closed throttle come from the same cycle. The pitch, the howl of a triple and the beat of a V-twin come out of the firing angles. None of them is written as a sound.
+- The strongest order says what the engine is: a single sounds at 1 per cycle, a triple at 3, a four at 4. A big V-twin fires at 0 and 315 degrees, so its two pulses come close together and a gap follows. `tests/unit/enginemodel.test.js` measures this.
+- The real revs drive it: `Sound.voiceOf(id)` gives the idle and the rev limit of the motor to the gearbox. A four with a limit of 13,000 sounds higher than a cruiser with a limit of 5,600.
+- The model rides its own level (`EngineModel.LEVEL`), so no engine is much louder than the next.
+- `SoundManager.loadModel` loads the model as an AudioWorklet (`sound.modelled` resolves when it plays). A worklet needs a secure page (https or localhost). Until it has loaded, and where it cannot, the voices of the next section play.
+- The engines of the others on the road (`Sound.PASSING`) use the same model at half the sample rate. An engine that nobody hears is off and costs nothing.
+
+## The voices without the model
 
 An engine's voice is a harmonic series on its cycle: two turns of the crank, rpm / 120 Hz. It is a `PeriodicWave`, never a raw square or sawtooth. Each kind is a row of `Sound.ENGINES`:
 

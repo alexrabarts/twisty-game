@@ -2,8 +2,8 @@
  * @jest-environment node
  */
 // The stone walls and the steel rail along the road's edge are solid (Scenery.edgeAt, EdgeStyles.LINKS `solid`), on the
-// real Vehicle: a glance brushes, head-on is a crash named for what was hit, a bike in the air passes over, and a kerb
-// is ridden through. The rails and the fences give way (Barrier)
+// real Vehicle: a glance brushes, head-on is a crash named for what was hit, and a bike in the air passes over; the
+// stones that stand alone are solid too. The rails and the fences give way (Barrier)
 import { describe, test, expect } from '@jest/globals';
 import { loadGame } from '../helpers/load-game.js';
 import { samplesOf, fakeData, allTiles, straight } from '../helpers/world-synthetic.js';
@@ -40,7 +40,7 @@ function ride(link, { angle, speed, x = HALF - 0.5, up = 0, seconds = 1.2 }) {
 }
 
 describe('the guard of the road\'s edge', () => {
-    test.each([['blocks', 'wall'], ['rubble', 'wall'], ['wBeam', 'guardrail'], ['tubes', 'railing'], ['timberRails', 'fence']])('%s stops a bike', (link, label) => {
+    test.each([['kerb', 'wall'], ['blocks', 'wall'], ['rubble', 'wall'], ['wBeam', 'guardrail'], ['tubes', 'railing'], ['timberRails', 'fence']])('%s stops a bike', (link, label) => {
         expect(EdgeStyles.LINKS[link].solid).toBe(label);
         const glance = ride(link, { angle: 5, speed: 15 });
         expect(glance.crashed).toBe(false);
@@ -52,8 +52,20 @@ describe('the guard of the road\'s edge', () => {
         expect(square.most).toBeLessThan(X + 0.3);
     });
 
-    test.each(['kerb'])('%s does not', (link) => {
-        expect(ride(link, { angle: 80, speed: 20, seconds: 0.3 }).most).toBeGreaterThan(X + 1);
+    test.each(['granite', 'short', 'tallPost', 'rubbleEnd'])('a %s that stands alone is solid, and the gap beside it is open', (piece) => {
+        const { scenery } = world(null), [across, high] = EdgeStyles.PIECES[piece].size;
+        const site = { x: X, y: 100 - Scenery.STONE_SINK_M, z: 40, turn: 0, next: null, piece };
+        scenery.perTile = new Map([['0,0', { stoneSites: [site] }]]);
+        expect(scenery.edgeAt(X - across / 2 - 0.2, 40, 0.3, 100).label).toBe('marker stone');
+        expect(scenery.edgeAt(X, 40, 0.3, 100 + high + 0.05)).toBe(null);
+        expect(scenery.edgeAt(X, 41.25, 0.3, 100)).toBe(null);
+    });
+
+    test('every wall, rail and stone of the edge is solid: only the thin plastic post is ridden down', () => {
+        for (const S of Object.values(EdgeStyles.STYLES)) {
+            if (S.link) expect(EdgeStyles.LINKS[S.link].solid).toBeTruthy();
+            if (S.piece && !S.link && S.piece !== 'post') expect(EdgeStyles.PIECES[S.piece].solid).toBeTruthy();
+        }
     });
 
     test('a bike over its top is not in it, and past the ends of the row there is nothing', () => {

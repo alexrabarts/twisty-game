@@ -4,7 +4,11 @@
 // (browsers refuse it before one), and nothing here throws when there is no AudioContext (node, an old browser).
 const Sound = {};
 
-// Every pitched sound is in A. An idle of IDLE_RPM puts each engine's firing on an A or its fifth (a four fires at
+// An engine is sounded by a model of its own parts (js/audio/enginemodel.js, its facts in js/motors.js: Sound.MOTORS) on
+// the audio thread. The voices below, waves of the same firing orders, stand in for it until it has loaded and in a
+// browser that has no AudioWorklet.
+//
+// In those voices every pitched sound is in A. An idle of IDLE_RPM puts each engine's firing on an A or its fifth (a four fires at
 // rpm / 30: 55 Hz), the rev band of each kind is a whole harmonic of its idle, and the gear steps are just intervals
 Sound.KEY = Object.freeze({ a4: 440 });
 Sound.IDLE_RPM = 1650;
@@ -36,6 +40,15 @@ Sound.ENGINES = Object.freeze({
 
 // The kind a bike without an `engine` fact is heard as
 Sound.DEFAULT_ENGINE = 'four';
+
+// The voice of a bike or of a kind of car (`car`) with its own motor's idle and rev limit (js/motors.js), which the gearbox
+// and the pitch go by; `motor` its name in Sound.MOTORS
+Sound.voiceOf = (id, car = false) => {
+    const kind = car ? 'car' : Sound.engineOf(id), voice = Sound.ENGINES[kind];
+    if (!Sound.MOTORS) return voice;
+    const name = Sound.motorName(id, kind), motor = Sound.MOTORS[name];
+    return { ...voice, idleRpm: motor.idle, redline: motor.top / motor.idle, motor: name };
+};
 
 // The harmonics a voice holds (of the cycle): enough for a four's firing to reach its fourth multiple's tenth
 Sound.PARTIALS = 64;
@@ -132,7 +145,10 @@ Sound.gearboxOf = (bikeId) => {
     const models = typeof BIKE_MODELS !== 'undefined' ? BIKE_MODELS : {};
     const bike = models[bikeId];
     const scooter = bike ? bike.cls === 'scooter' || bike.kind === 'scooter' : bikeId === 'scooter';
-    return scooter ? { auto: true, ...Sound.AUTOMATIC } : { auto: false, ...Sound.GEARBOX };
+    if (scooter) return { auto: true, ...Sound.AUTOMATIC };
+    // (a bike with other than six gears names its own steps)
+    const motor = Sound.MOTORS && Sound.MOTORS[Sound.motorName(bikeId)];
+    return { auto: false, ...Sound.GEARBOX, ...(motor && motor.steps ? { steps: motor.steps } : {}) };
 };
 
 // The overall ratios of a stepped box, top gear 1: first is the product of every step
@@ -147,7 +163,7 @@ Sound.idleShare = (voice) => 1 / voice.redline;
 
 class Gearbox {
     // `bikeId` the bike (BIKE_MODELS id or kind); `rules` and `voice` default to the bike's own
-    constructor(bikeId, rules = Sound.gearboxOf(bikeId), voice = Sound.ENGINES[Sound.engineOf(bikeId)]) {
+    constructor(bikeId, rules = Sound.gearboxOf(bikeId), voice = Sound.voiceOf(bikeId)) {
         this.bike = bikeId;
         this.rules = rules;
         this.voice = voice;
@@ -362,6 +378,10 @@ Sound.busGains = (balance) => ({ engine: Math.min(1, 2 * balance), effects: Math
 // The master gain of a volume: the ear hears a square law as even steps
 Sound.masterGain = (settings) => (settings.muted ? 0 : settings.master * settings.master);
 
+// The engine model's node: its file, its level against the waves it takes over from (the player's; the others'), and the
+// seconds of that change
+Sound.MODEL = Object.freeze({ file: 'js/audio/enginemodel.js', level: 1, passing: 2, overS: 0.25 });
+
 // The levels of the mix (gains before the master): the player's engine, the reverb's send, the compressor
 Sound.MIX = Object.freeze({
     engine: 0.6,
@@ -383,6 +403,8 @@ class SoundManager {
     // `options.storage` keeps the settings, `options.doc` hears the first gesture
     constructor(options = {}) {
         this.makeContext = options.context || SoundManager.browserContext;
+        // (`options.engineNode(ctx, processorOptions)` makes an engine's node in the clip tool, whose context is not itself)
+        this.engineNode = options.engineNode || SoundManager.engineNode;
         this.storage = 'storage' in options ? options.storage : SoundManager.browserStorage();
         this.settings = Sound.readSettings(this.storage);
         this.watchers = [];
@@ -403,6 +425,10 @@ class SoundManager {
         if (typeof window === 'undefined') return null;
         const Context = window.AudioContext || window.webkitAudioContext;
         return Context ? new Context({ latencyHint: 'interactive' }) : null;
+    }
+
+    static engineNode(ctx, processorOptions) {
+        return new AudioWorkletNode(ctx, 'engine-model', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions });
     }
 
     static browserStorage() {
@@ -643,6 +669,56 @@ class SoundManager {
         this.setVoice(Sound.DEFAULT_ENGINE);
         g.passing.forEach(p => p.osc.setPeriodicWave(this.wavesOf('car').off));
         this.applySettings();
+        this.modelled = this.loadModel();
+    }
+
+    // The engine model in place of the waves, once its file is on the audio thread: one node for the player's engine and one
+    // for each of the others' voices, made here and kept. Resolves to whether it plays
+    async loadModel() {
+        const ctx = this.audioContext, g = this.graph, rule = Sound.MODEL;
+        if (!Sound.MOTORS || !ctx.audioWorklet || !ctx.audioWorklet.addModule) return false;
+        try {
+            await ctx.audioWorklet.addModule(typeof window !== 'undefined' && window.stamped ? window.stamped(rule.file) : rule.file);
+            const make = (half, to, level) => {
+                const node = this.engineNode(ctx, { half });
+                const out = ctx.createGain();
+                out.gain.value = level;
+                node.connect(out);
+                out.connect(to);
+                return { node, out, rpm: node.parameters.get('rpm'), load: node.parameters.get('load'), motor: null, on: false };
+            };
+            const player = make(false, g.engineGain, 0);
+            const passing = g.passing.map(voice => make(true, voice.lowpass, rule.passing));
+            const t = ctx.currentTime;
+            player.out.gain.setTargetAtTime(rule.level, t, rule.overS / 3);
+            g.engineSum.gain.setTargetAtTime(0, t, rule.overS / 3);
+            g.passing.forEach((voice, i) => {
+                voice.osc.disconnect();
+                voice.model = passing[i];
+                if (voice.gearbox) this.setMotor(voice.model, voice.gearbox.voice.motor);
+            });
+            g.model = player;
+            this.setMotor(player, this.motorName || Sound.LAYOUTS[Sound.DEFAULT_ENGINE]);
+            // (the waves under it cost their share of the audio thread, heard or not)
+            setTimeout(() => [g.loadOsc, g.offOsc, g.beatOsc].forEach(osc => osc.disconnect()), rule.overS * 4000);
+            return true;
+        } catch (error) {
+            console.warn('Sound: the engine model did not load, its waves play on:', error);
+            return false;
+        }
+    }
+
+    // What an engine's node runs, and whether it runs at all: told only when it changes
+    setMotor(model, name) {
+        if (!model || !name || model.motor === name) return;
+        model.motor = name;
+        model.node.port.postMessage({ motor: Sound.MOTORS[name] });
+    }
+
+    setRunning(model, on) {
+        if (!model || model.on === on) return;
+        model.on = on;
+        model.node.port.postMessage({ on });
     }
 
     // Gives the player's engine the voice of an engine kind (a new bike); no node is made
@@ -737,8 +813,9 @@ class SoundManager {
         this.live = true;
         const kind = frame.engine && Sound.ENGINES[frame.engine] ? frame.engine : Sound.DEFAULT_ENGINE;
         this.setVoice(kind);
-        const voice = Sound.ENGINES[kind];
         const box = frame.gearbox;
+        const voice = box && box.voice && box.voice.motor ? box.voice : Sound.ENGINES[kind];
+        this.motorName = voice.motor;
         const running = !!box && !box.neutral && !frame.engineOff;
         const idleRpm = voice.idleRpm || Sound.IDLE_RPM;
         const rpm = idleRpm * voice.redline * (box ? box.revs : 1 / voice.redline);
@@ -753,6 +830,13 @@ class SoundManager {
         this.ramp(g.loadGain.gain, s.load, at);
         this.ramp(g.offGain.gain, 1 - s.load, at);
         this.ramp(g.beatGain.gain, voice.beatLevel, at);
+        if (g.model) {
+            this.setMotor(g.model, voice.motor);
+            this.setRunning(g.model, true);
+            this.ramp(g.model.rpm, f0 * 120, at);
+            // (the ignition is cut in an upshift, and a downshift's blip is a touch of throttle)
+            this.ramp(g.model.load, box && box.shift === 'up' && box.cut < 1 ? 0 : box && box.shift === 'down' && box.cut > 1 ? Math.max(s.load, 0.45) : s.load, at);
+        }
         const revs = box ? box.revs : 0;
         const want = running ? Sound.MIX.engine * voice.level * (0.65 + 0.35 * s.load) * (0.7 + 0.3 * revs) * box.cut : 0;
         s.gain = Sound.slew(s.gain, want, ramps.gain, dt);
@@ -807,6 +891,8 @@ class SoundManager {
     // on the one gain (no node is made)
     burble(frame, voice, running, revs, throttle) {
         const rule = Sound.MIX.burble, s = this.state, g = this.graph;
+        // (the model's own pipe pops)
+        if (g.model) return;
         const t = this.audioContext.currentTime;
         if (!running || throttle > 0.05 || revs < rule.least || !voice.burble || t < s.burbleAt) return;
         const random = frame.random || Math.random;
@@ -861,6 +947,7 @@ class SoundManager {
         pool.forEach((voice, i) => {
             if (!taken[i]) {
                 voice.source = null;
+                if (voice.level === 0) this.setRunning(voice.model, false);
                 voice.level = Sound.slew(voice.level, 0, Sound.RAMPS.gain, dt);
                 this.ramp(voice.out.gain, voice.level, at);
                 return;
@@ -877,7 +964,11 @@ class SoundManager {
             voice.kind = kind;
         }
         voice.car = car;
-        voice.gearbox = new Gearbox(car ? 'car' : source.model, car ? { auto: false, ...Sound.GEARBOX } : Sound.gearboxOf(source.model), Sound.ENGINES[kind]);
+        const own = car ? source.vehicleKind || 'car' : source.model;
+        voice.gearbox = new Gearbox(own, car ? { auto: false, ...Sound.GEARBOX } : Sound.gearboxOf(own), Sound.voiceOf(own, car));
+        voice.load = 0;
+        this.setMotor(voice.model, voice.gearbox.voice.motor);
+        this.setRunning(voice.model, true);
         const group = car ? source.carGroup : source.bikeGroup;
         voice.x = group.position.x;
         voice.z = group.position.z;
@@ -898,15 +989,20 @@ class SoundManager {
             voice.speed += (moved - voice.speed) * Math.min(1, dt * 4);
             if (Number.isFinite(voice.distance)) voice.radial += ((d - voice.distance) / dt - voice.radial) * Math.min(1, dt * 6);
             voice.gearbox.update(dt, voice.speed / (voice.car ? 40 : 60), accel > 0.3 ? 0.7 : 0.15, accel < -1.5 ? 0.5 : 0);
+            voice.load = Sound.slew(voice.load || 0, accel > 0.3 ? 0.7 : accel < -0.8 ? 0 : 0.3, 3, dt);
         }
         voice.x = x;
         voice.z = z;
         voice.distance = d;
-        const v = Sound.ENGINES[voice.kind];
+        const v = voice.gearbox.voice;
         const rpm = (v.idleRpm || Sound.IDLE_RPM) * v.redline * voice.gearbox.revs;
         const [least, most] = rule.doppler;
         const shift = Math.min(most, Math.max(least, rule.sound / (rule.sound + voice.radial)));
         this.ramp(voice.osc.frequency, (rpm / 120) * shift, at);
+        if (voice.model) {
+            this.ramp(voice.model.rpm, rpm * shift, at);
+            this.ramp(voice.model.load, voice.load, at);
+        }
         const near = rule.nearM / Math.max(rule.nearM, d);
         const fade = Math.min(1, (rule.rangeM - d) / (rule.rangeM * 0.25));
         voice.level = Sound.slew(voice.level, rule.level * (voice.car ? rule.carLevel : 1) * near * Math.max(0, fade), Sound.RAMPS.gain, dt);
@@ -976,6 +1072,8 @@ class SoundManager {
         s.gain = s.wind = s.road = s.wet = s.scrape = 0;
         g.passing.forEach(p => { p.level = 0; p.source = null; });
         if (this.jetVoice) this.jetVoice.level = 0;
+        // (their nodes stop once the fade is over, unless a ride has begun again)
+        if (g.model) setTimeout(() => { if (!this.live) [g.model, ...g.passing.map(p => p.model)].forEach(model => this.setRunning(model, false)); }, 500);
         if (this.passingTaken) this.passingTaken.fill(null);
     }
 

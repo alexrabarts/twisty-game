@@ -117,26 +117,46 @@ test('the river reads the wave picture by a noise map that does not repeat, so i
         for (let k = 0; k < n * n; k++) sum += (noise[k * 4] - 127.5) * (noise[(k + step) % (n * n) * 4] - 127.5);
         expect(Math.abs(sum / (n * n) / (255 * 255 / 12))).toBeLessThan(0.1);
     }
-    // Every close pattern goes through it: the two sheets, the stones and the boulders
-    expect(fragment.match(/streamAny\(/g).length + colour.match(/streamAny\(/g).length).toBe(5);
-    expect(colour).not.toMatch(/texture2D\(tWaves, vStreamAt \* 0\.(23|41)/);
+    // Every close pattern goes through it: the two sheets, the stones, the boulders and their tails
+    expect(fragment.match(/streamAny\(/g).length + colour.match(/streamAny\(/g).length).toBe(7);
+    expect(colour).not.toMatch(/texture2D\(tWaves, vStreamAt.xy \* 0\.(23|41)/);
 });
 
 // (two sheets that slid down the bed as they were carried the same light and dark patches from end to end)
-test('no patch of the water\'s pattern rides the river: each lives a short time, every place at its own moment, faster in the middle', () => {
+test('no patch of the water\'s pattern rides the river: each lives a few seconds, and runs faster in the middle', () => {
     const { fragment, colour } = Streams.SHADER;
-    const lives = [...colour.matchAll(/streamSheet\(.*, ([\d.]+), (broad.*)\);/g)];
-    expect(lives).toHaveLength(2);
+    const lives = [...colour.matchAll(/streamSheet\(.*, ([\d.]+), (broad.*)\)(?:\.b)?;/g)];
+    expect(lives).toHaveLength(3);
     for (const [, rate, own] of lives) {
         // (a whole number of lives over the clock's 400 s, or the pattern jumps when it starts again)
         expect(Math.abs(rate * 400 - Math.round(rate * 400))).toBeLessThan(1e-9);
-        expect(1 / rate).toBeLessThan(2);
-        expect(own).toMatch(/broad|stones/);
+        expect(1 / rate).toBeLessThanOrEqual(4);
+        // (well under a life's difference from one side of the water to the other: with several the pattern folds into rings)
+        expect(Number(own.match(/^broad \* ([\d.]+)/)[1])).toBeLessThan(1);
     }
     for (const [, u, v] of colour.matchAll(/uStreamTime \* vec2\((-?[\d.]+), (-?[\d.]+)\)/g)) for (const n of [u, v]) expect(Math.abs(n * 400 - Math.round(n * 400))).toBeLessThan(1e-9);
     expect(fragment).toContain('1.0 - abs(1.0 - 2.0 * a)');
     expect(colour).not.toMatch(/vFlow\.x - uStreamTime/);
     expect(colour).toMatch(/float pace = .*across \* across/);
+});
+
+// (the owner, 31 December 2026: "water flowing downstream has movement but not direction...make it look like it's flowing downstream")
+test('every pattern of the water is carried down the stream, and lies along it', () => {
+    const { colour, vertex, begin } = Streams.SHADER;
+    const sheets = [...colour.matchAll(/streamSheet\((.*?), vec2\(([\d.]+), ([\d.]+)\), vec2\((.*?), (.*?)\), ([\d.]+), /g)];
+    expect(sheets).toHaveLength(3);
+    for (const [, at, u, v, du, dv] of sheets) {
+        // (the second sheet is read across and along, the others along and across)
+        const turned = at.startsWith('at.yx'), [down, side] = turned ? [dv, du] : [du, dv];
+        expect(down).toMatch(/pace/);
+        expect(side).toBe('0.0');
+        // Longer down the stream than across it, but for the heaps of a rapid
+        if (!/churn \* vec2/.test(at)) expect(turned ? v / u : u / v).toBeLessThan(0.6);
+    }
+    // The way down is a quarter turn from the strip's way across: a strip laid across a stream that runs to +z
+    expect(vertex).toContain('attribute vec4 aStrip');
+    expect(begin).toContain('vec4(streamPlace.xz, aStrip.xy)');
+    expect(colour).toContain('vec2 along = normalize(vec2(vStreamAt.w, -vStreamAt.z))');
 });
 
 describe('a stream as drawn', () => {

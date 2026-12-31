@@ -541,6 +541,57 @@ vec3 groundTone(vec3 land, vec2 xz, float rise, float dist) {
 }`;
     },
 
+    // The same worked out here, for what is planted once with a colour of its own (Roadside): `land` the land's own colour,
+    // near by, into `out`. tests/unit/plant-tone.test.js holds the two to the same numbers
+    toneAt(land, x, z, rise, out = [0, 0, 0]) {
+        const G = GroundTex, C = GroundCover, smooth = GroundTex.smooth;
+        const fract = v => v - Math.floor(v), lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        const hash = (a, b) => { let q0 = fract(a * 0.1031), q1 = fract(b * 0.1031), q2 = q0; const d = q0 * (q1 + 33.33) + q1 * (q2 + 33.33) + q2 * (q0 + 33.33); q0 += d; q1 += d; q2 += d; return fract((q0 + q1) * q2); };
+        const noise = (a, b) => {
+            const i = Math.floor(a), j = Math.floor(b), f = a - i, g = b - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
+            return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+        };
+        const mix = (a, b, t) => a.map((c, k) => c + (b[k] - c) * t);
+        let base = [land[0], land[1], land[2]];
+        const macroAt = C.uniforms.uGroundCover.value * (1 - smooth(0.42, 0.56, rise));
+        if (macroAt > 0) {
+            const flat = 1 - smooth(0.2, 0.42, rise), m1 = noise(x * 0.23 + 5, z * 0.23 + 5), m2 = noise(x * 0.071 + 11, z * 0.071 + 11), m3 = noise(x * 0.61 + 3, z * 0.61 + 3), light = lum(base);
+            let macro = mix(base, C.STRAW.map(c => (c * light) / lum(C.STRAW)), smooth(0.4, 0.78, m1 * 0.55 + m2 * 0.45) * 0.3 * flat);
+            macro = mix(macro, C.SOIL.map(c => (c * light * 0.85) / lum(C.SOIL)), smooth(0.5, 0.8, m2 * 0.6 + m3 * 0.4) * 0.25 * flat);
+            base = mix(base, macro.map(c => c * (0.9 + 0.2 * m3)), macroAt);
+        }
+        const patch = G.uniforms.tGroundPatch.value;
+        if (G.uniforms.uGround.value > 0 && patch && patch.image && patch.image.data) {
+            const p = LandShade.PALETTE, [grass, dryer, earth, scree, rock] = G.toneMeans || (G.toneMeans = [p.grass, p.dry, G.SOIL, p.scree, p.rock].map(G.linear));
+            base = mix(base, rock, smooth(0.42, 0.56, rise) * 0.85);
+            const a = G.patchAt(patch.image, x / G.PATCH_M, z / G.PATCH_M), b = G.patchAt(patch.image, 0.8 * x / G.PATCH2_M + 0.6 * z / G.PATCH2_M + 0.37, -0.6 * x / G.PATCH2_M + 0.8 * z / G.PATCH2_M + 0.37);
+            const field = a.map((v, k) => v * 0.6 + b[k] * 0.4), mean = G.PATCH_MEAN, steep = smooth(0.234, 0.427, rise), veg = 1 - steep;
+            const dg = dryer.map((v, k) => v - grass[k]), clamp = v => Math.min(1, Math.max(0, v));
+            const dry = clamp(dg.reduce((t, v, k) => t + (base[k] - grass[k]) * v, 0) / dg.reduce((t, v) => t + v * v, 0)), dryHere = clamp(dry + (field[2] - mean[2]) * 1.3);
+            const face = mix(rock, scree, clamp((lum(base) - lum(rock)) / (lum(scree) - lum(rock)))), stones = scree.map(c => c * (G.STONE_IN_GRASS + (1 - G.STONE_IN_GRASS) * steep));
+            const sum = (f, d) => {
+                const soil = f[0] * 0.75, stone = f[1] * 0.35, bare = Math.min(1, soil + stone), turf = mix(grass, dryer, d);
+                return turf.map((c, k) => veg * ((1 - bare) * c + soil * earth[k] + stone * stones[k]) + steep * face[k]);
+            };
+            const here = sum(field, dryHere), whole = sum(mean, dry), mottle = 1 + (field[3] - mean[3]) * 0.35 * veg;
+            base = base.map((c, k) => ((c * here[k]) / Math.max(whole[k], 1e-4)) * mottle);
+        }
+        const fine = noise(x * 0.45, z * 0.45) * 0.4 + noise(x * 0.11, z * 0.11) * 0.35 + noise(x * 0.029, z * 0.029) * 0.25;
+        const detail = LandShade.uniforms.uDetail.value, tone = (1 + (fine - 0.5) * detail) * (0.86 + 0.28 * noise(x * 0.006, z * 0.006));
+        for (let k = 0; k < 3; k++) out[k] = base[k] * tone;
+        return out;
+    },
+
+    // The fields' texture at (u, v) as a tuft's width reads it: four texels round the place, 0 to 1 each
+    patchAt({ data, width }, u, v) {
+        const px = (u - Math.floor(u)) * width, py = (v - Math.floor(v)) * width, i = Math.floor(px), j = Math.floor(py), out = [0, 0, 0, 0];
+        for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+            const at = (((j + b) % width) * width + (i + a) % width) * 4;
+            for (let k = 0; k < 4; k++) out[k] += data[at + k] / 1020;
+        }
+        return out;
+    },
+
     // Adds the ground to a land tile's compiling shader (LandShade.patch with detail: it has vLandPos).
     // The fields' means must be known: patch() sets them, and the values below are what it makes
     inject(shader) {

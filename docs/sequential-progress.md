@@ -4897,6 +4897,14 @@ The owner: "also add some cyclists in the mountains".
 - A new file with limits of its own: 480 KB, 11,200 triangles close by and 2,700 past 48 m, two draws and one.
 - Not measured: the frame time, and the look on WebGPU.
 
+## 2026-12-31: each engine is simulated from its own facts
+
+- The owner: "iterate in the engine sound design again. perhaps we should try to simulate each engine? look at things like number of cylinders, firing order, max RPM??" The voices were seven tables of harmonics on one idle and one rev band. Now each bike and each kind of car has a motor (`js/motors.js`: firing angles, size, idle, rev limit, pipes, silencer, airbox), and `js/audio/enginemodel.js` runs it sample by sample as an AudioWorklet (`.agent/system/sound.md`, "The engines").
+- Measured on the class alone: the triple is strongest at order 3 of its cycle, the four at 4, the straight six at 6; the single, the big V-twin and the V4 have a strong once-a-cycle beat that the four has not. No clicks in the clips; harmonic-to-noise 12 to 15 dB at a steady speed (the old waves 11 to 16). One engine costs 7 to 14 ms of the laptop for each second of sound; not measured on a phone.
+- The bikes' idles and rev limits are the makers' figures where a source was found, else the usual ones of the layout. The 125 has five gears.
+- The old voices still play until the model has loaded, and on a page with no AudioWorklet.
+- Whether it sounds right is the owner's ear's to say: the numbers cannot.
+
 ## Tucked elbows, no waving drivers, fewer cyclists, a closed loading screen (2026-12-31)
 
 - The race style's posture took the elbows out as the body went down (`POSTURE.elbowsOut` 1.5 for every style). It has its own value now, -2.2: in a full tuck the elbow of the Panigale rider lies 0.28 m from the middle (0.49 before; the hand is at 0.29) and still clears the tank by about 0.09 m. `rider-posture` 76 of 76.
@@ -4919,6 +4927,13 @@ ways (pace 9 to 28 m/s, leaned 14 degrees either way, off its lane): the lean we
 After: 851 times, the lean's rate 20.0 degrees a second (rms) for 35.5, and the handlebar over and back 1443 times for 3110. Every ride ends on its
 place. tests/unit/cutscene-smooth.test.js holds it on four roads; 11 of its 21 cases fail on the old code.
 
+## 2026-12-31: the low walls of the road's edge are solid, and less rain
+
+- The owner, of the pale walls at km 8.1 of the leg to Wassen: "these walls should have a collision box". The wall there is the granite style's kerb course with its stones (`EdgeStyles`), the one link of the table with no `solid`. It is a wall now (`LINKS.kerb`, its size from `Scenery.KERB`), and the stones are solid as well, alone or in a row (`PIECES` `solid`, `Scenery.edgeAt`). Only the thin plastic post is still ridden down. A bike ridden at 14 m/s into the links of 6.3 km of three legs met every one it was ridden at (97 of 97).
+- The test that a kerb is ridden through described the old behaviour; it now asks for the opposite. A new one holds every style of the table to be solid.
+- "let's have fewer sections with rain": fourteen stretches of rain on the tour are four, which are three spells: a shower in leg 6 (0.14 to 0.4), the storm at the head of the Haslital (leg 12 from 0.6, leg 13 to 0.18), and before the bunker (leg 18, 0.24 to 0.64). The others are clear, or a thin mist where a leg would have had one weather only (legs 8 and 15). The old Tremola leg keeps its rain.
+- Not measured: `world-edge-solid` (every road and stop left open by the guards, the stones now with them) runs after the release.
+
 ## Cyclists fall as the motorcycle riders do (2026-12-31)
 
 The owner: "give cyclists rag doll physics like the motobike riders". A cyclist that was hit only toppled over.
@@ -4932,6 +4947,56 @@ The owner: "give cyclists rag doll physics like the motobike riders". A cyclist 
 - Hit at 6 m/s over its own speed the bicycle slides 6 m, at 16 m/s 20 m; both lie still on the ground after it. Under 4 m/s it is a
   bump, as before.
 - The bicycle does not bend and loses no parts.
+
+## 2026-12-31: the water runs downstream
+
+The owner: "water flowing downstream has movement but not direction...make it look like it's flowing downstream".
+
+- Cause: each patch of the pattern lived a second and a half and ran only that long; the eddies pushed it about as far as it ran; the finer
+  sheet lay across the stream and stood still; and a place's moment of its life differed by several lives from one bank to the other, which
+  folded the pattern into rings.
+- Now both sheets and the foam are carried down the stream, lie along it, live 2 to 4 s, and are nearly in step across the water. The
+  eddies push less. Boulders have a tail of broken water below them, and flecks of foam ride a quiet river. The ripples' slopes turn with
+  the stream (they were always along x and z).
+- Measured from above, two frames 0.12 s apart, the shift at which they match best: 0.9 m/s down a river and 1.2 down a brook at
+  Guttannen (0 and 0.4 before), 1.0 and 1.6 on the Susten in WebGPU. A steep brook under a cover of foam shows it less: 0.4 on one, no
+  clear shift on another, though down still matches better than up.
+- Not measured: the frame time (four more texture reads near the eye, for the tails).
+
+## The bikes ride through no vehicle in the scene at a leg's end (2026-12-31)
+
+The owner: "when we transition to the cut scene, the bike rides through other vehicles". The game did not step the traffic in that scene: each
+vehicle stood still where it was and the bikes rode their ways without knowing of it.
+
+- `js/world/scenetraffic.js`: the bikes' rides are known whole before the scene starts, so each car, motorcycle and cyclist near them is given
+  a drive that keeps clear of all of them. It drives on as it was; or quicker, ahead of the group in its lane; or stops short of where the
+  bikes cross and goes on once they are by. One that no drive keeps clear is taken off the road.
+- Measured on 20 legs, 16 rides each, 1102 vehicles put on the 100 m before the turn-in, both ways, and among the group
+  (tests/helpers/world-scene-traffic.mjs): no bike in a vehicle, moving or parked. Standing still as before, 260 of them were in a bike's way.
+  (The traffic's range ends at the turn-in on nearly every leg: placed past it, a vehicle is not drawn and proves nothing.)
+- Taken off the road in the camera's view: 2 of the 1102, cyclists 5 and 11 m ahead of the player at 20 m/s. Behind the camera: 164, most of
+  them put level with a rider of the group.
+- In the page (Lookout to Andermatt): 3.6 ms for the plan and 0.05 ms a frame, no overlap; a car coming the other way stopped, let the group
+  by and went on after 7.9 s. The scene's own look with cars was not judged from a played ride.
+
+## The verge's edge, the wedge of grass in a junction, and plants in the ground's colour (2026-12-31)
+
+The owner, on Airolo to the lookout: the verge's edge still very visible (km 3.6), the verge see-through and a ragged wedge of grass in the
+junction (km 5.2), and "the green vegetation here is lighter than the texture it sits on" (km 9.4).
+
+- The edge: a strip 1.45 m wide along every road had no plants, and ended in the crease where the slope starts. Short grass now stands up to
+  0.55 m inside the verge's outer edge (`VERGE_IN_M` in `js/world/roadside.js`, `bank.verge` in `GroundCover.site`), and not at structures.
+  By a junction it keeps 0.3 m clear of the asphalt that is seen.
+- The wedge: `VERGE_BED`, the ground 5 cm under the verge, was laid in one piece over a whole segment of about 4 m and passed through the
+  junction's asphalt. By such asphalt it is now laid as `groundUnder` lays the ground, in cells of 0.28 m that keep under it, and the top of
+  the slope keeps under it too. This is the general code of every junction; only this one was looked at in pictures.
+- `foot.cornerAt` (was `cornerOver`) read a narrower curve for a side road's works than the ride's own paving has, up to 0.7 m apart.
+- The colour: WebGL's grass, and the shrubs and flowers of both renderers, took their colour from the land's plain colour and a fixed
+  green. They now take the ground's as drawn (`GroundTex.toneAt`, the shader's sum in JavaScript) and the slope's light.
+- Mean drawn colour (red, green, blue) at km 9.4 on WebGL, plants against the ground under them: grass 86, 87, 38 on 100, 95, 51 before, and
+  94, 92, 43 on 102, 97, 53 now; shrubs 66, 75, 32 on 101, 96, 52 before, and 73, 76, 34 on 101, 96, 52 now. On WebGPU all plants 85, 85, 40
+  on 100, 95, 51.
+- Not measured: the frame time with the tufts on the verge.
 
 ## The traffic has accidents of its own (2026-12-31)
 
@@ -4948,7 +5013,7 @@ that crashes never happen though". The traffic followed its lanes and never met.
   their next spawn. The player can run into it, and that crash takes the wreck over.
 - Nobody looks away within 120 m of the player, near a roadworks site or in the first and last 400 m of a stage. A rider of the group is
   met by a drifting car at a fifth of the usual chance, and no rider of the group looks away.
-- Measured over whole legs at 15 and 20 m/s: 6 crashes in 7 rides, 5 of them reached by the player, no rider of the group in one, and
+- Measured over whole legs at 15 and 20 m/s: 9 crashes in 10 rides, 7 of them reached by the player, no rider of the group in one, and
   always a gap for a bike beside the wreck. Few rides, so the rate is rough. A crash costs one step of 55 ms on a busy laptop.
 - `Traffic.overlaps` leaves out what a crash has put there; any other pair in it is still a fault.
 - Left: past 45 m a car draws its far model, which shows no dents; the crash makes no sound.
