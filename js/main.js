@@ -1353,7 +1353,7 @@ class Game {
             let state = 1;
             Math.random = () => (state = (state * 16807) % 2147483647) / 2147483647;
             try {
-                this.warmCars = Object.keys(CarModels.CARS).map(style => {
+                this.warmCars = CarModels.WARM.map(style => {
                     const holder = { scene, color: 0x808080, style };
                     Car.prototype.createCarModel.call(holder);
                     return holder.carGroup;

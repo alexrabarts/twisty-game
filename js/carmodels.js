@@ -17,6 +17,24 @@ const CarModels = (() => {
     coach: "assets/cars/coach.glb",
     sports: "assets/cars/sports.glb",
     camper: "assets/cars/camper.glb",
+    // Cars of known shapes, measured off drawings (tools/blender/car_shapes.py says what each is)
+    coupe90: "assets/cars/coupe90.glb",
+    coupe00: "assets/cars/coupe00.glb",
+    saloon05: "assets/cars/saloon05.glb",
+    tourer05: "assets/cars/tourer05.glb",
+    saloon12: "assets/cars/saloon12.glb",
+    tourer12: "assets/cars/tourer12.glb",
+    hatch05: "assets/cars/hatch05.glb",
+    popup: "assets/cars/popup.glb",
+    roadster: "assets/cars/roadster.glb",
+    longnose: "assets/cars/longnose.glb",
+    highrev: "assets/cars/highrev.glb",
+    flatsix: "assets/cars/flatsix.glb",
+    flatsix96: "assets/cars/flatsix96.glb",
+    midlight: "assets/cars/midlight.glb",
+    tiny: "assets/cars/tiny.glb",
+    bubble: "assets/cars/bubble.glb",
+    offroader: "assets/cars/offroader.glb",
   };
   // Each kind's size in metres: the body's length, width and height (to the top of the roof's housing), its tyres'
   // radius (the hubs' height over the road), the wheels' centre across and the z of each axle from the middle. A
@@ -36,7 +54,29 @@ const CarModels = (() => {
     // not metallic paint; its colour is the traffic's (PAINTS.camper)
     camper: { length: 7.0, width: 2.3, height: 2.9, tyre: 0.355, track: 0.905, axles: [2.55, -1.485], far: "assets/cars/camper_far.glb", farM: 80,
       paint: { roughness: 0.32, metalness: 0.05 } },
+    // Each on its own axles, its far level in its own file. `open`: a car with its hood down, its windscreen the one pane
+    coupe90: { length: 4.45, width: 1.66, height: 1.36, tyre: 0.315, track: 0.715, axles: [1.35, -1.35] },
+    coupe00: { length: 4.51, width: 1.75, height: 1.4, tyre: 0.316, track: 0.745, axles: [1.3625, -1.3625] },
+    saloon05: { length: 4.53, width: 1.78, height: 1.42, tyre: 0.317, track: 0.755, axles: [1.38, -1.38] },
+    tourer05: { length: 4.54, width: 1.78, height: 1.44, tyre: 0.317, track: 0.755, axles: [1.38, -1.38] },
+    saloon12: { length: 4.62, width: 1.8, height: 1.42, tyre: 0.32, track: 0.765, axles: [1.405, -1.405] },
+    tourer12: { length: 4.63, width: 1.8, height: 1.43, tyre: 0.32, track: 0.765, axles: [1.405, -1.405] },
+    hatch05: { length: 4.23, width: 1.76, height: 1.49, tyre: 0.316, track: 0.755, axles: [1.285, -1.285] },
+    popup: { length: 3.99, width: 1.68, height: 1.15, tyre: 0.289, track: 0.715, axles: [1.1325, -1.1325], open: true },
+    roadster: { length: 3.94, width: 1.74, height: 1.22, tyre: 0.308, track: 0.755, axles: [1.13, -1.16], open: true },
+    longnose: { length: 4.04, width: 1.76, height: 1.22, tyre: 0.313, track: 0.725, axles: [1.27, -1.27], open: true },
+    highrev: { length: 4.17, width: 1.74, height: 1.27, tyre: 0.313, track: 0.735, axles: [1.2, -1.2] },
+    flatsix: { length: 4.46, width: 1.8, height: 1.3, tyre: 0.332, track: 0.745, axles: [1.175, -1.175] },
+    flatsix96: { length: 4.46, width: 1.76, height: 1.3, tyre: 0.32, track: 0.735, axles: [1.175, -1.175] },
+    midlight: { length: 3.82, width: 1.72, height: 1.12, tyre: 0.3, track: 0.735, axles: [1.1, -1.2] },
+    tiny: { length: 3.03, width: 1.38, height: 1.34, tyre: 0.265, track: 0.57, axles: [0.91, -0.93] },
+    bubble: { length: 3.51, width: 1.63, height: 1.49, tyre: 0.29, track: 0.705, axles: [1.11, -1.16] },
+    offroader: { length: 4.51, width: 1.79, height: 1.94, tyre: 0.39, track: 0.745, axles: [1.397, -1.397] },
   };
+  // The kinds a ride can do without at first: their files come after the rest (preload)
+  const LATER = new Set(["coupe90", "coupe00", "saloon05", "tourer05", "saloon12", "tourer12", "hatch05", "popup", "roadster", "longnose", "highrev", "flatsix", "flatsix96", "midlight", "tiny", "bubble", "offroader"]);
+  // One car of each make of finishes is enough to build the traffic's shaders (Game.warmTraffic)
+  const WARM = ["hatchback", "van", "coach", "sports", "camper", "hatch05", "popup"];
   // Paints that suit the sports car and the camper (an off-white: a brighter white clips in the sun); the traffic
   // picks a car's colour
   const PAINTS = { sports: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee], camper: [0xecece8, 0xe8e4da] };
@@ -58,27 +98,41 @@ const CarModels = (() => {
 
   // Parsed files, once they are in
   const arrived = new Map();
+  // and those on their way: a car that asks for a file preload() has begun waits for the same one
+  const coming = new Map();
   // Finishes every car of one file shares (by file, then name: two files may hold a finish of one name in two
   // colours); the paint, the roof and the indicators are a car's own
   const shared = new Map();
 
   function load(url) {
-    return SceneAssets.loadModel(url).then((model) => {
+    if (coming.has(url)) return coming.get(url);
+    const file = SceneAssets.loadModel(url).then((model) => {
       // (every car of the kind draws these: a car taken off the road leaves them, disposeGroupResources)
       for (const primitives of model.meshes.values()) for (const { geometry } of primitives) geometry.userData.shared = true;
       arrived.set(url, model);
       return model;
     });
+    coming.set(url, file);
+    // (one that failed may be asked for again)
+    file.catch(() => coming.delete(url));
+    return file;
   }
 
-  let ready = null;
+  let ready = null, all = null;
   function preload() {
     if (ready) return ready;
-    const files = [...(typeof People !== "undefined" ? [People.FILE] : []), ...Object.values(CARS), ...Object.values(LAYOUT).flatMap((layout) => (layout.far ? [layout.far] : []))];
-    return ready = Promise.all(files.map((url) => load(url).catch((error) => {
+    const early = Object.keys(CARS).filter((style) => !LATER.has(style)).map((style) => CARS[style]);
+    const files = [...(typeof People !== "undefined" ? [People.FILE] : []), ...early, ...Object.values(LAYOUT).flatMap((layout) => (layout.far ? [layout.far] : []))];
+    const get = (url) => load(url).catch((error) => {
       console.error(`CarModels: ${url} did not load; its cars keep the procedural model:`, error);
       return null;
-    })));
+    });
+    ready = Promise.all(files.map(get));
+    // (four at a time, behind what the menu and the first ride need)
+    const rest = [...LATER].map((style) => CARS[style]);
+    const next = () => (rest.length ? get(rest.shift()).then(next) : null);
+    all = ready.then(() => Promise.all([next(), next(), next(), next()]));
+    return ready;
   }
 
   // three takes the id of every object it makes from Math.random. A swap
@@ -274,7 +328,8 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
         // onto the scenery with nothing in its windows; drawn from both faces (three draws the back faces first) the
         // far side tints what is seen through it, as a window seen through the near one
         if (material.transparent) material.side = THREE.DoubleSide;
-        if (material.transparent) seeThrough(material);
+        // (an open car has no cabin behind its pane to be dark)
+        if (material.transparent && !layout.open) seeThrough(material);
         if (lacquered(material)) coat(material);
         material.userData.shared = true;
         own.set(source.name, material);
@@ -310,7 +365,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     }
     // One wheel in the file, facing the car's left; the right-hand pair are
     // turned about inside the hub group Car spins
-    const hubs = layout.tyre === HUB ? car.wheels.map((old) => [old.position, old.rotation])
+    const hubs = layout.tyre === HUB && !LATER.has(style) ? car.wheels.map((old) => [old.position, old.rotation])
       : layout.axles.flatMap((z) => [1, -1].map((side) => [new THREE.Vector3(side * layout.track, layout.tyre - HUB, z), new THREE.Euler()]));
     const wheels = hubs.map(([position, rotation]) => {
       const hub = new THREE.Group();
@@ -406,7 +461,10 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     });
   }
 
-  return { dress, preload, kind, mergeGeometry, mergedFinish, CARS, LAYOUT, VANS, PAINTS, FAR_M, MERGED_M, HUB };
+  // Resolves once every kind's file is in
+  const everyFile = () => { preload(); return all; };
+
+  return { dress, preload, everyFile, WARM, LATER, kind, mergeGeometry, mergedFinish, CARS, LAYOUT, VANS, PAINTS, FAR_M, MERGED_M, HUB };
 })();
 
 // In the page the downloads start with the menu; a test loads what it needs

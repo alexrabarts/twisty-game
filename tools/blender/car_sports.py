@@ -10,17 +10,15 @@
 # the body. `body_far` and `wheel_far` are the far level (js/carmodels.js).
 #   blender --background --factory-startup --python tools/blender/car_sports.py
 # TWISTY_CAR_OUT=<file> writes a candidate build elsewhere.
-import json
 import math
 import os
-import struct
 import sys
 
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 import bike_kit  # noqa: E402
-from car_kit import HUB, Body, CarKit, preview  # noqa: E402
+from car_kit import HUB, Body, CarKit, blend, preview  # noqa: E402
 from common import ASSETS  # noqa: E402
 
 OUT = os.environ.get("TWISTY_CAR_OUT") or os.path.join(ASSETS, "cars", "sports.glb")
@@ -276,35 +274,6 @@ def build():
         for name in ("body_far", "wheel_far"):
             joined[name].hide_render = True
         preview(k, "sports", height=0.6)
-
-
-# Marks the named materials as blended in the file, each with its alpha, and
-# one sided: a pane faces out of the cabin. Then puts the nodes in two groups,
-# `lod0` (the car, with the lamps both levels share) and `lod1` (the far
-# level): the levels stand at one origin and are never drawn together, so a
-# check of the file judges each alone (tests/unit/model-coplanar.test.js). The
-# reader still finds every node by name.
-def blend(path, alphas, far=("body_far", "wheel_far")):
-    data = open(path, "rb").read()
-    length = struct.unpack_from("<I", data, 12)[0]
-    doc = json.loads(data[20:20 + length])
-    rest = data[20 + length:]
-    for material in doc.get("materials", []):
-        if material.get("name") in alphas:
-            pbr = material.setdefault("pbrMetallicRoughness", {})
-            colour = pbr.get("baseColorFactor", [1, 1, 1, 1])
-            pbr["baseColorFactor"] = colour[:3] + [alphas[material["name"]]]
-            material["alphaMode"] = "BLEND"
-            material.pop("doubleSided", None)
-    nodes = doc["nodes"]
-    lod0 = [i for i, n in enumerate(nodes) if n.get("name") not in far]
-    lod1 = [i for i, n in enumerate(nodes) if n.get("name") in far]
-    nodes += [{"name": "lod0", "children": lod0}, {"name": "lod1", "children": lod1}]
-    doc["scenes"][doc.get("scene", 0)]["nodes"] = [len(nodes) - 2, len(nodes) - 1]
-    text = json.dumps(doc, separators=(",", ":")).encode()
-    text += b" " * (-len(text) % 4)
-    out = struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(text) + len(rest)) + struct.pack("<II", len(text), 0x4E4F534A) + text + rest
-    open(path, "wb").write(out)
 
 
 build()

@@ -320,7 +320,7 @@ describe('a rider thrown at the front of a car', () => {
 
     test('goes up the windscreen and over the roof of a car, in steps of any length, and never into it', () => {
         const all = [];
-        for (const kind of ['hatchback', 'estate', 'sports']) for (const [mine, its] of [[14, 8], [20, 5]]) for (const dt of [1 / 60, 1 / 240, 1 / 500]) {
+        for (const kind of ['hatchback', 'estate', 'sports', 'hatch05', 'tourer12', 'flatsix', 'midlight', 'popup']) for (const [mine, its] of [[14, 8], [20, 5]]) for (const dt of [1 / 60, 1 / 240, 1 / 500]) {
             const seen = crash(kind, mine, its, dt), roof = CrashPhysics.kindOf(kind).shape[1][1][2][1];
             expect(seen.deep).toBeLessThan(0.05);
             all.push(seen);

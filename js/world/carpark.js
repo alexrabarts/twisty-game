@@ -853,11 +853,13 @@ class ParkedCars {
     // The share of the car bays taken, by a hash of the area, and of the coach bays
     static get SHARE() { return { carMin: 0.62, carMost: 0.88, coachMin: 0.5, coachMost: 1 }; }
     // The kinds and their shares of the cars; a camper van and a van stand in a car bay
-    static get MIX() { return [['hatchback', 0.36], ['estate', 0.2], ['sports', 0.08], ['van', 0.18], ['camper', 0.18]]; }
+    static get MIX() { return [['hatchback', 0.06], ['estate', 0.06], ['sports', 0.03], ['van', 0.14], ['camper', 0.14], ['hatch05', 0.16], ['tourer05', 0.12], ['saloon12', 0.08], ['coupe00', 0.05], ['offroader', 0.06], ['popup', 0.05], ['flatsix', 0.05]]; }
     // Each kind's file (assets/cars)
-    static get FILES() { return { hatchback: 'assets/cars/hatchback.glb', estate: 'assets/cars/estate.glb', van: 'assets/cars/van.glb', sports: 'assets/cars/sports.glb', coach: 'assets/cars/coach.glb', camper: 'assets/cars/camper.glb', sidecar: 'assets/lookout/sidecar.glb' }; }
+    static get FILES() { return { hatchback: 'assets/cars/hatchback.glb', estate: 'assets/cars/estate.glb', van: 'assets/cars/van.glb', sports: 'assets/cars/sports.glb', coach: 'assets/cars/coach.glb', camper: 'assets/cars/camper.glb', sidecar: 'assets/lookout/sidecar.glb', ...ParkedCars.SHAPES }; }
+    // The traffic's cars of known shapes that are parked too, each with its far level in its own file
+    static get SHAPES() { return { hatch05: 'assets/cars/hatch05.glb', tourer05: 'assets/cars/tourer05.glb', saloon12: 'assets/cars/saloon12.glb', coupe00: 'assets/cars/coupe00.glb', offroader: 'assets/cars/offroader.glb', popup: 'assets/cars/popup.glb', flatsix: 'assets/cars/flatsix.glb' }; }
     // Each kind's light model (the sports car's is in its own file: body_far, wheel_far)
-    static get LIGHT_FILES() { return { hatchback: 'assets/cars/hatchback_far.glb', estate: 'assets/cars/estate_far.glb', van: 'assets/cars/van_far.glb', sports: 'assets/cars/sports.glb', coach: 'assets/cars/coach_far.glb', camper: 'assets/cars/camper_far.glb', sidecar: 'assets/lookout/sidecar.glb' }; }
+    static get LIGHT_FILES() { return { hatchback: 'assets/cars/hatchback_far.glb', estate: 'assets/cars/estate_far.glb', van: 'assets/cars/van_far.glb', sports: 'assets/cars/sports.glb', coach: 'assets/cars/coach_far.glb', camper: 'assets/cars/camper_far.glb', sidecar: 'assets/lookout/sidecar.glb', ...ParkedCars.SHAPES }; }
     // Body colours, sRGB (the traffic's colours and a few more of the parked kind: silver, white, black, dark blue)
     static get COLORS() { return [0xf5f5f5, 0xc0c4c8, 0x1c1c1e, 0x2a3f6b, 0x8e1b1b, 0x606060, 0x2f5d3a, 0xb7b9b4, 0xd8d0c0, 0x7a2e2e, 0x3d4b57, 0xe8e6e0]; }
     // A camper van's white body and a coach's
@@ -927,7 +929,7 @@ class ParkedCars {
             // (a car in a bay: nose in mostly, some backed in, a little off the bay's middle; a coach along its bay)
             const back = bay.kind === 'car' && random() < 0.25;
             // (a car a little askew and off the middle; a van, a camper van and a coach, wide for their bays, square in them)
-            const loose = kind === 'hatchback' || kind === 'estate' || kind === 'sports';
+            const loose = kind !== 'van' && kind !== 'camper' && kind !== 'coach';
             const heading = bay.heading + (back ? Math.PI : 0) + (loose ? (random() - 0.5) * 0.04 : 0);
             const size = ParkedCars.size(kind);
             const fx = Math.sin(bay.heading), fz = Math.cos(bay.heading);
@@ -956,7 +958,8 @@ class ParkedCars {
 
     // A kind's size: [width, height, length] in m
     static size(kind) {
-        return { hatchback: [1.82, 1.5, 4.28], estate: [1.82, 1.51, 4.7], sports: [1.85, 1.25, 4.4], van: [1.86, 1.95, 4.3], camper: [2.1, 2.75, 6.4], coach: [2.55, 3.6, 12.6], sidecar: [2, 1.2, 2.3] }[kind] || [1.8, 1.5, 4.3];
+        return { hatchback: [1.82, 1.5, 4.28], estate: [1.82, 1.51, 4.7], sports: [1.85, 1.25, 4.4], van: [1.86, 1.95, 4.3], camper: [2.1, 2.75, 6.4], coach: [2.55, 3.6, 12.6], sidecar: [2, 1.2, 2.3],
+            hatch05: [1.76, 1.49, 4.23], tourer05: [1.78, 1.44, 4.54], saloon12: [1.8, 1.42, 4.62], coupe00: [1.75, 1.4, 4.51], offroader: [1.79, 1.94, 4.51], popup: [1.68, 1.15, 3.99], flatsix: [1.8, 1.3, 4.46] }[kind] || [1.8, 1.5, 4.3];
     }
 
     // A kind's low model: boxes and a tapered cabin, its body white (the instance's colour tints it), glass and tyres
@@ -989,7 +992,7 @@ class ParkedCars {
             RoadMesh.box(out, 0, 0.9, -l / 2 - 0.01, w * 0.85, 0.15, 0.02, 0, tail);
             return out;
         }
-        const sill = 0.3, belt = kind === 'sports' ? 0.72 : kind === 'camper' ? 1.1 : 0.85;
+        const sill = 0.3, low = kind === 'sports' || kind === 'flatsix' || kind === 'popup', belt = low ? 0.72 : kind === 'offroader' ? 1.2 : kind === 'camper' ? 1.1 : 0.85;
         box(sill, belt, -l / 2, l / 2, w, body);
         if (kind === 'van' || kind === 'camper') {
             const roof = kind === 'camper' ? h * 0.8 : h * 0.86, cab = kind === 'camper' ? l / 2 - 1.3 : l / 2 - 0.85;
@@ -1002,7 +1005,7 @@ class ParkedCars {
             box(belt, belt + (roof - belt) * 0.75, cab, l / 2 - 0.35, w * 0.95, glass);
             if (kind === 'camper') box(roof, h * 0.97, cab - 0.2, l / 2 - 0.2, w * 0.96, body);
         } else {
-            const roof0 = -l / 2 + (kind === 'sports' ? 1.2 : kind === 'estate' ? 0.3 : 0.55), roof1 = l / 2 - (kind === 'sports' ? 1.5 : 1.35);
+            const roof0 = -l / 2 + (low ? 1.2 : kind === 'estate' || kind === 'tourer05' || kind === 'offroader' ? 0.3 : 0.55), roof1 = l / 2 - (low ? 1.5 : 1.35);
             box(belt, h, roof0, roof1, w * 0.86, glass);
             box(h - 0.06, h, roof0 + 0.15, roof1 - 0.2, w * 0.84, body);
         }
