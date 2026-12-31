@@ -2708,6 +2708,7 @@ void main() {`)
                     const z = tile.tz * WorldData.TILE_M + (cj + h(3)) * cell;
                     // (no tree or bush on a town's paving: TownGround)
                     if (this.ground.town && this.ground.town.pavedShare(x, z) > 0) continue;
+                    if (typeof Airbase !== 'undefined' && Airbase.covers(x, z)) continue;
                     const y = this.ground.tileHeight(x, z);
                     if (y === null || y > 2300) continue;
                     const roll = h(4), scrub = TerrainMesh.isScrub(cls, y);
@@ -5206,6 +5207,7 @@ if ( vFadeCut != 0.0 ) {
                     const past = this.roads.clearance(x, z, reach + 1, null, false, near);
                     if (past < least || !near.segment || near.segment.edgeId !== null || Math.abs(near.segment.index - i) > 6) continue;
                     if (this.ground.kindAt(x, z) === 'road') continue;
+                    if (typeof Airbase !== 'undefined' && Airbase.covers(x, z)) continue;
                     // (none on a town's paving or its sidewalks: TownGround)
                     if (this.ground.town && (this.ground.town.pavedShare(x, z) > 0.3 || this.ground.town.wants()[i * 2 + (side > 0 ? 1 : 0)] > 0)) continue;
                     const y = this.footY(x, z, near.segment.index);

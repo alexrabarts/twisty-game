@@ -4713,3 +4713,11 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - After a slide with nothing hit the bike hung in the air: it was held at a right angle on the outline it had before its lower mirror was ground off. From `FALL.looseAt` of the way down it is now a body of its own (`Tumble.Body`, made by `Wreck.Scene.loose`), as a bike in a hit is, and it lies on what is lowest on it.
 - The bars turn: once the bike is on its side they fall over to their stop (`Tumble.RULE.lock`), the lower end ahead, and the outline turns with them. In four falls on the lake road it came to rest at 76 to 81 degrees on the end of its lower bar, its lowest corner 2 cm over the road's sampled height.
 - `crash.test.js` had no `Mirrors` since mirrors break off, so three of its tests failed; it loads them now.
+
+## The airfield at Unterbach and its jet (2026-12-31)
+
+- Meiringen Air Base (LSMM) lies 350 m to the left of leg 7 from km 10 to km 13; its squadron flies the F/A-18. Its runway, overrun, taxiways and aprons are drawn from swissTLM3D (`assets/airfield/oberland.json`, 11 KB; one mesh a tile), and no tree, bush or grass stands on them (`Airbase.covers`).
+- `assets/airfield/hornet.glb` (`tools/blender/hornet.py`): 7,300 triangles near, 1,500 past 420 m, the wheels apart. It waits on the runway, lifts off 270 m ahead of the rider at any speed from 8 to 45 m/s, banks right across the road, goes round to the left over the field and banks across the road again about 100 m ahead, 40 to 100 m up. `airbase.test.js` flies it for riders at 10, 25 and 40 m/s.
+- A circle that followed the place of the rider alone never met the rider; its middle is where the rider will be when the jet comes round.
+- The roar is `SoundManager.jet`: noise through a lowpass and a driven low band, with crackle, Doppler and direction.
+- The rain on leg 7 now ends at 0.54 (it was 0.66), before the airfield: in the rain's haze the jet was lost in the grey.
