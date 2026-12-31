@@ -4996,3 +4996,42 @@ rougher. Rain makes the stone darker and smoother, by the same wetness as the ro
   walls, the boulders close by, a wet wall. Frame time not measured.
 - `world-meshes`: the land's program key moves from `land4-002` to `land4-003`. Its house count (5, was 6) and
   `world-footing` (197 buildings) fail as they do on `main`.
+
+## The verge's edge, the wedge of grass in a junction, and plants in the ground's colour (2026-12-31)
+
+The owner, on Airolo to the lookout: the verge's edge still very visible (km 3.6), the verge see-through and a ragged wedge of grass in the
+junction (km 5.2), and "the green vegetation here is lighter than the texture it sits on" (km 9.4).
+
+- The edge: a strip 1.45 m wide along every road had no plants, and ended in the crease where the slope starts. Short grass now stands up to
+  0.55 m inside the verge's outer edge (`VERGE_IN_M` in `js/world/roadside.js`, `bank.verge` in `GroundCover.site`), and not at structures.
+  By a junction it keeps 0.3 m clear of the asphalt that is seen.
+- The wedge: `VERGE_BED`, the ground 5 cm under the verge, was laid in one piece over a whole segment of about 4 m and passed through the
+  junction's asphalt. By such asphalt it is now laid as `groundUnder` lays the ground, in cells of 0.28 m that keep under it, and the top of
+  the slope keeps under it too. This is the general code of every junction; only this one was looked at in pictures.
+- `foot.cornerAt` (was `cornerOver`) read a narrower curve for a side road's works than the ride's own paving has, up to 0.7 m apart.
+- The colour: WebGL's grass, and the shrubs and flowers of both renderers, took their colour from the land's plain colour and a fixed
+  green. They now take the ground's as drawn (`GroundTex.toneAt`, the shader's sum in JavaScript) and the slope's light.
+- Mean drawn colour (red, green, blue) at km 9.4 on WebGL, plants against the ground under them: grass 86, 87, 38 on 100, 95, 51 before, and
+  94, 92, 43 on 102, 97, 53 now; shrubs 66, 75, 32 on 101, 96, 52 before, and 73, 76, 34 on 101, 96, 52 now. On WebGPU all plants 85, 85, 40
+  on 100, 95, 51.
+- Not measured: the frame time with the tufts on the verge.
+
+## The traffic has accidents of its own (2026-12-31)
+
+The owner: "AI riders / vehicles should crash if they drive into each other" and "add ai collision avoidance. don't make it so good
+that crashes never happen though". The traffic followed its lanes and never met.
+
+- `js/world/roadwrecks.js`: now and then, by a seeded draw for each pair that meets, a driver does not look: it drifts over the
+  middle as somebody comes, or closes on a slower one. The other sees it after 0.6 to 1.3 s, brakes and pulls over. Most of these end
+  well. Boxes that meet at over 4 m/s are a crash; under that they rub along. `RoadWrecks.RULE` has every number.
+- A crash is a `Wreck.Meeting`: the player's `Wreck.Scene` with two vehicles and no player, so the weights, the dents, the parts and the
+  rag dolls are the same. It sleeps when all lie still and wakes when somebody runs into it.
+- Cars, road bikes, the group and cyclists see what lies there, slow down and go round it when there is room and nobody comes, one
+  way at a time, or stand 9 m before it. It is cleared 200 m behind the player, or far off after a time, and its cars come back as
+  their next spawn. The player can run into it, and that crash takes the wreck over.
+- Nobody looks away within 120 m of the player, near a roadworks site or in the first and last 400 m of a stage. A rider of the group is
+  met by a drifting car at a fifth of the usual chance, and no rider of the group looks away.
+- Measured over whole legs at 15 and 20 m/s: 9 crashes in 10 rides, 7 of them reached by the player, no rider of the group in one, and
+  always a gap for a bike beside the wreck. Few rides, so the rate is rough. A crash costs one step of 55 ms on a busy laptop.
+- `Traffic.overlaps` leaves out what a crash has put there; any other pair in it is still a fault.
+- Left: past 45 m a car draws its far model, which shows no dents; the crash makes no sound.

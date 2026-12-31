@@ -240,6 +240,13 @@ class RoadMesh {
     static cornerSink(f) { return RoadMesh.PAVING_GROUND_M * Math.min(1, Math.max(0, 1 - 2 * f / RoadMesh.CORNER_STEP_M)); }
     // The corner's asphalt is cut to its curve on a grid of this many metres, and its edge goes this far down
     static get CORNER_STEP_M() { return 0.5; }
+    // The ground under a verge that asphalt's edge runs through: laid in cells of CORNER_CELL_M where the edge is within
+    // CORNER_FINE_M of the piece
+    static get CORNER_CELL_M() { return 0.28; }
+    static get CORNER_FINE_M() { return 0.8; }
+    // How far a side road's own ground keeps under that asphalt, `f` metres outside it (its height is known there only by the
+    // side road's own, a few centimetres out): it comes up to the asphalt at its edge
+    static cornerSideSink(f) { return 2.5 * RoadMesh.PAVING_GROUND_M * Math.min(1, Math.max(0, 0.35 - 2.6 * f)); }
     static get CORNER_RIM_M() { return 0.2; }
     static get CORNER_LIP_SEEN_M() { return 0.05; }
     static get CORNER_RIM_MAX_M() { return 3; }
@@ -2237,16 +2244,25 @@ class RoadMesh {
             const road = sideUnder ? sideUnder(p[0], p[1], p[2], r) : null, verge = sideUnder ? sideUnder(p[0], p[1], p[2], r, RoadSurface.VERGE_M) : null;
             return [p[0], Math.min(p[1] - RoadMesh.APRON_UNDER_M, road === null ? Infinity : road - RoadMesh.SIDE_GROUND_UNDER_M, verge === null ? Infinity : verge - RoadMesh.APRON_UNDER_M), p[2]];
         };
+        // A junction's asphalt over a place `away` metres from the carriageway's edge at height `edge`: {y, f}, f how far the
+        // place lies outside it)
+        const asphaltAt = (p, edge, away) => {
+            if (foot && foot.corner) { const at = foot.corner(p[0], edge, p[2], away); return { y: at.p[1], f: at.f, sink: RoadMesh.cornerSink(at.f) }; }
+            const at = foot && foot.cornerAt ? foot.cornerAt(p[0], p[1], p[2]) : null;
+            return at && { y: at.y, f: at.f, sink: RoadMesh.cornerSideSink(at.f) };
+        };
+        // Whether that asphalt's edge runs through or by a piece, its corners as [place, the carriageway's edge there, away]. (The
+        // ride's own reads as asphalt up to its carriageway everywhere: only what reaches past that is a junction's)
+        const edged = corners => {
+            const f = corners.map(([p, c, away]) => { const at = asphaltAt(p, c[1], away); return at && !(foot.corner && at.f > away - 0.05) ? at.f : Infinity; });
+            return Math.min(...f) < RoadMesh.CORNER_FINE_M && Math.max(...f) > -RoadMesh.CORNER_FINE_M;
+        };
+        const beneath = (q, at) => (at && at.f < RoadMesh.CORNER_STEP_M / 2 ? [q[0], Math.min(q[1], at.y - at.sink), q[2]] : q);
         const groundUnder = (out, ca, cb, pb, pa, ta, tb) => {
-            // (and under a junction's asphalt, `away` metres from the carriageway's edge at height `edge`)
-            const clear = (p, edge, away) => {
-                const q = underAt(p), at = foot && foot.corner ? foot.corner(p[0], edge, p[2], away) : null;
-                if (foot && !foot.corner && foot.cornerOver) { const y = foot.cornerOver(p[0], p[1], p[2]); return y === null ? q : [q[0], Math.min(q[1], y - 2.5 * RoadMesh.PAVING_GROUND_M), q[2]]; }
-                return at && at.f < RoadMesh.CORNER_STEP_M / 2 ? [q[0], Math.min(q[1], at.p[1] - RoadMesh.cornerSink(at.f)), q[2]] : q;
-            };
+            const clear = (p, edge, away) => beneath(underAt(p), asphaltAt(p, edge, away));
             const wide = Math.hypot(pa[0] - ca[0], pa[2] - ca[2]);
             const near = !!sideUnder && [ca, cb, pa, pb].some(p => sideUnder(p[0], p[1], p[2], 2 * RoadMesh.SIDE_UNDER_PIECE_M, RoadSurface.VERGE_M) !== null)
-                || !!(foot && !foot.corner && foot.cornerOver) && [ca, cb, pa, pb].some(p => foot.cornerOver(p[0], p[1], p[2]) !== null);
+                || !!(foot && !foot.corner && foot.cornerAt) && [ca, cb, pa, pb].some(p => foot.cornerAt(p[0], p[1], p[2]) !== null);
             // (it gives its corners as laid from row a to row b, each [inner, outer]: the outer edge from pa to pb)
             if (!near) { const down = p => [p[0], p[1] - RoadMesh.APRON_UNDER_M, p[2]]; RoadMesh.quad(out, down(ca), down(cb), down(pb), down(pa), [ta, tb, tb, ta]); return [[down(ca), down(pa)], [down(cb), down(pb)]]; }
             const mix = (u, v, t) => u.map((c, i) => c + (v[i] - c) * t);
@@ -2254,7 +2270,22 @@ class RoadMesh {
             for (let i = 0; i < n; i++) {
                 const c0 = mix(ca, cb, i / n), c1 = mix(ca, cb, (i + 1) / n), p0 = mix(pa, pb, i / n), p1 = mix(pa, pb, (i + 1) / n);
                 const t0 = mix(ta, tb, i / n), t1 = mix(ta, tb, (i + 1) / n);
-                RoadMesh.quad(out, clear(c0, c0[1], 0), clear(c1, c1[1], 0), clear(p1, c1[1], wide), clear(p0, c0[1], wide), [t0, t1, t1, t0]);
+                // A piece the asphalt's edge runs through is laid in small ones: from a corner under the asphalt to one over
+                // it, a metre apart, the ground came out of the asphalt anywhere between, a row of saw teeth of grass in the
+                // junction (airolo-lookout km 5.2)
+                if (!edged([[c0, c0, 0], [c1, c1, 0], [p1, c1, wide], [p0, c0, wide]])) {
+                    RoadMesh.quad(out, clear(c0, c0[1], 0), clear(c1, c1[1], 0), clear(p1, c1[1], wide), clear(p0, c0[1], wide), [t0, t1, t1, t0]);
+                    continue;
+                }
+                const size = RoadMesh.CORNER_CELL_M, nu = Math.max(1, Math.ceil(Math.max(Math.hypot(c1[0] - c0[0], c1[2] - c0[2]), Math.hypot(p1[0] - p0[0], p1[2] - p0[2])) / size)), nv = Math.max(1, Math.ceil(wide / size));
+                const cells = Array.from({ length: nu + 1 }, (_, u) => {
+                    const c = mix(c0, c1, u / nu), p = mix(p0, p1, u / nu), t = mix(t0, t1, u / nu);
+                    return Array.from({ length: nv + 1 }, (_, v) => [clear(mix(c, p, v / nv), c[1], (wide * v) / nv), t]);
+                });
+                for (let u = 0; u < nu; u++) for (let v = 0; v < nv; v++) {
+                    const [a, b, c, d] = [cells[u][v], cells[u + 1][v], cells[u + 1][v + 1], cells[u][v + 1]];
+                    RoadMesh.quad(out, a[0], b[0], c[0], d[0], [a[1], b[1], c[1], d[1]]);
+                }
             }
             return Array.from({ length: n + 1 }, (_, i) => [clear(mix(ca, cb, i / n), mix(ca, cb, i / n)[1], 0), clear(mix(pa, pb, i / n), mix(ca, cb, i / n)[1], wide)]);
         };
@@ -2709,7 +2740,18 @@ class RoadMesh {
                     // (in pieces beside another road, and none on it)
                     const onRoad = (p, q) => byRoad(...q) || (sides.owner >= 0 && !!foot.lane && foot.lane(...q) !== null) || (byRoad(...p) || (sides.owner >= 0 && !!foot.lane && foot.lane(...p) !== null));
                     const nudge = (p, q) => lerp(p, q, 0.2);
-                    const bed = (...q) => RoadMesh.quad(apronOut, ...q.map(p => [p[0], p[1] - V.underM, p[2]]), q.map(tintAt));
+                    // (by a junction's asphalt as the ground under the verge is, in small pieces that keep under it: laid whole, 5 cm
+                    // under the verge over a whole segment, it stood through the asphalt as a saw-toothed wedge of grass,
+                    // airolo-lookout km 5.2)
+                    const bed = (...q) => {
+                        const [ca, cb, pb, pa] = q, n = Math.max(1, Math.ceil(Math.hypot(cb[0] - ca[0], cb[2] - ca[2]) / RoadMesh.SIDE_UNDER_PIECE_M));
+                        const wide = Math.hypot(pa[0] - ca[0], pa[2] - ca[2]), at = i => [[lerp(ca, cb, i / n), 0], [lerp(pa, pb, i / n), wide]].map(([p, away]) => [p, lerp(ca, cb, i / n), away]);
+                        let by = false;
+                        for (let i = 0; i < n && !by; i++) by = edged([...at(i), ...at(i + 1)]);
+                        const up = p => [p[0], p[1] + RoadMesh.APRON_UNDER_M - V.underM, p[2]];
+                        if (by) groundUnder(apronOut, up(ca), up(cb), up(pb), up(pa), tintAt(ca), tintAt(cb));
+                        else RoadMesh.quad(apronOut, ...q.map(p => [p[0], p[1] - V.underM, p[2]]), q.map(tintAt));
+                    };
                     // Where no wall and no slope starts at its outer edge, a face closes it down to land that lies lower: open,
                     // it was a shelf over the air
                     const shut = () => {
@@ -3081,7 +3123,9 @@ class RoadMesh {
                     const fallback = (fa && fa.color) || (fb && fb.color) || tintAt(pa);
                     const footColor = f => (f && f.color) || fallback;
                     const topColor = f => (f && (f.top || f.color)) || fallback;
-                    const under = p => underAt(p);
+                    // (under a junction's asphalt too, as the ground under the verge: from the verge's own height the slope's top
+                    // edge came out of it as a thin blade of grass)
+                    const under = p => beneath(underAt(p), asphaltAt(p, p[1], ca ? Math.hypot(pa[0] - ca[0], pa[2] - ca[2]) : RoadSurface.VERGE_M));
                     // Under the verge the land at the road's height: the verge thins out over the ground, and over a
                     // hollow it showed the dark under the ribbon as a seam
                     const ca = sides[k][key + 'c'], cb = sides[k + 1][key + 'c'];

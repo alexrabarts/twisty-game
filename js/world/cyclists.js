@@ -339,6 +339,8 @@ class Cyclists {
         for (const o of others) {
             const v = o.v;
             if (!v) continue;
+            // (one that is off its line for a crash, or not looking: RoadWrecks)
+            if (Number.isFinite(v.wish) || (v.lapse && v.lapse.blind)) continue;
             const car = !!v.carGroup;
             let want = 0;
             for (const rider of riders) {
@@ -383,7 +385,8 @@ class Cyclists {
     }
 
     hold(v, room, speed) {
-        v.stopM = Math.min(v.stopM ?? Infinity, Math.max(0, room));
+        // (one that saw too late can no longer stop as it should: RoadWrecks.lapse)
+        if (!v.lapse) v.stopM = Math.min(v.stopM ?? Infinity, Math.max(0, room));
         v.planM = Math.min(v.planM ?? Infinity, room + speed * speed / (2 * Cyclists.RULE.brake));
     }
 
