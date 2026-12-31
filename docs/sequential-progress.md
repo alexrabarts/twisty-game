@@ -5080,3 +5080,9 @@ The owner: "iterate on the road roller model and give it more detail". The rolle
 - **Blank town signs.** The atlas of sign faces had a set height, and a leg with many towns had no room for the last names. It has as many rows as it needs.
 - **Fences.** A pasture fence stands only where 24 m of field lie behind it, is at least 10 posts long, and is chosen for 216 m of road together. The one in the hairpin at km 2.1 of Innertkirchen to Iseltwald is gone.
 - **The jet.** The owner rode past and did not see it. It rolled outside the left edge of the screen and flew as a grey dot 400 to 900 m off. It lifts off 60 m ahead (was 270), passes 70 m ahead (was 105) and lower, and is drawn up to twice its size from 240 m on. It is in view for 22 to 27 s at rider speeds of 20 to 42 m/s.
+
+## 2026-12-31: the railway's walls no longer lie across the road at Brienz
+
+The owner, at km 2.6 of Iseltwald to Lauterbrunnen: two pale strips across the road and a pit beside it. A tunnel's portal lays the bed inside its lining with `RailMesh.bed`, and `bed` also builds the walls of an open cutting: they stood up from the
+tube through the earth to the land over it, and their tops lay on the road. A bed in a tunnel builds none now, at any portal. The pit was open track: the map lets the line out of its tunnel in the middle of the road. A search of all world folders for
+open track under a road before a portal found three places. Two are closed in `WorldRail.UNDER_HILL` (Brienz, and km 11 of the same leg); the third, at Disentis, is the station's own throat, its road is whole, and it stays as it was.

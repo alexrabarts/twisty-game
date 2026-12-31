@@ -51,6 +51,19 @@ describe('the side of a bed over lower land', () => {
     });
 });
 
+// Brienz: the walls of a cutting stood up from a tunnel's lining to the land over the tube, and their tops lay across the ride
+test('a tunnel\'s lining has no walls of a cutting, open track deep in the land has', () => {
+    const tops = tunnel => {
+        const n = 5, col = f => Float64Array.from({ length: n }, (_, i) => f(i));
+        const pc = { id: 0, n, x: col(() => 0), y: col(() => 0), z: col(i => i * 5), s: col(i => i * 5), f: new Uint16Array(n).fill(tunnel ? WorldRail.FLAG.tunnel : 0), heading: col(() => 0), section: WorldRail.SECTION.narrow, formation: col(() => -0.5) };
+        const draw = new RailMesh({ pieces: [pc], stations: [] }, { landAt: () => 7, roads: () => {} }), out = { positions: [], colours: [] };
+        draw.bed(out, pc, 1);
+        return out.positions.filter((_, i) => i % 3 === 1).filter(y => y > 6).length;
+    };
+    expect(tops(false)).toBeGreaterThan(0);
+    expect(tops(true)).toBe(0);
+});
+
 // Oberalp to Disentis km 7.3: each stretch of the wall found the road's edge by itself, to half a metre, and where two
 // met there was a gap from the road to the bank
 test('a wall along a road that comes nearer is one smooth face with no gap, and never in the road', () => {
