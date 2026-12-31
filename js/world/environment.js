@@ -523,6 +523,9 @@ class WorldEnvironment {
         // (and the cattle of the lower ones, js/world/herds.js)
         this.herds = typeof Herds !== 'undefined' && typeof SceneAssets !== 'undefined' ? new Herds(this) : null;
         if (this.herds) this.group.add(this.herds.group);
+        // (and the paragliders over the slope before Interlaken, js/world/paragliders.js)
+        this.paragliders = typeof Paragliders !== 'undefined' ? new Paragliders(this) : null;
+        if (this.paragliders) this.group.add(this.paragliders.group);
         // (and the villages of the valleys past the ride's own houses, js/world/fartowns.js)
         this.farTowns = typeof FarTowns !== 'undefined' ? new FarTowns(this) : null;
         if (this.farTowns) this.group.add(this.farTowns.group);

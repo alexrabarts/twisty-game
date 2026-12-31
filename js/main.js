@@ -4349,6 +4349,8 @@ class Game {
             }
             const herds = this.environment && this.environment.herds;
             if (herds) herds.update(simulatedThisFrame, this.vehicle.position, this.camera.position, this.soundManager);
+            const wings = this.environment && this.environment.paragliders;
+            if (wings) wings.update(simulatedThisFrame, this.camera.position);
             const towns = this.environment && this.environment.farTowns;
             if (towns) towns.update(this.camera.position);
             const woods = this.environment && this.environment.farWoods;
