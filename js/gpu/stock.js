@@ -8,7 +8,7 @@ const GpuStock = {
     // Places a list has room for at first (it doubles when a hill needs more)
     ROOM: 2048,
     // How far behind the camera a thing that throws a shadow is still drawn (m)
-    BEHIND_M: 20,
+    BEHIND_M: 30,
     // Frames a new list draws all its levels, wanted or not, so that each has its pipeline before the first stone comes near
     FRESH: 8,
 
@@ -18,22 +18,22 @@ const GpuStock = {
         if (/^(slab|chip)/.test(name)) {
             const slab = name[0] === 's', box = slab ? R.BOX_M : R.CHIP_BOX_M, near = (slab ? 34 : 20) * (fine ? 1 : 0.5), blocks = slab ? kit.slabs : kit.chips;
             // (plates are thin enough to need no worn edge)
-            if (shape > 3) return [{ geometry: blocks[shape][0], near: 0, far: box, most: 4096, cast: true }, { geometry: blocks[shape][1], near: box, far: slab ? L.crag : L.chip, most: 8192 }];
+            if (shape > 3) return [{ geometry: blocks[shape][0], near: 0, far: box, most: 4096, cast: true }, { geometry: blocks[shape][1], near: box, far: slab ? L.crag : L.chip, most: 8192, cast: slab || box < R.SHADOW_M }];
             return [
                 { geometry: GpuStock.to(`block${shape}:${near}:${fine}`, () => R.toward(GpuStock.block(501 + shape, fine ? 15 : 8), near, R.ontoPlanes(R.slabPlanes(501 + shape)))), near: 0, far: near, most: 512, cast: true },
                 { geometry: blocks[shape][0], near, far: box, most: 4096, cast: true },
-                { geometry: blocks[shape][1], near: box, far: slab ? L.crag : L.chip, most: 8192 }
+                { geometry: blocks[shape][1], near: box, far: slab ? L.crag : L.chip, most: 8192, cast: slab || box < R.SHADOW_M }
             ];
         }
         if (name.startsWith('rock')) {
             const [a, b, c] = kit.rocks[shape];
             // (a patch's small stones have no closer shape)
-            if (shape > 3) return [[a, 0, R.STONE_M[0], 2048], [b, R.STONE_M[0], R.STONE_M[1], 4096], [c, R.STONE_M[1], L.heap, 8192]].filter(([, near, far]) => far > near).map(([geometry, near, far, most]) => ({ geometry, near, far, most, cast: near === 0 }));
+            if (shape > 3) return [[a, 0, R.STONE_M[0], 2048], [b, R.STONE_M[0], R.STONE_M[1], 4096], [c, R.STONE_M[1], L.heap, 8192]].filter(([, near, far]) => far > near).map(([geometry, near, far, most]) => ({ geometry, near, far, most, cast: near < R.SHADOW_M }));
             return [
                 { geometry: GpuStock.to(`stone${shape}:${fine}`, () => R.toward(GpuStock.stone(401 + shape, fine ? 18 : 10), 9, R.ontoBall(a))), near: 0, far: 9, most: 256, cast: true },
                 { geometry: a, near: 9, far: R.STONE_M[0], most: 512, cast: true },
                 { geometry: b, near: R.STONE_M[0], far: R.STONE_M[1], most: 1024, cast: true },
-                { geometry: c, near: R.STONE_M[1], far: L.stone, most: 4096 }
+                { geometry: c, near: R.STONE_M[1], far: L.stone, most: 4096, cast: R.STONE_M[1] < R.SHADOW_M }
             ];
         }
         const shrub = name.startsWith('shrub'), reach = shrub ? L.shrub : name.startsWith('flower') ? L.flower : L.grass, edges = [0, 14, R.SIMPLE_M, 38, 65].filter(d => d < reach);
@@ -169,6 +169,7 @@ const GpuStock = {
             mesh.receiveShadow = true;
             mesh.castShadow = !!l.cast;
             if (solid) mesh.customDepthMaterial = R.rockDepth();
+            else if (l.cast) mesh.customDepthMaterial = R.shrubDepth();
             mesh.frustumCulled = false;
             mesh.userData.skipCulling = true;
             mesh.matrixAutoUpdate = false;

@@ -209,12 +209,12 @@ void main() {
                 }
                 lit.assign(T.mix(T.float(1), sum, m.dark));
             });
-            return { lit, inside: T.smoothstep(Cascades.RIM[0], Cascades.RIM[1], inside).mul(T.step(c.z, 1)) };
+            return { lit, rim: T.smoothstep(0, Cascades.FAR_RIM, inside), inside: T.smoothstep(Cascades.RIM[0], Cascades.RIM[1], inside).mul(T.step(c.z, 1)) };
         };
         return {
             of(p, own) {
                 const near = at(maps[0], p, own), far = at(maps[1], p, own);
-                return T.floor(T.mix(far.lit, near.lit, near.inside).mul(4).add(0.5));
+                return T.floor(T.mix(T.mix(T.float(1), far.lit, far.rim), near.lit, near.inside).mul(4).add(0.5));
             },
             update(game, base) {
                 const on = game.renderer.shadowMap.enabled, lights = [game.directionalLight, game.distantLight].map(l => (on && l && l.visible && l.castShadow ? l : null));

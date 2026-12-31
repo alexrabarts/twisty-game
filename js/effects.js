@@ -410,6 +410,9 @@ const Cascades = {
     // shadow was a sharp line that turned in 7 m into a wide saw's edge (the owner's screenshot, 2026-12-30)
     RIM: [0.02, 0.2],
     RIM_SOFT: 4,
+    // The rim of the far box over which its shadow comes, as a share of the box: it ended on a line that ran over the land
+    // ahead of the bike, and every shadow jumped in as the line passed it
+    FAR_RIM: 0.14,
     // The far map is drawn every other frame: it is the softer one and moves least
     FAR_EVERY: 2,
     // Names of the world meshes that cast while the cascades are on: the trees and houses of a tile (Scenery.buildTile),
@@ -519,6 +522,8 @@ const Cascades = {
 		if ( inner > 0.0 ) nearShadow = getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowIntensity, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius * soft, vDirectionalShadowCoord[ 0 ] );
 		// (two rings of the far map: with one its texels, 0.8 m long on the ground under a low sun, show as teeth)
 		if ( inner < 1.0 ) farShadow = 0.5 * ( getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius * 0.7, vDirectionalShadowCoord[ 1 ] ) + getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius * 1.9, vDirectionalShadowCoord[ 1 ] ) );
+		vec3 f = vDirectionalShadowCoord[ 1 ].xyz / vDirectionalShadowCoord[ 1 ].w;
+		farShadow = mix( 1.0, farShadow, smoothstep( 0.0, ${Cascades.FAR_RIM.toFixed(2)}, min( min( f.x, 1.0 - f.x ), min( f.y, 1.0 - f.y ) ) ) );
 		cascadeShadow = mix( farShadow, nearShadow, inner );
 	}
 #endif

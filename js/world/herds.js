@@ -111,7 +111,7 @@ class Herds {
             if (!parts || !parts.length) throw new Error(`the model lacks ${name}${level}`);
             const [part] = typeof LandShade !== 'undefined' ? LandShade.adopt([parts[0]]) : [parts[0]];
             const mesh = new THREE.InstancedMesh(part.geometry, part.material, Herds.LIFE.most);
-            Object.assign(mesh, { name: name + level, count: 0, frustumCulled: false, castShadow: !level, receiveShadow: true });
+            Object.assign(mesh, { name: name + level, count: 0, frustumCulled: false, castShadow: true, receiveShadow: true });
             mesh.userData.skipCulling = true;
             mesh.userData.world = 'scenery';
             this.group.add(mesh);

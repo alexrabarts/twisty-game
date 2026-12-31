@@ -255,6 +255,8 @@ describe('the shadow cascades', () => {
         expect(after).not.toBe(before);
         expect(after).toMatch(/NUM_DIR_LIGHT_SHADOWS == 2/);
         expect(after).toMatch(/cascadeShadow = mix\( farShadow, nearShadow, inner \)/);
+        // The far box's shadow comes over its rim, not on a line
+        expect(after).toMatch(/farShadow = mix\( 1\.0, farShadow, smoothstep\( 0\.0, 0\.14/);
         // With one casting light the #else keeps three's own line
         const own = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]';
         expect(after).toContain(own);
