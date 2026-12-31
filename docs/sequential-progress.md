@@ -4925,3 +4925,17 @@ place. tests/unit/cutscene-smooth.test.js holds it on four roads; 11 of its 21 c
 - The test that a kerb is ridden through described the old behaviour; it now asks for the opposite. A new one holds every style of the table to be solid.
 - "let's have fewer sections with rain": fourteen stretches of rain on the tour are four, which are three spells: a shower in leg 6 (0.14 to 0.4), the storm at the head of the Haslital (leg 12 from 0.6, leg 13 to 0.18), and before the bunker (leg 18, 0.24 to 0.64). The others are clear, or a thin mist where a leg would have had one weather only (legs 8 and 15). The old Tremola leg keeps its rain.
 - Not measured: `world-edge-solid` (every road and stop left open by the guards, the stones now with them) runs after the release.
+
+## Cyclists fall as the motorcycle riders do (2026-12-31)
+
+The owner: "give cyclists rag doll physics like the motobike riders". A cyclist that was hit only toppled over.
+
+- To a crash (`js/wreck.js`) a cyclist is now what a rider of the group is (`Cyclists.Rider`): a bike with somebody on it whose limbs
+  `Ragdoll.Doll` moves. The bicycle is a body of its own (`Tumble.Body`) of 9 kg, the rider weighs 75 or 62 kg, and momentum is shared as
+  between any two. The camera holds them, they are hit by what comes after, and they are whole again when the road is clear.
+- The model has a neck, shoulders and elbows (`tools/blender/cyclist.py`). `Cyclists.lay` puts the skin's joints where the doll is.
+- The replay draws a skin over joints as it was in each frame (`js/replay.js`), and has the cyclists near the player in it.
+- Other cyclists go round what lies on the road when their own half has room for it, and else stop before it.
+- Hit at 6 m/s over its own speed the bicycle slides 6 m, at 16 m/s 20 m; both lie still on the ground after it. Under 4 m/s it is a
+  bump, as before.
+- The bicycle does not bend and loses no parts.

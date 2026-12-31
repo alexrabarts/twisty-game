@@ -1,7 +1,8 @@
 """Road cyclists for the mountain legs (js/world/cyclists.js): a racing bicycle and a rider on it, a man and a woman.
 
 assets/places/cyclist.glb: `bicycle`, `wheel` (one, for both ends), `crank`, `pedal`, and for each rider `man` / `woman`, one
-body over the joints `hip_l` `knee_l` `ankle_l` ..., whose legs the game bends to the pedals; the rest of it is of the frame.
+body over the joints `hip_l` `knee_l` `ankle_l` ..., whose legs the game bends to the pedals, and `neck` `shoulder_l` `elbow_l`
+..., which only a fall moves; the trunk is of the frame.
 Each has a `_far` twin. x to the rider's left, y up, z forward, the wheels' middle at z = 0, the ground at y = 0.
 
 Run (the MPFB add-on in the profile): BLENDER_USER_RESOURCES=<profile> blender -b --python tools/blender/cyclist.py
@@ -309,8 +310,15 @@ def rider(which):
     joints = {}
     for q in "lr":
         joints.update({f"hip_{q}": G(p.head(f"thigh_{q}")), f"knee_{q}": G(p.head(f"calf_{q}")), f"ankle_{q}": G(p.head(f"foot_{q}"))})
-    joints = {"seat": V((0, 1.04, -0.275)), **joints}
-    owner = {"thigh_l": "hip_l", "calf_l": "knee_l", "foot_l": "ankle_l", "ball_l": "ankle_l", "thigh_r": "hip_r", "calf_r": "knee_r", "foot_r": "ankle_r", "ball_r": "ankle_r"}
+        joints.update({f"shoulder_{q}": G(p.head(f"upperarm_{q}")), f"elbow_{q}": G(p.head(f"lowerarm_{q}")), f"wrist_{q}": G(p.head(f"hand_{q}"))})
+    joints = {"seat": V((0, 1.04, -0.275)), **joints, "neck": G(p.head("neck_01")), "head": G((p.head("head") + p.tail("head")) / 2)}
+    owner = {"neck_01": "neck", "head": "neck", "upperarm_l": "shoulder_l", "lowerarm_l": "elbow_l", "upperarm_r": "shoulder_r", "lowerarm_r": "elbow_r", "thigh_l": "hip_l", "calf_l": "knee_l", "foot_l": "ankle_l", "ball_l": "ankle_l", "thigh_r": "hip_r", "calf_r": "knee_r", "foot_r": "ankle_r", "ball_r": "ankle_r"}
+    # (a hand goes with its forearm: the wrist and the head's middle are places for the fall, and hold nothing)
+    for q in "lr":
+        owner[f"hand_{q}"] = f"elbow_{q}"
+        for finger in (*FINGERS, "thumb"):
+            for k in (1, 2, 3):
+                owner[f"{finger}_0{k}_{q}"] = f"elbow_{q}"
     skull = [p.bones["head"].matrix.copy(), rig.data.bones["head"].matrix_local.copy()]
     turn = skull[0] @ skull[1].inverted()
     face = [turn @ v.co for v in human.data.vertices if max(((g.weight, groups[g.group]) for g in v.groups if groups[g.group] in names), default=(0, ""))[1] == "head"]
@@ -387,7 +395,7 @@ def rider(which):
             part = Part(verts, want, whole.normals)
             bad = [t for t in part.tris if (verts[t[1]] - verts[t[0]]).cross(verts[t[2]] - verts[t[0]]).dot((verts[t[0]] + verts[t[1]] + verts[t[2]]) / 3 - centre) < 0]
             part.tris = [(a, c, b) if (a, b, c) in set(bad) else (a, b, c) for a, b, c in part.tris]
-            add(g, mat, part.rigid("seat"))
+            add(g, mat, part.rigid("neck"))
         # Glasses round the brow
         n, verts, polys = (4 if far else 10), [], []
         for i in range(n + 1):
@@ -396,7 +404,7 @@ def rider(which):
                 verts.append(place(math.sin(a) * (half.x + 0.006), y - 0.022, math.cos(a) * (half.z + 0.004) - 0.004))
         polys = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)]
         lens = fig.outward(verts, polys, [centre])
-        add(g, "glasses", lens.rigid("seat"))
+        add(g, "glasses", lens.rigid("neck"))
         return g
 
     def shoes(far):
