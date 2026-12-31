@@ -382,7 +382,7 @@ describe('Graphics sky and rebake', () => {
             environmentDirty: false,
             sunDirection: new THREE.Vector3(),
             skyUniforms: {
-                uZenith: colour(), uMid: colour(), uGlowColor: colour(), uCloudLit: colour(), uCloudShadow: colour(),
+                uZenith: colour(), uMid: colour(), uGlowColor: colour(), uCloudLit: colour(), uCloudShadow: colour(), uTowers: { value: 0 },
                 uMountain: colour(), uSunColor: colour(), uSunDir: { value: new THREE.Vector3() },
                 uCoverage: number(), uStars: number(), uMoon: number(), uSunIntensity: number(), uGlow: number(),
                 uFogBlend: number(), uMountains: number(), uCumulus: number()
@@ -491,7 +491,7 @@ describe('Game atmosphere', () => {
             fogShare: 0, frames: 0, stats: { envBakes: 0, lastBakeFrame: 0 }, skyBlend: 0, bakedBlend: 0, environmentDirty: false,
             sunDirection: new THREE.Vector3(),
             skyUniforms: {
-                uZenith: colour(), uMid: colour(), uGlowColor: colour(), uCloudLit: colour(), uCloudShadow: colour(), uMountain: colour(),
+                uZenith: colour(), uMid: colour(), uGlowColor: colour(), uCloudLit: colour(), uCloudShadow: colour(), uTowers: { value: 0 }, uMountain: colour(),
                 uSunColor: colour(), uSunDir: { value: new THREE.Vector3() }, uCoverage: number(), uStars: number(), uMoon: number(),
                 uSunIntensity: number(), uGlow: number(), uFogBlend: number(), uMountains: number(), uCumulus: number()
             }

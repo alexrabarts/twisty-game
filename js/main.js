@@ -2196,6 +2196,7 @@ class Game {
         // Ring strength and height fog first: the sky reads the ring
         const atmosphere = look.heightFog || look.shafts > 0 ? { heightFog: look.heightFog, shafts: look.shafts } : null;
         this.graphics.setAtmosphere(atmosphere, { ring: look.ring }, look.baseY);
+        this.graphics.setTowers(look.towers);
 
         // Time values, then the sky
         const timeA = this.resolveTime(a.timeOfDay, a.weather);

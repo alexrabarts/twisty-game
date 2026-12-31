@@ -99,6 +99,10 @@ class WorldCableCars {
         this.lineMaterial = this.material(new THREE.LineBasicMaterial({ vertexColors: true, transparent: true }), true);
         this.ropes = this.lineObject(this.ropeGeometry(), 'cablecar-ropes');
         this.group.add(this.ropes);
+        this.ropeShadow = new THREE.Mesh(this.ropeShadowGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
+        Object.assign(this.ropeShadow, { name: 'cablecar-rope-shadows', castShadow: true, frustumCulled: false });
+        this.ropeShadow.userData.skipCulling = true;
+        this.group.add(this.ropeShadow);
         this.cache = new Map();
         this.near = null;
         this.nearAt = -Infinity;
@@ -970,6 +974,24 @@ if (vSurf > 1.5 && vSurf < 2.5) {
         return b.geometry();
     }
 
+    // What the ropes cast their shadows from: lines cast none, so a thin prism round each haul rope that is never drawn itself. ROPE_SHADOW_M
+    // across: a rope 5 cm thick is under a texel of the shadow's map, and its shadow a row of dashes
+    static get ROPE_SHADOW_M() { return 0.13; }
+    ropeShadowGeometry() {
+        const at = [], r = WorldCableCars.ROPE_SHADOW_M / 2;
+        for (const line of this.lines) for (const lane of [line.left, line.right]) for (let k = 0; k + 1 < lane.length; k++) {
+            const [p, q] = [lane[k], lane[k + 1]], l = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1, nx = -(q[2] - p[2]) / l * r, nz = (q[0] - p[0]) / l * r;
+            // (one flat strip and one upright: seen from any side of the sun, one of the two is broad)
+            for (const [x, y, z] of [[nx, 0, nz], [0, r, 0]]) {
+                const a = [p[0] - x, p[1] - y, p[2] - z], b = [p[0] + x, p[1] + y, p[2] + z], c = [q[0] + x, q[1] + y, q[2] + z], d = [q[0] - x, q[1] - y, q[2] - z];
+                at.push(...a, ...b, ...c, ...a, ...c, ...d);
+            }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(at), 3));
+        return geometry;
+    }
+
     // The far lines' pylons (an upright and its arm) and cabins (an upright from the grip to the floor, moving)
     stickGeometry(lines) {
         const b = WorldCableCars.builder(true);
@@ -1077,7 +1099,7 @@ if (vSurf > 1.5 && vSurf < 2.5) {
 
     dispose() {
         if (this.group.parent) this.group.parent.remove(this.group);
-        for (const o of [this.mesh, this.sticks, this.ropes]) if (o) o.geometry.dispose();
+        for (const o of [this.mesh, this.sticks, this.ropes, this.ropeShadow]) if (o) o.geometry.dispose();
         if (this.uniforms.tCablePath.value) this.uniforms.tCablePath.value.dispose();
         this.cache.clear();
     }

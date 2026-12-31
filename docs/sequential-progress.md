@@ -4659,3 +4659,16 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - **innertkirchen-iseltwald goes straight on** at km 13.2 along edge 1068, the road the map has there, in place of 121 m round by the ramps with a closure and yellow lines. `tools/world/straighten.mjs` changes the ride's path of a built folder with no import: the junctions between the two nodes, every distance past them, the bend into the new road eased, the seals. The old way is an ordinary side road.
 - The leg is 47 m shorter, so its board is v2 (`WorldTour.BOARDS`, `tools/world/boards.json`, `functions/world-courses.json`, `functions/world-gates.json`). A record on it needs the functions deploy.
 - **Nobody walks on water** (`OnFootSession.inWater`): a lake or river by the zones between the 8 m nodes, as its shore is drawn, and a stream of 1.5 m or more. A road, a way or a stop's paving over water is dry.
+
+## Railway banks, trains on their tracks, a stream that blends, the lake in the sun (2026-12-31)
+
+- **Trains keep to the tracks**: on a double track they rode its centre line, with the rails 1.9 m to each side. They keep to the left one now (`WorldRail.pathAt`), and the two draw together where the line goes on as one (`gapOf`). A track in the bed of another is not drawn (`hideDoubled`). `tests/unit/rail-trains.test.js`: every bogie of every route within 0.45 m of a drawn track, but for a step of at most 1.95 m at a joint.
+- **The bank at km 10.6 of lauterbrunnen-grindelwald**: the line lay half inside the hairpin as a level crossing with no road over it. `tools/world/railline.mjs` lays a stretch of a piece anew in place (samples 88 to 108 of piece 97, 8.3 m at the most).
+- **A bank is one piece** (`RailMesh.bankDown`): its runs are worked out over the rows of the stretches beside it as well (`BANK_PAD`), a gap of up to `WALL_GAP` rows in the wall along a road is closed, and its end beside an opening has a face out to its foot.
+- **A bridge of the map under 9 m is a culvert** (`WorldRail.closeCulverts`): over Grindelwald, 3 m of trough stood between two blocks of stone 8 m long. An abutment's top follows the track's slope.
+- **The camera** keeps under a railway's deck as under a road's (`WorldRail.soffitOver` in `WorldEnvironment.overheadY`).
+- **A brook that runs into a river** takes its colour over the last 30 m and fades out over its edge (`Streams.meet`). A brook as wide as the river at its mouth was not joined at all.
+- **Ropes of the cable cars cast shadows** (`ropeShadowGeometry`): a strip 13 cm wide in the shadow maps alone, as a line casts none.
+- **Flicker**: the two faces of the lots' guard rail lay in one plane (`RAIL.steelM` apart now); a far roof is drawn a few depth steps nearer than its walls, and far houses differ in height by up to 0.4 m; a house's footing ends 2 cm over the foot of its walls (`Scenery.footTop`).
+- **From Iseltwald to Interlaken the sun shines**, with storm clouds over the ridges (`towers` in a look, on the sky's panorama: no cost a frame). A lake's flat shore is sand and gravel (`TerrainMesh.shoreShares`).
+- **The group keeps up better** (`GROUP.keepUp`): its engines pull 1.2 times as hard, up to 1.6 times from 25 to 110 m behind the player, and there its slowest corners as its quickest.

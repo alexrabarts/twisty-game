@@ -310,12 +310,18 @@ describe('late summer', () => {
         }
     });
 
-    test('a brook ends where the water of the river it runs into begins', () => {
+    test('a brook runs into the river, fades out over its edge and takes its colour', () => {
         const river = run([[0, -200, 5], [0, 200, 4]], [100, 100]), brook = run([[90, 0, 12], [0, 0, 5]], [5, 5]);
         const [wide, small] = Streams.lateSummer(decode([river, brook]));
         const end = small.x[small.n - 1];
-        expect(end).toBeGreaterThan(wide.width[0] * 0.3);
-        expect(end).toBeLessThan(wide.width[0] / 2);
+        expect(end).toBeGreaterThan(0);
+        expect(end).toBeLessThan(wide.width[0] * (Streams.MEET.in + 0.02));
+        expect(small.into.run).toBe(0);
+        const runs = [{ ...wide, milk: wide.width.map(() => 0.8) }, small], edge = wide.width[0] * Streams.MEET.edge, at = d => Streams.meet(runs, small, d, 0);
+        expect(at(edge + 0.5).cover).toBe(1);
+        expect(at(end).cover).toBeLessThan(0.05);
+        expect(at(edge - 0.1).milk).toBeCloseTo(0.8);
+        expect(at(edge + Streams.MEET.milkM + 1).milk).toBe(0);
     });
 
     test('a tree keeps out of a dry brook\'s bed, and grass grows in it', async () => {
