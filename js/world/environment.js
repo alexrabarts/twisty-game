@@ -4672,6 +4672,7 @@ class WorldEnvironment {
         if (this.roadSigns) this.roadSigns.dispose();
         if (this.rail) this.rail.dispose();
         if (this.access) this.access.dispose();
+        if (this.airbase) this.airbase.dispose();
         this.group.traverse(o => {
             if (o.isInstancedMesh) o.dispose();
             if (o.geometry) o.geometry.dispose();

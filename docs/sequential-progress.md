@@ -4729,3 +4729,8 @@ The road that passes over the ride's last bend before the lookout hung in the ai
   - it had no share of scrub or of sandy shore: `TerrainMesh.sharesAt`, in a `scrub` attribute;
   - its colour was the nearest node's, now the one between the nodes (`landColor` in `WorldEnvironment.edgeFoot`).
 - `verge-light.test.js` holds the light to the land mesh's normals and the shares over a tile's edge.
+
+## The Hornet's last faults (2026-12-31)
+
+- `hornet.glb` is made again from the script as committed: the strake meets the wing, the canopy is lower (10,088 triangles).
+- Its near and light bodies change by the dither over 370 to 470 m (ModelFade), not in one frame. The world's end lets go of the airfield.
