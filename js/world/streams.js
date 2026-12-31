@@ -270,9 +270,10 @@ class Streams {
         return tiles;
     }
 
-    // Whether (x, z) is in the water of a stream, or within `more` metres of it: nothing grows or stands there
+    // Whether (x, z) is in the water of a stream, or within `more` metres of it: nothing grows or stands there. With
+    // `least`, a stream narrower than that is not counted (one a walker steps over)
     static get HASH_M() { return 16; }
-    static wet(streams, x, z, more = 0) {
+    static wet(streams, x, z, more = 0, least = 0) {
         if (!streams) return false;
         const cell = Streams.HASH_M, { runs, hash } = streams;
         for (let cx = Math.floor((x - more) / cell); cx <= Math.floor((x + more) / cell); cx++) {
@@ -280,6 +281,7 @@ class Streams {
                 const list = hash.get(cx * 65536 + cz);
                 if (list) for (let k = 0; k < list.length; k += 2) {
                     const run = runs[list[k]], i = list[k + 1], dx = run.x[i + 1] - run.x[i], dz = run.z[i + 1] - run.z[i], l = dx * dx + dz * dz;
+                    if (run.width[i] < least) continue;
                     const t = l ? Math.max(0, Math.min(1, ((x - run.x[i]) * dx + (z - run.z[i]) * dz) / l)) : 0;
                     if (Math.hypot(run.x[i] + dx * t - x, run.z[i] + dz * t - z) < run.width[i] / 2 + more) return true;
                 }

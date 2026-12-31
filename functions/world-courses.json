@@ -176,22 +176,22 @@
     ],
     "floorMs": 109623
   },
-  "world-innertkirchen-iseltwald-v1": {
+  "world-innertkirchen-iseltwald-v2": {
     "kind": "stage",
     "gates": 8,
-    "metres": 17176,
-    "floorMs": 205253,
+    "metres": 17130,
     "gateFloorsMs": [
-      26863,
-      29533,
-      21362,
-      20780,
-      20811,
-      20563,
-      21461,
-      20719,
-      23161
-    ]
+      26886,
+      29538,
+      21363,
+      20779,
+      20809,
+      20561,
+      20595,
+      20717,
+      23160
+    ],
+    "floorMs": 204408
   },
   "world-iseltwald-lauterbrunnen-v1": {
     "kind": "stage",

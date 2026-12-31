@@ -4653,3 +4653,9 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - A stone behind the camera is drawn for its shadow up to 30 m (20). A cow keeps its shadow past 70 m, where its far shape takes over.
 - Cost on furka-hospental at 0.75, 65 more casters, on and off in turns: -6 to +2.5 ms of 37 with the laptop under load, no difference to be told from the noise.
 - After the release before this one (leaves, GIFs, tunnel tracks) 14 of 16 long test files pass; `world-meshes` 77/78 and `world-build-steps` 11/14 fail as before it.
+
+## Straight on at Unterbach, no walking on water (2026-12-31)
+
+- **innertkirchen-iseltwald goes straight on** at km 13.2 along edge 1068, the road the map has there, in place of 121 m round by the ramps with a closure and yellow lines. `tools/world/straighten.mjs` changes the ride's path of a built folder with no import: the junctions between the two nodes, every distance past them, the bend into the new road eased, the seals. The old way is an ordinary side road.
+- The leg is 47 m shorter, so its board is v2 (`WorldTour.BOARDS`, `tools/world/boards.json`, `functions/world-courses.json`, `functions/world-gates.json`). A record on it needs the functions deploy.
+- **Nobody walks on water** (`OnFootSession.inWater`): a lake or river by the zones between the 8 m nodes, as its shore is drawn, and a stream of 1.5 m or more. A road, a way or a stop's paving over water is dry.
