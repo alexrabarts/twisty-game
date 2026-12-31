@@ -57,6 +57,10 @@ class WorldDams {
     static get RIDE_FACE_M() { return 1.5; }
     // A road's verge (RoadSurface.VERGE_M)
     static get VERGE_M() { return 1.1; }
+    // A dam's wall beside the ride stands this far off its carriageway (m), and the railing on it ends where the ride has
+    // come up to this far under the crest
+    static get OFF_RIDE_M() { return 0.45; }
+    static get LEVEL_M() { return 0.35; }
     // The lake against an upstream face: the first water node within LAKE_M upstream of a row, at the reservoir's level
     // (within LAKE_LEVEL_M of the data's); WorldDams.flood makes the land between it and the face lake
     static get LAKE_M() { return 40; }
@@ -151,6 +155,13 @@ class WorldDams {
             const u = data.up[k], d = data.down[k];
             rows.push({ u: [u[0], u[1]], d: [d[0], d[1]], zu: u[2], zd: d[2] });
         }
+        // (the mapped outline steps by up to a metre from row to row: beside the ride the parapet on it ran in kinks. The
+        // rows elsewhere stay as mapped, where the lake meets the face)
+        const beside = rows.map(row => !!rideAt && [0, 2, 4, 6, 8].some(m => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, z]) => rideAt(row.u[0] + x * m, row.u[1] + z * m) !== null)));
+        for (let pass = 0; pass < 2; pass++) {
+            const was = rows.map(row => row.u);
+            for (let k = 1; k + 1 < n; k++) if (beside[k]) rows[k].u = [0, 1].map(i => (was[k - 1][i] + 2 * was[k][i] + was[k + 1][i]) / 4);
+        }
         // Across each row: square to the crest (a row along the crest ran out past the abutment into the rock, and
         // rows that followed the outline's foot crossed)
         const side = [];
@@ -218,8 +229,19 @@ class WorldDams {
             // (the ride's verge may hold the crest road's edge, the two side by side: the row reaches the road's far
             // edge, never past the ride's verge into its carriageway)
             row.ride = rides.length ? Math.min(...rides) : null;
+            row.rideY = null;
+            if (row.ride !== null) {
+                // (its verge's own edge, between the last place clear of it and the first in it: read to a step of 1.3 m the
+                // wall beside the ride went in and out by as much, and stood on its white line)
+                const on = t => rideAt(row.u[0] + row.a[0] * t, row.u[1] + row.a[1] * t);
+                let lo = Math.max(0, row.ride - 1.5), hi = row.ride;
+                if (on(lo) !== null) hi = lo;
+                for (let i = 0; i < 8 && hi - lo > 0.01; i++) { const m = (lo + hi) / 2; if (on(m) === null) lo = m; else hi = m; }
+                row.ride = hi;
+                row.rideY = on(hi);
+            }
             const under = roads.filter(([t, y]) => y < top - WorldDams.UNDER_ROAD_M && (!row.road || t > row.road.t1)).map(([t]) => t);
-            if (row.ride !== null) under.push(Math.max(row.ride, Math.min(row.road ? row.road.t1 : 0, row.ride + WorldDams.VERGE_M)));
+            if (row.ride !== null) under.push(Math.max(row.ride, Math.min(row.road ? row.road.t1 : 0, row.ride + WorldDams.VERGE_M - WorldDams.OFF_RIDE_M)));
             row.stop = under.length ? Math.min(...under) : null;
             row.H = row.road ? Math.min(crest, row.road.y - WorldDams.ROAD_SINK_M) : crest;
         });
@@ -229,6 +251,16 @@ class WorldDams {
         while (rows.length > 2 && lost(rows[rows.length - 1])) rows.pop();
         while (rows.length > 2 && lost(rows[0])) rows.shift();
         n = rows.length;
+        // (the wall beside the ride in one easy line: each row no farther out than the mean of the least about it)
+        const width0 = width, out = rows.map(row => (row.ride !== null && row.stop !== null ? row.stop : Math.max(width0, row.stop || 0)));
+        const least = out.map((_, k) => Math.min(...out.slice(Math.max(0, k - 1), k + 2)));
+        rows.forEach((row, k) => {
+            row.cap = null;
+            if (!rows.slice(Math.max(0, k - 3), k + 4).some(q => q.ride !== null)) return;
+            const near = least.slice(Math.max(0, k - 2), k + 3), mean = near.reduce((a, b) => a + b, 0) / near.length;
+            row.cap = Math.min(out[k], mean);
+            if (row.stop !== null) row.stop = Math.min(row.stop, row.cap);
+        });
         // (each row's crest no higher than a road's row plus CREST_GRADE of the way along to it: the crest takes a ramp
         // down to a road that leaves the dam lower, and keeps its own height elsewhere)
         const along = [0];
@@ -301,6 +333,7 @@ class WorldDams {
                 c1 = Math.max(Math.min(c1, row.stop), c0 + 0.5);
                 row.L = Math.min(row.L, row.stop);
             }
+            if (row.cap !== null) c1 = Math.max(Math.min(c1, row.cap), c0 + 0.5);
             row.L = Math.max(row.L, c1);
             row.c0 = c0;
             row.c1 = c1;
@@ -780,7 +813,9 @@ class WorldDams {
             for (let j = 0; j + 1 < sa.length; j++) {
                 const part = sa[j + 1][2] === 'toe' ? 'toe' : sa[j][2] === 'up' && sa[j + 1][2] === 'up' ? 'up' : sa[j + 1][2] === 'fin' ? 'up' : sa[j + 1][2];
                 const pa0 = at(a, sa[j][0], sa[j][1]), pa1 = at(a, sa[j + 1][0], sa[j + 1][1]), pb0 = at(b, sb[j][0], sb[j][1]), pb1 = at(b, sb[j + 1][0], sb[j + 1][1]);
-                const color = part === 'down' ? [tint(base, stain(a, k, sa[j][1])), tint(base, stain(b, k + 1, sb[j][1])), tint(base, stain(b, k + 1, sb[j + 1][1])), tint(base, stain(a, k, sa[j + 1][1]))] : part === 'up' && wall ? tint(base, 0.93) : base;
+                // (where the crest road joins the ride its ribbon gives way to the ride's: the crest itself is its surface there)
+                const paved = part === 'crest' && a.ride !== null && b.ride !== null && a.road && b.road;
+                const color = paved ? [0.3, 0.3, 0.31] : part === 'down' ? [tint(base, stain(a, k, sa[j][1])), tint(base, stain(b, k + 1, sb[j][1])), tint(base, stain(b, k + 1, sb[j + 1][1])), tint(base, stain(a, k, sa[j + 1][1]))] : part === 'up' && wall ? tint(base, 0.93) : base;
                 const spillFace = !far && a.spill && b.spill && part === 'down';
                 const kindOf = part === 'crest' ? 'plain' : 'pier', lookOf = spillFace ? 'smooth' : look;
                 // (a pier's metres down from the crest: the streaks are darkest under it)
@@ -872,7 +907,10 @@ class WorldDams {
             }
             // the upstream parapet: concrete, its top a coping
             WorldDams.block(out, [at(a, 0, a.H), at(b, 0, b.H), at(b, P.w, b.H), at(a, P.w, a.H)], P.h, concrete, 'parapet', 'board');
-            // the downstream upstand and its railing, on the crest's edge
+            // the downstream upstand and its railing, on the crest's edge (none where the ride runs level beside it: the
+            // two roads are one there)
+            const open = row => row.rideY !== null && row.H - row.rideY < WorldDams.LEVEL_M;
+            if (open(a) && open(b)) continue;
             const ea = a.c1, eb = b.c1;
             WorldDams.block(out, [at(a, ea - P.w, a.H), at(b, eb - P.w, b.H), at(b, eb, b.H), at(a, ea, a.H)], P.upstand, concrete, 'parapet', 'board');
             const ra = at(a, ea - P.w / 2, a.H + P.upstand), rb = at(b, eb - P.w / 2, b.H + P.upstand), lift = P.rail - P.upstand;

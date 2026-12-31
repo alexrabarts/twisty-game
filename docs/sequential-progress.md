@@ -4764,3 +4764,15 @@ The bike lifted its front by itself each time it passed 11 mph. A wheelie starts
 down until the next blur. Shift now follows the `shiftKey` of every key and pointer event, a key pressed with Cmd rides
 nothing, letting go of Cmd lets go of every key, and one press lifts the front for a second at the most
 (`tests/unit/input-stuck-keys.test.js`).
+
+## The Räterichsboden wall and the black specks (2026-12-31)
+
+- The dam's downstream wall runs beside the ride at guttannen-grimsel km 10.7. Its edge was read off the ride in steps of
+  1.3 m and could stand on the white line. It is now read to a centimetre, eased, and kept 0.45 m off the carriageway
+  (`WorldDams.OFF_RIDE_M`); the railing ends where the two roads are level.
+- The map lays the crest road (edge 600) against the ride with no room for a wall. `tools/world/aside.mjs worlds/haslital 600`
+  moved it up to 1.4 m to the lake, and rows 119 to 129 of the dam's `up` in `js/world/dam-data.js` were moved with it by
+  hand: move them again after `tools/dams/extract.mjs`. Heights stay.
+- Black specks round the tunnels, seen from 800 m in the mist: a land node whose triangles are all clipped away had a normal
+  of no length, which is no number in the shader. Every such point now has one (`tests/unit/terrain-normals.test.js`).
+- `world-dams` is 20 of 21, as on main (7A28909D, front 21 against 20).
