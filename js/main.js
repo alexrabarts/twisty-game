@@ -2609,6 +2609,7 @@ class Game {
         if (world) {
             // A world's boom follows the route behind the bike, not the bike's yaw, with springs; in a hairpin it
             // pulls back and up, and the land shortens it (WorldCamera.update)
+            this.cameraStep = deltaTime;
             const placed = this.worldCamera.update(this.worldCameraInput(vehiclePos, currentMode, lerpFactor), deltaTime);
             this.currentCameraPos.set(placed.x, placed.y, placed.z);
         } else {
@@ -2795,7 +2796,10 @@ class Game {
         swing.lookFollow = Math.min(this.cameraLerpFactor * 1.5, 1);
         input.aspect = this.camera.aspect;
         input.fov = (mode.type === 'far' ? 70 : 75) + (v.speed / v.maxSpeed) * 10;
-        if (this.drive) this.drive.view(input);
+        if (this.drive) {
+            input.yaw = Number.isFinite(v.renderYawAngle) ? v.renderYawAngle : v.yawAngle;
+            this.drive.view(input, this.cameraStep);
+        }
         return input;
     }
 
@@ -4887,9 +4891,11 @@ class Game {
                     const t = bike.footT;
                     group.rotation.z -= Vehicle.LEFT * Vehicle.FOOT_LEAN * t * t * (3 - 2 * t);
                 }
+                Vehicle.lightTail(bike.brakeLight.material, !at.parked && brakesOn(r, at.speed, dt));
             } else {
                 bike.currentSpeed = at.speed;
                 bike.leanAngle = at.lean;
+                if (bike.setBrakes) bike.setBrakes(!at.parked && brakesOn(r, at.speed, dt));
                 group.position.set(at.x, at.y, at.z);
                 group.rotation.set(0, at.heading, r.stood ? 0 : at.lean);
             }

@@ -3071,10 +3071,25 @@ class Traffic {
 // 2026-12-16: the group tests hold with it on (docs/sequential-progress.md, "The group riders as real bikes: on")
 Traffic.realRiders = true;
 
+// Whether a vehicle's brake lamps are on at `speed` (m/s), read from how it slows, since most of what slows the traffic only
+// sets its speed: harder than a lifted throttle does, or stood in a queue. They stay on for a moment, so a speed that
+// comes down in steps does not flicker them
+const BRAKE_LAMPS = { slowsMs2: 0.8, standsMs: 0.3, holdS: 0.3 };
+function brakesOn(v, speed, dt) {
+    const was = v.lampSpeed === undefined ? speed : v.lampSpeed;
+    if (!(dt > 0)) return !!v.lampS;
+    v.lampSpeed = speed;
+    v.lampS = speed < BRAKE_LAMPS.standsMs || (was - speed) / dt > BRAKE_LAMPS.slowsMs2 ? BRAKE_LAMPS.holdS : Math.max(0, (v.lampS || 0) - dt);
+    return v.lampS > 0;
+}
+
 class Car {
     // The glow of a car's headlamps (emissiveIntensity): as built by day, and switched on, over the bloom threshold
     static get LAMP_DAY() { return 0.8; }
     static get LAMP_ON() { return 2.4; }
+    // and of the red lamps at the back: the tail light, and the brakes
+    static get BRAKE_OFF() { return 0.3; }
+    static get BRAKE_ON() { return 2; }
 
     constructor(scene, environment, options) {
         this.scene = scene;
@@ -3342,6 +3357,7 @@ class Car {
             metalness: 0.2
         });
 
+        this.brakeLamp = taillightMaterial;
         const leftTaillight = new THREE.Mesh(taillightGeometry, taillightMaterial);
         leftTaillight.position.set(0.45, 0.6, -2.12);
         leftTaillight.castShadow = true;
@@ -3629,23 +3645,8 @@ class Car {
         // Move along the road
         const segmentLength = this.environment.route.unitM;
         
-        // Store previous speed for brake light logic
-        if (!this.previousSpeed) this.previousSpeed = this.currentSpeed;
-        const speedChange = this.currentSpeed - this.previousSpeed;
-        
-        // Brake lights when decelerating
-        if (speedChange < -0.5) {
-            this.leftRearIndicator.material.emissive.setHex(0xff0000);
-            this.leftRearIndicator.material.emissiveIntensity = 1.0;
-            this.rightRearIndicator.material.emissive.setHex(0xff0000);
-            this.rightRearIndicator.material.emissiveIntensity = 1.0;
-        } else if (this.indicatorState === 'off') {
-            this.leftRearIndicator.material.emissiveIntensity = 0;
-            this.rightRearIndicator.material.emissiveIntensity = 0;
-        }
-        
-        this.previousSpeed = this.currentSpeed;
-        
+        this.setBrakes(brakesOn(this, this.currentSpeed, deltaTime));
+
         // A world car slows for the bends ahead and moves along its lane line; a leg's moves a share of its segment
         const route = this.environment.route;
         let segmentsToMove;
@@ -3727,6 +3728,14 @@ class Car {
         this.updatePosition();
     }
     
+    // The brake lamps on or off: the red lamps at the back, a material of the car's own (js/carmodels.js), as a uniform only
+    setBrakes(on) {
+        if (this.brakesLit === on && this.brakesModelled === !!this.modelled) return;
+        this.brakesLit = on;
+        this.brakesModelled = !!this.modelled;
+        if (this.brakeLamp) this.brakeLamp.emissiveIntensity = on ? Car.BRAKE_ON : Car.BRAKE_OFF;
+    }
+
     // Headlamps on or off. Only the lamps' emissive strength changes, a uniform: no light is added and no program is
     // compiled, so rain arriving costs no frame. The modelled car's lamps are new materials, so its swap is followed.
     setHeadlights(on) {
@@ -3918,6 +3927,10 @@ class RoadBike extends Car {
     }
 
     setHeadlights() {}
+
+    setBrakes(on) {
+        if (this.rider) Vehicle.lightTail(this.rider.brakeLight.material, on);
+    }
 }
 
 class AIMotorcycle {
@@ -4706,14 +4719,7 @@ class AIMotorcycle {
         // A world rider eases toward what the pack asks, no faster than it can brake for the bends ahead
         if (world) this.currentSpeed = laneSpeed(route, this, previousSpeed, this.currentSpeed, this.drive || LANE_DRIVE.bike, deltaTime);
 
-        this.isBraking = this.currentSpeed < previousSpeed;
-        if (this.isBraking) {
-            this.brakeLight.material.emissive.setHex(0xff0000);
-            this.brakeLight.material.emissiveIntensity = 1.0;
-        } else {
-            this.brakeLight.material.emissive.setHex(0x000000);
-            this.brakeLight.material.emissiveIntensity = 0;
-        }
+        this.setBrakes(brakesOn(this, this.currentSpeed, deltaTime));
         
         if (this.overtaking && world) {
             // A world pass runs over PASS_M of road, not a fixed time: at hairpin speed a timed swing crossed 2 m in a few metres
@@ -5002,6 +5008,11 @@ class AIMotorcycle {
         }
     }
     
+    setBrakes(on) {
+        this.isBraking = on;
+        Vehicle.lightTail(this.brakeLight.material, on);
+    }
+
     checkCollision(playerPosition) {
         const dx = this.bikeGroup.position.x - playerPosition.x;
         const dy = this.bikeGroup.position.y - playerPosition.y;

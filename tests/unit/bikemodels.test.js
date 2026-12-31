@@ -335,7 +335,7 @@ describe.each(IDS)('swapping the model of %s', id => {
         // The rider's own lean into the turn, as that rider does it (tests/unit/rider-lean.test.js)
         expect(vehicle.rider.rotation.z).toBeCloseTo(game.Vehicle.riderLean(0.4, vehicle.character.bodyLean).roll, 12);
         expect(vehicle.brakeLight.material.emissive.getHex()).toBe(0xff0000);
-        expect(vehicle.brakeLight.material.emissiveIntensity).toBe(1);
+        expect(vehicle.brakeLight.material.emissiveIntensity).toBe(game.Vehicle.BRAKE_LIGHT_INTENSITY);
         expect(vehicle.brakeLight.material).not.toBe(vehicle.palette.paint);
 
         vehicle.currentBrakeInput = 0;
@@ -688,7 +688,7 @@ describe.each([
         vehicle.speed = 30;
         vehicle.currentBrakeInput = 1;
         vehicle.updateMesh();
-        expect(vehicle.brakeLight.material.emissiveIntensity).toBe(1);
+        expect(vehicle.brakeLight.material.emissiveIntensity).toBe(game.Vehicle.BRAKE_LIGHT_INTENSITY);
     });
 });
 

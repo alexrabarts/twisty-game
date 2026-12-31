@@ -154,6 +154,7 @@ class Traced(Body):
         self.roof_half, self.bow = body["roof_half"], along(body["bow"])
         self.round, self.power, self.waist = body.get("round", 0.045), body.get("power", 2.4), body.get("waist", 0.985)
         self.lean = body.get("lean", 0.955)
+        self.hips = Curve(sorted(along(body["hips"]))) if "hips" in body else None
         # (where the sides stop standing back towards the front: a screen that starts behind the middle of the car needs its own,
         # or the sections there lie over each other)
         self.turn = body.get("turn", 0.0)
@@ -217,6 +218,13 @@ class Traced(Body):
             (w8 * 0.52, top - mix(r * 0.05, 0.006)),
             (0.0, top),
         ]
+        # Hips (z, 0 to 1): the cabin stands in from the wings, a shelf runs out from under the glass to their crest, and the
+        # wing falls from there past the wheel. Without it the side goes from sill to roof in one curve
+        hip = self.hips(side) if self.hips else 0.0
+        if hip > 0:
+            to = lambda i, x, y: (pts[i][0] + (x - pts[i][0]) * hip, pts[i][1] + (y - pts[i][1]) * hip)
+            pts[4], pts[5], pts[6] = to(4, w, sill + 0.6 * h), to(5, w * 0.957, sill + 0.8 * h), to(6, w * 0.775, belt - 0.07)
+            pts[7], pts[8] = to(7, min(w7, w * 0.645), pts[7][1]), to(8, min(w8, w * 0.545), pts[8][1])
         # The bonnet (and the deck) between the crests of the wings: the silhouette is the wings', the middle lies lower
         for z0, z1, reach, dip in self.car.body.get("dips", ()):
             if z0 < z < z1:
@@ -732,7 +740,7 @@ def look(k, car, joined):
             if z == car.axles[0] and side > 0:
                 continue
             copy = rolling.copy()
-            copy.location = B((side * car.track, car.tyre, z))
+            copy.location = B((side * (getattr(car, "rear_track", car.track) if z < 0 else car.track), car.tyre, z))
             copy.rotation_euler = (0, 0, 0 if side > 0 else math.pi)
             k.scene.collection.objects.link(copy)
     bpy.context.view_layer.update()

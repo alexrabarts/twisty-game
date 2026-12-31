@@ -4,7 +4,8 @@
 // `fire` degrees of the 720 of a cycle at which each cylinder fires, `levels` how strong each is; `cc`; `idle`, `top` rpm;
 // `pipes` which cylinders share a silencer; `primary`, `tail` metres of pipe; `can` Hz the silencer lets through, `open` how
 // much passes it whole; `box` the airbox's note, `runner` metres of intake, `induction` the level of the intake; `rough`
-// how uneven the firing is, `mech` the valve gear, `diesel` the knock, `pops` fuel that goes off in the pipe
+// how uneven the firing is, `mech` the valve gear, `diesel` the knock, `pops` fuel that goes off in the pipe, `deep` how far it
+// is a car, `banks` how loud each silencer is
 Sound.MOTORS = (() => {
     const rows = {
         // --- the layouts
@@ -21,10 +22,10 @@ Sound.MOTORS = (() => {
         v4twin: { fire: [0, 90, 290, 380], levels: [1, 0.96, 0.95, 0.92], cc: 1103, idle: 1450, top: 14500, pipes: [[0, 1], [2, 3]], primary: 0.38, tail: 0.4, uneven: 0.05, can: 2200, open: 0.6, box: 180, runner: 0.14, induction: 0.7, rough: 0.05, mech: 0.05, pops: 1 },
 
         // --- the cars' layouts
-        carfour: { like: 'four', cc: 1800, idle: 800, top: 6800, primary: 0.45, tail: 2.2, can: 750, open: 0.12, box: 95, runner: 0.35, induction: 0.35, rough: 0.03, mech: 0.02, pops: 0.1 },
-        carsix: { fire: [0, 120, 240, 360, 480, 600], levels: [1, 0.96, 0.98, 0.94, 0.97, 0.95], cc: 2500, idle: 700, top: 6800, pipes: [[0, 2, 4], [1, 3, 5]], primary: 0.45, tail: 2.2, can: 850, open: 0.16, box: 100, runner: 0.38, induction: 0.45, rough: 0.025, mech: 0.02, pops: 0.15 },
+        carfour: { like: 'four', deep: 0.9, cc: 1800, idle: 800, top: 6800, primary: 0.45, tail: 2.2, can: 750, open: 0.12, box: 95, runner: 0.35, induction: 0.35, rough: 0.03, mech: 0.02, pops: 0.1 },
+        carsix: { deep: 0.85, banks: [1, 0.72], fire: [0, 120, 240, 360, 480, 600], levels: [1, 0.96, 0.98, 0.94, 0.97, 0.95], cc: 2500, idle: 700, top: 6800, pipes: [[0, 2, 4], [1, 3, 5]], primary: 0.45, tail: 2.2, can: 850, open: 0.16, box: 100, runner: 0.38, induction: 0.45, rough: 0.025, mech: 0.02, pops: 0.15 },
         // (an air-cooled twin whose pistons rise together)
-        tinytwin: { like: 'twin180', fire: [0, 360], cc: 652, idle: 850, top: 5200, tail: 0.9, can: 900, open: 0.3, box: 130, induction: 0.3, rough: 0.12, mech: 0.12, pops: 0.1 },
+        tinytwin: { like: 'twin180', deep: 0.5, fire: [0, 360], cc: 652, idle: 850, top: 5200, tail: 0.9, can: 900, open: 0.3, box: 130, induction: 0.3, rough: 0.12, mech: 0.12, pops: 0.1 },
         diesel: { like: 'carfour', cc: 2200, idle: 800, top: 4400, can: 520, open: 0.08, induction: 0.2, rough: 0.05, mech: 0.05, diesel: 0.7, pops: 0 },
         bigdiesel: { like: 'carsix', cc: 10500, idle: 560, top: 2100, pipes: [[0, 1, 2, 3, 4, 5]], tail: 3, can: 420, open: 0.08, induction: 0.15, rough: 0.05, mech: 0.05, diesel: 1, pops: 0 },
 
@@ -60,7 +61,7 @@ Sound.MOTORS = (() => {
         hatch05: { like: 'carfour', cc: 1600 }, popup: { like: 'carfour', cc: 1600, top: 7200, tail: 1.6, can: 950, open: 0.2 }, roadster: { like: 'carsix', cc: 2800, open: 0.22 }, longnose: { like: 'carfour', cc: 2000, tail: 1.8, can: 900, open: 0.22 },
         highrev: { like: 'carfour', cc: 1997, idle: 850, top: 9000, tail: 1.6, can: 1200, open: 0.28, induction: 0.7 },
         // (each bank of three has its own manifold, one longer than the other)
-        flatsix: { like: 'carsix', cc: 3800, idle: 780, top: 7400, tail: 1.1, uneven: 0.08, can: 1200, open: 0.3, box: 110, runner: 0.3, induction: 0.7, rough: 0.035, mech: 0.05, pops: 0.5 },
+        flatsix: { like: 'carsix', deep: 0.62, banks: [1, 0.55], cc: 3800, idle: 780, top: 7400, primary: 0.7, tail: 1.9, uneven: 0.1, can: 1050, open: 0.3, box: 95, runner: 0.42, induction: 1, rough: 0.05, mech: 0.05, pops: 0.35 },
         flatsix96: { like: 'flatsix', cc: 3600, top: 6800, mech: 0.11 },
         midlight: { like: 'carfour', cc: 1796, idle: 900, top: 8200, tail: 1, can: 1300, open: 0.35, induction: 0.8 }, tiny: { like: 'tinytwin' }, bubble: { like: 'carfour', cc: 1200, top: 6200 }, crossover: { like: 'carsix', cc: 3000, top: 6500 }, offroader: { like: 'diesel', cc: 2500, top: 4200, mech: 0.08 },
         car: { like: 'carfour' }

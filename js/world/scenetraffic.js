@@ -196,6 +196,7 @@ class SceneTraffic {
             v.playerAt = eye;
             v.wheelRotation = (v.wheelRotation || 0) + at.speed / (v.wheelRadius || 0.32) * dt;
             for (const wheel of v.wheels || []) wheel.rotation.x = v.wheelRotation;
+            if (v.setBrakes) v.setBrakes(brakesOn(v, at.speed, dt));
             v.updatePosition();
             if (v.worldSlot) traffic.showCar(v, null, this.range);
         }

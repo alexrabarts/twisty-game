@@ -290,6 +290,9 @@ class Body:
         k.emit([Vector((-half, floor, z0)), Vector((-half, floor, z1)), Vector((half, floor, z1)), Vector((half, floor, z0))], [(0, 1, 2, 3)], "lining")
         # (narrower at its top, where the sides lean in: a square one showed through the paint)
         top = min(half, abs(self.point(z0, 7.1).x) - 0.08) if shelf > 1.2 else half - 0.04
+        if getattr(self, "hips", None):
+            # (between hips the cabin is narrower than the wings, and the shelf's corners came out through the shoulders)
+            top = min(top, abs(self.point(z0, 6.5).x) - 0.06)
         k.emit([Vector((-half, floor, z0)), Vector((half, floor, z0)), Vector((top, shelf, z0)), Vector((-top, shelf, z0))], [(0, 1, 2, 3)], "lining")
         dz, dy = dash
         k.panel([(dz, dy - 0.22), (dz - 0.02, dy - 0.04), (dz + 0.05, dy), (z1, dy - 0.02), (z1, dy - 0.3)], 0.0, 2 * half - 0.12, "dashboard", bevel=0)
