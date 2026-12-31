@@ -4903,3 +4903,18 @@ The owner: "also add some cyclists in the mountains".
 - Car drivers do not wave; about half of the oncoming motorcycle riders still do. The test that said "half of the drivers and the riders" changed with the request.
 - Cyclists: one group each way instead of two, one or two riders instead of up to three, and a passed group comes back 4 to 7 km ahead instead of 1 to 2. That is about five groups on a leg of 15 km.
 - The loading screen let the canvas show through, and the models are drawn on it once for their shaders while the world loads. It is closed now, over a still picture of the menu, and stays until the ride has drawn a frame of its own. `ride-mode` waits for that.
+
+## The bike rides smoothly when the game takes over (2026-12-31)
+
+The owner: "the bike is wobbly when the game takes over for the cut scenes". Measured at 60 Hz over the ends of nine legs, each taken over in six
+ways (pace 9 to 28 m/s, leaned 14 degrees either way, off its lane): the lean went over and back 2047 times, its way 882 times. Two causes:
+
+- Between 3.5 and 7 m/s the pilot added a handlebar steer divided by the handlebar's share of the turn, which is next to nothing near 7 m/s:
+  the steer went from lock to lock and the lean from 17 degrees to 1 and back twice a second on one steady bend. The scenes now ask
+  for a calm pilot (`order.calm`, `LanePilot.calmSteer`): the steer that holds a lean is known beforehand, the bend is the mean of the next
+  half second, and the handlebar takes over by its share. The group's riding does not ask for it and is as it was.
+- The way over to the rider's lane was one straight line of 14 m, with a corner of up to 12 degrees at each end where the road bends. It now
+  starts along the bike's own heading and follows the road (`EndShot.roadPart`).
+
+After: 851 times, the lean's rate 20.0 degrees a second (rms) for 35.5, and the handlebar over and back 1443 times for 3110. Every ride ends on its
+place. tests/unit/cutscene-smooth.test.js holds it on four roads; 11 of its 21 cases fail on the old code.
