@@ -4196,6 +4196,7 @@ class Game {
          if (tested) this.leanTest.before(this.vehicle);
          else this.vehicle.saveLean = Vehicle.SAVE_LEAN;
          if (typeof LeanLine !== 'undefined') LeanLine.before(this.vehicle, !!tested);
+         this.vehicle.steerByStick = !!this.input.steersByStick;
          this.vehicle.update(deltaTime, told.steer, told.throttle, told.brake, told.wheelie);
          if (tested) {
              this.leanTest.after(this.vehicle, deltaTime);
@@ -5784,8 +5785,12 @@ class Game {
     // The mouse's turn of the view, over the chase camera's own pose. A crash and a big jump have their own camera
     stepMouseLook(dt) {
         const look = this.mouseLook, v = this.vehicle, env = this.environment;
-        if (!look || !look.wanted) return;
+        if (!look) return;
+        // (a controller looks around where there is no mouse too: a phone, a tablet)
+        const pad = this.input && this.input.pad, rides = look.wanted || !!(pad && this.mouseWanted());
+        if (!rides) { if (look.yaw || look.pitch) look.center(); return; }
         if (this.crashCine || this.jumpCine || v.crashed || v.fallingOffCliff) { look.center(); return; }
+        if (pad) look.turn(pad.lookX, pad.lookY, dt);
         look.step(dt, v.speed);
         look.place(this.camera, v.renderPosition || v.position, dt, this.lookBlocked(v.position));
     }

@@ -9,6 +9,8 @@ class MouseLook {
             mouseRad: 0.0022,
             // Still this long on a moving bike (s), the view goes back, with this time constant (s)
             stillS: 3, backS: 0.45,
+            // A controller's right stick held over turns the view this fast (rad/s); let go, it goes back sooner
+            stickYaw: 2.6, stickPitch: 1.5, stickStillS: 1,
             // A bike slower than this (m/s) stands
             standsMps: 0.6,
             // The view up and down (rad), over and under the chase camera's own
@@ -111,6 +113,15 @@ class MouseLook {
         this.yaw = MouseLook.wrap(this.yaw - dx * R.mouseRad);
         this.pitch = Math.max(-R.down, Math.min(R.up, this.pitch - dy * R.mouseRad));
         this.still = 0;
+    }
+
+    // A controller's stick, once a frame: x to the right and y down, -1 to 1
+    turn(x, y, dt) {
+        if (!x && !y) return;
+        const R = MouseLook.RULE;
+        this.yaw = MouseLook.wrap(this.yaw - x * R.stickYaw * dt);
+        this.pitch = Math.max(-R.down, Math.min(R.up, this.pitch - y * R.stickPitch * dt));
+        this.still = R.stillS - R.stickStillS;
     }
 
     static wrap(a) {

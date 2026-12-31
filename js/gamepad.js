@@ -1,6 +1,7 @@
 // GamepadInput: a game controller for riding and for the game's dialogs.
 //
-// Riding: the left stick steers (the d-pad too), the right trigger is the throttle and the left the brake, both by
+// Riding: the left stick steers (the d-pad too): how far it is over is how fast the bike leans. The right stick looks
+// around (MouseLook.turn). Then the right trigger is the throttle and the left the brake, both by
 // how far they are pulled; A lifts the wheel, X puts the bike back (C), Y changes the camera (Z), the bumpers throw
 // on the hill ride (Q, E), and the menu button pauses. In a dialog the stick or the d-pad moves the focus, A presses,
 // B goes back; in the name entry up and down turn the last letter, right adds one, left takes one off.
@@ -14,8 +15,6 @@
 class GamepadInput {
     static get DEADZONE() { return 0.14; }
     static get TRIGGER_DEADZONE() { return 0.05; }
-    // How much of the stick's answer is cubic: gentle near the centre, where a line through a bend is held
-    static get CURVE() { return 0.45; }
     static get REPEAT_MS() { return 420; }
     static get REPEAT_NEXT_MS() { return 130; }
     static get LETTERS() { return 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; }
@@ -61,6 +60,9 @@ class GamepadInput {
 
     zero() {
         this.steer = this.throttle = this.brake = this.wheelie = 0;
+        // The right stick (right and down are positive), and whether the steer is the stick's and not the d-pad's
+        this.lookX = this.lookY = 0;
+        this.byStick = false;
     }
 
     // -1 (left) to 1 (right) of a stick, with its dead centre taken out and the rest spread over the whole range
@@ -68,8 +70,7 @@ class GamepadInput {
         const v = Math.max(-1, Math.min(1, Number(value) || 0)), dead = GamepadInput.DEADZONE;
         const size = Math.abs(v);
         if (size <= dead) return 0;
-        const t = (size - dead) / (1 - dead), k = GamepadInput.CURVE;
-        return Math.sign(v) * ((1 - k) * t + k * t * t * t);
+        return Math.sign(v) * (size - dead) / (1 - dead);
     }
 
     static trigger(button) {
@@ -196,7 +197,9 @@ class GamepadInput {
         });
         const live = index => this.held.has(index) && !this.stale.has(index);
         const x = GamepadInput.stick(pad.axes[0]), y = GamepadInput.stick(pad.axes[1]);
-        if (fresh.length || x || y) this.use(true);
+        // (a pad with no standard mapping may have its triggers on these axes)
+        const looks = pad.mapping === 'standard' && pad.axes.length >= 4, lookX = looks ? GamepadInput.stick(pad.axes[2]) : 0, lookY = looks ? GamepadInput.stick(pad.axes[3]) : 0;
+        if (fresh.length || x || y || lookX || lookY) this.use(true);
 
         if (dialog) {
             this.zero();
@@ -214,6 +217,9 @@ class GamepadInput {
 
         // (left is positive to the bike, as the A key is)
         this.steer = live(b.left) ? 1 : live(b.right) ? -1 : x ? -x : 0;
+        this.byStick = !!x && !live(b.left) && !live(b.right);
+        this.lookX = lookX;
+        this.lookY = lookY;
         const pull = index => (live(index) ? GamepadInput.trigger(pad.buttons[index]) : 0);
         if (GamepadInput.nintendo(pad)) {
             const rail = GamepadInput.RAIL;

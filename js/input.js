@@ -258,6 +258,8 @@ class InputHandler {
         if (ease) {
             const keys = this.steerEase.value;
             this.steeringInput = Math.abs(stick) > Math.abs(keys) ? stick : keys;
+            // (a stick says how fast the bike leans, up to the most there is: Vehicle.steerByStick. The d-pad is keys)
+            this.steersByStick = Math.abs(stick) > Math.abs(keys) && (stick !== own || !!(this.pad && this.pad.byStick));
             return this.steeringInput;
         }
         const blend = 1 - Math.pow(1 - this.steeringSmoothing, elapsed * 60);

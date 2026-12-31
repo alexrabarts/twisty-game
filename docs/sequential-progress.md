@@ -5122,3 +5122,11 @@ The owner: "on easy mode, allow entry to roadworks". `RiderGuard` took the open 
 
 - A rider who steers for the works against the help for 0.12 s is let in: into the closed lane, where the road's own edges still hold, or past a diversion's planks, within 45 m of its corner with no help at all.
 - One who does not steer for them is guided past as before.
+
+## 2026-12-31: the right stick looks around, and a stick sets the lean rate
+
+The owner: "right controller stick on gamepad should look around. also, analoge controls should directly control lean rate up to maximum allowed (keep the current max values with the double assist)".
+
+- A standard pad's right stick turns the view as the mouse does (`MouseLook.turn`), on a phone or tablet too. Let go on a moving bike, the view goes back after 1 s (the mouse: 3 s); on a standing one it stays.
+- A stick's steer is now even over its whole way (the cubic part near the centre is gone, on the pad and on the touch stick), and the lean rate is that share of the most a key ever gets: `leanRate` with the help's ×1.5 in it (`Vehicle.steerByStick`). The help adds nothing on top for a stick. Keys, touch buttons and the d-pad are as they were, and so are the grip and lean limits.
+- The headset's controllers steer by the same rule.

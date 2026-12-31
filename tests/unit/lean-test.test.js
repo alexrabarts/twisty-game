@@ -58,6 +58,22 @@ describe('the help', () => {
     });
 });
 
+describe('a stick (Vehicle.steerByStick)', () => {
+    const rate = (u, byStick, out = 0) => { const v = bike({ out, plain: false }); v.steerByStick = byStick; steer(v, u, 6); return v.leanVelocity; };
+
+    test('leans the bike as fast as it is over, and full over as fast as a key ever does with the help', () => {
+        const full = rate(-1, true), key = rate(-1, false), helped = rate(-1, false, 0.5);
+        expect(full).toBeCloseTo(key * (1 + Vehicle.SAVE_LEAN.gain), 3);
+        expect(helped).toBeGreaterThan(key * 1.3);
+        expect(helped).toBeLessThanOrEqual(full + 1e-6);
+        for (const share of [0.25, 0.5, 0.75]) expect(rate(-share, true)).toBeCloseTo(full * share, 1);
+    });
+
+    test('has the same answer wherever the bike is headed', () => {
+        expect(rate(-0.5, true, 0.5)).toBeCloseTo(rate(-0.5, true), 1);
+    });
+});
+
 describe('the calculated path (debug mode draws it: js/leanline.js)', () => {
     test('is where the bike goes: a second of riding ends beside it', () => {
         const v = bike({ out: 0.2 });

@@ -43,6 +43,28 @@ test('a stick at rest, or drifting a little, does not steer; full over is full l
     }
 });
 
+test('the steer grows evenly with the stick, and the ride knows a stick from the d-pad and the keys', () => {
+    expect(GamepadInput.stick(0.57)).toBeCloseTo(0.5, 6);
+    const input = new InputHandler(), ease = { keyS: 0.1, featherS: 0.2, featherGapS: 0.2 };
+    input.pad = game;
+    pad.axes[0] = -0.57;
+    expect(input.getSteeringInput(ease)).toBeCloseTo(0.5, 6);
+    expect(input.steersByStick).toBe(true);
+    pad.axes[0] = 0;
+    set(B.left, 1);
+    expect(input.getSteeringInput(ease)).toBe(1);
+    expect(input.steersByStick).toBe(false);
+});
+
+test('the right stick looks around, and does not where a pad has other things on those axes', () => {
+    pad.axes[2] = 1; pad.axes[3] = -1;
+    game.poll();
+    expect([game.lookX, game.lookY, game.steer]).toEqual([1, -1, 0]);
+    pad.mapping = '';
+    game.poll();
+    expect([game.lookX, game.lookY]).toEqual([0, 0]);
+});
+
 test('the triggers and the stick reach the bike by how far they are pulled; left steers as the A key does', () => {
     const input = new InputHandler();
     input.pad = game;

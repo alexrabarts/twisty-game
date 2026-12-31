@@ -40,6 +40,21 @@ describe('the mouse turns the view', () => {
         expect(after.y).toBeCloseTo(before.y, 4);
     });
 
+    test('a controller\'s stick turns it the same way for as long as it is held, and it goes back when let go on a moving bike', () => {
+        const { look } = page(), mouse = page();
+        mouse.look.want(true);
+        mouse.heard.mousemove({ movementX: 10, movementY: 10 });
+        for (let k = 0; k < 60; k++) { look.turn(0.5, 0.5, 1 / 60); look.step(1 / 60, 20); }
+        expect(look.yaw).toBeCloseTo(-MouseLook.RULE.stickYaw / 2, 2);
+        expect(Math.sign(look.yaw)).toBe(Math.sign(mouse.look.yaw));
+        expect(Math.sign(look.pitch)).toBe(Math.sign(mouse.look.pitch));
+        const held = look.yaw;
+        for (let k = 0; k < 600; k++) { look.turn(0, 0, 1 / 60); look.step(1 / 60, 0); }
+        expect(look.yaw).toBe(held);
+        for (let k = 0; k < 60 * 9; k++) look.step(1 / 60, 20);
+        expect(look.yaw).toBe(0);
+    });
+
     test('the mouse to the right looks right, the mouse up looks up, and the camera stays over the road', () => {
         const { look, heard } = page(), camera = pose();
         look.want(true);
