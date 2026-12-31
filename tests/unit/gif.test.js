@@ -71,6 +71,17 @@ describe('the GIF of a replay', () => {
         expect(back.frames[0].every).toBe(7);
     });
 
+    test('a longer run of close colours makes it smaller, and each pixel stays near its own colour', () => {
+        const w = 200, h = 120, film = picture(w, h, (x, y) => [x + (x * 7 + y * 13) % 9, 90 + y / 2 + (x * 5 + y * 3) % 7, 140]);
+        const made = [0, 1500].map(loss => { const gif = new Gif(w, h, { loss }); gif.learn(film); gif.add(film); return gif.finish(); });
+        expect(made[1].length).toBeLessThan(made[0].length * 0.9);
+        const back = read(made[1]);
+        let most = 0;
+        back.frames[0].out.forEach((c, i) => { for (let k = 0; k < 3; k++) most = Math.max(most, Math.abs(back.colours[c][k] - film[i * 4 + k])); });
+        expect(back.frames[0].out.length).toBe(w * h);
+        expect(most).toBeLessThan(45);
+    });
+
     test('sizes that end a block or a code table at any place are read back whole', () => {
         for (let w = 1; w < 90; w += 1) {
             const gif = new Gif(w, 7), film = picture(w, 7, (x, y) => [(x * 37 + y * 91) % 256, x * y % 256, x * 11 % 256]);

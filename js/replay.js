@@ -359,7 +359,7 @@ const ReplayBar = {
     ],
     // The GIF: pictures of about so many pixels, one every so many hundredths, no longer than this (s, as it plays), from
     // so long before the crash or the jump (s, of the world)
-    GIF: { pixels: 118000, wide: 480, every: 7, mostS: 8, beforeS: 0.8, learns: 8 },
+    GIF: { pixels: 580000, wide: 960, loss: 1500, every: 7, mostS: 8, beforeS: 0.8, learns: 8 },
 
     build(doc, act) {
         const bar = doc.createElement('div');

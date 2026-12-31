@@ -12,7 +12,7 @@ const GpuForest = {
     FLOATS: 20,
     ROOM: 4096,
     // The most trees of a species drawn at each level
-    MOST: { near: 1024, mid: 6144, far: 12288, speck: 32768, leaves: 256, leavesFar: 1024 },
+    MOST: { near: 1024, mid: 6144, far: 12288, speck: 32768, leaves: 256, leavesFar: 1024, sprays: 6144 },
     // How far the near, the mid and the far level reach (m) at the full share, and the share of that a change of level
     // takes. Past the far one a tree is under 20 pixels tall, and most of a valley's stand there
     NEAR_M: 95,
@@ -179,7 +179,7 @@ const GpuForest = {
         const group = new THREE.Group();
         group.name = 'gpu-forest';
         scenery.forest.add(group);
-        return { scenery, group, lists: new Map(), tiles: new Map(), shapes: new Map(), began: performance.now(), stale: true, view: u(new THREE.Matrix4()), eye: u(new THREE.Vector3()), now: u(0), near: u(1), mid: u(1), far: u(1), share: u(1), leaves: u(0), leavesFar: u(0) };
+        return { scenery, group, lists: new Map(), tiles: new Map(), shapes: new Map(), began: performance.now(), stale: true, view: u(new THREE.Matrix4()), eye: u(new THREE.Vector3()), now: u(0), near: u(1), mid: u(1), far: u(1), share: u(1), leaves: u(0), leavesFar: u(0), sprays: [...TreeLeaves.SPRAY.shares, 0].map(() => u(0)) };
     },
 
     drop() {
@@ -219,15 +219,21 @@ const GpuForest = {
                 levels.push({ name, leaf: true });
             }
         }
+        // ...and past them the sprays, which every tree has, in runs of distance that each draw a share of them
+        const sprays = levels.length > 1 && TreeLeaves.SPRAYS[shape.kind] && TreeLeaves.geometry(shape, true);
+        if (sprays && sprays.index.count) TreeLeaves.SPRAY.shares.forEach((share, k) => {
+            lods[`sprays${k}`] = [{ geometry: sprays, material: TreeLeaves.material(shape.kind, true), count: TreeLeaves.sprayCount(sprays, share) }];
+            levels.push({ name: `sprays${k}`, leaf: true, most: G.MOST.sprays, from: s.sprays[k], to: s.sprays[k + 1] });
+        });
         const parts = levels.flatMap((l, k) => lods[l.name].map(part => ({ part, level: k })));
         const call = new THREE.IndirectStorageBufferAttribute(new Uint32Array(parts.length * 5), 1), calls = T.storage(call, 'uint', parts.length * 5);
         const seen = T.instancedArray(levels.length, 'uint').toAtomic();
         list.passes.push(T.Fn(() => { T.atomicStore(seen.element(T.instanceIndex), T.uint(0)); })().compute(levels.length));
         levels.forEach((l, k) => {
-            const top = Math.min(G.MOST[l.name], room), mats = new THREE.StorageInstancedBufferAttribute(top, 16), hues = new THREE.StorageInstancedBufferAttribute(top, 4);
+            const top = Math.min(l.most || G.MOST[l.name], room), mats = new THREE.StorageInstancedBufferAttribute(top, 16), hues = new THREE.StorageInstancedBufferAttribute(top, 4);
             const matsOut = T.storage(mats, 'mat4', top), huesOut = T.storage(hues, 'vec4', top), cast = l.name === 'near';
-            const from0 = l.first || l.name === 'leaves' ? T.float(0) : l.leaf ? s.leaves : l.name === 'mid' ? s.near : l.name === 'far' ? s.mid : s.far;
-            const to = l.last ? T.float(1e6) : l.leaf ? (l.name === 'leaves' ? s.leaves : s.leavesFar) : l.name === 'near' ? s.near : l.name === 'mid' ? s.mid : s.far;
+            const from0 = l.from ? l.from : l.first || l.name === 'leaves' ? T.float(0) : l.leaf ? s.leaves : l.name === 'mid' ? s.near : l.name === 'far' ? s.mid : s.far;
+            const to = l.to ? l.to : l.last ? T.float(1e6) : l.leaf ? (l.name === 'leaves' ? s.leaves : s.leavesFar) : l.name === 'near' ? s.near : l.name === 'mid' ? s.mid : s.far;
             const pick = T.Fn(() => {
                 const at = T.instanceIndex.mul(T.uint(F)).toVar(), foot = from.element(at.add(T.uint(3))).toVar(), a = from.element(at).toVar();
                 const d = foot.xyz.distance(s.eye).toVar();
@@ -342,6 +348,9 @@ const GpuForest = {
         s.share.value = share;
         s.leaves.value = TreeLeaves.reach.value.x = TreeLeaves.NEAR_M * near;
         s.leavesFar.value = TreeLeaves.reach.value.y = TreeLeaves.FAR_M * near;
+        TreeLeaves.spreadAt(near);
+        const { x: all, y: end } = TreeLeaves.spread.value, start = s.leavesFar.value * 0.5;
+        s.sprays.forEach((at, k) => { at.value = k === TreeLeaves.SPRAY.shares.length ? end : Math.min(end, Math.max(start, TreeLeaves.sprayFrom(TreeLeaves.SPRAY.shares[k], all))); });
         s.eye.value.copy(camera.position);
         s.now.value = performance.now() - s.began;
         s.view.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

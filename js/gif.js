@@ -1,9 +1,10 @@
 // An animated GIF made in the page (GIF89a): one palette for the whole film, found by median cut over a few of its
-// pictures (a palette for each would flicker), an ordered dither so a sky keeps its slope of colour, and LZW.
+// pictures (a palette for each would flicker), an ordered dither so a sky keeps its slope of colour, and LZW. The LZW may
+// take a colour close to a pixel's own where that makes a longer run (`loss`): a third less to send, at the same look.
 class Gif {
     // `every` how long a picture stands, in the format's hundredths of a second
-    constructor(width, height, { every = 7 } = {}) {
-        Object.assign(this, { width, height, every, bytes: new Uint8Array(1 << 20), size: 0, count: 0, colours: null });
+    constructor(width, height, { every = 7, loss = 0 } = {}) {
+        Object.assign(this, { width, height, every, loss, bytes: new Uint8Array(1 << 20), size: 0, count: 0, colours: null });
         this.histogram = new Uint32Array(32768);
         this.near = new Int16Array(32768).fill(-1);
     }
@@ -64,6 +65,7 @@ class Gif {
 
     begin() {
         this.colours = Gif.palette(this.histogram);
+        this.kin = this.loss > 0 ? this.colours.map(from => Gif.closest(this.colours, from, this.loss)) : null;
         this.text('GIF89a');
         this.word(this.width); this.word(this.height);
         this.byte(0xf7); this.byte(0); this.byte(0);
@@ -73,13 +75,21 @@ class Gif {
         this.byte(3); this.byte(1); this.word(0); this.byte(0);
     }
 
+    // How far one colour is from another, as the eye has it
+    static apart([r, g, b], [R, G, B]) { return 3 * (r - R) ** 2 + 4 * (g - G) ** 2 + 2 * (b - B) ** 2; }
+
+    // The colours of a palette within `loss` of one, the nearest first, eight at the most, without itself
+    static closest(colours, from, loss) {
+        return colours.map((one, i) => [Gif.apart(from, one), i]).filter(([far, i]) => far <= loss && colours[i] !== from).sort((a, b) => a[0] - b[0]).slice(0, 8).map(([, i]) => i);
+    }
+
     // The palette's colour nearest to one of 32,768, found once
     index(key) {
         if (this.near[key] >= 0) return this.near[key];
         const r = (key >> 10) * 8 + 4, g = (key >> 5 & 31) * 8 + 4, b = (key & 31) * 8 + 4;
         let best = 0, least = Infinity;
         for (let i = 0; i < this.colours.length; i++) {
-            const [R, G, B] = this.colours[i], far = 3 * (r - R) ** 2 + 4 * (g - G) ** 2 + 2 * (b - B) ** 2;
+            const far = Gif.apart([r, g, b], this.colours[i]);
             if (far < least) { least = far; best = i; }
         }
         return (this.near[key] = best);
@@ -116,15 +126,27 @@ class Gif {
                 if (this.size - block === 256) { this.bytes[block] = 255; open(); }
             }
         };
+        const { kin } = this;
+        const place = (key) => {
+            let at = Math.imul(key, 0x9e3779b1) >>> 18;
+            while (keys[at] !== -1 && keys[at] !== key) at = at + 1 & HASH - 1;
+            return at;
+        };
         keys.fill(-1);
         open();
         put(CLEAR);
         let word = pixels[0];
         for (let i = 1; i < pixels.length; i++) {
             const key = word << 8 | pixels[i];
-            let at = Math.imul(key, 0x9e3779b1) >>> 18;
-            while (keys[at] !== -1 && keys[at] !== key) at = at + 1 & HASH - 1;
+            let at = place(key);
             if (keys[at] === key) { word = codes[at]; continue; }
+            // (each pixel is held against its own colour, so what is off never adds up along a run)
+            let run = -1;
+            if (kin) for (const other of kin[pixels[i]]) {
+                const near = place(word << 8 | other);
+                if (keys[near] !== -1) { run = codes[near]; break; }
+            }
+            if (run >= 0) { word = run; continue; }
             put(word);
             if (next < 4096) {
                 keys[at] = key;

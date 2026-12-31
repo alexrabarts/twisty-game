@@ -5631,7 +5631,7 @@ class Game {
         const small = document.createElement('canvas');
         Object.assign(small, { width, height });
         state.saves = state.wrong = null;
-        state.gif = { times, n: 0, next: -1, all: times.length + ReplayBar.GIF.learns, maker: new Gif(width, height, { every: ReplayBar.GIF.every }), paint: small.getContext('2d', { willReadFrequently: true }), width, height };
+        state.gif = { times, n: 0, next: -1, all: times.length + ReplayBar.GIF.learns, maker: new Gif(width, height, { every: ReplayBar.GIF.every, loss: ReplayBar.GIF.loss }), paint: small.getContext('2d', { willReadFrequently: true }), width, height };
         state.gif.paint.imageSmoothingQuality = 'high';
         state.view.ease = 1;
     }
