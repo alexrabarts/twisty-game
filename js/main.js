@@ -4693,6 +4693,8 @@ class Game {
         this.stopScene = new StopScene({ ...shot, stop, route, riders, camera: from, physics: env.physics, search: prep, defer: true });
         // (kept for the leg: a restart rides to the same view, its inputs checked again at the line, StopScene `fits`)
         this.endShotPrep = { env, aspect: shot.aspect, search: this.stopScene.search };
+        // (the cars and the cyclists drive on through the scene, clear of the bikes' ways: SceneTraffic)
+        this.stopScene.traffic = this.traffic && route.laneCurve && typeof SceneTraffic !== 'undefined' ? new SceneTraffic(this.stopScene, this.traffic, route) : null;
         // (the riders that did not keep up arrive later, out of the shot)
         for (const r of this.stopScene.left) if (r.bike.bikeGroup) r.bike.bikeGroup.visible = false;
         // (the parked cars' levels are chosen from the bays the group parks in: the bike itself stays by the finish line,
@@ -4829,6 +4831,7 @@ class Game {
     stepStopScene(dt) {
         const scene = this.stopScene;
         const frame = scene.step(dt);
+        if (scene.traffic) scene.traffic.step(scene.rideT, this.vehicle.position);
         // (the held view settled in the fly-in: its town, and the held view's own land streamed for it, Game.raiseShot)
         if (scene.holdReady && !scene.townShown) {
             this.showShotTown();
