@@ -67,6 +67,7 @@ class InputHandler {
         // A game controller (js/gamepad.js): its values join the keys' in the getters below
         this.pad = typeof GamepadInput !== 'undefined' ? new GamepadInput().listen() : null;
         window.addEventListener('blur', () => this.releaseAllKeys());
+        for (const kind of ['pointermove', 'pointerdown']) window.addEventListener(kind, event => this.syncShift(event));
     }
 
     setupEventListeners() {
@@ -74,6 +75,15 @@ class InputHandler {
             // Typing a leaderboard name must not ride the bike or fire hotkeys
             if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
 
+            this.syncShift(event);
+            // (a shortcut of the system or the browser, a screenshot's Cmd+Shift+4, rides nothing: the Mac sends no keyup
+            // for a key let go while Cmd is down)
+            if (event.metaKey) {
+                this.keys.ShiftLeft = this.keys.ShiftRight = false;
+                this.updateInputs();
+                return;
+            }
+            if (InputHandler.WHEELIE_KEYS.includes(event.code) && !event.repeat) this.wheeliePressedAt = performance.now();
             this.keys[event.code] = true;
             this.advanceSteerEase();
             this.updateInputs();
@@ -130,6 +140,8 @@ class InputHandler {
         });
 
         document.addEventListener('keyup', (event) => {
+            this.syncShift(event);
+            if (/^Meta/.test(event.code || '')) this.keys = {};
             this.keys[event.code] = false;
             this.advanceSteerEase();
             this.updateInputs();
@@ -143,6 +155,18 @@ class InputHandler {
             // frame makes common, would otherwise be lost. clearActions drops presses nobody read.
         });
     }
+
+    // Shift let go where the page could not see it (the Mac's screenshot takes its keyup, and the window keeps its focus)
+    // is up at the next event that says so: held down for good, it lifted the front each time the bike passed 11 mph
+    syncShift(event) {
+        if (event.shiftKey !== false || !(this.keys.ShiftLeft || this.keys.ShiftRight)) return;
+        this.keys.ShiftLeft = this.keys.ShiftRight = false;
+        this.updateInputs();
+    }
+
+    // The keys that lift the front, and how long one press may do it (s): a key held longer lifts it no second time
+    static get WHEELIE_KEYS() { return ['Space', 'ShiftLeft', 'ShiftRight']; }
+    static get WHEELIE_S() { return 1; }
 
     // A lost keyup (Alt-Tab while holding a key) would leave it held forever
     releaseAllKeys() {
@@ -274,7 +298,9 @@ class InputHandler {
         if (this.virtualControls) {
             this.updateInputs();
         }
-        return this.pad ? Math.max(this.wheelieInput, this.pad.wheelie) : this.wheelieInput;
+        const held = this.wheelieInput && this.keys && InputHandler.WHEELIE_KEYS.some(k => this.keys[k]) && !(this.virtualControls && this.virtualControls.getKey('Space'));
+        const keys = held && performance.now() - (this.wheeliePressedAt || 0) > InputHandler.WHEELIE_S * 1000 ? 0 : this.wheelieInput;
+        return this.pad ? Math.max(keys, this.pad.wheelie) : keys;
     }
     
     checkReset() {
