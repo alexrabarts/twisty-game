@@ -120,7 +120,10 @@ class Streams {
                 const was = line.slice();
                 for (let i = 1; i + 1 < line.length; i++) line[i] = (was[i - 1] + 2 * was[i] + was[i + 1]) / 4;
             }
-            const n = rows.x.length, out = { id, n, x: rows.x, z: rows.z, y: rows.y, fall: rows.fall, sx: new Float32Array(n), sz: new Float32Array(n), width: new Float32Array(n), slope: new Float32Array(n), travel: new Float32Array(n), km: new Float32Array(n), milk: new Float32Array(n) };
+            // (`under`: spans of rows where the water runs under a road, a way or a house's ground: tools/streams/channels.mjs)
+            const n = rows.x.length, hidden = new Uint8Array(n);
+            for (const [a, b] of run.under || []) hidden.fill(1, a, b + 1);
+            const out = { id, of: id, from: 0, under: hidden, n, x: rows.x, z: rows.z, y: rows.y, fall: rows.fall, sx: new Float32Array(n), sz: new Float32Array(n), width: new Float32Array(n), slope: new Float32Array(n), travel: new Float32Array(n), km: new Float32Array(n), milk: new Float32Array(n) };
             for (let i = 0; i < n; i++) {
                 const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
                 const dx = rows.x[b] - rows.x[a], dz = rows.z[b] - rows.z[a], l = Math.hypot(dx, dz) || 1;
@@ -146,6 +149,15 @@ class Streams {
             Streams.spread(out);
             return out;
         });
+    }
+
+    // The land laid to the streams' beds, on a height tile as it is decoded (WorldData.reshape): the nodes that
+    // tools/streams/channels.mjs moved so that no water runs uphill. Returns the nodes moved
+    static channel(land, tile) {
+        const moves = land[`${tile.tx},${tile.tz}`];
+        if (!moves) return 0;
+        for (let i = 0, k = 0; i < moves.k.length; i++) { k += moves.k[i]; tile.heights[k] = moves.h[i] / 100; }
+        return moves.k.length;
     }
 
     // A fall's height at row k: the straight drop from its mapped lip to its foot, or the land where that stands higher.
@@ -208,8 +220,8 @@ class Streams {
             let from = 0;
             while (from < run.n && run.km[from] < least) from++;
             if (run.n - from < 3) continue;
-            const kept = { ...run, id: out.length, n: run.n - from };
-            for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km', 'milk']) kept[key] = run[key].slice(from);
+            const kept = { ...run, id: out.length, from, n: run.n - from };
+            for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km', 'milk', 'under']) kept[key] = run[key].slice(from);
             out.push(kept);
         }
         return Streams.join(out);
@@ -235,7 +247,7 @@ class Streams {
             run.x[last] = end.x; run.z[last] = end.z; run.y[last] = y; run.travel[last] = travel;
             run.n = last + 1;
             run.into = into;
-            for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km', 'milk']) run[key] = run[key].slice(0, run.n);
+            for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km', 'milk', 'under']) run[key] = run[key].slice(0, run.n);
         }
         return runs;
     }
@@ -427,7 +439,7 @@ class Streams {
             let before = -1, shown = 0;
             const started = index.length;
             // (a row every few metres faded the water out over the whole of one beside a road: there the rows are close)
-            const places = [], shows = i => open(run.x[i], run.z[i], run.y[i]);
+            const dry = i => (run.under ? 1 - run.under[i] : 1), places = [], shows = i => Math.min(dry(i), open(run.x[i], run.z[i], run.y[i]));
             for (let i = first; i <= last; i++) {
                 places.push(i);
                 if (i === last) break;
@@ -445,7 +457,7 @@ class Streams {
                 const slope = of(run.slope), white = of(Streams.whites(run)), at = land(x, z), rise = k => { const h = land(run.x[k], run.z[k]); return h === null ? 0 : Streams.fallY(run, k, h, land) - h; };
                 const y = at === null ? of(run.y) : slope >= Streams.VEIL.slope[0] ? at + (whole ? rise(i) : rise(i) + (rise(i + 1) - rise(i)) * part) : at;
                 // The stream's two ends taper: it rises out of the ground, and runs into a lake or a bigger water
-                const taper = Math.min(1, (place + 0.35) / 2);
+                const taper = Math.min(1, (place + 0.35) / 2) * (run.under ? 1 - of(run.under) : 1);
                 // Over the land, and over the rise of the land between this row and the next: a chord cuts a hump
                 let hump = 0;
                 const veil = Streams.veilOf(slope), hang = veil > 0 ? Streams.hang(run, i, land) : null, off = hang ? hang.off * veil : 0;
@@ -876,9 +888,10 @@ void main() {
     // file (a test's, or one the tool has not read) rides without
     static async fetch(data) {
         try {
-            const all = Streams.decode(JSON.parse(new TextDecoder().decode(await data.fetchBuffer(Streams.fileOf(data.base), ''))));
+            const json = JSON.parse(new TextDecoder().decode(await data.fetchBuffer(Streams.fileOf(data.base), ''))), all = Streams.decode(json);
             const runs = Streams.lateSummer(all);
             // (`beds`: a dry brook's bed too, where no tree or boulder stands)
+            if (json.land) data.reshape(tile => Streams.channel(json.land, tile));
             return { runs, tiles: Streams.byTile(runs), hash: Streams.hashOf(runs), feet: Streams.feet(runs), beds: { runs: all, hash: Streams.hashOf(all) } };
         } catch (error) {
             console.warn(`streams unavailable (${error.message}); the world has no running water`);

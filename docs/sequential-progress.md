@@ -4776,3 +4776,15 @@ nothing, letting go of Cmd lets go of every key, and one press lifts the front f
 - Black specks round the tunnels, seen from 800 m in the mist: a land node whose triangles are all clipped away had a normal
   of no length, which is no number in the shader. Every such point now has one (`tests/unit/terrain-normals.test.js`).
 - `world-dams` is 20 of 21, as on main (7A28909D, front 21 against 20).
+
+## Water runs downhill (2026-12-31)
+
+- The water is laid on the land, and the land has a node every 8 m: a brook's narrow bed is not in it, so its water climbed
+  each hump between two nodes. The Aare by Räterichsboden runs in a gorge 11 m deep and was drawn over the top of it.
+- `tools/streams/channels.mjs` lays the nodes round every drawn run to the map's own water height, which falls all the way.
+  It writes `land` into `assets/streams/<folder>.json`; `Streams.channel` lays it on a height tile as it is decoded. Run it
+  after `tools/streams/extract.mjs`. Nodes of roads, ways, railways and houses stay.
+- Where the land cannot come down, the water runs under it and is not drawn (`under`, spans of rows; 0.5 to 1.9 % of the
+  length per folder). A river over 4 m wide is hidden only under 3 m of land or more.
+- Points where drawn water climbs over 0.3 m, all folders: 25 811 before, 4 093 after, of about 340 000. What is left is
+  water beside roads and houses.
