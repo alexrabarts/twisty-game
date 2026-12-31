@@ -4819,3 +4819,9 @@ nothing, letting go of Cmd lets go of every key, and one press lifts the front f
 - After a crash the bike stands upright with the rider on it and a foot down, and he can ride at once. Before, he picked it up and got on for 4.9 s. The fall and the dip to black are all a crash costs, so a new time with a crash is easier than an old one. Older ghosts still show their pick-up: it is in their trace.
 - X gets him off with the pick-up's own leg-over played backwards (`Vehicle.beginMount`), and the walk starts where that leaves him. X again walks him to the side of the bike he is on, and he swings his leg over it. From more than 7 m away or from the bunker the picture goes dark on the way. The clock runs.
 - Tests that held the pick-up after a crash (`restart`, `world-track-restart`, the page probe `world-restart`) now hold that there is none.
+
+## The railway's walls beside a road are one smooth stone wall (2026-12-31)
+
+- Oberalp to Disentis km 7.3: the wall under the bank stood in and out by half a metre and had gaps, and each stone was a flat block up to 2 m wide. Each stretch of the bed found the road's edge by itself in half-metre steps. Now the edge is found to 3 cm, the stretches of one side are joined (`RailMesh.banks`), and the wall's line is the mean of the least widths, so it never comes nearer to the road.
+- The railway's masonry (bank walls, cuttings, portals, abutments) takes the material of the roads' retaining walls, in a mesh of its own (`rail-wall`, one more draw call), and a wall beside a road has a coping.
+- Frame time not measured. WebGPU not looked at.
