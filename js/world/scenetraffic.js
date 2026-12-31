@@ -48,7 +48,7 @@ class SceneTraffic {
         this.area = xs.length ? [xs.reduce((a, b) => Math.min(a, b)), xs.reduce((a, b) => Math.max(a, b)), zs.reduce((a, b) => Math.min(a, b)), zs.reduce((a, b) => Math.max(a, b))] : [0, 0, 0, 0];
         const list = [
             ...traffic.cars.filter(car => car.carGroup && !car.waiting && !car.wrecked && !car.wrapped),
-            ...((traffic.cyclists && traffic.cyclists.list) || []).filter(rider => !rider.group.waiting && !rider.fallen)
+            ...((traffic.cyclists && traffic.cyclists.list) || []).filter(rider => !rider.group.waiting && !rider.wrecked)
         ].map(vehicle => this.mover(vehicle));
         // (those furthest on first, each way: one that stops is then what the next behind it stops for)
         list.sort((a, b) => b.direction * route.fromUnits(b.u) - a.direction * route.fromUnits(a.u));
