@@ -5096,3 +5096,13 @@ The first of the light effects the owner asked for. The game had an occlusion pa
 - The reads come from a half-size map of the view depth, drawn once a frame (`GFX_NEAR`). Read from the scene's own depth, whose places hold four samples each on WebGPU, the high level took 6.0 ms there.
 - On WebGPU both levels had drawn with the low level's shader: its cache leaves `defines` out of the key (`GlslMaterials`, `keyDefines`).
 - Measured at 2880 x 1800 on the laptop, the pass against none, low / high: WebGL 0.7 / 1.5 ms (before 0.7 / 0.9), WebGPU 1.5 / 2.4 ms (before 1.8 / 1.5, the high one with the low one's shader). Not measured on a phone.
+
+## 2026-12-31: the car park at Gadmen has an entrance
+
+The owner: "this car park needs an entrance to drive into". Its outline was kerbed all the way round; the lane that serves it passes 1.7 m from its east end, and the bikes of the end scene rode over the kerb.
+
+- `StopArea.ENTRANCES`: an area that opens onto a side road and not onto the ride has that road's edge by hand (the road's samples are not in when the areas are made). It goes through the same mouth, easing, kerb, pits and physics as an opening on the ride.
+- `tools/world/parking.mjs susten-gadmen-end` found the bikes' ways again; the bays are the same. All of the player's way lies on asphalt.
+- Two faults of every car park showed up there. The paving was cut finer triangle by triangle, so a fine one lay against a coarse one with a slit of land between: it is cut edge by edge now (`cut`). The bank round the outline stood open in a wedge at
+  each corner: the feet of the two pieces are joined.
+- `world-carpark.test.js` holds the entrance, the ways and the slits.

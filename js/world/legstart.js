@@ -70,7 +70,7 @@ class LegStart {
     // fills them, which turns with the view it faces its bays to and so with the land in at the time
     static get LEAD_M() { return 60; }
     static reachOf(route, area, from, to) {
-        const rows = area.strands.flat().map(e => route.points[e.i].s);
+        const rows = area.rideRows(route);
         return rows.length ? [from, Math.min(to, Math.max(...rows) + LegStart.JOIN_PAST_M)] : null;
     }
     static exitSlot(stop, route, area, from, to) {
@@ -169,7 +169,7 @@ class LegStart {
         const found = LegStart.stopOf(env);
         if (!found) return [];
         const { area } = found;
-        const rows = area.strands.flat().map(e => env.route.points[e.i].s);
+        const rows = area.rideRows(env.route);
         const from = env.stage.from;
         return LegStart.waysAt(env.route, area, bays, from, Math.min(env.endS, (rows.length ? Math.max(...rows) : from) + LegStart.JOIN_PAST_M), mostDeg);
     }
@@ -236,7 +236,7 @@ class LegStart {
         if (!pose || n <= 0) return [];
         const { stop, area } = LegStart.stopOf(env);
         const route = env.route, p = {}, from = env.stage.from;
-        const rows = area.strands.flat().map(e => route.points[e.i].s);
+        const rows = area.rideRows(route);
         const last = Math.min(env.endS, (rows.length ? Math.max(...rows) : from) + LegStart.JOIN_PAST_M);
         const keep = typeof Route !== 'undefined' && Route.keepRight ? Route.keepRight(1) : -1, most = LegStart.CREW_JOIN_MOST_DEG * Math.PI / 180;
         // (the other bays of the row, in the order the end of a leg fills them)
