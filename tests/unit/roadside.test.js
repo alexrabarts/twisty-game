@@ -340,3 +340,18 @@ describe('the roadside', () => {
         expect(at(99)).toBe('high');
     });
 });
+
+describe('the shadow of a stone or a shrub', () => {
+    test('comes over a stretch of the way, and a great block\'s from farther off', () => {
+        expect(Roadside.SHADOW_M - Roadside.SHADOW_ALL_M).toBeGreaterThan(20);
+        for (const material of [Roadside.rockDepth(), Roadside.shrubDepth()]) {
+            const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <clipping_planes_fragment>' };
+            material.onBeforeCompile(shader);
+            expect(shader.uniforms.uRoadsideEye).toBe(Roadside.uniforms.uRoadsideEye);
+            expect(shader.vertexShader).toContain('vShadowCut = smoothstep(');
+            expect(shader.fragmentShader).toContain('< vShadowCut) discard;');
+        }
+        expect(Roadside.rockDepth()).not.toBe(Roadside.shrubDepth());
+        expect(Roadside.rockDepth().customProgramCacheKey()).not.toBe(Roadside.shrubDepth().customProgramCacheKey());
+    });
+});

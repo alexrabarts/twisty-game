@@ -4645,3 +4645,11 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - **GIFs are up to 960 pixels wide** in place of 480 (435 on a 16:10 screen). The LZW takes a close colour where it makes a longer run (`Gif` `loss`): 218 KB a picture in place of an estimated 345, so a film of 8 s is about 26 MB (9 before), at 45 ms a picture.
 - **The wet tyre tracks in a tunnel** lie on the right-hand lane of who goes in, at each mouth; they lay on both. The polish of the dry wheel tracks is nearly gone inside, as the lamps made it shine like water.
 - The run of the broadleaf greens: `world-meshes` 77/78 as before; `world-land-seams` iseltwald-lauterbrunnen 363 (360 before) and lauterbrunnen-grindelwald 307 (311), neither with a row yet; the rest pass.
+
+## Shadows that come in softly (2026-12-31)
+
+- **Stones, crags and shrubs** cast from 45 m on, a 16 m chunk at a time and all at once. Each now comes texel by texel from 64 m to 38 m of the eye (`Roadside.SHADOW_M`, `SHADOW_ALL_M`, the trees' dither in `Roadside.depthOf`), and a crag's block from up to 2.5 times as far for its size, 160 m. On WebGPU the levels past 50 m (stones) and 130 m (blocks) cast too, so the change of level does not cut the shadow.
+- **The far shadow box** (420 m, about 285 m ahead) ended on a hard line that ran over the land with the bike. Its shadow now comes over the outer 14 % of the box (`Cascades.FAR_RIM`), the WebGPU grass alike.
+- A stone behind the camera is drawn for its shadow up to 30 m (20). A cow keeps its shadow past 70 m, where its far shape takes over.
+- Cost on furka-hospental at 0.75, 65 more casters, on and off in turns: -6 to +2.5 ms of 37 with the laptop under load, no difference to be told from the noise.
+- After the release before this one (leaves, GIFs, tunnel tracks) 14 of 16 long test files pass; `world-meshes` 77/78 and `world-build-steps` 11/14 fail as before it.

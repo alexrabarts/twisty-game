@@ -127,8 +127,13 @@ const Roadside = {
     PAVED_M: 14,
     // How far past a chunk's sides its places and their corners are looked at (m)
     TUBES_M: 30,
-    // How far off a shrub, a stone or a crag still throws a shadow (m)
-    SHADOW_M: 45,
+    // How far off a shrub or a stone's shadow begins to come and is whole (m). It was all there or not at 45 m, a chunk at
+    // a time, and was seen to jump in. SHADOW_FAR: how much farther a crag's great blocks' go, for their size (times)
+    SHADOW_M: 64,
+    SHADOW_ALL_M: 38,
+    SHADOW_FAR: 2.5,
+    // How far off one behind the camera is still drawn for the shadow it throws into view (m)
+    BEHIND_M: 30,
 
     get uniforms() {
         if (!Roadside.shared) {
@@ -675,20 +680,36 @@ attribute vec3 towardN;
 float rockOver(float d) { return smoothstep(toward.w * ${GroundCover.float(Roadside.TOWARD)}, toward.w * 0.97, d); }`;
     },
 
-    // A rock's shadow has the shape the rock has: the finer one's lay on the face that had gone over to the plainer
-    rockDepth() {
-        if (Roadside.depth) return Roadside.depth;
-        const material = Roadside.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-        material.name = 'roadside-rock-depth';
+    // A rock's shadow has the shape the rock has: the finer one's lay on the face that had gone over to the plainer.
+    // A shadow comes texel by texel as the eye nears (the trees' dither: Scenery.injectFade), and past its reach the
+    // thing is a point, which costs the map no pixels
+    rockDepth() { return Roadside.depthOf(true); },
+    shrubDepth() { return Roadside.depthOf(false); },
+
+    depthOf(rock) {
+        const name = rock ? 'roadside-rock-depth' : 'roadside-shrub-depth', held = Roadside.depths || (Roadside.depths = {}), float = GroundCover.float;
+        if (held[name]) return held[name];
+        const material = held[name] = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        material.name = name;
         material.onBeforeCompile = shader => {
             // (the camera of this draw is the sun's: the eye is told)
             shader.uniforms.uRoadsideEye = Roadside.uniforms.uRoadsideEye;
             shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', `#include <common>\n${Roadside.TOWARD_GLSL}\nuniform vec3 uRoadsideEye;`)
+                .replace('#include <common>', `#include <common>\n${rock ? Roadside.TOWARD_GLSL : ''}\nuniform vec3 uRoadsideEye;\nvarying float vShadowCut;`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
-transformed = mix(position, toward.xyz, rockOver(distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, uRoadsideEye)));`);
+{
+    float eyeM = distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, uRoadsideEye);
+    ${rock ? 'transformed = mix(position, toward.xyz, rockOver(eyeM));' : ''}
+    float reach = clamp(length(instanceMatrix[0].xyz), 1.0, ${rock ? float(Roadside.SHADOW_FAR) : '1.0'});
+    vShadowCut = smoothstep(${float(Roadside.SHADOW_ALL_M)} * reach, ${float(Roadside.SHADOW_M)} * reach, eyeM);
+    if (vShadowCut >= 1.0) transformed = vec3(0.0);
+}`);
+            shader.fragmentShader = shader.fragmentShader
+                .replace('#include <common>', '#include <common>\nvarying float vShadowCut;')
+                .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vShadowCut) discard;`);
         };
-        material.customProgramCacheKey = () => 'roadside-rock-depth';
+        material.customProgramCacheKey = () => name;
         return material;
     },
 
@@ -1398,6 +1419,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             mesh.receiveShadow = true;
             mesh.userData.kind = name;
             if (/^(rock|slab|chip)/.test(name)) mesh.customDepthMaterial = R.rockDepth();
+            else if (name.startsWith('shrub')) mesh.customDepthMaterial = R.shrubDepth();
             // The frustum reads the geometry's sphere, which knows one instance: the chunk is tested here instead
             mesh.frustumCulled = false;
             mesh.userData.skipCulling = true;
@@ -1531,8 +1553,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 for (const mesh of chunk.drawn) {
                     const kind = mesh.userData.kind, solid = /^(rock|slab|chip|shrub)/.test(kind);
                     const reach = kind.startsWith('shrub') ? L.shrub : kind.startsWith('flower') ? L.flower : kind.startsWith('chip') ? L.chip : kind.startsWith('slab') ? L.crag : kind.startsWith('grass') ? L.grass : R.HEAP.names.test(kind) ? L.heap : Infinity;
-                    mesh.userData.shown = w.d < reach ? (solid && w.d < 20 ? 2 : 1) : 0;
-                    mesh.castShadow = solid && w.d < R.SHADOW_M;
+                    mesh.userData.shown = w.d < reach ? (solid && w.d < R.BEHIND_M ? 2 : 1) : 0;
+                    mesh.castShadow = solid && w.d < R.SHADOW_M * (kind.startsWith('slab') ? R.SHADOW_FAR : 1);
                     const shape = R.shapeOf(s.kit, kind, w.d);
                     if (mesh.geometry !== shape) mesh.geometry = shape;
                 }
