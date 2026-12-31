@@ -30,5 +30,9 @@
  "goeschenen-susten": {
   "version": 2,
   "why": "2026-12-29: legs 3 and 4 meet at the entrance to Wassen, just before the turn to the Susten, and not at Göschenen's station: this leg starts there and is shorter"
+ },
+ "innertkirchen-iseltwald": {
+  "version": 2,
+  "why": "2026-12-31: west of Unterbach the ride goes straight on along the road the map has there, and not round by the ramps beside it (tools/world/straighten.mjs): this leg is 47 m shorter"
  }
 }

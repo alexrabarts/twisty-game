@@ -109,3 +109,33 @@ describe('the walk', () => {
         }
     });
 });
+
+// The owner: "stop the player from being able to walk on water"
+describe('the water', () => {
+    const { OnFootSession, WorldData, Streams } = new Function('THREE', `${['world/data.js', 'world/streams.js', 'world/onfoot.js'].map(loadScript).join('\n')}\nreturn { OnFootSession, WorldData, Streams };`)(realThree);
+    // A lake over z = 40, a road across it at x = 100, and two streams along z at x = 20 (3 m wide) and x = 30 (1 m)
+    const run = (x, w) => ({ n: 2, x: [x, x], z: [-30, 30], width: [w, w], slope: [0, 0] }), runs = [run(20, 3), run(30, 1)];
+    const env = {
+        ground: { tileZone: (x, z) => (z >= 40 ? WorldData.ZONE.water : WorldData.ZONE.terrain), kindAt: x => (Math.abs(x - 100) < 3 ? 'road' : 'runoff') },
+        data: { streams: { runs, hash: Streams.hashOf(runs) } }, stopAreas: []
+    };
+    const world = { ground: () => 0, blocked: (a, b) => (OnFootSession.inWater(env, b.x, b.z) ? 'the water' : null) };
+
+    test('holds him at the shore of a lake, and he can go back', () => {
+        const w = new OnFoot({ x: 0, z: 25, heading: 0 }, world, { x: 0, z: 25 });
+        walkFor(w, 20, ahead);
+        expect(w.z).toBeGreaterThan(34);
+        expect(w.z).toBeLessThan(37);
+        expect(w.stop).toBe('the water');
+        walkFor(w, 4, { ...ahead, ahead: -1 });
+        expect(w.z).toBeLessThan(33);
+    });
+
+    test('holds him at a stream, not at a brook he steps over, nor on a bridge', () => {
+        expect(OnFootSession.inWater(env, 20, 0)).toBe(true);
+        expect(OnFootSession.inWater(env, 22, 0)).toBe(false);
+        expect(OnFootSession.inWater(env, 30, 0)).toBe(false);
+        expect(OnFootSession.inWater(env, 100, 60)).toBe(false);
+        expect(OnFootSession.inWater(env, 110, 60)).toBe(true);
+    });
+});
