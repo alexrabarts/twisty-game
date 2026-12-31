@@ -2134,6 +2134,13 @@ class Traffic {
         this.initializeCars();
         this.initializeMotorcycles();
         this.clearOfRoadworks();
+        this.startCyclists();
+    }
+
+    // Cyclists on the mountain legs (js/world/cyclists.js); the cars and the group pass them with room
+    startCyclists() {
+        if (this.cyclists) this.cyclists.dispose();
+        this.cyclists = typeof Cyclists !== 'undefined' && Cyclists.on(this.environment) ? new Cyclists(this) : null;
     }
 
     // The world vehicles as the roadworks read them: {vehicle, s, direction, half}
@@ -2629,6 +2636,7 @@ class Traffic {
         list.length = 0;
         for (const car of this.cars) if (car.carGroup) list.push(car);
         for (const bike of this.motorcycles) if (bike.bikeGroup) list.push(bike);
+        if (this.cyclists) for (const rider of this.cyclists.list) if (rider.root.visible) list.push(rider);
         return list;
     }
 
@@ -2716,6 +2724,7 @@ class Traffic {
         // and in a world's rain or snow by day), and in a tube
         const lamps = Traffic.headlightsOn(this.lightLevel);
         this.holdForRoadworks(player);
+        if (this.cyclists) this.cyclists.step(deltaTime, player, playerSegment);
         // A world's group: each rider's share of its pace, its passes and its stops (CrewGroup), on top of the following rule
         if (this.group) this.group.step(deltaTime, player, this.lastLead || null);
 
@@ -2760,7 +2769,7 @@ class Traffic {
 
         // The player against the crew of a world: a bump or a crash (a leg's riders are not solid: they chase and pass
         // the player by the legs' own rules, which would run them into its back)
-        const touched = mine ? this.contact(player, mine, deltaTime) : null;
+        const touched = mine ? this.contact(player, mine, deltaTime) || (this.cyclists ? this.cyclists.contact(player, mine, deltaTime) : null) : null;
         
         // Check spacing between cars going same direction (a leg's: a world's cars follow by holdForRoadworks)
         for (let i = 0; i < (world ? 0 : this.cars.length); i++) {
@@ -2908,6 +2917,7 @@ class Traffic {
         const route = this.environment.route;
         if (!route.laneCurve) return;
         if (this.group) this.group.gather(s);
+        if (this.cyclists) this.cyclists.clearAt(s);
         const rule = CONTACT.restart;
         const range = legSegmentRange(this.environment);
         const sOf = bike => route.fromUnits(bike.currentSegment + bike.segmentProgress);
@@ -2996,6 +3006,7 @@ class Traffic {
         this.initializeCars();
         this.initializeMotorcycles();
         this.clearOfRoadworks();
+        this.startCyclists();
     }
 }
 
@@ -3459,6 +3470,12 @@ class Car {
             const lane = laneOf(route, this, this.currentSegment + this.segmentProgress, this.laneSample || (this.laneSample = {}));
             this.carGroup.position.set(lane.x, lane.y + 0.32, lane.z);
             this.carGroup.rotation.y = this.direction === 1 ? lane.heading : lane.heading + Math.PI;
+            // (moved over for a cyclist: Cyclists.share)
+            if (this.aside || this.asideRate) {
+                this.carGroup.position.x += Math.cos(lane.heading) * this.aside;
+                this.carGroup.position.z -= Math.sin(lane.heading) * this.aside;
+                this.carGroup.rotation.y += Math.atan(this.asideRate || 0);
+            }
             // (the body lies along the road: its axles' heights, a wheelbase apart, give the pitch; yaw first, then pitch)
             const u = this.currentSegment + this.segmentProgress, reach = ((this.spec && this.spec.wheelbase) || 2.7) / 2 / Math.max(lane.metres, 0.05);
             const ahead = laneOf(route, this, u + this.direction * reach, this.pitchAhead || (this.pitchAhead = {}));
@@ -4426,7 +4443,8 @@ class AIMotorcycle {
     // has gone (Traffic.contact sets nudgeFree): never across the road toward a bike that is there
     stepNudge(deltaTime) {
         const held = this.nudgeFree === false;
-        const want = held ? this.nudgeWant || 0 : 0, now = this.nudge || 0;
+        // (room for a cyclist, toward the middle of the road: Cyclists.share)
+        const want = held ? this.nudgeWant || 0 : this.roomFor ? this.nudgeRoom(-Route.keepRight(this.direction) * this.roomFor) : 0, now = this.nudge || 0;
         if (now === want) return;
         const most = (held ? CONTACT.bump.shoveMs : CONTACT.nudge.backMs) * deltaTime;
         this.nudge = now + Math.max(-most, Math.min(most, want - now));
