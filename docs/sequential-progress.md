@@ -5064,3 +5064,7 @@ only when it stands within 3 m of the player (`CONTACT.restart.onM`); the others
 ## 2026-12-31: no grass in the parking bays
 
 The owner, on the Susten at km 5.3: "there shouldn't be grass in the parking bays". The short grass that comes in over the ride's verge (added the same day with the soft verge edge) took a stopping place's hard standing for verge: `GroundCover.site` asks `pavedAt` without the ride's own ribbon there, and the bays are that ribbon. Verge grass is refused on the side of any stopping place now. `groundcover-paving.test.js` looks at 1,408 points in the bays there: 660 took a tuft before, none now, and the plain verge beside them keeps its grass.
+
+## 2026-12-31: the road roller is a model
+
+The owner: "iterate on the road roller model and give it more detail". The roller was eight boxes and two drums. `tools/blender/roadworks_roller.py` builds it after photographs of a 1.2 m tandem roller, at three levels (14,744, 2,416 and 484 triangles, 441 KB before compression): open drums with dished webs, bolts and streaks from the road, yoke plates with the hoses down their slots, scrapers and a water bar, the frame in two halves with its joint, the hood with louvres and exhaust, console, wheel, travel lever, seat with belt, water tank, lamps, and the roll bar with its beacon. The plain piece got the roll bar too, so the box that the physics reads is now 2.25 m high (was 1.55). No maker's marks.

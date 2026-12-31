@@ -162,7 +162,9 @@ class Roadworks {
             van: { file: Roadworks.VAN_FILE, lod: Roadworks.VAN_LOD_M, glass: Roadworks.VAN_GLASS_OPACITY, env: Roadworks.VAN_GLASS_ENV, paint: Roadworks.VAN_PAINT, tones: [[1, 1, 1], [1, 1, 1], [0.87, 0.87, 0.88]] },
             // The welfare corner's toilet and cabin (tools/blender/roadworks_welfare.py): no see-through glass
             toilet: { file: 'assets/roadworks/toilet.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY, tones: [[1, 1, 1], [1.09, 1.22, 1.3], [1.05, 1.09, 1.12]] },
-            cabin: { file: 'assets/roadworks/cabin.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY, tones: [[1, 1, 1], [1.08, 1.08, 1.07], [0.93, 0.92, 0.92]] }
+            cabin: { file: 'assets/roadworks/cabin.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY, tones: [[1, 1, 1], [1.08, 1.08, 1.07], [0.93, 0.92, 0.92]] },
+            // The road roller (tools/blender/roadworks_roller.py)
+            roller: { file: 'assets/roadworks/roller.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY, tones: [[1, 1, 1], [1, 1, 1], [1, 1, 1]] }
         };
     }
     // The lights: green for GREEN_S, amber for AMBER_S, then all red for as long as a car at CLEAR_SPEED_MS (the
@@ -1081,7 +1083,7 @@ class Roadworks {
             B(out, -0.355, 0.355, 0.69, 0.71, -0.2, 0.2, Roadworks.shade(C.sack, 0.96));
         });
         // A small roller: two drums of twelve faces with their end discs, a yellow frame and the engine under a hood with
-        // its grille, the seat and its back, the steering column and wheel, and the side rails
+        // its grille, the seat and its back, the steering column and wheel, the side rails and the roll bar
         geo.roller = make(out => {
             for (const z of [-0.75, 0.75]) {
                 Roadworks.drum(out, -0.6, 0.6, 0.38, z, 0.37, 12, C.steel);
@@ -1095,6 +1097,9 @@ class Roadworks {
             B(out, -0.15, 0.15, 1.42, 1.45, 0.17, 0.37, C.black);
             B(out, -0.6, -0.55, 0.75, 1.0, -1.12, 1.12, C.yellow);
             B(out, 0.55, 0.6, 0.75, 1.0, -1.12, 1.12, C.yellow);
+            // (the roll bar over the seat: the model's stands inside this box, and the physics reads it)
+            for (const x of [-0.445, 0.445]) B(out, x - 0.04, x + 0.04, 1.0, 2.17, -0.95, -0.85, C.black);
+            B(out, -0.485, 0.485, 2.17, 2.25, -0.95, -0.85, C.black);
         });
         // A mini digger: two tracks, each a frame with rollers and the drive wheel at its end; the body with its
         // counterweight; the cab of four posts round tinted glass under its roof; the boom and the dipper folded over
