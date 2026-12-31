@@ -156,6 +156,50 @@ describe('the pick-up on the real bike', () => {
     });
 });
 
+describe('getting on and off', () => {
+    const standing = () => {
+        const v = bikeAt(game, { y: 10, heading: 0.7, speed: 0 });
+        v.position.set(0, 10, 0);
+        v.footT = 1;
+        v.updateMesh();
+        return v;
+    };
+    const run = (v, seen) => {
+        let n = 0;
+        while (v.pickup && ++n < 600) { v.update(DT, 1, 1, 0, 0); if (seen && v.pickup) seen(); }
+        return n * DT;
+    };
+
+    test.each([1, -1])('off on side %i: he ends standing beside the bike, on the ground, and then on it again as he rode', (side) => {
+        const v = standing(), seat = v.rider.position.clone(), turn = v.rider.quaternion.clone();
+        let off = 0, last = null, most = 0;
+        const watch = () => {
+            v.group.updateMatrixWorld(true);
+            const p = v.rider.getWorldPosition(new THREE.Vector3());
+            if (last) most = Math.max(most, p.distanceTo(last));
+            last = p;
+        };
+        v.beginMount(-1, side, () => { off++; });
+        const tookOff = run(v, watch);
+        expect(off).toBe(1);
+        expect(tookOff).toBeLessThan(2.2);
+        // (where he stood last is where the walk starts: mountPlace)
+        const [out, along] = v.mountPlace(side), c = Math.cos(0.7), s = Math.sin(0.7);
+        expect(Math.hypot(last.x - (c * side * out + s * along), last.z - (-s * side * out + c * along))).toBeLessThan(0.12);
+        last = null;
+        v.beginMount(1, side);
+        v.updateMesh();
+        expect(Math.abs(riderPoints(v).sole - 10)).toBeLessThan(0.05);
+        const tookOn = run(v, watch);
+        expect(tookOn).toBeLessThan(2.2);
+        // (nothing jumps on the way: under 4 m/s)
+        expect(most).toBeLessThan(0.07);
+        expect(v.rider.position.distanceTo(seat)).toBeLessThan(1e-6);
+        expect(Math.abs(v.rider.quaternion.dot(turn))).toBeCloseTo(1, 6);
+        expect(v.speed).toBe(0);
+    });
+});
+
 describe('a ghost replays the pick-up', () => {
     test('from its trace alone: the put-down after a crash, at the same time and in the same place', () => {
         // The player: riding, a put-down after a crash, the pick-up, riding on. The trace takes every frame as

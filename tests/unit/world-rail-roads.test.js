@@ -57,13 +57,15 @@ describe.each(FOLDERS)('the railway of %s', dir => {
                 }
             }
         };
-        for (const part of ['bed', 'bedEnd', 'deck', 'pier', 'abutment', 'portal', 'gallery', 'platform', 'buffer']) {
+        for (const part of ['bed', 'banks', 'bedEnd', 'deck', 'pier', 'abutment', 'portal', 'gallery', 'platform', 'buffer']) {
             const build = mesh[part];
             mesh[part] = (out, ...args) => {
                 const from = out.positions.length, bank = mesh.bank.positions.length;
                 build.call(mesh, out, ...args);
-                read(part, out.positions, from);
-                read(part, mesh.bank.positions, bank);
+                // (the banks belong to the bed: they are drawn at the piece's end)
+                const name = part === 'banks' ? 'bed' : part;
+                read(name, out.positions, from);
+                read(name, mesh.bank.positions, bank);
             };
         }
         try { mesh.build(0, 0); } finally { for (const [key, was] of levels) Object.defineProperty(RailMesh, key, was); }

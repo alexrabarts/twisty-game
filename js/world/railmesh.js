@@ -134,6 +134,59 @@ class RailMesh {
         }
     }
 
+    // A quad of masonry (a and b along its foot, c over b, d over a): drawn as the roads' retaining walls are, courses and
+    // joints in the shader (RoadMesh.stoneMaterial). It lies in `out` with the rest and is noted there (`stones`: its first
+    // vertex, the metres along the wall at a and b and the wall's ways out there, or none for a face read by its own
+    // place); RailMesh.wallMesh takes it out into a mesh of its own
+    static masonry(out, a, b, c, d, along = null) {
+        (out.stones || (out.stones = [])).push({ at: out.positions.length / 3, along });
+        RailMesh.quad(out, a, b, c, d, RailMesh.COLOUR.stone);
+    }
+
+    // {rest: the lists without their masonry, mesh: the masonry's mesh or null}
+    static wallMesh(built) {
+        const stones = built.stones || [];
+        if (!stones.length) return { rest: built, mesh: null };
+        const n = stones.length * 6, pos = new Float32Array(n * 3), norm = new Float32Array(n * 3), col = new Float32Array(n * 3), face = new Float32Array(n * 2);
+        const P = built.positions, stone = RoadMesh.COLORS.stone.map(v => Math.pow(v, 2.2)), rest = { ...built, positions: [], colours: [] };
+        const keep = (from, to) => { for (let k = from * 3; k < to * 3; k++) { rest.positions.push(P[k]); rest.colours.push(built.colours[k]); } };
+        let v = 0, done = 0;
+        for (const { at, along } of stones) {
+            keep(done, at);
+            done = at + 6;
+            for (let t = 0; t < 2; t++) {
+                const corner = t ? [0, 2, 3] : [0, 1, 2], first = at + t * 3;
+                const q = [0, 1, 2].map(k => P.slice((first + k) * 3, (first + k) * 3 + 3));
+                const e = q[1].map((x, k) => x - q[0][k]), f = q[2].map((x, k) => x - q[0][k]);
+                let g = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+                const len = Math.hypot(...g) || 1;
+                g = g.map(x => x / len);
+                // (wound to face its way out: the light of a face is turned round where it is seen from behind)
+                const order = along && g[0] * along.n[0][0] + g[2] * along.n[0][1] < 0 ? [0, 2, 1] : [0, 1, 2];
+                for (const k of order) {
+                    const end = corner[k] === 1 || corner[k] === 2 ? 1 : 0;
+                    pos.set(q[k], v * 3);
+                    col.set(stone, v * 3);
+                    norm.set(along ? [along.n[end][0], 0, along.n[end][1]] : g, v * 3);
+                    if (along) face.set([along.u[end], 1], v * 2);
+                    v++;
+                }
+            }
+        }
+        keep(done, P.length / 3);
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geometry.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        geometry.setAttribute('wallFace', new THREE.BufferAttribute(face, 2));
+        geometry.userData.linearColors = true;
+        geometry.computeBoundingSphere();
+        const mesh = RoadMesh.mesh(geometry, 'rail-wall', RoadMesh.stoneMaterial());
+        mesh.castShadow = true;
+        mesh.userData.world = 'rail';
+        return { rest, mesh };
+    }
+
     // A box about (cx, cy, cz), sx across, sy up, sz along `heading`; `faces` leaves out the bottom by default
     static box(out, cx, cy, cz, sx, sy, sz, heading, colour, bottom = false) {
         const cos = Math.cos(heading), sin = Math.sin(heading);
@@ -205,7 +258,15 @@ class RailMesh {
         let known = true;
         for (let u = 0; u <= RailMesh.EMBANK_M * 1.5; u += 0.5) {
             const p = RailMesh.at(fr, sgn * (half + u), form - u / 1.5), road = this.roadBelow(p);
-            if (road !== null) return { run: Math.max(0, u - 0.5), road };
+            if (road !== null) {
+                // (to the road's own edge and not to the half metre before it: the wall there stood in and out by turns)
+                let lo = Math.max(0, u - 0.5), hi = u, y = road;
+                for (let k = 0; k < 4 && hi > 0; k++) {
+                    const mid = (lo + hi) / 2, at = this.roadBelow(RailMesh.at(fr, sgn * (half + mid), form - mid / 1.5));
+                    if (at === null) lo = mid; else { hi = mid; y = at; }
+                }
+                return { run: Math.max(0, lo - 0.1), road: y };
+            }
             const land = this.landAt(p[0], p[2]);
             if (land === null) known = false;
             else if (land > p[1] + RailMesh.BANK_IN_M) return { run: u, road: null };
@@ -265,7 +326,7 @@ class RailMesh {
         }
         for (const shed of this.sheds) if (Math.hypot(shed.x - cx, shed.z - cz) < RailMesh.FAR_M) this.shed(out, shed);
         for (const c of this.crossings) if (Math.hypot(c.x - cx, c.z - cz) < RailMesh.NEAR_M) this.crossingSigns(out, c);
-        return { positions: out.positions, colours: out.colours, track: this.track, bank: this.bank, triangles: (out.positions.length + this.track.positions.length + this.bank.positions.length) / 9, stations: near };
+        return { positions: out.positions, colours: out.colours, stones: out.stones, track: this.track, bank: this.bank, triangles: (out.positions.length + this.track.positions.length + this.bank.positions.length) / 9, stations: near };
     }
 
     // Whole, at once (a test, a probe)
@@ -300,6 +361,7 @@ class RailMesh {
         const tube = k => k >= 0 && k < pc.n - 1 && (pc.f[k] & F.tunnel) !== 0;
         for (const end of pc.mouths || []) if (level(end) && !pc.shared.has(end)) this.portal(out, pc, end, end ? -1 : 1);
         let spanEnd = -1, farEnd = -1;
+        this.strips = [];
         for (let i = 0; i + 1 < pc.n; i++) {
             const lv = level(i);
             if (!lv) continue;
@@ -340,6 +402,7 @@ class RailMesh {
             if (f & F.gallery) this.gallery(out, pc, i, i + 1, true);
             if (pc.section.wired) this.wires(out, pc, i);
         }
+        this.banks(out);
         // the bed's ends: carried on past the piece's end and sloped down to the formation, so a bed meets the next at a
         // switch with no cut face, and a dead end is a sloped heap
         for (const end of [0, pc.n - 1]) {
@@ -420,7 +483,7 @@ class RailMesh {
             const ua = up(a), ub = up(b), fa = foot(a, i), fb = foot(b, i + 1);
             if (ua === null || ub === null || Math.max(ua - fa, ub - fb) < RailMesh.CUT_MIN_M) continue;
             const ta = Math.max(fa, ua + 0.05), tb = Math.max(fb, ub + 0.05), u = sgn * half, back = sgn * (half + 0.3);
-            RailMesh.coursed(out, RailMesh.at(a, u, fa), RailMesh.at(b, u, fb), RailMesh.at(b, u, tb), RailMesh.at(a, u, ta), stone, 0.45);
+            RailMesh.masonry(out, RailMesh.at(a, u, fa), RailMesh.at(b, u, fb), RailMesh.at(b, u, tb), RailMesh.at(a, u, ta), { u: [pc.s[i], pc.s[i + 1]], n: [a, b].map(f => [-sgn * f.rx, -sgn * f.rz]) });
             RailMesh.quad(out, RailMesh.at(a, u, ta), RailMesh.at(b, u, tb), RailMesh.at(b, back, tb), RailMesh.at(a, back, ta), stone);
         }
         // (and across the gallery's roof where the hill closes over it)
@@ -431,7 +494,7 @@ class RailMesh {
             const top = u => { const y = this.landAt(fr.x + fr.rx * u + Math.sin(fr.heading) * way, fr.z + fr.rz * u + Math.cos(fr.heading) * way); return Math.max(low, (y === null ? fr.y + low : y) - fr.y + 0.05); };
             for (let m = 0; m < n; m++) {
                 const u0 = -half + (2 * half * m) / n, u1 = u0 + (2 * half) / n;
-                RailMesh.coursed(out, RailMesh.at(fr, u0, low), RailMesh.at(fr, u1, low), RailMesh.at(fr, u1, top(u1)), RailMesh.at(fr, u0, top(u0)), stone, 0.45);
+                RailMesh.masonry(out, RailMesh.at(fr, u0, low), RailMesh.at(fr, u1, low), RailMesh.at(fr, u1, top(u1)), RailMesh.at(fr, u0, top(u0)));
             }
         }
     }
@@ -480,15 +543,75 @@ class RailMesh {
         }
         rows.splice(first + own);
         rows.splice(0, first);
-        const colour = p => (this.colourAt && this.colourAt(p[0], p[2])) || RoadMesh.APRON_LINEAR;
-        const top = r => RailMesh.at(r.fr, sgn * half, r.form), foot = r => RailMesh.at(r.fr, sgn * (half + r.run), r.form - r.run / 1.5);
-        // The land under each foot: a foot over it stands on a wall
-        for (const r of rows) { const p = foot(r), land = this.landAt(p[0], p[2]); r.held = hold ?? (land !== null && p[1] > land ? land - RailMesh.WALL_IN_M : null); }
+        for (const r of rows) r.hold = hold;
+        this.holdFeet(rows, sgn, half);
         // (the rows between the ends as well where the feet stand unevenly: a bank drawn straight past a hollow hung over it)
         const span = rows.map(r => r.run), held = rows.some(r => r.held !== null) || Math.max(...span) - Math.min(...span) > 1, last = rows.length - 1;
         const list = near ? rows : rows.filter((r, k) => k === 0 || k === last || (held && hold === null && k % 3 === 0));
+        const strip = { i, j, sgn, half, list };
+        if (this.strips) this.strips.push(strip); else this.bankStrip(out, strip);
+    }
+
+    // The land under the foot of each row's bank: a foot over it stands on a wall (`held`: the wall's own foot)
+    holdFeet(rows, sgn, half) {
+        for (const r of rows) {
+            const p = RailMesh.at(r.fr, sgn * (half + r.run), r.form - r.run / 1.5), land = this.landAt(p[0], p[2]);
+            r.held = r.hold ?? (land !== null && p[1] > land ? land - RailMesh.WALL_IN_M : null);
+        }
+    }
+
+    // The banks and walls of a piece, each side's stretches that follow each other drawn as one: drawn one by one, two
+    // that ended at different widths left a gap in the wall between them (Oberalp to Disentis km 7.3)
+    banks(out) {
+        const strips = this.strips.sort((a, b) => a.sgn - b.sgn || a.i - b.i);
+        this.strips = null;
+        for (let k = 0; k < strips.length; k++) {
+            const one = { ...strips[k], list: [...strips[k].list] };
+            while (k + 1 < strips.length && strips[k + 1].sgn === one.sgn && strips[k + 1].i === one.j && Math.abs(strips[k + 1].half - one.half) < 0.01) {
+                const next = strips[++k], a = one.list.pop(), [b, ...rest] = next.list;
+                one.list.push({ ...a, run: Math.min(a.run, b.run), road: a.road ?? b.road, drop: Math.max(a.drop, b.drop), open: a.open || b.open, hold: a.hold === null ? b.hold : b.hold === null ? a.hold : Math.min(a.hold, b.hold) }, ...rest);
+                one.j = next.j;
+            }
+            this.smoothWall(one);
+            this.bankStrip(out, one);
+        }
+    }
+
+    // A wall along a road in one easy line: the least width within SMOOTH_N rows, then the mean of those, which is never
+    // over the width a row had, so no part of it comes nearer to the road; then only the rows that the line turns at
+    static get SMOOTH_N() { return 4; }
+    static get STRAIGHT_IN_M() { return 0.03; }
+    smoothWall(strip) {
+        const { list, sgn, half } = strip, N = RailMesh.SMOOTH_N, wall = r => r.road !== null && !r.open && r.hold === null;
+        for (let k = 0; k < list.length; k++) {
+            if (!wall(list[k])) continue;
+            let to = k;
+            while (to + 1 < list.length && wall(list[to + 1])) to++;
+            const part = list.slice(k, to + 1), near = (q, v) => v.slice(Math.max(0, q - N), q + N + 1);
+            const least = part.map((r, q) => Math.min(...near(q, part.map(p => p.run)))), mean = least.map((r, q) => { const w = near(q, least); return w.reduce((a, b) => a + b, 0) / w.length; });
+            part.forEach((r, q) => { r.run = mean[q]; });
+            k = to;
+        }
+        this.holdFeet(list, sgn, half);
+        const foot = r => RailMesh.at(r.fr, sgn * (half + r.run), r.form - r.run / 1.5), top = r => RailMesh.at(r.fr, sgn * half, r.form);
+        const off = (p, a, b) => { const d = b.map((v, q) => v - a[q]), n = d.reduce((m, v) => m + v * v, 0), t = n ? Math.max(0, Math.min(1, p.reduce((m, v, q) => m + (v - a[q]) * d[q], 0) / n)) : 0; return Math.hypot(...p.map((v, q) => v - a[q] - d[q] * t)); };
+        const kept = [list[0]];
+        for (let k = 1, from = 0; k < list.length; k++) {
+            const run = list.slice(from, k + 2), straight = k + 1 < list.length && k + 1 - from <= 8 && run.every(wall) && run.slice(1, -1).every(r => off(foot(r), foot(run[0]), foot(run.at(-1))) < RailMesh.STRAIGHT_IN_M && off(top(r), top(run[0]), top(run.at(-1))) < RailMesh.STRAIGHT_IN_M);
+            if (straight) continue;
+            kept.push(list[k]);
+            from = k;
+        }
+        strip.list = kept;
+    }
+
+    // One stretch of bank with the walls under its foot
+    bankStrip(out, { list, sgn, half }) {
+        const colour = p => (this.colourAt && this.colourAt(p[0], p[2])) || RoadMesh.APRON_LINEAR;
+        const top = r => RailMesh.at(r.fr, sgn * half, r.form), foot = r => RailMesh.at(r.fr, sgn * (half + r.run), r.form - r.run / 1.5);
         // (as deep as the bank goes, and past the road's own surface)
         const low = r => r.road === null ? r.held ?? foot(r)[1] : Math.min(r.fr.y + r.form - r.drop, r.road - 0.6, r.held ?? Infinity);
+        let u = 0;
         for (let k = 0; k + 1 < list.length; k++) {
             const a = list[k], b = list[k + 1], ta = top(a), tb = top(b);
             if (a.open || b.open) {
@@ -499,15 +622,29 @@ class RailMesh {
                 const end = a.open ? b : a;
                 if (!end.open && end.run > 0.02) {
                     const t = top(end), f = foot(end), y = Math.min(low(end), end.fr.y + end.form - RailMesh.EMBANK_M);
-                    RailMesh.coursed(out, [t[0], y, t[2]], [f[0], y, f[2]], f, t, RailMesh.COLOUR.stone, 0.6);
+                    RailMesh.masonry(out, [t[0], y, t[2]], [f[0], y, f[2]], f, t);
                 }
                 continue;
             }
-            const pa = foot(a), pb = foot(b);
+            const pa = foot(a), pb = foot(b), from = u;
+            u += Math.hypot(pb[0] - pa[0], pb[2] - pa[2]);
             if (a.run > 0 || b.run > 0) RoadMesh.quad(this.bank, pa, pb, tb, ta, [colour(pa), colour(pb), colour(tb), colour(ta)]);
             if (a.road === null && b.road === null && a.held === null && b.held === null) continue;
-            RailMesh.coursed(out, [pa[0], low(a), pa[2]], [pb[0], low(b), pb[2]], pb, pa, RailMesh.COLOUR.stone, 0.6, hold === null ? 0.07 : 0.035);
+            // (its ways out square to the wall, between the two lengths that meet at a row)
+            const way = q => { const p = foot(list[Math.max(0, q - 1)]), n = foot(list[Math.min(list.length - 1, q + 1)]), dx = n[0] - p[0], dz = n[2] - p[2], len = Math.hypot(dx, dz) || 1, r = list[q].fr, side = Math.sign(-dz * r.rx + dx * r.rz) * sgn || 1; return [(-dz / len) * side, (dx / len) * side]; };
+            const n = [way(k), way(k + 1)];
+            RailMesh.masonry(out, [pa[0], low(a), pa[2]], [pb[0], low(b), pb[2]], pb, pa, { u: [from, u], n });
+            if (a.road !== null && b.road !== null && pa[1] - a.road > 0.5 && pb[1] - b.road > 0.5) this.wallCap(out, [pa, pb], n);
         }
+    }
+
+    // The coping on a wall beside a road: OUT_M past its face and IN_M back into the bank over it
+    static get WALL_CAP() { return { outM: 0.07, inM: 0.32, upM: 0.14, downM: 0.05 }; }
+    wallCap(out, feet, n) {
+        const K = RailMesh.WALL_CAP, P = (q, o, y) => [feet[q][0] + n[q][0] * o, feet[q][1] + y, feet[q][2] + n[q][1] * o], C = RailMesh.COLOUR.concrete;
+        RailMesh.quad(out, P(0, K.outM, -K.downM), P(1, K.outM, -K.downM), P(1, K.outM, K.upM), P(0, K.outM, K.upM), C);
+        RailMesh.quad(out, P(0, K.outM, K.upM), P(1, K.outM, K.upM), P(1, -K.inM, K.upM), P(0, -K.inM, K.upM), C);
+        RailMesh.quad(out, P(0, -0.01, -K.downM), P(1, -0.01, -K.downM), P(1, K.outM, -K.downM), P(0, K.outM, -K.downM), C);
     }
 
     // Whether a road goes under the bed at `fr`, HEADROOM_UNDER_M or more below it, where the map names no bridge: one in
@@ -540,7 +677,7 @@ class RailMesh {
                 if (last && (last.open || row.open)) {
                     const la = last.open || row.open, lb = row.open || last.open;
                     RailMesh.quad(out, RailMesh.at(last.fr, -half, last.form - la), RailMesh.at(fr, -half, form - lb), RailMesh.at(fr, half, form - lb), RailMesh.at(last.fr, half, last.form - la), C.concreteDark);
-                    if (!last.open || !row.open) { const f = last.open ? row : last, L = la || lb; RailMesh.coursed(out, RailMesh.at(f.fr, -half, f.form - RailMesh.EMBANK_M), RailMesh.at(f.fr, half, f.form - RailMesh.EMBANK_M), RailMesh.at(f.fr, half, f.form - L), RailMesh.at(f.fr, -half, f.form - L), C.stone, 0.6); }
+                    if (!last.open || !row.open) { const f = last.open ? row : last, L = la || lb; RailMesh.masonry(out, RailMesh.at(f.fr, -half, f.form - RailMesh.EMBANK_M), RailMesh.at(f.fr, half, f.form - RailMesh.EMBANK_M), RailMesh.at(f.fr, half, f.form - L), RailMesh.at(f.fr, -half, f.form - L)); }
                 }
                 last = row;
             }
@@ -930,7 +1067,6 @@ class RailMesh {
 
     // A bridge's abutment at sample i: a wall across the track from the deck down into the land
     abutment(out, pc, i) {
-        const C = RailMesh.COLOUR;
         const fr = RailMesh.frame(pc, i);
         const half = WorldRail.bedHalf(pc, i) + 0.6, M = RailMesh.ABUTMENT_M / 2;
         // (down past the lowest land under any of it: by the land at its middle its corner hung over a slope)
@@ -949,12 +1085,12 @@ class RailMesh {
         // (the road under the bed itself: the opening has its own faces, `underpass`)
         if (from > M - 1) return;
         // (its top goes up and down with the track: a level one stood out of a rack line's bed as a step)
-        const col = RailMesh.tint(C.stone, fr.x, fr.z, 0.04), level = t => WorldRail.pointAt(pc, Math.max(0, Math.min(pc.s[pc.n - 1], pc.s[i] + t * land1))).y + pc.section.formationY - 0.04;
+        const level = t => WorldRail.pointAt(pc, Math.max(0, Math.min(pc.s[pc.n - 1], pc.s[i] + t * land1))).y + pc.section.formationY - 0.04;
         const cut = t => [[-1, bottom], [1, bottom], [1, level(t)], [-1, level(t)]].map(([u, y]) => [fr.x + fx * t + fr.rx * half * u, y, fr.z + fz * t + fr.rz * half * u]);
         const [a, b] = [cut(from), cut(M)];
-        for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; RailMesh.quad(out, a[k], a[n], b[n], b[k], col); }
-        RailMesh.quad(out, a[0], a[1], a[2], a[3], col);
-        RailMesh.quad(out, b[1], b[0], b[3], b[2], col);
+        for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; RailMesh.masonry(out, a[k], a[n], b[n], b[k]); }
+        RailMesh.masonry(out, a[0], a[1], a[2], a[3]);
+        RailMesh.masonry(out, b[1], b[0], b[3], b[2]);
     }
 
     // The roof of a tunnel's drawn part at the portal at sample i: the section's, or lower where a road runs close over it, with
@@ -1002,15 +1138,15 @@ class RailMesh {
             const a = Math.PI - (Math.PI * k) / 6;
             arch.push([Math.cos(a) * half, spring + Math.sin(a) * (roof - spring)]);
         }
-        RailMesh.coursed(out, P(-wl, floor - 1), P(-half, floor - 1), P(-half, spring), P(-wl, spring), stone, 0.6);
-        RailMesh.coursed(out, P(half, floor - 1), P(wr, floor - 1), P(wr, spring), P(half, spring), stone, 0.6);
+        RailMesh.masonry(out, P(-wl, floor - 1), P(-half, floor - 1), P(-half, spring), P(-wl, spring));
+        RailMesh.masonry(out, P(half, floor - 1), P(wr, floor - 1), P(wr, spring), P(half, spring));
         for (let k = 0; k < arch.length - 1; k++) {
             const [u0, v0] = arch[k], [u1, v1] = arch[k + 1];
             const t0 = -wl + ((u0 + half) / (2 * half)) * (wl + wr), t1 = -wl + ((u1 + half) / (2 * half)) * (wl + wr);
-            RailMesh.coursed(out, P(u0, v0), P(u1, v1), P(t1, head), P(t0, head), stone, 0.6);
+            RailMesh.masonry(out, P(u0, v0), P(u1, v1), P(t1, head), P(t0, head));
         }
-        RailMesh.quad(out, P(-wl, spring), P(-half, spring), P(-wl, head), P(-wl, head), stone);
-        RailMesh.quad(out, P(half, spring), P(wr, spring), P(wr, head), P(wr, head), stone);
+        RailMesh.masonry(out, P(-wl, spring), P(-half, spring), P(-wl, head), P(-wl, head));
+        RailMesh.masonry(out, P(half, spring), P(wr, spring), P(wr, head), P(wr, head));
         // the coping along the headwall's top
         const cap = RailMesh.at(fr, (wr - wl) / 2, head + 0.25);
         RailMesh.box(out, cap[0], cap[1], cap[2], wl + wr + (wl === wr ? 0.6 : 0), 0.5, 1.2, fr.heading, C.concreteDark);

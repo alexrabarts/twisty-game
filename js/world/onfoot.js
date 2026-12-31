@@ -384,15 +384,16 @@ class OnFootBody {
 class OnFootSession {
     static get VIEW() { return Object.freeze({ fov: 58, backM: 3.6, insideM: 2.7, sideM: 0.5, headM: 1.6, blendS: 0.7, turnRad: 2.4, tiltRad: 1.3, tiltMin: -0.5, tiltMax: 1.1, dragRad: 0.0052, radiusM: 0.25, clearM: 0.35 }); }
 
-    constructor(game) {
+    // `stands` [metres to the bike's left, metres along it]: where getting off left him
+    constructor(game, stands = [StopScene.STAND_SIDE_M + 0.1, 0]) {
         const v = this.vehicle = game.vehicle, env = this.env = game.environment, cam = game.camera;
         this.game = game;
         this.held = {};
         this.stick = null;
         this.time = 0;
-        const c = Math.cos(v.yawAngle), s = Math.sin(v.yawAngle), side = StopScene.STAND_SIDE_M + 0.1;
+        const c = Math.cos(v.yawAngle), s = Math.sin(v.yawAngle), [side, along] = stands;
         const world = { ground: (x, z) => this.ground(x, z), blocked: (a, b, r) => this.blocked(a, b, r) };
-        this.walker = new OnFoot({ x: v.position.x + c * side, y: v.position.y, z: v.position.z - s * side, heading: v.yawAngle }, world, v.position);
+        this.walker = new OnFoot({ x: v.position.x + c * side + s * along, y: v.position.y, z: v.position.z - s * side + c * along, heading: v.yawAngle }, world, v.position);
         this.body = new OnFootBody(game.scene, v);
         this.streamAt = new THREE.Vector3(this.walker.x, this.walker.y, this.walker.z);
         this.near = null;
@@ -425,7 +426,7 @@ class OnFootSession {
         const env = this.env, scenery = env.scenery, v = this.vehicle;
         // His own bike, as a box along it
         const dx = b.x - v.position.x, dz = b.z - v.position.z, c = Math.cos(v.yawAngle), s = Math.sin(v.yawAngle);
-        if (Math.abs(dx * c - dz * s) < 0.3 + r && Math.abs(dx * s + dz * c) < 1.05 + r) return 'the bike';
+        if (!this.homeward && Math.abs(dx * c - dz * s) < 0.3 + r && Math.abs(dx * s + dz * c) < 1.05 + r) return 'the bike';
         if (scenery) {
             const house = (scenery.houseAt && scenery.houseAt(b.x, b.z, r)) || (scenery.edgeAt && scenery.edgeAt(b.x, b.z, r, b.y));
             if (house) return house.label || 'a house';
@@ -496,7 +497,7 @@ class OnFootSession {
         help.textContent = 'WASD walk · Shift run · drag or arrows to look';
         this.actButton = button('', OnFoot.ACT_KEY, () => this.act(), true);
         this.actButton.hidden = true;
-        bar.append(help, this.actButton, button('Back to the bike (X)', OnFoot.KEY, () => { this.done = true; }));
+        bar.append(help, this.actButton, button('Back to the bike (X)', OnFoot.KEY, () => this.goBack()));
         // Under the bar the whole picture takes the finger or the mouse: the left half of a touch screen walks, the rest
         // of it, and a mouse anywhere, turns the view
         const pad = this.pad = doc.createElement('div');
@@ -524,7 +525,7 @@ class OnFootSession {
         doc.body.appendChild(pad);
         doc.body.classList.add('on-foot');
         Modals.open(bar, {
-            cancel: () => { this.done = true; },
+            cancel: () => this.goBack(),
             focus: bar,
             onKey: (event) => {
                 if (!OnFoot.reads(event.code)) return false;
@@ -639,6 +640,42 @@ class OnFootSession {
         return true;
     }
 
+    // Back to the bike: he walks to its side, turns along it, and gets on (`mount`: the side, Vehicle.beginMount). From
+    // further than NEAR_M, or out of the bunker, the picture goes dark on the way. A walk from the result card just ends
+    static get NEAR_M() { return 7; }
+    goBack() {
+        if (this.homeward || this.done) return;
+        if (this.game.footCard || (this.fade && !this.fade.done)) { this.done = true; return; }
+        const w = this.walker, v = this.vehicle, c = Math.cos(v.yawAngle), s = Math.sin(v.yawAngle);
+        const dx = w.x - v.position.x, dz = w.z - v.position.z, side = !this.place && dx * c - dz * s < 0 ? -1 : 1;
+        const [out, along] = v.mountPlace(side);
+        const at = (across) => ({ x: v.position.x + c * side * across + s * along, z: v.position.z - s * side * across + c * along });
+        const home = { side, to: at(out), by: at(0.95), heading: v.yawAngle, t: 0 };
+        const start = () => { this.homeward = home; };
+        if (!this.place && Math.hypot(dx, dz) < OnFootSession.NEAR_M) { start(); return; }
+        this.through(() => { this.moveTo(null, { ...home.by, y: v.position.y, heading: v.yawAngle }); start(); return true; });
+    }
+
+    stepBack(dt) {
+        const w = this.walker, h = this.homeward;
+        h.t += dt;
+        // (first to beside his place, so he does not walk through the bars or the tail)
+        const to = h.beside ? h.to : h.by, dx = to.x - w.x, dz = to.z - w.z, far = Math.hypot(dx, dz);
+        if (!h.beside && far < 0.3) h.beside = true;
+        const there = h.beside && (far < 0.05 || h.t > 6 || (w.speed === 0 && w.stop));
+        if (!there && h.t < 6) {
+            w.step(dt, { ahead: Math.max(0.12, Math.min(1, far / 0.5)), side: 0, run: far > 3 }, Math.atan2(dx, dz));
+            return;
+        }
+        w.x = h.to.x; w.z = h.to.z;
+        w.step(dt, { ahead: 0, side: 0 }, this.yaw);
+        const off = OnFoot.wrap(h.heading - w.heading);
+        w.heading = OnFoot.wrap(w.heading + off * (1 - Math.exp(-9 * dt)));
+        if (Math.abs(off) > 0.05 || w.speed > 0.05) return;
+        this.mount = h.side;
+        this.done = true;
+    }
+
     // The view behind him: over his shoulder, drawn in where a wall or the land is between
     view(out) {
         const V = OnFootSession.VIEW, w = this.walker, cp = Math.cos(this.tilt), sp = Math.sin(this.tilt), sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
@@ -683,12 +720,13 @@ class OnFootSession {
             OnFoot.addPad(c, pad);
             const on = i => !!(pad.buttons[i] && pad.buttons[i].pressed);
             if (on(0) && !this.padAct) this.act();
-            if (on(1)) this.done = true;
+            if (on(1)) this.goBack();
             this.padAct = on(0);
         }
         if (this.stick) { c.side += this.stick.x; c.ahead -= this.stick.y; c.run = c.run || Math.hypot(this.stick.x, this.stick.y) > 0.98; }
         this.look(c.turn * V.turnRad * dt, -c.tilt * V.tiltRad * dt);
-        if (!this.fade) w.step(Math.min(dt, 0.1), c, this.yaw);
+        if (this.homeward) this.stepBack(Math.min(dt, 0.1));
+        else if (!this.fade) w.step(Math.min(dt, 0.1), c, this.yaw);
         if (this.fade) this.stepFade(dt);
         if (this.place) this.place.step(dt, w.x, w.z);
         this.body.update(w, dt, { yaw: this.yaw, tilt: this.tilt });

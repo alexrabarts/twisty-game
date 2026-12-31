@@ -28,6 +28,10 @@ const Wreck = (() => {
         parts: 9, shards: 46, bounce: 0.34, rub: 5.5,
         // A crash with nothing hit: the bike is marked by its slide over this speed (m/s)
         slideMs: 5,
+        // A bike that tumbles is broken by the ground as by a car: a knock over fromMs (m/s, that place of it into the ground)
+        // dents it by perMs for each m/s over it, at most mostM, and breaks up to `parts` off it; `gapS` between two, `most` in all
+        // Between knocks the road tears at what it slides on: over slideMs, about every slideM metres, by a dent of tearM
+        tumble: { fromMs: 2.4, perMs: 0.022, leastM: 0.045, mostM: 0.16, parts: 3, gapS: 0.16, most: 8, slideMs: 6, slideM: 5, tearM: 0.05 },
         // Under this closing speed and this pace (m/s) a hit only stops the bike, and it is dropped where it stands
         dropMs: 9.5,
         // Into a rail that gives way: the shares of a wall's stop, turn and dent it has at the first touch, and its own dropMs
@@ -427,9 +431,43 @@ const Wreck = (() => {
             } else { one.vx += dvx; one.vz += dvz; one.spin = Math.max(-6, Math.min(6, one.spin + spin)); }
         }
 
-        dent(one, point, dir, depth, parts) {
+        // What the ground, a kerb or a wall does to a bike that rolls over it (Tumble.Body.knocked)
+        knocks(dt) {
+            const T = RULE.tumble, { v } = this, all = this.bodies.filter(one => one.kind === 'bike');
+            if (this.mine && !v.fallingOffCliff && !this.dropped) all.unshift(this.mine);
+            for (const one of all) {
+                const body = one.player ? v.fall && v.fall.body : one.body;
+                let knock = body && body.knocked && body.knocked();
+                if (body && !(knock && knock.into >= T.fromMs)) knock = this.torn(one, body, dt);
+                if (!knock || (one.knocks || 0) >= T.most || this.t - (one.knockT === undefined ? -1 : one.knockT) < T.gapS) continue;
+                one.knocks = (one.knocks || 0) + 1;
+                one.knockT = this.t;
+                const over = Math.max(0, knock.into - T.fromMs), was = this.closing;
+                // (they leave it with the knock's own force, not the first hit's)
+                this.closing = knock.into;
+                this.dent(one, knock.p, knock.n, knock.tear ? T.tearM : Math.min(T.mostM, T.leastM + over * T.perMs), Math.min(T.parts, 1 + Math.floor(over / 1.5)), true);
+                this.closing = was;
+                const { x, z } = body.v;
+                if (!v.groundHolds || !(this.holds()(knock.p.x, knock.p.z) > 1)) this.sparks(knock.p, knock.n, Math.min(24, Math.round(6 + over * 4)), V(x, 0, z).multiplyScalar(0.7));
+            }
+        }
+
+        // What a slide tears at: a place of it that is on the road, every few metres
+        torn(one, body, dt) {
+            const T = RULE.tumble, pace = Math.hypot(body.v.x, body.v.z), on = (body.down || []).filter(at => !at.tyre);
+            if (!(pace > T.slideMs) || !on.length) return null;
+            one.slid = (one.slid || 0) + pace * dt;
+            if (one.slid < (one.tears || (one.tears = T.slideM * (0.5 + this.random())))) return null;
+            one.slid = 0;
+            one.tears = T.slideM * (0.6 + 0.8 * this.random());
+            const at = on[Math.floor(this.random() * on.length)];
+            return { into: Math.min(T.fromMs + 1.4, pace * 0.2), p: V(at.x + body.c.x, at.y + body.c.y, at.z + body.c.z), n: V(0, 1, 0), tear: true };
+        }
+
+        // `again`: a knock of a tumble, counted by itself
+        dent(one, point, dir, depth, parts, again = false) {
             const mark = one.player ? this.mark : one.other.damage;
-            if (!mark || mark.hits.length > 5) return;
+            if (!mark || (!again && mark.hits.length > 5 + (one.knocks || 0))) return;
             this.throwOut(mark.hit({ point, dir, depth, parts, broad: one.kind === 'bike' ? 1 : 1.6 }), one.player ? V(this.v.velocity.x, 0, this.v.velocity.z) : V(one.vx, 0, one.vz), dir);
             // (its outline is another now)
             const { fall } = this.v, body = one.player ? fall && fall.body : one.body;
@@ -527,6 +565,8 @@ const Wreck = (() => {
                 this.marked = true;
                 const low = this.v.crashAngle > 0 ? -1 : 1, off = this.mark.mirror(low);
                 this.mark.scrape(low);
+                // (not in the same step as a knock: each takes its share of a frame)
+                if (this.mine) this.mine.knockT = this.t;
                 // (the mirror it lies on is ground off, and what is left lies lower)
                 if (off.length) {
                     this.throwOut({ loose: off, broken: [] }, V(this.v.velocity.x, 0, this.v.velocity.z), V(0, 0, 0));
@@ -546,6 +586,7 @@ const Wreck = (() => {
             }
             for (const one of this.bodies) this.move(one, dt);
             this.chain(dt);
+            this.knocks(dt);
             this.meetRiders();
             if (this.glow) for (const spark of this.glow.list) {
                 if (!(spark.left > 0)) continue;

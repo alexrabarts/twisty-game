@@ -4814,6 +4814,29 @@ nothing, letting go of Cmd lets go of every key, and one press lifts the front f
 - The far strip takes the near bed's painted top (ballast, sleepers, rails) in place of one flat colour, in the same draw call (`RailMesh.top`, `far`); the spare middle of a double track is one strip there.
 - The overhead wires are a mid grey and a third thinner with the distance.
 
+## A crash puts the rider back on the bike, and getting on and off is shown (2026-12-31)
+
+- After a crash the bike stands upright with the rider on it and a foot down, and he can ride at once. Before, he picked it up and got on for 4.9 s. The fall and the dip to black are all a crash costs, so a new time with a crash is easier than an old one. Older ghosts still show their pick-up: it is in their trace.
+- X gets him off with the pick-up's own leg-over played backwards (`Vehicle.beginMount`), and the walk starts where that leaves him. X again walks him to the side of the bike he is on, and he swings his leg over it. From more than 7 m away or from the bunker the picture goes dark on the way. The clock runs.
+- Tests that held the pick-up after a crash (`restart`, `world-track-restart`, the page probe `world-restart`) now hold that there is none.
+
+## The railway's walls beside a road are one smooth stone wall (2026-12-31)
+
+- Oberalp to Disentis km 7.3: the wall under the bank stood in and out by half a metre and had gaps, and each stone was a flat block up to 2 m wide. Each stretch of the bed found the road's edge by itself in half-metre steps. Now the edge is found to 3 cm, the stretches of one side are joined (`RailMesh.banks`), and the wall's line is the mean of the least widths, so it never comes nearer to the road.
+- The railway's masonry (bank walls, cuttings, portals, abutments) takes the material of the roads' retaining walls, in a mesh of its own (`rail-wall`, one more draw call), and a wall beside a road has a coping.
+- Frame time not measured. WebGPU not looked at.
+
+## 2026-12-31: a bike that tumbles breaks
+
+Only a car or a wall that the bike met broke it; the road it rolled over did nothing but scratch it. Now:
+
+- `Tumble.Body` keeps the hardest knock of each step (`knocked()`): how fast that place of the bike met the ground or a wall, where, and which way out. Tyres do not count.
+- `Wreck.Scene.knocks` dents the bike there by `RULE.tumble`: from 2.4 m/s on, at most 0.16 m, up to three parts off each time and eight knocks in all. The parts fly by the same rules as after a car.
+- A long slide tears at what it lies on about every 5 m, while it goes faster than 6 m/s.
+- Bikes of the group and the traffic that go down do the same. A bike dropped at a crawl stays whole. All of it is undone back on the road, as before.
+
+Seen in the game: a slide at 25 m/s lost eight parts, one at 12 m/s three, a dropped bike none. `Damage.islands` compared places as text; as numbers a hit takes about half the time. A knock takes 20-27 ms of one step on the laptop, not measured on a phone.
+
 ## Cars of known shapes, and sports cars on the passes (2026-12-31)
 
 The owner: "make the cars more recognizable", "add some sports cars and spawn them more often in the mountains", and "find
