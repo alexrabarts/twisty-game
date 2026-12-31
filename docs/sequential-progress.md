@@ -4978,3 +4978,22 @@ vehicle stood still where it was and the bikes rode their ways without knowing o
   them put level with a rider of the group.
 - In the page (Lookout to Andermatt): 3.6 ms for the plan and 0.05 ms a frame, no overlap; a car coming the other way stopped, let the group
   by and went on after 7.9 s. The scene's own look with cars was not judged from a played ride.
+
+## The verge's edge, the wedge of grass in a junction, and plants in the ground's colour (2026-12-31)
+
+The owner, on Airolo to the lookout: the verge's edge still very visible (km 3.6), the verge see-through and a ragged wedge of grass in the
+junction (km 5.2), and "the green vegetation here is lighter than the texture it sits on" (km 9.4).
+
+- The edge: a strip 1.45 m wide along every road had no plants, and ended in the crease where the slope starts. Short grass now stands up to
+  0.55 m inside the verge's outer edge (`VERGE_IN_M` in `js/world/roadside.js`, `bank.verge` in `GroundCover.site`), and not at structures.
+  By a junction it keeps 0.3 m clear of the asphalt that is seen.
+- The wedge: `VERGE_BED`, the ground 5 cm under the verge, was laid in one piece over a whole segment of about 4 m and passed through the
+  junction's asphalt. By such asphalt it is now laid as `groundUnder` lays the ground, in cells of 0.28 m that keep under it, and the top of
+  the slope keeps under it too. This is the general code of every junction; only this one was looked at in pictures.
+- `foot.cornerAt` (was `cornerOver`) read a narrower curve for a side road's works than the ride's own paving has, up to 0.7 m apart.
+- The colour: WebGL's grass, and the shrubs and flowers of both renderers, took their colour from the land's plain colour and a fixed
+  green. They now take the ground's as drawn (`GroundTex.toneAt`, the shader's sum in JavaScript) and the slope's light.
+- Mean drawn colour (red, green, blue) at km 9.4 on WebGL, plants against the ground under them: grass 86, 87, 38 on 100, 95, 51 before, and
+  94, 92, 43 on 102, 97, 53 now; shrubs 66, 75, 32 on 101, 96, 52 before, and 73, 76, 34 on 101, 96, 52 now. On WebGPU all plants 85, 85, 40
+  on 100, 95, 51.
+- Not measured: the frame time with the tufts on the verge.

@@ -12,7 +12,7 @@ import { loadGame, loadScript } from '../helpers/load-game.js';
 
 const game = loadGame(undefined, []);
 const { THREE, LandShade } = game;
-const { GroundCover, Roadside } = new Function('THREE', 'LandShade', `${loadScript('world/groundcover.js')}\n${loadScript('world/roadside.js')}\nreturn { GroundCover, Roadside };`)(THREE, LandShade);
+const { GroundCover, Roadside } = new Function('THREE', 'LandShade', `${loadScript('world/groundcover.js')}\n${loadScript('world/groundtex.js')}\n${loadScript('world/roadside.js')}\nreturn { GroundCover, Roadside };`)(THREE, LandShade);
 const { Effects } = new Function('THREE', `${loadScript('effects.js')}\nreturn { Effects };`)({ ShaderChunk: { lights_fragment_begin: '' }, Vector3: THREE.Vector3 });
 
 const box = geometry => { geometry.computeBoundingBox(); return geometry.boundingBox; };
