@@ -76,6 +76,11 @@ describe('the fences', () => {
         for (const p of only) expect(p.x - 4).toBeGreaterThan(R.outM - 0.6);
     });
 
+    test('none stands where no field lies behind it: a road, water or a wood close by', () => {
+        expect(runs(x => (x < 30 ? 5 : null))).toHaveLength(0);
+        expect(runs(x => (x < 60 ? 5 : null))).toHaveLength(1);
+    });
+
     test('it breaks at a way and at a step in the land, and a stump is left out', () => {
         const from = 2 * R.chunkM, way = z => z > from + 30 && z < from + 34;
         const two = runs((x, z) => (way(z) ? null : 5));

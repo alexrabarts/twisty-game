@@ -173,6 +173,59 @@ describe('the loose rider', () => {
         return { top: seen.top, out: seen.out / seen.n };
     };
 
+    test('a wall he brushes takes his speed into it, and he goes on along it', () => {
+        const way = (vx, vz) => {
+            const d = doll(0, 0, [0, 0, 0]);
+            d.step(1 / 60);
+            for (const { p, was } of d.points) was.set(p.x - vx / 60, p.y, p.z - vz / 60);
+            d.shift(-0.1, 0, true);
+            const { p, was } = d.points[2];
+            return [(p.x - was.x) * 60, (p.z - was.z) * 60];
+        };
+        const [x, z] = way(3, 20);
+        expect(x).toBeCloseTo(0, 6);
+        expect(z).toBeGreaterThan(17);
+        expect(z).toBeLessThan(20);
+        expect(Math.hypot(...way(20, 0))).toBeCloseTo(0, 6);
+        // (and none where he already goes away from it)
+        expect(way(-3, 20).map(Math.round)).toEqual([-3, 20]);
+    });
+
+    test('he slides on across a bank and up a slope: a rise in the ground is not a new fall on every step', () => {
+        const far = ground => {
+            const d = doll(15, 0, [0, 0, 0]);
+            d.ground = ground;
+            const from = d.points[2].p.z;
+            for (let t = 0; t < 3; t += 1 / 60) d.step(1 / 60);
+            for (const { p } of d.points) expect(p.y - ground(p.x, p.z)).toBeGreaterThan(-0.02);
+            return d.points[2].p.z - from;
+        };
+        const flat = far(() => 0);
+        expect(far((x, z) => Math.max(0, z - 1) * 0.2)).toBeGreaterThan(flat * 0.45);
+        expect(far(x => x * 0.4)).toBeGreaterThan(flat * 0.6);
+    });
+
+    test('his hands come up before his face as he falls, and a hard blow to the head stops every muscle', () => {
+        const hands = out => {
+            const d = doll(14, 4, [0, 0, 0]);
+            d.out = out;
+            for (let t = 0; t < 0.5; t += 1 / 60) d.step(1 / 60);
+            return (d.points[4].p.distanceTo(d.points[0].p) + d.points[6].p.distanceTo(d.points[0].p)) / 2;
+        };
+        expect(hands(false)).toBeLessThan(hands(true) - 0.1);
+        const blow = ms => {
+            const d = doll(10, 3, [0, 0, 0]);
+            for (let k = 0; k < 5; k++) d.step(1 / 60);
+            const head = d.points[0];
+            head.came.copy(head.p).sub(head.was).setZ(head.p.z - head.was.z - ms / 60);
+            d.feel(1 / 60);
+            return d;
+        };
+        expect(blow(4).out).toBe(false);
+        expect(blow(14).out).toBe(true);
+        expect(blow(14).headG).toBeGreaterThan(Ragdoll.TUNING ? Ragdoll.TUNING.headBlow.outG : 120);
+    });
+
     test('his muscles hold his limbs: they do not flail, and he comes to rest in slow motion too', () => {
         for (const dt of [1 / 60, 1 / 240, 1 / 500]) for (const [speed, spin] of [[8, [2, 0, 1]], [25, [0, 0, 4]]]) {
             const d = doll(speed, 1.5, spin);

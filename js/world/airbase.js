@@ -23,16 +23,19 @@ class Airbase {
     static get MODEL() { return 'assets/airfield/hornet.glb'; }
     // The take-off: seconds the engines build up, m/s2 on the runway, the speeds it leaves the ground at, turns at and
     // leaves at, how far ahead of the rider it lifts off (m), and the rider's speeds that is timed for (m/s)
-    static get TAKEOFF() { return Object.freeze({ spoolS: 2.6, accel: 7.8, liftMs: 70, turnMs: 84, fastMs: 125, aheadM: 270, rider: Object.freeze([8, 45]) }); }
+    static get TAKEOFF() { return Object.freeze({ spoolS: 2.6, accel: 7.8, liftMs: 70, turnMs: 84, fastMs: 125, aheadM: 60, rider: Object.freeze([8, 45]) }); }
     // The turns: the bank of the first (rad), how far round it goes, where it rolls the other way (m to the right of the
     // runway), the roll's pace (rad/s); then the circle's radius (m), how far ahead of the rider it crosses the road again
     // (m), its height there and over the airfield, and the way it leaves on (rad to the left of the runway's)
-    static get TURN() { return Object.freeze({ bank: 1.22, round: 1.3, outM: 235, rollS: 2.1, radius: 240, passM: 105, lowM: 42, highM: 105, away: 0.12 }); }
+    static get TURN() { return Object.freeze({ bank: 1.22, round: 1.3, outM: 235, rollS: 2.1, radius: 225, passM: 70, lowM: 27, highM: 85, away: 0.12 }); }
     static get STEP_S() { return 1 / 60; }
     static get FLY_S() { return 95; }
     // Metres past which the light body is drawn, and the jet at all; how far back a rider must be for it to stand there again
     static get FAR_M() { return 420; }
     static get VIEW_M() { return 6500; }
+    // Drawn larger the further off it is, up to `most` times from farM on: at its own size it was a grey dot before grey
+    // mountains, and riders passed the field without seeing it
+    static get LARGER() { return Object.freeze({ nearM: 60, farM: 240, most: 2 }); }
     static get AGAIN_M() { return 500; }
     // Where the burners' flames start on the model, and the tips the vapour comes off
     static get NOZZLES() { return [[0.56, 1.93, -7.95], [-0.56, 1.93, -7.95]]; }
@@ -363,7 +366,8 @@ class Airbase {
         if (this.state === 'ready') {
             // (its place on the runway once the land there has come)
             const [x, z] = this.place(this.site.stand, 0), y = this.env.ground.tileHeight(x, z) ?? null;
-            if (gap < 60) this.state = 'gone';
+            // (put down past the place it starts for: none. A slow rider is past the jet itself before it goes)
+            if (gap < to - 120) this.state = 'gone';
             else if (y !== null && !this.row) this.row = this.stand();
             if (this.row && gap <= to) { this.state = 'going'; this.spare = 0; }
         }
@@ -380,6 +384,8 @@ class Airbase {
         if (!jet.visible) return;
         jet.position.set(row.x, row.y, row.z);
         jet.rotation.set(-row.pitch, row.heading, row.bank);
+        const L = Airbase.LARGER;
+        jet.scale.setScalar(1 + (L.most - 1) * Math.max(0, Math.min(1, (far - L.nearM) / (L.farM - L.nearM))) * Math.min(1, row.air / 3));
         // (the two bodies change over a band of distance, never in one frame)
         const share = typeof ModelFade === 'undefined' ? Number(far >= Airbase.FAR_M) : ModelFade.ramp(far, Airbase.FAR_M);
         this.near.visible = share < 1;

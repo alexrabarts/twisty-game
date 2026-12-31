@@ -4840,7 +4840,8 @@ class Vehicle {
         }
         if (!environment || !environment.route || !environment.ground || environment.route.unitCount === 0) return;
         const scenery = environment.scenery;
-        if (scenery && typeof scenery.houseAt === 'function' && scenery.houseAt(p.x, p.z, rule.bodyM)) {
+        // (a loose body has every place of him held out of a house's walls, and slides along them: CrashWalls)
+        if (!(rf.doll && rf.doll.walls) && scenery && typeof scenery.houseAt === 'function' && scenery.houseAt(p.x, p.z, rule.bodyM)) {
             p.x = fromX;
             p.z = fromZ;
             v.x = 0;

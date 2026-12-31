@@ -174,7 +174,9 @@ describe('on the road', () => {
             // Both lie still on the ground, the bicycle on its side and its rider off it, and neither is in it or over it
             const up = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion), hips = one.doll.points[2].p, own = rider.bones.seat.matrixWorld.elements;
             process.stderr.write(`${over} m/s over: bicycle went ${g.position.distanceTo(from).toFixed(1)} m, rider ${hips.distanceTo(from).toFixed(1)} m, highest ${highest.toFixed(2)}, fastest ${fastest.toFixed(1)}, up ${up.y.toFixed(2)}, still ${one.vx.toFixed(2)} ${one.vz.toFixed(2)} ${one.doll.pace().toFixed(2)}\n`);
-            expect(up.y).toBeLessThan(0.45);
+            // (on its side on the land it lies on: 100 m down the hillside that is a slope of 35 degrees, not a level)
+            const e = 0.5, at = g.position, lies = new THREE.Vector3(ground(at.x - e, at.z) - ground(at.x + e, at.z), 2 * e, ground(at.x, at.z - e) - ground(at.x, at.z + e)).normalize();
+            expect(Math.abs(up.dot(lies))).toBeLessThan(0.45);
             expect(Math.hypot(one.vx, one.vz)).toBeLessThan(0.35);
             expect(one.doll.pace()).toBeLessThan(0.35);
             for (const { p } of one.doll.points) { expect(p.y - ground(p.x, p.z)).toBeGreaterThan(-0.02); expect(p.y - ground(p.x, p.z)).toBeLessThan(0.9); }

@@ -5068,3 +5068,15 @@ The owner, on the Susten at km 5.3: "there shouldn't be grass in the parking bay
 ## 2026-12-31: the road roller is a model
 
 The owner: "iterate on the road roller model and give it more detail". The roller was eight boxes and two drums. `tools/blender/roadworks_roller.py` builds it after photographs of a 1.2 m tandem roller, at three levels (14,744, 2,416 and 484 triangles, 441 KB before compression): open drums with dished webs, bolts and streaks from the road, yoke plates with the hoses down their slots, scrapers and a water bar, the frame in two halves with its joint, the hood with louvres and exhaust, console, wheel, travel lever, seat with belt, water tank, lamps, and the roll bar with its beacon. The plain piece got the roll bar too, so the box that the physics reads is now 2.25 m high (was 1.55). No maker's marks.
+
+## 2026-12-31: a fallen rider goes on, guards his face, and can be knocked out; signs, fences and the jet
+
+- **The rider who stopped dead.** The owner: "i often see the rider stop dead while the bike carries on". Over 120 test falls on two legs there were two causes. `Doll.shift` took nine tenths of all his speed at a wall, also the speed along it: a rider at 24 m/s who met a wall
+  at a small angle stopped within 2 m while the bike went on 20 to 29 m. It now takes the speed into the wall and `wallRub` of that along it (he goes 17 to 26 m). And a rise in the ground was read as a new fall on every step, whose grip stopped him on any bank; `Doll.land` now
+  splits his speed by the slope he touches. A loose body is held out of houses by `CrashWalls` alone.
+- **Arms.** They are pulled up before the face from 0.08 s on (`TUNING.guard`), with a most to the pull, so a hard fall still throws them aside.
+- **Knocked out.** `Doll.feel` sums what a blow changes of the head's speed within 20 ms and counts it over the 10 ms a helmet takes to crush. Over 120 g (`TUNING.headBlow.outG`) no muscle works any more. In the test falls at 14 to 24 m/s about one in four goes over it; none of the slides does.
+- `cyclists.test.js` held a bicycle at rest to lie flat against the world's level; 100 m down a hillside of 35 degrees it lies flat on the hill, so it is measured against the ground there.
+- **Blank town signs.** The atlas of sign faces had a set height, and a leg with many towns had no room for the last names. It has as many rows as it needs.
+- **Fences.** A pasture fence stands only where 24 m of field lie behind it, is at least 10 posts long, and is chosen for 216 m of road together. The one in the hairpin at km 2.1 of Innertkirchen to Iseltwald is gone.
+- **The jet.** The owner rode past and did not see it. It rolled outside the left edge of the screen and flew as a grey dot 400 to 900 m off. It lifts off 60 m ahead (was 270), passes 70 m ahead (was 105) and lower, and is drawn up to twice its size from 240 m on. It is in view for 22 to 27 s at rider speeds of 20 to 42 m/s.
