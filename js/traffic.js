@@ -41,6 +41,8 @@ const CREW_PACES = [
 //              place's trafficSpeedScale
 //   drive      how it takes a bend, brakes and speeds up (the fields of LANE_DRIVE.car: lateral, plan, accel, brake,
 //              turnIn)
+//   fast       a sports car: its driver goes by whoever holds it up, and may race the player, with `race` for its drive then
+//              (js/world/fastcars.js)
 //   model      the model of CarModels it is drawn with until its own file is there: the nearest one, scaled to its size
 //   wide       it takes the whole road through a tight bend (Traffic.wideLine): its line keeps its box on the road
 //              where the bend's radius allows that, crossing the middle of the road, and traffic the other way waits
@@ -53,7 +55,7 @@ const CAR_COLOURS = [0xf5f5f5, 0xc0c0c0, 0x1a1a1a, 0x404040, 0x606060, 0x8b0000,
 const VEHICLE_KINDS = {
     hatchback: { share: 0.03, valley: 0.06, length: 4.2, width: 1.9, height: 1.5, wheelbase: 2.7, track: 1.52, speed: [15, 10], drive: { lateral: 2.5, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: CAR_COLOURS },
     van: { share: 0.07, valley: 0.11, length: 4.4, width: 1.95, height: 1.9, wheelbase: 2.7, track: 1.52, speed: [14, 8], drive: { lateral: 2.2, plan: 2.3, accel: 1.6, brake: 4.5, turnIn: 2.6 }, model: 'van', colours: [0xf5f5f5, 0x606060, 0x1a3a6b, 0x1b4d1b] },
-    sports: { share: 0.03, valley: 0.01, length: 4.37, width: 1.91, height: 1.25, wheelbase: 2.7, track: 1.52, speed: [20, 8], drive: { lateral: 3.6, plan: 3.2, accel: 3.5, brake: 7, turnIn: 4 }, model: 'hatchback', colours: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee] },
+    sports: { share: 0.03, valley: 0.01, length: 4.37, width: 1.91, height: 1.25, wheelbase: 2.7, track: 1.52, speed: [56, 16], fast: true, drive: { lateral: 5.6, plan: 4.5, accel: 4.2, brake: 7.5, turnIn: 5 }, race: { lateral: 8.4, plan: 6.3, accel: 6.1, brake: 8.5, turnIn: 6.5 }, model: 'hatchback', colours: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee] },
     camper: { share: 0.07, valley: 0.05, length: 7.0, width: 2.3, height: 2.9, wheelbase: 4.035, track: 1.81, speed: [12, 6], drive: { lateral: 1.8, plan: 2, accel: 1, brake: 4, turnIn: 2 }, model: 'van', colours: [0xecece8, 0xe8e4da], wide: { radiusM: 22, marginM: 0.3, blendM: 20, waitM: 4 } },
     coach: { share: 0.03, valley: 0.04, length: 12.4, width: 2.55, height: 3.91, wheelbase: 7.05, track: 2.14, speed: [12, 5], drive: { lateral: 1.5, plan: 1.8, accel: 0.7, brake: 3.5, turnIn: 1.5 }, model: 'van', colours: [0xededeb, 0xededeb, 0xf2c200, 0x1a3a6b, 0xc0c0c0], wide: { radiusM: 30, marginM: 0.3, blendM: 30, waitM: 6 } },
     // Cars of known shapes (tools/blender/car_shapes.py): the everyday ones first, then those people take over a pass for fun
@@ -64,13 +66,13 @@ const VEHICLE_KINDS = {
     saloon12: { share: 0.04, valley: 0.07, length: 4.62, width: 1.8, height: 1.42, wheelbase: 2.81, track: 1.53, speed: [15, 10], drive: { lateral: 2.6, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: [0xf2f2ee, 0x111214, 0x3a3d42, 0x8e9298, 0x26344c] },
     tourer12: { share: 0.06, valley: 0.09, length: 4.63, width: 1.8, height: 1.43, wheelbase: 2.81, track: 1.53, speed: [15, 10], drive: { lateral: 2.6, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: [0x3a3d42, 0xf2f2ee, 0x111214, 0x26344c, 0x8e9298] },
     hatch05: { share: 0.11, valley: 0.18, length: 4.23, width: 1.76, height: 1.49, wheelbase: 2.57, track: 1.51, speed: [15, 10], drive: { lateral: 2.6, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: [0xc8ccd2, 0x3d4b57, 0x111214, 0x5b6b7c, 0x26344c, 0x8b1a1a, 0xf2f2ee] },
-    popup: { share: 0.05, valley: 0.01, length: 3.99, width: 1.68, height: 1.15, wheelbase: 2.265, track: 1.43, speed: [18, 8], drive: { lateral: 3.3, plan: 3, accel: 2.8, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0xb0151b, 0x232f4e, 0x123524, 0x111214, 0xf2f2ee, 0xe0a810] },
-    roadster: { share: 0.04, valley: 0.01, length: 3.94, width: 1.74, height: 1.22, wheelbase: 2.29, track: 1.51, speed: [18, 8], drive: { lateral: 3.4, plan: 3, accel: 3, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0x8e0f17, 0x4a4e54, 0xf2f2ee, 0x111214, 0x26344c] },
-    longnose: { share: 0.03, valley: 0.01, length: 4.04, width: 1.76, height: 1.22, wheelbase: 2.54, track: 1.45, speed: [18, 8], drive: { lateral: 3.3, plan: 3, accel: 3, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0x20303f, 0xc8ccd2, 0x9a1219, 0x111214, 0x2f4a3a] },
-    highrev: { share: 0.04, valley: 0.01, length: 4.17, width: 1.74, height: 1.27, wheelbase: 2.4, track: 1.47, speed: [19, 8], drive: { lateral: 3.5, plan: 3, accel: 3.3, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0xf2f2ee, 0xc8ccd2, 0xe0a810, 0x9a1219, 0x111214, 0x1c3f94] },
-    flatsix: { share: 0.05, valley: 0.01, length: 4.46, width: 1.8, height: 1.3, wheelbase: 2.35, track: 1.49, speed: [20, 8], drive: { lateral: 3.6, plan: 3, accel: 3.5, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0xc8ccd2, 0x111214, 0x3a3d42, 0xf2f2ee, 0x9a1219, 0x26344c] },
-    flatsix96: { share: 0.04, valley: 0.01, length: 4.46, width: 1.76, height: 1.3, wheelbase: 2.35, track: 1.47, speed: [19, 8], drive: { lateral: 3.5, plan: 3, accel: 3.4, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0x2a3a52, 0xc8ccd2, 0x111214, 0x123524, 0xb3121c] },
-    midlight: { share: 0.03, valley: 0.01, length: 3.82, width: 1.72, height: 1.12, wheelbase: 2.3, track: 1.47, speed: [20, 8], drive: { lateral: 3.6, plan: 3, accel: 3.5, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0xe0a810, 0xd2601a, 0x9ccf2f, 0x111214, 0x1c3f94] },
+    popup: { share: 0.05, valley: 0.01, length: 3.99, width: 1.68, height: 1.15, wheelbase: 2.265, track: 1.43, speed: [43, 12], fast: true, drive: { lateral: 4.6, plan: 4.5, accel: 3.4, brake: 7.5, turnIn: 5 }, race: { lateral: 7.2, plan: 6.3, accel: 5.1, brake: 8.5, turnIn: 6.5 }, model: 'hatchback', colours: [0xb0151b, 0x232f4e, 0x123524, 0x111214, 0xf2f2ee, 0xe0a810] },
+    roadster: { share: 0.04, valley: 0.01, length: 3.94, width: 1.74, height: 1.22, wheelbase: 2.29, track: 1.51, speed: [46, 12], fast: true, drive: { lateral: 4.8, plan: 4.5, accel: 3.6, brake: 7.5, turnIn: 5 }, race: { lateral: 7.4, plan: 6.3, accel: 5.3, brake: 8.5, turnIn: 6.5 }, model: 'hatchback', colours: [0x8e0f17, 0x4a4e54, 0xf2f2ee, 0x111214, 0x26344c] },
+    longnose: { share: 0.03, valley: 0.01, length: 4.04, width: 1.76, height: 1.22, wheelbase: 2.54, track: 1.45, speed: [46, 12], fast: true, drive: { lateral: 4.7, plan: 4.5, accel: 3.5, brake: 7.5, turnIn: 5 }, race: { lateral: 7.3, plan: 6.3, accel: 5.2, brake: 8.5, turnIn: 6.5 }, model: 'hatchback', colours: [0x20303f, 0xc8ccd2, 0x9a1219, 0x111214, 0x2f4a3a] },
+    highrev: { share: 0.04, valley: 0.01, length: 4.17, width: 1.74, height: 1.27, wheelbase: 2.4, track: 1.47, speed: [50, 14], fast: true, drive: { lateral: 5.2, plan: 4.5, accel: 3.9, brake: 7.5, turnIn: 5 }, race: { lateral: 7.9, plan: 6.3, accel: 5.6, brake: 8.5, turnIn: 6.5 }, model: 'hatchback', colours: [0xf2f2ee, 0xc8ccd2, 0xe0a810, 0x9a1219, 0x111214, 0x1c3f94] },
+    flatsix: { share: 0.05, valley: 0.01, length: 4.46, width: 1.8, height: 1.3, wheelbase: 2.35, track: 1.49, speed: [54, 16], fast: true, drive: { lateral: 5.5, plan: 4.5, accel: 4.1, brake: 7.5, turnIn: 5 }, race: { lateral: 8.3, plan: 6.3, accel: 6.0, brake: 8.5, turnIn: 6.5 }, model: 'hatchback', colours: [0xc8ccd2, 0x111214, 0x3a3d42, 0xf2f2ee, 0x9a1219, 0x26344c] },
+    flatsix96: { share: 0.04, valley: 0.01, length: 4.46, width: 1.76, height: 1.3, wheelbase: 2.35, track: 1.47, speed: [51, 15], fast: true, drive: { lateral: 5.3, plan: 4.5, accel: 4.0, brake: 7.5, turnIn: 5 }, race: { lateral: 8.0, plan: 6.3, accel: 5.8, brake: 8.5, turnIn: 6.5 }, model: 'hatchback', colours: [0x2a3a52, 0xc8ccd2, 0x111214, 0x123524, 0xb3121c] },
+    midlight: { share: 0.03, valley: 0.01, length: 3.82, width: 1.72, height: 1.12, wheelbase: 2.3, track: 1.47, speed: [53, 16], fast: true, drive: { lateral: 5.5, plan: 4.5, accel: 4.1, brake: 7.5, turnIn: 5 }, race: { lateral: 8.3, plan: 6.3, accel: 6.0, brake: 8.5, turnIn: 6.5 }, model: 'hatchback', colours: [0xe0a810, 0xd2601a, 0x9ccf2f, 0x111214, 0x1c3f94] },
     tiny: { share: 0.02, valley: 0.01, length: 3.03, width: 1.38, height: 1.34, wheelbase: 1.84, track: 1.14, speed: [12, 6], drive: { lateral: 2.2, plan: 2.3, accel: 1.2, brake: 4.2, turnIn: 2.8 }, model: 'hatchback', colours: [0xd8c48a, 0xa8321e, 0xe8e4d8, 0x6f93a8, 0x8a9a4a] },
     bubble: { share: 0.03, valley: 0.04, length: 3.51, width: 1.63, height: 1.49, wheelbase: 2.27, track: 1.41, speed: [14, 8], drive: { lateral: 2.4, plan: 2.4, accel: 1.7, brake: 5, turnIn: 3 }, model: 'hatchback', colours: [0xb9dcd2, 0xf2f2ee, 0x9a1219, 0xe8dcc0, 0x4a4e54] },
     offroader: { share: 0.04, valley: 0.04, length: 4.51, width: 1.79, height: 1.94, wheelbase: 2.794, track: 1.49, speed: [13, 7], drive: { lateral: 2, plan: 2.2, accel: 1.4, brake: 4.4, turnIn: 2.5 }, model: 'hatchback', colours: [0x33402e, 0xf2f2ee, 0x20242a, 0x8a8f7a, 0x2d3f55] },
@@ -1523,17 +1525,19 @@ class CrewGroup {
         const P = GROUP.pass, route = this.env.route, works = this.env.roadworks;
         if (works && (works.siteAt(s, Roadworks.BLEND_M) || works.siteAhead(s, 1, length + P.sightM))) return false;
         if (!this.straight(s, length, passed ? P.car.curveMax : P.curveMax, !passed)) return false;
-        const reach = length + P.carMs * length / Math.max(speed, 1) + P.sightM;
+        const time = length / Math.max(speed, 1), reach = length + P.carMs * time + P.sightM;
         for (const car of this.traffic.cars) {
             if (passed && passed.includes(car)) continue;
             const cs = route.fromUnits(car.currentSegment + car.segmentProgress);
+            if (car.pass && car.direction > 0 && Math.abs(cs - s) < P.sightM) return false;
             // (one that goes the same way as the car being passed rides on meanwhile)
             if (passed && car.direction >= 0) {
                 if (cs > s - 10 && cs + (car.currentSpeed || 0) * length / Math.max(speed, 1) < s + length + P.car.roomM) return false;
                 continue;
             }
-            // (one that has gone by is left goneM behind before a rider swings out)
-            if (car.direction < 0 ? cs > s - P.goneM && cs < s + reach : cs > s - 10 && cs < s + length + 10) return false;
+            // (one that has gone by is left goneM behind before a rider swings out; a sports car comes faster than carMs)
+            const more = car.spec && car.spec.fast ? Math.max(0, Math.max(car.currentSpeed || 0, car.paceMs || 0) - P.carMs) * time : 0;
+            if (car.direction < 0 ? cs > s - P.goneM && cs < s + reach + more : cs > s - 10 && cs < s + length + 10) return false;
         }
         const lead = this.anyLead;
         if (lead && lead.direction < 0 && lead.s > s - 10 && lead.s < s + reach) return false;
@@ -2144,6 +2148,7 @@ class Traffic {
     startWrecks() {
         if (this.wrecks) this.wrecks.dispose();
         this.wrecks = typeof RoadWrecks !== 'undefined' && RoadWrecks.on(this.environment) ? new RoadWrecks(this) : null;
+        this.fast = typeof FastCars !== 'undefined' && FastCars.on(this.environment) ? new FastCars(this) : null;
     }
 
     // Cyclists on the mountain legs (js/world/cyclists.js); the cars and the group pass them with room
@@ -2223,7 +2228,10 @@ class Traffic {
             const passing = ride && (ride.pass.phase === 'out' || ride.pass.phase === 'by' || ride.pass.phase === 'back') ? ride.pass.target : null;
             // (one that does not see the one ahead, and then can no longer stop behind it as it should: RoadWrecks)
             const lapse = v.vehicle.lapse && v.vehicle.lapse.kind === 'late' ? v.vehicle.lapse : null;
+            const by = v.vehicle.pass && v.vehicle.pass.clear ? v.vehicle.pass.row : null;
             for (const o of queue) {
+                // (a sports car that is out beside those it passes, and they beside it: FastCars)
+                if (o.vehicle && ((by && by.includes(o.vehicle)) || (o.vehicle.pass && o.vehicle.pass.clear && o.vehicle.pass.row.includes(v.vehicle)))) continue;
                 // (what lies there after a crash of the traffic's is gone round, or stood before, by where it lies: RoadWrecks.round)
                 if (o.vehicle && (o.vehicle.roadWreck || (lapse && lapse.blind && o.vehicle === lapse.of))) continue;
                 if (o === v || o.direction !== v.direction || o.parked || (o.rider && moving)) continue;
@@ -2252,7 +2260,7 @@ class Traffic {
             const beside = passing && ride.pass.clear && (passing === 'player' || (ride.pass.held && !!lead && Math.abs(this.leadOff(lead, v.direction) - ride.off - AIMotorcycle.sideOf(v.vehicle)) > CONTACT.boxes.bike.width + GROUP.pass.acrossM));
             // (nor by a player who fell, on its way round: CrewGroup.goingBy)
             const round = !!ride && ride.why === 'crash' && ride.state === 'toWait';
-            if (lead && lead.direction === v.direction && !beside && !round && !v.verge) {
+            if (lead && lead.direction === v.direction && !beside && !round && !v.verge && !(by && by.includes('player'))) {
                 const ahead = (lead.s - v.s) * v.direction;
                 // (a car is wider than a bike: its band is wider by the difference of the half widths, or a player in the car's
                 // own lane a little off its line was run into from behind)
@@ -2474,8 +2482,9 @@ class Traffic {
         const route = this.environment.route;
         const car = this.cars[slot];
         const carS = route.fromUnits(car.currentSegment + car.segmentProgress);
-        if (playerS === null || !(car.wrapped || car.waiting || playerS - carS > WORLD_CARS.clearM)) return this.showCar(car, playerS, range);
+        if (playerS === null || !(car.wrapped || car.waiting || playerS - carS > (car.chases ? FastCars.RULE.race.awayM : WORLD_CARS.clearM))) return this.showCar(car, playerS, range);
         const endS = route.fromUnits(range.end);
+        if (this.fast && this.fast.due(playerS, this.racer) && this.chase(slot, playerS, range)) return;
         let s = playerS + WORLD_CARS.aheadM;
         if (s > endS - 30) {
             car.waiting = true;
@@ -2495,6 +2504,24 @@ class Traffic {
         const fresh = this.worldCar(spawn, Math.max(range.start, Math.min(range.end, route.toUnits(s))), spawn.draw, 1);
         this.cars[slot] = fresh;
         this.showCar(fresh, playerS, range);
+    }
+
+    // A sports car comes up from behind the player, to race it (FastCars): the slot's next spawn that is one. False where
+    // the road behind has no clear place for it
+    chase(slot, playerS, range) {
+        const route = this.environment.route, car = this.cars[slot], s = this.clearPlace(playerS - WORLD_CARS.clearM - 125, 1, car);
+        if (s === null || s > playerS - WORLD_CARS.clearM || s < route.fromUnits(range.start) + 5 || s > route.fromUnits(range.end) - 1500) return false;
+        for (let next = this.spawns[slot] + 1; next < this.spawns[slot] + 25; next++) {
+            const spawn = Traffic.spawnOf(this.worldStage, slot, next, this.speedScale);
+            if (!VEHICLE_KINDS[spawn.kind].fast) continue;
+            this.spawns[slot] = next;
+            car.remove();
+            const fresh = this.cars[slot] = this.worldCar(spawn, route.toUnits(s), spawn.draw, 1);
+            fresh.chases = true;
+            this.showCar(fresh, playerS, range);
+            return true;
+        }
+        return false;
     }
 
     // The crew goes, and stays gone after a restart (the page probes ride alone)
@@ -2778,6 +2805,7 @@ class Traffic {
         if (this.environment.sections && playerSegment !== null) this.followWindow(playerSegment);
         if (world) {
             this.playerAt = playerPosition && playerPosition.isVector3 ? playerPosition : null;
+            this.racer = player;
             this.respawnWorldCars(playerSegment);
             if (this.wrecks) this.wrecks.after(deltaTime, player, playerS);
         }
@@ -3618,7 +3646,7 @@ class Car {
         const route = this.environment.route;
         let segmentsToMove;
         if (route.laneCurve) {
-            this.currentSpeed = laneSpeed(route, this, this.currentSpeed, this.baseSpeed, this.drive || LANE_DRIVE.car, deltaTime);
+            this.currentSpeed = laneSpeed(route, this, this.currentSpeed, this.paceMs ?? this.baseSpeed, this.driveNow || this.drive || LANE_DRIVE.car, deltaTime);
             segmentsToMove = laneStep(route, this, laneMetres(route, this, deltaTime));
         } else {
             segmentsToMove = this.currentSpeed * deltaTime / segmentLength;

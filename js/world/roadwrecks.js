@@ -51,6 +51,7 @@ class RoadWrecks {
         }
         this.locate(dt);
         if (this.down.length) for (const one of list) this.round(one, list, dt);
+        if (this.traffic.fast) this.traffic.fast.before(list, player, dt);
         for (const one of list) this.steer(one.vehicle, dt);
     }
 
@@ -70,11 +71,11 @@ class RoadWrecks {
             if (!v.carGroup || v.lapse || v.braced || v.inSingleLane || !(v.currentSpeed > 6) || (v.spec && v.spec.wide)) continue;
             for (const other of others) {
                 const w = other.vehicle;
-                if (w === v || w.lapse || w.braced || (w.spec && w.spec.wide)) continue;
+                if (w === v || w.lapse || w.braced || v.pass || w.pass || (w.spec && w.spec.wide)) continue;
                 const gap = (other.s - one.s) * one.direction - one.half - other.half;
                 if (gap < 0 || gap > 220) continue;
                 const head = other.direction !== one.direction, speed = w.currentSpeed || 0, closing = v.currentSpeed + (head ? speed : -speed);
-                if (head ? gap / closing > R.meetS || speed < 5 : closing < R.lateMs || gap > R.lateM) continue;
+                if (head ? gap / closing > R.meetS || speed < 5 : closing < R.lateMs || gap > R.lateM || (v.spec && v.spec.fast)) continue;
                 const seen = this.met.get(v) || new WeakSet();
                 if (seen.has(w)) continue;
                 const t = gap / closing;
@@ -248,7 +249,7 @@ class RoadWrecks {
 
     claim(other) {
         other.roadWreck = true;
-        Object.assign(other, { lapse: null, braced: 0, wish: null, round: null, steered: false, rounds: false, waitS: 0 });
+        Object.assign(other, { lapse: null, pass: null, race: null, braced: 0, wish: null, round: null, steered: false, rounds: false, waitS: 0 });
         if (other.carGroup) other.aside = other.asideRate = 0;
         else if (!other.root) other.nudge = 0;
     }
