@@ -85,11 +85,13 @@ const Wreck = (() => {
             this.mark = v.damage || (v.damage = new Damage.Body(v.group, (o) => o === v.rider || o.userData.ghost));
             this.speed = speed;
             if (!group && !(wall && hit && hit.on)) {
-                if (speed < RULE.slideMs || v.fallingOffCliff) return;
+                if (v.fallingOffCliff) return;
+                // (however slow, it lies on what is lowest on it)
+                if (v.fall && !v.fall.body) Object.assign(v.fall, { hull: Tumble.hull(v.group, this.mark.meshes()), ground: this.ground, walls: this.wallsOf(true), loose: this.loose() });
+                if (speed < RULE.slideMs) return;
                 // Nothing was hit: the bike goes along the road on its side
                 this.sliding = true;
                 this.severity = Math.max(0, Math.min(0.45, (speed - 8) / 60));
-                if (v.fall && !v.fall.body) Object.assign(v.fall, { hull: Tumble.hull(v.group, this.mark.meshes()), ground: this.ground, walls: this.wallsOf(true) });
                 return;
             }
             const player = CrashPhysics.body('bike', { x: v.position.x, z: v.position.z, vx: sin * speed, vz: cos * speed,
@@ -121,7 +123,7 @@ const Wreck = (() => {
                 this.dropped = v.dropped = true;
                 this.severity = 0;
                 if (v.velocity && v.velocity.set) v.velocity.set((player.vx + out.a.dvx) * 0.4, 0, (player.vz + out.a.dvz) * 0.4);
-                v.fall = { kind: 'tip', t: 0, from: v.leanAngle || 0, heading: v.yawAngle, yaw: 0, down: 0, hull: Tumble.hull(v.group, this.mark.meshes()), ground: this.ground, walls: this.wallsOf(true) };
+                v.fall = { kind: 'tip', t: 0, from: v.leanAngle || 0, heading: v.yawAngle, yaw: 0, down: 0, hull: Tumble.hull(v.group, this.mark.meshes()), ground: this.ground, walls: this.wallsOf(true), loose: this.loose() };
                 if (group) this.shove(other, group, kind, their, out, at, n, 0);
                 return;
             }
@@ -143,7 +145,7 @@ const Wreck = (() => {
             }
             // (its outline as the hit has left it)
             if (v.fall && v.fall.thrown) v.fall.jam = { front: this.mark.bent(v.frontWheel), rear: this.mark.bent(v.rearWheel) };
-            if (v.fall && v.fall.thrown) v.fall.body = Scene.tumble(v.group, this.mark, v.fall.thrown, v.velocity, this.ground);
+            if (v.fall && v.fall.thrown) v.fall.body = Scene.tumble(v.group, this.mark, v.fall.thrown, v.velocity, this.ground, undefined, v);
             if (v.fall && v.fall.body) { v.fall.body.walls = this.wallsOf(true); v.fall.body.holds = this.holds(); }
             if (group) {
                 this.shove(other, group, kind, their, out, at, n, parts);
@@ -159,10 +161,35 @@ const Wreck = (() => {
         // How the ground holds what slides (Vehicle.groundHolds)
         holds() { return typeof this.v.groundHolds === 'function' ? (x, z) => this.v.groundHolds(x, z) : null; }
 
-        static tumble(group, mark, thrown, v, ground, grip) {
-            const points = Tumble.hull(group, mark.meshes()), turned = Tumble.thrown(group, thrown);
+        // The outline of a bike as [its points, the points that turn with its bars (Tumble.Body.outline)]. `rider`: the
+        // Vehicle whose front end turns
+        static outline(group, mark, rider = null) {
+            const rig = rider && rider.steerRig, all = mark.meshes();
+            if (!rig) return [Tumble.hull(group, all), null];
+            const turns = new Set();
+            for (const { part } of rig.parts) part.traverse(o => turns.add(o));
+            const front = all.filter(mesh => turns.has(mesh));
+            return [Tumble.hull(group, all.filter(mesh => !turns.has(mesh))), front.length ? { points: Tumble.hull(group, front), axis: rig.axis, point: rig.point, bar: rider.drawnBar || 0 } : null];
+        }
+
+        // A bike that was laid down on its side becomes a body of its own as it lands (Vehicle.stepFall), so what is lowest
+        // on it carries it: held at a right angle it hung in the air on its bar's end and never lay on its wheels
+        loose() {
+            return (spin, down) => {
+                const { v } = this, [points, front] = Scene.outline(v.group, this.mark, v);
+                if (points.length < 8) return null;
+                const body = new Tumble.Body(v.group, points, { v: V(v.velocity.x, down, v.velocity.z), spin, ground: this.ground, grip: Vehicle.FALL.slideG, front });
+                body.lift();
+                body.walls = this.wallsOf(true);
+                body.holds = this.holds();
+                return body;
+            };
+        }
+
+        static tumble(group, mark, thrown, v, ground, grip, rider = null) {
+            const [points, front] = Scene.outline(group, mark, rider), turned = Tumble.thrown(group, thrown);
             if (points.length < 8) return null;
-            const body = new Tumble.Body(group, points, { v: V(v.x, 0, v.z).add(turned.v), spin: turned.spin, ground, grip });
+            const body = new Tumble.Body(group, points, { v: V(v.x, 0, v.z).add(turned.v), spin: turned.spin, ground, grip, front });
             // (what the hit bent down stands on the road from the first frame)
             body.lift();
             body.draw(group);
@@ -400,8 +427,8 @@ const Wreck = (() => {
             this.throwOut(mark.hit({ point, dir, depth, parts, broad: one.kind === 'bike' ? 1 : 1.6 }), one.player ? V(this.v.velocity.x, 0, this.v.velocity.z) : V(one.vx, 0, one.vz), dir);
             // (its outline is another now)
             const { fall } = this.v, body = one.player ? fall && fall.body : one.body;
-            if (body) body.outline(Tumble.hull(one.group, mark.meshes()));
-            if (one.player && body) fall.jam = { front: mark.bent(this.v.frontWheel), rear: mark.bent(this.v.rearWheel) };
+            if (body) body.outline(...Scene.outline(one.group, mark, one.player ? this.v : null));
+            if (one.player && body && fall.thrown) fall.jam = { front: mark.bent(this.v.frontWheel), rear: mark.bent(this.v.rearWheel) };
         }
 
         // Parts and glass on their way, with the vehicle's own speed and off along the hit
@@ -497,7 +524,9 @@ const Wreck = (() => {
                 // (the mirror it lies on is ground off, and what is left lies lower)
                 if (off.length) {
                     this.throwOut({ loose: off, broken: [] }, V(this.v.velocity.x, 0, this.v.velocity.z), V(0, 0, 0));
-                    if (this.v.fall && this.v.fall.body) this.v.fall.body.outline(Tumble.hull(this.v.group, this.mark.meshes()));
+                    const { fall } = this.v;
+                    if (fall && fall.body) fall.body.outline(...Scene.outline(this.v.group, this.mark, this.v));
+                    else if (fall && fall.hull) fall.hull = Tumble.hull(this.v.group, this.mark.meshes());
                 }
             }
             // (metal throws sparks off a hard road, none out of the grass)

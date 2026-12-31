@@ -4134,7 +4134,10 @@ class Vehicle {
             this.rearWheel.rotation.x = this.wheelRotation + this.wheelSlip;
             this.rearDisc.rotation.x = this.wheelRotation + this.wheelSlip;
         }
-        if (!jam) this.steerFront(frontRotation, this.shownBar(this.currentDeltaTime));
+        // (on its side the bars fall over to their stop: Tumble.Body.steer)
+        const bar = this.fall && this.fall.body && this.fall.body.front ? this.fall.body.bar : null;
+        if (!jam && bar === null) this.steerFront(frontRotation, this.shownBar(this.currentDeltaTime));
+        else if (bar !== null) this.steerFront(jam && jam.front ? (jam.spin === undefined ? (jam.spin = frontRotation) : jam.spin) : frontRotation, bar);
         else if (!jam.front) this.frontWheel.rotation.x = frontRotation;
         if (!this.crashed) {
             if (this.fall || (this.riderFall && this.riderFall.on)) this.endFall();
@@ -4336,6 +4339,7 @@ class Vehicle {
     // wobbled on a cone and leaned off upright.
     steerFront(spin, bar = this.steeringAngle * Vehicle.STEER_SHOWN) {
         const rig = this.steerRig;
+        this.drawnBar = bar;
         const turn = rig.turn.setFromAxisAngle(rig.axis, bar);
         rig.spin.setFromAxisAngle(Vehicle.AXLE, spin);
         for (const { part, spun, position, quaternion } of rig.parts) {
@@ -4421,7 +4425,16 @@ class Vehicle {
             return;
         }
         // The bend turns the bike against the sign of its lean, and the rear steps out to the outside of it
+        const turned = fall.yaw;
         fall.yaw = Math.max(-f.spinMax, Math.min(f.spinMax, fall.yaw - side * f.spin * this.speed * deltaTime));
+        // (nearly down, it goes on by its own weight and lies on what is lowest on it: Wreck.Scene.loose)
+        if (!fall.loose || x < f.looseAt || !(deltaTime > 0)) return;
+        this.drawFall();
+        const rolls = (side * Math.PI / 2 - fall.from) * 2 * x / (fall.kind === 'tip' ? f.tipS : f.downS);
+        const spin = new THREE.Vector3(Math.sin(this.group.rotation.y) * rolls, (fall.yaw - turned) / deltaTime, Math.cos(this.group.rotation.y) * rolls);
+        fall.body = fall.loose(spin, -Math.abs(rolls) * 0.2);
+        fall.loose = null;
+        fall.x = this.position.x; fall.z = this.position.z;
     }
 
     // The bike drawn as the fall stands now (stepFall moves it on with the physics' own time, so it plays at one pace
@@ -6591,7 +6604,7 @@ Vehicle.TAIL_LIGHT_INTENSITY = 1.0;
 // Seconds of riding the line capture's hold looks ahead for a tight bend (Vehicle.tightAhead)
 Vehicle.HOLD_LOOK_S = 1.5;
 
-Vehicle.FALL = Object.freeze({ downS: 0.45, tipS: 0.8, spin: 0.07, spinMax: 1.3, sparkS: 0.08, sparkSpeed: 4, slideG: 1 });
+Vehicle.FALL = Object.freeze({ downS: 0.45, tipS: 0.8, spin: 0.07, spinMax: 1.3, sparkS: 0.08, sparkSpeed: 4, slideG: 1, looseAt: 0.75 });
 
 // How the rider comes off, by what caused the crash. Whoever raises a crash names the class of its cause
 // (this.crashWhy: the third argument of worldCrash, or set beside `crashed = true`), and this one table gives the kind

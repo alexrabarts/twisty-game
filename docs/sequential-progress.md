@@ -4707,3 +4707,9 @@ The road that passes over the ride's last bend before the lookout hung in the ai
   - Cattle: pied 3.3, now 1.4; lying 2.3, now 0.8; the other two 1.1, left.
   - Left as they were: moving cars 0.4 to 0.8 (the coach 2.9 in blue), the rider's own bike 1.6, houses 3.6 to 4.9 darker (`FAR_HOUSE.tone` was set in the game's frame, in sun and shade). A wheel's far level is off by 5.8 on the sports car and 7.5 on the rider's bike: its spokes are not the near one's.
   - Not measured: the light rider, the cable cars' sticks, the dams. The boats and the marmots have one level.
+
+## A fallen bike lies on the road (2026-12-31)
+
+- After a slide with nothing hit the bike hung in the air: it was held at a right angle on the outline it had before its lower mirror was ground off. From `FALL.looseAt` of the way down it is now a body of its own (`Tumble.Body`, made by `Wreck.Scene.loose`), as a bike in a hit is, and it lies on what is lowest on it.
+- The bars turn: once the bike is on its side they fall over to their stop (`Tumble.RULE.lock`), the lower end ahead, and the outline turns with them. In four falls on the lake road it came to rest at 76 to 81 degrees on the end of its lower bar, its lowest corner 2 cm over the road's sampled height.
+- `crash.test.js` had no `Mirrors` since mirrors break off, so three of its tests failed; it loads them now.
