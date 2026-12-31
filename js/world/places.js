@@ -40,16 +40,17 @@ class WorldPlaces {
     //   it"; 2026-11-30: "it should be on the upper side of the hill"). The hairpin at s 32 192 to 32 231 (apex 32 211)
     //   turns left. swissALTI3D holds a level shelf at the upper leg's height on its left, the hairpin's inside, from
     //   s 32 124 to 32 191 and out to 9 m past the carriageway's edge, with the slope down to the lower leg beyond.
-    //   The pad is that shelf, from 32 122 to 32 176, 7 m past the verge (off the bend into the hairpin, and 20 m
-    //   clear of the roadworks of the checkpoint at 31 963): hard standing with angled bays and a bench, its back the
+    //   The pad is that shelf, from 32 122 (20 m clear of the roadworks of the checkpoint at 31 963) to 32 188, where
+    //   the hairpin begins, 11 m past the verge (the owner, 2026-12-31: "this car park extends all the way to the end
+    //   of the hairpin"; the aerial photo has it so, with no bays painted): plain asphalt and a bench, its back the
     //   coping of the retaining wall it stands on over the lower leg. On a folder whose land the importer benched to the
     //   lower leg before the row was carved, the pad stands on a taller wall over that leg (6 to 8 m) and needs no
     //   `uncarved` stretch: until 2026-12-25 it had one on the lower leg, and the game drew the car park
-    //   there. The wall's coping stands in the last 0.6 m of a `strip` wider than the hard standing, so the bays keep
-    //   their 7 m
+    //   there. The wall's coping stands in the last 0.6 m of a `strip` wider than the hard standing, so the cars keep
+    //   their 11 m
     static get HAND() {
         return Object.freeze([
-            Object.freeze({ id: 'hand-0', stage: 'susten-gadmen', kind: 'carpark', source: 'hand', s: 32122, side: 1, length: 54, depth: 7, taper: 6, surface: 'asphalt', name: null, bays: Object.freeze({ angleDeg: 60, widthM: 2.5, lengthM: 5 }), bench: true, egg: 'drone', strip: 7.6 })
+            Object.freeze({ id: 'hand-0', stage: 'susten-gadmen', kind: 'carpark', source: 'hand', s: 32122, side: 1, length: 66, depth: 11, taper: 12, surface: 'asphalt', name: null, unmarked: true, bench: true, egg: 'drone', strip: 11.6 })
         ]);
     }
 

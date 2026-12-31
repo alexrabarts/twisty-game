@@ -343,7 +343,9 @@ class PlaceMesh {
             this.layby(out, place, a, b);
         } else if (place.kind === 'carpark') {
             const paint = C.paint;
-            if (place.bays) {
+            if (place.unmarked) {
+                // (open asphalt: whoever comes parks as they like)
+            } else if (place.bays) {
                 const Y = K.carpark.bay;
                 for (const line of this.echelonLines(place)) {
                     const f = this.frame(line.s, line.lateral);

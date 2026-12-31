@@ -536,18 +536,24 @@ vec4 landFar(vec3 at, float dist) {
 }
 // The crowns of a wood seen from above, one to a cell of size metres: (how high in the crown, 0 in the gaps, its own
 // tone, its slope). One point to a cell and no search of the cells beside it: a crown stays inside its own cell
-vec4 landCrown(vec2 p, float size, mat2 turn) {
+// rag (-0.5 to 0.5) pushes the crown's edge in and out: a round edge on every crown is a hill of pebbles
+vec4 landCrown(vec2 p, float size, mat2 turn, float rag) {
     p = turn * p / size;
     vec2 i = floor(p), from = fract(p) - 0.5 - 0.42 * (vec2(landHash(i), landHash(i + 17.3)) - 0.5);
-    float own = landHash(i + 5.7), wide = 0.22 + 0.24 * own, d = length(from) / wide;
-    float high = max(0.0, 1.0 - d * d) * (0.55 + 0.45 * own);
+    float own = landHash(i + 5.7), wide = 0.2 + 0.3 * own * own, d = max(0.0, length(from) / wide + rag);
+    float high = max(0.0, 1.0 - d * d) * (0.5 + 0.5 * own);
     return vec4(high, own, high > 0.0 ? (from / wide) * turn * -2.0 : vec2(0.0));
 }
 // Three layers of them, each turned and of its own size, the highest crown over the rest: one layer alone is a grid
+// (bent by a broad noise, so no row of cells is left to see, and each crown broken into boughs of a quarter its size)
 vec4 landCrowns(vec2 p, float size) {
-    vec4 a = landCrown(p, size, mat2(0.8, 0.6, -0.6, 0.8)), b = landCrown(p + 31.7, size * 1.31, mat2(0.92, -0.39, 0.39, 0.92)), c = landCrown(p + 77.1, size * 0.83, mat2(0.28, 0.96, -0.96, 0.28));
+    vec3 bend = landNoiseSlope(p / (size * 2.3)), bough = landNoiseSlope(p / (size * 0.24) + 5.3);
+    vec2 q = p + bend.yz * size * 0.55;
+    float rag = (bough.x - 0.5) * 1.1;
+    vec4 a = landCrown(q, size, mat2(0.8, 0.6, -0.6, 0.8), rag), b = landCrown(q + 31.7, size * 1.31, mat2(0.92, -0.39, 0.39, 0.92), rag), c = landCrown(q + 77.1, size * 0.71, mat2(0.28, 0.96, -0.96, 0.28), rag);
     a = b.x > a.x ? b : a;
-    return c.x > a.x ? c : a;
+    a = c.x > a.x ? c : a;
+    return vec4(a.x * (0.72 + 0.56 * bough.x), a.y, a.zw * 0.75 - bough.yz * 0.5);
 }
 // The crowns at a distance: of a size that holds ${f(F.crownPx)} of the distance, doubled a step at a time, two steps mixed
 vec4 landWood(vec2 p, float dist, float least) {
@@ -790,11 +796,13 @@ vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standT
         scrub = smoothstep(0.3, 0.55, scrub + (landNoise(vLandPos.xz * 0.07) - 0.5) * 0.5) * smoothstep(0.22, 0.34, landNoise(vLandPos.xz * 0.021 + 9.0)) * smoothstep(${f(LandShade.FAR.scrubM[0])}, ${f(LandShade.FAR.scrubM[1])}, dist);
         if (scrub > 0.0) {
             vec4 bush = landWood(vLandPos.xz + 13.0, dist, ${f(LandShade.FAR.bushM)});
-            // (thickets some metres across, some dark and some pale: bushes all alike are a sheet of one pattern)
+            // (thickets some metres across, some dark and blue, some pale and yellow: bushes all alike are a sheet of one pattern)
             float thicket = landNoise(vLandPos.xz * 0.11 + 4.0), hill = landNoise(vLandPos.xz * 0.013);
-            scrub *= 0.45 + 0.55 * smoothstep(0.25, 0.45, thicket + bush.x * 0.25);
+            scrub *= 0.3 + 0.7 * smoothstep(0.22, 0.5, thicket * 0.8 + bush.x * 0.35);
+            // Leaves: a grain that is gone before it is finer than a pixel
+            float leaf = dist < 420.0 ? (landNoise(vLandPos.xz * 2.6) - 0.5) * (1.0 - smoothstep(120.0, 420.0, dist)) : 0.0;
             vec3 tone = mix(vColor.rgb * 0.8, vec3(${LandShade.FAR.scrub.join(', ')}), 0.7);
-            diffuseColor.rgb = mix(diffuseColor.rgb, tone * (0.5 + (0.55 + 0.6 * bush.y) * bush.x) * (0.55 + 0.5 * thicket + 0.5 * hill), scrub);
+            diffuseColor.rgb = mix(diffuseColor.rgb, tone * mix(vec3(0.9, 0.94, 1.0), vec3(1.34, 1.05, 0.95), clamp(bush.y * 0.6 + thicket * 0.9 - 0.3, 0.0, 1.0)) * (0.52 + (0.66 + 0.4 * bush.y) * bush.x) * (0.6 + 0.45 * thicket + 0.5 * hill) * (1.0 + 0.8 * leaf), scrub);
             landTilt = mix(landTilt, bush.zw * ${f(LandShade.FAR.crownTilt)}, scrub);
         }
     }

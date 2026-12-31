@@ -5055,3 +5055,8 @@ renewed the "cannot be hit" time of every rider who waited for a fallen player, 
 rode through all of them. That line is gone. At the restart itself (`Traffic.clearRiders`) a waiting rider is let off
 only when it stands within 3 m of the player (`CONTACT.restart.onM`); the others keep the 25 m and 4 s of before.
 `world-contact.test.js` held the old rule and now holds the new one: 12 m/s into the back of a waiting friend is a crash.
+
+## 2026-12-31: bushes that are not pebbles, and the Susten car park to the hairpin
+
+- **Scrub and far woods.** The owner, from the drone: "what can we do to improve this foliage texture?". `landCrown` drew every crown as a round dome with a dark ring, so a slope of alder read as pebbles. A broad noise now bends the cells, a fine one breaks each crown's edge and its light into boughs, the sizes vary more, and the tone runs from a dark blue green to a paler olive by thicket; a leaf grain shows up to 420 m. Two noise reads more where a wood or scrub shows; the frame time was not measured. The land's material stays as it is: roughness maps change nothing on a matt leaf at this distance.
+- **The car park on the Susten's west side.** The owner: "this car park extends all the way to the end of the hairpin". The aerial photo of the federal mapping office agrees: open asphalt from the gallery into the hairpin, up to 12 m deep, no bays painted. The row is 66 m by 11 m now (was 54 by 7), `unmarked`. In reality a grass bank falls to the lower road; the game keeps its retaining wall there.
