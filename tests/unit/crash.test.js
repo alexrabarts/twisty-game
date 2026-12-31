@@ -523,6 +523,22 @@ describe('the bike on the road', () => {
         }
     });
 
+    test('each hard knock on the ground is told once, where it was, and the harder the crash the harder it is', () => {
+        const knocks = (closing, vz) => {
+            const group = bike(), turned = Tumble.thrown(group, { into: 0.6, closing, side: 1, spin: 4 });
+            const body = new Tumble.Body(group, Tumble.hull(group, group.children), { v: new THREE.Vector3(0, 0, vz).add(turned.v), spin: turned.spin, ground: () => 0 }), seen = [];
+            for (let t = 0; t < 4; t += 1 / 60) {
+                body.step(1 / 60, body.v.x / 60, body.v.z / 60);
+                const one = body.knocked();
+                if (one && one.into > 2.6) { seen.push(one.into); expect(Math.abs(one.p.y)).toBeLessThan(0.15); expect(one.n.y).toBeGreaterThan(0.9); }
+                expect(body.knocked()).toBe(null);
+            }
+            return seen;
+        };
+        const hard = knocks(30, 12), soft = knocks(4, 2);
+        expect(Math.max(...hard)).toBeGreaterThan(Math.max(...soft));
+    });
+
     test('no part of it is ever under the road, on the level or on a slope, and it comes to lie on its side', () => {
         for (const ground of [() => 0, (x, z) => 0.1 * z, (x, z) => -0.08 * z + 0.12 * x]) for (const [closing, into, spin, side] of [[36, 1, 0, 1], [20, 0.7, 4, -1], [15, 0, -5, 1]]) {
             const out = crash(ground, { closing, into, spin, side, vz: 3 });
