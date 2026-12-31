@@ -33,7 +33,7 @@ const ofFolder = (dir) => {
 
 // The page with every stamp as the files are now
 export function stamp(page, root = ROOT) {
-    const folders = ['world', ...['worlds', 'assets'].flatMap(dir => readdirSync(join(root, dir), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => `${dir}/${entry.name}`)), 'js/vendor', 'js/gpu'];
+    const folders = ['world', ...['worlds', 'assets'].flatMap(dir => readdirSync(join(root, dir), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => `${dir}/${entry.name}`)), 'js/vendor', 'js/gpu', 'js/audio'];
     const table = Object.fromEntries(folders.sort().map(dir => [`${dir}/`, ofFolder(join(root, dir))]));
     const lines = Object.entries(table).map(([dir, value]) => `            '${dir}': '${value}'`).join(',\n');
     const marked = /(window\.FILE_STAMPS = \{\n)[^}]*(\n {8}\};)/;

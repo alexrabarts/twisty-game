@@ -3526,16 +3526,22 @@ void main() {`)
         return null;
     }
 
-    // The guard of the road's edge that is solid at (x, z) (EdgeStyles.LINKS `solid`): a length of stone wall or steel
-    // rail from one post to the next, as a box { x, z, heading, along, across, top, label }, or null. `y` the height of
+    // The guard of the road's edge that is solid at (x, z) (EdgeStyles.LINKS and PIECES `solid`): a length of stone wall or
+    // steel rail from one post to the next, or a stone, as a box { x, z, heading, along, across, top, label }, or null. `y` the height of
     // the wheels: a bike over its top is not in it. Held apart from houseAt: signs, places to put a bike back and the
     // falls of a rider have rules of their own for the road's edge
     edgeAt(x, z, margin = 0, y = -Infinity) {
         const reach = Scenery.STONE_GAP_M * 2 + margin + 1;
         for (const held of this.perTile.values()) {
             for (const q of held.stoneSites || []) {
-                if (!q.next || Math.abs(x - q.x) > reach || Math.abs(z - q.z) > reach) continue;
-                const link = EdgeStyles.LINKS[q.link];
+                if (Math.abs(x - q.x) > reach || Math.abs(z - q.z) > reach) continue;
+                const P = q.piece && EdgeStyles.PIECES[q.piece];
+                if (P && P.solid) {
+                    const s = q.stoneBox || (q.stoneBox = { x: q.x, z: q.z, heading: q.turn || 0, along: P.size[2], across: P.size[0], top: q.y + Scenery.STONE_SINK_M + P.size[1], label: P.solid });
+                    const ox = x - s.x, oz = z - s.z, cos = Math.cos(s.heading), sin = Math.sin(s.heading);
+                    if (y < s.top && Math.abs(ox * cos - oz * sin) <= s.across / 2 + margin && Math.abs(ox * sin + oz * cos) <= s.along / 2 + margin) return s;
+                }
+                const link = q.next && EdgeStyles.LINKS[q.link];
                 if (!link || !link.solid) continue;
                 if (!q.wallBox) {
                     const up = Math.max(...link.bars.map(bar => bar[0])), thick = link.bars[0][2], dx = q.next.x - q.x, dz = q.next.z - q.z, seat = q.y + Scenery.STONE_SINK_M;
@@ -5231,7 +5237,7 @@ if ( vFadeCut != 0.0 ) {
             // RoadMesh.box lays the two ends first and the underside last
             RoadMesh.box(out, 0, (K.proudM - K.rootM) / 2, 0, K.widthM, K.proudM + K.rootM, 1, 0, Scenery.STONE_COLORS.kerb);
             const positions = out.positions.slice(36, -18), shades = out.shades.slice(36, -18);
-            Scenery.kerb = { geometry: RoadMesh.geometry(positions, shades), material: RoadMesh.stoneMaterial() };
+            Scenery.kerb = { geometry: RoadMesh.geometry(positions, shades), material: RoadMesh.stoneMaterial(), triangles: positions.length / 9 };
         }
         return Scenery.kerb;
     }

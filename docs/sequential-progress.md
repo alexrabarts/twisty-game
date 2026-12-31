@@ -4897,6 +4897,14 @@ The owner: "also add some cyclists in the mountains".
 - A new file with limits of its own: 480 KB, 11,200 triangles close by and 2,700 past 48 m, two draws and one.
 - Not measured: the frame time, and the look on WebGPU.
 
+## 2026-12-31: each engine is simulated from its own facts
+
+- The owner: "iterate in the engine sound design again. perhaps we should try to simulate each engine? look at things like number of cylinders, firing order, max RPM??" The voices were seven tables of harmonics on one idle and one rev band. Now each bike and each kind of car has a motor (`js/motors.js`: firing angles, size, idle, rev limit, pipes, silencer, airbox), and `js/audio/enginemodel.js` runs it sample by sample as an AudioWorklet (`.agent/system/sound.md`, "The engines").
+- Measured on the class alone: the triple is strongest at order 3 of its cycle, the four at 4, the straight six at 6; the single, the big V-twin and the V4 have a strong once-a-cycle beat that the four has not. No clicks in the clips; harmonic-to-noise 12 to 15 dB at a steady speed (the old waves 11 to 16). One engine costs 7 to 14 ms of the laptop for each second of sound; not measured on a phone.
+- The bikes' idles and rev limits are the makers' figures where a source was found, else the usual ones of the layout. The 125 has five gears.
+- The old voices still play until the model has loaded, and on a page with no AudioWorklet.
+- Whether it sounds right is the owner's ear's to say: the numbers cannot.
+
 ## Tucked elbows, no waving drivers, fewer cyclists, a closed loading screen (2026-12-31)
 
 - The race style's posture took the elbows out as the body went down (`POSTURE.elbowsOut` 1.5 for every style). It has its own value now, -2.2: in a full tuck the elbow of the Panigale rider lies 0.28 m from the middle (0.49 before; the hand is at 0.29) and still clears the tank by about 0.09 m. `rider-posture` 76 of 76.
@@ -4918,6 +4926,27 @@ ways (pace 9 to 28 m/s, leaned 14 degrees either way, off its lane): the lean we
 
 After: 851 times, the lean's rate 20.0 degrees a second (rms) for 35.5, and the handlebar over and back 1443 times for 3110. Every ride ends on its
 place. tests/unit/cutscene-smooth.test.js holds it on four roads; 11 of its 21 cases fail on the old code.
+
+## 2026-12-31: the low walls of the road's edge are solid, and less rain
+
+- The owner, of the pale walls at km 8.1 of the leg to Wassen: "these walls should have a collision box". The wall there is the granite style's kerb course with its stones (`EdgeStyles`), the one link of the table with no `solid`. It is a wall now (`LINKS.kerb`, its size from `Scenery.KERB`), and the stones are solid as well, alone or in a row (`PIECES` `solid`, `Scenery.edgeAt`). Only the thin plastic post is still ridden down. A bike ridden at 14 m/s into the links of 6.3 km of three legs met every one it was ridden at (97 of 97).
+- The test that a kerb is ridden through described the old behaviour; it now asks for the opposite. A new one holds every style of the table to be solid.
+- "let's have fewer sections with rain": fourteen stretches of rain on the tour are four, which are three spells: a shower in leg 6 (0.14 to 0.4), the storm at the head of the Haslital (leg 12 from 0.6, leg 13 to 0.18), and before the bunker (leg 18, 0.24 to 0.64). The others are clear, or a thin mist where a leg would have had one weather only (legs 8 and 15). The old Tremola leg keeps its rain.
+- Not measured: `world-edge-solid` (every road and stop left open by the guards, the stones now with them) runs after the release.
+
+## Cyclists fall as the motorcycle riders do (2026-12-31)
+
+The owner: "give cyclists rag doll physics like the motobike riders". A cyclist that was hit only toppled over.
+
+- To a crash (`js/wreck.js`) a cyclist is now what a rider of the group is (`Cyclists.Rider`): a bike with somebody on it whose limbs
+  `Ragdoll.Doll` moves. The bicycle is a body of its own (`Tumble.Body`) of 9 kg, the rider weighs 75 or 62 kg, and momentum is shared as
+  between any two. The camera holds them, they are hit by what comes after, and they are whole again when the road is clear.
+- The model has a neck, shoulders and elbows (`tools/blender/cyclist.py`). `Cyclists.lay` puts the skin's joints where the doll is.
+- The replay draws a skin over joints as it was in each frame (`js/replay.js`), and has the cyclists near the player in it.
+- Other cyclists go round what lies on the road when their own half has room for it, and else stop before it.
+- Hit at 6 m/s over its own speed the bicycle slides 6 m, at 16 m/s 20 m; both lie still on the ground after it. Under 4 m/s it is a
+  bump, as before.
+- The bicycle does not bend and loses no parts.
 
 ## The bikes ride through no vehicle in the scene at a leg's end (2026-12-31)
 

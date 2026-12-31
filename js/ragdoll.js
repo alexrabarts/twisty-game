@@ -546,6 +546,8 @@ const Ragdoll = (() => {
                 helmet.quaternion.setFromUnitVectors(w.a, w.b).multiply(this.head.q);
                 helmet.position.copy(w.b).multiplyScalar(this.head.p.length());
             }
+            // (a rider who is one skin over joints has them follow: Cyclists.Rider)
+            if (this.rig.drawn) this.rig.drawn();
         }
 
         // The rider as he was built
