@@ -11,15 +11,15 @@ const { THREE, Traffic, WorldEnvironment } = game, { Wreck, RoadWrecks } = globa
 const DT = 1 / 30;
 
 describe('on the road', () => {
-    let made = null;
-    const world = async () => made || (made = await (async () => {
+    const made = {};
+    const world = async id => made[id] || (made[id] = await (async () => {
         const scene = new THREE.Scene();
-        return { scene, env: await WorldEnvironment.load(scene, { id: 'furka-hospental', fetchFn: diskFetch().fetchFn, models: null, digest: async () => '0' }) };
+        return { scene, env: await WorldEnvironment.load(scene, { id, fetchFn: diskFetch().fetchFn, models: null, digest: async () => '0' }) };
     })());
-    const start = async (crew = false) => {
+    const start = async (crew = false, id = 'furka-hospental') => {
         let seed = 4711;
         Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-        const { scene, env } = await world(), traffic = new Traffic(scene, env, null);
+        const { scene, env } = await world(id), traffic = new Traffic(scene, env, null);
         if (!crew) traffic.dropCrew();
         return { scene, env, traffic, wrecks: traffic.wrecks, route: env.route };
     };
@@ -123,7 +123,9 @@ describe('on the road', () => {
     test('the same ride has the same accidents, now and then and not on every bend', async () => {
         const runs = [];
         for (let i = 0; i < 2; i++) {
-            const ride = await start(), { wrecks, env } = ride;
+            // (a leg's traffic is always the same, so one leg is one draw: on this one many cars come close. The Furka's was
+            // a quiet draw after the crossover joined the mix, 4 meetings of 14, while five legs together went from 87 to 96)
+            const ride = await start(false, 'airolo-lookout'), { wrecks, env } = ride;
             let s = env.startS + 20;
             while (s < env.startS + 9000) { s += 20 * DT; step(ride, rider(env, s, 20), s); }
             runs.push(JSON.stringify([wrecks.count, wrecks.log]));

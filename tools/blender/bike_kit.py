@@ -580,7 +580,10 @@ class Kit:
 # With `unit` (metres), POSITION becomes whole units in signed shorts padded
 # to eight bytes, and each mesh node takes the unit as its scale: a model
 # within 32 m of its origin, to a millimetre, in two thirds of the bytes.
-def pack_colours(path, unit=None):
+#
+# `thin` (metres) leaves out the triangles narrower than that: the leftovers of a cut, which nobody sees and which lie in
+# their neighbour's plane once the positions are whole units
+def pack_colours(path, unit=None, thin=0.0):
     data = open(path, "rb").read()
     length = struct.unpack_from("<I", data, 12)[0]
     doc = json.loads(data[20:20 + length])
@@ -602,6 +605,22 @@ def pack_colours(path, unit=None):
         chunks.append(blob)
         offset += len(blob)
         return {"buffer": 0, "byteOffset": offset - len(blob), "byteLength": len(blob)}
+
+    def read(index):
+        accessor = doc["accessors"][index]
+        at = start + views[accessor["bufferView"]].get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        return struct.unpack_from(f"<{accessor['count'] * sizes[accessor['type']]}{formats[accessor['componentType']]}", data, at)
+
+    kept = {}
+    for primitive in [p for m in doc["meshes"] for p in m["primitives"]] if unit and thin else []:
+        spots, corners, keep = [round(v / unit) for v in read(primitive["attributes"]["POSITION"])], read(primitive["indices"]), []
+        for i in range(0, len(corners), 3):
+            a, b, c = (spots[n * 3:n * 3 + 3] for n in corners[i:i + 3])
+            u, v = [q - p for p, q in zip(a, b)], [q - p for p, q in zip(a, c)]
+            area = math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+            if area > max(math.dist(a, b), math.dist(b, c), math.dist(c, a)) * thin / unit:
+                keep += corners[i:i + 3]
+        kept[primitive["indices"]] = keep
 
     fresh = []
     for index, accessor in enumerate(doc["accessors"]):
@@ -643,6 +662,9 @@ def pack_colours(path, unit=None):
             accessor.update(componentType=5120, normalized=True)
             blob = bytes(out)
         else:
+            if index in kept:
+                values, count = kept[index], len(kept[index])
+                accessor["count"] = count
             blob = struct.pack(f"<{count}{code}", *values)
         fresh.append(add(blob))
         if index in normals and accessor["componentType"] == 5120:

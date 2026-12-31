@@ -5140,3 +5140,14 @@ The owner: "make the sports cars drive faster and do overtakes. sometimes they s
 - One race at a time: the first after 40 s, then 70–150 s apart, for 30–65 s from when the two are together. A sports car the player meets may start one, or one comes up from 400 m or more behind. It stays close behind, goes by when it can, and keeps about 28 m ahead. A crash, a stop or a rider who gets away ends it.
 - The crew's own passes count with how fast an oncoming sports car is, and with one that is out beside them.
 - Measured with a rider at 20 m/s over 8 km on four legs: 7 to 30 passes, 2 or 3 races, 38–57 s beside the player on three; on innertkirchen-iseltwald the roadworks lights and the traffic hold the racer, 0 s. No vehicle was in another.
+
+## 2026-12-31: the cars, another round, and a compact crossover
+
+The owner: "give the car models another iteration. the 997 looks a bit blobby", and one more kind for the list: `crossover`, measured off side, front, rear and plan drawings.
+
+- `tools/blender/car_traced.py`: the near level's crests, sills and plan are smooth curves through the measured points, the sections stand closer, and the wings stand proud of the bonnet where the drawings show it. Round wheel openings with a rolled rim, wheels with crowned spokes, disc, hub and bolts, and outlines of windows and shut lines as the curves they were read off.
+- The `flatsix` has the finest surface (19,800 triangles near; it had 5,600), the others 10,000–15,800. The near level is drawn within 45 m; the far one is 1,700–3,300 as before.
+- Cost: the seventeen files are 4.7 MB (2.7 MB before), loaded after the road opens. New budgets in `carmodels.test.js`: 16,000 triangles and 330 KB a car, 20,000 and 376 KB for the `flatsix`, 5 MB together. Frame time not measured.
+- `pack_colours(thin=)` leaves out triangles narrower than 2 mm, the leftovers of the cuts. With that and a rim 2 mm off the arch wall no traced car has a place left where two surfaces fight in the depth buffer: 29 rows gone from the table. `highrev` had sections lying over each other behind its screen (`turn`).
+- `crossover` in the traffic: 4 % of the cars on the passes, 6 % in the valleys, and in the car parks.
+- `roadwrecks.test.js` counts the traffic's near meetings on airolo-lookout now: a leg's traffic is one fixed draw, and the new mix made the Furka's a quiet one (4 against 14) while five legs together went from 87 to 96. `fastcars.test.js` could not print an overlap, and counted one of the traffic's own planned scrapes.

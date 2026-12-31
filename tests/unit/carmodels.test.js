@@ -16,10 +16,13 @@ const BUDGET = { car: 5000, file: 150 * 1024, total: 1024 * 1024 };
 const COACH_BUDGET = { drawn: 9600, file: 220 * 1024, far: 700, farFile: 40 * 1024 };
 // The camper is a car and a half long, with its cab and body seen through the glass
 const CAMPER_BUDGET = { drawn: 9000, file: 240 * 1024, far: 1250, farFile: 44 * 1024 };
-const OWN_BUDGET = { coach: COACH_BUDGET, camper: CAMPER_BUDGET };
 // The cars of known shapes (tools/blender/car_shapes.py) come in files of their own, fetched after the first five
 // (CarModels.LATER): each with its far level, their own budget each and together
-const SHAPE_BUDGET = { drawn: 6500, far: 3000, file: 190 * 1024, total: 2.75 * 1024 * 1024 };
+// (2026-12-31, the owner: "give the car models another iteration. the 997 looks a bit blobby": the near level, within 45 m,
+// got a finer surface and real wheels; the coupe the player can drive is the finest)
+const SHAPE_BUDGET = { drawn: 16000, far: 3400, file: 330 * 1024, total: 5 * 1024 * 1024 };
+const FINE_BUDGET = { drawn: 20000, far: 3400, file: 376 * 1024 };
+const OWN_BUDGET = { coach: COACH_BUDGET, camper: CAMPER_BUDGET, flatsix: FINE_BUDGET };
 const HATCH = 0x8b0000;
 const VAN = 0xf5f5f5;
 const INDICATORS = ['leftFrontIndicator', 'rightFrontIndicator', 'leftRearIndicator', 'rightRearIndicator'];
@@ -440,7 +443,7 @@ describe('the cars of known shapes', () => {
         car.style = style;
         expect(game.CarModels.dress(car)).toBe(true);
         expect(car.kind).toBe(style);
-        expect(nearTriangles(car.carGroup)).toBeLessThanOrEqual(SHAPE_BUDGET.drawn);
+        expect(nearTriangles(car.carGroup)).toBeLessThanOrEqual((OWN_BUDGET[style] || SHAPE_BUDGET).drawn);
         const [near, merged] = car.carGroup.getObjectByName('carLevels').levels.map(level => level.object);
         expect(triangles(merged)).toBeLessThanOrEqual(SHAPE_BUDGET.far);
         const seen = measure(game, car);

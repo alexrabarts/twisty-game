@@ -36,6 +36,7 @@ const People = (() => {
     midlight: { driver: [0.32, 0.33, -0.17], wheel: [0.32, 0.68, 0.0], lean: 0.44, size: 0.95, front: [-0.32, 0.33, -0.17], rear: [] },
     tiny: { driver: [0.29, 0.5, -0.05], wheel: [0.29, 0.8, 0.27], lean: 0.24, size: 0.91, front: [-0.29, 0.5, -0.05], rear: [[0.28, 0.42, -0.51], [-0.28, 0.42, -0.51]] },
     bubble: { driver: [0.33, 0.55, 0.0], wheel: [0.33, 0.92, 0.33], lean: 0.24, size: 1.0, front: [-0.33, 0.55, 0.0], rear: [[0.3, 0.56, -0.8], [-0.3, 0.56, -0.8]] },
+    crossover: { driver: [0.4, 0.7, 0.0], wheel: [0.4, 1.06, 0.25], lean: 0.2, size: 1.0, front: [-0.4, 0.7, 0.0], rear: [[0.36, 0.72, -0.95], [-0.36, 0.72, -0.95]] },
     offroader: { driver: [0.4, 0.98, 0.07], wheel: [0.4, 1.26, 0.38], lean: 0.14, size: 1.0, front: [-0.4, 0.98, 0.07], rear: [[0.38, 0.98, -0.8], [-0.38, 0.98, -0.8]] },
   });
   // How many different sets of people each kind has: a car's `look` picks one

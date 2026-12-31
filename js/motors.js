@@ -62,7 +62,7 @@ Sound.MOTORS = (() => {
         // (each bank of three has its own manifold, one longer than the other)
         flatsix: { like: 'carsix', cc: 3800, idle: 780, top: 7400, tail: 1.1, uneven: 0.08, can: 1200, open: 0.3, box: 110, runner: 0.3, induction: 0.7, rough: 0.035, mech: 0.05, pops: 0.5 },
         flatsix96: { like: 'flatsix', cc: 3600, top: 6800, mech: 0.11 },
-        midlight: { like: 'carfour', cc: 1796, idle: 900, top: 8200, tail: 1, can: 1300, open: 0.35, induction: 0.8 }, tiny: { like: 'tinytwin' }, bubble: { like: 'carfour', cc: 1200, top: 6200 }, offroader: { like: 'diesel', cc: 2500, top: 4200, mech: 0.08 },
+        midlight: { like: 'carfour', cc: 1796, idle: 900, top: 8200, tail: 1, can: 1300, open: 0.35, induction: 0.8 }, tiny: { like: 'tinytwin' }, bubble: { like: 'carfour', cc: 1200, top: 6200 }, crossover: { like: 'carsix', cc: 3000, top: 6500 }, offroader: { like: 'diesel', cc: 2500, top: 4200, mech: 0.08 },
         car: { like: 'carfour' }
     };
     const whole = name => {

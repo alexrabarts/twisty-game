@@ -87,7 +87,8 @@ describe(`the sports cars on ${STAGE}`, () => {
             player.position.set(lane.x, lane.y, lane.z); player.yawAngle = lane.heading; player.crashed = false;
             const event = traffic.update(DT, player.position, Math.floor(route.toUnits(s)), player);
             if (event && event.hit) { crashed++; const c = event.car; why[`${(sOf(route, c) - s).toFixed(1)} m on at ${c.currentSpeed.toFixed(0)}, player ${player.speed.toFixed(0)}: ${c.vehicleKind} ${c.direction} aside ${(c.aside || 0).toFixed(1)} ${c.pass ? c.pass.phase : c.lapse ? c.lapse.kind : ''}`] = 1; }
-            for (const [a, b] of traffic.overlaps()) { bad++; why[[a, b].map(v => (v.vehicleKind || 'x') + v.direction + (v.pass ? v.pass.phase : '') + (v.lapse ? v.lapse.kind : '')).join(' in ')] = 1; }
+            // (but the traffic's own accidents: one that drifts into another, js/world/roadwrecks.js)
+            for (const { a, b } of traffic.overlaps().filter(({ a, b }) => !a.lapse && !b.lapse)) { bad++; why[[a, b].map(v => (v.vehicleKind || 'x') + v.direction + (v.pass ? v.pass.phase : '') + (v.lapse ? v.lapse.kind : '')).join(' in ')] = 1; }
             const racer = traffic.cars.find(car => car.race);
             expect(traffic.cars.filter(car => car.race).length).toBeLessThan(2);
             if (racer) { const off = sOf(route, racer) - s; if (Math.abs(off) < 70) { near += DT; if (off > 0) ahead += DT; else behind += DT; } }
