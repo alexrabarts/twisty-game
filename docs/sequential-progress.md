@@ -4676,3 +4676,9 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 ## The way into the lot at Lauterbrunnen (2026-12-31)
 
 - **The bike rode down the wrong street.** The stop's path goes into a side street that no asphalt joins to the lot, so the way was led down it, back up and round by the main road; the bike missed the turn back and circled for the scene's 139 s at the most. `EndShot.shortened` cuts a way led round to the straight step along the asphalt where that saves more than 25 m, for every stop. The way in is 198 m and ends in the bay.
+
+## Round the Höhematte at Interlaken (2026-12-31)
+
+- **iseltwald-lauterbrunnen goes round the field the paragliders land on**: along the promenade on its north side, round its west end and back along its south side, 1,117 m longer. `tools/world/straighten.mjs` with a street width keeps the streets' own course, rounds their corners as the importer does (10.8 m at the tightest) and widens them to 7.5 m; the main road the ride leaves is 6 m wide again. `infill.mjs` and `fartowns.mjs` were run after it: 714 more houses stand near the ride.
+- Its board is v2 (`WorldTour.BOARDS`, `tools/world/boards.json`, `functions/world-courses.json`, `functions/world-gates.json`): a record on it needs the functions deploy, as innertkirchen-iseltwald v2 does.
+- `diversion.test.js`: the leg's roundabouts are at 19,787, 21,133, 22,719 and 24,696 m (19,785, 20,008, 21,602 and 23,579 before).
