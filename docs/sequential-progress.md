@@ -5130,3 +5130,13 @@ The owner: "right controller stick on gamepad should look around. also, analoge 
 - A standard pad's right stick turns the view as the mouse does (`MouseLook.turn`), on a phone or tablet too. Let go on a moving bike, the view goes back after 1 s (the mouse: 3 s); on a standing one it stays.
 - A stick's steer is now even over its whole way (the cubic part near the centre is gone, on the pad and on the touch stick), and the lean rate is that share of the most a key ever gets: `leanRate` with the help's ×1.5 in it (`Vehicle.steerByStick`). The help adds nothing on top for a stick. Keys, touch buttons and the d-pad are as they were, and so are the grip and lean limits.
 - The headset's controllers steer by the same rule.
+
+## 2026-12-31: sports cars drive fast, overtake, and one races the player now and then
+
+The owner: "make the sports cars drive faster and do overtakes. sometimes they should try to race you for a while."
+
+- The eight sports kinds are `fast` in `VEHICLE_KINDS`: 17–29 m/s on a free road (they had 7–11), with more grip in a bend. Where houses stand they keep to a little over the limit.
+- `js/world/fastcars.js`: one held up looks for a way by four times a second. It goes when the road bends little enough, has no works, and nobody comes for the whole of the pass; it takes up to three at once, and falls back in when something comes after all. It passes the player too.
+- One race at a time: the first after 40 s, then 70–150 s apart, for 30–65 s from when the two are together. A sports car the player meets may start one, or one comes up from 400 m or more behind. It stays close behind, goes by when it can, and keeps about 28 m ahead. A crash, a stop or a rider who gets away ends it.
+- The crew's own passes count with how fast an oncoming sports car is, and with one that is out beside them.
+- Measured with a rider at 20 m/s over 8 km on four legs: 7 to 30 passes, 2 or 3 races, 38–57 s beside the player on three; on innertkirchen-iseltwald the roadworks lights and the traffic hold the racer, 0 s. No vehicle was in another.
