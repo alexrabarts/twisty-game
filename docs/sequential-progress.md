@@ -4918,3 +4918,10 @@ ways (pace 9 to 28 m/s, leaned 14 degrees either way, off its lane): the lean we
 
 After: 851 times, the lean's rate 20.0 degrees a second (rms) for 35.5, and the handlebar over and back 1443 times for 3110. Every ride ends on its
 place. tests/unit/cutscene-smooth.test.js holds it on four roads; 11 of its 21 cases fail on the old code.
+
+## 2026-12-31: the low walls of the road's edge are solid, and less rain
+
+- The owner, of the pale walls at km 8.1 of the leg to Wassen: "these walls should have a collision box". The wall there is the granite style's kerb course with its stones (`EdgeStyles`), the one link of the table with no `solid`. It is a wall now (`LINKS.kerb`, its size from `Scenery.KERB`), and the stones are solid as well, alone or in a row (`PIECES` `solid`, `Scenery.edgeAt`). Only the thin plastic post is still ridden down. A bike ridden at 14 m/s into the links of 6.3 km of three legs met every one it was ridden at (97 of 97).
+- The test that a kerb is ridden through described the old behaviour; it now asks for the opposite. A new one holds every style of the table to be solid.
+- "let's have fewer sections with rain": fourteen stretches of rain on the tour are four, which are three spells: a shower in leg 6 (0.14 to 0.4), the storm at the head of the Haslital (leg 12 from 0.6, leg 13 to 0.18), and before the bunker (leg 18, 0.24 to 0.64). The others are clear, or a thin mist where a leg would have had one weather only (legs 8 and 15). The old Tremola leg keeps its rain.
+- Not measured: `world-edge-solid` (every road and stop left open by the guards, the stones now with them) runs after the release.

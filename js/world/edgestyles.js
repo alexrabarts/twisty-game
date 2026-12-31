@@ -36,12 +36,13 @@ class EdgeStyles {
     static get PIECES() {
         return Object.freeze({
             // Sawn granite on a kerb course: shorter than the blocks were (0.68 m), narrow, tapered to a dressed top
-            granite: { size: [0.42, 0.5, 0.32], top: 0.78, colour: [0.60, 0.60, 0.60] },
+            // (`solid`: what a bike that meets it has ridden into, as a link's; a thin plastic post is ridden down)
+            granite: { size: [0.42, 0.5, 0.32], top: 0.78, colour: [0.60, 0.60, 0.60], solid: 'marker stone' },
             // Short squat blocks standing alone
-            short: { size: [0.5, 0.36, 0.44], top: 0.85, colour: [0.58, 0.57, 0.55] },
-            tallPost: { size: [0.44, 0.78, 0.44], top: 0.96, colour: [0.62, 0.625, 0.625] },
+            short: { size: [0.5, 0.36, 0.44], top: 0.85, colour: [0.58, 0.57, 0.55], solid: 'marker stone' },
+            tallPost: { size: [0.44, 0.78, 0.44], top: 0.96, colour: [0.62, 0.625, 0.625], solid: 'marker stone' },
             // (inside its wall: it closes the wall's two ends)
-            rubbleEnd: { size: [0.46, 0.55, 0.5], top: 0.94, colour: [0.36, 0.355, 0.35] },
+            rubbleEnd: { size: [0.46, 0.55, 0.5], top: 0.94, colour: [0.36, 0.355, 0.35], solid: 'marker stone' },
             // A white delineator post with a black band near its top
             post: { size: [0.12, 1.0, 0.12], top: 0.85, colour: [0.92, 0.92, 0.9], band: [0.08, 0.08, 0.08], bandM: 0.22 },
             // The posts of a guardrail, of a timber fence and of a tube railing on a wall
@@ -53,11 +54,12 @@ class EdgeStyles {
 
     static get LINKS() {
         return Object.freeze({
-            // (the granite's kerb is Scenery.kerbPart: the stone of the walls)
-            kerb: null,
             // (`solid`: what a bike that meets it has ridden into, Scenery.edgeAt; the others it rides through.
             // How a rail or a fence gives way: Barrier.KINDS
             // `stone`: drawn as the retaining walls are, in courses; `tall` goes on under the seat as the kerb's sides do)
+            // The granite's kerb is drawn by Scenery.kerbPart, in the stone of the walls. (It was ridden through until the
+            // owner, 2026-12-31: "these walls should have a collision box")
+            kerb: { bars: [[Scenery.KERB.proudM, Scenery.KERB.proudM + Scenery.KERB.rootM, Scenery.KERB.widthM]], colour: Scenery.STONE_COLORS.kerb, out: 0, stone: true, solid: 'wall' },
             blocks: { bars: [[0.4, 2.4, 0.42]], colour: [0.6, 0.61, 0.62], out: 0, stone: true, solid: 'wall' },
             rubble: { bars: [[0.55, 2.55, 0.48]], colour: [0.4, 0.395, 0.385], out: 0, stone: true, solid: 'wall' },
             wBeam: { bars: [[0.6, 0.3, 0.06]], colour: [0.66, 0.67, 0.68], out: -0.08, solid: 'guardrail' },
