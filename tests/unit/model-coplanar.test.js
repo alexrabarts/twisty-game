@@ -34,7 +34,9 @@ const DRAW = [
     [/^hill\//, 100],
     [/^roadworks[:/]/, 230],
     // A house within Scenery.HOUSE_NEAR_M; beyond it stands as its far level
-    [/^village\/houses\.glb/, 300, 'node'],
+    [/^village\/(houses|modern)\.glb/, 300, 'node'],
+    // The jet's near body and its gear within Airbase.FAR_M, its far one past it
+    [/^airfield\//, 420, 'node'],
     [/^(forts|rail)\//, 1000, 'node'],
     // The rooms of the bunker, seen from inside them alone: the tunnel is the longest, 30 m
     [/^places\/bunker_inside\.glb/, 60, 'node'],

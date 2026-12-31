@@ -44,10 +44,10 @@ def roundel(k, at, across, up, r):
     def put(u, v, lift):
         return tuple(at[i] + across[i] * u + up[i] * v + n[i] * lift for i in range(3))
     seg = 24
-    k.emit([put(r * math.cos(2 * math.pi * i / seg), r * math.sin(2 * math.pi * i / seg), 0) for i in range(seg)], [tuple(range(seg))], "red", solid=0.008)
+    k.emit([put(r * math.cos(2 * math.pi * i / seg), r * math.sin(2 * math.pi * i / seg), 0) for i in range(seg)], [tuple(range(seg))], "red", solid=0.058)
     a, b = r * 0.19, r * 0.64
     ring = [(-a, b), (a, b), (a, a), (b, a), (b, -a), (a, -a), (a, -b), (-a, -b), (-a, -a), (-b, -a), (-b, a), (-a, a)]
-    k.emit([put(u, v, 0) for u, v in ring], [tuple(range(12))], "white", solid=0.03)
+    k.emit([put(u, v, 0) for u, v in ring], [tuple(range(12))], "white", solid=0.09)
 
 
 def airframe(k, near):
@@ -83,7 +83,7 @@ def airframe(k, near):
             for a, b in ((1.35, 3.5), (3.6, 5.45)):
                 p, q = wing(a), wing(b)
                 cut = [(p[1][0], p[1][1], p[1][2] + 0.95), p[1], q[1], (q[1][0], q[1][1], q[1][2] + 0.62)]
-                k.emit([(x, y + 0.055, z) for x, y, z in cut], [(0, 1, 2, 3)], "grey_dark", solid=0.02)
+                k.emit([(x, y + 0.055, z) for x, y, z in cut], [(0, 1, 2, 3)], "grey_dark", solid=0.045)
         k.rod((s * 5.68, 2.1, -1.35), (s * 5.68, 2.1, -4.0), 0.055, "grey_dark", seg=8)
         k.lathe([(0.0, 0.0), (0.05, 0.12), (0.063, 0.3), (0.063, 2.75), (0.05, 2.85), (0.0, 2.85)], (s * 5.79, 2.1, -1.05), "missile", to=(s * 5.79, 2.1, -4), seg=10 if near else 6)
         if near:
