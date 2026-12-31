@@ -4629,3 +4629,10 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - Tried and left out: rock textures read only on the planes a face has, and no reading of a layer that has faded (0.1 ms either way); the occlusion's 16 samples (0.2 to 0.5 ms over the 8, but the default already is 8).
 - Not done: the wide lay-by at the photo stop east of the Susten. The land of the game falls 13 to 20 m right beside the road there where the survey is level, so it needs a change to the world's data.
 - The run of the leaves: all pass but `world-meshes` 77/78, `world-stop-scene` 42/43, `model-surfaces` 103/104 and `world-build-steps` 11/14, the same failures as before it.
+
+## Broadleaf trees out of the black, calmer Oberland grass (2026-12-31)
+
+- **Broadleaf trees and bushes** were nearly black on their shaded side past the 16 nearest, whose leaves take more of the sky's light: `Vegetation.SKY` gives the two kinds 1.6 and 1.35 of it at every level, and the inner crown under the leaves the same. Their greens have less blue (0.3, 0.34, 0.22 and 0.275, 0.31, 0.205): in shade and rain they read turquoise, as the conifers did.
+- **Grass of legs 7 to 11**: 0.285, 0.335, 0.175 in place of 0.27, 0.36, 0.15. On a steep bank by the lake road it was a glowing green.
+- `world-land-seams`: innertkirchen-iseltwald 307 to 303 and scheidegg-innertkirchen 180 to 176, grindelwald-scheidegg 14 as before (no rows yet for these legs).
+- The run of the fort and the rocks: clearance, stones, coplanar, roadside, sights, environment and quality pass; `world-meshes`, `world-stop-scene`, `model-surfaces` and `world-places-clean` (lookout-andermatt, gotthard-north) fail as they did before.
