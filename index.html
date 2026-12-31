@@ -54,7 +54,7 @@
             'worlds/medel/': 'bbfaf2d5',
             'worlds/oberland/': '2526b124',
             'worlds/scheidegg/': 'fba3949a',
-            'worlds/susten/': 'e8adcfbe'
+            'worlds/susten/': '57aa4817'
         };
         window.stamped = (url) => {
             const folder = /^(?:[a-z]+:|\/|.*\?)/.test(url) ? null : url.split('/').slice(0, -1).reduceRight((found, part, i, parts) => found || (window.FILE_STAMPS[`${parts.slice(0, i + 1).join('/')}/`] ? `${parts.slice(0, i + 1).join('/')}/` : null), null);
@@ -289,11 +289,11 @@
     <script src="js/world/places.js?v=e96155d5"></script>
     <script src="js/world/placemesh.js?v=2b13e8ea"></script>
     <script src="js/world/roadsigns.js?v=d6fe9457"></script>
-    <script src="js/world/stoparea.js?v=c0b4a00c"></script>
+    <script src="js/world/stoparea.js?v=19b271eb"></script>
     <script src="js/world/stopfurniture.js?v=c4384c16"></script>
     <script src="js/world/carpark.js?v=0051af8e"></script>
     <script src="js/world/townground.js?v=e6d68235"></script>
-    <script src="js/world/legstart.js?v=8ce7ffbf"></script>
+    <script src="js/world/legstart.js?v=977fbfae"></script>
     <script src="js/world/guide.js?v=227b559c"></script>
     <script src="js/world/run.js?v=08f4fb0d"></script>
     <script src="js/world/ghosttrace.js?v=e68e4ed8"></script>
