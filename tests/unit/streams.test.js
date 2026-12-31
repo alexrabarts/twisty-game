@@ -355,3 +355,26 @@ test('the shader patches chunks that three has', () => {
     expect(shader.fragmentShader).toContain('streamFoam');
     expect(shader.vertexShader).toContain('streamPull');
 });
+
+// (the Aare by Räterichsboden climbed 9 m over a hump of the land: its gorge is narrower than the land's 8 m grid)
+describe('water runs downhill', () => {
+    test('the land is laid to a stream\'s bed on a tile as it is decoded', () => {
+        const tile = { tx: 2, tz: -3, heights: new Float32Array(65 * 65).fill(100) };
+        expect(Streams.channel({ '2,-3': { k: [5, 60], h: [9120, 9050] } }, tile)).toBe(2);
+        expect([tile.heights[4], tile.heights[5], tile.heights[65]].map(v => Math.round(v * 10) / 10)).toEqual([100, 91.2, 90.5]);
+        expect(Streams.channel({}, tile)).toBe(0);
+    });
+
+    test('a run is not drawn where it passes under a road or a house\'s ground', () => {
+        const line = run([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => [100 + i * 6, 100, 500 - i]));
+        const all = Streams.decode({ runs: [line] }), some = Streams.decode({ runs: [{ ...line, under: [[4, 7]] }] });
+        expect(Array.from(some[0].under).slice(0, 10)).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 0, 0]);
+        const seen = runs => {
+            const { positions, strip } = Streams.strip(0, 0, Streams.byTile(runs).get('0,0'), runs, () => 5, () => 1);
+            let most = 0;
+            for (let v = 0; v < positions.length / 3; v++) if (positions[v * 3] > runs[0].x[4] - 0.1 && positions[v * 3] < runs[0].x[7] + 0.1) most = Math.max(most, strip[v * 4 + 3]);
+            return most;
+        };
+        expect([seen(all), seen(some)]).toEqual([1, 0]);
+    });
+});
