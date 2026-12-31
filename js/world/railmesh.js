@@ -70,11 +70,9 @@ class RailMesh {
         return RailMesh.colours || (RailMesh.colours = Object.freeze({
             // (as dark as crushed stone with brake dust on it: paler, a line in the sun read as a concrete slab)
             ballast: [0.4, 0.375, 0.34], ballastDark: [0.33, 0.305, 0.275],
-            // (the painted track's mean, stones, sleepers and rails together (RailMesh.trackTexture), so the far strip does
-            // not change colour where the painted one takes over at NEAR_M)
-            trackFar: { standard: [0.49, 0.473, 0.45], metre: [0.412, 0.396, 0.371] }, formation: [0.42, 0.39, 0.34],
+            formation: [0.42, 0.39, 0.34],
             sleeper: [0.54, 0.53, 0.5], sleeperOld: [0.33, 0.27, 0.22], railSide: [0.33, 0.27, 0.23], railHead: [0.66, 0.66, 0.67], rack: [0.3, 0.29, 0.28],
-            mast: [0.56, 0.57, 0.58], wire: [0.42, 0.41, 0.4],
+            mast: [0.56, 0.57, 0.58], wire: [0.54, 0.54, 0.53],
             concrete: [0.6, 0.59, 0.56], concreteDark: [0.42, 0.41, 0.39], stone: [0.55, 0.52, 0.47], lining: [0.2, 0.2, 0.2], void: [0.03, 0.03, 0.03],
             platform: [0.44, 0.44, 0.43], platformEdge: [0.78, 0.77, 0.72], plaster: [0.86, 0.82, 0.72], timber: [0.45, 0.32, 0.21], roof: [0.3, 0.3, 0.32],
             window: [0.12, 0.13, 0.15], door: [0.32, 0.22, 0.15], post: [0.35, 0.36, 0.37], signWhite: [0.92, 0.92, 0.9], soffit: [0.72, 0.71, 0.68], frame: [0.88, 0.86, 0.8], signRed: [0.75, 0.1, 0.08], panel: [0.42, 0.42, 0.4]
@@ -320,7 +318,7 @@ class RailMesh {
                 farEnd = j;
                 this.bedFar(out, pc, i, j);
                 if (pc.section.wired && !(f & F.siding)) {
-                    const a = this.lineAt(pc, pc.s[i], 0), b = this.lineAt(pc, pc.s[j], 0), w = Math.max(0.05, Math.hypot(a.x - this.cx, a.z - this.cz) * 0.0009);
+                    const a = this.lineAt(pc, pc.s[i], 0), b = this.lineAt(pc, pc.s[j], 0), w = Math.max(0.05, Math.hypot(a.x - this.cx, a.z - this.cz) * 0.0007);
                     RailMesh.quad(out, [a.x, a.contact - w, a.z], [b.x, b.contact - w, b.z], [b.x, b.contact + w, b.z], [a.x, a.contact + w, a.z], RailMesh.COLOUR.wire);
                 }
                 if (f & F.bridge) this.deck(out, pc, i, j, false);
@@ -551,7 +549,8 @@ class RailMesh {
 
     // The bed's top from sample i to j into the textured list: each track its strip (the painted ballast, sleepers and
     // rails, u across the strip, v along the piece's metres by the tile's length), a double track's middle plain ballast
-    top(pc, i, j, a, b) {
+    // `far`: the plain ballast in one strip, whose streaks are too fine to see there
+    top(pc, i, j, a, b, far = false) {
         const S = pc.section, T = this.track, ca = this.clip(pc, i), cb = this.clip(pc, j);
         const tile = S.sleeper[3] * 8, lo = pc.gauge === 'standard' ? 0 : 0.5;
         const va = pc.s[i] / tile, vb = pc.s[j] / tile;
@@ -576,7 +575,7 @@ class RailMesh {
             // (the tile's own margin of bare stones is a hand wide: laid side by side, each a little further on, every
             // other one turned. One of it over the whole middle was drawn out into long streaks)
             const BAND = 0.028 * 2 * T2 / 0.496, bare = (u0, u1, w0, w1) => {
-                const n = Math.max(1, Math.round(Math.max(u1 - u0, w1 - w0) / BAND)), part = (p, q, k) => p + (q - p) * k / n;
+                const n = far ? 1 : Math.max(1, Math.round(Math.max(u1 - u0, w1 - w0) / BAND)), part = (p, q, k) => p + (q - p) * k / n;
                 for (let k = 0; k < n; k++) strip(part(u0, u1, k), part(u0, u1, k + 1) + 1e-5, part(w0, w1, k), part(w0, w1, k + 1) + 1e-5, ...(k % 2 ? [lo + 0.03, lo + 0.002] : [lo + 0.002, lo + 0.03]), 0, k * 0.37);
             };
             if (ua[1] > T2 || ub[1] > T2) bare(Math.min(0, ua[0] + T2), Math.max(0, ua[1] - T2) + 1e-4, Math.min(0, ub[0] + T2), Math.max(0, ub[1] - T2) + 1e-4);
@@ -668,8 +667,8 @@ class RailMesh {
             RailMesh.quad(out, RailMesh.at(a, sgn * half, fa), RailMesh.at(b, sgn * half, fb), RailMesh.at(b, sgn * top, S.ballastY), RailMesh.at(a, sgn * top, S.ballastY), C.ballast);
             RailMesh.quad(out, RailMesh.at(a, sgn * half, fa - 0.6), RailMesh.at(b, sgn * half, fb - 0.6), RailMesh.at(b, sgn * half, fb), RailMesh.at(a, sgn * half, fa), C.formation);
         }
-        const [a0, a1] = this.clip(pc, i), [b0, b1] = this.clip(pc, j);
-        if (a1 - a0 > 0.01 || b1 - b0 > 0.01) RailMesh.quad(out, RailMesh.at(a, a0, S.ballastY), RailMesh.at(b, b0, S.ballastY), RailMesh.at(b, b1, S.ballastY), RailMesh.at(a, a1, S.ballastY), pc.gauge === 'standard' ? C.trackFar.standard : C.trackFar.metre);
+        // (the near bed's painted top: as one flat colour the sleepers and rails came up all at once on the way there)
+        this.top(pc, i, j, a, b, true);
     }
 
     // The sleepers of segment i, every `spacing` along it: on the painted ones (trackTexture: the middle of each eighth of
@@ -853,7 +852,7 @@ class RailMesh {
         if (pc.f[i] & WorldRail.FLAG.siding) return;
         const dist = Math.hypot(pc.x[i] - this.cx, pc.z[i] - this.cz), near = dist < RailMesh.DETAIL_M * 4;
         // (a wire a pixel or so wide at any distance: its thickness grows with the distance from where the mesh is made)
-        const w = Math.max(0.015, dist * 0.0009);
+        const w = Math.max(0.012, dist * 0.0006);
         const catenary = pc.f[i] & WorldRail.FLAG.gallery ? Math.min(W.catenaryY, tubeRoof) : W.catenaryY;
         const s0 = pc.s[i], s1 = pc.s[i + 1], roof = [a.y + catenary, b.y + catenary], wide = W.catenaryY > catenary;
         for (const k of RailMesh.tracks(pc, i).keys()) {

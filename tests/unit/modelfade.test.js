@@ -233,15 +233,17 @@ test('the materials of a fading mesh read the cut, a list of them each', () => {
 describe('the colours of the far levels', () => {
     const { RailMesh } = game;
 
-    test('the far track has the near one\'s mean, and its shoulders and skirts', () => {
-        const { trackFar, ballast, formation } = RailMesh.COLOUR;
-        expect(trackFar).toEqual({ standard: [0.49, 0.473, 0.45], metre: [0.412, 0.396, 0.371] });
+    test('the far track has the near one\'s painted top, and its shoulders and skirts', () => {
+        const { ballast, formation } = RailMesh.COLOUR, track = { positions: [], colours: [], uvs: [] };
         const out = { positions: [], colours: [] };
-        const pc = { section: { ballastY: -0.2, topHalf: 1.35, trackGap: 4 }, gauge: 'narrow', f: [0, 0], x: [0, 0], y: [0, 0], z: [0, 24], heading: [0, 0], s: [0, 24], formation: [-0.6, -0.6], n: 2 };
-        RailMesh.prototype.bedFar.call({ clip: () => [-1.35, 1.35] }, out, pc, 0, 1);
+        const pc = { section: { ballastY: -0.2, topHalf: 1.35, trackGap: 4, sleeper: [1.9, 0.22, 0.15, 0.65] }, gauge: 'narrow', f: [0, 0], x: [0, 0], y: [0, 0], z: [0, 24], heading: [0, 0], s: [0, 24], formation: [-0.6, -0.6], n: 2 };
+        RailMesh.prototype.bedFar.call({ clip: () => [-1.35, 1.35], track, top: RailMesh.prototype.top }, out, pc, 0, 1);
         const colours = new Set();
         for (let k = 0; k < out.colours.length; k += 3) colours.add(out.colours.slice(k, k + 3).join());
-        expect([...colours].sort()).toEqual([trackFar.metre, ballast, formation].map(c => c.join()).sort());
+        expect([...colours].sort()).toEqual([ballast, formation].map(c => c.join()).sort());
+        // (one strip, the tile's length along it as near by: 8 sleepers a tile)
+        expect(track.positions.length).toBe(18);
+        expect(Math.max(...track.uvs.filter((v, k) => k % 2))).toBeCloseTo(24 / (8 * pc.section.sleeper[3]), 6);
     });
 
     test('a train\'s box is as dark as the occlusion in its model leaves it', () => {
