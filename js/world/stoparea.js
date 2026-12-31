@@ -30,7 +30,7 @@ class StopArea {
     static get CELL_M() { return 4; }
     // Cut finer where the surface bends more than BEND_M between corners, and to FINE_M within EDGE_FINE_M of the
     // carriageway's edge
-    static get BEND_M() { return 0.05; }
+    static get BEND_M() { return 0.02; }
     static get FINE_M() { return 2; }
     static get EDGE_FINE_M() { return 2; }
     // Drawn this far over the surface, as the area was over its plane (StopScene.AREA_UP_M)
@@ -50,6 +50,15 @@ class StopArea {
     static get PAD_M() { return 4; }
     // Land nodes this near the ride's carriageway edge are the ride's (its verge, its bench): left as they are
     static get RIDE_KEEP_M() { return 3; }
+
+    // Car parks that open onto a side road, not onto the ride: the edge of that road's carriageway beside the opening,
+    // [x, z, y] in order along it and a few centimetres in on it (no hair of land between), `at` the stop's own place, `returnM` the radius of the opening's ends and
+    // `shut` the row past which the outline stays closed though it lies as near. By hand: a
+    // side road's samples are not in when the areas are made, and only one stop needs it (the car park at Gadmen was
+    // kerbed all the way round, the owner, 2026-12-31: "this car park needs an entrance to drive into")
+    static get ENTRANCES() {
+        return [{ at: [-18368.57, -11577.84], returnM: 6, edge: [[-18336.4, -11605.6, 1196.62], [-18335.45, -11601.8, 1196.2], [-18334.72, -11597.98, 1195.77], [-18334.22, -11594.12, 1195.33], [-18333.88, -11590.21, 1194.88], [-18333.66, -11586.28, 1194.42]], shut: 3 }];
+    }
 
     // The areas of a world's stops: one for each place (the end of one leg and the start of the next are one), each
     // with a plane and an outline
@@ -80,6 +89,11 @@ class StopArea {
         }
         this.strands = this.findStrands();
         this.mouth = this.findMouth();
+        const opening = StopArea.ENTRANCES.find(e => Math.hypot(e.at[0] - stop.x, e.at[1] - stop.z) < 1);
+        if (opening && !this.mouth.length) {
+            this.strands = [this.sideStrand(opening.edge, opening.shut)];
+            this.mouth = this.findMouth(opening.returnM);
+        }
         // (the mouth's quads by a 4 m grid: paved() is read by the physics and the land's shaping)
         this.mouthCells = new Map();
         this.mouth.forEach((q, k) => {
@@ -156,6 +170,21 @@ class StopArea {
         return strands.filter(s => s.length >= 2);
     }
 
+    // An entrance's road edge as a strand's rows (`side`: no rows of the ride), out toward the area's middle
+    sideStrand(edge, shut) {
+        return edge.map(([x, z, y], k) => {
+            const a = edge[Math.max(0, k - 1)], b = edge[Math.min(edge.length - 1, k + 1)], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            let ox = (b[1] - a[1]) / len, oz = -(b[0] - a[0]) / len;
+            if (ox * (this.stop.x - x) + oz * (this.stop.z - z) < 0) { ox = -ox; oz = -oz; }
+            return { x, z, y, ox, oz, pad: 0, side: true, shut: k >= shut };
+        });
+    }
+
+    // How far along the ride the area opens onto it (s of each of its rows there), none for one on a side road
+    rideRows(route = this.route) {
+        return this.strands.flat().filter(e => !e.side).map(e => route.points[e.i].s);
+    }
+
     // The mouth: [[x, z] x 4] quads from the carriageway's edge out to the outline (MOUTH_LAP_M into it), square to
     // the ride, read every MOUTH_STEP_M along each strand where the outline lies within MOUTH_M of the edge (a strand
     // with no row within MOUTH_RISE_M of the area's plane, a leg of a hairpin far under the area, is not its way in: it
@@ -165,13 +194,12 @@ class StopArea {
     static get MOUTH_STEP_M() { return 0.5; }
     static get MOUTH_RISE_M() { return 2; }
     static get MOUTH_RETURN_M() { return 4; }
-    findMouth() {
+    findMouth(R = StopArea.MOUTH_RETURN_M) {
         const quads = [];
         const reach = e => {
             for (let d = 0; d <= StopArea.MOUTH_M; d += 0.25) if (StopArea.inside(this.ring, e.x + e.ox * d, e.z + e.oz * d)) return d + StopArea.MOUTH_LAP_M;
             return null;
         };
-        const R = StopArea.MOUTH_RETURN_M;
         // (a kerb's return: a quarter circle from the edge, `d` past the opening's end, out to R at it)
         const ret = d => (d >= R ? 0 : R - Math.sqrt(Math.max(0, R * R - (R - d) * (R - d))));
         this.strands = this.strands.filter(strand => {
@@ -189,7 +217,7 @@ class StopArea {
                     const ol = Math.hypot(ox, oz) || 1;
                     ox /= ol; oz /= ol;
                     const e = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, y: a.y + (b.y - a.y) * f, ox, oz, u: u + len * f };
-                    e.r = reach(e);
+                    e.r = a.shut ? null : reach(e);
                     subs.push(e);
                 }
                 u += len;
@@ -401,20 +429,29 @@ class StopArea {
             }
             for (let k = 1; k + 1 < poly.length; k++) emit([poly[0], poly[k], poly[k + 1]]);
         };
+        // Whether the edge from a to b is cut in two: longer than a cell, longer than FINE_M by the carriageway's edge (where
+        // the clip follows its curve) or where the surface leaves it by over BEND_M; on the plane a triangle is flat as it is.
+        // Asked of the edge alone, so the two triangles on it agree: asked of each triangle, a fine one lay against
+        // a coarse one with a slit of land open between them
+        const cut = (a, b) => {
+            const len = Math.hypot(a.x - b.x, a.z - b.z), mid = corner((a.x + b.x) / 2, (a.z + b.z) / 2);
+            if (len <= StopArea.FINE_M || (Math.min(a.d, b.d) > this.blendM + len && len <= 4 * cell)) return null;
+            if (len > cell || Math.min(a.d, b.d, mid.d) < StopArea.EDGE_FINE_M) return mid;
+            return Math.abs(this.heightAt(mid.x, mid.z) - (this.heightAt(a.x, a.z) + this.heightAt(b.x, b.z)) / 2) > StopArea.BEND_M ? mid : null;
+        };
         const split = (tri, depth) => {
-            const len = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-            // (cut finer where the surface bends: until each edge's middle is within BEND_M of the surface there, and to
-            // FINE_M by the carriageway's edge, where the clip follows its curve; on the plane a triangle is flat as it is)
-            const longest = Math.max(len(tri[0], tri[1]), len(tri[1], tri[2]), len(tri[2], tri[0]));
-            const bend = longest <= StopArea.FINE_M ? 0 : Math.max(...[[0, 1], [1, 2], [2, 0]].map(([i, j]) => {
-                const a = tri[i], b = tri[j];
-                return Math.abs(this.heightAt((a.x + b.x) / 2, (a.z + b.z) / 2) - (this.heightAt(a.x, a.z) + this.heightAt(b.x, b.z)) / 2);
-            }));
-            const edge = Math.min(...tri.map(p => p.d)) < StopArea.EDGE_FINE_M && longest > StopArea.FINE_M;
-            if (depth > 8 || (longest <= cell && bend <= StopArea.BEND_M && !edge) || (tri.every(p => p.d > this.blendM + longest) && longest <= 4 * cell)) return clip(tri);
-            const mid = (a, b) => corner((a.x + b.x) / 2, (a.z + b.z) / 2);
-            const ab = mid(tri[0], tri[1]), bc = mid(tri[1], tri[2]), ca = mid(tri[2], tri[0]);
-            split([tri[0], ab, ca], depth + 1); split([ab, tri[1], bc], depth + 1); split([ca, bc, tri[2]], depth + 1); split([ab, bc, ca], depth + 1);
+            const mids = depth > 12 ? [null, null, null] : [cut(tri[0], tri[1]), cut(tri[1], tri[2]), cut(tri[2], tri[0])];
+            const n = mids.filter(Boolean).length;
+            if (!n) return clip(tri);
+            if (n === 3) {
+                const [ab, bc, ca] = mids;
+                for (const t of [[tri[0], ab, ca], [ab, tri[1], bc], [ca, bc, tri[2]], [ab, bc, ca]]) split(t, depth + 1);
+                return;
+            }
+            // (turned so that the first edge is cut and, of two, the second as well)
+            const k = n === 1 ? mids.findIndex(Boolean) : (mids.findIndex(m => !m) + 1) % 3;
+            const [a, b, c] = [tri[k], tri[(k + 1) % 3], tri[(k + 2) % 3]], ab = mids[k], bc = mids[(k + 1) % 3];
+            for (const t of n === 1 ? [[a, ab, c], [ab, b, c]] : [[ab, b, bc], [a, ab, bc], [a, bc, c]]) split(t, depth + 1);
         };
         const ring = this.ring;
         const corners = ring.map(([x, z]) => corner(x, z));
@@ -429,6 +466,8 @@ class StopArea {
         // of the area past it (its mouth laps over the outline, and a skirt there stood up through the mouth's
         // surface where the surface bends between two corners, a dark line on the paving by the opening)
         const bank = [], shade = [];
+        // (each piece's bank runs square to it: a corner's two feet are joined, or a wedge stood open between them)
+        const feet = ring.map(() => []);
         const edge = (x, z, ox, oz) => !this.paved(x + ox * StopArea.SKIRT_OUT_M, z + oz * StopArea.SKIRT_OUT_M) && this.roadOut(x + ox * StopArea.SKIRT_OUT_M, z + oz * StopArea.SKIRT_OUT_M) >= 0;
         for (let i = 0; i < ring.length; i++) {
             const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
@@ -449,9 +488,17 @@ class StopArea {
                 const run = StopArea.SKIRT_M * StopArea.BANK_RUN;
                 const pf = [p.x + ox * run, pb, p.z + oz * run], qf = [q.x + ox * run, qb, q.z + oz * run];
                 const a = [p.x, pt, p.z], b = [q.x, qt, q.z];
+                if (k === 0) feet[i].push([a, pf]);
+                if (k === steps - 1) feet[(i + 1) % ring.length].push([b, qf]);
                 const faceUp = (u, v, w) => (v[2] - u[2]) * (w[0] - u[0]) - (v[0] - u[0]) * (w[2] - u[2]) > 0;
                 for (const tri of [[a, b, qf], [a, qf, pf]]) for (const c of (faceUp(...tri) ? tri : [tri[0], tri[2], tri[1]])) { bank.push(c[0], c[1], c[2]); shade.push(...this.landColour(c[0], c[2])); }
             }
+        }
+        for (const pair of feet) {
+            if (pair.length < 2) continue;
+            const [[a, b], [, c]] = pair;
+            const up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0;
+            for (const v of up ? [a, b, c] : [a, c, b]) { bank.push(v[0], v[1], v[2]); shade.push(...this.landColour(v[0], v[2])); }
         }
         return { positions: pos, colors: col, uvs: uv, bank, bankColors: shade };
     }

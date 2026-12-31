@@ -316,7 +316,7 @@ export function groundOf(env, area, stop, game, start, P = PARK) {
   // What riding off from there costs, by the angle its straight way out meets the lane at (LegStart.waysAt, on the kept
   // cells), 0 to 1; 1 with none
   const lanes = [], keep = game.Route && game.Route.keepRight ? game.Route.keepRight(1) : -1;
-  const rows = area.strands.flat().map(e => route.points[e.i].s), from = env.stage.from, last = Math.min(env.endS, (rows.length ? Math.max(...rows) : from) + game.LegStart.JOIN_PAST_M);
+  const rows = area.rideRows(route), from = env.stage.from, last = Math.min(env.endS, (rows.length ? Math.max(...rows) : from) + game.LegStart.JOIN_PAST_M);
   for (let s = from; s <= last; s += 2) { const p = route.sample(s, {}); lanes.push([p.x + keep * p.width / 4 * Math.cos(p.heading), p.z - keep * p.width / 4 * Math.sin(p.heading), p.heading]); }
   const ridden = new Map(), rides = (x, z) => { const k = Math.round(x * 4) * 1048576 + Math.round(z * 4); if (!ridden.has(k)) ridden.set(k, game.LegStart.rideable(env, area, x, z, loc)); return ridden.get(k); };
   const wayOut = (p, seams = false) => {

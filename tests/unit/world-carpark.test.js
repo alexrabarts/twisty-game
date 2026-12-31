@@ -103,3 +103,44 @@ describe.each(stagesFor())('the car parks of %s', (id) => {
         env.dispose && env.dispose();
     }, 600000);
 });
+
+describe.each(stagesFor().filter(id => /susten-gadmen|gadmen-innertkirchen/.test(id)))('the car park at Gadmen on %s', (id) => {
+    test('opens onto the side road beside it, level with it, and its paving has no slits', async () => {
+        const { fetchFn } = diskFetch();
+        const env = await WorldEnvironment.load(new THREE.Scene(), { id, fetchFn, models: null, digest: async () => '0' });
+        env.scenery.buildTile = () => null;
+        const area = env.stopAreas.find(a => /gadmen/.test(a.stop.id) && a.stop.plane && a.strands.some(s => s.some(e => e.side)));
+        expect(area).toBeTruthy();
+        const s = area.stop.s;
+        env.update({ x: area.stop.x, z: area.stop.z }, s, null, Infinity);
+        await env.streamer.settle({ x: area.stop.x, z: area.stop.z }, s);
+        const [strand] = area.strands;
+        // (from the road's middle in over the opening: a road all the way, with no step)
+        for (const e of strand.filter(q => !q.shut).slice(2)) {
+            let last = null;
+            for (let d = -1.4; d <= 4; d += 0.2) {
+                const y = env.ground.sideRoadY(e.x + e.ox * d, e.z + e.oz * d);
+                expect([d.toFixed(1), y !== null]).toEqual([d.toFixed(1), true]);
+                if (last !== null) expect(Math.abs(y - last)).toBeLessThan(0.08);
+                last = y;
+            }
+        }
+        // Every way in is ridden on asphalt from where it leaves the road
+        for (const slot of area.stop.slots) for (const [x, z] of slot.way || []) expect([x, z, env.ground.sideRoadY(x, z) !== null]).toEqual([x, z, true]);
+        // No corner of one triangle lies on another's edge at another height
+        const p = area.geometry().positions, tris = [], at = new Map();
+        for (let i = 0; i < p.length; i += 9) tris.push([0, 3, 6].map(k => [p[i + k], p[i + k + 1], p[i + k + 2]]));
+        for (const t of tris) for (const v of t) at.set(v.map(c => c.toFixed(3)).join(), v);
+        let slits = 0;
+        for (const t of tris) for (let k = 0; k < 3; k++) {
+            const a = t[k], b = t[(k + 1) % 3], dx = b[0] - a[0], dz = b[2] - a[2], run = dx * dx + dz * dz;
+            for (const v of at.values()) {
+                const f = ((v[0] - a[0]) * dx + (v[2] - a[2]) * dz) / run;
+                if (f < 0.01 || f > 0.99 || Math.abs((v[0] - a[0]) * dz - (v[2] - a[2]) * dx) / Math.sqrt(run) > 0.002) continue;
+                if (Math.abs(a[1] + (b[1] - a[1]) * f - v[1]) > 0.012) slits++;
+            }
+        }
+        expect(slits).toBe(0);
+        env.dispose();
+    }, 60000);
+});
