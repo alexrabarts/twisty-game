@@ -23,6 +23,7 @@
 // given too.
 import puppeteer from 'puppeteer';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -38,10 +39,17 @@ const CLIPS = [
     { name: 'parallel-twin', bike: 'bike09_duke890' },
     { name: 'v-twin', bike: 'bike16_superadv' },
     { name: 'triple', bike: 'bike07_mt09' },
+    { name: 'triple-t', bike: 'bike10_tiger900' },
     { name: 'four', bike: 'bike06_z750' },
+    { name: 'four-600', bike: 'bike19_hornet600' },
+    { name: 'twin-flat', bike: 'bike01_z650' },
+    { name: 'scrambler', bike: 'bike04_scrambler' },
+    { name: 'single-125', bike: 'bike18_ybr125' },
+    { name: 'cruiser', bike: 'road20_cruiser' },
     { name: 'v4', bike: 'bike13_panigale' },
     { name: 'scooter', bike: 'bike14_forza' },
-    { name: 'passing', bike: 'bike07_mt09', passing: true }
+    { name: 'passing', bike: 'bike07_mt09', passing: true, car: 'flatsix' },
+    { name: 'passing-coach', bike: 'bike19_hornet600', passing: true, car: 'coach' }
 ];
 
 function chromePath() {
@@ -89,13 +97,16 @@ async function render(spec, rate, seconds) {
             }
         };
     } else {
-        const sound = new SoundManager({ context: () => ctx, storage: null, doc: null });
+        // (the engine model loads before the render begins; `waves` holds it back, for the voices that stand in for it)
+        if (spec.waves) offline.audioWorklet.addModule = () => Promise.reject(new Error('--waves'));
+        const sound = new SoundManager({ context: () => ctx, storage: null, doc: null, engineNode: (_, options) => SoundManager.engineNode(offline, options) });
         sound.setSetting('muted', false);
         sound.setSetting('master', 0.7);
+        if (await sound.modelled !== !spec.waves) throw new Error('the engine model did not load');
         const box = new Gearbox(spec.bike);
         const traffic = spec.passing ? {
             motorcycles: [{ model: 'bike13_panigale', bikeGroup: { visible: true, position: { x: 2.5, z: -90 } } }, { model: 'bike04_scrambler', bikeGroup: { visible: true, position: { x: 2.5, z: -140 } } }],
-            cars: [{ carGroup: { visible: true, position: { x: -3, z: 420 } } }]
+            cars: [{ vehicleKind: spec.car, carGroup: { visible: true, position: { x: -3, z: 420 } } }]
         } : null;
         let random = 12345;
         const frame = { dt: frameS, gearbox: box, engine: Sound.engineOf(spec.bike), throttle: 0, brake: 0, speed: 0, maxSpeed, crashed: false, surface: 'asphalt', wet: false, slide: 0, others: traffic, x: 0, z: 0, heading: 0, random: () => ((random = (Math.imul(random, 1103515245) + 12345) >>> 0) / 4294967296) };
@@ -293,7 +304,7 @@ function clicks(x) {
 async function main() {
     const out = option('out');
     if (!out) {
-        console.error('usage: node tools/sound-clips.mjs --out <dir> [--before <old main.js>]');
+        console.error('usage: node tools/sound-clips.mjs --out <dir> [--before <old main.js>] [--only <clip,clip>] [--waves]');
         process.exit(2);
     }
     mkdirSync(out, { recursive: true });
@@ -312,18 +323,28 @@ async function main() {
         console.error(`the click finder is wrong: ${JSON.stringify(check)}`);
         process.exit(1);
     }
+    let server = null;
     const report = { rate: RATE, seconds: SECONDS, clickFinder: check, clips: {} };
     try {
         const page = await browser.newPage();
         const errors = [];
         page.on('pageerror', e => errors.push(String(e)));
-        await page.goto('about:blank');
+        // (an AudioWorklet's file has to come from a page of its own origin)
+        server = createServer((request, response) => {
+            const file = request.url.split('?')[0];
+            response.writeHead(200, { 'content-type': file.endsWith('.js') ? 'text/javascript' : 'text/html' });
+            response.end(file === '/js/audio/enginemodel.js' ? readFileSync(join(root, file)) : '<!doctype html>');
+        });
+        await new Promise(done => server.listen(0, '127.0.0.1', done));
+        await page.goto(`http://127.0.0.1:${server.address().port}/`);
         const vehicle = readFileSync(join(root, 'js/vehicle.js'), 'utf8');
         const cut = (start, end) => { const from = vehicle.indexOf(start); return vehicle.slice(from, vehicle.indexOf(end, from) + end.length); };
         await page.addScriptTag({ content: `${cut('const BIKE_MODELS = {', '\n};')}\nconst Vehicle = {};\n${cut('Vehicle.BIKES = {', '\n};')}` });
         await page.addScriptTag({ path: join(root, 'js/sound.js') });
+        await page.addScriptTag({ path: join(root, 'js/motors.js') });
         await page.evaluate(`window.renderClip = ${render.toString()}`);
-        const jobs = [...CLIPS.map(c => ({ ...c, file: c.name })), ...CLIPS.filter(c => !c.passing).map(c => ({ ...c, engineOnly: true, file: `engine-only/${c.name}` }))];
+        const only = option('only'), clips = CLIPS.filter(c => !only || only.split(',').includes(c.name)).map(c => ({ ...c, waves: args.includes('--waves') }));
+        const jobs = [...clips.map(c => ({ ...c, file: c.name })), ...clips.filter(c => !c.passing).map(c => ({ ...c, engineOnly: true, file: `engine-only/${c.name}` }))];
         if (before) jobs.push({ name: 'before', before, file: 'before' }, { name: 'before', before, engineOnly: true, file: 'engine-only/before' });
         mkdirSync(join(out, 'engine-only'), { recursive: true });
         for (const job of jobs) {
@@ -331,12 +352,13 @@ async function main() {
             const pcm = Buffer.from(result.pcm, 'base64');
             writeFileSync(join(out, `${job.file}.wav`), wav(pcm));
             const x = mono(pcm);
-            report.clips[job.file] = { ...combHnr(x, result.track, result.lagS), autocorrHnrDb: hnr(x), ...brightness(x), peak: Number(result.peak.toFixed(4)), clicks: clicks(x) };
+            report.clips[job.file] = { ...combHnr(x, result.track, result.lagS), autocorrHnrDb: hnr(x), ...brightness(x), rms: Number(Math.sqrt(x.reduce((sum, v) => sum + v * v, 0) / x.length).toFixed(4)), peak: Number(result.peak.toFixed(4)), clicks: clicks(x) };
             console.error(`${job.file}: ${JSON.stringify(report.clips[job.file])}`);
         }
         if (errors.length) report.pageErrors = errors;
     } finally {
         await browser.close();
+        if (server) server.close();
     }
     writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 1));
     console.log(JSON.stringify(report, null, 1));
