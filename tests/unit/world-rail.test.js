@@ -499,7 +499,7 @@ describe.each(Object.entries(FOLDERS))('the railways of %s', (base, id) => {
 
 describe('the stretches the data calls open under a hill or over a gorge', () => {
     const F = WorldRail.FLAG;
-    const rails = ['susten', 'furka', 'haslital'].map(name => new WorldRail(WorldRail.decode(JSON.parse(fs.readFileSync(path.join(ROOT, `assets/rail/${name}.json`), 'utf8')))));
+    const rails = ['susten', 'furka', 'haslital', 'oberland'].map(name => new WorldRail(WorldRail.decode(JSON.parse(fs.readFileSync(path.join(ROOT, `assets/rail/${name}.json`), 'utf8')))));
     // The flags along the one piece both ends lie on, null where no folder has it
     const flagsOf = ([ax, az, bx, bz]) => {
         for (const rail of rails) for (const a of rail.near(ax, az, 1)) for (const b of rail.near(bx, bz, 1)) {
