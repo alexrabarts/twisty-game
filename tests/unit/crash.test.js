@@ -9,7 +9,8 @@ const THREE = realThree();
 // (the cracks and the scratches are painted on a canvas, which node has none of)
 const brush = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
 const page = { createElement: () => ({ getContext: () => brush }) };
-const load = (file, name) => new Function('THREE', 'module', 'document', `${loadScript(file)}\nreturn ${name};`)(THREE, undefined, page);
+const Mirrors = new Function('THREE', 'module', `${loadScript('mirrors.js')}\nreturn Mirrors;`)(THREE, undefined);
+const load = (file, name) => new Function('THREE', 'module', 'document', 'Mirrors', `${loadScript(file)}\nreturn ${name};`)(THREE, undefined, page, Mirrors);
 const CrashPhysics = load('crashphysics.js', 'CrashPhysics'), Ragdoll = load('ragdoll.js', 'Ragdoll'), Damage = load('damage.js', 'Damage');
 
 describe('the hit', () => {
@@ -531,5 +532,33 @@ describe('which crash is shown slowly', () => {
         expect(shot({ struck: 'hatchback', speed: 11, severity: 0.1 })).toBe('back');
         expect(shot({ sliding: true, speed: 12, severity: 0.06 })).toBe('back');
         expect(shot({ struck: 'bike', speed: 6, closing: 5, dropped: true })).toBe(null);
+    });
+});
+
+describe('a bike on its side', () => {
+    const Tumble = load('tumble.js', 'Tumble');
+    // Two wheels, a tank and a tail, and the bars with their ends 0.38 m out
+    const own = [[0.05, 0.02, 0.68], [-0.05, 0.02, -0.68], [0.05, 0.02, -0.68], [0.05, 0.6, -0.68], [-0.05, 0.6, -0.68], [0.16, 0.9, 0.1], [-0.16, 0.9, 0.1], [0.14, 0.85, -0.9], [-0.14, 0.85, -0.9], [0.2, 0.35, 0], [-0.2, 0.35, 0]];
+    const turns = [[0.05, 0.02, 0.68], [-0.05, 0.02, 0.68], [0.05, 0.3, 1], [-0.05, 0.3, 1], [0.05, 0.6, 0.68], [-0.05, 0.6, 0.68], [0.38, 1.02, 0.35], [-0.38, 1.02, 0.35]];
+    const points = list => list.map(p => new THREE.Vector3(...p));
+
+    test.each([1, -1])('falls over the bars to their stop and lies on the end of the lower one (%s)', (roll) => {
+        const group = new THREE.Group();
+        group.rotation.set(0, 0.7, roll * 1.2);
+        const body = new Tumble.Body(group, points(own), { v: new THREE.Vector3(4, 0, 0), spin: new THREE.Vector3(), ground: () => 0,
+            front: { points: points(turns), axis: new THREE.Vector3(0, 0.9, -0.43).normalize(), point: new THREE.Vector3(0, 0.3, 0.68), bar: 0 } });
+        for (let i = 0; i < 300; i++) body.step(1 / 60, body.v.x / 60, body.v.z / 60);
+        body.draw(group);
+        expect(body.lies()).toBe(roll);
+        // (the lower bar's end ahead: the wheel points to the side that is up)
+        expect(body.bar).toBeCloseTo(body.lies() * Tumble.RULE.lock, 2);
+        const heights = body.points.map(one => one.r.clone().applyQuaternion(body.q).y + body.c.y), low = Math.min(...heights);
+        expect(Math.abs(low)).toBeLessThan(0.02);
+        const bars = body.front.rows.slice(-2).map(one => one.r.clone().applyQuaternion(body.q).y + body.c.y);
+        expect(Math.min(...bars)).toBeLessThan(0.02);
+        // Not flat on its side
+        const side = Math.abs(new THREE.Vector3(1, 0, 0).applyQuaternion(body.q).y);
+        expect(side).toBeGreaterThan(0.7);
+        expect(side).toBeLessThan(0.995);
     });
 });

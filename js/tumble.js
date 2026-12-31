@@ -12,7 +12,9 @@ const Tumble = (() => {
         dieS: [0.25, 2.2],
         // At a front-on hit the rear comes up at no more than this (rad/s): the weight then rises to under the point where
         // it would go over the front wheel, and it drops back
-        noseRad: 2.3, noseShare: 0.13, frontM: 0.68, stepS: 1 / 120, passes: 5, skinM: 0.006
+        noseRad: 2.3, noseShare: 0.13, frontM: 0.68, stepS: 1 / 120, passes: 5, skinM: 0.006,
+        // On its side the bars fall over to their stop (rad), the lower end ahead, at this share a second
+        lock: 0.56, barS: 5
     };
     const V = () => new THREE.Vector3();
     let ways = null;
@@ -66,24 +68,40 @@ const Tumble = (() => {
 
     class Body {
         // `points` the hull; it leaves the pose the group has, with speed `v` and turn `spin` (rad/s, the world's axes)
-        constructor(group, points, { v, spin, ground, grip = RULE.grip }) {
+        constructor(group, points, { v, spin, ground, grip = RULE.grip, front = null }) {
             this.grip = grip;
             const own = new THREE.Vector3(0, RULE.middleM, 0);
-            Object.assign(this, { own, ground,
+            Object.assign(this, { own, ground, turn: new THREE.Quaternion(),
                 q: group.quaternion.clone(), v: v.clone(), w: spin.clone(), touches: 0 });
-            this.outline(points);
+            this.outline(points, front);
             this.c = own.clone().applyQuaternion(this.q).add(group.position);
             // What it cannot go through (CrashWalls), and how far that has moved it along the ground in the last step
             this.walls = null;
             // How much more than a road the ground at (x, z) holds it (Vehicle.groundHolds)
             this.holds = null;
             this.put = { x: 0, z: 0 };
-            Object.assign(this, { r: V(), at: V(), n: V(0, 1, 0), t: V(), k: V(), a: V(), b: V(), forward: V(), up: V(), back: new THREE.Quaternion(), turn: new THREE.Quaternion() });
+            Object.assign(this, { r: V(), at: V(), n: V(0, 1, 0), t: V(), k: V(), a: V(), b: V(), forward: V(), up: V(), back: new THREE.Quaternion() });
         }
 
-        // The points it can touch the ground with, in the group's axes
-        outline(points) {
-            this.points = points.map(p => ({ r: p.clone().sub(this.own), wheel: p.y < 0.2, rear: p.z < 0 }));
+        // The points it can touch the ground with, in the group's axes. `front`: the ones that turn with the bars, about
+        // `axis` through `point`, drawn at the bar's angle `bar`
+        outline(points, front = null) {
+            const row = p => ({ r: p.clone().sub(this.own), wheel: p.y < 0.2, rear: p.z < 0 });
+            this.points = points.map(row);
+            this.front = front && front.points.length ? { axis: front.axis, point: front.point.clone().sub(this.own), at: front.bar, rows: front.points.map(p => { const one = row(p); one.rest = one.r.clone(); return one; }) } : null;
+            if (!this.front) return;
+            this.points.push(...this.front.rows);
+            if (this.bar === undefined) this.bar = front.bar;
+            this.steer(this.bar);
+        }
+
+        // The bars turned to `bar` (rad): what goes round with them touches the ground where it is now
+        steer(bar) {
+            const { front, turn } = this;
+            this.bar = bar;
+            if (!front) return;
+            turn.setFromAxisAngle(front.axis, bar - front.at);
+            for (const one of front.rows) one.r.copy(one.rest).sub(front.point).applyQuaternion(turn).add(front.point);
         }
 
         // The turn (rad/s) that a push of `out` (kg taken out) at `r` gives
@@ -104,6 +122,8 @@ const Tumble = (() => {
         step(dt, dx, dz) {
             const n = Math.max(1, Math.ceil(dt / RULE.stepS - 1e-6));
             this.put.x = this.put.z = 0;
+            const lies = this.front ? this.lies() : 0;
+            if (lies) this.steer(this.bar + (lies * RULE.lock - this.bar) * (1 - Math.exp(-RULE.barS * dt)));
             for (let i = 0; i < n; i++) this.part(dt / n, dx / n, dz / n);
         }
 
