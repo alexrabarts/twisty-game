@@ -15,7 +15,7 @@
 #   gloves    a pair of gloves on the ground;  kneeler  the rider bent over a bike that lies on its side
 #   gunpit    an open gun position: walls of concrete capped with rough granite, turf at their backs
 #   sleeper   a rider asleep on a long bench;  hiker  someone in black on a slab, looking at the valley
-#   mast_*    a white flag mast with a flag: the white cross, the half white half red one with stars, the bull's head
+#   mast_*    a white flag mast, its flag the game's: the white cross, the half white half red one with stars, the bull's head
 #   airshaft  the vent of a road tunnel: a long tilted beam of raw concrete out of the hill, a pale tower over its root
 #
 # Every node stands on its own origin, its front toward -z, the ground at y = 0. No name, no text and no maker's mark:
@@ -930,49 +930,14 @@ def marker():
     return sh
 
 
-def mast(name, seed, cloth):
-    """A white flag mast 8.5 m high, its flag 1.5 m square blown out to +x in a light wind."""
+def mast(name, seed):
+    """A white flag mast 8.5 m high; its flag is the game's (js/world/flags.js)."""
     sh = Shape(name, SEED + seed)
     top = 8.5
     sh.tube((0, -1.2, 0), (0, top, 0), 0.055, 0.035, hexc(0xBDBCB6), sides=8)
     sh.tube((0, 0.0, 0), (0, 0.45, 0), 0.075, 0.07, hexc(0x8F2F28), sides=8)
     ball(sh, (0, top + 0.05, 0), 0.06, hexc(0xB59A4A), rows=4, sides=7)
-    n, size = 12, 1.5
-
-    def p(i, k):
-        a, b = i / n, k / n
-        return Vector((0.05 + size * a * 0.9, top - 0.12 - size * b - 0.42 * a * a, 0.16 * math.sin(a * 5.5 + b * 0.8 + seed) * a))
-
-    for i in range(n):
-        for k in range(n):
-            q = [p(i, k), p(i + 1, k), p(i + 1, k + 1), p(i, k + 1)]
-            colour = cloth((i + 0.5) / n, (k + 0.5) / n)
-            for s in (1, -1):
-                sh.face([v + Vector((0, 0, 0.004 * s)) for v in q], sh.jitter(colour, 0.04), (0, 0, s))
     return sh
-
-
-CLOTH_RED, CLOTH_WHITE, CLOTH_BLUE, CLOTH_YELLOW, CLOTH_BLACK = hexc(0xB3241F), hexc(0xDAD8D2), hexc(0x2B4C8C), hexc(0xD8A51F), hexc(0x202022)
-
-
-def cross(a, b):
-    """The white cross on red."""
-    arm = lambda u, v: 0.4 < u < 0.6 and 0.17 < v < 0.83
-    return CLOTH_WHITE if arm(a, b) or arm(b, a) else CLOTH_RED
-
-
-def stars(a, b):
-    """Half white and half red, thirteen stars in the other colour."""
-    half = CLOTH_WHITE if a < 0.5 else CLOTH_RED
-    other = CLOTH_RED if a < 0.5 else CLOTH_WHITE
-    i, k = int(a * 12), int(b * 12)
-    return other if (i, k) in {(1, 2), (1, 5), (1, 8), (3, 2), (3, 5), (3, 8), (5, 1), (6, 4), (5, 7), (6, 10), (8, 2), (8, 5), (8, 8), (10, 2), (10, 5), (10, 8)} else half
-
-
-def bull(a, b):
-    """Yellow, with a black head and its two horns."""
-    horn = (a < 0.27 or a > 0.73) and 0.17 < b < 0.42 and 0.16 < a < 0.84
-    return CLOTH_BLACK if horn or (0.16 < a < 0.84 and 0.33 < b < 0.5) or (0.33 < a < 0.67 and 0.33 < b < 0.84) else CLOTH_YELLOW
 
 
 def previews(folder, views):
@@ -1001,7 +966,7 @@ if __name__ == "__main__":
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "finds.glb"), [frame(), faun(), faun_wall(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), whaleback(), marker(), casemate(), casemate_low(), slabs(), mast("mast_cross", 12, cross), mast("mast_stars", 13, stars), mast("mast_bull", 14, bull)], SEED, BUDGET, reach=0.7)
+    finish(os.path.join(out, "finds.glb"), [frame(), faun(), faun_wall(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), whaleback(), marker(), casemate(), casemate_low(), slabs(), mast("mast_cross", 12), mast("mast_stars", 13), mast("mast_bull", 14)], SEED, BUDGET, reach=0.7)
     if preview:
         views = {"frame": ((1.2, 1.6, -4.2), (0, 1.35, 0)), "faun": ((1.3, 2.1, -2.8), (-0.2, 1.3, 0.2)), "monument": ((3.0, 2.0, -7.0), (0, 2.0, 0)),
                  "bunker": ((-3.0, 2.2, -11.5), (0, 1.5, -2)), "magazine": ((2.0, 1.9, -8.0), (0, 1.2, -2)),
