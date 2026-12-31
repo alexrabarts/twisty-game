@@ -578,6 +578,12 @@ vec4 landWood(vec2 p, float dist, float least) {
 float wallStyleGrow(float style) { ${pick('grow', v => v)} return 1.0; }
 float wallStyleBase(float style) { ${pick('base', v => kinds[v] || 0)} return 0.0; }
 // The nearest and second nearest of a jittered grid's points to p: (distance, second distance, cell hash)
+// (and the way to the nearest: \`wallTo\`, a stone's slope off its middle)
+vec2 wallTo = vec2(0.0);
+// The base's surface: its joint's metres, and 1 where it is cast
+float wallJoint = 1.0;
+float wallCast = 0.0;
+float wallId = 0.0;
 vec3 wallCells(vec2 p) {
     vec2 i = floor(p), fp = fract(p);
     float d1 = 8.0, d2 = 8.0, id = 0.0;
@@ -585,8 +591,9 @@ vec3 wallCells(vec2 p) {
         vec2 g = vec2(float(x), float(y));
         vec2 o = vec2(landHash(i + g), landHash(i + g + 19.7)) * 0.8 + 0.1;
         float d = length(g + o - fp);
-        if (d < d1) { d2 = d1; d1 = d; id = landHash(i + g + 3.3); } else if (d < d2) d2 = d;
+        if (d < d1) { d2 = d1; d1 = d; id = landHash(i + g + 3.3); wallTo = fp - g - o; } else if (d < d2) d2 = d;
     }
+    wallId = id;
     return vec3(d1, d2, id);
 }
 vec4 wallBase(float style, float down, float u, float y, float near) {
@@ -600,6 +607,7 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
         // Rubble: big rough blocks, 0.7 to 1.3 m, deep dark joints, each its own tone
         vec3 cell = wallCells(vec2(u, y) / vec2(1.05, 0.75));
         float joint = cell.y - cell.x;
+        wallJoint = joint * 0.45;
         float tone = 0.62 + 0.42 * cell.z + 0.15 * (landNoise(vec2(u, y) * 4.0) - 0.5);
         c = vec3(tone * 1.03, tone, tone * 0.95) * mix(0.38, 1.0, smoothstep(0.02, 0.12, joint) * near + 1.0 - near);
         c *= 0.9 + 0.2 * landNoise(vec2(u, y) * 1.3);
@@ -611,6 +619,7 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
         float bu = u / 2.0 + 0.5 * mod(course, 2.0);
         float edge = min(min(fract(bu), 1.0 - fract(bu)) * 2.0, min(inCourse, 1.0 - inCourse));
         vec3 cell = wallCells(vec2(u, y) / 0.3);
+        wallJoint = (cell.y - cell.x) * 0.15;
         float tone = 0.55 + 0.45 * cell.z;
         c = vec3(tone * 1.02, tone, tone * 0.96) * mix(0.3, 1.0, smoothstep(0.01, 0.12, cell.y - cell.x) * near + 1.0 - near);
         float m1 = abs(fract((u + y) / 0.1) - 0.5), m2 = abs(fract((u - y) / 0.1) - 0.5);
@@ -621,6 +630,7 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
     } else {
         // Faced concrete: a plain pour with a stone facing pattern pressed in, weep holes every 2 m in rows, a
         // stain under each
+        wallCast = 1.0;
         c = vec3(0.86, 0.85, 0.82) * (0.88 + 0.2 * landNoise(vec2(u, y) * 0.6));
         vec2 hole = vec2(fract(u / 2.0) - 0.5, fract((down - from - 0.6) / 1.6) - 0.5) * vec2(2.0, 1.6);
         float pipe = 1.0 - smoothstep(0.045, 0.06, length(hole));
@@ -654,6 +664,7 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
         };
         material.onBeforeCompile = (shader, renderer) => {
             Object.assign(shader.uniforms, shared);
+            if (stone) Stonework.bind(shader);
             // (the gravel stands beside the road: js/world/stands.js)
             const stands = detail && typeof Stands !== 'undefined';
             if (stands) Object.assign(shader.uniforms, Stands.shared);
@@ -687,7 +698,7 @@ vec4 steelRail(float h, float u, float top, float mid, float postM, vec2 pix) {
     if (abs(b) < 1.0) return vec4(b, 0.0, 1.1, 1.0);
     float post = abs(fract(u / postM + 0.5) - 0.5) * postM;
     return vec4(0.0, 0.0, 0.42, h < top && post < max(0.03, 0.55 * pix.x) ? 1.0 : 0.0);
-}`}${detail ? `
+}${stone ? Stonework.GLSL : ''}`}${detail ? `
 float landFine(vec2 p) { return landNoise(p * 0.45) * 0.4 + landNoise(p * 0.11) * 0.35 + landNoise(p * 0.029) * 0.25; }${LandShade.FAR_GLSL}` : ''}${stands ? Stands.GLSL : ''}${edge ? LandShade.EDGE_COMMON : ''}${stone ? LandShade.WALL_GLSL : ''}`)
                 .replace('#include <color_fragment>', detail ? `#include <color_fragment>
 vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standTilt = vec2(0.0);' : ''}
@@ -808,6 +819,10 @@ vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standT
     bool railPanel = vWallFace.y > 3.5 && vWallFace.y < 4.5;
     // (a pixel's size on the panel, read for every pixel: WebGPU has no derivative inside a branch)
     vec2 railPix = fwidth(vWallFace * vec2(1.0, 10.0));
+    // The face's own metres for the stone's surface (a level face by the ground's), and how they move to the next pixels
+    vec2 flatAt = abs(n.y) > 0.7 ? vLandPos.xz : vec2(vWallFace.y > 20.0 ? vWallFace.y : vWallFace.y > 0.5 && vWallFace.y < 1.5 ? vWallFace.x : dot(vLandPos.xz, t), vWallFace.y > 20.0 ? vWallFace.x : vLandPos.y);
+    vec2 flatX = dFdx(flatAt), flatY = dFdy(flatAt);
+    float fine = stoneFine(flatX, flatY);
     if (railPanel) {
         float rh = (vWallFace.y - 4.0) * 10.0, ru = vWallFace.x;
         steel = steelRail(rh, ru, ${f(R.top)}, ${f(R.mid)}, ${f(R.postM)}, railPix);
@@ -853,8 +868,22 @@ vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standT
     float wallTint = mod(wallCode, 4.0) - 1.5;
     face *= vec3(1.0 + 0.025 * wallTint, 1.0, 1.0 - 0.03 * wallTint);
     vec4 base = wallBase(floor(wallCode / 4.0), wallDown, vWallFace.x, vLandPos.y, 1.0 - far);
+    // The surface of the block itself (js/world/stonework.js): its own part of the granite, its edges worn round, the
+    // face a little out of line with its neighbours'
+    vec4 skin = wallCast > 0.5 ? stoneCast(flatAt, flatX, flatY) : stoneFace(flatAt, base.a > 0.5 ? vec2(fract(wallId * 5.3), 0.37) : vec2(h, tint + 0.5), flatX, flatY);
+    float gap = (base.a > 0.5 ? wallJoint : joint) + (skin.w - 0.5) * 0.022, worn = 1.0 - smoothstep(0.0, 0.05, gap);
+    if (wallCast > 0.5) { gap = 1.0; worn = 0.0; }
+    vec2 off = base.a > 0.5 ? wallTo * 1.4 : (min(f.x, 1.0 - f.x) * len < min(f.y, 1.0 - f.y) * courseH ? vec2(f.x < 0.5 ? -1.0 : 1.0, 0.0) : vec2(0.0, f.y < 0.5 ? -1.0 : 1.0));
+    vec2 lean = wallCast > 0.5 ? vec2(0.0) : (vec2(landHash(vec2(col, row + 9.0)), landHash(vec2(row, col + 23.0))) - 0.5) * 0.16;
+    if (base.a < 0.5) face *= mix(0.62, 1.0, smoothstep(0.002, 0.018, gap)) / mix(0.66, 1.0, smoothstep(0.006, 0.035, joint));
     face = mix(face, base.rgb, base.a);
+    face *= mix(1.0, skin.z * (wallCast > 0.5 ? 1.0 : 0.84 + 0.32 * skin.w), fine);
+    if (!railPanel) {
+        stoneBend = stonePush(n, skin.xy + (off * worn * 0.75 + lean) * (1.0 - far)) * fine;
+        stoneRough = wallCast > 0.5 ? 0.86 : mix(0.74, 0.97, max(worn, 0.6 - 0.6 * skin.w));
+    } else stoneRough = 0.42;
     diffuseColor.rgb *= railPanel ? steel.z * vec3(0.98, 1.0, 1.0) * (0.86 + 0.26 * landNoise(vec2(vWallFace.x * 3.0, vWallFace.y * 60.0))) : mix(face, vec3(0.84 + 0.2 * (stain - 0.5)) * mix(vec3(1.0), base.rgb / max(0.4, dot(base.rgb, vec3(0.333))) * 0.9, base.a * 0.5), far);
+    ${Stonework.WET_GLSL}
 }` : '#include <color_fragment>')
                 // The land is lit by its own normals from either side. A skirt (TerrainMesh.build) carries the normal of
                 // the land above it, and half the skirts face away from the eye: three's two-sided flip turned their
@@ -872,6 +901,8 @@ if (dot(landTilt, landTilt) > 0.0) {
     nonPerturbedNormal = normal;
 }` : ''}${edge ? LandShade.EDGE_NORMAL : ''}`)
                 .replace('#include <color_fragment>', edge ? `#include <color_fragment>${LandShade.EDGE_COLOUR}` : '#include <color_fragment>')
+                .replace('#include <roughnessmap_fragment>', stone ? Stonework.ROUGH_GLSL : '#include <roughnessmap_fragment>')
+                .replace('#include <lights_fragment_maps>', stone ? Stonework.LIGHT_GLSL : '#include <lights_fragment_maps>')
                 // (set first, so it is run last: a stand's stones in place of the tilt the ground's own textures gave it)
                 .replace('#include <normal_fragment_maps>', stands ? `#include <normal_fragment_maps>
 if (landStand.w > 0.0) {
@@ -879,7 +910,8 @@ if (landStand.w > 0.0) {
     n = normalize(n + vec3(standTilt.x, 0.0, standTilt.y) * landStand.w);
     normal = normalize(mat3(viewMatrix) * n);
 }` : stone ? `#include <normal_fragment_maps>
-if (steel.w > 0.5) normal = normalize(normal * sqrt(max(0.0, 1.0 - steel.x * steel.x)) + (viewMatrix * vec4(0.0, steel.x, 0.0, 0.0)).xyz);` : '#include <normal_fragment_maps>')
+if (steel.w > 0.5) normal = normalize(normal * sqrt(max(0.0, 1.0 - steel.x * steel.x)) + (viewMatrix * vec4(0.0, steel.x, 0.0, 0.0)).xyz);
+else ${Stonework.NORMAL_GLSL}` : '#include <normal_fragment_maps>')
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse *= uIndirect;
 // The sky's floor: a face turned from the sun still sees the sky, so it keeps uLandFloor of its albedo (all of it
@@ -908,7 +940,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             // (the near tiles only: the far land lies past the mask round the bike)
             if (detail && town && typeof TownGround !== 'undefined' && (webgl2 || renderer.extensions?.has('OES_standard_derivatives'))) TownGround.inject(shader);
         };
-        const key = `land4-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 2 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        const key = `land4-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 3 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
         // Read at each compile: GroundTex.bare and GroundCover.bare leave each out (a probe's check that off is the old land)
         material.customProgramCacheKey = () => `${key}${detail && !LandShade.compact && typeof GroundTex !== 'undefined' && !GroundTex.bare ? '-ground' : ''}${detail && typeof GroundCover !== 'undefined' && !GroundCover.bare ? '-cover' : ''}`;
         material.needsUpdate = true;
