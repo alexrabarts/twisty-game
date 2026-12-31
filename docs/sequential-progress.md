@@ -5086,3 +5086,13 @@ The owner: "iterate on the road roller model and give it more detail". The rolle
 The owner, at km 2.6 of Iseltwald to Lauterbrunnen: two pale strips across the road and a pit beside it. A tunnel's portal lays the bed inside its lining with `RailMesh.bed`, and `bed` also builds the walls of an open cutting: they stood up from the
 tube through the earth to the land over it, and their tops lay on the road. A bed in a tunnel builds none now, at any portal. The pit was open track: the map lets the line out of its tunnel in the middle of the road. A search of all world folders for
 open track under a road before a portal found three places. Two are closed in `WorldRail.UNDER_HILL` (Brienz, and km 11 of the same leg); the third, at Disentis, is the station's own throat, its road is whole, and it stays as it was.
+
+## 2026-12-31: contact shading that reaches further
+
+The first of the light effects the owner asked for. The game had an occlusion pass already: points at up to 0.6 m round each pixel, multiplied into all light. It drew thin dark lines and little else.
+
+- `GFX_AO` now looks for the horizon to either side in 1 (low) or 2 (high) planes through each pixel, 4 reads a side, out to 2.5 m. The dusk under a bike or a car, a parapet's foot, an eave and the roots of the grass come from one measure. What is bright keeps
+  most of its light (the sun is not the sky's), and a pale surface gets some back.
+- The reads come from a half-size map of the view depth, drawn once a frame (`GFX_NEAR`). Read from the scene's own depth, whose places hold four samples each on WebGPU, the high level took 6.0 ms there.
+- On WebGPU both levels had drawn with the low level's shader: its cache leaves `defines` out of the key (`GlslMaterials`, `keyDefines`).
+- Measured at 2880 x 1800 on the laptop, the pass against none, low / high: WebGL 0.7 / 1.5 ms (before 0.7 / 0.9), WebGPU 1.5 / 2.4 ms (before 1.8 / 1.5, the high one with the low one's shader). Not measured on a phone.

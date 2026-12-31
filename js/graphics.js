@@ -108,20 +108,6 @@ const GFX_GRADE_WEATHER = {
     fog: { shadow: [0.98, 0.99, 1.02], light: [1.01, 1.0, 0.99], curve: 0.04 }
 };
 
-// The samples of the ambient occlusion: a hemisphere round +z, denser near its middle, the same every page
-function gfxAoKernel(count) {
-    const out = [];
-    for (let i = 0; i < count; i++) {
-        const u = (i + 0.5) / count;
-        const phi = i * 2.399963;
-        const z = Math.sqrt(1 - u) * 0.9 + 0.1;
-        const r = Math.sqrt(Math.max(0, 1 - z * z));
-        const scale = 0.15 + 0.85 * ((i + 1) / count) ** 2;
-        out.push(new THREE.Vector3(Math.cos(phi) * r * scale, Math.sin(phi) * r * scale, z * scale));
-    }
-    return out;
-}
-
 const GFX_NOISE_GLSL = `
     float gfxHash(vec2 p) {
         p = fract(p * vec2(123.34, 456.21));
@@ -539,33 +525,47 @@ const GFX_BLOOM_UP = `
     }
 `;
 
-// Ambient occlusion at half resolution, from the depth alone (no normal target): each pixel's view position and normal
-// are rebuilt from the depth, and AO_SAMPLES points of a hemisphere uRadius m round it are tested against the depth.
-// The rotation of the hemisphere repeats every 4 x 4 pixels, which the blur after it averages away. It fades out by
-// uFade m, where the depth's steps would show and the haze hides it anyway
-const GFX_AO = `
+// The view depth of every second pixel, for the occlusion: read tens of times a pixel from the scene's own depth, whose
+// every place holds four samples on WebGPU, the occlusion took 6 ms there
+const GFX_NEAR = `
     uniform sampler2D tDepth;
     uniform vec2 uTexel;
-    uniform vec4 uProj; // proj[2][2], proj[3][2], 1 / proj[0][0], 1 / proj[1][1]
-    uniform vec3 uKernel[AO_SAMPLES];
-    uniform float uRadius;
-    uniform float uIntensity;
-    uniform float uFade;
+    uniform vec4 uProj;
     varying vec2 vUv;
-    float aoViewZ(float d) { return -uProj.y / (d * 2.0 - 1.0 + uProj.x); }
-    vec3 aoView(vec2 uv) {
-        float z = aoViewZ(texture2D(tDepth, uv).r);
-        return vec3((uv * 2.0 - 1.0) * uProj.zw * -z, z);
-    }
     void main() {
         // A half-resolution pixel's centre is a corner of four depth texels: read the middle of one, so a neighbour a
         // texel away is never the same texel by rounding (which flattened the normal in whole rows)
-        vec2 at = (floor(vUv / uTexel) + 0.5) * uTexel;
-        float d = texture2D(tDepth, at).r;
-        if (d >= 0.99999) { gl_FragColor = vec4(1.0); return; }
+        float d = texture2D(tDepth, (floor(vUv / uTexel + 0.25) + 0.5) * uTexel).r;
+        gl_FragColor = vec4(-uProj.y / (d * 2.0 - 1.0 + uProj.x), 0.0, 0.0, 1.0);
+    }
+`;
+
+// Ambient occlusion at half resolution, from the depth alone (no normal target): how much of the sky's light the things
+// round a point keep from it. Through each pixel AO_SLICES planes stand on the line of sight, and along each the depth is
+// read AO_STEPS times to either side for the highest thing on that side; what is left open between the two, weighed by
+// how it faces, is the light that comes in (Jimenez and others, "Practical real-time strategies for accurate indirect
+// occlusion", 2016). It reaches uRadius m, closer reads close by: the line where a wheel meets the road and the dusk
+// under a car, a parapet or an eave are one measure. The planes turn from pixel to pixel in a pattern of 4 x 4, which the
+// blur after it averages away. It fades out by uFade m
+const GFX_AO = `
+    uniform sampler2D tNear;
+    uniform vec2 uTexel;
+    uniform vec4 uProj; // proj[2][2], proj[3][2], 1 / proj[0][0], 1 / proj[1][1]
+    uniform float uRadius;
+    uniform float uFade;
+    varying vec2 vUv;
+    // (the place its depth was read at, not the one asked for: the difference drew stripes on every plane)
+    vec3 aoView(vec2 uv) {
+        uv = (floor(uv / uTexel) + 0.5) * uTexel;
+        float z = texture2D(tNear, uv).r;
+        uv += 0.25 * uTexel;
+        return vec3((uv * 2.0 - 1.0) * uProj.zw * -z, z);
+    }
+    void main() {
+        vec2 at = vUv;
         vec3 p = aoView(at);
         float dist = -p.z;
-        if (dist > uFade) { gl_FragColor = vec4(1.0); return; }
+        if (dist > uFade) { gl_FragColor = vec4(0.5); return; }
         // The nearer neighbour of each pair, so a silhouette does not tilt the normal
         vec3 r = aoView(at + vec2(uTexel.x, 0.0)), l = aoView(at - vec2(uTexel.x, 0.0));
         vec3 u = aoView(at + vec2(0.0, uTexel.y)), w = aoView(at - vec2(0.0, uTexel.y));
@@ -573,32 +573,46 @@ const GFX_AO = `
         vec3 dy = abs(u.z - p.z) < abs(p.z - w.z) ? u - p : p - w;
         vec3 n = normalize(cross(dx, dy));
         if (dot(n, p) > 0.0) n = -n;
+        vec3 v = normalize(-p);
         vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
-        float angle = 6.2831853 * (cell.x * 4.0 + cell.y + 0.5) / 16.0;
-        // A basis of the surface from a helper axis that is never near the normal, turned by the pixel's angle: a
-        // random vector made into a tangent fails where it lies along the normal (a band of the road, a wall's face)
-        vec3 helper = abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-        vec3 t0 = normalize(cross(helper, n));
-        vec3 b0 = cross(n, t0);
-        vec3 t = t0 * cos(angle) + b0 * sin(angle);
-        vec3 b = cross(n, t);
-        float bias = 0.015 + dist * 0.0015;
-        float occ = 0.0;
-        for (int i = 0; i < AO_SAMPLES; i++) {
-            vec3 k = uKernel[i];
-            vec3 s = p + (t * k.x + b * k.y + n * k.z) * uRadius;
-            vec2 suv = s.xy / (-s.z * uProj.zw) * 0.5 + 0.5;
-            if (suv.x < 0.0 || suv.y < 0.0 || suv.x > 1.0 || suv.y > 1.0) continue;
-            float sz = aoViewZ(texture2D(tDepth, suv).r);
-            float range = smoothstep(0.0, 1.0, uRadius / max(abs(p.z - sz), 1e-4));
-            occ += sz >= s.z + bias ? range : 0.0;
+        float turn = (cell.x * 4.0 + cell.y + 0.5) / 16.0;
+        float jitter = fract(cell.x * 0.75 + cell.y * 0.3125 + 0.125);
+        // (the reach on the screen, a quarter of its height at the most: beside a wall at arm's length the reads flew apart)
+        float reach = min(uRadius / (2.0 * uProj.w * dist), 0.25);
+        vec2 span = vec2(reach * uProj.w / uProj.z, reach);
+        float seen = 0.0;
+        for (int k = 0; k < AO_SLICES; k++) {
+            float phi = 3.14159265 * (float(k) + turn) / float(AO_SLICES);
+            vec2 way = vec2(cos(phi), sin(phi));
+            vec3 flat3 = vec3(way, 0.0);
+            vec3 ortho = flat3 - dot(flat3, v) * v;
+            vec3 axis = normalize(cross(ortho, v));
+            vec3 pn = n - axis * dot(n, axis);
+            float len = max(length(pn), 1e-4);
+            float cosN = clamp(dot(pn, v) / len, -1.0, 1.0);
+            float a = (dot(ortho, pn) < 0.0 ? -1.0 : 1.0) * acos(cosN);
+            // (the horizon of the surface itself: nothing lower counts)
+            float low0 = cos(a + 1.5707963), low1 = cos(a - 1.5707963);
+            float top0 = low0, top1 = low1;
+            for (int i = 0; i < AO_STEPS; i++) {
+                float s = (float(i) + 0.2 + 0.8 * jitter) / float(AO_STEPS);
+                vec2 o = way * span * s * s + sign(way) * uTexel * 0.75;
+                vec3 q0 = aoView(at + o) - p, q1 = aoView(at - o) - p;
+                float m0 = max(length(q0), 1e-4), m1 = max(length(q1), 1e-4);
+                float w0 = 1.0 - smoothstep(0.35, 1.0, m0 / uRadius), w1 = 1.0 - smoothstep(0.35, 1.0, m1 / uRadius);
+                top0 = max(top0, mix(low0, dot(q0, v) / m0, w0));
+                top1 = max(top1, mix(low1, dot(q1, v) / m1, w1));
+            }
+            float h0 = -acos(clamp(top1, -1.0, 1.0)), h1 = acos(clamp(top0, -1.0, 1.0));
+            float sinN = sin(a);
+            seen += len * 0.25 * ((cosN + 2.0 * h0 * sinN - cos(2.0 * h0 - a)) + (cosN + 2.0 * h1 * sinN - cos(2.0 * h1 - a)));
         }
-        float ao = 1.0 - occ / float(AO_SAMPLES) * uIntensity;
-        // A face seen edge-on has a normal the depth cannot give and samples that fall through it: it keeps its light
-        float facing = dot(n, -normalize(p));
-        ao = mix(1.0, ao, smoothstep(0.06, 0.25, facing));
+        float ao = max(seen / float(AO_SLICES), 0.03);
+        // A face seen edge-on has a normal the depth cannot give: it keeps its light
+        ao = mix(1.0, ao, smoothstep(0.03, 0.15, dot(n, v)));
         ao = mix(ao, 1.0, smoothstep(uFade * 0.45, uFade, dist));
-        gl_FragColor = vec4(clamp(ao, 0.0, 1.0), 0.0, 0.0, 1.0);
+        // (half of it: one plane alone gives up to about 1.4 on open ground, the next as much under 1, and the blur needs both)
+        gl_FragColor = vec4(ao * 0.5, 0.0, 0.0, 1.0);
     }
 `;
 
@@ -606,17 +620,15 @@ const GFX_AO = `
 // weighed by how near its depth is to the pixel's: the 4 x 4 rotation pattern goes and a silhouette keeps its edge
 const GFX_AO_BLUR = `
     uniform sampler2D tAO;
-    uniform sampler2D tDepth;
+    uniform sampler2D tNear;
     uniform vec2 uTexel;
-    uniform vec4 uProj;
     varying vec2 vUv;
-    float aoViewZ(float d) { return -uProj.y / (d * 2.0 - 1.0 + uProj.x); }
     void main() {
-        float z = aoViewZ(texture2D(tDepth, vUv).r);
+        float z = texture2D(tNear, vUv).r;
         float sum = 0.0, weight = 0.0;
         for (int i = 0; i < 4; i++) {
             vec2 o = vec2(i == 0 || i == 2 ? -1.5 : 0.5, i < 2 ? -1.5 : 0.5) * uTexel;
-            float sz = aoViewZ(texture2D(tDepth, vUv + o).r);
+            float sz = texture2D(tNear, vUv + o + 0.01 * uTexel).r;
             // A step of more than a tenth of the distance is another surface; a slope seen edge-on is not
             float wt = abs(sz - z) < max(abs(z) * 0.1, 0.3) ? 1.0 : 0.05;
             sum += texture2D(tAO, vUv + o).r * wt;
@@ -882,7 +894,16 @@ const GFX_COMPOSITE = `
 
         // Ambient occlusion: before the fog and the haze of the air are mixed in by the composite, so the far land
         // keeps its blue (the occlusion is gone by its fade distance in any case)
-        if (uAO > 0.5) color *= texture2D(tAO, vUv).r;
+        // It keeps the sky's light away and not the sun's: what is bright keeps most of its own. A pale thing in a corner
+        // is lit by its neighbours, which gives some back in its own colour (the same paper's fit)
+        if (uAO > 0.5) {
+            float open = min(1.0, texture2D(tAO, vUv).r * 2.06);
+            float lit = dot(color, vec3(0.2126, 0.7152, 0.0722));
+            open = mix(open, 1.0, 0.6 * smoothstep(0.25, 1.1, lit));
+            vec3 tone = clamp(color * 1.6, 0.0, 0.9);
+            vec3 back = ((open * (2.0404 * tone - 0.3324) + (-4.7951 * tone + 0.6417)) * open + (2.7552 * tone + 0.6903)) * open;
+            color *= max(vec3(open), back);
+        }
 
         // The wet road mirrors what is bright above it: the bloom of each lamp and headlight is drawn out downward
         // over flat ground near the camera, as a streak of light on wet asphalt
@@ -1746,17 +1767,16 @@ class Graphics {
         this.pass = pass;
         const proj = () => ({ value: new THREE.Vector4() });
         if (this.atmosphereSupported) {
-            const ao = samples => pass(GFX_AO, {
-                tDepth: { value: null },
+            const ao = slices => pass(GFX_AO, {
+                tNear: { value: null },
                 uTexel: { value: new THREE.Vector2() },
                 uProj: proj(),
-                uKernel: { value: gfxAoKernel(samples) },
                 uRadius: { value: Graphics.AO.radius },
-                uIntensity: { value: Graphics.AO.intensity },
                 uFade: { value: Graphics.AO.fade }
-            }, { defines: { AO_SAMPLES: samples } });
-            this.aoMaterials = [null, ao(Graphics.AO.samples[0]), ao(Graphics.AO.samples[1])];
-            this.aoBlurMaterial = pass(GFX_AO_BLUR, { tAO: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uProj: proj() });
+            }, { defines: { AO_SLICES: slices, AO_STEPS: Graphics.AO.steps } });
+            this.aoMaterials = [null, ao(Graphics.AO.slices[0]), ao(Graphics.AO.slices[1])];
+            this.aoBlurMaterial = pass(GFX_AO_BLUR, { tAO: { value: null }, tNear: { value: null }, uTexel: { value: new THREE.Vector2() } });
+            this.nearMaterial = pass(GFX_NEAR, { tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uProj: proj() });
         }
         this.streakMaterial = pass(GFX_STREAK, { tSource: { value: null }, uTexel: { value: new THREE.Vector2() }, uStep: { value: 1 } });
         this.smoothMaterial = pass(GFX_SMOOTH, { tSource: { value: null }, uTexel: { value: new THREE.Vector2() } });
@@ -1770,9 +1790,9 @@ class Graphics {
         }
     }
 
-    // The occlusion's radius (m), its strength, the distance (m) by which it is gone, and the samples of its low and
-    // high levels
-    static get AO() { return { radius: 0.6, intensity: 1.2, fade: 90, samples: [8, 16] }; }
+    // The occlusion's radius (m), the distance (m) by which it is gone, the reads to either side in a plane, and the
+    // planes of its low and high levels
+    static get AO() { return { radius: 2.5, fade: 140, steps: 4, slices: [1, 2] }; }
 
     // Puts the effects of js/effects.js in force: ao 0, 1 or 2, and wet, trace, streaks, grade, smoothing, visor, visorFine, edgeBlur true or
     // false. Each is read where it is drawn, so a change shows on the next frame. Nothing here compiles a material
@@ -1784,6 +1804,7 @@ class Graphics {
         if (fx.ao && this.aoMaterials && !this.aoTargets) {
             const small = { ...options, type: THREE.UnsignedByteType };
             this.aoTargets = [new THREE.WebGLRenderTarget(2, 2, small), new THREE.WebGLRenderTarget(2, 2, small)];
+            this.aoTargets.push(new THREE.WebGLRenderTarget(2, 2, { ...options, type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
         }
         if (fx.streaks && !this.streakTargets) this.streakTargets = [new THREE.WebGLRenderTarget(2, 2, options), new THREE.WebGLRenderTarget(2, 2, options)];
         if (fx.smoothing && !this.smoothTarget) this.smoothTarget = new THREE.WebGLRenderTarget(2, 2, { ...options, type: THREE.UnsignedByteType });
@@ -1961,16 +1982,19 @@ class Graphics {
         if (fx.ao && this.aoTargets && this.sceneTarget.depthTexture) {
             const p = Graphics.glView(camera).elements;
             const depth = this.sceneTarget.depthTexture;
-            const ao = this.aoMaterials[fx.ao];
-            ao.uniforms.tDepth.value = depth;
-            ao.uniforms.uTexel.value.set(1 / this.sceneTarget.width, 1 / this.sceneTarget.height);
-            ao.uniforms.uProj.value.set(p[10], p[14], 1 / p[0], 1 / p[5]);
-            this.renderPass(ao, this.aoTargets[0]);
+            const ao = this.aoMaterials[fx.ao], near = this.nearMaterial, [raw, , map] = this.aoTargets;
+            near.uniforms.tDepth.value = depth;
+            near.uniforms.uTexel.value.set(1 / this.sceneTarget.width, 1 / this.sceneTarget.height);
+            near.uniforms.uProj.value.set(p[10], p[14], 1 / p[0], 1 / p[5]);
+            this.renderPass(near, map);
+            ao.uniforms.tNear.value = map.texture;
+            ao.uniforms.uTexel.value.set(1 / map.width, 1 / map.height);
+            ao.uniforms.uProj.value.copy(near.uniforms.uProj.value);
+            this.renderPass(ao, raw);
             const blur = this.aoBlurMaterial;
-            blur.uniforms.tAO.value = this.aoTargets[0].texture;
-            blur.uniforms.tDepth.value = depth;
-            blur.uniforms.uTexel.value.set(1 / this.aoTargets[0].width, 1 / this.aoTargets[0].height);
-            blur.uniforms.uProj.value.copy(ao.uniforms.uProj.value);
+            blur.uniforms.tAO.value = raw.texture;
+            blur.uniforms.tNear.value = map.texture;
+            blur.uniforms.uTexel.value.set(1 / raw.width, 1 / raw.height);
             this.renderPass(blur, this.aoTargets[1]);
             c.tAO.value = this.aoTargets[1].texture;
             c.uAO.value = 1;
