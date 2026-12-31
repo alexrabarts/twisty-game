@@ -5047,3 +5047,11 @@ that crashes never happen though". The traffic followed its lanes and never met.
 - The masts, poles and wire stay in `finds.glb`, `oldtown.glb` and `oberland.glb`, which lost the old cloths (167 KB together). No
   other piece of the three files changed.
 - Seen on the Furka, in the old lane of Andermatt and in Lauterbrunnen, and on the Furka with WebGPU. Frame time not measured.
+
+## 2026-12-31: the group that waits after a crash is solid
+
+The owner: "when the group is waiting ahead after a crash, i should be able to crash into them". `CrewGroup.waiting`
+renewed the "cannot be hit" time of every rider who waited for a fallen player, for as long as it waited, so the player
+rode through all of them. That line is gone. At the restart itself (`Traffic.clearRiders`) a waiting rider is let off
+only when it stands within 3 m of the player (`CONTACT.restart.onM`); the others keep the 25 m and 4 s of before.
+`world-contact.test.js` held the old rule and now holds the new one: 12 m/s into the back of a waiting friend is a crash.

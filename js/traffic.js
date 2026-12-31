@@ -215,8 +215,9 @@ const CONTACT = {
     restart: {
         // A rider from backM behind to aheadM ahead of where the player is put down moves to the first free place from
         // slotM ahead, placeM apart; one up to settleM behind takes the speed its place allows; one within ghostM
-        // cannot be hit for crash.ghostS
-        backM: 6, aheadM: 10, slotM: 14, placeM: 8, settleM: 80, ghostM: 25
+        // cannot be hit for crash.ghostS. One of the group that waits up the road after the player's crash is solid at
+        // once, but where it stands within onM of the player
+        backM: 6, aheadM: 10, slotM: 14, placeM: 8, settleM: 80, ghostM: 25, onM: 3
     }
 };
 
@@ -1326,8 +1327,6 @@ class CrewGroup {
     waiting(ride, dt) {
         const J = GROUP.rejoin;
         ride.stand = true;
-        // (a player just up again is not thrown by a friend who stopped to help)
-        if (ride.why === 'crash') ride.bike.ghostS = Math.max(ride.bike.ghostS || 0, 0.5);
         if (ride.why === 'own') {
             ride.waitS -= dt;
             if (this.halted) ride.why = 'player';
@@ -2947,7 +2946,10 @@ class Traffic {
         for (const bike of riders) {
             const ahead = sOf(bike) - s;
             if (ahead < -rule.settleM || ahead > Math.max(rule.aheadM, rule.ghostM)) continue;
-            if (Math.abs(ahead) <= rule.ghostM) bike.ghostS = CONTACT.crash.ghostS;
+            // (a friend who waits up the road after the crash is as solid as any: only one who stands on the very spot
+            // the player gets up on lets it ride out)
+            const waits = !!bike.ride && bike.ride.why === 'crash' && bike.ride.state === 'wait';
+            if (Math.abs(ahead) <= (waits ? rule.onM : rule.ghostM)) bike.ghostS = CONTACT.crash.ghostS;
             bike.nudge = 0;
             bike.nudgeWant = 0;
             bike.laneMoving = false;
