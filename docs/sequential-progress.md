@@ -4873,6 +4873,12 @@ The owner: "Add some Harley Davidson / cruiser style models".
   black wells of the wheels.
 - Not measured: the frame time, and the look on WebGPU.
 
+## A new bike goes on with the tour (2026-12-31)
+
+The owner: "when a new bike is unlocked, stick to the tour and recommend the next leg to ride it, not the current". The map offered the
+first leg not finished, whatever had just been ridden. The last finished leg is now kept (`twistyLastLeg`), the reveal's button names the leg
+after it, and the map opens with that leg chosen (`WorldLegs.after`). RIDE on the menu offers the first leg not finished, as before.
+
 ## Cyclists on the mountain legs (2026-12-31)
 
 The owner: "also add some cyclists in the mountains".

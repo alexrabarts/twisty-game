@@ -271,12 +271,29 @@ class TourSystem {
         return { newLegs: legs.map(l => l.name), newCharacters: characters.map(c => c.name), legs, characters };
     }
 
+    // The leg of the tour after the one last finished (kept across the page), { id, name }, or null before any
+    static legAfterRide() {
+        if (typeof WorldLegs === 'undefined') return null;
+        try {
+            const last = localStorage.getItem('twistyLastLeg');
+            return last && WorldLegs.find(last) ? WorldLegs.find(WorldLegs.after(last)) : null;
+        } catch (error) {
+            console.warn('TourSystem: the last leg could not be read:', error);
+            return null;
+        }
+    }
+
     // Records a finished world leg in the store that opens the next one (WorldLegs.markFinished), and returns what it
     // newly unlocked so the finish card can announce it: names (newLegs, newCharacters) and the records themselves
     // (legs, characters) for pictures, colours and ids, the world legs as { id, name, description }. Debug mode saves
     // nothing
     markWorldLegFinished(legId) {
         if (this.unlockAll || typeof WorldLegs === 'undefined') return TourSystem.unlocks();
+        try {
+            localStorage.setItem('twistyLastLeg', legId);
+        } catch (error) {
+            console.warn('TourSystem: the last leg was not saved:', error);
+        }
         const before = this.unlockedRiderIds();
         const wasOpen = WorldLegs.LIST.filter(leg => WorldLegs.isOpen(leg.id)).map(leg => leg.id);
         if (!WorldLegs.markFinished(legId)) return TourSystem.unlocks();
@@ -673,7 +690,11 @@ class TourSystem {
         if (reveals.length) {
             Garage.reveal(document, reveals.map(r => ({ ...r, character: CHARACTERS.find(c => c.id === r.rider), title: TourSystem.bikeTitle(r.bike) })), {
                 onShow: show,
-                onRide: () => document.getElementById('riderContinueBtn').click()
+                next: TourSystem.legAfterRide(),
+                onRide: () => {
+                    this.offerLeg = (TourSystem.legAfterRide() || {}).id || null;
+                    document.getElementById('riderContinueBtn').click();
+                }
             });
         }
     }

@@ -389,7 +389,7 @@ const WorldMap = {
     },
 
     // The map over the menu (js/modals.js). onPick(id) rides the leg; Escape and Back go back to the rider screen
-    open(doc, { onPick, onBack = null, unlockAll = false } = {}) {
+    open(doc, { onPick, onBack = null, unlockAll = false, offer = null } = {}) {
         WorldMap.close(doc);
         const entries = WorldMap.entries({ unlockAll });
         const byId = new Map(entries.map(e => [e.id, e]));
@@ -522,7 +522,8 @@ const WorldMap = {
 
         // The leg offered first: WorldLegs' (the first open leg not finished), when it is on the map; else the first
         // open leg of the tour (every built leg finished: the list's next is an earlier leg, not drawn here)
-        const offered = WorldLegs.suggested({ unlockAll });
+        // (`offer`: the leg after the one just ridden, for a bike just won)
+        const offered = offer && byId.has(offer) && byId.get(offer).state !== 'locked' ? offer : WorldLegs.suggested({ unlockAll });
         let chosen = byId.has(offered) ? offered : (entries.find(e => e.state === 'open') || entries[0]).id;
         let hovered = null;
         const startEnd = (line) => {

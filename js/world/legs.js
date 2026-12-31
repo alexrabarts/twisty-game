@@ -67,6 +67,13 @@ const WorldLegs = {
         return (next || WorldLegs.LIST[0]).id;
     },
 
+    // The leg the tour goes on to from leg `id`: the one that opens after it, and from the last (or a leg outside the
+    // tour) the first not finished. A bike just won is offered on it (TourSystem.createMenu)
+    after(id, options = {}) {
+        const next = WorldLegs.LIST.find(leg => leg.opensAfter === id);
+        return next && WorldLegs.isOpen(next.id, options) ? next.id : WorldLegs.suggested(options);
+    },
+
     // The rows grouped by pass: a group is a run of rows with one pass (the tour comes back over the Gotthard at its end)
     groups() {
         const out = [];
