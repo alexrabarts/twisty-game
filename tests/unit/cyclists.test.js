@@ -162,12 +162,13 @@ describe('on the road', () => {
             const ground = (x, z) => env.ground.groundY(x, z, null), wreck = new Wreck.Scene(player, { scene, ground, other: rider, traffic });
             const one = wreck.bodies[0];
             expect(one.group).toBe(g);
+            // (how high he is thrown: past the road's edge here the hill falls away under him)
             let highest = 0, fastest = 0;
             for (let k = 0; k < 60 * 9; k++) {
                 wreck.step(1 / 60);
                 list.ride(rider, 1 / 60);
                 fastest = Math.max(fastest, one.doll.pace());
-                for (const { p } of one.doll.points) highest = Math.max(highest, p.y - ground(p.x, p.z));
+                for (const { p } of one.doll.points) highest = Math.max(highest, p.y - Math.max(from.y, ground(p.x, p.z)));
             }
             wreck.draw();
             // Both lie still on the ground, the bicycle on its side and its rider off it, and neither is in it or over it
