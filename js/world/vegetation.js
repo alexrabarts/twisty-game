@@ -25,8 +25,8 @@ class Vegetation {
         return {
             conifer: { foliage: [0.235, 0.285, 0.225], wood: [0.26, 0.22, 0.18] },
             larch: { foliage: [0.27, 0.33, 0.24], wood: [0.28, 0.22, 0.17] },
-            broadleaf: { foliage: [0.28, 0.34, 0.25], wood: [0.29, 0.24, 0.19] },
-            bush: { foliage: [0.26, 0.31, 0.23], wood: [0.27, 0.23, 0.18] },
+            broadleaf: { foliage: [0.3, 0.34, 0.22], wood: [0.29, 0.24, 0.19] },
+            bush: { foliage: [0.275, 0.31, 0.205], wood: [0.27, 0.23, 0.18] },
             // The shrub (Scenery.SHRUBS), its own green about the bush's: the alpine rose a deep dark green
             rose: { foliage: [0.21, 0.27, 0.2], wood: [0.26, 0.2, 0.16] }
         };
@@ -122,6 +122,20 @@ class Vegetation {
         return copy;
     }
 
+    // How much more of the sky's light a kind takes than the land. Light comes through a broad leaf, and a crown of flat
+    // faces lets none in: its shaded side was black past the trees that have leaves of their own (js/world/leaves.js)
+    static get SKY() { return { broadleaf: 1.6, bush: 1.35 }; }
+    static lit(material, share) {
+        if (!share) return material;
+        const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+        material.onBeforeCompile = (shader, renderer) => {
+            before.call(material, shader, renderer);
+            shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= ${share.toFixed(2)};`);
+        };
+        material.customProgramCacheKey = () => `${key}|sky-${share}`;
+        return material;
+    }
+
     // The one material of a kind: Lambert, lit as the land (LandShade.patch), double sided (a conifer's boughs are open
     // skirts, seen from under as well), flat shaded as the legs' modelled trees
     static material(kind) {
@@ -129,7 +143,7 @@ class Vegetation {
         if (!Vegetation.materials[kind]) {
             const material = new THREE.MeshLambertMaterial({ name: `world-${kind}`, vertexColors: true, flatShading: true, side: THREE.DoubleSide });
             material.userData.vegetation = kind;
-            Vegetation.materials[kind] = LandShade.patch(material);
+            Vegetation.materials[kind] = Vegetation.lit(LandShade.patch(material), Vegetation.SKY[kind]);
         }
         return Vegetation.materials[kind];
     }

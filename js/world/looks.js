@@ -305,7 +305,7 @@ Object.defineProperties(WorldLooks, {
             'disentis-bunker': Object.freeze({ from: 'furka-hospental', photos: 0 }),
             // Legs 7 to 11 (the Bernese Oberland): the bright green meadows of the photos at Iseltwald,
             // Lauterbrunnen and Grindelwald
-            'innertkirchen-iseltwald': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.27, 0.36, 0.15], dry: [0.38, 0.39, 0.2], rock: [0.5, 0.48, 0.44], scree: [0.56, 0.54, 0.5] }), sceneryScale: 1, photos: 12 }),
+            'innertkirchen-iseltwald': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.285, 0.335, 0.175], dry: [0.385, 0.38, 0.22], rock: [0.5, 0.48, 0.44], scree: [0.56, 0.54, 0.5] }), sceneryScale: 1, photos: 12 }),
             'iseltwald-lauterbrunnen': Object.freeze({ from: 'innertkirchen-iseltwald', photos: 0 }),
             'lauterbrunnen-grindelwald': Object.freeze({ from: 'innertkirchen-iseltwald', photos: 0 }),
             'grindelwald-scheidegg': Object.freeze({ from: 'innertkirchen-iseltwald', photos: 0 }),

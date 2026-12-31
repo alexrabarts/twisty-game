@@ -153,7 +153,7 @@ const TreeLeaves = {
             if (Scenery.onCard()) return;
             shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUnder;');
             shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUnder;')
-                .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(1.0, ${f(L.WEBGL.skyUnder)}, vUnder);`);
+                .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(${f(Vegetation.SKY[kind] || 1)}, ${f(Vegetation.SKY[kind] || L.WEBGL.skyUnder)}, vUnder);`);
         };
         material.customProgramCacheKey = () => `${key}|under-leaves-${kind}`;
         return (L.materials[name] = material);
