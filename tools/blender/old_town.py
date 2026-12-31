@@ -286,40 +286,12 @@ def rusted():
     return sh
 
 
-def flag(name, seed, ground, badge):
-    """A pole slanting out of a wall and up, 2.3 m long, its cloth 1.15 by 1.3 m hanging off it in three folds."""
+def flag(name, seed):
+    """A pole slanting out of a wall and up, 2.3 m long; the cloth on it is the game's (js/world/flags.js)."""
     sh = Shape(name, seed)
-    foot, tip = Vector((0, 0, 0)), Vector((0, 1.05, -2.1))
-    way = (tip - foot).normalized()
-    sh.beam(foot, tip, (0.035, 0.035), hexc(0xC9C6BE))
+    sh.beam((0, 0, 0), (0, 1.05, -2.1), (0.035, 0.035), hexc(0xC9C6BE))
     sh.box((-0.06, -0.09, -0.05), (0.06, 0.09, 0.02), IRON, skip=("+z",))
-    n, m, wide, long = 8, 8, 1.2, 1.35
-    hang = Vector((0, -1, 0.1)).normalized()
-
-    def p(i, k):
-        a, b = i / n, k / m
-        sway = 0.13 * math.sin(a * 7.0 + b * 1.2 + seed) * b + 0.05 * math.sin(a * 13 + seed)
-        return tip - way * (0.05 + wide * (1 - a)) + hang * long * b + Vector((sway, 0, 0))
-
-    for i in range(n):
-        for k in range(m):
-            q = [p(i, k), p(i + 1, k), p(i + 1, k + 1), p(i, k + 1)]
-            colour = badge((i + 0.5) / n, (k + 0.5) / m) or ground
-            for s in (1, -1):
-                sh.face([v + Vector((0.004 * s, 0, 0)) for v in q], sh.jitter(colour, 0.05), (s, 0, 0))
     return raised(sh, FLAG_UP)
-
-
-def cross(a, b):
-    return WHITE_FLAG if (0.375 < a < 0.625 and 0.125 < b < 0.875) or (0.375 < b < 0.625 and 0.125 < a < 0.875) else None
-
-
-def beast(a, b):
-    """A black head with two horns, as big as the cloth's cells."""
-    return BLACK_FLAG if (0.3 < a < 0.7 and 0.38 < b < 0.85) or (0.12 < a < 0.88 and 0.25 < b < 0.5 and not 0.3 < a < 0.7) or ((a < 0.26 or a > 0.74) and 0.12 < b < 0.38 and 0.1 < a < 0.9) else None
-
-
-WHITE_FLAG, BLACK_FLAG = hexc(0xDAD8D2), hexc(0x202022)
 
 
 def sign():
@@ -433,10 +405,8 @@ if __name__ == "__main__":
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    ring = lambda a, b: hexc(0x8C8A84) if 0.18 < math.hypot(a - 0.5, (b - 0.42) * 1.1) < 0.33 else None
     shapes = [arcade(), arcade(far=True), shingled(), shingled(far=True), planked(), planked(far=True), rusted(), sign(), lamp(),
-              flag("flag_red", SEED + 4, hexc(0xB3262A), cross), flag("flag_yellow", SEED + 5, hexc(0xD9A928), beast), flag("flag_white", SEED + 6, WHITE_FLAG, ring),
-              flag("flag_green", SEED + 7, hexc(0x3E7A4E), lambda a, b: hexc(0xD9A928) if 0.4 < b < 0.62 else None),
+              flag("flag_red", SEED + 4), flag("flag_yellow", SEED + 5), flag("flag_white", SEED + 6), flag("flag_green", SEED + 7),
               firewood(), board(), bollard(), bench()]
     finish(os.path.join(out, "oldtown.glb"), shapes, SEED, BUDGET, reach=0.7)
     if preview:

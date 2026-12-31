@@ -5035,3 +5035,15 @@ that crashes never happen though". The traffic followed its lanes and never met.
   always a gap for a bike beside the wreck. Few rides, so the rate is rough. A crash costs one step of 55 ms on a busy laptop.
 - `Traffic.overlaps` leaves out what a crash has put there; any other pair in it is still a fault.
 - Left: past 45 m a car draws its far model, which shows no dents; the crash makes no sound.
+
+## The flags are cloth (2026-12-31)
+
+- Every flag of the world was a still sheet of coloured squares in its site's model. `tools/blender/flags.py` now simulates the cloth in
+  Blender: a flag on a mast, one hung from a slanting pole and one from a wire over a street, each in a wind that swings and comes in
+  gusts, as a loop of 4 s (`assets/places/flags.bin`, 312 KB before compression).
+- `js/world/flags.js` (`WorldFlags`) plays the loops: a mesh of 17 by 17 points for each flag, going between two frames, each flag at its
+  own moment. The designs are drawn at load as textures with a hem and a thread. The cloth lets the sun through.
+- Turbulence strong enough to move the cloth crumpled it into a ball. A wind that turns from side to side sends waves down it.
+- The masts, poles and wire stay in `finds.glb`, `oldtown.glb` and `oberland.glb`, which lost the old cloths (167 KB together). No
+  other piece of the three files changed.
+- Seen on the Furka, in the old lane of Andermatt and in Lauterbrunnen, and on the Furka with WebGPU. Frame time not measured.

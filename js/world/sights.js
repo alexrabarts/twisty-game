@@ -353,7 +353,13 @@ class WorldSights {
                 console.warn(`world sights: ${asset} unavailable (${error.message}); left out`);
             }
         }
-        return models.size ? new WorldSights(env, sites.filter(site => models.has(site.asset)), models) : null;
+        if (!models.size) return null;
+        const sights = new WorldSights(env, sites.filter(site => models.has(site.asset)), models);
+        // A mast without its flag is no reason to leave the place out
+        if (typeof WorldFlags !== 'undefined' && sights.sites.some(site => site.pieces.some(([node]) => WorldFlags.PIECES[node]))) {
+            sights.film = await WorldFlags.load().catch(error => { console.warn('world sights: the flags did not load', error); return null; });
+        }
+        return sights;
     }
 
     // The height a piece stands at, or null while the land there is not in
@@ -377,6 +383,7 @@ class WorldSights {
             }
             const group = this.groups[k];
             if (!group) return;
+            if (group.userData.flags && far < WorldFlags.MOVES_M) for (const flag of group.userData.flags) WorldFlags.move(flag, performance.now() / 1000);
             ModelFade.show(group, far < WorldSights.REACH_M);
             for (const mesh of group.children) ModelFade.show(mesh, shown(mesh));
         });
@@ -425,6 +432,7 @@ class WorldSights {
                 group.add(mesh);
             }
         }
+        if (this.film) group.userData.flags = WorldFlags.fly(this.film, spots, group, group.position);
         this.standBikes(site, group, base);
         if (this.env.group) this.env.group.add(group);
         if (this.env.onMeshBuilt) this.env.onMeshBuilt(group);

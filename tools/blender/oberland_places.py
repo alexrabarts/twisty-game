@@ -5,8 +5,7 @@
 #   shore        6 m of the lake's edge: rough blocks set in a row, small stones before them
 #   walnut       a broad tree with loose yellow-green leaves over the bench
 #   napper       someone in black on their back in the grass, knees up
-#   street_flags a wire from post to post over a village street, two square flags hung from it: a black bear on red and
-#                gold, and the white cross
+#   street_flags a wire from post to post over a village street; the two flags on it are the game's (js/world/flags.js)
 #   grid_pad     a pad of concrete grid pavers with grass in the holes, three bikes wide
 #
 # Every node stands on its own origin, its front toward -z, the ground at y = 0. No name, no text and no maker's mark.
@@ -23,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 
 import common
-from finds import ball, cross, limb, person, previews, rock
+from finds import ball, limb, person, previews, rock
 from village_kit import Shape, finish, hexc, mix, scale
 
 SEED = 2310
@@ -162,17 +161,8 @@ def napper():
     return sh
 
 
-def bear(a, b):
-    """The canton's flag in a grid: red with a gold band from corner to corner, a black bear walking up it."""
-    band = abs((1 - a) - b) < 0.24
-    line = 1 - a - b
-    body = abs(line) < 0.085 and 0.22 < a < 0.8
-    legs = 0.05 < line < 0.17 and any(abs(a - at) < 0.045 for at in (0.3, 0.44, 0.6, 0.72))
-    return hexc(0x1C1B1B) if body or legs else hexc(0xD0A02A) if band else hexc(0xB3241F)
-
-
 def street_flags():
-    """16 m from post to post, the wire 6.4 m up with a little sag."""
+    """16 m from post to post, the wire 6.4 m up with a little sag. Its flags are the game's (js/world/flags.js)."""
     sh = Shape("street_flags", SEED + 6)
     STEEL = hexc(0x4A4C4E)
     half, top = 8.0, 6.6
@@ -184,21 +174,6 @@ def street_flags():
     for i in range(n):
         x0, x1 = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
         sh.tube((x0, wire(x0), 0), (x1, wire(x1), 0), 0.012, 0.012, STEEL, sides=5)
-    for middle, cloth in ((-1.5, bear), (1.5, cross)):
-        m, size = 20, 1.3
-
-        def p(i, k):
-            a, b = i / m, k / m
-            x = middle - size / 2 + size * a
-            return Vector((x, wire(x) - 0.06 - size * b, 0.07 * math.sin(b * 4 + a * 3 + middle) * b))
-
-        for i in range(m):
-            for k in range(m):
-                q = [p(i, k), p(i + 1, k), p(i + 1, k + 1), p(i, k + 1)]
-                # (each side reads the right way round, as a flag sewn from two)
-                for s in (1, -1):
-                    a = (i + 0.5) / m
-                    sh.face([v + Vector((0, 0, 0.004 * s)) for v in q], sh.jitter(cloth(a if s < 0 else 1 - a, (k + 0.5) / m), 0.03), (0, 0, s))
     return sh
 
 
