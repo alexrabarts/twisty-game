@@ -451,6 +451,22 @@ describe('a wall', () => {
         expect(walls.near(4.5, 9, 12).at(4.4, 10.1, 12.7)).toBe(null);
     });
 
+    // (each touch of a wall had a direction of no length: it moved the bike and never slowed it, so one on a parapet went
+    // on for ever)
+    test('its top holds a bike that slides along it as the road does', () => {
+        const parapet = { x: 0, z: 0, nx: -1, nz: 0, half: 100, top: 0.9 }, group = new THREE.Group(), points = [];
+        for (const x of [-0.38, 0.38]) for (const [y, z] of [[1.02, 0.42], [0.3, 0.3], [0.3, -0.4]]) points.push(new THREE.Vector3(x * (y > 1 ? 1 : 0.5), y, z));
+        for (const z of [1, 0.68, -0.68, -1]) for (const y of [0, 0.3, 0.6]) for (const x of [-0.06, 0.06]) points.push(new THREE.Vector3(x, y, z));
+        group.rotation.z = -1.4; group.position.set(-0.5, 1, 0);
+        const body = new Tumble.Body(group, points, { v: new THREE.Vector3(0, 0, 14), spin: new THREE.Vector3(), ground: () => 0 });
+        body.walls = new CrashWalls({});
+        body.walls.near = function (x, y, z) { Object.assign(this.mid, { x, y, z }); this.list = [parapet]; return this; };
+        let most = 0, was = body.c.y;
+        for (let t = 0; t < 2.5; t += 1 / 60) { body.step(1 / 60, body.v.x / 60, body.v.z / 60); most = Math.max(most, body.c.y - was); was = body.c.y; }
+        expect(body.v.length()).toBeLessThan(0.6);
+        expect(most).toBeLessThan(0.1);
+    });
+
     test('no part of a bike goes into it, in steps of any length', () => {
         for (const dt of [1 / 60, 1 / 240, 1 / 500]) for (const [vx, vz, yaw] of [[0, 14, 0], [6, 12, 0.5], [3, 9, 1.5]]) {
             const group = new THREE.Group(), points = [];
