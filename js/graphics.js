@@ -722,10 +722,12 @@ const GFX_COMPOSITE = `
     }
 
     // How much of the rain lies on the road at a place: all of it in the open, none a few metres into a tunnel but the
-    // tyres' tracks, that fade as they go in (as the road's own shader has it: RoadSurface.WET)
+    // tyres' tracks, that fade as they go in, on the right-hand lane of who goes in (as the road's own shader has it:
+    // RoadSurface.WET)
     float rainOn(vec3 at) {
         float best = 1e4;
         float inside = -60.0;
+        float lane = 1.0;
         for (int i = 0; i < ${GFX_DRY_POINTS - 1}; i++) {
             if (float(i) + 1.5 > uDryCount) break;
             vec4 a = uDry[i];
@@ -738,12 +740,13 @@ const GFX_COMPOSITE = `
             if (far < best && abs(at.y - mix(a.y, b.y, t)) < 3.0) {
                 best = far;
                 inside = mix(a.w, b.w, t);
+                lane = dot(at.xz - a.xz, vec2(-run.y, run.x)) * (b.w - a.w);
             }
         }
         if (best > uDryHalf + 5.0) return 1.0;
         float dry = smoothstep(0.5, 8.0, inside);
         float track = (abs(best - uDryHalf * 0.5) - 0.85) / 0.4;
-        return mix(1.0, exp(-track * track) * exp(-max(inside, 0.0) / 30.0) * 0.7, dry);
+        return mix(1.0, step(0.0, lane) * exp(-track * track) * exp(-max(inside, 0.0) / 30.0) * 0.7, dry);
     }
 
     #ifdef ROAD_TRACE

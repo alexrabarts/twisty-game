@@ -7,6 +7,10 @@
 //
 // On WebGPU the graphics card chooses the trees (js/gpu/forest.js). On WebGL TreeLeaves.frame does, out of the trees the
 // scenery draws at its near level: the WEBGL.most nearest of them, so a thick wood costs no more than a thin one.
+//
+// Past the leaves every tree has sprays: some hundred larger tufts on the outline of its middle shape, which grow in
+// as the leaves go. They thin out and widen with distance in the same way, by a rule that knows nothing of the level the
+// tree itself is drawn at. So a tree that changes its level does it under sprays that stay as they are.
 const TreeLeaves = {
     // How far (m) all the leaves are drawn, and how far any are, at the full tree detail (GpuForest.frame scales both)
     NEAR_M: 30,
@@ -21,28 +25,42 @@ const TreeLeaves = {
         broadleaf: { count: 11000, long: 0.17, half: 0.055, off: 0.18, wild: 0.9, fold: 0.35, draw: 0.95, dark: 0.55 },
         bush: { count: 2600, long: 0.075, half: 0.02, off: 0.04, wild: 0.9, fold: 0.3, draw: 0.92, dark: 0.6 }
     },
+    // The sprays: how many a tree has of them, their length and half width (m), and the rest as KINDS
+    SPRAYS: {
+        conifer: { count: 1500, long: 0.62, half: 0.075, off: 0.06, wild: 0.5, fold: 0.3 },
+        broadleaf: { count: 1800, long: 0.42, half: 0.13, off: 0.2, wild: 0.9, fold: 0.4 },
+        bush: { count: 160, long: 0.2, half: 0.06, off: 0.04, wild: 0.9, fold: 0.3 }
+    },
+    // How far (m) a tree has all its sprays and how far it has any, at the full tree detail; the power they thin out by
+    // between; and the shares drawn as one mesh each, with the most trees of a species in it
+    SPRAY: { allM: 60, farM: 480, power: 1.7, shares: [1, 0.6, 0.34, 0.18, 0.09], room: [320, 480, 800, 1350, 1350], least: 16 },
     // A leaf's corners: along it (0 to 1), aside (in half widths and in lengths) and lifted (half widths), and its faces.
     // A broadleaf's is folded at the middle; a conifer's is two needles from one foot
     SHAPES: {
         needles: { corners: [[0, -1, 0, 0], [0, 1, 0, 0], [0.95, 0, -0.3, 0], [0, -1, 0, 0], [0, 1, 0, 0], [1, 0, 0.22, 0.5]], faces: [0, 1, 2, 3, 4, 5] },
-        leaf: { corners: [[0, 0, 0, 0], [0.42, -1, 0, 1], [0.42, 1, 0, 1], [1, 0, 0, -1]], faces: [0, 1, 3, 0, 3, 2] }
+        leaf: { corners: [[0, 0, 0, 0], [0.42, -1, 0, 1], [0.42, 1, 0, 1], [1, 0, 0, -1]], faces: [0, 1, 3, 0, 3, 2] },
+        // (a spray: three points from one foot, the middle one the longest)
+        spray: { corners: [[0, -1, 0, 0], [0, 1, 0, 0], [1, 0, 0, -0.5], [0.35, 0, 0, 1], [0.74, 0, -0.42, 0], [0.7, 0, 0.45, 0]], faces: [0, 1, 2, 0, 3, 4, 3, 1, 5] }
     },
+    // (x: all of the sprays, y: any)
+    spread: { value: new THREE.Vector2(60, 480) },
     reach: { value: new THREE.Vector2(1, 2) },
     made: new Map(),
 
     // Every leaf of a species, from the foliage faces of its near shape: a leaf's foot (position), its light's direction
     // (normal: the crown's more than its own, so a crown is lit as one), its colour, and `leaf`: from the foot to the
     // point, and the leaf's place in the order
-    geometry(shape) {
-        const held = TreeLeaves.made.get(shape.name);
-        return held || Scenery.drain(TreeLeaves.geometrySteps(shape));
+    geometry(shape, spray = false) {
+        const held = TreeLeaves.made.get(TreeLeaves.nameOf(shape, spray));
+        return held || Scenery.drain(TreeLeaves.geometrySteps(shape, spray));
     },
+    nameOf: (shape, spray) => (spray ? `${shape.name}:spray` : shape.name),
 
     // The same in steps: a whole species at once is a long frame in the middle of a ride
-    *geometrySteps(shape) {
-        const L = TreeLeaves, k = L.KINDS[shape.kind], faces = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    *geometrySteps(shape, spray = false) {
+        const L = TreeLeaves, k = (spray ? L.SPRAYS : L.KINDS)[shape.kind], faces = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
         let whole = 0;
-        for (const { geometry } of Scenery.levelsOf(shape).near) {
+        for (const { geometry } of Scenery.levelsOf(shape)[spray ? 'mid' : 'near']) {
             const { position, color } = geometry.attributes, index = geometry.index;
             if (!color) continue;
             for (let i = 0; i < (index ? index.count : position.count); i += 3) {
@@ -57,7 +75,7 @@ const TreeLeaves = {
             }
         }
         const random = n => Scenery.hash(n, 17, 311), count = faces.length ? k.count : 0;
-        const { corners, faces: ends } = L.SHAPES[shape.kind === 'conifer' ? 'needles' : 'leaf'], per = corners.length;
+        const { corners, faces: ends } = L.SHAPES[spray ? 'spray' : shape.kind === 'conifer' ? 'needles' : 'leaf'], per = corners.length;
         const at = new Float32Array(count * per * 3), light = new Float32Array(count * per * 3), tint = new Float32Array(count * per * 3), leaf = new Float32Array(count * per * 4), index = [];
         const foot = new THREE.Vector3(), out = new THREE.Vector3(), way = new THREE.Vector3(), across = new THREE.Vector3(), up = new THREE.Vector3(), point = new THREE.Vector3();
         const middle = shape.kind === 'conifer' ? 0 : Scenery.boxOf(shape).max.y * 0.55;
@@ -103,7 +121,7 @@ const TreeLeaves = {
         geometry.setAttribute('leaf', new THREE.BufferAttribute(leaf, 4));
         geometry.setIndex(index);
         geometry.userData.linearColors = true;
-        L.made.set(shape.name, geometry);
+        L.made.set(L.nameOf(shape, spray), geometry);
         return geometry;
     },
 
@@ -114,6 +132,17 @@ const TreeLeaves = {
     keep(d, near, far) {
         const [a, b] = TreeLeaves.LEFT, s = (p, q) => { const t = Math.min(1, Math.max(0, (d - p) / (q - p))); return t * t * (3 - 2 * t); };
         return d < near ? 1 + (a - 1) * s(near * 0.3, near) : a + (b - a) * s(near, far);
+    },
+
+    // The share of a tree's sprays drawn at a distance (the shader's own), and the first distance (m) at which a share is
+    // enough: a mesh of that share draws from there
+    keepSprays: (d, all) => Math.min(1, Math.pow(all / Math.max(d, 1e-3), TreeLeaves.SPRAY.power)),
+    sprayFrom: (share, all) => (share >= 1 ? 0 : all / Math.pow(share, 1 / TreeLeaves.SPRAY.power)),
+
+    // How far the sprays reach at a tree detail (0 to 1: the quality level's most near trees)
+    spreadAt(detail) {
+        const { allM, farM } = TreeLeaves.SPRAY;
+        TreeLeaves.spread.value.set(Math.max(1e-3, allM * detail), Math.max(2e-3, detail ? farM * (0.4 + 0.6 * detail) : 0));
     },
 
     // The near shape as it stands under its leaves: its foliage faces told from its wood
@@ -173,11 +202,12 @@ const TreeLeaves = {
         if (L.state && L.state.scenery !== scenery) L.drop();
         if (!scenery || !scenery.forest || !scenery.forestMeshes) return;
         if (!L.state) {
-            L.state = { scenery, group: new THREE.Group(), meshes: new Map(), far: 0, last: now };
+            L.state = { scenery, group: new THREE.Group(), meshes: new Map(), sprays: new Map(), far: 0, last: now };
             L.state.group.name = 'tree-leaves';
             for (const mesh of L.warm()) { mesh.visible = false; mesh.count = 0; L.state.group.add(mesh); }
             scenery.forest.add(L.state.group);
         }
+        L.sprays(L.state, scenery, game.camera.position);
         const s = L.state, on = scenery.treeNear >= W.least, eye = game.camera.position, trees = [], until = performance.now() + W.stepMs;
         const dt = Math.min(0.1, Math.max(0, (now - s.last) / 1000));
         s.last = now;
@@ -216,11 +246,70 @@ const TreeLeaves = {
         }
     },
 
+    // The sprays of every tree the scenery draws in view, near, mid or far: each takes its place, tint and share of a fade
+    // (Scenery.slotFade) from the tree's own. A tree between two levels stands in both, in complementary pixels, and so
+    // do its sprays, which are the same
+    sprays(s, scenery, eye) {
+        const L = TreeLeaves, S = L.SPRAY, on = scenery.treeNear >= S.least, until = performance.now() + 0.7;
+        L.spreadAt(on ? scenery.treeNear / Scenery.TREE_NEAR_CAP : 0);
+        const { x: all, y: far } = L.spread.value, from = S.shares.map(share => L.sprayFrom(share, all));
+        for (const meshes of s.sprays.values()) for (const mesh of meshes) mesh.userData.drawn = 0;
+        for (const shape of on ? scenery.set().trees : []) {
+            if (!shape.lods || !L.SPRAYS[shape.kind] || !L.ready(shape, until, true)) continue;
+            const box = Scenery.boxOf(shape), meshes = L.sprayMeshes(s, shape);
+            for (const level of Scenery.TREE_LEVELS) {
+                const trees = scenery.forestMeshes.get(`${shape.name}:${level}:0`);
+                if (!trees || !trees.count) continue;
+                const { array } = trees.instanceMatrix, tints = trees.instanceColor.array;
+                for (let n = 0; n < trees.count; n++) {
+                    const at = n * 16, d = Math.hypot(array[at + 12] - eye.x, array[at + 13] - eye.y, array[at + 14] - eye.z);
+                    // (where the leaves have not begun to go there are none)
+                    if (d >= far || d <= L.reach.value.y * 0.5) continue;
+                    const r = box.max.y * Math.abs(array[at + 5]);
+                    if (!scenery.inView(array[at + 12], array[at + 13] + r / 2, array[at + 14], r)) continue;
+                    let k = from.length - 1;
+                    while (d < from[k]) k--;
+                    const mesh = meshes[k], slot = mesh.userData.drawn;
+                    if (slot >= mesh.instanceMatrix.count) continue;
+                    mesh.userData.drawn++;
+                    const to = mesh.instanceMatrix.array, hue = mesh.instanceColor.array;
+                    for (let e = 0; e < 16; e++) to[slot * 16 + e] = array[at + e];
+                    for (let e = 0; e < 3; e++) hue[slot * 3 + e] = tints[n * 3 + e];
+                }
+            }
+        }
+        for (const meshes of s.sprays.values()) for (const mesh of meshes) {
+            mesh.count = mesh.userData.drawn;
+            mesh.visible = mesh.count > 0;
+            // (only the trees drawn go to the card: the meshes have room for a whole window of one species)
+            if (mesh.visible) for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
+                attribute.clearUpdateRanges();
+                attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
+                attribute.needsUpdate = true;
+            }
+        }
+    },
+
+    // A species' spray meshes, one for each share of them (SPRAY.shares)
+    sprayMeshes(s, shape) {
+        const L = TreeLeaves;
+        if (!s.sprays.has(shape.name)) s.sprays.set(shape.name, L.SPRAY.shares.map((share, k) => {
+            const mesh = L.mesh(L.geometry(shape, true), L.sprayCount(L.geometry(shape, true), share), L.material(shape.kind, true), L.SPRAY.room[k]);
+            mesh.name = `sprays:${shape.name}:${k}`;
+            s.group.add(mesh);
+            return mesh;
+        }));
+        return s.sprays.get(shape.name);
+    },
+
+    // The indices of the first `share` of the sprays
+    sprayCount: (geometry, share) => Math.ceil(geometry.index.count / 9 * share) * 9,
+
     // One small mesh for each material of the leaves and the crowns under them, `matrix` its place: drawn before the ride
     // (Scenery.warmGroup), and kept in the scene for a change to a level with leaves (QualityWarm reads the scene's)
     warm(matrix = new THREE.Matrix4()) {
         const L = TreeLeaves, one = size => new THREE.BufferAttribute(new Float32Array(3 * size), size);
-        return Object.keys(L.KINDS).flatMap(kind => [['leaf', 4, L.material(kind)], ['foliage', 1, L.innerMaterial(kind)]].map(([own, size, material]) => {
+        return Object.keys(L.KINDS).flatMap(kind => [['leaf', 4, L.material(kind)], ['leaf', 4, L.material(kind, true)], ['foliage', 1, L.innerMaterial(kind)]].map(([own, size, material]) => {
             const geometry = new THREE.BufferGeometry();
             for (const [name, n] of [['position', 3], ['normal', 3], ['color', 3], [own, size]]) geometry.setAttribute(name, one(n));
             geometry.setIndex([0, 1, 2]);
@@ -237,12 +326,12 @@ const TreeLeaves = {
     },
 
     // Whether a species' leaves are made; if not, some more of them until `until`
-    ready(shape, until) {
-        const L = TreeLeaves;
-        if (L.made.has(shape.name)) return L.made.get(shape.name).index.count > 0;
-        const jobs = L.jobs || (L.jobs = new Map()), job = jobs.get(shape.name) || L.geometrySteps(shape);
-        jobs.set(shape.name, job);
-        while (performance.now() < until) if (job.next().done) { jobs.delete(shape.name); break; }
+    ready(shape, until, spray = false) {
+        const L = TreeLeaves, name = L.nameOf(shape, spray);
+        if (L.made.has(name)) return L.made.get(name).index.count > 0;
+        const jobs = L.jobs || (L.jobs = new Map()), job = jobs.get(name) || L.geometrySteps(shape, spray);
+        jobs.set(name, job);
+        while (performance.now() < until) if (job.next().done) { jobs.delete(name); break; }
         return false;
     },
 
@@ -258,21 +347,27 @@ const TreeLeaves = {
     pair(s, shape) {
         const L = TreeLeaves;
         if (!s.meshes.has(shape.name)) s.meshes.set(shape.name, [false, true].map(far => {
-            const whole = L.geometry(shape), geometry = new THREE.BufferGeometry();
-            for (const key of Object.keys(whole.attributes)) geometry.setAttribute(key, whole.attributes[key]);
-            geometry.setIndex(whole.index);
-            geometry.setDrawRange(0, L.count(whole, far));
-            geometry.userData = whole.userData;
-            const mesh = Scenery.fading(new THREE.InstancedMesh(geometry, L.material(shape.kind), L.WEBGL.most * 2));
-            mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+            const mesh = L.mesh(L.geometry(shape), L.count(L.geometry(shape), far), L.material(shape.kind), L.WEBGL.most * 2);
             mesh.name = `leaves:${shape.name}:${far ? 'far' : 'near'}`;
-            mesh.receiveShadow = true;
-            mesh.frustumCulled = false;
-            Object.assign(mesh.userData, { world: 'scenery', skipCulling: true, drawn: 0 });
             s.group.add(mesh);
             return mesh;
         }));
         return s.meshes.get(shape.name);
+    },
+
+    // The first `count` indices of a geometry on each of `room` trees at the most
+    mesh(whole, count, material, room) {
+        const geometry = new THREE.BufferGeometry();
+        for (const key of Object.keys(whole.attributes)) geometry.setAttribute(key, whole.attributes[key]);
+        geometry.setIndex(whole.index);
+        geometry.setDrawRange(0, count);
+        geometry.userData = whole.userData;
+        const mesh = Scenery.fading(new THREE.InstancedMesh(geometry, material, room));
+        mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        Object.assign(mesh.userData, { world: 'scenery', skipCulling: true, drawn: 0 });
+        return mesh;
     },
 
     drop() {
@@ -284,22 +379,24 @@ const TreeLeaves = {
     },
 
     materials: {},
-    material(kind) {
-        const L = TreeLeaves, f = GroundCover.float;
-        if (L.materials[kind]) return L.materials[kind];
-        const material = LandShade.patch(new THREE.MeshLambertMaterial({ name: `gpu-leaves-${kind}`, vertexColors: true, side: THREE.DoubleSide }));
+    material(kind, spray = false) {
+        const L = TreeLeaves, f = GroundCover.float, name = spray ? `sprays-${kind}` : kind;
+        if (L.materials[name]) return L.materials[name];
+        const material = LandShade.patch(new THREE.MeshLambertMaterial({ name: `gpu-${spray ? 'sprays' : 'leaves'}-${kind}`, vertexColors: true, side: THREE.DoubleSide }));
         material.userData.vegetation = kind;
         const before = material.onBeforeCompile, key = material.customProgramCacheKey();
         material.onBeforeCompile = (shader, renderer) => {
             before.call(material, shader, renderer);
             shader.uniforms.uLeafReach = L.reach;
+            if (spray) shader.uniforms.uSprayReach = L.spread;
             shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', '#include <common>\nuniform vec2 uLeafReach;\nattribute vec4 leaf;')
+                .replace('#include <common>', `#include <common>\nuniform vec2 uLeafReach;${spray ? '\nuniform vec2 uSprayReach;' : ''}\nattribute vec4 leaf;`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
     float leafD = distance((modelMatrix * vec4(fadeInstance[3].xyz, 1.0)).xyz, cameraPosition);
-    float leafKeep = leafD < uLeafReach.x ? mix(1.0, ${f(L.LEFT[0])}, smoothstep(uLeafReach.x * 0.3, uLeafReach.x, leafD)) : mix(${f(L.LEFT[0])}, ${f(L.LEFT[1])}, smoothstep(uLeafReach.x, uLeafReach.y, leafD));
-    float leafSize = clamp((leafKeep - leaf.w) / (0.12 * leafKeep), 0.0, 1.0) * min(2.6, inversesqrt(leafKeep)) * (1.0 - smoothstep(0.75, 1.0, leafD / uLeafReach.y));
+${spray ? `    float leafKeep = min(1.0, pow(uSprayReach.x / max(leafD, 0.001), ${f(L.SPRAY.power)}));
+    float leafSize = clamp((leafKeep - leaf.w) / (0.12 * leafKeep), 0.0, 1.0) * min(2.4, inversesqrt(leafKeep)) * smoothstep(0.55, 0.95, leafD / uLeafReach.y) * (1.0 - smoothstep(0.7, 1.0, leafD / uSprayReach.y));` : `    float leafKeep = leafD < uLeafReach.x ? mix(1.0, ${f(L.LEFT[0])}, smoothstep(uLeafReach.x * 0.3, uLeafReach.x, leafD)) : mix(${f(L.LEFT[0])}, ${f(L.LEFT[1])}, smoothstep(uLeafReach.x, uLeafReach.y, leafD));
+    float leafSize = clamp((leafKeep - leaf.w) / (0.12 * leafKeep), 0.0, 1.0) * min(2.6, inversesqrt(leafKeep)) * (1.0 - smoothstep(0.75, 1.0, leafD / uLeafReach.y));`}
     float leafBeat = uWindTime * 5.0 + leaf.w * 900.0;
     vec3 leafBlown = vec3(sin(leafBeat), cos(leafBeat * 1.31), sin(leafBeat * 0.83)) * length(leaf.xyz) * 0.16 * uWindForce;
     transformed += (leaf.xyz + leafBlown) * leafSize;
@@ -313,8 +410,8 @@ reflectedLight.directDiffuse *= 1.0 + 0.8 * pow(max(0.0, dot(normalize(-vViewPos
 #endif${Scenery.onCard() ? '' : `
 reflectedLight.indirectDiffuse *= ${f(L.WEBGL.sky[kind])};`}`);
         };
-        material.customProgramCacheKey = () => `${key}|leaves`;
-        return (L.materials[kind] = material);
+        material.customProgramCacheKey = () => `${key}|${spray ? 'sprays' : 'leaves'}`;
+        return (L.materials[name] = material);
     }
 };
 

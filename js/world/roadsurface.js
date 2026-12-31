@@ -582,7 +582,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-16${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-17${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         if (RoadSurface.divert) RoadSurface.setDivert(RoadSurface.divert);
@@ -807,6 +807,9 @@ float roadSide = roadLat < 0.0 ? -1.0 : 1.0;
 float roadDist = length(vViewPosition);
 vec2 roadDx = vec2(dFdx(roadLat), dFdx(roadAlong));
 vec2 roadDy = vec2(dFdy(roadLat), dFdy(roadAlong));
+// Which way along the road goes deeper into a tunnel (1 or -1), for the lane that carries the rain in
+// (roadLat is positive on the left of the way roadAlong runs)
+float roadInward = dFdx(vRoadTube.y) * roadDx.y + dFdy(vRoadTube.y) * roadDy.y < 0.0 ? -1.0 : 1.0;
 vec2 roadDTurn = vec2(dFdx(roadTurn), dFdy(roadTurn));
 // Taken here, outside the branches below: a derivative inside a branch the pixels of one quad may not all take is undefined
 vec2 gxA = dFdx(vRoadPlane), gyA = dFdy(vRoadPlane);
@@ -901,7 +904,8 @@ for (int k = 0; k < 2; k++) {
 }
 roadTrack = min(1.0, roadTrack) * step(abs(roadLat), roadHalf);
 roadAlbedo *= 1.0 - roadTrack * mix(0.12, -0.03, roadSett);
-roadRough -= roadTrack * 0.2 * smoothstep(0.12, 0.5, abs(dot(normalize(vNormal), normalize(vViewPosition))));
+// (under a tunnel's lamps the polish of the wheel tracks shone as if both lanes were wet)
+roadRough -= roadTrack * mix(0.2, 0.03, smoothstep(-2.0, 6.0, vRoadTube.y)) * smoothstep(0.12, 0.5, abs(dot(normalize(vNormal), normalize(vViewPosition))));
 
 // Repairs on asphalt: a patch in some cells (RoadSurface.patch, patchShade), and sealed cracks. The patch's edge and
 // seam are filtered by the footprint of a pixel in the road's own metres, and its contrast falls with it
@@ -1079,13 +1083,13 @@ if (roadSett < 0.999) {
 // Rain (RoadSurface.WET): water darkens the surface and a film of it smooths it to a sheen, first in the wheel tracks
 // and the low places, then everywhere; paint darkens less, as its beads stand proud. Under the roof of a tunnel or a
 // gallery the road is dry a few metres in (vRoadTube.y, metres in from the portal) but for what the tyres carry in, which
-// breaks up and dries out along the wheel tracks
+// breaks up and dries out along the wheel tracks of the lane that goes in, the right-hand one
 float roadWater = 0.0;
 if (roadWet > 0.0) {
     float pool = smoothstep(0.45, 0.8, landNoise(vec2(roadS * 0.09, roadLat * 0.35 + 7.0)) * 0.7 + roadTrack * 0.5);
     float roadDry = smoothstep(${f(W.dryM[0])}, ${f(W.dryM[1])}, vRoadTube.y + (landNoise(vec2(roadS * 0.6, roadLat * 0.9)) - 0.5) * 3.0);
     float carried = exp(-max(vRoadTube.y, 0.0) / ${f(W.carryM)});
-    carried *= roadTrack * smoothstep(0.75 - carried, 1.15 - carried, landNoise(vec2(roadS * 0.35, roadLat * 2.5 + 11.0)) * 0.5 + 0.35);
+    carried *= roadTrack * step(roadLat * roadInward, 0.0) * smoothstep(0.75 - carried, 1.15 - carried, landNoise(vec2(roadS * 0.35, roadLat * 2.5 + 11.0)) * 0.5 + 0.35);
     roadWater = roadWet * mix(mix(1.0 - ${f(W.pool)}, 1.0, pool), carried, roadDry);
     roadAlbedo *= mix(1.0, mix(mix(${f(W.asphalt)}, ${f(W.setts)}, roadSett), 0.8, roadPaintCover), roadWater);
     roadRough = mix(roadRough, mix(${f(W.rough)}, ${f(W.settRough)}, roadSett), roadWater);

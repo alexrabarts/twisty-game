@@ -3757,6 +3757,8 @@ void main() {`)
     // sorting and nothing drawn twice in a pixel. A thing's share is carried in the fourth row of its instance matrix
     // (an affine matrix has 0 there), a tuft's or a footing's in a vertex attribute (`fadeCut`)
     static get FADE_S() { return 1.2; }
+    // ...and a tree's change from one level to another, whose two shapes are both whole trees and can take longer
+    static get SWAP_S() { return 2.4; }
     // A thing within this share of its distance past the view's edges counts as in view: the view is read for each
     // rank, which comes for every TREE_RANK_M the bike moves, and a hairpin turns the camera by up to about 10 degrees
     // in that time
@@ -4015,9 +4017,9 @@ if ( vFadeCut != 0.0 ) {
     static get FADED_WAIT_S() { return 0.3; }
 
     moveFades(set, dt) {
-        const step = Math.max(0, dt) / Scenery.FADE_S;
+        const step = Math.max(0, dt) / Scenery.FADE_S, swap = Math.max(0, dt) / Scenery.SWAP_S;
         for (const st of set) {
-            st.amount = Math.min(1, Math.max(0, st.amount + step * st.dir));
+            st.amount = Math.min(1, Math.max(0, st.amount + (st.old ? swap : step) * st.dir));
             for (const slot of st.slots) {
                 const value = Scenery.fadeValue(st, slot.old), array = slot.attribute.array;
                 for (let i = 0; i < slot.count; i++) array[slot.offset + i * slot.stride] = value;

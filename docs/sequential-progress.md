@@ -4636,3 +4636,12 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - **Grass of legs 7 to 11**: 0.285, 0.335, 0.175 in place of 0.27, 0.36, 0.15. On a steep bank by the lake road it was a glowing green.
 - `world-land-seams`: innertkirchen-iseltwald 307 to 303 and scheidegg-innertkirchen 180 to 176, grindelwald-scheidegg 14 as before (no rows yet for these legs).
 - The run of the fort and the rocks: clearance, stones, coplanar, roadside, sights, environment and quality pass; `world-meshes`, `world-stop-scene`, `model-surfaces` and `world-places-clean` (lookout-andermatt, gotthard-north) fail as they did before.
+
+## Leaves on every tree, sharper GIFs, tunnel tracks on the right (2026-12-31)
+
+- **Every tree has foliage of its own.** Only the 16 nearest had leaves, and none past 75 m. Past the leaves a tree now has sprays (`TreeLeaves.SPRAYS`: 1,500 on a conifer, 1,800 on a broadleaf, three triangles each, from the faces of its mid level), which grow in as the leaves go, thin out by (60 m / d)^1.7 and widen to make up for it, to 480 m. The rule reads the distance alone, never the tree's level, so the near, mid and far models change under sprays that stay as they are. On WebGPU the card picks them in the same five runs of distance. From Medium up; the reach follows the level's near trees.
+- **A tree's change of level takes 2.4 s** in place of 1.2 (`Scenery.SWAP_S`); what comes or goes still takes 1.2.
+- Cost at 2880 x 1800, on and off in turns: 306,000 triangles with 375 trees in view (gadmen-innertkirchen at 0.3), about an eighth of the frame there with the laptop under load; at 359,000 triangles, on a quieter laptop, 1.5 to 4 ms of 23 there and 0.4 to 1.8 ms of 24 on goeschenen-susten. 0.1 ms of script. Tried first: all the sprays to 85 m in four runs, 590,000 triangles, 3 to 5 ms.
+- **GIFs are up to 960 pixels wide** in place of 480 (435 on a 16:10 screen). The LZW takes a close colour where it makes a longer run (`Gif` `loss`): 218 KB a picture in place of an estimated 345, so a film of 8 s is about 26 MB (9 before), at 45 ms a picture.
+- **The wet tyre tracks in a tunnel** lie on the right-hand lane of who goes in, at each mouth; they lay on both. The polish of the dry wheel tracks is nearly gone inside, as the lamps made it shine like water.
+- The run of the broadleaf greens: `world-meshes` 77/78 as before; `world-land-seams` iseltwald-lauterbrunnen 363 (360 before) and lauterbrunnen-grindelwald 307 (311), neither with a row yet; the rest pass.
