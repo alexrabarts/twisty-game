@@ -1022,7 +1022,7 @@ if (vSurf > 1.5 && vSurf < 2.5) {
         const set = new Set(near.map(n => n.line));
         const far = this.lines.filter(l => !set.has(l));
         const geometry = WorldCableCars.joined([...near.map(n => this.nearArrays(n.line, n.detailed)), this.farArrays(far)], false);
-        if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); }
+        const old = [this.mesh, this.sticks];
         this.mesh = new THREE.Mesh(geometry, this.meshMaterial);
         this.mesh.name = 'cablecars';
         this.mesh.frustumCulled = false;
@@ -1032,11 +1032,12 @@ if (vSurf > 1.5 && vSurf < 2.5) {
         this.mesh.receiveShadow = true;
         this.mesh.customDepthMaterial = this.depthMaterial || (this.depthMaterial = this.depth());
         this.mesh.userData.skipCulling = true;
-        this.mesh.visible = geometry.attributes.position.count > 0;
         this.group.add(this.mesh);
-        if (this.sticks) { this.group.remove(this.sticks); this.sticks.geometry.dispose(); }
         this.sticks = this.lineObject(this.stickGeometry(far), 'cablecar-sticks');
         this.group.add(this.sticks);
+        // (the lines whose level stays the same are in both meshes, which draw each other's pixels)
+        ModelFade.exchange(this.group, old, [geometry.attributes.position.count > 0 ? this.mesh : null, this.sticks]);
+        if (!geometry.attributes.position.count) this.mesh.visible = false;
         this.near = near;
     }
 

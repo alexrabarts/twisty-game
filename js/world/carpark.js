@@ -884,6 +884,7 @@ class ParkedCars {
         this.near = new Map();
         this.mid = new Map();
         this.far = new Map();
+        this.levels = this.group ? new FadeLevels(() => this.write()) : null;
         if (this.group) this.build();
     }
 
@@ -971,7 +972,9 @@ class ParkedCars {
                 [0, 0.55, 0.2, 0.36, 0.5, 1.2, white], [0, 0.85, 0.2, 0.34, 0.2, 1.1, red], [0, 0.75, -0.6, 0.3, 0.14, 0.9, black], [0, 0.3, 0.755, 0.14, 0.6, 0.6, black], [0, 0.3, -0.755, 0.17, 0.6, 0.6, black], [-1.335, 0.28, -0.325, 0.18, 0.55, 0.55, black]]) RoadMesh.box(out, x, y, z, sx, sy, sz, 0, c);
             return out;
         }
-        const body = [1, 1, 1], glass = [0.05, 0.06, 0.075], tyre = [0.03, 0.03, 0.03], light = [0.9, 0.85, 0.7], tail = [0.45, 0.05, 0.04];
+        // (its glass a grey: as large flat faces with no window that shows a lit inside, the light cars were a fifth
+        // darker in the sun than the level they take over from)
+        const body = [1, 1, 1], glass = [0.3, 0.31, 0.33], tyre = [0.07, 0.07, 0.07], light = [0.9, 0.85, 0.7], tail = [0.45, 0.05, 0.04];
         const box = (y0, y1, z0, z1, ww, c) => RoadMesh.box(out, 0, (y0 + y1) / 2, (z0 + z1) / 2, ww, y1 - y0, z1 - z0, 0, c);
         const wheelR = kind === 'coach' ? 0.5 : 0.32;
         const axle = kind === 'coach' ? [-l / 2 + 2.6, l / 2 - 2.4] : kind === 'camper' ? [-l / 2 + 1.4, l / 2 - 1.1] : [-l / 2 + 0.85, l / 2 - 0.85];
@@ -1017,7 +1020,7 @@ class ParkedCars {
     }
 
     static instanced(geometry, material, count, colored, name) {
-        const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, count));
+        const mesh = Scenery.fading(new THREE.InstancedMesh(geometry, material, Math.max(1, count)));
         mesh.name = name;
         mesh.count = 0;
         mesh.castShadow = true;
@@ -1030,11 +1033,30 @@ class ParkedCars {
         return mesh;
     }
 
+    // The low models' colours in linear light, those that are not the body's as negatives: the paint of the car is not
+    // theirs (proxyMaterial). A red car's windows and tyres were red ones
+    static untinted(shades) {
+        const out = [];
+        for (let k = 0; k < shades.length; k += 3) {
+            const body = Math.min(shades[k], shades[k + 1], shades[k + 2]) > 0.99, c = new THREE.Color().setRGB(shades[k], shades[k + 1], shades[k + 2]).convertSRGBToLinear();
+            out.push(...[c.r, c.g, c.b].map(v => (body ? v : -v)));
+        }
+        return out;
+    }
+
     static get proxyMaterial() {
         if (!ParkedCars.proxyShared) {
-            const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 });
+            const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3 });
             m.name = 'parked-proxy';
             ParkedCars.proxyShared = typeof LandShade !== 'undefined' ? LandShade.patch(m) : m;
+            const { onBeforeCompile, customProgramCacheKey } = ParkedCars.proxyShared, key = customProgramCacheKey.call(m);
+            m.onBeforeCompile = (shader, renderer) => {
+                onBeforeCompile.call(m, shader, renderer);
+                shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nif (color.r < 0.0) vColor.rgb = -color.rgb;');
+            };
+            m.customProgramCacheKey = () => `${key}|untinted`;
+            // (the near models' lacquer: without the sky in it the light cars were darker and redder than they are near by)
+            if (typeof Effects !== 'undefined') Effects.coat(m, '0.65');
         }
         return ParkedCars.proxyShared;
     }
@@ -1050,6 +1072,7 @@ class ParkedCars {
                 mesh.rotation.y = b.heading;
                 mesh.castShadow = mesh.receiveShadow = true;
                 this.group.add(mesh);
+                ModelFade.appear(ModelFade.dress(mesh));
                 b.mesh = mesh;
             }).catch(error => console.warn(`ParkedCars: a ${b.kind} did not load; its place stays empty`, error));
         }
@@ -1062,7 +1085,8 @@ class ParkedCars {
             const n = this.vehicles.filter(v => v.kind === kind).length;
             const g = ParkedCars.proxy(kind);
             if (!g.positions.length) continue;
-            const geometry = RoadMesh.geometry(g.positions, g.shades);
+            const geometry = RoadMesh.geometry(g.positions, ParkedCars.untinted(g.shades));
+            geometry.userData.linearColors = true;
             const mesh = ParkedCars.instanced(geometry, ParkedCars.proxyMaterial, n, true, `parked-far-${kind}`);
             mesh.userData.triangles = g.positions.length / 9;
             this.far.set(kind, mesh);
@@ -1075,7 +1099,7 @@ class ParkedCars {
             for (const [level, file, most] of [['near', ParkedCars.FILES[kind], ParkedCars.NEAR_MOST], ['mid', ParkedCars.LIGHT_FILES[kind], ParkedCars.MID_MOST]]) {
                 if (!file) continue;
                 SceneAssets.loadModel(file).then(model => {
-                    const meshes = ParkedCars.merge(model, kind, level === 'mid').map(({ geometry, material, paint }) => ParkedCars.instanced(geometry, material, Math.min(n, most), paint, `parked-${level}-${kind}${paint ? '-paint' : ''}`));
+                    const meshes = ParkedCars.merge(model, kind, level === 'mid').map(({ geometry, material, paint }) => ParkedCars.instanced(geometry, material, Math.min(n, most * 2), paint, `parked-${level}-${kind}${paint ? '-paint' : ''}`));
                     for (const mesh of meshes) { mesh.userData.triangles = mesh.geometry.index.count / 3; this.group.add(mesh); }
                     this[level].set(kind, meshes);
                     this.last = null;
@@ -1179,7 +1203,7 @@ class ParkedCars {
         w.struck = new Struck.Thing(this.group, { name: w.label, parts, at: new THREE.Vector3(v.x, v.y, v.z), q, vehicle: bike ? 'bike' : v.kind,
             box: { x0: -size[0] / 2, x1: size[0] / 2, z0: -size[2] / 2, z1: size[2] / 2, y1: size[1] }, settled: (x, z, heading) => Object.assign(w, { x, z, heading }) });
         if (bike) v.mesh.visible = false;
-        else { v.struck = true; const at = this.last; this.last = null; this.update(at || v); }
+        else { v.struck = true; this.levels.drop(v); const at = this.last; this.last = null; this.update(at || v); }
         return Struck.meet(w.struck, vehicle);
     }
 
@@ -1191,9 +1215,6 @@ class ParkedCars {
         if (!this.group || !position) return;
         if (this.last && Math.hypot(position.x - this.last.x, position.z - this.last.z) < ParkedCars.STEP_M) return;
         this.last = { x: position.x, z: position.z };
-        const m = new THREE.Matrix4(), q = new THREE.Quaternion(), turn = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
-        const color = new THREE.Color();
-        this.triangles = 0;
         const byKind = new Map();
         for (const v of this.vehicles) {
             if (v.struck) continue;
@@ -1210,30 +1231,45 @@ class ParkedCars {
         const next = [];
         for (const [kind, list] of byKind) if (this.mid.has(kind)) next.push(...list.filter(e => e.d <= ParkedCars.MID_M && !nearSet.has(e)));
         const midSet = new Set(next.sort((a, b) => a.d - b.d).slice(0, ParkedCars.MID_MOST));
-        for (const [kind, mesh] of this.far) {
-            const list = (byKind.get(kind) || []).sort((a, b) => a.d - b.d);
-            const farList = list.filter(e => !nearSet.has(e) && !midSet.has(e));
-            const put = (target, k, v) => {
-                q.setFromEuler(turn.set(v.pitch, v.heading, v.roll, 'YXZ'));
-                m.compose(at.set(v.x, v.y, v.z), q, one);
-                target.setMatrixAt(k, m);
-                if (target.instanceColor) target.setColorAt(k, color.setHex(v.color).convertSRGBToLinear());
-            };
-            farList.forEach((e, k) => put(mesh, k, e.v));
-            mesh.count = farList.length;
+        this.levels.begin();
+        for (const list of byKind.values()) for (const e of list) this.levels.want(e.v, nearSet.has(e) ? 'near' : midSet.has(e) ? 'mid' : 'far');
+        this.levels.settle();
+    }
+
+    // The meshes a vehicle is drawn in at a level
+    partsAt(v, level) {
+        const held = this[level].get(v.kind);
+        return !held ? [] : Array.isArray(held) ? held : [held];
+    }
+
+    // Where a vehicle stands and its colour, worked out once: every frame of a fade writes the instances
+    static placed(v) {
+        if (!v.matrix) {
+            v.matrix = new THREE.Matrix4().compose(new THREE.Vector3(v.x, v.y, v.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(v.pitch, v.heading, v.roll, 'YXZ')), new THREE.Vector3(1, 1, 1));
+            v.tint = new THREE.Color().setHex(v.color).convertSRGBToLinear();
+        }
+        return v.matrix;
+    }
+
+    // Writes the vehicles at their levels, one that changes from one to another in both with its share in each
+    write() {
+        const each = fn => { for (const level of [this.near, this.mid, this.far]) for (const held of level.values()) for (const mesh of Array.isArray(held) ? held : [held]) fn(mesh); };
+        this.triangles = 0;
+        each(mesh => { mesh.count = 0; });
+        this.levels.each((v, level, cut) => {
+            const matrix = FadeLevels.matrix(ParkedCars.placed(v), cut);
+            for (const mesh of this.partsAt(v, level)) {
+                if (mesh.count >= mesh.instanceMatrix.count) continue;
+                mesh.setMatrixAt(mesh.count, matrix);
+                if (mesh.instanceColor) mesh.setColorAt(mesh.count, v.tint);
+                mesh.count++;
+                this.triangles += mesh.userData.triangles;
+            }
+        });
+        each(mesh => {
             ParkedCars.show(mesh);
             mesh.instanceMatrix.needsUpdate = true;
             if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-            this.triangles += mesh.count * mesh.userData.triangles;
-            for (const [parts, set] of [[this.near.get(kind), nearSet], [this.mid.get(kind), midSet]]) for (const part of parts || []) {
-                const drawn = list.filter(e => set.has(e));
-                drawn.forEach((e, k) => put(part, k, e.v));
-                part.count = drawn.length;
-                ParkedCars.show(part);
-                part.instanceMatrix.needsUpdate = true;
-                if (part.instanceColor) part.instanceColor.needsUpdate = true;
-                this.triangles += part.count * part.userData.triangles;
-            }
-        }
+        });
     }
 }

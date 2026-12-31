@@ -4653,3 +4653,22 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - A stone behind the camera is drawn for its shadow up to 30 m (20). A cow keeps its shadow past 70 m, where its far shape takes over.
 - Cost on furka-hospental at 0.75, 65 more casters, on and off in turns: -6 to +2.5 ms of 37 with the laptop under load, no difference to be told from the noise.
 - After the release before this one (leaves, GIFs, tunnel tracks) 14 of 16 long test files pass; `world-meshes` 77/78 and `world-build-steps` 11/14 fail as before it.
+
+## Every model fades (2026-12-31)
+
+- **What it was.** Trees, houses, tufts and stones came and went by a dither; the rest changed in one frame. `js/world/modelfade.js` gives the same dither to every other model, in both renderers: a mesh or an instance carries a cut, and the two levels of a change leave out each other's pixels.
+- **Trains.** The model stood out to 120 m and turned into its box in one frame, and the box went at 1.5 km in one. Now both are drawn from 221 to 299 m, changing over by distance, and the box thins out from 1.2 to 1.5 km. The box has the model's outline, its two-tone sides and its roof, in colours darkened by the occlusion baked in the models. Only a tunnel's mouth still hides a car at once.
+- **The track.** Each rebuild (every 80 m) crosses over to the new mesh in 1.2 s; the sleepers and rails in relief thin out from 51 to 76 m.
+- **By distance:** cars and the traffic's bikes (their levels over 12 % about each distance), cars and riders at the ends of the traffic's window, dams, cattle, marmots, the far towns' fold.
+- **By time, 1.2 s:** parked cars and bikes, farmyards and fences, roadworks and their machines, sights, forts, cable cars, landmarks, far woods, banks and walls by the side roads, ghosts, a crew bike that takes its model's place, and any model whose file has just come.
+- **Still at once:** the ribbon of a path at 540 to 600 m, a road section's change of detail, the paint and lines of roadworks, single far trees past 1.3 km.
+- **Cost.** No draw calls outside a change. A train of three cars is 540 triangles as boxes, 5,096 as models and 5,276 in the band; for the 1.2 s of an exchange both meshes are drawn.
+- Trains, cars and bikes were looked at mid-fade in WebGL and WebGPU: no holes and no shader errors.
+- **The levels in one colour.** Both levels of a thing drawn alone in the same place, camera and clear daylight (WebGL, 4 views), the mean of the pixels both cover, as far less near in points of 100 for red, green and blue; the track in the ride's own frame at 140 to 240 m (iseltwald-lauterbrunnen at 46.0 km). Largest channel, before and after:
+  - Trains, all four liveries: main line 9.5 to 17, now 0.7 to 3.1; narrow 15 to 21, now 0.5 to 3.3; funicular 8.5 to 12, now 1.3 to 1.9. The red ones 18.0 at worst, now 1.8. The boxes had the plain paint, the models the occlusion baked in them (`RailTrains.TONES`).
+  - Track: narrow top 2.7, now 1.2; its shoulders beside the bike 11.4, now 1.6 (one steep face for the shoulder and the skirt, now the near bed's own section). Main line at goeschenen-susten: 2.4. WebGPU, narrow: 1.6. A far span ends where the track has turned 0.1 rad (`FAR_TURN`): over a bend it cut the corner by over a metre.
+  - Parked cars, light level to boxes: 3.8 to 8.2, now 1.6 to 5.3 (the paint tinted the boxes' windows and tyres too); near model to light level: 4.0 to 6.9, now 4.0 to 4.6 (the lacquer).
+  - Roadworks: toilet 8.0, now 2.5; cabin 4.9, now 1.5; van 4.0, now 2.5; digger 2.4, now 1.5 (`tones`).
+  - Cattle: pied 3.3, now 1.4; lying 2.3, now 0.8; the other two 1.1, left.
+  - Left as they were: moving cars 0.4 to 0.8 (the coach 2.9 in blue), the rider's own bike 1.6, houses 3.6 to 4.9 darker (`FAR_HOUSE.tone` was set in the game's frame, in sun and shade). A wheel's far level is off by 5.8 on the sports car and 7.5 on the rider's bike: its spokes are not the near one's.
+  - Not measured: the light rider, the cable cars' sticks, the dams. The boats and the marmots have one level.

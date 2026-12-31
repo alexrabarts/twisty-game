@@ -418,7 +418,9 @@ class GhostRider {
         const p = GhostTrace.pose(trace, Math.max(0, ms), this.pose);
         this.at = p ? { x: p.x, y: p.y, z: p.z, ms } : null;
         const shown = !!p && ms <= trace.endMs + 1500 && (!near || Math.hypot(p.x - near.x, p.y - near.y, p.z - near.z) <= GhostRider.VIEW_M);
-        this.group.visible = shown;
+        // (gone, it fades where it was last)
+        if (typeof ModelFade !== 'undefined') ModelFade.show(this.group, shown);
+        else this.group.visible = shown;
         if (!shown) return false;
         this.group.position.set(p.x, p.y, p.z);
         // The turn: a slerp between the two samples' quaternions

@@ -8,8 +8,8 @@ import { describe, test, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { loadGame, loadScript, realThree } from '../helpers/load-game.js';
 
-const { WorldData } = loadGame();
-const { Farmyard, YardRule } = new Function('THREE', 'WorldData', 'LandShade', 'Scenery', `${loadScript('world/farmyard.js')}\nreturn { Farmyard, YardRule };`)(realThree(), WorldData, undefined, undefined);
+const { WorldData, ModelFade, FadeLevels } = loadGame();
+const { Farmyard, YardRule } = new Function('THREE', 'WorldData', 'LandShade', 'Scenery', 'ModelFade', 'FadeLevels', `${loadScript('world/farmyard.js')}\nreturn { Farmyard, YardRule };`)(realThree(), WorldData, undefined, undefined, ModelFade, FadeLevels);
 const R = YardRule.RULE;
 
 // A house 10 m wide and 9 m deep that looks along `heading`, its door in the middle of the front

@@ -261,6 +261,7 @@ const BikeModels = (() => {
       far.position.sub(object.position);
       object.addLevel(near, 0);
       object.addLevel(far, FAR);
+      if (typeof ModelFade !== "undefined") ModelFade.lod(object);
     }
     parent.add(object);
     return object;
@@ -847,6 +848,7 @@ const BikeModels = (() => {
           });
         }
         group.add(...fresh.children, seated.rider);
+        if (typeof ModelFade !== "undefined") ModelFade.dress(group);
         Object.assign(bike, {
           frame, rearWheel, frontWheel, brakeLight,
           rider: seated.rider, helmet: seated.helmet, visor: seated.visor, arms: seated.arms, legs: seated.legs,

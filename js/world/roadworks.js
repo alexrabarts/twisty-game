@@ -154,14 +154,15 @@ class Roadworks {
     // the digger is, its glass lighter than the digger's so the cab's inside shows (VAN_GLASS_OPACITY)
     static get VAN_FILE() { return 'assets/roadworks/van.glb'; }
     static get VAN_LOD_M() { return [40, 110]; }
-    // Each modelled kind: its file, the distances its levels change at, and its glass's opacity
+    // Each modelled kind: its file, the distances its levels change at, its glass's opacity, and `tones`, the share of its
+    // colours that each level is drawn at: the mean of the light ones in the sun is not the finest one's
     static get MODELS() {
         return {
-            digger: { file: Roadworks.DIGGER_FILE, lod: Roadworks.DIGGER_LOD_M, glass: Roadworks.GLASS_OPACITY },
-            van: { file: Roadworks.VAN_FILE, lod: Roadworks.VAN_LOD_M, glass: Roadworks.VAN_GLASS_OPACITY, env: Roadworks.VAN_GLASS_ENV, paint: Roadworks.VAN_PAINT },
+            digger: { file: Roadworks.DIGGER_FILE, lod: Roadworks.DIGGER_LOD_M, glass: Roadworks.GLASS_OPACITY, tones: [[1, 1, 1], [0.92, 0.92, 0.93], [0.86, 0.88, 0.93]] },
+            van: { file: Roadworks.VAN_FILE, lod: Roadworks.VAN_LOD_M, glass: Roadworks.VAN_GLASS_OPACITY, env: Roadworks.VAN_GLASS_ENV, paint: Roadworks.VAN_PAINT, tones: [[1, 1, 1], [1, 1, 1], [0.87, 0.87, 0.88]] },
             // The welfare corner's toilet and cabin (tools/blender/roadworks_welfare.py): no see-through glass
-            toilet: { file: 'assets/roadworks/toilet.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY },
-            cabin: { file: 'assets/roadworks/cabin.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY }
+            toilet: { file: 'assets/roadworks/toilet.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY, tones: [[1, 1, 1], [1.09, 1.22, 1.3], [1.05, 1.09, 1.12]] },
+            cabin: { file: 'assets/roadworks/cabin.glb', lod: [40, 110], glass: Roadworks.GLASS_OPACITY, tones: [[1, 1, 1], [1.08, 1.08, 1.07], [0.93, 0.92, 0.92]] }
         };
     }
     // The lights: green for GREEN_S, amber for AMBER_S, then all red for as long as a car at CLEAR_SPEED_MS (the
@@ -1524,7 +1525,7 @@ class Roadworks {
             const n = count(kind);
             if (!n) continue;
             const material = Roadworks.DIVERTS.includes(kind) ? diverted : kind === 'triangle' || kind === 'beaconBoard' || kind === 'signFace' || kind === 'lightPanel' ? printed : lambert;
-            const mesh = new THREE.InstancedMesh(geo[kind], material, n);
+            const mesh = Scenery.fading(new THREE.InstancedMesh(geo[kind], material, n));
             mesh.name = `roadworks:${kind}`;
             mesh.count = 0;
             mesh.frustumCulled = false;
@@ -1536,7 +1537,7 @@ class Roadworks {
         // The lamps: three to a light, their colours switched in place (no new material, no new program)
         const lights = elements.filter(e => e.kind === 'light');
         if (lights.length) {
-            const lamps = new THREE.InstancedMesh(geo.lamp, new THREE.MeshBasicMaterial({ toneMapped: false }), lights.length * 3);
+            const lamps = Scenery.fading(new THREE.InstancedMesh(geo.lamp, new THREE.MeshBasicMaterial({ toneMapped: false }), lights.length * 3));
             lamps.name = 'roadworks:lamps';
             lamps.count = 0;
             lamps.frustumCulled = false;
@@ -1549,6 +1550,10 @@ class Roadworks {
         this.group.visible = false;
         this.near = [];
         this.placedKey = null;
+        // The sites drawn, one that comes near or is left behind with its share for a second, and the levels of the
+        // modelled pieces (FadeLevels, js/world/modelfade.js)
+        this.shown = new FadeLevels(() => { this.knocking = this.lampsDirty = true; });
+        this.modelFades = {};
         this.modelLevels = {};
         this.modelKeys = {};
         for (const [kind, spec] of Object.entries(Roadworks.MODELS)) {
@@ -1584,7 +1589,7 @@ class Roadworks {
         const plain = this.meshes[kind];
         if (!plain || !this.group) return;
         const n = plain.instanceMatrix.count;
-        const levels = ['lod0', 'lod1', 'lod2'].map(name => {
+        const levels = ['lod0', 'lod1', 'lod2'].map((name, level) => {
             const group = model.groups && model.groups.get(name);
             const parts = group && [...group.meshes.values()][0];
             if (!parts || !parts.length) throw new Error(`the ${kind}'s file has no ${name}`);
@@ -1592,9 +1597,10 @@ class Roadworks {
                 const glass = part.material.name === 'glass';
                 const paint = Roadworks.MODELS[kind].paint;
                 const material = glass ? Roadworks.smokedGlass(Roadworks.MODELS[kind].glass, Roadworks.MODELS[kind].env)
-                    : paint && part.material.name === 'paint' ? Object.assign(part.material.clone(), paint) : part.material;
+                    : paint && part.material.name === 'paint' ? Object.assign(part.material.clone(), paint) : level ? part.material.clone() : part.material;
+                if (!glass && level) material.color = material.color.clone().multiply(new THREE.Color(...Roadworks.MODELS[kind].tones[level]));
                 if (typeof Effects !== 'undefined' && Effects.lacquered(material)) Effects.coat(material);
-                const mesh = new THREE.InstancedMesh(part.geometry, material, n);
+                const mesh = Scenery.fading(new THREE.InstancedMesh(part.geometry, material, n));
                 mesh.name = `roadworks:${kind}:${name}:${part.material.name}`;
                 mesh.count = 0;
                 mesh.visible = false;
@@ -1609,6 +1615,7 @@ class Roadworks {
         });
         plain.visible = false;
         this.modelLevels[kind] = levels;
+        this.modelFades[kind] = new FadeLevels(() => this.writeModel(kind));
         this.modelKeys[kind] = null;
         this.placeModel(kind);
     }
@@ -1636,22 +1643,25 @@ class Roadworks {
         const key = `${this.placedKey}|${chosen.join('')}`;
         if (key === this.modelKeys[kind]) return;
         this.modelKeys[kind] = key;
-        const matrix = new THREE.Matrix4();
-        levels.forEach((meshes, level) => {
-            let i = 0;
-            pieces.forEach((e, k) => {
-                if (chosen[k] !== level) return;
-                Roadworks.matrixOf(e, matrix);
-                for (const mesh of meshes) mesh.setMatrixAt(i, matrix);
-                i++;
-            });
-            // (a level no piece is drawn at is hidden: no draw call, and no mesh in the window's count)
-            for (const mesh of meshes) {
-                mesh.count = i;
-                mesh.visible = i > 0;
-                mesh.instanceMatrix.needsUpdate = true;
-            }
+        const fades = this.modelFades[kind];
+        for (const e of [...fades.things.keys()]) if (e.hidden || e.struck) fades.drop(e);
+        fades.begin();
+        pieces.forEach((e, k) => fades.want(e, chosen[k]));
+        fades.settle();
+    }
+
+    writeModel(kind) {
+        const levels = this.modelLevels[kind], matrix = this.modelMatrix || (this.modelMatrix = new THREE.Matrix4());
+        for (const meshes of levels) for (const mesh of meshes) mesh.count = 0;
+        this.modelFades[kind].each((e, level, cut) => {
+            FadeLevels.matrix(Roadworks.matrixOf(e, matrix), cut);
+            for (const mesh of levels[level]) if (mesh.count < mesh.instanceMatrix.count) mesh.setMatrixAt(mesh.count++, matrix);
         });
+        // (a level no piece is drawn at is hidden: no draw call, and no mesh in the window's count)
+        for (const meshes of levels) for (const mesh of meshes) {
+            mesh.visible = mesh.count > 0;
+            mesh.instanceMatrix.needsUpdate = true;
+        }
     }
 
     // The cab's glass: smoked, so the cab's inside shows faintly, the sky's reflection in it (the scene's environment
@@ -1745,6 +1755,11 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             if (stepped) break;
         }
         const key = near.map(site => site.id).join(',');
+        if (key !== this.placedKey) {
+            this.shown.begin();
+            for (const site of near) this.shown.want(site, 0);
+            this.shown.settle();
+        }
         if (key !== this.placedKey || this.knocking) {
             this.placedKey = key;
             this.near = near;
@@ -1752,12 +1767,14 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
             const matrix = new THREE.Matrix4();
             const counts = {};
             for (const kind of Object.keys(this.meshes)) counts[kind] = 0;
+            let cut = 0;
             const set = (kind, e) => {
                 const mesh = this.meshes[kind];
                 if (!mesh) return;
-                mesh.setMatrixAt(counts[kind]++, Roadworks.matrixOf(e, matrix));
+                mesh.setMatrixAt(counts[kind]++, FadeLevels.matrix(Roadworks.matrixOf(e, matrix), cut));
             };
-            for (const site of near) {
+            for (const site of this.shown.things.keys()) {
+                cut = this.shown.cutOf(site);
                 for (const e of site.elements) {
                     if (e.hidden || e.struck) continue;
                     if (e.knock && e.knock.t < e.knock.fallS) this.knocking = true;
@@ -1773,7 +1790,7 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
                 mesh.count = counts[kind];
                 mesh.instanceMatrix.needsUpdate = true;
             }
-            this.group.visible = near.length > 0;
+            this.group.visible = this.shown.things.size > 0;
             this.lampsDirty = true;
             if (typeof RoadSurface !== 'undefined' && RoadSurface.setWorks) RoadSurface.setWorks(near.filter(site => site.closed).slice(0, 2));
             for (const site of this.diversions) if (site.lines) site.lines.visible = near.includes(site);
@@ -1791,14 +1808,15 @@ diffuseColor.a = mix( ${edge.toFixed(3)}, ${face.toFixed(3)}, glassFacing );
         const L = Roadworks.LAMPS;
         const matrix = new THREE.Matrix4(), local = new THREE.Matrix4(), color = new THREE.Color();
         let i = 0;
-        for (const site of this.near) {
+        for (const site of this.shown.things.keys()) {
+            const cut = this.shown.cutOf(site);
             for (const light of site.lights) {
                 const e = light.element;
                 const state = this.light(site, light.direction);
                 Roadworks.matrixOf(e, matrix);
                 ['red', 'amber', 'green'].forEach((name, k) => {
                     local.makeTranslation(0, Roadworks.LAMP_Y[k], -0.115);
-                    lamps.setMatrixAt(i, local.clone().premultiply(matrix));
+                    lamps.setMatrixAt(i, FadeLevels.matrix(local.premultiply(matrix), cut));
                     const lit = name === state ? L[name].on : L[name].off;
                     lamps.setColorAt(i, color.setRGB(lit[0], lit[1], lit[2]));
                     i++;

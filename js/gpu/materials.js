@@ -80,6 +80,8 @@ const GlslMaterials = (() => {
         }
         both('USE_NORMALMAP_TANGENTSPACE', !!material.normalMap && material.normalMapType === THREE.TangentSpaceNormalMap);
         both('USE_NORMALMAP_OBJECTSPACE', !!material.normalMap && material.normalMapType === THREE.ObjectSpaceNormalMap);
+        // (js/world/modelfade.js: a mesh's own cut, a uniform of its own here)
+        both('FADE_UNIFORM', !!(material.defines && material.defines.FADE_OBJECT !== undefined));
         const env = environment(material, scene);
         both('USE_ENVMAP', !!env);
         both('ENVMAP_TYPE_PMREM', !!env);
@@ -272,6 +274,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             // (the table three's WebGL renderer gives its standard material: how much light a rough surface throws back)
             dfgLUT: () => T.texture(THREE.getDFGLUT()),
             isOrthographic: () => T.bool(false), receiveShadow: () => uniform('bool', f => f.object.receiveShadow === true),
+            fadeOfObject: () => uniform('float', f => GpuStill.fadeOf(f.object)),
             fogColor: () => uniform('vec3', f => f.scene.fog.color, false), fogDensity: () => uniform('float', f => f.scene.fog.density, false),
             fogNear: () => uniform('float', f => f.scene.fog.near, false), fogFar: () => uniform('float', f => f.scene.fog.far, false),
             toneMappingExposure: () => uniform('float', () => renderer.toneMappingExposure, false),

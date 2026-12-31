@@ -90,9 +90,11 @@ class Herds {
     static get POSES() { return ['cow_stand', 'cow_graze', 'cow_pied', 'cow_lie']; }
     // nearM: the close shapes to here; drawM: drawn to here, growing over the last growM; moveM: listed again when the
     // camera has moved this far; bellM and bellS: how near a bell is heard and the seconds between two
-    static get LIFE() { return Object.freeze({ nearM: 70, drawM: 420, growM: 60, moveM: 3, reachM: 450, solidM: 140, most: 48, bellM: 65, bellS: [1.2, 4.5] }); }
+    static get LIFE() { return Object.freeze({ nearM: 70, nearBand: 0.25, drawM: 420, growM: 60, moveM: 3, drawnM: 1, reachM: 450, solidM: 140, most: 48, bellM: 65, bellS: [1.2, 4.5] }); }
     // A cow's plan, standing and lying (m)
     static get BODY() { return Object.freeze({ along: 2.2, across: 0.8, lying: [1.9, 1.0] }); }
+
+    static get FAR_TONES() { return { cow_pied: 0.89, cow_lie: 0.92 }; }
 
     constructor(env) {
         this.env = env;
@@ -109,8 +111,11 @@ class Herds {
         this.meshes = ['', '_far'].map(level => Herds.POSES.map(name => {
             const parts = model.meshes.get(name + level);
             if (!parts || !parts.length) throw new Error(`the model lacks ${name}${level}`);
-            const [part] = typeof LandShade !== 'undefined' ? LandShade.adopt([parts[0]]) : [parts[0]];
-            const mesh = new THREE.InstancedMesh(part.geometry, part.material, Herds.LIFE.most);
+            // (a far cow whose colours come out lighter than the near one's is drawn at less of them)
+            const tone = level ? Herds.FAR_TONES[name] || 1 : 1, own = { ...parts[0], material: tone === 1 ? parts[0].material : parts[0].material.clone() };
+            if (tone !== 1) own.material.color.multiplyScalar(tone);
+            const [part] = typeof LandShade !== 'undefined' ? LandShade.adopt([own]) : [own];
+            const mesh = Scenery.fading(new THREE.InstancedMesh(part.geometry, part.material, Herds.LIFE.most));
             Object.assign(mesh, { name: name + level, count: 0, frustumCulled: false, castShadow: true, receiveShadow: true });
             mesh.userData.skipCulling = true;
             mesh.userData.world = 'scenery';
@@ -119,6 +124,7 @@ class Herds {
         }));
         this.seen = null;
         if (this.env.onMeshBuilt) this.env.onMeshBuilt(this.group);
+        ModelFade.appear(ModelFade.dress(this.group));
     }
 
     // What HerdRule asks of the world
@@ -193,7 +199,7 @@ class Herds {
         this.addSolids();
         const made = this.gather(bike.x, bike.z);
         if (!this.meshes) return;
-        if (made || !this.seen || Math.hypot(camera.x - this.seen.x, camera.z - this.seen.z) > L.moveM) {
+        if (made || !this.seen || Math.hypot(camera.x - this.seen.x, camera.z - this.seen.z) > (this.drawn ? L.drawnM : L.moveM)) {
             this.seen = { x: camera.x, z: camera.z };
             this.list(bike, camera);
         }
@@ -218,10 +224,15 @@ class Herds {
             const ride = Math.hypot(cow.x - bike.x, cow.z - bike.z), d = Math.hypot(cow.x - camera.x, cow.z - camera.z);
             this.nearest = Math.min(this.nearest, ride);
             if (ride < L.solidM) this.solids.push({ x: cow.x, z: cow.z, heading: cow.turn, along: cow.pose === 3 ? B.lying[0] : B.along, across: cow.pose === 3 ? B.lying[1] : B.across, label: 'cow' });
-            const mesh = this.meshes[d < L.nearM ? 0 : 1][cow.pose];
-            if (d > L.drawM || mesh.count >= L.most) continue;
+            if (d > L.drawM) continue;
             S.matrix.compose(S.at.set(cow.x, cow.y, cow.z), Herds.lie(cow, S), S.size.setScalar(cow.size * Math.min(1, Math.max(0.05, (L.drawM - d) / L.growM))));
-            mesh.setMatrixAt(mesh.count++, S.matrix);
+            // (it grows in at the edge; the one level goes over to the other round nearM, both drawn between)
+            const past = ModelFade.ramp(d, L.nearM, L.nearBand);
+            for (let level = 0; level < 2; level++) {
+                const share = level ? past : 1 - past, mesh = this.meshes[level][cow.pose];
+                if (share <= 0 || mesh.count >= L.most) continue;
+                mesh.setMatrixAt(mesh.count++, FadeLevels.matrix(S.matrix, ModelFade.cut(share, !level)));
+            }
             this.drawn++;
         }
         for (const level of this.meshes) for (const mesh of level) mesh.instanceMatrix.needsUpdate = true;

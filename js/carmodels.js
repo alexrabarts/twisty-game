@@ -169,6 +169,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     const near = part(model, name, finish, lod);
     lod.addLevel(near, 0);
     lod.addLevel(part(model, `${name}_far`, finish, lod), FAR_M);
+    if (typeof ModelFade !== "undefined") ModelFade.lod(lod);
     parent.add(lod);
     return near;
   }
@@ -350,6 +351,8 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     lod.name = "carLevels";
     lod.addLevel(near, 0);
     lod.addLevel(distant, far ? layout.farM : MERGED_M);
+    // (both levels are drawn while the one goes over to the other: js/world/modelfade.js)
+    if (typeof ModelFade !== "undefined") ModelFade.lod(lod);
 
     for (const child of [...group.children]) {
       group.remove(child);

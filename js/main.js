@@ -1320,6 +1320,7 @@ class Game {
     // Read the new camera before streaming ranks the scenery. The last frame of a fall can face away from
     // the whole verge the rider sees after the restart, so the old view would drop visible things at once.
     watchWindow(dt) {
+        if (typeof ModelFade !== 'undefined') ModelFade.step(dt);
         const scenery = this.environment && this.environment.scenery;
         if (!scenery || !scenery.setView) return;
         scenery.setView(this.camera);

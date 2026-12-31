@@ -65,7 +65,7 @@ class FarWoods {
         LandShade.patch(material);
         const key = material.customProgramCacheKey();
         material.customProgramCacheKey = () => `${key}|far-woods`;
-        return (FarWoods.shade = material);
+        return (FarWoods.shade = ModelFade.material(material));
     }
 
     constructor(env) {
@@ -108,7 +108,7 @@ class FarWoods {
         for (const block of this.blocks.values()) block.d = Math.hypot((block.tx + 0.5) * m - eye.x, (block.tz + 0.5) * m - eye.z);
         this.wanted = [...this.blocks.values()].filter(b => b.d < FarWoods.REACH_M).sort((a, b) => a.d - b.d);
         const kept = new Set(this.wanted);
-        for (const block of this.blocks.values()) if (block.mesh && !kept.has(block)) block.mesh.visible = false;
+        for (const block of this.blocks.values()) if (block.mesh && !kept.has(block)) ModelFade.show(block.mesh, false);
     }
 
     // Which squares are drawn, and how many trees of each: none where the tile has its own by now
@@ -119,7 +119,8 @@ class FarWoods {
             if (!block.mesh) continue;
             const tile = this.env.tileMeshes.get(block.key), own = clumps.get(block.key), ready = tile && (!own || own.share >= 1);
             const n = ready ? 0 : Math.min(Math.floor(room / FarWoods.SIDES), Math.round(block.count * FarWoods.share(block.d) * part));
-            block.mesh.visible = n > 0;
+            // (one that goes keeps its trees until it is gone)
+            ModelFade.show(block.mesh, n > 0);
             if (n) block.mesh.geometry.setDrawRange(0, n * FarWoods.SIDES * 3);
             room -= n * FarWoods.SIDES;
         }

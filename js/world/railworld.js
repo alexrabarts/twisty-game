@@ -173,14 +173,20 @@ class RailWorld {
         if (at && at.coarse === coarse && Math.hypot(position.x - at.x, position.z - at.z) < RailMesh.DETAIL_STEP_M) return;
         this.detailAt = { x: position.x, z: position.z, coarse };
         const built = coarse ? null : new RailMesh(this.rail).detail(position.x, position.z);
-        if (this.detailMesh) { this.group.remove(this.detailMesh); this.detailMesh.geometry.dispose(); }
+        // (the relief thins out over its last metres by the distance from the eye, RailMesh.reliefMaterial, so a mesh made
+        // again shows no edge; for a held shot it goes as a whole)
+        const old = this.detailMesh, whole = !!at && at.coarse !== coarse;
+        if (old && whole) ModelFade.exchange(this.group, [old], []);
+        else if (old) { this.group.remove(old); old.geometry.dispose(); }
         this.detailMesh = null;
         if (!built || !built.positions.length) return;
         this.detailMesh = RailMesh.mesh(built, null, 'rail-detail');
+        this.detailMesh.material = RailMesh.reliefMaterial();
         // (the sleepers' own shadows would be thinner than the shadow map's cells: they speckle)
         this.detailMesh.castShadow = false;
         this.detailMesh.userData.skipCulling = true;
         this.group.add(this.detailMesh);
+        if (whole) ModelFade.appear(this.detailMesh);
     }
 
     // Builds the mesh round (x, z) at once (a probe, a test, the first frame)
@@ -195,9 +201,10 @@ class RailWorld {
         this.rampLand(Infinity);
     }
 
-    // The new mesh in, the old one out (an empty build draws nothing and costs no mesh)
+    // The new mesh in, the old one out, over a second or so: what is in both is drawn whole all the while, and the masts,
+    // the wires and the boards that only the new one has come in (an empty build draws nothing and costs no mesh)
     swap(built, at) {
-        for (const m of [this.mesh, this.trackMesh, this.bankMesh]) if (m) { this.group.remove(m); m.geometry.dispose(); }
+        const old = [this.mesh, this.trackMesh, this.bankMesh];
         this.mesh = this.trackMesh = this.bankMesh = null;
         this.builtAt = at;
         const signs = RailMesh.signLists(built.stations, this.rail);
@@ -210,6 +217,7 @@ class RailWorld {
         if (this.trackMesh) { this.trackMesh.userData.skipCulling = true; this.group.add(this.trackMesh); }
         this.bankMesh = RailMesh.bankMesh(built.bank);
         if (this.bankMesh) { this.bankMesh.userData.skipCulling = true; this.group.add(this.bankMesh); }
+        ModelFade.exchange(this.group, old, [this.mesh, this.trackMesh, this.bankMesh]);
         this.meshTriangles = (this.bankMesh ? this.bankMesh.geometry.attributes.position.count / 3 : 0) + (this.mesh ? this.mesh.geometry.attributes.position.count / 3 : 0) + (this.trackMesh ? this.trackMesh.geometry.attributes.position.count / 3 : 0);
         this.payLand();
     }

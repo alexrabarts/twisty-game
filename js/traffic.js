@@ -2347,6 +2347,27 @@ class Traffic {
         }
     }
 
+    // A world car is drawn whole within its reach and thins out over the last of it, over the last metres to the stage's
+    // ends, where it goes and the next one comes, and before one left behind the player is taken away. All of it by where
+    // the car is, so a car that is put somewhere is there at once with the share its place has
+    static get EDGE() { return Object.freeze({ share: 0.15, endM: 40, behindM: 60 }); }
+
+    showCar(car, playerS, range) {
+        if (!this.playerAt) return;
+        const E = Traffic.EDGE, route = this.environment.route, reach = car.drawM || WORLD_CARS.drawM, at = route.fromUnits(car.currentSegment + car.segmentProgress);
+        let share = (reach - car.carGroup.position.distanceTo(this.playerAt)) / (reach * E.share);
+        share = Math.min(share, (route.fromUnits(range.end) - at) / E.endM, (at - route.fromUnits(range.start)) / E.endM);
+        if (car.direction > 0 && playerS !== null) share = Math.min(share, (WORLD_CARS.clearM - playerS + at) / E.behindM);
+        car.carGroup.visible = !car.waiting && share > 0;
+        if (typeof ModelFade === 'undefined') return;
+        // (a modelled car is made ready with its model: CarModels, RoadBike)
+        if (!car.modelled && !car.plainReady) {
+            car.plainReady = true;
+            ModelFade.dress(car.carGroup);
+        }
+        car.carGroup.fadeCut = ModelFade.cut(share);
+    }
+
     // A world car that left the stage behind the player (Car.update: `wrapped`) comes back at the far end as its slot's
     // next spawn, once the player is WORLD_CARS.clearM or more from there; until then it waits out of sight
     respawnWorldCars(playerSegment) {
@@ -2362,7 +2383,7 @@ class Traffic {
                 continue;
             }
             if (!car.wrapped) {
-                if (this.playerAt) car.carGroup.visible = car.carGroup.position.distanceTo(this.playerAt) < (car.drawM || WORLD_CARS.drawM);
+                this.showCar(car, playerS, range);
                 continue;
             }
             if (playerS !== null && Math.abs(endS - playerS) < WORLD_CARS.clearM) {
@@ -2390,8 +2411,7 @@ class Traffic {
         const route = this.environment.route;
         const car = this.cars[slot];
         const carS = route.fromUnits(car.currentSegment + car.segmentProgress);
-        const show = () => { if (this.playerAt) car.carGroup.visible = !car.waiting && car.carGroup.position.distanceTo(this.playerAt) < WORLD_CARS.drawM; };
-        if (playerS === null || !(car.wrapped || car.waiting || playerS - carS > WORLD_CARS.clearM)) return show();
+        if (playerS === null || !(car.wrapped || car.waiting || playerS - carS > WORLD_CARS.clearM)) return this.showCar(car, playerS, range);
         const endS = route.fromUnits(range.end);
         let s = playerS + WORLD_CARS.aheadM;
         if (s > endS - 30) {
@@ -2411,7 +2431,7 @@ class Traffic {
         car.remove();
         const fresh = this.worldCar(spawn, Math.max(range.start, Math.min(range.end, route.toUnits(s))), spawn.draw, 1);
         this.cars[slot] = fresh;
-        if (this.playerAt) fresh.carGroup.visible = fresh.carGroup.position.distanceTo(this.playerAt) < WORLD_CARS.drawM;
+        this.showCar(fresh, playerS, range);
     }
 
     // The crew goes, and stays gone after a restart (the page probes ride alone)
@@ -3758,6 +3778,7 @@ class RoadBike extends Car {
             this.stand.traverse(object => { if (object.isMesh) { object.geometry.userData.shared = true; object.castShadow = true; } });
             this.waveArm = People.waver(rider.arms[Vehicle.LEFT], People.WAVE.bike);
             this.modelled = true;
+            if (typeof ModelFade !== 'undefined') ModelFade.appear(this.stand);
         };
         const done = BikeModels.crew(rider);
         if (done && done.then) done.then(take); else take(done);
@@ -4614,10 +4635,8 @@ class AIMotorcycle {
         if (this.currentSegment >= range.end) {
             this.currentSegment = range.end;
             this.segmentProgress = 0;
-            this.bikeGroup.visible = false;
-        } else if (!this.bikeGroup.visible) {
-            this.bikeGroup.visible = true;
-        }
+            this.show(false);
+        } else this.show(true);
         
         this.updatePosition();
         this.stepBody(deltaTime);
@@ -4834,6 +4853,12 @@ class AIMotorcycle {
         Vehicle.prototype.updateFooting.call(foot);
     }
 
+    // Drawn or not, faded where the page has the fades (js/world/modelfade.js)
+    show(on) {
+        if (typeof ModelFade !== 'undefined') ModelFade.show(this.bikeGroup, on);
+        else this.bikeGroup.visible = on;
+    }
+
     // A model whose files came after the bike set off (BikeModels.crew) is put on when the player cannot see the
     // change: the bike is hidden, or further off than UNSEEN_M. A bike that stays in sight takes it after
     // SEEN_WAIT_FRAMES
@@ -4844,9 +4869,16 @@ class AIMotorcycle {
         this.modelWaitFrames = (this.modelWaitFrames || 0) + 1;
         if (this.bikeGroup.visible && !far && this.modelWaitFrames <= AIMotorcycle.SEEN_WAIT_FRAMES) return;
         this.modelWaitFrames = 0;
-        const swap = this.modelWaiting;
+        const swap = this.modelWaiting, old = [...this.bikeGroup.children];
         this.modelWaiting = null;
         swap();
+        if (typeof ModelFade === 'undefined' || !this.bikeGroup.visible || this.bikeGroup.children.includes(old[0])) return;
+        // (the plain bike goes over to the model: kept in its place, though taken off, until none of it is drawn)
+        for (const part of this.bikeGroup.children) ModelFade.appear(part);
+        for (const part of old) {
+            this.bikeGroup.add(part);
+            ModelFade.leave(part, () => { this.bikeGroup.remove(part); disposeGroupResources(part); });
+        }
     }
     
     checkCollision(playerPosition) {

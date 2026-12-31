@@ -4566,7 +4566,7 @@ class WorldEnvironment {
         this.lastBike = position;
         const began = this.streamer.now();
         // A landmark is drawn within LANDMARK_REACH_M: beyond, it is a few pixels and costs the window its triangles
-        if (this.landmarkGroup) for (const node of this.landmarkGroup.children) node.visible = Math.hypot(node.position.x - position.x, node.position.z - position.z) < WorldEnvironment.LANDMARK_REACH_M;
+        if (this.landmarkGroup) for (const node of this.landmarkGroup.children) ModelFade.show(node, Math.hypot(node.position.x - position.x, node.position.z - position.z) < WorldEnvironment.LANDMARK_REACH_M);
         if (this.roadworks) this.roadworks.update(position, Number.isFinite(dtSec) ? dtSec : 0);
         if (this.placeMesh) this.placeMesh.update(position);
         if (this.carPark) this.carPark.update(position);
