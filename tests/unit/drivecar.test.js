@@ -2,7 +2,10 @@
  * The car of debug mode (js/world/drivecar.js, CarPhysics): what it does on a flat road, near enough what the real one
  * does (the figures are the maker's, from memory), and that nothing a driver does upsets the sums:
  *   - it pulls away, tops out and stops in the time and the distance of the real one
- *   - it holds about 1 g in a bend at any speed, pushes wide at the front past it, and comes back from a lifted throttle
+ *   - it holds a little over 1 g in a bend at any speed, whatever the driver asks for
+ *   - its tyres share one grip between turning and braking (CarPhysics.envelope): the two together are a circle
+ *   - full lock and full throttle in a low gear throw the tail out, and it is held there and caught; at speed it is not
+ *   - at speed a tap of the wheel moves it over and it does not swing afterwards
  *   - the handbrake throws the tail out, and it is caught again
  *   - it stands on a hill, reverses, flies off a crest and lands
  */
@@ -35,10 +38,10 @@ describe('on a straight road', () => {
         expect(c.gear).toBe(6);
     });
 
-    test('from 100 km/h it stands within 33 to 38 m, straight', () => {
+    test('from 100 km/h it stands within 31 to 36 m, straight', () => {
         const c = drive(car({ speed: 100 / KMH }), 3.2, () => ({ brake: 1 }), (t, at) => { if (at.vf < 0.3) at.halt = at.halt || at.z; });
-        expect(c.halt).toBeGreaterThan(33);
-        expect(c.halt).toBeLessThan(38);
+        expect(c.halt).toBeGreaterThan(31);
+        expect(c.halt).toBeLessThan(36);
         expect(Math.abs(c.yaw)).toBeLessThan(0.01);
     });
 
@@ -53,18 +56,79 @@ describe('on a straight road', () => {
 });
 
 describe('in a bend', () => {
-    test.each([15, 25, 40])('full lock at %d m/s: 0.85 to 1.1 g, and the tail stays behind', (speed) => {
+    test.each([15, 25, 40])('full lock at %d m/s: 1 to 1.3 g, and the tail stays behind', (speed) => {
         let most = 0, slide = 0;
         drive(car({ speed }), 6, (t, c) => ({ steer: 1, throttle: c.vf < speed ? 0.5 : 0 }), (t, c) => { if (t > 1) { most = Math.max(most, c.side / G); slide = Math.max(slide, Math.abs(c.slide)); } });
-        expect(most).toBeGreaterThan(0.85);
-        expect(most).toBeLessThan(1.1);
+        expect(most).toBeGreaterThan(1);
+        expect(most).toBeLessThan(1.3);
         expect(slide).toBeLessThan(0.14);
     });
 
-    test('lifted off and then floored in it, it does not spin', () => {
-        let slide = 0;
-        drive(car({ speed: 24 }), 8, (t) => ({ steer: 1, throttle: t < 2 ? 0.5 : t < 3 ? 0 : 1 }), (t, c) => { slide = Math.max(slide, Math.abs(c.slide)); });
-        expect(slide).toBeLessThan(0.3);
+    // The most the tail comes out while the lock and the throttle are held, and how it stands after both are let go
+    const slides = (speed, { steer = 1, throttle = 1, seconds = 3 } = {}) => {
+        let most = 0, heading = 0;
+        const c = drive(car({ speed }), seconds + 2.5, (t) => (t < seconds ? { steer, throttle } : {}), (t, at) => { most = Math.max(most, Math.abs(at.slide)); if (t < seconds) heading = at.yaw; });
+        return { most: most * 180 / Math.PI, after: Math.abs(c.slide) * 180 / Math.PI, turn: Math.abs(c.turn), swung: Math.abs(c.yaw - heading) };
+    };
+
+    test.each([0, 4, 8, 12])('full lock and full throttle from %d m/s, first gear: the tail comes out over 20 degrees and never past 50', (speed) => {
+        const { most, after, turn } = slides(speed, { seconds: 5 });
+        expect(most).toBeGreaterThan(20);
+        expect(most).toBeLessThan(50);
+        // (let go, it is straight again)
+        expect(after).toBeLessThan(2);
+        expect(turn).toBeLessThan(0.05);
+    });
+
+    test('second gear slides less than first, and the higher gears do not', () => {
+        const first = slides(10).most, second = slides(20).most, fourth = slides(34).most;
+        expect(second).toBeGreaterThan(10);
+        expect(second).toBeLessThan(first);
+        expect(fourth).toBeLessThan(8);
+    });
+
+    test('it takes both: half the lock, or half the throttle, and it grips', () => {
+        expect(slides(8, { steer: 0.5 }).most).toBeLessThan(10);
+        expect(slides(8, { throttle: 0.45 }).most).toBeLessThan(8);
+    });
+
+    test('the opposite lock swings it the other way and does not spin it', () => {
+        let most = 0;
+        const c = drive(car({ speed: 12 }), 7, (t) => (t < 2 ? { steer: 1, throttle: 1 } : t < 4 ? { steer: -1, throttle: 1 } : {}), (t, at) => { most = Math.max(most, Math.abs(at.slide)); });
+        expect(most).toBeLessThan(0.9);
+        expect(Math.abs(c.slide)).toBeLessThan(0.05);
+    });
+
+    test.each([25, 40, 55, 70])('at %d m/s a tap of the wheel moves it over, and it does not fishtail', (speed) => {
+        let swings = 0, last = 0;
+        const c = drive(car({ speed }), 5, (t) => ({ steer: t < 0.3 ? 1 : 0, throttle: 0.3 }), (t, at) => {
+            const way = Math.abs(at.turn) > 0.01 ? Math.sign(at.turn) : 0;
+            if (t > 0.6 && way && way !== last) { swings++; last = way; }
+        });
+        expect(c.yaw).toBeGreaterThan(0.03);
+        expect(swings).toBeLessThan(2);
+    });
+
+    test('the envelope: the turn and the brakes are the sides of a right angle, never longer together than the grip', () => {
+        expect(CarPhysics.envelope(0.5, 0.5)).toEqual({ turn: 0.5, pull: 0.5 });
+        for (const [turn, pull] of [[1, 1], [1, 0.5], [0.4, 1], [1, 0], [0, 1.2]]) {
+            const has = CarPhysics.envelope(turn, pull);
+            expect(Math.hypot(has.turn, has.pull)).toBeCloseTo(1, 6);
+            expect(Math.atan2(has.pull, has.turn)).toBeCloseTo(Math.atan2(pull, turn), 6);
+        }
+    });
+
+    test.each([20, 35])('braked in a bend at %d m/s it keeps turning: the g it pulls both ways at once stays near the most', (speed) => {
+        const pulls = (steer, brake) => {
+            let side = 0, along = 0, n = 0;
+            drive(car({ speed }), 1.7, (t) => ({ steer, throttle: t < 1 ? 0.3 : 0, brake: t < 1 ? 0 : brake }), (t, c) => { if (t > 1.25) { side += c.side / G; along -= c.accel / G; n++; } });
+            return { side: side / n, along: along / n, whole: Math.hypot(side, along) / n };
+        };
+        const turn = pulls(1, 0), half = pulls(1, 0.5), full = pulls(1, 1), straight = pulls(0, 1);
+        for (const each of [turn, half, full, straight]) { expect(each.whole).toBeGreaterThan(1.05); expect(each.whole).toBeLessThan(1.35); }
+        expect(half.side).toBeGreaterThan(turn.side * 0.85);
+        expect(full.side).toBeGreaterThan(turn.side * 0.55);
+        expect(full.along).toBeGreaterThan(straight.along * 0.65);
     });
 
     test('the handbrake throws the tail out, and it comes back', () => {

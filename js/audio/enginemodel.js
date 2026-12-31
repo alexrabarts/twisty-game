@@ -13,7 +13,10 @@
 // `can` the frequency over which the silencer swallows (Hz), `open` 0 to 1 how much it lets past;
 // `box` the airbox's own note (Hz), `runner` the metres of the intake runner, `induction` the intake's level;
 // `rough` how much one firing differs from the next; `mech` the level of the valve gear; `diesel` 0 to 1 the knock;
-// `pops` how readily unburnt fuel goes off in the pipe on a closed throttle
+// `pops` how readily unburnt fuel goes off in the pipe on a closed throttle;
+// `deep` 0 to 1 how far it is a car: metres of pipe under a floor, silencers as big as a bike's engine and a body round it
+// all leave the low end and take the edge that an open pipe beside a rider's knee has;
+// `banks` how loud each silencer is to the ear (two banks that are not equal bring out the half orders: the growl of a six)
 //
 // A real engine is 30 dB louder flat out than at idle, more than a game's speakers or a rider's ears leave room for, and
 // one engine is louder than the next. So the model rides its own level: LEVEL.share of the way (in dB) to LEVEL.rms, with
@@ -50,7 +53,10 @@ class EngineModel {
         this.tick = EngineModel.band(rate, 3100, 1.4);
         this.block = EngineModel.band(rate, m.diesel ? 1250 : 900, 1.1);
         // (the silencer's shell and the bodywork ring where the ear hears best: an engine at work has an edge there)
-        this.shell = EngineModel.band(rate, 1150 - 120 * Math.min(3, m.cc / 600), 0.7);
+        const deep = this.deep = m.deep || 0;
+        this.shell = EngineModel.band(rate, (1150 - 120 * Math.min(3, m.cc / 600)) * (1 - 0.62 * deep), 0.7);
+        // (the boom of the body over the exhaust)
+        this.hull = deep ? EngineModel.band(rate, 145, 0.8) : null;
         this.ring = 0;
         this.thump = 0;
         this.breath = 0;
@@ -90,8 +96,8 @@ class EngineModel {
         const cut = m.can * (0.5 + 1.5 * load + 0.8 * share);
         const low = 1 - Math.exp(-2 * Math.PI * cut / rate);
         // (an open pipe's end sounds by how fast its flow changes: +6 dB for each octave, level with the flow at 420 Hz)
-        const change = rate / (2 * Math.PI * 420);
-        const air = 1 - Math.exp(-2 * Math.PI * (1500 + 1900 * load * (0.5 + m.open)) / rate);
+        const deep = this.deep, change = rate / (2 * Math.PI * 420) * (1 - 0.72 * deep), flowing = 0.16 + 0.75 * deep;
+        const air = 1 - Math.exp(-2 * Math.PI * (1500 + 1900 * load * (0.5 + m.open)) * (1 - 0.35 * deep) / rate);
         const steep = 0.4 + 2.2 * load;
         // Off the throttle at speed the fuel is cut: the engine only pumps, and now and then fuel left in the pipe goes off
         const overrun = load < 0.04 && share > 0.12;
@@ -105,7 +111,8 @@ class EngineModel {
         const fall = Math.exp(-1 / (0.0016 * rate)), thumpFall = Math.exp(-1 / (0.0022 * rate));
         const popFall = Math.exp(-1 / (0.0085 * rate)), popRise = 1 - Math.exp(-1 / (0.001 * rate));
         const LEVEL = EngineModel.LEVEL;
-        const want = Math.pow(LEVEL.rms / Math.sqrt(this.power + 1e-6), LEVEL.share);
+        // (a car at idle is a murmur under its floor)
+        const want = Math.pow(LEVEL.rms / Math.sqrt(this.power + 1e-6), LEVEL.share) * (1 - 0.3 * deep * slow * (1 - load));
         let level = this.gain, heard = 0;
         const levelStep = (want - level) / n;
         for (let i = 0; i < n; i++) {
@@ -192,7 +199,7 @@ class EngineModel {
                 const through = group.low2 * (1 - past) + left * past - group.bodyLow * 0.35;
                 body[b] = through;
                 group.bodyAt = b + 1 === body.length ? 0 : b + 1;
-                sound += through * 0.16 + (through - group.was) * change;
+                sound += (through * flowing + (through - group.was) * change) * (m.banks ? m.banks[g] : 1);
                 group.was = through;
             }
             // In: the runner's and the airbox's own notes, and the rush of the air
@@ -203,7 +210,8 @@ class EngineModel {
             this.thump *= thumpFall;
             const metal = EngineModel.ringOf(this.tick, noise * this.ring) * 2.4 + EngineModel.ringOf(this.block, noise * this.thump) * (0.1 + 0.9 * (m.diesel || 0));
             const edge = EngineModel.ringOf(this.shell, sound) * (0.5 + 1.7 * this.load);
-            const all = sound + edge + intake * m.induction * (0.25 + 0.75 * this.load) + metal;
+            const boom = this.hull ? EngineModel.ringOf(this.hull, sound) * deep * 1.5 : 0;
+            const all = sound + boom + edge + intake * m.induction * (0.25 + 0.75 * this.load) + metal;
             // The bodywork and the helmet between the engine and the ear take the top; and no constant pressure in open air
             this.air1 += (all - this.air1) * air;
             this.air2 += (this.air1 - this.air2) * air;

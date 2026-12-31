@@ -38,7 +38,7 @@ const CarModels = (() => {
     offroader: "assets/cars/offroader.glb",
   };
   // Each kind's size in metres: the body's length, width and height (to the top of the roof's housing), its tyres'
-  // radius (the hubs' height over the road), the wheels' centre across and the z of each axle from the middle. A
+  // radius (the hubs' height over the road), the wheels' centre across (`trackRear` the rear pair's, where it is not the front's) and the z of each axle from the middle. A
   // kind on Car's own wheels (0.32 m tyres, 0.76 m out, 1.35 m fore and aft) keeps the hubs Car built; any other gets
   // its hubs from here, two to an axle. `paint` sets the finish of the car's paint on that kind. A kind with a `far` file is drawn from it past `farM` from the camera.
   const LAYOUT = {
@@ -67,8 +67,8 @@ const CarModels = (() => {
     roadster: { length: 3.94, width: 1.74, height: 1.22, tyre: 0.308, track: 0.755, axles: [1.13, -1.16], open: true },
     longnose: { length: 4.04, width: 1.76, height: 1.22, tyre: 0.313, track: 0.725, axles: [1.27, -1.27], open: true },
     highrev: { length: 4.17, width: 1.74, height: 1.27, tyre: 0.313, track: 0.735, axles: [1.2, -1.2] },
-    flatsix: { length: 4.46, width: 1.8, height: 1.3, tyre: 0.332, track: 0.745, axles: [1.175, -1.175] },
-    flatsix96: { length: 4.46, width: 1.76, height: 1.3, tyre: 0.32, track: 0.735, axles: [1.175, -1.175] },
+    flatsix: { length: 4.46, width: 1.8, height: 1.3, tyre: 0.332, track: 0.743, trackRear: 0.767, axles: [1.175, -1.175] },
+    flatsix96: { length: 4.46, width: 1.76, height: 1.3, tyre: 0.32, track: 0.735, trackRear: 0.745, axles: [1.175, -1.175] },
     midlight: { length: 3.82, width: 1.72, height: 1.12, tyre: 0.3, track: 0.735, axles: [1.1, -1.2] },
     tiny: { length: 3.03, width: 1.38, height: 1.34, tyre: 0.265, track: 0.57, axles: [0.91, -0.93] },
     bubble: { length: 3.51, width: 1.63, height: 1.49, tyre: 0.29, track: 0.705, axles: [1.11, -1.16] },
@@ -313,11 +313,20 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     const roof = new THREE.MeshStandardMaterial({ name: "paint_roof", color: car.roofColor === undefined ? car.color : car.roofColor, roughness: 0.25, metalness: 0.7, vertexColors: true });
     coat(paint);
     coat(roof);
+    // The red lamps are the car's own: its brakes light them, near and far (Car.setBrakes)
+    const tail = model.meshes.get("taillights").find(({ material }) => material.name === "taillight");
+    if (!tail) throw new Error("car has no red lamps");
+    const brakes = tail.material.clone();
+    brakes.emissive.setHex(GLOW.taillight[0]);
+    brakes.emissiveIntensity = car.brakeLamp ? car.brakeLamp.emissiveIntensity : GLOW.taillight[1];
+    brakes.vertexColors = true;
+    if (lacquered(brakes)) coat(brakes);
     const finishOf = (url) => (source) => {
       if (!shared.has(url)) shared.set(url, new Map());
       const own = shared.get(url);
       if (source.name === "paint") return paint;
       if (source.name === "paint_roof") return roof;
+      if (source.name === "taillight") return brakes;
       if (!own.has(source.name)) {
         const material = source.clone();
         if (GLOW[source.name]) {
@@ -368,7 +377,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     // One wheel in the file, facing the car's left; the right-hand pair are
     // turned about inside the hub group Car spins
     const hubs = layout.tyre === HUB && !LATER.has(style) ? car.wheels.map((old) => [old.position, old.rotation])
-      : layout.axles.flatMap((z) => [1, -1].map((side) => [new THREE.Vector3(side * layout.track, layout.tyre - HUB, z), new THREE.Euler()]));
+      : layout.axles.flatMap((z) => [1, -1].map((side) => [new THREE.Vector3(side * (z < 0 && layout.trackRear || layout.track), layout.tyre - HUB, z), new THREE.Euler()]));
     const wheels = hubs.map(([position, rotation]) => {
       const hub = new THREE.Group();
       hub.position.copy(position);
@@ -386,7 +395,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
       if (object.isMesh && object.material.transparent) object.castShadow = false;
     });
     // A kind with a far file: the model near, the far file's one part past farM (three's LOD, switched as it draws)
-    // Any other kind is its own model again, merged past MERGED_M. Its brake lamps and indicators stay its own
+    // Any other kind is its own model again, merged past MERGED_M. Its indicators stay its own
     const near = new THREE.Group().add(fresh, ...wheels);
     const distant = new THREE.Group();
     const down = new THREE.Vector3(0, -HUB, 0);
@@ -422,7 +431,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     paint.vertexColors = true;
     paint.needsUpdate = true;
     group.add(lod);
-    Object.assign(car, lamps, { body, wheels, cabin: null, kind: style, wheelRadius: layout.tyre, modelled: true, waveArm: wave });
+    Object.assign(car, lamps, { brakeLamp: brakes, body, wheels, cabin: null, kind: style, wheelRadius: layout.tyre, modelled: true, waveArm: wave });
   }
 
   // Swaps the car's procedural model for the modelled one. Returns true if

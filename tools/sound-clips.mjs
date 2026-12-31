@@ -48,6 +48,9 @@ const CLIPS = [
     { name: 'cruiser', bike: 'road20_cruiser' },
     { name: 'v4', bike: 'bike13_panigale' },
     { name: 'scooter', bike: 'bike14_forza' },
+    // The car that is driven (js/world/drivecar.js), and its tyres: a bend taken near their grip, one past it, a slide
+    { name: 'car', bike: 'flatsix', drives: true },
+    { name: 'car-tyres', bike: 'flatsix', drives: true, tyres: [[1, 2, 0.35, 0], [3.2, 4.4, 0.7, 0.2], [5.4, 8, 1, 0.8]] },
     { name: 'passing', bike: 'bike07_mt09', passing: true, car: 'flatsix' },
     { name: 'passing-coach', bike: 'bike19_hornet600', passing: true, car: 'coach' }
 ];
@@ -103,13 +106,13 @@ async function render(spec, rate, seconds) {
         sound.setSetting('muted', false);
         sound.setSetting('master', 0.7);
         if (await sound.modelled !== !spec.waves) throw new Error('the engine model did not load');
-        const box = new Gearbox(spec.bike);
+        const box = spec.drives ? new Gearbox(spec.bike, { auto: false, ...Sound.GEARBOX }, Sound.voiceOf(spec.bike, true)) : new Gearbox(spec.bike);
         const traffic = spec.passing ? {
             motorcycles: [{ model: 'bike13_panigale', bikeGroup: { visible: true, position: { x: 2.5, z: -90 } } }, { model: 'bike04_scrambler', bikeGroup: { visible: true, position: { x: 2.5, z: -140 } } }],
             cars: [{ vehicleKind: spec.car, carGroup: { visible: true, position: { x: -3, z: 420 } } }]
         } : null;
         let random = 12345;
-        const frame = { dt: frameS, gearbox: box, engine: Sound.engineOf(spec.bike), throttle: 0, brake: 0, speed: 0, maxSpeed, crashed: false, surface: 'asphalt', wet: false, slide: 0, others: traffic, x: 0, z: 0, heading: 0, random: () => ((random = (Math.imul(random, 1103515245) + 12345) >>> 0) / 4294967296) };
+        const frame = { dt: frameS, gearbox: box, engine: spec.drives ? Sound.voiceOf(spec.bike, true) : Sound.engineOf(spec.bike), throttle: 0, brake: 0, speed: 0, maxSpeed, crashed: false, surface: 'asphalt', wet: false, slide: 0, others: traffic, x: 0, z: 0, heading: 0, random: () => ((random = (Math.imul(random, 1103515245) + 12345) >>> 0) / 4294967296) };
         drive = (t) => {
             // The pass-by: the rider holds 20 m/s in a steady gear while two of the crew come past at 34 and 30 m/s and
             // a car comes the other way at 22 m/s
@@ -123,6 +126,10 @@ async function render(spec, rate, seconds) {
             }
             Object.assign(frame, { throttle: p.throttle, brake: p.brake, speed: spec.engineOnly ? 0 : p.share * maxSpeed, z: state.z, engineOff: t >= 9.7 });
             box.neutral = t >= 9.7;
+            if (spec.tyres) {
+                const on = spec.tyres.find(([from, to]) => t >= from && t < to);
+                frame.tyres = on ? { squeal: on[2], rub: on[2] * 0.6, pitch: on[3] } : { squeal: 0, rub: 0, pitch: 0 };
+            }
             sound.update(frame);
             track.push(spec.passing || t >= 9.7 ? 0 : Math.pow(2, sound.state.pitch));
         };

@@ -4260,14 +4260,7 @@ class Vehicle {
 
 
         // Brake light glow - light up when brake is pressed
-        if (this.currentBrakeInput > 0) {
-            this.brakeLight.material.emissive.setHex(0xff0000);
-            this.brakeLight.material.emissiveIntensity = 1.0;
-        } else {
-            // The tail light is on while riding, as on a road bike, and brighter under braking
-            this.brakeLight.material.emissive.setHex(Vehicle.TAIL_LIGHT);
-            this.brakeLight.material.emissiveIntensity = Vehicle.TAIL_LIGHT_INTENSITY;
-        }
+        Vehicle.lightTail(this.brakeLight.material, this.currentBrakeInput > 0);
         this.previousSpeed = this.speed;
         this.drawPosture();
         this.updateFooting();
@@ -6646,6 +6639,12 @@ Vehicle.STEER_SHOWN = 0.5;
 // from behind (the critic panel, bike15)
 Vehicle.TAIL_LIGHT = 0xb00000;
 Vehicle.TAIL_LIGHT_INTENSITY = 1.0;
+Vehicle.BRAKE_LIGHT_INTENSITY = 4.0;
+// A bike's one rear lens: the tail light while riding, as on a road bike, and far brighter under braking
+Vehicle.lightTail = (lens, braking) => {
+    lens.emissive.setHex(braking ? 0xff0000 : Vehicle.TAIL_LIGHT);
+    lens.emissiveIntensity = braking ? Vehicle.BRAKE_LIGHT_INTENSITY : Vehicle.TAIL_LIGHT_INTENSITY;
+};
 // The drawn handlebar at speed (Vehicle.shownBar): `counter` s, the bar angle against each rad/s of roll (a full roll
 // rate of 1.15 rad/s shows 8 degrees), at most counterMax; at most intoMax into the turn at a held lean; the roll rate
 // is smoothed over `lag` s; under directSpeed m/s the drawn bar goes over to the steering angle

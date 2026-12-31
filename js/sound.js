@@ -395,7 +395,11 @@ Sound.MIX = Object.freeze({
     tube: { send: 0.55, seconds: 2.6, decay: 1.9, lowpass: 0.12, taps: [[0.026, 0.7], [0.031, 0.5], [0.052, 0.4], [0.078, 0.25]], boost: 1.41 },
     compressor: { threshold: -16, knee: 10, ratio: 3, attack: 0.008, release: 0.25 },
     scrape: { freq: 1900, q: 1.6, level: 0.16, slideRad: 0.4, fallMs: 12 },
-    burble: { rate: 9, least: 0.45, level: 0.5 }
+    burble: { rate: 9, least: 0.45, level: 0.5 },
+    // The tyres of the car that is driven (frame.tyres): a rubber block sticks and lets go some 700 times a second, which is
+    // the squeal; `rough` how far that rate wanders (Hz), `rise` how much higher it is when the tyre slides whole than where
+    // it starts, `ring` the tyre's own two notes over it, `rub` the hiss of the rubber under it
+    tyres: { freq: 690, rise: 0.24, rough: 55, ring: [[1, 7, 1], [2.1, 9, 0.55]], level: 0.2, rub: 0.13, rubHz: 1500 }
 });
 
 class SoundManager {
@@ -412,7 +416,7 @@ class SoundManager {
         this.graph = null;
         this.waves = {};
         this.live = false;
-        this.state = { pitch: Math.log2(Sound.IDLE_RPM / 120), load: 0, gain: 0, tone: Math.log2(600), wind: 0, windTop: Math.log2(Sound.WIND.from), road: 0, roadFreq: Math.log2(Sound.SURFACES.asphalt.freq), knock: 0, knockRate: 1, wet: 0, scrape: 0, intake: 0, burbleAt: 0, enclosed: 0 };
+        this.state = { pitch: Math.log2(Sound.IDLE_RPM / 120), load: 0, gain: 0, tone: Math.log2(600), wind: 0, windTop: Math.log2(Sound.WIND.from), road: 0, roadFreq: Math.log2(Sound.SURFACES.asphalt.freq), knock: 0, knockRate: 1, wet: 0, scrape: 0, squeal: 0, squealAt: Math.log2(Sound.MIX.tyres.freq), rub: 0, intake: 0, burbleAt: 0, enclosed: 0 };
         this.voiceKind = null;
         const doc = 'doc' in options ? options.doc : (typeof document !== 'undefined' ? document : null);
         if (doc && doc.addEventListener) {
@@ -884,7 +888,42 @@ class SoundManager {
         s.scrape = Sound.slew(s.scrape, scrape.level * slide, ramps.gain, dt);
         this.ramp(g.scrapeGain.gain, s.scrape, at);
 
+        this.tyres(frame.crashed ? null : frame.tyres, dt, at);
+
         this.updatePassing(frame, dt, at);
+    }
+
+    // The squeal of tyres near and past their grip, `told` {squeal, rub, pitch}, each 0 to 1. Its nodes are made the first
+    // time that a car is driven: a rider never needs them
+    tyres(told, dt, at) {
+        const g = this.graph, s = this.state, rule = Sound.MIX.tyres, ctx = this.audioContext;
+        if (!told && !g.squealGain) return;
+        if (!g.squealGain) {
+            const node = (make, set, to) => { const one = ctx[make](); set(one); one.connect(to); return one; };
+            g.squealGain = node('createGain', one => { one.gain.value = 0; }, g.fxBus);
+            g.rubGain = node('createGain', one => { one.gain.value = 0; }, g.fxBus);
+            g.noise.connect(node('createBiquadFilter', one => { one.type = 'bandpass'; one.frequency.value = rule.rubHz; one.Q.value = 0.8; }, g.rubGain));
+            const bands = rule.ring.map(([times, q, level]) => node('createBiquadFilter', one => { one.type = 'bandpass'; one.frequency.value = rule.freq * times; one.Q.value = q; }, node('createGain', one => { one.gain.value = level; }, g.squealGain)));
+            // (the wander: slow noise on the pitch. Two tyres, never quite together)
+            const wander = node('createGain', one => { one.gain.value = rule.rough * 12; }, g.squealGain);
+            wander.disconnect();
+            g.noise.connect(node('createBiquadFilter', one => { one.type = 'lowpass'; one.frequency.value = 38; }, wander));
+            g.squealOscs = [1, 1.063].map(times => {
+                const osc = ctx.createOscillator();
+                osc.type = 'sawtooth';
+                osc.frequency.value = rule.freq * times;
+                wander.connect(osc.frequency);
+                for (const band of bands) osc.connect(band);
+                osc.start();
+                return { osc, times };
+            });
+        }
+        s.squeal = Sound.slew(s.squeal, told ? rule.level * told.squeal : 0, 1.6, dt);
+        s.rub = Sound.slew(s.rub, told ? rule.rub * told.rub : 0, 1.2, dt);
+        s.squealAt = Sound.slew(s.squealAt, Math.log2(rule.freq * (1 + rule.rise * (told ? told.pitch : 0))), 1.5, dt);
+        this.ramp(g.squealGain.gain, s.squeal, at);
+        this.ramp(g.rubGain.gain, s.rub, at);
+        for (const { osc, times } of g.squealOscs) this.ramp(osc.frequency, Math.pow(2, s.squealAt) * times, at);
     }
 
     // The exhaust pops on a closed throttle at high revs: short swells of the noise at the exhaust's band, scheduled

@@ -114,6 +114,11 @@ cues, crash, squeal: short event nodes -> effects bus
 - The M key toggles `muted` and keeps it.
 - The sound has no dialog of its own: the graphics menu shows these rows.
 
+## The tyres of the car to drive
+
+- `Sound.MIX.tyres`: the squeal (a rough, ringing tone about 690 Hz) and the rub of a tyre near its limit (noise about 1500 Hz). `DriveCar.heard()` gives `frame.tyres = { squeal, rub, pitch }`; the squeal starts at three quarters of the slip where the grip peaks, so it is heard before the car lets go. None on loose ground, little in the wet.
+- A car's engine is the engine model with two marks of its own (`js/motors.js`): `deep` (the pulses are longer and the silencer lower, with a murmur at idle) and `banks` (each bank with its own pipe). A motorcycle has neither, and its sound is bit for bit as it was.
+
 ## The clips
 
 `node tools/sound-clips.mjs --out <dir> [--before <an older js/main.js>]` renders 10 s clips (48 kHz stereo WAV) in an `OfflineAudioContext` of a browser page, with the real `js/sound.js` driven at 60 frames a second. Each kind rides the same throttle: 1 s at idle, full throttle through the gears to 6.5 s, the throttle shut (the overrun, the pops) to 8 s, the brake (the downshifts, the blips), the engine off at 9.7 s. `passing` holds 20 m/s while two of the crew pass and a car comes the other way. `engine-only/` has each without the wind and the road. `--before` rides an older engine on the same throttle.

@@ -288,12 +288,21 @@ describe.each([['hatchback', HATCH], ['van', VAN]])('swapping the model of a %s'
         car.inDetour = false;
         car.detourSide = null;
 
-        car.previousSpeed = car.currentSpeed + 2;
+        car.lampSpeed = car.currentSpeed + 2;
         car.update(1 / 60);
-        expect(car.leftRearIndicator.material.emissive.getHex()).toBe(0xff0000);
-        expect(car.rightRearIndicator.material.emissiveIntensity).toBe(1);
-        car.update(1 / 60);
+        // The red lamps at the back, near and far, and not the amber ones; they go off again a moment after
+        const red = [];
+        car.carGroup.traverse(o => { if (o.isMesh && o.material.name === 'taillight') red.push(o.material); });
+        expect(red.length).toBeGreaterThan(1);
+        expect(new Set(red)).toEqual(new Set([car.brakeLamp]));
+        expect(car.brakeLamp.emissiveIntensity).toBe(game.Car.BRAKE_ON);
         expect(car.rightRearIndicator.material.emissiveIntensity).toBe(0);
+        for (let i = 0; i < 30; i++) car.update(1 / 60);
+        expect(car.brakeLamp.emissiveIntensity).toBe(game.Car.BRAKE_OFF);
+        // (another car's stay as they are)
+        const other = drive(game, HATCH);
+        game.CarModels.dress(other);
+        expect(other.brakeLamp).not.toBe(car.brakeLamp);
     });
 
     test('its lamps are lit as the procedural car\'s were', () => {
@@ -428,9 +437,9 @@ describe('the sports car', () => {
         const spin = car.wheels[0].rotation.x;
         expect(spin).not.toBe(0);
         car.wheels.forEach(wheel => expect(wheel.rotation.x).toBe(spin));
-        car.previousSpeed = car.currentSpeed + 2;
+        car.lampSpeed = car.currentSpeed + 2;
         car.update(1 / 60);
-        expect(car.leftRearIndicator.material.emissiveIntensity).toBe(1);
+        expect(car.brakeLamp.emissiveIntensity).toBe(game.Car.BRAKE_ON);
     });
 });
 
@@ -447,7 +456,7 @@ describe('the cars of known shapes', () => {
         const [near, merged] = car.carGroup.getObjectByName('carLevels').levels.map(level => level.object);
         expect(triangles(merged)).toBeLessThanOrEqual(SHAPE_BUDGET.far);
         const seen = measure(game, car);
-        expect(seen.hubs).toEqual(layout.axles.flatMap(z => [1, -1].map(side => [side * layout.track, expect.closeTo(layout.tyre - 0.32, 5), z])));
+        expect(seen.hubs).toEqual(layout.axles.flatMap(z => [1, -1].map(side => [side * (z < 0 && layout.trackRear || layout.track), expect.closeTo(layout.tyre - 0.32, 5), z])));
         expect(seen.tyre).toBeCloseTo(layout.tyre, 2);
         expect(seen.box.min.y).toBeCloseTo(-0.32, 1);
         expect(Math.abs(seen.size.z - layout.length)).toBeLessThan(0.1);
@@ -538,9 +547,9 @@ describe('a car without its file', () => {
         expect(car.modelled).toBeFalsy();
         expect(car.carGroup.children).toEqual(parts);
         expect(game.log.some(line => line.includes('hatchback.glb') && line.includes('procedural'))).toBe(true);
-        car.previousSpeed = car.currentSpeed + 2;
+        car.lampSpeed = car.currentSpeed + 2;
         car.update(1 / 60);
-        expect(car.leftRearIndicator.material.emissiveIntensity).toBe(1);
+        expect(car.brakeLamp.emissiveIntensity).toBe(game.Car.BRAKE_ON);
         expect(car.wheels[0].rotation.x).not.toBe(0);
         // The procedural headlamps switch as the modelled ones do
         car.setHeadlights(true);
@@ -669,9 +678,9 @@ describe('the coach', () => {
         expect(at('rightRearIndicator').x).toBeLessThan(-0.8);
         expect(at('leftFrontIndicator').z).toBeGreaterThan(5.5);
         expect(at('rightRearIndicator').z).toBeLessThan(-5.5);
-        car.previousSpeed = car.currentSpeed + 2;
+        car.lampSpeed = car.currentSpeed + 2;
         car.update(1 / 60);
-        expect(car.leftRearIndicator.material.emissiveIntensity).toBe(1);
+        expect(car.brakeLamp.emissiveIntensity).toBe(game.Car.BRAKE_ON);
         car.wheels.forEach(wheel => expect(wheel.rotation.x).toBe(car.wheels[0].rotation.x));
     });
 
@@ -791,9 +800,9 @@ describe('the camper', () => {
         expect(at('rightRearIndicator').x).toBeLessThan(-0.6);
         expect(at('leftFrontIndicator').z).toBeGreaterThan(2.8);
         expect(at('rightRearIndicator').z).toBeLessThan(-3.2);
-        car.previousSpeed = car.currentSpeed + 2;
+        car.lampSpeed = car.currentSpeed + 2;
         car.update(1 / 60);
-        expect(car.leftRearIndicator.material.emissiveIntensity).toBe(1);
+        expect(car.brakeLamp.emissiveIntensity).toBe(game.Car.BRAKE_ON);
     });
 });
 

@@ -22,7 +22,7 @@ import sys
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from car_traced import build, exhausts, mirrors, placed as placedz  # noqa: E402
+from car_traced import build, eased, exhausts, mirrors, placed as placedz  # noqa: E402
 
 # A lamp's glass in a dark edge, so that a red one shows on a red car
 RED = dict(frame=(0.009, "trim"))
@@ -529,7 +529,8 @@ class Highrev:
 
 class Flatsix:
     name, paint = "flatsix", 0xC9CCD0
-    tyre, rim, width, track, axles, arch = 0.332, 0.243, 0.255, 0.745, (1.175, -1.175), 0.372
+    tyre, rim, width, track, axles, arch = 0.332, 0.243, 0.255, 0.743, (1.175, -1.175), 0.372
+    rear_track = 0.767
     spokes, broad, pairs, fine = 5, 0.026, True, True
     tall, long = (0.935, 0.0), [(-2.267, -2.25), (-1.3, -1.175), (1.285, 1.175), (2.16, 2.175)]
     body = dict(
@@ -537,33 +538,37 @@ class Flatsix:
              (0.35, 1.23), (0.58, 1.1), (0.78, 0.985), (0.914, 0.994), (1.186, 0.95), (1.38, 0.933), (1.6, 0.905), (1.731, 0.868), (1.867, 0.795), (1.95, 0.735), (2.061, 0.667), (2.12, 0.618), (2.153, 0.56), (2.16, 0.5)],
         belt=[(-2.25, 0.62), (-2.15, 0.74), (-2.0, 0.86), (-1.7, 0.97), (-1.3, 1.0), (0.0, 0.965), (0.6, 0.96), (1.1, 0.965), (1.5, 0.925), (1.75, 0.835), (1.95, 0.7), (2.1, 0.55)],
         lo=[(-2.26, 0.48), (-2.22, 0.34), (-2.0, 0.285), (-1.7, 0.25), (-0.8, 0.22), (0.8, 0.215), (1.65, 0.2), (2.1, 0.265), (2.14, 0.33), (2.16, 0.44)],
-        width=[(-2.26, 0.6), (-2.1, 0.7), (-2.007, 0.749), (-1.8, 0.825), (-1.609, 0.885), (-1.45, 0.903), (-1.2, 0.904), (-0.9, 0.89), (-0.55, 0.862), (0.1, 0.852), (0.5, 0.856), (1.0, 0.866), (1.378, 0.86), (1.52, 0.843), (1.691, 0.792), (1.861, 0.709), (1.975, 0.6), (2.05, 0.5)],
+        width=[(-2.26, 0.6), (-2.1, 0.7), (-1.997, 0.76), (-1.925, 0.786), (-1.853, 0.812), (-1.781, 0.84), (-1.709, 0.872), (-1.637, 0.898), (-1.502, 0.906), (-1.02, 0.906), (-0.909, 0.893), (-0.82, 0.864), (-0.71, 0.849), (-0.337, 0.847), (0.598, 0.85), (0.762, 0.858), (0.873, 0.876), (0.983, 0.881), (1.307, 0.881), (1.438, 0.869), (1.587, 0.848), (1.727, 0.815), (1.797, 0.79), (1.867, 0.75), (1.937, 0.69), (2.0, 0.59), (2.05, 0.5)],
         bow=[(-2.26, 0.23), (-2.0, 0.2), (-1.5, 0.1), (-0.95, 0.04), (-0.6, 0.0), (-0.1, 0.0), (0.12, 0.07), (0.8, 0.26), (1.4, 0.2), (1.8, 0.25), (2.16, 0.3)],
-        roof_half=0.49, round=0.1, power=2.2, waist=0.96, lean=0.92, dips=[(0.72, 2.08, 0.66, 0.05), (-2.12, -1.3, 0.62, 0.02)])
+        roof_half=0.49, round=0.1, power=2.2, waist=0.96, lean=0.92, dips=[(0.72, 2.08, 0.66, 0.05), (-2.12, -1.3, 0.62, 0.02)],
+        hips=[(-2.3, 0.0), (-2.12, 0.0), (-1.75, 0.55), (-1.45, 1.0), (-0.95, 1.0), (-0.6, 0.45), (-0.2, 0.0), (0.1, 0.0)])
     cuts = [
         ("side", [(0.58, 0.96), (0.28, 1.17), (0.03, 1.315), (-0.22, 1.35), (-0.6, 1.315), (-1.0, 1.222), (-1.28, 1.12), (-1.335, 1.055), (-1.22, 0.995)], "trim"),
         ("side", [(0.5, 0.982), (0.25, 1.155), (0.01, 1.29), (-0.24, 1.323), (-0.59, 1.29), (-0.5, 0.992)], "glass"),
         ("side", [(-0.645, 1.28), (-0.99, 1.195), (-1.25, 1.102), (-1.295, 1.055), (-1.2, 1.018), (-0.555, 0.995)], "glass"),
         ("top", [(0, 0.79), (0.3, 0.77), (0.53, 0.69), (0.68, 0.53), (0.485, 0.07), (0.3, 0.11), (0, 0.13)], "glass", dict(half=True, frame=(0.022, "trim"), pick=over(0.9))),
         ("top", [(0, -1.68), (0.35, -1.665), (0.44, -1.61), (0.475, -1.02), (0.4, -0.96), (0, -0.95)], "glass", dict(half=True, frame=(0.022, "trim"), pick=over(0.95))),
-        ("top", [(0, -2.05), (0.38, -2.03), (0.41, -1.84), (0, -1.86)], "vent", dict(half=True, pick=over(0.75))),
+        # (the lid's five slots)
+        *[("top", [(0, z - 0.015), (r, z - 0.015), (r + 0.004, z + 0.015), (0, z + 0.015)], "vent", dict(half=True, pick=over(0.75), round=0.012)) for z, r in ((-1.85, 0.385), (-1.925, 0.375), (-1.975, 0.37), (-2.02, 0.365), (-2.065, 0.36))],
         # Upright oval lamps, slim ones over the side intakes, three intakes, the lamps wrapping the tail
-        ("front", [(0.6 + 0.108 * math.cos(math.pi * n / 7), 0.695 + 0.118 * math.sin(math.pi * n / 7)) for n in range(14)], "lens", dict(frame=(0.007, "trim"))),
+        ("front", [(0.632 + 0.118 * math.cos(math.pi * n / 7), 0.685 + 0.12 * math.sin(math.pi * n / 7)) for n in range(14)], "lens", dict(frame=(0.007, "trim"))),
         ("front", [(0.4, 0.44), (0.41, 0.5), (0.7, 0.525), (0.74, 0.5), (0.7, 0.455)], "indicator", dict(frame=(0.008, "trim"))),
         ("front", [(0.3, 0.292), (0.305, 0.4), (0.66, 0.415), (0.71, 0.385), (0.68, 0.32), (0.6, 0.292)], "vent"),
         ("front", [(0, 0.272), (0.25, 0.272), (0.265, 0.365), (0, 0.37)], "vent", dict(half=True)),
         ("front", [(0, 0.1), (0.66, 0.1), (0.62, 0.25), (0, 0.25)], "trim", dict(half=True)),
-        ("rear", [(0.4, 0.665), (0.395, 0.775), (0.42, 0.8), (0.6, 0.8), (0.78, 0.77), (0.78, 0.665)], "taillight", RED),
-        ("side", [(-2.24, 0.735), (-1.95, 0.72), (-1.86, 0.745), (-1.78, 0.81), (-1.95, 0.848), (-2.06, 0.878), (-2.16, 0.87), (-2.24, 0.82)], "taillight", RED),
-        ("rear", [(0.42, 0.675), (0.42, 0.7), (0.72, 0.7), (0.72, 0.675)], "indicator"),
+        # (its inner edge is the engine lid's; one shape seen from behind, which the corner carries round to its tip on the wing)
+        ("rear", [(0.427, 0.66), (0.447, 0.798), (0.6, 0.793), (0.72, 0.778), (0.806, 0.754), (0.792, 0.712), (0.757, 0.676), (0.7, 0.66)], "taillight", dict(frame=(0.005, "trim"))),
+        ("rear", [(0.437, 0.67), (0.44, 0.692), (0.7, 0.692), (0.72, 0.675)], "indicator"),
     ]
     lines = [
         ("side", [(0.72, 0.335), (0.745, 0.6), (0.72, 0.82), (0.58, 0.95)], 0.007, "vent"),
         ("side", [(-0.58, 0.985), (-0.67, 0.88), (-0.64, 0.72), (-0.5, 0.48), (-0.36, 0.36), (-0.2, 0.345), (0.72, 0.335)], 0.007, "vent"),
-        ("top", [(0.7, 0.62), (0.6, 1.1), (0.45, 1.6), (0.36, 1.85), (0, 1.95)], 0.006, "vent"), ("top", [(-0.7, 0.62), (-0.6, 1.1), (-0.45, 1.6), (-0.36, 1.85), (0, 1.95)], 0.006, "vent"),
-        ("top", [(0.47, -1.72), (0.41, -2.1), (0, -2.13)], 0.006, "vent"), ("top", [(-0.47, -1.72), (-0.41, -2.1), (0, -2.13)], 0.006, "vent"),
-        ("rear", [(-0.8, 0.645), (0, 0.645), (0.8, 0.645)], 0.008, "vent"),
-        ("top", [(-0.38, -1.92), (0, -1.94), (0.38, -1.92)], 0.012, "trim"), ("top", [(-0.38, -1.98), (0, -2.0), (0.38, -1.98)], 0.012, "trim"),
+        # The bonnet's sides (its front edge: details), the engine lid from the screen's corners to the lamps, along their
+        # inner edges and across between them, and the bumper's joint from each lamp's tip to the arch
+        ("top", [(0.69, 0.76), (0.385, 1.985)], 0.006, "vent"),
+        ("top", [(0.488, -1.79), (0.478, -1.86), (0.441, -2.085)], 0.006, "vent"), ("top", [(-0.47, -1.765), (0, -1.785), (0.47, -1.765)], 0.006, "vent"),
+        ("rear", [(-0.443, 0.806), (-0.419, 0.698), (0.419, 0.698), (0.443, 0.806)], 0.007, "vent"),
+        ("side", [(-1.8, 0.804), (-1.52, 0.722)], 0.006, "vent"),
     ]
     seats = dict(z0=-1.0, z1=0.62, floor=0.24, seats=[(0.36, 0.42, -0.2, 0.5), (-0.36, 0.42, -0.2, 0.5)], dash=(0.22, 0.87), shelf=0.92, wheel=(0.36, 0.8, 0.03))
 
@@ -573,11 +578,15 @@ class Flatsix:
         self.lamps(k, body, far)
         if far:
             return
+        # (the bonnet's front edge: from where its sides come down over the nose, round two corners and straight across)
+        y = body.on("top", (0.385, placedz(self, 1.985)))[0].y
+        body.line("front", eased([(-0.385, y), (-0.372, 0.612), (0.372, 0.612), (0.385, y)], 0.04, closed=False), 0.006, "vent")
+        self.joints(body)
         # Slats across the side intakes, the black edge under the nose, the flap over the filler, the light in the lid's edge
         for y in (0.33, 0.366):
             body.line("front", [(0.31, y), (0.5, y), (0.67, y + 0.004)], 0.011, "trim", lift=0.004)
         body.line("side", [(0.93 + 0.085 * math.cos(math.pi * n / 8), 0.8 + 0.062 * math.sin(math.pi * n / 8)) for n in range(16)], 0.005, "vent", sides=(-1,), closed=True)
-        body.line("top", [(-0.16, -1.79), (0, -1.795), (0.16, -1.79)], 0.016, "taillight", lift=0.004)
+        body.line("top", [(-0.16, -1.738), (0, -1.743), (0.16, -1.738)], 0.014, "taillight", lift=0.004)
         for s in (-1, 1):
             k.tube([(s * 0.1, 0.93, 0.8), (s * 0.3, 0.945, 0.73), (s * 0.56, 0.945, 0.6)], 0.006, "trim", seg=4, smooth=2)
         body.line("side", [(-0.57, 0.772), (-0.42, 0.768)], 0.042, "trim", lift=0.002)
@@ -587,27 +596,34 @@ class Flatsix:
 
     tails = [(-0.53, 0.29), (-0.45, 0.29), (0.45, 0.29), (0.53, 0.29)]
 
+    # The bumper's top edge between the bonnet and each lamp
+    def joints(self, body):
+        body.line("front", [(0.378, 0.634), (0.515, 0.636)], 0.006, "vent")
+
     def lamps(self, k, body, far):
         if not far:
-            body.round_lamp("front", (0.6, 0.71), 0.074, "headlight", "headlights", to=(0.14, 0.5, 1), ring=(0.01, "chrome"), dome=0.012, seg=24)
-            body.round_lamp("front", (0.545, 0.612), 0.022, "chrome", to=(0.0, 0.4, 1), dome=0.006, seg=12)
+            body.round_lamp("front", (0.636, 0.7), 0.076, "headlight", "headlights", to=(0.14, 0.5, 1), ring=(0.01, "chrome"), dome=0.012, seg=24)
+            body.round_lamp("front", (0.575, 0.602), 0.022, "chrome", to=(0.0, 0.4, 1), dome=0.006, seg=12)
 
 
 class Flatsix96(Flatsix):
     """The generation before: lamps and indicators in one unit that runs down into the bumper, narrower hips."""
     name, paint = "flatsix96", 0x1F3A5C
     tyre, rim, width, track, axles, arch = 0.32, 0.23, 0.235, 0.735, (1.175, -1.175), 0.358
+    rear_track = 0.745
     spokes, broad, pairs, fine = 5, 0.046, False, False
-    body = dict(Flatsix.body, width=[(z, w * 0.977) for z, w in Flatsix.body["width"]])
-    cuts = Flatsix.cuts[:6] + [
+    body = dict(Flatsix.body, width=[(z, w * 0.977) for z, w in Flatsix.body["width"]], hips=[(z, k * 0.6) for z, k in Flatsix.body["hips"]])
+    cuts = Flatsix.cuts[:10] + [
         ("front", [(0.355, 0.57), (0.37, 0.635), (0.45, 0.72), (0.52, 0.775), (0.6, 0.79), (0.68, 0.755), (0.7, 0.68), (0.66, 0.605), (0.56, 0.57)], "lens", dict(frame=(0.009, "trim"))),
         ("front", [(0.375, 0.58), (0.395, 0.625), (0.62, 0.622), (0.64, 0.6), (0.56, 0.58)], "indicator"),
         ("front", [(0, 0.3), (0.55, 0.305), (0.63, 0.35), (0.62, 0.41), (0.28, 0.42), (0.27, 0.36), (0, 0.36)], "vent", dict(half=True)),
-        ("rear", [(0.4, 0.66), (0.39, 0.755), (0.45, 0.785), (0.6, 0.78), (0.74, 0.75), (0.75, 0.66)], "taillight", RED),
-        ("side", [(-2.21, 0.725), (-1.95, 0.72), (-1.85, 0.75), (-1.79, 0.81), (-1.95, 0.845), (-2.06, 0.87), (-2.21, 0.79)], "taillight", RED),
-        ("rear", [(0.41, 0.67), (0.41, 0.7), (0.72, 0.7), (0.73, 0.67)], "indicator"),
+        ("rear", [(0.427, 0.662), (0.445, 0.786), (0.6, 0.782), (0.73, 0.765), (0.79, 0.746), (0.775, 0.705), (0.745, 0.67), (0.69, 0.662)], "taillight", dict(frame=(0.005, "trim"))),
+        ("rear", [(0.437, 0.672), (0.44, 0.694), (0.69, 0.694), (0.71, 0.677)], "indicator"),
     ]
     lines = Flatsix.lines + [("front", [(-0.72, 0.475), (0, 0.475), (0.72, 0.475)], 0.006, "vent")]
+
+    def joints(self, body):
+        pass
 
     def lamps(self, k, body, far):
         if not far:
