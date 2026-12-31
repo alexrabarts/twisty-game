@@ -29,6 +29,12 @@ class LanePilot {
             trimGain: 6, trimMost: 0.25, trimFadeS: 0.5,
             // The handlebar's share of the turn (Vehicle.lowSpeedShare) from which the steer is the handlebar's alone
             barShare: 0.5,
+            // With order.calm (the scenes, seen from close by): the steer that holds the lean wanted is known beforehand and
+            // only calmGain a radian off it is added, less calmDamp seconds of the lean's own rate, over calmLagS; the bend is the mean of
+            // the path's over calmReadS seconds; and the handlebar takes over from calmShares of the turn on. Its steer
+            // is divided by its share: near turnBlendSpeed, where that is next to nothing, it went from one lock to the other
+            // and the lean with it, 17 degrees to 1 and back twice a second on one steady bend
+            calmGain: 3, calmDamp: 0.1, calmReadS: 0.5, calmLagS: 0.03, calmReachS: 0.8, calmTrim: 2, calmShares: Object.freeze([0.05, 0.4]),
             // With order.bends, the share of the bike's own lean limit a bend is taken at, and of its brake at the lean
             // it holds there (Vehicle.worldBrakeAt) it is braked for at: a quick rider brakes late and trails the brake
             // into the bend, on the brake the lean leaves (LanePilot.limits, bendSpeed). Planned at 0.8 of the brake at
@@ -258,6 +264,32 @@ class LanePilot {
         return line;
     }
 
+    // The path's curvature as a rider reads it: the mean over calmReadS seconds from here on, the corners of the points
+    // it is drawn through evened out
+    calmCurve(v, metres) {
+        const n = 8, far = LanePilot.RULE.calmReadS * v / Math.max(1e-6, metres);
+        let sum = 0;
+        for (let i = 0; i < n; i++) sum += this.path.at(this.t + far * (i + 0.5) / n, this.ahead).curvature;
+        return sum / n;
+    }
+
+    // The steer that brings the bike to the lean which turns it at `wanted` and holds it there. Holding a lean takes a
+    // steer of its own (against selfRighting), and at walking pace that steer turns the handlebar too: the lean asked
+    // for is what the handlebar leaves
+    calmSteer(vehicle, wanted) {
+        const rule = LanePilot.RULE, world = vehicle.worldPhysics, v = Math.max(1, vehicle.speed), g = 9.81;
+        if (!world) return (vehicle.leanAngle + Math.atan(v * v * wanted / g)) * rule.leanGain;
+        const share = vehicle.lowSpeedShare(vehicle.speed), lock = Math.atan(vehicle.wheelbase / world.lockRadius);
+        const righting = world.selfRighting / world.leanRate;
+        let hold = 0, lean = 0;
+        for (let i = 0; i < 4; i++) {
+            const turn = (wanted - share * Math.tan(hold * lock) / vehicle.wheelbase) / Math.max(0.3, 1 - share);
+            lean = -Math.atan(v * v * turn / g);
+            hold = Math.max(-0.6, Math.min(0.6, -lean * righting * (1 - Math.abs(hold)) ** 2));
+        }
+        return hold + (vehicle.leanAngle - lean) * rule.calmGain + vehicle.leanVelocity * rule.calmDamp;
+    }
+
     // The steer, throttle and brake for a Vehicle told `order`: { speed (m/s), offset (m off the path, + to the
     // rider's left; 0 by default), stopAt (the path's t to stop at, none by default), stopBrake (m/s^2), footDown (stop
     // at stopAt with the throttle shut and a foot down, to the centimetre), gain (the most m/s^2 to gain), bendMs2 (slow
@@ -281,12 +313,13 @@ class LanePilot {
         const v = Math.max(1, vehicle.speed);
         const ahead = this.path.at(this.t + rule.previewS * v / Math.max(1e-6, line.metres), this.ahead);
         // Off the path by `offset` toward the centre of a bend, the bend is tighter: k / (1 - k offset)
-        const bend = ahead.curvature / Math.max(0.2, 1 - ahead.curvature * offset);
-        const reach = Math.max(Number.isFinite(order.reachM) ? order.reachM : rule.reachM, rule.reachS * v);
+        const curve = order.calm ? this.calmCurve(v, line.metres) : ahead.curvature;
+        const bend = curve / Math.max(0.2, 1 - curve * offset);
+        const reach = Math.max(Number.isFinite(order.reachM) ? order.reachM : rule.reachM, (order.calm ? rule.calmReachS : rule.reachS) * v);
         // A bike off to the path's left (+) turns right (a smaller yaw) back to it
         const wanted = bend - off / (reach * reach) - 2 * Math.sin(err) / reach;
         const lean = -Math.atan(v * v * wanted / g);
-        let steer = (vehicle.leanAngle - lean) * rule.leanGain;
+        let steer = order.calm ? this.calmSteer(vehicle, wanted) : (vehicle.leanAngle - lean) * rule.leanGain;
         // At walking pace the handlebar turns the bike (Vehicle.lowSpeedShare of it, WorldPhysics turnBlendSpeed): the
         // steer is a handlebar angle there, its share of the lock that turns at the curvature wanted
         const share = typeof vehicle.lowSpeedShare === 'function' ? vehicle.lowSpeedShare(vehicle.speed) : 0;
@@ -301,13 +334,14 @@ class LanePilot {
             // turn at walking pace is not exact: the floor radius blends too)
             if (Number.isFinite(this.lastYaw) && this.lastShare > 0) {
                 const turned = Math.atan2(Math.sin(vehicle.yawAngle - this.lastYaw), Math.cos(vehicle.yawAngle - this.lastYaw)) / (v * dt);
-                this.trim = Math.max(-rule.trimMost, Math.min(rule.trimMost, this.trim + (this.lastWanted - turned) * rule.trimGain * dt));
+                this.trim = Math.max(-rule.trimMost, Math.min(rule.trimMost, this.trim + (this.lastWanted - turned) * (order.calm ? rule.calmTrim : rule.trimGain) * dt));
             }
             // The steer turns the handlebar to steer x lock (Vehicle.updateWorldPhysics), so where the handlebar turns
             // the bike the steer is that handlebar's share of the lock: blended by `share` as well, the handlebar turned
             // share^2 of the turn wanted and a bike ran wide into a bay. barShare and under: the handlebar's alone
             const bar = Math.atan(vehicle.wheelbase * (wanted + this.trim - (1 - share) * leanTurn) / share);
-            const w = Math.min(1, share / rule.barShare);
+            const [from, full] = rule.calmShares, c = Math.max(0, Math.min(1, (share - from) / (full - from)));
+            const w = order.calm ? c * c * (3 - 2 * c) : Math.min(1, share / rule.barShare);
             steer = (1 - w) * steer + w * bar / lock;
         }
         if (share <= 0) this.trim *= Math.exp(-dt / rule.trimFadeS);
@@ -320,7 +354,12 @@ class LanePilot {
             const over = -vehicle.leanAngle * Math.sign(steer) - world.tipLeanDeg * Math.PI / 180 * rule.tipShare;
             if (over > 0) steer *= Math.max(0, 1 - over * rule.leanEase);
         }
-        out.steer = Math.max(-1, Math.min(1, steer));
+        steer = Math.max(-1, Math.min(1, steer));
+        if (order.calm) {
+            if (Number.isFinite(this.lastSteer)) steer = this.lastSteer + (steer - this.lastSteer) * (1 - Math.exp(-dt / rule.calmLagS));
+            this.lastSteer = steer;
+        }
+        out.steer = steer;
         let speed = Math.max(0, order.speed);
         this.toStopM = Infinity;
         if (Number.isFinite(order.bendMs2)) speed = Math.min(speed, this.bendPace(vehicle, order.bendMs2, Number.isFinite(order.bendSlowMs2) ? order.bendSlowMs2 : rule.bendSlowMs2));

@@ -39,6 +39,8 @@ const WorldLooks = {
     // the route we can opt for more extreme weather like rain, fog, etc where i wouldn't have taken any photos". So a
     // stretch with photos within 1.5 km of it has their weather, sun and fair-weather cumulus at every one but the bunker's
     // (a dark overcast morning), and rain and cloud lie on the stretches with none. The places are shares of the leg.
+    // Then, 2026-12-31: "let's have fewer sections with rain". It rains three times on the tour: a shower in leg 6, the
+    // storm at the head of the Haslital (the end of leg 12 and the start of leg 13), and before the bunker
     //
     // A fog's strength may go over 1: it halves within 50 m of climbing (WeatherSystem.updateFogDensity), so a pass in
     // cloud needs about 2 for the road to be lost some 200 m ahead.
@@ -50,51 +52,49 @@ const WorldLooks = {
         { from: 0.4, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
     // Leg 2 over the summit to Andermatt, 15.2 km: photos at the start, the hospice (0.21) and from 0.97. Cloud closes over
-    // the lonely north side, with rain down it, and opens before the town
+    // the lonely north side, and opens on the way down
     'lookout-andermatt': [
         { from: 0, to: 0.36, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
         { from: 0.36, to: 0.54, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.8 } },
-        { from: 0.54, to: 0.8, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
-        { from: 0.8, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
+        { from: 0.54, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
-    // Leg 3 down the Schöllenen to Wassen, 9.7 km: photos to 0.2, none after. The gorge fills with cloud, then rain
+    // Leg 3 down the Schöllenen to Wassen, 9.7 km: photos to 0.2, none after. Cloud in the gorge, sun below it
     'andermatt-goeschenen': [
         { from: 0, to: 0.3, look: { ...WORLD_LOOK_BASE, timeOfDay: 'dawn', weather: 'clear' } },
         { from: 0.3, to: 0.56, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.6 } },
-        { from: 0.56, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } }
+        { from: 0.56, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
-    // Leg 4 up the Meiental to the Susten, 17.9 km: photos from 0.87 on, sun over the high peaks. It leaves Wassen in leg 3's
-    // rain and climbs through the cloud and out over it
+    // Leg 4 up the Meiental to the Susten, 17.9 km: photos from 0.87 on, sun over the high peaks. It climbs from
+    // Wassen through the cloud and out over it
     'goeschenen-susten': [
-        { from: 0, to: 0.26, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
+        { from: 0, to: 0.26, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
         { from: 0.26, to: 0.62, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 1.2 } },
         { from: 0.62, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
-    // Leg 5 down to Gadmen, 15.8 km: photos from the top to 0.72. The rain starts at the first houses
+    // Leg 5 down to Gadmen, 15.8 km: photos from the top to 0.72, all sun
     'susten-gadmen': [
         { from: 0, to: 0.18, look: { ...WORLD_LOOK_BASE, timeOfDay: 'dawn', weather: 'clear' } },
-        { from: 0.18, to: 0.84, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
-        { from: 0.84, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } }
+        { from: 0.18, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
-    // Leg 6 to Innertkirchen, 11.8 km: photos at its end only (lunch in the sun). Out of leg 5's rain through hanging cloud
+    // Leg 6 to Innertkirchen, 11.8 km: photos at its end only (lunch in the sun). A shower, then hanging cloud
     'gadmen-innertkirchen': [
-        { from: 0, to: 0.4, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
+        { from: 0, to: 0.14, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
+        { from: 0.14, to: 0.4, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
         { from: 0.4, to: 0.64, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.25 } },
         { from: 0.64, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
-    // Leg 7 to Lake Brienz, 17.2 km: photos at both ends. A summer downpour on the long straights of the valley floor, over
-    // before the airfield at Unterbach (km 10): in it the jet that takes off there was lost in the grey (js/world/airbase.js)
+    // Leg 7 to Lake Brienz, 17.2 km: photos at both ends, sun. The low light of the morning first. Clear over the
+    // airfield at Unterbach too: in rain the jet that takes off there was lost in the grey (js/world/airbase.js)
     'innertkirchen-iseltwald': [
-        { from: 0, to: 0.24, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
-        { from: 0.24, to: 0.54, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
-        { from: 0.54, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
+        { from: 0, to: 0.2, look: { ...WORLD_LOOK_BASE, timeOfDay: 'dawn', weather: 'clear' } },
+        { from: 0.2, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
     // Leg 8 by the lake road to Lauterbrunnen, 32 km: photos to 0.03 and from 0.98. Sun along the lake and through
     // Interlaken with storm clouds standing over the ridges (the owner's word, for the paragliders: js/world/paragliders.js),
-    // the storm in the valley's mouth, and the cliffs and their falls come out of it in the sun
+    // a thin mist in the valley's mouth, and the cliffs and their falls stand in the sun
     'iseltwald-lauterbrunnen': [
         { from: 0, to: 0.7, look: { ...WORLD_LOOK_BASE, weather: 'clear', towers: 1 } },
-        { from: 0.7, to: 0.82, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1, towers: 0 } },
+        { from: 0.7, to: 0.82, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.2, towers: 0 } },
         { from: 0.82, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear', towers: 0 } }
     ],
     // Leg 9 round to Grindelwald, 18 km: photos to 0.04 and at the terrace. Thick fog in the bottom of the Lütschine valleys
@@ -108,20 +108,21 @@ const WorldLooks = {
         { from: 0, to: 0.64, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
         { from: 0.64, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 2.4 } }
     ],
-    // Leg 11 down past Rosenlaui, 19.2 km: photos at its end only. Down out of the cloud into the rain of the woods
+    // Leg 11 down past Rosenlaui, 19.2 km: photos at its end only. Down out of the cloud into the woods
     'scheidegg-innertkirchen': [
         { from: 0, to: 0.2, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 2.4 } },
-        { from: 0.2, to: 0.68, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
-        { from: 0.68, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
+        { from: 0.2, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
     // Leg 12 up the Haslital, 8.7 km: photos to 0.04. The storm waits up the valley
     'innertkirchen-guttannen': [
-        { from: 0, to: 0.34, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
-        { from: 0.34, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } }
+        { from: 0, to: 0.6, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
+        { from: 0.6, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } }
     ],
-    // Leg 13 to the Grimsel, 17.5 km: photos near the pass (0.97), sun. Rain, then the dams in thick cloud, then over it
+    // Leg 13 to the Grimsel, 17.5 km: photos near the pass (0.97), sun. The end of the storm, then the dams
+    // in thick cloud, then over it
     'guttannen-grimsel': [
-        { from: 0, to: 0.36, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
+        { from: 0, to: 0.18, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
+        { from: 0.18, to: 0.36, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
         { from: 0.36, to: 0.74, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 2.2 } },
         { from: 0.74, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
@@ -131,11 +132,11 @@ const WorldLooks = {
         { from: 0.38, to: 0.64, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.3 } },
         { from: 0.64, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
-    // Leg 15 down to Hospental, 16.7 km: photos at the pass, the falls (0.26) and the cows (0.56), sun. A shower on the valley
-    // floor, over before the car park
+    // Leg 15 down to Hospental, 16.7 km: photos at the pass, the falls (0.26) and the cows (0.56), sun. A thin mist on
+    // the valley floor, gone before the car park
     'furka-hospental': [
         { from: 0, to: 0.68, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
-        { from: 0.68, to: 0.88, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
+        { from: 0.68, to: 0.88, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.2 } },
         { from: 0.88, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
     // Leg 16 up to the Oberalp, 14 km: photos in Andermatt (0.2 to 0.24). The climb goes up into the cloud
@@ -144,16 +145,16 @@ const WorldLooks = {
         { from: 0.18, to: 0.5, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
         { from: 0.5, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 1.8 } }
     ],
-    // Leg 17 down to Disentis, 19.8 km: one photo at 0.47, sun and cumulus. Out of the cloud, then rain into the town
+    // Leg 17 down to Disentis, 19.8 km: one photo at 0.47, sun and cumulus. Out of the cloud into the sun
     'oberalp-disentis': [
         { from: 0, to: 0.2, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 1.8 } },
-        { from: 0.2, to: 0.72, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
-        { from: 0.72, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } }
+        { from: 0.2, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
     // Leg 18 up the Val Medel, 12.2 km: photos at the bunker only, a low dark sky after rain (a thin mist, as the Tremola's
     // sky closing over)
     'disentis-bunker': [
-        { from: 0, to: 0.64, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
+        { from: 0, to: 0.24, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
+        { from: 0.24, to: 0.64, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
         { from: 0.64, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.15 } }
     ],
     // Airolo (1,184 m) up the Tremola to the Gotthard summit (2,104 m). Clear in the Leventina valley, cloud

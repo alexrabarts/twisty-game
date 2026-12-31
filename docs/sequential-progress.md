@@ -4897,6 +4897,88 @@ The owner: "also add some cyclists in the mountains".
 - A new file with limits of its own: 480 KB, 11,200 triangles close by and 2,700 past 48 m, two draws and one.
 - Not measured: the frame time, and the look on WebGPU.
 
+## 2026-12-31: each engine is simulated from its own facts
+
+- The owner: "iterate in the engine sound design again. perhaps we should try to simulate each engine? look at things like number of cylinders, firing order, max RPM??" The voices were seven tables of harmonics on one idle and one rev band. Now each bike and each kind of car has a motor (`js/motors.js`: firing angles, size, idle, rev limit, pipes, silencer, airbox), and `js/audio/enginemodel.js` runs it sample by sample as an AudioWorklet (`.agent/system/sound.md`, "The engines").
+- Measured on the class alone: the triple is strongest at order 3 of its cycle, the four at 4, the straight six at 6; the single, the big V-twin and the V4 have a strong once-a-cycle beat that the four has not. No clicks in the clips; harmonic-to-noise 12 to 15 dB at a steady speed (the old waves 11 to 16). One engine costs 7 to 14 ms of the laptop for each second of sound; not measured on a phone.
+- The bikes' idles and rev limits are the makers' figures where a source was found, else the usual ones of the layout. The 125 has five gears.
+- The old voices still play until the model has loaded, and on a page with no AudioWorklet.
+- Whether it sounds right is the owner's ear's to say: the numbers cannot.
+
+## Tucked elbows, no waving drivers, fewer cyclists, a closed loading screen (2026-12-31)
+
+- The race style's posture took the elbows out as the body went down (`POSTURE.elbowsOut` 1.5 for every style). It has its own value now, -2.2: in a full tuck the elbow of the Panigale rider lies 0.28 m from the middle (0.49 before; the hand is at 0.29) and still clears the tank by about 0.09 m. `rider-posture` 76 of 76.
+- Car drivers do not wave; about half of the oncoming motorcycle riders still do. The test that said "half of the drivers and the riders" changed with the request.
+- Cyclists: one group each way instead of two, one or two riders instead of up to three, and a passed group comes back 4 to 7 km ahead instead of 1 to 2. That is about five groups on a leg of 15 km.
+- The loading screen let the canvas show through, and the models are drawn on it once for their shaders while the world loads. It is closed now, over a still picture of the menu, and stays until the ride has drawn a frame of its own. `ride-mode` waits for that.
+
+## The bike rides smoothly when the game takes over (2026-12-31)
+
+The owner: "the bike is wobbly when the game takes over for the cut scenes". Measured at 60 Hz over the ends of nine legs, each taken over in six
+ways (pace 9 to 28 m/s, leaned 14 degrees either way, off its lane): the lean went over and back 2047 times, its way 882 times. Two causes:
+
+- Between 3.5 and 7 m/s the pilot added a handlebar steer divided by the handlebar's share of the turn, which is next to nothing near 7 m/s:
+  the steer went from lock to lock and the lean from 17 degrees to 1 and back twice a second on one steady bend. The scenes now ask
+  for a calm pilot (`order.calm`, `LanePilot.calmSteer`): the steer that holds a lean is known beforehand, the bend is the mean of the next
+  half second, and the handlebar takes over by its share. The group's riding does not ask for it and is as it was.
+- The way over to the rider's lane was one straight line of 14 m, with a corner of up to 12 degrees at each end where the road bends. It now
+  starts along the bike's own heading and follows the road (`EndShot.roadPart`).
+
+After: 851 times, the lean's rate 20.0 degrees a second (rms) for 35.5, and the handlebar over and back 1443 times for 3110. Every ride ends on its
+place. tests/unit/cutscene-smooth.test.js holds it on four roads; 11 of its 21 cases fail on the old code.
+
+## 2026-12-31: the low walls of the road's edge are solid, and less rain
+
+- The owner, of the pale walls at km 8.1 of the leg to Wassen: "these walls should have a collision box". The wall there is the granite style's kerb course with its stones (`EdgeStyles`), the one link of the table with no `solid`. It is a wall now (`LINKS.kerb`, its size from `Scenery.KERB`), and the stones are solid as well, alone or in a row (`PIECES` `solid`, `Scenery.edgeAt`). Only the thin plastic post is still ridden down. A bike ridden at 14 m/s into the links of 6.3 km of three legs met every one it was ridden at (97 of 97).
+- The test that a kerb is ridden through described the old behaviour; it now asks for the opposite. A new one holds every style of the table to be solid.
+- "let's have fewer sections with rain": fourteen stretches of rain on the tour are four, which are three spells: a shower in leg 6 (0.14 to 0.4), the storm at the head of the Haslital (leg 12 from 0.6, leg 13 to 0.18), and before the bunker (leg 18, 0.24 to 0.64). The others are clear, or a thin mist where a leg would have had one weather only (legs 8 and 15). The old Tremola leg keeps its rain.
+- Not measured: `world-edge-solid` (every road and stop left open by the guards, the stones now with them) runs after the release.
+
+## Cyclists fall as the motorcycle riders do (2026-12-31)
+
+The owner: "give cyclists rag doll physics like the motobike riders". A cyclist that was hit only toppled over.
+
+- To a crash (`js/wreck.js`) a cyclist is now what a rider of the group is (`Cyclists.Rider`): a bike with somebody on it whose limbs
+  `Ragdoll.Doll` moves. The bicycle is a body of its own (`Tumble.Body`) of 9 kg, the rider weighs 75 or 62 kg, and momentum is shared as
+  between any two. The camera holds them, they are hit by what comes after, and they are whole again when the road is clear.
+- The model has a neck, shoulders and elbows (`tools/blender/cyclist.py`). `Cyclists.lay` puts the skin's joints where the doll is.
+- The replay draws a skin over joints as it was in each frame (`js/replay.js`), and has the cyclists near the player in it.
+- Other cyclists go round what lies on the road when their own half has room for it, and else stop before it.
+- Hit at 6 m/s over its own speed the bicycle slides 6 m, at 16 m/s 20 m; both lie still on the ground after it. Under 4 m/s it is a
+  bump, as before.
+- The bicycle does not bend and loses no parts.
+
+## 2026-12-31: the water runs downstream
+
+The owner: "water flowing downstream has movement but not direction...make it look like it's flowing downstream".
+
+- Cause: each patch of the pattern lived a second and a half and ran only that long; the eddies pushed it about as far as it ran; the finer
+  sheet lay across the stream and stood still; and a place's moment of its life differed by several lives from one bank to the other, which
+  folded the pattern into rings.
+- Now both sheets and the foam are carried down the stream, lie along it, live 2 to 4 s, and are nearly in step across the water. The
+  eddies push less. Boulders have a tail of broken water below them, and flecks of foam ride a quiet river. The ripples' slopes turn with
+  the stream (they were always along x and z).
+- Measured from above, two frames 0.12 s apart, the shift at which they match best: 0.9 m/s down a river and 1.2 down a brook at
+  Guttannen (0 and 0.4 before), 1.0 and 1.6 on the Susten in WebGPU. A steep brook under a cover of foam shows it less: 0.4 on one, no
+  clear shift on another, though down still matches better than up.
+- Not measured: the frame time (four more texture reads near the eye, for the tails).
+
+## The bikes ride through no vehicle in the scene at a leg's end (2026-12-31)
+
+The owner: "when we transition to the cut scene, the bike rides through other vehicles". The game did not step the traffic in that scene: each
+vehicle stood still where it was and the bikes rode their ways without knowing of it.
+
+- `js/world/scenetraffic.js`: the bikes' rides are known whole before the scene starts, so each car, motorcycle and cyclist near them is given
+  a drive that keeps clear of all of them. It drives on as it was; or quicker, ahead of the group in its lane; or stops short of where the
+  bikes cross and goes on once they are by. One that no drive keeps clear is taken off the road.
+- Measured on 20 legs, 16 rides each, 1102 vehicles put on the 100 m before the turn-in, both ways, and among the group
+  (tests/helpers/world-scene-traffic.mjs): no bike in a vehicle, moving or parked. Standing still as before, 260 of them were in a bike's way.
+  (The traffic's range ends at the turn-in on nearly every leg: placed past it, a vehicle is not drawn and proves nothing.)
+- Taken off the road in the camera's view: 2 of the 1102, cyclists 5 and 11 m ahead of the player at 20 m/s. Behind the camera: 164, most of
+  them put level with a rider of the group.
+- In the page (Lookout to Andermatt): 3.6 ms for the plan and 0.05 ms a frame, no overlap; a car coming the other way stopped, let the group
+  by and went on after 7.9 s. The scene's own look with cars was not judged from a played ride.
+
 ## The verge's edge, the wedge of grass in a junction, and plants in the ground's colour (2026-12-31)
 
 The owner, on Airolo to the lookout: the verge's edge still very visible (km 3.6), the verge see-through and a ragged wedge of grass in the

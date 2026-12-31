@@ -312,11 +312,13 @@ class Game {
     // Loads the world's ride layer, then builds the game round it (WorldEnvironment.load). A world that cannot load
     // shows the error card (showLoadError), whose Retry loads it again
     async startWorld(id) {
+        const still = this.loadingStill();
         this.endMenuShowcase();
         this.removeRunOverlays();
         this.tourSystem.hideMenu();
-        // A dimmed screen with the note in a panel: the last frame of the menu (the rider on the stage) stays drawn
-        // behind it, and plain text over that could not be read
+        // A closed screen with the note in a panel, over a picture of the menu's last frame, dimmed (plain text over it
+        // could not be read). The canvas itself stays covered: the models are drawn on it once for their shaders while
+        // the world loads, and stood in the middle of the screen for a moment (prewarmWorldScenery)
         const screen = document.createElement('div');
         screen.id = 'world-loading';
         screen.className = 'world-loading';
@@ -329,6 +331,7 @@ class Game {
         const bar = typeof LoadBar !== 'undefined' ? new LoadBar() : null;
         note.append(title);
         if (bar) note.append(bar.bar, bar.line);
+        if (still) screen.appendChild(still);
         screen.appendChild(note);
         document.body.appendChild(screen);
         // No HUD over the loading screen: its clock, gates and keys are a ride's, and there is none yet
@@ -351,8 +354,27 @@ class Game {
             this.showLoadError(error, RideMode.LOAD_FAIL_NOTE, () => this.startWorld(id));
             return;
         }
+        // (the canvas shows the last warming frame until the ride has drawn one of its own; a page out of view draws none)
+        const drawn = () => new Promise(done => { requestAnimationFrame(done); setTimeout(done, 250); });
+        await drawn();
+        await drawn();
         screen.remove();
         document.body.classList.remove('world-loading-on');
+    }
+
+    // The menu's stage as it stands now, for the loading screen; none on a page that opens straight on a ride
+    loadingStill() {
+        if (!this.showcaseMode || !this.graphics || !this.renderer) return null;
+        const canvas = this.renderer.domElement, still = document.createElement('canvas'), pen = still.getContext('2d');
+        if (!pen) return null;
+        // (read in the same task as it is drawn: the canvas does not keep its picture)
+        this.graphics.render(this.scene, this.camera);
+        still.width = canvas.width;
+        still.height = canvas.height;
+        pen.drawImage(canvas, 0, 0);
+        still.className = 'world-loading-still';
+        still.setAttribute('aria-hidden', 'true');
+        return still;
     }
 
     // A ride that could not load: the world's data (a fetch error, a status other than 200, data not in the world
@@ -4671,6 +4693,8 @@ class Game {
         this.stopScene = new StopScene({ ...shot, stop, route, riders, camera: from, physics: env.physics, search: prep, defer: true });
         // (kept for the leg: a restart rides to the same view, its inputs checked again at the line, StopScene `fits`)
         this.endShotPrep = { env, aspect: shot.aspect, search: this.stopScene.search };
+        // (the cars and the cyclists drive on through the scene, clear of the bikes' ways: SceneTraffic)
+        this.stopScene.traffic = this.traffic && route.laneCurve && typeof SceneTraffic !== 'undefined' ? new SceneTraffic(this.stopScene, this.traffic, route) : null;
         // (the riders that did not keep up arrive later, out of the shot)
         for (const r of this.stopScene.left) if (r.bike.bikeGroup) r.bike.bikeGroup.visible = false;
         // (the parked cars' levels are chosen from the bays the group parks in: the bike itself stays by the finish line,
@@ -4807,6 +4831,7 @@ class Game {
     stepStopScene(dt) {
         const scene = this.stopScene;
         const frame = scene.step(dt);
+        if (scene.traffic) scene.traffic.step(scene.rideT, this.vehicle.position);
         // (the held view settled in the fly-in: its town, and the held view's own land streamed for it, Game.raiseShot)
         if (scene.holdReady && !scene.townShown) {
             this.showShotTown();
@@ -5459,7 +5484,7 @@ class Game {
     // The groups of the cars, the bikes and the riders of the group
     trafficGroups() {
         const { traffic } = this;
-        return traffic ? [...traffic.cars, ...traffic.motorcycles].filter(one => !one.waiting).map(one => one.carGroup || one.bikeGroup || one.group).filter(group => group && group.isObject3D) : [];
+        return traffic ? [...traffic.cars, ...traffic.motorcycles, ...(traffic.cyclists ? traffic.cyclists.list : [])].filter(one => !one.waiting).map(one => one.carGroup || one.bikeGroup || one.group).filter(group => group && group.isObject3D) : [];
     }
 
     showReplayHint({ kind }) {
