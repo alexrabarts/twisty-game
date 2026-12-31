@@ -227,10 +227,11 @@ const Wreck = (() => {
                 group = stood.stand;
                 group.rotation.reorder('YXZ');
             }
-            if (b.crush > 0.02) {
+            // (a bicycle weighs too little to be crushed far: its wheel buckles at any blow)
+            if (b.crush > 0.02 || other.frail) {
                 const mark = other.damage && other.damage.root === group ? other.damage : (other.damage = new Damage.Body(group, (o) => o === rider, kind));
                 const lift = Math.min(kind === 'coach' ? 0.9 : 0.62, other.tall ? other.tall * 0.6 : 9);
-                const theirs = mark.hit({ point: at.clone().setY(group.position.y - (kind === 'bike' ? 0 : 0.32) + lift), dir: n.clone().negate(), depth: b.crush, parts: Math.ceil(parts * 0.6), broad: kind === 'bike' ? 1 : 1.6 });
+                const theirs = mark.hit({ point: at.clone().setY(group.position.y - (kind === 'bike' ? 0 : 0.32) + lift), dir: n.clone().negate(), depth: b.crush, pace: dv, parts: Math.ceil(parts * 0.6), broad: kind === 'bike' ? 1 : 1.6 });
                 this.throwOut(theirs, V(their.vx + b.dvx, 0, their.vz + b.dvz), n.clone().negate());
             }
             const one = { other, group, kind, crew, stood, vx: their.vx + b.dvx, vz: their.vz + b.dvz, spin: Math.max(-6, Math.min(6, b.spin)), t: 0,
@@ -265,6 +266,7 @@ const Wreck = (() => {
                 const pace = Math.hypot(one.vx - their.vx, one.vz - their.vz), yaw = group.rotation.y;
                 const mark = other.damage || (other.damage = new Damage.Body(group, (o) => o === rider));
                 one.body = Scene.tumble(group, mark, { into: pace > 0 ? -(b.dvx * Math.sin(yaw) + b.dvz * Math.cos(yaw)) / pace : 0, closing: out.closing, side: -one.low, spin: one.spin }, { x: one.vx, z: one.vz }, this.ground, RULE.grip);
+                if (one.body && other.frail) one.body.light = true;
                 if (one.body) one.body.walls = this.wallsOf(false);
                 if (one.doll) one.doll.walls = this.wallsOf(false);
                 for (const loose of [one.body, one.doll]) if (loose) loose.holds = this.holds();

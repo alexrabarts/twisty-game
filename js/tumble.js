@@ -10,6 +10,9 @@ const Tumble = (() => {
         bounce: 0.12, grip: 0.9, roll: 0.03,
         // The turning dies by this a second in the air, and by the second on the ground
         dieS: [0.25, 2.2],
+        // A light thing (`light`, a bicycle): the air on it (a metre: half the air's weight x its area / its own), and what it
+        // loses a second to what it catches in while it touches the ground
+        light: { air: 0.017, catchS: 3 },
         // At a front-on hit the rear comes up at no more than this (rad/s): the weight then rises to under the point where
         // it would go over the front wheel, and it drops back
         noseRad: 2.3, noseShare: 0.13, frontM: 0.68, stepS: 1 / 120, passes: 5, skinM: 0.006, climbM: 0.01,
@@ -178,6 +181,8 @@ const Tumble = (() => {
                 this.push(r, t, Math.min(take(t, slides), grip * push));
             }
             w.multiplyScalar(Math.exp(-(down.length ? RULE.dieS[1] : RULE.dieS[0]) * dt));
+            // (what weighs little for its size is held by the air, and by the grass and stones that its bars and spokes catch in)
+            if (this.light) v.multiplyScalar(Math.exp(-(RULE.light.air * v.length() + (down.length ? RULE.light.catchS : 0)) * dt));
             if (deep > 0) c.y += deep;
         }
 
