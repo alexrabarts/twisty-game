@@ -42,11 +42,11 @@ describe('the default ghosts', () => {
         expect(GhostPick.get('world-test-v1')).toBe('record-own');
     });
 
-    test('online: the leg record first, labelled with its initials and time, then the own best', async () => {
+    test('online: the leg record first, labelled with its initials, then the own best', async () => {
         const io = reads();
         const list = await GhostLineup.resolve(GhostPick.get('world-test-v1'), io);
         expect(roles(list)).toEqual(['lr', 'pb']);
-        expect(list.map(g => g.label)).toEqual(['LR AR 4:12.34', 'PB 4:15.02']);
+        expect(list.map(g => g.label)).toEqual(['LR AR', 'PB']);
         expect(io.asked).toEqual([{ record: true }]);
     });
 
@@ -91,12 +91,12 @@ describe('a choice in the picker wins over the default', () => {
         const fast = { trace: trace(253000), text: 'bike-bytes', playerName: 'Lucy' };
         const io = reads({ onBike: fast });
         const bike = await GhostLineup.resolve('bike', io);
-        expect(bike.map(g => [g.role, g.label])).toEqual([['ghost', 'Lucy 4:13.00']]);
+        expect(bike.map(g => [g.role, g.label])).toEqual([['ghost', 'Lucy']]);
         expect(io.asked).toEqual([{ bike: 'cb500' }]);
         expect(roles(await GhostLineup.resolve('bike', reads()))).toEqual(['pb']);
         expect(roles(await GhostLineup.resolve('own', reads()))).toEqual(['pb']);
         const row = await GhostLineup.resolve({ entryId: 'e1', name: 'Shane', time: 260000 }, reads({ row: { trace: trace(260000), text: 'x' } }));
-        expect(row.map(g => [g.role, g.label])).toEqual([['ghost', 'Shane 4:20.00']]);
+        expect(row.map(g => [g.role, g.label])).toEqual([['ghost', 'Shane']]);
         expect(await GhostLineup.resolve('off', reads())).toEqual([]);
     });
 
@@ -105,7 +105,7 @@ describe('a choice in the picker wins over the default', () => {
         expect(GhostLineup.initials('steve')).toBe('STE');
         expect(GhostLineup.initials('a_b_c_d')).toBe('ABC');
         expect(GhostLineup.initials('  ')).toBe('');
-        expect(GhostLineup.label('lr', '', 61000)).toBe('LR 1:01.00');
+        expect(GhostLineup.label('lr', '')).toBe('LR');
     });
 });
 
@@ -156,7 +156,7 @@ describe('the PB of a Google account', () => {
         return best ? { trace: GhostTraceCodec.unpack(best.bytes), text: GhostTraceCodec.toBase64(best.bytes) } : null;
     };
 
-    test.each([[250000, 'PB 4:10.00'], [270000, 'PB 4:15.02']])('a server best of %i ms against a local one of 255 020 ms rides as %s', async (serverMs, label) => {
+    test.each([[250000, 250000], [270000, 255020]])('a server best of %i ms against a local one of 255 020 ms rides as %i ms', async (serverMs, rides) => {
         const local = store();
         await local.keep(local.key('world-test-v1', 'cb500'), packed(255020), 255020);
         const functions = { httpsCallable: name => async () => (name === 'getMyBests'
@@ -166,7 +166,8 @@ describe('the PB of a Google account', () => {
         // (the ride starts while the sync runs: the read waits for it)
         const running = new Promise(resolve => setTimeout(resolve, 20)).then(() => sync.sync());
         const list = await GhostLineup.resolve('record-own', { bike: 'cb500', own: own(local, GhostLineup.settle(running, GhostLineup.SYNC_WAIT_MS)), board: async () => RECORD });
-        expect(list.map(g => g.label)).toEqual(['LR AR 4:12.34', label]);
+        expect(list.map(g => g.label)).toEqual(['LR AR', 'PB']);
+        expect(list[1].trace.timeMs).toBe(rides);
     });
 
     test('a sync that hangs or fails holds the read no longer than its wait', async () => {

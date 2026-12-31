@@ -4399,6 +4399,12 @@ class Vehicle {
         return marks && marks.soft(x, z, this.currentRoadSegment === undefined ? null : this.currentRoadSegment) ? SlideMarks.SOFT_GRIP : 1;
     }
 
+    // Whether anything of a crashed bike is on the ground: what is in the air throws up no dirt and no sparks
+    scrapes() {
+        const body = this.fall && this.fall.body;
+        return body ? body.touches > 0 : !this.fallingOffCliff && !this.isJumping;
+    }
+
     // A lowside or a fall at walking pace, drawn as it happens (Vehicle.FALL). The crash itself, the slide of the
     // bike along the road and the restart are the physics', unchanged: this is only how the bike and the rider are
     // drawn from the moment the crash is called. The bike goes down from the lean it had to its side over `downS`
@@ -4559,6 +4565,7 @@ class Vehicle {
         hit.nz = nz / length;
         hit.vx = vx;
         hit.vz = vz;
+        hit.yields = null;
     }
 
     // The crash's own numbers, into `out`, as the rider's fall reads them (Vehicle.RIDER_FALLS `when`,
@@ -6205,6 +6212,12 @@ class Vehicle {
                 return true;
             }
             // (a stopping place's props name themselves: PlaceMesh. What gives way takes its own damage: Struck)
+            // (a wall or a rail along the road is met at the angle the road has to it, and a rail gives way: Barrier)
+            if (house.along && house.label && scenery.houseAt(this.position.x, this.position.z, margin) !== house) {
+                const cos = Math.cos(house.heading), sin = Math.sin(house.heading), side = Math.sign(Math.cos(this.yawAngle) * sin - Math.sin(this.yawAngle) * cos) || 1;
+                this.hitFrom(cos * side, -sin * side);
+                this.riderHit.yields = house.yields || null;
+            }
             const gives = !this.cine && typeof house.strike === 'function' && house.strike(this, this.environment.ground && this.environment.ground.groundY ? this.environment.ground.groundY(house.x, house.z, null) : this.position.y);
             this.worldCrash(house.label ? `Rode into a ${house.label}` : 'Rode into a building', null, gives ? 'obstacle' : 'building');
             return true;

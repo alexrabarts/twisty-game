@@ -3,7 +3,7 @@
  */
 // The stone walls and the steel rail along the road's edge are solid (Scenery.edgeAt, EdgeStyles.LINKS `solid`), on the
 // real Vehicle: a glance brushes, head-on is a crash named for what was hit, a bike in the air passes over, and a kerb
-// or a timber fence is ridden through as before
+// is ridden through. The rails and the fences give way (Barrier)
 import { describe, test, expect } from '@jest/globals';
 import { loadGame } from '../helpers/load-game.js';
 import { samplesOf, fakeData, allTiles, straight } from '../helpers/world-synthetic.js';
@@ -40,7 +40,7 @@ function ride(link, { angle, speed, x = HALF - 0.5, up = 0, seconds = 1.2 }) {
 }
 
 describe('the guard of the road\'s edge', () => {
-    test.each([['blocks', 'wall'], ['rubble', 'wall'], ['wBeam', 'guardrail']])('%s stops a bike', (link, label) => {
+    test.each([['blocks', 'wall'], ['rubble', 'wall'], ['wBeam', 'guardrail'], ['tubes', 'railing'], ['timberRails', 'fence']])('%s stops a bike', (link, label) => {
         expect(EdgeStyles.LINKS[link].solid).toBe(label);
         const glance = ride(link, { angle: 5, speed: 15 });
         expect(glance.crashed).toBe(false);
@@ -52,7 +52,7 @@ describe('the guard of the road\'s edge', () => {
         expect(square.most).toBeLessThan(X + 0.3);
     });
 
-    test.each(['kerb', 'timberRails', 'tubes'])('%s does not', (link) => {
+    test.each(['kerb'])('%s does not', (link) => {
         expect(ride(link, { angle: 80, speed: 20, seconds: 0.3 }).most).toBeGreaterThan(X + 1);
     });
 

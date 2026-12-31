@@ -49,7 +49,7 @@ class WorldSights {
             // the garden of the photos: the steps, the table for table tennis, the lawn, and the flat white building past it.
             // The shed that stood in the yard's way in is left out
             andermatt: Object.freeze({
-                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/andermatt.glb',
+                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'hospental-oberalp'], asset: 'assets/places/andermatt.glb',
                 x: 598.2, z: -493.46, yaw: -1.08, reachM: 32,
                 solids: [
                     { x: 0, z: 5.9, along: 11.8, across: 15.9, label: 'house' }, { x: 11.5, z: 9.8, along: 12.9, across: 8.7, label: 'house' },
@@ -85,7 +85,7 @@ class WorldSights {
             // The village church, which the import leaves out (it takes no building the map calls sacred): the tower with the
             // red dome in the photo from the garden's steps
             church: Object.freeze({
-                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/andermatt.glb',
+                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'hospental-oberalp'], asset: 'assets/places/andermatt.glb',
                 x: 510, z: -384, yaw: 0.541, reachM: 30,
                 solids: [
                     { x: -3.2, z: 0, along: 14.6, across: 27, label: 'church' }, { x: 14.7, z: 0.4, along: 10, across: 9, label: 'church' },
@@ -103,7 +103,7 @@ class WorldSights {
             }),
             // The two flags over the street of Lauterbrunnen, the valley and its falls behind them
             streetFlags: Object.freeze({
-                stages: ['iseltwald-lauterbrunnen'], asset: 'assets/places/oberland.glb', x: -52074.6, z: 4502, yaw: 0, reachM: 12,
+                stages: ['iseltwald-lauterbrunnen', 'lauterbrunnen-grindelwald'], asset: 'assets/places/oberland.glb', x: -52074.6, z: 4502, yaw: 0, reachM: 12,
                 solids: [{ x: -8, z: 0, along: 0.3, across: 0.3, label: 'pillar' }, { x: 8, z: 0, along: 0.3, across: 0.3, label: 'pillar' }],
                 pieces: [['street_flags', 0, 0, 0]]
             }),
@@ -127,7 +127,7 @@ class WorldSights {
             // along the water (the tourist office's own position, and the photos'). He sits on the wall the lane has
             // there, so his height is the wall's (`y`) and not the land's, which falls to the river under it
             faun: Object.freeze({
-                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/finds.glb',
+                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'hospental-oberalp'], asset: 'assets/places/finds.glb',
                 x: 755.25, y: 1446.82, z: -381.19, yaw: Math.PI + 0.183, reachM: 6, solids: [{ x: -0.68, z: 0.05, along: 0.8, across: 3.24, label: 'wall' }], plots: [{ x: -0.7, z: -0.5, along: 3, across: 5 }], pieces: [['faun', 0, 0, 0], ['faun_wall', 1.336, 1.02, -4.153]]
             }),
             // The dark robed figure on its plinth, on the grass of the Gotthard's summit, on slabs of pale granite, with the
@@ -160,7 +160,7 @@ class WorldSights {
             // The tall beer on its little pallet, from the photo in Andermatt and the restaurant's own terrace: on the garden's
             // table there, and on the empty tables here
             gardenBeer: Object.freeze({
-                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/stand.glb', x: 598.2, z: -493.46, yaw: -1.08, reachM: 0,
+                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'hospental-oberalp'], asset: 'assets/places/stand.glb', x: 598.2, z: -493.46, yaw: -1.08, reachM: 0,
                 pieces: [['picnic', -6.4, 17.2, 0.2], ['beer', -6.7, 17.1, 0.4, 0.74], ['beer', -6.0, 17.3, 2.6, 0.74]]
             }),
             terraceBeer: Object.freeze({
@@ -180,14 +180,14 @@ class WorldSights {
             // The large dark timber house over the building site, in both evening photos from the yard; the same again stands
             // against its back, its gable to the left over the first one's roof, in place of the map's second block there
             timberHouse: Object.freeze({
-                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/wayside.glb', x: 540.75, z: -499.35, yaw: -1.092, reachM: 34,
+                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'hospental-oberalp'], asset: 'assets/places/wayside.glb', x: 540.75, z: -499.35, yaw: -1.092, reachM: 34,
                 solids: [{ x: 0, z: 8.8, along: 17.6, across: 26.6, label: 'house' }, { x: 3.2, z: 21, along: 17.6, across: 26.6, label: 'house' }],
                 plots: [{ x: 0, z: 8.8, along: 20.6, across: 29.6 }, { x: 3.2, z: 21, along: 20.6, across: 29.6 }],
                 pieces: [['timber_house', 0, 0, 0], ['timber_house', 3.2, 12.2, 0]]
             }),
             // The tower crane over the roofs of Andermatt, with the fence of its site
             crane: Object.freeze({
-                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/wayside.glb', x: 431, z: -573, yaw: 2.5, reachM: 14,
+                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'hospental-oberalp'], asset: 'assets/places/wayside.glb', x: 431, z: -573, yaw: 2.5, reachM: 14,
                 pieces: [['crane_mast', 0, 0, 0], ['crane_top', 0, 0, 0, 30.02], ['site_fence', 0, -7, 0], ['site_fence', 7.4, 0, 1.5708]]
             }),
             // The three flags on the Furka: the country's and those of the two cantons that meet there

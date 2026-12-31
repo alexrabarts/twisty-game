@@ -640,6 +640,7 @@ class Game {
         if (this.environment.roadworks) this.environment.roadworks.reset();
         if (this.environment.roadSigns && this.environment.roadSigns.reset) this.environment.roadSigns.reset();
         for (const part of [this.environment.placeMesh, this.environment.carPark, this.farmyard]) if (part && part.mend) part.mend();
+        Barrier.mend(this.environment.scenery);
         this.worldRun.begin(this.environment.startS);
         this.worldStartHeld = !!start.inBay;
         this.worldStartMoved = false;
@@ -4189,6 +4190,7 @@ class Game {
 
         this.updateWorldCrash(deltaTime);
         this.stepWreck(deltaTime);
+        if (this.environment && this.environment.scenery) Barrier.draw(this.environment.scenery);
         if (this.looseParts) this.looseParts.step(deltaTime);
         if (this.runIn) this.stepRunIn(deltaTime);
 
@@ -4439,7 +4441,7 @@ class Game {
             this.particles.update(rawDeltaTime);
             const fall = Vehicle.FALL;
             this.scrapeS = (this.scrapeS || 0) + rawDeltaTime;
-            if (this.vehicle.fall.kind === 'lowside' && this.vehicle.speed > fall.sparkSpeed && this.scrapeS >= fall.sparkS) {
+            if (this.vehicle.fall.kind === 'lowside' && this.vehicle.speed > fall.sparkSpeed && this.scrapeS >= fall.sparkS && this.vehicle.scrapes()) {
                 this.scrapeS = 0;
                 const at = this.vehicle.position.clone();
                 at.y += 0.15;

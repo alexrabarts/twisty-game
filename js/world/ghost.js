@@ -10,7 +10,7 @@
 //   GhostLineup  the ghosts a choice puts on the road, each with its role: the leg record (LR, the board's fastest
 //                ghost on any bike), the player's best (PB) and a picked ghost; and their labels and gaps
 //   GhostRider   a ghost in the scene (one for each of the lineup): one far-level bike and the light rider
-//                (BikeModels.crew), see-through in its role's tint (the PB fainter), with a label of its name and time; drawn only within VIEW_M of the player, never in the traffic, so
+//                (BikeModels.crew), see-through in its role's tint (the PB fainter), with a label of its rider's picture and name; drawn only within VIEW_M of the player, never in the traffic, so
 //                nothing collides with it and no rule of the ride reads it
 //   GhostPicker  the dialog of the finish card (G): the board's rows, its ghosts, the best on the player's bike, the
 //                player's own best, no ghost, and the name entry that sends the time with its trace
@@ -153,12 +153,11 @@ const GhostLineup = {
         return text.slice(0, 3).toUpperCase();
     },
 
-    // The text over a ghost: "LR AR 4:12.34", "PB 4:15.02", or a picked ghost's name and time
-    label(role, name, timeMs) {
-        const time = typeof RaceTiming !== 'undefined' ? RaceTiming.formatTime(timeMs) : String(timeMs);
-        if (role === 'lr') return ['LR', GhostLineup.initials(name), time].filter(Boolean).join(' ');
-        if (role === 'pb') return `PB ${time}`;
-        return `${String(name || '').trim()} ${time}`.trim();
+    // The text over a ghost: "LR AR", "PB", or a picked ghost's name (its time is on the board and in the HUD's gap)
+    label(role, name) {
+        if (role === 'lr') return ['LR', GhostLineup.initials(name)].filter(Boolean).join(' ');
+        if (role === 'pb') return 'PB';
+        return String(name || '').trim() || 'Ghost';
     },
 
     // Whether the own best and a board ghost are one run: the same packed bytes (the board keeps the bytes the run
@@ -180,7 +179,7 @@ const GhostLineup = {
 
     // `bike`: the player's bike (BIKE_MODELS id), for the 'bike' choice
     async resolve(pick, { bike = '', own, board }) {
-        const ride = (role, read, name) => read ? { role, trace: read.trace, label: GhostLineup.label(role, read.playerName || name, read.trace.timeMs), ...(read.picture ? { picture: read.picture } : {}) } : null;
+        const ride = (role, read, name) => read ? { role, trace: read.trace, label: GhostLineup.label(role, read.playerName || name), ...(read.picture ? { picture: read.picture } : {}) } : null;
         const mine = async () => ride('pb', await own());
         let list = [];
         if (pick === 'record-own' || pick === 'record') {
@@ -219,7 +218,7 @@ class GhostRider {
         });
     }
 
-    // `trace` (GhostTrace), `label` the text over it (a name and a time), `role` its place in the lineup
+    // `trace` (GhostTrace), `label` the text over it (a name), `role` its place in the lineup
     constructor(scene, trace, { label = '', character = null, role = 'ghost', picture = '' } = {}) {
         // (its rider's picture, for the HUD's strip)
         this.picture = picture;
@@ -345,23 +344,52 @@ class GhostRider {
         });
     }
 
-    // The label: a name and a time on a small card over the rider
+    // The label: the rider's round picture, where they have one, and their name on a small card over them
     addLabel(text) {
         if (typeof document === 'undefined' || !document.createElement) return;
         const canvas = document.createElement('canvas');
-        canvas.width = 256;
-        canvas.height = 64;
+        canvas.width = 384;
+        canvas.height = 96;
         const g = canvas.getContext && canvas.getContext('2d');
         if (!g) return;
-        g.fillStyle = 'rgba(10, 24, 40, 0.6)';
-        g.fillRect(0, 8, 256, 48);
-        g.font = 'bold 28px system-ui, sans-serif';
-        g.fillStyle = this.look.text;
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText(text, 128, 33);
         const texture = new THREE.CanvasTexture(canvas);
         if (THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
+        const draw = (face) => {
+            const D = 80, pad = 16;
+            g.clearRect(0, 0, 384, 96);
+            g.font = 'bold 42px system-ui, sans-serif';
+            const room = 384 - 2 * pad - (face ? D : 0), wide = Math.min(room, g.measureText(text).width);
+            const card = wide + 2 * pad + (face ? D : 0), x = (384 - card) / 2;
+            g.fillStyle = 'rgba(10, 24, 40, 0.6)';
+            g.beginPath();
+            g.arc(x + 40, 48, 40, Math.PI / 2, Math.PI * 1.5);
+            g.arc(x + card - 40, 48, 40, -Math.PI / 2, Math.PI / 2);
+            g.closePath();
+            g.fill();
+            g.fillStyle = this.look.text;
+            g.textAlign = 'left';
+            g.textBaseline = 'middle';
+            g.fillText(text, x + pad + (face ? D - 4 : 0), 50, room);
+            if (face) {
+                g.save();
+                g.beginPath();
+                g.arc(x + 40, 48, 36, 0, Math.PI * 2);
+                g.clip();
+                g.drawImage(face, x + 4, 12, 72, 72);
+                g.restore();
+            }
+            texture.needsUpdate = true;
+        };
+        draw(null);
+        const url = typeof Avatar !== 'undefined' ? Avatar.url(this.picture) : '';
+        if (url && typeof Image !== 'undefined') {
+            const face = new Image();
+            // (a texture may only be made of a picture its server lets other pages read, which Google's does)
+            face.crossOrigin = 'anonymous';
+            face.referrerPolicy = 'no-referrer';
+            face.onload = () => { if (!this.disposed) draw(face); };
+            face.src = url;
+        }
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
         sprite.material.userData.ghost = true;
         sprite.scale.set(2.4, 0.6, 1);

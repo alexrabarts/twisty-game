@@ -7,6 +7,7 @@ class CrashWalls {
     static get REACH_M() { return 3; }
     static get REFRESH_M() { return 1; }
     static get LOST_M() { return 0.6; }
+    static get THROUGH_M() { return 1.3; }
     // How far apart the places are at which the houses and the rails are asked for, and how far each one looks
     static get ASK_M() { return 0.9; }
     // From the road's edge out: where a wall may begin
@@ -20,7 +21,7 @@ class CrashWalls {
         this.x = this.z = Infinity;
         // (the row of the road the body is at, asked of it: its own hint is not read outside it)
         this.index = typeof body.getSegmentSearchRange === 'function' ? body.getSegmentSearchRange(0).start : 0;
-        this.found = { nx: 0, ny: 0, nz: 0, deep: 0 };
+        this.found = { nx: 0, ny: 0, nz: 0, deep: 0, yields: null };
         this.mid = { x: 0, y: 0, z: 0 };
     }
 
@@ -37,7 +38,7 @@ class CrashWalls {
                 for (const w of [scenery.houseAt(px, pz, step * 0.72), typeof scenery.edgeAt === 'function' ? scenery.edgeAt(px, pz, step * 0.72) : null]) {
                     if (!w || w === true || seen.has(w)) continue;
                     seen.add(w);
-                    list.push({ box: true, x: w.x, z: w.z, cos: Math.cos(w.heading), sin: Math.sin(w.heading), across: w.across / 2, along: w.along / 2, top: w.top === undefined ? Infinity : w.top });
+                    list.push({ box: true, x: w.x, z: w.z, cos: Math.cos(w.heading), sin: Math.sin(w.heading), across: w.across / 2, along: w.along / 2, top: w.top === undefined ? Infinity : w.top, yields: w.yields || null });
                 }
             }
         }
@@ -93,15 +94,22 @@ class CrashWalls {
                 if (deep <= 0) continue;
                 nx = far > 1e-6 ? dx / far : 1; nz = far > 1e-6 ? dz / far : 0;
             } else if (w.box) {
-                const dx = x - w.x, dz = z - w.z, u = dx * w.cos - dz * w.sin, t = dx * w.sin + dz * w.cos;
-                const a = w.across + radius - Math.abs(u), b = w.along + radius - Math.abs(t);
-                if (a <= 0 || b <= 0) continue;
+                // (a rail that has bent stands where it was pushed to, and where it broke there is none: Barrier)
+                const off = w.yields && w.yields.at(x, z), wx = w.x + (off ? off.x : 0), wz = w.z + (off ? off.z : 0);
+                if (off && w.yields.open(x, z)) continue;
+                const dx = x - wx, dz = z - wz, u = dx * w.cos - dz * w.sin, t = dx * w.sin + dz * w.cos;
+                const b = w.along + radius - Math.abs(t);
+                if (b <= 0) continue;
                 // Out by the side the body's middle is on: a leg reaches through a thin wall and comes back the way it went
-                const ex = mid.x - w.x, ez = mid.z - w.z, mu = ex * w.cos - ez * w.sin, mt = ex * w.sin + ez * w.cos;
+                const ex = mid.x - wx, ez = mid.z - wz, mu = ex * w.cos - ez * w.sin, mt = ex * w.sin + ez * w.cos;
+                // (a rail is thinner than a fast bike's step: a place that is through it, its middle not, is in it)
+                const a = w.across + radius - (w.yields ? Math.sign(mu || 1) * u : Math.abs(u));
+                if (a <= 0 || (w.yields && a > CrashWalls.THROUGH_M)) continue;
                 const outU = Math.abs(mu) - w.across, outT = Math.abs(mt) - w.along;
                 if (Math.max(outU, outT) < -CrashWalls.LOST_M) continue;
                 const wayU = Math.sign(mu || 1), wayT = Math.sign(mt || 1), du = w.across + radius - wayU * u, dt = w.along + radius - wayT * t;
-                if (outU >= 0 && (outT < 0 || du <= dt) || (outT < 0 && outU >= outT)) { deep = du; nx = wayU * w.cos; nz = -wayU * w.sin; }
+                // (a rail goes on from post to post: it has no end between two lengths of it)
+                if (w.yields || outU >= 0 && (outT < 0 || du <= dt) || (outT < 0 && outU >= outT)) { deep = du; nx = wayU * w.cos; nz = -wayU * w.sin; }
                 else { deep = dt; nx = wayT * w.sin; nz = wayT * w.cos; }
             } else {
                 const dx = x - w.x, dz = z - w.z;
@@ -110,9 +118,11 @@ class CrashWalls {
                 if ((mid.x - w.x) * w.nx + (mid.z - w.z) * w.nz < -CrashWalls.LOST_M) continue;
                 nx = w.nx; nz = w.nz;
             }
-            const up = !flat && over < deep && over < 0.4, much = up ? over : deep;
+            // (onto a rail only what is over it already: it gives way before what comes at its side)
+            const up = !flat && over < deep && over < 0.4 && !(w.yields && mid.y < w.top + 0.1), much = up ? over : deep;
             if (much <= found.deep) continue;
             found.deep = much;
+            found.yields = up ? null : w.yields || null;
             found.nx = up ? 0 : nx; found.ny = up ? 1 : 0; found.nz = up ? 0 : nz;
         }
         return found.deep > 0 ? found : null;

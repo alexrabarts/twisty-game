@@ -3427,7 +3427,8 @@ void main() {`)
         this.nearStoneCount = 0;
         for (const held of this.perTile.values()) held.stones = 0;
         for (const e of all) {
-            if (e.drawn && e.mesh) {
+            // (a rail that is bent is drawn by its Barrier)
+            if (e.drawn && e.mesh && !e.q.ownPost) {
                 const mesh = e.near ? this.nearEdge('stones', e.q.piece) : e.mesh;
                 if (e.near && !homes.has(mesh)) homes.set(mesh, e.held);
                 const n = counts.get(mesh) || 0;
@@ -3437,7 +3438,7 @@ void main() {`)
                 this.stoneCount++;
                 if (e.near) this.nearStoneCount++;
             }
-            if (e.linkDrawn) {
+            if (e.linkDrawn && !e.q.ownLink) {
                 const closeLink = e.near && close.has(at(e.q.next)) && EdgeStyles.nearLink(e.q.link);
                 const mesh = closeLink ? this.nearEdge('stone-kerbs', e.q.link) : e.link;
                 if (closeLink && !homes.has(mesh)) homes.set(mesh, e.held);
@@ -3495,6 +3496,7 @@ void main() {`)
         const before = held.group.children.length;
         if (on) held.stoneSites = yield* this.plantStonesSteps(tile, held.group);
         else {
+            if (held.bent) Barrier.clear(this, held);
             for (const mesh of held.group.children.filter(o => o.name === 'stones' || o.name === 'stone-kerbs')) {
                 held.group.remove(mesh);
                 mesh.dispose();
@@ -3536,10 +3538,14 @@ void main() {`)
                 const link = EdgeStyles.LINKS[q.link];
                 if (!link || !link.solid) continue;
                 if (!q.wallBox) {
-                    const [up, , thick] = link.bars[0], dx = q.next.x - q.x, dz = q.next.z - q.z, seat = q.y + Scenery.STONE_SINK_M;
+                    const up = Math.max(...link.bars.map(bar => bar[0])), thick = link.bars[0][2], dx = q.next.x - q.x, dz = q.next.z - q.z, seat = q.y + Scenery.STONE_SINK_M;
                     q.wallBox = { x: q.x + dx / 2, z: q.z + dz / 2, heading: Math.atan2(dx, dz), along: Math.hypot(dx, dz), across: Math.max(thick, 0.2), top: Math.max(seat, q.next.y) + up, label: link.solid };
+                    // (a rail bends, and one that is no crash barrier breaks)
+                    if (typeof Barrier !== 'undefined' && Barrier.KINDS[link.solid]) q.wallBox.yields = new Barrier.Gives(this, held, q);
                 }
-                const w = q.wallBox, ox = x - w.x, oz = z - w.z, cos = Math.cos(w.heading), sin = Math.sin(w.heading);
+                const w = q.wallBox, off = w.yields && w.yields.at(x, z);
+                if (off && w.yields.open(x, z)) continue;
+                const ox = x - w.x - (off ? off.x : 0), oz = z - w.z - (off ? off.z : 0), cos = Math.cos(w.heading), sin = Math.sin(w.heading);
                 if (y < w.top && Math.abs(ox * cos - oz * sin) <= w.across / 2 + margin && Math.abs(ox * sin + oz * cos) <= w.along / 2 + margin) return w;
             }
         }
@@ -3636,6 +3642,7 @@ void main() {`)
             if (child.isInstancedMesh) child.dispose();
             else if (child.userData.footings || child.userData.tileOwned) child.geometry.dispose();
         });
+        if (held.bent) Barrier.clear(this, held);
         if (held.group.parent) held.group.parent.remove(held.group);
         this.houseInstances -= held.house;
         this.houseTriangles -= held.houseTriangles;

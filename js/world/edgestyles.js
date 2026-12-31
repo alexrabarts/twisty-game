@@ -56,12 +56,13 @@ class EdgeStyles {
             // (the granite's kerb is Scenery.kerbPart: the stone of the walls)
             kerb: null,
             // (`solid`: what a bike that meets it has ridden into, Scenery.edgeAt; the others it rides through.
+            // How a rail or a fence gives way: Barrier.KINDS
             // `stone`: drawn as the retaining walls are, in courses; `tall` goes on under the seat as the kerb's sides do)
             blocks: { bars: [[0.4, 2.4, 0.42]], colour: [0.6, 0.61, 0.62], out: 0, stone: true, solid: 'wall' },
             rubble: { bars: [[0.55, 2.55, 0.48]], colour: [0.4, 0.395, 0.385], out: 0, stone: true, solid: 'wall' },
             wBeam: { bars: [[0.6, 0.3, 0.06]], colour: [0.66, 0.67, 0.68], out: -0.08, solid: 'guardrail' },
-            timberRails: { bars: [[0.45, 0.12, 0.07], [0.88, 0.12, 0.07]], colour: [0.45, 0.35, 0.24], out: 0 },
-            tubes: { bars: [[0.5, 0.05, 0.05], [0.98, 0.05, 0.05]], colour: [0.49, 0.56, 0.62], out: 0 }
+            timberRails: { bars: [[0.45, 0.12, 0.07], [0.88, 0.12, 0.07]], colour: [0.45, 0.35, 0.24], out: 0, solid: 'fence' },
+            tubes: { bars: [[0.5, 0.05, 0.05], [0.98, 0.05, 0.05]], colour: [0.49, 0.56, 0.62], out: 0, solid: 'railing' }
         });
     }
 
