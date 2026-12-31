@@ -2189,7 +2189,10 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         // (a node whose every triangle is cut, as under a viaduct's pit, is in none of the land's own: it is lit by the
         // triangles it had, or the land round the pit took its normal as nothing and drew black)
         const unlit = new Set();
-        for (const [, own] of extra.smooth) for (const v of own) if (v < side * side && !(lit[v * 3] || lit[v * 3 + 1] || lit[v * 3 + 2])) unlit.add(v);
+        // (every such node, not the cut triangles' alone: over a tunnel the tile's skirt hangs from nodes whose land is
+        // clipped away, and a normal of no length is no number in the shader. It drew black specks in a line round each
+        // portal, which showed in the mist from 800 m)
+        for (let v = 0; v < side * side; v++) if (!(lit[v * 3] || lit[v * 3 + 1] || lit[v * 3 + 2])) unlit.add(v);
         for (const v of unlit) {
             const a = v % side, b = (v - a) / side, P = k => [positionsAll[k * 3], positionsAll[k * 3 + 1], positionsAll[k * 3 + 2]];
             let nx = 0, ny = 0, nz = 0;
@@ -2220,6 +2223,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 lit[to * 3] = lit[from * 3]; lit[to * 3 + 1] = lit[from * 3 + 1]; lit[to * 3 + 2] = lit[from * 3 + 2];
             }
         });
+        for (let v = 0; v < lit.length / 3; v++) if (!(lit[v * 3] || lit[v * 3 + 1] || lit[v * 3 + 2])) lit[v * 3 + 1] = 1;
         // A crown clump is lit as canopy seen from afar, mostly from above: a cone's own normals put half of every
         // clump in black shade and draw it as a spike
         const normals = geometry.attributes.normal.array;
