@@ -33,6 +33,14 @@ const BikeModels = (() => {
     dirt: "assets/bikes/dirt.glb",
     naked: "assets/bikes/naked.glb",
   };
+  // The bikes only the traffic rides and that stand at the stops (js/traffic.js, tools/blender/bikes/cruisers.py): a far
+  // file each, no detailed one, since nobody can choose them
+  const ROAD = Object.fromEntries(Object.entries({
+    road20_cruiser: { torsoLean: 0.1, kneeOut: 0.07, kneeForward: 0.2 },
+    road21_bobber: { torsoLean: -0.02, kneeOut: 0.08, kneeForward: 0.24 },
+    road22_bagger: { torsoLean: 0.02, kneeOut: 0.09, kneeForward: 0.28 },
+    road23_softail: { torsoLean: 0.0, kneeOut: 0.09, kneeForward: 0.28 },
+  }).map(([id, pose]) => [id, { id, kind: "naked", far: `assets/bikes/road/${id}.glb`, pose }]));
   const KINDS = Object.fromEntries(Object.entries(MODELS).map(([id, file]) => [id, { id, file, mirror: true }]));
   // The file each character's first bike is read from, by character id
   const BIKES = Object.fromEntries(CHARACTERS.map((character) => [character.id, entry(Vehicle.bikeOf(character)).file]));
@@ -55,7 +63,7 @@ const BikeModels = (() => {
 
   // What is known of a bike, by BIKE_MODELS id or kind
   function entry(id) {
-    return BIKE_MODELS[id] || KINDS[id] || KINDS.sport;
+    return BIKE_MODELS[id] || ROAD[id] || KINDS[id] || KINDS.sport;
   }
 
   // Parsed files, once they are in and made ready (prepare)
@@ -106,7 +114,7 @@ const BikeModels = (() => {
   // onto its axle (the middle of its tyre), where a file put it elsewhere
   function prepare(model, url) {
     // A far file keeps the handedness of the detail file it was made from
-    const known = [...Object.values(BIKE_MODELS), ...Object.values(KINDS)].find((bike) => bike.file === url || bike.far === url);
+    const known = [...Object.values(BIKE_MODELS), ...Object.values(ROAD), ...Object.values(KINDS)].find((bike) => bike.file === url || bike.far === url);
     const levels = model.groups && model.groups.has("lod0") ? ["lod0", "lod1"].filter((name) => model.groups.has(name)).map((name) => model.groups.get(name)) : [model];
     for (const level of levels) {
       if (known && known.mirror) mirror(level);
@@ -425,7 +433,7 @@ const BikeModels = (() => {
   // the hip set on the seat (the file's seat mark, or the entry's), the
   // hands and feet on its grips and pegs as for every bike
   function pose(riderSpec, id, level) {
-    const known = BIKE_MODELS[id];
+    const known = BIKE_MODELS[id] || ROAD[id];
     if (!known) return riderSpec;
     const spec = { ...riderSpec, ...known.pose };
     const mark = level.places.get("seat");
@@ -803,7 +811,7 @@ const BikeModels = (() => {
   function crew(bike) {
     const character = bike.character;
     const id = bike.model;
-    const known = BIKE_MODELS[id];
+    const known = BIKE_MODELS[id] || ROAD[id];
     if (!character || !known) return false;
     const attempt = () => apart(() => {
       try {
@@ -825,7 +833,7 @@ const BikeModels = (() => {
         const brakeLight = part(model, "brake_light", () => lens, fresh);
         const outfit = Vehicle.outfitOf(character);
         const kit = outfit ? outfit.kit : character.kit;
-        const spec = pose(Vehicle.riderSpec({ ...Vehicle.BIKES[Vehicle.kindOf(id)].seat, ...kit }, character, id), id, level);
+        const spec = pose(Vehicle.riderSpec({ ...Vehicle.BIKES[known.kind].seat, ...kit }, character, id), id, level);
         const seated = seat(spec, level, arrived.get(RIDER_FAR));
         const visorMaterial = seated.visor && seated.visor.material;
         merge(fresh, new Set([made.get("paint"), lens].filter(Boolean)));
@@ -887,7 +895,7 @@ const BikeModels = (() => {
   function parked(id, extra = {}) {
     const key = `${id}|${extra.box ? 1 : 0}|${extra.helmet ?? ""}`;
     if (stood.has(key)) return stood.get(key);
-    const known = BIKE_MODELS[id];
+    const known = BIKE_MODELS[id] || ROAD[id];
     const made = Promise.all([load(known.far), extra.helmet === undefined ? null : load(RIDER_FAR)]).then(([model, riders]) => apart(() => {
       const level = model.levels[0], lean = new THREE.Matrix4().makeRotationZ(-STAND_LEAN * Vehicle.LEFT), pieces = [];
       const plain = (hex, roughness, metalness) => ({ name: "bag", color: new THREE.Color(hex), roughness, metalness, transparent: false });
@@ -921,5 +929,5 @@ const BikeModels = (() => {
     return made;
   }
 
-  return { dress, parked, standIn, crew, crewBike, preload, preloadCrew, file, entry, MODELS, BIKES, RIDER, RIDER_FAR, LENGTHS, FAR };
+  return { dress, parked, standIn, crew, crewBike, preload, preloadCrew, file, entry, ROAD, MODELS, BIKES, RIDER, RIDER_FAR, LENGTHS, FAR };
 })();

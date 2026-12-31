@@ -75,6 +75,27 @@ describe('the far files', () => {
         }
     });
 
+    // Nobody can choose these, so there is no detailed file, and a rider may stop beside one at a stand: finer than a
+    // bike that only passes
+    test.each(Object.keys(BikeModels.ROAD))('%s, a bike of the traffic alone: its parts, the marks its rider sits on, its paint, on its tyres, within its own budget', async (id) => {
+        const { far: file } = BikeModels.ROAD[id];
+        const far = await SceneAssets.loadModel(file);
+        NODES.forEach(name => expect(far.meshes.has(name)).toBe(true));
+        ['grip', 'peg', 'seat'].forEach(mark => expect(far.places.has(mark)).toBe(true));
+        expect(far.meshes.get('body').some(({ material }) => material.name === 'paint')).toBe(true);
+        expect(levelTriangles(far)).toBeLessThanOrEqual(3200);
+        expect(statSync(new URL(file, root)).size).toBeLessThanOrEqual(96 * 1024);
+        for (const name of ['wheel_front', 'wheel_rear']) {
+            const box = far.meshes.get(name).reduce((all, { geometry }) => all.union(geometry.boundingBox), new THREE.Box3());
+            expect(Math.abs(box.min.y + far.places.get(name).y)).toBeLessThan(0.02);
+        }
+    });
+
+    test('every file of the road bikes is one of them', () => {
+        const files = readdirSync(new URL('assets/bikes/road/', root)).map(file => `assets/bikes/road/${file}`).sort();
+        expect(files).toEqual(Object.values(BikeModels.ROAD).map(bike => bike.far).sort());
+    });
+
     test('the light rider has every part and every cut of the rider, each a fraction of it, in a file within its budget', async () => {
         const near = await SceneAssets.loadModel(BikeModels.RIDER);
         const far = await SceneAssets.loadModel(BikeModels.RIDER_FAR);

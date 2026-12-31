@@ -33,8 +33,8 @@ over = lambda y: lambda f: f.calc_center_median().y > y
 def bars(body, xs, ys, count=4, mat="chrome", width=0.008):
     for n in range(count):
         x = xs[0] + (xs[1] - xs[0]) * (n + 0.7) / (count + 0.4)
-        for s in (-1, 1):
-            body.line("front", [(s * x, ys[0]), (s * x, ys[1])], width, mat)
+        # (a line clear of the middle is drawn on both sides)
+        body.line("front", [(x, ys[0]), (x, ys[1])], width, mat, lift=0.006)
 
 
 def slats(body, view, x, ys, width=0.012, mat="trim"):
@@ -76,7 +76,7 @@ class Coupe00:
         ("side", [(-2.28, 0.6), (-1.72, 0.57)], 0.03, "trim", dict(far=True)),
         ("side", [(1.72, 0.52), (2.1, 0.505)], 0.028, "trim"),
         ("side", [(-0.95, 0.505), (0.95, 0.5)], 0.03, "trim", dict(far=True)),
-        ("front", [(-0.76, 0.51), (-0.29, 0.51)], 0.028, "trim"), ("front", [(0.29, 0.51), (0.76, 0.51)], 0.028, "trim"),
+        ("front", [(0.29, 0.51), (0.76, 0.51)], 0.028, "trim"),
         ("rear", [(-0.76, 0.585), (0.76, 0.585)], 0.03, "trim", dict(far=True)),
         ("top", [(0.72, 0.74), (0.7, 1.2), (0.66, 1.8)], 0.006, "vent"),
         ("rear", [(0.6, 1.0), (0.55, 0.93), (0.44, 0.67), (0.4, 0.655), (0, 0.655)], 0.006, "vent"),
@@ -748,13 +748,13 @@ class Tiny:
         ("rear", [(-0.5, 0.92), (-0.5, 0.46), (0, 0.45), (0.5, 0.46), (0.5, 0.92)], 0.006, "vent"),
         ("top", [(-0.56, 0.78), (-0.54, 1.3), (0, 1.335), (0.54, 1.3), (0.56, 0.78)], 0.006, "vent"),
     ]
-    seats = dict(z0=-1.05, z1=0.66, floor=0.2, seats=[(0.29, 0.5, 0.0, 0.42), (-0.29, 0.5, 0.0, 0.42), (0, 0.42, -0.46, 0.95)], dash=(0.42, 0.82), shelf=0.8, wheel=(0.29, 0.8, 0.27))
+    seats = dict(z0=-1.05, z1=0.66, floor=0.2, seats=[(0.29, 0.5, 0.0, 0.42), (-0.29, 0.5, 0.0, 0.42), (0, 0.42, -0.46, 0.9)], dash=(0.42, 0.82), shelf=0.8, wheel=(0.29, 0.8, 0.27))
 
     def details(self, k, body, far):
         for z, y, w in ((1.42, 0.375, 1.16), (-1.555, 0.365, 1.16)):
             k.box((w, 0.085, 0.05), (0, y, z), "trim", bevel=0)
             for s in (-1, 1):
-                k.box((0.05, 0.085, 0.14), (s * (w / 2 + 0.005), y, z - (0.05 if z > 0 else -0.05)), "trim", bevel=0)
+                k.box((0.05, 0.091, 0.14), (s * (w / 2 + 0.005), y, z - (0.05 if z > 0 else -0.05)), "trim", bevel=0)
         body.plate("front", (0, 0.5), (0.44, 0.1))
         body.plate("rear", (0, 0.57), (0.44, 0.1))
         if far:

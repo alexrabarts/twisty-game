@@ -420,7 +420,7 @@ def scene():
 
 
 # The far file of the detailed bike at `path` (its `lod1`), written beside the detail folder
-def bike(path):
+def bike(path, wanted=BIKE_TARGET, budget=BIKE_BUDGET, most=BIKE_BYTES, lamps=False):
     scene()
     name = os.path.splitext(os.path.basename(path))[0]
     doc, binary = read(path)
@@ -459,7 +459,7 @@ def bike(path):
         shapes[target] = shape
     held = sum(len(tris) for tris in fixed.values()) + len(shapes["brake_light"].faces)
     loose = sum(len(shape.faces) for name, shape in shapes.items() if name != "brake_light")
-    share = min(1.0, (BIKE_TARGET - held) / max(1, loose))
+    share = min(1.0, (wanted - held) / max(1, loose))
     nodes, sources = {}, []
     for target, shape in shapes.items():
         names = merged(shape, colours)
@@ -467,6 +467,12 @@ def bike(path):
         # (a wheel's tyre, turned again, keeps its own material)
         rename.update({name: name for name, _ in fixed.get(target, [])})
         sources.append((raw[target], rename))
+        if lamps and target == "body":
+            # (a round lamp cut down with the rest comes out a diamond)
+            lit = [name == "headlight" for name in names]
+            glass, rest = shape.keep(lit), shape.keep([not yes for yes in lit])
+            nodes[target] = cut(rest, share, names=[n for n, yes in zip(names, lit) if not yes]) + cut(glass, 1.0)
+            continue
         nodes[target] = cut(shape, 1.0 if target == "brake_light" else share, names=names) + fixed.get(target, [])
     matched(nodes, sources, colours)
     nodes = {target: (places[target], tris) for target, tris in nodes.items()}
@@ -478,10 +484,10 @@ def bike(path):
     counts = {n: len(tris) for n, (_, tris) in nodes.items()}
     total = sum(counts.values())
     print(f"far/{name}.glb: {total} triangles, {size} bytes", counts)
-    if total > BIKE_BUDGET:
-        raise SystemExit(f"{out}: {total} triangles is over the budget of {BIKE_BUDGET}")
-    if size > BIKE_BYTES:
-        raise SystemExit(f"{out}: {size} bytes is over the budget of {BIKE_BYTES}")
+    if total > budget:
+        raise SystemExit(f"{out}: {total} triangles is over the budget of {budget}")
+    if size > most:
+        raise SystemExit(f"{out}: {size} bytes is over the budget of {most}")
     return out
 
 
