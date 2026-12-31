@@ -37,6 +37,8 @@ class RailMesh {
     // A wall holds the bed where the land is this far under its edge and no bank reaches it, and this many intervals on
     static get HOLD_M() { return 0.8; }
     static get HOLD_N() { return 2; }
+    static get WALL_GAP() { return 8; }
+    static get BANK_PAD() { return 3; }
     // A bridge's abutment runs this far along the track, half of it under the deck
     static get ABUTMENT_M() { return 8; }
     // No mast within this of a level crossing
@@ -277,7 +279,7 @@ class RailMesh {
         const F = WorldRail.FLAG, out = { positions: [], colours: [] }, done = new Set();
         for (const { pc, i, d } of this.rail.near(cx, cz, RailMesh.DETAIL_M)) {
             const key = `${pc.id}:${i}`;
-            if (done.has(key) || pc.f[i] & (F.tunnel | F.crossing)) continue;
+            if (done.has(key) || pc.f[i] & (F.tunnel | F.crossing | F.under)) continue;
             done.add(key);
             this.sleepers(out, pc, i, d < RailMesh.SLEEPER_SIDES_M);
             this.rails(out, pc, i, false, true);
@@ -303,13 +305,13 @@ class RailMesh {
             const f = pc.f[i];
             // a portal at sample i (a tunnel starts or ends there)
             if (i > 0 && tube(i) !== tube(i - 1) && !(pc.shared && pc.shared.has(i))) this.portal(out, pc, i, tube(i) ? 1 : -1);
-            if (f & F.tunnel) continue;
+            if (f & (F.tunnel | F.under)) continue;
             if (lv === 1) {
                 // the far strip: the bed's top and its slopes in spans that end at every FAR_STEP samples, and wherever the
                 // kind of track changes or the near level begins. (Spans that started only at the steps left the rest of
                 // a step out after a bridge's end, a tunnel's mouth and the near level: decks ended in the air)
                 if (i < farEnd) continue;
-                const kind = F.bridge | F.gallery;
+                const kind = F.bridge | F.gallery | F.under;
                 let j = i + 1;
                 while (j < pc.n - 1 && j % RailMesh.FAR_STEP !== 0 && !(pc.f[j] & F.tunnel) && (pc.f[j] & kind) === (f & kind) && level(j) === 1) j++;
                 farEnd = j;
@@ -342,7 +344,7 @@ class RailMesh {
         // switch with no cut face, and a dead end is a sloped heap
         for (const end of [0, pc.n - 1]) {
             const k = end === 0 ? 0 : pc.n - 2;
-            if (pc.f[k] & (F.tunnel | F.bridge | F.crossing)) continue;
+            if (pc.f[k] & (F.tunnel | F.bridge | F.crossing | F.under)) continue;
             if (Math.hypot(pc.x[end] - cx, pc.z[end] - cz) > RailMesh.NEAR_M) continue;
             this.bedEnd(out, pc, end, end === 0 ? -1 : 1);
             if (this.rail.openEnds && this.rail.openEnds.has(`${pc.id}:${end}`)) this.buffer(out, pc, end, end === 0 ? -1 : 1);
@@ -361,8 +363,11 @@ class RailMesh {
     }
 
     // The tracks' lateral offsets at a sample (one track, or two of a double)
-    static tracks(pc, i) {
-        return pc.f[i] & WorldRail.FLAG.double ? [-pc.section.trackGap / 2, pc.section.trackGap / 2] : [0];
+    // `t`: that share of the way to the next sample
+    static tracks(pc, i, t = 0) {
+        if (!(pc.f[i] & WorldRail.FLAG.double)) return [0];
+        const g = pc.gap ? pc.gap[i] + (pc.gap[Math.min(pc.n - 1, i + 1)] - pc.gap[i]) * t : pc.section.trackGap / 2;
+        return [-g, g];
     }
 
     // The ballast bed of segment i: a skirt down past the formation either side (the land may lie lower between its
@@ -432,18 +437,42 @@ class RailMesh {
             const fr = RailMesh.frame(pc, k, t), form = pc.formation[k] + (t ? (pc.formation[k + 1] - pc.formation[k]) * t : 0), share = (pc.s[k] + (t ? (pc.s[k + 1] - pc.s[k]) * t : 0) - pc.s[i]) / (pc.s[j] - pc.s[i] || 1), drop = da + (db - da) * share;
             return { fr, drop, form, open: open(fr), ...(hold === null ? this.bankRun(fr, sgn, half, form, drop) : { run: 0, road: null }) };
         };
-        const rows = [];
+        // (and the rows of BANK_PAD intervals before and after, for the runs alone: laid by itself, each stretch began at a
+        // width of its own, and at the side of an opening the bank stood off the wall with a gap between)
+        const rows = [], F = WorldRail.FLAG, shut = F.tunnel | F.bridge | F.crossing | F.gallery | F.under;
+        const beside = k => {
+            const fr = RailMesh.frame(pc, k), form = pc.formation[k], q = Math.min(k, pc.n - 2);
+            return { fr, drop: k < i ? da : db, form, open: open(fr), ...(this.holdLow(pc, q, q + 1, sgn) === null ? this.bankRun(fr, sgn, half, form, k < i ? da : db) : { run: 0, road: null }) };
+        };
+        const pad = (from, way) => { const out = []; if (this.roads && hold === null) for (let k = from; k >= 0 && k < pc.n && out.length < RailMesh.BANK_PAD && !(pc.f[Math.min(k, pc.n - 2)] & shut); k += way) out.push([k, beside(k)]); return out; };
+        const before = pad(i - 1, -1), after = pad(j + 1, 1);
+        // (the metres between two of them, as rows: a run changes by a metre a metre)
+        const spread = (a, b, m) => Array.from({ length: Math.max(0, Math.ceil(m) - 1) }, (_, q) => { const t = (q + 1) / Math.ceil(m), n = t < 0.5 ? a : b; return { ...n, run: a.run + (b.run - a.run) * t }; });
         for (let k = i; k <= j; k++) {
             rows.push(row(k));
             const n = k < j && this.roads ? Math.ceil(pc.s[k + 1] - pc.s[k]) : 1;
             for (let m = 1; m < n; m++) rows.push(row(k, m / n));
         }
+        let first = 0, own = rows.length;
+        for (const [q, [k, r]] of before.entries()) { const next = rows[0], fill = spread(r, next, pc.s[q ? before[q - 1][0] : i] - pc.s[k]); rows.unshift(r, ...fill); first += 1 + fill.length; }
+        for (const [q, [k, r]] of after.entries()) rows.push(...spread(rows.at(-1), r, pc.s[k] - pc.s[q ? after[q - 1][0] : j]), r);
         // (a bank runs out no faster than its bed goes along: one that starts beside a wall widens from it)
         for (let k = 1; k < rows.length; k++) rows[k].run = Math.min(rows[k].run, rows[k - 1].run + 1);
         for (let k = rows.length - 2; k >= 0; k--) rows[k].run = Math.min(rows[k].run, rows[k + 1].run + 1);
         // (each row no further out than the rows beside it: between two the wall cut a corner off a road that runs aslant)
         const near = rows.some(r => r.road !== null || r.open), runs = rows.map((r, k) => Math.min(r.run, rows[k - 1]?.run ?? Infinity, rows[k + 1]?.run ?? Infinity));
         if (near) rows.forEach((r, k) => { r.run = runs[k]; r.road = r.road ?? rows[k - 1]?.road ?? rows[k + 1]?.road ?? null; });
+        // (a wall along a road goes on over a gap of WALL_GAP rows: the bank met the land there for a metre or two, and the
+        // wall had a notch in it)
+        if (near && hold === null) for (let k = 1; k < rows.length; k++) {
+            if (rows[k].road !== null || rows[k - 1].road === null) continue;
+            let to = k;
+            while (to < rows.length && rows[to].road === null && to - k < RailMesh.WALL_GAP) to++;
+            if (to >= rows.length || rows[to].road === null) continue;
+            for (let m = k; m < to; m++) { const t = (m - k + 1) / (to - k + 1); rows[m].road = rows[k - 1].road + (rows[to].road - rows[k - 1].road) * t; rows[m].run = Math.min(rows[m].run, rows[k - 1].run + (rows[to].run - rows[k - 1].run) * t); }
+        }
+        rows.splice(first + own);
+        rows.splice(0, first);
         const colour = p => (this.colourAt && this.colourAt(p[0], p[2])) || RoadMesh.APRON_LINEAR;
         const top = r => RailMesh.at(r.fr, sgn * half, r.form), foot = r => RailMesh.at(r.fr, sgn * (half + r.run), r.form - r.run / 1.5);
         // The land under each foot: a foot over it stands on a wall
@@ -459,6 +488,12 @@ class RailMesh {
                 // The road goes through under the track: the deck's edge alone
                 const da = a.open || b.open, db = b.open || a.open;
                 RailMesh.quad(out, [ta[0], ta[1] - da, ta[2]], [tb[0], tb[1] - db, tb[2]], tb, ta, RailMesh.COLOUR.concrete);
+                // (and the bank's own end beside the opening's face, out to its foot: it was open between the two)
+                const end = a.open ? b : a;
+                if (!end.open && end.run > 0.02) {
+                    const t = top(end), f = foot(end), y = Math.min(low(end), end.fr.y + end.form - RailMesh.EMBANK_M);
+                    RailMesh.coursed(out, [t[0], y, t[2]], [f[0], y, f[2]], f, t, RailMesh.COLOUR.stone, 0.6);
+                }
                 continue;
             }
             const pa = foot(a), pb = foot(b);
@@ -512,16 +547,36 @@ class RailMesh {
         const tile = S.sleeper[3] * 8, lo = pc.gauge === 'standard' ? 0 : 0.5;
         const va = pc.s[i] / tile, vb = pc.s[j] / tile;
         const col = RailMesh.tint([1, 1, 1], pc.x[i], pc.z[i], 0.04);
-        const strip = (u0, u1, uv0, uv1) => {
-            const cut = ([lo, hi]) => [Math.min(u1, Math.max(u0, lo)), Math.max(u0, Math.min(u1, Math.max(lo, hi)))];
-            const [a0, a1] = cut(ca), [b0, b1] = cut(cb), uv = u => uv0 + (uv1 - uv0) * (u - u0) / (u1 - u0);
+        // (from u0 to u1 at sample i and w0 to w1 at j; `side`: -1, 1 the half a track of two may lie in, where they run
+        // together, 0 for all of it)
+        const strip = (u0, u1, w0, w1, uv0, uv1, side = 0, on = 0) => {
+            const cut = ([lo, hi], u0, u1) => {
+                if (side < 0) hi = Math.min(hi, 0); else if (side > 0) lo = Math.max(lo, 0);
+                return [Math.min(u1, Math.max(u0, lo)), Math.max(u0, Math.min(u1, Math.max(lo, hi)))];
+            };
+            const [a0, a1] = cut(ca, u0, u1), [b0, b1] = cut(cb, w0, w1), uv = (u, p, q) => uv0 + (uv1 - uv0) * (u - p) / (q - p);
             if (a1 - a0 < 0.01 && b1 - b0 < 0.01) return;
             const pts = [RailMesh.at(a, a0, S.ballastY), RailMesh.at(b, b0, S.ballastY), RailMesh.at(b, b1, S.ballastY), RailMesh.at(a, a1, S.ballastY)];
-            const uvs = [[uv(a0), va], [uv(b0), vb], [uv(b1), vb], [uv(a1), va]];
+            const uvs = [[uv(a0, u0, u1), va + on], [uv(b0, w0, w1), vb + on], [uv(b1, w0, w1), vb + on], [uv(a1, u0, u1), va + on]];
             for (const k of [0, 1, 2, 0, 2, 3]) { T.positions.push(...pts[k]); T.colours.push(...col); T.uvs.push(...uvs[k]); }
         };
-        for (const u of RailMesh.tracks(pc, i)) strip(u - S.topHalf, u + S.topHalf, lo + 0.002, lo + 0.498);
-        if (pc.f[i] & WorldRail.FLAG.double) strip(-S.trackGap / 2 + S.topHalf, S.trackGap / 2 - S.topHalf, lo + 0.002, lo + 0.03);
+        const ua = RailMesh.tracks(pc, i), ub = RailMesh.tracks(pc, j - 1, 1), T2 = S.topHalf;
+        ua.forEach((u, k) => strip(u - T2, u + T2, ub[k] - T2, ub[k] + T2, lo + 0.002, lo + 0.498, ua.length > 1 ? k * 2 - 1 : 0));
+        if (ua.length > 1) {
+            const wide = S.trackGap / 2 + T2;
+            // (the tile's own margin of bare stones is a hand wide: laid side by side, each a little further on, every
+            // other one turned. One of it over the whole middle was drawn out into long streaks)
+            const BAND = 0.028 * 2 * T2 / 0.496, bare = (u0, u1, w0, w1) => {
+                const n = Math.max(1, Math.round(Math.max(u1 - u0, w1 - w0) / BAND)), part = (p, q, k) => p + (q - p) * k / n;
+                for (let k = 0; k < n; k++) strip(part(u0, u1, k), part(u0, u1, k + 1) + 1e-5, part(w0, w1, k), part(w0, w1, k + 1) + 1e-5, ...(k % 2 ? [lo + 0.03, lo + 0.002] : [lo + 0.002, lo + 0.03]), 0, k * 0.37);
+            };
+            if (ua[1] > T2 || ub[1] > T2) bare(Math.min(0, ua[0] + T2), Math.max(0, ua[1] - T2) + 1e-4, Math.min(0, ub[0] + T2), Math.max(0, ub[1] - T2) + 1e-4);
+            // (and plain ballast outside the two where they draw together, out to the bed's own top)
+            if (wide - ua[1] - T2 > 0.02 || wide - ub[1] - T2 > 0.02) for (const sgn of [-1, 1]) {
+                const a0 = sgn * (ua[1] + T2), b0 = sgn * (ub[1] + T2), e = sgn * (wide + 1e-4);
+                bare(Math.min(a0, e), Math.max(a0, e), Math.min(b0, e), Math.max(b0, e));
+            }
+        }
     }
 
 
@@ -551,7 +606,7 @@ class RailMesh {
             const pad = own + top;
             if (fr.x < q.box[0] - pad || fr.x > q.box[2] + pad || fr.z < q.box[1] - pad || fr.z > q.box[3] + pad) continue;
             for (let k = 0; k + 1 < q.n; k++) {
-                if (q.f[k] & (F.tunnel | F.crossing)) continue;
+                if (q.f[k] & (F.tunnel | F.crossing | F.under)) continue;
                 // (where the other track crosses the line square to this one at its sample)
                 const d0 = (q.x[k] - fr.x) * fx + (q.z[k] - fr.z) * fz, d1 = (q.x[k + 1] - fr.x) * fx + (q.z[k + 1] - fr.z) * fz;
                 if (d0 * d1 > 0 || d0 === d1) continue;
@@ -612,7 +667,7 @@ class RailMesh {
         for (let s = (Math.ceil(s0 / spacing - 0.5) + 0.5) * spacing; s < s1; s += spacing) {
             const t = (s - s0) / (s1 - s0);
             const fr = RailMesh.frame(pc, i, t);
-            for (const u of RailMesh.tracks(pc, i)) {
+            for (const u of RailMesh.tracks(pc, i, t)) {
                 // (the top and the two long faces: the ends and the underside lie in the ballast)
                 const col = RailMesh.tint(colour, fr.x + u, fr.z, 0.07), y0 = pc.section.ballastY - 0.04, y1 = y0 + 0.04 + RailMesh.SLEEPER_UP_M;
                 const fx = Math.sin(fr.heading) * wide / 2, fz = Math.cos(fr.heading) * wide / 2;
@@ -645,16 +700,17 @@ class RailMesh {
         const on = (fr, u) => { const p = RailMesh.at(fr, u, 0); return [p[0], this.crossingY(p[0], p[2], p[1]) + RailMesh.FLUSH_UP_M, p[2]]; };
         for (let m = 0; m < n; m++) {
             const a = RailMesh.frame(pc, i, m / n), b = RailMesh.frame(pc, i, (m + 1) / n);
-            for (const u of RailMesh.tracks(pc, i)) for (const sgn of [-1, 1]) {
-                const u0 = u + sgn * g - 0.035, u1 = u0 + 0.07;
-                RailMesh.quad(out, on(a, u0), on(b, u0), on(b, u1), on(a, u1), C.railHead);
-            }
+            const ua = RailMesh.tracks(pc, i, m / n), ub = RailMesh.tracks(pc, i, (m + 1) / n);
+            ua.forEach((u, k) => { for (const sgn of [-1, 1]) {
+                const u0 = u + sgn * g - 0.035, u1 = u0 + 0.07, w0 = ub[k] + sgn * g - 0.035, w1 = w0 + 0.07;
+                RailMesh.quad(out, on(a, u0), on(b, w0), on(b, w1), on(a, u1), C.railHead);
+            } });
             // Between the asphalt's edge and the ballast a slab carries them: they hung over the grass there
-            for (const u of RailMesh.tracks(pc, i)) {
-                const mid = RailMesh.at(a, u, 0), next = RailMesh.at(b, u, 0);
+            for (const [k, u] of ua.entries()) {
+                const v = ub[k], mid = RailMesh.at(a, u, 0), next = RailMesh.at(b, v, 0);
                 if (this.roadY(mid[0], mid[2], mid[1]) !== null && this.roadY(next[0], next[2], next[1]) !== null) continue;
                 const w = g + 0.6, top = (fr, v) => { const p = on(fr, v); return [p[0], p[1] - 0.03, p[2]]; }, foot = p => { const land = this.landAt(p[0], p[2]); return [p[0], Math.min(p[1] - 0.3, land === null ? p[1] : land - 0.1), p[2]]; };
-                const al = top(a, u - w), ar = top(a, u + w), bl = top(b, u - w), br = top(b, u + w);
+                const al = top(a, u - w), ar = top(a, u + w), bl = top(b, v - w), br = top(b, v + w);
                 RailMesh.quad(out, al, bl, br, ar, C.panel);
                 RailMesh.quad(out, foot(al), foot(bl), bl, al, C.panel);
                 RailMesh.quad(out, ar, br, foot(br), foot(ar), C.panel);
@@ -669,11 +725,12 @@ class RailMesh {
         if (flush) return this.flushRails(out, pc, i);
         const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, i + 1);
         const head = 0.07, high = 0.16, top = 0;
-        for (const u of RailMesh.tracks(pc, i)) {
+        const ub = RailMesh.tracks(pc, i, 1);
+        for (const [k, u] of RailMesh.tracks(pc, i).entries()) {
             for (const sgn of [-1, 1]) {
-                const r = u + sgn * pc.section.gauge / 2;
-                RailMesh.quad(out, RailMesh.at(a, r - head / 2, top), RailMesh.at(b, r - head / 2, top), RailMesh.at(b, r + head / 2, top), RailMesh.at(a, r + head / 2, top), C.railHead);
-                if (sides) for (const side of [-1, 1]) RailMesh.quad(out, RailMesh.at(a, r + side * head / 2, top - high), RailMesh.at(b, r + side * head / 2, top - high), RailMesh.at(b, r + side * head / 2, top), RailMesh.at(a, r + side * head / 2, top), C.railSide);
+                const r = u + sgn * pc.section.gauge / 2, q = ub[k] + sgn * pc.section.gauge / 2;
+                RailMesh.quad(out, RailMesh.at(a, r - head / 2, top), RailMesh.at(b, q - head / 2, top), RailMesh.at(b, q + head / 2, top), RailMesh.at(a, r + head / 2, top), C.railHead);
+                if (sides) for (const side of [-1, 1]) RailMesh.quad(out, RailMesh.at(a, r + side * head / 2, top - high), RailMesh.at(b, q + side * head / 2, top - high), RailMesh.at(b, q + side * head / 2, top), RailMesh.at(a, r + side * head / 2, top), C.railSide);
             }
         }
     }
@@ -682,9 +739,10 @@ class RailMesh {
     rack(out, pc, i) {
         const C = RailMesh.COLOUR;
         const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, i + 1);
-        for (const u of RailMesh.tracks(pc, i)) {
-            for (const w of [-0.06, 0.06]) RailMesh.quad(out, RailMesh.at(a, u + w, -0.12), RailMesh.at(b, u + w, -0.12), RailMesh.at(b, u + w, 0.03), RailMesh.at(a, u + w, 0.03), C.rack);
-            RailMesh.quad(out, RailMesh.at(a, u - 0.06, 0.03), RailMesh.at(b, u - 0.06, 0.03), RailMesh.at(b, u + 0.06, 0.03), RailMesh.at(a, u + 0.06, 0.03), C.railSide);
+        const ub = RailMesh.tracks(pc, i, 1);
+        for (const [k, u] of RailMesh.tracks(pc, i).entries()) {
+            for (const w of [-0.06, 0.06]) RailMesh.quad(out, RailMesh.at(a, u + w, -0.12), RailMesh.at(b, ub[k] + w, -0.12), RailMesh.at(b, ub[k] + w, 0.03), RailMesh.at(a, u + w, 0.03), C.rack);
+            RailMesh.quad(out, RailMesh.at(a, u - 0.06, 0.03), RailMesh.at(b, ub[k] - 0.06, 0.03), RailMesh.at(b, ub[k] + 0.06, 0.03), RailMesh.at(a, u + 0.06, 0.03), C.railSide);
         }
     }
 
@@ -733,10 +791,11 @@ class RailMesh {
         const w = Math.max(0.015, dist * 0.0009);
         const catenary = pc.f[i] & WorldRail.FLAG.gallery ? Math.min(W.catenaryY, tubeRoof) : W.catenaryY;
         const ta = this.lineTop(pc, i), tb = this.lineTop(pc, i + 1);
-        for (const u of RailMesh.tracks(pc, i)) {
+        const ub = RailMesh.tracks(pc, i, 1);
+        for (const [k, u] of RailMesh.tracks(pc, i).entries()) {
             for (const [y, under] of near ? [[W.contactY, 0.12], [catenary, 0]] : [[W.contactY, 0.12]]) {
                 const ya = Math.min(y, ta - under), yb = Math.min(y, tb - under);
-                RailMesh.quad(out, RailMesh.at(a, u, ya - w), RailMesh.at(b, u, yb - w), RailMesh.at(b, u, yb + w), RailMesh.at(a, u, ya + w), C.wire);
+                RailMesh.quad(out, RailMesh.at(a, u, ya - w), RailMesh.at(b, ub[k], yb - w), RailMesh.at(b, ub[k], yb + w), RailMesh.at(a, u, ya + w), C.wire);
             }
         }
         if (pc.f[i] & WorldRail.FLAG.gallery) return;
@@ -746,7 +805,7 @@ class RailMesh {
         if (Math.floor(pc.s[i + 1] / W.mastM) === Math.floor(pc.s[i] / W.mastM)) return;
         const t = (Math.floor(pc.s[i + 1] / W.mastM) * W.mastM - pc.s[i]) / (pc.s[i + 1] - pc.s[i]);
         const fr = RailMesh.frame(pc, i, t);
-        const tracks = RailMesh.tracks(pc, i);
+        const tracks = RailMesh.tracks(pc, i, t);
         const u = tracks[tracks.length - 1] + pc.section.bedHalf + 0.5;
         const foot = RailMesh.at(fr, u, pc.section.formationY);
         // (no mast on another track's bed: the next track's side, else none)
@@ -811,8 +870,13 @@ class RailMesh {
         for (let t = -M; t <= M; t += 0.5) if (inRoad(t)) from = t + 0.5;
         // (the road under the bed itself: the opening has its own faces, `underpass`)
         if (from > M - 1) return;
-        const mid = (from + M) / 2;
-        RailMesh.box(out, fr.x + fx * mid, (top + bottom) / 2, fr.z + fz * mid, half * 2, top - bottom, M - from, fr.heading, RailMesh.tint(C.stone, fr.x, fr.z, 0.04));
+        // (its top goes up and down with the track: a level one stood out of a rack line's bed as a step)
+        const col = RailMesh.tint(C.stone, fr.x, fr.z, 0.04), level = t => WorldRail.pointAt(pc, Math.max(0, Math.min(pc.s[pc.n - 1], pc.s[i] + t * land1))).y + pc.section.formationY - 0.04;
+        const cut = t => [[-1, bottom], [1, bottom], [1, level(t)], [-1, level(t)]].map(([u, y]) => [fr.x + fx * t + fr.rx * half * u, y, fr.z + fz * t + fr.rz * half * u]);
+        const [a, b] = [cut(from), cut(M)];
+        for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; RailMesh.quad(out, a[k], a[n], b[n], b[k], col); }
+        RailMesh.quad(out, a[0], a[1], a[2], a[3], col);
+        RailMesh.quad(out, b[1], b[0], b[3], b[2], col);
     }
 
     // The roof of a tunnel's drawn part at the portal at sample i: the section's, or lower where a road runs close over it, with

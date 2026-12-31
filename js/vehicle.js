@@ -3375,6 +3375,8 @@ class Vehicle {
         }
         const gripTune = this.gripTune();
         if (gripTune !== 1) lateralFriction *= gripTune;
+        // (a rider of the group may have a stronger engine than its bike: Traffic.GROUP.keepUp)
+        if (this.enginePull) acceleration *= this.enginePull;
         return { ...multipliers, lateralFriction, brakeForce, acceleration };
     }
 

@@ -19,7 +19,7 @@ class StopFurniture {
     static get DROP() { return { outM: 5, lowM: 1.4, keepM: 0.8, leastM: 6, clearM: 1.6, joinM: 8 }; }
     static get BANK() { return { outM: 14, highM: 6, leastM: 8, clearM: 2.5, footM: 11 }; }
     static get STEEL() { return [0.36, 0.36, 0.35]; }
-    static get RAIL() { return { everyM: 2, topM: 1.12, tubeR: 0.045, leanM: 0.2, beam: [0.42, 0.74], stakeEvery: 4, inM: 0.25 }; }
+    static get RAIL() { return { everyM: 2, topM: 1.12, tubeR: 0.045, leanM: 0.2, beam: [0.42, 0.74], steelM: 0.012, stakeEvery: 4, inM: 0.25 }; }
     static get PANEL() { return { everyM: 2.1, topM: 1.32, tubeR: 0.03, board: [0.84, 1.26], board_: [0.66, 0.66, 0.65], tube: [0.42, 0.43, 0.43], inM: 0.35, gateM: 7 }; }
     static get WALL() { return { color: [0.36, 0.35, 0.32], liftM: 1.55, panelM: 5, thickM: 0.45, lean: 0.12, stepM: 1 }; }
     static get ROCK() { return { stepM: 0.8, rows: 16, highM: 12, outM: 0.55 }; }
@@ -161,7 +161,9 @@ class StopFurniture {
             const c = steel.map(v => v * (k === 1 || k === 4 ? 1.12 : k === 0 || k === 3 ? 0.86 : 1));
             const a = lift(posts[i], profile[k][1], profile[k][0]), b = lift(posts[i + 1], profile[k][1], profile[k][0]), d = lift(posts[i], profile[k + 1][1], profile[k + 1][0]), e = lift(posts[i + 1], profile[k + 1][1], profile[k + 1][0]);
             RoadMesh.quad(out, a, b, e, d, c);
-            RoadMesh.quad(out, d, e, b, a, c);
+            // (the other face the steel's thickness behind it: in one plane the two flickered through each other)
+            const back = [posts[i], posts[i + 1]].map(q => v => [v[0] + q.ox * R.steelM, v[1], v[2] + q.oz * R.steelM]);
+            RoadMesh.quad(out, back[0](d), back[1](e), back[1](b), back[0](a), c);
         }
         return StopFurniture.solids(posts, 'guard rail');
     }

@@ -185,6 +185,7 @@ const GFX_SKY_BAKE_FRAGMENT = `
     uniform float uGlow;
     uniform float uCoverage;
     uniform float uCumulus;
+    uniform float uTowers;
     uniform float uTime;
     varying vec2 vUv;
 
@@ -240,6 +241,26 @@ const GFX_SKY_BAKE_FRAGMENT = `
         b += (ringNoise(q * 9.0, scale * 9.0) - 0.5) * 0.09 + (ringNoise(q * 19.0, scale * 19.0) - 0.5) * 0.06;
         return min(min((1.0 - h) * 0.8, grown * 1.3) + (b - 0.78) * 1.9, (at.y - foot + 0.16 * (b - 0.72)) * 9.0);
     }
+    // A cumulonimbus: 'dx' from its middle and 'y' over the horizon (radians), 'wide' half its width, 'top' where its
+    // anvil spreads. How deep into it, as cumulus(). Heaps on heaps that lean on one another up to the anvil, which is
+    // ice: smooth, drawn out down the wind, its edge in streaks
+    vec2 tower(float dx, float y, float wide, float top, float seed) {
+        float h = y / top;
+        if (h < 0.0 || h > 1.3 || abs(dx) > wide * 4.2) return vec2(-1.0, 0.0);
+        vec2 q = vec2(dx / wide * 1.7 + seed, h * top / wide * 1.7 + seed * 3.1);
+        float lean = (gfxFbm(vec2(h * 2.2 + seed, seed)) - 0.5) * wide * 0.9;
+        float wander = (gfxFbm(q * 0.9) - 0.5) * wide;
+        // (a broad foot of lesser heaps, a waist, and the head that boils up under the anvil)
+        float half0 = wide * (0.78 + 0.85 * (1.0 - smoothstep(0.0, 0.5, h)) + 0.2 * smoothstep(0.5, 0.85, h));
+        float b = billow(q * 1.6, 4096.0);
+        float body = min((half0 - abs(dx - lean - wander * 0.5)) / wide * 1.15, (1.02 - h) * 3.2) + (b - 0.78) * 1.5;
+        float along = (dx - lean) / wide - 0.3;
+        float spread = smoothstep(0.74, 0.93, h) * mix(1.45, 2.1, step(0.0, along));
+        float streak = gfxFbm(vec2(dx / wide * 0.8 + seed, h * 9.0)) - 0.5;
+        float roof = 1.03 + 0.05 * streak;
+        float ice = min(min((spread + 0.35 - abs(along)) * 0.55, (h - 0.76 - 0.07 * abs(along)) * 6.0), (roof - 0.03 * abs(along) - h) * 9.0) + streak * 0.6;
+        return vec2(max(body, ice), smoothstep(-0.1, 0.25, ice - body));
+    }
 
     void main() {
         float azimuth = (vUv.x * 2.0 - 1.0) * 3.14159265;
@@ -262,7 +283,7 @@ const GFX_SKY_BAKE_FRAGMENT = `
         if (uCoverage > 0.001) {
             vec2 cuv = d.xz / (up + 0.14) * 1.15 + vec2(uTime * 0.006, uTime * 0.0035);
             float n = gfxFbm(cuv);
-            float lo = 1.0 - uCoverage;
+            float lo = 1.0 - uCoverage * (1.0 - 0.45 * uTowers);
             cloudDensity = smoothstep(lo - 0.08, lo + 0.22, n * 1.15);
             // Self-shadowing: compare against a sample taken toward the sun
             vec2 toSun = normalize(uSunDir.xz + vec2(0.0001)) * 0.22;
@@ -273,6 +294,35 @@ const GFX_SKY_BAKE_FRAGMENT = `
             cloud += uGlowColor * uGlow * pow(sunDot, 7.0) * 0.55 * (1.0 - cloudDensity * 0.6);
             cloudDensity *= smoothstep(0.015, 0.2, up);
             sky = mix(sky, cloud, cloudDensity);
+        }
+
+        // Storm clouds far off, over the ridges: five of them, each with its own size, behind the fair-weather ones
+        if (uTowers > 0.001 && elevation < 0.72) {
+            float side = sin(atan(uSunDir.x, uSunDir.z) - azimuth);
+            for (int i = 0; i < 5; i++) {
+                float n = float(i), seed = 3.7 + n * 7.9;
+                // (turns round the sky, not even: over the north ridge, two ahead down the valley, one behind)
+                float mid = i == 0 ? 2.72 : i == 1 ? -2.55 : i == 2 ? -1.32 : i == 3 ? -0.62 : 0.95;
+                float top = i == 0 ? 0.44 : i == 1 ? 0.34 : i == 2 ? 0.46 : i == 3 ? 0.3 : 0.38;
+                float wide = top * (0.5 + 0.12 * gfxHash(vec2(n, 4.0)));
+                float dx = mod(azimuth - mid - uTime * 0.00004 + 3.14159265, 6.2831853) - 3.14159265;
+                vec2 deep = tower(dx, elevation, wide, top, seed);
+                float body = smoothstep(0.0, mix(0.22, 0.5, deep.y), deep.x);
+                if (body > 0.0) {
+                    float reach = wide * 0.13;
+                    float sunward = tower(dx + side * reach, elevation + reach * 0.8, wide, top, seed).x;
+                    float high = clamp(elevation / top, 0.0, 1.0);
+                    float lit1 = clamp(0.06 + 0.62 * smoothstep(0.08, 0.62, high) + clamp((deep.x - sunward) * 2.2, -0.5, 0.4), 0.0, 0.94);
+                    lit1 = mix(lit1, 0.74, deep.y * 0.6);
+                    vec3 c = mix(uCloudShadow * mix(0.72, 1.0, smoothstep(0.0, 0.35, high)), uCloudLit, lit1);
+                    c += uGlowColor * uGlow * pow(sunDot, 7.0) * 0.4 * (1.0 - body * 0.6);
+                    // (tens of kilometres of air in front of it, the most at its foot)
+                    c = mix(c, uHorizon, 0.16 + 0.5 * exp(-elevation * 9.0));
+                    body *= uTowers * mix(1.0, 0.85, deep.y);
+                    sky = mix(sky, c, body);
+                    cloudDensity = max(cloudDensity, body);
+                }
+            }
         }
 
         // Fair-weather cumulus over the ridges, as in most of the owner's photos: a far bank and a nearer, taller one
@@ -296,7 +346,7 @@ const GFX_SKY_BAKE_FRAGMENT = `
                     c += uGlowColor * uGlow * pow(sunDot, 7.0) * 0.4 * (1.0 - body * 0.6);
                     // (the far bank takes the air in front of it)
                     c = mix(c, uHorizon, far * 0.25);
-                    body *= uCumulus;
+                    body *= uCumulus * (1.0 - uTowers * mix(0.7, 0.2, far));
                     sky = mix(sky, c, body);
                     cloudDensity = max(cloudDensity, body);
                 }
@@ -1169,6 +1219,7 @@ class Graphics {
             uGlow: { value: 1 },
             uCoverage: { value: 0.4 },
             uCumulus: { value: 0 },
+            uTowers: { value: 0 },
             uTime: { value: 0 },
             uStars: { value: 0 },
             uFogBlend: { value: 0 },
@@ -1262,6 +1313,14 @@ class Graphics {
     // the lowest road height of the part. Pass null to reset. The ring strength
     // is read when the sky is written, so set this before the sky. Height fog
     // and shafts need the depth texture and stay off without it.
+    // The storm clouds over the ridges, 0 to 1 (the look's `towers`): on the panorama, so they cost a frame nothing
+    setTowers(value) {
+        const towers = value || 0;
+        if (this.skyUniforms.uTowers.value === towers) return;
+        this.skyUniforms.uTowers.value = towers;
+        this.panoramaAge = Infinity;
+    }
+
     setAtmosphere(atmosphere, render, baseY = 0) {
         this.setRingStrength(render && render.ring !== undefined ? render.ring : 1);
         this.atmosphere = atmosphere && this.atmosphereSupported

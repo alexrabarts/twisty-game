@@ -102,6 +102,27 @@ class TerrainMesh {
         return step(from, from + TerrainMesh.CLUMP_FADE_M, Math.hypot(x - bike.x, z - bike.z)) * (1 - step(limits[1] - TerrainMesh.CLUMP_FADE_M, limits[1], d));
     }
 
+    // The lakes' shore (shoreShares), over whatever the land's other paint made of it: wet sand at the water, dry sand past
+    // it, small stones in patches, and an edge that wanders into the grass. Alders stand over the same height as it ends
+    static get SHORE_GLSL() {
+        return `{
+	float shore = vLandPos.y < ${TerrainMesh.SCRUB_FROM_Y[0].toFixed(1)} ? max(0.0, vClump - 1.0) : 0.0;
+	if (shore > 0.0) {
+		float shoreDist = length(vViewPosition);
+		float wander = landNoise(vLandPos.xz * 0.16) * 0.6 + landNoise(vLandPos.xz * 0.57 + 5.0) * 0.4;
+		float beach = smoothstep(0.34, 0.5, shore + (wander - 0.5) * 0.55);
+		float grain = shoreDist < 60.0 ? mix(0.5, landNoise(vLandPos.xz * 9.0), 1.0 - smoothstep(18.0, 60.0, shoreDist)) : 0.5;
+		float stones = smoothstep(0.56, 0.72, landNoise(vLandPos.xz * 0.31 + 17.0));
+		float pebble = shoreDist < 90.0 ? mix(0.5, landNoise(vLandPos.xz * 3.7 + 3.0), 1.0 - smoothstep(30.0, 90.0, shoreDist)) : 0.5;
+		vec3 sand = mix(vec3(0.47, 0.40, 0.285), vec3(0.40, 0.335, 0.235), landNoise(vLandPos.xz * 0.09));
+		sand *= 0.9 + 0.2 * grain;
+		sand = mix(sand, vec3(0.33, 0.325, 0.305) * (0.55 + 0.9 * pebble), stones * 0.75);
+		sand *= mix(1.0, 0.62, smoothstep(0.8, 1.0, shore + (wander - 0.5) * 0.2));
+		diffuseColor.rgb = mix(diffuseColor.rgb, sand, beach);
+	}
+}`;
+    }
+
     // The land's material, patched so that a clump's vertices fade by clumpShare. A land vertex's share is 1 and over: what
     // is over 1 is its scrub (scrubShares), read by the land's own shader (LandShade.patch), so it takes no varying more
     static clumpFade(material) {
@@ -122,6 +143,7 @@ if (clump.z > 0.0) {
 }`);
             shader.fragmentShader = shader.fragmentShader
                 .replace('#include <common>', '#include <common>\n#define LAND_SCRUB\nvarying float vClump;')
+                .replace('#include <alphatest_fragment>', `${TerrainMesh.SHORE_GLSL}\n#include <alphatest_fragment>`)
                 .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= vClump ) discard;`);
         };
@@ -523,6 +545,81 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
     static scrubHere(data, x, z, y) {
         const m = WorldData.TILE_M, cn = WorldData.COVER_N, tx = Math.floor(x / m), tz = Math.floor(z / m), cover = data && data.cover ? data.cover(`${tx},${tz}`) : null;
         return !!cover && TerrainMesh.isScrub(cover[Math.floor((z - tz * m) * cn / m) * cn + Math.floor((x - tx * m) * cn / m)], y);
+    }
+
+    // A lake's shore under the scrub's height is sand and small stones for the first metres over the water, not a lawn
+    // that ends in it:
+    //   reachM   how far from the water's edge the band reaches (m), at a shore as flat as the water
+    //   riseM    and how far over the water (all of it to the first, none past the second): a bank is no beach
+    //   level    a lake is water this level (m) for `span` nodes each way, one in `count` of them at the least: a river
+    //            falls, and has its own gravel (Streams)
+    static get SHORE() { return { reachM: 13, riseM: [0.7, 2.4], level: 0.12, span: 5, count: 14 }; }
+
+    // How much each of a mesh's vertices is shore, 0 to 1, or null where the tile has no lake. It shares `scrub` with the
+    // alders: these stand over SCRUB_FROM_Y, a shore under it (LandShade tells them by height), so it takes no attribute
+    static shoreShares(tile, near, positions, out = null) {
+        const n = WorldData.TILE_N, S = TerrainMesh.SHORE, cell = WorldData.CELL_M, m = WorldData.TILE_M;
+        const pad = Math.ceil(S.reachM / cell) + 1, side = n + 2 * pad;
+        if (tile.heights[0] > TerrainMesh.SCRUB_FROM_Y[0]) return out;
+        const lake = TerrainMesh.lakeLevels(tile, near, pad);
+        if (!lake) return out;
+        const shares = out || new Float32Array(positions.length / 3), reach = Math.ceil(S.reachM / cell);
+        for (let v = 0; v < shares.length; v++) {
+            const x = (positions[v * 3] - tile.tx * m) / cell + pad, z = (positions[v * 3 + 2] - tile.tz * m) / cell + pad, y = positions[v * 3 + 1];
+            const ci = Math.round(x), cj = Math.round(z);
+            let best = 0;
+            for (let j = Math.max(0, cj - reach); j <= Math.min(side - 1, cj + reach); j++) for (let i = Math.max(0, ci - reach); i <= Math.min(side - 1, ci + reach); i++) {
+                const h = lake[j * side + i];
+                if (h !== h) continue;
+                const d = Math.hypot(i - x, j - z) * cell, rise = y - h;
+                if (d >= S.reachM + cell || rise >= S.riseM[1]) continue;
+                best = Math.max(best, Math.min(1, (S.reachM + cell - d) / S.reachM) * (1 - Math.max(0, rise - S.riseM[0]) / (S.riseM[1] - S.riseM[0])));
+            }
+            if (best > shares[v]) shares[v] = best;
+        }
+        return shares;
+    }
+
+    // The level of the lake at each node of the tile and `pad` nodes round it, NaN on land and in a river; null for none
+    // (held with the tile while the tiles beside it are the same ones)
+    static lakeLevels(tile, near, pad) {
+        const held = TerrainMesh.lakes || (TerrainMesh.lakes = new WeakMap()), was = held.get(tile);
+        if (was && was.tiles.every((t, k) => t === near.tiles[k])) return was.lake;
+        const n = WorldData.TILE_N, Z = WorldData.ZONE, S = TerrainMesh.SHORE, side = n + 2 * pad, lake = new Float32Array(side * side).fill(NaN);
+        let any = false;
+        const zoneAt = (i, j) => TerrainMesh.zoneNear(near, i, j);
+        const heightAt = (i, j) => {
+            const dx = i < 0 ? -1 : i > n - 1 ? 1 : 0, dz = j < 0 ? -1 : j > n - 1 ? 1 : 0, last = n - 1;
+            const other = dx || dz ? near.tiles[(dz + 1) * 3 + dx + 1] : near.tile;
+            return other ? other.heights[(j - dz * last) * n + i - dx * last] : NaN;
+        };
+        for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
+            const a = i - pad, b = j - pad;
+            if (zoneAt(a, b) !== Z.water) continue;
+            const h = heightAt(a, b);
+            if (!(h === h)) continue;
+            let same = 0;
+            for (let q = -S.span; q <= S.span; q++) for (const [u, v] of [[q, 0], [0, q], [q, q], [q, -q]]) if (q && zoneAt(a + u, b + v) === Z.water && Math.abs(heightAt(a + u, b + v) - h) < S.level) same++;
+            if (same < S.count) continue;
+            lake[j * side + i] = h;
+            any = true;
+        }
+        held.set(tile, { tiles: near.tiles, lake: any ? lake : null });
+        return any ? lake : null;
+    }
+
+    // The shore's share at one place, from the land's own nodes: no tuft and no flower stands in the sand
+    static shoreAt(tile, cover, x, y, z) {
+        if (tile.heights[0] > TerrainMesh.SCRUB_FROM_Y[0]) return 0;
+        const n = WorldData.TILE_N, Z = WorldData.ZONE, cell = WorldData.CELL_M, m = WorldData.TILE_M, reach = Math.ceil(TerrainMesh.SHORE.reachM / cell);
+        const ci = Math.round((x - tile.tx * m) / cell), cj = Math.round((z - tile.tz * m) / cell);
+        // (most places have no water near, and are answered here)
+        let wet = false;
+        for (let j = Math.max(0, cj - reach); j <= Math.min(n - 1, cj + reach) && !wet; j++) for (let i = Math.max(0, ci - reach); i <= Math.min(n - 1, ci + reach); i++) if (tile.zones[j * n + i] === Z.water) { wet = true; break; }
+        if (!wet) return 0;
+        const at = TerrainMesh.shorePoint || (TerrainMesh.shorePoint = [new Float32Array(3), new Float32Array(1)]);
+        at[0][0] = x; at[0][1] = y; at[0][2] = z; at[1][0] = 0;
+        return TerrainMesh.shoreShares(tile, TerrainMesh.around(tile, cover), at[0], at[1])[0];
     }
 
     // How much each of a mesh's vertices is scrub, 0 to 1 (`scrub`), or null where the tile has none
@@ -2036,7 +2133,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             });
             geometry.setAttribute('clump', new THREE.BufferAttribute(marks, 3));
         }
-        const scrub = TerrainMesh.scrubShares(tile, cover, positionsAll);
+        const scrub = TerrainMesh.shoreShares(tile, TerrainMesh.around(tile, cover), positionsAll, TerrainMesh.scrubShares(tile, cover, positionsAll));
         if (scrub) geometry.setAttribute('scrub', new THREE.BufferAttribute(scrub, 1));
         // Already linear (TerrainMesh.colours): Graphics.fixColorSpaces leaves it alone
         geometry.userData.linearColors = true;

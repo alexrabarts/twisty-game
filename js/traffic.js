@@ -215,6 +215,11 @@ const GROUP = {
     // The group waited for its slowest rider in every bend: at 1 the crew without place 1 stood 35 % of the ride. The
     // riders' own spread of pace comes more from their moods (`mood`) than from their cornering
     cornerSpan: 0.3,
+    // What helps the group keep up with the player (the owner, 2026-12-31: "make the riders a bit faster so they keep up
+    // better"). Their pace is their bikes' own: a bend is at the lean's limit and a straight at the engine's pull, so
+    // the pull is what there is to give. `pull`: times its engine, always; `chase`: this much more behind the player, all
+    // of it from toM behind and none under fromM, where the slowest also corners as the quickest does
+    keepUp: { pull: 1.2, chase: 0.4, fromM: 25, toM: 110 },
     // Each rider's mood: a slow random walk in [-1, 1] (a pull back to 0 over tauS, a draw within kick each tick) from
     // its own seeded stream. It moves the rider's pace by up to pace[0] + pace[1] * daring (its daring trait, 1 to 5)
     // of it, its rank in the group (the place it wants: CHARACTERS `place` less places[0] + places[1] * daring) and its
@@ -1629,6 +1634,9 @@ class CrewGroup {
                 share = Math.min(share, wait);
             }
         }
+        // How far behind a riding player it is, 0 to 1 (GROUP.keepUp)
+        const K = GROUP.keepUp, behind = this.lead && !this.standing && !this.halted ? this.lead.s - ride.s : 0, want = Math.max(0, Math.min(1, (behind - K.fromM) / (K.toM - K.fromM)));
+        ride.chase = (ride.chase || 0) + (want - (ride.chase || 0)) * Math.min(1, dt / L.easeS);
         ride.share = share;
         ride.factor += (share - ride.factor) * Math.min(1, dt / L.easeS);
         ride.factor = Math.max(least, Math.min(own.most, ride.factor));
@@ -4405,12 +4413,14 @@ class AIMotorcycle {
         if (!this.drive) this.drive = { ...LANE_DRIVE.bike };
         this.drive.plan = Math.min(LANE_DRIVE.bike.plan * grip, this.ride ? GROUP.planMost : Infinity);
         this.drive.brake = this.ride ? GROUP.brakeMs : LANE_DRIVE.bike.brake;
+        const chase = this.ride ? this.ride.chase || 0 : 0;
+        if (this.body) this.body.enginePull = this.ride ? GROUP.keepUp.pull + GROUP.keepUp.chase * chase : 1;
         this.drive.accel = LANE_DRIVE.bike.accel * grip;
         this.drive.turnIn = LANE_DRIVE.bike.turnIn * grip;
         // (a rider of the group at a share of its pace takes its bends at that share of their speed)
         const share = this.ride ? this.ride.factor : 1;
         // (the group narrows the crew's spread of cornering to GROUP.cornerSpan of it, up from the slowest)
-        const corner = this.ride ? LANE_DRIVE.bike.lateral - (LANE_DRIVE.bike.lateral - pace.corner) * GROUP.cornerSpan : pace.corner;
+        const corner = this.ride ? LANE_DRIVE.bike.lateral - (LANE_DRIVE.bike.lateral - pace.corner) * GROUP.cornerSpan * (1 - chase) : pace.corner;
         this.drive.lateral = Math.min(LANE_DRIVE.bike.lateral * grip, corner * grip * (this.ride ? share ** GROUP.bendPower : share * share));
         // A rider drawn as a real bike takes its bends within its own bike's limits and plans its braking at its own
         // bike's brake (LanePilot.limits), its hard braking the bike's upright brake: a real engine gathers speed slower

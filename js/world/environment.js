@@ -2010,13 +2010,13 @@ class WorldEnvironment {
     // or below the ride is a road over or under it, and keeps its height.
     //
     // The underside of the lowest road that passes over (x, z) more than OVERHEAD_FROM_M above y (a bridge of a side
-    // road, a viaduct, another leg of the ride on its deck), or Infinity with open sky: what the chase camera stays
+    // road, a viaduct, another leg of the ride on its deck, a railway), or Infinity with open sky: what the chase camera stays
     // under, so it follows the bike through and does not fly over the deck with the bike out of sight (WorldCamera)
     overheadY(x, z, y) {
         let low = Infinity;
         const reach = WorldEnvironment.OVERHEAD_EDGE_M;
         this.carriageways.each(x, z, reach, r => { if (r.depth >= -reach && r.y > y + WorldEnvironment.OVERHEAD_FROM_M && r.y - RoadMesh.DECK_M < low) low = r.y - RoadMesh.DECK_M; });
-        return low;
+        return Math.min(low, this.rail ? this.rail.rail.soffitOver(x, z, y + WorldEnvironment.OVERHEAD_FROM_M, reach) : Infinity);
     }
 
     // The wall faces within `reach` of (x, z) that the chase camera's boom may not cross (WorldCamera.wallShare):
