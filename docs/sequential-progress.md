@@ -4756,3 +4756,11 @@ The jet's roundels and flaps stood too close to its skin for the depth buffer (3
 16 at the 420 m it is drawn at): they stand off it now, and `model-coplanar` holds the file at 0.
 
 Not measured: the frame time in Interlaken.
+
+## A key held down for good (2026-12-31)
+
+The bike lifted its front by itself each time it passed 11 mph. A wheelie starts from Shift or Space alone and ends under
+5 m/s; the Mac's screenshot (Cmd+Shift+4) takes the keyup of Shift and leaves the window its focus, so the game held Shift
+down until the next blur. Shift now follows the `shiftKey` of every key and pointer event, a key pressed with Cmd rides
+nothing, letting go of Cmd lets go of every key, and one press lifts the front for a second at the most
+(`tests/unit/input-stuck-keys.test.js`).
