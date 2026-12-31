@@ -4872,3 +4872,21 @@ The owner: "Add some Harley Davidson / cruiser style models".
   grille bars of one side were drawn twice. Both are gone. `model-coplanar` holds what is left: slivers of 2 cm2 at most in the
   black wells of the wheels.
 - Not measured: the frame time, and the look on WebGPU.
+
+## Cyclists on the mountain legs (2026-12-31)
+
+The owner: "also add some cyclists in the mountains".
+
+- `assets/places/cyclist.glb` (`tools/blender/cyclist.py`, `figure.py`): a racing bicycle, a man and a woman. The body is one mesh over a
+  skeleton (MakeHuman's CC0 base through the MPFB add-on), its clothes cut from the body; the first figure of the game made this
+  way. MPFB fits its skeleton to the helper points: made with `detailed_helpers=False` the skeleton stands at default places, outside
+  the body, and the posed body tears.
+- `js/sceneassets.js` reads `JOINTS_0` and `WEIGHTS_0`. The joints are bare points, unturned as modelled.
+- `js/world/cyclists.js`: four groups of one to three on every leg but the four along a valley floor, two going the rider's way. The
+  pace comes from the slope (about 3.6 m/s at 8 in 100 up, 14 down). The joints stand in no scene, so the shader works with metres from
+  the wheels and not with places 50 km from the world's middle, where a float is good to 4 mm only.
+- A car moves over for a cyclist when the other lane is free for the whole pass and else waits behind it; the group moves over by up
+  to 0.5 m. Five minutes on Furka to Hospental: 15 passes, no contact (tests/unit/cyclists.test.js).
+- The player: under 4 m/s of closing speed it is a bump, over it a crash, and the cyclist goes down as well.
+- A new file with limits of its own: 480 KB, 11,200 triangles close by and 2,700 past 48 m, two draws and one.
+- Not measured: the frame time, and the look on WebGPU.
