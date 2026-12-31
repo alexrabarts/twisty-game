@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 // The welfare corner's toilet and cabin (tools/blender/roadworks_welfare.py, assets/roadworks/toilet.glb and
-// cabin.glb): three levels each, inside the procedural piece's box that the physics and the layout read, within their
+// cabin.glb), and the road roller (roadworks_roller.py, roller.glb): three levels each, inside the procedural piece's box that the physics and the layout read, within their
 // triangle budgets and bytes, every material one sided, and no name in a file but the levels' and the materials' own
 // (no maker's name, sign or lettering). The game swaps each in for its procedural piece (Roadworks.dressModel).
 import { describe, test, expect } from '@jest/globals';
@@ -14,10 +14,11 @@ import { loadGame } from '../helpers/load-game.js';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const PIECES = {
     toilet: { budget: { lod0: 2600, lod1: 600, lod2: 160 }, bytes: 80000 },
-    cabin: { budget: { lod0: 6000, lod1: 1400, lod2: 300 }, bytes: 160000 }
+    cabin: { budget: { lod0: 6000, lod1: 1400, lod2: 300 }, bytes: 160000 },
+    roller: { budget: { lod0: 15500, lod1: 3200, lod2: 520 }, bytes: 445000 }
 };
 
-describe('the welfare corner\'s models', () => {
+describe('the welfare corner\'s models and the road roller', () => {
     const { Roadworks } = loadGame(undefined, []);
     const geometries = Roadworks.geometries();
 
