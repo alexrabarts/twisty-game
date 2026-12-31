@@ -8,7 +8,8 @@
 // A level's settings, each checked by Quality.FIELDS:
 //   pixelRatio   the most device pixels to a CSS pixel the frame is drawn at (never more than the screen has)
 //   shadowMap    the size of the sun's shadow map in texels, 0 for no shadows
-//   msaa         the samples of the HDR scene target (Graphics.sceneTarget), 0 for none
+//   msaa         the samples of the HDR scene target (Graphics.sceneTarget), 0 for none (two of four on
+//                a dense screen: Quality.samplesOf)
 //   bloom        whether the bloom passes run (the glare round the sun and bright paint)
 //   treeShare    the share of a world window's trees drawn, the far ones first (the rest are not drawn; a leg has its own trees)
 //   treeNear     the most trees of a world window drawn at the near level, the nearest (js/world/scenery.js Scenery.rankTrees)
@@ -195,6 +196,14 @@ const Quality = {
     index(level) {
         if (Number.isInteger(level)) return level >= 0 && level < Quality.LEVELS.length ? level : -1;
         return Quality.LEVELS.findIndex(l => l.id === level);
+    },
+
+    // On a dense screen an edge's steps are half as wide, and two samples a pixel do the work of four: 0.5 to 1.2 ms of 15
+    // to 21 at 2880 x 1800. Ultra keeps its four, and WebGPU has one or four and nothing between. `ratio`: the device
+    // pixels to a CSS pixel the level is drawn at
+    DENSE: Object.freeze({ ratio: 2, samples: 2 }),
+    samplesOf(level, ratio, gpu) {
+        return gpu || level.id === 'ultra' || ratio < Quality.DENSE.ratio ? level.msaa : Math.min(level.msaa, Quality.DENSE.samples);
     },
 
     // The problems of one level as a list of text, empty for a valid set of settings

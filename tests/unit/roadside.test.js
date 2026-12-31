@@ -186,6 +186,11 @@ describe('the roadside', () => {
             expect(gathered).toBeLessThan(0.3);
             expect(lapped).toBeGreaterThan(0.8);
             expect(hung).toBe(0);
+            // (nor does any corner of a foot: the lower end of a block turned off the bank's line was up to 3.7 m over the
+            // land, until 2026-12-31)
+            for (const shape of [0, 1, 2, 3]) for (const m of run(1.2, -100, new RegExp(`^(slab|chip)${shape}$`))) {
+                for (const corner of Roadside.feet(shape)) { p.copy(corner).applyMatrix4(m); expect(p.y - p.z * 1.2).toBeLessThan(0.15); }
+            }
             // On the Furka the rock is plates: they all lean one way, clear of the road, and none hangs
             const plates = run(1.2, 6, /^(slab|chip)[4-7]$/, { id: Roadside.PLATES.stages[0] }), plate = Roadside.platesGeometry(505).attributes.position;
             expect(run(1.2, 6, /^(slab|chip)[0-3]$/, { id: Roadside.PLATES.stages[0] }).length).toBe(0);

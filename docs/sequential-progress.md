@@ -4620,3 +4620,12 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - **Conifer green** (`Vegetation.PALETTE.conifer`): 0.235, 0.285, 0.225 in place of 0.22, 0.29, 0.26. In shade and rain the firs read turquoise.
 - **The land is drawn last** (`renderOrder` 3 for the near land, 4 for the far): 0 to 0.6 ms of 16 to 22 ms at six places on goeschenen-susten and iseltwald-lauterbrunnen; at most 594 of 5.2 million pixels differ.
 - Tried and left out: the land's noise from a texture (no gain), and loose rocks of 155,000 in place of 345,000 triangles (18.9 to 19.0 ms, 10.5 to 10.6 ms).
+
+## The fort at the Gotthard, rocks that sit in the slope, fewer edge samples (2026-12-31)
+
+- **The statue at the Gotthard hospice** stands among five low backs of pale granite, with the old fort's long low barracks behind it, as in the photo: `casemate`, `casemate_low` and `slabs` in `tools/blender/finds.py` (24,926 triangles in the file, 2,692 of them new). The single store that stood there is still at the fort over Andermatt.
+- **Crag blocks hung over the land** at the lower end of their face: their depth was worked out under their middle, and a block is turned off the bank's line and tilted. `Roadside.block` now reads the land under each corner of the shape's own foot (`Roadside.feet`) and grows the block down to it, its top where it was. Blocks with a corner more than 5 cm over the land, within 60 m of four places: 360 before, 4 after; the worst 3.71 m before, 0.11 m after.
+- **Two samples a pixel for four at Full and Rich on a dense screen** (`Quality.samplesOf`): 21.2 to 20.1, 19.3 to 18.1, 18 to 17.5 and 14.8 to 14.1 ms at 2880 x 1800. Enlarged twice, only a ridge against the sky is a little rougher. Ultra, a screen of one pixel to a CSS pixel, and WebGPU (one or four, nothing between) keep four.
+- Tried and left out: rock textures read only on the planes a face has, and no reading of a layer that has faded (0.1 ms either way); the occlusion's 16 samples (0.2 to 0.5 ms over the 8, but the default already is 8).
+- Not done: the wide lay-by at the photo stop east of the Susten. The land of the game falls 13 to 20 m right beside the road there where the survey is level, so it needs a change to the world's data.
+- The run of the leaves: all pass but `world-meshes` 77/78, `world-stop-scene` 42/43, `model-surfaces` 103/104 and `world-build-steps` 11/14, the same failures as before it.
