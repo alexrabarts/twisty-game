@@ -54,8 +54,8 @@ const Garage = {
 
     // The reveal of what the last ride won, over the menu: one bike at a time on the stage, dark and then lit
     // (Game.revealShowcase), its name large. `won`: [{ rider, bike, character, title }]; onShow(won) puts it on the
-    // stage and in the rider's hands, onRide() goes on to the map with it
-    reveal(doc, won, { onShow, onRide }) {
+    // stage and in the rider's hands, onRide() goes on to the map with it, where `next` is the leg offered
+    reveal(doc, won, { onShow, onRide, next = null }) {
         const box = doc.createElement('div');
         box.id = 'unlockReveal';
         box.className = 'unlock-reveal';
@@ -85,7 +85,7 @@ const Garage = {
             part('.reveal-count').textContent = won.length > 1 ? `${at + 1} of ${won.length}` : '';
             part('.reveal-name').textContent = rider ? item.character.name : item.title;
             part('.reveal-sub').textContent = rider ? `rides the ${item.title}` : `for ${item.character.name}`;
-            go.textContent = last ? 'RIDE IT NOW' : 'NEXT UNLOCK';
+            go.textContent = last ? (next ? `RIDE IT: ${next.name.toUpperCase()}` : 'RIDE IT NOW') : 'NEXT UNLOCK';
             // (the same animation again for the next one)
             box.classList.remove('lit');
             void box.offsetWidth;

@@ -288,8 +288,12 @@ class Game {
         // With more than one world leg the menu asks which, on the map of the tour (WorldMap: the next open leg chosen)
         if (typeof WorldMap !== 'undefined' && WorldLegs.LIST.length > 1 && !this.rideMode.legPicked) {
             const debug = Game.debugEnabled(window.location.search);
+            // (a bike just won goes on with the tour: the leg after the one that won it)
+            const offer = this.tourSystem.offerLeg || null;
+            this.tourSystem.offerLeg = null;
             WorldMap.open(document, {
                 unlockAll: debug,
+                offer,
                 onPick: (id) => {
                     this.rideMode = { ...this.rideMode, world: id, legPicked: true };
                     this.chooseWorld();

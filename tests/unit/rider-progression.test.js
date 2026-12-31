@@ -504,6 +504,21 @@ describe('the reveal of what a ride won', () => {
         expect(new TourSystem().reveals).toEqual([]);
     });
 
+    test('the new bike goes on with the tour: the leg after the one just ridden, also after a leg ridden again', () => {
+        const legs = WorldTour.built(), won = fresh();
+        for (const leg of [legs[0], legs[1], legs[3], legs[0]]) won.markWorldLegFinished(leg.id);
+        won.markRideFinished('alex', 'bike18_ybr125');
+        const tour = new TourSystem();
+        tour.createMenu(document.body, () => {});
+        const go = document.querySelector('[data-reveal-go]');
+        while (go.textContent === 'NEXT UNLOCK') go.click();
+        expect(go.textContent).toBe(`RIDE IT: ${legs[1].name.toUpperCase()}`);
+        go.click();
+        expect(tour.offerLeg).toBe(legs[1].id);
+        won.markWorldLegFinished(legs[3].id);
+        expect(TourSystem.legAfterRide().id).toBe(legs[4].id);
+    });
+
     test('left early, the garage has the rest, the new rider marked NEW', () => {
         const won = fresh();
         won.markWorldLegFinished(leg1.id);
