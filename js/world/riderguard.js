@@ -2,6 +2,7 @@
 // THREE and no DOM, so the node harness runs it. It stands between the player's inputs and the bike (Game's physics step):
 //   - the road is the rider's own, both lanes of it, to pass a car as anyone would: the steer goes through as it is
 //   - at an edge the bike is steered back in, and let go as soon as it heads in. A rider who steers in harder is not held
+//   - roadworks are open to a rider who steers for them: the closed lane, and the road behind a diversion's planks
 //   - a bike too fast to make the bend ahead has its throttle shut and is braked; else the throttle is the rider's
 // The steering back and the bends' speed are LanePilot's, which rides the game's own riders. It never opens the throttle:
 // a rider who lets go of everything rolls to a stop on the road. It acts on the ride's road only: a side road, the
@@ -18,7 +19,9 @@ class RiderGuard {
             // The share of the lean and of the brake a bend is planned at, of what LanePilot takes
             bendShare: 0.95, brakeShare: 0.9,
             // Past this from the road's edge (m) there is no help, and under this speed (m/s) no steer
-            reachM: 4, walkMs: 1.5
+            reachM: 4, walkMs: 1.5,
+            // A rider who steers for the works by this much for this long (s) is let in; a diversion's are within worksM of its corner
+            wants: 0.3, wantsS: 0.12, worksM: 45
         });
     }
 
@@ -32,10 +35,21 @@ class RiderGuard {
         this.route = null;
         this.direction = 1;
         this.share = 0;
+        // The works the rider steered into (a site), and for how long he has steered for them (s)
+        this.entered = null;
+        this.asksS = 0;
         // The line across the road the pilot steers for (m, + to the rider's left of the road's middle)
         this.aim = null;
         // What the last step did, for a test or the HUD: the share of the steer, and whether it braked
         this.braked = false;
+    }
+
+    // The roadworks at the bike's place on the ride: a lane closed beside it, or a road closed at a diversion's corner
+    static worksAt(env, position, s) {
+        const works = env.roadworks;
+        if (!works) return null;
+        const near = site => Math.hypot(site.x - position.x, site.z - position.z) < RiderGuard.RULE.worksM;
+        return works.siteAt(s) || (works.diversions || []).find(site => site.diversion && !site.waits && site.plan && near(site)) || null;
     }
 
     // One physics step's inputs: { steer, throttle, brake, wheelie }, changed in place where the bike needs help
@@ -61,7 +75,9 @@ class RiderGuard {
         const lane = typeof route.laneOffset === 'function' ? route.laneOffset(at.s) : at.width / 4;
         // Across the road, + to the rider's left of its middle: the lane's middle (the pilot's line), the middle of what is
         // the rider's and half its width. Through roadworks that is the open lane
-        const side = Route.keepRight(1) * lane, works = this.direction === 1 && env.roadworks ? env.roadworks.pilotLane(at.s, side) - side : 0;
+        const site = RiderGuard.worksAt(env, vehicle.position, at.s);
+        if (this.entered !== site) this.entered = null;
+        const side = Route.keepRight(1) * lane, works = this.direction === 1 && env.roadworks && !this.entered ? env.roadworks.pilotLane(at.s, side) - side : 0;
         const line0 = Route.keepRight(1) > 0 ? lane : -lane, middle = works ? line0 + works : 0;
         const order = this.order || (this.order = { bends: true });
         order.speed = vehicle.speed + 10;
@@ -77,6 +93,11 @@ class RiderGuard {
         const goes = across * rule.lineS + 0.5 * bend * rule.lineS * rule.lineS;
         const half = works ? lane : at.width / 2, place = now - middle, band = Math.min(rule.edgeM, half - (works ? 0 : lane) - rule.passM);
         const out = goes > 0 && half - place < goes ? 1 : goes < 0 && half + place < -goes ? -1 : Math.abs(place) > half - band ? Math.sign(place) : 0;
+        // The works are the rider's to ride into: steered for, against the help, they are let go until the bike is past them. Into
+        // the closed lane the road's own edges still hold; at a diversion's corner nothing does, for the way in leads over the edge
+        this.asksS = site && !this.entered && out && input.steer * out > rule.wants ? this.asksS + dt : 0;
+        if (this.asksS >= rule.wantsS) this.entered = site;
+        if (this.entered && this.entered.diversion) { this.share = 0; return input; }
         this.aim = middle + out * Math.max(0, half - band - rule.homeM);
         // (a bike there that already heads back in at backMs or more is let go)
         const want = out && v >= rule.walkMs && goes * out > -rule.backMs * rule.lineS ? 1 : 0;
