@@ -5115,3 +5115,10 @@ The owner: "a motorbike striking the back of a bicycle should at least buckle it
   ground is bent the same. Whole again when the road is clear.
 - `Wreck.shove` marks a bicycle at any blow that throws it: it weighs too little to be crushed over the 2 cm that marks the others.
 - `Tumble.RULE.light`: a bicycle knocked over the edge rolled up to 420 m down a grass slope of 35 degrees. The air on 9 kg and what its bars and spokes catch in hold it now: 4 to 89 m over the same seven blows, all at rest within 20 s.
+
+## 2026-12-31: easy mode lets the rider into roadworks
+
+The owner: "on easy mode, allow entry to roadworks". `RiderGuard` took the open lane for the whole road beside a site, and the ride's edge for the end of the road at a diversion's corner.
+
+- A rider who steers for the works against the help for 0.12 s is let in: into the closed lane, where the road's own edges still hold, or past a diversion's planks, within 45 m of its corner with no help at all.
+- One who does not steer for them is guided past as before.

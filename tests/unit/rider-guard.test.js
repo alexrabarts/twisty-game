@@ -171,6 +171,40 @@ describe('what it leaves to the rider', () => {
         expect(helped).toEqual([]);
     }, 300000);
 
+    test('roadworks are open to a rider who steers for them, and one who does not is kept out', () => {
+        RiderModes.set(guarded().id);
+        const v = new Vehicle(new THREE.Scene(), null, CHARACTERS[0], null, { model: false }), s0 = 3000, at = env.route.sample(s0, {}), was = env.roadworks;
+        v.environment = env;
+        const lane = Route.keepRight(1) * env.route.laneOffset(s0), closed = Math.sign(lane);
+        // (the bike on the road's middle, over the line toward the closed lane; the open one is the other)
+        const site = { s: s0, x: at.x, z: at.z }, put = (across, yaw) => {
+            v.position.set(at.x + Math.cos(at.heading) * across, at.y, at.z - Math.sin(at.heading) * across);
+            v.yawAngle = at.heading + yaw; v.speed = 7; v.leanAngle = 0; v.crashed = v.isJumping = false;
+            v.findNearestRoadSegment();
+        };
+        const steer = (guard, value, ticks) => { let input; for (let k = 0; k < ticks; k++) input = guard.step(v, { steer: value, throttle: 0, brake: 0, wheelie: 0 }, DT); return input.steer; };
+        try {
+            env.roadworks = { siteAt: () => site, pilotLane: () => -lane, diversions: [] };
+            put(closed * 0.6, closed * 0.08);
+            expect(steer(new RiderGuard(), 0, 30) * closed).toBeLessThan(-0.05);
+            const guard = new RiderGuard();
+            expect(steer(guard, closed * 0.5, 30)).toBe(closed * 0.5);
+            expect(guard.entered).toBe(site);
+            // (the road's own edge still holds in there)
+            put(closed * (at.width / 2 - 0.4), closed * 0.1);
+            expect(steer(guard, closed * 0.5, 30) * closed).toBeLessThan(0.4);
+            // At a diversion the closed road leads on over the edge of the ride
+            const corner = { s: s0, x: at.x, z: at.z, diversion: true, waits: false, plan: {} };
+            env.roadworks = { siteAt: () => null, pilotLane: (s, own) => own, diversions: [corner] };
+            put(closed * (at.width / 2 - 0.3), closed * 0.1);
+            expect(steer(new RiderGuard(), 0, 30) * closed).toBeLessThan(-0.05);
+            expect(steer(new RiderGuard(), closed * 0.5, 30)).toBe(closed * 0.5);
+            // and with no works there the edge holds against the same steer
+            env.roadworks = { siteAt: () => null, pilotLane: (s, own) => own, diversions: [] };
+            expect(steer(new RiderGuard(), closed * 0.5, 30) * closed).toBeLessThan(0.4);
+        } finally { env.roadworks = was; }
+    });
+
     test('with any other mode nothing is changed', () => {
         for (const mode of RiderModes.MODES.filter(m => !m.guard)) {
             RiderModes.set(mode.id);
