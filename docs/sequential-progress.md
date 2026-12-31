@@ -4734,3 +4734,25 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 
 - `hornet.glb` is made again from the script as committed: the strake meets the wing, the canopy is lower (10,088 triangles).
 - Its near and light bodies change by the dither over 370 to 470 m (ModelFade), not in one frame. The world's end lets go of the airfield.
+
+## Modern buildings in the towns (2026-12-31)
+
+`assets/village/modern.glb` (tools/blender/modern_houses.py) holds four buildings of the last forty years: a block of
+flats with balconies and a set-back top flat, a larch house with a glazed gable, a white duplex and a ribbed metal
+workshop, 1 238 to 2 916 triangles each. Each stands in for one common house whose walls and door it has
+(`Scenery.MODERN`), so the ways, the steps and the footings stay as they were.
+
+They stand in Interlaken (half of the buildings), on the land beside the airfield (six in ten), in the new part of
+Andermatt (two in three) and in Innertkirchen (three in ten). Unterseen's old town, Andermatt's old street, the small
+villages and the passes keep their houses, and a block of flats needs a plot of 110 m2. In the window at Interlaken 569
+of the buildings are modern ones.
+
+Two faults of the far levels came out of it. A house with a flat roof had a plain box for its far level, wrapped round
+its balconies; it now has its walls, its roof and a block for each balcony (`FAR_HOUSE.blocksFlat`). And the far atlas
+was over full with the third file of houses (1.2 times its texels), so the last faces packed had no windows: a leg with
+a modern town takes texels of 0.12 m, and the atlas is 87% used.
+
+The jet's roundels and flaps stood too close to its skin for the depth buffer (38 places at the 1 000 m the test took,
+16 at the 420 m it is drawn at): they stand off it now, and `model-coplanar` holds the file at 0.
+
+Not measured: the frame time in Interlaken.

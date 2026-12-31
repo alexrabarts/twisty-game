@@ -260,12 +260,46 @@ class Scenery {
     }
     static regionOf(stage) { return Scenery.REGIONS.find(r => r.stages.includes(stage)) || null; }
 
-    // The house drawn on the building at (x, z) whose common pick is `home` (REGIONS)
-    localHome(home, x, z) {
-        const local = this.models && this.models.local;
+    // The buildings of the last forty years (tools/blender/modern_houses.py): in the valley's towns and on its working
+    // land, never in the small villages or on the passes. As a region's houses do, each stands in for the common house
+    // named before it, whose walls and door it has. `towns`: { at: [x, z], r, share } with the share of the buildings
+    // that are new, and `old`: [x, z, r], the town's old streets, which keep their houses. `from`: the least footprint
+    // in m2 a model stands on (a block of flats on a cottage's plot would be a tower)
+    static get MODERN() {
+        return {
+            file: 'assets/village/modern.glb',
+            houses: { house_inn: 'house_flats', house_chalet: 'house_larch', house_farm: 'house_duplex', house_barn: 'house_works' },
+            from: { house_flats: 110, house_works: 90 },
+            towns: [
+                // Interlaken, but Unterseen's old town over the river
+                { at: [-55700, -5400], r: 1500, share: 0.5, old: [-56380, -5390, 190], stages: ['iseltwald-lauterbrunnen'] },
+                // The land beside the airfield at Unterbach
+                { at: [-37400, -12300], r: 2300, share: 0.6, stages: ['innertkirchen-iseltwald'] },
+                { at: [-27200, -8050], r: 1600, share: 0.3, stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen', 'innertkirchen-iseltwald', 'scheidegg-innertkirchen'] },
+                // Andermatt round its old street
+                { at: [430, -650], r: 800, share: 0.65, old: [625, -370, 200], stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'furka-hospental', 'hospental-oberalp'] }
+            ]
+        };
+    }
+
+    // The modern house on the building at (x, z) of `area` m2 whose common pick is `home`, or null for an old one
+    static modernName(home, x, z, area, stage) {
+        const M = Scenery.MODERN, name = M.houses[home.name];
+        if (!name || area < (M.from[name] || 0)) return null;
+        const town = M.towns.find(t => t.stages.includes(stage) && Math.hypot(t.at[0] - x, t.at[1] - z) < t.r);
+        if (!town || (town.old && Math.hypot(town.old[0] - x, town.old[1] - z) < town.old[2])) return null;
+        return Scenery.hash(Math.round(x), Math.round(z), 21) < town.share ? name : null;
+    }
+
+    // The house drawn on the building at (x, z) whose common pick is `home` (REGIONS, MODERN)
+    localHome(home, x, z, area = 0) {
+        const local = this.models && this.models.local, modern = this.models && this.models.modern;
+        const shown = local && local.region.holds(x, z) ? local.region.at.find(a => Math.hypot(a[0] - x, a[1] - z) < 6) : null;
+        if (shown) return local.houses.get(shown[2]) || home;
+        const name = modern && Scenery.modernName(home, x, z, area, modern.stage);
+        if (name && modern.houses.has(name)) return modern.houses.get(name);
         if (!local || !local.region.holds(x, z)) return home;
-        const shown = local.region.at.find(a => Math.hypot(a[0] - x, a[1] - z) < 6);
-        return local.houses.get(shown ? shown[2] : local.region.houses[home.name]) || home;
+        return local.houses.get(local.region.houses[home.name]) || home;
     }
 
     static get BUILDING_CAP() { return 300; }
@@ -483,10 +517,12 @@ class Scenery {
     static async loadModels(loadModel, breathe = null, stage = null) {
         try {
             const region = Scenery.regionOf(stage);
-            const [alpine, bush, houses, shrubs, valley] = await Promise.all([
+            const recent = Scenery.MODERN.towns.some(t => t.stages.includes(stage));
+            const [alpine, bush, houses, shrubs, valley, modern] = await Promise.all([
                 loadModel('assets/trees/alpine.glb'), loadModel('assets/trees/bush.glb'), loadModel('assets/village/houses.glb'),
                 loadModel('assets/trees/shrubs.glb').catch(error => { console.warn(`world scenery: shrubs unavailable (${error.message}); using the legs' bushes`); return null; }),
-                region ? loadModel(region.file).catch(error => { console.warn(`world scenery: ${region.file} unavailable (${error.message}); using the common houses`); return null; }) : null
+                region ? loadModel(region.file).catch(error => { console.warn(`world scenery: ${region.file} unavailable (${error.message}); using the common houses`); return null; }) : null,
+                recent ? loadModel(Scenery.MODERN.file).catch(error => { console.warn(`world scenery: ${Scenery.MODERN.file} unavailable (${error.message}); using the common houses`); return null; }) : null
             ]);
             // A world draws the shapes in its own palette and light (js/world/vegetation.js); the legs keep the files' colours
             // and materials: a house draws with world copies of them, which take the haze (LandShade.adopt)
@@ -515,25 +551,27 @@ class Scenery {
             // (the models are made anew for each leg, and so is their atlas: on a session's second leg the first one's
             // charts filled it, and the far houses had no windows)
             Scenery.clearFarAtlas();
+            Scenery.farTexel = modern ? Scenery.FAR_ATLAS.townTexel : null;
             const homes = read('house_');
             // The sheds: a mapped building too small for a house (a hay store, a garage) is one of them where it fits
             const sheds = read('shed_');
             const locals = valley ? read('house_', valley) : [];
+            const news = modern ? read('house_', modern) : [];
             if (!trees.length || !homes.length) return null;
             // The faces' surface maps (Scenery.SURFACE), when they can be had: without them a house keeps its colours
             const surfaces = await Scenery.loadSurfaces(typeof SceneAssets !== 'undefined' ? SceneAssets.loadImage : null);
             // (the footings take the stone's: Scenery.footingMaterial)
             Scenery.surfaceMaps = surfaces;
-            for (const home of [...homes, ...sheds, ...locals]) home.parts = Scenery.dress(home.parts, surfaces);
+            for (const home of [...homes, ...sheds, ...locals, ...news]) home.parts = Scenery.dress(home.parts, surfaces);
             // (each model's far level made now, at the load: 20 to 60 ms each, a hitch in the ride when first asked for)
             Scenery.farPacking = true;
             try {
-                for (const home of [...homes, ...sheds, ...locals]) { Scenery.houseLevels(home); if (breathe) await breathe(); }
+                for (const home of [...homes, ...sheds, ...locals, ...news]) { Scenery.houseLevels(home); if (breathe) await breathe(); }
             } finally {
                 Scenery.farPacking = false;
             }
             Scenery.packFarCharts();
-            return { trees, houses: homes, sheds, local: locals.length ? { region, houses: new Map(locals.map(h => [h.name, h])) } : null };
+            return { trees, houses: homes, sheds, local: locals.length ? { region, houses: new Map(locals.map(h => [h.name, h])) } : null, modern: news.length ? { stage, houses: new Map(news.map(h => [h.name, h])) } : null };
         } catch (error) {
             console.warn(`world scenery: modelled assets unavailable (${error.message}); using plain shapes`);
             return null;
@@ -1173,7 +1211,7 @@ class Scenery {
     // of its own eaves and balconies draw it darker in the sun than the mean of its colours, by about a fifth (in the
     // game's frame, tools/far-look.js: at 1 the far houses stood 22 to 27% lighter in the sun, at 0.85 4 to 9%, at 0.75
     // 5 to 9% darker; in the shade within 5% at each)
-    static get FAR_HOUSE() { return { slab: 0.3, margin: 0.3, cell: 0.5, blocks: 3, fewest: 3, front: 0.5, back: 1.2, tone: 0.8 }; }
+    static get FAR_HOUSE() { return { slab: 0.3, margin: 0.3, cell: 0.5, blocks: 3, blocksFlat: 8, fewest: 3, front: 0.5, back: 1.2, tone: 0.8 }; }
 
     // A house model's triangles: corners (9 a triangle), the normal (3, outward by the model's own normals), the area,
     // and the albedo (3, linear: the vertex colours times the material's, a surface material's lift taken back); and
@@ -1231,7 +1269,9 @@ class Scenery {
     // model's own occlusion, baked in its vertex colours, is coarse, a vertex a corner; the cavity is what lies under
     // the face's own relief: a window's reveal, the gaps of a balcony's slats, the shade of a frame); and the colour of
     // the atlas where no chart is (linear)
-    static get FAR_ATLAS() { return { size: 1024, texel: 0.1, pad: 2, sub: 2, cavity: 0.55, reach: 0.45, fill: [0.4, 0.38, 0.35] }; }
+    // (`texel`: a town's leg has its modern houses' charts too, 1.2 times the texels there are at 0.1 m, and the last ones
+    // had no windows: its texels are `townTexel` wide)
+    static get FAR_ATLAS() { return { size: 1024, texel: Scenery.farTexel || 0.1, townTexel: 0.12, pad: 2, sub: 2, cavity: 0.55, reach: 0.45, fill: [0.4, 0.38, 0.35] }; }
 
     // The far houses' atlas, made once: { size, data (sRGB bytes, RGBA), texture, shelf, white, charts }. Each house
     // model's far level takes its charts in it as it is made (Scenery.farHouse); a hut or a wall block reads its white
@@ -1530,10 +1570,21 @@ class Scenery {
         for (const t of pitched) for (let k = 0; k < 3; k++) top = Math.max(top, corner(t, k, 1));
         pitched = pitched.filter(t => centre(t, 1) > base + 0.5 * (top - base));
         const box = walls ? (alongX ? { a0: walls.x0, a1: walls.x1, c0: walls.z0, c1: walls.z1 } : { a0: walls.z0, a1: walls.z1, c0: walls.x0, c1: walls.x1 }) : null;
-        if (!pitched.length || !box) return Scenery.farBox(faces, lo, hi);
+        if (!box) return Scenery.farBox(faces, lo, hi);
+        // A flat roof: a slab over the walls, level with the top of their parapet
+        const flat = !pitched.length;
+        if (flat) {
+            const { a0, a1, c0, c1 } = box;
+            for (let t = 0; t < T; t++) {
+                const a = centre(t, A), c = centre(t, C), na = Math.abs(faces.n[t * 3 + A]), nc = Math.abs(faces.n[t * 3 + C]);
+                const wall = (na > 0.99 && Math.min(Math.abs(a - a0), Math.abs(a - a1)) < 0.01) || (nc > 0.99 && Math.min(Math.abs(c - c0), Math.abs(c - c1)) < 0.01);
+                if (wall) top = Math.max(top, corner(t, 0, 1), corner(t, 1, 1), corner(t, 2, 1));
+            }
+            if (!Number.isFinite(top)) return Scenery.farBox(faces, lo, hi);
+        }
         let ridgeSum = 0, ridgeN = 0;
         for (const t of pitched) for (let k = 0; k < 3; k++) if (corner(t, k, 1) > top - 0.15) { ridgeSum += corner(t, k, C); ridgeN++; }
-        const cm = ridgeN ? ridgeSum / ridgeN : (box.c0 + box.c1) / 2;
+        const cm = !flat && ridgeN ? ridgeSum / ridgeN : (box.c0 + box.c1) / 2;
         const fall = [0, 1].map(side => {
             let num = 0, den = 0;
             for (const t of pitched) {
@@ -1548,12 +1599,13 @@ class Scenery {
         if (!fall[1]) fall[1] = fall[0];
         const plane = c => top - (c < cm ? fall[0] * (cm - c) : fall[1] * (c - cm));
         let rc0 = Infinity, rc1 = -Infinity, ra0 = Infinity, ra1 = -Infinity;
+        if (flat) [ra0, ra1, rc0, rc1] = [box.a0, box.a1, box.c0, box.c1];
         const roof = pitched.filter(t => Math.abs(centre(t, 1) - plane(centre(t, C))) < 0.4);
         for (const t of roof) for (let k = 0; k < 3; k++) {
             rc0 = Math.min(rc0, corner(t, k, C)); rc1 = Math.max(rc1, corner(t, k, C));
             ra0 = Math.min(ra0, corner(t, k, A)); ra1 = Math.max(ra1, corner(t, k, A));
         }
-        if (!roof.length) return Scenery.farBox(faces, lo, hi);
+        if (!roof.length && !flat) return Scenery.farBox(faces, lo, hi);
         const e0 = plane(rc0), e1 = plane(rc1);
         const roofAt = plane;
         const under = c => roofAt(c) - R.slab;
@@ -1605,7 +1657,10 @@ class Scenery {
         }
         const face = b => Math.max((b.hi[0] - b.lo[0]) * (b.hi[1] - b.lo[1]), (b.hi[2] - b.lo[2]) * (b.hi[1] - b.lo[1]), (b.hi[0] - b.lo[0]) * (b.hi[2] - b.lo[2]));
         blocks.sort((p, q) => face(q) - face(p));
-        blocks.length = Math.min(blocks.length, R.blocks);
+        // (a block of flats has a balcony to each flat, and they are what is seen of it)
+        blocks.length = Math.min(blocks.length, flat ? R.blocksFlat : R.blocks);
+        // (a plain box needs no more than its box)
+        if (flat && !blocks.length) return Scenery.farBox(faces, lo, hi);
         const mean = (() => {
             const out = [0, 0, 0];
             let w = 0;
@@ -2234,6 +2289,10 @@ void main() {`)
             house_haslital: { x: 0, width: 1.25, sill: 0.16 },
             house_shingle: { x: 0, width: 1.25, sill: 0.16 },
             house_plank: { x: 2.8, width: 1.15, sill: 0.15 },
+            house_flats: { x: 0, width: 1.7, sill: 0.16 },
+            house_larch: { x: -3.9, width: 1.15, sill: 0.16 },
+            house_duplex: { x: 0, width: 1.25, sill: 0.16 },
+            house_works: { x: 3.1, width: 1.05, sill: 0.14, wagon: { x: -3.5, width: 2.8, sill: 0.05 } },
             shed_hay: { x: -1.5, width: 0.95, sill: 0.08 },
             shed_store: { x: 0, width: 2.6, sill: 0.06 }
         };
@@ -3110,7 +3169,7 @@ void main() {`)
             if (this.roads && !this.roads.clearOfRoadBox(b.x, b.z, b.heading, b.d, b.w, Scenery.CLEAR_M.house)) continue;
             // No house stands on drawn water (the mapped footprint, not only its middle)
             if (this.wetUnder(b.x, b.z, b.heading, b.d, b.w)) continue;
-            const pose = this.housePose(b, this.localHome(homes[Math.floor(Scenery.hash(Math.round(b.x), Math.round(b.z), 8) * homes.length)], b.x, b.z));
+            const pose = this.housePose(b, this.localHome(homes[Math.floor(Scenery.hash(Math.round(b.x), Math.round(b.z), 8) * homes.length)], b.x, b.z, b.w * b.d));
             yield;
             let c = yield* seat(b, pose);
             if (!c) continue;
@@ -4344,7 +4403,7 @@ if ( vFadeCut != 0.0 ) {
         const group = new THREE.Group();
         const far = new THREE.Matrix4().makeTranslation(0, -10000, 0);
         // (and the plain hut and the block a big mapped wall is drawn as: Scenery.housePose, plain())
-        const homes = new Set([...this.set().houses, ...(this.set().local ? this.set().local.houses.values() : []), ...(this.set().sheds || []), ...this.plain().houses, ...this.plain().walls]);
+        const homes = new Set([...this.set().houses, ...(this.set().local ? this.set().local.houses.values() : []), ...(this.set().modern ? this.set().modern.houses.values() : []), ...(this.set().sheds || []), ...this.plain().houses, ...this.plain().walls]);
         for (const home of homes) {
             this.instanced(home.parts, [far], `warm:${home.name}`, group);
             if (!home.plain) group.add(Scenery.farHousesMesh([{ home, matrix: far }]));
