@@ -53,7 +53,7 @@ const putAt = (v, route, s) => {
 describe('the kinds of a world\'s traffic', () => {
     test('shares like a Swiss pass in summer, sizes in order, and each spawn the same every time', () => {
         const K = Traffic.KINDS;
-        const EVERYDAY = ['hatchback', 'hatch05', 'saloon05', 'tourer05', 'saloon12', 'tourer12', 'coupe90', 'coupe00', 'bubble', 'tiny', 'offroader'];
+        const EVERYDAY = ['hatchback', 'hatch05', 'saloon05', 'tourer05', 'saloon12', 'tourer12', 'coupe90', 'coupe00', 'bubble', 'tiny', 'crossover', 'offroader'];
         const FOR_FUN = ['sports', 'popup', 'roadster', 'longnose', 'highrev', 'flatsix', 'flatsix96', 'midlight'];
         const sum = (names, column) => names.reduce((all, name) => all + K[name][column], 0);
         expect([...EVERYDAY, ...FOR_FUN, 'van', 'camper', 'coach'].sort()).toEqual(Object.keys(K).sort());

@@ -92,7 +92,7 @@ class CarKit(Kit):
     # `unit` stores the positions as whole multiples of it (pack_colours).
     # `far` names the nodes of a far level: a level never shades the other,
     # as the game draws one or the other
-    def finish(self, path, budget=None, alone=(), far=(), unit=None):
+    def finish(self, path, budget=None, alone=(), far=(), unit=None, thin=0.0):
         solid, laid = {}, {}
         for name, parts in self.nodes.items():
             pivot = Vector(B(self.pivots[name]))
@@ -118,7 +118,7 @@ class CarKit(Kit):
             obj.data.name = name
             joined[name] = obj
         common.export_glb(path, list(joined.values()), colours=True, texcoords=False)
-        size = pack_colours(path, unit)
+        size = pack_colours(path, unit, thin)
         counts = {name: self.triangles([obj]) for name, obj in joined.items()}
         total = sum(counts.values())
         print(f"{os.path.basename(path)}: {total} triangles, {size} bytes", counts)

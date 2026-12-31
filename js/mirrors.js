@@ -38,6 +38,7 @@ class Mirrors {
             midlight: Object.freeze({ x: [0.86, 0.93], y: [0.75, 0.85], z: [0.25, 0.31] }),
             tiny: Object.freeze({ x: [0.69, 0.74], y: [0.89, 0.97], z: [0.31, 0.37] }),
             bubble: Object.freeze({ x: [0.82, 0.92], y: [1.01, 1.13], z: [0.47, 0.59] }),
+            crossover: Object.freeze({ x: [0.95, 1.05], y: [1.09, 1.23], z: [0.44, 0.54] }),
             offroader: Object.freeze({ x: [0.89, 1.0], y: [1.31, 1.53], z: [0.63, 0.75] }),
             // (over a rider's head)
             coach: Object.freeze({ x: [1.28, 1.52], y: [2.51, 2.97], z: [6.55, 6.64] })

@@ -34,6 +34,7 @@ const CarModels = (() => {
     midlight: "assets/cars/midlight.glb",
     tiny: "assets/cars/tiny.glb",
     bubble: "assets/cars/bubble.glb",
+    crossover: "assets/cars/crossover.glb",
     offroader: "assets/cars/offroader.glb",
   };
   // Each kind's size in metres: the body's length, width and height (to the top of the roof's housing), its tyres'
@@ -71,10 +72,11 @@ const CarModels = (() => {
     midlight: { length: 3.82, width: 1.72, height: 1.12, tyre: 0.3, track: 0.735, axles: [1.1, -1.2] },
     tiny: { length: 3.03, width: 1.38, height: 1.34, tyre: 0.265, track: 0.57, axles: [0.91, -0.93] },
     bubble: { length: 3.51, width: 1.63, height: 1.49, tyre: 0.29, track: 0.705, axles: [1.11, -1.16] },
+    crossover: { length: 4.68, width: 1.92, height: 1.61, tyre: 0.369, track: 0.82, axles: [1.4035, -1.4035] },
     offroader: { length: 4.51, width: 1.79, height: 1.94, tyre: 0.39, track: 0.745, axles: [1.397, -1.397] },
   };
   // The kinds a ride can do without at first: their files come after the rest (preload)
-  const LATER = new Set(["coupe90", "coupe00", "saloon05", "tourer05", "saloon12", "tourer12", "hatch05", "popup", "roadster", "longnose", "highrev", "flatsix", "flatsix96", "midlight", "tiny", "bubble", "offroader"]);
+  const LATER = new Set(["coupe90", "coupe00", "saloon05", "tourer05", "saloon12", "tourer12", "hatch05", "popup", "roadster", "longnose", "highrev", "flatsix", "flatsix96", "midlight", "tiny", "bubble", "crossover", "offroader"]);
   // One car of each make of finishes is enough to build the traffic's shaders (Game.warmTraffic)
   const WARM = ["hatchback", "van", "coach", "sports", "camper", "hatch05", "popup"];
   // Paints that suit the sports car and the camper (an off-white: a brighter white clips in the sun); the traffic

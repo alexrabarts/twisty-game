@@ -18,7 +18,8 @@ from car_kit import Body, CarKit, blend, clamp, interp
 from common import ASSETS
 
 OUT = os.environ.get("TWISTY_CAR_OUT") or os.path.join(ASSETS, "cars")
-BUDGET = 6500
+BUDGET = 16000
+FINE_BUDGET = 20000
 
 bike_kit.MATERIALS.update({
     "rim": (0x9A9DA2, 0.3, 0.8),
@@ -48,6 +49,29 @@ def rounded(points, r, steps=1):
         for k in range(steps + 1):
             t = k / steps
             out.append(tuple(s * (1 - t) ** 2 + p * (2 * t * (1 - t)) + e * t * t) if 0 < k < steps else tuple(s if k == 0 else e))
+    return out
+
+
+# A measured outline or line as the curve it was read off: each corner of a gentle turn goes round between the middles of its
+# edges, a sharp one keeps a small radius `r`
+def eased(points, r=0.022, closed=True, steps=2):
+    out, n = [], len(points)
+    for i, p in enumerate(points):
+        if not closed and i in (0, n - 1):
+            out.append(tuple(p))
+            continue
+        p, a, b = Vector(p), Vector(points[i - 1]), Vector(points[(i + 1) % n])
+        u, v = a - p, b - p
+        if u.length < 1e-6 or v.length < 1e-6:
+            continue
+        gentle = math.pi - u.angle(v) < 1.0
+        near = min(u.length, v.length)
+        ra, rb = (min(u.length * 0.49, near * 1.4), min(v.length * 0.49, near * 1.4)) if gentle else (min(r, near * 0.45),) * 2
+        s, e = p + u.normalized() * ra, p + v.normalized() * rb
+        k = steps if math.pi - u.angle(v) > 0.12 else 1
+        for m in range(k + 1):
+            t = m / k
+            out.append(tuple(s * (1 - t) ** 2 + p * (2 * t * (1 - t)) + e * t * t))
     return out
 
 
@@ -86,6 +110,38 @@ def inside(points, p):
 # The body of a car. `bow` (z, metres) is how far a section's sides stand back from its middle, towards the middle of the
 # car: a nose, a tail and a screen are curved in plan. `belt` is the line under the windows and, before and behind them,
 # the edge of the bonnet and of the boot; `round` how far that edge lies under the middle.
+# A curve through (t, value) knots that never swings past them, and is level where they turn round
+class Curve:
+    def __init__(self, knots):
+        self.t, self.v = [a for a, _ in knots], [b for _, b in knots]
+        n = len(knots)
+        h = [max(1e-9, self.t[i + 1] - self.t[i]) for i in range(n - 1)]
+        d = [(self.v[i + 1] - self.v[i]) / h[i] for i in range(n - 1)]
+        self.m = [d[0] if n > 1 else 0.0] + [0.0] * (n - 2) + [d[-1] if n > 1 else 0.0]
+        for i in range(1, n - 1):
+            if d[i - 1] * d[i] > 0:
+                a, b = 2 * h[i] + h[i - 1], h[i] + 2 * h[i - 1]
+                self.m[i] = (a + b) / (a / d[i - 1] + b / d[i])
+
+    def __call__(self, t):
+        ts = self.t
+        if t <= ts[0]:
+            return self.v[0]
+        if t >= ts[-1]:
+            return self.v[-1]
+        i = next(k for k in range(len(ts) - 1) if t <= ts[k + 1])
+        h = ts[i + 1] - ts[i]
+        u = (t - ts[i]) / h
+        return ((1 + 2 * u) * (1 - u) ** 2 * self.v[i] + u * (1 - u) ** 2 * h * self.m[i]
+                + u * u * (3 - 2 * u) * self.v[i + 1] + u * u * (u - 1) * h * self.m[i + 1])
+
+
+# How many strips the near level's surface has between the eleven points of a section, and its longest panel: a car the player
+# drives has the finer one (`fine` on the car). The number of strips is even: the ends are closed from both sides
+STRIPS = {False: (3, 2, 1, 1, 1, 2, 3, 3, 2, 2), True: (3, 2, 2, 2, 2, 3, 4, 4, 3, 3)}
+LONGEST = {False: 0.2, True: 0.115}
+
+
 class Traced(Body):
     def __init__(self, kit, car, far=False):
         self.car, self.far, self.kit = car, far, kit
@@ -98,11 +154,16 @@ class Traced(Body):
         self.roof_half, self.bow = body["roof_half"], along(body["bow"])
         self.round, self.power, self.waist = body.get("round", 0.045), body.get("power", 2.4), body.get("waist", 0.985)
         self.lean = body.get("lean", 0.955)
+        # (where the sides stop standing back towards the front: a screen that starts behind the middle of the car needs its own,
+        # or the sections there lie over each other)
+        self.turn = body.get("turn", 0.0)
+        self.lines = {name: Curve(sorted(dict(getattr(self, name)).items())) for name in ("top", "belt", "lo", "width", "bow")}
+        self.rows = [float(i) for i in range(self.ROWS)] if far else [i + k / n for i, n in enumerate(STRIPS[bool(getattr(car, "fine", False))]) for k in range(n)] + [10.0]
         self.inner = car.track - car.width / 2 - 0.035
         zs = {round(z, 3) for z, _ in self.top}
         first, last = self.top[0][0], self.top[-1][0]
         # (no panel longer than this, or its side is too flat between two sections)
-        longest = 0.6 if far else 0.27
+        longest = 0.6 if far else LONGEST[bool(getattr(car, "fine", False))]
         zs = sorted(zs)
         if far:
             keep = [zs[0]]
@@ -117,17 +178,24 @@ class Traced(Body):
             parts = max(1, math.ceil((z - full[-1]) / longest - 1e-6))
             start = full[-1]
             full += [start + (z - start) * n / parts for n in range(1, parts + 1)]
-        self.stations = full
+        # (a corner measured with points a hair apart needs one section, not three)
+        self.stations = [z for i, z in enumerate(full) if far or i in (0, len(full) - 1) or z - full[i - 1] > 0.006]
         assert first == full[0] and last == full[-1]
+
+    # How far back the side of the section at z stands from its middle, and half its width
+    def plan(self, z):
+        bow = self.lines["bow"](z) * (-1 if z > self.turn else 1)
+        return bow, self.lines["width"](z + bow)
 
     # The eleven points up one side of the section whose middle is at z, each (x, y, z)
     def section(self, z):
-        bow = interp(self.bow, z)
-        back = -1 if z > 0 else 1
+        line_at = (lambda name, q: interp(getattr(self, name), q)) if self.far else (lambda name, q: self.lines[name](q))
+        bow = line_at("bow", z)
+        back = -1 if z > self.turn else 1
         side = z + back * bow
-        w, sill, top = interp(self.width, side), interp(self.lo, side), interp(self.top, z)
-        low = interp(self.lo, z)
-        line = interp(self.belt, side)
+        w, sill, top = line_at("width", side), line_at("lo", side), line_at("top", z)
+        low = line_at("lo", z)
+        line = line_at("belt", side)
         belt = min(line, top - self.round)
         sill = min(sill, belt - 0.1)
         g = clamp((top - belt - self.round) / max(0.05, self.roof - line - self.round))
@@ -138,7 +206,7 @@ class Traced(Body):
         w8, y8 = mix(w * 0.76, self.roof_half - 0.035), top - mix(r * 0.24, 0.024)
         pts = [
             (0.0, min(low, belt - 0.05)),
-            (self.inner, sill),
+            (min(self.inner, w * 0.8), sill),
             (w * 0.955, sill + 0.012),
             (w * (0.5 + self.waist / 2), sill + 0.2 * h),
             (w, sill + 0.52 * h),
@@ -149,39 +217,74 @@ class Traced(Body):
             (w8 * 0.52, top - mix(r * 0.05, 0.006)),
             (0.0, top),
         ]
+        # The bonnet (and the deck) between the crests of the wings: the silhouette is the wings', the middle lies lower
+        for z0, z1, reach, dip in self.car.body.get("dips", ()):
+            if z0 < z < z1:
+                k = min(1.0, (z - z0) / 0.22, (z1 - z) / 0.22)
+                k = k * k * (3 - 2 * k) * dip
+                pts = [(x, y - k * (1 - (x / reach) ** 2) ** 2 if i > 6 and x < reach else y) for i, (x, y) in enumerate(pts)]
         return [(x, y, z + back * bow * min(1.0, abs(x) / w) ** self.power) for x, y in pts]
 
-    def point(self, z, s, side=1, lift=0.0):
+    # The section of the near level: a curve through its points, all the finer
+    def ribs(self, z):
         ring = self.section(z)
-        i = min(int(s), self.ROWS - 2)
+        if self.far:
+            return ring
+        # (the floor and the sill keep their edges; the curve is over the top, and goes on to the other side)
+        run = [Vector(p) for p in ring[2:]]
+        run += [Vector((-run[-2].x, run[-2].y, run[-2].z))]
+        t = [0.0]
+        for a, b in zip(run, run[1:]):
+            t.append(t[-1] + max(1e-4, (b - a).length))
+        curves = [Curve([(q, p[n]) for q, p in zip(t, run)]) for n in range(3)]
+        out = []
+        for row in self.rows:
+            i = min(int(row), 9)
+            if row <= 2:
+                # (round in plan like the rest: straight from the middle to the wheel, the nose had a corner there)
+                x, y, _ = Vector(ring[i]).lerp(Vector(ring[i + 1]), row - i)
+                bow, w = self.plan(z)
+                out.append((x, y, z + bow * min(1.0, x / w) ** self.power))
+            else:
+                j = min(i - 2, len(t) - 2)
+                q = t[j] + (t[j + 1] - t[j]) * (row - 2 - j)
+                x, y, w = (c(q) for c in curves)
+                out.append((0.0 if row == 10 else x, y, w))
+        return out
+
+    def point(self, z, s, side=1, lift=0.0):
+        ring = self.ribs(z)
+        i = max(0, min(len(self.rows) - 2, sum(s >= row for row in self.rows) - 1))
         a, b = Vector(ring[i]), Vector(ring[i + 1])
-        at = a.lerp(b, s - i)
+        at = a.lerp(b, (s - self.rows[i]) / (self.rows[i + 1] - self.rows[i]))
         at.x *= side
         return at + self.normal(z, s, side) * lift if lift else at
 
     def skin(self):
-        count = 2 * self.ROWS - 2
+        last = len(self.rows) - 1
+        count, floor = 2 * last, sum(row < 1 for row in self.rows)
         bm = self.bm = bmesh.new()
         self.names = ["paint"]
         self.slot = bm.faces.layers.int.new("slot")
         rings = []
         for z in self.stations:
-            ring = self.section(z)
+            ring = self.ribs(z)
             rings.append([bm.verts.new(p) for p in ring] + [bm.verts.new((-x, y, q)) for x, y, q in ring[-2:0:-1]])
         for a, b in zip(rings, rings[1:]):
             for k in range(count):
                 n = (k + 1) % count
                 face = bm.faces.new((a[k], a[n], b[n], b[k]))
-                if k in (0, count - 1):
+                if min(k, count - 1 - k) < floor and abs(a[0].co.z) < abs(self.stations[0 if a[0].co.z < 0 else -1]) - 0.3:
                     face[self.slot] = self.name("vent")
         # The ends, closed from the floor up to the top, so they are as round in plan as the sections
         for ring in (rings[0], rings[-1]):
             for sign in (1, -1):
-                at = lambda i: ring[i] if sign > 0 or i in (0, self.ROWS - 1) else ring[count - i]
-                for i in range(4):
-                    quad = [at(i), at(i + 1), at(9 - i), at(10 - i)]
+                at = lambda i: ring[i] if sign > 0 or i in (0, last) else ring[count - i]
+                half = last // 2
+                for i in range(half - 1):
+                    quad = [at(i), at(i + 1), at(last - 1 - i), at(last - i)]
                     bm.faces.new(quad)
-                bm.faces.new([at(4), at(5), at(6)])
+                bm.faces.new([at(half - 1), at(half), at(half + 1)])
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.normal_update()
@@ -282,7 +385,7 @@ class Traced(Body):
     # The wheel's opening, with a dark well behind it
     def arches(self):
         for z in self.car.axles:
-            r, n = self.car.arch, 9 if self.far else 18
+            r, n = self.car.arch, 9 if self.far else 36
             hub = self.car.tyre + getattr(self.car, "drop", 0.0)
             ring = [(z + r * math.cos(2 * math.pi * k / n), hub + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
             pick = lambda f: abs(f.calc_center_median().x) > self.inner - 1e-3
@@ -303,6 +406,35 @@ class Traced(Body):
             for sign in (1, -1):
                 disc = [self.bm.verts.new((sign * self.inner, max(y, 0.12), q)) for q, y in ring]
                 self.well(disc, dark, Vector((sign, 0, 0)))
+
+    # The rolled edge of a wheel's opening: a narrow rim proud of the wing, which gives the arch a line of light
+    def lips(self, wide=0.026, proud=0.007):
+        hub, r = self.car.tyre + getattr(self.car, "drop", 0.0), self.car.arch
+        for z in self.car.axles:
+            for side in (1, -1):
+                strip = []
+                for k in range(37):
+                    a = math.pi * (k / 36 * 1.24 - 0.12)
+                    way = Vector((math.cos(a), math.sin(a)))
+                    row = []
+                    for out, lift in ((0.002, -0.012), (0.0022, proud), (wide * 0.55, proud), (wide, 0.0004)):
+                        at, normal = self.on("side", Vector((z, hub)) + way * (r + out), side)
+                        if at is None or abs(at.x) < self.inner + 0.03:
+                            break
+                        row.append(at + normal * lift)
+                    if len(row) == 4:
+                        strip.append(row)
+                    elif len(strip) > 3:
+                        break
+                    else:
+                        strip = []
+                verts = [v for row in strip for v in row]
+                faces = [(4 * i + j, 4 * i + j + 1, 4 * i + j + 5, 4 * i + j + 4) for i in range(len(strip) - 1) for j in range(3)]
+                if faces:
+                    made = self.kit.emit(verts, faces, "paint", sharp=50, weld=False)
+                    if sum((f.normal * f.area for f in made.data.polygons), Vector()).dot(B(Vector((side, 0, 0)))) < 0:
+                        made.data.flip_normals()
+                    self.kit.lay(made)
 
     def well(self, verts, slot, towards):
         try:
@@ -466,7 +598,7 @@ class Traced(Body):
 
     # A round lamp or a disc on the body: at a point of a view, facing the way of the view (or `to`), `deep` in from the
     # surface there
-    def round_lamp(self, view, p, r, mat, node=None, deep=0.0, to=None, sides=(1, -1), ring=None, seg=12, dome=0.02):
+    def round_lamp(self, view, p, r, mat, node=None, deep=0.0, to=None, sides=(1, -1), ring=None, seg=18, dome=0.02):
         for side in sides:
             q = (p[0] * side, p[1]) if view != "side" else p
             at, _ = self.on(view, q, side)
@@ -494,30 +626,39 @@ class Traced(Body):
             self.kit.lay(self.kit.box((size[0], size[1], 0.012), (centre[0], centre[1], at.z + sign * out), mat, bevel=0))
 
 
-def wheel(k, centre, tyre, rim, width, spokes, broad, face="rim", pairs=False):
+def wheel(k, centre, tyre, rim, width, spokes, broad, face="rim", pairs=False, seg=22):
     cx, cy, cz = centre
-    half, seg = width / 2, 16
-    k.lathe([(tyre - 0.02, -half), (tyre - 0.001, -half * 0.55), (tyre - 0.001, half * 0.55), (tyre - 0.02, half), (rim + 0.004, half * 0.86)],
+    half = width / 2
+    k.lathe([(tyre - 0.022, -half), (tyre - 0.001, -half * 0.62), (tyre - 0.001, half * 0.62), (tyre - 0.008, half * 0.86), (tyre - 0.03, half), (rim + 0.012, half * 0.97), (rim + 0.004, half * 0.84)],
             centre, "rubber", axis="x", seg=seg, sharp=50)
-    k.lathe([(rim + 0.006, half * 0.86), (rim - 0.018, half * 0.92)], centre, face, axis="x", seg=seg, sharp=40)
-    k.lathe([(rim - 0.018, half * 0.92), (rim - 0.018, -half * 0.8), (0.0, -half * 0.8)], centre, "dark_metal", axis="x", seg=10, sharp=40)
-    k.lathe([(rim * 0.72, half * 0.05), (0.0, half * 0.05)], centre, "disc", axis="x", seg=10, sharp=40)
+    k.lathe([(rim + 0.006, half * 0.84), (rim + 0.004, half * 0.93), (rim - 0.012, half * 0.93), (rim - 0.02, half * 0.8)], centre, face, axis="x", seg=seg, sharp=40)
+    k.lathe([(rim - 0.02, half * 0.8), (rim - 0.026, -half * 0.8), (0.0, -half * 0.8)], centre, "dark_metal", axis="x", seg=14, sharp=40)
+    k.lathe([(rim * 0.76, -half * 0.1), (rim * 0.76, half * 0.04), (rim * 0.42, half * 0.04), (rim * 0.4, half * 0.2), (0.0, half * 0.2)], centre, "disc", axis="x", seg=20, sharp=40)
     if not spokes:
         # (a pressed steel wheel: a dish with a cap)
-        k.lathe([(rim - 0.018, half * 0.6), (rim * 0.62, half * 0.42), (rim * 0.5, half * 0.66), (0.0, half * 0.66)], centre, face, axis="x", seg=12, sharp=40)
-        k.lathe([(rim * 0.36, half * 0.66), (rim * 0.3, half * 0.9), (0.0, half * 0.92)], centre, "chrome", axis="x", seg=10, sharp=40)
+        k.lathe([(rim - 0.018, half * 0.6), (rim * 0.62, half * 0.42), (rim * 0.5, half * 0.66), (0.0, half * 0.66)], centre, face, axis="x", seg=16, sharp=40)
+        k.lathe([(rim * 0.36, half * 0.66), (rim * 0.3, half * 0.9), (0.0, half * 0.92)], centre, "chrome", axis="x", seg=12, sharp=40)
         return
+    # (the brake's caliper would turn with the wheel, so it is left out)
     for i in range(spokes * (2 if pairs else 1)):
-        a = 2 * math.pi * (i // 2 + (i % 2 - 0.5) * 0.3) / spokes if pairs else 2 * math.pi * i / spokes
-        radial, across = Vector((0, math.cos(a), math.sin(a))), Vector((0, -math.sin(a), math.cos(a)))
-        verts = []
-        for r, w, x in ((rim * 0.18, broad * 0.6, half * 0.8), (rim - 0.006, broad, half * 0.8)):
-            for depth in (0.0, -0.03):
-                for side in (-1, 1):
-                    verts.append(Vector((cx + x + depth, cy, cz)) + radial * r + across * (side * w))
-        # (its face and its two sides)
-        k.emit(verts, [(0, 1, 5, 4), (0, 4, 6, 2), (1, 3, 7, 5)], face, sharp=30)
-    k.lathe([(rim * 0.27, half * 0.7), (rim * 0.24, half * 0.95), (0.0, half * 0.98)], centre, face, axis="x", seg=8, sharp=40)
+        turn = 2 * math.pi * (i // 2) / spokes if pairs else 2 * math.pi * i / spokes
+        lean = (i % 2 - 0.5) * 2 if pairs else 0.0
+        # A spoke from the hub to the rim, crowned along its middle and dished in towards the hub
+        rows = []
+        for t, w, x in ((0.0, broad * 0.85, 0.66), (0.35, broad * 0.8, 0.72), (0.75, broad * 0.85, 0.82), (1.0, broad * 1.15, 0.84)):
+            r = rim * 0.2 + (rim * 0.93 - rim * 0.2) * t
+            a = turn + lean * (0.17 - 0.03 * t) if pairs else turn
+            radial, across = Vector((0, math.cos(a), math.sin(a))), Vector((0, -math.sin(a), math.cos(a)))
+            at = Vector((cx + half * x, cy, cz)) + radial * r
+            back = Vector((-0.032, 0, 0))
+            rows.append([at - across * w + back, at - across * w, at - across * w * 0.35 + Vector((0.004, 0, 0)), at + across * w * 0.35 + Vector((0.004, 0, 0)), at + across * w, at + across * w + back])
+        verts = [v for row in rows for v in row]
+        k.emit(verts, [(6 * m + j, 6 * m + j + 1, 6 * m + j + 7, 6 * m + j + 6) for m in range(len(rows) - 1) for j in range(5)], face, sharp=28)
+    k.lathe([(rim * 0.3, half * 0.5), (rim * 0.29, half * 0.72), (rim * 0.2, half * 0.8), (rim * 0.15, half * 0.8), (rim * 0.14, half * 0.88), (0.0, half * 0.9)], centre, face, axis="x", seg=16, sharp=40)
+    for i in range(5):
+        a = 2 * math.pi * (i + 0.5) / 5
+        at = (cx + half * 0.79, cy + math.cos(a) * rim * 0.235, cz + math.sin(a) * rim * 0.235)
+        k.lathe([(0.011, -0.01), (0.011, 0.006), (0.0, 0.006)], at, "steel", axis="x", seg=6, sharp=40)
 
 
 def far_wheel(k, centre, tyre, rim, width):
@@ -536,12 +677,12 @@ def mirrors(k, body, at, out, size=(0.17, 0.12), mat="paint", foot="trim"):
             k.beam((hold.x - side * 0.02, y - size[1] * 0.45, z), (side * x, y - size[1] * 0.3, z), (0.022, 0.05), foot, bevel=0)
         k.loft([(z - 0.05, y - size[1] / 2, y + size[1] / 2, size[0] / 2, 3.4, 3.4, 0.5, 1, 1, side * x),
                 (z + 0.01, y - size[1] * 0.46, y + size[1] * 0.46, size[0] * 0.48, 3.2, 3.2, 0.5, 1, 1, side * x),
-                (z + 0.07, y - size[1] * 0.22, y + size[1] * 0.25, size[0] * 0.24, 2.4, 2.4, 0.5, 1, 1, side * (x - 0.02))], mat, ring=8, steps=1)
+                (z + 0.07, y - size[1] * 0.22, y + size[1] * 0.25, size[0] * 0.24, 2.4, 2.4, 0.5, 1, 1, side * (x - 0.02))], mat, ring=14, steps=3)
 
 
 def exhausts(k, places, tail, r):
     for x, y in places:
-        k.lathe([(r, 0.1), (r, -0.03), (r * 0.76, -0.03), (r * 0.76, 0.02), (0.0, 0.02)], (x, y, tail), "steel", axis="z", seg=8, sharp=50)
+        k.lathe([(r, 0.1), (r, -0.03), (r * 0.76, -0.03), (r * 0.76, 0.02), (0.0, 0.02)], (x, y, tail), "steel", axis="z", seg=16, sharp=50)
 
 
 # What an open car shows inside: two seats, the dashboard with its wheel, the folded hood, the screen in its frame.
@@ -632,7 +773,7 @@ def shape(k, car, far):
     for view, points, mat, *more in car.cuts:
         kw = dict(more[0]) if more else {}
         points = fitted(car, view, points)
-        frame, r = kw.pop("frame", None), kw.pop("round", 0)
+        frame, r = kw.pop("frame", None), kw.pop("round", 0 if far else 0.018)
         kw.pop("near", None)
         if kw.get("half"):
             half = kw.pop("half")
@@ -641,7 +782,7 @@ def shape(k, car, far):
         else:
             whole = lambda pts, m: body.both(view, pts, m, **kw)
         if r:
-            points = rounded(points, r, 1 if far else 2)
+            points = rounded(points, r) if far else eased(points, r, steps=3 if getattr(car, "fine", False) else 2)
         if far:
             mat = "glass_far" if mat == "glass" else None if mat in LIT or mat == "indicator" else mat
             whole(points, mat)
@@ -651,6 +792,8 @@ def shape(k, car, far):
         else:
             whole(points, mat)
     body.emit("body_far" if far else "body")
+    if not far:
+        body.lips()
     return body
 
 
@@ -659,7 +802,7 @@ def build(car):
     k = CarKit(seed=47, colours={"paint": car.paint})
     spin = (car.track, car.tyre, car.axles[0])
     k.begin("wheel", spin)
-    wheel(k, spin, car.tyre, car.rim, car.width, car.spokes, car.broad, getattr(car, "face", "rim"), getattr(car, "pairs", False))
+    wheel(k, spin, car.tyre, car.rim, car.width, car.spokes, car.broad, getattr(car, "face", "rim"), getattr(car, "pairs", False), 28 if getattr(car, "fine", False) else 22)
     k.begin("wheel_far", spin)
     far_wheel(k, spin, car.tyre, car.rim, car.width)
 
@@ -676,12 +819,14 @@ def build(car):
                 continue
             kw.pop("far", None)
             points = fitted(car, view, points)
+            if not far and len(points) > 2:
+                points = eased(points, 0.03, closed=False)
             body.line(view, points, width, mat, step=0.3 if far else 0.13, **kw)
         car.details(k, body, far)
 
     body.glaze()
     path = os.path.join(OUT, f"{car.name}.glb")
-    joined = k.finish(path, alone=("wheel", "wheel_far"), far=("body_far", "wheel_far"), unit=0.001)
+    joined = k.finish(path, alone=("wheel", "wheel_far"), far=("body_far", "wheel_far"), unit=0.001, thin=getattr(car, "thin", 0.0019))
     blend(path, {})
     counts = {name: k.triangles([obj]) for name, obj in joined.items()}
     lit = sum(n for name, n in counts.items() if name not in ("body", "wheel", "body_far", "wheel_far"))
@@ -689,7 +834,8 @@ def build(car):
     box = [max(v[i] for m in ("body",) for v in joined[m].bound_box) - min(v[i] for m in ("body",) for v in joined[m].bound_box) for i in range(3)]
     print(f"CAR {car.name}: {near} near, {counts['body_far'] + 4 * counts['wheel_far'] + lit} far, {os.path.getsize(path)} bytes, length {box[1]:.3f} width with mirrors {box[0]:.3f} height {box[2]:.3f}")
     look(k, car, joined)
-    if near > BUDGET:
-        print(f"{path}: {near} triangles as drawn is over the budget of {BUDGET}")
+    budget = FINE_BUDGET if getattr(car, "fine", False) else BUDGET
+    if near > budget:
+        print(f"{path}: {near} triangles as drawn is over the budget of {budget}")
         return False
     return True
