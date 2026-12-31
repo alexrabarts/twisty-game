@@ -82,11 +82,12 @@ const WorldLooks = {
         { from: 0.4, to: 0.64, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.25 } },
         { from: 0.64, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
-    // Leg 7 to Lake Brienz, 17.2 km: photos at both ends. A summer downpour on the long straights of the valley floor
+    // Leg 7 to Lake Brienz, 17.2 km: photos at both ends. A summer downpour on the long straights of the valley floor, over
+    // before the airfield at Unterbach (km 10): in it the jet that takes off there was lost in the grey (js/world/airbase.js)
     'innertkirchen-iseltwald': [
         { from: 0, to: 0.24, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
-        { from: 0.24, to: 0.66, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
-        { from: 0.66, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
+        { from: 0.24, to: 0.54, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
+        { from: 0.54, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
     // Leg 8 by the lake road to Lauterbrunnen, 32 km: photos to 0.03 and from 0.98. Sun along the lake and through
     // Interlaken with storm clouds standing over the ridges (the owner's word, for the paragliders: js/world/paragliders.js),

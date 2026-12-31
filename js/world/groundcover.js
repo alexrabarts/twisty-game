@@ -397,6 +397,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     site(env, x, z, radius, out, bank = null) {
         // (nor on the bare gravel of a stand by the road)
         if (typeof Stands !== 'undefined' && Stands.now.length && Stands.share(x, z) > 0.35) return null;
+        if (typeof Airbase !== 'undefined' && Airbase.covers(x, z)) return null;
         // (none on a town's paving: TownGround)
         if (env.town && !(bank && bank.wild) && env.town.pavedShare(x, z) > 0.3) return null;
         const m = WorldData.TILE_M, n = WorldData.TILE_N, cell = WorldData.CELL_M;

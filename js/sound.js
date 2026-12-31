@@ -287,6 +287,10 @@ Sound.WIND = Object.freeze({ low: 380, from: 900, to: 3600, level: 0.04, underEn
 // speed of sound over that plus the source's speed away from the rider (`sound` m/s), held to `doppler`
 Sound.PASSING = Object.freeze({ voices: 3, rangeM: 140, nearM: 7, level: 0.22, carLevel: 0.6, sound: 343, doppler: [0.8, 1.25], lowpass: [700, 7000] });
 
+// The jet of the airfield (SoundManager.jet): full up to `nearM`, quieter with distance to nothing at `rangeM`; its
+// lowpass far off and near, its rumble's band and share, how much of it crackles and the pace of that
+Sound.JET = Object.freeze({ level: 0.95, nearM: 260, rangeM: 6000, dullHz: 420, clearHz: 4200, rumbleHz: 85, rumble: 0.5, crackle: 0.42, crackleRate: 0.012 });
+
 // How fast each sounded parameter may move, per second, so no frame steps it by more than its share (a frame is at
 // most `frameS`): the pitch in octaves (an upshift's drop takes about 0.1 s), the gains in their own units, the
 // filters in octaves
@@ -917,13 +921,53 @@ class SoundManager {
         }
     }
 
+    // The jet of the airfield (js/world/airbase.js): the tearing roar of two burners, a rumble under it and the crackle in
+    // it, by how far it is, louder from behind than from ahead, with its Doppler shift. `row` { x, y, z, heading, speed,
+    // power } or null for none; `at` and `heading` the rider's
+    jet(row, at = null, heading = 0, dt = 0) {
+        const g = this.graph;
+        if (!g || !this.live || (!row && !this.jetVoice)) return;
+        const rule = Sound.JET, voice = this.jetVoice || (this.jetVoice = this.jetNodes()), when = this.audioContext.currentTime + Sound.RAMPS.aheadS;
+        const d = row ? Math.max(1, Math.hypot(row.x - at.x, row.y - at.y, row.z - at.z)) : Infinity;
+        let level = 0;
+        if (row && d < rule.rangeM) {
+            const dx = (at.x - row.x) / d, dz = (at.z - row.z) / d, ahead = dx * Math.sin(row.heading) + dz * Math.cos(row.heading);
+            level = rule.level * row.power ** 1.5 * Math.min(1, rule.nearM / d) * (0.62 - 0.38 * ahead) * Math.min(1, (rule.rangeM - d) / (rule.rangeM * 0.3));
+            const shift = 340 / (340 - Math.min(0.6 * 340, ahead * row.speed)), near = Math.min(1, rule.nearM / d);
+            this.ramp(voice.roar.playbackRate, Math.max(0.6, Math.min(1.7, shift)) * (0.7 + 0.3 * row.power), when);
+            this.ramp(voice.top.frequency, rule.dullHz + (rule.clearHz - rule.dullHz) * near ** 1.3, when);
+            if (voice.pan) this.ramp(voice.pan.pan, Math.max(-0.85, Math.min(0.85, dx * Math.cos(heading) - dz * Math.sin(heading))), when);
+        }
+        voice.level = Sound.slew(voice.level, level, Sound.RAMPS.gain, dt);
+        this.ramp(voice.out.gain, voice.level, when);
+    }
+
+    // Its nodes, made once when it is first heard: noise through a lowpass and through a low band driven hard, both under a
+    // slow uneven gain (the crackle)
+    jetNodes() {
+        const ctx = this.audioContext, g = this.graph, t = ctx.currentTime, rule = Sound.JET;
+        const source = rate => { const node = ctx.createBufferSource(); node.buffer = this.noiseBuffer(); node.loop = true; node.playbackRate.value = rate; node.start(t); return node; };
+        const filter = (type, frequency, q) => { const node = ctx.createBiquadFilter(); node.type = type; node.frequency.value = frequency; node.Q.value = q; return node; };
+        const gain = value => { const node = ctx.createGain(); node.gain.value = value; return node; };
+        const roar = source(1), slow = source(rule.crackleRate), top = filter('lowpass', rule.dullHz, 0.4), low = filter('bandpass', rule.rumbleHz, 0.8);
+        const drive = ctx.createWaveShaper(), torn = gain(1 - rule.crackle), depth = gain(rule.crackle * 1.6), rumble = gain(rule.rumble), out = gain(0);
+        drive.curve = SoundManager.saturation(4);
+        roar.connect(top); top.connect(torn);
+        roar.connect(low); low.connect(drive); drive.connect(rumble); rumble.connect(out);
+        slow.connect(depth); depth.connect(torn.gain);
+        torn.connect(out);
+        const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+        if (pan) { out.connect(pan); pan.connect(g.fxBus); } else out.connect(g.fxBus);
+        return { roar, top, out, pan, level: 0 };
+    }
+
     // Fades every sound of the ride (a crash's own sound plays on); no node stops, so nothing clicks and the next ride
     // starts on the same graph
     stopEngineSound() {
         if (!this.graph || !this.live) return;
         this.live = false;
         const g = this.graph, t = this.audioContext.currentTime, s = this.state;
-        [g.engineGain, g.windGain, g.roadGain, g.wetGain, g.scrapeGain, g.burbleGain, ...g.passing.map(p => p.out)].forEach(node => {
+        [g.engineGain, g.windGain, g.roadGain, g.wetGain, g.scrapeGain, g.burbleGain, ...g.passing.map(p => p.out), ...(this.jetVoice ? [this.jetVoice.out] : [])].forEach(node => {
             // (held where it is, not cut back to the last event's value: that would step)
             if (node.gain.cancelAndHoldAtTime) node.gain.cancelAndHoldAtTime(t);
             else node.gain.cancelScheduledValues(t);
@@ -931,6 +975,7 @@ class SoundManager {
         });
         s.gain = s.wind = s.road = s.wet = s.scrape = 0;
         g.passing.forEach(p => { p.level = 0; p.source = null; });
+        if (this.jetVoice) this.jetVoice.level = 0;
         if (this.passingTaken) this.passingTaken.fill(null);
     }
 

@@ -526,6 +526,9 @@ class WorldEnvironment {
         // (and the paragliders over the slope before Interlaken, js/world/paragliders.js)
         this.paragliders = typeof Paragliders !== 'undefined' ? new Paragliders(this) : null;
         if (this.paragliders) this.group.add(this.paragliders.group);
+        // (and the airfield at Unterbach with its jet, js/world/airbase.js)
+        this.airbase = typeof Airbase !== 'undefined' ? new Airbase(this) : null;
+        if (this.airbase) this.group.add(this.airbase.group);
         // (and the villages of the valleys past the ride's own houses, js/world/fartowns.js)
         this.farTowns = typeof FarTowns !== 'undefined' ? new FarTowns(this) : null;
         if (this.farTowns) this.group.add(this.farTowns.group);
