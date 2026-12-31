@@ -197,6 +197,7 @@ const HudRules = {
         if (!box) return '';
         if (box.neutral) return 'N';
         if (box.auto) return 'D';
+        if (box.reverse) return 'R';
         return Number.isInteger(box.gear) && box.gear > 0 ? String(box.gear) : '';
     },
 

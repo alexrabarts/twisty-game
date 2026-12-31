@@ -14,6 +14,8 @@
 // stack (js/modals.js) needs no second path. The drone and the free camera read the pad themselves (dataset.pad).
 class GamepadInput {
     static get DEADZONE() { return 0.14; }
+    // A stick this near its middle has been let go once, and is read from then on (GamepadInput.axes)
+    static get CENTRE() { return 0.35; }
     static get TRIGGER_DEADZONE() { return 0.05; }
     static get REPEAT_MS() { return 420; }
     static get REPEAT_NEXT_MS() { return 130; }
@@ -73,6 +75,25 @@ class GamepadInput {
         return Math.sign(v) * (size - dead) / (1 - dead);
     }
 
+    // The axes of `pad`, a stick's at 0 until it has been seen near its centre. A pair of Joy-Cons that nobody has moved
+    // since they connected reports both sticks far out (-0.86, 1, -0.42, 1), and steered the bike and turned the view
+    static axes(pad) {
+        const key = `${pad.index || 0} ${pad.id || ''}`, seen = GamepadInput.seen;
+        let sticks = seen.get(key);
+        if (!sticks) seen.set(key, sticks = [false, false]);
+        return Array.from(pad.axes, (value, i) => {
+            const stick = i >> 1;
+            if (stick > 1) return value;
+            if (!sticks[stick]) sticks[stick] = Math.hypot(pad.axes[stick * 2] || 0, pad.axes[stick * 2 + 1] || 0) < GamepadInput.CENTRE;
+            return sticks[stick] ? value : 0;
+        });
+    }
+
+    // What the walk, the drone and the free-fly camera read of a pad
+    static read(pad) {
+        return pad ? { id: pad.id, index: pad.index, mapping: pad.mapping, connected: pad.connected, buttons: pad.buttons, axes: GamepadInput.axes(pad) } : pad;
+    }
+
     static trigger(button) {
         const v = button ? (button.value || (button.pressed ? 1 : 0)) : 0, dead = GamepadInput.TRIGGER_DEADZONE;
         return v <= dead ? 0 : Math.min(1, (v - dead) / (1 - dead));
@@ -125,7 +146,8 @@ class GamepadInput {
         };
         const start = () => { if (!this.frame) this.frame = requestAnimationFrame(frame); };
         window.addEventListener('gamepadconnected', start);
-        window.addEventListener('gamepaddisconnected', () => {
+        window.addEventListener('gamepaddisconnected', (event) => {
+            if (event.gamepad) GamepadInput.seen.delete(`${event.gamepad.index || 0} ${event.gamepad.id || ''}`);
             if (this.pad()) return;
             this.release();
             // A controller that dies in a ride pauses it, once, rather than leave the bike to itself
@@ -196,9 +218,9 @@ class GamepadInput {
             }
         });
         const live = index => this.held.has(index) && !this.stale.has(index);
-        const x = GamepadInput.stick(pad.axes[0]), y = GamepadInput.stick(pad.axes[1]);
+        const axes = GamepadInput.axes(pad), x = GamepadInput.stick(axes[0]), y = GamepadInput.stick(axes[1]);
         // (a pad with no standard mapping may have its triggers on these axes)
-        const looks = pad.mapping === 'standard' && pad.axes.length >= 4, lookX = looks ? GamepadInput.stick(pad.axes[2]) : 0, lookY = looks ? GamepadInput.stick(pad.axes[3]) : 0;
+        const looks = pad.mapping === 'standard' && pad.axes.length >= 4, lookX = looks ? GamepadInput.stick(axes[2]) : 0, lookY = looks ? GamepadInput.stick(axes[3]) : 0;
         if (fresh.length || x || y || lookX || lookY) this.use(true);
 
         if (dialog) {
@@ -318,6 +340,9 @@ class GamepadInput {
         return effect;
     }
 }
+
+// Which sticks of each pad have been seen near their centre: [left, right] by the pad's place and name
+GamepadInput.seen = new Map();
 
 if (typeof window !== 'undefined') window.GamepadInput = GamepadInput;
 if (typeof module !== 'undefined' && module.exports) module.exports = { GamepadInput };
