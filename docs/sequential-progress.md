@@ -4897,6 +4897,14 @@ The owner: "also add some cyclists in the mountains".
 - A new file with limits of its own: 480 KB, 11,200 triangles close by and 2,700 past 48 m, two draws and one.
 - Not measured: the frame time, and the look on WebGPU.
 
+## 2026-12-31: each engine is simulated from its own facts
+
+- The owner: "iterate in the engine sound design again. perhaps we should try to simulate each engine? look at things like number of cylinders, firing order, max RPM??" The voices were seven tables of harmonics on one idle and one rev band. Now each bike and each kind of car has a motor (`js/motors.js`: firing angles, size, idle, rev limit, pipes, silencer, airbox), and `js/audio/enginemodel.js` runs it sample by sample as an AudioWorklet (`.agent/system/sound.md`, "The engines").
+- Measured on the class alone: the triple is strongest at order 3 of its cycle, the four at 4, the straight six at 6; the single, the big V-twin and the V4 have a strong once-a-cycle beat that the four has not. No clicks in the clips; harmonic-to-noise 12 to 15 dB at a steady speed (the old waves 11 to 16). One engine costs 7 to 14 ms of the laptop for each second of sound; not measured on a phone.
+- The bikes' idles and rev limits are the makers' figures where a source was found, else the usual ones of the layout. The 125 has five gears.
+- The old voices still play until the model has loaded, and on a page with no AudioWorklet.
+- Whether it sounds right is the owner's ear's to say: the numbers cannot.
+
 ## Tucked elbows, no waving drivers, fewer cyclists, a closed loading screen (2026-12-31)
 
 - The race style's posture took the elbows out as the body went down (`POSTURE.elbowsOut` 1.5 for every style). It has its own value now, -2.2: in a full tuck the elbow of the Panigale rider lies 0.28 m from the middle (0.49 before; the hand is at 0.29) and still clears the tank by about 0.09 m. `rider-posture` 76 of 76.

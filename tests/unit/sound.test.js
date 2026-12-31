@@ -16,7 +16,7 @@ const block = (start, end) => {
     return vehicleSource.slice(from, vehicleSource.indexOf(end, from) + end.length);
 };
 const bikes = `${block('const BIKE_MODELS = {', '\n};')}\nconst Vehicle = {};\n${block('Vehicle.BIKES = {', '\n};')}`;
-const { Sound, Gearbox, SoundManager, BIKE_MODELS, HudRules, Hud } = (0, eval)(`(function () { ${bikes}\n${read('sound.js')}\n${read('hud.js')}\nreturn { Sound, Gearbox, SoundManager, BIKE_MODELS, HudRules, Hud }; })()`);
+const { Sound, Gearbox, SoundManager, BIKE_MODELS, HudRules, Hud } = (0, eval)(`(function () { ${bikes}\n${read('sound.js')}\n${read('motors.js')}\n${read('hud.js')}\nreturn { Sound, Gearbox, SoundManager, BIKE_MODELS, HudRules, Hud }; })()`);
 
 const FRAME = 1 / 60;
 
@@ -108,17 +108,17 @@ describe('the gearbox of the sound and the HUD', () => {
         expect(box.ratios[0]).toBeCloseTo(2.5, 9);
         const just = [4 / 3, 5 / 4, 6 / 5, 9 / 8, 10 / 9];
         for (let g = 0; g < 5; g++) expect(box.ratios[g] / box.ratios[g + 1]).toBeCloseTo(just[g], 9);
-        // Every stepped bike of the catalogue has the same six; only the scooter has none
+        // Every stepped bike of the catalogue has the same six but the 125, which has five; only the scooter has none
         Object.keys(BIKE_MODELS).forEach(id => {
             const gearbox = new Gearbox(id);
             expect(gearbox.auto).toBe(BIKE_MODELS[id].cls === 'scooter');
-            if (!gearbox.auto) expect(gearbox.top).toBe(6);
+            if (!gearbox.auto) expect(gearbox.top).toBe(id.startsWith('bike18_ybr125') ? 5 : 6);
         });
     });
 
     test('the shift rules leave no speed with two gears that answer it, for every step', () => {
         const rules = Sound.GEARBOX;
-        const most = Math.max(...rules.steps);
+        const most = Math.max(...rules.steps, ...Object.values(Sound.MOTORS).flatMap(motor => motor.steps || []));
         expect(rules.up.least / most).toBeGreaterThan(rules.down);
         expect(rules.down * most).toBeLessThan(rules.up.least);
         expect(rules.brakeDown).toBeLessThan(1);
