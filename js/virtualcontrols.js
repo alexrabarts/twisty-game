@@ -64,12 +64,11 @@ class VirtualControls {
         if (VirtualControls.shown) VirtualControls.shown.showKind();
     }
 
-    // The steering of a stick at `x` (right 1): fine near the middle, all of it at the end. Left is positive, as the keys'
+    // The steering of a stick at `x` (right 1): how far it is over is how fast the bike leans (Vehicle.steerByStick). Left is positive, as the keys'
     static steerOf(x) {
         const rest = VirtualControls.REST.stick, size = Math.min(1, Math.abs(x));
         if (size <= rest) return 0;
-        const t = (size - rest) / (1 - rest);
-        return -Math.sign(x) * (0.55 * t + 0.45 * t * t * t);
+        return -Math.sign(x) * (size - rest) / (1 - rest);
     }
 
     // What the slider asks for at `share` of its way from the middle, up 1 and down -1: [throttle, brake]

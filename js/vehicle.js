@@ -3605,6 +3605,10 @@ class Vehicle {
         let rate = -u * world.leanRate * speedFactor * character * (this.rearLoad ? Vehicle.steerUnderThrottle(this.rearLoad, this.worldThrottle) : 1);
         if (u !== 0 && Math.sign(u) === Math.sign(lean)) rate *= world.pickUpBoost;
 
+        // (a stick has the whole range under the thumb: full over is the most the help below gives a key, and less is less, wherever
+        // the bike is headed)
+        const byStick = !!this.steerByStick && !!this.saveLean && this.saveLean.on;
+        if (byStick) rate *= 1 + this.saveLean.gain;
         // (running out of road and steering back in, the bike leans faster: SAVE_LEAN)
         if (this.saveLean) {
             const path = this.pathAhead(rate, leanLimit, this.savePath || (this.savePath = {}), (1 - Math.abs(u)) ** 2 * world.selfRighting);
@@ -3618,8 +3622,8 @@ class Vehicle {
             // (and whether he runs off even with the bars held right over: a close call, which the trial counts)
             const full = this.saveShare > 0 ? this.pathAhead(-Math.sign(u) * world.leanRate * speedFactor * character, leanLimit, this.saveFull || (this.saveFull = {})) : null;
             this.saveCall = full ? (u > 0 ? full.offRight : full.offLeft) : 0;
-            this.saveTimes = this.saveLean.on ? 1 + this.saveLean.gain * this.saveShare : 1;
-            rate *= this.saveTimes;
+            this.saveTimes = this.saveLean.on ? 1 + this.saveLean.gain * (byStick ? 1 : this.saveShare) : 1;
+            if (!byStick) rate *= this.saveTimes;
         }
 
         // The soft limit: an outward rate shrinks to the room left under the limit. Past the limit (the grip
@@ -3646,7 +3650,7 @@ class Vehicle {
             rate += this.assistApplied;
         }
         // (the assist, which holds a line at its own pace, does not slow a rider down who is being helped off the edge)
-        if (this.saveLean && this.saveTimes > 1 && Math.abs(pushed) > Math.abs(rate)) rate += (pushed - rate) * this.saveShare;
+        if (this.saveLean && this.saveTimes > 1 && Math.abs(pushed) > Math.abs(rate)) rate += (pushed - rate) * (byStick ? 1 : this.saveShare);
         this.leanVelocity += (rate - this.leanVelocity) * (1 - Math.exp(-deltaTime / world.leanRateLag));
 
         // The handlebar follows the steering within handlebarLag, up to the lock that turns the bike at lockRadius.
