@@ -7,6 +7,9 @@
 #   monument  the dark robed figure with raised hands on a concrete plinth
 #   bunker    a fort's store dug into the hill: a round gable of cut granite with an open doorway, turf over its back
 #   magazine  its neighbour: a low front of granite with two doors of worn riveted steel, turf on top
+#   casemate  a fort's long low barracks: a front of big grey ashlar with a row of small windows, a pale edge of concrete
+#             and a roof of turf that runs back into the hill;  casemate_low  the short one before it, turf nearly to its foot
+#   slabs     pale granite the ice rubbed smooth, five low backs of it that come out of the grass
 #   garage    a valley garage's hut of weathered planks under a wide slate roof on slanting struts: a picture banner, a
 #             plank door, a blue air pump with its coiled hose, a glazed noticeboard, a bin, a tarpaulin on a frame beside
 #   gloves    a pair of gloves on the ground;  kneeler  the rider bent over a bike that lies on its side
@@ -413,6 +416,122 @@ def magazine():
     sh.beam((0.06, 0.78, z - 0.05), (0.2, 0.74, z - 0.05), (0.025, 0.025), rust)
     arch = [(-2.0, -1.6), (-2.0, 0.4), (-2.0, 1.6), (-1.9, 2.42), (-1.0, 2.6), (0, 2.62), (1.0, 2.6), (1.9, 2.42), (2.0, 1.6), (2.0, 0.4), (2.0, -1.6)]
     mound(sh, arch, F + 0.3, 2.5, 1.5, lift=0.22)
+    return sh
+
+
+# The old forts' stone, weathered brown-grey, and the dry grass of the pass on their roofs
+FORT = hexc(0x6B6252)
+DRY = [hexc(c) for c in (0x594D30, 0x53492D, 0x5D5131, 0x4F462D)]
+
+
+def ashlar(sh, x0, x1, z, low, top, holes, rise=0.42):
+    """A front of big squared stones as one skin: the stones, their joints darker behind, and a dark room in each hole
+    (x0, y0, x1, y1) under a pale lintel."""
+    sh.face([(x0, low, z + 0.08), (x1, low, z + 0.08), (x1, top, z + 0.08), (x0, top, z + 0.08)], scale(FORT, 0.72), (0, 0, -1))
+    y = low
+    while y < top - 0.05:
+        h = min(rise, top - y)
+        cuts = sorted((a, c) for a, b, c, d in holes if b < y + h / 2 < d)
+        spans, x = [], x0
+        for a, c in cuts:
+            spans.append((x, a))
+            x = c
+        spans.append((x, x1))
+        for a, c in spans:
+            x = a
+            while x < c - 0.02:
+                e = min(c, x + sh.rng.uniform(0.7, 1.35))
+                if c - e < 0.35:
+                    e = c
+                out = z - 0.03 * sh.rng.random()
+                sh.face([(x + 0.015, y + 0.015, out), (e - 0.015, y + 0.015, out), (e - 0.015, y + h - 0.015, out), (x + 0.015, y + h - 0.015, out)], sh.jitter(FORT, 0.13, 0.05), (0, 0, -1))
+                x = e
+        y += h
+    for a, b, c, d in holes:
+        sh.face([(a, b, z - 0.032), (c, b, z - 0.032), (c, d, z - 0.032), (a, d, z - 0.032)], hexc(0x0F1010), (0, 0, -1))
+        sh.box((a - 0.18, d, z - 0.09), (c + 0.18, d + 0.2, z), scale(FORT, 1.2), skip=("+z",), vary=0.05)
+        if b > 0.4:
+            sh.box((a - 0.1, b - 0.12, z - 0.1), (c + 0.1, b, z), scale(FORT, 1.15), skip=("+z",), vary=0.05)
+
+
+def turf_roof(sh, x0, x1, z0, z1, top, lift, foot):
+    """A mat of turf over a long low building: domed a little, down into the hill behind and to the ground at its ends."""
+    cols, rows = max(8, round((x1 - x0) / 1.1)), 9
+
+    def p(i, k):
+        t, u = k / rows, i / cols
+        end = min(u, 1 - u) * (x1 - x0)
+        dome = lift * min(1, end / 2.5) * math.sin(math.pi * min(1, 0.12 + t * 0.9)) + 0.07 * math.sin(i * 1.9 + k * 1.3) + 0.05 * math.sin(i * 0.7 - k * 2.2)
+        fall = max(0, (t - 0.55) / 0.45)
+        return Vector((x0 + (x1 - x0) * u, top + dome - fall * fall * (top + 1.2), z0 + (z1 - z0) * t))
+
+    def side(s, k, down):
+        a = p(0 if s < 0 else cols, k)
+        return Vector((a.x + s * foot * down, a.y + (-1.6 - a.y) * down, a.z))
+
+    for k in range(rows):
+        for i in range(cols):
+            quad = [p(i, k), p(i + 1, k), p(i + 1, k + 1), p(i, k + 1)]
+            sh.face(quad, sh.jitter(DRY[(i * 7 + k * 3) % 4], 0.05), (0, 1, 0))
+        for s in (-1, 1):
+            for d in range(3):
+                quad = [side(s, k, d / 3), side(s, k + 1, d / 3), side(s, k + 1, (d + 1) / 3), side(s, k, (d + 1) / 3)]
+                if (quad[1] - quad[0]).cross(quad[2] - quad[0]).length > 1e-4:
+                    sh.face(quad, sh.jitter(DRY[(d + k) % 4], 0.06), (s, 0.7, 0))
+    # Its shaggy front edge over the stone
+    for i in range(cols):
+        a, b = p(i, 0), p(i + 1, 0)
+        sh.face([a, b, Vector((b.x, top - 0.02 - 0.08 * (i % 3 == 1), z0 - 0.03)), Vector((a.x, top - 0.02 - 0.08 * (i % 3 == 2), z0 - 0.03))], sh.jitter(scale(DRY[i % 4], 0.75), 0.1), (0, 0, -1))
+    for s in (-1, 1):
+        sh.face([side(s, 0, 0), side(s, 0, 1), Vector((side(s, 0, 0).x, -1.6, z0))], sh.jitter(DRY[0], 0.05), (0, 0, -1))
+
+
+def casemate():
+    """26 m long, 3.3 m to the edge of its roof, its front on z = -3.5."""
+    sh = Shape("casemate", SEED + 18)
+    F, half = -3.5, 13.0
+    holes = [(x, 1.35, x + 0.75, 2.2) for x in (-11.6, -9.3, -7.0, -4.7, 0.9, 3.2, 5.5, 7.8)] + [(-2.0, -1.6, -0.9, 2.05), (10.1, -1.6, 11.2, 2.05)]
+    ashlar(sh, -half, half, F, -1.6, 3.0, holes)
+    sh.box((-half - 0.1, 3.0, F - 0.3), (half + 0.1, 3.28, F + 0.4), scale(CONCRETE, 0.95), vary=0.05)
+    turf_roof(sh, -half, half, F - 0.12, 7.5, 3.3, 0.5, 3.4)
+    for x in (-6.2, 4.6):
+        sh.box((x - 0.28, 3.1, -1.6), (x + 0.28, 4.35, -1.04), scale(FORT, 0.9), skip=("-y", "+y"), vary=0.06)
+        sh.box((x - 0.36, 4.35, -1.68), (x + 0.36, 4.47, -0.96), scale(CONCRETE, 0.9), vary=0.05)
+    return sh
+
+
+def casemate_low():
+    """9 m long, 2.3 m to the edge of its roof, its front on z = -2.2."""
+    sh = Shape("casemate_low", SEED + 19)
+    F, half = -2.2, 4.5
+    ashlar(sh, -half, half, F, -1.6, 2.0, [(-3.5, 1.0, -2.8, 1.65), (-1.6, 1.0, -0.9, 1.65), (0.9, 1.0, 1.6, 1.65), (2.7, -1.6, 3.7, 1.7)], rise=0.36)
+    sh.box((-half - 0.1, 2.0, F - 0.28), (half + 0.1, 2.24, F + 0.4), scale(CONCRETE, 0.95), vary=0.05)
+    turf_roof(sh, -half, half, F - 0.1, 4.2, 2.26, 0.4, 1.8)
+    return sh
+
+
+def slabs():
+    """Five low backs of pale granite round the origin, which is left free (a plinth of 2.4 m stands there)."""
+    sh = Shape("slabs", SEED + 20)
+    TONE = scale(hexc(0xA39E92), 0.62)
+    rows, sides = 6, 20
+    for cx, cz, long, wide, high, turn in ((-3.4, -0.7, 2.7, 1.0, 0.5, 0.12), (2.6, -1.2, 1.3, 0.8, 0.42, -0.3), (-1.2, -2.7, 1.5, 0.75, 0.38, 0.35), (3.6, -4.4, 1.7, 0.95, 0.55, 0.2), (-0.2, 1.6, 2.2, 0.8, 0.45, -0.15)):
+        a, b = sh.rng.uniform(0, 6), sh.rng.uniform(0, 6)
+
+        def p(i, n):
+            t, u = 0.5 * math.pi * i / rows, 2 * math.pi * (n % sides) / sides
+            r = math.sin(t) * (1 + 0.12 * math.sin(2 * u + a) + 0.09 * math.sin(5 * u + b))
+            x, z = math.cos(u) * r * long, math.sin(u) * r * wide
+            # (its sides lean, and go into the grass at a slant: upright they were cut like a cake's)
+            y = high * (math.cos(t) * 1.25 - 0.25) * (1 + 0.45 * x / long) - 0.07 * math.sin(3.1 * x + b) * math.cos(t) + 0.04 * math.sin(6.3 * z + a) * math.cos(t) - 0.03
+            return Vector((cx + x * math.cos(turn) + z * math.sin(turn), y, cz - x * math.sin(turn) + z * math.cos(turn)))
+
+        for i in range(rows):
+            for n in range(sides):
+                for tri in ([p(i, n), p(i, n + 1), p(i + 1, n + 1)], [p(i, n), p(i + 1, n + 1), p(i + 1, n)]):
+                    if (tri[1] - tri[0]).cross(tri[2] - tri[0]).length > 1e-5:
+                        c = sum(tri, Vector()) / 3
+                        sh.face(tri, sh.jitter(scale(TONE, (0.9 if i == rows - 1 else 1) * (0.95 + 0.07 * math.sin(0.9 * n + a) * math.sin(1.1 * i + b))), 0.025, 0.012), Vector((c.x - cx, c.y + 0.5, c.z - cz)))
     return sh
 
 
@@ -871,6 +990,8 @@ def previews(folder, views):
     for obj in objects:
         for other in objects:
             other.hide_render = other is not obj
+        if obj.name not in views:
+            continue
         eye, target = views[obj.name]
         render(bpy.context.scene, os.path.join(folder, f"{obj.name}.png"), eye, target, lens=40)
 
@@ -880,11 +1001,11 @@ if __name__ == "__main__":
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "finds.glb"), [frame(), faun(), faun_wall(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), whaleback(), marker(), mast("mast_cross", 12, cross), mast("mast_stars", 13, stars), mast("mast_bull", 14, bull)], SEED, BUDGET, reach=0.7)
+    finish(os.path.join(out, "finds.glb"), [frame(), faun(), faun_wall(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), whaleback(), marker(), casemate(), casemate_low(), slabs(), mast("mast_cross", 12, cross), mast("mast_stars", 13, stars), mast("mast_bull", 14, bull)], SEED, BUDGET, reach=0.7)
     if preview:
         views = {"frame": ((1.2, 1.6, -4.2), (0, 1.35, 0)), "faun": ((1.3, 2.1, -2.8), (-0.2, 1.3, 0.2)), "monument": ((3.0, 2.0, -7.0), (0, 2.0, 0)),
                  "bunker": ((-3.0, 2.2, -11.5), (0, 1.5, -2)), "magazine": ((2.0, 1.9, -8.0), (0, 1.2, -2)),
                  "garage": ((2.5, 1.7, -11.5), (0, 1.8, 0)), "gloves": ((0.5, 0.7, -1.0), (0, 0, 0)), "kneeler": ((-1.8, 1.1, -1.9), (0, 0.55, -0.1)), "airshaft": ((-30, 4, -46), (0, 14, 0)),
-                 "gunpit": ((-3.5, 4.2, -11.0), (0, 0.2, 0)), "sleeper": ((0.8, 1.7, -3.4), (0, 0.6, 0)), "hiker": ((1.6, 1.7, -4.4), (0, 0.9, 0)), "sitter": ((-1.8, 1.3, -2.6), (0, 0.5, 0)), "whaleback": ((-3.5, 2.6, -7.5), (0, 0.3, 0)), "marker": ((-0.8, 0.9, -1.8), (0, 0.35, 0)),
+                 "gunpit": ((-3.5, 4.2, -11.0), (0, 0.2, 0)), "sleeper": ((0.8, 1.7, -3.4), (0, 0.6, 0)), "hiker": ((1.6, 1.7, -4.4), (0, 0.9, 0)), "sitter": ((-1.8, 1.3, -2.6), (0, 0.5, 0)), "whaleback": ((-3.5, 2.6, -7.5), (0, 0.3, 0)), "casemate": ((9, 3.2, -24), (0, 1.5, 0)), "casemate_low": ((4, 2.4, -12), (0, 1, 0)), "slabs": ((2.5, 2.6, -11), (0, 0, 0)), "marker": ((-0.8, 0.9, -1.8), (0, 0.35, 0)),
                  "mast_cross": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_stars": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_bull": ((0.8, 7, -7), (0.6, 7.4, 0))}
         previews(preview, views)

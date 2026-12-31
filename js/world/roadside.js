@@ -552,6 +552,15 @@ const Roadside = {
         return geometry;
     },
 
+    // The corners of a block's foot, in its own frame of two units each way
+    feet(shape) {
+        const R = Roadside, all = R.feetOf || (R.feetOf = []);
+        if (all[shape]) return all[shape];
+        const at = R.slabGeometry(501 + shape).attributes.position, found = new Map();
+        for (let k = 0; k < at.count; k++) if (at.getY(k) < -0.6) found.set([at.getX(k), at.getY(k), at.getZ(k)].map(v => v.toFixed(2)).join(), new THREE.Vector3().fromBufferAttribute(at, k));
+        return (all[shape] = [...found.values()]);
+    },
+
     // Three plates of one block, side by side across it (x), each as high and as long as it broke, two units each way
     platesGeometry(seed) {
         const random = GroundCover.random(seed), position = [], normal = [], p = new THREE.Vector3(), n = new THREE.Vector3();
@@ -1243,6 +1252,21 @@ reflectedLight.indirectDiffuse *= uIndirect;
             const deeper = Math.min(P.deepM, gap * 0.8);
             size3.y += deeper;
             p.x -= axis[0] * deeper; p.y -= axis[1] * deeper; p.z -= axis[2] * deeper;
+        } else {
+            // (and every corner of its foot in the land: turned off the bank's line and tilted, its lower end hung over it)
+            const foot = R.foot || (R.foot = new THREE.Vector3());
+            // (twice: a tilted block's corners move as it grows)
+            for (let pass = 0; pass < 2; pass++) {
+                let gap = 0;
+                for (const corner of R.feet((job.shape + (h(11) < 0.5 ? 1 : 0)) % 4)) {
+                    foot.copy(corner).multiply(size3).applyQuaternion(q).add(p);
+                    gap = Math.max(gap, foot.y + 0.1 - at(foot.x, foot.z));
+                }
+                if (gap === 0) break;
+                // (its top stays where it is)
+                size3.y += gap / 1.76;
+                p.y -= gap / 2;
+            }
         }
         // (nor through the wall or the roof of a tunnel or a gallery: its foot clear of the box, a block above Handegg stood
         // 2 m inside the gallery)

@@ -130,13 +130,14 @@ class WorldSights {
                 stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen'], asset: 'assets/places/finds.glb',
                 x: 755.25, y: 1446.82, z: -381.19, yaw: Math.PI + 0.183, reachM: 6, solids: [{ x: -0.68, z: 0.05, along: 0.8, across: 3.24, label: 'wall' }], plots: [{ x: -0.7, z: -0.5, along: 3, across: 5 }], pieces: [['faun', 0, 0, 0], ['faun_wall', 1.336, 1.02, -4.153]]
             }),
-            // The dark robed figure on its plinth, on the grass of the Gotthard's summit, with the turf-roofed stores behind
+            // The dark robed figure on its plinth, on the grass of the Gotthard's summit, on slabs of pale granite, with the
+            // old fort's low turf-roofed barracks behind
             monument: Object.freeze({
                 stages: ['gotthard-north', 'lookout-andermatt', 'tremola'], asset: 'assets/places/finds.glb',
                 x: -1500.4, z: 8125.8, yaw: 1.76, reachM: 48,
-                plots: [{ x: 0, z: 0, along: 5, across: 6 }, { x: -3, z: 34, along: 7, across: 8 }, { x: 8, z: 38, along: 9, across: 10 }],
-                // (the bare grass behind it has the three masts of the photo)
-                pieces: [['monument', 0, 0, 0], ['magazine', -3, 34, 0.1], ['bunker', 8, 38, -0.12], ['mast_cross', -4.6, 9, 0.3], ['mast_stars', -2, 9.6, 0.3], ['mast_bull', 0.6, 10.2, 0.3]]
+                plots: [{ x: 0, z: -1, along: 9, across: 13 }, { x: -7, z: 38, along: 16, across: 34 }, { x: -9, z: 28, along: 10, across: 14 }, { x: 11.5, z: 40, along: 9, across: 10 }],
+                // (the three masts of the photo stand before the fort's far end)
+                pieces: [['monument', 0, 0, 0], ['slabs', 0, 0, 0], ['casemate', -7, 37, 0], ['casemate_low', -9, 27, 0.06], ['bunker', 11.5, 40, -0.12], ['mast_cross', -18.5, 27, 0.3], ['mast_stars', -21, 27.6, 0.3], ['mast_bull', -23.5, 28.2, 0.3]]
             }),
             // The old fort's stores in the hill over Andermatt, far off the road
             fort: Object.freeze({
@@ -250,7 +251,7 @@ class WorldSights {
     static get PIECES() {
         return Object.freeze({
             table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], pingpong: [1.6, 2.8, 'table'], fondue: [0.9, 1.5, 'table'],
-            frame: [0.24, 1.42, 'sign'], faun: null, faun_wall: [0.4, 1.9, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'],
+            frame: [0.24, 1.42, 'sign'], faun: null, faun_wall: [0.4, 1.9, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'], casemate: [8, 26.4, 'wall'], casemate_low: [5, 9.4, 'wall'], slabs: null,
             kneeler: [1, 0.7, 'rider'], sleeper: [1, 2.6, 'bench'], hiker: [1.2, 1.2, 'stone'], sitter: [0.8, 0.8, 'stone'], whaleback: [2.3, 5.8, 'stone'], marker: [0.3, 0.3, 'stone'], cyclist: [1.7, 0.5, 'cyclist'], crane_mast: [5.2, 5.2, 'crane'], crane_top: null, site_fence: [0.7, 10.8, 'fence'], stock_fence: [0.4, 10.9, 'fence'], mast_cross: [0.2, 0.2, 'flag mast'], mast_stars: [0.2, 0.2, 'flag mast'], mast_bull: [0.2, 0.2, 'flag mast'],
             gunpit: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, firewood: [0.5, 2.4, 'firewood'],
             garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,

@@ -45,6 +45,12 @@ describe('the levels', () => {
         expect(new Set(Quality.LEVELS.map(l => l.id)).size).toBe(Quality.LEVELS.length);
     });
 
+    test('two samples a pixel do for four on a dense screen', () => {
+        // (but for Ultra, a screen that is not dense, and WebGPU)
+        const of = (id, ratio, gpu) => Quality.samplesOf(Quality.LEVELS.find(l => l.id === id), ratio, gpu);
+        expect([of('full', 2), of('rich', 2), of('ultra', 2), of('full', 1), of('full', 2, true), of('high', 1.5), of('low', 1)]).toEqual([2, 2, 4, 4, 4, 4, 0]);
+    });
+
     test('the check finds a bad level', () => {
         const bad = { ...Quality.LEVELS[TOP], shadowMap: 300, msaa: 3, bloom: 'yes', pixelRatio: 9, extra: 1 };
         expect(Quality.problems(bad).length).toBe(5);

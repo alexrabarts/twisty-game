@@ -1038,7 +1038,7 @@ class Game {
                 light.shadow.map = null;
             }
         }
-        if (this.graphics) this.graphics.setQuality({ msaa: level.msaa, bloom: level.bloom });
+        if (this.graphics) this.graphics.setQuality({ msaa: Quality.samplesOf(level, Math.min(window.devicePixelRatio || 1, level.pixelRatio), renderer.capabilities && renderer.capabilities.isWebGPU), bloom: level.bloom });
         // A tube's relief is drawn where the level has a shadow map (Medium and over): a uniform, nothing compiles
         if (typeof TubeShade !== 'undefined') TubeShade.setDetail(level.shadowMap > 0);
         this.treeShare = level.treeShare;
@@ -5053,7 +5053,7 @@ class Game {
                 light.shadow.map = null;
             }
         }
-        if (this.graphics) this.graphics.setQuality({ msaa: Math.max(level.msaa, raise.msaa || 0), bloom: level.bloom });
+        if (this.graphics) this.graphics.setQuality({ msaa: Quality.samplesOf({ ...level, msaa: Math.max(level.msaa, raise.msaa || 0) }, ratio, renderer && renderer.capabilities && renderer.capabilities.isWebGPU), bloom: level.bloom });
         if (draw && this.effects && this.graphics && typeof Effects !== 'undefined' && (raise.effectMs || 0) > level.effectMs) {
             Effects.prepare(this, this.effects.chosen);
             Effects.apply(this, this.effects.inForce(raise.effectMs, effect => Effects.supported(effect, this.graphics, this)));
