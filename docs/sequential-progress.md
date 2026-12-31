@@ -4896,3 +4896,18 @@ The owner: "also add some cyclists in the mountains".
 - The player: under 4 m/s of closing speed it is a bump, over it a crash, and the cyclist goes down as well.
 - A new file with limits of its own: 480 KB, 11,200 triangles close by and 2,700 past 48 m, two draws and one.
 - Not measured: the frame time, and the look on WebGPU.
+
+## The bike rides smoothly when the game takes over (2026-12-31)
+
+The owner: "the bike is wobbly when the game takes over for the cut scenes". Measured at 60 Hz over the ends of nine legs, each taken over in six
+ways (pace 9 to 28 m/s, leaned 14 degrees either way, off its lane): the lean went over and back 2047 times, its way 882 times. Two causes:
+
+- Between 3.5 and 7 m/s the pilot added a handlebar steer divided by the handlebar's share of the turn, which is next to nothing near 7 m/s:
+  the steer went from lock to lock and the lean from 17 degrees to 1 and back twice a second on one steady bend. The scenes now ask
+  for a calm pilot (`order.calm`, `LanePilot.calmSteer`): the steer that holds a lean is known beforehand, the bend is the mean of the next
+  half second, and the handlebar takes over by its share. The group's riding does not ask for it and is as it was.
+- The way over to the rider's lane was one straight line of 14 m, with a corner of up to 12 degrees at each end where the road bends. It now
+  starts along the bike's own heading and follows the road (`EndShot.roadPart`).
+
+After: 851 times, the lean's rate 20.0 degrees a second (rms) for 35.5, and the handlebar over and back 1443 times for 3110. Every ride ends on its
+place. tests/unit/cutscene-smooth.test.js holds it on four roads; 11 of its 21 cases fail on the old code.
