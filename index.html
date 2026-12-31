@@ -180,7 +180,7 @@
         // ?gpu: the WebGPU renderer (js/gpu/), until it takes over from the WebGL one
         window.TWISTY_GPU = /[?&]gpu\b/.test(location.search) && !!navigator.gpu;
         document.write(`<script src="${window.stamped(`js/vendor/three${window.TWISTY_GPU ? '-gpu' : ''}.js`)}"><\/script>`);
-        if (window.TWISTY_GPU) for (const file of ['glsl', 'still', 'materials', 'renderer', 'grass', 'stock', 'leaves', 'forest']) document.write(`<script src="${window.stamped(`js/gpu/${file}.js`)}"><\/script>`);
+        if (window.TWISTY_GPU) for (const file of ['glsl', 'still', 'materials', 'renderer', 'grass', 'stock', 'forest']) document.write(`<script src="${window.stamped(`js/gpu/${file}.js`)}"><\/script>`);
     </script>
     <script>
         // Wait for THREE.js to load before loading game scripts
@@ -268,6 +268,7 @@
     <script src="js/world/vegetation.js?v=f1d0ab67"></script>
     <script src="js/world/edgestyles.js?v=43a5e92a"></script>
     <script src="js/world/scenery.js?v=31786a2a"></script>
+    <script src="js/world/leaves.js?v=0"></script>
     <script src="js/world/marmots.js?v=81785cb6"></script>
     <script src="js/world/herds.js?v=ef9f6f5a"></script>
     <script src="js/world/fartowns.js?v=8de792ba"></script>

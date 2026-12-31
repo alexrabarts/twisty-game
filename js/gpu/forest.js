@@ -210,12 +210,12 @@ const GpuForest = {
             levels.push({ name: 'speck', last: true });
             lods.speck = [{ geometry: plain, material: lods.far[0].material }];
         }
-        // Leaves over the near level (js/gpu/leaves.js), which stays: all of them close by, the first of them further off
-        const leafy = levels.length > 1 && GpuLeaves.geometry(shape);
+        // Leaves over the near level (js/world/leaves.js), which stays: all of them close by, the first of them further off
+        const leafy = levels.length > 1 && TreeLeaves.geometry(shape);
         if (leafy && leafy.index.count) {
-            lods.near = lods.near.map(part => GpuLeaves.inner(part, shape.kind));
+            lods.near = lods.near.map(part => TreeLeaves.inner(part, shape.kind));
             for (const name of ['leaves', 'leavesFar']) {
-                lods[name] = [{ geometry: leafy, material: GpuLeaves.material(shape.kind), count: GpuLeaves.count(leafy, name === 'leavesFar') }];
+                lods[name] = [{ geometry: leafy, material: TreeLeaves.material(shape.kind), count: TreeLeaves.count(leafy, name === 'leavesFar') }];
                 levels.push({ name, leaf: true });
             }
         }
@@ -340,8 +340,8 @@ const GpuForest = {
         s.mid.value = G.MID_M * (0.35 + 0.65 * share);
         s.far.value = G.FAR_M * (0.35 + 0.65 * share);
         s.share.value = share;
-        s.leaves.value = GpuLeaves.reach.value.x = GpuLeaves.NEAR_M * near;
-        s.leavesFar.value = GpuLeaves.reach.value.y = GpuLeaves.FAR_M * near;
+        s.leaves.value = TreeLeaves.reach.value.x = TreeLeaves.NEAR_M * near;
+        s.leavesFar.value = TreeLeaves.reach.value.y = TreeLeaves.FAR_M * near;
         s.eye.value.copy(camera.position);
         s.now.value = performance.now() - s.began;
         s.view.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

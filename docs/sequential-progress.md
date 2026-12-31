@@ -4612,3 +4612,11 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 
 - The tilted plates of the Furka were cool grey where the photo's schist is warm brown-grey: `Roadside.PLATES.tone` is 1.15, 1.03, 0.9. The stand to the west of the pass was sand-coloured, the photo's is pale grey dust: tone 0.49, 0.485, 0.47, and the palest of the found stands' tones (`Stands.TONES[0]`) is greyer with it, on every leg. The fine cross-hatch seen earlier on the plates is gone since the rock's joints were redrawn.
 - The run of the Susten wall: world-stones 45/45, world-edge-solid 20/20, world-clearance and world-end-shot pass. `world-side-roads` susten-gadmen 2/4, the same three rides and four diversion signs and diggers as before the wall.
+
+## Leaves in the common renderer (2026-12-31)
+
+- **Leaves and needles on WebGL** (`js/world/leaves.js`, `TreeLeaves`, moved from `js/gpu/leaves.js`): the near trees were flat plates. The leaves WebGPU has now stand on the 16 nearest trees within 75 m at High and up; the lower levels are as they were. A species' leaves are made over some frames (1.5 ms each). Leaves and the crown under them take more of the sky's light than flat faces do (`WEBGL.sky`, `skyUnder`), or the shaded side was black.
+- Cost on the laptop, WebGL at Ultra: a ride on gadmen-innertkirchen has a median frame of 16.6 and 16.5 ms with them, 16.3 and 16.5 ms without; 11 m from a tree a frame takes 12.1 against 10.8 ms.
+- **Conifer green** (`Vegetation.PALETTE.conifer`): 0.235, 0.285, 0.225 in place of 0.22, 0.29, 0.26. In shade and rain the firs read turquoise.
+- **The land is drawn last** (`renderOrder` 3 for the near land, 4 for the far): 0 to 0.6 ms of 16 to 22 ms at six places on goeschenen-susten and iseltwald-lauterbrunnen; at most 594 of 5.2 million pixels differ.
+- Tried and left out: the land's noise from a texture (no gain), and loose rocks of 155,000 in place of 345,000 triangles (18.9 to 19.0 ms, 10.5 to 10.6 ms).

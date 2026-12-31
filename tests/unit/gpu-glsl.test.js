@@ -36,7 +36,7 @@ describe('the GLSL reader', () => {
 
     // WGSL answers `a != b` of two vectors part by part, and an `if` takes one answer: a material that asked it drew black
     test('the game\'s shaders ask no `if` of two whole vectors', () => {
-        const asks = ['world/landshade.js', 'world/groundtex.js', 'world/groundcover.js', 'world/roadside.js', 'world/streams.js', 'gpu/grass.js', 'gpu/leaves.js'].flatMap(file => loadScript(file).split('\n').filter(line => /\bif \(.*[!=]= ?[iu]?vec[234]\(/.test(line)).map(line => `${file}: ${line.trim()}`));
+        const asks = ['world/landshade.js', 'world/groundtex.js', 'world/groundcover.js', 'world/roadside.js', 'world/streams.js', 'gpu/grass.js', 'world/leaves.js'].flatMap(file => loadScript(file).split('\n').filter(line => /\bif \(.*[!=]= ?[iu]?vec[234]\(/.test(line)).map(line => `${file}: ${line.trim()}`));
         expect(asks).toEqual([]);
     });
 

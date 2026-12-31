@@ -102,6 +102,8 @@ class Horizon {
         geometry.computeBoundingSphere();
         const mesh = new THREE.Mesh(geometry, Horizon.material());
         mesh.name = name;
+        // (after the near land, which hides most of it: TerrainMesh draws at 3)
+        mesh.renderOrder = 4;
         mesh.frustumCulled = false;
         // The lattice of the grid's own vertices (the first nx * nz), for FarLand.join and the checks
         mesh.userData.lattice = { x0: grid.x0, z0: grid.z0, cell, nx, nz };
