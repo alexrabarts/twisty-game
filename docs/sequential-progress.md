@@ -4978,3 +4978,21 @@ vehicle stood still where it was and the bikes rode their ways without knowing o
   them put level with a rider of the group.
 - In the page (Lookout to Andermatt): 3.6 ms for the plan and 0.05 ms a frame, no overlap; a car coming the other way stopped, let the group
   by and went on after 7.9 s. The scene's own look with cars was not judged from a played ride.
+
+## 2026-12-31: stone and concrete with a surface
+
+Every wall, bridge, gallery, dam, kerb course and marker stone gave each block one flat tone under a matt light. They are
+physical materials now, and `js/world/stonework.js` gives them a surface: two tiles of 512 pixels made at load from
+seeded noise (granite 0.11 s, concrete 0.06 s; no download) with the bump, the tone and the height. Each block reads its
+own part of the granite, mirrored by its number, so neighbours differ and the tile's repeat does not show. The courses
+and the boards are where they were. The joints are recessed, the edges worn, the blocks a little out of line, the hollows
+rougher. Rain makes the stone darker and smoother, by the same wetness as the road's.
+
+- The sky's map lit a wall a second time on top of the hemisphere light, and the first pictures were pale blue. A stone
+  keeps the map's sheen (0.6 of it) and none of its diffuse light. The overall colour is as before in pictures.
+- `Stonework.hewn()` is the material of single stones: the marker stones and the boulders.
+- Looked at beside the old ones, WebGL: a retaining wall, a gallery's mouth, two bridges, a low wall with marker stones
+  (andermatt-goeschenen). WebGPU: the low wall and marker stones, no shader errors. Not looked at: a dam, the railway's
+  walls, the boulders close by, a wet wall. Frame time not measured.
+- `world-meshes`: the land's program key moves from `land4-002` to `land4-003`. Its house count (5, was 6) and
+  `world-footing` (197 buildings) fail as they do on `main`.

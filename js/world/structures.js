@@ -369,6 +369,10 @@ float structRelief(float face, float kind, bool level, vec2 p) {
     float u = dot(P.xz, tw);
     vec2 p = (down || up) ? P.xz : vec2(u, P.y);
     vec3 c = structToneAt(sLook);
+    // The surface of the stone or the concrete itself (js/world/stonework.js): read for every pixel, as its place moves
+    vec2 skinX = dFdx(p), skinY = dFdy(p);
+    float skinFine = stoneFine(skinX, skinY);
+    bool hewn = (face > 1.5 && face < 2.5 && !down && !up && sKind != ${f(K.soffit)}) || sKind == ${f(K.ring)};
     vec2 railPix = vec2(fwidth(u), fwidth(sLocal));
     if (sKind == ${f(K.bearing)}) {
         // A bearing: a steel plate over a laminated pad, dark
@@ -417,6 +421,18 @@ float structRelief(float face, float kind, bool level, vec2 p) {
             vec2 tie = (fract(vec2(u / 0.9, P.y / 0.6) + 0.5) - 0.5) * vec2(0.9, 0.6);
             c *= mix(1.0, mix(0.6, 1.0, smoothstep(0.014, 0.024, length(tie))), fine);
         }
+        vec4 skin;
+        if (hewn) {
+            vec4 st = sKind == ${f(K.ring)} ? vec4(landHash(vec2(floor(sLocal / 0.42), 31.0)), 0.0, 1.0, 0.5) : structStone(p);
+            skin = stoneFace(p, vec2(st.x, st.y + 0.5), skinX, skinY);
+            c *= mix(1.0, skin.z * (0.84 + 0.32 * skin.w), skinFine);
+            stoneRough = mix(0.97, 0.74, smoothstep(0.0, 0.04, st.z + (skin.w - 0.5) * 0.02) * (0.4 + 0.6 * skin.w));
+        } else {
+            skin = stoneCast(p, skinX, skinY);
+            c *= mix(1.0, skin.z, skinFine);
+            stoneRough = 0.86;
+        }
+        stoneBend = stonePush(sN, skin.xy) * skinFine;
         // Pour lifts: a tone of its own each 2.4 m up, and the cold joint between them
         if (!down && !up) {
             float lift = floor(P.y / 2.4);
@@ -497,6 +513,8 @@ float structRelief(float face, float kind, bool level, vec2 p) {
         if (sKind == ${f(K.cap)}) c *= 0.9;
     }
     diffuseColor.rgb *= c;
+    if (steel.w > 0.5) stoneRough = 0.42;
+    ${Stonework.WET_GLSL}
 }`;
     }
 
@@ -522,6 +540,7 @@ float structRelief(float face, float kind, bool level, vec2 p) {
         vec3 tu = normalize((viewMatrix * vec4(along, 0.0)).xyz), tv = normalize((viewMatrix * vec4(other, 0.0)).xyz);
         normal = normalize(normal - near * (gu * tu + gv * tv));
     }
+    if (steel.w < 0.5) ${Stonework.NORMAL_GLSL}
 }`;
     }
 
@@ -529,24 +548,27 @@ float structRelief(float face, float kind, bool level, vec2 p) {
     // tube's roof are seen from under, away from the sun), the surface drawn as above
     static material() {
         if (StructureShade.shared) return StructureShade.shared;
-        const material = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { floor: 3 });
+        const material = LandShade.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { floor: 3 });
         material.name = 'world-structure';
         material.extensions = { derivatives: true };
         const land = material.onBeforeCompile;
         material.onBeforeCompile = (shader, renderer) => {
             land(shader, renderer);
+            Stonework.bind(shader);
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', '#include <common>\nattribute vec2 wallFace;\nvarying vec2 vStructMark;\nvarying vec3 vStructN;')
                 .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvStructMark = wallFace;\nvStructN = mat3(modelMatrix) * objectNormal;');
             shader.fragmentShader = shader.fragmentShader
-                .replace('#include <common>', '#include <common>\nvarying vec2 vStructMark;\nvarying vec3 vStructN;')
+                .replace('#include <common>', `#include <common>\nvarying vec2 vStructMark;\nvarying vec3 vStructN;${Stonework.GLSL}`)
+                .replace('#include <roughnessmap_fragment>', Stonework.ROUGH_GLSL)
+                .replace('#include <lights_fragment_maps>', Stonework.LIGHT_GLSL)
                 .replace('#include <color_fragment>', `#include <color_fragment>${StructureShade.COLOR_GLSL}`)
                 .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${StructureShade.NORMAL_GLSL}`);
             // (the helpers after LandShade's noise, which they use)
             shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${StructureShade.GLSL}\nvoid main() {`);
         };
         const key = material.customProgramCacheKey;
-        material.customProgramCacheKey = () => `${key()}-structure-2`;
+        material.customProgramCacheKey = () => `${key()}-structure-3`;
         StructureShade.shared = material;
         return material;
     }

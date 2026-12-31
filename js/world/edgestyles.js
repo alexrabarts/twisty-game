@@ -184,7 +184,7 @@ class EdgeStyles {
         const colour = P.band || P.colour;
         positions.push(...hi[0], ...hi[2], ...hi[1], ...hi[0], ...hi[3], ...hi[2]);
         for (let i = 0; i < 6; i++) shades.push(...colour);
-        const part = { geometry: RoadMesh.geometry(positions, shades), material: new THREE.MeshLambertMaterial({ vertexColors: true }), height: h, triangles: positions.length / 9 };
+        const part = { geometry: RoadMesh.geometry(positions, shades), material: P.solid === 'marker stone' ? Stonework.hewn() : new THREE.MeshLambertMaterial({ vertexColors: true }), height: h, triangles: positions.length / 9 };
         cache.set(id, part);
         return part;
     }

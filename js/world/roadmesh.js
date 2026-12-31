@@ -286,7 +286,7 @@ class RoadMesh {
     // edge-on from its own height was drawn in front of the wall's face as a line across it
     static stoneMaterial() {
         if (!RoadMesh.sharedStone) {
-            RoadMesh.sharedStone = LandShade.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 }), { stone: true });
+            RoadMesh.sharedStone = LandShade.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 }), { stone: true });
         }
         return RoadMesh.sharedStone;
     }

@@ -498,6 +498,7 @@ class RoadSurface {
     static setWet(wet) {
         const w = Math.min(1, Math.max(0, wet || 0));
         RoadSurface.wetness = w;
+        if (typeof Stonework !== 'undefined') Stonework.setWet(w);
         if (RoadSurface.near) RoadSurface.near.userData.roadUniforms.roadWet.value = w;
         if (RoadSurface.far) RoadSurface.writeFarWet(RoadSurface.far, w);
         if (RoadSurface.paving) RoadSurface.writeFarWet(RoadSurface.paving, w);

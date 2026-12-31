@@ -3036,7 +3036,7 @@ void main() {`)
     }
 
     static boulderMaterial() {
-        if (!Scenery.boulderLit) Scenery.boulderLit = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+        if (!Scenery.boulderLit) Scenery.boulderLit = Stonework.hewn();
         return Scenery.boulderLit;
     }
 
@@ -5223,7 +5223,7 @@ if ( vFadeCut != 0.0 ) {
             RoadMesh.box(out, 0, (top - root) / 2, 0, Scenery.STONE_WIDTH_M, top + root, Scenery.STONE_WIDTH_M, 0, Scenery.STONE_COLORS.block);
             out.positions.length -= 18;
             out.shades.length -= 18;
-            Scenery.stone = { geometry: RoadMesh.geometry(out.positions, out.shades), material: new THREE.MeshLambertMaterial({ vertexColors: true }) };
+            Scenery.stone = { geometry: RoadMesh.geometry(out.positions, out.shades), material: Stonework.hewn() };
         }
         return Scenery.stone;
     }
