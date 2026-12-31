@@ -706,31 +706,30 @@ class RoadSigns {
         return this.atlasMade;
     }
 
-    // {texture, cells: Map(face -> {u0, v0, u1, v1})}; the cells are laid in rows, a rectangular face four cells wide
+    // {texture, cells: Map(face -> {u0, v0, u1, v1})}; the cells are laid in rows, a rectangular face four cells wide, in as
+    // many rows as the faces need: a sheet of a set height left the boards of a leg with many towns blank
     static makeAtlas(faces) {
         const A = RoadSigns.ATLAS, per = A.size / A.cell;
         const cells = new Map();
         let col = 0, row = 0;
         const place = (face, wide) => {
             if (col + wide > per) { col = 0; row++; }
-            if (row >= per) return null;
             const box = { x: col * A.cell, y: row * A.cell, w: wide * A.cell, h: A.cell };
             col += wide;
             return box;
         };
         // (the first cell is the metal: the post and the plate's back)
         const boxes = new Map([['metal', place('metal', 1)]]);
-        for (const face of faces) {
-            const box = place(face, RoadSigns.wideFace(face) ? 4 : 1);
-            if (!box) { console.warn(`road signs: no room in the atlas for ${face}; drawn blank`); continue; }
-            boxes.set(face, box);
-        }
-        const uv = box => ({ u0: (box.x + A.pad) / A.size, u1: (box.x + box.w - A.pad) / A.size, v0: 1 - (box.y + box.h - A.pad) / A.size, v1: 1 - (box.y + A.pad) / A.size });
+        // (the small ones first: they fill their rows)
+        for (const wide of [false, true]) for (const face of faces) if (RoadSigns.wideFace(face) === wide) boxes.set(face, place(face, wide ? 4 : 1));
+        const high = (row + 1) * A.cell;
+        const uv = box => ({ u0: (box.x + A.pad) / A.size, u1: (box.x + box.w - A.pad) / A.size, v0: 1 - (box.y + box.h - A.pad) / high, v1: 1 - (box.y + A.pad) / high });
         for (const [face, box] of boxes) cells.set(face, uv(box));
         let texture = null;
         if (typeof document !== 'undefined' && typeof THREE !== 'undefined') {
             const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = A.size;
+            canvas.width = A.size;
+            canvas.height = high;
             const g = canvas.getContext('2d');
             if (g) {
                 for (const [face, box] of boxes) {

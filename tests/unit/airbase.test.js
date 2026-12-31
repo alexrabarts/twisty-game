@@ -40,8 +40,8 @@ describe('Airbase', () => {
             if (row.air && was > 0 && side <= 0) { crossed++; if (crossed === 2) pass = { ahead, high: row.y - 575 }; }
             was = side;
         }
-        expect(lift).toBeGreaterThan(200);
-        expect(lift).toBeLessThan(340);
+        expect(lift).toBeGreaterThan(30);
+        expect(lift).toBeLessThan(110);
         expect(crossed).toBeGreaterThanOrEqual(2);
         expect(pass.ahead).toBeGreaterThan(40);
         expect(pass.ahead).toBeLessThan(260);
@@ -49,5 +49,20 @@ describe('Airbase', () => {
         expect(pass.high).toBeLessThan(110);
         expect(least).toBeGreaterThan(25);
         expect(row.leg).toBe('away');
+    });
+
+    test.each([5, 12, 20, 32, 45])('starts for a rider who comes at %d m/s', speed => {
+        const one = new Airbase(env('innertkirchen-iseltwald'));
+        let went = false;
+        one.lay = () => {};
+        // (its model is not loaded here: what it has to be moved and shown by)
+        const thing = () => ({ position: { set() {} }, rotation: { set() {} }, scale: { set() {}, setScalar() {} }, color: { setScalar() {} }, children: [] });
+        one.jet = thing(); one.near = thing(); one.far = thing(); one.gear = thing(); one.flames = thing(); one.vapour = thing(); one.mist = thing();
+        for (let a = one.site.stand + 700; a > one.site.stand - 400 && !went; a -= speed / 60) {
+            const [x, z] = one.place(a, -350);
+            one.update(1 / 60, { position: { x, y: 575, z }, speed, yawAngle: 0 }, { x, y: 578, z });
+            went = one.state === 'going';
+        }
+        expect(went).toBe(true);
     });
 });

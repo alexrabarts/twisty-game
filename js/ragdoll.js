@@ -40,6 +40,13 @@ const Ragdoll = (() => {
         muscle: { slows: [9, 6, 7], pulls: [70, 45, 45], most: [40, 18, 22], tenseS: 1, easeS: 1.4, limp: 0.25 },
         // Limbs as he holds them, in the torso's axes (out, up, to the front), the upper half and the lower
         held: { arm: [[0.4, -0.7, 0.6], [-0.35, 0.15, 0.92]], leg: [[0.2, -0.75, 0.62], [0.05, -0.92, -0.38]] },
+        // His arms go up before his face as he falls, the elbows ahead of him and the hands before the helmet: from fromS on,
+        // whole after riseS, for as long as he goes faster than slowMs. A pull with a most to it, so a hard fall still
+        // throws them aside
+        guard: { arm: [[0.3, 0.3, 0.9], [-0.42, 0.9, 0.1]], fromS: 0.08, riseS: 0.4, slowMs: 3, pull: 70, most: 28 },
+        // A blow to the head: what it changes of the head's speed within windowS, over the time a helmet takes to crush
+        // (crushS), in g. Over `outG` he is unconscious: no muscle works from there on
+        headBlow: { windowS: 0.02, crushS: 0.01, outG: 120 },
         // His trunk's turn about his own spine: its inertia (kg m2), the most of it (rad/s), and how it dies (1/s)
         trunk: 1.1, rollMost: 14, rollDies: 0.4,
         // The most a point goes in a second (a stop, for a step that went wrong)
@@ -49,6 +56,10 @@ const Ragdoll = (() => {
         springs: 0.22, springMs: 1.6, glass: 0.12, paint: 0.2, upShare: 0.45, upMs: 5,
         // What a wall gives back of a limb that meets it (m/s)
         wallMs: 0.6,
+        // How much of the speed into a wall is lost along it as well
+        wallRub: 0.4,
+        // The ground's rise at a place is read this far to each side of it (m)
+        riseM: 0.2,
         weights: [5, 22, 18, 2, 1.5, 2, 1.5, 5, 3, 5, 3], radius: [0.15, 0.16, 0.15, 0.06, 0.05, 0.06, 0.05, 0.075, 0.08, 0.075, 0.08]
     };
     // Where a body touches a bike: its points, and the middles of the back, the thighs and the shins ([a, b])
@@ -76,6 +87,10 @@ const Ragdoll = (() => {
             this.most = { along: Math.hypot(v.x, v.z) + 1, up: Math.max(1.5, v.y) };
             this.ground = ground;
             this.t = 0;
+            // The hardest blow to his head so far (g), and whether it knocked him out
+            this.headG = 0;
+            this.out = false;
+            this.jolt = V();
             this.points = Array.from({ length: 11 }, () => ({ p: V(), was: V(), on: false }));
             this.mass = TUNING.weights.reduce((sum, w) => sum + w, 0);
             this.read();
@@ -190,7 +205,7 @@ const Ragdoll = (() => {
             this.right.applyAxisAngle(w.b.subVectors(P[CHEST].p, P[HIPS].p).normalize(), this.roll * dt);
             this.muscles(dt);
             for (const point of P) (point.pre || (point.pre = V())).copy(point.p);
-            const brace = Math.max(0, 1 - this.t / T.braceS) * (1 - Math.pow(0.75, dt * 60));
+            const brace = this.out ? 0 : Math.max(0, 1 - this.t / T.braceS) * (1 - Math.pow(0.75, dt * 60));
             if (brace > 0) {
                 // (the pose turns with him as he is thrown)
                 const turn = this.spin.length() * dt;
@@ -211,6 +226,7 @@ const Ragdoll = (() => {
             this.roll = Math.max(-T.rollMost, Math.min(T.rollMost, Math.asin(Math.max(-1, Math.min(1, turned))) / dt * Math.exp(-T.rollDies * dt) + (this.rubbed || 0)));
             this.rubbed = 0;
             this.strain(dt);
+            this.feel(dt);
             w.c.set(0, 0, 0);
             P.forEach(({ p, was }, i) => w.c.addScaledVector(w.b.subVectors(p, was), T.weights[i] / this.mass / dt));
             const fast = Math.hypot(w.c.x, w.c.z), less = fast > this.most.along ? 1 - this.most.along / fast : 0, high = Math.max(0, w.c.y - this.most.up);
@@ -223,6 +239,7 @@ const Ragdoll = (() => {
         // Each limb and the head slowed against the trunk, and pulled back to how he holds them, as far as his strength goes.
         // What they take, the trunk and the rest of him give: no push and no turn comes of it
         muscles(dt) {
+            if (this.out) return;
             const T = TUNING, M = T.muscle, P = this.points, m = this.pull || (this.pull = { x: V(), y: V(), z: V(), turn: V(), mid: V(), r: V(), rel: V(), to: V(), root: V(), gain: V(), push: V(), was: P.map(() => V()), I: new THREE.Matrix3() });
             const w = this.axes(), strong = M.limp + (1 - M.limp) * Math.exp(-Math.max(0, this.t - M.tenseS) / M.easeS);
             m.x.copy(w.x); m.y.copy(w.y); m.z.copy(w.z);
@@ -231,11 +248,12 @@ const Ragdoll = (() => {
             m.turn.crossVectors(m.y, m.rel.subVectors(chest.came, hips.came)).divideScalar(long * dt).addScaledVector(m.y, this.roll);
             this.middle(m.mid);
             m.gain.set(0, 0, 0); m.push.set(0, 0, 0);
-            const work = (i, part, to) => {
-                const point = P[i], n = part * 1, most = M.most[n] * strong * dt;
+            const G = T.guard, fast = this.pace() * (this.t > dt ? 1 : 0), up = Math.max(0, Math.min(1, (this.t - G.fromS) / G.riseS)) * Math.min(1, fast / G.slowMs);
+            const work = (i, part, to, pull = M.pulls[part], can = M.most[part]) => {
+                const point = P[i], n = part, most = can * strong * dt;
                 m.rel.copy(point.came).divideScalar(dt).sub(m.r.crossVectors(m.turn, m.r.subVectors(point.p, hips.p))).sub(m.was[0].copy(hips.came).divideScalar(dt));
                 m.rel.multiplyScalar(-(1 - Math.exp(-M.slows[n] * strong * dt)));
-                m.to.copy(to).sub(point.p).multiplyScalar(M.pulls[n] * dt * strong);
+                m.to.copy(to).sub(point.p).multiplyScalar(pull * dt * strong);
                 if (m.to.length() > most) m.to.setLength(most);
                 m.rel.add(m.to);
                 point.p.addScaledVector(m.rel, dt);
@@ -244,16 +262,17 @@ const Ragdoll = (() => {
             };
             const way = (out, [x, y, z], side) => out.copy(m.x).multiplyScalar(x * side).addScaledVector(m.y, y).addScaledVector(m.z, z).normalize();
             work(HEAD, 0, m.root.copy(chest.p).addScaledVector(m.y, this.links[1].most));
-            const at = m.was[1], next = m.was[2];
+            const at = m.was[1], next = m.was[2], aim = m.was[3], pull = M.pulls[1] + (G.pull - M.pulls[1]) * up, can = M.most[1] + (G.most - M.most[1]) * up;
+            const arms = (half, side) => way(next, T.held.arm[half], side).lerp(way(aim, G.arm[half], side), up).normalize();
             for (const joint of this.joints) {
                 if (joint.hinge) continue;
-                const { mid, of, side } = joint, arm = of === CHEST, held = arm ? T.held.arm : T.held.leg, part = arm ? 1 : 2, lower = this.joints[this.joints.indexOf(joint) + 1];
+                const { mid, of, side } = joint, arm = of === CHEST, held = T.held.leg, part = arm ? 1 : 2, lower = this.joints[this.joints.indexOf(joint) + 1];
                 if (!joint.long) joint.long = [this.links.find(l => l.root === side && l.of === of && l.j === mid).most, this.links.find(l => l.i === mid && l.j === mid + 1).most];
                 w.x.copy(m.x); w.y.copy(m.y); w.z.copy(m.z);
                 this.socket(of, side, m.root);
                 // (nothing pulls over a joint that is broken)
-                if (!joint.broken) work(mid, part, at.copy(m.root).addScaledVector(way(next, held[0], side), joint.long[0]));
-                if (!joint.broken && !lower.broken) work(mid + 1, part, at.copy(P[mid].p).addScaledVector(way(next, held[1], side), joint.long[1]));
+                if (!joint.broken) work(mid, part, at.copy(m.root).addScaledVector(arm ? arms(0, side) : way(next, held[0], side), joint.long[0]), ...(arm ? [pull, can] : []));
+                if (!joint.broken && !lower.broken) work(mid + 1, part, at.copy(P[mid].p).addScaledVector(arm ? arms(1, side) : way(next, held[1], side), joint.long[1]), ...(arm ? [pull, can] : []));
             }
             // The push back is on the trunk, and the turn first on its roll, then on all of him
             const back = -dt / (T.weights[CHEST] + T.weights[HIPS]);
@@ -273,6 +292,15 @@ const Ragdoll = (() => {
             e[0] += 0.3; e[4] += 0.3; e[8] += 0.3; e[3] = e[1]; e[6] = e[2]; e[7] = e[5];
             m.turn.copy(m.gain).applyMatrix3(m.I.invert());
             for (const { p } of P) p.addScaledVector(m.r.subVectors(p, m.mid).cross(m.turn), dt);
+        }
+
+        // How hard his head is hit
+        feel(dt) {
+            const K = TUNING.headBlow, head = this.points[HEAD], w = s();
+            this.jolt.multiplyScalar(Math.exp(-dt / K.windowS)).add(w.a.subVectors(head.p, head.was).sub(head.came).divideScalar(dt));
+            const g = this.jolt.length() / K.crushS / TUNING.gravity;
+            this.headG = Math.max(this.headG, g);
+            if (g > K.outG) this.out = true;
         }
 
         // Against a bike: what of him is in one of its boxes is put out of the nearest face, and on the step's last pass
@@ -347,12 +375,22 @@ const Ragdoll = (() => {
             return 'side';
         }
 
-        // Every point moved by (x, z), out of a wall; `stop` takes his speed with it
+        // Every point moved by (x, z), out of a wall; `stop` takes his speed into it, and what rubbing along it costs. (It
+        // took nine tenths of all his speed: he stopped dead at a wall that he only brushed, and the bike went on along it)
         shift(x, z, stop) {
+            const far = Math.hypot(x, z), nx = far > 1e-9 ? x / far : 0, nz = far > 1e-9 ? z / far : 0;
             for (const { p, was } of this.points) {
+                let vx = p.x - was.x, vz = p.z - was.z;
                 p.x += x; p.z += z;
-                if (stop) { was.x = p.x - (p.x - x - was.x) * 0.1; was.z = p.z - (p.z - z - was.z) * 0.1; }
-                else { was.x += x; was.z += z; }
+                if (stop) {
+                    const into = -(vx * nx + vz * nz);
+                    if (into > 0) {
+                        vx += nx * into; vz += nz * into;
+                        const along = Math.hypot(vx, vz), left = along > 1e-9 ? Math.max(0, 1 - TUNING.wallRub * into / along) : 0;
+                        vx *= left; vz *= left;
+                    }
+                }
+                was.x = p.x - vx; was.z = p.z - vz;
             }
         }
 
@@ -498,20 +536,32 @@ const Ragdoll = (() => {
             point.p.y = y;
             if (!last) return;
             point.on = true;
-            // (the speed it keeps is the step it made: up by the bounce, and along by what the ground leaves of it)
-            point.was.y = y + (down < -T.gravity * dt * 0.1 ? down * T.bounce : 0);
+            // The ground's rise where he touches it. He goes on along the slope: a rise read as flat ground was a new fall
+            // on every step, whose grip stopped him dead on any bank while the bike slid on
+            const top = met === true, e = T.riseM, px = point.p.x, pz = point.p.z;
+            let gx = top ? 0 : (this.ground(px + e, pz) - this.ground(px - e, pz)) / (2 * e), gz = top ? 0 : (this.ground(px, pz + e) - this.ground(px, pz - e)) / (2 * e);
+            if (!Number.isFinite(gx + gz)) gx = gz = 0;
+            const tilt = Math.sqrt(1 + gx * gx + gz * gz), falls = point.pre ? point.pre.y - point.was.y : 0;
+            let sx = px - point.was.x, sz = pz - point.was.z;
+            // (how fast he comes on to it, square to it, and what is left of his way along it)
+            const into = Math.max(0, (gx * sx - falls + gz * sz) / tilt);
+            sx -= gx / tilt * into; sz -= gz / tilt * into;
             // The road's grip: by his weight on it, and by how hard he comes down on it. It holds the place that touches and
             // the rest of him goes on, which is what tips him over; and the trunk rolls on its side
-            const holds = this.holds ? this.holds(point.p.x, point.p.z) : 1;
-            const sx = point.p.x - point.was.x, sz = point.p.z - point.was.z, stop = T.grip * holds * Math.max(T.gravity * dt * dt * 3, (point.was.y - (point.pre ? point.pre.y : point.p.y)) * (1 + T.bounce));
+            const holds = this.holds ? this.holds(px, pz) : 1, bounce = down - (gx * sx + gz * sz);
+            const stop = T.grip * holds * Math.max(T.gravity * dt * dt * 3, into * (1 + T.bounce));
             const trunk = point === this.points[CHEST] || point === this.points[HIPS], spine = trunk ? w.b.subVectors(this.points[CHEST].p, this.points[HIPS].p).normalize() : null;
             const turn = trunk ? this.roll * dt * radius : 0, cx = trunk ? spine.z * turn : 0, cz = trunk ? -spine.x * turn : 0;
             const slips = Math.hypot(sx + cx, sz + cz), kg = trunk ? T.weights[point === this.points[CHEST] ? CHEST : HIPS] : 0;
             const less = slips > 1e-9 ? Math.min(stop, slips / (1 + kg * radius * radius / T.trunk)) / slips : 0;
             const fx = -(sx + cx) * less, fz = -(sz + cz) * less;
             const rx = sx + fx, rz = sz + fz, still = trunk ? Math.max(0, 1 - T.rolls * holds * T.gravity * dt * dt * 3 / Math.max(1e-9, Math.hypot(rx, rz))) : 1;
-            point.was.x = point.p.x - rx * still;
-            point.was.z = point.p.z - rz * still;
+            point.was.x = px - rx * still;
+            point.was.z = pz - rz * still;
+            // (up by the bounce, and up or down the slope with the way he goes on)
+            const climbs = (gx * rx + gz * rz) * still;
+            point.was.y = y - climbs + (bounce < -T.gravity * dt * 0.1 ? bounce * T.bounce : 0);
+            this.most.up = Math.max(this.most.up, Math.min(T.upMs, climbs / dt));
             if (trunk) this.rubbed = (this.rubbed || 0) + kg * radius * (spine.z * fx - spine.x * fz) / dt / T.trunk;
         }
 

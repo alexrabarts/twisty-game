@@ -5,14 +5,15 @@
 //            tools/blender/yard.py), at the shares of RULE, on level land clear of roads, ways, steps and other houses.
 //            A house is asked by a hash of its own place, so it has the same yard in any order its tiles arrive
 //   fences   a stock fence of posts and four wires along the ride where grass lies beside it within RULE.farmM of a
-//            building, one side or the other, in runs of a RULE.chunkM stretch; a run breaks at a way, a side road, a
+//            building, one side or the other, in runs of a RULE.chunkM stretch, RULE.fieldChunks of them together, and only
+//            where a field lies behind it (RULE.behindM): not in a hairpin's loop or on a strip by a stream; a run breaks at a way, a side road, a
 //            stream, a wood or a step in the land (GroundCover.site), and none is shorter than RULE.leastPosts posts
 //
 // All of it is solid to the bike as a house is (Scenery.props). The nearest MOST of each yard piece are drawn within
 // YARD_M, the fences within FENCE_M; one stretch of fence is made a frame at the most.
 const YardRule = {
     RULE: Object.freeze({
-        wood: 0.45, bench: 0.4, riseM: 0.45, fence: 0.42, farmM: 150, chunkM: 72, postM: 2.6, outM: 6.5, leastPosts: 5, stepM: 1.2
+        wood: 0.45, bench: 0.4, riseM: 0.45, fence: 0.42, farmM: 150, chunkM: 72, postM: 2.6, outM: 6.5, leastPosts: 10, stepM: 1.2, fieldChunks: 3, behindM: [6, 14, 24]
     }),
     // The pieces' boxes: along the wall, out from it, and the solid's name
     PIECES: Object.freeze({ firewood: [2.8, 0.6, 'firewood'], bench: [1.7, 0.5, 'bench'] }),
@@ -80,6 +81,9 @@ const YardRule = {
             if (!p) { close(); continue; }
             const off = side * (p.width / 2 + R.outM + 0.5 * Math.sin(k * 0.37 + chunk)), x = p.x + Math.cos(p.heading) * off, z = p.z - Math.sin(p.heading) * off, y = stand(x, z);
             if (y === null) { close(); continue; }
+            // (a fence keeps a field: with a road, a wood or water close behind it, it would fence nothing)
+            const ox = Math.cos(p.heading) * side, oz = -Math.sin(p.heading) * side;
+            if (R.behindM.some(d => stand(x + ox * d, z + oz * d) === null)) { close(); continue; }
             const last = run[run.length - 1];
             if (last) {
                 const d = Math.hypot(last.x - x, last.z - z);
@@ -265,8 +269,8 @@ class Farmyard {
         const env = this.env, R = YardRule.RULE, r = env.route, none = (function* () { return { chunk, mesh: null, solids: [] }; })();
         const s0 = chunk * R.chunkM, end = r.points[r.points.length - 1].s;
         if (s0 + R.chunkM > end) return none;
-        const p = r.sample(s0 + R.chunkM / 2);
-        if (YardRule.hash(p.x, p.z, side > 0 ? 11 : 12) > R.fence || !this.farmed(p)) return none;
+        const p = r.sample(s0 + R.chunkM / 2), field = r.sample(Math.min(end, (Math.floor(chunk / R.fieldChunks) + 0.5) * R.fieldChunks * R.chunkM));
+        if (YardRule.hash(field.x, field.z, side > 0 ? 11 : 12) > R.fence || !this.farmed(p)) return none;
         const at = p => `${Math.floor(p.x / WorldData.TILE_M)},${Math.floor(p.z / WorldData.TILE_M)}`;
         if (![r.sample(s0), p, r.sample(s0 + R.chunkM)].every(q => env.tileMeshes.has(at(q)))) return null;
         return this.makeFence(chunk, side);
