@@ -464,7 +464,9 @@ class RailMesh {
             RailMesh.quad(out, RailMesh.at(a, sgn * half, fa), RailMesh.at(b, sgn * half, fb), RailMesh.at(b, sgn * top, S.ballastY), RailMesh.at(a, sgn * top, S.ballastY), col);
         }
         this.underpass(out, pc, i, j, half);
-        for (let k = i; k < j; k++) this.cutting(out, pc, k);
+        // (not in a tunnel's lining, whose bed is laid by its portal: the walls stood up through the earth over the tube to
+        // the land on it, and their tops lay across the ride at Brienz as two pale strips)
+        for (let k = i; k < j; k++) if (!(pc.f[k] & WorldRail.FLAG.tunnel)) this.cutting(out, pc, k);
         this.top(pc, i, j, a, b);
     }
 
