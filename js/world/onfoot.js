@@ -715,7 +715,7 @@ class OnFootSession {
         const V = OnFootSession.VIEW, w = this.walker, cam = this.game.camera;
         this.time += dt;
         const c = OnFoot.controlsOf(this.held);
-        const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()] : [], pad = pads.find(p => p && p.connected);
+        const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()] : [], raw = pads.find(p => p && p.connected), pad = raw && typeof GamepadInput !== 'undefined' ? GamepadInput.read(raw) : raw;
         if (pad) {
             OnFoot.addPad(c, pad);
             const on = i => !!(pad.buttons[i] && pad.buttons[i].pressed);

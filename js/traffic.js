@@ -2096,7 +2096,8 @@ class Traffic {
 
     // The box of the player's bike ({position, yawAngle, model})
     static playerBox(player, out = {}) {
-        return Traffic.box(player.position.x, player.position.z, player.yawAngle, Traffic.sizeOf('bike', player.model), out);
+        // (or of the car it is out in: DriveCar)
+        return Traffic.box(player.position.x, player.position.z, player.yawAngle, player.drives ? player.drives.car.size : Traffic.sizeOf('bike', player.model), out);
     }
 
     // How far two boxes reach into each other along the unit axis (ax, az): negative when they are apart along it
@@ -2786,6 +2787,8 @@ class Traffic {
             car.update(deltaTime);
             if (world && player) car.greet(deltaTime, playerPosition);
             
+            // (a car the player drives has a rule of its own for what it meets: DriveCar.hitTraffic)
+            if (player && player.drives) return;
             if (!collisionResult && car.checkCollision(playerPosition, mine)) {
                 collisionResult = { hit: true, car: car };
             } else if (mine && !collisionResult && !player.crashed && typeof Mirrors !== 'undefined') {
@@ -2817,7 +2820,7 @@ class Traffic {
 
         // The player against the crew of a world: a bump or a crash (a leg's riders are not solid: they chase and pass
         // the player by the legs' own rules, which would run them into its back)
-        const touched = mine ? this.contact(player, mine, deltaTime) || (this.cyclists ? this.cyclists.contact(player, mine, deltaTime) : null) || (this.wrecks ? this.wrecks.contact(player, mine) : null) : null;
+        const touched = mine && !player.drives ? this.contact(player, mine, deltaTime) || (this.cyclists ? this.cyclists.contact(player, mine, deltaTime) : null) || (this.wrecks ? this.wrecks.contact(player, mine) : null) : null;
         
         // Check spacing between cars going same direction (a leg's: a world's cars follow by holdForRoadworks)
         for (let i = 0; i < (world ? 0 : this.cars.length); i++) {

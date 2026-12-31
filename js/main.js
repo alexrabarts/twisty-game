@@ -1751,6 +1751,7 @@ class Game {
         if (this.mouseLook) this.mouseLook.center();
         this.endJumpCine();
         if (this.wreck) this.endWreck();
+        this.closeDrive(false);
         this.closeDrone(false);
         this.closeFoot(false);
         this.closeWorldConfirm();
@@ -2794,6 +2795,7 @@ class Game {
         swing.lookFollow = Math.min(this.cameraLerpFactor * 1.5, 1);
         input.aspect = this.camera.aspect;
         input.fov = (mode.type === 'far' ? 70 : 75) + (v.speed / v.maxSpeed) * 10;
+        if (this.drive) this.drive.view(input);
         return input;
     }
 
@@ -4191,18 +4193,20 @@ class Game {
          const parked = held || this.drone || this.foot;
          const told = { steer: parked ? 0 : steeringInput, throttle: parked ? 0 : throttleInput, brake: parked ? 1 : brakeInput, wheelie: parked ? 0 : wheelieInput };
          // (the easy rider mode)
-         if (!parked && typeof RiderGuard !== 'undefined') (this.riderGuard || (this.riderGuard = new RiderGuard())).step(this.vehicle, told, deltaTime);
-         const tested = this.leanTest && !parked && !this.finished && this.worldRun;
+         if (!parked && !this.drive && typeof RiderGuard !== 'undefined') (this.riderGuard || (this.riderGuard = new RiderGuard())).step(this.vehicle, told, deltaTime);
+         const tested = this.leanTest && !parked && !this.drive && !this.finished && this.worldRun;
          if (tested) this.leanTest.before(this.vehicle);
          else this.vehicle.saveLean = Vehicle.SAVE_LEAN;
          if (typeof LeanLine !== 'undefined') LeanLine.before(this.vehicle, !!tested);
          this.vehicle.steerByStick = !!this.input.steersByStick;
-         this.vehicle.update(deltaTime, told.steer, told.throttle, told.brake, told.wheelie);
+         // (a car out in debug mode moves the bike's object by its own physics: js/world/drivecar.js)
+         if (this.drive) { if (!held) this.drive.step(deltaTime, { steer: told.steer, throttle: Math.max(0, told.throttle), brake: Math.max(0, told.brake), hand: told.wheelie ? 1 : 0 }); }
+         else this.vehicle.update(deltaTime, told.steer, told.throttle, told.brake, told.wheelie);
          if (tested) {
              this.leanTest.after(this.vehicle, deltaTime);
              LeanTestPanel.show(this.leanTest, () => this.openLeanTest());
          }
-         this.watchStuck(deltaTime, throttleInput, brakeInput, !parked);
+         this.watchStuck(deltaTime, throttleInput, brakeInput, !parked && !this.drive);
         if (held) {
             this.vehicle.position.copy(held);
             this.vehicle.speed = 0;
@@ -4225,7 +4229,9 @@ class Game {
 
         // Check for checkpoint passes and jumps
         if (!this.vehicle.crashed && !this.finished) {
-            this.updateWorldRun(deltaTime);
+            // (the car rides no leg: no station, no finish)
+            if (this.drive) this.updateTrack(deltaTime);
+            else this.updateWorldRun(deltaTime);
             this.soundJump();
         }
 
@@ -4336,6 +4342,7 @@ class Game {
         // Place the bike mesh between physics states for smooth motion at any
         // frame rate (frames otherwise alternate 1/2 physics steps and judder)
         this.vehicle.applyRenderInterpolation(this.accumulatedTime / this.fixedTimeStep);
+        if (this.drive) this.drive.draw(this.accumulatedTime / this.fixedTimeStep);
         if (this.traffic && this.traffic.drawn) this.traffic.drawn(this.accumulatedTime / this.fixedTimeStep);
 
         // The gearbox of the sound and the HUD, then the sound of this frame
@@ -5192,7 +5199,7 @@ class Game {
     // or the bike is in a stop's yard or within AWAY_M of it, where there is something to look at
     awayFromRide() {
         const v = this.vehicle, areas = (this.environment && this.environment.stopAreas) || [];
-        if (this.foot || this.drone || this.finished) return true;
+        if (this.foot || this.drone || this.drive || this.finished) return true;
         return areas.some(area => area.holds(v.position.x, v.position.z, Game.AWAY_M));
     }
 
@@ -5752,7 +5759,7 @@ class Game {
     openDrone() {
         if (typeof DroneSession === 'undefined' || this.drone) return false;
         const env = this.environment, v = this.vehicle;
-        if (!env || !env.isWorld || !v || this.paused || this.finished || this.stopScene || this.freeFly || this.foot || this.worldConfirm || v.crashed) return false;
+        if (!env || !env.isWorld || !v || this.paused || this.finished || this.stopScene || this.freeFly || this.foot || this.drive || this.worldConfirm || v.crashed) return false;
         const place = this.droneSpot && this.droneSpot.ready;
         if (!place || Math.abs(v.speed) > 0.3) return false;
         this.hideDroneHint();
@@ -5968,6 +5975,28 @@ class Game {
         else if (!spot.ready) this.hideDroneHint();
     }
 
+    // The car of debug mode (js/world/drivecar.js), out where the bike is and away again. Like the free-fly camera it is
+    // for looking round the world: from the moment it is out the ride keeps no time
+    openDrive() {
+        const env = this.environment, v = this.vehicle;
+        if (!Game.debugEnabled(window.location.search) || typeof DriveCar === 'undefined' || !env || !env.isWorld || !v) return false;
+        if (this.drive || this.foot || this.drone || this.paused || this.finished || this.stopScene || this.freeFly || this.worldConfirm || this.wreck || this.worldCrash || v.crashed || v.pickup || this.landHeld) return false;
+        this.endJumpCine();
+        env.trusted = false;
+        this.drive = new DriveCar(this);
+        return true;
+    }
+
+    closeDrive(putDown = true) {
+        const { drive } = this;
+        if (!drive) return false;
+        this.drive = null;
+        const at = drive.close();
+        this.gearbox = null;
+        if (putDown) this.debugPutDown(at.x, at.z);
+        return true;
+    }
+
     // Off the bike and on foot (js/world/onfoot.js), wherever it stands still. The ride goes on under it: the clock runs.
     // Not in the stop scene, a dialog, free fly, a crash, or once the line is crossed
     openFoot() {
@@ -5985,7 +6014,7 @@ class Game {
 
     canGetOff() {
         const env = this.environment, v = this.vehicle;
-        if (!env || !env.isWorld || !v || !v.rider || this.foot || this.drone || this.paused || this.finished || this.stopScene || this.freeFly || this.worldConfirm || v.crashed || v.pickup || this.wreck || this.landHeld) return false;
+        if (!env || !env.isWorld || !v || !v.rider || this.foot || this.drone || this.drive || this.paused || this.finished || this.stopScene || this.freeFly || this.worldConfirm || v.crashed || v.pickup || this.wreck || this.landHeld) return false;
         return Math.abs(v.speed) < 0.3 && !(v.airTime > 0.05);
     }
 
@@ -6088,7 +6117,7 @@ class Game {
     openFreeFly() {
         if (!Game.debugEnabled(window.location.search) || typeof FreeFly === 'undefined') return false;
         const env = this.environment;
-        if (!env || !env.isWorld || !this.vehicle || this.freeFly || this.stopScene || this.finished || this.worldConfirm) return false;
+        if (!env || !env.isWorld || !this.vehicle || this.freeFly || this.drive || this.stopScene || this.finished || this.worldConfirm) return false;
         const fromRide = !this.paused;
         if (fromRide) this.pauseRace({ panel: false });
         env.trusted = false;
@@ -6179,7 +6208,7 @@ class Game {
         const { fly, look } = state;
         const controls = FreeFly.controlsOf(state.held);
         const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-        const pad = pads ? [...pads].find(p => p && p.connected) : null;
+        const raw = pads ? [...pads].find(p => p && p.connected) : null, pad = raw && typeof GamepadInput !== 'undefined' ? GamepadInput.read(raw) : raw;
         if (pad) FreeFly.addPad(controls, pad);
         fly.step(dt, controls, look);
         look.yaw = look.pitch = 0;
@@ -6219,6 +6248,7 @@ class Game {
     updateGearbox(dt, throttle, brake) {
         const vehicle = this.vehicle;
         if (!vehicle || typeof Gearbox === 'undefined') return null;
+        if (this.drive) return (this.gearbox = this.drive.gearbox);
         if (!this.gearbox || this.gearbox.bike !== vehicle.model) this.gearbox = new Gearbox(vehicle.model);
         const off = !!(vehicle.crashed || (this.finished && !this.runIn));
         if (this.gearbox.neutral && !off) this.gearbox.reset();
@@ -6248,6 +6278,7 @@ class Game {
         frame.x = vehicle.position.x;
         frame.z = vehicle.position.z;
         frame.heading = vehicle.yawAngle || 0;
+        if (this.drive) this.drive.heard(frame);
         // (how far into a tube the bike is, as its light: a tube's reverb and lift, Sound.MIX.tube)
         const env = this.environment;
         frame.enclosed = env && env.isWorld && env.tubeShareAt && Number.isFinite(vehicle.routeS) ? env.tubeShareAt(Math.max(0, vehicle.routeS)) : 0;
@@ -6445,6 +6476,7 @@ class Game {
         // The run is over once the line is crossed; the finish banner owns what happens next, and a walk from its card
         // goes on
         if (this.finished) return;
+        if (this.drive) return this.drive.putBack();
         this.closeDrone(false);
         this.closeFoot(false);
         this.closeWorldConfirm();
@@ -6601,6 +6633,14 @@ document.addEventListener('keydown', (event) => {
     if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
     if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
     window.game.openFreeFly();
+});
+
+// The car's key, in a world ride in debug mode only (Game.openDrive): out, and away again
+document.addEventListener('keydown', (event) => {
+    if (typeof DriveCar === 'undefined' || event.code !== DriveCar.KEY || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !window.game || !Game.debugEnabled(window.location.search)) return;
+    if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
+    if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
+    if (!window.game.closeDrive()) window.game.openDrive();
 });
 
 // The replay's key in a ride (Game.openReplay); its own bar, the pause panel and the result card answer it themselves

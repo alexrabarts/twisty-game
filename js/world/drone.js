@@ -672,7 +672,7 @@ class DroneSession {
         this.time += dt;
         const controls = Drone.controlsOf(this.held);
         const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-        const pad = pads ? [...pads].find(p => p && p.connected) : null;
+        const raw = pads ? [...pads].find(p => p && p.connected) : null, pad = raw && typeof GamepadInput !== 'undefined' ? GamepadInput.read(raw) : raw;
         if (pad) Drone.addPad(controls, pad);
         // (the pad's bottom face button is sport, once a press)
         const sport = !!(pad && pad.buttons && pad.buttons[0] && pad.buttons[0].pressed);

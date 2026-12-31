@@ -17,6 +17,7 @@ const refs = {
     FreeFly: load('js/world/freefly.js', 'FreeFly'),
     LeanLine: load('js/leanline.js', 'LeanLine'),
     Drone: load('js/world/drone.js', 'Drone'),
+    DriveCar: load('js/world/drivecar.js', 'DriveCar'),
     TuningPanel: load('js/tuningpanel.js', 'TuningPanel'),
     RiderModes: load('js/ridermodes.js', 'RiderModes')
 };
@@ -37,7 +38,7 @@ const codesOf = context => DebugKeys.list(context, refs).flatMap(row => row.code
 
 describe('the list is true to the code', () => {
     test('every context lists its rows, each with keys and a text', () => {
-        for (const context of ['ride', 'fly', 'drone']) {
+        for (const context of ['ride', 'drive', 'fly', 'drone']) {
             const rows = DebugKeys.list(context, refs);
             expect(rows.length).toBeGreaterThan(4);
             for (const row of rows) {
@@ -65,7 +66,7 @@ describe('the list is true to the code', () => {
 
     test('the keys read from a constant are the ones the handlers use', () => {
         const main = file('js/main.js');
-        for (const expression of ['FreeFly.KEY', 'Drone.KEY', 'RiderModes.STEP_KEY']) expect(main).toContain(`event.code !== ${expression}`);
+        for (const expression of ['FreeFly.KEY', 'DriveCar.KEY', 'Drone.KEY', 'RiderModes.STEP_KEY']) expect(main).toContain(`event.code !== ${expression}`);
         expect(file('js/tuningpanel.js')).toContain('event.code !== TuningPanel.KEY');
         // The free fly's and the drone's listed keys are all ones their bars or their sticks answer
         const bar = new Set(['KeyG', 'KeyB', 'Escape', refs.FreeFly.KEY]);
@@ -109,6 +110,7 @@ describe('the context', () => {
         expect(DebugKeys.contextOf(rideGame())).toBe('ride');
         expect(DebugKeys.contextOf(rideGame({ freeFly: {} }))).toBe('fly');
         expect(DebugKeys.contextOf(rideGame({ drone: {} }))).toBe('drone');
+        expect(DebugKeys.contextOf(rideGame({ drive: {} }))).toBe('drive');
         expect(DebugKeys.contextOf(rideGame({ stopScene: {} }))).toBe(null);
         expect(DebugKeys.contextOf(rideGame({ photo: {} }))).toBe(null);
         const dialog = document.createElement('div');

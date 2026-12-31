@@ -17,7 +17,7 @@ class DebugKeys {
     static get POLL_MS() { return 250; }
 
     static get TITLES() {
-        return Object.freeze({ ride: 'Ride', fly: 'Free fly', drone: 'Drone' });
+        return Object.freeze({ ride: 'Ride', drive: 'Car', fly: 'Free fly', drone: 'Drone' });
     }
 
     // Each list's rows: codes (an array, or `refs => array` read from the handler's constant), what it does, `also` a
@@ -40,6 +40,7 @@ class DebugKeys {
             { codes: refs => [refs.LeanLine.KEY], text: 'path line: on / without the faster lean / off' },
             { codes: refs => [refs.LeanLine.LESS, refs.LeanLine.MORE], text: 'path line: lean rate' },
             { codes: refs => [refs.FreeFly.KEY], text: 'free-fly camera' },
+            { codes: refs => [refs.DriveCar.KEY], text: 'drive the black car (no time is kept)' },
             { codes: refs => [refs.Drone.KEY], text: 'drone (at its spot)' },
             { codes: refs => [refs.ReplayBar.KEY], text: 'replay of the last crash or jump' },
             { codes: refs => [refs.OnFoot.KEY], text: 'off the bike, on foot (bike stopped)' },
@@ -48,6 +49,17 @@ class DebugKeys {
         ];
         return Object.freeze({
             ride,
+            drive: [
+                { codes: ['KeyW', 'ArrowUp'], text: 'throttle', at: 'js/input.js' },
+                { codes: ['KeyS', 'ArrowDown'], text: 'brake; hold at a stand: reverse', at: 'js/input.js' },
+                { codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], text: 'steer', at: 'js/input.js' },
+                { codes: ['Space', 'ShiftLeft', 'ShiftRight'], text: 'handbrake', at: 'js/input.js' },
+                { codes: ['KeyZ'], text: 'camera: near / far (the mouse looks round)', at: 'js/input.js' },
+                { codes: ['KeyC'], text: 'back on the road, whole', at: 'js/input.js' },
+                { codes: ['KeyP', 'Escape'], text: 'pause', at: 'js/input.js' },
+                { codes: refs => [refs.DriveCar.KEY], text: 'back to the bike' },
+                toggle
+            ],
             fly: [
                 { codes: bind('FreeFly', 'forward', 'left', 'back', 'right'), text: 'move' },
                 { codes: bind('FreeFly', 'up'), text: 'up' },
@@ -95,6 +107,7 @@ class DebugKeys {
             FreeFly: () => (typeof FreeFly !== 'undefined' ? FreeFly : at('FreeFly')),
             LeanLine: () => (typeof LeanLine !== 'undefined' ? LeanLine : at('LeanLine')),
             Drone: () => (typeof Drone !== 'undefined' ? Drone : at('Drone')),
+            DriveCar: () => (typeof DriveCar !== 'undefined' ? DriveCar : at('DriveCar')),
             ReplayBar: () => (typeof ReplayBar !== 'undefined' ? ReplayBar : at('ReplayBar')),
             OnFoot: () => (typeof OnFoot !== 'undefined' ? OnFoot : at('OnFoot')),
             TuningPanel: () => (typeof TuningPanel !== 'undefined' ? TuningPanel : at('TuningPanel')),
@@ -132,7 +145,7 @@ class DebugKeys {
         if (game.drone) return 'drone';
         if (game.stopScene || game.finished || game.photo) return null;
         if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return null;
-        return 'ride';
+        return game.drive ? 'drive' : 'ride';
     }
 
     // `context()` gives what the game shows now (DebugKeys.contextOf); `options.poll` false leaves follow() to the caller

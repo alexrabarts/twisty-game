@@ -29,6 +29,8 @@ beforeEach(() => {
     document.hasFocus = () => true;
     pad = makePad();
     game = new GamepadInput({ navigator: { getGamepads: () => [null, pad] } });
+    // (its sticks have been seen at rest: GamepadInput.axes)
+    GamepadInput.axes(pad);
 });
 
 test('a stick at rest, or drifting a little, does not steer; full over is full lock', () => {
@@ -238,4 +240,19 @@ test('the hints name a Nintendo pad\'s buttons as they are printed', () => {
     const caps = name => [...page.match(new RegExp(`class="${name}">.*`))[0].matchAll(/class="kbd">([^<]+)</g)].map(m => m[1]);
     const printed = { A: 'B', B: 'A', X: 'Y', Y: 'X', LT: 'ZL', RT: 'ZR', LB: 'L', RB: 'R', Menu: '+' };
     expect(caps('hint-pad-nintendo')).toEqual(caps('hint-pad').map(cap => printed[cap] || cap));
+});
+
+describe('a stick that has not been let go yet', () => {
+    // A pair of Joy-Cons on the owner's laptop, 2026-12-31: both sticks far out for as long as nobody touched them
+    const parked = [-0.86, 1, -0.42, 1];
+
+    test('is not read, and is from the first time it is near its centre', () => {
+        const pad = { index: 7, id: 'Joy-Con (L/R) (STANDARD GAMEPAD)', axes: [...parked] };
+        for (let i = 0; i < 5; i++) expect(GamepadInput.axes(pad)).toEqual([0, 0, 0, 0]);
+        pad.axes = [0.05, -0.1, -0.42, 1];
+        expect(GamepadInput.axes(pad)).toEqual([0.05, -0.1, 0, 0]);
+        pad.axes = [-1, 0, -0.42, 1];
+        expect(GamepadInput.axes(pad)).toEqual([-1, 0, 0, 0]);
+        expect(GamepadInput.read(pad).axes).toEqual([-1, 0, 0, 0]);
+    });
 });
