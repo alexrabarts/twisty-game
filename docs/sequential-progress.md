@@ -4997,3 +4997,23 @@ junction (km 5.2), and "the green vegetation here is lighter than the texture it
   94, 92, 43 on 102, 97, 53 now; shrubs 66, 75, 32 on 101, 96, 52 before, and 73, 76, 34 on 101, 96, 52 now. On WebGPU all plants 85, 85, 40
   on 100, 95, 51.
 - Not measured: the frame time with the tufts on the verge.
+
+## The traffic has accidents of its own (2026-12-31)
+
+The owner: "AI riders / vehicles should crash if they drive into each other" and "add ai collision avoidance. don't make it so good
+that crashes never happen though". The traffic followed its lanes and never met.
+
+- `js/world/roadwrecks.js`: now and then, by a seeded draw for each pair that meets, a driver does not look: it drifts over the
+  middle as somebody comes, or closes on a slower one. The other sees it after 0.6 to 1.3 s, brakes and pulls over. Most of these end
+  well. Boxes that meet at over 4 m/s are a crash; under that they rub along. `RoadWrecks.RULE` has every number.
+- A crash is a `Wreck.Meeting`: the player's `Wreck.Scene` with two vehicles and no player, so the weights, the dents, the parts and the
+  rag dolls are the same. It sleeps when all lie still and wakes when somebody runs into it.
+- Cars, road bikes, the group and cyclists see what lies there, slow down and go round it when there is room and nobody comes, one
+  way at a time, or stand 9 m before it. It is cleared 200 m behind the player, or far off after a time, and its cars come back as
+  their next spawn. The player can run into it, and that crash takes the wreck over.
+- Nobody looks away within 120 m of the player, near a roadworks site or in the first and last 400 m of a stage. A rider of the group is
+  met by a drifting car at a fifth of the usual chance, and no rider of the group looks away.
+- Measured over whole legs at 15 and 20 m/s: 9 crashes in 10 rides, 7 of them reached by the player, no rider of the group in one, and
+  always a gap for a bike beside the wreck. Few rides, so the rate is rough. A crash costs one step of 55 ms on a busy laptop.
+- `Traffic.overlaps` leaves out what a crash has put there; any other pair in it is still a fault.
+- Left: past 45 m a car draws its far model, which shows no dents; the crash makes no sound.
