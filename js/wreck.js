@@ -174,6 +174,7 @@ const Wreck = (() => {
         // The outline of a bike as [its points, the points that turn with its bars (Tumble.Body.outline)]. `rider`: the
         // Vehicle whose front end turns
         static outline(group, mark, rider = null) {
+            if (mark.points) return [mark.points, null];
             const rig = rider && rider.steerRig, all = mark.meshes();
             if (!rig) return [Tumble.hull(group, all), null];
             const turns = new Set();
@@ -212,7 +213,7 @@ const Wreck = (() => {
             // (a rider of the group is its own rig, a bike of the traffic has it a level down, in a stand on a car's group)
             const crew = kind !== 'bike' ? null : other.arms ? other : other.rider && other.rider.arms ? other.rider : null;
             const b = out.b, dv = Math.hypot(b.dvx, b.dvz), rider = crew && crew.rider;
-            const falls = kind === 'bike' ? sure || dv >= RULE.fallMs : true;
+            const falls = kind === 'bike' ? sure || other.frail || dv >= RULE.fallMs : true;
             if (!falls) { other.currentSpeed = Math.max(0, (other.currentSpeed || 0) - dv); return; }
             const stood = crew && crew !== other ? { stand: crew.bikeGroup, on: group, p: crew.bikeGroup.position.clone(), q: crew.bikeGroup.rotation.clone() } : null;
             if (stood) {
@@ -239,7 +240,7 @@ const Wreck = (() => {
             other.currentSpeed = 0;
             if (rider && typeof Ragdoll !== 'undefined') {
                 // Its rider comes off with his own speed and the shove
-                const rig = { group, rider, arms: crew.arms, legs: crew.legs, helmet: crew.helmet, lean: (crew.riderSpec && crew.riderSpec.torsoLean || 0) + (crew.riderBaseRotX || 0) };
+                const rig = { group, rider, arms: crew.arms, legs: crew.legs, helmet: crew.helmet, lean: (crew.riderSpec && crew.riderSpec.torsoLean || 0) + (crew.riderBaseRotX || 0), drawn: crew.drawn ? () => crew.drawn() : null };
                 const left = b.dvx * Math.cos(group.rotation.y) - b.dvz * Math.sin(group.rotation.y);
                 one.low = left >= 0 ? 1 : -1;
                 if (Ragdoll.fits(rig)) {
@@ -248,6 +249,7 @@ const Wreck = (() => {
                     one.slide = V(their.vx + b.dvx * 0.7, 0, their.vz + b.dvz * 0.7);
                     one.doll = new Ragdoll.Doll(rig, { v: V(one.slide.x, Math.min(2.2, 0.2 + dv * 0.18), one.slide.z), ground: this.ground,
                         spin: Ragdoll.spin({ kind: 'lowside', speed: Math.hypot(one.vx, one.vz) + 4, heading: group.rotation.y, low: one.low }) });
+                    if (crew.fell) crew.fell(one.doll);
                 }
             } else if (kind === 'bike') one.low = b.dvx * Math.cos(group.rotation.y) - b.dvz * Math.sin(group.rotation.y) >= 0 ? 1 : -1;
             else {
@@ -300,6 +302,7 @@ const Wreck = (() => {
         }
 
         static kgOf(other, kind) {
+            if (other.kg) return other.kg;
             return kind === 'bike' && other.character ? Vehicle.bikeKgOf(other.model) + Vehicle.riderKgOf(other.character) : null;
         }
 
@@ -315,7 +318,8 @@ const Wreck = (() => {
             if (this.look <= 0) {
                 this.look = 0.25;
                 near.length = 0;
-                if (traffic) for (const other of [...traffic.cars, ...traffic.motorcycles]) {
+                const cyclists = traffic && traffic.cyclists ? traffic.cyclists.list.filter(rider => !rider.group.waiting) : [];
+                if (traffic) for (const other of [...traffic.cars, ...traffic.motorcycles, ...cyclists]) {
                     const g = groupOf(other);
                     if (g && g.visible && !other.waiting && !other.wrecked && Math.hypot(g.position.x - v.position.x, g.position.z - v.position.z) < 80) near.push(other);
                 }
@@ -367,7 +371,7 @@ const Wreck = (() => {
         // under `x` and `z`: whose it is besides the body's
         thing(key, group, body, kg, way, x, z) {
             return {
-                key, at: group.position, q: group.quaternion, boxes: RULE.bikeBoxes,
+                key, at: group.position, q: group.quaternion, boxes: (key.other && key.other.boxes) || RULE.bikeBoxes,
                 speed: (at, out) => (body ? body.speedAt(at, out) : out.set(way[x], 0, way[z])),
                 gives: (at, n) => (body ? body.gives(at, n, kg) : 1 / kg),
                 push: (at, much) => {
@@ -725,6 +729,7 @@ const Wreck = (() => {
                 group.rotation.set(from.rx, from.yaw, from.rz, from.order);
                 if (one.doll) {
                     one.doll.rest();
+                    if (one.crew.fell) one.crew.fell(null);
                     one.crew.rider.position.copy(one.rest.p);
                     one.crew.rider.quaternion.copy(one.rest.q);
                 }

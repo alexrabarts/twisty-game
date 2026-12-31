@@ -5459,7 +5459,7 @@ class Game {
     // The groups of the cars, the bikes and the riders of the group
     trafficGroups() {
         const { traffic } = this;
-        return traffic ? [...traffic.cars, ...traffic.motorcycles].filter(one => !one.waiting).map(one => one.carGroup || one.bikeGroup || one.group).filter(group => group && group.isObject3D) : [];
+        return traffic ? [...traffic.cars, ...traffic.motorcycles, ...(traffic.cyclists ? traffic.cyclists.list : [])].filter(one => !one.waiting).map(one => one.carGroup || one.bikeGroup || one.group).filter(group => group && group.isObject3D) : [];
     }
 
     showReplayHint({ kind }) {

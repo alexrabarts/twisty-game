@@ -6,9 +6,12 @@ import * as realThree from 'three';
 import { loadGame, loadScript } from '../helpers/load-game.js';
 import { diskFetch } from '../helpers/world-fetch.js';
 
+function loadedNames() { return fs.readFileSync(new URL('../helpers/load-game.js', import.meta.url), 'utf8').match(/const files = \[([^\]]*)\]/)[1]; }
 const FILE = 'assets/places/cyclist.glb';
-const game = loadGame(undefined, []);
-const { THREE, Cyclists, Traffic, WorldEnvironment, Route } = game;
+// (with the crash's own scripts, which the shared set leaves out)
+const crash = ['crashphysics.js', 'mirrors.js', 'damage.js', 'tumble.js', 'ragdoll.js', 'wreck.js'].filter(name => !loadedNames().includes(name));
+const game = loadGame(undefined, [], { 'world/cyclists.js': [loadScript('world/cyclists.js'), ...crash.map(loadScript), 'globalThis.crashScripts = { Wreck };'].join('\n;\n') });
+const { THREE, Cyclists, Traffic, WorldEnvironment, Route } = game, { Wreck } = globalThis.crashScripts;
 
 function glb() {
     const b = fs.readFileSync(FILE), n = b.readUInt32LE(12);
@@ -126,26 +129,84 @@ describe('on the road', () => {
         expect(over).toBeLessThanOrEqual(Cyclists.RULE.overM + 1e-9);
     }, 240000);
 
-    test('the player bumps one at a slow touch, and a hard hit puts both down', async () => {
+    // A cyclist with its limbs, as its model gives them, and a player who meets it from behind at `speed` over its own
+    const limbed = rider => {
+        rider.joints = Object.fromEntries([...Cyclists.BODY, 'wrist_l', 'wrist_r', 'head'].map(name => [name, joint(`${rider.look.who}_${name}`)]));
+        rider.bones = Object.fromEntries(Cyclists.JOINTS.map(name => [name, { matrixWorld: new THREE.Matrix4() }]));
+    };
+    const meet = (list, rider, speed) => {
+        const g = rider.root, f = { x: Math.sin(g.rotation.y), z: Math.cos(g.rotation.y) }, said = [], group = new THREE.Group(), pace = rider.speed + speed;
+        const player = { position: new THREE.Vector3(g.position.x - f.x * 1.7, g.position.y, g.position.z - f.z * 1.7), yawAngle: g.rotation.y, rodeYaw: g.rotation.y, speed: pace, rodeSpeed: pace, crashed: false, velocity: new THREE.Vector3(f.x * pace, 0, f.z * pace), group, crashAngle: 0.5,
+            worldCrash: cause => { said.push(cause); player.crashed = true; }, scrapes: () => false };
+        group.position.copy(player.position);
+        return { said, event: list.contact(player, Traffic.playerBox(player), 1 / 60), player };
+    };
+
+    test('the player bumps one at a slow touch, and a hard hit takes the cyclist off the bicycle', async () => {
         const { scene, env } = await world('furka-hospental');
         const traffic = new Traffic(scene, env, null), list = traffic.cyclists, rider = list.list[0], g = rider.root;
-        const meet = speed => {
-            const f = { x: Math.sin(g.rotation.y), z: Math.cos(g.rotation.y) }, said = [];
-            const player = { position: new THREE.Vector3(g.position.x - f.x * 1.7, g.position.y, g.position.z - f.z * 1.7), yawAngle: g.rotation.y, speed: rider.speed + speed, crashed: false, velocity: new THREE.Vector3(), worldCrash: cause => { said.push(cause); player.crashed = true; }, hitFrom() {} };
-            return { said, event: list.contact(player, Traffic.playerBox(player), 1 / 60), player };
-        };
+        limbed(rider);
         rider.speed = 4;
-        const soft = meet(2);
+        const soft = meet(list, rider, 2);
         expect(soft.event.kind).toBe('bump');
         expect(soft.said).toEqual([]);
-        expect(rider.fallen).toBe(0);
+        expect(soft.player.hitVehicle).toBe(undefined);
         list.calm = 0;
-        const hard = meet(9);
-        expect(hard.event.kind).toBe('crash');
-        expect(hard.said).toEqual(['Rode into a cyclist']);
-        for (let k = 0; k < 120; k++) list.ride(rider, 1 / 60);
-        expect(rider.speed).toBe(0);
-        expect(Math.abs(g.rotation.z)).toBeGreaterThan(1.2);
+        for (const over of [6, 16]) {
+            rider.speed = 4;
+            const from = g.position.clone(), { event, said, player } = meet(list, rider, over);
+            expect(event.kind).toBe('crash');
+            expect(said).toEqual(['Rode into a cyclist']);
+            expect(player.hitVehicle).toBe(rider);
+            const ground = (x, z) => env.ground.groundY(x, z, null), wreck = new Wreck.Scene(player, { scene, ground, other: rider, traffic });
+            const one = wreck.bodies[0];
+            expect(one.group).toBe(g);
+            let highest = 0, fastest = 0;
+            for (let k = 0; k < 60 * 9; k++) {
+                wreck.step(1 / 60);
+                list.ride(rider, 1 / 60);
+                fastest = Math.max(fastest, one.doll.pace());
+                for (const { p } of one.doll.points) highest = Math.max(highest, p.y - ground(p.x, p.z));
+            }
+            wreck.draw();
+            // Both lie still on the ground, the bicycle on its side and its rider off it, and neither is in it or over it
+            const up = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion), hips = one.doll.points[2].p, own = rider.bones.seat.matrixWorld.elements;
+            process.stderr.write(`${over} m/s over: bicycle went ${g.position.distanceTo(from).toFixed(1)} m, rider ${hips.distanceTo(from).toFixed(1)} m, highest ${highest.toFixed(2)}, fastest ${fastest.toFixed(1)}, up ${up.y.toFixed(2)}, still ${one.vx.toFixed(2)} ${one.vz.toFixed(2)} ${one.doll.pace().toFixed(2)}\n`);
+            expect(up.y).toBeLessThan(0.45);
+            expect(Math.hypot(one.vx, one.vz)).toBeLessThan(0.35);
+            expect(one.doll.pace()).toBeLessThan(0.35);
+            for (const { p } of one.doll.points) { expect(p.y - ground(p.x, p.z)).toBeGreaterThan(-0.02); expect(p.y - ground(p.x, p.z)).toBeLessThan(0.9); }
+            expect(highest).toBeLessThan(over < 10 ? 2 : 4);
+            const seat = new THREE.Vector3(own[12], own[13], own[14]).applyMatrix4(g.matrixWorld);
+            expect(seat.distanceTo(hips)).toBeLessThan(0.15);
+            expect(rider.fallen).toBeGreaterThan(8);
+            // The road is clear again: it rides on, whole
+            wreck.end();
+            expect(rider.doll).toBe(null);
+            list.ride(rider, 1 / 60);
+            expect(rider.fallen).toBe(0);
+            expect(Math.abs(g.rotation.z)).toBeLessThan(0.4);
+        }
+    }, 60000);
+
+    test('those behind one that lies there go round it or stand before it', async () => {
+        const { scene, env } = await world('furka-hospental');
+        const traffic = new Traffic(scene, env, null), list = traffic.cyclists, group = list.groups.find(one => one.riders.length) , rider = group.riders[0], side = Route.keepRight(rider.direction);
+        for (const inside of [0.6, 1.9]) {
+            rider.s = env.startS + 1500; rider.speed = 6; rider.lat = 0;
+            list.stand(rider, 0, true);
+            const lies = { s: rider.s + 40 * rider.direction, lat: rider.lat - side * (inside - 0.6), half: inside, long: 1 };
+            list.down = [lies];
+            let least = Infinity;
+            for (let k = 0; k < 60 * 25; k++) {
+                list.ride(rider, 1 / 60);
+                if (Math.abs(rider.s - lies.s) < 1.8) least = Math.min(least, Math.abs(rider.lat - lies.lat) - inside);
+            }
+            const by = (rider.s - lies.s) * rider.direction;
+            process.stderr.write(`lying ${inside}: ended ${by.toFixed(1)} m past, beside it ${least.toFixed(2)}\n`);
+            if (by > 0) expect(least).toBeGreaterThan(0.3);
+            else { expect(rider.speed).toBeLessThan(0.1); expect(by).toBeLessThan(-2.5); }
+        }
     }, 60000);
 
     test('the same ride has the same cyclists', async () => {
