@@ -450,6 +450,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
             if (band && reach < band.to + GroundCover.WALL_CLEAR_M) return null;
             // (not at a structure: a junction's asphalt and a side road are refused below, by what is drawn)
             if (verge && [loc.index, loc.index + 1].some(i => !env.route.points[i] || env.route.points[i].bits & 7)) return null;
+            // (nor beside a stopping place: its hard standing is the verge there, and tufts stood in the painted bays)
+            if (verge && [loc.index, loc.index + 1].some(i => env.route.points[i][loc.lateral > 0 ? 'safeP' : 'safeN'] > 0)) return null;
             // (by a junction the verge is narrower and its asphalt cuts in: less far in, and no blade out over that asphalt)
             tight = verge && !!env.goreRow && [loc.index, loc.index + 1].some(i => { const row = env.goreRow(i); return !!row && !!(row.l || row.r || (row.cut && (row.cut.l || row.cut.r))); });
             if (tight && clearance < 0.12 - bank.verge) return null;

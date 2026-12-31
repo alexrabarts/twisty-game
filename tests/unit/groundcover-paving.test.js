@@ -66,3 +66,30 @@ describe('ground cover off the paving (Gotthard leg)', () => {
         expect(read.reduce((p, r) => p + r.withoutRule, 0)).toBeGreaterThan(0);
     });
 });
+
+// A car park's hard standing is the ride's verge there, and the short grass that comes in over the verge stood in the
+// painted bays (the owner, 2026-12-31, both sides of the Susten at km 5.3)
+describe('no grass in the bays beside the ride (Susten leg)', () => {
+    test('the verge grass keeps off every stopping place', async () => {
+        const { fetchFn } = diskFetch();
+        const env = await WorldEnvironment.load(new THREE.Scene(), { id: 'susten-gadmen', fetchFn, models: null, digest: async () => '0' });
+        env.scenery.buildTile = () => null;
+        const points = env.route.points, at = env.route.sample(env.startS + 5300, {}), from = env.route.project(at.x, at.z, null, {}).index;
+        env.update(at, env.startS + 5300, null, Infinity);
+        await env.streamer.settle(at, env.startS + 5300);
+        const bank = { verge: 1.2, paved: env.pavedNear(at.x - 120, at.z - 120, at.x + 120, at.z + 120) }; // (as Roadside asks)
+        const out = { colour: [0, 0, 0] }, seen = { pad: 0, grass: 0, verge: 0 };
+        for (let i = from - 40; i < from + 40; i++) for (const [key, sign] of [['padN', -1], ['padP', 1]]) {
+            const p = points[i], pad = Math.min(p[key] || 0, points[i + 1][key] || 0), sin = Math.sin(p.heading), cos = Math.cos(p.heading);
+            for (let d = 0.2; d < (pad || 0.8); d += 0.2) {
+                const side = sign * (p.width / 2 + d), place = GroundCover.site(env, p.x + cos * side, p.z - sin * side, 0.05, out, bank);
+                if (pad) { seen.pad++; if (place) seen.grass++; } else if (place) seen.verge++;
+            }
+        }
+        console.log(`verge grass by the bays: ${JSON.stringify(seen)}`);
+        expect(seen.pad).toBeGreaterThan(100);
+        expect(seen.grass).toBe(0);
+        // (and the plain verge beside them keeps its grass)
+        expect(seen.verge).toBeGreaterThan(0);
+    }, 600000);
+});
