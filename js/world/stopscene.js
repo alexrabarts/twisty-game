@@ -483,7 +483,7 @@ class StopScene {
         const lead = coming.map((r) => {
             if (early(r)) return { r, raw: [], m: -1, early: true };
             const fromS = sOf(r);
-            const road = EndShot.roadPart(stop, route, fromS, r.at || null, 14, StopScene.TURN_M, turnAt);
+            const road = EndShot.roadPart(stop, route, fromS, r.at ? { x: r.at.x, z: r.at.z, yaw: r.yaw } : null, 14, StopScene.TURN_M, turnAt);
             // (the stop's path starts on the ride at the turn-in, where the road's own points end: from the rider's
             // lane straight on to the next, not across to the ride's middle and back)
             // (where that step passes no wall: on the way to Susten and to Guttannen it went through the wall of the bend)
@@ -654,7 +654,7 @@ class StopScene {
     static turnRoom(stop, route, front, frontS, want, ground, faces) {
         const least = frontS + StopScene.TURN_M;
         for (let at = want; ; at = Math.max(least, at - 4)) {
-            const pts = EndShot.roadPart(stop, route, frontS, (front && front.at) || null, 14, StopScene.TURN_M, at);
+            const pts = EndShot.roadPart(stop, route, frontS, front && front.at ? { x: front.at.x, z: front.at.z, yaw: front.yaw } : null, 14, StopScene.TURN_M, at);
             // (the way out to the turn and round it: up to the last point at the turn)
             let last = 0;
             for (let i = 0; i < pts.length; i++) if (pts[i].s >= at - 1e-6) last = i;

@@ -1,4 +1,4 @@
-// Cyclists: road cyclists on the mountain legs, alone or up to three in a line at the edge of the road, some going the
+// Cyclists: road cyclists on the mountain legs, alone or in twos in a line at the edge of the road, some going the
 // rider's way and some coming down the other. They climb at a cyclist's pace and freewheel down.
 //
 // They are no part of the traffic's own list: they stop at no light and are followed by other rules. The traffic asks them
@@ -11,12 +11,13 @@ class Cyclists {
     static get RULE() {
         return Object.freeze({
             // Groups going the rider's way and coming the other way, the most in one, and the metres between two of them
-            along: 2, against: 2, most: 3, gapM: 5.5,
+            along: 1, against: 1, most: 2, gapM: 5.5,
             // Metres from the edge of the carriageway to the wheels
             edgeM: 0.5,
             // The first of each way is placed this far up the road from the start; one left this far behind comes back this far
-            // ahead, and up to spreadM more; the drawn reach, and where the far model takes over
-            firstM: 650, everyM: 1500, behindM: 160, backM: 1050, spreadM: 1100, reachM: 480, farM: 48,
+            // ahead, and up to spreadM more (about five groups on a leg of 15 km: at 1,050 m there were too many for the
+            // owner); the drawn reach, and where the far model takes over
+            firstM: 900, everyM: 1500, behindM: 160, backM: 4000, spreadM: 3000, reachM: 480, farM: 48,
             // No cyclist is put within these metres of the stage's ends, of a roadworks site, or of another group going its way
             endM: 220, worksM: 420, apartM: 160,
             // Metres a second on the flat, at the least on a climb and at the most down a hill; the share of g in a bend, and

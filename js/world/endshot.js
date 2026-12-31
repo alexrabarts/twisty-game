@@ -352,10 +352,25 @@ class EndShot {
         };
         if (from) { on(fromS); pts.push({ x: from.x, z: from.z, y: p.y, s: fromS }); }
         const join = from ? joinM : 0;
+        const w0 = p.width / 4;
+        // (from the bike's own place and heading over to its lane, along the road's bend: one straight line over the join
+        // cut the bend with a corner of up to 12 degrees at each end, and the bike threw itself over and back at both)
+        const over = (to) => {
+            const run = Math.min(join, to - fromS);
+            if (!(run > 2)) return;
+            on(fromS);
+            const d0 = (from.x - p.x) * Math.cos(p.heading) - (from.z - p.z) * Math.sin(p.heading);
+            const slope = Number.isFinite(from.yaw) ? Math.max(-0.2, Math.min(0.2, Math.tan(Math.max(-1, Math.min(1, EndShot.turn(p.heading, from.yaw)))))) : 0;
+            for (let d = 2; d < run - 1; d += 2) {
+                const u = d / run, e = u * u * (3 - 2 * u);
+                pts.push(at(fromS + d, d0 + (-w0 - d0) * e + slope * run * u * (1 - u) * (1 - u)));
+            }
+        };
         const at = (s, lane) => { on(s); return { x: p.x + lane * Math.cos(p.heading), z: p.z - lane * Math.sin(p.heading), y: p.y, s }; };
         if (fromS > stop.s + 1) {
             on(fromS);
             const w = p.width / 4, turn = Number.isFinite(turnAt) ? Math.max(turnAt, fromS + 1) : fromS + turnM;
+            if (from) over(fromS + Math.min(join, turnM / 2));
             for (let s = fromS + Math.min(join, turnM / 2); s < turn; s += 2) pts.push(at(s, -w));
             for (let k = 0; k <= 8; k++) {
                 const a = (Math.PI * k) / 8;
@@ -365,6 +380,7 @@ class EndShot {
             }
             for (let s = turn; s > stop.s; s -= 2) pts.push(at(s, w));
         } else {
+            if (from) over(stop.s);
             for (let s = fromS + join; s < stop.s; s += 2) { on(s); pts.push(at(s, -p.width / 4)); }
         }
         return pts;
@@ -833,7 +849,7 @@ class EndShot {
     // its autopilot (LanePilot) steering along its way at the pace paceOf gives, into its bay, where it stops with a foot
     // down. One that stops off its bay (snapM, snapDeg) or has not stopped by mostS is eased onto it over snapS, counted
     static rideByPhysics(riders, physics) {
-        const T = EndShot.TUNING, dt = 1 / T.frameHz, order = { speed: 0, stopAt: 0, footDown: true, gain: T.gainMs2, bendMs2: T.bendMs2, reachM: T.reachM }, controls = {};
+        const T = EndShot.TUNING, dt = 1 / T.frameHz, order = { speed: 0, stopAt: 0, footDown: true, gain: T.gainMs2, bendMs2: T.bendMs2, reachM: T.reachM, calm: true }, controls = {};
         const state = riders.map((r) => {
             const way = r.way;
             const raw = EndShot.caps(way, 1e9);
