@@ -4497,6 +4497,33 @@ class Vehicle {
         this.pickupRig = null;
     }
 
+    // Getting on (`way` 1) or off (-1) the standing bike, on its left (`side` 1) or its right (-1): the pick-up's own
+    // leg-over, forwards or backwards, with the hands taken to the bike before it and let go after it (`hold`). `done` is
+    // called once he is on it, or stands beside it
+    beginMount(way, side = 1, done = null) {
+        this.beginPickup(-side, false);
+        Object.assign(this.pickup, { way, done, hold: way > 0 ? 0 : 1, t: way > 0 ? Vehicle.PICKUP.legFrom : Vehicle.PICKUP.T });
+    }
+
+    // Where he stands beside the bike to swing the leg over it: [metres to its side, metres along it] (drawPickup)
+    mountPlace(side) {
+        const K = Vehicle.PICKUP, rig = this.pickupRig;
+        return [K.on[0] + (rig ? Vehicle.pickupLeanStep(side) + Vehicle.pickupAside(rig, side) : 0), K.on[1] + (rig ? rig.basePos.z : 0)];
+    }
+
+    // One step of getting on or off
+    stepMount(pickup, deltaTime) {
+        const K = Vehicle.PICKUP, by = deltaTime / K.handS;
+        if (pickup.way > 0) {
+            if (pickup.hold < 1) pickup.hold = Math.min(1, pickup.hold + by);
+            else pickup.t += deltaTime;
+            return pickup.t >= K.T;
+        }
+        if (pickup.t > K.legFrom) pickup.t = Math.max(K.legFrom, pickup.t - deltaTime);
+        else pickup.hold = Math.max(0, pickup.hold - by);
+        return pickup.hold <= 0;
+    }
+
     // One step of the pick-up on the physics' time; it ends with him on the seat in the riding pose. A crash during it
     // (a car into the standing bike) ends it: the fall takes over
     stepPickup(deltaTime) {
@@ -4506,11 +4533,16 @@ class Vehicle {
             if (this.pickupRig && this.pickupRig.head) this.pickupRig.head.rotation.x = this.pickupRig.headX;
             return;
         }
-        pickup.t += deltaTime;
-        if (pickup.t < Vehicle.PICKUP.T) return;
+        if (pickup.way) {
+            if (!this.stepMount(pickup, deltaTime)) return;
+        } else {
+            pickup.t += deltaTime;
+            if (pickup.t < Vehicle.PICKUP.T) return;
+        }
         this.pickup = null;
         this.endFall();
         this.updateMesh();
+        if (pickup.done) pickup.done();
     }
 
     // The bike and the rider drawn as the pick-up stands (holdRider calls it last): the bike's roll from lying to
@@ -4528,6 +4560,7 @@ class Vehicle {
         at.y = this.position.y;
         at.z = this.position.z;
         at.heading = this.yawAngle;
+        at.hold = pickup.way ? pickupEase(pickup.hold) : 1;
         const left = this.legs && this.legs[Vehicle.LEFT];
         if (!at.foot && left && this.riderBasePos) {
             // (where the left foot stands at a stop: updateFooting's place, so nothing moves as the pick-up ends)
@@ -6974,13 +7007,14 @@ Vehicle.riderFallState = () => ({
 // side at `over`, the hip moves over the seat from `astride[0]` to `astride[1]`, and the sit blends into the riding pose
 // from seatFrom to T. Places are [metres to the bike's low side of its line, metres along it]: `from` where he starts,
 // `lift` where he squats, `up` where he stands at the end of the lift, `on` where he stands for the leg-over (along
-// from the seat: riderBasePos.z). `steps` is his paces a second. With the dip to black before it (Game.WORLD_PICKUP) it
+// from the seat: riderBasePos.z). `steps` is his paces a second, `handS` how long the
+// hands take to the bike and off it where he gets on or off by himself (Vehicle.beginMount). With the dip to black before it (Game.WORLD_PICKUP) it
 // is about the 5 s a restart used to add unseen
 Vehicle.PICKUP = Object.freeze({
     T: 4.9, rise: 0.55, walk: 1.35, reach: 1.55, raise: 3.1, turn: 3.38, legFrom: 3.4, over: 4.06, seatFrom: 4.3,
     astride: Object.freeze([3.84, 4.42]),
     from: Object.freeze([2.3, -1.4]), lift: Object.freeze([1.25, 0.12]), up: Object.freeze([0.62, 0.12]), on: Object.freeze([0.5, 0.0]),
-    steps: 1.8, stride: 18, squat: 38, squatBend: 1, early: 0.1, layM: 0.3, standRoll: 0.25
+    handS: 0.35, steps: 1.8, stride: 18, squat: 38, squatBend: 1, early: 0.1, layM: 0.3, standRoll: 0.25
 });
 
 // The leg-over (Vehicle.drawMount), worked out in the bike's axes. The standing foot stays where it is on the ground and
@@ -7375,6 +7409,10 @@ Vehicle.drawPickup = (rig, t, lay, at) => {
     const low = lay > 0 ? -1 : 1;
     const mounting = t > K.legFrom && !!rig.field;
     const f = Vehicle.pickupFrame(mounting ? K.legFrom : t, rig.frame);
+    // (his hands on their way to the bike or off it, and he upright until they are on it)
+    const hold = at.hold === undefined ? 1 : at.hold;
+    f.grip *= hold;
+    f.pitch *= hold;
     const sin = Math.sin(at.heading), cos = Math.cos(at.heading);
     Vehicle.pickupTurn(at.heading + low * f.face, 0, f.pitch * d, low, rig.lean, rig.q, rig.turn, rig.euler);
     const ls = Math.sin(rig.lean), lc = Math.cos(rig.lean), bend = Vehicle.RIDER_FALL.bend;

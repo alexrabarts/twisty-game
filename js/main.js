@@ -3152,9 +3152,9 @@ class Game {
 
     // A crash in a world ride opens no dialog and waits for no key: the fall plays out as it is drawn for a short,
     // fixed time (Game.WORLD_CRASH) and the call-out says why. Then the view dips to black (Game.WORLD_PICKUP fadeOutS),
-    // the game puts the bike down on the road by itself (restartInPlace), lying as it fell, and the rider gets up, walks
-    // to it, lifts it and gets on (Vehicle.PICKUP) while the clock runs: that is all a crash costs, and a ghost shows
-    // it second for second. One crash is one restart: a second crash called during the fall is the same
+    // the game puts the bike down on the road by itself (restartInPlace), upright with the rider on it and a foot down:
+    // the fall and the dip are all a crash costs (the owner, 2026-12-31: "the time taken to crash etc can be enough of a
+    // punishment"; before, he picked the bike up and got on for 5 s more). One crash is one restart: a second crash called during the fall is the same
     // one. A crash within quickS of the last restart, twice running, means the place is not safe, and each further
     // one moves the next place backStepM further back, so no rider is held in a loop
     beginWorldCrash(cause) {
@@ -3166,8 +3166,8 @@ class Game {
 
     // One step of a world ride's crash: once the fall has been seen (mostS, or leastS when the bike has lain still for
     // stillS) the view dips to black over fadeOutS, and the restart puts the bike down under it. A crash nothing
-    // announced is begun here, so no crashed bike is ever left lying. The pick-up is not riding: a crash within quickS
-    // counts from the moment the rider is on the bike again
+    // announced is begun here, so no crashed bike is ever left lying. Getting on or off is not riding: a crash within
+    // quickS counts from the moment the rider is on the bike
     updateWorldCrash(dt) {
         if (!(this.worldSinceRestartS >= 0)) this.worldSinceRestartS = Infinity;
         this.worldSinceRestartS += dt;
@@ -3191,12 +3191,12 @@ class Game {
     }
 
     // How dark the view is for a crash's put-down (0 clear, 1 black): it dips as the fall ends (fadeOutS) and clears as
-    // the pick-up starts (fadeInS), so the bike's move back onto the road is never seen
+    // the ride goes on (fadeInS), so the bike's move back onto the road is never seen
     pickupFade() {
         const rule = Game.WORLD_PICKUP;
-        const crash = this.worldCrash, pickup = this.vehicle && this.vehicle.pickup;
+        const crash = this.worldCrash;
         if (crash && crash.out >= 0) return Math.min(1, crash.out / rule.fadeOutS);
-        if (pickup && pickup.fade) return Math.max(0, 1 - pickup.t / rule.fadeInS);
+        if (this.crashPutBack) return Math.max(0, 1 - this.worldSinceRestartS / rule.fadeInS);
         return 0;
     }
 
@@ -5268,7 +5268,7 @@ class Game {
         return null;
     }
 
-    // A restart on the hidden track: as restartInPlace (the pick-up after a crash, the counts, the guide's timers, the
+    // A restart on the hidden track: as restartInPlace (the counts, the guide's timers, the
     // steer ease), but
     // the rider is put down on the track (trackRestartPose), not on the ride, and the camera starts directly behind
     // the bike as the track's camera, with no cut from the ride's. The run's progress on the ride is left as it was
@@ -5277,14 +5277,14 @@ class Game {
         this.worldCrash = null;
         this.worldSinceRestartS = 0;
         const distanceSoFar = vehicle.distanceTraveled;
-        const lay = Game.layOf(vehicle, reason);
+        this.crashPutBack = reason === 'crash' || !!vehicle.crashed;
         this.endWreck();
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;
         vehicle.position.set(pose.x, pose.y, pose.z);
         vehicle.yawAngle = pose.heading;
         vehicle.speed = 0;
-        if (lay) vehicle.beginPickup(lay);
+        vehicle.footT = 1;
         vehicle.findNearestRoadSegment();
         if (typeof vehicle.syncWorldSurface === 'function' && vehicle.worldPhysics) vehicle.syncWorldSurface();
         vehicle.updateMesh();
@@ -5320,7 +5320,7 @@ class Game {
     }
 
     // Race time as shown: frozen at the finish and while paused. A restart adds nothing: every second on the clock is
-    // one the rider is seen to spend (a crash's fall and pick-up, Vehicle.PICKUP), so a ghost's time is its ride
+    // one the rider is seen to spend (a crash's fall), so a ghost's time is its ride
     raceElapsed() {
         if (this.finished) return this.finishTime;
         if (this.paused && this.pauseStartedAt) return this.pauseStartedAt - this.startTime;
@@ -5352,8 +5352,7 @@ class Game {
     // The one restart of a world, for every reason: the rider goes on from where the bike last was on the road
     // (WorldRun.restartPlace: a few metres back, on its own side, in the open lane through a roadworks site), facing
     // along the ride at a standstill. A checkpoint is a timing line and nothing else. No dialog asks: a crash comes
-    // here by itself once its fall has played (updateWorldCrash), and the bike is put down lying, for the rider to pick
-    // up while the clock runs (Vehicle.PICKUP). The run stays valid; a restart adds nothing to the clock (every second
+    // here by itself once its fall has played (updateWorldCrash). The run stays valid; a restart adds nothing to the clock (every second
     // of it is seen), it is counted once, and the guide's timers and the cut rule start again. It only ever puts the
     // rider back (WorldRun.restartPlace), so no restart gains ground.
     restartInPlace(reason) {
@@ -5383,15 +5382,15 @@ class Game {
 
 
         const distanceSoFar = vehicle.distanceTraveled;
-        const lay = Game.layOf(vehicle, reason);
+        this.crashPutBack = reason === 'crash' || !!vehicle.crashed;
         this.endWreck();
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;
         vehicle.position.set(point.x + lateral * Math.cos(point.heading), point.y, point.z - lateral * Math.sin(point.heading));
         vehicle.yawAngle = point.heading;
         vehicle.speed = 0;
-        // After a crash the bike is put down lying as it fell, and the rider picks it up (Vehicle.PICKUP)
-        if (lay) vehicle.beginPickup(lay);
+        // (he sits on it with his foot already down: Vehicle.updateFooting)
+        vehicle.footT = 1;
         vehicle.findNearestRoadSegment();
         vehicle.updateMesh();
         // A key held through the fall starts again from nothing (the steer ease's ramp), and a key pressed during it
@@ -5939,14 +5938,18 @@ class Game {
         if (typeof OnFootSession === 'undefined' || !this.canGetOff()) return false;
         this.hideFootHint();
         this.hideDroneHint();
-        this.droneEase = null;
-        this.foot = new OnFootSession(this);
+        // He swings his leg back over it on his left first (Vehicle.beginMount), and walks from where that leaves him
+        this.vehicle.beginMount(-1, 1, () => {
+            if (this.foot || this.finished || this.stopScene || this.paused) return;
+            this.droneEase = null;
+            this.foot = new OnFootSession(this, this.vehicle.mountPlace(1));
+        });
         return true;
     }
 
     canGetOff() {
         const env = this.environment, v = this.vehicle;
-        if (!env || !env.isWorld || !v || !v.rider || this.foot || this.drone || this.paused || this.finished || this.stopScene || this.freeFly || this.worldConfirm || v.crashed || this.wreck || this.landHeld) return false;
+        if (!env || !env.isWorld || !v || !v.rider || this.foot || this.drone || this.paused || this.finished || this.stopScene || this.freeFly || this.worldConfirm || v.crashed || v.pickup || this.wreck || this.landHeld) return false;
         return Math.abs(v.speed) < 0.3 && !(v.airTime > 0.05);
     }
 
@@ -5962,6 +5965,8 @@ class Game {
         // (a walk from the result card goes back to it)
         const card = this.footCard;
         this.footCard = null;
+        // (drawn at once: he sat on the seat for a frame before he swung his leg over)
+        if (!card && ease && session.mount) { this.vehicle.beginMount(1, session.mount); this.vehicle.updateMesh(); }
         if (card && ease) {
             document.body.classList.add('run-over');
             Modals.open(card);
@@ -6379,7 +6384,7 @@ class Game {
 
     // A restart for `reason`: 'key', 'crash', 'off-route', 'cut' (WorldRun's cut rule), 'wrong-way' or 'resume'. None
     // adds time: the rider goes on where the bike was (restartInPlace), so its cost is the ride back and, after a crash,
-    // the pick-up. A fallen rider gets up by himself: no other restart cuts a fall or a pick-up short
+    // the fall. No other restart cuts a fall, or getting on or off, short
     // A stuck bike goes back on the road by itself (StuckWatch). Stuck again where it was put back, it goes back further
     // along the road, as a crash does (worldCrashStreak)
     watchStuck(dt, throttle, brake, free) {
@@ -6411,7 +6416,7 @@ class Game {
         this.restartInPlace(reason);
     }
 
-    // The chase camera's step to the rider's side while the bike is picked up (m across, the boom's own axis), eased in
+    // The chase camera's step to the rider's side while he gets on or off (m across, the boom's own axis), eased in
     // and out (Game.WORLD_PICKUP swingM, swingS): straight behind, the rider and the half-risen bike are one shape
     pickupSwing() {
         const pickup = this.vehicle && this.vehicle.pickup;
@@ -6421,13 +6426,6 @@ class Game {
         const share = Math.min(ease(pickup.t / rule.swingS), ease((T - pickup.t) / rule.swingS));
         // (the rider is on the bike's low side: the limbs' x sign, Vehicle.drawPickup)
         return share > 0 ? (pickup.lay > 0 ? -1 : 1) * rule.swingM * share : 0;
-    }
-
-    // The side a crashed bike lies on for its pick-up (+1 its right, -1 its left: Vehicle.beginPickup), or 0 when the
-    // restart is not a crash's
-    static layOf(vehicle, reason) {
-        if (reason !== 'crash' && !vehicle.crashed) return 0;
-        return vehicle.crashAngle > 0 ? 1 : -1;
     }
 }
 
@@ -6472,8 +6470,8 @@ Game.WORLD_MENU_ASK = 'Leave to the menu? Your ride so far is lost.';
 Game.WORLD_CRASH = { mostS: 2.2, shownS: 10, leastS: 1.5, stillMs: 0.5, stillS: 0.4, quickS: 1, backStepM: 20 };
 
 // The dip to black that hides a crashed bike's move back onto the road: seconds to black as the fall ends, and seconds
-// to clear as the pick-up starts (Game.pickupFade), and how far and over how long the chase camera steps to the
-// rider's side meanwhile (Game.pickupSwing)
+// to clear as the ride goes on (Game.pickupFade), and how far and over how long the chase camera steps to the
+// rider's side while he gets on or off (Game.pickupSwing)
 Game.WORLD_PICKUP = { fadeOutS: 0.3, fadeInS: 0.4, swingM: 1.6, swingS: 0.8 };
 
 // How long a message about something that failed stays up (ms)

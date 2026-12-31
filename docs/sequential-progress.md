@@ -4813,3 +4813,9 @@ nothing, letting go of Cmd lets go of every key, and one press lifts the front f
 
 - The far strip takes the near bed's painted top (ballast, sleepers, rails) in place of one flat colour, in the same draw call (`RailMesh.top`, `far`); the spare middle of a double track is one strip there.
 - The overhead wires are a mid grey and a third thinner with the distance.
+
+## A crash puts the rider back on the bike, and getting on and off is shown (2026-12-31)
+
+- After a crash the bike stands upright with the rider on it and a foot down, and he can ride at once. Before, he picked it up and got on for 4.9 s. The fall and the dip to black are all a crash costs, so a new time with a crash is easier than an old one. Older ghosts still show their pick-up: it is in their trace.
+- X gets him off with the pick-up's own leg-over played backwards (`Vehicle.beginMount`), and the walk starts where that leaves him. X again walks him to the side of the bike he is on, and he swings his leg over it. From more than 7 m away or from the bunker the picture goes dark on the way. The clock runs.
+- Tests that held the pick-up after a crash (`restart`, `world-track-restart`, the page probe `world-restart`) now hold that there is none.

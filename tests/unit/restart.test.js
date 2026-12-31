@@ -1,8 +1,8 @@
 // A restart: nothing added to the clock, the run stays valid, and the systems it
 // touches are put back without a random draw in the traffic. A world ride opens
 // no card: the fall plays, the call-out says why, the view dips to black, and the
-// game puts the bike down where it last was on the road, lying for the rider to
-// pick up on the clock (Game.beginWorldCrash, restartInPlace, Vehicle.PICKUP).
+// game puts the bike down where it last was on the road, the rider on it, to
+// ride on from, a foot down (Game.beginWorldCrash, restartInPlace).
 // Game's own methods run against a plain object; the real Traffic runs on the
 // real Tremola slice. tests/unit/world-restart.test.js rides the slice.
 import { describe, test, expect, beforeAll, afterAll, beforeEach, afterEach, jest } from '@jest/globals';
@@ -331,8 +331,9 @@ describe('a world crash restarts in place by itself', () => {
         expect(game.worldRun.restartAt).toHaveBeenCalledWith(PLACE.s);
         expect([game.restarts, game.raceElapsed()]).toEqual([1, 30000]);
         expect(game.vehicle.crashed).toBe(false);
-        // (lying on the side it fell to: a crash angle under 0 is its left)
-        expect(game.vehicle.beginPickup.mock.calls).toEqual([[-1]]);
+        // (upright, his foot already down, and nothing to pick up)
+        expect(game.vehicle.footT).toBe(1);
+        expect(game.vehicle.beginPickup).not.toHaveBeenCalled();
         expect(document.body.children).toHaveLength(0);
         // And nothing more happens on its own
         run(game, 5);
@@ -389,7 +390,7 @@ describe('a world crash restarts in place by itself', () => {
         expect(game.restarts).toBe(0);
         run(game, Game.WORLD_CRASH.mostS + FADE);
         expect(game.restarts).toBe(1);
-        // While the rider picks the bike up
+        // While the rider gets on or off
         game.vehicle.pickup = { t: 1, lay: -1 };
         game.restartFromCheckpoint('key');
         expect(game.restarts).toBe(1);
@@ -399,7 +400,7 @@ describe('a world crash restarts in place by itself', () => {
         expect(game.restarts).toBe(2);
     });
 
-    test('the view dips to black over the put-down and clears as the pick-up starts', () => {
+    test('the view dips to black over the put-down and clears as the ride goes on', () => {
         const game = worldGame();
         expect(game.pickupFade()).toBe(0);
         crash(game);
@@ -407,12 +408,11 @@ describe('a world crash restarts in place by itself', () => {
         run(game, Game.WORLD_CRASH.leastS + 0.1);
         expect(game.pickupFade()).toBeGreaterThan(0);
         expect(game.pickupFade()).toBeLessThan(1);
-        game.vehicle.pickup = { t: 0, lay: 1, fade: true };
-        game.worldCrash = null;
+        game.restartFromCheckpoint('crash');
         expect(game.pickupFade()).toBe(1);
-        game.vehicle.pickup.t = Game.WORLD_PICKUP.fadeInS / 2;
+        game.worldSinceRestartS = Game.WORLD_PICKUP.fadeInS / 2;
         expect(game.pickupFade()).toBeCloseTo(0.5, 6);
-        game.vehicle.pickup.t = Game.WORLD_PICKUP.fadeInS;
+        game.worldSinceRestartS = Game.WORLD_PICKUP.fadeInS;
         expect(game.pickupFade()).toBe(0);
     });
 
@@ -486,8 +486,8 @@ describe('a world crash restarts in place by itself', () => {
         game.vehicle.crashed = true;
         game.vehicle.crashAngle = 0.4;
         game.restartFromCheckpoint('crash');
-        // (lying on its right, as it fell, for the rider to pick up)
-        expect(game.vehicle.beginPickup.mock.calls).toEqual([[1]]);
+        expect(game.vehicle.footT).toBe(1);
+        expect(game.vehicle.beginPickup).not.toHaveBeenCalled();
         expect(game.worldRun.restartPlace).toHaveBeenCalledWith(game.environment.roadworks, 0);
         expect(game.environment.route.sample).toHaveBeenCalledWith(PLACE.s, expect.anything());
         // (the lateral is laid along the road's own normal: heading pi / 2 puts it along -z)
@@ -518,14 +518,14 @@ describe('a world crash restarts in place by itself', () => {
         expect(classSource).not.toMatch(/restartAtStation|lastStation\.s/);
     });
 
-    test('no time added for any reason, each restart counted once in its stage, and only a crash\'s has a pick-up', () => {
+    test('no time added for any reason, each restart counted once in its stage, and none has a pick-up', () => {
         expect(Game.RESTART_PENALTY_MS).toBeUndefined();
         for (const reason of ['key', 'crash', 'off-route', 'cut', 'wrong-way', 'resume']) {
             const game = worldGame();
             game.advance(30000);
             callouts.length = 0;
             game.restartFromCheckpoint(reason);
-            expect([reason, game.restarts, game.raceElapsed(), game.vehicle.beginPickup.mock.calls.length]).toEqual([reason, 1, 30000, reason === 'crash' ? 1 : 0]);
+            expect([reason, game.restarts, game.raceElapsed(), game.vehicle.beginPickup.mock.calls.length]).toEqual([reason, 1, 30000, 0]);
             expect([reason, callouts.length]).toEqual([reason, 0]);
             expect(game.worldRun.noteRestart).toHaveBeenCalledTimes(1);
             expect(game.leaderboardService.recordRestart).toHaveBeenCalledTimes(1);
