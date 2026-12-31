@@ -2164,7 +2164,7 @@ const WORLD = {
     // A restart is in place: from a key press the bike is put a few metres behind where it was (not on a station),
     // at a standstill, with nothing added to the clock, and the ride goes on to the next station. A crash opens no
     // dialog: the fall plays, the call-out says the cause, and the game puts the bike down by itself within
-    // Game.WORLD_CRASH.mostS and the dip to black, lying for the rider to pick up (Vehicle.PICKUP). An excursion that
+    // Game.WORLD_CRASH.mostS and the dip to black, the rider on it with a foot down. An excursion that
     // the guide ends is one restart, not two.
     'world-restart': async page => page.evaluate(async (pilotSource) => {
         const env = game.environment;
@@ -7484,7 +7484,7 @@ function worldChecks(report) {
         if (!(before.s - after.s >= backM - 2 && before.s - after.s <= backM + 2) || Math.abs(after.s - stationS) < 100 || after.restarts !== 1 || !(Math.abs(after.elapsedJump) < 100) || after.speed !== 0 || after.passed !== before.passed) failures.push(`world-restart: ${JSON.stringify({ stationS, before, after })}`);
         if (crash.during.dialogs.length || crash.dialogs.length || crash.during.restarts !== 0 || !crash.during.crashed) failures.push(`world-restart: a crash must open no dialog and play its fall first: ${JSON.stringify(crash)}`);
         if (crash.callout) failures.push(`world-restart: a ride has no messages: ${JSON.stringify(crash.callout)}`);
-        if (crash.restarts !== 1 || !crash.pickup || crash.crashed || !(crash.seconds <= crash.mostS + 0.1) || !(crash.backM >= 0 && crash.backM <= backM + 25) || Math.abs(crash.lateral) > crash.half) failures.push(`world-restart: the game must restart a crashed rider in place by itself: ${JSON.stringify(crash)}`);
+        if (crash.restarts !== 1 || crash.pickup || crash.crashed || !(crash.seconds <= crash.mostS + 0.1) || !(crash.backM >= 0 && crash.backM <= backM + 25) || Math.abs(crash.lateral) > crash.half) failures.push(`world-restart: the game must restart a crashed rider in place by itself: ${JSON.stringify(crash)}`);
         if (next.passed !== station + 1 || next.restarts !== 2 || next.crashed) failures.push(`world-restart: the ride did not go on to the next station: ${JSON.stringify(next)}`);
         if (excursion.restarts !== 1 || excursion.guideCause !== null || excursion.pendingCutMs !== 0) failures.push(`world-restart: an excursion must be one restart: ${JSON.stringify(excursion)}`);
     }

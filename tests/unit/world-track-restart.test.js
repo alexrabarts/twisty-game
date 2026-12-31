@@ -169,11 +169,11 @@ describe('a crash on the hidden track', () => {
         // The ride's place was not read, and its progress not moved
         expect(game.worldRun.restartPlace).not.toHaveBeenCalled();
         expect(game.worldRun.restartAt).not.toHaveBeenCalled();
-        // The same counts and no time added, and the bike put down lying for the rider to pick up (Vehicle.PICKUP)
+        // The same counts and no time added, and the bike put down upright with a foot down
         expect(game.penaltyMs).toBeUndefined();
         expect(game.restarts).toBe(1);
         expect(game.worldRun.noteRestart).toHaveBeenCalledTimes(1);
-        expect(v.pickup).toMatchObject({ t: 0 });
+        expect(v.pickup).toBeNull();
         // The camera starts as the track's camera: on its first frame directly behind the bike, no cut from the ride's
         expect(game.onTrack).toBe(true);
         expect(game.worldCamera.onTrack).toBe(true);
@@ -239,7 +239,7 @@ describe('a crash on the ride', () => {
         expect(Math.hypot(v.position.x - (p.x + 1.5 * Math.cos(p.heading)), v.position.z - (p.z - 1.5 * Math.sin(p.heading)))).toBeLessThan(1e-6);
         expect(game.worldCamera.reset).toHaveBeenCalledWith(p.heading);
         expect(game.worldCamera.onTrack).toBe(false);
-        expect(v.pickup).toMatchObject({ t: 0 });
+        expect(v.pickup).toBeNull();
         expect(env.guide.track).toBe(false);
     }, 600000);
 });
