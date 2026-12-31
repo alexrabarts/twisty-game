@@ -452,6 +452,9 @@ class Scenery {
     static get FOOTING_UNDER_M() { return 0.3; }
     static get FOOTING_OVER_M() { return 0.3; }
     static get FOOTING_INSET_M() { return 0.8; }
+    // How far a modelled house's or a hut's footing reaches up past the foot of its own walls (Scenery.footTop): a lap that
+    // leaves no gap and next to no band that both draw
+    static get FOOTING_LAP_M() { return 0.02; }
     // The most the land may rise under a house's walls: a storey and a plinth of footing, as an alpine house shows on its
     // downhill side. More is a plot the drawn land does not hold (a road's cut or fill: bench.mjs builds them at 1:1.5), where
     // the house would stand on a stone tower or sink to its eaves, so it is left out
@@ -1982,6 +1985,22 @@ void main() {`)
         return { x: x + mx * cos + mz * sin, z: z - mx * sin + mz * cos, heading: turn, along: (w.z1 - w.z0) * scale, across: (w.x1 - w.x0) * scale };
     }
 
+    // Where the footing of a house standing with its y 0 at `floor` ends, `scale` its model's in height: at the foot of the
+    // model's own walls (a plinth's, 0.6 m under y 0; a hut's boards', at it) and FOOTING_LAP_M past it. Carried
+    // FOOTING_OVER_M over the floor, it stood over the plinth of a house drawn small, in the plane of the plaster, and all
+    // up the far level's walls, which stand in its plane: each fought it in the depth (the owner, 2026-12-31: "z-fighting
+    // on the band at the top of the skirt"), as a place 40 km from the origin is held to 4 mm and no offset covers that
+    static footTop(home, floor, scale) {
+        if (home.footY === undefined) {
+            home.footY = 0;
+            for (const { geometry } of home.parts) {
+                if (!geometry.boundingBox) geometry.computeBoundingBox();
+                home.footY = Math.min(home.footY, geometry.boundingBox.min.y);
+            }
+        }
+        return floor + home.footY * scale + Scenery.FOOTING_LAP_M;
+    }
+
     // How a building meets the land under its walls `rect`: { floor, rect, bottom, top, land } with `floor` the height
     // of its model's y 0 and the footing (Scenery.footingMesh) from `bottom`, under the lowest land, up to `top`, into
     // the walls. null where the land under it is not resident.
@@ -3017,6 +3036,8 @@ void main() {`)
             const inset = home.plain ? Math.max(b.w, b.d) * (1 - Scenery.HUT_FOOT_SHARE) / 2 : 0;
             const foot = yield* self.footingSteps(walls, Scenery.HOUSE_RING_M + inset);
             if (!foot || foot.land.high - foot.land.low > Scenery.FOOTING_MAX_M) return null;
+            // (land as high as the plinth's foot all round: the footing is a sliver under it)
+            foot.top = Math.max(foot.bottom + Scenery.FOOTING_LAP_M, Scenery.footTop(home, foot.floor, pose.scale[1]));
             rotation.setFromAxisAngle(up, pose.turn);
             scale.set(pose.scale[0], pose.scale[1], pose.scale[2]);
             // The model's own middle goes on the middle of the footprint

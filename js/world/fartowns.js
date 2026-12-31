@@ -52,10 +52,13 @@ class FarTowns {
         for (const b of list) {
             const y = height(b.x, b.z);
             if (y === null || !Number.isFinite(y)) continue;
-            const w = Math.max(3.5, b.w || 8) / 2, d = Math.max(3.5, b.d || 10) / 2, h = Math.max(3, b.h || 7), top = y + h, low = y - FarTowns.FOOT_M;
+            const w = Math.max(3.5, b.w || 8) / 2, d = Math.max(3.5, b.d || 10) / 2, k = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233)) % 1;
+            // (a hand or two higher or lower each: the map's heights are in half metres, and where it has one building in two
+            // parts their roofs lay in one plane and flickered)
+            const h = Math.max(3, b.h || 7) + 0.4 * k, top = y + h, low = y - FarTowns.FOOT_M;
             const c = Math.cos(b.heading || 0), s = Math.sin(b.heading || 0), mx = b.x - x0, mz = b.z - z0, fold = b.near ? 1 : 0;
             const at = (u, v, up) => [mx + u * c + v * s, up, mz - u * s + v * c];
-            const k = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233)) % 1, q = (k * 7) % 1, sacred = b.kind === K.church || b.kind === K.tower || b.kind === K.chapel;
+            const q = (k * 7) % 1, sacred = b.kind === K.church || b.kind === K.tower || b.kind === K.chapel;
             const flat = !sacred && w * d * 4 > 520, small = !sacred && w * d * 4 < 48;
             // (linear: plaster in its warm and grey tones; slate, brown and red roofs; a flat roof of gravel)
             const body = small ? [0.13, 0.08, 0.05] : [0.42 + 0.14 * q, 0.4 + 0.12 * q, 0.35 + 0.12 * k], timber = !sacred && !flat && !small && k > 0.55 ? 1 : 0;
@@ -107,7 +110,11 @@ vTownWall = wall;
 // (a house that comes near stands here until the window's own has come in over it, and thins out under it)
 float townFold = mid.z > 0.5 ? (uFarHouseFrom - distance((modelMatrix * vec4(mid.x, 0.0, mid.y, 1.0)).xz, uFarHouseAt)) / ${FarTowns.FOLD_M.toFixed(1)} : 0.0;
 if (townFold >= 1.0) transformed = vec3(mid.x, -1000.0, mid.y);
-else if (townFold > abs(vFadeCut)) vFadeCut = townFold;`);
+else if (townFold > abs(vFadeCut)) vFadeCut = townFold;`)
+                // (a roof a few steps of the depth nearer: a kilometre off one step is a quarter of a metre, and the wall's
+                // top showed through the roof half a metre over it)
+                .replace('#include <project_vertex>', `#include <project_vertex>
+if (wall.x < -50.0) gl_Position.z -= 6.0e-7 * gl_Position.w;`);
             shader.fragmentShader = shader.fragmentShader
                 .replace('#include <common>', '#include <common>\nvarying vec3 vTownWall;')
                 .replace('#include <color_fragment>', `#include <color_fragment>

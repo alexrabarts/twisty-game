@@ -27,7 +27,9 @@ const ATMOSPHERE_LOOK_DEFAULTS = {
     shafts: 0,
     ring: 1,
     baseY: 0,
-    shadowSpan: undefined
+    shadowSpan: undefined,
+    // Storm clouds that stand over the ridges of a fair sky (Graphics.setTowers), 0 to 1
+    towers: 0
 };
 
 class AtmosphereTrack {
@@ -70,7 +72,8 @@ class AtmosphereTrack {
             shafts: inherited('shafts'),
             ring: inherited('ring'),
             baseY: inherited('baseY'),
-            shadowSpan: inherited('shadowSpan')
+            shadowSpan: inherited('shadowSpan'),
+            towers: inherited('towers')
         };
     }
 
@@ -218,6 +221,7 @@ class AtmosphereTrack {
         out.shafts = mix(a.shafts, b.shafts);
         out.fogDensity = mix(a.fogDensity, b.fogDensity);
         out.baseY = mix(a.baseY, b.baseY);
+        out.towers = mix(a.towers || 0, b.towers || 0);
         out.shadowSpan = a.shadowSpan === undefined || b.shadowSpan === undefined ? (t < 0.5 ? a.shadowSpan : b.shadowSpan) : mix(a.shadowSpan, b.shadowSpan);
         if (t === 0 || a.heightFog === b.heightFog) {
             out.heightFog = a.heightFog;

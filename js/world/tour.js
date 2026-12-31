@@ -61,12 +61,12 @@ const WorldTour = {
     // The board version of a leg whose timed ride changed after times were kept (tools/world/boards.json holds every
     // version and why; this is the part the game reads): the times of a changed leg are kept apart from the old ones,
     // which stay under the old key. A leg not named is on its first board
-    BOARDS: Object.freeze({ 'gotthard-north': 3, 'lookout-andermatt': 2, 'andermatt-goeschenen': 4, 'goeschenen-susten': 2, 'susten-gadmen': 2, 'gadmen-innertkirchen': 2, 'innertkirchen-guttannen': 2, 'guttannen-grimsel': 2 }),
+    BOARDS: Object.freeze({ 'gotthard-north': 3, 'lookout-andermatt': 2, 'andermatt-goeschenen': 4, 'goeschenen-susten': 2, 'susten-gadmen': 2, 'gadmen-innertkirchen': 2, 'innertkirchen-guttannen': 2, 'guttannen-grimsel': 2, 'innertkirchen-iseltwald': 2, 'iseltwald-lauterbrunnen': 2 }),
 
     // Every leg's board version, as tools/world/boards.json holds it (BOARDS is the part the best times read; the
     // Gotthard leg's best time stayed under its id when its board became v2). tests/unit/ghost-board.test.js holds the
     // two equal
-    BOARD_VERSIONS: Object.freeze({ 'gotthard-north': 3, 'lookout-andermatt': 2, 'andermatt-goeschenen': 4, 'goeschenen-susten': 2, 'susten-gadmen': 2, 'gadmen-innertkirchen': 2, 'innertkirchen-guttannen': 2, 'guttannen-grimsel': 2 }),
+    BOARD_VERSIONS: Object.freeze({ 'gotthard-north': 3, 'lookout-andermatt': 2, 'andermatt-goeschenen': 4, 'goeschenen-susten': 2, 'susten-gadmen': 2, 'gadmen-innertkirchen': 2, 'innertkirchen-guttannen': 2, 'guttannen-grimsel': 2, 'innertkirchen-iseltwald': 2, 'iseltwald-lauterbrunnen': 2 }),
 
     // The id of a leg's online board, which its ghosts belong to (functions/world-courses.json): `world-<id>-v<version>`
     boardId(id) {

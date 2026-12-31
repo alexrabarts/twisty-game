@@ -2197,6 +2197,7 @@ class Game {
         // Ring strength and height fog first: the sky reads the ring
         const atmosphere = look.heightFog || look.shafts > 0 ? { heightFog: look.heightFog, shafts: look.shafts } : null;
         this.graphics.setAtmosphere(atmosphere, { ring: look.ring }, look.baseY);
+        this.graphics.setTowers(look.towers);
 
         // Time values, then the sky
         const timeA = this.resolveTime(a.timeOfDay, a.weather);
@@ -4349,6 +4350,8 @@ class Game {
             }
             const herds = this.environment && this.environment.herds;
             if (herds) herds.update(simulatedThisFrame, this.vehicle.position, this.camera.position, this.soundManager);
+            const wings = this.environment && this.environment.paragliders;
+            if (wings) wings.update(simulatedThisFrame, this.camera.position);
             const towns = this.environment && this.environment.farTowns;
             if (towns) towns.update(this.camera.position);
             const woods = this.environment && this.environment.farWoods;

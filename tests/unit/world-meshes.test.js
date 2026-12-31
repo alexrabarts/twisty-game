@@ -1197,7 +1197,8 @@ describe('Scenery', () => {
         expect(placed).toBeGreaterThan(0);
         expect(placed).toBeLessThanOrEqual(houses.length - 2);
         expect(scenery.houseInstances).toBeLessThanOrEqual(Scenery.BUILDING_CAP);
-        // Each house has its footing, from under the land (flat at 1000 here) up into the walls; the floor is on the land
+        // Each house has its footing, from under the land (flat at 1000 here) up over the foot of its own walls (footTop); the
+        // floor is on the land
         const footing = scenery.houseGroup.children.find(m => m.name === 'houses:footing');
         // (the walls' stone, in a copy of its own that fades with its house: Scenery.footingMaterial)
         expect(footing.material).toBe(Scenery.footingMaterial());
@@ -1211,7 +1212,8 @@ describe('Scenery', () => {
         // (the instance matrices are float32)
         expect(first.bottom).toBeCloseTo(1000 - Scenery.FOOTING_UNDER_M, 6);
         expect(floor).toBeCloseTo(1000 - Scenery.FLOOR_SINK_M, 3);
-        expect(first.top).toBeCloseTo(floor + Scenery.FOOTING_OVER_M, 3);
+        expect(first.top).toBeGreaterThan(first.bottom);
+        expect(first.top).toBeLessThanOrEqual(floor + Scenery.FOOTING_LAP_M + 1e-3);
         // No house on the road (x = 100), none beyond reach
         const matrix = new THREE.Matrix4();
         for (const mesh of meshes) {

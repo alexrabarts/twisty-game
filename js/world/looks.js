@@ -88,14 +88,13 @@ const WorldLooks = {
         { from: 0.24, to: 0.66, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
         { from: 0.66, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
     ],
-    // Leg 8 by the lake road to Lauterbrunnen, 32 km: photos to 0.03 and from 0.98. Mist on the lake, rain over Interlaken, the
-    // valley's mouth in cloud, and the cliffs and their falls come out of it in the sun
+    // Leg 8 by the lake road to Lauterbrunnen, 32 km: photos to 0.03 and from 0.98. Sun along the lake and through
+    // Interlaken with storm clouds standing over the ridges (the owner's word, for the paragliders: js/world/paragliders.js),
+    // the storm in the valley's mouth, and the cliffs and their falls come out of it in the sun
     'iseltwald-lauterbrunnen': [
-        { from: 0, to: 0.18, look: { ...WORLD_LOOK_BASE, weather: 'clear' } },
-        { from: 0.18, to: 0.34, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.2 } },
-        { from: 0.34, to: 0.58, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1 } },
-        { from: 0.58, to: 0.8, look: { ...WORLD_LOOK_BASE, weather: 'fog', weatherIntensity: 0.9 } },
-        { from: 0.8, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear' } }
+        { from: 0, to: 0.7, look: { ...WORLD_LOOK_BASE, weather: 'clear', towers: 1 } },
+        { from: 0.7, to: 0.82, look: { ...WORLD_LOOK_BASE, weather: 'rain', weatherIntensity: 1, towers: 0 } },
+        { from: 0.82, to: 1, look: { ...WORLD_LOOK_BASE, weather: 'clear', towers: 0 } }
     ],
     // Leg 9 round to Grindelwald, 18 km: photos to 0.04 and at the terrace. Thick fog in the bottom of the Lütschine valleys
     'lauterbrunnen-grindelwald': [

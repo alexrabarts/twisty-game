@@ -4385,7 +4385,6 @@ The owner's picture from Oberalp to Disentis, km 7.2: the earth bank beside the 
 - The bank falls at 1:1.5 and stopped at the depth of the land at the track's edge. The hillside falls as steeply there, so the bank never reached it. The land beside a road is also stored on an 8 m grid, whose points lie at the road's height or at the track's by turns: 0 to 9 m under the rails within 5 m.
 - A bank now goes on until it is in the land (`RailMesh.bankRun`). Where it would not get there, a stone wall holds the bed instead, two intervals on past the steep part and down past the lowest land near it (`RailMesh.holdLow`).
 - `tests/unit/rail-bank.test.js` holds the rule on level, steep and toothed land. It holds for every railway of the tour.
-=======
 
 ## A simpler screen (2026-12-30)
 
@@ -4653,6 +4652,42 @@ The road that passes over the ride's last bend before the lookout hung in the ai
 - A stone behind the camera is drawn for its shadow up to 30 m (20). A cow keeps its shadow past 70 m, where its far shape takes over.
 - Cost on furka-hospental at 0.75, 65 more casters, on and off in turns: -6 to +2.5 ms of 37 with the laptop under load, no difference to be told from the noise.
 - After the release before this one (leaves, GIFs, tunnel tracks) 14 of 16 long test files pass; `world-meshes` 77/78 and `world-build-steps` 11/14 fail as before it.
+
+## Straight on at Unterbach, no walking on water (2026-12-31)
+
+- **innertkirchen-iseltwald goes straight on** at km 13.2 along edge 1068, the road the map has there, in place of 121 m round by the ramps with a closure and yellow lines. `tools/world/straighten.mjs` changes the ride's path of a built folder with no import: the junctions between the two nodes, every distance past them, the bend into the new road eased, the seals. The old way is an ordinary side road.
+- The leg is 47 m shorter, so its board is v2 (`WorldTour.BOARDS`, `tools/world/boards.json`, `functions/world-courses.json`, `functions/world-gates.json`). A record on it needs the functions deploy.
+- **Nobody walks on water** (`OnFootSession.inWater`): a lake or river by the zones between the 8 m nodes, as its shore is drawn, and a stream of 1.5 m or more. A road, a way or a stop's paving over water is dry.
+
+## Railway banks, trains on their tracks, a stream that blends, the lake in the sun (2026-12-31)
+
+- **Trains keep to the tracks**: on a double track they rode its centre line, with the rails 1.9 m to each side. They keep to the left one now (`WorldRail.pathAt`), and the two draw together where the line goes on as one (`gapOf`). A track in the bed of another is not drawn (`hideDoubled`). `tests/unit/rail-trains.test.js`: every bogie of every route within 0.45 m of a drawn track, but for a step of at most 1.95 m at a joint.
+- **The bank at km 10.6 of lauterbrunnen-grindelwald**: the line lay half inside the hairpin as a level crossing with no road over it. `tools/world/railline.mjs` lays a stretch of a piece anew in place (samples 88 to 108 of piece 97, 8.3 m at the most).
+- **A bank is one piece** (`RailMesh.bankDown`): its runs are worked out over the rows of the stretches beside it as well (`BANK_PAD`), a gap of up to `WALL_GAP` rows in the wall along a road is closed, and its end beside an opening has a face out to its foot.
+- **A bridge of the map under 9 m is a culvert** (`WorldRail.closeCulverts`): over Grindelwald, 3 m of trough stood between two blocks of stone 8 m long. An abutment's top follows the track's slope.
+- **The camera** keeps under a railway's deck as under a road's (`WorldRail.soffitOver` in `WorldEnvironment.overheadY`).
+- **A brook that runs into a river** takes its colour over the last 30 m and fades out over its edge (`Streams.meet`). A brook as wide as the river at its mouth was not joined at all.
+- **Ropes of the cable cars cast shadows** (`ropeShadowGeometry`): a strip 13 cm wide in the shadow maps alone, as a line casts none.
+- **Flicker**: the two faces of the lots' guard rail lay in one plane (`RAIL.steelM` apart now); a far roof is drawn a few depth steps nearer than its walls, and far houses differ in height by up to 0.4 m; a house's footing ends 2 cm over the foot of its walls (`Scenery.footTop`).
+- **From Iseltwald to Interlaken the sun shines**, with storm clouds over the ridges (`towers` in a look, on the sky's panorama: no cost a frame). A lake's flat shore is sand and gravel (`TerrainMesh.shoreShares`).
+- **The group keeps up better** (`GROUP.keepUp`): its engines pull 1.2 times as hard, up to 1.6 times from 25 to 110 m behind the player, and there its slowest corners as its quickest.
+
+## The way into the lot at Lauterbrunnen (2026-12-31)
+
+- **The bike rode down the wrong street.** The stop's path goes into a side street that no asphalt joins to the lot, so the way was led down it, back up and round by the main road; the bike missed the turn back and circled for the scene's 139 s at the most. `EndShot.shortened` cuts a way led round to the straight step along the asphalt where that saves more than 25 m, for every stop. The way in is 198 m and ends in the bay.
+
+## Round the Höhematte at Interlaken (2026-12-31)
+
+- **iseltwald-lauterbrunnen goes round the field the paragliders land on**: along the promenade on its north side, round its west end and back along its south side, 1,117 m longer. `tools/world/straighten.mjs` with a street width keeps the streets' own course, rounds their corners as the importer does (10.8 m at the tightest) and widens them to 7.5 m; the main road the ride leaves is 6 m wide again. `infill.mjs` and `fartowns.mjs` were run after it: 714 more houses stand near the ride.
+- Its board is v2 (`WorldTour.BOARDS`, `tools/world/boards.json`, `functions/world-courses.json`, `functions/world-gates.json`): a record on it needs the functions deploy, as innertkirchen-iseltwald v2 does.
+- `diversion.test.js`: the leg's roundabouts are at 19,787, 21,133, 22,719 and 24,696 m (19,785, 20,008, 21,602 and 23,579 before).
+
+## Paragliders before Interlaken (2026-12-31)
+
+- `js/world/paragliders.js`: on iseltwald-lauterbrunnen 25 wings soar in figures of eight over the slope to the rider's right from km 6.6 to Interlaken, and six more glide to the playing field, turn over it and land one after another. A pilot who has landed stays until the camera is 700 m away.
+- The cloth gives off half of its own colour: seen from below against the sky it was black.
+- Two railway tests failed since the doubled tracks were hidden. They read a hidden stretch as a gap, so they now leave it out. One real fault was behind them: at a switch the last hidden stretch left 1 m of two ballast tops in one plane. That stretch is drawn again (`WorldRail.hideDoubled`).
+- `world-meshes` held the old height of a house's footing; it now holds the height `Scenery.footTop` gives.
 
 ## Every model fades (2026-12-31)
 

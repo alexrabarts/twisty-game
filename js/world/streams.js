@@ -216,13 +216,16 @@ class Streams {
     }
 
     // A brook ends in the water of the wider one it runs into: its banks lay across the river to the river's middle.
-    // Its last rows go, and the last left is moved to where the river's water begins
+    // Its last rows go, and the last left is moved well into the river's water. `into` says which run it joins, and where:
+    // the strip fades out from the river's edge on and takes the river's colour before it (MEET). Cut off in a line at
+    // the edge, a clear brook met a glacier's river like two sheets of paper
     static join(runs) {
         const held = { runs, hash: Streams.hashOf(runs) };
         for (const run of runs) {
-            const inside = (i, place) => Streams.wider(held, run, i, place);
+            const inside = (i, place) => Streams.wider(held, run, i, place, true);
             let last = run.n - 1;
-            if (!inside(last)) continue;
+            const into = inside(last);
+            if (!into) continue;
             while (last > 2 && inside(last - 1)) last--;
             if (last <= 2) continue;
             let lo = 0, hi = 1;
@@ -231,22 +234,46 @@ class Streams {
             const end = at(hi), y = run.y[a] + (run.y[last] - run.y[a]) * hi, travel = run.travel[a] + (run.travel[last] - run.travel[a]) * hi;
             run.x[last] = end.x; run.z[last] = end.z; run.y[last] = y; run.travel[last] = travel;
             run.n = last + 1;
+            run.into = into;
             for (const key of ['x', 'z', 'y', 'fall', 'sx', 'sz', 'width', 'slope', 'travel', 'km', 'milk']) run[key] = run[key].slice(0, run.n);
         }
         return runs;
     }
 
-    // Whether row `i` of a run (or `place` on it) is in the water of another run wider than it there
-    static wider({ runs, hash }, run, i, place = { x: run.x[i], z: run.z[i] }) {
+    //   IN     a brook's strip goes on to this share of the river's width from its middle
+    //   EDGE   the river's water begins at about this share of its width from its middle
+    //   FADE_M the strip is gone this far past that edge
+    //   MILK_M the brook's own colour gives way to the river's over this length before it
+    static get MEET() { return { in: 0.14, edge: 0.42, fadeM: 4.5, milkM: 30, rows: 14 }; }
+    // How the point (x, z) of a brook's strip meets the river it runs into: { cover (1 of its own strip, 0 the river's
+    // alone), milk (the least its water has of the river's) }
+    static meet(runs, run, x, z) {
+        const M = Streams.MEET, other = runs[run.into.run], from = Math.max(0, run.into.row - M.rows), to = Math.min(other.n - 1, run.into.row + M.rows);
+        let best = Infinity, at = from;
+        for (let j = from; j < to; j++) {
+            const dx = other.x[j + 1] - other.x[j], dz = other.z[j + 1] - other.z[j], l = dx * dx + dz * dz;
+            const t = l ? Math.max(0, Math.min(1, ((x - other.x[j]) * dx + (z - other.z[j]) * dz) / l)) : 0, d = Math.hypot(other.x[j] + dx * t - x, other.z[j] + dz * t - z);
+            if (d < best) { best = d; at = j; }
+        }
+        const wide = other.width[at], past = wide * M.edge - best, ease = t => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+        return { cover: 1 - ease(past / Math.min(M.fadeM, wide * (M.edge - M.in))), milk: (other.milk ? other.milk[at] : 0) * ease(1 + past / M.milkM) };
+    }
+
+    // Whether row `i` of a run (or `place` on it) is in the water of another run wider than it there: { run, row } of
+    // that one, or null
+    static wider({ runs, hash }, run, i, place = { x: run.x[i], z: run.z[i] }, mouth = false) {
         const cell = Streams.HASH_M, list = hash.get(Math.floor(place.x / cell) * 65536 + Math.floor(place.z / cell)) || [];
         for (let k = 0; k < list.length; k += 2) {
             const other = runs[list[k]], j = list[k + 1];
-            if (other === run || j + 1 >= other.n || other.width[j] <= run.width[i]) continue;
+            if (other === run || j + 1 >= other.n) continue;
+            // (at its mouth a brook spreads as wide as the river: what flows on past the place is the river there)
+            const on = mouth && j > 2 && j + 4 < other.n && other.width[j] > run.width[i] * 0.5;
+            if (!on && other.width[j] <= run.width[i]) continue;
             const dx = other.x[j + 1] - other.x[j], dz = other.z[j + 1] - other.z[j], l = dx * dx + dz * dz;
             const t = l ? Math.max(0, Math.min(1, ((place.x - other.x[j]) * dx + (place.z - other.z[j]) * dz) / l)) : 0;
-            if (Math.hypot(other.x[j] + dx * t - place.x, other.z[j] + dz * t - place.z) < other.width[j] * 0.33) return true;
+            if (Math.hypot(other.x[j] + dx * t - place.x, other.z[j] + dz * t - place.z) < other.width[j] * Streams.MEET.in) return { run: list[k], row: j };
         }
-        return false;
+        return null;
     }
 
     // The spans of rows each tile holds, by its key: [run, first row, last row] (a pair of rows is the tile's that holds
@@ -270,9 +297,10 @@ class Streams {
         return tiles;
     }
 
-    // Whether (x, z) is in the water of a stream, or within `more` metres of it: nothing grows or stands there
+    // Whether (x, z) is in the water of a stream, or within `more` metres of it: nothing grows or stands there. With
+    // `least`, a stream narrower than that is not counted (one a walker steps over)
     static get HASH_M() { return 16; }
-    static wet(streams, x, z, more = 0) {
+    static wet(streams, x, z, more = 0, least = 0) {
         if (!streams) return false;
         const cell = Streams.HASH_M, { runs, hash } = streams;
         for (let cx = Math.floor((x - more) / cell); cx <= Math.floor((x + more) / cell); cx++) {
@@ -280,6 +308,7 @@ class Streams {
                 const list = hash.get(cx * 65536 + cz);
                 if (list) for (let k = 0; k < list.length; k += 2) {
                     const run = runs[list[k]], i = list[k + 1], dx = run.x[i + 1] - run.x[i], dz = run.z[i + 1] - run.z[i], l = dx * dx + dz * dz;
+                    if (run.width[i] < least) continue;
                     const t = l ? Math.max(0, Math.min(1, ((x - run.x[i]) * dx + (z - run.z[i]) * dz) / l)) : 0;
                     if (Math.hypot(run.x[i] + dx * t - x, run.z[i] + dz * t - z) < run.width[i] / 2 + more) return true;
                 }
@@ -403,7 +432,8 @@ class Streams {
                 places.push(i);
                 if (i === last) break;
                 const long = Math.hypot(run.x[i + 1] - run.x[i], run.z[i + 1] - run.z[i]), a = shows(i), b = shows(i + 1);
-                if (a === b && (a === 0 || open((run.x[i] + run.x[i + 1]) / 2, (run.z[i] + run.z[i + 1]) / 2, (run.y[i] + run.y[i + 1]) / 2) === a)) continue;
+                const meets = run.into && run.n - 1 - i <= 6;
+                if (!meets && a === b && (a === 0 || open((run.x[i] + run.x[i + 1]) / 2, (run.z[i] + run.z[i + 1]) / 2, (run.y[i] + run.y[i + 1]) / 2) === a)) continue;
                 const count = Math.ceil(long / Streams.EDGE_ROW_M);
                 for (let q = 1; q < count; q++) places.push(i + q / count);
             }
@@ -438,13 +468,14 @@ class Streams {
                     const found = side === 0 ? y : land(px, pz), tilt = Math.abs(wide * side) * Streams.TILT;
                     // (and a brook along a cliff's lip hung one side of its strip down the whole of it)
                     const h = found === null ? y : Math.min(y + tilt, Math.max(y - tilt, found + (y - found) * veil));
-                    const cover = open(px, pz, h) * taper;
+                    const meet = run.into ? Streams.meet(runs, run, px, pz) : null;
+                    const cover = open(px, pz, h) * taper * (meet ? meet.cover : 1);
                     row = Math.max(row, cover);
                     positions.push(px - ox + fx * off, h + lift, pz - oz + fz * off);
                     normals.push(fx * slope / nl, 1 / nl, fz * slope / nl);
                     flow.push(of(run.travel), wide * side, half, white);
                     strip.push(sx, sz, wide, cover);
-                    milk.push(run.milk ? of(run.milk) : 0);
+                    milk.push(Math.max(run.milk ? of(run.milk) : 0, meet ? meet.milk : 0));
                 }
                 // (a river is wide enough to have humps of its own across it: corners of the land came up through the Aare's
                 // side. The two points either side of one go up by it)

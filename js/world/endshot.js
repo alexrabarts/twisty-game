@@ -394,7 +394,34 @@ class EndShot {
             } else since += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
         }
         for (const [first, last] of parts.reverse()) pts = EndShot.ledRound(pts, first, last, paved, clear, oncoming);
-        return pts;
+        return parts.length ? EndShot.shortened(pts, paved, clear) : pts;
+    }
+
+    // A way led round without its detours: where the stop's path goes into a street that no asphalt joins to the lot, the
+    // way found came back out of it and went on along the road it had left (at Lauterbrunnen the owner saw the bike turn
+    // down the wrong street, 2026-12-31). From each point, the furthest one ahead that is reached straight on along the
+    // asphalt and saves more than WAY.detourM. Straight on: the rider's way before, across and after is one direction, so
+    // a turn round in the road stays one
+    static shortened(pts, paved, clear) {
+        const W = EndShot.WAY, m = [0];
+        for (let i = 1; i < pts.length; i++) m.push(m[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+        const along = (a, b, c, d) => (b.x - a.x) * (d.x - c.x) + (b.z - a.z) * (d.z - c.z) >= W.straightOn * Math.hypot(b.x - a.x, b.z - a.z) * Math.hypot(d.x - c.x, d.z - c.z);
+        const out = [];
+        for (let i = 0; i < pts.length; i++) {
+            out.push(pts[i]);
+            for (let j = pts.length - 2; i > 0 && j > i + 1; j--) {
+                const a = pts[i], b = pts[j], l = Math.hypot(b.x - a.x, b.z - a.z);
+                if (l < 1 || l > W.acrossM || m[j] - m[i] - l < W.detourM) continue;
+                if (!along(pts[i - 1], a, a, b) || !along(a, b, b, pts[j + 1])) continue;
+                const n = Math.ceil(l / 0.5);
+                let on = true;
+                for (let k = 0; on && k <= n; k++) on = paved(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n, W.leastM);
+                if (!on || !clear(a, b)) continue;
+                i = j - 1;
+                break;
+            }
+        }
+        return out;
     }
 
     // One part of a way, from point `first` to point `last`, led round on the asphalt (pavedWay)
@@ -465,10 +492,11 @@ class EndShot {
     // the asphalt's edge a way must have and the room it keeps where there is some (m); what a metre nearer the edge
     // than that costs, one in the oncoming lane, and one off the asphalt (a strip of verge between a lane and a lot
     // that no asphalt joins is crossed at its narrowest); the walls it goes round, the places it looks at, and the
-    // passes that draw it smooth
+    // passes that draw it smooth; and what a way must save to be cut short, over how long a straight step at the most (m),
+    // and how nearly one way the rider's course before, on and after it is (a cosine)
     static get NEXT_TO() { return EndShot.nextTo || (EndShot.nextTo = [[1, 0], [-1, 0], [0, 1], [0, -1]]); }
     static get ROUND() { return EndShot.roundTo || (EndShot.roundTo = [[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [1, -1], [-1, 1], [-1, -1]]); }
-    static get WAY() { return { backM: 4, apartM: 25, leastM: 0.5, roomM: 1.6, edge: 3, other: 5, verge: 40, tries: 60, most: 20000, passes: 160 }; }
+    static get WAY() { return { backM: 4, apartM: 25, leastM: 0.5, roomM: 1.6, edge: 3, other: 5, verge: 40, tries: 60, most: 20000, passes: 160, detourM: 25, acrossM: 30, straightOn: 0.7 }; }
 
     // A polyline [{x, z, s}] with each corner that turns more than filletDeg replaced by an arc of filletM radius (less
     // where the legs either side are short, not under filletLeastM): a rider back down the road to a stop whose way

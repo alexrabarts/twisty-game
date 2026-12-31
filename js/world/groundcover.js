@@ -416,6 +416,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
             if (zone === Z.water || (zone === Z.wall && !bank)) return null;
             if (zone === Z.wall) marked = true;
         }
+        // (nor in the sand of a lake's shore; a stone may lie there)
+        if (!(bank && bank.rock) && TerrainMesh.shoreAt(tile, env.data.covers ? env.data.covers.get(key) : null, x, TerrainMesh.drawnAt(held.mesh, x, z), z) > 0.35) return null;
         // (nor in a stream: a tuft clear of its water, a block of rock clear of it by half a metre)
         if (env.data.streams && Streams.wet(env.data.streams, x, z, radius * 0.6 + (bank && bank.rock ? 0.5 : 0.1))) return null;
         // (nor on a railway's bed: grass and stones stood between the rails)

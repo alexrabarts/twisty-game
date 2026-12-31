@@ -4,7 +4,7 @@
 // No house fights its footing in the depth buffer (the owner, 2026-12-05, a shed's stone base flickering by the road:
 // "what's it called when two surfaces are on the same plane and interfere? ... can we create a test for z-fighting?").
 // A building stands on a footing of stone (Scenery.footing, Scenery.footingMesh): a box under its walls from under the
-// lowest land up FOOTING_OVER_M over its floor, into the walls. Where the box's sides lie in the plane of the model's
+// lowest land up to the foot of its walls (Scenery.footTop). It ran FOOTING_OVER_M over the floor, into the walls. Where the box's sides lie in the plane of the model's
 // own walls (its plinth, or a hut's timber), the two faces fight over that band and flicker as the camera moves.
 // model-coplanar.test.js reads each file alone and never sees the footing, so this reads each building of
 // assets/village/houses.glb, and the procedural hut, with its footing as the game builds it, by the same rule
@@ -28,9 +28,9 @@ const DOWN_M = 2;
 
 // A footing's triangles under walls {x0, x1, z0, z1} (the model's own metres, floor at y 0), as Scenery.footingMesh
 // builds it, as one material
-const footingTris = (w) => {
+const footingTris = (w, top = Scenery.FOOTING_OVER_M) => {
     const rect = { x: (w.x0 + w.x1) / 2, z: (w.z0 + w.z1) / 2, heading: 0, along: w.z1 - w.z0, across: w.x1 - w.x0 };
-    const geometry = Scenery.footingMesh([{ rect, bottom: -DOWN_M, top: Scenery.FOOTING_OVER_M }], 'footing').geometry;
+    const geometry = Scenery.footingMesh([{ rect, bottom: -DOWN_M, top }], 'footing').geometry;
     const pos = geometry.attributes.position.array, index = geometry.index ? geometry.index.array : null;
     const n = index ? index.length : pos.length / 3, at = (i) => { const k = (index ? index[i] : i) * 3; return [pos[k], pos[k + 1], pos[k + 2]]; };
     const out = [];
@@ -127,5 +127,41 @@ describe('a building on its footing', () => {
         const w = { x0: -size[0] / 2, x1: size[0] / 2, z0: -size[2] / 2, z1: size[2] / 2 };
         const foot = footingTris(w);
         judge('plain_hut', withFooting(own, foot).filter(f => !settled(f, own, foot)));
+    });
+
+    // The owner, 2026-12-31: "z-fighting on the skirts/bases of buildings before the detailed model loaded in", and "on
+    // the band at the top of the skirt in fine detail". The far level's walls stand in the footing's plane, and a house
+    // drawn at half its size has a plinth lower than the footing reached
+    describe.each([['near', 1], ['near', 0.46], ['far', 1], ['far', 0.46]])('%s, at %f of its size', (level, scale) => {
+        const partTris = parts => parts.flatMap((part, k) => {
+            const g = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry, pos = g.attributes.position, out = [];
+            const at = i => [pos.getX(i) * scale, pos.getY(i) * scale, pos.getZ(i) * scale];
+            for (let i = 0; i + 2 < pos.count; i += 3) out.push({ p: [...at(i), ...at(i + 1), ...at(i + 2)], m: `part${k}`, two: false, name: `part${k}` });
+            return out;
+        });
+        const shared = (w, own, top) => {
+            // The most of the walls' own height that stands in the footing's planes under its top
+            let most = 0;
+            for (const t of own) for (const [axis, plane] of [[0, w.x0 * scale], [0, w.x1 * scale], [2, w.z0 * scale], [2, w.z1 * scale]]) {
+                if (![0, 3, 6].every(k => Math.abs(t.p[k + axis] - plane) < 0.004)) continue;
+                most = Math.max(most, Math.min(top, Math.max(t.p[1], t.p[4], t.p[7])) - Math.min(t.p[1], t.p[4], t.p[7]));
+            }
+            return most;
+        };
+        test('no wall stands in the plane of its footing under the footing\'s top', () => {
+            for (const [name, w] of walls) {
+                const geometry = new THREE.BufferGeometry();
+                geometry.setAttribute('position', new THREE.Float32BufferAttribute(levels[name].flatMap(t => t.p), 3));
+                geometry.computeVertexNormals();
+                geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 3).fill(0.5), 3));
+                const home = { name, wallBox: w, parts: [{ geometry, material: new THREE.MeshStandardMaterial({ vertexColors: true }) }] };
+                const own = partTris(Scenery.houseLevels(home)[level]), top = Scenery.footTop(home, 0, scale);
+                expect(shared(w, own, top)).toBeLessThanOrEqual(Scenery.FOOTING_LAP_M + 1e-6);
+                // (as it was, the far walls fight it at any size)
+                if (level === 'far') expect(shared(w, own, Scenery.FOOTING_OVER_M)).toBeGreaterThan(0.3);
+                // and no gap is left between the two
+                expect(top).toBeGreaterThan(Math.min(...own.flatMap(t => [t.p[1], t.p[4], t.p[7]])));
+            }
+        }, 120000);
     });
 });

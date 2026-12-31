@@ -436,7 +436,21 @@ class OnFootSession {
         if (faces && faces.count && OnFootSession.face(faces, a, b, r)) return 'a wall';
         // (a trunk, not the crown the drone keeps out of)
         if (typeof DroneWorld !== 'undefined') for (const t of DroneWorld.trees(env, b)) if (Math.hypot(t.x - b.x, t.z - b.z) < 0.35 + r) return 'a tree';
-        return null;
+        return OnFootSession.inWater(env, b.x, b.z) ? 'the water' : null;
+    }
+
+    // Whether (x, z) is in a lake, a river or a stream too wide to step over: the owner, "stop the player from being able
+    // to walk on water". A road, a way or a stop's paving over it is dry (a bridge). A lake's shore is drawn as a line
+    // between the water's nodes and the land's (Water.surface), so it is read between them here as well
+    static get STREAM_M() { return 1.5; }
+    static inWater(env, x, z) {
+        const { ground, data } = env;
+        if (!ground || !ground.tileZone) return false;
+        const cell = WorldData.CELL_M, i = Math.floor(x / cell), j = Math.floor(z / cell), u = x / cell - i, v = z / cell - j;
+        const wet = (a, b) => (ground.tileZone((i + a) * cell, (j + b) * cell) === WorldData.ZONE.water ? 1 : 0);
+        const lake = (wet(0, 0) * (1 - u) + wet(1, 0) * u) * (1 - v) + (wet(0, 1) * (1 - u) + wet(1, 1) * u) * v > 0.5;
+        if (!lake && !(data && data.streams && typeof Streams !== 'undefined' && Streams.wet(data.streams, x, z, 0, OnFootSession.STREAM_M))) return false;
+        return ground.kindAt(x, z) !== 'road' && !(env.stopAreas || []).some(a => a.edgeDistance(x, z) < 0.6);
     }
 
     // Whether the move from a to b comes within `r` of a face that is higher than a step and starts under his head
