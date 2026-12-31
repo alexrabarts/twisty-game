@@ -592,7 +592,9 @@ class AccessWorld {
     }
 
     swap(built, at) {
-        for (const m of [this.mesh, this.bankMesh, this.wallMesh]) if (m) { this.group.remove(m); m.geometry.dispose(); }
+        // (the paths lie flat, a pixel or two wide where the furthest come in 540 m off: the banks and the walls fade)
+        if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); }
+        const old = [this.bankMesh, this.wallMesh];
         this.mesh = this.bankMesh = this.wallMesh = null;
         this.builtAt = at;
         this.meshTriangles = built.triangles + (built.bank ? built.bank.attributes.position.count / 3 : 0) + (built.wall ? built.wall.attributes.position.count / 3 : 0);
@@ -606,6 +608,7 @@ class AccessWorld {
             this.bankMesh.userData.world = 'access';
             this.group.add(this.bankMesh);
         }
+        ModelFade.exchange(this.group, old, [this.bankMesh, this.wallMesh]);
         if (!built.geometry) return;
         this.mesh = RoadMesh.mesh(built.geometry, 'access-paths', RoadSurface.nearMaterial());
         this.mesh.userData.world = 'access';

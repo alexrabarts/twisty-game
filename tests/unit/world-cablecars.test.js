@@ -22,8 +22,8 @@ import { decodeWorld } from '../../tools/world/encode.mjs';
 import { buildCableCars, landOf, blocked, spanMargin, ropeY, KINDS, SKIRT, CLEAR } from '../../tools/world/cablecars.mjs';
 
 const game = loadGame(undefined, []);
-const { THREE, WorldData, TerrainMesh } = game;
-const WorldCableCars = new Function('THREE', 'LandShade', `${loadScript('world/cablecars.js')}\nreturn WorldCableCars;`)(THREE, game.LandShade);
+const { THREE, WorldData, TerrainMesh, ModelFade } = game;
+const WorldCableCars = new Function('THREE', 'LandShade', 'ModelFade', `${loadScript('world/cablecars.js')}\nreturn WorldCableCars;`)(THREE, game.LandShade, ModelFade);
 
 const MINI = 'tests/fixtures/world/mini';
 // id: the samples of its spans where the rope stands under 1 m over the drawn land, today

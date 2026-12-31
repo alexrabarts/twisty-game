@@ -3799,12 +3799,15 @@ void main() {`)
     // the material says so: userData.fadeAttribute) dithers it out. A share of 1 (a cut of 0) draws it as before.
     // Its program key carries the fade, after any patch it has
     static fadeable(material) {
-        if (!material || Array.isArray(material) || material.userData.fade) return material;
+        // (a copy of a patched material has its marks and not its patch: known by itself)
+        const known = Scenery.faded || (Scenery.faded = new WeakSet());
+        if (!material || Array.isArray(material) || known.has(material)) return material;
+        known.add(material);
         material.userData.fade = true;
         const before = material.onBeforeCompile;
         // A plant bends in the wind too (Scenery.WIND)
         const sway = Scenery.WIND.kinds[material.userData.vegetation];
-        const key = `${material.customProgramCacheKey()}|fade${material.userData.fadeAttribute ? '-attr' : ''}${sway ? `|sway-${material.userData.vegetation}` : ''}`;
+        const key = `${material.customProgramCacheKey()}|fade${material.userData.fadeAttribute ? '-attr' : ''}${material.defines && material.defines.FADE_OBJECT !== undefined ? '-object' : ''}${sway ? `|sway-${material.userData.vegetation}` : ''}`;
         if (material.userData.fadeAttribute) material.defines = { ...(material.defines || {}), FADE_ATTRIBUTE: '' };
         material.onBeforeCompile = (shader, renderer) => {
             if (before) before.call(material, shader, renderer);
@@ -3816,16 +3819,20 @@ void main() {`)
         return material;
     }
 
+    // FADE_OBJECT (js/world/modelfade.js): the cut of the whole object besides, in the same place of its view matrix, or a
+    // uniform on WebGPU (js/gpu/materials.js). FADE_FROM and FADE_REACH: thinned by the metres from the eye
     // The dither: a cut c > 0 leaves out the pixels whose noise is under c, a cut c < 0 those whose noise is at or over
     // 1 + c. So the two levels of a tree that changes its level draw complementary pixels (Scenery.fadeValue), and no
     // pixel of it is drawn twice or left empty. The noise is interleaved gradient noise of the pixel's place
     static injectFade(shader) {
         const vertex = shader.vertexShader, fragment = shader.fragmentShader;
+        // (a copy that was given the patch of the one it is like)
+        if (vertex.includes('varying float vFadeCut;')) return;
         if (!vertex.includes('#include <begin_vertex>') || !fragment.includes('#include <clipping_planes_fragment>')) {
             throw new Error('Scenery.injectFade: the shader has no begin_vertex or clipping_planes_fragment chunk to fade');
         }
         shader.vertexShader = vertex
-            .replace('#include <common>', '#include <common>\nvarying float vFadeCut;\n#ifdef USE_INSTANCING\nmat4 fadeInstance;\n#elif defined( FADE_ATTRIBUTE )\nattribute float fadeCut;\n#endif')
+            .replace('#include <common>', '#include <common>\nvarying float vFadeCut;\n#ifdef USE_INSTANCING\nmat4 fadeInstance;\n#elif defined( FADE_ATTRIBUTE )\nattribute float fadeCut;\n#endif\n#ifdef FADE_OBJECT\n#ifdef FADE_UNIFORM\nuniform float fadeOfObject;\n#else\nmat4 fadeView;\n#endif\n#endif')
             .replace('#include <begin_vertex>', `#ifdef USE_INSTANCING
 fadeInstance = instanceMatrix;
 vFadeCut = fadeInstance[0][3];
@@ -3835,6 +3842,21 @@ fadeInstance[0][3] = 0.0;
 vFadeCut = fadeCut;
 #else
 vFadeCut = 0.0;
+#endif
+#ifdef FADE_OBJECT
+#ifdef FADE_UNIFORM
+float fadeWhole = fadeOfObject;
+#else
+fadeView = modelViewMatrix;
+float fadeWhole = fadeView[0][3];
+fadeView[0][3] = 0.0;
+#define modelViewMatrix fadeView
+#endif
+if ( fadeWhole != 0.0 ) vFadeCut = fadeWhole;
+#endif
+#ifdef FADE_REACH
+float fadeFar = clamp( ( distance( ( modelMatrix * vec4( position, 1.0 ) ).xz, cameraPosition.xz ) - FADE_FROM ) / ( FADE_REACH - FADE_FROM ), 0.0, 1.0 );
+if ( fadeFar > abs( vFadeCut ) ) vFadeCut = - fadeFar;
 #endif
 #include <begin_vertex>`);
         shader.fragmentShader = fragment
@@ -3910,8 +3932,9 @@ if ( vFadeCut != 0.0 ) {
 
     // A mesh drawn with the fade, its shadow too
     static fading(mesh) {
-        Scenery.fadeable(mesh.material);
-        mesh.customDepthMaterial = Scenery.fadeDepth(mesh.material);
+        const all = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const material of all) Scenery.fadeable(material);
+        mesh.customDepthMaterial = Scenery.fadeDepth(all[0]);
         return mesh;
     }
 

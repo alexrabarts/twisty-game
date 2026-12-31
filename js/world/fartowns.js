@@ -86,6 +86,9 @@ class FarTowns {
         return positions.length ? { positions, colors, walls, mids } : null;
     }
 
+    // Metres over which a far house makes room for the near one, from Scenery.HOUSE_OUT_M in
+    static get FOLD_M() { return 100; }
+
     static get uniforms() {
         return FarTowns.shared || (FarTowns.shared = { uFarHouseAt: { value: new THREE.Vector2(0, 0) }, uFarHouseFrom: { value: 0 } });
     }
@@ -104,7 +107,10 @@ class FarTowns {
                 .replace('#include <common>', '#include <common>\nattribute vec3 mid;\nattribute vec3 wall;\nvarying vec3 vTownWall;\nuniform vec2 uFarHouseAt;\nuniform float uFarHouseFrom;')
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
 vTownWall = wall;
-if (mid.z > 0.5 && distance((modelMatrix * vec4(mid.x, 0.0, mid.y, 1.0)).xz, uFarHouseAt) <= uFarHouseFrom) transformed = vec3(mid.x, -1000.0, mid.y);`)
+// (a house that comes near stands here until the window's own has come in over it, and thins out under it)
+float townFold = mid.z > 0.5 ? (uFarHouseFrom - distance((modelMatrix * vec4(mid.x, 0.0, mid.y, 1.0)).xz, uFarHouseAt)) / ${FarTowns.FOLD_M.toFixed(1)} : 0.0;
+if (townFold >= 1.0) transformed = vec3(mid.x, -1000.0, mid.y);
+else if (townFold > abs(vFadeCut)) vFadeCut = townFold;`)
                 // (a roof a few steps of the depth nearer: a kilometre off one step is a quarter of a metre, and the wall's
                 // top showed through the roof half a metre over it)
                 .replace('#include <project_vertex>', `#include <project_vertex>
@@ -124,8 +130,8 @@ if (wall.x < -50.0) gl_Position.z -= 6.0e-7 * gl_Position.w;`);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.036, 0.045), pane * onWall * step(vTownWall.z, 1.5) * step(0.0, vTownWall.y));
 }`);
         };
-        material.customProgramCacheKey = () => `${key}|far-towns`;
-        return (FarTowns.shade = material);
+        material.customProgramCacheKey = () => `${key}|far-towns-2`;
+        return (FarTowns.shade = ModelFade.material(material));
     }
 
     constructor(env) {
@@ -180,16 +186,22 @@ if (wall.x < -50.0) gl_Position.z -= 6.0e-7 * gl_Position.w;`);
             wanted.push(block);
         }
         const kept = new Set(wanted);
-        for (const block of this.blocks.values()) if (block.mesh) { if (!kept.has(block)) this.group.remove(block.mesh); else if (!block.mesh.parent) this.group.add(block.mesh); }
+        for (const block of this.blocks.values()) if (block.mesh) {
+            const { mesh } = block;
+            if (!kept.has(block)) ModelFade.leave(mesh, () => this.group.remove(mesh));
+            else if (mesh.parent) ModelFade.show(mesh, true);
+            else { this.group.add(mesh); ModelFade.appear(mesh); }
+        }
         this.wanted = wanted;
     }
 
     build({ block, list, land }) {
         const m = WorldData.TILE_M, env = this.env, far = (x, z) => env.farUnder(x, z);
         const made = FarTowns.geometry(list, block.tx * m, block.tz * m, land === 'tile' ? (x, z) => env.ground.tileHeight(x, z) ?? far(x, z) : far);
-        if (block.mesh) { this.group.remove(block.mesh); block.mesh.geometry.dispose(); block.mesh = null; }
+        const old = block.mesh;
+        block.mesh = null;
         block.land = land;
-        if (!made) return;
+        if (!made) return ModelFade.exchange(this.group, [old], []);
         const geometry = new THREE.BufferGeometry();
         for (const [name, list, size] of [['position', made.positions, 3], ['color', made.colors, 3], ['wall', made.walls, 3], ['mid', made.mids, 3]]) geometry.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
         geometry.userData.linearColors = true;
@@ -199,6 +211,7 @@ if (wall.x < -50.0) gl_Position.z -= 6.0e-7 * gl_Position.w;`);
         mesh.name = 'far-town';
         mesh.position.set(block.tx * m, 0, block.tz * m);
         this.group.add(mesh);
+        ModelFade.exchange(this.group, [old], [mesh]);
     }
 
     // What is drawn, for the probes

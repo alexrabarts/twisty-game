@@ -1,13 +1,20 @@
 // RailTrains: the trains of a world's railways (js/world/rail.js runs the timetable), drawn within NEAR_M as one
-// instanced mesh for each kind of car shown, and past it out to VIEW_M as one instanced mesh of boxes for each livery (a standard gauge cab car and coach, a narrow gauge cab car and coach, a funicular's car) with the
-// cars within VIEW_M of the camera. The models are assets/rail/trains.glb (tools/blender/rail_trains.py), each node's
+// instanced mesh for each kind of car shown (a standard gauge cab car and coach, a narrow gauge cab car and coach, a
+// funicular's car), and past it out to VIEW_M as one instanced mesh of boxes for each livery. Neither change is made in
+// one frame: round NEAR_M a car is in both meshes, each with its share of the pixels, and before VIEW_M its box thins
+// out (shares, js/world/modelfade.js). The models are assets/rail/trains.glb (tools/blender/rail_trains.py), each node's
 // parts merged into one geometry in vertex colours, so a kind costs one draw call; until the file arrives, and in node,
-// a plain stand-in of the same size is drawn. General types: no maker's or operator's name or logo; a line's trains have
+// the boxes are drawn near as well, and the models fade in over them. General types: no maker's or operator's name or logo; a line's trains have
 // its colours (LIVERIES), and the model, the stand-in and the far box all read them from the one table.
 class RailTrains {
     static get VIEW_M() { return 1500; }
-    // The models within NEAR_M of the camera; a box a car past it
-    static get NEAR_M() { return 120; }
+    // The models within NEAR_M of the camera; a box a car past it. A train is 70 to 160 m long, so at 120 m one that passed
+    // was already whole models: the longer reach draws the same train for longer, not more of them
+    static get NEAR_M() { return 260; }
+    // The one goes over to the other from this share of NEAR_M under it to as much past it
+    static get NEAR_BAND() { return 0.15; }
+    // The boxes thin out over the last of VIEW_M
+    static get EDGE_M() { return 300; }
     static get ASSET() { return 'assets/rail/trains.glb'; }
     // The most cars of one kind drawn at once
     static get MAX_CARS() { return 48; }
@@ -25,6 +32,10 @@ class RailTrains {
 
     // The colours of the parts no livery changes (sRGB), as tools/blender/rail_trains.py has them
     static get PARTS() { return { skirt: 0x3A444B, roof: 0x7C8186, window: 0x141B22, bogie: 0x1D1F22 }; }
+
+    // How much of its colour each part of a box keeps: the mean of the occlusion baked in the models' sides and roofs
+    // (assets/rail/trains.glb, by area), set until the two drew alike in the sun. In the plain colours a train brightened as it went from its models to its boxes
+    static get TONES() { return { std: { body: 0.44, upper: 0.63, skirt: 0.57, roof: 0.64 }, narrow: { body: 0.38, upper: 0.42, skirt: 0.52, roof: 0.65 }, funicular: { body: 0.5, upper: 0.55, skirt: 0.5, roof: 0.93 } }; }
 
     // What each line's cars are painted: the body under the windows, over them, and the doors (sRGB). The owner: "aren't
     // they actually red in this part of the world rather than grey?"
@@ -68,6 +79,10 @@ class RailTrains {
         this.group = group;
         this.kinds = new Map();
         this.models = null;
+        // How much of the models is in: they come in over the boxes when their file has loaded, and go for a held shot
+        this.fine = 0;
+        this.clock = null;
+        this.share = { near: 0, far: 0 };
         this.drawn = 0;
         this.triangles = 0;
     }
@@ -81,15 +96,8 @@ class RailTrains {
                 const parts = model.meshes.get(kind);
                 if (parts) this.models.set(kind, parts);
             }
-            // (the kinds made from the stand-ins are made again from the models)
-            for (const [key, entry] of this.kinds) {
-                if (!this.models.has(key.split(':')[0])) continue;
-                this.group.remove(entry.mesh);
-                entry.mesh.dispose();
-                this.kinds.delete(key);
-            }
         } catch (error) {
-            console.warn(`world rail: ${RailTrains.ASSET} unavailable (${error.message}); the trains are drawn plain`);
+            console.warn(`world rail: ${RailTrains.ASSET} unavailable (${error.message}); the trains are drawn as boxes`);
         }
     }
 
@@ -123,21 +131,21 @@ class RailTrains {
         return geometry;
     }
 
-    // A stand-in car (x across, y up from the rail's top, z forward), and its level past NEAR_M: the body in its livery
+    // A car as a box (x across, y up from the rail's top, z forward), its level past NEAR_M: the body in its livery
     // under the windows and over them, the dark band of the windows, the roof, on a dark underframe. The band's colour is
     // the windows' with the posts between them, as the model's side reads from afar
-    static standIn(kind, paint, far = false) {
+    static box(kind, paint) {
         const k = RailTrains.KINDS[kind], P = RailTrains.PARTS, livery = RailTrains.LIVERIES[paint], out = { positions: [], colours: [] };
-        const L = k.length - 0.6, W = k.width, H = k.height, [body, upper, skirt, roof, glass, bogie] = [livery.body, livery.upper, P.skirt, P.roof, P.window, P.bogie].map(RailTrains.linear);
-        const band = glass.map((v, e) => v * 0.6 + upper[e] * 0.4);
+        const L = k.length - 0.6, W = k.width, H = k.height, tone = RailTrains.TONES[kind.split('_')[0]];
+        const [body, upper, skirt, roof, glass, bogie] = [[livery.body, tone.body], [livery.upper, tone.upper], [P.skirt, tone.skirt], [P.roof, tone.roof], [P.window, tone.upper], [P.bogie, tone.skirt]].map(([hex, keeps]) => RailTrains.linear(hex).map(v => v * keeps));
+        const band = glass.map((v, e) => v * 0.5 + upper[e] * 0.5);
         const slab = (y0, y1, w, l, colour) => RailMesh.box(out, 0, (y0 + y1) / 2, 0, w, y1 - y0, l, 0, colour);
         slab(1, 1.35, W * 0.98, L, skirt);
         slab(1.35, k.belt, W, L, body);
         slab(k.belt, k.glass, W * 0.99, L, band);
         slab(k.glass, H - 0.3, W * 0.96, L, upper);
         slab(H - 0.3, H, W * 0.8, L - 0.4, roof);
-        if (far) slab(0.25, 1, W * 0.8, L * 0.9, bogie);
-        else for (const z of [-1, 1]) RailMesh.box(out, 0, 0.55, z * (kind.startsWith('std') ? 9.5 : kind.startsWith('narrow') ? 6.2 : 3.5), W - 0.6, 0.9, 3.2, 0, bogie);
+        slab(0.25, 1, W * 0.8, L * 0.9, bogie);
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(out.positions, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(out.colours, 3));
@@ -147,19 +155,27 @@ class RailTrains {
         return geometry;
     }
 
-    // The geometry of a kind in a livery: the model's when it has come, else the stand-in
-    geometryOf(kind, paint) {
-        const parts = this.models && this.models.get(kind);
-        return parts ? RailTrains.merge(parts, paint, RailTrains.KINDS[kind].belt) : RailTrains.standIn(kind, paint);
+    // What of a car's pixels each level draws at `d` m, into `out`: the model `near` and the box `far`, together all of
+    // them until the box thins out at the edge of the view. `fine`: how much of the models is in at all; `whole`: how much
+    // of the car is
+    static shares(d, fine, whole, out) {
+        const edge = Math.min(1, Math.max(0, (RailTrains.VIEW_M - d) / RailTrains.EDGE_M)) * whole;
+        const near = (1 - ModelFade.ramp(d, RailTrains.NEAR_M, RailTrains.NEAR_BAND)) * fine;
+        out.near = near * edge;
+        out.far = (1 - near) * edge;
+        return out;
     }
 
     // An instanced mesh of `geometry`, made on first use under `key`
     instanced(key, make) {
         if (this.kinds.has(key)) return this.kinds.get(key);
         const geometry = make();
-        const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-        if (typeof LandShade !== 'undefined') LandShade.haze(material);
-        const mesh = new THREE.InstancedMesh(geometry, material, RailTrains.MAX_CARS);
+        if (!this.material) {
+            this.material = new THREE.MeshLambertMaterial({ vertexColors: true });
+            if (typeof LandShade !== 'undefined') LandShade.haze(this.material);
+            Scenery.fadeable(this.material);
+        }
+        const mesh = Scenery.fading(new THREE.InstancedMesh(geometry, this.material, RailTrains.MAX_CARS));
         mesh.name = `rail-train-${key}`;
         mesh.frustumCulled = false;
         mesh.castShadow = true;
@@ -167,46 +183,63 @@ class RailTrains {
         mesh.userData.world = 'rail';
         mesh.userData.skipCulling = true;
         mesh.count = 0;
-        const entry = { mesh, triangles: geometry.attributes.position.count / 3, shown: false };
+        const entry = { mesh, triangles: geometry.attributes.position.count / 3, shown: false, count: 0 };
         this.kinds.set(key, entry);
         return entry;
     }
 
-    // Puts every car within VIEW_M of (x, z) at its place at `time`: the model within NEAR_M, the far box beyond. A
-    // mesh with no car shown leaves the window (an empty mesh still counts as one)
+    // The models' share moves toward what is wanted by the clock's own time (a frame's step; a jump of the clock, a probe's
+    // or a test's, and a stopped one put it there)
+    stepFine(time, coarse) {
+        const by = this.clock === null || !ModelFade.live ? Infinity : Math.abs(time - this.clock) / ModelFade.FADE_S, want = this.models && !coarse ? 1 : 0;
+        this.clock = time;
+        this.fine = want > this.fine ? Math.min(want, this.fine + by) : Math.max(want, this.fine - by);
+    }
+
+    put(entry, matrix, cut) {
+        if (entry.count >= RailTrains.MAX_CARS) return;
+        entry.mesh.setMatrixAt(entry.count, FadeLevels.matrix(matrix, cut));
+        entry.count++;
+        this.triangles += entry.triangles;
+    }
+
+    // Puts every car within VIEW_M of (x, z) at its place at `time`, in the mesh of its model, of its box, or in both
+    // (shares). A mesh with no car shown leaves the window (an empty mesh still counts as one)
     update(time, x, z, coarse = false) {
-        const counts = new Map();
-        const matrix = new THREE.Matrix4(), quat = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-        let drawn = 0, triangles = 0;
+        const { matrix, quat, euler, pos, one } = this.scratch || (this.scratch = { matrix: new THREE.Matrix4(), quat: new THREE.Quaternion(), euler: new THREE.Euler(0, 0, 0, 'YXZ'), pos: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1) });
+        this.stepFine(time, coarse);
+        this.drawn = this.triangles = 0;
+        for (const entry of this.kinds.values()) entry.count = 0;
         for (const train of this.rail.trainsAt(time)) {
             const line = this.lineOf(this.rail.routes.find(route => route.id === train.route));
+            // (a train that starts or ends its run where its line ends comes and goes there)
+            const whole = Math.min(1, Math.min(train.tau, train.left) / ModelFade.FADE_S);
             for (const car of train.cars) {
                 const d = Math.hypot(car.x - x, car.z - z);
-                if (d > RailTrains.VIEW_M || (car.tunnel && this.rail.buried(train.route, train.dir, car.mid))) continue;
-                const near = !coarse && d <= RailTrains.NEAR_M, paint = RailTrains.paintOf(line, car.kind), key = near ? `${car.kind}:${paint}` : `far:${car.kind.split('_')[0]}:${paint}`;
-                const entry = this.instanced(key, () => (near ? this.geometryOf(car.kind, paint) : RailTrains.standIn(car.kind, paint, true)));
-                const n = counts.get(key) || 0;
-                if (n >= RailTrains.MAX_CARS) continue;
+                if (d >= RailTrains.VIEW_M || (car.tunnel && this.rail.buried(train.route, train.dir, car.mid))) continue;
+                const paint = RailTrains.paintOf(line, car.kind), parts = this.models && this.models.get(car.kind);
+                const { near, far } = RailTrains.shares(d, parts ? this.fine : 0, whole, this.share);
                 euler.set(car.back ? car.pitch : -car.pitch, car.heading + (car.back ? Math.PI : 0), 0, 'YXZ');
                 quat.setFromEuler(euler);
                 pos.set(car.x, car.y, car.z);
                 matrix.compose(pos, quat, one);
-                entry.mesh.setMatrixAt(n, matrix);
-                counts.set(key, n + 1);
-                drawn++;
-                triangles += entry.triangles;
+                // (of the two the model is the one that goes: they draw each other's pixels)
+                if (near > 0) this.put(this.instanced(`${car.kind}:${paint}`, () => RailTrains.merge(parts, paint, RailTrains.KINDS[car.kind].belt)), matrix, ModelFade.cut(near, true));
+                if (far > 0) this.put(this.instanced(`far:${car.kind.split('_')[0]}:${paint}`, () => RailTrains.box(car.kind, paint)), matrix, ModelFade.cut(far));
+                this.drawn++;
             }
         }
-        for (const [key, entry] of this.kinds) {
-            const n = counts.get(key) || 0;
-            entry.mesh.count = n;
-            entry.mesh.instanceMatrix.needsUpdate = true;
-            if (n > 0 && !entry.shown) { this.group.add(entry.mesh); entry.shown = true; }
-            else if (n === 0 && entry.shown) { this.group.remove(entry.mesh); entry.shown = false; }
+        for (const entry of this.kinds.values()) {
+            const { mesh, count } = entry;
+            mesh.count = count;
+            if (count > 0) mesh.instanceMatrix.needsUpdate = true;
+            if (count > 0 !== entry.shown) {
+                entry.shown = count > 0;
+                if (entry.shown) this.group.add(mesh);
+                else this.group.remove(mesh);
+            }
         }
-        this.drawn = drawn;
-        this.triangles = triangles;
-        return drawn;
+        return this.drawn;
     }
 
     dispose() {

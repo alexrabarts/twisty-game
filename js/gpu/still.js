@@ -75,6 +75,9 @@ const GpuStill = {
         else into.push(value.x, value.y, value.z === undefined ? 0 : value.z, value.w === undefined ? 0 : value.w);
     },
 
+    // The cut a mesh is drawn with where it can fade (js/world/modelfade.js)
+    fadeOf: object => (object.modelViewMatrix && object.modelViewMatrix.fades === object ? ModelFade.cutOf(object) : 0),
+
     // The answer to three for one shader: `reads` gives the values its materials have of their own, and the scene's
     observer(reads, renderer) {
         const S = GpuStill, stamps = new WeakMap(), kept = new WeakMap(), values = [];
@@ -97,15 +100,16 @@ const GpuStill = {
                 // (an effect's values may change between two draws of one frame; a sprite and a point are placed by more
                 // than their matrix)
                 if (material.isShaderMaterial || object.isSprite || object.isPointSquares) return S.FULL;
-                const version = stamp(material, frame), m = object.matrixWorld.elements, target = frame.renderer.getRenderTarget();
+                const version = stamp(material, frame), fade = S.fadeOf(object), m = object.matrixWorld.elements, target = frame.renderer.getRenderTarget();
                 let was = kept.get(draw);
-                let still = !!was && was.age === S.age && was.version === version && was.receives === object.receiveShadow && was.target === target;
+                let still = !!was && was.age === S.age && was.version === version && was.receives === object.receiveShadow && was.fade === fade && was.target === target;
                 if (!was) kept.set(draw, was = { m: new Float64Array(16) });
                 for (let i = 0; i < 16; i++) if (was.m[i] !== m[i]) { still = false; was.m[i] = m[i]; }
                 if (!still) {
                     was.age = S.age;
                     was.version = version;
                     was.receives = object.receiveShadow;
+                    was.fade = fade;
                     was.target = target;
                     return S.FULL;
                 }

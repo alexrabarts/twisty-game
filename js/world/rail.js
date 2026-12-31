@@ -783,7 +783,7 @@ class WorldRail {
                     const tau = time - phase - k * route.intervalS;
                     if (tau < 0 || tau > run.duration) continue;
                     const head = WorldRail.headAt(run, tau);
-                    out.push({ route: route.id, dir: run.dir, head, tau, cars: this.carsOf(route, run.dir, head) });
+                    out.push({ route: route.id, dir: run.dir, head, tau, left: run.duration - tau, cars: this.carsOf(route, run.dir, head) });
                 }
             }
         }

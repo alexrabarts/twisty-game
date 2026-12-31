@@ -111,7 +111,8 @@ class Farmyard {
             const raw = model && model.meshes.get(node);
             if (!raw) continue;
             this.meshes.set(node, (typeof Scenery !== 'undefined' ? Scenery.dress(raw, Scenery.surfaceMaps) : raw).map(part => {
-                const mesh = new THREE.InstancedMesh(part.geometry, part.material, Farmyard.MOST);
+                // (room for as many again: those that go are drawn beside those that come)
+                const mesh = Scenery.fading(new THREE.InstancedMesh(part.geometry, part.material, Farmyard.MOST * 2));
                 mesh.name = `yard:${node}`;
                 mesh.count = 0;
                 mesh.castShadow = mesh.receiveShadow = true;
@@ -125,6 +126,7 @@ class Farmyard {
         // What each house has, by the house as posed: a tile built again poses its houses again
         this.yards = new WeakMap();
         this.near = [];
+        this.levels = new FadeLevels(() => this.write());
         // The stretches of fence made: `${chunk}:${side}` to {mesh, solids}
         this.fences = new Map();
         this.last = null;
@@ -193,19 +195,31 @@ class Farmyard {
         }
         near.sort((a, b) => a.d - b.d);
         this.near = near.map(e => e.p);
-        const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
         // (instances are placed from the bike's place: a place far from the origin loses millimetres in 32 bits)
-        const base = { x: Math.round(position.x), y: Math.round(position.y || 0), z: Math.round(position.z) };
-        for (const [node, meshes] of this.meshes) {
-            const own = this.near.filter(p => p.node === node).slice(0, Farmyard.MOST);
-            for (const mesh of meshes) {
-                mesh.position.set(base.x, base.y, base.z);
-                mesh.updateMatrix();
-                own.forEach((p, n) => mesh.setMatrixAt(n, matrix.compose(new THREE.Vector3(p.x - base.x, p.y - base.y, p.z - base.z), turn.setFromAxisAngle(up, p.yaw), one)));
-                mesh.count = own.length;
-                mesh.visible = own.length > 0;
-                mesh.instanceMatrix.needsUpdate = true;
-            }
+        this.base = { x: Math.round(position.x), y: Math.round(position.y || 0), z: Math.round(position.z) };
+        this.levels.begin();
+        for (const node of this.meshes.keys()) {
+            let n = 0;
+            for (const p of this.near) if (p.node === node && n++ < Farmyard.MOST) this.levels.want(p, 0);
+        }
+        this.levels.settle();
+    }
+
+    // The pieces drawn, each with its share while it comes or goes
+    write() {
+        const { matrix, turn, up, one, at } = this.scratch || (this.scratch = { matrix: new THREE.Matrix4(), turn: new THREE.Quaternion(), up: new THREE.Vector3(0, 1, 0), one: new THREE.Vector3(1, 1, 1), at: new THREE.Vector3() }), { base } = this;
+        for (const meshes of this.meshes.values()) for (const mesh of meshes) {
+            mesh.count = 0;
+            mesh.position.set(base.x, base.y, base.z);
+            mesh.updateMatrix();
+        }
+        this.levels.each((p, level, cut) => {
+            FadeLevels.matrix(matrix.compose(at.set(p.x - base.x, p.y - base.y, p.z - base.z), turn.setFromAxisAngle(up, p.yaw), one), cut);
+            for (const mesh of this.meshes.get(p.node)) if (mesh.count < mesh.instanceMatrix.count) mesh.setMatrixAt(mesh.count++, matrix);
+        });
+        for (const meshes of this.meshes.values()) for (const mesh of meshes) {
+            mesh.visible = mesh.count > 0;
+            mesh.instanceMatrix.needsUpdate = true;
         }
     }
 
@@ -222,7 +236,7 @@ class Farmyard {
             return;
         }
         const mid = Math.floor(s / R.chunkM), reach = Math.ceil(Farmyard.FENCE_M / R.chunkM);
-        for (const [key, f] of this.fences) if (Math.abs(f.chunk - mid) > reach + 1) { for (const w of f.solids) if (w.struck) Struck.mend(w); if (f.mesh) { this.group.remove(f.mesh); f.mesh.geometry.dispose(); } this.fences.delete(key); }
+        for (const [key, f] of this.fences) if (Math.abs(f.chunk - mid) > reach + 1) { for (const w of f.solids) if (w.struck) Struck.mend(w); if (f.mesh) ModelFade.exchange(this.group, [f.mesh], []); this.fences.delete(key); }
         for (let k = 0; k <= reach; k++) for (const chunk of k ? [mid + k, mid - k] : [mid]) for (const side of [1, -1]) {
             const key = `${chunk}:${side}`;
             if (chunk < 0 || this.fences.has(key)) continue;
@@ -276,6 +290,7 @@ class Farmyard {
         }
         this.group.add(mesh);
         if (env.onMeshBuilt) env.onMeshBuilt(mesh);
+        ModelFade.appear(ModelFade.dress(mesh));
         return { chunk, mesh, solids };
     }
 

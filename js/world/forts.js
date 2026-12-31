@@ -224,7 +224,7 @@ void main() {`)
         if (!this.sites.length || !position) return;
         const near = this.sites.some(site => Math.hypot(site.x - position.x, site.z - position.z) < WorldForts.REACH_M);
         if (near && !this.placed) this.place();
-        this.group.visible = near && this.placed;
+        ModelFade.show(this.group, near && this.placed);
     }
 
     place() {

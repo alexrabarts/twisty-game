@@ -18,6 +18,9 @@ class RailMesh {
     static get NEAR_M() { return 200; }
     static get FAR_M() { return 1200; }
     static get FAR_STEP() { return 6; }
+    // (and a new one wherever the track has turned this far, radians: a straight span of 24 m cut a bend's corner by over a
+    // metre, and the track moved sideways where the levels change)
+    static get FAR_TURN() { return 0.1; }
     static get REBUILD_M() { return 80; }
     // A held shot draws the far level out to this
     static get COARSE_M() { return 900; }
@@ -69,7 +72,7 @@ class RailMesh {
             ballast: [0.4, 0.375, 0.34], ballastDark: [0.33, 0.305, 0.275],
             // (the painted track's mean, stones, sleepers and rails together (RailMesh.trackTexture), so the far strip does
             // not change colour where the painted one takes over at NEAR_M)
-            trackFar: { standard: [0.49, 0.473, 0.45], metre: [0.43, 0.41, 0.383] }, formation: [0.42, 0.39, 0.34],
+            trackFar: { standard: [0.49, 0.473, 0.45], metre: [0.412, 0.396, 0.371] }, formation: [0.42, 0.39, 0.34],
             sleeper: [0.54, 0.53, 0.5], sleeperOld: [0.33, 0.27, 0.22], railSide: [0.33, 0.27, 0.23], railHead: [0.66, 0.66, 0.67], rack: [0.3, 0.29, 0.28],
             mast: [0.56, 0.57, 0.58], wire: [0.2, 0.18, 0.16],
             concrete: [0.6, 0.59, 0.56], concreteDark: [0.42, 0.41, 0.39], stone: [0.55, 0.52, 0.47], lining: [0.2, 0.2, 0.2], void: [0.03, 0.03, 0.03],
@@ -313,7 +316,7 @@ class RailMesh {
                 if (i < farEnd) continue;
                 const kind = F.bridge | F.gallery | F.under;
                 let j = i + 1;
-                while (j < pc.n - 1 && j % RailMesh.FAR_STEP !== 0 && !(pc.f[j] & F.tunnel) && (pc.f[j] & kind) === (f & kind) && level(j) === 1) j++;
+                while (j < pc.n - 1 && j % RailMesh.FAR_STEP !== 0 && !(pc.f[j] & F.tunnel) && (pc.f[j] & kind) === (f & kind) && level(j) === 1 && Math.abs(RailMesh.mixAngle(pc.heading[i], pc.heading[j], 1) - pc.heading[i]) < RailMesh.FAR_TURN) j++;
                 farEnd = j;
                 this.bedFar(out, pc, i, j);
                 if (pc.section.wired && !(f & F.siding)) {
@@ -647,12 +650,18 @@ class RailMesh {
         }
     }
 
-    // The far bed from sample i to j: its top and two shoulders
+    // The far bed from sample i to j: its top, its shoulders and their skirts
     bedFar(out, pc, i, j) {
         const C = RailMesh.COLOUR, S = pc.section;
         const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, j);
         const half = WorldRail.bedHalf(pc, i), top = S.topHalf + (pc.f[i] & WorldRail.FLAG.double ? S.trackGap / 2 : 0);
-        for (const sgn of [-1, 1]) RailMesh.quad(out, RailMesh.at(a, sgn * half, pc.formation[i] - 0.6), RailMesh.at(b, sgn * half, pc.formation[j] - 0.6), RailMesh.at(b, sgn * top, S.ballastY), RailMesh.at(a, sgn * top, S.ballastY), C.ballast);
+        // (the near bed's own section, its shoulder and its skirt: as one steep face from the top to the skirt's foot it took
+        // the light otherwise, and the outline moved where the levels change)
+        const fa = pc.formation[i], fb = pc.formation[j];
+        for (const sgn of [-1, 1]) {
+            RailMesh.quad(out, RailMesh.at(a, sgn * half, fa), RailMesh.at(b, sgn * half, fb), RailMesh.at(b, sgn * top, S.ballastY), RailMesh.at(a, sgn * top, S.ballastY), C.ballast);
+            RailMesh.quad(out, RailMesh.at(a, sgn * half, fa - 0.6), RailMesh.at(b, sgn * half, fb - 0.6), RailMesh.at(b, sgn * half, fb), RailMesh.at(a, sgn * half, fa), C.formation);
+        }
         const [a0, a1] = this.clip(pc, i), [b0, b1] = this.clip(pc, j);
         if (a1 - a0 > 0.01 || b1 - b0 > 0.01) RailMesh.quad(out, RailMesh.at(a, a0, S.ballastY), RailMesh.at(b, b0, S.ballastY), RailMesh.at(b, b1, S.ballastY), RailMesh.at(a, a1, S.ballastY), pc.gauge === 'standard' ? C.trackFar.standard : C.trackFar.metre);
     }
@@ -1225,6 +1234,17 @@ class RailMesh {
         if (typeof LandShade !== 'undefined') LandShade.haze(material);
         RailMesh.shared = material;
         return material;
+    }
+
+    // The relief's: the same, thinned out before its edge, which is DETAIL_M from where it was made less the DETAIL_STEP_M
+    // the bike goes until it is made again
+    static reliefMaterial() {
+        if (RailMesh.relief) return RailMesh.relief;
+        const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+        if (typeof LandShade !== 'undefined') LandShade.haze(material);
+        const to = RailMesh.DETAIL_M - RailMesh.DETAIL_STEP_M - 4;
+        material.defines = { ...(material.defines || {}), FADE_FROM: (to - 25).toFixed(1), FADE_REACH: to.toFixed(1) };
+        return (RailMesh.relief = Scenery.fadeable(material));
     }
 
     // The mesh of a build's lists, with the station signs near the camera in it (RailMesh.signLists): one mesh, one

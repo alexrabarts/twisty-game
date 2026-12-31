@@ -163,7 +163,7 @@ class Marmots {
     // between it and its burrow; scale over the
     // model's real size, so one reads from the saddle
     // sinkS, riseS: the time it takes to go down into its burrow (sinkM deep) and to come up again
-    static get LIFE() { return Object.freeze({ drawM: 260, alertM: 80, hideM: 4, hideS: 0.6, awayM: 3, scale: 1.3, backM: 25, backS: 6, sit: [1.5, 4.5], walk: 1.1, run: 4.2, sinkS: 0.4, riseS: 0.6, sinkM: 0.5, reachM: 900, most: 48, burrows: 96 }); }
+    static get LIFE() { return Object.freeze({ drawM: 260, edgeM: 40, alertM: 80, hideM: 4, hideS: 0.6, awayM: 3, scale: 1.3, backM: 25, backS: 6, sit: [1.5, 4.5], walk: 1.1, run: 4.2, sinkS: 0.4, riseS: 0.6, sinkM: 0.5, reachM: 900, most: 48, burrows: 96 }); }
     // The burrow at each animal's home: a low mound of bare earth round a dark hole (sRGB)
     static get BURROW() { return Object.freeze({ hole: 0.16, mound: 0.45, rise: 0.06, deep: 0.16, sides: 10, earth: 0x7a6a50, lip: 0x5c4f3c, dark: 0x16130f }); }
     // speed m/s; leadM the run from where it shows to the road's edge; edgeM past each edge of the band; marginS the
@@ -197,7 +197,7 @@ class Marmots {
         if (parts.some(p => !p || !p.length)) throw new Error('the model lacks a pose');
         this.meshes = parts.map((list, k) => {
             const [part] = typeof LandShade !== 'undefined' ? LandShade.adopt([list[0]]) : [list[0]];
-            const mesh = new THREE.InstancedMesh(part.geometry, part.material, Marmots.LIFE.most);
+            const mesh = Scenery.fading(new THREE.InstancedMesh(part.geometry, part.material, Marmots.LIFE.most));
             mesh.name = Marmots.POSES[k];
             mesh.count = 0;
             mesh.frustumCulled = false;
@@ -209,6 +209,7 @@ class Marmots {
         });
         this.burrows = new THREE.InstancedMesh(Marmots.burrowGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), Marmots.LIFE.burrows);
         if (typeof LandShade !== 'undefined') LandShade.haze(this.burrows.material);
+        Scenery.fading(this.burrows);
         Object.assign(this.burrows, { name: 'marmot-burrows', count: 0, frustumCulled: false, receiveShadow: true });
         this.burrows.userData.skipCulling = true;
         this.burrows.userData.world = 'scenery';
@@ -303,15 +304,18 @@ class Marmots {
             if (near > L.drawM && life !== (this.crossing && this.crossing.life)) continue;
             life.bike = bike;
             if (!(this.crossing && this.crossing.life === life)) this.step(life, dt, Math.hypot(life.x - bike.x, life.z - bike.z), sound, speed);
+            // (thinned out over the last edgeM of the reach, and in over the first second it is drawn)
+            life.shown = Math.min(1, (life.shown || 0) + dt / ModelFade.FADE_S);
+            const crosses = !!this.crossing && this.crossing.life === life, cut = ModelFade.cut(Math.min(life.shown, crosses ? 1 : (L.drawM - near) / L.edgeM));
             if (burrowCount < L.burrows && life.a.id !== 'crossing') {
                 matrix.compose(p.set(life.a.x, life.a.y, life.a.z), q.setFromAxisAngle(up, life.a.turn), one);
-                this.burrows.setMatrixAt(burrowCount++, matrix);
+                this.burrows.setMatrixAt(burrowCount++, FadeLevels.matrix(matrix, cut));
             }
             if (life.mode === 'gone') continue;
             const pose = life.mode === 'sit' ? 0 : life.mode === 'run' ? 2 : 1;
             if (counts[pose] >= L.most) continue;
             matrix.compose(p.set(life.x, life.y, life.z), q.setFromAxisAngle(up, life.heading), one);
-            this.meshes[pose].setMatrixAt(counts[pose]++, matrix);
+            this.meshes[pose].setMatrixAt(counts[pose]++, FadeLevels.matrix(matrix, cut));
         }
         this.meshes.forEach((mesh, k) => {
             mesh.count = counts[k];

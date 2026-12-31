@@ -727,7 +727,7 @@ class WorldDams {
                 this.triangles[dist ? 'far' : 'near'] += parts.positions.length / 9;
             }
             lod.position.set(centre[0], centre[1], centre[2]);
-            dam.lod = lod;
+            dam.lod = typeof ModelFade === 'undefined' ? lod : ModelFade.lod(lod);
             group.add(lod);
         }
         return group;

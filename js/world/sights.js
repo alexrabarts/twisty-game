@@ -369,14 +369,16 @@ class WorldSights {
         if (!position) return;
         this.sites.forEach((site, k) => {
             const far = Math.hypot(site.x - position.x, site.z - position.z);
-            if (far < WorldSights.REACH_M && !this.groups[k]) this.groups[k] = this.build(site);
+            const shown = mesh => (mesh.userData.small ? far < WorldSights.NEAR_M : !mesh.userData.level || (mesh.userData.level === 'far') === (far >= WorldSights.FAR_M));
+            if (far < WorldSights.REACH_M && !this.groups[k]) {
+                this.groups[k] = this.build(site);
+                // (the site comes in as a whole, each piece at the level it has here)
+                if (this.groups[k]) { for (const mesh of this.groups[k].children) mesh.visible = shown(mesh); ModelFade.appear(ModelFade.dress(this.groups[k])); }
+            }
             const group = this.groups[k];
             if (!group) return;
-            group.visible = far < WorldSights.REACH_M;
-            for (const mesh of group.children) {
-                if (mesh.userData.small) mesh.visible = far < WorldSights.NEAR_M;
-                else if (mesh.userData.level) mesh.visible = (mesh.userData.level === 'far') === (far >= WorldSights.FAR_M);
-            }
+            ModelFade.show(group, far < WorldSights.REACH_M);
+            for (const mesh of group.children) ModelFade.show(mesh, shown(mesh));
         });
     }
 
@@ -451,7 +453,8 @@ class WorldSights {
                 mesh.position.set(p.x - site.x, (y === null ? base : y) + (b.up || 0) - base - low, p.z - site.z);
                 mesh.castShadow = mesh.receiveShadow = true;
                 mesh.userData.small = true;
-                group.add(mesh);
+                mesh.visible = false;
+                group.add(ModelFade.dress(mesh));
                 if (this.env.onMeshBuilt) this.env.onMeshBuilt(mesh);
             }).catch(error => console.warn(`world sights: a ${b.id} did not load; its place stays empty`, error));
         }

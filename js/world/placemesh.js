@@ -376,13 +376,10 @@ class PlaceMesh {
         const key = `${near.map(part => part.place).join(',')}|${far.map(part => part.place).join(',')}`;
         if (key === this.key) return;
         this.key = key;
-        if (this.mesh) {
-            this.group.remove(this.mesh);
-            this.mesh.geometry.dispose();
-            this.mesh = null;
-        }
+        const old = this.mesh;
+        this.mesh = null;
         this.triangles = 0;
-        if (!near.length && !far.length) return;
+        if (!near.length && !far.length) return ModelFade.exchange(this.group, [old], []);
         const positions = [], shades = [];
         for (const part of near) {
             for (const v of part.positions) positions.push(v);
@@ -401,6 +398,7 @@ class PlaceMesh {
         // (what was knocked over in this ride is drawn by itself)
         for (const w of this.solids) if (w.struck) Struck.cut(this.mesh, w, w.ground);
         this.group.add(this.mesh);
+        ModelFade.exchange(this.group, [old], [this.mesh]);
     }
 
     // The prop whose footprint (x, z) is in or within `margin` of: {x, z, heading, along, across, label}, or null
