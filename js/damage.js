@@ -170,8 +170,9 @@ const Damage = (() => {
         const P = data.at.position, unit = unitOf(P), count = P.list.length / P.size, up = new Int32Array(count);
         const find = (i) => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
         const at = new Map();
+        // (a place to the millimetre as one number: as text it took most of the time of a hit)
         for (let i = 0; i < count; i++) {
-            const o = i * P.size, key = `${Math.round(P.list[o] / unit * 1000)},${Math.round(P.list[o + 1] / unit * 1000)},${Math.round(P.list[o + 2] / unit * 1000)}`;
+            const o = i * P.size, key = ((Math.round(P.list[o] / unit * 1000) + 32768) * 65536 + Math.round(P.list[o + 1] / unit * 1000) + 32768) * 65536 + Math.round(P.list[o + 2] / unit * 1000) + 32768;
             if (at.has(key)) up[i] = at.get(key);
             else { at.set(key, i); up[i] = i; }
         }

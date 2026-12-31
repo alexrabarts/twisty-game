@@ -83,6 +83,8 @@ const Tumble = (() => {
             // How much more than a road the ground at (x, z) holds it (Vehicle.groundHolds)
             this.holds = null;
             this.put = { x: 0, z: 0 };
+            // The hardest knock since it was last asked for (knocked): how fast that place met what it hit, where, and which way out
+            this.knock = null;
             Object.assign(this, { r: V(), at: V(), n: V(0, 1, 0), t: V(), k: V(), a: V(), b: V(), forward: V(), up: V(), back: new THREE.Quaternion() });
         }
 
@@ -151,7 +153,7 @@ const Tumble = (() => {
                 const y = G(c.x + at.x, c.z + at.z), over = c.y + at.y - y;
                 // (a wall's top or another road under it is not what it lies on)
                 if (!(over < RULE.skinM) || over < -0.8) continue;
-                down.push({ x: at.x, y: at.y, z: at.z, rolls: upright && point.wheel && point.rear });
+                down.push({ x: at.x, y: at.y, z: at.z, rolls: upright && point.wheel && point.rear, tyre: point.wheel });
                 deep = Math.max(deep, -over);
             }
             this.touches = down.length;
@@ -162,6 +164,7 @@ const Tumble = (() => {
                 a.crossVectors(w, r).add(v);
                 const n = one.n || this.n, into = a.dot(n);
                 if (into >= 0) continue;
+                if (!pass && !one.tyre && -into > (this.knock ? this.knock.into : 0)) this.knock = { into: -into, p: V(one.x + c.x, one.y + c.y, one.z + c.z), n: n.clone() };
                 const take = (way, speed) => speed / (1 + b.crossVectors(this.spun(r, way, k), r).dot(way));
                 const push = take(n, -into * (1 + (into < -0.8 ? RULE.bounce : 0)));
                 this.push(r, n, push);
@@ -195,7 +198,7 @@ const Tumble = (() => {
                         if (!rail || hit.deep > rail.deep) rail = { yields: hit.yields, deep: hit.deep, nx: hit.nx, nz: hit.nz, x: at.x, y: at.y, z: at.z };
                         continue;
                     }
-                    if (!go) down.push({ x: at.x, y: at.y, z: at.z, n: V(hit.nx, hit.ny, hit.nz), rolls: false });
+                    if (!go) down.push({ x: at.x, y: at.y, z: at.z, n: V(hit.nx, hit.ny, hit.nz), rolls: false, tyre: point.wheel });
                     if (hit.deep > deep) { deep = hit.deep; x = hit.nx; y = hit.ny; z = hit.nz; }
                 }
                 if (rail && rail.deep > 1e-3) {
@@ -231,6 +234,13 @@ const Tumble = (() => {
         gives(at, n, kg) {
             const r = this.r.subVectors(at, this.c);
             return (1 + this.b.crossVectors(this.spun(r, n, this.k), r).dot(n)) / kg;
+        }
+
+        // The hardest knock since the last call, or null
+        knocked() {
+            const { knock } = this;
+            this.knock = null;
+            return knock;
         }
 
         speedAt(at, out) { return out.crossVectors(this.w, this.r.subVectors(at, this.c)).add(this.v); }
